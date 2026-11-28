@@ -202,8 +202,9 @@ version that still embeds the key trusts it again, §6.10, §11.3); offline cust
 
 - Each private key is a password-protected key file on separate offline media with sealed backups,
   held by the owner; never on GitHub, never in CI (K1). The signer takes it only as an encrypted
-  PKCS#8 PEM (PBES2 with AES-256 and PBKDF2 of at least 2,048 iterations, Node's own default) and
-  never with an empty password; the key ceremony may choose a higher count (T5.2 review, m-2).
+  PKCS#8 PEM (PBES2 with AES-256 and PBKDF2 with HMAC-SHA-256 or stronger, its iteration count from
+  2,048, Node's own default, to 2,147,483,647) and never with an empty password; the key ceremony
+  may choose a higher count (T5.2 review, m-2; T5.2 re-check, N-2, N-6).
 - The succession key's sealed file is held by a second custodian (a notary, a bank box or counsel); its
   password is kept elsewhere and named in the succession file, so nobody but the owner signs alone.
 - The rotation and compromise runbook is written before the ceremony (K3). It says when the
@@ -4178,7 +4179,15 @@ its patch numbers belong to its fix line (§9.6); the next release from `master`
    commit (`refs/tags/v<version>`), else it refuses, and the release's key set is that tag's own
    `keys.json`, read from git at the tag, never the working tree (`--keys-of <tag>` names another
    release tag whose set holds the key, the custody case of §2.2; `check-draft` stays the authority that
-   every supported tag verifies a signature) (T5.2 review, M-1); it checks the engine entries against `runtime-sources.yaml` at the tag;
+   every supported tag verifies a signature) (T5.2 review, M-1); the tag is resolved once to its commit
+   and used by that commit from then on, and a checkout in which git hides a change (an
+   `assume-unchanged` or `skip-worktree` entry) is refused, by the signer and by `make-payload` alike
+   (T5.2 re-check, N-5; fix round 1, S1); at the terminal, input typed before a prompt is printed is
+   discarded, never taken as an answer, and Ctrl-C ends the tool at any moment it can read input
+   (T5.2 re-check, N-1); the signing computer starts the tool with a plain `node` from a clean shell:
+   the tool refuses `NODE_OPTIONS`, `NODE_PATH`, `NODE_COMPILE_CACHE`, `OPENSSL_CONF`, `OPENSSL_MODULES`
+   and any Node flag but `--no-warnings` and `--experimental-strip-types`, and cannot see what was
+   loaded before its own check runs (a limit, T5.2 re-check, N-4); it checks the engine entries against `runtime-sources.yaml` at the tag;
    it refuses a payload in which `requires` is present and no object, or a `win32`, `darwin` or `linux`
    value breaks the floor grammar of §2.4 (its digit and length bounds included), which every
    release-1 Kit would refuse on every system (§2.4; the pre-publish check refuses it too; T4.0's

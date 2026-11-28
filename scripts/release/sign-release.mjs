@@ -10,24 +10,32 @@
 //   node scripts/release/sign-release.mjs --key-proof 0.0.0-keyproof.<n> --checkout <the candidate's checkout> --key
 //     <encrypted PKCS#8 PEM> --out <new envelope file>
 //
-// The CLI first refuses to run when NODE_OPTIONS is set (and not empty) or node was started with any option but
-// --no-warnings and --experimental-strip-types (a start option can load other code into the process that holds the
-// passphrase and the key; T5.2 review m-5, ruling F6), then reads its arguments, then holds the terminal in raw mode
-// from there to its end (below).
+// The CLI first refuses to run when NODE_OPTIONS, NODE_PATH, NODE_COMPILE_CACHE, OPENSSL_CONF or OPENSSL_MODULES is set
+// (and not empty) or node was started with any option but --no-warnings and --experimental-strip-types (each can bring
+// other code or other answers into the process that holds the passphrase and the key; T5.2 review m-5, ruling F6;
+// re-check N-4), then reads its arguments, then holds the terminal in raw mode from there to its end (below). That check
+// runs once the program's modules are loaded: it stops a setting left in the shell by mistake, and it cannot see what a
+// module loaded before it did (a limit; record §9.3 step 2: start it with a plain `node` from a clean shell).
 //
 // The release mode, in this order (the first refusal decides; nothing is written before the last step):
 // 1. the key file's form: an encrypted PKCS#8 PEM (`ENCRYPTED PRIVATE KEY`), never an unencrypted key (§2.2), whose
-//    encryption, read from the file's DER, is PBES2 with PBKDF2 of at least 2,048 iterations (Node's own export's count)
-//    and AES-256 in CBC or GCM mode (record §2.2; T5.2 review m-2, ruling F3);
-// 2. CI's payload, read once: the writer duties of writer-duties.mjs (payloadDuties, with the tag clone's `v*` tags for
-//    the case-only twin: the three CF-52 versions, the floors as the record has them, `issued`, `summary`, `group`, a
-//    duplicate key, the form, the engine fields' definition); a version of the key proof's form is refused (it is
-//    signed in the key-proof mode only). The release tags are read with `git for-each-ref --format=%(refname)
-//    refs/tags/` (plumbing: no column or other display setting of the clone reshapes it; T5.2 review m-1, ruling F2);
-//    With --keys-of <tag> (the custody rule, the orchestrator's T5.2 ruling Q1): the signing key is looked up instead in
-//    the keys.json of that older release tag, read from the clone at the tag (`git cat-file` of the tag's commit, never
-//    the working tree) through readKeysFile; the tag is a `v*` tag of the clone and not the release's own (`v<version>`),
-//    and its set reads and is not empty. Without it, the release's own keys.json (step 5), as Δ-79 row 24 (1) says;
+//    encryption, read from the file's DER, is PBES2 with PBKDF2 and AES-256 in CBC or GCM mode; PBKDF2's PRF HMAC-SHA-256,
+//    -384 or -512 (an absent PRF means HMAC-SHA-1: refused), its iteration count a positive INTEGER of at most 4 bytes
+//    from 2,048 (Node's own export's count) to 2,147,483,647, so no reader takes another count from it (record §2.2;
+//    T5.2 review m-2, ruling F3; re-check N-2, N-6);
+// 2. CI's payload, read once; the checkout holds no entry whose change git is told to hide (`git ls-files -v`: an
+//    assume-unchanged or skip-worktree entry; the rebuild and the engine check read the start files, the app's package
+//    file and runtime-sources.yaml from the working tree; T5.2 fix round 1, S1); the writer duties of writer-duties.mjs
+//    (payloadDuties, with the tag clone's `v*` tags for the case-only twin: the three CF-52 versions, the floors as the
+//    record has them, `issued`, `summary`, `group`, a duplicate key, the form, the engine fields' definition); a version
+//    of the key proof's form is refused (it is signed in the key-proof mode only). The release tags are read with `git
+//    for-each-ref --format=%(refname) refs/tags/` (plumbing: no column or other display setting of the clone reshapes
+//    it; T5.2 review m-1, ruling F2); a tag whose name does not start with `v` is no release tag. With --keys-of <tag>
+//    (the custody rule, the orchestrator's T5.2 ruling Q1): the signing key is looked up instead in the keys.json of that
+//    older release tag, read from the clone at the tag's commit (the tag resolved once to its commit id, the blob read at
+//    that id: `git cat-file`, never the working tree) through readKeysFile; the tag is a `v*` tag of the clone and not the
+//    release's own (`v<version>`), and its set reads and is not empty. Without it, the release's own keys.json (step 5),
+//    as Δ-79 row 24 (1) says;
 // 3. the engine entries against the tag's model-manifests/runtime-sources.yaml, read as a file through the app's own
 //    validator (shared/runtime-sources.ts) and the installed `yaml` package: `engines` names exactly the families the
 //    yaml declares, each with that family's pinned `version` (record §2.4 `engines`; Δ-79 row 28);
@@ -36,10 +44,10 @@
 //    any difference is refused with the first differing field named (`version`, `requires.win32`,
 //    `files[apply.cmd].sha256`, … or the bytes' form), and only the rebuild's bytes are ever signed;
 // 5. the release's own tag and key set (record §9.3 step 2; T5.2 review M-1, ruling F1): the clone holds the tag
-//    `refs/tags/v<version>`, HEAD is its commit (`git rev-parse`), and the release's key set is the keys.json blob git
-//    holds at `refs/tags/v<version>^{commit}`, read through readKeysFile, never the working tree's file (a change git is
-//    told to hide, skip-worktree or assume-unchanged, changes nothing); one that does not read is refused with its fault,
-//    an empty key set by name (record §2.7 "The file readers");
+//    `refs/tags/v<version>`, resolved once to its commit id (`git rev-parse --verify refs/tags/v<version>^{commit}`) and
+//    used by that id from then on (T5.2 re-check N-5): HEAD is that commit, and the release's key set is the keys.json
+//    blob git holds at it, read through readKeysFile, never the working tree's file; one that does not read is refused
+//    with its fault, an empty key set by name (record §2.7 "The file readers");
 // 6. with --add-to (a second offline session, the rotation rule): the existing envelope in the writer form, its payload
 //    CI's byte for byte, each of its signatures verifying, alone, under the key its `keyid` names in the tag's keys.json
 //    (or, with --keys-of, in the named tag's) (release 1's verifyEnvelope);
@@ -60,34 +68,39 @@
 //
 // The key-proof mode (record §2.8; Δ-79 row 21) builds the proof payload itself: release 1's fixed values, the version
 // 0.0.0-keyproof.<n> (n a number of 1 to 9 digits without a leading zero; any other version is refused), no member, no
-// engine field (no release payload); it prints a banner, requires the candidate's HEAD to be the commit of a `v*` tag of
-// the clone and reads that tag's keys.json from git as step 5 does (ruling F1), reads the candidate's version from its
-// clean checkout, and signs only when release 1's checkPayload answers the proof with UPD-SAME-OR-OLDER on every system
-// running the candidate's version (which a Kit reaches only after the signature verified). build-hrupdate.mjs (T5.4)
-// packs it.
+// engine field (no release payload); it prints a banner, refuses a checkout with an entry whose change git is told to
+// hide (as step 2), requires the candidate's HEAD to be the commit of exactly one `v*` tag of the clone (two or more:
+// refused as ambiguous; T5.2 re-check N-3), prints that tag before the confirmation and reads its keys.json from git as
+// step 5 does (ruling F1), reads the candidate's version from its clean checkout, and signs only when release 1's
+// checkPayload answers the proof with UPD-SAME-OR-OLDER on every system running the candidate's version (which a Kit
+// reaches only after the signature verified). build-hrupdate.mjs (T5.4) packs it.
 //
 // What it does not check: that the files given are the ones the owner smoke-tested (it signs the hashes of the files in
 // the folders it is given, as read once by the rebuild: pass the very files you tested); that the release tag is the one
-// published (a tag of the clone; check-draft compares the published releases); files of the checkout other than keys.json
-// that git is told not to see change (skip-worktree, assume-unchanged: the rebuild and the engine check read the start
-// files, the app's package file and runtime-sources.yaml from the working tree, as the build-date step does; clone the
-// tag afresh); that the
-// key set of every supported tag verifies at least one signature (with or without --keys-of), the `engine_min` rule over
-// the release tags, the case-only twin against the published releases and the 24-byte version warning (check-draft,
-// T5.3, is the authority); that a --keys-of tag is still supported (the owner names it from the supported tags); that
-// the computer is offline (it cannot tell: run it offline); what code the tree it runs from holds (run it from the tag's
-// own checkout). The decrypted private key stays in this process's memory until it ends (node:crypto gives no way to
-// wipe a KeyObject); the copies of the passphrase this tool holds (each chunk the terminal delivered, the line's working
-// buffer, the bytes handed on) are zeroed after use, OpenSSL's own copy is outside its reach.
+// published (a tag of the clone; check-draft compares the published releases); untracked files of the checkout (as the
+// build-date step does not); that the key set of every supported tag verifies at least one signature (with or without
+// --keys-of), the `engine_min` rule over the release tags, the case-only twin against the published releases and the
+// 24-byte version warning (check-draft, T5.3, is the authority); that a --keys-of tag is still supported (the owner names
+// it from the supported tags); that the computer is offline (it cannot tell: run it offline); what code the tree it runs
+// from holds (run it from the tag's own checkout); which `git` it runs (the first on PATH) and that git's own settings.
+// The decrypted private key stays in this process's memory until it ends (node:crypto gives no way to wipe a
+// KeyObject); the copies of the passphrase this tool holds (each chunk the terminal delivered, the line's working buffer,
+// the bytes handed on) are zeroed after use, OpenSSL's own copy is outside its reach.
 //
 // The confirmation and the passphrase are read from a terminal only (a pipe is refused, so neither comes from a file
 // or a script). The CLI sets the terminal to raw mode (no echo) when it starts, before any prompt, and reads it from then
-// on, so nothing typed before a prompt (while the checks run) is echoed or taken: it is discarded, Ctrl-C included (T5.2
-// review m-3, ruling F4). The trust core is loaded through trust-core.mjs (Node 22.18 or later; `node --no-warnings`
-// silences the harmless MODULE_TYPELESS_PACKAGE_JSON warning); the engine check needs the checkout's `npm ci` (the `yaml`
-// package).
+// on. A terminal's keys reach the program only when its event loop turns, which none of the checks does (git and the
+// hashing run synchronously), so keys typed while the checks run arrive only once the tool waits for input. Before each
+// prompt the reader therefore lets the event loop deliver what waits, until no key has arrived for a quiet time
+// (TERMINAL_QUIET_MS), and discards it; only then does it print the prompt and take keys: input typed before a prompt is
+// printed is never taken as an answer (T5.2 review m-3, ruling F4; re-check N-1). Ctrl-C, whenever the tool reads it,
+// ends the tool: every buffer the reader holds zeroed and the terminal restored first, then one fixed line and exit 130
+// (the orchestrator's ruling Q3). The trust core is loaded through trust-core.mjs (Node 22.18 or later; `node
+// --no-warnings` silences the harmless MODULE_TYPELESS_PACKAGE_JSON warning); the engine check needs the checkout's `npm
+// ci` (the `yaml` package).
 //
-// Exit codes: 0 written · 1 refused or failed (one line; nothing written) · 2 usage.
+// Exit codes: 0 written · 1 refused or failed (one line; nothing written) · 2 usage · 130 Ctrl-C (one line; nothing
+// written).
 
 import { createHash, createPrivateKey, createPublicKey, sign } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
@@ -114,19 +127,28 @@ const PEM_FORM = new RegExp(`^-----BEGIN ${PEM_LABEL}-----\\r?\\n[A-Za-z0-9+/=\\
 /** A key file is a few hundred bytes; more is no key file. */
 const KEY_FILE_MAX_BYTES = 16_384
 /**
- * The encryption a key file must use (record §2.2; T5.2 review m-2, ruling F3), as DER object identifiers: PBES2
- * (RFC 8018 1.2.840.113549.1.5.13) with PBKDF2 (1.2.840.113549.1.5.12) and AES-256-CBC (2.16.840.1.101.3.4.1.42) or
- * AES-256-GCM (2.16.840.1.101.3.4.1.46).
+ * The encryption a key file must use (record §2.2; T5.2 review m-2, ruling F3; re-check N-6), as DER object
+ * identifiers: PBES2 (RFC 8018 1.2.840.113549.1.5.13) with PBKDF2 (1.2.840.113549.1.5.12), whose PRF is HMAC-SHA-256,
+ * -384 or -512 (1.2.840.113549.2.9, .10, .11), and AES-256-CBC (2.16.840.1.101.3.4.1.42) or AES-256-GCM
+ * (2.16.840.1.101.3.4.1.46).
  */
 const PBES2_OID = '2a864886f70d01050d'
 const PBKDF2_OID = '2a864886f70d01050c'
+const PRF_OIDS = Object.freeze(['2a864886f70d0209', '2a864886f70d020a', '2a864886f70d020b'])
 const AES_256_OIDS = Object.freeze(['60864801650304012a', '60864801650304012e'])
 /** The fewest PBKDF2 iterations a key file may use: Node's own export's count (the ceremony may choose more). */
 const KEY_FILE_MIN_ITERATIONS = 2048n
-const KEY_FILE_RULE = `PBES2, PBKDF2 of at least ${KEY_FILE_MIN_ITERATIONS} iterations, AES-256`
+/** The most: a positive INTEGER of at most 4 bytes, which every reader takes whole (T5.2 re-check N-2). */
+const KEY_FILE_MAX_ITERATIONS = 2_147_483_647n
+const KEY_FILE_RULE = `PBES2, PBKDF2 with HMAC-SHA-256, -384 or -512 and ${KEY_FILE_MIN_ITERATIONS} to ${KEY_FILE_MAX_ITERATIONS} iterations, AES-256`
 
-/** The only node options the CLI runs with (T5.2 review m-5, ruling F6); NODE_OPTIONS must be unset or empty. */
+/** The only node options the CLI runs with (T5.2 review m-5, ruling F6). */
 const ALLOWED_NODE_OPTIONS = Object.freeze(['--no-warnings', '--experimental-strip-types'])
+/**
+ * The start settings under which the CLI refuses to run when set and not empty (ruling F6; T5.2 re-check N-4, record
+ * §9.3 step 2): each can bring other code or other answers into the process.
+ */
+const REFUSED_START_SETTINGS = Object.freeze(['NODE_OPTIONS', 'NODE_PATH', 'NODE_COMPILE_CACHE', 'OPENSSL_CONF', 'OPENSSL_MODULES'])
 
 /** The running version of the reader check when the payload names no `min_upgrade_from`: the lowest SemVer version. */
 const LOWEST_VERSION = '0.0.0-0'
@@ -222,15 +244,32 @@ function commitOf(checkout, rev, what) {
 }
 
 /**
- * readKeysFile's answer for the keys.json blob git holds at the commit of the release tag `tagName`
- * (`git cat-file blob refs/tags/<tag>^{commit}:<keys.json>`: never the working tree's file, no filter, refs/tags/ only, so
- * no other ref of the same short name answers); refused, as `name`, when git cannot read it, when it does not read, or
- * when it is empty. `{ keys, name }`, `name` for the lines. `empty` is the refusal's text after "holds no key".
+ * Refuses a checkout in which git is told to hide a change: an entry `git ls-files -v` tags with a lower-case letter
+ * (assume-unchanged) or `S` (skip-worktree). git status shows no such change, while the rebuild, the engine check and the
+ * key proof read files of the working tree (T5.2 fix round 1, S1; record §9.3 step 2; make-payload refuses the same).
  */
-function keySetAt(core, checkout, tagName, name, empty) {
+function refuseHiddenEntries(checkout) {
+  let out
+  try {
+    out = git(checkout, ['ls-files', '-v', '-z'], 16_777_216)
+  } catch (err) {
+    refuse(`the checkout's files could not be listed (${gitFault(err)})`)
+  }
+  if (out.toString('latin1').split('\0').some((entry) => /^(?:[a-z]|S) /.test(entry))) {
+    refuse(`the checkout ${checkout} holds an assume-unchanged or skip-worktree entry (git ls-files -v), which hides a change from git: use a fresh clone`)
+  }
+}
+
+/**
+ * readKeysFile's answer for the keys.json blob git holds at the commit `commit` (a commit id, the release tag's as
+ * resolved once: `git cat-file blob <id>:<keys.json>`, never the working tree's file, no filter; T5.2 re-check N-5);
+ * refused, as `name`, when git cannot read it, when it does not read, or when it is empty. `{ keys, name }`, `name` for
+ * the lines. `empty` is the refusal's text after "holds no key".
+ */
+function keySetAt(core, checkout, commit, name, empty) {
   let bytes
   try {
-    bytes = git(checkout, ['cat-file', 'blob', `refs/tags/${tagName}^{commit}:${KEYS_JSON}`])
+    bytes = git(checkout, ['cat-file', 'blob', `${commit}:${KEYS_JSON}`])
   } catch (err) {
     refuse(`${name} cannot be read from the checkout (${gitFault(err)})`)
   }
@@ -242,27 +281,30 @@ function keySetAt(core, checkout, tagName, name, empty) {
 
 /**
  * The release's own key set (record §9.3 step 2; T5.2 review M-1, ruling F1): the clone holds the release tag `tagName`
- * (`tags`, the release tags' versions), HEAD is its commit, and the set is keySetAt's for it. `{ keys, name, head }`.
+ * (`tags`, the release tags' versions), resolved once to its commit id (`refs/tags/` only, so no other ref of the same
+ * short name answers) and used by that id from then on (T5.2 re-check N-5); HEAD (`headId`, a commit id, or HEAD
+ * resolved here) is that commit, and the set is keySetAt's at it. `{ keys, name, head }`.
  */
-function ownTagKeySet(core, checkout, tagName, tags) {
+function ownTagKeySet(core, checkout, tagName, tags, headId = null) {
   if (!tags.includes(tagName.slice(1))) refuse(`the checkout holds no release tag ${tagName}: sign in a clone of the release's tag`)
-  const head = commitOf(checkout, 'HEAD', "the checkout's HEAD")
+  const head = headId ?? commitOf(checkout, 'HEAD', "the checkout's HEAD")
   const tagged = commitOf(checkout, `refs/tags/${tagName}`, `the tag ${tagName}`)
   if (head !== tagged) refuse(`the checkout's HEAD ${head} is not the commit ${tagged} of the release's tag ${tagName}: check out the tag`)
-  const set = keySetAt(core, checkout, tagName, `${OWN_SET_NAME} at ${tagName}`, '(an empty key set): the key ceremony comes first')
+  const set = keySetAt(core, checkout, tagged, `${OWN_SET_NAME} at ${tagName}`, '(an empty key set): the key ceremony comes first')
   return { keys: set.keys, name: OWN_SET_NAME, head }
 }
 
 /**
  * The key set of an older release tag of the clone (--keys-of; the orchestrator's T5.2 ruling Q1): `tagName` a `v*` tag
- * of the clone (`tags`, without their `v`) and not the release's own `v<version>`; its keys.json keySetAt's for it.
- * `{ keys, name }`, `name` for the lines.
+ * of the clone (`tags`, without their `v`) and not the release's own `v<version>`, resolved once to its commit id
+ * (`refs/tags/` only); its keys.json keySetAt's at that id (T5.2 re-check N-5). `{ keys, name }`, `name` for the lines.
  */
 function namedTagKeySet(core, checkout, tagName, tags, version) {
   if (!tagName.startsWith('v')) refuse(`--keys-of ${tagName} is no release tag (a v* tag of the checkout)`)
   if (tagName === `v${version}`) refuse(`--keys-of ${tagName} is the release's own tag: its keys.json is the one used without --keys-of`)
   if (!tags.includes(tagName.slice(1))) refuse(`--keys-of ${tagName} is no release tag of the checkout`)
-  return keySetAt(core, checkout, tagName, `the keys.json of tag ${tagName}`, '(an empty key set)')
+  const commit = commitOf(checkout, `refs/tags/${tagName}`, `the tag ${tagName}`)
+  return keySetAt(core, checkout, commit, `the keys.json of tag ${tagName}`, '(an empty key set)')
 }
 
 // ---- the first difference ---------------------------------------------------------------------------------------------
@@ -480,9 +522,10 @@ function oidOf(der, element) {
 
 /**
  * Why the encrypted PKCS#8 key `der` (RFC 5958 EncryptedPrivateKeyInfo) is not encrypted as a signing key file must be
- * (record §2.2; T5.2 review m-2, ruling F3): PBES2 (RFC 8018) whose key derivation is PBKDF2 of at least
- * KEY_FILE_MIN_ITERATIONS iterations and whose cipher is AES-256 (CBC or GCM); null when it is. Read from the DER only:
- * whether the passphrase decrypts it is node:crypto's answer later.
+ * (record §2.2; T5.2 review m-2, ruling F3; re-check N-2, N-6): PBES2 (RFC 8018) whose key derivation is PBKDF2 with
+ * HMAC-SHA-256, -384 or -512 and an iteration count from KEY_FILE_MIN_ITERATIONS to KEY_FILE_MAX_ITERATIONS, written as
+ * a positive INTEGER of at most 4 bytes, and whose cipher is AES-256 (CBC or GCM); null when it is. Read from the DER
+ * only: whether the passphrase decrypts it is node:crypto's answer later.
  */
 function keyFileEncryptionFault(der) {
   const unread = 'its encryption does not read as PBES2 parameters'
@@ -499,11 +542,20 @@ function keyFileEncryptionFault(der) {
   if (kdfOid?.tag !== DER_OID || cipherOid?.tag !== DER_OID) return unread
   const derivation = oidOf(der, kdfOid)
   if (derivation.hex !== PBKDF2_OID) return `its key derivation is ${derivation.dotted}, not PBKDF2`
-  // PBKDF2-params: the salt, then the iteration count (a positive INTEGER).
-  const [, count] = kdfParams?.tag === DER_SEQUENCE ? (derChildren(der, kdfParams) ?? []) : []
-  if (count?.tag !== DER_INTEGER || count.end === count.start || (der[count.start] & 0x80) !== 0) return unread
+  // PBKDF2-params (RFC 8018 A.2): the salt, the iteration count, an optional key length, the PRF (absent: HMAC-SHA-1).
+  const [salt, count, ...rest] = kdfParams?.tag === DER_SEQUENCE ? (derChildren(der, kdfParams) ?? []) : []
+  if (salt === undefined || count?.tag !== DER_INTEGER) return unread
+  // The count a positive INTEGER of at most 4 bytes: a longer one some readers take only in part (T5.2 re-check N-2).
+  const width = count.end - count.start
+  if (width === 0 || width > 4 || (der[count.start] & 0x80) !== 0) return 'its PBKDF2 iteration count is no positive INTEGER of at most 4 bytes'
   const iterations = BigInt(`0x${der.subarray(count.start, count.end).toString('hex')}`)
   if (iterations < KEY_FILE_MIN_ITERATIONS) return `PBKDF2 runs ${iterations} iteration${iterations === 1n ? '' : 's'}`
+  const [prf] = rest[0]?.tag === DER_INTEGER ? rest.slice(1) : rest
+  if (prf === undefined) return 'its PBKDF2 PRF is absent (HMAC-SHA-1), not HMAC-SHA-256, -384 or -512'
+  const [prfOid] = prf.tag === DER_SEQUENCE ? (derChildren(der, prf) ?? []) : []
+  if (prfOid?.tag !== DER_OID) return unread
+  const mac = oidOf(der, prfOid)
+  if (!PRF_OIDS.includes(mac.hex)) return `its PBKDF2 PRF is ${mac.dotted}, not HMAC-SHA-256, -384 or -512`
   const encryption = oidOf(der, cipherOid)
   if (!AES_256_OIDS.includes(encryption.hex)) return `its cipher is ${encryption.dotted}, not AES-256 (CBC or GCM)`
   return null
@@ -584,7 +636,9 @@ async function prepareRelease(core, duties, options, checkout, io) {
   const ci = readRegular(ciPath, "CI's payload", core.envelope.ENVELOPE_MAX_BYTES)
   io.print(`${TOOL}: CI's payload ${ciPath}: ${ci.length} bytes, sha256 ${sha256(ci)}`)
 
-  // 2. The writer duties, the case-only twin looked for among the tag clone's release tags.
+  // 2. No change git is told to hide (fix round 1, S1); the writer duties, the case-only twin looked for among the tag
+  // clone's release tags.
+  refuseHiddenEntries(checkout)
   const tags = releaseTags(checkout)
   const duty = duties.payloadDuties(ci, { otherVersions: tags })
   if (duty !== null) refuse(`CI's payload breaks a writer duty: ${duty.duty}: ${duty.message}`)
@@ -679,7 +733,10 @@ async function prepareRelease(core, duties, options, checkout, io) {
 async function prepareKeyProof(core, duties, options, checkout, io) {
   const version = options.keyProof
   if (typeof version !== 'string' || !KEY_PROOF_VERSION.test(version)) refuse(`a key proof's version is 0.0.0-keyproof.<n> (n a number of 1 to 9 digits without a leading zero), never ${JSON.stringify(version)}`)
-  // The candidate's HEAD is a release tag's commit; the key set the keys.json git holds at that tag (ruling F1).
+  // No change git is told to hide: the candidate's version is read from the working tree (fix round 1, S1).
+  refuseHiddenEntries(checkout)
+  // The candidate's HEAD is the commit of exactly one release tag (T5.2 re-check N-3); the key set the keys.json git
+  // holds at that tag's commit (ruling F1; re-check N-5).
   const head = commitOf(checkout, 'HEAD', "the candidate's checkout's HEAD")
   let atHead
   try {
@@ -688,8 +745,11 @@ async function prepareKeyProof(core, duties, options, checkout, io) {
     refuse(`the checkout's release tags could not be listed (${codeOf(err)})`)
   }
   if (atHead.length === 0) refuse(`the candidate's checkout's HEAD ${head} is the commit of no release tag (v*): a key proof is signed at a release tag's commit`)
+  if (atHead.length > 1) {
+    refuse(`the candidate's checkout's HEAD ${head} is the commit of ${atHead.length} release tags (${atHead.join(', ')}): which one the key proof is for is ambiguous; a key proof is signed at the commit of exactly one release tag (v*)`)
+  }
   const tagName = atHead[0]
-  const ownSet = ownTagKeySet(core, checkout, tagName, releaseTags(checkout))
+  const ownSet = ownTagKeySet(core, checkout, tagName, releaseTags(checkout), head)
   io.print(`${TOOL}: HEAD ${ownSet.head} is the commit of the release tag ${tagName}; ${OWN_SET_NAME}, read from git at the tag, holds ${plural(ownSet.keys.length, 'key')}`)
   const { commitDate } = await loadBuildDate(TOOL)
   if (commitDate(join(checkout, 'apps', 'desktop')) === null) refuse(`the candidate's checkout ${checkout} is no clean git checkout of this repository at a commit (record §5.10)`)
@@ -798,17 +858,26 @@ export async function signRelease(options, io) {
 
 /** The longest text read (a passphrase or the typed version). */
 const TERMINAL_MAX_BYTES = 1024
+/** The drain before a prompt ends once no key has arrived for this long, in milliseconds (T5.2 re-check N-1). */
+const TERMINAL_QUIET_MS = 100
+
+/** Ctrl-C's refusal: the CLI ends on it with this line and exit 130 (the orchestrator's T5.2 ruling Q3). */
+const INTERRUPTED = 'cancelled at the terminal (Ctrl-C)'
+class Interrupted extends SignRefusal {}
 
 /**
  * The terminal the CLI reads its two answers from, opened when the program starts (T5.2 review m-3, ruling F4): `input`
- * is set to raw mode at once, so nothing typed is echoed before or between the prompts, and is read from then on; what
- * arrives while no prompt waits (typed ahead while the checks run, or after a line's end) is discarded, Ctrl-C and
- * Ctrl-D included. `read(prompt, { echo, what })` prints the prompt and reads one line as bytes: Enter ends it, Backspace
- * removes the last character, an escape sequence (an arrow key) is dropped, another control character is ignored,
- * Ctrl-C or Ctrl-D cancels; the typed text is echoed only with `echo` (the confirmation); `what` names the line in a
- * refusal. Every chunk received is zeroed once read, and the working buffer once a line is copied out (the copy is the
- * caller's to zero). `close()` ends the raw mode and the reading. A stream that is no terminal is never read: each `read`
- * refuses.
+ * is set to raw mode at once, so nothing typed is echoed before or between the prompts, and is read from then on.
+ * `read(prompt, { echo, what })` first lets the event loop deliver what waits and discards it, until no chunk has arrived
+ * for TERMINAL_QUIET_MS (the keys typed while the checks ran reach the program only now: no check turns the loop; T5.2
+ * re-check N-1), then prints the prompt and reads one line as bytes: Enter ends it, Backspace removes the last character,
+ * an escape sequence (an arrow key) is dropped, another control character is ignored, Ctrl-D cancels; the typed text is
+ * echoed only with `echo` (the confirmation); `what` names the line in a refusal. What arrives while no prompt is
+ * printed and waiting (typed ahead, during the drain, after a line's end) is discarded, Ctrl-D included. Ctrl-C, whenever
+ * it is read, zeroes the working buffer and the chunk, ends the raw mode and the reading, and rejects the waiting read
+ * (or the next one, at once) with INTERRUPTED, on which the CLI exits 130 (the orchestrator's ruling Q3). Every chunk
+ * received is zeroed once read, and the working buffer once a line is copied out (the copy is the caller's to zero).
+ * `close()` ends the raw mode and the reading. A stream that is no terminal is never read: each `read` refuses.
  */
 export function openTerminal(input, output) {
   if (input?.isTTY !== true || typeof input.setRawMode !== 'function') {
@@ -821,8 +890,27 @@ export function openTerminal(input, output) {
   let length = 0
   let escape = 0 // 1: after ESC; 2: inside a CSI or SS3 sequence
   let pending = null // the prompt that waits: { echo, what, resolve, reject }
+  let drain = null // the drain before a prompt: { chunks, timer, done }
   let ended = false
   let closed = false
+  let interrupted = false
+  /**
+   * Ends the raw mode and the reading, zeroes the working buffer, ends a drain (a waiting prompt is the caller's). The
+   * stream is paused here, or on the loop's next turn when `later` (from inside its own 'data' handler: a pipe paused
+   * there keeps a Windows process from ending, seen with Node 24).
+   */
+  const stop = (later = false) => {
+    if (closed) return
+    closed = true
+    input.removeListener('data', onData)
+    input.removeListener('end', onEnd)
+    input.setRawMode(false)
+    if (later) setImmediate(() => input.pause())
+    else input.pause()
+    buffer.fill(0)
+    length = 0
+    drain?.done()
+  }
   const finish = (error) => {
     const line = pending
     pending = null
@@ -835,8 +923,15 @@ export function openTerminal(input, output) {
   }
   const onData = (chunk) => {
     const bytes = typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk
+    let ctrlC = false
     try {
+      if (drain !== null) drain.chunks++
       for (const b of bytes) {
+        // Ctrl-C at any moment, inside an escape sequence too (no sequence holds the byte 0x03): the rest is discarded.
+        if (b === 0x03) {
+          ctrlC = true
+          break
+        }
         if (escape === 1) {
           escape = b === 0x5b || b === 0x4f ? 2 : 0
           continue
@@ -846,9 +941,9 @@ export function openTerminal(input, output) {
           continue
         }
         if (b === 0x1b) escape = 1
-        else if (pending === null) continue // no prompt waits: discarded
+        else if (pending === null) continue // no prompt printed and waiting (typed ahead, the drain): discarded
         else if (b === 0x0d || b === 0x0a) finish(null)
-        else if (b === 0x03 || b === 0x04) finish(new SignRefusal(`${pending.what} was cancelled at the terminal`))
+        else if (b === 0x04) finish(new SignRefusal(`${pending.what} was cancelled at the terminal`))
         else if (b === 0x08 || b === 0x7f) {
           if (length === 0) continue
           do length--
@@ -866,38 +961,58 @@ export function openTerminal(input, output) {
     } finally {
       bytes.fill(0)
     }
+    if (ctrlC) {
+      // Every buffer zeroed and the terminal restored before anything else (ruling Q3): the waiting read refused.
+      interrupted = true
+      if (pending !== null) finish(new Interrupted(INTERRUPTED))
+      stop(true)
+    }
   }
   const onEnd = () => {
     ended = true
     if (pending !== null) finish(new SignRefusal(`${pending.what} was not typed (the terminal's input ended)`))
+    drain?.done()
   }
+  /** Lets the event loop deliver what waits, until no chunk has arrived for TERMINAL_QUIET_MS (onData discards it). */
+  const drainInput = () =>
+    new Promise((resolveDrain) => {
+      const state = {
+        chunks: 0,
+        timer: null,
+        done: () => {
+          clearTimeout(state.timer)
+          if (drain === state) drain = null
+          resolveDrain()
+        }
+      }
+      const wait = () => {
+        const seen = state.chunks
+        state.timer = setTimeout(() => (state.chunks === seen ? state.done() : wait()), TERMINAL_QUIET_MS)
+      }
+      drain = state
+      wait()
+    })
   input.setRawMode(true)
   input.on('data', onData)
   input.once('end', onEnd)
   input.resume()
   return Object.freeze({
-    read: (prompt, { echo, what }) =>
-      new Promise((resolveRead, rejectRead) => {
-        if (closed || pending !== null) {
-          rejectRead(new TypeError('the terminal is closed, or a line is being read'))
-          return
-        }
-        if (ended) {
-          rejectRead(new SignRefusal(`${what} was not typed (the terminal's input ended)`))
-          return
-        }
+    read: async (prompt, { echo, what }) => {
+      if (interrupted) throw new Interrupted(INTERRUPTED)
+      if (closed || pending !== null || drain !== null) throw new TypeError('the terminal is closed, or a line is being read')
+      if (!ended) await drainInput()
+      if (interrupted) throw new Interrupted(INTERRUPTED)
+      if (closed) throw new SignRefusal(`${what} was not typed (the terminal was closed)`)
+      if (ended) throw new SignRefusal(`${what} was not typed (the terminal's input ended)`)
+      return new Promise((resolveRead, rejectRead) => {
         pending = { echo, what, resolve: resolveRead, reject: rejectRead }
         output.write(prompt)
-      }),
+      })
+    },
     close: () => {
-      if (closed) return
-      closed = true
-      input.removeListener('data', onData)
-      input.removeListener('end', onEnd)
-      input.setRawMode(false)
-      input.pause()
-      buffer.fill(0)
-      if (pending !== null) finish(new SignRefusal(`${pending.what} was not typed (the terminal was closed)`))
+      const line = pending
+      stop()
+      if (line !== null && pending === line) finish(new SignRefusal(`${line.what} was not typed (the terminal was closed)`))
     }
   })
 }
@@ -916,10 +1031,12 @@ function terminalIo(terminal) {
   }
 }
 
-/** Why the CLI refuses to run with Node's start options (T5.2 review m-5, ruling F6), or null. */
+/** Why the CLI refuses to run with Node's start options and settings (T5.2 review m-5, ruling F6; re-check N-4), or null. */
 function startOptionsRefusal() {
-  const nodeOptions = process.env.NODE_OPTIONS
-  if (typeof nodeOptions === 'string' && nodeOptions !== '') return 'NODE_OPTIONS is set: run the signer with NODE_OPTIONS unset, so no start option changes its code'
+  for (const name of REFUSED_START_SETTINGS) {
+    const value = process.env[name]
+    if (typeof value === 'string' && value !== '') return `${name} is set: run the signer with ${name} unset, so no start option changes its code`
+  }
   if (process.execArgv.some((option) => !ALLOWED_NODE_OPTIONS.includes(option))) {
     return `node was started with an option other than ${ALLOWED_NODE_OPTIONS.join(' and ')}: start it without, so no start option changes its code`
   }
@@ -973,12 +1090,17 @@ async function main(argv) {
     console.error(USAGE)
     return 2
   }
-  // The terminal in raw mode from here to the end: nothing typed before a prompt is echoed or taken (ruling F4).
+  // The terminal in raw mode from here to the end: nothing typed before a prompt is echoed or taken (ruling F4; re-check
+  // N-1); Ctrl-C ends the tool, the terminal restored first (ruling Q3).
   const terminal = openTerminal(process.stdin, process.stderr)
   try {
     await signRelease(args, terminalIo(terminal))
     return 0
   } catch (err) {
+    if (err instanceof Interrupted) {
+      console.error(`${TOOL}: ${INTERRUPTED}; nothing written`)
+      return 130
+    }
     if (err instanceof TrustCoreError) console.error(err.message)
     else if (err instanceof SignRefusal) console.error(`${TOOL}: ${err.message}; nothing written`)
     else console.error(`${TOOL}: failed (${codeOf(err)}); nothing written`)

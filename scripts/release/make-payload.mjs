@@ -16,9 +16,11 @@
 // - `issued`: the build-date step's own reading of the checkout (apps/desktop/build-date-plugin.ts, `commitDate`;
 //   record §5.10), so it is the text the build of that commit embeds: the release commit's committer date in UTC to the
 //   second. That reading refuses what the step refuses (no git, no checkout of this repository, a HEAD without the app,
-//   tracked changes), so a source archive or a changed tree gives no payload. Git runs there by its arguments, without a
-//   shell, with --no-replace-objects (and --no-show-signature for the date), without the variables that name another
-//   repository and with GIT_NO_LAZY_FETCH=1; this tool's one other git call, the tag list, runs the same way.
+//   tracked changes), so a source archive or a changed tree gives no payload; a checkout with an entry whose change git
+//   is told to hide (`git ls-files -v`: assume-unchanged or skip-worktree), which that reading does not see, is refused
+//   too (T5.2 fix round 1, S1; the signer refuses the same). Git runs there by its arguments, without a shell, with
+//   --no-replace-objects (and --no-show-signature for the date), without the variables that name another repository
+//   and with GIT_NO_LAZY_FETCH=1; this tool's other git calls, the entry list and the tag list, run the same way.
 // - `min_upgrade_from`, `requires`, `summary`, `engine_min`: the release's inputs file, a JSON object with only these
 //   keys (each optional but `engine_min`), the owner's decisions, which no other file holds; the tool writes them as
 //   given, after the duties. No text a user sees is made here.
@@ -45,8 +47,7 @@
 // release 1 or a later release tag names unless the owner confirms the break, and `min_upgrade_from` at most the oldest
 // supported tag (check-draft, planned T5.3); a release published under a case-only twin of the version or of
 // `min_upgrade_from` that is no tag of the checkout (CI's checkout may hold no tags: check-draft compares the published
-// releases); files that git does not see change (untracked, assume-unchanged), as the build-date step does not. It
-// never writes over a file.
+// releases); untracked files, as the build-date step does not. It never writes over a file.
 //
 // The trust core is loaded through trust-core.mjs (Node 22.18 or later, type stripping; one line otherwise). Node may
 // print a MODULE_TYPELESS_PACKAGE_JSON warning when it loads the modules: harmless; `node --no-warnings` silences it.
@@ -180,16 +181,35 @@ function measure(path, maxSize) {
 
 // ---- git
 
+/** git's environment: the caller's without the variables that name another repository (GIT_ENV_DROPPED), no lazy fetch. */
+function gitEnv() {
+  return { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !GIT_ENV_DROPPED.includes(name.toUpperCase()))), GIT_NO_LAZY_FETCH: '1' }
+}
+
+/**
+ * Whether git is told to hide a change in the checkout: an entry `git ls-files -v` tags with a lower-case letter
+ * (assume-unchanged) or `S` (skip-worktree), which git status and so the build-date step do not show (T5.2 fix round 1,
+ * S1; the signer refuses the same).
+ */
+function hidesChanges(checkout) {
+  let out
+  try {
+    out = execFileSync('git', ['--no-replace-objects', '-C', checkout, 'ls-files', '-v', '-z'], { encoding: 'latin1', env: gitEnv(), stdio: ['ignore', 'pipe', 'ignore'], timeout: 30_000, windowsHide: true, maxBuffer: 16_777_216 })
+  } catch (err) {
+    refuse(`the checkout's files could not be listed (${codeOf(err)})`)
+  }
+  return out.split('\0').some((entry) => /^(?:[a-z]|S) /.test(entry))
+}
+
 /**
  * The release tags' versions of the checkout (`v*`, without the `v`), for the case-only twin duty: `git for-each-ref
  * --format=%(refname) refs/tags/`, plumbing, so no column or other display setting of the clone reshapes the list (T5.2
  * review m-1, ruling F2; the signer reads them the same way).
  */
 function releaseTagVersions(checkout) {
-  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !GIT_ENV_DROPPED.includes(name.toUpperCase()))), GIT_NO_LAZY_FETCH: '1' }
   let out
   try {
-    out = execFileSync('git', ['--no-replace-objects', '-C', checkout, 'for-each-ref', '--format=%(refname)', 'refs/tags/'], { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'ignore'], timeout: 30_000, windowsHide: true, maxBuffer: 16_777_216 })
+    out = execFileSync('git', ['--no-replace-objects', '-C', checkout, 'for-each-ref', '--format=%(refname)', 'refs/tags/'], { encoding: 'utf8', env: gitEnv(), stdio: ['ignore', 'pipe', 'ignore'], timeout: 30_000, windowsHide: true, maxBuffer: 16_777_216 })
   } catch (err) {
     refuse(`the checkout's release tags could not be listed (${codeOf(err)})`)
   }
@@ -249,6 +269,9 @@ export async function makePayload({ checkout, artifacts, apply, inputs }) {
     refuse(`the checkout ${root} has no release date as the build-date step reads it (git missing, no checkout of this repository at a commit, or tracked changes; record §5.10)`)
   }
   keep(duties.issuedDuty(issued))
+  // No change git is told to hide: the step's reading does not see one, and the start files are read from the working
+  // tree below (T5.2 fix round 1, S1).
+  if (hidesChanges(root)) refuse(`the checkout ${root} holds an assume-unchanged or skip-worktree entry (git ls-files -v), which hides a change from git: use a fresh clone`)
 
   // `version` and the checkout's release tags; held to the duties below, once the inputs name `min_upgrade_from`.
   const desktopPackage = readStrictJson(readRegular(join(root, 'apps', 'desktop', 'package.json'), 'the app package file'))

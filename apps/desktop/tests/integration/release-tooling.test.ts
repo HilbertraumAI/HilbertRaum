@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { execFileSync, spawnSync } from 'node:child_process'
-import { createCipheriv, generateKeyPairSync, pbkdf2Sync, randomBytes, sign, type KeyObject } from 'node:crypto'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { createCipheriv, generateKeyPairSync, pbkdf2Sync, randomBytes, scryptSync, sign, type KeyObject } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import * as fsp from 'node:fs/promises'
@@ -21,6 +21,7 @@ import * as version from '../../src/main/services/updates/version'
 import { UI_LANGUAGE_CODES } from '../../src/shared/i18n/languages'
 import { makeUstarFile, ustarMember } from '../helpers/archives'
 import { tempRoot } from '../helpers/db-fixtures'
+import { hangBudgetMs } from '../helpers/hang-budget'
 import { DESKTOP_ROOT, filesUnder, REPO_ROOT } from '../helpers/repo-files'
 import { dssePae, makeBundleSigner, RELEASE_PAYLOAD_TYPE } from '../helpers/update-bundles'
 import { keySet, MARKER, semver } from '../helpers/update-inputs'
@@ -111,11 +112,13 @@ function gitEnv(): NodeJS.ProcessEnv {
   for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) delete env[name]
   return env
 }
-/** A sign-release child's environment: gitEnv()'s without NODE_OPTIONS, under which the signer refuses to run (T5.2
- *  ruling F6; a contributor's shell may hold one, scripts/setup-dev.ps1 sets --use-system-ca). */
+/** The start settings under which the signer refuses to run (T5.2 ruling F6, re-check N-4; a contributor's shell may
+ *  hold one: scripts/setup-dev.ps1 sets NODE_OPTIONS=--use-system-ca). */
+const SIGNER_REFUSED_ENV = ['NODE_OPTIONS', 'NODE_PATH', 'NODE_COMPILE_CACHE', 'OPENSSL_CONF', 'OPENSSL_MODULES']
+/** A sign-release child's environment: gitEnv()'s without the start settings under which the signer refuses to run. */
 function signerEnv(): NodeJS.ProcessEnv {
   const env = gitEnv()
-  delete env.NODE_OPTIONS
+  for (const name of SIGNER_REFUSED_ENV) delete env[name]
   return env
 }
 function gitIn(cwd: string, args: string[], committed = COMMITTED): string {
@@ -352,6 +355,16 @@ describeTools('make-payload: `issued` is the text the build embeds for the same 
   ])('refuses %s, as the build-date step does, and writes nothing', (_label, change) => {
     const s = change(scenario('no-checkout'))
     refused(s, /^make-payload: .*no release date/)
+  })
+
+  // A change git is told to hide is no tracked change to the build-date step: a start file read from the working tree
+  // would then not be the commit's (T5.2 fix round 1, S1; record §9.3 step 2).
+  it.each(['--assume-unchanged', '--skip-worktree'])('refuses a checkout with a %s entry, whose change git status does not show, and writes nothing (T5.2 fix round 1, S1)', (bit) => {
+    const s = scenario('hidden-entry')
+    s.git('update-index', bit, 'launchers/start-hilbertraum.sh')
+    writeFileSync(join(s.checkout, 'launchers', 'start-hilbertraum.sh'), '#!/bin/sh\n# changed after the commit, hidden from git\n')
+    expect(s.git('status', '--porcelain', '--untracked-files=no')).toBe('')
+    refused(s, /^make-payload: the checkout .+ holds an assume-unchanged or skip-worktree entry \(git ls-files -v\), which hides a change from git: use a fresh clone; nothing written$/)
   })
 })
 
@@ -800,12 +813,22 @@ const encryptedPem = (privateKey: KeyObject, passphrase = PASSPHRASE, cipher = '
   String(privateKey.export({ type: 'pkcs8', format: 'pem', cipher, passphrase }))
 /** The PEM label of an encrypted PKCS#8 key, joined at run time (this file's text holds no armor line). */
 const ENCRYPTED_LABEL = ['ENCRYPTED', 'PRIVATE KEY'].join(' ')
+/** The PBKDF2 PRFs a hand-built key file can name, by node:crypto's digest name: their object identifiers (RFC 8018 B.1). */
+const PRF_OIDS = { sha256: '2a864886f70d0209', sha384: '2a864886f70d020a', sha512: '2a864886f70d020b', sha1: '2a864886f70d0207', md5: '2a864886f70d0206' } as const
+interface Pbes2Form {
+  /** The PRF written and used: HMAC with this digest (HMAC-SHA256 by default); null writes none, which means HMAC-SHA1. */
+  readonly prf?: keyof typeof PRF_OIDS | null
+  /** The iteration count's INTEGER content as written, when it is not `iterations` (the encryption still runs `iterations`). */
+  readonly countBytes?: Buffer
+  /** scrypt (RFC 7914 §7: N 16,384, r 8, p 1) as the key derivation instead of PBKDF2. */
+  readonly scrypt?: boolean
+}
 /**
  * `privateKey` as an encrypted PKCS#8 PEM built here by hand from RFC 5958 and RFC 8018 (PBES2: PBKDF2 with HMAC-SHA256
- * at `iterations`, AES-256-CBC), for the counts Node's own export does not write (it always writes 2,048; T5.2 ruling F3).
- * The unencrypted DER stays in memory.
+ * at `iterations`, AES-256-CBC), for the counts and forms Node's own export does not write (it always writes 2,048
+ * iterations and HMAC-SHA256; T5.2 ruling F3, re-check N-2, N-6, N-7). The unencrypted DER stays in memory.
  */
-function pbes2Pem(privateKey: KeyObject, iterations: number, passphrase = PASSPHRASE): string {
+function pbes2Pem(privateKey: KeyObject, iterations: number, passphrase = PASSPHRASE, form: Pbes2Form = {}): string {
   const tlv = (tag: number, ...parts: Buffer[]): Buffer => {
     const body = Buffer.concat(parts)
     const n = body.length
@@ -819,11 +842,18 @@ function pbes2Pem(privateKey: KeyObject, iterations: number, passphrase = PASSPH
   }
   const salt = randomBytes(16)
   const iv = randomBytes(16)
-  const cipher = createCipheriv('aes-256-cbc', pbkdf2Sync(passphrase, salt, iterations, 32, 'sha256'), iv)
+  const prf = form.prf === undefined ? 'sha256' : form.prf
+  const key = form.scrypt === true ? scryptSync(passphrase, salt, 32, { N: 16_384, r: 8, p: 1 }) : pbkdf2Sync(passphrase, salt, iterations, 32, prf ?? 'sha1')
+  const cipher = createCipheriv('aes-256-cbc', key, iv)
   const encrypted = Buffer.concat([cipher.update(privateKey.export({ type: 'pkcs8', format: 'der' })), cipher.final()])
-  // 1.2.840.113549.1.5.12 PBKDF2 (salt, iterations, HMAC-SHA256 1.2.840.113549.2.9), 1.2.840.113549.1.5.13 PBES2,
-  // 2.16.840.1.101.3.4.1.42 AES-256-CBC (its IV).
-  const kdf = tlv(0x30, oid('2a864886f70d01050c'), tlv(0x30, tlv(0x04, salt), integer(iterations), tlv(0x30, oid('2a864886f70d0209'), Buffer.from([0x05, 0x00]))))
+  // 1.2.840.113549.1.5.12 PBKDF2 (salt, iterations, the PRF: HMAC-SHA256 1.2.840.113549.2.9 by default), or
+  // 1.3.6.1.4.1.11591.4.11 scrypt (salt, N, r, p, the key length); 1.2.840.113549.1.5.13 PBES2; 2.16.840.1.101.3.4.1.42
+  // AES-256-CBC (its IV).
+  const count = form.countBytes === undefined ? integer(iterations) : tlv(0x02, form.countBytes)
+  const kdf =
+    form.scrypt === true
+      ? tlv(0x30, oid('2b06010401da47040b'), tlv(0x30, tlv(0x04, salt), integer(16_384), integer(8), integer(1), integer(32)))
+      : tlv(0x30, oid('2a864886f70d01050c'), tlv(0x30, tlv(0x04, salt), count, ...(prf === null ? [] : [tlv(0x30, oid(PRF_OIDS[prf]), Buffer.from([0x05, 0x00]))])))
   const der = tlv(0x30, tlv(0x30, oid('2a864886f70d01050d'), tlv(0x30, kdf, tlv(0x30, oid('60864801650304012a'), tlv(0x04, iv)))), tlv(0x04, encrypted))
   return `-----BEGIN ${ENCRYPTED_LABEL}-----\n${der.toString('base64').replace(/.{1,64}/g, '$&\n')}-----END ${ENCRYPTED_LABEL}-----\n`
 }
@@ -1022,16 +1052,44 @@ describeTools('sign-release signs only the payload rebuilt from the tested files
     expectRefused(run, s.envelope, why)
   })
 
+  /** A key-file row: its label, the PEM, the owner's answers, the refusal and what was asked. */
+  type KeyFileCase = [string, () => string, { passphrase?: string; typed?: string }, RegExp, { confirm: number; passphrase: number }]
+  /** The refusal of a key file whose encryption breaks the rule of record §2.2, for the reason `why`. */
+  const keyFileFault = (why: string): RegExp =>
+    new RegExp(`^the key file .+ is not encrypted as a signing key file must be \\(PBES2, PBKDF2 with HMAC-SHA-256, -384 or -512 and 2048 to 2147483647 iterations, AES-256\\): ${why.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`)
   it.each([
     ['an unencrypted PKCS#8 PEM, refused before anything is asked', () => String(TEST_KEYS[0].privateKey.export({ type: 'pkcs8', format: 'pem' })), {}, /^the key file .+ is no encrypted PKCS#8 PEM/, { confirm: 0, passphrase: 0 }],
     ['a file that is no PEM at all', () => 'not a key\n', {}, /^the key file .+ is no encrypted PKCS#8 PEM/, { confirm: 0, passphrase: 0 }],
     // T5.2 review R16: text after the END line is no PEM of the form.
     ['an encrypted PEM with text after its END line, refused before anything is asked', () => `${encryptedPem(TEST_KEYS[0].privateKey)}more text\n`, {}, /^the key file .+ is no encrypted PKCS#8 PEM/, { confirm: 0, passphrase: 0 }],
-    // T5.2 review m-2, ruling F3 (record §2.2): PBES2 with AES-256 and PBKDF2 of at least 2,048 iterations, read from the
-    // file before anything is asked; never an empty passphrase.
-    ['a key file whose PBKDF2 runs 1 iteration (built by hand, AES-256-CBC)', () => pbes2Pem(TEST_KEYS[0].privateKey, 1), {}, /^the key file .+ is not encrypted as a signing key file must be \(PBES2, PBKDF2 of at least 2048 iterations, AES-256\): PBKDF2 runs 1 iteration$/, { confirm: 0, passphrase: 0 }],
+    // T5.2 review m-2, ruling F3, re-check N-2, N-6 (record §2.2): PBES2 with AES-256 and PBKDF2 with HMAC-SHA-256 or
+    // stronger, its count from 2,048 to 2,147,483,647, read from the file before anything is asked; never an empty
+    // passphrase.
+    ['a key file whose PBKDF2 runs 1 iteration (built by hand, AES-256-CBC)', () => pbes2Pem(TEST_KEYS[0].privateKey, 1), {}, keyFileFault('PBKDF2 runs 1 iteration'), { confirm: 0, passphrase: 0 }],
     ['a key file whose PBKDF2 runs 2,047 iterations (built by hand, AES-256-CBC)', () => pbes2Pem(TEST_KEYS[0].privateKey, 2047), {}, /: PBKDF2 runs 2047 iterations$/, { confirm: 0, passphrase: 0 }],
-    ['a key file encrypted with AES-128-CBC (Node’s own export)', () => encryptedPem(TEST_KEYS[0].privateKey, PASSPHRASE, 'aes-128-cbc'), {}, /^the key file .+ is not encrypted as a signing key file must be .*: its cipher is 2\.16\.840\.1\.101\.3\.4\.1\.2, not AES-256 \(CBC or GCM\)$/, { confirm: 0, passphrase: 0 }],
+    // T5.2 re-check N-2, N-7: the count is a positive INTEGER of at most 4 bytes (OpenSSL on a 64-bit Linux reads the low
+    // 32 bits of a longer one: 2^32 + 1 as one iteration).
+    ...([
+      ['negative (0x80 0x00)', [0x80, 0x00], 2048],
+      ['an empty INTEGER', [], 2048],
+      ['2,147,483,648 (5 bytes)', [0x00, 0x80, 0x00, 0x00, 0x00], 2048],
+      ['2^32 + 1 (5 bytes), the file encrypted at 1 iteration', [0x01, 0x00, 0x00, 0x00, 0x01], 1]
+    ] as Array<[string, number[], number]>).map(([label, bytes, iterations]): KeyFileCase => [
+      `a key file whose PBKDF2 count is ${label} (built by hand)`,
+      () => pbes2Pem(TEST_KEYS[0].privateKey, iterations, PASSPHRASE, { countBytes: Buffer.from(bytes) }),
+      {},
+      keyFileFault('its PBKDF2 iteration count is no positive INTEGER of at most 4 bytes'),
+      { confirm: 0, passphrase: 0 }
+    ]),
+    // The most a count may be: its form passes (the confirmation is asked; the file is never decrypted here).
+    ['a key file whose PBKDF2 count is 2,147,483,647 (4 bytes, the most): its form passes, the typed confirmation is asked', () => pbes2Pem(TEST_KEYS[0].privateKey, 2048, PASSPHRASE, { countBytes: Buffer.from([0x7f, 0xff, 0xff, 0xff]) }), { typed: 'no' }, /^not confirmed: the text typed is not the version 1\.2\.0$/, { confirm: 1, passphrase: 0 }],
+    // T5.2 re-check N-6: the PRF is HMAC-SHA-256, -384 or -512; each file below decrypts with the passphrase.
+    ['a key file whose PBKDF2 PRF is HMAC-SHA1 (built by hand)', () => pbes2Pem(TEST_KEYS[0].privateKey, 2048, PASSPHRASE, { prf: 'sha1' }), {}, keyFileFault('its PBKDF2 PRF is 1.2.840.113549.2.7, not HMAC-SHA-256, -384 or -512'), { confirm: 0, passphrase: 0 }],
+    ['a key file whose PBKDF2 PRF is HMAC-MD5 (built by hand)', () => pbes2Pem(TEST_KEYS[0].privateKey, 2048, PASSPHRASE, { prf: 'md5' }), {}, keyFileFault('its PBKDF2 PRF is 1.2.840.113549.2.6, not HMAC-SHA-256, -384 or -512'), { confirm: 0, passphrase: 0 }],
+    ['a key file whose PBKDF2 names no PRF, which means HMAC-SHA1 (built by hand)', () => pbes2Pem(TEST_KEYS[0].privateKey, 2048, PASSPHRASE, { prf: null }), {}, keyFileFault('its PBKDF2 PRF is absent (HMAC-SHA-1), not HMAC-SHA-256, -384 or -512'), { confirm: 0, passphrase: 0 }],
+    // T5.2 re-check N-7 (the orchestrator's ruling Q2): scrypt is no PBKDF2.
+    ['a key file whose key derivation is scrypt (built by hand)', () => pbes2Pem(TEST_KEYS[0].privateKey, 2048, PASSPHRASE, { scrypt: true }), {}, keyFileFault('its key derivation is 1.3.6.1.4.1.11591.4.11, not PBKDF2'), { confirm: 0, passphrase: 0 }],
+    ['a key file encrypted with AES-128-CBC (Node’s own export)', () => encryptedPem(TEST_KEYS[0].privateKey, PASSPHRASE, 'aes-128-cbc'), {}, keyFileFault('its cipher is 2.16.840.1.101.3.4.1.2, not AES-256 (CBC or GCM)'), { confirm: 0, passphrase: 0 }],
     ['a key file encrypted with DES-EDE3-CBC (Node’s own export)', () => encryptedPem(TEST_KEYS[0].privateKey, PASSPHRASE, 'des-ede3-cbc'), {}, /: its cipher is 1\.2\.840\.113549\.3\.7, not AES-256 \(CBC or GCM\)$/, { confirm: 0, passphrase: 0 }],
     ['an empty passphrase, before the key is decrypted (a key file encrypted under it)', () => encryptedPem(TEST_KEYS[0].privateKey, ''), { passphrase: '' }, /^the passphrase is empty: a signing key file is never decrypted without one$/, { confirm: 1, passphrase: 1 }],
     ['a passphrase that does not decrypt it', () => encryptedPem(TEST_KEYS[0].privateKey), { passphrase: 'not the passphrase' }, /^the key file does not decrypt with the passphrase given \(ERR_[A-Z0-9_]+\)$/, { confirm: 1, passphrase: 1 }],
@@ -1042,7 +1100,7 @@ describeTools('sign-release signs only the payload rebuilt from the tested files
       /^the key is no Ed25519 key \(ec\)$/,
       { confirm: 1, passphrase: 1 }
     ]
-  ] as Array<[string, () => string, { passphrase?: string }, RegExp, { confirm: number; passphrase: number }]>)('refuses %s (the key: an encrypted PKCS#8 PEM read through node:crypto)', async (_label, pem, answers, why, asked) => {
+  ] as KeyFileCase[])('refuses %s (the key: an encrypted PKCS#8 PEM read through node:crypto)', async (_label, pem, answers, why, asked) => {
     const s = withCi(shared(), goldenBytes())
     const run = await withKey(pem(), (key) => runSigner(releaseOptions(s, key), answers))
     expectRefused(run, s.envelope, why, asked)
@@ -1050,10 +1108,12 @@ describeTools('sign-release signs only the payload rebuilt from the tested files
     expect(run.refusal).not.toContain('not the passphrase')
   })
 
-  it('signs with a key file at the floor: PBKDF2 of exactly 2,048 iterations built by hand as the rows above, and Node’s own export (T5.2 ruling F3)', async () => {
+  it('signs with a key file at the floor: PBKDF2 of exactly 2,048 iterations built by hand as the rows above, and Node’s own export; and with HMAC-SHA-384 and -512 as the PRF (T5.2 ruling F3; re-check N-6)', async () => {
     for (const [label, pem] of [
       ['by hand', pbes2Pem(TEST_KEYS[0].privateKey, 2048)],
-      ['Node’s export', encryptedPem(TEST_KEYS[0].privateKey)]
+      ['Node’s export', encryptedPem(TEST_KEYS[0].privateKey)],
+      ['HMAC-SHA-384, by hand', pbes2Pem(TEST_KEYS[0].privateKey, 2048, PASSPHRASE, { prf: 'sha384' })],
+      ['HMAC-SHA-512, by hand', pbes2Pem(TEST_KEYS[0].privateKey, 2048, PASSPHRASE, { prf: 'sha512' })]
     ]) {
       const s = withCi(shared(), goldenBytes())
       const run = await withKey(pem, (key) => runSigner(releaseOptions(s, key)))
@@ -1311,18 +1371,18 @@ describeTools('sign-release signs at the release tag’s commit, under the key s
     expectRefused(run, untagged.envelope, "the checkout holds no release tag v1.2.0: sign in a clone of the release's tag")
   })
 
-  it.each(['--skip-worktree', '--assume-unchanged'])('reads the key set from git at the tag, never the working tree: a keys.json changed under %s, which git status does not show, gives its key nothing to sign', async (bit) => {
+  // T5.2 fix round 1, S1 (record §9.3 step 2): a checkout in which git hides a change is refused before anything is
+  // asked, for either key (before fix round 2 the key set was read from git and the start files from the working tree).
+  it.each(['--skip-worktree', '--assume-unchanged'])('refuses a checkout with a %s entry, which git status does not show: a keys.json changed under it gives neither key anything to sign (T5.2 fix round 1, S1)', async (bit) => {
     const s = signScenario('sign-hidden-keys')
     s.git('update-index', bit, KEYS_JSON_PATH.join('/'))
     writeFileSync(join(s.checkout, ...KEYS_JSON_PATH), keysJsonText([OUTSIDE_KEY.spki]))
     expect(s.git('status', '--porcelain', '--untracked-files=no')).toBe('')
-    const outside = withCi(s, goldenBytes())
-    const refusedRun = await withKey(encryptedPem(OUTSIDE_KEY.privateKey), (key) => runSigner(releaseOptions(outside, key)))
-    expectRefused(refusedRun, outside.envelope, `the key's public half ${OUTSIDE_KEY.spki.toString('base64')} is not in the tag's keys.json (3 keys): it signs nothing for this release`, { confirm: 1, passphrase: 1 })
-    const own = withCi(s, goldenBytes())
-    const run = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => runSigner(releaseOptions(own, key)))
-    expect(run.refusal).toBeNull()
-    expect(envelope.verifyEnvelope(readFileSync(own.envelope), tagKeys(), '1.0.0').verified).toBe(true)
+    for (const pair of [OUTSIDE_KEY, TEST_KEYS[0]]) {
+      const one = withCi(s, goldenBytes())
+      const run = await withKey(encryptedPem(pair.privateKey), (key) => runSigner(releaseOptions(one, key)))
+      expectRefused(run, one.envelope, `the checkout ${s.checkout} holds an assume-unchanged or skip-worktree entry (git ls-files -v), which hides a change from git: use a fresh clone`)
+    }
   })
 
   it('runs git without the caller’s GIT_DIR, GIT_WORK_TREE and GIT_INDEX_FILE: another repository named there never answers (T5.2 review R10)', async () => {
@@ -1630,6 +1690,29 @@ describeTools('make-payload and sign-release read the release tags with git for-
     expect(ci.length).toBeGreaterThan(0)
     expectRefused(run, s.envelope, "CI's payload breaks a writer duty: version-case-twin: the version 1.2.0-rc1 differs from the release 1.2.0-RC1 only in letter case")
   })
+
+  // A tag whose name does not start with `v` is no release tag (record §9.3: the `v*` tags), so V1.2.0-RC1 beside the
+  // version 1.2.0-rc1 is no case-only twin (T5.2 re-check N-7, F2).
+  it('make-payload: counts only v* tags: a tag V1.2.0-RC1 beside the version 1.2.0-rc1 is no release tag and no case-only twin (T5.2 re-check N-7)', () => {
+    const s = scenario('tags-not-v', { version: '1.2.0-rc1', tags: ['V1.2.0-RC1'] })
+    const r = runTool(s)
+    expect(r.status, r.stderr).toBe(0)
+    expect(r.stdout.split(/\r?\n/)).toContain('make-payload: the version was compared with 0 release tags of the checkout for a case-only twin')
+  })
+
+  it('sign-release: counts only v* tags: signs the version 1.2.0-rc1 beside a tag V1.2.0-RC1, which is no release tag (T5.2 re-check N-7)', async () => {
+    const made = scenario('sign-tags-not-v', { version: '1.2.0-rc1', keys: TEST_KEYS.map((k) => k.spki) })
+    written(made)
+    // The two tags differ only in letter case: a case-insensitive file system holds them apart only as packed refs.
+    made.git('tag', 'V1.2.0-RC1')
+    made.git('pack-refs', '--all')
+    made.git('tag', 'v1.2.0-rc1')
+    made.git('pack-refs', '--all')
+    const s: SignScenario = { ...made, ci: made.out, envelope: join(made.root, 'envelope.dsse.json') }
+    const run = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => runSigner(releaseOptions(s, key), { typed: '1.2.0-rc1' }))
+    expect(run.refusal).toBeNull()
+    expect(envelope.verifyEnvelope(readFileSync(s.envelope), tagKeys(), '1.0.0').verified).toBe(true)
+  })
 })
 
 // ---- the key-proof mode (record §2.8; Δ-79 row 21) ---------------------------------------------------------------------
@@ -1644,6 +1727,10 @@ describeTools('sign-release’s key-proof mode: version 0.0.0-keyproof.<n> only,
     expect(run.lines[0]).toMatch(/^sign-release: KEY PROOF: /)
     expect(run.lines.at(-1)).toMatch(/^sign-release: KEY PROOF: /)
     expect(run.prompts[0]).toMatch(/type the version 0\.0\.0-keyproof\.1/)
+    // The release tag the proof is signed at is named before the typed confirmation (T5.2 re-check N-3).
+    const tagLine = run.events.findIndex((line) => /^sign-release: HEAD [0-9a-f]{40,64} is the commit of the release tag v1\.2\.0; /.test(line))
+    expect(tagLine).toBeGreaterThanOrEqual(0)
+    expect(tagLine).toBeLessThan(run.events.indexOf('(confirm)'))
     const bytes = readFileSync(out)
     const keys = tagKeys()
     const verified = envelope.verifyEnvelope(bytes, keys, '1.2.0')
@@ -1693,7 +1780,7 @@ describeTools('sign-release’s key-proof mode: version 0.0.0-keyproof.<n> only,
     withKey(encryptedPem(pair.privateKey), (key) => runSigner({ keyProof: '0.0.0-keyproof.1', checkout: s.checkout, key: key.path, out }, { typed: '0.0.0-keyproof.1' }))
   const proofOut = (s: Scenario): string => join(s.root, `proof-${randomBytes(6).toString('hex')}.dsse.json`)
 
-  it('signs only at a release tag’s commit, under the key set git holds at that tag: a HEAD after the tag, no tag, and a hidden keys.json change (T5.2 review M-1; ruling F1)', async () => {
+  it('signs only at a release tag’s commit, under the key set git holds at that tag: a HEAD after the tag, no tag, and a hidden keys.json change refused (T5.2 review M-1; ruling F1; fix round 1, S1)', async () => {
     // HEAD a commit after the tag v1.2.0 (the same committer second, another key set), then a checkout with no tag.
     const after = scenario('keyproof-after-tag', { keys: TEST_KEYS.map((k) => k.spki), tags: ['v1.2.0'] })
     const head = commitKeys(after, [OUTSIDE_KEY.spki], 'another key set')
@@ -1703,17 +1790,18 @@ describeTools('sign-release’s key-proof mode: version 0.0.0-keyproof.<n> only,
       const out = proofOut(s)
       expectRefused(await proveWith(s, pair, out), out, `the candidate's checkout's HEAD ${at} is the commit of no release tag (v*): a key proof is signed at a release tag's commit`)
     }
-    // HEAD the tag's commit, keys.json changed under skip-worktree: the set read is the tag's.
-    const hidden = scenario('keyproof-hidden', { keys: TEST_KEYS.map((k) => k.spki), tags: ['v1.2.0'] })
-    hidden.git('update-index', '--skip-worktree', KEYS_JSON_PATH.join('/'))
-    writeFileSync(join(hidden.checkout, ...KEYS_JSON_PATH), keysJsonText([OUTSIDE_KEY.spki]))
-    expect(hidden.git('status', '--porcelain', '--untracked-files=no')).toBe('')
-    const refusedOut = proofOut(hidden)
-    expectRefused(await proveWith(hidden, OUTSIDE_KEY, refusedOut), refusedOut, `the key's public half ${OUTSIDE_KEY.spki.toString('base64')} is not in the tag's keys.json (3 keys): it signs nothing for this release`, { confirm: 1, passphrase: 1 })
-    const out = proofOut(hidden)
-    const run = await proveWith(hidden, TEST_KEYS[1], out)
-    expect(run.refusal).toBeNull()
-    expect(envelope.verifyEnvelope(readFileSync(out), tagKeys(), '1.2.0').verified).toBe(true)
+    // HEAD the tag's commit, keys.json changed under skip-worktree or assume-unchanged (the candidate's version is read
+    // from the working tree too): refused before anything is asked, for either key (fix round 1, S1).
+    for (const bit of ['--skip-worktree', '--assume-unchanged']) {
+      const hidden = scenario('keyproof-hidden', { keys: TEST_KEYS.map((k) => k.spki), tags: ['v1.2.0'] })
+      hidden.git('update-index', bit, KEYS_JSON_PATH.join('/'))
+      writeFileSync(join(hidden.checkout, ...KEYS_JSON_PATH), keysJsonText([OUTSIDE_KEY.spki]))
+      expect(hidden.git('status', '--porcelain', '--untracked-files=no')).toBe('')
+      for (const pair of [OUTSIDE_KEY, TEST_KEYS[1]]) {
+        const out = proofOut(hidden)
+        expectRefused(await proveWith(hidden, pair, out), out, `the checkout ${hidden.checkout} holds an assume-unchanged or skip-worktree entry (git ls-files -v), which hides a change from git: use a fresh clone`)
+      }
+    }
   })
 
   it('refuses a candidate’s checkout with a tracked change, at a release tag’s commit (T5.2 review R05; record §5.10)', async () => {
@@ -1721,6 +1809,23 @@ describeTools('sign-release’s key-proof mode: version 0.0.0-keyproof.<n> only,
     writeFileSync(join(s.checkout, 'launchers', 'start-hilbertraum.sh'), '#!/bin/sh\n# changed after the commit\n')
     const out = proofOut(s)
     expectRefused(await proveWith(s, TEST_KEYS[0], out), out, `the candidate's checkout ${s.checkout} is no clean git checkout of this repository at a commit (record §5.10)`)
+  })
+
+  it('refuses a HEAD that is the commit of two release tags: which one the proof is for would be ambiguous (T5.2 re-check N-3)', async () => {
+    const s = scenario('keyproof-two-tags', { keys: TEST_KEYS.map((k) => k.spki), tags: ['v1.2.0', 'v1.2.0-proof'] })
+    const head = s.git('rev-parse', 'HEAD').trim()
+    const out = proofOut(s)
+    expectRefused(
+      await proveWith(s, TEST_KEYS[0], out),
+      out,
+      `the candidate's checkout's HEAD ${head} is the commit of 2 release tags (v1.2.0, v1.2.0-proof): which one the key proof is for is ambiguous; a key proof is signed at the commit of exactly one release tag (v*)`
+    )
+  })
+
+  it('refuses a candidate whose version breaks a writer duty: 1.2.0+b carries build metadata (T5.2 review R06)', async () => {
+    const s = scenario('keyproof-candidate-duty', { version: '1.2.0+b', keys: TEST_KEYS.map((k) => k.spki), tags: ['v1.2.0+b'] })
+    const out = proofOut(s)
+    expectRefused(await proveWith(s, TEST_KEYS[0], out), out, /^the candidate's version: version-build-metadata: /)
   })
 })
 
@@ -1767,17 +1872,149 @@ class FakeTerminal extends EventEmitter {
   }
 }
 /** What a terminal shows: everything written to it, as text (each write logged in `log` too). */
-function screen(log: string[] = []): { write(chunk: string | Uint8Array): boolean; text(): string } {
-  const writes: Buffer[] = []
+function screen(log: string[] = []): { write(chunk: string | Uint8Array): boolean; text(): string; shows(wanted: string): Promise<void> } {
+  // The text as a string (no Buffer.concat: a row spies on Buffer's allocators while the reader writes its prompt).
+  let shownText = ''
+  let waiting: Array<{ wanted: string; resolve: () => void }> = []
+  const text = (): string => shownText
   return {
     write: (chunk) => {
-      log.push(`shown ${JSON.stringify(Buffer.from(chunk).toString('utf8'))}`)
-      return writes.push(Buffer.from(chunk)) > 0
+      const written = typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8')
+      log.push(`shown ${JSON.stringify(written)}`)
+      shownText += written
+      for (const w of waiting) if (shownText.includes(w.wanted)) w.resolve()
+      waiting = waiting.filter((w) => !shownText.includes(w.wanted))
+      return true
     },
-    text: () => Buffer.concat(writes).toString('utf8')
+    text,
+    /** Resolves once the screen shows `wanted`: a prompt, which the reader prints only after its drain (re-check N-1). */
+    shows: (wanted) => (text().includes(wanted) ? Promise.resolve() : new Promise((resolve) => waiting.push({ wanted, resolve })))
   }
 }
 const zeroed = (bytes: Buffer): boolean => bytes.every((b) => b === 0)
+
+/** The CLI's answer to a Ctrl-C (T5.2 re-check N-1; the orchestrator's ruling Q3: a fixed line, exit 130). */
+const CTRL_C_LINE = 'sign-release: cancelled at the terminal (Ctrl-C); nothing written'
+
+interface TerminalSignRun {
+  readonly refusal: string | null
+  /** What the terminal showed: the prompts, the echoed confirmation, the line ends. */
+  readonly shown: string
+  /** `typed ahead` where the early keys arrived, the screen's writes and the raw-mode changes, in their order. */
+  readonly log: string[]
+  /** The raw-mode changes when signRelease had ended, before this helper closed the terminal. */
+  readonly rawModes: boolean[]
+}
+/**
+ * signRelease run as the CLI runs it, its io over openTerminal (as terminalIo joins them), on a FakeTerminal whose keys
+ * arrive as a terminal's do: through the event loop, never inside a running check. `ahead` is what the owner typed while
+ * the checks ran. The program's checks never turn its event loop (git and the hashing run synchronously; re-check N-1
+ * measured its first turn after the confirmation prompt), so a terminal hands such keys over at the first turn after the
+ * checks: here a setImmediate set when the tool asks for the confirmation, before its prompt is printed (in this process
+ * the test runner's module loads turn the loop during the checks, so a key scheduled earlier would arrive mid-checks,
+ * which the program never sees). `atPrompt` holds what is typed at each prompt in turn, once that prompt is shown (on a
+ * later turn, as a person types after seeing it). Git runs without this box's settings.
+ */
+async function signAtTerminal(options: SignOptions, ahead: Buffer, atPrompt: Buffer[]): Promise<TerminalSignRun> {
+  const log: string[] = []
+  const terminal = new FakeTerminal(log)
+  const shown = screen(log)
+  const session = signTool.openTerminal(terminal, shown)
+  let next = 0
+  const typeAt = (prompt: string): void => {
+    void shown.shows(prompt).then(() => setImmediate(() => atPrompt[next] !== undefined && terminal.emit('data', atPrompt[next++])))
+  }
+  const io: SignIo = {
+    print: () => undefined,
+    confirm: async (prompt) => {
+      setImmediate(() => {
+        log.push('typed ahead')
+        terminal.emit('data', ahead)
+      })
+      const reading = session.read(prompt, { echo: true, what: 'the confirmation' })
+      typeAt(prompt)
+      const typed = await reading
+      const text = typed.toString('utf8')
+      typed.fill(0)
+      return text
+    },
+    passphrase: (prompt) => {
+      const reading = session.read(prompt, { echo: false, what: 'the passphrase' })
+      typeAt(prompt)
+      return reading
+    }
+  }
+  vi.stubEnv('GIT_CONFIG_GLOBAL', emptyGitConfig())
+  vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
+  let refusal: string | null = null
+  try {
+    await signTool.signRelease(options, io)
+  } catch (err) {
+    if (!(err instanceof signTool.SignRefusal)) throw err
+    refusal = err.message
+  } finally {
+    vi.unstubAllEnvs()
+  }
+  const rawModes = [...terminal.rawModes]
+  session.close()
+  return { refusal, shown: shown.text(), log, rawModes }
+}
+
+/**
+ * The signer's CLI as the owner's terminal starts it, standing in for the terminal no child process here has: standard
+ * input stays the pipe the row writes, marked as a terminal (each raw-mode change logged to a file at exit); the signer's
+ * own file is the program, run as its main with the given arguments. Written at run time into a temp folder.
+ */
+const TERMINAL_HARNESS = [
+  "import { writeFileSync } from 'node:fs'",
+  "import { pathToFileURL } from 'node:url'",
+  'const [signer, rawLog] = process.argv.splice(2, 2)',
+  'process.argv[1] = signer',
+  'const modes = []',
+  'process.stdin.isTTY = true',
+  'process.stdin.setRawMode = (on) => { modes.push(on); return process.stdin }',
+  "process.on('exit', () => writeFileSync(rawLog, JSON.stringify(modes)))",
+  'await import(pathToFileURL(signer).href)',
+  ''
+].join('\n')
+interface CliTerminalRun {
+  readonly status: number | null
+  readonly stdout: string
+  readonly stderr: string
+  /** The raw-mode changes of the program's standard input, or null when it did not end by itself. */
+  readonly rawModes: boolean[] | null
+}
+/**
+ * The CLI over TERMINAL_HARNESS: `atStart` is written into its standard input before it has read anything (the keys
+ * then wait in the pipe while it starts and checks, and reach it only through its event loop); `atPrompt`, when given,
+ * once the confirmation prompt is on its standard error. A child that does not end is killed (rawModes null).
+ */
+async function runAtTerminal(argv: string[], atStart: string, atPrompt: string | null): Promise<CliTerminalRun> {
+  const dir = tempRoot('release-tooling-terminal')
+  const harness = join(dir, 'terminal-harness.mjs')
+  const rawLog = join(dir, 'raw-modes.json')
+  writeFileSync(harness, TERMINAL_HARNESS)
+  // --no-warnings (a start form the signer allows): Node's MODULE_TYPELESS_PACKAGE_JSON warning would otherwise land
+  // between a prompt and what is echoed after it.
+  const child = spawn(process.execPath, ['--no-warnings', harness, SIGN_RELEASE, rawLog, ...argv], { env: signerEnv(), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
+  let stdout = ''
+  let stderr = ''
+  let prompted = false
+  child.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk))
+  child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+    stderr += chunk
+    if (atPrompt !== null && !prompted && stderr.includes('sign-release: type the version')) {
+      prompted = true
+      child.stdin.write(atPrompt)
+    }
+  })
+  child.stdin.write(atStart)
+  const kill = setTimeout(() => child.kill(), hangBudgetMs(10_000))
+  const status = await new Promise<number | null>((resolve) => child.on('close', (code) => resolve(code)))
+  clearTimeout(kill)
+  const rawModes = existsSync(rawLog) ? (JSON.parse(readFileSync(rawLog, 'utf8')) as boolean[]) : null
+  return { status, stdout, stderr, rawModes }
+}
 
 describe('sign-release reads the confirmation and the passphrase from a terminal only, the passphrase without echo (T5.2)', () => {
   it('reads the passphrase in raw mode and echoes none of it: backspace edits, an arrow key’s escape sequence is dropped, Enter ends', async () => {
@@ -1785,6 +2022,7 @@ describe('sign-release reads the confirmation and the passphrase from a terminal
     const shown = screen()
     const session = signTool.openTerminal(terminal, shown)
     const read = session.read('Passphrase: ', { echo: false, what: 'the passphrase' })
+    await shown.shows('Passphrase: ')
     terminal.emit('data', Buffer.from('ab\u{7f}c\u{1b}[Dd', 'utf8'))
     terminal.emit('data', Buffer.from('\u{e9}\u{e9}\u{7f}\r', 'utf8'))
     const bytes = await read
@@ -1800,6 +2038,7 @@ describe('sign-release reads the confirmation and the passphrase from a terminal
     const shown = screen()
     const session = signTool.openTerminal(terminal, shown)
     const read = session.read('Type: ', { echo: true, what: 'the confirmation' })
+    await shown.shows('Type: ')
     terminal.emit('data', Buffer.from('1.2.x\u{7f}0\r', 'utf8'))
     expect((await read).toString('utf8')).toBe('1.2.0')
     expect(shown.text()).toBe('Type: 1.2.x\b \b0\n')
@@ -1810,10 +2049,15 @@ describe('sign-release reads the confirmation and the passphrase from a terminal
     piped.close()
     expect(pipe.listenerCount('data')).toBe(0)
     const cancelled = new FakeTerminal()
-    const cancelledSession = signTool.openTerminal(cancelled, screen())
+    const cancelledScreen = screen()
+    const cancelledSession = signTool.openTerminal(cancelled, cancelledScreen)
     const reading = cancelledSession.read('Passphrase: ', { echo: false, what: 'the passphrase' })
+    await cancelledScreen.shows('Passphrase: ')
     cancelled.emit('data', Buffer.from('secret\u{3}', 'utf8'))
     await expect(reading).rejects.toThrow(signTool.SignRefusal)
+    await expect(reading).rejects.toThrow('cancelled at the terminal (Ctrl-C)')
+    // Ctrl-C itself restores the terminal (T5.2 re-check N-1; the orchestrator's ruling Q3).
+    expect(cancelled.rawModes).toEqual([true, false])
     cancelledSession.close()
     expect(cancelled.rawModes).toEqual([true, false])
     const ended = new FakeTerminal()
@@ -1824,7 +2068,7 @@ describe('sign-release reads the confirmation and the passphrase from a terminal
     endedSession.close()
   })
 
-  it('holds the terminal in raw mode (no echo) from its opening, before any prompt is printed, and takes nothing typed before a prompt (T5.2 review m-3; ruling F4)', async () => {
+  it('holds the terminal in raw mode (no echo) from its opening, before any prompt is printed, and takes nothing typed before a prompt (T5.2 review m-3; ruling F4; re-check N-1)', async () => {
     const log: string[] = []
     const terminal = new FakeTerminal(log)
     const shown = screen(log)
@@ -1834,11 +2078,16 @@ describe('sign-release reads the confirmation and the passphrase from a terminal
     terminal.emit('data', Buffer.from('1.2.0\rsecret\r', 'utf8'))
     expect(shown.text()).toBe('')
     const confirm = session.read('Type: ', { echo: true, what: 'the confirmation' })
+    // Arriving once the prompt is asked for but before it is printed (the reader's drain): dropped too (re-check N-1).
+    terminal.emit('data', Buffer.from('1.2.0\r', 'utf8'))
+    expect(shown.text()).toBe('')
+    await shown.shows('Type: ')
     terminal.emit('data', Buffer.from('1.2.1\rleft over', 'utf8'))
     expect((await confirm).toString('utf8')).toBe('1.2.1')
     // Typed between the two prompts: dropped too.
     terminal.emit('data', Buffer.from('typed between\r', 'utf8'))
     const passphrase = session.read('Passphrase: ', { echo: false, what: 'the passphrase' })
+    await shown.shows('Passphrase: ')
     terminal.emit('data', Buffer.from('pw\r', 'utf8'))
     expect((await passphrase).toString('utf8')).toBe('pw')
     expect(shown.text()).toBe('Type: 1.2.1\nPassphrase: \n')
@@ -1850,21 +2099,19 @@ describe('sign-release reads the confirmation and the passphrase from a terminal
     expect(terminal.listenerCount('end')).toBe(0)
   })
 
-  it('zeroes every chunk it received and its own working buffer once a line is read (T5.2 review R15; ruling F4)', async () => {
+  it('zeroes every chunk it received, the bytes Backspace removes, and its own working buffer once a line is read (T5.2 review R15; ruling F4; re-check N-7)', async () => {
     const terminal = new FakeTerminal()
-    const chunks = [Buffer.from('typed ahead\r', 'utf8'), Buffer.from('pass', 'utf8'), Buffer.from('word\rafter', 'utf8')]
+    const shown = screen()
+    const chunks = [Buffer.from('typed ahead\r', 'utf8'), Buffer.from('pass', 'utf8'), Buffer.from('wordz\u{7f}', 'utf8'), Buffer.from('\rafter', 'utf8')]
     // The buffers the reader allocates while it opens and reads (spied on Buffer's allocators; the test's own are made
     // above, before the spies).
     const own: Buffer[] = []
     const spies = [vi.spyOn(Buffer, 'alloc'), vi.spyOn(Buffer, 'allocUnsafe'), vi.spyOn(Buffer, 'allocUnsafeSlow')]
     const { session, read } = ((): { session: TerminalSession; read: Promise<Buffer> } => {
       try {
-        const opened = signTool.openTerminal(terminal, screen())
+        const opened = signTool.openTerminal(terminal, shown)
         terminal.emit('data', chunks[0])
-        const reading = opened.read('Passphrase: ', { echo: false, what: 'the passphrase' })
-        terminal.emit('data', chunks[1])
-        terminal.emit('data', chunks[2])
-        return { session: opened, read: reading }
+        return { session: opened, read: opened.read('Passphrase: ', { echo: false, what: 'the passphrase' }) }
       } finally {
         for (const spy of spies) {
           own.push(...spy.mock.results.map((result) => result.value as Buffer))
@@ -1872,6 +2119,14 @@ describe('sign-release reads the confirmation and the passphrase from a terminal
         }
       }
     })()
+    await shown.shows('Passphrase: ')
+    terminal.emit('data', chunks[1])
+    terminal.emit('data', chunks[2])
+    // The line so far, in the reader's own buffer: the byte Backspace removed is zeroed at once (re-check N-7).
+    const working = own.find((bytes) => bytes.subarray(0, 8).toString('utf8') === 'password')
+    expect(working).toBeDefined()
+    expect(working?.[8]).toBe(0)
+    terminal.emit('data', chunks[3])
     const typed = await read
     expect(typed.toString('utf8')).toBe('password')
     typed.fill(0) // the caller's copy: signRelease zeroes it after use
@@ -1879,6 +2134,72 @@ describe('sign-release reads the confirmation and the passphrase from a terminal
     for (const bytes of own) expect(zeroed(bytes)).toBe(true)
     for (const chunk of chunks) expect(zeroed(chunk)).toBe(true)
     session.close()
+  })
+
+  it('drops an arrow key’s escape sequence begun before a prompt and ended at it (T5.2 re-check N-7)', async () => {
+    const terminal = new FakeTerminal()
+    const shown = screen()
+    const session = signTool.openTerminal(terminal, shown)
+    terminal.emit('data', Buffer.from('\u{1b}[', 'utf8'))
+    const read = session.read('Type: ', { echo: true, what: 'the confirmation' })
+    await shown.shows('Type: ')
+    terminal.emit('data', Buffer.from('D1.2.0\r', 'utf8'))
+    expect((await read).toString('utf8')).toBe('1.2.0')
+    expect(shown.text()).toBe('Type: 1.2.0\n')
+    session.close()
+  })
+
+  it('prints a prompt only once the keys stop: keys arriving every 10 ms for a second hold it back, a quiet second later it is printed, and none of them is taken (T5.2 re-check N-1)', async () => {
+    vi.useFakeTimers()
+    try {
+      const terminal = new FakeTerminal()
+      const shown = screen()
+      const session = signTool.openTerminal(terminal, shown)
+      const read = session.read('Type: ', { echo: true, what: 'the confirmation' })
+      for (let i = 0; i < 100; i++) {
+        terminal.emit('data', Buffer.from('1.2.0\r', 'utf8'))
+        await vi.advanceTimersByTimeAsync(10)
+      }
+      expect(shown.text()).toBe('')
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(shown.text()).toBe('Type: ')
+      terminal.emit('data', Buffer.from('1.2.1\r', 'utf8'))
+      expect((await read).toString('utf8')).toBe('1.2.1')
+      session.close()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // T5.2 re-check N-1: a terminal's keys reach the program only through the event loop, which no check turns. A row whose
+  // keys arrive at once (an emitter fired inside the run) cannot show what the owner's terminal does; these schedule them.
+  it('takes nothing typed while the checks run, though the terminal delivers it before the prompt (the loop’s next turn): the prompt still waits, and what is typed at it signs (T5.2 re-check N-1)', async () => {
+    const s = withCi(shared(), goldenBytes())
+    const ahead = Buffer.from(`1.2.0\r${PASSPHRASE}\r`, 'utf8')
+    const run = await withKey(encryptedPem(TEST_KEYS[0].privateKey), async (key) => {
+      const result = await signAtTerminal(releaseOptions(s, key), ahead, [Buffer.from('1.2.0\r', 'utf8'), Buffer.from(`${PASSPHRASE}\r`, 'utf8')])
+      expect(result.shown).toBe(`sign-release: type the version 1.2.0 to sign it: 1.2.0\nsign-release: the passphrase of ${key.path}: \n`)
+      return result
+    })
+    expect(run.refusal).toBeNull()
+    // The early keys reached the reader before the first prompt was printed, and were neither echoed nor taken.
+    const arrived = run.log.indexOf('typed ahead')
+    expect(arrived).toBeGreaterThanOrEqual(0)
+    expect(arrived).toBeLessThan(run.log.findIndex((line) => line.startsWith('shown "sign-release: type the version')))
+    expect(zeroed(ahead)).toBe(true)
+    expect(envelope.verifyEnvelope(readFileSync(s.envelope), tagKeys(), '1.0.0').verified).toBe(true)
+  })
+
+  it('ends at a Ctrl-C typed while the checks run, before any prompt is printed: the terminal restored by it, the chunk zeroed, nothing asked or written (T5.2 re-check N-1; the orchestrator’s ruling Q3)', async () => {
+    const s = withCi(shared(), goldenBytes())
+    const ahead = Buffer.from('1.2\u{3}.0\r', 'utf8')
+    const run = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => signAtTerminal(releaseOptions(s, key), ahead, [Buffer.from('1.2.0\r', 'utf8')]))
+    expect(run.refusal).toBe('cancelled at the terminal (Ctrl-C)')
+    expect(run.log).toContain('typed ahead')
+    expect(run.shown).toBe('')
+    expect(run.rawModes).toEqual([true, false])
+    expect(zeroed(ahead)).toBe(true)
+    expect(existsSync(s.envelope)).toBe(false)
   })
 
   it('never lets the passphrase reach any output: the printed lines, a refusal, the files written; the bytes handed in are zeroed', async () => {
@@ -1920,6 +2241,40 @@ describe('sign-release reads the confirmation and the passphrase from a terminal
       expect(existsSync(s.envelope)).toBe(false)
     })
   })
+
+  // The program itself over a real pipe marked as a terminal (TERMINAL_HARNESS): the keys wait in the pipe while it starts
+  // and checks, as a terminal's do, and reach it through its event loop (T5.2 re-check N-1, its §7 run).
+  // Each row's whole standard error: the prompts, what is echoed after them, the one line.
+  it.each([
+    ['a Ctrl-C typed before it has read anything: it ends with the fixed line and exit 130, no prompt printed', () => goldenBytes(), '\u{3}', null, 130, `${CTRL_C_LINE}\n`],
+    [
+      'the version and the passphrase typed before it has read anything: neither is taken or echoed, the confirmation prompt waits, and a Ctrl-C there ends it (exit 130)',
+      () => goldenBytes(),
+      `1.2.0\r${PASSPHRASE}\r`,
+      '\u{3}',
+      130,
+      `sign-release: type the version 1.2.0 to sign it: \n${CTRL_C_LINE}\n`
+    ],
+    [
+      'a refusal before any prompt (the rebuild is not CI’s payload): exit 1, and the CLI ends the raw mode as it ends',
+      () => goldenEdited('"version":"1.2.0"', '"version":"1.2.1"'),
+      '',
+      null,
+      1,
+      "sign-release: the payload rebuilt from the tested files and the tag checkout differs from CI's payload: the first difference is at version; nothing written\n"
+    ]
+  ] as Array<[string, () => Buffer, string, string | null, number, string]>)('the CLI at a terminal: %s (T5.2 re-check N-1, N-7)', async (_label, ci, atStart, atPrompt, status, stderr) => {
+    const s = withCi(shared(), ci())
+    await withKey(encryptedPem(TEST_KEYS[0].privateKey), async (key) => {
+      const r = await runAtTerminal(['--checkout', s.checkout, '--artifacts', s.artifacts, '--apply', s.apply, '--inputs', s.inputs, '--payload', s.ci, '--key', key.path, '--out', s.envelope], atStart, atPrompt)
+      expect(r.status, `${r.stdout}\n${r.stderr}`).toBe(status)
+      expect(r.stderr).toBe(stderr)
+      // Raw mode on from the start, off at the end: the terminal is restored however the program ends.
+      expect(r.rawModes).toEqual([true, false])
+      expect(r.stdout).not.toContain(PASSPHRASE)
+      expect(existsSync(s.envelope)).toBe(false)
+    })
+  })
 })
 
 // ---- the CLI's usage and its one refusal line ----------------------------------------------------------------------------
@@ -1945,16 +2300,25 @@ describeTools('sign-release’s command line (T5.2)', () => {
 
   const NODE_OPTIONS_REFUSAL = "sign-release: NODE_OPTIONS is set: run the signer with NODE_OPTIONS unset, so no start option changes its code; nothing written"
   const OPTION_REFUSAL = 'sign-release: node was started with an option other than --no-warnings and --experimental-strip-types: start it without, so no start option changes its code; nothing written'
+  /** The refusal of a start setting `name` that is set (T5.2 re-check N-4: the record's list beside NODE_OPTIONS). */
+  const settingRefusal = (name: string): string => `sign-release: ${name} is set: run the signer with ${name} unset, so no start option changes its code; nothing written`
+  /** A folder of its own for a setting's value (Node writes its compile cache into NODE_COMPILE_CACHE's). */
+  const settingFolder = (): string => tempRoot('release-tooling-start-setting')
   it.each([
-    ['NODE_OPTIONS set', [], '--max-old-space-size=4096', NODE_OPTIONS_REFUSAL],
-    ['an --import option', ['--import=node:os'], undefined, OPTION_REFUSAL],
-    ['a --require option', ['--require=node:os'], undefined, OPTION_REFUSAL],
-    ['another node option', ['--max-old-space-size=4096'], undefined, OPTION_REFUSAL],
-    ['--no-warnings and --experimental-strip-types (allowed: it reaches its usage)', ['--no-warnings', '--experimental-strip-types'], undefined, null],
-    ['an empty NODE_OPTIONS (allowed: it reaches its usage)', [], '', null]
-  ] as Array<[string, string[], string | undefined, string | null]>)('refuses to run, before it reads its arguments, with %s (T5.2 review m-5; ruling F6)', (_label, nodeArgs, nodeOptions, refusal) => {
-    const env = signerEnv()
-    if (nodeOptions !== undefined) env.NODE_OPTIONS = nodeOptions
+    ['NODE_OPTIONS set', [], () => ({ NODE_OPTIONS: '--max-old-space-size=4096' }), NODE_OPTIONS_REFUSAL],
+    // T5.2 re-check N-4: each a way to bring other code or other answers into the process at its start.
+    ['NODE_PATH set', [], () => ({ NODE_PATH: settingFolder() }), settingRefusal('NODE_PATH')],
+    ['NODE_COMPILE_CACHE set', [], () => ({ NODE_COMPILE_CACHE: settingFolder() }), settingRefusal('NODE_COMPILE_CACHE')],
+    ['OPENSSL_CONF set (a file that does not exist)', [], () => ({ OPENSSL_CONF: join(settingFolder(), 'openssl.cnf') }), settingRefusal('OPENSSL_CONF')],
+    ['OPENSSL_MODULES set', [], () => ({ OPENSSL_MODULES: settingFolder() }), settingRefusal('OPENSSL_MODULES')],
+    ['an --import option', ['--import=node:os'], () => ({}), OPTION_REFUSAL],
+    ['a --require option', ['--require=node:os'], () => ({}), OPTION_REFUSAL],
+    ['another node option', ['--max-old-space-size=4096'], () => ({}), OPTION_REFUSAL],
+    ['--no-warnings and --experimental-strip-types (allowed: it reaches its usage)', ['--no-warnings', '--experimental-strip-types'], () => ({}), null],
+    ['an empty NODE_OPTIONS (allowed: it reaches its usage)', [], () => ({ NODE_OPTIONS: '' }), null],
+    ['an empty NODE_PATH, NODE_COMPILE_CACHE, OPENSSL_CONF and OPENSSL_MODULES (allowed: it reaches its usage)', [], () => ({ NODE_PATH: '', NODE_COMPILE_CACHE: '', OPENSSL_CONF: '', OPENSSL_MODULES: '' }), null]
+  ] as Array<[string, string[], () => Record<string, string>, string | null]>)('refuses to run, before it reads its arguments, with %s (T5.2 review m-5; ruling F6; re-check N-4)', (_label, nodeArgs, settings, refusal) => {
+    const env = { ...signerEnv(), ...settings() }
     const r = spawnSync(process.execPath, [...nodeArgs, SIGN_RELEASE], { encoding: 'utf8', env, windowsHide: true })
     const lines = r.stderr.split(/\r?\n/).filter((l) => l.startsWith('sign-release:'))
     expect(r.stdout).toBe('')
