@@ -8,15 +8,18 @@
 // parseFloor, parseIssued, isReleaseVersion, rootArtifactOf, isMemberName, hasFoldedDuplicate, foldMemberName and the
 // payload's constants. What is stated here is only what release 1 does not hold: release 1's ten summary codes (frozen
 // with release 1, so never read from a later version's UI list), the floors' component counts, the nine-digit bound,
-// the JSON form (no byte-order mark, strict UTF-8, no duplicate key, no lone surrogate, at most 64 levels) and the
-// engine fields' definition (record §2.4), whose version shapes are F-24's (`compareRuntimeVersions` in assets.ts, which a
-// tool cannot load; release-tooling.test.ts holds the two equal).
+// the JSON form (no byte-order mark, strict UTF-8, no duplicate key, no lone surrogate, at most 64 levels), the members'
+// root names (`install_as` a string, every root name unique after the A-Z fold; T5.1 review, F10) and the engine fields'
+// definition (record §2.4), whose version shapes are F-24's (`compareRuntimeVersions` in assets.ts, which a tool cannot
+// load; release-tooling.test.ts holds the two equal).
 //
 // What they do not check: the members' bytes, sizes and hashes against the files (make-payload computes them, the
-// signer recomputes them, check-draft re-hashes the assets); that `engines` equals a tag's yaml (the signer's, T5.2) and
-// that `engine_min` is the oldest supported tag's pin (check-draft's, T5.3); the case-only twin of a version against
-// releases the caller does not name (`otherVersions`: make-payload names the checkout's release tags, check-draft the
-// published releases); a `version` of 25 to 64 bytes is a warning (`versionLogWarning`), never a refusal (R9).
+// signer recomputes them, check-draft re-hashes the assets); that `engines` equals a tag's yaml (the signer's, planned
+// T5.2) and that `engine_min` is not above the lowest of its family's pins over the supported tags and release 1's
+// (check-draft's, planned T5.3; record §2.4 `engine_min`); the case-only twin of a version or `min_upgrade_from`
+// against releases the caller does not name (`otherVersions`: make-payload names the checkout's release tags,
+// check-draft the published releases); a `version` of 25 to 64 bytes is a warning (`versionLogWarning`), never a
+// refusal (R9).
 
 /** Release 1's UI language codes (`shared/i18n/languages.ts` at release 1): a `summary` key must be one of them. */
 export const RELEASE1_SUMMARY_CODES = Object.freeze(['en', 'de', 'es', 'fr', 'it', 'nl', 'pl', 'tr', 'ru', 'uk'])
@@ -76,9 +79,12 @@ export const DUTIES = Object.freeze([
   'file-sha256',
   'group-null',
   'group-not-text',
+  'install-as-not-text',
   'file-name-duplicate',
+  'root-name-duplicate',
   'engines-missing',
   'engines-not-object',
+  'engines-empty',
   'engine-family-unknown',
   'engine-version-shape',
   'engine-min-missing',
@@ -292,10 +298,16 @@ export function makeWriterDuties(core) {
     return null
   }
 
-  /** `min_upgrade_from` (§2.4): absent, or a release version (`null` included: a writer omits the field). */
-  function minUpgradeFromDuty(value) {
+  /**
+   * `min_upgrade_from` (§2.4; "Later writers: `version`", which covers it: T5.1 review, F6): absent, or a release version
+   * (`null` refused: a writer omits the field) that keeps versionDuty's three rules, its case-only twin looked for among
+   * `otherVersions`; a refusal of those rules carries versionDuty's code.
+   */
+  function minUpgradeFromDuty(value, otherVersions = []) {
     if (value === undefined) return null
-    return isReleaseVersion(value) && parseSemver(value) !== null ? null : refusal('min-upgrade-from-unreadable', `min_upgrade_from ${JSON.stringify(value)} is no SemVer 2.0.0 of at most 64 bytes`)
+    if (!isReleaseVersion(value) || parseSemver(value) === null) return refusal('min-upgrade-from-unreadable', `min_upgrade_from ${JSON.stringify(value)} is no SemVer 2.0.0 of at most 64 bytes`)
+    const asVersion = versionDuty(value, otherVersions)
+    return asVersion === null ? null : refusal(asVersion.duty, `min_upgrade_from: ${asVersion.message}`)
   }
 
   /** `issued` (§2.4 "`issued`", "Later writers: `issued` and `summary`"): a text parseIssued reads. */
@@ -333,7 +345,11 @@ export function makeWriterDuties(core) {
     return null
   }
 
-  /** `files[]` (§2.4 `files`, `group`; §4.3 "`files[]` entries"; §4.4): what release 1 reads, `group` never null. */
+  /**
+   * `files[]` (§2.4 `files`, `group`, `install_as`; §4.3 "`files[]` entries"; §4.4): what release 1 reads, `group` never
+   * null, and the later-writer duty for `install_as` (T5.1 review, F10): a string, and every member's root name (its
+   * `install_as`, else its name) unique after the A-Z fold, so never another member's root name.
+   */
   function filesDuty(files) {
     if (!Array.isArray(files)) return refusal('files-not-array', 'files is no JSON array')
     if (files.length > FILES_MAX_ENTRIES) return refusal('files-too-many', `files has more than ${FILES_MAX_ENTRIES} entries`)
@@ -349,14 +365,28 @@ export function makeWriterDuties(core) {
         if (entry.group === null) return refusal('group-null', `${name}'s group is null (a required member omits group)`)
         if (typeof entry.group !== 'string' || entry.group.length === 0) return refusal('group-not-text', `${name}'s group is no string of at least one character`)
       }
+      if (Object.hasOwn(entry, 'install_as') && typeof entry.install_as !== 'string') return refusal('install-as-not-text', `${name}'s install_as is no string`)
     }
-    return hasFoldedDuplicate(files.map((entry) => entry.name)) ? refusal('file-name-duplicate', 'two member names are equal after the A-Z fold') : null
+    if (hasFoldedDuplicate(files.map((entry) => entry.name))) return refusal('file-name-duplicate', 'two member names are equal after the A-Z fold')
+    const seen = new Map()
+    for (const entry of files) {
+      const root = Object.hasOwn(entry, 'install_as') ? entry.install_as : entry.name
+      const other = seen.get(foldMemberName(root))
+      if (other !== undefined) return refusal('root-name-duplicate', `${entry.name}'s root name ${JSON.stringify(root)} equals ${other}'s after the A-Z fold (an install_as is never another member's root name)`)
+      seen.set(foldMemberName(root), entry.name)
+    }
+    return null
   }
 
-  /** `engines` and `engine_min` (record §2.4, their rows): both present, keyed by ENGINE_FAMILIES, F-24's shapes. */
+  /**
+   * `engines` and `engine_min` (record §2.4, their rows and "Later writers: the engine fields"): both present, `engines`
+   * never empty (T5.1 review, F3), keyed by ENGINE_FAMILIES, F-24's shapes, `engine_min` in its family's tag shape (a
+   * family keeps its tag shape for ever: T5.1 review, F1) and never above the family's own pin.
+   */
   function engineDuty(engines, engineMin) {
     if (engines === undefined) return refusal('engines-missing', 'the payload names no engines')
     if (!isObject(engines)) return refusal('engines-not-object', 'engines is no JSON object')
+    if (Object.keys(engines).length === 0) return refusal('engines-empty', 'engines names no engine family (it is never empty)')
     for (const family of Object.keys(engines)) {
       if (!ENGINE_FAMILIES.includes(family)) return refusal('engine-family-unknown', `engines names ${JSON.stringify(family)}, no engine family of ${ENGINE_FAMILIES.join(', ')}`)
       if (engineVersionParts(engines[family]) === null) return refusal('engine-version-shape', `the ${family} engine ${JSON.stringify(engines[family])} is in neither of F-24's shapes`)
@@ -368,6 +398,9 @@ export function makeWriterDuties(core) {
     }
     for (const family of families) {
       const order = compareEngineVersions(engineMin[family], engines[family])
+      if (order === null && engineVersionParts(engineMin[family]) !== null) {
+        return refusal('engine-min-shape', `the ${family} engine ${engines[family]} and its engine_min ${engineMin[family]} are in two tag shapes: a family keeps its tag shape for ever; a pin under another shape is a new family key`)
+      }
       if (order === null) return refusal('engine-min-shape', `the ${family} engine_min ${JSON.stringify(engineMin[family])} is not in the shape of its engine ${engines[family]}`)
       if (order > 0) return refusal('engine-min-newer', `the ${family} engine_min ${engineMin[family]} is newer than its engine ${engines[family]}`)
     }
@@ -384,9 +417,9 @@ export function makeWriterDuties(core) {
   }
 
   /**
-   * Every duty over a payload's bytes, the first that fails deciding: the form, the fixed values, `version` (with
-   * `otherVersions` for the case-only twin), `min_upgrade_from`, `issued`, `requires`, `summary`, `files[]`, the engine
-   * fields. Null when the payload keeps every duty.
+   * Every duty over a payload's bytes, the first that fails deciding: the form, the fixed values, `version` and
+   * `min_upgrade_from` (each with `otherVersions` for the case-only twin), `issued`, `requires`, `summary`, `files[]`, the
+   * engine fields. Null when the payload keeps every duty.
    */
   function payloadDuties(bytes, { otherVersions = [] } = {}) {
     const read = readStrictJson(bytes)
@@ -395,7 +428,7 @@ export function makeWriterDuties(core) {
     return (
       fixedValuesDuty(p) ??
       versionDuty(own(p, 'version'), otherVersions) ??
-      minUpgradeFromDuty(own(p, 'min_upgrade_from')) ??
+      minUpgradeFromDuty(own(p, 'min_upgrade_from'), otherVersions) ??
       issuedDuty(own(p, 'issued')) ??
       requiresDuty(own(p, 'requires')) ??
       summaryDuty(own(p, 'summary')) ??

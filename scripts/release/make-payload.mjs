@@ -21,7 +21,8 @@
 //   keys (each optional but `engine_min`), the owner's decisions, which no other file holds; the tool writes them as
 //   given, after the duties. No text a user sees is made here.
 // - `engines`: the checkout's model-manifests/runtime-sources.yaml, read by the app's own validator (F-24): each engine
-//   family's pinned version (record §2.4 `engines`).
+//   family's pinned version (record §2.4 `engines`). One printed line names the yaml's top-level keys it does not take
+//   (`ocr`, and any key the validator does not read as an engine family; T5.1 review, F9).
 // - `files[]`: one entry per member of the update file but member 0, sorted by name: the three apps under their
 //   canonical names (`APP_MEMBER_NAMES`, KIT_PLATFORM_SPECS.artifact's spellings, each read back by release 1's
 //   `rootArtifactOf` as that system and version) from the artifacts folder; apply.cmd and apply.sh (bundle.ts's
@@ -37,9 +38,10 @@
 // own floors as the host values, `min_upgrade_from` (or 0.0.0-0) as the running version and `issued` as the clock.
 //
 // What it does not check: that the artifacts are the ones the release built and the owner tested (the signer's rebuild
-// from the smoke-tested files does, T5.2); that `engine_min` is the oldest supported tag's pin and `min_upgrade_from` at
-// most the oldest supported tag (check-draft, T5.3); a release published under a case-only twin of the version that is
-// no tag of the checkout (CI's checkout may hold no tags: check-draft compares the published releases); files that git
+// from the smoke-tested files does, planned T5.2); that `engine_min` is not above the lowest of its family's pins over
+// the supported tags and release 1's, and `min_upgrade_from` at most the oldest supported tag (check-draft, planned
+// T5.3); a release published under a case-only twin of the version or of `min_upgrade_from` that is no tag of the
+// checkout (CI's checkout may hold no tags: check-draft compares the published releases); files that git
 // does not see change (untracked, assume-unchanged), as the build-date step does not. It never writes over a file.
 //
 // The trust core is loaded through trust-core.mjs (Node 22.18 or later, type stripping; one line otherwise). Node may
@@ -192,10 +194,17 @@ function releaseTagVersions(checkout) {
 
 // ---- the payload
 
-/** The payload's text, key by key in the record's order (record §2.4): one line, no space. */
+/**
+ * The payload's text, key by key in the record's order (record §2.4): one line, no space. An object field that is no
+ * object is refused, never written as `{}` (T5.1 review, F4): the duties refuse it first, so this refusal means one did
+ * not run.
+ */
 function serialize(p) {
   const s = JSON.stringify
-  const map = (object, order) => `{${order.filter((key) => Object.hasOwn(object, key)).map((key) => `${s(key)}:${s(object[key])}`).join(',')}}`
+  const map = (field, object, order) => {
+    if (!isObject(object)) refuse(`the payload's ${field} is no JSON object when it is written (a writer duty did not run)`)
+    return `{${order.filter((key) => Object.hasOwn(object, key)).map((key) => `${s(key)}:${s(object[key])}`).join(',')}}`
+  }
   const entry = (e) =>
     `{"name":${s(e.name)},"size":${e.size},"sha256":${s(e.sha256)}` +
     (e.group === null ? '' : `,"group":${s(e.group)}`) +
@@ -204,15 +213,15 @@ function serialize(p) {
     '}'
   const parts = [`"format":${s(p.format)}`, `"product":${s(p.product)}`, `"kind":${s(p.kind)}`, `"channel":${s(p.channel)}`, `"version":${s(p.version)}`, `"issued":${s(p.issued)}`]
   if (p.minUpgradeFrom !== undefined) parts.push(`"min_upgrade_from":${s(p.minUpgradeFrom)}`)
-  if (p.requires !== undefined) parts.push(`"requires":${map(p.requires, FLOOR_SYSTEMS)}`)
-  if (p.summary !== undefined) parts.push(`"summary":${map(p.summary, RELEASE1_SUMMARY_CODES)}`)
-  parts.push(`"engines":${map(p.engines, ENGINE_FAMILIES)}`, `"engine_min":${map(p.engineMin, ENGINE_FAMILIES)}`, `"files":[${p.files.map(entry).join(',')}]`)
+  if (p.requires !== undefined) parts.push(`"requires":${map('requires', p.requires, FLOOR_SYSTEMS)}`)
+  if (p.summary !== undefined) parts.push(`"summary":${map('summary', p.summary, RELEASE1_SUMMARY_CODES)}`)
+  parts.push(`"engines":${map('engines', p.engines, ENGINE_FAMILIES)}`, `"engine_min":${map('engine_min', p.engineMin, ENGINE_FAMILIES)}`, `"files":[${p.files.map(entry).join(',')}]`)
   return Buffer.from(`{${parts.join(',')}}`, 'utf8')
 }
 
 /**
- * The payload of the release at `checkout` (see the header): `{ bytes, version, issued, engines, members, tags,
- * warnings }`. Throws PayloadRefusal (a writer duty, a file, the checkout) or TrustCoreError (the loader's line). The
+ * The payload of the release at `checkout` (see the header): `{ bytes, version, issued, engines, yamlKeysNotTaken,
+ * members, tags, warnings }`. Throws PayloadRefusal (a writer duty, a file, the checkout) or TrustCoreError (the loader's line). The
  * signer's rebuild (T5.2) calls it with the smoke-tested files.
  */
 export async function makePayload({ checkout, artifacts, apply, inputs }) {
@@ -246,7 +255,7 @@ export async function makePayload({ checkout, artifacts, apply, inputs }) {
   const given = read.value
   for (const key of Object.keys(given)) if (!INPUT_KEYS.includes(key)) refuse(`the inputs file names ${JSON.stringify(key)}, which is none of ${INPUT_KEYS.join(', ')}`)
   const minUpgradeFrom = given.min_upgrade_from
-  keep(duties.minUpgradeFromDuty(minUpgradeFrom))
+  keep(duties.minUpgradeFromDuty(minUpgradeFrom, tags))
   const requires = given.requires
   keep(duties.requiresDuty(requires))
   if (requires !== undefined) for (const key of Object.keys(requires)) if (!FLOOR_SYSTEMS.includes(key)) refuse(`the inputs file's requires names ${JSON.stringify(key)}, which is none of ${FLOOR_SYSTEMS.join(', ')}`)
@@ -255,9 +264,11 @@ export async function makePayload({ checkout, artifacts, apply, inputs }) {
 
   // `engines`: the checkout's engine pins, read by the app's own validator.
   const yamlPath = join(root, 'model-manifests', 'runtime-sources.yaml')
+  let parsedYaml
   let sources
   try {
-    sources = yamlReader.validateRuntimeSources(yamlReader.parseYaml(readRegular(yamlPath, 'the engine pins file').toString('utf8')))
+    parsedYaml = yamlReader.parseYaml(readRegular(yamlPath, 'the engine pins file').toString('utf8'))
+    sources = yamlReader.validateRuntimeSources(parsedYaml)
   } catch (err) {
     if (err instanceof PayloadRefusal) throw err
     refuse(`model-manifests/runtime-sources.yaml does not read as YAML (${codeOf(err)})`)
@@ -266,6 +277,8 @@ export async function makePayload({ checkout, artifacts, apply, inputs }) {
   const families = sources.families ?? {}
   for (const family of Object.keys(families)) if (!ENGINE_FAMILIES.includes(family)) refuse(`runtime-sources.yaml declares the engine family ${family}, which this tool does not name`)
   const engines = Object.fromEntries(ENGINE_FAMILIES.filter((family) => families[family] !== undefined).map((family) => [family, families[family].version]))
+  // The yaml's top-level keys not taken as an engine family (`ocr`, and any the validator does not read), for one line.
+  const yamlKeysNotTaken = Object.keys(parsedYaml).filter((key) => !Object.hasOwn(engines, key))
   const engineMin = given.engine_min
   keep(duties.engineDuty(engines, engineMin))
 
@@ -317,7 +330,7 @@ export async function makePayload({ checkout, artifacts, apply, inputs }) {
     if (!checked.accepted) refuse(`release 1's reader refuses the payload on ${input.os} (${checked.refusal.code})`)
   }
   const warnings = [duties.versionLogWarning(version)].filter((w) => w !== null)
-  return { bytes, version, issued, engines, members: members.length, tags: tags.length, warnings }
+  return { bytes, version, issued, engines, yamlKeysNotTaken, members: members.length, tags: tags.length, warnings }
 }
 
 // ---- the command line
@@ -351,6 +364,7 @@ async function main(argv) {
     const sha256 = createHash('sha256').update(result.bytes).digest('hex')
     console.log(`${TOOL}: wrote ${out}: ${result.bytes.length} bytes, sha256 ${sha256}`)
     console.log(`${TOOL}: version ${result.version}, issued ${result.issued}, ${result.members} members; engines ${Object.entries(result.engines).map(([f, v]) => `${f} ${v}`).join(', ')}`)
+    console.log(`${TOOL}: runtime-sources.yaml's top-level keys not taken as an engine family: ${result.yamlKeysNotTaken.length > 0 ? result.yamlKeysNotTaken.join(', ') : 'none'}`)
     console.log(`${TOOL}: the version was compared with ${result.tags} release tags of the checkout for a case-only twin`)
     for (const warning of result.warnings) console.log(`${TOOL}: warning: ${warning.message}`)
     return 0

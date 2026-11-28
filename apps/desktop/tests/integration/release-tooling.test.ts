@@ -129,6 +129,8 @@ const GOLDEN_APPS: Readonly<Record<System, string>> = {
   linux: 'HilbertRaum-1.2.0.AppImage'
 }
 const goldenInputs = (): Record<string, unknown> => JSON.parse(readFileSync(join(GOLDEN, 'inputs.json'), 'utf8')) as Record<string, unknown>
+/** The golden's runtime-sources.yaml with its llama_cpp pin (b13000) replaced by `pin`. */
+const yamlWithLlamaPin = (pin: string): string => readFileSync(join(GOLDEN, 'runtime-sources.yaml'), 'utf8').replace('version: b13000', `version: ${pin}`)
 
 interface Scenario {
   readonly root: string
@@ -264,6 +266,16 @@ describeTools('make-payload writes the payload of record §2.4 (T5.1)', () => {
     const again = { ...first, out: join(first.root, 'again.json') }
     expect(runTool(again).status).toBe(0)
     expect(readFileSync(again.out).equals(a)).toBe(true)
+  })
+
+  it('writes a pin taken back below release 1’s with engine_min equal to that own pin (record §2.4 `engine_min`; T5.1 review, F2 case 1)', () => {
+    // The release pins llama_cpp at b11146, below the golden's release-1 pin b12110: engine_min is never above the
+    // family's own pin, so the lowest version this release's code starts is the pin itself.
+    const inputs = goldenInputs()
+    const s = scenario('pin-taken-back', { yaml: yamlWithLlamaPin('b11146'), inputs: { ...inputs, engine_min: { ...(inputs.engine_min as object), llama_cpp: 'b11146' } } })
+    const p = JSON.parse(written(s).toString('utf8')) as { engines: Record<string, string>; engine_min: Record<string, string> }
+    expect(p.engines).toEqual({ llama_cpp: 'b11146', whisper_cpp: 'v1.9.0', kiwix_tools: '3.9.0' })
+    expect(p.engine_min).toEqual({ llama_cpp: 'b11146', whisper_cpp: 'v1.8.6', kiwix_tools: '3.8.1' })
   })
 })
 
@@ -464,9 +476,31 @@ describe('writer-duties.mjs refuses what release 1 accepts but a writer must nev
     ['a lone surrogate in an ignored string', Buffer.from(goldenBytes().toString('utf8').replace('"role":"doc"', '"role":"doc","note":"\\ud800"'), 'utf8'), 'lone-surrogate'],
     ['nesting beyond 64 levels', payloadWith((p) => (p.later = JSON.parse(`${'['.repeat(64)}${']'.repeat(64)}`))), 'too-deep'],
     ['two names equal after the fold', payloadWith((p) => ((p.files as Array<Record<string, unknown>>)[3].name = 'APPLY.SH')), 'file-name-duplicate'],
-    ['the channel in another letter case', payloadWith((p) => (p.channel = 'Stable')), 'fixed-value']
+    ['the channel in another letter case', payloadWith((p) => (p.channel = 'Stable')), 'fixed-value'],
+    ['a sha256 of 63 hex characters (T5.1 review, F5)', payloadWith((p) => ((p.files as Array<Record<string, unknown>>)[0].sha256 = 'a'.repeat(63))), 'file-sha256']
   ])('refuses %s', (_label, bytes, code) => {
     expect(duties.payloadDuties(bytes)?.duty).toBe(code)
+  })
+
+  /** The golden's `files[]` entry of member `name`, to change in place. */
+  const entryOf = (p: Record<string, unknown>, name: string): Record<string, unknown> => (p.files as Array<Record<string, unknown>>).find((f) => f.name === name)!
+  it.each([
+    ['that is no string', (p: Record<string, unknown>) => (entryOf(p, 'read-me-first.txt').install_as = 5), 'install-as-not-text'],
+    ['that is another member’s root name', (p: Record<string, unknown>) => (entryOf(p, 'read-me-first.txt').install_as = 'apply.cmd'), 'root-name-duplicate'],
+    ['that two members share', (p: Record<string, unknown>) => (entryOf(p, 'start-hilbertraum.sh').install_as = 'Start HilbertRaum.command'), 'root-name-duplicate'],
+    ['equal to another member’s root name after the A-Z fold', (p: Record<string, unknown>) => (entryOf(p, 'start-hilbertraum.command').install_as = 'START HILBERTRAUM.cmd'), 'root-name-duplicate']
+  ])('refuses an install_as %s: a string, a root name unique after the fold (T5.1 review, F10)', (_label, change, code) => {
+    expect(duties.payloadDuties(payloadWith(change))?.duty).toBe(code)
+  })
+
+  it.each([
+    ['null (a writer omits the field; T5.1 review, F5)', null, [], 'min-upgrade-from-unreadable'],
+    ['a version with build metadata', '1.0.0+b', [], 'version-build-metadata'],
+    ['a version with a 60-digit major', `${'9'.repeat(60)}.0.0`, [], 'version-long-number'],
+    ['a version that differs from a release only in case', '1.0.0-RC1', ['1.0.0-rc1'], 'version-case-twin'],
+    ['the control: a release named byte for byte is no twin', '1.0.0-rc1', ['1.0.0-rc1'], null]
+  ] as Array<[string, unknown, string[], string | null]>)('holds min_upgrade_from to the version duties: %s (record §2.4 "Later writers: `version`"; T5.1 review, F6)', (_label, value, otherVersions, code) => {
+    expect(duties.payloadDuties(payloadWith((p) => (p.min_upgrade_from = value)), { otherVersions })?.duty ?? null).toBe(code)
   })
 
   it.each([
@@ -492,6 +526,9 @@ describe('writer-duties.mjs refuses what release 1 accepts but a writer must nev
   it.each([
     ['no engines', (p: Record<string, unknown>) => delete p.engines, 'engines-missing'],
     ['engines as a list', (p: Record<string, unknown>) => (p.engines = ['b13000']), 'engines-not-object'],
+    ['engines and engine_min that name no family (T5.1 review, F3)', (p: Record<string, unknown>) => ((p.engines = {}), (p.engine_min = {})), 'engines-empty'],
+    ['a version of 65 bytes (T5.1 review, F5)', (p: Record<string, unknown>) => (p.engines = { ...(p.engines as object), kiwix_tools: `9${'.0'.repeat(32)}` }), 'engine-version-shape'],
+    ['a dotted part of ten digits (T5.1 review, F5)', (p: Record<string, unknown>) => (p.engines = { ...(p.engines as object), whisper_cpp: 'v1.1234567890' }), 'engine-version-shape'],
     ['a family no tool knows', (p: Record<string, unknown>) => (p.engines = { ...(p.engines as object), ocr: '4.0.0' }), 'engine-family-unknown'],
     ['a version of no F-24 shape', (p: Record<string, unknown>) => (p.engines = { ...(p.engines as object), kiwix_tools: '3.9.0_beta' }), 'engine-version-shape'],
     ['a version of ten digits in a part', (p: Record<string, unknown>) => (p.engines = { ...(p.engines as object), llama_cpp: 'b1234567890' }), 'engine-version-shape'],
@@ -537,7 +574,18 @@ describeTools('make-payload never writes a forbidden value: it refuses its input
     ['a version that differs from a release tag only in case', { version: '1.2.0-rc1', tags: ['v1.2.0-RC1', 'v1.1.0'] }, /version-case-twin/],
     ['no engine_min', { inputs: withInputs((i) => delete i.engine_min) }, /engine-min-missing/],
     ['an inputs key it does not know', { inputs: withInputs((i) => (i.chanel = 'stable')) }, /chanel/],
-    ['a runtime-sources.yaml the app’s validator refuses', { yaml: 'llama_cpp:\n  version: b13000\n' }, /runtime-sources\.yaml/]
+    ['a runtime-sources.yaml the app’s validator refuses', { yaml: 'llama_cpp:\n  version: b13000\n' }, /runtime-sources\.yaml/],
+    [
+      'a family whose engines value changes tag shape (llama_cpp pinned v0.9.0 beside engine_min b12110; T5.1 review, F1)',
+      { yaml: yamlWithLlamaPin('v0.9.0') },
+      /engine-min-shape: .*a family keeps its tag shape for ever; a pin under another shape is a new family key/
+    ],
+    ['a requires that is no object (T5.1 review, F4)', { inputs: withInputs((i) => (i.requires = 5)) }, /requires-not-object: requires is no JSON object/],
+    [
+      'a min_upgrade_from that differs from a release tag only in case (T5.1 review, F6)',
+      { inputs: withInputs((i) => (i.min_upgrade_from = '1.1.0-RC1')), tags: ['v1.1.0-rc1'] },
+      /version-case-twin: min_upgrade_from: /
+    ]
   ] as Array<[string, ScenarioOptions, RegExp]>)('refuses %s', (_label, options, why) => {
     refused(scenario('refuses', options), why)
   })
