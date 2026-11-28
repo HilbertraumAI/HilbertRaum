@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
-import { createCipheriv, generateKeyPairSync, pbkdf2Sync, randomBytes, scryptSync, sign, type KeyObject } from 'node:crypto'
+import { createCipheriv, createHash, generateKeyPairSync, pbkdf2Sync, randomBytes, scryptSync, sign, type KeyObject } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import * as fsp from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -2345,5 +2345,879 @@ describeTools('sign-release’s command line (T5.2)', () => {
       ])
       expect(existsSync(s.envelope)).toBe(false)
     })
+  })
+})
+
+// ---- check-draft (T5.3; record §2.2, §2.4, §2.7, §3.2, §4.3, §5.5, §9.3 steps 4 and 6; plan Δ-79 rows 14, 15, 22-24, 38,
+// Δ-81 R8, R9, R14) ---------------------------------------------------------------------------------------------------------
+//
+// scripts/release/check-draft.mjs, the pre- and post-publish check of a GitHub release. The rows call its API in this
+// process with an io whose gh answers are the recorded ones (tests/fixtures/release-tooling/check-draft/gh-answers/, their
+// PROVENANCE.md): as recorded where a row says so, else in the recorded shape with the scenario's values (a draft of
+// v1.2.0, its assets, a run's commit); the anonymous downloads are the scenario's own files. No row goes to the network.
+// The clone is a throw-away git repository: the recorded releases' tags (v0.1.50 to v0.1.66, before the wave: no
+// keys.json), release 1 (v1.0.0, keys.json with the test keys' public halves, engine pins b12110, v1.8.6, 3.8.1), any
+// later tag a row names, and HEAD, the release commit (v1.2.0, the golden's pins) with its supported-tags.json. The
+// envelope and the update files are signed here by test keys made in memory (C8); the payload is the golden's with apply
+// scripts that carry a name table.
+
+interface GhAnswer {
+  readonly status: number
+  readonly stdout: string
+  readonly stderr: string
+}
+interface CheckIo {
+  print(line: string): void
+  gh(args: string[]): GhAnswer
+  fetch(url: string): Promise<{ status: number; bytes: Buffer }>
+  hashUrl(url: string): Promise<{ status: number; size: number; sha256: string }>
+}
+interface CheckOptions {
+  stage: 'pre' | 'post'
+  tag: string
+  kind: 'kit' | 'fix' | 'diy'
+  checkout: string
+  assets?: string
+  walkWaiver?: string
+  confirmEngineBreak?: string[]
+  throwawayKeys?: string
+}
+interface CheckDraftModule {
+  checkDraft(options: CheckOptions, io: CheckIo): Promise<void>
+  CheckRefusal: new (message: string) => Error
+  isReadOnlyGh(args: string[]): boolean
+  parseArgs(argv: string[]): unknown
+  HELP: string
+}
+const checkTool = await load<CheckDraftModule>('check-draft.mjs')
+const CHECK_DRAFT = join(RELEASE, 'check-draft.mjs')
+const CD_FIXTURES = join(DESKTOP_ROOT, 'tests', 'fixtures', 'release-tooling', 'check-draft')
+const recorded = <T = Record<string, unknown>>(name: string): T => JSON.parse(readFileSync(join(CD_FIXTURES, 'gh-answers', name), 'utf8')) as T
+const REPOSITORY = 'HilbertraumAI/HilbertRaum'
+const ENVELOPE_NAME = memberName.ENVELOPE_MEMBER_NAME
+const RELEASE1 = 'v1.0.0'
+const RECORDED_TAGS = recorded<Array<{ tag_name: string }>>('releases-list.json').map((r) => r.tag_name)
+const SUPPORTED_FILE = ['scripts', 'release', 'supported-tags.json']
+const hex = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
+const download = (tag: string, name: string): string => `https://github.com/${REPOSITORY}/releases/download/${tag}/${encodeURIComponent(name)}`
+const LATEST_DOWNLOAD = `https://github.com/${REPOSITORY}/releases/latest/download/${ENVELOPE_NAME}`
+
+/** A yaml of the golden's shape with the three pins given; `without` drops a family's block. */
+function pinsYaml(llama = 'b12110', whisper = 'v1.8.6', kiwix = '3.8.1', without?: string): string {
+  let text = readFileSync(join(GOLDEN, 'runtime-sources.yaml'), 'utf8').replace('version: b13000', `version: ${llama}`).replace('version: v1.9.0', `version: ${whisper}`).replace("version: '3.9.0'", `version: '${kiwix}'`)
+  if (without !== undefined) text = text.replace(new RegExp(`^${without}:\\n(?:  .*\\n)+`, 'm'), '')
+  return text
+}
+
+/** The members with an install_as, as the golden payload names them (record §2.4, the members' row). */
+const INSTALL_AS: ReadonlyArray<readonly [string, string]> = [
+  ['read-me-first.txt', 'READ ME FIRST.txt'],
+  ['start-hilbertraum.cmd', 'Start HilbertRaum.cmd'],
+  ['start-hilbertraum.command', 'Start HilbertRaum.command']
+]
+/** Stand-in apply scripts (they do nothing) that carry the name table in the form check-draft reads (record §5.5). */
+const applyCmd = (rows = INSTALL_AS): Buffer =>
+  Buffer.from(`@echo off\r\nrem stand-in apply script: it does nothing\r\n${rows.map(([m, r]) => `rem hilbertraum-name-table: ${m}=${r}\r\n`).join('')}exit /b 0\r\n`, 'latin1')
+const applySh = (rows = INSTALL_AS): Buffer => Buffer.from(`#!/bin/sh\n# stand-in apply script: it does nothing\n${rows.map(([m, r]) => `# hilbertraum-name-table: ${m}=${r}\n`).join('')}exit 0\n`, 'latin1')
+
+/** The node.exe certificate table (its PROVENANCE.md) in a minimal PE32+ stand-in made here: headers, then the table. */
+const NODE_CERT_TABLE = readFileSync(join(CD_FIXTURES, 'authenticode', 'node-24.13.0-certificate-table.der'))
+function peStandIn(table: Buffer | null): Buffer {
+  const head = Buffer.alloc(0x40 + 24 + 240) // the DOS header, the PE signature and COFF header, a PE32+ optional header
+  head.write('MZ', 0, 'latin1')
+  head.writeUInt32LE(0x40, 0x3c)
+  head.write('PE\u{0}\u{0}', 0x40, 'latin1')
+  head.writeUInt16LE(0x8664, 0x44)
+  head.writeUInt16LE(240, 0x40 + 20)
+  const optional = 0x40 + 24
+  head.writeUInt16LE(0x20b, optional)
+  head.writeUInt32LE(16, optional + 108)
+  if (table !== null) {
+    head.writeUInt32LE(head.length, optional + 112 + 32)
+    head.writeUInt32LE(table.length, optional + 112 + 36)
+  }
+  return table === null ? head : Buffer.concat([head, table])
+}
+/** The certificate table with one byte changed: `at` found by `locate` in the table's bytes. */
+function tableWith(locate: (t: Buffer) => number): Buffer {
+  const t = Buffer.from(NODE_CERT_TABLE)
+  const at = locate(t)
+  if (!(at > 8 && at < t.length)) throw new Error('the byte to change was not found')
+  t[at] ^= 0x01
+  return t
+}
+const findAfter = (t: Buffer, hexText: string, from = 0): number => t.indexOf(Buffer.from(hexText, 'hex'), from)
+/** The TSTInfo's messageImprint hash: the first 32-byte OCTET STRING after the token's content type. */
+const imprintAt = (t: Buffer): number => findAfter(t, '0420', findAfter(t, '060b2a864886f70d0109100104')) + 2
+
+interface LaterTag {
+  readonly tag: string
+  readonly yaml?: string
+  readonly keys?: readonly Buffer[]
+  /** Its published envelope's floors (a supported tag's floors stated at sale). */
+  readonly requires?: Record<string, string>
+}
+interface UpdateFileSpec {
+  readonly name: string
+  /** The members after member 0 (the payload's names); every one by default. */
+  readonly members?: readonly string[]
+  readonly memberZero?: Buffer
+  /** A member's bytes as packed, changed (a damaged member). */
+  readonly change?: (name: string, bytes: Buffer) => Buffer
+}
+interface CdOptions {
+  readonly stage?: 'pre' | 'post'
+  readonly kind?: 'kit' | 'fix' | 'diy'
+  readonly version?: string
+  /** The release tag (v<version> by default); one that is no v* tag gets no local tag. */
+  readonly tag?: string
+  /** supported-tags.json at HEAD: its entries, or its bytes as they are. */
+  readonly supported?: ReadonlyArray<Record<string, unknown>> | Buffer
+  readonly release1Yaml?: string
+  readonly release1Keys?: readonly Buffer[] | Buffer
+  readonly release1Requires?: Record<string, string>
+  readonly laterTags?: readonly LaterTag[]
+  /** HEAD's keys.json (the release tag's own). */
+  readonly ownKeys?: readonly Buffer[]
+  /** Changes to the draft's payload (after the members' sizes and hashes are the scenario's). */
+  readonly payload?: (p: Record<string, unknown>) => void
+  readonly signers?: readonly BundleSignerLike[]
+  readonly applyCmd?: Buffer
+  readonly applySh?: Buffer
+  /** The Windows app's bytes (the golden's stand-in text by default). */
+  readonly exe?: Buffer
+  readonly updateFiles?: readonly UpdateFileSpec[]
+  /** An asset renamed on the draft and in the folder (a case variant). */
+  readonly renameAsset?: readonly [string, string]
+  readonly walk?: 'green' | 'missing' | 'red'
+}
+type BundleSignerLike = (typeof TEST_KEYS)[number]
+
+interface CdWorld {
+  readonly options: CdOptions
+  readonly root: string
+  readonly checkout: string
+  readonly assets: string
+  readonly tag: string
+  readonly envelope: Buffer
+  readonly payload: Record<string, unknown>
+  readonly releases: Map<string, Record<string, unknown>>
+  published: Array<Record<string, unknown>>
+  latest: Record<string, unknown>
+  readonly remoteCommits: Map<string, string>
+  readonly fetches: Map<string, { status: number; bytes: Buffer }>
+  readonly hashes: Map<string, { status: number; size: number; sha256: string }>
+  walk: (sha: string) => GhAnswer
+}
+
+/** One release's payload of the golden's shape (version, floors; no min_upgrade_from), as its published envelope holds it. */
+function tagPayload(version: string, requires: Record<string, string> | undefined): Buffer {
+  const p = goldenPayload()
+  delete p.min_upgrade_from
+  p.version = version
+  if (requires === undefined) delete p.requires
+  else p.requires = requires
+  p.files = (p.files as Array<Record<string, unknown>>).map((f) => ({ ...f, name: String(f.name).replace('1.2.0', version) }))
+  return bytesOf(p)
+}
+
+/** The throw-away clones by their shape (the options that change a commit or a tag): rows only read them. */
+const cdCheckouts = new Map<string, { checkout: string; remoteCommits: Map<string, string> }>()
+/** The test key whose public half `keys` holds first (the signer of a tag's published envelope). */
+const signerOf = (keys: readonly Buffer[] | undefined): BundleSignerLike => TEST_KEYS.find((k) => keys === undefined || keys.some((s) => s.equals(k.spki))) ?? TEST_KEYS[0]
+
+function cdCheckout(o: CdOptions, version: string, tag: string): { checkout: string; remoteCommits: Map<string, string> } {
+  const b64 = (keys: readonly Buffer[] | Buffer | undefined): unknown => (keys === undefined ? null : Buffer.isBuffer(keys) ? keys.toString('base64') : keys.map((k) => k.toString('base64')))
+  const shape = JSON.stringify({
+    version,
+    tag,
+    supported: Buffer.isBuffer(o.supported) ? o.supported.toString('base64') : (o.supported ?? null),
+    release1Yaml: o.release1Yaml ?? null,
+    release1Keys: b64(o.release1Keys),
+    laterTags: (o.laterTags ?? []).map((l) => ({ tag: l.tag, yaml: l.yaml ?? null, keys: b64(l.keys) })),
+    ownKeys: b64(o.ownKeys)
+  })
+  const cached = cdCheckouts.get(shape)
+  if (cached !== undefined) return cached
+  const checkout = join(tempRoot('release-tooling-cd-clone'), 'checkout')
+  mkdirSync(checkout)
+  const put = (rel: string, bytes: Buffer | string): void => {
+    const file = join(checkout, ...rel.split('/'))
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, bytes)
+  }
+  const pkg = (v: string): string => readFileSync(join(GOLDEN, 'desktop-package.json'), 'utf8').replace('"1.2.0"', JSON.stringify(v))
+  const keysAt = (keys: readonly Buffer[] | Buffer): Buffer | string => (Buffer.isBuffer(keys) ? keys : keysJsonText(keys))
+  const git = (...args: string[]): string => gitIn(checkout, args)
+  const commit = (message: string): void => {
+    git('add', '-A')
+    git('commit', '-q', '--allow-empty', '-m', message)
+  }
+  git('init', '-q')
+  // Before the wave: the recorded releases' tags, no keys.json.
+  put('apps/desktop/package.json', pkg('0.1.66'))
+  put('model-manifests/runtime-sources.yaml', pinsYaml('b9000', 'v1.7.0', '3.7.0'))
+  put(SUPPORTED_FILE.join('/'), '[]\n')
+  commit('before the wave')
+  // The recorded releases' tags in one git call (update-ref --stdin), each on the commit before the wave.
+  const before = git('rev-parse', 'HEAD').trim()
+  execFileSync('git', ['update-ref', '--stdin'], { cwd: checkout, env: gitEnv(), input: RECORDED_TAGS.map((t) => `create refs/tags/${t} ${before}\n`).join(''), stdio: ['pipe', 'ignore', 'pipe'] })
+  const tags: LaterTag[] = [{ tag: RELEASE1, yaml: o.release1Yaml ?? pinsYaml() }, ...(o.laterTags ?? [])]
+  for (const t of tags) {
+    put('apps/desktop/package.json', pkg(t.tag.slice(1)))
+    put('model-manifests/runtime-sources.yaml', t.yaml ?? pinsYaml())
+    put(KEYS_JSON_PATH.join('/'), keysAt(t.tag === RELEASE1 ? (o.release1Keys ?? TEST_KEYS.map((k) => k.spki)) : (t.keys ?? TEST_KEYS.map((k) => k.spki))))
+    commit(`release ${t.tag}`)
+    git('tag', t.tag)
+  }
+  // HEAD: the release commit with its supported-tags.json.
+  put('apps/desktop/package.json', pkg(version))
+  put('model-manifests/runtime-sources.yaml', readFileSync(join(GOLDEN, 'runtime-sources.yaml')))
+  put(KEYS_JSON_PATH.join('/'), keysJsonText(o.ownKeys ?? TEST_KEYS.map((k) => k.spki)))
+  const supported = o.supported ?? [{ tag: RELEASE1, first_kit_build: '2027-01-20', support_end: '2029-12' }]
+  put(SUPPORTED_FILE.join('/'), Buffer.isBuffer(supported) ? supported : `${JSON.stringify(supported, null, 2)}\n`)
+  commit('the release commit')
+  if (tag.startsWith('v')) git('tag', tag)
+  const remoteCommits = new Map<string, string>()
+  for (const t of [RELEASE1, ...(o.laterTags ?? []).map((l) => l.tag), tag]) {
+    const sha = (() => {
+      try {
+        return git('rev-parse', `refs/tags/${t}^{commit}`).trim()
+      } catch {
+        return git('rev-parse', 'HEAD').trim()
+      }
+    })()
+    remoteCommits.set(t, sha)
+  }
+  const made = { checkout, remoteCommits }
+  cdCheckouts.set(shape, made)
+  return made
+}
+
+function cdWorld(label: string, o: CdOptions = {}): CdWorld {
+  const root = tempRoot(`release-tooling-cd-${label}`)
+  const assets = join(root, 'assets')
+  mkdirSync(assets)
+  const version = o.version ?? '1.2.0'
+  const tag = o.tag ?? `v${version}`
+  const stage = o.stage ?? 'pre'
+  const shared = cdCheckout(o, version, tag)
+  const checkout = shared.checkout
+  const remoteCommits = new Map(shared.remoteCommits)
+
+  // The members, the payload, the envelope, the files of the draft.
+  const bytesOfMember = (name: string): Buffer => {
+    if (name === 'apply.cmd') return o.applyCmd ?? applyCmd()
+    if (name === 'apply.sh') return o.applySh ?? applySh()
+    if (name === `HilbertRaum-${version}-portable.exe` && o.exe !== undefined) return o.exe
+    return goldenMember(name.replace(version, '1.2.0'))
+  }
+  const p = goldenPayload()
+  p.version = version
+  p.files = (p.files as Array<Record<string, unknown>>).map((f) => {
+    const name = String(f.name).replace('1.2.0', version)
+    const bytes = bytesOfMember(name)
+    return { ...f, name, size: bytes.length, sha256: hex(bytes) }
+  })
+  o.payload?.(p)
+  const payloadBytes = bytesOf(p)
+  const envelope = handEnvelope(payloadBytes, o.signers ?? [TEST_KEYS[0]])
+  const files = p.files as Array<Record<string, unknown>>
+  const write = (name: string, bytes: Buffer): void => writeFileSync(join(assets, o.renameAsset?.[0] === name ? o.renameAsset[1] : name), bytes)
+  write(ENVELOPE_NAME, envelope)
+  for (const f of files) if (f.role === 'app') write(String(f.name), bytesOfMember(String(f.name)))
+  for (const u of o.updateFiles ?? [{ name: `update-${version}.hrupdate` }]) {
+    const names = u.members ?? files.map((f) => String(f.name))
+    const members = names.map((n) => ustarMember({ name: n }, u.change ? u.change(n, bytesOfMember(n)) : bytesOfMember(n)))
+    write(u.name, makeUstarFile({ members: [ustarMember({ name: ENVELOPE_NAME }, u.memberZero ?? envelope), ...members] }))
+  }
+  const assetEntries = readdirSync(assets).map((name) => {
+    const b = readFileSync(join(assets, name))
+    return { name, size: b.length, digest: `sha256:${hex(b)}`, state: 'uploaded' }
+  })
+
+  // gh's answers, in the recorded shapes.
+  const view = recorded('release-view-v0.1.66.json')
+  const release = { ...view, tagName: tag, isDraft: stage === 'pre', isPrerelease: o.kind === 'diy', publishedAt: stage === 'pre' ? null : view.publishedAt, assets: assetEntries }
+  const releases = new Map<string, Record<string, unknown>>([[tag, release]])
+  const published = [
+    { tag_name: tag, draft: stage === 'pre', prerelease: o.kind === 'diy' },
+    ...[...(o.laterTags ?? [])].reverse().map((l) => ({ tag_name: l.tag, draft: false, prerelease: false })),
+    { tag_name: RELEASE1, draft: false, prerelease: false },
+    ...recorded<Array<Record<string, unknown>>>('releases-list.json')
+  ]
+  const fetches = new Map<string, { status: number; bytes: Buffer }>()
+  const release1Envelope = handEnvelope(tagPayload('1.0.0', o.release1Requires ?? (goldenPayload().requires as Record<string, string>)), [TEST_KEYS[0]])
+  fetches.set(download(RELEASE1, ENVELOPE_NAME), { status: 200, bytes: release1Envelope })
+  for (const l of o.laterTags ?? []) fetches.set(download(l.tag, ENVELOPE_NAME), { status: 200, bytes: handEnvelope(tagPayload(l.tag.slice(1), l.requires ?? (goldenPayload().requires as Record<string, string>)), [signerOf(l.keys)]) })
+  const latestRecorded = recorded('releases-latest.json')
+  const envelopeEntry = (bytes: Buffer): Record<string, unknown> => ({ name: ENVELOPE_NAME, size: bytes.length, digest: `sha256:${hex(bytes)}`, state: 'uploaded' })
+  let latest: Record<string, unknown>
+  if (stage === 'post' && o.kind !== 'fix' && o.kind !== 'diy') {
+    latest = { ...latestRecorded, tag_name: tag, assets: assetEntries }
+    fetches.set(LATEST_DOWNLOAD, { status: 200, bytes: envelope })
+  } else {
+    latest = { ...latestRecorded, tag_name: RELEASE1, assets: [envelopeEntry(release1Envelope)] }
+    fetches.set(LATEST_DOWNLOAD, { status: 200, bytes: release1Envelope })
+  }
+  if (stage === 'post') fetches.set(download(tag, ENVELOPE_NAME), { status: 200, bytes: envelope })
+  const hashes = new Map<string, { status: number; size: number; sha256: string }>()
+  for (const a of assetEntries) hashes.set(download(tag, a.name), { status: 200, size: a.size, sha256: a.digest.slice('sha256:'.length) })
+  const run = recorded<Array<Record<string, unknown>>>('run-list-release-v0.1.66.json')[0]
+  const walkKind = o.walk ?? 'green'
+  const walk = (sha: string): GhAnswer =>
+    walkKind === 'missing'
+      ? (recorded('run-list-update-walk-missing.json') as unknown as GhAnswer)
+      : { status: 0, stdout: JSON.stringify([{ ...run, headSha: sha, workflowName: 'update-walk', conclusion: walkKind === 'green' ? 'success' : 'failure' }]), stderr: '' }
+  return { options: o, root, checkout, assets, tag, envelope, payload: p, releases, published, latest, remoteCommits, fetches, hashes, walk }
+}
+
+interface CheckRun {
+  readonly refusal: string | null
+  readonly lines: string[]
+  readonly calls: string[][]
+}
+/** One run of the API over the world `w` (git without this box's settings); the refusal's text, or null when approved. */
+async function runCheck(w: CdWorld, more: Partial<CheckOptions> = {}): Promise<CheckRun> {
+  const lines: string[] = []
+  const calls: string[][] = []
+  const ok = (value: unknown): GhAnswer => ({ status: 0, stdout: JSON.stringify(value), stderr: '' })
+  const io: CheckIo = {
+    print: (line) => lines.push(line),
+    gh: (args) => {
+      calls.push(args)
+      const key = args.join(' ')
+      if (args[0] === 'release' && args[1] === 'view') {
+        const r = w.releases.get(args[2])
+        return r === undefined ? { status: 1, stdout: '', stderr: 'release not found' } : ok(r)
+      }
+      if (key === `api --paginate repos/${REPOSITORY}/releases?per_page=100`) return ok(w.published)
+      if (key === `api repos/${REPOSITORY}/releases/latest`) return ok(w.latest)
+      const commit = new RegExp(`^api repos/${REPOSITORY}/commits/refs/tags/(.+)$`).exec(key)
+      if (commit !== null) {
+        const sha = w.remoteCommits.get(commit[1])
+        return sha === undefined ? { status: 1, stdout: '', stderr: 'HTTP 422' } : ok({ sha })
+      }
+      if (args[0] === 'run' && args[1] === 'list' && args.includes('update-walk.yml')) return w.walk(args[args.indexOf('--commit') + 1])
+      return { status: 1, stdout: '', stderr: `unexpected gh call: ${key}` }
+    },
+    fetch: async (url) => w.fetches.get(url) ?? { status: 404, bytes: Buffer.alloc(0) },
+    hashUrl: async (url) => w.hashes.get(url) ?? { status: 404, size: 0, sha256: '' }
+  }
+  const stage = w.options.stage ?? 'pre'
+  const kind = w.options.kind ?? 'kit'
+  const options: CheckOptions = { stage, tag: w.tag, kind, checkout: w.checkout, ...(stage === 'pre' && kind !== 'diy' ? { assets: w.assets } : {}), ...more }
+  vi.stubEnv('GIT_CONFIG_GLOBAL', emptyGitConfig())
+  vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
+  try {
+    await checkTool.checkDraft(options, io)
+    return { refusal: null, lines, calls }
+  } catch (err) {
+    if (err instanceof checkTool.CheckRefusal) return { refusal: err.message, lines, calls }
+    throw err
+  } finally {
+    vi.unstubAllEnvs()
+  }
+}
+async function approved(w: CdWorld, more: Partial<CheckOptions> = {}): Promise<CheckRun> {
+  const run = await runCheck(w, more)
+  expect(run.refusal, run.lines.join('\n')).toBeNull()
+  return run
+}
+async function refusedCheck(w: CdWorld, why: RegExp | string, more: Partial<CheckOptions> = {}): Promise<CheckRun> {
+  const run = await runCheck(w, more)
+  if (typeof why === 'string') expect(run.refusal).toBe(why)
+  else expect(run.refusal ?? '(approved)').toMatch(why)
+  expect(run.lines.some((l) => l.startsWith('check-draft: approved') || l.startsWith('check-draft: post-publish check passed'))).toBe(false)
+  return run
+}
+const supportedEntry = (tag: string, support_end = '2029-12'): Record<string, unknown> => ({ tag, first_kit_build: '2027-01-20', support_end })
+const matching = (re: RegExp): RegExp => re
+/** Some printed line matches `re`. */
+function expectLine(lines: readonly string[], re: RegExp): void {
+  expect(lines.some((l) => re.test(l)), `no line matches ${re}:\n${lines.join('\n')}`).toBe(true)
+}
+
+describeTools('check-draft pre: approves a draft that passes every check of record §9.3 step 4 (T5.3)', () => {
+  it('approves a Kit release over release 1 as the supported tag: every line of the check, every gh call read-only and on the repository', async () => {
+    const w = cdWorld('approve')
+    const run = await approved(w)
+    const at = (prefix: string): number => run.lines.findIndex((l) => l.startsWith(`check-draft: ${prefix}`))
+    expect(run.lines[at('scripts/release/supported-tags.json at HEAD')]).toMatch(/: 1 supported tag, oldest first: v1\.0\.0 \(first Kit 2027-01-20, support_end 2029-12\)$/)
+    expect(run.lines).toContain("check-draft: the draft v1.2.0: 5 assets, each the assets folder's file of that name, size and sha256")
+    expect(run.lines).toContain('check-draft: the envelope verifies under the keys.json of v1.0.0 (3 keys)')
+    expect(run.lines).toContain(`check-draft: the payload keeps the writer duties; its version was compared with ${RECORDED_TAGS.length + 2} published releases for a case-only twin`)
+    expect(run.lines).toContain('check-draft: min_upgrade_from 1.0.0: at or below the oldest supported tag in scope, v1.0.0')
+    expect(run.lines).toContain("check-draft: release 1's reader accepts the payload on win32, darwin, linux running 1.0.0")
+    expect(run.lines).toContain('check-draft: requires against the floors v1.0.0 stated at sale: win32 10.0.19045 (v1.0.0: 10.0.19045), darwin 13.0 (v1.0.0: 13.0), linux 2.31 (v1.0.0: 2.31)')
+    expect(run.lines).toContain('check-draft: engine_min: compared with the pins of 2 release tags from release 1 (v1.0.0) on')
+    expect(run.lines).toContain("check-draft: engine_min llama_cpp b12110: at or below b12110 (v1.0.0), the lowest of the family's pins")
+    expect(run.lines).toContain(
+      "check-draft: update-1.2.0.hrupdate: the stand-in snapshot (HEAD's update reader; no release-1 snapshot yet) checks it on win32, darwin, linux running 1.0.0 and stages every member; the name table of apply.cmd and apply.sh is the payload's install_as; the reader's notices, its clock at the payload's issued: none"
+    )
+    expect(run.lines).toContain('check-draft: HilbertRaum-1.2.0-portable.exe: no PE file: no Authenticode signature, so no timestamp to check')
+    expect(run.lines[at('update walk:')]).toMatch(/^check-draft: update walk: run 44951740461 of update-walk\.yml on [0-9a-f]{40} is green$/)
+    expect(run.lines).toContain('check-draft:   https://update-address.invalid/update/1.2.0')
+    expect(run.lines).toContain('check-draft: warning: the update address is still the placeholder https://update-address.invalid (P11c types the real one, O15)')
+    expect(run.lines.slice(-2)).toEqual(['check-draft: make_latest: publish with pre-release unticked and "Set as latest" ticked (a Kit release; G-11 (a))', 'check-draft: approved for publishing: v1.2.0 (kit)'])
+    expect(run.calls.length).toBeGreaterThan(4)
+    for (const args of run.calls) {
+      expect(checkTool.isReadOnlyGh(args), args.join(' ')).toBe(true)
+      expect(args.includes('--repo') ? args[args.indexOf('--repo') + 1] : args.find((a) => a.startsWith('repos/'))?.split('/').slice(1, 3).join('/'), args.join(' ')).toBe(REPOSITORY)
+    }
+  })
+
+  it('before release 1 (no supported tag yet): verifies under the release tag’s own keys.json and says so; nothing to hold the floors to (Δ-79 row 38)', async () => {
+    const run = await approved(cdWorld('approve-empty', { supported: [] }))
+    expectLine(run.lines, matching(/^check-draft: scripts\/release\/supported-tags\.json at HEAD [0-9a-f]{40}: no supported tag yet$/))
+    expect(run.lines).toContain('check-draft: the envelope verifies under the keys.json of v1.2.0 (no supported tag yet) (3 keys)')
+    expect(run.lines).toContain('check-draft: requires win32 10.0.19045, darwin 13.0, linux 2.31: no supported Kit tag, so no floor stated at sale to compare')
+  })
+
+  it('approves a per-system update file beside the full one: the stand-in checks it on Windows only (record §4.4, T5.4’s groups)', async () => {
+    const winOnly = ['HilbertRaum-1.2.0-portable.exe', 'apply.cmd', 'read-me-first.txt', 'start-hilbertraum.cmd']
+    const run = await approved(cdWorld('approve-winonly', { updateFiles: [{ name: 'update-1.2.0.hrupdate' }, { name: 'update-1.2.0-windows.hrupdate', members: winOnly }] }))
+    expectLine(run.lines, matching(/^check-draft: update-1\.2\.0-windows\.hrupdate: the stand-in snapshot .* checks it on win32 running 1\.0\.0 and stages every member; the name table of apply\.cmd is the payload's install_as; /))
+  })
+
+  it('warns, never refuses, at a supported tag past its support_end (G-25: it may leave the list)', async () => {
+    const run = await approved(cdWorld('support-end', { supported: [supportedEntry(RELEASE1, '2020-01')] }))
+    expect(run.lines).toContain('check-draft: warning: the supported tag v1.0.0 is past its support_end 2020-01: it may leave scripts/release/supported-tags.json (G-25)')
+  })
+
+  it('warns, never refuses, at a version over 24 bytes: every update.log line would say version=unknown (R9; record §5.3)', async () => {
+    const run = await approved(cdWorld('long-version', { version: '1.2.0-abcdefghijklmnopqrst' }))
+    expectLine(run.lines, matching(/^check-draft: warning: the version 1\.2\.0-abcdefghijklmnopqrst is 26 bytes: it imports, but every update\.log line then says version=unknown/))
+  })
+})
+
+describeTools('check-draft pre: the draft and its assets (record §9.3 step 4; G-11 (a))', () => {
+  it.each<[string, CdOptions, (w: CdWorld) => void, RegExp]>([
+    ['a release published already', {}, (w) => (w.releases.get(w.tag)!.isDraft = false), /^the release v1\.2\.0 is published already, no draft: run the post-publish check \(post\)$/],
+    ['a Kit release still flagged pre-release', {}, (w) => (w.releases.get(w.tag)!.isPrerelease = true), /^the Kit release v1\.2\.0 is still flagged pre-release: untick it on the draft first; Kits take stable releases only \(G-11 \(a\)\)$/],
+    ['a fix release still flagged pre-release', { kind: 'fix', version: '1.0.1' }, (w) => (w.releases.get(w.tag)!.isPrerelease = true), /^the fix release v1\.0\.1 is still flagged pre-release/],
+    ['an asset not uploaded', {}, (w) => ((w.releases.get(w.tag)!.assets as Array<Record<string, unknown>>)[0].state = 'starter'), /^the draft's asset .* is not uploaded \(starter\)$/],
+    ['an asset GitHub states no sha256 for', {}, (w) => delete (w.releases.get(w.tag)!.assets as Array<Record<string, unknown>>)[0].digest, /^the draft: GitHub states no sha256 for the asset /],
+    ['an asset the folder does not hold', {}, (w) => (w.releases.get(w.tag)!.assets as Array<Record<string, unknown>>).push({ name: 'SHA256SUMS.txt', size: 1, digest: `sha256:${'0'.repeat(64)}`, state: 'uploaded' }), /^the assets folder holds no file named exactly SHA256SUMS\.txt, an asset of the draft$/],
+    ['a folder file that is not the draft’s asset', {}, (w) => writeFileSync(join(w.assets, 'HilbertRaum-1.2.0.AppImage'), 'another app'), /^the assets folder's HilbertRaum-1\.2\.0\.AppImage is not the draft's asset \(its size or sha256 differs\)$/],
+    ['a folder file that is no asset of the draft', {}, (w) => writeFileSync(join(w.assets, 'notes.txt'), 'x'), /^the assets folder holds notes\.txt, which is no asset of the draft$/]
+  ])('refuses %s', async (_name, options, change, why) => {
+    const w = cdWorld('draft', options)
+    change(w)
+    await refusedCheck(w, why)
+  })
+
+  it.each<[string, CdOptions, RegExp]>([
+    ['no envelope', { renameAsset: [ENVELOPE_NAME, 'payload.json'] }, /^the draft carries no hilbertraum-release\.dsse\.json$/],
+    ['the envelope in another letter case', { renameAsset: [ENVELOPE_NAME, 'HilbertRaum-release.dsse.json'] }, /^the draft's HilbertRaum-release\.dsse\.json is hilbertraum-release\.dsse\.json in another letter case$/],
+    ['an app asset in another letter case than the payload’s', { renameAsset: ['HilbertRaum-1.2.0-portable.exe', 'hilbertraum-1.2.0-portable.exe'] }, /^the draft's asset hilbertraum-1\.2\.0-portable\.exe is the payload's HilbertRaum-1\.2\.0-portable\.exe in another letter case$/],
+    ['an app the draft does not carry', { renameAsset: ['HilbertRaum-1.2.0.AppImage', 'other.AppImage'] }, /^the draft carries no asset named exactly HilbertRaum-1\.2\.0\.AppImage, an app of the payload$/],
+    ['an app whose bytes are not the payload’s', { payload: (p) => ((p.files as Array<Record<string, unknown>>)[1].sha256 = 'a'.repeat(64)) }, /^the draft's HilbertRaum-1\.2\.0-portable\.exe is not the payload's \(its size or sha256 differs\)$/]
+  ])('refuses %s, byte for byte by name', async (_name, options, why) => {
+    await refusedCheck(cdWorld('names', options), why)
+  })
+
+  it('approves a DIY release flagged pre-release without an envelope; refuses one not flagged, or one carrying an envelope (G-11 (a), G-22, GAP-38)', async () => {
+    const w = cdWorld('diy', { kind: 'diy' })
+    w.releases.get(w.tag)!.assets = (w.releases.get(w.tag)!.assets as Array<Record<string, unknown>>).filter((a) => a.name !== ENVELOPE_NAME)
+    const run = await approved(w)
+    expect(run.lines.slice(-2)).toEqual(['check-draft: make_latest: publish with pre-release ticked: a DIY release never becomes Latest (G-11 (a); GAP-38)', 'check-draft: approved for publishing: v1.2.0 (diy)'])
+    w.releases.get(w.tag)!.isPrerelease = false
+    await refusedCheck(w, 'the DIY release v1.2.0 is not flagged pre-release: published so, it would become Latest, which serves no envelope (G-11 (a); GAP-38)')
+    const withEnvelope = cdWorld('diy-envelope', { kind: 'diy' })
+    await refusedCheck(withEnvelope, /^the DIY release v1\.2\.0 carries hilbertraum-release\.dsse\.json: only Kit and fix releases carry an envelope \(G-22\)/)
+  })
+})
+
+describeTools('check-draft pre: the envelope under every supported tag’s key set (record §2.2, §2.7; Δ-79 row 14)', () => {
+  it.each<[string, CdOptions, RegExp]>([
+    ['signed by a key no supported tag holds', { signers: [OUTSIDE_KEY] }, /^the draft's hilbertraum-release\.dsse\.json verifies under no key of the keys\.json of v1\.0\.0 \(UPD-UNKNOWN-SIGNER\): every supported tag's key set must verify one of its signatures \(record §2\.2\)$/],
+    [
+      'signed by a key the second supported tag no longer holds (the custody rule: each supported tag verifies a signature)',
+      { laterTags: [{ tag: 'v1.1.0', keys: [TEST_KEYS[1].spki, TEST_KEYS[2].spki] }], supported: [supportedEntry(RELEASE1), supportedEntry('v1.1.0')] },
+      /^the draft's hilbertraum-release\.dsse\.json verifies under no key of the keys\.json of v1\.1\.0 \(UPD-UNKNOWN-SIGNER\): every supported tag's key set must verify one of its signatures \(record §2\.2\)$/
+    ],
+    ['a supported tag whose keys.json is empty, by name', { release1Keys: [] }, /^the keys\.json of v1\.0\.0 holds no key \(an empty key set\): the key ceremony comes first$/],
+    ['a supported tag whose keys.json starts with a byte-order mark (never an empty set)', { release1Keys: Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(keysJsonText(TEST_KEYS.map((k) => k.spki)))]) }, /^the keys\.json of v1\.0\.0 does not read \(not-json-object\)$/],
+    ['a supported tag the checkout does not hold', { supported: [supportedEntry('v0.9.0')] }, /^the checkout holds no tag v0\.9\.0: fetch every tag \(git fetch --tags\) first$/],
+    ['before release 1, a release tag whose own keys.json is empty (before the key ceremony)', { supported: [], ownKeys: [] }, /^the keys\.json of v1\.2\.0 holds no key \(an empty key set\): the key ceremony comes first$/]
+  ])('refuses %s', async (_name, options, why) => {
+    await refusedCheck(cdWorld('keys', options), why)
+  })
+
+  it('approves an envelope with a second signature in a rotation overlap: each supported tag’s set verifies one of the two (record §2.2)', async () => {
+    const w = cdWorld('rotation', { laterTags: [{ tag: 'v1.1.0', keys: [TEST_KEYS[1].spki] }], supported: [supportedEntry(RELEASE1), supportedEntry('v1.1.0')], signers: [TEST_KEYS[0], TEST_KEYS[1]] })
+    const run = await approved(w)
+    expect(run.lines).toContain('check-draft: the envelope verifies under the keys.json of v1.0.0 (3 keys), the keys.json of v1.1.0 (1 key)')
+  })
+})
+
+describeTools('check-draft pre: supported-tags.json at HEAD (G-25; plan T5.3)', () => {
+  it.each<[string, Buffer | ReadonlyArray<Record<string, unknown>>, RegExp]>([
+    ['no JSON array', Buffer.from('{"tags":[]}\n'), /^scripts\/release\/supported-tags\.json at HEAD is no JSON array$/],
+    ['a byte-order mark', Buffer.from('\u{FEFF}[]\n'), /^scripts\/release\/supported-tags\.json at HEAD does not read as JSON a writer writes \(byte-order-mark\)$/],
+    ['a duplicate key', Buffer.from('[{"tag":"v1.0.0","tag":"v1.0.0","first_kit_build":"2027-01-20","support_end":"2029-12"}]\n'), /does not read as JSON a writer writes \(duplicate-key\)$/],
+    ['an entry with another key', [{ ...supportedEntry(RELEASE1), line: '1.0' }], /^scripts\/release\/supported-tags\.json at HEAD entry 1 is not an object of exactly tag, first_kit_build, support_end$/],
+    ['an entry without support_end', [{ tag: RELEASE1, first_kit_build: '2027-01-20' }], /entry 1 is not an object of exactly tag, first_kit_build, support_end$/],
+    ['a tag that is no v<version>', [supportedEntry('1.0.0')], /entry 1's tag "1\.0\.0" is no release tag v<version>$/],
+    ['a tag whose version breaks a writer duty', [supportedEntry('v1.0.0+b')], /entry 1's tag "v1\.0\.0\+b" is no release tag v<version>$/],
+    ['a first_kit_build that names no day', [{ ...supportedEntry(RELEASE1), first_kit_build: '2027-02-30' }], /entry 1's first_kit_build "2027-02-30" is no date YYYY-MM-DD$/],
+    ['a support_end that is no month', [supportedEntry(RELEASE1, '2029-12-31')], /entry 1's support_end "2029-12-31" is no month YYYY-MM$/],
+    ['one tag twice in two letter cases', [supportedEntry('v1.0.0-rc.1'), supportedEntry('v1.0.0-RC.1')], /^scripts\/release\/supported-tags\.json at HEAD names v1\.0\.0-rc\.1 and v1\.0\.0-RC\.1, one tag$/]
+  ])('refuses a list with %s', async (_name, supported, why) => {
+    await refusedCheck(cdWorld('supported', { supported }), why)
+  })
+
+  it('reads the list committed at HEAD, never the working tree’s', async () => {
+    // A clone of its own shape (this row writes its working tree).
+    const w = cdWorld('supported-head', { supported: [supportedEntry(RELEASE1, '2029-11')] })
+    writeFileSync(join(w.checkout, ...SUPPORTED_FILE), '[]\n')
+    const run = await approved(w)
+    expect(run.lines).toContain('check-draft: the envelope verifies under the keys.json of v1.0.0 (3 keys)')
+  })
+})
+
+describeTools('check-draft pre: the payload (writer duties, the version, min_upgrade_from, release 1’s reader; Δ-79 rows 11, 19, 24)', () => {
+  it.each<[string, (p: Record<string, unknown>) => void, RegExp]>([
+    ['a summary without en', (p) => (p.summary = { de: 'Ein Test.' }), /^the envelope's payload breaks a writer duty: summary-no-en: /],
+    ['group null', (p) => ((p.files as Array<Record<string, unknown>>)[0].group = null), /^the envelope's payload breaks a writer duty: group-null: /],
+    ['a linux floor of three components', (p) => (p.requires = { win32: '10.0.19045', darwin: '13.0', linux: '2.31.1' }), /^the envelope's payload breaks a writer duty: floor-too-many-components: /],
+    ['requires that is no object', (p) => (p.requires = []), /^the envelope's payload breaks a writer duty: requires-not-object: /],
+    ['an engine_min above its own pin', (p) => (p.engine_min = { llama_cpp: 'b13001', whisper_cpp: 'v1.8.6', kiwix_tools: '3.8.1' }), /^the envelope's payload breaks a writer duty: engine-min-newer: /]
+  ])('refuses %s through writer-duties.mjs', async (_name, change, why) => {
+    await refusedCheck(cdWorld('duties', { payload: change }), why)
+  })
+
+  it('refuses a version that differs from a published release only in letter case: the published list is the case-twin duty’s real catch', async () => {
+    const w = cdWorld('case-twin', { version: '1.2.0-rc1' })
+    w.published.push({ tag_name: 'v1.2.0-RC1', draft: false, prerelease: true })
+    await refusedCheck(w, /^the envelope's payload breaks a writer duty: version-case-twin: the version 1\.2\.0-rc1 differs from the release 1\.2\.0-RC1 only in letter case$/)
+  })
+
+  it.each<[string, CdOptions, RegExp]>([
+    ['a payload of another version than the tag’s', { payload: (p) => (p.version = '1.2.1') }, /^the envelope's payload is the version 1\.2\.1, not the release tag v1\.2\.0's$/],
+    ['a fix release with no supported tag of its line', { kind: 'fix' }, /^no supported tag is of the line 1\.2: a fix release is for a line whose Kits are supported$/],
+    ['a min_upgrade_from above the oldest supported tag', { payload: (p) => (p.min_upgrade_from = '1.1.0') }, /^min_upgrade_from 1\.1\.0 is above the oldest supported tag v1\.0\.0: its Kits would need an in-between update$/],
+    [
+      'a fix release whose min_upgrade_from is above its line’s oldest supported tag',
+      { kind: 'fix', version: '1.0.2', laterTags: [{ tag: 'v1.0.1' }], supported: [supportedEntry(RELEASE1), supportedEntry('v1.0.1')], payload: (p) => (p.min_upgrade_from = '1.0.1') },
+      /^min_upgrade_from 1\.0\.1 is above the oldest supported tag v1\.0\.0 of the line 1\.0: /
+    ],
+    [
+      'a Kit release a supported tag is not below (release 1’s reader: same or older)',
+      { laterTags: [{ tag: 'v1.3.0' }], supported: [supportedEntry(RELEASE1), supportedEntry('v1.3.0')] },
+      /^release 1's reader refuses the payload on win32 running 1\.3\.0 \(UPD-SAME-OR-OLDER\)$/
+    ],
+    ['a payload without the app of one system (a Kit carries all three)', { payload: (p) => (p.files = (p.files as Array<Record<string, unknown>>).filter((f) => f.group !== 'linux')) }, /^the payload does not declare the app of every system \(a Kit carries all three\)$/]
+  ])('refuses %s', async (_name, options, why) => {
+    await refusedCheck(cdWorld('payload', options), why)
+  })
+
+  it('approves a fix release of release 1’s line: its scope is the line’s supported tags, and Latest stays the newer line', async () => {
+    const run = await approved(cdWorld('fix', { kind: 'fix', version: '1.0.1' }))
+    expect(run.lines).toContain("check-draft: release 1's reader accepts the payload on win32, darwin, linux running 1.0.0")
+    expect(run.lines.slice(-2)).toEqual([`check-draft: make_latest: publish with pre-release unticked and "Set as latest" unticked: Latest stays v1.0.0 (an older line's fix release; record §9.6)`, 'check-draft: approved for publishing: v1.0.1 (fix)'])
+  })
+})
+
+describeTools('check-draft pre: the floors against those stated at sale (G-24 (a), record §9.3; Δ-79 row 22)', () => {
+  it.each<[string, Record<string, string>, (p: Record<string, unknown>) => void, RegExp]>([
+    ['a Windows floor above release 1’s', { win32: '10.0.19045', darwin: '13.0', linux: '2.31' }, (p) => (p.requires = { win32: '10.0.22000', darwin: '13.0', linux: '2.31' }), /^the release raises the win32 floor to 10\.0\.22000 over 10\.0\.19045, the floor the supported Kit tag v1\.0\.0 stated at sale: such a release goes to a floor line, never to Kits on that tag \(G-24 \(a\), G-25\)$/],
+    ['a macOS floor where release 1 stated none', { win32: '10.0.19045', linux: '2.31' }, () => {}, /^the release raises the darwin floor to 13\.0 over none, the floor the supported Kit tag v1\.0\.0 stated at sale/],
+    ['a glibc floor one minor above', { win32: '10.0.19045', darwin: '13.0', linux: '2.31' }, (p) => (p.requires = { win32: '10.0.19045', darwin: '13.0', linux: '2.32' }), /^the release raises the linux floor to 2\.32 over 2\.31/]
+  ])('refuses %s, with no override', async (_name, release1Requires, change, why) => {
+    await refusedCheck(cdWorld('floors', { release1Requires, payload: change }), why)
+  })
+
+  it('approves floors at or below those stated at sale, and none at all', async () => {
+    await approved(cdWorld('floors-lower', { release1Requires: { win32: '10.0.22000', darwin: '14.0', linux: '2.35' } }))
+    const run = await approved(cdWorld('floors-none', { payload: (p) => delete p.requires }))
+    expect(run.lines).toContain('check-draft: requires against the floors v1.0.0 stated at sale: win32 none (v1.0.0: 10.0.19045), darwin none (v1.0.0: 13.0), linux none (v1.0.0: 2.31)')
+  })
+
+  it('refuses when a supported tag’s published envelope cannot be read: its floors stated at sale are unknown', async () => {
+    const w = cdWorld('floors-404')
+    w.fetches.delete(download(RELEASE1, ENVELOPE_NAME))
+    await refusedCheck(w, /^the published envelope of the supported tag v1\.0\.0 cannot be read \(HTTP 404\): the floors it stated at sale are unknown$/)
+  })
+})
+
+describeTools('check-draft pre: engine_min over every release tag from release 1 on, and the families they name (R14; record §2.4)', () => {
+  it.each<[string, CdOptions, RegExp]>([
+    ['an engine_min above release 1’s pin', { release1Yaml: pinsYaml('b12000') }, /^engine_min llama_cpp b12110 is above the pin b12000 of v1\.0\.0, a release a Kit may run: it is never above the lowest pin of its family from release 1 on \(G-35 \(a\); record §2\.4 engine_min\)$/],
+    [
+      'an engine_min above a later supported tag’s pin, though at release 1’s (the lowest over every tag, never the oldest’s)',
+      { laterTags: [{ tag: 'v1.1.0', yaml: pinsYaml('b12110', 'v1.8.5') }], supported: [supportedEntry(RELEASE1), supportedEntry('v1.1.0')] },
+      /^engine_min whisper_cpp v1\.8\.6 is above the pin v1\.8\.5 of v1\.1\.0, a release a Kit may run/
+    ],
+    [
+      'a tag that left supported-tags.json: an offline Kit may still run it (N-6)',
+      { laterTags: [{ tag: 'v1.1.0', yaml: pinsYaml('b12100') }], supported: [supportedEntry(RELEASE1)] },
+      /^engine_min llama_cpp b12110 is above the pin b12100 of v1\.1\.0/
+    ],
+    ['a pair F-24’s order cannot compare (a family keeps its shape, N-3)', { release1Yaml: pinsYaml('v12.1') }, /^engine_min llama_cpp b12110 and the pin v12\.1 of v1\.0\.0 are in two tag shapes, which F-24's order cannot compare \(a family keeps its shape; record §2\.4\)$/],
+    [
+      'a release that drops a family release 1 names, unconfirmed (N-1)',
+      {
+        payload: (p) => {
+          p.engines = { llama_cpp: 'b13000', whisper_cpp: 'v1.9.0' }
+          p.engine_min = { llama_cpp: 'b12110', whisper_cpp: 'v1.8.6' }
+        }
+      },
+      /^the release's engines lack kiwix_tools, which v1\.0\.0, v1\.2\.0 name: a dropped or re-keyed family is a breaking release behind G-35; confirm it with --confirm-engine-break kiwix_tools$/
+    ]
+  ])('refuses %s', async (_name, options, why) => {
+    await refusedCheck(cdWorld('engines', options), why)
+  })
+
+  it('counts no tag before release 1: a pre-wave tag’s lower pin is no pin a Kit runs (release 1 = the first v* tag whose keys.json holds a key)', async () => {
+    const run = await approved(cdWorld('engines-prewave'))
+    expect(run.lines).toContain('check-draft: engine_min: compared with the pins of 2 release tags from release 1 (v1.0.0) on')
+  })
+
+  it('confirms a dropped family only with --confirm-engine-break, which prints a banner; refuses one that drops nothing', async () => {
+    const drop = (p: Record<string, unknown>): void => {
+      p.engines = { llama_cpp: 'b13000', whisper_cpp: 'v1.9.0' }
+      p.engine_min = { llama_cpp: 'b12110', whisper_cpp: 'v1.8.6' }
+    }
+    const w = cdWorld('engines-break', { payload: drop })
+    const run = await approved(w, { confirmEngineBreak: ['kiwix_tools'] })
+    expect(run.lines).toContain('check-draft: ENGINE BREAK CONFIRMED: the release drops the engine family kiwix_tools, which v1.0.0, v1.2.0 name (a breaking release behind G-35, confirmed by the owner)')
+    await refusedCheck(cdWorld('engines-break-none'), '--confirm-engine-break names kiwix_tools, which this release does not drop', { confirmEngineBreak: ['kiwix_tools'] })
+  })
+
+  it('refuses a checkout that lacks a published release tag: every tag is fetched first', async () => {
+    const w = cdWorld('engines-tags')
+    w.published.push({ tag_name: 'v1.1.0', draft: false, prerelease: false })
+    await refusedCheck(w, 'the checkout lacks the release tag v1.1.0, which is published: fetch every tag (git fetch --tags) first')
+  })
+})
+
+describeTools('check-draft pre: the stand-in snapshot over every update file (W-53; Δ-79 row 24 (4); R8)', () => {
+  it.each<[string, CdOptions, RegExp]>([
+    ['no update file', { updateFiles: [] }, /^the draft carries no update file \(\*\.hrupdate\)$/],
+    ['an update file named in another letter case', { updateFiles: [{ name: 'update-1.2.0.HRUPDATE' }] }, /^the draft's update-1\.2\.0\.HRUPDATE ends with \.hrupdate in another letter case$/],
+    ['an update file inside the HilbertRaum-* prefix', { updateFiles: [{ name: 'HilbertRaum-1.2.0.hrupdate' }] }, /^the update file HilbertRaum-1\.2\.0\.hrupdate is named inside the HilbertRaum-\* prefix/],
+    [
+      'an update file whose member 0 is empty (no envelope)',
+      { updateFiles: [{ name: 'update-1.2.0.hrupdate', memberZero: Buffer.alloc(0) }] },
+      /^the update file update-1\.2\.0\.hrupdate is refused by the stand-in snapshot on every system \(win32 running 1\.0\.0: UPD-FILE-DAMAGED; darwin running 1\.0\.0: UPD-FILE-DAMAGED; linux running 1\.0\.0: UPD-FILE-DAMAGED\)$/
+    ],
+    ['an update file without READ ME FIRST.txt, a required member', { updateFiles: [{ name: 'update-1.2.0.hrupdate', members: ['HilbertRaum-1.2.0-portable.exe', 'apply.cmd', 'start-hilbertraum.cmd'] }] }, /^the update file update-1\.2\.0\.hrupdate is refused by the stand-in snapshot on every system \(win32 running 1\.0\.0: UPD-FILE-DAMAGED/],
+    ['an update file with a damaged member, found by the data pass', { updateFiles: [{ name: 'update-1.2.0.hrupdate', change: (n, b) => (n === 'start-hilbertraum.sh' ? Buffer.from(b.toString('latin1').toUpperCase(), 'latin1') : b) }] }, /^the update file update-1\.2\.0\.hrupdate's data pass ends UPD-FILE-DAMAGED, not staged$/],
+    ['an update file whose apps are for Windows but which lacks apply.cmd', { updateFiles: [{ name: 'update-1.2.0.hrupdate', members: ['HilbertRaum-1.2.0-portable.exe', 'apply.sh', 'read-me-first.txt', 'start-hilbertraum.cmd'] }] }, /^the update file update-1\.2\.0\.hrupdate is refused by the stand-in snapshot on every system/]
+  ])('refuses %s', async (_name, options, why) => {
+    await refusedCheck(cdWorld('stand-in', options), why)
+  })
+
+  it('refuses an update file whose member 0 is another genuine envelope (the same payload, another key of the set), not the draft’s byte for byte', async () => {
+    // Ed25519 signs deterministically, so the draft's envelope of this world is the one cdWorld writes for these inputs.
+    const first = cdWorld('stand-in-env')
+    const other = handEnvelope(Buffer.from(JSON.parse(first.envelope.toString('utf8')).payload as string, 'base64'), [TEST_KEYS[1]])
+    await refusedCheck(cdWorld('stand-in-env-2', { updateFiles: [{ name: 'update-1.2.0.hrupdate', memberZero: other }] }), "the update file update-1.2.0.hrupdate's member 0 is not the draft's envelope byte for byte")
+  })
+
+  it('runs the reader with the payload’s issued as its clock (R8): an update file issued years before today, or far after it, gets no clock notice', async () => {
+    for (const issued of ['2001-01-01T00:00:00Z', '2099-12-31T23:59:59Z']) {
+      const run = await approved(cdWorld(`stand-in-issued-${issued.slice(0, 4)}`, { payload: (p) => (p.issued = issued) }))
+      expectLine(run.lines, matching(/^check-draft: update-1\.2\.0\.hrupdate: the stand-in snapshot .* stages every member; .*; the reader's notices, its clock at the payload's issued: none$/))
+    }
+  })
+
+  it.each<[string, CdOptions, RegExp]>([
+    ['apply.cmd without a name table', { applyCmd: Buffer.from('@echo off\r\nexit /b 0\r\n', 'latin1') }, /^the update file update-1\.2\.0\.hrupdate's apply\.cmd holds no name table \(record §5\.5 "Name tables"\)$/],
+    ['apply.sh giving a member another install_as', { applySh: applySh([['read-me-first.txt', 'READ ME FIRST.TXT'], ...INSTALL_AS.slice(1)]) }, /^the update file update-1\.2\.0\.hrupdate's apply\.sh name table gives read-me-first\.txt "READ ME FIRST\.TXT", the payload's install_as is "READ ME FIRST\.txt"$/],
+    ['apply.cmd lacking a member', { applyCmd: applyCmd(INSTALL_AS.slice(0, 2)) }, /^the update file update-1\.2\.0\.hrupdate's apply\.cmd name table lacks start-hilbertraum\.command \(the payload's install_as "Start HilbertRaum\.command"\)$/],
+    ['apply.sh naming a member without install_as', { applySh: applySh([...INSTALL_AS, ['start-hilbertraum.sh', 'start-hilbertraum.sh']]) }, /^the update file update-1\.2\.0\.hrupdate's apply\.sh name table names start-hilbertraum\.sh, which has no install_as in the payload$/],
+    ['apply.cmd naming a member twice', { applyCmd: applyCmd([...INSTALL_AS, INSTALL_AS[0]]) }, /^the update file update-1\.2\.0\.hrupdate's apply\.cmd names read-me-first\.txt twice in its name table$/]
+  ])('refuses %s (record §5.5 "Name tables"; Δ-79 row 15)', async (_name, options, why) => {
+    await refusedCheck(cdWorld('name-table', options), why)
+  })
+})
+
+describeTools('check-draft pre: an RFC 3161 timestamp on every signed Windows asset (record §9.5; plan T5.3)', () => {
+  it('approves a signed program whose signature carries a valid RFC 3161 timestamp (node.exe 24.13.0’s certificate table, a real token)', async () => {
+    const run = await approved(cdWorld('rfc3161', { exe: peStandIn(NODE_CERT_TABLE) }))
+    expect(run.lines).toContain('check-draft: HilbertRaum-1.2.0-portable.exe: RFC 3161 timestamp 2026-01-12T18:54:58Z by CN=Microsoft Public RSA Time Stamping Authority')
+  })
+
+  it('says a PE file without a certificate table has nothing to check (an unsigned build)', async () => {
+    const run = await approved(cdWorld('rfc3161-unsigned', { exe: peStandIn(null) }))
+    expect(run.lines).toContain('check-draft: HilbertRaum-1.2.0-portable.exe: no certificate table: no Authenticode signature, so no timestamp to check')
+  })
+
+  it.each<[string, (t: Buffer) => number, string]>([
+    ['the RFC 3161 attribute replaced by an unknown one', (t) => findAfter(t, '060a2b060104018237030301') + 11, 'a signature carries no RFC 3161 timestamp'],
+    ['a messageImprint that is not the hash of the signature', (t) => imprintAt(t), 'its messageImprint is not the hash of the signature it countersigns'],
+    ['a TSTInfo changed after it was signed (its serial number)', (t) => imprintAt(t) + 32 + 2 + t[imprintAt(t) + 33] - 1, "the token's messageDigest is not the hash of its TSTInfo"],
+    ['a timestamp authority’s signature that does not verify', (t) => 8 + 4 + t.readUInt16BE(10) - 1, "the token's signature does not verify under its signer's certificate"]
+  ])('refuses %s', async (_name, locate, fault) => {
+    await refusedCheck(cdWorld('rfc3161-bad', { exe: peStandIn(tableWith(locate)) }), `the Windows asset HilbertRaum-1.2.0-portable.exe: ${fault}: without a valid RFC 3161 timestamp its signature dies with its certificate`)
+  })
+
+  it('refuses a certificate table that runs past the file', async () => {
+    const pe = peStandIn(NODE_CERT_TABLE)
+    await refusedCheck(cdWorld('rfc3161-cut', { exe: pe.subarray(0, pe.length - 100) }), /^the Windows asset HilbertRaum-1\.2\.0-portable\.exe: its certificate table runs past the file: /)
+  })
+})
+
+describeTools('check-draft pre: the update walk, the link block, the throw-away key (W-35; C-18; Δ-79 row 23)', () => {
+  it('refuses a Kit release without a green update-walk run (the recorded answer: the workflow does not exist yet), and approves it with the owner’s typed reason', async () => {
+    const w = cdWorld('walk', { walk: 'missing' })
+    await refusedCheck(w, /^no update-walk\.yml run could be read for [0-9a-f]{40} \(gh exit 1\): a release offered to Kits needs a green update walk on the tag's commit, or the owner's reason with --walk-waiver$/)
+    const run = await approved(w, { walkWaiver: 'the walk machine is down; walked by hand on three systems' })
+    expectLine(run.lines, matching(/^check-draft: WALK WAIVED: no update-walk\.yml run could be read for [0-9a-f]{40} \(gh exit 1\); the owner's reason, for the release record: "the walk machine is down; walked by hand on three systems"$/))
+  })
+
+  it('refuses a red update-walk run, and a tag whose commit on GitHub is not the checkout’s', async () => {
+    await refusedCheck(cdWorld('walk-red', { walk: 'red' }), /^no green update-walk\.yml run on [0-9a-f]{40}: a release offered to Kits needs a green update walk/)
+    const w = cdWorld('walk-commit')
+    w.remoteCommits.set(w.tag, 'f'.repeat(40))
+    await refusedCheck(w, /^the checkout's tag v1\.2\.0 is the commit [0-9a-f]{40}, the published tag the commit f{40}$/)
+  })
+
+  it('verifies a dry run under the throw-away key set alone: banners first and last, the tag need not be v<version>, nothing approved for publishing', async () => {
+    const throwaway = makeBundleSigner()
+    const w = cdWorld('throwaway', { tag: 'dryrun-1.2.0', signers: [throwaway], walk: 'missing' })
+    const keys = join(w.root, 'throwaway-keys.json')
+    writeFileSync(keys, keysJsonText([throwaway.spki]))
+    const run = await approved(w, { throwawayKeys: keys, walkWaiver: 'a dry run' })
+    expect(run.lines[0]).toBe('check-draft: THROW-AWAY KEY: the envelope is verified under a throw-away key set, for a dry run only; this run approves nothing for publishing')
+    expect(run.lines.at(-1)).toBe("check-draft: THROW-AWAY KEY: the dry run's checks passed; nothing is approved for publishing")
+    expect(run.lines.some((l) => l.startsWith('check-draft: approved for publishing'))).toBe(false)
+    expect(run.lines).toContain(`check-draft: the envelope verifies under the throw-away keys.json ${keys} (1 key)`)
+    // The supported tag's own key set does not verify the dry run's envelope: the override is the only way it passes.
+    await refusedCheck(w, /^the draft's hilbertraum-release\.dsse\.json verifies under no key of the keys\.json of v1\.0\.0/, { walkWaiver: 'a dry run' })
+  })
+
+  it('refuses the throw-away key for the release whose tag is v<the version of package.json at HEAD>', async () => {
+    const w = cdWorld('throwaway-real')
+    const keys = join(w.root, 'throwaway-keys.json')
+    writeFileSync(keys, keysJsonText([makeBundleSigner().spki]))
+    await refusedCheck(w, "--throwaway-keys is refused for the release v1.2.0: it is the v* tag of apps/desktop/package.json's version 1.2.0 (a real release is verified under its tags' keys only)", { throwawayKeys: keys })
+  })
+})
+
+describeTools('check-draft post: after every publish (record §9.3 step 6; GAP-38)', () => {
+  it('passes a published Kit release: Latest is it, serves its envelope, every asset re-hashed from its public address', async () => {
+    const run = await approved(cdWorld('post', { stage: 'post' }))
+    expect(run.lines).toEqual([
+      'check-draft: v1.2.0 is published (stable); Latest is v1.2.0',
+      'check-draft: Latest serves its envelope: version 1.2.0, channel stable, verified under the keys.json of v1.0.0',
+      "check-draft: 5 published assets re-hashed from their public addresses: each GitHub's sha256, each payload member the payload's",
+      'check-draft: post-publish check passed: v1.2.0 (kit)'
+    ])
+  })
+
+  it('refuses the recorded v0.1.66 as a DIY release: published without pre-release, it is Latest and serves no envelope (GAP-38)', async () => {
+    const w = cdWorld('post-recorded', { stage: 'post', kind: 'diy' })
+    w.releases.set('v0.1.66', recorded('release-view-v0.1.66.json'))
+    w.latest = recorded('releases-latest.json')
+    await refusedCheck(
+      w,
+      "the DIY release v0.1.66 was published without pre-release: it is Latest or may become it, and serves no envelope; every Kit's check reads 404 until Latest is re-pointed at a Kit release (GAP-38)",
+      { tag: 'v0.1.66' }
+    )
+  })
+
+  it.each<[string, CdOptions, (w: CdWorld) => void, RegExp]>([
+    ['a release still a draft', { stage: 'post' }, (w) => (w.releases.get(w.tag)!.isDraft = true), /^the release v1\.2\.0 is still a draft: publish it first$/],
+    ['a Kit release published as pre-release', { stage: 'post' }, (w) => (w.releases.get(w.tag)!.isPrerelease = true), /^the kit release v1\.2\.0 is flagged pre-release: Kits take stable releases only \(G-11 \(a\)\)$/],
+    ['a Kit release that is not Latest', { stage: 'post' }, (w) => (w.latest = { ...w.latest, tag_name: RELEASE1 }), /^Latest is v1\.0\.0, not the Kit release v1\.2\.0: set it as latest \(G-11 \(a\)\)$/],
+    ['Latest serving no envelope (the status-only stand-in, HTTP 404)', { stage: 'post' }, (w) => w.fetches.set(LATEST_DOWNLOAD, { status: 404, bytes: Buffer.alloc(0) }), /^releases\/latest\/download\/hilbertraum-release\.dsse\.json answers HTTP 404: Latest \(v1\.2\.0\) serves no envelope, so every Kit's check fails until Latest is re-pointed at a Kit release \(GAP-38\)$/],
+    ['Latest serving an envelope no supported key set verifies', { stage: 'post' }, (w) => w.fetches.set(LATEST_DOWNLOAD, { status: 200, bytes: handEnvelope(Buffer.from(JSON.stringify(w.payload)), [OUTSIDE_KEY]) }), /^Latest's hilbertraum-release\.dsse\.json verifies under no key of the keys\.json of v1\.0\.0/],
+    ['Latest serving another release’s envelope', { stage: 'post' }, (w) => w.fetches.set(LATEST_DOWNLOAD, { status: 200, bytes: w.fetches.get(download(RELEASE1, ENVELOPE_NAME))!.bytes }), /^Latest's hilbertraum-release\.dsse\.json is not v1\.2\.0's: its payload names the version "1\.0\.0"$/],
+    ['Latest serving an envelope of another channel', { stage: 'post' }, (w) => w.fetches.set(LATEST_DOWNLOAD, { status: 200, bytes: handEnvelope(bytesOf({ ...w.payload, channel: 'beta' }), [TEST_KEYS[0]]) }), /^Latest's hilbertraum-release\.dsse\.json names the channel "beta", not stable$/],
+    ['Latest serving bytes other than its envelope asset', { stage: 'post' }, (w) => w.fetches.set(LATEST_DOWNLOAD, { status: 200, bytes: handEnvelope(Buffer.from(JSON.stringify(w.payload)), [TEST_KEYS[0], TEST_KEYS[1]]) }), /^what releases\/latest\/download serves is not v1\.2\.0's hilbertraum-release\.dsse\.json asset$/],
+    ['a published asset that does not re-hash to GitHub’s sha256', { stage: 'post' }, (w) => w.hashes.set(download(w.tag, 'HilbertRaum-1.2.0.AppImage'), { status: 200, size: 41, sha256: 'b'.repeat(64) }), /^the published asset HilbertRaum-1\.2\.0\.AppImage does not re-hash to GitHub's sha256 /],
+    ['a published asset that cannot be fetched', { stage: 'post' }, (w) => w.hashes.delete(download(w.tag, 'update-1.2.0.hrupdate')), /^the published asset update-1\.2\.0\.hrupdate answers HTTP 404$/],
+    ['a fix release that became Latest', { stage: 'post', kind: 'fix', version: '1.0.1' }, (w) => (w.latest = { ...w.latest, tag_name: 'v1.0.1' }), /^Latest is v1\.0\.1: an older line's fix release never becomes Latest; re-point Latest at the newer line's release \(record §9\.6\)$/],
+    ['a DIY release that is Latest', { stage: 'post', kind: 'diy' }, (w) => (w.latest = { ...w.latest, tag_name: 'v1.2.0' }), /^Latest is the DIY release v1\.2\.0, which serves no envelope: every Kit's check reads 404 until Latest is re-pointed at a Kit release \(GAP-38\)$/]
+  ])('refuses %s', async (_name, options, change, why) => {
+    const w = cdWorld('post-refused', options)
+    change(w)
+    await refusedCheck(w, why)
+  })
+
+  it('passes a fix release of an older line while Latest stays the newer line’s release, and a DIY pre-release', async () => {
+    const fix = cdWorld('post-fix', { stage: 'post', kind: 'fix', version: '1.0.1' })
+    fix.latest = { ...fix.latest, tag_name: RELEASE1 }
+    expect(core.version.compareSemver(semver('1.0.0'), semver('1.0.1'))).toBeLessThan(0)
+    // Latest must be newer than the fix: a newer line's release (v1.1.0) stands as Latest.
+    await refusedCheck(fix, /^Latest is v1\.0\.0: an older line's fix release never becomes Latest/)
+    const newer = cdWorld('post-fix-newer', { stage: 'post', kind: 'fix', version: '1.0.1', laterTags: [{ tag: 'v1.1.0' }], supported: [supportedEntry(RELEASE1), supportedEntry('v1.1.0')] })
+    const latestEnvelope = newer.fetches.get(download('v1.1.0', ENVELOPE_NAME))!.bytes
+    newer.latest = { ...newer.latest, tag_name: 'v1.1.0', assets: [{ name: ENVELOPE_NAME, size: latestEnvelope.length, digest: `sha256:${hex(latestEnvelope)}`, state: 'uploaded' }] }
+    newer.fetches.set(LATEST_DOWNLOAD, { status: 200, bytes: latestEnvelope })
+    const run = await approved(newer)
+    expect(run.lines.at(-1)).toBe('check-draft: post-publish check passed: v1.0.1 (fix)')
+    const diy = cdWorld('post-diy', { stage: 'post', kind: 'diy' })
+    expect((await approved(diy)).lines.at(-1)).toBe('check-draft: post-publish check passed: v1.2.0 (diy)')
+  })
+})
+
+describe('check-draft calls gh to read only, and its command line (T5.3)', () => {
+  it.each<[string, boolean]>([
+    ['release view v1.2.0 --repo HilbertraumAI/HilbertRaum --json tagName', true],
+    ['run list --repo HilbertraumAI/HilbertRaum --workflow update-walk.yml', true],
+    ['api repos/HilbertraumAI/HilbertRaum/releases/latest', true],
+    ['api --paginate repos/HilbertraumAI/HilbertRaum/releases?per_page=100', true],
+    ['api -X GET repos/HilbertraumAI/HilbertRaum/releases', true],
+    ['api -X POST repos/HilbertraumAI/HilbertRaum/releases', false],
+    ['api --method=PATCH repos/HilbertraumAI/HilbertRaum/releases/1', false],
+    ['api -XDELETE repos/HilbertraumAI/HilbertRaum/releases/1', false],
+    ['api -f tag_name=v9 repos/HilbertraumAI/HilbertRaum/releases', false],
+    ['api --input body.json repos/HilbertraumAI/HilbertRaum/releases', false],
+    ['release create v1.2.0', false],
+    ['release upload v1.2.0 file', false],
+    ['release edit v1.2.0 --draft=false', false],
+    ['release delete v1.2.0', false],
+    ['workflow run update-walk.yml', false],
+    ['run rerun 1', false]
+  ])('gh %s → read-only %s', (args, readOnly) => {
+    expect(checkTool.isReadOnlyGh(args.split(' '))).toBe(readOnly)
+  })
+
+  it.each<[string[], boolean]>([
+    [['pre', '--tag', 'v1.2.0', '--kind', 'kit', '--checkout', 'c', '--assets', 'a'], true],
+    [['post', '--tag', 'v1.2.0', '--kind', 'diy', '--checkout', 'c'], true],
+    [['pre', '--tag', 'v1.2.0', '--kind', 'kit', '--checkout', 'c'], false],
+    [['pre', '--tag', 'v1.2.0', '--kind', 'beta', '--checkout', 'c', '--assets', 'a'], false],
+    [['post', '--tag', 'v1.2.0', '--kind', 'kit', '--checkout', 'c', '--throwaway-keys', 'k'], false],
+    [['pre', '--tag', 'v1.2.0', '--kind', 'diy', '--checkout', 'c', '--throwaway-keys', 'k'], false],
+    [['pre', '--tag', 'v1.2.0', '--tag', 'v1.2.1', '--kind', 'kit', '--checkout', 'c', '--assets', 'a'], false],
+    [['pre', '--tag', 'v1.2.0', '--kind', 'kit', '--checkout', 'c', '--assets', 'a', '--walk-waiver', 'two\nlines'], false],
+    [['publish', '--tag', 'v1.2.0'], false]
+  ])('parses %j as %s', (argv, valid) => {
+    const parsed = checkTool.parseArgs(argv)
+    expect(parsed !== null && parsed !== 'help').toBe(valid)
+  })
+
+  it('documents the throw-away-key override in its help (and only there: never in the ritual), exits 0 for --help and 2 for a usage error', () => {
+    const help = spawnSync(process.execPath, [CHECK_DRAFT, '--help'], { encoding: 'utf8', env: gitEnv(), windowsHide: true })
+    expect(help.status).toBe(0)
+    expect(help.stdout.trim()).toBe(checkTool.HELP)
+    expect(checkTool.HELP).toMatch(/--throwaway-keys <keys\.json>\n {17}FOR THE DRY RUN ONLY: /)
+    expect(checkTool.HELP).toContain("Refused when the release tag is v followed by the\n                 version of apps/desktop/package.json at the checkout's HEAD. Not part of the release ritual.")
+    const usage = spawnSync(process.execPath, [CHECK_DRAFT, 'pre', '--tag', 'v1.2.0'], { encoding: 'utf8', env: gitEnv(), windowsHide: true })
+    expect(usage.status).toBe(2)
+    expect(usage.stderr).toMatch(/^check-draft: usage: /)
+  })
+
+  it.skipIf(!process.features.typescript)('prints one refusal line and exits 1 (a checkout that is no git checkout: refused before any gh call)', () => {
+    const dir = tempRoot('release-tooling-cd-cli')
+    const r = spawnSync(process.execPath, [CHECK_DRAFT, 'pre', '--tag', 'v1.2.0', '--kind', 'kit', '--checkout', dir, '--assets', dir], { encoding: 'utf8', env: gitEnv(), windowsHide: true })
+    expect(r.status, r.stderr).toBe(1)
+    expect(r.stderr.split(/\r?\n/).filter((l) => l.startsWith('check-draft:'))).toEqual([`check-draft: the checkout ${dir} is no git checkout at a commit; not approved`])
+  })
+
+  it('imports node built-ins, its siblings and the shared hook only (no tests/helpers/, no generator; CF-45)', () => {
+    const specifiers = [...readFileSync(CHECK_DRAFT, 'utf8').matchAll(/^import\s[^']*'([^']+)'/gm)].map((m) => m[1])
+    expect(specifiers.length).toBeGreaterThan(0)
+    for (const s of specifiers) expect(s).toMatch(/^(?:node:[a-z/_]+|\.\/(?:trust-core|writer-duties|walk-build)\.mjs)$/)
+  })
+
+  it('commits supported-tags.json as the empty list before release 1 (Δ-79 row 38)', () => {
+    expect(readFileSync(join(REPO_ROOT, ...SUPPORTED_FILE), 'utf8')).toBe('[]\n')
   })
 })

@@ -139,6 +139,14 @@ e40781d153af2204b57e5debb664e48db33f6a8cb2c1f43a62a560490e057e73  readers/f8-pol
 99a23fd888d8c6c9fda71ea774987e2cf63eba48781630bb5d865123662f6f12  readers/f8-policy/vectors.json
 8595e29829b81ccb7bf5d8a7c63796acfca14967b718ad588bf25277b28343ec  readers/v0.1.60/open-database.cjs
 9965663bcf3c4eec8eefe941d2c86c8a445852c118c723fe1e8ad98bf94d8fba  readers/v0.1.60/open-database.provenance.json
+ebe51d7d7c7b6527aec140b6530527e11da8f807ecd122a1880a0089e6b25251  release-tooling/check-draft/PROVENANCE.md
+09ef6b5da740cdfe4799f0561ba0f7c45fe7e1da732c797ad1e93ffb07469fd3  release-tooling/check-draft/authenticode/node-24.13.0-certificate-table.der
+db0e5aeb96fe4eda6c6a34bb79446f95006976a49b28d6d0fdb13b4fcb88ca65  release-tooling/check-draft/gh-answers/commit-v0.1.66.json
+991bd9bad1b2e45d95dbc3d7f19ab1f67284f12f4388537b97349bc88cb782fc  release-tooling/check-draft/gh-answers/release-view-v0.1.66.json
+f846748dd3a4048f1c330525161799e043a205de9330c82dfbbaaeda7a7c9ca1  release-tooling/check-draft/gh-answers/releases-latest.json
+bbe6d1393bb6f04968986444f8d890216b689171faa04e6e0904b13401d75b16  release-tooling/check-draft/gh-answers/releases-list.json
+db5c1cd2ec6a1459b778f45a3add0792eb7b259eba38036405ad5b7659c8621e  release-tooling/check-draft/gh-answers/run-list-release-v0.1.66.json
+19d44d9cfbb16f55d5e6b38258246bdb5717eeba37b6e84eaab0394b88c39abb  release-tooling/check-draft/gh-answers/run-list-update-walk-missing.json
 ca1f5b757b308d4bdd8a08489349647075c2a2c446341bc9fab851b31ce44a94  release-tooling/payload-golden/PROVENANCE.md
 86d1ffef793e0d372bfc99eeedb7808004d652d0115b5ad3a0d79fa02bc2388a  release-tooling/payload-golden/apply/apply.cmd
 cf497204b9f1bbf25fe2fd0c58cb6568470e6ba76c7693ba3056aeee7d865f39  release-tooling/payload-golden/apply/apply.sh
