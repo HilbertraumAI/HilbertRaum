@@ -277,6 +277,28 @@ describeTools('make-payload writes the payload of record §2.4 (T5.1)', () => {
     expect(p.engines).toEqual({ llama_cpp: 'b11146', whisper_cpp: 'v1.9.0', kiwix_tools: '3.9.0' })
     expect(p.engine_min).toEqual({ llama_cpp: 'b11146', whisper_cpp: 'v1.8.6', kiwix_tools: '3.8.1' })
   })
+
+  it('writes all ten summary codes in release 1’s order and a files[] entry’s keys in the record’s order, whatever order the inputs give (record §2.4, the members’ row; T5.1 re-check, N-9)', () => {
+    // The golden holds en and de only; here every code of release 1, given in the reverse of release 1's order.
+    const release1Order = ['en', 'de', 'es', 'fr', 'it', 'nl', 'pl', 'tr', 'ru', 'uk']
+    const summary = Object.fromEntries([...release1Order].reverse().map((code) => [code, `Text in ${code}.`]))
+    const s = scenario('summary-order', { inputs: { ...goldenInputs(), summary } })
+    const p = JSON.parse(written(s).toString('utf8')) as { summary: Record<string, string>; files: Array<Record<string, unknown>> }
+    expect(Object.keys(p.summary)).toEqual(release1Order)
+    const entryKeys = ['name', 'size', 'sha256', 'group', 'role', 'install_as']
+    for (const entry of p.files) expect(Object.keys(entry), String(entry.name)).toEqual(entryKeys.filter((key) => Object.hasOwn(entry, key)))
+    // One entry carries all six keys.
+    expect(Object.keys(p.files.find((entry) => entry.name === 'start-hilbertraum.cmd') ?? {})).toEqual(entryKeys)
+  })
+
+  it('prints the yaml’s top-level keys it does not take as an engine family, and writes none of them (T5.1 review, F9)', () => {
+    const yaml = `${readFileSync(join(GOLDEN, 'runtime-sources.yaml'), 'utf8')}\npiper_tts:\n  version: v1.0.0\n  builds: []\n`
+    const s = scenario('yaml-keys', { yaml })
+    const r = runTool(s)
+    expect(r.status, r.stderr).toBe(0)
+    expect(r.stdout.split(/\r?\n/)).toContain("make-payload: runtime-sources.yaml's top-level keys not taken as an engine family: ocr, piper_tts")
+    expect(readFileSync(s.out).equals(goldenBytes())).toBe(true)
+  })
 })
 
 // ---- `issued` is the build's embedded date (record §2.4 `issued`, §5.10; Δ-81 R6) ----------------------------------
@@ -494,6 +516,33 @@ describe('writer-duties.mjs refuses what release 1 accepts but a writer must nev
   })
 
   it.each([
+    ['that is empty (T5.1 fix round 1, Q5)', '', 'install-as-length'],
+    ['of 100 bytes', `${'a'.repeat(96)}.txt`, 'install-as-length'],
+    ['with a character outside ASCII', '\u{C4}.txt', 'install-as-not-ascii'],
+    ['with a control character', 'READ ME\u{9}FIRST.txt', 'install-as-not-ascii'],
+    ['with a character of < > : " / \\ | ? *', 'a*b?.txt', 'install-as-reserved-character'],
+    ['with a leading space', ' READ ME FIRST.txt', 'install-as-edge-space'],
+    ['with a trailing space', 'READ ME FIRST.txt ', 'install-as-edge-space'],
+    ['that is .', '.', 'install-as-dot-name'],
+    ['that is ..', '..', 'install-as-dot-name'],
+    ['with a trailing dot', 'READ ME FIRST.', 'install-as-trailing-dot'],
+    ['that is a Windows device name before a dot, after the fold', 'NUL.txt', 'install-as-device-name'],
+    ['that is a Windows device name alone', 'com9', 'install-as-device-name'],
+    ['that is member 0’s name after the fold', 'HilbertRaum-Release.DSSE.json', 'install-as-member-0']
+  ])('refuses an install_as %s (record §2.4 "Later writers: `install_as` and `role`"; T5.1 re-check, N-8)', (_label, installAs, code) => {
+    expect(duties.payloadDuties(payloadWith((p) => (entryOf(p, 'read-me-first.txt').install_as = installAs)))?.duty).toBe(code)
+  })
+
+  it('accepts today’s three install_as values, one of 99 bytes, and a device name’s letters inside a longer name (T5.1 re-check, N-8)', () => {
+    const withInstallAs = (goldenPayload().files as Array<Record<string, unknown>>).filter((entry) => Object.hasOwn(entry, 'install_as'))
+    expect(withInstallAs.map((entry) => entry.install_as)).toEqual(['READ ME FIRST.txt', 'Start HilbertRaum.cmd', 'Start HilbertRaum.command'])
+    expect(duties.payloadDuties(goldenBytes())).toBeNull()
+    for (const installAs of [`${'a'.repeat(95)}.txt`, 'CONSOLE.txt']) {
+      expect(duties.payloadDuties(payloadWith((p) => (entryOf(p, 'read-me-first.txt').install_as = installAs))), installAs).toBeNull()
+    }
+  })
+
+  it.each([
     ['null (a writer omits the field; T5.1 review, F5)', null, [], 'min-upgrade-from-unreadable'],
     ['a version with build metadata', '1.0.0+b', [], 'version-build-metadata'],
     ['a version with a 60-digit major', `${'9'.repeat(60)}.0.0`, [], 'version-long-number'],
@@ -501,6 +550,10 @@ describe('writer-duties.mjs refuses what release 1 accepts but a writer must nev
     ['the control: a release named byte for byte is no twin', '1.0.0-rc1', ['1.0.0-rc1'], null]
   ] as Array<[string, unknown, string[], string | null]>)('holds min_upgrade_from to the version duties: %s (record §2.4 "Later writers: `version`"; T5.1 review, F6)', (_label, value, otherVersions, code) => {
     expect(duties.payloadDuties(payloadWith((p) => (p.min_upgrade_from = value)), { otherVersions })?.duty ?? null).toBe(code)
+  })
+
+  it('refuses a version and a min_upgrade_from that differ only in letter case, each looked for among the other, with no other release named (T5.1 re-check, N-7)', () => {
+    expect(duties.payloadDuties(payloadWith((p) => ((p.version = '1.2.0-rc1'), (p.min_upgrade_from = '1.2.0-RC1'))))?.duty).toBe('version-case-twin')
   })
 
   it.each([
@@ -535,7 +588,10 @@ describe('writer-duties.mjs refuses what release 1 accepts but a writer must nev
     ['no engine_min', (p: Record<string, unknown>) => delete p.engine_min, 'engine-min-missing'],
     ['engine_min without a family engines names', (p: Record<string, unknown>) => (p.engine_min = { llama_cpp: 'b12110', whisper_cpp: 'v1.8.6' }), 'engine-min-keys'],
     ['engine_min in another shape than its family', (p: Record<string, unknown>) => (p.engine_min = { ...(p.engine_min as object), llama_cpp: 'v0.9.0' }), 'engine-min-shape'],
-    ['engine_min newer than the release’s own pin', (p: Record<string, unknown>) => (p.engine_min = { ...(p.engine_min as object), whisper_cpp: 'v1.9.1' }), 'engine-min-newer']
+    ['engine_min outside both shapes (T5.1 re-check, N-2)', (p: Record<string, unknown>) => (p.engine_min = { ...(p.engine_min as object), llama_cpp: 'b12110-x' }), 'engine-min-shape'],
+    ['engine_min newer than the release’s own pin', (p: Record<string, unknown>) => (p.engine_min = { ...(p.engine_min as object), whisper_cpp: 'v1.9.1' }), 'engine-min-newer'],
+    ['two engines keys that differ only in letter case (T5.1 re-check, N-5)', (p: Record<string, unknown>) => (p.engines = { ...(p.engines as object), Llama_cpp: 'b13000' }), 'engine-family-case-twin'],
+    ['two engine_min keys that differ only in letter case (T5.1 re-check, N-5)', (p: Record<string, unknown>) => (p.engine_min = { ...(p.engine_min as object), LLAMA_CPP: 'b12110' }), 'engine-family-case-twin']
   ])('refuses engine fields with %s (record §2.4 `engines`, `engine_min`)', (_label, change, code) => {
     expect(duties.payloadDuties(payloadWith(change))?.duty).toBe(code)
   })
@@ -585,6 +641,11 @@ describeTools('make-payload never writes a forbidden value: it refuses its input
       'a min_upgrade_from that differs from a release tag only in case (T5.1 review, F6)',
       { inputs: withInputs((i) => (i.min_upgrade_from = '1.1.0-RC1')), tags: ['v1.1.0-rc1'] },
       /version-case-twin: min_upgrade_from: /
+    ],
+    [
+      'a version and a min_upgrade_from that differ only in letter case, with no release tag in the checkout (T5.1 re-check, N-7)',
+      { version: '1.2.0-rc1', inputs: withInputs((i) => (i.min_upgrade_from = '1.2.0-RC1')) },
+      /version-case-twin: the version 1\.2\.0-rc1 differs from the release 1\.2\.0-RC1 only in letter case/
     ]
   ] as Array<[string, ScenarioOptions, RegExp]>)('refuses %s', (_label, options, why) => {
     refused(scenario('refuses', options), why)

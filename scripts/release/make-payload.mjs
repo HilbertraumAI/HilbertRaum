@@ -10,7 +10,9 @@
 // - `format`, `product`, `kind`, `channel`: release 1's constants (payload.ts), never an input (`channel` is `stable`:
 //   record §2.6, §2.4 "Later writers: the fixed values").
 // - `version`: the checkout's apps/desktop/package.json `version` (release.yml's tag check reads the same field), held
-//   to the writer duties (writer-duties.mjs), its case-only twin looked for among the checkout's `v*` tags.
+//   to the writer duties (writer-duties.mjs), its case-only twin looked for among the checkout's `v*` tags and
+//   `min_upgrade_from`, which is held to the same duties with its twin looked for among the tags and `version` (T5.1
+//   re-check, N-7).
 // - `issued`: the build-date step's own reading of the checkout (apps/desktop/build-date-plugin.ts, `commitDate`;
 //   record §5.10), so it is the text the build of that commit embeds: the release commit's committer date in UTC to the
 //   second. That reading refuses what the step refuses (no git, no checkout of this repository, a HEAD without the app,
@@ -39,10 +41,12 @@
 //
 // What it does not check: that the artifacts are the ones the release built and the owner tested (the signer's rebuild
 // from the smoke-tested files does, planned T5.2); that `engine_min` is not above the lowest of its family's pins over
-// the supported tags and release 1's, and `min_upgrade_from` at most the oldest supported tag (check-draft, planned
-// T5.3); a release published under a case-only twin of the version or of `min_upgrade_from` that is no tag of the
-// checkout (CI's checkout may hold no tags: check-draft compares the published releases); files that git
-// does not see change (untracked, assume-unchanged), as the build-date step does not. It never writes over a file.
+// every release tag from release 1 on, nor a pair F-24 cannot order against them, that `engines` names every family
+// release 1 or a later release tag names unless the owner confirms the break, and `min_upgrade_from` at most the oldest
+// supported tag (check-draft, planned T5.3); a release published under a case-only twin of the version or of
+// `min_upgrade_from` that is no tag of the checkout (CI's checkout may hold no tags: check-draft compares the published
+// releases); files that git does not see change (untracked, assume-unchanged), as the build-date step does not. It
+// never writes over a file.
 //
 // The trust core is loaded through trust-core.mjs (Node 22.18 or later, type stripping; one line otherwise). Node may
 // print a MODULE_TYPELESS_PACKAGE_JSON warning when it loads the modules: harmless; `node --no-warnings` silences it.
@@ -242,12 +246,11 @@ export async function makePayload({ checkout, artifacts, apply, inputs }) {
   }
   keep(duties.issuedDuty(issued))
 
-  // `version`, and the case-only twin among the checkout's release tags.
+  // `version` and the checkout's release tags; held to the duties below, once the inputs name `min_upgrade_from`.
   const desktopPackage = readStrictJson(readRegular(join(root, 'apps', 'desktop', 'package.json'), 'the app package file'))
   if (!desktopPackage.ok) keep(desktopPackage.refusal, 'apps/desktop/package.json: ')
   const version = Object.hasOwn(desktopPackage.value, 'version') ? desktopPackage.value.version : undefined
   const tags = releaseTagVersions(root)
-  keep(duties.versionDuty(version, tags))
 
   // The release's inputs: the owner's decisions, as given.
   const read = readStrictJson(readRegular(resolve(inputs), 'the inputs file'))
@@ -255,7 +258,10 @@ export async function makePayload({ checkout, artifacts, apply, inputs }) {
   const given = read.value
   for (const key of Object.keys(given)) if (!INPUT_KEYS.includes(key)) refuse(`the inputs file names ${JSON.stringify(key)}, which is none of ${INPUT_KEYS.join(', ')}`)
   const minUpgradeFrom = given.min_upgrade_from
-  keep(duties.minUpgradeFromDuty(minUpgradeFrom, tags))
+  // `version` and `min_upgrade_from`, the case-only twin of each looked for among the release tags and the other of the
+  // two (T5.1 re-check, N-7).
+  keep(duties.versionDuty(version, [minUpgradeFrom, ...tags]))
+  keep(duties.minUpgradeFromDuty(minUpgradeFrom, [version, ...tags]))
   const requires = given.requires
   keep(duties.requiresDuty(requires))
   if (requires !== undefined) for (const key of Object.keys(requires)) if (!FLOOR_SYSTEMS.includes(key)) refuse(`the inputs file's requires names ${JSON.stringify(key)}, which is none of ${FLOOR_SYSTEMS.join(', ')}`)

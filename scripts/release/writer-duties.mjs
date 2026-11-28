@@ -9,17 +9,21 @@
 // payload's constants. What is stated here is only what release 1 does not hold: release 1's ten summary codes (frozen
 // with release 1, so never read from a later version's UI list), the floors' component counts, the nine-digit bound,
 // the JSON form (no byte-order mark, strict UTF-8, no duplicate key, no lone surrogate, at most 64 levels), the members'
-// root names (`install_as` a string, every root name unique after the A-Z fold; T5.1 review, F10) and the engine fields'
-// definition (record §2.4), whose version shapes are F-24's (`compareRuntimeVersions` in assets.ts, which a tool cannot
-// load; release-tooling.test.ts holds the two equal).
+// root names (`install_as` a root name of 1 to 99 bytes of ASCII 0x20-0x7E without the characters, the edge spaces,
+// the dots and the names record §2.4 "Later writers: `install_as` and `role`" forbids, and every root name unique after
+// the A-Z fold; T5.1 review, F10; re-check, N-8), the engine fields' family keys (no two that differ only in letter
+// case; re-check, N-5) and the engine fields' definition (record §2.4), whose version shapes are F-24's
+// (`compareRuntimeVersions` in assets.ts, which a tool cannot load; release-tooling.test.ts holds the two equal).
 //
 // What they do not check: the members' bytes, sizes and hashes against the files (make-payload computes them, the
 // signer recomputes them, check-draft re-hashes the assets); that `engines` equals a tag's yaml (the signer's, planned
-// T5.2) and that `engine_min` is not above the lowest of its family's pins over the supported tags and release 1's
-// (check-draft's, planned T5.3; record §2.4 `engine_min`); the case-only twin of a version or `min_upgrade_from`
-// against releases the caller does not name (`otherVersions`: make-payload names the checkout's release tags,
-// check-draft the published releases); a `version` of 25 to 64 bytes is a warning (`versionLogWarning`), never a
-// refusal (R9).
+// T5.2); that `engine_min` is not above the lowest of its family's pins over every release tag from release 1 on, nor a
+// pair F-24 cannot order against them, and that `engines` names every family release 1 or a later release tag names
+// unless the owner confirms the break (check-draft's, planned T5.3; record §2.4 `engine_min`, "Later writers: the
+// engine fields"); the case-only twin of a version or `min_upgrade_from` against releases the caller does not name
+// (`otherVersions`: make-payload names the checkout's release tags, check-draft the published releases; payloadDuties
+// itself looks for each of the two among the other: re-check, N-7); a `version` of 25 to 64 bytes is a warning
+// (`versionLogWarning`), never a refusal (R9).
 
 /** Release 1's UI language codes (`shared/i18n/languages.ts` at release 1): a `summary` key must be one of them. */
 export const RELEASE1_SUMMARY_CODES = Object.freeze(['en', 'de', 'es', 'fr', 'it', 'nl', 'pl', 'tr', 'ru', 'uk'])
@@ -44,6 +48,18 @@ export const ENGINE_FAMILIES = Object.freeze(['llama_cpp', 'whisper_cpp', 'kiwix
 
 /** An engine version's longest text (record §2.4 `engines`). */
 export const ENGINE_VERSION_MAX_BYTES = 64
+
+/** An `install_as`'s longest text (record §2.4 "Later writers: `install_as` and `role`"). */
+export const INSTALL_AS_MAX_BYTES = 99
+
+/** The characters an `install_as` may hold: ASCII 0x20 (space) to 0x7E (`~`). */
+const INSTALL_AS_CHARACTERS = /^[ -~]*$/
+
+/** The characters an `install_as` never holds, of those: `<`, `>`, `:`, `"`, `/`, `\`, `|`, `?` and `*`. */
+const INSTALL_AS_RESERVED = /[<>:"\/\\|?*]/
+
+/** The Windows device names the record lists, alone or before a dot, compared after the A-Z fold. */
+const INSTALL_AS_DEVICE_NAME = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/
 
 /** Every refusal's `duty`, one code per rule. */
 export const DUTIES = Object.freeze([
@@ -80,11 +96,20 @@ export const DUTIES = Object.freeze([
   'group-null',
   'group-not-text',
   'install-as-not-text',
+  'install-as-length',
+  'install-as-not-ascii',
+  'install-as-reserved-character',
+  'install-as-edge-space',
+  'install-as-dot-name',
+  'install-as-trailing-dot',
+  'install-as-device-name',
+  'install-as-member-0',
   'file-name-duplicate',
   'root-name-duplicate',
   'engines-missing',
   'engines-not-object',
   'engines-empty',
+  'engine-family-case-twin',
   'engine-family-unknown',
   'engine-version-shape',
   'engine-min-missing',
@@ -277,7 +302,7 @@ export function compareEngineVersions(a, b) {
 export function makeWriterDuties(core) {
   const { parseIssued, PAYLOAD_FORMAT, PAYLOAD_PRODUCT, RELEASE_KIND, STABLE_CHANNEL, SUMMARY_MAX_CODE_POINTS, FILES_MAX_ENTRIES, MEMBER_SIZE_MAX } = core.payload
   const { parseSemver, parseFloor } = core.version
-  const { isMemberName, hasFoldedDuplicate, foldMemberName } = core.memberName
+  const { isMemberName, hasFoldedDuplicate, foldMemberName, ENVELOPE_MEMBER_NAME } = core.memberName
   const { isReleaseVersion, rootArtifactOf } = core.driveRelease
   const { logVersion } = core.staging
 
@@ -301,7 +326,9 @@ export function makeWriterDuties(core) {
   /**
    * `min_upgrade_from` (§2.4; "Later writers: `version`", which covers it: T5.1 review, F6): absent, or a release version
    * (`null` refused: a writer omits the field) that keeps versionDuty's three rules, its case-only twin looked for among
-   * `otherVersions`; a refusal of those rules carries versionDuty's code.
+   * `otherVersions`; a refusal of those rules carries versionDuty's code. The payload's `version` and `min_upgrade_from`
+   * are each looked for among the other (T5.1 re-check, N-7): a caller names the payload's `version` in `otherVersions`
+   * here, and its `min_upgrade_from` in versionDuty's, as payloadDuties does.
    */
   function minUpgradeFromDuty(value, otherVersions = []) {
     if (value === undefined) return null
@@ -346,9 +373,30 @@ export function makeWriterDuties(core) {
   }
 
   /**
+   * One member's `install_as` (record §2.4 "Later writers: `install_as` and `role`"; T5.1 review, F10; re-check, N-8): a
+   * string of 1 to 99 bytes of ASCII 0x20-0x7E, without `<`, `>`, `:`, `"`, `/`, `\`, `|`, `?` or `*`, with no leading
+   * or trailing space and no trailing dot, not `.` or `..`, not a Windows device name alone or before a dot and not
+   * member 0's name (both after the A-Z fold). Its uniqueness among the root names is filesDuty's.
+   */
+  function installAsDuty(name, installAs) {
+    if (typeof installAs !== 'string') return refusal('install-as-not-text', `${name}'s install_as is no string`)
+    const bytes = Buffer.byteLength(installAs, 'utf8')
+    if (bytes < 1 || bytes > INSTALL_AS_MAX_BYTES) return refusal('install-as-length', `${name}'s install_as is ${bytes} bytes, not 1 to ${INSTALL_AS_MAX_BYTES}`)
+    if (!INSTALL_AS_CHARACTERS.test(installAs)) return refusal('install-as-not-ascii', `${name}'s install_as ${JSON.stringify(installAs)} holds a character outside ASCII 0x20-0x7E`)
+    if (INSTALL_AS_RESERVED.test(installAs)) return refusal('install-as-reserved-character', `${name}'s install_as ${JSON.stringify(installAs)} holds one of < > : " / \\ | ? *`)
+    if (installAs.startsWith(' ') || installAs.endsWith(' ')) return refusal('install-as-edge-space', `${name}'s install_as ${JSON.stringify(installAs)} starts or ends with a space`)
+    if (installAs === '.' || installAs === '..') return refusal('install-as-dot-name', `${name}'s install_as is ${JSON.stringify(installAs)}`)
+    if (installAs.endsWith('.')) return refusal('install-as-trailing-dot', `${name}'s install_as ${JSON.stringify(installAs)} ends with a dot`)
+    const folded = foldMemberName(installAs)
+    if (INSTALL_AS_DEVICE_NAME.test(folded)) return refusal('install-as-device-name', `${name}'s install_as ${JSON.stringify(installAs)} is a Windows device name, alone or before a dot`)
+    if (folded === foldMemberName(ENVELOPE_MEMBER_NAME)) return refusal('install-as-member-0', `${name}'s install_as ${JSON.stringify(installAs)} is member 0's name after the A-Z fold`)
+    return null
+  }
+
+  /**
    * `files[]` (§2.4 `files`, `group`, `install_as`; §4.3 "`files[]` entries"; §4.4): what release 1 reads, `group` never
-   * null, and the later-writer duty for `install_as` (T5.1 review, F10): a string, and every member's root name (its
-   * `install_as`, else its name) unique after the A-Z fold, so never another member's root name.
+   * null, and the later-writer duty for `install_as` (installAsDuty; T5.1 review, F10), and every member's root name
+   * (its `install_as`, else its name) unique after the A-Z fold, so never another member's root name.
    */
   function filesDuty(files) {
     if (!Array.isArray(files)) return refusal('files-not-array', 'files is no JSON array')
@@ -365,7 +413,10 @@ export function makeWriterDuties(core) {
         if (entry.group === null) return refusal('group-null', `${name}'s group is null (a required member omits group)`)
         if (typeof entry.group !== 'string' || entry.group.length === 0) return refusal('group-not-text', `${name}'s group is no string of at least one character`)
       }
-      if (Object.hasOwn(entry, 'install_as') && typeof entry.install_as !== 'string') return refusal('install-as-not-text', `${name}'s install_as is no string`)
+      if (Object.hasOwn(entry, 'install_as')) {
+        const installAs = installAsDuty(name, entry.install_as)
+        if (installAs !== null) return installAs
+      }
     }
     if (hasFoldedDuplicate(files.map((entry) => entry.name))) return refusal('file-name-duplicate', 'two member names are equal after the A-Z fold')
     const seen = new Map()
@@ -378,20 +429,36 @@ export function makeWriterDuties(core) {
     return null
   }
 
+  /** Two keys of `object` that differ only in letter case (equal after the A-Z fold, not byte for byte), or null. */
+  function caseTwinKeys(object) {
+    const seen = new Map()
+    for (const key of Object.keys(object)) {
+      const folded = foldMemberName(key)
+      if (seen.has(folded)) return [seen.get(folded), key]
+      seen.set(folded, key)
+    }
+    return null
+  }
+
   /**
    * `engines` and `engine_min` (record §2.4, their rows and "Later writers: the engine fields"): both present, `engines`
-   * never empty (T5.1 review, F3), keyed by ENGINE_FAMILIES, F-24's shapes, `engine_min` in its family's tag shape (a
-   * family keeps its tag shape for ever: T5.1 review, F1) and never above the family's own pin.
+   * never empty (T5.1 review, F3), no two family keys of either that differ only in letter case (T5.1 re-check, N-5),
+   * keyed by ENGINE_FAMILIES, F-24's shapes, `engine_min` in its family's tag shape (a family keeps its tag shape for
+   * ever: T5.1 review, F1) and never above the family's own pin.
    */
   function engineDuty(engines, engineMin) {
     if (engines === undefined) return refusal('engines-missing', 'the payload names no engines')
     if (!isObject(engines)) return refusal('engines-not-object', 'engines is no JSON object')
     if (Object.keys(engines).length === 0) return refusal('engines-empty', 'engines names no engine family (it is never empty)')
+    const enginesTwin = caseTwinKeys(engines)
+    if (enginesTwin !== null) return refusal('engine-family-case-twin', `engines names the family keys ${JSON.stringify(enginesTwin[0])} and ${JSON.stringify(enginesTwin[1])}, which differ only in letter case`)
     for (const family of Object.keys(engines)) {
       if (!ENGINE_FAMILIES.includes(family)) return refusal('engine-family-unknown', `engines names ${JSON.stringify(family)}, no engine family of ${ENGINE_FAMILIES.join(', ')}`)
       if (engineVersionParts(engines[family]) === null) return refusal('engine-version-shape', `the ${family} engine ${JSON.stringify(engines[family])} is in neither of F-24's shapes`)
     }
     if (engineMin === undefined) return refusal('engine-min-missing', 'the payload names no engine_min')
+    const engineMinTwin = isObject(engineMin) ? caseTwinKeys(engineMin) : null
+    if (engineMinTwin !== null) return refusal('engine-family-case-twin', `engine_min names the family keys ${JSON.stringify(engineMinTwin[0])} and ${JSON.stringify(engineMinTwin[1])}, which differ only in letter case`)
     const families = Object.keys(engines).sort()
     if (!isObject(engineMin) || Object.keys(engineMin).sort().join(',') !== families.join(',')) {
       return refusal('engine-min-keys', `engine_min must name exactly the families engines names (${families.join(', ')})`)
@@ -418,8 +485,8 @@ export function makeWriterDuties(core) {
 
   /**
    * Every duty over a payload's bytes, the first that fails deciding: the form, the fixed values, `version` and
-   * `min_upgrade_from` (each with `otherVersions` for the case-only twin), `issued`, `requires`, `summary`, `files[]`, the
-   * engine fields. Null when the payload keeps every duty.
+   * `min_upgrade_from` (each with `otherVersions` and the other of the two for the case-only twin: T5.1 re-check, N-7),
+   * `issued`, `requires`, `summary`, `files[]`, the engine fields. Null when the payload keeps every duty.
    */
   function payloadDuties(bytes, { otherVersions = [] } = {}) {
     const read = readStrictJson(bytes)
@@ -427,8 +494,8 @@ export function makeWriterDuties(core) {
     const p = read.value
     return (
       fixedValuesDuty(p) ??
-      versionDuty(own(p, 'version'), otherVersions) ??
-      minUpgradeFromDuty(own(p, 'min_upgrade_from'), otherVersions) ??
+      versionDuty(own(p, 'version'), [own(p, 'min_upgrade_from'), ...otherVersions]) ??
+      minUpgradeFromDuty(own(p, 'min_upgrade_from'), [own(p, 'version'), ...otherVersions]) ??
       issuedDuty(own(p, 'issued')) ??
       requiresDuty(own(p, 'requires')) ??
       summaryDuty(own(p, 'summary')) ??
