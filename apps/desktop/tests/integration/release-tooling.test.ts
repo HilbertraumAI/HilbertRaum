@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { sign } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto'
+import { EventEmitter } from 'node:events'
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import * as fsp from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -20,9 +21,9 @@ import * as version from '../../src/main/services/updates/version'
 import { UI_LANGUAGE_CODES } from '../../src/shared/i18n/languages'
 import { makeUstarFile, ustarMember } from '../helpers/archives'
 import { tempRoot } from '../helpers/db-fixtures'
-import { DESKTOP_ROOT, REPO_ROOT } from '../helpers/repo-files'
+import { DESKTOP_ROOT, filesUnder, REPO_ROOT } from '../helpers/repo-files'
 import { dssePae, makeBundleSigner, RELEASE_PAYLOAD_TYPE } from '../helpers/update-bundles'
-import { keySet, semver } from '../helpers/update-inputs'
+import { keySet, MARKER, semver } from '../helpers/update-inputs'
 import { envelopeBytes, vectorFile, type Vector } from '../helpers/update-vectors'
 
 // The release side's payload (app-update P5, T5.1; docs/app-updates.md §2.3, §2.4, §2.5, §4.3, §4.4, §5.10, §6.6):
@@ -42,6 +43,10 @@ const MAKE_PAYLOAD = join(RELEASE, 'make-payload.mjs')
 const GOLDEN = join(DESKTOP_ROOT, 'tests', 'fixtures', 'release-tooling', 'payload-golden')
 const SYSTEMS = ['win32', 'darwin', 'linux'] as const
 type System = (typeof SYSTEMS)[number]
+/** keys.json in a tree (record §2.7, "Path"): a throw-away checkout's holds test keys' public halves only. */
+const KEYS_JSON_PATH = ['apps', 'desktop', 'src', 'main', 'services', 'updates', 'keys.json']
+/** A keys.json holding the public halves `spkis`, in the committed file's form (two-space indent, LF). */
+const keysJsonText = (spkis: readonly Buffer[]): string => `${JSON.stringify({ key_set: MARKER + spkis.map((spki) => spki.toString('base64')).join(',') }, null, 2)}\n`
 
 // ---- the tools' surfaces (plain ESM without a declaration file: loaded by URL, typed here) -------------------------
 
@@ -150,6 +155,8 @@ interface ScenarioOptions {
   yaml?: string
   committed?: string
   tags?: string[]
+  /** The checkout's keys.json: the public halves (SPKI) it holds, or its bytes as they are; none by default (T5.2). */
+  keys?: readonly Buffer[] | Buffer
 }
 /** A throw-away checkout of a release commit (one commit, the fixture's files under their checkout paths), its artifacts
  *  and apply scripts, the inputs file and a fresh out path. */
@@ -168,6 +175,7 @@ function scenario(label: string, options: ScenarioOptions = {}): Scenario {
   put('apps/desktop/build-date-plugin.ts', '// a stand-in for the build-date step\n')
   put('model-manifests/runtime-sources.yaml', options.yaml ?? readFileSync(join(GOLDEN, 'runtime-sources.yaml')))
   for (const [fixture, rootName] of LAUNCHERS) put(`launchers/${rootName}`, readFileSync(join(GOLDEN, 'launchers', fixture)))
+  if (options.keys !== undefined) put(KEYS_JSON_PATH.join('/'), Buffer.isBuffer(options.keys) ? options.keys : keysJsonText(options.keys))
   const git = (...args: string[]): string => gitIn(checkout, args, options.committed ?? COMMITTED)
   git('init', '-q')
   git('add', '-A')
@@ -533,6 +541,22 @@ describe('writer-duties.mjs refuses what release 1 accepts but a writer must nev
     expect(duties.payloadDuties(payloadWith((p) => (entryOf(p, 'read-me-first.txt').install_as = installAs)))?.duty).toBe(code)
   })
 
+  it.each([
+    ['COM0, which the member-name rule names (com[0-9])', 'COM0'],
+    ['lpt0 before a dot', 'lpt0.txt'],
+    ['NUL with a space before its dot (Windows drops it: NUL .txt is NUL)', 'NUL .txt'],
+    ['Com0 with two spaces before its dot', 'Com0  .log'],
+    ['AUX with a space before its dot', 'AUX .txt']
+  ])('refuses an install_as that is %s (record §2.4 "Later writers: `install_as` and `role`"; T5.2, T5.1 fix round 2 Q1, Q2)', (_label, installAs) => {
+    expect(duties.payloadDuties(payloadWith((p) => (entryOf(p, 'read-me-first.txt').install_as = installAs)))?.duty).toBe('install-as-device-name')
+  })
+
+  it('accepts names that only begin like a device name: COM10, LPT without a digit, a space before more letters (T5.2)', () => {
+    for (const installAs of ['COM10.txt', 'LPT .txt', 'CON SOLE.txt', 'NULL .txt', 'com 0.txt']) {
+      expect(duties.payloadDuties(payloadWith((p) => (entryOf(p, 'read-me-first.txt').install_as = installAs))), installAs).toBeNull()
+    }
+  })
+
   it('accepts today’s three install_as values, one of 99 bytes, and a device name’s letters inside a longer name (T5.1 re-check, N-8)', () => {
     const withInstallAs = (goldenPayload().files as Array<Record<string, unknown>>).filter((entry) => Object.hasOwn(entry, 'install_as'))
     expect(withInstallAs.map((entry) => entry.install_as)).toEqual(['READ ME FIRST.txt', 'Start HilbertRaum.cmd', 'Start HilbertRaum.command'])
@@ -689,10 +713,838 @@ describe('trust-core.mjs, the release tools’ one loader of the app’s update 
       expect(existsSync(join(REPO_ROOT, ...rel.split('/'))), rel).toBe(true)
     }
     // Their static imports: node built-ins, their siblings and the shared hook only (no tests/helpers/, no generator).
-    const specifiers = ['make-payload.mjs', 'trust-core.mjs', 'writer-duties.mjs'].flatMap((name) =>
+    const specifiers = ['make-payload.mjs', 'trust-core.mjs', 'writer-duties.mjs', 'sign-release.mjs'].flatMap((name) =>
       [...readFileSync(join(RELEASE, name), 'utf8').matchAll(/^import\s[^']*'([^']+)'/gm)].map((m) => `${name}: ${m[1]}`)
     )
     expect(specifiers.length).toBeGreaterThan(0)
-    for (const s of specifiers) expect(s).toMatch(/: (?:node:[a-z/_]+|\.\/(?:trust-core|writer-duties|walk-build)\.mjs|\.\.\/lib\/ts-sibling-imports\.mjs)$/)
+    expect(specifiers.filter((s) => s.startsWith('sign-release.mjs: ')).length).toBeGreaterThan(0)
+    for (const s of specifiers) expect(s).toMatch(/: (?:node:[a-z/_]+|\.\/(?:trust-core|writer-duties|walk-build|make-payload)\.mjs|\.\.\/lib\/ts-sibling-imports\.mjs)$/)
+  })
+})
+
+// ---- the signer (T5.2; record §2.3 "Writers", §2.7, §2.8, §9.3 step 2; plan Δ-79 rows 10, 11, 21, 24, 28) ------------
+//
+// scripts/release/sign-release.mjs, the owner's offline signer: it rebuilds the payload through make-payload from the
+// smoke-tested files and the tag checkout, and signs only a rebuild that equals CI's payload byte for byte. Most rows call
+// its API in this process with the terminal answers handed in (the CLI reads the confirmation and the passphrase from a
+// terminal only, which no child process here has); the CLI rows run it as a child process up to the confirmation. Every
+// key pair is made in memory at test time; the encrypted PEM the tool reads lives in a temp folder of its own that the
+// row deletes (C8); the tag checkout is a throw-away git repository whose keys.json holds the test keys' public halves
+// only (never the committed keys.json). "CI's payload" is the golden (make-payload writes it from these inputs, the row
+// at the top), changed where a row says so.
+
+interface SignIo {
+  print(line: string): void
+  confirm(prompt: string): Promise<string>
+  passphrase(prompt: string): Promise<Buffer>
+}
+interface SignOptions {
+  readonly checkout: string
+  readonly key: string
+  readonly out: string
+  readonly artifacts?: string
+  readonly apply?: string
+  readonly inputs?: string
+  readonly payload?: string
+  readonly addTo?: string
+  readonly running?: readonly string[]
+  readonly keyProof?: string
+  readonly keysOf?: string
+}
+interface SignatureEntry {
+  readonly keyid: string
+  readonly sig: string
+}
+interface SignResult {
+  readonly out: string
+  readonly bytes: Buffer
+  readonly keyid: string
+  readonly signatures: number
+}
+interface TerminalLike extends EventEmitter {
+  readonly isTTY?: boolean
+  setRawMode?(on: boolean): unknown
+  resume(): unknown
+  pause(): unknown
+}
+interface SignReleaseModule {
+  signRelease(options: SignOptions, io: SignIo): Promise<SignResult>
+  SignRefusal: new (message: string) => Error
+  envelopeBytes(core: unknown, payload: Uint8Array, signatures: readonly SignatureEntry[]): Buffer
+  readFromTerminal(input: TerminalLike, output: { write(chunk: string | Uint8Array): unknown }, prompt: string, options: { echo: boolean; what: string }): Promise<Buffer>
+}
+const signTool = await load<SignReleaseModule>('sign-release.mjs')
+const SIGN_RELEASE = join(RELEASE, 'sign-release.mjs')
+
+/** The tag's three keys (made in memory here; only their public halves reach the throw-away keys.json) and one no keys.json holds. */
+const TEST_KEYS = [makeBundleSigner(), makeBundleSigner(), makeBundleSigner()]
+const OUTSIDE_KEY = makeBundleSigner()
+/** The passphrase of every test PEM: made at run time, with a character outside ASCII (it reaches node:crypto as UTF-8). */
+const PASSPHRASE = `prüf-${randomBytes(12).toString('hex')}`
+/** The tag's key set as release 1's reader holds it (parseKeySet over the throw-away keys.json's value). */
+const tagKeys = (): ReturnType<typeof keySet> => keySet(TEST_KEYS.map((k) => k.spki.toString('base64')))
+
+const encryptedPem = (privateKey: KeyObject, passphrase = PASSPHRASE): string =>
+  String(privateKey.export({ type: 'pkcs8', format: 'pem', cipher: 'aes-256-cbc', passphrase }))
+interface KeyFile {
+  readonly dir: string
+  readonly path: string
+}
+/** `pem` written into a temp folder of its own for `use`, then the folder deleted (C8: no PEM is left behind). */
+async function withKey<T>(pem: string | Buffer, use: (key: KeyFile) => Promise<T>): Promise<T> {
+  const dir = tempRoot('release-tooling-key')
+  const key = { dir, path: join(dir, 'signing-key.pem') }
+  writeFileSync(key.path, pem)
+  try {
+    return await use(key)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+    expect(existsSync(dir)).toBe(false)
+  }
+}
+
+interface SignScenario extends Scenario {
+  /** CI's payload as the owner downloaded it. */
+  readonly ci: string
+  /** The envelope the signer is to write. */
+  readonly envelope: string
+}
+/** A tag checkout whose keys.json holds TEST_KEYS (unless `options.keys` says otherwise), and CI's payload `ci`. */
+function signScenario(label: string, options: ScenarioOptions = {}, ci: Buffer = goldenBytes()): SignScenario {
+  const s = scenario(label, { keys: TEST_KEYS.map((k) => k.spki), ...options })
+  const path = join(s.root, 'ci-payload.json')
+  writeFileSync(path, ci)
+  return { ...s, ci: path, envelope: join(s.root, 'hilbertraum-release.dsse.json') }
+}
+/** CI's payload `bytes` as a new file of `s`, and a new envelope path beside it. */
+function withCi(s: SignScenario, bytes: Buffer): SignScenario {
+  const name = randomBytes(6).toString('hex')
+  const ci = join(s.root, `ci-${name}.json`)
+  writeFileSync(ci, bytes)
+  return { ...s, ci, envelope: join(s.root, `envelope-${name}.dsse.json`) }
+}
+const releaseOptions = (s: SignScenario, key: KeyFile, more: Partial<SignOptions> = {}): SignOptions => ({
+  checkout: s.checkout,
+  artifacts: s.artifacts,
+  apply: s.apply,
+  inputs: s.inputs,
+  payload: s.ci,
+  key: key.path,
+  out: s.envelope,
+  ...more
+})
+/** The golden payload's text with `from` (found exactly once) replaced by `to`, as CI's bytes. */
+function goldenEdited(from: string, to: string): Buffer {
+  const text = goldenBytes().toString('utf8')
+  // Called while the tables are collected too, so a plain throw (no expect outside a test).
+  if (text.split(from).length !== 2) throw new Error(`the golden payload does not hold ${from} exactly once`)
+  return Buffer.from(text.replace(from, to), 'utf8')
+}
+
+interface SignRun {
+  readonly result: SignResult | null
+  readonly refusal: string | null
+  readonly lines: string[]
+  readonly prompts: string[]
+  readonly asked: { confirm: number; passphrase: number }
+  /** Every passphrase buffer the tool was handed. */
+  readonly handed: Buffer[]
+  /** The printed lines and `(confirm)` / `(passphrase)` where the owner was asked, in their order. */
+  readonly events: string[]
+}
+/** One run of the API with the owner's answers (the typed text, the passphrase), git without this box's settings. */
+async function runSigner(options: SignOptions, answers: { typed?: string; passphrase?: string } = {}): Promise<SignRun> {
+  const lines: string[] = []
+  const prompts: string[] = []
+  const asked = { confirm: 0, passphrase: 0 }
+  const handed: Buffer[] = []
+  const events: string[] = []
+  const io: SignIo = {
+    print: (line) => {
+      lines.push(line)
+      events.push(line)
+    },
+    confirm: async (prompt) => {
+      asked.confirm++
+      prompts.push(prompt)
+      events.push('(confirm)')
+      return answers.typed ?? '1.2.0'
+    },
+    passphrase: async (prompt) => {
+      asked.passphrase++
+      prompts.push(prompt)
+      events.push('(passphrase)')
+      const bytes = Buffer.from(answers.passphrase ?? PASSPHRASE, 'utf8')
+      handed.push(bytes)
+      return bytes
+    }
+  }
+  vi.stubEnv('GIT_CONFIG_GLOBAL', emptyGitConfig())
+  vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
+  try {
+    return { result: await signTool.signRelease(options, io), refusal: null, lines, prompts, asked, handed, events }
+  } catch (err) {
+    if (err instanceof signTool.SignRefusal) return { result: null, refusal: err.message, lines, prompts, asked, handed, events }
+    throw err
+  } finally {
+    vi.unstubAllEnvs()
+  }
+}
+/** A refused run: the refusal matches `why`, nothing is written, and the owner was asked only `asked`. */
+function expectRefused(run: SignRun, out: string, why: RegExp | string, asked = { confirm: 0, passphrase: 0 }): void {
+  expect(run.result).toBeNull()
+  if (typeof why === 'string') expect(run.refusal).toBe(why)
+  else expect(run.refusal ?? '(signed)').toMatch(why)
+  expect(existsSync(out)).toBe(false)
+  expect(run.asked).toEqual(asked)
+}
+/** An envelope in the writer form over `payload`, signed here by each of `pairs` (as a first session writes one). */
+function handEnvelope(payload: Buffer, pairs: ReadonlyArray<{ privateKey: KeyObject; id: string }>): Buffer {
+  const signatures = pairs.map((p) => `{"keyid":"${p.id}","sig":"${sign(null, dssePae(RELEASE_PAYLOAD_TYPE, payload), p.privateKey).toString('base64')}"}`)
+  return Buffer.from(`{"payloadType":"${RELEASE_PAYLOAD_TYPE}","payload":"${payload.toString('base64')}","signatures":[${signatures.join(',')}]}`, 'utf8')
+}
+
+let sharedSign: SignScenario | null = null
+/** One tag checkout for the tables whose rows only read it (each row writes its own CI file and envelope path). */
+const shared = (): SignScenario => (sharedSign ??= signScenario('sign-shared'))
+
+describeTools('sign-release signs only the payload rebuilt from the tested files and the tag checkout (T5.2; record §9.3 step 2)', () => {
+  it('signs CI’s payload when the rebuild equals it byte for byte: the writer form, keyid from parseKeySet, verifyEnvelope under the tag’s key set and checkPayload on every declared system accept it (record §2.3 "Writers")', async () => {
+    const s = signScenario('sign')
+    const run = await withKey(encryptedPem(TEST_KEYS[1].privateKey), (key) => runSigner(releaseOptions(s, key)))
+    expect(run.refusal).toBeNull()
+    const bytes = readFileSync(s.envelope)
+    expect(run.result?.bytes.equals(bytes)).toBe(true)
+    // The writer form: UTF-8 without a byte-order mark, the three fields in order, standard base64 with padding.
+    expect(bytes[0]).toBe(0x7b)
+    expect(() => new TextDecoder('utf-8', { fatal: true }).decode(bytes)).not.toThrow()
+    const text = bytes.toString('utf8')
+    expect(text).toMatch(/^\{"payloadType":"application\/vnd\.hilbertraum\.release\+json","payload":"[A-Za-z0-9+/]+={0,2}","signatures":\[\{"keyid":"[0-9a-f]{64}","sig":"[A-Za-z0-9+/]{86}=="\}\]\}$/)
+    const written = JSON.parse(text) as { payload: string; signatures: SignatureEntry[] }
+    expect(written.payload.length % 4).toBe(0)
+    expect(written.payload.endsWith('==')).toBe(true) // the golden's 1,927 bytes need two padding characters
+    expect(Buffer.from(written.payload, 'base64').equals(goldenBytes())).toBe(true)
+    // keyid: the id of parseKeySet's entry for the key, the second of the tag's three (Δ-79 row 24 (1); CF-46).
+    const tag = bundleCheck.readKeysFile(readFileSync(join(s.checkout, ...KEYS_JSON_PATH)))
+    expect(tag.valid && tag.keys.length).toBe(3)
+    if (!tag.valid) return
+    expect(written.signatures.map((entry) => entry.keyid)).toEqual([tag.keys[1].id])
+    expect(run.result?.keyid).toBe(tag.keys[1].id)
+    // Release 1's reader: verifyEnvelope under the tag's key set (its .keys), the payload CI's bytes; the signature is
+    // the second key's alone; checkPayload accepts on every declared system.
+    const verified = envelope.verifyEnvelope(bytes, tag.keys, '1.0.0')
+    expect(verified.verified).toBe(true)
+    if (!verified.verified) return
+    expect(verified.payload.equals(goldenBytes())).toBe(true)
+    expect(envelope.verifyEnvelope(bytes, [tag.keys[1]], '1.0.0').verified).toBe(true)
+    expect(envelope.verifyEnvelope(bytes, [tag.keys[0], tag.keys[2]], '1.0.0')).toMatchObject({ verified: false, refusal: { code: 'UPD-UNKNOWN-SIGNER' } })
+    for (const running of ['1.0.0', '1.1.0']) {
+      const inputs = duties.payloadInputsFor(goldenPayload(), running)
+      expect(inputs.map((input) => input.os)).toEqual(['win32', 'darwin', 'linux'])
+      for (const input of inputs) expect(payloadModule.checkPayload(verified, input).accepted, `${input.os} ${running}`).toBe(true)
+    }
+    // What the owner saw and was asked: the version, the channel and min_upgrade_from, then the typed version, then the passphrase.
+    expect(run.lines).toContain('sign-release: version 1.2.0, channel stable, min_upgrade_from 1.0.0')
+    expect(run.asked).toEqual({ confirm: 1, passphrase: 1 })
+    expect(run.prompts[0]).toMatch(/type the version 1\.2\.0/)
+  })
+
+  it('finds its key in the tag’s keys.json by the public half’s SPKI bytes and writes that entry’s id; a key whose public half is not there is refused (Δ-79 row 24 (1))', async () => {
+    const s = signScenario('sign-spki')
+    const ids = tagKeys().map((k) => k.id)
+    for (const index of [0, 2]) {
+      const run = await withKey(encryptedPem(TEST_KEYS[index].privateKey), (key) => runSigner(releaseOptions(withCi(s, goldenBytes()), key)))
+      expect(run.refusal, String(index)).toBeNull()
+      expect((JSON.parse(run.result!.bytes.toString('utf8')) as { signatures: SignatureEntry[] }).signatures.map((e) => e.keyid)).toEqual([ids[index]])
+    }
+    const outside = withCi(s, goldenBytes())
+    const run = await withKey(encryptedPem(OUTSIDE_KEY.privateKey), (key) => runSigner(releaseOptions(outside, key)))
+    expectRefused(run, outside.envelope, `the key's public half ${OUTSIDE_KEY.spki.toString('base64')} is not in the tag's keys.json (3 keys): it signs nothing for this release`, { confirm: 1, passphrase: 1 })
+  })
+
+  it.each([
+    ['holds no key (an empty key set)', Buffer.from(`${JSON.stringify({ key_set: MARKER }, null, 2)}\n`), /^the tag's keys\.json .+ holds no key \(an empty key set\): the key ceremony comes first$/],
+    ['starts with a byte-order mark', Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(keysJsonText(TEST_KEYS.map((k) => k.spki)))]), /^the tag's keys\.json .+ does not read \(not-json-object\)$/],
+    ['holds a weak key', Buffer.from(keysJsonText([Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), Buffer.alloc(32)])])), /^the tag's keys\.json .+ does not read \(weak-key\)$/],
+    ['is missing', undefined, /^the tag's keys\.json .+ cannot be read \(ENOENT\)$/]
+  ] as Array<[string, Buffer | undefined, RegExp]>)('refuses a tag whose keys.json %s, before anything is asked (record §2.7 "The file readers")', async (_label, keysJson, why) => {
+    const s = signScenario('sign-keyset', { keys: keysJson })
+    const run = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => runSigner(releaseOptions(s, key)))
+    expectRefused(run, s.envelope, why)
+  })
+
+  it.each([
+    ['an unencrypted PKCS#8 PEM, refused before anything is asked', () => String(TEST_KEYS[0].privateKey.export({ type: 'pkcs8', format: 'pem' })), {}, /^the key file .+ is no encrypted PKCS#8 PEM/, { confirm: 0, passphrase: 0 }],
+    ['a file that is no PEM at all', () => 'not a key\n', {}, /^the key file .+ is no encrypted PKCS#8 PEM/, { confirm: 0, passphrase: 0 }],
+    ['a passphrase that does not decrypt it', () => encryptedPem(TEST_KEYS[0].privateKey), { passphrase: 'not the passphrase' }, /^the key file does not decrypt with the passphrase given \(ERR_[A-Z0-9_]+\)$/, { confirm: 1, passphrase: 1 }],
+    [
+      'an encrypted key that is no Ed25519 key (P-256)',
+      () => String(generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem', cipher: 'aes-256-cbc', passphrase: PASSPHRASE })),
+      {},
+      /^the key is no Ed25519 key \(ec\)$/,
+      { confirm: 1, passphrase: 1 }
+    ]
+  ] as Array<[string, () => string, { passphrase?: string }, RegExp, { confirm: number; passphrase: number }]>)('refuses %s (the key: an encrypted PKCS#8 PEM read through node:crypto)', async (_label, pem, answers, why, asked) => {
+    const s = withCi(shared(), goldenBytes())
+    const run = await withKey(pem(), (key) => runSigner(releaseOptions(s, key), answers))
+    expectRefused(run, s.envelope, why, asked)
+    expect(run.refusal).not.toContain(PASSPHRASE)
+    expect(run.refusal).not.toContain('not the passphrase')
+  })
+
+  it.each(['', '1.2', '1.2.0 ', ' 1.2.0', 'v1.2.0', 'yes'])('waits for the typed version: %j is no confirmation, and the passphrase is never asked', async (typed) => {
+    const s = withCi(shared(), goldenBytes())
+    const run = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => runSigner(releaseOptions(s, key), { typed }))
+    expectRefused(run, s.envelope, `not confirmed: the text typed is not the version 1.2.0`, { confirm: 1, passphrase: 0 })
+  })
+
+  const FORM = "the bytes' form (key order, spacing or a key's escapes; every field's text is the rebuild's)"
+  it.each([
+    ['format written as 1.0 (the same value)', goldenEdited('"format":1,', '"format":1.0,'), 'format'],
+    ['product spelled with an escape (the same value)', goldenEdited('"product":"hilbertraum"', '"product":"hilbertr\\u0061um"'), 'product'],
+    ['kind spelled with an escape', goldenEdited('"kind":"release"', '"kind":"r\\u0065lease"'), 'kind'],
+    ['channel spelled with an escape (the writer duty sees stable)', goldenEdited('"channel":"stable"', '"channel":"st\\u0061ble"'), 'channel'],
+    ['another version', goldenEdited('"version":"1.2.0"', '"version":"1.2.1"'), 'version'],
+    ['issued a second later', goldenEdited('09:30:00Z', '09:30:01Z'), 'issued'],
+    ['another min_upgrade_from', goldenEdited('"min_upgrade_from":"1.0.0"', '"min_upgrade_from":"1.1.0"'), 'min_upgrade_from'],
+    ['no min_upgrade_from', goldenEdited('"min_upgrade_from":"1.0.0",', ''), "min_upgrade_from (absent from CI's payload)"],
+    ['another win32 floor', goldenEdited('"win32":"10.0.19045"', '"win32":"10.0.19044"'), 'requires.win32'],
+    ['another de summary', goldenEdited('Ein Prüf-Update.', 'Ein Prüf-Update!'), 'summary.de'],
+    ['an engine pin spelled with an escape (the engine check sees the tag’s pin)', goldenEdited('"llama_cpp":"b13000"', '"llama_cpp":"b1300\\u0030"'), 'engines.llama_cpp'],
+    ['another engine_min', goldenEdited('"whisper_cpp":"v1.8.6"', '"whisper_cpp":"v1.8.5"'), 'engine_min.whisper_cpp'],
+    ['another role', goldenEdited('"role":"doc"', '"role":"readme"'), 'files[read-me-first.txt].role'],
+    ['another install_as', goldenEdited('"install_as":"Start HilbertRaum.cmd"', '"install_as":"Start HilbertRaum now.cmd"'), 'files[start-hilbertraum.cmd].install_as'],
+    ['another group', goldenEdited('"group":"posix"', '"group":"unix"'), 'files[apply.sh].group'],
+    ['a tenth member', goldenEdited(']}', `,{"name":"extra.txt","size":1,"sha256":"${'0'.repeat(64)}","role":"doc"}]}`), "files (CI's payload has 10 entries, the rebuild 9)"],
+    ['a field the rebuild has not', goldenEdited('"format":1,', '"format":1,"note":"x",'), 'note (not in the rebuild)'],
+    ['the keys in another order', goldenEdited('"format":1,"product":"hilbertraum",', '"product":"hilbertraum","format":1,'), FORM],
+    ['a line feed at the end', Buffer.concat([goldenBytes(), Buffer.from('\n')]), FORM],
+    ['a key spelled with an escape', goldenEdited('"format":1,', '"\\u0066ormat":1,'), FORM],
+    ['a space after a colon', goldenEdited('"kind":"release"', '"kind": "release"'), FORM]
+  ] as Array<[string, Buffer, string]>)('refuses a CI payload that is not the rebuild byte for byte, naming the first differing field: %s', async (_label, ci, path) => {
+    const s = withCi(shared(), ci)
+    const run = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => runSigner(releaseOptions(s, key)))
+    expectRefused(run, s.envelope, `the payload rebuilt from the tested files and the tag checkout differs from CI's payload: the first difference is at ${path}`)
+  })
+
+  /** Flips one bit of the first byte of `file` (its size unchanged). */
+  const flip = (file: string): void => {
+    const bytes = readFileSync(file)
+    bytes[0] ^= 0x01
+    writeFileSync(file, bytes)
+  }
+  it.each([
+    ['HilbertRaum-1.2.0-portable.exe', 'artifacts'],
+    ['HilbertRaum-1.2.0-mac-arm64.app.zip', 'artifacts'],
+    ['HilbertRaum-1.2.0.AppImage', 'artifacts'],
+    ['apply.cmd', 'apply'],
+    ['apply.sh', 'apply'],
+    ['start-hilbertraum.cmd', 'launchers'],
+    ['start-hilbertraum.command', 'launchers'],
+    ['start-hilbertraum.sh', 'launchers'],
+    ['read-me-first.txt', 'launchers']
+  ] as Array<[string, 'artifacts' | 'apply' | 'launchers']>)('refuses when a tested file is not the one CI hashed: %s, one bit changed (files[].sha256)', async (name, from) => {
+    const s = signScenario(`sign-member-${from}`)
+    let tested: SignScenario = s
+    if (from === 'launchers') {
+      // The tag checkout at another commit (the same committer date): the start file changed after CI built.
+      const rootName = LAUNCHERS.find(([fixture]) => fixture === name)![1]
+      flip(join(s.checkout, 'launchers', rootName))
+      s.git('commit', '-q', '-am', 'a start file changed after CI built')
+    } else {
+      // The smoke-tested copies, one of them not the file CI hashed.
+      const dir = join(s.root, `tested-${from}`)
+      cpSync(from === 'artifacts' ? s.artifacts : s.apply, dir, { recursive: true })
+      flip(join(dir, name))
+      tested = from === 'artifacts' ? { ...s, artifacts: dir } : { ...s, apply: dir }
+    }
+    const run = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => runSigner(releaseOptions(tested, key)))
+    expectRefused(run, s.envelope, `the payload rebuilt from the tested files and the tag checkout differs from CI's payload: the first difference is at files[${name}].sha256`)
+  })
+
+  it.each([
+    ['a pin that is not the tag’s', () => withCi(shared(), goldenEdited('"llama_cpp":"b13000"', '"llama_cpp":"b13001"')), "the payload's engines.llama_cpp b13001 is not the tag's runtime-sources.yaml llama_cpp version b13000"],
+    [
+      'a family the tag’s yaml pins, left out',
+      () => withCi(shared(), Buffer.from(goldenBytes().toString('utf8').replace(',"kiwix_tools":"3.9.0"}', '}').replace(',"kiwix_tools":"3.8.1"}', '}'), 'utf8')),
+      "the payload's engines lacks kiwix_tools, which the tag's runtime-sources.yaml pins at 3.9.0"
+    ],
+    [
+      'a family the tag’s yaml does not declare',
+      () => {
+        const yaml = readFileSync(join(GOLDEN, 'runtime-sources.yaml'), 'utf8')
+        return signScenario('sign-no-kiwix', { yaml: yaml.slice(0, yaml.indexOf('kiwix_tools:')) + yaml.slice(yaml.indexOf('ocr:')) })
+      },
+      "the payload's engines names kiwix_tools, which the tag's runtime-sources.yaml does not declare"
+    ]
+  ] as Array<[string, () => SignScenario, string]>)('checks the engine entries against the tag’s runtime-sources.yaml before the rebuild: refuses %s (Δ-79 row 28; record §2.4 `engines`)', async (_label, make, why) => {
+    const s = make()
+    const run = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => runSigner(releaseOptions(s, key)))
+    expectRefused(run, s.envelope, why)
+  })
+
+  it('refuses the three versions of negative/vectors-edges.json as CI’s payload, each with its own duty, before the rebuild (CF-52)', async () => {
+    const edges = vectorFile<Vector>('negative', 'vectors-edges.json').filter((v) => v.id.startsWith('edge-writer-duty-'))
+    const duty: Record<string, string> = {
+      'edge-writer-duty-build-metadata-accepted': 'version-build-metadata',
+      'edge-writer-duty-pre-release-case-accepted': 'version-case-twin',
+      'edge-writer-duty-60-digit-major-accepted': 'version-long-number'
+    }
+    expect(edges.map((v) => v.id).sort()).toEqual(Object.keys(duty).sort())
+    // The running versions of the vectors are release tags of the tag clone (the case-only twin is looked for among them).
+    const runnings = [...new Set(edges.map((v) => (v.host as { runningVersion: string }).runningVersion))]
+    const s = signScenario('sign-cf52', { tags: runnings.map((r) => `v${r}`) })
+    await withKey(encryptedPem(TEST_KEYS[0].privateKey), async (key) => {
+      for (const v of edges) {
+        const payload = Buffer.from((JSON.parse(envelopeBytes(v.envelope!).toString('utf8')) as { payload: string }).payload, 'base64')
+        const one = withCi(s, payload)
+        const run = await runSigner(releaseOptions(one, key))
+        expectRefused(run, one.envelope, new RegExp(`^CI's payload breaks a writer duty: ${duty[v.id]}: `))
+      }
+    })
+  })
+
+  it.each([
+    ['an issued that parseIssued does not read', payloadWith((p) => (p.issued = '2027-03-15T09:30:00.000Z')), 'issued-unreadable'],
+    ['a summary without en', payloadWith((p) => (p.summary = { de: 'Ein Prüf-Update.' })), 'summary-no-en'],
+    ['a summary with a line break', payloadWith((p) => (p.summary = { en: 'One.\nTwo.' })), 'summary-line-break-or-control'],
+    ['a summary of 401 code points', payloadWith((p) => (p.summary = { en: 'a'.repeat(401) })), 'summary-too-long'],
+    ['a summary code outside release 1’s ten', payloadWith((p) => (p.summary = { en: 'A test update.', 'en-GB': 'A test update.' })), 'summary-unknown-code'],
+    ['an empty summary', payloadWith((p) => (p.summary = { en: '' })), 'summary-empty'],
+    ['group null', payloadWith((p) => ((p.files as Array<Record<string, unknown>>)[0].group = null)), 'group-null'],
+    ['a duplicate key', goldenEdited('"version":"1.2.0"', '"version":"1.2.0","version":"1.2.0"'), 'duplicate-key'],
+    ['a byte-order mark', Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), goldenBytes()]), 'byte-order-mark'],
+    ['another channel', payloadWith((p) => (p.channel = 'beta')), 'fixed-value'],
+    ['no engines', payloadWith((p) => delete p.engines), 'engines-missing'],
+    ['an install_as that is a device name with a space before its dot', goldenEdited('"install_as":"READ ME FIRST.txt"', '"install_as":"NUL .txt"'), 'install-as-device-name'],
+    ['requires as a list', payloadWith((p) => (p.requires = [])), 'requires-not-object'],
+    ['requires null', payloadWith((p) => (p.requires = null)), 'requires-not-object'],
+    ['a Linux floor "2.x"', payloadWith((p) => (p.requires = { linux: '2.x' })), 'floor-unreadable'],
+    ['a Linux floor "2..34"', payloadWith((p) => (p.requires = { linux: '2..34' })), 'floor-unreadable'],
+    ['a Linux floor that is a number', payloadWith((p) => (p.requires = { linux: 2 })), 'floor-unreadable'],
+    ['an empty Linux floor', payloadWith((p) => (p.requires = { linux: '' })), 'floor-unreadable'],
+    ['a win32 floor "10.x"', payloadWith((p) => (p.requires = { win32: '10.x' })), 'floor-unreadable'],
+    ['a darwin floor that is a number', payloadWith((p) => (p.requires = { darwin: 15 })), 'floor-unreadable'],
+    ['a floor with a 10-digit component', payloadWith((p) => (p.requires = { linux: '2.1234567890' })), 'floor-unreadable'],
+    ['a floor of 65 bytes', payloadWith((p) => (p.requires = { win32: `1${'.0'.repeat(32)}` })), 'floor-unreadable'],
+    ['four win32 components', payloadWith((p) => (p.requires = { win32: '10.0.26100.1' })), 'floor-too-many-components'],
+    ['four darwin components', payloadWith((p) => (p.requires = { darwin: '13.0.0.1' })), 'floor-too-many-components'],
+    ['three Linux components', payloadWith((p) => (p.requires = { linux: '2.31.0' })), 'floor-too-many-components']
+  ] as Array<[string, Buffer, string]>)('refuses, through writer-duties.mjs and before the rebuild, a CI payload with %s (Δ-79 rows 10, 11; the record wins)', async (_label, ci, code) => {
+    const s = withCi(shared(), ci)
+    const run = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => runSigner(releaseOptions(s, key)))
+    expectRefused(run, s.envelope, new RegExp(`^CI's payload breaks a writer duty: ${code}: `))
+  })
+
+  it.each(['2.34', '2'])('signs a Linux floor %j: the floor grammar and the writer duty hold it (Δ-39)', async (linux) => {
+    const inputs = goldenInputs()
+    const s = signScenario('sign-floor', { inputs: { ...inputs, requires: { ...(inputs.requires as object), linux } } }, goldenEdited('"linux":"2.31"', `"linux":"${linux}"`))
+    const run = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => runSigner(releaseOptions(s, key)))
+    expect(run.refusal).toBeNull()
+    const verified = envelope.verifyEnvelope(readFileSync(s.envelope), tagKeys(), '1.0.0')
+    expect(verified.verified && JSON.parse(verified.payload.toString('utf8')).requires.linux).toBe(linux)
+  })
+
+  it.each([
+    ['each supported tag of the line accepted', ['1.0.0', '1.1.0'], null],
+    ['a supported tag below min_upgrade_from', ['0.9.0'], "release 1's reader refuses the payload on win32 running 0.9.0 (UPD-NEEDS-IN-BETWEEN)"],
+    ['a supported tag that is the release itself', ['1.2.0'], "release 1's reader refuses the payload on win32 running 1.2.0 (UPD-SAME-OR-OLDER)"],
+    ['a running version that is no SemVer', ['1.x'], '--running "1.x" is no SemVer 2.0.0 version']
+  ] as Array<[string, string[], string | null]>)('runs checkPayload per declared system with each supported tag as the running version: %s (Δ-79 row 24 (2))', async (_label, running, why) => {
+    const s = withCi(shared(), goldenBytes())
+    const run = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => runSigner(releaseOptions(s, key, { running })))
+    if (why !== null) {
+      expectRefused(run, s.envelope, why)
+      return
+    }
+    expect(run.refusal).toBeNull()
+    expect(run.lines).toContain("sign-release: release 1's reader accepts the payload on win32, darwin, linux running 1.0.0, 1.1.0")
+  })
+
+  it('refuses a release payload whose version is a key proof’s: that version is signed in the key-proof mode only (record §2.8)', async () => {
+    const inputs = goldenInputs()
+    delete inputs.min_upgrade_from
+    const made = scenario('sign-keyproof-version', { version: '0.0.0-keyproof.1', inputs, keys: TEST_KEYS.map((k) => k.spki) })
+    const ci = written(made)
+    const s: SignScenario = { ...made, ci: made.out, envelope: join(made.root, 'envelope.dsse.json') }
+    const run = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => runSigner(releaseOptions(s, key)))
+    expect(ci.length).toBeGreaterThan(0)
+    expectRefused(run, s.envelope, "the version 0.0.0-keyproof.1 is a key proof's: it is signed in the key-proof mode (--key-proof) only")
+  })
+})
+
+// ---- the second offline session (the rotation rule; record §9.3 step 2) ---------------------------------------------
+
+describeTools('sign-release adds a signature to an existing envelope in a second offline session (T5.2)', () => {
+  it('adds the second key’s signature after the first: both verify, each under its own key alone, over CI’s payload unchanged', async () => {
+    const s = signScenario('sign-second')
+    const first = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => runSigner(releaseOptions(s, key)))
+    expect(first.refusal).toBeNull()
+    const firstBytes = readFileSync(s.envelope)
+    const out = join(s.root, 'second.dsse.json')
+    const second = await withKey(encryptedPem(TEST_KEYS[2].privateKey), (key) => runSigner(releaseOptions(s, key, { addTo: s.envelope, out })))
+    expect(second.refusal).toBeNull()
+    expect(second.asked).toEqual({ confirm: 1, passphrase: 1 })
+    expect(readFileSync(s.envelope).equals(firstBytes)).toBe(true) // the first session's file is never changed
+    const bytes = readFileSync(out)
+    const keys = tagKeys()
+    const both = JSON.parse(bytes.toString('utf8')) as { payload: string; signatures: SignatureEntry[] }
+    expect(Object.keys(both)).toEqual(['payloadType', 'payload', 'signatures'])
+    expect(both.payload).toBe((JSON.parse(firstBytes.toString('utf8')) as { payload: string }).payload)
+    expect(both.signatures.map((e) => e.keyid)).toEqual([keys[0].id, keys[2].id])
+    expect(second.result?.signatures).toBe(2)
+    // Each signature alone verifies under its own key and under no other (release 1's verifyEnvelope).
+    for (const [i, entry] of both.signatures.entries()) {
+      const alone = Buffer.from(`{"payloadType":"${RELEASE_PAYLOAD_TYPE}","payload":"${both.payload}","signatures":[${JSON.stringify(entry)}]}`, 'utf8')
+      expect(envelope.verifyEnvelope(alone, [keys[i === 0 ? 0 : 2]], '1.0.0').verified, String(i)).toBe(true)
+      expect(envelope.verifyEnvelope(alone, [keys[1]], '1.0.0').verified, String(i)).toBe(false)
+    }
+    const verified = envelope.verifyEnvelope(bytes, keys, '1.0.0')
+    expect(verified.verified && verified.payload.equals(goldenBytes())).toBe(true)
+  })
+
+  const firstEnvelope = (): string => handEnvelope(goldenBytes(), [TEST_KEYS[0]]).toString('utf8')
+  const firstSig = (): string => /"sig":"([^"]+)"/.exec(firstEnvelope())![1]
+  it.each([
+    ['a signature of the key that signed it already', () => Buffer.from(firstEnvelope()), 0, /^the envelope already carries a signature of key [0-9a-f]{64}$/, { confirm: 1, passphrase: 1 }],
+    [
+      'an envelope over another payload',
+      () => handEnvelope(payloadWith((p) => ((p.summary as Record<string, string>).en = 'Another text.')), [TEST_KEYS[0]]),
+      2,
+      /^the envelope's payload is not CI's payload byte for byte: the first difference is at summary\.en$/,
+      { confirm: 0, passphrase: 0 }
+    ],
+    [
+      'a signature that does not verify over the payload',
+      () => Buffer.from(firstEnvelope().replace(firstSig(), (firstSig()[0] === 'A' ? 'B' : 'A') + firstSig().slice(1))),
+      2,
+      /^the envelope's signature 1 \(key [0-9a-f]{64}\) does not verify over this payload$/,
+      { confirm: 0, passphrase: 0 }
+    ],
+    ['a signature by a key the tag’s keys.json does not hold', () => handEnvelope(goldenBytes(), [OUTSIDE_KEY]), 2, /^the envelope's signature 1 names the key [0-9a-f]{64}, which the tag's keys\.json does not hold$/, { confirm: 0, passphrase: 0 }],
+    ['a payload without its base64 padding', () => Buffer.from(firstEnvelope().replace('==","signatures"', '","signatures"')), 2, /is not in the writer form: payload is no standard base64 with padding$/, { confirm: 0, passphrase: 0 }],
+    ['a field beside the three', () => Buffer.from(firstEnvelope().replace('{"payloadType"', '{"note":"x","payloadType"')), 2, /is not in the writer form: its fields are not exactly payloadType, payload and signatures, in that order$/, { confirm: 0, passphrase: 0 }],
+    ['another payloadType', () => Buffer.from(firstEnvelope().replace(RELEASE_PAYLOAD_TYPE, `${RELEASE_PAYLOAD_TYPE};v=2`)), 2, /is not in the writer form: payloadType is not application\/vnd\.hilbertraum\.release\+json$/, { confirm: 0, passphrase: 0 }],
+    ['a byte-order mark', () => Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(firstEnvelope())]), 2, /is not in the writer form: byte-order-mark: /, { confirm: 0, passphrase: 0 }]
+  ] as Array<[string, () => Buffer, number, RegExp, { confirm: number; passphrase: number }]>)('refuses to add a signature to %s', async (_label, make, keyIndex, why, asked) => {
+    const s = withCi(shared(), goldenBytes())
+    const existing = join(s.root, `existing-${randomBytes(6).toString('hex')}.dsse.json`)
+    writeFileSync(existing, make())
+    const before = readFileSync(existing)
+    const run = await withKey(encryptedPem(TEST_KEYS[keyIndex].privateKey), (key) => runSigner(releaseOptions(s, key, { addTo: existing })))
+    expectRefused(run, s.envelope, why, asked)
+    expect(readFileSync(existing).equals(before)).toBe(true)
+  })
+})
+
+// ---- --keys-of: a key that only an older release tag's keys.json holds (the custody rule; the orchestrator's T5.2
+// ruling Q1, 2026-11-28) -------------------------------------------------------------------------------------------------
+
+/** A standby the release's own keys.json no longer holds, while an older tag's still does (made in memory here). */
+const RETIRED_KEY = makeBundleSigner()
+/** v1.1.0's key set as release 1's reader holds it: the retired standby, then TEST_KEYS[0]. */
+const olderKeys = (): ReturnType<typeof keySet> => keySet([RETIRED_KEY.spki, TEST_KEYS[0].spki].map((spki) => spki.toString('base64')))
+/**
+ * A tag clone whose history holds the older release tags: v1.0.0 (an empty key set), v1.1.0 ({RETIRED_KEY, TEST_KEYS[0]})
+ * and the tag files-1 beside it (no release tag), then the release commit, whose keys.json holds TEST_KEYS. Every commit
+ * has the same committer date, so the rebuild is the golden; the working tree's keys.json is never v1.1.0's.
+ */
+function custodyScenario(label: string): SignScenario {
+  const s = signScenario(label, { keys: Buffer.from(`${JSON.stringify({ key_set: MARKER }, null, 2)}\n`) })
+  const keysJson = join(s.checkout, ...KEYS_JSON_PATH)
+  s.git('tag', 'v1.0.0')
+  writeFileSync(keysJson, keysJsonText([RETIRED_KEY.spki, TEST_KEYS[0].spki]))
+  s.git('commit', '-q', '-am', 'the key set of 1.1.0')
+  s.git('tag', 'v1.1.0')
+  s.git('tag', 'files-1')
+  writeFileSync(keysJson, keysJsonText(TEST_KEYS.map((k) => k.spki)))
+  s.git('commit', '-q', '-am', 'the release commit')
+  return s
+}
+const KEYS_OF_LINE = "sign-release: the signing key is looked up in the keys.json of tag v1.1.0 (2 keys), not the release's own (--keys-of)"
+
+describeTools('sign-release --keys-of <tag>: the signing key looked up in an older release tag’s keys.json, read at the tag (T5.2; ruling Q1)', () => {
+  it('signs with a key only an older tag’s keys.json holds when --keys-of names that tag, and refuses the key without it; keyid and read-back are that set’s', async () => {
+    const s = custodyScenario('sign-keys-of')
+    await withKey(encryptedPem(RETIRED_KEY.privateKey), async (key) => {
+      const without = await runSigner(releaseOptions(s, key))
+      expectRefused(without, s.envelope, `the key's public half ${RETIRED_KEY.spki.toString('base64')} is not in the tag's keys.json (3 keys): it signs nothing for this release`, { confirm: 1, passphrase: 1 })
+      expect(without.lines).toContain("sign-release: the signing key is looked up in the tag's keys.json (3 keys)")
+      const run = await runSigner(releaseOptions(s, key, { keysOf: 'v1.1.0' }))
+      expect(run.refusal).toBeNull()
+      // The key set is named before the typed confirmation.
+      expect(run.events.indexOf(KEYS_OF_LINE)).toBeGreaterThanOrEqual(0)
+      expect(run.events.indexOf(KEYS_OF_LINE)).toBeLessThan(run.events.indexOf('(confirm)'))
+    })
+    const bytes = readFileSync(s.envelope)
+    const older = olderKeys()
+    expect((JSON.parse(bytes.toString('utf8')) as { signatures: SignatureEntry[] }).signatures.map((e) => e.keyid)).toEqual([older[0].id])
+    const verified = envelope.verifyEnvelope(bytes, older, '1.0.0')
+    expect(verified.verified && verified.payload.equals(goldenBytes())).toBe(true)
+    expect(envelope.verifyEnvelope(bytes, tagKeys(), '1.0.0')).toMatchObject({ verified: false, refusal: { code: 'UPD-UNKNOWN-SIGNER' } })
+  })
+
+  let custodyShared: SignScenario | null = null
+  it.each([
+    ['the release’s own tag', 'v1.2.0', 0, "--keys-of v1.2.0 is the release's own tag: its keys.json is the one used without --keys-of", { confirm: 0, passphrase: 0 }],
+    ['a tag the clone does not have', 'v0.9.0', 0, '--keys-of v0.9.0 is no release tag of the checkout', { confirm: 0, passphrase: 0 }],
+    ['a tag that is no release tag', 'files-1', 0, '--keys-of files-1 is no release tag (a v* tag of the checkout)', { confirm: 0, passphrase: 0 }],
+    ['an older tag whose key set is empty', 'v1.0.0', 0, 'the keys.json of tag v1.0.0 holds no key (an empty key set)', { confirm: 0, passphrase: 0 }],
+    [
+      'with a key only the release’s own keys.json holds: the lookup is the named set’s alone',
+      'v1.1.0',
+      1,
+      `the key's public half ${TEST_KEYS[1].spki.toString('base64')} is not in the keys.json of tag v1.1.0 (2 keys): it signs nothing for this release`,
+      { confirm: 1, passphrase: 1 }
+    ]
+  ] as Array<[string, string, number, string, { confirm: number; passphrase: number }]>)('refuses --keys-of naming %s', async (_label, keysOf, keyIndex, why, asked) => {
+    const s = withCi((custodyShared ??= custodyScenario('sign-keys-of-refusals')), goldenBytes())
+    const run = await withKey(encryptedPem([RETIRED_KEY, TEST_KEYS[1]][keyIndex].privateKey), (key) => runSigner(releaseOptions(s, key, { keysOf })))
+    expectRefused(run, s.envelope, why, asked)
+  })
+
+  it('adds a --keys-of signature in a second session beside the release’s own key’s, and accepts an existing signature of the named set’s key', async () => {
+    const s = custodyScenario('sign-keys-of-second')
+    const own = tagKeys()
+    const older = olderKeys()
+    // The active key signs first (its own set), the retired standby second, with --keys-of.
+    await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => runSigner(releaseOptions(s, key)))
+    const second = join(s.root, 'second.dsse.json')
+    const run = await withKey(encryptedPem(RETIRED_KEY.privateKey), (key) => runSigner(releaseOptions(s, key, { addTo: s.envelope, out: second, keysOf: 'v1.1.0' })))
+    expect(run.refusal).toBeNull()
+    const both = JSON.parse(readFileSync(second, 'utf8')) as { payload: string; signatures: SignatureEntry[] }
+    expect(both.signatures.map((e) => e.keyid)).toEqual([own[0].id, older[0].id])
+    for (const [i, entry] of both.signatures.entries()) {
+      const alone = Buffer.from(`{"payloadType":"${RELEASE_PAYLOAD_TYPE}","payload":"${both.payload}","signatures":[${JSON.stringify(entry)}]}`, 'utf8')
+      expect(envelope.verifyEnvelope(alone, [i === 0 ? own[0] : older[0]], '1.0.0').verified, String(i)).toBe(true)
+    }
+    expect(envelope.verifyEnvelope(readFileSync(second), own, '1.0.0').verified).toBe(true)
+    expect(envelope.verifyEnvelope(readFileSync(second), older, '1.0.0').verified).toBe(true)
+    // The retired standby signed first: a second session with --keys-of v1.1.0 finds its signature's key in the named set.
+    const retiredFirst = join(s.root, 'retired-first.dsse.json')
+    writeFileSync(retiredFirst, handEnvelope(goldenBytes(), [RETIRED_KEY]))
+    const third = join(s.root, 'third.dsse.json')
+    const after = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => runSigner(releaseOptions(s, key, { addTo: retiredFirst, out: third, keysOf: 'v1.1.0' })))
+    expect(after.refusal).toBeNull()
+    expect((JSON.parse(readFileSync(third, 'utf8')) as { signatures: SignatureEntry[] }).signatures.map((e) => e.keyid)).toEqual([older[0].id, older[1].id])
+  })
+
+  it('refuses, with --keys-of, an existing signature whose key neither the tag’s keys.json nor the named tag’s holds', async () => {
+    const s = withCi(custodyScenario('sign-keys-of-existing'), goldenBytes())
+    const existing = join(s.root, 'existing.dsse.json')
+    writeFileSync(existing, handEnvelope(goldenBytes(), [OUTSIDE_KEY]))
+    const run = await withKey(encryptedPem(RETIRED_KEY.privateKey), (key) => runSigner(releaseOptions(s, key, { addTo: existing, keysOf: 'v1.1.0' })))
+    expectRefused(run, s.envelope, `the envelope's signature 1 names the key ${OUTSIDE_KEY.id}, which neither the tag's keys.json nor the keys.json of tag v1.1.0 holds`)
+  })
+})
+
+// ---- the key-proof mode (record §2.8; Δ-79 row 21) ---------------------------------------------------------------------
+
+describeTools('sign-release’s key-proof mode: version 0.0.0-keyproof.<n> only, a banner, no artifacts (T5.2; record §2.8)', () => {
+  it('signs the proof payload for the candidate: verifyEnvelope accepts it under the candidate’s keys, and the candidate answers "same or older" on every system', async () => {
+    const s = scenario('keyproof', { keys: TEST_KEYS.map((k) => k.spki) })
+    const out = join(s.root, 'keyproof-1.dsse.json')
+    const run = await withKey(encryptedPem(TEST_KEYS[1].privateKey), (key) => runSigner({ keyProof: '0.0.0-keyproof.1', checkout: s.checkout, key: key.path, out }, { typed: '0.0.0-keyproof.1' }))
+    expect(run.refusal).toBeNull()
+    expect(run.lines[0]).toMatch(/^sign-release: KEY PROOF: /)
+    expect(run.lines.at(-1)).toMatch(/^sign-release: KEY PROOF: /)
+    expect(run.prompts[0]).toMatch(/type the version 0\.0\.0-keyproof\.1/)
+    const bytes = readFileSync(out)
+    const keys = tagKeys()
+    const verified = envelope.verifyEnvelope(bytes, keys, '1.2.0')
+    expect(verified.verified).toBe(true)
+    if (!verified.verified) return
+    // The proof's payload, written here by hand from record §2.8 (C14): release 1's fixed values, the proof's version, no
+    // member; no artifacts, no engine fields (no release payload).
+    expect(verified.payload.toString('utf8')).toBe('{"format":1,"product":"hilbertraum","kind":"release","channel":"stable","version":"0.0.0-keyproof.1","files":[]}')
+    expect((JSON.parse(bytes.toString('utf8')) as { signatures: SignatureEntry[] }).signatures.map((e) => e.keyid)).toEqual([keys[1].id])
+    // The candidate (the checkout's 1.2.0) reaches "same or older" on every system, which it does only after the
+    // signature verified; packed as an update file of member 0 alone (T5.4 packs it), P6's reader answers the same
+    // before it walks a header or looks for an apply script.
+    const proofFile = join(s.root, 'keyproof-1.hrupdate')
+    await fsp.writeFile(proofFile, makeUstarFile({ members: [ustarMember({ name: memberName.ENVELOPE_MEMBER_NAME }, bytes)] }))
+    const nodeFs: bundle.BundleFileSystem = { open: (path, flags) => fsp.open(path, flags), rename: fsp.rename, unlink: fsp.unlink }
+    for (const os of SYSTEMS) {
+      const common = { runningVersion: semver('1.2.0'), driveAppVersion: null, rootApps: [], maxVersion: null, now: Date.UTC(2027, 2, 16), uiLanguage: 'en' }
+      const input: PayloadInput = os === 'linux' ? { ...common, os, osVersion: null, glibc: '2.39' } : { ...common, os, osVersion: '10.0.26300', glibc: null }
+      expect(payloadModule.checkPayload(verified, input), os).toMatchObject({ accepted: false, refusal: { code: 'UPD-SAME-OR-OLDER' } })
+      const read = await bundle.readUpdateFile(proofFile, { keys, input, fs: nodeFs, cancelled: () => false })
+      expect(read.kind === 'refused' ? read.refusal.code : read.kind, os).toBe('UPD-SAME-OR-OLDER')
+      if (read.kind === 'checked') await read.file.close()
+    }
+  })
+
+  let proofCheckout: Scenario | null = null
+  it.each(['1.2.0', '0.0.0-keyproof', '0.0.0-keyproof.01', '0.0.0-keyproof.1.2', '0.0.0-KEYPROOF.1', '0.0.0-keyproof.x', '0.0.0-keyproof.1234567890', '0.0.0-keyproof.1+b', ' 0.0.0-keyproof.1'])(
+    'refuses any other version: %j, after the banner and before anything is asked',
+    async (version) => {
+      const s = (proofCheckout ??= scenario('keyproof-versions', { keys: TEST_KEYS.map((k) => k.spki) }))
+      const out = join(s.root, `proof-${randomBytes(6).toString('hex')}.dsse.json`)
+      const run = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => runSigner({ keyProof: version, checkout: s.checkout, key: key.path, out }, { typed: version }))
+      expect(run.lines[0]).toMatch(/^sign-release: KEY PROOF: /)
+      expectRefused(run, out, `a key proof's version is 0.0.0-keyproof.<n> (n a number of 1 to 9 digits without a leading zero), never ${JSON.stringify(version)}`)
+    }
+  )
+
+  it('refuses a candidate whose version is not above the proof’s: release 1 would install the proof there (record §2.8 "below every build")', async () => {
+    const s = scenario('keyproof-low', { version: '0.0.0-alpha', keys: TEST_KEYS.map((k) => k.spki) })
+    const out = join(s.root, 'proof.dsse.json')
+    const run = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => runSigner({ keyProof: '0.0.0-keyproof.1', checkout: s.checkout, key: key.path, out }, { typed: '0.0.0-keyproof.1' }))
+    expectRefused(run, out, "release 1's reader answers the key proof on win32 running the candidate 0.0.0-alpha with accepted, not UPD-SAME-OR-OLDER: a key proof's version is below the candidate's")
+  })
+})
+
+// ---- the envelope's writer form (record §2.3 "Writers: the form", "Writers: the caps and the signer") ----------------
+
+describe('sign-release writes the envelope in the writer form', () => {
+  it('writes standard base64 with padding (never base64url), and refuses more than 64 signatures or more than 4,194,304 bytes', () => {
+    const entry = { keyid: 'a'.repeat(64), sig: `${'A'.repeat(86)}==` }
+    // 0xfb 0xef 0xff 0x00 is "++//AA==" in standard base64 ("--__AA" in base64url, without its padding).
+    expect(signTool.envelopeBytes(core, Buffer.from([0xfb, 0xef, 0xff, 0x00]), [entry]).toString('utf8')).toBe(
+      `{"payloadType":"application/vnd.hilbertraum.release+json","payload":"++//AA==","signatures":[{"keyid":"${'a'.repeat(64)}","sig":"${'A'.repeat(86)}=="}]}`
+    )
+    expect((JSON.parse(signTool.envelopeBytes(core, Buffer.from('{}'), Array(64).fill(entry)).toString('utf8')) as { signatures: unknown[] }).signatures).toHaveLength(64)
+    expect(() => signTool.envelopeBytes(core, Buffer.from('{}'), Array(65).fill(entry))).toThrow(signTool.SignRefusal)
+    expect(() => signTool.envelopeBytes(core, Buffer.from('{}'), Array(65).fill(entry))).toThrow('the envelope would carry 65 signatures, more than 64')
+    // With one signature the envelope is 260 bytes beside the payload's base64: 3,145,533 payload bytes (4,194,044 base64
+    // characters) make exactly 4,194,304 bytes; one payload byte more makes 4,194,308.
+    expect(signTool.envelopeBytes(core, Buffer.alloc(3_145_533), [entry]).length).toBe(4_194_304)
+    expect(() => signTool.envelopeBytes(core, Buffer.alloc(3_145_534), [entry])).toThrow('the envelope would be 4194308 bytes, more than 4194304')
+  })
+})
+
+// ---- the passphrase and the confirmation: from a terminal only, the passphrase without echo, never in any output -----
+
+class FakeTerminal extends EventEmitter {
+  readonly isTTY = true
+  readonly rawModes: boolean[] = []
+  setRawMode(on: boolean): this {
+    this.rawModes.push(on)
+    return this
+  }
+  resume(): this {
+    return this
+  }
+  pause(): this {
+    return this
+  }
+}
+/** What a terminal shows: everything written to it, as text. */
+function screen(): { write(chunk: string | Uint8Array): boolean; text(): string } {
+  const writes: Buffer[] = []
+  return { write: (chunk) => writes.push(Buffer.from(chunk)) > 0, text: () => Buffer.concat(writes).toString('utf8') }
+}
+
+describe('sign-release reads the confirmation and the passphrase from a terminal only, the passphrase without echo (T5.2)', () => {
+  it('reads the passphrase in raw mode and echoes none of it: backspace edits, an arrow key’s escape sequence is dropped, Enter ends', async () => {
+    const terminal = new FakeTerminal()
+    const shown = screen()
+    const read = signTool.readFromTerminal(terminal, shown, 'Passphrase: ', { echo: false, what: 'the passphrase' })
+    terminal.emit('data', Buffer.from('ab\u{7f}c\u{1b}[Dd', 'utf8'))
+    terminal.emit('data', Buffer.from('\u{e9}\u{e9}\u{7f}\r', 'utf8'))
+    const bytes = await read
+    expect(bytes.toString('utf8')).toBe('acd\u{e9}')
+    expect(shown.text()).toBe('Passphrase: \n')
+    expect(terminal.rawModes).toEqual([true, false])
+    expect(terminal.listenerCount('data')).toBe(0)
+  })
+
+  it('echoes the typed confirmation, and refuses a stream that is no terminal, Ctrl-C and an input that ends', async () => {
+    const terminal = new FakeTerminal()
+    const shown = screen()
+    const read = signTool.readFromTerminal(terminal, shown, 'Type: ', { echo: true, what: 'the confirmation' })
+    terminal.emit('data', Buffer.from('1.2.x\u{7f}0\r', 'utf8'))
+    expect((await read).toString('utf8')).toBe('1.2.0')
+    expect(shown.text()).toBe('Type: 1.2.x\b \b0\n')
+    const pipe = Object.assign(new EventEmitter(), { isTTY: false, resume: () => undefined, pause: () => undefined })
+    await expect(signTool.readFromTerminal(pipe, screen(), 'Passphrase: ', { echo: false, what: 'the passphrase' })).rejects.toThrow('the passphrase is read from a terminal only (standard input is no terminal)')
+    expect(pipe.listenerCount('data')).toBe(0)
+    const cancelled = new FakeTerminal()
+    const reading = signTool.readFromTerminal(cancelled, screen(), 'Passphrase: ', { echo: false, what: 'the passphrase' })
+    cancelled.emit('data', Buffer.from('secret\u{3}', 'utf8'))
+    await expect(reading).rejects.toThrow(signTool.SignRefusal)
+    expect(cancelled.rawModes).toEqual([true, false])
+    const ended = new FakeTerminal()
+    const endedRead = signTool.readFromTerminal(ended, screen(), 'Passphrase: ', { echo: false, what: 'the passphrase' })
+    ended.emit('end')
+    await expect(endedRead).rejects.toThrow(/the passphrase was not typed/)
+  })
+
+  it('never lets the passphrase reach any output: the printed lines, a refusal, the files written; the bytes handed in are zeroed', async () => {
+    const s = signScenario('sign-passphrase')
+    const forms = (text: string): string[] => [text, Buffer.from(text, 'utf8').toString('hex'), Buffer.from(text, 'utf8').toString('base64'), Buffer.from(text, 'utf16le').toString('latin1')]
+    const found = (haystack: string): string[] => [PASSPHRASE, 'not the passphrase'].flatMap(forms).filter((form) => haystack.includes(form))
+    const wrongOut = join(s.root, 'wrong.dsse.json')
+    let pemDirFiles: string[] = []
+    const wrong = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => runSigner(releaseOptions(s, key, { out: wrongOut }), { passphrase: 'not the passphrase' }))
+    const right = await withKey(encryptedPem(TEST_KEYS[0].privateKey), async (key) => {
+      const run = await runSigner(releaseOptions(s, key))
+      pemDirFiles = filesUnder(key.dir, /./).map((file) => readFileSync(file, 'latin1'))
+      return run
+    })
+    expect(wrong.refusal).toMatch(/does not decrypt/)
+    expect(right.refusal).toBeNull()
+    for (const run of [wrong, right]) {
+      expect(found([...run.lines, ...run.prompts, run.refusal ?? ''].join('\n'))).toEqual([])
+      for (const bytes of run.handed) expect(bytes.every((b) => b === 0)).toBe(true)
+    }
+    for (const file of filesUnder(s.root, /./)) expect(found(readFileSync(file, 'latin1')), file).toEqual([])
+    for (const text of pemDirFiles) expect(found(text)).toEqual([])
+  })
+
+  it('the CLI runs every check up to the confirmation and refuses there when standard input is no terminal: no envelope, no piped text in any output', async () => {
+    const s = signScenario('sign-cli')
+    await withKey(encryptedPem(TEST_KEYS[0].privateKey), async (key) => {
+      const r = spawnSync(
+        process.execPath,
+        [SIGN_RELEASE, '--checkout', s.checkout, '--artifacts', s.artifacts, '--apply', s.apply, '--inputs', s.inputs, '--payload', s.ci, '--key', key.path, '--out', s.envelope],
+        { encoding: 'utf8', env: gitEnv(), input: `1.2.0\n${PASSPHRASE}\n`, windowsHide: true }
+      )
+      const lines = r.stderr.split(/\r?\n/).filter((l) => l.startsWith('sign-release:'))
+      expect(r.status, r.stderr).toBe(1)
+      expect(lines).toEqual(['sign-release: the confirmation is read from a terminal only (standard input is no terminal); nothing written'])
+      expect(r.stdout).toContain('sign-release: version 1.2.0, channel stable, min_upgrade_from 1.0.0')
+      expect(r.stdout).toContain("sign-release: release 1's reader accepts the payload on win32, darwin, linux running 1.0.0")
+      expect(`${r.stdout}${r.stderr}`).not.toContain(PASSPHRASE)
+      expect(existsSync(s.envelope)).toBe(false)
+    })
+  })
+})
+
+// ---- the CLI's usage and its one refusal line ----------------------------------------------------------------------------
+
+describeTools('sign-release’s command line (T5.2)', () => {
+  const release = ['--checkout', 'c', '--artifacts', 'a', '--apply', 'p', '--inputs', 'i', '--payload', 'y', '--key', 'k', '--out', 'o']
+  it.each([
+    ['no flag at all', []],
+    ['the release mode without --key', release.filter((_, i) => i !== 10 && i !== 11)],
+    ['the key-proof mode with --payload', ['--key-proof', '0.0.0-keyproof.1', '--checkout', 'c', '--key', 'k', '--out', 'o', '--payload', 'y']],
+    ['the key-proof mode with --running', ['--key-proof', '0.0.0-keyproof.1', '--checkout', 'c', '--key', 'k', '--out', 'o', '--running', '1.0.0']],
+    ['the key-proof mode with --keys-of', ['--key-proof', '0.0.0-keyproof.1', '--checkout', 'c', '--key', 'k', '--out', 'o', '--keys-of', 'v1.1.0']],
+    ['--keys-of given twice', [...release, '--keys-of', 'v1.1.0', '--keys-of', 'v1.0.0']],
+    ['a flag given twice', [...release, '--out', 'o2']],
+    ['a flag without its value', [...release, '--running']],
+    ['a flag no mode takes', [...release, '--force', 'yes']]
+  ])('prints its usage and exits 2 for %s, reading nothing', (_label, argv) => {
+    const r = spawnSync(process.execPath, [SIGN_RELEASE, ...argv], { encoding: 'utf8', env: gitEnv(), windowsHide: true })
+    expect(r.status, r.stderr).toBe(2)
+    expect(r.stderr.split(/\r?\n/).filter((l) => l.startsWith('sign-release:'))[0]).toMatch(/^sign-release: usage: /)
+    expect(r.stdout).toBe('')
+  })
+
+  it('prints one refusal line and exits 1 when the rebuild is not CI’s payload', async () => {
+    const s = withCi(shared(), goldenEdited('"version":"1.2.0"', '"version":"1.2.1"'))
+    await withKey(encryptedPem(TEST_KEYS[0].privateKey), async (key) => {
+      const r = spawnSync(
+        process.execPath,
+        [SIGN_RELEASE, '--checkout', s.checkout, '--artifacts', s.artifacts, '--apply', s.apply, '--inputs', s.inputs, '--payload', s.ci, '--key', key.path, '--out', s.envelope],
+        { encoding: 'utf8', env: gitEnv(), windowsHide: true }
+      )
+      expect(r.status, r.stderr).toBe(1)
+      expect(r.stderr.split(/\r?\n/).filter((l) => l.startsWith('sign-release:'))).toEqual([
+        "sign-release: the payload rebuilt from the tested files and the tag checkout differs from CI's payload: the first difference is at version; nothing written"
+      ])
+      expect(existsSync(s.envelope)).toBe(false)
+    })
   })
 })

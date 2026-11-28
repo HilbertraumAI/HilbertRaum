@@ -16,14 +16,14 @@
 // (`compareRuntimeVersions` in assets.ts, which a tool cannot load; release-tooling.test.ts holds the two equal).
 //
 // What they do not check: the members' bytes, sizes and hashes against the files (make-payload computes them, the
-// signer recomputes them, check-draft re-hashes the assets); that `engines` equals a tag's yaml (the signer's, planned
-// T5.2); that `engine_min` is not above the lowest of its family's pins over every release tag from release 1 on, nor a
-// pair F-24 cannot order against them, and that `engines` names every family release 1 or a later release tag names
-// unless the owner confirms the break (check-draft's, planned T5.3; record §2.4 `engine_min`, "Later writers: the
-// engine fields"); the case-only twin of a version or `min_upgrade_from` against releases the caller does not name
-// (`otherVersions`: make-payload names the checkout's release tags, check-draft the published releases; payloadDuties
-// itself looks for each of the two among the other: re-check, N-7); a `version` of 25 to 64 bytes is a warning
-// (`versionLogWarning`), never a refusal (R9).
+// signer recomputes them, check-draft re-hashes the assets); that `engines` equals a tag's yaml (the signer's,
+// sign-release.mjs, T5.2); that `engine_min` is not above the lowest of its family's pins over every release tag from
+// release 1 on, nor a pair F-24 cannot order against them, and that `engines` names every family release 1 or a later
+// release tag names unless the owner confirms the break (check-draft's, planned T5.3; record §2.4 `engine_min`, "Later
+// writers: the engine fields"); the case-only twin of a version or `min_upgrade_from` against releases the caller does
+// not name (`otherVersions`: make-payload and the signer name the checkout's release tags, check-draft the published
+// releases; payloadDuties itself looks for each of the two among the other: re-check, N-7); a `version` of 25 to 64
+// bytes is a warning (`versionLogWarning`), never a refusal (R9).
 
 /** Release 1's UI language codes (`shared/i18n/languages.ts` at release 1): a `summary` key must be one of them. */
 export const RELEASE1_SUMMARY_CODES = Object.freeze(['en', 'de', 'es', 'fr', 'it', 'nl', 'pl', 'tr', 'ru', 'uk'])
@@ -58,8 +58,13 @@ const INSTALL_AS_CHARACTERS = /^[ -~]*$/
 /** The characters an `install_as` never holds, of those: `<`, `>`, `:`, `"`, `/`, `\`, `|`, `?` and `*`. */
 const INSTALL_AS_RESERVED = /[<>:"\/\\|?*]/
 
-/** The Windows device names the record lists, alone or before a dot, compared after the A-Z fold. */
-const INSTALL_AS_DEVICE_NAME = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/
+/**
+ * The Windows device names the record lists (CON, PRN, AUX, NUL, COM0-COM9, LPT0-LPT9, as the member-name rule has
+ * them: `com[0-9]`, `lpt[0-9]`), alone or before a dot, spaces before the dot included (Windows drops them: `NUL .txt`
+ * is NUL), compared after the A-Z fold (record §2.4 "Later writers: `install_as` and `role`"; T5.2, T5.1 fix round 2
+ * Q1, Q2). A name that only begins like one (`COM10.txt`, `CON SOLE.txt`) is none.
+ */
+const INSTALL_AS_DEVICE_NAME = /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9]) *(?:\.|$)/
 
 /** Every refusal's `duty`, one code per rule. */
 export const DUTIES = Object.freeze([
@@ -375,8 +380,9 @@ export function makeWriterDuties(core) {
   /**
    * One member's `install_as` (record §2.4 "Later writers: `install_as` and `role`"; T5.1 review, F10; re-check, N-8): a
    * string of 1 to 99 bytes of ASCII 0x20-0x7E, without `<`, `>`, `:`, `"`, `/`, `\`, `|`, `?` or `*`, with no leading
-   * or trailing space and no trailing dot, not `.` or `..`, not a Windows device name alone or before a dot and not
-   * member 0's name (both after the A-Z fold). Its uniqueness among the root names is filesDuty's.
+   * or trailing space and no trailing dot, not `.` or `..`, not a Windows device name alone or before a dot (spaces
+   * before the dot included; COM0-COM9, LPT0-LPT9) and not member 0's name (both after the A-Z fold). Its uniqueness
+   * among the root names is filesDuty's.
    */
   function installAsDuty(name, installAs) {
     if (typeof installAs !== 'string') return refusal('install-as-not-text', `${name}'s install_as is no string`)
