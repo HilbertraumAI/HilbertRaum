@@ -1,45 +1,59 @@
 #!/usr/bin/env node
 // The pre- and post-publish check of a GitHub release (app-update P5, T5.3; W-23, W-53, G-11 (a), G-22, G-24 (a),
-// G-25, G-35 (a), GAP-38; plan Δ-79 rows 14, 15, 22, 23, 24, 38, Δ-81 R8, R9, R14; docs/app-updates.md §2.3, §2.4,
-// §2.7, §3.2, §3.3, §4.3, §5.5 "Name tables", §9.3 steps 4 and 6). The owner runs it on any computer of theirs, with
-// gh signed in to the repository; it calls gh to read only, and fetches the published files anonymously:
+// G-25, G-35 (a), GAP-38; plan Δ-79 rows 14, 15, 22, 23, 24, 38, Δ-81 R8, R9, R14; the T5.3 review's rulings F1-F14;
+// docs/app-updates.md §2.3, §2.4, §2.7, §3.2, §3.3, §4.3, §5.5 "Name tables", §9.3 steps 4 and 6). The owner runs it
+// on any computer of theirs, with gh signed in to the repository; it calls gh to read only, and fetches the published
+// files anonymously:
 //
 //   node scripts/release/check-draft.mjs pre --tag <tag> --kind kit|fix|diy --checkout <a clone holding every v* tag>
 //     [--assets <a folder of every asset of the draft>] [--walk-waiver <reason>] [--confirm-engine-break <family> ...]
 //     [--throwaway-keys <keys.json of a throw-away key set>]
 //   node scripts/release/check-draft.mjs post --tag <tag> --kind kit|fix|diy --checkout <the same clone>
+//     [--assets <the folder the pre-publish check approved>]
 //   node scripts/release/check-draft.mjs --help
 //
 // The kinds: `kit`, a release of the newest line, offered to every Kit (published as Latest); `fix`, a fix release of
 // an older Kit line (stable, never Latest; record §9.6); `diy`, a release without an envelope, which stays flagged
 // pre-release and is never Latest (G-11 (a), G-22).
 //
+// Both checks first read the checkout's tags (record §9.3 step 4; T5.3 review B-1, m-5): the checkout must hold the
+// release tag; scripts/release/supported-tags.json (the supported Kit tags, G-25: `tag`, `first_kit_build`,
+// `support_end`) is read from git at the release tag's commit, never HEAD's or the working tree's; the published releases
+// are read (`gh api …/releases`); every v* tag's keys.json is read in one `git cat-file --batch`, and release 1 is the
+// lowest v* tag whose keys.json holds a key; the commit of every tag read (the release tag and every v* tag) is compared
+// with GitHub's (`gh api …/commits/refs/tags/<tag>`); and once a v* tag other than the release's own holds a key, an
+// empty list is refused (the "before release 1" path only while none does). Every published v* tag must be in the
+// checkout (pre: after the writer duties; post: at once), so a published tag the checkout lacks is refused, never skipped.
+//
 // The pre-publish check (record §9.3 step 4), in this order, the first refusal deciding (one line, exit 1):
-// 1. the checkout's HEAD: its scripts/release/supported-tags.json (the supported Kit tags, G-25: `tag`,
-//    `first_kit_build`, `support_end`; read from git at HEAD, so a committed list) and its apps/desktop/package.json
-//    version (the throw-away override's rule); an entry past its support_end is a warning;
-// 2. the draft (`gh release view`): a draft of that tag; for `diy`, flagged pre-release and carrying no envelope, then
-//    approved; for `kit` and `fix`, not flagged pre-release (G-11 (a): a Kit release still flagged pre-release is never
-//    approved), every asset uploaded with GitHub's sha256, and each one, byte for byte by name, the file of the same
-//    name in --assets with that size and sha256 (and no other file there);
-// 3. the envelope `hilbertraum-release.dsse.json`: verified (release 1's verifyEnvelope) under the keys.json of every
-//    supported tag, oldest first, each read from git at the tag through readKeysFile and an empty set refused by name,
-//    so every supported tag's key set verifies at least one signature (the rotation and custody rule, record §2.2);
-//    before release 1 (no supported tag) under the release tag's own keys.json, said in a line; with
-//    --throwaway-keys under that file's set alone (below);
-// 4. the payload: the writer duties (writer-duties.mjs, the published releases' versions for the case-only twin, read
-//    with `gh api …/releases`); the 24-byte version warning (never a refusal, R9); the version is the tag's; for `fix`
-//    a supported tag of the version's line exists; `min_upgrade_from` is at or below the oldest supported tag in scope
-//    (`kit`: every supported tag; `fix`: the line's); release 1's checkPayload on every system, which the payload must
-//    all declare, running `min_upgrade_from` (or 0.0.0-0) and each supported tag in scope;
+// 1. the tags, as above; an entry past its support_end is a warning;
+// 2. the draft (`gh release view`): a draft of that tag, every asset uploaded with GitHub's sha256 (every kind, T5.3
+//    review m-4); for `diy`, flagged pre-release, carrying no envelope and no update file (each holds an envelope),
+//    then approved; for `kit` and `fix`, not flagged pre-release (G-11 (a): a Kit release still flagged pre-release is
+//    never approved), and each asset, byte for byte by name, the file of the same name in --assets with that size and
+//    sha256 (and no other file there);
+// 3. the envelope `hilbertraum-release.dsse.json` (at most 4 MiB): verified (release 1's verifyEnvelope) under the
+//    keys.json of every supported tag and of every published stable v* release from the oldest supported tag up to (below)
+//    the release, oldest first, each from the batch through readKeysFile and an empty set refused by name, so every set a
+//    Kit may embed verifies at least one signature (the rotation and custody rule, record §2.2; a Kit may have updated to
+//    an unlisted release, T5.3 review M-2); the sets used are named; before release 1 (no supported tag) under the
+//    release tag's own keys.json, said in a line; with --throwaway-keys under that file's set alone (below);
+// 4. the payload: the writer duties (writer-duties.mjs, the published releases' versions for the case-only twin); the
+//    24-byte version warning (never a refusal, R9); a warning when `issued` is more than a day after or more than a year
+//    before this computer's clock (the reader's own bounds; T5.3 review m-9); the version is the tag's; every published
+//    v* tag is in the checkout; for `fix` a supported tag of the version's line exists; `min_upgrade_from` is at or below
+//    the oldest supported tag in scope (`kit`: every supported tag; `fix`: the line's); release 1's checkPayload on every
+//    system, which the payload must all declare, running `min_upgrade_from` (or 0.0.0-0) and each supported tag in
+//    scope; the kind against the published releases (T5.3 review M-1): a `kit` release is above Latest's version and
+//    above every published stable v* release's, a `fix` release below Latest's, whose line is newer;
 // 5. the asset names: every app of the payload is an asset of exactly its name, size and sha256, every other member that
 //    is an asset has its size and sha256, and an asset whose name equals a member's in another letter case is refused;
 // 6. the floors (G-24 (a), record §9.3 "Per release offered to Kits"): each system's `requires` against the floors the
-//    supported tags in scope stated at sale (each tag's own published envelope, fetched anonymously and verified under
-//    its keys.json), printed; a release that raises one is refused, with no override: it goes to a floor line (G-25);
-// 7. the engine fields (record §2.4 `engine_min`, "Later writers: the engine fields"; R14): every published release tag
-//    is in the checkout; release 1 is the lowest `v*` tag whose keys.json (at the tag) holds a key; per family,
-//    `engine_min` is not above any pin of that family in a tag from release 1 on (each tag's runtime-sources.yaml read
+//    supported tags in scope stated at sale (each tag's own published envelope, fetched anonymously, at most 4 MiB, of
+//    that tag's version and verified under its keys.json), printed; a release that raises one is refused, with no
+//    override: it goes to a floor line (G-25);
+// 7. the engine fields (record §2.4 `engine_min`, "Later writers: the engine fields"; R14): release 1 as above; per
+//    family, `engine_min` is not above any pin of that family in a tag from release 1 on (each tag's runtime-sources.yaml read
 //    from git through the app's validator), in F-24's order (`compareEngineVersions`), and a pair that order cannot
 //    compare is refused; a family that such a tag names and this release's `engines` lacks is refused unless the owner
 //    confirms the break with --confirm-engine-break <family>, which prints a banner (a breaking release behind G-35);
@@ -47,37 +61,58 @@
 //    the output; R8): every update file (an asset named `*.hrupdate`, outside the `HilbertRaum-*` prefix) is read by
 //    readUpdateFile (updates/bundle.ts) on every system its apps are for, running each supported tag in scope (or
 //    `min_upgrade_from`, or 0.0.0-0) under that tag's key set, with PayloadInput.now = the payload's `issued`; each
-//    must answer "checked", its member 0 is the draft's envelope byte for byte, and its data pass stages every member
-//    into a temporary folder ("staged"); then the name table of each staged apply script equals the payload's
-//    `install_as` values (record §5.5 "Name tables");
+//    must answer "checked" on every system whose app it carries, carry an app of the payload's version, have the draft's
+//    envelope as member 0 byte for byte, and its data pass stages every member into a temporary folder ("staged"); the
+//    update files together carry every system's app (one full file does; T5.3 review m-1); then the name table of each
+//    staged apply script equals the payload's `install_as` values, and every line that holds `hilbertraum-name-table:`
+//    is of the table's form with its own script's comment sign (`rem`, `REM` or `::` in apply.cmd, `#` in apply.sh;
+//    record §5.5 "Name tables"; T5.3 review m-2);
 // 9. every signed Windows asset (`*.exe`) carries a valid RFC 3161 timestamp countersignature (below);
-// 10. for `kit` and `fix`: the tag's commit (the checkout's and GitHub's must agree) has a green update-walk run
-//    (`gh run list --workflow update-walk.yml`), or the owner types a reason with --walk-waiver, printed for the release
-//    record; the verified link block the buyer email uses (record §3.2: `<address>/update/<version>`, the address being
-//    `UPDATE_ADDRESS`, shared/update-address.ts); then the `make_latest` decision and the approval.
+// 10. for `kit` and `fix`: the tag's commit (compared with GitHub's above) has a green update-walk run (`gh run list
+//    --workflow update-walk.yml`; its workflow name and event are printed, which P11a pins once update-walk.yml exists,
+//    T5.3 review m-5), or the owner types a reason with --walk-waiver, printed for the release record; the verified link
+//    block the buyer email uses (record §3.2: `<address>/update/<version>`, the address being `UPDATE_ADDRESS`,
+//    shared/update-address.ts); then the `make_latest` decision and the approval.
 //
-// The post-publish check (record §9.3 step 6), after every publish, a DIY one included (GAP-38): the release is
-// published, with the pre-release flag of its kind; the Latest pointer (`gh api …/releases/latest`) is this release for
-// `kit`, a newer line's release for `fix`, never a `diy` release; `releases/latest/download/hilbertraum-release.dsse.json`
-// fetched anonymously answers (a 404 means every Kit's check reads 404 until Latest is re-pointed), verifies under every
-// supported tag's key set (none yet: Latest's own keys.json), and names Latest's version and the channel `stable`; its
-// bytes are Latest's envelope asset; every asset of the release, fetched anonymously, re-hashes to GitHub's sha256, and
-// each payload member among them to the payload's.
+// The post-publish check (record §9.3 step 6), after every publish, a DIY one included (GAP-38): the tags as above; the
+// release is published, with the pre-release flag of its kind; for `kit` and `fix`, each of its assets is the file of the
+// same name in --assets, the folder the pre-publish check approved, with that size and sha256 (and no other file there;
+// T5.3 review m-7); the Latest pointer (`gh api …/releases/latest`) is this release for `kit`, a newer line's release
+// for `fix`, never a `diy` release; `releases/latest/download/hilbertraum-release.dsse.json` fetched anonymously answers
+// (a 404 means every Kit's check reads 404 until Latest is re-pointed), verifies under the key sets of the pre-publish
+// check's step 3 up to (below) Latest (none yet: Latest's own keys.json), and names Latest's version and the channel
+// `stable`; its bytes are Latest's envelope asset; for `fix`, the release's own envelope, verified so up to the release,
+// is of its version; every asset of the release, fetched anonymously, re-hashes to GitHub's sha256, and each payload
+// member among them to the payload's.
 //
 // The throw-away-key override (--throwaway-keys, for the dry run only; T5.8; plan Δ-79 row 23): the envelope is verified
 // under the key set of the keys.json file given (read through readKeysFile) instead of any tag's; the tag need not be
-// v<version>; a banner is printed first and last, and the check approves nothing for publishing. Refused when the release
-// tag is `v` followed by the version of apps/desktop/package.json at the checkout's HEAD. It is in this help, never in
-// the ritual's checklist.
+// v<version>; a banner is printed first and last, and the check approves nothing for publishing: a dry run whose checks
+// pass ends with exit code 3, never 0. Refused for every tag that starts with `v` (rule 6: a dry run's tag never does;
+// T5.3 review m-6). It is in this help, never in the ritual's checklist.
 //
 // The RFC 3161 row (record §9.5; W-33): the PE file's certificate table (the security directory), each WIN_CERTIFICATE
-// a PKCS#7 SignedData; every signer, nested signatures included (1.3.6.1.4.1.311.2.4.1), must carry an RFC 3161
-// timestamp (1.3.6.1.4.1.311.3.3.1) whose TSTInfo's messageImprint is the hash of that signer's signature, whose signed
-// attributes' messageDigest is the hash of the TSTInfo, signed by the certificate the token carries (its sid), with the
-// timeStamping purpose, genTime inside that certificate's validity. A legacy PKCS#9 countersignature is no RFC 3161
-// timestamp. An `.exe` without a certificate table (unsigned, or no PE file) has nothing to check, said in a line. Not
-// checked: the timestamp authority's chain to a root and revocation, the code-signing certificate and its chain, and the
-// Authenticode digest of the file (Windows checks those when it runs the file).
+// a PKCS#7 SignedData with at least one signer; every signer, nested signatures included (1.3.6.1.4.1.311.2.4.1), must
+// carry an RFC 3161 timestamp (1.3.6.1.4.1.311.3.3.1) whose TSTInfo's messageImprint is the hash of that signer's
+// signature, whose signed attributes' messageDigest is the hash of the TSTInfo, signed by the certificate the token
+// carries (its sid), with the timeStamping purpose, genTime inside that certificate's validity; a table that yields no
+// timestamp is a fault, never "signed" (T5.3 review m-3). A legacy PKCS#9 countersignature is no RFC 3161 timestamp. An
+// `.exe` without a certificate table (unsigned, or no PE file) has nothing to check, said in a line. Not checked: which
+// authority issued the token (any authority's passes), its chain to a root and revocation, the code-signing certificate
+// and its chain, genTime against the code-signing certificate's validity, and the Authenticode digest of the file
+// (Windows checks those when it runs the file).
+//
+// What it reads from GitHub: gh, to read only. isReadOnlyGh is an allow-list of exactly the calls the tool sends, and
+// every gh call runs with GH_HOST and GH_REPO cleared, so gh takes the host and the repository from the arguments alone
+// (T5.3 review m-8): `gh release view <tag> --repo … --json tagName,isDraft,isPrerelease,assets`, `gh api --paginate
+// repos/…/releases?per_page=100`, `gh api repos/…/releases/latest`, `gh api repos/…/commits/refs/tags/<tag>` (each tag
+// read), `gh run list --repo … --workflow update-walk.yml --commit <sha> --json
+// databaseId,status,conclusion,headSha,workflowName,event`. What it fetches anonymously (no credential; GitHub's redirect
+// to its asset host followed), each answer read as a stream and never past its cap (T5.3 review m-10): pre, each
+// supported tag in scope's `releases/download/<tag>/hilbertraum-release.dsse.json` (the floors stated at sale; 4 MiB);
+// post, `releases/latest/download/hilbertraum-release.dsse.json` (4 MiB), for `fix` the release's own
+// `releases/download/<tag>/hilbertraum-release.dsse.json` (4 MiB), and every asset of the release at
+// `releases/download/<tag>/<name>` (the size GitHub states for it).
 //
 // What it does not check: what a release-1 snapshot would answer (none exists before T11.14; the stand-in is HEAD's
 // code); that the files in --assets are the ones the owner smoke-tested (it checks they are the draft's); the
@@ -88,7 +123,8 @@
 // The trust core is loaded through trust-core.mjs (Node 22.18 or later; `node --no-warnings` silences the harmless
 // MODULE_TYPELESS_PACKAGE_JSON warning); the engine check needs the tool's tree's `npm ci` (the `yaml` package).
 //
-// Exit codes: 0 approved (pre) or passed (post) · 1 refused or failed (one line) · 2 usage.
+// Exit codes: 0 approved (pre) or passed (post) · 1 refused or failed (one line) · 2 usage · 3 a dry run's checks passed
+// (--throwaway-keys: nothing is approved).
 
 import { constants as cryptoConstants, createHash, verify as verifySignature, X509Certificate } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
@@ -105,7 +141,7 @@ const TOOL = 'check-draft'
 
 /** The repository whose releases the tool reads (every gh call names it). */
 export const REPOSITORY = 'HilbertraumAI/HilbertRaum'
-/** The supported Kit tags (G-25), read from git at the checkout's HEAD. */
+/** The supported Kit tags (G-25), read from git at the release tag's commit (T5.3 review B-1). */
 export const SUPPORTED_TAGS_FILE = 'scripts/release/supported-tags.json'
 /** An entry's keys, exactly (G-25; plan T5.3: the tag, the first Kit build date, the latest support_end of its Kits). */
 export const SUPPORTED_TAG_KEYS = Object.freeze(['tag', 'first_kit_build', 'support_end'])
@@ -117,8 +153,18 @@ export const UPDATE_FILE_EXTENSION = '.hrupdate'
 export const KINDS = Object.freeze(['kit', 'fix', 'diy'])
 /** One name-table line of an apply script (record §5.5 "Name tables"): a comment of either shell, the member, its install_as. */
 export const NAME_TABLE_LINE = /^(?:rem|REM|::|#) hilbertraum-name-table: ([^=\r\n]+)=([^\r\n]*)$/
+/** The comment signs a name-table line takes in each apply script (T5.3 review m-2): cmd's in apply.cmd, `#` in apply.sh. */
+export const NAME_TABLE_SIGNS = Object.freeze({ 'apply.cmd': Object.freeze(['rem', 'REM', '::']), 'apply.sh': Object.freeze(['#']) })
+/** The mark every name-table line holds; a line holding it in any other form is refused. */
+const NAME_TABLE_MARK = 'hilbertraum-name-table:'
+/** The environment variables gh would take a host or a repository from instead of the arguments: cleared for every call. */
+export const GH_ENV_CLEARED = Object.freeze(['GH_HOST', 'GH_REPO'])
+/** The exit code of a dry run whose checks passed (--throwaway-keys): never 0, the code of an approval (T5.3 review m-6). */
+export const DRY_RUN_EXIT = 3
 
-const PACKAGE_FILE = 'apps/desktop/package.json'
+const RELEASE_VIEW_FIELDS = 'tagName,isDraft,isPrerelease,assets'
+const RUN_LIST_FIELDS = 'databaseId,status,conclusion,headSha,workflowName,event'
+const API_PREFIX = `repos/${REPOSITORY}/`
 const RUNTIME_SOURCES_FILE = 'model-manifests/runtime-sources.yaml'
 const UPDATE_ADDRESS_MODULE = 'apps/desktop/src/shared/update-address.ts'
 /** The update address's placeholder until P11c types the real one (record §3.3). */
@@ -145,31 +191,49 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 // ---- gh, read only ---------------------------------------------------------------------------------------------------
 
+/** An `api` path under the repository's: the prefix, then segments none of which is `.` or `..`, no space or control. */
+const isRepositoryPath = (path) => path.startsWith(API_PREFIX) && !/[\s\p{Cc}]/u.test(path) && !path.split('?')[0].split('/').some((s) => s === '.' || s === '..')
+
 /**
- * Whether a gh call only reads (the brief's rule): `gh release view`, `gh run list`, or `gh api <path>` with no method
- * other than GET and no field or input (each of which makes gh send a request body). Every call the tool makes passes it.
+ * Whether a gh call is one of the read-only calls the tool sends (an allow-list, T5.3 review m-8): `gh api <path>` or
+ * `gh api --paginate <path>` with a path under `repos/HilbertraumAI/HilbertRaum/` and nothing else (a GET with no body);
+ * `gh release view <tag> --repo <the repository> --json tagName,isDraft,isPrerelease,assets`, the tag no flag; and
+ * `gh run list --repo <the repository> --workflow update-walk.yml --commit <40 hex> --json
+ * databaseId,status,conclusion,headSha,workflowName,event`. Every other argument list is refused.
  */
 export function isReadOnlyGh(args) {
   if (!Array.isArray(args) || !args.every((a) => typeof a === 'string')) return false
-  if (args[0] === 'release' && args[1] === 'view') return true
-  if (args[0] === 'run' && args[1] === 'list') return true
-  if (args[0] !== 'api') return false
-  for (let i = 1; i < args.length; i++) {
-    const a = args[i]
-    if (/^(?:-f|-F|--field|--raw-field|--input)(?:=|$)/.test(a)) return false
-    if (a === '-X' || a === '--method') {
-      if (args[i + 1] !== 'GET') return false
-      i++
-    } else if (/^(?:-X|--method=)/.test(a) && !/^(?:-XGET|--method=GET)$/.test(a)) return false
+  if (args[0] === 'api') {
+    const path = args.length === 2 ? args[1] : args.length === 3 && args[1] === '--paginate' ? args[2] : null
+    return path !== null && isRepositoryPath(path)
   }
-  return true
+  if (args[0] === 'release' && args[1] === 'view') {
+    return args.length === 7 && args[2] !== '' && !args[2].startsWith('-') && args[3] === '--repo' && args[4] === REPOSITORY && args[5] === '--json' && args[6] === RELEASE_VIEW_FIELDS
+  }
+  if (args[0] === 'run' && args[1] === 'list') {
+    return (
+      args.length === 10 &&
+      args[2] === '--repo' &&
+      args[3] === REPOSITORY &&
+      args[4] === '--workflow' &&
+      args[5] === UPDATE_WALK_WORKFLOW &&
+      args[6] === '--commit' &&
+      /^[0-9a-f]{40}$/.test(args[7]) &&
+      args[8] === '--json' &&
+      args[9] === RUN_LIST_FIELDS
+    )
+  }
+  return false
 }
 
-/** One gh call's JSON answer; refused when gh fails or answers no JSON. */
-function ghJson(io, args, what) {
+/**
+ * One gh call's JSON answer, the call checked by isReadOnlyGh first; a failed call is refused, or answered by `failed`
+ * (given gh's answer) where the caller takes a failure as an answer (the update walk's missing workflow).
+ */
+function ghJson(io, args, what, failed = (r) => refuse(`gh could not read ${what} (exit ${r.status})`)) {
   if (!isReadOnlyGh(args)) refuse(`the tool would call gh ${args.join(' ')}, which is no read-only call`)
   const r = io.gh(args)
-  if (r.status !== 0) refuse(`gh could not read ${what} (exit ${r.status})`)
+  if (r.status !== 0) return failed(r)
   try {
     return JSON.parse(r.stdout)
   } catch {
@@ -192,7 +256,7 @@ function paginated(io, path, what) {
 
 /** A release as `gh release view --json` answers it, checked for the fields the tool reads. */
 function releaseView(io, tag) {
-  const v = ghJson(io, ['release', 'view', tag, '--repo', REPOSITORY, '--json', 'tagName,isDraft,isPrerelease,assets'], `the release ${tag}`)
+  const v = ghJson(io, ['release', 'view', tag, '--repo', REPOSITORY, '--json', RELEASE_VIEW_FIELDS], `the release ${tag}`)
   if (!isObject(v) || v.tagName !== tag || typeof v.isDraft !== 'boolean' || typeof v.isPrerelease !== 'boolean' || !Array.isArray(v.assets)) {
     refuse(`gh's answer for the release ${tag} is not a release of that tag`)
   }
@@ -306,6 +370,20 @@ function measure(path) {
   }
 }
 
+/**
+ * Every asset (gh's list for `of`, the draft or the published release) is the assets folder's file of exactly its name,
+ * with GitHub's size and sha256, and the folder holds no other file; `differs(name)` is the refusal of a file that differs.
+ */
+function sameAsFolder(assets, local, of, differs) {
+  for (const asset of assets) {
+    const digest = digestOf(asset, of)
+    const file = local.get(asset.name)
+    if (file === undefined) refuse(`the assets folder holds no file named exactly ${asset.name}, an asset of ${of}`)
+    if (file.size !== asset.size || file.sha256 !== digest) refuse(differs(asset.name))
+  }
+  for (const name of local.keys()) if (!assets.some((a) => a.name === name)) refuse(`the assets folder holds ${name}, which is no asset of ${of}`)
+}
+
 /** The files of the assets folder by their exact names: `Map<name, { path, size, sha256 }>`. */
 function localAssets(dir) {
   let names
@@ -325,16 +403,31 @@ function localAssets(dir) {
 
 // ---- the trust core's answers ----------------------------------------------------------------------------------------
 
-/** The key set git holds at the tag `tag` (refs/tags/ only), through readKeysFile; absent, unreadable or empty refused by name. */
-function keySetAtTag(core, checkout, tag) {
-  const commit = commitOf(checkout, `refs/tags/${tag}`)
-  if (commit === null) refuse(`the checkout holds no tag ${tag}: fetch every tag (git fetch --tags) first`)
-  const bytes = blobAt(checkout, commit, KEYS_JSON, `the keys.json of ${tag}`)
-  if (bytes === null) refuse(`the keys.json of ${tag} is absent at the tag`)
+/** A keys.json's bytes read through readKeysFile; unreadable refused by name; `{ keys }` (an empty set allowed here). */
+function readKeySet(core, tag, bytes) {
   const read = core.bundleCheck.readKeysFile(bytes)
   if (!read.valid) refuse(`the keys.json of ${tag} does not read (${read.fault})`)
-  if (read.keys.length === 0) refuse(`the keys.json of ${tag} holds no key (an empty key set): the key ceremony comes first`)
   return read.keys
+}
+
+/**
+ * The key set git holds at the tag `tag` (refs/tags/ only), through readKeysFile; absent, unreadable or empty refused
+ * by name. A v* tag's keys.json comes from the tags' one `cat-file --batch` (`facts`); another tag's (a release tag that
+ * is no v* tag) is read on its own.
+ */
+function keySetAtTag(core, facts, tag, missing = `the checkout holds no tag ${tag}: fetch every tag (git fetch --tags) first`) {
+  let bytes
+  const at = facts.tags.findIndex((t) => t.tag === tag)
+  if (at >= 0) bytes = facts.keyFiles[at]
+  else {
+    const commit = commitOf(facts.checkout, `refs/tags/${tag}`)
+    if (commit === null) refuse(missing)
+    bytes = blobAt(facts.checkout, commit, KEYS_JSON, `the keys.json of ${tag}`)
+  }
+  if (bytes === null) refuse(`the keys.json of ${tag} is absent at the tag`)
+  const keys = readKeySet(core, tag, bytes)
+  if (keys.length === 0) refuse(`the keys.json of ${tag} holds no key (an empty key set): the key ceremony comes first`)
+  return keys
 }
 
 /** `bytes` (an envelope) verified under each key set of `sets`; every one must verify; the payload's bytes. */
@@ -342,7 +435,13 @@ function verifiedUnderEach(core, bytes, sets, what) {
   let payload = null
   for (const set of sets) {
     const verified = core.envelope.verifyEnvelope(bytes, set.keys, set.running)
-    if (!verified.verified) refuse(`${what} verifies under no key of ${set.name} (${verified.refusal.code}): every supported tag's key set must verify one of its signatures (record §2.2)`)
+    if (!verified.verified) {
+      refuse(
+        set.listed === false
+          ? `${what} verifies under no key of ${set.name} (${verified.refusal.code}): a Kit may have updated to that published stable release and embeds its key set (record §9.3 step 4)`
+          : `${what} verifies under no key of ${set.name} (${verified.refusal.code}): every supported tag's key set must verify one of its signatures (record §2.2)`
+      )
+    }
     if (payload !== null && !payload.equals(verified.payload)) refuse(`${what} gives two payloads`)
     payload = verified.payload
   }
@@ -371,15 +470,15 @@ function isDay(text) {
 const isMonth = (text) => typeof text === 'string' && /^[2-9][0-9]{3}-(?:0[1-9]|1[0-2])$/.test(text)
 
 /**
- * The supported Kit tags (G-25): a JSON array in git at the checkout's HEAD, each entry an object of exactly `tag` (a
- * release tag `v<version>`, its version keeping the writer duties), `first_kit_build` (`YYYY-MM-DD`) and `support_end`
- * (`YYYY-MM`, the latest `config/kit-support.txt` month of any Kit built from the tag); no tag twice (after the A-Z
- * fold). Sorted oldest first (SemVer).
+ * The supported Kit tags (G-25): a JSON array in git at the release tag's commit (T5.3 review B-1), each entry an object
+ * of exactly `tag` (a release tag `v<version>`, its version keeping the writer duties), `first_kit_build` (`YYYY-MM-DD`)
+ * and `support_end` (`YYYY-MM`, the latest `config/kit-support.txt` month of any Kit built from the tag); no tag twice
+ * (after the A-Z fold). Sorted oldest first (SemVer).
  */
-function supportedTags(core, duties, checkout, head) {
-  const bytes = blobAt(checkout, head, SUPPORTED_TAGS_FILE, SUPPORTED_TAGS_FILE)
-  if (bytes === null) refuse(`the checkout's HEAD holds no ${SUPPORTED_TAGS_FILE}`)
-  const fail = (why) => refuse(`${SUPPORTED_TAGS_FILE} at HEAD ${why}`)
+function supportedTags(core, duties, checkout, commit, releaseTag) {
+  const bytes = blobAt(checkout, commit, SUPPORTED_TAGS_FILE, SUPPORTED_TAGS_FILE)
+  if (bytes === null) refuse(`the release tag ${releaseTag} holds no ${SUPPORTED_TAGS_FILE}`)
+  const fail = (why) => refuse(`${SUPPORTED_TAGS_FILE} at ${releaseTag} ${why}`)
   // readStrictJson reads an object: the list is read inside one, after the byte-order mark is looked for at its start.
   const bom = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf
   const read = bom ? { ok: false, refusal: { duty: 'byte-order-mark' } } : readStrictJson(Buffer.concat([Buffer.from('{"list":'), bytes, Buffer.from('}')]))
@@ -584,7 +683,9 @@ function checkTimestampToken(buf, token, countersigned) {
 function timestampsOfSignedData(buf, contentInfo, depth = 0) {
   if (depth > 4) derFault('the signatures nest too deep')
   const out = []
-  for (const signer of signedDataOf(buf, contentInfo).signers) {
+  const { signers } = signedDataOf(buf, contentInfo)
+  if (signers.length === 0) derFault('a signature block has no signer')
+  for (const signer of signers) {
     const s = signerParts(buf, signer)
     const attrs = s.unsignedAttrs === null ? [] : attributes(buf, s.unsignedAttrs)
     const tokens = attrs.filter((a) => a.type === OID.rfc3161).flatMap((a) => a.values)
@@ -631,6 +732,7 @@ export function authenticodeTimestamps(file) {
     if (err instanceof DerFault) return { fault: err.message }
     return { fault: `its signature does not read (${codeOf(err)})` }
   }
+  if (stamps.length === 0) return { fault: 'its certificate table carries no RFC 3161 timestamp' }
   return { signed: true, stamps }
 }
 
@@ -644,12 +746,21 @@ function removeOwnFolder(dir) {
   rmdirSync(dir)
 }
 
-/** An apply script's name table (record §5.5): `Map<member, install_as>`; a member named twice is refused. */
-export function nameTableOf(text) {
+/**
+ * An apply script's name table (record §5.5): `Map<member, install_as>` from the lines of the form with the script's own
+ * comment sign (`script`: `apply.cmd` or `apply.sh`, NAME_TABLE_SIGNS); a line that holds `hilbertraum-name-table:` in
+ * any other form, or with the other script's sign, and a member named twice, are refused (T5.3 review m-2).
+ */
+export function nameTableOf(text, script) {
+  const signs = NAME_TABLE_SIGNS[script]
+  if (signs === undefined) throw new TypeError(`nameTableOf reads ${Object.keys(NAME_TABLE_SIGNS).join(' or ')}`)
   const table = new Map()
-  for (const line of text.split('\n')) {
-    const m = NAME_TABLE_LINE.exec(line.replace(/\r$/, ''))
-    if (m === null) continue
+  for (const [i, raw] of text.split('\n').entries()) {
+    const line = raw.replace(/\r$/, '')
+    if (!line.includes(NAME_TABLE_MARK)) continue
+    const m = NAME_TABLE_LINE.exec(line)
+    if (m === null) return { fault: `has a line not of the form at line ${i + 1}` }
+    if (!signs.includes(line.slice(0, line.indexOf(' ')))) return { fault: `has a line with the other script's comment sign at line ${i + 1}` }
     if (table.has(m[1])) return { fault: `names ${m[1]} twice` }
     table.set(m[1], m[2])
   }
@@ -697,6 +808,10 @@ async function standIn(core, duties, name, path, envelope, payload, runs) {
       refuse(`the update file ${name} carries the ${a.os} app but the stand-in snapshot refuses it on ${a.os} running ${a.running} (${a.code})`)
     }
   }
+  if (carried.size === 0) {
+    await checked.close()
+    refuse(`the update file ${name} carries no app of ${payload.version}`)
+  }
   // The data pass, once: every member written, hashed and moved, as a buyer's import stages it.
   const root = mkdtempSync(join(tmpdir(), 'check-draft-'))
   const incomingDir = join(root, 'incoming')
@@ -721,7 +836,7 @@ async function standIn(core, duties, name, path, envelope, payload, runs) {
   // The name tables (record §5.5 "Name tables"): each apply script's equals the payload's install_as values.
   const wanted = new Map(payload.files.filter((f) => Object.hasOwn(f, 'install_as')).map((f) => [f.name, f.install_as]))
   for (const { script, text } of tables) {
-    const read = nameTableOf(text)
+    const read = nameTableOf(text, script)
     if (read.fault) refuse(`the update file ${name}'s ${script} ${read.fault} in its name table`)
     if (read.table.size === 0) refuse(`the update file ${name}'s ${script} holds no name table (record §5.5 "Name tables")`)
     for (const [member, installAs] of wanted) {
@@ -745,24 +860,156 @@ function makeLatestLine(kind, latest) {
   return `${TOOL}: make_latest: publish with pre-release ticked: a DIY release never becomes Latest (G-11 (a); GAP-38)`
 }
 
-/** The published releases' tags (gh api …/releases, every page). */
-function publishedTags(io) {
+/**
+ * The releases on GitHub (gh api …/releases, every page; drafts included, which gh lists to the repository's writers):
+ * `{ tag, draft, prerelease, stable, version, semver }`, `stable` for a published v* release not flagged pre-release.
+ */
+function publishedReleases(core, io) {
   const list = paginated(io, `repos/${REPOSITORY}/releases?per_page=100`, 'the published releases')
   if (!list.every((r) => isObject(r) && typeof r.tag_name === 'string')) refuse("gh's answer for the published releases lists a release without a tag")
-  return list.map((r) => r.tag_name)
+  if (!list.every((r) => typeof r.draft === 'boolean' && typeof r.prerelease === 'boolean')) refuse("gh's answer for the published releases lists a release without its draft and pre-release flags")
+  return list.map((r) => {
+    const version = versionOfTag(r.tag_name)
+    const semver = version === null ? null : core.version.parseSemver(version)
+    return { tag: r.tag_name, draft: r.draft, prerelease: r.prerelease, stable: !r.draft && !r.prerelease && semver !== null, version, semver }
+  })
 }
 
-/** The key sets the envelope must verify under: the supported tags', else the release tag's own, or the throw-away set. */
-function verificationSets(core, checkout, supported, tag, throwaway) {
+/** GitHub's commit of the tag `tag` compared with the checkout's (T5.3 review m-5); GitHub's commit. */
+function compareTagCommit(io, checkout, tag) {
+  const remote = ghJson(io, ['api', `repos/${REPOSITORY}/commits/refs/tags/${tag}`], `the commit of the tag ${tag}`)
+  const sha = isObject(remote) && typeof remote.sha === 'string' && /^[0-9a-f]{40}$/.test(remote.sha) ? remote.sha : refuse(`gh's answer for the commit of the tag ${tag} names no commit`)
+  const local = commitOf(checkout, `refs/tags/${tag}`)
+  if (local !== sha) refuse(`the checkout's tag ${tag} is the commit ${local}, the published tag the commit ${sha}`)
+  return sha
+}
+
+/**
+ * The checkout's tags, read the same way by both checks (record §9.3 step 4; T5.3 review B-1, M-2, m-5): the release
+ * tag's commit (the checkout must hold it), supported-tags.json at that commit, the releases on GitHub, every v* tag's
+ * keys.json in one `cat-file --batch`, release 1 (the lowest v* tag whose keys.json holds a key), every tag read compared
+ * with GitHub's commit, and the empty-list rule: once a v* tag other than the release's own holds a key, the list is
+ * never empty. Prints the list and the tags' lines.
+ */
+function readTags(core, duties, io, checkout, releaseTag) {
+  const { parseSemver, compareSemver } = core.version
+  const tagCommit = commitOf(checkout, `refs/tags/${releaseTag}`)
+  if (tagCommit === null) refuse(`the checkout holds no tag ${releaseTag}, the release's tag: fetch every tag (git fetch --tags) first`)
+  const supported = supportedTags(core, duties, checkout, tagCommit, releaseTag)
+  const published = publishedReleases(core, io)
+  const tags = releaseTags(checkout)
+    .map((tag) => ({ tag, semver: parseSemver(tag.slice(1)) }))
+    .filter((t) => t.semver !== null)
+    .sort((a, b) => compareSemver(a.semver, b.semver))
+  const keyFiles = blobsAt(checkout, tags.map((t) => [`refs/tags/${t.tag}`, KEYS_JSON]))
+  // Release 1: the lowest v* tag whose keys.json at the tag holds a key (no earlier build embeds the production keys);
+  // the empty-list rule asks for one other than the release's own. A keys.json that does not read stops the search.
+  let first = -1
+  let firstOther = -1
+  for (let i = 0; i < tags.length && (first < 0 || firstOther < 0); i++) {
+    if (keyFiles[i] === null) continue
+    if (readKeySet(core, tags[i].tag, keyFiles[i]).length === 0) continue
+    if (first < 0) first = i
+    if (firstOther < 0 && tags[i].tag !== releaseTag) firstOther = i
+  }
+  const read = [releaseTag, ...tags.map((t) => t.tag).filter((t) => t !== releaseTag)]
+  let tagSha = null
+  for (const tag of read) {
+    const sha = compareTagCommit(io, checkout, tag)
+    if (tag === releaseTag) tagSha = sha
+  }
+  const release1 = firstOther < 0 ? null : tags[firstOther].tag
+  if (supported.length === 0 && release1 !== null) {
+    refuse(`${SUPPORTED_TAGS_FILE} at ${releaseTag} lists no supported tag, yet release 1 exists (${release1}'s keys.json holds a key): from release 1 on the list names the tags Kits were built from and is never empty (record §9.3 step 4)`)
+  }
+  io.print(supported.length === 0
+    ? `${TOOL}: ${SUPPORTED_TAGS_FILE} at ${releaseTag} (${tagCommit}): no supported tag yet`
+    : `${TOOL}: ${SUPPORTED_TAGS_FILE} at ${releaseTag} (${tagCommit}): ${plural(supported.length, 'supported tag')}, oldest first: ${supported.map((t) => `${t.tag} (first Kit ${t.firstKitBuild}, support_end ${t.supportEnd})`).join(', ')}`)
+  io.print(`${TOOL}: the checkout's tags read are GitHub's commits (${plural(read.length, 'tag')}, ${releaseTag} first); release 1 is ${first < 0 ? 'none yet' : tags[first].tag}`)
+  return { checkout, releaseTag, tagSha, supported, published, tags, keyFiles, first }
+}
+
+/** Every published v* tag is in the checkout: a release the checkout lacks is refused, never skipped. */
+function requirePublishedTags(facts) {
+  const local = new Set(facts.tags.map((t) => t.tag))
+  for (const r of facts.published) {
+    if (r.tag.startsWith('v') && !local.has(r.tag) && commitOf(facts.checkout, `refs/tags/${r.tag}`) === null) refuse(`the checkout lacks the release tag ${r.tag}, which is published: fetch every tag (git fetch --tags) first`)
+  }
+}
+
+/**
+ * The key sets an envelope must verify under (record §9.3 step 4; T5.3 review M-2): every supported tag's, and every
+ * published stable v* release's from the oldest supported tag up to (below) `below` (the release's version; null: no
+ * bound), oldest first; before release 1 (no supported tag) the release tag's own; or the throw-away set alone.
+ */
+function verificationSets(core, facts, below, throwaway) {
   if (throwaway !== null) return [throwaway]
-  if (supported.length > 0) return supported.map((t) => ({ name: `the keys.json of ${t.tag}`, keys: keySetAtTag(core, checkout, t.tag), running: t.version, tag: t.tag }))
-  return [{ name: `the keys.json of ${tag} (no supported tag yet)`, keys: keySetAtTag(core, checkout, tag), running: versionOfTag(tag) ?? LOWEST_VERSION, tag }]
+  const { supported } = facts
+  if (supported.length === 0) {
+    const tag = facts.releaseTag
+    return [{ name: `the keys.json of ${tag} (no supported tag yet)`, keys: keySetAtTag(core, facts, tag), running: versionOfTag(tag) ?? LOWEST_VERSION, tag, listed: true }]
+  }
+  const { compareSemver, parseSemver } = core.version
+  const bound = below === null ? null : parseSemver(below)
+  const listed = supported.map((t) => ({ tag: t.tag, version: t.version, semver: t.semver, listed: true }))
+  const between = facts.published
+    .filter((r) => r.stable && !supported.some((t) => t.tag === r.tag) && compareSemver(r.semver, supported[0].semver) >= 0 && (bound === null || compareSemver(r.semver, bound) < 0))
+    .map((r) => ({ tag: r.tag, version: r.version, semver: r.semver, listed: false }))
+  return [...listed, ...between]
+    .sort((a, b) => compareSemver(a.semver, b.semver))
+    .map((t) => ({
+      name: t.listed ? `the keys.json of ${t.tag}` : `the keys.json of ${t.tag} (a published release)`,
+      keys: keySetAtTag(core, facts, t.tag, t.listed ? undefined : `the checkout lacks the release tag ${t.tag}, which is published: fetch every tag (git fetch --tags) first`),
+      running: t.version,
+      tag: t.tag,
+      listed: t.listed
+    }))
+}
+
+/** The kind against the published releases (record §9.3 step 4; T5.3 review M-1); its line. */
+function checkKind(core, kind, version, latestTag, published) {
+  const { parseSemver, compareSemver } = core.version
+  const v = parseSemver(version)
+  const latest = parseSemver(versionOfTag(latestTag) ?? '')
+  if (latest === null) refuse(`Latest is ${latestTag}, which names no version: the kind cannot be checked against it`)
+  const kitRule = "a Kit release is above Latest and every published stable release (record §9.3 step 4); an older line's release is a fix release (--kind fix)"
+  const fixRule = "a fix release is below Latest, whose line is newer (record §9.3 step 4, §9.6); the newest line's release is a Kit release (--kind kit)"
+  if (kind === 'kit') {
+    if (compareSemver(v, latest) <= 0) refuse(`the Kit release ${version} is not above Latest (${latestTag}): ${kitRule}`)
+    for (const r of published) if (r.stable && compareSemver(v, r.semver) <= 0) refuse(`the Kit release ${version} is not above the published stable release ${r.tag}: ${kitRule}`)
+    return `${TOOL}: the kind: a Kit release, above Latest (${latestTag}) and every published stable release`
+  }
+  if (compareSemver(v, latest) >= 0) refuse(`the fix release ${version} is not below Latest (${latestTag}): ${fixRule}`)
+  const line = (s) => parseSemver(`${s.major}.${s.minor}.0`)
+  if (compareSemver(line(latest), line(v)) <= 0) refuse(`the fix release ${version} is of the line ${lineOf(v)}, and so is Latest (${latestTag}): ${fixRule}`)
+  return `${TOOL}: the kind: a fix release, below Latest (${latestTag}), whose line ${lineOf(latest)} is newer than ${lineOf(v)}`
+}
+
+/**
+ * A warning, never a refusal, when `issued` is further from this computer's clock than the reader's own bounds (more than
+ * ISSUED_FUTURE_MS ahead, more than ISSUED_OLD_MS behind; T5.3 review m-9): the stand-in runs with its clock at `issued`
+ * (R8), which hides what a Kit importing the file today would show.
+ */
+function printClockWarning(core, io, issued) {
+  const at = core.payload.parseIssued(issued)
+  if (at === null) return // the writer duties refused it already
+  const now = Date.now()
+  const clock = new Date(Math.floor(now / 1000) * 1000).toISOString().replace('.000Z', 'Z')
+  if (at - now > core.payload.ISSUED_FUTURE_MS) io.print(`${TOOL}: warning: the payload's issued ${issued} is more than one day after this computer's clock (${clock}): a Kit that imports it before then shows UPD-ISSUED-IN-FUTURE`)
+  else if (now - at > core.payload.ISSUED_OLD_MS) io.print(`${TOOL}: warning: the payload's issued ${issued} is more than one year before this computer's clock (${clock}): a Kit that imports it now shows UPD-OLD-FILE`)
+}
+
+/** One anonymous fetch read no further than `cap` bytes (T5.3 review m-10); refused when the answer is longer. */
+async function fetchCapped(io, url, cap, what) {
+  const got = await io.fetch(url, cap)
+  if (got.status === 200 && got.bytes.length > cap) refuse(`${what} is larger than ${cap} bytes`)
+  return got
 }
 
 /** The floors a supported tag stated at sale: its own published envelope's `requires`, verified under its keys.json. */
 async function floorsStatedAtSale(core, io, set) {
   const url = `https://github.com/${REPOSITORY}/releases/download/${set.tag}/${core.memberName.ENVELOPE_MEMBER_NAME}`
-  const got = await io.fetch(url)
+  const got = await fetchCapped(io, url, core.envelope.ENVELOPE_MAX_BYTES, `the published envelope of the supported tag ${set.tag}`)
   if (got.status !== 200) refuse(`the published envelope of the supported tag ${set.tag} cannot be read (HTTP ${got.status}): the floors it stated at sale are unknown`)
   const verified = core.envelope.verifyEnvelope(got.bytes, set.keys, set.running)
   if (!verified.verified) refuse(`the published envelope of the supported tag ${set.tag} does not verify under its keys.json (${verified.refusal.code})`)
@@ -795,24 +1042,12 @@ async function checkFloors(core, io, payload, scopeSets) {
 }
 
 /** The engine check (record §2.4 `engine_min`, "Later writers: the engine fields"; R14, N-1, N-3, N-6). */
-async function checkEngines(core, io, checkout, payload, published, confirmed) {
-  const { parseSemver, compareSemver } = core.version
+async function checkEngines(core, io, facts, payload, confirmed) {
   const yamlReader = await loadRuntimeSourcesReader(TOOL)
-  const local = releaseTags(checkout)
-  for (const tag of published) if (tag.startsWith('v') && !local.includes(tag)) refuse(`the checkout lacks the release tag ${tag}, which is published: fetch every tag (git fetch --tags) first`)
-  const tags = local.map((tag) => ({ tag, semver: parseSemver(tag.slice(1)) })).filter((t) => t.semver !== null).sort((a, b) => compareSemver(a.semver, b.semver))
-  // Release 1: the lowest v* tag whose keys.json at the tag holds a key (no earlier build embeds the production keys).
-  let first = -1
-  const keyFiles = blobsAt(checkout, tags.map((t) => [`refs/tags/${t.tag}`, KEYS_JSON]))
-  for (let i = 0; i < tags.length && first < 0; i++) {
-    if (keyFiles[i] === null) continue
-    const read = core.bundleCheck.readKeysFile(keyFiles[i])
-    if (!read.valid) refuse(`the keys.json of ${tags[i].tag} does not read (${read.fault}): release 1 cannot be told among the tags`)
-    if (read.keys.length > 0) first = i
-  }
-  const fromRelease1 = first < 0 ? [] : tags.slice(first)
+  // Release 1 (the tags' batch, readTags): the lowest v* tag whose keys.json holds a key, the release's own included.
+  const fromRelease1 = facts.first < 0 ? [] : facts.tags.slice(facts.first)
   const pins = new Map()
-  const yamls = blobsAt(checkout, fromRelease1.map((t) => [`refs/tags/${t.tag}`, RUNTIME_SOURCES_FILE]))
+  const yamls = blobsAt(facts.checkout, fromRelease1.map((t) => [`refs/tags/${t.tag}`, RUNTIME_SOURCES_FILE]))
   for (const [i, { tag }] of fromRelease1.entries()) {
     const bytes = yamls[i]
     if (bytes === null) refuse(`the release tag ${tag} holds no ${RUNTIME_SOURCES_FILE}`)
@@ -851,28 +1086,22 @@ async function checkEngines(core, io, checkout, payload, published, confirmed) {
   }
 }
 
-/** The update-walk gate (W-35): a green run on the tag's commit, or the owner's typed reason. */
-function checkWalk(io, checkout, tag, waiver) {
-  const remote = ghJson(io, ['api', `repos/${REPOSITORY}/commits/refs/tags/${tag}`], `the commit of the tag ${tag}`)
-  const sha = isObject(remote) && typeof remote.sha === 'string' && /^[0-9a-f]{40}$/.test(remote.sha) ? remote.sha : refuse(`gh's answer for the commit of the tag ${tag} names no commit`)
-  const local = commitOf(checkout, `refs/tags/${tag}`)
-  if (local !== null && local !== sha) refuse(`the checkout's tag ${tag} is the commit ${local}, the published tag the commit ${sha}`)
-  const args = ['run', 'list', '--repo', REPOSITORY, '--workflow', UPDATE_WALK_WORKFLOW, '--commit', sha, '--json', 'databaseId,status,conclusion,headSha,workflowName,event']
-  const r = io.gh(args)
-  let runs = []
-  if (r.status === 0) {
-    try {
-      runs = JSON.parse(r.stdout)
-    } catch {
-      refuse(`gh's answer for the ${UPDATE_WALK_WORKFLOW} runs is no JSON`)
-    }
-  }
+/**
+ * The update-walk gate (W-35): a green run on the tag's commit (`sha`, GitHub's, compared with the checkout's by readTags),
+ * or the owner's typed reason. The run's workflow name and event are printed; P11a pins them once update-walk.yml exists.
+ */
+function checkWalk(io, sha, waiver) {
+  let failed = null
+  const runs = ghJson(io, ['run', 'list', '--repo', REPOSITORY, '--workflow', UPDATE_WALK_WORKFLOW, '--commit', sha, '--json', RUN_LIST_FIELDS], `the ${UPDATE_WALK_WORKFLOW} runs`, (r) => {
+    failed = r.status
+    return []
+  })
   const green = Array.isArray(runs) ? runs.find((run) => isObject(run) && run.headSha === sha && run.status === 'completed' && run.conclusion === 'success') : undefined
   if (green !== undefined) {
-    io.print(`${TOOL}: update walk: run ${green.databaseId} of ${UPDATE_WALK_WORKFLOW} on ${sha} is green`)
+    io.print(`${TOOL}: update walk: run ${green.databaseId} of ${UPDATE_WALK_WORKFLOW} (workflow ${JSON.stringify(green.workflowName)}, event ${JSON.stringify(green.event)}) on ${sha} is green`)
     return
   }
-  const why = r.status === 0 ? `no green ${UPDATE_WALK_WORKFLOW} run on ${sha}` : `no ${UPDATE_WALK_WORKFLOW} run could be read for ${sha} (gh exit ${r.status})`
+  const why = failed === null ? `no green ${UPDATE_WALK_WORKFLOW} run on ${sha}` : `no ${UPDATE_WALK_WORKFLOW} run could be read for ${sha} (gh exit ${failed})`
   if (waiver === undefined) refuse(`${why}: a release offered to Kits needs a green update walk on the tag's commit, or the owner's reason with --walk-waiver`)
   io.print(`${TOOL}: WALK WAIVED: ${why}; the owner's reason, for the release record: ${JSON.stringify(waiver)}`)
 }
@@ -881,49 +1110,40 @@ function checkWalk(io, checkout, tag, waiver) {
 async function checkPre(core, duties, options, io) {
   const checkout = resolve(options.checkout)
   const throwawayFile = options.throwawayKeys
-  const head = commitOf(checkout, 'HEAD')
-  if (head === null) refuse(`the checkout ${checkout} is no git checkout at a commit`)
-  // 1. HEAD: the package version (the override's rule) and the supported tags.
-  const pkg = blobAt(checkout, head, PACKAGE_FILE, PACKAGE_FILE)
-  const pkgRead = pkg === null ? null : readStrictJson(pkg)
-  const headVersion = pkgRead?.ok ? pkgRead.value.version : undefined
-  if (throwawayFile !== undefined) {
-    if (typeof headVersion !== 'string') refuse(`the checkout's HEAD holds no readable ${PACKAGE_FILE}, which the throw-away override's rule reads`)
-    if (options.tag === `v${headVersion}`) refuse(`--throwaway-keys is refused for the release ${options.tag}: it is the v* tag of ${PACKAGE_FILE}'s version ${headVersion} (a real release is verified under its tags' keys only)`)
-  }
-  const supported = supportedTags(core, duties, checkout, head)
-  io.print(supported.length === 0
-    ? `${TOOL}: ${SUPPORTED_TAGS_FILE} at HEAD ${head}: no supported tag yet`
-    : `${TOOL}: ${SUPPORTED_TAGS_FILE} at HEAD ${head}: ${plural(supported.length, 'supported tag')}, oldest first: ${supported.map((t) => `${t.tag} (first Kit ${t.firstKitBuild}, support_end ${t.supportEnd})`).join(', ')}`)
+  // The throw-away override's rule (rule 6): a dry run's tag never starts with v (T5.3 review m-6).
+  if (throwawayFile !== undefined && options.tag.startsWith('v')) refuse(`--throwaway-keys is refused for the tag ${options.tag}: a dry run's tag never starts with v (rule 6); a v* release is verified under its tags' keys only`)
+  if (commitOf(checkout, 'HEAD') === null) refuse(`the checkout ${checkout} is no git checkout at a commit`)
+  // 1. The tags: the list at the release tag, release 1, every tag read against GitHub's.
+  const facts = readTags(core, duties, io, checkout, options.tag)
+  const { supported } = facts
   const month = new Date().toISOString().slice(0, 7)
   for (const t of supported) if (t.supportEnd < month) io.print(`${TOOL}: warning: the supported tag ${t.tag} is past its support_end ${t.supportEnd}: it may leave ${SUPPORTED_TAGS_FILE} (G-25)`)
 
-  // 2. The draft.
+  // 2. The draft: every asset uploaded with GitHub's sha256, whatever the kind (T5.3 review m-4).
   const draft = releaseView(io, options.tag)
   if (!draft.isDraft) refuse(`the release ${options.tag} is published already, no draft: run the post-publish check (post)`)
+  for (const asset of draft.assets) {
+    if (asset.state !== 'uploaded') refuse(`the draft's asset ${asset.name} is not uploaded (${asset.state})`)
+    digestOf(asset, 'the draft')
+  }
   const envelopeName = core.memberName.ENVELOPE_MEMBER_NAME
   const fold = core.memberName.foldMemberName
   if (options.kind === 'diy') {
     if (!draft.isPrerelease) refuse(`the DIY release ${options.tag} is not flagged pre-release: published so, it would become Latest, which serves no envelope (G-11 (a); GAP-38)`)
     const envelopeAsset = draft.assets.find((a) => fold(a.name) === fold(envelopeName))
     if (envelopeAsset !== undefined) refuse(`the DIY release ${options.tag} carries ${envelopeAsset.name}: only Kit and fix releases carry an envelope (G-22); check it with --kind kit or --kind fix`)
+    const updateFile = draft.assets.find((a) => fold(a.name).endsWith(UPDATE_FILE_EXTENSION))
+    if (updateFile !== undefined) refuse(`the DIY release ${options.tag} carries ${updateFile.name}: an update file holds an envelope as its member 0, and only Kit and fix releases carry one (G-22)`)
     io.print(makeLatestLine('diy'))
     io.print(`${TOOL}: approved for publishing: ${options.tag} (diy)`)
     return
   }
   if (draft.isPrerelease) refuse(`the ${options.kind === 'kit' ? 'Kit' : 'fix'} release ${options.tag} is still flagged pre-release: untick it on the draft first; Kits take stable releases only (G-11 (a))`)
   const local = localAssets(resolve(options.assets))
-  for (const asset of draft.assets) {
-    if (asset.state !== 'uploaded') refuse(`the draft's asset ${asset.name} is not uploaded (${asset.state})`)
-    const digest = digestOf(asset, 'the draft')
-    const file = local.get(asset.name)
-    if (file === undefined) refuse(`the assets folder holds no file named exactly ${asset.name}, an asset of the draft`)
-    if (file.size !== asset.size || file.sha256 !== digest) refuse(`the assets folder's ${asset.name} is not the draft's asset (its size or sha256 differs)`)
-  }
-  for (const name of local.keys()) if (!draft.assets.some((a) => a.name === name)) refuse(`the assets folder holds ${name}, which is no asset of the draft`)
+  sameAsFolder(draft.assets, local, 'the draft', (name) => `the assets folder's ${name} is not the draft's asset (its size or sha256 differs)`)
   io.print(`${TOOL}: the draft ${options.tag}: ${plural(draft.assets.length, 'asset')}, each the assets folder's file of that name, size and sha256`)
 
-  // 3. The envelope under every supported tag's key set (or the tag's own, or the throw-away set).
+  // 3. The envelope under every key set a Kit may embed (or the tag's own before release 1, or the throw-away set).
   if (!local.has(envelopeName)) {
     const variant = [...local.keys()].find((n) => fold(n) === fold(envelopeName))
     refuse(variant === undefined ? `the draft carries no ${envelopeName}` : `the draft's ${variant} is ${envelopeName} in another letter case`)
@@ -938,21 +1158,22 @@ async function checkPre(core, duties, options, io) {
     if (read.keys.length === 0) refuse(`the throw-away keys.json ${throwawayFile} holds no key`)
     throwaway = { name: `the throw-away keys.json ${throwawayFile}`, keys: read.keys, running: LOWEST_VERSION, tag: null }
   }
-  const sets = verificationSets(core, checkout, supported, options.tag, throwaway)
+  const sets = verificationSets(core, facts, versionOfTag(options.tag), throwaway)
   const payloadBytes = verifiedUnderEach(core, envelope, sets, `the draft's ${envelopeName}`)
   io.print(`${TOOL}: the envelope verifies under ${sets.map((s) => `${s.name} (${plural(s.keys.length, 'key')})`).join(', ')}`)
 
   // 4. The payload.
-  const published = publishedTags(io)
-  const otherVersions = published.map(versionOfTag).filter((v) => v !== null)
+  const otherVersions = facts.published.map((r) => r.version).filter((v) => v !== null)
   const duty = duties.payloadDuties(payloadBytes, { otherVersions })
   if (duty !== null) refuse(`the envelope's payload breaks a writer duty: ${duty.duty}: ${duty.message}`)
   const payload = JSON.parse(payloadBytes.toString('utf8'))
   io.print(`${TOOL}: the payload keeps the writer duties; its version was compared with ${plural(otherVersions.length, 'published release')} for a case-only twin`)
   const warning = duties.versionLogWarning(payload.version)
   if (warning !== null) io.print(`${TOOL}: warning: ${warning.message}`)
+  printClockWarning(core, io, payload.issued)
   if (throwaway === null && payload.version !== versionOfTag(options.tag)) refuse(`the envelope's payload is the version ${payload.version}, not the release tag ${options.tag}'s`)
   if (throwaway !== null) io.print(`${TOOL}: the payload's version ${payload.version}; the release tag ${options.tag} (a dry run: not compared)`)
+  requirePublishedTags(facts)
   const v = core.version.parseSemver(payload.version)
   const scope = options.kind === 'kit' ? supported : supported.filter((t) => lineOf(t.semver) === lineOf(v))
   if (options.kind === 'fix' && scope.length === 0) refuse(`no supported tag is of the line ${lineOf(v)}: a fix release is for a line whose Kits are supported`)
@@ -970,6 +1191,9 @@ async function checkPre(core, duties, options, io) {
     }
   }
   io.print(`${TOOL}: release 1's reader accepts the payload on ${SYSTEMS.join(', ')} running ${runningVersions.join(', ')}`)
+  const latest = ghJson(io, ['api', `repos/${REPOSITORY}/releases/latest`], 'the Latest release')
+  const latestTag = isObject(latest) && typeof latest.tag_name === 'string' ? latest.tag_name : refuse("gh's answer for the Latest release names no tag")
+  io.print(checkKind(core, options.kind, payload.version, latestTag, facts.published))
 
   // 5. The asset names against the payload's, byte for byte.
   for (const member of payload.files) {
@@ -989,7 +1213,7 @@ async function checkPre(core, duties, options, io) {
   await checkFloors(core, io, payload, scopeSets)
 
   // 7. The engine fields over the release tags from release 1 on.
-  await checkEngines(core, io, checkout, payload, published, options.confirmEngineBreak ?? [])
+  await checkEngines(core, io, facts, payload, options.confirmEngineBreak ?? [])
 
   // 8. The stand-in snapshot over every update file.
   const updateFiles = [...local.keys()].filter((n) => fold(n).endsWith(UPDATE_FILE_EXTENSION))
@@ -1001,10 +1225,15 @@ async function checkPre(core, duties, options, io) {
   const runs = scopeSets.length > 0
     ? scopeSets.map((s) => ({ keys: s.keys, running: s.running }))
     : [{ keys: sets[0].keys, running: typeof payload.min_upgrade_from === 'string' ? payload.min_upgrade_from : LOWEST_VERSION }]
+  const carried = new Set()
   for (const n of updateFiles) {
-    const facts = await standIn(core, duties, n, local.get(n).path, envelope, payload, runs)
-    io.print(`${TOOL}: ${n}: the stand-in snapshot (HEAD's update reader; no release-1 snapshot yet) checks it on ${facts.systems.join(', ')} running ${runs.map((r) => r.running).join(', ')} and stages every member; the name table of ${facts.scripts.join(' and ')} is the payload's install_as; the reader's notices, its clock at the payload's issued: ${facts.notices.length === 0 ? 'none' : facts.notices.join(', ')}`)
+    const read = await standIn(core, duties, n, local.get(n).path, envelope, payload, runs)
+    for (const system of read.systems) carried.add(system)
+    io.print(`${TOOL}: ${n}: the stand-in snapshot (HEAD's update reader; no release-1 snapshot yet) checks it on ${read.systems.join(', ')} running ${runs.map((r) => r.running).join(', ')} and stages every member; the name table of ${read.scripts.join(' and ')} is the payload's install_as; the reader's notices, its clock at the payload's issued: ${read.notices.length === 0 ? 'none' : read.notices.join(', ')}`)
   }
+  // Together the update files carry every system's app (one full file does; T5.3 review m-1).
+  const uncarried = SYSTEMS.filter((s) => !carried.has(s))
+  if (uncarried.length > 0) refuse(`no update file carries the ${uncarried.join(', ')} app: together the update files carry every system's (one full file does)`)
 
   // 9. RFC 3161 timestamps on every signed Windows asset.
   for (const [n, file] of local) {
@@ -1016,13 +1245,12 @@ async function checkPre(core, duties, options, io) {
   }
 
   // 10. The update walk, the link block, the decision.
-  checkWalk(io, checkout, options.tag, options.walkWaiver)
+  checkWalk(io, facts.tagSha, options.walkWaiver)
   const address = await loadUpdateAddress()
   io.print(`${TOOL}: the link block for the buyer email (record §3.2, §3.3; C-18), the per-version page, never a raw asset:`)
   io.print(`${TOOL}:   ${address}/update/${payload.version}`)
   if (PLACEHOLDER_ADDRESS.test(new URL(address).hostname)) io.print(`${TOOL}: warning: the update address is still the placeholder ${address} (P11c types the real one, O15)`)
-  const latest = ghJson(io, ['api', `repos/${REPOSITORY}/releases/latest`], 'the Latest release')
-  io.print(makeLatestLine(options.kind, isObject(latest) ? latest.tag_name : null))
+  io.print(makeLatestLine(options.kind, latestTag))
   if (throwaway !== null) {
     io.print(BANNER_END)
     return
@@ -1033,13 +1261,18 @@ async function checkPre(core, duties, options, io) {
 /** The post-publish check (record §9.3 step 6; GAP-38). */
 async function checkPost(core, duties, options, io) {
   const checkout = resolve(options.checkout)
-  const head = commitOf(checkout, 'HEAD')
-  if (head === null) refuse(`the checkout ${checkout} is no git checkout at a commit`)
-  const supported = supportedTags(core, duties, checkout, head)
+  if (commitOf(checkout, 'HEAD') === null) refuse(`the checkout ${checkout} is no git checkout at a commit`)
+  const facts = readTags(core, duties, io, checkout, options.tag)
+  requirePublishedTags(facts)
   const release = releaseView(io, options.tag)
   if (release.isDraft) refuse(`the release ${options.tag} is still a draft: publish it first`)
   if (options.kind === 'diy' && !release.isPrerelease) refuse(`the DIY release ${options.tag} was published without pre-release: it is Latest or may become it, and serves no envelope; every Kit's check reads 404 until Latest is re-pointed at a Kit release (GAP-38)`)
   if (options.kind !== 'diy' && release.isPrerelease) refuse(`the ${options.kind} release ${options.tag} is flagged pre-release: Kits take stable releases only (G-11 (a))`)
+  // The published assets against the folder the pre-publish check approved (T5.3 review m-7).
+  if (options.kind !== 'diy') {
+    sameAsFolder(release.assets, localAssets(resolve(options.assets)), 'the published release', (name) => `the published asset ${name} is not the assets folder's (its size or sha256 differs): the folder is what the pre-publish check approved`)
+    io.print(`${TOOL}: the release ${options.tag}: ${plural(release.assets.length, 'asset')}, each the assets folder's file of that name, size and sha256 (the folder the pre-publish check approved)`)
+  }
   const latestRelease = ghJson(io, ['api', `repos/${REPOSITORY}/releases/latest`], 'the Latest release')
   const latest = isObject(latestRelease) && typeof latestRelease.tag_name === 'string' ? latestRelease.tag_name : refuse("gh's answer for the Latest release names no tag")
   const { parseSemver, compareSemver } = core.version
@@ -1054,10 +1287,11 @@ async function checkPost(core, duties, options, io) {
 
   // Latest's envelope, fetched anonymously as every Kit's online check will.
   const envelopeName = core.memberName.ENVELOPE_MEMBER_NAME
-  const got = await io.fetch(`https://github.com/${REPOSITORY}/releases/latest/download/${envelopeName}`)
+  const cap = core.envelope.ENVELOPE_MAX_BYTES
+  const got = await fetchCapped(io, `https://github.com/${REPOSITORY}/releases/latest/download/${envelopeName}`, cap, `Latest's ${envelopeName}`)
   if (got.status !== 200) refuse(`releases/latest/download/${envelopeName} answers HTTP ${got.status}: Latest (${latest}) serves no envelope, so every Kit's check fails until Latest is re-pointed at a Kit release (GAP-38)`)
-  if (got.bytes.length > core.envelope.ENVELOPE_MAX_BYTES) refuse(`Latest's ${envelopeName} is larger than ${core.envelope.ENVELOPE_MAX_BYTES} bytes`)
-  const sets = verificationSets(core, checkout, supported, latest, null)
+  // Before release 1 the key set is Latest's own; from release 1 on, those of step 3 up to (below) Latest.
+  const sets = facts.supported.length === 0 ? verificationSets(core, { ...facts, releaseTag: latest }, null, null) : verificationSets(core, facts, versionOfTag(latest), null)
   const latestPayload = core.envelope.readJsonObject(verifiedUnderEach(core, got.bytes, sets, `Latest's ${envelopeName}`))
   if (latestPayload === null || latestPayload.version !== versionOfTag(latest)) refuse(`Latest's ${envelopeName} is not ${latest}'s: its payload names the version ${JSON.stringify(latestPayload?.version)}`)
   if (latestPayload.channel !== core.payload.STABLE_CHANNEL) refuse(`Latest's ${envelopeName} names the channel ${JSON.stringify(latestPayload.channel)}, not ${core.payload.STABLE_CHANNEL}`)
@@ -1070,15 +1304,17 @@ async function checkPost(core, duties, options, io) {
   if (options.kind !== 'diy') {
     if (latest === options.tag) payload = latestPayload
     else {
-      const own = await io.fetch(`https://github.com/${REPOSITORY}/releases/download/${options.tag}/${envelopeName}`)
+      const own = await fetchCapped(io, `https://github.com/${REPOSITORY}/releases/download/${options.tag}/${envelopeName}`, cap, `${options.tag}'s ${envelopeName}`)
       if (own.status !== 200) refuse(`the release ${options.tag}'s ${envelopeName} answers HTTP ${own.status}`)
-      payload = core.envelope.readJsonObject(verifiedUnderEach(core, own.bytes, sets, `${options.tag}'s ${envelopeName}`))
+      const ownSets = facts.supported.length === 0 ? sets : verificationSets(core, facts, versionOfTag(options.tag), null)
+      payload = core.envelope.readJsonObject(verifiedUnderEach(core, own.bytes, ownSets, `${options.tag}'s ${envelopeName}`))
       if (payload === null || payload.version !== versionOfTag(options.tag)) refuse(`${options.tag}'s ${envelopeName} is not that release's`)
     }
   }
   for (const asset of release.assets) {
     const digest = digestOf(asset, options.tag)
-    const got = await io.hashUrl(`https://github.com/${REPOSITORY}/releases/download/${options.tag}/${encodeURIComponent(asset.name)}`)
+    // Hashed as a stream, read no further than the size GitHub states (T5.3 review m-10).
+    const got = await io.hashUrl(`https://github.com/${REPOSITORY}/releases/download/${options.tag}/${encodeURIComponent(asset.name)}`, asset.size)
     if (got.status !== 200) refuse(`the published asset ${asset.name} answers HTTP ${got.status}`)
     if (got.size !== asset.size || got.sha256 !== digest) refuse(`the published asset ${asset.name} does not re-hash to GitHub's sha256 ${digest}`)
     const member = payload?.files?.find((f) => f.name === asset.name)
@@ -1095,19 +1331,22 @@ function assertOptions(o) {
   if (!isObject(o) || !Object.keys(o).every((k) => OPTION_KEYS.includes(k) || o[k] === undefined)) throw new TypeError(`checkDraft takes ${OPTION_KEYS.join(', ')}`)
   if (o.stage !== 'pre' && o.stage !== 'post') throw new TypeError('stage is pre or post')
   if (typeof o.tag !== 'string' || o.tag === '' || !KINDS.includes(o.kind) || typeof o.checkout !== 'string') throw new TypeError('tag, kind and checkout are required')
-  if (o.stage === 'pre' && o.kind !== 'diy' && typeof o.assets !== 'string') throw new TypeError('assets is required for a kit or fix pre-publish check')
+  if (o.kind !== 'diy' && typeof o.assets !== 'string') throw new TypeError('assets is required for a kit or fix check (post: the folder the pre-publish check approved)')
+  if (o.stage === 'post' && o.kind === 'diy' && o.assets !== undefined) throw new TypeError('the post-publish check of a DIY release takes no assets folder')
   if (o.walkWaiver !== undefined && (typeof o.walkWaiver !== 'string' || o.walkWaiver.trim() === '' || /[\p{Cc}\u{2028}\u{2029}]/u.test(o.walkWaiver))) throw new TypeError('walkWaiver is one line of text')
   if (o.confirmEngineBreak !== undefined && (!Array.isArray(o.confirmEngineBreak) || !o.confirmEngineBreak.every((f) => typeof f === 'string'))) throw new TypeError('confirmEngineBreak is a list of engine families')
   if (o.throwawayKeys !== undefined && (typeof o.throwawayKeys !== 'string' || o.stage !== 'pre' || o.kind === 'diy')) throw new TypeError('throwawayKeys is a file, for a kit or fix pre-publish check only')
-  if (o.stage === 'post' && (o.assets !== undefined || o.walkWaiver !== undefined || o.confirmEngineBreak !== undefined)) throw new TypeError('the post-publish check takes tag, kind and checkout only')
+  if (o.stage === 'post' && (o.walkWaiver !== undefined || o.confirmEngineBreak !== undefined)) throw new TypeError('the post-publish check takes tag, kind, checkout and assets only')
 }
 
 /**
  * The check, as the header says. `options`: `{ stage: 'pre'|'post', tag, kind: 'kit'|'fix'|'diy', checkout, assets?,
- * walkWaiver?, confirmEngineBreak?, throwawayKeys? }`. `io`: `{ print(line), gh(args) → { status, stdout, stderr },
- * fetch(url) → Promise<{ status, bytes }>, hashUrl(url) → Promise<{ status, size, sha256 }> }` (fetch and hashUrl
- * anonymous; the CLI's run gh and node's fetch). Resolves when approved (pre) or passed (post); throws CheckRefusal
- * (the line's text) or TrustCoreError (the loader's line).
+ * walkWaiver?, confirmEngineBreak?, throwawayKeys? }` (assets: required for kit and fix, pre and post). `io`:
+ * `{ print(line), gh(args) → { status, stdout, stderr }, fetch(url, maxBytes) → Promise<{ status, bytes }>,
+ * hashUrl(url, maxBytes) → Promise<{ status, size, sha256 }> }` (fetch and hashUrl anonymous, reading no further than
+ * past `maxBytes`; the CLI's run gh and node's fetch). Resolves when approved (pre), passed (post) or, with
+ * throwawayKeys, when the dry run's checks passed (nothing approved; the CLI's exit code 3); throws CheckRefusal (the
+ * line's text) or TrustCoreError (the loader's line).
  */
 export async function checkDraft(options, io) {
   assertOptions(options)
@@ -1122,7 +1361,7 @@ export async function checkDraft(options, io) {
 
 const USAGE = [
   `${TOOL}: usage: node scripts/release/check-draft.mjs pre --tag <tag> --kind kit|fix|diy --checkout <clone with every v* tag> [--assets <folder of every draft asset>] [--walk-waiver <reason>] [--confirm-engine-break <family> ...] [--throwaway-keys <keys.json>]`,
-  `${TOOL}: usage: node scripts/release/check-draft.mjs post --tag <tag> --kind kit|fix|diy --checkout <clone with every v* tag>`,
+  `${TOOL}: usage: node scripts/release/check-draft.mjs post --tag <tag> --kind kit|fix|diy --checkout <clone with every v* tag> [--assets <the folder the pre-publish check approved>]`,
   `${TOOL}: usage: node scripts/release/check-draft.mjs --help`
 ].join('\n')
 
@@ -1130,20 +1369,21 @@ export const HELP = `check-draft: the pre- and post-publish check of a GitHub re
 
   node scripts/release/check-draft.mjs pre --tag <tag> --kind kit|fix|diy --checkout <clone> [--assets <folder>]
       [--walk-waiver <reason>] [--confirm-engine-break <family> ...] [--throwaway-keys <keys.json>]
-  node scripts/release/check-draft.mjs post --tag <tag> --kind kit|fix|diy --checkout <clone>
+  node scripts/release/check-draft.mjs post --tag <tag> --kind kit|fix|diy --checkout <clone> [--assets <folder>]
 
-pre    before the publish click: the draft, its assets (--assets: a folder holding every asset of the draft, the
-       envelope and the update files included), the envelope under every supported tag's key set, the payload, the
-       floors, the engine fields, the stand-in snapshot over every update file, the RFC 3161 timestamps, the update
-       walk, the link block and the make_latest decision.
-post   after every publish, a DIY one included: the Latest pointer, what releases/latest/download serves, and every
-       published asset re-hashed from its public address.
+pre    before the publish click: the checkout's tags against GitHub's, the draft, its assets (--assets: a folder
+       holding every asset of the draft, the envelope and the update files included), the envelope under every key
+       set a Kit may embed, the payload and its kind, the floors, the engine fields, the stand-in snapshot over every
+       update file, the RFC 3161 timestamps, the update walk, the link block and the make_latest decision.
+post   after every publish, a DIY one included: the checkout's tags against GitHub's, every published asset against
+       the folder the pre-publish check approved (--assets, kit and fix), the Latest pointer, what
+       releases/latest/download serves, and every published asset re-hashed from its public address.
 
 --kind kit       a release of the newest line, offered to every Kit (pre-release unticked, "Set as latest" ticked)
 --kind fix       an older Kit line's fix release (pre-release unticked, "Set as latest" unticked)
 --kind diy       a release without an envelope (pre-release ticked; never Latest)
---checkout       a git clone of the repository holding every v* tag (git fetch --tags); its HEAD's
-                 scripts/release/supported-tags.json is the list of supported Kit tags
+--checkout       a git clone of the repository holding the release tag and every v* tag (git fetch --tags); the
+                 scripts/release/supported-tags.json committed at the release tag is the list of supported Kit tags
 --walk-waiver    the owner's reason for a release offered to Kits without a green update-walk run on its commit;
                  printed for the release record
 --confirm-engine-break <family>
@@ -1153,11 +1393,13 @@ post   after every publish, a DIY one included: the Latest pointer, what release
 --throwaway-keys <keys.json>
                  FOR THE DRY RUN ONLY: verifies the envelope under the key set of this keys.json file (a throw-away
                  key's public half) instead of any tag's, does not require the tag to be v<version>, prints a banner
-                 first and last, and approves nothing for publishing. Refused when the release tag is v followed by the
-                 version of apps/desktop/package.json at the checkout's HEAD. Not part of the release ritual.
+                 first and last, and approves nothing for publishing.
+                 Refused for every tag that starts with v (a dry run's tag never does, rule 6).
+                 A dry run that passes ends with exit code 3. Not part of the release ritual.
 
-gh is called to read only (gh release view, gh run list, gh api GETs, with --repo ${REPOSITORY}); the published
-files are fetched anonymously from github.com. Exit codes: 0 approved or passed, 1 refused (one line), 2 usage.`
+gh is called to read only (exactly gh release view, gh run list and gh api GETs, with --repo ${REPOSITORY}, GH_HOST
+and GH_REPO cleared); the published files are fetched anonymously from github.com, each no further than its cap.
+Exit codes: 0 approved or passed, 1 refused (one line), 2 usage, 3 a dry run passed (nothing approved).`
 
 const FLAGS = Object.freeze({
   '--tag': 'tag',
@@ -1193,7 +1435,16 @@ export function parseArgs(argv) {
   return options
 }
 
-/** The CLI's io: gh by its arguments (no shell), node's fetch with no credentials, its answers streamed. */
+/** gh's environment: the caller's without GH_ENV_CLEARED (by name in any letter case: Windows ignores the case). */
+function ghEnv() {
+  return Object.fromEntries(Object.entries(process.env).filter(([name]) => !GH_ENV_CLEARED.includes(name.toUpperCase())))
+}
+
+/**
+ * The CLI's io: gh by its arguments (no shell, GH_HOST and GH_REPO cleared), node's fetch with no credentials, each
+ * answer read as a stream and no further than its cap: past `maxBytes` the read stops and the stream is cancelled, so a
+ * longer answer comes back longer than the cap (fetch: its first bytes; hashUrl: the size read), which the checks refuse.
+ */
 function cliIo() {
   const ask = async (url) => {
     const response = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(1_800_000), headers: { 'user-agent': TOOL } })
@@ -1204,24 +1455,38 @@ function cliIo() {
     gh: (args) => {
       if (!isReadOnlyGh(args)) throw new Error('not a read-only gh call')
       try {
-        return { status: 0, stdout: execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 120_000, maxBuffer: 67_108_864 }), stderr: '' }
+        return { status: 0, stdout: execFileSync('gh', args, { encoding: 'utf8', env: ghEnv(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 120_000, maxBuffer: 67_108_864 }), stderr: '' }
       } catch (err) {
         return { status: typeof err?.status === 'number' ? err.status : 1, stdout: String(err?.stdout ?? ''), stderr: String(err?.stderr ?? '') }
       }
     },
-    fetch: async (url) => {
+    fetch: async (url, maxBytes) => {
       const response = await ask(url)
-      if (!response.ok) return { status: response.status, bytes: Buffer.alloc(0) }
-      return { status: response.status, bytes: Buffer.from(await response.arrayBuffer()) }
+      if (!response.ok || response.body === null) {
+        await response.body?.cancel()
+        return { status: response.status, bytes: Buffer.alloc(0) }
+      }
+      const chunks = []
+      let size = 0
+      for await (const chunk of response.body) {
+        chunks.push(chunk)
+        size += chunk.length
+        if (size > maxBytes) break
+      }
+      return { status: response.status, bytes: Buffer.concat(chunks) }
     },
-    hashUrl: async (url) => {
+    hashUrl: async (url, maxBytes) => {
       const response = await ask(url)
-      if (!response.ok || response.body === null) return { status: response.status, size: 0, sha256: '' }
+      if (!response.ok || response.body === null) {
+        await response.body?.cancel()
+        return { status: response.status, size: 0, sha256: '' }
+      }
       const hash = createHash('sha256')
       let size = 0
       for await (const chunk of response.body) {
         hash.update(chunk)
         size += chunk.length
+        if (size > maxBytes) break
       }
       return { status: response.status, size, sha256: hash.digest('hex') }
     }
@@ -1240,7 +1505,8 @@ async function main(argv) {
   }
   try {
     await checkDraft(options, cliIo())
-    return 0
+    // A dry run approves nothing: its passing checks end with their own code, which no script takes for an approval.
+    return options.throwawayKeys !== undefined ? DRY_RUN_EXIT : 0
   } catch (err) {
     if (err instanceof TrustCoreError) console.error(err.message)
     else if (err instanceof CheckRefusal) console.error(`${TOOL}: ${err.message}; ${options.stage === 'pre' ? 'not approved' : 'the post-publish check fails'}`)
