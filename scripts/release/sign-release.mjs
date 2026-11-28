@@ -10,37 +10,49 @@
 //   node scripts/release/sign-release.mjs --key-proof 0.0.0-keyproof.<n> --checkout <the candidate's checkout> --key
 //     <encrypted PKCS#8 PEM> --out <new envelope file>
 //
+// The CLI first refuses to run when NODE_OPTIONS is set (and not empty) or node was started with any option but
+// --no-warnings and --experimental-strip-types (a start option can load other code into the process that holds the
+// passphrase and the key; T5.2 review m-5, ruling F6), then reads its arguments, then holds the terminal in raw mode
+// from there to its end (below).
+//
 // The release mode, in this order (the first refusal decides; nothing is written before the last step):
-// 1. the tag's keys.json, read as a file through readKeysFile (trust-core.mjs's readKeysJsonFile; record §2.7 "The
-//    file readers"): one that does not read is refused with its fault, an empty key set by name;
-// 2. the key file's form: an encrypted PKCS#8 PEM (`ENCRYPTED PRIVATE KEY`), never an unencrypted key (§2.2);
-// 3. CI's payload, read once: the writer duties of writer-duties.mjs (payloadDuties, with the tag clone's `v*` tags for
+// 1. the key file's form: an encrypted PKCS#8 PEM (`ENCRYPTED PRIVATE KEY`), never an unencrypted key (§2.2), whose
+//    encryption, read from the file's DER, is PBES2 with PBKDF2 of at least 2,048 iterations (Node's own export's count)
+//    and AES-256 in CBC or GCM mode (record §2.2; T5.2 review m-2, ruling F3);
+// 2. CI's payload, read once: the writer duties of writer-duties.mjs (payloadDuties, with the tag clone's `v*` tags for
 //    the case-only twin: the three CF-52 versions, the floors as the record has them, `issued`, `summary`, `group`, a
 //    duplicate key, the form, the engine fields' definition); a version of the key proof's form is refused (it is
-//    signed in the key-proof mode only);
-// 4. the engine entries against the tag's model-manifests/runtime-sources.yaml, read as a file through the app's own
-//    validator (shared/runtime-sources.ts) and the installed `yaml` package: `engines` names exactly the families the
-//    yaml declares, each with that family's pinned `version` (record §2.4 `engines`; Δ-79 row 28);
-// 5. the rebuild: make-payload's makePayload from the tag checkout (a real git checkout with a clean tree: the
-//    build-date step's reading, record §5.10) and the smoke-tested files, compared with CI's payload byte for byte;
-//    any difference is refused with the first differing field named (`version`, `requires.win32`,
-//    `files[apply.cmd].sha256`, … or the bytes' form), and only the rebuild's bytes are ever signed;
+//    signed in the key-proof mode only). The release tags are read with `git for-each-ref --format=%(refname)
+//    refs/tags/` (plumbing: no column or other display setting of the clone reshapes it; T5.2 review m-1, ruling F2);
 //    With --keys-of <tag> (the custody rule, the orchestrator's T5.2 ruling Q1): the signing key is looked up instead in
 //    the keys.json of that older release tag, read from the clone at the tag (`git cat-file` of the tag's commit, never
 //    the working tree) through readKeysFile; the tag is a `v*` tag of the clone and not the release's own (`v<version>`),
-//    and its set reads and is not empty. Without it, the release's own keys.json, as Δ-79 row 24 (1) says;
+//    and its set reads and is not empty. Without it, the release's own keys.json (step 5), as Δ-79 row 24 (1) says;
+// 3. the engine entries against the tag's model-manifests/runtime-sources.yaml, read as a file through the app's own
+//    validator (shared/runtime-sources.ts) and the installed `yaml` package: `engines` names exactly the families the
+//    yaml declares, each with that family's pinned `version` (record §2.4 `engines`; Δ-79 row 28);
+// 4. the rebuild: make-payload's makePayload from the tag checkout (a real git checkout with a clean tree: the
+//    build-date step's reading, record §5.10) and the smoke-tested files, compared with CI's payload byte for byte;
+//    any difference is refused with the first differing field named (`version`, `requires.win32`,
+//    `files[apply.cmd].sha256`, … or the bytes' form), and only the rebuild's bytes are ever signed;
+// 5. the release's own tag and key set (record §9.3 step 2; T5.2 review M-1, ruling F1): the clone holds the tag
+//    `refs/tags/v<version>`, HEAD is its commit (`git rev-parse`), and the release's key set is the keys.json blob git
+//    holds at `refs/tags/v<version>^{commit}`, read through readKeysFile, never the working tree's file (a change git is
+//    told to hide, skip-worktree or assume-unchanged, changes nothing); one that does not read is refused with its fault,
+//    an empty key set by name (record §2.7 "The file readers");
 // 6. with --add-to (a second offline session, the rotation rule): the existing envelope in the writer form, its payload
 //    CI's byte for byte, each of its signatures verifying, alone, under the key its `keyid` names in the tag's keys.json
 //    (or, with --keys-of, in the named tag's) (release 1's verifyEnvelope);
 // 7. release 1's checkPayload on every system the payload declares, with the payload's own floors as the host values
 //    and each running version: `min_upgrade_from` (or 0.0.0-0 without one) and every --running version (the supported
 //    tags of the release's line, record §9.3 step 4; Δ-79 row 24 (2));
-// 8. the key set the signing key is looked up in, printed (the tag's, or --keys-of's), the printed version, channel and
-//    `min_upgrade_from`, and the typed confirmation: the version, exactly;
-// 9. the passphrase, read without echo from the terminal (its bytes zeroed once the key is read; never printed, logged
-//    or written), the key decrypted through node:crypto (an Ed25519 key only), and found in that key set by its public
-//    half's SPKI bytes: a key that is not there is refused; the signature's `keyid` is that entry's `id` (parseKeySet's,
-//    CF-46), never a hash this tool computes;
+// 8. the key set the signing key is looked up in, printed (the tag's, or --keys-of's), the printed version, channel,
+//    `min_upgrade_from`, `requires`, `engine_min`, the summary's codes and its `en` text (T5.2 review m-4, ruling F5),
+//    and the typed confirmation: the version, exactly;
+// 9. the passphrase, read without echo from the terminal (an empty one refused, ruling F3; its bytes zeroed once the key
+//    is read; never printed, logged or written), the key decrypted through node:crypto (an Ed25519 key only), and found
+//    in that key set by its public half's SPKI bytes: a key that is not there is refused; the signature's `keyid` is
+//    that entry's `id` (parseKeySet's, CF-46), never a hash this tool computes;
 // 10. the signature (`crypto.sign(null, …)` over DSSE's PAE, envelope.ts's `pae`), the envelope in the writer form
 //    (UTF-8 without a byte-order mark, standard base64 with padding, at most 4,194,304 bytes and 64 signatures), read
 //    back by release 1's verifyEnvelope under that key set (its `.keys`) and by checkPayload as in 7, then written as a
@@ -48,23 +60,32 @@
 //
 // The key-proof mode (record §2.8; Δ-79 row 21) builds the proof payload itself: release 1's fixed values, the version
 // 0.0.0-keyproof.<n> (n a number of 1 to 9 digits without a leading zero; any other version is refused), no member, no
-// engine field (no release payload); it prints a banner, reads the candidate's version from its clean checkout, and
-// signs only when release 1's checkPayload answers the proof with UPD-SAME-OR-OLDER on every system running the
-// candidate's version (which a Kit reaches only after the signature verified). build-hrupdate.mjs (T5.4) packs it.
+// engine field (no release payload); it prints a banner, requires the candidate's HEAD to be the commit of a `v*` tag of
+// the clone and reads that tag's keys.json from git as step 5 does (ruling F1), reads the candidate's version from its
+// clean checkout, and signs only when release 1's checkPayload answers the proof with UPD-SAME-OR-OLDER on every system
+// running the candidate's version (which a Kit reaches only after the signature verified). build-hrupdate.mjs (T5.4)
+// packs it.
 //
 // What it does not check: that the files given are the ones the owner smoke-tested (it signs the hashes of the files in
-// the folders it is given, as read once by the rebuild: pass the very files you tested); that the checkout is the
-// tag's commit (the rebuild's byte identity ties its committer date, version, engine pins and start files to CI's
-// commit; keys.json is read from the checkout as it is: clone the tag); that the key set of every supported tag
-// verifies at least one signature (with or without --keys-of), the `engine_min` rule over the release tags, the
-// case-only twin against the published releases and the 24-byte version warning (check-draft, T5.3, is the authority);
-// that a --keys-of tag is still supported (the owner names it from the supported tags); that the computer is offline (it
-// cannot tell: run it offline). The decrypted private key stays in this process's memory until it ends (node:crypto
-// gives no way to wipe a KeyObject); the passphrase's bytes are zeroed after use.
+// the folders it is given, as read once by the rebuild: pass the very files you tested); that the release tag is the one
+// published (a tag of the clone; check-draft compares the published releases); files of the checkout other than keys.json
+// that git is told not to see change (skip-worktree, assume-unchanged: the rebuild and the engine check read the start
+// files, the app's package file and runtime-sources.yaml from the working tree, as the build-date step does; clone the
+// tag afresh); that the
+// key set of every supported tag verifies at least one signature (with or without --keys-of), the `engine_min` rule over
+// the release tags, the case-only twin against the published releases and the 24-byte version warning (check-draft,
+// T5.3, is the authority); that a --keys-of tag is still supported (the owner names it from the supported tags); that
+// the computer is offline (it cannot tell: run it offline); what code the tree it runs from holds (run it from the tag's
+// own checkout). The decrypted private key stays in this process's memory until it ends (node:crypto gives no way to
+// wipe a KeyObject); the copies of the passphrase this tool holds (each chunk the terminal delivered, the line's working
+// buffer, the bytes handed on) are zeroed after use, OpenSSL's own copy is outside its reach.
 //
 // The confirmation and the passphrase are read from a terminal only (a pipe is refused, so neither comes from a file
-// or a script). The trust core is loaded through trust-core.mjs (Node 22.18 or later; `node --no-warnings` silences the
-// harmless MODULE_TYPELESS_PACKAGE_JSON warning); the engine check needs the checkout's `npm ci` (the `yaml` package).
+// or a script). The CLI sets the terminal to raw mode (no echo) when it starts, before any prompt, and reads it from then
+// on, so nothing typed before a prompt (while the checks run) is echoed or taken: it is discarded, Ctrl-C included (T5.2
+// review m-3, ruling F4). The trust core is loaded through trust-core.mjs (Node 22.18 or later; `node --no-warnings`
+// silences the harmless MODULE_TYPELESS_PACKAGE_JSON warning); the engine check needs the checkout's `npm ci` (the `yaml`
+// package).
 //
 // Exit codes: 0 written · 1 refused or failed (one line; nothing written) · 2 usage.
 
@@ -73,7 +94,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, lstatSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { KEYS_JSON, loadBuildDate, loadRuntimeSourcesReader, loadTrustCore, readKeysJsonFile, TrustCoreError } from './trust-core.mjs'
+import { KEYS_JSON, loadBuildDate, loadRuntimeSourcesReader, loadTrustCore, TrustCoreError } from './trust-core.mjs'
 import { makeWriterDuties, readStrictJson } from './writer-duties.mjs'
 import { makePayload, PayloadRefusal } from './make-payload.mjs'
 import { GIT_ENV_DROPPED } from './walk-build.mjs'
@@ -92,6 +113,20 @@ const PEM_LABEL = 'ENCRYPTED PRIVATE KEY'
 const PEM_FORM = new RegExp(`^-----BEGIN ${PEM_LABEL}-----\\r?\\n[A-Za-z0-9+/=\\r\\n]+-----END ${PEM_LABEL}-----\\s*$`)
 /** A key file is a few hundred bytes; more is no key file. */
 const KEY_FILE_MAX_BYTES = 16_384
+/**
+ * The encryption a key file must use (record §2.2; T5.2 review m-2, ruling F3), as DER object identifiers: PBES2
+ * (RFC 8018 1.2.840.113549.1.5.13) with PBKDF2 (1.2.840.113549.1.5.12) and AES-256-CBC (2.16.840.1.101.3.4.1.42) or
+ * AES-256-GCM (2.16.840.1.101.3.4.1.46).
+ */
+const PBES2_OID = '2a864886f70d01050d'
+const PBKDF2_OID = '2a864886f70d01050c'
+const AES_256_OIDS = Object.freeze(['60864801650304012a', '60864801650304012e'])
+/** The fewest PBKDF2 iterations a key file may use: Node's own export's count (the ceremony may choose more). */
+const KEY_FILE_MIN_ITERATIONS = 2048n
+const KEY_FILE_RULE = `PBES2, PBKDF2 of at least ${KEY_FILE_MIN_ITERATIONS} iterations, AES-256`
+
+/** The only node options the CLI runs with (T5.2 review m-5, ruling F6); NODE_OPTIONS must be unset or empty. */
+const ALLOWED_NODE_OPTIONS = Object.freeze(['--no-warnings', '--experimental-strip-types'])
 
 /** The running version of the reader check when the payload names no `min_upgrade_from`: the lowest SemVer version. */
 const LOWEST_VERSION = '0.0.0-0'
@@ -144,41 +179,90 @@ function gitEnv() {
 /** A failed git call, for a line: the spawn's code, or git's exit status. */
 const gitFault = (err) => (typeof err?.code === 'string' ? err.code : typeof err?.status === 'number' ? `git exit ${err.status}` : codeOf(err))
 
-/** The release tags' versions of the checkout (`v*`, without the `v`), for the case-only twin duty (as make-payload). */
+/**
+ * One git call in `checkout`: git run by its arguments (no shell), with --no-replace-objects (a replace ref never changes
+ * what is read), gitEnv(), a time limit and no input; its standard output as bytes. Throws what execFileSync throws.
+ */
+function git(checkout, args, maxBuffer = 1_048_576) {
+  return execFileSync('git', ['--no-replace-objects', '-C', checkout, ...args], { env: gitEnv(), stdio: ['ignore', 'pipe', 'ignore'], timeout: 30_000, windowsHide: true, maxBuffer })
+}
+
+/** The release tags among the lines of `git for-each-ref --format=%(refname) refs/tags/`: each `v*` tag's name. */
+function releaseTagNames(out) {
+  return out
+    .toString('utf8')
+    .split('\n')
+    .map((line) => line.replace(/\r$/, ''))
+    .filter((line) => line.startsWith('refs/tags/v'))
+    .map((line) => line.slice('refs/tags/'.length))
+}
+
+/**
+ * The release tags' versions of the checkout (`v*`, without the `v`), for the case-only twin duty and the tag checks:
+ * `git for-each-ref --format=%(refname) refs/tags/`, plumbing, so no column or other display setting of the clone
+ * reshapes the list (T5.2 review m-1, ruling F2; make-payload reads them the same way).
+ */
 function releaseTags(checkout) {
   let out
   try {
-    out = execFileSync('git', ['--no-replace-objects', '-C', checkout, 'tag', '--list', 'v*'], { encoding: 'utf8', env: gitEnv(), stdio: ['ignore', 'pipe', 'ignore'], timeout: 30_000, windowsHide: true })
+    out = git(checkout, ['for-each-ref', '--format=%(refname)', 'refs/tags/'], 16_777_216)
   } catch (err) {
     refuse(`the checkout's release tags could not be listed (${codeOf(err)})`)
   }
-  return out
-    .split('\n')
-    .map((line) => line.replace(/\r$/, ''))
-    .filter((line) => line.startsWith('v'))
-    .map((line) => line.slice(1))
+  return releaseTagNames(out).map((name) => name.slice(1))
+}
+
+/** The commit `rev` names in the checkout (`git rev-parse --verify <rev>^{commit}`); refused, as `what`, when git names none. */
+function commitOf(checkout, rev, what) {
+  try {
+    return git(checkout, ['rev-parse', '--verify', `${rev}^{commit}`]).toString('utf8').trim()
+  } catch (err) {
+    refuse(`${what} names no commit of the checkout (${gitFault(err)})`)
+  }
+}
+
+/**
+ * readKeysFile's answer for the keys.json blob git holds at the commit of the release tag `tagName`
+ * (`git cat-file blob refs/tags/<tag>^{commit}:<keys.json>`: never the working tree's file, no filter, refs/tags/ only, so
+ * no other ref of the same short name answers); refused, as `name`, when git cannot read it, when it does not read, or
+ * when it is empty. `{ keys, name }`, `name` for the lines. `empty` is the refusal's text after "holds no key".
+ */
+function keySetAt(core, checkout, tagName, name, empty) {
+  let bytes
+  try {
+    bytes = git(checkout, ['cat-file', 'blob', `refs/tags/${tagName}^{commit}:${KEYS_JSON}`])
+  } catch (err) {
+    refuse(`${name} cannot be read from the checkout (${gitFault(err)})`)
+  }
+  const read = core.bundleCheck.readKeysFile(bytes)
+  if (!read.valid) refuse(`${name} does not read (${read.fault})`)
+  if (read.keys.length === 0) refuse(`${name} holds no key ${empty}`)
+  return { keys: read.keys, name }
+}
+
+/**
+ * The release's own key set (record §9.3 step 2; T5.2 review M-1, ruling F1): the clone holds the release tag `tagName`
+ * (`tags`, the release tags' versions), HEAD is its commit, and the set is keySetAt's for it. `{ keys, name, head }`.
+ */
+function ownTagKeySet(core, checkout, tagName, tags) {
+  if (!tags.includes(tagName.slice(1))) refuse(`the checkout holds no release tag ${tagName}: sign in a clone of the release's tag`)
+  const head = commitOf(checkout, 'HEAD', "the checkout's HEAD")
+  const tagged = commitOf(checkout, `refs/tags/${tagName}`, `the tag ${tagName}`)
+  if (head !== tagged) refuse(`the checkout's HEAD ${head} is not the commit ${tagged} of the release's tag ${tagName}: check out the tag`)
+  const set = keySetAt(core, checkout, tagName, `${OWN_SET_NAME} at ${tagName}`, '(an empty key set): the key ceremony comes first')
+  return { keys: set.keys, name: OWN_SET_NAME, head }
 }
 
 /**
  * The key set of an older release tag of the clone (--keys-of; the orchestrator's T5.2 ruling Q1): `tagName` a `v*` tag
- * of the clone (`tags`, without their `v`) and not the release's own `v<version>`; its keys.json the bytes git holds at
- * the tag's commit (`git cat-file blob refs/tags/<tag>^{commit}:<keys.json>`: no working-tree file, no filter), read
- * through readKeysFile; refused when it does not read or is empty. `{ keys, name }`, `name` for the lines.
+ * of the clone (`tags`, without their `v`) and not the release's own `v<version>`; its keys.json keySetAt's for it.
+ * `{ keys, name }`, `name` for the lines.
  */
 function namedTagKeySet(core, checkout, tagName, tags, version) {
   if (!tagName.startsWith('v')) refuse(`--keys-of ${tagName} is no release tag (a v* tag of the checkout)`)
   if (tagName === `v${version}`) refuse(`--keys-of ${tagName} is the release's own tag: its keys.json is the one used without --keys-of`)
   if (!tags.includes(tagName.slice(1))) refuse(`--keys-of ${tagName} is no release tag of the checkout`)
-  let bytes
-  try {
-    bytes = execFileSync('git', ['--no-replace-objects', '-C', checkout, 'cat-file', 'blob', `refs/tags/${tagName}^{commit}:${KEYS_JSON}`], { env: gitEnv(), stdio: ['ignore', 'pipe', 'ignore'], timeout: 30_000, windowsHide: true, maxBuffer: 1_048_576 })
-  } catch (err) {
-    refuse(`the keys.json of tag ${tagName} cannot be read from the checkout (${gitFault(err)})`)
-  }
-  const read = core.bundleCheck.readKeysFile(bytes)
-  if (!read.valid) refuse(`the keys.json of tag ${tagName} does not read (${read.fault})`)
-  if (read.keys.length === 0) refuse(`the keys.json of tag ${tagName} holds no key (an empty key set)`)
-  return { keys: read.keys, name: `the keys.json of tag ${tagName}` }
+  return keySetAt(core, checkout, tagName, `the keys.json of tag ${tagName}`, '(an empty key set)')
 }
 
 // ---- the first difference ---------------------------------------------------------------------------------------------
@@ -350,24 +434,88 @@ function verifiesAlone(core, payload, signature, key, runningVersion) {
 
 // ---- the keys ---------------------------------------------------------------------------------------------------------
 
-/** The tag's key set: readKeysFile's answer for the checkout's keys.json; refused when it does not read or is empty. */
-function tagKeySet(core, checkout) {
-  const file = join(checkout, ...KEYS_JSON.split('/'))
-  let read
-  try {
-    read = readKeysJsonFile(core, file)
-  } catch (err) {
-    refuse(`the tag's keys.json ${file} cannot be read (${codeOf(err)})`)
+/** One DER element of `der` at `at`, inside `[at, end)`: its tag and its content's `[start, end)`; null when it does not fit. */
+function derElement(der, at, end) {
+  if (at + 2 > end) return null
+  let length = der[at + 1]
+  let start = at + 2
+  if (length & 0x80) {
+    const n = length & 0x7f
+    if (n === 0 || n > 4 || start + n > end) return null
+    length = 0
+    for (let i = 0; i < n; i++) length = length * 256 + der[start + i]
+    start += n
   }
-  if (!read.valid) refuse(`the tag's keys.json ${file} does not read (${read.fault})`)
-  if (read.keys.length === 0) refuse(`the tag's keys.json ${file} holds no key (an empty key set): the key ceremony comes first`)
-  return read
+  return start + length > end ? null : { tag: der[at], start, end: start + length }
+}
+/** The elements a constructed DER element holds, in order; null when one does not fit. */
+function derChildren(der, element) {
+  const out = []
+  for (let at = element.start; at < element.end; ) {
+    const child = derElement(der, at, element.end)
+    if (child === null) return null
+    out.push(child)
+    at = child.end
+  }
+  return out
+}
+const DER_SEQUENCE = 0x30
+const DER_OID = 0x06
+const DER_INTEGER = 0x02
+/** An OBJECT IDENTIFIER element's content as hex (for the comparison) and dotted (for a line). */
+function oidOf(der, element) {
+  const bytes = der.subarray(element.start, element.end)
+  const arcs = []
+  let value = 0n
+  for (const b of bytes) {
+    value = value * 128n + BigInt(b & 0x7f)
+    if ((b & 0x80) === 0) {
+      arcs.push(value)
+      value = 0n
+    }
+  }
+  const dotted = arcs.length === 0 ? '(none)' : [...(arcs[0] < 80n ? [arcs[0] / 40n, arcs[0] % 40n] : [2n, arcs[0] - 80n]), ...arcs.slice(1)].join('.')
+  return { hex: bytes.toString('hex'), dotted }
 }
 
-/** The key file's text, when it is an encrypted PKCS#8 PEM; never decrypted here. */
+/**
+ * Why the encrypted PKCS#8 key `der` (RFC 5958 EncryptedPrivateKeyInfo) is not encrypted as a signing key file must be
+ * (record §2.2; T5.2 review m-2, ruling F3): PBES2 (RFC 8018) whose key derivation is PBKDF2 of at least
+ * KEY_FILE_MIN_ITERATIONS iterations and whose cipher is AES-256 (CBC or GCM); null when it is. Read from the DER only:
+ * whether the passphrase decrypts it is node:crypto's answer later.
+ */
+function keyFileEncryptionFault(der) {
+  const unread = 'its encryption does not read as PBES2 parameters'
+  const top = derElement(der, 0, der.length)
+  if (top === null || top.tag !== DER_SEQUENCE || top.end !== der.length) return unread
+  const [algorithm] = derChildren(der, top) ?? []
+  const [schemeOid, schemeParams] = algorithm?.tag === DER_SEQUENCE ? (derChildren(der, algorithm) ?? []) : []
+  if (schemeOid?.tag !== DER_OID) return unread
+  const scheme = oidOf(der, schemeOid)
+  if (scheme.hex !== PBES2_OID) return `its scheme is ${scheme.dotted}, not PBES2`
+  const [kdf, cipher] = schemeParams?.tag === DER_SEQUENCE ? (derChildren(der, schemeParams) ?? []) : []
+  const [kdfOid, kdfParams] = kdf?.tag === DER_SEQUENCE ? (derChildren(der, kdf) ?? []) : []
+  const [cipherOid] = cipher?.tag === DER_SEQUENCE ? (derChildren(der, cipher) ?? []) : []
+  if (kdfOid?.tag !== DER_OID || cipherOid?.tag !== DER_OID) return unread
+  const derivation = oidOf(der, kdfOid)
+  if (derivation.hex !== PBKDF2_OID) return `its key derivation is ${derivation.dotted}, not PBKDF2`
+  // PBKDF2-params: the salt, then the iteration count (a positive INTEGER).
+  const [, count] = kdfParams?.tag === DER_SEQUENCE ? (derChildren(der, kdfParams) ?? []) : []
+  if (count?.tag !== DER_INTEGER || count.end === count.start || (der[count.start] & 0x80) !== 0) return unread
+  const iterations = BigInt(`0x${der.subarray(count.start, count.end).toString('hex')}`)
+  if (iterations < KEY_FILE_MIN_ITERATIONS) return `PBKDF2 runs ${iterations} iteration${iterations === 1n ? '' : 's'}`
+  const encryption = oidOf(der, cipherOid)
+  if (!AES_256_OIDS.includes(encryption.hex)) return `its cipher is ${encryption.dotted}, not AES-256 (CBC or GCM)`
+  return null
+}
+
+/** The key file's text, when it is an encrypted PKCS#8 PEM encrypted as keyFileEncryptionFault requires; never decrypted here. */
 function readKeyFile(path) {
   const text = readRegular(path, 'the key file', KEY_FILE_MAX_BYTES).toString('latin1')
   if (!PEM_FORM.test(text)) refuse(`the key file ${path} is no encrypted PKCS#8 PEM (-----BEGIN ${PEM_LABEL}-----): an unencrypted key is never used`)
+  const body = text.slice(text.indexOf('\n') + 1, text.indexOf(`-----END ${PEM_LABEL}-----`)).replace(/[\r\n]/g, '')
+  const fault = keyFileEncryptionFault(Buffer.from(body, 'base64'))
+  if (fault !== null) refuse(`the key file ${path} is not encrypted as a signing key file must be (${KEY_FILE_RULE}): ${fault}`)
   return text
 }
 
@@ -428,24 +576,24 @@ function runningVersionsOf(core, payload, running) {
 
 // ---- the two modes' payloads ------------------------------------------------------------------------------------------
 
-/** Steps 3 to 7 of the release mode: the bytes to sign (the rebuild's), with what the later steps need. */
-async function prepareRelease(core, duties, options, checkout, tag, io) {
+/** Steps 2 to 8 of the release mode: the bytes to sign (the rebuild's), with what the later steps need. */
+async function prepareRelease(core, duties, options, checkout, io) {
   const { foldMemberName } = core.memberName
   const yamlReader = await loadRuntimeSourcesReader(TOOL)
   const ciPath = resolve(options.payload)
   const ci = readRegular(ciPath, "CI's payload", core.envelope.ENVELOPE_MAX_BYTES)
   io.print(`${TOOL}: CI's payload ${ciPath}: ${ci.length} bytes, sha256 ${sha256(ci)}`)
 
-  // 3. The writer duties, the case-only twin looked for among the tag clone's release tags.
+  // 2. The writer duties, the case-only twin looked for among the tag clone's release tags.
   const tags = releaseTags(checkout)
   const duty = duties.payloadDuties(ci, { otherVersions: tags })
   if (duty !== null) refuse(`CI's payload breaks a writer duty: ${duty.duty}: ${duty.message}`)
   const payload = JSON.parse(ci.toString('utf8'))
   if (foldMemberName(payload.version).startsWith('0.0.0-keyproof')) refuse(`the version ${payload.version} is a key proof's: it is signed in the key-proof mode (--key-proof) only`)
-  // The key set the signing key is looked up in: the release's own, or (--keys-of) an older release tag's, read at it.
-  const signingSet = options.keysOf === undefined ? { keys: tag.keys, name: OWN_SET_NAME } : namedTagKeySet(core, checkout, options.keysOf, tags, payload.version)
+  // (--keys-of) An older release tag's key set, read at it; the release's own is read at step 5.
+  const named = options.keysOf === undefined ? null : namedTagKeySet(core, checkout, options.keysOf, tags, payload.version)
 
-  // 4. The engine entries against the tag's runtime-sources.yaml.
+  // 3. The engine entries against the tag's runtime-sources.yaml.
   const yamlPath = join(checkout, 'model-manifests', 'runtime-sources.yaml')
   let sources
   try {
@@ -465,7 +613,7 @@ async function prepareRelease(core, duties, options, checkout, tag, io) {
   }
   io.print(`${TOOL}: engines ${Object.entries(payload.engines).map(([family, version]) => `${family} ${version}`).join(', ')}: each the tag's runtime-sources.yaml pin`)
 
-  // 5. The rebuild from the tested files and the tag checkout, byte for byte.
+  // 4. The rebuild from the tested files and the tag checkout, byte for byte.
   let rebuilt
   try {
     rebuilt = await makePayload({ checkout, artifacts: options.artifacts, apply: options.apply, inputs: options.inputs })
@@ -480,6 +628,13 @@ async function prepareRelease(core, duties, options, checkout, tag, io) {
   for (const member of payload.files) io.print(`${TOOL}:   ${member.name}  ${member.size} bytes  sha256 ${member.sha256}`)
   for (const warning of rebuilt.warnings) io.print(`${TOOL}: warning: ${warning.message}`)
 
+  // 5. The release's own tag: HEAD its commit, its key set the keys.json git holds at it. The signing key is looked up
+  // there, or (--keys-of) in the older tag's.
+  const tagName = `v${payload.version}`
+  const ownSet = ownTagKeySet(core, checkout, tagName, tags)
+  io.print(`${TOOL}: HEAD ${ownSet.head} is the commit of the release's tag ${tagName}; ${OWN_SET_NAME}, read from git at the tag, holds ${plural(ownSet.keys.length, 'key')}`)
+  const signingSet = named ?? { keys: ownSet.keys, name: OWN_SET_NAME }
+
   // 6. A second session: the existing envelope over the same bytes, each of its signatures verifying alone.
   let signatures = []
   if (options.addTo !== undefined) {
@@ -493,7 +648,7 @@ async function prepareRelease(core, duties, options, checkout, tag, io) {
     const holders = options.keysOf === undefined ? OWN_SET_NAME : `${OWN_SET_NAME} or ${signingSet.name}`
     for (const [i, signature] of existing.signatures.entries()) {
       const byId = (entry) => entry.id === signature.keyid
-      const key = tag.keys.find(byId) ?? (options.keysOf === undefined ? undefined : signingSet.keys.find(byId))
+      const key = ownSet.keys.find(byId) ?? (options.keysOf === undefined ? undefined : signingSet.keys.find(byId))
       if (key === undefined) {
         refuse(options.keysOf === undefined
           ? `the envelope's signature ${i + 1} names the key ${signature.keyid}, which the tag's keys.json does not hold`
@@ -510,7 +665,13 @@ async function prepareRelease(core, duties, options, checkout, tag, io) {
   readerAccepts(core, duties, { verified: true, payload: bytes }, payload, runningVersions)
   io.print(`${TOOL}: release 1's reader accepts the payload on ${duties.payloadInputsFor(payload, runningVersions[0]).map((input) => input.os).join(', ')} running ${runningVersions.join(', ')}`)
   io.print(`${TOOL}: the signing key is looked up in ${signingSet.name} (${plural(signingSet.keys.length, 'key')})${options.keysOf === undefined ? '' : ", not the release's own (--keys-of)"}`)
+  // 8. What every Kit is told and checks beside the version (T5.2 review m-4, ruling F5): the values are the rebuild's,
+  // each held to its writer duty; the en summary quoted as JSON, so no character of it acts on the terminal.
+  const pairs = (object) => Object.entries(object).map(([key, value]) => `${key} ${value}`).join(', ')
   io.print(`${TOOL}: version ${payload.version}, channel ${payload.channel}, min_upgrade_from ${payload.min_upgrade_from ?? 'none'}`)
+  io.print(`${TOOL}: requires ${payload.requires === undefined ? 'none' : pairs(payload.requires)}`)
+  io.print(`${TOOL}: engine_min ${pairs(payload.engine_min)}`)
+  io.print(`${TOOL}: summary ${payload.summary === undefined ? 'none' : `codes ${Object.keys(payload.summary).join(', ')}; the en summary: ${JSON.stringify(payload.summary.en)}`}`)
   return { bytes, payload, version: payload.version, signatures, runningVersions, proof: null, signingSet }
 }
 
@@ -518,6 +679,18 @@ async function prepareRelease(core, duties, options, checkout, tag, io) {
 async function prepareKeyProof(core, duties, options, checkout, io) {
   const version = options.keyProof
   if (typeof version !== 'string' || !KEY_PROOF_VERSION.test(version)) refuse(`a key proof's version is 0.0.0-keyproof.<n> (n a number of 1 to 9 digits without a leading zero), never ${JSON.stringify(version)}`)
+  // The candidate's HEAD is a release tag's commit; the key set the keys.json git holds at that tag (ruling F1).
+  const head = commitOf(checkout, 'HEAD', "the candidate's checkout's HEAD")
+  let atHead
+  try {
+    atHead = releaseTagNames(git(checkout, ['for-each-ref', `--points-at=${head}`, '--format=%(refname)', 'refs/tags/'], 16_777_216))
+  } catch (err) {
+    refuse(`the checkout's release tags could not be listed (${codeOf(err)})`)
+  }
+  if (atHead.length === 0) refuse(`the candidate's checkout's HEAD ${head} is the commit of no release tag (v*): a key proof is signed at a release tag's commit`)
+  const tagName = atHead[0]
+  const ownSet = ownTagKeySet(core, checkout, tagName, releaseTags(checkout))
+  io.print(`${TOOL}: HEAD ${ownSet.head} is the commit of the release tag ${tagName}; ${OWN_SET_NAME}, read from git at the tag, holds ${plural(ownSet.keys.length, 'key')}`)
   const { commitDate } = await loadBuildDate(TOOL)
   if (commitDate(join(checkout, 'apps', 'desktop')) === null) refuse(`the candidate's checkout ${checkout} is no clean git checkout of this repository at a commit (record §5.10)`)
   const app = readStrictJson(readRegular(join(checkout, 'apps', 'desktop', 'package.json'), "the candidate's app package file", 1_048_576))
@@ -532,7 +705,7 @@ async function prepareKeyProof(core, duties, options, checkout, io) {
   if (proofDuty !== null) refuse(`the key proof's payload breaks a writer duty: ${proofDuty.duty}: ${proofDuty.message}`)
   readerAnswersSameOrOlder(core, { verified: true, payload: bytes }, candidate)
   io.print(`${TOOL}: key proof ${version} for the candidate ${candidate}: release 1's reader answers UPD-SAME-OR-OLDER on ${SYSTEMS.join(', ')}`)
-  return { bytes, payload: null, version, signatures: [], runningVersions: [candidate], proof: candidate, signingSet: null }
+  return { bytes, payload: null, version, signatures: [], runningVersions: [candidate], proof: candidate, signingSet: { keys: ownSet.keys, name: OWN_SET_NAME } }
 }
 
 // ---- the signer -------------------------------------------------------------------------------------------------------
@@ -570,29 +743,28 @@ export async function signRelease(options, io) {
   const out = resolve(options.out)
   if (existsSync(out)) refuse(`the out file ${out} exists already`)
 
-  // 1, 2. The tag's key set and the key file's form, before any other work.
-  const tag = tagKeySet(core, checkout)
-  io.print(`${TOOL}: the tag's keys.json holds ${plural(tag.keys.length, 'key')}`)
+  // 1. The key file's form and its encryption, before any other work.
   const keyPath = resolve(options.key)
   const pem = readKeyFile(keyPath)
 
-  const prepared = proof ? await prepareKeyProof(core, duties, options, checkout, io) : await prepareRelease(core, duties, options, checkout, tag, io)
+  const prepared = proof ? await prepareKeyProof(core, duties, options, checkout, io) : await prepareRelease(core, duties, options, checkout, io)
 
   // 8. The typed confirmation, before the key is decrypted.
   const typed = await io.confirm(`${TOOL}: type the version ${prepared.version} to sign it: `)
   if (typed !== prepared.version) refuse(`not confirmed: the text typed is not the version ${prepared.version}`)
 
-  // 9. The passphrase and the key.
+  // 9. The passphrase (never an empty one: T5.2 review m-2, ruling F3) and the key.
   const passphrase = await io.passphrase(`${TOOL}: the passphrase of ${keyPath}: `)
   if (!Buffer.isBuffer(passphrase)) throw new TypeError('the passphrase is handed as bytes (a Buffer)')
   let privateKey
   try {
+    if (passphrase.length === 0) refuse('the passphrase is empty: a signing key file is never decrypted without one')
     privateKey = decryptKey(pem, passphrase)
   } finally {
     passphrase.fill(0)
   }
   // The release's own key set, or (release mode, --keys-of) the named older tag's: the lookup, the keyid, the read-back.
-  const signingSet = prepared.signingSet ?? { keys: tag.keys, name: OWN_SET_NAME }
+  const signingSet = prepared.signingSet
   const { entry, index } = findKey(signingSet, privateKey)
   if (prepared.signatures.some((signature) => signature.keyid === entry.id)) refuse(`the envelope already carries a signature of key ${entry.id}`)
 
@@ -628,37 +800,43 @@ export async function signRelease(options, io) {
 const TERMINAL_MAX_BYTES = 1024
 
 /**
- * One line typed at a terminal, as bytes: `input` in raw mode, so nothing is echoed unless `echo` (the confirmation);
- * Enter ends it, Backspace removes the last character, an escape sequence (an arrow key) is dropped, another control
- * character is ignored, Ctrl-C or Ctrl-D cancels. `what` names the line in a refusal. A stream that is no terminal is
- * refused before anything is read. The read text is copied out and the working buffer zeroed.
+ * The terminal the CLI reads its two answers from, opened when the program starts (T5.2 review m-3, ruling F4): `input`
+ * is set to raw mode at once, so nothing typed is echoed before or between the prompts, and is read from then on; what
+ * arrives while no prompt waits (typed ahead while the checks run, or after a line's end) is discarded, Ctrl-C and
+ * Ctrl-D included. `read(prompt, { echo, what })` prints the prompt and reads one line as bytes: Enter ends it, Backspace
+ * removes the last character, an escape sequence (an arrow key) is dropped, another control character is ignored,
+ * Ctrl-C or Ctrl-D cancels; the typed text is echoed only with `echo` (the confirmation); `what` names the line in a
+ * refusal. Every chunk received is zeroed once read, and the working buffer once a line is copied out (the copy is the
+ * caller's to zero). `close()` ends the raw mode and the reading. A stream that is no terminal is never read: each `read`
+ * refuses.
  */
-export function readFromTerminal(input, output, prompt, { echo, what }) {
-  return new Promise((resolveRead, rejectRead) => {
-    if (input?.isTTY !== true || typeof input.setRawMode !== 'function') {
-      rejectRead(new SignRefusal(`${what} is read from a terminal only (standard input is no terminal)`))
-      return
-    }
-    const buffer = Buffer.alloc(TERMINAL_MAX_BYTES)
-    let length = 0
-    let escape = 0 // 1: after ESC; 2: inside a CSI or SS3 sequence
-    let done = false
-    const finish = (error) => {
-      done = true
-      input.removeListener('data', onData)
-      input.removeListener('end', onEnd)
-      input.setRawMode(false)
-      input.pause()
-      output.write('\n')
-      const typed = error === null ? Buffer.from(buffer.subarray(0, length)) : null
-      buffer.fill(0)
-      if (error === null) resolveRead(typed)
-      else rejectRead(error)
-    }
-    const onEnd = () => finish(new SignRefusal(`${what} was not typed (the terminal's input ended)`))
-    const onData = (chunk) => {
-      for (const b of typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk) {
-        if (done) return
+export function openTerminal(input, output) {
+  if (input?.isTTY !== true || typeof input.setRawMode !== 'function') {
+    return Object.freeze({
+      read: (_prompt, { what }) => Promise.reject(new SignRefusal(`${what} is read from a terminal only (standard input is no terminal)`)),
+      close: () => {}
+    })
+  }
+  const buffer = Buffer.alloc(TERMINAL_MAX_BYTES)
+  let length = 0
+  let escape = 0 // 1: after ESC; 2: inside a CSI or SS3 sequence
+  let pending = null // the prompt that waits: { echo, what, resolve, reject }
+  let ended = false
+  let closed = false
+  const finish = (error) => {
+    const line = pending
+    pending = null
+    output.write('\n')
+    const typed = error === null ? Buffer.from(buffer.subarray(0, length)) : null
+    buffer.fill(0)
+    length = 0
+    if (error === null) line.resolve(typed)
+    else line.reject(error)
+  }
+  const onData = (chunk) => {
+    const bytes = typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk
+    try {
+      for (const b of bytes) {
         if (escape === 1) {
           escape = b === 0x5b || b === 0x4f ? 2 : 0
           continue
@@ -667,39 +845,85 @@ export function readFromTerminal(input, output, prompt, { echo, what }) {
           if (b >= 0x40 && b <= 0x7e) escape = 0
           continue
         }
-        if (b === 0x0d || b === 0x0a) finish(null)
-        else if (b === 0x03 || b === 0x04) finish(new SignRefusal(`${what} was cancelled at the terminal`))
-        else if (b === 0x1b) escape = 1
+        if (b === 0x1b) escape = 1
+        else if (pending === null) continue // no prompt waits: discarded
+        else if (b === 0x0d || b === 0x0a) finish(null)
+        else if (b === 0x03 || b === 0x04) finish(new SignRefusal(`${pending.what} was cancelled at the terminal`))
         else if (b === 0x08 || b === 0x7f) {
           if (length === 0) continue
           do length--
           while (length > 0 && (buffer[length] & 0xc0) === 0x80)
           buffer.fill(0, length)
-          if (echo) output.write('\b \b')
+          if (pending.echo) output.write('\b \b')
         } else if (b >= 0x20) {
-          if (length === TERMINAL_MAX_BYTES) finish(new SignRefusal(`${what} is longer than ${TERMINAL_MAX_BYTES} bytes`))
+          if (length === TERMINAL_MAX_BYTES) finish(new SignRefusal(`${pending.what} is longer than ${TERMINAL_MAX_BYTES} bytes`))
           else {
             buffer[length++] = b
-            if (echo) output.write(Buffer.from([b]))
+            if (pending.echo) output.write(Buffer.from([b]))
           }
         }
       }
+    } finally {
+      bytes.fill(0)
     }
-    output.write(prompt)
-    input.setRawMode(true)
-    input.on('data', onData)
-    input.once('end', onEnd)
-    input.resume()
+  }
+  const onEnd = () => {
+    ended = true
+    if (pending !== null) finish(new SignRefusal(`${pending.what} was not typed (the terminal's input ended)`))
+  }
+  input.setRawMode(true)
+  input.on('data', onData)
+  input.once('end', onEnd)
+  input.resume()
+  return Object.freeze({
+    read: (prompt, { echo, what }) =>
+      new Promise((resolveRead, rejectRead) => {
+        if (closed || pending !== null) {
+          rejectRead(new TypeError('the terminal is closed, or a line is being read'))
+          return
+        }
+        if (ended) {
+          rejectRead(new SignRefusal(`${what} was not typed (the terminal's input ended)`))
+          return
+        }
+        pending = { echo, what, resolve: resolveRead, reject: rejectRead }
+        output.write(prompt)
+      }),
+    close: () => {
+      if (closed) return
+      closed = true
+      input.removeListener('data', onData)
+      input.removeListener('end', onEnd)
+      input.setRawMode(false)
+      input.pause()
+      buffer.fill(0)
+      if (pending !== null) finish(new SignRefusal(`${pending.what} was not typed (the terminal was closed)`))
+    }
   })
 }
 
-/** The CLI's io: lines on stdout; the prompts on stderr; the confirmation echoed, the passphrase not, both from stdin's terminal. */
-function terminalIo() {
+/** The CLI's io over `terminal`: lines on stdout; the prompts on stderr; the confirmation echoed, the passphrase not. */
+function terminalIo(terminal) {
   return {
     print: (line) => void process.stdout.write(`${line}\n`),
-    confirm: async (prompt) => (await readFromTerminal(process.stdin, process.stderr, prompt, { echo: true, what: 'the confirmation' })).toString('utf8'),
-    passphrase: (prompt) => readFromTerminal(process.stdin, process.stderr, prompt, { echo: false, what: 'the passphrase' })
+    confirm: async (prompt) => {
+      const typed = await terminal.read(prompt, { echo: true, what: 'the confirmation' })
+      const text = typed.toString('utf8')
+      typed.fill(0)
+      return text
+    },
+    passphrase: (prompt) => terminal.read(prompt, { echo: false, what: 'the passphrase' })
   }
+}
+
+/** Why the CLI refuses to run with Node's start options (T5.2 review m-5, ruling F6), or null. */
+function startOptionsRefusal() {
+  const nodeOptions = process.env.NODE_OPTIONS
+  if (typeof nodeOptions === 'string' && nodeOptions !== '') return 'NODE_OPTIONS is set: run the signer with NODE_OPTIONS unset, so no start option changes its code'
+  if (process.execArgv.some((option) => !ALLOWED_NODE_OPTIONS.includes(option))) {
+    return `node was started with an option other than ${ALLOWED_NODE_OPTIONS.join(' and ')}: start it without, so no start option changes its code`
+  }
+  return null
 }
 
 // ---- the command line -------------------------------------------------------------------------------------------------
@@ -739,19 +963,28 @@ function parseArgs(argv) {
 }
 
 async function main(argv) {
+  const startRefusal = startOptionsRefusal()
+  if (startRefusal !== null) {
+    console.error(`${TOOL}: ${startRefusal}; nothing written`)
+    return 1
+  }
   const args = parseArgs(argv)
   if (args === null) {
     console.error(USAGE)
     return 2
   }
+  // The terminal in raw mode from here to the end: nothing typed before a prompt is echoed or taken (ruling F4).
+  const terminal = openTerminal(process.stdin, process.stderr)
   try {
-    await signRelease(args, terminalIo())
+    await signRelease(args, terminalIo(terminal))
     return 0
   } catch (err) {
     if (err instanceof TrustCoreError) console.error(err.message)
     else if (err instanceof SignRefusal) console.error(`${TOOL}: ${err.message}; nothing written`)
     else console.error(`${TOOL}: failed (${codeOf(err)}); nothing written`)
     return 1
+  } finally {
+    terminal.close()
   }
 }
 

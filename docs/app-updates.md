@@ -201,7 +201,9 @@ version that still embeds the key trusts it again, §6.10, §11.3); offline cust
 ### 2.2 Custody and the runbook
 
 - Each private key is a password-protected key file on separate offline media with sealed backups,
-  held by the owner; never on GitHub, never in CI (K1).
+  held by the owner; never on GitHub, never in CI (K1). The signer takes it only as an encrypted
+  PKCS#8 PEM (PBES2 with AES-256 and PBKDF2 of at least 2,048 iterations, Node's own default) and
+  never with an empty password; the key ceremony may choose a higher count (T5.2 review, m-2).
 - The succession key's sealed file is held by a second custodian (a notary, a bank box or counsel); its
   password is kept elsewhere and named in the succession file, so nobody but the owner signs alone.
 - The rotation and compromise runbook is written before the ceremony (K3). It says when the
@@ -4172,7 +4174,11 @@ its patch numbers belong to its fix line (§9.6); the next release from `master`
    kept out of the signed payload). The release is a **draft**, flagged pre-release.
 2. The owner smoke-tests the draft's artifacts, then runs the signing tool **offline** ("sign what you
    tested"): it rebuilds the payload from the smoke-tested files plus the tag checkout and signs only if
-   it is byte-identical to CI's; it checks the engine entries against `runtime-sources.yaml` at the tag;
+   it is byte-identical to CI's; the tag checkout is a git checkout whose HEAD is the release tag's
+   commit (`refs/tags/v<version>`), else it refuses, and the release's key set is that tag's own
+   `keys.json`, read from git at the tag, never the working tree (`--keys-of <tag>` names another
+   release tag whose set holds the key, the custody case of §2.2; `check-draft` stays the authority that
+   every supported tag verifies a signature) (T5.2 review, M-1); it checks the engine entries against `runtime-sources.yaml` at the tag;
    it refuses a payload in which `requires` is present and no object, or a `win32`, `darwin` or `linux`
    value breaks the floor grammar of §2.4 (its digit and length bounds included), which every
    release-1 Kit would refuse on every system (§2.4; the pre-publish check refuses it too; T4.0's

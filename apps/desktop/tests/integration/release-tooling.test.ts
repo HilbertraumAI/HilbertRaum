@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto'
+import { createCipheriv, generateKeyPairSync, pbkdf2Sync, randomBytes, sign, type KeyObject } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import * as fsp from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -109,6 +109,13 @@ function emptyGitConfig(): string {
 function gitEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, GIT_CONFIG_GLOBAL: emptyGitConfig(), GIT_CONFIG_NOSYSTEM: '1' }
   for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) delete env[name]
+  return env
+}
+/** A sign-release child's environment: gitEnv()'s without NODE_OPTIONS, under which the signer refuses to run (T5.2
+ *  ruling F6; a contributor's shell may hold one, scripts/setup-dev.ps1 sets --use-system-ca). */
+function signerEnv(): NodeJS.ProcessEnv {
+  const env = gitEnv()
+  delete env.NODE_OPTIONS
   return env
 }
 function gitIn(cwd: string, args: string[], committed = COMMITTED): string {
@@ -767,11 +774,16 @@ interface TerminalLike extends EventEmitter {
   resume(): unknown
   pause(): unknown
 }
+/** The CLI's terminal, opened when the program starts (T5.2 ruling F4). */
+interface TerminalSession {
+  read(prompt: string, options: { echo: boolean; what: string }): Promise<Buffer>
+  close(): void
+}
 interface SignReleaseModule {
   signRelease(options: SignOptions, io: SignIo): Promise<SignResult>
   SignRefusal: new (message: string) => Error
   envelopeBytes(core: unknown, payload: Uint8Array, signatures: readonly SignatureEntry[]): Buffer
-  readFromTerminal(input: TerminalLike, output: { write(chunk: string | Uint8Array): unknown }, prompt: string, options: { echo: boolean; what: string }): Promise<Buffer>
+  openTerminal(input: TerminalLike, output: { write(chunk: string | Uint8Array): unknown }): TerminalSession
 }
 const signTool = await load<SignReleaseModule>('sign-release.mjs')
 const SIGN_RELEASE = join(RELEASE, 'sign-release.mjs')
@@ -784,8 +796,37 @@ const PASSPHRASE = `prüf-${randomBytes(12).toString('hex')}`
 /** The tag's key set as release 1's reader holds it (parseKeySet over the throw-away keys.json's value). */
 const tagKeys = (): ReturnType<typeof keySet> => keySet(TEST_KEYS.map((k) => k.spki.toString('base64')))
 
-const encryptedPem = (privateKey: KeyObject, passphrase = PASSPHRASE): string =>
-  String(privateKey.export({ type: 'pkcs8', format: 'pem', cipher: 'aes-256-cbc', passphrase }))
+const encryptedPem = (privateKey: KeyObject, passphrase = PASSPHRASE, cipher = 'aes-256-cbc'): string =>
+  String(privateKey.export({ type: 'pkcs8', format: 'pem', cipher, passphrase }))
+/** The PEM label of an encrypted PKCS#8 key, joined at run time (this file's text holds no armor line). */
+const ENCRYPTED_LABEL = ['ENCRYPTED', 'PRIVATE KEY'].join(' ')
+/**
+ * `privateKey` as an encrypted PKCS#8 PEM built here by hand from RFC 5958 and RFC 8018 (PBES2: PBKDF2 with HMAC-SHA256
+ * at `iterations`, AES-256-CBC), for the counts Node's own export does not write (it always writes 2,048; T5.2 ruling F3).
+ * The unencrypted DER stays in memory.
+ */
+function pbes2Pem(privateKey: KeyObject, iterations: number, passphrase = PASSPHRASE): string {
+  const tlv = (tag: number, ...parts: Buffer[]): Buffer => {
+    const body = Buffer.concat(parts)
+    const n = body.length
+    return Buffer.concat([Buffer.from([tag, ...(n < 0x80 ? [n] : n < 0x100 ? [0x81, n] : [0x82, n >> 8, n & 0xff])]), body])
+  }
+  const oid = (hex: string): Buffer => tlv(0x06, Buffer.from(hex, 'hex'))
+  const integer = (value: number): Buffer => {
+    const hex = value.toString(16)
+    const bytes = Buffer.from(hex.length % 2 === 1 ? `0${hex}` : hex, 'hex')
+    return tlv(0x02, bytes[0] >= 0x80 ? Buffer.concat([Buffer.from([0]), bytes]) : bytes)
+  }
+  const salt = randomBytes(16)
+  const iv = randomBytes(16)
+  const cipher = createCipheriv('aes-256-cbc', pbkdf2Sync(passphrase, salt, iterations, 32, 'sha256'), iv)
+  const encrypted = Buffer.concat([cipher.update(privateKey.export({ type: 'pkcs8', format: 'der' })), cipher.final()])
+  // 1.2.840.113549.1.5.12 PBKDF2 (salt, iterations, HMAC-SHA256 1.2.840.113549.2.9), 1.2.840.113549.1.5.13 PBES2,
+  // 2.16.840.1.101.3.4.1.42 AES-256-CBC (its IV).
+  const kdf = tlv(0x30, oid('2a864886f70d01050c'), tlv(0x30, tlv(0x04, salt), integer(iterations), tlv(0x30, oid('2a864886f70d0209'), Buffer.from([0x05, 0x00]))))
+  const der = tlv(0x30, tlv(0x30, oid('2a864886f70d01050d'), tlv(0x30, kdf, tlv(0x30, oid('60864801650304012a'), tlv(0x04, iv)))), tlv(0x04, encrypted))
+  return `-----BEGIN ${ENCRYPTED_LABEL}-----\n${der.toString('base64').replace(/.{1,64}/g, '$&\n')}-----END ${ENCRYPTED_LABEL}-----\n`
+}
 interface KeyFile {
   readonly dir: string
   readonly path: string
@@ -809,9 +850,12 @@ interface SignScenario extends Scenario {
   /** The envelope the signer is to write. */
   readonly envelope: string
 }
-/** A tag checkout whose keys.json holds TEST_KEYS (unless `options.keys` says otherwise), and CI's payload `ci`. */
+/**
+ * A tag checkout whose keys.json holds TEST_KEYS (unless `options.keys` says otherwise), its HEAD the commit of the
+ * release's own tag v<version> (beside `options.tags`; T5.2 ruling F1), and CI's payload `ci`.
+ */
 function signScenario(label: string, options: ScenarioOptions = {}, ci: Buffer = goldenBytes()): SignScenario {
-  const s = scenario(label, { keys: TEST_KEYS.map((k) => k.spki), ...options })
+  const s = scenario(label, { keys: TEST_KEYS.map((k) => k.spki), ...options, tags: [...(options.tags ?? []), `v${options.version ?? '1.2.0'}`] })
   const path = join(s.root, 'ci-payload.json')
   writeFileSync(path, ci)
   return { ...s, ci: path, envelope: join(s.root, 'hilbertraum-release.dsse.json') }
@@ -852,8 +896,11 @@ interface SignRun {
   /** The printed lines and `(confirm)` / `(passphrase)` where the owner was asked, in their order. */
   readonly events: string[]
 }
-/** One run of the API with the owner's answers (the typed text, the passphrase), git without this box's settings. */
-async function runSigner(options: SignOptions, answers: { typed?: string; passphrase?: string } = {}): Promise<SignRun> {
+/**
+ * One run of the API with the owner's answers (the typed text, the passphrase), git without this box's settings;
+ * `beforePassphrase` runs when the passphrase is asked (a row that changes the world between the checks and the write).
+ */
+async function runSigner(options: SignOptions, answers: { typed?: string; passphrase?: string; beforePassphrase?: () => void } = {}): Promise<SignRun> {
   const lines: string[] = []
   const prompts: string[] = []
   const asked = { confirm: 0, passphrase: 0 }
@@ -874,6 +921,7 @@ async function runSigner(options: SignOptions, answers: { typed?: string; passph
       asked.passphrase++
       prompts.push(prompt)
       events.push('(passphrase)')
+      answers.beforePassphrase?.()
       const bytes = Buffer.from(answers.passphrase ?? PASSPHRASE, 'utf8')
       handed.push(bytes)
       return bytes
@@ -966,7 +1014,8 @@ describeTools('sign-release signs only the payload rebuilt from the tested files
     ['holds no key (an empty key set)', Buffer.from(`${JSON.stringify({ key_set: MARKER }, null, 2)}\n`), /^the tag's keys\.json .+ holds no key \(an empty key set\): the key ceremony comes first$/],
     ['starts with a byte-order mark', Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(keysJsonText(TEST_KEYS.map((k) => k.spki)))]), /^the tag's keys\.json .+ does not read \(not-json-object\)$/],
     ['holds a weak key', Buffer.from(keysJsonText([Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), Buffer.alloc(32)])])), /^the tag's keys\.json .+ does not read \(weak-key\)$/],
-    ['is missing', undefined, /^the tag's keys\.json .+ cannot be read \(ENOENT\)$/]
+    // Read from git at the tag (T5.2 ruling F1): a path the tag's tree does not hold is git's refusal.
+    ['is missing', undefined, /^the tag's keys\.json .+ cannot be read from the checkout \(git exit 128\)$/]
   ] as Array<[string, Buffer | undefined, RegExp]>)('refuses a tag whose keys.json %s, before anything is asked (record §2.7 "The file readers")', async (_label, keysJson, why) => {
     const s = signScenario('sign-keyset', { keys: keysJson })
     const run = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => runSigner(releaseOptions(s, key)))
@@ -976,6 +1025,15 @@ describeTools('sign-release signs only the payload rebuilt from the tested files
   it.each([
     ['an unencrypted PKCS#8 PEM, refused before anything is asked', () => String(TEST_KEYS[0].privateKey.export({ type: 'pkcs8', format: 'pem' })), {}, /^the key file .+ is no encrypted PKCS#8 PEM/, { confirm: 0, passphrase: 0 }],
     ['a file that is no PEM at all', () => 'not a key\n', {}, /^the key file .+ is no encrypted PKCS#8 PEM/, { confirm: 0, passphrase: 0 }],
+    // T5.2 review R16: text after the END line is no PEM of the form.
+    ['an encrypted PEM with text after its END line, refused before anything is asked', () => `${encryptedPem(TEST_KEYS[0].privateKey)}more text\n`, {}, /^the key file .+ is no encrypted PKCS#8 PEM/, { confirm: 0, passphrase: 0 }],
+    // T5.2 review m-2, ruling F3 (record §2.2): PBES2 with AES-256 and PBKDF2 of at least 2,048 iterations, read from the
+    // file before anything is asked; never an empty passphrase.
+    ['a key file whose PBKDF2 runs 1 iteration (built by hand, AES-256-CBC)', () => pbes2Pem(TEST_KEYS[0].privateKey, 1), {}, /^the key file .+ is not encrypted as a signing key file must be \(PBES2, PBKDF2 of at least 2048 iterations, AES-256\): PBKDF2 runs 1 iteration$/, { confirm: 0, passphrase: 0 }],
+    ['a key file whose PBKDF2 runs 2,047 iterations (built by hand, AES-256-CBC)', () => pbes2Pem(TEST_KEYS[0].privateKey, 2047), {}, /: PBKDF2 runs 2047 iterations$/, { confirm: 0, passphrase: 0 }],
+    ['a key file encrypted with AES-128-CBC (Node’s own export)', () => encryptedPem(TEST_KEYS[0].privateKey, PASSPHRASE, 'aes-128-cbc'), {}, /^the key file .+ is not encrypted as a signing key file must be .*: its cipher is 2\.16\.840\.1\.101\.3\.4\.1\.2, not AES-256 \(CBC or GCM\)$/, { confirm: 0, passphrase: 0 }],
+    ['a key file encrypted with DES-EDE3-CBC (Node’s own export)', () => encryptedPem(TEST_KEYS[0].privateKey, PASSPHRASE, 'des-ede3-cbc'), {}, /: its cipher is 1\.2\.840\.113549\.3\.7, not AES-256 \(CBC or GCM\)$/, { confirm: 0, passphrase: 0 }],
+    ['an empty passphrase, before the key is decrypted (a key file encrypted under it)', () => encryptedPem(TEST_KEYS[0].privateKey, ''), { passphrase: '' }, /^the passphrase is empty: a signing key file is never decrypted without one$/, { confirm: 1, passphrase: 1 }],
     ['a passphrase that does not decrypt it', () => encryptedPem(TEST_KEYS[0].privateKey), { passphrase: 'not the passphrase' }, /^the key file does not decrypt with the passphrase given \(ERR_[A-Z0-9_]+\)$/, { confirm: 1, passphrase: 1 }],
     [
       'an encrypted key that is no Ed25519 key (P-256)',
@@ -990,6 +1048,42 @@ describeTools('sign-release signs only the payload rebuilt from the tested files
     expectRefused(run, s.envelope, why, asked)
     expect(run.refusal).not.toContain(PASSPHRASE)
     expect(run.refusal).not.toContain('not the passphrase')
+  })
+
+  it('signs with a key file at the floor: PBKDF2 of exactly 2,048 iterations built by hand as the rows above, and Node’s own export (T5.2 ruling F3)', async () => {
+    for (const [label, pem] of [
+      ['by hand', pbes2Pem(TEST_KEYS[0].privateKey, 2048)],
+      ['Node’s export', encryptedPem(TEST_KEYS[0].privateKey)]
+    ]) {
+      const s = withCi(shared(), goldenBytes())
+      const run = await withKey(pem, (key) => runSigner(releaseOptions(s, key)))
+      expect(run.refusal, label).toBeNull()
+      expect(envelope.verifyEnvelope(readFileSync(s.envelope), tagKeys(), '1.0.0').verified, label).toBe(true)
+    }
+  })
+
+  it.each([
+    ['the golden payload', () => withCi(shared(), goldenBytes()), ['sign-release: requires win32 10.0.19045, darwin 13.0, linux 2.31', 'sign-release: engine_min llama_cpp b12110, whisper_cpp v1.8.6, kiwix_tools 3.8.1', 'sign-release: summary codes en, de; the en summary: "A test update. It installs nothing."']],
+    [
+      'a payload without requires and summary',
+      () => {
+        const inputs = goldenInputs()
+        delete inputs.requires
+        delete inputs.summary
+        const made = signScenario('sign-display-bare', { inputs })
+        return withCi(made, written(made))
+      },
+      ['sign-release: requires none', 'sign-release: engine_min llama_cpp b12110, whisper_cpp v1.8.6, kiwix_tools 3.8.1', 'sign-release: summary none']
+    ]
+  ] as Array<[string, () => SignScenario, string[]]>)('prints requires, engine_min, the en summary and the summary codes before the typed confirmation: %s (T5.2 review m-4; ruling F5)', async (_label, make, shown) => {
+    const s = make()
+    const run = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => runSigner(releaseOptions(s, key)))
+    expect(run.refusal).toBeNull()
+    const confirm = run.events.indexOf('(confirm)')
+    for (const line of shown) {
+      expect(run.events.indexOf(line), line).toBeGreaterThanOrEqual(0)
+      expect(run.events.indexOf(line), line).toBeLessThan(confirm)
+    }
   })
 
   it.each(['', '1.2', '1.2.0 ', ' 1.2.0', 'v1.2.0', 'yes'])('waits for the typed version: %j is no confirmation, and the passphrase is never asked', async (typed) => {
@@ -1051,6 +1145,7 @@ describeTools('sign-release signs only the payload rebuilt from the tested files
       const rootName = LAUNCHERS.find(([fixture]) => fixture === name)![1]
       flip(join(s.checkout, 'launchers', rootName))
       s.git('commit', '-q', '-am', 'a start file changed after CI built')
+      s.git('tag', '-f', 'v1.2.0') // the release's tag names that commit (T5.2 ruling F1: HEAD is the tag's commit)
     } else {
       // The smoke-tested copies, one of them not the file CI hashed.
       const dir = join(s.root, `tested-${from}`)
@@ -1161,15 +1256,162 @@ describeTools('sign-release signs only the payload rebuilt from the tested files
     expect(run.lines).toContain("sign-release: release 1's reader accepts the payload on win32, darwin, linux running 1.0.0, 1.1.0")
   })
 
-  it('refuses a release payload whose version is a key proof’s: that version is signed in the key-proof mode only (record §2.8)', async () => {
+  // 0.0.0-KEYPROOF.1: the refusal folds A-Z first (T5.2 review R12).
+  it.each(['0.0.0-keyproof.1', '0.0.0-KEYPROOF.1'])('refuses a release payload whose version is a key proof’s (%s): that version is signed in the key-proof mode only (record §2.8)', async (version) => {
     const inputs = goldenInputs()
     delete inputs.min_upgrade_from
-    const made = scenario('sign-keyproof-version', { version: '0.0.0-keyproof.1', inputs, keys: TEST_KEYS.map((k) => k.spki) })
+    const made = scenario('sign-keyproof-version', { version, inputs, keys: TEST_KEYS.map((k) => k.spki) })
     const ci = written(made)
     const s: SignScenario = { ...made, ci: made.out, envelope: join(made.root, 'envelope.dsse.json') }
     const run = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => runSigner(releaseOptions(s, key)))
     expect(ci.length).toBeGreaterThan(0)
-    expectRefused(run, s.envelope, "the version 0.0.0-keyproof.1 is a key proof's: it is signed in the key-proof mode (--key-proof) only")
+    expectRefused(run, s.envelope, `the version ${version} is a key proof's: it is signed in the key-proof mode (--key-proof) only`)
+  })
+})
+
+// ---- the release's own tag: HEAD its commit, its keys.json read from git at it (T5.2 review M-1; ruling F1; record
+// §9.3 step 2), git's environment and replace refs (review R10, R20), and the files the signer reads and writes (R01-R04)
+
+/** A new commit after HEAD whose keys.json holds `spkis`, with the same committer second (the payload does not hold
+ *  keys.json, so the rebuild stays CI's); its id. */
+function commitKeys(s: Scenario, spkis: readonly Buffer[], message: string): string {
+  writeFileSync(join(s.checkout, ...KEYS_JSON_PATH), keysJsonText(spkis))
+  s.git('commit', '-q', '-am', message)
+  return s.git('rev-parse', 'HEAD').trim()
+}
+
+/** Whether this box lets a test make a symbolic link to a file (Windows without that privilege answers EPERM). */
+const fileLinks = ((): boolean => {
+  const dir = tempRoot('release-tooling-links')
+  try {
+    writeFileSync(join(dir, 'target'), '')
+    symlinkSync(join(dir, 'target'), join(dir, 'link'), 'file')
+    return true
+  } catch {
+    return false
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})()
+
+describeTools('sign-release signs at the release tag’s commit, under the key set git holds at that tag (T5.2 review M-1; ruling F1)', () => {
+  it('refuses a checkout whose HEAD is not the commit of the release’s tag v<version>: a commit after the tag with the same committer second, and no tag at all', async () => {
+    const s = signScenario('sign-head-after-tag')
+    const tagged = s.git('rev-parse', 'HEAD').trim()
+    const head = commitKeys(s, [OUTSIDE_KEY.spki], 'another key set, the same committer second')
+    expect(s.git('log', '-1', '--format=%cI', head)).toBe(s.git('log', '-1', '--format=%cI', tagged))
+    for (const pair of [OUTSIDE_KEY, TEST_KEYS[0]]) {
+      const one = withCi(s, goldenBytes())
+      const run = await withKey(encryptedPem(pair.privateKey), (key) => runSigner(releaseOptions(one, key)))
+      expectRefused(run, one.envelope, `the checkout's HEAD ${head} is not the commit ${tagged} of the release's tag v1.2.0: check out the tag`)
+    }
+    s.git('tag', '-d', 'v1.2.0')
+    const untagged = withCi(s, goldenBytes())
+    const run = await withKey(encryptedPem(OUTSIDE_KEY.privateKey), (key) => runSigner(releaseOptions(untagged, key)))
+    expectRefused(run, untagged.envelope, "the checkout holds no release tag v1.2.0: sign in a clone of the release's tag")
+  })
+
+  it.each(['--skip-worktree', '--assume-unchanged'])('reads the key set from git at the tag, never the working tree: a keys.json changed under %s, which git status does not show, gives its key nothing to sign', async (bit) => {
+    const s = signScenario('sign-hidden-keys')
+    s.git('update-index', bit, KEYS_JSON_PATH.join('/'))
+    writeFileSync(join(s.checkout, ...KEYS_JSON_PATH), keysJsonText([OUTSIDE_KEY.spki]))
+    expect(s.git('status', '--porcelain', '--untracked-files=no')).toBe('')
+    const outside = withCi(s, goldenBytes())
+    const refusedRun = await withKey(encryptedPem(OUTSIDE_KEY.privateKey), (key) => runSigner(releaseOptions(outside, key)))
+    expectRefused(refusedRun, outside.envelope, `the key's public half ${OUTSIDE_KEY.spki.toString('base64')} is not in the tag's keys.json (3 keys): it signs nothing for this release`, { confirm: 1, passphrase: 1 })
+    const own = withCi(s, goldenBytes())
+    const run = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => runSigner(releaseOptions(own, key)))
+    expect(run.refusal).toBeNull()
+    expect(envelope.verifyEnvelope(readFileSync(own.envelope), tagKeys(), '1.0.0').verified).toBe(true)
+  })
+
+  it('runs git without the caller’s GIT_DIR, GIT_WORK_TREE and GIT_INDEX_FILE: another repository named there never answers (T5.2 review R10)', async () => {
+    const other = signScenario('sign-git-env-other', { keys: [OUTSIDE_KEY.spki] })
+    const s = signScenario('sign-git-env')
+    try {
+      vi.stubEnv('GIT_DIR', join(other.checkout, '.git'))
+      vi.stubEnv('GIT_WORK_TREE', other.checkout)
+      vi.stubEnv('GIT_INDEX_FILE', join(other.checkout, '.git', 'index'))
+      const run = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => runSigner(releaseOptions(s, key)))
+      expect(run.refusal).toBeNull()
+      expect(envelope.verifyEnvelope(readFileSync(s.envelope), tagKeys(), '1.0.0').verified).toBe(true)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('reads the key set with git’s --no-replace-objects: a replace ref in the clone never changes it (T5.2 review R20)', async () => {
+    const s = signScenario('sign-replace')
+    const tagged = s.git('rev-parse', 'HEAD').trim()
+    s.git('checkout', '-q', '-b', 'replacement')
+    const replacement = commitKeys(s, [OUTSIDE_KEY.spki], 'a replacement with another key set')
+    s.git('checkout', '-q', '-')
+    s.git('replace', tagged, replacement)
+    // Without --no-replace-objects git reads the replacement's keys.json at the tag.
+    expect(s.git('cat-file', 'blob', `refs/tags/v1.2.0^{commit}:${KEYS_JSON_PATH.join('/')}`)).toBe(keysJsonText([OUTSIDE_KEY.spki]))
+    const outside = withCi(s, goldenBytes())
+    const refusedRun = await withKey(encryptedPem(OUTSIDE_KEY.privateKey), (key) => runSigner(releaseOptions(outside, key)))
+    expectRefused(refusedRun, outside.envelope, `the key's public half ${OUTSIDE_KEY.spki.toString('base64')} is not in the tag's keys.json (3 keys): it signs nothing for this release`, { confirm: 1, passphrase: 1 })
+    const own = withCi(s, goldenBytes())
+    const run = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => runSigner(releaseOptions(own, key)))
+    expect(run.refusal).toBeNull()
+  })
+
+  it('refuses an out file that exists: before anything is asked, and at the write itself, never writing over it (T5.2 review R01, R02)', async () => {
+    const before = withCi(shared(), goldenBytes())
+    writeFileSync(before.envelope, 'an older file\n')
+    const early = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => runSigner(releaseOptions(before, key)))
+    expect(early.result).toBeNull()
+    expect(early.refusal).toBe(`the out file ${before.envelope} exists already`)
+    expect(early.asked).toEqual({ confirm: 0, passphrase: 0 })
+    expect(readFileSync(before.envelope, 'utf8')).toBe('an older file\n')
+    // A file that appears at the out path while the owner types, after the first check: the write is a new file's (`wx`).
+    const during = withCi(shared(), goldenBytes())
+    const late = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) =>
+      runSigner(releaseOptions(during, key), { beforePassphrase: () => writeFileSync(during.envelope, 'written meanwhile\n') })
+    )
+    expect(late.result).toBeNull()
+    expect(late.refusal).toBe(`the out file ${during.envelope} exists already`)
+    expect(late.asked).toEqual({ confirm: 1, passphrase: 1 })
+    expect(readFileSync(during.envelope, 'utf8')).toBe('written meanwhile\n')
+  })
+
+  it.each([
+    ['the key file', 'key'],
+    ["CI's payload", 'payload'],
+    ['the envelope', 'addTo']
+  ] as Array<[string, 'key' | 'payload' | 'addTo']>)('refuses a folder as %s: it reads regular files only (T5.2 review R03)', async (what, option) => {
+    const s = withCi(shared(), goldenBytes())
+    const folder = join(s.root, `folder-${randomBytes(6).toString('hex')}`)
+    mkdirSync(folder)
+    const run = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => runSigner(releaseOptions(s, key, { [option]: folder })))
+    expectRefused(run, s.envelope, `${what} ${folder} is not a regular file`)
+  })
+
+  // Runs where the box lets a test make a file link: macOS, Linux and a Windows runner with the privilege (CI's).
+  it.skipIf(!fileLinks)('refuses a symbolic link as the key file or CI’s payload, even to a regular file of the right bytes (T5.2 review R03)', async () => {
+    const s = withCi(shared(), goldenBytes())
+    await withKey(encryptedPem(TEST_KEYS[0].privateKey), async (key) => {
+      const keyLink = join(key.dir, 'link.pem')
+      symlinkSync(key.path, keyLink, 'file')
+      expectRefused(await runSigner(releaseOptions(s, key, { key: keyLink })), s.envelope, `the key file ${keyLink} is not a regular file`)
+      const ciLink = join(s.root, `ci-link-${randomBytes(6).toString('hex')}.json`)
+      symlinkSync(s.ci, ciLink, 'file')
+      expectRefused(await runSigner(releaseOptions(s, key, { payload: ciLink })), s.envelope, `CI's payload ${ciLink} is not a regular file`)
+    })
+  })
+
+  it.each([
+    ['a key file of 16,385 bytes', 'key', 16_385, (path: string) => `the key file ${path} is larger than 16384 bytes`],
+    ['a key file of 16,384 bytes (read, then no PEM)', 'key', 16_384, (path: string) => `the key file ${path} is no encrypted PKCS#8 PEM (-----BEGIN ${ENCRYPTED_LABEL}-----): an unencrypted key is never used`],
+    ['CI’s payload of 4,194,305 bytes', 'payload', 4_194_305, (path: string) => `CI's payload ${path} is larger than 4194304 bytes`],
+    ['an envelope of 4,194,305 bytes', 'addTo', 4_194_305, (path: string) => `the envelope ${path} is larger than 4194304 bytes`]
+  ] as Array<[string, 'key' | 'payload' | 'addTo', number, (path: string) => string]>)('caps what it reads: refuses %s before reading more (T5.2 review R04)', async (_label, option, size, why) => {
+    const s = withCi(shared(), goldenBytes())
+    const file = join(s.root, `sized-${randomBytes(6).toString('hex')}`)
+    writeFileSync(file, Buffer.alloc(size, 0x41))
+    const run = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => runSigner(releaseOptions(s, key, { [option]: file })))
+    expectRefused(run, s.envelope, why(file))
   })
 })
 
@@ -1259,6 +1501,7 @@ function custodyScenario(label: string): SignScenario {
   s.git('tag', 'files-1')
   writeFileSync(keysJson, keysJsonText(TEST_KEYS.map((k) => k.spki)))
   s.git('commit', '-q', '-am', 'the release commit')
+  s.git('tag', '-f', 'v1.2.0') // the release's own tag names the release commit (T5.2 ruling F1)
   return s
 }
 const KEYS_OF_LINE = "sign-release: the signing key is looked up in the keys.json of tag v1.1.0 (2 keys), not the release's own (--keys-of)"
@@ -1336,13 +1579,65 @@ describeTools('sign-release --keys-of <tag>: the signing key looked up in an old
     const run = await withKey(encryptedPem(RETIRED_KEY.privateKey), (key) => runSigner(releaseOptions(s, key, { addTo: existing, keysOf: 'v1.1.0' })))
     expectRefused(run, s.envelope, `the envelope's signature 1 names the key ${OUTSIDE_KEY.id}, which neither the tag's keys.json nor the keys.json of tag v1.1.0 holds`)
   })
+
+  it('reads the --keys-of tag under refs/tags/ only: a ref of the same name elsewhere, which git’s short name resolves first, never answers (T5.2 review R11)', async () => {
+    const s = custodyScenario('sign-keys-of-refs')
+    s.git('checkout', '-q', '-b', 'elsewhere')
+    const elsewhere = commitKeys(s, [OUTSIDE_KEY.spki], 'another key set under another ref')
+    s.git('checkout', '-q', '-')
+    s.git('update-ref', 'refs/v1.1.0', elsewhere)
+    expect(s.git('rev-parse', 'v1.1.0^{commit}').trim()).toBe(elsewhere)
+    const retired = withCi(s, goldenBytes())
+    const run = await withKey(encryptedPem(RETIRED_KEY.privateKey), (key) => runSigner(releaseOptions(retired, key, { keysOf: 'v1.1.0' })))
+    expect(run.refusal).toBeNull()
+    expect(envelope.verifyEnvelope(readFileSync(retired.envelope), olderKeys(), '1.0.0').verified).toBe(true)
+    const outside = withCi(s, goldenBytes())
+    const refusedRun = await withKey(encryptedPem(OUTSIDE_KEY.privateKey), (key) => runSigner(releaseOptions(outside, key, { keysOf: 'v1.1.0' })))
+    expectRefused(refusedRun, outside.envelope, `the key's public half ${OUTSIDE_KEY.spki.toString('base64')} is not in the keys.json of tag v1.1.0 (2 keys): it signs nothing for this release`, { confirm: 1, passphrase: 1 })
+  })
+})
+
+// ---- the release tags, read with git for-each-ref (T5.2 review m-1; ruling F2) ----------------------------------------
+
+describeTools('make-payload and sign-release read the release tags with git for-each-ref: a clone’s column.tag=always reshapes none (T5.2 review m-1; ruling F2)', () => {
+  /** `git tag --list v*` in the clone prints one line holding every tag of `names` (in columns): the setting is on. */
+  const inColumns = (s: Scenario, names: string[]): void => {
+    const listed = s.git('tag', '--list', 'v*').trim().split('\n')
+    expect(listed).toHaveLength(1)
+    for (const name of names) expect(listed[0]).toContain(name)
+  }
+
+  it('make-payload: finds the case-only twin v1.2.0-RC1 of the version 1.2.0-rc1 among the tags', () => {
+    const s = scenario('tags-columns', { version: '1.2.0-rc1', tags: ['v1.0.0', 'v1.2.0-RC1'] })
+    s.git('config', 'column.tag', 'always')
+    inColumns(s, ['v1.0.0', 'v1.2.0-RC1'])
+    refused(s, /^make-payload: version-case-twin: the version 1\.2\.0-rc1 differs from the release 1\.2\.0-RC1 only in letter case; nothing written$/)
+  })
+
+  it('sign-release: finds the case-only twin among the tags and refuses CI’s payload by that writer duty', async () => {
+    const made = scenario('sign-tags-columns', { version: '1.2.0-rc1', keys: TEST_KEYS.map((k) => k.spki) })
+    const ci = written(made) // CI's payload, made before the twin's tag exists (CI's checkout may hold no tags)
+    // The twin's tag beside the release's own: a case-insensitive file system holds the two apart only as packed refs.
+    made.git('tag', 'v1.2.0-RC1')
+    made.git('pack-refs', '--all')
+    made.git('tag', 'v1.2.0-rc1')
+    made.git('tag', 'v1.0.0')
+    made.git('pack-refs', '--all')
+    made.git('config', 'column.tag', 'always')
+    inColumns(made, ['v1.0.0', 'v1.2.0-RC1', 'v1.2.0-rc1'])
+    const s: SignScenario = { ...made, ci: made.out, envelope: join(made.root, 'envelope.dsse.json') }
+    const run = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => runSigner(releaseOptions(s, key), { typed: '1.2.0-rc1' }))
+    expect(ci.length).toBeGreaterThan(0)
+    expectRefused(run, s.envelope, "CI's payload breaks a writer duty: version-case-twin: the version 1.2.0-rc1 differs from the release 1.2.0-RC1 only in letter case")
+  })
 })
 
 // ---- the key-proof mode (record §2.8; Δ-79 row 21) ---------------------------------------------------------------------
 
 describeTools('sign-release’s key-proof mode: version 0.0.0-keyproof.<n> only, a banner, no artifacts (T5.2; record §2.8)', () => {
   it('signs the proof payload for the candidate: verifyEnvelope accepts it under the candidate’s keys, and the candidate answers "same or older" on every system', async () => {
-    const s = scenario('keyproof', { keys: TEST_KEYS.map((k) => k.spki) })
+    // The candidate's checkout at a release tag's commit (T5.2 ruling F1).
+    const s = scenario('keyproof', { keys: TEST_KEYS.map((k) => k.spki), tags: ['v1.2.0'] })
     const out = join(s.root, 'keyproof-1.dsse.json')
     const run = await withKey(encryptedPem(TEST_KEYS[1].privateKey), (key) => runSigner({ keyProof: '0.0.0-keyproof.1', checkout: s.checkout, key: key.path, out }, { typed: '0.0.0-keyproof.1' }))
     expect(run.refusal).toBeNull()
@@ -1387,10 +1682,45 @@ describeTools('sign-release’s key-proof mode: version 0.0.0-keyproof.<n> only,
   )
 
   it('refuses a candidate whose version is not above the proof’s: release 1 would install the proof there (record §2.8 "below every build")', async () => {
-    const s = scenario('keyproof-low', { version: '0.0.0-alpha', keys: TEST_KEYS.map((k) => k.spki) })
+    const s = scenario('keyproof-low', { version: '0.0.0-alpha', keys: TEST_KEYS.map((k) => k.spki), tags: ['v0.0.0-alpha'] })
     const out = join(s.root, 'proof.dsse.json')
     const run = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => runSigner({ keyProof: '0.0.0-keyproof.1', checkout: s.checkout, key: key.path, out }, { typed: '0.0.0-keyproof.1' }))
     expectRefused(run, out, "release 1's reader answers the key proof on win32 running the candidate 0.0.0-alpha with accepted, not UPD-SAME-OR-OLDER: a key proof's version is below the candidate's")
+  })
+
+  /** A key-proof run on `s` with the key `pair`, writing `out`, the proof's version typed. */
+  const proveWith = (s: Scenario, pair: { privateKey: KeyObject }, out: string): Promise<SignRun> =>
+    withKey(encryptedPem(pair.privateKey), (key) => runSigner({ keyProof: '0.0.0-keyproof.1', checkout: s.checkout, key: key.path, out }, { typed: '0.0.0-keyproof.1' }))
+  const proofOut = (s: Scenario): string => join(s.root, `proof-${randomBytes(6).toString('hex')}.dsse.json`)
+
+  it('signs only at a release tag’s commit, under the key set git holds at that tag: a HEAD after the tag, no tag, and a hidden keys.json change (T5.2 review M-1; ruling F1)', async () => {
+    // HEAD a commit after the tag v1.2.0 (the same committer second, another key set), then a checkout with no tag.
+    const after = scenario('keyproof-after-tag', { keys: TEST_KEYS.map((k) => k.spki), tags: ['v1.2.0'] })
+    const head = commitKeys(after, [OUTSIDE_KEY.spki], 'another key set')
+    const untagged = scenario('keyproof-untagged', { keys: TEST_KEYS.map((k) => k.spki) })
+    const untaggedHead = untagged.git('rev-parse', 'HEAD').trim()
+    for (const [s, at, pair] of [[after, head, OUTSIDE_KEY], [after, head, TEST_KEYS[0]], [untagged, untaggedHead, TEST_KEYS[0]]] as Array<[Scenario, string, { privateKey: KeyObject }]>) {
+      const out = proofOut(s)
+      expectRefused(await proveWith(s, pair, out), out, `the candidate's checkout's HEAD ${at} is the commit of no release tag (v*): a key proof is signed at a release tag's commit`)
+    }
+    // HEAD the tag's commit, keys.json changed under skip-worktree: the set read is the tag's.
+    const hidden = scenario('keyproof-hidden', { keys: TEST_KEYS.map((k) => k.spki), tags: ['v1.2.0'] })
+    hidden.git('update-index', '--skip-worktree', KEYS_JSON_PATH.join('/'))
+    writeFileSync(join(hidden.checkout, ...KEYS_JSON_PATH), keysJsonText([OUTSIDE_KEY.spki]))
+    expect(hidden.git('status', '--porcelain', '--untracked-files=no')).toBe('')
+    const refusedOut = proofOut(hidden)
+    expectRefused(await proveWith(hidden, OUTSIDE_KEY, refusedOut), refusedOut, `the key's public half ${OUTSIDE_KEY.spki.toString('base64')} is not in the tag's keys.json (3 keys): it signs nothing for this release`, { confirm: 1, passphrase: 1 })
+    const out = proofOut(hidden)
+    const run = await proveWith(hidden, TEST_KEYS[1], out)
+    expect(run.refusal).toBeNull()
+    expect(envelope.verifyEnvelope(readFileSync(out), tagKeys(), '1.2.0').verified).toBe(true)
+  })
+
+  it('refuses a candidate’s checkout with a tracked change, at a release tag’s commit (T5.2 review R05; record §5.10)', async () => {
+    const s = scenario('keyproof-changed', { keys: TEST_KEYS.map((k) => k.spki), tags: ['v1.2.0'] })
+    writeFileSync(join(s.checkout, 'launchers', 'start-hilbertraum.sh'), '#!/bin/sh\n# changed after the commit\n')
+    const out = proofOut(s)
+    expectRefused(await proveWith(s, TEST_KEYS[0], out), out, `the candidate's checkout ${s.checkout} is no clean git checkout of this repository at a commit (record §5.10)`)
   })
 })
 
@@ -1418,8 +1748,15 @@ describe('sign-release writes the envelope in the writer form', () => {
 class FakeTerminal extends EventEmitter {
   readonly isTTY = true
   readonly rawModes: boolean[] = []
+  /** The raw-mode changes, in their order with whatever else a row logs here (the screen's writes). */
+  readonly log: string[]
+  constructor(log: string[] = []) {
+    super()
+    this.log = log
+  }
   setRawMode(on: boolean): this {
     this.rawModes.push(on)
+    this.log.push(on ? 'raw mode on' : 'raw mode off')
     return this
   }
   resume(): this {
@@ -1429,22 +1766,31 @@ class FakeTerminal extends EventEmitter {
     return this
   }
 }
-/** What a terminal shows: everything written to it, as text. */
-function screen(): { write(chunk: string | Uint8Array): boolean; text(): string } {
+/** What a terminal shows: everything written to it, as text (each write logged in `log` too). */
+function screen(log: string[] = []): { write(chunk: string | Uint8Array): boolean; text(): string } {
   const writes: Buffer[] = []
-  return { write: (chunk) => writes.push(Buffer.from(chunk)) > 0, text: () => Buffer.concat(writes).toString('utf8') }
+  return {
+    write: (chunk) => {
+      log.push(`shown ${JSON.stringify(Buffer.from(chunk).toString('utf8'))}`)
+      return writes.push(Buffer.from(chunk)) > 0
+    },
+    text: () => Buffer.concat(writes).toString('utf8')
+  }
 }
+const zeroed = (bytes: Buffer): boolean => bytes.every((b) => b === 0)
 
 describe('sign-release reads the confirmation and the passphrase from a terminal only, the passphrase without echo (T5.2)', () => {
   it('reads the passphrase in raw mode and echoes none of it: backspace edits, an arrow key’s escape sequence is dropped, Enter ends', async () => {
     const terminal = new FakeTerminal()
     const shown = screen()
-    const read = signTool.readFromTerminal(terminal, shown, 'Passphrase: ', { echo: false, what: 'the passphrase' })
+    const session = signTool.openTerminal(terminal, shown)
+    const read = session.read('Passphrase: ', { echo: false, what: 'the passphrase' })
     terminal.emit('data', Buffer.from('ab\u{7f}c\u{1b}[Dd', 'utf8'))
     terminal.emit('data', Buffer.from('\u{e9}\u{e9}\u{7f}\r', 'utf8'))
     const bytes = await read
     expect(bytes.toString('utf8')).toBe('acd\u{e9}')
     expect(shown.text()).toBe('Passphrase: \n')
+    session.close()
     expect(terminal.rawModes).toEqual([true, false])
     expect(terminal.listenerCount('data')).toBe(0)
   })
@@ -1452,22 +1798,87 @@ describe('sign-release reads the confirmation and the passphrase from a terminal
   it('echoes the typed confirmation, and refuses a stream that is no terminal, Ctrl-C and an input that ends', async () => {
     const terminal = new FakeTerminal()
     const shown = screen()
-    const read = signTool.readFromTerminal(terminal, shown, 'Type: ', { echo: true, what: 'the confirmation' })
+    const session = signTool.openTerminal(terminal, shown)
+    const read = session.read('Type: ', { echo: true, what: 'the confirmation' })
     terminal.emit('data', Buffer.from('1.2.x\u{7f}0\r', 'utf8'))
     expect((await read).toString('utf8')).toBe('1.2.0')
     expect(shown.text()).toBe('Type: 1.2.x\b \b0\n')
+    session.close()
     const pipe = Object.assign(new EventEmitter(), { isTTY: false, resume: () => undefined, pause: () => undefined })
-    await expect(signTool.readFromTerminal(pipe, screen(), 'Passphrase: ', { echo: false, what: 'the passphrase' })).rejects.toThrow('the passphrase is read from a terminal only (standard input is no terminal)')
+    const piped = signTool.openTerminal(pipe, screen())
+    await expect(piped.read('Passphrase: ', { echo: false, what: 'the passphrase' })).rejects.toThrow('the passphrase is read from a terminal only (standard input is no terminal)')
+    piped.close()
     expect(pipe.listenerCount('data')).toBe(0)
     const cancelled = new FakeTerminal()
-    const reading = signTool.readFromTerminal(cancelled, screen(), 'Passphrase: ', { echo: false, what: 'the passphrase' })
+    const cancelledSession = signTool.openTerminal(cancelled, screen())
+    const reading = cancelledSession.read('Passphrase: ', { echo: false, what: 'the passphrase' })
     cancelled.emit('data', Buffer.from('secret\u{3}', 'utf8'))
     await expect(reading).rejects.toThrow(signTool.SignRefusal)
+    cancelledSession.close()
     expect(cancelled.rawModes).toEqual([true, false])
     const ended = new FakeTerminal()
-    const endedRead = signTool.readFromTerminal(ended, screen(), 'Passphrase: ', { echo: false, what: 'the passphrase' })
+    const endedSession = signTool.openTerminal(ended, screen())
+    const endedRead = endedSession.read('Passphrase: ', { echo: false, what: 'the passphrase' })
     ended.emit('end')
     await expect(endedRead).rejects.toThrow(/the passphrase was not typed/)
+    endedSession.close()
+  })
+
+  it('holds the terminal in raw mode (no echo) from its opening, before any prompt is printed, and takes nothing typed before a prompt (T5.2 review m-3; ruling F4)', async () => {
+    const log: string[] = []
+    const terminal = new FakeTerminal(log)
+    const shown = screen(log)
+    const session = signTool.openTerminal(terminal, shown)
+    expect(log).toEqual(['raw mode on'])
+    // Typed ahead while the checks run: never echoed, never taken.
+    terminal.emit('data', Buffer.from('1.2.0\rsecret\r', 'utf8'))
+    expect(shown.text()).toBe('')
+    const confirm = session.read('Type: ', { echo: true, what: 'the confirmation' })
+    terminal.emit('data', Buffer.from('1.2.1\rleft over', 'utf8'))
+    expect((await confirm).toString('utf8')).toBe('1.2.1')
+    // Typed between the two prompts: dropped too.
+    terminal.emit('data', Buffer.from('typed between\r', 'utf8'))
+    const passphrase = session.read('Passphrase: ', { echo: false, what: 'the passphrase' })
+    terminal.emit('data', Buffer.from('pw\r', 'utf8'))
+    expect((await passphrase).toString('utf8')).toBe('pw')
+    expect(shown.text()).toBe('Type: 1.2.1\nPassphrase: \n')
+    expect(log.indexOf('raw mode on')).toBeLessThan(log.indexOf('shown "Type: "'))
+    expect(terminal.rawModes).toEqual([true])
+    session.close()
+    expect(terminal.rawModes).toEqual([true, false])
+    expect(terminal.listenerCount('data')).toBe(0)
+    expect(terminal.listenerCount('end')).toBe(0)
+  })
+
+  it('zeroes every chunk it received and its own working buffer once a line is read (T5.2 review R15; ruling F4)', async () => {
+    const terminal = new FakeTerminal()
+    const chunks = [Buffer.from('typed ahead\r', 'utf8'), Buffer.from('pass', 'utf8'), Buffer.from('word\rafter', 'utf8')]
+    // The buffers the reader allocates while it opens and reads (spied on Buffer's allocators; the test's own are made
+    // above, before the spies).
+    const own: Buffer[] = []
+    const spies = [vi.spyOn(Buffer, 'alloc'), vi.spyOn(Buffer, 'allocUnsafe'), vi.spyOn(Buffer, 'allocUnsafeSlow')]
+    const { session, read } = ((): { session: TerminalSession; read: Promise<Buffer> } => {
+      try {
+        const opened = signTool.openTerminal(terminal, screen())
+        terminal.emit('data', chunks[0])
+        const reading = opened.read('Passphrase: ', { echo: false, what: 'the passphrase' })
+        terminal.emit('data', chunks[1])
+        terminal.emit('data', chunks[2])
+        return { session: opened, read: reading }
+      } finally {
+        for (const spy of spies) {
+          own.push(...spy.mock.results.map((result) => result.value as Buffer))
+          spy.mockRestore()
+        }
+      }
+    })()
+    const typed = await read
+    expect(typed.toString('utf8')).toBe('password')
+    typed.fill(0) // the caller's copy: signRelease zeroes it after use
+    expect(own.length).toBeGreaterThan(0)
+    for (const bytes of own) expect(zeroed(bytes)).toBe(true)
+    for (const chunk of chunks) expect(zeroed(chunk)).toBe(true)
+    session.close()
   })
 
   it('never lets the passphrase reach any output: the printed lines, a refusal, the files written; the bytes handed in are zeroed', async () => {
@@ -1498,7 +1909,7 @@ describe('sign-release reads the confirmation and the passphrase from a terminal
       const r = spawnSync(
         process.execPath,
         [SIGN_RELEASE, '--checkout', s.checkout, '--artifacts', s.artifacts, '--apply', s.apply, '--inputs', s.inputs, '--payload', s.ci, '--key', key.path, '--out', s.envelope],
-        { encoding: 'utf8', env: gitEnv(), input: `1.2.0\n${PASSPHRASE}\n`, windowsHide: true }
+        { encoding: 'utf8', env: signerEnv(), input: `1.2.0\n${PASSPHRASE}\n`, windowsHide: true }
       )
       const lines = r.stderr.split(/\r?\n/).filter((l) => l.startsWith('sign-release:'))
       expect(r.status, r.stderr).toBe(1)
@@ -1526,10 +1937,34 @@ describeTools('sign-release’s command line (T5.2)', () => {
     ['a flag without its value', [...release, '--running']],
     ['a flag no mode takes', [...release, '--force', 'yes']]
   ])('prints its usage and exits 2 for %s, reading nothing', (_label, argv) => {
-    const r = spawnSync(process.execPath, [SIGN_RELEASE, ...argv], { encoding: 'utf8', env: gitEnv(), windowsHide: true })
+    const r = spawnSync(process.execPath, [SIGN_RELEASE, ...argv], { encoding: 'utf8', env: signerEnv(), windowsHide: true })
     expect(r.status, r.stderr).toBe(2)
     expect(r.stderr.split(/\r?\n/).filter((l) => l.startsWith('sign-release:'))[0]).toMatch(/^sign-release: usage: /)
     expect(r.stdout).toBe('')
+  })
+
+  const NODE_OPTIONS_REFUSAL = "sign-release: NODE_OPTIONS is set: run the signer with NODE_OPTIONS unset, so no start option changes its code; nothing written"
+  const OPTION_REFUSAL = 'sign-release: node was started with an option other than --no-warnings and --experimental-strip-types: start it without, so no start option changes its code; nothing written'
+  it.each([
+    ['NODE_OPTIONS set', [], '--max-old-space-size=4096', NODE_OPTIONS_REFUSAL],
+    ['an --import option', ['--import=node:os'], undefined, OPTION_REFUSAL],
+    ['a --require option', ['--require=node:os'], undefined, OPTION_REFUSAL],
+    ['another node option', ['--max-old-space-size=4096'], undefined, OPTION_REFUSAL],
+    ['--no-warnings and --experimental-strip-types (allowed: it reaches its usage)', ['--no-warnings', '--experimental-strip-types'], undefined, null],
+    ['an empty NODE_OPTIONS (allowed: it reaches its usage)', [], '', null]
+  ] as Array<[string, string[], string | undefined, string | null]>)('refuses to run, before it reads its arguments, with %s (T5.2 review m-5; ruling F6)', (_label, nodeArgs, nodeOptions, refusal) => {
+    const env = signerEnv()
+    if (nodeOptions !== undefined) env.NODE_OPTIONS = nodeOptions
+    const r = spawnSync(process.execPath, [...nodeArgs, SIGN_RELEASE], { encoding: 'utf8', env, windowsHide: true })
+    const lines = r.stderr.split(/\r?\n/).filter((l) => l.startsWith('sign-release:'))
+    expect(r.stdout).toBe('')
+    if (refusal === null) {
+      expect(r.status, r.stderr).toBe(2)
+      expect(lines[0]).toMatch(/^sign-release: usage: /)
+      return
+    }
+    expect(r.status, r.stderr).toBe(1)
+    expect(lines).toEqual([refusal])
   })
 
   it('prints one refusal line and exits 1 when the rebuild is not CI’s payload', async () => {
@@ -1538,7 +1973,7 @@ describeTools('sign-release’s command line (T5.2)', () => {
       const r = spawnSync(
         process.execPath,
         [SIGN_RELEASE, '--checkout', s.checkout, '--artifacts', s.artifacts, '--apply', s.apply, '--inputs', s.inputs, '--payload', s.ci, '--key', key.path, '--out', s.envelope],
-        { encoding: 'utf8', env: gitEnv(), windowsHide: true }
+        { encoding: 'utf8', env: signerEnv(), windowsHide: true }
       )
       expect(r.status, r.stderr).toBe(1)
       expect(r.stderr.split(/\r?\n/).filter((l) => l.startsWith('sign-release:'))).toEqual([

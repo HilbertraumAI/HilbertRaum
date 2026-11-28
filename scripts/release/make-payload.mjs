@@ -180,20 +180,24 @@ function measure(path, maxSize) {
 
 // ---- git
 
-/** The release tags' versions of the checkout (`v*`, without the `v`), for the case-only twin duty. */
+/**
+ * The release tags' versions of the checkout (`v*`, without the `v`), for the case-only twin duty: `git for-each-ref
+ * --format=%(refname) refs/tags/`, plumbing, so no column or other display setting of the clone reshapes the list (T5.2
+ * review m-1, ruling F2; the signer reads them the same way).
+ */
 function releaseTagVersions(checkout) {
   const env = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !GIT_ENV_DROPPED.includes(name.toUpperCase()))), GIT_NO_LAZY_FETCH: '1' }
   let out
   try {
-    out = execFileSync('git', ['--no-replace-objects', '-C', checkout, 'tag', '--list', 'v*'], { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'ignore'], timeout: 30_000, windowsHide: true })
+    out = execFileSync('git', ['--no-replace-objects', '-C', checkout, 'for-each-ref', '--format=%(refname)', 'refs/tags/'], { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'ignore'], timeout: 30_000, windowsHide: true, maxBuffer: 16_777_216 })
   } catch (err) {
     refuse(`the checkout's release tags could not be listed (${codeOf(err)})`)
   }
   return out
     .split('\n')
     .map((line) => line.replace(/\r$/, ''))
-    .filter((line) => line.startsWith('v'))
-    .map((line) => line.slice(1))
+    .filter((line) => line.startsWith('refs/tags/v'))
+    .map((line) => line.slice('refs/tags/v'.length))
 }
 
 // ---- the payload
