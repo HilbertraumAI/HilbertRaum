@@ -4220,7 +4220,11 @@ its patch numbers belong to its fix line (§9.6); the next release from `master`
    is covered). A non-empty list is taken as written, and the check prints a line naming every published
    stable release from release 1 on that lies below the list's oldest tag, the releases it did not
    verify under (a support that ended at its `support_end`, G-25, or a forgotten entry: the tool cannot
-   tell which). **The kind** is checked against the published releases: a Kit release is above
+   tell which). Both sets hold only what GitHub flags as published stable at the check: when release 1
+   itself is not (a pre-release, a draft, or no release: a first keyed tag that was a DIY release, or a
+   Kit release changed after its Kits were built, which the tool cannot tell apart), the line already
+   printed names it, `release 1 (<tag>) is no published stable release on GitHub (a pre-release, a draft
+   or no release): not verified under` (T5.3's second re-check, N-1; built in T5.12). **The kind** is checked against the published releases: a Kit release is above
    Latest's version and above every published stable release; a fix release is below Latest's version
    for an older line (T5.3 review, B-1, M-1, M-2; its re-check, record gap 1 and N-3; _Was:_ only "the
    key set of every supported released tag"; then "once release 1 exists an empty list is refused",
@@ -4506,10 +4510,40 @@ the owner acts.
 - Immutable releases are on before release 1, and the project's own releases are never deleted (a
   release an attacker published is recorded, then taken down: the GitHub-compromise runbook, T5.11).
 - Every published release has a second home outside GitHub (an offline copy and an EU mirror); the plan
-  is to keep the domain of §3.3 and both its sub-paths for ten years.
+  is to keep the domain of §3.3 and both its sub-paths for ten years. **The mirror's layout and its
+  check** (O14; T5.12): the mirror holds each release's assets under `<mirror base>/<tag>/<asset name>`,
+  the names GitHub gives them; after every publish the post-publish check (§9.3 step 6) takes the
+  mirror's base address as an argument (the owner's; the tool names none), fetches every asset of the
+  release from it anonymously, capped at the asset's size, and compares its sha256 with GitHub's; a
+  missing or different file is refused by name. A Kit or fix release is refused when no mirror is given
+  (its second home is not checked); a DIY release gets a line. The files-only engine release is checked
+  the same way, as a DIY release under its own tag; that check needs release 1 as Latest, so an engine
+  release published before release 1 is checked right after release 1's own post-publish check, before
+  any Kit is sold.
 - A toolchain archive per Kit tag (the npm cache for the tag's lockfile, the Electron zips, the
   electron-builder cache, the Node installers, the engine archives, the runner image versions), so a Kit
-  tag stays rebuildable; Kit branches pin explicit runner labels; a yearly rebuild drill.
+  tag stays rebuildable; Kit branches pin explicit runner labels; a yearly rebuild drill. **The archive
+  tool** (`scripts/release/archive-toolchain.mjs`, T5.12; the owner runs it after the publish, at a git
+  checkout of the Kit tag with a clean tree, and stores its output in the two homes above): it downloads
+  only what the checkout pins to a hash and keeps a file only when it matches that hash: the npm tarballs
+  of the lockfile (by their `integrity`), the three Electron zips of the locked version (by the
+  `checksums.json` inside the lockfile's own `electron` package and by Electron's `SHASUMS256.txt`, which
+  must agree), the Node installers of the version the release run used (by nodejs.org's
+  `SHASUMS256.txt`; the owner names the version from the run's log, since `release.yml` asks for "24"),
+  the engine archives (by `runtime-sources.yaml`'s sha256); it copies, with their hashes, what no pin
+  covers from folders the owner names (the electron-builder cache of a packaging run at the tag, the
+  release run's logs, from which it records the runner image versions, and the walk's test-key build
+  once P11a has one); it writes a git bundle of the tag (the history up to the tag, so a clone with a
+  clean tree, R10, can be made from the archive alone; it is kept only when git fetches it whole into an
+  empty repository, so a shallow checkout is refused); it records the action refs `release.yml` pins;
+  it writes `toolchain-archive.json`, one entry per file (size, sha256, source, the pin it matched or
+  "no pin: copied") and every part missing by name. A hash mismatch refuses the run and leaves nothing
+  behind. It requests only the addresses its pins name; a host's redirect is followed (GitHub sends its
+  release downloads to its file host), and a file is still kept only when it matches its pin. Limits:
+  nodejs.org's `SHASUMS256.txt` is fetched from the host of the files it lists, so it proves the Node
+  download against that host only; the electron-builder cache and the logs have no pin; the npm that
+  `package.json`'s `packageManager` names (installed by `release.yml`'s SBOM step) is pinned by version
+  only, so the archive names it missing (a follow-up issue pins it by hash).
 - A withdrawal playbook for a bad release (a valid signature never expires): untick Latest, retitle the
   release "WITHDRAWN: use vX", publish a fix with a higher version, send the advisory and the buyer
   email; dry-run once before release 1.

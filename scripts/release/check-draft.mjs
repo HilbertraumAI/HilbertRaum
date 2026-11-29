@@ -10,7 +10,7 @@
 //     [--assets <a folder of every asset of the draft>] [--walk-waiver <reason>] [--confirm-engine-break <family> ...]
 //     [--throwaway-keys <keys.json of a throw-away key set>]
 //   node scripts/release/check-draft.mjs post --tag <tag> --kind kit|fix|diy --checkout <the same clone>
-//     [--assets <the folder the pre-publish check approved>]
+//     [--assets <the folder the pre-publish check approved>] [--mirror <the mirror's https base address>]
 //   node scripts/release/check-draft.mjs --help
 //
 // The kinds: `kit`, a release of the newest line, offered to every Kit (published as Latest); `fix`, a fix release of
@@ -26,7 +26,10 @@
 // tag is compared with GitHub's (`gh api …/commits/refs/tags/<tag>`). Every check that runs per supported tag runs for
 // the list as written (a warning names the published stable releases from release 1 on below its oldest tag: it does not
 // verify under them) or, once release 1 exists, for an empty list, for every published stable release from release 1 on
-// below the release (a line says so; if there is none, the checks run with no supported tag, as before release 1). Every
+// below the release (a line says so; if there is none, the checks run with no supported tag, as before release 1). Both
+// hold only what GitHub flags published stable at the check: when release 1 itself is not and lies below the release
+// (an empty list: the list's line) or below the list's oldest tag (the left-out warning), the line names it, not verified
+// under (T5.3 re-check 2, N-1). Every
 // published v* tag must be in the checkout (pre: at the DIY approval and after the writer duties; post: at once), so a
 // published tag the checkout lacks is refused, never skipped; a draft is no published release (its tag may not exist yet).
 //
@@ -89,7 +92,12 @@
 // check's step 3 up to (below) Latest (no supported tag: Latest's own keys.json), and names Latest's version and the
 // channel `stable`; its bytes are Latest's envelope asset; for `fix`, the release's own envelope, verified so up to the
 // release, is of its version; every asset of the release, fetched anonymously, re-hashes to GitHub's sha256, and each
-// payload member among them to the payload's.
+// payload member among them to the payload's; then the mirror step (record §9.9; O14; T5.12): with --mirror <base> (an
+// https address without a credential, query or fragment: the owner's, the tool names none), every asset of the release
+// is fetched anonymously from <base>/<tag>/<asset name> (each part URI-encoded), read no further than the asset's size,
+// and its sha256 compared with GitHub's; a missing or different file is refused by name. Without --mirror a Kit or fix
+// release is refused (its second home is not checked) and a DIY release gets a line; a files-only engine release (a tag
+// that does not start with `v`) is checked as a DIY one, with --mirror.
 //
 // The throw-away-key override (--throwaway-keys, for the dry run only; T5.8; plan Δ-79 row 23): the envelope is verified
 // under the key set of the keys.json file given (read through readKeysFile) instead of any tag's; the tag need not be
@@ -111,7 +119,7 @@
 //
 // What it reads from GitHub: gh, to read only. isReadOnlyGh is an allow-list of exactly the calls the tool sends; every
 // gh call names the host and the repository in its arguments (`gh api --hostname github.com` with a path under
-// `repos/HilbertraumAI/HilbertRaum/`, no `.` or `..` segment and no `%` before its query; `--repo
+// `repos/HilbertraumAI/HilbertRaum/`, no `.` or `..` segment and no `%`, `#`, `{` or `}` before its query; `--repo
 // github.com/HilbertraumAI/HilbertRaum`) and runs with GH_HOST and GH_REPO cleared (T5.3 review m-8; its re-check N-4).
 // gh's other settings (its configuration and stored sign-in, GH_TOKEN, a proxy) are the caller's: the tool does not
 // clear them. The calls: `gh release view <tag> --repo github.com/… --json tagName,isDraft,isPrerelease,assets`, `gh api
@@ -123,7 +131,8 @@
 // supported tag in scope's `releases/download/<tag>/hilbertraum-release.dsse.json` (the floors stated at sale; 4 MiB);
 // post, `releases/latest/download/hilbertraum-release.dsse.json` (4 MiB), for `fix` the release's own
 // `releases/download/<tag>/hilbertraum-release.dsse.json` (4 MiB), and every asset of the release at
-// `releases/download/<tag>/<name>` (the size GitHub states for it).
+// `releases/download/<tag>/<name>` (the size GitHub states for it); with --mirror, every asset again at
+// `<base>/<tag>/<name>` (the same cap).
 //
 // What it does not check: what a release-1 snapshot would answer (none exists before T11.14; the stand-in is HEAD's
 // code); that the files in --assets are the ones the owner smoke-tested (it checks they are the draft's); the
@@ -211,11 +220,12 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 /**
  * An `api` path under the repository's: the prefix, then segments none of which is `.` or `..`, no space or control, and
- * no `%` before the query (a percent-encoded dot segment or slash; T5.3 re-check N-4).
+ * no `%` before the query (a percent-encoded dot segment or slash; T5.3 re-check N-4), nor `#` (a fragment) or `{`, `}`
+ * (gh replaces `{owner}`, `{repo}` and `{branch}` in an endpoint; a name-only tag may hold them; T5.3 re-check 2, N-3).
  */
 const isRepositoryPath = (path) => {
   const beforeQuery = path.split('?')[0]
-  return path.startsWith(API_PREFIX) && !/[\s\p{Cc}]/u.test(path) && !beforeQuery.includes('%') && !beforeQuery.split('/').some((s) => s === '.' || s === '..')
+  return path.startsWith(API_PREFIX) && !/[\s\p{Cc}]/u.test(path) && !/[%#{}]/.test(beforeQuery) && !beforeQuery.split('/').some((s) => s === '.' || s === '..')
 }
 
 /**
@@ -732,6 +742,11 @@ function readTags(core, duties, io, checkout, releaseTag) {
     published
       .filter((r) => r.stable && compareSemver(r.semver, release1.semver) >= 0 && (bound === null || compareSemver(r.semver, bound) < 0))
       .sort((a, b) => compareSemver(a.semver, b.semver))
+  // Both sets below hold only what GitHub flags published stable at the check (T5.3 re-check 2, N-1; record §9.3 step
+  // 4): when release 1 itself is not (a first keyed tag that was a DIY release, or a Kit release changed after its Kits
+  // were built, which the tool cannot tell apart) and lies below where the set starts, the line printed names it.
+  const release1Stable = release1 !== null && published.some((r) => r.stable && r.tag === release1.tag)
+  const release1Outside = release1 === null ? '' : `; release 1 (${release1.tag}) is no published stable release on GitHub (a pre-release, a draft or no release): not verified under`
   let supported = list
   if (list.length === 0 && release1 !== null) {
     // Record §9.3 step 4 (T5.3 re-check, record gap 1): once release 1 exists, an empty list stands for every published
@@ -739,23 +754,30 @@ function readTags(core, duties, io, checkout, releaseTag) {
     const bound = parseSemver(versionOfTag(releaseTag) ?? '')
     const below = bound === null ? '' : ` below ${releaseTag}`
     supported = fromRelease1(bound).map((r) => ({ tag: r.tag, version: r.version, semver: r.semver, standFor: true }))
+    const outside = !release1Stable && (bound === null || compareSemver(release1.semver, bound) < 0) ? release1Outside : ''
     io.print(
       supported.length > 0
-        ? `${at}: no supported tag listed, and release 1 (${release1.tag}) exists: the empty list stands for every published stable release from release 1 on${below}: ${supported.map((t) => t.tag).join(', ')} (record §9.3 step 4: no Kit batch built yet, or a list left empty by mistake)`
-        : `${at}: no supported tag listed, and release 1 (${release1.tag}) exists: no published stable release from release 1 on ${bound === null ? 'exists' : `lies${below}`}, so the checks run with no supported tag (record §9.3 step 4)`
+        ? `${at}: no supported tag listed, and release 1 (${release1.tag}) exists: the empty list stands for every published stable release from release 1 on${below}: ${supported.map((t) => t.tag).join(', ')} (record §9.3 step 4: no Kit batch built yet, or a list left empty by mistake)${outside}`
+        : `${at}: no supported tag listed, and release 1 (${release1.tag}) exists: no published stable release from release 1 on ${bound === null ? 'exists' : `lies${below}`}, so the checks run with no supported tag (record §9.3 step 4)${outside}`
     )
   } else {
     io.print(list.length === 0
       ? `${at}: no supported tag yet`
       : `${at}: ${plural(list.length, 'supported tag')}, oldest first: ${list.map((t) => `${t.tag} (first Kit ${t.firstKitBuild}, support_end ${t.supportEnd})`).join(', ')}`)
-    // A non-empty list is taken as written; the published stable releases from release 1 on below its oldest tag are
-    // named, the releases it does not verify under (T5.3 re-check N-3).
+    // A non-empty list is taken as written; the left-out warning names the published stable releases from release 1 on
+    // below its oldest tag, the releases it does not verify under (T5.3 re-check N-3), and release 1 when it lies below
+    // that tag and is no published stable release (T5.3 re-check 2, N-1).
     const left = list.length === 0 || release1 === null ? [] : fromRelease1(list[0].semver).map((r) => r.tag)
+    const outside = list.length > 0 && release1 !== null && !release1Stable && compareSemver(release1.semver, list[0].semver) < 0 ? release1Outside : ''
     if (left.length > 0) {
-      io.print(`${TOOL}: warning: ${SUPPORTED_TAGS_FILE} at ${releaseTag} leaves out ${left.join(', ')}, ${left.length === 1 ? 'a published stable release' : 'published stable releases'} from release 1 on below its oldest tag ${list[0].tag}: not verified under (a support that ended at its support_end, G-25, or a forgotten entry: the tool cannot tell which; record §9.3 step 4)`)
+      io.print(`${TOOL}: warning: ${SUPPORTED_TAGS_FILE} at ${releaseTag} leaves out ${left.join(', ')}, ${left.length === 1 ? 'a published stable release' : 'published stable releases'} from release 1 on below its oldest tag ${list[0].tag}: not verified under (a support that ended at its support_end, G-25, or a forgotten entry: the tool cannot tell which; record §9.3 step 4)${outside}`)
+    } else if (outside !== '') {
+      io.print(`${TOOL}: warning: ${SUPPORTED_TAGS_FILE} at ${releaseTag} starts at ${list[0].tag}${outside}`)
     }
   }
-  io.print(`${TOOL}: the checkout's tags read are GitHub's commits (${plural(read.length, 'tag')}, ${releaseTag} first); release 1 is ${first < 0 ? 'none yet' : tags[first].tag}`)
+  // "release 1 is this release" when the release's own tag is the lowest keyed one (T5.3 re-check 2, N-2): the lines
+  // above name release 1 among the other tags.
+  io.print(`${TOOL}: the checkout's tags read are GitHub's commits (${plural(read.length, 'tag')}, ${releaseTag} first); release 1 is ${first < 0 ? 'none yet' : tags[first].tag === releaseTag ? `this release, ${releaseTag}` : tags[first].tag}`)
   return { checkout, releaseTag, tagSha, list, supported, release1: release1 === null ? null : release1.tag, published, tags, keyFiles, first }
 }
 
@@ -1161,10 +1183,41 @@ async function checkPost(core, duties, options, io) {
   }
   if (payload !== null) for (const member of payload.files ?? []) if (member.role === 'app' && !release.assets.some((a) => a.name === member.name)) refuse(`the published release carries no asset named exactly ${member.name}, an app of its payload`)
   io.print(`${TOOL}: ${plural(release.assets.length, 'published asset')} re-hashed from their public addresses: each GitHub's sha256${payload === null ? '' : ", each payload member the payload's"}`)
+
+  // The second home (record §9.9; O14; T5.12): every asset of the release at <mirror>/<tag>/<asset name>, fetched
+  // anonymously and read no further than its size, is GitHub's; a missing or different file is refused by name.
+  if (options.mirror === undefined) {
+    if (options.kind !== 'diy') refuse(`no mirror given (--mirror): the release's second home is not checked (record §9.9; O14)`)
+    io.print(`${TOOL}: no mirror given (--mirror): the DIY release's second home is not checked (record §9.9)`)
+  } else {
+    const base = mirrorBase(options.mirror)
+    for (const asset of release.assets) {
+      const digest = digestOf(asset, options.tag)
+      const url = `${base}/${encodeURIComponent(options.tag)}/${encodeURIComponent(asset.name)}`
+      const got = await io.hashUrl(url, asset.size)
+      if (got.status !== 200) refuse(`the mirror has no ${asset.name} at ${url} (HTTP ${got.status}): the release's second home lacks it (record §9.9; O14)`)
+      if (got.size !== asset.size || got.sha256 !== digest) refuse(`the mirror's ${asset.name} at ${url} is not the published asset (its size or sha256 differs from GitHub's ${digest})`)
+    }
+    io.print(`${TOOL}: the mirror ${base}: ${plural(release.assets.length, 'asset')} of ${options.tag}, each the published asset's size and GitHub's sha256 (record §9.9; O14)`)
+  }
   io.print(`${TOOL}: post-publish check passed: ${options.tag} (${options.kind})`)
 }
 
-const OPTION_KEYS = Object.freeze(['stage', 'tag', 'kind', 'checkout', 'assets', 'walkWaiver', 'confirmEngineBreak', 'throwawayKeys'])
+/** The mirror's base address as given (an https URL without a credential, a query or a fragment), no trailing `/`. */
+function isMirrorBase(text) {
+  if (typeof text !== 'string' || /[\s\p{Cc}]/u.test(text)) return false
+  let u
+  try {
+    u = new URL(text)
+  } catch {
+    return false
+  }
+  // `?` and `#` in the text, not only a non-empty query or fragment: an empty one (`…/x?`) is refused too.
+  return u.protocol === 'https:' && u.username === '' && u.password === '' && !text.includes('?') && !text.includes('#')
+}
+const mirrorBase = (text) => new URL(text).href.replace(/\/+$/, '')
+
+const OPTION_KEYS = Object.freeze(['stage', 'tag', 'kind', 'checkout', 'assets', 'walkWaiver', 'confirmEngineBreak', 'throwawayKeys', 'mirror'])
 
 function assertOptions(o) {
   if (!isObject(o) || !Object.keys(o).every((k) => OPTION_KEYS.includes(k) || o[k] === undefined)) throw new TypeError(`checkDraft takes ${OPTION_KEYS.join(', ')}`)
@@ -1175,12 +1228,14 @@ function assertOptions(o) {
   if (o.walkWaiver !== undefined && (typeof o.walkWaiver !== 'string' || o.walkWaiver.trim() === '' || /[\p{Cc}\u{2028}\u{2029}]/u.test(o.walkWaiver))) throw new TypeError('walkWaiver is one line of text')
   if (o.confirmEngineBreak !== undefined && (!Array.isArray(o.confirmEngineBreak) || !o.confirmEngineBreak.every((f) => typeof f === 'string'))) throw new TypeError('confirmEngineBreak is a list of engine families')
   if (o.throwawayKeys !== undefined && (typeof o.throwawayKeys !== 'string' || o.stage !== 'pre' || o.kind === 'diy')) throw new TypeError('throwawayKeys is a file, for a kit or fix pre-publish check only')
-  if (o.stage === 'post' && (o.walkWaiver !== undefined || o.confirmEngineBreak !== undefined)) throw new TypeError('the post-publish check takes tag, kind, checkout and assets only')
+  if (o.stage === 'post' && (o.walkWaiver !== undefined || o.confirmEngineBreak !== undefined)) throw new TypeError('the post-publish check takes tag, kind, checkout, assets and mirror only')
+  if (o.mirror !== undefined && (o.stage !== 'post' || !isMirrorBase(o.mirror))) throw new TypeError('mirror is the https base address of the release mirror (no credential, query or fragment), for the post-publish check only')
 }
 
 /**
  * The check, as the header says. `options`: `{ stage: 'pre'|'post', tag, kind: 'kit'|'fix'|'diy', checkout, assets?,
- * walkWaiver?, confirmEngineBreak?, throwawayKeys? }` (assets: required for kit and fix, pre and post). `io`:
+ * walkWaiver?, confirmEngineBreak?, throwawayKeys?, mirror? }` (assets: required for kit and fix, pre and post; mirror:
+ * post only, refused at its step for kit and fix when absent). `io`:
  * `{ print(line), gh(args) → { status, stdout, stderr }, fetch(url, maxBytes) → Promise<{ status, bytes }>,
  * hashUrl(url, maxBytes) → Promise<{ status, size, sha256 }> }` (fetch and hashUrl anonymous, reading no further than
  * past `maxBytes`; the CLI's run gh and node's fetch). Resolves when approved (pre), passed (post) or, with
@@ -1200,7 +1255,7 @@ export async function checkDraft(options, io) {
 
 const USAGE = [
   `${TOOL}: usage: node scripts/release/check-draft.mjs pre --tag <tag> --kind kit|fix|diy --checkout <clone with every v* tag> [--assets <folder of every draft asset>] [--walk-waiver <reason>] [--confirm-engine-break <family> ...] [--throwaway-keys <keys.json>]`,
-  `${TOOL}: usage: node scripts/release/check-draft.mjs post --tag <tag> --kind kit|fix|diy --checkout <clone with every v* tag> [--assets <the folder the pre-publish check approved>]`,
+  `${TOOL}: usage: node scripts/release/check-draft.mjs post --tag <tag> --kind kit|fix|diy --checkout <clone with every v* tag> [--assets <the folder the pre-publish check approved>] [--mirror <the mirror's https base address>]`,
   `${TOOL}: usage: node scripts/release/check-draft.mjs --help`
 ].join('\n')
 
@@ -1209,6 +1264,7 @@ export const HELP = `check-draft: the pre- and post-publish check of a GitHub re
   node scripts/release/check-draft.mjs pre --tag <tag> --kind kit|fix|diy --checkout <clone> [--assets <folder>]
       [--walk-waiver <reason>] [--confirm-engine-break <family> ...] [--throwaway-keys <keys.json>]
   node scripts/release/check-draft.mjs post --tag <tag> --kind kit|fix|diy --checkout <clone> [--assets <folder>]
+      [--mirror <base>]
 
 pre    before the publish click: the checkout's tags against GitHub's, the draft, its assets (--assets: a folder
        holding every asset of the draft, the envelope and the update files included), the envelope under every key
@@ -1216,7 +1272,7 @@ pre    before the publish click: the checkout's tags against GitHub's, the draft
        update file, the RFC 3161 timestamps, the update walk, the link block and the make_latest decision.
 post   after every publish, a DIY one included: the checkout's tags against GitHub's, every published asset against
        the folder the pre-publish check approved (--assets, kit and fix), the Latest pointer, what
-       releases/latest/download serves, and every published asset re-hashed from its public address.
+       releases/latest/download serves, every published asset re-hashed from its public address, and the mirror.
 
 --kind kit       a release of the newest line, offered to every Kit (pre-release unticked, "Set as latest" ticked)
 --kind fix       an older Kit line's fix release (pre-release unticked, "Set as latest" unticked)
@@ -1230,6 +1286,10 @@ post   after every publish, a DIY one included: the checkout's tags against GitH
 --confirm-engine-break <family>
                  the owner confirms a breaking release that drops (or re-keys) an engine family a release tag from
                  release 1 on names (G-35); prints a banner; once per family
+--mirror <base>  post only: the release's second home (record §9.9, O14), an https base address; every asset of the
+                 release is fetched anonymously from <base>/<tag>/<asset name> and compared with GitHub's sha256.
+                 Required for a Kit or fix release (refused without it); a DIY release without it gets a line; a
+                 files-only engine release (a tag that does not start with v) is checked as a DIY one with it
 
 --throwaway-keys <keys.json>
                  FOR THE DRY RUN ONLY: verifies the envelope under the key set of this keys.json file (a throw-away
@@ -1240,7 +1300,7 @@ post   after every publish, a DIY one included: the checkout's tags against GitH
 
 gh is called to read only: exactly gh release view and gh run list with --repo ${GH_REPO_ARG}, and gh api GETs
 with --hostname ${GH_HOSTNAME} under repos/${REPOSITORY}/, each with GH_HOST and GH_REPO cleared; the published
-files are fetched anonymously from github.com, each no further than its cap.
+files are fetched anonymously from github.com (and with --mirror from the mirror), each no further than its cap.
 Exit codes: 0 approved or passed, 1 refused (one line), 2 usage, 3 a dry run passed (nothing approved).`
 
 const FLAGS = Object.freeze({
@@ -1250,7 +1310,8 @@ const FLAGS = Object.freeze({
   '--assets': 'assets',
   '--walk-waiver': 'walkWaiver',
   '--confirm-engine-break': 'confirmEngineBreak',
-  '--throwaway-keys': 'throwawayKeys'
+  '--throwaway-keys': 'throwawayKeys',
+  '--mirror': 'mirror'
 })
 
 /** The options of `argv`, `'help'`, or null for a usage error. */
