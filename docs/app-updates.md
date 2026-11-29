@@ -110,7 +110,7 @@ of P1 in §11.2. §12 defines the ids.
 | G-24 | An update can carry a minimum OS version per system, Linux included as a glibc floor; release 1 refuses below it before staging, and also when a `linux` floor can't be read, or when the update names a `linux` floor and this computer's glibc can't be read (fail closed, 2026-11-24; the condition owner 2026-11-26); a release that raises a floor is not offered to the Kit channel while a supported Kit stated a lower one at sale | §2.4, §9.3 |
 | G-26 | The system requirements printed with a Kit: Windows 11, or a Mac with Apple Silicon on a macOS version Apple still supports, at least 8 GB of memory, and Linux with the distribution floors of `READ ME FIRST.txt`; no Windows 10 | §11.5 |
 | G-27 | Update files stay under GitHub's 2 GiB asset limit; a larger one is hosted on the mirror | §9.4 |
-| G-28 | Code signing of the AI engines for Windows Kits: deferred by the owner | §6.8, §11.1 |
+| G-28 | Code signing of the AI engines: decided by the owner 2026-11-27, (a) refined (the Windows files signed inside project-hosted archives, T5.14b; the macOS and Linux archives re-hosted byte for byte, T5.14) | §6.8, §9.7 |
 | G-29 | The age reminder shows 6 months after the build date; a dismissal hides it for 6 months; on Home and in Settings → Updates | §8.4 |
 | G-30 | New models reach a Kit with each content-changing app release; release 1 gives any other signed HilbertRaum file a typed "for a newer HilbertRaum" answer | §2.4, §6.4 |
 | G-31 | AI engines are not in the update file: the new version downloads its engine, or installs it from a file, after the update; one release may still carry engines (the escape hatch) | §6.5 |
@@ -2021,17 +2021,38 @@ file, the program first, anything new goes into a new top-level field, the marke
 
 ### 6.8 Engine signing and the voice engine
 
-- **Code signing of the AI engines for Windows Kits** (G-28) is deferred by the owner, with one
-  deadline: before the release side writes release 1's engine list (P5). Whatever is chosen, a
-  signature is added inside the archive the pin names, before any marker is written, never in place on
-  a drive; the signing record is a new top-level marker field; the marker's `version` keeps the
-  upstream tag (release 1 orders only `bNNNNN` and dotted tags).
+- **Code signing of the AI engines** (G-28): decided by the owner 2026-11-27, (a) refined (_Was:_
+  "deferred by the owner, with one deadline: before the release side writes release 1's engine list").
+  - **Windows:** every engine file the app runs or loads is signed with an RFC 3161 timestamp inside a
+    project-hosted archive trimmed to those files (the same signed llama.cpp bytes in the Vulkan and the
+    CPU archive). The signature is added inside the archive the pin names, before any marker is written,
+    never in place on a drive. The archives get new sha256 and sizes and go on a files-only release of
+    their own (`engines-2`, §9.7). That is T5.14b's, in P11c, once O6's certificate exists; until then
+    the Windows entries stay upstream's.
+  - **macOS and Linux:** the upstream `llama_cpp` and `kiwix_tools` archives are re-hosted byte for
+    byte on the files-only release `engines-1` (upstream sha256 unchanged, project URLs; T5.14). The
+    kiwix source tarballs lie beside every hosted kiwix binary (GPL §6(d); not legal advice).
+  - **The marker:** the signing record is a new top-level marker field (T5.14b). The marker's `version`
+    keeps the upstream tag, since release 1 orders only `bNNNNN` and dotted tags.
+  - **No Developer ID on macOS:** there is no Apple membership (owner, 2026-11-29). The voice engine the
+    project builds carries the linker's ad-hoc signature, and a file the app downloads itself is not
+    quarantined. A Developer ID signature, if one comes, comes in a new engine release.
 - **Mac and Linux voice-engine builds hosted by the project** (W-78): whisper.cpp publishes ready-made
-  programs for Windows only, so the project builds `whisper-cli` from the pinned tag in CI (macOS arm64,
-  Linux x64, CPU only), publishes the archives on a dedicated release whose tag does not start with
-  `v` (§9.7), and adds them to the bundled `runtime-sources.yaml` **before the release-1 cut**, so
-  release 1's own install and reinstall reach Mac and Linux Kits. The marker keeps the upstream tag
-  `v1.8.6`; the builds are named "built by HilbertRaum from whisper.cpp v1.8.6".
+  programs for Windows only. So the project builds `whisper-cli` in CI (`.github/workflows/voice-engines.yml`)
+  from the pinned source, whisper.cpp `v1.8.6` at commit `23ee03506a91ac3d3f0071b40e66a430eebdfa1d`, for
+  macOS arm64 and Linux x64, CPU only and statically linked.
+  - **Where they go:** the archives are published on the files-only release `engines-1` (§9.7) and
+    added to the bundled `runtime-sources.yaml` **before the release-1 cut**, so release 1's own install
+    and reinstall reach Mac and Linux Kits.
+  - **Names:** the marker keeps the upstream tag `v1.8.6`. The builds are named "built by HilbertRaum
+    from whisper.cpp v1.8.6", and their file names carry `hr<n>`: a second build of the same tag is
+    `hr2`, on a new release.
+  - **Linux:** the build keeps the documented floor, glibc 2.34. It is made in a container image pinned
+    by digest, and the job checks the symbol versions. It keeps ggml's non-native x64 baseline (AVX2,
+    FMA, F16C), so a processor without AVX2 cannot run it. OpenMP is off.
+  - **The copy on a drive:** a downloaded copy gets the ordinary install marker.
+  - **As built:** the run's measured values, the file names and the pins come with T5.14's second
+    commit, the one that writes the yaml.
 
 ### 6.9 The first start after an update
 
@@ -4496,8 +4517,29 @@ link at `updates/` (the app refuses one; exFAT holds no links); and the record i
 ### 9.7 A files-only release before release 1
 
 Before release 1, a GitHub release whose tag does not start with `v` (no app, nothing for sale; the
-owner publishes it) may host engine files: the Mac and Linux voice-engine builds (§6.8) and, under
-G-28's option (a), the signed Windows engines. `release.yml` does not run for it.
+owner publishes it) may host engine files. _Was:_ "the Mac and Linux voice-engine builds (§6.8) and,
+under G-28's option (a), the signed Windows engines".
+
+- **The tag** never starts with `v`, because `release.yml` and the three release tools take every `v*`
+  tag as an app release. `release.yml` does not run for it.
+- **`engines-1`** is the first (the tag is the owner's, 2026-11-29; T5.14). It holds:
+  - the two voice-engine builds and their source archive (§6.8);
+  - the macOS and Linux `llama_cpp` and `kiwix_tools` archives, re-hosted byte for byte;
+  - the five kiwix source tarballs.
+- **How the owner publishes it:**
+  - create it at the commit of the run that made the files. That is a commit that holds
+    `scripts/release/supported-tags.json`, never `master` before PR-F;
+  - attach every file from that run's artifacts, after checking each against the run's
+    `voice-engines-pins.json`;
+  - publish it once, as a pre-release, so it never becomes Latest. The DIY post check requires the flag
+    (§9.3 step 6), and its mirror check follows §9.9.
+- **A published engine release is never changed:** no file is added, replaced or deleted. A later build
+  and the signed Windows engines (T5.14b) go on a new one (`engines-2`, …), and a later app's yaml
+  points there.
+- **The frozen URLs:** release 1's bundled yaml freezes
+  `https://github.com/HilbertraumAI/HilbertRaum/releases/download/engines-1/<file>`. The URLs hold the
+  organisation's and the repository's names, and a rename leaves only GitHub's redirect. The mirror
+  (§9.9) keeps a copy, but it cannot stand in for a frozen URL.
 
 ### 9.8 What only the owner does
 
@@ -4746,8 +4788,7 @@ The goldens of F-16's reader side, F-5, F-11's five import events, F-12, F-14 an
 - **G-18's native readers**: whether native speakers also read the frozen strings in the eight languages
   the owner does not read; decided before the release-1 copy freezes. Where a reader is chosen but not
   found in time, those strings may show in English for that language.
-- **G-28**: code signing of the AI engines for Windows Kits; deferred, deadline before P5 writes release
-  1's engine list (§6.8).
+- **G-28**: no longer open: decided by the owner 2026-11-27, (a) refined (§6.8, §9.7).
 - **U9, U10 and U11**: answered after counsel. U10's value (the support period) is needed before the
   first Kit is built (§8.4).
 
@@ -5071,7 +5112,7 @@ it and the files that cite it.
 | CE-F10 | an interrupted engine swap on a drive that cannot be written; "start the complete copy where it lies" is not built in release 1 (a residual) | §6.7, §11.3 | `runtime-download.ts`, `architecture.md` |
 | F-14 | the update channels callable while locked and after a failed start | §3.5 | `registerStartFailureIpc.ts`, `data-contracts.md` |
 | F-24 | the AI engine contract | §6.7, §6.11 | `data-contracts.md` |
-| G-28 | code signing of the AI engines for Windows Kits, deferred | §6.8, §11.1 | `assets.ts`, `assets.test.ts`, `script-execution.test.ts`, `binary-verifier.test.ts`, `data-contracts.md`, `security-model.md` |
+| G-28 | code signing of the AI engines, decided ((a) refined, 2026-11-27) | §6.8, §9.7 | `assets.ts`, `assets.test.ts`, `script-execution.test.ts`, `binary-verifier.test.ts`, `data-contracts.md`, `security-model.md`, `runtime-sources.yaml`, `.github/workflows/voice-engines.yml` |
 | PA-225 | historical (the review that made #986 a work item) | — | `architecture.md` |
 | T6.3 | P6 registers F-14's channels on the start-failure context | §3.5 | `registerStartFailureIpc.ts`, `data-contracts.md` |
 | T8.5a | P8's engine download or file install into a folder of its own, reusing `stageEngineInstall` | §6.5, §6.6 | `runtime-download.ts` |

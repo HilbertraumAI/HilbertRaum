@@ -1769,6 +1769,100 @@ describe('assertCommercialDrive', () => {
         true
       )
     })
+
+    // ---- App-update T5.14 (W-78, decision D16; G-15 (a)): the voice engine for all three systems on every Kit ----
+    // The project builds whisper-cli for macOS arm64 and Linux x64 (the yaml lists them in T5.14's second commit). The gate
+    // needs no new logic for it: every listed build of a required family is a group of its own, every group is checked,
+    // and the Kit's declared platforms play no part in the engine checks. These rows hold it to that on a three-build
+    // whisper pin, each copy as fetch-runtime installs the archive (the program and whisper.cpp's LICENSE, the ordinary
+    // marker recording both, decision D17).
+    const WHISPER_SYSTEMS: Array<['win' | 'mac' | 'linux', string]> = [
+      ['win', 'x64'],
+      ['mac', 'arm64'],
+      ['linux', 'x64']
+    ]
+    const whisperThreeSources = (): RuntimeSources => {
+      const res = validateRuntimeSources({
+        llama_cpp: {
+          version: 'b9585',
+          builds: [{ os: 'win', arch: 'x64', backend: 'vulkan', url: 'https://example.test/win-vulkan.zip', sha256: 'REPLACE_WITH_REAL_HASH', extract_to: 'runtime/llama.cpp/win' }]
+        },
+        whisper_cpp: {
+          version: 'v1.8.6',
+          builds: WHISPER_SYSTEMS.map(([os, arch]) => ({
+            os,
+            arch,
+            backend: 'cpu',
+            url: `https://example.test/whisper-${os}-${arch}.tar.gz`,
+            sha256: 'c'.repeat(64),
+            extract_to: `runtime/whisper.cpp/${os}`
+          }))
+        }
+      })
+      if (!res.whisper) throw new Error('fixture invalid: ' + res.errors.join(', '))
+      return res.whisper
+    }
+    /** One system's voice engine copy; `marker: false` is a hand-compiled one (the program alone, no marker). */
+    function writeWhisperCopy(root: string, os: 'win' | 'mac' | 'linux', arch: string, marker = true): void {
+      const dir = join(root, 'runtime', 'whisper.cpp', os)
+      const program = os === 'win' ? 'whisper-cli.exe' : 'whisper-cli'
+      const sha = (s: string): string => createHash('sha256').update(s).digest('hex')
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, program), `fake-whisper-${os}`)
+      if (!marker) return
+      writeFileSync(join(dir, 'LICENSE'), 'MIT License')
+      writeRuntimeMarker(dir, { version: 'v1.8.6', backend: 'cpu', os, arch, binaries: { [program]: sha(`fake-whisper-${os}`), LICENSE: sha('MIT License') } })
+    }
+    /** A drive the gate passes but for its voice engines, which each row writes. */
+    function voiceKit(prefix: string, platforms: KitPlatform[] = ALL_PLATFORMS): { root: string; chat: ModelManifest } {
+      const root = tempDir(prefix)
+      writePolicy(root, buildPolicyJson({ kit: true }))
+      provisionAppSkill(root)
+      provisionLicenseArtifacts(root)
+      const chat = writeVerifiedWeight(root, 'chat', 'models/chat/qwen.gguf', 'chat-weights')
+      writeInstalls(root)
+      provisionApp(root, platforms)
+      return { root, chat }
+    }
+    const MAC_MISSING = 'whisper build mac/arm64 cpu: whisper-cli binary missing under runtime/whisper.cpp/mac — run fetch-runtime for this build'
+
+    it('passes a Kit carrying the voice engine for all three systems, each with its marker (T5.14)', async () => {
+      const { root, chat } = voiceKit('hilbertraum-commercial-wh3-ok-')
+      for (const [os, arch] of WHISPER_SYSTEMS) writeWhisperCopy(root, os, arch)
+      const res = await assertCommercialDrive(root, [chat], sources(), whisperThreeSources(), null, kit())
+      expect(res.problems).toEqual([])
+      expect(res.ok).toBe(true)
+    })
+
+    it('refuses a Kit without the macOS voice engine (T5.14)', async () => {
+      const { root, chat } = voiceKit('hilbertraum-commercial-wh3-nomac-')
+      for (const [os, arch] of WHISPER_SYSTEMS) if (os !== 'mac') writeWhisperCopy(root, os, arch)
+      const res = await assertCommercialDrive(root, [chat], sources(), whisperThreeSources(), null, kit())
+      expect(res.problems).toEqual([MAC_MISSING])
+      expect(res.checks.runtimeCurrent).toBe(false)
+    })
+
+    // A hand-compiled copy (the DIY path, #1059) carries no marker: on a Kit it is refused in place of the listed build.
+    it('refuses a Kit whose macOS voice engine is a copy without an install marker (T5.14, D17)', async () => {
+      const { root, chat } = voiceKit('hilbertraum-commercial-wh3-nomarker-')
+      for (const [os, arch] of WHISPER_SYSTEMS) writeWhisperCopy(root, os, arch, os !== 'mac')
+      const res = await assertCommercialDrive(root, [chat], sources(), whisperThreeSources(), null, kit())
+      expect(res.problems).toEqual([
+        'whisper build mac/arm64 cpu: no .hilbertraum-runtime.json install marker under runtime/whisper.cpp/mac — run fetch-runtime for this build'
+      ])
+    })
+
+    // D16: every Kit carries all three (G-15 (a)), so a Kit declared for Windows alone still needs the macOS one.
+    it('needs all three on a Kit declared for Windows alone (T5.14, D16)', async () => {
+      const all = voiceKit('hilbertraum-commercial-wh3-winonly-', ['win-x64'])
+      for (const [os, arch] of WHISPER_SYSTEMS) writeWhisperCopy(all.root, os, arch)
+      expect((await assertCommercialDrive(all.root, [all.chat], sources(), whisperThreeSources(), null, kit(['win-x64']))).problems).toEqual([])
+      const noMac = voiceKit('hilbertraum-commercial-wh3-winonly-nomac-', ['win-x64'])
+      for (const [os, arch] of WHISPER_SYSTEMS) if (os !== 'mac') writeWhisperCopy(noMac.root, os, arch)
+      const res = await assertCommercialDrive(noMac.root, [noMac.chat], sources(), whisperThreeSources(), null, kit(['win-x64']))
+      expect(res.problems).toEqual([MAC_MISSING])
+      expect(res.ok).toBe(false)
+    })
   })
 
   // #233: the gate requires the app artifact + launcher for every platform the kit is

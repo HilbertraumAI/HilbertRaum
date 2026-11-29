@@ -1309,6 +1309,49 @@ describe.skipIf(!isAbsolute(OS_TAR))('extractWithTar with the OS tar (#856)', ()
   })
 })
 
+// App-update T5.14 (W-78; the sheet's table 1, row 4; decision D7): the voice engine the project builds for macOS and
+// Linux is one program and whisper.cpp's LICENSE under one top folder, in a .tar.gz. Through the in-app install with the
+// default extractor (the OS's own tar): the top folder is flattened, the program lands where the app starts it, and the
+// marker records exactly the archive's two files (decision D17: the ordinary marker).
+describe.skipIf(!isAbsolute(OS_TAR))('a one-program .tar.gz with a top folder (T5.14)', () => {
+  it('installs the program and LICENSE from the top folder, and the marker records exactly those two files', async () => {
+    const top = `whisper-cli-v1.8.6-hr1-${HOST_OS}-${HOST_ARCH}`
+    const program = Buffer.from('#!/bin/sh\necho whisper-cli\n')
+    const license = Buffer.from('MIT License\n')
+    const archive = makeTarGz([
+      { name: `${top}/`, dir: true },
+      { name: `${top}/LICENSE`, data: license, mode: 0o644 },
+      { name: `${top}/${WHISPER_BIN}`, data: program, mode: 0o755 }
+    ])
+    const sha = (b: Buffer): string => createHash('sha256').update(b).digest('hex')
+    const rootPath = mkdtempSync(join(tmpdir(), 'hr-engine-root-'))
+    const manifestsDir = mkdtempSync(join(tmpdir(), 'hr-engine-manifests-'))
+    const build = (family: string, url: string, sha256: string) => ({ os: HOST_OS, arch: HOST_ARCH, backend: 'cpu', url, sha256, extract_to: `runtime/${family}/${HOST_OS}` })
+    writeFileSync(
+      join(manifestsDir, 'runtime-sources.yaml'),
+      stringify({
+        llama_cpp: { version: 'btest', builds: [build('llama.cpp', 'https://example.test/llama-server.zip', REAL_SHA)] },
+        whisper_cpp: { version: 'v1.8.6', builds: [build('whisper.cpp', `https://example.test/${top}.tar.gz`, sha(archive))] }
+      })
+    )
+    const archiveFetch: FetchFn = async () => new Response(new Uint8Array(archive), { status: 200, headers: { 'content-length': String(archive.length) } })
+    const mgr = new EngineDownloadManager({ fetchImpl: archiveFetch })
+    const job = await runToEnd(mgr, (await mgr.start({ rootPath, manifestsDir, gates: ALLOW, families: ['whisper_cpp'] })).jobId)
+    expect(job.status, job.error ?? '').toBe('done')
+    const dir = join(rootPath, 'runtime', 'whisper.cpp', HOST_OS)
+    expect(job.binaryPath).toBe(join(dir, WHISPER_BIN))
+    expect(readFileSync(join(dir, WHISPER_BIN)).equals(program)).toBe(true)
+    expect(readFileSync(join(dir, 'LICENSE')).equals(license)).toBe(true)
+    // Every file of the copy: the two the archive holds and the marker (the flatten leaves its emptied folder).
+    const files = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name)
+    expect(files.sort()).toEqual(['.hilbertraum-runtime.json', 'LICENSE', WHISPER_BIN].sort())
+    const marker = JSON.parse(readFileSync(runtimeMarkerPath(dir), 'utf8'))
+    expect(marker).toMatchObject({ version: 'v1.8.6', backend: 'cpu', os: HOST_OS, arch: HOST_ARCH })
+    expect(marker.binaries).toEqual({ [WHISPER_BIN]: sha(program), LICENSE: sha(license) })
+    if (process.platform !== 'win32') expect((await lstat(join(dir, WHISPER_BIN))).mode & 0o111).not.toBe(0)
+  })
+})
+
 // F-32 (full-audit 2026-07-16): the in-use guard covered only the CHAT runtime — but the
 // embedder/reranker/vision/translation sidecars all execute the SAME runtime/llama.cpp/<os>/
 // binary an install pre-cleans, and whisper-cli runs for hours mid-import from

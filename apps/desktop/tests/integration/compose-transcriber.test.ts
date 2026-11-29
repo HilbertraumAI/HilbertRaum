@@ -247,6 +247,38 @@ describe('engineFamilyHasHostBuild (#527)', () => {
     expect(engineFamilyHasHostBuild(manifestsDir, 'whisper_cpp', 'linux', arch)).toBe(false)
     expect(engineFamilyHasHostBuild(manifestsDir, 'whisper_cpp', 'darwin', arch)).toBe(false)
   })
+
+  // App-update T5.14 (W-78; the sheet's table 2, row 24): the voice engine for three systems, upstream's Windows x64
+  // build and the project's macOS arm64 and Linux x64 builds. The answer is the system's AND the processor's, so an
+  // Intel Mac and a Linux arm64 computer keep the engine-unsupported state (no build is fetchable there).
+  it('answers per system and processor for a three-system whisper block: win x64, mac arm64, linux x64 (T5.14)', () => {
+    const { manifestsDir } = tempDrive()
+    const build = (family: 'llama.cpp' | 'whisper.cpp', os: string, arch: string) => ({
+      os,
+      arch,
+      backend: 'cpu',
+      url: `https://example.test/${family}-${os}-${arch}.tar.gz`,
+      sha256: 'b'.repeat(64),
+      extract_to: `runtime/${family}/${os}`
+    })
+    const systems: Array<[string, string]> = [
+      ['win', 'x64'],
+      ['mac', 'arm64'],
+      ['linux', 'x64']
+    ]
+    writeFileSync(
+      join(manifestsDir, 'runtime-sources.yaml'),
+      stringify({
+        llama_cpp: { version: 'btest', builds: systems.map(([os, arch]) => build('llama.cpp', os, arch)) },
+        whisper_cpp: { version: 'v1.8.6', builds: systems.map(([os, arch]) => build('whisper.cpp', os, arch)) }
+      })
+    )
+    expect(engineFamilyHasHostBuild(manifestsDir, 'whisper_cpp', 'darwin', 'arm64')).toBe(true)
+    expect(engineFamilyHasHostBuild(manifestsDir, 'whisper_cpp', 'linux', 'x64')).toBe(true)
+    expect(engineFamilyHasHostBuild(manifestsDir, 'whisper_cpp', 'win32', 'x64')).toBe(true)
+    expect(engineFamilyHasHostBuild(manifestsDir, 'whisper_cpp', 'darwin', 'x64')).toBe(false)
+    expect(engineFamilyHasHostBuild(manifestsDir, 'whisper_cpp', 'linux', 'arm64')).toBe(false)
+  })
 })
 
 describe('composeTranscriberSlot (#527 — the slot and its reason from one resolution)', () => {
