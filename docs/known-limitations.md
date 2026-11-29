@@ -4745,12 +4745,14 @@ reviews accepted as built is below, grouped by part.
 - **The knowledge-pack tools** keep a passing medium error until a restart, and a later tools copy whose
   loadable code has a library ending the check does not list starts with that file gone ("Security &
   privacy" above).
-- **A hand-compiled macOS or Linux voice engine has no install marker.** Every Kit carries the listed
-  macOS and Linux voice engines (`runtime/whisper.cpp/mac`, `…/linux`), each with its install marker,
-  and the sell gate checks them like every other engine, so it refuses a Kit that carries a
-  hand-compiled copy in place of the listed build. On a DIY drive the app starts such a copy unchecked
-  and reports its version as unknown (#1059 stays open for that DIY case; app-update T5.14,
-  `app-updates.md` §9.5).
+- **The sell gate trusts a voice engine's install marker.** Every Kit carries the listed macOS and
+  Linux voice engines (`runtime/whisper.cpp/mac`, `…/linux`), each with its install marker, and the
+  sell gate checks them like every other engine, by the marker. So it refuses a hand-compiled copy
+  without a marker, but a copy with a hand-written marker that names the pinned version, back-end and
+  the program's own sha256 is not caught, and `fetch-runtime --commercial` skips it as installed. A Kit
+  is therefore built into a fresh target. On a DIY drive the app starts an unmarked copy unchecked and
+  reports its version as unknown (#1059 stays open for that DIY case; app-update T5.14, class-A review
+  F5; `app-updates.md` §9.5).
 
 **The update log, `updates/update.log` (W-14; T3.2, T3.10)**
 - **Anyone holding the drive can read when it was started and when someone tried to unlock it**, wrong

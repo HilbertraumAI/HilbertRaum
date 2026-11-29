@@ -312,9 +312,10 @@ jobs:
       # (electron-builder.yml's electronVersion; each system's upstream archive with the SHA-256 that the lockfile-pinned
       # electron package's checksums.json lists) and every engine build runtime-sources.yaml pins (read by the app's
       # validator, as make-payload reads the engines; each with its distribution address and pinned SHA-256: since
-      # T5.14 the macOS and Linux ones are on the project's files-only release engines-1, the two voice engines built
-      # by the project and the rest upstream's bytes; the supplier field and the signed Windows archives are
-      # T5.14b's). The OCR language files are data, no engine.
+      # T5.14 the macOS and Linux voice engines, which the project builds, and kiwix-tools archives, upstream's bytes,
+      # are on the project's files-only release engines-1, and every llama.cpp archive is upstream's at upstream's
+      # address; the supplier field, the signed Windows archives and the macOS and Linux llama.cpp ones without
+      # llama-connect are T5.14b's). The OCR language files are data, no engine.
       - name: Write the SBOM (npm sbom from the lockfile, plus Electron as shipped and the engine pins)
         run: |
           set -euo pipefail

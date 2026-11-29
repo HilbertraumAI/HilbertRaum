@@ -310,17 +310,35 @@ describe('TS ↔ shell-script drift (the whisper.cpp fetch step, T5.14)', () => 
     return entries
   }
 
+  // Each twin splits an entry into two variables: `halves` finds which one takes the part before the `|` (the os) and
+  // which the part after it (the arch), and `call` is the fetch's own spelling of the pair.
   it.each([
-    ['scripts/build-commercial-drive.ps1', 'foreach ($whisperEntry in @(', ')) {', /Os = \$\w+; Arch = \$\w+; Family = 'whisper_cpp'; Commercial = \$true/],
-    ['scripts/build-commercial-drive.sh', 'for whisper_entry in', '; do', /--os "\$\w+" --arch "\$\w+" --family whisper_cpp --commercial/]
-  ])('%s fetches exactly the whisper_cpp builds of runtime-sources.yaml, each with its own os and arch', (rel, header, opener, call) => {
+    [
+      'scripts/build-commercial-drive.ps1',
+      'foreach ($whisperEntry in @(',
+      ')) {',
+      (loop: string): string[] => /\$(\w+), \$(\w+) = \$whisperEntry -split '\\\|'/.exec(loop)?.slice(1) ?? [],
+      (os: string, arch: string): string => `Os = $${os}; Arch = $${arch}; Family = 'whisper_cpp'; Commercial = $true`
+    ],
+    [
+      'scripts/build-commercial-drive.sh',
+      'for whisper_entry in',
+      '; do',
+      (loop: string): string[] => [/(\w+)="\$\{whisper_entry%%\|\*\}"/.exec(loop)?.[1] ?? '', /(\w+)="\$\{whisper_entry#\*\|\}"/.exec(loop)?.[1] ?? ''],
+      (os: string, arch: string): string => `--os "$${os}" --arch "$${arch}" --family whisper_cpp --commercial`
+    ]
+  ])('%s fetches exactly the whisper_cpp builds of runtime-sources.yaml, each with its own os and arch', (rel, header, opener, halves, call) => {
     const yaml = (committedRuntimeSources().families?.whisper_cpp?.builds ?? []).map((b) => `${b.os}|${b.arch}`)
     expect(yaml.length).toBeGreaterThan(0)
     expect(loopEntries(rel, header, opener).sort()).toEqual([...yaml].sort())
-    // The loop's fetch takes both halves of its entry, never the build host's arch (the kiwix step's rule).
+    // The loop's fetch takes both halves of its entry, never the build host's arch (the kiwix step's rule): --os the
+    // entry's first half and --arch its second, never the two swapped (class-A review R7).
     const src = repoText(rel)
     const loop = src.slice(src.indexOf(header), src.indexOf('fetch-runtime', src.indexOf(header)))
-    expect(loop).toMatch(call)
+    const [os = '', arch = ''] = halves(loop)
+    expect([os, arch].every((name) => /^\w+$/.test(name)), `the two halves of the entry in ${rel}`).toBe(true)
+    expect(os).not.toBe(arch)
+    expect(loop).toContain(call(os, arch))
   })
 })
 

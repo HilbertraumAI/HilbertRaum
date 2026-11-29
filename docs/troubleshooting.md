@@ -1412,7 +1412,8 @@ loading — retry shortly).
 Knowledge packs are served by two small programs from the Kiwix project, kiwix-serve and
 kiwix-manage. The Knowledge packs panel (and a mirror row on the AI Model screen) offers to
 install them for you: a dialog states the download size, the GPL-3.0-or-later license and the
-source (`download.kiwix.org`), and asks you to accept the license before it fetches and
+source (on Windows `download.kiwix.org`, on macOS and Linux the project's files-only release
+`engines-1` on GitHub), and asks you to accept the license before it fetches and
 SHA-256-verifies the pinned kiwix-tools 3.8.1 release for your platform. That install needs
 **Settings → Allow internet access for downloads and updates** to be on (it is on by
 default) and a drive policy that permits downloads.

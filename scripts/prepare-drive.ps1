@@ -407,7 +407,9 @@ if ($WithAssets) {
   # same pinned source). Exactly one miss is a note: a computer the yaml lists no build for
   # (fetch-runtime's "No runtime build for os=..." with its exit 2). Anything else -- a failed
   # download, a hash mismatch, an entry the script refuses (exit 2 too) -- fails the run, as
-  # the llama.cpp step does.
+  # the llama.cpp step does. With today's yaml the note is never reached: a computer with no
+  # whisper.cpp build (an Intel Mac, Linux arm64) has no llama.cpp build either, so the
+  # llama.cpp step above has already failed the run.
   $whisperArgs = @{ Target = $Target; Family = 'whisper_cpp' }
   if ($DryRun) { $whisperArgs.DryRun = $true }
   Invoke-FetchScript $fetchRuntime $whisperArgs

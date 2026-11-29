@@ -886,14 +886,14 @@ archives do not carry. **It is never installed:** the in-app installer and both 
 delete it after extraction (`neverInstalled` in `assets.ts` `SIDECAR_FAMILY_SPECS`, mirrored in the
 scripts and held to it by `script-drift.test.ts`; the twins also sweep an install they find current),
 and the sell gate refuses a Kit that holds it anywhere under an engine folder, so a Kit never conveys it
-and no record is needed for it. Other archive changes, none licence-relevant: the macOS/Linux libraries carry new version
+and no record is needed for it; app-update T5.14b re-makes the macOS and Linux archives without it
+(`app-updates.md` §6.8). Other archive changes, none licence-relevant: the macOS/Linux libraries carry new version
 suffixes (ggml 0.25.1 → 0.29.0, llama 0.5.0 → 0.9.0; nothing in the repo names them), and the Windows
 executables embed an application manifest (UTF-8 code page, long paths; upstream #31329). All five
 SHA-256 values are the official GitHub Releases API `digest` for tag `b12110` AND were confirmed
 against a local download on 2026-11-07; `fetch-runtime` re-verifies each archive before extraction.
-Since app-update T5.14 the three macOS and Linux archives are served from the project's files-only
-release `engines-1` (the "Download hosts" note below): the same bytes under the same names, each
-yaml entry keeping its upstream address as `upstream_url`.
+All five yaml entries keep upstream's addresses, because upstream's archives carry `llama-connect`
+(the "Download hosts" note below).
 
 | Asset | SHA-256 | Bytes | Notes |
 |---|---|---|---|
@@ -1011,11 +1011,7 @@ The win-cpu / ubuntu-cpu / macos-arm64 assets keep their hashes from the origina
 >   GitHub Releases API asset `size`, read in the same call as the `digest`; the in-app engine
 >   dialog shows it, and the licence record's Bytes column repeats it), re-verify the llama.cpp facts
 >   the app depends on (`architecture.md` GPU record "llama.cpp facts"), write the licence record
->   above, re-check the dialog's licence line below against the new archives, re-host the macOS and
->   Linux archives on a new files-only release `engines-<n>`, never onto a published one
->   (`voice-engines.yml`'s `rehost` job reads each entry's `url`, so the bump first pins their new
->   upstream addresses in `url`, as T5.14's first commit did, and runs `voice-engines.yml`, then moves
->   `url` to `engines-<n>`, keeping the upstream address as `upstream_url`), and
+>   above, re-check the dialog's licence line below against the new archives, and
 >   regenerate `DRIVE-NOTICES.md` — as a deliberate, reviewed change. A real-hash mismatch makes
 >   `fetch-runtime` delete the archive and fail.
 >   **Re-capture the SSE fixtures** (`apps/desktop/tests/fixtures/chat-sse-*-<pin>.txt`,
@@ -1044,25 +1040,30 @@ withdrawn sources included; `runtime-sources.yaml`'s are each build's `url`, eac
 | Host | Model manifests | `runtime-sources.yaml` |
 |---|---|---|
 | `huggingface.co` | every weight, projector and extra file | — |
-| `github.com` | — | the llama.cpp and whisper.cpp Windows builds (upstream's releases); every macOS and Linux build of llama.cpp, whisper.cpp and kiwix-tools and the five kiwix source tarballs (the project's files-only release `engines-1`) |
+| `github.com` | — | every llama.cpp build and the whisper.cpp Windows build (upstream's releases); the macOS and Linux builds of whisper.cpp and kiwix-tools and the five kiwix source tarballs (the project's files-only release `engines-1`) |
 | `download.kiwix.org` | — | the kiwix-tools Windows build |
 | `cdn.jsdelivr.net` | — | the OCR language files |
 
 **The project's engine release (app-update T5.14; `app-updates.md` §6.8, §9.7).** Since T5.14 the
-macOS and Linux engine archives and the kiwix source tarballs are served from
+macOS and Linux voice-engine and kiwix-tools archives and the kiwix source tarballs are served from
 `https://github.com/HilbertraumAI/HilbertRaum/releases/download/engines-1/<file>`, a files-only
-release the owner published as a pre-release and never changes. The two voice-engine builds are the
-project's own (the whisper.cpp record below); every other file there is upstream's, byte for byte,
-under its upstream name and with its upstream sha256. Each re-hosted entry keeps its upstream address
-as `upstream_url`, a plain note no reader reads, so the hosts only those notes name
-(`download.openzim.org`, `oligarchy.co.uk`, `dev.kiwix.org`) are not in the table: nothing fetches
-from them. The frozen addresses hold the organisation's and the
-repository's names; a rename leaves only GitHub's redirect.
+release the owner published as a pre-release; a published engine release is not changed
+(`app-updates.md` §9.7 has the rule's one exception, and why it rests on the owner). The two
+voice-engine builds are the project's own (the whisper.cpp record below); every other file the yaml
+names there is upstream's, byte for byte, under its upstream name and with its upstream sha256. Each
+re-hosted entry keeps its upstream address as `upstream_url`, a plain note no reader reads, so the
+hosts only those notes name (`download.openzim.org`, `oligarchy.co.uk`, `dev.kiwix.org`) are not in
+the table: nothing fetches from them. The llama.cpp entries keep upstream's addresses on every
+system: upstream's archives carry `llama-connect`, which the project never conveys (the b12110 record
+above), so T5.14b re-makes the macOS and Linux ones without it on a later engine release
+(`app-updates.md` §6.8). The frozen addresses hold the organisation's and the repository's names; a
+rename leaves only GitHub's redirect.
 
 The source tarballs' URLs are their `engines-1` copies: the in-app installer never fetches them,
-`install-kiwix-source-bundle.mjs` copies a local archive (it downloads nothing) and prints the URLs
-in the `SOURCES.md` it writes, and `archive-toolchain.mjs` keeps a copy of each, checked against its
-pin, when the owner archives a Kit tag's toolchain.
+`install-kiwix-source-bundle.mjs` copies a local archive (it downloads nothing) and prints each one's
+upstream address (`upstream_url`, else `url`) under "Upstream URL" in the `SOURCES.md` it writes, and
+`archive-toolchain.mjs` keeps a copy of each, checked against its pin, when the owner archives a Kit
+tag's toolchain.
 
 ## The whisper.cpp transcriber family
 
@@ -1088,20 +1089,27 @@ upstream commit `23ee03506a91ac3d3f0071b40e66a430eebdfa1d` (the commit the `v1.8
 46290418885 at `88ad4902`, and the owner published both archives on the files-only release
 `engines-1`, with the source archive `whisper.cpp-v1.8.6-source.tar.gz` (`git archive` of that commit,
 8,722,754 bytes, `438b8c68de96bb142af1ef31efcb696ba9303df61a1af05426638329e79e08c5`) and the run's
-`voice-engines-pins.json`, from which the sizes and hashes above are copied. The source is the same
-MIT code (whisper.cpp and its ggml) as the Windows build. On Linux the build links GCC's `libstdc++`
+`voice-engines-pins.json`, from which the sizes and hashes above are copied. The source is the same as
+the Windows build's: whisper.cpp and its ggml (MIT), and two audio decoders that
+`examples/common-whisper.cpp` compiles into the program, behind `--help`'s flac, mp3, ogg and wav
+input: `stb_vorbis` v1.22 (MIT or public domain, at the user's choice) and `miniaudio` v0.11.24
+(public domain or MIT-0, at the user's choice), as their licence statements in the published source
+archive read (2026-11-29). Each offers a choice with no notice condition (the public-domain dedication;
+MIT-0 asks for no notice either), which the project relies on, so `DRIVE-NOTICES.md` carries no line
+for them (not legal advice). On Linux the build links GCC's `libstdc++`
 and `libgcc` in statically; both carry GPL-3.0 with the GCC Runtime Library Exception, which lets a
 program GCC compiled be passed on under terms of the project's choice, with no notice condition, so
 `DRIVE-NOTICES.md` carries no line for them. Compiling a
-copy locally stays possible for a DIY drive (`drive-layout.md`); such a copy has no install marker,
-and the sell gate refuses a Kit that carries one in place of the listed build.
+copy locally stays possible for a DIY drive (`drive-layout.md`). The sell gate trusts the install
+marker, as for every engine: a hand-compiled copy without one is refused, but one with a hand-written
+marker is not caught, so a Kit is built into a fresh target (`app-updates.md` §9.5).
 
 **What the in-app engine dialog states (#843).** Installing, updating or reinstalling the engine
 from the AI Model screen first shows each archive the job will fetch: its version, size (the pin's
 `size_bytes`; both families' upstream byte counts are the GitHub Releases API asset `size`, read
 2026-11-18 in the same call as the `digest`, and the project's two voice-engine builds take theirs
-from the run's pins file), full download address (since T5.14 an `engines-1` address on macOS and
-Linux) and licence. The licence
+from the run's pins file), full download address (since T5.14 an `engines-1` address for the voice
+engine on macOS and Linux) and licence. The licence
 line is code-side (`SIDECAR_FAMILY_SPECS` in `assets.ts`, never the drive's yaml) and follows
 the records above: llama.cpp **MIT**, on Windows "MIT, includes Apache-2.0 WITH LLVM-exception
 (libomp.dll)"; whisper.cpp **MIT**, on Windows "MIT, includes zlib (SDL2.dll)". Its link is the

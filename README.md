@@ -236,8 +236,10 @@ a line `SKIP   <id>: needs a newer HilbertRaum (…)`, counted in their summarie
 
 > The whisper.cpp runtime is downloaded for Windows (x64), Macs with Apple Silicon and x64
 > Linux: upstream's Windows build, and macOS and Linux builds HilbertRaum makes from the same
-> pinned source. On any other computer `-WithAssets` skips it with a note; you can build it from
-> source as described in [`docs/drive-layout.md`](docs/drive-layout.md).
+> pinned source. On any other computer (an Intel Mac, Linux arm64) `-WithAssets` stops at the
+> llama.cpp step ("fetch-runtime (llama.cpp) failed."), because the pin lists no llama.cpp build
+> for those computers either; a voice engine for a DIY drive there can be built from source as
+> described in [`docs/drive-layout.md`](docs/drive-layout.md).
 
 > `runtime-sources.yaml` pins all three sidecar families — `llama.cpp`, `whisper.cpp`, and the
 > optional `kiwix-tools` — plus the OCR language-file block, each with real per-OS URLs and

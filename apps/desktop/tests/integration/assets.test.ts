@@ -777,7 +777,8 @@ describe('committed model-manifests/runtime-sources.yaml (Phase 14 pin)', () => 
   // addresses name the files-only release `engines-1`. Every file of it the yaml names, as run 46290418885 of
   // voice-engines.yml (at 88ad4902) recorded it in voice-engines-pins.json, an asset of the release: size, sha256 and,
   // for a re-hosted file, the upstream address its job fetched it from. Copied from that file, never retyped; the source
-  // archive and the pins file itself are assets of the release but no yaml entry.
+  // archive and the pins file itself are assets of the release but no yaml entry, and so are the run's three llama.cpp
+  // archives (class-A review F1: upstream's carry `llama-connect`, so the yaml keeps upstream's addresses for them).
   const ENGINES_1 = 'https://github.com/HilbertraumAI/HilbertRaum/releases/download/engines-1/'
   const ENGINES_1_PINS: Record<string, { size: number; sha256: string; upstream?: string }> = {
     'kiwix-tools-3.8.1.tar.xz': { size: 531416, sha256: 'dd769c9bd3d75b59ad9e451b128187b128da6a10b1241bb2d0325fe4aafe51a3', upstream: 'https://download.kiwix.org/release/kiwix-tools/kiwix-tools-3.8.1.tar.xz' },
@@ -787,9 +788,6 @@ describe('committed model-manifests/runtime-sources.yaml (Phase 14 pin)', () => 
     'libkiwix-14.1.1.tar.xz': { size: 1123600, sha256: 'e232f42bba33561493e2d7318c3be60d8508e83a8891a8358135519dedc5ff5a', upstream: 'https://download.kiwix.org/release/libkiwix/libkiwix-14.1.1.tar.xz' },
     'libmicrohttpd-0.9.76.tar.gz': { size: 2199858, sha256: 'f0b1547b5a42a6c0f724e8e1c1cb5ce9c4c35fb495e7d780b9930d35011ceb4c', upstream: 'https://dev.kiwix.org/kiwix-build/libmicrohttpd-0.9.76.tar.gz' },
     'libzim-9.4.0.tar.xz': { size: 217752, sha256: '7fa374f4714b23c43afa3fb406d7e21c483d77e8218895e1408e2f037969b6ea', upstream: 'https://download.openzim.org/release/libzim/libzim-9.4.0.tar.xz' },
-    'llama-b12110-bin-macos-arm64.tar.gz': { size: 16650691, sha256: '4f5b8de12e0b9516658ca6a5764c6ffb3d7c659c3dd538556b1413c7b4050662', upstream: 'https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-macos-arm64.tar.gz' },
-    'llama-b12110-bin-ubuntu-vulkan-x64.tar.gz': { size: 35858360, sha256: 'a5d741940956ec62e8783aee7e5a4c7c761af867d6f027c3277a51e1a3ac59b0', upstream: 'https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-ubuntu-vulkan-x64.tar.gz' },
-    'llama-b12110-bin-ubuntu-x64.tar.gz': { size: 23051958, sha256: '368227edcc229be5f9bed16a2223d79b5e41d0ac2e19bcf5825e82291c060e55', upstream: 'https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-ubuntu-x64.tar.gz' },
     'whisper-cli-v1.8.6-hr1-linux-x64.tar.gz': { size: 1505895, sha256: 'e7fb9255b1699a999a795d3c2d2f7f9b8d20c90e1b671b9ec537eb3854d43455' },
     'whisper-cli-v1.8.6-hr1-macos-arm64.tar.gz': { size: 1013231, sha256: '477ef4fd07649b001eef6f95fa0ec5a2fb37f0fa3f8ca4ffd7a46a6169f0d792' },
     'xapian-core-1.4.23.tar.xz': { size: 3024644, sha256: '30d3518172084f310dab86d262b512718a7f9a13635aaa1a188e61dc26b2288c', upstream: 'https://oligarchy.co.uk/xapian/1.4.23/xapian-core-1.4.23.tar.xz' }
@@ -801,14 +799,12 @@ describe('committed model-manifests/runtime-sources.yaml (Phase 14 pin)', () => 
       ...(block!.sourceBundle?.files ?? []).map((f) => ({ what: `${family} source ${f.component}`, url: f.url, sha256: f.sha256, size: f.sizeBytes }))
     ])
 
-  it('the macOS and Linux engines and the kiwix sources are engines-1 files at the size and sha256 its pins file records (T5.14)', () => {
+  it('the macOS and Linux voice engines and kiwix-tools builds and the kiwix sources are engines-1 files at the size and sha256 its pins file records (T5.14)', () => {
     const hosted = engineAddresses().filter((a) => a.url.startsWith(ENGINES_1))
-    // Which entries: every macOS and Linux build of the three families and every source tarball; no Windows build (T5.14b's).
+    // Which entries: every macOS and Linux build of whisper.cpp and kiwix-tools and every source tarball; no Windows build
+    // (T5.14b's) and no llama.cpp build (below).
     expect(hosted.map((a) => a.what).sort()).toEqual(
       [
-        'llama_cpp mac arm64 metal',
-        'llama_cpp linux x64 vulkan',
-        'llama_cpp linux x64 cpu',
         'whisper_cpp mac arm64 cpu',
         'whisper_cpp linux x64 cpu',
         'kiwix_tools mac arm64 cpu',
@@ -821,6 +817,12 @@ describe('committed model-manifests/runtime-sources.yaml (Phase 14 pin)', () => 
     const byName = Object.fromEntries(hosted.map((a) => [a.url.slice(ENGINES_1.length), { size: a.size, sha256: a.sha256 }]))
     expect(Object.keys(byName)).toHaveLength(hosted.length)
     expect(byName).toEqual(Object.fromEntries(Object.entries(ENGINES_1_PINS).map(([name, p]) => [name, { size: p.size, sha256: p.sha256 }])))
+    // The llama.cpp builds keep upstream's addresses on every system: upstream's archives carry `llama-connect`, which the
+    // project never conveys, so T5.14b re-makes the macOS and Linux ones without it (class-A review F1; record §6.8).
+    const llama = committedRuntimeSources().families?.llama_cpp
+    expect(llama?.builds.map((b) => b.url.slice(0, b.url.lastIndexOf('/') + 1))).toEqual(
+      Array.from({ length: 5 }, () => `https://github.com/ggml-org/llama.cpp/releases/download/${llama?.version}/`)
+    )
   })
 
   it('every re-hosted entry keeps its upstream address as upstream_url, the https address its file was fetched from (T5.14, D10)', () => {

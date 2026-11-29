@@ -13,7 +13,10 @@
 // every host/locale. Everything in the file is DERIVED from the repo's own records:
 // model-manifests/**/*.yaml (attribution lines), model-manifests/runtime-sources.yaml
 // (family names + pinned versions), and licenses/*.txt (the texts pinned at
-// license-review time because the upstream release archives ship no license file).
+// license-review time: the Windows llama.cpp and whisper.cpp release archives ship no
+// llama.cpp or whisper.cpp license file, while the macOS and Linux llama.cpp archives and
+// HilbertRaum's voice-engine archives carry their project's LICENSE, the same text as the
+// pinned copy; licenses/README.md).
 
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -55,10 +58,12 @@ const EXTRA_FILE_NOTICES = {
 const WEIGHT_SHARD_RE = /-\d{5}-of-\d{5}\./
 
 /**
- * The project's files-only engine release (app-update T5.14; docs/app-updates.md §9.7). It hosts the macOS and Linux
- * voice engines HilbertRaum builds from the pinned whisper.cpp source, the macOS and Linux llama.cpp and kiwix-tools
- * archives (upstream's bytes, unchanged) and the five kiwix source archives. drive-notices.test.ts holds the name to the
- * addresses runtime-sources.yaml pins, so a later engine release that moves them fails there until this changes too.
+ * The project's files-only engine release (app-update T5.14; docs/app-updates.md §9.7). The yaml names it for the macOS
+ * and Linux voice engines HilbertRaum builds from the pinned whisper.cpp source, the macOS and Linux kiwix-tools
+ * archives (upstream's bytes, unchanged) and the five kiwix source archives; the llama.cpp archives keep upstream's
+ * addresses (upstream's carry `llama-connect`, which the project never conveys; T5.14b re-makes them without it on a
+ * later engine release, docs/app-updates.md §6.8). drive-notices.test.ts holds the name to the addresses
+ * runtime-sources.yaml pins, so a later engine release that moves them fails there until this changes too.
  */
 const ENGINE_RELEASE = 'engines-1'
 const ENGINE_RELEASE_PAGE = `https://github.com/HilbertraumAI/HilbertRaum/releases/tag/${ENGINE_RELEASE}`
@@ -208,8 +213,10 @@ export function buildDriveNotices(repoRoot) {
   lines.push('This file is GENERATED — do not edit by hand. It is derived from the committed')
   lines.push('model manifests (`model-manifests/**/*.yaml`), the runtime pin file')
   lines.push('(`model-manifests/runtime-sources.yaml`), and the license texts pinned under')
-  lines.push('`licenses/` (the upstream binary release archives ship no license file — see')
-  lines.push('`licenses/README.md`). Regenerate with:')
+  lines.push('`licenses/` (the Windows llama.cpp and whisper.cpp release archives ship no llama.cpp')
+  lines.push('or whisper.cpp license file; the macOS and Linux llama.cpp archives and HilbertRaum\'s')
+  lines.push('voice-engine archives carry their project\'s `LICENSE`, the same text as the pinned copy')
+  lines.push('— see `licenses/README.md`). Regenerate with:')
   lines.push('')
   lines.push('```')
   lines.push('node scripts/generate-drive-notices.mjs')
@@ -229,8 +236,9 @@ export function buildDriveNotices(repoRoot) {
   lines.push('The `llama-server` binaries under `runtime/llama.cpp/<os>/` are prebuilt release')
   lines.push('assets of the MIT-licensed `ggml-org/llama.cpp` project')
   lines.push(`(https://github.com/ggml-org/llama.cpp), pinned at release ${versionOf('llama_cpp')}`)
-  lines.push('(license review: `docs/model-policy.md`). The upstream archives ship no license')
-  lines.push('file, so the MIT text was pinned in-repo at review time (`licenses/llama.cpp-MIT.txt`):')
+  lines.push('(license review: `docs/model-policy.md`). The Windows archives ship no llama.cpp license')
+  lines.push('file, so the MIT text is pinned in-repo (`licenses/llama.cpp-MIT.txt`); the macOS and')
+  lines.push('Linux archives carry the same text as their `LICENSE`:')
   lines.push('')
   lines.push(fence(llamaMit))
   lines.push('')

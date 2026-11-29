@@ -45,10 +45,9 @@
 # (win vulkan + win cpu, mac arm64 metal, linux vulkan + linux cpu), and ALL FIVE were confirmed
 # against a local download on 2026-11-07 (SHA-256 exact). fetch-runtime re-SHA-256-verifies each
 # archive BEFORE extracting, so a wrong/changed digest deletes the archive and fails the run — a
-# bad binary can never silently install. The macOS and Linux archives are served from the project's
-# files-only release engines-1 (app-update T5.14, docs/app-updates.md §6.8, §9.7): upstream's bytes,
-# unchanged (same sha256 and size), each entry keeping its upstream address as `upstream_url` (a note
-# no reader reads); the Windows archives stay upstream's (their signed copies are T5.14b's).
+# bad binary can never silently install. The macOS and Linux entries keep upstream's addresses:
+# upstream's archives carry `llama-connect` (below), which the project never conveys, so app-update
+# T5.14b re-makes them without it on a later engine release (docs/app-updates.md §6.8).
 # size_bytes (#843): each asset's GitHub Releases API asset `size`, read 2026-11-18, same call as the
 # `digest`. The in-app engine dialog shows it before anything is downloaded; it is a label only (the
 # download is checked by its sha256, never by its size, and a bad value reads as "unknown").
@@ -68,10 +67,8 @@
 # a local download) and its `size_bytes` (the same metadata's asset `size`), diff the archive file
 # lists against this pin's (a new executable is either required or `neverInstalled`), re-verify
 # the llama.cpp facts the app depends on (docs/architecture.md GPU record "llama.cpp facts"), and
-# promote it here as a deliberate, reviewed change. The macOS and Linux archives are re-hosted:
-# voice-engines.yml's rehost job reads each entry's `url`, so the bump first pins their new upstream
-# addresses in `url` (as T5.14's first commit did) and runs voice-engines.yml, then moves `url` to the
-# new files-only release engines-<n>, keeping the upstream address as `upstream_url`.
+# promote it here as a deliberate, reviewed change. The macOS and Linux entries keep upstream's
+# addresses (above).
 
 llama_cpp:
   version: b12110
@@ -93,24 +90,21 @@ llama_cpp:
     - os: mac
       arch: arm64
       backend: metal
-      url: https://github.com/HilbertraumAI/HilbertRaum/releases/download/engines-1/llama-b12110-bin-macos-arm64.tar.gz
-      upstream_url: https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-macos-arm64.tar.gz
+      url: https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-macos-arm64.tar.gz
       sha256: 4f5b8de12e0b9516658ca6a5764c6ffb3d7c659c3dd538556b1413c7b4050662
       size_bytes: 16650691
       extract_to: runtime/llama.cpp/mac
     - os: linux
       arch: x64
       backend: vulkan
-      url: https://github.com/HilbertraumAI/HilbertRaum/releases/download/engines-1/llama-b12110-bin-ubuntu-vulkan-x64.tar.gz
-      upstream_url: https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-ubuntu-vulkan-x64.tar.gz
+      url: https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-ubuntu-vulkan-x64.tar.gz
       sha256: a5d741940956ec62e8783aee7e5a4c7c761af867d6f027c3277a51e1a3ac59b0
       size_bytes: 35858360
       extract_to: runtime/llama.cpp/linux
     - os: linux
       arch: x64
       backend: cpu
-      url: https://github.com/HilbertraumAI/HilbertRaum/releases/download/engines-1/llama-b12110-bin-ubuntu-x64.tar.gz
-      upstream_url: https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-ubuntu-x64.tar.gz
+      url: https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-ubuntu-x64.tar.gz
       sha256: 368227edcc229be5f9bed16a2223d79b5e41d0ac2e19bcf5825e82291c060e55
       size_bytes: 23051958
       extract_to: runtime/llama.cpp/linux/cpu

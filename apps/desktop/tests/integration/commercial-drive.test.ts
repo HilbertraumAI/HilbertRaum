@@ -1,15 +1,17 @@
 import { describe, it, expect } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { parse as parseYaml } from 'yaml'
 import { assertCommercialDrive, KIT_PLATFORM_SPECS, type CommercialGateOptions } from '../../src/main/services/commercial-drive'
 import { buildPolicyJson, DRIVE_LAYOUT_DIRS } from '../../src/main/services/drive'
 import { writeRuntimeMarker } from '../../src/main/services/assets'
 import { rootArtifactOf } from '../../src/main/services/updates/drive-release'
 import type { ModelManifest } from '../../src/shared/manifest'
 import { validManifest, writeDriveFile } from '../helpers/manifest-fixtures'
+import { repoText } from '../helpers/repo-files'
 import { canMakeUnreadable, makeUnreadable } from '../helpers/unreadable-dir'
 import { allowReading, denyReading } from '../helpers/binary-fixtures'
 import { KIT_RUNTIME_SOURCES, makeKitRelease, writeKitRootFiles } from '../helpers/kit-release'
@@ -497,6 +499,44 @@ describe('assertCommercialDrive', () => {
       const res = await gateWithBundle(root, chat)
       expect(res.problems).toEqual([])
       expect(res.checks.kiwixSourceBundle).toBe(true)
+    })
+
+    // App-update T5.14 (class-A review F3): the committed yaml's source `url`s are the project's engines-1 copies, each
+    // keeping its upstream address as `upstream_url`. The record's "Upstream URL" column names that upstream address, as
+    // its label says. The script runs on the committed yaml with only each archive's sha256 swapped for its stand-in's
+    // (the real tarballs are never in the repo).
+    it('install-kiwix-source-bundle.mjs lists each source archive\'s upstream address in SOURCES.md, on the committed runtime-sources.yaml (T5.14)', () => {
+      type SourceFile = { name: string; sha256: string; url: string; upstream_url?: string }
+      const pin = parseYaml(repoText('model-manifests', 'runtime-sources.yaml')) as { kiwix_tools: { source_bundle: { dir: string; files: SourceFile[] } } }
+      const { dir, files } = pin.kiwix_tools.source_bundle
+      expect(files).toHaveLength(5)
+      const archives = tempDir('hilbertraum-commercial-src-upstream-')
+      for (const f of files) {
+        writeFileSync(join(archives, f.name), `source of ${f.name}`)
+        f.sha256 = sha(`source of ${f.name}`)
+      }
+      const manifest = join(tempDir('hilbertraum-commercial-src-upstream-yaml-'), 'runtime-sources.yaml')
+      writeFileSync(manifest, JSON.stringify(pin)) // JSON is YAML
+      const target = tempDir('hilbertraum-commercial-src-upstream-drive-')
+      const script = join(__dirname, '..', '..', '..', '..', 'scripts', 'install-kiwix-source-bundle.mjs')
+      const run = spawnSync(process.execPath, [script, '--target', target, '--source-dir', archives, '--manifest', manifest], {
+        encoding: 'utf8'
+      })
+      expect(run.stderr).toBe('')
+      expect(run.status).toBe(0)
+      const record = readFileSync(join(target, ...dir.split('/'), 'SOURCES.md'), 'utf8').split('\n')
+      const header = record.findIndex((l) => l.startsWith('| Component |'))
+      const cells = (line: string): string[] => line.slice(2, -2).split(' | ')
+      expect(cells(record[header] ?? '').at(-1)).toBe('Upstream URL')
+      const column = record.slice(header + 2).filter((l) => l.startsWith('| ')).map((l) => cells(l).at(-1))
+      // One row per archive, in the yaml's order, each the upstream address: https, the archive's own name, never the
+      // project's release that serves the copy.
+      expect(column).toEqual(files.map((f) => f.upstream_url))
+      for (const [i, f] of files.entries()) {
+        expect(f.upstream_url, f.name).toMatch(new RegExp(`^https://[^/]+/.*/${f.name.replace(/\./g, '\\.')}$`))
+        expect(f.upstream_url, f.name).not.toBe(f.url)
+        expect(column[i], f.name).not.toMatch(/^https:\/\/github\.com\/HilbertraumAI\//)
+      }
     })
 
     it('the two macOS kiwix_tools builds are checked once against the single mac install dir, by the marker\'s arch', async () => {

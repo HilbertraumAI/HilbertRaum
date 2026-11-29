@@ -3432,7 +3432,7 @@ export const en = {
   'packs.tools.confirm.title': 'Install the knowledge-pack tools?',
   'packs.tools.confirm.explain':
     'kiwix-tools {version} — the programs that serve knowledge packs (ZIM archives) — will be ' +
-    'downloaded from the Kiwix project’s server and verified before use. They are optional: ' +
+    'downloaded from the address shown below and verified before use. They are optional: ' +
     'chat and documents work without them.',
   'packs.tools.confirm.hint':
     'The download is verified before it is used, and nothing about you or your documents is ' +

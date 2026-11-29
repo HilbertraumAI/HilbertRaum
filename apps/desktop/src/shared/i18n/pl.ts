@@ -3356,7 +3356,7 @@ export const pl: UiCatalog<'pl'> = {
   'packs.tools.confirm.title': 'Zainstalować narzędzia pakietów wiedzy?',
   'packs.tools.confirm.explain':
     'Narzędzia kiwix-tools {version} – programy, które obsługują pakiety wiedzy (archiwa ZIM) – ' +
-    'zostaną pobrane z serwera projektu Kiwix i sprawdzone przed użyciem. Są opcjonalne: czat i ' +
+    'zostaną pobrane z adresu podanego poniżej i sprawdzone przed użyciem. Są opcjonalne: czat i ' +
     'dokumenty działają bez nich.',
   'packs.tools.confirm.hint':
     'Pobrany plik jest sprawdzany przed użyciem i nie są wysyłane żadne informacje o tobie ani o ' +

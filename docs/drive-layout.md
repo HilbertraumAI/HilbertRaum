@@ -370,7 +370,7 @@ then runs `fetch-models` (weights) + `fetch-runtime` (the `llama-server` sidecar
 exit 1; placeholder hash → *UNVERIFIED*). For a fast setup `--with-assets` fetches a small **default
 set** — the default chat model (Ministral 3 8B) + the embeddings model + the reranker + the Whisper
 transcriber model + the vision model — plus **both sidecar runtimes** (`llama.cpp` + `whisper.cpp`, the latter
-listed for Windows x64, macOS arm64 and Linux x64, a note on any other computer); the user pulls any other models (larger chat models) from the app's AI
+listed for Windows x64, macOS arm64 and Linux x64, like the former; on any other computer, an Intel Mac or Linux arm64, the run stops at the llama.cpp step with "fetch-runtime (llama.cpp) failed."); the user pulls any other models (larger chat models) from the app's AI
 Model screen on demand. Add `--all-models`/`-AllModels` to provision every model up front (runtimes
 either way). You can still drop artifacts in by hand (R5). `verify-models`
 SHA-256s each present weight against its manifest hash, and `--generate` captures real hashes into
@@ -441,8 +441,10 @@ distribution machinery as the llama family:
   all three. A DIY drive for another computer (an Intel Mac, Linux arm64) can still compile
   the pinned tag (`cmake -B build && cmake --build build -j --config Release`, then copy
   `build/bin/whisper-cli` + libs into `runtime/whisper.cpp/<os>/`). Such a copy has no
-  install marker: the app starts it unchecked and reports its version as unknown, and the
-  sell gate refuses a Kit that carries one in place of the listed build. A drive without a
+  install marker unless one is written by hand: without one the app starts it unchecked and
+  reports its version as unknown, and the sell gate refuses a Kit that carries it in place of
+  the listed build. The gate trusts a marker, so it does not catch a hand-written one, and a
+  Kit is built into a fresh target (`app-updates.md` §9.5). A drive without a
   whisper binary still works fully — audio imports fail per-file with friendly copy
   pointing at the AI Model screen.
 - Weights are a NORMAL model manifest (`model-manifests/transcriber/`,

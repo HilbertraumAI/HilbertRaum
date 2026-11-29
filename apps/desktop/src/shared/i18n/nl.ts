@@ -3295,7 +3295,7 @@ export const nl: UiCatalog<'nl'> = {
   'packs.tools.confirm.title': 'Hulpprogramma’s voor kennispakketten installeren?',
   'packs.tools.confirm.explain':
     'kiwix-tools {version}, de programma’s die kennispakketten (ZIM-archieven) aanbieden, worden ' +
-    'gedownload van de server van het Kiwix-project en vóór gebruik gecontroleerd. De ' +
+    'gedownload van het hieronder getoonde adres en vóór gebruik gecontroleerd. De ' +
     'programma’s zijn optioneel: chat en documenten werken ook zonder.',
   'packs.tools.confirm.hint':
     'De download wordt vóór gebruik gecontroleerd, en er wordt niets over jou of je documenten ' +

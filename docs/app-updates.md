@@ -110,7 +110,7 @@ of P1 in §11.2. §12 defines the ids.
 | G-24 | An update can carry a minimum OS version per system, Linux included as a glibc floor; release 1 refuses below it before staging, and also when a `linux` floor can't be read, or when the update names a `linux` floor and this computer's glibc can't be read (fail closed, 2026-11-24; the condition owner 2026-11-26); a release that raises a floor is not offered to the Kit channel while a supported Kit stated a lower one at sale | §2.4, §9.3 |
 | G-26 | The system requirements printed with a Kit: Windows 11, or a Mac with Apple Silicon on a macOS version Apple still supports, at least 8 GB of memory, and Linux with the distribution floors of `READ ME FIRST.txt`; no Windows 10 | §11.5 |
 | G-27 | Update files stay under GitHub's 2 GiB asset limit; a larger one is hosted on the mirror | §9.4 |
-| G-28 | Code signing of the AI engines: decided by the owner 2026-11-27, (a) refined (the Windows files signed inside project-hosted archives, T5.14b; the macOS and Linux archives re-hosted byte for byte, T5.14) | §6.8, §9.7 |
+| G-28 | Code signing of the AI engines: decided by the owner 2026-11-27, (a) refined (the Windows files signed inside project-hosted archives, T5.14b; the macOS and Linux kiwix archives re-hosted byte for byte, T5.14; the macOS and Linux llama.cpp archives re-made without `llama-connect`, T5.14b) | §6.8, §9.7 |
 | G-29 | The age reminder shows 6 months after the build date; a dismissal hides it for 6 months; on Home and in Settings → Updates | §8.4 |
 | G-30 | New models reach a Kit with each content-changing app release; release 1 gives any other signed HilbertRaum file a typed "for a newer HilbertRaum" answer | §2.4, §6.4 |
 | G-31 | AI engines are not in the update file: the new version downloads its engine, or installs it from a file, after the update; one release may still carry engines (the escape hatch) | §6.5 |
@@ -2029,14 +2029,26 @@ file, the program first, anything new goes into a new top-level field, the marke
     never in place on a drive. The archives get new sha256 and sizes and go on a files-only release of
     their own (`engines-2`, §9.7). That is T5.14b's, in P11c, once O6's certificate exists; until then
     the Windows entries stay upstream's.
-  - **macOS and Linux:** the upstream `llama_cpp` and `kiwix_tools` archives are re-hosted byte for
-    byte on the files-only release `engines-1` (upstream sha256 unchanged, project URLs; T5.14). The
-    kiwix source tarballs lie beside every hosted kiwix binary (GPL §6(d); not legal advice).
+  - **macOS and Linux:**
+    - the upstream `kiwix_tools` archives are re-hosted byte for byte on the files-only release
+      `engines-1` (upstream sha256 unchanged, project URLs; T5.14). The kiwix source tarballs lie beside
+      every hosted kiwix binary (GPL §6(d); not legal advice);
+    - the `llama_cpp` entries keep upstream's addresses until T5.14b. Upstream's archives carry
+      `llama-connect`, which the project never conveys ([`model-policy.md`](model-policy.md)). So
+      T5.14b re-makes them without it, unsigned, beside the signed Windows ones on `engines-2`, before
+      the release-1 cut (owner, 2026-11-29, after T5.14's class-A review F1). _Was:_ "the upstream
+      `llama_cpp` and `kiwix_tools` archives are re-hosted byte for byte on … `engines-1`". `engines-1`
+      first held upstream's three llama archives as well; the owner deleted them on 2026-11-29, before
+      any app, Kit or released yaml named them (§9.7).
   - **The marker:** the signing record is a new top-level marker field (T5.14b). The marker's `version`
     keeps the upstream tag, since release 1 orders only `bNNNNN` and dotted tags.
   - **No Developer ID on macOS:** there is no Apple membership (owner, 2026-11-29). The voice engine the
-    project builds carries the linker's ad-hoc signature, and a file the app downloads itself is not
-    quarantined. A Developer ID signature, if one comes, comes in a new engine release.
+    project builds carries the linker's ad-hoc signature. That a file the app downloads itself is not
+    quarantined, so Gatekeeper raises no prompt, is stated, not measured. A Developer ID signature, if
+    one comes, comes in a new engine release.
+  - **Open until the owner's walk** (T5.14 D19 legs 3 and 4, before the M1 cut): the downloaded Mac
+    voice engine starts with no Gatekeeper prompt, and the exec bit of both voice engines on an exFAT
+    Kit (#1022's facts).
 - **Mac and Linux voice-engine builds hosted by the project** (W-78): whisper.cpp publishes ready-made
   programs for Windows only. So the project builds `whisper-cli` in CI (`.github/workflows/voice-engines.yml`)
   from the pinned source, whisper.cpp `v1.8.6` at commit `23ee03506a91ac3d3f0071b40e66a430eebdfa1d`, for
@@ -2069,6 +2081,15 @@ file, the program first, anything new goes into a new top-level field, the marke
   - **The source archive:** `whisper.cpp-v1.8.6-source.tar.gz` (`git archive` of the commit),
     8,722,754 bytes, sha256 `438b8c68de96bb142af1ef31efcb696ba9303df61a1af05426638329e79e08c5`; the
     same bytes came out of a trial build on another machine.
+  - **The source pin, checked:** `git ls-remote https://github.com/ggml-org/whisper.cpp refs/tags/v1.8.6`
+    names `23ee03506a91ac3d3f0071b40e66a430eebdfa1d` (a lightweight tag; the orchestrator, 2026-11-29),
+    and the published source archive carries the same commit id (`git get-tar-commit-id`, the class-A
+    review).
+  - **Compiled in besides whisper.cpp and ggml (MIT):** `examples/common-whisper.cpp` brings in
+    `stb_vorbis` (MIT or public domain) and `miniaudio` (public domain or MIT-0), the audio decoders
+    behind `--help`'s flac, mp3, ogg and wav. Both offer a choice with no notice condition, which the
+    project relies on ([`model-policy.md`](model-policy.md); not legal advice). The same holds for
+    upstream's Windows build.
   - **What each archive holds:** one top folder with `whisper-cli` (0755) and whisper.cpp's MIT
     `LICENSE` (0644). There are no links and no macOS metadata. Every member has owner 0 and the
     source commit's date. The build unsets `SOURCE_DATE_EPOCH`, because that variable silently turns
@@ -4514,8 +4535,12 @@ user-data pre-flight passes an empty folder inside `updates/`, which only the ga
 
 Limits as built (also in [`known-limitations.md`](known-limitations.md)): every Kit carries the listed
 macOS and Linux voice engines (`runtime/whisper.cpp/mac`, `…/linux`), each with its install marker, and
-the gate checks them like every other engine. A hand-compiled copy has no marker, so the gate refuses a
-Kit that carries one in place of the listed build. On a DIY drive the app starts such a copy unchecked
+the gate checks them like every other engine. The gate trusts the marker, as for every engine: a
+hand-compiled copy without one is refused, but a copy with a hand-written marker that names the pinned
+version, back-end and the program's own sha256 is not caught, and `fetch-runtime --commercial` skips it
+as installed (the class-A review's F5; an older `drive-layout.md` told DIY builders to write that marker).
+So a Kit is built into a fresh target (T5.6's ritual). _Was:_ "A hand-compiled copy has no marker, so
+the gate refuses a Kit that carries one in place of the listed build." On a DIY drive the app starts such a copy unchecked
 and reports its version as unknown (#1059 stays open for that DIY case; T5.14; _Was:_ "a locally
 compiled macOS or Linux voice engine … has no marker, and no gate check looks at it (a follow-up
 candidate: a marker for a locally compiled engine)"); the engine walk does not see files under
@@ -4548,10 +4573,10 @@ under G-28's option (a), the signed Windows engines".
   tag as an app release. `release.yml` does not run for it.
 - **`engines-1`** is the first (the tag is the owner's, 2026-11-29; T5.14). It holds:
   - the two voice-engine builds and their source archive (§6.8);
-  - the macOS and Linux `llama_cpp` and `kiwix_tools` archives, re-hosted byte for byte;
+  - the macOS and Linux `kiwix_tools` archives, re-hosted byte for byte;
   - the five kiwix source tarballs;
   - `voice-engines-pins.json`, the run's record of every file's size and sha256 and of how the voice
-    engines were built.
+    engines were built. It still lists the three upstream llama.cpp archives the owner deleted (below).
 - **How the owner publishes it:**
   - create it at the commit of the run that made the files. That is a commit that holds
     `scripts/release/supported-tags.json`, never `master` before PR-F;
@@ -4559,9 +4584,17 @@ under G-28's option (a), the signed Windows engines".
     `voice-engines-pins.json`;
   - publish it once, as a pre-release, so it never becomes Latest. The DIY post check requires the flag
     (§9.3 step 6), and its mirror check follows §9.9.
-- **A published engine release is never changed:** no file is added, replaced or deleted. A later build
-  and the signed Windows engines (T5.14b) go on a new one (`engines-2`, …), and a later app's yaml
-  points there.
+- **A published engine release is never changed:** no file is added, replaced or deleted. A later build,
+  the signed Windows engines and the macOS and Linux llama.cpp archives without `llama-connect` (T5.14b)
+  go on a new one (`engines-2`, …), and a later app's yaml points there.
+  - **The one exception:** the three upstream llama.cpp archives on `engines-1`, deleted by the owner on
+    2026-11-29, before any app, Kit or released yaml named them, because they carry `llama-connect`
+    (§6.8). The release's text says so; 12 files remain (anonymous check, 2026-11-29).
+  - **Not enforced by GitHub:** `engines-1` is not immutable (the API reports `immutable: false`,
+    2026-11-29), so the rule rests on the owner's discipline. Whether later engine and app releases are
+    published immutable is the owner's question for T5.6's ritual.
+  - **The kiwix sources travel with the programs:** a later engine release that hosts kiwix programs
+    carries their source tarballs beside them.
 - **The frozen URLs:** release 1's bundled yaml freezes
   `https://github.com/HilbertraumAI/HilbertRaum/releases/download/engines-1/<file>`. The URLs hold the
   organisation's and the repository's names, and a rename leaves only GitHub's redirect. The mirror

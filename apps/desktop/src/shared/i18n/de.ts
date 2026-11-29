@@ -3401,7 +3401,7 @@ export const de: Record<keyof typeof en, string> = {
   'packs.tools.confirm.title': 'Wissenspaket-Werkzeuge installieren?',
   'packs.tools.confirm.explain':
     'kiwix-tools {version} — die Programme, die Wissenspakete (ZIM-Archive) bereitstellen — ' +
-    'werden vom Server des Kiwix-Projekts heruntergeladen und vor der Nutzung geprüft. Sie ' +
+    'werden von der unten angezeigten Adresse heruntergeladen und vor der Nutzung geprüft. Sie ' +
     'sind optional: Chat und Dokumente funktionieren auch ohne sie.',
   'packs.tools.confirm.hint':
     'Der Download wird vor der Nutzung geprüft, und nichts über dich oder deine Dokumente wird ' +

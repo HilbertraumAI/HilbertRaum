@@ -344,8 +344,11 @@ if [[ $WITH_ASSETS -eq 1 ]]; then
   # same pinned source). Exactly one miss is a note: a computer the yaml lists no build for
   # (fetch-runtime's "No runtime build for os=…" with its exit 2). Anything else — a failed
   # download, a hash mismatch, an entry the script refuses (exit 2 too) — fails the run, as
-  # the llama.cpp step does. The child's stderr still reaches the terminal as it comes; tee
-  # keeps a copy to tell the two apart (stdout goes to fd 3, this script's own stdout).
+  # the llama.cpp step does. With today's yaml the note is never reached: a computer with no
+  # whisper.cpp build (an Intel Mac, Linux arm64) has no llama.cpp build either, so the
+  # llama.cpp step above has already failed the run. The child's stderr still reaches the
+  # terminal as it comes; tee keeps a copy to tell the two apart (stdout goes to fd 3, this
+  # script's own stdout).
   WHISPER_SHOWN="$(mktemp "${TMPDIR:-/tmp}/hr-whisper-fetch.XXXXXX")"
   whisper_exit=0
   { bash "$SCRIPT_DIR/fetch-runtime.sh" "${RUNTIME_ARGS[@]}" --family whisper_cpp 2>&1 1>&3 3>&- | tee "$WHISPER_SHOWN" >&2 3>&-; } 3>&1 || whisper_exit=$?

@@ -3125,8 +3125,8 @@ export const tr: UiCatalog<'tr'> = {
   'packs.tools.install': 'Bilgi paketi araçlarını kur…',
   'packs.tools.confirm.title': 'Bilgi paketi araçları kurulsun mu?',
   'packs.tools.confirm.explain':
-    'Bilgi paketlerini (ZIM arşivlerini) sunan programlar olan kiwix-tools {version}, Kiwix ' +
-    'projesinin sunucusundan indirilecek ve kullanılmadan önce doğrulanacak. Bu araçlar isteğe ' +
+    'Bilgi paketlerini (ZIM arşivlerini) sunan programlar olan kiwix-tools {version}, aşağıda ' +
+    'gösterilen adresten indirilecek ve kullanılmadan önce doğrulanacak. Bu araçlar isteğe ' +
     'bağlıdır: sohbet ve belgeler onlar olmadan da çalışır.',
   'packs.tools.confirm.hint':
     'İndirilen dosyalar kullanılmadan önce doğrulanır; sizinle veya belgelerinizle ilgili hiçbir ' +

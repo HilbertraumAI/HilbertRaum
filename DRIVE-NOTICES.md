@@ -17,8 +17,10 @@ manifests under `model-manifests/`.
 This file is GENERATED — do not edit by hand. It is derived from the committed
 model manifests (`model-manifests/**/*.yaml`), the runtime pin file
 (`model-manifests/runtime-sources.yaml`), and the license texts pinned under
-`licenses/` (the upstream binary release archives ship no license file — see
-`licenses/README.md`). Regenerate with:
+`licenses/` (the Windows llama.cpp and whisper.cpp release archives ship no llama.cpp
+or whisper.cpp license file; the macOS and Linux llama.cpp archives and HilbertRaum's
+voice-engine archives carry their project's `LICENSE`, the same text as the pinned copy
+— see `licenses/README.md`). Regenerate with:
 
 ```
 node scripts/generate-drive-notices.mjs
@@ -75,13 +77,14 @@ model: whisper-small-multilingual mit
 The `llama-server` binaries under `runtime/llama.cpp/<os>/` are prebuilt release
 assets of the MIT-licensed `ggml-org/llama.cpp` project
 (https://github.com/ggml-org/llama.cpp), pinned at release b12110
-(license review: `docs/model-policy.md`). The upstream archives ship no license
-file, so the MIT text was pinned in-repo at review time (`licenses/llama.cpp-MIT.txt`):
+(license review: `docs/model-policy.md`). The Windows archives ship no llama.cpp license
+file, so the MIT text is pinned in-repo (`licenses/llama.cpp-MIT.txt`); the macOS and
+Linux archives carry the same text as their `LICENSE`:
 
 ```
 MIT License
 
-Copyright (c) 2023-2024 The ggml authors
+Copyright (c) 2023-2026 The ggml authors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -487,7 +490,7 @@ text (`licenses/whisper.cpp-MIT.txt`):
 ```
 MIT License
 
-Copyright (c) 2023-2024 The ggml authors
+Copyright (c) 2023-2026 The ggml authors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

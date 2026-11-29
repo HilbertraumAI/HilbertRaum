@@ -1155,7 +1155,10 @@ export async function assertCommercialDrive(
   // check runs for the whisper family (binary `whisper-cli`) when its pin is passed, for every
   // build it lists: since app-update T5.14 that is the macOS arm64 and Linux x64 voice engines
   // the project builds as well as upstream's Windows one, so every Kit carries all three, each
-  // with its marker (a hand-compiled copy has none and is refused like any unmarked engine).
+  // with its marker. The check trusts the marker, as for every engine: a hand-compiled copy
+  // without one is refused, but one with a hand-written marker naming the pinned version,
+  // back-end and the program's own sha256 is not caught, so a Kit is built into a fresh target
+  // (docs/app-updates.md 9.5).
   let runtimeCurrent = true
   let runtimeHashed = true
   let optionalRuntimesConsistent = true

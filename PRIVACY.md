@@ -64,7 +64,8 @@ folder):
   language and file location are stored as workspace metadata, inside the encrypted
   database in encrypted mode, like the rest of your settings. The kiwix-tools programs that
   read and serve packs (`kiwix-serve`, `kiwix-manage`) are a separate, optional download
-  (GPL-3.0-or-later, from `download.kiwix.org`) — offered from the **Knowledge packs** panel's
+  (GPL-3.0-or-later; on Windows from `download.kiwix.org`, on macOS and Linux from the project's
+  files-only release `engines-1` on GitHub) — offered from the **Knowledge packs** panel's
   tools-missing notice or a mirror on the **AI Model** screen the first time you need them, and
   SHA-256-verified like every other download; or you can place the binaries on the drive
   yourself. While unlocked, the app also
