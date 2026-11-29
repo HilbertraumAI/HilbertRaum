@@ -891,6 +891,9 @@ suffixes (ggml 0.25.1 → 0.29.0, llama 0.5.0 → 0.9.0; nothing in the repo nam
 executables embed an application manifest (UTF-8 code page, long paths; upstream #31329). All five
 SHA-256 values are the official GitHub Releases API `digest` for tag `b12110` AND were confirmed
 against a local download on 2026-11-07; `fetch-runtime` re-verifies each archive before extraction.
+Since app-update T5.14 the three macOS and Linux archives are served from the project's files-only
+release `engines-1` (the "Download hosts" note below): the same bytes under the same names, each
+yaml entry keeping its upstream address as `upstream_url`.
 
 | Asset | SHA-256 | Bytes | Notes |
 |---|---|---|---|
@@ -1008,7 +1011,11 @@ The win-cpu / ubuntu-cpu / macos-arm64 assets keep their hashes from the origina
 >   GitHub Releases API asset `size`, read in the same call as the `digest`; the in-app engine
 >   dialog shows it, and the licence record's Bytes column repeats it), re-verify the llama.cpp facts
 >   the app depends on (`architecture.md` GPU record "llama.cpp facts"), write the licence record
->   above, re-check the dialog's licence line below against the new archives, and
+>   above, re-check the dialog's licence line below against the new archives, re-host the macOS and
+>   Linux archives on a new files-only release `engines-<n>`, never onto a published one
+>   (`voice-engines.yml`'s `rehost` job reads each entry's `url`, so the bump first pins their new
+>   upstream addresses in `url`, as T5.14's first commit did, and runs `voice-engines.yml`, then moves
+>   `url` to `engines-<n>`, keeping the upstream address as `upstream_url`), and
 >   regenerate `DRIVE-NOTICES.md` — as a deliberate, reviewed change. A real-hash mismatch makes
 >   `fetch-runtime` delete the archive and fail.
 >   **Re-capture the SSE fixtures** (`apps/desktop/tests/fixtures/chat-sse-*-<pin>.txt`,
@@ -1037,16 +1044,25 @@ withdrawn sources included; `runtime-sources.yaml`'s are each build's `url`, eac
 | Host | Model manifests | `runtime-sources.yaml` |
 |---|---|---|
 | `huggingface.co` | every weight, projector and extra file | — |
-| `github.com` | — | the llama.cpp and whisper.cpp builds |
-| `download.kiwix.org` | — | the kiwix-tools builds; the kiwix-tools and libkiwix source tarballs |
+| `github.com` | — | the llama.cpp and whisper.cpp Windows builds (upstream's releases); every macOS and Linux build of llama.cpp, whisper.cpp and kiwix-tools and the five kiwix source tarballs (the project's files-only release `engines-1`) |
+| `download.kiwix.org` | — | the kiwix-tools Windows build |
 | `cdn.jsdelivr.net` | — | the OCR language files |
-| `download.openzim.org` | — | the libzim source tarball |
-| `oligarchy.co.uk` | — | the xapian-core source tarball |
-| `dev.kiwix.org` | — | the libmicrohttpd source tarball |
 
-The source tarballs' URLs record where the maintainer's archive came from: no script downloads
-them (`install-kiwix-source-bundle.mjs` copies a local archive), and `SOURCES.md` and
-`DRIVE-NOTICES.md` print them.
+**The project's engine release (app-update T5.14; `app-updates.md` §6.8, §9.7).** Since T5.14 the
+macOS and Linux engine archives and the kiwix source tarballs are served from
+`https://github.com/HilbertraumAI/HilbertRaum/releases/download/engines-1/<file>`, a files-only
+release the owner published as a pre-release and never changes. The two voice-engine builds are the
+project's own (the whisper.cpp record below); every other file there is upstream's, byte for byte,
+under its upstream name and with its upstream sha256. Each re-hosted entry keeps its upstream address
+as `upstream_url`, a plain note no reader reads, so the hosts only those notes name
+(`download.openzim.org`, `oligarchy.co.uk`, `dev.kiwix.org`) are not in the table: nothing fetches
+from them. The frozen addresses hold the organisation's and the
+repository's names; a rename leaves only GitHub's redirect.
+
+The source tarballs' URLs are their `engines-1` copies: the in-app installer never fetches them,
+`install-kiwix-source-bundle.mjs` copies a local archive (it downloads nothing) and prints the URLs
+in the `SOURCES.md` it writes, and `archive-toolchain.mjs` keeps a copy of each, checked against its
+pin, when the owner archives a Kit tag's toolchain.
 
 ## The whisper.cpp transcriber family
 
@@ -1056,28 +1072,46 @@ transcriber CLI (`whisper-cli`), fetched with `fetch-runtime --family whisper_cp
 
 **License-review record — whisper.cpp v1.8.6 runtime asset (status: approved, reviewed
 2026-06-11):** whisper.cpp is **MIT** ("the ggml authors", verified in `LICENSE` at tag
-`v1.8.6`). The upstream release ships prebuilt binaries for **Windows only** (R-W1); the
-pinned asset:
+`v1.8.6`). The upstream release ships prebuilt binaries for **Windows only** (R-W1); for macOS
+arm64 and Linux x64 the project builds its own from the same pinned source (app-update T5.14, below).
+The pinned assets:
 
 | Asset | SHA-256 | Bytes | Notes |
 |---|---|---|---|
 | `whisper-bin-x64.zip` (v1.8.6) | `b07ea0b1b4115a38e1a7b07debf581f0b77d999925f8acb8f39d322b0ba0a822` | 4,093,849 | MIT; plain-CPU build; binaries nest under `Release/` (the fetch scripts flatten); ships `SDL2.dll` (zlib license — permissive, attribution-free; used only by the demo tools, redistributed as part of the upstream archive) |
+| `whisper-cli-v1.8.6-hr1-macos-arm64.tar.gz` (`engines-1`) | `477ef4fd07649b001eef6f95fa0ec5a2fb37f0fa3f8ca4ffd7a46a6169f0d792` | 1,013,231 | MIT; built by HilbertRaum from whisper.cpp v1.8.6; `whisper-cli` + whisper.cpp's `LICENSE` under one top folder; ggml's BLAS back-end on Apple's Accelerate framework (a system framework, not shipped) and the CPU; links `libSystem` and `libc++` from the system; `minos` 12.0; ad-hoc signature only |
+| `whisper-cli-v1.8.6-hr1-linux-x64.tar.gz` (`engines-1`) | `e7fb9255b1699a999a795d3c2d2f7f9b8d20c90e1b671b9ec537eb3854d43455` | 1,505,895 | MIT; built by HilbertRaum from whisper.cpp v1.8.6; `whisper-cli` + whisper.cpp's `LICENSE` under one top folder; CPU only (AVX2 baseline); `libstdc++` and `libgcc` linked in statically, glibc's `libc`, `libm` and `ld-linux` from the host (floor glibc 2.34) |
 
-mac/linux whisper builds are compiled from the same MIT source at the pinned tag by the
-drive builder (no new licenses; see `drive-layout.md`).
+**The macOS and Linux builds (app-update T5.14; `app-updates.md` §6.8 has the as-built record).**
+`.github/workflows/voice-engines.yml` builds `whisper-cli` with `scripts/build-voice-engine.sh` from
+upstream commit `23ee03506a91ac3d3f0071b40e66a430eebdfa1d` (the commit the `v1.8.6` tag names), run
+46290418885 at `88ad4902`, and the owner published both archives on the files-only release
+`engines-1`, with the source archive `whisper.cpp-v1.8.6-source.tar.gz` (`git archive` of that commit,
+8,722,754 bytes, `438b8c68de96bb142af1ef31efcb696ba9303df61a1af05426638329e79e08c5`) and the run's
+`voice-engines-pins.json`, from which the sizes and hashes above are copied. The source is the same
+MIT code (whisper.cpp and its ggml) as the Windows build. On Linux the build links GCC's `libstdc++`
+and `libgcc` in statically; both carry GPL-3.0 with the GCC Runtime Library Exception, which lets a
+program GCC compiled be passed on under terms of the project's choice, with no notice condition, so
+`DRIVE-NOTICES.md` carries no line for them. Compiling a
+copy locally stays possible for a DIY drive (`drive-layout.md`); such a copy has no install marker,
+and the sell gate refuses a Kit that carries one in place of the listed build.
 
 **What the in-app engine dialog states (#843).** Installing, updating or reinstalling the engine
 from the AI Model screen first shows each archive the job will fetch: its version, size (the pin's
-`size_bytes`; both families' byte counts are the GitHub Releases API asset `size`, read
-2026-11-18 in the same call as the `digest`), full download address and licence. The licence
+`size_bytes`; both families' upstream byte counts are the GitHub Releases API asset `size`, read
+2026-11-18 in the same call as the `digest`, and the project's two voice-engine builds take theirs
+from the run's pins file), full download address (since T5.14 an `engines-1` address on macOS and
+Linux) and licence. The licence
 line is code-side (`SIDECAR_FAMILY_SPECS` in `assets.ts`, never the drive's yaml) and follows
 the records above: llama.cpp **MIT**, on Windows "MIT, includes Apache-2.0 WITH LLVM-exception
 (libomp.dll)"; whisper.cpp **MIT**, on Windows "MIT, includes zlib (SDL2.dll)". Its link is the
 upstream `LICENSE` at the pinned tag. Both are pre-reviewed, so the dialog asks for no
 acknowledgement (the OCR pattern; the knowledge-pack tools' GPL consent is the exception). A pin
 bump that changes what an archive bundles changes this line in the same PR. **To bump the
-whisper.cpp release:** capture the new asset's `sha256` and `size_bytes` the same way, and
-re-run the checks the yaml header lists.
+whisper.cpp release:** capture the new Windows asset's `sha256` and `size_bytes` the same way; for
+macOS and Linux run `voice-engines.yml` at the new tag's commit, have the owner publish its files on a
+new files-only release (never onto a published one), and copy the new entries from that run's pins
+file; then re-run the checks the yaml header lists.
 
 **License-review record — Whisper model weights (status: approved, reviewed 2026-06-11):**
 OpenAI's Whisper models are **MIT** (github.com/openai/whisper LICENSE). The shipped
@@ -1202,7 +1236,7 @@ distribution for 3.8.1 — the GitHub release carries source archives only — a
 SHA-256 below was **computed from a fresh download on 2026-09-06** whose MD5 matched the
 published upstream sidecar:
 
-| Build (OS/arch) | URL | Bytes | Upstream MD5 | SHA-256 (computed) |
+| Build (OS/arch) | Upstream URL | Bytes | Upstream MD5 | SHA-256 (computed) |
 |---|---|---|---|---|
 | win / x64 | `https://download.kiwix.org/release/kiwix-tools/kiwix-tools_win-x86_64-3.8.1.zip` | 18,301,924 | `95f953f726aac8f320c7038f85785df9` | `fcd01ed2b93e9a68632c7863c83b9f66bf64406a66357be1df7b8b75596f3e45` |
 | mac / arm64 | `https://download.kiwix.org/release/kiwix-tools/kiwix-tools_macos-arm64-3.8.1.tar.gz` | 10,254,751 | `300d29d6ea02a9353092f29b8fabf76a` | `222e8398ca50ac005a7e92cf0116e0c83e3c44c79cab0bb7f6537943d517e8d3` |
@@ -1210,7 +1244,11 @@ published upstream sidecar:
 | linux / x64 | `https://download.kiwix.org/release/kiwix-tools/kiwix-tools_linux-x86_64-3.8.1.tar.gz` | 21,503,420 | `ab0e372a814fde612ed79fd2a0b82d5a` | `46557f9a3c3eaada2556a957cf5bc662c07dc6286e8924e04fa3a173f83ff6dd` |
 
 (The yaml's `arch` key is HilbertRaum's own — `x64` for both win and the macOS x86_64 asset, to
-match `hostRuntimeArch()` — while the filename keeps upstream's `x86_64` spelling.) The win
+match `hostRuntimeArch()` — while the filename keeps upstream's `x86_64` spelling.) Since app-update
+T5.14 the yaml's `url` for the three macOS and Linux archives is their byte-identical copy on the
+project's files-only release `engines-1` (`…/releases/download/engines-1/<file>`), and the upstream
+address above is the entry's `upstream_url`; the Windows zip is still fetched from
+`download.kiwix.org`. The win
 build's own per-file inventory (Authenticode + per-file SHA-256, inspected 2026-09-06 on Windows
 11 with `Get-AuthenticodeSignature`; residual R-4 answered for this build): `kiwix-serve.exe`,
 `kiwix-manage.exe` and `kiwix-search.exe` are **Valid**, signer `CN=Association Kiwix,
@@ -1269,7 +1307,10 @@ binaries:
 | `xapian-core-1.4.23.tar.xz` | 3,024,644 | `30d3518172084f310dab86d262b512718a7f9a13635aaa1a188e61dc26b2288c` | `https://oligarchy.co.uk/xapian/1.4.23/` |
 | `libmicrohttpd-0.9.76.tar.gz` | 2,199,858 | `f0b1547b5a42a6c0f724e8e1c1cb5ce9c4c35fb495e7d780b9930d35011ceb4c` | `https://dev.kiwix.org/kiwix-build/` (a GNU mirror carries the same release) |
 
-All five are **in hand**, archived by the maintainer outside the repo. The on-drive bundle lands
+All five are **in hand**, archived by the maintainer outside the repo. Since app-update T5.14 the
+yaml's `url` for each is its byte-identical copy on `engines-1`, beside the macOS and Linux programs
+(GPL §6(d)'s "the same place"; not legal advice), and the upstream address above is its
+`upstream_url`. The on-drive bundle lands
 at `runtime/kiwix-tools/source/` (the owner's layout ruling, 2026-09-06, **#339 P8-4**):
 `scripts/install-kiwix-source-bundle.mjs` copies, re-verifies and writes a generated `SOURCES.md`;
 `build-commercial-drive --kiwix-source-dir <archive dir>` runs it, SOURCE FIRST, before fetching
@@ -1300,7 +1341,12 @@ conveyance.
 > four platform archives, re-verify each against its upstream `.md5` sidecar, recompute each real
 > SHA-256 and promote it into `runtime-sources.yaml`, and re-read the `COPYING` file plus the
 > per-file headers of all five copyleft source trees (re-fetching the source tarballs too) before
-> promoting any of it. A version bump here is a licence re-review, not a mechanical edit.
+> promoting any of it. The new macOS and Linux archives and source tarballs then go on a new
+> files-only release `engines-<n>`, never onto a published one: `voice-engines.yml`'s `rehost` job
+> reads each entry's `url`, so the bump first pins their new upstream addresses in `url` (as T5.14's
+> first commit did) and runs `voice-engines.yml`, then moves `url` to `engines-<n>`, keeping the
+> upstream address as `upstream_url`. A version bump here is a licence re-review, not a mechanical
+> edit.
 
 The user path is the in-app **consent dialog** (#339 P8-2, `downloadEngine({ families:
 ['kiwix_tools'] })`): the Knowledge-packs panel's tools-missing notice, or the mirror row on the

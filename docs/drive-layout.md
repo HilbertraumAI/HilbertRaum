@@ -370,7 +370,7 @@ then runs `fetch-models` (weights) + `fetch-runtime` (the `llama-server` sidecar
 exit 1; placeholder hash → *UNVERIFIED*). For a fast setup `--with-assets` fetches a small **default
 set** — the default chat model (Ministral 3 8B) + the embeddings model + the reranker + the Whisper
 transcriber model + the vision model — plus **both sidecar runtimes** (`llama.cpp` + `whisper.cpp`, the latter
-Windows-only/best-effort); the user pulls any other models (larger chat models) from the app's AI
+listed for Windows x64, macOS arm64 and Linux x64, a note on any other computer); the user pulls any other models (larger chat models) from the app's AI
 Model screen on demand. Add `--all-models`/`-AllModels` to provision every model up front (runtimes
 either way). You can still drop artifacts in by hand (R5). `verify-models`
 SHA-256s each present weight against its manifest hash, and `--generate` captures real hashes into
@@ -434,12 +434,17 @@ distribution machinery as the llama family:
 - Fetch with **`fetch-runtime --family whisper_cpp`** (`-Family whisper_cpp` on
   PowerShell) — same verify-before-trust + `.hilbertraum-runtime.json` marker idempotency.
 - **CPU-only by design** (the E5/reranker precedent: transcription is a batch job).
-- **Upstream ships prebuilt binaries for WINDOWS ONLY** (R-W1, 2026-06-11). The
-  mac/linux dirs exist in the layout, but provisioning them means compiling the pinned
-  tag from source (`cmake -B build && cmake --build build -j --config Release`, then
-  copy `build/bin/whisper-cli` + libs into `runtime/whisper.cpp/<os>/` and write the
-  marker). A drive without a whisper binary still works fully — audio imports fail
-  per-file with friendly copy pointing at the AI Model screen.
+- **Upstream ships prebuilt binaries for WINDOWS ONLY** (R-W1, 2026-06-11). Since
+  app-update T5.14 the pin also lists the project's own **macOS arm64 and Linux x64** builds
+  of the same tag (files-only release `engines-1`; `model-policy.md` "The whisper.cpp
+  transcriber family"), fetched, verified and marked like every engine, and every Kit carries
+  all three. A DIY drive for another computer (an Intel Mac, Linux arm64) can still compile
+  the pinned tag (`cmake -B build && cmake --build build -j --config Release`, then copy
+  `build/bin/whisper-cli` + libs into `runtime/whisper.cpp/<os>/`). Such a copy has no
+  install marker: the app starts it unchecked and reports its version as unknown, and the
+  sell gate refuses a Kit that carries one in place of the listed build. A drive without a
+  whisper binary still works fully — audio imports fail per-file with friendly copy
+  pointing at the AI Model screen.
 - Weights are a NORMAL model manifest (`model-manifests/transcriber/`,
   `role: transcriber`) → `fetch-models` and the Phase-18 in-app downloader cover them
   with zero new code; they land in `models/transcriber/`.

@@ -1106,8 +1106,8 @@ describe("release.yml's release side: pinned labels, the payload job, the Linux 
         return `electron ${electron} SHA-256:${sums[file]} distribution:https://github.com/electron/electron/releases/download/v${electron}/${file}`
       })
     )
-    // The engine pins: every build of every engine family, as the app's validator reads the yaml (today the upstream
-    // archives; the project-signed ones are T5.14b's).
+    // The engine pins: every build of every engine family, as the app's validator reads the yaml (since T5.14 the macOS
+    // and Linux ones at their engines-1 addresses; the project-signed Windows ones are T5.14b's).
     const families = validateRuntimeSources(parseYaml(repoText('model-manifests', 'runtime-sources.yaml'))).families ?? {}
     const pinned = Object.entries(families).flatMap(([family, pins]) =>
       pins === undefined ? [] : pins.builds.map((b) => `${family} ${pins.version} SHA-256:${b.sha256} distribution:${b.url}`)

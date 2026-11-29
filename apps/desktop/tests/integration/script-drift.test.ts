@@ -291,6 +291,39 @@ describe('TS ↔ shell-script drift (kiwix source bundle, #339 P8-4)', () => {
   })
 })
 
+// --- The voice engine's fetch step (app-update T5.14, D16) -----------------------------
+// Since T5.14 runtime-sources.yaml lists a whisper.cpp build for Windows x64, macOS arm64 and Linux x64, and every Kit
+// carries all three (the sell gate requires every build of a required family). Each builder twin fetches them in one
+// loop over literal `os|arch` entries with an explicit arch, on the kiwix precedent. The runtime-assert matrix above
+// holds the folders the pre-flight checks; this row holds the step that fills them, so a build the yaml adds or a
+// spelling one twin drifts to is a red row here, not a Kit the gate refuses after the downloads.
+describe('TS ↔ shell-script drift (the whisper.cpp fetch step, T5.14)', () => {
+  /** The `"os|arch"` strings of the loop that starts at `header`, up to the loop's own opener `opener`. */
+  function loopEntries(rel: string, header: string, opener: string): string[] {
+    const src = repoText(rel)
+    const start = src.indexOf(header)
+    expect(start, `the whisper.cpp fetch loop ${header} in ${rel} not found`).toBeGreaterThanOrEqual(0)
+    const end = src.indexOf(opener, start)
+    expect(end, `the whisper.cpp fetch loop in ${rel} is not closed`).toBeGreaterThan(start)
+    const entries = [...src.slice(start + header.length, end).matchAll(/["']([^"'|]+)\|([^"'|]+)["']/g)].map((m) => `${m[1]}|${m[2]}`)
+    expect(entries.length, `expected the whisper.cpp fetch entries in ${rel}`).toBeGreaterThan(0)
+    return entries
+  }
+
+  it.each([
+    ['scripts/build-commercial-drive.ps1', 'foreach ($whisperEntry in @(', ')) {', /Os = \$\w+; Arch = \$\w+; Family = 'whisper_cpp'; Commercial = \$true/],
+    ['scripts/build-commercial-drive.sh', 'for whisper_entry in', '; do', /--os "\$\w+" --arch "\$\w+" --family whisper_cpp --commercial/]
+  ])('%s fetches exactly the whisper_cpp builds of runtime-sources.yaml, each with its own os and arch', (rel, header, opener, call) => {
+    const yaml = (committedRuntimeSources().families?.whisper_cpp?.builds ?? []).map((b) => `${b.os}|${b.arch}`)
+    expect(yaml.length).toBeGreaterThan(0)
+    expect(loopEntries(rel, header, opener).sort()).toEqual([...yaml].sort())
+    // The loop's fetch takes both halves of its entry, never the build host's arch (the kiwix step's rule).
+    const src = repoText(rel)
+    const loop = src.slice(src.indexOf(header), src.indexOf('fetch-runtime', src.indexOf(header)))
+    expect(loop).toMatch(call)
+  })
+})
+
 // --- Root license/attribution artifacts (LIC-1, full-audit 2026-07-12b) -------------
 // prepare-drive.{ps1,sh} COPY the three drive-root notice files and
 // build-commercial-drive.{ps1,sh} GATE on them — four re-spelled literals of the one

@@ -311,8 +311,10 @@ jobs:
       # the tree. The script then adds what the lockfile does not hold: the Electron runtime the three apps carry
       # (electron-builder.yml's electronVersion; each system's upstream archive with the SHA-256 that the lockfile-pinned
       # electron package's checksums.json lists) and every engine build runtime-sources.yaml pins (read by the app's
-      # validator, as make-payload reads the engines; today the upstream archives with their pinned SHA-256: the
-      # project-signed archives and their fingerprints are T5.14b's). The OCR language files are data, no engine.
+      # validator, as make-payload reads the engines; each with its distribution address and pinned SHA-256: since
+      # T5.14 the macOS and Linux ones are on the project's files-only release engines-1, the two voice engines built
+      # by the project and the rest upstream's bytes; the supplier field and the signed Windows archives are
+      # T5.14b's). The OCR language files are data, no engine.
       - name: Write the SBOM (npm sbom from the lockfile, plus Electron as shipped and the engine pins)
         run: |
           set -euo pipefail
@@ -359,7 +361,7 @@ jobs:
                   "bom-ref": `hilbertraum-release:engine:${family}:${where}`,
                   name: family,
                   version,
-                  description: `The ${family} engine build for ${where} that model-manifests/runtime-sources.yaml pins (the upstream archive)`,
+                  description: `The ${family} engine build for ${where} that model-manifests/runtime-sources.yaml pins (the archive at its distribution address, with the SHA-256 the yaml pins)`,
                   hashes: sha256(build.sha256, `${family} ${where}`),
                   externalReferences: [{ type: "distribution", url: build.url }],
                   properties: [{ name: "hilbertraum:engine-family", value: family }, { name: "hilbertraum:platform", value: where }]

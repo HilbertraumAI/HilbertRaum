@@ -510,7 +510,7 @@ export const en = {
   // speech model, the voice engine, both — or an engine this system has no build of), and its
   // own button names the action and opens the AI Model screen on the speech model.
   'chat.dictation.unavailable': 'Voice dictation is not installed on this drive',
-  'chat.dictation.unavailableSystem': 'Voice dictation is not available on this operating system',
+  'chat.dictation.unavailableSystem': 'Voice dictation is not available on this computer',
   'chat.dictation.needsModel':
     'Dictating a message needs the speech model, which is not installed on this drive. You can add it on the AI Model screen.',
   'chat.dictation.needsEngine':
@@ -518,7 +518,7 @@ export const en = {
   'chat.dictation.needsModelAndEngine':
     'Dictating a message needs the speech model and the voice engine, which are not on this drive yet. You can add both on the AI Model screen.',
   'chat.dictation.engineUnsupported':
-    'Voice dictation is not available on this operating system yet: the app cannot install the voice engine it needs here.',
+    'Voice dictation is not available on this computer yet: the app cannot install the voice engine it needs here.',
   'chat.dictation.getModel': 'Get the speech model',
   'chat.dictation.getEngine': 'Get the voice engine',
   'chat.dictation.setUp': 'Set up voice dictation',
@@ -1446,11 +1446,11 @@ export const en = {
   'models.badge.ramNeeded': 'Needs ≥{min} GB RAM',
   'models.automatic.installed': 'Installed — used automatically. There is nothing to start.',
   'models.automatic.notInstalled': 'Used automatically once installed — no setup needed.',
-  // #527: on the speech-model card when the voice engine has no build for this system — the
-  // download stays offered (a drive builder can compile the engine), but it is no longer
-  // presented as if it enabled dictation on its own.
+  // #527: on the speech-model card when the voice engine has no build for this computer — the
+  // download stays offered (a DIY user can still place a copy of the engine by hand), but it is no
+  // longer presented as if it enabled dictation on its own.
   'models.transcriber.engineUnsupported':
-    'On this operating system the app cannot install the voice engine yet, so this model does not enable voice dictation or audio import here.',
+    'On this computer the app cannot install the voice engine yet, so this model does not enable voice dictation or audio import here.',
   // #539: these "where it is used" lines show on the card itself, not in Technical details.
   'models.vision.installed':
     'Installed — the Images screen picks its vision model automatically. Nothing to start here.',

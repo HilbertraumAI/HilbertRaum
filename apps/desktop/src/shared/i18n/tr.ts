@@ -468,7 +468,7 @@ export const tr: UiCatalog<'tr'> = {
   // ---- Chat: dictation (DictationButton.tsx) ----
   'chat.dictation.start': 'Mesaj dikte et',
   'chat.dictation.unavailable': 'Sesle dikte bu sürücüde kurulu değil',
-  'chat.dictation.unavailableSystem': 'Sesle dikte bu işletim sisteminde kullanılamıyor',
+  'chat.dictation.unavailableSystem': 'Sesle dikte bu bilgisayarda kullanılamıyor',
   'chat.dictation.needsModel':
     'Mesaj dikte etmek için konuşma modeli gerekir; bu model bu sürücüde kurulu değil. Modeli ' +
     'Yapay zekâ modeli ekranında ekleyebilirsiniz.',
@@ -479,7 +479,7 @@ export const tr: UiCatalog<'tr'> = {
     'Mesaj dikte etmek için konuşma modeli ve ses motoru gerekir; bunlar henüz bu sürücüde yok. ' +
     'İkisini de Yapay zekâ modeli ekranında ekleyebilirsiniz.',
   'chat.dictation.engineUnsupported':
-    'Sesle dikte bu işletim sisteminde henüz kullanılamıyor: uygulama, gereken ses motorunu ' +
+    'Sesle dikte bu bilgisayarda henüz kullanılamıyor: uygulama, gereken ses motorunu ' +
     'burada kuramıyor.',
   'chat.dictation.getModel': 'Konuşma modelini indir',
   'chat.dictation.getEngine': 'Ses motorunu kur',
@@ -1280,7 +1280,7 @@ export const tr: UiCatalog<'tr'> = {
   'models.automatic.notInstalled':
     'Kurulduktan sonra otomatik olarak kullanılır; ek ayar gerekmez.',
   'models.transcriber.engineUnsupported':
-    'Uygulama bu işletim sisteminde ses motorunu henüz kuramıyor; bu yüzden bu model burada ' +
+    'Uygulama bu bilgisayarda ses motorunu henüz kuramıyor; bu yüzden bu model burada ' +
     'sesle dikteyi veya ses içe aktarmayı etkinleştirmez.',
   'models.vision.installed':
     'Kurulu – Görseller ekranı hangi görsel modelini kullanacağını otomatik olarak seçer. Burada ' +

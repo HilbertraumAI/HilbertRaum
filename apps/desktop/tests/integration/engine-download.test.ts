@@ -1084,9 +1084,11 @@ describe('kiwix_tools — the optional two-executable family (#339 P8-1, T20-a)'
     expect(kiwix?.optional).toBe(true)
     expect(kiwix?.executables).toEqual(['kiwix-serve', 'kiwix-manage', 'kiwix-search'])
     expect(kiwix?.builds.map((b) => `${b.os}/${b.arch}`)).toEqual(['win/x64', 'mac/arm64', 'mac/x64', 'linux/x64'])
+    // T5.14: the Windows build stays on the Kiwix server; the macOS and Linux ones are upstream's bytes on engines-1.
     for (const b of kiwix?.builds ?? []) {
       expect(isRealSha256(b.sha256), b.url).toBe(true)
-      expect(b.url.startsWith('https://download.kiwix.org/release/kiwix-tools/')).toBe(true)
+      const host = b.os === 'win' ? 'https://download.kiwix.org/release/kiwix-tools/' : 'https://github.com/HilbertraumAI/HilbertRaum/releases/download/engines-1/'
+      expect(b.url.startsWith(host), b.url).toBe(true)
     }
     expect(kiwix?.builds[0]?.runtimeFiles).toEqual(['icudt74.dll', 'icuin74.dll', 'icuio74.dll', 'icutu74.dll', 'icuuc74.dll'])
     expect(SIDECAR_FAMILY_SPECS.find((s) => s.family === 'kiwix_tools')?.optional).toBe(true)

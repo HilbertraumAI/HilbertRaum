@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, win32 } from 'node:path'
+import { parse as parseYaml } from 'yaml'
 import {
   archiveNameFromUrl,
   engineFolderComplete,
@@ -40,6 +41,7 @@ import { initBinaryVerification, verifyBinaryBeforeSpawn } from '../../src/main/
 import { committedRuntimeSources } from '../helpers/catalog'
 import { MARKER_GOLDENS, markerBytes } from '../helpers/fetch-runtime-markers'
 import { sha256, validManifest } from '../helpers/manifest-fixtures'
+import { repoText } from '../helpers/repo-files'
 
 function tempDir(prefix: string): string {
   return mkdtempSync(join(tmpdir(), prefix))
@@ -754,17 +756,97 @@ describe('committed model-manifests/runtime-sources.yaml (Phase 14 pin)', () => 
     }
   })
 
-  // Phase 36: the committed whisper pin (the second family) — win CPU prebuilt only
-  // (R-W1: upstream ships no mac/linux CLI binaries), real hash, own extract tree.
-  it('pins the whisper_cpp family at v1.8.6 with a real hash', () => {
+  // Phase 36: the committed whisper pin (the second family), CPU only, real hashes, own extract tree. Upstream ships a
+  // Windows program only (R-W1); since T5.14 (W-78) the macOS arm64 and Linux x64 programs are the project's own builds
+  // of the same tag (the engines-1 rows below).
+  it('pins the whisper_cpp family at v1.8.6 for win x64, mac arm64 and linux x64, each with a real hash', () => {
     const res = committedRuntimeSources()
     expect(res.whisper?.version).toBe('v1.8.6')
-    expect(res.whisper?.builds).toHaveLength(1)
-    const win = res.whisper!.builds[0]
-    expect(win.os).toBe('win')
-    expect(win.backend).toBe('cpu')
-    expect(win.extractTo).toBe('runtime/whisper.cpp/win')
-    expect(isRealSha256(win.sha256)).toBe(true)
+    const builds = res.whisper!.builds
+    expect(builds).toHaveLength(3)
+    const of = (os: string) => builds.find((b) => b.os === os)
+    expect([of('win'), of('mac'), of('linux')].map((b) => `${b?.os} ${b?.arch} ${b?.backend} ${b?.extractTo}`)).toEqual([
+      'win x64 cpu runtime/whisper.cpp/win',
+      'mac arm64 cpu runtime/whisper.cpp/mac',
+      'linux x64 cpu runtime/whisper.cpp/linux'
+    ])
+    for (const b of builds) expect(isRealSha256(b.sha256), `${b.os}/${b.arch}`).toBe(true)
+  })
+
+  // App-update T5.14 (W-78, D9, D10; docs/app-updates.md §6.8, §9.7): release 1 freezes this yaml, and its project
+  // addresses name the files-only release `engines-1`. Every file of it the yaml names, as run 46290418885 of
+  // voice-engines.yml (at 88ad4902) recorded it in voice-engines-pins.json, an asset of the release: size, sha256 and,
+  // for a re-hosted file, the upstream address its job fetched it from. Copied from that file, never retyped; the source
+  // archive and the pins file itself are assets of the release but no yaml entry.
+  const ENGINES_1 = 'https://github.com/HilbertraumAI/HilbertRaum/releases/download/engines-1/'
+  const ENGINES_1_PINS: Record<string, { size: number; sha256: string; upstream?: string }> = {
+    'kiwix-tools-3.8.1.tar.xz': { size: 531416, sha256: 'dd769c9bd3d75b59ad9e451b128187b128da6a10b1241bb2d0325fe4aafe51a3', upstream: 'https://download.kiwix.org/release/kiwix-tools/kiwix-tools-3.8.1.tar.xz' },
+    'kiwix-tools_linux-x86_64-3.8.1.tar.gz': { size: 21503420, sha256: '46557f9a3c3eaada2556a957cf5bc662c07dc6286e8924e04fa3a173f83ff6dd', upstream: 'https://download.kiwix.org/release/kiwix-tools/kiwix-tools_linux-x86_64-3.8.1.tar.gz' },
+    'kiwix-tools_macos-arm64-3.8.1.tar.gz': { size: 10254751, sha256: '222e8398ca50ac005a7e92cf0116e0c83e3c44c79cab0bb7f6537943d517e8d3', upstream: 'https://download.kiwix.org/release/kiwix-tools/kiwix-tools_macos-arm64-3.8.1.tar.gz' },
+    'kiwix-tools_macos-x86_64-3.8.1.tar.gz': { size: 10768392, sha256: '70219e56f7c274e1fc0db8487abdcc91bde9a6f2923958894c0c81ee24b06c01', upstream: 'https://download.kiwix.org/release/kiwix-tools/kiwix-tools_macos-x86_64-3.8.1.tar.gz' },
+    'libkiwix-14.1.1.tar.xz': { size: 1123600, sha256: 'e232f42bba33561493e2d7318c3be60d8508e83a8891a8358135519dedc5ff5a', upstream: 'https://download.kiwix.org/release/libkiwix/libkiwix-14.1.1.tar.xz' },
+    'libmicrohttpd-0.9.76.tar.gz': { size: 2199858, sha256: 'f0b1547b5a42a6c0f724e8e1c1cb5ce9c4c35fb495e7d780b9930d35011ceb4c', upstream: 'https://dev.kiwix.org/kiwix-build/libmicrohttpd-0.9.76.tar.gz' },
+    'libzim-9.4.0.tar.xz': { size: 217752, sha256: '7fa374f4714b23c43afa3fb406d7e21c483d77e8218895e1408e2f037969b6ea', upstream: 'https://download.openzim.org/release/libzim/libzim-9.4.0.tar.xz' },
+    'llama-b12110-bin-macos-arm64.tar.gz': { size: 16650691, sha256: '4f5b8de12e0b9516658ca6a5764c6ffb3d7c659c3dd538556b1413c7b4050662', upstream: 'https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-macos-arm64.tar.gz' },
+    'llama-b12110-bin-ubuntu-vulkan-x64.tar.gz': { size: 35858360, sha256: 'a5d741940956ec62e8783aee7e5a4c7c761af867d6f027c3277a51e1a3ac59b0', upstream: 'https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-ubuntu-vulkan-x64.tar.gz' },
+    'llama-b12110-bin-ubuntu-x64.tar.gz': { size: 23051958, sha256: '368227edcc229be5f9bed16a2223d79b5e41d0ac2e19bcf5825e82291c060e55', upstream: 'https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-ubuntu-x64.tar.gz' },
+    'whisper-cli-v1.8.6-hr1-linux-x64.tar.gz': { size: 1505895, sha256: 'e7fb9255b1699a999a795d3c2d2f7f9b8d20c90e1b671b9ec537eb3854d43455' },
+    'whisper-cli-v1.8.6-hr1-macos-arm64.tar.gz': { size: 1013231, sha256: '477ef4fd07649b001eef6f95fa0ec5a2fb37f0fa3f8ca4ffd7a46a6169f0d792' },
+    'xapian-core-1.4.23.tar.xz': { size: 3024644, sha256: '30d3518172084f310dab86d262b512718a7f9a13635aaa1a188e61dc26b2288c', upstream: 'https://oligarchy.co.uk/xapian/1.4.23/xapian-core-1.4.23.tar.xz' }
+  }
+  /** Every address the validator reads from the engine families: each build's `url` and each kiwix source file's. */
+  const engineAddresses = (): Array<{ what: string; url: string; sha256: string; size?: number }> =>
+    Object.entries(committedRuntimeSources().families ?? {}).flatMap(([family, block]) => [
+      ...block!.builds.map((b) => ({ what: `${family} ${b.os} ${b.arch} ${b.backend}`, url: b.url, sha256: b.sha256, size: b.sizeBytes })),
+      ...(block!.sourceBundle?.files ?? []).map((f) => ({ what: `${family} source ${f.component}`, url: f.url, sha256: f.sha256, size: f.sizeBytes }))
+    ])
+
+  it('the macOS and Linux engines and the kiwix sources are engines-1 files at the size and sha256 its pins file records (T5.14)', () => {
+    const hosted = engineAddresses().filter((a) => a.url.startsWith(ENGINES_1))
+    // Which entries: every macOS and Linux build of the three families and every source tarball; no Windows build (T5.14b's).
+    expect(hosted.map((a) => a.what).sort()).toEqual(
+      [
+        'llama_cpp mac arm64 metal',
+        'llama_cpp linux x64 vulkan',
+        'llama_cpp linux x64 cpu',
+        'whisper_cpp mac arm64 cpu',
+        'whisper_cpp linux x64 cpu',
+        'kiwix_tools mac arm64 cpu',
+        'kiwix_tools mac x64 cpu',
+        'kiwix_tools linux x64 cpu',
+        ...['kiwix-tools', 'libkiwix', 'libzim', 'xapian-core', 'libmicrohttpd'].map((c) => `kiwix_tools source ${c}`)
+      ].sort()
+    )
+    // Each a plain file name on the release, at exactly the run's size and sha256, and each of the run's files used once.
+    const byName = Object.fromEntries(hosted.map((a) => [a.url.slice(ENGINES_1.length), { size: a.size, sha256: a.sha256 }]))
+    expect(Object.keys(byName)).toHaveLength(hosted.length)
+    expect(byName).toEqual(Object.fromEntries(Object.entries(ENGINES_1_PINS).map(([name, p]) => [name, { size: p.size, sha256: p.sha256 }])))
+  })
+
+  it('every re-hosted entry keeps its upstream address as upstream_url, the https address its file was fetched from (T5.14, D10)', () => {
+    // A plain key the validator ignores (F-24 golden a3-new-keys.yaml), so it is read from the yaml text itself.
+    const raw = parseYaml(repoText('model-manifests', 'runtime-sources.yaml')) as Record<
+      string,
+      { builds?: Array<Record<string, unknown>>; source_bundle?: { files?: Array<Record<string, unknown>> } }
+    >
+    const entries = Object.values(raw).flatMap((block) => [...(block?.builds ?? []), ...(block?.source_bundle?.files ?? [])])
+    const upstreamOf: Record<string, unknown> = {}
+    for (const e of entries) {
+      const url = String(e.url)
+      if (!url.startsWith(ENGINES_1)) {
+        expect(e.upstream_url, `${url}: only a re-hosted entry has an upstream_url`).toBeUndefined()
+        continue
+      }
+      upstreamOf[url.slice(ENGINES_1.length)] = e.upstream_url
+    }
+    // The project's own builds have none; each re-hosted file names its upstream address, https, ending in its own name.
+    // Strict: a key whose value is undefined (an engines-1 entry with no upstream_url) counts.
+    expect(upstreamOf).toStrictEqual(Object.fromEntries(Object.entries(ENGINES_1_PINS).map(([name, p]) => [name, p.upstream])))
+    for (const [name, upstream] of Object.entries(upstreamOf)) {
+      if (upstream === undefined) continue
+      expect(new URL(String(upstream)).protocol, name).toBe('https:')
+      expect(String(upstream).endsWith(`/${name}`), name).toBe(true)
+    }
   })
 
   // #339 P8-1: the third family — OPTIONAL, multi-executable, four builds (two mac archs

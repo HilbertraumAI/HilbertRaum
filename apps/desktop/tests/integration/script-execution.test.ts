@@ -220,7 +220,10 @@ const SELLABLE_BUILDS = [
   { family: 'llama_cpp', version: 'b9585', os: 'mac', arch: 'arm64', backend: 'metal', dir: 'runtime/llama.cpp/mac', bin: 'llama-server' },
   { family: 'llama_cpp', version: 'b9585', os: 'linux', arch: 'x64', backend: 'vulkan', dir: 'runtime/llama.cpp/linux', bin: 'llama-server' },
   { family: 'llama_cpp', version: 'b9585', os: 'linux', arch: 'x64', backend: 'cpu', dir: 'runtime/llama.cpp/linux/cpu', bin: 'llama-server' },
-  { family: 'whisper_cpp', version: 'v1.8.6', os: 'win', arch: 'x64', backend: 'cpu', dir: 'runtime/whisper.cpp/win', bin: 'whisper-cli.exe' }
+  { family: 'whisper_cpp', version: 'v1.8.6', os: 'win', arch: 'x64', backend: 'cpu', dir: 'runtime/whisper.cpp/win', bin: 'whisper-cli.exe' },
+  // T5.14: the builders' pre-flight checks the macOS and Linux voice engines too (every Kit carries all three).
+  { family: 'whisper_cpp', version: 'v1.8.6', os: 'mac', arch: 'arm64', backend: 'cpu', dir: 'runtime/whisper.cpp/mac', bin: 'whisper-cli' },
+  { family: 'whisper_cpp', version: 'v1.8.6', os: 'linux', arch: 'x64', backend: 'cpu', dir: 'runtime/whisper.cpp/linux', bin: 'whisper-cli' }
 ]
 
 /** The runtime-sources.yaml of `sellableDrive()`: the two required families' builds of SELLABLE_BUILDS, no ocr: block. */

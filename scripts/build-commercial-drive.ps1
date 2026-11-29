@@ -291,13 +291,18 @@ foreach ($osName in @('win', 'mac', 'linux')) {
     Run 'fetch-runtime.ps1' $cpuNet
   }
 }
-# Second sidecar family (Phase 36): the whisper.cpp transcriber CLI. Upstream ships a
-# prebuilt WINDOWS build only (R-W1); mac/linux whisper builds are a documented manual
-# source-build step (docs/packaging.md) -- audio import degrades to a friendly per-file
-# failure on a drive without one.
-$whisper = @{ Target = $Target; Os = 'win'; Family = 'whisper_cpp'; Commercial = $true }
-if ($DryRun) { $whisper.DryRun = $true }
-Run 'fetch-runtime.ps1' $whisper
+# Second sidecar family (Phase 36): the whisper.cpp transcriber CLI, for every Kit platform
+# (explicit -Arch, never inherited from the yaml): upstream's Windows build, and the macOS
+# arm64 and Linux x64 builds HilbertRaum makes from the same pinned source (app-update T5.14;
+# docs/app-updates.md 6.8), all downloaded and checked against the pin like every other
+# engine. The sell gate requires every whisper_cpp build the yaml lists; compiling one is for
+# DIY drives only (docs/packaging.md). script-drift.test.ts holds these entries to the yaml.
+foreach ($whisperEntry in @('win|x64', 'mac|arm64', 'linux|x64')) {
+  $whisperOs, $whisperArch = $whisperEntry -split '\|'
+  $whisper = @{ Target = $Target; Os = $whisperOs; Arch = $whisperArch; Family = 'whisper_cpp'; Commercial = $true }
+  if ($DryRun) { $whisper.DryRun = $true }
+  Run 'fetch-runtime.ps1' $whisper
+}
 # OCR language files (Phase 38, D32): the ocr/ asset class -- plain sha256-verified
 # traineddata files, OS-independent (one run covers every shipped OS).
 $ocrAssets = @{ Target = $Target; Family = 'ocr'; Commercial = $true }
@@ -569,7 +574,9 @@ if (-not $DryRun) {
       @{ family = 'llama_cpp';   dir = 'runtime/llama.cpp/mac';       backend = 'metal';  bin = 'llama-server' },
       @{ family = 'llama_cpp';   dir = 'runtime/llama.cpp/linux';     backend = 'vulkan'; bin = 'llama-server' },
       @{ family = 'llama_cpp';   dir = 'runtime/llama.cpp/linux/cpu'; backend = 'cpu';    bin = 'llama-server' },
-      @{ family = 'whisper_cpp'; dir = 'runtime/whisper.cpp/win';     backend = 'cpu';    bin = 'whisper-cli.exe' }
+      @{ family = 'whisper_cpp'; dir = 'runtime/whisper.cpp/win';     backend = 'cpu';    bin = 'whisper-cli.exe' },
+      @{ family = 'whisper_cpp'; dir = 'runtime/whisper.cpp/mac';     backend = 'cpu';    bin = 'whisper-cli' },
+      @{ family = 'whisper_cpp'; dir = 'runtime/whisper.cpp/linux';   backend = 'cpu';    bin = 'whisper-cli' }
     )) {
       $rtDir = $rt.dir
       $rtVersion = $famVersions[$rt.family]

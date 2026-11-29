@@ -61,8 +61,9 @@ master pipeline** that produces a finished, sellable drive (see the last section
     tools row are hard-coded per family in `ModelsScreen.tsx`, so a new family also needs its own
     copy and affordance. **The OCR language files are not an engine family** — plain hash-verified
     files, no archive, no marker — and have their own narrow in-app installer
-    (`services/ocr-install.ts`, #410; drive-layout.md "OCR language files"). A family with **no prebuilt host build** (e.g. whisper.cpp on
-    macOS/Linux, which ships Windows-only binaries — built from source by the drive builder) is
+    (`services/ocr-install.ts`, #410; drive-layout.md "OCR language files"). A family with **no build for this computer** (e.g.
+    whisper.cpp on an Intel Mac or Linux arm64: the yaml lists upstream's Windows x64 build and, since
+    app-update T5.14, the project's macOS arm64 and Linux x64 builds) is
     simply skipped by the in-app installer. **Extraction is bounded** (F-33, full-audit 2026-07-16):
     `extractWithTar` runs under a 5-min deadline + SIGTERM→SIGKILL escalation and threads the job's
     abort signal, so a wedged tar can't pin the job in `extracting` forever, and a cancelled-but-still
@@ -140,8 +141,11 @@ work out of the box. The user
 grabs any other models (larger chat models) from the app's AI Model screen on demand; add
 `-AllModels`/`--all-models` to provision every model up front (the runtimes + OCR files are fetched either way).
 The
-whisper.cpp runtime is prebuilt for **Windows only**, so on a macOS/Linux build host `--with-assets`
-skips it with a note (build it from source); the OCR files are plain verified downloads and are fetched on every OS. You can still drop everything in by hand. Then start a
+whisper.cpp runtime is listed for **Windows x64** (upstream's build) and for **macOS arm64 and Linux
+x64** (built by HilbertRaum from the same pinned source, app-update T5.14; `model-policy.md`), so
+`--with-assets` fetches it on those computers. On any other (an Intel Mac, Linux arm64) it skips it
+with a note, and any other failure of that step (a download, a hash, a refused entry) fails the run;
+the OCR files are plain verified downloads and are fetched on every OS. You can still drop everything in by hand. Then start a
 chat model on the AI Model screen to get real on-device inference and real tokens/sec.
 
 ## Portable build (electron-builder)
@@ -186,10 +190,12 @@ Key config points:
   toolset (`toolsets.appimage: 1.0.3`) would drop the host `libfuse2` requirement and the
   desktop-entry flag but keeps the same `AppRun` probe; it has not been tried here.
 - **The Linux floor is the AI engine's, not the AppImage's (#530).** Electron runs on Ubuntu
-  18.04+, but the pinned llama.cpp/whisper.cpp Linux builds need glibc 2.34, GCC 12's libstdc++
+  18.04+, but the pinned llama.cpp Linux builds need glibc 2.34, GCC 12's libstdc++
   and OpenSSL 3, which means Ubuntu 22.04, Debian 12 or Fedora 36 and newer. They also take
   `libgomp.so.1` from the host; desktop images include it, and it is not bundled (owner decision
-  2026-10-01). The Windows engine builds likewise take the Visual C++ 2015–2022 runtime from the
+  2026-10-01). The whisper.cpp Linux build (the project's own since app-update T5.14) keeps that
+  floor and needs less: glibc 2.34 alone (measured: its highest symbol version is 2.34), with
+  `libstdc++` and `libgcc` linked in and OpenMP off, but an x64 processor with AVX2. The Windows engine builds likewise take the Visual C++ 2015–2022 runtime from the
   host. The app classifies a refused engine and names the cause (`architecture.md` "Engine load
   failures"), and the user-facing minimum is stated in README, `user-guide.md` §1,
   `troubleshooting.md` and `launchers/READ ME FIRST.txt`.
@@ -588,7 +594,7 @@ out on a fresh machine with no Node/npm); their layout + config shapes mirror th
 
 | Script | Purpose |
 |---|---|
-| `prepare-drive.{ps1,sh}` | Create the directory tree, copy manifests + **the committed `app-skills/` product skills** (wholesale, like manifests — S9; `user-skills/` is left empty) + user docs + **the root license/attribution notices** (`LICENSE`, `THIRD-PARTY-NOTICES.md`, `DRIVE-NOTICES.md` — LIC-1), generate `config/{drive,policy}.json`. `-DryRun`/`--dry-run` prints the plan. `-Dev`/`--dev` → a plaintext developer drive. `-Kit`/`--kit` (only `build-commercial-drive` passes it) adds the Kit's reserved `"updates": {"allow_online_check": true}` to `policy.json` and leaves the release record to the builder. At its end it writes `config/drive-release.json` when node 22.18 or later is on `PATH` (app-update W-20; without node, one line and exit 0). A read-only root app is refused before anything is written, a dry run included (exit 1, W-33). **`-WithAssets`/`--with-assets`** then runs `fetch-models` + `fetch-runtime` (forwarding `-AcceptLicense`/`--accept-license`) for a launch-ready drive — by default fetching a small **default set** (~10.4 GB: chat model Ministral 3 8B + embeddings + reranker + Whisper transcriber + Qwen2.5-VL vision) **plus both sidecar runtimes** (`llama.cpp` + `whisper.cpp`, the latter Windows-only/best-effort); **`-AllModels`/`--all-models`** fetches every model instead (runtimes either way). |
+| `prepare-drive.{ps1,sh}` | Create the directory tree, copy manifests + **the committed `app-skills/` product skills** (wholesale, like manifests — S9; `user-skills/` is left empty) + user docs + **the root license/attribution notices** (`LICENSE`, `THIRD-PARTY-NOTICES.md`, `DRIVE-NOTICES.md` — LIC-1), generate `config/{drive,policy}.json`. `-DryRun`/`--dry-run` prints the plan. `-Dev`/`--dev` → a plaintext developer drive. `-Kit`/`--kit` (only `build-commercial-drive` passes it) adds the Kit's reserved `"updates": {"allow_online_check": true}` to `policy.json` and leaves the release record to the builder. At its end it writes `config/drive-release.json` when node 22.18 or later is on `PATH` (app-update W-20; without node, one line and exit 0). A read-only root app is refused before anything is written, a dry run included (exit 1, W-33). **`-WithAssets`/`--with-assets`** then runs `fetch-models` + `fetch-runtime` (forwarding `-AcceptLicense`/`--accept-license`) for a launch-ready drive — by default fetching a small **default set** (~10.4 GB: chat model Ministral 3 8B + embeddings + reranker + Whisper transcriber + Qwen2.5-VL vision) **plus both sidecar runtimes** (`llama.cpp` + `whisper.cpp`, the latter listed for Windows x64, macOS arm64 and Linux x64, a note on any other computer); **`-AllModels`/`--all-models`** fetches every model instead (runtimes either way). |
 | `fetch-models.{ps1,sh}` | Download + **resume** + **SHA-256-verify** each weight with a `download:` block to its `models/...` path. `-Only <id>`/`--only` for one model (exit 2 when no manifest has that id, or its manifest declares no `download:` block, #767); `-Bundled`/`--bundled` for the Kit's bundled set only (#766); `-AcceptLicense`/`--accept-license` for the license gate; `-DryRun`/`--dry-run`. Real-hash mismatch → delete partial + exit 1. Half a download pair (a top-level `download:` without one on `mmproj` or a `files:` member, or the other way round, which the app refuses) → `BLOCK` with the validator's message, nothing of that model fetched, exit 1 (#767). Idempotent (present + verified → skip). A manifest the checkout's app cannot use (a `role` it does not know, or a `min_app_version` above `apps/desktop/package.json`'s version, by the app's own rule) is skipped with `SKIP   <id>: needs a newer HilbertRaum (<why>)` and counted in the summary (`| for a newer HilbertRaum <n>`); `--only` naming a model only such a manifest carries exits 2 (app-update W-62 (b), [`app-updates.md`](app-updates.md) §6.11). |
 | `fetch-runtime.{ps1,sh}` | Read `runtime-sources.yaml`, pick the host build (`-Os/-Arch/-Backend` overrides; **default = the first listed build: Vulkan on win/linux, Metal on mac**; `-Backend cpu` fetches the pure-CPU safety net into `runtime/llama.cpp/<os>/cpu/`), download + verify the archive, extract into the build's `extract_to` (`chmod +x` on mac/linux), and write a `.hilbertraum-runtime.json` install marker. Idempotent **via the marker** (version + backend must match — a missing/stale marker re-fetches, so a CPU-era drive actually upgrades). An engine **newer** than the drive's pin — one the app's in-app update installed while the drive's yaml stayed behind — is **kept**, whatever its backend, with a line naming both versions (#873; the app's `compareRuntimeVersions` order, so `3.10.0` is newer than `3.8.1`; a version that cannot be ordered re-fetches as before). `-AllowDowngrade`/`--allow-downgrade` replaces it anyway, and `-Commercial`/`--commercial` always does (a sold drive carries its app's pin; the commercial match stays exact); `-DryRun`/`--dry-run`. `-Family`/`--family` selects the asset family: `llama_cpp` (default), `whisper_cpp` (the transcriber CLI), `kiwix_tools` (optional; the knowledge-pack tools — `kiwix-serve`/`kiwix-manage`/`kiwix-search` plus, on Windows, the five ICU DLLs; never part of `--with-assets`, only fetched by an explicit `--family kiwix_tools`, #339 P8-3), or `ocr` (the language files + the `osd` page-orientation data, #538). The DRIVE's `runtime-sources.yaml` wins over the repo's, so on a drive whose manifests predate a pin bump it re-installs the OLD pin; since #516 it prints a **Note** when the two pin different versions. **To move a drive to the repo's pin:** re-run `prepare-drive` on it (it overwrites `model-manifests/` and leaves `config/` alone unless `-Force`), then `fetch-runtime` (plus `-Backend cpu` for the safety net and `-Family whisper_cpp`). The app offers the same update in-app (AI Model screen, #516; `architecture.md` "In-app engine updates"). |
 | `verify-models.{ps1,sh}` | SHA-256 each present weight vs its manifest hash (placeholder → *UNVERIFIED*; real mismatch → fail/exit 1; no runtime, or a runtime/format pair the app does not run → *UNSUPPORTED*, #767). `-Generate`/`--generate` writes `config/checksums.json` (`entries: []` when there is no manifest, #767). `-Strict`/`--strict` fails unless every manifest's weight is VERIFIED; `-Kit`/`--kit` is the same gate over what a Kit ships (the bundled set + any model with a file on the drive; the rest is listed as `CATALOG`, #766). A manifest for a newer HilbertRaum (as for `fetch-models`) is skipped with its `SKIP` line: none of its files is judged (so `--strict` ignores its weight), `--generate` leaves it out of `checksums.json`, the count is printed, and `--kit` fails on any skip, since a Kit ships only manifests its own app can use (the canonical gate refuses the same drive). Both twins find a manifest whose extension is in any case (`.YAML`). |
@@ -957,7 +963,9 @@ also reads what release 1 reads on every Kit, each refusal one line with its way
   the marker, the `cpu/` net and its swap folders, or macOS `._*`, `.DS_Store`, `__MACOSX/`): a
   hand-copied library, a leftover archive or a `Thumbs.db` is refused. `fetch-runtime --commercial`
   skips a copy whose map hashes the required files, so delete the file, or the engine folder and build
-  again. A locally compiled macOS/Linux voice engine has no marker and is not checked (a known limit).
+  again. Every Kit carries the listed macOS and Linux voice engines with their markers (app-update
+  T5.14), checked like every other engine; a hand-compiled copy has no marker, so the gate refuses
+  a Kit that carries one in place of the listed build.
 - The root apps are judged by `rootArtifactOf`: an extracted macOS `.app` folder is refused (a Kit
   carries `HilbertRaum-<version>-mac-arm64.app.zip`; owner 2026-11-26, reversing #233's acceptance),
   a name whose version segment is no version is refused, any other root file named `HilbertRaum-*` in
@@ -1329,7 +1337,11 @@ pre-release gate. The two do not substitute for each other.
 
 ### The release workflow — `release.yml` (tag-triggered prebuilt packages)
 
-One workflow, [`.github/workflows/release.yml`](../.github/workflows/release.yml), builds and
+Two workflows make release files. [`.github/workflows/voice-engines.yml`](../.github/workflows/voice-engines.yml)
+(app-update T5.14; `app-updates.md` §6.8, §9.7) builds the macOS and Linux voice engines and collects
+the re-hosted engine files as workflow artifacts only, for a files-only engine release whose tag never
+starts with `v`; it creates no release, and the owner publishes. The app's workflow,
+[`.github/workflows/release.yml`](../.github/workflows/release.yml), builds and
 draft-publishes the prebuilt packages (it supersedes the earlier `mac-build`/`win-build` pair;
 ad-hoc builds = its `workflow_dispatch` trigger, which runs the build legs but skips the tag-gated
 release job). **Trigger:** a push of a `v*` tag (or manual dispatch). **Five jobs:**

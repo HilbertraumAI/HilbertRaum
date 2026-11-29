@@ -2581,9 +2581,10 @@ record §8.4's table is the exact rule. No caller yet (PR-6b's notices).
     models; the user pulls the rest (larger chat models) from the app on demand. `-AllModels`/`--all-models` restores fetch-everything
     (one `fetch-models` call, no `--only`); the runtimes are fetched either way. The default id list is
     a `$DefaultModelIds`/`DEFAULT_MODEL_IDS` constant at the top of each script (keep in sync with
-    `model-manifests/`). The whisper.cpp runtime fetch is **best-effort**: prebuilt binaries are
-    Windows-only, so on a mac/linux host the "no build" miss is a warning, not a failure (those drives
-    build whisper.cpp from source). The commercial build (`build-commercial-drive`) calls `fetch-models`
+    `model-manifests/`). The whisper.cpp runtime fetch tolerates **exactly one miss**: a computer the
+    yaml lists no build for (since app-update T5.14 it lists Windows x64, macOS arm64 and Linux x64;
+    `fetch-runtime`'s "No runtime build for os=…" with exit 2) is a note, and any other failure fails
+    the run as the llama.cpp step does. The commercial build (`build-commercial-drive`) calls `fetch-models`
     directly, so it still pre-loads every model — unaffected.
 ✅ **In-app downloader (the provisioning plan's deferred item)** — ~~deferred~~ **shipped in Phase 18** (see the contract
   section below). **Real downloads + USB-drive launch = manual (R5).**

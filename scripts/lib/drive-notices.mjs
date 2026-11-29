@@ -54,6 +54,15 @@ const EXTRA_FILE_NOTICES = {
 }
 const WEIGHT_SHARD_RE = /-\d{5}-of-\d{5}\./
 
+/**
+ * The project's files-only engine release (app-update T5.14; docs/app-updates.md §9.7). It hosts the macOS and Linux
+ * voice engines HilbertRaum builds from the pinned whisper.cpp source, the macOS and Linux llama.cpp and kiwix-tools
+ * archives (upstream's bytes, unchanged) and the five kiwix source archives. drive-notices.test.ts holds the name to the
+ * addresses runtime-sources.yaml pins, so a later engine release that moves them fails there until this changes too.
+ */
+const ENGINE_RELEASE = 'engines-1'
+const ENGINE_RELEASE_PAGE = `https://github.com/HilbertraumAI/HilbertRaum/releases/tag/${ENGINE_RELEASE}`
+
 /** `isRealSha256` (apps/desktop/src/shared/manifest.ts), as the scripts spell it. */
 const REAL_SHA256_RE = /^[a-f0-9]{64}$/
 
@@ -236,12 +245,14 @@ export function buildDriveNotices(repoRoot) {
   lines.push('')
   lines.push(`### whisper.cpp ${versionOf('whisper_cpp')} — MIT`)
   lines.push('')
-  lines.push('The `whisper-cli` transcriber binaries under `runtime/whisper.cpp/<os>/` are built')
-  lines.push('from the MIT-licensed `ggml-org/whisper.cpp` project')
-  lines.push(`(https://github.com/ggml-org/whisper.cpp), pinned at release ${versionOf('whisper_cpp')}`)
-  lines.push('(Windows: the upstream prebuilt archive; macOS/Linux: compiled from the same pinned')
-  lines.push('source — license review: `docs/model-policy.md`). The pinned MIT text')
-  lines.push('(`licenses/whisper.cpp-MIT.txt`):')
+  lines.push('The `whisper-cli` transcriber binaries under `runtime/whisper.cpp/<os>/` come from the')
+  lines.push('MIT-licensed `ggml-org/whisper.cpp` project (https://github.com/ggml-org/whisper.cpp),')
+  lines.push(`pinned at release ${versionOf('whisper_cpp')}. Windows: the upstream prebuilt archive. macOS (Apple Silicon)`)
+  lines.push(`and Linux (x64): programs built by HilbertRaum from whisper.cpp ${versionOf('whisper_cpp')}, the same pinned`)
+  lines.push(`source, published on HilbertRaum's \`${ENGINE_RELEASE}\` release`)
+  lines.push(`(${ENGINE_RELEASE_PAGE}) with the source`)
+  lines.push('archive they were built from (license review: `docs/model-policy.md`). The pinned MIT')
+  lines.push('text (`licenses/whisper.cpp-MIT.txt`):')
   lines.push('')
   lines.push(fence(whisperMit))
   lines.push('')
@@ -257,11 +268,12 @@ export function buildDriveNotices(repoRoot) {
   lines.push('')
   lines.push('The `kiwix-serve`, `kiwix-manage` and `kiwix-search` programs under')
   lines.push('`runtime/kiwix-tools/<os>/` are prebuilt release artifacts of the kiwix-tools project')
-  lines.push('(https://github.com/kiwix/kiwix-tools), pinned at release')
-  lines.push(`${versionOf('kiwix_tools')} and published at`)
-  lines.push('https://download.kiwix.org/release/kiwix-tools/ (license review:')
-  lines.push('`docs/model-policy.md`). They power the optional knowledge-pack feature; a drive may')
-  lines.push('ship without them.')
+  lines.push(`(https://github.com/kiwix/kiwix-tools), pinned at release ${versionOf('kiwix_tools')}. The Windows`)
+  lines.push('programs are published at https://download.kiwix.org/release/kiwix-tools/; the macOS and')
+  lines.push('Linux archives are the same upstream files, byte for byte, hosted on HilbertRaum\'s')
+  lines.push(`\`${ENGINE_RELEASE}\` release (${ENGINE_RELEASE_PAGE})`)
+  lines.push('beside the five source archives listed below (license review: `docs/model-policy.md`).')
+  lines.push('They power the optional knowledge-pack feature; a drive may ship without them.')
   lines.push('')
   lines.push('kiwix-tools is licensed **GPL-3.0-or-later**. The full GNU General Public License v3')
   lines.push('text ships as `LICENSE` at this drive\'s root — the same text that licenses HilbertRaum')
@@ -366,12 +378,14 @@ export function buildDriveNotices(repoRoot) {
   lines.push('(their download, their consent).')
   lines.push('')
   lines.push('If you obtained these programs by installing them from inside HilbertRaum instead,')
-  lines.push('they were downloaded from the Kiwix project\'s own server at the URLs pinned in')
-  lines.push('`model-manifests/runtime-sources.yaml`, and the same source archives are published by')
-  lines.push('their upstream projects at the addresses recorded in `docs/model-policy.md` ("Sidecar')
-  lines.push('binaries — kiwix-tools"), which also records the kiwix-build recipe the')
-  lines.push(`${versionOf('kiwix_tools')} binaries were produced from. This record applies to the`)
-  lines.push('binaries as pinned above; nothing here requires network access to read.')
+  lines.push('they were downloaded from the addresses pinned in `model-manifests/runtime-sources.yaml`:')
+  lines.push('the Windows programs from the Kiwix project\'s own server, the macOS and Linux programs')
+  lines.push(`from HilbertRaum's \`${ENGINE_RELEASE}\` release, which holds the five source archives above`)
+  lines.push('beside them. The same source archives are also published by their upstream projects at')
+  lines.push('the addresses recorded in `docs/model-policy.md` ("Sidecar binaries — kiwix-tools"),')
+  lines.push(`which also records the kiwix-build recipe the ${versionOf('kiwix_tools')} binaries were produced from.`)
+  lines.push('This record applies to the binaries as pinned above; nothing here requires network')
+  lines.push('access to read.')
   lines.push('')
   lines.push(`### OCR language data ${versionOf('ocr')} — Apache-2.0`)
   lines.push('')

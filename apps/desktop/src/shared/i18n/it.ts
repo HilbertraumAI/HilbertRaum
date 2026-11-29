@@ -517,7 +517,7 @@ export const it: UiCatalog<'it'> = {
   'chat.dictation.start': 'Detta un messaggio',
   'chat.dictation.unavailable': 'La dettatura vocale non è installata su questa unità',
   'chat.dictation.unavailableSystem':
-    'La dettatura vocale non è disponibile su questo sistema operativo',
+    'La dettatura vocale non è disponibile su questo computer',
   'chat.dictation.needsModel':
     'Per dettare un messaggio serve il modello vocale, che non è installato su questa unità. ' +
     'Puoi aggiungerlo nella schermata Modello IA.',
@@ -528,7 +528,7 @@ export const it: UiCatalog<'it'> = {
     'Per dettare un messaggio servono il modello vocale e il motore vocale, che non sono ancora ' +
     'su questa unità. Puoi aggiungerli entrambi nella schermata Modello IA.',
   'chat.dictation.engineUnsupported':
-    'La dettatura vocale non è ancora disponibile su questo sistema operativo: qui l’app non può ' +
+    'La dettatura vocale non è ancora disponibile su questo computer: qui l’app non può ' +
     'installare il motore vocale necessario.',
   'chat.dictation.getModel': 'Ottieni il modello vocale',
   'chat.dictation.getEngine': 'Ottieni il motore vocale',
@@ -1396,7 +1396,7 @@ export const it: UiCatalog<'it'> = {
   'models.automatic.notInstalled':
     'Viene usato automaticamente una volta installato: non serve alcuna configurazione.',
   'models.transcriber.engineUnsupported':
-    'Su questo sistema operativo l’app non può ancora installare il motore vocale, quindi qui ' +
+    'Su questo computer l’app non può ancora installare il motore vocale, quindi qui ' +
     'questo modello non attiva la dettatura vocale né l’importazione audio.',
   'models.vision.installed':
     'Installato – la schermata Immagini sceglie automaticamente quale modello usare. Qui non c’è ' +

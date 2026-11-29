@@ -2051,8 +2051,28 @@ file, the program first, anything new goes into a new top-level field, the marke
     by digest, and the job checks the symbol versions. It keeps ggml's non-native x64 baseline (AVX2,
     FMA, F16C), so a processor without AVX2 cannot run it. OpenMP is off.
   - **The copy on a drive:** a downloaded copy gets the ordinary install marker.
-  - **As built:** the run's measured values, the file names and the pins come with T5.14's second
-    commit, the one that writes the yaml.
+  - **As built** (T5.14; run 46290418885 of `voice-engines.yml` at `88ad4902`, 2026-11-29; its
+    `voice-engines-pins.json` is an asset of `engines-1`):
+
+    | | `whisper-cli-v1.8.6-hr1-macos-arm64.tar.gz` | `whisper-cli-v1.8.6-hr1-linux-x64.tar.gz` |
+    |---|---|---|
+    | Size | 1,013,231 bytes | 1,505,895 bytes |
+    | sha256 | `477ef4fd07649b001eef6f95fa0ec5a2fb37f0fa3f8ca4ffd7a46a6169f0d792` | `e7fb9255b1699a999a795d3c2d2f7f9b8d20c90e1b671b9ec537eb3854d43455` |
+    | Built on | `macos-15` (image 20261123.0558.1), Apple clang 17.0.0, cmake 4.5.1, SDK 15.5 | `ubuntu-24.04` in `ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb`, GCC 11.4.0, cmake 3.22.1 |
+    | ggml back-ends | BLAS (Apple's Accelerate framework, on the CPU) and CPU | CPU |
+    | CPU features | the compiler's default for arm64 macOS (every Apple Silicon Mac) | SSE4.2, F16C, FMA, BMI2, AVX, AVX2; no AVX-512 |
+    | Links | `/usr/lib/libSystem.B.dylib`, `/usr/lib/libc++.1.dylib`, Accelerate | `libc`, `libm`, `ld-linux` only (libstdc++ and libgcc static) |
+    | Floor | `minos` 12.0 (the app's own macOS floor) | glibc 2.34: the highest symbol version measured is 2.34 |
+    | Signature | the linker's ad-hoc signature (`codesign -v` passes) | none |
+    | Two builds in fresh folders | byte-identical | byte-identical |
+
+  - **The source archive:** `whisper.cpp-v1.8.6-source.tar.gz` (`git archive` of the commit),
+    8,722,754 bytes, sha256 `438b8c68de96bb142af1ef31efcb696ba9303df61a1af05426638329e79e08c5`; the
+    same bytes came out of a trial build on another machine.
+  - **What each archive holds:** one top folder with `whisper-cli` (0755) and whisper.cpp's MIT
+    `LICENSE` (0644). There are no links and no macOS metadata. Every member has owner 0 and the
+    source commit's date. The build unsets `SOURCE_DATE_EPOCH`, because that variable silently turns
+    off ggml's non-native x64 defaults, and it sets every x86 option itself.
 
 ### 6.9 The first start after an update
 
@@ -4492,9 +4512,13 @@ builder hands the gate its own target (`$NodeTarget`, one trim rule); neither bu
 pre-flight line of its own for the record, the stamp, the Kit key, the cap or the engine walk, and their
 user-data pre-flight passes an empty folder inside `updates/`, which only the gate refuses.
 
-Limits as built (also in [`known-limitations.md`](known-limitations.md)): a locally compiled macOS or
-Linux voice engine (`runtime/whisper.cpp/mac`, `…/linux`) has no marker, and no gate check looks at it
-(a follow-up candidate: a marker for a locally compiled engine); the engine walk does not see files under
+Limits as built (also in [`known-limitations.md`](known-limitations.md)): every Kit carries the listed
+macOS and Linux voice engines (`runtime/whisper.cpp/mac`, `…/linux`), each with its install marker, and
+the gate checks them like every other engine. A hand-compiled copy has no marker, so the gate refuses a
+Kit that carries one in place of the listed build. On a DIY drive the app starts such a copy unchecked
+and reports its version as unknown (#1059 stays open for that DIY case; T5.14; _Was:_ "a locally
+compiled macOS or Linux voice engine … has no marker, and no gate check looks at it (a follow-up
+candidate: a marker for a locally compiled engine)"); the engine walk does not see files under
 a top-level `cpu*/` folder of a copy whose family has no such build, a link to a folder, or a dangling
 link (no installer records them either); `drive-release.json`'s `files[]` is not checked for freshness
 (T5.10 hashes the apps and start files against the payload); "read-only" means the write bits or the
@@ -4525,7 +4549,9 @@ under G-28's option (a), the signed Windows engines".
 - **`engines-1`** is the first (the tag is the owner's, 2026-11-29; T5.14). It holds:
   - the two voice-engine builds and their source archive (§6.8);
   - the macOS and Linux `llama_cpp` and `kiwix_tools` archives, re-hosted byte for byte;
-  - the five kiwix source tarballs.
+  - the five kiwix source tarballs;
+  - `voice-engines-pins.json`, the run's record of every file's size and sha256 and of how the voice
+    engines were built.
 - **How the owner publishes it:**
   - create it at the commit of the run that made the files. That is a commit that holds
     `scripts/release/supported-tags.json`, never `master` before PR-F;

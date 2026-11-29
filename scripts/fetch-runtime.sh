@@ -38,7 +38,8 @@
 #
 # --family selects the asset family: llama_cpp (default, llama-server), whisper_cpp
 # (the whisper-cli transcriber, runtime/whisper.cpp/<os>/ — same verify + marker
-# logic), kiwix_tools (#339 P8-3: the OPTIONAL knowledge-pack tools —
+# logic; upstream's Windows x64 build and, since app-update T5.14, the macOS arm64 and
+# Linux x64 builds HilbertRaum makes from the same pinned source), kiwix_tools (#339 P8-3: the OPTIONAL knowledge-pack tools —
 # kiwix-serve/kiwix-manage/kiwix-search plus the five ICU DLLs on Windows; never fetched
 # by prepare-drive --with-assets, only by an explicit --family kiwix_tools), or ocr
 # (Phase 38: the vendored OCR language files, plain sha256-verified downloads into ocr/ —

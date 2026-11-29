@@ -1152,7 +1152,10 @@ export async function assertCommercialDrive(
   // The marker is what fetch-runtime writes after a verified extraction; a missing or
   // stale marker means the drive carries the wrong sidecar build (e.g. a CPU-era build
   // after the default moved to vulkan) and must be re-provisioned. The same
-  // check runs for the whisper family (binary `whisper-cli`) when its pin is passed.
+  // check runs for the whisper family (binary `whisper-cli`) when its pin is passed, for every
+  // build it lists: since app-update T5.14 that is the macOS arm64 and Linux x64 voice engines
+  // the project builds as well as upstream's Windows one, so every Kit carries all three, each
+  // with its marker (a hand-compiled copy has none and is refused like any unmarked engine).
   let runtimeCurrent = true
   let runtimeHashed = true
   let optionalRuntimesConsistent = true

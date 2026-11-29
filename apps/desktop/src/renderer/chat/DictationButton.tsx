@@ -159,8 +159,8 @@ export function DictationButton({
  * focusable and clickable (`aria-disabled`, not `disabled`, so keyboard users reach the
  * explanation too). Its click toggles the composer's hint that names the missing piece (#527:
  * the speech model, the voice engine or both) and deep-links to the AI Model screen.
- * `unsupported`: the voice engine has no build for this system — the label says "not available
- * on this operating system" rather than "not installed on this drive". Rendered for
+ * `unsupported`: the voice engine has no build for this computer — the label says "not available
+ * on this computer" rather than "not installed on this drive". Rendered for
  * `dictationAvailable === false` only — never for a status that has not been read yet, so
  * mount never flashes it.
  */

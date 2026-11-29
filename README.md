@@ -234,9 +234,10 @@ above `apps/desktop/package.json`'s version) is skipped by `fetch-models` and `v
 a line `SKIP   <id>: needs a newer HilbertRaum (…)`, counted in their summaries and left out of
 `config/checksums.json`.
 
-> The whisper.cpp runtime ships prebuilt for Windows only. On a macOS/Linux build host,
-> `-WithAssets` skips it with a note; build it from source as described in
-> [`docs/packaging.md`](docs/packaging.md).
+> The whisper.cpp runtime is downloaded for Windows (x64), Macs with Apple Silicon and x64
+> Linux: upstream's Windows build, and macOS and Linux builds HilbertRaum makes from the same
+> pinned source. On any other computer `-WithAssets` skips it with a note; you can build it from
+> source as described in [`docs/drive-layout.md`](docs/drive-layout.md).
 
 > `runtime-sources.yaml` pins all three sidecar families — `llama.cpp`, `whisper.cpp`, and the
 > optional `kiwix-tools` — plus the OCR language-file block, each with real per-OS URLs and

@@ -263,23 +263,46 @@ describe('the committed pins carry what the dialog states (#843)', () => {
     expect(SIDECAR_FAMILY_SPECS.filter((s) => s.optional !== true && !s.licenseRepo).map((s) => s.family)).toEqual([])
   })
 
+  // T5.14: on macOS and Linux the pin lists a voice engine too, the project's own build, and both archives come from the
+  // files-only release engines-1 (the llama.cpp one upstream's bytes); Windows stays upstream's.
+  const UPSTREAM = 'https://github.com/ggml-org/'
+  const ENGINES_1 = 'https://github.com/HilbertraumAI/HilbertRaum/releases/download/engines-1/'
   it.each([
     [
-      'Windows: both engines, each with the library licence its archive carries',
+      'Windows: both engines, each with the library licence its archive carries, from upstream',
       'win32' as const,
       'x64',
+      UPSTREAM,
       [
         ['llama-b12110-bin-win-vulkan-x64.zip', 37_661_146, 'Apache-2.0 WITH LLVM-exception (libomp.dll)', 'https://github.com/ggml-org/llama.cpp/blob/b12110/LICENSE'],
         ['whisper-bin-x64.zip', 4_093_849, 'zlib (SDL2.dll)', 'https://github.com/ggml-org/whisper.cpp/blob/v1.8.6/LICENSE']
       ]
     ],
-    ['macOS: the Metal build, MIT alone', 'darwin' as const, 'arm64', [['llama-b12110-bin-macos-arm64.tar.gz', 16_650_691, null, 'https://github.com/ggml-org/llama.cpp/blob/b12110/LICENSE']]],
-    ['Linux: the Vulkan build, MIT alone', 'linux' as const, 'x64', [['llama-b12110-bin-ubuntu-vulkan-x64.tar.gz', 35_858_360, null, 'https://github.com/ggml-org/llama.cpp/blob/b12110/LICENSE']]]
-  ])('%s', (_title, platform, arch, expected) => {
+    [
+      'macOS: the Metal build and the voice engine, MIT alone, from engines-1 (T5.14)',
+      'darwin' as const,
+      'arm64',
+      ENGINES_1,
+      [
+        ['llama-b12110-bin-macos-arm64.tar.gz', 16_650_691, null, 'https://github.com/ggml-org/llama.cpp/blob/b12110/LICENSE'],
+        ['whisper-cli-v1.8.6-hr1-macos-arm64.tar.gz', 1_013_231, null, 'https://github.com/ggml-org/whisper.cpp/blob/v1.8.6/LICENSE']
+      ]
+    ],
+    [
+      'Linux: the Vulkan build and the voice engine, MIT alone, from engines-1 (T5.14)',
+      'linux' as const,
+      'x64',
+      ENGINES_1,
+      [
+        ['llama-b12110-bin-ubuntu-vulkan-x64.tar.gz', 35_858_360, null, 'https://github.com/ggml-org/llama.cpp/blob/b12110/LICENSE'],
+        ['whisper-cli-v1.8.6-hr1-linux-x64.tar.gz', 1_505_895, null, 'https://github.com/ggml-org/whisper.cpp/blob/v1.8.6/LICENSE']
+      ]
+    ]
+  ])('%s', (_title, platform, arch, host, expected) => {
     const rootPath = mkdtempSync(join(tmpdir(), 'hr-engine-plan-root-'))
     const preview = previewEngineDownload({ rootPath, manifestsDir, platform, arch })
     expect(preview.items.map((i) => [i.url.split('/').pop(), i.sizeBytes, i.bundledLicense, i.licenseUrl])).toEqual(expected)
-    expect(preview.items.every((i) => i.license === 'MIT' && i.url.startsWith('https://github.com/ggml-org/'))).toBe(true)
+    expect(preview.items.every((i) => i.license === 'MIT' && i.url.startsWith(host))).toBe(true)
     expect(preview.totalBytes).toBe(expected.reduce((n, e) => n + (e[1] as number), 0))
   })
 })

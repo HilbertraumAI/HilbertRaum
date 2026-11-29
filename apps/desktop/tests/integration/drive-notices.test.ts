@@ -166,6 +166,40 @@ describe('DRIVE-NOTICES.md ships and stays fresh (LIC-1)', () => {
     for (const f of files) expect(text, f.component).toContain(`${heading[f.component]} ${f.version} — `)
     expect(text).toContain('Five of the components above are copyleft')
   })
+
+  // App-update T5.14 (W-78; docs/app-updates.md §6.8, §9.7): the project now distributes a voice engine it built, so the
+  // notice names the builder, and the kiwix section says where the programs and their corresponding source are hosted.
+  // The release is read off the committed pin's own addresses, so a later engine release that moves them turns this red.
+  it('names who built the macOS and Linux voice engines, and the release that hosts them, the kiwix programs and their source (T5.14)', () => {
+    interface Block {
+      version: string
+      builds: Array<{ os: string; url: string }>
+      source_bundle?: { files: Array<{ url: string }> }
+    }
+    const pin = parse(repoText('model-manifests', 'runtime-sources.yaml')) as Record<'whisper_cpp' | 'kiwix_tools', Block>
+    const release = (url: string): string | undefined =>
+      /^https:\/\/github\.com\/HilbertraumAI\/HilbertRaum\/releases\/download\/([^/]+)\/[^/]+$/.exec(url)?.[1]
+    const notWindows = (block: Block): string[] => block.builds.filter((b) => b.os !== 'win').map((b) => b.url)
+    const hosted = [...notWindows(pin.whisper_cpp), ...notWindows(pin.kiwix_tools), ...(pin.kiwix_tools.source_bundle?.files ?? []).map((f) => f.url)]
+    const tags = [...new Set(hosted.map(release))]
+    expect(tags, 'one project release hosts every macOS and Linux engine file and the kiwix sources').toHaveLength(1)
+    expect(tags[0]).toBeDefined()
+    const page = `https://github.com/HilbertraumAI/HilbertRaum/releases/tag/${tags[0]}`
+    const text = readFileSync(NOTICES, 'utf8')
+    const section = (heading: string): string => {
+      const at = text.indexOf(heading)
+      expect(at, heading).toBeGreaterThanOrEqual(0)
+      return text.slice(at, text.indexOf('\n### ', at + heading.length))
+    }
+    const whisper = section(`### whisper.cpp ${pin.whisper_cpp.version} — MIT`)
+    expect(whisper).toContain(`built by HilbertRaum from whisper.cpp ${pin.whisper_cpp.version}`)
+    expect(whisper).toContain(page)
+    const kiwix = section(`### kiwix-tools ${pin.kiwix_tools.version} — GPL-3.0-or-later`)
+    expect(kiwix).toContain(page)
+    // The Windows programs stay on the Kiwix project's own server until T5.14b: the folder the pin's address names.
+    const windows = new URL(pin.kiwix_tools.builds.find((b) => b.os === 'win')!.url)
+    expect(kiwix).toContain(`${windows.origin}${windows.pathname.slice(0, windows.pathname.lastIndexOf('/') + 1)}`)
+  })
 })
 
 // #768: the gemma group sent the reader to "each line's license URL", and two of its lines had none. A line without a URL

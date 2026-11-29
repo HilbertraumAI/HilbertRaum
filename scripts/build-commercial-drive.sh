@@ -270,13 +270,19 @@ for os_name in win mac linux; do
     bash "$SCRIPT_DIR/fetch-runtime.sh" "${CPU_NET[@]}"
   fi
 done
-# Second sidecar family (Phase 36): the whisper.cpp transcriber CLI. Upstream ships a
-# prebuilt WINDOWS build only (R-W1); mac/linux whisper builds are a documented manual
-# source-build step (docs/packaging.md) — audio import degrades to a friendly per-file
-# failure on a drive without one.
-WHISPER=(--target "$TARGET" --os win --family whisper_cpp --commercial)
-[[ $DRY_RUN -eq 1 ]] && WHISPER+=(--dry-run)
-bash "$SCRIPT_DIR/fetch-runtime.sh" "${WHISPER[@]}"
+# Second sidecar family (Phase 36): the whisper.cpp transcriber CLI, for every Kit platform
+# (explicit --arch, never inherited from the yaml): upstream's Windows build, and the macOS
+# arm64 and Linux x64 builds HilbertRaum makes from the same pinned source (app-update T5.14;
+# docs/app-updates.md §6.8), all downloaded and checked against the pin like every other
+# engine. The sell gate requires every whisper_cpp build the yaml lists; compiling one is for
+# DIY drives only (docs/packaging.md). script-drift.test.ts holds these entries to the yaml.
+for whisper_entry in "win|x64" "mac|arm64" "linux|x64"; do
+  whisper_os="${whisper_entry%%|*}"
+  whisper_arch="${whisper_entry#*|}"
+  WHISPER=(--target "$TARGET" --os "$whisper_os" --arch "$whisper_arch" --family whisper_cpp --commercial)
+  [[ $DRY_RUN -eq 1 ]] && WHISPER+=(--dry-run)
+  bash "$SCRIPT_DIR/fetch-runtime.sh" "${WHISPER[@]}"
+done
 # OCR language files (Phase 38, D32): the ocr/ asset class — plain sha256-verified
 # traineddata files, OS-independent (one run covers every shipped OS).
 OCR_ASSETS=(--target "$TARGET" --family ocr --commercial)
@@ -564,7 +570,9 @@ if [[ $DRY_RUN -eq 0 ]]; then
       "llama|runtime/llama.cpp/mac|metal|llama-server" \
       "llama|runtime/llama.cpp/linux|vulkan|llama-server" \
       "llama|runtime/llama.cpp/linux/cpu|cpu|llama-server" \
-      "whisper|runtime/whisper.cpp/win|cpu|whisper-cli.exe"; do
+      "whisper|runtime/whisper.cpp/win|cpu|whisper-cli.exe" \
+      "whisper|runtime/whisper.cpp/mac|cpu|whisper-cli" \
+      "whisper|runtime/whisper.cpp/linux|cpu|whisper-cli"; do
       rt_family="${rt_entry%%|*}"
       rt_rest="${rt_entry#*|}"
       rt_dir="${rt_rest%%|*}"

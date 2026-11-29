@@ -3,10 +3,12 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, delimiter, join, relative, sep } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { buildPolicyJson } from '../../src/main/services/drive'
+import { engineFamilyHasHostBuild, hostRuntimeArch, hostRuntimeOs } from '../../src/main/services/runtime-download'
 import { REPO_ROOT, modelManifestDocs, repoText } from '../helpers/repo-files'
-import { SCRIPT_LEGS, extractScriptArray, outputOf, scriptRoot } from '../helpers/script-legs'
-import { writeDriveFile } from '../helpers/manifest-fixtures'
+import { SCRIPT_LEGS, downloadEnv, extractScriptArray, isolatedScripts, outputOf, scriptRoot, type RunOptions } from '../helpers/script-legs'
+import { sha256, writeDriveFile } from '../helpers/manifest-fixtures'
 import { testBudgetMs } from '../helpers/hang-budget'
 
 // What prepare-drive and build-commercial-drive hand their child scripts, in which order, and where they stop (#769).
@@ -54,6 +56,110 @@ function seed(root: string, ids: string[], edit: (id: string, text: string) => s
     writeDriveFile(root, `model-manifests/${rel}`, edit(id, doc.text))
   }
   writeDriveFile(root, 'model-manifests/runtime-sources.yaml', repoText('model-manifests', 'runtime-sources.yaml'))
+}
+
+/** The note prepare-drive's whisper.cpp step prints on a computer the pin lists no build for, and its failure line (T5.14). */
+const WHISPER_NOTE = 'whisper.cpp runtime not provisioned (runtime-sources.yaml lists no whisper.cpp build for this computer)'
+const WHISPER_FAILED = 'fetch-runtime (whisper.cpp) failed.'
+/** Whether the committed pin lists a whisper.cpp build for this computer, as the app reads it. */
+const WHISPER_FOR_HOST = engineFamilyHasHostBuild(join(REPO_ROOT, 'model-manifests'), 'whisper_cpp')
+
+/** One whisper.cpp build in the pin's spelling, for this computer's processor; with no `sha256` the fetch scripts refuse it. */
+function whisperBuild(o: { os: string; sha256?: string; url?: string }): string {
+  return [
+    `    - os: ${o.os}`,
+    `      arch: ${hostRuntimeArch()}`,
+    '      backend: cpu',
+    `      url: ${o.url ?? 'https://example.invalid/whisper-cli.tar.gz'}`,
+    ...(o.sha256 === undefined ? [] : [`      sha256: ${o.sha256}`]),
+    `      extract_to: runtime/whisper.cpp/${o.os}`,
+    ''
+  ].join('\n')
+}
+
+/** The committed runtime pin with the builds of its whisper_cpp block replaced by `builds`. */
+function withWhisperBuilds(builds: string): string {
+  const yaml = repoText('model-manifests', 'runtime-sources.yaml')
+  const start = yaml.indexOf('\nwhisper_cpp:\n') + 1
+  const end = yaml.indexOf('\n\n', start)
+  if (start === 0 || end < 0) throw new Error('the committed pin has no whisper_cpp block')
+  return `${yaml.slice(0, start)}whisper_cpp:\n  version: v1.8.6\n  builds:\n${builds}${yaml.slice(end + 1)}`
+}
+
+/** A `file://` source holding `content`, outside the drive root (curl reads a `[` in a URL as a glob). */
+function sourceFile(content: string): string {
+  const file = join(mkdtempSync(join(tmpdir(), 'hilbertraum-orch-src-')), 'whisper-cli.tar.gz')
+  writeFileSync(file, content)
+  return file
+}
+
+/**
+ * A drive whose five default models, llama.cpp build and OCR file are present and current, so a --with-assets run that
+ * is no dry run downloads one thing: the whisper.cpp build at `whisperUrl`, pinned to a sha256 its bytes do not have.
+ * Keys in the order the scripts' flat parsers read.
+ */
+function offlineDrive(whisperUrl: string): string {
+  const root = scriptRoot('orch-whisper-download-')
+  const os = hostRuntimeOs()
+  const arch = hostRuntimeArch()
+  for (const id of DEFAULT_IDS) {
+    const local = `models/chat/${id}.gguf`
+    const sha = writeDriveFile(root, local, `${id} weight bytes`)
+    const manifest = [
+      `id: ${id}`,
+      `display_name: ${id}`,
+      'family: t',
+      'role: chat',
+      'format: gguf',
+      'runtime: llama_cpp',
+      'license: test',
+      'size_on_disk_gb: 0.000001',
+      'recommended_min_ram_gb: 1',
+      'recommended_ram_gb: 1',
+      'recommended_context_tokens: 2048',
+      `local_path: ${local}`,
+      `sha256: ${sha}`,
+      'license_review:',
+      '  status: approved',
+      '  reviewed_by: test',
+      "  reviewed_at: '2026-11-29'",
+      '  notes: test fixture',
+      'download:',
+      `  url: https://example.invalid/${id}.gguf`,
+      `  sha256: ${sha}`,
+      ''
+    ]
+    writeDriveFile(root, `model-manifests/chat/${id}.yaml`, manifest.join('\n'))
+  }
+  const exe = os === 'win' ? '.exe' : ''
+  writeDriveFile(root, `runtime/llama.cpp/${os}/llama-server${exe}`, 'llama-server bytes')
+  writeDriveFile(root, `runtime/llama.cpp/${os}/.hilbertraum-runtime.json`, JSON.stringify({ version: 'b9585', backend: 'cpu', os, arch }))
+  const ocr = writeDriveFile(root, 'ocr/deu.traineddata.gz', 'ocr bytes')
+  const pin = [
+    'llama_cpp:',
+    '  version: b9585',
+    '  builds:',
+    `    - os: ${os}`,
+    `      arch: ${arch}`,
+    '      backend: cpu',
+    '      url: https://example.invalid/llama-server.zip',
+    `      sha256: ${sha256('llama archive')}`,
+    `      extract_to: runtime/llama.cpp/${os}`,
+    'whisper_cpp:',
+    '  version: v1.8.6',
+    '  builds:',
+    whisperBuild({ os, url: whisperUrl, sha256: sha256('the pinned whisper archive') }),
+    'ocr:',
+    '  version: test',
+    '  files:',
+    '    - lang: deu',
+    '      url: https://example.invalid/deu.traineddata.gz',
+    `      sha256: ${ocr}`,
+    '      dest: ocr/deu.traineddata.gz',
+    ''
+  ]
+  writeDriveFile(root, 'model-manifests/runtime-sources.yaml', pin.join('\n'))
+  return root
 }
 
 /** Reopens the first default model's license review. */
@@ -168,12 +274,66 @@ for (const leg of SCRIPT_LEGS) {
       const order = [
         ...DEFAULT_IDS.map((id) => lineOf(`fetch ${id}`, (l) => l.trim().startsWith(`fetch  ${id}`))),
         lineOf('the llama.cpp build', (l) => /into:.*\/runtime\/llama\.cpp\//.test(l)),
-        // Upstream builds whisper.cpp for Windows only: another host gets the note.
-        lineOf('the whisper.cpp step', (l) => /into:.*\/runtime\/whisper\.cpp\//.test(l) || l.includes('whisper.cpp runtime not provisioned')),
+        // T5.14: the pin lists a whisper.cpp build for Windows x64, macOS arm64 and Linux x64. A host it lists fetches its
+        // build; only another host (an Intel Mac, Linux arm64) gets the note.
+        WHISPER_FOR_HOST
+          ? lineOf('the whisper.cpp build', (l) => /into:.*\/runtime\/whisper\.cpp\//.test(l))
+          : lineOf('the whisper.cpp note', (l) => l.includes(WHISPER_NOTE)),
         lineOf('the OCR files', (l) => l.includes('Fetch OCR language files'))
       ]
       expect(order).toEqual([...order].sort((a, b) => a - b))
       for (const dir of ['models', 'runtime', 'ocr']) expect(existsSync(join(root, dir)), dir).toBe(false)
+    })
+
+    // T5.14 (the sheet's table 1, row 10): the whisper.cpp step tolerates exactly one miss, a pin with no build for this
+    // computer, which is a note; the run goes on to the OCR files, as before.
+    it('a computer the pin lists no whisper.cpp build for gets the note, and the run goes on to the OCR files (T5.14)', () => {
+      const root = scriptRoot('orch-whisper-none-')
+      seed(root, DEFAULT_IDS)
+      writeDriveFile(root, 'model-manifests/runtime-sources.yaml', withWhisperBuilds(whisperBuild({ os: 'plan9', sha256: 'a'.repeat(64) })))
+      const r = leg.run(preparer, [f('Target'), root, f('WithAssets'), f('DryRun'), f('AcceptLicense')], { timeoutMs: HEAVY_MS })
+      const out = outputOf(r)
+      expect(r.status, out).toBe(0)
+      expect(out).toContain(`No runtime build for os=${hostRuntimeOs()}`)
+      expect(out).toContain(WHISPER_NOTE)
+      expect(out).not.toContain(WHISPER_FAILED)
+      const lines = r.stdout.split(/\r?\n/)
+      expect(lines.findIndex((l) => l.includes(WHISPER_NOTE)), out).toBeLessThan(lines.findIndex((l) => l.includes('Fetch OCR language files')))
+    })
+
+    // T5.14: anything else ends the run as a failed llama.cpp fetch does. The note once swallowed every failure ("no
+    // prebuilt build for this host"), which a project-hosted build turns into a lie: a download whose bytes are not the
+    // pin's, and a build the fetch script refuses with the exit "no build" has too (2). The download row really downloads,
+    // offline (a `file://` source, a dead proxy), from a scripts copy with no repo catalog beside it; the drive's models,
+    // llama.cpp and OCR files are present and current, so whisper.cpp is the one thing it fetches.
+    it.each<[string, string, () => { root: string; args: string[]; opts: RunOptions }]>([
+      [
+        'a whisper.cpp build the fetch script refuses (no sha256: exit 2, as for no build)',
+        "is missing 'sha256'",
+        () => {
+          const root = scriptRoot('orch-whisper-refused-')
+          seed(root, DEFAULT_IDS)
+          writeDriveFile(root, 'model-manifests/runtime-sources.yaml', withWhisperBuilds(whisperBuild({ os: hostRuntimeOs() })))
+          return { root, args: [f('DryRun'), f('AcceptLicense')], opts: { timeoutMs: HEAVY_MS } }
+        }
+      ],
+      [
+        'a whisper.cpp download whose bytes are not the pin (exit 1)',
+        'archive checksum mismatch',
+        () => {
+          const root = offlineDrive(pathToFileURL(sourceFile('not the pinned archive')).href)
+          return { root, args: [], opts: { timeoutMs: HEAVY_MS, scriptsDir: isolatedScripts(), env: downloadEnv() } }
+        }
+      ]
+    ])('%s fails the run: "fetch-runtime (whisper.cpp) failed.", exit 1, before the OCR files (T5.14)', (_title, cause, make) => {
+      const { root, args, opts } = make()
+      const r = leg.run(preparer, [f('Target'), root, f('WithAssets'), ...args], opts)
+      const out = outputOf(r)
+      expect(r.status, out).toBe(1)
+      expect(out, 'the whisper.cpp fetch failed for the reason this row sets up').toContain(cause)
+      expect(out).toContain(WHISPER_FAILED)
+      expect(out).not.toContain(WHISPER_NOTE)
+      expect(out).not.toContain('Fetch OCR language files')
     })
 
     it('a default model whose review is pending stops the run before any runtime: "fetch-models failed.", exit 1', () => {

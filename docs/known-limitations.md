@@ -2988,14 +2988,16 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
   audio ask first. A password change only re-wraps the data key, so recordings are not
   re-encrypted; only an older (v1) vault's one-time move to the current format, at its first
   password change, re-encrypts them with every other stored file.
-- **mac/linux drives need a source-built whisper-cli.** Upstream ships a prebuilt binary
-  for Windows only (R-W1); on other OSes audio import fails friendly until the drive
-  builder compiles the pinned tag (see `drive-layout.md`). Windows-first, by the
-  project's platform priority. Since #527 the app says this rather than blaming the speech
-  model. The import failure reads "not available on this operating system yet", and so does
-  the dictation hint. The speech-model card on the AI Model screen notes that the model alone
-  does not enable dictation or audio import there. The download stays offered, because a
-  source-built engine makes the model useful.
+- **The voice engine exists for three computers only.** The pin lists upstream's Windows x64
+  build and, since app-update T5.14, the project's macOS arm64 build (macOS 12 or later) and
+  Linux x64 build (glibc 2.34 or later, and a processor with AVX2: one without it cannot run
+  it). On any other computer (an Intel Mac, Linux arm64) audio import fails friendly unless a
+  DIY drive carries a copy compiled from the pinned tag (see `drive-layout.md`). Since #527
+  the app says this rather than blaming the speech model. The import failure reads "not
+  available on this operating system yet" (its English is stored with the document, F-26), the
+  dictation hint "not available on this computer yet". The speech-model card on the AI Model
+  screen notes that the model alone does not enable dictation or audio import there. The
+  download stays offered, because a hand-compiled engine makes the model useful.
 - **Transcription quality is the small model's.** Proper nouns and unusual terms can be
   misheard (R-W3: "LibriVox" → "Librebox"); numbers, names of people/places, and dates
   held up well in the German probes. The transcript is searchable text, not a notarized
@@ -4743,9 +4745,12 @@ reviews accepted as built is below, grouped by part.
 - **The knowledge-pack tools** keep a passing medium error until a restart, and a later tools copy whose
   loadable code has a library ending the check does not list starts with that file gone ("Security &
   privacy" above).
-- **A locally compiled macOS or Linux voice engine** (`runtime/whisper.cpp/{mac,linux}`, built by the Kit
-  builder) has no install marker, so neither the pre-spawn check nor the sell gate looks at it (follow-up
-  candidate: a marker for a locally compiled engine).
+- **A hand-compiled macOS or Linux voice engine has no install marker.** Every Kit carries the listed
+  macOS and Linux voice engines (`runtime/whisper.cpp/mac`, `…/linux`), each with its install marker,
+  and the sell gate checks them like every other engine, so it refuses a Kit that carries a
+  hand-compiled copy in place of the listed build. On a DIY drive the app starts such a copy unchecked
+  and reports its version as unknown (#1059 stays open for that DIY case; app-update T5.14,
+  `app-updates.md` §9.5).
 
 **The update log, `updates/update.log` (W-14; T3.2, T3.10)**
 - **Anyone holding the drive can read when it was started and when someone tried to unlock it**, wrong

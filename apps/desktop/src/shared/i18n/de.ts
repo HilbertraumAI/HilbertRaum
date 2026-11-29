@@ -516,7 +516,7 @@ export const de: Record<keyof typeof en, string> = {
   'chat.dictation.start': 'Nachricht diktieren',
   // #497 — siehe en.ts.
   'chat.dictation.unavailable': 'Spracheingabe ist auf diesem Laufwerk nicht installiert',
-  'chat.dictation.unavailableSystem': 'Spracheingabe ist auf diesem Betriebssystem nicht verfügbar',
+  'chat.dictation.unavailableSystem': 'Spracheingabe ist auf diesem Computer nicht verfügbar',
   'chat.dictation.needsModel':
     'Zum Diktieren fehlt das Sprachmodell auf diesem Laufwerk. Du kannst es im Bereich „KI-Modell“ hinzufügen.',
   // #527 — siehe en.ts.
@@ -525,7 +525,7 @@ export const de: Record<keyof typeof en, string> = {
   'chat.dictation.needsModelAndEngine':
     'Zum Diktieren fehlen das Sprachmodell und die Sprach-Engine auf diesem Laufwerk. Du kannst beide im Bereich „KI-Modell“ hinzufügen.',
   'chat.dictation.engineUnsupported':
-    'Spracheingabe ist auf diesem Betriebssystem noch nicht verfügbar: Die App kann die nötige Sprach-Engine hier nicht installieren.',
+    'Spracheingabe ist auf diesem Computer noch nicht verfügbar: Die App kann die nötige Sprach-Engine hier nicht installieren.',
   'chat.dictation.getModel': 'Sprachmodell holen',
   'chat.dictation.getEngine': 'Sprach-Engine holen',
   'chat.dictation.setUp': 'Spracheingabe einrichten',
@@ -1463,7 +1463,7 @@ export const de: Record<keyof typeof en, string> = {
     'Wird nach der Installation automatisch verwendet — keine Einrichtung nötig.',
   // #527 — siehe en.ts.
   'models.transcriber.engineUnsupported':
-    'Auf diesem Betriebssystem kann die App die Sprach-Engine noch nicht installieren — dieses ' +
+    'Auf diesem Computer kann die App die Sprach-Engine noch nicht installieren — dieses ' +
     'Modell ermöglicht hier deshalb weder Spracheingabe noch Audio-Import.',
   'models.vision.installed':
     'Installiert — der Bereich „Bilder“ wählt sein KI-Bildmodell automatisch aus. Hier gibt es ' +

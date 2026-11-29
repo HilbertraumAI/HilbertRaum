@@ -339,12 +339,26 @@ if [[ $WITH_ASSETS -eq 1 ]]; then
   bash "$SCRIPT_DIR/fetch-runtime.sh" "${RUNTIME_ARGS[@]}" || { echo "fetch-runtime (llama.cpp) failed." >&2; exit 1; }
 
   # whisper.cpp sidecar (the transcriber engine) — always, to match the bundled Whisper
-  # model. Best-effort: prebuilt whisper.cpp binaries exist for Windows only, so on a
-  # mac/linux build host there is no build to fetch — a miss is a warning, not a failure
-  # (those drives build whisper.cpp from source; see docs/packaging.md).
-  if ! bash "$SCRIPT_DIR/fetch-runtime.sh" "${RUNTIME_ARGS[@]}" --family whisper_cpp; then
-    echo "  note: whisper.cpp runtime not provisioned (no prebuilt build for this host — build from source on mac/linux)."
+  # model. runtime-sources.yaml lists a build for Windows x64, macOS arm64 and Linux x64
+  # (app-update T5.14: upstream's Windows build, the other two built by HilbertRaum from the
+  # same pinned source). Exactly one miss is a note: a computer the yaml lists no build for
+  # (fetch-runtime's "No runtime build for os=…" with its exit 2). Anything else — a failed
+  # download, a hash mismatch, an entry the script refuses (exit 2 too) — fails the run, as
+  # the llama.cpp step does. The child's stderr still reaches the terminal as it comes; tee
+  # keeps a copy to tell the two apart (stdout goes to fd 3, this script's own stdout).
+  WHISPER_SHOWN="$(mktemp "${TMPDIR:-/tmp}/hr-whisper-fetch.XXXXXX")"
+  whisper_exit=0
+  { bash "$SCRIPT_DIR/fetch-runtime.sh" "${RUNTIME_ARGS[@]}" --family whisper_cpp 2>&1 1>&3 3>&- | tee "$WHISPER_SHOWN" >&2 3>&-; } 3>&1 || whisper_exit=$?
+  if [[ $whisper_exit -ne 0 ]]; then
+    if [[ $whisper_exit -eq 2 ]] && grep -q '^No runtime build for os=' "$WHISPER_SHOWN"; then
+      echo "  note: whisper.cpp runtime not provisioned (runtime-sources.yaml lists no whisper.cpp build for this computer)."
+    else
+      rm -f "$WHISPER_SHOWN"
+      echo "fetch-runtime (whisper.cpp) failed." >&2
+      exit 1
+    fi
   fi
+  rm -f "$WHISPER_SHOWN"
 
   # OCR language files (Phase 38, D32): the ocr/ asset class — plain sha256-verified
   # traineddata files, OS-independent (one run covers every shipped OS). Unlike the whisper
