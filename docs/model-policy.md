@@ -609,8 +609,12 @@ non-`approved` `license_review.status`; a local-test entry, with no `download` b
 hash, says "no license URL recorded: a local-test entry; no drive ships or downloads this weight"
 in place of the upstream and the URL, #768), the full Apache-2.0 text once, and the MIT / zlib texts for the
 llama.cpp + whisper.cpp binaries and the SDL2.dll the whisper Windows archive bundles — those
-texts are **pinned in-repo under `licenses/`** at review time because the upstream release
-archives ship no license file (see `licenses/README.md`). `prepare-drive` copies
+texts are **pinned in-repo under `licenses/`** at review time, because the Windows llama.cpp and
+whisper.cpp release archives ship no llama.cpp or whisper.cpp license file, while the macOS and
+Linux llama.cpp archives and HilbertRaum's voice-engine archives carry their project's `LICENSE`,
+the same text as the pinned copy (see `licenses/README.md`; the member lists of the three pinned
+Windows archives, read 2026-11-29: both llama.cpp ones hold LLVM's `LICENSE-LLVM-OpenMP` only, the
+whisper.cpp one no license file). `prepare-drive` copies
 `LICENSE` + `THIRD-PARTY-NOTICES.md` + `DRIVE-NOTICES.md` to the drive **root**, and the sell
 gate (`assertCommercialDrive` + `build-commercial-drive.{ps1,sh}` step 7) fails a drive where
 any of the three is missing or empty. Freshness + coverage (every runtime family in

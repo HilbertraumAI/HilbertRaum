@@ -4580,8 +4580,11 @@ under G-28's option (a), the signed Windows engines".
 - **How the owner publishes it:**
   - create it at the commit of the run that made the files. That is a commit that holds
     `scripts/release/supported-tags.json`, never `master` before PR-F;
-  - attach every file from that run's artifacts, after checking each against the run's
-    `voice-engines-pins.json`;
+  - attach every file from that run's artifacts that the yaml's entries for the new release will name,
+    after checking each against the run's `voice-engines-pins.json`. Until T5.14b changes the
+    `rehost` job, a run still collects upstream's three macOS/Linux llama.cpp archives
+    (`rehost-engines.mjs`'s `REHOSTED_FAMILIES`); they are never attached, since they carry
+    `llama-connect` (§6.8; T5.14's re-check N2);
   - publish it once, as a pre-release, so it never becomes Latest. The DIY post check requires the flag
     (§9.3 step 6), and its mirror check follows §9.9.
 - **A published engine release is never changed:** no file is added, replaced or deleted. A later build,
