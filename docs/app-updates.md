@@ -451,8 +451,9 @@ order (§2.4).
   key.
 
 **`keys.json` and the embedded key set** (T4.0; F-3). Each build reads only its own `keys.json`; the
-release tools read the one of every supported tag and of every published stable release from the
-oldest supported tag on (§9.3 step 4; T5.3 review, M-2), and the walk writes its one-time key into a
+release tools read the one of every `v*` tag (to find release 1) and verify under every supported
+tag's and every published stable release's from the oldest supported tag on, from release 1 on when
+the list is empty (§9.3 step 4; T5.3 review, M-2; its re-check, record gap 1), and the walk writes its one-time key into a
 scratch copy's (CF-46).
 
 | Value | Exact value | Source | Frozen since |
@@ -4206,15 +4207,24 @@ its patch numbers belong to its fix line (§9.6); the next release from `master`
    supported released tag**, checks that every asset is there with its hash, that the name table
    written into the two apply scripts matches the payload's `install_as` values (§5.5, "Name tables"),
    and the pre-release flag for the channel. **The key sets it verifies under** are those of every
-   published stable `v*` release from the oldest supported tag up to the release itself, not only the
-   listed ones: a Kit may have updated to an in-between release and embed that release's set; at least
+   published stable `v*` release from the oldest supported tag up to the release, not only the
+   listed ones (the published releases below its version; the release's own set is checked on its
+   own): a Kit may have updated to an in-between release and embed that release's set; at least
    one signature verifies under each, and the check names the sets it used. **The list** of supported
    tags (`supported-tags.json`, whose tags are those Kits were built from) is read from git at the
-   release tag, and once release 1 exists (the lowest `v*` tag whose `keys.json` holds a key) an empty
-   list is refused. **The kind** is checked against the published releases: a Kit release is above
+   release tag. **Release 1** is the lowest `v*` tag other than the release's own whose `keys.json`
+   holds a key; a `v*` tag whose `keys.json` holds a key but whose name is no `v<version>` is refused.
+   Once release 1 exists, **an empty list stands for every published stable release from release 1
+   on**: every check that runs per supported tag runs for each of them, and the check prints a line that
+   says so (no Kit batch built yet, or a list left empty by mistake: either way every Kit that can exist
+   is covered). A non-empty list is taken as written, and the check prints a line naming every published
+   stable release from release 1 on that lies below the list's oldest tag, the releases it did not
+   verify under (a support that ended at its `support_end`, G-25, or a forgotten entry: the tool cannot
+   tell which). **The kind** is checked against the published releases: a Kit release is above
    Latest's version and above every published stable release; a fix release is below Latest's version
-   for an older line (T5.3 review, B-1, M-1, M-2; _Was:_ only "the key set of every supported released
-   tag").
+   for an older line (T5.3 review, B-1, M-1, M-2; its re-check, record gap 1 and N-3; _Was:_ only "the
+   key set of every supported released tag"; then "once release 1 exists an empty list is refused",
+   which refused a second release cut before any Kit batch).
 5. **Publish.** Only stable (Kit) releases carry an envelope (§2.6). A Kit release: pre-release unticked,
    "Set as latest" ticked; an older line's fix release: "Set as latest" unticked; from release 1 on,
    every other release stays flagged pre-release (G-11: option (a) is the plan's recommendation; decided

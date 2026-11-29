@@ -2398,6 +2398,14 @@ const recorded = <T = Record<string, unknown>>(name: string): T => JSON.parse(re
 const REPOSITORY = 'HilbertraumAI/HilbertRaum'
 const ENVELOPE_NAME = memberName.ENVELOPE_MEMBER_NAME
 const RELEASE1 = 'v1.0.0'
+/** The host and the repository every gh call names in its arguments (T5.3 re-check N-4): `api --hostname`, `--repo`. */
+const GH_HOSTNAME = 'github.com'
+const GH_REPO_ARG = `${GH_HOSTNAME}/${REPOSITORY}`
+/** The exact argument lists check-draft sends (its allow-list's forms). */
+const ghApi = (path: string): string[] => ['api', '--hostname', GH_HOSTNAME, path]
+const ghApiPaginated = (path: string): string[] => ['api', '--hostname', GH_HOSTNAME, '--paginate', path]
+const ghReleaseView = (tag: string): string[] => ['release', 'view', tag, '--repo', GH_REPO_ARG, '--json', 'tagName,isDraft,isPrerelease,assets']
+const ghRunList = (sha: string): string[] => ['run', 'list', '--repo', GH_REPO_ARG, '--workflow', 'update-walk.yml', '--commit', sha, '--json', 'databaseId,status,conclusion,headSha,workflowName,event']
 const RECORDED_TAGS = recorded<Array<{ tag_name: string }>>('releases-list.json').map((r) => r.tag_name)
 const SUPPORTED_FILE = ['scripts', 'release', 'supported-tags.json']
 const hex = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
@@ -2505,6 +2513,7 @@ interface MadeStamp {
   /** The purpose (extended key usage) of the authority's certificate; timeStamping by default. */
   readonly purpose?: string
   readonly validFrom?: Date
+  readonly validTo?: Date
   /** The token's signed content-type attribute; TSTInfo by default. */
   readonly signedContentType?: string
   /** A nested signature (1.3.6.1.4.1.311.2.4.1) beside the stamped one, which carries no timestamp. */
@@ -2518,7 +2527,7 @@ function madeStampTable(o: MadeStamp = {}): Buffer {
   const issuer = derName(TSA_NAME)
   const serial = derInt(0x2a)
   const purpose = tlv(0xa3, derSeq(derSeq(derOid(DER_OID.extKeyUsage), tlv(0x01, Buffer.from([0xff])), derOctets(derSeq(derOid(o.purpose ?? DER_OID.timeStamping))))))
-  const validity = derSeq(derTime(0x17, o.validFrom ?? new Date('2026-01-01T00:00:00Z')), derTime(0x17, new Date('2027-01-01T00:00:00Z')))
+  const validity = derSeq(derTime(0x17, o.validFrom ?? new Date('2026-01-01T00:00:00Z')), derTime(0x17, o.validTo ?? new Date('2027-01-01T00:00:00Z')))
   const tbs = derSeq(tlv(0xa0, derInt(2)), serial, algorithm, issuer, validity, issuer, publicKey.export({ type: 'spki', format: 'der' }), purpose)
   const certificate = derSeq(tbs, algorithm, tlv(0x03, Buffer.from([0]), sign('sha256', tbs, privateKey)))
   const programSignature = Buffer.alloc(64, 0x5a)
@@ -2590,6 +2599,8 @@ interface CdOptions {
   readonly preWaveKeys?: Buffer
   /** A refs/replace/ entry in the clone that replaces release 1's keys.json blob by one holding these public halves. */
   readonly replaceRelease1Keys?: readonly Buffer[]
+  /** Tags GitHub holds that the clone lacks (a clone not fetched since): deleted from the clone, GitHub's commit kept. */
+  readonly unfetched?: readonly string[]
 }
 type BundleSignerLike = (typeof TEST_KEYS)[number]
 
@@ -2639,7 +2650,8 @@ function cdCheckout(o: CdOptions, version: string, tag: string): { checkout: str
     untagged: o.untagged ?? false,
     headList: o.headList ?? null,
     preWaveKeys: b64(o.preWaveKeys),
-    replaceRelease1Keys: b64(o.replaceRelease1Keys)
+    replaceRelease1Keys: b64(o.replaceRelease1Keys),
+    unfetched: o.unfetched ?? null
   })
   const cached = cdCheckouts.get(shape)
   if (cached !== undefined) return cached
@@ -2697,6 +2709,7 @@ function cdCheckout(o: CdOptions, version: string, tag: string): { checkout: str
   const remoteCommits = new Map<string, string>(RECORDED_TAGS.map((t) => [t, before]))
   for (const t of [RELEASE1, ...(o.laterTags ?? []).map((l) => l.tag)]) remoteCommits.set(t, git('rev-parse', `refs/tags/${t}^{commit}`).trim())
   remoteCommits.set(tag, releaseCommit)
+  for (const t of o.unfetched ?? []) git('tag', '-d', t)
   const made = { checkout, remoteCommits }
   cdCheckouts.set(shape, made)
   return made
@@ -2797,20 +2810,22 @@ async function runCheck(w: CdWorld, more: Partial<CheckOptions> = {}): Promise<C
   const io: CheckIo = {
     print: (line) => lines.push(line),
     gh: (args) => {
+      // Only the exact forms the tool sends are answered (the host and the repository in the arguments); any other is exit 1.
       calls.push(args)
       const key = args.join(' ')
-      if (args[0] === 'release' && args[1] === 'view') {
+      const same = (form: string[]): boolean => key === form.join(' ')
+      if (same(ghReleaseView(args[2]))) {
         const r = w.releases.get(args[2])
         return r === undefined ? { status: 1, stdout: '', stderr: 'release not found' } : ok(r)
       }
-      if (key === `api --paginate repos/${REPOSITORY}/releases?per_page=100`) return ok(w.published)
-      if (key === `api repos/${REPOSITORY}/releases/latest`) return ok(w.latest)
-      const commit = new RegExp(`^api repos/${REPOSITORY}/commits/refs/tags/(.+)$`).exec(key)
+      if (same(ghApiPaginated(`repos/${REPOSITORY}/releases?per_page=100`))) return ok(w.published)
+      if (same(ghApi(`repos/${REPOSITORY}/releases/latest`))) return ok(w.latest)
+      const commit = new RegExp(`^api --hostname github\\.com repos/${REPOSITORY}/commits/refs/tags/(\\S+)$`).exec(key)
       if (commit !== null) {
         const sha = w.remoteCommits.get(commit[1])
         return sha === undefined ? { status: 1, stdout: '', stderr: 'HTTP 422' } : ok({ sha })
       }
-      if (args[0] === 'run' && args[1] === 'list' && args.includes('update-walk.yml')) return w.walk(args[args.indexOf('--commit') + 1])
+      if (same(ghRunList(args[7]))) return w.walk(args[7])
       return { status: 1, stdout: '', stderr: `unexpected gh call: ${key}` }
     },
     fetch: async (url) => w.fetches.get(url) ?? { status: 404, bytes: Buffer.alloc(0) },
@@ -2894,7 +2909,11 @@ describeTools('check-draft pre: approves a draft that passes every check of reco
     expect(run.calls.length).toBeGreaterThan(4)
     for (const args of run.calls) {
       expect(checkTool.isReadOnlyGh(args), args.join(' ')).toBe(true)
-      expect(args.includes('--repo') ? args[args.indexOf('--repo') + 1] : args.find((a) => a.startsWith('repos/'))?.split('/').slice(1, 3).join('/'), args.join(' ')).toBe(REPOSITORY)
+      // The host and the repository are in the arguments (T5.3 re-check N-4): api --hostname github.com, --repo github.com/….
+      if (args[0] === 'api') {
+        expect(args.slice(1, 3), args.join(' ')).toEqual(['--hostname', GH_HOSTNAME])
+        expect(args.at(-1)?.split('/').slice(1, 3).join('/'), args.join(' ')).toBe(REPOSITORY)
+      } else expect(args[args.indexOf('--repo') + 1], args.join(' ')).toBe(GH_REPO_ARG)
     }
   })
 
@@ -2969,6 +2988,13 @@ describeTools('check-draft pre: the draft and its assets (record §9.3 step 4; G
     w.releases.get(w.tag)!.assets = (w.releases.get(w.tag)!.assets as Array<Record<string, unknown>>).filter((a) => a.name !== ENVELOPE_NAME)
     change(w)
     await refusedCheck(w, why)
+  })
+
+  it('refuses a DIY draft while a published release tag is missing from the checkout: every tag is fetched first, whatever the kind (the re-check’s N1; T5.3 re-check N-1)', async () => {
+    // Release 1 is published and keyed, the clone lacks its tag, and the list at the DIY draft's tag is empty.
+    const w = cdWorld('diy-unfetched', { kind: 'diy', updateFiles: [], supported: [], unfetched: [RELEASE1] })
+    w.releases.get(w.tag)!.assets = (w.releases.get(w.tag)!.assets as Array<Record<string, unknown>>).filter((a) => a.name !== ENVELOPE_NAME)
+    await refusedCheck(w, 'the checkout lacks the release tag v1.0.0, which is published: fetch every tag (git fetch --tags) first')
   })
 
   it('refuses a member other than an app among the draft’s assets whose bytes are not the payload’s (T5.3 review M-3, S5)', async () => {
@@ -3065,23 +3091,76 @@ describeTools('check-draft pre: supported-tags.json at the release tag (G-25; pl
     expect(run.lines).toContain('check-draft: the envelope verifies under the keys.json of v1.0.0 (3 keys)')
   })
 
-  it.each<[string, CdOptions]>([
-    ['the review’s P1: the release signed by a key only its own keys.json holds', { supported: [], release1Keys: [TEST_KEYS[0].spki], ownKeys: [TEST_KEYS[1].spki], signers: [TEST_KEYS[1]] }],
+  // T5.3 re-check, record gap 1 (record §9.3 step 4): once release 1 exists, an empty list stands for every published
+  // stable release from release 1 on below the release, and every check that runs per supported tag runs for each.
+  it.each<[string, CdOptions, string]>([
     [
-      'the review’s P1b: min_upgrade_from above release 1 and every floor raised',
+      'the review’s P1: the release signed by a key only its own keys.json holds, which release 1’s key set refuses',
+      { supported: [], release1Keys: [TEST_KEYS[0].spki], ownKeys: [TEST_KEYS[1].spki], signers: [TEST_KEYS[1]] },
+      "the draft's hilbertraum-release.dsse.json verifies under no key of the keys.json of v1.0.0 (a published release, for the empty list) (UPD-UNKNOWN-SIGNER): the empty list stands for every published stable release from release 1 on, each a release Kits may run (record §9.3 step 4)"
+    ],
+    [
+      'the review’s P1b: min_upgrade_from above release 1 and every floor raised, min_upgrade_from held to release 1 first',
       {
         supported: [],
         payload: (p) => {
           p.min_upgrade_from = '1.1.0'
           p.requires = { win32: '10.0.26100', darwin: '15.0', linux: '2.39' }
         }
-      }
+      },
+      'min_upgrade_from 1.1.0 is above the oldest supported tag v1.0.0: its Kits would need an in-between update'
     ]
-  ])('refuses an empty list once release 1 exists (%s; T5.3 review B-1)', async (_name, options) => {
-    await refusedCheck(
-      cdWorld('supported-empty', options),
-      "scripts/release/supported-tags.json at v1.2.0 lists no supported tag, yet release 1 exists (v1.0.0's keys.json holds a key): from release 1 on the list names the tags Kits were built from and is never empty (record §9.3 step 4)"
+  ])('refuses %s: an empty list once release 1 exists stands for every published stable release from release 1 on (T5.3 review B-1; T5.3 re-check, record gap 1)', async (_name, options, why) => {
+    await refusedCheck(cdWorld('supported-empty', options), why)
+  })
+
+  it('approves a release cut before any Kit batch, its list still empty: every check that runs per supported tag runs for release 1, which the empty list stands for, and a line says so (T5.3 re-check, record gap 1)', async () => {
+    // No min_upgrade_from: the stand-in then runs at release 1's version only because the empty list stands for it.
+    const run = await approved(cdWorld('supported-stand-for', { supported: [], payload: (p) => delete p.min_upgrade_from }))
+    expectLine(
+      run.lines,
+      matching(/^check-draft: scripts\/release\/supported-tags\.json at v1\.2\.0 \([0-9a-f]{40}\): no supported tag listed, and release 1 \(v1\.0\.0\) exists: the empty list stands for every published stable release from release 1 on below v1\.2\.0: v1\.0\.0 \(record §9\.3 step 4: no Kit batch built yet, or a list left empty by mistake\)$/)
     )
+    expect(run.lines).toContain('check-draft: the envelope verifies under the keys.json of v1.0.0 (a published release, for the empty list) (3 keys)')
+    expect(run.lines).toContain('check-draft: min_upgrade_from none: at or below the oldest supported tag in scope, v1.0.0')
+    expect(run.lines).toContain("check-draft: release 1's reader accepts the payload on win32, darwin, linux running 0.0.0-0, 1.0.0")
+    expect(run.lines).toContain('check-draft: requires against the floors v1.0.0 stated at sale: win32 10.0.19045 (v1.0.0: 10.0.19045), darwin 13.0 (v1.0.0: 13.0), linux 2.31 (v1.0.0: 2.31)')
+    expectLine(run.lines, matching(/^check-draft: update-1\.2\.0\.hrupdate: the stand-in snapshot .* checks it on win32, darwin, linux running 1\.0\.0 and stages every member; /))
+    // The list's own lines (first Kit build, support_end) do not apply to a release the empty list stands for.
+    expect(run.lines.filter((l) => /support_end|first Kit/.test(l))).toEqual([])
+    expect(run.lines.at(-1)).toBe('check-draft: approved for publishing: v1.2.0 (kit)')
+  })
+
+  it('refuses a floor above the one release 1 stated at sale under an empty list after release 1: the floors are held to the releases the empty list stands for (T5.3 re-check, record gap 1)', async () => {
+    const w = cdWorld('supported-stand-for-floor', { supported: [], payload: (p) => (p.requires = { win32: '10.0.22000', darwin: '13.0', linux: '2.31' }) })
+    await refusedCheck(w, 'the release raises the win32 floor to 10.0.22000 over 10.0.19045, the floor the supported Kit tag v1.0.0 stated at sale: such a release goes to a floor line, never to Kits on that tag (G-24 (a), G-25)')
+  })
+
+  it('approves a fix release of release 1’s line under an empty list: the fix scope is the line’s releases the empty list stands for (T5.3 re-check, record gap 1)', async () => {
+    const run = await approved(cdWorld('supported-stand-for-fix', { kind: 'fix', version: '1.0.1', supported: [], laterTags: [{ tag: 'v1.1.0' }], latestTag: 'v1.1.0' }))
+    expectLine(run.lines, matching(/: the empty list stands for every published stable release from release 1 on below v1\.0\.1: v1\.0\.0 \(/))
+    expect(run.lines).toContain('check-draft: min_upgrade_from 1.0.0: at or below the oldest supported tag in scope, v1.0.0')
+    expect(run.lines).toContain('check-draft: the kind: a fix release, below Latest (v1.1.0), whose line 1.1 is newer than 1.0')
+    expect(run.lines.at(-1)).toBe('check-draft: approved for publishing: v1.0.1 (fix)')
+  })
+
+  it('runs with no supported tag, and says so, when no published stable release from release 1 on lies below the release (release 1 published as a pre-release; T5.3 re-check, record gap 1)', async () => {
+    const w = cdWorld('supported-stand-for-none', { supported: [] })
+    w.published = w.published.map((r) => (r.tag_name === RELEASE1 ? { ...r, prerelease: true } : r))
+    const run = await approved(w)
+    expectLine(run.lines, matching(/^check-draft: scripts\/release\/supported-tags\.json at v1\.2\.0 \([0-9a-f]{40}\): no supported tag listed, and release 1 \(v1\.0\.0\) exists: no published stable release from release 1 on lies below v1\.2\.0, so the checks run with no supported tag \(record §9\.3 step 4\)$/))
+    expect(run.lines).toContain('check-draft: the envelope verifies under the keys.json of v1.2.0 (no supported tag) (3 keys)')
+    expect(run.lines).toContain('check-draft: requires win32 10.0.19045, darwin 13.0, linux 2.31: no supported Kit tag, so no floor stated at sale to compare')
+  })
+
+  it('warns that a non-empty list leaves out a published stable release from release 1 on below its oldest tag, the release it does not verify under (the re-check’s N4; T5.3 re-check N-3)', async () => {
+    const K0 = TEST_KEYS[0].spki
+    const K1 = TEST_KEYS[1].spki
+    const run = await approved(cdWorld('supported-left-out', { release1Keys: [K0], laterTags: [{ tag: 'v1.1.0', keys: [K1] }], supported: [supportedEntry('v1.1.0')], ownKeys: [K1], signers: [TEST_KEYS[1]], latestTag: 'v1.1.0' }))
+    expect(run.lines).toContain(
+      'check-draft: warning: scripts/release/supported-tags.json at v1.2.0 leaves out v1.0.0, a published stable release from release 1 on below its oldest tag v1.1.0: not verified under (a support that ended at its support_end, G-25, or a forgotten entry: the tool cannot tell which; record §9.3 step 4)'
+    )
+    expect(run.lines).toContain('check-draft: the envelope verifies under the keys.json of v1.1.0 (1 key)')
   })
 })
 
@@ -3137,6 +3216,20 @@ describeTools('check-draft pre: the payload (writer duties, the version, min_upg
     await refusedCheck(cdWorld('kind', options), why)
   })
 
+  it.each<[string, (w: CdWorld) => void, string]>([
+    ['equal to Latest', (w) => (w.latest = { ...w.latest, tag_name: 'v1.2.0' }), "the Kit release 1.2.0 is not above Latest (v1.2.0): a Kit release is above Latest and every published stable release (record §9.3 step 4); an older line's release is a fix release (--kind fix)"],
+    [
+      'equal to a published stable release (the re-check’s N8)',
+      (w) => w.published.push({ tag_name: 'v1.2.0', draft: false, prerelease: false }),
+      "the Kit release 1.2.0 is not above the published stable release v1.2.0: a Kit release is above Latest and every published stable release (record §9.3 step 4); an older line's release is a fix release (--kind fix)"
+    ],
+    ['whose Latest names no version', (w) => (w.latest = { ...w.latest, tag_name: 'nightly' }), 'Latest is nightly, which names no version: the kind cannot be checked against it']
+  ])('refuses a Kit release %s: the kind is above Latest and every published stable release, never equal, and Latest is read as a version (T5.3 re-check N-5)', async (_name, change, why) => {
+    const w = cdWorld('kind-equal')
+    change(w)
+    await refusedCheck(w, why)
+  })
+
   it('approves a Kit release below a published release flagged pre-release: a pre-release is no stable release (T5.3 review M-1)', async () => {
     const run = await approved(cdWorld('kind-pre', { laterTags: [{ tag: 'v1.3.0', prerelease: true }] }))
     expect(run.lines).toContain('check-draft: the kind: a Kit release, above Latest (v1.0.0) and every published stable release')
@@ -3152,6 +3245,12 @@ describeTools('check-draft pre: the payload (writer duties, the version, min_upg
     expect(await warned(ahead)).toEqual([expect.stringMatching(new RegExp(`^check-draft: warning: the payload's issued ${ahead} is more than one day after this computer's clock \\([0-9TZ:-]+\\): a Kit that imports it before then shows UPD-ISSUED-IN-FUTURE$`))])
     expect(await warned(behind)).toEqual([expect.stringMatching(new RegExp(`^check-draft: warning: the payload's issued ${behind} is more than one year before this computer's clock \\([0-9TZ:-]+\\): a Kit that imports it now shows UPD-OLD-FILE$`))])
     expect(await warned(now)).toEqual([])
+  })
+
+  it('does not warn while issued is less than one day after this computer’s clock: a few hours of clock skew is no notice a Kit shows (T5.3 re-check N-5)', async () => {
+    const issued = new Date(Math.floor((Date.now() + 12 * 3_600_000) / 1000) * 1000).toISOString().replace('.000Z', 'Z')
+    const run = await approved(cdWorld('issued-hours', { payload: (p) => (p.issued = issued) }))
+    expect(run.lines.filter((l) => l.includes(' issued '))).toEqual([])
   })
 })
 
@@ -3353,6 +3452,7 @@ describeTools('check-draft pre: an RFC 3161 timestamp on every signed Windows as
   it.each<[string, MadeStamp, string]>([
     ['whose certificate lacks the timeStamping purpose (S9)', { purpose: DER_OID.codeSigning }, "the token's certificate has no timeStamping purpose"],
     ['whose genTime is outside its certificate’s validity (S10)', { validFrom: new Date('2026-07-01T00:00:00Z') }, "its genTime is outside the token certificate's validity"],
+    ['whose genTime is after its certificate’s validity ended (S10’s other side; T5.3 re-check N-5)', { validTo: new Date('2026-05-01T00:00:00Z') }, "its genTime is outside the token certificate's validity"],
     ['beside a nested signature that carries no timestamp (S11)', { unstampedNested: true }, 'a signature carries no RFC 3161 timestamp'],
     ['whose signed content type is no TSTInfo (S15)', { signedContentType: DER_OID.data }, "the token's signed content type is no TSTInfo"]
   ])('refuses a token made here %s (T5.3 review M-3)', async (_name, stamp, fault) => {
@@ -3437,6 +3537,39 @@ describeTools('check-draft: the checkout’s tags against GitHub’s, in pre and
       w.remoteCommits.set(tag, 'f'.repeat(40))
       await refusedCheck(w, new RegExp(`^the checkout's tag ${tag.replace(/\./g, '\\.')} is the commit [0-9a-f]{40}, the published tag the commit f{40}$`))
     }
+  })
+
+  // The re-check's N2 (Q4): release 1 is published and keyed, the clone lacks its tag, and the list at the release tag is
+  // empty; so the release-1 search finds no release 1, and only the published-tag check stands between it and approval.
+  it.each<[string, 'pre' | 'post']>([
+    ['before the publish', 'pre'],
+    ['after the publish', 'post']
+  ])('refuses %s a release while release 1 is published but missing from the checkout and the list is empty: no order of the checks approves (Q4; T5.3 re-check N-5)', async (_name, stage) => {
+    const w = cdWorld(`tags-unfetched-${stage}`, { stage, supported: [], release1Keys: [TEST_KEYS[0].spki], ownKeys: [TEST_KEYS[1].spki], signers: [TEST_KEYS[1]], unfetched: [RELEASE1] })
+    await refusedCheck(w, 'the checkout lacks the release tag v1.0.0, which is published: fetch every tag (git fetch --tags) first')
+  })
+
+  it('approves, and passes after the publish, beside another release’s draft whose tag does not exist yet: a draft is no published release (the re-check’s N12; T5.3 re-check N-2)', async () => {
+    const draft = { tag_name: 'v1.3.0', draft: true, prerelease: false }
+    const pre = cdWorld('tags-other-draft')
+    pre.published.unshift(draft)
+    expect((await approved(pre)).lines.at(-1)).toBe('check-draft: approved for publishing: v1.2.0 (kit)')
+    const post = cdWorld('tags-other-draft-post', { stage: 'post' })
+    post.published.unshift(draft)
+    expect((await approved(post)).lines.at(-1)).toBe('check-draft: post-publish check passed: v1.2.0 (kit)')
+  })
+
+  it('refuses a v* tag whose keys.json holds a key but whose name is no v<version> (v0.9), before and after the publish: release 1 is looked for among v<version> tags only (the re-check’s N17; T5.3 re-check N-3)', async () => {
+    const odd: CdOptions = { supported: [], release1Keys: [], laterTags: [{ tag: 'v0.9', keys: [TEST_KEYS[0].spki] }], ownKeys: [TEST_KEYS[1].spki], signers: [TEST_KEYS[1]] }
+    const why = "the tag v0.9's keys.json holds a key, but v0.9 is no release tag v<version>: release 1 and the key sets are looked for among v<version> tags only (record §9.3 step 4)"
+    await refusedCheck(cdWorld('tags-name-only', odd), why)
+    await refusedCheck(cdWorld('tags-name-only-post', { ...odd, stage: 'post' }), why)
+  })
+
+  it('compares a v* tag whose name is no v<version> with GitHub’s commit too: its keys.json is read, though it holds no key (T5.3 review m-5; T5.3 re-check N-3)', async () => {
+    const w = cdWorld('tags-name-only-moved', { laterTags: [{ tag: 'v0.9', keys: [] }] })
+    w.remoteCommits.set('v0.9', 'f'.repeat(40))
+    await refusedCheck(w, /^the checkout's tag v0\.9 is the commit [0-9a-f]{40}, the published tag the commit f{40}$/)
   })
 })
 
@@ -3526,6 +3659,37 @@ describeTools('check-draft post: after every publish (record §9.3 step 6; GAP-3
     await refusedCheck(w, why)
   })
 
+  it('passes a release cut before any Kit batch under an empty list, Latest’s envelope verified under release 1’s set, which the empty list stands for; refuses the review’s P1 after the publish (T5.3 re-check, record gap 1)', async () => {
+    const run = await approved(cdWorld('post-stand-for', { stage: 'post', supported: [] }))
+    expect(run.lines).toContain('check-draft: Latest serves its envelope: version 1.2.0, channel stable, verified under the keys.json of v1.0.0 (a published release, for the empty list)')
+    expect(run.lines.at(-1)).toBe('check-draft: post-publish check passed: v1.2.0 (kit)')
+    await refusedCheck(
+      cdWorld('post-stand-for-p1', { stage: 'post', supported: [], release1Keys: [TEST_KEYS[0].spki], ownKeys: [TEST_KEYS[1].spki], signers: [TEST_KEYS[1]] }),
+      "Latest's hilbertraum-release.dsse.json verifies under no key of the keys.json of v1.0.0 (a published release, for the empty list) (UPD-UNKNOWN-SIGNER): the empty list stands for every published stable release from release 1 on, each a release Kits may run (record §9.3 step 4)"
+    )
+  })
+
+  it('refuses a fix release’s update file replaced after the pre-publish check: post compares a fix release’s assets with the folder too (T5.3 re-check N-5, T6)', async () => {
+    const w = cdWorld('post-fix-folder', { stage: 'post', kind: 'fix', version: '1.0.1', laterTags: [{ tag: 'v1.1.0' }], supported: [supportedEntry(RELEASE1), supportedEntry('v1.1.0')], latestTag: 'v1.1.0' })
+    const asset = assetOf(w, 'update-1.0.1.hrupdate')
+    asset.size = 7
+    asset.digest = `sha256:${'c'.repeat(64)}`
+    w.hashes.set(download(w.tag, 'update-1.0.1.hrupdate'), { status: 200, size: 7, sha256: 'c'.repeat(64) })
+    await refusedCheck(w, "the published asset update-1.0.1.hrupdate is not the assets folder's (its size or sha256 differs): the folder is what the pre-publish check approved")
+  })
+
+  it('passes a fix release whose own envelope a newer line’s unlisted key set does not verify: its own envelope’s sets stop below the release, whose Kits never take the newer line (T5.3 re-check N-5, R5)', async () => {
+    const K0 = TEST_KEYS[0]
+    const w = cdWorld('post-fix-own-sets', { stage: 'post', kind: 'fix', version: '1.0.1', release1Keys: [K0.spki], laterTags: [{ tag: 'v1.1.0', keys: [TEST_KEYS[1].spki] }], ownKeys: [K0.spki], latestTag: 'v1.1.0' })
+    // Latest's envelope is signed for its own set and for the older ones (a rotation overlap); the fix's own by key 0 alone.
+    const latestEnvelope = handEnvelope(tagPayload('1.1.0', goldenPayload().requires as Record<string, string>), [K0, TEST_KEYS[1]])
+    w.latest = { ...w.latest, assets: [{ name: ENVELOPE_NAME, size: latestEnvelope.length, digest: `sha256:${hex(latestEnvelope)}`, state: 'uploaded' }] }
+    w.fetches.set(LATEST_DOWNLOAD, { status: 200, bytes: latestEnvelope })
+    const run = await approved(w)
+    expect(run.lines).toContain('check-draft: Latest serves its envelope: version 1.1.0, channel stable, verified under the keys.json of v1.0.0, the keys.json of v1.0.1 (a published release)')
+    expect(run.lines.at(-1)).toBe('check-draft: post-publish check passed: v1.0.1 (fix)')
+  })
+
   it('refuses Latest serving an envelope that an unlisted published stable release’s key set does not verify (T5.3 review M-2)', async () => {
     const w = cdWorld('post-unlisted', { stage: 'post', release1Keys: [TEST_KEYS[0].spki], laterTags: [{ tag: 'v1.1.0', keys: [TEST_KEYS[1].spki] }], ownKeys: [TEST_KEYS[0].spki, TEST_KEYS[1].spki] })
     await refusedCheck(w, /^Latest's hilbertraum-release\.dsse\.json verifies under no key of the keys\.json of v1\.1\.0 \(a published release\) \(UPD-UNKNOWN-SIGNER\): /)
@@ -3552,11 +3716,41 @@ describe('check-draft calls gh to read only, and its command line (T5.3)', () =>
   // An allow-list (T5.3 review m-8): exactly the calls the tool sends; the review's write forms (gh-guard.mjs) are refused.
   const SHA = 'c62a45f24d99917060c5bd2e002b23ed8ce6c652'
   it.each<[string, boolean]>([
-    ['release view v1.2.0 --repo HilbertraumAI/HilbertRaum --json tagName,isDraft,isPrerelease,assets', true],
-    [`run list --repo HilbertraumAI/HilbertRaum --workflow update-walk.yml --commit ${SHA} --json databaseId,status,conclusion,headSha,workflowName,event`, true],
-    ['api repos/HilbertraumAI/HilbertRaum/releases/latest', true],
-    ['api --paginate repos/HilbertraumAI/HilbertRaum/releases?per_page=100', true],
-    ['api repos/HilbertraumAI/HilbertRaum/commits/refs/tags/v1.2.0', true],
+    // The five forms the tool sends, the host and the repository pinned in the arguments (T5.3 re-check N-4).
+    ['release view v1.2.0 --repo github.com/HilbertraumAI/HilbertRaum --json tagName,isDraft,isPrerelease,assets', true],
+    [`run list --repo github.com/HilbertraumAI/HilbertRaum --workflow update-walk.yml --commit ${SHA} --json databaseId,status,conclusion,headSha,workflowName,event`, true],
+    ['api --hostname github.com repos/HilbertraumAI/HilbertRaum/releases/latest', true],
+    ['api --hostname github.com --paginate repos/HilbertraumAI/HilbertRaum/releases?per_page=100', true],
+    ['api --hostname github.com repos/HilbertraumAI/HilbertRaum/commits/refs/tags/v1.2.0', true],
+    // The same calls without the host (gh would take its configured default host): refused.
+    ['release view v1.2.0 --repo HilbertraumAI/HilbertRaum --json tagName,isDraft,isPrerelease,assets', false],
+    [`run list --repo HilbertraumAI/HilbertRaum --workflow update-walk.yml --commit ${SHA} --json databaseId,status,conclusion,headSha,workflowName,event`, false],
+    ['api repos/HilbertraumAI/HilbertRaum/releases/latest', false],
+    ['api --paginate repos/HilbertraumAI/HilbertRaum/releases?per_page=100', false],
+    ['api repos/HilbertraumAI/HilbertRaum/commits/refs/tags/v1.2.0', false],
+    // Another host, the flags in another order or form, a percent-encoded path before its query (T5.3 re-check N-4).
+    ['api --hostname evil.example repos/HilbertraumAI/HilbertRaum/releases/latest', false],
+    ['api --hostname=github.com repos/HilbertraumAI/HilbertRaum/releases/latest', false],
+    ['api --paginate --hostname github.com repos/HilbertraumAI/HilbertRaum/releases?per_page=100', false],
+    ['api --hostname github.com --hostname evil.example repos/HilbertraumAI/HilbertRaum/releases/latest', false],
+    ['api --hostname github.com -X POST repos/HilbertraumAI/HilbertRaum/releases', false],
+    ['api --hostname github.com repos/HilbertraumAI/HilbertRaum/releases -XPOST', false],
+    ['api --hostname github.com --paginate repos/HilbertraumAI/HilbertRaum/releases -XPOST', false],
+    ['api --hostname github.com repos/HilbertraumAI/HilbertRaum/%2e%2e/%2e%2e/other/repo/releases', false],
+    ['api --hostname github.com repos/HilbertraumAI/HilbertRaum/..%2f..%2fother/repo/releases', false],
+    ['api --hostname github.com --paginate repos/HilbertraumAI/HilbertRaum/releases%3Fper_page=100', false],
+    ['release view v1.2.0 --repo evil.example/HilbertraumAI/HilbertRaum --json tagName,isDraft,isPrerelease,assets', false],
+    [`run list --repo evil.example/HilbertraumAI/HilbertRaum --workflow update-walk.yml --commit ${SHA} --json databaseId,status,conclusion,headSha,workflowName,event`, false],
+    // The path, the tag, the fields and the workflow rules below, each with the host pinned (so the host is not why).
+    ['api --hostname github.com repos/other/repo/releases', false],
+    ['api --hostname github.com repos/HilbertraumAI/HilbertRaum/../../other/repo/releases', false],
+    ['api --hostname github.com repos/HilbertraumAI/HilbertRaumX/releases', false],
+    ['api --hostname github.com graphql', false],
+    ['release view v1.2.0 --repo github.com/HilbertraumAI/HilbertRaum --json tagName', false],
+    ['release view --web --repo github.com/HilbertraumAI/HilbertRaum --json tagName,isDraft,isPrerelease,assets', false],
+    ['release view v1.2.0 --repo github.com/other/repo --json tagName,isDraft,isPrerelease,assets', false],
+    [`run list --repo github.com/other/repo --workflow update-walk.yml --commit ${SHA} --json databaseId,status,conclusion,headSha,workflowName,event`, false],
+    [`run list --repo github.com/HilbertraumAI/HilbertRaum --workflow release.yml --commit ${SHA} --json databaseId,status,conclusion,headSha,workflowName,event`, false],
     ['api -X GET repos/HilbertraumAI/HilbertRaum/releases', false],
     ['api -X POST repos/HilbertraumAI/HilbertRaum/releases', false],
     ['api --method=PATCH repos/HilbertraumAI/HilbertRaum/releases/1', false],
@@ -3702,11 +3896,11 @@ interface CliRun {
 function standInGh(w: CdWorld, only?: readonly string[][]): Record<string, GhAnswer> {
   const ok = (value: unknown): GhAnswer => ({ status: 0, stdout: JSON.stringify(value), stderr: '' })
   const answers = new Map<string[], GhAnswer>()
-  for (const [tag, r] of w.releases) answers.set(['release', 'view', tag, '--repo', REPOSITORY, '--json', 'tagName,isDraft,isPrerelease,assets'], ok(r))
-  answers.set(['api', '--paginate', `repos/${REPOSITORY}/releases?per_page=100`], ok(w.published))
-  answers.set(['api', `repos/${REPOSITORY}/releases/latest`], ok(w.latest))
-  for (const [tag, sha] of w.remoteCommits) answers.set(['api', `repos/${REPOSITORY}/commits/refs/tags/${tag}`], ok({ sha }))
-  for (const sha of new Set(w.remoteCommits.values())) answers.set(['run', 'list', '--repo', REPOSITORY, '--workflow', 'update-walk.yml', '--commit', sha, '--json', 'databaseId,status,conclusion,headSha,workflowName,event'], w.walk(sha))
+  for (const [tag, r] of w.releases) answers.set(ghReleaseView(tag), ok(r))
+  answers.set(ghApiPaginated(`repos/${REPOSITORY}/releases?per_page=100`), ok(w.published))
+  answers.set(ghApi(`repos/${REPOSITORY}/releases/latest`), ok(w.latest))
+  for (const [tag, sha] of w.remoteCommits) answers.set(ghApi(`repos/${REPOSITORY}/commits/refs/tags/${tag}`), ok({ sha }))
+  for (const sha of new Set(w.remoteCommits.values())) answers.set(ghRunList(sha), w.walk(sha))
   return Object.fromEntries([...answers].filter(([args]) => only === undefined || only.some((o) => o.join(' ') === args.join(' '))).map(([args, a]) => [JSON.stringify(args), a]))
 }
 /** The world's anonymous downloads: its fetch answers, and every asset of the folder at its public address. */
@@ -3766,12 +3960,12 @@ describeTools('check-draft’s command line with a stand-in gh (T5.3 review m-6,
   )
 
   it(
-    'calls gh with GH_HOST and GH_REPO cleared, whatever the owner’s shell holds: gh reads the host and repository only from the arguments (T5.3 review m-8)',
+    'calls gh with the host and the repository pinned in its arguments (api --hostname github.com, --repo github.com/HilbertraumAI/HilbertRaum) and GH_HOST and GH_REPO cleared, whatever the owner’s shell holds (T5.3 review m-8; T5.3 re-check N-4)',
     async () => {
       const w = cdWorld('cli-gh-env')
       const r = runCli(w, preArgv(w), { gh: {}, env: { GH_HOST: 'gh.example.invalid', GH_REPO: 'someone/else' } })
       expect(r.stderr).toEqual(['check-draft: gh could not read the published releases (exit 1); not approved'])
-      expect(r.gh).toEqual([{ gh: ['api', '--paginate', `repos/${REPOSITORY}/releases?per_page=100`], GH_HOST: null, GH_REPO: null }])
+      expect(r.gh).toEqual([{ gh: ['api', '--hostname', 'github.com', '--paginate', `repos/${REPOSITORY}/releases?per_page=100`], GH_HOST: null, GH_REPO: null }])
     },
     testBudgetMs(60_000)
   )

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // The pre- and post-publish check of a GitHub release (app-update P5, T5.3; W-23, W-53, G-11 (a), G-22, G-24 (a),
-// G-25, G-35 (a), GAP-38; plan Δ-79 rows 14, 15, 22, 23, 24, 38, Δ-81 R8, R9, R14; the T5.3 review's rulings F1-F14;
+// G-25, G-35 (a), GAP-38; plan Δ-79 rows 14, 15, 22, 23, 24, 38, Δ-81 R8, R9, R14; the T5.3 review's rulings F1-F14
+// and its re-check's G1-G5;
 // docs/app-updates.md §2.3, §2.4, §2.7, §3.2, §3.3, §4.3, §5.5 "Name tables", §9.3 steps 4 and 6). The owner runs it
 // on any computer of theirs, with gh signed in to the repository; it calls gh to read only, and fetches the published
 // files anonymously:
@@ -16,28 +17,33 @@
 // an older Kit line (stable, never Latest; record §9.6); `diy`, a release without an envelope, which stays flagged
 // pre-release and is never Latest (G-11 (a), G-22).
 //
-// Both checks first read the checkout's tags (record §9.3 step 4; T5.3 review B-1, m-5): the checkout must hold the
-// release tag; scripts/release/supported-tags.json (the supported Kit tags, G-25: `tag`, `first_kit_build`,
-// `support_end`) is read from git at the release tag's commit, never HEAD's or the working tree's; the published releases
-// are read (`gh api …/releases`); every v* tag's keys.json is read in one `git cat-file --batch`, and release 1 is the
-// lowest v* tag whose keys.json holds a key; the commit of every tag read (the release tag and every v* tag) is compared
-// with GitHub's (`gh api …/commits/refs/tags/<tag>`); and once a v* tag other than the release's own holds a key, an
-// empty list is refused (the "before release 1" path only while none does). Every published v* tag must be in the
-// checkout (pre: after the writer duties; post: at once), so a published tag the checkout lacks is refused, never skipped.
+// Both checks first read the checkout's tags (record §9.3 step 4; T5.3 review B-1, m-5; its re-check, record gap 1, N-1
+// to N-3): the checkout must hold the release tag; scripts/release/supported-tags.json (the supported Kit tags, G-25:
+// `tag`, `first_kit_build`, `support_end`) is read from git at the release tag's commit, never HEAD's or the working
+// tree's; the releases on GitHub are read (`gh api …/releases`); every v* tag's keys.json is read in one `git cat-file
+// --batch`, a v* tag whose name is no v<version> and whose keys.json holds a key is refused, and release 1 is the lowest
+// v<version> tag other than the release's own whose keys.json holds a key; the commit of every v* tag and of the release
+// tag is compared with GitHub's (`gh api …/commits/refs/tags/<tag>`). Every check that runs per supported tag runs for
+// the list as written (a warning names the published stable releases from release 1 on below its oldest tag: it does not
+// verify under them) or, once release 1 exists, for an empty list, for every published stable release from release 1 on
+// below the release (a line says so; if there is none, the checks run with no supported tag, as before release 1). Every
+// published v* tag must be in the checkout (pre: at the DIY approval and after the writer duties; post: at once), so a
+// published tag the checkout lacks is refused, never skipped; a draft is no published release (its tag may not exist yet).
 //
 // The pre-publish check (record §9.3 step 4), in this order, the first refusal deciding (one line, exit 1):
 // 1. the tags, as above; an entry past its support_end is a warning;
 // 2. the draft (`gh release view`): a draft of that tag, every asset uploaded with GitHub's sha256 (every kind, T5.3
-//    review m-4); for `diy`, flagged pre-release, carrying no envelope and no update file (each holds an envelope),
-//    then approved; for `kit` and `fix`, not flagged pre-release (G-11 (a): a Kit release still flagged pre-release is
-//    never approved), and each asset, byte for byte by name, the file of the same name in --assets with that size and
-//    sha256 (and no other file there);
+//    review m-4); for `diy`, every published v* tag in the checkout (T5.3 re-check N-1), flagged pre-release, carrying
+//    no envelope and no update file (each holds an envelope), then approved; for `kit` and `fix`, not flagged
+//    pre-release (G-11 (a): a Kit release still flagged pre-release is never approved), and each asset, byte for byte by
+//    name, the file of the same name in --assets with that size and sha256 (and no other file there);
 // 3. the envelope `hilbertraum-release.dsse.json` (at most 4 MiB): verified (release 1's verifyEnvelope) under the
 //    keys.json of every supported tag and of every published stable v* release from the oldest supported tag up to (below)
 //    the release, oldest first, each from the batch through readKeysFile and an empty set refused by name, so every set a
 //    Kit may embed verifies at least one signature (the rotation and custody rule, record §2.2; a Kit may have updated to
-//    an unlisted release, T5.3 review M-2); the sets used are named; before release 1 (no supported tag) under the
-//    release tag's own keys.json, said in a line; with --throwaway-keys under that file's set alone (below);
+//    an unlisted release, T5.3 review M-2); the sets used are named; with no supported tag (before release 1, or no
+//    published stable release from release 1 on below the release) under the release tag's own keys.json, said in a
+//    line; with --throwaway-keys under that file's set alone (below);
 // 4. the payload: the writer duties (writer-duties.mjs, the published releases' versions for the case-only twin); the
 //    24-byte version warning (never a refusal, R9); a warning when `issued` is more than a day after or more than a year
 //    before this computer's clock (the reader's own bounds; T5.3 review m-9); the version is the tag's; every published
@@ -80,10 +86,10 @@
 // T5.3 review m-7); the Latest pointer (`gh api …/releases/latest`) is this release for `kit`, a newer line's release
 // for `fix`, never a `diy` release; `releases/latest/download/hilbertraum-release.dsse.json` fetched anonymously answers
 // (a 404 means every Kit's check reads 404 until Latest is re-pointed), verifies under the key sets of the pre-publish
-// check's step 3 up to (below) Latest (none yet: Latest's own keys.json), and names Latest's version and the channel
-// `stable`; its bytes are Latest's envelope asset; for `fix`, the release's own envelope, verified so up to the release,
-// is of its version; every asset of the release, fetched anonymously, re-hashes to GitHub's sha256, and each payload
-// member among them to the payload's.
+// check's step 3 up to (below) Latest (no supported tag: Latest's own keys.json), and names Latest's version and the
+// channel `stable`; its bytes are Latest's envelope asset; for `fix`, the release's own envelope, verified so up to the
+// release, is of its version; every asset of the release, fetched anonymously, re-hashes to GitHub's sha256, and each
+// payload member among them to the payload's.
 //
 // The throw-away-key override (--throwaway-keys, for the dry run only; T5.8; plan Δ-79 row 23): the envelope is verified
 // under the key set of the keys.json file given (read through readKeysFile) instead of any tag's; the tag need not be
@@ -102,12 +108,16 @@
 // and its chain, genTime against the code-signing certificate's validity, and the Authenticode digest of the file
 // (Windows checks those when it runs the file).
 //
-// What it reads from GitHub: gh, to read only. isReadOnlyGh is an allow-list of exactly the calls the tool sends, and
-// every gh call runs with GH_HOST and GH_REPO cleared, so gh takes the host and the repository from the arguments alone
-// (T5.3 review m-8): `gh release view <tag> --repo … --json tagName,isDraft,isPrerelease,assets`, `gh api --paginate
-// repos/…/releases?per_page=100`, `gh api repos/…/releases/latest`, `gh api repos/…/commits/refs/tags/<tag>` (each tag
-// read), `gh run list --repo … --workflow update-walk.yml --commit <sha> --json
-// databaseId,status,conclusion,headSha,workflowName,event`. What it fetches anonymously (no credential; GitHub's redirect
+// What it reads from GitHub: gh, to read only. isReadOnlyGh is an allow-list of exactly the calls the tool sends; every
+// gh call names the host and the repository in its arguments (`gh api --hostname github.com` with a path under
+// `repos/HilbertraumAI/HilbertRaum/`, no `.` or `..` segment and no `%` before its query; `--repo
+// github.com/HilbertraumAI/HilbertRaum`) and runs with GH_HOST and GH_REPO cleared (T5.3 review m-8; its re-check N-4).
+// gh's other settings (its configuration and stored sign-in, GH_TOKEN, a proxy) are the caller's: the tool does not
+// clear them. The calls: `gh release view <tag> --repo github.com/… --json tagName,isDraft,isPrerelease,assets`, `gh api
+// --hostname github.com --paginate repos/…/releases?per_page=100`, `gh api --hostname github.com repos/…/releases/latest`,
+// `gh api --hostname github.com repos/…/commits/refs/tags/<tag>` (each tag read), `gh run list --repo github.com/…
+// --workflow update-walk.yml --commit <sha> --json databaseId,status,conclusion,headSha,workflowName,event`. What it
+// fetches anonymously (no credential; GitHub's redirect
 // to its asset host followed), each answer read as a stream and never past its cap (T5.3 review m-10): pre, each
 // supported tag in scope's `releases/download/<tag>/hilbertraum-release.dsse.json` (the floors stated at sale; 4 MiB);
 // post, `releases/latest/download/hilbertraum-release.dsse.json` (4 MiB), for `fix` the release's own
@@ -165,6 +175,13 @@ export const DRY_RUN_EXIT = 3
 const RELEASE_VIEW_FIELDS = 'tagName,isDraft,isPrerelease,assets'
 const RUN_LIST_FIELDS = 'databaseId,status,conclusion,headSha,workflowName,event'
 const API_PREFIX = `repos/${REPOSITORY}/`
+/** The host every gh call names in its arguments (`api --hostname`, `--repo <host>/<owner>/<repo>`; T5.3 re-check N-4). */
+const GH_HOSTNAME = 'github.com'
+const GH_REPO_ARG = `${GH_HOSTNAME}/${REPOSITORY}`
+/** A `gh api` GET of `path` as the tool sends it: the host named, no other flag. */
+const apiArgs = (path) => ['api', '--hostname', GH_HOSTNAME, path]
+/** The refusal of a published release tag the checkout does not hold. */
+const publishedMissing = (tag) => `the checkout lacks the release tag ${tag}, which is published: fetch every tag (git fetch --tags) first`
 const RUNTIME_SOURCES_FILE = 'model-manifests/runtime-sources.yaml'
 const UPDATE_ADDRESS_MODULE = 'apps/desktop/src/shared/update-address.ts'
 /** The update address's placeholder until P11c types the real one (record §3.3). */
@@ -191,30 +208,39 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 // ---- gh, read only ---------------------------------------------------------------------------------------------------
 
-/** An `api` path under the repository's: the prefix, then segments none of which is `.` or `..`, no space or control. */
-const isRepositoryPath = (path) => path.startsWith(API_PREFIX) && !/[\s\p{Cc}]/u.test(path) && !path.split('?')[0].split('/').some((s) => s === '.' || s === '..')
+/**
+ * An `api` path under the repository's: the prefix, then segments none of which is `.` or `..`, no space or control, and
+ * no `%` before the query (a percent-encoded dot segment or slash; T5.3 re-check N-4).
+ */
+const isRepositoryPath = (path) => {
+  const beforeQuery = path.split('?')[0]
+  return path.startsWith(API_PREFIX) && !/[\s\p{Cc}]/u.test(path) && !beforeQuery.includes('%') && !beforeQuery.split('/').some((s) => s === '.' || s === '..')
+}
 
 /**
- * Whether a gh call is one of the read-only calls the tool sends (an allow-list, T5.3 review m-8): `gh api <path>` or
- * `gh api --paginate <path>` with a path under `repos/HilbertraumAI/HilbertRaum/` and nothing else (a GET with no body);
- * `gh release view <tag> --repo <the repository> --json tagName,isDraft,isPrerelease,assets`, the tag no flag; and
- * `gh run list --repo <the repository> --workflow update-walk.yml --commit <40 hex> --json
- * databaseId,status,conclusion,headSha,workflowName,event`. Every other argument list is refused.
+ * Whether a gh call is one of the read-only calls the tool sends (an allow-list, T5.3 review m-8), each naming the host
+ * and the repository in its arguments (T5.3 re-check N-4): `gh api --hostname github.com <path>` or `gh api --hostname
+ * github.com --paginate <path>` with a path under `repos/HilbertraumAI/HilbertRaum/` and nothing else (a GET with no
+ * body); `gh release view <tag> --repo github.com/HilbertraumAI/HilbertRaum --json tagName,isDraft,isPrerelease,assets`,
+ * the tag no flag; and `gh run list --repo github.com/HilbertraumAI/HilbertRaum --workflow update-walk.yml --commit
+ * <40 hex> --json databaseId,status,conclusion,headSha,workflowName,event`. Every other argument list is refused, the
+ * same calls without the host included.
  */
 export function isReadOnlyGh(args) {
   if (!Array.isArray(args) || !args.every((a) => typeof a === 'string')) return false
   if (args[0] === 'api') {
-    const path = args.length === 2 ? args[1] : args.length === 3 && args[1] === '--paginate' ? args[2] : null
+    if (args[1] !== '--hostname' || args[2] !== GH_HOSTNAME) return false
+    const path = args.length === 4 ? args[3] : args.length === 5 && args[3] === '--paginate' ? args[4] : null
     return path !== null && isRepositoryPath(path)
   }
   if (args[0] === 'release' && args[1] === 'view') {
-    return args.length === 7 && args[2] !== '' && !args[2].startsWith('-') && args[3] === '--repo' && args[4] === REPOSITORY && args[5] === '--json' && args[6] === RELEASE_VIEW_FIELDS
+    return args.length === 7 && args[2] !== '' && !args[2].startsWith('-') && args[3] === '--repo' && args[4] === GH_REPO_ARG && args[5] === '--json' && args[6] === RELEASE_VIEW_FIELDS
   }
   if (args[0] === 'run' && args[1] === 'list') {
     return (
       args.length === 10 &&
       args[2] === '--repo' &&
-      args[3] === REPOSITORY &&
+      args[3] === GH_REPO_ARG &&
       args[4] === '--workflow' &&
       args[5] === UPDATE_WALK_WORKFLOW &&
       args[6] === '--commit' &&
@@ -243,7 +269,7 @@ function ghJson(io, args, what, failed = (r) => refuse(`gh could not read ${what
 
 /** gh api --paginate's answer: the pages' arrays, which gh writes one after another. */
 function paginated(io, path, what) {
-  const args = ['api', '--paginate', path]
+  const args = ['api', '--hostname', GH_HOSTNAME, '--paginate', path]
   if (!isReadOnlyGh(args)) refuse(`the tool would call gh ${args.join(' ')}, which is no read-only call`)
   const r = io.gh(args)
   if (r.status !== 0) refuse(`gh could not read ${what} (exit ${r.status})`)
@@ -256,7 +282,7 @@ function paginated(io, path, what) {
 
 /** A release as `gh release view --json` answers it, checked for the fields the tool reads. */
 function releaseView(io, tag) {
-  const v = ghJson(io, ['release', 'view', tag, '--repo', REPOSITORY, '--json', RELEASE_VIEW_FIELDS], `the release ${tag}`)
+  const v = ghJson(io, ['release', 'view', tag, '--repo', GH_REPO_ARG, '--json', RELEASE_VIEW_FIELDS], `the release ${tag}`)
   if (!isObject(v) || v.tagName !== tag || typeof v.isDraft !== 'boolean' || typeof v.isPrerelease !== 'boolean' || !Array.isArray(v.assets)) {
     refuse(`gh's answer for the release ${tag} is not a release of that tag`)
   }
@@ -436,11 +462,13 @@ function verifiedUnderEach(core, bytes, sets, what) {
   for (const set of sets) {
     const verified = core.envelope.verifyEnvelope(bytes, set.keys, set.running)
     if (!verified.verified) {
-      refuse(
-        set.listed === false
-          ? `${what} verifies under no key of ${set.name} (${verified.refusal.code}): a Kit may have updated to that published stable release and embeds its key set (record §9.3 step 4)`
-          : `${what} verifies under no key of ${set.name} (${verified.refusal.code}): every supported tag's key set must verify one of its signatures (record §2.2)`
-      )
+      const why =
+        set.standFor === true
+          ? 'the empty list stands for every published stable release from release 1 on, each a release Kits may run (record §9.3 step 4)'
+          : set.listed === false
+            ? 'a Kit may have updated to that published stable release and embeds its key set (record §9.3 step 4)'
+            : "every supported tag's key set must verify one of its signatures (record §2.2)"
+      refuse(`${what} verifies under no key of ${set.name} (${verified.refusal.code}): ${why}`)
     }
     if (payload !== null && !payload.equals(verified.payload)) refuse(`${what} gives two payloads`)
     payload = verified.payload
@@ -877,7 +905,7 @@ function publishedReleases(core, io) {
 
 /** GitHub's commit of the tag `tag` compared with the checkout's (T5.3 review m-5); GitHub's commit. */
 function compareTagCommit(io, checkout, tag) {
-  const remote = ghJson(io, ['api', `repos/${REPOSITORY}/commits/refs/tags/${tag}`], `the commit of the tag ${tag}`)
+  const remote = ghJson(io, apiArgs(`repos/${REPOSITORY}/commits/refs/tags/${tag}`), `the commit of the tag ${tag}`)
   const sha = isObject(remote) && typeof remote.sha === 'string' && /^[0-9a-f]{40}$/.test(remote.sha) ? remote.sha : refuse(`gh's answer for the commit of the tag ${tag} names no commit`)
   const local = commitOf(checkout, `refs/tags/${tag}`)
   if (local !== sha) refuse(`the checkout's tag ${tag} is the commit ${local}, the published tag the commit ${sha}`)
@@ -885,25 +913,38 @@ function compareTagCommit(io, checkout, tag) {
 }
 
 /**
- * The checkout's tags, read the same way by both checks (record §9.3 step 4; T5.3 review B-1, M-2, m-5): the release
- * tag's commit (the checkout must hold it), supported-tags.json at that commit, the releases on GitHub, every v* tag's
- * keys.json in one `cat-file --batch`, release 1 (the lowest v* tag whose keys.json holds a key), every tag read compared
- * with GitHub's commit, and the empty-list rule: once a v* tag other than the release's own holds a key, the list is
- * never empty. Prints the list and the tags' lines.
+ * The checkout's tags, read the same way by both checks (record §9.3 step 4; T5.3 review B-1, M-2, m-5; its re-check,
+ * record gap 1, N-3): the release tag's commit (the checkout must hold it), supported-tags.json at that commit, the
+ * releases on GitHub, every v* tag's keys.json in one `cat-file --batch` (a v* tag whose name is no v<version> and whose
+ * keys.json holds a key refused), release 1 (the lowest v<version> tag other than the release's own whose keys.json
+ * holds a key), every v* tag compared with GitHub's commit, and the supported tags the checks run for: the list as
+ * written, or, once release 1 exists, an empty list standing for every published stable release from release 1 on below
+ * the release (none: the checks run with no supported tag). Prints the list's line (a non-empty list's published stable
+ * releases from release 1 on below its oldest tag named in a warning) and the tags' line. `supported`: the tags the
+ * checks that run per supported tag run for (`standFor` on each member an empty list stands for); `list`: as written.
  */
 function readTags(core, duties, io, checkout, releaseTag) {
   const { parseSemver, compareSemver } = core.version
   const tagCommit = commitOf(checkout, `refs/tags/${releaseTag}`)
   if (tagCommit === null) refuse(`the checkout holds no tag ${releaseTag}, the release's tag: fetch every tag (git fetch --tags) first`)
-  const supported = supportedTags(core, duties, checkout, tagCommit, releaseTag)
+  const list = supportedTags(core, duties, checkout, tagCommit, releaseTag)
   const published = publishedReleases(core, io)
-  const tags = releaseTags(checkout)
+  const vTags = releaseTags(checkout)
+  const tags = vTags
     .map((tag) => ({ tag, semver: parseSemver(tag.slice(1)) }))
     .filter((t) => t.semver !== null)
     .sort((a, b) => compareSemver(a.semver, b.semver))
-  const keyFiles = blobsAt(checkout, tags.map((t) => [`refs/tags/${t.tag}`, KEYS_JSON]))
+  // The v* tags whose name is no v<version>, which the release-1 search does not read: their keys.json is read in the
+  // same batch, and one that holds a key is refused (T5.3 re-check N-3).
+  const nameOnly = vTags.filter((tag) => parseSemver(tag.slice(1)) === null)
+  const blobs = blobsAt(checkout, [...tags.map((t) => t.tag), ...nameOnly].map((tag) => [`refs/tags/${tag}`, KEYS_JSON]))
+  const keyFiles = blobs.slice(0, tags.length)
+  for (const [i, tag] of nameOnly.entries()) {
+    const bytes = blobs[tags.length + i]
+    if (bytes !== null && readKeySet(core, tag, bytes).length > 0) refuse(`the tag ${tag}'s keys.json holds a key, but ${tag} is no release tag v<version>: release 1 and the key sets are looked for among v<version> tags only (record §9.3 step 4)`)
+  }
   // Release 1: the lowest v* tag whose keys.json at the tag holds a key (no earlier build embeds the production keys);
-  // the empty-list rule asks for one other than the release's own. A keys.json that does not read stops the search.
+  // the record's release 1 is one other than the release's own. A keys.json that does not read stops the search.
   let first = -1
   let firstOther = -1
   for (let i = 0; i < tags.length && (first < 0 || firstOther < 0); i++) {
@@ -912,57 +953,86 @@ function readTags(core, duties, io, checkout, releaseTag) {
     if (first < 0) first = i
     if (firstOther < 0 && tags[i].tag !== releaseTag) firstOther = i
   }
-  const read = [releaseTag, ...tags.map((t) => t.tag).filter((t) => t !== releaseTag)]
+  const read = [releaseTag, ...[...tags.map((t) => t.tag), ...nameOnly].filter((t) => t !== releaseTag)]
   let tagSha = null
   for (const tag of read) {
     const sha = compareTagCommit(io, checkout, tag)
     if (tag === releaseTag) tagSha = sha
   }
-  const release1 = firstOther < 0 ? null : tags[firstOther].tag
-  if (supported.length === 0 && release1 !== null) {
-    refuse(`${SUPPORTED_TAGS_FILE} at ${releaseTag} lists no supported tag, yet release 1 exists (${release1}'s keys.json holds a key): from release 1 on the list names the tags Kits were built from and is never empty (record §9.3 step 4)`)
+  const release1 = firstOther < 0 ? null : tags[firstOther]
+  const at = `${TOOL}: ${SUPPORTED_TAGS_FILE} at ${releaseTag} (${tagCommit})`
+  // The published stable releases from release 1 on below `bound` (null: no bound), oldest first.
+  const fromRelease1 = (bound) =>
+    published
+      .filter((r) => r.stable && compareSemver(r.semver, release1.semver) >= 0 && (bound === null || compareSemver(r.semver, bound) < 0))
+      .sort((a, b) => compareSemver(a.semver, b.semver))
+  let supported = list
+  if (list.length === 0 && release1 !== null) {
+    // Record §9.3 step 4 (T5.3 re-check, record gap 1): once release 1 exists, an empty list stands for every published
+    // stable release from release 1 on below the release; every check that runs per supported tag runs for each.
+    const bound = parseSemver(versionOfTag(releaseTag) ?? '')
+    const below = bound === null ? '' : ` below ${releaseTag}`
+    supported = fromRelease1(bound).map((r) => ({ tag: r.tag, version: r.version, semver: r.semver, standFor: true }))
+    io.print(
+      supported.length > 0
+        ? `${at}: no supported tag listed, and release 1 (${release1.tag}) exists: the empty list stands for every published stable release from release 1 on${below}: ${supported.map((t) => t.tag).join(', ')} (record §9.3 step 4: no Kit batch built yet, or a list left empty by mistake)`
+        : `${at}: no supported tag listed, and release 1 (${release1.tag}) exists: no published stable release from release 1 on ${bound === null ? 'exists' : `lies${below}`}, so the checks run with no supported tag (record §9.3 step 4)`
+    )
+  } else {
+    io.print(list.length === 0
+      ? `${at}: no supported tag yet`
+      : `${at}: ${plural(list.length, 'supported tag')}, oldest first: ${list.map((t) => `${t.tag} (first Kit ${t.firstKitBuild}, support_end ${t.supportEnd})`).join(', ')}`)
+    // A non-empty list is taken as written; the published stable releases from release 1 on below its oldest tag are
+    // named, the releases it does not verify under (T5.3 re-check N-3).
+    const left = list.length === 0 || release1 === null ? [] : fromRelease1(list[0].semver).map((r) => r.tag)
+    if (left.length > 0) {
+      io.print(`${TOOL}: warning: ${SUPPORTED_TAGS_FILE} at ${releaseTag} leaves out ${left.join(', ')}, ${left.length === 1 ? 'a published stable release' : 'published stable releases'} from release 1 on below its oldest tag ${list[0].tag}: not verified under (a support that ended at its support_end, G-25, or a forgotten entry: the tool cannot tell which; record §9.3 step 4)`)
+    }
   }
-  io.print(supported.length === 0
-    ? `${TOOL}: ${SUPPORTED_TAGS_FILE} at ${releaseTag} (${tagCommit}): no supported tag yet`
-    : `${TOOL}: ${SUPPORTED_TAGS_FILE} at ${releaseTag} (${tagCommit}): ${plural(supported.length, 'supported tag')}, oldest first: ${supported.map((t) => `${t.tag} (first Kit ${t.firstKitBuild}, support_end ${t.supportEnd})`).join(', ')}`)
   io.print(`${TOOL}: the checkout's tags read are GitHub's commits (${plural(read.length, 'tag')}, ${releaseTag} first); release 1 is ${first < 0 ? 'none yet' : tags[first].tag}`)
-  return { checkout, releaseTag, tagSha, supported, published, tags, keyFiles, first }
+  return { checkout, releaseTag, tagSha, list, supported, release1: release1 === null ? null : release1.tag, published, tags, keyFiles, first }
 }
 
-/** Every published v* tag is in the checkout: a release the checkout lacks is refused, never skipped. */
+/**
+ * Every published v* tag is in the checkout: a release the checkout lacks is refused, never skipped. A draft is no
+ * published release: its tag may not exist yet (GitHub makes it at the publish click; T5.3 re-check N-2).
+ */
 function requirePublishedTags(facts) {
   const local = new Set(facts.tags.map((t) => t.tag))
   for (const r of facts.published) {
-    if (r.tag.startsWith('v') && !local.has(r.tag) && commitOf(facts.checkout, `refs/tags/${r.tag}`) === null) refuse(`the checkout lacks the release tag ${r.tag}, which is published: fetch every tag (git fetch --tags) first`)
+    if (!r.draft && r.tag.startsWith('v') && !local.has(r.tag) && commitOf(facts.checkout, `refs/tags/${r.tag}`) === null) refuse(publishedMissing(r.tag))
   }
 }
 
 /**
- * The key sets an envelope must verify under (record §9.3 step 4; T5.3 review M-2): every supported tag's, and every
- * published stable v* release's from the oldest supported tag up to (below) `below` (the release's version; null: no
- * bound), oldest first; before release 1 (no supported tag) the release tag's own; or the throw-away set alone.
+ * The key sets an envelope must verify under (record §9.3 step 4; T5.3 review M-2): every supported tag's (the list's,
+ * or the published releases an empty list stands for after release 1), and every published stable v* release's from the
+ * oldest supported tag up to (below) `below` (the release's version; null: no bound), oldest first; with no supported
+ * tag (before release 1, or no published stable release from release 1 on below the release) the release tag's own; or
+ * the throw-away set alone.
  */
 function verificationSets(core, facts, below, throwaway) {
   if (throwaway !== null) return [throwaway]
   const { supported } = facts
   if (supported.length === 0) {
     const tag = facts.releaseTag
-    return [{ name: `the keys.json of ${tag} (no supported tag yet)`, keys: keySetAtTag(core, facts, tag), running: versionOfTag(tag) ?? LOWEST_VERSION, tag, listed: true }]
+    return [{ name: `the keys.json of ${tag} (${facts.release1 === null ? 'no supported tag yet' : 'no supported tag'})`, keys: keySetAtTag(core, facts, tag), running: versionOfTag(tag) ?? LOWEST_VERSION, tag, listed: true }]
   }
   const { compareSemver, parseSemver } = core.version
   const bound = below === null ? null : parseSemver(below)
-  const listed = supported.map((t) => ({ tag: t.tag, version: t.version, semver: t.semver, listed: true }))
+  const listed = supported.map((t) => ({ tag: t.tag, version: t.version, semver: t.semver, listed: true, standFor: t.standFor === true }))
   const between = facts.published
     .filter((r) => r.stable && !supported.some((t) => t.tag === r.tag) && compareSemver(r.semver, supported[0].semver) >= 0 && (bound === null || compareSemver(r.semver, bound) < 0))
-    .map((r) => ({ tag: r.tag, version: r.version, semver: r.semver, listed: false }))
+    .map((r) => ({ tag: r.tag, version: r.version, semver: r.semver, listed: false, standFor: false }))
   return [...listed, ...between]
     .sort((a, b) => compareSemver(a.semver, b.semver))
     .map((t) => ({
-      name: t.listed ? `the keys.json of ${t.tag}` : `the keys.json of ${t.tag} (a published release)`,
-      keys: keySetAtTag(core, facts, t.tag, t.listed ? undefined : `the checkout lacks the release tag ${t.tag}, which is published: fetch every tag (git fetch --tags) first`),
+      name: t.standFor ? `the keys.json of ${t.tag} (a published release, for the empty list)` : t.listed ? `the keys.json of ${t.tag}` : `the keys.json of ${t.tag} (a published release)`,
+      keys: keySetAtTag(core, facts, t.tag, t.listed && !t.standFor ? undefined : publishedMissing(t.tag)),
       running: t.version,
       tag: t.tag,
-      listed: t.listed
+      listed: t.listed,
+      standFor: t.standFor
     }))
 }
 
@@ -1092,7 +1162,7 @@ async function checkEngines(core, io, facts, payload, confirmed) {
  */
 function checkWalk(io, sha, waiver) {
   let failed = null
-  const runs = ghJson(io, ['run', 'list', '--repo', REPOSITORY, '--workflow', UPDATE_WALK_WORKFLOW, '--commit', sha, '--json', RUN_LIST_FIELDS], `the ${UPDATE_WALK_WORKFLOW} runs`, (r) => {
+  const runs = ghJson(io, ['run', 'list', '--repo', GH_REPO_ARG, '--workflow', UPDATE_WALK_WORKFLOW, '--commit', sha, '--json', RUN_LIST_FIELDS], `the ${UPDATE_WALK_WORKFLOW} runs`, (r) => {
     failed = r.status
     return []
   })
@@ -1116,8 +1186,9 @@ async function checkPre(core, duties, options, io) {
   // 1. The tags: the list at the release tag, release 1, every tag read against GitHub's.
   const facts = readTags(core, duties, io, checkout, options.tag)
   const { supported } = facts
+  // The list's entries only: support_end is no fact of a release an empty list stands for.
   const month = new Date().toISOString().slice(0, 7)
-  for (const t of supported) if (t.supportEnd < month) io.print(`${TOOL}: warning: the supported tag ${t.tag} is past its support_end ${t.supportEnd}: it may leave ${SUPPORTED_TAGS_FILE} (G-25)`)
+  for (const t of facts.list) if (t.supportEnd < month) io.print(`${TOOL}: warning: the supported tag ${t.tag} is past its support_end ${t.supportEnd}: it may leave ${SUPPORTED_TAGS_FILE} (G-25)`)
 
   // 2. The draft: every asset uploaded with GitHub's sha256, whatever the kind (T5.3 review m-4).
   const draft = releaseView(io, options.tag)
@@ -1129,6 +1200,8 @@ async function checkPre(core, duties, options, io) {
   const envelopeName = core.memberName.ENVELOPE_MEMBER_NAME
   const fold = core.memberName.foldMemberName
   if (options.kind === 'diy') {
+    // Every published v* tag is in the checkout, before a DIY approval too (T5.3 re-check N-1).
+    requirePublishedTags(facts)
     if (!draft.isPrerelease) refuse(`the DIY release ${options.tag} is not flagged pre-release: published so, it would become Latest, which serves no envelope (G-11 (a); GAP-38)`)
     const envelopeAsset = draft.assets.find((a) => fold(a.name) === fold(envelopeName))
     if (envelopeAsset !== undefined) refuse(`the DIY release ${options.tag} carries ${envelopeAsset.name}: only Kit and fix releases carry an envelope (G-22); check it with --kind kit or --kind fix`)
@@ -1191,7 +1264,7 @@ async function checkPre(core, duties, options, io) {
     }
   }
   io.print(`${TOOL}: release 1's reader accepts the payload on ${SYSTEMS.join(', ')} running ${runningVersions.join(', ')}`)
-  const latest = ghJson(io, ['api', `repos/${REPOSITORY}/releases/latest`], 'the Latest release')
+  const latest = ghJson(io, apiArgs(`repos/${REPOSITORY}/releases/latest`), 'the Latest release')
   const latestTag = isObject(latest) && typeof latest.tag_name === 'string' ? latest.tag_name : refuse("gh's answer for the Latest release names no tag")
   io.print(checkKind(core, options.kind, payload.version, latestTag, facts.published))
 
@@ -1273,7 +1346,7 @@ async function checkPost(core, duties, options, io) {
     sameAsFolder(release.assets, localAssets(resolve(options.assets)), 'the published release', (name) => `the published asset ${name} is not the assets folder's (its size or sha256 differs): the folder is what the pre-publish check approved`)
     io.print(`${TOOL}: the release ${options.tag}: ${plural(release.assets.length, 'asset')}, each the assets folder's file of that name, size and sha256 (the folder the pre-publish check approved)`)
   }
-  const latestRelease = ghJson(io, ['api', `repos/${REPOSITORY}/releases/latest`], 'the Latest release')
+  const latestRelease = ghJson(io, apiArgs(`repos/${REPOSITORY}/releases/latest`), 'the Latest release')
   const latest = isObject(latestRelease) && typeof latestRelease.tag_name === 'string' ? latestRelease.tag_name : refuse("gh's answer for the Latest release names no tag")
   const { parseSemver, compareSemver } = core.version
   if (options.kind === 'kit' && latest !== options.tag) refuse(`Latest is ${latest}, not the Kit release ${options.tag}: set it as latest (G-11 (a))`)
@@ -1384,6 +1457,8 @@ post   after every publish, a DIY one included: the checkout's tags against GitH
 --kind diy       a release without an envelope (pre-release ticked; never Latest)
 --checkout       a git clone of the repository holding the release tag and every v* tag (git fetch --tags); the
                  scripts/release/supported-tags.json committed at the release tag is the list of supported Kit tags
+                 (left empty after release 1, it stands for every published stable release from release 1 on below
+                 the release)
 --walk-waiver    the owner's reason for a release offered to Kits without a green update-walk run on its commit;
                  printed for the release record
 --confirm-engine-break <family>
@@ -1397,8 +1472,9 @@ post   after every publish, a DIY one included: the checkout's tags against GitH
                  Refused for every tag that starts with v (a dry run's tag never does, rule 6).
                  A dry run that passes ends with exit code 3. Not part of the release ritual.
 
-gh is called to read only (exactly gh release view, gh run list and gh api GETs, with --repo ${REPOSITORY}, GH_HOST
-and GH_REPO cleared); the published files are fetched anonymously from github.com, each no further than its cap.
+gh is called to read only: exactly gh release view and gh run list with --repo ${GH_REPO_ARG}, and gh api GETs
+with --hostname ${GH_HOSTNAME} under repos/${REPOSITORY}/, each with GH_HOST and GH_REPO cleared; the published
+files are fetched anonymously from github.com, each no further than its cap.
 Exit codes: 0 approved or passed, 1 refused (one line), 2 usage, 3 a dry run passed (nothing approved).`
 
 const FLAGS = Object.freeze({
