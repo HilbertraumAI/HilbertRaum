@@ -4247,6 +4247,11 @@ multi-system Kit the whole drive stays there.
 
 - Kit buyers are offered **one** update file, for all systems, in the buyer notice, on the project page
   and on the release page's Kit line. The per-system files are listed only in the admin section.
+- **The names** (owner, 2026-11-29): the full file `HilbertRaum_Update_<version>.hrupdate`; the
+  per-system files, one per single system, `HilbertRaum_Update_<version>_windows.hrupdate`,
+  `…_mac.hrupdate` and `…_linux.hrupdate` (a Kit that carries two systems takes the full file). The
+  underscore keeps every name outside the `HilbertRaum-*` prefix that the start files (on Windows in any
+  letter case) and the sell gate match, so a copy left at a drive's root is no app.
 - The apply installs only the systems whose app is already at the root: a Windows-only drive never gains
   a Mac or Linux app it did not carry (§5). The import's free-space check counts the whole file.
 - Update files stay under GitHub's 2 GiB per-asset limit, with a warning at 1.9 GiB; a larger one is
@@ -4498,7 +4503,8 @@ the owner acts.
 
 ### 9.9 Duties for the support period
 
-- Immutable releases are on before release 1, and releases are never deleted.
+- Immutable releases are on before release 1, and the project's own releases are never deleted (a
+  release an attacker published is recorded, then taken down: the GitHub-compromise runbook, T5.11).
 - Every published release has a second home outside GitHub (an offline copy and an EU mirror); the plan
   is to keep the domain of §3.3 and both its sub-paths for ten years.
 - A toolchain archive per Kit tag (the npm cache for the tag's lockfile, the Electron zips, the

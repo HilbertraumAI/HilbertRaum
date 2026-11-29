@@ -4000,3 +4000,620 @@ describeTools('check-draft’s command line with a stand-in gh (T5.3 review m-6,
     testBudgetMs(60_000)
   )
 })
+
+// ---- the update-file builder (T5.4; record §2.4, §4.3, §5.5 "Name tables", §6.5, §9.3 step 3, §9.4, §10.8; plan Δ-41,
+// Δ-79 rows 13, 17, 38, Δ-81 R7, R13) ----------------------------------------------------------------------------------
+//
+// scripts/release/build-hrupdate.mjs writes the update files from the signed envelope, the release's apps, the apply
+// scripts and the checkout's launchers. The rows run it as the owner does, a child process, over T5.1's golden inputs
+// (payload-golden/: the hand-written payload, its apps, apply scripts and launchers) with an envelope signed here by a test
+// key made in memory (C8), and a checkout folder holding the launchers under their root names, a keys.json with the test
+// keys' public halves and a copy of P6's two golden update files (the read-back compares with them). The expected update
+// files are made by tests/helpers/archives.ts (table A.2's writer, held to ustar-writer.json by archives-writer.test.ts),
+// never by the tool; the read-back rows run release 1's reader on the tool's files. No row writes a file near 2 GiB: the
+// size rows take the size from the payload or hand it to sizeReport (CF-19).
+
+interface SizeReport {
+  readonly refusal: string | null
+  readonly lines: readonly string[]
+}
+interface BuildHrupdateModule {
+  sizeReport(name: string, size: number, mirrorOnly: boolean): SizeReport
+}
+interface NameTableModule {
+  nameTableOf(text: string, script: string): { readonly table?: Map<string, string>; readonly fault?: string }
+}
+const buildTool = await load<BuildHrupdateModule>('build-hrupdate.mjs')
+const nameTables = await load<NameTableModule>('check-draft.mjs')
+const BUILD_HRUPDATE = join(RELEASE, 'build-hrupdate.mjs')
+const P6_GOLDENS = join(DESKTOP_ROOT, 'tests', 'fixtures', 'updates')
+const P6_GOLDEN_NAMES = ['golden.hrupdate', 'golden-win32-only.hrupdate'] as const
+/** T5.4's fixture apply scripts (until P7's launchers/apply/). */
+const FIXTURE_APPLY = join(DESKTOP_ROOT, 'tests', 'fixtures', 'release-tooling', 'apply')
+/** GitHub's per-asset limit, 2 GiB in bytes (record §9.4; G-27 (a)). */
+const LIMIT_2_GIB = 2_147_483_648
+const UPDATE_NODE_FS: bundle.BundleFileSystem = { open: (path, flags) => fsp.open(path, flags), rename: fsp.rename, unlink: fsp.unlink }
+
+/**
+ * The update files of the golden's 1.2.0 under the owner's names (record §9.4), each with the systems whose app it carries
+ * and its members after member 0 in the builder's order (plan T5.4: the apps, then the start files and READ ME FIRST.txt,
+ * then the apply scripts). A per-system file keeps whole its system's group, `posix` for macOS and Linux, and every member
+ * without a group (record §2.4, the members' row); stated here from the record, not computed.
+ */
+const UPDATE_FILES_1_2_0: Readonly<Record<string, { readonly systems: readonly System[]; readonly members: readonly string[] }>> = {
+  'HilbertRaum_Update_1.2.0.hrupdate': {
+    systems: ['win32', 'darwin', 'linux'],
+    members: [GOLDEN_APPS.win32, GOLDEN_APPS.darwin, GOLDEN_APPS.linux, 'start-hilbertraum.cmd', 'start-hilbertraum.command', 'start-hilbertraum.sh', 'read-me-first.txt', 'apply.cmd', 'apply.sh']
+  },
+  'HilbertRaum_Update_1.2.0_windows.hrupdate': { systems: ['win32'], members: [GOLDEN_APPS.win32, 'start-hilbertraum.cmd', 'read-me-first.txt', 'apply.cmd'] },
+  'HilbertRaum_Update_1.2.0_mac.hrupdate': { systems: ['darwin'], members: [GOLDEN_APPS.darwin, 'start-hilbertraum.command', 'read-me-first.txt', 'apply.sh'] },
+  'HilbertRaum_Update_1.2.0_linux.hrupdate': { systems: ['linux'], members: [GOLDEN_APPS.linux, 'start-hilbertraum.sh', 'read-me-first.txt', 'apply.sh'] }
+}
+const UPDATE_FILE_NAMES = Object.keys(UPDATE_FILES_1_2_0)
+
+interface BuildScenario {
+  readonly root: string
+  readonly checkout: string
+  readonly envelope: string
+  readonly envelopeBytes: Buffer
+  readonly artifacts: string
+  readonly apply: string
+  readonly outDir: string
+}
+interface BuildScenarioOptions {
+  /** The payload the envelope carries, signed here by the first test key; T5.1's golden payload by default. */
+  readonly payload?: Buffer
+  /** The envelope's bytes as they are (no signing). */
+  readonly envelopeBytes?: Buffer
+  /** The checkout's keys.json: the public halves it holds, its bytes as they are, or null for none; the test keys' by default. */
+  readonly keys?: readonly Buffer[] | Buffer | null
+  /** Each P6 golden's copy in the checkout, from its bytes (null: none); P6's own by default. */
+  readonly goldens?: (name: string, bytes: Buffer) => Buffer | null
+}
+/** The builder's inputs: an envelope file, a checkout folder (launchers/, keys.json, P6's goldens), T5.1's apps and apply
+ *  scripts, an empty out folder. */
+function buildScenario(label: string, o: BuildScenarioOptions = {}): BuildScenario {
+  const root = tempRoot(`release-tooling-build-${label}`)
+  const checkout = join(root, 'checkout')
+  const put = (rel: string, bytes: Buffer | string): void => {
+    const file = join(checkout, ...rel.split('/'))
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, bytes)
+  }
+  for (const [fixture, rootName] of LAUNCHERS) put(`launchers/${rootName}`, readFileSync(join(GOLDEN, 'launchers', fixture)))
+  const keys = o.keys === undefined ? TEST_KEYS.map((k) => k.spki) : o.keys
+  if (keys !== null) put(KEYS_JSON_PATH.join('/'), Buffer.isBuffer(keys) ? keys : keysJsonText(keys))
+  for (const name of P6_GOLDEN_NAMES) {
+    const bytes = readFileSync(join(P6_GOLDENS, name))
+    const copy = o.goldens === undefined ? bytes : o.goldens(name, bytes)
+    if (copy !== null) put(`apps/desktop/tests/fixtures/updates/${name}`, copy)
+  }
+  const envelopeBytes = o.envelopeBytes ?? handEnvelope(o.payload ?? goldenBytes(), [TEST_KEYS[0]])
+  const envelopePath = join(root, ENVELOPE_NAME)
+  writeFileSync(envelopePath, envelopeBytes)
+  const outDir = join(root, 'out')
+  mkdirSync(outDir)
+  return { root, checkout, envelope: envelopePath, envelopeBytes, artifacts: join(GOLDEN, 'artifacts'), apply: join(GOLDEN, 'apply'), outDir }
+}
+type BuildFlag = 'envelope' | 'artifacts' | 'checkout' | 'apply' | 'outDir'
+const buildArgv = (s: BuildScenario, change: Partial<Record<BuildFlag, string>> = {}): string[] => {
+  const v = { envelope: s.envelope, artifacts: s.artifacts, checkout: s.checkout, apply: s.apply, outDir: s.outDir, ...change }
+  return ['--envelope', v.envelope, '--artifacts', v.artifacts, '--checkout', v.checkout, '--apply', v.apply, '--out-dir', v.outDir]
+}
+interface BuildRun {
+  readonly status: number | null
+  /** The tool's own lines (Node may add a MODULE_TYPELESS_PACKAGE_JSON warning when it loads the modules). */
+  readonly stdout: string[]
+  readonly stderr: string[]
+  readonly raw: string
+}
+function runBuilder(argv: string[]): BuildRun {
+  const r = spawnSync(process.execPath, [BUILD_HRUPDATE, ...argv], { encoding: 'utf8', env: gitEnv(), windowsHide: true, timeout: hangBudgetMs(40_000) })
+  const lines = (text: string): string[] => text.split(/\r?\n/).filter((l) => l.startsWith('build-hrupdate:'))
+  return { status: r.status, stdout: lines(r.stdout), stderr: lines(r.stderr), raw: `${r.stdout}\n${r.stderr}` }
+}
+/** A run that must refuse: exit 1, one line of the tool's own on stderr naming `why`, and the out folder holding `left` only. */
+function buildRefused(s: BuildScenario, why: RegExp, argv: string[] = buildArgv(s), left: readonly string[] = []): void {
+  const r = runBuilder(argv)
+  expect(r.status, r.raw).toBe(1)
+  expect(r.stderr, r.raw).toHaveLength(1)
+  expect(r.stderr[0]).toMatch(why)
+  expect(readdirSync(s.outDir).sort()).toEqual([...left].sort())
+}
+/** A copy of a fixture folder at `to`, to change a file of it. */
+function copiedFolder(from: string, to: string): string {
+  cpSync(from, to, { recursive: true })
+  return to
+}
+/** The update file table A.2's writer (tests/helpers/archives.ts) makes of member 0 and the golden's members `names`, in order. */
+const expectedUpdateFile = (envelopeBytes: Buffer, names: readonly string[]): Buffer =>
+  makeUstarFile({ members: [ustarMember({ name: ENVELOPE_NAME }, envelopeBytes), ...names.map((name) => ustarMember({ name }, goldenMember(name)))] })
+/** A copy of an update file with `edit` applied to each header (its index in file order), each checksum made right again. */
+function editHeaders(file: Buffer, edit: (header: Buffer, index: number) => void): Buffer {
+  const out = Buffer.from(file)
+  for (let at = 0, index = 0; out.subarray(at, at + 512).some((b) => b !== 0); index++) {
+    const header = out.subarray(at, at + 512)
+    const size = Number.parseInt(header.toString('latin1', 124, 135), 8)
+    edit(header, index)
+    header.fill(0x20, 148, 156)
+    const sum = header.reduce((total, b) => total + b, 0)
+    header.write(`${sum.toString(8).padStart(6, '0')}\0 `, 148, 'latin1')
+    at += 512 + Math.ceil(size / 512) * 512
+  }
+  return out
+}
+/** The data pass of a checked file into a fresh folder: its answer's kind and the folder it staged into. */
+async function stagedInto(file: bundle.CheckedUpdateFile): Promise<{ kind: string; filesDir: string }> {
+  const root = tempRoot('release-tooling-build-stage')
+  const incomingDir = join(root, 'incoming')
+  const filesDir = join(root, 'files')
+  mkdirSync(incomingDir)
+  mkdirSync(filesDir)
+  const staged = await file.stage({ incomingDir, filesDir, cancelled: () => false, progress: () => {} })
+  return { kind: staged.kind, filesDir }
+}
+
+let sharedBuildRun: { s: BuildScenario; run: BuildRun } | null = null
+/** One run over T5.1's golden inputs, which the rows that only read its files share. */
+function sharedBuild(): { s: BuildScenario; run: BuildRun } {
+  if (sharedBuildRun === null) {
+    const s = buildScenario('shared')
+    sharedBuildRun = { s, run: runBuilder(buildArgv(s)) }
+  }
+  return sharedBuildRun
+}
+
+describeTools('build-hrupdate writes the update files of record §9.4 (T5.4)', () => {
+  it(
+    'writes the full file and one per single system under the owner’s names: member 0 the envelope as given, then the apps, the start files and READ ME FIRST.txt, the apply scripts; each per-system file keeps its system’s groups whole; every file the bytes of table A.2’s writer (tests/helpers/archives.ts)',
+    () => {
+      const { s, run } = sharedBuild()
+      expect(run.stderr, run.raw).toEqual([])
+      expect(run.status, run.raw).toBe(0)
+      expect(readdirSync(s.outDir).sort()).toEqual([...UPDATE_FILE_NAMES].sort())
+      for (const [name, f] of Object.entries(UPDATE_FILES_1_2_0)) expect(readFileSync(join(s.outDir, name)).equals(expectedUpdateFile(s.envelopeBytes, f.members)), name).toBe(true)
+    },
+    testBudgetMs(60_000)
+  )
+
+  it(
+    'every file passes release 1’s reader on each system whose app it carries: member 0 the envelope byte for byte, exactly its members present, each staged as its source (updates/bundle.ts)',
+    async () => {
+      const { s, run } = sharedBuild()
+      expect(run.status, run.raw).toBe(0)
+      const inputs = duties.payloadInputsFor(goldenPayload(), '1.0.0')
+      for (const [name, f] of Object.entries(UPDATE_FILES_1_2_0)) {
+        for (const os of f.systems) {
+          const input = inputs.find((i) => i.os === os)
+          expect(input, os).toBeDefined()
+          if (input === undefined) continue
+          const read = await bundle.readUpdateFile(join(s.outDir, name), { keys: tagKeys(), input, fs: UPDATE_NODE_FS, cancelled: () => false })
+          expect(read.kind, `${name} on ${os}: ${JSON.stringify(read)}`).toBe('checked')
+          if (read.kind !== 'checked') continue
+          try {
+            expect(read.file.envelope.equals(s.envelopeBytes), name).toBe(true)
+            expect(read.file.present.map((m) => m.name), `${name} on ${os}`).toEqual([...f.members].sort())
+            const staged = await stagedInto(read.file)
+            expect(staged.kind, `${name} on ${os}`).toBe('staged')
+            expect(readdirSync(staged.filesDir).sort()).toEqual([...f.members].sort())
+            for (const m of f.members) expect(readFileSync(join(staged.filesDir, m)).equals(goldenMember(m)), m).toBe(true)
+          } finally {
+            await read.file.close()
+          }
+        }
+      }
+    },
+    testBudgetMs(60_000)
+  )
+
+  it('prints each file’s size and its headroom below GitHub’s 2 GiB per-asset limit, and nothing on stderr (record §9.4; G-27 (a))', () => {
+    const { s, run } = sharedBuild()
+    expect(run.status, run.raw).toBe(0)
+    const gib = (n: number): string => (n / 1_073_741_824).toFixed(2)
+    for (const [name, f] of Object.entries(UPDATE_FILES_1_2_0)) {
+      const bytes = readFileSync(join(s.outDir, name))
+      expect(run.stdout).toContain(`build-hrupdate: wrote ${join(s.outDir, name)}: ${f.members.length} members after member 0 (${f.systems.join(', ')}), sha256 ${hex(bytes)}`)
+      expect(run.stdout).toContain(`build-hrupdate: ${name}: ${bytes.length} bytes (${gib(bytes.length)} GiB); ${LIMIT_2_GIB - bytes.length} bytes (${gib(LIMIT_2_GIB - bytes.length)} GiB) below GitHub's 2 GiB per-asset limit`)
+    }
+    expect(run.stdout.filter((l) => l.includes('warning'))).toEqual([])
+    expect(run.stdout.at(-1)).toBe(`build-hrupdate: wrote 4 update files into ${s.outDir}`)
+  })
+
+  it(
+    'is deterministic: the same inputs give the same bytes, into another out folder and from sources under other folder names (a row builds twice more)',
+    () => {
+      const { s, run } = sharedBuild()
+      expect(run.status, run.raw).toBe(0)
+      const again = join(s.root, 'out again')
+      mkdirSync(again)
+      const second = runBuilder(buildArgv(s, { outDir: again }))
+      expect(second.status, second.raw).toBe(0)
+      const other = buildScenario('determinism', { envelopeBytes: s.envelopeBytes })
+      const artifacts = copiedFolder(s.artifacts, join(other.root, 'Other Release Files'))
+      const apply = copiedFolder(s.apply, join(other.root, 'apply scripts'))
+      const third = runBuilder(buildArgv(other, { artifacts, apply }))
+      expect(third.status, third.raw).toBe(0)
+      for (const name of UPDATE_FILE_NAMES) {
+        const first = readFileSync(join(s.outDir, name))
+        expect(readFileSync(join(again, name)).equals(first), name).toBe(true)
+        expect(readFileSync(join(other.outDir, name)).equals(first), name).toBe(true)
+      }
+    },
+    testBudgetMs(60_000)
+  )
+})
+
+describeTools('build-hrupdate: the members are the payload’s files[], each from its source (T5.4 ruling 1; record §2.4, §6.5)', () => {
+  it.each<[string, Record<string, unknown>, RegExp]>([
+    [
+      'an engine archive (record §6.5’s escape hatch)',
+      { name: 'llama-b13000-bin-win-cpu-x64.zip', size: 3, sha256: hex(Buffer.from('abc')), group: 'win32', role: 'engine' },
+      /^build-hrupdate: the payload lists "llama-b13000-bin-win-cpu-x64\.zip" \(role "engine", group "win32"\), which is no member make-payload writes, so this builder has no source for it: .*record §6\.5.*; nothing written$/
+    ],
+    [
+      'the drive notices (record §6.2: the app bundles them, no update file carries them)',
+      { name: 'DRIVE-NOTICES.md', size: 3, sha256: hex(Buffer.from('abc')), role: 'doc' },
+      /^build-hrupdate: the payload lists "DRIVE-NOTICES\.md" \(role "doc", no group\), which is no member make-payload writes, so this builder has no source for it: .*; nothing written$/
+    ]
+  ])('refuses %s by name, a member it has no source for, and writes nothing', (_label, entry, why) => {
+    const s = buildScenario('no-source', { payload: payloadWith((p) => void (p.files as unknown[]).push(entry)) })
+    buildRefused(s, why)
+  })
+
+  it('refuses an app entry under another system’s group by name: a source is the one make-payload took the member from, by its name, role, group and install_as', () => {
+    const s = buildScenario('app-group', {
+      payload: payloadWith((p) => {
+        const exe = (p.files as Array<Record<string, unknown>>).find((f) => f.name === GOLDEN_APPS.win32)
+        if (exe !== undefined) exe.group = 'linux'
+      })
+    })
+    buildRefused(s, /^build-hrupdate: the payload lists "HilbertRaum-1\.2\.0-portable\.exe" \(role "app", group "linux"\), which is no member make-payload writes, so this builder has no source for it: .*; nothing written$/)
+  })
+
+  it('refuses a payload that lists no app of a system: each per-system file carries its system’s app', () => {
+    const s = buildScenario('no-linux-app', { payload: payloadWith((p) => void (p.files = (p.files as Array<Record<string, unknown>>).filter((f) => f.name !== GOLDEN_APPS.linux))) })
+    buildRefused(s, /^build-hrupdate: the payload lists no linux app \(HilbertRaum-1\.2\.0\.AppImage\): each per-system file carries its system's app; nothing written$/)
+  })
+
+  it.each<[string, (s: BuildScenario) => string[], RegExp]>([
+    [
+      'an app the artifacts folder holds in another letter case only',
+      (s) => {
+        const artifacts = copiedFolder(s.artifacts, join(s.root, 'artifacts'))
+        renameSync(join(artifacts, GOLDEN_APPS.win32), join(artifacts, GOLDEN_APPS.win32.toLowerCase()))
+        return buildArgv(s, { artifacts })
+      },
+      /^build-hrupdate: the artifacts folder .+ holds no file named exactly HilbertRaum-1\.2\.0-portable\.exe; nothing written$/
+    ],
+    [
+      'an app the artifacts folder holds as a folder, no regular file',
+      (s) => {
+        const artifacts = join(s.root, 'artifacts')
+        mkdirSync(join(artifacts, GOLDEN_APPS.win32), { recursive: true })
+        for (const system of ['darwin', 'linux'] as const) copyFileSync(join(s.artifacts, GOLDEN_APPS[system]), join(artifacts, GOLDEN_APPS[system]))
+        return buildArgv(s, { artifacts })
+      },
+      /^build-hrupdate: the app .+HilbertRaum-1\.2\.0-portable\.exe is not a regular file; nothing written$/
+    ],
+    [
+      'an app of another size than its entry’s',
+      (s) => {
+        const artifacts = copiedFolder(s.artifacts, join(s.root, 'artifacts'))
+        writeFileSync(join(artifacts, GOLDEN_APPS.win32), Buffer.concat([goldenMember(GOLDEN_APPS.win32), Buffer.from('x')]))
+        return buildArgv(s, { artifacts })
+      },
+      /^build-hrupdate: the app .+HilbertRaum-1\.2\.0-portable\.exe is 45 bytes, but the payload's HilbertRaum-1\.2\.0-portable\.exe is 44; nothing written$/
+    ],
+    [
+      'an app of its entry’s size whose bytes are not its entry’s',
+      (s) => {
+        const artifacts = copiedFolder(s.artifacts, join(s.root, 'artifacts'))
+        const bytes = Buffer.from(goldenMember(GOLDEN_APPS.win32))
+        bytes[0] ^= 0x01
+        writeFileSync(join(artifacts, GOLDEN_APPS.win32), bytes)
+        return buildArgv(s, { artifacts })
+      },
+      /^build-hrupdate: the app .+HilbertRaum-1\.2\.0-portable\.exe is not the payload's HilbertRaum-1\.2\.0-portable\.exe \(its sha256 differs\); nothing written$/
+    ],
+    [
+      'an apply script of the apply folder that is not its entry’s (the fixture scripts, which the golden payload does not list)',
+      (s) => buildArgv(s, { apply: FIXTURE_APPLY }),
+      /^build-hrupdate: the apply script .+apply\.cmd is \d+ bytes, but the payload's apply\.cmd is 66; nothing written$/
+    ],
+    [
+      'a start file of the checkout’s launchers/ that is not its entry’s',
+      (s) => {
+        const file = join(s.checkout, 'launchers', 'Start HilbertRaum.cmd')
+        const bytes = readFileSync(file)
+        bytes[bytes.length - 3] ^= 0x01
+        writeFileSync(file, bytes)
+        return buildArgv(s)
+      },
+      /^build-hrupdate: the checkout's file .+Start HilbertRaum\.cmd is not the payload's start-hilbertraum\.cmd \(its sha256 differs\); nothing written$/
+    ]
+  ])('refuses %s before anything is written', (_label, change, why) => {
+    const s = buildScenario('source')
+    buildRefused(s, why, change(s))
+  })
+
+  it.each<[string, () => Buffer, RegExp]>([
+    ['no JSON object', () => Buffer.from('this is no envelope\n'), /^build-hrupdate: the envelope .+ is no JSON object of the writer form \(not-json\); nothing written$/],
+    [
+      'of another payloadType',
+      () => Buffer.from(JSON.stringify({ payloadType: 'application/vnd.hilbertraum.other+json', payload: goldenBytes().toString('base64'), signatures: [] })),
+      /^build-hrupdate: the envelope's payloadType is not application\/vnd\.hilbertraum\.release\+json; nothing written$/
+    ],
+    [
+      'one whose payload is no standard base64 text',
+      () => Buffer.from(JSON.stringify({ payloadType: RELEASE_PAYLOAD_TYPE, payload: `${goldenBytes().toString('base64')}*`, signatures: [] })),
+      /^build-hrupdate: the envelope's payload is no standard base64 text; nothing written$/
+    ],
+    [
+      'one whose payload breaks a writer duty (a version with build metadata, which release 1 accepts)',
+      () => handEnvelope(payloadWith((p) => void (p.version = '1.2.0+b')), [TEST_KEYS[0]]),
+      /^build-hrupdate: the envelope's payload breaks a writer duty \(version-build-metadata: .+\); nothing written$/
+    ],
+    [
+      'larger than member 0 may be (4 MiB)',
+      () => Buffer.alloc(envelope.ENVELOPE_MAX_BYTES + 1, 0x20),
+      /^build-hrupdate: the envelope .+ is larger than member 0 may be \(4194304 bytes\); nothing written$/
+    ]
+  ])('refuses an envelope that is %s, and writes nothing', (_label, bytes, why) => {
+    const s = buildScenario('envelope', { envelopeBytes: bytes() })
+    buildRefused(s, why)
+  })
+
+  it('refuses an --envelope that names a folder, no regular file, and writes nothing', () => {
+    const s = buildScenario('envelope-folder')
+    const folder = join(s.root, 'a-folder')
+    mkdirSync(folder)
+    buildRefused(s, /^build-hrupdate: the envelope .+a-folder is not a regular file; nothing written$/, buildArgv(s, { envelope: folder }))
+  })
+})
+
+describeTools('build-hrupdate: the out folder, the sizes (T5.4 rulings 2 and 4; record §9.4; G-27 (a))', () => {
+  it('never writes over a file: an out folder holding one of the four names already is refused, that file kept as it was and nothing else written', () => {
+    const s = buildScenario('existing')
+    const mac = 'HilbertRaum_Update_1.2.0_mac.hrupdate'
+    writeFileSync(join(s.outDir, mac), 'an earlier file\n')
+    buildRefused(s, /^build-hrupdate: the out folder .+ holds HilbertRaum_Update_1\.2\.0_mac\.hrupdate already: the builder never writes over a file; nothing written$/, buildArgv(s), [mac])
+    expect(readFileSync(join(s.outDir, mac), 'utf8')).toBe('an earlier file\n')
+  })
+
+  it('refuses an out folder that does not exist, and makes none', () => {
+    const s = buildScenario('no-out')
+    const missing = join(s.root, 'missing')
+    const r = runBuilder(buildArgv(s, { outDir: missing }))
+    expect(r.status, r.raw).toBe(1)
+    expect(r.stderr).toEqual([expect.stringMatching(/^build-hrupdate: the out folder .+missing cannot be read \(ENOENT\); nothing written$/)])
+    expect(existsSync(missing)).toBe(false)
+  })
+
+  it('refuses an --out-dir that names a file, no folder, and leaves that file as it was', () => {
+    const s = buildScenario('out-file')
+    const file = join(s.root, 'a-file')
+    writeFileSync(file, 'not a folder\n')
+    const r = runBuilder(buildArgv(s, { outDir: file }))
+    expect(r.status, r.raw).toBe(1)
+    expect(r.stderr).toEqual([expect.stringMatching(/^build-hrupdate: the out folder .+a-file is no folder; nothing written$/)])
+    expect(readFileSync(file, 'utf8')).toBe('not a folder\n')
+  })
+
+  // A size stub (CF-19): sizeReport is the tool's own decision for a file of `size` bytes; 1.9 GiB is 2,040,109,465.6 bytes.
+  it.each<[number, boolean, string | null, readonly string[]]>([
+    [500_000_000, false, null, ["build-hrupdate: x.hrupdate: 500000000 bytes (0.47 GiB); 1647483648 bytes (1.53 GiB) below GitHub's 2 GiB per-asset limit"]],
+    [2_040_109_465, false, null, ["build-hrupdate: x.hrupdate: 2040109465 bytes (1.90 GiB); 107374183 bytes (0.10 GiB) below GitHub's 2 GiB per-asset limit"]],
+    [
+      2_040_109_466,
+      false,
+      null,
+      [
+        "build-hrupdate: x.hrupdate: 2040109466 bytes (1.90 GiB); 107374182 bytes (0.10 GiB) below GitHub's 2 GiB per-asset limit",
+        "build-hrupdate: warning: x.hrupdate is at or above 1.9 GiB (record §9.4; G-27): 107374182 bytes below GitHub's 2 GiB per-asset limit, above which an update file goes to the project's mirror only"
+      ]
+    ],
+    [
+      2_147_483_647,
+      true,
+      null,
+      [
+        "build-hrupdate: x.hrupdate: 2147483647 bytes (2.00 GiB); 1 bytes (0.00 GiB) below GitHub's 2 GiB per-asset limit",
+        "build-hrupdate: warning: x.hrupdate is at or above 1.9 GiB (record §9.4; G-27): 1 bytes below GitHub's 2 GiB per-asset limit, above which an update file goes to the project's mirror only"
+      ]
+    ],
+    [
+      2_147_483_648,
+      false,
+      "x.hrupdate would be 2147483648 bytes (2.00 GiB), at or above GitHub's 2 GiB per-asset limit (2147483648 bytes): such a file is for the project's mirror only; pass --mirror-only to write it (O14)",
+      []
+    ],
+    [2_147_483_648, true, null, ["build-hrupdate: x.hrupdate: 2147483648 bytes (2.00 GiB), at or above GitHub's 2 GiB per-asset limit (2147483648 bytes): for the project's mirror only (--mirror-only; O14), never a GitHub asset"]],
+    [
+      2_147_483_649,
+      false,
+      "x.hrupdate would be 2147483649 bytes (2.00 GiB), at or above GitHub's 2 GiB per-asset limit (2147483648 bytes): such a file is for the project's mirror only; pass --mirror-only to write it (O14)",
+      []
+    ]
+  ])('sizeReport, a size stub: %d bytes, --mirror-only %s', (size, mirrorOnly, refusal, lines) => {
+    expect(buildTool.sizeReport('x.hrupdate', size, mirrorOnly)).toEqual({ refusal, lines })
+  })
+
+  it(
+    'refuses a file at or above 2 GiB before a source is read, and --mirror-only lifts that refusal alone (a size stub: the payload names a 2.2 GB app, no such file exists; CF-19)',
+    () => {
+      const big = payloadWith((p) => {
+        const exe = (p.files as Array<Record<string, unknown>>).find((f) => f.name === GOLDEN_APPS.win32)
+        if (exe !== undefined) exe.size = 2_200_000_000
+      })
+      const s = buildScenario('size-stub', { payload: big })
+      buildRefused(s, /^build-hrupdate: HilbertRaum_Update_1\.2\.0\.hrupdate would be \d+ bytes \(2\.05 GiB\), at or above GitHub's 2 GiB per-asset limit \(2147483648 bytes\): such a file is for the project's mirror only; pass --mirror-only to write it \(O14\); nothing written$/)
+      buildRefused(s, /^build-hrupdate: the app .+HilbertRaum-1\.2\.0-portable\.exe is 44 bytes, but the payload's HilbertRaum-1\.2\.0-portable\.exe is 2200000000; nothing written$/, [...buildArgv(s), '--mirror-only'])
+    },
+    testBudgetMs(60_000)
+  )
+})
+
+describeTools('build-hrupdate reads every file back through release 1’s reader and against P6’s goldens (T5.4 ruling 5; Δ-81 R7; record §10.8)', () => {
+  it(
+    'removes every file it wrote and exits 1 when release 1’s reader refuses one: the checkout’s keys.json holds no key that signed member 0',
+    () => {
+      const s = buildScenario('readback-reader', { keys: [OUTSIDE_KEY.spki] })
+      buildRefused(s, /^build-hrupdate: release 1's reader \(updates\/bundle\.ts\) refuses HilbertRaum_Update_1\.2\.0\.hrupdate on win32 \(UPD-UNKNOWN-SIGNER\) in the read-back; the files this run wrote are removed$/)
+    },
+    testBudgetMs(60_000)
+  )
+
+  it(
+    'removes every file it wrote and exits 1 when one is not of the form of P6’s goldens in a field release 1’s reader ignores (their mtime made 1 here; record §4.3 "Ignored fields")',
+    () => {
+      const s = buildScenario('readback-form', { goldens: (_name, bytes) => editHeaders(bytes, (h) => void h.write('00000000001\0', 136, 'latin1')) })
+      buildRefused(s, /^build-hrupdate: HilbertRaum_Update_1\.2\.0\.hrupdate's header of hilbertraum-release\.dsse\.json \(at byte 0\) is not of the form of P6's goldens \(record §4\.3, §10\.8\); the files this run wrote are removed$/)
+    },
+    testBudgetMs(60_000)
+  )
+
+  it.each<[string, (name: string, bytes: Buffer) => Buffer | null, RegExp]>([
+    [
+      'the checkout holds no golden-win32-only.hrupdate',
+      (name, bytes) => (name === 'golden-win32-only.hrupdate' ? null : bytes),
+      /^build-hrupdate: P6's golden .+golden-win32-only\.hrupdate cannot be read \(ENOENT\); nothing written$/
+    ],
+    [
+      'golden.hrupdate is cut short (one of its two end blocks gone)',
+      (name, bytes) => (name === 'golden.hrupdate' ? bytes.subarray(0, bytes.length - 512) : bytes),
+      /^build-hrupdate: P6's golden .+golden\.hrupdate does not read as an update file of record §4\.3 \(its end is not two zero blocks and then the end of the file\); nothing written$/
+    ],
+    [
+      'golden.hrupdate’s member 0 is named otherwise (its first header renamed in another letter case)',
+      (name, bytes) => (name === 'golden.hrupdate' ? editHeaders(bytes, (h, i) => void (i === 0 && h.write('Hilbertraum-Release.dsse.json', 0, 'latin1'))) : bytes),
+      /^build-hrupdate: P6's golden .+golden\.hrupdate does not read as an update file of record §4\.3 \(its member 0 is not hilbertraum-release\.dsse\.json\); nothing written$/
+    ],
+    [
+      'golden.hrupdate holds a padding byte that is not zero (after its last member, apply.cmd)',
+      (name, bytes) => {
+        if (name !== 'golden.hrupdate') return bytes
+        const changed = Buffer.from(bytes)
+        changed[changed.length - 1024 - 1] = 0x01
+        return changed
+      },
+      /^build-hrupdate: P6's golden .+golden\.hrupdate does not read as an update file of record §4\.3 \(the padding after apply\.cmd is not zero\); nothing written$/
+    ],
+    [
+      'a golden holds a header of another form than golden.hrupdate’s member 0 (one mtime changed)',
+      (name, bytes) => (name === 'golden-win32-only.hrupdate' ? editHeaders(bytes, (h, i) => void (i === 2 && h.write('00000000001\0', 136, 'latin1'))) : bytes),
+      /^build-hrupdate: P6's golden .+golden-win32-only\.hrupdate holds a header \(.+\) of another form than the member 0 header of .+golden\.hrupdate; nothing written$/
+    ]
+  ])('refuses before anything is written when %s', (_label, goldens, why) => {
+    buildRefused(buildScenario('goldens', { goldens }), why)
+  })
+
+  it.each<[string, Buffer | null, RegExp]>([
+    ['no keys.json', null, /^build-hrupdate: the checkout's keys\.json .+ cannot be read \(ENOENT\); nothing written$/],
+    ['an empty key set', Buffer.from(keysJsonText([])), /^build-hrupdate: the checkout's keys\.json .+ holds no key \(an empty key set\): the read-back verifies member 0 under it; nothing written$/],
+    [
+      'a keys.json that does not read (a byte-order mark)',
+      Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(keysJsonText(TEST_KEYS.map((k) => k.spki)))]),
+      /^build-hrupdate: the checkout's keys\.json .+ does not read \(not-json-object\); nothing written$/
+    ]
+  ])('refuses a checkout with %s before anything is written (the read-back verifies member 0 under the checkout’s keys.json)', (_label, keys, why) => {
+    buildRefused(buildScenario('keys', { keys }), why)
+  })
+})
+
+describeTools('build-hrupdate’s command line (T5.4)', () => {
+  it.each<[string, (s: BuildScenario) => string[]]>([
+    ['no flag', () => []],
+    ['no --out-dir', (s) => buildArgv(s).slice(0, -2)],
+    ['a flag twice', (s) => [...buildArgv(s), '--apply', s.apply]],
+    ['an unknown flag', (s) => [...buildArgv(s), '--force']],
+    ['a value after --mirror-only', (s) => [...buildArgv(s), '--mirror-only', 'yes']]
+  ])('answers %s with the usage line and exit 2, writing nothing', (_label, argv) => {
+    const s = buildScenario('usage')
+    const r = runBuilder(argv(s))
+    expect(r.status, r.raw).toBe(2)
+    expect(r.stderr).toEqual([expect.stringMatching(/^build-hrupdate: usage: node scripts\/release\/build-hrupdate\.mjs --envelope .+ --artifacts .+ --checkout .+ --apply .+ --out-dir .+ \[--mirror-only\]$/)])
+    expect(readdirSync(s.outDir)).toEqual([])
+  })
+})
+
+describeTools('the fixture apply scripts (tests/fixtures/release-tooling/apply/; P7’s launchers/apply/ replaces them; T5.4 ruling 6; record §5.5)', () => {
+  const fixture = (name: string): Buffer => readFileSync(join(FIXTURE_APPLY, name))
+
+  it('carry the name table of the payload’s whole install_as map in the form check-draft reads (record §5.5 "Name tables")', () => {
+    for (const script of ['apply.cmd', 'apply.sh']) {
+      const read = nameTables.nameTableOf(fixture(script).toString('latin1'), script)
+      expect(read.fault, script).toBeUndefined()
+      expect(read.table, script).toEqual(new Map(INSTALL_AS))
+    }
+  })
+
+  it('are ASCII only, apply.cmd in CR LF and apply.sh in LF, each saying in its first comment that it is a fixture P7 replaces', () => {
+    const cmd = fixture('apply.cmd').toString('latin1')
+    const sh = fixture('apply.sh').toString('latin1')
+    for (const [name, text] of [['apply.cmd', cmd], ['apply.sh', sh]]) expect(/^[\x20-\x7e\r\n]*$/.test(text), name).toBe(true)
+    expect(cmd.endsWith('\r\n')).toBe(true)
+    expect(cmd.replace(/\r\n/g, '')).not.toMatch(/[\r\n]/)
+    expect(sh.endsWith('\n')).toBe(true)
+    expect(sh).not.toContain('\r')
+    expect(cmd.split('\r\n').find((l) => /^(?:rem|REM|::)(?: |$)/.test(l))).toMatch(/fixture.*P7 replaces/)
+    expect(sh.split('\n').find((l) => l.startsWith('# '))).toMatch(/fixture.*P7 replaces/)
+  })
+
+  it.skipIf(process.platform !== 'win32')('apply.cmd does nothing and exits 0 under cmd.exe (Windows)', () => {
+    const dir = tempRoot('release-tooling-apply-cmd')
+    copyFileSync(join(FIXTURE_APPLY, 'apply.cmd'), join(dir, 'apply.cmd'))
+    // `.\` names the folder: cmd does not look in its current folder when NoDefaultCurrentDirectoryInExePath is set.
+    const r = spawnSync(process.env.ComSpec ?? 'cmd.exe', ['/d', '/c', '.\\apply.cmd', '1234'], { cwd: dir, encoding: 'utf8', windowsHide: true, timeout: hangBudgetMs(20_000) })
+    expect(r.status, `${r.stdout}${r.stderr}`).toBe(0)
+    expect(`${r.stdout}${r.stderr}`).toBe('')
+    expect(readdirSync(dir)).toEqual(['apply.cmd'])
+  })
+
+  it.skipIf(process.platform === 'win32')('apply.sh does nothing and exits 0 under sh (macOS, Linux)', () => {
+    const dir = tempRoot('release-tooling-apply-sh')
+    copyFileSync(join(FIXTURE_APPLY, 'apply.sh'), join(dir, 'apply.sh'))
+    const r = spawnSync('sh', ['apply.sh', '1234'], { cwd: dir, encoding: 'utf8', timeout: hangBudgetMs(20_000) })
+    expect(r.status, `${r.stdout}${r.stderr}`).toBe(0)
+    expect(`${r.stdout}${r.stderr}`).toBe('')
+    expect(readdirSync(dir)).toEqual(['apply.sh'])
+  })
+
+  it(
+    'a dry run’s chain over them: make-payload, a test key’s signature, build-hrupdate; each file’s staged apply script names the payload’s whole install_as map, as check-draft compares them (T5.8; record §5.5 "Name tables")',
+    async () => {
+      const ps = scenario('build-dry-chain')
+      const made = runTool({ ...ps, apply: FIXTURE_APPLY })
+      expect(made.status, made.stderr).toBe(0)
+      const payloadBytes = readFileSync(ps.out)
+      const payload = JSON.parse(payloadBytes.toString('utf8')) as { files: Array<{ name: string; install_as?: string }> }
+      const wanted = new Map(payload.files.flatMap((f) => (f.install_as === undefined ? [] : [[f.name, f.install_as] as const])))
+      expect(wanted).toEqual(new Map(INSTALL_AS))
+      const s = buildScenario('dry-chain', { payload: payloadBytes })
+      const run = runBuilder(buildArgv(s, { apply: FIXTURE_APPLY }))
+      expect(run.status, run.raw).toBe(0)
+      const inputs = duties.payloadInputsFor(payload, '1.0.0')
+      for (const [name, f] of Object.entries(UPDATE_FILES_1_2_0)) {
+        const input = inputs.find((i) => i.os === f.systems[0])
+        expect(input, name).toBeDefined()
+        if (input === undefined) continue
+        const read = await bundle.readUpdateFile(join(s.outDir, name), { keys: tagKeys(), input, fs: UPDATE_NODE_FS, cancelled: () => false })
+        expect(read.kind, `${name}: ${JSON.stringify(read)}`).toBe('checked')
+        if (read.kind !== 'checked') continue
+        try {
+          const staged = await stagedInto(read.file)
+          expect(staged.kind, name).toBe('staged')
+          const scripts = ['apply.cmd', 'apply.sh'].filter((script) => f.members.includes(script))
+          expect(scripts.length, name).toBeGreaterThan(0)
+          for (const script of scripts) {
+            const table = nameTables.nameTableOf(readFileSync(join(staged.filesDir, script), 'latin1'), script)
+            expect(table.fault, `${name}'s ${script}`).toBeUndefined()
+            expect(table.table, `${name}'s ${script}`).toEqual(wanted)
+          }
+        } finally {
+          await read.file.close()
+        }
+      }
+    },
+    testBudgetMs(60_000)
+  )
+})
