@@ -2062,6 +2062,19 @@ file, the program first, anything new goes into a new top-level field, the marke
   - **Linux:** the build keeps the documented floor, glibc 2.34. It is made in a container image pinned
     by digest, and the job checks the symbol versions. It keeps ggml's non-native x64 baseline (AVX2,
     FMA, F16C), so a processor without AVX2 cannot run it. OpenMP is off.
+  - **What a processor without AVX2 shows** (T5.14's smoke, read in the code at `37ba714c`): the
+    program dies of an illegal instruction, a signal exit that `classifyLoadFailure`
+    (`engine-load.ts`) does not classify. So the app shows only the generic failure ("Could not
+    transcribe that — try again.", or the import's "could not be transcribed"), and the AI Model
+    screen records no engine problem. A glibc older than 2.34 is classified and shows "cannot run".
+    Classifying the signal exit is a follow-up (P5's exit). _Was (T5.14 D3):_ "the app shows 'the
+    voice engine cannot run'".
+  - **Measured on Linux** (T5.14's smoke, WSL2 Ubuntu 24.04, the published archive): `fetch-runtime.sh`
+    and the app's installer write byte-equal markers; `ldd` names `libc`, `libm` and `ld-linux` only,
+    the highest symbol version GLIBC_2.34; a 9.1 s German WAV transcribes correctly through the
+    app's transcriber (RTF 0.50 with `ggml-small`, 6 threads, i7-8700) and through the dictation
+    handler, and every transient file is gone afterwards. The formats mp3, flac and ogg were not run
+    on the project's builds (the owner's walk).
   - **The copy on a drive:** a downloaded copy gets the ordinary install marker.
   - **As built** (T5.14; run 46290418885 of `voice-engines.yml` at `88ad4902`, 2026-11-29; its
     `voice-engines-pins.json` is an asset of `engines-1`):
