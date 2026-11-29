@@ -812,6 +812,33 @@ describe('one commercial gate — builder + fetch-runtime literals (#233, #234)'
     expect(verdicts[0]).toBeGreaterThan(guardAt)
   })
 
+  // T5.10 (W-33's envelope half; D12): both builders take the release envelope's path and hand it to the gate in its one
+  // call line. The .sh array always holds the three flags, so it is never empty under Bash 3.2's `set -u`; the .ps1
+  // splats an array that is empty without the flag. The executions are script-execution.test.ts's.
+  it('both builders document the release envelope in their help (T5.10)', () => {
+    const ps1 = repoText('scripts/build-commercial-drive.ps1')
+    const ps1Help = ps1.slice(0, ps1.indexOf('#>'))
+    expect(ps1Help).toMatch(/^\.PARAMETER ReleaseEnvelope\r?$/m)
+    expect(ps1Help).toMatch(/^ {2}\.\\scripts\\build-commercial-drive\.ps1 .* -ReleaseEnvelope \S+/m)
+    const shHelp = repoText('scripts/build-commercial-drive.sh')
+      .split(/\r?\n/)
+      .filter((l) => l.startsWith('#'))
+      .join('\n')
+    expect(shHelp).toContain('[--release-envelope <path>]')
+    expect(shHelp).toMatch(/^# {3}--release-envelope /m)
+  })
+
+  it('both builders hand the gate the release envelope in its one call line (T5.10)', () => {
+    const ps1 = codeLines('scripts/build-commercial-drive.ps1').map((l) => l.text.trim())
+    expect(ps1.filter((l) => l.includes('$gateTool --target'))).toEqual([expect.stringMatching(/ @envelopeArgs$/)])
+    expect(ps1).toContain('$envelopeArgs = @()')
+    expect(ps1).toContain("if ($ReleaseEnvelope) { $envelopeArgs = @('--release-envelope', $ReleaseEnvelope) }")
+    const sh = codeLines('scripts/build-commercial-drive.sh').map((l) => l.text.trim())
+    expect(sh.filter((l) => l.includes('node "$GATE_TOOL"'))).toEqual(['node "$GATE_TOOL" "${GATE_ARGS[@]}" || GATE_EXIT=$?'])
+    expect(sh).toContain('GATE_ARGS=(--target "$TARGET" --platforms "$PLATFORMS" --app-version "$APP_VERSION")')
+    expect(sh).toContain('[[ -n "$RELEASE_ENVELOPE" ]] && GATE_ARGS+=(--release-envelope "$RELEASE_ENVELOPE")')
+  })
+
   it('build-commercial-drive.ps1 passes -Commercial to every fetch-runtime run', () => {
     const code = codeLines('scripts/build-commercial-drive.ps1').map((l) => l.text)
     const runs = code.filter((l) => l.includes("Run 'fetch-runtime.ps1'")).length

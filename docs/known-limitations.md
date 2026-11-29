@@ -4882,7 +4882,8 @@ P4's reviews accepted as built:
   change that adds a key elsewhere in the code passes it, so the code review, the key proof and the key
   count are what catch that. It reads bytes and does not parse the code, so a quoted copy of the set in
   a comment or inside another string is not told apart from the real one. It passes a build that embeds
-  no key: refusing an empty set is the sell gate's and the pre-publish check's (P5, not built yet).
+  no key: refusing an empty set is the sell gate's and the pre-publish check's (both built in P5, T5.10
+  and T5.3).
 - **The repository rules have blind spots.** The row that keeps private keys out of
   `apps/desktop/tests/fixtures/` finds the PKCS#8 forms, a PEM private-key line and a JWK private key,
   but not a raw 32-byte seed (no text tells it from a public key or a hash), a key inside a base64

@@ -4,8 +4,9 @@
 // the rules it applies are release 1's own code, imported and never copied: envelope.ts (the DSSE reader, the key-set
 // parser, PAE), payload.ts (checkPayload, parseIssued and the payload's constants), version.ts (SemVer, the floors),
 // member-name.ts (the member-name rule), bundle-check.ts (readKeysFile), bundle.ts (the update file's reader and its
-// names), drive-release.ts (the root globs, `rootArtifactOf`, and the start files' names) and staging.ts (`logVersion`,
-// the 24-byte version token of update.log). Two more loads are separate, for the tools that need them: the build-date
+// names), drive-release.ts (the root globs, `rootArtifactOf`, and the start files' names), staging.ts (`logVersion`,
+// the 24-byte version token of update.log) and authenticode.ts (the RFC 3161 reader, which the sell gate shares; T5.10,
+// moved there from check-draft.mjs, CF-45's direction). Two more loads are separate, for the tools that need them: the build-date
 // step's own reading of a checkout (apps/desktop/build-date-plugin.ts, `commitDate`), and the engine pins'
 // validator (shared/runtime-sources.ts) with the `yaml` package, which only a tree with its node_modules installed has.
 //
@@ -43,7 +44,8 @@ const TRUST_CORE = Object.freeze({
   bundleCheck: `${UPDATES}/bundle-check.ts`,
   bundle: `${UPDATES}/bundle.ts`,
   driveRelease: `${UPDATES}/drive-release.ts`,
-  staging: `${UPDATES}/staging.ts`
+  staging: `${UPDATES}/staging.ts`,
+  authenticode: `${UPDATES}/authenticode.ts`
 })
 
 /** The build-date step (record §5.10): its reading of a checkout's release date, `commitDate`. */
@@ -88,7 +90,7 @@ async function importModules(tool, what, files) {
 
 /**
  * The trust core, loaded once per call: `{ envelope, payload, version, memberName, bundleCheck, bundle, driveRelease,
- * staging }`, each the module's namespace. Throws TrustCoreError (the tool's one line) for a Node without type
+ * staging, authenticode }`, each the module's namespace. Throws TrustCoreError (the tool's one line) for a Node without type
  * stripping or a module that does not load.
  */
 export async function loadTrustCore(tool) {

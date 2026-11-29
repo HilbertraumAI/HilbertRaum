@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { chmodSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { assertCommercialDrive, KIT_PLATFORM_SPECS } from '../../src/main/services/commercial-drive'
+import { assertCommercialDrive, KIT_PLATFORM_SPECS, type CommercialGateOptions } from '../../src/main/services/commercial-drive'
 import { buildPolicyJson, DRIVE_LAYOUT_DIRS } from '../../src/main/services/drive'
 import { writeRuntimeMarker } from '../../src/main/services/assets'
 import { rootArtifactOf } from '../../src/main/services/updates/drive-release'
@@ -12,6 +12,7 @@ import type { ModelManifest } from '../../src/shared/manifest'
 import { validManifest, writeDriveFile } from '../helpers/manifest-fixtures'
 import { canMakeUnreadable, makeUnreadable } from '../helpers/unreadable-dir'
 import { allowReading, denyReading } from '../helpers/binary-fixtures'
+import { makeKitRelease, writeKitRootFiles } from '../helpers/kit-release'
 import {
   KIT_PLATFORMS,
   validateRuntimeSources,
@@ -53,21 +54,30 @@ function writeRecord(root: string, text = JSON.stringify({ format: 1, app_versio
 }
 
 /**
- * Place one app artifact + one launcher per platform at the drive root, and the two files the Kit builder writes last
- * (T3.3b): the release record naming the apps' version and the support end in the builder's bytes.
+ * The release every Kit of this file is built from (T5.10, tests/helpers/kit-release.ts): its envelope signed by a key
+ * made here, over a payload listing the root files `provisionApp` writes (a timestamped PE stand-in as the Windows app),
+ * and the definitions the gate compares: a runtime-sources.yaml `provisionApp` writes, the DRIVE-NOTICES.md
+ * `provisionLicenseArtifacts` writes.
+ */
+const KIT_RELEASE = makeKitRelease({
+  version: APP_VERSION,
+  definitions: { runtimeSources: Buffer.from('llama_cpp:\n  version: b1\n'), driveNotices: Buffer.from('DRIVE-NOTICES.md text') }
+})
+
+/**
+ * Place one app artifact + one launcher per platform at the drive root, READ ME FIRST.txt and the drive's
+ * runtime-sources.yaml (the release's files, T5.10), and the two files the Kit builder writes last (T3.3b): the release
+ * record naming the apps' version and the support end in the builder's bytes.
  */
 function provisionApp(root: string, platforms: KitPlatform[] = ALL_PLATFORMS): void {
-  for (const p of platforms) {
-    writeFileSync(join(root, ARTIFACT[p]), 'app-bytes')
-    writeFileSync(join(root, LAUNCHER[p]), 'launcher')
-  }
+  writeKitRootFiles(root, KIT_RELEASE, platforms)
   writeRecord(root)
   writeFileSync(join(root, STAMP), KIT_STAMP)
 }
 
-/** The declared platform matrix the gate is asked to check against. */
-function kit(platforms: KitPlatform[] = ALL_PLATFORMS): { platforms: KitPlatform[]; appVersion: string } {
-  return { platforms, appVersion: APP_VERSION }
+/** The declared platform matrix the gate is asked to check against, and the release it is checked against (T5.10). */
+function kit(platforms: KitPlatform[] = ALL_PLATFORMS): CommercialGateOptions {
+  return { platforms, appVersion: APP_VERSION, ...KIT_RELEASE.gate }
 }
 
 /** How the gate's lines name the record helper (`<W>` of the T3.8 sheet): the target is the operator's own drive root. */
@@ -176,7 +186,12 @@ describe('assertCommercialDrive', () => {
       appArtifactsPresent: true,
       launchersPresent: true,
       releaseRecordCurrent: true, // T3.8
-      supportEndStamped: true // T3.8
+      supportEndStamped: true, // T3.8
+      releaseEnvelopeVerified: true, // T5.10
+      releaseFilesMatch: true, // T5.10
+      readMeFirstPresent: true, // T5.10
+      windowsAppTimestamped: true, // T5.10
+      kitDefinitionsMatch: true // T5.10 (D8)
     })
   })
 

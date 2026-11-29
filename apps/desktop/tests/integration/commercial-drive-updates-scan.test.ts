@@ -8,6 +8,7 @@ import { rootApps } from '../../src/main/services/updates/drive-release'
 import type { ModelManifest } from '../../src/shared/manifest'
 import type { KitPlatform } from '../../src/shared/runtime-sources'
 import { validManifest, writeDriveFile } from '../helpers/manifest-fixtures'
+import { makeKitRelease, writeKitRootFiles } from '../helpers/kit-release'
 
 // The root scans as built, against a drive that holds a staged update (app-update T6.2, Δ-80 row 7; F-18's root-glob
 // half; docs/app-updates.md §4.2 "the update file's own name", §4.4 "The root globs release 1 reads", §9.5 the sell
@@ -36,6 +37,15 @@ const NOT_AN_APP = (name: string): string =>
   `app artifact "${name}" is not a release artifact of any platform (expected HilbertRaum-<version>-portable.exe, ` +
   'HilbertRaum-<version>-mac-arm64.app.zip, HilbertRaum-<version>.AppImage)'
 
+/**
+ * The release the drive is built from (T5.10, tests/helpers/kit-release.ts): the envelope the gate verifies with a key
+ * made here, over a payload listing the root files `sellableDrive` writes, and the two definitions it compares.
+ */
+const RELEASE = makeKitRelease({
+  version: APP_VERSION,
+  definitions: { runtimeSources: Buffer.from('llama_cpp:\n  version: b1\n'), driveNotices: Buffer.from('DRIVE-NOTICES.md text') }
+})
+
 /** A drive the gate passes (commercial-drive.test.ts's "passes on a verified, commercial-posture drive"), and its weight. */
 function sellableDrive(): { root: string; chat: ModelManifest } {
   const root = mkdtempSync(join(tmpdir(), 'hilbertraum-commercial-updates-scan-'))
@@ -52,10 +62,8 @@ function sellableDrive(): { root: string; chat: ModelManifest } {
     license_review: { status: 'approved', reviewed_by: 'legal', reviewed_at: '2026-06-09', notes: '' },
     bundled_on_preconfigured_drive: true
   })
-  for (const p of ALL_PLATFORMS) {
-    writeFileSync(join(root, ARTIFACT[p]), 'app-bytes')
-    writeFileSync(join(root, LAUNCHER[p]), 'launcher')
-  }
+  // The apps and start files at the names above (ARTIFACT, LAUNCHER), READ ME FIRST.txt and the yaml: the release's bytes.
+  writeKitRootFiles(root, RELEASE, ALL_PLATFORMS)
   writeFileSync(join(root, 'config', 'drive-release.json'), JSON.stringify({ format: 1, app_version: APP_VERSION }))
   writeFileSync(join(root, 'config', 'kit-support.txt'), '2031-12\n')
   return { root, chat }
@@ -73,7 +81,8 @@ function stageUpdate(root: string): void {
   writeFileSync(join(dir, 'staged.json'), '{"format":1,"version":"1.1.0","files":[]}')
 }
 
-const gate = (root: string, chat: ModelManifest) => assertCommercialDrive(root, [chat], null, null, null, { platforms: ALL_PLATFORMS, appVersion: APP_VERSION })
+const gate = (root: string, chat: ModelManifest) =>
+  assertCommercialDrive(root, [chat], null, null, null, { platforms: ALL_PLATFORMS, appVersion: APP_VERSION, ...RELEASE.gate })
 
 describe('the root scans with a staged update on the drive (Δ-80 row 7; record §4.2, §4.4, §9.5)', () => {
   it('the sellable drive passes, and its root apps are the three root files', async () => {
@@ -122,15 +131,22 @@ describe('the root scans with a staged update on the drive (Δ-80 row 7; record 
 
   // T6.2 part 1b (CF-33; record §4.4 "Case"): each system's own start file decides, through rootArtifactOf, which the gate
   // calls. What changed: a Windows app name in another case was "not a release artifact of any platform" and left the
-  // Kit without its Windows app; it is the Windows app now, carrying the version as written.
+  // Kit without its Windows app; it is the Windows app now, carrying the version as written. T5.10 (D2, R4): the gate finds
+  // a root file's payload entry by its root name byte for byte, so the release's own bytes under that name are refused by
+  // name, while the app lines still count it as the win-x64 app. _Was:_ "passes the gate", over 'app-bytes'.
   it.each(['hilbertraum-0.1.59-portable.exe', 'HilbertRaum-0.1.59-PORTABLE.EXE'])(
-    'a Kit whose Windows app is named %s passes the gate: its start file starts it, so it is the win-x64 app',
+    'a Kit whose Windows app is named %s: its start file starts it, so it is the win-x64 app, and the gate refuses the name the release never wrote',
     async (name) => {
       const { root, chat } = sellableDrive()
       rmSync(join(root, ARTIFACT['win-x64']))
-      writeFileSync(join(root, name), 'app-bytes')
+      writeFileSync(join(root, name), RELEASE.files.apps['win-x64'])
       expect(rootApps(root).find((app) => app.system === 'win32')).toMatchObject({ name, version: APP_VERSION })
-      expect((await gate(root, chat)).problems).toEqual([])
+      const res = await gate(root, chat)
+      expect(res.problems).toEqual([
+        `win-x64: app artifact "${name}" is not named as the release names it (${ARTIFACT['win-x64']}) — rename it, then write the record again: ` +
+          'node --no-warnings scripts/lib/write-drive-release.mjs --target <drive root>'
+      ])
+      expect(res.checks.appArtifactsPresent).toBe(true)
     }
   )
 

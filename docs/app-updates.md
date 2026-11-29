@@ -431,8 +431,8 @@ order (§2.4).
   in this build; of the project's own builds only walk and dispatch builds before the ceremony can
   have one (a fork may ship one to turn updates off, §2.9), and no Kit is ever
   built with it: P5's sell-gate envelope check (T5.10, §9.5) and its pre-publish check (`check-draft`,
-  T5.3) are to refuse an empty set; neither is built yet, and nothing built in P4 refuses one (the
-  release guard passes an empty set that matches, below).
+  T5.3) refuse an empty set, each by name; nothing built in P4 refuses one (the release guard passes an
+  empty set that matches, below).
 - **The release guard** (W-3, as built by T4.3): its own step on each build leg of `release.yml`
   (`build-win`, `build-mac`, `build-linux`), on a tag push and on a `workflow_dispatch` run alike, runs
   the packed row of `tests/unit/updates-bundle-check.test.ts` (through `npx --no-install`, so a vitest
@@ -468,7 +468,7 @@ scratch copy's (CF-46).
 | The file readers | the release tools, the release guard and the walk read `keys.json` as a file: one that starts with a byte-order mark, is no JSON or whose top level is no object is refused loudly, never read as an empty set (the app's own bundler import drops a leading mark silently, so only these readers can see one). As built the release guard reads it with §2.3's reader (`readKeysFile` in `updates/bundle-check.ts`, through `readJsonObject`: rows "Text" and "JSON", own keys only), and so does the repository row over the committed file ("Test keys" below); the release tools (P5) and the walk, not built yet, are to call the same function. So when `key_set` stands twice, the last one counts (T4.5 m-9). _Was:_ "As built they read it with §2.3's reader" (T4.D review m-5) | T4.0 | — (the tools' and the guard's) |
 | One parser | the `key_set` string is read by one pure function in a module the release tools load (never `keys.ts`, Δ-75 row 4); `keys.ts`, `bundle-check.ts`, the tools and the walk use it | Δ-75 rows 4, 9 | — |
 | The embedded form | the `key_set` string as it stands in `keys.json`: every one of its characters needs no escape in a JavaScript string in any quote style, so a minifier keeps it as it is, and an empty set is still the marker. As built the bundler's JSON import writes it as one plain string literal, opened and closed by the same quote (T4.3's build: `const key_set = "…";` in the main bundle), the one form the guard passes. The bundler's other output form for a JSON import, `JSON.parse("…")`, puts escaped quotes around the value and fails the guard loudly (`marker-not-quoted`); Vite 6 writes it only for a JSON text longer than 10,000 characters, and a `keys.json` of 16 keys is about 1,000. `keys.ts` reads the set once; the start-up line `Update keys` (`main/index.ts`: the key count and whether the set read, never a key or an id) is the use that keeps it in the main bundle. No source file in the main bundle spells the marker with its colon or builds it: the parser compares the part before the first `:` with `hilbertraum-key-set-1`. A helper that joins the marker and `:` could be folded by a minifier into a second copy of the marker (the guard's `marker-repeated` catches one), and so would a second bundle under `out/main` that imports `keys.ts`: a worker that verifies off the main thread (P6, CF-47) receives the key set as data. _Was:_ "so the bundler's JSON import (either of its output forms) and a minifier keep it as it is" (T4.3 re-check N-2) | T4.0; Δ-75 rows 5, 22; T4.3 fix round 1 | — (each build's own) |
-| The release guard's reading | as built, `checkBundleKeys` in `updates/bundle-check.ts` (T4.3, its fix round `602677c4`; main never imports it): over every file under `out/main` in the packed `app.asar`, chunks and any `.map` file included (never all of `out/`: P5's gate tool is to bundle its own copy of `keys.json` under `out/tools`, T5.10, CF-48), and the bytes of the `keys.json` of the tree the build was made from. It is a byte search, not a parse: the marker is ASCII, no byte of a multibyte UTF-8 character is below 0x80, and nothing is decoded. Its checks, in this order, the first failure deciding, each with its reason: (1) `keys.json` reads as "The file readers" read it, else `committed-unreadable` (with the parser's fault), whatever the bundle holds; (2) the marker with its colon, taken from `keys.json`'s own value, is found exactly once in all those files together, else `marker-not-found` (never) or `marker-repeated` (more than once, two in one file included; a `.map` holding the source text makes two); (3) that occurrence is in a file whose name ends `.js`, `.mjs` or `.cjs` in any letter case, else `marker-not-in-code` (a source map, a JSON file or any other file that is not code); (4) the byte directly before the marker is a quote (`"`, `'` or a backtick) and the byte directly after the value is the same quote, else `marker-not-quoted`, the value being the longest run of `A`–`Z`, `a`–`z`, `0`–`9`, `+`, `/`, `=` and `,` that follows the marker (so the string the app reads is exactly the run compared, and no escape, line continuation or other character carries it on; T4.3 review R-1); (5) the marker and that run read through the one parser, else `embedded-unreadable` (a weak key fails here); (6) the run equals `key_set`'s value after the marker byte for byte, so in order too, two empty sets included, else `keys-differ` (with both lists of ids; no key bytes). It passes with the committed key count. Refusing an empty set is left to P5's sell-gate envelope check (T5.10, W-33) and `check-draft` (T5.3), neither built yet. **Its bounded claim** (owner 2026-11-26, Δ-77): it proves that the key-set literal in the built main bundle equals `keys.json`, not what the code makes of that literal: a build whose source was changed to build or extend the set from it passes, and catching such a change is the code review's and the key proof's (the key count, §2.8). It compares and does not judge, so a passing bundle may embed no key: an empty committed set passes, and a quoted literal inside a comment or inside another string is not told apart from one in code, so a bundle that holds the set only there passes while its app embeds no key (fail closed: every file then answers `UPD-NOT-AVAILABLE`). What it catches: a stale build, a wrong or second `keys.json`, a bundler or minifier change, an altered literal. _Was:_ "the marker with its colon found exactly once … It passes when that value equals `key_set`'s value …" without the code-file and quote checks (T4.3 fix round 1; T4.5 m-1) | W-3; Δ-75 rows 5, 9; T4.3 review R-1, R-4, re-check N-1–N-3; Δ-77 | — (replaceable: T4.3; T6.4a adds the build date) |
+| The release guard's reading | as built, `checkBundleKeys` in `updates/bundle-check.ts` (T4.3, its fix round `602677c4`; main never imports it): over every file under `out/main` in the packed `app.asar`, chunks and any `.map` file included (never all of `out/`: P5's gate tool bundles its own copy of `keys.json` under `out/tools`, T5.10, CF-48), and the bytes of the `keys.json` of the tree the build was made from. It is a byte search, not a parse: the marker is ASCII, no byte of a multibyte UTF-8 character is below 0x80, and nothing is decoded. Its checks, in this order, the first failure deciding, each with its reason: (1) `keys.json` reads as "The file readers" read it, else `committed-unreadable` (with the parser's fault), whatever the bundle holds; (2) the marker with its colon, taken from `keys.json`'s own value, is found exactly once in all those files together, else `marker-not-found` (never) or `marker-repeated` (more than once, two in one file included; a `.map` holding the source text makes two); (3) that occurrence is in a file whose name ends `.js`, `.mjs` or `.cjs` in any letter case, else `marker-not-in-code` (a source map, a JSON file or any other file that is not code); (4) the byte directly before the marker is a quote (`"`, `'` or a backtick) and the byte directly after the value is the same quote, else `marker-not-quoted`, the value being the longest run of `A`–`Z`, `a`–`z`, `0`–`9`, `+`, `/`, `=` and `,` that follows the marker (so the string the app reads is exactly the run compared, and no escape, line continuation or other character carries it on; T4.3 review R-1); (5) the marker and that run read through the one parser, else `embedded-unreadable` (a weak key fails here); (6) the run equals `key_set`'s value after the marker byte for byte, so in order too, two empty sets included, else `keys-differ` (with both lists of ids; no key bytes). It passes with the committed key count. Refusing an empty set is left to P5's sell-gate envelope check (T5.10, W-33) and `check-draft` (T5.3), both of which refuse one by name. **Its bounded claim** (owner 2026-11-26, Δ-77): it proves that the key-set literal in the built main bundle equals `keys.json`, not what the code makes of that literal: a build whose source was changed to build or extend the set from it passes, and catching such a change is the code review's and the key proof's (the key count, §2.8). It compares and does not judge, so a passing bundle may embed no key: an empty committed set passes, and a quoted literal inside a comment or inside another string is not told apart from one in code, so a bundle that holds the set only there passes while its app embeds no key (fail closed: every file then answers `UPD-NOT-AVAILABLE`). What it catches: a stale build, a wrong or second `keys.json`, a bundler or minifier change, an altered literal. _Was:_ "the marker with its colon found exactly once … It passes when that value equals `key_set`'s value …" without the code-file and quote checks (T4.3 fix round 1; T4.5 m-1) | W-3; Δ-75 rows 5, 9; T4.3 review R-1, R-4, re-check N-1–N-3; Δ-77 | — (replaceable: T4.3; T6.4a adds the build date) |
 | Test keys | a test or vector key pair is made at run time and only its public half is written, never into the committed `keys.json` (the walk writes its own into a scratch copy, §10.4). Two rows of `repo-hygiene.test.ts` hold it (T4.1, widened by the security fixes `8da2d9e0`): no file under `tests/fixtures/` holds a private key in the forms §10.7 "No private key" names; and no key of the committed `keys.json`, read as "The file readers" read it, is one of RFC 8032 §7.1's five test keys (the RFC prints their private halves) or a public key that a committed vector names (in a `keys` list, a `keySet` string or a `keysJson` text, anywhere under `tests/fixtures/updates/vectors/`), compared by id (T4.5 security review M-1). Neither row catches a test key that no committed file names (one a test makes at run time, the walk's one-time key): the key proof and the owner's key count keep those out (§2.8) | C8; T4.5 security review M-1, L-1 | — |
 
 ### 2.8 The key proof before release 1 is published
@@ -4274,6 +4274,89 @@ gate, which both builders call, also:
 - from P8 on: the manifests and pins match the app version, and a pin folder (§6.6) is checked like the
   live one.
 
+**The envelope half's design** (T5.10's blast-radius sheet, the orchestrator's decisions, 2026-11-29;
+built in P5, "As built in P5" follows it then):
+- **The envelope** is read by the gate from the path the builder passes (`--release-envelope`), a regular
+  file within the envelope's size cap, and verified by the app's own reader (`verifyEnvelope` with the
+  embedded key set's keys; any one key suffices). An empty embedded set refuses every drive by name ("no
+  release keys yet: the key ceremony comes first"), so a gate tool built before the ceremony sells
+  nothing, and a fork's gate sells only what the fork's own keys signed. Its payload must be a stable
+  release of the Kit's version (`format`, `product`, `kind`, `channel` as the app reads them; `version`
+  equal to the version the builder passes, byte for byte; `files[]` through the app's own list reader).
+  Not compared at sale: `requires`, `min_upgrade_from`, `issued` and the engine fields (what older Kits
+  make of the release is the draft check's, §9.3). The tool's summary names the embedded keys (their
+  count and each key id's first 8 hex digits), so the operator sees which set judged.
+- **How a root file finds its payload entry: by its root name, byte for byte** (the entry's `install_as`
+  when it is a string, else its `name`), compared with the names the root listing gives and never joined
+  into a path, never folded. A Windows app in another letter case is refused by name, and a start file or
+  `READ ME FIRST.txt` in another case is no file of that name on every file system (before, the answer
+  depended on the build host's file system).
+- **The root set:** the one app and the start file of every declared platform and `READ ME FIRST.txt`
+  must be present, regular files (a link at the name is refused), and match their payload entry's
+  sha256; a start file of a platform the Kit does not declare must match when present and is never
+  required; a declared platform for which the payload lists no app is refused. A root file the payload
+  does not list gets no new line (the `HilbertRaum-*` and `.app` rules above keep theirs; other root files
+  were never policed: a limit). A platform whose app lines already failed gets no hash line.
+- **The timestamp:** the Windows app must carry an Authenticode signature whose every signer carries an
+  RFC 3161 token as the draft check reads one (§9.3: the token's imprint is that signature's hash, signed
+  by the certificate the token carries, with the time-stamping purpose, `genTime` inside its validity). An
+  unsigned app is refused, so no Kit is sellable before the code-signing certificate (O6) exists. Not
+  checked here either: the authority, its chain and revocation, the code-signing certificate and the
+  file's Authenticode digest; the payload hash is what binds the file. The zip and the AppImage carry no
+  such signature and are bound by their hash alone. One reader serves both tools.
+- **The definitions:** the drive's `model-manifests/runtime-sources.yaml` and `DRIVE-NOTICES.md` must
+  equal, byte for byte, the copies the gate tool carries from the checkout it was built from (PA-227),
+  which the builders' rule above makes the release tag's.
+- **A root link** whose name starts `hilbertraum-` or ends `.app`, in any letter case, is refused (CF-42:
+  the macOS and Linux start files would follow it).
+- The builders take the envelope's path (`-ReleaseEnvelope` / `--release-envelope`) and run without it
+  (a rehearsal reaches the gate), but the gate refuses the verdict; there is no native pre-flight for it.
+
+**As built in P5** (T5.10, W-33's envelope half: `commercial-drive.ts`, the tool `assert-commercial-drive.ts`, the
+reader `updates/authenticode.ts`, both builders; replaceable tooling, nothing here is frozen). The design above holds as
+written. The gate's `checks` gain `releaseEnvelopeVerified`, `releaseFilesMatch`, `readMeFirstPresent`,
+`windowsAppTimestamped` and `kitDefinitionsMatch` (24 in all), and its `ok` now also needs every check true, so a
+check that fails with no line of its own still fails the drive. As built:
+- The gate takes three options: `releaseEnvelope` (the path), `releaseKeys` (a key set in keys.ts's shape; the tool
+  hands it `embeddedKeySet`; absent counts as empty) and `kitDefinitions` (the two copies; absent counts as none). The
+  envelope check gives one line, the first cause deciding: the key set (empty, or not reading), the path (not given),
+  the file (its errno, `not-a-file`, `too-large`), the signature (`UPD-UNKNOWN-SIGNER`, whose way out is the builders
+  of the release's own tag; `UPD-NOT-GENUINE`; `UPD-FILE-DAMAGED`; any other code in one form), the payload's
+  `format`, `product`, `kind`, `channel`, `version` and `files[]` (two root names that are one name after the A-Z fold
+  included), then a version other than the Kit's.
+- The release files are read only over a verified envelope and a declared matrix: each declared platform's app entry
+  is the payload entry that `rootArtifactOf` gives that system and the payload's version; the drive's app must carry
+  that root name byte for byte and its sha256 (a size that differs is a mismatch without a read). A start file of a
+  declared platform, one of an undeclared platform that is there, and `READ ME FIRST.txt` are looked up by name in
+  the root listing; a name found only in another letter case (a file system that folds case), a link and an unlisted
+  entry each have their own line. A platform whose app or start-file line already failed gets no line here.
+- `READ ME FIRST.txt` must be present and non-empty, as the start files are (its own line, independent of the
+  envelope).
+- The timestamp reader is T5.3's, moved unchanged into `updates/authenticode.ts` (node:crypto only, stripping-safe);
+  `check-draft.mjs` loads it through `trust-core.mjs` (`core.authenticode`), the gate imports it; main's bundle does
+  not. The Windows app is read once for its hash and its timestamps, whether or not the envelope verified.
+- The tool carries keys.json (through keys.ts) and the two definitions from its checkout, both taken in when it is
+  built (the definitions as the files' text, through Vite's `import.meta.glob` with `?raw`); nothing reads the
+  repository at run time. Its summary names the key set (`release keys: none embedded …` or `<n> embedded (<the
+  first 8 hex digits of each id>)`). `--release-envelope` with no value, or given twice, is a usage error (exit 2).
+  Of the update modules its bundle takes keys.ts, keys.json, envelope.ts, payload.ts, member-name.ts,
+  authenticode.ts, drive-release.ts, kit-support.ts and version.ts only (a source-graph row holds the list).
+- The builders check, before step 1 and in every mode, that a given envelope file exists (exit 1); the `.ps1` makes a
+  relative path absolute, the `.sh` passes it as given; each hands it to the gate in its one call line.
+
+The problems are listed in this order: posture, the Kit key, weights, reviews, user data, notices, engines, source
+bundle, OCR, skills, platform matrix, apps (a root link named like an app among them), start files, READ ME
+FIRST.txt, definitions, record, support end, envelope, release files (the apps, the start files, the read-me),
+timestamp. Limits as built: a root file the payload does not list has no line (other root files were never policed;
+an `apply.cmd` or `apply.sh` at the root included), nor does a start file of an undeclared platform present only in
+another letter case; a junction of a form Node reads as a plain folder (a volume GUID path) is a folder to the root-link
+rule; a definition file that is no valid UTF-8 can never match (the tool carries it as text); the definitions and the
+keys are the checkout's the tool was built from, which the builders' rule makes the release tag's (the summary names
+the keys, not the definitions); the gate reads each file once, so a change made after it ran is not seen; the
+Windows app is held in memory twice while its timestamps are read; the run time with three app hashes is not measured
+(P11c's Kit ritual times it, D17). The rows that only CI runs: a link at the envelope's or a start file's name where
+Windows refuses this account a symbolic link, and the builder rows of the `.sh` leg (Bash 3.2 on `macos-15`).
+
 **As built in P3** (T3.8, the M1 half of W-33, `commercial-drive.ts`; replaceable tooling, nothing here
 is frozen). Reviewed (T3.8 review 1, class A: sound with limits, no blocker, no major); its fix round 1
 added the refusals of a record holding `highest_version_seen`, an empty folder inside `updates/` and a
@@ -4296,7 +4379,8 @@ gain `kitUpdatesKey`, `releaseRecordCurrent` and `supportEndStamped` (19 in all)
   version each get one line that names the way out: write the record again with
   `node --no-warnings scripts/lib/write-drive-release.mjs`, then check again, since `-VerifyOnly` writes
   nothing (a folder or link at the name is deleted first). A record without an app version over no
-  versioned app at the root (apps not copied yet, or named in another case) says to fix the apps first,
+  versioned app at the root (apps not copied yet, or the macOS and Linux apps named in another case; since P6 a
+  Windows app in another case is the Windows app, CF-33, and P5's release files refuse its name) says to fix the apps first,
   since writing it again would give the same record (review m-3). A record that holds
   `highest_version_seen`, in any form, is refused too: a Kit has seen no version, and the helper keeps
   every field it does not own, so the line says to delete the record, then write it again (review m-1: a
@@ -4320,7 +4404,8 @@ gain `kitUpdatesKey`, `releaseRecordCurrent` and `supportEndStamped` (19 in all)
   `*.app` folder, a hidden one included (owner, 2026-11-26: a Kit ships the macOS app as its zip; this
   reverses #233's earlier acceptance, since a folder carries no version the record could name), a name
   whose version segment is no version, any other root file named `hilbertraum-*` in any case (the
-  Windows start file matches without case; the classifier itself stays case-exact until P6, CF-33), and
+  Windows start file matches without case, and since P6 the classifier reads a Windows name so too, CF-33, §4.4; P5's
+  release files then refuse a name the release did not write), and
   a root app with no write bit (`mode & 0o222`; on Windows the read-only attribute);
 - and both `prepare-drive` twins refuse a root app (the three root globs, any case) with no write bit
   before they write anything, in a dry run too: one line per app, exit 1 (W-33, T1.11 P3-3).
@@ -4330,7 +4415,8 @@ app and engine lines) prints each control, format or separator character as `\u{
 crafted name cannot drive the builder's console.
 
 The problems are listed in this order: posture, the Kit key, weights, reviews, user data, notices,
-engines, source bundle, OCR, skills, platform matrix, apps, start files, record, support end. The `.ps1`
+engines, source bundle, OCR, skills, platform matrix, apps, start files, record, support end (P5's lines join
+this order, above). The `.ps1`
 builder hands the gate its own target (`$NodeTarget`, one trim rule); neither builder adds a native
 pre-flight line of its own for the record, the stamp, the Kit key, the cap or the engine walk, and their
 user-data pre-flight passes an empty folder inside `updates/`, which only the gate refuses.

@@ -807,21 +807,32 @@ final check: THE canonical gate — node apps/desktop/out/tools/assert-commercia
              + config/drive-release.json naming the version the root's apps carry, and no
                highest_version_seen (T3.8)
              + config/kit-support.txt in the builder's bytes (T3.8)
+             + the release's signed envelope (-ReleaseEnvelope / --release-envelope) verifying under the key
+               set the gate tool embeds (none before the key ceremony), and every root app, start file and
+               READ ME FIRST.txt the signed release's file, by name and SHA-256 (T5.10)
+             + the Windows app's every signature RFC 3161 timestamped, and the drive's runtime-sources.yaml
+               and DRIVE-NOTICES.md byte for byte the copies the gate tool was built with (T5.10)
 ```
 
 ```powershell
-# Windows (supply the pre-built, signed artifact(s); or -SkipPackage to assemble + sign yourself — NOT SELLABLE until the apps are on the drive)
-.\scripts\build-commercial-drive.ps1 -Target E:\ -AcceptLicense -SupportEnd 2031-12 -Platforms win-x64 -AppArtifact .\apps\desktop\release\HilbertRaum-0.1.0-portable.exe
+# Windows (the signed apps and hilbertraum-release.dsse.json downloaded from the published release, here into
+# .\release-assets; or -SkipPackage to assemble + sign yourself — NOT SELLABLE until the apps are on the drive)
+.\scripts\build-commercial-drive.ps1 -Target E:\ -AcceptLicense -SupportEnd 2031-12 -Platforms win-x64 -AppArtifact .\release-assets\HilbertRaum-0.1.0-portable.exe -ReleaseEnvelope .\release-assets\hilbertraum-release.dsse.json
 .\scripts\build-commercial-drive.ps1 -Target E:\ -AcceptLicense -SupportEnd 2031-12 -DryRun   # print the plan; the gate still runs and prints its verdict
-.\scripts\build-commercial-drive.ps1 -Target E:\ -VerifyOnly                    # only the gate, against the drive as it is; writes nothing
-.\scripts\build-commercial-drive.ps1 -Target E:\ -AcceptLicense -SupportEnd 2031-12 -KiwixSourceDir D:\kiwix-source-archive -AppArtifact .\apps\desktop\release\HilbertRaum-0.1.0-portable.exe -Platforms win-x64
+.\scripts\build-commercial-drive.ps1 -Target E:\ -VerifyOnly -ReleaseEnvelope .\release-assets\hilbertraum-release.dsse.json   # only the gate, against the drive as it is; writes nothing
+.\scripts\build-commercial-drive.ps1 -Target E:\ -AcceptLicense -SupportEnd 2031-12 -KiwixSourceDir D:\kiwix-source-archive -AppArtifact .\release-assets\HilbertRaum-0.1.0-portable.exe -ReleaseEnvelope .\release-assets\hilbertraum-release.dsse.json -Platforms win-x64
 ```
 ```bash
 # macOS / Linux (--app-artifact repeats, one per platform in --platforms)
 scripts/build-commercial-drive.sh --target /Volumes/HILBERTRAUM --accept-license --support-end 2031-12 --platforms mac-arm64,linux-x64 \
-    --app-artifact ./apps/desktop/release/HilbertRaum-0.1.0-mac-arm64.app.zip --app-artifact ./apps/desktop/release/HilbertRaum-0.1.0.AppImage \
-    --kiwix-source-dir ~/kiwix-source-archive
+    --app-artifact ./release-assets/HilbertRaum-0.1.0-mac-arm64.app.zip --app-artifact ./release-assets/HilbertRaum-0.1.0.AppImage \
+    --release-envelope ./release-assets/hilbertraum-release.dsse.json --kiwix-source-dir ~/kiwix-source-archive
 ```
+Since T5.10 a Kit is built only from the release's own files: the gate refuses an app that is not the
+signed release's (a local or walk build) and checks the drive's definitions against the copies its tool
+was built with, so the tool is built (`npm run build`) in a checkout of the release tag; no drive is
+SELLABLE before the key ceremony, nor with an unsigned Windows app ([`app-updates.md`](app-updates.md)
+§9.5).
 
 **The support end and the release record (app-update W-17, W-20; [`app-updates.md`](app-updates.md)
 §8.4, §8.5).** `-SupportEnd`/`--support-end <YYYY-MM>` is the month this Kit's support period ends.
@@ -855,7 +866,7 @@ signed apps onto the drive yourself, write the record again before the final che
 
 ```powershell
 node --no-warnings scripts/lib/write-drive-release.mjs --target E:\
-.\scripts\build-commercial-drive.ps1 -Target E:\ -VerifyOnly
+.\scripts\build-commercial-drive.ps1 -Target E:\ -VerifyOnly -ReleaseEnvelope .\release-assets\hilbertraum-release.dsse.json
 ```
 
 or run the whole builder again with `-AppArtifact` (and the same `-SupportEnd`), which copies the apps
@@ -951,8 +962,9 @@ also reads what release 1 reads on every Kit, each refusal one line with its way
   control, format or separator character as `\u{…}`, so a crafted name cannot drive the console.
 
 The problems come in a fixed order: the policy (the Kit key after the posture), weights and reviews,
-user data, notices, the engines, the source bundle, OCR and skills, the apps and start files, then the
-record and the support end. None of these checks has a line in the builders' native pre-flight: the
+user data, notices, the engines, the source bundle, OCR and skills, the apps and start files,
+`READ ME FIRST.txt` and the definitions, then the record and the support end, and last the release
+envelope, the release files and the Windows app's timestamp (T5.10). None of these checks has a line in the builders' native pre-flight: the
 canonical gate in the same final step is their only check (the `.ps1` builder hands it the target
 with the same trim rule as the pre-flight). Two things it does not check: the record's `files[]`
 list is not compared with the files now on the drive, and an ACL that denies writing a root app is
@@ -977,9 +989,10 @@ canonical gate is `assertCommercialDrive(...)`, and since PR #271 both scripts *
 built `apps/desktop/out/tools/assert-commercial-drive.mjs`; `npm run build` produces it, `node` runs it):
 `SELLABLE` is printed only from its verdict, the scripts' own native checks are a pre-flight, not a
 second gate. (#1028: their marker pre-flight reads only the version and backend, loosely, and can pass a
-marker that is cut short or damaged; the canonical gate refuses it and is the authority.) Run by hand, the tool takes `--target <root> --platforms <list> --app-version <v> [--json]`
-and exits 0 (sellable, or `--help`), 1 (not sellable) or 2 (a usage error, an unknown platform
-included); `--json` prints the verdict as one `{ ok, problems, checks }` line on stdout and sends any
+marker that is cut short or damaged; the canonical gate refuses it and is the authority.) Run by hand, the tool takes `--target <root> --platforms <list> --app-version <v> [--release-envelope <path>] [--json]`
+and exits 0 (sellable, or `--help`), 1 (not sellable) or 2 (a usage error, an unknown platform and a
+`--release-envelope` without a value or given twice included); its summary names the key set it
+embeds (`release keys: …`); `--json` prints the verdict as one `{ ok, problems, checks }` line on stdout and sends any
 log line to stderr (#767). **"Every
 weight VERIFIED" spans every shipped runtime family (2026-07-01):** the verifier + `verify-models.{ps1,sh}`
 gate on the canonical `(runtime → format)` support table (`models.ts` `SUPPORTED_RUNTIME_FORMATS`), so the
@@ -1408,7 +1421,7 @@ or inside another string is not told apart from one in code; [`security-model.md
 through the app's one key-set parser, and that value equals the checkout's `keys.json` set byte for
 byte (in order too). An empty set on both sides passes, so a dispatch or walk build made before the
 owner's key ceremony is fine here; refusing an empty set is the sell gate's and the pre-publish
-check's (P5, not built yet). A failure names its reason: `committed-unreadable`, `marker-not-found`,
+check's (both built in P5: T5.10, T5.3). A failure names its reason: `committed-unreadable`, `marker-not-found`,
 `marker-repeated`, `marker-not-in-code`, `marker-not-quoted`, `embedded-unreadable` or `keys-differ`
 (with both lists of key ids). The row fails when the named archive is missing, so it cannot skip on a
 build leg; on a `ci.yml` leg, where no variable is set, it is the file's one skipped row. The check

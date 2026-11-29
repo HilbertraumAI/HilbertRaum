@@ -17,7 +17,12 @@
 #      updates key in policy.json, a release record naming the apps' version, the support
 #      end in the builder's bytes, every engine file recorded in its marker, the macOS
 #      app as its zip and no read-only app; it refuses a drive that was started
-#      (anything in updates/).
+#      (anything in updates/). Since T5.10 it verifies the release's signed envelope
+#      (--release-envelope) with the key set the gate tool embeds, and requires every root
+#      app, start file and the read-me to be the signed release's file (named as the
+#      release names it, its SHA-256 the payload's), the Windows app to carry an RFC
+#      3161 timestamp, and the drive's runtime-sources.yaml and DRIVE-NOTICES.md to be the
+#      gate tool's copies: so build the tool (npm run build) in a checkout of the release tag.
 #
 # Between steps 6 and 7 an un-numbered block writes the build's last two files: the Kit's support end,
 # config/kit-support.txt (from --support-end, written once per Kit), then the drive's release record,
@@ -38,8 +43,14 @@
 #
 # Usage:
 #   scripts/build-commercial-drive.sh --target /Volumes/HILBERTRAUM --accept-license --support-end 2031-12 \
-#       [--app-artifact ./release/HilbertRaum-0.1.0.AppImage]... [--platforms win-x64,mac-arm64,linux-x64] \
-#       [--kiwix-source-dir <archive dir>] [--skip-package] [--verify-only] [--dry-run]
+#       [--app-artifact ./release/HilbertRaum-0.1.0.AppImage]... [--release-envelope <path>] \
+#       [--platforms win-x64,mac-arm64,linux-x64] [--kiwix-source-dir <archive dir>] [--skip-package] \
+#       [--verify-only] [--dry-run]
+#   --release-envelope  the release's signed envelope, hilbertraum-release.dsse.json, downloaded with
+#                       the release's assets: the final gate verifies it with the key set its tool
+#                       embeds; without it the drive is NOT SELLABLE, by name, though every other step
+#                       runs. When given, the file must exist: checked before step 1, --verify-only and
+#                       --dry-run included
 #   --support-end       the month this Kit's support period ends, YYYY-MM: written once into
 #                       config/kit-support.txt (W-17). Required on every run but --verify-only, a
 #                       --dry-run included; not before this computer's current month; echoed in words
@@ -65,6 +76,7 @@ APP_ARTIFACTS=()
 PLATFORMS="win-x64,mac-arm64,linux-x64"
 KIWIX_SOURCE_DIR=""
 SUPPORT_END=""
+RELEASE_ENVELOPE=""
 SKIP_PACKAGE=0
 VERIFY_ONLY=0
 DRY_RUN=0
@@ -82,6 +94,8 @@ while [[ $# -gt 0 ]]; do
     --kiwix-source-dir=*) KIWIX_SOURCE_DIR="${1#*=}"; shift ;;
     --support-end) SUPPORT_END="${2:-}"; shift 2 ;;
     --support-end=*) SUPPORT_END="${1#*=}"; shift ;;
+    --release-envelope) RELEASE_ENVELOPE="${2:-}"; shift 2 ;;
+    --release-envelope=*) RELEASE_ENVELOPE="${1#*=}"; shift ;;
     --skip-package) SKIP_PACKAGE=1; shift ;;
     --verify-only) VERIFY_ONLY=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
@@ -149,6 +163,14 @@ if [[ ${#APP_ARTIFACTS[@]} -gt 0 && $VERIFY_ONLY -eq 0 ]]; then
     echo "  Delete it first (a drive must carry exactly one app build), then re-run." >&2
     exit 1
   fi
+fi
+# The release's signed envelope (T5.10, W-33): not needed to run (a rehearsal reaches the gate, which refuses the verdict
+# without it), but when given it must exist, checked here before step 1 in every mode, as the artifacts are. It is
+# handed to the gate as given, as the target is (the gate resolves a relative path from this folder); no native
+# pre-flight of its own: the gate is the authority.
+if [[ -n "$RELEASE_ENVELOPE" && ! -f "$RELEASE_ENVELOPE" ]]; then
+  echo "--release-envelope file not found: $RELEASE_ENVELOPE" >&2
+  exit 1
 fi
 
 step() { echo; echo "[$1] $2"; }
@@ -643,7 +665,11 @@ elif ! command -v node >/dev/null 2>&1; then
 else
   echo "  Canonical gate:"
   GATE_EXIT=0
-  node "$GATE_TOOL" --target "$TARGET" --platforms "$PLATFORMS" --app-version "$APP_VERSION" || GATE_EXIT=$?
+  # T5.10: the release envelope, when given. The array always holds the three flags, so it is never empty (Bash 3.2
+  # under set -u refuses an empty one).
+  GATE_ARGS=(--target "$TARGET" --platforms "$PLATFORMS" --app-version "$APP_VERSION")
+  [[ -n "$RELEASE_ENVELOPE" ]] && GATE_ARGS+=(--release-envelope "$RELEASE_ENVELOPE")
+  node "$GATE_TOOL" "${GATE_ARGS[@]}" || GATE_EXIT=$?
   [[ $GATE_EXIT -ne 0 ]] && PROBLEMS+=("canonical gate: not sellable (exit $GATE_EXIT, see above)")
 fi
 if [[ ${#PROBLEMS[@]} -gt 0 ]]; then

@@ -2713,12 +2713,28 @@ record §8.4's table is the exact rule. No caller yet (PR-6b's notices).
   = 2 GB`. `PreflightResult` lives in `shared/types.ts`. IPC `runPreflight` (`preflight:run`) in
   `registerCoreIpc` → preload `api.runPreflight`; **HomeScreen** shows a non-blocking note.
 ✅ **`services/commercial-drive.ts`** — the sell gate `assertCommercialDrive(rootPath, manifests, runtimeSources?,
-  whisperSources?, ocrSources?, opts?: { platforms, appVersion, families? }) → Promise<CommercialAssertion { ok,
-  problems[], checks{ policyCommercial, networkDenied, kitUpdatesKey, weightsVerified, licensesApproved, noUserData,
-  runtimeCurrent, runtimeHashed, optionalRuntimesConsistent, kiwixSourceBundle, ocrAssetsVerified, appSkillsPresent,
-  userSkillsEmpty, licenseArtifactsPresent, platformMatrixDeclared, appArtifactsPresent, launchersPresent,
-  releaseRecordCurrent, supportEndStamped }, modelResults }>` (19 checks; the three T3.8 ones added for app updates).
-  Never throws; every failed check adds a `problems[]` line. `noUserData` (#893) is a rule, not a list of names: no entry
+  whisperSources?, ocrSources?, opts?: { platforms, appVersion, families?, releaseEnvelope?, releaseKeys?,
+  kitDefinitions? }) → Promise<CommercialAssertion { ok, problems[], checks{ policyCommercial, networkDenied,
+  kitUpdatesKey, weightsVerified, licensesApproved, noUserData, runtimeCurrent, runtimeHashed,
+  optionalRuntimesConsistent, kiwixSourceBundle, ocrAssetsVerified, appSkillsPresent, userSkillsEmpty,
+  licenseArtifactsPresent, platformMatrixDeclared, appArtifactsPresent, launchersPresent, releaseRecordCurrent,
+  supportEndStamped, releaseEnvelopeVerified, releaseFilesMatch, readMeFirstPresent, windowsAppTimestamped,
+  kitDefinitionsMatch }, modelResults }>` (24 checks; the three T3.8 ones and the five T5.10 ones added for app
+  updates). Never throws; every failed check adds a `problems[]` line, or depends on one that did, and `ok` is no
+  problem and every check true. **T5.10 (W-33's envelope half; `app-updates.md` §9.5 "As built in P5"):**
+  `releaseEnvelope` is the path of the release's `hilbertraum-release.dsse.json`, which the gate reads (a regular file,
+  at most `ENVELOPE_MAX_BYTES`); `releaseKeys` is `ReleaseKeySet { keys: UpdateKey[]; valid }` (keys.ts's
+  `embeddedKeySet` shape; absent = empty); `kitDefinitions` is `KitDefinitions { runtimeSources, driveNotices }`
+  (`Uint8Array | null` each, the tool's copies of `model-manifests/runtime-sources.yaml` and `DRIVE-NOTICES.md`;
+  `KIT_DEFINITION_FILES`). `releaseEnvelopeVerified`: the set is not empty and reads, the envelope verifies under its
+  keys (`verifyEnvelope`) and its payload is a stable release (`format`, `product`, `kind`, `channel`, `files[]` by
+  `readPayloadFiles`, no two root names one after the A-Z fold) of the Kit's version; `releaseFilesMatch`: each
+  declared platform's app, its start file, a present start file of an undeclared platform and `READ ME FIRST.txt`
+  (`READ_ME_FIRST`) are found by their root name (`install_as` else `name`) byte for byte, regular files, the payload's
+  sha256; `readMeFirstPresent`; `windowsAppTimestamped`: the declared Windows app's Authenticode signature carries an
+  RFC 3161 timestamp per signer (`updates/authenticode.ts` `authenticodeTimestamps`, shared with `check-draft`), an
+  unsigned app fails; `kitDefinitionsMatch`: the two files equal the copies byte for byte. A root link (neither file
+  nor folder) named `hilbertraum-*` or `*.app` after an ASCII fold fails `appArtifactsPresent`. `noUserData` (#893) is a rule, not a list of names: no entry
   directly in `workspace/`, `logs/` or `updates/` (`USER_DATA_DIRS`; a file or a link, never followed, is named
   `<dir>/<name>`, a non-empty folder `<dir>/<name>/*`, an empty folder passes) and no `config/workspace.json*` or
   `config/working-copy-lost.json*` (`USER_DATA_CONFIG_FILES`, exact or `<name>.*`, any case); one sorted problem per
@@ -2741,19 +2757,24 @@ record §8.4's table is the exact rule. No caller yet (PR-6b's notices).
   and also fails an extracted `*.app` folder (a hidden one included), a name whose version segment is no version, any
   other root file named `hilbertraum-*` in any case, and a root app with no write bit (`mode & 0o222`, on Windows the
   read-only attribute). Problem order: posture, the Kit key, weights, reviews, user data, notices, engines, source
-  bundle, OCR, skills, platform matrix, apps, launchers, the record, the support end. The Kit rule (#766): a model SHIPS when it is bundled
+  bundle, OCR, skills, platform matrix, apps (root links among them), launchers, `READ ME FIRST.txt`, the definitions,
+  the record, the support end, the envelope, the release files, the timestamp. The Kit rule (#766): a model SHIPS when it is bundled
   (`bundled_on_preconfigured_drive`) or has any file on the drive; at least one model is bundled, every shipped weight
   is VERIFIED (`weightsVerified`) and every shipped model's `license_review.status` is `approved` (`licensesApproved` —
   `--accept-license` never overrides it); a manifest with no file on the drive is the in-app catalog and is not checked.
   The runtime pins are opt-in (`runtimeCurrent` / `runtimeHashed` read each build's `.hilbertraum-runtime.json`);
   without `opts` the drive is not sellable (`platformMatrixDeclared`). The CLI `out/tools/assert-commercial-drive.mjs`
-  (`--target --platforms --app-version [--json]`; exit 0 sellable / 1 not / 2 usage, an unknown platform included) runs
-  it on a drive's own manifests and pin; `--json` prints one `{ ok, problems, checks }` line on stdout, any log
-  line goes to stderr (#767). The TS build plan (`planCommercialDrive`/`formatPlan`) had no caller and was removed (#770).
+  (`--target --platforms --app-version [--release-envelope <path>] [--json]`; exit 0 sellable / 1 not / 2 usage, an
+  unknown platform, a `--release-envelope` without a value or given twice included) runs it on a drive's own manifests
+  and pin, with the key set (`embeddedKeySet`) and the two definitions its build embedded from its checkout (T5.10);
+  its summary names the key set (`release keys: …`, the count and each id's first 8 hex digits); `--json` prints one
+  `{ ok, problems, checks }` line on stdout, any log line goes to stderr (#767). The TS build plan (`planCommercialDrive`/`formatPlan`) had no caller and was removed (#770).
 ✅ **`scripts/build-commercial-drive.{ps1,sh}`** — self-contained dual-shell master pipeline; `-Target`/`--target`
   (req), `-AcceptLicense`, `-AppArtifact` (pre-built signed apps to copy, one per platform), `-Platforms` (default all
-  three), `-KiwixSourceDir`, `-SupportEnd` (`YYYY-MM`, required unless `-VerifyOnly`, a dry run included), `-SkipPackage`,
-  `-VerifyOnly`, `-DryRun` (each also `--kebab-case` in the .sh).
+  three), `-KiwixSourceDir`, `-SupportEnd` (`YYYY-MM`, required unless `-VerifyOnly`, a dry run included),
+  `-ReleaseEnvelope` (T5.10: the release's `hilbertraum-release.dsse.json`, handed to the gate as `--release-envelope`;
+  optional to run, required for SELLABLE; given, it must exist, checked before step 1 in every mode, exit 1),
+  `-SkipPackage`, `-VerifyOnly`, `-DryRun` (each also `--kebab-case` in the .sh).
   Orchestrates prepare-drive (`-Force -Kit`) → fetch-models `--bundled` → fetch-runtime (every OS, `--commercial`) →
   [kiwix source bundle, then kiwix_tools] → (package = manual) → copy launchers+docs → verify-models `--generate` →
   [un-numbered, the last writes: `scripts/lib/write-kit-support.mjs` writes `config/kit-support.txt` (W-17: the month

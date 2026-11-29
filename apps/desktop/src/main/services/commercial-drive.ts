@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { accessSync, constants as fsConstants, existsSync, lstatSync, opendirSync, readdirSync, readFileSync, statSync, type Dirent } from 'node:fs'
 import { basename, join, relative, resolve, sep } from 'node:path'
 import type { ModelManifest } from '../../shared/manifest'
@@ -29,9 +30,14 @@ import {
 import { isMacMetadataName } from './archive-size'
 import { manifestFiles, sha256File } from './models'
 import { verifyDriveModels, listSkillFolders, type ModelVerifyResult } from './drive'
-import { chooseAppVersion, readDriveRelease, rootApps, rootArtifactOf, type DriveSystem, type RootApp } from './updates/drive-release'
+import { authenticodeTimestamps } from './updates/authenticode'
+import { chooseAppVersion, isReleaseVersion, readDriveRelease, rootApps, rootArtifactOf, type DriveSystem, type RootApp } from './updates/drive-release'
+import { ENVELOPE_MAX_BYTES, readJsonObject, verifyEnvelope, type UpdateKey } from './updates/envelope'
 import { formatKitSupport, KIT_SUPPORT_REL, readKitSupport } from './updates/kit-support'
+import { foldMemberName } from './updates/member-name'
+import { PAYLOAD_FORMAT, PAYLOAD_PRODUCT, readPayloadFiles, RELEASE_KIND, STABLE_CHANNEL } from './updates/payload'
 import { compareSemver, parseSemver } from './updates/version'
+import type { AcceptedFile } from '../../shared/updates/types'
 
 // The commercial-drive gate: the final posture assertion (spec §12.2).
 //
@@ -52,8 +58,13 @@ import { compareSemver, parseSemver } from './updates/version'
 // policy.json, the release record `config/drive-release.json` (T3.3a's frozen reader, its `app_version` judged by the
 // root-app classifier the record's writer uses) and the support end `config/kit-support.txt` (the builder's bytes); and
 // it refuses a started Kit (`updates/`), an engine file no marker records, an extracted `.app` and a read-only root app.
-// No problem line holds bytes of a file: only fixed names, a validated version, an errno or fault token, file names, and
-// every name read from the disk or a marker passes `printable` first (T3.8 review m-10).
+// Since T5.10 (W-33's envelope half, docs/app-updates.md §9.5) it also verifies the release's signed envelope with the key
+// set it is handed (the tool hands it the embedded one), finds each root app, start file and READ ME FIRST.txt in the
+// signed payload by its root name byte for byte and compares its sha256, reads the Windows app's RFC 3161 timestamps
+// (updates/authenticode.ts), compares the drive's definitions with the copies it is handed, and refuses a root link named
+// like an app. No problem line holds bytes of a file: only fixed names, a validated version, an errno or fault token, file
+// names, and every name read from the disk or a marker passes `printable` first (T3.8 review m-10); no path given on the
+// command line is echoed.
 
 /**
  * Distribution-level license/attribution artifacts every prepared drive carries at its
@@ -135,6 +146,9 @@ export const KIT_PLATFORM_SPECS: Record<KitPlatform, KitPlatformSpec> = {
 /** The Kit platform of each system the root-app classifier names (one fixed map). */
 const PLATFORM_OF_SYSTEM: Record<DriveSystem, KitPlatform> = { win32: 'win-x64', darwin: 'mac-arm64', linux: 'linux-x64' }
 
+/** The system of each Kit platform (PLATFORM_OF_SYSTEM's inverse; T5.10 finds a platform's app in the payload by it). */
+const SYSTEM_OF_PLATFORM: Record<KitPlatform, DriveSystem> = { 'win-x64': 'win32', 'mac-arm64': 'darwin', 'linux-x64': 'linux' }
+
 /** The platform matrix a kit is declared for + the app version being built (#233). */
 export interface CommercialGateOptions {
   platforms: KitPlatform[]
@@ -147,7 +161,40 @@ export interface CommercialGateOptions {
    * (`optionalRuntimesConsistent`). A null entry is "not declared on this drive".
    */
   families?: Partial<Record<RuntimeFamily, RuntimeSources | null>>
+  /**
+   * T5.10 (W-33's envelope half, §9.5): the path of the release's signed envelope (`hilbertraum-release.dsse.json`, the
+   * release asset the builder downloaded), which the gate reads itself. Absent: no drive is sellable (E3).
+   */
+  releaseEnvelope?: string
+  /** T5.10: the key set the envelope must verify under; the tool hands it keys.ts's `embeddedKeySet`. Absent: empty. */
+  releaseKeys?: ReleaseKeySet
+  /** T5.10 (D8, PA-227): the definitions the gate tool carries from the checkout it was built from. Absent: none. */
+  kitDefinitions?: KitDefinitions
 }
+
+/** T5.10: a key set as keys.ts embeds one (`embeddedKeySet`'s shape): its keys, and whether keys.json's set read. */
+export interface ReleaseKeySet {
+  readonly keys: readonly UpdateKey[]
+  /** False when the embedded set did not read (then `keys` is empty). */
+  readonly valid: boolean
+}
+
+/**
+ * T5.10 (D8, PA-227): the two definitions a Kit's app and drive must agree on, as the gate tool carries them from its
+ * checkout, byte for byte; null for one the tool carries no copy of. The drive's copies must equal them.
+ */
+export interface KitDefinitions {
+  /** `model-manifests/runtime-sources.yaml`: the engine pins the app installs from (its bundled copy, #842). */
+  readonly runtimeSources: Uint8Array | null
+  /** `DRIVE-NOTICES.md`: the notices generated from it. */
+  readonly driveNotices: Uint8Array | null
+}
+
+/** The definitions' drive-relative paths, in the order their lines are listed. */
+export const KIT_DEFINITION_FILES = ['model-manifests/runtime-sources.yaml', 'DRIVE-NOTICES.md'] as const
+
+/** READ ME FIRST.txt, the root file every Kit carries beside its start files (launchers/, the builders' copy list). */
+export const READ_ME_FIRST = 'READ ME FIRST.txt'
 
 interface FoundAppArtifact {
   name: string
@@ -159,6 +206,8 @@ interface FoundAppArtifact {
   isDir: boolean
   /** No one may write the file (on Windows the read-only attribute). Always false for a folder. */
   readOnly: boolean
+  /** T5.10 (CF-42): a link (or any entry that is neither a file nor a folder) named like an app: refused, never followed. */
+  isLink?: boolean
 }
 
 /**
@@ -167,7 +216,9 @@ interface FoundAppArtifact {
  * looks: any root FOLDER ending `.app` (a hidden one included, which the classifier skips as bash's `*` does) counts as
  * the mac app, and is refused; any other root FILE whose name starts `HilbertRaum-` in any case is kept with no
  * platform, and refused (#233: none unrecognised; the Windows start file finds its app without case, the T3.8 sheet F5).
- * A link is neither (never followed).
+ * A link is no app (never followed), but T5.10 (CF-42; D13) keeps one named like an app, to refuse it: any root entry
+ * that is neither a file nor a folder whose name starts `hilbertraum-` or ends `.app`, both after an ASCII fold (the
+ * macOS and Linux start files would follow it).
  */
 function scanAppArtifacts(rootPath: string): FoundAppArtifact[] {
   const found: FoundAppArtifact[] = []
@@ -184,7 +235,13 @@ function scanAppArtifacts(rootPath: string): FoundAppArtifact[] {
       }
       continue
     }
-    if (!entry.isFile()) continue
+    if (!entry.isFile()) {
+      const folded = foldMemberName(entry.name)
+      if (folded.startsWith('hilbertraum-') || folded.endsWith('.app')) {
+        found.push({ name: entry.name, platform: null, version: null, size: 0, isDir: false, readOnly: false, isLink: true })
+      }
+      continue
+    }
     const artifact = rootArtifactOf(entry.name, 'file')
     if (artifact === null && !entry.name.toLowerCase().startsWith('hilbertraum-')) continue
     let size = 0
@@ -341,6 +398,34 @@ export interface CommercialAssertion {
      * builder's (`formatKitSupport`: the month and one line feed). Its range is the ship-time check's (P11c).
      */
     supportEndStamped: boolean
+    /**
+     * T5.10 (W-33's envelope half, §9.5; D5): the key set is not empty and reads, the envelope was given, is a regular
+     * file within the envelope's cap, verifies under the set (`verifyEnvelope`, any one key), and its payload is a stable
+     * release (`format`, `product`, `kind`, `channel` as release 1 reads them; `files[]` through `readPayloadFiles`, no
+     * two root names one name after the A-Z fold) whose `version` is the Kit's, byte for byte. The first cause decides.
+     */
+    releaseEnvelopeVerified: boolean
+    /**
+     * T5.10 (D2, D10): the one app and the start file of every declared platform and READ ME FIRST.txt are root files
+     * found by their root name byte for byte (the payload entry's `install_as` when a string, else its `name`), regular
+     * files whose sha256 is the payload's; a start file of an undeclared platform matches when present. False with no line
+     * of its own while the envelope did not verify, no matrix was declared, or a file's own presence line failed.
+     */
+    releaseFilesMatch: boolean
+    /** T5.10: READ ME FIRST.txt is present and non-empty at the drive root (as the launchers are checked). */
+    readMeFirstPresent: boolean
+    /**
+     * T5.10 (D3): the declared win-x64 app carries an Authenticode signature whose every signer carries an RFC 3161
+     * timestamp as the draft check reads one (updates/authenticode.ts); an unsigned app fails it. True when win-x64 is
+     * not declared; false with no line of its own when its app lines already failed.
+     */
+    windowsAppTimestamped: boolean
+    /**
+     * T5.10 (D8, PA-227): the drive's `model-manifests/runtime-sources.yaml` and `DRIVE-NOTICES.md` are byte for byte the
+     * copies the gate tool carries from its checkout (`opts.kitDefinitions`). A missing or empty DRIVE-NOTICES.md fails it
+     * with the licence line alone.
+     */
+    kitDefinitionsMatch: boolean
   }
   /** The per-weight verification detail of every model the Kit ships (for surfacing which failed). */
   modelResults: ModelVerifyResult[]
@@ -686,6 +771,151 @@ function supportEndProblem(rootPath: string): string | null {
   return null
 }
 
+// ---- T5.10: the release envelope, the release files, the timestamp, the definitions (W-33's envelope half, §9.5) ----
+
+/** The way out of a line about the envelope's file: the release asset again. */
+const DOWNLOAD_AGAIN = 'download it again from the release'
+
+/** What the gate read from the release envelope: its `files[]`, or the one line that refuses it (null: no line of its own). */
+type EnvelopeReading = { ok: true; files: readonly AcceptedFile[] } | { ok: false; problem: string | null }
+
+/** A file's bytes by `lstat` first (a link at the name is no regular file, never followed), within `max` bytes. */
+function readRegularFile(path: string, max: number): { bytes: Buffer } | { fault: string } {
+  try {
+    const info = lstatSync(path)
+    if (!info.isFile()) return { fault: 'not-a-file' }
+    if (info.size > max) return { fault: 'too-large' }
+    const bytes = readFileSync(path)
+    return bytes.length > max ? { fault: 'too-large' } : { bytes }
+  } catch (err) {
+    return { fault: errnoToken(err) ?? 'read failed' }
+  }
+}
+
+/**
+ * T5.10 (§9.5 "The envelope"; D5, D14): the release's envelope, read from `path` and verified by release 1's own reader
+ * (`verifyEnvelope` with the set's keys, never the whole set: CF-46), its payload read as release 1 reads it (the fixed
+ * values through payload.ts's constants, `files[]` through `readPayloadFiles`) and its `version` compared with the
+ * Kit's (`version`, byte for byte; null when none was declared: the matrix line says so). One line, the first cause in
+ * this order: the key set, the path, the file, the signature, the payload's fields, the version. Not compared at sale:
+ * `requires`, `min_upgrade_from`, `issued`, the engine fields (what older Kits make of the release is the draft check's).
+ */
+function readReleaseEnvelope(path: string | undefined, keySet: ReleaseKeySet | undefined, version: string | null): EnvelopeReading {
+  const refuse = (problem: string | null): EnvelopeReading => ({ ok: false, problem })
+  if (keySet !== undefined && !keySet.valid) {
+    return refuse('the release key set in this gate tool does not read — check out the release tag and run npm run build')
+  }
+  if (keySet === undefined || keySet.keys.length === 0) {
+    return refuse(
+      'no release keys yet: the key ceremony comes first — this gate tool embeds an empty key set, so it can sell no drive; ' +
+        'after the ceremony, check out the release tag and run npm run build'
+    )
+  }
+  if (typeof path !== 'string' || path === '') {
+    return refuse(
+      "no release envelope given — pass the release's hilbertraum-release.dsse.json: build-commercial-drive -ReleaseEnvelope / " +
+        '--release-envelope <path>'
+    )
+  }
+  const read = readRegularFile(path, ENVELOPE_MAX_BYTES)
+  if ('fault' in read) {
+    return refuse(`the release envelope could not be read (${read.fault}) — download hilbertraum-release.dsse.json again from the release`)
+  }
+  const verified = verifyEnvelope(read.bytes, keySet.keys, version ?? '')
+  if (!verified.verified) {
+    const code = verified.refusal.code
+    if (code === 'UPD-UNKNOWN-SIGNER') {
+      return refuse(
+        'the release envelope is signed by no key this gate tool embeds (UPD-UNKNOWN-SIGNER) — a Kit is built with the ' +
+          "builders of its own release: check out that release's tag, run npm run build, and pass that release's envelope"
+      )
+    }
+    if (code === 'UPD-NOT-GENUINE') return refuse(`the release envelope's signature does not verify (UPD-NOT-GENUINE) — ${DOWNLOAD_AGAIN}`)
+    if (code === 'UPD-FILE-DAMAGED') return refuse(`the release envelope is damaged (UPD-FILE-DAMAGED) — ${DOWNLOAD_AGAIN}`)
+    return refuse(`the release envelope is not one this gate reads (${code}) — ${DOWNLOAD_AGAIN}`)
+  }
+  const notRead = (field: string): EnvelopeReading => refuse(`the release envelope's payload is not a stable release this gate reads (${field})`)
+  const payload = readJsonObject(verified.payload)
+  const field = (key: string): unknown => (payload !== null && Object.hasOwn(payload, key) ? payload[key] : undefined)
+  if (payload === null || field('format') !== PAYLOAD_FORMAT) return notRead('format')
+  if (field('product') !== PAYLOAD_PRODUCT) return notRead('product')
+  if (field('kind') !== RELEASE_KIND) return notRead('kind')
+  if (field('channel') !== STABLE_CHANNEL) return notRead('channel')
+  const released = field('version')
+  if (!isReleaseVersion(released)) return notRead('version')
+  const files = readPayloadFiles(verified)
+  // A writer duty (root-name-duplicate, writer-duties.mjs): no two root names one name on NTFS, exFAT and APFS.
+  const rootNames = new Set((files ?? []).map((f) => foldMemberName(rootNameOf(f))))
+  if (files === null || rootNames.size !== files.length) return notRead('files')
+  if (version === null) return refuse(null)
+  if (released !== version) return refuse(`the release envelope is for version ${released}, the kit is being built as ${printable(version)}`)
+  return { ok: true, files }
+}
+
+/** A payload entry's root name (record §2.4 `install_as`): its `install_as` when a string, else its member name. */
+const rootNameOf = (file: AcceptedFile): string => file.installAs ?? file.name
+
+/** The sha256 of `bytes`, lower-case hex. */
+const sha256Of = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
+
+/**
+ * T5.10 (§9.5 "The root set"; D2): one fixed root file (a start file, READ ME FIRST.txt) against the payload: found by
+ * its root name byte for byte in the root listing (never joined into a path from the payload, never folded), a regular
+ * file, its sha256 the entry's. `subject` is how the line names it. Null when it matches.
+ */
+function fixedRootFileProblem(rootPath: string, listing: readonly Dirent[], files: readonly AcceptedFile[], name: string, subject: string): string | null {
+  const wayOut = 'build the Kit from a checkout of the release tag'
+  const entry = files.find((f) => rootNameOf(f) === name)
+  if (entry === undefined) return `${subject} is not listed by the release — ${wayOut}`
+  const onDisk = listing.find((e) => e.name === name)
+  if (onDisk === undefined) return `${subject} is not at the drive root under exactly that name — ${wayOut}`
+  if (!onDisk.isFile()) return `${subject} is not a regular file — delete it, then ${wayOut}`
+  let bytes: Buffer
+  try {
+    bytes = readFileSync(join(rootPath, name))
+  } catch (err) {
+    return `${subject} could not be read (${errnoToken(err) ?? 'read failed'}) — check the drive, then run the gate again`
+  }
+  return bytes.length === entry.size && sha256Of(bytes) === entry.sha256 ? null : `${subject} is not the release's file (its SHA-256 differs from the signed payload) — ${wayOut}`
+}
+
+/**
+ * T5.10 (D8, PA-227): the lines for the drive's definitions against the copies the gate tool carries, in
+ * KIT_DEFINITION_FILES' order. `noticesNamed`: the licence line already names a missing or empty DRIVE-NOTICES.md (one
+ * cause, one line), so that file gets no line here but still fails the check.
+ */
+function definitionsProblems(rootPath: string, carried: KitDefinitions | undefined, noticesNamed: boolean): { problems: string[]; match: boolean } {
+  const problems: string[] = []
+  let match = true
+  const wayOut = 'build the Kit from a checkout of the release tag (its first step copies the definitions)'
+  for (const rel of KIT_DEFINITION_FILES) {
+    const copy = rel === 'DRIVE-NOTICES.md' ? carried?.driveNotices : carried?.runtimeSources
+    if (copy === null || copy === undefined) {
+      match = false
+      problems.push(`this gate tool carries no copy of ${rel} to compare the drive's with — build it with npm run build in a checkout of the release tag`)
+      continue
+    }
+    if (rel === 'DRIVE-NOTICES.md' && noticesNamed) {
+      match = false
+      continue
+    }
+    // Read up to the copy's own length: a longer file differs, and is never taken into memory whole.
+    const read = readRegularFile(join(rootPath, ...rel.split('/')), copy.byteLength)
+    if ('bytes' in read || read.fault === 'too-large') {
+      if ('bytes' in read && Buffer.from(copy.buffer, copy.byteOffset, copy.byteLength).equals(read.bytes)) continue
+      problems.push(`${rel} differs from the copy this gate tool carries — ${wayOut}, with the gate tool built there`)
+    } else if (read.fault === 'ENOENT' || read.fault === 'ENOTDIR') {
+      problems.push(`${rel} is missing at the drive — ${wayOut}`)
+    } else if (read.fault === 'not-a-file') {
+      problems.push(`${rel} is not a regular file — delete it, then ${wayOut}`)
+    } else {
+      problems.push(`${rel} could not be read (${read.fault}) — check the drive, then run the gate again`)
+    }
+    match = false
+  }
+  return { problems, match }
+}
+
 /**
  * Assert that a prepared drive is actually SELLABLE (spec §12.2). Reuses `loadPolicy`
  * (the commercial posture) + `verifyDriveModels` (every weight the Kit ships VERIFIED, at
@@ -828,6 +1058,7 @@ export async function assertCommercialDrive(
   // LICENSE/NOTICE attribution with the drive"), and the GPL app itself — all discharged
   // by the three root files prepare-drive copies. Missing OR empty fails the sell gate.
   let licenseArtifactsPresent = true
+  const licenseMissing = new Set<string>()
   for (const rel of DRIVE_LICENSE_ARTIFACTS) {
     let present = false
     try {
@@ -838,6 +1069,7 @@ export async function assertCommercialDrive(
     }
     if (!present) {
       licenseArtifactsPresent = false
+      licenseMissing.add(rel)
       problems.push(
         `license/attribution artifact missing or empty at the drive root: ${rel} — ` +
           're-run prepare-drive (it copies LICENSE + THIRD-PARTY-NOTICES.md + DRIVE-NOTICES.md)'
@@ -1234,13 +1466,24 @@ export async function assertCommercialDrive(
   }
   let appArtifactsPresent = false
   let launchersPresent = false
+  // T5.10: the declared platforms whose one app passed every app line (the release files and the timestamp read only
+  // those; a platform whose app lines failed gets no line of theirs), and those whose start file is present.
+  const appPassed = new Map<KitPlatform, FoundAppArtifact>()
+  const launcherPresent = new Set<KitPlatform>()
   if (platformMatrixDeclared) {
     appArtifactsPresent = true
     launchersPresent = true
     const version = opts!.appVersion.trim()
     const found = scanAppArtifacts(rootPath)
+    const appLineFailed = new Set<KitPlatform>()
     for (const a of found) {
       const name = printable(a.name)
+      if (a.isLink) {
+        // T5.10 (CF-42; D13): the macOS and Linux start files would follow it, and a Kit carries no app as a link.
+        appArtifactsPresent = false
+        problems.push(`"${name}" at the drive root is a link named like an app — delete it: a Kit carries the app as a file`)
+        continue
+      }
       if (a.isDir) {
         // T3.8 (owner 2026-11-26, the T3.8 sheet Q1; reverses #233's earlier acceptance, which predates the record): a
         // Kit carries the macOS app as its zip (exFAT cannot hold the bundle's links; the start file unpacks it). A
@@ -1269,6 +1512,7 @@ export async function assertCommercialDrive(
         // (docs/app-updates.md §5.6), so a read-only app reads "in flight" at every start: the launch counter never
         // counts and a broken new version never falls back. prepare-drive refuses the same.
         appArtifactsPresent = false
+        appLineFailed.add(a.platform)
         problems.push(
           `app artifact "${name}" is read-only — clear the read-only attribute (attrib -r on Windows, chmod u+w on ` +
             "macOS or Linux): with it set, release 1's start file reads the app as running at every start, and its " +
@@ -1292,17 +1536,22 @@ export async function assertCommercialDrive(
         // A folder has its own line above.
         const a = mine[0]
         const name = printable(a.name)
+        let lineFailed = false
         if (a.size === 0) {
           appArtifactsPresent = false
+          lineFailed = true
           problems.push(`${p}: app artifact "${name}" is zero bytes`)
         }
         if (a.version === null) {
           appArtifactsPresent = false
+          lineFailed = true
           problems.push(`${p}: app artifact "${name}" carries no version in its name (expected ${spec.artifact(version)})`)
         } else if (a.version !== version) {
           appArtifactsPresent = false
+          lineFailed = true
           problems.push(`${p}: app artifact "${name}" is version ${a.version}, the kit is being built as ${version}`)
         }
+        if (!lineFailed && !appLineFailed.has(p)) appPassed.set(p, a)
       }
       let launcherOk = false
       try {
@@ -1314,9 +1563,25 @@ export async function assertCommercialDrive(
       if (!launcherOk) {
         launchersPresent = false
         problems.push(`${p}: launcher "${spec.launcher}" missing or empty at the drive root — re-run build-commercial-drive`)
+      } else {
+        launcherPresent.add(p)
       }
     }
   }
+
+  // --- READ ME FIRST.txt (T5.10, W-33; plan review 2, L1-12): present and non-empty, as the launchers are ---
+  let readMeFirstPresent = false
+  try {
+    const p = join(rootPath, READ_ME_FIRST)
+    readMeFirstPresent = existsSync(p) && statSync(p).size > 0
+  } catch {
+    readMeFirstPresent = false
+  }
+  if (!readMeFirstPresent) problems.push(`${READ_ME_FIRST} missing or empty at the drive root — re-run build-commercial-drive`)
+
+  // --- The definitions (T5.10, D8; PA-227): the drive's are the gate tool's copies, byte for byte ---
+  const definitions = definitionsProblems(rootPath, opts?.kitDefinitions, licenseMissing.has('DRIVE-NOTICES.md'))
+  problems.push(...definitions.problems)
 
   // --- The release record and the support end (T3.8: W-33's M1 half, W-20, W-17) ---
   // After the apps, which the record's lines refer to, and whether or not a platform matrix was declared.
@@ -1325,30 +1590,155 @@ export async function assertCommercialDrive(
   const stampProblem = supportEndProblem(rootPath)
   if (stampProblem !== null) problems.push(stampProblem)
 
+  // --- The release envelope (T5.10, W-33's envelope half; §9.5, D5, D14) ---
+  // Read and verified whether or not a matrix was declared; its version is compared only with a declared one.
+  const declaredVersion = typeof opts?.appVersion === 'string' && opts.appVersion.trim() !== '' ? opts.appVersion.trim() : null
+  const envelope = readReleaseEnvelope(opts?.releaseEnvelope, opts?.releaseKeys, declaredVersion)
+  if (!envelope.ok && envelope.problem !== null) problems.push(envelope.problem)
+
+  // The declared Windows app's bytes, read once for its hash and its timestamp (T5.10, D3).
+  const winApp = appPassed.get('win-x64')
+  const winBytes = winApp === undefined ? null : readRegularFile(join(rootPath, winApp.name), Number.MAX_SAFE_INTEGER)
+
+  // --- The release files (T5.10, §9.5 "The root set"; D2, D10): only over a verified envelope and a declared matrix ---
+  let releaseFilesMatch = false
+  if (envelope.ok && platformMatrixDeclared) {
+    releaseFilesMatch = true
+    const files = envelope.files
+    const version = declaredVersion!
+    let listing: Dirent[] = []
+    try {
+      listing = readdirSync(rootPath, { withFileTypes: true })
+    } catch {
+      releaseFilesMatch = false // the app lines name a root that cannot be listed
+    }
+    for (const p of declared) {
+      const system = SYSTEM_OF_PLATFORM[p]
+      const entry = files.find((f) => {
+        const artifact = rootArtifactOf(rootNameOf(f), 'file')
+        return artifact !== null && artifact.system === system && artifact.version === version
+      })
+      if (entry === undefined) {
+        releaseFilesMatch = false
+        problems.push(`${p}: the release lists no app for this platform`)
+        continue
+      }
+      const app = appPassed.get(p)
+      if (app === undefined) {
+        releaseFilesMatch = false // its app line says why
+        continue
+      }
+      const name = printable(app.name)
+      if (app.name !== rootNameOf(entry)) {
+        releaseFilesMatch = false
+        problems.push(
+          `${p}: app artifact "${name}" is not named as the release names it (${printable(rootNameOf(entry))}) — rename it, ` +
+            `then write the record again: ${WRITE_RECORD}`
+        )
+        continue
+      }
+      let hash: string | null = null
+      if (p === 'win-x64') {
+        hash = winBytes !== null && 'bytes' in winBytes ? sha256Of(winBytes.bytes) : null // else the timestamp line names it
+      } else if (app.size === entry.size) {
+        try {
+          hash = (await sha256File(join(rootPath, app.name))).toLowerCase()
+        } catch (err) {
+          releaseFilesMatch = false
+          problems.push(`${p}: app artifact "${name}" could not be read (${errnoToken(err) ?? 'read failed'}) — check the drive, then run the gate again`)
+          continue
+        }
+      } else {
+        hash = ''
+      }
+      if (hash === null) {
+        releaseFilesMatch = false
+      } else if (hash !== entry.sha256) {
+        releaseFilesMatch = false
+        problems.push(
+          `${p}: app artifact "${name}" is not the release's file (its SHA-256 differs from the signed payload) — copy the app ` +
+            "from the release's assets, never from a local build"
+        )
+      }
+    }
+    // The start files: a declared platform's when its presence line passed; an undeclared one's when it is there (D10).
+    for (const p of KIT_PLATFORMS) {
+      const launcher = KIT_PLATFORM_SPECS[p].launcher
+      if (declared.includes(p) ? !launcherPresent.has(p) : !listing.some((e) => e.name === launcher)) {
+        if (declared.includes(p)) releaseFilesMatch = false // its launcher line says why
+        continue
+      }
+      const problem = fixedRootFileProblem(rootPath, listing, files, launcher, `start file "${launcher}"`)
+      if (problem !== null) {
+        releaseFilesMatch = false
+        problems.push(problem)
+      }
+    }
+    if (!readMeFirstPresent) {
+      releaseFilesMatch = false // its own line says why
+    } else {
+      const problem = fixedRootFileProblem(rootPath, listing, files, READ_ME_FIRST, READ_ME_FIRST)
+      if (problem !== null) {
+        releaseFilesMatch = false
+        problems.push(problem)
+      }
+    }
+  }
+
+  // --- The Windows app's timestamp (T5.10, D3; §9.5 "The timestamp"): whether or not the envelope verified ---
+  let windowsAppTimestamped = true
+  if (platformMatrixDeclared && declared.includes('win-x64')) {
+    if (winApp === undefined || winBytes === null) {
+      windowsAppTimestamped = false // its app line says why
+    } else {
+      const name = printable(winApp.name)
+      if ('fault' in winBytes) {
+        windowsAppTimestamped = false
+        problems.push(`win-x64: app artifact "${name}" could not be read (${winBytes.fault}) — check the drive, then run the gate again`)
+      } else {
+        const answer = authenticodeTimestamps(winBytes.bytes)
+        if (answer.fault !== undefined) {
+          windowsAppTimestamped = false
+          problems.push(`win-x64: app artifact "${name}": ${answer.fault} — without a valid RFC 3161 timestamp its signature ends with its certificate`)
+        } else if (!answer.signed) {
+          windowsAppTimestamped = false
+          problems.push(`win-x64: app artifact "${name}" carries no Authenticode signature — a Kit's Windows app is signed and timestamped`)
+        }
+      }
+    }
+  }
+
+  const checks = {
+    policyCommercial,
+    networkDenied,
+    kitUpdatesKey,
+    weightsVerified,
+    licensesApproved,
+    noUserData,
+    runtimeCurrent,
+    runtimeHashed,
+    optionalRuntimesConsistent,
+    kiwixSourceBundle,
+    ocrAssetsVerified,
+    appSkillsPresent,
+    userSkillsEmpty,
+    licenseArtifactsPresent,
+    platformMatrixDeclared,
+    appArtifactsPresent,
+    launchersPresent,
+    releaseRecordCurrent: recordProblem === null,
+    supportEndStamped: stampProblem === null,
+    releaseEnvelopeVerified: envelope.ok,
+    releaseFilesMatch,
+    readMeFirstPresent,
+    windowsAppTimestamped,
+    kitDefinitionsMatch: definitions.match
+  }
   return {
-    ok: problems.length === 0,
+    // Fail closed (T5.10): a check that failed with no line of its own still fails the drive.
+    ok: problems.length === 0 && Object.values(checks).every((v) => v),
     problems,
-    checks: {
-      policyCommercial,
-      networkDenied,
-      kitUpdatesKey,
-      weightsVerified,
-      licensesApproved,
-      noUserData,
-      runtimeCurrent,
-      runtimeHashed,
-      optionalRuntimesConsistent,
-      kiwixSourceBundle,
-      ocrAssetsVerified,
-      appSkillsPresent,
-      userSkillsEmpty,
-      licenseArtifactsPresent,
-      platformMatrixDeclared,
-      appArtifactsPresent,
-      launchersPresent,
-      releaseRecordCurrent: recordProblem === null,
-      supportEndStamped: stampProblem === null
-    },
+    checks,
     modelResults
   }
 }
