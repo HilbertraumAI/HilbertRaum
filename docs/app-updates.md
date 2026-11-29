@@ -4262,8 +4262,10 @@ gate, which both builders call, also:
 - requires `drive-release.json` with `app_version` equal to the apps, and `config/kit-support.txt`
   (as built in P3, below);
 - requires every root start file and `READ ME FIRST.txt` to match the sha256 the signed payload lists;
-- requires the drive's `runtime-sources.yaml` to equal the Kit app's bundled copy, and
-  `DRIVE-NOTICES.md` to be generated from it;
+- requires the drive's `runtime-sources.yaml` and `DRIVE-NOTICES.md` to equal the copies the gate tool
+  carries from its checkout, and the yaml's engine versions to equal the signed payload's `engines`
+  (T5.10 review, M-2; _Was:_ "to equal the Kit app's bundled copy, and `DRIVE-NOTICES.md` to be
+  generated from it", which a gate tool built from another checkout than the release's could not prove);
 - refuses any entry in `updates/` (a Kit ships with no `updates/` folder; a smoke start is made on a copy;
   as built in P3);
 - refuses a root app with the read-only attribute, and `prepare-drive` has the same check (W-33,
@@ -4283,8 +4285,8 @@ built in P5, "As built in P5" follows it then):
   nothing, and a fork's gate sells only what the fork's own keys signed. Its payload must be a stable
   release of the Kit's version (`format`, `product`, `kind`, `channel` as the app reads them; `version`
   equal to the version the builder passes, byte for byte; `files[]` through the app's own list reader).
-  Not compared at sale: `requires`, `min_upgrade_from`, `issued` and the engine fields (what older Kits
-  make of the release is the draft check's, §9.3). The tool's summary names the embedded keys (their
+  Not compared at sale: `requires`, `min_upgrade_from`, `issued` and `engine_min` (what older Kits make
+  of the release is the draft check's, §9.3); `engines` is compared with the drive's definitions (below). The tool's summary names the embedded keys (their
   count and each key id's first 8 hex digits), so the operator sees which set judged.
 - **How a root file finds its payload entry: by its root name, byte for byte** (the entry's `install_as`
   when it is a string, else its `name`), compared with the names the root listing gives and never joined
@@ -4306,11 +4308,22 @@ built in P5, "As built in P5" follows it then):
   such signature and are bound by their hash alone. One reader serves both tools.
 - **The definitions:** the drive's `model-manifests/runtime-sources.yaml` and `DRIVE-NOTICES.md` must
   equal, byte for byte, the copies the gate tool carries from the checkout it was built from (PA-227),
-  which the builders' rule above makes the release tag's.
+  which the builders' rule above makes the release tag's; and, since nothing proves that the tool's
+  checkout is the release's, **the engine families and versions the drive's yaml declares must equal the
+  signed payload's `engines`**, family for family, the same set (T5.10 review, M-2): a Kit built from a
+  later checkout of the same version after a pin moved is refused by name. `DRIVE-NOTICES.md` is bound
+  to the release only through that checkout (it is generated from the yaml): a limit.
 - **A root link** whose name starts `hilbertraum-` or ends `.app`, in any letter case, is refused (CF-42:
   the macOS and Linux start files would follow it).
 - The builders take the envelope's path (`-ReleaseEnvelope` / `--release-envelope`) and run without it
-  (a rehearsal reaches the gate), but the gate refuses the verdict; there is no native pre-flight for it.
+  (a rehearsal reaches the gate), but the verdict is refused: by the gate, and by each builder's own
+  line when no envelope is given, so a gate tool left in `out/tools` from before T5.10 (which knows no
+  envelope) cannot answer SELLABLE (T5.10 review, M-1); with the flag such a tool stops at its unknown
+  argument. There is no native pre-flight of the envelope's content. The `.sh` builder refuses the flag
+  given twice, as the tool and PowerShell do (review, m-1).
+- **A stale gate tool after a key rotation** (review, m-5): a tool not rebuilt after a rotation that
+  drops a key judges with its old set; the summary's key ids are the guard. Release 1's Kits cannot meet
+  it (release 1 holds one set); the release after the first rotation must close it (a follow-up).
 
 **As built in P5** (T5.10, W-33's envelope half: `commercial-drive.ts`, the tool `assert-commercial-drive.ts`, the
 reader `updates/authenticode.ts`, both builders; replaceable tooling, nothing here is frozen). The design above holds as
@@ -4325,13 +4338,25 @@ check that fails with no line of its own still fails the drive. As built:
   `format`, `product`, `kind`, `channel`, `version` and `files[]` (two root names that are one name after the A-Z fold
   included), then a version other than the Kit's.
 - The release files are read only over a verified envelope and a declared matrix: each declared platform's app entry
-  is the payload entry that `rootArtifactOf` gives that system and the payload's version; the drive's app must carry
-  that root name byte for byte and its sha256 (a size that differs is a mismatch without a read). A start file of a
-  declared platform, one of an undeclared platform that is there, and `READ ME FIRST.txt` are looked up by name in
-  the root listing; a name found only in another letter case (a file system that folds case), a link and an unlisted
-  entry each have their own line. A platform whose app or start-file line already failed gets no line here.
+  is the payload entry that `rootArtifactOf` gives that system and the payload's version (so a payload that also lists
+  an app of another version for that system passes the Kit of its own: T5.10 review m-4); the drive's app must carry
+  that root name byte for byte and its sha256 (a size that differs is a mismatch without a read, on each system:
+  review m-3). A start file of a declared platform, one of an undeclared platform that is there (found after the A-Z
+  fold, so one in another letter case is refused by name on every file system: review m-2), and `READ ME FIRST.txt`
+  are looked up by name in the root listing; a name found only in another letter case, a link and an unlisted entry
+  each have their own line. A platform whose app or start-file line already failed gets no line here.
 - `READ ME FIRST.txt` must be present and non-empty, as the start files are (its own line, independent of the
   envelope).
+- The engines (`kitDefinitionsMatch`, T5.10 review M-2): over a verified envelope and a drive yaml that is the tool's
+  copy byte for byte, the gate reads that yaml with the app's validator (`validateRuntimeSources`' families, each its
+  trimmed `version`, as `make-payload` names them) and compares them with the payload's `engines`, family key for key,
+  text for text: one line per family that differs, that the payload does not name, or that the drive does not
+  declare, the drive's families first (in the validator's order), then the payload's others in its order. A line holds
+  the family's name and the two versions only (`engine <family>: the drive's definitions pin <v>, the signed release
+  names <v>`, `none` for the side that lacks it). A family whose value is no string names nothing (§2.4's reader rule
+  (a)); a payload whose `engines` is missing or no object has one line of its own; a yaml the validator refuses
+  declares no family. A drive yaml that is not the tool's copy has its own line and no engine line, and without a
+  verified envelope the envelope's line alone refuses the drive.
 - The timestamp reader is T5.3's, moved unchanged into `updates/authenticode.ts` (node:crypto only, stripping-safe);
   `check-draft.mjs` loads it through `trust-core.mjs` (`core.authenticode`), the gate imports it; main's bundle does
   not. The Windows app is read once for its hash and its timestamps, whether or not the envelope verified.
@@ -4342,20 +4367,33 @@ check that fails with no line of its own still fails the drive. As built:
   Of the update modules its bundle takes keys.ts, keys.json, envelope.ts, payload.ts, member-name.ts,
   authenticode.ts, drive-release.ts, kit-support.ts and version.ts only (a source-graph row holds the list).
 - The builders check, before step 1 and in every mode, that a given envelope file exists (exit 1); the `.ps1` makes a
-  relative path absolute, the `.sh` passes it as given; each hands it to the gate in its one call line.
+  relative path absolute, the `.sh` passes it as given; each hands it to the gate in its one call line. Without it,
+  each adds its own line to its NOT SELLABLE list, `no release envelope given: pass -ReleaseEnvelope /
+  --release-envelope <path>`, whatever the gate tool answers (T5.10 review M-1; never an empty argument instead, which
+  Windows PowerShell 5.1 drops). The `.sh` refuses the flag given twice, in either spelling, before anything runs
+  (exit 1, review m-1), as the tool (exit 2) and PowerShell's parameter binder (exit 1) do.
 
 The problems are listed in this order: posture, the Kit key, weights, reviews, user data, notices, engines, source
 bundle, OCR, skills, platform matrix, apps (a root link named like an app among them), start files, READ ME
-FIRST.txt, definitions, record, support end, envelope, release files (the apps, the start files, the read-me),
-timestamp. Limits as built: a root file the payload does not list has no line (other root files were never policed;
-an `apply.cmd` or `apply.sh` at the root included), nor does a start file of an undeclared platform present only in
-another letter case; a junction of a form Node reads as a plain folder (a volume GUID path) is a folder to the root-link
-rule; a definition file that is no valid UTF-8 can never match (the tool carries it as text); the definitions and the
-keys are the checkout's the tool was built from, which the builders' rule makes the release tag's (the summary names
-the keys, not the definitions); the gate reads each file once, so a change made after it ran is not seen; the
-Windows app is held in memory twice while its timestamps are read; the run time with three app hashes is not measured
-(P11c's Kit ritual times it, D17). The rows that only CI runs: a link at the envelope's or a start file's name where
-Windows refuses this account a symbolic link, and the builder rows of the `.sh` leg (Bash 3.2 on `macos-15`).
+FIRST.txt, definitions (the two files, then the engine families against the signed payload), record, support end,
+envelope, release files (the apps, the start files, the read-me), timestamp; the builders' own no-envelope line comes
+after their pre-flight's and before the gate's. Limits as built: a root file the payload does not list has no line
+(other root files were never policed; an `apply.cmd` or `apply.sh` at the root included); a root **folder** named like
+an app file (`HilbertRaum-<v>.AppImage/`, `HilbertRaum-<v>-portable.exe/`) has no line either, and is harmless today:
+all three start files take files only (`-f` in the two bash files, cmd's plain `for`) (review, record gap 4); a
+junction of a form Node reads as a plain folder (a volume GUID path) is a folder to the root-link rule; a definition
+file that is no valid UTF-8 can never match (the tool carries it as text); the definitions' bytes and the keys are the
+checkout's the tool was built from, which the builders' rule makes the release tag's (the summary names the keys, not
+the definitions): of the yaml, only its engine families and versions are bound to the signed release (review M-2), its
+builds' addresses, hashes and folders and `DRIVE-NOTICES.md` through that checkout alone; a signed payload with an
+empty `engines` beside a yaml the app's validator refuses passes the engines comparison (the tool's own
+`runtime-sources.yaml invalid` line refuses that drive, and the release writer never signs an empty `engines`; fix
+round 1, S1); the gate reads each file
+once, so a change made after it ran is not seen; the Windows app is held in memory twice while its timestamps are
+read; the run time with three app hashes is not measured (P11c's Kit ritual times it, D17). The `.sh` twin no longer
+takes the last of two envelope flags: it refuses them, as above (review, record gap 5). The rows that only CI runs: a
+link at the envelope's or a start file's name where Windows refuses this account a symbolic link, and the builder rows
+of the `.sh` leg (Bash 3.2 on `macos-15`).
 
 **As built in P3** (T3.8, the M1 half of W-33, `commercial-drive.ts`; replaceable tooling, nothing here
 is frozen). Reviewed (T3.8 review 1, class A: sound with limits, no blocker, no major); its fix round 1

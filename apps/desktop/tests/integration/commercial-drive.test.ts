@@ -12,7 +12,7 @@ import type { ModelManifest } from '../../src/shared/manifest'
 import { validManifest, writeDriveFile } from '../helpers/manifest-fixtures'
 import { canMakeUnreadable, makeUnreadable } from '../helpers/unreadable-dir'
 import { allowReading, denyReading } from '../helpers/binary-fixtures'
-import { makeKitRelease, writeKitRootFiles } from '../helpers/kit-release'
+import { KIT_RUNTIME_SOURCES, makeKitRelease, writeKitRootFiles } from '../helpers/kit-release'
 import {
   KIT_PLATFORMS,
   validateRuntimeSources,
@@ -56,12 +56,12 @@ function writeRecord(root: string, text = JSON.stringify({ format: 1, app_versio
 /**
  * The release every Kit of this file is built from (T5.10, tests/helpers/kit-release.ts): its envelope signed by a key
  * made here, over a payload listing the root files `provisionApp` writes (a timestamped PE stand-in as the Windows app),
- * and the definitions the gate compares: a runtime-sources.yaml `provisionApp` writes, the DRIVE-NOTICES.md
- * `provisionLicenseArtifacts` writes.
+ * and the definitions the gate compares: a runtime-sources.yaml `provisionApp` writes (the helper's, whose engine pins
+ * the payload's `engines` name: T5.10 review M-2), the DRIVE-NOTICES.md `provisionLicenseArtifacts` writes.
  */
 const KIT_RELEASE = makeKitRelease({
   version: APP_VERSION,
-  definitions: { runtimeSources: Buffer.from('llama_cpp:\n  version: b1\n'), driveNotices: Buffer.from('DRIVE-NOTICES.md text') }
+  definitions: { runtimeSources: Buffer.from(KIT_RUNTIME_SOURCES), driveNotices: Buffer.from('DRIVE-NOTICES.md text') }
 })
 
 /**

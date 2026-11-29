@@ -811,7 +811,8 @@ final check: THE canonical gate — node apps/desktop/out/tools/assert-commercia
                set the gate tool embeds (none before the key ceremony), and every root app, start file and
                READ ME FIRST.txt the signed release's file, by name and SHA-256 (T5.10)
              + the Windows app's every signature RFC 3161 timestamped, and the drive's runtime-sources.yaml
-               and DRIVE-NOTICES.md byte for byte the copies the gate tool was built with (T5.10)
+               and DRIVE-NOTICES.md byte for byte the copies the gate tool was built with (T5.10), the
+               yaml's engine families and versions those the signed release names (T5.10 review M-2)
 ```
 
 ```powershell
@@ -830,9 +831,12 @@ scripts/build-commercial-drive.sh --target /Volumes/HILBERTRAUM --accept-license
 ```
 Since T5.10 a Kit is built only from the release's own files: the gate refuses an app that is not the
 signed release's (a local or walk build) and checks the drive's definitions against the copies its tool
-was built with, so the tool is built (`npm run build`) in a checkout of the release tag; no drive is
-SELLABLE before the key ceremony, nor with an unsigned Windows app ([`app-updates.md`](app-updates.md)
-§9.5).
+was built with, and the yaml's engine pins against the signed release's, so the tool is built (`npm run
+build`) in a checkout of the release tag; no drive is SELLABLE before the key ceremony, nor with an
+unsigned Windows app ([`app-updates.md`](app-updates.md) §9.5). Without `-ReleaseEnvelope` /
+`--release-envelope` each builder refuses the verdict by its own line, `no release envelope given: …`,
+whatever gate tool it runs (one left in `out/tools` by a build before T5.10 knows no envelope); the `.sh`
+refuses the flag given twice (exit 1), as PowerShell does.
 
 **The support end and the release record (app-update W-17, W-20; [`app-updates.md`](app-updates.md)
 §8.4, §8.5).** `-SupportEnd`/`--support-end <YYYY-MM>` is the month this Kit's support period ends.

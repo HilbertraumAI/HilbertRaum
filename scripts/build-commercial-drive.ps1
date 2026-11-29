@@ -81,7 +81,8 @@
   Path to the release's signed envelope, hilbertraum-release.dsse.json, downloaded with the
   release's assets (the apps given with -AppArtifact come from the same release). The final
   gate reads it and verifies it with the key set its tool embeds; without it the drive is NOT
-  SELLABLE, by name, though every other step still runs (a rehearsal before a release exists).
+  SELLABLE, by name (this script's own line, whatever gate tool it runs), though every other
+  step still runs (a rehearsal before a release exists).
   When given, the file must exist: checked before step 1, -VerifyOnly and -DryRun included. A
   relative path is taken from the current folder.
 
@@ -664,6 +665,10 @@ if (-not $DryRun) {
   if ($LASTEXITCODE -ne 0) { $problems += 'weights: verify-models -Kit failed (a shipped weight is not VERIFIED, or no model is bundled)' }
 }
 if ($DryRun) { Write-Host '  (dry run: weight verification skipped; the canonical gate still runs)' }
+# No release envelope, no SELLABLE (T5.10 review M-1): this script's own line, whatever the gate tool answers. A tool built
+# before T5.10 (an out/tools left by an older build, which survives every checkout) knows no envelope and could exit 0;
+# given the flag, it stops at its unknown argument (exit 2). Never an empty argument instead: PS 5.1 drops one.
+if (-not $ReleaseEnvelope) { $problems += 'no release envelope given: pass -ReleaseEnvelope / --release-envelope <path>' }
 # Canonical gate (#233, #234): the verdict is assertCommercialDrive()'s, run through the
 # built tool -- SELLABLE is printed only when it passes AND the pre-flight found nothing.
 # Reads only the drive (no network). Needs `npm run build` and node on PATH.

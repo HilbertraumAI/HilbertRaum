@@ -8,7 +8,7 @@ import { rootApps } from '../../src/main/services/updates/drive-release'
 import type { ModelManifest } from '../../src/shared/manifest'
 import type { KitPlatform } from '../../src/shared/runtime-sources'
 import { validManifest, writeDriveFile } from '../helpers/manifest-fixtures'
-import { makeKitRelease, writeKitRootFiles } from '../helpers/kit-release'
+import { KIT_RUNTIME_SOURCES, makeKitRelease, writeKitRootFiles } from '../helpers/kit-release'
 
 // The root scans as built, against a drive that holds a staged update (app-update T6.2, Δ-80 row 7; F-18's root-glob
 // half; docs/app-updates.md §4.2 "the update file's own name", §4.4 "The root globs release 1 reads", §9.5 the sell
@@ -39,11 +39,12 @@ const NOT_AN_APP = (name: string): string =>
 
 /**
  * The release the drive is built from (T5.10, tests/helpers/kit-release.ts): the envelope the gate verifies with a key
- * made here, over a payload listing the root files `sellableDrive` writes, and the two definitions it compares.
+ * made here, over a payload listing the root files `sellableDrive` writes, and the two definitions it compares (the
+ * helper's yaml, whose engine pins the payload's `engines` name: T5.10 review M-2).
  */
 const RELEASE = makeKitRelease({
   version: APP_VERSION,
-  definitions: { runtimeSources: Buffer.from('llama_cpp:\n  version: b1\n'), driveNotices: Buffer.from('DRIVE-NOTICES.md text') }
+  definitions: { runtimeSources: Buffer.from(KIT_RUNTIME_SOURCES), driveNotices: Buffer.from('DRIVE-NOTICES.md text') }
 })
 
 /** A drive the gate passes (commercial-drive.test.ts's "passes on a verified, commercial-posture drive"), and its weight. */

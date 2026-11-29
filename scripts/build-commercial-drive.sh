@@ -48,9 +48,10 @@
 #       [--verify-only] [--dry-run]
 #   --release-envelope  the release's signed envelope, hilbertraum-release.dsse.json, downloaded with
 #                       the release's assets: the final gate verifies it with the key set its tool
-#                       embeds; without it the drive is NOT SELLABLE, by name, though every other step
-#                       runs. When given, the file must exist: checked before step 1, --verify-only and
-#                       --dry-run included
+#                       embeds; without it the drive is NOT SELLABLE, by name (this script's own line,
+#                       whatever gate tool it runs), though every other step runs. Given twice, it is
+#                       refused (exit 1). When given, the file must exist: checked before step 1,
+#                       --verify-only and --dry-run included
 #   --support-end       the month this Kit's support period ends, YYYY-MM: written once into
 #                       config/kit-support.txt (W-17). Required on every run but --verify-only, a
 #                       --dry-run included; not before this computer's current month; echoed in words
@@ -77,9 +78,20 @@ PLATFORMS="win-x64,mac-arm64,linux-x64"
 KIWIX_SOURCE_DIR=""
 SUPPORT_END=""
 RELEASE_ENVELOPE=""
+RELEASE_ENVELOPE_GIVEN=0
 SKIP_PACKAGE=0
 VERIFY_ONLY=0
 DRY_RUN=0
+
+# The release envelope's flag once only (T5.10 review m-1), in either spelling: two envelopes would leave open which
+# release the Kit is judged against. The gate tool refuses its flag twice too, and PowerShell the .ps1's parameter.
+release_envelope_once() {
+  if [[ $RELEASE_ENVELOPE_GIVEN -eq 1 ]]; then
+    echo "--release-envelope given more than once: two envelopes would leave open which release the Kit is judged against" >&2
+    exit 1
+  fi
+  RELEASE_ENVELOPE_GIVEN=1
+}
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -94,8 +106,8 @@ while [[ $# -gt 0 ]]; do
     --kiwix-source-dir=*) KIWIX_SOURCE_DIR="${1#*=}"; shift ;;
     --support-end) SUPPORT_END="${2:-}"; shift 2 ;;
     --support-end=*) SUPPORT_END="${1#*=}"; shift ;;
-    --release-envelope) RELEASE_ENVELOPE="${2:-}"; shift 2 ;;
-    --release-envelope=*) RELEASE_ENVELOPE="${1#*=}"; shift ;;
+    --release-envelope) release_envelope_once; RELEASE_ENVELOPE="${2:-}"; shift 2 ;;
+    --release-envelope=*) release_envelope_once; RELEASE_ENVELOPE="${1#*=}"; shift ;;
     --skip-package) SKIP_PACKAGE=1; shift ;;
     --verify-only) VERIFY_ONLY=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
@@ -654,6 +666,12 @@ if [[ $DRY_RUN -eq 0 ]]; then
   fi
 fi
 [[ $DRY_RUN -eq 1 ]] && echo "  (dry run: weight verification skipped; the canonical gate still runs)"
+# No release envelope, no SELLABLE (T5.10 review M-1): this script's own line, whatever the gate tool answers. A tool built
+# before T5.10 (an out/tools left by an older build, which survives every checkout) knows no envelope and could exit 0;
+# given the flag, it stops at its unknown argument (exit 2).
+if [[ -z "$RELEASE_ENVELOPE" ]]; then
+  PROBLEMS+=("no release envelope given: pass -ReleaseEnvelope / --release-envelope <path>")
+fi
 # Canonical gate (#233, #234): the verdict is assertCommercialDrive()'s, run through the
 # built tool — SELLABLE is printed only when it passes AND the pre-flight found nothing.
 # Reads only the drive (no network). Needs `npm run build` and node on PATH.

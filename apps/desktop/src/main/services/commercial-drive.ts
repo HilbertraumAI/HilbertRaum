@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto'
 import { accessSync, constants as fsConstants, existsSync, lstatSync, opendirSync, readdirSync, readFileSync, statSync, type Dirent } from 'node:fs'
 import { basename, join, relative, resolve, sep } from 'node:path'
+import { parse as parseYaml } from 'yaml'
 import type { ModelManifest } from '../../shared/manifest'
 import {
   isKitPlatform,
   KIT_PLATFORMS,
+  validateRuntimeSources,
   type KitPlatform,
   type OcrSources,
   type RuntimeBuild,
@@ -61,10 +63,11 @@ import type { AcceptedFile } from '../../shared/updates/types'
 // Since T5.10 (W-33's envelope half, docs/app-updates.md §9.5) it also verifies the release's signed envelope with the key
 // set it is handed (the tool hands it the embedded one), finds each root app, start file and READ ME FIRST.txt in the
 // signed payload by its root name byte for byte and compares its sha256, reads the Windows app's RFC 3161 timestamps
-// (updates/authenticode.ts), compares the drive's definitions with the copies it is handed, and refuses a root link named
-// like an app. No problem line holds bytes of a file: only fixed names, a validated version, an errno or fault token, file
-// names, and every name read from the disk or a marker passes `printable` first (T3.8 review m-10); no path given on the
-// command line is echoed.
+// (updates/authenticode.ts), compares the drive's definitions with the copies it is handed and the engine pins of the
+// drive's yaml with the payload's `engines` (T5.10 review M-2), and refuses a root link named like an app. No problem line
+// holds bytes of a file: only fixed names, a validated version, an engine family and its versions, an errno or fault
+// token, file names, and every name read from the disk, a marker or the payload's engines passes `printable` first (T3.8
+// review m-10); no path given on the command line is echoed.
 
 /**
  * Distribution-level license/attribution artifacts every prepared drive carries at its
@@ -423,7 +426,9 @@ export interface CommercialAssertion {
     /**
      * T5.10 (D8, PA-227): the drive's `model-manifests/runtime-sources.yaml` and `DRIVE-NOTICES.md` are byte for byte the
      * copies the gate tool carries from its checkout (`opts.kitDefinitions`). A missing or empty DRIVE-NOTICES.md fails it
-     * with the licence line alone.
+     * with the licence line alone. T5.10 review M-2: and, over a verified envelope and a drive yaml that is the tool's
+     * copy, the engine families and versions that yaml declares (as the app's validator reads it) are the signed payload's
+     * `engines`, family for family, the same set; a payload with no `engines` object fails it.
      */
     kitDefinitionsMatch: boolean
   }
@@ -776,8 +781,11 @@ function supportEndProblem(rootPath: string): string | null {
 /** The way out of a line about the envelope's file: the release asset again. */
 const DOWNLOAD_AGAIN = 'download it again from the release'
 
-/** What the gate read from the release envelope: its `files[]`, or the one line that refuses it (null: no line of its own). */
-type EnvelopeReading = { ok: true; files: readonly AcceptedFile[] } | { ok: false; problem: string | null }
+/**
+ * What the gate read from the release envelope: its `files[]` and its payload's `engines` value as it stands (undefined
+ * when absent; the definitions judge it, T5.10 review M-2), or the one line that refuses it (null: no line of its own).
+ */
+type EnvelopeReading = { ok: true; files: readonly AcceptedFile[]; engines: unknown } | { ok: false; problem: string | null }
 
 /** A file's bytes by `lstat` first (a link at the name is no regular file, never followed), within `max` bytes. */
 function readRegularFile(path: string, max: number): { bytes: Buffer } | { fault: string } {
@@ -798,7 +806,8 @@ function readRegularFile(path: string, max: number): { bytes: Buffer } | { fault
  * values through payload.ts's constants, `files[]` through `readPayloadFiles`) and its `version` compared with the
  * Kit's (`version`, byte for byte; null when none was declared: the matrix line says so). One line, the first cause in
  * this order: the key set, the path, the file, the signature, the payload's fields, the version. Not compared at sale:
- * `requires`, `min_upgrade_from`, `issued`, the engine fields (what older Kits make of the release is the draft check's).
+ * `requires`, `min_upgrade_from`, `issued`, `engine_min` (what older Kits make of the release is the draft check's);
+ * `engines` is handed on to the definitions (T5.10 review M-2).
  */
 function readReleaseEnvelope(path: string | undefined, keySet: ReleaseKeySet | undefined, version: string | null): EnvelopeReading {
   const refuse = (problem: string | null): EnvelopeReading => ({ ok: false, problem })
@@ -849,7 +858,7 @@ function readReleaseEnvelope(path: string | undefined, keySet: ReleaseKeySet | u
   if (files === null || rootNames.size !== files.length) return notRead('files')
   if (version === null) return refuse(null)
   if (released !== version) return refuse(`the release envelope is for version ${released}, the kit is being built as ${printable(version)}`)
-  return { ok: true, files }
+  return { ok: true, files, engines: field('engines') }
 }
 
 /** A payload entry's root name (record §2.4 `install_as`): its `install_as` when a string, else its member name. */
@@ -880,14 +889,66 @@ function fixedRootFileProblem(rootPath: string, listing: readonly Dirent[], file
 }
 
 /**
- * T5.10 (D8, PA-227): the lines for the drive's definitions against the copies the gate tool carries, in
- * KIT_DEFINITION_FILES' order. `noticesNamed`: the licence line already names a missing or empty DRIVE-NOTICES.md (one
- * cause, one line), so that file gets no line here but still fails the check.
+ * T5.10 review M-2: the engine families and pinned versions a runtime-sources.yaml declares, as the app's validator reads
+ * them (`validateRuntimeSources`' `families`, the families make-payload names in `engines`, record §2.4), in the
+ * validator's family order; none for a yaml that does not parse or that the validator refuses (the app reads no pin then).
  */
-function definitionsProblems(rootPath: string, carried: KitDefinitions | undefined, noticesNamed: boolean): { problems: string[]; match: boolean } {
+function declaredEngines(yaml: Buffer): Map<string, string> {
+  try {
+    const read = validateRuntimeSources(parseYaml(yaml.toString('utf8')))
+    const families: Partial<Record<RuntimeFamily, RuntimeSources>> = read.ok ? (read.families ?? {}) : {}
+    return new Map(Object.entries(families).flatMap(([family, sources]) => (sources === undefined ? [] : [[family, sources.version] as const])))
+  } catch {
+    return new Map()
+  }
+}
+
+/**
+ * T5.10 review M-2 (record §9.5 "The definitions"): the drive's engine pins against the signed payload's `engines`, one
+ * line per family that differs, that the payload does not name, or that the drive does not declare: the drive's families
+ * first, then the payload's others in its order. Each line holds the family's name and the two versions only. Record
+ * §2.4's reader rules: a family whose value is no string names nothing; family keys compare code unit for code unit.
+ * One line, and no other, for a payload whose `engines` is missing or no object.
+ */
+function enginesProblems(declared: ReadonlyMap<string, string>, engines: unknown, wayOut: string): string[] {
+  if (typeof engines !== 'object' || engines === null || Array.isArray(engines)) {
+    return ["the signed release names no engines (its payload's engines is missing or no object) — a Kit is built only from a release whose payload names its engine pins"]
+  }
+  const named = new Map<string, string>()
+  for (const [family, value] of Object.entries(engines)) if (typeof value === 'string') named.set(family, value)
+  const problems: string[] = []
+  for (const [family, pinned] of declared) {
+    const released = named.get(family)
+    if (released === undefined) {
+      problems.push(`engine ${family}: the drive's definitions pin ${printable(pinned)}, the signed release names none — ${wayOut}`)
+    } else if (released !== pinned) {
+      problems.push(`engine ${family}: the drive's definitions pin ${printable(pinned)}, the signed release names ${printable(released)} — ${wayOut}`)
+    }
+  }
+  for (const [family, released] of named) {
+    if (!declared.has(family)) problems.push(`engine ${printable(family)}: the signed release names ${printable(released)}, the drive's definitions pin none — ${wayOut}`)
+  }
+  return problems
+}
+
+/**
+ * T5.10 (D8, PA-227): the lines for the drive's definitions against the copies the gate tool carries, in
+ * KIT_DEFINITION_FILES' order, then (T5.10 review M-2) the drive's engine pins against the signed payload's `engines`.
+ * `noticesNamed`: the licence line already names a missing or empty DRIVE-NOTICES.md (one cause, one line), so that file
+ * gets no line here but still fails the check. `release`: the verified envelope's reading, null when it did not verify
+ * (its own line refuses the drive). The engines are compared only over a drive yaml that is the tool's copy: one that is
+ * not has its own line, and the same way out.
+ */
+function definitionsProblems(
+  rootPath: string,
+  carried: KitDefinitions | undefined,
+  noticesNamed: boolean,
+  release: { engines: unknown } | null
+): { problems: string[]; match: boolean } {
   const problems: string[] = []
   let match = true
   const wayOut = 'build the Kit from a checkout of the release tag (its first step copies the definitions)'
+  let driveYaml: Buffer | null = null
   for (const rel of KIT_DEFINITION_FILES) {
     const copy = rel === 'DRIVE-NOTICES.md' ? carried?.driveNotices : carried?.runtimeSources
     if (copy === null || copy === undefined) {
@@ -902,7 +963,10 @@ function definitionsProblems(rootPath: string, carried: KitDefinitions | undefin
     // Read up to the copy's own length: a longer file differs, and is never taken into memory whole.
     const read = readRegularFile(join(rootPath, ...rel.split('/')), copy.byteLength)
     if ('bytes' in read || read.fault === 'too-large') {
-      if ('bytes' in read && Buffer.from(copy.buffer, copy.byteOffset, copy.byteLength).equals(read.bytes)) continue
+      if ('bytes' in read && Buffer.from(copy.buffer, copy.byteOffset, copy.byteLength).equals(read.bytes)) {
+        if (rel !== 'DRIVE-NOTICES.md') driveYaml = read.bytes
+        continue
+      }
       problems.push(`${rel} differs from the copy this gate tool carries — ${wayOut}, with the gate tool built there`)
     } else if (read.fault === 'ENOENT' || read.fault === 'ENOTDIR') {
       problems.push(`${rel} is missing at the drive — ${wayOut}`)
@@ -912,6 +976,13 @@ function definitionsProblems(rootPath: string, carried: KitDefinitions | undefin
       problems.push(`${rel} could not be read (${read.fault}) — check the drive, then run the gate again`)
     }
     match = false
+  }
+  if (release !== null && driveYaml !== null) {
+    const engineLines = enginesProblems(declaredEngines(driveYaml), release.engines, `${wayOut}, with the gate tool built there`)
+    if (engineLines.length > 0) {
+      match = false
+      problems.push(...engineLines)
+    }
   }
   return { problems, match }
 }
@@ -1579,8 +1650,15 @@ export async function assertCommercialDrive(
   }
   if (!readMeFirstPresent) problems.push(`${READ_ME_FIRST} missing or empty at the drive root — re-run build-commercial-drive`)
 
-  // --- The definitions (T5.10, D8; PA-227): the drive's are the gate tool's copies, byte for byte ---
-  const definitions = definitionsProblems(rootPath, opts?.kitDefinitions, licenseMissing.has('DRIVE-NOTICES.md'))
+  // --- The release envelope (T5.10, W-33's envelope half; §9.5, D5, D14) ---
+  // Read and verified whether or not a matrix was declared; its version is compared only with a declared one. Read here,
+  // for the definitions' engine comparison (T5.10 review M-2); its line is listed after the support end (D11).
+  const declaredVersion = typeof opts?.appVersion === 'string' && opts.appVersion.trim() !== '' ? opts.appVersion.trim() : null
+  const envelope = readReleaseEnvelope(opts?.releaseEnvelope, opts?.releaseKeys, declaredVersion)
+
+  // --- The definitions (T5.10, D8; PA-227): the drive's are the gate tool's copies, byte for byte, and (review M-2) the
+  // engine pins of the drive's yaml are the signed payload's `engines` ---
+  const definitions = definitionsProblems(rootPath, opts?.kitDefinitions, licenseMissing.has('DRIVE-NOTICES.md'), envelope.ok ? envelope : null)
   problems.push(...definitions.problems)
 
   // --- The release record and the support end (T3.8: W-33's M1 half, W-20, W-17) ---
@@ -1590,10 +1668,6 @@ export async function assertCommercialDrive(
   const stampProblem = supportEndProblem(rootPath)
   if (stampProblem !== null) problems.push(stampProblem)
 
-  // --- The release envelope (T5.10, W-33's envelope half; §9.5, D5, D14) ---
-  // Read and verified whether or not a matrix was declared; its version is compared only with a declared one.
-  const declaredVersion = typeof opts?.appVersion === 'string' && opts.appVersion.trim() !== '' ? opts.appVersion.trim() : null
-  const envelope = readReleaseEnvelope(opts?.releaseEnvelope, opts?.releaseKeys, declaredVersion)
   if (!envelope.ok && envelope.problem !== null) problems.push(envelope.problem)
 
   // The declared Windows app's bytes, read once for its hash and its timestamp (T5.10, D3).
@@ -1661,10 +1735,12 @@ export async function assertCommercialDrive(
         )
       }
     }
-    // The start files: a declared platform's when its presence line passed; an undeclared one's when it is there (D10).
+    // The start files: a declared platform's when its presence line passed; an undeclared one's when it is there (D10), in
+    // any letter case after the A-Z fold (T5.10 review m-2: on exFAT and NTFS that file is the Windows start file to anyone
+    // who opens the drive there), so a name found only in another case gets fixedRootFileProblem's line.
     for (const p of KIT_PLATFORMS) {
       const launcher = KIT_PLATFORM_SPECS[p].launcher
-      if (declared.includes(p) ? !launcherPresent.has(p) : !listing.some((e) => e.name === launcher)) {
+      if (declared.includes(p) ? !launcherPresent.has(p) : !listing.some((e) => foldMemberName(e.name) === foldMemberName(launcher))) {
         if (declared.includes(p)) releaseFilesMatch = false // its launcher line says why
         continue
       }

@@ -41,6 +41,38 @@ export const READ_ME = 'READ ME FIRST.txt'
 export const RUNTIME_SOURCES_REL = 'model-manifests/runtime-sources.yaml'
 export const DRIVE_NOTICES_REL = 'DRIVE-NOTICES.md'
 
+/**
+ * A runtime-sources.yaml the app's validator reads, pinning each family of `pins` at its version with one build (a
+ * placeholder hash, as a build pin may hold; no engine is installed from it here), in `pins`' order.
+ */
+export function pinsYaml(pins: Readonly<Record<string, string>>): string {
+  return Object.entries(pins)
+    .map(([family, version]) =>
+      [
+        `${family}:`,
+        `  version: ${version}`,
+        '  builds:',
+        '    - os: win',
+        '      arch: x64',
+        '      backend: cpu',
+        `      url: https://example.invalid/${family}-${version}-win-x64.zip`,
+        '      sha256: REPLACE_WITH_REAL_HASH',
+        `      extract_to: runtime/${family}/win`,
+        ''
+      ].join('\n')
+    )
+    .join('')
+}
+
+/**
+ * The engine pins of a test Kit (T5.10 review M-2): the payload's `engines` (record §2.4) by default, and the families
+ * `KIT_RUNTIME_SOURCES` declares, so the gate's engine comparison passes a test Kit unless a row changes one side.
+ */
+export const KIT_ENGINES: Readonly<Record<string, string>> = { llama_cpp: 'b1' }
+
+/** The runtime-sources.yaml of a test Kit: the drive's, and the copy its gate tool carries (D8). */
+export const KIT_RUNTIME_SOURCES = pinsYaml(KIT_ENGINES)
+
 /** node.exe 24.13.0's certificate table (tests/fixtures/release-tooling/check-draft/PROVENANCE.md): a real RFC 3161 token. */
 export const NODE_CERT_TABLE: Buffer = readFileSync(
   join(DESKTOP_ROOT, 'tests', 'fixtures', 'release-tooling', 'check-draft', 'authenticode', 'node-24.13.0-certificate-table.der')
@@ -106,10 +138,10 @@ function entry(name: string, bytes: Buffer, more: { group?: string; role: string
 
 /**
  * The payload object of a stable release of `version` listing `files` (record §2.4): the fixed values, the version, an
- * `issued`, and `files[]` with the three apps, the two apply scripts and the four root files under their member names
- * (`install_as` for the three whose root name is no member name), sorted by name.
+ * `issued`, the engine pins `engines`, and `files[]` with the three apps, the two apply scripts and the four root files
+ * under their member names (`install_as` for the three whose root name is no member name), sorted by name.
  */
-export function payloadObject(version: string, files: KitReleaseFiles): Record<string, unknown> {
+export function payloadObject(version: string, files: KitReleaseFiles, engines: Readonly<Record<string, string>> = KIT_ENGINES): Record<string, unknown> {
   const apply = { cmd: Buffer.from('@echo off\r\nrem stand-in apply script\r\nexit /b 0\r\n'), sh: Buffer.from('#!/bin/sh\n# stand-in apply script\nexit 0\n') }
   const list = [
     entry(appName('mac-arm64', version), files.apps['mac-arm64'], { group: 'darwin', role: 'app' }),
@@ -122,7 +154,7 @@ export function payloadObject(version: string, files: KitReleaseFiles): Record<s
     entry('start-hilbertraum.command', files.startFiles['mac-arm64'], { group: 'darwin', role: 'start', install_as: START_FILE['mac-arm64'] }),
     entry('start-hilbertraum.sh', files.startFiles['linux-x64'], { group: 'linux', role: 'start' })
   ].sort((a, b) => ((a.name as string) < (b.name as string) ? -1 : 1))
-  return { format: 1, product: 'hilbertraum', kind: 'release', channel: 'stable', version, issued: '2027-03-15T09:30:00Z', files: list }
+  return { format: 1, product: 'hilbertraum', kind: 'release', channel: 'stable', version, issued: '2027-03-15T09:30:00Z', engines: { ...engines }, files: list }
 }
 
 /** How a row signs an envelope: the release's key (default), another key, a tampered signature, another payload type. */
@@ -175,21 +207,23 @@ export interface KitRelease {
 }
 
 /**
- * A release of `version` for a test Kit: the payload over `files` (edited by `edit`, if given, before it is signed),
- * signed by `signer` (a key made here by default), the envelope written as `hilbertraum-release.dsse.json` in a temp folder
- * of its own, and the gate's options: that path, the signer's key set, the definitions.
+ * A release of `version` for a test Kit: the payload over `files` naming `engines` (`KIT_ENGINES` by default; edited by
+ * `edit`, if given, before it is signed), signed by `signer` (a key made here by default), the envelope written as
+ * `hilbertraum-release.dsse.json` in a temp folder of its own, and the gate's options: that path, the signer's key set,
+ * the definitions.
  */
 export function makeKitRelease(o: {
   version: string
   definitions: KitDefinitionBytes
   files?: KitReleaseFiles
+  engines?: Readonly<Record<string, string>>
   signer?: BundleSigner
   edit?: (payload: Record<string, unknown>) => void
   sign?: SignOptions
 }): KitRelease {
   const files = o.files ?? defaultFiles()
   const signer = o.signer ?? makeBundleSigner()
-  const object = payloadObject(o.version, files)
+  const object = payloadObject(o.version, files, o.engines)
   o.edit?.(object)
   const payload = Buffer.from(JSON.stringify(object), 'utf8')
   const envelope = envelopeOf(payload, signer, o.sign)

@@ -306,6 +306,8 @@ const SELLABLE_DEFINITIONS = { runtimeSources: Buffer.from(SELLABLE_YAML), drive
 const SELLABLE_RELEASE = makeKitRelease({
   version: APP_VERSION,
   definitions: SELLABLE_DEFINITIONS,
+  // SELLABLE_YAML's engine pins (SELLABLE_BUILDS), as the payload names them (record §2.4 `engines`; T5.10 review M-2).
+  engines: { llama_cpp: 'b9585', whisper_cpp: 'v1.8.6' },
   signer: TEST_SIGNER,
   files: { ...defaultFiles(), apps: { ...defaultFiles().apps, 'win-x64': SELLABLE_EXE }, readMe: Buffer.from(SELLABLE_READ_ME) }
 })
@@ -855,6 +857,23 @@ for (const leg of SCRIPT_LEGS) {
         expect(out).toContain(`${f('ReleaseEnvelope')} file not found:`)
         expect(out).not.toMatch(/^\[1\] /m)
         expect(out).not.toMatch(/^\[7\] /m)
+        expect(readdirSync(root), 'nothing written').toEqual([])
+      })
+
+      // T5.10 review m-1: two envelopes would leave open which release the Kit is judged against. The gate tool refuses its
+      // flag twice (exit 2) and PowerShell's binder the .ps1's parameter (exit 1, ParameterAlreadyBound); the .sh took the
+      // last one, and now refuses the flag by its own line before anything runs, in either spelling.
+      const envelope = SELLABLE_RELEASE.envelopePath
+      it.skipIf(leg.ext !== 'sh').each<[string, string[]]>([
+        ['the = spelling, then the spaced one', [`--release-envelope=${envelope}`, '--release-envelope', envelope]],
+        ['the spaced spelling, then the = one', ['--release-envelope', envelope, `--release-envelope=${envelope}`]]
+      ])('refuses the release envelope flag given twice (%s) before anything runs: exit 1 (T5.10 review m-1)', (_title, flags) => {
+        const root = scriptRoot('script-twoenvelopes-')
+        const r = leg.run(builder, [f('Target'), root, f('VerifyOnly'), ...flags])
+        const out = outputOf(r)
+        expect(r.status, out).toBe(1)
+        expect(out).toContain('--release-envelope given more than once: two envelopes would leave open which release the Kit is judged against')
+        expect(out).not.toContain('Build a COMMERCIAL')
         expect(readdirSync(root), 'nothing written').toEqual([])
       })
 
@@ -1951,7 +1970,9 @@ for (const leg of SCRIPT_LEGS) {
     // The positive is what makes every NOT SELLABLE row mean something: a gate that can never pass would
     // pass all of them. The drive holds one weight and at most one OCR file.
     describe('build-commercial-drive verdict on a complete scratch drive (#233, #234)', () => {
-      const verify = (root: string) => leg.run(builder, [f('Target'), root, f('VerifyOnly'), f('Platforms'), 'win-x64'])
+      // A Kit build hands the builder the release's envelope; without it the builder refuses the verdict by its own line
+      // (T5.10 review M-1, the stand-in row below), so the runs here pass SELLABLE_RELEASE's.
+      const verify = (root: string) => leg.run(builder, [f('Target'), root, f('VerifyOnly'), f('Platforms'), 'win-x64', f('ReleaseEnvelope'), SELLABLE_RELEASE.envelopePath])
       const rm = (root: string, rel: string): void => rmSync(join(root, ...rel.split('/')), { recursive: true })
       const appendOcr = (root: string): void =>
         appendFileSync(join(root, 'model-manifests', 'runtime-sources.yaml'), ocrBlock(sha256('deu')))
@@ -1993,6 +2014,29 @@ for (const leg of SCRIPT_LEGS) {
         expect(out).toContain('SELLABLE: every check passed (24 checks).')
         expect(out).toContain(`SELLABLE: canonical gate passed for win-x64 at ${APP_VERSION}.`)
         expect(out).not.toContain('NOT SELLABLE')
+      })
+
+      // T5.10 review M-1: a gate tool built before T5.10 (left in out/tools, which survives every checkout) knows no
+      // envelope and passes such a drive; the builders cannot tell which tool they ran. Without the envelope each builder
+      // adds its own line, whatever the tool answers. The stand-in exits 0 for any command line, so given the flag the same
+      // run reaches SELLABLE from it: the builder's line is what refuses (with the flag, a pre-T5.10 tool stops at its
+      // unknown argument, exit 2).
+      it('without the release envelope the builder refuses the verdict by its own line, whatever the gate tool answers (T5.10 review M-1)', () => {
+        const scripts = isolatedScripts()
+        const standIn = join(mkdtempSync(join(tmpdir(), 'hilbertraum-script-standin-gate-')), 'assert-commercial-drive.mjs')
+        writeFileSync(standIn, "console.log('a stand-in gate tool: it judges nothing and exits 0')\n")
+        placeGateTool(standIn, scripts, APP_VERSION)
+        const root = sellableDrive()
+        const args = [f('Target'), root, f('VerifyOnly'), f('Platforms'), 'win-x64']
+        const without = leg.run(builder, args, { scriptsDir: scripts })
+        const out = outputOf(without)
+        expect(out).toContain('a stand-in gate tool: it judges nothing and exits 0')
+        expect(without.status, out).toBe(1)
+        expect(nativeProblems(out), out).toEqual(['    - no release envelope given: pass -ReleaseEnvelope / --release-envelope <path>'])
+        expect(out).not.toContain('SELLABLE: canonical gate passed')
+        const given = leg.run(builder, [...args, f('ReleaseEnvelope'), SELLABLE_RELEASE.envelopePath], { scriptsDir: scripts })
+        expect(given.status, outputOf(given)).toBe(0)
+        expect(outputOf(given)).toContain(`SELLABLE: canonical gate passed for win-x64 at ${APP_VERSION}.`)
       })
 
       // F-8, G-14 built the simpler way: the native pre-flight reads `network.allow_update_checks` only, so neither the
@@ -2202,7 +2246,7 @@ for (const leg of SCRIPT_LEGS) {
             const stubs = mkdtempSync(join(tmpdir(), 'hilbertraum-bsd-tr-'))
             writeFileSync(join(stubs, 'tr'), BSD_TR_STAND_IN)
             chmodSync(join(stubs, 'tr'), 0o755)
-            const r = leg.run(builder, [f('Target'), root, f('VerifyOnly'), f('Platforms'), 'win-x64'], {
+            const r = leg.run(builder, [f('Target'), root, f('VerifyOnly'), f('Platforms'), 'win-x64', f('ReleaseEnvelope'), SELLABLE_RELEASE.envelopePath], {
               env: { PATH: `${stubs}${delimiter}${process.env.PATH ?? ''}`, LANG: 'C.UTF-8', LC_ALL: '', LC_CTYPE: '' }
             })
             const out = outputOf(r)

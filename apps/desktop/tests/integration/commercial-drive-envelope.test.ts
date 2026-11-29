@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { assertCommercialDrive, type CommercialAssertion, type CommercialGateOptions } from '../../src/main/services/commercial-drive'
@@ -20,8 +20,10 @@ import {
   defaultFiles,
   envelopeOf,
   keySetOf,
+  KIT_RUNTIME_SOURCES,
   makeKitRelease,
   peStandIn,
+  pinsYaml,
   PLATFORMS,
   READ_ME,
   START_FILE,
@@ -38,8 +40,11 @@ import {
 // lines are spelled here as literals, so a reworded line is a change made on purpose.
 
 const VERSION = '0.1.59'
-/** The definitions the drive holds and the gate is handed as its tool's copies (D8). */
-const DEFINITIONS = { runtimeSources: Buffer.from('llama_cpp:\n  version: b1\n'), driveNotices: Buffer.from('DRIVE-NOTICES.md text') }
+/**
+ * The definitions the drive holds and the gate is handed as its tool's copies (D8): the helper's yaml, whose engine pins
+ * the payload's `engines` name by default (T5.10 review M-2).
+ */
+const DEFINITIONS = { runtimeSources: Buffer.from(KIT_RUNTIME_SOURCES), driveNotices: Buffer.from('DRIVE-NOTICES.md text') }
 const WRITE_RECORD = 'node --no-warnings scripts/lib/write-drive-release.mjs --target <drive root>'
 
 /** One release for the whole file: the drive files every row starts from, signed once (a key made here). */
@@ -220,6 +225,34 @@ describe('the release files: each root file found by its root name, byte for byt
     expect(failed(res)).toEqual(['releaseFilesMatch'])
   })
 
+  // T5.10 review m-3: the macOS and Linux apps are hashed only when their size is the payload's; a size that differs is a
+  // mismatch without a read (the rows above keep the length).
+  it.each<KitPlatform>(['mac-arm64', 'linux-x64'])('refuses a %s app with one byte appended: its size differs (F3; review m-3)', async (platform) => {
+    const { root, chat } = kitDrive()
+    const name = appName(platform, VERSION)
+    appendFileSync(join(root, name), Buffer.from([0x0a]))
+    const res = await gate(root, chat)
+    expect(res.problems).toEqual([
+      `${platform}: app artifact "${name}" is not the release's file (its SHA-256 differs from the signed payload) — copy the app from the release's assets, never from a local build`
+    ])
+    expect(failed(res)).toEqual(['releaseFilesMatch'])
+  })
+
+  // T5.10 review m-4: a declared platform's app entry is the payload's entry of that system and of the Kit's version, so a
+  // payload that also lists an older Windows app (first, in the writer's name order) passes the Kit of its own version.
+  it('a payload that also lists an older Windows app passes the Kit of its own version (review m-4)', async () => {
+    const release = editedRelease((p) => {
+      const files = p.files as Array<Record<string, unknown>>
+      files.push({ ...fileEntry(p, appName('win-x64', VERSION)), name: 'HilbertRaum-0.1.58-portable.exe' })
+      files.sort((a, b) => (String(a.name) < String(b.name) ? -1 : 1))
+    })
+    expect((JSON.parse(release.payload.toString('utf8')) as { files: Array<{ name: string }> }).files[0]!.name).toBe('HilbertRaum-0.1.58-portable.exe')
+    const { root, chat } = kitDrive(release)
+    const res = await gate(root, chat, {}, release)
+    expect(res.problems).toEqual([])
+    expect(res.ok).toBe(true)
+  })
+
   it.each(STARTS)('refuses the %s start file with other bytes (F4)', async (platform) => {
     const { root, chat } = kitDrive()
     writeFileSync(join(root, START_FILE[platform]), 'a launcher from another checkout')
@@ -276,6 +309,21 @@ describe('the release files: each root file found by its root name, byte for byt
     expect((await gate(root, chat, opts)).problems).toEqual([])
     writeFileSync(join(root, START_FILE['mac-arm64']), 'another launcher')
     expect((await gate(root, chat, opts)).problems).toEqual([startLine(START_FILE['mac-arm64'], DIFFERS)])
+  })
+
+  // T5.10 review m-2: one of an undeclared platform is found after the A-Z fold too (on exFAT and NTFS that file is the
+  // Windows start file to anyone who opens the drive on Windows), and in another letter case it is no file of that name,
+  // whatever its bytes, on every file system.
+  it.each<[string, Buffer]>([
+    ['the release’s bytes', RELEASE.files.startFiles['win-x64']],
+    ['other bytes', Buffer.from('@echo off\r\necho not the release\r\n')]
+  ])('a start file of an undeclared platform in another letter case is refused by name, with %s (D10; review m-2)', async (_title, bytes) => {
+    const platforms: KitPlatform[] = ['mac-arm64', 'linux-x64']
+    const { root, chat } = kitDrive(RELEASE, platforms)
+    writeFileSync(join(root, START_FILE['win-x64'].toLowerCase()), bytes)
+    const res = await gate(root, chat, { platforms })
+    expect(res.problems).toEqual([startLine(START_FILE['win-x64'], 'is not at the drive root under exactly that name — build the Kit from a checkout of the release tag')])
+    expect(failed(res)).toEqual(['releaseFilesMatch'])
   })
 
   it('a start file in another letter case is no file of that name (D2; on a file system that folds case, by its own line)', async () => {
@@ -384,7 +432,7 @@ describe("the definitions: the drive's runtime-sources.yaml and DRIVE-NOTICES.md
     `${rel} differs from the copy this gate tool carries — build the Kit from a checkout of the release tag (its first step copies the definitions), with the gate tool built there`
   it.each<[string, (root: string) => void, Partial<CommercialGateOptions>, string[]]>([
     ['a runtime-sources.yaml of other bytes', (root) => writeDriveFile(root, 'model-manifests/runtime-sources.yaml', 'llama_cpp:\n  version: b2\n'), {}, [DIFFERS('model-manifests/runtime-sources.yaml')]],
-    ['a runtime-sources.yaml with CR LF line ends', (root) => writeDriveFile(root, 'model-manifests/runtime-sources.yaml', 'llama_cpp:\r\n  version: b1\r\n'), {}, [DIFFERS('model-manifests/runtime-sources.yaml')]],
+    ['a runtime-sources.yaml with CR LF line ends', (root) => writeDriveFile(root, 'model-manifests/runtime-sources.yaml', KIT_RUNTIME_SOURCES.replace(/\n/g, '\r\n')), {}, [DIFFERS('model-manifests/runtime-sources.yaml')]],
     ['a DRIVE-NOTICES.md of other bytes', (root) => writeFileSync(join(root, 'DRIVE-NOTICES.md'), 'notices of another checkout'), {}, [DIFFERS('DRIVE-NOTICES.md')]],
     [
       'both, the yaml first',
@@ -433,6 +481,78 @@ describe("the definitions: the drive's runtime-sources.yaml and DRIVE-NOTICES.md
     const res = await gate(root, chat, options)
     expect(res.problems).toEqual(lines)
     expect(res.checks.kitDefinitionsMatch).toBe(false)
+  })
+})
+
+// T5.10 review M-2: the byte comparison above proves "the drive is the tool's checkout", and nothing proves that checkout
+// is the release's. So the engine families and versions the drive's runtime-sources.yaml declares (as the app's validator
+// reads it) must be the signed payload's `engines` (record §2.4), family for family, the same set: a Kit built from a later
+// checkout of the same version after a pin moved, its gate tool built there, is refused by name. Each row hands the gate
+// the drive's own yaml as its tool's copy (the tool and the drive from one checkout, as in the review's scenario).
+describe("the engines: the drive's runtime-sources.yaml declares the signed payload's engines, family for family (review M-2)", () => {
+  const WAY = 'build the Kit from a checkout of the release tag (its first step copies the definitions), with the gate tool built there'
+  const ENGINE_LINES = {
+    differs: (family: string, pinned: string, named: string) => `engine ${family}: the drive's definitions pin ${pinned}, the signed release names ${named} — ${WAY}`,
+    releaseLacks: (family: string, pinned: string) => `engine ${family}: the drive's definitions pin ${pinned}, the signed release names none — ${WAY}`,
+    driveLacks: (family: string, named: string) => `engine ${family}: the signed release names ${named}, the drive's definitions pin none — ${WAY}`,
+    none: "the signed release names no engines (its payload's engines is missing or no object) — a Kit is built only from a release whose payload names its engine pins"
+  }
+  /** A release whose drive yaml (and its tool's copy) is `yaml`, its payload naming `engines` (or edited by `edit`). */
+  const releaseOf = (yaml: string, o: { engines?: Record<string, string>; edit?: (payload: Record<string, unknown>) => void } = {}): KitRelease =>
+    makeKitRelease({ version: VERSION, definitions: { ...DEFINITIONS, runtimeSources: Buffer.from(yaml) }, ...o })
+  const THREE = { llama_cpp: 'b13000', whisper_cpp: 'v1.9.0', kiwix_tools: '3.9.0' }
+
+  it('a Kit whose yaml declares exactly the families and versions the payload names passes, every check true', async () => {
+    const release = releaseOf(pinsYaml(THREE), { engines: { kiwix_tools: '3.9.0', llama_cpp: 'b13000', whisper_cpp: 'v1.9.0' } })
+    const { root, chat } = kitDrive(release)
+    const res = await gate(root, chat, {}, release)
+    expect(res.problems).toEqual([])
+    expect(failed(res)).toEqual([])
+    expect(res.ok).toBe(true)
+  })
+
+  it.each<[string, () => KitRelease, string[]]>([
+    ['a pin moved on the drive', () => releaseOf(pinsYaml({ ...THREE, llama_cpp: 'b13001' }), { engines: THREE }), [ENGINE_LINES.differs('llama_cpp', 'b13001', 'b13000')]],
+    ['a family the payload lacks', () => releaseOf(pinsYaml({ llama_cpp: 'b1', whisper_cpp: 'v1.8.6' }), { engines: { llama_cpp: 'b1' } }), [ENGINE_LINES.releaseLacks('whisper_cpp', 'v1.8.6')]],
+    ['a family the drive lacks', () => releaseOf(pinsYaml({ llama_cpp: 'b1' }), { engines: { llama_cpp: 'b1', kiwix_tools: '3.9.0' } }), [ENGINE_LINES.driveLacks('kiwix_tools', '3.9.0')]],
+    // Record §2.4's reader rule (a): a family's value a reader cannot read names nothing for that family.
+    ['a family whose payload value is no string', () => releaseOf(KIT_RUNTIME_SOURCES, { edit: (p) => (p.engines = { llama_cpp: ['b1'] }) }), [ENGINE_LINES.releaseLacks('llama_cpp', 'b1')]],
+    ['a payload without engines', () => releaseOf(KIT_RUNTIME_SOURCES, { edit: (p) => delete p.engines }), [ENGINE_LINES.none]],
+    ['a payload whose engines is a list', () => releaseOf(KIT_RUNTIME_SOURCES, { edit: (p) => (p.engines = ['b1']) }), [ENGINE_LINES.none]],
+    ['a payload whose engines is null', () => releaseOf(KIT_RUNTIME_SOURCES, { edit: (p) => (p.engines = null) }), [ENGINE_LINES.none]],
+    // The yaml as the app reads it: a block the validator refuses (no builds) declares no family, whatever its keys say.
+    ['a yaml the app’s validator does not read', () => releaseOf('llama_cpp:\n  version: b1\n', { engines: { llama_cpp: 'b1' } }), [ENGINE_LINES.driveLacks('llama_cpp', 'b1')]],
+    [
+      // The drive's families in the app's family order (whatever the file's), then the payload's other ones in its order.
+      'all three at once, the drive’s families first',
+      () => releaseOf(pinsYaml({ whisper_cpp: 'v1.8.6', llama_cpp: 'b2' }), { engines: { kiwix_tools: '3.9.0', llama_cpp: 'b1' } }),
+      [ENGINE_LINES.differs('llama_cpp', 'b2', 'b1'), ENGINE_LINES.releaseLacks('whisper_cpp', 'v1.8.6'), ENGINE_LINES.driveLacks('kiwix_tools', '3.9.0')]
+    ]
+  ])('refuses %s, one line per family, under kitDefinitionsMatch', async (_title, make, lines) => {
+    const release = make()
+    const { root, chat } = kitDrive(release)
+    const res = await gate(root, chat, {}, release)
+    expect(res.problems).toEqual(lines)
+    expect(failed(res)).toEqual(['kitDefinitionsMatch'])
+    expect(res.ok).toBe(false)
+  })
+
+  it('the engines are compared over a verified envelope only: without one, the envelope’s line alone', async () => {
+    const release = releaseOf(pinsYaml({ llama_cpp: 'b2' }))
+    const { root, chat } = kitDrive(release)
+    const res = await gate(root, chat, { releaseEnvelope: undefined }, release)
+    expect(res.problems).toEqual([ENVELOPE_LINES.E3])
+    expect(failed(res)).toEqual(['releaseEnvelopeVerified', 'releaseFilesMatch'])
+  })
+
+  it('a drive yaml that is not the tool’s copy gets its own line, and no engine line (one cause, one line)', async () => {
+    const { root, chat } = kitDrive()
+    writeDriveFile(root, 'model-manifests/runtime-sources.yaml', pinsYaml({ llama_cpp: 'b2' }))
+    const res = await gate(root, chat)
+    expect(res.problems).toEqual([
+      'model-manifests/runtime-sources.yaml differs from the copy this gate tool carries — build the Kit from a checkout of the release tag (its first step copies the definitions), with the gate tool built there'
+    ])
+    expect(failed(res)).toEqual(['kitDefinitionsMatch'])
   })
 })
 
@@ -489,13 +609,17 @@ describe('the order of the problems: apps (links with them), start files, read-m
   })
 })
 
-// D14: what the gate accepts at sale, release 1 reads. T5.1's golden payload (tests/fixtures/release-tooling/payload-golden/,
-// written by hand) signed here, a drive carrying the golden's files under their root names: the gate's reading accepts
-// the envelope and the files, and release 1's checkPayload accepts the same verified bytes on each system's host one
-// version below (running 1.1.0, at the payload's own floors), as make-payload's self-check runs it.
-describe('the gate and release 1 agree on the golden payload (D14)', () => {
+// D14: over the fields the gate reads for the envelope and the release files (`format`, `product`, `kind`, `channel`,
+// `version`, `files[]`), what the gate accepts at sale, release 1 reads. Not in general: `requires`, `min_upgrade_from`
+// and `issued` are not compared at sale (what older Kits make of a release is the draft check's, §9.3; T5.10 review m-6),
+// and `engines`, which release 1 ignores, is the definitions' check. T5.1's golden payload
+// (tests/fixtures/release-tooling/payload-golden/, written by hand) signed here, a drive carrying the golden's files under
+// their root names: the gate's reading accepts the envelope and the files, and release 1's checkPayload accepts the same
+// verified bytes on each system's host one version below (running 1.1.0, at the payload's own floors), as make-payload's
+// self-check runs it.
+describe('the gate and release 1 agree on the golden payload, over the fields the gate reads (D14)', () => {
   const GOLDEN = join(DESKTOP_ROOT, 'tests', 'fixtures', 'release-tooling', 'payload-golden')
-  it('the gate accepts the golden release on a drive of its files, and checkPayload accepts it one version below on every system', async () => {
+  it('the gate accepts the golden release on a drive of its files, and checkPayload accepts it one version below on every system, over the fields the gate reads', async () => {
     const payload = readFileSync(join(GOLDEN, 'expected-payload.json'))
     const signer = makeBundleSigner()
     const envelope = envelopeOf(payload, signer)

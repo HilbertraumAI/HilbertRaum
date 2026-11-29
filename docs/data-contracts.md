@@ -2729,11 +2729,16 @@ record §8.4's table is the exact rule. No caller yet (PR-6b's notices).
   `KIT_DEFINITION_FILES`). `releaseEnvelopeVerified`: the set is not empty and reads, the envelope verifies under its
   keys (`verifyEnvelope`) and its payload is a stable release (`format`, `product`, `kind`, `channel`, `files[]` by
   `readPayloadFiles`, no two root names one after the A-Z fold) of the Kit's version; `releaseFilesMatch`: each
-  declared platform's app, its start file, a present start file of an undeclared platform and `READ ME FIRST.txt`
+  declared platform's app, its start file, a start file of an undeclared platform present in any letter case (after
+  the A-Z fold; T5.10 review m-2) and `READ ME FIRST.txt`
   (`READ_ME_FIRST`) are found by their root name (`install_as` else `name`) byte for byte, regular files, the payload's
   sha256; `readMeFirstPresent`; `windowsAppTimestamped`: the declared Windows app's Authenticode signature carries an
   RFC 3161 timestamp per signer (`updates/authenticode.ts` `authenticodeTimestamps`, shared with `check-draft`), an
-  unsigned app fails; `kitDefinitionsMatch`: the two files equal the copies byte for byte. A root link (neither file
+  unsigned app fails; `kitDefinitionsMatch`: the two files equal the copies byte for byte, and (T5.10 review M-2) over
+  a verified envelope and a drive yaml equal to its copy, the engine families and versions that yaml declares
+  (`validateRuntimeSources`' `families`) equal the signed payload's `engines`, family for family, the same set (one
+  line per family that differs or is missing on either side, holding the family's name and the two versions; one line
+  for a payload whose `engines` is missing or no object). A root link (neither file
   nor folder) named `hilbertraum-*` or `*.app` after an ASCII fold fails `appArtifactsPresent`. `noUserData` (#893) is a rule, not a list of names: no entry
   directly in `workspace/`, `logs/` or `updates/` (`USER_DATA_DIRS`; a file or a link, never followed, is named
   `<dir>/<name>`, a non-empty folder `<dir>/<name>/*`, an empty folder passes) and no `config/workspace.json*` or
@@ -2757,8 +2762,9 @@ record §8.4's table is the exact rule. No caller yet (PR-6b's notices).
   and also fails an extracted `*.app` folder (a hidden one included), a name whose version segment is no version, any
   other root file named `hilbertraum-*` in any case, and a root app with no write bit (`mode & 0o222`, on Windows the
   read-only attribute). Problem order: posture, the Kit key, weights, reviews, user data, notices, engines, source
-  bundle, OCR, skills, platform matrix, apps (root links among them), launchers, `READ ME FIRST.txt`, the definitions,
-  the record, the support end, the envelope, the release files, the timestamp. The Kit rule (#766): a model SHIPS when it is bundled
+  bundle, OCR, skills, platform matrix, apps (root links among them), launchers, `READ ME FIRST.txt`, the definitions
+  (the two files, then the engine families), the record, the support end, the envelope, the release files, the
+  timestamp. The Kit rule (#766): a model SHIPS when it is bundled
   (`bundled_on_preconfigured_drive`) or has any file on the drive; at least one model is bundled, every shipped weight
   is VERIFIED (`weightsVerified`) and every shipped model's `license_review.status` is `approved` (`licensesApproved` —
   `--accept-license` never overrides it); a manifest with no file on the drive is the in-app catalog and is not checked.
@@ -2773,7 +2779,9 @@ record §8.4's table is the exact rule. No caller yet (PR-6b's notices).
   (req), `-AcceptLicense`, `-AppArtifact` (pre-built signed apps to copy, one per platform), `-Platforms` (default all
   three), `-KiwixSourceDir`, `-SupportEnd` (`YYYY-MM`, required unless `-VerifyOnly`, a dry run included),
   `-ReleaseEnvelope` (T5.10: the release's `hilbertraum-release.dsse.json`, handed to the gate as `--release-envelope`;
-  optional to run, required for SELLABLE; given, it must exist, checked before step 1 in every mode, exit 1),
+  optional to run, required for SELLABLE: without it each builder adds its own line, `no release envelope given: pass
+  -ReleaseEnvelope / --release-envelope <path>`, whatever the gate tool answers (T5.10 review M-1); given, it must
+  exist, checked before step 1 in every mode, exit 1; the `.sh` refuses it given twice, exit 1, review m-1),
   `-SkipPackage`, `-VerifyOnly`, `-DryRun` (each also `--kebab-case` in the .sh).
   Orchestrates prepare-drive (`-Force -Kit`) → fetch-models `--bundled` → fetch-runtime (every OS, `--commercial`) →
   [kiwix source bundle, then kiwix_tools] → (package = manual) → copy launchers+docs → verify-models `--generate` →
