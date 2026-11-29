@@ -517,6 +517,13 @@ describe("the engines: the drive's runtime-sources.yaml declares the signed payl
     ['a family the drive lacks', () => releaseOf(pinsYaml({ llama_cpp: 'b1' }), { engines: { llama_cpp: 'b1', kiwix_tools: '3.9.0' } }), [ENGINE_LINES.driveLacks('kiwix_tools', '3.9.0')]],
     // Record §2.4's reader rule (a): a family's value a reader cannot read names nothing for that family.
     ['a family whose payload value is no string', () => releaseOf(KIT_RUNTIME_SOURCES, { edit: (p) => (p.engines = { llama_cpp: ['b1'] }) }), [ENGINE_LINES.releaseLacks('llama_cpp', 'b1')]],
+    // Exact text, family key for key (record §9.5): the payload's side as signed, the yaml's the validator's trimmed
+    // version. No letter case is folded and no white space is trimmed, in a version or in a family key (re-check N-2).
+    ['a version in another letter case', () => releaseOf(pinsYaml({ llama_cpp: 'b13000' }), { engines: { llama_cpp: 'B13000' } }), [ENGINE_LINES.differs('llama_cpp', 'b13000', 'B13000')]],
+    ['a version with a trailing space', () => releaseOf(KIT_RUNTIME_SOURCES, { engines: { llama_cpp: 'b1 ' } }), [ENGINE_LINES.differs('llama_cpp', 'b1', 'b1 ')]],
+    ['a family key in upper case', () => releaseOf(KIT_RUNTIME_SOURCES, { engines: { LLAMA_CPP: 'b1' } }), [ENGINE_LINES.releaseLacks('llama_cpp', 'b1'), ENGINE_LINES.driveLacks('LLAMA_CPP', 'b1')]],
+    // An empty object is an object that names no family: each family the drive declares gets its line, not the one below.
+    ['a payload whose engines is an empty object', () => releaseOf(KIT_RUNTIME_SOURCES, { engines: {} }), [ENGINE_LINES.releaseLacks('llama_cpp', 'b1')]],
     ['a payload without engines', () => releaseOf(KIT_RUNTIME_SOURCES, { edit: (p) => delete p.engines }), [ENGINE_LINES.none]],
     ['a payload whose engines is a list', () => releaseOf(KIT_RUNTIME_SOURCES, { edit: (p) => (p.engines = ['b1']) }), [ENGINE_LINES.none]],
     ['a payload whose engines is null', () => releaseOf(KIT_RUNTIME_SOURCES, { edit: (p) => (p.engines = null) }), [ENGINE_LINES.none]],

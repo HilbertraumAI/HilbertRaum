@@ -4385,11 +4385,14 @@ junction of a form Node reads as a plain folder (a volume GUID path) is a folder
 file that is no valid UTF-8 can never match (the tool carries it as text); the definitions' bytes and the keys are the
 checkout's the tool was built from, which the builders' rule makes the release tag's (the summary names the keys, not
 the definitions): of the yaml, only its engine families and versions are bound to the signed release (review M-2), its
-builds' addresses, hashes and folders and `DRIVE-NOTICES.md` through that checkout alone; a signed payload with an
-empty `engines` beside a yaml the app's validator refuses passes the engines comparison (the tool's own
-`runtime-sources.yaml invalid` line refuses that drive, and the release writer never signs an empty `engines`; fix
-round 1, S1); the gate reads each file
-once, so a change made after it ran is not seen; the Windows app is held in memory twice while its timestamps are
+builds' addresses, hashes and folders, its `ocr:` block and `DRIVE-NOTICES.md` through that checkout alone; a signed
+payload with an empty `engines`, or one that names no version as a string, beside a yaml the app's validator refuses
+or that does not parse passes the engines comparison (the tool's own `runtime-sources.yaml invalid` line refuses that
+drive, and the release writer never signs such an `engines`; fix round 1, S1; re-check N-3); a gate tool built before
+the builder's own commit but new enough to know `--release-envelope` judges with its own, older checks (nothing tells
+the builder its tool is older than itself; only a tree that built between two gate changes can hold one, so no
+release 1 Kit built by the ritual meets it; with m-5, one follow-up: a gate revision the builder passes and the tool
+must know; re-check N-1); the gate reads each file once, so a change made after it ran is not seen; the Windows app is held in memory twice while its timestamps are
 read; the run time with three app hashes is not measured (P11c's Kit ritual times it, D17). The `.sh` twin no longer
 takes the last of two envelope flags: it refuses them, as above (review, record gap 5). The rows that only CI runs: a
 link at the envelope's or a start file's name where Windows refuses this account a symbolic link, and the builder rows
