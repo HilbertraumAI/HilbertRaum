@@ -21,6 +21,12 @@
 # package. The outcome is unchanged: the release legs get the binary they need.
 # The shipped app itself makes no network calls. `npm ci` keeps the install
 # lockfile-pinned (hardening L-8, CI half).
+#
+# App-update T5.5 (docs/app-updates.md §9.3 step 1): besides the three apps, a run writes the release payload (the
+# `payload` job, which a dispatch reaches too; the owner signs it offline, never here), the Linux engine zip beside the
+# win and mac ones, and the SBOM. Every job runs on a pinned runner label, never a `-latest` one (W-60: a Kit tag stays
+# rebuildable on the OS release it was built on; the tools inside an image still move), and uses only the actions
+# below at their pinned commits (packaging.test.ts reads the jobs, the labels and the action list on every PR).
 name: release
 
 on:
@@ -47,7 +53,7 @@ jobs:
   # that hit the `onTaskUpdate` starvation flake on a release run (#458).
   test-win:
     name: build-win test (${{ matrix.label }})
-    runs-on: windows-latest
+    runs-on: windows-2025
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -71,7 +77,7 @@ jobs:
 
   build-win:
     needs: test-win
-    runs-on: windows-latest
+    runs-on: windows-2025
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -170,7 +176,7 @@ jobs:
         # (root entry `win/`, incl. the .hilbertraum-runtime.json marker) so it drops
         # straight into `runtime/llama.cpp/` for offline/air-gapped installs. The
         # fetch script runs under git-bash; the zip via Compress-Archive (no `zip`
-        # binary on windows-latest; the win build carries no symlinks, so the mac
+        # binary on the windows runner; the win build carries no symlinks, so the mac
         # step's dereference concern does not apply).
         shell: bash
         run: |
@@ -181,6 +187,13 @@ jobs:
       - name: Zip the win runtime tree
         shell: pwsh
         run: Compress-Archive -Path "$env:RUNNER_TEMP\drive\runtime\llama.cpp\win" -DestinationPath "$env:GITHUB_WORKSPACE\llama-runtime-win-x64.zip"
+      # App-update T5.5 (G-27): the engine zip's size in bytes, for the size trend the ledger keeps. The same step in
+      # each build leg.
+      - name: Print the engine zip's size in bytes (app-update G-27)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for zip in llama-runtime-*.zip; do echo "$zip: $(wc -c < "$zip" | tr -d ' ') bytes"; done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with: { name: win-runtime, path: llama-runtime-win-x64.zip, if-no-files-found: error }
 
@@ -231,13 +244,19 @@ jobs:
           mkdir -p "$STAGE"
           bash scripts/fetch-runtime.sh --target "$STAGE"
           (cd "$STAGE/runtime/llama.cpp" && zip -r "$GITHUB_WORKSPACE/llama-runtime-mac-arm64.zip" mac)
+      # App-update T5.5 (G-27): build-win's size print.
+      - name: Print the engine zip's size in bytes (app-update G-27)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for zip in llama-runtime-*.zip; do echo "$zip: $(wc -c < "$zip" | tr -d ' ') bytes"; done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with: { name: mac-app, path: 'HilbertRaum-*-mac-arm64.app.zip', if-no-files-found: error }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with: { name: mac-runtime, path: llama-runtime-mac-arm64.zip, if-no-files-found: error }
 
   build-linux:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -262,11 +281,144 @@ jobs:
         env:
           HILBERTRAUM_PACKED_ASAR: release/linux-unpacked/resources/app.asar
         run: npx --no-install vitest run tests/unit/updates-bundle-check.test.ts
+      # App-update T5.5: every step below runs after the leg's last build and its key check, and changes no tracked
+      # file (W-17, docs/app-updates.md §5.10: a tracked change before the build leaves it without a release date).
+      - name: Fetch linux llama.cpp runtime (Vulkan), zip symlink-dereferenced
+        # The win and mac zips' Linux twin (#102 item 1): a convenience re-host of the SAME pinned upstream build the
+        # in-app engine installer fetches (runtime-sources.yaml's first linux/x64 match = Vulkan; SHA-256-verified
+        # inside fetch-runtime before extraction), as the extracted install tree (root entry `linux/`, with the
+        # .hilbertraum-runtime.json marker), so it drops into `runtime/llama.cpp/` for offline installs. Zipped WITHOUT
+        # -y, as the mac step does: the archive's library links are dereferenced, so the tree extracts onto exFAT.
+        run: |
+          set -euo pipefail
+          STAGE="$RUNNER_TEMP/drive"
+          mkdir -p "$STAGE"
+          bash scripts/fetch-runtime.sh --target "$STAGE"
+          (cd "$STAGE/runtime/llama.cpp" && zip -r "$GITHUB_WORKSPACE/llama-runtime-linux-x64.zip" linux)
+      # App-update T5.5 (G-27): build-win's size print.
+      - name: Print the engine zip's size in bytes (app-update G-27)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for zip in llama-runtime-*.zip; do echo "$zip: $(wc -c < "$zip" | tr -d ' ') bytes"; done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: linux-runtime, path: llama-runtime-linux-x64.zip, if-no-files-found: error }
+      # App-update T5.5 (docs/app-updates.md §9.3 step 1; plan PA-54): the release's SBOM, a CycloneDX JSON file and an
+      # asset of its own, never part of the signed payload (npm writes a timestamp and a serial number into it, so no
+      # two runs give the same bytes). The pinned npm (as ci.yml pins it) is installed here only, for `npm sbom`; the
+      # release's own install above ran with Node 24's bundled npm, and nothing after this step runs npm. `npm sbom
+      # --package-lock-only` reads the lockfile alone; the step checks that it left it as it was, and writes outside
+      # the tree. The script then adds what the lockfile does not hold: the Electron runtime the three apps carry
+      # (electron-builder.yml's electronVersion; each system's upstream archive with the SHA-256 that the lockfile-pinned
+      # electron package's checksums.json lists) and every engine build runtime-sources.yaml pins (read by the app's
+      # validator, as make-payload reads the engines; today the upstream archives with their pinned SHA-256: the
+      # project-signed archives and their fingerprints are T5.14b's). The OCR language files are data, no engine.
+      - name: Write the SBOM (npm sbom from the lockfile, plus Electron as shipped and the engine pins)
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.6.2
+          npm -v
+          mkdir -p "$RUNNER_TEMP/sbom"
+          npm sbom --package-lock-only --sbom-format cyclonedx > "$RUNNER_TEMP/sbom/npm-sbom.cdx.json"
+          git diff --exit-code -- package-lock.json
+          node --input-type=module -e '
+            import { readFileSync, writeFileSync } from "node:fs";
+            import { loadRuntimeSourcesReader } from "./scripts/release/trust-core.mjs";
+            import { ENGINE_FAMILIES } from "./scripts/release/writer-duties.mjs";
+            const dir = `${process.env.RUNNER_TEMP}/sbom`;
+            const bom = JSON.parse(readFileSync(`${dir}/npm-sbom.cdx.json`, "utf8"));
+            const reader = await loadRuntimeSourcesReader("sbom");
+            const sha256 = (value, what) => {
+              if (typeof value !== "string" || !/^[0-9a-f]{64}$/.test(value)) throw new Error(`no SHA-256 for ${what}`);
+              return [{ alg: "SHA-256", content: value }];
+            };
+            const electron = String(reader.parseYaml(readFileSync("apps/desktop/electron-builder.yml", "utf8")).electronVersion);
+            const sums = JSON.parse(readFileSync("node_modules/electron/checksums.json", "utf8"));
+            const added = ["win32-x64", "darwin-arm64", "linux-x64"].map((platform) => {
+              const file = `electron-v${electron}-${platform}.zip`;
+              return {
+                type: "framework",
+                "bom-ref": `hilbertraum-release:electron:${platform}`,
+                name: "electron",
+                version: electron,
+                description: `The Electron runtime the ${platform} app carries (electron-builder.yml electronVersion), from the upstream archive ${file}`,
+                hashes: sha256(sums[file], file),
+                externalReferences: [{ type: "distribution", url: `https://github.com/electron/electron/releases/download/v${electron}/${file}` }],
+                properties: [{ name: "hilbertraum:platform", value: platform }]
+              };
+            });
+            const pins = reader.validateRuntimeSources(reader.parseYaml(readFileSync("model-manifests/runtime-sources.yaml", "utf8")));
+            if (!pins.ok) throw new Error(`model-manifests/runtime-sources.yaml is refused by the validator: ${pins.errors[0]}`);
+            for (const family of Object.keys(pins.families)) if (!ENGINE_FAMILIES.includes(family)) throw new Error(`runtime-sources.yaml declares the engine family ${family}, which the release tools do not name`);
+            for (const family of ENGINE_FAMILIES.filter((f) => pins.families[f] !== undefined)) {
+              const { version, builds } = pins.families[family];
+              for (const build of builds) {
+                const where = `${build.os}-${build.arch}-${build.backend}`;
+                added.push({
+                  type: "application",
+                  "bom-ref": `hilbertraum-release:engine:${family}:${where}`,
+                  name: family,
+                  version,
+                  description: `The ${family} engine build for ${where} that model-manifests/runtime-sources.yaml pins (the upstream archive)`,
+                  hashes: sha256(build.sha256, `${family} ${where}`),
+                  externalReferences: [{ type: "distribution", url: build.url }],
+                  properties: [{ name: "hilbertraum:engine-family", value: family }, { name: "hilbertraum:platform", value: where }]
+                });
+              }
+            }
+            const npmCount = (bom.components ?? []).length;
+            bom.components = [...(bom.components ?? []), ...added];
+            writeFileSync(`${dir}/hilbertraum-release-sbom.cdx.json`, `${JSON.stringify(bom, null, 2)}\n`, { flag: "wx" });
+            console.log(`sbom: ${npmCount} components from npm sbom, ${added.length} added (Electron ${electron} for 3 systems, the engine pins); wrote ${dir}/hilbertraum-release-sbom.cdx.json`);
+          '
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: release-sbom, path: '${{ runner.temp }}/sbom/hilbertraum-release-sbom.cdx.json', if-no-files-found: error }
+
+  # App-update T5.5 (W-23; docs/app-updates.md §2.4, §9.3 step 1): the release payload, which the owner's offline
+  # signer rebuilds from the smoke-tested files and signs only when it is this file byte for byte (sign-release
+  # `--payload`). After the three build legs, with NO tag test: a workflow_dispatch reaches it too (T5.8's dry run reads
+  # it), and it writes nothing but a run artifact; the tag-gated release job below takes it into the draft. Read access
+  # only; no step is given a secret, and the checkout does not keep the job's token in .git/config for the steps after
+  # it (`persist-credentials: false`). The checkout is the release commit's, full (`fetch-depth: 0` brings every `v*` tag, which
+  # make-payload compares for a case-only twin of the version) and never sparse (a sparse checkout's left-out files are
+  # skip-worktree entries, which make-payload refuses), with a clean tree (make-payload takes `issued` from the
+  # build-date step's reading, which refuses tracked changes; the print shows them). `npm ci` brings the yaml package the
+  # engine pins are read with. The three apps come from the legs' artifacts into one folder, under their canonical names.
+  # `--apply` is the fixture apply scripts (apps/desktop/tests/fixtures/release-tooling/apply/, T5.4's stand-ins) until
+  # P7's launchers/apply/ replaces them; `--inputs` is the release's committed inputs file (the owner's decisions; the
+  # signer's rebuild passes the same path at the tag).
+  payload:
+    needs: [build-win, build-mac, build-linux]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { name: win-portable, path: '${{ runner.temp }}/apps' }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { name: mac-app, path: '${{ runner.temp }}/apps' }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { name: linux-appimage, path: '${{ runner.temp }}/apps' }
+      - name: Show tracked changes before the payload (app-update W-17)
+        run: git status --porcelain --untracked-files=no
+      - name: Write the release payload (make-payload)
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/payload"
+          node scripts/release/make-payload.mjs --checkout . --artifacts "$RUNNER_TEMP/apps" --apply apps/desktop/tests/fixtures/release-tooling/apply --inputs scripts/release/payload-inputs.json --out "$RUNNER_TEMP/payload/hilbertraum-release-payload.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: hilbertraum-release-payload, path: '${{ runner.temp }}/payload/hilbertraum-release-payload.json', if-no-files-found: error }
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build-win, build-mac, build-linux]
-    runs-on: ubuntu-latest
+    needs: [build-win, build-mac, build-linux, payload]
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: write # create the draft release
@@ -279,8 +431,15 @@ jobs:
           TAG="${GITHUB_REF_NAME#v}"
           PKG=$(node -p "require('./apps/desktop/package.json').version")
           [ "$TAG" = "$PKG" ] || { echo "tag v$TAG != package $PKG"; exit 1; }
+      # Every artifact of the run, merged into dist: the apps, the engine zips, the SBOM and (app-update T5.5) the
+      # payload job's hilbertraum-release-payload.json, which the owner's signer takes as `--payload`.
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with: { path: dist, merge-multiple: true }
+      - name: Check the release payload is in dist (app-update T5.5)
+        run: |
+          set -euo pipefail
+          test -f dist/hilbertraum-release-payload.json
+          ls -l dist
       - name: Checksums
         run: (cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
       - name: Release notes from the CHANGELOG section for this version
@@ -313,9 +472,13 @@ jobs:
               '| **Windows** 10/11 | **HilbertRaum-' + v + '-portable.exe** |\n' +
               '| **macOS** (Apple Silicon) | **HilbertRaum-' + v + '-mac-arm64.app.zip** |\n' +
               '| **Linux** | **HilbertRaum-' + v + '.AppImage** |\n\n' +
-              'The other files are NOT the app: the llama-runtime-*.zip files carry the AI' +
-              ' engine for offline/air-gapped installs only (normally the app offers that same' +
-              ' download built in), SHA256SUMS.txt is for optional download verification, and' +
+              'The other files are NOT the app: the llama-runtime-*.zip files (one each for Windows, macOS and Linux)' +
+              ' carry the AI engine for offline/air-gapped installs only (normally the app offers that same' +
+              ' download built in), SHA256SUMS.txt is for optional download verification,' +
+              ' hilbertraum-release-payload.json lists the files of this version for the in-app update, each with' +
+              ' its size and SHA-256 (a signed release carries the same list inside hilbertraum-release.dsse.json),' +
+              ' hilbertraum-release-sbom.cdx.json is the software bill of materials (CycloneDX: the npm packages of' +
+              ' the lockfile, the Electron runtime as shipped and the pinned engine builds), and' +
               ' the two Source code archives are the source for developers, not a runnable app.\n\n' +
               '> **This download is the app only** — a working chat needs **two more downloads**,' +
               ' both offered on the **AI Model** screen inside the app: the **AI engine**' +
@@ -359,4 +522,7 @@ jobs:
             dist/HilbertRaum-*
             dist/llama-runtime-mac-arm64.zip
             dist/llama-runtime-win-x64.zip
+            dist/llama-runtime-linux-x64.zip
+            dist/hilbertraum-release-payload.json
+            dist/hilbertraum-release-sbom.cdx.json
             dist/SHA256SUMS.txt
