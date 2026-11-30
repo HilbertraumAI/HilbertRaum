@@ -4,6 +4,7 @@ import { createCipheriv, generateKeyPairSync, pbkdf2Sync, randomBytes, scryptSyn
 import { EventEmitter } from 'node:events'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import * as fsp from 'node:fs/promises'
+import { connect, createServer, type Socket } from 'node:net'
 import { join } from 'node:path'
 import * as bundle from '../../src/main/services/updates/bundle'
 import * as bundleCheck from '../../src/main/services/updates/bundle-check'
@@ -1049,6 +1050,46 @@ function screen(log: string[] = []): { write(chunk: string | Uint8Array): boolea
 }
 const zeroed = (bytes: Buffer): boolean => bytes.every((b) => b === 0)
 
+/** A local socket's end marked as a terminal, its raw-mode changes kept (TERMINAL_HARNESS does the same to a pipe). */
+type SocketTerminal = Socket & { readonly isTTY: true; readonly rawModes: boolean[]; setRawMode(on: boolean): Socket }
+/**
+ * A real stream in this process (T5.2 re-check 2, m-1): the two ends of a local socket, a named pipe on Windows and a Unix
+ * socket in a temp folder elsewhere (no network). What `writer` writes reaches `terminal` as a terminal's keys reach the
+ * program: only when the event loop looks for input, never while code runs. `close()` ends both and the server.
+ */
+async function socketTerminal(): Promise<{ terminal: SocketTerminal; writer: Socket; close(): Promise<void> }> {
+  const name = `hilbertraum-release-tooling-${randomBytes(6).toString('hex')}`
+  const path = process.platform === 'win32' ? `\\\\.\\pipe\\${name}` : join(tempRoot('rt-stream'), 's')
+  const server = createServer()
+  const accepted = new Promise<Socket>((resolve) => server.once('connection', resolve))
+  await new Promise<void>((resolve, reject) => server.once('error', reject).listen(path, resolve))
+  const reader = connect(path)
+  await new Promise<void>((resolve, reject) => reader.once('error', reject).once('connect', () => resolve()))
+  const writer = await accepted
+  const rawModes: boolean[] = []
+  const setRawMode = (on: boolean): Socket => {
+    rawModes.push(on)
+    return reader
+  }
+  const terminal = Object.assign(reader, { isTTY: true as const, rawModes, setRawMode })
+  return {
+    terminal,
+    writer,
+    close: async () => {
+      reader.destroy()
+      writer.destroy()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  }
+}
+/**
+ * Longer than the reader's quiet time (TERMINAL_QUIET_MS, 100 ms) on any timer's granularity: the stall of a process that
+ * is not run for that long (suspended, stopped, a starved computer; T5.2 re-check 2, m-1, measured 110 to 300 ms).
+ */
+const STALL_MS = 250
+/** The program does not run for `ms`: a synchronous wait, so its event loop cannot turn (no timer, no look for input). */
+const stall = (ms: number): void => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+
 /** The CLI's answer to a Ctrl-C (T5.2 re-check N-1; the orchestrator's ruling Q3: a fixed line, exit 130). */
 const CTRL_C_LINE = 'sign-release: cancelled at the terminal (Ctrl-C); nothing written'
 
@@ -1143,9 +1184,10 @@ interface CliTerminalRun {
 /**
  * The CLI over TERMINAL_HARNESS: `atStart` is written into its standard input before it has read anything (the keys
  * then wait in the pipe while it starts and checks, and reach it only through its event loop); `atPrompt`, when given,
- * once the confirmation prompt is on its standard error. A child that does not end is killed (rawModes null).
+ * once the confirmation prompt is on its standard error, and `atPassphrase`, when given, once the passphrase prompt is.
+ * A child that does not end is killed (rawModes null).
  */
-async function runAtTerminal(argv: string[], atStart: string, atPrompt: string | null): Promise<CliTerminalRun> {
+async function runAtTerminal(argv: string[], atStart: string, atPrompt: string | null, atPassphrase: string | null = null): Promise<CliTerminalRun> {
   const dir = tempRoot('release-tooling-terminal')
   const harness = join(dir, 'terminal-harness.mjs')
   const rawLog = join(dir, 'raw-modes.json')
@@ -1156,12 +1198,17 @@ async function runAtTerminal(argv: string[], atStart: string, atPrompt: string |
   let stdout = ''
   let stderr = ''
   let prompted = false
+  let askedPassphrase = false
   child.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk))
   child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
     stderr += chunk
     if (atPrompt !== null && !prompted && stderr.includes('sign-release: type the version')) {
       prompted = true
       child.stdin.write(atPrompt)
+    }
+    if (atPassphrase !== null && !askedPassphrase && stderr.includes('sign-release: the passphrase of ')) {
+      askedPassphrase = true
+      child.stdin.write(atPassphrase)
     }
   })
   child.stdin.write(atStart)
@@ -1292,16 +1339,27 @@ describe('sign-release reads the confirmation and the passphrase from a terminal
     session.close()
   })
 
-  it('drops an arrow key’s escape sequence begun before a prompt and ended at it (T5.2 re-check N-7)', async () => {
+  // T5.2 re-check 2, m-2: an escape state begun before a prompt ate keys typed at it: a lone Esc pressed while the checks
+  // ran dropped the version's first key (`.2.0`, not confirmed), an unfinished `ESC [` swallowed the whole version and
+  // its Enter (the prompt seemed dead). The state starts afresh where a prompt is armed. Its cost (re-check 2): the tail of
+  // a sequence begun before the prompt is text at it; a terminal sends a sequence in one write (re-check N-7's row, the
+  // third, expected the tail dropped).
+  it.each([
+    ['a lone ESC typed ahead (an Esc pressed while the checks ran): the version typed at the prompt is read whole', '\u{1b}', '1.2.0\r', '1.2.0'],
+    ['an unfinished ESC [ typed ahead: the version and its Enter typed at the prompt are read, not swallowed', '\u{1b}[', '1.2.0\r', '1.2.0'],
+    ['an arrow key’s ESC [ typed ahead and its tail D typed at the prompt: the tail is text there', '\u{1b}[', 'D1.2.0\r', 'D1.2.0']
+  ])('carries no escape sequence begun before a prompt into it: %s (T5.2 re-check N-7, re-check 2, m-2; T5.8)', async (_label, ahead, atPrompt, typed) => {
     const terminal = new FakeTerminal()
     const shown = screen()
     const session = signTool.openTerminal(terminal, shown)
-    terminal.emit('data', Buffer.from('\u{1b}[', 'utf8'))
+    terminal.emit('data', Buffer.from(ahead, 'utf8'))
     const read = session.read('Type: ', { echo: true, what: 'the confirmation' })
     await shown.shows('Type: ')
-    terminal.emit('data', Buffer.from('D1.2.0\r', 'utf8'))
-    expect((await read).toString('utf8')).toBe('1.2.0')
-    expect(shown.text()).toBe('Type: 1.2.0\n')
+    terminal.emit('data', Buffer.from(atPrompt, 'utf8'))
+    // The chunk ends the line, or nothing does (a swallowed Enter leaves the read waiting): the outcome on the next turn.
+    const outcome = await Promise.race([read.then((bytes) => bytes.toString('utf8')), new Promise<string>((resolve) => setImmediate(() => resolve('(the read still waits)')))])
+    expect(outcome).toBe(typed)
+    expect(shown.text()).toBe(`Type: ${typed}\n`)
     session.close()
   })
 
@@ -1324,6 +1382,37 @@ describe('sign-release reads the confirmation and the passphrase from a terminal
       session.close()
     } finally {
       vi.useRealTimers()
+    }
+  })
+
+  // T5.2 re-check 2, m-1: the drain trusted a timer the event loop runs before it looks for input. When the program did
+  // not run for the quiet time or longer once a read had begun, the timer came due with no chunk counted, the prompt was
+  // printed and armed, and the text that had waited in the stream since before was delivered next and taken. Over a real
+  // stream (an emitter hands its chunks over inside the row, so it cannot show the loop's order).
+  it.each([
+    ['in the stream before the read began', 'before'],
+    // A terminal can hand keys over a moment after the program runs again (Windows' console and pipes deliver them through
+    // a thread: in re-check 2's runs over a pipe, the verdict taken one setImmediate later still took the text in 5 of 9
+    // stalled runs); here they reach the stream on the loop's first turn after the stall, before a quiet time was listened through.
+    ['reaching the stream as the loop turns again, before the drain has listened for a quiet time', 'resume']
+  ] as const)('takes no text typed before a prompt when the program stalls longer than the quiet time straight after a read begins: the text %s (T5.2 re-check 2, m-1; T5.8)', async (_label, when) => {
+    const { terminal, writer, close } = await socketTerminal()
+    try {
+      const shown = screen()
+      const session = signTool.openTerminal(terminal, shown)
+      await new Promise((resolve) => setImmediate(resolve)) // the stream is read from: its resume takes a loop turn
+      if (when === 'before') writer.write('1.2.0\r')
+      const read = session.read('Type: ', { echo: true, what: 'the confirmation' })
+      stall(STALL_MS)
+      if (when === 'resume') setImmediate(() => writer.write('1.2.0\r'))
+      await shown.shows('Type: ')
+      setImmediate(() => writer.write('1.2.1\r')) // typed at the prompt on a later turn, as a person types after seeing it
+      expect((await read).toString('utf8')).toBe('1.2.1')
+      expect(shown.text()).toBe('Type: 1.2.1\n')
+      session.close()
+      expect(terminal.rawModes).toEqual([true, false])
+    } finally {
+      await close()
     }
   })
 
@@ -1426,6 +1515,43 @@ describe('sign-release reads the confirmation and the passphrase from a terminal
       expect(r.status, `${r.stdout}\n${r.stderr}`).toBe(status)
       expect(r.stderr).toBe(stderr)
       // Raw mode on from the start, off at the end: the terminal is restored however the program ends.
+      expect(r.rawModes).toEqual([true, false])
+      expect(r.stdout).not.toContain(PASSPHRASE)
+      expect(existsSync(s.envelope)).toBe(false)
+    })
+  })
+
+  const cliArgs = (s: SignScenario, key: KeyFile): string[] => ['--checkout', s.checkout, '--artifacts', s.artifacts, '--apply', s.apply, '--inputs', s.inputs, '--payload', s.ci, '--key', key.path, '--out', s.envelope]
+
+  // T5.2 re-check 2, "the CLI rows": a signature after text typed ahead, in the program itself (probe run 3).
+  it('the CLI at a terminal: text typed ahead at its start is not taken, and the right answers typed at the two prompts sign: the envelope verifies under the key made at run time (T5.2 re-check 2; T5.8)', async () => {
+    const s = withCi(shared(), goldenBytes())
+    await withKey(encryptedPem(TEST_KEYS[0].privateKey), async (key) => {
+      // Typed ahead: a wrong version and a wrong passphrase, each of which, taken, would refuse (exit 1).
+      const r = await runAtTerminal(cliArgs(s, key), '1.2.1\rnot the passphrase\r', '1.2.0\r', `${PASSPHRASE}\r`)
+      expect(r.status, `${r.stdout}\n${r.stderr}`).toBe(0)
+      // The whole screen: the two prompts and the version typed at the first; nothing typed ahead is echoed.
+      expect(r.stderr).toBe(`sign-release: type the version 1.2.0 to sign it: 1.2.0\nsign-release: the passphrase of ${key.path}: \n`)
+      expect(r.rawModes).toEqual([true, false])
+      expect(r.stdout).toContain(`sign-release: wrote ${s.envelope}: `)
+      for (const text of [PASSPHRASE, 'not the passphrase']) expect(r.stdout).not.toContain(text)
+      // Its one signature verifies under the run-time key alone, and under no other of the tag's keys.
+      const bytes = readFileSync(s.envelope)
+      const own = envelope.verifyEnvelope(bytes, keySet([TEST_KEYS[0].spki.toString('base64')]), '1.0.0')
+      expect(own.verified).toBe(true)
+      if (own.verified) expect(own.payload.equals(goldenBytes())).toBe(true)
+      expect(envelope.verifyEnvelope(bytes, keySet([TEST_KEYS[1].spki.toString('base64'), TEST_KEYS[2].spki.toString('base64')]), '1.0.0')).toMatchObject({ verified: false, refusal: { code: 'UPD-UNKNOWN-SIGNER' } })
+    })
+  })
+
+  // T5.2 re-check 2, m-3: the passphrase's Enter handed the line on before the Ctrl-C later in the same chunk was read, so
+  // the key was decrypted and the envelope written (exit 0). A line is handed on only at its chunk's end; a Ctrl-C there wins.
+  it('the CLI at a terminal: the passphrase, its Enter and a Ctrl-C in one chunk: the Ctrl-C ends it (exit 130), nothing written, the passphrase never echoed (T5.2 re-check 2, m-3; T5.8)', async () => {
+    const s = withCi(shared(), goldenBytes())
+    await withKey(encryptedPem(TEST_KEYS[0].privateKey), async (key) => {
+      const r = await runAtTerminal(cliArgs(s, key), '', '1.2.0\r', `${PASSPHRASE}\r\u{3}`)
+      expect(r.status, `${r.stdout}\n${r.stderr}`).toBe(130)
+      expect(r.stderr).toBe(`sign-release: type the version 1.2.0 to sign it: 1.2.0\nsign-release: the passphrase of ${key.path}: \n${CTRL_C_LINE}\n`)
       expect(r.rawModes).toEqual([true, false])
       expect(r.stdout).not.toContain(PASSPHRASE)
       expect(existsSync(s.envelope)).toBe(false)

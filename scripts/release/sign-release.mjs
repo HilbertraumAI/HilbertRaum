@@ -93,10 +93,24 @@
 // on. A terminal's keys reach the program only when its event loop turns, which none of the checks does (git and the
 // hashing run synchronously), so keys typed while the checks run arrive only once the tool waits for input. Before each
 // prompt the reader therefore lets the event loop deliver what waits, until no key has arrived for a quiet time
-// (TERMINAL_QUIET_MS), and discards it; only then does it print the prompt and take keys: input typed before a prompt is
-// printed is never taken as an answer (T5.2 review m-3, ruling F4; re-check N-1). Ctrl-C, whenever the tool reads it,
-// ends the tool: every buffer the reader holds zeroed and the terminal restored first, then one fixed line and exit 130
-// (the orchestrator's ruling Q3). The trust core is loaded through trust-core.mjs (Node 22.18 or later; `node
+// (TERMINAL_QUIET_MS, counted as two quiet halves in a row, so that a pause of the program itself right after it began
+// to wait cannot end the wait before it has looked for input: T5.2 re-check 2, m-1), and discards it; only then does it
+// print the prompt and take keys: input typed before a prompt is printed is never taken as an answer (T5.2 review m-3,
+// ruling F4; re-check N-1). An escape sequence begun before a prompt (an Esc pressed while the checks ran) is not carried
+// into it (re-check 2, m-2). Ctrl-C, whenever the tool reads it, ends the tool, also when it arrives together with the
+// Enter that ends the passphrase (re-check 2, m-3): every buffer the reader holds zeroed and the terminal restored first,
+// then one fixed line and exit 130 (the orchestrator's ruling Q3). The limits of these rules (re-check 2):
+// - "before a prompt is printed" is the program's moment, not the owner's. The prompt follows the quiet time after the
+//   checks end, and a key that arrives after it is an answer though no person can have read the prompt yet; to be taken
+//   as the confirmation, the whole version and its Enter must arrive after the prompt (text begun earlier loses its head
+//   and is refused). Keys that reach the program more than the quiet time after they were typed (a remote terminal that
+//   holds them back) cannot be told from keys typed later.
+// - Ctrl-C acts only where the tool reads. During the checks it acts once they end (exit 130 before any prompt; a check
+//   that refuses first wins, exit 1). After the passphrase's Enter the tool reads nothing more: a Ctrl-C typed after it
+//   does not stop the signature or the file.
+// - The passphrase prompt comes a quiet time or more after the confirmation's Enter. Keys typed in that gap are dropped,
+//   so a passphrase begun at once is read as wrong ("does not decrypt"), never as a shorter right one.
+// The trust core is loaded through trust-core.mjs (Node 22.18 or later; `node
 // --no-warnings` silences the harmless MODULE_TYPELESS_PACKAGE_JSON warning); the engine check needs the checkout's `npm
 // ci` (the `yaml` package).
 //
@@ -875,7 +889,10 @@ export async function signRelease(options, io) {
 
 /** The longest text read (a passphrase or the typed version). */
 const TERMINAL_MAX_BYTES = 1024
-/** The drain before a prompt ends once no key has arrived for this long, in milliseconds (T5.2 re-check N-1). */
+/**
+ * The drain before a prompt ends once no key has arrived for this long, in milliseconds, counted as two quiet halves in a
+ * row (T5.2 re-check N-1; re-check 2, m-1).
+ */
 const TERMINAL_QUIET_MS = 100
 
 /** Ctrl-C's refusal: the CLI ends on it with this line and exit 130 (the orchestrator's T5.2 ruling Q3). */
@@ -886,13 +903,16 @@ class Interrupted extends SignRefusal {}
  * The terminal the CLI reads its two answers from, opened when the program starts (T5.2 review m-3, ruling F4): `input`
  * is set to raw mode at once, so nothing typed is echoed before or between the prompts, and is read from then on.
  * `read(prompt, { echo, what })` first lets the event loop deliver what waits and discards it, until no chunk has arrived
- * for TERMINAL_QUIET_MS (the keys typed while the checks ran reach the program only now: no check turns the loop; T5.2
- * re-check N-1), then prints the prompt and reads one line as bytes: Enter ends it, Backspace removes the last character,
- * an escape sequence (an arrow key) is dropped, another control character is ignored, Ctrl-D cancels; the typed text is
- * echoed only with `echo` (the confirmation); `what` names the line in a refusal. What arrives while no prompt is
- * printed and waiting (typed ahead, during the drain, after a line's end) is discarded, Ctrl-D included. Ctrl-C, whenever
- * it is read, zeroes the working buffer and the chunk, ends the raw mode and the reading, and rejects the waiting read
- * (or the next one, at once) with INTERRUPTED, on which the CLI exits 130 (the orchestrator's ruling Q3). Every chunk
+ * for TERMINAL_QUIET_MS, two quiet halves in a row (the keys typed while the checks ran reach the program only now: no
+ * check turns the loop; T5.2 re-check N-1; re-check 2, m-1), then prints the prompt and reads one line as bytes: Enter
+ * ends it, Backspace removes the last character, an escape sequence (an arrow key) is dropped, another control character
+ * is ignored, Ctrl-D cancels; the typed text is echoed only with `echo` (the confirmation); `what` names the line in a
+ * refusal. An escape sequence begun before the prompt is not carried into it (re-check 2, m-2: its tail, should it come
+ * later, is text there; a terminal sends a sequence in one write). What arrives while no prompt is printed and waiting
+ * (typed ahead, during the drain, after a line's end) is discarded, Ctrl-D included. A line that ends is handed on once
+ * its whole chunk is read (re-check 2, m-3). Ctrl-C, whenever it is read, a Ctrl-C after a line's end in the same chunk
+ * included, zeroes the working buffer and the chunk, ends the raw mode and the reading, and rejects the waiting read (or
+ * the next one, at once) with INTERRUPTED, on which the CLI exits 130 (the orchestrator's ruling Q3). Every chunk
  * received is zeroed once read, and the working buffer once a line is copied out (the copy is the caller's to zero).
  * `close()` ends the raw mode and the reading. A stream that is no terminal is never read: each `read` refuses.
  */
@@ -941,6 +961,9 @@ export function openTerminal(input, output) {
   const onData = (chunk) => {
     const bytes = typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk
     let ctrlC = false
+    // How the line ended in this chunk (null: Enter; a refusal: Ctrl-D, too long), handed on only once the whole chunk is
+    // read, so a Ctrl-C after it in the same chunk still ends the tool (T5.2 re-check 2, m-3); undefined: it did not end.
+    let lineEnd
     try {
       if (drain !== null) drain.chunks++
       for (const b of bytes) {
@@ -949,6 +972,7 @@ export function openTerminal(input, output) {
           ctrlC = true
           break
         }
+        if (lineEnd !== undefined) continue // after the line's end: discarded (only a Ctrl-C is still looked for)
         if (escape === 1) {
           escape = b === 0x5b || b === 0x4f ? 2 : 0
           continue
@@ -959,8 +983,8 @@ export function openTerminal(input, output) {
         }
         if (b === 0x1b) escape = 1
         else if (pending === null) continue // no prompt printed and waiting (typed ahead, the drain): discarded
-        else if (b === 0x0d || b === 0x0a) finish(null)
-        else if (b === 0x04) finish(new SignRefusal(`${pending.what} was cancelled at the terminal`))
+        else if (b === 0x0d || b === 0x0a) lineEnd = null
+        else if (b === 0x04) lineEnd = new SignRefusal(`${pending.what} was cancelled at the terminal`)
         else if (b === 0x08 || b === 0x7f) {
           if (length === 0) continue
           do length--
@@ -968,7 +992,7 @@ export function openTerminal(input, output) {
           buffer.fill(0, length)
           if (pending.echo) output.write('\b \b')
         } else if (b >= 0x20) {
-          if (length === TERMINAL_MAX_BYTES) finish(new SignRefusal(`${pending.what} is longer than ${TERMINAL_MAX_BYTES} bytes`))
+          if (length === TERMINAL_MAX_BYTES) lineEnd = new SignRefusal(`${pending.what} is longer than ${TERMINAL_MAX_BYTES} bytes`)
           else {
             buffer[length++] = b
             if (pending.echo) output.write(Buffer.from([b]))
@@ -979,18 +1003,25 @@ export function openTerminal(input, output) {
       bytes.fill(0)
     }
     if (ctrlC) {
-      // Every buffer zeroed and the terminal restored before anything else (ruling Q3): the waiting read refused.
+      // Every buffer zeroed and the terminal restored before anything else (ruling Q3): the waiting read refused, a line
+      // that ended earlier in the chunk included (its bytes are zeroed with the working buffer; no copy was made).
       interrupted = true
       if (pending !== null) finish(new Interrupted(INTERRUPTED))
       stop(true)
-    }
+    } else if (lineEnd !== undefined) finish(lineEnd)
   }
   const onEnd = () => {
     ended = true
     if (pending !== null) finish(new SignRefusal(`${pending.what} was not typed (the terminal's input ended)`))
     drain?.done()
   }
-  /** Lets the event loop deliver what waits, until no chunk has arrived for TERMINAL_QUIET_MS (onData discards it). */
+  /**
+   * Lets the event loop deliver what waits, until no chunk has arrived in two half-windows of TERMINAL_QUIET_MS in a row
+   * (onData discards it). The loop runs a timer that has come due before it looks for input, so a single window could end
+   * the drain without one look for input when the program did not run for the window's length once the read began. The
+   * second half-window starts only once the first one's timer ran, and the loop looks for input before the second can
+   * end (T5.2 re-check 2, m-1).
+   */
   const drainInput = () =>
     new Promise((resolveDrain) => {
       const state = {
@@ -1002,9 +1033,9 @@ export function openTerminal(input, output) {
           resolveDrain()
         }
       }
-      const wait = () => {
+      const wait = (quiet = 0) => {
         const seen = state.chunks
-        state.timer = setTimeout(() => (state.chunks === seen ? state.done() : wait()), TERMINAL_QUIET_MS)
+        state.timer = setTimeout(() => (state.chunks !== seen ? wait(0) : quiet === 1 ? state.done() : wait(1)), TERMINAL_QUIET_MS / 2)
       }
       drain = state
       wait()
@@ -1022,6 +1053,9 @@ export function openTerminal(input, output) {
       if (closed) throw new SignRefusal(`${what} was not typed (the terminal was closed)`)
       if (ended) throw new SignRefusal(`${what} was not typed (the terminal's input ended)`)
       return new Promise((resolveRead, rejectRead) => {
+        // An escape sequence begun before the prompt is not carried into it: it would eat the keys typed at it (a lone
+        // Esc pressed while the checks ran, an unfinished `ESC [`; T5.2 re-check 2, m-2).
+        escape = 0
         pending = { echo, what, resolve: resolveRead, reject: rejectRead }
         output.write(prompt)
       })
