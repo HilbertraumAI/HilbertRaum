@@ -100,9 +100,10 @@ jobs:
       # Build BEFORE packaging, same reason as test-win above (AUD-18); the full suite
       # already ran, sharded, in test-win above on this exact checkout.
       - run: npm run build
-      # App-update T5.7 M-4 (docs/app-updates.md §9.9): electron-builder keeps what it downloads (its NSIS and resource
-      # tools, the Electron zip) in a folder outside the checkout, so no tracked file changes before the leg's last build
-      # (W-17), and the leg uploads that folder after its key check for the toolchain archive. The same in each build leg.
+      # App-update T5.7 M-4 (docs/app-updates.md §9.9): electron-builder keeps the tools it downloads (on Windows NSIS and
+      # its resources; the first pre-flight run, T5.8, records what each leg's folder holds) in a folder outside the
+      # checkout, so no tracked file changes before the leg's last build (W-17); after its key check the leg packs that
+      # folder into one pax tar and uploads it for the toolchain archive. The same in each build leg.
       - run: npm run package:win
         env: { ELECTRON_BUILDER_CACHE: '${{ runner.temp }}/electron-builder-cache' }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -505,7 +506,8 @@ jobs:
       # one (a release flagged pre-release is published too), and 404 when the tag has none, a draft of it included (that
       # endpoint never returns a draft, so the tag's own draft, which this job may update, passes). It is read with the
       # job's own token; any other answer, or none (curl fails), fails the job: no draft is written without the answer
-      # "no published release". packaging.test.ts reads the step on every PR.
+      # "no published release". That reading rests on the repository being public and the token being the job's own (a
+      # wrong token answers 401, which ends the job). packaging.test.ts reads the step on every PR.
       - name: Refuse a tag whose release is published already (app-update T5.7 M-3)
         env:
           GH_TOKEN: ${{ github.token }}

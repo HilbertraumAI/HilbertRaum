@@ -1,7 +1,8 @@
 # Recorded GitHub job-log heads (app-update wave, T5.7 fix round 1, M-2)
 
-The "Set up job" heads of three real GitHub Actions job logs, the first 21 lines of each, kept byte for byte (each file
-starts with the byte-order mark GitHub writes; LF line ends): the inputs of `scripts/release/archive-toolchain.mjs`'s
+The "Set up job" heads of three real GitHub Actions job logs, the first 21 lines of each, kept byte for byte (LF line
+ends; the raw Windows log starts with the byte-order mark GitHub writes; each `gh run view` file holds GitHub's mark after
+its first line's job and step, and a second one at the file's start, written by the tool that saved the capture): the inputs of `scripts/release/archive-toolchain.mjs`'s
 runner-image reading (record §9.9: "each job's runner image and its version, read from the 'Set up job' block's `Runner
 Image` group in the form GitHub writes it"). They were taken by the orchestrator of the app-update wave from the public
 repository `HilbertraumAI/HilbertRaum` and named in `impl/p5/T5.7/review-disposition.md` (M-2); this round copied them

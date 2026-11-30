@@ -4681,8 +4681,11 @@ the owner acts.
   nodejs.org's `SHASUMS256.txt` is fetched from the host of the files it lists, so it proves the Node
   download against that host only; the electron-builder cache and the logs have no pin; the npm that
   `package.json`'s `packageManager` names (installed by `release.yml`'s SBOM step) is pinned by version
-  only, so the archive names it missing (a follow-up issue pins it by hash); the code of the actions
-  `release.yml` pins is not archived (their refs are recorded); the voice engines' build inputs are
+  only, so the archive names it missing (a follow-up issue pins it by hash); one `--node-version` stands for the three build
+  legs, and a leg whose runner resolved another 24.x is not named (T5.7 re-check N-1; a follow-up issue);
+  an empty electron-builder cache tar and one whose leg wrote its cache elsewhere look the same (T5.8's
+  pre-flight records each leg's tar size and member count for the ritual to compare; re-check N-2); the
+  code of the actions `release.yml` pins is not archived (their refs are recorded); the voice engines' build inputs are
   their source archive on `engines-1` and its mirror, while the container image `voice-engines.yml` pins
   by digest and that workflow's action code are not archived (the engine archives themselves are, by
   their pins; T5.7 m-8).
