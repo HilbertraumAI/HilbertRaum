@@ -1707,13 +1707,20 @@ key file, `<run id>` the release run's number, `<mirror base>` the mirror's http
   - `requires`: the lowest system versions (`win32`, `darwin`, `linux`), when the release has floors.
   - `min_upgrade_from`: the oldest version that may update to this one, when there is one.
   - `engine_min`: per engine family, the oldest engine this version still starts. Leave it at release
-    1's pins unless the release is a declared breaking one. When the release pins a newer engine,
+    1's pins. Raising it is refused at step 10, and no flag allows it: it needs your G-35 decision
+    and a tool change first. When the release pins a newer engine,
     one CI row (`packaging.test.ts`, the inputs row, which expects `engine_min` to equal the engine
     pins) turns red by design: it is changed in the same pull request, as a recorded changed
     assertion ([`app-updates.md`](app-updates.md) §9.3 step 1; T5.5 Q3). The rules are in
     [`model-policy.md`](model-policy.md) "Release rules for an engine or definitions change",
     under "`engine_min`" (T5.13). When the release pins a newer engine, check that section's "An
     engine pin bump" too, before you merge.
+  - **Check both here, before the tag.** After the tag the inputs file cannot be changed: a wrong
+    `engine_min` then costs the next version number.
+  - **Every release offered to release-1 Kits, while a Kit may still run an older engine:** start the
+    new version on release 1's engines (the same section, rule 3), and say in the release notes and
+    the buyer notice that the AI engine changes and is downloaded once, online or from a file (rule
+    8). Both hold for the releases after a pin bump too, since a Kit may skip releases.
 - `scripts/release/supported-tags.json`: the supported Kit tags, a JSON array of
   `{ "tag": "v<version>", "first_kit_build": "YYYY-MM-DD", "support_end": "YYYY-MM" }`. Add an entry
   in the first bump after a Kit batch was built from a tag. `support_end` is the latest
@@ -1934,8 +1941,10 @@ node --no-warnings scripts/release/check-draft.mjs pre --tag v<version> --kind k
     P11a's. Until it exists every run needs the waiver.)
   - a family is missing from `engines`: a breaking release. `--confirm-engine-break <family>` is your
     written decision, never a way past a mistake.
-  - `engine_min` is above an earlier release's pin: also a breaking release, and it has no flag. Set
-    it back to release 1's pins. (Both rules: [`model-policy.md`](model-policy.md) "Release rules for
+  - `engine_min` is above an earlier release's pin: also a breaking release, and it has no flag. The
+    inputs file is bound to the tag, so nothing can be edited now. Delete the draft and release the
+    next version number, with `engine_min` at or below the lowest pin of each family in any release
+    since release 1 (for a family release 1 ships, that is release 1's pin). (Both rules: [`model-policy.md`](model-policy.md) "Release rules for
     an engine or definitions change", under "`engine_min`".)
 - A warning that the version is longer than 24 bytes is no refusal, but every support-log line then
   says `version=unknown`. Prefer a shorter version.
@@ -2077,22 +2086,38 @@ their records). `release.yml` does not run for them.
 **When the files belong to an engine pin bump.** What a pin bump must check is in
 [`model-policy.md`](model-policy.md) "Release rules for an engine or definitions change" (T5.13).
 These of its steps belong to the engine release:
-- **Before step 1: vet the upstream release.** List every member of each upstream archive and compare
-  the list with the last pin's and with the licence record. A program the record says we never
-  convey means: do not host that archive as it is. Keep a record of what you checked.
-  (open: what else the vetting holds and where its record is kept; T5.14b writes it, P11c)
+- **Before step 1: vet the upstream release.** Three checks from the G-28 research report, rule 5
+  (PA-316), and the member list (Δ-85):
+  - Known vulnerabilities: read what is published against that upstream release and the components
+    its archives bundle.
+  - Provenance: the tag points at the commit the bump names, and each archive's sha256 is the one
+    upstream's release page states and the one your own download gives.
+  - A malware scan of every archive and the files in it.
+  - The member list: list every member of each archive and compare the list with the last pin's and
+    with the licence record. A program the record says we never convey means: do not host that
+    archive as it is.
+
+  Keep a record of what you checked and found. If a file we signed ever turns out bad, that record
+  is the evidence that separates bad luck from intent. (open: where the record is kept, its format,
+  and the scanning tool)
+- **A llama.cpp bump re-makes the macOS and Linux archives** without `llama-connect`, for as long as
+  upstream's archives carry it. The tool is T5.14b's change of the `rehost` job (P11c). It is not
+  built: until then the llama.cpp entries keep upstream's addresses.
 - **The Windows signing run comes before step 3: files are signed before they are published. It is
   not built.** It is T5.14b's (P11c,
   once the code-signing certificate exists), with its "signature added, code unchanged" notices.
   Until then the Windows engine files stay upstream's, at upstream's addresses, and this step falls
   away.
-- **Sign the engines on a different day from the app.** (This applies once the signing run exists.)
+- **Sign the engines on a different day from the app.** Then a revocation of one day's signing
+  certificate, after a bad engine file, does not take the app's signature with it (the G-28
+  research report, rule 6 (PA-316)). (This applies once the signing run exists.)
 - **Step 5, the mirror upload, is part of every engine release.** A pin bump is not done before the
   mirror holds the files and the check has passed.
 - **Then the app's side.** The pull request that points `runtime-sources.yaml` at the new files
-  carries the licence rows and the regenerated `DRIVE-NOTICES.md`. The release that ships it tells
-  Kit owners that the AI engine changes and is downloaded once, online or from a file: in the
-  release notes and in the buyer notice.
+  carries the licence rows and the regenerated `DRIVE-NOTICES.md`. The release that ships it, and every
+  later release while a supported Kit may still run an older engine, tells Kit owners that the AI
+  engine changes and is downloaded once, online or from a file: in the release notes and in the
+  buyer notice (step 1 of the Kit release).
 
 #### Building Kits from a release (P11c's checklist; the step as the sell gate needs it)
 

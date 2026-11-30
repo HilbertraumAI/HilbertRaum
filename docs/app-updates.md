@@ -1880,8 +1880,10 @@ follow-on; release 1 answers such a file with "for a newer HilbertRaum" (§2.4).
 - Until its engine is installed, the new version keeps running on release 1's engine (G-35 (a)), so an
   offline Kit loses nothing it had. The card and the buyer notice say that the update also brings a new
   AI engine, which HilbertRaum downloads once when online or installs from a file, and that until then
-  it keeps working with the current engine. The release notes of a release that bumps a pin say it
-  too ([`model-policy.md`](model-policy.md), "Release rules for an engine or definitions change",
+  it keeps working with the current engine. The release notes say it too, for every release that
+  brings a Kit a newer engine than the one it runs: the release that bumps a pin and each one after
+  it while a supported Kit may still run an older pin, since a Kit may skip releases
+  ([`model-policy.md`](model-policy.md), "Release rules for an engine or definitions change",
   T5.13).
 - **The trigger**, per system: a start on a computer of that system when this system has confirmed the
   new version (`updates/confirmed/<version>_<system>` exists, §5.2) **or** no `updates/unconfirmed.txt` names
@@ -1919,7 +1921,8 @@ In §6.6 and §6.7, `<os>` in a folder name is the engine's runtime folder name 
   arguments by the marker's version. The release ritual's per-pin-bump gate runs the new version's
   arguments on release 1's pin (§9.3; the rule is in [`model-policy.md`](model-policy.md), "Release
   rules for an engine or definitions change", T5.13; it is a manual check, and the code that chooses
-  the arguments by the marker is P8's). The lasting cost: the day upstream removes a flag release 1's
+  the arguments by the marker is P8's; the check is owed by every release offered to release-1 Kits
+  while an older pin may be installed, not only by the release that bumps). The lasting cost: the day upstream removes a flag release 1's
   pin needs, the release that drops it is a breaking release behind this gate, and the owner decides
   then.
 - **The prune**: first `updates/previous/`, then release 1's `runtime/<family>/<os>/` per system, and
@@ -2114,8 +2117,10 @@ file, the program first, anything new goes into a new top-level field, the marke
     Kit (#1022's facts).
   - **Per pin bump** (T5.13): the rest of the decision, as rules for each later pin bump, is in
     [`model-policy.md`](model-policy.md), "Release rules for an engine or definitions change",
-    "Hosting and signing the engines": each upstream release is vetted before it is signed and the
-    record kept, the engines are signed on a different day from the app, each upstream archive's
+    "Hosting and signing the engines": each upstream release is vetted before it is signed (known
+    vulnerabilities, provenance, a malware scan) and the record kept, the engines are signed on a
+    different day from the app, the new marker field is for the signed Windows archives only (a
+    project build keeps the ordinary marker, above), each upstream archive's
     members are read against the licence record before the project hosts it, and every engine
     release is copied to the mirror (§9.9). The signing run itself is T5.14b's and is not built.
 - **Mac and Linux voice-engine builds hosted by the project** (W-78): whisper.cpp publishes ready-made
@@ -4595,10 +4600,12 @@ above, the upstream tag in the marker, each upstream archive's members read agai
 record before the project hosts or packs it, the licence rows and `DRIVE-NOTICES.md`, what the notes
 and the buyer notice say under G-31 (b), and what the escape hatch still lacks, step 3), `engine_min`
 and the dropped-family confirmation (§2.4, step 4), an OCR data bump, and G-28's hosting and signing
-(§6.8, §9.7). No tool runs the load checks: they are the bump's manual checks. Two points are open
-there: how the new version stops offering a manifest its own engine cannot load while release 1
-keeps using it (P8), and what the vetting of an upstream release holds beyond those checks and where
-its record is kept (T5.14b, P11c).
+(§6.8, §9.7). No tool runs the load checks: they are the bump's manual checks. Two of them outlast
+the bump: the run of the new code on release 1's pin, and the engine-change text, are owed by every
+release offered to release-1 Kits while a supported Kit may still run an older pin (G-35's lasting
+cost; a Kit may skip releases). The vetting of an upstream release before it is signed is three
+checks (known vulnerabilities, provenance, a malware scan) and a kept record (the G-28 research
+report, rule 5 (PA-316)). The points still open are marked `(open: …)` there.
 
 **Per release offered to Kits, the reach of each system** (G-24 (a)): the ritual refuses to offer a
 release that raises a system's OS floor (an Electron major that drops an OS version) to the Kit channel

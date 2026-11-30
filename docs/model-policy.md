@@ -576,9 +576,10 @@ sold on a Kit, as in the section above. (App-update plan T5.13.)
     changes, so a reader that starts to answer one of those cases differently is red;
   - `committed-catalog.test.ts`, on every pull request: today's readers over every committed manifest
     and the committed yaml, the scripts' flat read of every manifest, and the two inventories this
-    file keeps ("Download hosts", the licence rows);
-  - `check-draft`'s reader run over a release's update files, which is a stand-in: the update reader
-    of the tree the tool runs from (`app-updates.md` §9.3 step 4).
+    file keeps ("Download hosts", the licence rows).
+- **What does not hold it: `check-draft`.** Its reader run reads a release's update files only
+  (`app-updates.md` §9.3 step 4), and an update file carries apps, apply scripts and start files, no
+  manifest, skill or yaml. A green `check-draft pre` says nothing about a changed definition.
 - **Not built: the run of release 1's own readers.** The plan's rule is that every release runs the
   reader snapshot of release 1 over its manifests, skills and yaml, from the Kit tag on. A snapshot is
   the released code itself, bundled from its tag by `scripts/release/snapshot-readers.mjs` (T2.8). One
@@ -604,26 +605,35 @@ app-update design adds for every bump from release 1 on.
    arguments: the chat models by the checks #729 ran (the llama.cpp procedure below;
    [`architecture.md`](architecture.md) GPU record §3 "PIN BUMPED 2026-11-07" shows a run), and the
    embedding, reranker, vision and translation models, or the speech model for whisper.cpp, the same
-   way. No tool runs this over the catalog: it is the bump's manual check, recorded in the bump's
-   issue.
+   way. A kiwix-tools bump has no manifest to load: it starts the knowledge packs on the new tools
+   instead, with the manual check `tests/manual/zim-real.test.ts` (register a real pack, serve it,
+   search it and read an article). No tool runs any of this over the catalog: it is the bump's manual
+   check, recorded in the bump's issue.
 2. **A model the new engine cannot load** goes behind `min_app_version`, with a replacement (W-30;
    plan T5.13), by the manifest rules above: the manifest release 1 uses is never repointed, renamed
    or deleted, and what the new engine needs ships as a file release 1 lists under "Needs a newer
-   HilbertRaum". (open: how the new version stops offering the manifest its own engine cannot load
-   while release 1 keeps using it; W-30 names the rule and no task names the mechanism; P8)
+   HilbertRaum". What the user is told is W-32's post-update notice, that the model must be
+   downloaded again after the update (P8; not built). (open: how the new version stops offering the
+   manifest its own engine cannot load while release 1 keeps using it; W-30 names the rule and no
+   task names the mechanism; P8)
 3. **The new version's arguments run on release 1's pin** (G-35 (a); `app-updates.md` §6.6; Δ-79,
    P5 entry, row 23). Until a system's own engine is installed, the new version starts every engine
-   on the copy it finds and chooses its arguments by that copy's marker. So a bump's check also
-   starts the new version's code on release 1's engine of every family, with the same models as
-   rule 1. The code that chooses the arguments by the marker is P8's (W-30) and is not built. The day
-   upstream removes a flag release 1's pin needs, the release that drops it is a breaking release
-   behind G-35 ("`engine_min`" below).
+   on the copy it finds and chooses its arguments by that copy's marker. So the check starts the new
+   version's code on release 1's engine of every family, with the same models as rule 1. **It is
+   owed by every release offered to release-1 Kits while an older pin may still be installed, not
+   only by the release that bumps** (G-35's lasting cost): a later release that changes an engine
+   argument without bumping a pin runs it too. The code that chooses the arguments by the marker is
+   P8's (W-30) and is not built. The day upstream removes a flag release 1's pin needs, the release
+   that drops it is a breaking release behind G-35 ("`engine_min`" below).
 4. **The marker keeps the upstream tag** (F-24; G-28). A family's `version`, in the yaml and in the
    install marker, is the upstream tag byte for byte (`b12110`, `v1.8.6`, `3.8.1`), and a family
    keeps its tag shape for ever. Release 1 orders only the build-counter and the dotted shape; any
-   other text, a suffix included, reads as `unknown` and is never updated. A project build or a
-   signed archive says so in its file name (`hr<n>`) and in a new top-level marker field, never in
-   `version`.
+   other text, a suffix included, reads as `unknown` and is never updated. What else a copy is goes
+   elsewhere, never into `version`:
+   - **a build of the project's own** (the voice engines) carries `hr<n>` in its file name (T5.14
+     D7) and keeps the ordinary install marker, with no added field (D17; `app-updates.md` §6.8);
+   - **a signed Windows archive** records its signing in a new top-level marker field (G-28 (a),
+     refined; P11c, not built). Its file name is not decided: it is T5.14b's to choose.
 5. **The yaml stays one release 1 reads** (F-24; W-30): a new family is a new top-level key, a new
    build field a new key, and no existing family block gains a new `os` or `arch` value (a new `os`
    value makes release 1 refuse the whole file, and so run no engine). The golden set
@@ -636,6 +646,9 @@ app-update design adds for every bump from release 1 on.
    a re-made archive exists. The lesson is `llama-connect`: upstream's llama.cpp archives, re-hosted
    byte for byte on `engines-1`, would have conveyed a program this file says the project never
    conveys. `neverInstalled` removes it from an install, not from an archive the project serves.
+   Once T5.14b's re-made macOS and Linux llama.cpp archives exist, every later llama.cpp bump
+   re-makes them again, for as long as upstream's archives carry `llama-connect`. The tool is
+   T5.14b's change of `voice-engines.yml`'s `rehost` job (P11c; not built).
 7. **The licence record and the notices change in the same pull request.** The rows a bump edits:
    - llama.cpp: a new "License-review record" for the tag under "`runtime-sources.yaml`", one row per
      asset with its sha256 and bytes; the previous record marked HISTORICAL; the "Pinned to a real
@@ -654,8 +667,10 @@ app-update design adds for every bump from release 1 on.
    match the yaml.
 8. **The update file carries no engine** (G-31 (b); `app-updates.md` §6.5). The new version offers its
    engine after the update, as a download or from a file, and runs on release 1's engine until then.
-   So a release that bumps a pin says, in its release notes, in the buyer notice and on the "After the
-   update" card, that the engine changes and is downloaded once, online or from a file. The card is
+   So every release that brings a Kit a newer engine than the one it runs says, in its release notes,
+   in the buyer notice and on the "After the update" card, that the engine changes and is downloaded
+   once, online or from a file. That is the release that bumps a pin and every release after it,
+   while a supported Kit may still run an older pin: a Kit may skip releases. The card is
    P8's (T8.10) and is not built. The buyer notice and the project page's engine text are the owner's
    drafts, outside this repository (T5.11; plan-audit-4 §6).
 9. **The escape hatch is not built** (G-31; T5.4 Q6). One release may carry its engine archives in the
@@ -696,13 +711,16 @@ starts. It is set in `scripts/release/payload-inputs.json` and signed with the p
 ### An OCR data bump
 
 An OCR data bump ships only data that release 1's bundled OCR reads (plan review 4, inventory R12).
-After "Go back", release 1 meets the newer files in `ocr/`. Its installer takes a file only at its own
-pinned hash (`OCR_PINS`, `ocr-install.ts:87`; `resolveOcrSources`, `:151`: an entry with another
-sha256 is never used), so it does not accept the newer file as installed by it. Its OCR engine still
-reads every `<lang>.traineddata.gz` it finds in `ocr/`, by name and unverified (`listOcrLanguages`,
-`ocr/factory.ts:26`). Data that release 1's tesseract.js 7.0.0 and its core cannot read would
-therefore break OCR on a Kit that went back. The three places a data bump edits together are in "The
-OCR asset class" below.
+After "Go back", release 1 meets the newer files in `ocr/`. Its install check counts a file as
+installed only at its own pinned hash (`OCR_PINS`, `ocr-install.ts:87`; `status()`, `:308`, through
+`planOcrDownloads`, `assets.ts:688`: a present file with another hash reads `download`; the plan's
+other pointer, `ocr-install.ts:151`, is `resolveOcrSources`, which only chooses the download
+address). So release 1 shows that language as not installed and offers "Download OCR files" again,
+and an accepted download puts its own pinned file over the newer one. Until then its OCR engine
+still reads every `<lang>.traineddata.gz` it finds in `ocr/`, by name and unverified
+(`listOcrLanguages`, `ocr/factory.ts:26`). Data that the tesseract.js release 1 bundles (7.0.0
+today) and its core cannot read would therefore break OCR on a Kit that went back. The three places
+a data bump edits together are in "The OCR asset class" below.
 
 ### Hosting and signing the engines (G-28 (a), refined)
 
@@ -730,14 +748,25 @@ Decided by the owner on 2026-11-27 (Δ-79, P5 entry, rows A1, 3, 5; `app-updates
   - the signed archives get new sha256 and `size_bytes` and the project's addresses, and each one's
     upstream original (address and sha256) is recorded where `archive-toolchain.mjs` reads it (T5.12
     Q2).
-- **Vet each upstream release before signing it, and keep the record** (G-28 (a), refined). Rules 1
-  and 6 and the family's bump procedure are the parts that exist. (open: what else the vetting holds
-  and where its record is kept; T5.14b writes the procedure, P11c)
-- **Sign the engines on a different day from the app** (G-28 (a), refined; the research report,
-  PA-316).
-- **The signing record is a new top-level marker field** (P11c; F-24, #1028), never a key of
-  `binaries`, never named `version`, `backend`, `os`, `arch` or `binaries`, and the marker stays
-  under 64 KiB.
+- **Vet each upstream release before signing it, and keep the record** (G-28 (a), refined; the G-28
+  research report, rule 5 (PA-316); Δ-79, P5 entry, row 5). Three checks, on top of rules 1 and 6 and
+  the family's bump procedure:
+  - **known vulnerabilities:** read what is published against the upstream release and the
+    components its archives bundle;
+  - **provenance:** the tag resolves to the commit the bump names, and each archive's sha256 is the
+    one upstream's release API states (its `digest`) and the one a local download gives;
+  - **a malware scan** of every archive and its members.
+
+  The record is the evidence that separates bad luck from intent, should a signed file ever turn out
+  bad: the signature puts the project's name on upstream's code. (open: where the record is kept,
+  its format, and the scanning tool)
+- **Sign the engines on a different day from the app** (G-28 (a), refined; the G-28 research report,
+  rule 6 (PA-316)), so that a revocation aimed at one day's signing certificate, after a bad engine
+  file, does not take the app's signature with it (the report's inference from the scope of such a
+  revocation, not the signing service's own guidance).
+- **The signing record is a new top-level marker field** (P11c; F-24, #1028), for the signed Windows
+  archives only. It is never a key of `binaries`, none of its own keys is named `version`,
+  `backend`, `os`, `arch` or `binaries`, and the marker stays under 64 KiB.
 - **The mirror upload** (O14): every engine release's files are copied to the release mirror and
   checked there (`packaging.md` "An engine release", step 5; `app-updates.md` §9.9). (open: the
   mirror's address is the owner's; no committed file names it)
@@ -1264,9 +1293,11 @@ tag's toolchain.
 
 **Hosts a release uses that no committed URL names (app-update T5.13).** The table lists hosts that
 the committed manifests and yaml name, so these have no row:
-- **The app release's own files** (the three apps, the signed envelope, the update files, the SBOM)
-  are assets of the project's GitHub release `v<version>`, on `github.com`. The app downloads none of
-  them: release 1 makes no update request, and a user fetches an update file in a browser, from the
+- **The app release's own files** (the three apps, the three engine zips `llama-runtime-*.zip`, the
+  signed envelope, the update files, the SBOM) are assets of the project's GitHub release
+  `v<version>`, on `github.com`. The engine zips are copies of the llama.cpp builds the yaml pins,
+  made by `release.yml` on every app release, so they change with a llama.cpp bump. The app
+  downloads none of these files: release 1 makes no update request, and a user fetches an update file in a browser, from the
   release page or the project page (`app-updates.md` §3.1 to §3.3).
 - **The project's engine files** are the `engines-<n>` addresses above, already in the `github.com`
   row: the project-built voice engines, the re-hosted kiwix-tools archives and the source tarballs.
