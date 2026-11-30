@@ -4866,9 +4866,11 @@ P4's reviews accepted as built:
 - **Three versions no release may use are accepted.** A version with build metadata (`1.0.1+b`), one that
   differs from the running version only in the letter case of a pre-release part (`1.0.0-rc1` over a
   running `1.0.0-RC1`, which the drive would hold as one folder) and one with a number of more than nine
-  digits pass release 1's reader, as SemVer allows. No release may be signed with one; the release
-  side's pre-publish check (P5, not built yet) is where all three are refused
-  ([`app-updates.md`](app-updates.md) §2.4, "Later writers: `version`").
+  digits pass release 1's reader, as SemVer allows. No release may be signed with one: the release
+  tools refuse all three before anything is signed or published, the owner's signer
+  (`sign-release.mjs`) and the pre-publish check (`check-draft.mjs`) alike, the check also against the
+  versions already published ([`app-updates.md`](app-updates.md) §2.4, "Later writers: `version`";
+  §9.3 steps 2 and 4).
 - **A key whose private half is public reads as valid.** The parser refuses weak keys (the small-order
   encodings, under which a signature can verify without any private key, and with them the
   non-canonical ones), but it cannot tell a real key from one whose private half is known. The key

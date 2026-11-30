@@ -1052,7 +1052,11 @@ withdrawn sources included; `runtime-sources.yaml`'s are each build's `url`, eac
 macOS and Linux voice-engine and kiwix-tools archives and the kiwix source tarballs are served from
 `https://github.com/HilbertraumAI/HilbertRaum/releases/download/engines-1/<file>`, a files-only
 release the owner published as a pre-release; a published engine release is not changed
-(`app-updates.md` §9.7 has the rule's one exception, and why it rests on the owner). The two
+(`app-updates.md` §9.7 has the rule's one exception, and why it rests on the owner). Publishing is
+not the last step of an engine release: the owner also copies its files to the release mirror and
+runs the mirror check on them (for `engines-1`, right after release 1's own post-publish check, before
+any Kit is sold); the steps are [`packaging.md`](packaging.md) "The release ritual (app-update
+W-23)", "An engine release" (app-update T5.6, T5.12; `app-updates.md` §9.9). The two
 voice-engine builds are the project's own (the whisper.cpp record below); every other file the yaml
 names there is upstream's, byte for byte, under its upstream name and with its upstream sha256. Each
 re-hosted entry keeps its upstream address as `upstream_url`, a plain note no reader reads, so the
