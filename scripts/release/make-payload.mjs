@@ -42,10 +42,10 @@
 // own floors as the host values, `min_upgrade_from` (or 0.0.0-0) as the running version and `issued` as the clock.
 //
 // What it does not check: that the artifacts are the ones the release built and the owner tested (the signer's rebuild
-// from the smoke-tested files does, planned T5.2); that `engine_min` is not above the lowest of its family's pins over
+// from the smoke-tested files does: sign-release.mjs, T5.2); that `engine_min` is not above the lowest of its family's pins over
 // every release tag from release 1 on, nor a pair F-24 cannot order against them, that `engines` names every family
 // release 1 or a later release tag names unless the owner confirms the break, and `min_upgrade_from` at most the oldest
-// supported tag (check-draft, planned T5.3); a release published under a case-only twin of the version or of
+// supported tag (check-draft.mjs does, T5.3); a release published under a case-only twin of the version or of
 // `min_upgrade_from` that is no tag of the checkout (CI's checkout may hold no tags: check-draft compares the published
 // releases); untracked files, as the build-date step does not. It never writes over a file.
 //

@@ -161,7 +161,7 @@ The table lists the contract ids (F-n) that the code and the docs cite.
 | F-13 | The `drive-release.json` read contract and the write-once `config/kit-support.txt` | §8.5, §8.4, §5.10 | P3 | the reader's types approved (§5.10); both readers and the builders' writers as built in P3 (T3.3a and its fix round, T3.3b), golden `f13-drive-release/`; the record reader's first Fable review sound with limits; T3.7's review of both halves sound with limits, its points applied in its fix round; P8's in-app writer planned |
 | F-14 | The update channels callable while the workspace is locked, also after a failed start, and the content-free text that "Copy details for support" copies | §3.5 (the hand-off channel: §5.4; the copied text: §5.9) | P6, P7 | the first four channels (`updates:importFile`, `updates:status`, `updates:cancel`, `updates:discardStaged`) built in P6 (PR-6a: `ipc/registerUpdatesIpc.ts`, the preload, the failure state's registration, T6.3 `8f006e49` and its fix round `acc1a052`, the cancel's token rule `0307d768`), golden `updates/import/f14-locked-channels.json` (§10.8); T6.3's Fable review and the second review (T6.9 lens 3) sound with limits, their points applied; the "Copy details for support" channel PR-6b's, the hand-off channel P7's; the copied text approved (§5.9) |
 | F-15 | Released migration step ids and their source hashes | §7.8 | P10 | planned |
-| F-16 | The update file container: the ustar subset read in process, the reserved `HRUPDATE` prefix | §4.3 | P1 (table), P6 (reader), P5 (writer) | the reader built in P6 (PR-6a: `updates/bundle.ts`, T6.1 `ea9c8aeb` and its fix round `d6407c36`), golden `updates/golden.hrupdate`, `golden-win32-only.hrupdate` and the hostile cases of `updates/import/cases.json` (T6.0b `006b2062`, written before the reader, §10.8); table A approved; T6.1's Fable review and the second review (T6.9 lens 1) sound with limits, their points applied; P5's writer planned |
+| F-16 | The update file container: the ustar subset read in process, the reserved `HRUPDATE` prefix | §4.3 | P1 (table), P6 (reader), P5 (writer) | the reader built in P6 (PR-6a: `updates/bundle.ts`, T6.1 `ea9c8aeb` and its fix round `d6407c36`), golden `updates/golden.hrupdate`, `golden-win32-only.hrupdate` and the hostile cases of `updates/import/cases.json` (T6.0b `006b2062`, written before the reader, §10.8); table A approved; T6.1's Fable review and the second review (T6.9 lens 1) sound with limits, their points applied; P5's writer built (`scripts/release/build-hrupdate.mjs`, T5.4: it reads every file it writes back through the reader and against the two goldens' form, §4.3, §9.3 step 3; _Was:_ "P5's writer planned") |
 | F-17 | The online check's request contract | §3.1 | P9, after release 1 | not in release 1 |
 | F-18 | The member-name rule, and the root-artifact globs release 1 reads | §4.4 | P4 (the names), P6 | the member-name rule as built in P4 (`updates/member-name.ts`, T4.2 `10989dd1`; golden rows in `updates-artifact-names.test.ts`, CF-45), T4.2's Fable review and the adversarial review (T4.4d) sound with limits, the second Fable review (T4.5) sound; the root globs (`rootArtifactOf`, P3) with their case rule (CF-33, T6.2 `6807e392`) and the star (T6.9 `0307d768`), golden `readers/f13-drive-release/vectors.json` and the scan rows of `commercial-drive-updates-scan.test.ts`, and staging's use of the names (T6.2 `cfcc2b42`) built in P6 (PR-6a), the second review (T6.9 lens 1) sound with limits; values approved |
 | F-19 | What release 1 offers at a start when an update is staged or in progress, and the older-than-drive notice | §5.7 | P7 | planned; values approved |
@@ -518,6 +518,21 @@ the security review's M-1)._
   the dry run showed the tools' read-back ("same or older" on the three systems), never the binary's
   own answer; the import screen the owner uses for it is PR-6b's.
 - **The second message** has no tool in P5: which tool checks it is the ceremony's choice (open, O2).
+- **Offline, as every signing** (K1; T5.6 review, B-1): the proof's two commands decrypt each private
+  key, the standby and the succession key included, exactly as a release signing does. The ritual
+  runs them offline, directly after the release's signing and before the network comes back; only
+  the candidate's own answer and the key count, which read no key, may run online.
+- **The succession key stays with the owner until release 1's proof has passed** (the orchestrator's
+  ruling, 2026-11-30; T5.6 review, M-1): the proof needs every key once more, and the signer signs a
+  proof only on a checkout whose HEAD is a `v*` tag whose `keys.json` holds the key, so none can be
+  made at the ceremony. The sealed file goes to its custodian (§2.1, §2.2) after the proof passed for
+  all three keys. Open (O2): how a later release that changes `keys.json` proves the succession key
+  again, by recalling it or by re-using a proof made before the hand-over (the proof payload names no
+  candidate, so a kept proof envelope can be packed and read again without the private key; not
+  tried).
+- **"Before each release that embeds the keys"** (the status line above): the ritual cites this
+  sentence and marks only its reading open (O2), for a later release whose key set did not change
+  (T5.6 review, gap 2).
 - **One proof file per real key.** The owner proves each key they hold (three, K2) with a throw-away
   file of its own, and each reaches "same or older" on the candidate. Together the files prove that
   every key the owner proved is embedded; they cannot show that no other key is.
@@ -4298,8 +4313,13 @@ its patch numbers belong to its fix line (§9.6); the next release from `master`
 the tools keep apart: *the list* is `scripts/release/supported-tags.json`, the tags Kits were built from
 (a JSON array of `{ "tag": "v<version>", "first_kit_build": "YYYY-MM-DD", "support_end": "YYYY-MM" }`,
 `support_end` the latest `kit-support.txt` month of any Kit built from the tag, no tag twice; an entry
-past its `support_end` is a warning; T5.3 Q1); *the checks* run for every published stable release a Kit
-may run, which is more than the list (step 4, "The key sets"). The list is entered in the first release
+past its `support_end` is a warning; T5.3 Q1); *the checks* do not all run over the same releases
+(T5.6 review, m-1). With a non-empty list, only the **key-set** check also covers the published stable
+releases between the list's tags and the release (a Kit may have updated to one); the **floors**, the
+**`min_upgrade_from`** bound and the **reader run** cover the list's scope only (every listed tag for
+`kit`, the line's for `fix`), and the published stable releases below the list's oldest tag are covered
+by nothing: a warning names them. With an empty list, once release 1 exists, every one of these checks
+runs for each published stable release from release 1 on below the release (step 4, "The key sets"). The list is entered in the first release
 bump after a Kit batch and may stay `[]` until then; it is kept on the fix branch too, whose bump commits
 carry it as `master`'s do (T5.3 re-check). **Release 1**, for the tools, is the lowest `v<version>` tag
 other than the release's own whose `keys.json` holds a key (T5.3 Q4). **A release tag** is `v<version>`
@@ -4352,10 +4372,16 @@ a supported tag are the `requires` of that tag's own published envelope (T5.3 Q3
    **As built** (`sign-release.mjs`, T5.2; its header lists the ten checks in order): the inputs file
    is passed explicitly (`--inputs`, no default: the tag checkout's own
    `scripts/release/payload-inputs.json`, the path CI's `payload` job passes); `--running <version>`,
-   repeatable, names each supported version of the release's line, and release 1's `checkPayload` runs
-   for each beside `min_upgrade_from` (the owner names them from the list; `check-draft` is the
-   authority); `--add-to <envelope>` is the second session, in which every signature already there must
-   verify, alone, under the key its `keyid` names, and the payload must be CI's byte for byte; the
+   repeatable, takes a bare SemVer version, never a tag (`v0.2.0` is refused), one for each supported
+   tag in scope: every supported tag for a Kit release, the line's supported tags for a fix release,
+   the scope `check-draft` uses; release 1's `checkPayload` runs for each beside `min_upgrade_from`
+   (the owner names them from the list; `check-draft` is the authority; T5.6 review, m-8);
+   `--add-to <envelope>` is the second session, in which every signature already there must
+   verify, alone, under the key its `keyid` names, and the payload must be CI's byte for byte; it
+   writes a new file, never over the first, so the ritual puts the two-signature envelope into its own
+   folder under the release name, between the signing and the builder, and the builder, the upload
+   and `check-draft` all take that one file (`check-draft` refuses an update file whose member 0 is
+   not the draft's envelope; T5.6 review, m-6); the
    signer also prints `requires`, `engine_min` and the summary's codes with its `en` text before the
    confirmation, which is the version typed exactly. The tools that run are the tag checkout's own
    (the signer cannot check what tree it runs from: a limit). It does **not** warn about a release that
@@ -4392,7 +4418,9 @@ a supported tag are the `requires` of that tag's own published envelope (T5.3 Q3
    §2.2), and P6's two goldens (§10.8), against whose form it reads every file back, member by member,
    after reading it through release 1's reader on each system whose app it carries. It decodes the
    envelope and holds its payload to the writer duties but does not verify it under the supported sets
-   (`check-draft` does). It runs in the same clean tag checkout the signer used (T5.8 checklist, S-4).
+   (`check-draft` does). It checks no clean tree and no tag of the checkout: that it runs in the same
+   clean tag checkout the signer used is the ritual's instruction, not a check of the tool (T5.8
+   checklist, S-4; T5.6 review, gap 7).
    A mismatch removes every file the run wrote; a killed run can leave a partial file under a release
    name, which no reader takes (it has no end blocks) and which the next run refuses ("holds already":
    delete it and run again; T5.7).
@@ -4433,8 +4461,16 @@ a supported tag are the `requires` of that tag's own published envelope (T5.3 Q3
      `keys.json` does not read or holds a key (T5.3 re-check 2). A partial clone answers "absent" for
      every tag's `keys.json` and is not refused: the ritual asks for a full clone (T5.8 checklist, S-1;
      a follow-up issue).
-   - **The key sets.** "Up to the release" means the published stable releases below the release's
-     version from the oldest supported tag on, plus the release's own set (T5.3 fix round 1, Q2). An
+   - **The key sets.** "Up to the release" means the published stable releases **below** the release's
+     version from the oldest supported tag on: the listed tags and the published releases between
+     them. **`check-draft` does not verify under the release's own key set when a supported tag is in
+     scope** (`verificationSets`); it does so only when none is (before release 1, or no published
+     stable release from release 1 on below the release), and says so in a line. With a supported tag
+     in scope the own set is held by the signer, which looks the signing key up in it and reads the
+     envelope back under it, and by the builder's read-back under the checkout's `keys.json` (T5.3
+     fix round 1, Q2: "verified by its own check"; T5.6 review, m-1; _Was:_ "plus the release's own
+     set"). So if the builder is ever given `--keys-of` (§2.2's follow-up), something else must then
+     hold the own set. An
      empty list stands for the published stable releases from release 1 on **below the release**; with
      a release tag that is no `v*` tag (the dry run) that set has no upper bound (T5.3 re-check 2). A release cut before any Kit batch, with the list still `[]`, therefore meets release 1's key
      set, `min_upgrade_from` and floors, which a correct release does. A Kit release is not re-flagged,
@@ -4443,7 +4479,10 @@ a supported tag are the `requires` of that tag's own published envelope (T5.3 Q3
    - **The draft and its files.** For `kit` and `fix` the draft must not be flagged pre-release
      (G-11 (a)), and every asset must be, by name, the file of that size and sha256 in the `--assets`
      folder, which holds no other file. CI's payload on the draft must be the envelope's payload byte
-     for byte (T5.7 m-3). A DIY release has no approved folder: pre ignores `--assets` and requires the
+     for byte (T5.7 m-3). **A half-uploaded asset is not seen:** the check reads the draft through
+     `gh release view`, which hides an asset still in the state `starter` (an interrupted upload; T5.8
+     E7), so its refusal of an asset that is not `uploaded` never meets one; the ritual's API listing
+     after an interrupted upload is the only check (T5.6 review, gap 1). A DIY release has no approved folder: pre ignores `--assets` and requires the
      pre-release flag and a draft without an envelope or an update file (T5.3 fix round 1, Q7).
    - **The payload.** The writer duties, with the published releases' versions as the case-twin list
      (the real catch: `make-payload` and the signer see only the checkout's tags); the version is the
@@ -4464,8 +4503,14 @@ a supported tag are the `requires` of that tag's own published envelope (T5.3 Q3
      runs the update reader of the tree the tool runs from (`readUpdateFile`, with its clock at the
      payload's `issued`) over every `*.hrupdate` on the draft, on every system whose app the file
      carries, staging every member into a temporary folder it removes (at least 0.28 GB at a time in
-     the dry run), and says so in its output. A fix-line release whose version is below a published
-     stable fix release of its line is refused here (`UPD-SAME-OR-OLDER`).
+     the dry run), and says so in its output. Its running versions are the scope's tags, all below
+     the release. So **for a `v*` fix release the check does not refuse a version below a fix release
+     of its line that is already published** (`1.0.1` cut after `1.0.2` is out is approved: the kind
+     check compares a fix release with Latest only); choosing a version above every published release
+     of the line is the owner's check in the ritual. Only a run whose release tag is no `v*` tag (the
+     dry run), whose set has no upper bound, meets such a release as a running version and is refused
+     with `UPD-SAME-OR-OLDER` (T5.3 re-check 2, record gap 5; T5.6 review, m-2; _Was:_ the refusal
+     stated for every fix-line release).
    - **The RFC 3161 row and its limits.** Every signed top-level `*.exe` asset must carry, per signer,
      a timestamp token whose imprint is that signature's hash, signed by the certificate the token
      carries, with the time-stamping purpose and `genTime` inside that certificate's validity. Not
@@ -4493,7 +4538,8 @@ a supported tag are the `requires` of that tag's own published envelope (T5.3 Q3
    workflow keeps `prerelease: true`, and the owner unticks it only for a Kit or fix release; _Was:_
    "option (a) is the plan's recommendation; decided in P5"). As built the flag is unticked on the
    **draft**, before step 4, which refuses a Kit or fix draft still flagged pre-release; "Set as latest"
-   is a tick box of the publish click that no draft shows, so step 6 reads its result. The check prints
+   is a tick box that no draft's API answer shows (whether GitHub's form shows it on a draft or only
+   at the click was not seen: the ritual checks it on the first real draft), so step 6 reads its result. The check prints
    the decision per kind (`make_latest: …`).
 6. **The post-publish check** (`check-draft.mjs post`, T5.3, T5.12), after every publish, a DIY one
    included (a DIY release published as a full release would become Latest and carry no envelope):
@@ -4846,11 +4892,11 @@ under G-28's option (a), the signed Windows engines".
     2026-11-29, before any app, Kit or released yaml named them, because they carry `llama-connect`
     (§6.8). The release's text says so; 12 files remain (anonymous check, 2026-11-29).
   - **Not enforced by GitHub:** `engines-1` is not immutable (the API reports `immutable: false`,
-    2026-11-29), so the rule rests on the owner's discipline. Whether later engine and app releases are
-    published immutable is the owner's open question; the ritual states it with a recommendation
-    ([`packaging.md`](packaging.md) "The release ritual", "The owner's open questions": the ritual
+    2026-11-29), so the rule rests on the owner's discipline. Turning the setting on before release 1 is a
+    planned owner action (W-56, O10; §9.9), which then covers later engine releases too; the ritual
     uploads everything to the draft before the publish click, so the setting blocks none of its
-    steps).
+    steps ([`packaging.md`](packaging.md) "The release ritual", step 11 and "The owner's open
+    questions", which keeps one check open).
   - **The kiwix sources travel with the programs:** a later engine release that hosts kiwix programs
     carries their source tarballs beside them.
 - **The frozen URLs:** release 1's bundled yaml freezes
@@ -4866,9 +4912,13 @@ the owner acts.
 
 ### 9.9 Duties for the support period
 
-- Immutable releases are on before release 1 (planned: the repository's setting is off today, and
-  turning it on is the owner's open call, stated with a recommendation in the ritual's "The owner's
-  open questions"), and the project's own releases are never deleted (a
+- Immutable releases are on before release 1: a planned owner action (W-56, O10; P11c's publication
+  step), not an open call; the repository's setting is off today, and `engines-1` was published
+  without it (§9.7). §2.8's binding rests on it: with the setting on, the published asset is the one
+  the key proof tested; without it, only the post-publish check, run once, would show an asset changed
+  after the click. One point stays open, as a check on a scratch repository: that a published
+  release's title and notes can still be edited under the setting, which the withdrawal playbook below
+  needs (T5.6 review, m-4; the ritual's step 11). The project's own releases are never deleted (a
   release an attacker published is recorded, then taken down: the GitHub-compromise runbook, T5.11).
 - Every published release has a second home outside GitHub (an offline copy and an EU mirror); the plan
   is to keep the domain of §3.3 and both its sub-paths for ten years. **The mirror's layout and its
@@ -4929,7 +4979,11 @@ the owner acts.
   pinned by version only; the walk's test-key build, P11a's); the manifest holds no local path. Both
   log forms work; GitHub's raw log archive, unpacked, is the better `--build-logs` (per-job files, each
   runner image named by its job's log; every name passed the Windows/exFAT rule). It reaches
-  `github.com`, `nodejs.org` and `registry.npmjs.org`; a failed name lookup ends the run with
+  every host the tag's pins name, read from the lockfile and the yaml at the tag, and Electron's and
+  Node's download hosts: at this commit `registry.npmjs.org`, `github.com` (whose downloads redirect to
+  GitHub's file host), `nodejs.org`, `download.kiwix.org` (the Windows kiwix-tools) and
+  `cdn.jsdelivr.net` (the OCR data); the list moves with the pins' addresses (T5.6 review, m-3;
+  _Was:_ three hosts named). A failed name lookup ends the run with
   `failed (TypeError)` and nothing left behind, without naming the address or the cause (a follow-up
   issue), so a failure of that form is retried later.
 - A withdrawal playbook for a bad release (a valid signature never expires): untick Latest, retitle the

@@ -87,8 +87,10 @@ from its first public `1.0.0` release onward.
   are the same files as before, byte for byte, with the same checks; on Windows nothing changes.
 - **A release page will list a few more files.** From the next release on: an AI-engine zip for Linux beside the
   Windows and macOS ones (for offline installs), `hilbertraum-release-payload.json` (the list of the version's files
-  for the in-app update) and `hilbertraum-release-sbom.cdx.json` (the software bill of materials). You still need
-  only the one file for your computer.
+  for the in-app update) and `hilbertraum-release-sbom.cdx.json` (the software bill of materials). A release made
+  for HilbertRaum AI Kits also carries its signature file, `hilbertraum-release.dsse.json`, and four update files
+  (`HilbertRaum_Update_<version>.hrupdate` for all systems, and one each for Windows, macOS and Linux), which are
+  for updating a drive from inside the app. To install the app you still need only the one file for your computer.
 - **For Kit builders:** `build-commercial-drive` now also needs the release's signed file,
   `-ReleaseEnvelope` (`--release-envelope`): a Kit is built only from a published, signed release's own apps and
   start files, and no drive passes the final check before the project's release keys exist.

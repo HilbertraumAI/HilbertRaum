@@ -1609,7 +1609,7 @@ that was never published). What each tool checks and refuses is in
 check; they never hold a key, sign, tag or publish ([`app-updates.md`](app-updates.md) §9.8).
 
 **No release before release 1.** Until the app-update wave is merged into `master`, no version tag is
-pushed anywhere (the deploy stop). The one exception is a files-only engine release whose tag does not
+cut anywhere, on any branch or in any clone that can push (the deploy stop, plan §4 rule 6). The one exception is a files-only engine release whose tag does not
 start with `v` ("An engine release" below).
 
 #### Numbers, kinds and channels
@@ -1672,8 +1672,19 @@ Check each line. The signer refuses most of them by itself; the rest only you ca
 - **The tools are the clone's own.** Run `scripts/release/*.mjs` from the tag checkout, never from
   another tree (T5.2 review, record gaps).
 - **The key file** on its offline medium, and its passphrase ("The signing keys" below).
-- **Offline while signing.** The signer cannot tell. Disconnect the network before step 7 and
-  reconnect after step 8. (The dry run signed online, for practice only.)
+- **A computer no agent uses.** Agents never generate, hold or use a signing key
+  ([`app-updates.md`](app-updates.md) §2.2, last bullet; §9.8). Sign on a computer, and in a session,
+  that no agent can reach.
+- **Offline whenever a key file is read.** The signer cannot tell, so this is yours to keep. The
+  network is disconnected at the end of step 6 and stays off through:
+  - step 7, the signing (and a second signing session, when the release needs one);
+  - step 8, the update files;
+  - step 9's two commands, `sign-release --key-proof` and `build-hrupdate --key-proof`, for every
+    key.
+
+  Reconnect only after the last of these, with every key file back on its medium and out of the
+  computer. Nothing else in the ritual reads a key. (The dry run signed online, for practice only,
+  by the owner's recorded exception; the ritual never does. T5.6 review, B-1; K1.)
 - **`gh` signed in** (for the upload and the checks, not for signing).
 
 The dry run ran in Windows Terminal with Windows PowerShell 5.1, Node 24.13.0 and git 2.55.
@@ -1694,7 +1705,11 @@ key file, `<run id>` the release run's number, `<mirror base>` the mirror's http
   - `requires`: the lowest system versions (`win32`, `darwin`, `linux`), when the release has floors.
   - `min_upgrade_from`: the oldest version that may update to this one, when there is one.
   - `engine_min`: per engine family, the oldest engine this version still starts. Leave it at release
-    1's pins unless the release is a declared breaking one.
+    1's pins unless the release is a declared breaking one. When the release pins a newer engine,
+    one CI row (`packaging.test.ts`, the inputs row, which expects `engine_min` to equal the engine
+    pins) turns red by design: it is changed in the same pull request, as a recorded changed
+    assertion ([`app-updates.md`](app-updates.md) §9.3 step 1; T5.5 Q3). The rules for `engine_min`
+    at a pin bump are in [`model-policy.md`](model-policy.md) (T5.13).
 - `scripts/release/supported-tags.json`: the supported Kit tags, a JSON array of
   `{ "tag": "v<version>", "first_kit_build": "YYYY-MM-DD", "support_end": "YYYY-MM" }`. Add an entry
   in the first bump after a Kit batch was built from a tag. `support_end` is the latest
@@ -1761,7 +1776,9 @@ npm ci
   vulnerabilities").
 - `git status --porcelain` prints nothing, before and after `npm ci`.
 - **STOP** if it prints a line.
-- Now disconnect the network.
+- `npm ci` runs the installed packages' own install scripts on this computer. Whether the ritual
+  should use `npm ci --ignore-scripts` is open and untested ("The owner's open questions").
+- Now disconnect the network. It stays off until step 9 says to reconnect.
 
 **7. Sign** (the owner, offline, with the key file).
 ```
@@ -1770,8 +1787,11 @@ node --no-warnings scripts/release/sign-release.mjs --checkout <tag checkout> --
 - Run it from `<tag checkout>`.
 - `--apply`: the fixture apply scripts until P7. P7's `launchers/apply` replaces them.
 - `--inputs`: always the tag checkout's own `scripts/release/payload-inputs.json`.
-- `--running`: once for each supported version of the release's line (the tags in
-  `supported-tags.json`). None before the first Kit batch.
+- `--running`: once for each supported tag in scope, as **the version without its `v`** (for the tag
+  `v0.2.0`, write `--running 0.2.0`; the signer refuses `v0.2.0`). For a Kit release: every tag in
+  `supported-tags.json`. For a fix release: the tags of the release's own line. None before the
+  first Kit batch. (`check-draft` runs the same versions in step 10; passing them here shows a wrong
+  `min_upgrade_from` or floor before the upload.)
 - What it prints when it is right, in this order:
   - `CI's payload …: <n> bytes, sha256 …`
   - `engines llama_cpp …, whisper_cpp …, kiwix_tools …: each the tag's runtime-sources.yaml pin`
@@ -1798,13 +1818,21 @@ node --no-warnings scripts/release/sign-release.mjs --checkout <tag checkout> --
 - If the computer loses power during the one write, a partial file may be left. The signer refuses to
   write over it next time: delete it and sign again.
 - The signer does not warn about a release that raises a floor. `check-draft` does (step 10).
+- **Only when the release needs a second signature** (a changed key set: "Rotation" below): run the
+  second signing session now, before step 8, still offline. Write its result into a second new,
+  empty folder, again under the name `hilbertraum-release.dsse.json`:
+  `… --key <the other key file> --add-to <signed folder>/hilbertraum-release.dsse.json --out <second signed folder>/hilbertraum-release.dsse.json`.
+  From here on **that** file is the release's envelope: step 8 builds from it and step 10 uploads
+  it. The builder, the upload and `check-draft` must all see the same envelope; `check-draft`
+  refuses update files built from another one.
 
-**8. Build the update files** (the owner; no key needed).
+**8. Build the update files** (the owner; no key needed; still offline).
 ```
 node --no-warnings scripts/release/build-hrupdate.mjs --envelope <signed folder>/hilbertraum-release.dsse.json --artifacts <apps folder> --checkout <tag checkout> --apply <tag checkout>/apps/desktop/tests/fixtures/release-tooling/apply --out-dir <update folder>
 ```
-- Run it in the same clean tag checkout: it reads back what it wrote under that checkout's key set
-  (T5.8 checklist, S-4).
+- Run it in the same clean tag checkout the signer used: it reads back what it wrote under that
+  checkout's key set. The builder does not check that the tree is clean or at the tag: keeping it so
+  is your step (T5.8 checklist, S-4).
 - It writes four files (8 s in the dry run):
   - `HilbertRaum_Update_<version>.hrupdate`, for all systems: the one file Kit buyers get;
   - `HilbertRaum_Update_<version>_windows.hrupdate`, `…_mac.hrupdate`, `…_linux.hrupdate`: for the
@@ -1819,14 +1847,25 @@ node --no-warnings scripts/release/build-hrupdate.mjs --envelope <signed folder>
 - If the tool is killed, a partial file may stay under a release name. No reader takes it (it has no
   end blocks), and the builder refuses the folder next time ("holds already"): delete the file and
   run again.
-- You may reconnect the network now.
+- Stay offline. Do not reconnect yet.
 
-**9. The key proof** (release 1, and every release the record names: "The signing keys" below).
-- Run it here, on the candidate, before anything is uploaded for publishing.
-- (open: whether an unchanged key set is proved again at every later release, O2)
+**9. The key proof** (the owner; "The signing keys" below, "The key proof").
+- The record's rule: the proof runs at release 1 and "before each release that embeds the keys"
+  ([`app-updates.md`](app-updates.md) §2.8).
+  (open: how that sentence is read for a later release whose key set did not change, the full proof
+  again or the key count alone, O2)
+- **Its two commands read every private key. Run them now, still offline:** for each key,
+  `sign-release --key-proof`, then `build-hrupdate --key-proof` (the runbook's proof steps 1 and 2).
+- Then put every key file back on its medium and take the media out of the computer.
+- **Only now reconnect the network.**
+- The rest of the proof reads no key and may run online: the candidate app's own answer to each proof
+  file (proof step 3) and the `Update keys` count (proof step 4).
+- Finish it before the publish click (step 11).
+- When step 9 does not apply to a release, reconnect here, after step 8, with the key file put away.
 
 **10. Upload and check the draft** (the owner).
-- Copy `hilbertraum-release.dsse.json` and the four update files into `<assets folder>`. It now holds
+- Copy `hilbertraum-release.dsse.json` (the envelope step 8 built from: the second session's, when
+  there was one) and the four update files into `<assets folder>`. It now holds
   14 files: the draft's nine and these five. Put nothing else there.
 - Upload the five:
 ```
@@ -1841,7 +1880,9 @@ gh api repos/HilbertraumAI/HilbertRaum/releases/<release id>/assets
 gh api -X DELETE repos/HilbertraumAI/HilbertRaum/releases/assets/<asset id>
 ```
   Each finished asset's `digest` in that list is its sha256: compare it with the local file. (Seen in
-  the dry run, T5.8 E7.)
+  the dry run, T5.8 E7.) **This listing is the only check for a half-uploaded file:** `check-draft`
+  reads the draft the way `gh release view` does, so it cannot see one. After any interrupted
+  upload, run the listing and find no `starter` entry before you go on.
 - **On the draft's page, untick "Set as a pre-release" and save the draft.** Do not publish yet.
   `check-draft` never approves a Kit or fix release that is still flagged pre-release. (The dry run's
   practice draft was made by hand without the flag, so it had no such step.)
@@ -1890,11 +1931,17 @@ node --no-warnings scripts/release/check-draft.mjs pre --tag v<version> --kind k
   set, `min_upgrade_from` and floors. A correct release passes that.
 
 **11. Publish** (the owner; the one click).
-- A Kit release: "Set as a pre-release" **unticked**, "Set as the latest release" **ticked**.
+- **Before release 1's click: turn on GitHub's immutable releases for the repository** (a planned
+  owner action: plan W-56, O10, "before release 1"; [`app-updates.md`](app-updates.md) §2.8, §9.9).
+  With it, the files you tested and proved are the files that stay published. Without it, the key
+  proof no longer binds the published files: only step 12's check, run once, would show a file
+  changed after the click. (open: one check first, on a scratch repository, that a published
+  release's title and notes can still be edited under the setting; the withdrawal playbook retitles
+  a release)
+- A Kit release: "Set as a pre-release" **unticked**, "Set as the latest release" **ticked**. (Where
+  the form shows the second box, on the draft or only at the click, was not seen in the dry run:
+  check on the first real draft.)
 - Publish.
-- Before release 1: (open: whether GitHub's immutable releases are turned on for the repository
-  first; [`app-updates.md`](app-updates.md) §9.9 plans it, the owner decides. "The owner's open
-  questions" below)
 - A Kit release is never re-flagged, made a draft again or deleted while its Kits are supported.
 
 **12. Mirror, then check what was published** (the owner).
@@ -1921,7 +1968,11 @@ node --no-warnings scripts/release/archive-toolchain.mjs --tag v<version> --chec
 - `--node-version`: the exact version the run's logs show (`node: v<x.y.z>` in a setup-node step).
   `release.yml` asks for "24" only.
 - `--build-logs`: the unpacked log archive of step 4. The tool reads each job's runner image from it.
-- It needs `github.com`, `nodejs.org` and `registry.npmjs.org`.
+- It reaches every host the tag's pins name, read from the lockfile and from
+  `runtime-sources.yaml` at the tag, plus Electron's and Node's download hosts. Today that is
+  `registry.npmjs.org`, `github.com` (which redirects downloads to GitHub's own file host),
+  `nodejs.org`, `download.kiwix.org` and `cdn.jsdelivr.net`. The list changes when a pin's address
+  does: on a filtered network, read the yaml's `url` lines at the tag.
 - It took about 3 minutes and wrote 1.35 GB in the dry run: 690 npm tarballs, 3 Electron zips, 5 Node
   files, 20 engine files, the three caches, the logs and a git bundle of the tag (69 MB).
 - It is right when it ends `wrote …toolchain-archive.json: <n> files recorded, <n> parts missing`.
@@ -1983,8 +2034,11 @@ The steps are the same, with these differences.
 - Publish with "Set as a pre-release" **ticked**.
 - `check-draft post --tag v<version> --kind diy --checkout <tag checkout>` (it refuses `--assets`).
   It checks that the release is flagged pre-release and is not Latest, that Latest still serves a
-  valid envelope, and that every published file re-hashes to GitHub's sha256. Without `--mirror` it
-  prints a line and passes.
+  valid envelope, and that every published file re-hashes to GitHub's sha256.
+- A DIY release gets its second home too: every published release does
+  ([`app-updates.md`](app-updates.md) §9.9). Upload its files to the mirror and add
+  `--mirror <mirror base>` to the post check. Without `--mirror` the tool only prints a line and
+  passes, so for a DIY release the mirror copy is yours to remember.
 - From release 1 on, this check is red until release 1 is Latest: before that, Latest serves no
   envelope.
 
@@ -2039,17 +2093,43 @@ every tag that starts with `v`.
 
 #### The owner's open questions
 
-- **Immutable releases.** GitHub can make a published release immutable: its files cannot be added,
-  replaced or deleted, and its tag cannot be moved. This ritual uploads everything to the draft before
-  the publish click, so the setting blocks no step of it. It would block repairing a published
-  release (a missing file then needs a new version), which is the intent. `engines-1` was published
-  without it. **Recommendation:** turn it on before release 1 and before `engines-2`, after one check
-  on a scratch repository that a published release's title and notes can still be edited (the
-  withdrawal playbook retitles a release). (open: the owner's call)
-- **The `v*` tag rule** (O13). **Recommendation:** no deletion and no move of a `v*` tag, and only
-  the owner may create one. A failed smoke then takes the next number.
-- **The key proof at later releases** (O2). **Recommendation:** at release 1 and at every release
-  whose `keys.json` changed; the key count at every release.
+Each has a recommendation. None blocks the tools.
+
+- **Immutable releases: one check before turning them on.** Turning the setting on before release 1
+  is planned, not open (plan W-56, O10; step 11). With it, a published release's files cannot be
+  added, replaced or deleted, and its tag cannot be moved. This ritual uploads everything to the
+  draft before the click, so the setting blocks no step. It blocks repairing a published release: a
+  missing file then needs a new version, which is the intent. `engines-1` was published without it.
+  (open: whether a published release's title and notes can still be edited under the setting, which
+  the withdrawal playbook needs) **Recommendation:** try it once on a scratch repository, then turn
+  the setting on before release 1 and before `engines-2`.
+- **A failed smoke test, and the `v*` tag rule** (O13). Before this wave: delete the draft, fix, tag
+  again. (open) **Recommendation:** a `v*` tag is never deleted or moved, and only the owner may
+  create one. A failed smoke then takes the next number.
+- **The key proof at later releases** (O2). The record says "before each release that embeds the
+  keys". (open: how that is read when the key set did not change) **Recommendation:** the full proof
+  at release 1 and at every release whose `keys.json` changed; the key count at every release.
+- **Proving the succession key again after its hand-over** (O2). The succession key stays with you
+  until release 1's proof has passed; then it goes to its custodian ("The ceremony" below). A later
+  release that changes `keys.json` and still holds that key needs it proved again. (open: recall
+  the sealed file for it, or re-use a proof made before the hand-over) **Recommendation:** keep the
+  succession key's signed proof envelope from release 1 (it is no secret and installs nothing; never
+  upload it), and at the later release pack it again with `build-hrupdate --key-proof` and import
+  it into the new candidate. That reads no private key, so the sealed file stays where it is. Not
+  tried yet: run it once at the next dry run. Recall the key only if that check fails.
+- **`npm ci` runs the packages' install scripts on the signing computer** (T5.6 review, gap 6).
+  `npm ci --ignore-scripts` would not run them, and one workflow of this repository already
+  installs that way. It is untested for the release tools: the dry run ran the scripts. (open)
+  **Recommendation:** test `npm ci --ignore-scripts` at the next dry run, or on a scratch clone
+  before release 1's first signing. If the signer, the builder and `check-draft` run the same, make
+  it the ritual's command in step 6.
+- **A compromised or lost key** (O2), each marked in the runbook below: who decides that a key
+  counts as compromised; whether a new key is made and added in the same release; when the
+  succession key may sign and who may ask its custodian for it. **Recommendation:** you alone
+  decide a compromise, at the first sound doubt; the release that drops a key adds its replacement
+  in the same step, so the set stays at three; the succession key signs only when both other keys
+  are lost or compromised, or when you can no longer act, and only you or the person the
+  succession file names may ask for it.
 
 ### The signing keys: ceremony, rotation and compromise (runbook draft, K3)
 
@@ -2063,7 +2143,8 @@ does.
 
 - **Three Ed25519 keys** (K2): the **active** key signs every routine release, alone. The **standby**
   key takes over when the active key is lost or compromised. The **succession** key is a cold key,
-  held by a second custodian, never used for a routine release.
+  held by a second custodian once release 1's key proof has passed, never used for a routine
+  release.
 - **Any one of the three signs alone** (K1). A release-1 Kit accepts a signature from any key it
   embeds.
 - **No key can be withdrawn from a sold Kit.** Each key is trusted for that Kit's whole support
@@ -2075,10 +2156,14 @@ does.
 
 - Each private key is a password-protected key file on its own offline medium, with sealed backups,
   held by the owner.
-- Never on GitHub. Never in CI. Never on a computer an agent uses.
-- The succession key's sealed file is with a second custodian (a notary, a bank box or counsel). Its
-  password is kept somewhere else and named in the succession file. So nobody but the owner signs
-  alone. (open: who the custodian is, O2)
+- Never on GitHub. Never in CI (K1). Never on a computer an agent uses: agents never generate, hold
+  or use a signing key ([`app-updates.md`](app-updates.md) §2.2, last bullet; §9.8).
+- A key file is read only on a computer that is offline: at the ceremony, at a signing, and at the
+  key proof's two commands (the ritual, "Before you start").
+- The succession key's sealed file is with a second custodian (a notary, a bank box or counsel),
+  **from the moment release 1's key proof has passed for all three keys, not before** ("The
+  ceremony", step 5). Its password is kept somewhere else and named in the succession file. So
+  nobody but the owner signs alone. (open: who the custodian is, O2)
 - The keys sign release envelopes only, through `sign-release.mjs`. Never a file, a commit, a tag or
   a challenge directly.
 - **No private key is destroyed while a supported release embeds its public half.**
@@ -2097,19 +2182,43 @@ does.
 4. Write down each key's id and its role. The id is the SHA-256 of the key's public form, 64 hex
    digits ([`app-updates.md`](app-updates.md) §2.7). The signer prints the id it signed with, and the
    sell gate prints the first 8 digits of each key a Kit's tool embeds.
-5. Make the sealed backups and hand the succession key to its custodian.
-6. Put the three **public** halves into
+5. Make the sealed backups. **Keep the succession key's sealed file yourself for now.** It goes to
+   its custodian only after release 1's key proof has passed for all three keys (step 9 below).
+   The reason: the proof needs each private key once more, and it cannot be made at the ceremony.
+   The signer signs a proof only on a checkout whose HEAD is a `v*` tag whose `keys.json` already
+   holds the key, and that tag is release 1's ([`app-updates.md`](app-updates.md) §2.8: one proof
+   per key held, three). Handing the key over earlier would stop release 1 (two proofs against a
+   count of three) or force an unplanned recall of the cold key (T5.6 review, M-1).
+6. **With each key, before it leaves the ceremony computer** (O2's written step): make one
+   signature, and check that the key's public half verifies it and refuses it for a second,
+   unrelated message. Keep the result for the keys' pull request. Like every signature these keys
+   make, it is over envelope bytes, never over a file or a challenge directly (§2.2).
+   (open: the tool for this step, decided at the ceremony, O2)
+7. Put the three **public** halves into
    `apps/desktop/src/main/services/updates/keys.json`, through a release pull request on `master`,
    after the wave's final merge ([`app-updates.md`](app-updates.md) §9.2). The file's form is in §2.7.
-   CI refuses a weak key, one of the published test keys and a key a test vector names.
-7. Until that pull request, the production key set stays empty, and no Kit can be built.
+   The pull request states, for each key, step 6's result: it verifies its ceremony signature and
+   refuses the second message. That catches a mistyped public half before release 1's tag, not only
+   at its proof. CI refuses a weak key, one of the published test keys and a key a test vector names.
+8. Until that pull request, the production key set stays empty, and no Kit can be built.
+9. **After release 1's key proof has passed for all three keys** ("The key proof" below): hand the
+   succession key's sealed file to its custodian, and put its password where the succession file
+   says.
+   (open: how a later change of `keys.json` proves the succession key again, by recalling it or by
+   re-using a proof made before the hand-over, O2; the recommendation is in the ritual's "The
+   owner's open questions")
 
 #### The key proof (before release 1 is published)
 
 The proof shows that the release candidate trusts exactly the keys you hold. Run it on the candidate:
 the tag checkout of step 6 of the ritual, clean, with `npm ci` done.
 
-For each key you hold, with `<n>` = 1, 2, 3:
+**Steps 1 and 2 read a private key. Run them offline**, directly after the release's signing and the
+update files (the ritual's steps 7 and 8), before the network comes back. Steps 3 and 4 read no key
+and may run online (K1; T5.6 review, B-1).
+
+For each key you hold, with `<n>` = 1, 2, 3 (at release 1 you still hold all three: "The ceremony",
+step 5):
 
 1. Sign a proof file's envelope:
 ```
@@ -2134,6 +2243,10 @@ node --no-warnings scripts/release/build-hrupdate.mjs --key-proof --envelope <pr
    - `wrote 1 key-proof file into …: never upload or publish it (record §2.8)`
    - **STOP** at any other answer. "Checked" would mean the file installs. An unknown signer means the
      candidate does not hold this key.
+
+When steps 1 and 2 are done for every key: put the key files back on their media, take the media out,
+and only then reconnect the network.
+
 3. Import the proof file into the candidate app itself, on each system you sell: the draft's own file
    whose sha256 is the signed payload's entry (for a Windows Kit, the signed `.exe`). It must answer
    that the update is the same or older than the installed version. It reaches that answer only
@@ -2147,12 +2260,19 @@ Then, once:
 4. **The key count.** Start the candidate. Its log line `Update keys` must show `valid` true and a
    `count` equal to **the number of keys you proved**: three. Not the count in `keys.json`: an extra
    key there would match its own count. A committed key you hold no private half of gets no proof
-   file, and that stops the release.
+   file, and that stops the release. Then compare the count with the number of keys in the
+   committed `keys.json` as well: the record keeps that as a second comparison
+   ([`app-updates.md`](app-updates.md) §2.8, Δ-77). All three numbers are equal: proved, logged,
+   committed.
 5. **A second message, as a belt.** Each proof signature must be refused for a second, unrelated
    message. (open: the tool for this check, decided at the ceremony, O2)
 6. **Weak keys** are refused earlier, by the app's key reader and by CI. Step 5 does not catch every
    weak key; it stays as a belt.
-7. Never upload a proof file. Delete the proof folder when the release is published.
+7. Never upload a proof file. Delete the packed proof files when the release is published.
+   (open: whether the succession key's signed proof envelope is kept for a later proof, O2; "The
+   ceremony", step 9)
+8. At release 1, when all of this has passed for all three keys: the succession key goes to its
+   custodian ("The ceremony", step 9).
 
 The proof files show that every key you proved is embedded. Only the count shows that no other key
 is.
@@ -2168,11 +2288,19 @@ is.
   supported set share no key that signs, the envelope needs a second signature. Add it in a second
   offline session, with the other key file:
 ```
-node --no-warnings scripts/release/sign-release.mjs <the same options as the first session> --key <the other key file> --add-to <the first session's envelope> --out <a new envelope file>
+node --no-warnings scripts/release/sign-release.mjs <the same options as the first session> --key <the other key file> --add-to <signed folder>/hilbertraum-release.dsse.json --out <second signed folder>/hilbertraum-release.dsse.json
 ```
+- **Where it goes in the ritual:** between step 7 and step 8, still offline. `<second signed folder>`
+  is a new, empty folder: the signer never writes over a file, so the two-signature envelope cannot
+  take the first one's place.
+- **Its file is the release's envelope from then on**, under the same name
+  `hilbertraum-release.dsse.json`. Step 8 builds the update files from it, step 10 uploads it. The
+  builder, the upload and `check-draft` must all see this same file: `check-draft` refuses update
+  files whose first member is not the draft's envelope.
 - The signer checks that every signature already there verifies, and that the payload is CI's, byte
   for byte.
-- Run the key proof again for a release whose `keys.json` changed.
+- A release whose `keys.json` changed embeds its keys anew: the key proof runs for it
+  ([`app-updates.md`](app-updates.md) §2.8).
 
 #### The custody case (a signature by a key the release's own set no longer holds)
 
