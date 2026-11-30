@@ -988,6 +988,55 @@ let sharedSign: SignScenario | null = null
 /** One tag checkout for the tables whose rows only read it (each row writes its own CI file and envelope path). */
 const shared = (): SignScenario => (sharedSign ??= signScenario('sign-shared'))
 
+/**
+ * The writer-duty refusals of a release payload (Δ-79 rows 10, 11; Δ-39; the record wins), each a payload written here from
+ * the golden by hand and the duty's code: the signer refuses each as CI's payload, and check-draft as the envelope's
+ * (T5.7 m-7: one table for both tools, so the plan's rows 8 and 9 hold for each tool to the letter).
+ */
+const PAYLOAD_DUTY_TABLE = [
+  ['an issued that parseIssued does not read', payloadWith((p) => (p.issued = '2027-03-15T09:30:00.000Z')), 'issued-unreadable'],
+  ['a summary without en', payloadWith((p) => (p.summary = { de: 'Ein Prüf-Update.' })), 'summary-no-en'],
+  ['a summary with a line break', payloadWith((p) => (p.summary = { en: 'One.\nTwo.' })), 'summary-line-break-or-control'],
+  ['a summary of 401 code points', payloadWith((p) => (p.summary = { en: 'a'.repeat(401) })), 'summary-too-long'],
+  ['a summary code outside release 1’s ten', payloadWith((p) => (p.summary = { en: 'A test update.', 'en-GB': 'A test update.' })), 'summary-unknown-code'],
+  ['an empty summary', payloadWith((p) => (p.summary = { en: '' })), 'summary-empty'],
+  ['group null', payloadWith((p) => ((p.files as Array<Record<string, unknown>>)[0].group = null)), 'group-null'],
+  ['a duplicate key', goldenEdited('"version":"1.2.0"', '"version":"1.2.0","version":"1.2.0"'), 'duplicate-key'],
+  ['a byte-order mark', Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), goldenBytes()]), 'byte-order-mark'],
+  ['another channel', payloadWith((p) => (p.channel = 'beta')), 'fixed-value'],
+  ['no engines', payloadWith((p) => delete p.engines), 'engines-missing'],
+  ['an install_as that is a device name with a space before its dot', goldenEdited('"install_as":"READ ME FIRST.txt"', '"install_as":"NUL .txt"'), 'install-as-device-name'],
+  ['requires as a list', payloadWith((p) => (p.requires = [])), 'requires-not-object'],
+  ['requires null', payloadWith((p) => (p.requires = null)), 'requires-not-object'],
+  ['a Linux floor "2.x"', payloadWith((p) => (p.requires = { linux: '2.x' })), 'floor-unreadable'],
+  ['a Linux floor "2..34"', payloadWith((p) => (p.requires = { linux: '2..34' })), 'floor-unreadable'],
+  ['a Linux floor that is a number', payloadWith((p) => (p.requires = { linux: 2 })), 'floor-unreadable'],
+  ['an empty Linux floor', payloadWith((p) => (p.requires = { linux: '' })), 'floor-unreadable'],
+  ['a win32 floor "10.x"', payloadWith((p) => (p.requires = { win32: '10.x' })), 'floor-unreadable'],
+  ['a darwin floor that is a number', payloadWith((p) => (p.requires = { darwin: 15 })), 'floor-unreadable'],
+  ['a floor with a 10-digit component', payloadWith((p) => (p.requires = { linux: '2.1234567890' })), 'floor-unreadable'],
+  ['a floor of 65 bytes', payloadWith((p) => (p.requires = { win32: `1${'.0'.repeat(32)}` })), 'floor-unreadable'],
+  ['four win32 components', payloadWith((p) => (p.requires = { win32: '10.0.26100.1' })), 'floor-too-many-components'],
+  ['four darwin components', payloadWith((p) => (p.requires = { darwin: '13.0.0.1' })), 'floor-too-many-components'],
+  ['three Linux components', payloadWith((p) => (p.requires = { linux: '2.31.0' })), 'floor-too-many-components']
+] as Array<[string, Buffer, string]>
+/** The three versions of negative/vectors-edges.json that release 1's reader accepts and a writer never writes (CF-52), each with its duty. */
+const CF52_DUTIES: Readonly<Record<string, string>> = {
+  'edge-writer-duty-build-metadata-accepted': 'version-build-metadata',
+  'edge-writer-duty-pre-release-case-accepted': 'version-case-twin',
+  'edge-writer-duty-60-digit-major-accepted': 'version-long-number'
+}
+/** The CF-52 vectors: each one's payload (its envelope's, decoded), the version it runs at (a release the twin is looked for among), its duty. */
+const cf52Payloads = (): Array<{ id: string; payload: Buffer; running: string; duty: string }> =>
+  vectorFile<Vector>('negative', 'vectors-edges.json')
+    .filter((v) => v.id.startsWith('edge-writer-duty-'))
+    .map((v) => ({
+      id: v.id,
+      payload: Buffer.from((JSON.parse(envelopeBytes(v.envelope!).toString('utf8')) as { payload: string }).payload, 'base64'),
+      running: (v.host as { runningVersion: string }).runningVersion,
+      duty: CF52_DUTIES[v.id]
+    }))
+
 describeTools('sign-release signs only the payload rebuilt from the tested files and the tag checkout (T5.2; record §9.3 step 2)', () => {
   it('signs CI’s payload when the rebuild equals it byte for byte: the writer form, keyid from parseKeySet, verifyEnvelope under the tag’s key set and checkPayload on every declared system accept it (record §2.3 "Writers")', async () => {
     const s = signScenario('sign')
@@ -1241,53 +1290,21 @@ describeTools('sign-release signs only the payload rebuilt from the tested files
   })
 
   it('refuses the three versions of negative/vectors-edges.json as CI’s payload, each with its own duty, before the rebuild (CF-52)', async () => {
-    const edges = vectorFile<Vector>('negative', 'vectors-edges.json').filter((v) => v.id.startsWith('edge-writer-duty-'))
-    const duty: Record<string, string> = {
-      'edge-writer-duty-build-metadata-accepted': 'version-build-metadata',
-      'edge-writer-duty-pre-release-case-accepted': 'version-case-twin',
-      'edge-writer-duty-60-digit-major-accepted': 'version-long-number'
-    }
-    expect(edges.map((v) => v.id).sort()).toEqual(Object.keys(duty).sort())
+    const edges = cf52Payloads()
+    expect(edges.map((v) => v.id).sort()).toEqual(Object.keys(CF52_DUTIES).sort())
     // The running versions of the vectors are release tags of the tag clone (the case-only twin is looked for among them).
-    const runnings = [...new Set(edges.map((v) => (v.host as { runningVersion: string }).runningVersion))]
+    const runnings = [...new Set(edges.map((v) => v.running))]
     const s = signScenario('sign-cf52', { tags: runnings.map((r) => `v${r}`) })
     await withKey(encryptedPem(TEST_KEYS[0].privateKey), async (key) => {
       for (const v of edges) {
-        const payload = Buffer.from((JSON.parse(envelopeBytes(v.envelope!).toString('utf8')) as { payload: string }).payload, 'base64')
-        const one = withCi(s, payload)
+        const one = withCi(s, v.payload)
         const run = await runSigner(releaseOptions(one, key))
-        expectRefused(run, one.envelope, new RegExp(`^CI's payload breaks a writer duty: ${duty[v.id]}: `))
+        expectRefused(run, one.envelope, new RegExp(`^CI's payload breaks a writer duty: ${v.duty}: `))
       }
     })
   })
 
-  it.each([
-    ['an issued that parseIssued does not read', payloadWith((p) => (p.issued = '2027-03-15T09:30:00.000Z')), 'issued-unreadable'],
-    ['a summary without en', payloadWith((p) => (p.summary = { de: 'Ein Prüf-Update.' })), 'summary-no-en'],
-    ['a summary with a line break', payloadWith((p) => (p.summary = { en: 'One.\nTwo.' })), 'summary-line-break-or-control'],
-    ['a summary of 401 code points', payloadWith((p) => (p.summary = { en: 'a'.repeat(401) })), 'summary-too-long'],
-    ['a summary code outside release 1’s ten', payloadWith((p) => (p.summary = { en: 'A test update.', 'en-GB': 'A test update.' })), 'summary-unknown-code'],
-    ['an empty summary', payloadWith((p) => (p.summary = { en: '' })), 'summary-empty'],
-    ['group null', payloadWith((p) => ((p.files as Array<Record<string, unknown>>)[0].group = null)), 'group-null'],
-    ['a duplicate key', goldenEdited('"version":"1.2.0"', '"version":"1.2.0","version":"1.2.0"'), 'duplicate-key'],
-    ['a byte-order mark', Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), goldenBytes()]), 'byte-order-mark'],
-    ['another channel', payloadWith((p) => (p.channel = 'beta')), 'fixed-value'],
-    ['no engines', payloadWith((p) => delete p.engines), 'engines-missing'],
-    ['an install_as that is a device name with a space before its dot', goldenEdited('"install_as":"READ ME FIRST.txt"', '"install_as":"NUL .txt"'), 'install-as-device-name'],
-    ['requires as a list', payloadWith((p) => (p.requires = [])), 'requires-not-object'],
-    ['requires null', payloadWith((p) => (p.requires = null)), 'requires-not-object'],
-    ['a Linux floor "2.x"', payloadWith((p) => (p.requires = { linux: '2.x' })), 'floor-unreadable'],
-    ['a Linux floor "2..34"', payloadWith((p) => (p.requires = { linux: '2..34' })), 'floor-unreadable'],
-    ['a Linux floor that is a number', payloadWith((p) => (p.requires = { linux: 2 })), 'floor-unreadable'],
-    ['an empty Linux floor', payloadWith((p) => (p.requires = { linux: '' })), 'floor-unreadable'],
-    ['a win32 floor "10.x"', payloadWith((p) => (p.requires = { win32: '10.x' })), 'floor-unreadable'],
-    ['a darwin floor that is a number', payloadWith((p) => (p.requires = { darwin: 15 })), 'floor-unreadable'],
-    ['a floor with a 10-digit component', payloadWith((p) => (p.requires = { linux: '2.1234567890' })), 'floor-unreadable'],
-    ['a floor of 65 bytes', payloadWith((p) => (p.requires = { win32: `1${'.0'.repeat(32)}` })), 'floor-unreadable'],
-    ['four win32 components', payloadWith((p) => (p.requires = { win32: '10.0.26100.1' })), 'floor-too-many-components'],
-    ['four darwin components', payloadWith((p) => (p.requires = { darwin: '13.0.0.1' })), 'floor-too-many-components'],
-    ['three Linux components', payloadWith((p) => (p.requires = { linux: '2.31.0' })), 'floor-too-many-components']
-  ] as Array<[string, Buffer, string]>)('refuses, through writer-duties.mjs and before the rebuild, a CI payload with %s (Δ-79 rows 10, 11; the record wins)', async (_label, ci, code) => {
+  it.each(PAYLOAD_DUTY_TABLE)('refuses, through writer-duties.mjs and before the rebuild, a CI payload with %s (Δ-79 rows 10, 11; the record wins)', async (_label, ci, code) => {
     const s = withCi(shared(), ci)
     const run = await withKey(encryptedPem(TEST_KEYS[0].privateKey), (key) => runSigner(releaseOptions(s, key)))
     expectRefused(run, s.envelope, new RegExp(`^CI's payload breaks a writer duty: ${code}: `))
@@ -2394,6 +2411,8 @@ interface CheckDraftModule {
   isReadOnlyGh(args: string[]): boolean
   parseArgs(argv: string[]): unknown
   HELP: string
+  /** The pure reading of supported-tags.json's bytes (T5.7 m-6): its entries oldest first, or a CheckRefusal. */
+  readSupportedTags(core: unknown, duties: unknown, bytes: Buffer, at: string): Array<{ tag: string; version: string; firstKitBuild: string; supportEnd: string }>
 }
 const checkTool = await load<CheckDraftModule>('check-draft.mjs')
 const CHECK_DRAFT = join(RELEASE, 'check-draft.mjs')
@@ -2401,6 +2420,8 @@ const CD_FIXTURES = join(DESKTOP_ROOT, 'tests', 'fixtures', 'release-tooling', '
 const recorded = <T = Record<string, unknown>>(name: string): T => JSON.parse(readFileSync(join(CD_FIXTURES, 'gh-answers', name), 'utf8')) as T
 const REPOSITORY = 'HilbertraumAI/HilbertRaum'
 const ENVELOPE_NAME = memberName.ENVELOPE_MEMBER_NAME
+/** CI's payload on the draft (release.yml's payload job, T5.5), the name written here from the workflow's file list. */
+const PAYLOAD_ASSET = 'hilbertraum-release-payload.json'
 const RELEASE1 = 'v1.0.0'
 /** The host and the repository every gh call names in its arguments (T5.3 re-check N-4): `api --hostname`, `--repo`. */
 const GH_HOSTNAME = 'github.com'
@@ -2585,6 +2606,13 @@ interface CdOptions {
   readonly ownKeys?: readonly Buffer[]
   /** Changes to the draft's payload (after the members' sizes and hashes are the scenario's). */
   readonly payload?: (p: Record<string, unknown>) => void
+  /** The envelope's payload bytes as they are (a writer-duty row's), in place of the scenario's. */
+  readonly payloadBytes?: Buffer
+  /**
+   * The draft's hilbertraum-release-payload.json, CI's payload, which release.yml puts on every draft (T5.5): the envelope's
+   * payload bytes by default; other bytes, or null for none (T5.7 m-3).
+   */
+  readonly payloadAsset?: Buffer | null
   readonly signers?: readonly BundleSignerLike[]
   readonly applyCmd?: Buffer
   readonly applySh?: Buffer
@@ -2752,11 +2780,13 @@ function cdWorld(label: string, o: CdOptions = {}): CdWorld {
     return { ...f, name, size: bytes.length, sha256: hex(bytes) }
   })
   o.payload?.(p)
-  const payloadBytes = bytesOf(p)
+  const payloadBytes = o.payloadBytes ?? bytesOf(p)
   const envelope = handEnvelope(payloadBytes, o.signers ?? [TEST_KEYS[0]])
   const files = p.files as Array<Record<string, unknown>>
   const write = (name: string, bytes: Buffer): void => writeFileSync(join(assets, o.renameAsset?.[0] === name ? o.renameAsset[1] : name), bytes)
   write(ENVELOPE_NAME, envelope)
+  const payloadAsset = o.payloadAsset === undefined ? payloadBytes : o.payloadAsset
+  if (payloadAsset !== null) write(PAYLOAD_ASSET, payloadAsset)
   for (const f of files) if (f.role === 'app') write(String(f.name), bytesOfMember(String(f.name)))
   for (const u of o.updateFiles ?? [{ name: `update-${version}.hrupdate` }]) {
     const names = u.members ?? files.map((f) => String(f.name))
@@ -2912,7 +2942,9 @@ describeTools('check-draft pre: approves a draft that passes every check of reco
     const at = (prefix: string): number => run.lines.findIndex((l) => l.startsWith(`check-draft: ${prefix}`))
     expect(run.lines[at('scripts/release/supported-tags.json at v1.2.0')]).toMatch(/^check-draft: scripts\/release\/supported-tags\.json at v1\.2\.0 \([0-9a-f]{40}\): 1 supported tag, oldest first: v1\.0\.0 \(first Kit 2027-01-20, support_end 2029-12\)$/)
     expect(run.lines).toContain(`check-draft: the checkout's tags read are GitHub's commits (${RECORDED_TAGS.length + 2} tags, v1.2.0 first); release 1 is v1.0.0`)
-    expect(run.lines).toContain("check-draft: the draft v1.2.0: 5 assets, each the assets folder's file of that name, size and sha256")
+    // 6 with CI's payload, which the draft carries as release.yml makes it (T5.7 m-3; _Was:_ 5).
+    expect(run.lines).toContain("check-draft: the draft v1.2.0: 6 assets, each the assets folder's file of that name, size and sha256")
+    expect(run.lines).toContain(`check-draft: the draft's ${PAYLOAD_ASSET} (CI's payload) is the envelope's payload byte for byte`)
     expect(run.lines).toContain('check-draft: the envelope verifies under the keys.json of v1.0.0 (3 keys)')
     expect(run.lines).toContain(`check-draft: the payload keeps the writer duties; its version was compared with ${RECORDED_TAGS.length + 2} published releases for a case-only twin`)
     expect(run.lines).toContain('check-draft: min_upgrade_from 1.0.0: at or below the oldest supported tag in scope, v1.0.0')
@@ -3020,6 +3052,34 @@ describeTools('check-draft pre: the draft and its assets (record §9.3 step 4; G
     await refusedCheck(w, 'the checkout lacks the release tag v1.0.0, which is published: fetch every tag (git fetch --tags) first')
   })
 
+  // T5.7 m-3 (record §9.3 steps 1, 2, 4): a Kit or fix release's signed payload is held to CI's, the payload job's
+  // hilbertraum-release-payload.json that release.yml puts on every draft, so a signer handed another --payload (made
+  // locally from another inputs file, and the same inputs for its rebuild) is caught before the publish.
+  const PAYLOAD_ABSENT = `the draft carries no ${PAYLOAD_ASSET}, CI's payload, which release.yml's payload job puts on every draft: a Kit or fix release's signed payload is held to CI's (record §9.3 step 4)`
+  const PAYLOAD_DIFFERS = `the draft's ${PAYLOAD_ASSET} is not the envelope's payload byte for byte: the release was signed over another payload than CI's (the signer's --payload is the draft's ${PAYLOAD_ASSET}, record §9.3 step 2)`
+  const FIX_101: CdOptions = { kind: 'fix', version: '1.0.1', laterTags: [{ tag: 'v1.1.0' }], latestTag: 'v1.1.0' }
+  it.each<[string, CdOptions, (w: CdWorld) => void, string]>([
+    ['a Kit release whose draft carries no CI payload', { payloadAsset: null }, () => {}, PAYLOAD_ABSENT],
+    ['a Kit release signed over another payload than CI’s (another summary, as another inputs file gives)', {}, (w) => replaceAsset(w, PAYLOAD_ASSET, bytesOf({ ...w.payload, summary: { en: 'Signed from another inputs file.' } })), PAYLOAD_DIFFERS],
+    ['a fix release whose draft carries no CI payload', { ...FIX_101, payloadAsset: null }, () => {}, PAYLOAD_ABSENT],
+    ['a fix release whose CI payload holds the same values in other bytes (indented)', FIX_101, (w) => replaceAsset(w, PAYLOAD_ASSET, Buffer.from(JSON.stringify(w.payload, null, 2))), PAYLOAD_DIFFERS]
+  ])('refuses %s: the envelope’s payload is the draft’s CI payload byte for byte (T5.7 m-3)', async (_name, options, change, why) => {
+    const w = cdWorld('ci-payload', options)
+    change(w)
+    await refusedCheck(w, why)
+  })
+
+  it('approves a DIY draft with CI’s payload, without it, or with other bytes under its name: a DIY release carries no envelope to hold CI’s payload to, so the payload is neither required nor read (T5.7 m-3)', async () => {
+    for (const [label, payloadAsset] of [['ci', undefined], ['none', null], ['other', Buffer.from('{"not":"the payload"}\n')]] as const) {
+      const w = cdWorld(`diy-ci-payload-${label}`, { kind: 'diy', updateFiles: [], payloadAsset })
+      w.releases.get(w.tag)!.assets = (w.releases.get(w.tag)!.assets as Array<Record<string, unknown>>).filter((a) => a.name !== ENVELOPE_NAME)
+      expect((w.releases.get(w.tag)!.assets as Array<Record<string, unknown>>).some((a) => a.name === PAYLOAD_ASSET), label).toBe(payloadAsset !== null)
+      const run = await approved(w)
+      expect(run.lines.filter((l) => l.includes(PAYLOAD_ASSET)), label).toEqual([])
+      expect(run.lines.at(-1), label).toBe('check-draft: approved for publishing: v1.2.0 (diy)')
+    }
+  })
+
   it('refuses a member other than an app among the draft’s assets whose bytes are not the payload’s (T5.3 review M-3, S5)', async () => {
     const w = cdWorld('names-doc')
     addAsset(w, 'read-me-first.txt', Buffer.from('another read-me\n'))
@@ -3104,6 +3164,18 @@ describeTools('check-draft pre: supported-tags.json at the release tag (G-25; pl
     ['one tag twice in two letter cases', [supportedEntry('v1.0.0-rc.1'), supportedEntry('v1.0.0-RC.1')], /^scripts\/release\/supported-tags\.json at v1\.2\.0 names v1\.0\.0-rc\.1 and v1\.0\.0-RC\.1, one tag$/]
   ])('refuses a list with %s', async (_name, supported, why) => {
     await refusedCheck(cdWorld('supported', { supported }), why)
+  })
+
+  // T5.7 m-6: the release bump PR edits this file, and check-draft first reads it at the tag, after the tag exists; this row
+  // reads the committed file on every PR through the very reading check-draft runs at the tag (as packaging.test.ts reads
+  // the committed inputs file through make-payload).
+  it('reads the committed scripts/release/supported-tags.json through check-draft’s own reading: every entry of it, in the list’s order oldest first (T5.7 m-6)', () => {
+    const bytes = readFileSync(join(REPO_ROOT, ...SUPPORTED_FILE))
+    const entries = checkTool.readSupportedTags(core, duties, bytes, 'HEAD')
+    expect(Array.isArray(entries)).toBe(true)
+    const written = JSON.parse(bytes.toString('utf8')) as Array<{ tag: string }>
+    expect(entries.map((e) => e.tag).sort()).toEqual(written.map((e) => e.tag).sort())
+    for (const e of entries) expect(e.tag, e.tag).toBe(`v${e.version}`)
   })
 
   it('reads the list committed at the release tag, never HEAD’s or the working tree’s (T5.3 review B-1)', async () => {
@@ -3256,6 +3328,29 @@ describeTools('check-draft pre: the payload (writer duties, the version, min_upg
     ['an engine_min above its own pin', (p) => (p.engine_min = { llama_cpp: 'b13001', whisper_cpp: 'v1.8.6', kiwix_tools: '3.8.1' }), /^the envelope's payload breaks a writer duty: engine-min-newer: /]
   ])('refuses %s through writer-duties.mjs', async (_name, change, why) => {
     await refusedCheck(cdWorld('duties', { payload: change }), why)
+  })
+
+  // T5.7 m-7 (the plan's P5 rows 8 and 9, to the letter): the signer's table runs through check-draft too, each payload as
+  // the draft's envelope carries it, and so do the three CF-52 versions; "2.34" and "2" are signed and approved alike.
+  it.each(PAYLOAD_DUTY_TABLE)('refuses, through writer-duties.mjs, the signer’s table row: an envelope whose payload has %s (Δ-79 rows 10, 11; T5.7 m-7)', async (_label, bytes, code) => {
+    await refusedCheck(cdWorld('duty-table', { payloadBytes: bytes }), new RegExp(`^the envelope's payload breaks a writer duty: ${code}: `))
+  })
+
+  it('refuses the three versions of negative/vectors-edges.json, each with its own duty, the case-only twin found among the published releases (CF-52; T5.7 m-7)', async () => {
+    const edges = cf52Payloads()
+    expect(edges.map((v) => v.id).sort()).toEqual(Object.keys(CF52_DUTIES).sort())
+    for (const v of edges) {
+      const w = cdWorld('cf52', { payloadBytes: v.payload })
+      // Each vector's running version is a published release (1.0.0-RC1 the twin of 1.0.0-rc1; 1.0.0 is release 1).
+      if (!w.published.some((r) => r.tag_name === `v${v.running}`)) w.published.push({ tag_name: `v${v.running}`, draft: false, prerelease: true })
+      await refusedCheck(w, new RegExp(`^the envelope's payload breaks a writer duty: ${v.duty}: `))
+    }
+  })
+
+  it.each(['2.34', '2'])('approves a Linux floor %j: the floor grammar and the writer duty hold it, as the signer signs it (Δ-39; T5.7 m-7)', async (linux) => {
+    const floors = { ...(goldenPayload().requires as Record<string, string>), linux }
+    const run = await approved(cdWorld(`floor-${linux}`, { release1Requires: floors, payload: (p) => (p.requires = floors) }))
+    expect(run.lines).toContain(`check-draft: requires against the floors v1.0.0 stated at sale: win32 10.0.19045 (v1.0.0: 10.0.19045), darwin 13.0 (v1.0.0: 13.0), linux ${linux} (v1.0.0: ${linux})`)
   })
 
   it('refuses a version that differs from a published release only in letter case: the published list is the case-twin duty’s real catch', async () => {
@@ -3685,12 +3780,13 @@ describeTools('check-draft post: after every publish (record §9.3 step 6; GAP-3
     expect(run.lines).toEqual([
       expect.stringMatching(/^check-draft: scripts\/release\/supported-tags\.json at v1\.2\.0 \([0-9a-f]{40}\): 1 supported tag, oldest first: v1\.0\.0 \(first Kit 2027-01-20, support_end 2029-12\)$/),
       `check-draft: the checkout's tags read are GitHub's commits (${RECORDED_TAGS.length + 2} tags, v1.2.0 first); release 1 is v1.0.0`,
-      "check-draft: the release v1.2.0: 5 assets, each the assets folder's file of that name, size and sha256 (the folder the pre-publish check approved)",
+      // 6 assets with CI's payload, which the release carries as release.yml makes its draft (T5.7 m-3; _Was:_ 5).
+      "check-draft: the release v1.2.0: 6 assets, each the assets folder's file of that name, size and sha256 (the folder the pre-publish check approved)",
       'check-draft: v1.2.0 is published (stable); Latest is v1.2.0',
       'check-draft: Latest serves its envelope: version 1.2.0, channel stable, verified under the keys.json of v1.0.0',
-      "check-draft: 5 published assets re-hashed from their public addresses: each GitHub's sha256, each payload member the payload's",
+      "check-draft: 6 published assets re-hashed from their public addresses: each GitHub's sha256, each payload member the payload's",
       // The mirror step (record §9.9; O14; T5.12; _Was:_ no line between the re-hash and the pass).
-      `check-draft: the mirror ${MIRROR}: 5 assets of v1.2.0, each the published asset's size and GitHub's sha256 (record §9.9; O14)`,
+      `check-draft: the mirror ${MIRROR}: 6 assets of v1.2.0, each the published asset's size and GitHub's sha256 (record §9.9; O14)`,
       'check-draft: post-publish check passed: v1.2.0 (kit)'
     ])
   })
@@ -3843,7 +3939,8 @@ describeTools('check-draft post: the mirror step, the release’s second home (r
       const run = await approved(w, { mirror })
       const assets = w.releases.get(w.tag)!.assets as Array<{ name: string; size: number }>
       expect(atMirror(run)).toEqual(assets.map((a) => ({ url: mirrorDownload(w.tag, a.name), maxBytes: a.size })))
-      expect(run.lines.slice(-2)).toEqual([mirrorLine(5, 'v1.2.0'), 'check-draft: post-publish check passed: v1.2.0 (kit)'])
+      // 6 with CI's payload, which the release carries as release.yml makes its draft (T5.7 m-3; _Was:_ 5).
+      expect(run.lines.slice(-2)).toEqual([mirrorLine(6, 'v1.2.0'), 'check-draft: post-publish check passed: v1.2.0 (kit)'])
     }
   })
 
@@ -3886,7 +3983,8 @@ describeTools('check-draft post: the mirror step, the release’s second home (r
     expect(without.lines.slice(-2)).toEqual(["check-draft: no mirror given (--mirror): the DIY release's second home is not checked (record §9.9)", 'check-draft: post-publish check passed: v1.2.0 (diy)'])
     expect(atMirror(without)).toEqual([])
     const given = await approved(cdWorld('mirror-diy-given', { stage: 'post', kind: 'diy' }), { mirror: MIRROR })
-    expect(given.lines.slice(-2)).toEqual([mirrorLine(5, 'v1.2.0'), 'check-draft: post-publish check passed: v1.2.0 (diy)'])
+    // 6 with CI's payload, which a DIY draft carries too (T5.7 m-3; _Was:_ 5).
+    expect(given.lines.slice(-2)).toEqual([mirrorLine(6, 'v1.2.0'), 'check-draft: post-publish check passed: v1.2.0 (diy)'])
   })
 
   it('checks a files-only engine release, its tag no v* tag, as a DIY one with --mirror: each engine archive at the mirror must be GitHub’s (record §9.7, §9.9)', async () => {
@@ -4287,9 +4385,11 @@ interface BuildScenarioOptions {
   readonly keys?: readonly Buffer[] | Buffer | null
   /** Each P6 golden's copy in the checkout, from its bytes (null: none); P6's own by default. */
   readonly goldens?: (name: string, bytes: Buffer) => Buffer | null
+  /** The checkout's apps/desktop/package.json version (the key proof's candidate, T5.7 M-1): the golden's 1.2.0 by default. */
+  readonly candidate?: string
 }
-/** The builder's inputs: an envelope file, a checkout folder (launchers/, keys.json, P6's goldens), T5.1's apps and apply
- *  scripts, an empty out folder. */
+/** The builder's inputs: an envelope file, a checkout folder (launchers/, keys.json, P6's goldens, the app's package file),
+ *  T5.1's apps and apply scripts, an empty out folder. */
 function buildScenario(label: string, o: BuildScenarioOptions = {}): BuildScenario {
   const root = tempRoot(`release-tooling-build-${label}`)
   const checkout = join(root, 'checkout')
@@ -4299,6 +4399,7 @@ function buildScenario(label: string, o: BuildScenarioOptions = {}): BuildScenar
     writeFileSync(file, bytes)
   }
   for (const [fixture, rootName] of LAUNCHERS) put(`launchers/${rootName}`, readFileSync(join(GOLDEN, 'launchers', fixture)))
+  put('apps/desktop/package.json', readFileSync(join(GOLDEN, 'desktop-package.json'), 'utf8').replace('"1.2.0"', JSON.stringify(o.candidate ?? '1.2.0')))
   const keys = o.keys === undefined ? TEST_KEYS.map((k) => k.spki) : o.keys
   if (keys !== null) put(KEYS_JSON_PATH.join('/'), Buffer.isBuffer(keys) ? keys : keysJsonText(keys))
   for (const name of P6_GOLDEN_NAMES) {
@@ -4738,19 +4839,122 @@ describeTools('build-hrupdate reads every file back through release 1’s reader
   })
 })
 
+/** The key-proof mode's command line over `s` (T5.7 M-1): the envelope, the candidate's checkout, the out folder. */
+const proofArgv = (s: BuildScenario): string[] => ['--key-proof', '--envelope', s.envelope, '--checkout', s.checkout, '--out-dir', s.outDir]
+
 describeTools('build-hrupdate’s command line (T5.4)', () => {
   it.each<[string, (s: BuildScenario) => string[]]>([
     ['no flag', () => []],
     ['no --out-dir', (s) => buildArgv(s).slice(0, -2)],
     ['a flag twice', (s) => [...buildArgv(s), '--apply', s.apply]],
     ['an unknown flag', (s) => [...buildArgv(s), '--force']],
-    ['a value after --mirror-only', (s) => [...buildArgv(s), '--mirror-only', 'yes']]
-  ])('answers %s with the usage line and exit 2, writing nothing', (_label, argv) => {
+    ['a value after --mirror-only', (s) => [...buildArgv(s), '--mirror-only', 'yes']],
+    // The key-proof mode takes the envelope, the checkout and the out folder only (T5.7 M-1).
+    ['--key-proof with --artifacts', (s) => [...proofArgv(s), '--artifacts', s.artifacts]],
+    ['--key-proof with --apply', (s) => [...proofArgv(s), '--apply', s.apply]],
+    ['--key-proof with --mirror-only', (s) => [...proofArgv(s), '--mirror-only']],
+    ['--key-proof twice', (s) => ['--key-proof', ...proofArgv(s)]],
+    ['--key-proof without --checkout', (s) => ['--key-proof', '--envelope', s.envelope, '--out-dir', s.outDir]],
+    ['a value after --key-proof', (s) => ['--key-proof', 'yes', ...proofArgv(s).slice(1)]]
+  ])('answers %s with the usage lines and exit 2, writing nothing', (_label, argv) => {
     const s = buildScenario('usage')
     const r = runBuilder(argv(s))
     expect(r.status, r.raw).toBe(2)
-    expect(r.stderr).toEqual([expect.stringMatching(/^build-hrupdate: usage: node scripts\/release\/build-hrupdate\.mjs --envelope .+ --artifacts .+ --checkout .+ --apply .+ --out-dir .+ \[--mirror-only\]$/)])
+    // Two lines, the release mode's and the key-proof mode's (T5.7 M-1; _Was:_ the release mode's line alone).
+    expect(r.stderr).toEqual([
+      expect.stringMatching(/^build-hrupdate: usage: node scripts\/release\/build-hrupdate\.mjs --envelope .+ --artifacts .+ --checkout .+ --apply .+ --out-dir .+ \[--mirror-only\]$/),
+      expect.stringMatching(/^build-hrupdate: usage: node scripts\/release\/build-hrupdate\.mjs --key-proof --envelope .+ --checkout .+ --out-dir .+$/)
+    ])
     expect(readdirSync(s.outDir)).toEqual([])
+  })
+})
+
+// ---- the key proof's packer (T5.7 M-1; record §2.8 "The packer") ------------------------------------------------------
+//
+// sign-release --key-proof writes a key proof's envelope (version 0.0.0-keyproof.<n>, files: [], no issued, no engine
+// field); build-hrupdate --key-proof packs it into one file, member 0 alone and the end blocks, and reads it back through
+// release 1's reader, which must verify the signature and then answer "same or older", never "checked". The proof's
+// payload below is written by hand from record §2.8 (C14), the file is held to table A.2's writer in tests/helpers/
+// archives.ts, and every key is made at run time (C8).
+
+/** A key proof's payload as record §2.8 has it: release 1's fixed values, the version, no member. */
+const keyProofPayload = (v: string): Buffer => Buffer.from(`{"format":1,"product":"hilbertraum","kind":"release","channel":"stable","version":"${v}","files":[]}`, 'utf8')
+/** The proof file's name: record §9.4's rule for the version 0.0.0-keyproof.1. */
+const KEY_PROOF_FILE = 'HilbertRaum_Update_0.0.0-keyproof.1.hrupdate'
+/** Release 1's answer to `file` on each system running `running`, under `keys`: the refusal's code, or the read's kind. */
+async function readerAnswers(file: string, keys: ReturnType<typeof tagKeys>, running: string): Promise<string[]> {
+  const answers: string[] = []
+  for (const os of SYSTEMS) {
+    const common = { runningVersion: semver(running), driveAppVersion: null, rootApps: [], maxVersion: null, now: Date.UTC(2027, 2, 16), uiLanguage: 'en' }
+    const input: PayloadInput = os === 'linux' ? { ...common, os, osVersion: null, glibc: '2.39' } : { ...common, os, osVersion: '10.0.26300', glibc: null }
+    const read = await bundle.readUpdateFile(file, { keys, input, fs: UPDATE_NODE_FS, cancelled: () => false })
+    if (read.kind === 'checked') await read.file.close()
+    answers.push(read.kind === 'refused' ? read.refusal.code : read.kind)
+  }
+  return answers
+}
+
+describeTools('build-hrupdate --key-proof packs the key proof sign-release writes (T5.7 M-1; record §2.8 "The packer")', () => {
+  it(
+    'packs the envelope sign-release --key-proof wrote into HilbertRaum_Update_0.0.0-keyproof.1.hrupdate, member 0 alone and the end blocks, which release 1’s reader verifies and answers "same or older" on every system',
+    async () => {
+      const signed = scenario('keyproof-pack', { keys: TEST_KEYS.map((k) => k.spki), tags: ['v1.2.0'] })
+      const out = join(signed.root, 'keyproof-1.dsse.json')
+      const sign = await withKey(encryptedPem(TEST_KEYS[2].privateKey), (key) => runSigner({ keyProof: '0.0.0-keyproof.1', checkout: signed.checkout, key: key.path, out }, { typed: '0.0.0-keyproof.1' }))
+      expect(sign.refusal).toBeNull()
+      const s = buildScenario('keyproof', { envelopeBytes: readFileSync(out) })
+      const run = runBuilder(proofArgv(s))
+      expect(run.stderr, run.raw).toEqual([])
+      expect(run.status, run.raw).toBe(0)
+      expect(readdirSync(s.outDir)).toEqual([KEY_PROOF_FILE])
+      const file = join(s.outDir, KEY_PROOF_FILE)
+      // Table A.2's writer of member 0 alone: its header, the envelope as given, the padding, two zero blocks.
+      expect(readFileSync(file).equals(makeUstarFile({ members: [ustarMember({ name: ENVELOPE_NAME }, s.envelopeBytes)] }))).toBe(true)
+      expect(await readerAnswers(file, tagKeys(), '1.2.0')).toEqual(['UPD-SAME-OR-OLDER', 'UPD-SAME-OR-OLDER', 'UPD-SAME-OR-OLDER'])
+      // That answer follows the signature's check: under a key set without the signer the same file has an unknown signer.
+      expect(await readerAnswers(file, keySet([OUTSIDE_KEY.spki.toString('base64')]), '1.2.0')).toEqual(['UPD-UNKNOWN-SIGNER', 'UPD-UNKNOWN-SIGNER', 'UPD-UNKNOWN-SIGNER'])
+      expect(run.stdout).toContain(`build-hrupdate: read back: release 1's reader (updates/bundle.ts) verifies member 0 under the checkout's keys.json (3 keys) and answers UPD-SAME-OR-OLDER on win32, darwin, linux running the candidate 1.2.0, never "checked"; the file is of the form of P6's goldens`)
+      expect(run.stdout.at(-1)).toBe(`build-hrupdate: wrote 1 key-proof file into ${s.outDir}: never upload or publish it (record §2.8)`)
+    },
+    testBudgetMs(60_000)
+  )
+
+  it.each<[string, Buffer, RegExp]>([
+    ['a release envelope (the golden’s payload, 1.2.0)', goldenBytes(), /^build-hrupdate: the envelope's payload is the version 1\.2\.0, no key proof's \(0\.0\.0-keyproof\.<n>, n a number of 1 to 9 digits without a leading zero\): a release is packed without --key-proof; nothing written$/],
+    ['a proof version with a leading zero', keyProofPayload('0.0.0-keyproof.01'), /^build-hrupdate: the envelope's payload is the version 0\.0\.0-keyproof\.01, no key proof's \(/],
+    ['a proof version in another letter case', keyProofPayload('0.0.0-KEYPROOF.1'), /^build-hrupdate: the envelope's payload is the version 0\.0\.0-KEYPROOF\.1, no key proof's \(/]
+  ])('refuses %s in the key-proof mode, before anything is written', (_label, payload, why) => {
+    const s = buildScenario('keyproof-version', { payload })
+    buildRefused(s, why, proofArgv(s))
+  })
+
+  it.each<[string, Buffer]>([
+    ['a member listed', Buffer.from(`{"format":1,"product":"hilbertraum","kind":"release","channel":"stable","version":"0.0.0-keyproof.1","files":[{"name":"apply.cmd","size":1,"sha256":"${'0'.repeat(64)}"}]}`, 'utf8')],
+    ['an issued date', Buffer.from('{"format":1,"product":"hilbertraum","kind":"release","channel":"stable","version":"0.0.0-keyproof.1","issued":"2027-03-15T09:30:00Z","files":[]}', 'utf8')]
+  ])('refuses a key proof’s envelope whose payload is not the one sign-release --key-proof writes (%s), before anything is written', (_label, payload) => {
+    const s = buildScenario('keyproof-form', { payload })
+    buildRefused(s, /^build-hrupdate: the envelope's payload is not the key proof's payload sign-release --key-proof writes \(record §2\.8: release 1's fixed values, the version 0\.0\.0-keyproof\.1, no member\); nothing written$/, proofArgv(s))
+  })
+
+  it.each(['0.0.0-keyproof.1', '0.0.0-KeyProof.7'])('refuses a key proof’s envelope (%s) in the release mode, before anything is written: a key proof is packed with --key-proof only', (v) => {
+    const s = buildScenario('keyproof-release-mode', { payload: keyProofPayload(v) })
+    buildRefused(s, new RegExp(`^build-hrupdate: the envelope's payload is the version ${v.replace(/\./g, '\\.')}, a key proof's \\(record §2\\.8\\): a key proof is packed with --key-proof, never as a release; nothing written$`))
+  })
+
+  it.each<[string, BuildScenarioOptions, RegExp]>([
+    [
+      'the checkout’s keys.json holds no key that signed member 0: the signature does not verify',
+      { keys: [OUTSIDE_KEY.spki] },
+      /^build-hrupdate: release 1's reader \(updates\/bundle\.ts\) answers HilbertRaum_Update_0\.0\.0-keyproof\.1\.hrupdate on win32 running the candidate 1\.2\.0 with UPD-UNKNOWN-SIGNER, not UPD-SAME-OR-OLDER, in the read-back; the files this run wrote are removed$/
+    ],
+    [
+      'the candidate is not above the proof (0.0.0-alpha): release 1’s reader takes the file and then finds no apply script in it',
+      { candidate: '0.0.0-alpha' },
+      /^build-hrupdate: release 1's reader \(updates\/bundle\.ts\) answers HilbertRaum_Update_0\.0\.0-keyproof\.1\.hrupdate on win32 running the candidate 0\.0\.0-alpha with UPD-NO-HELPER, not UPD-SAME-OR-OLDER, in the read-back; the files this run wrote are removed$/
+    ]
+  ])('removes the proof file and exits 1 when %s', (_label, o, why) => {
+    const s = buildScenario('keyproof-readback', { payload: keyProofPayload('0.0.0-keyproof.1'), ...o })
+    buildRefused(s, why, proofArgv(s))
   })
 })
 
@@ -4853,7 +5057,10 @@ interface ArchiveOptions {
   tag: string
   checkout: string
   nodeVersion: string
-  electronBuilderCache: string
+  /** Each build leg's electron-builder cache, its run artifact's file electron-builder-cache-<leg>.tar (T5.7 M-4; _Was:_ one folder, `electronBuilderCache`). */
+  electronBuilderCacheWin?: string
+  electronBuilderCacheMac?: string
+  electronBuilderCacheLinux?: string
   buildLogs: string
   walkBuild?: string
   out: string
@@ -4905,16 +5112,48 @@ const AR_ACTIONS = [
   { uses: 'actions/setup-node', ref: '49933ea5288caeca8642d1e84afbd3f7d6820020', comment: 'v4.4.0' },
   { uses: 'softprops/action-gh-release', ref: '3bb12739c298aeb8a4eeaf626c5b8d85266b0e65', comment: null }
 ] as const
-/** A release run's "Set up job" lines (GitHub's job log form: a timestamp, then the text), with a Runner Image block. */
-const runnerBlock = (image: string, imageVersion: string, eol: string): string =>
-  ["Current runner version: '2.330.0'", 'Operating System', '  A stand-in OS', 'Runner Image', `  Image: ${image}`, `  Version: ${imageVersion}`, '  Included Software: https://github.com/actions/runner-images', 'Runner Image Provisioner', '  2.0.0']
-    .map((l) => `2026-11-28T10:00:00.1234567Z ${l}`)
-    .join(eol)
-const AR_CACHE: Readonly<Record<string, string>> = { 'nsis/nsis-3.0.4.1.7z': 'a stand-in nsis archive\n', 'winCodeSign/winCodeSign-2.6.0.7z': 'a stand-in winCodeSign archive\n' }
-const AR_LOGS: Readonly<Record<string, string>> = {
-  '0_build-win.txt': runnerBlock('windows-2025', '20251117.1.0', '\r\n'),
-  'build-linux/1_Set up job.txt': runnerBlock('ubuntu-24.04', '20251117.2.0', '\n'),
-  'build-win/1_Set up job.txt': runnerBlock('windows-2025', '20251117.1.0', '\r\n')
+/**
+ * The recorded "Set up job" heads of three real GitHub job logs (tests/fixtures/release-tooling/runner-logs/, its
+ * PROVENANCE.md, which says why they are named .joblog; T5.7 M-2: _Was:_ a hand-written stand-in in the form the tool
+ * expected): GitHub's raw job log and two of
+ * `gh run view --log`'s form, each with its byte-order mark, a "Runner Image Provisioner" group before the "Runner Image"
+ * one. The runner image each names, read from the files by eye (the PROVENANCE.md table), never by the tool.
+ */
+const RUNNER_LOGS = join(DESKTOP_ROOT, 'tests', 'fixtures', 'release-tooling', 'runner-logs')
+const runnerLog = (name: string): Buffer => readFileSync(join(RUNNER_LOGS, name))
+const RECORDED_IMAGES = {
+  'windows-raw-head.joblog': { image: 'windows-2025-vs2026', version: '20261123.321.1' },
+  'linux-ghview-head.joblog': { image: 'ubuntu-24.04', version: '20261122.23.1' },
+  'mac-ghview-head.joblog': { image: 'macos-15-arm64', version: '20261123.0558.1' }
+} as const
+/**
+ * The line setup-node prints for the Node it installed, in its "Environment details" group (`node: v<x.y.z>`), in the raw
+ * job-log form. Its form is cited from a real log, not recorded here: impl/p5/T5.14/run-1/log-pins.txt lines 48-49 (run
+ * 46290418885, `gh run view --log`: "##[group]Environment details", then "node: v24.22.3"; T5.7 m-4).
+ */
+const setupNodeLog = (v: string): Buffer => Buffer.from(`\u{FEFF}2026-11-28T10:08:20.1000000Z ##[group]Environment details\n2026-11-28T10:08:20.2000000Z node: v${v}\n2026-11-28T10:08:20.3000000Z ##[endgroup]\n`, 'utf8')
+/**
+ * Each build leg's electron-builder cache as its run artifact holds it (record §9.9; T5.7 M-4, amended): one tar of the
+ * cache folder, `electron-builder-cache-<leg>.tar`, which the leg packs after its last build (pax, so modes and links
+ * survive; a run artifact keeps neither). Here a ustar of stand-in files under names electron-builder uses, made by
+ * tests/helpers/archives.ts: the tool copies the tar whole and reads nothing inside it.
+ */
+const cacheTar = (files: Readonly<Record<string, string>>): Buffer => makeUstarFile({ members: Object.entries(files).map(([name, text]) => ustarMember({ name: `./${name}` }, Buffer.from(text))) })
+const AR_CACHES = {
+  win: cacheTar({ 'nsis-3.0.4.1/nsis.7z': 'a stand-in nsis archive\n', 'winCodeSign-2.6.0/winCodeSign.7z': 'a stand-in winCodeSign archive\n' }),
+  mac: cacheTar({ 'dmg-builder@1.2.0/dmgbuild-bundle.tar.gz': 'a stand-in dmgbuild archive\n' }),
+  linux: cacheTar({ 'appimage@1.0.3/appimage-tools-runtime-20251108.tar.gz': 'a stand-in AppImage tools archive\n' })
+} as const
+type CacheLeg = keyof typeof AR_CACHES
+const CACHE_LEGS: readonly CacheLeg[] = ['win', 'mac', 'linux']
+const cacheOption = { win: 'electronBuilderCacheWin', mac: 'electronBuilderCacheMac', linux: 'electronBuilderCacheLinux' } as const
+/** A leg's artifact file name, as release.yml packs it and archive-toolchain takes it. */
+const cacheTarName = (leg: CacheLeg): string => `electron-builder-cache-${leg}.tar`
+const AR_LOGS: Readonly<Record<string, Buffer>> = {
+  '0_build-win.txt': runnerLog('windows-raw-head.joblog'),
+  'build-win/3_setup-node.txt': setupNodeLog(AR_NODE),
+  'gh-run-view-linux.txt': runnerLog('linux-ghview-head.joblog'),
+  'gh-run-view-mac.txt': runnerLog('mac-ghview-head.joblog')
 }
 const AR_WALK: Readonly<Record<string, string>> = { 'HilbertRaum-1.1.0-portable.exe': 'a stand-in walk build\n' }
 
@@ -5021,7 +5260,9 @@ interface ArchiveWorldOptions {
   /** release.yml's text; null: the tag holds none. */
   readonly workflow?: string | null
   readonly packageManager?: string
-  readonly logs?: Readonly<Record<string, string>>
+  readonly logs?: Readonly<Record<string, string | Buffer>>
+  /** A leg's electron-builder cache tar (AR_CACHES' by default); null: the leg's file not given. */
+  readonly caches?: Partial<Record<CacheLeg, Buffer | null>>
 }
 interface ArchiveWorld {
   readonly root: string
@@ -5075,7 +5316,7 @@ function arCheckout(o: ArchiveWorldOptions, fresh: boolean): string {
 function arWorld(label: string, o: ArchiveWorldOptions = {}, fresh = false): ArchiveWorld {
   const root = tempRoot(`release-tooling-archive-${label}`)
   const checkout = arCheckout(o, fresh)
-  const folder = (name: string, files: Readonly<Record<string, string>>): string => {
+  const folder = (name: string, files: Readonly<Record<string, string | Buffer>>): string => {
     const dir = join(root, name)
     mkdirSync(dir)
     for (const [rel, text] of Object.entries(files)) {
@@ -5084,6 +5325,11 @@ function arWorld(label: string, o: ArchiveWorldOptions = {}, fresh = false): Arc
       writeFileSync(file, text)
     }
     return dir
+  }
+  const caches: Partial<Record<(typeof cacheOption)[CacheLeg], string>> = {}
+  for (const leg of CACHE_LEGS) {
+    const tar = o.caches?.[leg] === undefined ? AR_CACHES[leg] : o.caches[leg]
+    if (tar !== null) caches[cacheOption[leg]] = join(folder(`eb-cache-${leg}`, { [cacheTarName(leg)]: tar }), cacheTarName(leg))
   }
   const answers = new Map<string, { status: number; bytes: Buffer | null }>()
   for (const url of Object.values(AR_NPM)) answers.set(url, { status: 200, bytes: npmBytes(url, o.electronTarball) })
@@ -5099,7 +5345,7 @@ function arWorld(label: string, o: ArchiveWorldOptions = {}, fresh = false): Arc
     checkout,
     out,
     answers,
-    options: { tag: AR_TAG, checkout, nodeVersion: AR_NODE, electronBuilderCache: folder('eb-cache', AR_CACHE), buildLogs: folder('logs', o.logs ?? AR_LOGS), walkBuild: folder('walk', AR_WALK), out }
+    options: { tag: AR_TAG, checkout, nodeVersion: AR_NODE, ...caches, buildLogs: folder('logs', o.logs ?? AR_LOGS), walkBuild: folder('walk', AR_WALK), out }
   }
 }
 interface ArchiveRun {
@@ -5158,8 +5404,8 @@ describeTools('archive-toolchain writes the toolchain archive of a Kit tag (T5.1
       const bytes = w.answers.get(url)!.bytes!
       return { path: archivedAt(url), size: bytes.length, sha256: hex(bytes), source: url, pin: HASH_LIST_PIN }
     }
-    const copied = (folder: string, flag: string, files: Readonly<Record<string, string>>): ArchiveEntry[] =>
-      Object.entries(files).map(([rel, text]) => ({ path: `${folder}/${rel}`, size: Buffer.byteLength(text), sha256: hex(Buffer.from(text)), source: `${flag} ${rel}`, pin: 'no pin: copied' }))
+    const copied = (folder: string, flag: string, files: Readonly<Record<string, string | Buffer>>): ArchiveEntry[] =>
+      Object.entries(files).map(([rel, text]) => ({ path: `${folder}/${rel}`, size: Buffer.from(text).length, sha256: hex(Buffer.from(text)), source: `${flag} ${rel}`, pin: 'no pin: copied' }))
     // The bundle's bytes are git's (not made here): its record names the file the run wrote; what it holds is proven by
     // the clone below.
     const bundle = readFileSync(join(w.out, 'source', `${AR_TAG}.bundle`))
@@ -5171,7 +5417,9 @@ describeTools('archive-toolchain writes the toolchain archive of a Kit tag (T5.1
       ...AR_NODE_FILES.map((f) => fetched(nodeAt(f), `nodejs.org's SHASUMS256.txt: ${hex(standInBytes(nodeAt(f)))}`)),
       ...Object.values(AR_ENGINES).map((url) => fetched(url, `model-manifests/runtime-sources.yaml: ${hex(standInBytes(url))}`)),
       ...Object.values(AR_NPM).map((url) => fetched(url, `package-lock.json: ${sri(npmBytes(url))}`, npmBytes(url))),
-      ...copied('electron-builder-cache', '--electron-builder-cache', AR_CACHE),
+      // Each leg's cache tar, one file each (T5.7 M-4, amended: _Was:_ one --electron-builder-cache folder copied file by
+      // file into electron-builder-cache/).
+      ...CACHE_LEGS.flatMap((leg) => copied('electron-builder-cache', `--electron-builder-cache-${leg}`, { [cacheTarName(leg)]: AR_CACHES[leg] })),
       ...copied('build-logs', '--build-logs', AR_LOGS),
       ...copied('walk-build', '--walk-build', AR_WALK)
     ].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
@@ -5185,9 +5433,12 @@ describeTools('archive-toolchain writes the toolchain archive of a Kit tag (T5.1
       electron: AR_ELECTRON,
       node: AR_NODE,
       actions: AR_ACTIONS,
+      // From the recorded logs, in the order the folder is walked (T5.7 M-2; _Was:_ the stand-in's windows-2025 20251117.1.0
+      // and ubuntu-24.04 20251117.2.0).
       runner_images: [
-        { image: 'windows-2025', version: '20251117.1.0', log: 'build-logs/0_build-win.txt' },
-        { image: 'ubuntu-24.04', version: '20251117.2.0', log: 'build-logs/build-linux/1_Set up job.txt' }
+        { ...RECORDED_IMAGES['windows-raw-head.joblog'], log: 'build-logs/0_build-win.txt' },
+        { ...RECORDED_IMAGES['linux-ghview-head.joblog'], log: 'build-logs/gh-run-view-linux.txt' },
+        { ...RECORDED_IMAGES['mac-ghview-head.joblog'], log: 'build-logs/gh-run-view-mac.txt' }
       ],
       files: expected,
       missing: []
@@ -5206,16 +5457,22 @@ describeTools('archive-toolchain writes the toolchain archive of a Kit tag (T5.1
       `archive-toolchain: Node ${AR_NODE}: SHASUMS256.txt and 5 files (${AR_NODE_FILES.join(', ')}), each checked against it`,
       'archive-toolchain: 6 files model-manifests/runtime-sources.yaml pins (the engine builds, the kiwix source, the OCR data), each checked against its sha256',
       'archive-toolchain: 3 npm tarballs of package-lock.json, each checked against its integrity',
-      'archive-toolchain: copied 2 files from --electron-builder-cache into electron-builder-cache/ (no pin)',
-      'archive-toolchain: copied 3 files from --build-logs into build-logs/ (no pin)',
+      // T5.7 M-4: a line per leg, its tar (_Was:_ 'copied 2 files from --electron-builder-cache into electron-builder-cache/ (no pin)').
+      'archive-toolchain: copied 1 file from --electron-builder-cache-win into electron-builder-cache/ (no pin)',
+      'archive-toolchain: copied 1 file from --electron-builder-cache-mac into electron-builder-cache/ (no pin)',
+      'archive-toolchain: copied 1 file from --electron-builder-cache-linux into electron-builder-cache/ (no pin)',
+      'archive-toolchain: copied 4 files from --build-logs into build-logs/ (no pin)',
       'archive-toolchain: copied 1 file from --walk-build into walk-build/ (no pin)',
-      'archive-toolchain: the runner images in the build logs: windows-2025 20251117.1.0, ubuntu-24.04 20251117.2.0',
+      // T5.7 M-2: the recorded logs' images (_Was:_ the stand-in's 'windows-2025 20251117.1.0, ubuntu-24.04 20251117.2.0').
+      'archive-toolchain: the runner images in the build logs: windows-2025-vs2026 20261123.321.1, ubuntu-24.04 20261122.23.1, macos-15-arm64 20261123.0558.1',
+      // T5.7 m-4: the Node version --node-version names, shown in a log (_Was:_ no such line).
+      `archive-toolchain: the Node version ${AR_NODE} is shown in build-logs/build-win/3_setup-node.txt`,
       `archive-toolchain: .github/workflows/release.yml pins 3 action refs: ${AR_ACTIONS.map((a) => `${a.uses}@${a.ref}${a.comment === null ? '' : ` (${a.comment})`}`).join(', ')}`,
       `archive-toolchain: wrote ${join(w.out, AR_MANIFEST)}: ${expected.length} files recorded, 0 parts missing`
     ])
   })
 
-  it('names every part missing and downloads none of them: no walk build, a lockfile entry without an address or an integrity, a yaml pin that is a placeholder, the npm the packageManager names by version only, logs without a runner image', async () => {
+  it('names every part missing and downloads none of them: no walk build, a lockfile entry without an address or an integrity, a yaml pin that is a placeholder, the npm the packageManager names by version only, logs without a runner image or the Node version', async () => {
     const noIntegrity = 'https://registry.npmjs.org/no-integrity/-/no-integrity-1.0.0.tgz'
     const w = arWorld('missing', {
       lock: (l) => {
@@ -5234,7 +5491,10 @@ describeTools('archive-toolchain writes the toolchain archive of a Kit tag (T5.1
       { part: 'package-lock.json node_modules/no-address', why: 'no resolved address: not downloaded' },
       { part: AR_ENGINES.llamaLinux, why: 'model-manifests/runtime-sources.yaml gives llama_cpp b12110 linux-x64-cpu no sha256 (a placeholder): not downloaded' },
       { part: 'npm@11.6.2 (package.json packageManager)', why: "pinned by version only, no hash at the tag: not downloaded (release.yml's SBOM step installs it)" },
-      { part: 'the runner image versions', why: 'no "Runner Image" block in --build-logs' },
+      // T5.7 M-2: the group as GitHub names it (_Was:_ 'no "Runner Image" block in --build-logs').
+      { part: 'the runner image versions', why: 'no "Runner Image" group in --build-logs' },
+      // T5.7 m-4 (_Was:_ not named; 6 parts missing).
+      { part: `the Node version of the release run (--node-version ${AR_NODE})`, why: `no file of --build-logs shows ${AR_NODE}, the version setup-node prints ("node: v${AR_NODE}"): the Node files kept are of the version given, unconfirmed` },
       { part: "the walk's test-key build (--walk-build)", why: 'not given (P11a builds it)' }
     ]
     const manifest = readArchive(w)
@@ -5244,7 +5504,89 @@ describeTools('archive-toolchain writes the toolchain archive of a Kit tag (T5.1
     expect(run.requests.map((r) => r.url)).not.toContain(AR_ENGINES.llamaLinux)
     expect(manifest.files.filter((f) => f.path.startsWith('walk-build/') || f.source === AR_ENGINES.llamaLinux || f.source === noIntegrity)).toEqual([])
     expect(run.lines.filter((l) => l.startsWith('archive-toolchain: warning: '))).toEqual(missing.map((m) => `archive-toolchain: warning: missing: ${m.part}: ${m.why}`))
-    expect(run.lines.at(-1)).toBe(`archive-toolchain: wrote ${join(w.out, AR_MANIFEST)}: ${manifest.files.length} files recorded, 6 parts missing`)
+    expect(run.lines.at(-1)).toBe(`archive-toolchain: wrote ${join(w.out, AR_MANIFEST)}: ${manifest.files.length} files recorded, 7 parts missing`)
+  })
+
+  // T5.7 M-2: each recorded log alone (GitHub's raw job log; `gh run view --log`'s `<job>\t<step>\t` form), its image and
+  // version read from the "Runner Image" group up to its "##[endgroup]", never from the "Runner Image Provisioner" group
+  // before it, whose own Version line is 20261111.635.
+  it.each(Object.keys(RECORDED_IMAGES) as Array<keyof typeof RECORDED_IMAGES>)('reads the runner image of the recorded job log %s, in the form GitHub writes it (T5.7 M-2)', async (name) => {
+    const w = arWorld('runner-image', { logs: { [name]: runnerLog(name), 'setup-node.txt': setupNodeLog(AR_NODE) } })
+    const run = await runArchive(w)
+    expect(run.refusal, run.lines.join('\n')).toBeNull()
+    expect(readArchive(w).runner_images).toEqual([{ ...RECORDED_IMAGES[name], log: `build-logs/${name}` }])
+    expect(readArchive(w).missing).toEqual([])
+  })
+
+  it('never takes the "Runner Image Provisioner" group for the runner image: the recorded Windows log with its "Runner Image" group cut out and an Image line added to the Provisioner group names no runner image (T5.7 M-2)', async () => {
+    const lines = runnerLog('windows-raw-head.joblog').toString('utf8').split('\n')
+    const start = lines.findIndex((l) => l.endsWith(' ##[group]Runner Image'))
+    expect(start).toBeGreaterThan(0)
+    const kept = [...lines.slice(0, start), ...lines.slice(start + lines.slice(start).findIndex((l) => l.endsWith(' ##[endgroup]')) + 1)]
+    const provisioner = kept.findIndex((l) => l.endsWith(' ##[group]Runner Image Provisioner'))
+    kept.splice(provisioner + 1, 0, '2026-11-28T10:08:00.0074000Z Image: windows-2025-vs2026')
+    expect(kept.join('\n')).not.toContain('##[group]Runner Image\n')
+    const w = arWorld('runner-image-provisioner', { logs: { '0_build-win.txt': Buffer.from(kept.join('\n'), 'utf8'), 'setup-node.txt': setupNodeLog(AR_NODE) } })
+    const run = await runArchive(w)
+    expect(run.refusal, run.lines.join('\n')).toBeNull()
+    expect(readArchive(w).runner_images).toEqual([])
+    expect(readArchive(w).missing).toEqual([{ part: 'the runner image versions', why: 'no "Runner Image" group in --build-logs' }])
+  })
+
+  it('reads Image and Version up to the group’s ##[endgroup] only: the recorded Linux log with the group’s Version line moved after its end names no runner image (T5.7 M-2)', async () => {
+    const lines = runnerLog('linux-ghview-head.joblog').toString('utf8').split('\n')
+    const start = lines.findIndex((l) => l.endsWith(' ##[group]Runner Image'))
+    const version = lines.findIndex((l, i) => i > start && / Version: 20261122\.23\.1$/.test(l))
+    const end = lines.findIndex((l, i) => i > start && l.endsWith(' ##[endgroup]'))
+    expect({ start: start > 0, inside: version > start && version < end }).toEqual({ start: true, inside: true })
+    const moved = [...lines.slice(0, version), ...lines.slice(version + 1, end + 1), lines[version], ...lines.slice(end + 1)]
+    const w = arWorld('runner-image-end', { logs: { 'gh-run-view-linux.txt': Buffer.from(moved.join('\n'), 'utf8'), 'setup-node.txt': setupNodeLog(AR_NODE) } })
+    const run = await runArchive(w)
+    expect(run.refusal, run.lines.join('\n')).toBeNull()
+    expect(readArchive(w).runner_images).toEqual([])
+  })
+
+  // T5.7 m-4 (record §9.9): --node-version is held to a log that shows that exact x.y.z, as setup-node prints it (its form
+  // cited at setupNodeLog); a longer number that holds it, or a log of another version, shows nothing.
+  it.each<[string, Buffer, boolean]>([
+    ['the raw job log’s "node: v24.11.1"', setupNodeLog(AR_NODE), true],
+    [
+      'gh run view --log’s form, the tool cache path setup-node prints (impl/p5/T5.14/run-1/log-pins.txt line 45)',
+      Buffer.from('build-linux\tRun actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020\t2026-11-28T10:08:14.4353276Z Found in cache @ /opt/hostedtoolcache/node/24.11.1/x64\n', 'utf8'),
+      true
+    ],
+    ['a longer patch number, 24.11.10', setupNodeLog('24.11.10'), false],
+    ['a longer major, 124.11.1', setupNodeLog('124.11.1'), false],
+    ['a fourth component, 24.11.1.5', setupNodeLog('24.11.1.5'), false],
+    ['another version, 24.13.0', setupNodeLog('24.13.0'), false]
+  ])('names the Node version missing unless a --build-logs file shows %s exactly (T5.7 m-4)', async (_label, log, shown) => {
+    const w = arWorld('node-version', { logs: { '0_build-win.txt': runnerLog('windows-raw-head.joblog'), 'build-win/3_setup-node.txt': log } })
+    const run = await runArchive(w)
+    expect(run.refusal, run.lines.join('\n')).toBeNull()
+    expect(readArchive(w).missing.map((m) => m.part)).toEqual(shown ? [] : [`the Node version of the release run (--node-version ${AR_NODE})`])
+    expect(run.lines).toContain(shown ? `archive-toolchain: the Node version ${AR_NODE} is shown in build-logs/build-win/3_setup-node.txt` : `archive-toolchain: the Node version ${AR_NODE} is shown in no file of --build-logs`)
+  })
+
+  // T5.7 M-4 (record §9.9, amended 2026-11-30): each build leg's electron-builder cache, the tar the leg packs after its
+  // last build and uploads as the run artifact electron-builder-cache-<leg>; copied whole, one file per leg. A leg not
+  // given is named missing; a tar of an empty cache is that leg's fact, never a part missing (_Was:_ a cache folder per
+  // leg, and a folder that held no file named missing).
+  it('takes the electron-builder cache tar per build leg, copies each whole, and names each leg not given missing (T5.7 M-4)', async () => {
+    const emptyCache = cacheTar({})
+    const w = arWorld('caches', { caches: { mac: emptyCache, linux: null } })
+    expect(w.options.electronBuilderCacheLinux).toBeUndefined()
+    const run = await runArchive(w)
+    expect(run.refusal, run.lines.join('\n')).toBeNull()
+    const manifest = readArchive(w)
+    const missingLinux = { part: 'the electron-builder cache of build-linux (--electron-builder-cache-linux)', why: "not given: give the release run's artifact electron-builder-cache-linux, its file electron-builder-cache-linux.tar (release.yml packs it after the leg's last build)" }
+    expect(manifest.missing).toEqual([missingLinux])
+    expect(manifest.files.filter((f) => f.path.startsWith('electron-builder-cache/'))).toEqual([
+      { path: 'electron-builder-cache/electron-builder-cache-mac.tar', size: emptyCache.length, sha256: hex(emptyCache), source: '--electron-builder-cache-mac electron-builder-cache-mac.tar', pin: 'no pin: copied' },
+      { path: 'electron-builder-cache/electron-builder-cache-win.tar', size: AR_CACHES.win.length, sha256: hex(AR_CACHES.win), source: '--electron-builder-cache-win electron-builder-cache-win.tar', pin: 'no pin: copied' }
+    ])
+    expect(readFileSync(join(w.out, 'electron-builder-cache', 'electron-builder-cache-win.tar')).equals(AR_CACHES.win)).toBe(true)
+    expect(run.lines).toContain('archive-toolchain: copied 1 file from --electron-builder-cache-mac into electron-builder-cache/ (no pin)')
+    expect(run.lines.filter((l) => l.includes('--electron-builder-cache-linux'))).toEqual([`archive-toolchain: warning: missing: ${missingLinux.part}: ${missingLinux.why}`])
   })
 
   it('never writes into an out folder that exists, and leaves it as it was', async () => {
@@ -5493,13 +5835,43 @@ describeTools('archive-toolchain refuses before any download: the checkout, the 
     ['a node-version that names no version (lts/*)', () => ({ w: arWorld('pre-node-lts', { workflow: arWorkflow("'lts/*'") }) }), () => '.github/workflows/release.yml at v1.2.0 asks for Node lts/*, which --node-version 24.11.1 is not'],
     ['a release.yml that names no node-version', () => ({ w: arWorld('pre-node-none', { workflow: arWorkflow(null) }) }), () => '.github/workflows/release.yml at v1.2.0 names no node-version'],
     [
-      'an --electron-builder-cache that is a file',
+      // T5.7 M-4, amended: a leg's flag names its artifact's tar (_Was:_ 'an --electron-builder-cache that is a file',
+      // refused as "is no folder").
+      'an --electron-builder-cache-win that names a file of another name',
       () => {
         const w = arWorld('pre-cache-file')
         writeFileSync(at(w, 'a-file'), '')
-        return { w, more: { electronBuilderCache: at(w, 'a-file') } }
+        return { w, more: { electronBuilderCacheWin: at(w, 'a-file') } }
       },
-      (w) => `--electron-builder-cache ${at(w, 'a-file')} is no folder`
+      (w) => `--electron-builder-cache-win ${at(w, 'a-file')} is not the release run's artifact file electron-builder-cache-win.tar (its name is a-file)`
+    ],
+    [
+      'an --electron-builder-cache-win that names another leg’s tar (T5.7 M-4)',
+      () => {
+        const w = arWorld('pre-cache-other-leg')
+        return { w, more: { electronBuilderCacheWin: w.options.electronBuilderCacheMac } }
+      },
+      (w) => `--electron-builder-cache-win ${w.options.electronBuilderCacheMac} is not the release run's artifact file electron-builder-cache-win.tar (its name is electron-builder-cache-mac.tar)`
+    ],
+    [
+      'an --electron-builder-cache-linux that names its tar’s name in another letter case (T5.7 M-4)',
+      () => {
+        const w = arWorld('pre-cache-case')
+        const file = at(w, 'case', 'Electron-Builder-Cache-linux.tar')
+        mkdirSync(dirname(file))
+        writeFileSync(file, AR_CACHES.linux)
+        return { w, more: { electronBuilderCacheLinux: file } }
+      },
+      (w) => `--electron-builder-cache-linux ${at(w, 'case', 'Electron-Builder-Cache-linux.tar')} is not the release run's artifact file electron-builder-cache-linux.tar (its name is Electron-Builder-Cache-linux.tar)`
+    ],
+    [
+      'an --electron-builder-cache-mac that names a folder of its tar’s name (T5.7 M-4)',
+      () => {
+        const w = arWorld('pre-cache-folder')
+        mkdirSync(at(w, 'folder', 'electron-builder-cache-mac.tar'), { recursive: true })
+        return { w, more: { electronBuilderCacheMac: at(w, 'folder', 'electron-builder-cache-mac.tar') } }
+      },
+      (w) => `--electron-builder-cache-mac ${at(w, 'folder', 'electron-builder-cache-mac.tar')} is no regular file`
     ],
     [
       'a --build-logs folder that does not exist',
@@ -5521,17 +5893,80 @@ describeTools('archive-toolchain refuses before any download: the checkout, the 
 
   it('refuses a link inside a folder it copies (a junction on Windows), before any request: copy what it points to into the folder first', async () => {
     const w = arWorld('pre-link')
-    const link = join(w.options.electronBuilderCache, 'linked')
+    // T5.7 M-4, amended: the logs' folder (a cache is a tar now; _Was:_ the cache folder, '--electron-builder-cache holds
+    // linked, …').
+    const link = join(w.options.buildLogs, 'linked')
     symlinkSync(w.options.walkBuild!, link, process.platform === 'win32' ? 'junction' : 'dir')
     try {
       const run = await runArchive(w)
-      expect(run.refusal).toBe('--electron-builder-cache holds linked, which is no regular file or folder (a link?): copy what it points to into the folder first')
+      expect(run.refusal).toBe('--build-logs holds linked, which is no regular file or folder (a link?): copy what it points to into the folder first')
       expect(run.requests).toEqual([])
       expect(existsSync(w.out)).toBe(false)
     } finally {
       // The link itself, never what it points to (unlink removes a junction or a directory link by its name).
       await fsp.unlink(link)
     }
+  })
+
+  // T5.7 m-5 (record §9.9): every copied file's path can be restored on Windows and exFAT: each segment 1 to 255 bytes of
+  // UTF-8, no control character, none of < > : " / \ | ? *, no trailing dot or space, no Windows device name, no two
+  // siblings equal after the A-Z fold; refused before any request, by flag and relative path. A name with ':' cannot be
+  // made on Windows (NTFS takes it for a stream), so that row runs on macOS and Linux; a trailing dot is made there
+  // through the \\?\ prefix, which keeps it; the fold twins need a case-sensitive folder (fsutil on Windows; a
+  // case-insensitive macOS volume cannot hold them, and the row says so and skips).
+  const RESTORE = "cannot be restored on Windows or exFAT"
+  it.skipIf(process.platform === 'win32')('refuses a log named with ":", before any request: Windows and exFAT hold no such name (T5.7 m-5)', async () => {
+    const w = arWorld('m5-colon')
+    mkdirSync(join(w.options.buildLogs, 'build-mac'))
+    writeFileSync(join(w.options.buildLogs, 'build-mac', '2_Run a:b.txt'), 'a log\n')
+    const run = await runArchive(w)
+    expect(run.refusal).toBe(`--build-logs holds build-mac/2_Run a:b.txt, whose name "2_Run a:b.txt" ${RESTORE} (one of < > : " / \\ | ? *): rename it before the archive is made`)
+    expect(run.requests).toEqual([])
+    expect(existsSync(w.out)).toBe(false)
+  })
+
+  it('refuses a walk-build file whose name ends with a dot, before any request (T5.7 m-5)', async () => {
+    const w = arWorld('m5-dot')
+    const name = 'HilbertRaum-1.1.0-portable.exe.'
+    // \\?\ keeps a trailing dot on Windows (Win32 drops it); elsewhere the name is made as it is.
+    const file = process.platform === 'win32' ? `\\\\?\\${join(w.options.walkBuild!, name)}` : join(w.options.walkBuild!, name)
+    writeFileSync(file, 'a stand-in walk build\n')
+    try {
+      expect(readdirSync(w.options.walkBuild!)).toContain(name)
+      const run = await runArchive(w)
+      expect(run.refusal).toBe(`--walk-build holds ${name}, whose name "${name}" ${RESTORE} (a trailing dot or space): rename it before the archive is made`)
+      expect(run.requests).toEqual([])
+      expect(existsSync(w.out)).toBe(false)
+    } finally {
+      // By the same name it was made under (on Windows the \\?\ form, which keeps the dot).
+      await fsp.unlink(file)
+    }
+  })
+
+  it('refuses two logs whose names are one after the A-Z fold, before any request (T5.7 m-5)', async (ctx) => {
+    const w = arWorld('m5-fold')
+    const dir = join(w.options.buildLogs, 'build-mac')
+    mkdirSync(dir)
+    // An empty folder made case-sensitive on Windows (no elevation needed); Linux's folders are.
+    if (process.platform === 'win32') expect(spawnSync('fsutil.exe', ['file', 'setCaseSensitiveInfo', dir, 'enable'], { windowsHide: true }).status).toBe(0)
+    writeFileSync(join(dir, '1_Set-up-job.txt'), 'a log\n')
+    writeFileSync(join(dir, '1_set-up-job.txt'), 'another log\n')
+    // A volume that folds letter case (macOS's default) holds one of the two: nothing to check there.
+    if (readdirSync(dir).length !== 2) ctx.skip()
+    const run = await runArchive(w)
+    expect(run.refusal).toBe(`--build-logs holds build-mac/1_Set-up-job.txt and build-mac/1_set-up-job.txt, one name after the A-Z fold: they ${RESTORE} side by side`)
+    expect(run.requests).toEqual([])
+    expect(existsSync(w.out)).toBe(false)
+  })
+
+  it('copies names Windows and exFAT restore: a space, a leading dot, parentheses, a non-ASCII letter, a device name only begun (T5.7 m-5)', async () => {
+    // As GitHub names a step's log in a run's log archive, and as the Windows cache holds them (`Contrib/Language files`,
+    // `.DS_Store`; impl/p5/T5.7/fix-1/m5-stop-evidence.txt).
+    const logs = { ...AR_LOGS, 'build-win/1_Set up job.txt': 'a log\n', 'build-win/.DS_Store': 'x', 'build-mac (arm64)/Schritt ü.txt': 'a log\n', 'build-linux/CON SOLE.txt': 'a log\n' }
+    const w = arWorld('m5-pass', { logs })
+    const run = await runArchive(w)
+    expect(run.refusal, run.lines.join('\n')).toBeNull()
+    expect(readArchive(w).files.filter((f) => f.path.startsWith('build-logs/')).map((f) => f.path).sort()).toEqual(Object.keys(logs).map((rel) => `build-logs/${rel}`).sort())
   })
 })
 
@@ -5607,20 +6042,29 @@ function runArchiveCli(w: ArchiveWorld, argv: string[], fetches: Record<string, 
   return { status: r.status, stdout: lines(r.stdout), stderr: lines(r.stderr), served: Object.assign({}, ...entries.filter((e) => e.served !== undefined).map((e) => e.served as Record<string, number>)) as Record<string, number> }
 }
 const archiveArgv = (w: ArchiveWorld): string[] => [
-  '--tag', AR_TAG, '--checkout', w.checkout, '--node-version', AR_NODE, '--electron-builder-cache', w.options.electronBuilderCache, '--build-logs', w.options.buildLogs, '--walk-build', w.options.walkBuild!, '--out', w.out
+  '--tag', AR_TAG, '--checkout', w.checkout, '--node-version', AR_NODE,
+  '--electron-builder-cache-win', w.options.electronBuilderCacheWin!, '--electron-builder-cache-mac', w.options.electronBuilderCacheMac!, '--electron-builder-cache-linux', w.options.electronBuilderCacheLinux!,
+  '--build-logs', w.options.buildLogs, '--walk-build', w.options.walkBuild!, '--out', w.out
 ]
 const standInAnswers = (w: ArchiveWorld): Record<string, StandInFetch> =>
   Object.fromEntries([...w.answers].map(([url, a]) => [url, { status: a.status, base64: (a.bytes ?? Buffer.alloc(0)).toString('base64') }]))
 
 describeTools('archive-toolchain’s command line (T5.12)', () => {
+  // T5.7 M-4: one cache flag per build leg, each optional (a leg not given is named missing); the single
+  // --electron-builder-cache is gone (_Was:_ the rows below with '--electron-builder-cache', 'e', valid).
+  const legs = ['--electron-builder-cache-win', 'ew', '--electron-builder-cache-mac', 'em', '--electron-builder-cache-linux', 'el']
   it.each<[string[], boolean]>([
-    [['--tag', 'v1.2.0', '--checkout', 'c', '--node-version', '24.11.1', '--electron-builder-cache', 'e', '--build-logs', 'l', '--out', 'o'], true],
-    [['--tag', 'v1.2.0', '--checkout', 'c', '--node-version', '24.11.1', '--electron-builder-cache', 'e', '--build-logs', 'l', '--walk-build', 'w', '--out', 'o'], true],
-    [['--tag', 'v1.2.0', '--checkout', 'c', '--node-version', '24', '--electron-builder-cache', 'e', '--build-logs', 'l', '--out', 'o'], false],
-    [['--tag', 'v1.2.0', '--checkout', 'c', '--node-version', '24.11.1', '--electron-builder-cache', 'e', '--out', 'o'], false],
-    [['--tag', '-v1.2.0', '--checkout', 'c', '--node-version', '24.11.1', '--electron-builder-cache', 'e', '--build-logs', 'l', '--out', 'o'], false],
-    [['--tag', 'v1.2.0', '--tag', 'v1.2.1', '--checkout', 'c', '--node-version', '24.11.1', '--electron-builder-cache', 'e', '--build-logs', 'l', '--out', 'o'], false],
-    [['--tag', 'v1.2.0', '--checkout', 'c', '--node-version', '24.11.1', '--electron-builder-cache', 'e', '--build-logs', 'l', '--out', 'o', '--mirror', 'm'], false]
+    [['--tag', 'v1.2.0', '--checkout', 'c', '--node-version', '24.11.1', ...legs, '--build-logs', 'l', '--out', 'o'], true],
+    [['--tag', 'v1.2.0', '--checkout', 'c', '--node-version', '24.11.1', ...legs, '--build-logs', 'l', '--walk-build', 'w', '--out', 'o'], true],
+    [['--tag', 'v1.2.0', '--checkout', 'c', '--node-version', '24.11.1', '--electron-builder-cache-win', 'ew', '--build-logs', 'l', '--out', 'o'], true],
+    [['--tag', 'v1.2.0', '--checkout', 'c', '--node-version', '24.11.1', '--build-logs', 'l', '--out', 'o'], true],
+    [['--tag', 'v1.2.0', '--checkout', 'c', '--node-version', '24.11.1', '--electron-builder-cache', 'e', '--build-logs', 'l', '--out', 'o'], false],
+    [['--tag', 'v1.2.0', '--checkout', 'c', '--node-version', '24.11.1', ...legs, '--electron-builder-cache-win', 'ew2', '--build-logs', 'l', '--out', 'o'], false],
+    [['--tag', 'v1.2.0', '--checkout', 'c', '--node-version', '24', ...legs, '--build-logs', 'l', '--out', 'o'], false],
+    [['--tag', 'v1.2.0', '--checkout', 'c', '--node-version', '24.11.1', ...legs, '--out', 'o'], false],
+    [['--tag', '-v1.2.0', '--checkout', 'c', '--node-version', '24.11.1', ...legs, '--build-logs', 'l', '--out', 'o'], false],
+    [['--tag', 'v1.2.0', '--tag', 'v1.2.1', '--checkout', 'c', '--node-version', '24.11.1', ...legs, '--build-logs', 'l', '--out', 'o'], false],
+    [['--tag', 'v1.2.0', '--checkout', 'c', '--node-version', '24.11.1', ...legs, '--build-logs', 'l', '--out', 'o', '--mirror', 'm'], false]
   ])('parses %j as %s', (argv, valid) => {
     const parsed = archiveTool.parseArgs(argv)
     expect(parsed !== null && parsed !== 'help').toBe(valid)
@@ -5642,8 +6086,9 @@ describeTools('archive-toolchain’s command line (T5.12)', () => {
       const r = runArchiveCli(w, archiveArgv(w), standInAnswers(w))
       expect(r.stderr).toEqual([])
       expect(r.status).toBe(0)
-      // 26 with the bundle (T5.12 fix F1; _Was:_ 25).
-      expect(r.stdout.at(-1)).toMatch(/^archive-toolchain: wrote .*toolchain-archive\.json: 26 files recorded, 0 parts missing$/)
+      // 26 with the bundle (T5.12 fix F1; _Was:_ 25); 28 with a cache tar per leg (3 files for the 2 of one cache folder)
+      // and the setup-node log (T5.7 M-4, m-4; _Was:_ 26).
+      expect(r.stdout.at(-1)).toMatch(/^archive-toolchain: wrote .*toolchain-archive\.json: 28 files recorded, 0 parts missing$/)
       const pinned = [electronAt('SHASUMS256.txt'), ...AR_ELECTRON_FILES.map(electronAt), nodeAt('SHASUMS256.txt'), ...AR_NODE_FILES.map(nodeAt), ...Object.values(AR_ENGINES), ...Object.values(AR_NPM)]
       expect(Object.keys(r.served).sort()).toEqual([...pinned].sort())
       for (const url of pinned) expect(readFileSync(join(w.out, ...archivedAt(url).split('/')))).toEqual(w.answers.get(url)!.bytes)

@@ -801,8 +801,11 @@ describe("release.yml's three build legs check the packed app's embedded update 
 
   // Review R-3: a red leg blocks the release only while the release job's if: is the tag test alone (an always() or a
   // !cancelled() beside it would run it after a failed leg), and no workflow-wide default shell sits under the steps.
-  it('the release job runs on a version tag alone, and the workflow sets no default shell', () => {
-    expect({ if: jobs.release!.if, defaults: workflow.defaults }).toEqual({ if: "startsWith(github.ref, 'refs/tags/v')", defaults: undefined })
+  // T5.7 M-3: the tag test is a tag push's, never a dispatch whose ref is a v* tag (_Was:_ "startsWith(github.ref,
+  // 'refs/tags/v')" alone, which a workflow_dispatch of a v* tag passed: a second run of a published release then rewrote
+  // its draft and its assets).
+  it('the release job runs on a version tag push alone, and the workflow sets no default shell', () => {
+    expect({ if: jobs.release!.if, defaults: workflow.defaults }).toEqual({ if: "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')", defaults: undefined })
   })
 
   it('build-win and build-linux name the unpacked app.asar electron-builder leaves in place', () => {
@@ -985,14 +988,21 @@ describe("release.yml's release side: pinned labels, the payload job, the Linux 
   it('the release job waits for the payload job and takes its payload into dist before SHA256SUMS.txt, as hilbertraum-release-payload.json', () => {
     expect([jobs.release?.needs].flat().sort()).toEqual([...LEGS, 'payload'].sort())
     const steps = stepsOf('release')
-    const downloadAt = steps.findIndex((s) => (s.uses ?? '').startsWith('actions/download-artifact@'))
-    // Every artifact of the run, merged into dist (no name, no pattern): the payload job's among them.
-    expect(steps[downloadAt]?.with, 'the release job downloads every artifact of the run into dist').toEqual({ path: 'dist', 'merge-multiple': true })
+    const downloads = steps.filter((s) => (s.uses ?? '').startsWith('actions/download-artifact@'))
+    // Every artifact of the run but the build legs' electron-builder caches, each by its name into dist: the payload
+    // job's among them. T5.7 M-4: the caches are archive-toolchain's inputs, never the draft's, and their folders would
+    // reach dist and SHA256SUMS.txt (_Was:_ one download of every artifact, merged: { path: 'dist', 'merge-multiple': true }).
+    const caches = uploads().filter((u) => String(u.name).startsWith('electron-builder-cache-')).map((u) => String(u.name))
+    expect(caches.sort()).toEqual(['electron-builder-cache-linux', 'electron-builder-cache-mac', 'electron-builder-cache-win'])
+    const wanted = uploads().filter((u) => !caches.includes(String(u.name))).map((u) => String(u.name))
+    expect(downloads.map((s) => s.with).sort((a, b) => String(a?.name).localeCompare(String(b?.name)))).toEqual([...wanted].sort().map((name) => ({ name, path: 'dist' })))
+    expect(wanted).toContain('hilbertraum-release-payload')
+    const lastDownloadAt = downloads.length === 0 ? -1 : steps.indexOf(downloads[downloads.length - 1]!)
     const checkAt = steps.findIndex((s) => codeLines(s).includes(`test -f dist/${PAYLOAD_FILE}`))
     const sumsAt = steps.findIndex((s) => (s.run ?? '').includes('sha256sum * > SHA256SUMS.txt'))
-    expect({ downloaded: downloadAt >= 0, checkedAfterTheDownload: checkAt > downloadAt, beforeTheChecksums: sumsAt > checkAt }).toEqual({
+    expect({ downloaded: lastDownloadAt >= 0, checkedAfterTheDownloads: checkAt > lastDownloadAt, beforeTheChecksums: sumsAt > checkAt }).toEqual({
       downloaded: true,
-      checkedAfterTheDownload: true,
+      checkedAfterTheDownloads: true,
       beforeTheChecksums: true
     })
     expect(uploads().filter((u) => u.job === 'payload')).toEqual([{ job: 'payload', name: 'hilbertraum-release-payload', file: PAYLOAD_FILE }])
@@ -1136,6 +1146,93 @@ describe("release.yml's release side: pinned labels, the payload job, the Linux 
     // The notes: NOTES.md's text, written by a node -e script as single-quoted strings joined with `+`.
     const notes = (stepsOf('release').find((s) => (s.run ?? '').includes('Which file do I need?'))?.run ?? '').replace(/'\s*\+\s*'/g, '')
     for (const text of ['the llama-runtime-*.zip files (one each for Windows, macOS and Linux)', PAYLOAD_FILE, SBOM_FILE]) expect(notes, text).toContain(text)
+  })
+
+  // T5.7 m-2 (T5.5 S-1, carried point 1): a files: line that matches nothing fails the draft step, so no draft lacks an
+  // engine zip, the SBOM or the payload (_Was:_ the action's default: a warning in the log, and the draft made).
+  it('the draft step fails on a files: line that matches no file (T5.7 m-2)', () => {
+    expect(draftStep()?.with?.fail_on_unmatched_files).toBe(true)
+  })
+
+  // T5.7 M-3 (record §9.9: immutable releases are the second lock, T5.6's ritual): the release job runs on a tag push
+  // alone (its if:, the W-3 rows above), and its first step ends a second run of a tag whose release is published, as a
+  // re-run of the tag's run would be, before the draft step can make that release a draft again and replace its assets.
+  // It asks GitHub with the job's own token for "a published release with the specified tag"
+  // (GET /repos/{owner}/{repo}/releases/tags/{tag}): 200 for a published one, pre-releases included, and 404 when the tag
+  // has none, a draft of it included (that endpoint never returns a draft, so the tag's own draft passes). Every answer
+  // but 404, and no answer (curl fails), fails the step: closed.
+  it('the release job’s first step refuses a tag whose release is published, with the job’s token, passing on 404 alone (T5.7 M-3)', () => {
+    const step = stepsOf('release')[0]
+    expect({ name: step?.name, env: step?.env, uses: step?.uses, shell: step?.shell, if: step?.if, 'continue-on-error': step?.['continue-on-error'] }).toEqual({
+      name: 'Refuse a tag whose release is published already (app-update T5.7 M-3)',
+      env: { GH_TOKEN: '${{ github.token }}' },
+      uses: undefined,
+      shell: undefined,
+      if: undefined,
+      'continue-on-error': undefined
+    })
+    expect(codeLines(step)).toEqual([
+      'set -euo pipefail',
+      'if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9A-Za-z.+-]+$ ]]; then echo "::error::the tag $GITHUB_REF_NAME is no release tag v<version>"; exit 1; fi',
+      `status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --header "Authorization: Bearer $GH_TOKEN" --header 'Accept: application/vnd.github+json' "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME")`,
+      'case "$status" in',
+      '404) echo "$GITHUB_REF_NAME has no published release: the draft may be written" ;;',
+      '200) echo "::error::$GITHUB_REF_NAME has a published release: a second run never changes it (app-update T5.7 M-3)"; exit 1 ;;',
+      '*) echo "::error::GitHub answered HTTP $status for the published release of $GITHUB_REF_NAME, not 404 (none): no draft is written"; exit 1 ;;',
+      'esac'
+    ])
+    // The job's token reaches this step and the issues step alone; the step runs before the checkout and the draft.
+    expect(stepsOf('release').filter((s) => JSON.stringify(s.env ?? {}).includes('github.token')).map((s) => s.name)).toEqual([step?.name, 'Append issues resolved since last published release'])
+    expect(stepsOf('release').indexOf(draftStep()!)).toBeGreaterThan(0)
+  })
+
+  // T5.7 M-4 (record §9.9, amended 2026-11-30): each build leg keeps electron-builder's cache in a folder of its own
+  // outside the checkout (no tracked file changes before the leg's last build: W-17, the rows above), made before the
+  // build so that the tar below always exists. A run artifact keeps neither file modes nor links, so after the leg's last
+  // build and its key check the folder is packed into one pax tar (the tar keeps both), and the tar is uploaded as the run
+  // artifact electron-builder-cache-<leg>, which archive-toolchain takes per leg. The pack runs in the runner's temporary
+  // folder with relative names: GNU tar (Git Bash's on the Windows runner) takes an archive name holding a drive colon
+  // for a remote host, and bsdtar (System32's, macOS's) knows no --force-local. 90 days is the longest retention GitHub
+  // gives an artifact of a public repository. (_Was:_ the folder itself uploaded, directly after the key check.)
+  const CACHE_DIR = '${{ runner.temp }}/electron-builder-cache'
+  const MAKE_CACHE = ['mkdir -p "$RUNNER_TEMP/electron-builder-cache"']
+  const packLines = (leg: string): string[] => [
+    'set -euo pipefail',
+    'cd "$RUNNER_TEMP"',
+    `tar --format=pax -cf electron-builder-cache-${leg}.tar -C electron-builder-cache .`,
+    `tar -tf electron-builder-cache-${leg}.tar > /dev/null`,
+    `echo "electron-builder-cache-${leg}.tar: $(wc -c < electron-builder-cache-${leg}.tar | tr -d ' ') bytes"`
+  ]
+  it.each([
+    ['build-win', 'win', 'npm run package:win'],
+    ['build-mac', 'mac', 'npm run package'],
+    ['build-linux', 'linux', 'npm run package']
+  ])('%s makes its electron-builder cache folder before the build, packages with it, packs it into a pax tar directly after its key check and uploads the tar as electron-builder-cache-%s (T5.7 M-4)', (job, leg, packageRun) => {
+    const steps = stepsOf(job)
+    const builds = steps.map((s, i) => (/\bnpm run (?:build|package)\b/.test(s.run ?? '') ? i : -1)).filter((i) => i >= 0)
+    expect(builds.length, `${job} builds`).toBeGreaterThan(0)
+    const made = steps.filter((s) => JSON.stringify(codeLines(s)) === JSON.stringify(MAKE_CACHE))
+    expect(made, `${job} makes the cache folder once`).toHaveLength(1)
+    expect({ shell: made[0]!.shell, if: made[0]!.if, beforeEveryBuild: builds.every((i) => steps.indexOf(made[0]!) < i) }).toEqual({ shell: 'bash', if: undefined, beforeEveryBuild: true })
+    const packaged = steps.filter((s) => s.run === packageRun)
+    expect(packaged, `${job} runs ${packageRun} once`).toHaveLength(1)
+    expect(packaged[0]!.env?.ELECTRON_BUILDER_CACHE).toBe(CACHE_DIR)
+    expect(steps.filter((s) => s.env?.ELECTRON_BUILDER_CACHE !== undefined).map((s) => s.env?.ELECTRON_BUILDER_CACHE)).toEqual([CACHE_DIR])
+    const keyAt = steps.findIndex((s) => (s.run ?? '').includes(KEY_CHECK))
+    expect(keyAt >= 0 && builds.every((i) => i < keyAt), `${job}'s key check follows every build`).toBe(true)
+    const pack = steps[keyAt + 1]
+    expect({ name: pack?.name, shell: pack?.shell, if: pack?.if, 'continue-on-error': pack?.['continue-on-error'], code: codeLines(pack) }).toEqual({
+      name: 'Pack the electron-builder cache (app-update T5.7 M-4)',
+      shell: 'bash',
+      if: undefined,
+      'continue-on-error': undefined,
+      code: packLines(leg)
+    })
+    const upload = steps[keyAt + 2]
+    expect(upload?.uses).toBe(RELEASE_ACTIONS.find((a) => a.startsWith('actions/upload-artifact@')))
+    expect(upload?.with).toEqual({ name: `electron-builder-cache-${leg}`, path: `\${{ runner.temp }}/electron-builder-cache-${leg}.tar`, 'if-no-files-found': 'error', 'retention-days': 90 })
+    expect({ if: upload?.if, 'continue-on-error': upload?.['continue-on-error'] }).toEqual({ if: undefined, 'continue-on-error': undefined })
+    expect(uploads().filter((u) => u.name === `electron-builder-cache-${leg}`).map((u) => u.job), `electron-builder-cache-${leg} is uploaded once, by ${job}`).toEqual([job])
   })
 
   // W-60's rebuild inputs (#1065; T5.12 archives them): the actions release.yml uses, each at its pinned commit. T5.5

@@ -37,7 +37,8 @@
 // 1. the tags, as above; an entry past its support_end is a warning;
 // 2. the draft (`gh release view`): a draft of that tag, every asset uploaded with GitHub's sha256 (every kind, T5.3
 //    review m-4); for `diy`, every published v* tag in the checkout (T5.3 re-check N-1), flagged pre-release, carrying
-//    no envelope and no update file (each holds an envelope), then approved; for `kit` and `fix`, not flagged
+//    no envelope and no update file (each holds an envelope), then approved (CI's payload, which release.yml puts on
+//    every draft, is neither required nor read: there is no envelope to hold it to); for `kit` and `fix`, not flagged
 //    pre-release (G-11 (a): a Kit release still flagged pre-release is never approved), and each asset, byte for byte by
 //    name, the file of the same name in --assets with that size and sha256 (and no other file there);
 // 3. the envelope `hilbertraum-release.dsse.json` (at most 4 MiB): verified (release 1's verifyEnvelope) under the
@@ -47,7 +48,9 @@
 //    an unlisted release, T5.3 review M-2); the sets used are named; with no supported tag (before release 1, or no
 //    published stable release from release 1 on below the release) under the release tag's own keys.json, said in a
 //    line; with --throwaway-keys under that file's set alone (below);
-// 4. the payload: the writer duties (writer-duties.mjs, the published releases' versions for the case-only twin); the
+// 4. the payload: CI's payload on the draft, hilbertraum-release-payload.json (the payload job's, T5.5), is the
+//    envelope's payload byte for byte, so the signer was handed CI's and no other (T5.7 m-3); the writer duties
+//    (writer-duties.mjs, the published releases' versions for the case-only twin); the
 //    24-byte version warning (never a refusal, R9); a warning when `issued` is more than a day after or more than a year
 //    before this computer's clock (the reader's own bounds; T5.3 review m-9); the version is the tag's; every published
 //    v* tag is in the checkout; for `fix` a supported tag of the version's line exists; `min_upgrade_from` is at or below
@@ -169,6 +172,8 @@ export const SUPPORTED_TAG_KEYS = Object.freeze(['tag', 'first_kit_build', 'supp
 export const UPDATE_WALK_WORKFLOW = 'update-walk.yml'
 /** An update file's extension (record §4.2). */
 export const UPDATE_FILE_EXTENSION = '.hrupdate'
+/** CI's payload on every draft (release.yml's payload job; T5.5), which a Kit or fix release's signed payload is (T5.7 m-3). */
+export const PAYLOAD_ASSET = 'hilbertraum-release-payload.json'
 /** The kinds of release. */
 export const KINDS = Object.freeze(['kit', 'fix', 'diy'])
 /** One name-table line of an apply script (record §5.5 "Name tables"): a comment of either shell, the member, its install_as. */
@@ -517,7 +522,16 @@ const isMonth = (text) => typeof text === 'string' && /^[2-9][0-9]{3}-(?:0[1-9]|
 function supportedTags(core, duties, checkout, commit, releaseTag) {
   const bytes = blobAt(checkout, commit, SUPPORTED_TAGS_FILE, SUPPORTED_TAGS_FILE)
   if (bytes === null) refuse(`the release tag ${releaseTag} holds no ${SUPPORTED_TAGS_FILE}`)
-  const fail = (why) => refuse(`${SUPPORTED_TAGS_FILE} at ${releaseTag} ${why}`)
+  return readSupportedTags(core, duties, bytes, releaseTag)
+}
+
+/**
+ * The pure reading of supported-tags.json's `bytes` (the list's form above; T5.7 m-6: exported, so a row reads the
+ * committed file through it on every PR): the entries oldest first, or a CheckRefusal naming the file `at` the tag (or
+ * the place) the bytes come from.
+ */
+export function readSupportedTags(core, duties, bytes, at) {
+  const fail = (why) => refuse(`${SUPPORTED_TAGS_FILE} at ${at} ${why}`)
   // readStrictJson reads an object: the list is read inside one, after the byte-order mark is looked for at its start.
   const bom = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf
   const read = bom ? { ok: false, refusal: { duty: 'byte-order-mark' } } : readStrictJson(Buffer.concat([Buffer.from('{"list":'), bytes, Buffer.from('}')]))
@@ -1023,7 +1037,13 @@ async function checkPre(core, duties, options, io) {
   const payloadBytes = verifiedUnderEach(core, envelope, sets, `the draft's ${envelopeName}`)
   io.print(`${TOOL}: the envelope verifies under ${sets.map((s) => `${s.name} (${plural(s.keys.length, 'key')})`).join(', ')}`)
 
-  // 4. The payload.
+  // 4. The payload: first CI's on the draft, byte for byte (T5.7 m-3).
+  const ciPayload = local.get(PAYLOAD_ASSET)
+  if (ciPayload === undefined) refuse(`the draft carries no ${PAYLOAD_ASSET}, CI's payload, which release.yml's payload job puts on every draft: a Kit or fix release's signed payload is held to CI's (record §9.3 step 4)`)
+  if (ciPayload.size !== payloadBytes.length || !readFileSync(ciPayload.path).equals(payloadBytes)) {
+    refuse(`the draft's ${PAYLOAD_ASSET} is not the envelope's payload byte for byte: the release was signed over another payload than CI's (the signer's --payload is the draft's ${PAYLOAD_ASSET}, record §9.3 step 2)`)
+  }
+  io.print(`${TOOL}: the draft's ${PAYLOAD_ASSET} (CI's payload) is the envelope's payload byte for byte`)
   const otherVersions = facts.published.map((r) => r.version).filter((v) => v !== null)
   const duty = duties.payloadDuties(payloadBytes, { otherVersions })
   if (duty !== null) refuse(`the envelope's payload breaks a writer duty: ${duty.duty}: ${duty.message}`)
@@ -1268,7 +1288,8 @@ export const HELP = `check-draft: the pre- and post-publish check of a GitHub re
 
 pre    before the publish click: the checkout's tags against GitHub's, the draft, its assets (--assets: a folder
        holding every asset of the draft, the envelope and the update files included), the envelope under every key
-       set a Kit may embed, the payload and its kind, the floors, the engine fields, the stand-in snapshot over every
+       set a Kit may embed, CI's payload on the draft (kit and fix: the envelope's payload byte for byte), the
+       payload and its kind, the floors, the engine fields, the stand-in snapshot over every
        update file, the RFC 3161 timestamps, the update walk, the link block and the make_latest decision.
 post   after every publish, a DIY one included: the checkout's tags against GitHub's, every published asset against
        the folder the pre-publish check approved (--assets, kit and fix), the Latest pointer, what

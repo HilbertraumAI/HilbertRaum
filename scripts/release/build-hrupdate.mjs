@@ -8,6 +8,8 @@
 //   node scripts/release/build-hrupdate.mjs --envelope <the signed hilbertraum-release.dsse.json> --artifacts <folder of
 //     the three apps> --checkout <the release commit's checkout> --apply <folder of apply.cmd and apply.sh> --out-dir
 //     <folder for the update files> [--mirror-only]
+//   node scripts/release/build-hrupdate.mjs --key-proof --envelope <the envelope sign-release --key-proof wrote>
+//     --checkout <the candidate's checkout> --out-dir <folder for the proof file>
 //
 // What it writes (record §9.4, the owner's names): HilbertRaum_Update_<version>.hrupdate with every member, and one file
 // per single system, HilbertRaum_Update_<version>_windows.hrupdate, …_mac.hrupdate and …_linux.hrupdate, each keeping whole
@@ -57,7 +59,22 @@
 // refused; check-draft is the authority, record §9.3 step 4); that the files are the ones the owner smoke-tested (the
 // signer's rebuild compares them with the payload it signs); the name tables of the apply scripts (check-draft); the
 // reader's data pass (check-draft's stand-in stages every member of every update file on the draft). It writes nothing
-// but the update files.
+// but the update files. An envelope whose payload's version is a key proof's (its A-Z fold starts 0.0.0-keyproof) is
+// refused here: a key proof is packed with --key-proof alone.
+//
+// The key-proof mode (--key-proof; record §2.8 "The packer", T5.7 M-1): it packs the envelope sign-release --key-proof
+// writes, for the owner's key proof on the release candidate, and nothing else. The envelope's payload must be the key
+// proof's payload sign-release writes (its keyProofPayload: release 1's fixed values, a version KEY_PROOF_VERSION matches,
+// 0.0.0-keyproof.<n>, no member), byte for byte; a release's envelope is refused. It writes one file,
+// HilbertRaum_Update_<that version>.hrupdate (record §9.4's rule; its version marks it, and no release has such a
+// version), holding member 0 alone and the end blocks, into --out-dir as above, and reads it back: (1) release 1's reader
+// (readUpdateFile) on each system release 1 knows, under the checkout's keys.json, running the candidate's version (the
+// checkout's apps/desktop/package.json, held to the version duty) on sign-release's key-proof host (keyProofInputs): each
+// must answer UPD-SAME-OR-OLDER, which the reader gives only after the signature verified; "checked" (the file would
+// install) or any other answer, an unknown signer included, removes the file and ends the run with exit 1; (2) member 0
+// and the end against the form of P6's goldens, as in the release mode. It checks no clean tree or tag of the checkout
+// (the signer did, at the signing) and prints that the file is never uploaded or published (record §2.8). What it does
+// not check: that the candidate binary answers so (the owner's step on each sold system's draft asset, record §2.8).
 //
 // The trust core is loaded through trust-core.mjs (Node 22.18 or later, type stripping; one line otherwise). Node may
 // print a MODULE_TYPELESS_PACKAGE_JSON warning when it loads the modules: harmless; `node --no-warnings` silences it.
@@ -73,9 +90,18 @@ import { KEYS_JSON, loadTrustCore, readKeysJsonFile, TrustCoreError } from './tr
 import { makeWriterDuties, readStrictJson } from './writer-duties.mjs'
 import { APP_MEMBER_NAMES, groupsForSystems, POSIX_GROUP, START_MEMBERS, SYSTEMS } from './make-payload.mjs'
 import { UPDATE_FILE_EXTENSION } from './check-draft.mjs'
+import { KEY_PROOF_VERSION, keyProofInputs, keyProofPayload } from './sign-release.mjs'
 
 const TOOL = 'build-hrupdate'
-const USAGE = `${TOOL}: usage: node scripts/release/build-hrupdate.mjs --envelope <the signed hilbertraum-release.dsse.json> --artifacts <folder of the three apps> --checkout <the release commit's checkout> --apply <folder of apply.cmd and apply.sh> --out-dir <folder for the update files> [--mirror-only]`
+const USAGE = [
+  `${TOOL}: usage: node scripts/release/build-hrupdate.mjs --envelope <the signed hilbertraum-release.dsse.json> --artifacts <folder of the three apps> --checkout <the release commit's checkout> --apply <folder of apply.cmd and apply.sh> --out-dir <folder for the update files> [--mirror-only]`,
+  `${TOOL}: usage: node scripts/release/build-hrupdate.mjs --key-proof --envelope <the envelope sign-release --key-proof wrote> --checkout <the candidate's checkout> --out-dir <folder for the proof file>`
+].join('\n')
+
+/** What a key proof's version starts with after the A-Z fold (record §2.8): the release mode refuses such an envelope. */
+const KEY_PROOF_STEM = '0.0.0-keyproof'
+/** The answer release 1's reader must give a key proof after the signature verified (record §2.8). */
+const SAME_OR_OLDER = 'UPD-SAME-OR-OLDER'
 
 /** The start of every update file's name (record §9.4): an underscore where the `HilbertRaum-*` prefix has its `-`. */
 export const UPDATE_FILE_STEM = 'HilbertRaum_Update_'
@@ -427,6 +453,55 @@ function goldenForm(root, envelopeName) {
   return { template, paths: goldens.map((g) => g.path) }
 }
 
+/**
+ * The out folder: an existing folder that holds none of `files`' names (never written over). The line of a file that
+ * appears there before this run opens it.
+ */
+function checkOutFolder(out, files) {
+  let outStats
+  try {
+    outStats = lstatSync(out)
+  } catch (err) {
+    refuse(`the out folder ${out} cannot be read (${codeOf(err)})`)
+  }
+  if (!outStats.isDirectory()) refuse(`the out folder ${out} is no folder`)
+  const existsLine = (file) => `the out folder ${out} holds ${file.name} already: the builder never writes over a file`
+  for (const file of files) {
+    let present = true
+    try {
+      lstatSync(file.path)
+    } catch (err) {
+      if (err?.code !== 'ENOENT') refuse(`the out folder's ${file.path} cannot be read (${codeOf(err)})`)
+      present = false
+    }
+    if (present) refuse(existsLine(file))
+  }
+  return existsLine
+}
+
+/** A text for a line: as it is when it is printable ASCII, else as JSON (no character of a payload acts on the terminal). */
+const shown = (text) => (typeof text === 'string' && /^[\x20-\x7e]*$/.test(text) ? text : JSON.stringify(text))
+
+/** The candidate's version (record §2.8): the checkout's apps/desktop/package.json `version`, held to the version duty. */
+function candidateVersion(duties, root) {
+  const path = join(root, 'apps', 'desktop', 'package.json')
+  let bytes
+  try {
+    const stats = lstatSync(path)
+    if (!stats.isFile() || stats.size > 1_048_576) refuse(`the candidate's app package file ${path} is no regular file of at most 1048576 bytes`)
+    bytes = readFileSync(path)
+  } catch (err) {
+    if (err instanceof BuildRefusal) throw err
+    refuse(`the candidate's app package file ${path} cannot be read (${codeOf(err)})`)
+  }
+  const read = readStrictJson(bytes)
+  if (!read.ok) refuse(`the candidate's app package file ${path} is no JSON object of the writer form (${read.refusal.duty})`)
+  const version = Object.hasOwn(read.value, 'version') ? read.value.version : undefined
+  const duty = duties.versionDuty(version)
+  if (duty !== null) refuse(`the candidate's version: ${duty.duty}: ${duty.message}`)
+  return version
+}
+
 /** The checkout's keys.json (record §2.7 "Path"), read as the release tools read one: the keys the read-back verifies member 0 under. */
 function readBackKeys(core, root) {
   const file = join(root, ...KEYS_JSON.split('/'))
@@ -495,6 +570,11 @@ async function readBack(core, file, envelopeName, envelope, keys, inputs, form) 
       await read.file.close()
     }
   }
+  formReadBack(file, envelopeName, envelope, form)
+}
+
+/** The written file member by member against the goldens' form (Δ-81 R7): each header, its member's bytes, the padding, the end. */
+function formReadBack(file, envelopeName, envelope, form) {
   const sequence = [{ name: envelopeName, size: envelope.length, sha256: sha256Of(envelope) }, ...file.members.map((m) => ({ name: m.entry.name, size: m.entry.size, sha256: m.entry.sha256.toLowerCase() }))]
   const fd = openSync(file.path, 'r')
   try {
@@ -532,9 +612,15 @@ export async function buildUpdateFiles({ envelope, artifacts, checkout, apply, o
   const out = resolve(outDir)
   const envelopePath = resolve(envelope)
 
-  // 1. Member 0 and the payload it carries, decoded (not verified) and held to the writer duties.
+  // 1. Member 0 and the payload it carries, decoded (not verified), never a key proof's (T5.7 M-1), and held to the writer
+  // duties.
   const envelopeBytes = readEnvelope(envelopePath, ENVELOPE_MAX_BYTES)
   const payloadBytes = payloadOf(envelopeBytes, envelopePath, RELEASE_PAYLOAD_TYPE)
+  const asRead = readStrictJson(payloadBytes)
+  const readVersion = asRead.ok && Object.hasOwn(asRead.value, 'version') ? asRead.value.version : undefined
+  if (typeof readVersion === 'string' && core.memberName.foldMemberName(readVersion).startsWith(KEY_PROOF_STEM)) {
+    refuse(`the envelope's payload is the version ${shown(readVersion)}, a key proof's (record §2.8): a key proof is packed with --key-proof, never as a release`)
+  }
   const duty = duties.payloadDuties(payloadBytes)
   if (duty !== null) refuse(`the envelope's payload breaks a writer duty (${duty.duty}: ${duty.message})`)
   const payload = JSON.parse(payloadBytes.toString('utf8'))
@@ -576,24 +662,7 @@ export async function buildUpdateFiles({ envelope, artifacts, checkout, apply, o
   }
 
   // 4. The out folder: an existing folder that holds none of the four names.
-  let outStats
-  try {
-    outStats = lstatSync(out)
-  } catch (err) {
-    refuse(`the out folder ${out} cannot be read (${codeOf(err)})`)
-  }
-  if (!outStats.isDirectory()) refuse(`the out folder ${out} is no folder`)
-  const existsLine = (file) => `the out folder ${out} holds ${file.name} already: the builder never writes over a file`
-  for (const file of files) {
-    let present = true
-    try {
-      lstatSync(file.path)
-    } catch (err) {
-      if (err?.code !== 'ENOENT') refuse(`the out folder's ${file.path} cannot be read (${codeOf(err)})`)
-      present = false
-    }
-    if (present) refuse(existsLine(file))
-  }
+  const existsLine = checkOutFolder(out, files)
 
   // 5. What the read-back compares with, read before anything is written: P6's goldens and the checkout's keys.json.
   const form = goldenForm(root, ENVELOPE_MEMBER_NAME)
@@ -625,16 +694,82 @@ export async function buildUpdateFiles({ envelope, artifacts, checkout, apply, o
   return { files: files.map((f) => ({ name: f.name, path: f.path, size: f.size, sha256: f.sha256, systems: [...f.systems], members: f.members.map((m) => m.entry.name) })) }
 }
 
+/**
+ * The key-proof mode (see the header; record §2.8 "The packer", T5.7 M-1): writes the key proof's one file into `outDir`
+ * and reads it back, printing its lines through `io.print`. `{ name, path, size, sha256, candidate }`. Throws BuildRefusal
+ * (as buildUpdateFiles does) or TrustCoreError.
+ */
+export async function buildKeyProofFile({ envelope, checkout, outDir }, io) {
+  const core = await loadTrustCore(TOOL)
+  const duties = makeWriterDuties(core)
+  const { ENVELOPE_MEMBER_NAME } = core.memberName
+  const { ENVELOPE_MAX_BYTES, RELEASE_PAYLOAD_TYPE } = core.envelope
+  const root = resolve(checkout)
+  const out = resolve(outDir)
+  const envelopePath = resolve(envelope)
+
+  // 1. Member 0: a key proof's version, and the payload sign-release --key-proof writes for it, byte for byte.
+  const envelopeBytes = readEnvelope(envelopePath, ENVELOPE_MAX_BYTES)
+  const payloadBytes = payloadOf(envelopeBytes, envelopePath, RELEASE_PAYLOAD_TYPE)
+  const read = readStrictJson(payloadBytes)
+  if (!read.ok) refuse(`the envelope's payload is no JSON object of the writer form (${read.refusal.duty})`)
+  const version = Object.hasOwn(read.value, 'version') ? read.value.version : undefined
+  if (typeof version !== 'string' || !KEY_PROOF_VERSION.test(version)) {
+    refuse(`the envelope's payload is the version ${shown(version)}, no key proof's (0.0.0-keyproof.<n>, n a number of 1 to 9 digits without a leading zero): a release is packed without --key-proof`)
+  }
+  if (!payloadBytes.equals(keyProofPayload(core, version))) refuse(`the envelope's payload is not the key proof's payload sign-release --key-proof writes (record §2.8: release 1's fixed values, the version ${version}, no member)`)
+
+  // 2. The candidate the read-back runs, the file, the out folder; then what the read-back compares with, read before
+  // anything is written: P6's goldens and the checkout's keys.json.
+  const candidate = candidateVersion(duties, root)
+  const name = updateFileName(version, '')
+  const file = { name, path: join(out, name), systems: SYSTEMS, members: [], listed: [], size: BLOCK + padded(envelopeBytes.length) + END_BYTES, sha256: null }
+  const existsLine = checkOutFolder(out, [file])
+  const form = goldenForm(root, ENVELOPE_MEMBER_NAME)
+  const keys = readBackKeys(core, root)
+
+  // 3. Write, then read back: release 1's reader answers "same or older" on every system, then the goldens' form; a
+  // failure removes the file.
+  const inputs = keyProofInputs(core, candidate)
+  const written = []
+  try {
+    writeUpdateFile(file, ENVELOPE_MEMBER_NAME, envelopeBytes, written, existsLine)
+    for (const input of inputs) {
+      const answer = await core.bundle.readUpdateFile(file.path, { keys, input, fs: UPDATE_FS, cancelled: () => false })
+      if (answer.kind === 'checked') await answer.file.close()
+      const code = answer.kind === 'refused' ? answer.refusal.code : answer.kind
+      if (code !== SAME_OR_OLDER) refuse(`release 1's reader (updates/bundle.ts) answers ${name} on ${input.os} running the candidate ${candidate} with ${code}, not ${SAME_OR_OLDER}, in the read-back`)
+    }
+    formReadBack(file, ENVELOPE_MEMBER_NAME, envelopeBytes, form)
+  } catch (err) {
+    const left = removeFiles(written)
+    throw new BuildRefusal(err instanceof BuildRefusal ? err.message : `failed (${codeOf(err)})`, left)
+  }
+
+  // 4. The lines.
+  io.print(`${TOOL}: KEY PROOF: the envelope ${envelopePath}: ${envelopeBytes.length} bytes, sha256 ${sha256Of(envelopeBytes)}: the key proof ${version}, member 0 alone (no member: record §2.8)`)
+  io.print(`${TOOL}: wrote ${file.path}: member 0 alone and the end blocks, ${file.size} bytes, sha256 ${file.sha256}`)
+  io.print(`${TOOL}: read back: release 1's reader (updates/bundle.ts) verifies member 0 under the checkout's keys.json (${keys.length} ${keys.length === 1 ? 'key' : 'keys'}) and answers ${SAME_OR_OLDER} on ${inputs.map((i) => i.os).join(', ')} running the candidate ${candidate}, never "checked"; the file is of the form of P6's goldens`)
+  io.print(`${TOOL}: wrote 1 key-proof file into ${out}: never upload or publish it (record §2.8)`)
+  return { name, path: file.path, size: file.size, sha256: file.sha256, candidate }
+}
+
 // ---- the command line
 
-/** The options, or null for a usage error: each valued flag exactly once with a value, `--mirror-only` at most once. */
+/**
+ * The options, or null for a usage error: each valued flag exactly once with a value, `--mirror-only` and `--key-proof`
+ * at most once. The release mode takes all five valued flags; the key-proof mode (T5.7 M-1) `--envelope`, `--checkout`
+ * and `--out-dir` alone.
+ */
 function parseArgs(argv) {
   const valued = { '--envelope': 'envelope', '--artifacts': 'artifacts', '--checkout': 'checkout', '--apply': 'apply', '--out-dir': 'outDir' }
+  const flags = { '--mirror-only': 'mirrorOnly', '--key-proof': 'keyProof' }
   const args = {}
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--mirror-only') {
-      if (Object.hasOwn(args, 'mirrorOnly')) return null
-      args.mirrorOnly = true
+    const flag = flags[argv[i]]
+    if (flag !== undefined) {
+      if (Object.hasOwn(args, flag)) return null
+      args[flag] = true
       continue
     }
     const key = valued[argv[i]]
@@ -643,7 +778,9 @@ function parseArgs(argv) {
     args[key] = value
     i++
   }
-  return Object.values(valued).every((key) => Object.hasOwn(args, key)) ? args : null
+  const required = args.keyProof === true ? ['keyProof', 'envelope', 'checkout', 'outDir'] : [...Object.values(valued)]
+  const allowed = args.keyProof === true ? required : [...required, 'mirrorOnly']
+  return required.every((key) => Object.hasOwn(args, key)) && Object.keys(args).every((key) => allowed.includes(key)) ? args : null
 }
 
 async function main(argv) {
@@ -653,7 +790,9 @@ async function main(argv) {
     return 2
   }
   try {
-    await buildUpdateFiles(args, { print: (line) => console.log(line) })
+    const io = { print: (line) => console.log(line) }
+    if (args.keyProof === true) await buildKeyProofFile(args, io)
+    else await buildUpdateFiles(args, io)
     return 0
   } catch (err) {
     if (err instanceof TrustCoreError) console.error(err.message)

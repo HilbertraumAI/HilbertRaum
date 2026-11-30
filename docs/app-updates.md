@@ -505,6 +505,14 @@ the security review's M-1)._
   every weak key. The step stays as a belt.
 - Before any of this, a CI row refuses a committed `keys.json` that holds one of RFC 8032's test keys
   or a key a committed vector names (§2.7, "Test keys").
+- **The packer** (T5.7 M-1, the orchestrator's ruling, 2026-11-29): `build-hrupdate.mjs` in a key-proof
+  mode takes the envelope `sign-release --key-proof` writes (version `0.0.0-keyproof.<n>`, `files: []`,
+  no `issued`, no engine fields) and writes one file, `HilbertRaum_Update_0.0.0-keyproof.<n>.hrupdate`
+  (§9.4's rule; its version marks it, and no release has such a version), holding member 0 alone and
+  the end blocks. Its read-back expects P6's reader to verify the signature and then answer "same or
+  older", never "checked". The mode refuses a release envelope, and the normal mode refuses a key-proof
+  one. _Was:_ nothing packed it (`sign-release.mjs` named T5.4's builder, which refused the envelope at
+  its first writer duty).
 
 ### 2.9 The fork rule
 
@@ -4335,6 +4343,10 @@ multi-system Kit the whole drive stays there.
   a Mac or Linux app it did not carry (§5). The import's free-space check counts the whole file.
 - Update files stay under GitHub's 2 GiB per-asset limit, with a warning at 1.9 GiB; a larger one is
   hosted on the project's mirror. Today's full update file is about 0.5 GB, without engines.
+- **A mirror-only file is checked by no tool after it is built** (T5.7 m-1): `check-draft` reads the
+  draft's assets only, and the mirror check walks GitHub's list. When the first file nears 1.9 GiB,
+  `check-draft` takes a folder of mirror-only files: before the publish its stand-in reader reads them,
+  after it the mirror's copy must have the local file's sha256 (a follow-up issue).
 
 ### 9.5 The sell gate (W-33)
 
@@ -4646,11 +4658,20 @@ the owner acts.
   of the lockfile (by their `integrity`), the three Electron zips of the locked version (by the
   `checksums.json` inside the lockfile's own `electron` package and by Electron's `SHASUMS256.txt`, which
   must agree), the Node installers of the version the release run used (by nodejs.org's
-  `SHASUMS256.txt`; the owner names the version from the run's log, since `release.yml` asks for "24"),
-  the engine archives (by `runtime-sources.yaml`'s sha256); it copies, with their hashes, what no pin
-  covers from folders the owner names (the electron-builder cache of a packaging run at the tag, the
-  release run's logs, from which it records the runner image versions, and the walk's test-key build
-  once P11a has one); it writes a git bundle of the tag (the history up to the tag, so a clone with a
+  `SHASUMS256.txt`; the owner names the version from the run's log, since `release.yml` asks for "24",
+  and the tool names it missing unless a given log shows that exact `x.y.z`; T5.7 m-4), the engine
+  archives (by `runtime-sources.yaml`'s sha256); it copies, with their hashes, what no pin covers from
+  the files and folders the owner names (the electron-builder cache of **each** build leg of the release run: after its
+  last build each leg packs its cache folder into `electron-builder-cache-<win|mac|linux>.tar`, in pax
+  form so that file modes and links survive, which a run artifact keeps neither of, and uploads it as a
+  run artifact of that name, kept 90 days, so the archive step runs within 90 days of the release run;
+  the tool copies each leg's tar as one file, refuses a file of another name for a leg, and names a leg
+  not given missing, T5.7 M-4; the release run's logs, from which it records each job's runner image
+  and its version, read from the "Set up job" block's `Runner Image` group in the form GitHub writes
+  it, T5.7 M-2; and the walk's test-key build once P11a has one; every copied file's path can be
+  restored on Windows and exFAT: each segment 1 to 255 bytes of UTF-8, no control character, none of
+  `< > : " / \ | ? *`, no trailing dot or space, no Windows device name, and no two siblings equal
+  after the A–Z fold, T5.7 m-5); it writes a git bundle of the tag (the history up to the tag, so a clone with a
   clean tree, R10, can be made from the archive alone; it is kept only when git fetches it whole into an
   empty repository, so a shallow checkout is refused); it records the action refs `release.yml` pins;
   it writes `toolchain-archive.json`, one entry per file (size, sha256, source, the pin it matched or
@@ -4660,7 +4681,11 @@ the owner acts.
   nodejs.org's `SHASUMS256.txt` is fetched from the host of the files it lists, so it proves the Node
   download against that host only; the electron-builder cache and the logs have no pin; the npm that
   `package.json`'s `packageManager` names (installed by `release.yml`'s SBOM step) is pinned by version
-  only, so the archive names it missing (a follow-up issue pins it by hash).
+  only, so the archive names it missing (a follow-up issue pins it by hash); the code of the actions
+  `release.yml` pins is not archived (their refs are recorded); the voice engines' build inputs are
+  their source archive on `engines-1` and its mirror, while the container image `voice-engines.yml` pins
+  by digest and that workflow's action code are not archived (the engine archives themselves are, by
+  their pins; T5.7 m-8).
 - A withdrawal playbook for a bad release (a valid signature never expires): untick Latest, retitle the
   release "WITHDRAWN: use vX", publish a fix with a higher version, send the advisory and the buyer
   email; dry-run once before release 1.

@@ -73,7 +73,8 @@
 // refused as ambiguous; T5.2 re-check N-3), prints that tag before the confirmation and reads its keys.json from git as
 // step 5 does (ruling F1), reads the candidate's version from its clean checkout, and signs only when release 1's
 // checkPayload answers the proof with UPD-SAME-OR-OLDER on every system running the candidate's version (which a Kit
-// reaches only after the signature verified). build-hrupdate.mjs (T5.4) packs it.
+// reaches only after the signature verified). build-hrupdate.mjs --key-proof (T5.4; T5.7 M-1) packs it: one file of
+// member 0 alone, read back through release 1's reader, which must answer the same.
 //
 // What it does not check: that the files given are the ones the owner smoke-tested (it signs the hashes of the files in
 // the folders it is given, as read once by the rebuild: pass the very files you tested); that the release tag is the one
@@ -120,6 +121,25 @@ const USAGE = [
 
 /** A key proof's version (record §2.8): 0.0.0-keyproof.<n>, n a SemVer numeric identifier of 1 to 9 digits. */
 export const KEY_PROOF_VERSION = /^0\.0\.0-keyproof\.(?:0|[1-9][0-9]{0,8})$/
+
+/**
+ * A key proof's payload (record §2.8), the one form this tool signs and build-hrupdate.mjs --key-proof packs (T5.7 M-1):
+ * release 1's fixed values, the version, no member (`files: []`); no `issued`, no engine field (no release payload).
+ */
+export function keyProofPayload(core, version) {
+  const { PAYLOAD_FORMAT, PAYLOAD_PRODUCT, RELEASE_KIND, STABLE_CHANNEL } = core.payload
+  return Buffer.from(JSON.stringify({ format: PAYLOAD_FORMAT, product: PAYLOAD_PRODUCT, kind: RELEASE_KIND, channel: STABLE_CHANNEL, version, files: [] }), 'utf8')
+}
+
+/**
+ * The host a key proof is checked on (record §2.8), one input per system release 1 knows, running the candidate: no drive
+ * version, no root app, no clock (the proof has no `issued`), and no OS value a floor could hold (the proof names none).
+ * The signer's checkPayload and build-hrupdate.mjs --key-proof's read-back both run on these (T5.7 M-1).
+ */
+export function keyProofInputs(core, candidate) {
+  const common = { runningVersion: core.version.parseSemver(candidate), driveAppVersion: null, rootApps: [], maxVersion: null, now: 0, uiLanguage: 'en' }
+  return SYSTEMS.map((os) => (os === 'linux' ? { ...common, os, osVersion: null, glibc: null } : { ...common, os, osVersion: '0', glibc: null }))
+}
 
 /** The PEM label of an encrypted PKCS#8 key (RFC 5958, RFC 7468 §11). */
 const PEM_LABEL = 'ENCRYPTED PRIVATE KEY'
@@ -611,12 +631,10 @@ function readerAccepts(core, duties, verified, payload, runningVersions) {
 
 /** The key proof's answer on every system running the candidate: UPD-SAME-OR-OLDER, else refused. */
 function readerAnswersSameOrOlder(core, verified, candidate) {
-  const common = { runningVersion: core.version.parseSemver(candidate), driveAppVersion: null, rootApps: [], maxVersion: null, now: 0, uiLanguage: 'en' }
-  for (const os of SYSTEMS) {
-    const input = os === 'linux' ? { ...common, os, osVersion: null, glibc: null } : { ...common, os, osVersion: '0', glibc: null }
+  for (const input of keyProofInputs(core, candidate)) {
     const checked = core.payload.checkPayload(verified, input)
     const code = checked.accepted ? 'accepted' : checked.refusal.code
-    if (code !== 'UPD-SAME-OR-OLDER') refuse(`release 1's reader answers the key proof on ${os} running the candidate ${candidate} with ${code}, not UPD-SAME-OR-OLDER: a key proof's version is below the candidate's`)
+    if (code !== 'UPD-SAME-OR-OLDER') refuse(`release 1's reader answers the key proof on ${input.os} running the candidate ${candidate} with ${code}, not UPD-SAME-OR-OLDER: a key proof's version is below the candidate's`)
   }
 }
 
@@ -758,8 +776,7 @@ async function prepareKeyProof(core, duties, options, checkout, io) {
   const candidate = own(app.value, 'version')
   const candidateDuty = duties.versionDuty(candidate)
   if (candidateDuty !== null) refuse(`the candidate's version: ${candidateDuty.duty}: ${candidateDuty.message}`)
-  const { PAYLOAD_FORMAT, PAYLOAD_PRODUCT, RELEASE_KIND, STABLE_CHANNEL } = core.payload
-  const bytes = Buffer.from(JSON.stringify({ format: PAYLOAD_FORMAT, product: PAYLOAD_PRODUCT, kind: RELEASE_KIND, channel: STABLE_CHANNEL, version, files: [] }), 'utf8')
+  const bytes = keyProofPayload(core, version)
   // The duties a key proof keeps (no release payload: no `issued`, no engine fields).
   const proofDuty = duties.fixedValuesDuty(JSON.parse(bytes.toString('utf8'))) ?? duties.versionDuty(version) ?? duties.filesDuty([])
   if (proofDuty !== null) refuse(`the key proof's payload breaks a writer duty: ${proofDuty.duty}: ${proofDuty.message}`)

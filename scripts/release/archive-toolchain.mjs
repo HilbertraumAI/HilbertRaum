@@ -5,8 +5,9 @@
 // tag with a clean tree, and stores the folder it writes in the release's two homes (the offline copy and the mirror):
 //
 //   node scripts/release/archive-toolchain.mjs --tag <the Kit tag> --checkout <a git checkout of it, HEAD at the tag,
-//     a clean tree> --node-version <x.y.z> --electron-builder-cache <folder> --build-logs <folder> [--walk-build <folder>]
-//     --out <a new folder>
+//     a clean tree> --node-version <x.y.z> [--electron-builder-cache-win <electron-builder-cache-win.tar>]
+//     [--electron-builder-cache-mac <electron-builder-cache-mac.tar>] [--electron-builder-cache-linux
+//     <electron-builder-cache-linux.tar>] --build-logs <folder> [--walk-build <folder>] --out <a new folder>
 //
 // What it downloads, each only by a hash the checkout pins (read from git at the tag's commit, never the working tree),
 // each kept only when it matches that hash:
@@ -19,7 +20,9 @@
 //   the zips; the two lists must agree (ruling Q6);
 // - the Node files of --node-version (the version the release run's log names: release.yml asks for a major only, so
 //   the run takes the newest of it; T5.5 S-2), checked against nodejs.org's SHASUMS256.txt beside them: the Windows
-//   zip and installer, the macOS arm64 archive and installer, the Linux x64 archive;
+//   zip and installer, the macOS arm64 archive and installer, the Linux x64 archive. The version is named missing unless
+//   a file of --build-logs shows that exact x.y.z, a number no longer one holds (setup-node prints the version it
+//   installs, `node: v<x.y.z>`; T5.7 m-4); the files are downloaded for the version given either way;
 // - every file model-manifests/runtime-sources.yaml pins with a sha256 (read by the app's validator, F-24): each engine
 //   family's builds, the kiwix corresponding-source tarballs and the OCR data.
 // Each goes to downloads/<host>/<the address's path> (the address's own layout, so a rebuild can serve the folder as a
@@ -31,18 +34,32 @@
 // connected). A shallow clone is refused there: git bundles it without its missing history, and `git bundle verify`
 // alone takes such a bundle. `git clone --branch <tag> <the bundle> <folder>` then gives the tag's tree, clean.
 //
-// What it copies, with their hashes (no pin covers them: "no pin: copied"): the folders the owner names: the
-// electron-builder cache of a packaging run at the tag (--electron-builder-cache, into electron-builder-cache/), the
-// release run's logs (--build-logs, into build-logs/; the runner image versions are read from their "Runner Image"
-// blocks) and the walk's test-key build (--walk-build, into walk-build/; optional until P11a builds it). A link inside a
-// folder is refused (copy what it points to into the folder first).
+// What it copies, with their hashes (no pin covers them: "no pin: copied"): what the owner names: the electron-builder
+// cache of each build leg of the release run (--electron-builder-cache-win, -mac and -linux, each a regular file named
+// exactly electron-builder-cache-<leg>.tar, the file of the run artifact electron-builder-cache-<leg>: each leg of
+// release.yml packs its cache folder into it, in pax form, after its last build, since each leg's packaging fetches its
+// own system's tools and a run artifact keeps neither file modes nor links; copied whole into electron-builder-cache/,
+// its inside not read; T5.7 M-4), the release run's logs (--build-logs, a folder, into build-logs/) and the walk's
+// test-key build (--walk-build, a folder, into walk-build/; optional until P11a builds it). A link inside a folder is
+// refused (copy what it points to into the folder first). Every name in a copied folder must be one Windows and exFAT
+// restore (T5.7 m-5): each 1 to 255 bytes of UTF-8, no control character, none of < > : " / \ | ? *, no trailing dot or
+// space, no Windows device name alone or before a dot (spaces before the dot included, as writer-duties.mjs's
+// install_as rule has them), and no two names of one folder equal after the A-Z fold; else the run is refused by flag
+// and relative path, before any request. The downloads keep their own rule (isArchiveName).
+//
+// The runner images (T5.7 M-2) are read from the logs in the forms GitHub writes them: a job's raw log (`<timestamp>
+// <text>` lines) and `gh run view --log`'s (`<job>\t<step>\t<timestamp> <text>`), a byte-order mark at a log's start (in
+// gh's form after the first line's job and step). Each "##[group]Runner Image" line of the "Set up job" block (that text
+// exactly: never "Runner Image Provisioner", whose group holds a Version line of its own) opens a group whose `Image:` and
+// `Version:` lines, of the same job and step, are read up to its "##[endgroup]"; a group without both, or without its end
+// (a log cut short), names none.
 //
 // What it records: the action refs release.yml pins at the tag (`uses:` lines, each with its comment), the runner image
 // versions, and every part missing by name: the walk build when not given, a lockfile entry without an address or an
 // integrity, a runtime-sources.yaml pin without a sha256 (a placeholder), the npm package.json's packageManager names
-// by version only (release.yml's SBOM step installs it; no hash pins it), the runner image versions when no log names
-// them. All into toolchain-archive.json (one entry per file kept: path, size, sha256, source, the pin it matched or "no
-// pin: copied"), written last.
+// by version only (release.yml's SBOM step installs it; no hash pins it), a build leg's electron-builder cache not given,
+// the runner image versions when no log names them, the Node version when no log shows it. All into toolchain-archive.json (one entry per file kept: path, size, sha256, source, the pin it matched
+// or "no pin: copied"), written last.
 //
 // Any refusal (a hash mismatch, an answer other than HTTP 200, an answer longer than its cap, a file that cannot be
 // written) removes everything this run wrote, the out folder included: nothing is left behind. The checks that need no
@@ -65,7 +82,7 @@ import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { closeSync, copyFileSync, constants, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmdirSync, rmSync, unlinkSync, writeFileSync, writeSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
 import { loadRuntimeSourcesReader, TrustCoreError } from './trust-core.mjs'
@@ -90,6 +107,20 @@ export const nodeBase = (version) => `https://nodejs.org/dist/v${version}/`
 export const HASH_LIST = 'SHASUMS256.txt'
 /** The folders of the archive. */
 export const ARCHIVE_FOLDERS = Object.freeze({ source: 'source', downloads: 'downloads', electronBuilderCache: 'electron-builder-cache', buildLogs: 'build-logs', walkBuild: 'walk-build' })
+/**
+ * The build legs whose electron-builder cache the archive copies (record §9.9; T5.7 M-4): each its leg, its job in
+ * release.yml and the option of its folder; its flag is --electron-builder-cache-<leg> and its run artifact
+ * electron-builder-cache-<leg>.
+ */
+export const CACHE_LEGS = Object.freeze([
+  Object.freeze({ leg: 'win', job: 'build-win', option: 'electronBuilderCacheWin' }),
+  Object.freeze({ leg: 'mac', job: 'build-mac', option: 'electronBuilderCacheMac' }),
+  Object.freeze({ leg: 'linux', job: 'build-linux', option: 'electronBuilderCacheLinux' })
+])
+const cacheFlag = (leg) => `--electron-builder-cache-${leg}`
+const cacheArtifact = (leg) => `electron-builder-cache-${leg}`
+/** A leg's artifact file: the tar of its cache folder, in pax form (release.yml packs it; a run artifact keeps no file mode or link). */
+export const cacheTarName = (leg) => `${cacheArtifact(leg)}.tar`
 /** The pin of a copied file (no pin covers it). */
 export const NO_PIN_COPIED = 'no pin: copied'
 /** The pin of a hash list (the files beside it are checked against it). */
@@ -531,13 +562,42 @@ function writeBundle(checkout, tag, commit, path, rel) {
   }
 }
 
-/** The files of a folder the owner names, depth first by name: `[{ rel, path }]`; anything but files and folders refused. */
+/** The Windows device names, alone or before a dot, spaces before the dot included (writer-duties.mjs's install_as rule). */
+const COPY_DEVICE_NAME = /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9]) *(?:\.|$)/
+/** The A-Z fold (ASCII only, never a locale), as the member-name rule folds. */
+const foldAz = (s) => s.replace(/[A-Z]/g, (c) => c.toLowerCase())
+
+/**
+ * Why Windows or exFAT cannot restore a copied file's or folder's name (T5.7 m-5; record §9.9), or null: 1 to 255 bytes
+ * of UTF-8, no control character, none of < > : " / \ | ? *, no trailing dot or space, no Windows device name.
+ */
+function restoreFault(name) {
+  const bytes = Buffer.byteLength(name, 'utf8')
+  if (bytes < 1 || bytes > 255) return 'not 1 to 255 bytes of UTF-8'
+  if (/[\u{0}-\u{1F}\u{7F}]/u.test(name)) return 'a control character'
+  if (/[<>:"/\\|?*]/.test(name)) return 'one of < > : " / \\ | ? *'
+  if (/[. ]$/.test(name)) return 'a trailing dot or space'
+  if (COPY_DEVICE_NAME.test(foldAz(name))) return 'a Windows device name, alone or before a dot'
+  return null
+}
+
+/**
+ * The files of a folder the owner names, depth first by name: `[{ rel, path }]`. Every name must be one Windows and
+ * exFAT restore (restoreFault), no two names of a folder equal after the A-Z fold (T5.7 m-5), and every entry a file or
+ * a folder; else refused, by the flag and the relative path.
+ */
 function filesUnder(dir, flag) {
   const out = []
   const walk = (at, rel) => {
+    const folded = new Map()
     for (const name of readdirSync(at).sort()) {
       const path = join(at, name)
       const r = rel === '' ? name : `${rel}/${name}`
+      const fault = restoreFault(name)
+      if (fault !== null) refuse(`${flag} holds ${r}, whose name ${JSON.stringify(name)} cannot be restored on Windows or exFAT (${fault}): rename it before the archive is made`)
+      const twin = folded.get(foldAz(name))
+      if (twin !== undefined) refuse(`${flag} holds ${twin} and ${r}, one name after the A-Z fold: they cannot be restored on Windows or exFAT side by side`)
+      folded.set(foldAz(name), r)
       const stats = lstatSync(path)
       if (stats.isDirectory()) walk(path, r)
       else if (stats.isFile()) out.push({ rel: r, path })
@@ -548,20 +608,48 @@ function filesUnder(dir, flag) {
   return out
 }
 
-/** The runner image versions of the logs: each "Runner Image" block's `Image:` and `Version:` lines, each pair once. */
-function runnerImages(files) {
+/**
+ * A log line in either form GitHub writes a job's log (T5.7 M-2): the raw job log's `<timestamp> <text>`, or `gh run view
+ * --log`'s `<job>\t<step>\t<timestamp> <text>`; a byte-order mark may stand before the timestamp (a log's start; the raw
+ * log's own mark at a file's start is cut before). `{ source, text }`: the job and step ('' in a raw log) and the text
+ * after the timestamp; null for a line of neither form.
+ */
+const LOG_LINE = /^(?:([^\t]*\t[^\t]*)\t)?\u{FEFF}?[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?Z ?(.*)$/u
+function logLine(line) {
+  const m = LOG_LINE.exec(line.replace(/\r$/, ''))
+  return m === null ? null : { source: m[1] ?? '', text: m[2] }
+}
+/** The "Set up job" block's group of the runner image, exactly (never "Runner Image Provisioner"), and a group's end. */
+const RUNNER_IMAGE_GROUP = '##[group]Runner Image'
+const END_GROUP = '##[endgroup]'
+
+/**
+ * The runner image versions of the logs (T5.7 M-2): each "##[group]Runner Image" line opens a group whose `Image:` and
+ * `Version:` lines (the first of each, of the same job and step) are read up to its "##[endgroup]"; a group without both,
+ * or without its end, names none. Each pair once, with the first log that names it.
+ */
+function runnerImages(logs) {
   const images = []
-  for (const { rel, path } of files) {
-    const lines = readFileSync(path, 'utf8')
-      .replace(/^\u{FEFF}/u, '')
-      .split('\n')
-      .map((l) => l.replace(/\r$/, '').replace(/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z ?/, ''))
+  for (const { rel, text } of logs) {
+    const lines = text.replace(/^\u{FEFF}/u, '').split('\n').map(logLine)
     for (let i = 0; i < lines.length; i++) {
-      if (lines[i].trim() !== 'Runner Image') continue
-      const near = lines.slice(i + 1, i + 5).map((l) => l.trim())
-      const image = near.map((l) => /^Image: (\S+)$/.exec(l)).find((m) => m !== null)?.[1]
-      const version = near.map((l) => /^Version: (\S+)$/.exec(l)).find((m) => m !== null)?.[1]
-      if (image === undefined || version === undefined || images.some((x) => x.image === image && x.version === version)) continue
+      const start = lines[i]
+      if (start === null || start.text !== RUNNER_IMAGE_GROUP) continue
+      let image
+      let version
+      let ended = false
+      for (let j = i + 1; j < lines.length; j++) {
+        const line = lines[j]
+        if (line === null || line.source !== start.source) continue
+        if (line.text === END_GROUP) {
+          ended = true
+          break
+        }
+        const m = /^(Image|Version): (\S+)$/.exec(line.text)
+        if (m?.[1] === 'Image') image ??= m[2]
+        else if (m?.[1] === 'Version') version ??= m[2]
+      }
+      if (!ended || image === undefined || version === undefined || images.some((x) => x.image === image && x.version === version)) continue
       images.push({ image, version, log: `${ARCHIVE_FOLDERS.buildLogs}/${rel}` })
     }
   }
@@ -570,14 +658,45 @@ function runnerImages(files) {
 
 // ---- the archive ---------------------------------------------------------------------------------------------------------
 
-const OPTION_KEYS = Object.freeze(['tag', 'checkout', 'nodeVersion', 'electronBuilderCache', 'buildLogs', 'walkBuild', 'out'])
+const OPTION_KEYS = Object.freeze(['tag', 'checkout', 'nodeVersion', ...CACHE_LEGS.map((c) => c.option), 'buildLogs', 'walkBuild', 'out'])
 
 function assertOptions(o) {
   if (!isObject(o) || !Object.keys(o).every((k) => OPTION_KEYS.includes(k) || o[k] === undefined)) throw new TypeError(`archiveToolchain takes ${OPTION_KEYS.join(', ')}`)
-  for (const key of ['tag', 'checkout', 'electronBuilderCache', 'buildLogs', 'out']) if (typeof o[key] !== 'string' || o[key] === '') throw new TypeError(`${key} is required`)
+  for (const key of ['tag', 'checkout', 'buildLogs', 'out']) if (typeof o[key] !== 'string' || o[key] === '') throw new TypeError(`${key} is required`)
   if (o.tag.startsWith('-')) throw new TypeError('tag is a tag name')
   if (typeof o.nodeVersion !== 'string' || !/^[0-9]+\.[0-9]+\.[0-9]+$/.test(o.nodeVersion)) throw new TypeError('nodeVersion is the Node version the release run used, x.y.z')
-  if (o.walkBuild !== undefined && (typeof o.walkBuild !== 'string' || o.walkBuild === '')) throw new TypeError('walkBuild is a folder')
+  for (const key of ['walkBuild', ...CACHE_LEGS.map((c) => c.option)]) if (o[key] !== undefined && (typeof o[key] !== 'string' || o[key] === '')) throw new TypeError(`${key} is a folder`)
+}
+
+/** The logs' texts, each read once (the runner images and the Node version are read from them): `[{ rel, text }]`. */
+const logTexts = (files) => files.map(({ rel, path }) => ({ rel, text: readFileSync(path, 'utf8') }))
+
+/**
+ * The first log that shows `version` exactly (T5.7 m-4): the x.y.z with no digit or `.` before it and no digit or
+ * `.<digit>` after it, so no longer number holds it (`v24.13.0` and `node/24.13.0/x64` show 24.13.0; `24.13.01`,
+ * `124.13.0` and `24.13.0.1` do not). Null when none does.
+ */
+function logShowing(logs, version) {
+  const exact = new RegExp(`(?<![0-9.])${version.replace(/\./g, '\\.')}(?![0-9]|\\.[0-9])`)
+  return logs.find((l) => exact.test(l.text)) ?? null
+}
+
+/**
+ * A leg's electron-builder cache (T5.7 M-4, amended): a regular file (never a link or a folder) named exactly
+ * electron-builder-cache-<leg>.tar, the file of that leg's run artifact; `{ rel, path }` for the copy. Its inside is not
+ * read: it is copied whole.
+ */
+function cacheTar(path, leg) {
+  const flag = cacheFlag(leg)
+  let stats
+  try {
+    stats = lstatSync(path)
+  } catch (err) {
+    refuse(`${flag} ${path} cannot be read (${codeOf(err)})`)
+  }
+  if (!stats.isFile()) refuse(`${flag} ${path} is no regular file`)
+  if (basename(path) !== cacheTarName(leg)) refuse(`${flag} ${path} is not the release run's artifact file ${cacheTarName(leg)} (its name is ${basename(path)})`)
+  return { rel: cacheTarName(leg), path }
 }
 
 /** A folder the owner names: it must be a folder (never a link to one). */
@@ -593,8 +712,9 @@ function ownerFolder(path, flag) {
 }
 
 /**
- * The archive, as the header says. `options`: `{ tag, checkout, nodeVersion, electronBuilderCache, buildLogs, walkBuild?,
- * out }`. `io`: `{ print(line), download(url, path, maxBytes) → Promise<{ status }> }` (writes the answer's body into
+ * The archive, as the header says. `options`: `{ tag, checkout, nodeVersion, electronBuilderCacheWin?,
+ * electronBuilderCacheMac?, electronBuilderCacheLinux?, buildLogs, walkBuild?, out }` (T5.7 M-4: _Was:_ one
+ * `electronBuilderCache`). `io`: `{ print(line), download(url, path, maxBytes) → Promise<{ status }> }` (writes the answer's body into
  * `path`, a new file whose folder exists, reading no further than past `maxBytes`; the CLI's: node's fetch, anonymous).
  * Resolves `{ manifest, files, missing }` once toolchain-archive.json is written; throws ArchiveRefusal (the line's text;
  * everything this run wrote removed) or TrustCoreError (the loader's line).
@@ -629,10 +749,16 @@ export async function archiveToolchain(options, io) {
   const actions = actionRefs(workflow)
   const pmMissing = packageManagerMissing(fileAt(checkout, commit, tag, ROOT_PACKAGE))
   const copies = [
-    { flag: '--electron-builder-cache', folder: ARCHIVE_FOLDERS.electronBuilderCache, from: ownerFolder(resolve(options.electronBuilderCache), '--electron-builder-cache') },
+    // Each build leg's electron-builder cache: the tar of its run artifact, one file (T5.7 M-4, amended).
+    ...CACHE_LEGS.filter((c) => options[c.option] !== undefined).map((c) => ({ flag: cacheFlag(c.leg), folder: ARCHIVE_FOLDERS.electronBuilderCache, files: [cacheTar(resolve(options[c.option]), c.leg)] })),
     { flag: '--build-logs', folder: ARCHIVE_FOLDERS.buildLogs, from: ownerFolder(resolve(options.buildLogs), '--build-logs') },
     ...(options.walkBuild === undefined ? [] : [{ flag: '--walk-build', folder: ARCHIVE_FOLDERS.walkBuild, from: ownerFolder(resolve(options.walkBuild), '--walk-build') }])
-  ].map((c) => ({ ...c, files: filesUnder(c.from, c.flag) }))
+  ].map((c) => (c.files !== undefined ? c : { ...c, files: filesUnder(c.from, c.flag) }))
+  // A leg's cache not given is a part missing (T5.7 M-4); a tar of an empty cache is that leg's fact.
+  const cacheMissing = CACHE_LEGS.filter((c) => options[c.option] === undefined).map((c) => ({
+    part: `the electron-builder cache of ${c.job} (${cacheFlag(c.leg)})`,
+    why: `not given: give the release run's artifact ${cacheArtifact(c.leg)}, its file ${cacheTarName(c.leg)} (release.yml packs it after the leg's last build)`
+  }))
   const electron = { base: electronBase(lock.electronVersion), files: electronFiles(lock.electronVersion), what: "Electron's SHASUMS256.txt" }
   const node = { base: nodeBase(nodeVersion), files: nodeFiles(nodeVersion), what: "nodejs.org's SHASUMS256.txt" }
   for (const list of [electron, node]) for (const name of [HASH_LIST, ...list.files]) placeOf(`${list.base}${name}`, list.what)
@@ -731,15 +857,20 @@ export async function archiveToolchain(options, io) {
       io.print(`${TOOL}: copied ${plural(c.files.length, 'file')} from ${c.flag} into ${c.folder}/ (no pin)`)
     }
 
-    const images = runnerImages(copies.find((c) => c.flag === '--build-logs').files)
+    const logs = logTexts(copies.find((c) => c.flag === '--build-logs').files)
+    const images = runnerImages(logs)
     io.print(`${TOOL}: the runner images in the build logs: ${images.length === 0 ? 'none found' : images.map((x) => `${x.image} ${x.version}`).join(', ')}`)
+    const nodeLog = logShowing(logs, nodeVersion)
+    io.print(`${TOOL}: the Node version ${nodeVersion} is shown in ${nodeLog === null ? 'no file of --build-logs' : `${ARCHIVE_FOLDERS.buildLogs}/${nodeLog.rel}`}`)
     io.print(`${TOOL}: ${WORKFLOW} pins ${plural(actions.length, 'action ref')}: ${actions.map((a) => `${a.uses}@${a.ref}${a.comment === null ? '' : ` (${a.comment})`}`).join(', ')}`)
 
     const missing = [
       ...lock.missing,
       ...engines.missing,
       ...pmMissing,
-      ...(images.length === 0 ? [{ part: 'the runner image versions', why: 'no "Runner Image" block in --build-logs' }] : []),
+      ...cacheMissing,
+      ...(images.length === 0 ? [{ part: 'the runner image versions', why: 'no "Runner Image" group in --build-logs' }] : []),
+      ...(nodeLog === null ? [{ part: `the Node version of the release run (--node-version ${nodeVersion})`, why: `no file of --build-logs shows ${nodeVersion}, the version setup-node prints ("node: v${nodeVersion}"): the Node files kept are of the version given, unconfirmed` }] : []),
       ...(options.walkBuild === undefined ? [{ part: "the walk's test-key build (--walk-build)", why: 'not given (P11a builds it)' }] : [])
     ]
     for (const m of missing) io.print(`${TOOL}: warning: missing: ${m.part}: ${m.why}`)
@@ -759,19 +890,26 @@ export async function archiveToolchain(options, io) {
 
 // ---- the command line -----------------------------------------------------------------------------------------------------
 
-const USAGE = `${TOOL}: usage: node scripts/release/archive-toolchain.mjs --tag <the Kit tag> --checkout <its git checkout, HEAD at the tag, a clean tree> --node-version <x.y.z> --electron-builder-cache <folder> --build-logs <folder> [--walk-build <folder>] --out <a new folder>`
+const USAGE = `${TOOL}: usage: node scripts/release/archive-toolchain.mjs --tag <the Kit tag> --checkout <its git checkout, HEAD at the tag, a clean tree> --node-version <x.y.z> [--electron-builder-cache-win <electron-builder-cache-win.tar>] [--electron-builder-cache-mac <electron-builder-cache-mac.tar>] [--electron-builder-cache-linux <electron-builder-cache-linux.tar>] --build-logs <folder> [--walk-build <folder>] --out <a new folder>`
 
 export const HELP = `archive-toolchain: the toolchain archive of a Kit tag (docs/app-updates.md §9.9; W-60, O14, O16).
 
   node scripts/release/archive-toolchain.mjs --tag <the Kit tag> --checkout <checkout> --node-version <x.y.z>
-      --electron-builder-cache <folder> --build-logs <folder> [--walk-build <folder>] --out <a new folder>
+      [--electron-builder-cache-win <file>] [--electron-builder-cache-mac <file>] [--electron-builder-cache-linux <file>]
+      --build-logs <folder> [--walk-build <folder>] --out <a new folder>
 
 --checkout       a git checkout of the Kit tag: HEAD at the tag, no tracked change; the pins are read from git at it
---node-version   the Node version the release run used (its log names it; release.yml asks for a major only)
---electron-builder-cache
-                 the electron-builder cache of a packaging run at the tag (copied: no pin covers it)
+--node-version   the Node version the release run used (its log names it; release.yml asks for a major only); named
+                 missing unless a file of --build-logs shows that exact x.y.z
+--electron-builder-cache-win, --electron-builder-cache-mac, --electron-builder-cache-linux
+                 each build leg's electron-builder cache: the file electron-builder-cache-<leg>.tar of the release
+                 run's artifact electron-builder-cache-<leg>, by that exact name (copied whole: no pin covers it); a
+                 leg not given is named missing
 --build-logs     the release run's logs (copied; the runner image versions are read from them)
 --walk-build     the walk's test-key build (copied; optional until P11a builds it)
+
+Every name in --build-logs and --walk-build must be one Windows and exFAT restore (no < > : " / \\ | ? * or control
+character, no trailing dot or space, no device name, no two names of a folder equal after the A-Z fold).
 --out            a new folder: source/<tag>.bundle, downloads/, the copied folders and ${MANIFEST_NAME}
 
 Downloads only what the checkout pins to a hash (package-lock.json's integrity; the electron package's checksums.json
@@ -784,7 +922,7 @@ const FLAGS = Object.freeze({
   '--tag': 'tag',
   '--checkout': 'checkout',
   '--node-version': 'nodeVersion',
-  '--electron-builder-cache': 'electronBuilderCache',
+  ...Object.fromEntries(CACHE_LEGS.map((c) => [cacheFlag(c.leg), c.option])),
   '--build-logs': 'buildLogs',
   '--walk-build': 'walkBuild',
   '--out': 'out'

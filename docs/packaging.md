@@ -1347,8 +1347,10 @@ the re-hosted engine files as workflow artifacts only, for a files-only engine r
 starts with `v`; it creates no release, and the owner publishes. The app's workflow,
 [`.github/workflows/release.yml`](../.github/workflows/release.yml), builds and
 draft-publishes the prebuilt packages (it supersedes the earlier `mac-build`/`win-build` pair;
-ad-hoc builds = its `workflow_dispatch` trigger, which runs the build legs but skips the tag-gated
-release job). **Trigger:** a push of a `v*` tag (or manual dispatch). **Five jobs:**
+ad-hoc builds = its `workflow_dispatch` trigger, which runs the build legs and the payload job but never
+the release job: that job runs on a `v*` tag push alone, never on a dispatch whatever its ref, and its
+first step stops a second run of a tag whose release is published, app-update T5.7 M-3). **Trigger:** a
+push of a `v*` tag (or manual dispatch). **Five jobs:**
 
 - **`test-win`** — `windows-latest`, two shards like CI's windows legs (#458): `npm ci` → typecheck →
   build → **the full test suite**, on the first-class OS: belt-and-braces on the exact tagged commit.

@@ -2,8 +2,10 @@
 #
 # Draft → the owner downloads the artifacts, runs the manual post-package smoke
 # (docs/packaging.md "Manual pre-ship checklist"), then clicks Publish. A bad build
-# never becomes publicly linkable. `workflow_dispatch` runs the three build legs
-# ad-hoc without publishing (the release job is tag-gated).
+# never becomes publicly linkable. `workflow_dispatch` runs the three build legs and
+# the payload job ad-hoc without publishing: the release job runs on a tag push alone,
+# never on a dispatch (whatever its ref, a v* tag included), and its first step stops a
+# second run of a tag whose release is published (app-update T5.7 M-3).
 #
 # Unsigned at stage 0 (no signing secrets in CI): Windows shows SmartScreen
 # "More info → Run anyway"; macOS needs System Settings → Privacy & Security →
@@ -85,6 +87,12 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npm run typecheck
+      # App-update T5.7 M-4 (docs/app-updates.md §9.9): electron-builder's cache folder, outside the checkout (no tracked
+      # file changes: W-17), made before the build so that the tar packed after the key check always exists, whatever the
+      # build fetched. The same in each build leg.
+      - name: Make the electron-builder cache folder (app-update T5.7 M-4)
+        shell: bash
+        run: mkdir -p "$RUNNER_TEMP/electron-builder-cache"
       # App-update W-17 (docs/app-updates.md 5.10): a tree with tracked changes builds no release date, and the key
       # check below then fails with date-not-found. This prints those changes before the build (nothing on a clean tree).
       - name: Show tracked changes before the build (app-update W-17)
@@ -92,7 +100,11 @@ jobs:
       # Build BEFORE packaging, same reason as test-win above (AUD-18); the full suite
       # already ran, sharded, in test-win above on this exact checkout.
       - run: npm run build
+      # App-update T5.7 M-4 (docs/app-updates.md §9.9): electron-builder keeps what it downloads (its NSIS and resource
+      # tools, the Electron zip) in a folder outside the checkout, so no tracked file changes before the leg's last build
+      # (W-17), and the leg uploads that folder after its key check for the toolchain archive. The same in each build leg.
       - run: npm run package:win
+        env: { ELECTRON_BUILDER_CACHE: '${{ runner.temp }}/electron-builder-cache' }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: win-portable
@@ -120,6 +132,23 @@ jobs:
         env:
           HILBERTRAUM_PACKED_ASAR: release/win-unpacked/resources/app.asar
         run: npx --no-install vitest run tests/unit/updates-bundle-check.test.ts
+      # App-update T5.7 M-4 (docs/app-updates.md §9.9): this leg's electron-builder cache, after its last build, as the run
+      # artifact the toolchain archive takes for it (archive-toolchain.mjs --electron-builder-cache-win). A run artifact
+      # keeps neither file modes nor links, so the folder goes into one tar in pax form, which keeps both. The tar runs in
+      # the runner's temporary folder with relative names, so either tar `shell: bash` may find on Windows works: GNU tar
+      # (Git Bash's) takes an archive name holding a drive colon for a remote host, and bsdtar (System32's, as on macOS)
+      # has no --force-local; both write pax with --format=pax. Kept 90 days, the longest GitHub keeps an artifact of a public
+      # repository: the owner archives a Kit tag's toolchain within them. The same two steps in each build leg.
+      - name: Pack the electron-builder cache (app-update T5.7 M-4)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          tar --format=pax -cf electron-builder-cache-win.tar -C electron-builder-cache .
+          tar -tf electron-builder-cache-win.tar > /dev/null
+          echo "electron-builder-cache-win.tar: $(wc -c < electron-builder-cache-win.tar | tr -d ' ') bytes"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: electron-builder-cache-win, path: '${{ runner.temp }}/electron-builder-cache-win.tar', if-no-files-found: error, retention-days: 90 }
       # App-update W-15 (spike 8; docs/app-updates.md 8.7): every version and every Kit on one computer shares the
       # profile %APPDATA%\@hilbertraum\desktop, and the single-instance lock is keyed on it. packaging.test.ts pins
       # the names that path derives from; this step reads the path itself, on the exe just built: it starts the
@@ -208,12 +237,17 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npm run typecheck
+      # App-update T5.7 M-4: build-win's cache folder step.
+      - name: Make the electron-builder cache folder (app-update T5.7 M-4)
+        shell: bash
+        run: mkdir -p "$RUNNER_TEMP/electron-builder-cache"
       # App-update W-17: the same print as build-win's, before the build.
       - name: Show tracked changes before the build (app-update W-17)
         run: git status --porcelain --untracked-files=no
       - name: Package .app (unsigned dir target)
-        # Stage 0: skip Developer ID lookup; remove when the APPLE_*/CSC_* secrets exist.
-        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+        # Stage 0: skip Developer ID lookup; remove when the APPLE_*/CSC_* secrets exist. The cache folder: build-win's
+        # (app-update T5.7 M-4).
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false', ELECTRON_BUILDER_CACHE: '${{ runner.temp }}/electron-builder-cache' }
         run: npm run package
       - name: Ad-hoc sign + ditto-zip the .app
         # The .app must STAY zipped on an exFAT drive (framework symlinks); ditto
@@ -235,6 +269,18 @@ jobs:
           set -- release/mac*/HilbertRaum.app/Contents/Resources/app.asar
           if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then echo "expected one packaged mac app.asar, found: $*" >&2; exit 1; fi
           HILBERTRAUM_PACKED_ASAR="$1" npx --no-install vitest run tests/unit/updates-bundle-check.test.ts
+      # App-update T5.7 M-4: build-win's pack and upload of its electron-builder cache, for this leg
+      # (--electron-builder-cache-mac).
+      - name: Pack the electron-builder cache (app-update T5.7 M-4)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          tar --format=pax -cf electron-builder-cache-mac.tar -C electron-builder-cache .
+          tar -tf electron-builder-cache-mac.tar > /dev/null
+          echo "electron-builder-cache-mac.tar: $(wc -c < electron-builder-cache-mac.tar | tr -d ' ') bytes"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: electron-builder-cache-mac, path: '${{ runner.temp }}/electron-builder-cache-mac.tar', if-no-files-found: error, retention-days: 90 }
       - name: Fetch mac llama.cpp runtime (Metal), zip symlink-dereferenced
         # Convenience re-host of the pinned Metal build (MIT). Zip WITHOUT -y so
         # symlinks are dereferenced → safe to extract onto exFAT.
@@ -264,11 +310,17 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npm run typecheck
+      # App-update T5.7 M-4: build-win's cache folder step.
+      - name: Make the electron-builder cache folder (app-update T5.7 M-4)
+        shell: bash
+        run: mkdir -p "$RUNNER_TEMP/electron-builder-cache"
       # App-update W-17: the same print as build-win's, before the build.
       - name: Show tracked changes before the build (app-update W-17)
         run: git status --porcelain --untracked-files=no
-      # AppImage target from electron-builder.yml (default filename HilbertRaum-<version>.AppImage).
+      # AppImage target from electron-builder.yml (default filename HilbertRaum-<version>.AppImage). The cache folder:
+      # build-win's (app-update T5.7 M-4).
       - run: npm run package
+        env: { ELECTRON_BUILDER_CACHE: '${{ runner.temp }}/electron-builder-cache' }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: linux-appimage
@@ -281,6 +333,18 @@ jobs:
         env:
           HILBERTRAUM_PACKED_ASAR: release/linux-unpacked/resources/app.asar
         run: npx --no-install vitest run tests/unit/updates-bundle-check.test.ts
+      # App-update T5.7 M-4: build-win's pack and upload of its electron-builder cache, for this leg
+      # (--electron-builder-cache-linux).
+      - name: Pack the electron-builder cache (app-update T5.7 M-4)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          tar --format=pax -cf electron-builder-cache-linux.tar -C electron-builder-cache .
+          tar -tf electron-builder-cache-linux.tar > /dev/null
+          echo "electron-builder-cache-linux.tar: $(wc -c < electron-builder-cache-linux.tar | tr -d ' ') bytes"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: electron-builder-cache-linux, path: '${{ runner.temp }}/electron-builder-cache-linux.tar', if-no-files-found: error, retention-days: 90 }
       # App-update T5.5: every step below runs after the leg's last build and its key check, and changes no tracked
       # file (W-17, docs/app-updates.md §5.10: a tracked change before the build leaves it without a release date).
       - name: Fetch linux llama.cpp runtime (Vulkan), zip symlink-dereferenced
@@ -380,7 +444,9 @@ jobs:
   # App-update T5.5 (W-23; docs/app-updates.md §2.4, §9.3 step 1): the release payload, which the owner's offline
   # signer rebuilds from the smoke-tested files and signs only when it is this file byte for byte (sign-release
   # `--payload`). After the three build legs, with NO tag test: a workflow_dispatch reaches it too (T5.8's dry run reads
-  # it), and it writes nothing but a run artifact; the tag-gated release job below takes it into the draft. Read access
+  # it), and it writes nothing but a run artifact; the release job below, which a tag push alone reaches (never a
+  # dispatch, whatever its ref; app-update T5.7 M-3), takes it into the draft, where check-draft holds the signed payload
+  # to it byte for byte (T5.7 m-3). Read access
   # only; no step is given a secret, and the checkout does not keep the job's token in .git/config for the steps after
   # it (`persist-credentials: false`). The checkout is the release commit's, full (`fetch-depth: 0` brings every `v*` tag, which
   # make-payload compares for a case-only twin of the version) and never sparse (a sparse checkout's left-out files are
@@ -418,8 +484,12 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with: { name: hilbertraum-release-payload, path: '${{ runner.temp }}/payload/hilbertraum-release-payload.json', if-no-files-found: error }
 
+  # App-update T5.7 M-3: a tag push alone reaches this job. A workflow_dispatch never does, whatever its ref: one whose
+  # ref is a v* tag would build the three legs again (the apps are not byte-reproducible) and hand the draft step a tag
+  # whose release may be published already. A re-run of the tag's own run is a push again, so the first step below stops
+  # it once the tag's release is published; GitHub's immutable releases stay the second lock (docs/app-updates.md §9.9).
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: [build-win, build-mac, build-linux, payload]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -428,16 +498,52 @@ jobs:
       issues: read # enumerate the issues the range's PRs closed (notes section)
       pull-requests: read
     steps:
+      # The draft step below updates a release of the tag that already exists: a published one would become a draft again,
+      # its apps and payload replaced by files the signed envelope and the update files do not name. So the job ends here
+      # when the tag has a published release. This relies on GitHub's "get a release by tag name"
+      # (GET /repos/{owner}/{repo}/releases/tags/{tag}), which GitHub documents as returning a published release: 200 for
+      # one (a release flagged pre-release is published too), and 404 when the tag has none, a draft of it included (that
+      # endpoint never returns a draft, so the tag's own draft, which this job may update, passes). It is read with the
+      # job's own token; any other answer, or none (curl fails), fails the job: no draft is written without the answer
+      # "no published release". packaging.test.ts reads the step on every PR.
+      - name: Refuse a tag whose release is published already (app-update T5.7 M-3)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9A-Za-z.+-]+$ ]]; then echo "::error::the tag $GITHUB_REF_NAME is no release tag v<version>"; exit 1; fi
+          status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --header "Authorization: Bearer $GH_TOKEN" --header 'Accept: application/vnd.github+json' "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME")
+          case "$status" in
+            404) echo "$GITHUB_REF_NAME has no published release: the draft may be written" ;;
+            200) echo "::error::$GITHUB_REF_NAME has a published release: a second run never changes it (app-update T5.7 M-3)"; exit 1 ;;
+            *) echo "::error::GitHub answered HTTP $status for the published release of $GITHUB_REF_NAME, not 404 (none): no draft is written"; exit 1 ;;
+          esac
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
       - name: Assert tag matches package version
         run: |
           TAG="${GITHUB_REF_NAME#v}"
           PKG=$(node -p "require('./apps/desktop/package.json').version")
           [ "$TAG" = "$PKG" ] || { echo "tag v$TAG != package $PKG"; exit 1; }
-      # Every artifact of the run, merged into dist: the apps, the engine zips, the SBOM and (app-update T5.5) the
-      # payload job's hilbertraum-release-payload.json, which the owner's signer takes as `--payload`.
+      # The artifacts the draft takes, each by its name into dist: the apps, the engine zips, the SBOM and (app-update
+      # T5.5) the payload job's hilbertraum-release-payload.json, which the owner's signer takes as `--payload`. Never the
+      # build legs' electron-builder caches (T5.7 M-4): those are the toolchain archive's inputs, and their folders would
+      # reach dist and its checksums (_Was:_ one download of every artifact of the run, merged into dist).
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with: { path: dist, merge-multiple: true }
+        with: { name: win-portable, path: dist }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { name: win-runtime, path: dist }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { name: mac-app, path: dist }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { name: mac-runtime, path: dist }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { name: linux-appimage, path: dist }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { name: linux-runtime, path: dist }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { name: release-sbom, path: dist }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { name: hilbertraum-release-payload, path: dist }
       - name: Check the release payload is in dist (app-update T5.5)
         run: |
           set -euo pipefail
@@ -514,6 +620,9 @@ jobs:
         with:
           draft: true
           prerelease: true # while 0.x
+          # App-update T5.7 m-2: a files: line below that matches no file fails this step, so no draft lacks an app, an
+          # engine zip, the payload, the SBOM or the checksums (the action's default only warns in the log).
+          fail_on_unmatched_files: true
           body_path: dist/NOTES.md
           # Appends GitHub's auto-generated notes AFTER the body above: "What's
           # Changed" (each merged PR + author), "New Contributors", and the Full
