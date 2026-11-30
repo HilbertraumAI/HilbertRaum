@@ -554,6 +554,194 @@ HilbertRaum" where the app drops it as a bad value: neither uses it, and `--kit`
 these rules and what release 1 does with each: accepts, lists, drops or ignores, at its own version, at
 a pre-release of it and with no known version, and what the scripts do. A verdict there never changes.
 
+## Release rules for an engine or definitions change (W-30, W-62, T5.13)
+
+What the release owner checks when a release changes an engine pin, `runtime-sources.yaml`, a model
+manifest, an app skill or the OCR data. The steps of a release are in [`packaging.md`](packaging.md)
+"The release ritual (app-update W-23)"; the design, and what each tool checks, is in
+[`app-updates.md`](app-updates.md) §2.4, §6.5 to §6.8, §6.11 and §9.3. Each rule names its source. A
+rule that rests on something not built names the phase that builds it, and until then it is the
+owner's own check. A point nobody has decided is marked `(open: …)`. "Release 1" is the first release
+sold on a Kit, as in the section above. (App-update plan T5.13.)
+
+### Every release: release 1 still reads what the release ships
+
+- **The rule** (W-62): no release puts a manifest, a skill or a yaml block on a drive that release 1
+  drops, unless the manifest carries `min_app_version` or the skill is of a new kind and only bundled.
+  The manifest rules are the section above; the skill and yaml rules are `app-updates.md` §6.11.
+- **What holds it today:**
+  - the golden sets under `apps/desktop/tests/fixtures/readers/` (`f23-manifests`,
+    `f24-runtime-sources`, `f24-markers`, `f25-skills`; T2.10): written cases with the verdict
+    release 1's rules give each. Today's readers run them on every pull request, and a verdict never
+    changes, so a reader that starts to answer one of those cases differently is red;
+  - `committed-catalog.test.ts`, on every pull request: today's readers over every committed manifest
+    and the committed yaml, the scripts' flat read of every manifest, and the two inventories this
+    file keeps ("Download hosts", the licence rows);
+  - `check-draft`'s reader run over a release's update files, which is a stand-in: the update reader
+    of the tree the tool runs from (`app-updates.md` §9.3 step 4).
+- **Not built: the run of release 1's own readers.** The plan's rule is that every release runs the
+  reader snapshot of release 1 over its manifests, skills and yaml, from the Kit tag on. A snapshot is
+  the released code itself, bundled from its tag by `scripts/release/snapshot-readers.mjs` (T2.8). One
+  exists, v0.1.60's `openDatabase`; none of a manifest, skill or yaml reader does, and none can before
+  release 1's tag. The suite that runs the snapshots on every pull request is T11.7's (P11b;
+  `app-updates.md` §6.11 "Still owed"), and release 1's import-reader snapshot, which `check-draft`
+  then runs in place of its stand-in, is T11.14's (P11c). (open: which task commits the snapshots of
+  release 1's manifest, skill and yaml readers once the tag exists; the plan names T11.7 for the suite
+  and T11.14 for the import readers only)
+- **Until then** the goldens stand for release 1 only in the cases they hold. A change to a committed
+  manifest, skill or yaml block that no golden case covers is read against the written rules by hand.
+
+### An engine pin bump
+
+A pin bump is a pull request that changes a family's `version` in `runtime-sources.yaml`. Its
+procedure stays where each family keeps it, and is not repeated here: for llama.cpp "To bump the
+release" under "`runtime-sources.yaml`" below (#512, #729) and the yaml's own header; for whisper.cpp
+"To bump the whisper.cpp release"; for kiwix-tools "To bump the release". The rules here are what the
+app-update design adds for every bump from release 1 on.
+
+1. **Every committed manifest's weights load on the new engine** (W-30's release rule; plan T5.13).
+   Each model whose engine is the bumped family is started on the new build with the app's own
+   arguments: the chat models by the checks #729 ran (the llama.cpp procedure below;
+   [`architecture.md`](architecture.md) GPU record §3 "PIN BUMPED 2026-11-07" shows a run), and the
+   embedding, reranker, vision and translation models, or the speech model for whisper.cpp, the same
+   way. No tool runs this over the catalog: it is the bump's manual check, recorded in the bump's
+   issue.
+2. **A model the new engine cannot load** goes behind `min_app_version`, with a replacement (W-30;
+   plan T5.13), by the manifest rules above: the manifest release 1 uses is never repointed, renamed
+   or deleted, and what the new engine needs ships as a file release 1 lists under "Needs a newer
+   HilbertRaum". (open: how the new version stops offering the manifest its own engine cannot load
+   while release 1 keeps using it; W-30 names the rule and no task names the mechanism; P8)
+3. **The new version's arguments run on release 1's pin** (G-35 (a); `app-updates.md` §6.6; Δ-79,
+   P5 entry, row 23). Until a system's own engine is installed, the new version starts every engine
+   on the copy it finds and chooses its arguments by that copy's marker. So a bump's check also
+   starts the new version's code on release 1's engine of every family, with the same models as
+   rule 1. The code that chooses the arguments by the marker is P8's (W-30) and is not built. The day
+   upstream removes a flag release 1's pin needs, the release that drops it is a breaking release
+   behind G-35 ("`engine_min`" below).
+4. **The marker keeps the upstream tag** (F-24; G-28). A family's `version`, in the yaml and in the
+   install marker, is the upstream tag byte for byte (`b12110`, `v1.8.6`, `3.8.1`), and a family
+   keeps its tag shape for ever. Release 1 orders only the build-counter and the dotted shape; any
+   other text, a suffix included, reads as `unknown` and is never updated. A project build or a
+   signed archive says so in its file name (`hr<n>`) and in a new top-level marker field, never in
+   `version`.
+5. **The yaml stays one release 1 reads** (F-24; W-30): a new family is a new top-level key, a new
+   build field a new key, and no existing family block gains a new `os` or `arch` value (a new `os`
+   value makes release 1 refuse the whole file, and so run no engine). The golden set
+   `f24-runtime-sources/` holds the cases.
+6. **List each upstream archive's members against the licence record before the project hosts or
+   packs it** (Δ-85; #729's file-list diff). Before an upstream archive goes onto a project release,
+   onto a Kit or into an update file, list every member and compare the list with the previous pin's
+   and with the family's licence record below. A member the record says the project never conveys
+   stops it: the archive is not re-hosted as it is, and its yaml entry keeps upstream's address until
+   a re-made archive exists. The lesson is `llama-connect`: upstream's llama.cpp archives, re-hosted
+   byte for byte on `engines-1`, would have conveyed a program this file says the project never
+   conveys. `neverInstalled` removes it from an install, not from an archive the project serves.
+7. **The licence record and the notices change in the same pull request.** The rows a bump edits:
+   - llama.cpp: a new "License-review record" for the tag under "`runtime-sources.yaml`", one row per
+     asset with its sha256 and bytes; the previous record marked HISTORICAL; the "Pinned to a real
+     release" note; "What these builds need from the host system" when it was re-read;
+   - whisper.cpp: the asset rows of "The whisper.cpp transcriber family" (the Windows asset and the
+     project's two builds), the source archive's line, and "What the in-app engine dialog states" when
+     an archive bundles something else;
+   - kiwix-tools: the build table, the component table, the source-tarball table and the record of
+     "Sidecar binaries — kiwix-tools"; a kiwix bump is a licence re-review;
+   - the "Download hosts" table when a URL moves to another host;
+   - the engine dialog's licence line (`SIDECAR_FAMILY_SPECS`, `assets.ts`) when an archive's content
+     changes;
+   - `DRIVE-NOTICES.md`, regenerated with `node scripts/generate-drive-notices.mjs`.
+
+   `committed-catalog.test.ts` and `drive-notices.test.ts` are red until the rows and the notices
+   match the yaml.
+8. **The update file carries no engine** (G-31 (b); `app-updates.md` §6.5). The new version offers its
+   engine after the update, as a download or from a file, and runs on release 1's engine until then.
+   So a release that bumps a pin says, in its release notes, in the buyer notice and on the "After the
+   update" card, that the engine changes and is downloaded once, online or from a file. The card is
+   P8's (T8.10) and is not built. The buyer notice and the project page's engine text are the owner's
+   drafts, outside this repository (T5.11; plan-audit-4 §6).
+9. **The escape hatch is not built** (G-31; T5.4 Q6). One release may carry its engine archives in the
+   update file, when an engine fix must reach offline Kits. Today `build-hrupdate` refuses an engine
+   archive by name. Before a release can use the hatch these are missing: an input of `make-payload`
+   that names the archives, a flag of the builder and the members' rank, the size (such a file may
+   pass GitHub's 2 GiB and need the mirror), the apply scripts' move to `updates/engines/<version>/`
+   (P7), the new version's install from there (P8), and `check-draft`'s rules for such members. Kiwix
+   programs in an update file take their source tarballs with them.
+
+### `engine_min`
+
+`engine_min` is the release's decision, per engine family, of the oldest engine its code still
+starts. It is set in `scripts/release/payload-inputs.json` and signed with the payload
+(`app-updates.md` §2.4).
+
+- **Per family, never above the lowest pin a Kit may run** (G-35 (a)). `check-draft` compares it, in
+  F-24's order, with that family's pin in every release tag from release 1 on, each read from the
+  tag's own yaml, and refuses a value above any of them (T5.3; T5.1 review, F2). It is never above
+  the family's own pin in `engines`, and names exactly the families `engines` names (`make-payload`).
+- **So it stays at release 1's pins.** A pin bump raises `engines` and leaves `engine_min` alone.
+- **Raising it is a breaking release behind G-35.** `check-draft` refuses it and has no override. A
+  release that must raise it needs the owner's decision first (G-35: a bridge release, or holding
+  that family on that system until its engine is installed), and that needs a new payload field and a
+  tool change (`app-updates.md` §2.4, the `engines` row's limits). (open: the owner decides when the
+  case arises; G-35)
+- **A pair F-24 cannot order is refused** (a build counter against a dotted tag). A pin under another
+  shape is a new family key.
+- **A dropped or re-keyed family is a breaking release too.** A release whose `engines` lacks a
+  family that release 1 or a later tag names is refused, unless the owner confirms the break for that
+  family with `--confirm-engine-break <family>`, which prints a banner (T5.3; T5.1 re-check, N-1).
+  The flag is the owner's written decision, never a way past a mistake.
+- **The inputs row changes with the first bump.** `packaging.test.ts`'s inputs row expects
+  `engine_min` to equal `engines`, which holds while every release pins release 1's engines. The
+  first release that pins a newer engine changes that row in the same pull request, as a recorded
+  changed assertion (T5.5 Q3).
+
+### An OCR data bump
+
+An OCR data bump ships only data that release 1's bundled OCR reads (plan review 4, inventory R12).
+After "Go back", release 1 meets the newer files in `ocr/`. Its installer takes a file only at its own
+pinned hash (`OCR_PINS`, `ocr-install.ts:87`; `resolveOcrSources`, `:151`: an entry with another
+sha256 is never used), so it does not accept the newer file as installed by it. Its OCR engine still
+reads every `<lang>.traineddata.gz` it finds in `ocr/`, by name and unverified (`listOcrLanguages`,
+`ocr/factory.ts:26`). Data that release 1's tesseract.js 7.0.0 and its core cannot read would
+therefore break OCR on a Kit that went back. The three places a data bump edits together are in "The
+OCR asset class" below.
+
+### Hosting and signing the engines (G-28 (a), refined)
+
+Decided by the owner on 2026-11-27 (Δ-79, P5 entry, rows A1, 3, 5; `app-updates.md` §6.8, §9.7).
+
+- **A new engine file goes on a new files-only release** `engines-<n>`, never onto a published one
+  (`app-updates.md` §9.7). The release's steps are `packaging.md` "An engine release".
+- **macOS and Linux: upstream's archives, byte for byte** (T5.14): under the upstream name, with the
+  upstream sha256, the project's address in `url` and upstream's in `upstream_url`. Rule 6 comes
+  first. The llama.cpp entries stay at upstream's addresses on every system until T5.14b's re-made
+  archives without `llama-connect` exist (Δ-85). The voice engine for macOS and Linux is the
+  project's own build ("The whisper.cpp transcriber family"). There is no Developer ID signature
+  (owner, 2026-11-29).
+- **Kiwix sources travel with kiwix programs:** an engine release that hosts kiwix programs carries
+  their five source tarballs beside them (GPL §6(d); not legal advice).
+- **Windows: the signing run is not built.** It is T5.14b's procedure (P11c, once the code-signing
+  certificate exists, O6). Until then the Windows entries are upstream's files at upstream's
+  addresses. Its rules, as decided:
+  - each archive is trimmed to the files the app runs or loads (kiwix keeps its full file set, and
+    Kiwix's own programs keep Kiwix's signature);
+  - each of those files is signed inside the archive, with an RFC 3161 timestamp, before any marker
+    is written, never in place on a drive. A marker records every file's sha256, so a file signed
+    after the marker was written no longer matches it;
+  - the Vulkan and the CPU archive of llama.cpp hold the same signed bytes;
+  - the signed archives get new sha256 and `size_bytes` and the project's addresses, and each one's
+    upstream original (address and sha256) is recorded where `archive-toolchain.mjs` reads it (T5.12
+    Q2).
+- **Vet each upstream release before signing it, and keep the record** (G-28 (a), refined). Rules 1
+  and 6 and the family's bump procedure are the parts that exist. (open: what else the vetting holds
+  and where its record is kept; T5.14b writes the procedure, P11c)
+- **Sign the engines on a different day from the app** (G-28 (a), refined; the research report,
+  PA-316).
+- **The signing record is a new top-level marker field** (P11c; F-24, #1028), never a key of
+  `binaries`, never named `version`, `backend`, `os`, `arch` or `binaries`, and the marker stays
+  under 64 KiB.
+- **The mirror upload** (O14): every engine release's files are copied to the release mirror and
+  checked there (`packaging.md` "An engine release", step 5; `app-updates.md` §9.9). (open: the
+  mirror's address is the owner's; no committed file names it)
+
 ## Model states (spec §7.4)
 Computed by `services/models.ts` with this precedence:
 `unsupported` → `missing` (any required file absent) → `checksum_failed` (a hash mismatch on any
@@ -827,8 +1015,8 @@ process on every start (architecture.md "In-app model downloader"):
    `allow_update_checks` is `false` in each, and the `updates.allow_online_check: true` a Kit's
    policy also carries is a reserved name this version of the app never reads
    ([`security-model.md`](security-model.md) "Policy precedence").
-2. **User setting** — the spec §3.6 Settings checkbox ("Allow internet access for model
-   downloads and updates"), **default ON** for a fresh DIY/developer install
+2. **User setting** — the spec §3.6 Settings checkbox ("Allow internet access for downloads and
+   updates"), **default ON** for a fresh DIY/developer install
    (`DEFAULT_SETTINGS.allowNetwork: true`); the policy ceiling in gate 1 still wins — on a drive
    whose `policy.json` denies downloads, the toggle cannot re-enable them. While the workspace is
    locked the setting is unreadable and treated as off.
@@ -1056,7 +1244,8 @@ release the owner published as a pre-release; a published engine release is not 
 not the last step of an engine release: the owner also copies its files to the release mirror and
 runs the mirror check on them (for `engines-1`, right after release 1's own post-publish check, before
 any Kit is sold); the steps are [`packaging.md`](packaging.md) "The release ritual (app-update
-W-23)", "An engine release" (app-update T5.6, T5.12; `app-updates.md` §9.9). The two
+W-23)", "An engine release" (app-update T5.6, T5.12; `app-updates.md` §9.9), and what a pin bump
+must check is "Release rules for an engine or definitions change" above (T5.13). The two
 voice-engine builds are the project's own (the whisper.cpp record below); every other file the yaml
 names there is upstream's, byte for byte, under its upstream name and with its upstream sha256. Each
 re-hosted entry keeps its upstream address as `upstream_url`, a plain note no reader reads, so the
@@ -1072,6 +1261,22 @@ The source tarballs' URLs are their `engines-1` copies: the in-app installer nev
 upstream address (`upstream_url`, else `url`) under "Upstream URL" in the `SOURCES.md` it writes, and
 `archive-toolchain.mjs` keeps a copy of each, checked against its pin, when the owner archives a Kit
 tag's toolchain.
+
+**Hosts a release uses that no committed URL names (app-update T5.13).** The table lists hosts that
+the committed manifests and yaml name, so these have no row:
+- **The app release's own files** (the three apps, the signed envelope, the update files, the SBOM)
+  are assets of the project's GitHub release `v<version>`, on `github.com`. The app downloads none of
+  them: release 1 makes no update request, and a user fetches an update file in a browser, from the
+  release page or the project page (`app-updates.md` §3.1 to §3.3).
+- **The project's engine files** are the `engines-<n>` addresses above, already in the `github.com`
+  row: the project-built voice engines, the re-hosted kiwix-tools archives and the source tarballs.
+- **The release mirror** (O14) is every published release's second home, engine releases included
+  (`app-updates.md` §9.9). Nothing in the app or the scripts fetches from it; `check-draft post
+  --mirror` and the owner's upload are its only users, and its address is an argument the owner
+  gives. (open: the mirror's address, O14. It gets a row here only if a committed URL ever names it)
+
+A pin bump that moves a URL to another host edits the table in the same pull request ("Release rules
+for an engine or definitions change" above, rule 7).
 
 ## The whisper.cpp transcriber family
 

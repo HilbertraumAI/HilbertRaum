@@ -1880,7 +1880,9 @@ follow-on; release 1 answers such a file with "for a newer HilbertRaum" (§2.4).
 - Until its engine is installed, the new version keeps running on release 1's engine (G-35 (a)), so an
   offline Kit loses nothing it had. The card and the buyer notice say that the update also brings a new
   AI engine, which HilbertRaum downloads once when online or installs from a file, and that until then
-  it keeps working with the current engine.
+  it keeps working with the current engine. The release notes of a release that bumps a pin say it
+  too ([`model-policy.md`](model-policy.md), "Release rules for an engine or definitions change",
+  T5.13).
 - **The trigger**, per system: a start on a computer of that system when this system has confirmed the
   new version (`updates/confirmed/<version>_<system>` exists, §5.2) **or** no `updates/unconfirmed.txt` names
   the new version, and **never while `updates/applying/` exists**.
@@ -1915,7 +1917,9 @@ In §6.6 and §6.7, `<os>` in a folder name is the engine's runtime folder name 
   oldest pin a supported Kit may run"). A release that updates
   release-1 Kits starts every sidecar on the engine it finds until its own is installed, choosing the
   arguments by the marker's version. The release ritual's per-pin-bump gate runs the new version's
-  arguments on release 1's pin (§9.3). The lasting cost: the day upstream removes a flag release 1's
+  arguments on release 1's pin (§9.3; the rule is in [`model-policy.md`](model-policy.md), "Release
+  rules for an engine or definitions change", T5.13; it is a manual check, and the code that chooses
+  the arguments by the marker is P8's). The lasting cost: the day upstream removes a flag release 1's
   pin needs, the release that drops it is a breaking release behind this gate, and the owner decides
   then.
 - **The prune**: first `updates/previous/`, then release 1's `runtime/<family>/<os>/` per system, and
@@ -2108,6 +2112,12 @@ file, the program first, anything new goes into a new top-level field, the marke
   - **Open until the owner's walk** (T5.14 D19 legs 3 and 4, before the M1 cut): the downloaded Mac
     voice engine starts with no Gatekeeper prompt, and the exec bit of both voice engines on an exFAT
     Kit (#1022's facts).
+  - **Per pin bump** (T5.13): the rest of the decision, as rules for each later pin bump, is in
+    [`model-policy.md`](model-policy.md), "Release rules for an engine or definitions change",
+    "Hosting and signing the engines": each upstream release is vetted before it is signed and the
+    record kept, the engines are signed on a different day from the app, each upstream archive's
+    members are read against the licence record before the project hosts it, and every engine
+    release is copied to the mirror (§9.9). The signing run itself is T5.14b's and is not built.
 - **Mac and Linux voice-engine builds hosted by the project** (W-78): whisper.cpp publishes ready-made
   programs for Windows only. So the project builds `whisper-cli` in CI (`.github/workflows/voice-engines.yml`)
   from the pinned source, whisper.cpp `v1.8.6` at commit `23ee03506a91ac3d3f0071b40e66a430eebdfa1d`, for
@@ -4578,7 +4588,17 @@ and the mirror step. Its measured times and sizes are in §9.4, §9.9 and the ri
 
 **Per engine-pin bump** (T5.13): every committed manifest's weights load on the new engine; a model it
 cannot load moves behind `min_app_version` with a replacement; the new version's arguments run on
-release 1's pin (§6.6).
+release 1's pin (§6.6). The rules as the release owner follows them are in
+[`model-policy.md`](model-policy.md), "Release rules for an engine or definitions change" (T5.13;
+Δ-91): the reader run every release owes (§6.11 "Still owed"), the pin bump's checks (the three
+above, the upstream tag in the marker, each upstream archive's members read against the licence
+record before the project hosts or packs it, the licence rows and `DRIVE-NOTICES.md`, what the notes
+and the buyer notice say under G-31 (b), and what the escape hatch still lacks, step 3), `engine_min`
+and the dropped-family confirmation (§2.4, step 4), an OCR data bump, and G-28's hosting and signing
+(§6.8, §9.7). No tool runs the load checks: they are the bump's manual checks. Two points are open
+there: how the new version stops offering a manifest its own engine cannot load while release 1
+keeps using it (P8), and what the vetting of an upstream release holds beyond those checks and where
+its record is kept (T5.14b, P11c).
 
 **Per release offered to Kits, the reach of each system** (G-24 (a)): the ritual refuses to offer a
 release that raises a system's OS floor (an Electron major that drops an OS version) to the Kit channel
@@ -4905,6 +4925,8 @@ under G-28's option (a), the signed Windows engines".
     questions", which keeps one check open).
   - **The kiwix sources travel with the programs:** a later engine release that hosts kiwix programs
     carries their source tarballs beside them.
+  - **What a later engine release checks first** (T5.13): [`model-policy.md`](model-policy.md),
+    "Release rules for an engine or definitions change".
 - **The frozen URLs:** release 1's bundled yaml freezes
   `https://github.com/HilbertraumAI/HilbertRaum/releases/download/engines-1/<file>`. The URLs hold the
   organisation's and the repository's names, and a rename leaves only GitHub's redirect. The mirror

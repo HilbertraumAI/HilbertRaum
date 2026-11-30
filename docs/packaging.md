@@ -1710,9 +1710,10 @@ key file, `<run id>` the release run's number, `<mirror base>` the mirror's http
     1's pins unless the release is a declared breaking one. When the release pins a newer engine,
     one CI row (`packaging.test.ts`, the inputs row, which expects `engine_min` to equal the engine
     pins) turns red by design: it is changed in the same pull request, as a recorded changed
-    assertion ([`app-updates.md`](app-updates.md) §9.3 step 1; T5.5 Q3). The rules for `engine_min`
-    at a pin bump go into [`model-policy.md`](model-policy.md) with T5.13 (not written yet; T5.6
-    re-check, N-5).
+    assertion ([`app-updates.md`](app-updates.md) §9.3 step 1; T5.5 Q3). The rules are in
+    [`model-policy.md`](model-policy.md) "Release rules for an engine or definitions change",
+    under "`engine_min`" (T5.13). When the release pins a newer engine, check that section's "An
+    engine pin bump" too, before you merge.
 - `scripts/release/supported-tags.json`: the supported Kit tags, a JSON array of
   `{ "tag": "v<version>", "first_kit_build": "YYYY-MM-DD", "support_end": "YYYY-MM" }`. Add an entry
   in the first bump after a Kit batch was built from a tag. `support_end` is the latest
@@ -1933,6 +1934,9 @@ node --no-warnings scripts/release/check-draft.mjs pre --tag v<version> --kind k
     P11a's. Until it exists every run needs the waiver.)
   - a family is missing from `engines`: a breaking release. `--confirm-engine-break <family>` is your
     written decision, never a way past a mistake.
+  - `engine_min` is above an earlier release's pin: also a breaking release, and it has no flag. Set
+    it back to release 1's pins. (Both rules: [`model-policy.md`](model-policy.md) "Release rules for
+    an engine or definitions change", under "`engine_min`".)
 - A warning that the version is longer than 24 bytes is no refusal, but every support-log line then
   says `version=unknown`. Prefer a shorter version.
 - A release cut before any Kit batch, with the list still `[]`, is checked against release 1's key
@@ -2069,10 +2073,26 @@ their records). `release.yml` does not run for them.
    check needs release 1 as Latest. For an engine release published before release 1 (`engines-1`:
    the 12 files it holds today, its pins file among them as published), run it right after release
    1's own step 12, before any Kit is sold.
-- The signing run for the Windows engine files, and their "signature added, code unchanged" notices,
-  are T5.14b's (P11c, once the code-signing certificate exists). They are not built.
-- What an engine pin bump must check goes into [`model-policy.md`](model-policy.md) with T5.13 (not
-  written yet; T5.6 re-check, N-5).
+
+**When the files belong to an engine pin bump.** What a pin bump must check is in
+[`model-policy.md`](model-policy.md) "Release rules for an engine or definitions change" (T5.13).
+These of its steps belong to the engine release:
+- **Before step 1: vet the upstream release.** List every member of each upstream archive and compare
+  the list with the last pin's and with the licence record. A program the record says we never
+  convey means: do not host that archive as it is. Keep a record of what you checked.
+  (open: what else the vetting holds and where its record is kept; T5.14b writes it, P11c)
+- **The Windows signing run comes before step 3: files are signed before they are published. It is
+  not built.** It is T5.14b's (P11c,
+  once the code-signing certificate exists), with its "signature added, code unchanged" notices.
+  Until then the Windows engine files stay upstream's, at upstream's addresses, and this step falls
+  away.
+- **Sign the engines on a different day from the app.** (This applies once the signing run exists.)
+- **Step 5, the mirror upload, is part of every engine release.** A pin bump is not done before the
+  mirror holds the files and the check has passed.
+- **Then the app's side.** The pull request that points `runtime-sources.yaml` at the new files
+  carries the licence rows and the regenerated `DRIVE-NOTICES.md`. The release that ships it tells
+  Kit owners that the AI engine changes and is downloaded once, online or from a file: in the
+  release notes and in the buyer notice.
 
 #### Building Kits from a release (P11c's checklist; the step as the sell gate needs it)
 
