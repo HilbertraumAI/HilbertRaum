@@ -1609,8 +1609,10 @@ that was never published). What each tool checks and refuses is in
 check; they never hold a key, sign, tag or publish ([`app-updates.md`](app-updates.md) §9.8).
 
 **No release before release 1.** Until the app-update wave is merged into `master`, no version tag is
-cut anywhere, on any branch or in any clone that can push (the deploy stop, plan §4 rule 6). The one exception is a files-only engine release whose tag does not
-start with `v` ("An engine release" below).
+cut anywhere (the deploy stop, plan §4 rule 6). The one exception is a files-only engine release whose tag does not
+start with `v` ("An engine release" below). (The throw-away-key dry run's local `v` tag, in a copy
+cut off from GitHub and deleted after the run, was a one-time exception the owner approved for that
+run, T5.8; T5.6 re-check, N-6.)
 
 #### Numbers, kinds and channels
 
@@ -1709,7 +1711,8 @@ key file, `<run id>` the release run's number, `<mirror base>` the mirror's http
     one CI row (`packaging.test.ts`, the inputs row, which expects `engine_min` to equal the engine
     pins) turns red by design: it is changed in the same pull request, as a recorded changed
     assertion ([`app-updates.md`](app-updates.md) §9.3 step 1; T5.5 Q3). The rules for `engine_min`
-    at a pin bump are in [`model-policy.md`](model-policy.md) (T5.13).
+    at a pin bump go into [`model-policy.md`](model-policy.md) with T5.13 (not written yet; T5.6
+    re-check, N-5).
 - `scripts/release/supported-tags.json`: the supported Kit tags, a JSON array of
   `{ "tag": "v<version>", "first_kit_build": "YYYY-MM-DD", "support_end": "YYYY-MM" }`. Add an entry
   in the first bump after a Kit batch was built from a tag. `support_end` is the latest
@@ -1789,9 +1792,11 @@ node --no-warnings scripts/release/sign-release.mjs --checkout <tag checkout> --
 - `--inputs`: always the tag checkout's own `scripts/release/payload-inputs.json`.
 - `--running`: once for each supported tag in scope, as **the version without its `v`** (for the tag
   `v0.2.0`, write `--running 0.2.0`; the signer refuses `v0.2.0`). For a Kit release: every tag in
-  `supported-tags.json`. For a fix release: the tags of the release's own line. None before the
-  first Kit batch. (`check-draft` runs the same versions in step 10; passing them here shows a wrong
-  `min_upgrade_from` or floor before the upload.)
+  `supported-tags.json`. For a fix release: the tags of the release's own line. None while the list
+  is empty. (Passing them here shows a wrong `min_upgrade_from` or floor before the upload.
+  `check-draft` in step 10 runs at least these: once release 1 exists, an empty list makes it run
+  every published stable release from release 1 on below the release, so it is the stricter of the
+  two; T5.6 re-check, N-3.)
 - What it prints when it is right, in this order:
   - `CI's payload …: <n> bytes, sha256 …`
   - `engines llama_cpp …, whisper_cpp …, kiwix_tools …: each the tag's runtime-sources.yaml pin`
@@ -1830,6 +1835,8 @@ node --no-warnings scripts/release/sign-release.mjs --checkout <tag checkout> --
 ```
 node --no-warnings scripts/release/build-hrupdate.mjs --envelope <signed folder>/hilbertraum-release.dsse.json --artifacts <apps folder> --checkout <tag checkout> --apply <tag checkout>/apps/desktop/tests/fixtures/release-tooling/apply --out-dir <update folder>
 ```
+- After a second signing session, give `--envelope <second signed folder>/hilbertraum-release.dsse.json`
+  instead (T5.6 re-check, N-4).
 - Run it in the same clean tag checkout the signer used: it reads back what it wrote under that
   checkout's key set. The builder does not check that the tree is clean or at the tag: keeping it so
   is your step (T5.8 checklist, S-4).
@@ -1854,8 +1861,9 @@ node --no-warnings scripts/release/build-hrupdate.mjs --envelope <signed folder>
   ([`app-updates.md`](app-updates.md) §2.8).
   (open: how that sentence is read for a later release whose key set did not change, the full proof
   again or the key count alone, O2)
-- **Its two commands read every private key. Run them now, still offline:** for each key,
-  `sign-release --key-proof`, then `build-hrupdate --key-proof` (the runbook's proof steps 1 and 2).
+- **Its first command reads each private key. Run both now, in order, still offline:** for each
+  key, `sign-release --key-proof` (it reads the key), then `build-hrupdate --key-proof` (it packs
+  the signed proof and reads no key) (the runbook's proof steps 1 and 2; T5.6 re-check, N-1).
 - Then put every key file back on its medium and take the media out of the computer.
 - **Only now reconnect the network.**
 - The rest of the proof reads no key and may run online: the candidate app's own answer to each proof
@@ -2063,7 +2071,8 @@ their records). `release.yml` does not run for them.
    1's own step 12, before any Kit is sold.
 - The signing run for the Windows engine files, and their "signature added, code unchanged" notices,
   are T5.14b's (P11c, once the code-signing certificate exists). They are not built.
-- What an engine pin bump must check is in [`model-policy.md`](model-policy.md) (T5.13).
+- What an engine pin bump must check goes into [`model-policy.md`](model-policy.md) with T5.13 (not
+  written yet; T5.6 re-check, N-5).
 
 #### Building Kits from a release (P11c's checklist; the step as the sell gate needs it)
 
@@ -2192,7 +2201,9 @@ does.
 6. **With each key, before it leaves the ceremony computer** (O2's written step): make one
    signature, and check that the key's public half verifies it and refuses it for a second,
    unrelated message. Keep the result for the keys' pull request. Like every signature these keys
-   make, it is over envelope bytes, never over a file or a challenge directly (§2.2).
+   make, it is over `DSSEv1` PAE bytes, never over a file or a challenge directly (§2.2), and its
+   payload is no release: no payload a build would install, as the key proof's payload is none
+   (T5.6 re-check, N-2).
    (open: the tool for this step, decided at the ceremony, O2)
 7. Put the three **public** halves into
    `apps/desktop/src/main/services/updates/keys.json`, through a release pull request on `master`,
@@ -2213,7 +2224,7 @@ does.
 The proof shows that the release candidate trusts exactly the keys you hold. Run it on the candidate:
 the tag checkout of step 6 of the ritual, clean, with `npm ci` done.
 
-**Steps 1 and 2 read a private key. Run them offline**, directly after the release's signing and the
+**Step 1 reads a private key (step 2 packs its result and reads none). Run both offline**, directly after the release's signing and the
 update files (the ritual's steps 7 and 8), before the network comes back. Steps 3 and 4 read no key
 and may run online (K1; T5.6 review, B-1).
 

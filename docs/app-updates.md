@@ -208,6 +208,8 @@ version that still embeds the key trusts it again, §6.10, §11.3); offline cust
   key files, and so their count, is the ceremony's choice (open, O2); the signer only reads them.
 - The succession key's sealed file is held by a second custodian (a notary, a bank box or counsel); its
   password is kept elsewhere and named in the succession file, so nobody but the owner signs alone.
+  It goes to the custodian only after release 1's key proof has passed for all three keys (§2.8; T5.6
+  re-check, note on M-1).
 - The rotation and compromise runbook is written before the ceremony (K3): its draft is
   [`packaging.md`](packaging.md) "The signing keys: ceremony, rotation and compromise (runbook draft,
   K3)" (T5.6; the owner approves it, and the points the ceremony still decides are marked open
@@ -518,9 +520,11 @@ the security review's M-1)._
   the dry run showed the tools' read-back ("same or older" on the three systems), never the binary's
   own answer; the import screen the owner uses for it is PR-6b's.
 - **The second message** has no tool in P5: which tool checks it is the ceremony's choice (open, O2).
-- **Offline, as every signing** (K1; T5.6 review, B-1): the proof's two commands decrypt each private
-  key, the standby and the succession key included, exactly as a release signing does. The ritual
-  runs them offline, directly after the release's signing and before the network comes back; only
+- **Offline, as every signing** (K1; T5.6 review, B-1): the proof's first command (`sign-release
+  --key-proof`) decrypts each private key, the standby and the succession key included, exactly as a
+  release signing does; the second (`build-hrupdate --key-proof`) packs the signed proof and reads no
+  key (T5.6 re-check, N-1). The ritual runs both offline, directly after the release's signing and
+  before the network comes back; only
   the candidate's own answer and the key count, which read no key, may run online.
 - **The succession key stays with the owner until release 1's proof has passed** (the orchestrator's
   ruling, 2026-11-30; T5.6 review, M-1): the proof needs every key once more, and the signer signs a
@@ -4373,9 +4377,11 @@ a supported tag are the `requires` of that tag's own published envelope (T5.3 Q3
    is passed explicitly (`--inputs`, no default: the tag checkout's own
    `scripts/release/payload-inputs.json`, the path CI's `payload` job passes); `--running <version>`,
    repeatable, takes a bare SemVer version, never a tag (`v0.2.0` is refused), one for each supported
-   tag in scope: every supported tag for a Kit release, the line's supported tags for a fix release,
-   the scope `check-draft` uses; release 1's `checkPayload` runs for each beside `min_upgrade_from`
-   (the owner names them from the list; `check-draft` is the authority; T5.6 review, m-8);
+   tag in scope: every supported tag for a Kit release, the line's supported tags for a fix release
+   (none while the list is empty; `check-draft` then runs every published stable release from release
+   1 on below the release, so its scope is never smaller; T5.6 re-check, N-3); release 1's
+   `checkPayload` runs for each beside `min_upgrade_from` (the owner names them from the list;
+   `check-draft` is the authority; T5.6 review, m-8);
    `--add-to <envelope>` is the second session, in which every signature already there must
    verify, alone, under the key its `keyid` names, and the payload must be CI's byte for byte; it
    writes a new file, never over the first, so the ritual puts the two-signature envelope into its own
