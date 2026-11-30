@@ -1,8 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parse as parseYaml } from 'yaml'
-import { assertCommercialDrive, type CommercialAssertion } from '../services/commercial-drive'
+import { assertCommercialDrive, type CommercialAssertion, type KitDefinitions } from '../services/commercial-drive'
 import { discoverManifests, setManifestAppVersion } from '../services/models'
+import { embeddedKeySet } from '../services/updates/keys'
 import {
   isKitPlatform,
   KIT_PLATFORMS,
@@ -15,17 +16,49 @@ import {
 // The one commercial gate, runnable from a shell (#233, #234). Built by
 // `vite.tools.config.ts` into `out/tools/assert-commercial-drive.mjs` and called by
 // `scripts/build-commercial-drive.{ps1,sh}` with plain `node`: the scripts print
-// SELLABLE only from this verdict. Reads only the drive (no network). Exit codes:
-// 0 sellable (or `--help`) · 1 not sellable · 2 usage error, an unknown platform included.
+// SELLABLE only from this verdict. Reads only the drive and the release envelope it is
+// given (no network). Exit codes: 0 sellable (or `--help`) · 1 not sellable · 2 usage error,
+// an unknown platform and a `--release-envelope` given twice included.
+//
+// What the build embeds from its checkout (T5.10, W-33's envelope half; docs/app-updates.md §9.5): the update key set
+// (keys.ts's `embeddedKeySet`, keys.json; empty until the key ceremony, so no drive is sellable before it) and the two
+// definitions the drive must carry byte for byte (D8), `model-manifests/runtime-sources.yaml` and `DRIVE-NOTICES.md`,
+// taken in at build time through Vite's import.meta.glob (`?raw`: the file's text, embedded; nothing reads the repo at
+// run time). So a tool judges with the keys and definitions of the commit it was built from: build it at the release tag.
+// The summary names the embedded keys (their count and each id's first 8 hex digits), so the operator sees which set
+// judged. Of the update modules the bundle takes only keys.ts, keys.json and the trust core the gate imports (R11: never
+// build-date.ts, service.ts or update-service-deps.ts).
 
 const USAGE =
   'usage: node assert-commercial-drive.mjs --target <drive-root> ' +
-  '--platforms <win-x64,mac-arm64,linux-x64> --app-version <version> [--json]'
+  '--platforms <win-x64,mac-arm64,linux-x64> --app-version <version> ' +
+  '[--release-envelope <hilbertraum-release.dsse.json>] [--json]'
+
+/**
+ * The one form of Vite's import.meta.glob used here: one file, eager, its text (the main tsconfig has no Vite types).
+ * Vite rewrites only a call written `import.meta.glob(…)` with literal arguments, which the cast leaves once its types
+ * are stripped (build-date.ts's form): the call is never taken apart or aliased.
+ */
+interface RawGlob {
+  glob(pattern: string, options: { readonly eager: true; readonly import: 'default'; readonly query: '?raw' }): Readonly<Record<string, unknown>>
+}
+/** The one file a glob found, as its UTF-8 bytes; null when the checkout held none (the gate then names it). */
+const carried = (files: Readonly<Record<string, unknown>>): Uint8Array | null => {
+  const [text] = Object.values(files)
+  return typeof text === 'string' ? Buffer.from(text, 'utf8') : null
+}
+/** The definitions this build carries (D8). Paths from this file to the checkout's top. */
+const KIT_DEFINITIONS: KitDefinitions = {
+  runtimeSources: carried((import.meta as unknown as RawGlob).glob('../../../../../model-manifests/runtime-sources.yaml', { eager: true, import: 'default', query: '?raw' })),
+  driveNotices: carried((import.meta as unknown as RawGlob).glob('../../../../../DRIVE-NOTICES.md', { eager: true, import: 'default', query: '?raw' }))
+}
 
 interface Args {
   target: string
   platforms: KitPlatform[]
   appVersion: string
+  /** The release envelope's path as given (the gate reads it); undefined when not given. */
+  releaseEnvelope: string | undefined
   json: boolean
 }
 
@@ -40,6 +73,7 @@ function parseArgs(argv: string[]): Args | NoRun {
   let target = ''
   let platforms: string[] = []
   let appVersion = ''
+  let releaseEnvelope: string | undefined
   let json = false
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
@@ -57,7 +91,11 @@ function parseArgs(argv: string[]): Args | NoRun {
           .map((p) => p.trim())
           .filter((p) => p.length > 0)
       else if (a === '--app-version') appVersion = next()
-      else if (a === '--json') json = true
+      else if (a === '--release-envelope') {
+        // Two envelopes would leave open which release the Kit is judged against: a usage error, never the last one.
+        if (releaseEnvelope !== undefined) return usageError('--release-envelope given more than once')
+        releaseEnvelope = next()
+      } else if (a === '--json') json = true
       else if (a === '-h' || a === '--help') return { exitCode: 0, text: USAGE }
       else return usageError(`unknown argument: ${a}`)
     } catch (err) {
@@ -72,7 +110,14 @@ function parseArgs(argv: string[]): Args | NoRun {
     return usageError(`unknown platform ${unknown.map((p) => `"${p}"`).join(', ')} (known: ${KIT_PLATFORMS.join(', ')})`)
   }
   if (!appVersion) return usageError('--app-version is required')
-  return { target: resolve(target), platforms: platforms.filter(isKitPlatform), appVersion, json }
+  return { target: resolve(target), platforms: platforms.filter(isKitPlatform), appVersion, releaseEnvelope, json }
+}
+
+/** The summary line naming the embedded key set (D6): the count and each key id's first 8 hex digits (public, a hint). */
+function keysSummary(): string {
+  if (!embeddedKeySet.valid) return 'release keys: the embedded key set does not read'
+  const ids = embeddedKeySet.keys.map((k) => k.id.slice(0, 8))
+  return ids.length === 0 ? 'release keys: none embedded (the key ceremony comes first)' : `release keys: ${ids.length} embedded (${ids.join(', ')})`
 }
 
 interface DriveInputs {
@@ -172,17 +217,23 @@ async function main(argv: string[]): Promise<number> {
     {
       platforms: args.platforms,
       appVersion: args.appVersion,
-      families: { kiwix_tools: inputs.kiwix }
+      families: { kiwix_tools: inputs.kiwix },
+      // T5.10: the envelope's path as given (resolved against this process's folder by the gate's own read), the
+      // embedded key set, the definitions this build carries.
+      releaseEnvelope: args.releaseEnvelope,
+      releaseKeys: embeddedKeySet,
+      kitDefinitions: KIT_DEFINITIONS
     }
   )
   const problems = [...inputs.problems, ...result.problems]
-  const ok = problems.length === 0
+  const ok = problems.length === 0 && result.ok
   if (args.json) {
     process.stdout.write(`${JSON.stringify({ ok, problems, checks: result.checks })}\n`)
     return ok ? 0 : 1
   }
   console.log(`assert-commercial-drive: ${args.target}`)
   console.log(`  platforms: ${args.platforms.join(', ')} | app version: ${args.appVersion}`)
+  console.log(`  ${keysSummary()}`)
   for (const s of inputs.summary) console.log(`  ${s}`)
   for (const [name, value] of Object.entries(result.checks)) console.log(`  ${value ? 'ok  ' : 'FAIL'} ${name}`)
   if (ok) {

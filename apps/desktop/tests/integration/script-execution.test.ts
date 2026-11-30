@@ -19,6 +19,8 @@ import { sha256, writeDriveFile } from '../helpers/manifest-fixtures'
 import { MARKER_GOLDENS, MARKER_ROWS, markerBytes, type MarkerFamily } from '../helpers/fetch-runtime-markers'
 import { testBudgetMs } from '../helpers/hang-budget'
 import { canMakeUnreadable, makeUnreadable } from '../helpers/unreadable-dir'
+import { buildGateTool, defaultFiles, makeKitRelease, peStandIn, placeGateTool } from '../helpers/kit-release'
+import { makeBundleSigner } from '../helpers/update-bundles'
 
 // Executes the drive-builder scripts (#233, #234) — unlike script-drift.test.ts, which is
 // text-only by charter. Every case is OFFLINE and deterministic: the fetch cases stop before
@@ -218,12 +220,14 @@ const SELLABLE_BUILDS = [
   { family: 'llama_cpp', version: 'b9585', os: 'mac', arch: 'arm64', backend: 'metal', dir: 'runtime/llama.cpp/mac', bin: 'llama-server' },
   { family: 'llama_cpp', version: 'b9585', os: 'linux', arch: 'x64', backend: 'vulkan', dir: 'runtime/llama.cpp/linux', bin: 'llama-server' },
   { family: 'llama_cpp', version: 'b9585', os: 'linux', arch: 'x64', backend: 'cpu', dir: 'runtime/llama.cpp/linux/cpu', bin: 'llama-server' },
-  { family: 'whisper_cpp', version: 'v1.8.6', os: 'win', arch: 'x64', backend: 'cpu', dir: 'runtime/whisper.cpp/win', bin: 'whisper-cli.exe' }
+  { family: 'whisper_cpp', version: 'v1.8.6', os: 'win', arch: 'x64', backend: 'cpu', dir: 'runtime/whisper.cpp/win', bin: 'whisper-cli.exe' },
+  // T5.14: the builders' pre-flight checks the macOS and Linux voice engines too (every Kit carries all three).
+  { family: 'whisper_cpp', version: 'v1.8.6', os: 'mac', arch: 'arm64', backend: 'cpu', dir: 'runtime/whisper.cpp/mac', bin: 'whisper-cli' },
+  { family: 'whisper_cpp', version: 'v1.8.6', os: 'linux', arch: 'x64', backend: 'cpu', dir: 'runtime/whisper.cpp/linux', bin: 'whisper-cli' }
 ]
 
-/** A drive that passes every check for win-x64, with one bundled weight and no ocr: block, so a row can flip one input. */
-function sellableDrive(): string {
-  const root = scriptRoot('script-sellable-')
+/** The runtime-sources.yaml of `sellableDrive()`: the two required families' builds of SELLABLE_BUILDS, no ocr: block. */
+const SELLABLE_YAML = ((): string => {
   const yaml: string[] = []
   for (const family of ['llama_cpp', 'whisper_cpp']) {
     const builds = SELLABLE_BUILDS.filter((b) => b.family === family)
@@ -239,7 +243,18 @@ function sellableDrive(): string {
       )
     }
   }
-  writeDriveFile(root, 'model-manifests/runtime-sources.yaml', `${yaml.join('\n')}\n`)
+  return `${yaml.join('\n')}\n`
+})()
+
+/** The root files of `sellableDrive()` that a release lists (T5.10): a timestamped PE stand-in as the Windows app, its
+ *  start file and READ ME FIRST.txt. */
+const SELLABLE_EXE = peStandIn()
+const SELLABLE_READ_ME = 'Read me first.\r\n'
+
+/** A drive that passes every check for win-x64, with one bundled weight and no ocr: block, so a row can flip one input. */
+function sellableDrive(): string {
+  const root = scriptRoot('script-sellable-')
+  writeDriveFile(root, 'model-manifests/runtime-sources.yaml', SELLABLE_YAML)
   for (const b of SELLABLE_BUILDS) {
     const hash = writeDriveFile(root, `${b.dir}/${b.bin}`, `${b.dir} binary`)
     writeDriveFile(
@@ -268,10 +283,40 @@ function sellableDrive(): string {
     mkdirSync(join(root, ...dir.split('/')), { recursive: true })
   }
   for (const name of DRIVE_LICENSE_ARTIFACTS) writeDriveFile(root, name, name)
-  writeDriveFile(root, `HilbertRaum-${APP_VERSION}-portable.exe`, 'app')
+  writeFileSync(join(root, `HilbertRaum-${APP_VERSION}-portable.exe`), SELLABLE_EXE)
   writeDriveFile(root, 'Start HilbertRaum.cmd', 'launcher')
+  writeDriveFile(root, 'READ ME FIRST.txt', SELLABLE_READ_ME)
   return root
 }
+
+/**
+ * T5.10 (W-33's envelope half; docs/app-updates.md §9.5; the T5.10 sheet decisions D1, D9). The real gate tool (out/tools)
+ * embeds the checkout's key set and definitions, and no test can sign with a production key, so on a test drive it fails
+ * exactly the checks that bind a drive to its release and to the checkout: the envelope, the release files that depend on
+ * it, and the definitions (a test drive's yaml is no checkout's). That holds before the key ceremony (an empty set) and
+ * after it, so a row that reached SELLABLE through the real tool now holds this, and that the native pre-flight found
+ * nothing. The positive (SELLABLE) runs through a gate tool of this tree that trusts a test key (`testGateTool`).
+ */
+const RELEASE_BOUND_CHECKS = ['releaseEnvelopeVerified', 'releaseFilesMatch', 'kitDefinitionsMatch']
+/** The checks a gate run printed as FAIL, in its order (the tool's `  FAIL <name>` lines). */
+const failingChecks = (out: string): string[] => [...out.matchAll(/^ {2}FAIL (\w+)\r?$/gm)].map((m) => m[1]!)
+/** The builder's own NOT SELLABLE list (four spaces; the tool's own list has two). */
+const nativeProblems = (out: string): string[] => out.split(/\r?\n/).filter((l) => l.startsWith('    - '))
+
+/** The signer the test gate tool trusts, and the release of `sellableDrive()`'s root files it signs (T5.10, D1). */
+const TEST_SIGNER = makeBundleSigner()
+const SELLABLE_DEFINITIONS = { runtimeSources: Buffer.from(SELLABLE_YAML), driveNotices: Buffer.from('DRIVE-NOTICES.md') }
+const SELLABLE_RELEASE = makeKitRelease({
+  version: APP_VERSION,
+  definitions: SELLABLE_DEFINITIONS,
+  // SELLABLE_YAML's engine pins (SELLABLE_BUILDS), as the payload names them (record §2.4 `engines`; T5.10 review M-2).
+  engines: { llama_cpp: 'b9585', whisper_cpp: 'v1.8.6' },
+  signer: TEST_SIGNER,
+  files: { ...defaultFiles(), apps: { ...defaultFiles().apps, 'win-x64': SELLABLE_EXE }, readMe: Buffer.from(SELLABLE_READ_ME) }
+})
+let testTool: Promise<string> | undefined
+/** This tree's gate tool, built once per file, trusting TEST_SIGNER and carrying `sellableDrive()`'s definitions. */
+const testGateTool = (): Promise<string> => (testTool ??= buildGateTool({ signers: [TEST_SIGNER], definitions: SELLABLE_DEFINITIONS }))
 
 /** Rewrites one key of the drive's policy, as a drive owner or a stale build would leave it. */
 function patchPolicy(root: string, section: string, key: string, value: boolean): void {
@@ -465,7 +510,9 @@ describe.skipIf(!toolBuilt)('assert-commercial-drive command line', () => {
     expect(r.stdout).toContain(named)
   })
 
-  it('a min_app_version the Kit app meets is judged against --app-version: still SELLABLE (#847)', () => {
+  // T5.10 (D9): through the real tool only the release-bound checks fail on a test drive; the row's point stays that the
+  // manifest is not counted. _Was:_ exit 0 and SELLABLE.
+  it('a min_app_version the Kit app meets is judged against --app-version: no line for it, only the release-bound checks fail (#847; T5.10)', () => {
     const root = sellableDrive()
     writeDriveFile(
       root,
@@ -473,25 +520,58 @@ describe.skipIf(!toolBuilt)('assert-commercial-drive command line', () => {
       `${manifestYaml({ id: 'future', localPath: 'models/chat/future.gguf', sha256: REAL_SHA })}min_app_version: ${APP_VERSION}\n`
     )
     const r = gate(declared(root))
-    expect(r.status, outputOf(r)).toBe(0)
-    expect(r.stdout).toContain('SELLABLE')
+    expect(r.status, outputOf(r)).toBe(1)
+    expect(failingChecks(r.stdout), outputOf(r)).toEqual(RELEASE_BOUND_CHECKS)
+    expect(r.stdout).not.toContain('model manifest for a newer HilbertRaum')
   })
 
-  // #767: verifying a weight logs a line through console.log, and it landed on stdout ahead of the object.
+  // #767: verifying a weight logs a line through console.log, and it landed on stdout ahead of the object. T5.10 (D9):
+  // the verdict through the real tool fails the release-bound checks alone. _Was:_ exit 0, ok, no problem, every check true.
   it('--json keeps stdout to the one verdict object while a weight is hashed', async () => {
     const root = sellableDrive()
     const r = gate([...declared(root), '--json'])
-    expect(r.status, outputOf(r)).toBe(0)
+    expect(r.status, outputOf(r)).toBe(1)
     expect(r.stderr).toContain('Model checksum hashed')
     const lines = r.stdout.trim().split(/\r?\n/)
     expect(lines).toHaveLength(1)
     const verdict = JSON.parse(lines[0]) as { ok: boolean; problems: string[]; checks: Record<string, boolean> }
     expect(Object.keys(verdict).sort()).toEqual(['checks', 'ok', 'problems'])
-    expect(verdict.ok).toBe(true)
-    expect(verdict.problems).toEqual([])
+    expect(verdict.ok).toBe(false)
+    expect(verdict.problems.length).toBeGreaterThan(0)
     const inProcess = await assertCommercialDrive(root, [], null, null, null)
     expect(Object.keys(verdict.checks)).toEqual(Object.keys(inProcess.checks))
-    expect(Object.values(verdict.checks).every((v) => v === true)).toBe(true)
+    expect(Object.entries(verdict.checks).flatMap(([name, ok]) => (ok ? [] : [name]))).toEqual(RELEASE_BOUND_CHECKS)
+  })
+
+  // T5.10: the release envelope's flag. A value is needed; the flag twice is a usage error (two envelopes: which release?).
+  it.each<[string, () => string[], string]>([
+    ['--release-envelope with no value', () => [...declared(scriptRoot('script-gate-noenv-')), '--release-envelope'], '--release-envelope needs a value'],
+    [
+      '--release-envelope given twice',
+      () => [...declared(scriptRoot('script-gate-twoenv-')), '--release-envelope', 'a.dsse.json', '--release-envelope', 'b.dsse.json'],
+      '--release-envelope given more than once'
+    ]
+  ])('%s is a usage error: exit 2, the cause and the usage on stderr (T5.10)', (_title, args, cause) => {
+    const r = gate(args())
+    expect(r.status, outputOf(r)).toBe(2)
+    expect(r.stderr).toContain(cause)
+    expect(r.stderr).toContain('[--release-envelope <hilbertraum-release.dsse.json>]')
+    expect(r.stdout).toBe('')
+  })
+})
+
+// T5.10 (D1, D6): this tree's gate tool, trusting a test key. Its summary names the embedded keys (count, each id's first
+// 8 hex digits), so the operator sees which set judged; on an empty target it is NOT SELLABLE (exit 1).
+describe('assert-commercial-drive built from this tree with a test key (T5.10, D1)', () => {
+  it('names the embedded keys in its summary', async () => {
+    const tool = await testGateTool()
+    const r = spawnSync(process.execPath, [tool, '--target', scriptRoot('script-gate-keys-'), '--platforms', 'win-x64', '--app-version', APP_VERSION], {
+      encoding: 'utf8',
+      timeout: testBudgetMs(60_000)
+    })
+    expect(r.status, outputOf(r)).toBe(1)
+    expect(r.stdout).toContain(`  release keys: 1 embedded (${TEST_SIGNER.id.slice(0, 8)})`)
+    expect(r.stdout).toContain('NOT SELLABLE')
   })
 })
 
@@ -764,6 +844,40 @@ for (const leg of SCRIPT_LEGS) {
         const out = outputOf(r)
         expect(r.status, out).toBe(1)
         expect(out).toContain('runtime: runtime/llama.cpp/win.old is left from an interrupted engine install')
+      })
+
+      // T5.10 (D12): the envelope's flag is not needed to run (a rehearsal reaches the gate, which refuses the verdict), but
+      // given, its file must exist, checked before step 1, in a verify-only run and a dry run too.
+      it.each<[string, () => string[]]>([
+        ['a verify-only run', () => [f('VerifyOnly')]],
+        ['a dry run', () => [f('DryRun'), f('SupportEnd'), SUPPORT_END]]
+      ])('%s with a release envelope that does not exist stops before step 1 (exit 1, T5.10)', (_title, mode) => {
+        const root = scriptRoot('script-noenvelope-')
+        const missing = join(mkdtempSync(join(tmpdir(), 'hilbertraum-script-envelope-')), 'hilbertraum-release.dsse.json')
+        const r = leg.run(builder, [f('Target'), root, ...mode(), f('ReleaseEnvelope'), missing])
+        const out = outputOf(r)
+        expect(r.status, out).toBe(1)
+        expect(out).toContain(`${f('ReleaseEnvelope')} file not found:`)
+        expect(out).not.toMatch(/^\[1\] /m)
+        expect(out).not.toMatch(/^\[7\] /m)
+        expect(readdirSync(root), 'nothing written').toEqual([])
+      })
+
+      // T5.10 review m-1: two envelopes would leave open which release the Kit is judged against. The gate tool refuses its
+      // flag twice (exit 2) and PowerShell's binder the .ps1's parameter (exit 1, ParameterAlreadyBound); the .sh took the
+      // last one, and now refuses the flag by its own line before anything runs, in either spelling.
+      const envelope = SELLABLE_RELEASE.envelopePath
+      it.skipIf(leg.ext !== 'sh').each<[string, string[]]>([
+        ['the = spelling, then the spaced one', [`--release-envelope=${envelope}`, '--release-envelope', envelope]],
+        ['the spaced spelling, then the = one', ['--release-envelope', envelope, `--release-envelope=${envelope}`]]
+      ])('refuses the release envelope flag given twice (%s) before anything runs: exit 1 (T5.10 review m-1)', (_title, flags) => {
+        const root = scriptRoot('script-twoenvelopes-')
+        const r = leg.run(builder, [f('Target'), root, f('VerifyOnly'), ...flags])
+        const out = outputOf(r)
+        expect(r.status, out).toBe(1)
+        expect(out).toContain('--release-envelope given more than once: two envelopes would leave open which release the Kit is judged against')
+        expect(out).not.toContain('Build a COMMERCIAL')
+        expect(readdirSync(root), 'nothing written').toEqual([])
       })
 
       it('rejects an unknown platform label before doing anything (exit 2)', () => {
@@ -1859,53 +1973,102 @@ for (const leg of SCRIPT_LEGS) {
     // The positive is what makes every NOT SELLABLE row mean something: a gate that can never pass would
     // pass all of them. The drive holds one weight and at most one OCR file.
     describe('build-commercial-drive verdict on a complete scratch drive (#233, #234)', () => {
-      const verify = (root: string) => leg.run(builder, [f('Target'), root, f('VerifyOnly'), f('Platforms'), 'win-x64'])
+      // A Kit build hands the builder the release's envelope; without it the builder refuses the verdict by its own line
+      // (T5.10 review M-1, the stand-in row below), so the runs here pass SELLABLE_RELEASE's.
+      const verify = (root: string) => leg.run(builder, [f('Target'), root, f('VerifyOnly'), f('Platforms'), 'win-x64', f('ReleaseEnvelope'), SELLABLE_RELEASE.envelopePath])
       const rm = (root: string, rel: string): void => rmSync(join(root, ...rel.split('/')), { recursive: true })
       const appendOcr = (root: string): void =>
         appendFileSync(join(root, 'model-manifests', 'runtime-sources.yaml'), ocrBlock(sha256('deu')))
 
-      it.skipIf(!toolBuilt)('a complete drive reaches SELLABLE from the canonical verdict (exit 0)', () => {
-        const r = verify(sellableDrive())
+      /** T5.10 (D9): through the real tool, only the release-bound checks fail, and the native pre-flight found nothing. */
+      const expectOnlyReleaseBound = (r: ReturnType<typeof verify>): void => {
+        const out = outputOf(r)
+        expect(r.status, out).toBe(1)
+        expect(failingChecks(out), out).toEqual(RELEASE_BOUND_CHECKS)
+        expect(nativeProblems(out), out).toEqual(['    - canonical gate: not sellable (exit 1, see above)'])
+        expect(out).not.toContain('SELLABLE: canonical gate passed')
+      }
+
+      // T5.10 (D9): _Was:_ "reaches SELLABLE from the canonical verdict (exit 0)"; the SELLABLE positive is the next row's.
+      it.skipIf(!toolBuilt)('a complete drive: the real gate tool fails only the release-bound checks, the pre-flight nothing (T5.10)', () => {
+        expectOnlyReleaseBound(verify(sellableDrive()))
+      })
+
+      // T5.10 (D1): the positive every NOT SELLABLE row leans on. This tree's gate tool, trusting a test key, placed in an
+      // isolated scripts root (the working tree's builders): without the envelope the drive is NOT SELLABLE by that line
+      // alone, with it SELLABLE from the canonical verdict.
+      it('a complete drive reaches SELLABLE with its release envelope, through this tree’s gate tool trusting a test key (T5.10, D1)', async () => {
+        const scripts = isolatedScripts()
+        placeGateTool(await testGateTool(), scripts, APP_VERSION)
+        const root = sellableDrive()
+        const args = [f('Target'), root, f('VerifyOnly'), f('Platforms'), 'win-x64']
+        const without = leg.run(builder, args, { scriptsDir: scripts })
+        const outWithout = outputOf(without)
+        expect(without.status, outWithout).toBe(1)
+        expect(failingChecks(outWithout), outWithout).toEqual(['releaseEnvelopeVerified', 'releaseFilesMatch'])
+        expect(outWithout).toContain(
+          "  - no release envelope given — pass the release's hilbertraum-release.dsse.json: build-commercial-drive -ReleaseEnvelope / --release-envelope <path>"
+        )
+        // A relative path, from the folder the envelope was downloaded into (the .ps1 makes it absolute as it does -Target).
+        const r = leg.run(builder, [...args, f('ReleaseEnvelope'), 'hilbertraum-release.dsse.json'], { scriptsDir: scripts, cwd: dirname(SELLABLE_RELEASE.envelopePath) })
         const out = outputOf(r)
         expect(r.status, out).toBe(0)
+        expect(out).toContain(`  release keys: 1 embedded (${TEST_SIGNER.id.slice(0, 8)})`)
+        expect(out).toContain('SELLABLE: every check passed (24 checks).')
         expect(out).toContain(`SELLABLE: canonical gate passed for win-x64 at ${APP_VERSION}.`)
-        expect(out).toContain('SELLABLE: every check passed')
         expect(out).not.toContain('NOT SELLABLE')
+      })
+
+      // T5.10 review M-1: a gate tool built before T5.10 (left in out/tools, which survives every checkout) knows no
+      // envelope and passes such a drive; the builders cannot tell which tool they ran. Without the envelope each builder
+      // adds its own line, whatever the tool answers. The stand-in exits 0 for any command line, so given the flag the same
+      // run reaches SELLABLE from it: the builder's line is what refuses (with the flag, a pre-T5.10 tool stops at its
+      // unknown argument, exit 2).
+      it('without the release envelope the builder refuses the verdict by its own line, whatever the gate tool answers (T5.10 review M-1)', () => {
+        const scripts = isolatedScripts()
+        const standIn = join(mkdtempSync(join(tmpdir(), 'hilbertraum-script-standin-gate-')), 'assert-commercial-drive.mjs')
+        writeFileSync(standIn, "console.log('a stand-in gate tool: it judges nothing and exits 0')\n")
+        placeGateTool(standIn, scripts, APP_VERSION)
+        const root = sellableDrive()
+        const args = [f('Target'), root, f('VerifyOnly'), f('Platforms'), 'win-x64']
+        const without = leg.run(builder, args, { scriptsDir: scripts })
+        const out = outputOf(without)
+        expect(out).toContain('a stand-in gate tool: it judges nothing and exits 0')
+        expect(without.status, out).toBe(1)
+        expect(nativeProblems(out), out).toEqual(['    - no release envelope given: pass -ReleaseEnvelope / --release-envelope <path>'])
+        expect(out).not.toContain('SELLABLE: canonical gate passed')
+        const given = leg.run(builder, [...args, f('ReleaseEnvelope'), SELLABLE_RELEASE.envelopePath], { scriptsDir: scripts })
+        expect(given.status, outputOf(given)).toBe(0)
+        expect(outputOf(given)).toContain(`SELLABLE: canonical gate passed for win-x64 at ${APP_VERSION}.`)
       })
 
       // F-8, G-14 built the simpler way: the native pre-flight reads `network.allow_update_checks` only, so neither the
       // Kit's `updates.allow_online_check: true` nor an administrator's install keys trip it, and the canonical gate agrees.
+      // T5.10 (D9): the gate agrees by failing only the release-bound checks. _Was:_ "reaches SELLABLE (exit 0)".
       it.skipIf(!toolBuilt).each<[string, Record<string, unknown>]>([
         ["the Kit's policy", {}],
         ["the Kit's policy with an admin's allow_user_install false", { allow_user_install: false }]
-      ])('%s reaches SELLABLE (exit 0)', (_title, extra) => {
+      ])('%s: no pre-flight line, and the gate fails only the release-bound checks (T5.10)', (_title, extra) => {
         const root = sellableDrive()
         const policy = buildPolicyJson({ kit: true })
         expect(policy.updates, 'the Kit literal carries the block').toStrictEqual({ allow_online_check: true })
         writeDriveFile(root, 'config/policy.json', JSON.stringify({ ...policy, updates: { ...policy.updates, ...extra } }, null, 2))
-        const r = verify(root)
-        const out = outputOf(r)
-        expect(r.status, out).toBe(0)
-        expect(out).toContain(`SELLABLE: canonical gate passed for win-x64 at ${APP_VERSION}.`)
-        expect(out).not.toContain('NOT SELLABLE')
+        expectOnlyReleaseBound(verify(root))
       })
 
       // The positive behind the two ocr flips below: a pre-flight that called every OCR file a mismatch would pass both.
       // The sh pre-flight also died with no verdict on the second file, or on a key after the block (#765); and on Git
-      // Bash it hashed by filename, so a backslash target read every file as a mismatch.
+      // Bash it hashed by filename, so a backslash target read every file as a mismatch. T5.10 (D9): _Was:_ "reach SELLABLE".
       it.skipIf(!toolBuilt).each<[string, string[], string]>([
         ['one ocr file', ['deu'], ''],
         ['two ocr files', ['deu', 'eng'], ''],
         ['the committed three, osd included', ['deu', 'eng', 'osd'], ''],
         ['an ocr file followed by another top-level key', ['deu'], 'future_family:\n  version: 1\n']
-      ])('%s with the pinned bytes reach SELLABLE', (_title, langs, after) => {
+      ])('%s with the pinned bytes: no pre-flight line, and the gate fails only the release-bound checks (T5.10)', (_title, langs, after) => {
         const root = sellableDrive()
         appendFileSync(join(root, 'model-manifests', 'runtime-sources.yaml'), ocrFilesBlock(langs) + after)
         for (const lang of langs) writeDriveFile(root, `ocr/${lang}.traineddata.gz`, lang)
-        const r = verify(root)
-        const out = outputOf(r)
-        expect(r.status, out).toBe(0)
-        expect(out).toContain(`SELLABLE: canonical gate passed for win-x64 at ${APP_VERSION}.`)
+        expectOnlyReleaseBound(verify(root))
       })
 
       const flips: Array<[string, (root: string) => void, string]> = [
@@ -2057,15 +2220,15 @@ for (const leg of SCRIPT_LEGS) {
 
       // A POSIX name may hold a newline. Each entry is one name, as the TS gate reads it: an empty folder named so is no user
       // data, and `x<newline>workspace.json` is no vault descriptor, so the drive stays SELLABLE. Windows names hold none.
-      it.skipIf(!toolBuilt || process.platform === 'win32')('names holding a newline are one entry each: the drive stays SELLABLE (#893)', () => {
+      // T5.10 (D9): "SELLABLE" through the real tool is now "only the release-bound checks fail". _Was:_ exit 0, SELLABLE.
+      it.skipIf(!toolBuilt || process.platform === 'win32')('names holding a newline are one entry each: no pre-flight line, only the release-bound checks fail (#893; T5.10)', () => {
         const root = sellableDrive()
         mkdirSync(join(root, 'workspace', 'new\nline'))
         writeDriveFile(root, 'config/x\nworkspace.json', 'x')
         const r = verify(root)
         const out = outputOf(r)
         expect(nativeUserData(out), out).toEqual([])
-        expect(r.status, out).toBe(0)
-        expect(out).toContain(`SELLABLE: canonical gate passed for win-x64 at ${APP_VERSION}.`)
+        expectOnlyReleaseBound(r)
       })
 
       it.skipIf(!toolBuilt || process.platform === 'win32')(
@@ -2086,12 +2249,12 @@ for (const leg of SCRIPT_LEGS) {
             const stubs = mkdtempSync(join(tmpdir(), 'hilbertraum-bsd-tr-'))
             writeFileSync(join(stubs, 'tr'), BSD_TR_STAND_IN)
             chmodSync(join(stubs, 'tr'), 0o755)
-            const r = leg.run(builder, [f('Target'), root, f('VerifyOnly'), f('Platforms'), 'win-x64'], {
+            const r = leg.run(builder, [f('Target'), root, f('VerifyOnly'), f('Platforms'), 'win-x64', f('ReleaseEnvelope'), SELLABLE_RELEASE.envelopePath], {
               env: { PATH: `${stubs}${delimiter}${process.env.PATH ?? ''}`, LANG: 'C.UTF-8', LC_ALL: '', LC_CTYPE: '' }
             })
             const out = outputOf(r)
-            expect(r.status, out).toBe(0)
-            expect(out).toContain(`SELLABLE: canonical gate passed for win-x64 at ${APP_VERSION}.`)
+            // T5.10 (D9): the gate gives its verdict, failing only the release-bound checks. _Was:_ exit 0, SELLABLE.
+            expectOnlyReleaseBound(r)
             expect(nativeUserData(out), out).toEqual([])
           } finally {
             // Unlink through the same bytes, so the scratch root can always be removed.
@@ -2111,14 +2274,14 @@ for (const leg of SCRIPT_LEGS) {
         )
       }
 
-      it.skipIf(!toolBuilt)('a catalog model with no file on the drive is listed, not verified, and the drive stays SELLABLE (#766)', () => {
+      // T5.10 (D9): _Was:_ "the drive stays SELLABLE" (exit 0); through the real tool only the release-bound checks fail.
+      it.skipIf(!toolBuilt)('a catalog model with no file on the drive is listed, not verified: no pre-flight line, only the release-bound checks fail (#766; T5.10)', () => {
         const root = sellableDrive()
         addManifest(root, 'catalog-model', { status: 'pending' })
         const r = verify(root)
         const out = outputOf(r)
-        expect(r.status, out).toBe(0)
         expect(out).toMatch(/CATALOG\s+catalog-model/)
-        expect(out).toContain(`SELLABLE: canonical gate passed for win-x64 at ${APP_VERSION}.`)
+        expectOnlyReleaseBound(r)
       })
 
       const kitWeights = `    - weights: verify-models ${f('Kit')} failed`
@@ -2197,7 +2360,9 @@ for (const leg of SCRIPT_LEGS) {
       // T3.3b F4 end to end (T3.8): apps copied by hand after the skip-package flag leave a record without an app version,
       // and the verify-only check writes nothing, so it refuses the drive and names the way out; after that one command
       // the same check passes. Neither check touched the record or the support end.
-      it.skipIf(!toolBuilt)('a record without an app version: NOT SELLABLE with the way out, SELLABLE once the record helper ran (T3.8)', () => {
+      // T5.10 (D9): after the helper, only the release-bound checks fail through the real tool. _Was:_ "SELLABLE once the
+      // record helper ran" (exit 0).
+      it.skipIf(!toolBuilt)('a record without an app version: NOT SELLABLE with the way out, the record line gone once the record helper ran (T3.8; T5.10)', () => {
         const root = sellableDrive()
         const record = join(root, 'config', 'drive-release.json')
         const stamp = join(root, 'config', 'kit-support.txt')
@@ -2218,9 +2383,8 @@ for (const leg of SCRIPT_LEGS) {
         })
         expect(helper.status, outputOf(helper)).toBe(0)
         const again = verify(root)
-        const outAgain = outputOf(again)
-        expect(again.status, outAgain).toBe(0)
-        expect(outAgain).toContain(`SELLABLE: canonical gate passed for win-x64 at ${APP_VERSION}.`)
+        expectOnlyReleaseBound(again)
+        expect(outputOf(again)).not.toContain('config/drive-release.json')
         expect(readFileSync(stamp), 'the support end as it was').toEqual(before[1])
       })
     })

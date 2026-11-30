@@ -2988,14 +2988,18 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
   audio ask first. A password change only re-wraps the data key, so recordings are not
   re-encrypted; only an older (v1) vault's one-time move to the current format, at its first
   password change, re-encrypts them with every other stored file.
-- **mac/linux drives need a source-built whisper-cli.** Upstream ships a prebuilt binary
-  for Windows only (R-W1); on other OSes audio import fails friendly until the drive
-  builder compiles the pinned tag (see `drive-layout.md`). Windows-first, by the
-  project's platform priority. Since #527 the app says this rather than blaming the speech
-  model. The import failure reads "not available on this operating system yet", and so does
-  the dictation hint. The speech-model card on the AI Model screen notes that the model alone
-  does not enable dictation or audio import there. The download stays offered, because a
-  source-built engine makes the model useful.
+- **The voice engine exists for three computers only.** The pin lists upstream's Windows x64
+  build and, since app-update T5.14, the project's macOS arm64 build (macOS 12 or later) and
+  Linux x64 build (glibc 2.34 or later, and a processor with AVX2: one without it cannot run
+  it, and the app then reports only its generic transcription failure, since a program killed
+  by an illegal instruction is not classified as "cannot run"; app-update T5.14's smoke). On
+  any other computer (an Intel Mac, Linux arm64) audio import fails friendly unless a
+  DIY drive carries a copy compiled from the pinned tag (see `drive-layout.md`). Since #527
+  the app says this rather than blaming the speech model. The import failure reads "not
+  available on this operating system yet" (its English is stored with the document, F-26), the
+  dictation hint "not available on this computer yet". The speech-model card on the AI Model
+  screen notes that the model alone does not enable dictation or audio import there. The
+  download stays offered, because a hand-compiled engine makes the model useful.
 - **Transcription quality is the small model's.** Proper nouns and unusual terms can be
   misheard (R-W3: "LibriVox" → "Librebox"); numbers, names of people/places, and dates
   held up well in the German probes. The transcript is searchable text, not a notarized
@@ -4743,9 +4747,14 @@ reviews accepted as built is below, grouped by part.
 - **The knowledge-pack tools** keep a passing medium error until a restart, and a later tools copy whose
   loadable code has a library ending the check does not list starts with that file gone ("Security &
   privacy" above).
-- **A locally compiled macOS or Linux voice engine** (`runtime/whisper.cpp/{mac,linux}`, built by the Kit
-  builder) has no install marker, so neither the pre-spawn check nor the sell gate looks at it (follow-up
-  candidate: a marker for a locally compiled engine).
+- **The sell gate trusts a voice engine's install marker.** Every Kit carries the listed macOS and
+  Linux voice engines (`runtime/whisper.cpp/mac`, `…/linux`), each with its install marker, and the
+  sell gate checks them like every other engine, by the marker. So it refuses a hand-compiled copy
+  without a marker, but a copy with a hand-written marker that names the pinned version, back-end and
+  the program's own sha256 is not caught, and `fetch-runtime --commercial` skips it as installed. A Kit
+  is therefore built into a fresh target. On a DIY drive the app starts an unmarked copy unchecked and
+  reports its version as unknown (#1059 stays open for that DIY case; app-update T5.14, class-A review
+  F5; `app-updates.md` §9.5).
 
 **The update log, `updates/update.log` (W-14; T3.2, T3.10)**
 - **Anyone holding the drive can read when it was started and when someone tried to unlock it**, wrong
@@ -4857,9 +4866,11 @@ P4's reviews accepted as built:
 - **Three versions no release may use are accepted.** A version with build metadata (`1.0.1+b`), one that
   differs from the running version only in the letter case of a pre-release part (`1.0.0-rc1` over a
   running `1.0.0-RC1`, which the drive would hold as one folder) and one with a number of more than nine
-  digits pass release 1's reader, as SemVer allows. No release may be signed with one; the release
-  side's pre-publish check (P5, not built yet) is where all three are refused
-  ([`app-updates.md`](app-updates.md) §2.4, "Later writers: `version`").
+  digits pass release 1's reader, as SemVer allows. No release may be signed with one: the release
+  tools refuse all three before anything is signed or published, the owner's signer
+  (`sign-release.mjs`) and the pre-publish check (`check-draft.mjs`) alike, the check also against the
+  versions already published ([`app-updates.md`](app-updates.md) §2.4, "Later writers: `version`";
+  §9.3 steps 2 and 4).
 - **A key whose private half is public reads as valid.** The parser refuses weak keys (the small-order
   encodings, under which a signature can verify without any private key, and with them the
   non-canonical ones), but it cannot tell a real key from one whose private half is known. The key
@@ -4882,7 +4893,8 @@ P4's reviews accepted as built:
   change that adds a key elsewhere in the code passes it, so the code review, the key proof and the key
   count are what catch that. It reads bytes and does not parse the code, so a quoted copy of the set in
   a comment or inside another string is not told apart from the real one. It passes a build that embeds
-  no key: refusing an empty set is the sell gate's and the pre-publish check's (P5, not built yet).
+  no key: refusing an empty set is the sell gate's and the pre-publish check's (both built in P5, T5.10
+  and T5.3).
 - **The repository rules have blind spots.** The row that keeps private keys out of
   `apps/desktop/tests/fixtures/` finds the PKCS#8 forms, a PEM private-key line and a JWK private key,
   but not a raw 32-byte seed (no text tells it from a public key or a hash), a key inside a base64

@@ -533,7 +533,7 @@ export const fr: UiCatalog<'fr'> = {
   'chat.dictation.start': 'Dicter un message',
   'chat.dictation.unavailable': 'La dictée vocale n’est pas installée sur ce disque',
   'chat.dictation.unavailableSystem':
-    'La dictée vocale n’est pas disponible sur ce système d’exploitation',
+    'La dictée vocale n’est pas disponible sur cet ordinateur',
   'chat.dictation.needsModel':
     'Pour dicter un message, il faut le modèle de transcription, qui n’est pas installé sur ce ' +
     'disque. Vous pouvez l’ajouter sur l’écran Modèle d’IA.',
@@ -544,7 +544,7 @@ export const fr: UiCatalog<'fr'> = {
     'Pour dicter un message, il faut le modèle de transcription et le moteur vocal, qui ne sont ' +
     'pas encore sur ce disque. Vous pouvez ajouter les deux sur l’écran Modèle d’IA.',
   'chat.dictation.engineUnsupported':
-    'La dictée vocale n’est pas encore disponible sur ce système d’exploitation\u00A0: ' +
+    'La dictée vocale n’est pas encore disponible sur cet ordinateur\u00A0: ' +
     'l’application ne peut pas y installer le moteur vocal nécessaire.',
   'chat.dictation.getModel': 'Obtenir le modèle de transcription',
   'chat.dictation.getEngine': 'Obtenir le moteur vocal',
@@ -1446,7 +1446,7 @@ export const fr: UiCatalog<'fr'> = {
   'models.automatic.notInstalled':
     'Utilisé automatiquement une fois installé\u00A0: aucune configuration nécessaire.',
   'models.transcriber.engineUnsupported':
-    'Sur ce système d’exploitation, l’application ne peut pas encore installer le moteur ' +
+    'Sur cet ordinateur, l’application ne peut pas encore installer le moteur ' +
     'vocal\u00A0: ce modèle ne permet donc ni la dictée vocale ni l’importation audio ici.',
   'models.vision.installed':
     'Installé\u00A0: l’écran Images choisit automatiquement le modèle à utiliser. Rien à démarrer ' +
@@ -3524,7 +3524,7 @@ export const fr: UiCatalog<'fr'> = {
   'packs.tools.confirm.title': 'Installer les outils des packs de connaissances\u00A0?',
   'packs.tools.confirm.explain':
     'Les programmes kiwix-tools {version}, qui mettent à disposition les packs de connaissances ' +
-    '(archives ZIM), seront téléchargés depuis le serveur du projet Kiwix et vérifiés avant ' +
+    '(archives ZIM), seront téléchargés depuis l’adresse indiquée ci-dessous et vérifiés avant ' +
     'utilisation. Ils sont facultatifs\u00A0: le Chat et les documents fonctionnent sans eux.',
   'packs.tools.confirm.hint':
     'Le téléchargement est vérifié avant d’être utilisé, et aucune information sur vous ou sur ' +

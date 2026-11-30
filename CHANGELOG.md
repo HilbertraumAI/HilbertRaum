@@ -76,6 +76,24 @@ from its first public `1.0.0` release onward.
   drive's release record as its last write before the final check; that check also refuses a Kit without these,
   one that was started, an unrecorded file in an engine folder, an unpacked macOS `.app` and a read-only app at
   the root.
+- **Voice dictation and audio import can now be installed on a Mac and on Linux.** The AI Model screen offers
+  **Install voice engine** on Macs with Apple Silicon (macOS 12 or newer) and on x64 Linux (glibc 2.34 or newer and
+  a processor with AVX2), as it already did on Windows. HilbertRaum builds these two voice engines itself, from the
+  same whisper.cpp source as the Windows one; before, you had to compile one by hand. On a computer there is no
+  voice engine for (an Intel Mac, Linux on ARM), the app now says that voice dictation is not available on this
+  computer. On a Linux processor without AVX2 the engine installs but cannot run, and the app only says that the
+  recording could not be transcribed (a known limitation).
+- **On macOS and Linux the knowledge-pack tools now download from HilbertRaum's own release page on GitHub.** They
+  are the same files as before, byte for byte, with the same checks; on Windows nothing changes.
+- **A release page will list a few more files.** From the next release on: an AI-engine zip for Linux beside the
+  Windows and macOS ones (for offline installs), `hilbertraum-release-payload.json` (the list of the version's files
+  for the in-app update) and `hilbertraum-release-sbom.cdx.json` (the software bill of materials). A release made
+  for HilbertRaum AI Kits also carries its signature file, `hilbertraum-release.dsse.json`, and four update files
+  (`HilbertRaum_Update_<version>.hrupdate` for all systems, and one each for Windows, macOS and Linux), which are
+  for updating a drive from inside the app. To install the app you still need only the one file for your computer.
+- **For Kit builders:** `build-commercial-drive` now also needs the release's signed file,
+  `-ReleaseEnvelope` (`--release-envelope`): a Kit is built only from a published, signed release's own apps and
+  start files, and no drive passes the final check before the project's release keys exist.
 
 ### Fixed
 

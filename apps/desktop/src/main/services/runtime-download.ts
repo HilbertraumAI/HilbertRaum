@@ -180,9 +180,10 @@ interface EnginePlan {
 }
 
 /**
- * Every engine family that HAS a prebuilt build for this host (so it is fetchable). A
- * family with no host build (e.g. whisper.cpp on macOS/Linux, which ships Windows-only
- * prebuilt binaries) is simply absent — the drive builder compiles those from source.
+ * Every engine family that HAS a build for this host (so it is fetchable). A family with no
+ * host build is simply absent: since app-update T5.14 that is whisper.cpp on an Intel Mac or
+ * Linux arm64 only (the pin lists upstream's Windows x64 build and the project's own macOS
+ * arm64 and Linux x64 builds), where a DIY drive can still carry a hand-compiled copy.
  */
 function availableEngines(
   rootPath: string,

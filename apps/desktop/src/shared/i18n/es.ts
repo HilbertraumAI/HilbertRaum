@@ -502,7 +502,7 @@ export const es: UiCatalog<'es'> = {
   'chat.dictation.start': 'Dictar un mensaje',
   'chat.dictation.unavailable': 'El dictado por voz no está instalado en esta unidad',
   'chat.dictation.unavailableSystem':
-    'El dictado por voz no está disponible en este sistema operativo',
+    'El dictado por voz no está disponible en este equipo',
   'chat.dictation.needsModel':
     'Para dictar un mensaje se necesita el modelo de voz, que no está instalado en esta unidad. ' +
     'Puedes agregarlo en la pantalla Modelo de IA.',
@@ -513,7 +513,7 @@ export const es: UiCatalog<'es'> = {
     'Para dictar un mensaje se necesitan el modelo de voz y el motor de voz, que aún no están en ' +
     'esta unidad. Puedes agregar ambos en la pantalla Modelo de IA.',
   'chat.dictation.engineUnsupported':
-    'El dictado por voz aún no está disponible en este sistema operativo: la aplicación no puede ' +
+    'El dictado por voz aún no está disponible en este equipo: la aplicación no puede ' +
     'instalar aquí el motor de voz que necesita.',
   'chat.dictation.getModel': 'Obtener el modelo de voz',
   'chat.dictation.getEngine': 'Obtener el motor de voz',
@@ -1363,7 +1363,7 @@ export const es: UiCatalog<'es'> = {
   'models.automatic.notInstalled':
     'Se usa automáticamente una vez instalado: no hace falta configurar nada.',
   'models.transcriber.engineUnsupported':
-    'En este sistema operativo, la aplicación todavía no puede instalar el motor de voz, así que ' +
+    'En este equipo, la aplicación todavía no puede instalar el motor de voz, así que ' +
     'este modelo no habilita aquí el dictado por voz ni la importación de audio.',
   'models.vision.installed':
     'Instalado: la pantalla Imágenes elige automáticamente qué modelo usar. Aquí no hay nada que ' +
@@ -3349,7 +3349,7 @@ export const es: UiCatalog<'es'> = {
   'packs.tools.confirm.title': '¿Instalar las herramientas de los paquetes de conocimiento?',
   'packs.tools.confirm.explain':
     'Los programas kiwix-tools {version}, que hacen funcionar los paquetes de conocimiento ' +
-    '(archivos ZIM), se descargarán del servidor del proyecto Kiwix y se verificarán antes de ' +
+    '(archivos ZIM), se descargarán de la dirección indicada abajo y se verificarán antes de ' +
     'usarlos. Son opcionales: el chat y los documentos funcionan sin ellos.',
   'packs.tools.confirm.hint':
     'La descarga se verifica antes de usarse y no se envía nada sobre ti ni sobre tus ' +

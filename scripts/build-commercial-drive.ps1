@@ -21,7 +21,12 @@
        updates key in policy.json, a release record naming the apps' version, the support
        end in the builder's bytes, every engine file recorded in its marker, the macOS
        app as its zip and no read-only app; it refuses a drive that was started
-       (anything in updates/).
+       (anything in updates/). Since T5.10 it verifies the release's signed envelope
+       (-ReleaseEnvelope) with the key set the gate tool embeds, and requires every root
+       app, start file and the read-me to be the signed release's file (named as the
+       release names it, its SHA-256 the payload's), the Windows app to carry an RFC
+       3161 timestamp, and the drive's runtime-sources.yaml and DRIVE-NOTICES.md to be the
+       gate tool's copies: so build the tool (npm run build) in a checkout of the release tag.
 
   Between steps 6 and 7 an un-numbered block writes the build's last two files: the Kit's
   support end, config/kit-support.txt (from -SupportEnd, written once per Kit), then the
@@ -72,6 +77,15 @@
   step 1. A drive that already holds another month is refused before step 1: to re-stamp
   unsold stock, delete config/kit-support.txt on purpose and run again.
 
+.PARAMETER ReleaseEnvelope
+  Path to the release's signed envelope, hilbertraum-release.dsse.json, downloaded with the
+  release's assets (the apps given with -AppArtifact come from the same release). The final
+  gate reads it and verifies it with the key set its tool embeds; without it the drive is NOT
+  SELLABLE, by name (this script's own line, whatever gate tool it runs), though every other
+  step still runs (a rehearsal before a release exists).
+  When given, the file must exist: checked before step 1, -VerifyOnly and -DryRun included. A
+  relative path is taken from the current folder.
+
 .PARAMETER SkipPackage
   Skip the packaging/signing step entirely (assemble layout + assets + launchers + verify).
   The drive is NOT SELLABLE until the app artifacts are on it. The support end and a release
@@ -89,7 +103,7 @@
   its verdict for the target as it is.
 
 .EXAMPLE
-  .\scripts\build-commercial-drive.ps1 -Target E:\ -AcceptLicense -SupportEnd 2031-12 -AppArtifact .\release\HilbertRaum-0.1.0-portable.exe -Platforms win-x64
+  .\scripts\build-commercial-drive.ps1 -Target E:\ -AcceptLicense -SupportEnd 2031-12 -AppArtifact .\release\HilbertRaum-0.1.0-portable.exe -ReleaseEnvelope .\release\hilbertraum-release.dsse.json -Platforms win-x64
 #>
 [CmdletBinding()]
 param(
@@ -99,6 +113,7 @@ param(
   [string[]] $Platforms = @('win-x64', 'mac-arm64', 'linux-x64'),
   [string] $KiwixSourceDir,
   [string] $SupportEnd,
+  [string] $ReleaseEnvelope,
   [switch] $SkipPackage,
   [switch] $VerifyOnly,
   [switch] $DryRun
@@ -167,6 +182,14 @@ if ($AppArtifact -and -not $VerifyOnly) {
     Write-Host '  Delete it first (a drive must carry exactly one app build), then re-run.' -ForegroundColor Red
     exit 1
   }
+}
+# The release's signed envelope (T5.10, W-33): not needed to run (a rehearsal reaches the gate, which refuses the verdict
+# without it), but when given it must exist, checked here before step 1 in every mode, as the artifacts are. A relative
+# path is made absolute as -Target is; the gate reads it (no native pre-flight of its own: the gate is the authority).
+if ($ReleaseEnvelope) {
+  if (-not [System.IO.Path]::IsPathRooted($ReleaseEnvelope)) { $ReleaseEnvelope = Join-Path (Get-Location).Path $ReleaseEnvelope }
+  $ReleaseEnvelope = [System.IO.Path]::GetFullPath($ReleaseEnvelope)
+  if (-not (Test-Path -LiteralPath $ReleaseEnvelope -PathType Leaf)) { Write-Host "-ReleaseEnvelope file not found: $ReleaseEnvelope" -ForegroundColor Red; exit 1 }
 }
 
 function Step([int]$n, [string]$msg) { Write-Host "`n[$n] $msg" -ForegroundColor Cyan }
@@ -268,13 +291,18 @@ foreach ($osName in @('win', 'mac', 'linux')) {
     Run 'fetch-runtime.ps1' $cpuNet
   }
 }
-# Second sidecar family (Phase 36): the whisper.cpp transcriber CLI. Upstream ships a
-# prebuilt WINDOWS build only (R-W1); mac/linux whisper builds are a documented manual
-# source-build step (docs/packaging.md) -- audio import degrades to a friendly per-file
-# failure on a drive without one.
-$whisper = @{ Target = $Target; Os = 'win'; Family = 'whisper_cpp'; Commercial = $true }
-if ($DryRun) { $whisper.DryRun = $true }
-Run 'fetch-runtime.ps1' $whisper
+# Second sidecar family (Phase 36): the whisper.cpp transcriber CLI, for every Kit platform
+# (explicit -Arch, never inherited from the yaml): upstream's Windows build, and the macOS
+# arm64 and Linux x64 builds HilbertRaum makes from the same pinned source (app-update T5.14;
+# docs/app-updates.md 6.8), all downloaded and checked against the pin like every other
+# engine. The sell gate requires every whisper_cpp build the yaml lists; compiling one is for
+# DIY drives only (docs/packaging.md). script-drift.test.ts holds these entries to the yaml.
+foreach ($whisperEntry in @('win|x64', 'mac|arm64', 'linux|x64')) {
+  $whisperOs, $whisperArch = $whisperEntry -split '\|'
+  $whisper = @{ Target = $Target; Os = $whisperOs; Arch = $whisperArch; Family = 'whisper_cpp'; Commercial = $true }
+  if ($DryRun) { $whisper.DryRun = $true }
+  Run 'fetch-runtime.ps1' $whisper
+}
 # OCR language files (Phase 38, D32): the ocr/ asset class -- plain sha256-verified
 # traineddata files, OS-independent (one run covers every shipped OS).
 $ocrAssets = @{ Target = $Target; Family = 'ocr'; Commercial = $true }
@@ -546,7 +574,9 @@ if (-not $DryRun) {
       @{ family = 'llama_cpp';   dir = 'runtime/llama.cpp/mac';       backend = 'metal';  bin = 'llama-server' },
       @{ family = 'llama_cpp';   dir = 'runtime/llama.cpp/linux';     backend = 'vulkan'; bin = 'llama-server' },
       @{ family = 'llama_cpp';   dir = 'runtime/llama.cpp/linux/cpu'; backend = 'cpu';    bin = 'llama-server' },
-      @{ family = 'whisper_cpp'; dir = 'runtime/whisper.cpp/win';     backend = 'cpu';    bin = 'whisper-cli.exe' }
+      @{ family = 'whisper_cpp'; dir = 'runtime/whisper.cpp/win';     backend = 'cpu';    bin = 'whisper-cli.exe' },
+      @{ family = 'whisper_cpp'; dir = 'runtime/whisper.cpp/mac';     backend = 'cpu';    bin = 'whisper-cli' },
+      @{ family = 'whisper_cpp'; dir = 'runtime/whisper.cpp/linux';   backend = 'cpu';    bin = 'whisper-cli' }
     )) {
       $rtDir = $rt.dir
       $rtVersion = $famVersions[$rt.family]
@@ -642,6 +672,10 @@ if (-not $DryRun) {
   if ($LASTEXITCODE -ne 0) { $problems += 'weights: verify-models -Kit failed (a shipped weight is not VERIFIED, or no model is bundled)' }
 }
 if ($DryRun) { Write-Host '  (dry run: weight verification skipped; the canonical gate still runs)' }
+# No release envelope, no SELLABLE (T5.10 review M-1): this script's own line, whatever the gate tool answers. A tool built
+# before T5.10 (an out/tools left by an older build, which survives every checkout) knows no envelope and could exit 0;
+# given the flag, it stops at its unknown argument (exit 2). Never an empty argument instead: PS 5.1 drops one.
+if (-not $ReleaseEnvelope) { $problems += 'no release envelope given: pass -ReleaseEnvelope / --release-envelope <path>' }
 # Canonical gate (#233, #234): the verdict is assertCommercialDrive()'s, run through the
 # built tool -- SELLABLE is printed only when it passes AND the pre-flight found nothing.
 # Reads only the drive (no network). Needs `npm run build` and node on PATH.
@@ -654,8 +688,11 @@ if (-not (Test-Path -LiteralPath $gateTool)) {
 } else {
   Write-Host '  Canonical gate:'
   $global:LASTEXITCODE = 0
+  # T5.10: the release envelope, when given (an empty array splats to no argument); the gate names a missing one.
+  $envelopeArgs = @()
+  if ($ReleaseEnvelope) { $envelopeArgs = @('--release-envelope', $ReleaseEnvelope) }
   # $NodeTarget, as the node helpers get it: PS 5.1's native-arg quoting rule, spelled once at the top.
-  & $nodeCmd.Source $gateTool --target $NodeTarget --platforms ($Platforms -join ',') --app-version $AppVersion
+  & $nodeCmd.Source $gateTool --target $NodeTarget --platforms ($Platforms -join ',') --app-version $AppVersion @envelopeArgs
   if ($LASTEXITCODE -ne 0) { $problems += "canonical gate: not sellable (exit $LASTEXITCODE, see above)" }
 }
 if ($problems.Count -gt 0) {

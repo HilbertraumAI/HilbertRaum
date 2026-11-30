@@ -1,0 +1,205 @@
+# The engine files of HilbertRaum's files-only engine release (app-update T5.14, W-78; decisions D5–D8; docs/app-updates.md
+# §6.8, §9.7): the voice engine (whisper-cli) the project builds for macOS arm64 and Linux x64, whisper.cpp's source
+# archive, and the upstream macOS and Linux llama.cpp and kiwix-tools files with the kiwix corresponding source, re-hosted
+# byte for byte at their pins.
+#
+# Workflow artifacts only. Read access to the repository (the token can write nothing), no release, no tag, no `gh`, no
+# secret: the owner publishes the release by hand (C15), taking every file from ONE run's `engine-release` artifact and
+# checking each against its voice-engines-pins.json first. A push to `build/voice-engines-<n>` (asked first, plan §4 rule
+# 10) or a dispatch starts it; a `v*` tag never does.
+#
+# The jobs: `whisper-mac` (macos-15) and `whisper-linux` (ubuntu-24.04, in the pinned `ubuntu:22.04` image so the program
+# needs at most glibc 2.34, decision D2) each check out whisper.cpp at its commit and run scripts/build-voice-engine.sh
+# (the build options, the checks and the archive form are written there); `rehost` runs scripts/release/rehost-engines.mjs
+# over this checkout's model-manifests/runtime-sources.yaml; `pins` gathers the three, refuses a file name made twice, and
+# writes voice-engines-pins.json (each file's name, size and sha256, and each build's facts) and the same in the summary.
+# Only the actions release.yml pins, at the same commits (voice-engines-workflow.test.ts reads all of it on every PR).
+name: voice-engines
+
+on:
+  push:
+    branches: ['build/voice-engines-**']
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: voice-engines-${{ github.ref }}
+  cancel-in-progress: true
+
+# The source (decision D5): whisper.cpp v1.8.6 (a lightweight tag) at its commit, looked up 2026-11-29. A commit id is a
+# hash of the whole tree; each build job also fails unless the tag still names it.
+env:
+  WHISPER_TAG: v1.8.6
+  WHISPER_COMMIT: 23ee03506a91ac3d3f0071b40e66a430eebdfa1d
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  whisper-mac:
+    name: whisper-cli for macOS arm64
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with: { persist-credentials: false }
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with: { repository: ggml-org/whisper.cpp, ref: '${{ env.WHISPER_COMMIT }}', path: whisper.cpp, persist-credentials: false }
+      - name: Check the source is whisper.cpp v1.8.6 at its commit
+        run: |
+          set -euo pipefail
+          head=$(git -C whisper.cpp rev-parse HEAD)
+          echo "whisper.cpp HEAD: $head"
+          test "$head" = "$WHISPER_COMMIT"
+          git -C whisper.cpp fetch --depth 1 --no-tags origin "refs/tags/$WHISPER_TAG:refs/tags/$WHISPER_TAG"
+          tag=$(git -C whisper.cpp rev-parse "refs/tags/$WHISPER_TAG^{commit}")
+          echo "whisper.cpp $WHISPER_TAG: $tag"
+          test "$tag" = "$WHISPER_COMMIT"
+      - name: Build, check and pack whisper-cli, twice (scripts/build-voice-engine.sh)
+        run: bash scripts/build-voice-engine.sh --os mac --source whisper.cpp --out voice-engine-out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: voice-engine-mac, path: voice-engine-out, if-no-files-found: error }
+
+  whisper-linux:
+    name: whisper-cli for Linux x64 (ubuntu:22.04, glibc 2.34 at most)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # Pinned by the image index digest (looked up 2026-11-29 from Docker Hub). Its apt packages are not pinned by hash:
+    # the build step prints their versions, and the pins file records the compiler and cmake.
+    container:
+      image: ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
+    env:
+      HR_CONTAINER_IMAGE: ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
+    steps:
+      # Before the checkouts: actions/checkout needs git in the image, or it fetches a tarball with no history.
+      - name: Install the build tools from the image's own apt sources
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git build-essential cmake binutils file
+          dpkg-query -W -f='${Package} ${Version}\n' gcc g++ cmake binutils libc6 libc6-dev make git tar gzip
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with: { persist-credentials: false }
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with: { repository: ggml-org/whisper.cpp, ref: '${{ env.WHISPER_COMMIT }}', path: whisper.cpp, persist-credentials: false }
+      # The container runs as root and the workspace belongs to the runner's user, so git refuses both folders without this.
+      - name: Let git read the two checkouts
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE/whisper.cpp"
+      - name: Check the source is whisper.cpp v1.8.6 at its commit
+        run: |
+          set -euo pipefail
+          head=$(git -C whisper.cpp rev-parse HEAD)
+          echo "whisper.cpp HEAD: $head"
+          test "$head" = "$WHISPER_COMMIT"
+          git -C whisper.cpp fetch --depth 1 --no-tags origin "refs/tags/$WHISPER_TAG:refs/tags/$WHISPER_TAG"
+          tag=$(git -C whisper.cpp rev-parse "refs/tags/$WHISPER_TAG^{commit}")
+          echo "whisper.cpp $WHISPER_TAG: $tag"
+          test "$tag" = "$WHISPER_COMMIT"
+      # A relative --out and artifact path: inside a container the runner.temp and github.workspace contexts name the
+      # host's folders, which the container does not see.
+      - name: Build, check and pack whisper-cli, twice, and the source archive (scripts/build-voice-engine.sh)
+        run: bash scripts/build-voice-engine.sh --os linux --source whisper.cpp --out voice-engine-out --glibc-max 2.34
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: voice-engine-linux, path: voice-engine-out, if-no-files-found: error }
+
+  rehost:
+    name: the upstream macOS and Linux engine files, at their pins
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 24 }
+      # The validator reads the yaml with the lockfile's `yaml` package; no package's install script runs.
+      - run: npm ci --ignore-scripts
+      - name: Download, check and keep each file (scripts/release/rehost-engines.mjs)
+        run: node scripts/release/rehost-engines.mjs --checkout . --out "$RUNNER_TEMP/rehost"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: rehost, path: '${{ runner.temp }}/rehost', if-no-files-found: error }
+
+  pins:
+    name: the engine release's files and voice-engines-pins.json
+    needs: [whisper-mac, whisper-linux, rehost]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { name: voice-engine-mac, path: '${{ runner.temp }}/parts/whisper-mac' }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { name: voice-engine-linux, path: '${{ runner.temp }}/parts/whisper-linux' }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { name: rehost, path: '${{ runner.temp }}/parts/rehost' }
+      # Every file of the release in one folder, under its own name: a name made twice refuses the run, and so does a
+      # file whose job recorded another size or sha256 than what arrived, or that its job did not record.
+      - name: Gather the files, refuse a name made twice, write voice-engines-pins.json and the summary
+        env:
+          PARTS: ${{ runner.temp }}/parts
+          RELEASE: ${{ runner.temp }}/engine-release
+        run: |
+          set -euo pipefail
+          node --input-type=module -e '
+            import { createHash } from "node:crypto";
+            import { appendFileSync, constants, copyFileSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+            import { join } from "node:path";
+            const PINS = "voice-engines-pins.json";
+            const JOBS = ["whisper-mac", "whisper-linux", "rehost"];
+            const fail = (why) => { console.error(`pins: ${why}`); process.exit(1); };
+            const parts = process.env.PARTS;
+            const release = process.env.RELEASE;
+            mkdirSync(release);
+            const made = new Map();
+            const files = [];
+            for (const job of JOBS) {
+              const dir = join(parts, job, "files");
+              for (const name of readdirSync(dir).sort()) {
+                const from = join(dir, name);
+                if (!lstatSync(from).isFile()) fail(`${job} made ${name}, which is no regular file`);
+                if (name === PINS) fail(`${job} made a file named ${PINS}, the name of the pins file`);
+                if (made.has(name)) fail(`two jobs made a file named ${name} (${made.get(name)}, ${job}): one name, one file`);
+                made.set(name, job);
+                const bytes = readFileSync(from);
+                files.push({ name, size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex"), from: job });
+                copyFileSync(from, join(release, name), constants.COPYFILE_EXCL);
+              }
+            }
+            const info = (job, file) => JSON.parse(readFileSync(join(parts, job, "info", file), "utf8"));
+            const mac = info("whisper-mac", "whisper-mac.json");
+            const linux = info("whisper-linux", "whisper-linux.json");
+            const rehost = info("rehost", "rehost.json");
+            const recorded = [[mac.file, "whisper-mac"], [linux.file, "whisper-linux"], [linux.source_archive, "whisper-linux"], ...rehost.files.map((f) => [f, "rehost"])];
+            for (const [r, job] of recorded) {
+              const f = files.find((x) => x.name === r?.name);
+              if (f === undefined || f.from !== job || f.size !== r.size || f.sha256 !== r.sha256) fail(`${job} recorded ${r?.name} as ${r?.size} bytes, sha256 ${r?.sha256}, which is not what arrived`);
+            }
+            for (const f of files) if (!recorded.some(([r]) => r.name === f.name)) fail(`${f.from} made ${f.name}, which its job did not record`);
+            const url = new Map(rehost.files.map((f) => [f.name, f.url]));
+            // Each build as its job recorded it (build-voice-engine.sh writes the facts; they are copied, never retyped).
+            const pins = {
+              format: 1,
+              run: { repository: process.env.GITHUB_REPOSITORY ?? null, commit: process.env.GITHUB_SHA ?? null, ref: process.env.GITHUB_REF ?? null, run_id: process.env.GITHUB_RUN_ID ?? null, run_attempt: process.env.GITHUB_RUN_ATTEMPT ?? null },
+              files: files.sort((a, b) => (a.name < b.name ? -1 : 1)).map((f) => ({ name: f.name, size: f.size, sha256: f.sha256, from: f.from, ...(url.has(f.name) ? { url: url.get(f.name) } : {}) })),
+              builds: { mac, linux }
+            };
+            writeFileSync(join(release, PINS), `${JSON.stringify(pins, null, 2)}\n`, { flag: "wx" });
+            const lines = [
+              `## The engine release: ${files.length} files and ${PINS}`, "",
+              "| File | Bytes | SHA-256 | From |", "|---|---|---|---|",
+              ...pins.files.map((f) => `| ${f.name} | ${f.size} | \`${f.sha256}\` | ${f.url ?? f.from} |`), "",
+              "| Build | Runner image | Compiler | CMake | Source commit | glibc ceiling | minos | CPU features | Two builds identical |", "|---|---|---|---|---|---|---|---|---|",
+              ...["mac", "linux"].map((os) => { const b = pins.builds[os]; return `| ${b.file?.name} | ${b.runner_image?.os} ${b.runner_image?.version}${b.container_image === "none" ? "" : `, ${b.container_image}`} | ${b.compiler} | ${b.cmake} | ${b.source?.commit} | ${b.glibc_ceiling ?? "-"} | ${b.minos ?? "-"} | ${b.cpu_features} | ${b.two_builds_identical} |`; }), ""
+            ];
+            if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n`);
+            console.log(lines.join("\n"));
+            console.log(`pins: wrote ${join(release, PINS)}: ${files.length} files`);
+          '
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: engine-release, path: '${{ runner.temp }}/engine-release', if-no-files-found: error }

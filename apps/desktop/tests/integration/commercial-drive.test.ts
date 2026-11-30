@@ -1,17 +1,20 @@
 import { describe, it, expect } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { assertCommercialDrive, KIT_PLATFORM_SPECS } from '../../src/main/services/commercial-drive'
+import { parse as parseYaml } from 'yaml'
+import { assertCommercialDrive, KIT_PLATFORM_SPECS, type CommercialGateOptions } from '../../src/main/services/commercial-drive'
 import { buildPolicyJson, DRIVE_LAYOUT_DIRS } from '../../src/main/services/drive'
 import { writeRuntimeMarker } from '../../src/main/services/assets'
 import { rootArtifactOf } from '../../src/main/services/updates/drive-release'
 import type { ModelManifest } from '../../src/shared/manifest'
 import { validManifest, writeDriveFile } from '../helpers/manifest-fixtures'
+import { repoText } from '../helpers/repo-files'
 import { canMakeUnreadable, makeUnreadable } from '../helpers/unreadable-dir'
 import { allowReading, denyReading } from '../helpers/binary-fixtures'
+import { KIT_RUNTIME_SOURCES, makeKitRelease, writeKitRootFiles } from '../helpers/kit-release'
 import {
   KIT_PLATFORMS,
   validateRuntimeSources,
@@ -53,21 +56,30 @@ function writeRecord(root: string, text = JSON.stringify({ format: 1, app_versio
 }
 
 /**
- * Place one app artifact + one launcher per platform at the drive root, and the two files the Kit builder writes last
- * (T3.3b): the release record naming the apps' version and the support end in the builder's bytes.
+ * The release every Kit of this file is built from (T5.10, tests/helpers/kit-release.ts): its envelope signed by a key
+ * made here, over a payload listing the root files `provisionApp` writes (a timestamped PE stand-in as the Windows app),
+ * and the definitions the gate compares: a runtime-sources.yaml `provisionApp` writes (the helper's, whose engine pins
+ * the payload's `engines` name: T5.10 review M-2), the DRIVE-NOTICES.md `provisionLicenseArtifacts` writes.
+ */
+const KIT_RELEASE = makeKitRelease({
+  version: APP_VERSION,
+  definitions: { runtimeSources: Buffer.from(KIT_RUNTIME_SOURCES), driveNotices: Buffer.from('DRIVE-NOTICES.md text') }
+})
+
+/**
+ * Place one app artifact + one launcher per platform at the drive root, READ ME FIRST.txt and the drive's
+ * runtime-sources.yaml (the release's files, T5.10), and the two files the Kit builder writes last (T3.3b): the release
+ * record naming the apps' version and the support end in the builder's bytes.
  */
 function provisionApp(root: string, platforms: KitPlatform[] = ALL_PLATFORMS): void {
-  for (const p of platforms) {
-    writeFileSync(join(root, ARTIFACT[p]), 'app-bytes')
-    writeFileSync(join(root, LAUNCHER[p]), 'launcher')
-  }
+  writeKitRootFiles(root, KIT_RELEASE, platforms)
   writeRecord(root)
   writeFileSync(join(root, STAMP), KIT_STAMP)
 }
 
-/** The declared platform matrix the gate is asked to check against. */
-function kit(platforms: KitPlatform[] = ALL_PLATFORMS): { platforms: KitPlatform[]; appVersion: string } {
-  return { platforms, appVersion: APP_VERSION }
+/** The declared platform matrix the gate is asked to check against, and the release it is checked against (T5.10). */
+function kit(platforms: KitPlatform[] = ALL_PLATFORMS): CommercialGateOptions {
+  return { platforms, appVersion: APP_VERSION, ...KIT_RELEASE.gate }
 }
 
 /** How the gate's lines name the record helper (`<W>` of the T3.8 sheet): the target is the operator's own drive root. */
@@ -176,7 +188,12 @@ describe('assertCommercialDrive', () => {
       appArtifactsPresent: true,
       launchersPresent: true,
       releaseRecordCurrent: true, // T3.8
-      supportEndStamped: true // T3.8
+      supportEndStamped: true, // T3.8
+      releaseEnvelopeVerified: true, // T5.10
+      releaseFilesMatch: true, // T5.10
+      readMeFirstPresent: true, // T5.10
+      windowsAppTimestamped: true, // T5.10
+      kitDefinitionsMatch: true // T5.10 (D8)
     })
   })
 
@@ -482,6 +499,44 @@ describe('assertCommercialDrive', () => {
       const res = await gateWithBundle(root, chat)
       expect(res.problems).toEqual([])
       expect(res.checks.kiwixSourceBundle).toBe(true)
+    })
+
+    // App-update T5.14 (class-A review F3): the committed yaml's source `url`s are the project's engines-1 copies, each
+    // keeping its upstream address as `upstream_url`. The record's "Upstream URL" column names that upstream address, as
+    // its label says. The script runs on the committed yaml with only each archive's sha256 swapped for its stand-in's
+    // (the real tarballs are never in the repo).
+    it('install-kiwix-source-bundle.mjs lists each source archive\'s upstream address in SOURCES.md, on the committed runtime-sources.yaml (T5.14)', () => {
+      type SourceFile = { name: string; sha256: string; url: string; upstream_url?: string }
+      const pin = parseYaml(repoText('model-manifests', 'runtime-sources.yaml')) as { kiwix_tools: { source_bundle: { dir: string; files: SourceFile[] } } }
+      const { dir, files } = pin.kiwix_tools.source_bundle
+      expect(files).toHaveLength(5)
+      const archives = tempDir('hilbertraum-commercial-src-upstream-')
+      for (const f of files) {
+        writeFileSync(join(archives, f.name), `source of ${f.name}`)
+        f.sha256 = sha(`source of ${f.name}`)
+      }
+      const manifest = join(tempDir('hilbertraum-commercial-src-upstream-yaml-'), 'runtime-sources.yaml')
+      writeFileSync(manifest, JSON.stringify(pin)) // JSON is YAML
+      const target = tempDir('hilbertraum-commercial-src-upstream-drive-')
+      const script = join(__dirname, '..', '..', '..', '..', 'scripts', 'install-kiwix-source-bundle.mjs')
+      const run = spawnSync(process.execPath, [script, '--target', target, '--source-dir', archives, '--manifest', manifest], {
+        encoding: 'utf8'
+      })
+      expect(run.stderr).toBe('')
+      expect(run.status).toBe(0)
+      const record = readFileSync(join(target, ...dir.split('/'), 'SOURCES.md'), 'utf8').split('\n')
+      const header = record.findIndex((l) => l.startsWith('| Component |'))
+      const cells = (line: string): string[] => line.slice(2, -2).split(' | ')
+      expect(cells(record[header] ?? '').at(-1)).toBe('Upstream URL')
+      const column = record.slice(header + 2).filter((l) => l.startsWith('| ')).map((l) => cells(l).at(-1))
+      // One row per archive, in the yaml's order, each the upstream address: https, the archive's own name, never the
+      // project's release that serves the copy.
+      expect(column).toEqual(files.map((f) => f.upstream_url))
+      for (const [i, f] of files.entries()) {
+        expect(f.upstream_url, f.name).toMatch(new RegExp(`^https://[^/]+/.*/${f.name.replace(/\./g, '\\.')}$`))
+        expect(f.upstream_url, f.name).not.toBe(f.url)
+        expect(column[i], f.name).not.toMatch(/^https:\/\/github\.com\/HilbertraumAI\//)
+      }
     })
 
     it('the two macOS kiwix_tools builds are checked once against the single mac install dir, by the marker\'s arch', async () => {
@@ -1753,6 +1808,100 @@ describe('assertCommercialDrive', () => {
       expect(res.problems.some((p) => /whisper build .*does not match the pinned v1\.8\.6/.test(p))).toBe(
         true
       )
+    })
+
+    // ---- App-update T5.14 (W-78, decision D16; G-15 (a)): the voice engine for all three systems on every Kit ----
+    // The project builds whisper-cli for macOS arm64 and Linux x64 (the yaml lists them in T5.14's second commit). The gate
+    // needs no new logic for it: every listed build of a required family is a group of its own, every group is checked,
+    // and the Kit's declared platforms play no part in the engine checks. These rows hold it to that on a three-build
+    // whisper pin, each copy as fetch-runtime installs the archive (the program and whisper.cpp's LICENSE, the ordinary
+    // marker recording both, decision D17).
+    const WHISPER_SYSTEMS: Array<['win' | 'mac' | 'linux', string]> = [
+      ['win', 'x64'],
+      ['mac', 'arm64'],
+      ['linux', 'x64']
+    ]
+    const whisperThreeSources = (): RuntimeSources => {
+      const res = validateRuntimeSources({
+        llama_cpp: {
+          version: 'b9585',
+          builds: [{ os: 'win', arch: 'x64', backend: 'vulkan', url: 'https://example.test/win-vulkan.zip', sha256: 'REPLACE_WITH_REAL_HASH', extract_to: 'runtime/llama.cpp/win' }]
+        },
+        whisper_cpp: {
+          version: 'v1.8.6',
+          builds: WHISPER_SYSTEMS.map(([os, arch]) => ({
+            os,
+            arch,
+            backend: 'cpu',
+            url: `https://example.test/whisper-${os}-${arch}.tar.gz`,
+            sha256: 'c'.repeat(64),
+            extract_to: `runtime/whisper.cpp/${os}`
+          }))
+        }
+      })
+      if (!res.whisper) throw new Error('fixture invalid: ' + res.errors.join(', '))
+      return res.whisper
+    }
+    /** One system's voice engine copy; `marker: false` is a hand-compiled one (the program alone, no marker). */
+    function writeWhisperCopy(root: string, os: 'win' | 'mac' | 'linux', arch: string, marker = true): void {
+      const dir = join(root, 'runtime', 'whisper.cpp', os)
+      const program = os === 'win' ? 'whisper-cli.exe' : 'whisper-cli'
+      const sha = (s: string): string => createHash('sha256').update(s).digest('hex')
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, program), `fake-whisper-${os}`)
+      if (!marker) return
+      writeFileSync(join(dir, 'LICENSE'), 'MIT License')
+      writeRuntimeMarker(dir, { version: 'v1.8.6', backend: 'cpu', os, arch, binaries: { [program]: sha(`fake-whisper-${os}`), LICENSE: sha('MIT License') } })
+    }
+    /** A drive the gate passes but for its voice engines, which each row writes. */
+    function voiceKit(prefix: string, platforms: KitPlatform[] = ALL_PLATFORMS): { root: string; chat: ModelManifest } {
+      const root = tempDir(prefix)
+      writePolicy(root, buildPolicyJson({ kit: true }))
+      provisionAppSkill(root)
+      provisionLicenseArtifacts(root)
+      const chat = writeVerifiedWeight(root, 'chat', 'models/chat/qwen.gguf', 'chat-weights')
+      writeInstalls(root)
+      provisionApp(root, platforms)
+      return { root, chat }
+    }
+    const MAC_MISSING = 'whisper build mac/arm64 cpu: whisper-cli binary missing under runtime/whisper.cpp/mac — run fetch-runtime for this build'
+
+    it('passes a Kit carrying the voice engine for all three systems, each with its marker (T5.14)', async () => {
+      const { root, chat } = voiceKit('hilbertraum-commercial-wh3-ok-')
+      for (const [os, arch] of WHISPER_SYSTEMS) writeWhisperCopy(root, os, arch)
+      const res = await assertCommercialDrive(root, [chat], sources(), whisperThreeSources(), null, kit())
+      expect(res.problems).toEqual([])
+      expect(res.ok).toBe(true)
+    })
+
+    it('refuses a Kit without the macOS voice engine (T5.14)', async () => {
+      const { root, chat } = voiceKit('hilbertraum-commercial-wh3-nomac-')
+      for (const [os, arch] of WHISPER_SYSTEMS) if (os !== 'mac') writeWhisperCopy(root, os, arch)
+      const res = await assertCommercialDrive(root, [chat], sources(), whisperThreeSources(), null, kit())
+      expect(res.problems).toEqual([MAC_MISSING])
+      expect(res.checks.runtimeCurrent).toBe(false)
+    })
+
+    // A hand-compiled copy (the DIY path, #1059) carries no marker: on a Kit it is refused in place of the listed build.
+    it('refuses a Kit whose macOS voice engine is a copy without an install marker (T5.14, D17)', async () => {
+      const { root, chat } = voiceKit('hilbertraum-commercial-wh3-nomarker-')
+      for (const [os, arch] of WHISPER_SYSTEMS) writeWhisperCopy(root, os, arch, os !== 'mac')
+      const res = await assertCommercialDrive(root, [chat], sources(), whisperThreeSources(), null, kit())
+      expect(res.problems).toEqual([
+        'whisper build mac/arm64 cpu: no .hilbertraum-runtime.json install marker under runtime/whisper.cpp/mac — run fetch-runtime for this build'
+      ])
+    })
+
+    // D16: every Kit carries all three (G-15 (a)), so a Kit declared for Windows alone still needs the macOS one.
+    it('needs all three on a Kit declared for Windows alone (T5.14, D16)', async () => {
+      const all = voiceKit('hilbertraum-commercial-wh3-winonly-', ['win-x64'])
+      for (const [os, arch] of WHISPER_SYSTEMS) writeWhisperCopy(all.root, os, arch)
+      expect((await assertCommercialDrive(all.root, [all.chat], sources(), whisperThreeSources(), null, kit(['win-x64']))).problems).toEqual([])
+      const noMac = voiceKit('hilbertraum-commercial-wh3-winonly-nomac-', ['win-x64'])
+      for (const [os, arch] of WHISPER_SYSTEMS) if (os !== 'mac') writeWhisperCopy(noMac.root, os, arch)
+      const res = await assertCommercialDrive(noMac.root, [noMac.chat], sources(), whisperThreeSources(), null, kit(['win-x64']))
+      expect(res.problems).toEqual([MAC_MISSING])
+      expect(res.ok).toBe(false)
     })
   })
 

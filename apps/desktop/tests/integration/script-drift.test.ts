@@ -291,6 +291,57 @@ describe('TS ↔ shell-script drift (kiwix source bundle, #339 P8-4)', () => {
   })
 })
 
+// --- The voice engine's fetch step (app-update T5.14, D16) -----------------------------
+// Since T5.14 runtime-sources.yaml lists a whisper.cpp build for Windows x64, macOS arm64 and Linux x64, and every Kit
+// carries all three (the sell gate requires every build of a required family). Each builder twin fetches them in one
+// loop over literal `os|arch` entries with an explicit arch, on the kiwix precedent. The runtime-assert matrix above
+// holds the folders the pre-flight checks; this row holds the step that fills them, so a build the yaml adds or a
+// spelling one twin drifts to is a red row here, not a Kit the gate refuses after the downloads.
+describe('TS ↔ shell-script drift (the whisper.cpp fetch step, T5.14)', () => {
+  /** The `"os|arch"` strings of the loop that starts at `header`, up to the loop's own opener `opener`. */
+  function loopEntries(rel: string, header: string, opener: string): string[] {
+    const src = repoText(rel)
+    const start = src.indexOf(header)
+    expect(start, `the whisper.cpp fetch loop ${header} in ${rel} not found`).toBeGreaterThanOrEqual(0)
+    const end = src.indexOf(opener, start)
+    expect(end, `the whisper.cpp fetch loop in ${rel} is not closed`).toBeGreaterThan(start)
+    const entries = [...src.slice(start + header.length, end).matchAll(/["']([^"'|]+)\|([^"'|]+)["']/g)].map((m) => `${m[1]}|${m[2]}`)
+    expect(entries.length, `expected the whisper.cpp fetch entries in ${rel}`).toBeGreaterThan(0)
+    return entries
+  }
+
+  // Each twin splits an entry into two variables: `halves` finds which one takes the part before the `|` (the os) and
+  // which the part after it (the arch), and `call` is the fetch's own spelling of the pair.
+  it.each([
+    [
+      'scripts/build-commercial-drive.ps1',
+      'foreach ($whisperEntry in @(',
+      ')) {',
+      (loop: string): string[] => /\$(\w+), \$(\w+) = \$whisperEntry -split '\\\|'/.exec(loop)?.slice(1) ?? [],
+      (os: string, arch: string): string => `Os = $${os}; Arch = $${arch}; Family = 'whisper_cpp'; Commercial = $true`
+    ],
+    [
+      'scripts/build-commercial-drive.sh',
+      'for whisper_entry in',
+      '; do',
+      (loop: string): string[] => [/(\w+)="\$\{whisper_entry%%\|\*\}"/.exec(loop)?.[1] ?? '', /(\w+)="\$\{whisper_entry#\*\|\}"/.exec(loop)?.[1] ?? ''],
+      (os: string, arch: string): string => `--os "$${os}" --arch "$${arch}" --family whisper_cpp --commercial`
+    ]
+  ])('%s fetches exactly the whisper_cpp builds of runtime-sources.yaml, each with its own os and arch', (rel, header, opener, halves, call) => {
+    const yaml = (committedRuntimeSources().families?.whisper_cpp?.builds ?? []).map((b) => `${b.os}|${b.arch}`)
+    expect(yaml.length).toBeGreaterThan(0)
+    expect(loopEntries(rel, header, opener).sort()).toEqual([...yaml].sort())
+    // The loop's fetch takes both halves of its entry, never the build host's arch (the kiwix step's rule): --os the
+    // entry's first half and --arch its second, never the two swapped (class-A review R7).
+    const src = repoText(rel)
+    const loop = src.slice(src.indexOf(header), src.indexOf('fetch-runtime', src.indexOf(header)))
+    const [os = '', arch = ''] = halves(loop)
+    expect([os, arch].every((name) => /^\w+$/.test(name)), `the two halves of the entry in ${rel}`).toBe(true)
+    expect(os).not.toBe(arch)
+    expect(loop).toContain(call(os, arch))
+  })
+})
+
 // --- Root license/attribution artifacts (LIC-1, full-audit 2026-07-12b) -------------
 // prepare-drive.{ps1,sh} COPY the three drive-root notice files and
 // build-commercial-drive.{ps1,sh} GATE on them — four re-spelled literals of the one
@@ -810,6 +861,33 @@ describe('one commercial gate — builder + fetch-runtime literals (#233, #234)'
     expect(guardAt).toBeGreaterThan(callAt)
     expect(verdicts).toHaveLength(1)
     expect(verdicts[0]).toBeGreaterThan(guardAt)
+  })
+
+  // T5.10 (W-33's envelope half; D12): both builders take the release envelope's path and hand it to the gate in its one
+  // call line. The .sh array always holds the three flags, so it is never empty under Bash 3.2's `set -u`; the .ps1
+  // splats an array that is empty without the flag. The executions are script-execution.test.ts's.
+  it('both builders document the release envelope in their help (T5.10)', () => {
+    const ps1 = repoText('scripts/build-commercial-drive.ps1')
+    const ps1Help = ps1.slice(0, ps1.indexOf('#>'))
+    expect(ps1Help).toMatch(/^\.PARAMETER ReleaseEnvelope\r?$/m)
+    expect(ps1Help).toMatch(/^ {2}\.\\scripts\\build-commercial-drive\.ps1 .* -ReleaseEnvelope \S+/m)
+    const shHelp = repoText('scripts/build-commercial-drive.sh')
+      .split(/\r?\n/)
+      .filter((l) => l.startsWith('#'))
+      .join('\n')
+    expect(shHelp).toContain('[--release-envelope <path>]')
+    expect(shHelp).toMatch(/^# {3}--release-envelope /m)
+  })
+
+  it('both builders hand the gate the release envelope in its one call line (T5.10)', () => {
+    const ps1 = codeLines('scripts/build-commercial-drive.ps1').map((l) => l.text.trim())
+    expect(ps1.filter((l) => l.includes('$gateTool --target'))).toEqual([expect.stringMatching(/ @envelopeArgs$/)])
+    expect(ps1).toContain('$envelopeArgs = @()')
+    expect(ps1).toContain("if ($ReleaseEnvelope) { $envelopeArgs = @('--release-envelope', $ReleaseEnvelope) }")
+    const sh = codeLines('scripts/build-commercial-drive.sh').map((l) => l.text.trim())
+    expect(sh.filter((l) => l.includes('node "$GATE_TOOL"'))).toEqual(['node "$GATE_TOOL" "${GATE_ARGS[@]}" || GATE_EXIT=$?'])
+    expect(sh).toContain('GATE_ARGS=(--target "$TARGET" --platforms "$PLATFORMS" --app-version "$APP_VERSION")')
+    expect(sh).toContain('[[ -n "$RELEASE_ENVELOPE" ]] && GATE_ARGS+=(--release-envelope "$RELEASE_ENVELOPE")')
   })
 
   it('build-commercial-drive.ps1 passes -Commercial to every fetch-runtime run', () => {

@@ -17,6 +17,7 @@ import {
   type Transcriber
 } from '../../src/main/services/transcriber'
 import type { TranscriberMissing } from '../../src/shared/types'
+import { REPO_ROOT } from '../helpers/repo-files'
 
 // Issue #497 — the post-install transcriber re-selection, the transcriber twin of the issue-#40 translator hook
 // (compose-translator.test.ts). `composeTranscriberSlot` is the ONE construction `composeServices` (startup) and
@@ -246,6 +247,55 @@ describe('engineFamilyHasHostBuild (#527)', () => {
     expect(engineFamilyHasHostBuild(manifestsDir, 'whisper_cpp', 'win32', arch)).toBe(true)
     expect(engineFamilyHasHostBuild(manifestsDir, 'whisper_cpp', 'linux', arch)).toBe(false)
     expect(engineFamilyHasHostBuild(manifestsDir, 'whisper_cpp', 'darwin', arch)).toBe(false)
+  })
+
+  // App-update T5.14 (W-78; the sheet's table 2, row 24): the voice engine for three systems, upstream's Windows x64
+  // build and the project's macOS arm64 and Linux x64 builds. The answer is the system's AND the processor's, so an
+  // Intel Mac and a Linux arm64 computer keep the engine-unsupported state (no build is fetchable there).
+  it('answers per system and processor for a three-system whisper block: win x64, mac arm64, linux x64 (T5.14)', () => {
+    const { manifestsDir } = tempDrive()
+    const build = (family: 'llama.cpp' | 'whisper.cpp', os: string, arch: string) => ({
+      os,
+      arch,
+      backend: 'cpu',
+      url: `https://example.test/${family}-${os}-${arch}.tar.gz`,
+      sha256: 'b'.repeat(64),
+      extract_to: `runtime/${family}/${os}`
+    })
+    const systems: Array<[string, string]> = [
+      ['win', 'x64'],
+      ['mac', 'arm64'],
+      ['linux', 'x64']
+    ]
+    writeFileSync(
+      join(manifestsDir, 'runtime-sources.yaml'),
+      stringify({
+        llama_cpp: { version: 'btest', builds: systems.map(([os, arch]) => build('llama.cpp', os, arch)) },
+        whisper_cpp: { version: 'v1.8.6', builds: systems.map(([os, arch]) => build('whisper.cpp', os, arch)) }
+      })
+    )
+    expect(engineFamilyHasHostBuild(manifestsDir, 'whisper_cpp', 'darwin', 'arm64')).toBe(true)
+    expect(engineFamilyHasHostBuild(manifestsDir, 'whisper_cpp', 'linux', 'x64')).toBe(true)
+    expect(engineFamilyHasHostBuild(manifestsDir, 'whisper_cpp', 'win32', 'x64')).toBe(true)
+    expect(engineFamilyHasHostBuild(manifestsDir, 'whisper_cpp', 'darwin', 'x64')).toBe(false)
+    expect(engineFamilyHasHostBuild(manifestsDir, 'whisper_cpp', 'linux', 'arm64')).toBe(false)
+  })
+
+  // T5.14's commit B (the sheet's table 2, row 24): the yaml the app bundles, and release 1 freezes, makes the voice
+  // engine fetchable on an Apple Silicon Mac and an x64 Linux computer; an Intel Mac and a Linux arm64 one keep the
+  // engine-unsupported state.
+  it('on the committed runtime-sources.yaml: true for darwin arm64 and linux x64 (and win32 x64), false for darwin x64 and linux arm64', () => {
+    const committed = join(REPO_ROOT, 'model-manifests')
+    const answers = (
+      [
+        ['darwin', 'arm64'],
+        ['linux', 'x64'],
+        ['win32', 'x64'],
+        ['darwin', 'x64'],
+        ['linux', 'arm64']
+      ] as const
+    ).map(([platform, arch]) => `${platform} ${arch} ${engineFamilyHasHostBuild(committed, 'whisper_cpp', platform, arch)}`)
+    expect(answers).toEqual(['darwin arm64 true', 'linux x64 true', 'win32 x64 true', 'darwin x64 false', 'linux arm64 false'])
   })
 })
 

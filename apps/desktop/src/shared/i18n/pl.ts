@@ -546,7 +546,7 @@ export const pl: UiCatalog<'pl'> = {
   // ---- Chat: dictation (DictationButton.tsx) ----
   'chat.dictation.start': 'Podyktuj wiadomość',
   'chat.dictation.unavailable': 'Dyktowanie nie jest zainstalowane na tym dysku',
-  'chat.dictation.unavailableSystem': 'Dyktowanie nie jest dostępne w tym systemie operacyjnym',
+  'chat.dictation.unavailableSystem': 'Dyktowanie nie jest dostępne na tym komputerze',
   'chat.dictation.needsModel':
     'Do dyktowania wiadomości potrzebny jest model mowy, który nie jest zainstalowany na tym ' +
     'dysku. Możesz go dodać na ekranie Model AI.',
@@ -557,7 +557,7 @@ export const pl: UiCatalog<'pl'> = {
     'Do dyktowania wiadomości potrzebne są model mowy i silnik mowy, których jeszcze nie ma na ' +
     'tym dysku. Możesz dodać oba na ekranie Model AI.',
   'chat.dictation.engineUnsupported':
-    'Dyktowanie nie jest jeszcze dostępne w tym systemie operacyjnym: aplikacja nie może tu ' +
+    'Dyktowanie nie jest jeszcze dostępne na tym komputerze: aplikacja nie może tu ' +
     'zainstalować potrzebnego silnika mowy.',
   'chat.dictation.getModel': 'Pobierz model mowy',
   'chat.dictation.getEngine': 'Pobierz silnik mowy',
@@ -1410,7 +1410,7 @@ export const pl: UiCatalog<'pl'> = {
   'models.automatic.notInstalled':
     'Po zainstalowaniu jest używany automatycznie – nie wymaga konfiguracji.',
   'models.transcriber.engineUnsupported':
-    'W tym systemie operacyjnym aplikacja nie może jeszcze zainstalować silnika mowy, więc ten ' +
+    'Na tym komputerze aplikacja nie może jeszcze zainstalować silnika mowy, więc ten ' +
     'model nie włącza tu dyktowania ani importu nagrań audio.',
   'models.vision.installed':
     'Zainstalowany – ekran Obrazy sam wybiera, którego modelu wizyjnego użyć. Nie trzeba tu niczego ' +
@@ -3356,7 +3356,7 @@ export const pl: UiCatalog<'pl'> = {
   'packs.tools.confirm.title': 'Zainstalować narzędzia pakietów wiedzy?',
   'packs.tools.confirm.explain':
     'Narzędzia kiwix-tools {version} – programy, które obsługują pakiety wiedzy (archiwa ZIM) – ' +
-    'zostaną pobrane z serwera projektu Kiwix i sprawdzone przed użyciem. Są opcjonalne: czat i ' +
+    'zostaną pobrane z adresu podanego poniżej i sprawdzone przed użyciem. Są opcjonalne: czat i ' +
     'dokumenty działają bez nich.',
   'packs.tools.confirm.hint':
     'Pobrany plik jest sprawdzany przed użyciem i nie są wysyłane żadne informacje o tobie ani o ' +

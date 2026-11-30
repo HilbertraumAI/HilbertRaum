@@ -110,7 +110,7 @@ of P1 in §11.2. §12 defines the ids.
 | G-24 | An update can carry a minimum OS version per system, Linux included as a glibc floor; release 1 refuses below it before staging, and also when a `linux` floor can't be read, or when the update names a `linux` floor and this computer's glibc can't be read (fail closed, 2026-11-24; the condition owner 2026-11-26); a release that raises a floor is not offered to the Kit channel while a supported Kit stated a lower one at sale | §2.4, §9.3 |
 | G-26 | The system requirements printed with a Kit: Windows 11, or a Mac with Apple Silicon on a macOS version Apple still supports, at least 8 GB of memory, and Linux with the distribution floors of `READ ME FIRST.txt`; no Windows 10 | §11.5 |
 | G-27 | Update files stay under GitHub's 2 GiB asset limit; a larger one is hosted on the mirror | §9.4 |
-| G-28 | Code signing of the AI engines for Windows Kits: deferred by the owner | §6.8, §11.1 |
+| G-28 | Code signing of the AI engines: decided by the owner 2026-11-27, (a) refined (the Windows files signed inside project-hosted archives, T5.14b; the macOS and Linux kiwix archives re-hosted byte for byte, T5.14; the macOS and Linux llama.cpp archives re-made without `llama-connect`, T5.14b) | §6.8, §9.7 |
 | G-29 | The age reminder shows 6 months after the build date; a dismissal hides it for 6 months; on Home and in Settings → Updates | §8.4 |
 | G-30 | New models reach a Kit with each content-changing app release; release 1 gives any other signed HilbertRaum file a typed "for a newer HilbertRaum" answer | §2.4, §6.4 |
 | G-31 | AI engines are not in the update file: the new version downloads its engine, or installs it from a file, after the update; one release may still carry engines (the escape hatch) | §6.5 |
@@ -161,7 +161,7 @@ The table lists the contract ids (F-n) that the code and the docs cite.
 | F-13 | The `drive-release.json` read contract and the write-once `config/kit-support.txt` | §8.5, §8.4, §5.10 | P3 | the reader's types approved (§5.10); both readers and the builders' writers as built in P3 (T3.3a and its fix round, T3.3b), golden `f13-drive-release/`; the record reader's first Fable review sound with limits; T3.7's review of both halves sound with limits, its points applied in its fix round; P8's in-app writer planned |
 | F-14 | The update channels callable while the workspace is locked, also after a failed start, and the content-free text that "Copy details for support" copies | §3.5 (the hand-off channel: §5.4; the copied text: §5.9) | P6, P7 | the first four channels (`updates:importFile`, `updates:status`, `updates:cancel`, `updates:discardStaged`) built in P6 (PR-6a: `ipc/registerUpdatesIpc.ts`, the preload, the failure state's registration, T6.3 `8f006e49` and its fix round `acc1a052`, the cancel's token rule `0307d768`), golden `updates/import/f14-locked-channels.json` (§10.8); T6.3's Fable review and the second review (T6.9 lens 3) sound with limits, their points applied; the "Copy details for support" channel PR-6b's, the hand-off channel P7's; the copied text approved (§5.9) |
 | F-15 | Released migration step ids and their source hashes | §7.8 | P10 | planned |
-| F-16 | The update file container: the ustar subset read in process, the reserved `HRUPDATE` prefix | §4.3 | P1 (table), P6 (reader), P5 (writer) | the reader built in P6 (PR-6a: `updates/bundle.ts`, T6.1 `ea9c8aeb` and its fix round `d6407c36`), golden `updates/golden.hrupdate`, `golden-win32-only.hrupdate` and the hostile cases of `updates/import/cases.json` (T6.0b `006b2062`, written before the reader, §10.8); table A approved; T6.1's Fable review and the second review (T6.9 lens 1) sound with limits, their points applied; P5's writer planned |
+| F-16 | The update file container: the ustar subset read in process, the reserved `HRUPDATE` prefix | §4.3 | P1 (table), P6 (reader), P5 (writer) | the reader built in P6 (PR-6a: `updates/bundle.ts`, T6.1 `ea9c8aeb` and its fix round `d6407c36`), golden `updates/golden.hrupdate`, `golden-win32-only.hrupdate` and the hostile cases of `updates/import/cases.json` (T6.0b `006b2062`, written before the reader, §10.8); table A approved; T6.1's Fable review and the second review (T6.9 lens 1) sound with limits, their points applied; P5's writer built (`scripts/release/build-hrupdate.mjs`, T5.4: it reads every file it writes back through the reader and against the two goldens' form, §4.3, §9.3 step 3; _Was:_ "P5's writer planned") |
 | F-17 | The online check's request contract | §3.1 | P9, after release 1 | not in release 1 |
 | F-18 | The member-name rule, and the root-artifact globs release 1 reads | §4.4 | P4 (the names), P6 | the member-name rule as built in P4 (`updates/member-name.ts`, T4.2 `10989dd1`; golden rows in `updates-artifact-names.test.ts`, CF-45), T4.2's Fable review and the adversarial review (T4.4d) sound with limits, the second Fable review (T4.5) sound; the root globs (`rootArtifactOf`, P3) with their case rule (CF-33, T6.2 `6807e392`) and the star (T6.9 `0307d768`), golden `readers/f13-drive-release/vectors.json` and the scan rows of `commercial-drive-updates-scan.test.ts`, and staging's use of the names (T6.2 `cfcc2b42`) built in P6 (PR-6a), the second review (T6.9 lens 1) sound with limits; values approved |
 | F-19 | What release 1 offers at a start when an update is staged or in progress, and the older-than-drive notice | §5.7 | P7 | planned; values approved |
@@ -201,14 +201,34 @@ version that still embeds the key trusts it again, §6.10, §11.3); offline cust
 ### 2.2 Custody and the runbook
 
 - Each private key is a password-protected key file on separate offline media with sealed backups,
-  held by the owner; never on GitHub, never in CI (K1).
+  held by the owner; never on GitHub, never in CI (K1). The signer takes it only as an encrypted
+  PKCS#8 PEM (PBES2 with AES-256 and PBKDF2 with HMAC-SHA-256 or stronger, its iteration count from
+  2,048, Node's own default, to 2,147,483,647) and never with an empty password; the key ceremony
+  may choose a higher count (T5.2 review, m-2; T5.2 re-check, N-2, N-6). The tool that makes the
+  key files, and so their count, is the ceremony's choice (open, O2); the signer only reads them.
 - The succession key's sealed file is held by a second custodian (a notary, a bank box or counsel); its
   password is kept elsewhere and named in the succession file, so nobody but the owner signs alone.
-- The rotation and compromise runbook is written before the ceremony (K3). It says when the
+  It goes to the custodian only after release 1's key proof has passed for all three keys (§2.8; T5.6
+  re-check, note on M-1).
+- The rotation and compromise runbook is written before the ceremony (K3): its draft is
+  [`packaging.md`](packaging.md) "The signing keys: ceremony, rotation and compromise (runbook draft,
+  K3)" (T5.6; the owner approves it, and the points the ceremony still decides are marked open
+  there). It says when the
   succession key may sign and who may ask its custodian for it. No private key is destroyed while a
   supported release embeds its public half. A key an attacker already used can sign a release that
   embeds any keys, so speed and offline custody are the defense, not a second signature for key
   changes.
+- **The custody case as built** (T5.2, the orchestrator's ruling Q1; T5.2 review, record gaps; T5.4
+  Q1): a release's signing key is looked up in the release tag's own `keys.json`; with
+  `--keys-of <tag>` the signer looks it up in the `keys.json` of another `v*` tag of the clone
+  instead (any local release tag but the release's own, read from git at that tag), for a signature
+  by a key the release's own set no longer holds. The signer does not require a second signature
+  under the own set and does not check that the named tag is still supported: `check-draft` is the
+  authority that every key set a supported Kit may embed verifies a signature (§9.3 step 4). A limit
+  as built: the update-file builder reads its files back under the checkout's `keys.json`, so an
+  envelope that no key of the release's own set signed is refused there, and such a release also
+  needs a signature under its own set (`--add-to`) until the builder takes `--keys-of` (a follow-up
+  issue).
 - The three keys sign `DSSEv1` PAE bytes only (§2.3), never a file, a commit, a tag or a challenge
   directly.
 - Agents never generate, hold or use a signing key (§9.8).
@@ -297,8 +317,9 @@ The signed payload is forward compatible (F-2):
   table below); `channel` is checked as §2.6 says; `min_upgrade_from` above the running version is a
   typed refusal (`UPD-NEEDS-IN-BETWEEN`), never "not genuine";
 - the engine fields (the engine version a release names, U6, and `engine_min`, §6.6): release 1
-  ignores them; their names and shape are set by P5 (the writer) with P8 (the reader) and recorded
-  here;
+  ignores them; their names and shape are set by P5 (the writer) with P8 (the reader) in view and
+  recorded here: `engines` and `engine_min`, each an object of one version per engine family (the
+  table's rows `engines`, `engine_min` and "Later writers: the engine fields"; T5.1, 2026-11-28);
 - `issued`: advisory clock checks only. A date more than 24 hours ahead of this computer's clock gives a
   warning; a file whose `issued` is more than 365 days before this computer's clock needs one explicit
   confirmation that a newer one may exist (the exact units: the table's `issued` rows);
@@ -354,7 +375,7 @@ is `checkPayload(verified, input)` in `updates/payload.ts`, pure and never throw
 | Comparing | component by component as integers, a missing component counting 0 (`10.0` = `10.0.0`), the first difference deciding; the host meets a floor it equals or exceeds. The host's values are arguments: `process.getSystemVersion()` on Windows and macOS (`10.0.26300`, `15.1.0`), `process.report.getReport().header.glibcVersionRuntime` on Linux (read once per import). A recorded limit: a Windows program started in a compatibility mode, or a Mac process with `SYSTEM_VERSION_COMPAT=1`, may be given a lower system version by the OS; release 1 then refuses with `UPD-OS-TOO-OLD` and the address (fail closed) | G-24, the `requires` bullet above; spike 4a | R1 |
 | This system's floor | absent: passes. On Linux, when the payload names a `linux` floor, a host glibc that is absent or breaks the grammar → `UPD-CANT-CHECK-LINUX-FLOOR` (without a `linux` floor there is nothing to check). On Windows and macOS a host value that breaks the grammar meets no floor, so a named floor gives `UPD-OS-TOO-OLD` (fail closed as on Linux; Electron always gives a value in the grammar, so this answer is not expected). Below the floor → `UPD-OS-TOO-OLD` | G-24; Δ-39; owner 2026-11-26 (an unreadable host glibc refuses only with a `linux` floor named; an unreadable Windows or macOS version: `UPD-OS-TOO-OLD`) | R1 |
 | The other systems' floors | the floors of the known systems other than this one that have an app at the root (the root apps' `system`; every one the payload names when the root could not be listed) → the warning `UPD-OTHER-SYSTEM-FLOOR`, with an accepted payload only; never a refusal | G-24, the `requires` bullet above | R1 |
-| `issued` | exactly `YYYY-MM-DDTHH:MM:SSZ` (20 ASCII bytes: UTC, an upper-case `T` and `Z`, no fraction, no offset) naming a real time: year 2000 to 9999 (no HilbertRaum release is older), month 01 to 12, a day that exists in that month of the Gregorian calendar, hour 00 to 23, minute and second 00 to 59. The release tools write the release commit's committer date in UTC, as the build-date file does (§5.10), so CI's payload and the signing tool's rebuild stay byte-identical (§9.3). Absent, or anything else: no date is shown and neither clock check runs (an advisory field never refuses); the tools refuse to sign such a payload | §2.4's `issued` bullet, §5.10; T4.0; owner 2026-11-26 (no readable date: no notice) | R1 |
+| `issued` | exactly `YYYY-MM-DDTHH:MM:SSZ` (20 ASCII bytes: UTC, an upper-case `T` and `Z`, no fraction, no offset) naming a real time: year 2000 to 9999 (no HilbertRaum release is older), month 01 to 12, a day that exists in that month of the Gregorian calendar, hour 00 to 23, minute and second 00 to 59. The release tools write the release commit's committer date in UTC, as the build-date file does (§5.10), so CI's payload and the signing tool's rebuild stay byte-identical (§9.3); as built (T5.1, Q5): `make-payload` takes it from the build-date step's own reading of the checkout, `commitDate` (`apps/desktop/build-date-plugin.ts`), so it is the very text a build of that commit embeds. Absent, or anything else: no date is shown and neither clock check runs (an advisory field never refuses); the tools refuse to sign such a payload | §2.4's `issued` bullet, §5.10; T4.0; owner 2026-11-26 (no readable date: no notice) | R1 |
 | `issued` in the future | compared in milliseconds, `issued` as milliseconds since 1970-01-01T00:00:00Z (`Date.UTC` of its fields) and `now` as this computer's clock (`Date.now()` at the import, an argument): `issued` − `now` > 86,400,000 (24 hours) → the warning `UPD-ISSUED-IN-FUTURE`. The day absorbs a clock kept in the wrong time zone (at most 14 hours off) | T4.0; owner 2026-11-26 | R1 |
 | `issued` old | in the same milliseconds: `now` − `issued` > 31,536,000,000 (365 days) → the confirmation `UPD-OLD-FILE`; exactly 365 days is not old. A day count, not calendar months: no time zone and no month arithmetic, and never more than a day from a calendar year | T4.0; owner 2026-11-26 | R1 |
 | `summary` | absent or not an object: no summary. Its own keys are UI language codes as release 1 spells them (`en`, `de`, `es`, `fr`, `it`, `nl`, `pl`, `tr`, `ru`, `uk`: a lower-case primary subtag, `shared/i18n/languages.ts`), code unit for code unit; any other key is ignored. A value counts when it is a string of 1 to 400 Unicode code points without a lone surrogate; any other value is ignored as if absent. Shown: the UI language's value when it counts, else `en`'s when it counts, else none; always as plain text (P6). Code points count the same in every writer's language, unlike UTF-16 units (an emoji counts two) or bytes (Cyrillic two, CJK three); grapheme counts change with the Unicode version | W-75; T4.0; owner 2026-11-26 (code points) | R1 |
@@ -362,11 +383,16 @@ is `checkPayload(verified, input)` in `updates/payload.ts`, pure and never throw
 | `group` | absent: a required member. A string of at least one character: the member's group, compared code unit for code unit and never interpreted. Anything else (`null`, `""`, a number, an object, an array, a boolean) → `UPD-TOO-NEW`, so a label release 1 cannot compare never turns a member of a group into a required one | the `group` bullet above; F-2; owner 2026-11-26 (`UPD-TOO-NEW`) | R1 |
 | `install_as` | never read at the import: any value, or none, never a refusal. Read only for the support details (§5.9), from the applied envelope's `files[]` (verified as §2.3 says, then the payload's reading and its `files` and `group` rows only, with §4.3's and §4.4's entry rules that the `files` row names, without any other check of §2.4; `readPayloadFiles`, T4.5 m-11; _Was:_ "its `files` row only", T4.D review m-8): an entry's root name is its `install_as` when that is a string, else its `name` | the `install_as` bullet above, §5.9 | R1 |
 | `role` | never read by release 1: any value, or none (§5.2: the scripts are found by name, whatever their role) | §5.2 | R1 |
+| `engines` | never read by release 1 (the "Reading" row). The engine the release installs after the update, one version per engine family (U6; G-31 (b): the update file carries no engine, §6.5): an object whose own keys are the engine families that the release's bundled `model-manifests/runtime-sources.yaml` declares and the app's validator reads (`validateRuntimeSources`, F-24: today `llama_cpp`, `whisper_cpp` and `kiwix_tools`, each spelled as the yaml's top-level key; `ocr` is language data, no engine family, and is never named), each value that family's pinned `version` as the validator gives it, trimmed: the text the engine's install marker records (§6.7, F-24's `version`). Each value is in one of F-24's two tag shapes, a build counter (`b` and 1 to 9 digits) or a dotted release (an optional `v`, then parts of 1 to 9 digits joined by single dots), at most 64 bytes (the shapes F-24's relation orders, `compareRuntimeVersions`; nine digits keep every part exact). A family the yaml does not declare is absent, never `null`. As built (T5.1): `make-payload` reads them from the release commit's checkout through the app's validator; as built (T5.2): the signer checks them against the tag's yaml, and signs only when `engines` names exactly the families that yaml declares, each with its pinned version (T5.1 review, F8; _Was:_ "planned (T5.2)"). The field's limits (T5.1 review, F7): an equal value does not mean the same bytes (G-28 (a)'s re-signed archives, project builds under the upstream tag); per-system availability is not expressed (a family with no build for a system gives no "new engine" there); a richer meaning takes a new field name; G-35's "notice-and-wait of (b) for that OS only" on a breaking release needs a new field then | U6, G-31 (b), F-24; T5.1 | R1 (the writers' duty; release 1 ignores the field) |
+| `engine_min` | never read by release 1. Per engine family, the lowest version, in F-24's order, of that family's engine that this release's code starts (the argument set it keeps working; §9.3's per-pin-bump gate runs on it), never above the family's own pin in `engines`. Policy (G-35 (a)): never above the lowest pin of that family in any release a supported Kit may have been built or updated from, release 1's included for as long as a Kit may still run release 1's engine folder (§6.6, until the prune); raising it is a breaking release behind G-35. "Supported" is G-25's `supported-tags.json` with its `support_end` (T5.1 review, F2; _Was:_ "Per engine family, the oldest engine version on which this release starts that family's sidecars until its own pin is installed, choosing their arguments by the marker's version (§6.6): under G-35 (a) the oldest pin a supported Kit may run, so release 1's own pin of the family for every release offered to release-1 Kits (for a family release 1 does not ship, this release's own pin)"). An object with exactly the keys of `engines`, each value in the tag shape of that family's `engines` value (so F-24's relation orders the two and never answers `unknown`) and not newer than it. The owner's decision for the release, from the release's inputs (T5.1), never from the yaml, which names the release's own pin; as built (T5.3; _Was:_ "planned (T5.3)"): `check-draft` checks that it is not above the lowest, in F-24's order, of the family's pins over **every release tag from release 1 on** (each tag's yaml is in git; a release that has left `supported-tags.json` may still be what an offline Kit runs), never that it equals the oldest tag's pin, and refuses a pair F-24 cannot order (F1: a family keeps its shape) (T5.1 re-check, N-3, N-6; T5.1 review, F2, F8; _Was:_ "`check-draft` checks it against the oldest supported tag's pins (T5.3)") | G-35 (a), §6.6, F-24; T5.1 | R1 (the writers' duty; release 1 ignores the field) |
+| P5's writer: the members, `group`, `install_as`, `role` | as built (T5.1, `make-payload`): `files[]` has one entry per member of the update file but member 0, sorted by name in code unit order, each with `name`, `size`, `sha256` (lower-case hex), `group` where the member has one, `role`, then `install_as` where the member's root name is no member name. The top-level keys stand in the order the tool writes them, `format`, `product`, `kind`, `channel`, `version`, `issued`, `min_upgrade_from`, `requires`, `summary`, `engines`, `engine_min`, `files` (an optional one only where present), for a re-implemented writer's byte-identical rebuild (§9.3); key order carries no meaning for a reader (§2.3) (T5.1 review, F13); the order inside each object (`requires`, `summary`, `engines`, `engine_min`, a `files[]` entry) and the one-line form are as the golden `apps/desktop/tests/fixtures/release-tooling/payload-golden/expected-payload.json` holds them, and `summary`'s codes stand in release 1's order `en`, `de`, `es`, `fr`, `it`, `nl`, `pl`, `tr`, `ru`, `uk` (those present), a `files[]` entry's keys as `name`, `size`, `sha256`, `group`, `role`, `install_as` (T5.1 re-check, N-9). The members: the three apps under their canonical root names, role `app` (`HilbertRaum-<v>-portable.exe` in group `win32`, `HilbertRaum-<v>-mac-arm64.app.zip` in `darwin`, `HilbertRaum-<v>.AppImage` in `linux`); `apply.cmd` in group `win32` and `apply.sh` in group `posix` (the one script macOS and Linux share), role `apply`; the start files, role `start`: `start-hilbertraum.cmd` (`install_as` `Start HilbertRaum.cmd`, group `win32`), `start-hilbertraum.command` (`install_as` `Start HilbertRaum.command`, group `darwin`) and `start-hilbertraum.sh` (group `linux`); and `read-me-first.txt` (`install_as` `READ ME FIRST.txt`, no group: every file holds it), role `doc`. A file for a set of systems (T5.4) keeps whole the group of each of its systems, and `posix` when it holds macOS or Linux, and drops every other group whole, so each holds its own apply script (§4.4 "Names release 1 looks for", `UPD-NO-HELPER`). The labels are this writer's: release 1 compares them and never interprets one (the `group` row). `role` is written for every member, one of `app`, `apply`, `start` and `doc`: release 1 never reads it (the `role` row), and no reader P5 knows of acts on it (the apply finds members by its name table, §5.5; the sell gate by root name, T5.10); how a later reader reads a `role` it does not know is the row "Later writers: `install_as` and `role`" (T5.1 review, F11). A later writer may add groups (a new system's) and roles | §2.4 (`files[]`, `group`, `install_as`, `role`), §4.3, §4.4; Δ-79 row 13, Δ-81 R6; T5.1 | — (P5's writer; release 1 reads `group` and the names as their rows say) |
 | Later writers: the fixed values | every payload signed with the project's keys under the release `payloadType`, of whatever `kind`, keeps `format` 1 (unless release 1 must refuse it as too new: the `format` row) and `product` `hilbertraum`, so that release 1 answers a file of another kind with `UPD-FOR-NEWER-HILBERTRAUM` (G-30), never with `UPD-NOT-AN-UPDATE`; every file release 1 must install also keeps `kind` `release` and `channel` `stable`. The envelope's duties are §2.3's "Writers" rows (the form, the caps, the signer, the `keyid`) | T4.0; G-30, W-63 | R1 (the duty) |
 | Later writers: types for ever | a field this table reads keeps its type and its grammar for ever: `requires` an object, each named floor in the floor grammar, `files` an array of at most 4,096 objects, `group` a string. A richer meaning takes a new field name (in `requires`: a new key), which release 1 ignores | T4.0 | R1 (the duty) |
-| Later writers: `version` | SemVer 2.0.0 of at most 64 bytes, without build metadata (a `+` cannot stand in a member name, §4.4, so no root artifact could carry such a version, §2.5); no two releases differ only in the case of a pre-release identifier (SemVer orders `RC1` below `rc1`, while the drive holds both as one folder, §4.5 "Folder names"); every numeric identifier (the major, minor and patch, and each pre-release identifier of digits only) has at most 9 digits, as a floor's components do (release 1 compares longer ones exactly and accepts them, the vector `edge-writer-duty-60-digit-major-accepted`, but a reader or tool that holds them as numbers would not). Release 1 accepts a version that breaks any of these three duties (the three `edge-writer-duty-…` vectors), so P5's `check-draft` and the signer refuse one before it is signed (CF-52) | T4.0; §4.4, §4.5; T4.4d m-9 | R1 (the duty) |
+| Later writers: `version` | SemVer 2.0.0 of at most 64 bytes, without build metadata (a `+` cannot stand in a member name, §4.4, so no root artifact could carry such a version, §2.5); no two releases differ only in the case of a pre-release identifier (SemVer orders `RC1` below `rc1`, while the drive holds both as one folder, §4.5 "Folder names"); every numeric identifier (the major, minor and patch, and each pre-release identifier of digits only) has at most 9 digits, as a floor's components do (release 1 compares longer ones exactly and accepts them, the vector `edge-writer-duty-60-digit-major-accepted`, but a reader or tool that holds them as numbers would not). Release 1 accepts a version that breaks any of these three duties (the three `edge-writer-duty-…` vectors), so P5's `check-draft` (T5.3) and the signer (T5.2), both as built, refuse one before it is signed, through the one shared module `scripts/release/writer-duties.mjs`; the signer and `make-payload` look for the case-only twin among the checkout's `v*` tags, `check-draft` among the published releases, which is the real catch (CF-52; T5.1 review, F8; _Was:_ "planned (T5.3)", "planned (T5.2)"). A version longer than 24 bytes is no breach of these duties: §9.3 step 4 has `check-draft`'s warning. The three duties cover `min_upgrade_from` too, which names a released version (T5.1 review, F6) | T4.0; §4.4, §4.5; T4.4d m-9 | R1 (the duty) |
 | Later writers: `issued` and `summary` | always writes `issued` in exactly the grammar above: the committer date converted to UTC, no fraction (neither `toISOString()`'s form nor git's `%cI`); the tools refuse any other. Every `summary` value is 1 to 400 code points (counted as `[...text].length`) of plain text without line breaks or control characters, under one of release 1's ten codes, for each language release 1 should show, `en` always included; the tools refuse a longer or an empty value | T4.0; owner 2026-11-26 (code points) | R1 (the duty) |
 | Later writers: floors | a `win32` or `darwin` floor has at most three components and a `linux` floor at most two: release 1's host values have no more (`10.0.26300`, `15.1.0`, `2.39`), so a further component above 0 is never met by any computer on that build | T4.0; spike 4a | R1 (the duty) |
+| Later writers: `install_as` and `role` | `install_as`, where a member has one, is a root name of 1 to 99 bytes of ASCII `0x20`–`0x7E`, without `<`, `>`, `:`, `"`, `/`, `\`, `|`, `?` or `*`, with no leading or trailing space and no trailing dot, not `.` or `..`, not a Windows device name alone or before a dot, spaces before the dot included (`CON`, `PRN`, `AUX`, `NUL`, `COM0`–`COM9`, `LPT0`–`LPT9`, as the member-name rule has them; `NUL .txt` is `NUL`), and not member 0's name (both after the fold), unique after the A–Z fold (§4.4 "Uniqueness"; with ASCII only that is uniqueness on every file system a Kit uses) and never another member's root name; the release tools refuse any other (T5.1 review, F10; T5.1 re-check, N-8; `COM0`, `LPT0` and the spaces before the dot are added to `writer-duties.mjs` by T5.2, T5.1 fix round 2 Q1, Q2; _Was:_ "a non-empty string … with no `/`, `\` or `:`, no control character, not `.` or `..`, and no trailing dot or space"). A later reader that acts on `role` reads a value it does not know as no role (T5.1 review, F11; _Was:_ a clause of the "P5's writer" row) | §2.4 (`install_as`, `role`), §4.4; T5.1 review | R1 (the duty) |
+| Later writers: the engine fields | `engines` and `engine_min` keep these names and this type for ever: an object of version strings keyed by engine family, in F-24's two tag shapes; a richer meaning (a build per system, an archive's hash) takes a new field name. A family keeps its tag shape for ever; a pin under another shape is a new family key (F-24's "`version` keeps the upstream tag shapes", §6.11, made explicit; T5.1 review, F1). A release whose `engines` lacks a family that release 1 or a later release tag names (a family dropped, or replaced by a new key) is a breaking release behind G-35 for that family; as built (T5.3; _Was:_ "planned (T5.3)"): `check-draft` refuses it unless the owner confirms the break, per family, with `--confirm-engine-break <family>`, which prints a banner (T5.1 re-check, N-1). `engines` is never empty and names exactly the families the tag's yaml declares and the validator reads (`make-payload` derives it; as built (T5.2): the signer checks the equality; T5.1 review, F3, F8). Every release payload names both, so a later reader never meets a release payload without them (the release tools refuse one, each as built: `make-payload` (T5.1), the signer (T5.2), `check-draft` (T5.3); the key proof's payload, §2.8, is no release payload, and the engine-field duty does not apply to it: T5.2, Q5; T5.1 review, F8). A reader compares a value only with a version of the same family, by F-24's order; a family the payload does not name, or one the drive has no engine of on the reader's system, gives it nothing to compare. The reader rules, frozen with the fields (T5.1 review, F3). (a) A field or a family's value a reader cannot read (missing, no object, no string, outside the shapes of the `engines` row) names nothing for that family in that field, and never refuses the import; the family then counts as named in the other field only, rule (b) (T5.1 re-check, N-5). (b) A family named in only one field is read from that field alone. A reader compares family keys code unit for code unit and ignores a key it does not know; a writer never writes two family keys that differ only in letter case (T5.1 re-check, N-5). (c) An installed version F-24 cannot order against the payload's value (no marker, a suffix, a damaged marker, another shape) is not below `engine_min` and not equal to `engines`: the reader neither holds the family for it nor takes the release's engine as installed (G-35 (a): the new version runs every sidecar on the engine it finds). (d) "Installed", "below" and "equal" are decided by F-24's order, never by text (`v1.8.6` = `1.8.6`). A pin's text is the upstream tag, byte for byte, and never changes spelling for one version (T5.1 review, F12). What a later version does with them is P8's (W-30, G-35); the two uses in view: telling at the import that the update brings a new engine (`engines` against the installed engine's marker), and holding one family behind its engine's install while the drive's engine of it is below `engine_min` (a breaking release behind G-35, §6.6) | U6, G-35 (a); T5.1, with P8's reader in view | R1 (the duty) |
 | Later writers: the rest | omits `group` (never `null`) for a required member and `min_upgrade_from` when there is none, and keeps §2.5's "A drive ahead of the running app" duty; writes no duplicate key, no byte-order mark, no lone surrogate in any string (§2.3 "JSON"; T4.5 m-7) and no nesting beyond 64 levels. The pre-publish check runs release 1's import-reader snapshot over every Kit update file (§10.1) | T4.0; §10.1 | R1 (the duty) |
 
 ### 2.5 The version rule
@@ -422,8 +448,8 @@ order (§2.4).
   in this build; of the project's own builds only walk and dispatch builds before the ceremony can
   have one (a fork may ship one to turn updates off, §2.9), and no Kit is ever
   built with it: P5's sell-gate envelope check (T5.10, §9.5) and its pre-publish check (`check-draft`,
-  T5.3) are to refuse an empty set; neither is built yet, and nothing built in P4 refuses one (the
-  release guard passes an empty set that matches, below).
+  T5.3) refuse an empty set, each by name; nothing built in P4 refuses one (the release guard passes an
+  empty set that matches, below).
 - **The release guard** (W-3, as built by T4.3): its own step on each build leg of `release.yml`
   (`build-win`, `build-mac`, `build-linux`), on a tag push and on a `workflow_dispatch` run alike, runs
   the packed row of `tests/unit/updates-bundle-check.test.ts` (through `npx --no-install`, so a vitest
@@ -442,8 +468,10 @@ order (§2.4).
   key.
 
 **`keys.json` and the embedded key set** (T4.0; F-3). Each build reads only its own `keys.json`; the
-release tools read the one of every supported tag, and the walk writes its one-time key into a scratch
-copy's (CF-46).
+release tools read the one of every `v*` tag (to find release 1) and verify under every supported
+tag's and every published stable release's from the oldest supported tag on, from release 1 on when
+the list is empty (§9.3 step 4; T5.3 review, M-2; its re-check, record gap 1), and the walk writes its one-time key into a
+scratch copy's (CF-46).
 
 | Value | Exact value | Source | Frozen since |
 |---|---|---|---|
@@ -454,10 +482,10 @@ copy's (CF-46).
 | No role or label | which key is active, standby or succession is the runbook's (K3), never the file's: release 1 treats every embedded key alike (K1) | K1, K3 | R1 |
 | A set that does not read | a missing or non-string `key_set`; another marker; an entry that is not canonical standard base64 (§2.3's grammar, the standard alphabet only); an entry whose bytes are not the 12-byte prefix followed by 32 bytes (any 32 bytes; 44 in all); an entry that `crypto.createPublicKey` throws on when it loads it (no input is known to make OpenSSL or BoringSSL throw; T4.4c runs the key-set vectors in the packaged app); a repeated entry; more than 16 keys (release 1 embeds three); **a weak key** (below): the whole set is invalid, and the verifier is given an empty set (`UPD-NOT-AVAILABLE`: fail closed, and visible). A unit row over the committed file fails first, and the key proof (§2.8) shows that the real binary's keys verify. Release 1 knows no other key type | T4.0; weak keys: owner 2026-11-26 (T4.4c) | R1 |
 | A weak key | read the 32 key bytes as a little-endian number and clear its top bit (bit 255): that is the key's `y`. The key is **weak**, and the whole set invalid, when `y` is not below p = 2^255 − 19 (a non-canonical encoding), or when `y` is one of the five values that the eight small-order points of Ed25519 have: 0, 1, p − 1, and the two numbers whose 32-byte little-endian forms (top bit clear) are `26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05` and `c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a`, either sign bit. This covers every small-order and every non-canonical encoding; a key made by an Ed25519 key generator is never weak. The reason: under a small-order key a signature made without any private key can verify, and whether it does depends on the crypto library (Node 24.13's OpenSSL accepts such signatures; Electron 43.8.10's BoringSSL refuses them, measured by T4.4c), so release 1 refuses the key itself rather than rely on a library. A key that is not weak is not thereby the owner's: a point whose scalar is public (the base point is one) reads as valid and verifies in both libraries; what keeps such a key out is the key proof with each real private key and the key count (§2.8), not this row (T4.4d m-1). _Was (T4.0 fix 1):_ "The parser does not check that a key is a sound curve point; the key proof (§2.8) and the review of the pull request that adds the keys do (…), so no list of such encodings is frozen." | owner 2026-11-26 (T4.4c, Δ-78); RFC 8032 §5.1.3 (point decoding), the small-order points | R1 |
-| The file readers | the release tools, the release guard and the walk read `keys.json` as a file: one that starts with a byte-order mark, is no JSON or whose top level is no object is refused loudly, never read as an empty set (the app's own bundler import drops a leading mark silently, so only these readers can see one). As built the release guard reads it with §2.3's reader (`readKeysFile` in `updates/bundle-check.ts`, through `readJsonObject`: rows "Text" and "JSON", own keys only), and so does the repository row over the committed file ("Test keys" below); the release tools (P5) and the walk, not built yet, are to call the same function. So when `key_set` stands twice, the last one counts (T4.5 m-9). _Was:_ "As built they read it with §2.3's reader" (T4.D review m-5) | T4.0 | — (the tools' and the guard's) |
+| The file readers | the release tools, the release guard and the walk read `keys.json` as a file: one that starts with a byte-order mark, is no JSON or whose top level is no object is refused loudly, never read as an empty set (the app's own bundler import drops a leading mark silently, so only these readers can see one). As built the release guard reads it with §2.3's reader (`readKeysFile` in `updates/bundle-check.ts`, through `readJsonObject`: rows "Text" and "JSON", own keys only), and so does the repository row over the committed file ("Test keys" below); the release tools, as built in P5, call the same function through `scripts/release/trust-core.mjs` (the signer and `check-draft` on the blob git holds at a tag, `check-draft` reading every `v*` tag's file in one batch; the update-file builder on the checkout's file; P6's `walk-build.mjs` on its scratch copy's; the sell gate's tool carries the set through `keys.ts`, as the app does), and the walk, not built yet (P11a), is to call it too (_Was:_ "the release tools (P5) and the walk, not built yet, are to call the same function"). So when `key_set` stands twice, the last one counts (T4.5 m-9). _Was:_ "As built they read it with §2.3's reader" (T4.D review m-5) | T4.0 | — (the tools' and the guard's) |
 | One parser | the `key_set` string is read by one pure function in a module the release tools load (never `keys.ts`, Δ-75 row 4); `keys.ts`, `bundle-check.ts`, the tools and the walk use it | Δ-75 rows 4, 9 | — |
 | The embedded form | the `key_set` string as it stands in `keys.json`: every one of its characters needs no escape in a JavaScript string in any quote style, so a minifier keeps it as it is, and an empty set is still the marker. As built the bundler's JSON import writes it as one plain string literal, opened and closed by the same quote (T4.3's build: `const key_set = "…";` in the main bundle), the one form the guard passes. The bundler's other output form for a JSON import, `JSON.parse("…")`, puts escaped quotes around the value and fails the guard loudly (`marker-not-quoted`); Vite 6 writes it only for a JSON text longer than 10,000 characters, and a `keys.json` of 16 keys is about 1,000. `keys.ts` reads the set once; the start-up line `Update keys` (`main/index.ts`: the key count and whether the set read, never a key or an id) is the use that keeps it in the main bundle. No source file in the main bundle spells the marker with its colon or builds it: the parser compares the part before the first `:` with `hilbertraum-key-set-1`. A helper that joins the marker and `:` could be folded by a minifier into a second copy of the marker (the guard's `marker-repeated` catches one), and so would a second bundle under `out/main` that imports `keys.ts`: a worker that verifies off the main thread (P6, CF-47) receives the key set as data. _Was:_ "so the bundler's JSON import (either of its output forms) and a minifier keep it as it is" (T4.3 re-check N-2) | T4.0; Δ-75 rows 5, 22; T4.3 fix round 1 | — (each build's own) |
-| The release guard's reading | as built, `checkBundleKeys` in `updates/bundle-check.ts` (T4.3, its fix round `602677c4`; main never imports it): over every file under `out/main` in the packed `app.asar`, chunks and any `.map` file included (never all of `out/`: P5's gate tool is to bundle its own copy of `keys.json` under `out/tools`, T5.10, CF-48), and the bytes of the `keys.json` of the tree the build was made from. It is a byte search, not a parse: the marker is ASCII, no byte of a multibyte UTF-8 character is below 0x80, and nothing is decoded. Its checks, in this order, the first failure deciding, each with its reason: (1) `keys.json` reads as "The file readers" read it, else `committed-unreadable` (with the parser's fault), whatever the bundle holds; (2) the marker with its colon, taken from `keys.json`'s own value, is found exactly once in all those files together, else `marker-not-found` (never) or `marker-repeated` (more than once, two in one file included; a `.map` holding the source text makes two); (3) that occurrence is in a file whose name ends `.js`, `.mjs` or `.cjs` in any letter case, else `marker-not-in-code` (a source map, a JSON file or any other file that is not code); (4) the byte directly before the marker is a quote (`"`, `'` or a backtick) and the byte directly after the value is the same quote, else `marker-not-quoted`, the value being the longest run of `A`–`Z`, `a`–`z`, `0`–`9`, `+`, `/`, `=` and `,` that follows the marker (so the string the app reads is exactly the run compared, and no escape, line continuation or other character carries it on; T4.3 review R-1); (5) the marker and that run read through the one parser, else `embedded-unreadable` (a weak key fails here); (6) the run equals `key_set`'s value after the marker byte for byte, so in order too, two empty sets included, else `keys-differ` (with both lists of ids; no key bytes). It passes with the committed key count. Refusing an empty set is left to P5's sell-gate envelope check (T5.10, W-33) and `check-draft` (T5.3), neither built yet. **Its bounded claim** (owner 2026-11-26, Δ-77): it proves that the key-set literal in the built main bundle equals `keys.json`, not what the code makes of that literal: a build whose source was changed to build or extend the set from it passes, and catching such a change is the code review's and the key proof's (the key count, §2.8). It compares and does not judge, so a passing bundle may embed no key: an empty committed set passes, and a quoted literal inside a comment or inside another string is not told apart from one in code, so a bundle that holds the set only there passes while its app embeds no key (fail closed: every file then answers `UPD-NOT-AVAILABLE`). What it catches: a stale build, a wrong or second `keys.json`, a bundler or minifier change, an altered literal. _Was:_ "the marker with its colon found exactly once … It passes when that value equals `key_set`'s value …" without the code-file and quote checks (T4.3 fix round 1; T4.5 m-1) | W-3; Δ-75 rows 5, 9; T4.3 review R-1, R-4, re-check N-1–N-3; Δ-77 | — (replaceable: T4.3; T6.4a adds the build date) |
+| The release guard's reading | as built, `checkBundleKeys` in `updates/bundle-check.ts` (T4.3, its fix round `602677c4`; main never imports it): over every file under `out/main` in the packed `app.asar`, chunks and any `.map` file included (never all of `out/`: P5's gate tool bundles its own copy of `keys.json` under `out/tools`, T5.10, CF-48), and the bytes of the `keys.json` of the tree the build was made from. It is a byte search, not a parse: the marker is ASCII, no byte of a multibyte UTF-8 character is below 0x80, and nothing is decoded. Its checks, in this order, the first failure deciding, each with its reason: (1) `keys.json` reads as "The file readers" read it, else `committed-unreadable` (with the parser's fault), whatever the bundle holds; (2) the marker with its colon, taken from `keys.json`'s own value, is found exactly once in all those files together, else `marker-not-found` (never) or `marker-repeated` (more than once, two in one file included; a `.map` holding the source text makes two); (3) that occurrence is in a file whose name ends `.js`, `.mjs` or `.cjs` in any letter case, else `marker-not-in-code` (a source map, a JSON file or any other file that is not code); (4) the byte directly before the marker is a quote (`"`, `'` or a backtick) and the byte directly after the value is the same quote, else `marker-not-quoted`, the value being the longest run of `A`–`Z`, `a`–`z`, `0`–`9`, `+`, `/`, `=` and `,` that follows the marker (so the string the app reads is exactly the run compared, and no escape, line continuation or other character carries it on; T4.3 review R-1); (5) the marker and that run read through the one parser, else `embedded-unreadable` (a weak key fails here); (6) the run equals `key_set`'s value after the marker byte for byte, so in order too, two empty sets included, else `keys-differ` (with both lists of ids; no key bytes). It passes with the committed key count. Refusing an empty set is left to P5's sell-gate envelope check (T5.10, W-33) and `check-draft` (T5.3), both of which refuse one by name. **Its bounded claim** (owner 2026-11-26, Δ-77): it proves that the key-set literal in the built main bundle equals `keys.json`, not what the code makes of that literal: a build whose source was changed to build or extend the set from it passes, and catching such a change is the code review's and the key proof's (the key count, §2.8). It compares and does not judge, so a passing bundle may embed no key: an empty committed set passes, and a quoted literal inside a comment or inside another string is not told apart from one in code, so a bundle that holds the set only there passes while its app embeds no key (fail closed: every file then answers `UPD-NOT-AVAILABLE`). What it catches: a stale build, a wrong or second `keys.json`, a bundler or minifier change, an altered literal. _Was:_ "the marker with its colon found exactly once … It passes when that value equals `key_set`'s value …" without the code-file and quote checks (T4.3 fix round 1; T4.5 m-1) | W-3; Δ-75 rows 5, 9; T4.3 review R-1, R-4, re-check N-1–N-3; Δ-77 | — (replaceable: T4.3; T6.4a adds the build date) |
 | Test keys | a test or vector key pair is made at run time and only its public half is written, never into the committed `keys.json` (the walk writes its own into a scratch copy, §10.4). Two rows of `repo-hygiene.test.ts` hold it (T4.1, widened by the security fixes `8da2d9e0`): no file under `tests/fixtures/` holds a private key in the forms §10.7 "No private key" names; and no key of the committed `keys.json`, read as "The file readers" read it, is one of RFC 8032 §7.1's five test keys (the RFC prints their private halves) or a public key that a committed vector names (in a `keys` list, a `keySet` string or a `keysJson` text, anywhere under `tests/fixtures/updates/vectors/`), compared by id (T4.5 security review M-1). Neither row catches a test key that no committed file names (one a test makes at run time, the walk's one-time key): the key proof and the owner's key count keep those out (§2.8) | C8; T4.5 security review M-1, L-1 | — |
 
 ### 2.8 The key proof before release 1 is published
@@ -472,9 +500,43 @@ published asset is the one tested. _Was:_ "one throw-away update file per embedd
 m-7: a key the build embeds that the owner does not hold gets no file, and the key count below stops
 that release).
 
-_Status: planned (the owner, at the key ceremony O2 and before each release that embeds the keys; the
-runbook K3 and its checklist are P5's). P4 added the steps below (Δ-77; T4.1 review m-1; T4.4d m-8;
+_Status: the two tools are built (P5: `sign-release.mjs --key-proof`, T5.2, and
+`build-hrupdate.mjs --key-proof`, T5.7 M-1) and ran once with a throw-away key in the dry run of
+2026-11-30 (T5.8); the proof itself is the owner's, at the key ceremony O2 and before each release
+that embeds the keys, and stays planned. The owner's step list is the runbook draft in
+[`packaging.md`](packaging.md), "The signing keys: ceremony, rotation and compromise (runbook draft,
+K3)", "The key proof" (T5.6). P4 added the steps below (Δ-77; T4.1 review m-1; T4.4d m-8;
 the security review's M-1)._
+- **The proof payload as built** (T5.2, Q5): the signer builds it itself, exactly
+  `{format, product, kind, channel, version, files: []}` with release 1's fixed values and the
+  version `0.0.0-keyproof.<n>` (`n` of 1 to 9 digits without a leading zero); it has no `issued`, no
+  engine fields and no member. It is no release payload: the engine-field duty of §2.4 does not apply
+  to it, the release mode refuses such a version, and the key-proof mode signs only when release 1's
+  `checkPayload` answers the proof with `UPD-SAME-OR-OLDER` on every system running the candidate's
+  version. The mode requires a clean checkout whose HEAD is the commit of exactly one `v*` tag and a
+  candidate version above the proof's.
+- **The in-app half is first possible on release 1's candidate** (T5.8, C6): a build made before the
+  ceremony embeds the empty key set and answers `UPD-NOT-AVAILABLE` before member 0 is read (§2.3), so
+  the dry run showed the tools' read-back ("same or older" on the three systems), never the binary's
+  own answer; the import screen the owner uses for it is PR-6b's.
+- **The second message** has no tool in P5: which tool checks it is the ceremony's choice (open, O2).
+- **Offline, as every signing** (K1; T5.6 review, B-1): the proof's first command (`sign-release
+  --key-proof`) decrypts each private key, the standby and the succession key included, exactly as a
+  release signing does; the second (`build-hrupdate --key-proof`) packs the signed proof and reads no
+  key (T5.6 re-check, N-1). The ritual runs both offline, directly after the release's signing and
+  before the network comes back; only
+  the candidate's own answer and the key count, which read no key, may run online.
+- **The succession key stays with the owner until release 1's proof has passed** (the orchestrator's
+  ruling, 2026-11-30; T5.6 review, M-1): the proof needs every key once more, and the signer signs a
+  proof only on a checkout whose HEAD is a `v*` tag whose `keys.json` holds the key, so none can be
+  made at the ceremony. The sealed file goes to its custodian (§2.1, §2.2) after the proof passed for
+  all three keys. Open (O2): how a later release that changes `keys.json` proves the succession key
+  again, by recalling it or by re-using a proof made before the hand-over (the proof payload names no
+  candidate, so a kept proof envelope can be packed and read again without the private key; not
+  tried).
+- **"Before each release that embeds the keys"** (the status line above): the ritual cites this
+  sentence and marks only its reading open (O2), for a later release whose key set did not change
+  (T5.6 review, gap 2).
 - **One proof file per real key.** The owner proves each key they hold (three, K2) with a throw-away
   file of its own, and each reaches "same or older" on the candidate. Together the files prove that
   every key the owner proved is embedded; they cannot show that no other key is.
@@ -494,6 +556,14 @@ the security review's M-1)._
   every weak key. The step stays as a belt.
 - Before any of this, a CI row refuses a committed `keys.json` that holds one of RFC 8032's test keys
   or a key a committed vector names (§2.7, "Test keys").
+- **The packer** (T5.7 M-1, the orchestrator's ruling, 2026-11-29): `build-hrupdate.mjs` in a key-proof
+  mode takes the envelope `sign-release --key-proof` writes (version `0.0.0-keyproof.<n>`, `files: []`,
+  no `issued`, no engine fields) and writes one file, `HilbertRaum_Update_0.0.0-keyproof.<n>.hrupdate`
+  (§9.4's rule; its version marks it, and no release has such a version), holding member 0 alone and
+  the end blocks. Its read-back expects P6's reader to verify the signature and then answer "same or
+  older", never "checked". The mode refuses a release envelope, and the normal mode refuses a key-proof
+  one. _Was:_ nothing packed it (`sign-release.mjs` named T5.4's builder, which refused the envelope at
+  its first writer duty).
 
 ### 2.9 The fork rule
 
@@ -796,7 +866,7 @@ not for today's file (each one's reason is in its row).
 | The payload's `kind` | `"release"`; any other value from a known key, in a payload whose `format` and `product` are release 1's, → `UPD-FOR-NEWER-HILBERTRAUM` (§2.4; T4.0 re-check, `product` comes before `kind` in §4.5's order) | F-2 | R1 |
 | Signatures | at most 64 per envelope, counted after the envelope's JSON parse and before any signature is verified (§2.3; the 4 MiB size cap comes before the parse) | F-1; L1-30 | R1 |
 | `files[]` entries | `files` is an array; each entry is an object with a string `name` (§4.4), an integer `size` from 0 to 8,589,934,591 (the value `JSON.parse` gives is a safe integer in that range: `1.0`, `1e3` and any number text that the parse rounds to such an integer pass; `-0` is 0, and the accepted payload carries it as 0, T4.5 m-6, `fb9f7160`), and a `sha256` of 64 hex characters (either case; compared lower-cased); `group` absent or a string of at least one character; `install_as` and `role` never read at the import (§2.4's table); no two names equal after folding; the payload's `version` is SemVer and at most 64 bytes (it becomes a folder name). Anything else from a known key → `UPD-TOO-NEW` (a later writer's file) (T4.0: _Was:_ "each entry has a string `name` (§4.4), an integer `size` from 0 to 8,589,934,591, and a `sha256` …; no two names equal after folding", without `group`'s type) | F-2; L1-6 | R1 |
-| Members after member 0 | every one listed in the payload's `files[]`, in any order, each at most once (case-folded, §4.4), its header size equal to the listed `size`; every listed member without a `group` present; each `group` present whole or absent whole (§2.4). "Listed" means a header name equal to a `files[]` name byte for byte; the fold serves only "at most once" (two header names equal after it fail). So a header `NOTES.TXT` where the payload lists `notes.txt` is an unlisted member, `UPD-FILE-DAMAGED`, found by the header walk (T6.0 fix 4; _Was:_ the matching unstated) | F-2, W-5 | R1 |
+| Members after member 0 | every one listed in the payload's `files[]`, in any order, each at most once (case-folded, §4.4), its header size equal to the listed `size`; every listed member without a `group` present; each `group` present whole or absent whole (§2.4). "Listed" means a header name equal to a `files[]` name byte for byte; the fold serves only "at most once" (two header names equal after it fail). So a header `NOTES.TXT` where the payload lists `notes.txt` is an unlisted member, `UPD-FILE-DAMAGED`, found by the header walk (T6.0 fix 4; _Was:_ the matching unstated). **The order P5's writer writes** (`build-hrupdate.mjs`, T5.4, Q4; the writer's choice, which no reader relies on): member 0, then of the members the file keeps the apps (Windows, macOS, Linux), the start files and `READ ME FIRST.txt` (in `drive-release.ts`'s `START_FILE_NAMES` order), then the apply scripts (`apply.cmd`, `apply.sh`), then the two zero blocks; no notices, and no engine archive or kiwix source until §6.5's escape hatch is built | F-2, W-5 | R1 |
 | Member count | `files[]` holds at most **4,096** entries, checked before staging; more → `UPD-TOO-NEW`. The reason is what a later file may carry (T1.11 S9-1, C-12): the apps of more systems and architectures, the scripts and start files, the engine archives of §6.5's escape hatch (families × systems), and, if M2's content ever travels one file at a time, the drive content: 35 model manifests today, the skills, the drive docs and notices in ten languages; a few hundred members in all, so 4,096 leaves more than ten times that. The cost is time only: a light run of spike 9's prototype (plain Node 24.13, NTFS, 4,096 members of 1 KiB and an 830 KB payload with ten 400-character `summary` texts; 3 runs) staged them in 8.3–9.3 s, 1.6 ms per member (median; max 32 ms), memory +11.3 MB; on a stick spike 9 measured 9–10 ms per member (median, ≤ 81 ms), so ~41 s at the median. **Measured in the packaged app** (T6.2p, Electron 43.8.10, the import as built at `0f909530`; 2026-11-27): 4,096 members of 0.5–6 KiB (13.8 MB in all, a 965 KB payload with ten 400-character `summary` texts) stage in 87.4–87.8 s on exFAT, on USB 3 and USB 2 alike (the data pass 86.0–87.3 s, 16.3 ms per member at the median), not the ~41 s estimated; the header walk takes 0.29–1.34 s; RSS grows by 24.4–24.7 MB, a step in the first 100 ms (member 0's read, its verification and the payload's parse) that peaks at 10 % of the data pass and does not grow with the members written, so this cap bounds it (400 members: +9.5–10.0 MB; 16 members: +5.8–6.5 MB); the longest main-process stall stays ≤ 48.5 ms (T6.2p report-2 S-6, report-3). P8's sheet confirms the M2 file stays under the cap (C-12). Spike 9 proposed 256 (judgement value) | spike 9 DD3; T1.11 S9-1, C-12; T6.2p | R1 |
 | Total size | no cap of its own beyond the member bound (< 8 GiB each) and the free-space check (§4.5). Spike 9: 450 MB stage in 15–16 s on USB 2, linear (not measured beyond). T6.2p, the import as built in the packaged app: a 2 GiB file (2,147,572,224 bytes, 14 members) stages in 40.5 s on exFAT USB 3, at the 450 MB file's rate, with RSS +5.9 MB (§4.5 "Reads"); a file near FAT32's 4 GiB limit is not measured (`EFBIG` is typed; P11a) | spike 9 DD3; T6.2p | R1 |
 | The end | exactly two 512-byte zero blocks, then the end of the file; any byte after them, a tar record's zero padding included, fails (so P5 never writes an update file with the OS `tar`, whose 10,240-byte records this rule refuses) | spike 9 DD2 | R1 |
@@ -1280,7 +1350,7 @@ and the reverse (T7.10's shared fixtures).
 | Artifact versions from names | Windows `HilbertRaum-<v>-portable.exe`; macOS `HilbertRaum-<v>-mac-arm64.app.zip` (a root `*.app` is `unknown`); Linux `HilbertRaum-<v>.AppImage`. Root globs as R1's start files use them (F-18) | F-18 | R1 (the globs) |
 | The new app's start | first the apply creates `updates/applying/done` inside its lock block (R1 removes a folder that holds it, §5.4, L2-4; an instance that finds `done` goes straight to the final line). **cmd, the final line**: after the lock block returns, at the script's top level, outside the `call :main` lock block (inside a `call`ed label `(goto)` only returns from the call), on one line:<br>`(goto) 2>nul & cd /d "<root>" & rmdir /s /q "<root>\updates\applying" & set "HILBERTRAUM_DRIVE_ROOT=<root>\" & set "HILBERTRAUM_MANIFESTS_DIR=<root>\model-manifests" & start "" "<root>\<artifact>"`<br>with `<root>` and `<artifact>` expanded from the apply's own variables when the line is parsed. The `cd /d` and both `set`s stand **after** the `(goto)`: its implicit `endlocal` restores the variables **and the current directory** the script's `setlocal` saved (the spawn's cwd `updates\applying`); with the `cd /d` before the line an empty `applying\` stayed (3 of 3) and the new exe started inside it (spike 10b part 2, v6). **The self-delete first, the start last** (spike 10b DD1): with `LockBatchFilesWhenInUse` = 1 cmd holds the running script through an inheritable handle and `start` hands it to the started process, so in the old order (start first) the new exe's stub held `apply.cmd` for its whole session and `rmdir /s /q` removed everything but `apply.cmd` (0 of the 18 runs that reached the line); `(goto)` closes cmd's own handle, and removing first, then starting, removed the folder in 34 of 34 runs (NTFS and exFAT, two roots, F-6, Kit-path and resumed applies, no console window). At `LockBatchFilesWhenInUse` = 0 this exact text (v7) removed the folder in 12 of 12 runs and delivered both variables 12 of 12 (NTFS and exFAT, two roots; spike 10b part 2). A non-terminal end (`timeout`) leaves the script before this line. **v7 at value 1: T7.2's test row** (its lock-relevant order was measured there as v5, 34 of 34; the line belongs to the replaceable scripts). **bash, the final step** (spike 4a DD3, Δ-39): after `done`, `cd "<root>"`, then the apply replaces itself with a fresh shell that holds no descriptor on `apply.sh` (bash's script descriptor is close-on-exec):<br>`exec "$BASH" -c 'rm -rf "$1"; exec "$2"' apply-final "<root>/updates/applying" "<root>/<artifact>"`<br>on Linux, and on macOS the same with `open "$2"` in place of `exec "$2"` and `"<root>/Start HilbertRaum.command"` as `$2`; with `HILBERTRAUM_DRIVE_ROOT` and `HILBERTRAUM_MANIFESTS_DIR` set as above and `APPIMAGE`, `APPDIR`, `OWD`, `ARGV0` and the old image's `$APPDIR` entries in `PATH`, `XDG_DATA_DIRS`, `GSETTINGS_SCHEMA_DIR` removed (`rm -rf`: Finder's `._*` and `.DS_Store` may lie in the folder). Measured: the earlier text, an `rm -rf` from inside `applying/` and then the start, left an empty `updates/applying/` on FUSE exFAT (14 of 14) and drvfs (10 of 10), because bash holds `apply.sh` open and these file systems keep an open file's entry, and started the new app in a deleted folder (ext4, 22 of 22: `process.cwd()` throws, `OWD` unset) or in the left-over one (20 of 20); this form removed the folder 5 of 5 on ext4, FUSE exFAT and drvfs, with the new app's cwd and `OWD` the root. R1's removal rule (§5.4) stays the backstop: an empty folder holds no script, so it is "dead". The kernel exFAT driver is expected to behave like ext4 (P11a's spike 4b); macOS pending spike 3. T1.11 S10-2 is closed by spike 10b (§10.6) | W-21 (CE-1, GAP-1); spike 10b DD1; spike 4a DD3; T1.11 S10-2 (closed) | Scripts; the rule below is R1's |
 | **CE-1 rule** | no journal state starts a start file, an app or a resume while `updates/applying/` exists; every terminal state (T-done, T-refused, T-io-error, T-aborted, and the scripts' T-nothing) creates `done`, then removes `applying/` and only then starts an app, on both systems (bash: the final shell's `rm -rf`, then `open` or `exec`; cmd: the final line above, removal before `start`); `timeout` is not terminal and starts nothing | W-21 (CE-1, duty 1); spike 10b; spike 4a | R1 (R1's rule 1 and R1's removal rule depend on it) |
-| Name tables | the member names, their systems, their roles and their `install_as` names are constants the release tooling writes into the two scripts of that version (the scripts travel in the same signed file); `staged.txt` gives presence and size only; the draft check (§9.3) refuses a release whose scripts' table differs from the payload's `install_as` values (L1-13, L2-27) | L1-13, L2-27 | Scripts |
+| Name tables | the member names, their systems, their roles and their `install_as` names are constants the release tooling writes into the two scripts of that version (the scripts travel in the same signed file); `staged.txt` gives presence and size only; the draft check (§9.3) refuses a release whose scripts' table differs from the payload's `install_as` values (L1-13, L2-27). **The form the draft check reads** (T5.3, 2026-11-28): one comment line per member that has an `install_as`, `rem hilbertraum-name-table: <member>=<install_as>` in `apply.cmd` (`REM` and `::` read alike) and `# hilbertraum-name-table: <member>=<install_as>` in `apply.sh`, each script's lines together equal to the payload's whole `install_as` map; a line that holds `hilbertraum-name-table:` in any other form, or with the other script's comment sign, is refused (T5.3 review, m-2); the check reads comment lines, not what the scripts do; comment lines change nothing the scripts do, so P7's scripts carry them beside their own constants, written by the release tooling from the same data (CF-63) | L1-13, L2-27; T5.3 | Scripts |
 | A cut script does nothing | `apply.cmd`'s first line is `@goto :whole`; its last two lines are the label `:whole` and the jump to the real start, so a copy cut short ends at "label not found" before it runs a line (measured by lens 2: a missing label ends the script); `apply.sh`'s whole body is one function called on the last line (L1-15, L2-2) | L1-15, L2-2 | Scripts |
 | cmd rules | ASCII only, CR LF (P7 adds `launchers/apply/*.cmd text eol=crlf` to `.gitattributes`); the head is `setlocal enableextensions disabledelayedexpansion` (L2-26 (b)), then `set "COPYCMD="`; only built-ins (`ren`, `move /y`, `if exist`, `set`, `>`/`>>`, `rmdir`, `for`, `call`, `start` of the GUI artifact): no console program at all (no `ping`, `timeout`, `tasklist`, `find`, `chcp`, `wmic`, PowerShell), since each opens a visible window from the detached cmd (spike 10 item 7: 4 windows for 3 `ping`s and a `chcp`); the delay is a `for /l` loop; every output line puts its redirection first (`>>"file" echo …`); a write whose result matters is read with `\|\|` on its line or `if exist` afterwards, never `if errorlevel` (a failed redirection leaves ERRORLEVEL unchanged, spike 1b); no pipeline; every wait and every retry is a `for /l` loop inside one parsed block wherever its body allows, not a `goto` loop: cmd re-reads the script file at every `goto`, and a script that something holds or replaces at that moment runs other lines or ends (spike 10b P2-5; T1.11 P3-5); never `start` a `.cmd` (it runs `%ComSpec% /K`: a window that never closes, and with a missing `ComSpec` the script ends there); with `LockBatchFilesWhenInUse` = 1, `>`/`>>` onto a locked script and `del` of it fail with errorlevel 0, and `ren`/`move /y` with errorlevel 1: only `if exist` judges them (spike 10b DD5 (e)); `(goto)` ends the script's `setlocal`, which restores its variables and its current directory, so whatever the commands after it need (variables, `cd /d`) is done on the same line after it (spike 10b DD5 (f)); nothing may query the Restart Manager about a running apply script (`RmGetList` makes it exit 1 within 46–132 ms at value 0: a test-harness rule for P7's kill-point matrix and T11.8; spike 10b DD5 (g)); a resume started by a start file inherits the start file's starting environment unfiltered (rule 1's `(goto)` drops what the start file set inside its `setlocal`, spike 10b DD3), so the `COPYCMD` rule is required; files cmd writes are in the ANSI code page (start files: OEM), so no line another script or the app parses carries a path; `for /f` only over a file of this section, never over a program's output; never `pause`, never parse JSON, never hash (C12) | W-21; spike 10 DD6 | Scripts |
 | bash rules | a POSIX-sh preamble re-execs the script under bash when bash exists (the lookup may start it with `/bin/sh`); bash 3.2 syntax; closes every descriptor above 2 first (required: it releases the old AppImage's mount, §5.4; spike 4a); `LC_ALL=C` and `TZ=UTC` before any `ps`; `sync` after each journal step; gives the installed AppImage and start files their execute bit (`chmod +x`: the reader ignores ustar's mode and Node creates files without it; L2-26 (c)) | W-21; L2-26 | Scripts |
@@ -1810,7 +1880,11 @@ follow-on; release 1 answers such a file with "for a newer HilbertRaum" (§2.4).
 - Until its engine is installed, the new version keeps running on release 1's engine (G-35 (a)), so an
   offline Kit loses nothing it had. The card and the buyer notice say that the update also brings a new
   AI engine, which HilbertRaum downloads once when online or installs from a file, and that until then
-  it keeps working with the current engine.
+  it keeps working with the current engine. The release notes say it too, for every release that
+  brings a Kit a newer engine than the one it runs: the release that bumps a pin and each one after
+  it while a supported Kit may still run an older pin, since a Kit may skip releases
+  ([`model-policy.md`](model-policy.md), "Release rules for an engine or definitions change",
+  T5.13).
 - **The trigger**, per system: a start on a computer of that system when this system has confirmed the
   new version (`updates/confirmed/<version>_<system>` exists, §5.2) **or** no `updates/unconfirmed.txt` names
   the new version, and **never while `updates/applying/` exists**.
@@ -1840,10 +1914,15 @@ In §6.6 and §6.7, `<os>` in a folder name is the engine's runtime folder name 
   "Complete" means the marker parses and every file its own `binaries` map records is a file inside the
   folder (a marker without the map: every required file of that build). Every delete removes the
   marker first.
-- **`engine_min` is the oldest pin a supported Kit may run** (G-35 (a)). A release that updates
+- **`engine_min` is the lowest engine version the release's code starts, never above the lowest pin a
+  supported Kit may run** (G-35 (a); §2.4's `engine_min` row, T5.1 review, F2; _Was:_ "`engine_min` is the
+  oldest pin a supported Kit may run"). A release that updates
   release-1 Kits starts every sidecar on the engine it finds until its own is installed, choosing the
   arguments by the marker's version. The release ritual's per-pin-bump gate runs the new version's
-  arguments on release 1's pin (§9.3). The lasting cost: the day upstream removes a flag release 1's
+  arguments on release 1's pin (§9.3; the rule is in [`model-policy.md`](model-policy.md), "Release
+  rules for an engine or definitions change", T5.13; it is a manual check, and the code that chooses
+  the arguments by the marker is P8's; the check is owed by every release offered to release-1 Kits
+  while an older pin may be installed, not only by the release that bumps). The lasting cost: the day upstream removes a flag release 1's
   pin needs, the release that drops it is a breaking release behind this gate, and the owner decides
   then.
 - **The prune**: first `updates/previous/`, then release 1's `runtime/<family>/<os>/` per system, and
@@ -2008,17 +2087,100 @@ file, the program first, anything new goes into a new top-level field, the marke
 
 ### 6.8 Engine signing and the voice engine
 
-- **Code signing of the AI engines for Windows Kits** (G-28) is deferred by the owner, with one
-  deadline: before the release side writes release 1's engine list (P5). Whatever is chosen, a
-  signature is added inside the archive the pin names, before any marker is written, never in place on
-  a drive; the signing record is a new top-level marker field; the marker's `version` keeps the
-  upstream tag (release 1 orders only `bNNNNN` and dotted tags).
+- **Code signing of the AI engines** (G-28): decided by the owner 2026-11-27, (a) refined (_Was:_
+  "deferred by the owner, with one deadline: before the release side writes release 1's engine list").
+  - **Windows:** every engine file the app runs or loads is signed with an RFC 3161 timestamp inside a
+    project-hosted archive trimmed to those files (the same signed llama.cpp bytes in the Vulkan and the
+    CPU archive). The signature is added inside the archive the pin names, before any marker is written,
+    never in place on a drive. The archives get new sha256 and sizes and go on a files-only release of
+    their own (`engines-2`, §9.7). That is T5.14b's, in P11c, once O6's certificate exists; until then
+    the Windows entries stay upstream's.
+  - **macOS and Linux:**
+    - the upstream `kiwix_tools` archives are re-hosted byte for byte on the files-only release
+      `engines-1` (upstream sha256 unchanged, project URLs; T5.14). The kiwix source tarballs lie beside
+      every hosted kiwix binary (GPL §6(d); not legal advice);
+    - the `llama_cpp` entries keep upstream's addresses until T5.14b. Upstream's archives carry
+      `llama-connect`, which the project never conveys ([`model-policy.md`](model-policy.md)). So
+      T5.14b re-makes them without it, unsigned, beside the signed Windows ones on `engines-2`, before
+      the release-1 cut (owner, 2026-11-29, after T5.14's class-A review F1). _Was:_ "the upstream
+      `llama_cpp` and `kiwix_tools` archives are re-hosted byte for byte on … `engines-1`". `engines-1`
+      first held upstream's three llama archives as well; the owner deleted them on 2026-11-29, before
+      any app, Kit or released yaml named them (§9.7).
+  - **The marker:** the signing record is a new top-level marker field (T5.14b). The marker's `version`
+    keeps the upstream tag, since release 1 orders only `bNNNNN` and dotted tags.
+  - **No Developer ID on macOS:** there is no Apple membership (owner, 2026-11-29). The voice engine the
+    project builds carries the linker's ad-hoc signature. That a file the app downloads itself is not
+    quarantined, so Gatekeeper raises no prompt, is stated, not measured. A Developer ID signature, if
+    one comes, comes in a new engine release.
+  - **Open until the owner's walk** (T5.14 D19 legs 3 and 4, before the M1 cut): the downloaded Mac
+    voice engine starts with no Gatekeeper prompt, and the exec bit of both voice engines on an exFAT
+    Kit (#1022's facts).
+  - **Per pin bump** (T5.13): the rest of the decision, as rules for each later pin bump, is in
+    [`model-policy.md`](model-policy.md), "Release rules for an engine or definitions change",
+    "Hosting and signing the engines": each upstream release is vetted before it is signed (known
+    vulnerabilities, provenance, a malware scan) and the record kept, the engines are signed on a
+    different day from the app, the new marker field is for the signed Windows archives only (a
+    project build keeps the ordinary marker, above), each upstream archive's
+    members are read against the licence record before the project hosts it, and every engine
+    release is copied to the mirror (§9.9). The signing run itself is T5.14b's and is not built.
 - **Mac and Linux voice-engine builds hosted by the project** (W-78): whisper.cpp publishes ready-made
-  programs for Windows only, so the project builds `whisper-cli` from the pinned tag in CI (macOS arm64,
-  Linux x64, CPU only), publishes the archives on a dedicated release whose tag does not start with
-  `v` (§9.7), and adds them to the bundled `runtime-sources.yaml` **before the release-1 cut**, so
-  release 1's own install and reinstall reach Mac and Linux Kits. The marker keeps the upstream tag
-  `v1.8.6`; the builds are named "built by HilbertRaum from whisper.cpp v1.8.6".
+  programs for Windows only. So the project builds `whisper-cli` in CI (`.github/workflows/voice-engines.yml`)
+  from the pinned source, whisper.cpp `v1.8.6` at commit `23ee03506a91ac3d3f0071b40e66a430eebdfa1d`, for
+  macOS arm64 and Linux x64, CPU only and statically linked.
+  - **Where they go:** the archives are published on the files-only release `engines-1` (§9.7) and
+    added to the bundled `runtime-sources.yaml` **before the release-1 cut**, so release 1's own install
+    and reinstall reach Mac and Linux Kits.
+  - **Names:** the marker keeps the upstream tag `v1.8.6`. The builds are named "built by HilbertRaum
+    from whisper.cpp v1.8.6", and their file names carry `hr<n>`: a second build of the same tag is
+    `hr2`, on a new release.
+  - **Linux:** the build keeps the documented floor, glibc 2.34. It is made in a container image pinned
+    by digest, and the job checks the symbol versions. It keeps ggml's non-native x64 baseline (AVX2,
+    FMA, F16C), so a processor without AVX2 cannot run it. OpenMP is off.
+  - **What a processor without AVX2 shows** (T5.14's smoke, read in the code at `37ba714c`): the
+    program dies of an illegal instruction, a signal exit that `classifyLoadFailure`
+    (`engine-load.ts`) does not classify. So the app shows only the generic failure ("Could not
+    transcribe that — try again.", or the import's "could not be transcribed"), and the AI Model
+    screen records no engine problem. A glibc older than 2.34 is classified and shows "cannot run".
+    Classifying the signal exit is a follow-up (P5's exit). _Was (T5.14 D3):_ "the app shows 'the
+    voice engine cannot run'".
+  - **Measured on Linux** (T5.14's smoke, WSL2 Ubuntu 24.04, the published archive): `fetch-runtime.sh`
+    and the app's installer write byte-equal markers; `ldd` names `libc`, `libm` and `ld-linux` only,
+    the highest symbol version GLIBC_2.34; a 9.1 s German WAV transcribes correctly through the
+    app's transcriber (RTF 0.50 with `ggml-small`, 6 threads, i7-8700) and through the dictation
+    handler, and every transient file is gone afterwards. The formats mp3, flac and ogg were not run
+    on the project's builds (the owner's walk).
+  - **The copy on a drive:** a downloaded copy gets the ordinary install marker.
+  - **As built** (T5.14; run 46290418885 of `voice-engines.yml` at `88ad4902`, 2026-11-29; its
+    `voice-engines-pins.json` is an asset of `engines-1`):
+
+    | | `whisper-cli-v1.8.6-hr1-macos-arm64.tar.gz` | `whisper-cli-v1.8.6-hr1-linux-x64.tar.gz` |
+    |---|---|---|
+    | Size | 1,013,231 bytes | 1,505,895 bytes |
+    | sha256 | `477ef4fd07649b001eef6f95fa0ec5a2fb37f0fa3f8ca4ffd7a46a6169f0d792` | `e7fb9255b1699a999a795d3c2d2f7f9b8d20c90e1b671b9ec537eb3854d43455` |
+    | Built on | `macos-15` (image 20261123.0558.1), Apple clang 17.0.0, cmake 4.5.1, SDK 15.5 | `ubuntu-24.04` in `ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb`, GCC 11.4.0, cmake 3.22.1 |
+    | ggml back-ends | BLAS (Apple's Accelerate framework, on the CPU) and CPU | CPU |
+    | CPU features | the compiler's default for arm64 macOS (every Apple Silicon Mac) | SSE4.2, F16C, FMA, BMI2, AVX, AVX2; no AVX-512 |
+    | Links | `/usr/lib/libSystem.B.dylib`, `/usr/lib/libc++.1.dylib`, Accelerate | `libc`, `libm`, `ld-linux` only (libstdc++ and libgcc static) |
+    | Floor | `minos` 12.0 (the app's own macOS floor) | glibc 2.34: the highest symbol version measured is 2.34 |
+    | Signature | the linker's ad-hoc signature (`codesign -v` passes) | none |
+    | Two builds in fresh folders | byte-identical | byte-identical |
+
+  - **The source archive:** `whisper.cpp-v1.8.6-source.tar.gz` (`git archive` of the commit),
+    8,722,754 bytes, sha256 `438b8c68de96bb142af1ef31efcb696ba9303df61a1af05426638329e79e08c5`; the
+    same bytes came out of a trial build on another machine.
+  - **The source pin, checked:** `git ls-remote https://github.com/ggml-org/whisper.cpp refs/tags/v1.8.6`
+    names `23ee03506a91ac3d3f0071b40e66a430eebdfa1d` (a lightweight tag; the orchestrator, 2026-11-29),
+    and the published source archive carries the same commit id (`git get-tar-commit-id`, the class-A
+    review).
+  - **Compiled in besides whisper.cpp and ggml (MIT):** `examples/common-whisper.cpp` brings in
+    `stb_vorbis` (MIT or public domain) and `miniaudio` (public domain or MIT-0), the audio decoders
+    behind `--help`'s flac, mp3, ogg and wav. Both offer a choice with no notice condition, which the
+    project relies on ([`model-policy.md`](model-policy.md); not legal advice). The same holds for
+    upstream's Windows build.
+  - **What each archive holds:** one top folder with `whisper-cli` (0755) and whisper.cpp's MIT
+    `LICENSE` (0644). There are no links and no macOS metadata. Every member has owner 0 and the
+    source commit's date. The build unsets `SOURCE_DATE_EPOCH`, because that variable silently turns
+    off ggml's non-native x64 defaults, and it sets every x86 option itself.
 
 ### 6.9 The first start after an update
 
@@ -4125,8 +4287,16 @@ T3.4):
 
 ## 9. Release side and ritual
 
-_Status: planned (P5; release 1 itself is P11c), except the sell gate's M1 half, as built in P3
-(§9.5). The release tools are replaceable; the published assets and the keys are permanent._
+_Status: the release tools are built (P5, branch `feat/updates-release-side`): the payload writer, the
+offline signer, the update-file builder, the draft and post-publish check, the toolchain archive, the
+`release.yml` changes (§9.3, §9.9), the sell gate's two halves (§9.5, P3 and P5) and the voice-engine
+builds with the first files-only release (§9.7). One dry run of the whole chain ran on real CI output
+with a throw-away key on 2026-11-30 (T5.8; nothing published). Still planned: release 1 itself and its
+release pull requests (P11c, §9.2), the production keys (O2), the fix line's first use (§9.6), and what
+later phases replace (P7's apply scripts in place of the fixture ones, P11a's walk, T11.14's reader
+snapshot, T5.14b's signed Windows engine files). The owner's step-by-step checklist is
+[`packaging.md`](packaging.md) "The release ritual (app-update W-23)" (T5.6); this section says what
+each tool checks. The release tools are replaceable; the published assets and the keys are permanent._
 
 ### 9.1 The deploy stop and the integration branch
 
@@ -4158,13 +4328,59 @@ its patch numbers belong to its fix line (§9.6); the next release from `master`
 
 ### 9.3 The release ritual (W-23)
 
-1. A `v*` tag runs `release.yml` (it runs on any branch): it builds the three apps, the payload (its
-   `files[]` lists every member, the apply scripts and the start files included) and the SBOM (from
-   `npm sbom` with the lockfile, plus hand-written entries for Electron as shipped and the engine pins;
-   kept out of the signed payload). The release is a **draft**, flagged pre-release.
+**The terms used below, defined once** (T5.3 review, record gaps). **Supported** has two meanings that
+the tools keep apart: *the list* is `scripts/release/supported-tags.json`, the tags Kits were built from
+(a JSON array of `{ "tag": "v<version>", "first_kit_build": "YYYY-MM-DD", "support_end": "YYYY-MM" }`,
+`support_end` the latest `kit-support.txt` month of any Kit built from the tag, no tag twice; an entry
+past its `support_end` is a warning; T5.3 Q1); *the checks* do not all run over the same releases
+(T5.6 review, m-1). With a non-empty list, only the **key-set** check also covers the published stable
+releases between the list's tags and the release (a Kit may have updated to one); the **floors**, the
+**`min_upgrade_from`** bound and the **reader run** cover the list's scope only (every listed tag for
+`kit`, the line's for `fix`), and the published stable releases below the list's oldest tag are covered
+by nothing: a warning names them. With an empty list, once release 1 exists, every one of these checks
+runs for each published stable release from release 1 on below the release (step 4, "The key sets"). The list is entered in the first release
+bump after a Kit batch and may stay `[]` until then; it is kept on the fix branch too, whose bump commits
+carry it as `master`'s do (T5.3 re-check). **Release 1**, for the tools, is the lowest `v<version>` tag
+other than the release's own whose `keys.json` holds a key (T5.3 Q4). **A release tag** is `v<version>`
+in lower case (`release.yml` builds no other). **The kinds** are `kit` (the newest line's release,
+offered to every Kit, published as Latest), `fix` (an older Kit line's fix release: stable, never Latest,
+§9.6) and `diy` (no envelope; stays flagged pre-release; never Latest). **The floors stated at sale** of
+a supported tag are the `requires` of that tag's own published envelope (T5.3 Q3).
+
+1. **The build** (T5.5, T5.7; [`packaging.md`](packaging.md) "The release workflow"). A `v*` tag push
+   runs `release.yml` (on any branch), every job on a pinned runner label. The three build legs make the
+   apps, an engine zip per system (the Linux one new in P5) with its size printed for G-27's trend, the
+   SBOM (`hilbertraum-release-sbom.cdx.json`: `npm sbom` over the lockfile with the pinned npm, plus
+   hand-written components for Electron as shipped and the engine pins; an asset of its own, kept out
+   of the signed payload, since no two runs give the same bytes) and, per leg, an electron-builder cache
+   artifact for §9.9's archive. The `payload` job, which has no tag test and read access only, writes
+   the payload with `make-payload.mjs` from a full checkout of the release commit: `files[]` lists every
+   member, the apply scripts and the start files included (the fixture apply scripts until P7); the
+   owner's decisions for the release (`summary`, `requires`, `min_upgrade_from`, `engine_min`) come
+   from the committed inputs file `scripts/release/payload-inputs.json`, which the release bump pull
+   request sets and which is so bound to the tag (T5.1 Q1; T5.5); `issued` is the commit's committer
+   date (§2.4). The inputs file holds release 1's own pin of every engine family as `engine_min`
+   today; when a later release pins a newer engine, `engine_min` stays where step 4's bound allows, and
+   the `packaging.test.ts` inputs row, which expects `engine_min` to equal `engines`, changes with that
+   release (a recorded changed assertion; T5.5 Q3). The `release` job runs on a tag push alone, stops when the tag already has a published
+   release (T5.7 M-3), and writes a **draft**, flagged pre-release, holding the apps, the engine zips,
+   the SBOM, `SHA256SUMS.txt` and CI's payload as `hilbertraum-release-payload.json`, the file the
+   signer takes as `--payload`. CI signs nothing.
 2. The owner smoke-tests the draft's artifacts, then runs the signing tool **offline** ("sign what you
    tested"): it rebuilds the payload from the smoke-tested files plus the tag checkout and signs only if
-   it is byte-identical to CI's; it checks the engine entries against `runtime-sources.yaml` at the tag;
+   it is byte-identical to CI's; the tag checkout is a git checkout whose HEAD is the release tag's
+   commit (`refs/tags/v<version>`), else it refuses, and the release's key set is that tag's own
+   `keys.json`, read from git at the tag, never the working tree (`--keys-of <tag>` names another
+   release tag whose set holds the key, the custody case of §2.2; `check-draft` stays the authority that
+   every supported tag verifies a signature) (T5.2 review, M-1); the tag is resolved once to its commit
+   and used by that commit from then on, and a checkout in which git hides a change (an
+   `assume-unchanged` or `skip-worktree` entry) is refused, by the signer and by `make-payload` alike
+   (T5.2 re-check, N-5; fix round 1, S1); at the terminal, input typed before a prompt is printed is
+   discarded, never taken as an answer, and Ctrl-C ends the tool at any moment it can read input
+   (T5.2 re-check, N-1); the signing computer starts the tool with a plain `node` from a clean shell:
+   the tool refuses `NODE_OPTIONS`, `NODE_PATH`, `NODE_COMPILE_CACHE`, `OPENSSL_CONF`, `OPENSSL_MODULES`
+   and any Node flag but `--no-warnings` and `--experimental-strip-types`, and cannot see what was
+   loaded before its own check runs (a limit, T5.2 re-check, N-4); it checks the engine entries against `runtime-sources.yaml` at the tag;
    it refuses a payload in which `requires` is present and no object, or a `win32`, `darwin` or `linux`
    value breaks the floor grammar of §2.4 (its digit and length bounds included), which every
    release-1 Kit would refuse on every system (§2.4; the pre-publish check refuses it too; T4.0's
@@ -4172,28 +4388,224 @@ its patch numbers belong to its fix line (§9.6); the next release from `master`
    which every release-1 Kit would refuse"); it prints the version, the channel and `min_upgrade_from`
    and waits for a typed confirmation. It can add a signature to an existing envelope in a second
    offline session (rotation). Routine releases are signed by the active key alone.
+   **As built** (`sign-release.mjs`, T5.2; its header lists the ten checks in order): the inputs file
+   is passed explicitly (`--inputs`, no default: the tag checkout's own
+   `scripts/release/payload-inputs.json`, the path CI's `payload` job passes); `--running <version>`,
+   repeatable, takes a bare SemVer version, never a tag (`v0.2.0` is refused), one for each supported
+   tag in scope: every supported tag for a Kit release, the line's supported tags for a fix release
+   (none while the list is empty; `check-draft` then runs every published stable release from release
+   1 on below the release, so its scope is never smaller; T5.6 re-check, N-3); release 1's
+   `checkPayload` runs for each beside `min_upgrade_from` (the owner names them from the list;
+   `check-draft` is the authority; T5.6 review, m-8);
+   `--add-to <envelope>` is the second session, in which every signature already there must
+   verify, alone, under the key its `keyid` names, and the payload must be CI's byte for byte; it
+   writes a new file, never over the first, so the ritual puts the two-signature envelope into its own
+   folder under the release name, between the signing and the builder, and the builder, the upload
+   and `check-draft` all take that one file (`check-draft` refuses an update file whose member 0 is
+   not the draft's envelope; T5.6 review, m-6); the
+   signer also prints `requires`, `engine_min` and the summary's codes with its `en` text before the
+   confirmation, which is the version typed exactly. The tools that run are the tag checkout's own
+   (the signer cannot check what tree it runs from: a limit). It does **not** warn about a release that
+   raises a floor (`check-draft` refuses that, step 4), and it writes its one file last, as a new file:
+   an interrupt during that write can leave a partial file, which the next run refuses to write over
+   (delete it and sign again; T5.2 review, record gaps). **At a real terminal** (T5.8's dry run, C3:
+   Windows Terminal, Windows PowerShell 5.1, Node 24.13.0): text typed before the prompt was discarded,
+   also when all of it was typed before the tool started; text typed across the prompt was refused,
+   never taken (a human pause before Enter splits it there: `not confirmed`, exit 1, nothing written);
+   Ctrl-C at either prompt or during the checks ended the tool with exit 130 and nothing written (during
+   the checks it acts once they end, before any prompt); Ctrl-D at the confirmation cancelled it (exit
+   1); Backspace corrected the typed line. Not seen by hand: a Ctrl-C before the tool holds the
+   terminal, and one in the same chunk as the passphrase's Enter (rows cover both). The dry run signed
+   CI's payload after rebuilding it byte for byte on Windows from a clone at the dispatched commit.
 3. The update file builder (in process, the container of §4) writes the full update file and one per
    system set; they are uploaded to the draft with the envelope `hilbertraum-release.dsse.json`. The
    update file's name is outside the `HilbertRaum-*` prefix that the sell gate and the start files scan.
    Member 0 is the signed envelope, so the builder runs only after the owner's offline signing: **the
    owner runs it** (`build-hrupdate.mjs`, T5.4) on any computer of theirs (it needs no key) and uploads
    the update files to the draft release, which keeps CI away from releases (§9.8; owner 2026-11-24).
+   **As built** (`build-hrupdate.mjs`, T5.4; T5.7): `--envelope`, `--artifacts`, `--checkout`,
+   `--apply`, `--out-dir` and, for a file at or above GitHub's 2 GiB, `--mirror-only`. It writes the
+   four files of §9.4 into an existing folder that holds none of their names, each from the payload's
+   `files[]`: member 0 the envelope as given, then the members in the order §4.3 records ("The order
+   P5's writer writes"); a member `make-payload` does not write (the notices, an engine archive, a
+   kiwix source) is refused by name; before a release may carry an engine archive (§6.5's escape
+   hatch) these are still missing: a `make-payload` input, a builder flag and the members' rank, the
+   size impact on §9.4, P7's move to `updates/engines/<v>/`, and `check-draft`'s rules (T5.4 Q6; with
+   T5.13 and P8). It prints each file's size and its headroom below the limit on
+   every run, warns from 1.9 GiB and refuses exactly 2 GiB and above without the flag (T5.4 Q3). **What
+   it needs from the checkout:** the start files and `READ ME FIRST.txt` under `launchers/`, a
+   `keys.json` that holds a key which verifies member 0 (so before the ceremony it builds only in a
+   scratch clone with a test key, and an envelope signed only under `--keys-of <older tag>` is refused:
+   §2.2), and P6's two goldens (§10.8), against whose form it reads every file back, member by member,
+   after reading it through release 1's reader on each system whose app it carries. It decodes the
+   envelope and holds its payload to the writer duties but does not verify it under the supported sets
+   (`check-draft` does). It checks no clean tree and no tag of the checkout: that it runs in the same
+   clean tag checkout the signer used is the ritual's instruction, not a check of the tool (T5.8
+   checklist, S-4; T5.6 review, gap 7).
+   A mismatch removes every file the run wrote; a killed run can leave a partial file under a release
+   name, which no reader takes (it has no end blocks) and which the next run refuses ("holds already":
+   delete it and run again; T5.7).
 4. **The pre-publish check** (the draft check) verifies the envelope against the key set of **every
    supported released tag**, checks that every asset is there with its hash, that the name table
    written into the two apply scripts matches the payload's `install_as` values (§5.5, "Name tables"),
-   and the pre-release flag for the channel.
+   and the pre-release flag for the channel. **The key sets it verifies under** are those of every
+   published stable `v*` release from the oldest supported tag up to the release, not only the
+   listed ones (the published releases below its version; the release's own set is checked on its
+   own): a Kit may have updated to an in-between release and embed that release's set; at least
+   one signature verifies under each, and the check names the sets it used. **The list** of supported
+   tags (`supported-tags.json`, whose tags are those Kits were built from) is read from git at the
+   release tag. **Release 1** is the lowest `v*` tag other than the release's own whose `keys.json`
+   holds a key; a `v*` tag whose `keys.json` holds a key but whose name is no `v<version>` is refused.
+   Once release 1 exists, **an empty list stands for every published stable release from release 1
+   on**: every check that runs per supported tag runs for each of them, and the check prints a line that
+   says so (no Kit batch built yet, or a list left empty by mistake: either way every Kit that can exist
+   is covered). A non-empty list is taken as written, and the check prints a line naming every published
+   stable release from release 1 on that lies below the list's oldest tag, the releases it did not
+   verify under (a support that ended at its `support_end`, G-25, or a forgotten entry: the tool cannot
+   tell which). Both sets hold only what GitHub flags as published stable at the check: when release 1
+   itself is not (a pre-release, a draft, or no release: a first keyed tag that was a DIY release, or a
+   Kit release changed after its Kits were built, which the tool cannot tell apart), the line already
+   printed names it, `release 1 (<tag>) is no published stable release on GitHub (a pre-release, a draft
+   or no release): not verified under` (T5.3's second re-check, N-1; built in T5.12). **The kind** is checked against the published releases: a Kit release is above
+   Latest's version and above every published stable release; a fix release is below Latest's version
+   for an older line (T5.3 review, B-1, M-1, M-2; its re-check, record gap 1 and N-3; _Was:_ only "the
+   key set of every supported released tag"; then "once release 1 exists an empty list is refused",
+   which refused a second release cut before any Kit batch).
+   **As built** (`check-draft.mjs pre`, T5.3, T5.12; its header lists the ten steps in order, the first
+   refusal deciding, one line, exit 1; exit 0 is the approval):
+   - **The tags first.** The checkout must hold the release tag and every published `v*` tag. Every
+     `v*` tag's commit, and the release tag's, is compared with GitHub's (one `gh` GET per tag: 55
+     `v*` tags on 2026-11-30, so 55 requests before and again after the publish, about 0.9 s each; the
+     dry run's check took 49 to 53 s, and the time grows with every tag). A `v*` tag that exists only
+     locally is refused, so the ritual fetches with `git fetch --tags --prune-tags` first (T5.3 fix
+     round 1, Q6). A `v*` tag whose name is no `v<version>` is compared too, and is refused when its
+     `keys.json` does not read or holds a key (T5.3 re-check 2). A partial clone answers "absent" for
+     every tag's `keys.json` and is not refused: the ritual asks for a full clone (T5.8 checklist, S-1;
+     a follow-up issue).
+   - **The key sets.** "Up to the release" means the published stable releases **below** the release's
+     version from the oldest supported tag on: the listed tags and the published releases between
+     them. **`check-draft` does not verify under the release's own key set when a supported tag is in
+     scope** (`verificationSets`); it does so only when none is (before release 1, or no published
+     stable release from release 1 on below the release), and says so in a line. With a supported tag
+     in scope the own set is held by the signer, which looks the signing key up in it and reads the
+     envelope back under it, and by the builder's read-back under the checkout's `keys.json` (T5.3
+     fix round 1, Q2: "verified by its own check"; T5.6 review, m-1; _Was:_ "plus the release's own
+     set"). So if the builder is ever given `--keys-of` (§2.2's follow-up), something else must then
+     hold the own set. An
+     empty list stands for the published stable releases from release 1 on **below the release**; with
+     a release tag that is no `v*` tag (the dry run) that set has no upper bound (T5.3 re-check 2). A release cut before any Kit batch, with the list still `[]`, therefore meets release 1's key
+     set, `min_upgrade_from` and floors, which a correct release does. A Kit release is not re-flagged,
+     made a draft or deleted while its Kits are supported: the stand-for set holds only what GitHub
+     flags published stable at the check, so if that happened the list must be entered.
+   - **The draft and its files.** For `kit` and `fix` the draft must not be flagged pre-release
+     (G-11 (a)), and every asset must be, by name, the file of that size and sha256 in the `--assets`
+     folder, which holds no other file. CI's payload on the draft must be the envelope's payload byte
+     for byte (T5.7 m-3). **A half-uploaded asset is not seen:** the check reads the draft through
+     `gh release view`, which hides an asset still in the state `starter` (an interrupted upload; T5.8
+     E7), so its refusal of an asset that is not `uploaded` never meets one; the ritual's API listing
+     after an interrupted upload is the only check (T5.6 review, gap 1). A DIY release has no approved folder: pre ignores `--assets` and requires the
+     pre-release flag and a draft without an envelope or an update file (T5.3 fix round 1, Q7).
+   - **The payload.** The writer duties, with the published releases' versions as the case-twin list
+     (the real catch: `make-payload` and the signer see only the checkout's tags); the version is the
+     tag's; `min_upgrade_from` is at or below the oldest supported tag in scope; release 1's
+     `checkPayload` on every system. **A `version` over 24 bytes is a warning, never a refusal**
+     (Δ-81 R9; §5.3): such a version imports, but every `update.log` line then says `version=unknown`
+     (the log's 24-byte cap), which leaves support without the version; the record makes no writer duty
+     of it.
+   - **The floors and the walk apply to `fix` as to `kit`** (T5.3 Q7): a release that raises a floor
+     above one stated at sale is refused with no override (it goes to a floor line, G-24 (a), G-25),
+     and the tag's commit needs a green `update-walk` run or the owner's typed reason
+     (`--walk-waiver`), printed for the release record. No `update-walk.yml` exists before P11a, so
+     until then every Kit or fix check needs the waiver (seen in the dry run). **G-25's six-month
+     closing of a fix line is the ritual's step, not a refusal here** (T5.3 Q5).
+   - **The engine fields**: §2.4's `engine_min` and "Later writers: the engine fields" rows, with
+     `--confirm-engine-break <family>` as the owner's confirmation of a breaking release.
+   - **The reader run is a stand-in.** No release-1 reader snapshot exists before T11.14, so the check
+     runs the update reader of the tree the tool runs from (`readUpdateFile`, with its clock at the
+     payload's `issued`) over every `*.hrupdate` on the draft, on every system whose app the file
+     carries, staging every member into a temporary folder it removes (at least 0.28 GB at a time in
+     the dry run), and says so in its output. Its running versions are the scope's tags, all below
+     the release. So **for a `v*` fix release the check does not refuse a version below a fix release
+     of its line that is already published** (`1.0.1` cut after `1.0.2` is out is approved: the kind
+     check compares a fix release with Latest only); choosing a version above every published release
+     of the line is the owner's check in the ritual. Only a run whose release tag is no `v*` tag (the
+     dry run), whose set has no upper bound, meets such a release as a running version and is refused
+     with `UPD-SAME-OR-OLDER` (T5.3 re-check 2, record gap 5; T5.6 review, m-2; _Was:_ the refusal
+     stated for every fix-line release).
+   - **The RFC 3161 row and its limits.** Every signed top-level `*.exe` asset must carry, per signer,
+     a timestamp token whose imprint is that signature's hash, signed by the certificate the token
+     carries, with the time-stamping purpose and `genTime` inside that certificate's validity. Not
+     checked: which authority issued the token (any passes), its chain and revocation, the code-signing
+     certificate and its chain, `genTime` against the code-signing certificate's validity, and the
+     file's Authenticode digest; other assets are not read. An unsigned `.exe` passes with a line
+     today; once the certificate exists (O6) a Kit release's unsigned app is to be refused (P11c's,
+     with T5.9).
+   - **Then** the link block for the buyer email (§3.2: the per-version page under `UPDATE_ADDRESS`,
+     with a warning while that is the placeholder), the `make_latest` decision for the kind, and the
+     approval.
+   - **Not compared by any step:** `SHA256SUMS.txt`'s content, the SBOM's content, an asset left on
+     the draft that the payload does not name (it must still be the folder's file), two drafts under
+     one tag, and what the owner smoke-tested (the check holds the folder to the draft, the signer the
+     files to the payload).
+   - **The throw-away-key override** (`--throwaway-keys`, the dry run's): a banner first and last,
+     verification under that file's key set alone, refused for every tag that starts with `v`, and a
+     passing run ends with **exit code 3**, never 0: it approves nothing. It is documented in the
+     tool's help and here, and is absent from the ritual's checklist.
+   - Unlike the signer, `check-draft` runs under the environment it is given (no `NODE_OPTIONS`
+     refusal); the ritual starts it from a plain `node` (T5.3 re-check).
 5. **Publish.** Only stable (Kit) releases carry an envelope (§2.6). A Kit release: pre-release unticked,
    "Set as latest" ticked; an older line's fix release: "Set as latest" unticked; from release 1 on,
-   every other release stays flagged pre-release (G-11: option (a) is the plan's recommendation; decided
-   in P5, §11.2).
-6. **The post-publish check**, after every publish: fetch
-   `releases/latest/download/hilbertraum-release.dsse.json` anonymously, verify it, assert the tag and
-   the channel, re-hash the published assets.
-7. The buyer notice and, for a security release, the advisory (§3.2).
+   every other release stays flagged pre-release (G-11 (a), decided by the owner 2026-11-27: the
+   workflow keeps `prerelease: true`, and the owner unticks it only for a Kit or fix release; _Was:_
+   "option (a) is the plan's recommendation; decided in P5"). As built the flag is unticked on the
+   **draft**, before step 4, which refuses a Kit or fix draft still flagged pre-release; "Set as latest"
+   is a tick box that no draft's API answer shows (whether GitHub's form shows it on a draft or only
+   at the click was not seen: the ritual checks it on the first real draft), so step 6 reads its result. The check prints
+   the decision per kind (`make_latest: …`).
+6. **The post-publish check** (`check-draft.mjs post`, T5.3, T5.12), after every publish, a DIY one
+   included (a DIY release published as a full release would become Latest and carry no envelope):
+   the tags as in step 4; the release is published with the pre-release flag of its kind; for `kit` and
+   `fix` every published asset is the file of that name, size and sha256 in `--assets`, **the folder
+   the pre-publish check approved** (a DIY release has none: post refuses `--assets` for it); the
+   Latest pointer is this release for `kit`, a newer line's release for `fix`, never a DIY release;
+   `releases/latest/download/hilbertraum-release.dsse.json`, fetched anonymously, answers, verifies
+   under the key sets of step 4 up to Latest, names Latest's version and the channel `stable`, and is
+   Latest's envelope asset; for `fix` the release's own envelope is of its version; every asset,
+   fetched anonymously, re-hashes to GitHub's sha256, and each payload member to the payload's. For a
+   DIY release that leaves: the flag, the Latest pointer, what Latest serves, and the re-hash; **the
+   DIY post check is therefore red until release 1 is Latest**, since before that Latest serves no
+   envelope. **Then the mirror step** (§9.9): with `--mirror <base>` every asset is fetched from
+   `<base>/<tag>/<asset name>` and compared with GitHub's sha256; without it a Kit or fix release is
+   refused and a DIY release gets a line. The owner then runs the archive tool (§9.9) at the tag
+   checkout and stores its folder offline and on the mirror.
+7. The buyer notice and, for a security release, the advisory (§3.2). The notice uses the address the
+   pre-publish check printed; its text and the advisory template are the owner's, drafted outside the
+   repository (T5.11).
+
+**The dry run** (T5.8, 2026-11-30; the first run of the chain `make-payload` → `sign-release` →
+`build-hrupdate` → `check-draft pre`, which no test row runs end to end): a `workflow_dispatch`
+pre-flight of the branch head (18 minutes), then, with a throw-away key in a clone cut off from its
+remote, the signing of CI's payload, the four update files, the key proof's two tools, a practice
+draft under a tag that does not start with `v` (never published, deleted with its tag), the
+pre-publish check to its exit code 3, and the archive tool. Not run, because nothing may be published
+or tagged before release 1: the tag push, the `release` job, the publish click, the post-publish check
+and the mirror step. Its measured times and sizes are in §9.4, §9.9 and the ritual.
 
 **Per engine-pin bump** (T5.13): every committed manifest's weights load on the new engine; a model it
 cannot load moves behind `min_app_version` with a replacement; the new version's arguments run on
-release 1's pin (§6.6).
+release 1's pin (§6.6). The rules as the release owner follows them are in
+[`model-policy.md`](model-policy.md), "Release rules for an engine or definitions change" (T5.13;
+Δ-91): the reader run every release owes (§6.11 "Still owed"), the pin bump's checks (the three
+above, the upstream tag in the marker, each upstream archive's members read against the licence
+record before the project hosts or packs it, the licence rows and `DRIVE-NOTICES.md`, what the notes
+and the buyer notice say under G-31 (b), and what the escape hatch still lacks, step 3), `engine_min`
+and the dropped-family confirmation (§2.4, step 4), an OCR data bump, and G-28's hosting and signing
+(§6.8, §9.7). No tool runs the load checks: they are the bump's manual checks. Two of them outlast
+the bump: the run of the new code on release 1's pin, and the engine-change text, are owed by every
+release offered to release-1 Kits while a supported Kit may still run an older pin (G-35's lasting
+cost; a Kit may skip releases). The vetting of an upstream release before it is signed is three
+checks (known vulnerabilities, provenance, a malware scan) and a kept record (the G-28 research
+report, rule 5 (PA-316)). The points still open are marked `(open: …)` there.
 
 **Per release offered to Kits, the reach of each system** (G-24 (a)): the ritual refuses to offer a
 release that raises a system's OS floor (an Electron major that drops an OS version) to the Kit channel
@@ -4204,14 +4616,35 @@ multi-system Kit the whole drive stays there.
 
 - Kit buyers are offered **one** update file, for all systems, in the buyer notice, on the project page
   and on the release page's Kit line. The per-system files are listed only in the admin section.
+- **The names** (owner, 2026-11-29): the full file `HilbertRaum_Update_<version>.hrupdate`; the
+  per-system files, one per single system, `HilbertRaum_Update_<version>_windows.hrupdate`,
+  `…_mac.hrupdate` and `…_linux.hrupdate` (a Kit that carries two systems takes the full file). The
+  underscore keeps every name outside the `HilbertRaum-*` prefix that the start files (on Windows in any
+  letter case) and the sell gate match, so a copy left at a drive's root is no app.
 - The apply installs only the systems whose app is already at the root: a Windows-only drive never gains
   a Mac or Linux app it did not carry (§5). The import's free-space check counts the whole file.
 - Update files stay under GitHub's 2 GiB per-asset limit, with a warning at 1.9 GiB; a larger one is
   hosted on the project's mirror. Today's full update file is about 0.5 GB, without engines.
+  **Measured** (T5.8, 2026-11-30, version 0.1.66's apps from CI): the full file 443,179,008 bytes
+  (0.44 GB; 9 members after member 0), 1,704,304,640 bytes (1.59 GiB) below the limit; the Windows file
+  115,156,992 bytes (0.12 GB), the Mac file 160,757,248 (0.16 GB), the Linux file 167,282,176
+  (0.17 GB), 4 members each. The four took about 8 s to build and read back; uploading them with the
+  release's other files (1.43 GB in all) took about 16 minutes on the owner's line. Exactly 2 GiB is
+  refused without `--mirror-only` (T5.4 Q3).
+- **A mirror-only file is checked by no tool after it is built** (T5.7 m-1): `check-draft` reads the
+  draft's assets only, and the mirror check walks GitHub's list. When the first file nears 1.9 GiB,
+  `check-draft` takes a folder of mirror-only files: before the publish its stand-in reader reads them,
+  after it the mirror's copy must have the local file's sha256 (a follow-up issue).
 
 ### 9.5 The sell gate (W-33)
 
-A Kit is built only with the builders of its own release tag, from that release's signed assets. The
+A Kit is built only with the builders of its own release tag, from that release's signed assets. **The
+Kit ritual's step** (P11c's checklist; T5.10's sheet (g); written out in [`packaging.md`](packaging.md)
+"The release ritual", "Building Kits from a release"): at a git checkout of the release tag, `npm ci`
+and `npm run build`; then the three apps and `hilbertraum-release.dsse.json` downloaded from that
+published release are handed to the builder as `-AppArtifact` and `-ReleaseEnvelope`; every Kit is built
+into a fresh target; no Kit is sellable before the key ceremony (O2) and the code-signing certificate
+(O6) (Δ-82, D3). The
 gate, which both builders call, also:
 - takes the release's `.dsse.json`, verifies it with the production keys, and requires every root app's
   sha256 to match it, so a local or walk build can never become a Kit;
@@ -4219,8 +4652,10 @@ gate, which both builders call, also:
 - requires `drive-release.json` with `app_version` equal to the apps, and `config/kit-support.txt`
   (as built in P3, below);
 - requires every root start file and `READ ME FIRST.txt` to match the sha256 the signed payload lists;
-- requires the drive's `runtime-sources.yaml` to equal the Kit app's bundled copy, and
-  `DRIVE-NOTICES.md` to be generated from it;
+- requires the drive's `runtime-sources.yaml` and `DRIVE-NOTICES.md` to equal the copies the gate tool
+  carries from its checkout, and the yaml's engine versions to equal the signed payload's `engines`
+  (T5.10 review, M-2; _Was:_ "to equal the Kit app's bundled copy, and `DRIVE-NOTICES.md` to be
+  generated from it", which a gate tool built from another checkout than the release's could not prove);
 - refuses any entry in `updates/` (a Kit ships with no `updates/` folder; a smoke start is made on a copy;
   as built in P3);
 - refuses a root app with the read-only attribute, and `prepare-drive` has the same check (W-33,
@@ -4230,6 +4665,133 @@ gate, which both builders call, also:
   (P11c's checklist, CF-37), since the builder refuses only a past month (§8.4);
 - from P8 on: the manifests and pins match the app version, and a pin folder (§6.6) is checked like the
   live one.
+
+**The envelope half's design** (T5.10's blast-radius sheet, the orchestrator's decisions, 2026-11-29;
+built in P5, "As built in P5" follows it then):
+- **The envelope** is read by the gate from the path the builder passes (`--release-envelope`), a regular
+  file within the envelope's size cap, and verified by the app's own reader (`verifyEnvelope` with the
+  embedded key set's keys; any one key suffices). An empty embedded set refuses every drive by name ("no
+  release keys yet: the key ceremony comes first"), so a gate tool built before the ceremony sells
+  nothing, and a fork's gate sells only what the fork's own keys signed. Its payload must be a stable
+  release of the Kit's version (`format`, `product`, `kind`, `channel` as the app reads them; `version`
+  equal to the version the builder passes, byte for byte; `files[]` through the app's own list reader).
+  Not compared at sale: `requires`, `min_upgrade_from`, `issued` and `engine_min` (what older Kits make
+  of the release is the draft check's, §9.3); `engines` is compared with the drive's definitions (below). The tool's summary names the embedded keys (their
+  count and each key id's first 8 hex digits), so the operator sees which set judged.
+- **How a root file finds its payload entry: by its root name, byte for byte** (the entry's `install_as`
+  when it is a string, else its `name`), compared with the names the root listing gives and never joined
+  into a path, never folded. A Windows app in another letter case is refused by name, and a start file or
+  `READ ME FIRST.txt` in another case is no file of that name on every file system (before, the answer
+  depended on the build host's file system).
+- **The root set:** the one app and the start file of every declared platform and `READ ME FIRST.txt`
+  must be present, regular files (a link at the name is refused), and match their payload entry's
+  sha256; a start file of a platform the Kit does not declare must match when present and is never
+  required; a declared platform for which the payload lists no app is refused. A root file the payload
+  does not list gets no new line (the `HilbertRaum-*` and `.app` rules above keep theirs; other root files
+  were never policed: a limit). A platform whose app lines already failed gets no hash line.
+- **The timestamp:** the Windows app must carry an Authenticode signature whose every signer carries an
+  RFC 3161 token as the draft check reads one (§9.3: the token's imprint is that signature's hash, signed
+  by the certificate the token carries, with the time-stamping purpose, `genTime` inside its validity). An
+  unsigned app is refused, so no Kit is sellable before the code-signing certificate (O6) exists. Not
+  checked here either: the authority, its chain and revocation, the code-signing certificate and the
+  file's Authenticode digest; the payload hash is what binds the file. The zip and the AppImage carry no
+  such signature and are bound by their hash alone. One reader serves both tools.
+- **The definitions:** the drive's `model-manifests/runtime-sources.yaml` and `DRIVE-NOTICES.md` must
+  equal, byte for byte, the copies the gate tool carries from the checkout it was built from (PA-227),
+  which the builders' rule above makes the release tag's; and, since nothing proves that the tool's
+  checkout is the release's, **the engine families and versions the drive's yaml declares must equal the
+  signed payload's `engines`**, family for family, the same set (T5.10 review, M-2): a Kit built from a
+  later checkout of the same version after a pin moved is refused by name. `DRIVE-NOTICES.md` is bound
+  to the release only through that checkout (it is generated from the yaml): a limit.
+- **A root link** whose name starts `hilbertraum-` or ends `.app`, in any letter case, is refused (CF-42:
+  the macOS and Linux start files would follow it).
+- The builders take the envelope's path (`-ReleaseEnvelope` / `--release-envelope`) and run without it
+  (a rehearsal reaches the gate), but the verdict is refused: by the gate, and by each builder's own
+  line when no envelope is given, so a gate tool left in `out/tools` from before T5.10 (which knows no
+  envelope) cannot answer SELLABLE (T5.10 review, M-1); with the flag such a tool stops at its unknown
+  argument. There is no native pre-flight of the envelope's content. The `.sh` builder refuses the flag
+  given twice, as the tool and PowerShell do (review, m-1).
+- **A stale gate tool after a key rotation** (review, m-5): a tool not rebuilt after a rotation that
+  drops a key judges with its old set; the summary's key ids are the guard. Release 1's Kits cannot meet
+  it (release 1 holds one set); the release after the first rotation must close it (a follow-up).
+
+**As built in P5** (T5.10, W-33's envelope half: `commercial-drive.ts`, the tool `assert-commercial-drive.ts`, the
+reader `updates/authenticode.ts`, both builders; replaceable tooling, nothing here is frozen). The design above holds as
+written. The gate's `checks` gain `releaseEnvelopeVerified`, `releaseFilesMatch`, `readMeFirstPresent`,
+`windowsAppTimestamped` and `kitDefinitionsMatch` (24 in all), and its `ok` now also needs every check true, so a
+check that fails with no line of its own still fails the drive. As built:
+- The gate takes three options: `releaseEnvelope` (the path), `releaseKeys` (a key set in keys.ts's shape; the tool
+  hands it `embeddedKeySet`; absent counts as empty) and `kitDefinitions` (the two copies; absent counts as none). The
+  envelope check gives one line, the first cause deciding: the key set (empty, or not reading), the path (not given),
+  the file (its errno, `not-a-file`, `too-large`), the signature (`UPD-UNKNOWN-SIGNER`, whose way out is the builders
+  of the release's own tag; `UPD-NOT-GENUINE`; `UPD-FILE-DAMAGED`; any other code in one form), the payload's
+  `format`, `product`, `kind`, `channel`, `version` and `files[]` (two root names that are one name after the A-Z fold
+  included), then a version other than the Kit's.
+- The release files are read only over a verified envelope and a declared matrix: each declared platform's app entry
+  is the payload entry that `rootArtifactOf` gives that system and the payload's version (so a payload that also lists
+  an app of another version for that system passes the Kit of its own: T5.10 review m-4); the drive's app must carry
+  that root name byte for byte and its sha256 (for the macOS and Linux apps a size that differs is a mismatch without
+  a read: review m-3; the Windows app is read whole for its timestamps and hashed, its size not compared first: P5
+  exit review B L-2, _Was:_ "on each system"). A start file of a declared platform, one of an undeclared platform that is there (found after the A-Z
+  fold, so one in another letter case is refused by name on every file system: review m-2), and `READ ME FIRST.txt`
+  are looked up by name in the root listing; a name found only in another letter case, a link and an unlisted entry
+  each have their own line. A platform whose app or start-file line already failed gets no line here.
+- `READ ME FIRST.txt` must be present and non-empty, as the start files are (its own line, independent of the
+  envelope).
+- The engines (`kitDefinitionsMatch`, T5.10 review M-2): over a verified envelope and a drive yaml that is the tool's
+  copy byte for byte, the gate reads that yaml with the app's validator (`validateRuntimeSources`' families, each its
+  trimmed `version`, as `make-payload` names them) and compares them with the payload's `engines`, family key for key,
+  text for text: one line per family that differs, that the payload does not name, or that the drive does not
+  declare, the drive's families first (in the validator's order), then the payload's others in its order. A line holds
+  the family's name and the two versions only (`engine <family>: the drive's definitions pin <v>, the signed release
+  names <v>`, `none` for the side that lacks it). A family whose value is no string names nothing (§2.4's reader rule
+  (a)); a payload whose `engines` is missing or no object has one line of its own; a yaml the validator refuses
+  declares no family. A drive yaml that is not the tool's copy has its own line and no engine line, and without a
+  verified envelope the envelope's line alone refuses the drive.
+- The timestamp reader is T5.3's, moved unchanged into `updates/authenticode.ts` (node:crypto only, stripping-safe);
+  `check-draft.mjs` loads it through `trust-core.mjs` (`core.authenticode`), the gate imports it; main's bundle does
+  not. The Windows app is read once for its hash and its timestamps, whether or not the envelope verified. A PE file
+  that ends inside its optional header or its data directories, before its security directory's entry, reads as one
+  without a certificate table (`signed: false`): the gate names it as unsigned, the draft check prints its line (P5
+  exit review B L-1; _Was:_ a cut between the magic and the directory count threw, so the gate tool ended on a stack
+  trace with the verdict still not sellable).
+- The tool carries keys.json (through keys.ts) and the two definitions from its checkout, both taken in when it is
+  built (the definitions as the files' text, through Vite's `import.meta.glob` with `?raw`); nothing reads the
+  repository at run time. Its summary names the key set (`release keys: none embedded …` or `<n> embedded (<the
+  first 8 hex digits of each id>)`). `--release-envelope` with no value, or given twice, is a usage error (exit 2).
+  Of the update modules its bundle takes keys.ts, keys.json, envelope.ts, payload.ts, member-name.ts,
+  authenticode.ts, drive-release.ts, kit-support.ts and version.ts only (a source-graph row holds the list).
+- The builders check, before step 1 and in every mode, that a given envelope file exists (exit 1); the `.ps1` makes a
+  relative path absolute, the `.sh` passes it as given; each hands it to the gate in its one call line. Without it,
+  each adds its own line to its NOT SELLABLE list, `no release envelope given: pass -ReleaseEnvelope /
+  --release-envelope <path>`, whatever the gate tool answers (T5.10 review M-1; never an empty argument instead, which
+  Windows PowerShell 5.1 drops). The `.sh` refuses the flag given twice, in either spelling, before anything runs
+  (exit 1, review m-1), as the tool (exit 2) and PowerShell's parameter binder (exit 1) do.
+
+The problems are listed in this order: posture, the Kit key, weights, reviews, user data, notices, engines, source
+bundle, OCR, skills, platform matrix, apps (a root link named like an app among them), start files, READ ME
+FIRST.txt, definitions (the two files, then the engine families against the signed payload), record, support end,
+envelope, release files (the apps, the start files, the read-me), timestamp; the builders' own no-envelope line comes
+after their pre-flight's and before the gate's. Limits as built: a root file the payload does not list has no line
+(other root files were never policed; an `apply.cmd` or `apply.sh` at the root included); a root **folder** named like
+an app file (`HilbertRaum-<v>.AppImage/`, `HilbertRaum-<v>-portable.exe/`) has no line either, and is harmless today:
+all three start files take files only (`-f` in the two bash files, cmd's plain `for`) (review, record gap 4); a
+junction of a form Node reads as a plain folder (a volume GUID path) is a folder to the root-link rule; a definition
+file that is no valid UTF-8 can never match (the tool carries it as text); the definitions' bytes and the keys are the
+checkout's the tool was built from, which the builders' rule makes the release tag's (the summary names the keys, not
+the definitions): of the yaml, only its engine families and versions are bound to the signed release (review M-2), its
+builds' addresses, hashes and folders, its `ocr:` block and `DRIVE-NOTICES.md` through that checkout alone; a signed
+payload with an empty `engines`, or one that names no version as a string, beside a yaml the app's validator refuses
+or that does not parse passes the engines comparison (the tool's own `runtime-sources.yaml invalid` line refuses that
+drive, and the release writer never signs such an `engines`; fix round 1, S1; re-check N-3); a gate tool built before
+the builder's own commit but new enough to know `--release-envelope` judges with its own, older checks (nothing tells
+the builder its tool is older than itself; only a tree that built between two gate changes can hold one, so no
+release 1 Kit built by the ritual meets it; with m-5, one follow-up: a gate revision the builder passes and the tool
+must know; re-check N-1); the gate reads each file once, so a change made after it ran is not seen; the Windows app is held in memory twice while its timestamps are
+read; the run time with three app hashes is not measured (P11c's Kit ritual times it, D17). The `.sh` twin no longer
+takes the last of two envelope flags: it refuses them, as above (review, record gap 5). The rows that only CI runs: a
+link at the envelope's or a start file's name where Windows refuses this account a symbolic link, and the builder rows
+of the `.sh` leg (Bash 3.2 on `macos-15`).
 
 **As built in P3** (T3.8, the M1 half of W-33, `commercial-drive.ts`; replaceable tooling, nothing here
 is frozen). Reviewed (T3.8 review 1, class A: sound with limits, no blocker, no major); its fix round 1
@@ -4253,7 +4815,8 @@ gain `kitUpdatesKey`, `releaseRecordCurrent` and `supportEndStamped` (19 in all)
   version each get one line that names the way out: write the record again with
   `node --no-warnings scripts/lib/write-drive-release.mjs`, then check again, since `-VerifyOnly` writes
   nothing (a folder or link at the name is deleted first). A record without an app version over no
-  versioned app at the root (apps not copied yet, or named in another case) says to fix the apps first,
+  versioned app at the root (apps not copied yet, or the macOS and Linux apps named in another case; since P6 a
+  Windows app in another case is the Windows app, CF-33, and P5's release files refuse its name) says to fix the apps first,
   since writing it again would give the same record (review m-3). A record that holds
   `highest_version_seen`, in any form, is refused too: a Kit has seen no version, and the helper keeps
   every field it does not own, so the line says to delete the record, then write it again (review m-1: a
@@ -4277,7 +4840,8 @@ gain `kitUpdatesKey`, `releaseRecordCurrent` and `supportEndStamped` (19 in all)
   `*.app` folder, a hidden one included (owner, 2026-11-26: a Kit ships the macOS app as its zip; this
   reverses #233's earlier acceptance, since a folder carries no version the record could name), a name
   whose version segment is no version, any other root file named `hilbertraum-*` in any case (the
-  Windows start file matches without case; the classifier itself stays case-exact until P6, CF-33), and
+  Windows start file matches without case, and since P6 the classifier reads a Windows name so too, CF-33, §4.4; P5's
+  release files then refuse a name the release did not write), and
   a root app with no write bit (`mode & 0o222`; on Windows the read-only attribute);
 - and both `prepare-drive` twins refuse a root app (the three root globs, any case) with no write bit
   before they write anything, in a dry run too: one line per app, exit 1 (W-33, T1.11 P3-3).
@@ -4287,14 +4851,24 @@ app and engine lines) prints each control, format or separator character as `\u{
 crafted name cannot drive the builder's console.
 
 The problems are listed in this order: posture, the Kit key, weights, reviews, user data, notices,
-engines, source bundle, OCR, skills, platform matrix, apps, start files, record, support end. The `.ps1`
+engines, source bundle, OCR, skills, platform matrix, apps, start files, record, support end (P5's lines join
+this order, above). The `.ps1`
 builder hands the gate its own target (`$NodeTarget`, one trim rule); neither builder adds a native
 pre-flight line of its own for the record, the stamp, the Kit key, the cap or the engine walk, and their
 user-data pre-flight passes an empty folder inside `updates/`, which only the gate refuses.
 
-Limits as built (also in [`known-limitations.md`](known-limitations.md)): a locally compiled macOS or
-Linux voice engine (`runtime/whisper.cpp/mac`, `…/linux`) has no marker, and no gate check looks at it
-(a follow-up candidate: a marker for a locally compiled engine); the engine walk does not see files under
+Limits as built (also in [`known-limitations.md`](known-limitations.md)): every Kit carries the listed
+macOS and Linux voice engines (`runtime/whisper.cpp/mac`, `…/linux`), each with its install marker, and
+the gate checks them like every other engine. The gate trusts the marker, as for every engine: a
+hand-compiled copy without one is refused, but a copy with a hand-written marker that names the pinned
+version, back-end and the program's own sha256 is not caught, and `fetch-runtime --commercial` skips it
+as installed (the class-A review's F5; an older `drive-layout.md` told DIY builders to write that marker).
+So a Kit is built into a fresh target, never from an older master drive (the ritual says so:
+[`packaging.md`](packaging.md) "Building Kits from a release"). _Was:_ "A hand-compiled copy has no marker, so
+the gate refuses a Kit that carries one in place of the listed build." On a DIY drive the app starts such a copy unchecked
+and reports its version as unknown (#1059 stays open for that DIY case; T5.14; _Was:_ "a locally
+compiled macOS or Linux voice engine … has no marker, and no gate check looks at it (a follow-up
+candidate: a marker for a locally compiled engine)"); the engine walk does not see files under
 a top-level `cpu*/` folder of a copy whose family has no such build, a link to a folder, or a dangling
 link (no installer records them either); `drive-release.json`'s `files[]` is not checked for freshness
 (T5.10 hashes the apps and start files against the payload); "read-only" means the write bits or the
@@ -4312,13 +4886,65 @@ link at `updates/` (the app refuses one; exFAT holds no links); and the record i
   the first real signed fix file is imported into the real release-1 artifact.
 - An AI engine fix can ship on the line (a download after the update, or the escape hatch, §6.5).
 - An older line's fix release is published with "Set as latest" unticked.
-- How the line follows Electron majors is open (G-25, §11.2).
+- **How the line follows Electron majors** (G-25, decided by the owner 2026-11-27: (c) + (a), N = 6;
+  _Was:_ "is open"): a rolling kit line under G-26's bounded requirements: it takes Electron majors,
+  with no feature changes, each bump walked on three systems; a line closes for fixes 6 months after
+  the next Kit release was offered to its Kits, except a floor line, and its tag stays in
+  `supported-tags.json`, for verification, until its last `support_end`. The six months are the
+  ritual's step; no tool enforces them (§9.3 step 4). **Open with counsel (O3):** whether a line that
+  takes Electron majors still counts as "security updates separate from functionality updates" (CRA).
+- The walk gate and the floor refusal of §9.3 step 4 apply to a fix release as to a Kit release, and
+  the list of supported tags is kept on the kit branch too (§9.3).
+- **The owner's ritual for a fix release** (the kit branch's rules as an owner action, O13; the
+  hand-edited notes; runner retirements on a kit branch) is [`packaging.md`](packaging.md) "The release
+  ritual (app-update W-23)", "A fix release".
 
 ### 9.7 A files-only release before release 1
 
 Before release 1, a GitHub release whose tag does not start with `v` (no app, nothing for sale; the
-owner publishes it) may host engine files: the Mac and Linux voice-engine builds (§6.8) and, under
-G-28's option (a), the signed Windows engines. `release.yml` does not run for it.
+owner publishes it) may host engine files. _Was:_ "the Mac and Linux voice-engine builds (§6.8) and,
+under G-28's option (a), the signed Windows engines".
+
+- **The tag** never starts with `v`, because `release.yml` and the three release tools take every `v*`
+  tag as an app release. `release.yml` does not run for it.
+- **`engines-1`** is the first (the tag is the owner's, 2026-11-29; T5.14). It holds:
+  - the two voice-engine builds and their source archive (§6.8);
+  - the macOS and Linux `kiwix_tools` archives, re-hosted byte for byte;
+  - the five kiwix source tarballs;
+  - `voice-engines-pins.json`, the run's record of every file's size and sha256 and of how the voice
+    engines were built. It still lists the three upstream llama.cpp archives the owner deleted (below).
+- **How the owner publishes it:**
+  - create it at the commit of the run that made the files. That is a commit that holds
+    `scripts/release/supported-tags.json`, never `master` before PR-F;
+  - attach every file of that run's `engine-release` artifact (the voice-engine archives, their source
+    archive, the re-hosted files and `voice-engines-pins.json`), after checking each against that pins
+    file, but one group: until T5.14b changes the `rehost` job, a run still collects upstream's three
+    macOS/Linux llama.cpp archives (`rehost-engines.mjs`'s `REHOSTED_FAMILIES`); they are never
+    attached, since they carry `llama-connect` (§6.8; T5.14's re-check N2). P5 exit review B M-1:
+    _Was:_ "every file … that the yaml's entries for the new release will name", which left off the
+    source archive and the pins file, since no yaml entry names them;
+  - publish it once, as a pre-release, so it never becomes Latest. The DIY post check requires the flag
+    (§9.3 step 6), and its mirror check follows §9.9.
+- **A published engine release is never changed:** no file is added, replaced or deleted. A later build,
+  the signed Windows engines and the macOS and Linux llama.cpp archives without `llama-connect` (T5.14b)
+  go on a new one (`engines-2`, …), and a later app's yaml points there.
+  - **The one exception:** the three upstream llama.cpp archives on `engines-1`, deleted by the owner on
+    2026-11-29, before any app, Kit or released yaml named them, because they carry `llama-connect`
+    (§6.8). The release's text says so; 12 files remain (anonymous check, 2026-11-29).
+  - **Not enforced by GitHub:** `engines-1` is not immutable (the API reports `immutable: false`,
+    2026-11-29), so the rule rests on the owner's discipline. Turning the setting on before release 1 is a
+    planned owner action (W-56, O10; §9.9), which then covers later engine releases too; the ritual
+    uploads everything to the draft before the publish click, so the setting blocks none of its
+    steps ([`packaging.md`](packaging.md) "The release ritual", step 11 and "The owner's open
+    questions", which keeps one check open).
+  - **The kiwix sources travel with the programs:** a later engine release that hosts kiwix programs
+    carries their source tarballs beside them.
+  - **What a later engine release checks first** (T5.13): [`model-policy.md`](model-policy.md),
+    "Release rules for an engine or definitions change".
+- **The frozen URLs:** release 1's bundled yaml freezes
+  `https://github.com/HilbertraumAI/HilbertRaum/releases/download/engines-1/<file>`. The URLs hold the
+  organisation's and the repository's names, and a rename leaves only GitHub's redirect. The mirror
+  (§9.9) keeps a copy, but it cannot stand in for a frozen URL.
 
 ### 9.8 What only the owner does
 
@@ -4328,12 +4954,85 @@ the owner acts.
 
 ### 9.9 Duties for the support period
 
-- Immutable releases are on before release 1, and releases are never deleted.
+- Immutable releases are on before release 1: a planned owner action (W-56, O10; P11c's publication
+  step), not an open call; the repository's setting is off today, and `engines-1` was published
+  without it (§9.7). §2.8's binding rests on it: with the setting on, the published asset is the one
+  the key proof tested; without it, only the post-publish check, run once, would show an asset changed
+  after the click. One point stays open, as a check on a scratch repository: that a published
+  release's title and notes can still be edited under the setting, which the withdrawal playbook below
+  needs (T5.6 review, m-4; the ritual's step 11). The project's own releases are never deleted (a
+  release an attacker published is recorded, then taken down: the GitHub-compromise runbook, T5.11).
 - Every published release has a second home outside GitHub (an offline copy and an EU mirror); the plan
-  is to keep the domain of §3.3 and both its sub-paths for ten years.
+  is to keep the domain of §3.3 and both its sub-paths for ten years. **The mirror's layout and its
+  check** (O14; T5.12): the mirror holds each release's assets under `<mirror base>/<tag>/<asset name>`,
+  the names GitHub gives them; after every publish the post-publish check (§9.3 step 6) takes the
+  mirror's base address as an argument (the owner's; the tool names none), fetches every asset of the
+  release from it anonymously, capped at the asset's size, and compares its sha256 with GitHub's; a
+  missing or different file is refused by name. A Kit or fix release is refused when no mirror is given
+  (its second home is not checked); a DIY release gets a line. The files-only engine release is checked
+  the same way, as a DIY release under its own tag; that check needs release 1 as Latest, so an engine
+  release published before release 1 is checked right after release 1's own post-publish check, before
+  any Kit is sold.
 - A toolchain archive per Kit tag (the npm cache for the tag's lockfile, the Electron zips, the
   electron-builder cache, the Node installers, the engine archives, the runner image versions), so a Kit
-  tag stays rebuildable; Kit branches pin explicit runner labels; a yearly rebuild drill.
+  tag stays rebuildable; Kit branches pin explicit runner labels; a yearly rebuild drill. **The archive
+  tool** (`scripts/release/archive-toolchain.mjs`, T5.12; the owner runs it after the publish, at a git
+  checkout of the Kit tag with a clean tree, and stores its output in the two homes above): it downloads
+  only what the checkout pins to a hash and keeps a file only when it matches that hash: the npm tarballs
+  of the lockfile (by their `integrity`), the three Electron zips of the locked version (by the
+  `checksums.json` inside the lockfile's own `electron` package and by Electron's `SHASUMS256.txt`, which
+  must agree), the Node installers of the version the release run used (by nodejs.org's
+  `SHASUMS256.txt`; the owner names the version from the run's log, since `release.yml` asks for "24",
+  and the tool names it missing unless a given log shows that exact `x.y.z`; T5.7 m-4), the engine
+  archives (by `runtime-sources.yaml`'s sha256); it copies, with their hashes, what no pin covers from
+  the files and folders the owner names (the electron-builder cache of **each** build leg of the release run: after its
+  last build each leg packs its cache folder into `electron-builder-cache-<win|mac|linux>.tar`, in pax
+  form so that file modes and links survive, which a run artifact keeps neither of, and uploads it as a
+  run artifact of that name, kept 90 days, so the archive step runs within 90 days of the release run;
+  the tool copies each leg's tar as one file, refuses a file of another name for a leg, and names a leg
+  not given missing, T5.7 M-4; the release run's logs, from which it records each runner image the logs
+  show, with its version and a log that shows it (once per image and version, not once per job: two jobs
+  on one image version give one entry; P5 exit review A L-4, _Was:_ "each job's runner image"), read
+  from the "Set up job" block's `Runner Image` group in the form GitHub writes it, T5.7 M-2; and the
+  walk's test-key build once P11a has one; every copied file's path can be
+  restored on Windows and exFAT: each segment 1 to 255 bytes of UTF-8, no control character, none of
+  `< > : " / \ | ? *`, no trailing dot or space, no Windows device name, and no two siblings equal
+  after the A–Z fold, T5.7 m-5; the downloads' places keep the same fold rule, every download against
+  every other, so two addresses whose places are one name after the fold are refused by both
+  addresses before any request, P5 exit review A L-3); it writes a git bundle of the tag (the history up to the tag, so a clone with a
+  clean tree, R10, can be made from the archive alone; it is kept only when git fetches it whole into an
+  empty repository, so a shallow checkout is refused); it records the action refs `release.yml` pins;
+  it writes `toolchain-archive.json`, one entry per file (size, sha256, source, the pin it matched or
+  "no pin: copied") and every part missing by name. A hash mismatch refuses the run and leaves nothing
+  behind. It requests only the addresses its pins name; a host's redirect is followed (GitHub sends its
+  release downloads to its file host), and a file is still kept only when it matches its pin. Limits:
+  nodejs.org's `SHASUMS256.txt` is fetched from the host of the files it lists, so it proves the Node
+  download against that host only; the electron-builder cache and the logs have no pin; the npm that
+  `package.json`'s `packageManager` names (installed by `release.yml`'s SBOM step) is pinned by version
+  only, so the archive names it missing (a follow-up issue pins it by hash); one `--node-version` stands for the three build
+  legs, and a leg whose runner resolved another 24.x is not named (T5.7 re-check N-1; a follow-up issue);
+  an empty electron-builder cache tar and one whose leg wrote its cache elsewhere look the same (T5.8's
+  pre-flight records each leg's tar size and member count for the ritual to compare; re-check N-2); the
+  code of the actions `release.yml` pins is not archived (their refs are recorded); the voice engines' build inputs are
+  their source archive on `engines-1` and its mirror, while the container image `voice-engines.yml` pins
+  by digest and that workflow's action code are not archived (the engine archives themselves are, by
+  their pins; T5.7 m-8). **Its first real run** (T5.8, 2026-11-30, on the pre-flight's artifacts and
+  logs): 726 files, 1,346,333,470 bytes, in about 165 s: 690 npm tarballs, the 3 Electron zips, the
+  Node `SHASUMS256.txt` and 5 Node files, 20 files the yaml pins, a 69 MB git bundle, the three cache
+  tars (16.9, 14.8 and 14.4 MB with 418, 12 and 65 members; none holds an Electron zip:
+  [`packaging.md`](packaging.md) "The electron-builder caches" lists what each holds, the figures
+  the ritual compares a later run with) and the logs; two parts named missing, as expected (the npm
+  pinned by version only; the walk's test-key build, P11a's); the manifest holds no local path. Both
+  log forms work; GitHub's raw log archive, unpacked, is the better `--build-logs` (per-job files, so
+  the log recorded with each runner image is one job's that ran on it; P5 exit review A L-4, _Was:_
+  "each runner image named by its job's log"; every name passed the Windows/exFAT rule). It reaches
+  every host the tag's pins name, read from the lockfile and the yaml at the tag, and Electron's and
+  Node's download hosts: at this commit `registry.npmjs.org`, `github.com` (whose downloads redirect to
+  GitHub's file host), `nodejs.org`, `download.kiwix.org` (the Windows kiwix-tools) and
+  `cdn.jsdelivr.net` (the OCR data); the list moves with the pins' addresses (T5.6 review, m-3;
+  _Was:_ three hosts named). A failed name lookup ends the run with
+  `failed (TypeError)` and nothing left behind, without naming the address or the cause (a follow-up
+  issue), so a failure of that form is retried later.
 - A withdrawal playbook for a bad release (a valid signature never expires): untick Latest, retitle the
   release "WITHDRAWN: use vX", publish a fix with a higher version, send the advisory and the buyer
   email; dry-run once before release 1.
@@ -4536,8 +5235,7 @@ The goldens of F-16's reader side, F-5, F-11's five import events, F-12, F-14 an
 - **G-18's native readers**: whether native speakers also read the frozen strings in the eight languages
   the owner does not read; decided before the release-1 copy freezes. Where a reader is chosen but not
   found in time, those strings may show in English for that language.
-- **G-28**: code signing of the AI engines for Windows Kits; deferred, deadline before P5 writes release
-  1's engine list (§6.8).
+- **G-28**: no longer open: decided by the owner 2026-11-27, (a) refined (§6.8, §9.7).
 - **U9, U10 and U11**: answered after counsel. U10's value (the support period) is needed before the
   first Kit is built (§8.4).
 
@@ -4602,10 +5300,12 @@ Decided in P4 by the owner, 2026-11-26, one line each:
 - Weak keys are refused by the key-set parser, not left to a crypto library; the key proof's
   second-message step stays as a belt (§2.7, §2.8, Δ-78).
 
-Decided later, each in its own phase: G-10 (where the walk runs, P7), G-11 (the channel mechanics, P5:
-`prerelease: true` kept, the pre-publish check refuses a Kit release still flagged pre-release), G-25
-(how a fix line follows Electron's support window, P5, with counsel), M-D3 and M-D4 (P10), U5 (with the
-online check after release 1).
+Decided later, each in its own phase: G-10 (where the walk runs, P7), M-D3 and M-D4 (P10), U5 (with the
+online check after release 1). Decided at P5's entry by the owner, 2026-11-27: G-11 (a) (the channel
+mechanics: `prerelease: true` kept, the owner unticks it only for a release offered to Kits, the
+pre-publish check refuses a Kit release still flagged pre-release and the post-publish check reads what
+Latest serves, §9.3 steps 5 and 6) and G-25 (c) + (a) with N = 6 (how a fix line follows Electron's
+support window, §9.6; counsel's CRA question stays open, O3).
 
 ### 11.3 Accepted residuals
 
@@ -4861,7 +5561,7 @@ it and the files that cite it.
 | CE-F10 | an interrupted engine swap on a drive that cannot be written; "start the complete copy where it lies" is not built in release 1 (a residual) | §6.7, §11.3 | `runtime-download.ts`, `architecture.md` |
 | F-14 | the update channels callable while locked and after a failed start | §3.5 | `registerStartFailureIpc.ts`, `data-contracts.md` |
 | F-24 | the AI engine contract | §6.7, §6.11 | `data-contracts.md` |
-| G-28 | code signing of the AI engines for Windows Kits, deferred | §6.8, §11.1 | `assets.ts`, `assets.test.ts`, `script-execution.test.ts`, `binary-verifier.test.ts`, `data-contracts.md`, `security-model.md` |
+| G-28 | code signing of the AI engines, decided ((a) refined, 2026-11-27) | §6.8, §9.7 | `assets.ts`, `assets.test.ts`, `script-execution.test.ts`, `binary-verifier.test.ts`, `data-contracts.md`, `security-model.md`, `runtime-sources.yaml`, `.github/workflows/voice-engines.yml` |
 | PA-225 | historical (the review that made #986 a work item) | — | `architecture.md` |
 | T6.3 | P6 registers F-14's channels on the start-failure context | §3.5 | `registerStartFailureIpc.ts`, `data-contracts.md` |
 | T8.5a | P8's engine download or file install into a folder of its own, reusing `stageEngineInstall` | §6.5, §6.6 | `runtime-download.ts` |

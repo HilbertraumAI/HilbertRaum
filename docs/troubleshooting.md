@@ -107,9 +107,10 @@ can be missing on minimal or server installations. Install it once:
 - Ubuntu, Debian, Linux Mint: `sudo apt install libgomp1`
 - Fedora: `sudo dnf install libgomp`
 
-The voice engine (dictation and audio import), where one is installed, needs the same library.
-If the banner names another library, install the package that provides it with your software
-manager.
+The voice engine (dictation and audio import) the app installs on Linux does not need it: it is
+built without OpenMP (see "Voice dictation and audio import on a Mac or Linux computer" below); a
+copy someone compiled by hand may. If the banner names another library, install the package that
+provides it with your software manager.
 
 **Linux: "It needs a newer Linux".** The engine is built for 2022-era systems and newer. It needs
 glibc 2.34, the C++ library of GCC 12 (`GLIBCXX_3.4.30`) and OpenSSL 3. That means **Ubuntu 22.04,
@@ -170,6 +171,28 @@ the AI Model screen:
 - **Translate** and **Images**;
 - voice dictation;
 - the notice in the chat.
+
+---
+
+## Voice dictation and audio import on a Mac or Linux computer
+
+The voice engine (the program that turns speech into text) exists for Windows on x64, for Macs with
+Apple Silicon and for Linux on x64. HilbertRaum builds the Mac and Linux versions itself, from the
+same whisper.cpp source as the Windows one. On a Kit it is already on the drive; on another drive
+the AI Model screen offers **Install voice engine** ("Add voice dictation"). What it needs:
+
+- **Mac:** Apple Silicon and macOS 12 or newer.
+- **Linux:** glibc 2.34 or newer, as for the AI engine (Ubuntu 22.04, Debian 12 or Fedora 36, or
+  newer), and a processor with AVX2. It needs no other system library.
+
+On an older Linux or a processor without AVX2 the voice engine cannot run. On an older Linux the
+app says so. On a processor without AVX2 it only says, each time, that the recording could not be
+transcribed ("Could not transcribe that — try again." for a dictation), and the AI Model screen
+shows no problem (a known limitation). On an Intel
+Mac or a Linux computer with an ARM processor there is no voice engine to install: the dictation
+hint says that voice dictation is not available on this computer yet, the speech-model card that
+the app cannot install the voice engine on this computer, and an audio import fails with "not
+available on this operating system yet". Everything else works.
 
 ---
 
@@ -1392,7 +1415,8 @@ loading — retry shortly).
 Knowledge packs are served by two small programs from the Kiwix project, kiwix-serve and
 kiwix-manage. The Knowledge packs panel (and a mirror row on the AI Model screen) offers to
 install them for you: a dialog states the download size, the GPL-3.0-or-later license and the
-source (`download.kiwix.org`), and asks you to accept the license before it fetches and
+source (on Windows `download.kiwix.org`, on macOS and Linux the project's files-only release
+`engines-1` on GitHub), and asks you to accept the license before it fetches and
 SHA-256-verifies the pinned kiwix-tools 3.8.1 release for your platform. That install needs
 **Settings → Allow internet access for downloads and updates** to be on (it is on by
 default) and a drive policy that permits downloads.

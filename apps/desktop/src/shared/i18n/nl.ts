@@ -487,7 +487,7 @@ export const nl: UiCatalog<'nl'> = {
   'chat.dictation.start': 'Bericht dicteren',
   'chat.dictation.unavailable': 'De dicteerfunctie is niet op deze schijf geïnstalleerd',
   'chat.dictation.unavailableSystem':
-    'De dicteerfunctie is niet beschikbaar op dit besturingssysteem',
+    'De dicteerfunctie is niet beschikbaar op deze computer',
   'chat.dictation.needsModel':
     'Voor het dicteren van een bericht is het spraakmodel nodig, maar dat staat niet op deze ' +
     'schijf. Je kunt het spraakmodel toevoegen op het scherm AI-model.',
@@ -498,7 +498,7 @@ export const nl: UiCatalog<'nl'> = {
     'Voor het dicteren van een bericht zijn het spraakmodel en de spraakengine nodig, maar die ' +
     'staan nog niet op deze schijf. Je kunt beide toevoegen op het scherm AI-model.',
   'chat.dictation.engineUnsupported':
-    'De dicteerfunctie is op dit besturingssysteem nog niet beschikbaar: de app kan de ' +
+    'De dicteerfunctie is op deze computer nog niet beschikbaar: de app kan de ' +
     'spraakengine die daarvoor nodig is hier niet installeren.',
   'chat.dictation.getModel': 'Spraakmodel ophalen',
   'chat.dictation.getEngine': 'Spraakengine ophalen',
@@ -1332,7 +1332,7 @@ export const nl: UiCatalog<'nl'> = {
   'models.automatic.notInstalled':
     'Wordt na installatie automatisch gebruikt: je hoeft niets in te stellen.',
   'models.transcriber.engineUnsupported':
-    'Op dit besturingssysteem kan de app de spraakengine nog niet installeren, dus met dit model ' +
+    'Op deze computer kan de app de spraakengine nog niet installeren, dus met dit model ' +
     'zijn dicteren en het importeren van audio hier niet mogelijk.',
   'models.vision.installed':
     'Geïnstalleerd: het scherm Afbeeldingen kiest zelf welk beeldmodel het gebruikt. Hier is niets ' +
@@ -3295,7 +3295,7 @@ export const nl: UiCatalog<'nl'> = {
   'packs.tools.confirm.title': 'Hulpprogramma’s voor kennispakketten installeren?',
   'packs.tools.confirm.explain':
     'kiwix-tools {version}, de programma’s die kennispakketten (ZIM-archieven) aanbieden, worden ' +
-    'gedownload van de server van het Kiwix-project en vóór gebruik gecontroleerd. De ' +
+    'gedownload van het hieronder getoonde adres en vóór gebruik gecontroleerd. De ' +
     'programma’s zijn optioneel: chat en documenten werken ook zonder.',
   'packs.tools.confirm.hint':
     'De download wordt vóór gebruik gecontroleerd, en er wordt niets over jou of je documenten ' +

@@ -5,7 +5,7 @@
 //
 // The file aggregates the drive-level license/attribution notices for everything a
 // prepared drive carries OUTSIDE the packaged app: the llama.cpp / whisper.cpp sidecar
-// binaries (MIT — texts pinned under licenses/, the upstream archives ship none), the
+// binaries (MIT — texts pinned under licenses/, as the Windows archives ship none), the
 // SDL2.dll bundled in the whisper Windows archive (zlib), the OCR traineddata
 // (Apache-2.0), and one attribution line per model manifest under model-manifests/**
 // (derived from the YAML at generation time), plus the app's own GPL-3.0-or-later

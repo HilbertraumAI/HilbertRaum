@@ -358,14 +358,20 @@ if ($WithAssets) {
   # step after it never ran at all, leaving the drive's ocr/ dir empty. The try/catch converts
   # any such error back into a plain non-zero exit code. $LASTEXITCODE is reset first so a
   # stale code from an earlier command cannot be misread as this child's result.
+  # The child's own lines (its Write-Host goes to the information stream) are still shown as they
+  # come, and kept in $script:FetchShown as text: the whisper step below tells "no build for this
+  # computer" from a failure by them (app-update T5.14).
   function Invoke-FetchScript([string]$path, [hashtable]$params) {
     $global:LASTEXITCODE = 0
+    $script:FetchShown = @()
+    $fetchShown = @()
     try {
-      & $path @params
+      & $path @params -InformationVariable fetchShown
     } catch {
       Write-Host ("  {0}: {1}" -f (Split-Path -Leaf $path), $_.Exception.Message) -ForegroundColor Red
       if ($global:LASTEXITCODE -eq 0) { $global:LASTEXITCODE = 1 }
     }
+    $script:FetchShown = @($fetchShown | ForEach-Object { "$_" })
   }
 
   # Use HASHTABLE splatting (named params), not array splatting: array elements are bound
@@ -396,14 +402,21 @@ if ($WithAssets) {
   if ($LASTEXITCODE -ne 0) { Write-Host 'fetch-runtime (llama.cpp) failed.' -ForegroundColor Red; exit 1 }
 
   # whisper.cpp sidecar (the transcriber engine) -- always, to match the bundled Whisper
-  # model. Best-effort: prebuilt whisper.cpp binaries exist for Windows only, so on a
-  # mac/linux build host there is no build to fetch -- a miss is a warning, not a failure
-  # (those drives build whisper.cpp from source; see docs/packaging.md).
+  # model. runtime-sources.yaml lists a build for Windows x64, macOS arm64 and Linux x64
+  # (app-update T5.14: upstream's Windows build, the other two built by HilbertRaum from the
+  # same pinned source). Exactly one miss is a note: a computer the yaml lists no build for
+  # (fetch-runtime's "No runtime build for os=..." with its exit 2). Anything else -- a failed
+  # download, a hash mismatch, an entry the script refuses (exit 2 too) -- fails the run, as
+  # the llama.cpp step does. With today's yaml the note is never reached: a computer with no
+  # whisper.cpp build (an Intel Mac, Linux arm64) has no llama.cpp build either, so the
+  # llama.cpp step above has already failed the run.
   $whisperArgs = @{ Target = $Target; Family = 'whisper_cpp' }
   if ($DryRun) { $whisperArgs.DryRun = $true }
   Invoke-FetchScript $fetchRuntime $whisperArgs
   if ($LASTEXITCODE -ne 0) {
-    Write-Host '  note: whisper.cpp runtime not provisioned (no prebuilt build for this host -- build from source on mac/linux).' -ForegroundColor Yellow
+    $whisperNoBuild = $LASTEXITCODE -eq 2 -and @($script:FetchShown | Where-Object { $_.StartsWith('No runtime build for os=', [StringComparison]::Ordinal) }).Count -gt 0
+    if (-not $whisperNoBuild) { Write-Host 'fetch-runtime (whisper.cpp) failed.' -ForegroundColor Red; exit 1 }
+    Write-Host '  note: whisper.cpp runtime not provisioned (runtime-sources.yaml lists no whisper.cpp build for this computer).' -ForegroundColor Yellow
   }
 
   # OCR language files (Phase 38, D32): the ocr/ asset class -- plain sha256-verified

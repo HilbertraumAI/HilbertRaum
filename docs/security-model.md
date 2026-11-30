@@ -4403,7 +4403,7 @@ keys, a weak key) is invalid as a whole, the build then embeds no key, and every
 (fail closed). At each start the diagnostics log notes `Update keys` with the count and whether the set
 read, never a key or an id. The committed set is empty until the owner's key ceremony, and so is every
 build made before it; refusing an empty set at sale belongs to the sell gate and the pre-publish check
-(P5, not built yet).
+(both built in P5: T5.10, T5.3), so no Kit is sellable before the ceremony.
 
 **Weak keys** (owner, 2026-11-26; record §2.7, "A weak key"). The parser also refuses a weak key: an
 encoding of one of Ed25519's small-order points, or a non-canonical encoding. Under a small-order key

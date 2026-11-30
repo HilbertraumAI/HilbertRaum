@@ -64,6 +64,7 @@
 - [Which path are you on?](#which-path-are-you-on)
 - [What you need](#what-you-need)
 - [Getting started (DIY / from source)](#getting-started-diy--from-source)
+- [Updating](#updating)
 - [Supported models](#supported-models)
 - [Knowledge packs — an offline Wikipedia](#knowledge-packs--an-offline-wikipedia)
 - [Two distribution paths](#two-distribution-paths)
@@ -76,8 +77,11 @@
 ## Status
 
 The app is feature-complete. You can explore the whole interface without downloading a model,
-and real AI answers start as soon as you add one (step 2 below). What remains before the first
-polished release is manual release testing: signed installers and a live demo run.
+and real AI answers start as soon as you add one (step 2 below). The current release is v0.1.66.
+The next release will be the first that can update itself from a signed file (see
+[Updating](#updating)), and no new version is published until that work is merged. What remains
+before it: the rest of the update work, the release signing keys, code signing for Windows, and
+manual release testing on real hardware.
 [`BUILD_STATE.md`](BUILD_STATE.md) tracks the details, and
 [`docs/known-limitations.md`](docs/known-limitations.md) lists the gaps we have accepted for now.
 
@@ -87,7 +91,8 @@ polished release is manual release testing: signed installers and a live demo ru
   the models, and point the app at them.
 - **You want it ready-made.** We are preparing the HilbertRaum AI Kit, a preconfigured drive with
   tested hardware and preloaded models: plug it in, double-click **Start HilbertRaum**, and follow
-  the [user guide](docs/user-guide.md). Join the waitlist at [hilbertraum.ai](https://hilbertraum.ai).
+  the [user guide](docs/user-guide.md). It is not on sale yet: the first Kit ships with the first
+  release that can update itself. Join the waitlist at [hilbertraum.ai](https://hilbertraum.ai).
 
 ## What you need
 
@@ -234,9 +239,12 @@ above `apps/desktop/package.json`'s version) is skipped by `fetch-models` and `v
 a line `SKIP   <id>: needs a newer HilbertRaum (…)`, counted in their summaries and left out of
 `config/checksums.json`.
 
-> The whisper.cpp runtime ships prebuilt for Windows only. On a macOS/Linux build host,
-> `-WithAssets` skips it with a note; build it from source as described in
-> [`docs/packaging.md`](docs/packaging.md).
+> The whisper.cpp runtime is downloaded for Windows (x64), Macs with Apple Silicon and x64
+> Linux: upstream's Windows build, and macOS and Linux builds HilbertRaum makes from the same
+> pinned source. On any other computer (an Intel Mac, Linux arm64) `-WithAssets` stops at the
+> llama.cpp step ("fetch-runtime (llama.cpp) failed."), because the pin lists no llama.cpp build
+> for those computers either; a voice engine for a DIY drive there can be built from source as
+> described in [`docs/drive-layout.md`](docs/drive-layout.md).
 
 > `runtime-sources.yaml` pins all three sidecar families — `llama.cpp`, `whisper.cpp`, and the
 > optional `kiwix-tools` — plus the OCR language-file block, each with real per-OS URLs and
@@ -268,6 +276,23 @@ ship a portable build instead of `npm run dev`, see `npm run package:win` in
 [`docs/packaging.md`](docs/packaging.md).
 
 Run tests / type-check: `npm test`, `npm run typecheck`.
+
+## Updating
+
+- **The app on your computer (a download from the Releases page).** Download the new version and
+  use it in place of the old one. Your drive, your models and your workspace stay as they are. If
+  you keep the app at the root of a drive, replace the old file: the start file refuses to start
+  while two versions sit there.
+- **A drive (a HilbertRaum AI Kit, or a drive you prepared).** A drive will be updated from inside
+  the app: under **Settings → Updates** you choose one update file
+  (`HilbertRaum_Update_<version>.hrupdate`), the app checks its signature offline against keys built
+  into the app, and installs it on the drive. **This is not available yet.** The app in this
+  repository already holds the signature check and can read such a file, but no screen offers it,
+  and no published version carries an update key. The first release with the updater will be the
+  version every Kit starts from.
+- **The app never looks for updates by itself.** It makes no update check over the internet.
+
+How it is built, and what is still to come, is in [`docs/app-updates.md`](docs/app-updates.md).
 
 ## Supported models
 
@@ -368,8 +393,9 @@ is in [`docs/knowledge-packs.md`](docs/knowledge-packs.md); the step-by-step wal
 
 - **Open-source DIY toolkit.** Clone this repo, prepare your own drive, and download supported
   models (the path above).
-- **HilbertRaum AI Kit** (commercial). A preconfigured drive with tested hardware, a signed and
-  notarized app, preloaded and verified models, and double-click onboarding. Currently in
+- **HilbertRaum AI Kit** (commercial). A preconfigured drive with tested hardware, the app of a
+  signed release (the Windows app code-signed; the macOS app is not notarized yet), preloaded and
+  verified models, double-click onboarding, and updates installed from a signed file. Currently in
   preparation; join the waitlist at [hilbertraum.ai](https://hilbertraum.ai). It is built by
   `scripts/build-commercial-drive.*` (see [`docs/packaging.md`](docs/packaging.md)), and the
   software core stays open source.
@@ -392,7 +418,7 @@ is in [`docs/knowledge-packs.md`](docs/knowledge-packs.md); the step-by-step wal
 | [`docs/benchmark.md`](docs/benchmark.md) | In-app hardware benchmark and model recommendation (the machine-capability probe) |
 | [`docs/drive-layout.md`](docs/drive-layout.md) | On-drive directory layout and how the app finds its data |
 | [`docs/packaging.md`](docs/packaging.md) | Preparing a drive, fetch scripts, portable builds |
-| [`docs/app-updates.md`](docs/app-updates.md) | In-app updates (planned): signed update files imported offline, the signing keys, the fork rule, what the first Kit release freezes |
+| [`docs/app-updates.md`](docs/app-updates.md) | In-app updates (being built; in no release yet): signed update files imported offline, the signing keys, the release side, the fork rule, what the first Kit release freezes |
 | [`docs/troubleshooting.md`](docs/troubleshooting.md) | Common problems and fixes |
 | [`docs/known-limitations.md`](docs/known-limitations.md) | Consciously accepted gaps |
 | [`docs/data-contracts.md`](docs/data-contracts.md) | Shared cross-module data contracts (IPC surface, DB schema, streaming, …) |

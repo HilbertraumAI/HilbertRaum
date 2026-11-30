@@ -83,6 +83,27 @@ describe('t — lookup and interpolation', () => {
       expect(t('de', key, { scanned: 3 })).toMatch(/gelesen|durchsucht/i)
     }
   })
+
+  // App-update T5.14 (the owner's copy answer, 2026-11-29; class-A review F2 and R11). Where the app has no voice engine
+  // to install, the copy says "this computer": an Intel Mac runs the same system as an Apple Silicon one, which has an
+  // engine. And the knowledge-pack tools' consent names no download host, because the host differs per system (the
+  // Kiwix server on Windows, the project's engines-1 release on macOS and Linux) and the dialog shows the real address
+  // just below the text.
+  it('the voice-engine copy says "on this computer", and the knowledge-pack tools consent names no download host (T5.14)', () => {
+    for (const key of ['chat.dictation.engineUnsupported', 'chat.dictation.unavailableSystem', 'models.transcriber.engineUnsupported'] as MessageKey[]) {
+      expect(t('en', key), key).toMatch(/\bon this computer\b/i)
+      expect(t('en', key), key).not.toMatch(/operating system/i)
+    }
+    const explain = t('en', 'packs.tools.confirm.explain', { version: '3.8.1' })
+    expect(explain).toContain('from the address shown below')
+    expect(explain).not.toMatch(/server/i)
+    // No language names a host: no "Kiwix" but the programs' own name, no GitHub, no domain.
+    for (const lang of UI_LANGUAGE_CODES) {
+      const text = t(lang, 'packs.tools.confirm.explain', { version: '3.8.1' })
+      expect(text, lang).toContain('kiwix-tools 3.8.1')
+      expect(text.split('kiwix-tools').join(''), lang).not.toMatch(/kiwix|github|\.(org|com)\b/i)
+    }
+  })
 })
 
 describe('tCount — .one/.other plural pairs (n === 1 rule)', () => {

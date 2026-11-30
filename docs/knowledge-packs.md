@@ -71,9 +71,10 @@ They are **not** bundled: they are GPL-3.0-or-later, and shipping them carries o
 app takes seriously (see the licensing section of the [README](../README.md#license)).
 
 The first time you need them, the **Knowledge packs** panel offers to install them — a dialog
-states the download size, the license and the source (`download.kiwix.org`), and asks you to
-accept the license before it fetches and SHA-256-verifies the pinned kiwix-tools 3.8.1 build
-for your platform. A mirror of that offer sits on the **AI Model** screen. The install needs
+states the download size, the license and the source (on Windows `download.kiwix.org`, on macOS and
+Linux the project's files-only release `engines-1` on GitHub), and asks you to accept the license
+before it fetches and SHA-256-verifies the pinned kiwix-tools 3.8.1 build for your platform. A
+mirror of that offer sits on the **AI Model** screen. The install needs
 **Settings → Allow internet access for downloads and updates** to be on (it is on by
 default) and a drive policy that permits downloads.
 

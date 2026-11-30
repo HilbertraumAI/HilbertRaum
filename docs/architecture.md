@@ -2524,7 +2524,10 @@ explicitly out of scope.
   - **`engine-unsupported`.** The hint has no button, and the mic is labelled "not available on
     this operating system". The speech-model card on the AI Model screen says the model alone
     does not enable dictation or audio import there. Its download stays offered, because a drive
-    builder can compile the engine.
+    builder can compile the engine. Since app-update T5.14 the pin also lists the project's macOS
+    arm64 and Linux x64 builds (`app-updates.md` §6.8), so this state is left for a computer with no
+    build at all (an Intel Mac, Linux arm64), where the hint, the mic's label and the card now say
+    "on this computer" and the persisted import message keeps its English (F-26).
   - **Audio imports.** The same reason picks the persisted failure (`audioUnavailableMessage`):
     three new persist-canonical values, while the model copy stays byte-identical so old rows
     still map.

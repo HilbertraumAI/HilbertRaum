@@ -17,7 +17,12 @@
 #      updates key in policy.json, a release record naming the apps' version, the support
 #      end in the builder's bytes, every engine file recorded in its marker, the macOS
 #      app as its zip and no read-only app; it refuses a drive that was started
-#      (anything in updates/).
+#      (anything in updates/). Since T5.10 it verifies the release's signed envelope
+#      (--release-envelope) with the key set the gate tool embeds, and requires every root
+#      app, start file and the read-me to be the signed release's file (named as the
+#      release names it, its SHA-256 the payload's), the Windows app to carry an RFC
+#      3161 timestamp, and the drive's runtime-sources.yaml and DRIVE-NOTICES.md to be the
+#      gate tool's copies: so build the tool (npm run build) in a checkout of the release tag.
 #
 # Between steps 6 and 7 an un-numbered block writes the build's last two files: the Kit's support end,
 # config/kit-support.txt (from --support-end, written once per Kit), then the drive's release record,
@@ -38,8 +43,15 @@
 #
 # Usage:
 #   scripts/build-commercial-drive.sh --target /Volumes/HILBERTRAUM --accept-license --support-end 2031-12 \
-#       [--app-artifact ./release/HilbertRaum-0.1.0.AppImage]... [--platforms win-x64,mac-arm64,linux-x64] \
-#       [--kiwix-source-dir <archive dir>] [--skip-package] [--verify-only] [--dry-run]
+#       [--app-artifact ./release/HilbertRaum-0.1.0.AppImage]... [--release-envelope <path>] \
+#       [--platforms win-x64,mac-arm64,linux-x64] [--kiwix-source-dir <archive dir>] [--skip-package] \
+#       [--verify-only] [--dry-run]
+#   --release-envelope  the release's signed envelope, hilbertraum-release.dsse.json, downloaded with
+#                       the release's assets: the final gate verifies it with the key set its tool
+#                       embeds; without it the drive is NOT SELLABLE, by name (this script's own line,
+#                       whatever gate tool it runs), though every other step runs. Given twice, it is
+#                       refused (exit 1). When given, the file must exist: checked before step 1,
+#                       --verify-only and --dry-run included
 #   --support-end       the month this Kit's support period ends, YYYY-MM: written once into
 #                       config/kit-support.txt (W-17). Required on every run but --verify-only, a
 #                       --dry-run included; not before this computer's current month; echoed in words
@@ -65,9 +77,21 @@ APP_ARTIFACTS=()
 PLATFORMS="win-x64,mac-arm64,linux-x64"
 KIWIX_SOURCE_DIR=""
 SUPPORT_END=""
+RELEASE_ENVELOPE=""
+RELEASE_ENVELOPE_GIVEN=0
 SKIP_PACKAGE=0
 VERIFY_ONLY=0
 DRY_RUN=0
+
+# The release envelope's flag once only (T5.10 review m-1), in either spelling: two envelopes would leave open which
+# release the Kit is judged against. The gate tool refuses its flag twice too, and PowerShell the .ps1's parameter.
+release_envelope_once() {
+  if [[ $RELEASE_ENVELOPE_GIVEN -eq 1 ]]; then
+    echo "--release-envelope given more than once: two envelopes would leave open which release the Kit is judged against" >&2
+    exit 1
+  fi
+  RELEASE_ENVELOPE_GIVEN=1
+}
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -82,6 +106,8 @@ while [[ $# -gt 0 ]]; do
     --kiwix-source-dir=*) KIWIX_SOURCE_DIR="${1#*=}"; shift ;;
     --support-end) SUPPORT_END="${2:-}"; shift 2 ;;
     --support-end=*) SUPPORT_END="${1#*=}"; shift ;;
+    --release-envelope) release_envelope_once; RELEASE_ENVELOPE="${2:-}"; shift 2 ;;
+    --release-envelope=*) release_envelope_once; RELEASE_ENVELOPE="${1#*=}"; shift ;;
     --skip-package) SKIP_PACKAGE=1; shift ;;
     --verify-only) VERIFY_ONLY=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
@@ -149,6 +175,14 @@ if [[ ${#APP_ARTIFACTS[@]} -gt 0 && $VERIFY_ONLY -eq 0 ]]; then
     echo "  Delete it first (a drive must carry exactly one app build), then re-run." >&2
     exit 1
   fi
+fi
+# The release's signed envelope (T5.10, W-33): not needed to run (a rehearsal reaches the gate, which refuses the verdict
+# without it), but when given it must exist, checked here before step 1 in every mode, as the artifacts are. It is
+# handed to the gate as given, as the target is (the gate resolves a relative path from this folder); no native
+# pre-flight of its own: the gate is the authority.
+if [[ -n "$RELEASE_ENVELOPE" && ! -f "$RELEASE_ENVELOPE" ]]; then
+  echo "--release-envelope file not found: $RELEASE_ENVELOPE" >&2
+  exit 1
 fi
 
 step() { echo; echo "[$1] $2"; }
@@ -236,13 +270,19 @@ for os_name in win mac linux; do
     bash "$SCRIPT_DIR/fetch-runtime.sh" "${CPU_NET[@]}"
   fi
 done
-# Second sidecar family (Phase 36): the whisper.cpp transcriber CLI. Upstream ships a
-# prebuilt WINDOWS build only (R-W1); mac/linux whisper builds are a documented manual
-# source-build step (docs/packaging.md) — audio import degrades to a friendly per-file
-# failure on a drive without one.
-WHISPER=(--target "$TARGET" --os win --family whisper_cpp --commercial)
-[[ $DRY_RUN -eq 1 ]] && WHISPER+=(--dry-run)
-bash "$SCRIPT_DIR/fetch-runtime.sh" "${WHISPER[@]}"
+# Second sidecar family (Phase 36): the whisper.cpp transcriber CLI, for every Kit platform
+# (explicit --arch, never inherited from the yaml): upstream's Windows build, and the macOS
+# arm64 and Linux x64 builds HilbertRaum makes from the same pinned source (app-update T5.14;
+# docs/app-updates.md §6.8), all downloaded and checked against the pin like every other
+# engine. The sell gate requires every whisper_cpp build the yaml lists; compiling one is for
+# DIY drives only (docs/packaging.md). script-drift.test.ts holds these entries to the yaml.
+for whisper_entry in "win|x64" "mac|arm64" "linux|x64"; do
+  whisper_os="${whisper_entry%%|*}"
+  whisper_arch="${whisper_entry#*|}"
+  WHISPER=(--target "$TARGET" --os "$whisper_os" --arch "$whisper_arch" --family whisper_cpp --commercial)
+  [[ $DRY_RUN -eq 1 ]] && WHISPER+=(--dry-run)
+  bash "$SCRIPT_DIR/fetch-runtime.sh" "${WHISPER[@]}"
+done
 # OCR language files (Phase 38, D32): the ocr/ asset class — plain sha256-verified
 # traineddata files, OS-independent (one run covers every shipped OS).
 OCR_ASSETS=(--target "$TARGET" --family ocr --commercial)
@@ -530,7 +570,9 @@ if [[ $DRY_RUN -eq 0 ]]; then
       "llama|runtime/llama.cpp/mac|metal|llama-server" \
       "llama|runtime/llama.cpp/linux|vulkan|llama-server" \
       "llama|runtime/llama.cpp/linux/cpu|cpu|llama-server" \
-      "whisper|runtime/whisper.cpp/win|cpu|whisper-cli.exe"; do
+      "whisper|runtime/whisper.cpp/win|cpu|whisper-cli.exe" \
+      "whisper|runtime/whisper.cpp/mac|cpu|whisper-cli" \
+      "whisper|runtime/whisper.cpp/linux|cpu|whisper-cli"; do
       rt_family="${rt_entry%%|*}"
       rt_rest="${rt_entry#*|}"
       rt_dir="${rt_rest%%|*}"
@@ -632,6 +674,12 @@ if [[ $DRY_RUN -eq 0 ]]; then
   fi
 fi
 [[ $DRY_RUN -eq 1 ]] && echo "  (dry run: weight verification skipped; the canonical gate still runs)"
+# No release envelope, no SELLABLE (T5.10 review M-1): this script's own line, whatever the gate tool answers. A tool built
+# before T5.10 (an out/tools left by an older build, which survives every checkout) knows no envelope and could exit 0;
+# given the flag, it stops at its unknown argument (exit 2).
+if [[ -z "$RELEASE_ENVELOPE" ]]; then
+  PROBLEMS+=("no release envelope given: pass -ReleaseEnvelope / --release-envelope <path>")
+fi
 # Canonical gate (#233, #234): the verdict is assertCommercialDrive()'s, run through the
 # built tool — SELLABLE is printed only when it passes AND the pre-flight found nothing.
 # Reads only the drive (no network). Needs `npm run build` and node on PATH.
@@ -643,7 +691,11 @@ elif ! command -v node >/dev/null 2>&1; then
 else
   echo "  Canonical gate:"
   GATE_EXIT=0
-  node "$GATE_TOOL" --target "$TARGET" --platforms "$PLATFORMS" --app-version "$APP_VERSION" || GATE_EXIT=$?
+  # T5.10: the release envelope, when given. The array always holds the three flags, so it is never empty (Bash 3.2
+  # under set -u refuses an empty one).
+  GATE_ARGS=(--target "$TARGET" --platforms "$PLATFORMS" --app-version "$APP_VERSION")
+  [[ -n "$RELEASE_ENVELOPE" ]] && GATE_ARGS+=(--release-envelope "$RELEASE_ENVELOPE")
+  node "$GATE_TOOL" "${GATE_ARGS[@]}" || GATE_EXIT=$?
   [[ $GATE_EXIT -ne 0 ]] && PROBLEMS+=("canonical gate: not sellable (exit $GATE_EXIT, see above)")
 fi
 if [[ ${#PROBLEMS[@]} -gt 0 ]]; then
