@@ -4730,8 +4730,9 @@ check that fails with no line of its own still fails the drive. As built:
 - The release files are read only over a verified envelope and a declared matrix: each declared platform's app entry
   is the payload entry that `rootArtifactOf` gives that system and the payload's version (so a payload that also lists
   an app of another version for that system passes the Kit of its own: T5.10 review m-4); the drive's app must carry
-  that root name byte for byte and its sha256 (a size that differs is a mismatch without a read, on each system:
-  review m-3). A start file of a declared platform, one of an undeclared platform that is there (found after the A-Z
+  that root name byte for byte and its sha256 (for the macOS and Linux apps a size that differs is a mismatch without
+  a read: review m-3; the Windows app is read whole for its timestamps and hashed, its size not compared first: P5
+  exit review B L-2, _Was:_ "on each system"). A start file of a declared platform, one of an undeclared platform that is there (found after the A-Z
   fold, so one in another letter case is refused by name on every file system: review m-2), and `READ ME FIRST.txt`
   are looked up by name in the root listing; a name found only in another letter case, a link and an unlisted entry
   each have their own line. A platform whose app or start-file line already failed gets no line here.
@@ -4749,7 +4750,11 @@ check that fails with no line of its own still fails the drive. As built:
   verified envelope the envelope's line alone refuses the drive.
 - The timestamp reader is T5.3's, moved unchanged into `updates/authenticode.ts` (node:crypto only, stripping-safe);
   `check-draft.mjs` loads it through `trust-core.mjs` (`core.authenticode`), the gate imports it; main's bundle does
-  not. The Windows app is read once for its hash and its timestamps, whether or not the envelope verified.
+  not. The Windows app is read once for its hash and its timestamps, whether or not the envelope verified. A PE file
+  that ends inside its optional header or its data directories, before its security directory's entry, reads as one
+  without a certificate table (`signed: false`): the gate names it as unsigned, the draft check prints its line (P5
+  exit review B L-1; _Was:_ a cut between the magic and the directory count threw, so the gate tool ended on a stack
+  trace with the verdict still not sellable).
 - The tool carries keys.json (through keys.ts) and the two definitions from its checkout, both taken in when it is
   built (the definitions as the files' text, through Vite's `import.meta.glob` with `?raw`); nothing reads the
   repository at run time. Its summary names the key set (`release keys: none embedded …` or `<n> embedded (<the
@@ -4911,11 +4916,13 @@ under G-28's option (a), the signed Windows engines".
 - **How the owner publishes it:**
   - create it at the commit of the run that made the files. That is a commit that holds
     `scripts/release/supported-tags.json`, never `master` before PR-F;
-  - attach every file from that run's artifacts that the yaml's entries for the new release will name,
-    after checking each against the run's `voice-engines-pins.json`. Until T5.14b changes the
-    `rehost` job, a run still collects upstream's three macOS/Linux llama.cpp archives
-    (`rehost-engines.mjs`'s `REHOSTED_FAMILIES`); they are never attached, since they carry
-    `llama-connect` (§6.8; T5.14's re-check N2);
+  - attach every file of that run's `engine-release` artifact (the voice-engine archives, their source
+    archive, the re-hosted files and `voice-engines-pins.json`), after checking each against that pins
+    file, but one group: until T5.14b changes the `rehost` job, a run still collects upstream's three
+    macOS/Linux llama.cpp archives (`rehost-engines.mjs`'s `REHOSTED_FAMILIES`); they are never
+    attached, since they carry `llama-connect` (§6.8; T5.14's re-check N2). P5 exit review B M-1:
+    _Was:_ "every file … that the yaml's entries for the new release will name", which left off the
+    source archive and the pins file, since no yaml entry names them;
   - publish it once, as a pre-release, so it never becomes Latest. The DIY post check requires the flag
     (§9.3 step 6), and its mirror check follows §9.9.
 - **A published engine release is never changed:** no file is added, replaced or deleted. A later build,
@@ -4983,12 +4990,16 @@ the owner acts.
   form so that file modes and links survive, which a run artifact keeps neither of, and uploads it as a
   run artifact of that name, kept 90 days, so the archive step runs within 90 days of the release run;
   the tool copies each leg's tar as one file, refuses a file of another name for a leg, and names a leg
-  not given missing, T5.7 M-4; the release run's logs, from which it records each job's runner image
-  and its version, read from the "Set up job" block's `Runner Image` group in the form GitHub writes
-  it, T5.7 M-2; and the walk's test-key build once P11a has one; every copied file's path can be
+  not given missing, T5.7 M-4; the release run's logs, from which it records each runner image the logs
+  show, with its version and a log that shows it (once per image and version, not once per job: two jobs
+  on one image version give one entry; P5 exit review A L-4, _Was:_ "each job's runner image"), read
+  from the "Set up job" block's `Runner Image` group in the form GitHub writes it, T5.7 M-2; and the
+  walk's test-key build once P11a has one; every copied file's path can be
   restored on Windows and exFAT: each segment 1 to 255 bytes of UTF-8, no control character, none of
   `< > : " / \ | ? *`, no trailing dot or space, no Windows device name, and no two siblings equal
-  after the A–Z fold, T5.7 m-5); it writes a git bundle of the tag (the history up to the tag, so a clone with a
+  after the A–Z fold, T5.7 m-5; the downloads' places keep the same fold rule, every download against
+  every other, so two addresses whose places are one name after the fold are refused by both
+  addresses before any request, P5 exit review A L-3); it writes a git bundle of the tag (the history up to the tag, so a clone with a
   clean tree, R10, can be made from the archive alone; it is kept only when git fetches it whole into an
   empty repository, so a shallow checkout is refused); it records the action refs `release.yml` pins;
   it writes `toolchain-archive.json`, one entry per file (size, sha256, source, the pin it matched or
@@ -5012,8 +5023,9 @@ the owner acts.
   [`packaging.md`](packaging.md) "The electron-builder caches" lists what each holds, the figures
   the ritual compares a later run with) and the logs; two parts named missing, as expected (the npm
   pinned by version only; the walk's test-key build, P11a's); the manifest holds no local path. Both
-  log forms work; GitHub's raw log archive, unpacked, is the better `--build-logs` (per-job files, each
-  runner image named by its job's log; every name passed the Windows/exFAT rule). It reaches
+  log forms work; GitHub's raw log archive, unpacked, is the better `--build-logs` (per-job files, so
+  the log recorded with each runner image is one job's that ran on it; P5 exit review A L-4, _Was:_
+  "each runner image named by its job's log"; every name passed the Windows/exFAT rule). It reaches
   every host the tag's pins name, read from the lockfile and the yaml at the tag, and Electron's and
   Node's download hosts: at this commit `registry.npmjs.org`, `github.com` (whose downloads redirect to
   GitHub's file host), `nodejs.org`, `download.kiwix.org` (the Windows kiwix-tools) and

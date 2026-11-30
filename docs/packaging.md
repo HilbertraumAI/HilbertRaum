@@ -1988,7 +1988,8 @@ node --no-warnings scripts/release/archive-toolchain.mjs --tag v<version> --chec
 ```
 - `--node-version`: the exact version the run's logs show (`node: v<x.y.z>` in a setup-node step).
   `release.yml` asks for "24" only.
-- `--build-logs`: the unpacked log archive of step 4. The tool reads each job's runner image from it.
+- `--build-logs`: the unpacked log archive of step 4. The tool records each runner image the logs
+  show, with a log that shows it: once per image and version, not once per job (P5 exit review A L-4).
 - It reaches every host the tag's pins name, read from the lockfile and from
   `runtime-sources.yaml` at the tag, plus Electron's and Node's download hosts. Today that is
   `registry.npmjs.org`, `github.com` (which redirects downloads to GitHub's own file host),
@@ -2073,9 +2074,11 @@ their records). `release.yml` does not run for them.
    must hold `scripts/release/supported-tags.json`: the later check reads it.
 2. Download the run's artifacts. Check each file against the run's `voice-engines-pins.json`.
 3. Create the release at the run's commit, with the tag `engines-<n>`, as a **pre-release**. Attach
-   every file the app's engine list will name, and the pins file. Never attach the three upstream
+   every file of the run's `engine-release` artifact: the voice-engine archives, their source
+   archive, the re-hosted files and `voice-engines-pins.json`. Never attach the three upstream
    llama.cpp archives the run still collects: they carry `llama-connect` (T5.14b changes the job).
-   Publish it once.
+   Publish it once. (P5 exit review B M-1; _Was:_ "every file the app's engine list will name, and
+   the pins file", which left off the source archive.)
 4. Never change a published engine release. A later build goes on `engines-<n+1>`.
 5. Upload the same files to the mirror, then
    `check-draft post --tag engines-<n> --kind diy --checkout <clone> --mirror <mirror base>`. That

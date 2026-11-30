@@ -45,7 +45,9 @@
 // restore (T5.7 m-5): each 1 to 255 bytes of UTF-8, no control character, none of < > : " / \ | ? *, no trailing dot or
 // space, no Windows device name alone or before a dot (spaces before the dot included, as writer-duties.mjs's
 // install_as rule has them), and no two names of one folder equal after the A-Z fold; else the run is refused by flag
-// and relative path, before any request. The downloads keep their own rule (isArchiveName).
+// and relative path, before any request. The downloads keep their own rule (isArchiveName), and the same fold rule over
+// their places, every download against every other (two addresses one name after the fold, or one place, are refused by
+// both addresses before any request; P5 exit review A L-3).
 //
 // The runner images (T5.7 M-2) are read from the logs in the forms GitHub writes them: a job's raw log (`<timestamp>
 // <text>` lines) and `gh run view --log`'s (`<job>\t<step>\t<timestamp> <text>`), a byte-order mark at a log's start (in
@@ -248,6 +250,28 @@ function placeOf(url, what) {
 /** Whether a file or folder of the archive may take the name `s` on every system (`SEGMENT`, no Windows device name). */
 function isArchiveName(s) {
   return SEGMENT.test(s) && !s.endsWith('.') && !DEVICE_NAME.test(s.toLowerCase())
+}
+
+/**
+ * Every download's place against the others', before any request (P5 exit review A L-3): the copied folders' rule (T5.7
+ * m-5), no two names of one folder equal after the A-Z fold, so no two downloads at one place either (two addresses
+ * that decode to one path), and no file where another download's folder is. Refused by both addresses. `downloads`:
+ * `[{ url, path }]`, each address once.
+ */
+function checkPlaces(downloads) {
+  const names = new Map()
+  for (const d of downloads) {
+    const parts = d.path.split('/')
+    for (let i = 0; i < parts.length; i++) {
+      const file = i === parts.length - 1
+      const key = `${parts.slice(0, i).join('/')}/${foldAz(parts[i])}`
+      const known = names.get(key)
+      if (known === undefined) names.set(key, { name: parts[i], file, url: d.url, place: parts.slice(0, i + 1).join('/') })
+      else if (known.name !== parts[i] || known.file || file) {
+        refuse(`the downloads ${known.url} and ${d.url} are ${known.place} and ${parts.slice(0, i + 1).join('/')} in the archive, one name after the A-Z fold: they cannot be restored on Windows or exFAT side by side`)
+      }
+    }
+  }
 }
 
 // ---- the pins ------------------------------------------------------------------------------------------------------------
@@ -761,7 +785,8 @@ export async function archiveToolchain(options, io) {
   }))
   const electron = { base: electronBase(lock.electronVersion), files: electronFiles(lock.electronVersion), what: "Electron's SHASUMS256.txt" }
   const node = { base: nodeBase(nodeVersion), files: nodeFiles(nodeVersion), what: "nodejs.org's SHASUMS256.txt" }
-  for (const list of [electron, node]) for (const name of [HASH_LIST, ...list.files]) placeOf(`${list.base}${name}`, list.what)
+  const listed = [electron, node].flatMap((list) => [HASH_LIST, ...list.files].map((name) => ({ url: `${list.base}${name}`, path: placeOf(`${list.base}${name}`, list.what) })))
+  checkPlaces([...lock.downloads, ...engines.downloads, ...listed])
   const bundleRel = `${ARCHIVE_FOLDERS.source}/${tag}.bundle`
   if (!`${tag}.bundle`.split('/').every(isArchiveName)) refuse(`the tag ${tag} names no file the archive may take (${bundleRel})`)
   io.print(`${TOOL}: the checkout ${checkout} is at the tag ${tag} (${commit}), its tree clean; the pins are read from git at the tag`)

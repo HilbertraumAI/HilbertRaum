@@ -1,15 +1,17 @@
 // A Windows program's RFC 3161 timestamps (app-update W-33, T5.3's reader moved here by T5.10; docs/app-updates.md §9.3
 // step 4 and §9.5 "The timestamp"): what the draft check (scripts/release/check-draft.mjs, through trust-core.mjs) and
 // the sell gate (commercial-drive.ts) read from a program's Authenticode signature. One reader serves both tools; its
-// behaviour is T5.3's, line for line.
+// behaviour is T5.3's, line for line, but for a PE file cut inside its optional header (P5 exit review B L-1, below).
 //
 // What it reads: the PE file's certificate table (the security directory), each WIN_CERTIFICATE a PKCS#7 SignedData with
 // at least one signer; every signer, nested signatures included (1.3.6.1.4.1.311.2.4.1), must carry an RFC 3161 timestamp
 // (1.3.6.1.4.1.311.3.3.1) whose TSTInfo's messageImprint is the hash of that signer's signature, whose signed attributes'
 // messageDigest is the hash of the TSTInfo, signed by the certificate the token carries (its sid), with the timeStamping
 // purpose, genTime inside that certificate's validity; a table that yields no timestamp is a fault, never "signed". A
-// legacy PKCS#9 countersignature is no RFC 3161 timestamp. A file without a certificate table (unsigned, or no PE file)
-// answers `signed: false`; what that means is the caller's (the draft check prints it, the sell gate refuses it).
+// legacy PKCS#9 countersignature is no RFC 3161 timestamp. A file without a certificate table (unsigned, no PE file, or
+// a PE file that ends before its security directory's entry, inside its optional header or its data directories: P5
+// exit review B L-1) answers `signed: false`; what that means is the caller's (the draft check prints it, the sell gate
+// refuses it).
 //
 // What it does not check: which authority issued the token (any authority's passes), its chain to a root and revocation,
 // the code-signing certificate and its chain, genTime against the code-signing certificate's validity, and the
@@ -27,7 +29,10 @@ export interface RfcTimestamp {
   readonly tsa: string
 }
 
-/** The reader's answer: no certificate table (`why`: `no PE file` or `no certificate table`), the stamps, or a fault. */
+/**
+ * The reader's answer: no certificate table (`why`: `no PE file`, `its PE optional header is cut short` or `no certificate
+ * table`), the stamps, or a fault.
+ */
 export type AuthenticodeAnswer =
   | { readonly signed: false; readonly why: string; readonly fault?: undefined }
   | { readonly signed: true; readonly stamps: readonly RfcTimestamp[]; readonly fault?: undefined }
@@ -256,10 +261,14 @@ export function authenticodeTimestamps(file: Uint8Array): AuthenticodeAnswer {
   const pe = b.readUInt32LE(0x3c)
   if (pe + 24 > b.length || b.toString('latin1', pe, pe + 4) !== 'PE\u{0}\u{0}') return { signed: false, why: 'no PE file' }
   const optional = pe + 24
-  if (optional + 2 > b.length) return { fault: 'its PE optional header is cut short' }
+  // A file that ends inside its optional header (before the data directories' count) holds no certificate table: it
+  // answers as one without, never a throw (P5 exit review B L-1; _Was:_ a fault for a cut before the magic, and an
+  // ERR_OUT_OF_RANGE throw for a cut between the magic and the count). A cut inside the directories reads so below.
+  if (optional + 2 > b.length) return { signed: false, why: 'its PE optional header is cut short' }
   const magic = b.readUInt16LE(optional)
   const directories = optional + (magic === 0x20b ? 112 : magic === 0x10b ? 96 : NaN)
   if (Number.isNaN(directories)) return { fault: 'its PE optional header has no known magic' }
+  if (directories > b.length) return { signed: false, why: 'its PE optional header is cut short' }
   const count = b.readUInt32LE(directories - 4)
   if (count < 5 || directories + 40 > b.length) return { signed: false, why: 'no certificate table' }
   const offset = b.readUInt32LE(directories + 32)

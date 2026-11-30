@@ -115,7 +115,8 @@
 // signature, whose signed attributes' messageDigest is the hash of the TSTInfo, signed by the certificate the token
 // carries (its sid), with the timeStamping purpose, genTime inside that certificate's validity; a table that yields no
 // timestamp is a fault, never "signed" (T5.3 review m-3). A legacy PKCS#9 countersignature is no RFC 3161 timestamp. An
-// `.exe` without a certificate table (unsigned, or no PE file) has nothing to check, said in a line. Not checked: which
+// `.exe` without a certificate table (unsigned, no PE file, or one cut short before its security directory: P5 exit
+// review B L-1) has nothing to check, said in a line. Not checked: which
 // authority issued the token (any authority's passes), its chain to a root and revocation, the code-signing certificate
 // and its chain, genTime against the code-signing certificate's validity, and the Authenticode digest of the file
 // (Windows checks those when it runs the file).
@@ -533,11 +534,13 @@ function supportedTags(core, duties, checkout, commit, releaseTag) {
 export function readSupportedTags(core, duties, bytes, at) {
   const fail = (why) => refuse(`${SUPPORTED_TAGS_FILE} at ${at} ${why}`)
   // readStrictJson reads an object: the list is read inside one, after the byte-order mark is looked for at its start.
+  // That object must hold `list` alone, so the file is one JSON value and nothing more: members after it (`[] , "x": 1`)
+  // would be keys of their own (P5 exit review A L-1).
   const bom = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf
   const read = bom ? { ok: false, refusal: { duty: 'byte-order-mark' } } : readStrictJson(Buffer.concat([Buffer.from('{"list":'), bytes, Buffer.from('}')]))
   if (!read.ok) fail(`does not read as JSON a writer writes (${read.refusal.duty})`)
   const list = read.value.list
-  if (!Array.isArray(list)) fail('is no JSON array')
+  if (Object.keys(read.value).length !== 1 || !Array.isArray(list)) fail('is no JSON array')
   const seen = new Map()
   const entries = list.map((entry, i) => {
     if (!isObject(entry) || Object.keys(entry).sort().join(',') !== [...SUPPORTED_TAG_KEYS].sort().join(',')) fail(`entry ${i + 1} is not an object of exactly ${SUPPORTED_TAG_KEYS.join(', ')}`)
@@ -670,6 +673,16 @@ async function standIn(core, duties, name, path, envelope, payload, runs) {
 
 const lineOf = (v) => `${v.major}.${v.minor}`
 const versionOfTag = (tag) => (typeof tag === 'string' && tag.startsWith('v') ? tag.slice(1) : null)
+/**
+ * Whether the parsed version `a`'s line (major.minor) is newer than `b`'s: a fix release's Latest is a newer line's
+ * release (record §9.3 steps 4 and 6, §9.6). The one test of the kind check before the publish and of post's after it
+ * (P5 exit review A L-2).
+ */
+function newerLine(core, a, b) {
+  const { parseSemver, compareSemver } = core.version
+  const line = (s) => parseSemver(`${s.major}.${s.minor}.0`)
+  return compareSemver(line(a), line(b)) > 0
+}
 
 /** The make_latest decision for the kind (G-11 (a), record §9.3 step 5). */
 function makeLatestLine(kind, latest) {
@@ -852,8 +865,7 @@ function checkKind(core, kind, version, latestTag, published) {
     return `${TOOL}: the kind: a Kit release, above Latest (${latestTag}) and every published stable release`
   }
   if (compareSemver(v, latest) >= 0) refuse(`the fix release ${version} is not below Latest (${latestTag}): ${fixRule}`)
-  const line = (s) => parseSemver(`${s.major}.${s.minor}.0`)
-  if (compareSemver(line(latest), line(v)) <= 0) refuse(`the fix release ${version} is of the line ${lineOf(v)}, and so is Latest (${latestTag}): ${fixRule}`)
+  if (!newerLine(core, latest, v)) refuse(`the fix release ${version} is of the line ${lineOf(v)}, and so is Latest (${latestTag}): ${fixRule}`)
   return `${TOOL}: the kind: a fix release, below Latest (${latestTag}), whose line ${lineOf(latest)} is newer than ${lineOf(v)}`
 }
 
@@ -1156,13 +1168,15 @@ async function checkPost(core, duties, options, io) {
   }
   const latestRelease = ghJson(io, apiArgs(`repos/${REPOSITORY}/releases/latest`), 'the Latest release')
   const latest = isObject(latestRelease) && typeof latestRelease.tag_name === 'string' ? latestRelease.tag_name : refuse("gh's answer for the Latest release names no tag")
-  const { parseSemver, compareSemver } = core.version
+  const { parseSemver } = core.version
   if (options.kind === 'kit' && latest !== options.tag) refuse(`Latest is ${latest}, not the Kit release ${options.tag}: set it as latest (G-11 (a))`)
   if (options.kind === 'diy' && latest === options.tag) refuse(`Latest is the DIY release ${options.tag}, which serves no envelope: every Kit's check reads 404 until Latest is re-pointed at a Kit release (GAP-38)`)
   if (options.kind === 'fix') {
+    // Latest is a newer line's release, the kind check's line test (P5 exit review A L-2; _Was:_ only above the release,
+    // so a later release of the fix's own line passed).
     const l = parseSemver(versionOfTag(latest))
     const t = parseSemver(versionOfTag(options.tag))
-    if (latest === options.tag || l === null || t === null || compareSemver(l, t) <= 0) refuse(`Latest is ${latest}: an older line's fix release never becomes Latest; re-point Latest at the newer line's release (record §9.6)`)
+    if (latest === options.tag || l === null || t === null || !newerLine(core, l, t)) refuse(`Latest is ${latest}: an older line's fix release never becomes Latest; re-point Latest at the newer line's release (record §9.6)`)
   }
   io.print(`${TOOL}: ${options.tag} is published (${release.isPrerelease ? 'pre-release' : 'stable'}); Latest is ${latest}`)
 

@@ -719,6 +719,7 @@ describeTools('archive-toolchain refuses before any download: the checkout, the 
       for (const key of ['node_modules/left-pad', 'apps/desktop/node_modules/left-pad']) packages[key] = { ...packages[key], resolved: url }
     }
   })
+  const FOLD_TWINS = ['https://registry.npmjs.org/JSONStream/-/JSONStream-1.3.5.tgz', 'https://registry.npmjs.org/jsonstream/-/jsonstream-1.3.5.tgz'] as const
   it.each<[string, () => { w: ArchiveWorld; more?: Partial<ArchiveOptions> }, (w: ArchiveWorld) => string | RegExp]>([
     [
       'an out folder whose parent is no folder',
@@ -822,6 +823,25 @@ describeTools('archive-toolchain refuses before any download: the checkout, the 
       'an address whose path segment ends with a dot',
       () => ({ w: arWorld('pre-url-dot-end', lockWith('https://registry.npmjs.org/left-pad./-/left-pad-1.3.0.tgz')) }),
       () => 'package-lock.json at v1.2.0 names https://registry.npmjs.org/left-pad./-/left-pad-1.3.0.tgz, which is no anonymous https download this tool keeps (the path segment "left-pad.", which no file of the archive may take)'
+    ],
+    [
+      // P5 exit review A L-3: two lockfile addresses whose folders are one name after the A-Z fold (a legacy upper-case
+      // package name beside its lower-case twin), each answered with its own bytes. Before the fix the run downloaded
+      // both: on Windows the second write failed (EEXIST) after the first was kept; on Linux both were written, an archive
+      // Windows and exFAT cannot restore. The copied folders' rule (T5.7 m-5) holds for the downloads' places too.
+      'two addresses whose places are one name after the A-Z fold',
+      () => {
+        const w = arWorld('pre-url-fold', {
+          lock: (l) => {
+            const packages = l.packages as Record<string, Record<string, unknown>>
+            for (const [key, url] of [['node_modules/JSONStream', FOLD_TWINS[0]], ['node_modules/jsonstream', FOLD_TWINS[1]]] as const) packages[key] = { version: '1.3.5', resolved: url, integrity: sri(standInBytes(url)) }
+          }
+        })
+        for (const url of FOLD_TWINS) w.answers.set(url, { status: 200, bytes: standInBytes(url) })
+        return { w }
+      },
+      () =>
+        `the downloads ${FOLD_TWINS[0]} and ${FOLD_TWINS[1]} are downloads/registry.npmjs.org/JSONStream and downloads/registry.npmjs.org/jsonstream in the archive, one name after the A-Z fold: they cannot be restored on Windows or exFAT side by side`
     ],
     ['a yaml that does not read', () => ({ w: arWorld('pre-yaml-text', { yaml: 'llama_cpp: [\n' }) }), () => /^model-manifests\/runtime-sources\.yaml at v1\.2\.0 does not read as YAML \([A-Za-z_]+\)$/],
     ['a yaml the app’s validator refuses', () => ({ w: arWorld('pre-yaml-valid', { yaml: 'whisper_cpp: {}\n' }) }), () => /^model-manifests\/runtime-sources\.yaml at v1\.2\.0 is refused by the app's validator: /],

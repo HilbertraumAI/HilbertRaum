@@ -433,6 +433,8 @@ describeTools('check-draft pre: the envelope under every supported tag’s key s
 describeTools('check-draft pre: supported-tags.json at the release tag (G-25; plan T5.3; T5.3 review B-1)', () => {
   it.each<[string, Buffer | ReadonlyArray<Record<string, unknown>>, RegExp]>([
     ['no JSON array', Buffer.from('{"tags":[]}\n'), /^scripts\/release\/supported-tags\.json at v1\.2\.0 is no JSON array$/],
+    // Read inside {"list": …} before the fix, this file read as the empty list (P5 exit review A L-1).
+    ['members after the array (P5 exit review A L-1)', Buffer.from('[] , "x": 1\n'), /^scripts\/release\/supported-tags\.json at v1\.2\.0 is no JSON array$/],
     ['a byte-order mark', Buffer.from('\u{FEFF}[]\n'), /^scripts\/release\/supported-tags\.json at v1\.2\.0 does not read as JSON a writer writes \(byte-order-mark\)$/],
     ['a duplicate key', Buffer.from('[{"tag":"v1.0.0","tag":"v1.0.0","first_kit_build":"2027-01-20","support_end":"2029-12"}]\n'), /does not read as JSON a writer writes \(duplicate-key\)$/],
     ['an entry with another key', [{ ...supportedEntry(RELEASE1), line: '1.0' }], /^scripts\/release\/supported-tags\.json at v1\.2\.0 entry 1 is not an object of exactly tag, first_kit_build, support_end$/],
@@ -1095,6 +1097,9 @@ describeTools('check-draft post: after every publish (record §9.3 step 6; GAP-3
     ['a published asset that does not re-hash to GitHub’s sha256', { stage: 'post' }, (w) => w.hashes.set(download(w.tag, 'HilbertRaum-1.2.0.AppImage'), { status: 200, size: 41, sha256: 'b'.repeat(64) }), /^the published asset HilbertRaum-1\.2\.0\.AppImage does not re-hash to GitHub's sha256 /],
     ['a published asset that cannot be fetched', { stage: 'post' }, (w) => w.hashes.delete(download(w.tag, 'update-1.2.0.hrupdate')), /^the published asset update-1\.2\.0\.hrupdate answers HTTP 404$/],
     ['a fix release that became Latest', { stage: 'post', kind: 'fix', version: '1.0.1' }, (w) => (w.latest = { ...w.latest, tag_name: 'v1.0.1' }), /^Latest is v1\.0\.1: an older line's fix release never becomes Latest; re-point Latest at the newer line's release \(record §9\.6\)$/],
+    // Latest above the fix but of its own line (a later fix of the line published as Latest by mistake), serving its own
+    // genuine envelope: post holds the line rule of pre's kind check, so this is refused (P5 exit review A L-2).
+    ['a later release of the fix’s own line as Latest (P5 exit review A L-2)', { stage: 'post', kind: 'fix', version: '1.0.1', laterTags: [{ tag: 'v1.0.2' }], latestTag: 'v1.0.2' }, () => {}, /^Latest is v1\.0\.2: an older line's fix release never becomes Latest; re-point Latest at the newer line's release \(record §9\.6\)$/],
     ['a DIY release that is Latest', { stage: 'post', kind: 'diy' }, (w) => (w.latest = { ...w.latest, tag_name: 'v1.2.0' }), /^Latest is the DIY release v1\.2\.0, which serves no envelope: every Kit's check reads 404 until Latest is re-pointed at a Kit release \(GAP-38\)$/]
   ])('refuses %s', async (_name, options, change, why) => {
     const w = cdWorld('post-refused', options)

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { assertCommercialDrive, type CommercialAssertion, type CommercialGateOptions } from '../../src/main/services/commercial-drive'
 import { buildPolicyJson } from '../../src/main/services/drive'
+import { authenticodeTimestamps } from '../../src/main/services/updates/authenticode'
 import { checkPayload } from '../../src/main/services/updates/payload'
 import { verifyEnvelope } from '../../src/main/services/updates/envelope'
 import { parseSemver } from '../../src/main/services/updates/version'
@@ -22,6 +23,7 @@ import {
   keySetOf,
   KIT_RUNTIME_SOURCES,
   makeKitRelease,
+  NODE_CERT_TABLE,
   peStandIn,
   pinsYaml,
   PLATFORMS,
@@ -402,6 +404,12 @@ describe('the Windows app carries an Authenticode signature whose every signer i
       'a timestamp whose messageImprint is not the hash of the signature',
       peStandIn(tableWithBadImprint()),
       `win-x64: app artifact "${name}": its messageImprint is not the hash of the signature it countersigns — without a valid RFC 3161 timestamp its signature ends with its certificate`
+    ],
+    [
+      // The reader threw ERR_OUT_OF_RANGE for this file, so the gate rejected with a stack trace instead of naming the app.
+      'a signed program cut short inside its optional header, without a throw (P5 exit review B L-1)',
+      peStandIn(NODE_CERT_TABLE).subarray(0, 0x40 + 24 + 60),
+      `win-x64: app artifact "${name}" carries no Authenticode signature — a Kit's Windows app is signed and timestamped`
     ]
   ])('refuses %s', async (_title, exe, line) => {
     const release = withExe(exe)
@@ -409,6 +417,38 @@ describe('the Windows app carries an Authenticode signature whose every signer i
     const res = await gate(root, chat, {}, release)
     expect(res.problems).toEqual([line])
     expect(failed(res)).toEqual(['windowsAppTimestamped'])
+  })
+
+  // P5 exit review B L-1: a program that ends anywhere inside its optional header (the fixed part, then the data
+  // directories up to the end of the security directory's entry) holds no certificate table the reader can find. It reads
+  // as one without (`signed: false`, the answer the gate refuses as unsigned), never as a throw, in both header formats,
+  // whose fixed parts differ in length (96 bytes for PE32, 112 for PE32+). Each cut is taken from a whole program that
+  // reads as signed: node.exe's certificate table behind a header made here.
+  function signedProgram(magic: 0x10b | 0x20b): { bytes: Buffer; optional: number; directoriesEnd: number } {
+    const optional = 0x40 + 24
+    const directories = optional + (magic === 0x20b ? 112 : 96)
+    const head = Buffer.alloc(directories + 16 * 8)
+    head.write('MZ', 0, 'latin1')
+    head.writeUInt32LE(0x40, 0x3c)
+    head.write('PE\u{0}\u{0}', 0x40, 'latin1')
+    head.writeUInt16LE(magic === 0x20b ? 0x8664 : 0x14c, 0x40 + 4)
+    head.writeUInt16LE(head.length - optional, 0x40 + 20)
+    head.writeUInt16LE(magic, optional)
+    head.writeUInt32LE(16, directories - 4)
+    head.writeUInt32LE(head.length, directories + 32)
+    head.writeUInt32LE(NODE_CERT_TABLE.length, directories + 36)
+    return { bytes: Buffer.concat([head, NODE_CERT_TABLE]), optional, directoriesEnd: directories + 40 }
+  }
+  it.each<[string, 0x10b | 0x20b]>([
+    ['PE32', 0x10b],
+    ['PE32+', 0x20b]
+  ])('reads a %s program cut anywhere inside its optional header or data directories as one without a certificate table, never throwing (P5 exit review B L-1)', (_format, magic) => {
+    const { bytes, optional, directoriesEnd } = signedProgram(magic)
+    expect(authenticodeTimestamps(bytes)).toEqual({ signed: true, stamps: [{ genTime: '2026-01-12T18:54:58Z', tsa: 'CN=Microsoft Public RSA Time Stamping Authority' }] })
+    for (let length = optional; length < directoriesEnd; length++) {
+      const answer = authenticodeTimestamps(bytes.subarray(0, length))
+      expect(answer.signed, `cut at byte ${length}: ${JSON.stringify(answer)}`).toBe(false)
+    }
   })
 
   it('a Kit not declared for win-x64 has no Windows app to check', async () => {

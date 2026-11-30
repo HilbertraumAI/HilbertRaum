@@ -377,6 +377,7 @@ interface RehostIo {
 interface RehostModule {
   rehostEngines(options: { checkout: string; out: string }, io: RehostIo): Promise<{ files: number; list: unknown[] }>
   RehostRefusal: new (message: string) => Error
+  HELP: string
 }
 const rehostTool = (await import(pathToFileURL(join(REPO_ROOT, ...REHOST_TOOL.split('/'))).href)) as RehostModule
 
@@ -615,6 +616,13 @@ describeTool('rehost-engines.mjs keeps the upstream macOS and Linux engine files
       'two files under one name',
       (d) => (d.llama_cpp.builds[3].url = `https://other.example.test/${nameOf(URLS.llamaLinux)}`),
       `model-manifests/runtime-sources.yaml names two files ${nameOf(URLS.llamaLinux)} (llama_cpp b9000 linux-x64-vulkan, llama_cpp b9000 linux-x64-cpu): one name, one file`
+    ],
+    [
+      // P5 exit review B L-5: the app's validator takes a kiwix block without source_bundle; the record's "the kiwix
+      // sources travel with the programs" (GPL §6(d)) rests on this refusal alone.
+      'kiwix programs for macOS and Linux without their source_bundle (P5 exit review B L-5)',
+      (d) => delete d.kiwix_tools.source_bundle,
+      'model-manifests/runtime-sources.yaml gives kiwix_tools no source_bundle: its programs are not re-hosted without their corresponding source'
     ]
   ])('refuses %s before any download', async (_what, edit, refusal) => {
     const w = rehostWorld('name', sourcesYaml(edit))
@@ -632,6 +640,88 @@ describeTool('rehost-engines.mjs keeps the upstream macOS and Linux engine files
     expect(run.requests).toEqual([URLS.llamaMac, SIGNED, ...KEPT.slice(1)])
     expect(run.lines.filter((l) => /: \d+ bytes, sha256 /.test(l))).toHaveLength(KEPT.length - 1)
     expect(existsSync(w.out)).toBe(false)
+  })
+
+  // P5 exit review B L-5: the refusals no row reached (each row's mutation is in impl/p5/exit/fix/).
+  it('follows five redirects and refuses a sixth before it requests the address the sixth names (MAX_REDIRECTS)', async () => {
+    const hop = (n: number): string => `https://objects.example.test/hop/${n}`
+    /** The llama macOS address redirected `count` times, the last hop to SIGNED (which answers the file's bytes). */
+    const chain = (w: RehostWorld, count: number): void => {
+      w.answers.set(URLS.llamaMac, { status: 302, location: hop(1) })
+      for (let n = 1; n < count; n++) w.answers.set(hop(n), { status: 307, location: n + 1 < count ? hop(n + 1) : SIGNED })
+    }
+    const five = rehostWorld('redirects-5')
+    chain(five, 5)
+    const followed = await runRehost(five)
+    expect(followed.refusal).toBeNull()
+    expect(followed.requests.slice(0, 6)).toEqual([URLS.llamaMac, hop(1), hop(2), hop(3), hop(4), SIGNED])
+    const six = rehostWorld('redirects-6')
+    chain(six, 6)
+    const refused = await runRehost(six)
+    expect(refused.refusal).toBe(`${URLS.llamaMac} redirects more than 5 times`)
+    expect(refused.requests).toEqual([URLS.llamaMac, hop(1), hop(2), hop(3), hop(4), hop(5)])
+    expect(existsSync(six.out)).toBe(false)
+  })
+
+  it.each<[string, { status: number; location?: string }, string]>([
+    ['a redirect that names no address', { status: 302 }, `${URLS.llamaMac} answers HTTP 302 with no address`],
+    ['a hop that carries a credential', { status: 302, location: 'https://owner@objects.example.test/signed/llama-mac' }, `${URLS.llamaMac} redirects to https://owner@objects.example.test/signed/llama-mac carries a credential`],
+    ['a hop that names a port', { status: 302, location: 'https://objects.example.test:8443/signed/llama-mac' }, `${URLS.llamaMac} redirects to https://objects.example.test:8443/signed/llama-mac names a port`]
+  ])('refuses %s, requests nothing after it, and leaves nothing behind', async (_what, answer, refusal) => {
+    const w = rehostWorld('hop')
+    w.answers.set(URLS.llamaMac, answer)
+    // Where the refused hop leads, the file's own bytes: only the hop's check stands between them and the release.
+    if (answer.location !== undefined) w.answers.set(answer.location, { status: 200, bytes: standIn(URLS.llamaMac) })
+    const run = await runRehost(w)
+    expect(run.refusal).toBe(refusal)
+    expect(run.requests).toEqual([URLS.llamaMac])
+    expect(existsSync(w.out)).toBe(false)
+  })
+
+  it('refuses an out folder that exists before any request, and leaves it as it was', async () => {
+    const w = rehostWorld('out-exists')
+    mkdirSync(w.out)
+    writeFileSync(join(w.out, 'kept.txt'), 'a file of the owner\n')
+    const run = await runRehost(w)
+    expect(run.refusal).toBe(`the out folder ${w.out} exists already: name a new folder`)
+    expect(run.requests).toEqual([])
+    expect(readdirSync(w.out)).toEqual(['kept.txt'])
+    expect(readFileSync(join(w.out, 'kept.txt'), 'utf8')).toBe('a file of the owner\n')
+  })
+
+  it('refuses an answer shorter than its pinned size by the size line, and leaves nothing behind', async () => {
+    const w = rehostWorld('short')
+    const pinned = standIn(URLS.kiwixMac)
+    const short = pinned.subarray(0, pinned.length - CHUNK)
+    w.answers.set(URLS.kiwixMac, { status: 200, bytes: short })
+    const run = await runRehost(w)
+    expect(run.refusal).toBe(`${URLS.kiwixMac} is ${short.length} bytes, not its pinned size_bytes ${pinned.length}: nothing is kept`)
+    expect(existsSync(w.out)).toBe(false)
+  })
+
+  it('runs as the workflow runs it: --help prints the help (exit 0), a usage it does not take exits 2, a refusal prints its one line (exit 1)', () => {
+    // A child process as the rehost job starts it. The refusal comes before any request (the checkout holds no yaml), so
+    // nothing reaches the network.
+    const tool = join(REPO_ROOT, ...REHOST_TOOL.split('/'))
+    const cli = (argv: string[]) => {
+      const r = spawnSync(process.execPath, [tool, ...argv], { encoding: 'utf8', windowsHide: true, timeout: 60_000 })
+      const lines = (text: string): string[] => text.split(/\r?\n/).filter((l) => l.startsWith('rehost-engines:'))
+      return { status: r.status, stdout: r.stdout, out: lines(r.stdout), err: lines(r.stderr) }
+    }
+    const help = cli(['--help'])
+    expect(help.status).toBe(0)
+    expect(help.stdout.trim()).toBe(rehostTool.HELP)
+    const usage = cli(['--checkout'])
+    expect(usage.status).toBe(2)
+    expect(usage.err).toEqual(['rehost-engines: usage: node scripts/release/rehost-engines.mjs --checkout <a checkout of this repository> --out <a new folder>'])
+    const root = tempRoot('voice-engines-rehost-cli')
+    const checkout = join(root, 'checkout')
+    mkdirSync(checkout)
+    const refused = cli(['--checkout', checkout, '--out', join(root, 'out')])
+    expect(refused.status).toBe(1)
+    expect(refused.err).toEqual([`rehost-engines: ${join(checkout, 'model-manifests', 'runtime-sources.yaml')} cannot be read (ENOENT); nothing left behind`])
+    expect(refused.out).toEqual([])
+    expect(existsSync(join(root, 'out'))).toBe(false)
   })
 
   // D8's count, on the committed yaml (at commit A it names the upstream addresses; the names stay when commit B moves

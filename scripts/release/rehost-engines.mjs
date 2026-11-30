@@ -1,10 +1,21 @@
 #!/usr/bin/env node
 // The re-hosted engine files of the files-only engine release (app-update T5.14, W-78, decision D8; docs/app-updates.md
 // §6.8, §9.7). The project's engine release carries, beside the voice engines it builds, the upstream macOS and Linux
-// archives of llama.cpp and kiwix-tools byte for byte, and the kiwix corresponding-source tarballs beside the kiwix
-// programs (GPL §6(d); not legal advice). .github/workflows/voice-engines.yml runs this in its `rehost` job, at the commit
-// whose model-manifests/runtime-sources.yaml still names the upstream addresses, so nobody retypes or re-downloads a file
-// by hand: the owner takes every file of the release from one run's artifacts.
+// archives of kiwix-tools byte for byte, and the kiwix corresponding-source tarballs beside the kiwix programs (GPL
+// §6(d); not legal advice). .github/workflows/voice-engines.yml runs this in its `rehost` job, so nobody retypes or
+// re-downloads a file by hand.
+//
+// Until T5.14b changes the job, it also downloads upstream's macOS and Linux llama.cpp archives (REHOSTED_FAMILIES): the
+// input T5.14b re-makes without `llama-connect` (plan Δ-85). They are never attached to an engine release (record §6.8,
+// §9.7): the owner attaches every other file of one run's `engine-release` artifact, each checked against its
+// voice-engines-pins.json first (P5 exit review B L-4; _Was:_ "upstream's archives of llama.cpp and kiwix-tools byte for
+// byte", "the owner takes every file of the release from one run's artifacts").
+//
+// Each file is fetched from its yaml entry's `url`, which for an entry already re-hosted is the project's own copy: the
+// kiwix entries name `engines-1`, so a run at a commit whose yaml names it fetches the kiwix files back from `engines-1`,
+// and info/rehost.json and the pins file record that address as each file's `url`. A kiwix bump first points `url` at
+// upstream's new addresses (docs/model-policy.md, the kiwix bump; _Was:_ "at the commit whose runtime-sources.yaml still
+// names the upstream addresses").
 //
 //   node scripts/release/rehost-engines.mjs --checkout <a checkout of this repository> --out <a new folder>
 //
@@ -325,16 +336,18 @@ export async function rehostEngines(options, io) {
 
 const USAGE = `${TOOL}: usage: node scripts/release/rehost-engines.mjs --checkout <a checkout of this repository> --out <a new folder>`
 
-export const HELP = `rehost-engines: the upstream macOS and Linux engine files the engine release re-hosts (docs/app-updates.md §9.7).
+export const HELP = `rehost-engines: the macOS and Linux engine files of the engine release's rehost job (docs/app-updates.md §6.8, §9.7).
 
   node scripts/release/rehost-engines.mjs --checkout <checkout> --out <a new folder>
 
 --checkout   a checkout of this repository: its ${SOURCES_FILE} names the files and their pins
---out        a new folder: ${FILES_FOLDER}/<each file under its upstream name> and ${INFO_FOLDER}/${LIST_NAME}
+--out        a new folder: ${FILES_FOLDER}/<each file under the last segment of its address> and ${INFO_FOLDER}/${LIST_NAME}
 
 Downloads every macOS and Linux build of ${REHOSTED_FAMILIES.join(' and ')} and every ${SOURCE_FAMILY} source_bundle file,
-each an anonymous https GET of the address the yaml names (redirects followed, each hop https), and keeps a file only at
-its pinned sha256 and size. Any refusal removes everything the run wrote.
+each an anonymous https GET of the yaml's url (for an entry already re-hosted, the project's own copy; redirects
+followed, each hop https), and keeps a file only at its pinned sha256 and size. Any refusal removes everything the run
+wrote. The llama.cpp archives are the input of their re-make without llama-connect (T5.14b) and are never attached to
+an engine release; the owner attaches the files record §9.7 names.
 Exit codes: 0 written, 1 refused (one line; nothing left behind), 2 usage.`
 
 const FLAGS = Object.freeze({ '--checkout': 'checkout', '--out': 'out' })
