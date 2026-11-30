@@ -1762,9 +1762,9 @@ gh run download <run id> --repo HilbertraumAI/HilbertRaum --dir <run folder>
 - Run the "Manual pre-ship checklist" below: at least item 1 (the post-package smoke) and a model
   start and stop with no `llama-server` left running. (A packaged OCR run is not part of this minimum
   since 2026-07-19, when it was measured to crash the app; see the `asarUnpack` bullet above.)
-- **STOP** on a failed smoke: delete the draft, fix through a pull request, release again.
-  (open: whether the failed version's tag is deleted and pushed again, as before this wave, or the
-  next number is used; the `v*` tag rule decides, O13)
+- **STOP** on a failed smoke: delete the draft, fix through a pull request, and release the **next
+  version number**. A `v*` tag is never deleted, moved or pushed again, and only the owner creates
+  one (the owner, 2026-11-30; the tag ruleset O13 enforces it once it exists).
 
 **6. Prepare the tag checkout** (the owner).
 ```
@@ -2102,7 +2102,8 @@ every tag that starts with `v`.
 
 #### The owner's open questions
 
-Each has a recommendation. None blocks the tools.
+Each has a recommendation. None blocks the tools. The recommendations for the key questions (O2)
+are proposals: the owner decides them at the key ceremony (the owner, 2026-11-30).
 
 - **Immutable releases: one check before turning them on.** Turning the setting on before release 1
   is planned, not open (plan W-56, O10; step 11). With it, a published release's files cannot be
@@ -2112,9 +2113,6 @@ Each has a recommendation. None blocks the tools.
   (open: whether a published release's title and notes can still be edited under the setting, which
   the withdrawal playbook needs) **Recommendation:** try it once on a scratch repository, then turn
   the setting on before release 1 and before `engines-2`.
-- **A failed smoke test, and the `v*` tag rule** (O13). Before this wave: delete the draft, fix, tag
-  again. (open) **Recommendation:** a `v*` tag is never deleted or moved, and only the owner may
-  create one. A failed smoke then takes the next number.
 - **The key proof at later releases** (O2). The record says "before each release that embeds the
   keys". (open: how that is read when the key set did not change) **Recommendation:** the full proof
   at release 1 and at every release whose `keys.json` changed; the key count at every release.
@@ -2128,10 +2126,10 @@ Each has a recommendation. None blocks the tools.
   tried yet: run it once at the next dry run. Recall the key only if that check fails.
 - **`npm ci` runs the packages' install scripts on the signing computer** (T5.6 review, gap 6).
   `npm ci --ignore-scripts` would not run them, and one workflow of this repository already
-  installs that way. It is untested for the release tools: the dry run ran the scripts. (open)
-  **Recommendation:** test `npm ci --ignore-scripts` at the next dry run, or on a scratch clone
-  before release 1's first signing. If the signer, the builder and `check-draft` run the same, make
-  it the ritual's command in step 6.
+  installs that way. It is untested for the release tools: the dry run ran the scripts. **Decided
+  (the owner, 2026-11-30):** `npm ci --ignore-scripts` is tested on a scratch clone before release
+  1's first signing; if the signer, the builder and `check-draft` run the same, it becomes the
+  ritual's command in step 6. Until then step 6 keeps plain `npm ci`.
 - **A compromised or lost key** (O2), each marked in the runbook below: who decides that a key
   counts as compromised; whether a new key is made and added in the same release; when the
   succession key may sign and who may ask its custodian for it. **Recommendation:** you alone
