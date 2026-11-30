@@ -13,7 +13,7 @@
 // the dots and the names record §2.4 "Later writers: `install_as` and `role`" forbids, and every root name unique after
 // the A-Z fold; T5.1 review, F10; re-check, N-8), the engine fields' family keys (no two that differ only in letter
 // case; re-check, N-5) and the engine fields' definition (record §2.4), whose version shapes are F-24's
-// (`compareRuntimeVersions` in assets.ts, which a tool cannot load; release-tooling.test.ts holds the two equal).
+// (`compareRuntimeVersions` in assets.ts, which a tool cannot load; release-tooling-payload.test.ts holds the two equal).
 //
 // What they do not check: the members' bytes, sizes and hashes against the files (make-payload computes them, the
 // signer recomputes them, check-draft re-hashes the assets); that `engines` equals a tag's yaml (the signer's,

@@ -6,7 +6,8 @@ nothing was created, changed, uploaded or run on GitHub, and nothing else went t
 the wave's working papers (`impl/p5/T5.3/record/record-gh.mjs`, with its log). Each answer is reduced to the fields
 `scripts/release/check-draft.mjs` reads; the reductions keep no account login or name (none of the kept fields holds
 one, so none had to be replaced by `example-user`). Locked by `../../golden-fixtures.sha256`.
-`tests/integration/release-tooling.test.ts` reads these files only: no test goes to the network.
+`tests/integration/release-tooling-check-draft.test.ts` (and the mirror rows of `release-tooling-archive.test.ts`,
+through `tests/helpers/release-tooling-scenarios.ts`) read these files only: no test goes to the network.
 
 | File | Command (all with `--repo HilbertraumAI/HilbertRaum`, or the `repos/HilbertraumAI/HilbertRaum` path) | Kept |
 |---|---|---|

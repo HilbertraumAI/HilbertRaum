@@ -9,8 +9,8 @@ here unchanged (their sha256 are the sources'), each under its source's name wit
 the repository's byte-order-mark net (`repo-hygiene.test.ts`, TQ-1) walks every `.txt` file under `tests/` and refuses one
 that starts with the mark, a trap for text written by a tool; these files are captures whose mark is GitHub's, kept on
 purpose, and `.log` is a name `.gitignore` drops. Locked by `../../golden-fixtures.sha256`, and `.gitattributes`'s
-`apps/desktop/tests/fixtures/** -text` keeps their bytes on every system. `tests/integration/release-tooling.test.ts`
-reads these files only: no test goes to the network.
+`apps/desktop/tests/fixtures/** -text` keeps their bytes on every system.
+`tests/integration/release-tooling-archive.test.ts` reads these files only: no test goes to the network.
 
 | File | Source | Form | Its `Runner Image` group |
 |---|---|---|---|

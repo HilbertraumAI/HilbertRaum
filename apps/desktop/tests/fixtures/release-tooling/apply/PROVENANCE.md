@@ -18,6 +18,6 @@ release whose apply scripts' table differs from its payload's `install_as` value
 
 ## Who reads these files
 
-`tests/integration/release-tooling.test.ts` (T5.4's rows: the name table as check-draft's `nameTableOf` reads it, the bytes'
+`tests/integration/release-tooling-builder.test.ts` (T5.4's rows: the name table as check-draft's `nameTableOf` reads it, the bytes'
 form, the exit code, and a dry run's chain make-payload → a test signature → build-hrupdate → release 1's reader); T5.5's
 payload job and T5.8's dry run pass this folder as `--apply` until P7.

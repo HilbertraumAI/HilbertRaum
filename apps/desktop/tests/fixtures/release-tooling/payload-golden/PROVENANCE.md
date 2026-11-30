@@ -3,7 +3,7 @@
 Written on 2026-11-28 by the implementer of T5.1 (Opus 5.5), against the record `docs/app-updates.md` at `73f9917d`
 (§2.4, the payload table and the members' row that T5.1 adds; §2.6; §4.3; §4.4; §5.10), **before
 `scripts/release/make-payload.mjs` existed and without running it**: `expected-payload.json` is not the output of the
-code it judges. `release-tooling.test.ts` runs the tool on a throw-away git repository made from these files and
+code it judges. `release-tooling-payload.test.ts` runs the tool on a throw-away git repository made from these files and
 compares its output with `expected-payload.json` byte for byte. Locked by `../../golden-fixtures.sha256`.
 
 | File | What it is | Source of its bytes |
@@ -32,5 +32,5 @@ and `apply.sh`, again with Windows' `certutil -hashfile … SHA256`): none was c
 
 ## Who reads these files
 
-`tests/integration/release-tooling.test.ts` (T5.1's rows: the golden, determinism, `issued`, the members, the reader's
+`tests/integration/release-tooling-payload.test.ts` (T5.1's rows: the golden, determinism, `issued`, the members, the reader's
 acceptance, the writer duties). The stand-ins are not P6's goldens (`../updates/`), and no P5 tool makes a golden.

@@ -71,7 +71,7 @@ export const SYSTEMS = Object.freeze(['win32', 'darwin', 'linux'])
 
 /**
  * Each system's app artifact for a version, its canonical spelling: commercial-drive.ts's KIT_PLATFORM_SPECS.artifact
- * (which a tool cannot load; release-tooling.test.ts holds the two equal), the names release.yml uploads.
+ * (which a tool cannot load; release-tooling-payload.test.ts holds the two equal), the names release.yml uploads.
  */
 export const APP_MEMBER_NAMES = Object.freeze({
   win32: (v) => `HilbertRaum-${v}-portable.exe`,
