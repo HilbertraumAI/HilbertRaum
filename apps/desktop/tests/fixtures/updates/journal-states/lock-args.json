@@ -695,30 +695,11 @@
     },
     {
       "id": "lock-bash-stale-folder-cannot-be-removed",
-      "why": "5.5 \"Lock, bash\" (a failing mkdir after which nothing stands at apply.lock.d has no holder: the instance deletes no marker, its start counts, logs nothing, writes nothing more, starts nothing and exits 0; it is not terminal; T7.3 Q2, ruled at 688174dd); 5.5 \"First action\" (started is created before the lock), the started event (every instance, before the lock); 5.5 \"Lock, bash\" (a failing mkdir with a readable owner whose PID is not alive: stale; a stale folder that still stands after its removal, retried a few times, ends as one that cannot be made; T7.3, ruled at e655772d). A killed instance left its lock folder, and the folder cannot be removed: the resume keeps its launch marker, logs only its started line, and exits 0. What the takeover leaves inside the lock folder is not stated here (the record leaves its exact steps to T7.3)",
+      "why": "5.5 \"Lock, bash\" (a failing mkdir with a readable owner whose PID is not alive: stale, and taken over by the steps: (1) mkdir apply.lock.d; (4) a readable owner that is stale: the instance writes its own owner to owner.<$$>.new, then renames owner to owner.<$$>, mv -f, judged by existence, a rename only one instance wins; the winner reads owner.<$$>, the same pid, os and lstart it judged stale, renames owner.<$$>.new over owner and reads it back as its own: taken; the winner takes the folder over in place and never removes it by its name; a rename of owner that fails waits 1 s and goes back to (1); (6) six turns without the lock end as a lock that cannot be made; T7.3, ruled at dec2865b); 5.5 \"Markers on the lock\" (the instance that takes the lock deletes every launch-<n> and finish-<n>); 5.5 B.5 \"T-done\". A killed instance left its lock folder, and the folder cannot be removed by its name: the takeover goes through renames inside the folder and removes nothing by that name, so the resume takes the lock and runs the apply; the folder goes with updates/applying/ at the end, whose removal names that folder, not the lock's. (Until dec2865b the row ended this state as a lock that cannot be made; its steps no longer need the removal)",
       "twins": ["sh","command"],
       "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true},"updates/applying/apply.lock.d/owner":{"lines":["pid {pid.dead}","os {host.os}","boot {host.boot}","lstart Mon Nov 30 10:00:00 2026"],"eol":"lf"}}},
-      "event": {"start":"rule1","faults":[{"op":"delete","path":"updates/applying/apply.lock.d","note":"a stub of rm and a stub of rmdir, first on PATH: each fails for this folder whenever a call names it, every time, and hands every other call on"}]},
-      "expect": {
-        "state": "lock-not-made",
-        "exit": 0,
-        "log": ["apply-1.1.0 {os} started by=start-file"],
-        "lastResult": [],
-        "started": null,
-        "after": {
-          "paths": {
-            "updates/applying/started": {"empty":true},
-            "updates/applying/journal.txt": {"absent":true},
-            "updates/applying/journal.tmp": {"absent":true},
-            "updates/applying/done": {"absent":true},
-            "updates/unconfirmed.txt": {"absent":true},
-            "updates/applying/launch-1": {"empty":true},
-            "updates/applying/finish-1": {"empty":true}
-          },
-          "unstated": ["updates/applying/apply.lock.d"],
-          "rest": "unchanged"
-        }
-      }
+      "event": {"start":"rule1","faults":[{"op":"delete","path":"updates/applying/apply.lock.d","note":"a stub of rm and a stub of rmdir, first on PATH: each fails for this folder whenever a call names it, every time, and hands every other call on (a call that names a file inside the folder, or updates/applying itself, does not name it)"}]},
+      "sameAs": "j0-resume"
     },
     {
       "id": "lock-bash-two-instances-one-stale-lock",
@@ -846,6 +827,33 @@
       "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true},"updates":{"link":{"kind":"dir","to":"{outside}/updates","holds":"base"}}},"cloud":{"":"folder"}},
       "event": {"start":"rule1"},
       "sameAs": "args-updates-is-a-folder-link"
+    },
+    {
+      "id": "lock-bash-stale-owner-rename-fails-six-turns",
+      "why": "5.5 \"Lock, bash\" (a failing mkdir with a readable owner whose PID is not alive: stale, and taken over by the steps: (1) mkdir apply.lock.d; (4) a readable owner that is stale: the instance writes its own owner to owner.<$$>.new, then renames owner to owner.<$$>, mv -f, judged by existence, a rename only one instance wins; the winner reads owner.<$$>, the same pid, os and lstart it judged stale, renames owner.<$$>.new over owner and reads it back as its own: taken; the winner takes the folder over in place and never removes it by its name; a rename of owner that fails waits 1 s and goes back to (1); (6) six turns without the lock end as a lock that cannot be made; T7.3, ruled at dec2865b); 5.5 \"Lock, bash\" (the end of a lock that cannot be made: the instance deletes no marker, its start counts, logs nothing, writes nothing more, starts nothing and exits 0; it is not terminal; T7.3 Q2, ruled at 688174dd); 5.5 \"First action\" (started is created before the lock), the started event (every instance, before the lock). A killed instance left its lock folder with a stale owner, and the rename of owner fails at every turn: each turn waits 1 s and starts again, and after six turns the instance gives up: it keeps its launch marker, logs only its started line and exits 0; the stale owner is still the folder's owner. What the turns leave beside it (owner.<$$>.new) is not stated here: the row lets a takeover leave its names until the folder goes",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true},"updates/applying/apply.lock.d/owner":{"lines":["pid {pid.dead}","os {host.os}","boot {host.boot}","lstart Mon Nov 30 10:00:00 2026"],"eol":"lf"}}},
+      "event": {"start":"rule1","faults":[{"op":"move","from":"updates/applying/apply.lock.d/owner","to":"updates/applying/apply.lock.d/","note":"a stub of mv first on PATH fails whenever this file is the source, every time, and hands every other call on (the rename's target, owner.<pid> in the same folder, holds the instance's own process number, so the fault names the folder)"}]},
+      "expect": {
+        "state": "lock-not-made",
+        "exit": 0,
+        "log": ["apply-1.1.0 {os} started by=start-file"],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/started": {"empty":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/journal.tmp": {"absent":true},
+            "updates/applying/done": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/applying/launch-1": {"empty":true},
+            "updates/applying/finish-1": {"empty":true},
+            "updates/applying/apply.lock.d/owner": {"unchanged":true}
+          },
+          "rest": "unchanged"
+        }
+      }
     }
   ]
 }
