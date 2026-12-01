@@ -77,6 +77,60 @@
         "twins": ["sh","command"],
         "bashOnly": true,
         "why": "5.5 Arguments (the root is the script's own folder's grandparent: bash $(cd \"$(dirname \"$0\")/../..\" && pwd)) and 5.5 The new app's start (bash, the final step: the folder to remove and what to start reach the fresh shell as its arguments $1 and $2, never as text of its command); a root for sh and command only: it is not in the task's list of characters, and a Windows name cannot hold some of these"
+      },
+      {
+        "id": "percent-a",
+        "name": "50%a kit",
+        "twins": ["cmd","sh","command"],
+        "scenarios": ["j0-app","j3-resume","ioerr-in-other-size-j3","nothing-only-scripts-resume","aborted-mode-unknown","lock-busy-resume","timeout-j1-app","wait-ends-when-released"],
+        "ci": ["j0-app","timeout-j1-app"],
+        "why": "5.5 \"cmd rules\" (no path or file name is expanded with %...% inside a for body: cmd then substitutes %<letter> of any active for variable, a calling label's loop included, in the expanded text; a root holding %a or %f broke the swap and skipped the wait, so a path stands only in a for set and the body uses the for variable; T7.2 review M-1, ruled at 6d4a0a65); 5.5 \"Arguments\" (the root is %~dp0..\\..\\; bash $(cd \"$(dirname \"$0\")/../..\" && pwd)); 5.3 (bash writes a line with printf '\\n%s\\n' \"<line>\": text is an argument, never the format, and no line carries a path); 5.5 \"The new app's start\" (bash, the final step: the folder to remove and what to start reach the fresh shell as its arguments $1 and $2). A root for every twin (the orchestrator, 2026-12-01: a % in a path is a hostile root for bash as well); beside the six scenarios it runs the two with a held exe or a live app, since the cmd fault skipped the wait"
+      },
+      {
+        "id": "percent-b",
+        "name": "100%b",
+        "twins": ["cmd","sh","command"],
+        "scenarios": ["j0-app","j3-resume","ioerr-in-other-size-j3","nothing-only-scripts-resume","aborted-mode-unknown","lock-busy-resume","timeout-j1-app","wait-ends-when-released"],
+        "ci": ["j0-app","timeout-j1-app"],
+        "why": "5.5 \"cmd rules\" (no path or file name is expanded with %...% inside a for body: cmd then substitutes %<letter> of any active for variable, a calling label's loop included, in the expanded text; a root holding %a or %f broke the swap and skipped the wait, so a path stands only in a for set and the body uses the for variable; T7.2 review M-1, ruled at 6d4a0a65); 5.5 \"Arguments\" (the root is %~dp0..\\..\\; bash $(cd \"$(dirname \"$0\")/../..\" && pwd)); 5.3 (bash writes a line with printf '\\n%s\\n' \"<line>\": text is an argument, never the format, and no line carries a path); 5.5 \"The new app's start\" (bash, the final step: the folder to remove and what to start reach the fresh shell as its arguments $1 and $2). A root for every twin (the orchestrator, 2026-12-01: a % in a path is a hostile root for bash as well); beside the six scenarios it runs the two with a held exe or a live app, since the cmd fault skipped the wait"
+      },
+      {
+        "id": "percent-f",
+        "name": "x%f y",
+        "twins": ["cmd","sh","command"],
+        "scenarios": ["j0-app","j3-resume","ioerr-in-other-size-j3","nothing-only-scripts-resume","aborted-mode-unknown","lock-busy-resume","timeout-j1-app","wait-ends-when-released"],
+        "ci": ["j0-app","timeout-j1-app"],
+        "why": "5.5 \"cmd rules\" (no path or file name is expanded with %...% inside a for body: cmd then substitutes %<letter> of any active for variable, a calling label's loop included, in the expanded text; a root holding %a or %f broke the swap and skipped the wait, so a path stands only in a for set and the body uses the for variable; T7.2 review M-1, ruled at 6d4a0a65); 5.5 \"Arguments\" (the root is %~dp0..\\..\\; bash $(cd \"$(dirname \"$0\")/../..\" && pwd)); 5.3 (bash writes a line with printf '\\n%s\\n' \"<line>\": text is an argument, never the format, and no line carries a path); 5.5 \"The new app's start\" (bash, the final step: the folder to remove and what to start reach the fresh shell as its arguments $1 and $2). A root for every twin (the orchestrator, 2026-12-01: a % in a path is a hostile root for bash as well); beside the six scenarios it runs the two with a held exe or a live app, since the cmd fault skipped the wait"
+      },
+      {
+        "id": "percent-tilde-nxf",
+        "name": "n%~nxf t",
+        "twins": ["cmd","sh","command"],
+        "scenarios": ["j0-app","j3-resume","ioerr-in-other-size-j3","nothing-only-scripts-resume","aborted-mode-unknown","lock-busy-resume","timeout-j1-app","wait-ends-when-released"],
+        "ci": ["j0-app","timeout-j1-app"],
+        "why": "5.5 \"cmd rules\" (no path or file name is expanded with %...% inside a for body: cmd then substitutes %<letter> of any active for variable, a calling label's loop included, in the expanded text; a root holding %a or %f broke the swap and skipped the wait, so a path stands only in a for set and the body uses the for variable; T7.2 review M-1, ruled at 6d4a0a65); 5.5 \"Arguments\" (the root is %~dp0..\\..\\; bash $(cd \"$(dirname \"$0\")/../..\" && pwd)); 5.3 (bash writes a line with printf '\\n%s\\n' \"<line>\": text is an argument, never the format, and no line carries a path); 5.5 \"The new app's start\" (bash, the final step: the folder to remove and what to start reach the fresh shell as its arguments $1 and $2). A root for every twin (the orchestrator, 2026-12-01: a % in a path is a hostile root for bash as well); beside the six scenarios it runs the two with a held exe or a live app, since the cmd fault skipped the wait"
+      },
+      {
+        "id": "percent-m",
+        "name": "p%m q",
+        "twins": ["cmd","sh","command"],
+        "scenarios": ["j0-app","j3-resume","ioerr-in-other-size-j3","nothing-only-scripts-resume","aborted-mode-unknown","lock-busy-resume","timeout-j1-app","wait-ends-when-released"],
+        "ci": ["j0-app","timeout-j1-app"],
+        "why": "5.5 \"cmd rules\" (no path or file name is expanded with %...% inside a for body: cmd then substitutes %<letter> of any active for variable, a calling label's loop included, in the expanded text; a root holding %a or %f broke the swap and skipped the wait, so a path stands only in a for set and the body uses the for variable; T7.2 review M-1, ruled at 6d4a0a65); 5.5 \"Arguments\" (the root is %~dp0..\\..\\; bash $(cd \"$(dirname \"$0\")/../..\" && pwd)); 5.3 (bash writes a line with printf '\\n%s\\n' \"<line>\": text is an argument, never the format, and no line carries a path); 5.5 \"The new app's start\" (bash, the final step: the folder to remove and what to start reach the fresh shell as its arguments $1 and $2). A root for every twin (the orchestrator, 2026-12-01: a % in a path is a hostile root for bash as well); beside the six scenarios it runs the two with a held exe or a live app, since the cmd fault skipped the wait"
+      },
+      {
+        "id": "subst-drive-root",
+        "kind": "subst",
+        "twins": ["cmd"],
+        "why": "5.5 \"The new app's start\" (cmd, the final line: cd /d \"<root>\\\" keeps the backslash, so a Kit at a drive root changes to the root, not to the drive's current folder; T7.2 D1, its review m-5, ruled at 6d4a0a65), \"Arguments\" (root = %~dp0..\\..\\). The drive root is the root of a drive letter, so {root} of drive.json startedEnv is the letter and its colon: HILBERTRAUM_DRIVE_ROOT is <letter>:\\ and HILBERTRAUM_MANIFESTS_DIR <letter>:\\model-manifests. kind subst: a free drive letter the harness picks, maps onto a scratch folder with subst and removes afterwards; no privilege is needed, so CI runs it too"
+      },
+      {
+        "id": "volume-root",
+        "kind": "volume-root",
+        "twins": ["cmd"],
+        "box": true,
+        "needs": ["volume"],
+        "why": "5.5 \"The new app's start\" (cmd, the final line: cd /d \"<root>\\\" keeps the backslash, so a Kit at a drive root changes to the root, not to the drive's current folder; T7.2 D1, its review m-5, ruled at 6d4a0a65), \"Arguments\" (root = %~dp0..\\..\\). The drive root is the root of a drive letter, so {root} of drive.json startedEnv is the letter and its colon: HILBERTRAUM_DRIVE_ROOT is <letter>:\\ and HILBERTRAUM_MANIFESTS_DIR <letter>:\\model-manifests. kind volume-root: the root folder of a real volume, as a Kit at E:\\ is. The root's only list leaves aside what the volume root held before the drive was planted (System Volume Information, $RECYCLE.BIN). Box only, and pending until such a volume exists: a disk image the owner mounts at an admin prompt, given to the run whole (needs volume)"
       }
     ]
   }

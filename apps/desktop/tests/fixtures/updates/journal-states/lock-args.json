@@ -555,6 +555,288 @@
       "before": {"base":"j1","set":{"updates/applying/finish-1":null,"updates/applying/launch-1":{"empty":true},"updates/applying/apply.lock":{"empty":true}}},
       "event": {"start":"rule1"},
       "sameAs": "j0-resume"
+    },
+    {
+      "id": "args-updates-is-a-folder-link",
+      "why": "5.5 \"Arguments\" (from a folder that is not <root>/updates/applying with <root>/config/drive.json present it exits 0 having written nothing; cmd compares the two folder names case-blind, if /i, as the frozen side finds the folder under any case, T7.2 review m-1; a link or junction at updates or updates/applying is not that folder, the owner's links rule in \"Move order, per system\"; ruled at 6d4a0a65). <root>/updates is a link (cmd: a junction) to a folder outside the drive that holds everything the hand-off left; rule 1 starts the script through it: nothing is written, on the drive or in that folder, and the marker rule 1 made stays",
+      "twins": ["cmd","sh","command"],
+      "needs": ["dir-link"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true},"updates":{"link":{"kind":"dir","to":"{outside}/updates","holds":"base"}}}},
+      "event": {"start":"rule1"},
+      "expect": {
+        "state": "refused-to-run",
+        "exit": 0,
+        "log": [],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates": {"link":true},
+            "updates/applying/started": {"absent":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/launch-1": {"empty":true}
+          },
+          "outside": "unchanged",
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "args-applying-is-a-folder-link",
+      "why": "5.5 \"Arguments\" (from a folder that is not <root>/updates/applying with <root>/config/drive.json present it exits 0 having written nothing; cmd compares the two folder names case-blind, if /i, as the frozen side finds the folder under any case, T7.2 review m-1; a link or junction at updates or updates/applying is not that folder, the owner's links rule in \"Move order, per system\"; ruled at 6d4a0a65). <root>/updates/applying is a link (cmd: a junction) to a folder outside the drive that holds handoff.txt and the scripts; the script is started as the hand-off starts it: nothing is written, on the drive or in that folder",
+      "twins": ["cmd","sh","command"],
+      "needs": ["dir-link"],
+      "before": {"base":"j0","set":{"updates/applying":{"link":{"kind":"dir","to":"{outside}/applying","holds":"base"}}}},
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "refused-to-run",
+        "exit": 0,
+        "log": [],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying": {"link":true},
+            "updates/applying/started": {"absent":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/finish-1": {"empty":true}
+          },
+          "outside": "unchanged",
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "args-folder-names-case-variant-app",
+      "why": "5.5 \"Arguments\" (from a folder that is not <root>/updates/applying with <root>/config/drive.json present it exits 0 having written nothing; cmd compares the two folder names case-blind, if /i, as the frozen side finds the folder under any case, T7.2 review m-1; a link or junction at updates or updates/applying is not that folder, the owner's links rule in \"Move order, per system\"; ruled at 6d4a0a65); 5.4 \"`cwd` (both systems)\" (path.join(<root>, 'updates', 'applying')). The two folders are spelled Updates and Applying on the drive, and the hand-off's working folder is spelled updates\\applying: it is that folder, and the update runs",
+      "twins": ["cmd"],
+      "before": {"base":"j0","spell":{"updates":"Updates","updates/applying":"Applying"}},
+      "event": {"start":"handoff"},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "args-folder-names-case-variant-resume",
+      "why": "5.5 \"Arguments\" (from a folder that is not <root>/updates/applying with <root>/config/drive.json present it exits 0 having written nothing; cmd compares the two folder names case-blind, if /i, as the frozen side finds the folder under any case, T7.2 review m-1; a link or junction at updates or updates/applying is not that folder, the owner's links rule in \"Move order, per system\"; ruled at 6d4a0a65); 5.6 \"Rule 1, `Start HilbertRaum.cmd`\" (start \"\" /min /d \"%~dp0updates\\applying\" ... .\\apply.cmd resume). The same drive, started as rule 1 starts it",
+      "twins": ["cmd"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true}},"spell":{"updates":"Updates","updates/applying":"Applying"}},
+      "event": {"start":"rule1"},
+      "sameAs": "j0-resume"
+    },
+    {
+      "id": "preamble-path-bash-never-runs-when-bin-bash-exists",
+      "why": "5.5 \"`apply.sh`: preamble, options, signals, `PATH`\" ((3) not under bash, tested by what the environment cannot fake: a subshell's eval of an array assignment fails; an inherited $BASH_VERSION let dash go on and stop at a syntax error, T7.3 review m-6, ruled at 6d4a0a65: exec the first of /bin/bash, /usr/bin/bash and the bash that command -v finds through PATH when that is an absolute path). apply.sh is started by a /bin/sh that is not bash on a host that has /bin/bash, and a recording program named bash lies in a folder outside the drive, first on PATH: /bin/bash is the first of the three, so the recording program never runs, and the run is the same as under bash",
+      "twins": ["sh"],
+      "needs": ["sh-is-not-bash"],
+      "before": {"base":"j0","outside":{"bin/bash":{"stand":"path-trap"}}},
+      "event": {"start":"handoff","shell":"/bin/sh","env":{"PATH":"{outside}/bin:{host.path}"},"note":"the planted program records that it ran; it may not run"},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "preamble-inherited-bash-version-under-sh",
+      "why": "5.5 \"`apply.sh`: preamble, options, signals, `PATH`\" ((3) not under bash, tested by what the environment cannot fake: a subshell's eval of an array assignment fails; an inherited $BASH_VERSION let dash go on and stop at a syntax error, T7.3 review m-6, ruled at 6d4a0a65: exec the first of /bin/bash, /usr/bin/bash and the bash that command -v finds through PATH when that is an absolute path). apply.sh is started by a /bin/sh that is not bash, with BASH_VERSION in its environment: the preamble still finds that it is not under bash and re-execs /bin/bash",
+      "twins": ["sh"],
+      "needs": ["sh-is-not-bash"],
+      "before": {"base":"j0"},
+      "event": {"start":"handoff","shell":"/bin/sh","env":{"BASH_VERSION":"5.2.21(1)-release"}},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "lock-bash-folder-cannot-be-made",
+      "why": "5.5 \"Lock, bash\" (a failing mkdir after which nothing stands at apply.lock.d has no holder: the instance deletes no marker, its start counts, logs nothing, writes nothing more, starts nothing and exits 0; it is not terminal; T7.3 Q2, ruled at 688174dd); 5.5 \"First action\" (started is created before the lock), the started event (every instance, before the lock). The lock folder cannot be made and nothing stands at its name: the resume keeps its launch marker, logs only its started line, and exits 0",
+      "twins": ["sh","command"],
+      "before": {"base":"j1","set":{"updates/applying/launch-1":{"empty":true}}},
+      "event": {"start":"rule1","faults":[{"op":"create","in":"updates/applying","note":"a stub of mkdir first on PATH fails for apply.lock.d and hands every other call on (or an access rule on updates/applying/ that denies new entries, inside the scratch root: the drive before holds started, so nothing else needs one)"}]},
+      "expect": {
+        "state": "lock-not-made",
+        "exit": 0,
+        "log": ["apply-1.1.0 {os} started by=start-file"],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/started": {"empty":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/journal.tmp": {"absent":true},
+            "updates/applying/done": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/applying/launch-1": {"empty":true},
+            "updates/applying/finish-1": {"empty":true},
+            "updates/applying/apply.lock.d": {"absent":true}
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "lock-bash-folder-cannot-be-made-app",
+      "why": "5.5 \"Lock, bash\" (a failing mkdir after which nothing stands at apply.lock.d has no holder: the instance deletes no marker, its start counts, logs nothing, writes nothing more, starts nothing and exits 0; it is not terminal; T7.3 Q2, ruled at 688174dd); 5.5 \"First action\" (started is created before the lock), the started event (every instance, before the lock). The same for an instance the hand-off started: its finish marker stays",
+      "twins": ["sh","command"],
+      "before": {"base":"j1"},
+      "event": {"start":"handoff","faults":[{"op":"create","in":"updates/applying","note":"a stub of mkdir first on PATH fails for apply.lock.d and hands every other call on (or an access rule on updates/applying/ that denies new entries, inside the scratch root: the drive before holds started, so nothing else needs one)"}]},
+      "expect": {
+        "state": "lock-not-made",
+        "exit": 0,
+        "log": ["apply-1.1.0 {os} started by=app"],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/started": {"empty":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/journal.tmp": {"absent":true},
+            "updates/applying/done": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/applying/finish-1": {"empty":true},
+            "updates/applying/apply.lock.d": {"absent":true}
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "lock-bash-stale-folder-cannot-be-removed",
+      "why": "5.5 \"Lock, bash\" (a failing mkdir after which nothing stands at apply.lock.d has no holder: the instance deletes no marker, its start counts, logs nothing, writes nothing more, starts nothing and exits 0; it is not terminal; T7.3 Q2, ruled at 688174dd); 5.5 \"First action\" (started is created before the lock), the started event (every instance, before the lock); 5.5 \"Lock, bash\" (a failing mkdir with a readable owner whose PID is not alive: stale; a stale folder that still stands after its removal, retried a few times, ends as one that cannot be made; T7.3, ruled at e655772d). A killed instance left its lock folder, and the folder cannot be removed: the resume keeps its launch marker, logs only its started line, and exits 0. What the takeover leaves inside the lock folder is not stated here (the record leaves its exact steps to T7.3)",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true},"updates/applying/apply.lock.d/owner":{"lines":["pid {pid.dead}","os {host.os}","boot {host.boot}","lstart Mon Nov 30 10:00:00 2026"],"eol":"lf"}}},
+      "event": {"start":"rule1","faults":[{"op":"delete","path":"updates/applying/apply.lock.d","note":"a stub of rm and a stub of rmdir, first on PATH: each fails for this folder whenever a call names it, every time, and hands every other call on"}]},
+      "expect": {
+        "state": "lock-not-made",
+        "exit": 0,
+        "log": ["apply-1.1.0 {os} started by=start-file"],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/started": {"empty":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/journal.tmp": {"absent":true},
+            "updates/applying/done": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/applying/launch-1": {"empty":true},
+            "updates/applying/finish-1": {"empty":true}
+          },
+          "unstated": ["updates/applying/apply.lock.d"],
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "lock-bash-two-instances-one-stale-lock",
+      "why": "5.5 \"Lock, bash\" (the takeover of a stale lock is exclusive: it goes through an atomic rename that only one instance can win, never through removing the folder by its name; a failed rename waits 1 s and looks again, and a fresh owner caught is read as held; T7.3 review M-3, two instances that judged the same stale lock both took it, 1 in 120 pairs; ruled at 6d4a0a65); 5.5 \"Markers on the lock\" (an instance that finds a live holder deletes the highest-numbered launch-<n>, or none, logs lock-busy, writes nothing else and starts nothing). Two rule-1 resumes start at the same moment on a folder whose lock a killed instance left: exactly one of them runs the apply, once (one applied line, one start, every move once); the other logs its started line and at most a lock-busy line",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true},"updates/applying/launch-2":{"empty":true},"updates/applying/apply.lock.d/owner":{"lines":["pid {pid.dead}","os {host.os}","boot {host.boot}","lstart Mon Nov 30 10:00:00 2026"],"eol":"lf"}}},
+      "event": {"start":"rule1","instances":2,"sync":{"op":"create","path":"updates/applying/apply.lock.d","note":"a stub of mkdir first on PATH holds each instance's first mkdir of this folder until both instances have asked, then hands both on: both then judge the stale lock and run their takeovers together (the record runs every program as command <name> through PATH)"}},
+      "expect": {
+        "state": "T-done",
+        "log": {
+          "instances": {
+            "one": [
+              "apply-1.1.0 {os} started by=start-file",
+              "apply-1.1.0 {os} waited {wait0}",
+              "apply-1.1.0 {os} journal mode=forward to=1.1.0",
+              "apply-1.1.0 {os} moved os=win32 dir=out version=1.0.0",
+              "apply-1.1.0 {os} moved os=win32 dir=in version=1.1.0",
+              "apply-1.1.0 {os} moved os=darwin dir=out version=1.0.0",
+              "apply-1.1.0 {os} moved os=darwin dir=in version=1.1.0",
+              "apply-1.1.0 {os} moved os=linux dir=out version=1.0.0",
+              "apply-1.1.0 {os} moved os=linux dir=in version=1.1.0",
+              "apply-1.1.0 {os} launchers replaced=4 deferred=0 unsaved=0",
+              "apply-1.1.0 {os} result code=applied",
+              "apply-1.1.0 {os} start os={os} version=1.1.0"
+            ],
+            "other": {
+              "anyOf": [
+                ["apply-1.1.0 {os} started by=start-file","apply-1.1.0 {os} lock-busy marker=launch-2"],
+                ["apply-1.1.0 {os} started by=start-file","apply-1.1.0 {os} lock-busy marker=launch-1"],
+                ["apply-1.1.0 {os} started by=start-file","apply-1.1.0 {os} lock-busy marker=none"],
+                ["apply-1.1.0 {os} started by=start-file"]
+              ]
+            }
+          }
+        },
+        "lastResult": ["applied 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.1.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.1.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "HilbertRaum-1.0.0-portable.exe": {"absent":true},
+            "HilbertRaum-1.0.0-mac-arm64.app.zip": {"absent":true},
+            "HilbertRaum-1.0.0.AppImage": {"absent":true},
+            "HilbertRaum-1.1.0-portable.exe": {"is":"app-win32-1.1.0"},
+            "HilbertRaum-1.1.0-mac-arm64.app.zip": {"is":"app-darwin-1.1.0"},
+            "HilbertRaum-1.1.0.AppImage": {"is":"app-linux-1.1.0","x":true},
+            "updates/previous/HilbertRaum-1.0.0-portable.exe": {"is":"app-win32-1.0.0"},
+            "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": {"is":"app-darwin-1.0.0"},
+            "updates/previous/HilbertRaum-1.0.0.AppImage": {"is":"app-linux-1.0.0"},
+            "Start HilbertRaum.cmd": {"is":"new-start-cmd"},
+            "Start HilbertRaum.command": {"is":"new-start-command","x":true},
+            "start-hilbertraum.sh": {"is":"new-start-sh","x":true},
+            "READ ME FIRST.txt": {"is":"new-readme"},
+            "updates/previous/Start HilbertRaum.cmd": {"is":"old-start-cmd"},
+            "updates/previous/Start HilbertRaum.command": {"is":"old-start-command"},
+            "updates/previous/start-hilbertraum.sh": {"is":"old-start-sh"},
+            "updates/previous/READ ME FIRST.txt": {"is":"old-readme"},
+            "updates/applied/1.1.0.json": {
+              "lines": [
+                "{\"format\":1,\"version\":\"1.1.0\",\"from\":{\"win32\":\"1.0.0\",\"darwin\":\"1.0.0\",\"linux\":\"1.0.0\"}}"
+              ],
+              "eol": "own"
+            },
+            "updates/applied/1.1.0.dsse.json": {"is":"envelope-1.1.0"},
+            "updates/unconfirmed.txt": {"lines":["1.1.0 <token>"],"eol":"own"},
+            "updates/staging/1.1.0": {"absent":true},
+            "updates/staging": {"dir":true},
+            "updates/applying": {"absent":true},
+            "updates/unconfirmed.tmp": {"absent":true}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.1.0-portable.exe",
+              "HilbertRaum-1.1.0-mac-arm64.app.zip",
+              "HilbertRaum-1.1.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ],
+            "updates/previous": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh"
+            ],
+            "updates/applied": ["1.1.0.dsse.json","1.1.0.json"],
+            "updates": ["applied","last-result.txt","previous","staging","unconfirmed.txt","update.log"]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "lock-bash-live-owner-lstart-blanks",
+      "why": "5.5 \"Lock, bash\" (live when the PID is alive and ps -p <pid> -o lstart= equals lstart, both compared with their leading and trailing blanks removed and each run of blanks read as one, since ps pads the day of the month; T7.3, ruled at 688174dd); 5.5 \"Markers on the lock\". The owner names a live process, and its lstart line is that process's start time with every run of blanks doubled and a blank added at each end: it is the same start time, so the lock is held",
+      "twins": ["sh","command"],
+      "before": {"base":"j1","set":{"updates/applying/finish-1":null,"updates/applying/launch-1":{"empty":true},"updates/applying/apply.lock.d/owner":{"lines":["pid {live.pid}","os {host.os}","boot {host.boot}","lstart {live.lstart.wide}"],"eol":"lf"}}},
+      "event": {"start":"rule1","bash":{"live":{"note":"{live.pid} and {live.lstart} are a live process of the harness, as LC_ALL=C TZ=UTC ps -p <pid> -o lstart= prints it"}}},
+      "sameAs": "lock-bash-live-owner"
+    },
+    {
+      "id": "args-folder-names-case-variant-cwd-upper",
+      "why": "5.5 \"Arguments\" (from a folder that is not <root>/updates/applying it exits 0 having written nothing; cmd compares the two folder names case-blind, if /i, as the frozen side finds the folder under any case; T7.2 review m-1, ruled at 6d4a0a65). The two folders are spelled Updates and Applying on the drive, and the script is started with its working folder spelled UPDATES\\APPLYING, which is neither the drive's spelling nor the lower-case one: it is that folder, and the update runs",
+      "twins": ["cmd"],
+      "before": {"base":"j0","spell":{"updates":"Updates","updates/applying":"Applying"}},
+      "event": {"start":"args","argv":["{pid}"],"cwd":"UPDATES/APPLYING"},
+      "sameAs": "j0-app"
     }
   ]
 }

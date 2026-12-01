@@ -1398,6 +1398,528 @@
         },
         "after": {"paths":{"updates/applying":{"absent":true}},"rest":"unchanged"}
       }
+    },
+    {
+      "id": "ioerr-journal-folder-at-journal-tmp",
+      "why": "5.5 B.5 \"J1 acknowledged\" (a journal.txt that cannot be written, through journal.tmp and a rename, judged by existence as J5's records are, is T-io-error with nothing moved, io-error step=journal; T7.3 Q4, ruled at 688174dd), \"T-io-error\"; 5.5 the io-error event (step=journal carries no os field), the journal event (written when journal.txt is renamed into place: not here); 5.8 io-error; 5.5 \"Move order, per system\" (a folder at a file's name is never deleted or moved into: a folder standing at a name the apply deletes as a file, or at a move's target, makes that step fail as a write or move that cannot be made; cmd if exist \"<name>\\\", bash [ -d ]; T7.2 review m-7, T7.3 review m-1, ruled at 6d4a0a65). A folder stands at updates/applying/journal.tmp: the journal cannot be written, nothing moves, and the folder goes only with the pending folder at the end",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/journal.tmp/keep.txt":{"text":"not a journal\n"}}},
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-io-error",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} io-error step=journal",
+          "apply-1.1.0 {os} result code=io-error",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["io-error 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "updates/applying": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/unconfirmed.tmp": {"absent":true},
+            "updates/previous": {"absent":true}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ioerr-journal-stale-tmp-cannot-be-deleted",
+      "why": "5.5 B.5 \"J1 acknowledged\" (a journal.txt that cannot be written, through journal.tmp and a rename, judged by existence as J5's records are, is T-io-error with nothing moved, io-error step=journal; T7.3 Q4, ruled at 688174dd), \"T-io-error\"; 5.5 the io-error event (step=journal carries no os field), the journal event (written when journal.txt is renamed into place: not here); 5.8 io-error; 5.5 \"J5's records\" (a <name>.tmp an earlier run left is deleted first, and one that still exists after that delete makes the record not-written; T7.3, ruled at e655772d), \"Move order, per system\" (every file the apply writes is first deleted by name and written only when nothing stands at the name afterwards). A killed run left journal.tmp, and it cannot be deleted: the journal is not written through it, and nothing moves",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/journal.tmp":{"text":"journal 1"}}},
+      "event": {"start":"handoff","faults":[{"op":"delete","path":"updates/applying/journal.tmp","note":"a stub of rm first on PATH fails for this file whenever a call names it, removes the call's other names, and hands every call that does not name it on (the final step's removal of the whole folder names the folder, not the file, so it is handed on)"}]},
+      "expect": {
+        "state": "T-io-error",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} io-error step=journal",
+          "apply-1.1.0 {os} result code=io-error",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["io-error 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "updates/applying": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/unconfirmed.tmp": {"absent":true},
+            "updates/previous": {"absent":true}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ioerr-journal-stale-tmp-cannot-be-deleted-cmd",
+      "why": "5.5 B.5 \"J1 acknowledged\" (a journal.txt that cannot be written, through journal.tmp and a rename, judged by existence as J5's records are, is T-io-error with nothing moved, io-error step=journal; T7.3 Q4, ruled at 688174dd), \"T-io-error\"; 5.5 the io-error event (step=journal carries no os field), the journal event (written when journal.txt is renamed into place: not here); 5.8 io-error; 5.5 \"J5's records\" (a <name>.tmp an earlier run left is deleted first, and one that still exists after that delete makes the record not-written; T7.3, ruled at e655772d), \"Move order, per system\" (every file the apply writes is first deleted by name and written only when nothing stands at the name afterwards). The cmd twin of ioerr-journal-stale-tmp-cannot-be-deleted: the hold that fails the delete also keeps the file through the final rmdir, so this case states nothing about what is left of updates/applying/",
+      "twins": ["cmd"],
+      "before": {"base":"j0","set":{"updates/applying/journal.tmp":{"text":"journal 1"}}},
+      "event": {"start":"handoff","faults":[{"op":"delete","path":"updates/applying/journal.tmp","note":"the named file is held open with read and write sharing and no delete sharing for the whole run, so its delete fails; a write into it would succeed, which the record forbids (written only when nothing stands at the name)"}]},
+      "expect": {
+        "state": "T-io-error",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} io-error step=journal",
+          "apply-1.1.0 {os} result code=io-error",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["io-error 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/unconfirmed.tmp": {"absent":true},
+            "updates/previous": {"absent":true}
+          },
+          "unstated": ["updates/applying"],
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ioerr-unconfirmed-folder-at-the-name",
+      "why": "5.5 B.5 \"J2 journal open\" (write unconfirmed.txt through unconfirmed.tmp, read it back; failure: T-io-error with nothing moved), \"T-io-error\" (unconfirmed.txt removed when it names to); 5.5 \"Move order, per system\" (a folder at a file's name is never deleted or moved into: a folder standing at a name the apply deletes as a file, or at a move's target, makes that step fail as a write or move that cannot be made; cmd if exist \"<name>\\\", bash [ -d ]; T7.2 review m-7, T7.3 review m-1, ruled at 6d4a0a65); 5.5 the io-error event (step=unconfirmed). A folder stands at updates/unconfirmed.txt, the target of the temp file's move: the move cannot be made, nothing moves, and the folder and what it holds stay",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/unconfirmed.txt/keep.txt":{"text":"kept\n"}}},
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-io-error",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} journal mode=forward to=1.1.0",
+          "apply-1.1.0 {os} io-error step=unconfirmed",
+          "apply-1.1.0 {os} result code=io-error",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["io-error 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "updates/applying": {"absent":true},
+            "updates/unconfirmed.txt": {"dir":true},
+            "updates/unconfirmed.txt/keep.txt": {"unchanged":true}
+          },
+          "unstated": ["updates/unconfirmed.tmp"],
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ],
+            "updates/unconfirmed.txt": ["keep.txt"]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "back-io-error-folder-at-out-move-target",
+      "why": "5.5 \"Move order, per system\" (a folder at a file's name is never deleted or moved into: a folder standing at a name the apply deletes as a file, or at a move's target, makes that step fail as a write or move that cannot be made; cmd if exist \"<name>\\\", bash [ -d ]; T7.2 review m-7, T7.3 review m-1, ruled at 6d4a0a65); 5.5 \"Move order, per system\" ((b) out: move every root artifact of the system whose version is not to into previous/; (a) is forward only), \"Wait, Windows\" (the first move of a root artifact: still failing, T-io-error with nothing moved); 5.5 B.5 \"J3 swapping\" (a move that fails for good), \"T-io-error\" (unconfirmed.txt removed when it names to: here it names 1.1.0 and stays); 5.5 the io-error event (step=out os=<os>). A reverse apply whose first out-move finds a folder at its target name in updates/previous/: the move cannot be made, nothing has moved, and the folder and what it holds stay",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"back0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 1","os {host.os}","boot {host.boot}","mode back","to 1.0.0"],"eol":"lf"},"updates/previous/HilbertRaum-1.1.0-portable.exe/keep.txt":{"text":"kept\n"}}},
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-io-error",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} journal mode=back to=1.0.0",
+          "apply-1.1.0 {os} io-error step=out os=win32",
+          "apply-1.1.0 {os} result code=io-error",
+          "apply-1.1.0 {os} start os={os} version=1.1.0"
+        ],
+        "lastResult": ["io-error 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.1.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.1.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "HilbertRaum-1.1.0-portable.exe": {"is":"app-win32-1.1.0"},
+            "updates/previous/HilbertRaum-1.1.0-portable.exe": {"dir":true},
+            "updates/previous/HilbertRaum-1.1.0-portable.exe/keep.txt": {"unchanged":true},
+            "updates/previous/HilbertRaum-1.0.0-portable.exe": {"is":"app-win32-1.0.0"},
+            "updates/unconfirmed.txt": {"unchanged":true},
+            "updates/launch-count.txt": {"unchanged":true},
+            "updates/confirmed/1.1.0_win32": {"unchanged":true},
+            "updates/applying": {"absent":true}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.1.0-portable.exe",
+              "HilbertRaum-1.1.0-mac-arm64.app.zip",
+              "HilbertRaum-1.1.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ],
+            "updates/previous/HilbertRaum-1.1.0-portable.exe": ["keep.txt"]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "back-io-error-to-not-in-previous",
+      "why": "5.5 \"Move order, per system\" ((b) out, then (c) in: back and fallback from updates/previous/; a missing source fails at once), \"A staged member's size\" (J1's check is a forward apply's: a back has none); 5.5 B.5 \"J3 swapping\" (a move that fails for good), \"T-io-error\" (the rollback exactly: (2) only when the root holds no artifact of the system, every artifact of it in previous/ that carries the system's from-<os> moves back in; unconfirmed.txt removed when it names to); 5.5 the io-error event (step=in os=<os>). mode back with to 0.9.0, which updates/previous/ does not hold: win32's 1.1.0 moves out, its move in has no source, and the rollback moves 1.1.0 back; the 1.0.0 artifacts in previous/ are not from-<os> and stay",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"back0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 1","os {host.os}","boot {host.boot}","mode back","to 0.9.0"],"eol":"lf"}}},
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-io-error",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} journal mode=back to=0.9.0",
+          "apply-1.1.0 {os} moved os=win32 dir=out version=1.1.0",
+          "apply-1.1.0 {os} io-error step=in os=win32",
+          "apply-1.1.0 {os} moved os=win32 dir=in version=1.1.0",
+          "apply-1.1.0 {os} result code=io-error",
+          "apply-1.1.0 {os} start os={os} version=1.1.0"
+        ],
+        "lastResult": ["io-error 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.1.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.1.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "HilbertRaum-1.1.0-portable.exe": {"is":"app-win32-1.1.0"},
+            "updates/previous/HilbertRaum-1.1.0-portable.exe": {"absent":true},
+            "updates/previous/HilbertRaum-1.0.0-portable.exe": {"is":"app-win32-1.0.0"},
+            "updates/unconfirmed.txt": {"unchanged":true},
+            "updates/launch-count.txt": {"unchanged":true},
+            "updates/confirmed/1.1.0_win32": {"unchanged":true},
+            "updates/applying": {"absent":true}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.1.0-portable.exe",
+              "HilbertRaum-1.1.0-mac-arm64.app.zip",
+              "HilbertRaum-1.1.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ],
+            "updates/previous": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh"
+            ]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "aborted-mode-unknown-with-usable-to",
+      "why": "5.5 \"Reading `handoff.txt`\" (in J1 a mode of any other value ends as T-aborted, aborted reason=mode: the apply cannot tell its direction, so it moves nothing and writes no last-result.txt line); 5.5 B.5 \"J1 acknowledged\" (a mode the apply does not know), \"T-aborted\"; 5.5 the aborted event. mode sideways with a usable to 1.0.0, which updates/previous/ holds: the to line gives no direction, and nothing moves",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"back0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}","mode sideways","to 1.0.0"],"eol":"lf"}}},
+      "event": {"start":"handoff"},
+      "sameAs": "aborted-back-without-to"
+    },
+    {
+      "id": "nothing-root-artifact-name-holds-percent-f",
+      "why": "5.5 \"The new app's start\" (the one root artifact of this system that the start file's root glob finds is started; cmd: <artifact> expanded from the apply's own variables when the final line is parsed), \"cmd rules\" (no path or file name is expanded with %...% inside a for body; T7.2 review M-1, ruled at 6d4a0a65); 5.3 \"`journal.txt`\" (unknown for a name whose version part is not usable: 1 to 64 characters of [0-9A-Za-z.+-]); 5.5 the start event (version=unknown); 4.4 (the star matches any characters). The root's one artifact of this system has the version part 1.0%f.0: it is an artifact, no version, and it is what a T-nothing end starts",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"kit","set":{"updates/applying/apply.cmd":{"script":"apply.cmd"},"updates/applying/apply.sh":{"script":"apply.sh"},"updates/applying/launch-1":{"empty":true},"{artifact:1.0.0}":null,"{artifact:1.0%f.0}":{"stand":"app-own-odd"}}},
+      "event": {"start":"rule1"},
+      "expect": {
+        "state": "T-nothing",
+        "log": [
+          "apply {os} started by=start-file",
+          "apply {os} waited {wait0}",
+          "apply {os} result code=nothing-to-resume",
+          "apply {os} start os={os} version=unknown"
+        ],
+        "lastResult": [],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0%f.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0%f.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {"paths":{"updates/applying":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "ioerr-journal-written-empty",
+      "why": "5.5 B.5 \"J1 acknowledged\" (a journal.txt that cannot be written is T-io-error with nothing moved, io-error step=journal; the written journal is read back through the scripts' own reader before the first move and must give its seven keys, else the same end: a full drive makes the name and refuses the data; the journal counts as written, with its journal line logged, only once that read-back gives the seven keys; T7.3 review m-2, T7.2 review m-8, ruled at 6d4a0a65, and T7.0c STOP-3, ruled at 73bf3cba), \"T-io-error\"; 5.5 the journal event (journal.txt renamed into place and read back: logged only once the read-back gives its seven keys), the io-error event (step=journal carries no os field); 5.8 io-error. The write of journal.tmp makes the name and stores no byte: the journal reads back without its keys, no journal line is logged, nothing moves, and the root's version starts",
+      "twins": ["cmd","sh","command"],
+      "needs": ["write-refusal"],
+      "before": {"base":"j0"},
+      "event": {"start":"handoff","faults":[{"op":"write","path":"updates/applying/journal.tmp","stores":"nothing","note":"the write makes the name and stores no data, and nothing else fails. No stub can stand in for a shell's own redirection: the row needs a means that refuses exactly this one write while every later write lands, the io-error line into a new last-result.txt among them (schema-additions.md, needs write-refusal); box only, and pending until T7.10b has such a means"}]},
+      "expect": {
+        "state": "T-io-error",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} io-error step=journal",
+          "apply-1.1.0 {os} result code=io-error",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["io-error 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "updates/applying": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/unconfirmed.tmp": {"absent":true},
+            "updates/previous": {"absent":true}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ioerr-out-folder-at-out-move-target",
+      "why": "5.5 \"Move order, per system\" ((a) forward only: delete from previous/ every artifact of that system; a folder in previous/ at an artifact's name is no artifact, each system's start-file rule lists files only: (a) leaves it; at the out-move's target it makes that move fail, the folder rule: io-error step=out; at any other name it stays; T7.0c STOP-4, ruled at 73bf3cba; a folder at a file's name is never deleted or moved into); 5.5 B.5 \"J3 swapping\" (a move that fails for good), \"T-io-error\" (unconfirmed.txt removed when it names to); 5.5 the io-error event (step=out os=<os>, never step=prune here). A forward apply on a drive where updates/previous/HilbertRaum-1.0.0-portable.exe, the name win32's out-move would give, is a folder: the prune leaves it, the first out-move cannot be made, nothing has moved, and the folder and what it holds stay",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 1","os {host.os}","boot {host.boot}"],"eol":"lf"},"updates/previous/HilbertRaum-1.0.0-portable.exe/keep.txt":{"text":"kept\n"}}},
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-io-error",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} journal mode=forward to=1.1.0",
+          "apply-1.1.0 {os} io-error step=out os=win32",
+          "apply-1.1.0 {os} result code=io-error",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["io-error 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "HilbertRaum-1.0.0-portable.exe": {"is":"app-win32-1.0.0"},
+            "updates/previous/HilbertRaum-1.0.0-portable.exe": {"dir":true},
+            "updates/previous/HilbertRaum-1.0.0-portable.exe/keep.txt": {"unchanged":true},
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/unconfirmed.tmp": {"absent":true},
+            "updates/applying": {"absent":true}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ],
+            "updates/previous": ["HilbertRaum-1.0.0-portable.exe"],
+            "updates/previous/HilbertRaum-1.0.0-portable.exe": ["keep.txt"]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ioerr-unconfirmed-folder-at-the-tmp-name",
+      "why": "5.5 B.5 \"J2 journal open\" (write unconfirmed.txt through unconfirmed.tmp, read it back; failure: T-io-error with nothing moved), \"T-io-error\"; 5.5 \"Move order, per system\" (every file the apply writes, unconfirmed.tmp among them, is first deleted by name and written only when nothing stands at the name afterwards; a folder at a file's name is never deleted or moved into; a link at such a name is removed as the link itself, and only a real folder at the name makes the step fail; T7.0c STOP-2, ruled at 73bf3cba); 5.5 the io-error event (step=unconfirmed). A real folder stands at updates/unconfirmed.tmp: the temp file cannot be written, so unconfirmed.txt is not, nothing moves, and the folder and what it holds stay",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/unconfirmed.tmp/keep.txt":{"text":"kept\n"}}},
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-io-error",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} journal mode=forward to=1.1.0",
+          "apply-1.1.0 {os} io-error step=unconfirmed",
+          "apply-1.1.0 {os} result code=io-error",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["io-error 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "updates/applying": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/unconfirmed.tmp": {"dir":true},
+            "updates/unconfirmed.tmp/keep.txt": {"unchanged":true},
+            "updates/previous": {"absent":true}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ],
+            "updates/unconfirmed.tmp": ["keep.txt"]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "aborted-fallback-confirmed-marker-is-a-folder",
+      "why": "5.5 B.5 \"J1 acknowledged\" (fallback with any confirmed/<v>_* present: T-aborted, reason=confirmed; any entry at such a name, a folder or a link included, counts, as the start files' if exist \"...\\confirmed\\%UV%_*\" reads it; T7.0c fix round 1, ruled at 147f707f), \"T-aborted\" (nothing moved, no line; W-21 duty 5, CE-D1); 5.5 the aborted event; 5.2 the confirmed/<v>_<os> row. A fallback on a drive where updates/confirmed/1.1.0_linux is a folder: it counts as a confirmation, so nothing moves, the root's version starts, and the folder and what it holds stay",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"fallback0","set":{"updates/confirmed/1.1.0_linux":{"dir":true},"updates/confirmed/1.1.0_linux/keep.txt":{"text":"kept\n"}}},
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-aborted",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} aborted reason=confirmed",
+          "apply-1.1.0 {os} result code=aborted",
+          "apply-1.1.0 {os} start os={os} version=1.1.0"
+        ],
+        "lastResult": [],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.1.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.1.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "updates/applying": {"absent":true},
+            "updates/confirmed/1.1.0_linux": {"dir":true},
+            "updates/confirmed/1.1.0_linux/keep.txt": {"unchanged":true}
+          },
+          "rest": "unchanged",
+          "only": {"updates/confirmed/1.1.0_linux":["keep.txt"]}
+        }
+      }
     }
   ]
 }

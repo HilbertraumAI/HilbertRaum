@@ -809,6 +809,105 @@
       "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid 1","version 1.1.0","budget 30","os {other.os}","boot {host.boot+3600}"],"eol":"lf"}}},
       "event": {"start":"handoff"},
       "sameAs": "j0-app"
+    },
+    {
+      "id": "handoff-two-budget-lines-first-decides",
+      "why": "5.5 \"Reading `handoff.txt`\" (the first line of a key decides: when its value is empty, has a third field or fails its test, that key is unusable, and a later line of the same key is never read; an unusable budget reads as 30; T7.0b O-7); 5.3 \"`handoff.txt`\" (the first line with a key wins; budget: decimal seconds, 1 to 86400); 5.5 \"Wait, Windows\" (budget x 250 attempts), \"Wait, macOS and Linux\" (at most budget seconds). budget 1 and after it budget 30, while the old app stays: the first line is used, so the wait runs out after 250 attempts on cmd",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 1","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {"start":"handoff","cmd":{"held":[{"path":"HilbertRaum-1.0.0-portable.exe","share":"read","until":"end"}]},"bash":{"pid":"app","app":{"comm":"HilbertRaum","lives":"end"}}},
+      "expect": {
+        "state": "timeout",
+        "budgetUsed": 1,
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          {
+            "byTwin": {"cmd":"apply-1.1.0 {os} timeout attempts=250","bash":"apply-1.1.0 {os} timeout s=<n>"},
+            "nAtLeast": 1
+          }
+        ],
+        "lastResult": ["timeout 1.1.0 <token>"],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/started": {"empty":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/journal.tmp": {"absent":true},
+            "updates/applying/done": {"absent":true},
+            "updates/applying/finish-1": {"absent":true},
+            "updates/applying/launch-1": {"absent":true},
+            "updates/applying/launch-2": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true}
+          },
+          "mayExist": ["updates/applying/apply.lock","updates/applying/apply.lock.d"],
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "handoff-two-budget-lines-first-unusable",
+      "why": "5.5 \"Reading `handoff.txt`\" (the first line of a key decides: when its value is empty, has a third field or fails its test, that key is unusable, and a later line of the same key is never read; an unusable budget reads as 30; T7.0b O-7); 5.3 \"`handoff.txt`\" (the first line with a key wins; budget: decimal seconds, 1 to 86400); 5.5 \"Wait, Windows\" (budget x 250 attempts), \"Wait, macOS and Linux\" (at most budget seconds). budget x and after it budget 1: the first line decides and is unusable, so the budget reads as 30 and the later line is never read (7,500 attempts on cmd; a row for the box)",
+      "twins": ["cmd","sh","command"],
+      "needs": ["slow"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget x","budget 1","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {"start":"handoff","cmd":{"held":[{"path":"HilbertRaum-1.0.0-portable.exe","share":"read","until":"end"}]},"bash":{"pid":"app","app":{"comm":"HilbertRaum","lives":"end"}}},
+      "sameAs": "handoff-budget-word"
+    },
+    {
+      "id": "handoff-version-injection-marker-at-root",
+      "why": "5.5 \"Reading `handoff.txt`\" (every cmd character test runs only after the field is seen non-empty, then the two-token form, the second token required empty: a field that begins with the sentinel ? and carries a quote and a command must not pass; bash: IFS= read -r, the fields split with set -f on), \"cmd rules\" (a field read from handoff.txt, journal.txt or staged.txt is compared and tested as a for variable, assigned to an environment variable only after it passed its test); 5.3 the usable-version rule; 5.5 \"Nothing to resume\" (no usable version). The script's working folder is updates/applying, which every terminal end removes, so the command's file is aimed two folders up, at the drive root, where it must not appear (T7.2 review S1)",
+      "twins": ["cmd"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"text":"pid {pid}\nversion ?a\"&echo.>..\\..\\inj-handoff.txt&\"\nbudget 30\nos {host.os}\nboot {host.boot}\n"}}},
+      "event": {"start":"handoff"},
+      "sameAs": "handoff-version-injection-runs-nothing"
+    },
+    {
+      "id": "handoff-version-injection-command-substitution",
+      "why": "5.5 \"Reading `handoff.txt`\" (every cmd character test runs only after the field is seen non-empty, then the two-token form, the second token required empty: a field that begins with the sentinel ? and carries a quote and a command must not pass; bash: IFS= read -r, the fields split with set -f on), \"cmd rules\" (a field read from handoff.txt, journal.txt or staged.txt is compared and tested as a for variable, assigned to an environment variable only after it passed its test); 5.3 the usable-version rule; 5.5 \"Nothing to resume\" (no usable version). The matching text for the bash twins: a version field that holds a command substitution, written without a blank so that it stays one field; $ and the parentheses fail the character test, and nothing is expanded. The script's working folder is updates/applying, which every terminal end removes, so the command's file is aimed two folders up, at the drive root, where it must not appear (T7.2 review S1)",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"text":"pid {pid}\nversion 1.1.0$(touch$IFS../../inj-handoff.txt)\nbudget 30\nos {host.os}\nboot {host.boot}\n"}}},
+      "event": {"start":"handoff"},
+      "sameAs": "handoff-version-injection-runs-nothing"
+    },
+    {
+      "id": "handoff-version-injection-backticks",
+      "why": "5.5 \"Reading `handoff.txt`\" (every cmd character test runs only after the field is seen non-empty, then the two-token form, the second token required empty: a field that begins with the sentinel ? and carries a quote and a command must not pass; bash: IFS= read -r, the fields split with set -f on), \"cmd rules\" (a field read from handoff.txt, journal.txt or staged.txt is compared and tested as a for variable, assigned to an environment variable only after it passed its test); 5.3 the usable-version rule; 5.5 \"Nothing to resume\" (no usable version). The same with backticks. The script's working folder is updates/applying, which every terminal end removes, so the command's file is aimed two folders up, at the drive root, where it must not appear (T7.2 review S1)",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"text":"pid {pid}\nversion 1.1.0`touch$IFS../../inj-handoff.txt`\nbudget 30\nos {host.os}\nboot {host.boot}\n"}}},
+      "event": {"start":"handoff"},
+      "sameAs": "handoff-version-injection-runs-nothing"
+    },
+    {
+      "id": "handoff-budget-injection-marker-at-root",
+      "why": "5.5 \"Reading `handoff.txt`\" (every cmd character test runs only after the field is seen non-empty, then the two-token form, the second token required empty: a field that begins with the sentinel ? and carries a quote and a command must not pass; bash: IFS= read -r, the fields split with set -f on), \"cmd rules\" (a field read from handoff.txt, journal.txt or staged.txt is compared and tested as a for variable, assigned to an environment variable only after it passed its test); 5.3 the usable-version rule (budget: 1 to 5 decimal digits, else 30; cmd computes with set /a only on a value so tested). A budget field that carries a command: the budget reads as 30, the update goes on, and no file appears at the root (the root's listing is exact). The script's working folder is updates/applying, which every terminal end removes, so the command's file is aimed two folders up, at the drive root, where it must not appear (T7.2 review S1)",
+      "twins": ["cmd"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"text":"pid {pid}\nversion 1.1.0\nbudget ?1\"&echo.>..\\..\\inj-budget.txt&\"\nos {host.os}\nboot {host.boot}\n"}}},
+      "event": {"start":"handoff"},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "handoff-budget-injection-arithmetic",
+      "why": "5.5 \"Reading `handoff.txt`\" (every cmd character test runs only after the field is seen non-empty, then the two-token form, the second token required empty: a field that begins with the sentinel ? and carries a quote and a command must not pass; bash: IFS= read -r, the fields split with set -f on), \"cmd rules\" (a field read from handoff.txt, journal.txt or staged.txt is compared and tested as a for variable, assigned to an environment variable only after it passed its test); 5.3 the usable-version rule (budget: 1 to 5 decimal digits, else 30). The matching text for the bash twins: a budget field that an arithmetic evaluation would run as a command (an array index holding a command substitution); it is no decimal number, so the budget reads as 30 and the update goes on. The script's working folder is updates/applying, which every terminal end removes, so the command's file is aimed two folders up, at the drive root, where it must not appear (T7.2 review S1)",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"text":"pid {pid}\nversion 1.1.0\nbudget a[$(touch$IFS../../inj-budget.txt)]\nos {host.os}\nboot {host.boot}\n"}}},
+      "event": {"start":"handoff"},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "wait-gate-pid-leading-zeros",
+      "why": "5.5 \"Reading `handoff.txt`\" (pid, bash's wait: 1 to 10 digits, read as a decimal number, leading zeros dropped, never octal, and 0 reads as absent; T7.3, ruled at 688174dd); 5.5 \"Wait, macOS and Linux\" (while the process named by pid is this computer's HilbertRaum, at most budget seconds); 5.5 B.5 \"timeout\". pid names the live HilbertRaum process with zeros in front, 10 digits in all, the limit: it is that process, so the wait holds while it lives and runs out",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid.pad10}","version 1.1.0","budget 1","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {"start":"handoff","bash":{"pid":"app","app":{"comm":"HilbertRaum","lives":"end"}}},
+      "sameAs": "timeout-j1-app"
+    },
+    {
+      "id": "wait-gate-pid-zero",
+      "why": "5.5 \"Reading `handoff.txt`\" (pid, bash's wait: 1 to 10 digits, read as a decimal number, leading zeros dropped, never octal, and 0 reads as absent; T7.3, ruled at 688174dd); 5.5 \"Wait, macOS and Linux\" (while the process named by pid is this computer's HilbertRaum, at most budget seconds); 5.5 the waited event (bash logs s=0 when it does not wait: no process to wait for). pid 0 reads as absent: nothing is waited for, and the update goes on",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid 0","version 1.1.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {"start":"handoff"},
+      "sameAs": "j0-app"
     }
   ]
 }
