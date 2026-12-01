@@ -1247,8 +1247,12 @@ at every start (accepted, W-51).
   `2>/dev/null || true`); it never stops a start file or an apply. **The script forms** (T7.0, measured
   by its probe): cmd `2>nul (>>"<file>" echo(` + line end + `)`, then `2>nul (>>"<file>" echo <line>)`,
   the redirection inside a parenthesised group (a bare `2>nul >>"<file>" echo …` still prints cmd's
-  "path not found" when `updates\` is absent); bash `printf '\n%s\n' "<line>" 2>/dev/null >> "<file>" ||
-  true`, the `2>` first for the same reason. Neither creates `updates/` (an append into a missing folder
+  "path not found" when `updates\` is absent); bash writes the whole frame in **one write**,
+  `date -u "+%n<line> t=%Y-%m-%dT%H:%M:%SZ" 2>/dev/null >> "<file>" || true` (every `%` of `<line>`
+  doubled; with no `date` at all the line goes out without its time field), the `2>` first for the same
+  reason: `printf '\n%s\n'` wrote its pieces separately, and two bash writers' frames then interleaved
+  (7 of 100 runs of two instances; 0 of 100 with one `date` write; T7.3, the orchestrator 2026-12-01;
+  _Was:_ `printf '\n%s\n' "<line>" 2>/dev/null >> "<file>" || true`). Neither creates `updates/` (an append into a missing folder
   fails), so a start file never makes the folder the sell gate refuses (§9.5). **Two writers at once**
   (CF-39, measured by T7.2 and its review): cmd opens a redirection without write sharing, so when an app
   append and a script append overlap, one of them fails as a whole: the app's with `EBUSY` (swallowed and
