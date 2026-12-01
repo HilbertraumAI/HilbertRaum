@@ -732,7 +732,7 @@
         "lastResult": [],
         "started": null,
         "after": {
-          "paths": {"updates/applying/started":{"empty":true},"updates/applying/journal.txt":{"absent":true},"updates/applying/done":{"absent":true}},
+          "paths": {"updates/applying/started":{"empty":true},"updates/applying/journal.txt":{"absent":true},"updates/applying/done":{"absent":true},"updates/applying/finish-1":{"absent":true}},
           "mayExist": ["updates/applying/apply.lock","updates/applying/apply.lock.d"],
           "rest": "unchanged"
         }

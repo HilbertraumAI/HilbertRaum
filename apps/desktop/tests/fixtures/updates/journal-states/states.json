@@ -1465,6 +1465,7 @@
           "paths": {
             "updates/applying/journal.txt": {"lines":["journal 1","version 1.1.0","mode forward","to 1.1.0","from-win32 unknown","from-darwin none","from-linux 1.0.0"],"eol":"own"},
             "updates/applying/started": {"empty":true},
+            "updates/applying/finish-1": {"absent":true},
             "updates/unconfirmed.txt": {"lines":["1.1.0 <token>"],"eol":"own"}
           },
           "mayExist": ["updates/applying/apply.lock","updates/applying/apply.lock.d"],
