@@ -837,6 +837,15 @@
       "before": {"base":"j0","spell":{"updates":"Updates","updates/applying":"Applying"}},
       "event": {"start":"args","argv":["{pid}"],"cwd":"UPDATES/APPLYING"},
       "sameAs": "j0-app"
+    },
+    {
+      "id": "args-junction-at-updates-in-a-synced-root",
+      "why": "5.5 \"Arguments\" (a link or junction at updates or updates/applying is not that folder: it exits 0 having written nothing; a cloud-synced folder there is that folder and goes on, to end in J1), \"Synced folders\" (at the gate a link at updates or updates\\applying exits as before, having written nothing; a cloud folder there goes on; ruled at 7aaead54). The root is a cloud placeholder folder and <root>\\updates is a junction to a folder outside the drive: the gate comes before J1 and meets the junction, so the run exits having written nothing, with no synced-folder line; the same end as args-updates-is-a-folder-link, where the root is plain",
+      "twins": ["cmd"],
+      "needs": ["cloud-files","dir-link"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true},"updates":{"link":{"kind":"dir","to":"{outside}/updates","holds":"base"}}},"cloud":{"":"folder"}},
+      "event": {"start":"rule1"},
+      "sameAs": "args-updates-is-a-folder-link"
     }
   ]
 }

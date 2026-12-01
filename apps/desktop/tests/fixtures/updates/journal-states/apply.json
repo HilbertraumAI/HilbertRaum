@@ -6356,6 +6356,188 @@
           "rest": "unchanged"
         }
       }
+    },
+    {
+      "id": "synced-cmd-root-artifact-file-link-is-no-cloud-file",
+      "why": "5.5 \"Synced folders\" (a file with l is a cloud file when its line shows a size, in parentheses when online-only, a link when it shows <SYMLINK>; a link is one for which the links rule holds; ruled at 7aaead54); 5.5 \"Move order, per system\" (a root artifact that is a link moves as the link; every apply finds each system's root artifacts by that system's own start-file rule); 5.5 B.5 \"J1 acknowledged\". The root's win32 artifact is a symbolic link to a file outside the drive: J1 judges it a link, not a cloud entry, so the update runs; the artifact gives from-win32 its version and its out-move puts the link itself into updates\\previous. The folder outside the drive, and everything in it, is as it was (a row for a host that can make a file link)",
+      "twins": ["cmd"],
+      "needs": ["file-symlink"],
+      "before": {"base":"j0","set":{"HilbertRaum-1.0.0-portable.exe":{"link":{"kind":"file","to":"{outside}/HilbertRaum-1.0.0-portable.exe"}}},"outside":{"HilbertRaum-1.0.0-portable.exe":{"stand":"app-win32-1.0.0"}}},
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-done",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} journal mode=forward to=1.1.0",
+          "apply-1.1.0 {os} moved os=win32 dir=out version=1.0.0",
+          "apply-1.1.0 {os} moved os=win32 dir=in version=1.1.0",
+          "apply-1.1.0 {os} moved os=darwin dir=out version=1.0.0",
+          "apply-1.1.0 {os} moved os=darwin dir=in version=1.1.0",
+          "apply-1.1.0 {os} moved os=linux dir=out version=1.0.0",
+          "apply-1.1.0 {os} moved os=linux dir=in version=1.1.0",
+          "apply-1.1.0 {os} launchers replaced=4 deferred=0 unsaved=0",
+          "apply-1.1.0 {os} result code=applied",
+          "apply-1.1.0 {os} start os={os} version=1.1.0"
+        ],
+        "lastResult": ["applied 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.1.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.1.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "HilbertRaum-1.0.0-portable.exe": {"absent":true},
+            "HilbertRaum-1.0.0-mac-arm64.app.zip": {"absent":true},
+            "HilbertRaum-1.0.0.AppImage": {"absent":true},
+            "HilbertRaum-1.1.0-portable.exe": {"is":"app-win32-1.1.0"},
+            "HilbertRaum-1.1.0-mac-arm64.app.zip": {"is":"app-darwin-1.1.0"},
+            "HilbertRaum-1.1.0.AppImage": {"is":"app-linux-1.1.0","x":true},
+            "updates/previous/HilbertRaum-1.0.0-portable.exe": {"link":true},
+            "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": {"is":"app-darwin-1.0.0"},
+            "updates/previous/HilbertRaum-1.0.0.AppImage": {"is":"app-linux-1.0.0"},
+            "Start HilbertRaum.cmd": {"is":"new-start-cmd"},
+            "Start HilbertRaum.command": {"is":"new-start-command","x":true},
+            "start-hilbertraum.sh": {"is":"new-start-sh","x":true},
+            "READ ME FIRST.txt": {"is":"new-readme"},
+            "updates/previous/Start HilbertRaum.cmd": {"is":"old-start-cmd"},
+            "updates/previous/Start HilbertRaum.command": {"is":"old-start-command"},
+            "updates/previous/start-hilbertraum.sh": {"is":"old-start-sh"},
+            "updates/previous/READ ME FIRST.txt": {"is":"old-readme"},
+            "updates/applied/1.1.0.json": {
+              "lines": [
+                "{\"format\":1,\"version\":\"1.1.0\",\"from\":{\"win32\":\"1.0.0\",\"darwin\":\"1.0.0\",\"linux\":\"1.0.0\"}}"
+              ],
+              "eol": "own"
+            },
+            "updates/applied/1.1.0.dsse.json": {"is":"envelope-1.1.0"},
+            "updates/unconfirmed.txt": {"lines":["1.1.0 <token>"],"eol":"own"},
+            "updates/staging/1.1.0": {"absent":true},
+            "updates/staging": {"dir":true},
+            "updates/applying": {"absent":true},
+            "updates/unconfirmed.tmp": {"absent":true}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.1.0-portable.exe",
+              "HilbertRaum-1.1.0-mac-arm64.app.zip",
+              "HilbertRaum-1.1.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ],
+            "updates/previous": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh"
+            ],
+            "updates/applied": ["1.1.0.dsse.json","1.1.0.json"],
+            "updates": ["applied","last-result.txt","previous","staging","unconfirmed.txt","update.log"]
+          },
+          "rest": "unchanged",
+          "outside": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "synced-bash-near-miss-cloudstoragex",
+      "why": "5.5 \"Synced folders\" (bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end; ruled at 7aaead54); 5.5 \"Arguments\" (the root is what cd \"$(dirname \"$0\")/../..\" && pwd prints); 5.5 B.5 \"J1 acknowledged\". The root lies under $HOME/Library/CloudStorageX/, a folder whose name only begins like the cloud folder's: the root is under neither folder, so the update runs as in any plain folder",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","home":{"at":"Library/CloudStorageX/OneDrive-Personal/HilbertRaum"}},
+      "event": {"start":"handoff"},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "synced-bash-near-miss-mobile-documentsx",
+      "why": "5.5 \"Synced folders\" (bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end; ruled at 7aaead54); 5.5 \"Arguments\" (the root is what cd \"$(dirname \"$0\")/../..\" && pwd prints); 5.5 B.5 \"J1 acknowledged\". The root lies under $HOME/Library/Mobile DocumentsX/: the root is under neither folder, so the update runs as in any plain folder",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","home":{"at":"Library/Mobile DocumentsX/com~apple~CloudDocs/HilbertRaum"}},
+      "event": {"start":"handoff"},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "synced-bash-near-miss-library-is-the-root",
+      "why": "5.5 \"Synced folders\" (bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end; ruled at 7aaead54); 5.5 \"Arguments\" (the root is what cd \"$(dirname \"$0\")/../..\" && pwd prints); 5.5 B.5 \"J1 acknowledged\". The root is $HOME/Library itself: the root is under neither folder, so the update runs as in any plain folder",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","home":{"at":"Library"}},
+      "event": {"start":"handoff"},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "synced-bash-near-miss-not-at-home",
+      "why": "5.5 \"Synced folders\" (bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end; ruled at 7aaead54); 5.5 \"Arguments\" (the root is what cd \"$(dirname \"$0\")/../..\" && pwd prints); 5.5 B.5 \"J1 acknowledged\". The root's path holds /Library/CloudStorage/ further down, below $HOME/Documents, not at $HOME itself: the root is under neither folder, so the update runs as in any plain folder",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","home":{"at":"Documents/Library/CloudStorage/OneDrive-Personal/HilbertRaum"}},
+      "event": {"start":"handoff"},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "synced-bash-link-in-cloudstorage-leads-out",
+      "why": "5.5 \"Synced folders\" (bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end; ruled at 7aaead54); 5.5 \"Arguments\" (the root is what cd \"$(dirname \"$0\")/../..\" && pwd prints); 5.5 B.5 \"J1 acknowledged\". 5.5 \"Move order, per system\" (the drive itself may be reached through a link: the link tests judge only the entries the record names, never the root's own path). A symbolic link at $HOME/Library/CloudStorage/OneDrive-Personal/HilbertRaum leads to the root, which lies at $HOME/kits/HilbertRaum, and the script is started through the link: the path it was started by names the cloud folder, the physical path does not, and the physical path decides, so the update runs",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","home":{"at":"kits/HilbertRaum","through":"Library/CloudStorage/OneDrive-Personal/HilbertRaum"}},
+      "event": {"start":"handoff"},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "synced-bash-home-unset-tests-nothing",
+      "why": "5.5 \"Synced folders\" (bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end; \"under\" is strictly below the folder, the folder itself is no root; $HOME is compared both as given and as its own physical path, a home reached through a link; an unset or empty HOME tests nothing; both bash twins test it; T7.0d, ruled at 91156c9d); 5.5 B.5 \"J1 acknowledged\". The root lies under the scratch home's Library/CloudStorage/<provider>/, and the script inherits no HOME: nothing is judged synced, and the update runs as in any plain folder",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","home":{"at":"Library/CloudStorage/OneDrive-Personal/HilbertRaum"}},
+      "event": {"start":"handoff","unsetEnv":["HOME"]},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "synced-bash-home-empty-tests-nothing",
+      "why": "5.5 \"Synced folders\" (bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end; \"under\" is strictly below the folder, the folder itself is no root; $HOME is compared both as given and as its own physical path, a home reached through a link; an unset or empty HOME tests nothing; both bash twins test it; T7.0d, ruled at 91156c9d); 5.5 B.5 \"J1 acknowledged\". The root lies under the scratch home's Library/CloudStorage/<provider>/, and the script inherits an empty HOME: nothing is judged synced, and the update runs as in any plain folder",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","home":{"at":"Library/CloudStorage/OneDrive-Personal/HilbertRaum"}},
+      "event": {"start":"handoff","env":{"HOME":""}},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "synced-bash-root-is-the-cloud-folder-itself",
+      "why": "5.5 \"Synced folders\" (bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end; \"under\" is strictly below the folder, the folder itself is no root; $HOME is compared both as given and as its own physical path, a home reached through a link; an unset or empty HOME tests nothing; both bash twins test it; T7.0d, ruled at 91156c9d); 5.5 B.5 \"J1 acknowledged\". The root is $HOME/Library/CloudStorage itself, which is not strictly below that folder: nothing is judged synced, and the update runs as in any plain folder",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","home":{"at":"Library/CloudStorage"}},
+      "event": {"start":"handoff"},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "synced-bash-root-is-mobile-documents-itself",
+      "why": "5.5 \"Synced folders\" (bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end; \"under\" is strictly below the folder, the folder itself is no root; $HOME is compared both as given and as its own physical path, a home reached through a link; an unset or empty HOME tests nothing; both bash twins test it; T7.0d, ruled at 91156c9d); 5.5 B.5 \"J1 acknowledged\". The root is $HOME/Library/Mobile Documents itself, which is not strictly below that folder: nothing is judged synced, and the update runs as in any plain folder",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","home":{"at":"Library/Mobile Documents"}},
+      "event": {"start":"handoff"},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "synced-cmd-staged-version-folder-is-not-judged",
+      "why": "5.5 \"Synced folders\" (in J1 the root, updates, updates\\applying, updates\\previous, updates\\applied, updates\\staging and the root's artifacts are judged; an entry the J1 check did not meet is, for every later step, a plain folder or file when dir calls it so, never a reason to stop; ruled at 7aaead54 and 91156c9d); 5.5 B.5 \"J1 acknowledged\", \"J6 recorded\" (remove updates/staging/<to>/ whole), \"T-done\". Only updates\\staging\\1.1.0 is a cloud placeholder folder, which is none of the entries J1 judges: the apply is not ended as synced, its members are moved out of the folder as out of a plain one, and the folder is removed with the rest of staging at the end",
+      "twins": ["cmd"],
+      "needs": ["cloud-files"],
+      "before": {"base":"j0","cloud":{"updates/staging/1.1.0":"folder"}},
+      "event": {"start":"handoff"},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "root-reached-through-a-folder-link",
+      "why": "5.5 \"Move order, per system\" (the drive itself may be reached through a link, a root or a mount path that is one: the link tests judge only the entries the record names, never the root's own path; T7.3 re-check N-1, ruled at 91272031); 5.5 \"Synced folders\" (cmd: an entry whose %~a holds l is told apart with dir: the same word as for . is a cloud placeholder folder, any other word, <JUNCTION>, a link, for which the links rule holds); 5.5 \"Arguments\" (the root is the script's own folder's grandparent; a link at updates or updates/applying is not that folder: here both are plain). The drive root is reached through a folder link (cmd: a junction; sh and command: a symbolic link) and holds no cloud entry: the root is no cloud folder, and its own path is never judged as a link, so the update runs",
+      "twins": ["cmd","sh","command"],
+      "needs": ["dir-link"],
+      "before": {"base":"j0","through":{"kind":"dir"}},
+      "event": {"start":"handoff"},
+      "sameAs": "j0-app"
     }
   ]
 }

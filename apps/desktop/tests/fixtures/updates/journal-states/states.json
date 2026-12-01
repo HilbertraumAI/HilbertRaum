@@ -2164,6 +2164,71 @@
           }
         }
       }
+    },
+    {
+      "id": "synced-done-resume",
+      "why": "5.5 \"The new app's start\" (an instance that finds done skips the wait, finishes by existence the terminal removals that done precedes in the terminal state it ended, the step files in every one and updates/staging/<to>/ only when step-result shows a T-done, and goes to the final line, its lines started then start; T7.0b O-1, O-12); below B.5 (the one exception to the wait is an instance that finds done); 5.5 \"Synced folders\" (an update is never installed in a cloud-synced folder, and never left stuck there; in J1, after the wait and before the journal, any cloud entry among the places it judges is T-aborted reason=synced; bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/; the owner, 2026-12-01, ruled at 7aaead54); 5.5 \"Arguments\" (a cloud-synced folder at the gate goes on). A run in a synced folder ended T-aborted reason=synced, appended its line and created done, and its removal was cut short: the next resume finds done, so it does not reach J1 and appends no second line; the pending folder goes, the staged update stays, and the root's version starts",
+      "twins": ["cmd","sh","command"],
+      "needs": ["cloud-files"],
+      "before": {"base":"j0","set":{"updates/applying/finish-1":null,"updates/applying/started":{"empty":true},"updates/applying/done":{"empty":true},"updates/applying/launch-1":{"empty":true},"updates/last-result.txt":{"lines":["","synced-folder 1.1.0 161803398874"],"eol":"own"}},"cloud":{"":"folder"},"home":{"at":"Library/CloudStorage/OneDrive-Personal/HilbertRaum"}},
+      "event": {"start":"rule1"},
+      "expect": {
+        "state": "T-aborted",
+        "log": ["apply-1.1.0 {os} started by=start-file","apply-1.1.0 {os} start os={os} version=1.0.0"],
+        "lastResult": [],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "updates/applying": {"absent":true},
+            "updates/staging/1.1.0/staged.txt": {"unchanged":true},
+            "updates/staging/1.1.0/hilbertraum-release.dsse.json": {"unchanged":true},
+            "updates/staging/1.1.0/files/HilbertRaum-1.1.0-portable.exe": {"is":"app-win32-1.1.0"},
+            "updates/staging/1.1.0/files/HilbertRaum-1.1.0-mac-arm64.app.zip": {"is":"app-darwin-1.1.0"},
+            "updates/staging/1.1.0/files/start-hilbertraum.cmd": {"is":"new-start-cmd"},
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/staging/1.1.0/files/HilbertRaum-1.1.0.AppImage": {"is":"app-linux-1.1.0"},
+            "updates/last-result.txt": {"unchanged":true}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "synced-wait-runs-out-first",
+      "why": "5.5 \"Synced folders\" (an update is never installed in a cloud-synced folder, and never left stuck there; in J1, after the wait and before the journal, any cloud entry among the places it judges is T-aborted reason=synced; bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/; the owner, 2026-12-01, ruled at 7aaead54); 5.5 B.5 \"J1 acknowledged\" (the wait, then, the first that applies; wait exhausted: timeout, stays J1), \"timeout\" (not terminal); 5.5 \"Wait, Windows\", \"Wait, macOS and Linux\". A drive in a synced folder while the old app is still there, budget 1: the wait runs out before anything is judged, so the end is the timeout of the plain folder: its line, no synced-folder line, the folder kept for the next start",
+      "twins": ["cmd","sh","command"],
+      "needs": ["cloud-files"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 1","os {host.os}","boot {host.boot}"],"eol":"lf"}},"cloud":{"":"folder"},"home":{"at":"Library/CloudStorage/OneDrive-Personal/HilbertRaum"}},
+      "event": {"start":"handoff","cmd":{"held":[{"path":"HilbertRaum-1.0.0-portable.exe","share":"read","until":"end"}]},"bash":{"pid":"app","app":{"comm":"HilbertRaum","lives":"end"}}},
+      "sameAs": "timeout-j1-app"
+    },
+    {
+      "id": "synced-j3-resume-finishes",
+      "why": "5.5 \"Synced folders\" (J1 alone ends an apply as synced; from J2 on, a resume of an apply whose journal opened before any cloud entry was seen, every later link test uses the same dir classification, so a cloud entry is a plain folder or file there and the apply finishes, while a real link still ends by the links rule: stopping a swap already begun would leave more to repair; T7.0d, ruled at 91156c9d); 5.5 B.5 \"J3 swapping\" (each move done or skipped by version), \"T-done\"; 5.5 \"Move order, per system\" (updates/previous and updates/applied that are a link count as folders that cannot be made: a cloud folder is no link); 5.5 \"J5's records\". A resume mid-swap (win32 at to, darwin out and not in, linux untouched) on a drive in a synced folder. cmd: the root, updates, updates\\applying, updates\\previous, updates\\applied and updates\\staging are cloud placeholder folders and the root's linux artifact is a cloud file; sh and command: the root lies under $HOME/Library/CloudStorage/. The journal is open, so nothing is judged as in J1: the swap is finished, linux's artifact moves into the cloud previous\\, both records are written into the cloud applied\\, and the end is that of the plain folder",
+      "twins": ["cmd","sh","command"],
+      "needs": ["cloud-files"],
+      "before": {"base":"j3","set":{"updates/applying/launch-1":{"empty":true},"updates/applied":{"dir":true}},"cloud":{"":"folder","updates":"folder","updates/applying":"folder","updates/previous":"folder","updates/applied":"folder","updates/staging":"folder","HilbertRaum-1.0.0.AppImage":"file"},"home":{"at":"Library/CloudStorage/OneDrive-Personal/HilbertRaum"}},
+      "event": {"start":"rule1"},
+      "sameAs": "j3-resume"
     }
   ]
 }

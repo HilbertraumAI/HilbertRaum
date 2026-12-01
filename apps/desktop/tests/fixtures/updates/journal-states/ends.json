@@ -1920,6 +1920,680 @@
           "only": {"updates/confirmed/1.1.0_linux":["keep.txt"]}
         }
       }
+    },
+    {
+      "id": "synced-root-app",
+      "why": "5.5 \"Synced folders\" (an update is never installed in a cloud-synced folder, and never left stuck there; the owner, 2026-12-01, ruled at 7aaead54. cmd: an entry whose %~a holds l is told apart with dir, the same word as the listing prints for . is a cloud placeholder folder, any other word a link; a file with l is a cloud file when its line shows a size, in parentheses when online-only, a link when it shows <SYMLINK>; in J1, after the wait and before the journal, the root, updates, updates\\applying, updates\\previous, updates\\applied, updates\\staging and the root's artifacts are judged so: any cloud entry is T-aborted reason=synced: nothing moved, synced-folder <v> <token> appended, the staged update kept, done, applying\\ removed, the root's app started. bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end); 5.5 B.5 \"J1 acknowledged\" (the wait, then, the first that applies: ... the drive in a cloud-synced folder: T-aborted, reason=synced, the staged update kept), \"T-aborted\" (applying/ gone; nothing moved; reason=synced: synced-folder <v> <token>, and the staged update kept; the root's version starts); 5.5 the events: started, waited (the wait's line precedes every other line but started), aborted (reason=synced), result (once in every terminal state, before done: code=synced-folder for T-aborted reason=synced, which writes that line, while the other T-aborted ends log aborted; T7.0d R-1, ruled at 91156c9d), start; 5.8 synced-folder (the version field is the apply's own version). The hand-off starts the apply on a drive whose root is a cloud placeholder folder (cmd), or lies under $HOME/Library/CloudStorage/<provider>/ (sh, command: the row is bash's and names no system): after the wait it ends without a journal, nothing has moved, the line is appended, the staged update is whole, and the root's 1.0.0 starts",
+      "twins": ["cmd","sh","command"],
+      "needs": ["cloud-files"],
+      "before": {"base":"j0","cloud":{"":"folder"},"home":{"at":"Library/CloudStorage/OneDrive-Personal/HilbertRaum"}},
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-aborted",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} aborted reason=synced",
+          "apply-1.1.0 {os} result code=synced-folder",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["synced-folder 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "updates/applying": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/unconfirmed.tmp": {"absent":true},
+            "updates/staging/1.1.0/staged.txt": {"unchanged":true},
+            "updates/staging/1.1.0/hilbertraum-release.dsse.json": {"unchanged":true},
+            "updates/staging/1.1.0/files/HilbertRaum-1.1.0-portable.exe": {"is":"app-win32-1.1.0"},
+            "updates/staging/1.1.0/files/HilbertRaum-1.1.0-mac-arm64.app.zip": {"is":"app-darwin-1.1.0"}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ],
+            "updates": ["last-result.txt","staging","update.log"]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "synced-root-resume",
+      "why": "5.5 \"Synced folders\" (an update is never installed in a cloud-synced folder, and never left stuck there; the owner, 2026-12-01, ruled at 7aaead54. cmd: an entry whose %~a holds l is told apart with dir, the same word as the listing prints for . is a cloud placeholder folder, any other word a link; a file with l is a cloud file when its line shows a size, in parentheses when online-only, a link when it shows <SYMLINK>; in J1, after the wait and before the journal, the root, updates, updates\\applying, updates\\previous, updates\\applied, updates\\staging and the root's artifacts are judged so: any cloud entry is T-aborted reason=synced: nothing moved, synced-folder <v> <token> appended, the staged update kept, done, applying\\ removed, the root's app started. bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end); 5.5 B.5 \"J1 acknowledged\" (the wait, then, the first that applies: ... the drive in a cloud-synced folder: T-aborted, reason=synced, the staged update kept), \"T-aborted\" (applying/ gone; nothing moved; reason=synced: synced-folder <v> <token>, and the staged update kept; the root's version starts); 5.5 the events: started, waited (the wait's line precedes every other line but started), aborted (reason=synced), result (once in every terminal state, before done: code=synced-folder for T-aborted reason=synced, which writes that line, while the other T-aborted ends log aborted; T7.0d R-1, ruled at 91156c9d), start; 5.8 synced-folder (the version field is the apply's own version); 5.5 \"Markers on the lock\" (the instance that takes the lock deletes every launch-<n> and finish-<n>). The same drive, resumed by rule 1 before any journal was written",
+      "twins": ["cmd","sh","command"],
+      "needs": ["cloud-files"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true}},"cloud":{"":"folder"},"home":{"at":"Library/CloudStorage/OneDrive-Personal/HilbertRaum"}},
+      "event": {"start":"rule1"},
+      "expect": {
+        "state": "T-aborted",
+        "log": [
+          "apply-1.1.0 {os} started by=start-file",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} aborted reason=synced",
+          "apply-1.1.0 {os} result code=synced-folder",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["synced-folder 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "updates/applying": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/unconfirmed.tmp": {"absent":true},
+            "updates/staging/1.1.0/staged.txt": {"unchanged":true},
+            "updates/staging/1.1.0/hilbertraum-release.dsse.json": {"unchanged":true},
+            "updates/staging/1.1.0/files/HilbertRaum-1.1.0-portable.exe": {"is":"app-win32-1.1.0"},
+            "updates/staging/1.1.0/files/HilbertRaum-1.1.0-mac-arm64.app.zip": {"is":"app-darwin-1.1.0"}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ],
+            "updates": ["last-result.txt","staging","update.log"]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "synced-cmd-updates-app",
+      "why": "5.5 \"Synced folders\" (an update is never installed in a cloud-synced folder, and never left stuck there; the owner, 2026-12-01, ruled at 7aaead54. cmd: an entry whose %~a holds l is told apart with dir, the same word as the listing prints for . is a cloud placeholder folder, any other word a link; a file with l is a cloud file when its line shows a size, in parentheses when online-only, a link when it shows <SYMLINK>; in J1, after the wait and before the journal, the root, updates, updates\\applying, updates\\previous, updates\\applied, updates\\staging and the root's artifacts are judged so: any cloud entry is T-aborted reason=synced: nothing moved, synced-folder <v> <token> appended, the staged update kept, done, applying\\ removed, the root's app started. bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end); 5.5 B.5 \"J1 acknowledged\", \"T-aborted\". 5.5 \"Arguments\" (a cloud-synced folder at updates or updates\\applying is that folder and goes on, to end in J1). Only <root>\\updates is a cloud placeholder folder: the gate goes on, and J1 ends the run. Started by the hand-off",
+      "twins": ["cmd"],
+      "needs": ["cloud-files"],
+      "before": {"base":"j0","cloud":{"updates":"folder"}},
+      "event": {"start":"handoff"},
+      "sameAs": "synced-root-app"
+    },
+    {
+      "id": "synced-cmd-updates-resume",
+      "why": "5.5 \"Synced folders\" (an update is never installed in a cloud-synced folder, and never left stuck there; the owner, 2026-12-01, ruled at 7aaead54. cmd: an entry whose %~a holds l is told apart with dir, the same word as the listing prints for . is a cloud placeholder folder, any other word a link; a file with l is a cloud file when its line shows a size, in parentheses when online-only, a link when it shows <SYMLINK>; in J1, after the wait and before the journal, the root, updates, updates\\applying, updates\\previous, updates\\applied, updates\\staging and the root's artifacts are judged so: any cloud entry is T-aborted reason=synced: nothing moved, synced-folder <v> <token> appended, the staged update kept, done, applying\\ removed, the root's app started. bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end); 5.5 B.5 \"J1 acknowledged\", \"T-aborted\". 5.5 \"Arguments\" (a cloud-synced folder at updates or updates\\applying is that folder and goes on, to end in J1). Only <root>\\updates is a cloud placeholder folder: the gate goes on, and J1 ends the run. Resumed by rule 1",
+      "twins": ["cmd"],
+      "needs": ["cloud-files"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true}},"cloud":{"updates":"folder"}},
+      "event": {"start":"rule1"},
+      "sameAs": "synced-root-resume"
+    },
+    {
+      "id": "synced-cmd-applying-app",
+      "why": "5.5 \"Synced folders\" (an update is never installed in a cloud-synced folder, and never left stuck there; the owner, 2026-12-01, ruled at 7aaead54. cmd: an entry whose %~a holds l is told apart with dir, the same word as the listing prints for . is a cloud placeholder folder, any other word a link; a file with l is a cloud file when its line shows a size, in parentheses when online-only, a link when it shows <SYMLINK>; in J1, after the wait and before the journal, the root, updates, updates\\applying, updates\\previous, updates\\applied, updates\\staging and the root's artifacts are judged so: any cloud entry is T-aborted reason=synced: nothing moved, synced-folder <v> <token> appended, the staged update kept, done, applying\\ removed, the root's app started. bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end); 5.5 B.5 \"J1 acknowledged\", \"T-aborted\". 5.5 \"Arguments\" (a cloud-synced folder at updates or updates\\applying is that folder and goes on, to end in J1). Only <root>\\updates\\applying is a cloud placeholder folder: the gate goes on, J1 ends the run, and the folder is removed with what it holds. Started by the hand-off",
+      "twins": ["cmd"],
+      "needs": ["cloud-files"],
+      "before": {"base":"j0","cloud":{"updates/applying":"folder"}},
+      "event": {"start":"handoff"},
+      "sameAs": "synced-root-app"
+    },
+    {
+      "id": "synced-cmd-applying-resume",
+      "why": "5.5 \"Synced folders\" (an update is never installed in a cloud-synced folder, and never left stuck there; the owner, 2026-12-01, ruled at 7aaead54. cmd: an entry whose %~a holds l is told apart with dir, the same word as the listing prints for . is a cloud placeholder folder, any other word a link; a file with l is a cloud file when its line shows a size, in parentheses when online-only, a link when it shows <SYMLINK>; in J1, after the wait and before the journal, the root, updates, updates\\applying, updates\\previous, updates\\applied, updates\\staging and the root's artifacts are judged so: any cloud entry is T-aborted reason=synced: nothing moved, synced-folder <v> <token> appended, the staged update kept, done, applying\\ removed, the root's app started. bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end); 5.5 B.5 \"J1 acknowledged\", \"T-aborted\". 5.5 \"Arguments\" (a cloud-synced folder at updates or updates\\applying is that folder and goes on, to end in J1). Only <root>\\updates\\applying is a cloud placeholder folder: the gate goes on, J1 ends the run, and the folder is removed with what it holds. Resumed by rule 1",
+      "twins": ["cmd"],
+      "needs": ["cloud-files"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true}},"cloud":{"updates/applying":"folder"}},
+      "event": {"start":"rule1"},
+      "sameAs": "synced-root-resume"
+    },
+    {
+      "id": "synced-cmd-previous-app",
+      "why": "5.5 \"Synced folders\" (an update is never installed in a cloud-synced folder, and never left stuck there; the owner, 2026-12-01, ruled at 7aaead54. cmd: an entry whose %~a holds l is told apart with dir, the same word as the listing prints for . is a cloud placeholder folder, any other word a link; a file with l is a cloud file when its line shows a size, in parentheses when online-only, a link when it shows <SYMLINK>; in J1, after the wait and before the journal, the root, updates, updates\\applying, updates\\previous, updates\\applied, updates\\staging and the root's artifacts are judged so: any cloud entry is T-aborted reason=synced: nothing moved, synced-folder <v> <token> appended, the staged update kept, done, applying\\ removed, the root's app started. bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end); 5.5 B.5 \"J1 acknowledged\", \"T-aborted\". The root, updates and updates\\applying are plain (a tree the client has not converted yet), and updates\\previous is a cloud placeholder folder: J1 meets it and ends the run; the folder stays, empty. Started by the hand-off",
+      "twins": ["cmd"],
+      "needs": ["cloud-files"],
+      "before": {"base":"j0","set":{"updates/previous":{"dir":true}},"cloud":{"updates/previous":"folder"}},
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-aborted",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} aborted reason=synced",
+          "apply-1.1.0 {os} result code=synced-folder",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["synced-folder 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "updates/applying": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/unconfirmed.tmp": {"absent":true},
+            "updates/staging/1.1.0/staged.txt": {"unchanged":true},
+            "updates/staging/1.1.0/hilbertraum-release.dsse.json": {"unchanged":true},
+            "updates/staging/1.1.0/files/HilbertRaum-1.1.0-portable.exe": {"is":"app-win32-1.1.0"},
+            "updates/staging/1.1.0/files/HilbertRaum-1.1.0-mac-arm64.app.zip": {"is":"app-darwin-1.1.0"},
+            "updates/previous": {"dir":true}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ],
+            "updates": ["last-result.txt","staging","update.log","previous"],
+            "updates/previous": []
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "synced-cmd-previous-resume",
+      "why": "5.5 \"Synced folders\" (an update is never installed in a cloud-synced folder, and never left stuck there; the owner, 2026-12-01, ruled at 7aaead54. cmd: an entry whose %~a holds l is told apart with dir, the same word as the listing prints for . is a cloud placeholder folder, any other word a link; a file with l is a cloud file when its line shows a size, in parentheses when online-only, a link when it shows <SYMLINK>; in J1, after the wait and before the journal, the root, updates, updates\\applying, updates\\previous, updates\\applied, updates\\staging and the root's artifacts are judged so: any cloud entry is T-aborted reason=synced: nothing moved, synced-folder <v> <token> appended, the staged update kept, done, applying\\ removed, the root's app started. bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end); 5.5 B.5 \"J1 acknowledged\", \"T-aborted\". The root, updates and updates\\applying are plain (a tree the client has not converted yet), and updates\\previous is a cloud placeholder folder: J1 meets it and ends the run; the folder stays, empty. Resumed by rule 1",
+      "twins": ["cmd"],
+      "needs": ["cloud-files"],
+      "before": {"base":"j0","set":{"updates/previous":{"dir":true},"updates/applying/launch-1":{"empty":true}},"cloud":{"updates/previous":"folder"}},
+      "event": {"start":"rule1"},
+      "expect": {
+        "state": "T-aborted",
+        "log": [
+          "apply-1.1.0 {os} started by=start-file",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} aborted reason=synced",
+          "apply-1.1.0 {os} result code=synced-folder",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["synced-folder 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "updates/applying": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/unconfirmed.tmp": {"absent":true},
+            "updates/staging/1.1.0/staged.txt": {"unchanged":true},
+            "updates/staging/1.1.0/hilbertraum-release.dsse.json": {"unchanged":true},
+            "updates/staging/1.1.0/files/HilbertRaum-1.1.0-portable.exe": {"is":"app-win32-1.1.0"},
+            "updates/staging/1.1.0/files/HilbertRaum-1.1.0-mac-arm64.app.zip": {"is":"app-darwin-1.1.0"},
+            "updates/previous": {"dir":true}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ],
+            "updates": ["last-result.txt","staging","update.log","previous"],
+            "updates/previous": []
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "synced-cmd-applied-app",
+      "why": "5.5 \"Synced folders\" (an update is never installed in a cloud-synced folder, and never left stuck there; the owner, 2026-12-01, ruled at 7aaead54. cmd: an entry whose %~a holds l is told apart with dir, the same word as the listing prints for . is a cloud placeholder folder, any other word a link; a file with l is a cloud file when its line shows a size, in parentheses when online-only, a link when it shows <SYMLINK>; in J1, after the wait and before the journal, the root, updates, updates\\applying, updates\\previous, updates\\applied, updates\\staging and the root's artifacts are judged so: any cloud entry is T-aborted reason=synced: nothing moved, synced-folder <v> <token> appended, the staged update kept, done, applying\\ removed, the root's app started. bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end); 5.5 B.5 \"J1 acknowledged\", \"T-aborted\". Only updates\\applied is a cloud placeholder folder: it stays, empty. Started by the hand-off",
+      "twins": ["cmd"],
+      "needs": ["cloud-files"],
+      "before": {"base":"j0","set":{"updates/applied":{"dir":true}},"cloud":{"updates/applied":"folder"}},
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-aborted",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} aborted reason=synced",
+          "apply-1.1.0 {os} result code=synced-folder",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["synced-folder 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "updates/applying": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/unconfirmed.tmp": {"absent":true},
+            "updates/staging/1.1.0/staged.txt": {"unchanged":true},
+            "updates/staging/1.1.0/hilbertraum-release.dsse.json": {"unchanged":true},
+            "updates/staging/1.1.0/files/HilbertRaum-1.1.0-portable.exe": {"is":"app-win32-1.1.0"},
+            "updates/staging/1.1.0/files/HilbertRaum-1.1.0-mac-arm64.app.zip": {"is":"app-darwin-1.1.0"},
+            "updates/applied": {"dir":true}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ],
+            "updates": ["last-result.txt","staging","update.log","applied"],
+            "updates/applied": []
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "synced-cmd-applied-resume",
+      "why": "5.5 \"Synced folders\" (an update is never installed in a cloud-synced folder, and never left stuck there; the owner, 2026-12-01, ruled at 7aaead54. cmd: an entry whose %~a holds l is told apart with dir, the same word as the listing prints for . is a cloud placeholder folder, any other word a link; a file with l is a cloud file when its line shows a size, in parentheses when online-only, a link when it shows <SYMLINK>; in J1, after the wait and before the journal, the root, updates, updates\\applying, updates\\previous, updates\\applied, updates\\staging and the root's artifacts are judged so: any cloud entry is T-aborted reason=synced: nothing moved, synced-folder <v> <token> appended, the staged update kept, done, applying\\ removed, the root's app started. bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end); 5.5 B.5 \"J1 acknowledged\", \"T-aborted\". Only updates\\applied is a cloud placeholder folder: it stays, empty. Resumed by rule 1",
+      "twins": ["cmd"],
+      "needs": ["cloud-files"],
+      "before": {"base":"j0","set":{"updates/applied":{"dir":true},"updates/applying/launch-1":{"empty":true}},"cloud":{"updates/applied":"folder"}},
+      "event": {"start":"rule1"},
+      "expect": {
+        "state": "T-aborted",
+        "log": [
+          "apply-1.1.0 {os} started by=start-file",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} aborted reason=synced",
+          "apply-1.1.0 {os} result code=synced-folder",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["synced-folder 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "updates/applying": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/unconfirmed.tmp": {"absent":true},
+            "updates/staging/1.1.0/staged.txt": {"unchanged":true},
+            "updates/staging/1.1.0/hilbertraum-release.dsse.json": {"unchanged":true},
+            "updates/staging/1.1.0/files/HilbertRaum-1.1.0-portable.exe": {"is":"app-win32-1.1.0"},
+            "updates/staging/1.1.0/files/HilbertRaum-1.1.0-mac-arm64.app.zip": {"is":"app-darwin-1.1.0"},
+            "updates/applied": {"dir":true}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ],
+            "updates": ["last-result.txt","staging","update.log","applied"],
+            "updates/applied": []
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "synced-cmd-staging-app",
+      "why": "5.5 \"Synced folders\" (an update is never installed in a cloud-synced folder, and never left stuck there; the owner, 2026-12-01, ruled at 7aaead54. cmd: an entry whose %~a holds l is told apart with dir, the same word as the listing prints for . is a cloud placeholder folder, any other word a link; a file with l is a cloud file when its line shows a size, in parentheses when online-only, a link when it shows <SYMLINK>; in J1, after the wait and before the journal, the root, updates, updates\\applying, updates\\previous, updates\\applied, updates\\staging and the root's artifacts are judged so: any cloud entry is T-aborted reason=synced: nothing moved, synced-folder <v> <token> appended, the staged update kept, done, applying\\ removed, the root's app started. bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end); 5.5 B.5 \"J1 acknowledged\", \"T-aborted\". Only updates\\staging is a cloud placeholder folder: the staged update below it is kept. Started by the hand-off",
+      "twins": ["cmd"],
+      "needs": ["cloud-files"],
+      "before": {"base":"j0","cloud":{"updates/staging":"folder"}},
+      "event": {"start":"handoff"},
+      "sameAs": "synced-root-app"
+    },
+    {
+      "id": "synced-cmd-staging-resume",
+      "why": "5.5 \"Synced folders\" (an update is never installed in a cloud-synced folder, and never left stuck there; the owner, 2026-12-01, ruled at 7aaead54. cmd: an entry whose %~a holds l is told apart with dir, the same word as the listing prints for . is a cloud placeholder folder, any other word a link; a file with l is a cloud file when its line shows a size, in parentheses when online-only, a link when it shows <SYMLINK>; in J1, after the wait and before the journal, the root, updates, updates\\applying, updates\\previous, updates\\applied, updates\\staging and the root's artifacts are judged so: any cloud entry is T-aborted reason=synced: nothing moved, synced-folder <v> <token> appended, the staged update kept, done, applying\\ removed, the root's app started. bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end); 5.5 B.5 \"J1 acknowledged\", \"T-aborted\". Only updates\\staging is a cloud placeholder folder: the staged update below it is kept. Resumed by rule 1",
+      "twins": ["cmd"],
+      "needs": ["cloud-files"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true}},"cloud":{"updates/staging":"folder"}},
+      "event": {"start":"rule1"},
+      "sameAs": "synced-root-resume"
+    },
+    {
+      "id": "synced-cmd-root-artifact-cloud-file-app",
+      "why": "5.5 \"Synced folders\" (an update is never installed in a cloud-synced folder, and never left stuck there; the owner, 2026-12-01, ruled at 7aaead54. cmd: an entry whose %~a holds l is told apart with dir, the same word as the listing prints for . is a cloud placeholder folder, any other word a link; a file with l is a cloud file when its line shows a size, in parentheses when online-only, a link when it shows <SYMLINK>; in J1, after the wait and before the journal, the root, updates, updates\\applying, updates\\previous, updates\\applied, updates\\staging and the root's artifacts are judged so: any cloud entry is T-aborted reason=synced: nothing moved, synced-folder <v> <token> appended, the staged update kept, done, applying\\ removed, the root's app started. bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end); 5.5 B.5 \"J1 acknowledged\", \"T-aborted\". Every folder is plain, and the root's win32 artifact is a cloud file that is present on the computer (dir shows its size): it is a cloud entry, not a link. Started by the hand-off",
+      "twins": ["cmd"],
+      "needs": ["cloud-files"],
+      "before": {"base":"j0","cloud":{"HilbertRaum-1.0.0-portable.exe":"file"}},
+      "event": {"start":"handoff"},
+      "sameAs": "synced-root-app"
+    },
+    {
+      "id": "synced-cmd-root-artifact-cloud-file-resume",
+      "why": "5.5 \"Synced folders\" (an update is never installed in a cloud-synced folder, and never left stuck there; the owner, 2026-12-01, ruled at 7aaead54. cmd: an entry whose %~a holds l is told apart with dir, the same word as the listing prints for . is a cloud placeholder folder, any other word a link; a file with l is a cloud file when its line shows a size, in parentheses when online-only, a link when it shows <SYMLINK>; in J1, after the wait and before the journal, the root, updates, updates\\applying, updates\\previous, updates\\applied, updates\\staging and the root's artifacts are judged so: any cloud entry is T-aborted reason=synced: nothing moved, synced-folder <v> <token> appended, the staged update kept, done, applying\\ removed, the root's app started. bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end); 5.5 B.5 \"J1 acknowledged\", \"T-aborted\". Every folder is plain, and the root's win32 artifact is a cloud file that is present on the computer (dir shows its size): it is a cloud entry, not a link. Resumed by rule 1",
+      "twins": ["cmd"],
+      "needs": ["cloud-files"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true}},"cloud":{"HilbertRaum-1.0.0-portable.exe":"file"}},
+      "event": {"start":"rule1"},
+      "sameAs": "synced-root-resume"
+    },
+    {
+      "id": "synced-cmd-root-artifact-online-only-app",
+      "why": "5.5 \"Synced folders\" (an update is never installed in a cloud-synced folder, and never left stuck there; the owner, 2026-12-01, ruled at 7aaead54. cmd: an entry whose %~a holds l is told apart with dir, the same word as the listing prints for . is a cloud placeholder folder, any other word a link; a file with l is a cloud file when its line shows a size, in parentheses when online-only, a link when it shows <SYMLINK>; in J1, after the wait and before the journal, the root, updates, updates\\applying, updates\\previous, updates\\applied, updates\\staging and the root's artifacts are judged so: any cloud entry is T-aborted reason=synced: nothing moved, synced-folder <v> <token> appended, the staged update kept, done, applying\\ removed, the root's app started. bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end); 5.5 B.5 \"J1 acknowledged\", \"T-aborted\". 5.4 \"Precondition: the running app is the drive's app\" (the root's artifacts: every system's). Every folder is plain, and the root's darwin artifact is an online-only cloud file (dir shows its size in parentheses): it is one of the root's artifacts and a cloud entry. Started by the hand-off",
+      "twins": ["cmd"],
+      "needs": ["cloud-files"],
+      "before": {"base":"j0","cloud":{"HilbertRaum-1.0.0-mac-arm64.app.zip":"file-online-only"}},
+      "event": {"start":"handoff"},
+      "sameAs": "synced-root-app"
+    },
+    {
+      "id": "synced-cmd-root-artifact-online-only-resume",
+      "why": "5.5 \"Synced folders\" (an update is never installed in a cloud-synced folder, and never left stuck there; the owner, 2026-12-01, ruled at 7aaead54. cmd: an entry whose %~a holds l is told apart with dir, the same word as the listing prints for . is a cloud placeholder folder, any other word a link; a file with l is a cloud file when its line shows a size, in parentheses when online-only, a link when it shows <SYMLINK>; in J1, after the wait and before the journal, the root, updates, updates\\applying, updates\\previous, updates\\applied, updates\\staging and the root's artifacts are judged so: any cloud entry is T-aborted reason=synced: nothing moved, synced-folder <v> <token> appended, the staged update kept, done, applying\\ removed, the root's app started. bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end); 5.5 B.5 \"J1 acknowledged\", \"T-aborted\". 5.4 \"Precondition: the running app is the drive's app\" (the root's artifacts: every system's). Every folder is plain, and the root's darwin artifact is an online-only cloud file (dir shows its size in parentheses): it is one of the root's artifacts and a cloud entry. Resumed by rule 1",
+      "twins": ["cmd"],
+      "needs": ["cloud-files"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true}},"cloud":{"HilbertRaum-1.0.0-mac-arm64.app.zip":"file-online-only"}},
+      "event": {"start":"rule1"},
+      "sameAs": "synced-root-resume"
+    },
+    {
+      "id": "synced-cmd-root-resume-dircmd-inherited",
+      "why": "5.5 \"Synced folders\" (an update is never installed in a cloud-synced folder, and never left stuck there; the owner, 2026-12-01, ruled at 7aaead54. cmd: an entry whose %~a holds l is told apart with dir, the same word as the listing prints for . is a cloud placeholder folder, any other word a link; a file with l is a cloud file when its line shows a size, in parentheses when online-only, a link when it shows <SYMLINK>; in J1, after the wait and before the journal, the root, updates, updates\\applying, updates\\previous, updates\\applied, updates\\staging and the root's artifacts are judged so: any cloud entry is T-aborted reason=synced: nothing moved, synced-folder <v> <token> appended, the staged update kept, done, applying\\ removed, the root's app started. bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end); 5.5 \"cmd rules\" (the dir listing the script itself writes into updates\\applying\\dir.tmp; dir is a built-in, and DIRCMD is cleared at the head beside COPYCMD; a resume started by a start file inherits the start file's starting environment unfiltered). The resume inherits DIRCMD=/b, which would strip the type words from every listing: the head clears it, and the cloud root is told as a cloud folder",
+      "twins": ["cmd"],
+      "needs": ["cloud-files"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true}},"cloud":{"":"folder"}},
+      "event": {"start":"rule1","env":{"DIRCMD":"/b"}},
+      "sameAs": "synced-root-resume"
+    },
+    {
+      "id": "synced-cmd-root-before-a-junction-at-previous",
+      "why": "5.5 \"Synced folders\" (an update is never installed in a cloud-synced folder, and never left stuck there; the owner, 2026-12-01, ruled at 7aaead54. cmd: an entry whose %~a holds l is told apart with dir, the same word as the listing prints for . is a cloud placeholder folder, any other word a link; a file with l is a cloud file when its line shows a size, in parentheses when online-only, a link when it shows <SYMLINK>; in J1, after the wait and before the journal, the root, updates, updates\\applying, updates\\previous, updates\\applied, updates\\staging and the root's artifacts are judged so: any cloud entry is T-aborted reason=synced: nothing moved, synced-folder <v> <token> appended, the staged update kept, done, applying\\ removed, the root's app started. bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end); 5.5 B.5 \"J1 acknowledged\", \"T-aborted\"; 5.5 \"Move order, per system\" (updates/previous that is a junction counts as a folder that cannot be made, io-error step=out: at the first out-move, which this run never reaches). The root is a cloud placeholder folder and updates\\previous is a junction to a folder outside the drive: J1 finds a cloud entry and ends the run as synced, before any step the links rule speaks of; the junction and the folder it leads to are as they were",
+      "twins": ["cmd"],
+      "needs": ["cloud-files","dir-link"],
+      "before": {"base":"j0","set":{"updates/previous":{"link":{"kind":"dir","to":"{outside}/elsewhere"}}},"cloud":{"":"folder"},"outside":{"elsewhere/Old.app":{"stand":"app-darwin-folder-stale"},"elsewhere/notes.txt":{"text":"kept\n"}}},
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-aborted",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} aborted reason=synced",
+          "apply-1.1.0 {os} result code=synced-folder",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["synced-folder 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "updates/applying": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/unconfirmed.tmp": {"absent":true},
+            "updates/staging/1.1.0/staged.txt": {"unchanged":true},
+            "updates/staging/1.1.0/hilbertraum-release.dsse.json": {"unchanged":true},
+            "updates/staging/1.1.0/files/HilbertRaum-1.1.0-portable.exe": {"is":"app-win32-1.1.0"},
+            "updates/staging/1.1.0/files/HilbertRaum-1.1.0-mac-arm64.app.zip": {"is":"app-darwin-1.1.0"},
+            "updates/previous": {"link":true}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ],
+            "updates": ["last-result.txt","staging","update.log","previous"]
+          },
+          "rest": "unchanged",
+          "outside": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "synced-bash-mobile-documents-app",
+      "why": "5.5 \"Synced folders\" (an update is never installed in a cloud-synced folder, and never left stuck there; the owner, 2026-12-01, ruled at 7aaead54. cmd: an entry whose %~a holds l is told apart with dir, the same word as the listing prints for . is a cloud placeholder folder, any other word a link; a file with l is a cloud file when its line shows a size, in parentheses when online-only, a link when it shows <SYMLINK>; in J1, after the wait and before the journal, the root, updates, updates\\applying, updates\\previous, updates\\applied, updates\\staging and the root's artifacts are judged so: any cloud entry is T-aborted reason=synced: nothing moved, synced-folder <v> <token> appended, the staged update kept, done, applying\\ removed, the root's app started. bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end); 5.5 B.5 \"J1 acknowledged\", \"T-aborted\". The root lies under $HOME/Library/Mobile Documents/com~apple~CloudDocs/ (iCloud Drive; the folder's name holds a blank)",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","home":{"at":"Library/Mobile Documents/com~apple~CloudDocs/HilbertRaum"}},
+      "event": {"start":"handoff"},
+      "sameAs": "synced-root-app"
+    },
+    {
+      "id": "synced-bash-mobile-documents-resume",
+      "why": "5.5 \"Synced folders\" (an update is never installed in a cloud-synced folder, and never left stuck there; the owner, 2026-12-01, ruled at 7aaead54. cmd: an entry whose %~a holds l is told apart with dir, the same word as the listing prints for . is a cloud placeholder folder, any other word a link; a file with l is a cloud file when its line shows a size, in parentheses when online-only, a link when it shows <SYMLINK>; in J1, after the wait and before the journal, the root, updates, updates\\applying, updates\\previous, updates\\applied, updates\\staging and the root's artifacts are judged so: any cloud entry is T-aborted reason=synced: nothing moved, synced-folder <v> <token> appended, the staged update kept, done, applying\\ removed, the root's app started. bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end); 5.5 B.5 \"J1 acknowledged\", \"T-aborted\". The same drive, resumed by rule 1",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true}},"home":{"at":"Library/Mobile Documents/com~apple~CloudDocs/HilbertRaum"}},
+      "event": {"start":"rule1"},
+      "sameAs": "synced-root-resume"
+    },
+    {
+      "id": "synced-bash-root-through-a-link-app",
+      "why": "5.5 \"Synced folders\" (an update is never installed in a cloud-synced folder, and never left stuck there; the owner, 2026-12-01, ruled at 7aaead54. cmd: an entry whose %~a holds l is told apart with dir, the same word as the listing prints for . is a cloud placeholder folder, any other word a link; a file with l is a cloud file when its line shows a size, in parentheses when online-only, a link when it shows <SYMLINK>; in J1, after the wait and before the journal, the root, updates, updates\\applying, updates\\previous, updates\\applied, updates\\staging and the root's artifacts are judged so: any cloud entry is T-aborted reason=synced: nothing moved, synced-folder <v> <token> appended, the staged update kept, done, applying\\ removed, the root's app started. bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end); 5.5 B.5 \"J1 acknowledged\", \"T-aborted\". The root lies under $HOME/Library/CloudStorage/<provider>/, and the script is started through a symbolic link at $HOME/Desktop/HilbertRaum that leads to it: the path the script was started by names no cloud folder, the physical path does, and the physical path decides",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","home":{"at":"Library/CloudStorage/OneDrive-Personal/HilbertRaum","through":"Desktop/HilbertRaum"}},
+      "event": {"start":"handoff"},
+      "sameAs": "synced-root-app"
+    },
+    {
+      "id": "synced-back-app",
+      "why": "5.5 B.5 \"J1 acknowledged\" (the wait, then, the first that applies: no usable own version: T-nothing; a mode the apply does not know, or back or fallback without a usable to: T-aborted reason=mode; fallback with any confirmed/<v>_* present: T-aborted reason=confirmed; the drive in a cloud-synced folder: T-aborted reason=synced, the staged update kept; forward with a carried system whose app member staging lacks: T-refused; else write journal.txt; ruled at 7aaead54); 5.5 \"Synced folders\"; 5.5 B.5 \"T-aborted\"; 5.5 the result event (code=synced-folder for T-aborted reason=synced; ruled at 91156c9d); 5.8 synced-folder (the version field is the apply's own version, also for a reverse apply). A back hand-off with a usable to (and no confirmation) on a drive in a synced folder: neither earlier exit applies, so the run ends as synced: nothing moves, the line names 1.1.0, the markers a back would remove in J5 stay, and the root's 1.1.0 starts",
+      "twins": ["cmd","sh","command"],
+      "needs": ["cloud-files"],
+      "before": {"base":"back0","cloud":{"":"folder"},"home":{"at":"Library/CloudStorage/OneDrive-Personal/HilbertRaum"}},
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-aborted",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} aborted reason=synced",
+          "apply-1.1.0 {os} result code=synced-folder",
+          "apply-1.1.0 {os} start os={os} version=1.1.0"
+        ],
+        "lastResult": ["synced-folder 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.1.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.1.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "updates/applying": {"absent":true},
+            "updates/unconfirmed.txt": {"unchanged":true},
+            "updates/launch-count.txt": {"unchanged":true},
+            "HilbertRaum-1.1.0-portable.exe": {"is":"app-win32-1.1.0"},
+            "updates/previous/HilbertRaum-1.0.0-portable.exe": {"is":"app-win32-1.0.0"}
+          },
+          "rest": "unchanged",
+          "only": {
+            "updates": ["applied","confirmed","last-result.txt","launch-count.txt","previous","unconfirmed.txt","update.log"]
+          }
+        }
+      }
+    },
+    {
+      "id": "synced-fallback-app",
+      "why": "5.5 B.5 \"J1 acknowledged\" (the wait, then, the first that applies: no usable own version: T-nothing; a mode the apply does not know, or back or fallback without a usable to: T-aborted reason=mode; fallback with any confirmed/<v>_* present: T-aborted reason=confirmed; the drive in a cloud-synced folder: T-aborted reason=synced, the staged update kept; forward with a carried system whose app member staging lacks: T-refused; else write journal.txt; ruled at 7aaead54); 5.5 \"Synced folders\"; 5.5 B.5 \"T-aborted\"; 5.5 the result event (code=synced-folder for T-aborted reason=synced; ruled at 91156c9d); 5.8 synced-folder (the version field is the apply's own version, also for a reverse apply). A fallback hand-off with a usable to (and no confirmation) on a drive in a synced folder: neither earlier exit applies, so the run ends as synced: nothing moves, the line names 1.1.0, the markers a fallback would remove in J5 stay, and the root's 1.1.0 starts",
+      "twins": ["cmd","sh","command"],
+      "needs": ["cloud-files"],
+      "before": {"base":"fallback0","cloud":{"":"folder"},"home":{"at":"Library/CloudStorage/OneDrive-Personal/HilbertRaum"}},
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-aborted",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} aborted reason=synced",
+          "apply-1.1.0 {os} result code=synced-folder",
+          "apply-1.1.0 {os} start os={os} version=1.1.0"
+        ],
+        "lastResult": ["synced-folder 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.1.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.1.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "updates/applying": {"absent":true},
+            "updates/unconfirmed.txt": {"unchanged":true},
+            "updates/launch-count.txt": {"unchanged":true},
+            "HilbertRaum-1.1.0-portable.exe": {"is":"app-win32-1.1.0"},
+            "updates/previous/HilbertRaum-1.0.0-portable.exe": {"is":"app-win32-1.0.0"}
+          },
+          "rest": "unchanged",
+          "only": {"updates":["applied","last-result.txt","launch-count.txt","previous","unconfirmed.txt","update.log"]}
+        }
+      }
+    },
+    {
+      "id": "synced-no-usable-version-comes-first",
+      "why": "5.5 B.5 \"J1 acknowledged\" (the wait, then, the first that applies: no usable own version: T-nothing; a mode the apply does not know, or back or fallback without a usable to: T-aborted reason=mode; fallback with any confirmed/<v>_* present: T-aborted reason=confirmed; the drive in a cloud-synced folder: T-aborted reason=synced, the staged update kept; forward with a carried system whose app member staging lacks: T-refused; else write journal.txt; ruled at 7aaead54); 5.5 \"Synced folders\". A drive in a synced folder whose handoff.txt has a version line with no value: T-nothing comes first, so no line is appended and the end is that of the plain folder",
+      "twins": ["cmd","sh","command"],
+      "needs": ["cloud-files"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}},"cloud":{"":"folder"},"home":{"at":"Library/CloudStorage/OneDrive-Personal/HilbertRaum"}},
+      "event": {"start":"handoff"},
+      "sameAs": "handoff-version-no-value"
+    },
+    {
+      "id": "synced-mode-unknown-comes-first",
+      "why": "5.5 B.5 \"J1 acknowledged\" (the wait, then, the first that applies: no usable own version: T-nothing; a mode the apply does not know, or back or fallback without a usable to: T-aborted reason=mode; fallback with any confirmed/<v>_* present: T-aborted reason=confirmed; the drive in a cloud-synced folder: T-aborted reason=synced, the staged update kept; forward with a carried system whose app member staging lacks: T-refused; else write journal.txt; ruled at 7aaead54); 5.5 \"Synced folders\". A drive in a synced folder with mode sideways: reason=mode comes first, so no last-result.txt line is appended",
+      "twins": ["cmd","sh","command"],
+      "needs": ["cloud-files"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}","mode sideways"],"eol":"lf"}},"cloud":{"":"folder"},"home":{"at":"Library/CloudStorage/OneDrive-Personal/HilbertRaum"}},
+      "event": {"start":"handoff"},
+      "sameAs": "aborted-mode-unknown"
+    },
+    {
+      "id": "synced-fallback-confirmed-comes-first",
+      "why": "5.5 B.5 \"J1 acknowledged\" (the wait, then, the first that applies: no usable own version: T-nothing; a mode the apply does not know, or back or fallback without a usable to: T-aborted reason=mode; fallback with any confirmed/<v>_* present: T-aborted reason=confirmed; the drive in a cloud-synced folder: T-aborted reason=synced, the staged update kept; forward with a carried system whose app member staging lacks: T-refused; else write journal.txt; ruled at 7aaead54); 5.5 \"Synced folders\". A fallback in a synced folder while another system has confirmed the version it would leave: reason=confirmed comes first, so no last-result.txt line is appended",
+      "twins": ["cmd","sh","command"],
+      "needs": ["cloud-files"],
+      "before": {"base":"fallback0","set":{"updates/confirmed/1.1.0_linux":{"empty":true}},"cloud":{"":"folder"},"home":{"at":"Library/CloudStorage/OneDrive-Personal/HilbertRaum"}},
+      "event": {"start":"handoff"},
+      "sameAs": "aborted-fallback-confirmed"
+    },
+    {
+      "id": "synced-comes-before-refused",
+      "why": "5.5 B.5 \"J1 acknowledged\" (the wait, then, the first that applies: no usable own version: T-nothing; a mode the apply does not know, or back or fallback without a usable to: T-aborted reason=mode; fallback with any confirmed/<v>_* present: T-aborted reason=confirmed; the drive in a cloud-synced folder: T-aborted reason=synced, the staged update kept; forward with a carried system whose app member staging lacks: T-refused; else write journal.txt; ruled at 7aaead54); 5.5 \"Synced folders\". A forward hand-off in a synced folder whose staged linux member is missing: the synced exit comes before the member check, so the end is reason=synced with its synced-folder line, not incomplete",
+      "twins": ["cmd","sh","command"],
+      "needs": ["cloud-files"],
+      "before": {"base":"j0","set":{"updates/staging/1.1.0/files/HilbertRaum-1.1.0.AppImage":null},"cloud":{"":"folder"},"home":{"at":"Library/CloudStorage/OneDrive-Personal/HilbertRaum"}},
+      "event": {"start":"handoff"},
+      "sameAs": "synced-root-app"
+    },
+    {
+      "id": "synced-cmd-j2-resume-junction-at-previous",
+      "why": "5.5 \"Synced folders\" (J1 alone ends an apply as synced; from J2 on, a resume of an apply whose journal opened before any cloud entry was seen, every later link test uses the same dir classification, so a cloud entry is a plain folder or file there and the apply finishes, while a real link still ends by the links rule: stopping a swap already begun would leave more to repair; T7.0d, ruled at 91156c9d); 5.5 \"Move order, per system\" (updates/previous that is a symbolic link or a junction counts as a folder that cannot be made, io-error step=out; a previous/ that cannot be made fails at once; the apply never deletes, moves into or writes through a link); 5.5 B.5 \"J2 journal open\", \"T-io-error\" (unconfirmed.txt removed when it names to); 5.5 the io-error event (step=out os=<os>), the journal event (not on a resume). The journal is open and nothing has moved; the root, updates, updates\\applying and updates\\staging are cloud placeholder folders, and updates\\previous is a junction to a folder outside the drive. The cloud folders stop nothing; the junction is told as a link, the first out-move cannot be made, nothing has moved, and the end is io-error, not synced. The junction and the folder it leads to are as they were",
+      "twins": ["cmd"],
+      "needs": ["cloud-files","dir-link"],
+      "before": {"base":"j2","set":{"updates/applying/launch-1":{"empty":true},"updates/previous":{"link":{"kind":"dir","to":"{outside}/elsewhere"}}},"cloud":{"":"folder","updates":"folder","updates/applying":"folder","updates/staging":"folder"},"outside":{"elsewhere/Old.app":{"stand":"app-darwin-folder-stale"},"elsewhere/notes.txt":{"text":"kept\n"}}},
+      "event": {"start":"rule1"},
+      "expect": {
+        "state": "T-io-error",
+        "log": [
+          "apply-1.1.0 {os} started by=start-file",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} io-error step=out os=win32",
+          "apply-1.1.0 {os} result code=io-error",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["io-error 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "updates/applying": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/unconfirmed.tmp": {"absent":true},
+            "updates/previous": {"link":true}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ]
+          },
+          "outside": "unchanged",
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "synced-bash-home-through-a-link-app",
+      "why": "5.5 \"Synced folders\" (bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end; \"under\" is strictly below the folder, the folder itself is no root; $HOME is compared both as given and as its own physical path, a home reached through a link; an unset or empty HOME tests nothing; both bash twins test it; T7.0d, ruled at 91156c9d); 5.5 B.5 \"J1 acknowledged\". HOME is given as the path of a symbolic link that leads to the home folder, and the root lies under that folder's physical Library/CloudStorage/<provider>/: the root's physical path does not begin with $HOME as given, it does begin with $HOME's own physical path, and that counts: the synced end",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","home":{"at":"Library/CloudStorage/OneDrive-Personal/HilbertRaum","given":"link"}},
+      "event": {"start":"handoff"},
+      "sameAs": "synced-root-app"
+    },
+    {
+      "id": "synced-bash-home-trailing-slash-app",
+      "why": "5.5 \"Synced folders\" (bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: the same end; $HOME is compared both as given and as its own physical path; ruled at 7aaead54 and 91156c9d); 5.5 B.5 \"J1 acknowledged\". HOME is the home folder's physical path with a slash at its end, and the root lies under its Library/CloudStorage/<provider>/: as given, $HOME/Library/CloudStorage/ holds a doubled slash and prefixes no path pwd -P prints; HOME's own physical path has no slash at its end and does: the synced end",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","home":{"at":"Library/CloudStorage/OneDrive-Personal/HilbertRaum","given":"trailing-slash"}},
+      "event": {"start":"handoff"},
+      "sameAs": "synced-root-app"
     }
   ]
 }
