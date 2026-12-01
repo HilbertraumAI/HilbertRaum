@@ -71,7 +71,9 @@ An entry is exactly one of:
 - `stand`: a stand-in the harness makes, named in `drive.json` `stands`. Each tag has its own bytes, so a move can be
   told afterwards. `kind: app` is an artifact of the twin's system that can be started and reports its start and the
   two variables it was given; `kind: app-folder` a `*.app` folder; `kind: file` plain bytes; `kind: apply-recorder` an
-  apply script that only records its arguments and working folder and ends.
+  apply script that only records its arguments and working folder and ends. On the sh and command twins a staged member
+  is planted without its execute bit (the import writes none: `bundle.ts:482`; record 5.5's bash rules, L2-26 (c)), and
+  an artifact at the root or in `updates/previous/` with it (it ran from there: record 5.6 "Rule 2"; T7.10 review Q2).
 
 `config/drive.json` is `{}`.
 
@@ -103,7 +105,12 @@ An entry is exactly one of:
   stands where the record places such text (`no-app-refusal`, `two-apps-refusal`, `check-report-to-app-line`: the
   `/check` report up to and with its `App        :` line, `check-report-rest`: what follows, if anything), and
   T7.10's `today-lines.json` gives its template, filled per case with `{root}`, `{app}` and `{apps}` (above). Today's
-  lines may also stand before or after the listed items (a start-up line, the `.command`'s unpack messages).
+  lines may also stand before or after the listed items (a start-up line, the `.command`'s unpack messages). The
+  `.command`'s unpack line (`today-lines.json` `afterListed`) and its one `ditto` call come exactly when the start runs
+  a zip (at the root, picked by rule 2, or in place) whose cache folder `$HOME/Library/Caches/HilbertRaum/<zip name less
+  .zip>` does not exist before that start, the line after every listed item; otherwise neither (today's file at
+  `23d4aad4` `:107`, `:128-129`, `:155`, which record 5.6 "Rule 2, `Start HilbertRaum.command`" runs unchanged on the
+  picked entry; T7.10 review B-3).
   `{"pause": "cmd"}`: here the `.cmd` waits for a key (cmd's own prompt text is the system's); sh and command never
   wait. `{"verbatim": <path>}`: the bytes of that file, as `type` / `cat` prints them. `[]`: no line of table B.7.
 - `log`: the lines this start appends to `updates/update.log`, in order, and no others (`[]`: none, and a missing file

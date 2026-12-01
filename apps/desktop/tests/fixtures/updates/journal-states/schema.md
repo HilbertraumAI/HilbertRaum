@@ -78,7 +78,9 @@ An entry is exactly one of:
   can be told afterwards. `kind: app` is an artifact; the one of the system the twin runs on must be startable and
   report its start; another system's is plain bytes. `kind: app-folder` is a `*.app` folder with a file inside.
   `kind: file` is plain bytes. `kind: program` records that it was run (it must never run). `os: {os}` is the twin's
-  system;
+  system. On the sh and command twins a staged member is planted without its execute bit (the import writes none:
+  `bundle.ts:482`; record 5.5's bash rules, L2-26 (c)), and an artifact at the root or in `updates/previous/` with it
+  (it ran from there: record 5.6 "Rule 2"; T7.10 review Q2);
 - `staged`: `staged.txt` as release 1 writes it (record 4.6): for each member named, `<size> <name>` and LF, `<size>` the
   decimal byte count of the stand-in or script planted at `files/<name>`. `sizes` changes one: `real+1` lists one more
   than the file holds, `real-1` one less, `0real` the true size with one `0` in front. A member named in `staged` whose

@@ -1,0 +1,51 @@
+{
+  "contract": "Templates of the lines today's start files print, for the {\"today\": <name>} markers of the case files beside this one (T7.0b ruling O-10, amended by its review m-8). Each template is the text the cited echo lines print, never the source lines themselves. Written by app-update task T7.10 from launchers/ at commit 23d4aad4 alone, before the start files gained the update rules; the base text is an oracle independent of the new start files. T7.10's harness (tests/helpers/apply-harness.ts) fills the placeholders per case and compares the filled lines with what a start file printed",
+  "source": {
+    "commit": "23d4aad4",
+    "unchangedSince": "95e05214",
+    "check": "git diff --stat 95e05214 23d4aad4 -- launchers/ is empty: the three files are byte for byte the ones record 5.6 cites at 95e05214",
+    "files": {
+      "cmd": {"path": "launchers/Start HilbertRaum.cmd", "blobSha256": "4ac2b608ad3b767df393a54f4f5de7de759bb168f6a2b8c6c0adb7cee940ff4d"},
+      "sh": {"path": "launchers/start-hilbertraum.sh", "blobSha256": "7a69021278efc5c885a0cb6aaf89b5ddec7bbce7cb0c1f9dbf2edba7eabefa11"},
+      "command": {"path": "launchers/Start HilbertRaum.command", "blobSha256": "1a2ff27bb312068442933b747004445da366495c072f02fb46049c49200cccbd"}
+    },
+    "blobSha256": "the sha256 of the git blob at 23d4aad4 (git show 23d4aad4:<path>: LF line ends, as the repository stores them), not of a checked-out file: .gitattributes checks the .cmd out with CR LF, whose bytes hash otherwise",
+    "cited": "record 5.6, table B.7's last paragraph: Start HilbertRaum.cmd :35-39, :47-54, :62-68; the .command :53-57, :66-76, :81-91, :100-103, :129, :140-150, :156-160, :179-188, :207-211, :222-226, :240-244; start-hilbertraum.sh :36-39, :46-55, :60-66"
+  },
+  "placeholders": {
+    "{root}": "the drive root as the start file names its own folder, with no separator at its end (the case files' startedEnv.root): cmd %~dp0 less its last backslash, the path as the start file was started by; bash what cd \"$(dirname \"$0\")\" && pwd prints. A template that prints %~dp0 writes {root} and the backslash after it",
+    "{app}": "the name of the artifact today's count picks (APP): cmd the first HilbertRaum-*-portable.exe file the for loop lists; sh the first regular file HilbertRaum-*.AppImage the glob lists; command the first *.app folder, else the first HilbertRaum-*-mac-arm64.app.zip file (ZIP)",
+    "{apps}": "a template line holding {apps} stands for one line per artifact the refusal's loop lists, in the order it lists them, with {apps} that artifact's name: cmd every HilbertRaum-*-portable.exe file (for, directory order); sh every regular file HilbertRaum-*.AppImage (the glob's order); command every entry *.app that exists, then every entry HilbertRaum-*-mac-arm64.app.zip that exists (the glob's order within each)"
+  },
+  "printing": "cmd: an echo line ends in CR LF; `echo.` prints an empty line; `echo <text>` prints <text> without the one separator after the word echo. bash: echo ends a line in LF, and a backslash-quote inside double quotes prints a double quote. The templates are ASCII; only {root} can carry other bytes, and the harness compares the root as the start file's console code page writes it (tests/helpers/apply-harness.ts says how)",
+  "markers": {
+    "no-app-refusal": {
+      "cmd": [{"from": ":35-39", "lines": ["", "  Could not find the HilbertRaum app on this drive.", "  Make sure HilbertRaum-...-portable.exe is in this folder.", "  See docs\\troubleshooting.md for help.", ""]}],
+      "sh": [{"from": ":36-39", "lines": ["", "  Could not find the HilbertRaum AppImage on this drive.", "  See docs/troubleshooting.md for help.", ""]}],
+      "command": [{"from": ":53-57", "lines": ["", "  Could not find the HilbertRaum app on this drive.", "  Expected 'HilbertRaum.app' or 'HilbertRaum-<version>-mac-arm64.app.zip' in this folder.", "  See docs/troubleshooting.md for help.", ""]}]
+    },
+    "two-apps-refusal": {
+      "cmd": [{"from": ":47-54", "lines": ["", "  More than one HilbertRaum app was found on this drive:", "    {apps}", "", "  Two versions must never run from one drive. Keep only the newest", "  HilbertRaum-...-portable.exe, delete the older one, then start again.", "  See docs\\troubleshooting.md, \"Two app versions on the drive\".", ""]}],
+      "sh": [{"from": ":46-55", "lines": ["", "  More than one HilbertRaum app was found on this drive:", "    {apps}", "", "  Two versions must never run from one drive. Keep only the newest", "  .AppImage, delete the older one, then start again.", "  See docs/troubleshooting.md, \"Two app versions on the drive\".", ""]}],
+      "command": [{"from": ":66-76", "lines": ["", "  More than one HilbertRaum app was found on this drive:", "    {apps}", "", "  Two versions must never run from one drive. Keep only the newest", "  HilbertRaum-<version>-mac-arm64.app.zip, delete the older ones and any", "  extracted HilbertRaum.app next to it, then start again.", "  See docs/troubleshooting.md, \"Two app versions on the drive\".", ""]}]
+    },
+    "check-report-to-app-line": {
+      "cmd": [{"from": ":62-66", "lines": ["", "  HilbertRaum launcher check", "  Drive root : {root}\\", "  Manifests  : {root}\\model-manifests", "  App        : {root}\\{app}"]}],
+      "sh": [{"from": ":60-64", "lines": ["", "  HilbertRaum launcher check", "  Drive root : {root}", "  Manifests  : {root}/model-manifests", "  App        : {root}/{app}"]}],
+      "command": [
+        {"from": ":81-86", "when": "app-folder", "lines": ["", "  HilbertRaum launcher check", "  Drive root : {root}", "  Manifests  : {root}/model-manifests", "  App        : {root}/{app}"]},
+        {"from": ":81-84, :88", "when": "zip", "lines": ["", "  HilbertRaum launcher check", "  Drive root : {root}", "  Manifests  : {root}/model-manifests", "  App        : {root}/{app} (unpacked into a local cache on start)"]}
+      ]
+    },
+    "check-report-rest": {
+      "cmd": [{"from": ":67-68", "lines": ["  Nothing was started.", ""]}],
+      "sh": [{"from": ":65-66", "lines": ["  Nothing was started.", ""]}],
+      "command": [{"from": ":90-91", "lines": ["  Nothing was started.", ""]}]
+    }
+  },
+  "afterListed": {
+    "command": [{"from": ":129", "when": "zip-without-cache", "lines": ["  First run for this version: unpacking the app (about 400 MB, one time)..."], "why": "schema.md `printed` (T7.10 review B-3, ruled 2026-12-01): the .command's unpack line stands after every listed item, with one ditto call on that zip, exactly when the start runs a zip (at the root, picked by rule 2, or in place) whose cache folder $HOME/Library/Caches/HilbertRaum/<zip name less .zip> does not exist before that start; otherwise neither. Today's file at 23d4aad4 :107, :128-129, :155 (record 5.6 \"Rule 2, Start HilbertRaum.command\" runs its unpack branch unchanged on the picked entry). The harness gives each case one HOME and reads that folder before each start, so a later step of a case meets the cache an earlier step made"}]
+  },
+  "notReached": "The .command's other cited lines (:100-103 HOME unset, :140-150 the cache folder, :156-160 and :179-188 an unpack that fails, :207-211 the publish, :222-226 an incomplete cache, :240-244 a bundle without its program) are printed on paths no case takes: the harness sets HOME and its ditto stand-in unpacks a complete bundle. They have no template here",
+  "provenance": "By hand from the cited lines, each line read with git -C <tree> show 23d4aad4:<path> and listed with what its echo prints (the task's working papers, impl/p7/T7.10/today/extract.mjs and extract-run.txt); a second script (impl/p7/T7.10/today/check.mjs) reads this file back and holds every template line against the printed text of its cited line, with each placeholder standing for the variable the source line expands there (cmd !HILBERTRAUM_DRIVE_ROOT! = {root}\\, !HILBERTRAUM_MANIFESTS_DIR! = {root}\\model-manifests, !APP! = {root}\\{app}, %%~nxf = {apps}; bash $DIR = {root}, $HILBERTRAUM_MANIFESTS_DIR = {root}/model-manifests, $APP and $ZIP = {root}/{app}, $(basename \"$candidate\") = {apps}), and the three files' sha256 against git. Nothing here was read from a new start file, a script run or a test"
+}

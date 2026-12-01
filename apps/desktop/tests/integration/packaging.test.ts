@@ -1274,7 +1274,10 @@ describe("release.yml's release side: pinned labels, the payload job, the Linux 
       writeFileSync(file, bytes)
     }
     for (const rel of ['apps/desktop/package.json', 'model-manifests/runtime-sources.yaml']) put(rel, readFileSync(join(REPO_ROOT, ...rel.split('/'))))
-    for (const name of readdirSync(join(REPO_ROOT, 'launchers'))) put(`launchers/${name}`, readFileSync(join(REPO_ROOT, 'launchers', name)))
+    // The start files only: a folder there (P7's launchers/apply/, which make-payload reads through --apply) is no file.
+    for (const entry of readdirSync(join(REPO_ROOT, 'launchers'), { withFileTypes: true })) {
+      if (entry.isFile()) put(`launchers/${entry.name}`, readFileSync(join(REPO_ROOT, 'launchers', entry.name)))
+    }
     // HEAD's tree must hold the build-date step's file (record §5.10); a stand-in, the step's own code is this tree's.
     put('apps/desktop/build-date-plugin.ts', '// a stand-in for the build-date step\n')
     const gitConfig = join(root, 'gitconfig')

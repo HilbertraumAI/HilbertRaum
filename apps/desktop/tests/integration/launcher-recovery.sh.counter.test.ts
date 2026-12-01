@@ -1,0 +1,8 @@
+// The two bash start files against the start-file goldens of counter.json (app-update P7, T7.10's harness; record 5.6
+// "The counter", counter (i), (ii), (iii); CE-F5). One row per case, pending until T7.4b gives the two bash start files
+// the update rules and sets READY in the same commit; tests/helpers/apply-harness-rows.ts says how a row runs.
+import { registerRows } from '../helpers/apply-harness-rows'
+
+const READY = false
+
+registerRows('launcher-recovery.sh.counter.test.ts', READY)
