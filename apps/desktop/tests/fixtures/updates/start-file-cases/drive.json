@@ -1,0 +1,137 @@
+{
+  "contract": "The rules of release 1's start files (docs/app-updates.md 5.6, table B.6; F-7): the shared vocabulary of the case files beside this one. Written by app-update task T7.0b from the design record alone, before any of the three start files carried the rules. schema.md says how to read every field",
+  "schema": "schema.md",
+  "twins": {
+    "cmd": {
+      "os": "win32",
+      "start": "Start HilbertRaum.cmd",
+      "check": "/check",
+      "app": "HilbertRaum-<v>-portable.exe",
+      "apply": "apply.cmd",
+      "eol": "crlf",
+      "time": "d"
+    },
+    "sh": {
+      "os": "linux",
+      "start": "start-hilbertraum.sh",
+      "check": "--check",
+      "app": "HilbertRaum-<v>.AppImage",
+      "apply": "apply.sh",
+      "eol": "lf",
+      "time": "t"
+    },
+    "command": {
+      "os": "darwin",
+      "start": "Start HilbertRaum.command",
+      "check": "--check",
+      "app": "HilbertRaum-<v>-mac-arm64.app.zip",
+      "apply": "apply.sh",
+      "eol": "lf",
+      "time": "t"
+    }
+  },
+  "lines": {
+    "UPD-LAUNCH-FALLTHROUGH": [
+      "  The update in progress could not continue from here.",
+      "  Your workspace is unchanged. See READ ME FIRST.txt on the drive."
+    ],
+    "UPD-LAUNCH-NOTHING-TO-RESTORE": [
+      "  HilbertRaum did not open properly after three tries, and no earlier",
+      "  version on this drive can be started instead.",
+      "  Your workspace is unchanged. See READ ME FIRST.txt on the drive."
+    ],
+    "UPD-LAUNCH-CANT-START": [
+      "  This version of HilbertRaum did not open properly after three tries,",
+      "  but it has opened before. Use the computer where it opened.",
+      "  Your workspace is unchanged. See READ ME FIRST.txt on the drive."
+    ],
+    "rule 3": [
+      "  If this appeared after an update, do not delete anything yet.",
+      "  See READ ME FIRST.txt on the drive."
+    ],
+    "/check": [
+      "  Update log :",
+      "  Update log : none on this drive"
+    ]
+  },
+  "startedEnv": {
+    "why": "5.6 the order (after the root and the two variables are set, both unchanged from today: cmd HILBERTRAUM_DRIVE_ROOT=%~dp0, with its trailing backslash, and HILBERTRAUM_MANIFESTS_DIR=%~dp0model-manifests; bash HILBERTRAUM_DRIVE_ROOT = the start file's folder as cd \"$(dirname \"$0\")\" && pwd prints it, with no trailing /, and HILBERTRAUM_MANIFESTS_DIR = that folder + /model-manifests; T7.0b O-11); 5.6 \"Rule 2\" (a start in place: the two variables set as for a root start)",
+    "root": "the drive root as the start file names its own folder, with no separator at its end: cmd %~dp0 less its last backslash; bash what cd \"$(dirname \"$0\")\" && pwd prints",
+    "cmd": {
+      "HILBERTRAUM_DRIVE_ROOT": "{root}\\",
+      "HILBERTRAUM_MANIFESTS_DIR": "{root}\\model-manifests"
+    },
+    "sh": {
+      "HILBERTRAUM_DRIVE_ROOT": "{root}",
+      "HILBERTRAUM_MANIFESTS_DIR": "{root}/model-manifests"
+    },
+    "command": {
+      "HILBERTRAUM_DRIVE_ROOT": "{root}",
+      "HILBERTRAUM_MANIFESTS_DIR": "{root}/model-manifests"
+    }
+  },
+  "stands": {
+    "app-0.9.0": {
+      "kind": "app",
+      "version": "0.9.0"
+    },
+    "app-1.0.0": {
+      "kind": "app",
+      "version": "1.0.0"
+    },
+    "app-1.1.0": {
+      "kind": "app",
+      "version": "1.1.0"
+    },
+    "app-2.0.0": {
+      "kind": "app",
+      "version": "2.0.0"
+    },
+    "app-other-name": {
+      "kind": "app",
+      "version": null
+    },
+    "app-root-variant": {
+      "kind": "app",
+      "version": null
+    },
+    "app-previous-variant": {
+      "kind": "app",
+      "version": null
+    },
+    "app-folder": {
+      "kind": "app-folder",
+      "version": null
+    },
+    "not-an-artifact": {
+      "kind": "file"
+    },
+    "apply-recorder": {
+      "kind": "apply-recorder"
+    }
+  },
+  "bases": {
+    "plain": {
+      "entries": {"config/drive.json":{"text":"{}"},"{start}":{"script":"start"},"{app:1.1.0}":{"stand":"app-1.1.0"}}
+    },
+    "updates": {
+      "extends": "plain",
+      "entries": {"updates":{"dir":true}}
+    },
+    "unconfirmed": {
+      "extends": "plain",
+      "entries": {"updates/unconfirmed.txt":{"lines":["1.1.0 271828182845"],"eol":"own"}}
+    },
+    "count2": {
+      "extends": "unconfirmed",
+      "entries": {"updates/launch-count.txt":{"lines":["2 1.1.0"],"eol":"own"}}
+    },
+    "applying": {
+      "extends": "plain",
+      "entries": {"updates/applying/{apply}":{"stand":"apply-recorder"}}
+    },
+    "empty-root": {
+      "entries": {"config/drive.json":{"text":"{}"},"{start}":{"script":"start"},"updates":{"dir":true}}
+    }
+  }
+}

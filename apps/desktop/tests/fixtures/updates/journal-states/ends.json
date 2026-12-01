@@ -1,0 +1,1403 @@
+{
+  "contract": "The terminal ends of table B.5 (T-refused, T-io-error, T-aborted, T-nothing) as a run reaches them. Written by app-update task T7.0b from docs/app-updates.md alone, before any apply script existed; each case holds the end the record states. drive.json holds the twins, the names, the stand-ins and the drive states the cases build on; schema.md says how to read every field",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "refused-member-not-listed",
+      "why": "5.5 \"A staged member's size\" (in J1, before the journal opens: a missing staged.txt, a member it does not list, a missing file or another size: T-refused, nothing written but the line, nothing moved; with two failing systems the line names the first in the move order); 5.5 B.5 \"J1 acknowledged\", \"T-refused\"; 5.8 incomplete. staged.txt does not list the darwin app member, although a file of that name lies in files/",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j0",
+        "set": {
+          "updates/staging/1.1.0/staged.txt": {
+            "staged": [
+              "apply.cmd",
+              "apply.sh",
+              "HilbertRaum-1.1.0-portable.exe",
+              "HilbertRaum-1.1.0.AppImage",
+              "start-hilbertraum.cmd",
+              "start-hilbertraum.command",
+              "start-hilbertraum.sh",
+              "read-me-first.txt"
+            ]
+          }
+        }
+      },
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-refused",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} result code=incomplete os=darwin member=missing",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["incomplete 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {"updates/applying":{"absent":true},"updates/unconfirmed.txt":{"absent":true}},
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "refused-member-file-missing",
+      "why": "5.5 \"A staged member's size\" (in J1, before the journal opens: a missing staged.txt, a member it does not list, a missing file or another size: T-refused, nothing written but the line, nothing moved; with two failing systems the line names the first in the move order); 5.5 B.5 \"J1 acknowledged\", \"T-refused\"; 5.8 incomplete. staged.txt lists the linux app member and the file is missing",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/staging/1.1.0/files/HilbertRaum-1.1.0.AppImage":null}},
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-refused",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} result code=incomplete os=linux member=missing",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["incomplete 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {"updates/applying":{"absent":true},"updates/unconfirmed.txt":{"absent":true}},
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "refused-member-other-size",
+      "why": "5.5 \"A staged member's size\" (in J1, before the journal opens: a missing staged.txt, a member it does not list, a missing file or another size: T-refused, nothing written but the line, nothing moved; with two failing systems the line names the first in the move order); 5.5 B.5 \"J1 acknowledged\", \"T-refused\"; 5.8 incomplete. the win32 app member is one byte longer than staged.txt lists (compared as text, 4.6)",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j0",
+        "set": {
+          "updates/staging/1.1.0/staged.txt": {
+            "staged": [
+              "apply.cmd",
+              "apply.sh",
+              "HilbertRaum-1.1.0-portable.exe",
+              "HilbertRaum-1.1.0-mac-arm64.app.zip",
+              "HilbertRaum-1.1.0.AppImage",
+              "start-hilbertraum.cmd",
+              "start-hilbertraum.command",
+              "start-hilbertraum.sh",
+              "read-me-first.txt"
+            ],
+            "sizes": {"HilbertRaum-1.1.0-portable.exe":"real-1"}
+          }
+        }
+      },
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-refused",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} result code=incomplete os=win32 member=size",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["incomplete 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {"updates/applying":{"absent":true},"updates/unconfirmed.txt":{"absent":true}},
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "refused-no-staged-txt",
+      "why": "5.5 \"A staged member's size\" (in J1, before the journal opens: a missing staged.txt, a member it does not list, a missing file or another size: T-refused, nothing written but the line, nothing moved; with two failing systems the line names the first in the move order); 5.5 B.5 \"J1 acknowledged\", \"T-refused\"; 5.8 incomplete. staged.txt is missing: every carried system fails, the first in the move order is named",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/staging/1.1.0/staged.txt":null}},
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-refused",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} result code=incomplete os=win32 member=missing",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["incomplete 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {"updates/applying":{"absent":true},"updates/unconfirmed.txt":{"absent":true}},
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "refused-no-staging-folder",
+      "why": "5.5 \"A staged member's size\" (in J1, before the journal opens: a missing staged.txt, a member it does not list, a missing file or another size: T-refused, nothing written but the line, nothing moved; with two failing systems the line names the first in the move order); 5.5 B.5 \"J1 acknowledged\", \"T-refused\"; 5.8 incomplete. updates/staging/1.1.0/ is missing altogether",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j0",
+        "set": {
+          "updates/staging/1.1.0/files/apply.cmd": null,
+          "updates/staging/1.1.0/files/apply.sh": null,
+          "updates/staging/1.1.0/files/HilbertRaum-1.1.0-portable.exe": null,
+          "updates/staging/1.1.0/files/HilbertRaum-1.1.0-mac-arm64.app.zip": null,
+          "updates/staging/1.1.0/files/HilbertRaum-1.1.0.AppImage": null,
+          "updates/staging/1.1.0/files/start-hilbertraum.cmd": null,
+          "updates/staging/1.1.0/files/start-hilbertraum.command": null,
+          "updates/staging/1.1.0/files/start-hilbertraum.sh": null,
+          "updates/staging/1.1.0/files/read-me-first.txt": null,
+          "updates/staging/1.1.0/hilbertraum-release.dsse.json": null,
+          "updates/staging/1.1.0/staged.txt": null,
+          "updates/staging/1.1.0/staged.json": null
+        }
+      },
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-refused",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} result code=incomplete os=win32 member=missing",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["incomplete 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {"updates/applying":{"absent":true},"updates/unconfirmed.txt":{"absent":true}},
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "refused-two-systems-first-named",
+      "why": "5.5 \"A staged member's size\" (in J1, before the journal opens: a missing staged.txt, a member it does not list, a missing file or another size: T-refused, nothing written but the line, nothing moved; with two failing systems the line names the first in the move order); 5.5 B.5 \"J1 acknowledged\", \"T-refused\"; 5.8 incomplete. darwin's member has another size and linux's file is missing: the line names darwin",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j0",
+        "set": {
+          "updates/staging/1.1.0/staged.txt": {
+            "staged": [
+              "apply.cmd",
+              "apply.sh",
+              "HilbertRaum-1.1.0-portable.exe",
+              "HilbertRaum-1.1.0-mac-arm64.app.zip",
+              "HilbertRaum-1.1.0.AppImage",
+              "start-hilbertraum.cmd",
+              "start-hilbertraum.command",
+              "start-hilbertraum.sh",
+              "read-me-first.txt"
+            ],
+            "sizes": {"HilbertRaum-1.1.0-mac-arm64.app.zip":"real+1"}
+          },
+          "updates/staging/1.1.0/files/HilbertRaum-1.1.0.AppImage": null
+        }
+      },
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-refused",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} result code=incomplete os=darwin member=size",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["incomplete 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {"updates/applying":{"absent":true},"updates/unconfirmed.txt":{"absent":true}},
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "refused-member-size-leading-zero",
+      "why": "5.5 \"A staged member's size\" (in J1, before the journal opens: a missing staged.txt, a member it does not list, a missing file or another size: T-refused, nothing written but the line, nothing moved; with two failing systems the line names the first in the move order); 5.5 B.5 \"J1 acknowledged\", \"T-refused\"; 5.8 incomplete. The sizes are compared as text: a listed size with a leading zero never equals the file's, so it is member=size (T7.0b O-8). staged.txt lists the win32 app member's true size with a zero in front",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j0",
+        "set": {
+          "updates/staging/1.1.0/staged.txt": {
+            "staged": [
+              "apply.cmd",
+              "apply.sh",
+              "HilbertRaum-1.1.0-portable.exe",
+              "HilbertRaum-1.1.0-mac-arm64.app.zip",
+              "HilbertRaum-1.1.0.AppImage",
+              "start-hilbertraum.cmd",
+              "start-hilbertraum.command",
+              "start-hilbertraum.sh",
+              "read-me-first.txt"
+            ],
+            "sizes": {"HilbertRaum-1.1.0-portable.exe":"0real"}
+          }
+        }
+      },
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-refused",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} result code=incomplete os=win32 member=size",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["incomplete 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {"updates/applying":{"absent":true},"updates/unconfirmed.txt":{"absent":true}},
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ioerr-unconfirmed-not-written",
+      "why": "5.5 B.5 \"J2 journal open\" (write unconfirmed.txt through unconfirmed.tmp, read it back; failure: T-io-error with nothing moved), \"T-io-error\" (unconfirmed.txt removed when it names to); 5.3 \"`unconfirmed.txt`\" (the temp file is moved over the name with move /y / mv -f); 5.5 the io-error event (step=unconfirmed carries no os field); 5.8 io-error. The drive holds an older unconfirmed.txt that names 1.0.0, and the temp file cannot be moved over it: the read-back does not find <to> <token>, nothing moves, and the older file, which does not name to, stays byte for byte",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/unconfirmed.txt":{"lines":["1.0.0 141421356237"],"eol":"own"}}},
+      "event": {
+        "start": "handoff",
+        "faults": [
+          {
+            "op": "move",
+            "from": "updates/unconfirmed.tmp",
+            "to": "updates/unconfirmed.txt",
+            "note": "cmd: the existing unconfirmed.txt is held without write and delete sharing; bash: a stub of mv fails for this target"
+          }
+        ]
+      },
+      "expect": {
+        "state": "T-io-error",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} journal mode=forward to=1.1.0",
+          "apply-1.1.0 {os} io-error step=unconfirmed",
+          "apply-1.1.0 {os} result code=io-error",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["io-error 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {"updates/applying":{"absent":true},"updates/unconfirmed.txt":{"unchanged":true}},
+          "unstated": ["updates/unconfirmed.tmp"],
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ioerr-prune",
+      "why": "5.5 \"Move order, per system\" ((a)'s deletion is judged by existence; a stale artifact that stays in previous/ is T-io-error, io-error step=prune); 5.5 B.5 \"T-io-error\" (unconfirmed.txt removed when it names to; a stale artifact that prune could not delete stays in previous/); 5.5 the io-error event (step=prune then os=<os>)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/previous/HilbertRaum-0.9.0-portable.exe":{"stand":"app-win32-0.9.0"}}},
+      "event": {
+        "start": "handoff",
+        "faults": [
+          {
+            "op": "delete",
+            "path": "updates/previous/HilbertRaum-0.9.0-portable.exe",
+            "note": "cmd: the named file is held open with read and write sharing and no delete sharing for the whole run, so its delete fails and nothing else changes; bash: a stub of rm first on PATH fails for this file and hands every other call on"
+          }
+        ]
+      },
+      "expect": {
+        "state": "T-io-error",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} journal mode=forward to=1.1.0",
+          "apply-1.1.0 {os} io-error step=prune os=win32",
+          "apply-1.1.0 {os} result code=io-error",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["io-error 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "updates/applying": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/unconfirmed.tmp": {"absent":true},
+            "updates/previous/HilbertRaum-0.9.0-portable.exe": {"is":"app-win32-0.9.0"}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ioerr-first-out-move",
+      "why": "5.5 \"Wait, Windows\" (the first move keeps a bounded retry: a holder that shares read and write but not delete lets the probe read free and fails the rename; retried for at most budget x 250 attempts, judged by if exist on source and target; still failing: T-io-error with nothing moved); 5.5 B.5 \"J3 swapping\" (a move that fails for good), \"T-io-error\"; 5.5 the io-error event (step=out os=<os>)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 1","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {
+        "start": "handoff",
+        "cmd": {"held":[{"path":"HilbertRaum-1.0.0-portable.exe","share":"read+write","until":"end"}]},
+        "bash": {
+          "faults": [
+            {
+              "op": "move",
+              "from": "HilbertRaum-1.0.0-portable.exe",
+              "to": "updates/previous/",
+              "note": "a stub of mv first on PATH fails for this source and hands every other call on (the cmd twin has the hold beside it)"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "state": "T-io-error",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} journal mode=forward to=1.1.0",
+          "apply-1.1.0 {os} io-error step=out os=win32",
+          "apply-1.1.0 {os} result code=io-error",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["io-error 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "updates/applying": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/unconfirmed.tmp": {"absent":true},
+            "updates/previous/HilbertRaum-1.0.0-portable.exe": {"absent":true}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ioerr-previous-cannot-be-made",
+      "why": "5.5 \"Move order, per system\" ((b) out: updates/previous/ is made first when it is missing, by one mkdir judged by existence, and when it cannot be made the move fails, io-error step=out; T7.0b review m-2); 5.5 B.5 \"J3 swapping\" (a move that fails for good), \"T-io-error\"; 5.5 the io-error event (step=out os=<os>). A file lies at the name updates/previous, so the folder cannot be made: the first out move, of win32 in the move order, fails, nothing has moved, and the file stays byte for byte",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j0",
+        "set": {
+          "updates/applying/handoff.txt": {"lines":["pid {pid}","version 1.1.0","budget 1","os {host.os}","boot {host.boot}"],"eol":"lf"},
+          "updates/previous": {"text":"not a folder\n"}
+        }
+      },
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-io-error",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} journal mode=forward to=1.1.0",
+          "apply-1.1.0 {os} io-error step=out os=win32",
+          "apply-1.1.0 {os} result code=io-error",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["io-error 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "updates/applying": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/unconfirmed.tmp": {"absent":true},
+            "updates/previous": {"unchanged":true}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ioerr-in-other-size-j3",
+      "why": "5.5 \"A staged member's size\" (in J3, the same size test right before each move in from staging; a failure there: T-io-error, io-error step=in os=<os>, with the rollback of B.5); 5.5 B.5 \"T-io-error\" (the rollback exactly, per system in the move order: (1) when the root holds to, it goes back to its source, forward updates/staging/<to>/files/ under its member name; (2) then, only when the root holds no artifact of the system, every artifact of it in previous/ that carries from-<os> moves back in; each rollback move is a moved line; unconfirmed.txt removed when it names to); 5.5 the moved event (rollback moves included). J3: win32 at to, darwin out and not in, and the staged darwin member is one byte off",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j3",
+        "set": {
+          "updates/applying/launch-1": {"empty":true},
+          "updates/staging/1.1.0/staged.txt": {
+            "staged": [
+              "apply.cmd",
+              "apply.sh",
+              "HilbertRaum-1.1.0-portable.exe",
+              "HilbertRaum-1.1.0-mac-arm64.app.zip",
+              "HilbertRaum-1.1.0.AppImage",
+              "start-hilbertraum.cmd",
+              "start-hilbertraum.command",
+              "start-hilbertraum.sh",
+              "read-me-first.txt"
+            ],
+            "sizes": {"HilbertRaum-1.1.0-mac-arm64.app.zip":"real+1"}
+          }
+        }
+      },
+      "event": {"start":"rule1"},
+      "expect": {
+        "state": "T-io-error",
+        "log": [
+          "apply-1.1.0 {os} started by=start-file",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} io-error step=in os=darwin",
+          "apply-1.1.0 {os} moved os=win32 dir=out version=1.1.0",
+          "apply-1.1.0 {os} moved os=win32 dir=in version=1.0.0",
+          "apply-1.1.0 {os} moved os=darwin dir=in version=1.0.0",
+          "apply-1.1.0 {os} result code=io-error",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["io-error 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "HilbertRaum-1.1.0-portable.exe": {"absent":true},
+            "HilbertRaum-1.0.0-portable.exe": {"is":"app-win32-1.0.0"},
+            "updates/staging/1.1.0/files/HilbertRaum-1.1.0-portable.exe": {"is":"app-win32-1.1.0"},
+            "HilbertRaum-1.0.0-mac-arm64.app.zip": {"is":"app-darwin-1.0.0"},
+            "updates/staging/1.1.0/files/HilbertRaum-1.1.0-mac-arm64.app.zip": {"is":"app-darwin-1.1.0"},
+            "updates/previous/HilbertRaum-1.0.0-portable.exe": {"absent":true},
+            "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/applying": {"absent":true}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ],
+            "updates/previous": []
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ioerr-rollback-root-still-holds",
+      "why": "5.5 B.5 \"T-io-error\" (a root that still holds an artifact of the system gets nothing moved in, so a rollback never makes two root artifacts out of one; a rollback move that fails leaves what it leaves, and the final line starts the root's one artifact); 5.5 \"The new app's start\" (<artifact> in every terminal state: the one root artifact of this system once the terminal state's moves are done). J3 with win32 and darwin at to; the staged linux member is one byte off; in the rollback darwin's to cannot be moved back to staging",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j4",
+        "set": {
+          "updates/applying/launch-1": {"empty":true},
+          "HilbertRaum-1.1.0.AppImage": null,
+          "HilbertRaum-1.0.0.AppImage": {"stand":"app-linux-1.0.0"},
+          "updates/staging/1.1.0/files/HilbertRaum-1.1.0.AppImage": {"stand":"app-linux-1.1.0"},
+          "updates/previous/HilbertRaum-1.0.0.AppImage": null,
+          "updates/staging/1.1.0/staged.txt": {
+            "staged": [
+              "apply.cmd",
+              "apply.sh",
+              "HilbertRaum-1.1.0-portable.exe",
+              "HilbertRaum-1.1.0-mac-arm64.app.zip",
+              "HilbertRaum-1.1.0.AppImage",
+              "start-hilbertraum.cmd",
+              "start-hilbertraum.command",
+              "start-hilbertraum.sh",
+              "read-me-first.txt"
+            ],
+            "sizes": {"HilbertRaum-1.1.0.AppImage":"real+1"}
+          }
+        }
+      },
+      "event": {
+        "start": "rule1",
+        "faults": [
+          {
+            "op": "move",
+            "from": "HilbertRaum-1.1.0-mac-arm64.app.zip",
+            "to": "updates/staging/1.1.0/files/",
+            "note": "cmd: the named source is held open with read and write sharing and no delete sharing for the whole run, so its move fails and nothing else changes; bash: a stub of mv first on PATH fails for this source and hands every other call on"
+          }
+        ]
+      },
+      "expect": {
+        "state": "T-io-error",
+        "log": [
+          "apply-1.1.0 {os} started by=start-file",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} moved os=linux dir=out version=1.0.0",
+          "apply-1.1.0 {os} io-error step=in os=linux",
+          "apply-1.1.0 {os} moved os=win32 dir=out version=1.1.0",
+          "apply-1.1.0 {os} moved os=win32 dir=in version=1.0.0",
+          "apply-1.1.0 {os} moved os=linux dir=in version=1.0.0",
+          "apply-1.1.0 {os} result code=io-error",
+          {
+            "byTwin": {
+              "cmd": "apply-1.1.0 {os} start os={os} version=1.0.0",
+              "sh": "apply-1.1.0 {os} start os={os} version=1.0.0",
+              "command": "apply-1.1.0 {os} start os={os} version=1.1.0"
+            }
+          }
+        ],
+        "lastResult": ["io-error 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "HilbertRaum-1.1.0-portable.exe": {"absent":true},
+            "HilbertRaum-1.0.0-portable.exe": {"is":"app-win32-1.0.0"},
+            "updates/staging/1.1.0/files/HilbertRaum-1.1.0-portable.exe": {"is":"app-win32-1.1.0"},
+            "updates/previous/HilbertRaum-1.0.0-portable.exe": {"absent":true},
+            "HilbertRaum-1.1.0-mac-arm64.app.zip": {"is":"app-darwin-1.1.0"},
+            "HilbertRaum-1.0.0-mac-arm64.app.zip": {"absent":true},
+            "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": {"is":"app-darwin-1.0.0"},
+            "HilbertRaum-1.0.0.AppImage": {"is":"app-linux-1.0.0"},
+            "updates/previous/HilbertRaum-1.0.0.AppImage": {"absent":true},
+            "updates/staging/1.1.0/files/HilbertRaum-1.1.0.AppImage": {"is":"app-linux-1.1.0"},
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/applying": {"absent":true}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.1.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ],
+            "updates/previous": ["HilbertRaum-1.0.0-mac-arm64.app.zip"]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ioerr-unconfirmed-names-another-version",
+      "why": "5.5 B.5 \"T-io-error\" (unconfirmed.txt removed when it names to), \"J2 journal open\" (forward: write unconfirmed.txt unless any confirmed/<to>_* exists); 5.5 \"Wait, Windows\" (the first move's bounded retry). T7.0b review m-6. Another system has confirmed 1.1.0, so J2 writes no unconfirmed.txt, and the one on the drive names 1.0.0: after the io-error it is still there, byte for byte",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j0",
+        "set": {
+          "updates/applying/handoff.txt": {"lines":["pid {pid}","version 1.1.0","budget 1","os {host.os}","boot {host.boot}"],"eol":"lf"},
+          "updates/unconfirmed.txt": {"lines":["1.0.0 141421356237"],"eol":"own"},
+          "updates/confirmed/1.1.0_darwin": {"empty":true}
+        }
+      },
+      "event": {
+        "start": "handoff",
+        "cmd": {"held":[{"path":"HilbertRaum-1.0.0-portable.exe","share":"read+write","until":"end"}]},
+        "bash": {
+          "faults": [
+            {
+              "op": "move",
+              "from": "HilbertRaum-1.0.0-portable.exe",
+              "to": "updates/previous/",
+              "note": "a stub of mv first on PATH fails for this source and hands every other call on (the cmd twin has the hold beside it)"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "state": "T-io-error",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} journal mode=forward to=1.1.0",
+          "apply-1.1.0 {os} io-error step=out os=win32",
+          "apply-1.1.0 {os} result code=io-error",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["io-error 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "updates/applying": {"absent":true},
+            "updates/unconfirmed.txt": {"unchanged":true},
+            "updates/unconfirmed.tmp": {"absent":true},
+            "updates/previous/HilbertRaum-1.0.0-portable.exe": {"absent":true}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "aborted-mode-unknown",
+      "why": "5.5 \"Reading `handoff.txt`\" (in J1 a mode of any other value, or a back or fallback without a usable to, ends as T-aborted, aborted reason=mode: the apply moves nothing and writes no last-result.txt line); 5.5 B.5 \"J1 acknowledged\", \"T-aborted\"; 5.5 the aborted event. mode sideways",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j0",
+        "set": {"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}","mode sideways"],"eol":"lf"}}
+      },
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-aborted",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} aborted reason=mode",
+          "apply-1.1.0 {os} result code=aborted",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": [],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {"paths":{"updates/applying":{"absent":true},"updates/unconfirmed.txt":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "aborted-mode-other-case",
+      "why": "5.5 \"Reading `handoff.txt`\" (in J1 a mode of any other value, or a back or fallback without a usable to, ends as T-aborted, aborted reason=mode: the apply moves nothing and writes no last-result.txt line); 5.5 B.5 \"J1 acknowledged\", \"T-aborted\"; 5.5 the aborted event. 5.1 G0 (keys and codes are lower-case ASCII compared byte for byte, never case-folded): mode Forward is another value",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j0",
+        "set": {"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}","mode Forward"],"eol":"lf"}}
+      },
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-aborted",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} aborted reason=mode",
+          "apply-1.1.0 {os} result code=aborted",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": [],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {"paths":{"updates/applying":{"absent":true},"updates/unconfirmed.txt":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "aborted-mode-empty",
+      "why": "5.5 \"Reading `handoff.txt`\" (in J1 a mode of any other value, or a back or fallback without a usable to, ends as T-aborted, aborted reason=mode: the apply moves nothing and writes no last-result.txt line); 5.5 B.5 \"J1 acknowledged\", \"T-aborted\"; 5.5 the aborted event. The first line of a key decides: when its value is empty, has a third field or fails its test, that key is unusable; an unusable mode ends as T-aborted, while a file with no mode line at all is forward (T7.0b O-3, O-5, O-7). A mode line with no value",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j0",
+        "set": {"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}","mode"],"eol":"lf"}}
+      },
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-aborted",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} aborted reason=mode",
+          "apply-1.1.0 {os} result code=aborted",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": [],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {"paths":{"updates/applying":{"absent":true},"updates/unconfirmed.txt":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "aborted-mode-only-blanks",
+      "why": "5.5 \"Reading `handoff.txt`\" (in J1 a mode of any other value, or a back or fallback without a usable to, ends as T-aborted, aborted reason=mode: the apply moves nothing and writes no last-result.txt line); 5.5 B.5 \"J1 acknowledged\", \"T-aborted\"; 5.5 the aborted event. The first line of a key decides: when its value is empty, has a third field or fails its test, that key is unusable; an unusable mode ends as T-aborted, while a file with no mode line at all is forward (T7.0b O-3, O-5, O-7). A mode line whose value is only spaces and TABs (G0 trims them)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"text":"pid {pid}\nversion 1.1.0\nbudget 30\nos {host.os}\nboot {host.boot}\nmode \t \n"}}},
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-aborted",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} aborted reason=mode",
+          "apply-1.1.0 {os} result code=aborted",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": [],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {"paths":{"updates/applying":{"absent":true},"updates/unconfirmed.txt":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "aborted-mode-empty-then-forward",
+      "why": "5.5 \"Reading `handoff.txt`\" (in J1 a mode of any other value, or a back or fallback without a usable to, ends as T-aborted, aborted reason=mode: the apply moves nothing and writes no last-result.txt line); 5.5 B.5 \"J1 acknowledged\", \"T-aborted\"; 5.5 the aborted event. The first line of a key decides: when its value is empty, has a third field or fails its test, that key is unusable; an unusable mode ends as T-aborted, while a file with no mode line at all is forward (T7.0b O-3, O-5, O-7). An empty mode line and after it a line mode forward: the later line of the key is never read",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j0",
+        "set": {"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}","mode","mode forward"],"eol":"lf"}}
+      },
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-aborted",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} aborted reason=mode",
+          "apply-1.1.0 {os} result code=aborted",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": [],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {"paths":{"updates/applying":{"absent":true},"updates/unconfirmed.txt":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "aborted-mode-third-field",
+      "why": "5.5 \"Reading `handoff.txt`\" (in J1 a mode of any other value, or a back or fallback without a usable to, ends as T-aborted, aborted reason=mode: the apply moves nothing and writes no last-result.txt line); 5.5 B.5 \"J1 acknowledged\", \"T-aborted\"; 5.5 the aborted event. The first line of a key decides: when its value is empty, has a third field or fails its test, that key is unusable; an unusable mode ends as T-aborted, while a file with no mode line at all is forward (T7.0b O-3, O-5, O-7). mode forward extra: a line holds exactly two fields, and the third makes the value unusable",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j0",
+        "set": {"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}","mode forward extra"],"eol":"lf"}}
+      },
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-aborted",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} aborted reason=mode",
+          "apply-1.1.0 {os} result code=aborted",
+          "apply-1.1.0 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": [],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {"paths":{"updates/applying":{"absent":true},"updates/unconfirmed.txt":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "aborted-back-to-third-field",
+      "why": "5.5 \"Reading `handoff.txt`\" (in J1 a mode of any other value, or a back or fallback without a usable to, ends as T-aborted, aborted reason=mode: the apply moves nothing and writes no last-result.txt line); 5.5 B.5 \"J1 acknowledged\", \"T-aborted\"; 5.5 the aborted event. The first line of a key decides: when its value is empty, has a third field or fails its test, that key is unusable; an unusable mode ends as T-aborted, while a file with no mode line at all is forward (T7.0b O-3, O-5, O-7). mode back and to 1.0.0 extra: the third field makes to unusable, so the back has no usable to",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "back0",
+        "set": {
+          "updates/applying/handoff.txt": {"lines":["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}","mode back","to 1.0.0 extra"],"eol":"lf"}
+        }
+      },
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-aborted",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} aborted reason=mode",
+          "apply-1.1.0 {os} result code=aborted",
+          "apply-1.1.0 {os} start os={os} version=1.1.0"
+        ],
+        "lastResult": [],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.1.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.1.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {"paths":{"updates/applying":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "aborted-back-to-first-line-decides",
+      "why": "5.5 \"Reading `handoff.txt`\" (in J1 a mode of any other value, or a back or fallback without a usable to, ends as T-aborted, aborted reason=mode: the apply moves nothing and writes no last-result.txt line); 5.5 B.5 \"J1 acknowledged\", \"T-aborted\"; 5.5 the aborted event. The first line of a key decides: when its value is empty, has a third field or fails its test, that key is unusable; an unusable mode ends as T-aborted, while a file with no mode line at all is forward (T7.0b O-3, O-5, O-7). mode back, then to .. and after it to 1.0.0: the first to line decides and is not usable",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "back0",
+        "set": {
+          "updates/applying/handoff.txt": {"lines":["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}","mode back","to ..","to 1.0.0"],"eol":"lf"}
+        }
+      },
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-aborted",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} aborted reason=mode",
+          "apply-1.1.0 {os} result code=aborted",
+          "apply-1.1.0 {os} start os={os} version=1.1.0"
+        ],
+        "lastResult": [],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.1.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.1.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {"paths":{"updates/applying":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "aborted-back-without-to",
+      "why": "5.5 \"Reading `handoff.txt`\" (in J1 a mode of any other value, or a back or fallback without a usable to, ends as T-aborted, aborted reason=mode: the apply moves nothing and writes no last-result.txt line); 5.5 B.5 \"J1 acknowledged\", \"T-aborted\"; 5.5 the aborted event. mode back and no to line",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "back0",
+        "set": {"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}","mode back"],"eol":"lf"}}
+      },
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-aborted",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} aborted reason=mode",
+          "apply-1.1.0 {os} result code=aborted",
+          "apply-1.1.0 {os} start os={os} version=1.1.0"
+        ],
+        "lastResult": [],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.1.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.1.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {"paths":{"updates/applying":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "aborted-fallback-without-to",
+      "why": "5.5 \"Reading `handoff.txt`\" (in J1 a mode of any other value, or a back or fallback without a usable to, ends as T-aborted, aborted reason=mode: the apply moves nothing and writes no last-result.txt line); 5.5 B.5 \"J1 acknowledged\", \"T-aborted\"; 5.5 the aborted event. mode fallback and no to line",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "fallback0",
+        "set": {"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}","mode fallback"],"eol":"lf"}}
+      },
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-aborted",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} aborted reason=mode",
+          "apply-1.1.0 {os} result code=aborted",
+          "apply-1.1.0 {os} start os={os} version=1.1.0"
+        ],
+        "lastResult": [],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.1.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.1.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {"paths":{"updates/applying":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "aborted-back-to-not-usable",
+      "why": "5.5 \"Reading `handoff.txt`\" (in J1 a mode of any other value, or a back or fallback without a usable to, ends as T-aborted, aborted reason=mode: the apply moves nothing and writes no last-result.txt line); 5.5 B.5 \"J1 acknowledged\", \"T-aborted\"; 5.5 the aborted event. 5.3 the usable-version rule (a to of two dots is not usable: it holds .. and would name another folder)",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "back0",
+        "set": {"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}","mode back","to .."],"eol":"lf"}}
+      },
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-aborted",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} aborted reason=mode",
+          "apply-1.1.0 {os} result code=aborted",
+          "apply-1.1.0 {os} start os={os} version=1.1.0"
+        ],
+        "lastResult": [],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.1.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.1.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {"paths":{"updates/applying":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "aborted-fallback-confirmed",
+      "why": "5.5 B.5 \"J1 acknowledged\" (fallback with any confirmed/<v>_* present: T-aborted, reason=confirmed), \"T-aborted\" (nothing moved, no line; W-21 duty 5, CE-D1); 5.11 (a fallback armed anyway re-reads the confirmation and aborts). The version that should be left was confirmed on another system",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"fallback0","set":{"updates/confirmed/1.1.0_linux":{"empty":true}}},
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-aborted",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} aborted reason=confirmed",
+          "apply-1.1.0 {os} result code=aborted",
+          "apply-1.1.0 {os} start os={os} version=1.1.0"
+        ],
+        "lastResult": [],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.1.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.1.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {"paths":{"updates/applying":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "nothing-only-scripts-resume",
+      "why": "5.5 \"Nothing to resume\" (no journal.txt, no done, no handoff.txt: the run creates done and runs the final line; no last-result.txt line; result code=nothing-to-resume, writer apply; T7.2's row: a folder holding only apply.cmd, resumed by rule 1, ends with the folder gone, the root's app started and no result line); 5.5 B.5 \"T-nothing\"; 10.3 (the state applying/ holding only the scripts)",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "kit",
+        "set": {"updates/applying/apply.cmd":{"script":"apply.cmd"},"updates/applying/apply.sh":{"script":"apply.sh"},"updates/applying/launch-1":{"empty":true}}
+      },
+      "event": {"start":"rule1"},
+      "expect": {
+        "state": "T-nothing",
+        "log": ["apply {os} started by=start-file","apply {os} waited {wait0}","apply {os} result code=nothing-to-resume","apply {os} start os={os} version=1.0.0"],
+        "lastResult": [],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {"paths":{"updates/applying":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "nothing-only-own-script-resume",
+      "why": "5.5 \"Nothing to resume\" (the case: something holds apply.cmd at the final line's rmdir, which deletes done, handoff.txt and the journal and leaves the held script). The folder holds only this twin's script",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"kit","set":{"updates/applying/{script}":{"script":"{script}"},"updates/applying/launch-1":{"empty":true}}},
+      "event": {"start":"rule1"},
+      "expect": {
+        "state": "T-nothing",
+        "log": ["apply {os} started by=start-file","apply {os} waited {wait0}","apply {os} result code=nothing-to-resume","apply {os} start os={os} version=1.0.0"],
+        "lastResult": [],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {"paths":{"updates/applying":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "nothing-only-scripts-continue",
+      "why": "5.5 \"Nothing to resume\" (a handoff.txt with no usable version line: release 1's rewrite in Continue the update when nothing is staged; resumed by R1's continue); 5.3 \"`handoff.txt`\" (with nothing staged the version line is left out). Release 1 rewrote handoff.txt without a version and spawned the apply with <pid>",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "kit",
+        "set": {
+          "updates/applying/apply.cmd": {"script":"apply.cmd"},
+          "updates/applying/apply.sh": {"script":"apply.sh"},
+          "updates/applying/handoff.txt": {"lines":["pid {pid}","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"},
+          "updates/applying/finish-1": {"empty":true}
+        }
+      },
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-nothing",
+        "log": ["apply {os} started by=app","apply {os} waited {wait0}","apply {os} result code=nothing-to-resume","apply {os} start os={os} version=1.0.0"],
+        "lastResult": [],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {"paths":{"updates/applying":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "nothing-staged-but-no-handoff",
+      "why": "5.5 \"Nothing to resume\" (an apply that went on without a version would install from a staging folder that release 1 had just judged not staged); 5.5 \"The apply's own version\" (with no handoff.txt the apply has no own version). A staged update lies on the drive, and applying/ holds the scripts with no handoff.txt: nothing is installed",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":null,"updates/applying/finish-1":null,"updates/applying/launch-1":{"empty":true}}},
+      "event": {"start":"rule1"},
+      "expect": {
+        "state": "T-nothing",
+        "log": ["apply {os} started by=start-file","apply {os} waited {wait0}","apply {os} result code=nothing-to-resume","apply {os} start os={os} version=1.0.0"],
+        "lastResult": [],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {"paths":{"updates/applying":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "nothing-no-root-artifact",
+      "why": "5.5 \"Nothing to resume\" (with none or two root artifacts of this system the line removes the folder and starts nothing, and the next start goes through rules 2 and 3); 5.5 \"The new app's start\" (the start line logs version=none); 5.5 B.5 \"T-nothing\". The root holds no artifact of the system the twin runs on",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "kit",
+        "set": {
+          "updates/applying/apply.cmd": {"script":"apply.cmd"},
+          "updates/applying/apply.sh": {"script":"apply.sh"},
+          "updates/applying/launch-1": {"empty":true},
+          "{artifact:1.0.0}": null
+        }
+      },
+      "event": {"start":"rule1"},
+      "expect": {
+        "state": "T-nothing",
+        "log": ["apply {os} started by=start-file","apply {os} waited {wait0}","apply {os} result code=nothing-to-resume","apply {os} start os={os} version=none"],
+        "lastResult": [],
+        "started": null,
+        "after": {"paths":{"updates/applying":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "nothing-two-root-artifacts",
+      "why": "5.5 \"Nothing to resume\" (none or two: nothing starts); 5.5 \"The new app's start\". The root holds two artifacts of the system the twin runs on",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "kit",
+        "set": {
+          "updates/applying/apply.cmd": {"script":"apply.cmd"},
+          "updates/applying/apply.sh": {"script":"apply.sh"},
+          "updates/applying/launch-1": {"empty":true},
+          "{artifact:0.9.0}": {"stand":"app-second"}
+        }
+      },
+      "event": {"start":"rule1"},
+      "expect": {
+        "state": "T-nothing",
+        "log": ["apply {os} started by=start-file","apply {os} waited {wait0}","apply {os} result code=nothing-to-resume","apply {os} start os={os} version=none"],
+        "lastResult": [],
+        "started": null,
+        "after": {"paths":{"updates/applying":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "nothing-darwin-no-start-file",
+      "why": "5.5 \"The new app's start\" (darwin: <root>/Start HilbertRaum.command, opened only when the root holds exactly one darwin artifact and that file exists; else the line removes the folder and starts nothing, and the start line logs version=none)",
+      "twins": ["command"],
+      "before": {
+        "base": "kit",
+        "set": {
+          "updates/applying/apply.cmd": {"script":"apply.cmd"},
+          "updates/applying/apply.sh": {"script":"apply.sh"},
+          "updates/applying/launch-1": {"empty":true},
+          "Start HilbertRaum.command": null
+        }
+      },
+      "event": {"start":"rule1"},
+      "expect": {
+        "state": "T-nothing",
+        "log": ["apply {os} started by=start-file","apply {os} waited {wait0}","apply {os} result code=nothing-to-resume","apply {os} start os={os} version=none"],
+        "lastResult": [],
+        "started": null,
+        "after": {"paths":{"updates/applying":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "nothing-darwin-root-app-folder",
+      "why": "5.5 \"The new app's start\" (darwin: <root>/Start HilbertRaum.command, opened only when the root holds exactly one darwin artifact and that file exists); 5.5 the start event (version=<the started artifact's version, unknown, or none when nothing starts>); 5.5 \"Artifact versions from names\" (a root *.app is unknown). The root's one darwin artifact is a *.app folder",
+      "twins": ["command"],
+      "before": {
+        "base": "kit",
+        "set": {
+          "updates/applying/apply.cmd": {"script":"apply.cmd"},
+          "updates/applying/apply.sh": {"script":"apply.sh"},
+          "updates/applying/launch-1": {"empty":true},
+          "HilbertRaum-1.0.0-mac-arm64.app.zip": null,
+          "HilbertRaum.app": {"stand":"app-darwin-folder"}
+        }
+      },
+      "event": {"start":"rule1"},
+      "expect": {
+        "state": "T-nothing",
+        "log": ["apply {os} started by=start-file","apply {os} waited {wait0}","apply {os} result code=nothing-to-resume","apply {os} start os={os} version=unknown"],
+        "lastResult": [],
+        "started": {"open":"Start HilbertRaum.command","env":"root"},
+        "after": {"paths":{"updates/applying":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "nothing-root-artifact-version-not-usable",
+      "why": "5.5 \"The new app's start\" (the one root artifact of this system that the start file's root glob finds is started); 5.5 the start event (version=<the started artifact's version, unknown, or none when nothing starts>; a value of [0-9A-Za-z._+-]); 5.3 \"`journal.txt`\" (unknown for a name whose version part is not usable); 4.4 (the star matches any characters). T7.0b review m-6. The root's one artifact of this system has a version part with a space and parentheses: it is started, and the line logs version=unknown",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "kit",
+        "set": {
+          "updates/applying/apply.cmd": {"script":"apply.cmd"},
+          "updates/applying/apply.sh": {"script":"apply.sh"},
+          "updates/applying/launch-1": {"empty":true},
+          "{artifact:1.0.0}": null,
+          "{artifact:1.0.0 (copy)}": {"stand":"app-own-odd"}
+        }
+      },
+      "event": {"start":"rule1"},
+      "expect": {
+        "state": "T-nothing",
+        "log": ["apply {os} started by=start-file","apply {os} waited {wait0}","apply {os} result code=nothing-to-resume","apply {os} start os={os} version=unknown"],
+        "lastResult": [],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0 (copy)-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0 (copy).AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {"paths":{"updates/applying":{"absent":true}},"rest":"unchanged"}
+      }
+    }
+  ]
+}

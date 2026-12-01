@@ -1,0 +1,232 @@
+{
+  "contract": "Rule 3 with and without updates/, and /check with and without update.log. Written by app-update task T7.0b from docs/app-updates.md alone, before any of the three start files carried the rules; each case holds the end the record states. drive.json holds the twins, table B.7's lines, the stand-ins and the drive states the cases build on; schema.md says how to read every field",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "r3-two-apps",
+      "why": "5.6 \"Rule 3\" (two or more root artifacts of this system: today's #235 refusal, unchanged, then two added lines, pause as today, exit 1; log launcher-two-apps); 5.6 \"Rule 3's additions and the `/check` lines as text\" (the two lines and an empty line after today's text, before the pause; count=<n>, the root's apps of this system); 5.6 \"The lines release 1's start files print\" (rule 3, after today's refusal text). Two apps at the root, updates/ exists",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"updates","set":{"{app:1.0.0}":{"stand":"app-1.0.0"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [
+          {"today":"two-apps-refusal"},
+          "  If this appeared after an update, do not delete anything yet.",
+          "  See READ ME FIRST.txt on the drive.",
+          "",
+          {"pause":"cmd"}
+        ],
+        "log": ["r1-launcher {os} launcher-two-apps count=2"],
+        "lastResult": [],
+        "started": null,
+        "exit": 1,
+        "after": {"paths":{},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r3-three-apps",
+      "why": "5.6 \"Rule 3\" (two or more root artifacts of this system: today's #235 refusal, unchanged, then two added lines, pause as today, exit 1; log launcher-two-apps); 5.6 \"Rule 3's additions and the `/check` lines as text\" (the two lines and an empty line after today's text, before the pause; count=<n>, the root's apps of this system); 5.6 \"The lines release 1's start files print\" (rule 3, after today's refusal text). Three apps at the root",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"updates","set":{"{app:1.0.0}":{"stand":"app-1.0.0"},"{app:0.9.0}":{"stand":"app-0.9.0"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [
+          {"today":"two-apps-refusal"},
+          "  If this appeared after an update, do not delete anything yet.",
+          "  See READ ME FIRST.txt on the drive.",
+          "",
+          {"pause":"cmd"}
+        ],
+        "log": ["r1-launcher {os} launcher-two-apps count=3"],
+        "lastResult": [],
+        "started": null,
+        "exit": 1,
+        "after": {"paths":{},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r3-two-apps-no-updates-folder",
+      "why": "5.6 \"Rule 3\" (two or more root artifacts of this system: today's #235 refusal, unchanged, then two added lines, pause as today, exit 1; log launcher-two-apps); 5.6 \"Rule 3's additions and the `/check` lines as text\" (the two lines and an empty line after today's text, before the pause; count=<n>, the root's apps of this system); 5.6 \"The lines release 1's start files print\" (rule 3, after today's refusal text). 5.6 the start files' update.log events (no line on a start that finds no updates/ folder); 5.3 (a start file never makes the folder). No updates/ folder: the refusal and its two lines, no log line, and the folder is not created",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"{app:1.0.0}":{"stand":"app-1.0.0"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [
+          {"today":"two-apps-refusal"},
+          "  If this appeared after an update, do not delete anything yet.",
+          "  See READ ME FIRST.txt on the drive.",
+          "",
+          {"pause":"cmd"}
+        ],
+        "log": [],
+        "lastResult": [],
+        "started": null,
+        "exit": 1,
+        "after": {"paths":{"updates":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r3-command-app-folder-and-zip",
+      "why": "5.6 \"Rule 3\" (two or more root artifacts of this system: today's #235 refusal, unchanged, then two added lines, pause as today, exit 1; log launcher-two-apps); 5.6 \"Rule 3's additions and the `/check` lines as text\" (the two lines and an empty line after today's text, before the pause; count=<n>, the root's apps of this system); 5.6 \"The lines release 1's start files print\" (rule 3, after today's refusal text). count=<n> is APP_COUNT + ZIP_COUNT in the .command: a *.app folder and a zip are two apps",
+      "twins": ["command"],
+      "before": {"base":"updates","set":{"HilbertRaum.app":{"stand":"app-folder"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [
+          {"today":"two-apps-refusal"},
+          "  If this appeared after an update, do not delete anything yet.",
+          "  See READ ME FIRST.txt on the drive.",
+          "",
+          {"pause":"cmd"}
+        ],
+        "log": ["r1-launcher {os} launcher-two-apps count=2"],
+        "lastResult": [],
+        "started": null,
+        "exit": 1,
+        "after": {"paths":{},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r3-two-apps-after-a-torn-swap",
+      "why": "5.6 \"Rule 3\" (two or more root artifacts of this system: today's #235 refusal, unchanged, then two added lines, pause as today, exit 1; log launcher-two-apps); 5.6 \"Rule 3's additions and the `/check` lines as text\" (the two lines and an empty line after today's text, before the pause; count=<n>, the root's apps of this system); 5.6 \"The lines release 1's start files print\" (rule 3, after today's refusal text). 5.6 \"When it acts\" (the counter acts only on a root that holds exactly one artifact), \"Rule 2\" (only on none). Two apps at the root with unconfirmed.txt, a count of 2 and an app in previous/: neither the counter nor rule 2 acts, nothing moves",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"count2","set":{"{app:1.0.0}":{"stand":"app-1.0.0"},"updates/previous/{app:0.9.0}":{"stand":"app-0.9.0"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [
+          {"today":"two-apps-refusal"},
+          "  If this appeared after an update, do not delete anything yet.",
+          "  See READ ME FIRST.txt on the drive.",
+          "",
+          {"pause":"cmd"}
+        ],
+        "log": ["r1-launcher {os} launcher-two-apps count=2"],
+        "lastResult": [],
+        "started": null,
+        "exit": 1,
+        "after": {"paths":{"updates/launch-count.txt":{"unchanged":true},"updates/previous/{app:0.9.0}":{"is":"app-0.9.0"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r3-check-two-apps",
+      "why": "5.6 \"Rule 3\" (two or more root artifacts of this system: today's #235 refusal, unchanged, then two added lines, pause as today, exit 1; log launcher-two-apps); 5.6 \"Rule 3's additions and the `/check` lines as text\" (the two lines and an empty line after today's text, before the pause; count=<n>, the root's apps of this system); 5.6 \"The lines release 1's start files print\" (rule 3, after today's refusal text). 5.6 the order (0) (/check: the refusals for no app and two apps print and exit 1 without a pause); with /check the log line is not written",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"updates","set":{"{app:1.0.0}":{"stand":"app-1.0.0"}}},
+      "event": {"run":"check"},
+      "expect": {
+        "printed": [{"today":"two-apps-refusal"},"  If this appeared after an update, do not delete anything yet.","  See READ ME FIRST.txt on the drive.",""],
+        "log": [],
+        "lastResult": [],
+        "started": null,
+        "exit": 1,
+        "after": {"paths":{"updates/update.log":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "check-no-updates-folder",
+      "why": "5.6 the order (0) (/check, --check in bash: today's flow, unchanged; else the report and exit 0, with rule 1, the counter and rule 2 skipped and nothing started, moved or written; the Update log : lines follow the App        : line, L1-22); 5.6 \"Rule 3's additions and the `/check` lines as text\"; 5.6 \"The lines release 1's start files print\" (/check: Update log : followed by updates/update.log verbatim, cmd type, bash cat, or Update log : none on this drive). No updates/ folder",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{}},
+      "event": {"run":"check"},
+      "expect": {
+        "printed": [{"today":"check-report-to-app-line"},"  Update log : none on this drive",{"today":"check-report-rest"}],
+        "log": [],
+        "lastResult": [],
+        "started": null,
+        "exit": 0,
+        "after": {"paths":{"updates":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "check-no-update-log",
+      "why": "5.6 the order (0) (/check, --check in bash: today's flow, unchanged; else the report and exit 0, with rule 1, the counter and rule 2 skipped and nothing started, moved or written; the Update log : lines follow the App        : line, L1-22); 5.6 \"Rule 3's additions and the `/check` lines as text\"; 5.6 \"The lines release 1's start files print\" (/check: Update log : followed by updates/update.log verbatim, cmd type, bash cat, or Update log : none on this drive). updates/ exists and holds no update.log",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"updates","set":{}},
+      "event": {"run":"check"},
+      "expect": {
+        "printed": [{"today":"check-report-to-app-line"},"  Update log : none on this drive",{"today":"check-report-rest"}],
+        "log": [],
+        "lastResult": [],
+        "started": null,
+        "exit": 0,
+        "after": {"paths":{"updates/update.log":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "check-with-update-log",
+      "why": "5.6 the order (0) (/check, --check in bash: today's flow, unchanged; else the report and exit 0, with rule 1, the counter and rule 2 skipped and nothing started, moved or written; the Update log : lines follow the App        : line, L1-22); 5.6 \"Rule 3's additions and the `/check` lines as text\"; 5.6 \"The lines release 1's start files print\" (/check: Update log : followed by updates/update.log verbatim, cmd type, bash cat, or Update log : none on this drive). 5.6 \"Recorded limits of the start files' text\" (/check prints update.log as it is, any size and any byte). The log holds an app line, a cmd line whose d= field carries a byte outside ASCII, and a bash line",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "updates",
+        "set": {
+          "updates/update.log": {
+            "hex": "0a72312d6170702077696e333220756e6c6f636b20726573756c743d77726f6e675f70617373776f726420743d323032362d31312d32365430303a33353a35325a0a0d0a72312d6c61756e636865722077696e333220636f756e746572206e3d312076657273696f6e3d312e312e3020643d224d6f2033302e31312e323032362031303a30303a30312c3037204dfc6e6368656e220d0a0a72312d6c61756e63686572206c696e757820636f756e746572206e3d322076657273696f6e3d312e312e3020743d323032362d31312d33305431303a30353a30305a0a"
+          }
+        }
+      },
+      "event": {"run":"check"},
+      "expect": {
+        "printed": [{"today":"check-report-to-app-line"},"  Update log :",{"verbatim":"updates/update.log"},{"today":"check-report-rest"}],
+        "log": [],
+        "lastResult": [],
+        "started": null,
+        "exit": 0,
+        "after": {"paths":{"updates/update.log":{"unchanged":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "check-update-log-is-a-link",
+      "why": "5.6 the order (0) (/check, --check in bash: today's flow, unchanged; else the report and exit 0, with rule 1, the counter and rule 2 skipped and nothing started, moved or written; the Update log : lines follow the App        : line, L1-22); 5.6 \"Rule 3's additions and the `/check` lines as text\"; 5.6 \"The lines release 1's start files print\" (/check: Update log : followed by updates/update.log verbatim, cmd type, bash cat, or Update log : none on this drive). 5.6 (a link at the name is not followed: cat of a link to a device would never end). The bash files only: update.log is a symbolic link to a file that holds text",
+      "twins": ["sh","command"],
+      "before": {"base":"updates","set":{"updates/elsewhere.txt":{"text":"not shown\n"},"updates/update.log":{"link":"updates/elsewhere.txt"}}},
+      "event": {"run":"check"},
+      "expect": {
+        "printed": [{"today":"check-report-to-app-line"},"  Update log : none on this drive",{"today":"check-report-rest"}],
+        "log": [],
+        "lastResult": [],
+        "started": null,
+        "exit": 0,
+        "after": {"paths":{},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "check-does-not-count",
+      "why": "5.6 the order (0) (/check, --check in bash: today's flow, unchanged; else the report and exit 0, with rule 1, the counter and rule 2 skipped and nothing started, moved or written; the Update log : lines follow the App        : line, L1-22); 5.6 \"Rule 3's additions and the `/check` lines as text\"; 5.6 \"The lines release 1's start files print\" (/check: Update log : followed by updates/update.log verbatim, cmd type, bash cat, or Update log : none on this drive). The root carries the unconfirmed version and the count stands at 2: /check reads neither file, writes no count and prints no message",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"count2","set":{"updates/previous/{app:1.0.0}":{"stand":"app-1.0.0"}}},
+      "event": {"run":"check"},
+      "expect": {
+        "printed": [{"today":"check-report-to-app-line"},"  Update log : none on this drive",{"today":"check-report-rest"}],
+        "log": [],
+        "lastResult": [],
+        "started": null,
+        "exit": 0,
+        "after": {
+          "paths": {
+            "updates/launch-count.txt": {"unchanged":true},
+            "updates/unconfirmed.txt": {"unchanged":true},
+            "updates/previous/{app:1.0.0}": {"is":"app-1.0.0"},
+            "updates/update.log": {"absent":true},
+            "updates/last-result.txt": {"absent":true}
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "check-no-app",
+      "why": "5.6 the order (0) (/check, --check in bash: today's flow, unchanged; else the report and exit 0, with rule 1, the counter and rule 2 skipped and nothing started, moved or written; the Update log : lines follow the App        : line, L1-22); 5.6 \"Rule 3's additions and the `/check` lines as text\"; 5.6 \"The lines release 1's start files print\" (/check: Update log : followed by updates/update.log verbatim, cmd type, bash cat, or Update log : none on this drive). No app at the root and none in previous/: today's refusal, exit 1, no pause",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"empty-root"},
+      "event": {"run":"check"},
+      "expect": {
+        "printed": [{"today":"no-app-refusal"}],
+        "log": [],
+        "lastResult": [],
+        "started": null,
+        "exit": 1,
+        "after": {"paths":{"updates/update.log":{"absent":true}},"rest":"unchanged"}
+      }
+    }
+  ]
+}

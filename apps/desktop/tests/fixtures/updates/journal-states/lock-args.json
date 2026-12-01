@@ -1,0 +1,560 @@
+{
+  "contract": "The arguments and folder check, the bash preamble, and the two locks. Written by app-update task T7.0b from docs/app-updates.md alone, before any apply script existed; each case holds the end the record states. drive.json holds the twins, the names, the stand-ins and the drive states the cases build on; schema.md says how to read every field",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "args-none",
+      "why": "5.5 \"Arguments\" (apply.cmd <pid> or resume; with any other argument list, or from a folder that is not <root>/updates/applying with <root>/config/drive.json present, it exits 0 having written nothing; L2-26 (a)). No argument (a double-click on the copy in applying/)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0"},
+      "event": {"start":"args","argv":[]},
+      "expect": {
+        "state": "refused-to-run",
+        "exit": 0,
+        "log": [],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {"updates/applying/started":{"absent":true},"updates/applying/journal.txt":{"absent":true},"updates/applying/done":{"absent":true}},
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "args-two",
+      "why": "5.5 \"Arguments\" (apply.cmd <pid> or resume; with any other argument list, or from a folder that is not <root>/updates/applying with <root>/config/drive.json present, it exits 0 having written nothing; L2-26 (a)). Two arguments",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0"},
+      "event": {"start":"args","argv":["resume","extra"]},
+      "expect": {
+        "state": "refused-to-run",
+        "exit": 0,
+        "log": [],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {"updates/applying/started":{"absent":true},"updates/applying/journal.txt":{"absent":true},"updates/applying/done":{"absent":true}},
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "args-pid-and-more",
+      "why": "5.5 \"Arguments\" (apply.cmd <pid> or resume; with any other argument list, or from a folder that is not <root>/updates/applying with <root>/config/drive.json present, it exits 0 having written nothing; L2-26 (a)). A pid and a second argument",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0"},
+      "event": {"start":"args","argv":["{pid}","resume"]},
+      "expect": {
+        "state": "refused-to-run",
+        "exit": 0,
+        "log": [],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {"updates/applying/started":{"absent":true},"updates/applying/journal.txt":{"absent":true},"updates/applying/done":{"absent":true}},
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "args-word",
+      "why": "5.5 \"Arguments\" (apply.cmd <pid> or resume; with any other argument list, or from a folder that is not <root>/updates/applying with <root>/config/drive.json present, it exits 0 having written nothing; L2-26 (a)). A <pid> is 1 to 10 decimal digits, so any other single argument is another list (T7.0b O-6). One argument that is a word",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0"},
+      "event": {"start":"args","argv":["abc"]},
+      "expect": {
+        "state": "refused-to-run",
+        "exit": 0,
+        "log": [],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {"updates/applying/started":{"absent":true},"updates/applying/journal.txt":{"absent":true},"updates/applying/done":{"absent":true}},
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "args-digits-then-a-letter",
+      "why": "5.5 \"Arguments\" (apply.cmd <pid> or resume; with any other argument list, or from a folder that is not <root>/updates/applying with <root>/config/drive.json present, it exits 0 having written nothing; L2-26 (a)). A <pid> is 1 to 10 decimal digits, so any other single argument is another list (T7.0b O-6). One argument of digits followed by a letter",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0"},
+      "event": {"start":"args","argv":["4242x"]},
+      "expect": {
+        "state": "refused-to-run",
+        "exit": 0,
+        "log": [],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {"updates/applying/started":{"absent":true},"updates/applying/journal.txt":{"absent":true},"updates/applying/done":{"absent":true}},
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "args-11-digits",
+      "why": "5.5 \"Arguments\" (apply.cmd <pid> or resume; with any other argument list, or from a folder that is not <root>/updates/applying with <root>/config/drive.json present, it exits 0 having written nothing; L2-26 (a)). A <pid> is 1 to 10 decimal digits, so any other single argument is another list (T7.0b O-6). One argument of 11 digits, one past the limit",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0"},
+      "event": {"start":"args","argv":["12345678901"]},
+      "expect": {
+        "state": "refused-to-run",
+        "exit": 0,
+        "log": [],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {"updates/applying/started":{"absent":true},"updates/applying/journal.txt":{"absent":true},"updates/applying/done":{"absent":true}},
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "args-pid-10-digits",
+      "why": "5.5 \"Arguments\" (apply.cmd <pid> or resume; with any other argument list, or from a folder that is not <root>/updates/applying with <root>/config/drive.json present, it exits 0 having written nothing; L2-26 (a)). A <pid> is 1 to 10 decimal digits, so any other single argument is another list (T7.0b O-6). One argument of 10 digits, the limit, is a <pid>: the run is a hand-off's (by=app) and goes on",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0"},
+      "event": {"start":"args","argv":["4294967295"]},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "args-run-from-staging",
+      "why": "5.5 \"Arguments\" (apply.cmd <pid> or resume; with any other argument list, or from a folder that is not <root>/updates/applying with <root>/config/drive.json present, it exits 0 having written nothing; L2-26 (a)). The staged copy, started with resume from updates/staging/<v>/files/ (a double-click on a staged copy)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0"},
+      "event": {"start":"args","argv":["resume"],"cwd":"updates/staging/1.1.0/files"},
+      "expect": {
+        "state": "refused-to-run",
+        "exit": 0,
+        "log": [],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {"updates/applying/started":{"absent":true},"updates/staging/1.1.0/files/started":{"absent":true},"updates/staging/started":{"absent":true}},
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "args-no-drive-json",
+      "why": "5.5 \"Arguments\" (apply.cmd <pid> or resume; with any other argument list, or from a folder that is not <root>/updates/applying with <root>/config/drive.json present, it exits 0 having written nothing; L2-26 (a)). The folder is <root>/updates/applying, and <root>/config/drive.json is absent",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"config/drive.json":null}},
+      "event": {"start":"args","argv":["resume"]},
+      "expect": {
+        "state": "refused-to-run",
+        "exit": 0,
+        "log": [],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {"updates/applying/started":{"absent":true},"updates/applying/journal.txt":{"absent":true},"updates/applying/done":{"absent":true}},
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "args-other-system",
+      "why": "5.5 \"`apply.sh`: preamble, options, signals, `PATH`\" ((2) the system: uname -s Darwin is darwin, Linux is linux, anything else, a BSD, Git Bash's MINGW, Cygwin, exits 0 having written nothing)",
+      "twins": ["sh-on-another-system"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true}}},
+      "event": {"start":"rule1"},
+      "expect": {
+        "state": "refused-to-run",
+        "exit": 0,
+        "log": [],
+        "lastResult": [],
+        "started": null,
+        "after": {"paths":{"updates/applying/started":{"absent":true},"updates/applying/launch-1":{"empty":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "no-bash",
+      "why": "5.5 \"`apply.sh`: preamble, options, signals, `PATH`\" ((4) no bash at all: append an empty line and then apply <os> no-bash t=<UTC>, and exit 0 without creating started; applying/ stays for a computer that has bash); 5.5 the no-bash event (writer apply, no field); 5.4 \"macOS and Linux spawn\"",
+      "twins": ["sh"],
+      "needs": ["no-bash"],
+      "before": {"base":"j0"},
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "no-bash",
+        "exit": 0,
+        "log": ["apply {os} no-bash"],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {"updates/applying/started":{"absent":true},"updates/applying/journal.txt":{"absent":true},"updates/applying/finish-1":{"empty":true}},
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "preamble-started-by-sh-reexecs-bash",
+      "why": "5.5 \"`apply.sh`: preamble, options, signals, `PATH`\" ((3) not under bash, $BASH_VERSION empty: exec the first of /bin/bash, /usr/bin/bash and the bash that command -v finds through PATH when that is an absolute path, as exec <bash> \"$0\" \"$@\"); 5.5 \"bash rules\" (a POSIX-sh preamble re-execs the script under bash when bash exists: the lookup may start it with /bin/sh); 5.4 \"macOS and Linux spawn\" (<sh> = the first of /bin/bash, /usr/bin/bash, /bin/sh). T7.0b review m-6. apply.sh is started by a /bin/sh that is not bash, on a host that has /bin/bash: the run is the same as under bash",
+      "twins": ["sh"],
+      "needs": ["sh-is-not-bash"],
+      "before": {"base":"j0"},
+      "event": {"start":"handoff","shell":"/bin/sh"},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "preamble-bash-only-on-path",
+      "why": "5.5 \"`apply.sh`: preamble, options, signals, `PATH`\" ((3) not under bash, $BASH_VERSION empty: exec the first of /bin/bash, /usr/bin/bash and the bash that command -v finds through PATH when that is an absolute path, as exec <bash> \"$0\" \"$@\"); 5.5 \"bash rules\" (a POSIX-sh preamble re-execs the script under bash when bash exists: the lookup may start it with /bin/sh); 5.4 \"macOS and Linux spawn\" (<sh> = the first of /bin/bash, /usr/bin/bash, /bin/sh). T7.0b review m-6. apply.sh is started by a /bin/sh that is not bash, on a host with no /bin/bash and no /usr/bin/bash, where PATH holds an absolute folder with bash: the run is the same as under bash",
+      "twins": ["sh"],
+      "needs": ["sh-is-not-bash","bash-only-on-path"],
+      "before": {"base":"j0"},
+      "event": {"start":"handoff","shell":"/bin/sh"},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "cut-script-first-half",
+      "why": "5.5 \"A cut script does nothing\" (apply.cmd's first line is @goto :whole and its last two lines are the label :whole and the jump to the real start, so a copy cut short ends at label not found before it runs a line; apply.sh's whole body is one function called on the last line; L1-15, L2-2); 5.6 \"Rule 1\" (rule 1 starts whatever lies at the script's name). T7.0b review m-6. updates/applying/ holds only the first half of this twin's script, and rule 1 resumes it: nothing is written, moved or started, and the marker rule 1 made stays",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true},"updates/applying/{script}":{"script":"{script}","cut":"first-half"}}},
+      "event": {"start":"rule1"},
+      "expect": {
+        "state": "cut-script",
+        "log": [],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/started": {"absent":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/done": {"absent":true},
+            "updates/applying/launch-1": {"empty":true},
+            "updates/unconfirmed.txt": {"absent":true}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "cut-script-last-line-missing",
+      "why": "5.5 \"A cut script does nothing\" (apply.cmd's first line is @goto :whole and its last two lines are the label :whole and the jump to the real start, so a copy cut short ends at label not found before it runs a line; apply.sh's whole body is one function called on the last line; L1-15, L2-2); 5.6 \"Rule 1\" (rule 1 starts whatever lies at the script's name). T7.0b review m-6. The script lacks only its last line (cmd: the jump to the real start; bash: the call of the body function): nothing is written, moved or started",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true},"updates/applying/{script}":{"script":"{script}","cut":"last-line"}}},
+      "event": {"start":"rule1"},
+      "expect": {
+        "state": "cut-script",
+        "log": [],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/started": {"absent":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/done": {"absent":true},
+            "updates/applying/launch-1": {"empty":true},
+            "updates/unconfirmed.txt": {"absent":true}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "lock-busy-resume",
+      "why": "5.5 \"Markers on the lock\" (an instance that finds a live holder deletes the one marker its own start caused and exits: started with resume, the highest-numbered launch-<n>; started with <pid>, the highest-numbered finish-<n>; none when no such marker exists; it logs lock-busy marker=<...>, writes nothing else and starts nothing; T7.0 V-13); 5.5 \"Lock, cmd\", \"Lock, bash\"; 5.5 the started and lock-busy events; 5.5 \"First action\" (started is created before the lock). Started with resume: launch-2 goes, the finish markers stay",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j1",
+        "set": {
+          "updates/applying/finish-1": {"empty":true},
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/launch-2": {"empty":true},
+          "updates/applying/finish-2": {"empty":true},
+          "updates/applying/finish-3": {"empty":true}
+        }
+      },
+      "event": {"start":"rule1","lockHolder":true},
+      "expect": {
+        "state": "lock-busy",
+        "log": ["apply-1.1.0 {os} started by=start-file","apply-1.1.0 {os} lock-busy marker=launch-2"],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/started": {"empty":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/done": {"absent":true},
+            "updates/applying/launch-1": {"empty":true},
+            "updates/applying/launch-2": {"absent":true},
+            "updates/applying/finish-1": {"empty":true},
+            "updates/applying/finish-2": {"empty":true},
+            "updates/applying/finish-3": {"empty":true}
+          },
+          "mayExist": ["updates/applying/apply.lock","updates/applying/apply.lock.d"],
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "lock-busy-app",
+      "why": "5.5 \"Markers on the lock\" (an instance that finds a live holder deletes the one marker its own start caused and exits: started with resume, the highest-numbered launch-<n>; started with <pid>, the highest-numbered finish-<n>; none when no such marker exists; it logs lock-busy marker=<...>, writes nothing else and starts nothing; T7.0 V-13); 5.5 \"Lock, cmd\", \"Lock, bash\"; 5.5 the started and lock-busy events; 5.5 \"First action\" (started is created before the lock). Started with <pid>: finish-2 goes, the launch markers stay",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j1",
+        "set": {
+          "updates/applying/finish-1": {"empty":true},
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/launch-2": {"empty":true},
+          "updates/applying/launch-3": {"empty":true},
+          "updates/applying/finish-2": {"empty":true}
+        }
+      },
+      "event": {"start":"handoff","lockHolder":true},
+      "expect": {
+        "state": "lock-busy",
+        "log": ["apply-1.1.0 {os} started by=app","apply-1.1.0 {os} lock-busy marker=finish-2"],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/started": {"empty":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/done": {"absent":true},
+            "updates/applying/launch-1": {"empty":true},
+            "updates/applying/launch-2": {"empty":true},
+            "updates/applying/launch-3": {"empty":true},
+            "updates/applying/finish-1": {"empty":true},
+            "updates/applying/finish-2": {"absent":true}
+          },
+          "mayExist": ["updates/applying/apply.lock","updates/applying/apply.lock.d"],
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "lock-busy-resume-no-marker",
+      "why": "5.5 \"Markers on the lock\" (an instance that finds a live holder deletes the one marker its own start caused and exits: started with resume, the highest-numbered launch-<n>; started with <pid>, the highest-numbered finish-<n>; none when no such marker exists; it logs lock-busy marker=<...>, writes nothing else and starts nothing; T7.0 V-13); 5.5 \"Lock, cmd\", \"Lock, bash\"; 5.5 the started and lock-busy events; 5.5 \"First action\" (started is created before the lock). Started with resume and no launch marker exists: marker=none, nothing deleted",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j1","set":{"updates/applying/finish-1":{"empty":true}}},
+      "event": {"start":"rule1","lockHolder":true},
+      "expect": {
+        "state": "lock-busy",
+        "log": ["apply-1.1.0 {os} started by=start-file","apply-1.1.0 {os} lock-busy marker=none"],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/started": {"empty":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/done": {"absent":true},
+            "updates/applying/finish-1": {"empty":true}
+          },
+          "mayExist": ["updates/applying/apply.lock","updates/applying/apply.lock.d"],
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "lock-busy-app-no-marker",
+      "why": "5.5 \"Markers on the lock\" (an instance that finds a live holder deletes the one marker its own start caused and exits: started with resume, the highest-numbered launch-<n>; started with <pid>, the highest-numbered finish-<n>; none when no such marker exists; it logs lock-busy marker=<...>, writes nothing else and starts nothing; T7.0 V-13); 5.5 \"Lock, cmd\", \"Lock, bash\"; 5.5 the started and lock-busy events; 5.5 \"First action\" (started is created before the lock). Started with <pid> and no finish marker exists: marker=none, nothing deleted",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j1","set":{"updates/applying/finish-1":null,"updates/applying/launch-1":{"empty":true}}},
+      "event": {"start":"handoff","lockHolder":true},
+      "expect": {
+        "state": "lock-busy",
+        "log": ["apply-1.1.0 {os} started by=app","apply-1.1.0 {os} lock-busy marker=none"],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/started": {"empty":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/done": {"absent":true},
+            "updates/applying/launch-1": {"empty":true}
+          },
+          "mayExist": ["updates/applying/apply.lock","updates/applying/apply.lock.d"],
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "lock-bash-live-owner",
+      "why": "5.5 \"Lock, bash\" (a failing mkdir with a readable owner: live when the PID is alive and ps -p <pid> -o lstart= equals lstart, whatever boot says, provided os is this system; otherwise stale: remove the directory and take it; a lock folder with no readable owner is checked again after 1 s before it is called stale); 5.2 the apply.lock.d row (owner holds pid, os, boot and lstart lines). The owner is a live process with the same lstart: busy",
+      "twins": ["sh","command"],
+      "before": {
+        "base": "j1",
+        "set": {
+          "updates/applying/finish-1": null,
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/apply.lock.d/owner": {"lines":["pid {live.pid}","os {host.os}","boot {host.boot}","lstart {live.lstart}"],"eol":"lf"}
+        }
+      },
+      "event": {
+        "start": "rule1",
+        "bash": {"live":{"note":"{live.pid} and {live.lstart} are a live process of the harness, as LC_ALL=C TZ=UTC ps -p <pid> -o lstart= prints it"}}
+      },
+      "expect": {
+        "state": "lock-busy",
+        "log": ["apply-1.1.0 {os} started by=start-file","apply-1.1.0 {os} lock-busy marker=launch-1"],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/started": {"empty":true},
+            "updates/applying/launch-1": {"absent":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/apply.lock.d/owner": {"unchanged":true}
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "lock-bash-live-owner-other-boot",
+      "why": "5.5 \"Lock, bash\" (a failing mkdir with a readable owner: live when the PID is alive and ps -p <pid> -o lstart= equals lstart, whatever boot says, provided os is this system; otherwise stale: remove the directory and take it; a lock folder with no readable owner is checked again after 1 s before it is called stale); 5.2 the apply.lock.d row (owner holds pid, os, boot and lstart lines). The same, and boot differs by an hour (a clock step must not make a live lock stale; L2-24): still busy",
+      "twins": ["sh","command"],
+      "before": {
+        "base": "j1",
+        "set": {
+          "updates/applying/finish-1": null,
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/apply.lock.d/owner": {"lines":["pid {live.pid}","os {host.os}","boot {host.boot+3600}","lstart {live.lstart}"],"eol":"lf"}
+        }
+      },
+      "event": {
+        "start": "rule1",
+        "bash": {"live":{"note":"{live.pid} and {live.lstart} are a live process of the harness, as LC_ALL=C TZ=UTC ps -p <pid> -o lstart= prints it"}}
+      },
+      "expect": {
+        "state": "lock-busy",
+        "log": ["apply-1.1.0 {os} started by=start-file","apply-1.1.0 {os} lock-busy marker=launch-1"],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/started": {"empty":true},
+            "updates/applying/launch-1": {"absent":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/apply.lock.d/owner": {"unchanged":true}
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "lock-bash-dead-owner",
+      "why": "5.5 \"Lock, bash\" (a failing mkdir with a readable owner: live when the PID is alive and ps -p <pid> -o lstart= equals lstart, whatever boot says, provided os is this system; otherwise stale: remove the directory and take it; a lock folder with no readable owner is checked again after 1 s before it is called stale); 5.2 the apply.lock.d row (owner holds pid, os, boot and lstart lines). The owner's PID is not alive: stale, taken",
+      "twins": ["sh","command"],
+      "before": {
+        "base": "j1",
+        "set": {
+          "updates/applying/finish-1": null,
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/apply.lock.d/owner": {"lines":["pid {pid.dead}","os {host.os}","boot {host.boot}","lstart {live.lstart}"],"eol":"lf"}
+        }
+      },
+      "event": {
+        "start": "rule1",
+        "bash": {"live":{"note":"{live.pid} and {live.lstart} are a live process of the harness, as LC_ALL=C TZ=UTC ps -p <pid> -o lstart= prints it"}}
+      },
+      "sameAs": "j0-resume"
+    },
+    {
+      "id": "lock-bash-other-lstart",
+      "why": "5.5 \"Lock, bash\" (a failing mkdir with a readable owner: live when the PID is alive and ps -p <pid> -o lstart= equals lstart, whatever boot says, provided os is this system; otherwise stale: remove the directory and take it; a lock folder with no readable owner is checked again after 1 s before it is called stale); 5.2 the apply.lock.d row (owner holds pid, os, boot and lstart lines). The PID is alive and its lstart differs (the PID was reused): stale, taken",
+      "twins": ["sh","command"],
+      "before": {
+        "base": "j1",
+        "set": {
+          "updates/applying/finish-1": null,
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/apply.lock.d/owner": {"lines":["pid {live.pid}","os {host.os}","boot {host.boot}","lstart Thu Jan  1 00:00:00 1970"],"eol":"lf"}
+        }
+      },
+      "event": {
+        "start": "rule1",
+        "bash": {"live":{"note":"{live.pid} and {live.lstart} are a live process of the harness, as LC_ALL=C TZ=UTC ps -p <pid> -o lstart= prints it"}}
+      },
+      "sameAs": "j0-resume"
+    },
+    {
+      "id": "lock-bash-other-system",
+      "why": "5.5 \"Lock, bash\" (a failing mkdir with a readable owner: live when the PID is alive and ps -p <pid> -o lstart= equals lstart, whatever boot says, provided os is this system; otherwise stale: remove the directory and take it; a lock folder with no readable owner is checked again after 1 s before it is called stale); 5.2 the apply.lock.d row (owner holds pid, os, boot and lstart lines). The owner names another system: stale, taken",
+      "twins": ["sh","command"],
+      "before": {
+        "base": "j1",
+        "set": {
+          "updates/applying/finish-1": null,
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/apply.lock.d/owner": {"lines":["pid {live.pid}","os {other.os}","boot {host.boot}","lstart {live.lstart}"],"eol":"lf"}
+        }
+      },
+      "event": {
+        "start": "rule1",
+        "bash": {"live":{"note":"{live.pid} and {live.lstart} are a live process of the harness, as LC_ALL=C TZ=UTC ps -p <pid> -o lstart= prints it"}}
+      },
+      "sameAs": "j0-resume"
+    },
+    {
+      "id": "lock-bash-no-owner",
+      "why": "5.5 \"Lock, bash\" (a failing mkdir with a readable owner: live when the PID is alive and ps -p <pid> -o lstart= equals lstart, whatever boot says, provided os is this system; otherwise stale: remove the directory and take it; a lock folder with no readable owner is checked again after 1 s before it is called stale); 5.2 the apply.lock.d row (owner holds pid, os, boot and lstart lines). The lock folder holds no owner file: checked again after 1 s, then stale, taken",
+      "twins": ["sh","command"],
+      "before": {"base":"j1","set":{"updates/applying/finish-1":null,"updates/applying/launch-1":{"empty":true},"updates/applying/apply.lock.d":{"dir":true}}},
+      "event": {
+        "start": "rule1",
+        "bash": {"live":{"note":"{live.pid} and {live.lstart} are a live process of the harness, as LC_ALL=C TZ=UTC ps -p <pid> -o lstart= prints it"}}
+      },
+      "sameAs": "j0-resume"
+    },
+    {
+      "id": "lock-bash-ignores-cmd-lock",
+      "why": "5.5 \"Lock, bash\" (bash ignores the apply.lock file); 5.2 the apply.lock row (its presence means nothing); 5.11 (cmd ignores the bash lock and bash the cmd one)",
+      "twins": ["sh","command"],
+      "before": {"base":"j1","set":{"updates/applying/finish-1":null,"updates/applying/launch-1":{"empty":true},"updates/applying/apply.lock":{"empty":true}}},
+      "event": {"start":"rule1"},
+      "sameAs": "j0-resume"
+    },
+    {
+      "id": "lock-cmd-ignores-bash-lock",
+      "why": "5.5 \"Lock, bash\" (cmd ignores apply.lock.d); 5.11 (cmd ignores the bash lock and bash the cmd one). A lock folder whose owner is a live process: apply.cmd takes its own lock and goes on",
+      "twins": ["cmd"],
+      "before": {
+        "base": "j1",
+        "set": {
+          "updates/applying/finish-1": null,
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/apply.lock.d/owner": {"lines":["pid {live.pid}","os linux","boot 1795000000","lstart Mon Nov 30 10:00:00 2026"],"eol":"lf"}
+        }
+      },
+      "event": {"start":"rule1"},
+      "sameAs": "j0-resume"
+    },
+    {
+      "id": "lock-cmd-leftover-lock-file",
+      "why": "5.5 \"Lock, cmd\" (the handle dies with the process: no stale state); 5.2 the apply.lock row (a file held open for the whole run; its presence means nothing). A killed instance left apply.lock with no holder",
+      "twins": ["cmd"],
+      "before": {"base":"j1","set":{"updates/applying/finish-1":null,"updates/applying/launch-1":{"empty":true},"updates/applying/apply.lock":{"empty":true}}},
+      "event": {"start":"rule1"},
+      "sameAs": "j0-resume"
+    }
+  ]
+}

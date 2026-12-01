@@ -1,0 +1,279 @@
+{
+  "contract": "Rule 1 by its markers, the fall-through with its three reasons, /check's guard, and the plain start. Written by app-update task T7.0b from docs/app-updates.md alone, before any of the three start files carried the rules; each case holds the end the record states. drive.json holds the twins, table B.7's lines, the stand-ins and the drive states the cases build on; schema.md says how to read every field",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "r1-first-resume",
+      "why": "5.6 \"Rule 1\" (the frozen text: the lowest free of launch-1, launch-2, launch-3 is created, and when it exists the resume is started in updates/applying with the one argument resume and the file ends with exit 0; no line after the block is read); 5.2 the launch-<n> row (one per resume a start file began, N = 3). No marker yet: launch-1",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"applying","set":{}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"apply":["resume"],"cwd":"updates/applying"},
+        "exit": 0,
+        "after": {"paths":{"updates/applying/launch-1":{"empty":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r1-second-resume",
+      "why": "5.6 \"Rule 1\" (the frozen text: the lowest free of launch-1, launch-2, launch-3 is created, and when it exists the resume is started in updates/applying with the one argument resume and the file ends with exit 0; no line after the block is read); 5.2 the launch-<n> row (one per resume a start file began, N = 3). launch-1 exists: launch-2",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"applying","set":{"updates/applying/launch-1":{"empty":true}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"apply":["resume"],"cwd":"updates/applying"},
+        "exit": 0,
+        "after": {"paths":{"updates/applying/launch-2":{"empty":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r1-third-resume",
+      "why": "5.6 \"Rule 1\" (the frozen text: the lowest free of launch-1, launch-2, launch-3 is created, and when it exists the resume is started in updates/applying with the one argument resume and the file ends with exit 0; no line after the block is read); 5.2 the launch-<n> row (one per resume a start file began, N = 3). launch-1 and launch-2 exist: launch-3",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"applying","set":{"updates/applying/launch-1":{"empty":true},"updates/applying/launch-2":{"empty":true}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"apply":["resume"],"cwd":"updates/applying"},
+        "exit": 0,
+        "after": {"paths":{"updates/applying/launch-3":{"empty":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r1-lowest-free-marker",
+      "why": "5.6 \"Rule 1\" (the frozen text: the lowest free of launch-1, launch-2, launch-3 is created, and when it exists the resume is started in updates/applying with the one argument resume and the file ends with exit 0; no line after the block is read); 5.2 the launch-<n> row (one per resume a start file began, N = 3). launch-2 exists and launch-1 does not: launch-1, the lowest free",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"applying","set":{"updates/applying/launch-2":{"empty":true}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"apply":["resume"],"cwd":"updates/applying"},
+        "exit": 0,
+        "after": {"paths":{"updates/applying/launch-1":{"empty":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r1-markers-used",
+      "why": "5.6 \"The fall-through\" (right after rule 1, when updates/applying/ exists: one update.log line launcher-fallthrough reason=<r> code=UPD-LAUNCH-FALLTHROUGH with <r> = no-script, marker-not-created or markers-used, then the message, no pause, and on to the counter); 5.6 \"The lines release 1's start files print\" (UPD-LAUNCH-FALLTHROUGH); 5.6 the start files' update.log events; 5.6 \"Pause\" (none after the fall-through). Three markers exist: no resume, the root's app starts",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "plain",
+        "set": {
+          "updates/applying/{apply}": {"stand":"apply-recorder"},
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/launch-2": {"empty":true},
+          "updates/applying/launch-3": {"empty":true}
+        }
+      },
+      "event": {"run":"start"},
+      "expect": {
+        "printed": ["","  The update in progress could not continue from here.","  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",""],
+        "log": ["r1-launcher {os} launcher-fallthrough reason=markers-used code=UPD-LAUNCH-FALLTHROUGH"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/applying/launch-1":{"empty":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r1-no-script",
+      "why": "5.6 \"The fall-through\" (right after rule 1, when updates/applying/ exists: one update.log line launcher-fallthrough reason=<r> code=UPD-LAUNCH-FALLTHROUGH with <r> = no-script, marker-not-created or markers-used, then the message, no pause, and on to the counter); 5.6 \"The lines release 1's start files print\" (UPD-LAUNCH-FALLTHROUGH); 5.6 the start files' update.log events; 5.6 \"Pause\" (none after the fall-through). updates/applying/ holds no apply script",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"updates/applying/handoff.txt":{"lines":["pid 4242","version 1.2.0","budget 30","os win32","boot 1795000000"],"eol":"lf"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": ["","  The update in progress could not continue from here.","  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",""],
+        "log": ["r1-launcher {os} launcher-fallthrough reason=no-script code=UPD-LAUNCH-FALLTHROUGH"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/applying/launch-1":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r1-only-the-other-systems-script",
+      "why": "5.6 \"The fall-through\" (right after rule 1, when updates/applying/ exists: one update.log line launcher-fallthrough reason=<r> code=UPD-LAUNCH-FALLTHROUGH with <r> = no-script, marker-not-created or markers-used, then the message, no pause, and on to the counter); 5.6 \"The lines release 1's start files print\" (UPD-LAUNCH-FALLTHROUGH); 5.6 the start files' update.log events; 5.6 \"Pause\" (none after the fall-through). 5.6 \"Rule 1\" (the .cmd tests apply.cmd, the bash files apply.sh): the folder holds only the script of the other twin",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"updates/applying/{other.apply}":{"stand":"apply-recorder"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": ["","  The update in progress could not continue from here.","  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",""],
+        "log": ["r1-launcher {os} launcher-fallthrough reason=no-script code=UPD-LAUNCH-FALLTHROUGH"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/applying/launch-1":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r1-marker-not-created",
+      "why": "5.6 \"The fall-through\" (right after rule 1, when updates/applying/ exists: one update.log line launcher-fallthrough reason=<r> code=UPD-LAUNCH-FALLTHROUGH with <r> = no-script, marker-not-created or markers-used, then the message, no pause, and on to the counter); 5.6 \"The lines release 1's start files print\" (UPD-LAUNCH-FALLTHROUGH); 5.6 the start files' update.log events; 5.6 \"Pause\" (none after the fall-through). The marker cannot be created (a read-only or full drive): no resume is started",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"updates/applying/{apply}":{"stand":"apply-recorder"}}},
+      "event": {
+        "run": "start",
+        "faults": [
+          {
+            "op": "create",
+            "in": "updates/applying",
+            "note": "a create denial on the folder itself (an access-list entry on Windows, chmod on macOS and Linux, inside the scratch root): no new file can be made in it. Never an entry planted at the name launch-1: that would change the drive before, and rule 1 would take the next marker"
+          }
+        ]
+      },
+      "expect": {
+        "printed": ["","  The update in progress could not continue from here.","  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",""],
+        "log": ["r1-launcher {os} launcher-fallthrough reason=marker-not-created code=UPD-LAUNCH-FALLTHROUGH"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/applying/launch-1":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r1-fallthrough-then-no-count",
+      "why": "5.6 \"The fall-through\" (right after rule 1, when updates/applying/ exists: one update.log line launcher-fallthrough reason=<r> code=UPD-LAUNCH-FALLTHROUGH with <r> = no-script, marker-not-created or markers-used, then the message, no pause, and on to the counter); 5.6 \"The lines release 1's start files print\" (UPD-LAUNCH-FALLTHROUGH); 5.6 the start files' update.log events; 5.6 \"Pause\" (none after the fall-through). 5.6 \"When it acts\" (the counter acts only while updates/applying/ is absent). The root carries the unconfirmed version and the count stands at 2: no count is added while an update is in progress",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "count2",
+        "set": {
+          "updates/applying/{apply}": {"stand":"apply-recorder"},
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/launch-2": {"empty":true},
+          "updates/applying/launch-3": {"empty":true}
+        }
+      },
+      "event": {"run":"start"},
+      "expect": {
+        "printed": ["","  The update in progress could not continue from here.","  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",""],
+        "log": ["r1-launcher {os} launcher-fallthrough reason=markers-used code=UPD-LAUNCH-FALLTHROUGH"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"unchanged":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r1-fallthrough-then-rule-2",
+      "why": "5.6 \"The fall-through\" (right after rule 1, when updates/applying/ exists: one update.log line launcher-fallthrough reason=<r> code=UPD-LAUNCH-FALLTHROUGH with <r> = no-script, marker-not-created or markers-used, then the message, no pause, and on to the counter); 5.6 \"The lines release 1's start files print\" (UPD-LAUNCH-FALLTHROUGH); 5.6 the start files' update.log events; 5.6 \"Pause\" (none after the fall-through). 5.6 \"The `unconfirmed.txt` read\" (rule 2 runs while applying/ may exist); 5.6 \"Rule 2\". The root holds no app while the dead applying/ stays: after the message rule 2 restores the one app in previous/",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "empty-root",
+        "set": {
+          "updates/applying/handoff.txt": {"lines":["pid 4242","version 1.2.0","budget 30","os win32","boot 1795000000"],"eol":"lf"},
+          "updates/previous/{app:1.0.0}": {"stand":"app-1.0.0"}
+        }
+      },
+      "event": {"run":"start"},
+      "expect": {
+        "printed": ["","  The update in progress could not continue from here.","  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",""],
+        "log": ["r1-launcher {os} launcher-fallthrough reason=no-script code=UPD-LAUNCH-FALLTHROUGH","r1-launcher {os} launcher-restore pick=only"],
+        "lastResult": [],
+        "started": {"app":"{app:1.0.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"{app:1.0.0}":{"is":"app-1.0.0"},"updates/previous/{app:1.0.0}":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r1-applying-is-a-plain-file",
+      "why": "5.6 \"The fall-through\" (when updates/applying/ exists: the folder test, cmd with the trailing backslash, bash -d); 5.6 \"When it acts\" (updates/applying/ absent: no entry of any kind at the name, cmd if not exist without a trailing backslash, bash ! -e and ! -L). A plain file at the name: no resume, no fall-through message, and no count",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"count2","set":{"updates/applying":{"text":"x"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"unchanged":true},"updates/applying":{"unchanged":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r1-applying-is-a-dangling-link",
+      "why": "5.6 \"When it acts\" (bash ! -e and ! -L: no entry of any kind at the name); 5.6 \"Recorded limits of the start files' text\" (only applying and /check's cat test for a link). A link at updates/applying whose target does not exist: no fall-through message (it is no folder) and no count",
+      "twins": ["sh","command"],
+      "before": {"base":"count2","set":{"updates/applying":{"link":"updates/nowhere"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "after": {"paths":{"updates/launch-count.txt":{"unchanged":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r1-check-starts-no-resume",
+      "why": "5.6 the order (0) (/check: rule 1, the counter and rule 2 skipped and nothing started, moved or written); 5.6 \"Rule 1\" (the /check guard: /check never creates a marker or starts a resume); 5.6 \"The fall-through\" (its text is guarded by the switch too: no line, no message)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"applying"},
+      "event": {"run":"check"},
+      "expect": {
+        "printed": [{"today":"check-report-to-app-line"},"  Update log : none on this drive",{"today":"check-report-rest"}],
+        "log": [],
+        "lastResult": [],
+        "started": null,
+        "exit": 0,
+        "after": {"paths":{"updates/applying/launch-1":{"absent":true},"updates/update.log":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r1-check-markers-used-no-message",
+      "why": "5.6 the order (0); 5.6 \"The fall-through\" (if not defined CHECK: with /check no fall-through line is written and no message printed)",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "applying",
+        "set": {"updates/applying/launch-1":{"empty":true},"updates/applying/launch-2":{"empty":true},"updates/applying/launch-3":{"empty":true}}
+      },
+      "event": {"run":"check"},
+      "expect": {
+        "printed": [{"today":"check-report-to-app-line"},"  Update log : none on this drive",{"today":"check-report-rest"}],
+        "log": [],
+        "lastResult": [],
+        "started": null,
+        "exit": 0,
+        "after": {"paths":{"updates/update.log":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "plain-start-no-updates-folder",
+      "why": "5.6 the order (5) (start the root's app as today); 5.6 the start files' update.log events (no line on a start that finds no updates/ folder, and none on a plain start); 5.3 the script forms (neither creates updates/, so a start file never makes the folder the sell gate refuses)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain"},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "plain-start-with-updates-folder",
+      "why": "5.6 the start files' update.log events (none on a plain start: the app logs its own startup). An empty updates/ folder: nothing is written into it",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"updates"},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/update.log":{"absent":true},"updates/launch-count.txt":{"absent":true}},"only":{"updates":[]},"rest":"unchanged"}
+      }
+    }
+  ]
+}

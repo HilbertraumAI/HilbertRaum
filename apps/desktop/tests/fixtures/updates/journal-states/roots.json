@@ -1,0 +1,83 @@
+{
+  "contract": "The hostile root names for the apply scripts: each scenario behaves as it does under the plain root. Written by app-update task T7.0b from docs/app-updates.md alone, before any apply script existed; each case holds the end the record states. drive.json holds the twins, the names, the stand-ins and the drive states the cases build on; schema.md says how to read every field",
+  "schema": "schema.md",
+  "roots": {
+    "rule": "For every root, every scenario and every twin of the root: the drive root is a folder of exactly this name (anywhere on the host), the case named by the scenario is run in it, and its expected end is that case's, unchanged; {root} of drive.json startedEnv is that folder, so whatever the run starts finds the two variables naming it. A name the host's file system cannot hold is skipped and counted. Why: the apply never takes a path argument and finds the root from its own place (5.5 Arguments: %~dp0..\\..\\; bash $(cd \"$(dirname \"$0\")/../..\" && pwd)); it puts that root into every move and copy (5.5 Move order, per system; Start files), into the final line's cd /d, rmdir /s /q, the two set and start, and into the bash final step's arguments (5.5 The new app's start), with delayed expansion off while paths are handled (5.5 cmd rules); the hand-off itself was measured on 12 roots (5.4 Windows spawn). The source of the 23 names for every twin is the task's brief (by the orchestrator's ruling of 2026-12-01 the list of the wave's carried fact CF-17), the same names as start-file-cases/roots-env.json; the six marked bashOnly are run for sh and command only (T7.0b review M-2)",
+    "scenarios": [
+      "j0-app",
+      "j3-resume",
+      "ioerr-in-other-size-j3",
+      "nothing-only-scripts-resume",
+      "aborted-mode-unknown",
+      "lock-busy-resume"
+    ],
+    "ci": "A CI run takes a fixed subset in which every root stands once and every scenario stands at least once (T7.10's harness names the pairs); the full product of roots, scenarios and twins runs only under T7.10's box variable",
+    "names": [
+      {"id":"space","name":"HR Kit 1","twins":["cmd","sh","command"]},
+      {"id":"ampersand","name":"Tom & Jerry","twins":["cmd","sh","command"]},
+      {"id":"ampersand-no-space","name":"a&b","twins":["cmd","sh","command"]},
+      {"id":"percent","name":"100% HR","twins":["cmd","sh","command"]},
+      {"id":"caret","name":"a^b","twins":["cmd","sh","command"]},
+      {"id":"bang","name":"wow!","twins":["cmd","sh","command"]},
+      {"id":"bang-and-caret","name":"a^b!c","twins":["cmd","sh","command"]},
+      {"id":"paren-open","name":"HR (1","twins":["cmd","sh","command"]},
+      {"id":"paren-close","name":"HR 1)","twins":["cmd","sh","command"]},
+      {"id":"parens","name":"HR (copy)","twins":["cmd","sh","command"]},
+      {"id":"apostrophe","name":"Peter's Kit","twins":["cmd","sh","command"]},
+      {"id":"comma","name":"a,b","twins":["cmd","sh","command"]},
+      {"id":"semicolon","name":"a;b","twins":["cmd","sh","command"]},
+      {"id":"equals","name":"a=b","twins":["cmd","sh","command"]},
+      {"id":"hash","name":"#kit","twins":["cmd","sh","command"]},
+      {"id":"plus","name":"a+b","twins":["cmd","sh","command"]},
+      {"id":"at","name":"@kit","twins":["cmd","sh","command"]},
+      {"id":"brackets","name":"[kit]","twins":["cmd","sh","command"]},
+      {"id":"braces","name":"{kit}","twins":["cmd","sh","command"]},
+      {"id":"umlaut","name":"Schl\u00fcssel Gr\u00f6\u00dfe","twins":["cmd","sh","command"]},
+      {"id":"cyrillic","name":"\u0434\u0438\u0441\u043a","twins":["cmd","sh","command"]},
+      {"id":"cjk","name":"\u8d44\u6599 \u30ad\u30c3\u30c8","twins":["cmd","sh","command"]},
+      {"id":"all-ascii-marks","name":"a b&c^d(e)'f,g;h=i#j+k@l[m]{n}","twins":["cmd","sh","command"]},
+      {
+        "id": "dollar",
+        "name": "$HOME",
+        "twins": ["sh","command"],
+        "bashOnly": true,
+        "why": "5.5 Arguments (the root is the script's own folder's grandparent: bash $(cd \"$(dirname \"$0\")/../..\" && pwd)) and 5.5 The new app's start (bash, the final step: the folder to remove and what to start reach the fresh shell as its arguments $1 and $2, never as text of its command); a root for sh and command only: it is not in the task's list of characters, and a Windows name cannot hold some of these"
+      },
+      {
+        "id": "backtick",
+        "name": "`id`",
+        "twins": ["sh","command"],
+        "bashOnly": true,
+        "why": "5.5 Arguments (the root is the script's own folder's grandparent: bash $(cd \"$(dirname \"$0\")/../..\" && pwd)) and 5.5 The new app's start (bash, the final step: the folder to remove and what to start reach the fresh shell as its arguments $1 and $2, never as text of its command); a root for sh and command only: it is not in the task's list of characters, and a Windows name cannot hold some of these"
+      },
+      {
+        "id": "double-quote",
+        "name": "say \"hi\"",
+        "twins": ["sh","command"],
+        "bashOnly": true,
+        "why": "5.5 Arguments (the root is the script's own folder's grandparent: bash $(cd \"$(dirname \"$0\")/../..\" && pwd)) and 5.5 The new app's start (bash, the final step: the folder to remove and what to start reach the fresh shell as its arguments $1 and $2, never as text of its command); a root for sh and command only: it is not in the task's list of characters, and a Windows name cannot hold some of these"
+      },
+      {
+        "id": "star-and-question-mark",
+        "name": "a*b?c",
+        "twins": ["sh","command"],
+        "bashOnly": true,
+        "why": "5.5 Arguments (the root is the script's own folder's grandparent: bash $(cd \"$(dirname \"$0\")/../..\" && pwd)) and 5.5 The new app's start (bash, the final step: the folder to remove and what to start reach the fresh shell as its arguments $1 and $2, never as text of its command); a root for sh and command only: it is not in the task's list of characters, and a Windows name cannot hold some of these"
+      },
+      {
+        "id": "backslash",
+        "name": "a\\b",
+        "twins": ["sh","command"],
+        "bashOnly": true,
+        "why": "5.5 Arguments (the root is the script's own folder's grandparent: bash $(cd \"$(dirname \"$0\")/../..\" && pwd)) and 5.5 The new app's start (bash, the final step: the folder to remove and what to start reach the fresh shell as its arguments $1 and $2, never as text of its command); a root for sh and command only: it is not in the task's list of characters, and a Windows name cannot hold some of these"
+      },
+      {
+        "id": "leading-dash",
+        "name": "-kit",
+        "twins": ["sh","command"],
+        "bashOnly": true,
+        "why": "5.5 Arguments (the root is the script's own folder's grandparent: bash $(cd \"$(dirname \"$0\")/../..\" && pwd)) and 5.5 The new app's start (bash, the final step: the folder to remove and what to start reach the fresh shell as its arguments $1 and $2, never as text of its command); a root for sh and command only: it is not in the task's list of characters, and a Windows name cannot hold some of these"
+      }
+    ]
+  }
+}

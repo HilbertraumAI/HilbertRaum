@@ -1,0 +1,814 @@
+{
+  "contract": "What an apply reads from handoff.txt (F-6): the version, the budget, the mode, the wait's gate. Written by app-update task T7.0b from docs/app-updates.md alone, before any apply script existed; each case holds the end the record states. drive.json holds the twins, the names, the stand-ins and the drive states the cases build on; schema.md says how to read every field",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "handoff-version-no-value",
+      "why": "5.3 the usable-version rule (1 to 64 characters of [0-9A-Za-z.+-], starts with a digit, holds no .., does not end in .); 5.5 \"The apply's own version\" (with no usable value the apply has no own version: its writer token is apply and it writes no last-result.txt line), \"Nothing to resume\" (a handoff.txt that exists is read three times over at least 2 s first), \"Reading `handoff.txt`\"; 5.5 B.5 \"J1 acknowledged\" (no usable own version: T-nothing, the first exit that applies). A version line with no value",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-nothing",
+        "log": ["apply {os} started by=app","apply {os} waited {wait0}","apply {os} result code=nothing-to-resume","apply {os} start os={os} version=1.0.0"],
+        "lastResult": [],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {"updates/applying":{"absent":true},"updates/unconfirmed.txt":{"absent":true}},
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "handoff-version-only-blanks",
+      "why": "5.3 the usable-version rule (1 to 64 characters of [0-9A-Za-z.+-], starts with a digit, holds no .., does not end in .); 5.5 \"The apply's own version\" (with no usable value the apply has no own version: its writer token is apply and it writes no last-result.txt line), \"Nothing to resume\" (a handoff.txt that exists is read three times over at least 2 s first), \"Reading `handoff.txt`\"; 5.5 B.5 \"J1 acknowledged\" (no usable own version: T-nothing, the first exit that applies). A version line whose value is only spaces and TABs (G0 trims them)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"text":"pid {pid}\nversion  \t \nbudget 30\nos {host.os}\nboot {host.boot}\n"}}},
+      "event": {"start":"handoff"},
+      "sameAs": "handoff-version-no-value"
+    },
+    {
+      "id": "handoff-version-dot",
+      "why": "5.3 the usable-version rule (1 to 64 characters of [0-9A-Za-z.+-], starts with a digit, holds no .., does not end in .); 5.5 \"The apply's own version\" (with no usable value the apply has no own version: its writer token is apply and it writes no last-result.txt line), \"Nothing to resume\" (a handoff.txt that exists is read three times over at least 2 s first), \"Reading `handoff.txt`\"; 5.5 B.5 \"J1 acknowledged\" (no usable own version: T-nothing, the first exit that applies). version . (the right characters, not usable: it starts with no digit)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version .","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {"start":"handoff"},
+      "sameAs": "handoff-version-no-value"
+    },
+    {
+      "id": "handoff-version-dot-dot",
+      "why": "5.3 the usable-version rule (1 to 64 characters of [0-9A-Za-z.+-], starts with a digit, holds no .., does not end in .); 5.5 \"The apply's own version\" (with no usable value the apply has no own version: its writer token is apply and it writes no last-result.txt line), \"Nothing to resume\" (a handoff.txt that exists is read three times over at least 2 s first), \"Reading `handoff.txt`\"; 5.5 B.5 \"J1 acknowledged\" (no usable own version: T-nothing, the first exit that applies). version .. (it holds ..)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version ..","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {"start":"handoff"},
+      "sameAs": "handoff-version-no-value"
+    },
+    {
+      "id": "handoff-version-trailing-dot",
+      "why": "5.3 the usable-version rule (1 to 64 characters of [0-9A-Za-z.+-], starts with a digit, holds no .., does not end in .); 5.5 \"The apply's own version\" (with no usable value the apply has no own version: its writer token is apply and it writes no last-result.txt line), \"Nothing to resume\" (a handoff.txt that exists is read three times over at least 2 s first), \"Reading `handoff.txt`\"; 5.5 B.5 \"J1 acknowledged\" (no usable own version: T-nothing, the first exit that applies). version 1.0.0. (it ends in .)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.0.0.","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {"start":"handoff"},
+      "sameAs": "handoff-version-no-value"
+    },
+    {
+      "id": "handoff-version-inner-dot-dot",
+      "why": "5.3 the usable-version rule (1 to 64 characters of [0-9A-Za-z.+-], starts with a digit, holds no .., does not end in .); 5.5 \"The apply's own version\" (with no usable value the apply has no own version: its writer token is apply and it writes no last-result.txt line), \"Nothing to resume\" (a handoff.txt that exists is read three times over at least 2 s first), \"Reading `handoff.txt`\"; 5.5 B.5 \"J1 acknowledged\" (no usable own version: T-nothing, the first exit that applies). version 1..0 (it holds ..)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1..0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {"start":"handoff"},
+      "sameAs": "handoff-version-no-value"
+    },
+    {
+      "id": "handoff-version-letter-first",
+      "why": "5.3 the usable-version rule (1 to 64 characters of [0-9A-Za-z.+-], starts with a digit, holds no .., does not end in .); 5.5 \"The apply's own version\" (with no usable value the apply has no own version: its writer token is apply and it writes no last-result.txt line), \"Nothing to resume\" (a handoff.txt that exists is read three times over at least 2 s first), \"Reading `handoff.txt`\"; 5.5 B.5 \"J1 acknowledged\" (no usable own version: T-nothing, the first exit that applies). version v1.1.0 (it does not start with a digit)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version v1.1.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {"start":"handoff"},
+      "sameAs": "handoff-version-no-value"
+    },
+    {
+      "id": "handoff-version-question-mark",
+      "why": "5.3 the usable-version rule (1 to 64 characters of [0-9A-Za-z.+-], starts with a digit, holds no .., does not end in .); 5.5 \"The apply's own version\" (with no usable value the apply has no own version: its writer token is apply and it writes no last-result.txt line), \"Nothing to resume\" (a handoff.txt that exists is read three times over at least 2 s first), \"Reading `handoff.txt`\"; 5.5 B.5 \"J1 acknowledged\" (no usable own version: T-nothing, the first exit that applies). version ?1.2.0 (5.5: the two-token test; a field that begins with the sentinel ? must not pass)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version ?1.2.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {"start":"handoff"},
+      "sameAs": "handoff-version-no-value"
+    },
+    {
+      "id": "handoff-version-other-character",
+      "why": "5.3 the usable-version rule (1 to 64 characters of [0-9A-Za-z.+-], starts with a digit, holds no .., does not end in .); 5.5 \"The apply's own version\" (with no usable value the apply has no own version: its writer token is apply and it writes no last-result.txt line), \"Nothing to resume\" (a handoff.txt that exists is read three times over at least 2 s first), \"Reading `handoff.txt`\"; 5.5 B.5 \"J1 acknowledged\" (no usable own version: T-nothing, the first exit that applies). version 1.1.0_x (the underscore is outside the allowed characters)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0_x","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {"start":"handoff"},
+      "sameAs": "handoff-version-no-value"
+    },
+    {
+      "id": "handoff-version-65-characters",
+      "why": "5.3 the usable-version rule (1 to 64 characters of [0-9A-Za-z.+-], starts with a digit, holds no .., does not end in .); 5.5 \"The apply's own version\" (with no usable value the apply has no own version: its writer token is apply and it writes no last-result.txt line), \"Nothing to resume\" (a handoff.txt that exists is read three times over at least 2 s first), \"Reading `handoff.txt`\"; 5.5 B.5 \"J1 acknowledged\" (no usable own version: T-nothing, the first exit that applies). a version of 65 characters (one past the limit of 64)",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j0",
+        "set": {
+          "updates/applying/handoff.txt": {
+            "lines": ["pid {pid}","version 1.0.0-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","budget 30","os {host.os}","boot {host.boot}"],
+            "eol": "lf"
+          }
+        }
+      },
+      "event": {"start":"handoff"},
+      "sameAs": "handoff-version-no-value"
+    },
+    {
+      "id": "handoff-no-version-line",
+      "why": "5.3 the usable-version rule (1 to 64 characters of [0-9A-Za-z.+-], starts with a digit, holds no .., does not end in .); 5.5 \"The apply's own version\" (with no usable value the apply has no own version: its writer token is apply and it writes no last-result.txt line), \"Nothing to resume\" (a handoff.txt that exists is read three times over at least 2 s first), \"Reading `handoff.txt`\"; 5.5 B.5 \"J1 acknowledged\" (no usable own version: T-nothing, the first exit that applies). no version line at all",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {"start":"handoff"},
+      "sameAs": "handoff-version-no-value"
+    },
+    {
+      "id": "handoff-empty-file",
+      "why": "5.3 the usable-version rule (1 to 64 characters of [0-9A-Za-z.+-], starts with a digit, holds no .., does not end in .); 5.5 \"The apply's own version\" (with no usable value the apply has no own version: its writer token is apply and it writes no last-result.txt line), \"Nothing to resume\" (a handoff.txt that exists is read three times over at least 2 s first), \"Reading `handoff.txt`\"; 5.5 B.5 \"J1 acknowledged\" (no usable own version: T-nothing, the first exit that applies). handoff.txt is an empty file",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"text":""}}},
+      "event": {"start":"handoff"},
+      "sameAs": "handoff-version-no-value"
+    },
+    {
+      "id": "handoff-version-third-field",
+      "why": "5.3 the usable-version rule (1 to 64 characters of [0-9A-Za-z.+-], starts with a digit, holds no .., does not end in .); 5.5 \"The apply's own version\" (with no usable value the apply has no own version: its writer token is apply and it writes no last-result.txt line), \"Nothing to resume\" (a handoff.txt that exists is read three times over at least 2 s first), \"Reading `handoff.txt`\"; 5.5 B.5 \"J1 acknowledged\" (no usable own version: T-nothing, the first exit that applies). The first line of a key decides: when its value is empty, has a third field or fails its test, that key is unusable, and a later line of the same key is never read (T7.0b O-3, O-7). version 1.1.0 extra: a line holds exactly two fields, the key and its value",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j0",
+        "set": {"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0 extra","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}
+      },
+      "event": {"start":"handoff"},
+      "sameAs": "handoff-version-no-value"
+    },
+    {
+      "id": "handoff-first-version-line-empty",
+      "why": "5.3 the usable-version rule (1 to 64 characters of [0-9A-Za-z.+-], starts with a digit, holds no .., does not end in .); 5.5 \"The apply's own version\" (with no usable value the apply has no own version: its writer token is apply and it writes no last-result.txt line), \"Nothing to resume\" (a handoff.txt that exists is read three times over at least 2 s first), \"Reading `handoff.txt`\"; 5.5 B.5 \"J1 acknowledged\" (no usable own version: T-nothing, the first exit that applies). The first line of a key decides: when its value is empty, has a third field or fails its test, that key is unusable, and a later line of the same key is never read (T7.0b O-3, O-7). An empty version line, then version 1.1.0",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j0",
+        "set": {"updates/applying/handoff.txt":{"lines":["pid {pid}","version","version 1.1.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}
+      },
+      "event": {"start":"handoff"},
+      "sameAs": "handoff-version-no-value"
+    },
+    {
+      "id": "handoff-first-version-line-not-usable",
+      "why": "5.3 the usable-version rule (1 to 64 characters of [0-9A-Za-z.+-], starts with a digit, holds no .., does not end in .); 5.5 \"The apply's own version\" (with no usable value the apply has no own version: its writer token is apply and it writes no last-result.txt line), \"Nothing to resume\" (a handoff.txt that exists is read three times over at least 2 s first), \"Reading `handoff.txt`\"; 5.5 B.5 \"J1 acknowledged\" (no usable own version: T-nothing, the first exit that applies). The first line of a key decides: when its value is empty, has a third field or fails its test, that key is unusable, and a later line of the same key is never read (T7.0b O-3, O-7). version .., then version 1.1.0",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j0",
+        "set": {"updates/applying/handoff.txt":{"lines":["pid {pid}","version ..","version 1.1.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}
+      },
+      "event": {"start":"handoff"},
+      "sameAs": "handoff-version-no-value"
+    },
+    {
+      "id": "handoff-first-version-line-third-field",
+      "why": "5.3 the usable-version rule (1 to 64 characters of [0-9A-Za-z.+-], starts with a digit, holds no .., does not end in .); 5.5 \"The apply's own version\" (with no usable value the apply has no own version: its writer token is apply and it writes no last-result.txt line), \"Nothing to resume\" (a handoff.txt that exists is read three times over at least 2 s first), \"Reading `handoff.txt`\"; 5.5 B.5 \"J1 acknowledged\" (no usable own version: T-nothing, the first exit that applies). The first line of a key decides: when its value is empty, has a third field or fails its test, that key is unusable, and a later line of the same key is never read (T7.0b O-3, O-7). version 1.1.0 extra, then version 1.1.0",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j0",
+        "set": {"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0 extra","version 1.1.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}
+      },
+      "event": {"start":"handoff"},
+      "sameAs": "handoff-version-no-value"
+    },
+    {
+      "id": "handoff-first-version-line-damaged",
+      "why": "5.3 the usable-version rule (1 to 64 characters of [0-9A-Za-z.+-], starts with a digit, holds no .., does not end in .); 5.5 \"The apply's own version\" (with no usable value the apply has no own version: its writer token is apply and it writes no last-result.txt line), \"Nothing to resume\" (a handoff.txt that exists is read three times over at least 2 s first), \"Reading `handoff.txt`\"; 5.5 B.5 \"J1 acknowledged\" (no usable own version: T-nothing, the first exit that applies). The first line of a key decides: when its value is empty, has a third field or fails its test, that key is unusable, and a later line of the same key is never read (T7.0b O-3, O-7). 5.1 G0 (bytes 0x20-0x7E and TAB only). The first version line holds the byte 0xE4 after 1.1.0 and so fails its test; the usable version line after it is never read. The file names no host of the row (pid 4242, os other, boot 1), so no twin waits for a process",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j0",
+        "set": {
+          "updates/applying/handoff.txt": {"hex":"70696420343234320a76657273696f6e20312e312e30e40a76657273696f6e20312e312e300a6275646765742033300a6f73206f746865720a626f6f7420310a"}
+        }
+      },
+      "event": {"start":"handoff"},
+      "sameAs": "handoff-version-no-value"
+    },
+    {
+      "id": "handoff-version-injection-runs-nothing",
+      "why": "5.3 the usable-version rule (1 to 64 characters of [0-9A-Za-z.+-], starts with a digit, holds no .., does not end in .); 5.5 \"The apply's own version\" (with no usable value the apply has no own version: its writer token is apply and it writes no last-result.txt line), \"Nothing to resume\" (a handoff.txt that exists is read three times over at least 2 s first), \"Reading `handoff.txt`\"; 5.5 B.5 \"J1 acknowledged\" (no usable own version: T-nothing, the first exit that applies). 5.5 \"Reading `handoff.txt`\" (every cmd character test runs only after the field is seen non-empty, then the two-token form, the second token required empty: a field that begins with the sentinel ? and carries a quote and a command must not pass), \"cmd rules\" (a field read from handoff.txt is compared and tested as a for variable). A version field that carries a command: none runs, on either twin",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j0",
+        "set": {"updates/applying/handoff.txt":{"text":"pid {pid}\nversion ?a\"&echo.>inj-handoff.txt&\"\nbudget 30\nos {host.os}\nboot {host.boot}\n"}}
+      },
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-nothing",
+        "log": ["apply {os} started by=app","apply {os} waited {wait0}","apply {os} result code=nothing-to-resume","apply {os} start os={os} version=1.0.0"],
+        "lastResult": [],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {"updates/applying":{"absent":true},"inj-handoff.txt":{"absent":true},"updates/inj-handoff.txt":{"absent":true}},
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "handoff-no-version-wait-runs-out",
+      "why": "5.5 \"Nothing to resume\" (a wait that runs out with no usable own version logs timeout, writer apply, appends no last-result.txt line and stays J1); 5.5 the timeout event; 5.5 B.5 \"J1 acknowledged\"",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version ..","budget 1","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {
+        "start": "handoff",
+        "cmd": {"held":[{"path":"HilbertRaum-1.0.0-portable.exe","share":"read","until":"end"}]},
+        "bash": {"pid":"app","app":{"comm":"HilbertRaum","lives":"end"}}
+      },
+      "expect": {
+        "state": "timeout",
+        "log": ["apply {os} started by=app",{"byTwin":{"cmd":"apply {os} timeout attempts=250","bash":"apply {os} timeout s=<n>"},"nAtLeast":1}],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/started": {"empty":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/journal.tmp": {"absent":true},
+            "updates/applying/done": {"absent":true},
+            "updates/applying/finish-1": {"absent":true},
+            "updates/applying/launch-1": {"absent":true},
+            "updates/applying/launch-2": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true}
+          },
+          "mayExist": ["updates/applying/apply.lock","updates/applying/apply.lock.d"],
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "handoff-version-64-characters",
+      "why": "5.3 the usable-version rule (64 characters: the limit); 5.3 the update.log writer token (apply-<version> only when it fits 32 bytes, a version of at most 26 bytes; else apply); 5.5 \"A staged member's size\" (no updates/staging/<v>/ for that version: T-refused). A usable version that nothing is staged for",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j0",
+        "set": {
+          "updates/applying/handoff.txt": {
+            "lines": ["pid {pid}","version 1.0.0-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","budget 30","os {host.os}","boot {host.boot}"],
+            "eol": "lf"
+          }
+        }
+      },
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-refused",
+        "log": [
+          "apply {os} started by=app",
+          "apply {os} waited {wait0}",
+          "apply {os} result code=incomplete os=win32 member=missing",
+          "apply {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["incomplete 1.0.0-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {"updates/applying":{"absent":true},"updates/unconfirmed.txt":{"absent":true}},
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "handoff-version-26-bytes-writer-token",
+      "why": "5.3 the update.log writer token (a writer token is 1 to 32 bytes; an apply script writes apply-<version> only when that fits 32 bytes: its own version of at most 26 bytes; CF-43). A version of 26 bytes: the token is apply-<version>, 32 bytes",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j0",
+        "set": {"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.0.0-abcdefghij0123456789","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}
+      },
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-refused",
+        "log": [
+          "apply-1.0.0-abcdefghij0123456789 {os} started by=app",
+          "apply-1.0.0-abcdefghij0123456789 {os} waited {wait0}",
+          "apply-1.0.0-abcdefghij0123456789 {os} result code=incomplete os=win32 member=missing",
+          "apply-1.0.0-abcdefghij0123456789 {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["incomplete 1.0.0-abcdefghij0123456789 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {"updates/applying":{"absent":true},"updates/unconfirmed.txt":{"absent":true}},
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "handoff-version-27-bytes-writer-token",
+      "why": "5.3 the update.log writer token (otherwise the token apply alone). A version of 27 bytes: apply-<version> would be 33 bytes, so the token is apply; the last-result.txt line still names the version",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j0",
+        "set": {"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.0.0-abcdefghij0123456789x","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}
+      },
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-refused",
+        "log": [
+          "apply {os} started by=app",
+          "apply {os} waited {wait0}",
+          "apply {os} result code=incomplete os=win32 member=missing",
+          "apply {os} start os={os} version=1.0.0"
+        ],
+        "lastResult": ["incomplete 1.0.0-abcdefghij0123456789x <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.0.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {"updates/applying":{"absent":true},"updates/unconfirmed.txt":{"absent":true}},
+          "only": {
+            "": [
+              "HilbertRaum-1.0.0-portable.exe",
+              "HilbertRaum-1.0.0-mac-arm64.app.zip",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "handoff-first-version-line-wins",
+      "why": "5.3 \"`handoff.txt`\" (the first line with a key wins; a key release 1 does not know is kept and ignored); 5.1 G0 (an unknown key, an unknown extra line is ignored, never an error)",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j0",
+        "set": {
+          "updates/applying/handoff.txt": {
+            "lines": ["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}","version 9.9.9","later-key some-value","mode forward","mode back"],
+            "eol": "lf"
+          }
+        }
+      },
+      "event": {"start":"handoff"},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "handoff-forward-ignores-to",
+      "why": "5.3 \"`journal.txt`\" (to: the staged version for forward, = version; handoff.txt's to otherwise); 5.3 \"`handoff.txt`\" (to: for back and fallback; mode absent means forward). A to line beside no mode line is not the target",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j0",
+        "set": {"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}","to 9.9.9"],"eol":"lf"}}
+      },
+      "event": {"start":"handoff"},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "handoff-crlf-and-no-last-line-end",
+      "why": "5.1 G0 (lines end in LF or CR LF: a reader removes one CR before the LF; a last line without a line end counts); 5.11 (both twins read CR LF and LF). handoff.txt with CR LF line ends whose last line, the version, has no line end",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"text":"pid {pid}\r\nbudget 30\r\nos {host.os}\r\nboot {host.boot}\r\nversion 1.1.0"}}},
+      "event": {"start":"handoff"},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "handoff-tabs-and-outer-blanks",
+      "why": "5.1 G0 (a reader trims spaces and TABs at both ends, skips empty lines and splits fields at runs of spaces and TABs)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"text":"\n  pid\t{pid}\n\nversion\t \t1.1.0  \n\tbudget 30\nos {host.os}\nboot {host.boot}\n"}}},
+      "event": {"start":"handoff"},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "handoff-unreadable-for-one-second",
+      "why": "5.3 \"An open journal\" (the same reads and bound apply to a handoff.txt that exists: three reads spread over at least 2 s, so a scanner or backup tool that holds the file for a while does not decide; a usable read ends the waiting at once); 5.5 \"Nothing to resume\" (G0: a read error deletes nothing). The file cannot be read for the first second, then it can: the end is the readable file's",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0"},
+      "event": {"start":"handoff","unreadable":[{"path":"updates/applying/handoff.txt","until":"1s"}]},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "handoff-budget-2",
+      "why": "5.5 \"Reading `handoff.txt`\" (budget: 1 to 5 decimal digits without a leading zero and at most 86400, else 30; cmd computes with set /a only on a value so tested); 5.3 \"`handoff.txt`\" (budget: decimal seconds, 1 to 86400); 5.5 \"Wait, Windows\" (budget x 250 attempts), \"Wait, macOS and Linux\" (at most budget seconds, or longer, never shorter). budget 2 is used as written (5.5 \"The delay and its budgets (cmd)\": a CI row that runs a wait out uses budget 1, so this row is for the box)",
+      "twins": ["cmd","sh","command"],
+      "needs": ["slow"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 2","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {
+        "start": "handoff",
+        "cmd": {"held":[{"path":"HilbertRaum-1.0.0-portable.exe","share":"read","until":"end"}]},
+        "bash": {"pid":"app","app":{"comm":"HilbertRaum","lives":"end"}}
+      },
+      "expect": {
+        "state": "timeout",
+        "budgetUsed": 2,
+        "log": ["apply-1.1.0 {os} started by=app",{"byTwin":{"cmd":"apply-1.1.0 {os} timeout attempts=500","bash":"apply-1.1.0 {os} timeout s=<n>"},"nAtLeast":2}],
+        "lastResult": ["timeout 1.1.0 <token>"],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/started": {"empty":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/journal.tmp": {"absent":true},
+            "updates/applying/done": {"absent":true},
+            "updates/applying/finish-1": {"absent":true},
+            "updates/applying/launch-1": {"absent":true},
+            "updates/applying/launch-2": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true}
+          },
+          "mayExist": ["updates/applying/apply.lock","updates/applying/apply.lock.d"],
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "handoff-budget-leading-zero",
+      "why": "5.5 \"Reading `handoff.txt`\" (budget: 1 to 5 decimal digits without a leading zero and at most 86400, else 30; cmd computes with set /a only on a value so tested); 5.3 \"`handoff.txt`\" (budget: decimal seconds, 1 to 86400); 5.5 \"Wait, Windows\" (budget x 250 attempts), \"Wait, macOS and Linux\" (at most budget seconds, or longer, never shorter). budget 08 reads as 30 (never as octal, never as 8)",
+      "twins": ["cmd","sh","command"],
+      "needs": ["slow"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 08","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {
+        "start": "handoff",
+        "cmd": {"held":[{"path":"HilbertRaum-1.0.0-portable.exe","share":"read","until":"end"}]},
+        "bash": {"pid":"app","app":{"comm":"HilbertRaum","lives":"end"}}
+      },
+      "expect": {
+        "state": "timeout",
+        "budgetUsed": 30,
+        "log": ["apply-1.1.0 {os} started by=app",{"byTwin":{"cmd":"apply-1.1.0 {os} timeout attempts=7500","bash":"apply-1.1.0 {os} timeout s=<n>"},"nAtLeast":30}],
+        "lastResult": ["timeout 1.1.0 <token>"],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/started": {"empty":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/journal.tmp": {"absent":true},
+            "updates/applying/done": {"absent":true},
+            "updates/applying/finish-1": {"absent":true},
+            "updates/applying/launch-1": {"absent":true},
+            "updates/applying/launch-2": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true}
+          },
+          "mayExist": ["updates/applying/apply.lock","updates/applying/apply.lock.d"],
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "handoff-budget-word",
+      "why": "5.5 \"Reading `handoff.txt`\" (budget: 1 to 5 decimal digits without a leading zero and at most 86400, else 30; cmd computes with set /a only on a value so tested); 5.3 \"`handoff.txt`\" (budget: decimal seconds, 1 to 86400); 5.5 \"Wait, Windows\" (budget x 250 attempts), \"Wait, macOS and Linux\" (at most budget seconds, or longer, never shorter). budget x reads as 30 (never as a variable name)",
+      "twins": ["cmd","sh","command"],
+      "needs": ["slow"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget x","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {
+        "start": "handoff",
+        "cmd": {"held":[{"path":"HilbertRaum-1.0.0-portable.exe","share":"read","until":"end"}]},
+        "bash": {"pid":"app","app":{"comm":"HilbertRaum","lives":"end"}}
+      },
+      "expect": {
+        "state": "timeout",
+        "budgetUsed": 30,
+        "log": ["apply-1.1.0 {os} started by=app",{"byTwin":{"cmd":"apply-1.1.0 {os} timeout attempts=7500","bash":"apply-1.1.0 {os} timeout s=<n>"},"nAtLeast":30}],
+        "lastResult": ["timeout 1.1.0 <token>"],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/started": {"empty":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/journal.tmp": {"absent":true},
+            "updates/applying/done": {"absent":true},
+            "updates/applying/finish-1": {"absent":true},
+            "updates/applying/launch-1": {"absent":true},
+            "updates/applying/launch-2": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true}
+          },
+          "mayExist": ["updates/applying/apply.lock","updates/applying/apply.lock.d"],
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "handoff-budget-zero",
+      "why": "5.5 \"Reading `handoff.txt`\" (budget: 1 to 5 decimal digits without a leading zero and at most 86400, else 30; cmd computes with set /a only on a value so tested); 5.3 \"`handoff.txt`\" (budget: decimal seconds, 1 to 86400); 5.5 \"Wait, Windows\" (budget x 250 attempts), \"Wait, macOS and Linux\" (at most budget seconds, or longer, never shorter). budget 0 reads as 30",
+      "twins": ["cmd","sh","command"],
+      "needs": ["slow"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 0","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {
+        "start": "handoff",
+        "cmd": {"held":[{"path":"HilbertRaum-1.0.0-portable.exe","share":"read","until":"end"}]},
+        "bash": {"pid":"app","app":{"comm":"HilbertRaum","lives":"end"}}
+      },
+      "expect": {
+        "state": "timeout",
+        "budgetUsed": 30,
+        "log": ["apply-1.1.0 {os} started by=app",{"byTwin":{"cmd":"apply-1.1.0 {os} timeout attempts=7500","bash":"apply-1.1.0 {os} timeout s=<n>"},"nAtLeast":30}],
+        "lastResult": ["timeout 1.1.0 <token>"],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/started": {"empty":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/journal.tmp": {"absent":true},
+            "updates/applying/done": {"absent":true},
+            "updates/applying/finish-1": {"absent":true},
+            "updates/applying/launch-1": {"absent":true},
+            "updates/applying/launch-2": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true}
+          },
+          "mayExist": ["updates/applying/apply.lock","updates/applying/apply.lock.d"],
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "handoff-budget-86401",
+      "why": "5.5 \"Reading `handoff.txt`\" (budget: 1 to 5 decimal digits without a leading zero and at most 86400, else 30; cmd computes with set /a only on a value so tested); 5.3 \"`handoff.txt`\" (budget: decimal seconds, 1 to 86400); 5.5 \"Wait, Windows\" (budget x 250 attempts), \"Wait, macOS and Linux\" (at most budget seconds, or longer, never shorter). budget 86401, one past the limit, reads as 30",
+      "twins": ["cmd","sh","command"],
+      "needs": ["slow"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 86401","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {
+        "start": "handoff",
+        "cmd": {"held":[{"path":"HilbertRaum-1.0.0-portable.exe","share":"read","until":"end"}]},
+        "bash": {"pid":"app","app":{"comm":"HilbertRaum","lives":"end"}}
+      },
+      "expect": {
+        "state": "timeout",
+        "budgetUsed": 30,
+        "log": ["apply-1.1.0 {os} started by=app",{"byTwin":{"cmd":"apply-1.1.0 {os} timeout attempts=7500","bash":"apply-1.1.0 {os} timeout s=<n>"},"nAtLeast":30}],
+        "lastResult": ["timeout 1.1.0 <token>"],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/started": {"empty":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/journal.tmp": {"absent":true},
+            "updates/applying/done": {"absent":true},
+            "updates/applying/finish-1": {"absent":true},
+            "updates/applying/launch-1": {"absent":true},
+            "updates/applying/launch-2": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true}
+          },
+          "mayExist": ["updates/applying/apply.lock","updates/applying/apply.lock.d"],
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "handoff-budget-six-digits",
+      "why": "5.5 \"Reading `handoff.txt`\" (budget: 1 to 5 decimal digits without a leading zero and at most 86400, else 30; cmd computes with set /a only on a value so tested); 5.3 \"`handoff.txt`\" (budget: decimal seconds, 1 to 86400); 5.5 \"Wait, Windows\" (budget x 250 attempts), \"Wait, macOS and Linux\" (at most budget seconds, or longer, never shorter). budget 100000 (six digits) reads as 30",
+      "twins": ["cmd","sh","command"],
+      "needs": ["slow"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 100000","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {
+        "start": "handoff",
+        "cmd": {"held":[{"path":"HilbertRaum-1.0.0-portable.exe","share":"read","until":"end"}]},
+        "bash": {"pid":"app","app":{"comm":"HilbertRaum","lives":"end"}}
+      },
+      "expect": {
+        "state": "timeout",
+        "budgetUsed": 30,
+        "log": ["apply-1.1.0 {os} started by=app",{"byTwin":{"cmd":"apply-1.1.0 {os} timeout attempts=7500","bash":"apply-1.1.0 {os} timeout s=<n>"},"nAtLeast":30}],
+        "lastResult": ["timeout 1.1.0 <token>"],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/started": {"empty":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/journal.tmp": {"absent":true},
+            "updates/applying/done": {"absent":true},
+            "updates/applying/finish-1": {"absent":true},
+            "updates/applying/launch-1": {"absent":true},
+            "updates/applying/launch-2": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true}
+          },
+          "mayExist": ["updates/applying/apply.lock","updates/applying/apply.lock.d"],
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "handoff-budget-third-field",
+      "why": "5.5 \"Reading `handoff.txt`\" (budget: 1 to 5 decimal digits without a leading zero and at most 86400, else 30; cmd computes with set /a only on a value so tested); 5.3 \"`handoff.txt`\" (budget: decimal seconds, 1 to 86400); 5.5 \"Wait, Windows\" (budget x 250 attempts), \"Wait, macOS and Linux\" (at most budget seconds, or longer, never shorter). budget 1 extra: a third field makes the value unusable, and an unusable budget reads as 30 (T7.0b O-3)",
+      "twins": ["cmd","sh","command"],
+      "needs": ["slow"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 1 extra","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {
+        "start": "handoff",
+        "cmd": {"held":[{"path":"HilbertRaum-1.0.0-portable.exe","share":"read","until":"end"}]},
+        "bash": {"pid":"app","app":{"comm":"HilbertRaum","lives":"end"}}
+      },
+      "expect": {
+        "state": "timeout",
+        "budgetUsed": 30,
+        "log": ["apply-1.1.0 {os} started by=app",{"byTwin":{"cmd":"apply-1.1.0 {os} timeout attempts=7500","bash":"apply-1.1.0 {os} timeout s=<n>"},"nAtLeast":30}],
+        "lastResult": ["timeout 1.1.0 <token>"],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/started": {"empty":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/journal.tmp": {"absent":true},
+            "updates/applying/done": {"absent":true},
+            "updates/applying/finish-1": {"absent":true},
+            "updates/applying/launch-1": {"absent":true},
+            "updates/applying/launch-2": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true}
+          },
+          "mayExist": ["updates/applying/apply.lock","updates/applying/apply.lock.d"],
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "handoff-budget-absent",
+      "why": "5.5 \"Reading `handoff.txt`\" (budget: 1 to 5 decimal digits without a leading zero and at most 86400, else 30; cmd computes with set /a only on a value so tested); 5.3 \"`handoff.txt`\" (budget: decimal seconds, 1 to 86400); 5.5 \"Wait, Windows\" (budget x 250 attempts), \"Wait, macOS and Linux\" (at most budget seconds, or longer, never shorter). No budget line reads as 30 (5.5 \"Nothing to resume\": with no handoff.txt the wait uses budget 30)",
+      "twins": ["cmd","sh","command"],
+      "needs": ["slow"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {
+        "start": "handoff",
+        "cmd": {"held":[{"path":"HilbertRaum-1.0.0-portable.exe","share":"read","until":"end"}]},
+        "bash": {"pid":"app","app":{"comm":"HilbertRaum","lives":"end"}}
+      },
+      "expect": {
+        "state": "timeout",
+        "budgetUsed": 30,
+        "log": ["apply-1.1.0 {os} started by=app",{"byTwin":{"cmd":"apply-1.1.0 {os} timeout attempts=7500","bash":"apply-1.1.0 {os} timeout s=<n>"},"nAtLeast":30}],
+        "lastResult": ["timeout 1.1.0 <token>"],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/started": {"empty":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/journal.tmp": {"absent":true},
+            "updates/applying/done": {"absent":true},
+            "updates/applying/finish-1": {"absent":true},
+            "updates/applying/launch-1": {"absent":true},
+            "updates/applying/launch-2": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true}
+          },
+          "mayExist": ["updates/applying/apply.lock","updates/applying/apply.lock.d"],
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "handoff-budget-86400",
+      "why": "5.5 \"Reading `handoff.txt`\" (at most 86400); 5.3 \"`handoff.txt`\" (1 to 86400). budget 86400, the limit, is used as written: while the old app stays, no timeout comes within the 60 s the row watches (a budget read as 30 would have ended)",
+      "twins": ["cmd","sh","command"],
+      "needs": ["slow"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 86400","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {
+        "start": "handoff",
+        "cmd": {"held":[{"path":"HilbertRaum-1.0.0-portable.exe","share":"read","until":"end"}]},
+        "bash": {"pid":"app","app":{"comm":"HilbertRaum","lives":"end"}},
+        "endAfter": "60s"
+      },
+      "expect": {
+        "state": "waiting",
+        "budgetUsed": 86400,
+        "log": ["apply-1.1.0 {os} started by=app"],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {"updates/applying/started":{"empty":true},"updates/applying/journal.txt":{"absent":true},"updates/applying/done":{"absent":true}},
+          "mayExist": ["updates/applying/apply.lock","updates/applying/apply.lock.d"],
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "wait-gate-other-system",
+      "why": "5.5 \"Wait, macOS and Linux\" (only when handoff.txt's os is this system, its boot is within 300 s of this computer's, the last part of ps -o comm= is HilbertRaum and stat does not start with Z); 5.5 \"Reading `handoff.txt`\" (pid 1 to 10 digits, os [a-z0-9]{1,16}, boot 1 to 12 digits; a key whose value fails its test is unusable, and an unusable pid, os or boot reads as absent); 5.5 the waited event (bash logs s=0 when it does not wait). The record names another system: no wait, although the named process lives",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 1","os {other.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {"start":"handoff","bash":{"pid":"app","app":{"comm":"HilbertRaum","lives":"end"}}},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "wait-gate-other-boot",
+      "why": "5.5 \"Wait, macOS and Linux\" (only when handoff.txt's os is this system, its boot is within 300 s of this computer's, the last part of ps -o comm= is HilbertRaum and stat does not start with Z); 5.5 \"Reading `handoff.txt`\" (pid 1 to 10 digits, os [a-z0-9]{1,16}, boot 1 to 12 digits; a key whose value fails its test is unusable, and an unusable pid, os or boot reads as absent); 5.5 the waited event (bash logs s=0 when it does not wait). The boot time is an hour off (another computer, or a restart since): no wait",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 1","os {host.os}","boot {host.boot+3600}"],"eol":"lf"}}},
+      "event": {"start":"handoff","bash":{"pid":"app","app":{"comm":"HilbertRaum","lives":"end"}}},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "wait-gate-other-program",
+      "why": "5.5 \"Wait, macOS and Linux\" (only when handoff.txt's os is this system, its boot is within 300 s of this computer's, the last part of ps -o comm= is HilbertRaum and stat does not start with Z); 5.5 \"Reading `handoff.txt`\" (pid 1 to 10 digits, os [a-z0-9]{1,16}, boot 1 to 12 digits; a key whose value fails its test is unusable, and an unusable pid, os or boot reads as absent); 5.5 the waited event (bash logs s=0 when it does not wait). The process named by pid is alive and is not HilbertRaum: no wait",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 1","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {"start":"handoff","bash":{"pid":"app","app":{"comm":"sleep","lives":"end"}}},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "wait-gate-os-not-a-token",
+      "why": "5.5 \"Wait, macOS and Linux\" (only when handoff.txt's os is this system, its boot is within 300 s of this computer's, the last part of ps -o comm= is HilbertRaum and stat does not start with Z); 5.5 \"Reading `handoff.txt`\" (pid 1 to 10 digits, os [a-z0-9]{1,16}, boot 1 to 12 digits; a key whose value fails its test is unusable, and an unusable pid, os or boot reads as absent); 5.5 the waited event (bash logs s=0 when it does not wait). An os value with an upper-case letter fails its test and reads as absent: no wait",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 1","os Linux","boot {host.boot}"],"eol":"lf"}}},
+      "event": {"start":"handoff","bash":{"pid":"app","app":{"comm":"HilbertRaum","lives":"end"}}},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "wait-gate-os-third-field",
+      "why": "5.5 \"Wait, macOS and Linux\" (only when handoff.txt's os is this system, its boot is within 300 s of this computer's, the last part of ps -o comm= is HilbertRaum and stat does not start with Z); 5.5 \"Reading `handoff.txt`\" (pid 1 to 10 digits, os [a-z0-9]{1,16}, boot 1 to 12 digits; a key whose value fails its test is unusable, and an unusable pid, os or boot reads as absent); 5.5 the waited event (bash logs s=0 when it does not wait). An os line with a third field is unusable (a line holds exactly two fields; T7.0b O-3) and reads as absent: no wait",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 1","os {host.os} extra","boot {host.boot}"],"eol":"lf"}}},
+      "event": {"start":"handoff","bash":{"pid":"app","app":{"comm":"HilbertRaum","lives":"end"}}},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "wait-gate-boot-13-digits",
+      "why": "5.5 \"Wait, macOS and Linux\" (only when handoff.txt's os is this system, its boot is within 300 s of this computer's, the last part of ps -o comm= is HilbertRaum and stat does not start with Z); 5.5 \"Reading `handoff.txt`\" (pid 1 to 10 digits, os [a-z0-9]{1,16}, boot 1 to 12 digits; a key whose value fails its test is unusable, and an unusable pid, os or boot reads as absent); 5.5 the waited event (bash logs s=0 when it does not wait). A boot of 13 digits fails its test (1 to 12 digits) and reads as absent: no wait. The value is this computer's own boot time with zeros in front, so a reader without the length test would find it equal, wait and log timeout (T7.0b review m-5)",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 1","os {host.os}","boot {host.boot.pad13}"],"eol":"lf"}}},
+      "event": {"start":"handoff","bash":{"pid":"app","app":{"comm":"HilbertRaum","lives":"end"}}},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "wait-gate-pid-11-digits",
+      "why": "5.5 \"Wait, macOS and Linux\" (only when handoff.txt's os is this system, its boot is within 300 s of this computer's, the last part of ps -o comm= is HilbertRaum and stat does not start with Z); 5.5 \"Reading `handoff.txt`\" (pid 1 to 10 digits, os [a-z0-9]{1,16}, boot 1 to 12 digits; a key whose value fails its test is unusable, and an unusable pid, os or boot reads as absent); 5.5 the waited event (bash logs s=0 when it does not wait). A pid of 11 digits fails its test (1 to 10 digits) and reads as absent: no process to wait for, s=0. The value is the live HilbertRaum process's own pid with zeros in front, so a reader without the length test would find the process, wait and log timeout (T7.0b review m-5)",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid.pad11}","version 1.1.0","budget 1","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {"start":"handoff","bash":{"pid":"app","app":{"comm":"HilbertRaum","lives":"end"}}},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "wait-gate-zombie",
+      "why": "5.5 \"Wait, macOS and Linux\" (only when handoff.txt's os is this system, its boot is within 300 s of this computer's, the last part of ps -o comm= is HilbertRaum and stat does not start with Z); 5.5 \"Reading `handoff.txt`\" (pid 1 to 10 digits, os [a-z0-9]{1,16}, boot 1 to 12 digits; a key whose value fails its test is unusable, and an unusable pid, os or boot reads as absent); 5.5 the waited event (bash logs s=0 when it does not wait). The process named by pid is a zombie (it has exited and its parent has not reaped it; ps -o stat= starts with Z): no wait (spike 4a DD2; T7.0b review m-6)",
+      "twins": ["sh"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 1","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {"start":"handoff","bash":{"pid":"app","app":{"comm":"HilbertRaum","lives":"zombie"}}},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "wait-cmd-reads-no-pid-os-boot",
+      "why": "5.5 \"Reading `handoff.txt`\" (pid: bash's wait; cmd does not read it), \"Wait, Windows\" (the probe on every root artifact of this system); 5.11 (os and boot only gate the wait). A hand-off record from another computer and system: cmd still waits by its probe, which finds the artifact free",
+      "twins": ["cmd"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid 1","version 1.1.0","budget 30","os {other.os}","boot {host.boot+3600}"],"eol":"lf"}}},
+      "event": {"start":"handoff"},
+      "sameAs": "j0-app"
+    }
+  ]
+}

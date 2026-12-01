@@ -1,0 +1,462 @@
+{
+  "contract": "Rule 2: its three picks, the start in place, odd names, the .command's order. Written by app-update task T7.0b from docs/app-updates.md alone, before any of the three start files carried the rules; each case holds the end the record states. drive.json holds the twins, table B.7's lines, the stand-ins and the drive states the cases build on; schema.md says how to read every field",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "r2-only",
+      "why": "5.6 \"Rule 2\" (the root has no artifact of this system and updates/previous/ holds one or more: the one to restore is the only one; with two or more, the only one whose name does not carry unconfirmed.txt's version; else the first one the start file's glob lists; it is moved to the root, judged by if exist on source and target; log launcher-restore; it prints nothing and writes no last-result.txt line); 5.6 \"Rule 2 as text\" (pick=only, pick=other, pick=first); 5.6 the start files' update.log events. One app in previous/, no unconfirmed.txt",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"empty-root","set":{"updates/previous/{app:1.0.0}":{"stand":"app-1.0.0"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} launcher-restore pick=only"],
+        "lastResult": [],
+        "started": {"app":"{app:1.0.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"{app:1.0.0}":{"is":"app-1.0.0"},"updates/previous/{app:1.0.0}":{"absent":true},"updates/last-result.txt":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r2-only-although-it-carries-uv",
+      "why": "5.6 \"Rule 2\" (the root has no artifact of this system and updates/previous/ holds one or more: the one to restore is the only one; with two or more, the only one whose name does not carry unconfirmed.txt's version; else the first one the start file's glob lists; it is moved to the root, judged by if exist on source and target; log launcher-restore; it prints nothing and writes no last-result.txt line); 5.6 \"Rule 2 as text\" (pick=only, pick=other, pick=first); 5.6 the start files' update.log events. The only one is restored also when it carries unconfirmed.txt's version (never no restore)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"empty-root","set":{"updates/previous/{app:1.1.0}":{"stand":"app-1.1.0"},"updates/unconfirmed.txt":{"lines":["1.1.0 271828182845"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} launcher-restore pick=only"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {
+          "paths": {
+            "{app:1.1.0}": {"is":"app-1.1.0"},
+            "updates/previous/{app:1.1.0}": {"absent":true},
+            "updates/last-result.txt": {"absent":true},
+            "updates/unconfirmed.txt": {"unchanged":true}
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "r2-other",
+      "why": "5.6 \"Rule 2\" (the root has no artifact of this system and updates/previous/ holds one or more: the one to restore is the only one; with two or more, the only one whose name does not carry unconfirmed.txt's version; else the first one the start file's glob lists; it is moved to the root, judged by if exist on source and target; log launcher-restore; it prints nothing and writes no last-result.txt line); 5.6 \"Rule 2 as text\" (pick=only, pick=other, pick=first); 5.6 the start files' update.log events. Two in previous/, one carries unconfirmed.txt's version: the other one",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "empty-root",
+        "set": {
+          "updates/previous/{app:1.1.0}": {"stand":"app-1.1.0"},
+          "updates/previous/{app:1.0.0}": {"stand":"app-1.0.0"},
+          "updates/unconfirmed.txt": {"lines":["1.1.0 271828182845"],"eol":"own"}
+        }
+      },
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} launcher-restore pick=other"],
+        "lastResult": [],
+        "started": {"app":"{app:1.0.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {
+          "paths": {
+            "{app:1.0.0}": {"is":"app-1.0.0"},
+            "updates/previous/{app:1.0.0}": {"absent":true},
+            "updates/last-result.txt": {"absent":true},
+            "updates/previous/{app:1.1.0}": {"is":"app-1.1.0"},
+            "updates/unconfirmed.txt": {"unchanged":true}
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "r2-other-counts-this-systems-artifacts-only",
+      "why": "5.6 \"Rule 2\" (the root has no artifact of this system and updates/previous/ holds one or more: the one to restore is the only one; with two or more, the only one whose name does not carry unconfirmed.txt's version; else the first one the start file's glob lists; it is moved to the root, judged by if exist on source and target; log launcher-restore; it prints nothing and writes no last-result.txt line); 5.6 \"Rule 2 as text\" (pick=only, pick=other, pick=first); 5.6 the start files' update.log events. previous/ also holds a saved start file and another system's artifact (5.2: the previous set holds at most one artifact per system and the replaced start files): only this system's artifacts are counted, by its root glob applied to previous/; of the two, the one that does not carry UV",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "empty-root",
+        "set": {
+          "updates/previous/{app:1.1.0}": {"stand":"app-1.1.0"},
+          "updates/previous/{app:1.0.0}": {"stand":"app-1.0.0"},
+          "updates/previous/Start HilbertRaum.cmd": {"stand":"not-an-artifact"},
+          "updates/previous/{other.app:1.0.0}": {"stand":"not-an-artifact"},
+          "updates/unconfirmed.txt": {"lines":["1.1.0 271828182845"],"eol":"own"}
+        }
+      },
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} launcher-restore pick=other"],
+        "lastResult": [],
+        "started": {"app":"{app:1.0.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {
+          "paths": {
+            "{app:1.0.0}": {"is":"app-1.0.0"},
+            "updates/previous/{app:1.0.0}": {"absent":true},
+            "updates/last-result.txt": {"absent":true},
+            "updates/previous/{app:1.1.0}": {"is":"app-1.1.0"}
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "r2-first-no-unconfirmed",
+      "why": "5.6 \"Rule 2\" (the root has no artifact of this system and updates/previous/ holds one or more: the one to restore is the only one; with two or more, the only one whose name does not carry unconfirmed.txt's version; else the first one the start file's glob lists; it is moved to the root, judged by if exist on source and target; log launcher-restore; it prints nothing and writes no last-result.txt line); 5.6 \"Rule 2 as text\" (pick=only, pick=other, pick=first); 5.6 the start files' update.log events. 5.6 \"Rule 2 as text\" (the glob's order: cmd lists NTFS in name order and exFAT in directory order; bash sorts by the buyer's locale). Two in previous/ and no unconfirmed.txt",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"empty-root","set":{"updates/previous/{app:1.0.0}":{"stand":"app-1.0.0"},"updates/previous/{app:1.1.0}":{"stand":"app-1.1.0"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} launcher-restore pick=first"],
+        "lastResult": [],
+        "pick": {"oneOf":["updates/previous/{app:1.0.0}","updates/previous/{app:1.1.0}"],"byNameOrder":"updates/previous/{app:1.0.0}"},
+        "started": {"picked":true,"env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/last-result.txt":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r2-first-unconfirmed-not-valid",
+      "why": "5.6 \"Rule 2\" (the root has no artifact of this system and updates/previous/ holds one or more: the one to restore is the only one; with two or more, the only one whose name does not carry unconfirmed.txt's version; else the first one the start file's glob lists; it is moved to the root, judged by if exist on source and target; log launcher-restore; it prints nothing and writes no last-result.txt line); 5.6 \"Rule 2 as text\" (pick=only, pick=other, pick=first); 5.6 the start files' update.log events. 5.6 \"Rule 2 as text\" (the glob's order: cmd lists NTFS in name order and exFAT in directory order; bash sorts by the buyer's locale). Two in previous/ and an unconfirmed.txt with no valid first line: no outside pick",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "empty-root",
+        "set": {
+          "updates/previous/{app:1.0.0}": {"stand":"app-1.0.0"},
+          "updates/previous/{app:1.1.0}": {"stand":"app-1.1.0"},
+          "updates/unconfirmed.txt": {"lines":["1.1.0"],"eol":"own"}
+        }
+      },
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} launcher-restore pick=first"],
+        "lastResult": [],
+        "pick": {"oneOf":["updates/previous/{app:1.0.0}","updates/previous/{app:1.1.0}"],"byNameOrder":"updates/previous/{app:1.0.0}"},
+        "started": {"picked":true,"env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/last-result.txt":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r2-first-none-carries-uv",
+      "why": "5.6 \"Rule 2\" (the root has no artifact of this system and updates/previous/ holds one or more: the one to restore is the only one; with two or more, the only one whose name does not carry unconfirmed.txt's version; else the first one the start file's glob lists; it is moved to the root, judged by if exist on source and target; log launcher-restore; it prints nothing and writes no last-result.txt line); 5.6 \"Rule 2 as text\" (pick=only, pick=other, pick=first); 5.6 the start files' update.log events. 5.6 \"Rule 2 as text\" (the glob's order: cmd lists NTFS in name order and exFAT in directory order; bash sorts by the buyer's locale). Two in previous/, neither carries unconfirmed.txt's version: no single one outside it",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "empty-root",
+        "set": {
+          "updates/previous/{app:1.0.0}": {"stand":"app-1.0.0"},
+          "updates/previous/{app:0.9.0}": {"stand":"app-0.9.0"},
+          "updates/unconfirmed.txt": {"lines":["1.1.0 271828182845"],"eol":"own"}
+        }
+      },
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} launcher-restore pick=first"],
+        "lastResult": [],
+        "pick": {"oneOf":["updates/previous/{app:0.9.0}","updates/previous/{app:1.0.0}"],"byNameOrder":"updates/previous/{app:0.9.0}"},
+        "started": {"picked":true,"env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/last-result.txt":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r2-first-three",
+      "why": "5.6 \"Rule 2\" (the root has no artifact of this system and updates/previous/ holds one or more: the one to restore is the only one; with two or more, the only one whose name does not carry unconfirmed.txt's version; else the first one the start file's glob lists; it is moved to the root, judged by if exist on source and target; log launcher-restore; it prints nothing and writes no last-result.txt line); 5.6 \"Rule 2 as text\" (pick=only, pick=other, pick=first); 5.6 the start files' update.log events. 5.6 \"Rule 2 as text\" (the glob's order: cmd lists NTFS in name order and exFAT in directory order; bash sorts by the buyer's locale). Three in previous/, one carries UV and two do not: no single one outside it, so the first the glob lists, whichever of the three that is",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "empty-root",
+        "set": {
+          "updates/previous/{app:1.1.0}": {"stand":"app-1.1.0"},
+          "updates/previous/{app:1.0.0}": {"stand":"app-1.0.0"},
+          "updates/previous/{app:0.9.0}": {"stand":"app-0.9.0"},
+          "updates/unconfirmed.txt": {"lines":["1.1.0 271828182845"],"eol":"own"}
+        }
+      },
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} launcher-restore pick=first"],
+        "lastResult": [],
+        "pick": {"oneOf":["updates/previous/{app:0.9.0}","updates/previous/{app:1.0.0}","updates/previous/{app:1.1.0}"],"byNameOrder":"updates/previous/{app:0.9.0}"},
+        "started": {"picked":true,"env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/last-result.txt":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r2-first-win32-case-variant-version",
+      "why": "5.6 \"Rule 2\" (the root has no artifact of this system and updates/previous/ holds one or more: the one to restore is the only one; with two or more, the only one whose name does not carry unconfirmed.txt's version; else the first one the start file's glob lists; it is moved to the root, judged by if exist on source and target; log launcher-restore; it prints nothing and writes no last-result.txt line); 5.6 \"Rule 2 as text\" (pick=only, pick=other, pick=first); 5.6 the start files' update.log events. 5.6 \"Rule 2 as text\" (the glob's order: cmd lists NTFS in name order and exFAT in directory order; bash sorts by the buyer's locale). 4.4 (CF-33: the version segment is taken as written): previous/ holds HilbertRaum-1.0.0-RC1-portable.exe and 0.9.0 while unconfirmed.txt names 1.0.0-rc1: the first passes the case-blind test and not the byte-for-byte one, so neither carries UV",
+      "twins": ["cmd"],
+      "before": {
+        "base": "empty-root",
+        "set": {
+          "updates/previous/{app:1.0.0-RC1}": {"stand":"app-1.0.0"},
+          "updates/previous/{app:0.9.0}": {"stand":"app-0.9.0"},
+          "updates/unconfirmed.txt": {"lines":["1.0.0-rc1 271828182845"],"eol":"own"}
+        }
+      },
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} launcher-restore pick=first"],
+        "lastResult": [],
+        "pick": {"oneOf":["updates/previous/{app:0.9.0}","updates/previous/{app:1.0.0-RC1}"],"byNameOrder":"updates/previous/{app:0.9.0}"},
+        "started": {"picked":true,"env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/last-result.txt":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r2-in-place-held",
+      "why": "5.6 \"Rule 2\" (if the move fails, a read-only drive mid-swap, the start file starts it where it lies in updates/previous/, with HILBERTRAUM_DRIVE_ROOT and HILBERTRAUM_MANIFESTS_DIR set as for a root start, W-7 (d0); log launcher-restore-in-place); 5.6 \"Every path ends in one parsed block\" (rule 2's start in place: the two variables set inside the block before the start, then exit /b 0). The one app in previous/ cannot be moved",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"empty-root","set":{"updates/previous/{app:1.0.0}":{"stand":"app-1.0.0"}}},
+      "event": {
+        "run": "start",
+        "cmd": {"held":[{"path":"updates/previous/{app:1.0.0}","share":"read+write","until":"end"}]},
+        "bash": {
+          "faults": [
+            {
+              "op": "move",
+              "from": "updates/previous/{app:1.0.0}",
+              "to": "",
+              "note": "a stub of mv first on PATH fails for this source and hands every other call on (the cmd twin has the hold beside it)"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} launcher-restore-in-place pick=only"],
+        "lastResult": [],
+        "started": {"app":"updates/previous/{app:1.0.0}","inPlace":true,"env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"{app:1.0.0}":{"absent":true},"updates/previous/{app:1.0.0}":{"is":"app-1.0.0"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r2-in-place-other",
+      "why": "5.6 \"Rule 2\" (if the move fails, a read-only drive mid-swap, the start file starts it where it lies in updates/previous/, with HILBERTRAUM_DRIVE_ROOT and HILBERTRAUM_MANIFESTS_DIR set as for a root start, W-7 (d0); log launcher-restore-in-place); 5.6 \"Every path ends in one parsed block\" (rule 2's start in place: the two variables set inside the block before the start, then exit /b 0). Two in previous/, unconfirmed.txt names one: the other one is picked and cannot be moved",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "empty-root",
+        "set": {
+          "updates/previous/{app:1.1.0}": {"stand":"app-1.1.0"},
+          "updates/previous/{app:1.0.0}": {"stand":"app-1.0.0"},
+          "updates/unconfirmed.txt": {"lines":["1.1.0 271828182845"],"eol":"own"}
+        }
+      },
+      "event": {
+        "run": "start",
+        "cmd": {"held":[{"path":"updates/previous/{app:1.0.0}","share":"read+write","until":"end"}]},
+        "bash": {
+          "faults": [
+            {
+              "op": "move",
+              "from": "updates/previous/{app:1.0.0}",
+              "to": "",
+              "note": "a stub of mv first on PATH fails for this source and hands every other call on (the cmd twin has the hold beside it)"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} launcher-restore-in-place pick=other"],
+        "lastResult": [],
+        "started": {"app":"updates/previous/{app:1.0.0}","inPlace":true,"env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {
+          "paths": {
+            "{app:1.0.0}": {"absent":true},
+            "{app:1.1.0}": {"absent":true},
+            "updates/previous/{app:1.0.0}": {"is":"app-1.0.0"},
+            "updates/previous/{app:1.1.0}": {"is":"app-1.1.0"}
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "r2-odd-artifact-name",
+      "why": "5.6 \"Rule 2\" (the root has no artifact of this system and updates/previous/ holds one or more: the one to restore is the only one; with two or more, the only one whose name does not carry unconfirmed.txt's version; else the first one the start file's glob lists; it is moved to the root, judged by if exist on source and target; log launcher-restore; it prints nothing and writes no last-result.txt line); 5.6 \"Rule 2 as text\" (pick=only, pick=other, pick=first); 5.6 the start files' update.log events. 5.6 the counter's note (APP, PF and PFN: names any file can carry, &, %, !, ^, parentheses, are only expanded inside double quotes); 4.4 (the star matches any characters). The one app in previous/ has a name the glob matches and a shell could misread",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"empty-root","set":{"updates/previous/{app:1.0.0 &(x)^%!}":{"stand":"app-other-name"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} launcher-restore pick=only"],
+        "lastResult": [],
+        "started": {"app":"{app:1.0.0 &(x)^%!}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"{app:1.0.0 &(x)^%!}":{"is":"app-other-name"},"updates/previous/{app:1.0.0 &(x)^%!}":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r2-odd-artifact-name-bash",
+      "why": "5.6 \"Rule 2\" (the root has no artifact of this system and updates/previous/ holds one or more: the one to restore is the only one; with two or more, the only one whose name does not carry unconfirmed.txt's version; else the first one the start file's glob lists; it is moved to the root, judged by if exist on source and target; log launcher-restore; it prints nothing and writes no last-result.txt line); 5.6 \"Rule 2 as text\" (pick=only, pick=other, pick=first); 5.6 the start files' update.log events. 5.6 the bash texts (every expansion of a name is quoted; the fields of a file are split with globbing off). A name with $, a backtick, a star, quotes and a semicolon",
+      "twins": ["sh","command"],
+      "before": {"base":"empty-root","set":{"updates/previous/{app:1.0.0 $HOME `id` * 'q' \"d\";}":{"stand":"app-other-name"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} launcher-restore pick=only"],
+        "lastResult": [],
+        "started": {"app":"{app:1.0.0 $HOME `id` * 'q' \"d\";}","env":"root"},
+        "after": {
+          "paths": {"{app:1.0.0 $HOME `id` * 'q' \"d\";}":{"is":"app-other-name"},"updates/previous/{app:1.0.0 $HOME `id` * 'q' \"d\";}":{"absent":true}},
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "r2-win32-folded-name-in-previous",
+      "why": "5.6 \"Rule 2\" (the root has no artifact of this system and updates/previous/ holds one or more: the one to restore is the only one; with two or more, the only one whose name does not carry unconfirmed.txt's version; else the first one the start file's glob lists; it is moved to the root, judged by if exist on source and target; log launcher-restore; it prints nothing and writes no last-result.txt line); 5.6 \"Rule 2 as text\" (pick=only, pick=other, pick=first); 5.6 the start files' update.log events. 4.4 (CF-33). previous/ holds hilbertraum-1.1.0-PORTABLE.EXE, which carries UV after the fold, and 1.0.0: the other one is 1.0.0",
+      "twins": ["cmd"],
+      "before": {
+        "base": "empty-root",
+        "set": {
+          "updates/previous/hilbertraum-1.1.0-PORTABLE.EXE": {"stand":"app-1.1.0"},
+          "updates/previous/{app:1.0.0}": {"stand":"app-1.0.0"},
+          "updates/unconfirmed.txt": {"lines":["1.1.0 271828182845"],"eol":"own"}
+        }
+      },
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} launcher-restore pick=other"],
+        "lastResult": [],
+        "started": {"app":"{app:1.0.0}","env":"root"},
+        "exit": 0,
+        "after": {
+          "paths": {"{app:1.0.0}":{"is":"app-1.0.0"},"updates/previous/{app:1.0.0}":{"absent":true},"updates/previous/hilbertraum-1.1.0-PORTABLE.EXE":{"is":"app-1.1.0"}},
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "r2-nothing-in-previous",
+      "why": "5.6 the order (today's no-app refusal after rule 2); 5.6 \"Every path ends in one parsed block\" (the refusals: today's blocks already end with pause, when not /check, and exit /b 1). The root holds no app and updates/previous/ holds none: rule 2 does nothing, today's refusal follows",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"empty-root","set":{"updates/previous":{"dir":true},"updates/previous/READ ME FIRST.txt":{"stand":"not-an-artifact"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [{"today":"no-app-refusal"},{"pause":"cmd"}],
+        "log": [],
+        "lastResult": [],
+        "started": null,
+        "exit": {"byTwin":{"cmd":1}},
+        "after": {"paths":{"updates/update.log":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r2-check-moves-nothing",
+      "why": "5.6 the order (0) (/check: rule 2 skipped and nothing started, moved or written; the refusal for no app prints and exits 1 without a pause); 5.6 \"Rule 2 as text\" (if not defined CHECK). The root holds no app and previous/ holds one",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"empty-root","set":{"updates/previous/{app:1.0.0}":{"stand":"app-1.0.0"}}},
+      "event": {"run":"check"},
+      "expect": {
+        "printed": [{"today":"no-app-refusal"}],
+        "log": [],
+        "lastResult": [],
+        "started": null,
+        "exit": 1,
+        "after": {"paths":{"{app:1.0.0}":{"absent":true},"updates/previous/{app:1.0.0}":{"is":"app-1.0.0"},"updates/update.log":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r2-command-app-folder-before-zip",
+      "why": "5.6 \"Rule 2, `Start HilbertRaum.command`\" (the picked entry is then the app to start: a folder as APP, a zip as ZIP); 5.6 \"Rule 2 as text\" (on macOS the .command lists previous/*.app folders first, then previous/HilbertRaum-*-mac-arm64.app.zip files; a *.app never carries UV). previous/ holds a *.app folder and a zip, no unconfirmed.txt: pick=first is the folder, whatever the names",
+      "twins": ["command"],
+      "before": {"base":"empty-root","set":{"updates/previous/Zebra.app":{"stand":"app-folder"},"updates/previous/{app:1.0.0}":{"stand":"app-1.0.0"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} launcher-restore pick=first"],
+        "lastResult": [],
+        "started": {"app":"Zebra.app","env":"root"},
+        "after": {
+          "paths": {"Zebra.app":{"is":"app-folder"},"updates/previous/Zebra.app":{"absent":true},"updates/previous/{app:1.0.0}":{"is":"app-1.0.0"}},
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "r2-command-app-folder-is-the-other",
+      "why": "5.6 \"Rule 2, `Start HilbertRaum.command`\" (the picked entry is then the app to start: a folder as APP, a zip as ZIP); 5.6 \"Rule 2 as text\" (on macOS the .command lists previous/*.app folders first, then previous/HilbertRaum-*-mac-arm64.app.zip files; a *.app never carries UV). previous/ holds a *.app folder and the zip that carries unconfirmed.txt's version: the folder is the other one",
+      "twins": ["command"],
+      "before": {
+        "base": "empty-root",
+        "set": {
+          "updates/previous/HilbertRaum.app": {"stand":"app-folder"},
+          "updates/previous/{app:1.1.0}": {"stand":"app-1.1.0"},
+          "updates/unconfirmed.txt": {"lines":["1.1.0 271828182845"],"eol":"own"}
+        }
+      },
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} launcher-restore pick=other"],
+        "lastResult": [],
+        "started": {"app":"HilbertRaum.app","env":"root"},
+        "after": {
+          "paths": {"HilbertRaum.app":{"is":"app-folder"},"updates/previous/HilbertRaum.app":{"absent":true},"updates/previous/{app:1.1.0}":{"is":"app-1.1.0"}},
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "r2-command-app-folder-and-other-zip",
+      "why": "5.6 \"Rule 2, `Start HilbertRaum.command`\" (the picked entry is then the app to start: a folder as APP, a zip as ZIP); 5.6 \"Rule 2 as text\" (on macOS the .command lists previous/*.app folders first, then previous/HilbertRaum-*-mac-arm64.app.zip files; a *.app never carries UV). previous/ holds a *.app folder and a zip that does not carry UV: two outside it, so pick=first, the folder",
+      "twins": ["command"],
+      "before": {
+        "base": "empty-root",
+        "set": {
+          "updates/previous/HilbertRaum.app": {"stand":"app-folder"},
+          "updates/previous/{app:1.0.0}": {"stand":"app-1.0.0"},
+          "updates/unconfirmed.txt": {"lines":["1.1.0 271828182845"],"eol":"own"}
+        }
+      },
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} launcher-restore pick=first"],
+        "lastResult": [],
+        "started": {"app":"HilbertRaum.app","env":"root"},
+        "after": {
+          "paths": {"HilbertRaum.app":{"is":"app-folder"},"updates/previous/HilbertRaum.app":{"absent":true},"updates/previous/{app:1.0.0}":{"is":"app-1.0.0"}},
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "r2-command-check-moves-no-app-folder",
+      "why": "5.6 \"Rule 2, `Start HilbertRaum.command`\" (the picked entry is then the app to start: a folder as APP, a zip as ZIP); 5.6 \"Rule 2 as text\" (on macOS the .command lists previous/*.app folders first, then previous/HilbertRaum-*-mac-arm64.app.zip files; a *.app never carries UV). 5.6 the order (0); the --check guard of the .command's rule 2 (T7.0 fix round 1: --check on a root with no app and a zip in previous/ moves nothing). previous/ holds a *.app folder and a zip",
+      "twins": ["command"],
+      "before": {"base":"empty-root","set":{"updates/previous/HilbertRaum.app":{"stand":"app-folder"},"updates/previous/{app:1.0.0}":{"stand":"app-1.0.0"}}},
+      "event": {"run":"check"},
+      "expect": {
+        "printed": [{"today":"no-app-refusal"}],
+        "log": [],
+        "lastResult": [],
+        "started": null,
+        "exit": 1,
+        "after": {
+          "paths": {
+            "HilbertRaum.app": {"absent":true},
+            "{app:1.0.0}": {"absent":true},
+            "updates/previous/HilbertRaum.app": {"is":"app-folder"},
+            "updates/previous/{app:1.0.0}": {"is":"app-1.0.0"}
+          },
+          "rest": "unchanged"
+        }
+      }
+    }
+  ]
+}

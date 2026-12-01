@@ -1,0 +1,342 @@
+{
+  "contract": "A journal.txt that exists: usable, unusable in each of its forms, held for a while. Written by app-update task T7.0b from docs/app-updates.md alone, before any apply script existed; each case holds the end the record states. drive.json holds the twins, the names, the stand-ins and the drive states the cases build on; schema.md says how to read every field",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "journal-empty",
+      "why": "5.3 \"An open journal\" (the journal is open when the name journal.txt exists, whatever it holds; a run that finds the name but not all seven lines usable, after three reads over at least 2 s, never writes a journal again: T-aborted, aborted reason=journal, moving nothing more, and writes its lines as apply, whatever the file holds; unconfirmed.txt is left); 5.5 B.5 \"T-aborted\" (the root's one artifact, or nothing, starts); below B.5 (the wait first: waited precedes aborted). The drive is mid-swap (J3: win32 at to, darwin out and not in, linux untouched). journal.txt is empty (cmd cannot flush, so an unplug can leave the name with no content)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j3","set":{"updates/applying/launch-1":{"empty":true},"updates/applying/journal.txt":{"text":""}}},
+      "event": {"start":"rule1"},
+      "expect": {
+        "state": "T-aborted",
+        "log": [
+          "apply {os} started by=start-file",
+          "apply {os} waited {wait0}",
+          "apply {os} aborted reason=journal",
+          "apply {os} result code=aborted",
+          {
+            "byTwin": {"cmd":"apply {os} start os={os} version=1.1.0","sh":"apply {os} start os={os} version=1.0.0","command":"apply {os} start os={os} version=none"}
+          }
+        ],
+        "lastResult": [],
+        "started": {"byTwin":{"cmd":{"artifact":"HilbertRaum-1.1.0-portable.exe","env":"root"},"sh":{"artifact":"HilbertRaum-1.0.0.AppImage","env":"root"},"command":null}},
+        "after": {
+          "paths": {
+            "updates/applying": {"absent":true},
+            "updates/unconfirmed.txt": {"unchanged":true},
+            "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": {"is":"app-darwin-1.0.0"},
+            "updates/previous/HilbertRaum-1.0.0-portable.exe": {"is":"app-win32-1.0.0"}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.1.0-portable.exe",
+              "HilbertRaum-1.0.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ],
+            "updates/previous": ["HilbertRaum-1.0.0-portable.exe","HilbertRaum-1.0.0-mac-arm64.app.zip"]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "journal-zeroed",
+      "why": "5.3 \"An open journal\" (the journal is open when the name journal.txt exists, whatever it holds; a run that finds the name but not all seven lines usable, after three reads over at least 2 s, never writes a journal again: T-aborted, aborted reason=journal, moving nothing more, and writes its lines as apply, whatever the file holds; unconfirmed.txt is left); 5.5 B.5 \"T-aborted\" (the root's one artifact, or nothing, starts); below B.5 (the wait first: waited precedes aborted). The drive is mid-swap (J3: win32 at to, darwin out and not in, linux untouched). journal.txt is 96 zero bytes (a zero-filled tail; no reading of it gives a usable line on either twin)",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j3",
+        "set": {
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/journal.txt": {
+            "hex": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+          }
+        }
+      },
+      "event": {"start":"rule1"},
+      "sameAs": "journal-empty"
+    },
+    {
+      "id": "journal-header-only",
+      "why": "5.3 \"An open journal\" (the journal is open when the name journal.txt exists, whatever it holds; a run that finds the name but not all seven lines usable, after three reads over at least 2 s, never writes a journal again: T-aborted, aborted reason=journal, moving nothing more, and writes its lines as apply, whatever the file holds; unconfirmed.txt is left); 5.5 B.5 \"T-aborted\" (the root's one artifact, or nothing, starts); below B.5 (the wait first: waited precedes aborted). The drive is mid-swap (J3: win32 at to, darwin out and not in, linux untouched). journal.txt holds only its first line",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j3","set":{"updates/applying/launch-1":{"empty":true},"updates/applying/journal.txt":{"lines":["journal 1"],"eol":"own"}}},
+      "event": {"start":"rule1"},
+      "sameAs": "journal-empty"
+    },
+    {
+      "id": "journal-missing-from-linux",
+      "why": "5.3 \"An open journal\" (the journal is open when the name journal.txt exists, whatever it holds; a run that finds the name but not all seven lines usable, after three reads over at least 2 s, never writes a journal again: T-aborted, aborted reason=journal, moving nothing more, and writes its lines as apply, whatever the file holds; unconfirmed.txt is left); 5.5 B.5 \"T-aborted\" (the root's one artifact, or nothing, starts); below B.5 (the wait first: waited precedes aborted). The drive is mid-swap (J3: win32 at to, darwin out and not in, linux untouched). the from-linux line is missing (a missing from-<os> cannot be guessed)",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j3",
+        "set": {
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/journal.txt": {"lines":["journal 1","version 1.1.0","mode forward","to 1.1.0","from-win32 1.0.0","from-darwin 1.0.0"],"eol":"own"}
+        }
+      },
+      "event": {"start":"rule1"},
+      "sameAs": "journal-empty"
+    },
+    {
+      "id": "journal-missing-version",
+      "why": "5.3 \"An open journal\" (the journal is open when the name journal.txt exists, whatever it holds; a run that finds the name but not all seven lines usable, after three reads over at least 2 s, never writes a journal again: T-aborted, aborted reason=journal, moving nothing more, and writes its lines as apply, whatever the file holds; unconfirmed.txt is left); 5.5 B.5 \"T-aborted\" (the root's one artifact, or nothing, starts); below B.5 (the wait first: waited precedes aborted). The drive is mid-swap (J3: win32 at to, darwin out and not in, linux untouched). the version line is missing",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j3",
+        "set": {
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/journal.txt": {"lines":["journal 1","mode forward","to 1.1.0","from-win32 1.0.0","from-darwin 1.0.0","from-linux 1.0.0"],"eol":"own"}
+        }
+      },
+      "event": {"start":"rule1"},
+      "sameAs": "journal-empty"
+    },
+    {
+      "id": "journal-to-not-usable",
+      "why": "5.3 \"An open journal\" (the journal is open when the name journal.txt exists, whatever it holds; a run that finds the name but not all seven lines usable, after three reads over at least 2 s, never writes a journal again: T-aborted, aborted reason=journal, moving nothing more, and writes its lines as apply, whatever the file holds; unconfirmed.txt is left); 5.5 B.5 \"T-aborted\" (the root's one artifact, or nothing, starts); below B.5 (the wait first: waited precedes aborted). The drive is mid-swap (J3: win32 at to, darwin out and not in, linux untouched). to 1.1.0. is not a usable version (it ends in .)",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j3",
+        "set": {
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/journal.txt": {"lines":["journal 1","version 1.1.0","mode forward","to 1.1.0.","from-win32 1.0.0","from-darwin 1.0.0","from-linux 1.0.0"],"eol":"own"}
+        }
+      },
+      "event": {"start":"rule1"},
+      "sameAs": "journal-empty"
+    },
+    {
+      "id": "journal-to-dot-dot",
+      "why": "5.3 \"An open journal\" (the journal is open when the name journal.txt exists, whatever it holds; a run that finds the name but not all seven lines usable, after three reads over at least 2 s, never writes a journal again: T-aborted, aborted reason=journal, moving nothing more, and writes its lines as apply, whatever the file holds; unconfirmed.txt is left); 5.5 B.5 \"T-aborted\" (the root's one artifact, or nothing, starts); below B.5 (the wait first: waited precedes aborted). The drive is mid-swap (J3: win32 at to, darwin out and not in, linux untouched). to .. is not a usable version",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j3",
+        "set": {
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/journal.txt": {"lines":["journal 1","version 1.1.0","mode forward","to ..","from-win32 1.0.0","from-darwin 1.0.0","from-linux 1.0.0"],"eol":"own"}
+        }
+      },
+      "event": {"start":"rule1"},
+      "sameAs": "journal-empty"
+    },
+    {
+      "id": "journal-format-2",
+      "why": "5.3 \"An open journal\" (the journal is open when the name journal.txt exists, whatever it holds; a run that finds the name but not all seven lines usable, after three reads over at least 2 s, never writes a journal again: T-aborted, aborted reason=journal, moving nothing more, and writes its lines as apply, whatever the file holds; unconfirmed.txt is left); 5.5 B.5 \"T-aborted\" (the root's one artifact, or nothing, starts); below B.5 (the wait first: waited precedes aborted). The drive is mid-swap (J3: win32 at to, darwin out and not in, linux untouched). journal 2 is not the journal format this apply reads",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j3",
+        "set": {
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/journal.txt": {"lines":["journal 2","version 1.1.0","mode forward","to 1.1.0","from-win32 1.0.0","from-darwin 1.0.0","from-linux 1.0.0"],"eol":"own"}
+        }
+      },
+      "event": {"start":"rule1"},
+      "sameAs": "journal-empty"
+    },
+    {
+      "id": "journal-mode-unknown",
+      "why": "5.3 \"An open journal\" (the journal is open when the name journal.txt exists, whatever it holds; a run that finds the name but not all seven lines usable, after three reads over at least 2 s, never writes a journal again: T-aborted, aborted reason=journal, moving nothing more, and writes its lines as apply, whatever the file holds; unconfirmed.txt is left); 5.5 B.5 \"T-aborted\" (the root's one artifact, or nothing, starts); below B.5 (the wait first: waited precedes aborted). The drive is mid-swap (J3: win32 at to, darwin out and not in, linux untouched). mode sideways is none of forward, back, fallback",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j3",
+        "set": {
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/journal.txt": {"lines":["journal 1","version 1.1.0","mode sideways","to 1.1.0","from-win32 1.0.0","from-darwin 1.0.0","from-linux 1.0.0"],"eol":"own"}
+        }
+      },
+      "event": {"start":"rule1"},
+      "sameAs": "journal-empty"
+    },
+    {
+      "id": "journal-from-question-mark",
+      "why": "5.3 \"An open journal\" (the journal is open when the name journal.txt exists, whatever it holds; a run that finds the name but not all seven lines usable, after three reads over at least 2 s, never writes a journal again: T-aborted, aborted reason=journal, moving nothing more, and writes its lines as apply, whatever the file holds; unconfirmed.txt is left); 5.5 B.5 \"T-aborted\" (the root's one artifact, or nothing, starts); below B.5 (the wait first: waited precedes aborted). The drive is mid-swap (J3: win32 at to, darwin out and not in, linux untouched). from-win32 ?1.0.0 is neither a usable version nor none nor unknown",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j3",
+        "set": {
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/journal.txt": {"lines":["journal 1","version 1.1.0","mode forward","to 1.1.0","from-win32 ?1.0.0","from-darwin 1.0.0","from-linux 1.0.0"],"eol":"own"}
+        }
+      },
+      "event": {"start":"rule1"},
+      "sameAs": "journal-empty"
+    },
+    {
+      "id": "journal-from-other-case",
+      "why": "5.3 \"An open journal\" (the journal is open when the name journal.txt exists, whatever it holds; a run that finds the name but not all seven lines usable, after three reads over at least 2 s, never writes a journal again: T-aborted, aborted reason=journal, moving nothing more, and writes its lines as apply, whatever the file holds; unconfirmed.txt is left); 5.5 B.5 \"T-aborted\" (the root's one artifact, or nothing, starts); below B.5 (the wait first: waited precedes aborted). The drive is mid-swap (J3: win32 at to, darwin out and not in, linux untouched). 5.1 G0 (codes are compared byte for byte, never case-folded): from-darwin None is neither none nor a usable version (it starts with no digit)",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j3",
+        "set": {
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/journal.txt": {"lines":["journal 1","version 1.1.0","mode forward","to 1.1.0","from-win32 1.0.0","from-darwin None","from-linux 1.0.0"],"eol":"own"}
+        }
+      },
+      "event": {"start":"rule1"},
+      "sameAs": "journal-empty"
+    },
+    {
+      "id": "journal-version-65-characters",
+      "why": "5.3 \"An open journal\" (the journal is open when the name journal.txt exists, whatever it holds; a run that finds the name but not all seven lines usable, after three reads over at least 2 s, never writes a journal again: T-aborted, aborted reason=journal, moving nothing more, and writes its lines as apply, whatever the file holds; unconfirmed.txt is left); 5.5 B.5 \"T-aborted\" (the root's one artifact, or nothing, starts); below B.5 (the wait first: waited precedes aborted). The drive is mid-swap (J3: win32 at to, darwin out and not in, linux untouched). a version of 65 characters is not usable",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j3",
+        "set": {
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/journal.txt": {
+            "lines": [
+              "journal 1",
+              "version 1.0.0-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "mode forward",
+              "to 1.1.0",
+              "from-win32 1.0.0",
+              "from-darwin 1.0.0",
+              "from-linux 1.0.0"
+            ],
+            "eol": "own"
+          }
+        }
+      },
+      "event": {"start":"rule1"},
+      "sameAs": "journal-empty"
+    },
+    {
+      "id": "journal-to-third-field",
+      "why": "5.3 \"An open journal\" (the journal is open when the name journal.txt exists, whatever it holds; a run that finds the name but not all seven lines usable, after three reads over at least 2 s, never writes a journal again: T-aborted, aborted reason=journal, moving nothing more, and writes its lines as apply, whatever the file holds; unconfirmed.txt is left); 5.5 B.5 \"T-aborted\" (the root's one artifact, or nothing, starts); below B.5 (the wait first: waited precedes aborted). The drive is mid-swap (J3: win32 at to, darwin out and not in, linux untouched). 5.5 \"Reading `handoff.txt`\" (a line holds exactly two fields, the key and its value, and a third field makes that value unusable; the first line of a key decides, and a later line of the same key is never read; journal.txt's keys are read by the same rule; T7.0b O-3, O-7). to 1.1.0 extra",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j3",
+        "set": {
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/journal.txt": {"lines":["journal 1","version 1.1.0","mode forward","to 1.1.0 extra","from-win32 1.0.0","from-darwin 1.0.0","from-linux 1.0.0"],"eol":"own"}
+        }
+      },
+      "event": {"start":"rule1"},
+      "sameAs": "journal-empty"
+    },
+    {
+      "id": "journal-from-third-field",
+      "why": "5.3 \"An open journal\" (the journal is open when the name journal.txt exists, whatever it holds; a run that finds the name but not all seven lines usable, after three reads over at least 2 s, never writes a journal again: T-aborted, aborted reason=journal, moving nothing more, and writes its lines as apply, whatever the file holds; unconfirmed.txt is left); 5.5 B.5 \"T-aborted\" (the root's one artifact, or nothing, starts); below B.5 (the wait first: waited precedes aborted). The drive is mid-swap (J3: win32 at to, darwin out and not in, linux untouched). 5.5 \"Reading `handoff.txt`\" (a line holds exactly two fields, the key and its value, and a third field makes that value unusable; the first line of a key decides, and a later line of the same key is never read; journal.txt's keys are read by the same rule; T7.0b O-3, O-7). from-linux 1.0.0 extra",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j3",
+        "set": {
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/journal.txt": {"lines":["journal 1","version 1.1.0","mode forward","to 1.1.0","from-win32 1.0.0","from-darwin 1.0.0","from-linux 1.0.0 extra"],"eol":"own"}
+        }
+      },
+      "event": {"start":"rule1"},
+      "sameAs": "journal-empty"
+    },
+    {
+      "id": "journal-first-line-of-a-key-decides",
+      "why": "5.3 \"An open journal\" (the journal is open when the name journal.txt exists, whatever it holds; a run that finds the name but not all seven lines usable, after three reads over at least 2 s, never writes a journal again: T-aborted, aborted reason=journal, moving nothing more, and writes its lines as apply, whatever the file holds; unconfirmed.txt is left); 5.5 B.5 \"T-aborted\" (the root's one artifact, or nothing, starts); below B.5 (the wait first: waited precedes aborted). The drive is mid-swap (J3: win32 at to, darwin out and not in, linux untouched). 5.5 \"Reading `handoff.txt`\" (a line holds exactly two fields, the key and its value, and a third field makes that value unusable; the first line of a key decides, and a later line of the same key is never read; journal.txt's keys are read by the same rule; T7.0b O-3, O-7). to .. and after it to 1.1.0: the first to line decides",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j3",
+        "set": {
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/journal.txt": {"lines":["journal 1","version 1.1.0","mode forward","to ..","to 1.1.0","from-win32 1.0.0","from-darwin 1.0.0","from-linux 1.0.0"],"eol":"own"}
+        }
+      },
+      "event": {"start":"rule1"},
+      "sameAs": "journal-empty"
+    },
+    {
+      "id": "journal-mode-empty",
+      "why": "5.3 \"An open journal\" (the journal is open when the name journal.txt exists, whatever it holds; a run that finds the name but not all seven lines usable, after three reads over at least 2 s, never writes a journal again: T-aborted, aborted reason=journal, moving nothing more, and writes its lines as apply, whatever the file holds; unconfirmed.txt is left); 5.5 B.5 \"T-aborted\" (the root's one artifact, or nothing, starts); below B.5 (the wait first: waited precedes aborted). The drive is mid-swap (J3: win32 at to, darwin out and not in, linux untouched). 5.5 \"Reading `handoff.txt`\" (a line holds exactly two fields, the key and its value, and a third field makes that value unusable; the first line of a key decides, and a later line of the same key is never read; journal.txt's keys are read by the same rule; T7.0b O-3, O-7). A mode line with no value (an empty value is unusable; T7.0b O-5)",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j3",
+        "set": {
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/journal.txt": {"lines":["journal 1","version 1.1.0","mode","to 1.1.0","from-win32 1.0.0","from-darwin 1.0.0","from-linux 1.0.0"],"eol":"own"}
+        }
+      },
+      "event": {"start":"rule1"},
+      "sameAs": "journal-empty"
+    },
+    {
+      "id": "journal-usable-with-unknown-lines",
+      "why": "5.3 \"`journal.txt`\" (key value lines as handoff.txt); 5.1 G0 (an unknown key or an unknown extra line is ignored, never an error; empty lines are skipped). All seven lines are usable; a later version's key and an empty line stand among them",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j3",
+        "set": {
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/journal.txt": {
+            "lines": ["journal 1","version 1.1.0","","mode forward","later-key 7","to 1.1.0","from-win32 1.0.0","from-darwin 1.0.0","from-linux 1.0.0"],
+            "eol": "own"
+          }
+        }
+      },
+      "event": {"start":"rule1"},
+      "sameAs": "j3-resume"
+    },
+    {
+      "id": "journal-unreadable-for-one-second",
+      "why": "5.3 \"An open journal\" (three reads spread over the start-file replacement's bound, at least 2 s, so a scanner or backup tool that holds the file for a while does not decide; a usable read ends the waiting at once). journal.txt cannot be read for the first second, then it can: the end is the readable journal's, never T-aborted",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j3","set":{"updates/applying/launch-1":{"empty":true}}},
+      "event": {"start":"rule1","unreadable":[{"path":"updates/applying/journal.txt","until":"1s"}]},
+      "sameAs": "j3-resume"
+    },
+    {
+      "id": "journal-wins-over-handoff",
+      "why": "5.3 \"`handoff.txt`\" (the apply never takes its direction or its versions from handoff.txt once journal.txt exists; journal.txt holds them, its own version included); 5.5 \"The apply's own version\" (from J2 on, journal.txt's version). handoff.txt was rewritten with another version, mode and to: the resume follows the journal",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j3",
+        "set": {
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/handoff.txt": {"lines":["pid {pid}","version 9.9.9","budget 30","os {host.os}","boot {host.boot}","mode back","to 0.9.0"],"eol":"lf"}
+        }
+      },
+      "event": {"start":"rule1"},
+      "sameAs": "j3-resume"
+    },
+    {
+      "id": "journal-without-handoff",
+      "why": "5.5 \"The apply's own version\" (from J2 on, journal.txt's version); 5.5 \"Nothing to resume\" (it applies to a run that finds no journal.txt; the wait then uses budget 30 and, on macOS and Linux, has no process to wait for). handoff.txt is gone, the journal is whole: the resume goes on",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j3","set":{"updates/applying/launch-1":{"empty":true},"updates/applying/handoff.txt":null}},
+      "event": {"start":"rule1"},
+      "sameAs": "j3-resume"
+    },
+    {
+      "id": "journal-unusable-wait-runs-out",
+      "why": "below B.5 (every run that holds the lock runs J1's wait first, a reason=journal end included); 5.3 \"An open journal\" (such a run writes its lines as apply); 5.5 \"Wait, Windows\" (a timeout rests in the state it found and writes only its update.log line and, with a usable own version, its timeout <v> <token> line; T7.0b S-a); 5.5 the timeout event (with no usable own version: writer apply and no last-result.txt line). The journal is empty and the app is still there: timeout, nothing removed, no last-result.txt line",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j3",
+        "set": {
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/journal.txt": {"text":""},
+          "updates/applying/handoff.txt": {"lines":["pid {pid}","version 1.1.0","budget 1","os {host.os}","boot {host.boot}"],"eol":"lf"}
+        }
+      },
+      "event": {
+        "start": "rule1",
+        "cmd": {"held":[{"path":"HilbertRaum-1.1.0-portable.exe","share":"read","until":"end"}]},
+        "bash": {"pid":"app","app":{"comm":"HilbertRaum","lives":"end"}}
+      },
+      "expect": {
+        "state": "timeout",
+        "log": ["apply {os} started by=start-file",{"byTwin":{"cmd":"apply {os} timeout attempts=250","bash":"apply {os} timeout s=<n>"},"nAtLeast":1}],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {"updates/applying/journal.txt":{"unchanged":true},"updates/applying/done":{"absent":true},"updates/applying/launch-1":{"absent":true}},
+          "mayExist": ["updates/applying/apply.lock","updates/applying/apply.lock.d"],
+          "rest": "unchanged"
+        }
+      }
+    }
+  ]
+}

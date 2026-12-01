@@ -1,0 +1,1737 @@
+{
+  "contract": "The unconfirmed.txt read and the launch counter: when it acts, the count's whole matrix, the in-flight probe, and (i), (ii) with each of its ends, (iii). Written by app-update task T7.0b from docs/app-updates.md alone, before any of the three start files carried the rules; each case holds the end the record states. drive.json holds the twins, table B.7's lines, the stand-ins and the drive states the cases build on; schema.md says how to read every field",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "uv-valid-first-count",
+      "why": "5.6 \"The `unconfirmed.txt` read\" (UV is set only from a valid first non-empty line: two or more fields, the first 1 to 64 characters of [0-9A-Za-z.+-]); 5.3 \"`unconfirmed.txt`\" and the rule above it (only the first non-empty line counts; if it is not valid, later lines are never read); 5.1 G0. 5.6 \"Count\" (no launch-count.txt: n = 1, rewritten as <n> <UV>; log counter n=<n> version=<UV>). The file as the apply of this twin wrote it",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"{app:1.1.0}":{"stand":"app-1.1.0"},"updates/unconfirmed.txt":{"lines":["1.1.0 271828182845"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=1 version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["1 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "uv-other-twins-line-ends",
+      "why": "5.6 \"The `unconfirmed.txt` read\" (UV is set only from a valid first non-empty line: two or more fields, the first 1 to 64 characters of [0-9A-Za-z.+-]); 5.3 \"`unconfirmed.txt`\" and the rule above it (only the first non-empty line counts; if it is not valid, later lines are never read); 5.1 G0. 5.6 \"Count\" (no launch-count.txt: n = 1, rewritten as <n> <UV>; log counter n=<n> version=<UV>). 5.11 (both read CR LF and LF): the file as the other twin's apply wrote it",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"{app:1.1.0}":{"stand":"app-1.1.0"},"updates/unconfirmed.txt":{"lines":["1.1.0 271828182845"],"eol":"other"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=1 version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["1 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "uv-no-final-line-end",
+      "why": "5.6 \"The `unconfirmed.txt` read\" (UV is set only from a valid first non-empty line: two or more fields, the first 1 to 64 characters of [0-9A-Za-z.+-]); 5.3 \"`unconfirmed.txt`\" and the rule above it (only the first non-empty line counts; if it is not valid, later lines are never read); 5.1 G0. 5.6 \"Count\" (no launch-count.txt: n = 1, rewritten as <n> <UV>; log counter n=<n> version=<UV>). A last line without a line end counts",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"{app:1.1.0}":{"stand":"app-1.1.0"},"updates/unconfirmed.txt":{"text":"1.1.0 271828182845"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=1 version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["1 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "uv-leading-empty-and-blank-lines",
+      "why": "5.6 \"The `unconfirmed.txt` read\" (UV is set only from a valid first non-empty line: two or more fields, the first 1 to 64 characters of [0-9A-Za-z.+-]); 5.3 \"`unconfirmed.txt`\" and the rule above it (only the first non-empty line counts; if it is not valid, later lines are never read); 5.1 G0. 5.6 \"Count\" (no launch-count.txt: n = 1, rewritten as <n> <UV>; log counter n=<n> version=<UV>). Empty lines and a line of spaces and TABs before the first non-empty line are skipped",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"{app:1.1.0}":{"stand":"app-1.1.0"},"updates/unconfirmed.txt":{"text":"\r\n\n \t \r\n1.1.0 271828182845\r\n"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=1 version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["1 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "uv-tabs-and-more-fields",
+      "why": "5.6 \"The `unconfirmed.txt` read\" (UV is set only from a valid first non-empty line: two or more fields, the first 1 to 64 characters of [0-9A-Za-z.+-]); 5.3 \"`unconfirmed.txt`\" and the rule above it (only the first non-empty line counts; if it is not valid, later lines are never read); 5.1 G0. 5.6 \"Count\" (no launch-count.txt: n = 1, rewritten as <n> <UV>; log counter n=<n> version=<UV>). Fields split at runs of spaces and TABs; the rest of the line is ignored",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"{app:1.1.0}":{"stand":"app-1.1.0"},"updates/unconfirmed.txt":{"text":"  1.1.0\t271828182845 \t more fields here\n"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=1 version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["1 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "uv-second-line-ignored",
+      "why": "5.6 \"The `unconfirmed.txt` read\" (UV is set only from a valid first non-empty line: two or more fields, the first 1 to 64 characters of [0-9A-Za-z.+-]); 5.3 \"`unconfirmed.txt`\" and the rule above it (only the first non-empty line counts; if it is not valid, later lines are never read); 5.1 G0. 5.6 \"Count\" (no launch-count.txt: n = 1, rewritten as <n> <UV>; log counter n=<n> version=<UV>). A second line naming another version is never read",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"{app:1.1.0}":{"stand":"app-1.1.0"},"updates/unconfirmed.txt":{"lines":["1.1.0 271828182845","9.9.9 1"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=1 version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["1 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "uv-64-characters",
+      "why": "5.6 \"The `unconfirmed.txt` read\" (UV is set only from a valid first non-empty line: two or more fields, the first 1 to 64 characters of [0-9A-Za-z.+-]); 5.3 \"`unconfirmed.txt`\" and the rule above it (only the first non-empty line counts; if it is not valid, later lines are never read); 5.1 G0. 5.6 \"Count\" (no launch-count.txt: n = 1, rewritten as <n> <UV>; log counter n=<n> version=<UV>). A version of 64 characters, the limit",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "plain",
+        "set": {
+          "{app:1.1.0}": null,
+          "{app:1.1.0-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb}": {"stand":"app-other-name"},
+          "updates/unconfirmed.txt": {"lines":["1.1.0-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb 271828182845"],"eol":"own"}
+        }
+      },
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=1 version=1.1.0-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["1 1.1.0-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "uv-65-characters",
+      "why": "5.6 \"The `unconfirmed.txt` read\" (UV is set only from a valid first non-empty line: two or more fields, the first 1 to 64 characters of [0-9A-Za-z.+-]); 5.3 \"`unconfirmed.txt`\" and the rule above it (only the first non-empty line counts; if it is not valid, later lines are never read); 5.1 G0. 5.6 \"When it acts\" (any other version: the counter does nothing; no count, no message, no pause). A version of 65 characters, one past the limit (the root's app carries that very name)",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "plain",
+        "set": {
+          "{app:1.1.0}": null,
+          "{app:1.1.0-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb}": {"stand":"app-other-name"},
+          "updates/unconfirmed.txt": {"lines":["1.1.0-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb 271828182845"],"eol":"own"}
+        }
+      },
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"absent":true},"updates/update.log":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "uv-one-field",
+      "why": "5.6 \"The `unconfirmed.txt` read\" (UV is set only from a valid first non-empty line: two or more fields, the first 1 to 64 characters of [0-9A-Za-z.+-]); 5.3 \"`unconfirmed.txt`\" and the rule above it (only the first non-empty line counts; if it is not valid, later lines are never read); 5.1 G0. 5.6 \"When it acts\" (any other version: the counter does nothing; no count, no message, no pause). One field only",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"{app:1.1.0}":{"stand":"app-1.1.0"},"updates/unconfirmed.txt":{"lines":["1.1.0"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"absent":true},"updates/update.log":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "uv-semicolon-first-line",
+      "why": "5.6 \"The `unconfirmed.txt` read\" (UV is set only from a valid first non-empty line: two or more fields, the first 1 to 64 characters of [0-9A-Za-z.+-]); 5.3 \"`unconfirmed.txt`\" and the rule above it (only the first non-empty line counts; if it is not valid, later lines are never read); 5.1 G0. 5.6 \"When it acts\" (any other version: the counter does nothing; no count, no message, no pause). A first line that begins with ; is read and fails the test (cmd's default eol would skip it and read the next line, which G0 forbids)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"{app:1.1.0}":{"stand":"app-1.1.0"},"updates/unconfirmed.txt":{"lines":[";1.1.0 271828182845","1.1.0 271828182845"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"absent":true},"updates/update.log":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "uv-first-line-invalid-second-valid",
+      "why": "5.6 \"The `unconfirmed.txt` read\" (UV is set only from a valid first non-empty line: two or more fields, the first 1 to 64 characters of [0-9A-Za-z.+-]); 5.3 \"`unconfirmed.txt`\" and the rule above it (only the first non-empty line counts; if it is not valid, later lines are never read); 5.1 G0. 5.6 \"When it acts\" (any other version: the counter does nothing; no count, no message, no pause). The first non-empty line is not valid: the file is damaged and the valid second line is never read",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"{app:1.1.0}":{"stand":"app-1.1.0"},"updates/unconfirmed.txt":{"lines":["1.1.0_x 271828182845","1.1.0 271828182845"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"absent":true},"updates/update.log":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "uv-quote-and-ampersand",
+      "why": "5.6 \"The `unconfirmed.txt` read\" (UV is set only from a valid first non-empty line: two or more fields, the first 1 to 64 characters of [0-9A-Za-z.+-]); 5.3 \"`unconfirmed.txt`\" and the rule above it (only the first non-empty line counts; if it is not valid, later lines are never read); 5.1 G0. 5.6 \"When it acts\" (any other version: the counter does nothing; no count, no message, no pause). A first field with a double quote and ampersands around a command: it stays text, no command runs",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"{app:1.1.0}":{"stand":"app-1.1.0"},"updates/unconfirmed.txt":{"text":"1.1.0\"&echo.>inj-uv.txt&\" 271828182845\r\n"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"absent":true},"updates/update.log":{"absent":true},"inj-uv.txt":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "uv-star",
+      "why": "5.6 \"The `unconfirmed.txt` read\" (UV is set only from a valid first non-empty line: two or more fields, the first 1 to 64 characters of [0-9A-Za-z.+-]); 5.3 \"`unconfirmed.txt`\" and the rule above it (only the first non-empty line counts; if it is not valid, later lines are never read); 5.1 G0. 5.6 \"When it acts\" (any other version: the counter does nothing; no count, no message, no pause). A first field that is a star (it stays text, no file name is put in its place)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"{app:1.1.0}":{"stand":"app-1.1.0"},"updates/unconfirmed.txt":{"lines":["* 271828182845"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"absent":true},"updates/update.log":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "uv-star-inside",
+      "why": "5.6 \"The `unconfirmed.txt` read\" (UV is set only from a valid first non-empty line: two or more fields, the first 1 to 64 characters of [0-9A-Za-z.+-]); 5.3 \"`unconfirmed.txt`\" and the rule above it (only the first non-empty line counts; if it is not valid, later lines are never read); 5.1 G0. 5.6 \"When it acts\" (any other version: the counter does nothing; no count, no message, no pause). A star inside the version",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"{app:1.1.0}":{"stand":"app-1.1.0"},"updates/unconfirmed.txt":{"lines":["1.*.0 271828182845"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"absent":true},"updates/update.log":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "uv-question-mark-prefix",
+      "why": "5.6 \"The `unconfirmed.txt` read\" (UV is set only from a valid first non-empty line: two or more fields, the first 1 to 64 characters of [0-9A-Za-z.+-]); 5.3 \"`unconfirmed.txt`\" and the rule above it (only the first non-empty line counts; if it is not valid, later lines are never read); 5.1 G0. 5.6 \"When it acts\" (any other version: the counter does nothing; no count, no message, no pause). A field that begins with the sentinel ? (the two-token test: ?1.2.0 read as invalid)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"{app:1.1.0}":{"stand":"app-1.1.0"},"updates/unconfirmed.txt":{"lines":["?1.1.0 271828182845"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"absent":true},"updates/update.log":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "uv-question-mark-injection",
+      "why": "5.6 \"The `unconfirmed.txt` read\" (UV is set only from a valid first non-empty line: two or more fields, the first 1 to 64 characters of [0-9A-Za-z.+-]); 5.3 \"`unconfirmed.txt`\" and the rule above it (only the first non-empty line counts; if it is not valid, later lines are never read); 5.1 G0. 5.6 \"When it acts\" (any other version: the counter does nothing; no count, no message, no pause). The measured line ?a\"&echo.>inj-uv.txt&\": no command runs and the file ends as on a plain start",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"{app:1.1.0}":{"stand":"app-1.1.0"},"updates/unconfirmed.txt":{"text":"?a\"&echo.>inj-uv.txt&\" 271828182845\r\n"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"absent":true},"updates/update.log":{"absent":true},"inj-uv.txt":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "uv-percent-variable",
+      "why": "5.6 \"The `unconfirmed.txt` read\" (UV is set only from a valid first non-empty line: two or more fields, the first 1 to 64 characters of [0-9A-Za-z.+-]); 5.3 \"`unconfirmed.txt`\" and the rule above it (only the first non-empty line counts; if it is not valid, later lines are never read); 5.1 G0. 5.6 \"When it acts\" (any other version: the counter does nothing; no count, no message, no pause). A first field %OS%: a % in the file stays text and is never expanded",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"{app:1.1.0}":{"stand":"app-1.1.0"},"updates/unconfirmed.txt":{"lines":["%OS% 271828182845"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"absent":true},"updates/update.log":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "uv-bang-variable",
+      "why": "5.6 \"The `unconfirmed.txt` read\" (UV is set only from a valid first non-empty line: two or more fields, the first 1 to 64 characters of [0-9A-Za-z.+-]); 5.3 \"`unconfirmed.txt`\" and the rule above it (only the first non-empty line counts; if it is not valid, later lines are never read); 5.1 G0. 5.6 \"When it acts\" (any other version: the counter does nothing; no count, no message, no pause). A first field !OS!",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"{app:1.1.0}":{"stand":"app-1.1.0"},"updates/unconfirmed.txt":{"lines":["!OS! 271828182845"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"absent":true},"updates/update.log":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "uv-command-substitution",
+      "why": "5.6 \"The `unconfirmed.txt` read\" (UV is set only from a valid first non-empty line: two or more fields, the first 1 to 64 characters of [0-9A-Za-z.+-]); 5.3 \"`unconfirmed.txt`\" and the rule above it (only the first non-empty line counts; if it is not valid, later lines are never read); 5.1 G0. 5.6 \"When it acts\" (any other version: the counter does nothing; no count, no message, no pause). A first field $(touch inj-uv.txt): a $(...) in the file stays text",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"{app:1.1.0}":{"stand":"app-1.1.0"},"updates/unconfirmed.txt":{"lines":["$(touch inj-uv.txt) 271828182845"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"absent":true},"updates/update.log":{"absent":true},"inj-uv.txt":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "uv-backticks",
+      "why": "5.6 \"The `unconfirmed.txt` read\" (UV is set only from a valid first non-empty line: two or more fields, the first 1 to 64 characters of [0-9A-Za-z.+-]); 5.3 \"`unconfirmed.txt`\" and the rule above it (only the first non-empty line counts; if it is not valid, later lines are never read); 5.1 G0. 5.6 \"When it acts\" (any other version: the counter does nothing; no count, no message, no pause). A first field in backticks",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"{app:1.1.0}":{"stand":"app-1.1.0"},"updates/unconfirmed.txt":{"lines":["`touch${IFS}inj-uv.txt` 271828182845"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"absent":true},"updates/update.log":{"absent":true},"inj-uv.txt":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "uv-empty-file",
+      "why": "5.6 \"The `unconfirmed.txt` read\" (UV is set only from a valid first non-empty line: two or more fields, the first 1 to 64 characters of [0-9A-Za-z.+-]); 5.3 \"`unconfirmed.txt`\" and the rule above it (only the first non-empty line counts; if it is not valid, later lines are never read); 5.1 G0. 5.6 \"When it acts\" (any other version: the counter does nothing; no count, no message, no pause). An empty file has no first non-empty line",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"{app:1.1.0}":{"stand":"app-1.1.0"},"updates/unconfirmed.txt":{"text":""}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"absent":true},"updates/update.log":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "uv-only-blank-lines",
+      "why": "5.6 \"The `unconfirmed.txt` read\" (UV is set only from a valid first non-empty line: two or more fields, the first 1 to 64 characters of [0-9A-Za-z.+-]); 5.3 \"`unconfirmed.txt`\" and the rule above it (only the first non-empty line counts; if it is not valid, later lines are never read); 5.1 G0. 5.6 \"When it acts\" (any other version: the counter does nothing; no count, no message, no pause). Only empty and blank lines",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"{app:1.1.0}":{"stand":"app-1.1.0"},"updates/unconfirmed.txt":{"text":"\r\n \t\r\n\n"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"absent":true},"updates/update.log":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "uv-underscore",
+      "why": "5.6 \"The `unconfirmed.txt` read\" (UV is set only from a valid first non-empty line: two or more fields, the first 1 to 64 characters of [0-9A-Za-z.+-]); 5.3 \"`unconfirmed.txt`\" and the rule above it (only the first non-empty line counts; if it is not valid, later lines are never read); 5.1 G0. 5.6 \"When it acts\" (any other version: the counter does nothing; no count, no message, no pause). An underscore is outside the allowed characters",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"{app:1.1.0}":{"stand":"app-1.1.0"},"updates/unconfirmed.txt":{"lines":["1.1.0_1 271828182845"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"absent":true},"updates/update.log":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "uv-question-mark-name-on-disk",
+      "why": "5.6 \"The `unconfirmed.txt` read\" (UV is set only from a valid first non-empty line: two or more fields, the first 1 to 64 characters of [0-9A-Za-z.+-]); 5.3 \"`unconfirmed.txt`\" and the rule above it (only the first non-empty line counts; if it is not valid, later lines are never read); 5.1 G0. 5.6 \"When it acts\". The root's app really carries the name with the ?: the field is still invalid, so no count (a name Windows cannot hold: bash files only)",
+      "twins": ["sh","command"],
+      "before": {
+        "base": "plain",
+        "set": {"{app:1.1.0}":null,"{app:?1.1.0}":{"stand":"app-other-name"},"updates/unconfirmed.txt":{"lines":["?1.1.0 271828182845"],"eol":"own"}}
+      },
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:?1.1.0}","env":"root"},
+        "after": {"paths":{"updates/launch-count.txt":{"absent":true},"updates/update.log":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "uv-nul-byte-bash",
+      "why": "5.6 \"Recorded limits of the start files' text\" (bash's read drops NUL bytes, so 2.0.0<NUL> tok is a valid line for the bash files and not for the .cmd). The bash files: the line is valid, UV is 2.0.0, the count is written. Not a twin-equal case: uv-nul-byte-cmd states the .cmd's own answer",
+      "twins": ["sh","command"],
+      "before": {"base":"plain","set":{"{app:1.1.0}":null,"{app:2.0.0}":{"stand":"app-2.0.0"},"updates/unconfirmed.txt":{"hex":"322e302e300020746f6b0a"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=1 version=2.0.0"],
+        "lastResult": [],
+        "started": {"app":"{app:2.0.0}","env":"root"},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["1 2.0.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "uv-nul-byte-cmd",
+      "why": "5.6 \"Recorded limits of the start files' text\" (2.0.0<NUL> tok is not a valid line for the .cmd). The .cmd: no count",
+      "twins": ["cmd"],
+      "before": {"base":"plain","set":{"{app:1.1.0}":null,"{app:2.0.0}":{"stand":"app-2.0.0"},"updates/unconfirmed.txt":{"hex":"322e302e300020746f6b0d0a"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:2.0.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"absent":true},"updates/update.log":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "uv-damaged-only-in-the-rest-of-the-line",
+      "why": "5.6 \"The `unconfirmed.txt` read\" (cmd does not test G0's byte rule on the rest of the line: a line damaged only there is read); the bash text tests the first field alone. A byte 0xE4 in the token: the version is read and the count written",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"updates/unconfirmed.txt":{"hex":"312e312e3020746fe46b0a"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=1 version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["1 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "ctr-root-carries-another-version",
+      "why": "5.6 \"When it acts\" (all of: updates/applying/ absent; a valid UV; the root holds exactly one artifact of this system, and it carries UV; otherwise this system is not on the unconfirmed version: no count, no message, no pause, L2-28); 4.4 \"The root globs release 1 reads\". The root's one app carries 1.0.0 while unconfirmed.txt names 1.1.0 (another system's update is unconfirmed)",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "plain",
+        "set": {
+          "{app:1.1.0}": null,
+          "{app:1.0.0}": {"stand":"app-1.0.0"},
+          "updates/unconfirmed.txt": {"lines":["1.1.0 271828182845"],"eol":"own"},
+          "updates/launch-count.txt": {"lines":["2 1.1.0"],"eol":"own"}
+        }
+      },
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:1.0.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"unchanged":true},"updates/update.log":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "ctr-no-unconfirmed-file",
+      "why": "5.6 \"When it acts\" (all of: updates/applying/ absent; a valid UV; the root holds exactly one artifact of this system, and it carries UV; otherwise this system is not on the unconfirmed version: no count, no message, no pause, L2-28); 4.4 \"The root globs release 1 reads\". No unconfirmed.txt: a left-over launch-count.txt is not read and not changed",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"updates/launch-count.txt":{"lines":["2 1.1.0"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"unchanged":true},"updates/update.log":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "ctr-prerelease-is-another-version",
+      "why": "5.6 \"When it acts\" (all of: updates/applying/ absent; a valid UV; the root holds exactly one artifact of this system, and it carries UV; otherwise this system is not on the unconfirmed version: no count, no message, no pause, L2-28); 4.4 \"The root globs release 1 reads\". 4.4 (an artifact carries version V only when its name is exactly the pattern with V: never by prefix or substring). The root carries 1.1.0-rc.1 and unconfirmed.txt names 1.1.0",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "plain",
+        "set": {"{app:1.1.0}":null,"{app:1.1.0-rc.1}":{"stand":"app-other-name"},"updates/unconfirmed.txt":{"lines":["1.1.0 271828182845"],"eol":"own"}}
+      },
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0-rc.1}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"absent":true},"updates/update.log":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "ctr-win32-folded-fixed-parts-count",
+      "why": "5.6 \"When it acts\" (all of: updates/applying/ absent; a valid UV; the root holds exactly one artifact of this system, and it carries UV; otherwise this system is not on the unconfirmed version: no count, no message, no pause, L2-28); 4.4 \"The root globs release 1 reads\". Case (CF-33): on Windows the name equals HilbertRaum-<UV>-portable.exe after an ASCII fold of the fixed parts (if /i), and its version part equals UV byte for byte. hilbertraum-1.1.0-PORTABLE.EXE carries 1.1.0: the count is written",
+      "twins": ["cmd"],
+      "before": {
+        "base": "plain",
+        "set": {"{app:1.1.0}":null,"hilbertraum-1.1.0-PORTABLE.EXE":{"stand":"app-1.1.0"},"updates/unconfirmed.txt":{"lines":["1.1.0 271828182845"],"eol":"own"}}
+      },
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=1 version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"hilbertraum-1.1.0-PORTABLE.EXE","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["1 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "ctr-win32-case-variant-version-no-count",
+      "why": "5.6 \"When it acts\" (all of: updates/applying/ absent; a valid UV; the root holds exactly one artifact of this system, and it carries UV; otherwise this system is not on the unconfirmed version: no count, no message, no pause, L2-28); 4.4 \"The root globs release 1 reads\". Case (CF-33): the version segment is taken as written. The root holds HilbertRaum-1.1.0-RC1-portable.exe and unconfirmed.txt names 1.1.0-rc1: the case-blind test passes, the byte-for-byte test of the version part does not, so no count",
+      "twins": ["cmd"],
+      "before": {
+        "base": "plain",
+        "set": {
+          "{app:1.1.0}": null,
+          "HilbertRaum-1.1.0-RC1-portable.exe": {"stand":"app-other-name"},
+          "updates/unconfirmed.txt": {"lines":["1.1.0-rc1 271828182845"],"eol":"own"}
+        }
+      },
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"HilbertRaum-1.1.0-RC1-portable.exe","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"absent":true},"updates/update.log":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "ctr-bash-case-variant-version-no-count",
+      "why": "5.6 \"When it acts\" (all of: updates/applying/ absent; a valid UV; the root holds exactly one artifact of this system, and it carries UV; otherwise this system is not on the unconfirmed version: no count, no message, no pause, L2-28); 4.4 \"The root globs release 1 reads\". On Linux and macOS the name is compared byte for byte. The root's app carries 1.1.0-RC1 and unconfirmed.txt names 1.1.0-rc1: no count",
+      "twins": ["sh","command"],
+      "before": {
+        "base": "plain",
+        "set": {"{app:1.1.0}":null,"{app:1.1.0-RC1}":{"stand":"app-other-name"},"updates/unconfirmed.txt":{"lines":["1.1.0-rc1 271828182845"],"eol":"own"}}
+      },
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0-RC1}","env":"root"},
+        "after": {"paths":{"updates/launch-count.txt":{"absent":true},"updates/update.log":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "ctr-command-root-app-folder-no-count",
+      "why": "5.6 \"When it acts\" (all of: updates/applying/ absent; a valid UV; the root holds exactly one artifact of this system, and it carries UV; otherwise this system is not on the unconfirmed version: no count, no message, no pause, L2-28); 4.4 \"The root globs release 1 reads\". 5.6 \"The counter, `Start HilbertRaum.command`\" (a root *.app carries nothing, so the counter acts only on a root with no *.app and one zip). The root holds a *.app folder and no zip",
+      "twins": ["command"],
+      "before": {
+        "base": "plain",
+        "set": {
+          "{app:1.1.0}": null,
+          "HilbertRaum.app": {"stand":"app-folder"},
+          "updates/unconfirmed.txt": {"lines":["1.1.0 271828182845"],"eol":"own"},
+          "updates/launch-count.txt": {"lines":["2 1.1.0"],"eol":"own"}
+        }
+      },
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"HilbertRaum.app","env":"root"},
+        "after": {"paths":{"updates/launch-count.txt":{"unchanged":true},"updates/update.log":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "count-1-gives-2",
+      "why": "5.6 \"Count\" (n = launch-count.txt's count for UV + 1, at most 3, rewritten as <n> <UV>; the first non-empty line's first field counts only when its second field equals UV byte for byte and the first is all decimal digits; its leading zeros are stripped and the rest compared as text: empty gives n = 1, 1 gives 2, anything else gives 3; a count that is not decimal, a line with one field or another version reads as 0); 5.3 \"`launch-count.txt`\". A count of 1",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"unconfirmed","set":{"updates/launch-count.txt":{"lines":["1 1.1.0"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=2 version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["2 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "count-2-gives-3",
+      "why": "5.6 \"Count\" (n = launch-count.txt's count for UV + 1, at most 3, rewritten as <n> <UV>; the first non-empty line's first field counts only when its second field equals UV byte for byte and the first is all decimal digits; its leading zeros are stripped and the rest compared as text: empty gives n = 1, 1 gives 2, anything else gives 3; a count that is not decimal, a line with one field or another version reads as 0); 5.3 \"`launch-count.txt`\". A count of 2 With n = 3 and nothing in updates/previous/ the end is counter (iii)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"unconfirmed","set":{"updates/launch-count.txt":{"lines":["2 1.1.0"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [
+          "",
+          "  HilbertRaum did not open properly after three tries, and no earlier",
+          "  version on this drive can be started instead.",
+          "  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",
+          "",
+          {"pause":"cmd"}
+        ],
+        "log": [
+          "r1-launcher {os} counter n=3 version=1.1.0",
+          "r1-launcher {os} counter-stop reason=nothing-to-restore version=1.1.0 code=UPD-LAUNCH-NOTHING-TO-RESTORE"
+        ],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["3 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "count-3-stays-3",
+      "why": "5.6 \"Count\" (n = launch-count.txt's count for UV + 1, at most 3, rewritten as <n> <UV>; the first non-empty line's first field counts only when its second field equals UV byte for byte and the first is all decimal digits; its leading zeros are stripped and the rest compared as text: empty gives n = 1, 1 gives 2, anything else gives 3; a count that is not decimal, a line with one field or another version reads as 0); 5.3 \"`launch-count.txt`\". A count of 3 With n = 3 and nothing in updates/previous/ the end is counter (iii)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"unconfirmed","set":{"updates/launch-count.txt":{"lines":["3 1.1.0"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [
+          "",
+          "  HilbertRaum did not open properly after three tries, and no earlier",
+          "  version on this drive can be started instead.",
+          "  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",
+          "",
+          {"pause":"cmd"}
+        ],
+        "log": [
+          "r1-launcher {os} counter n=3 version=1.1.0",
+          "r1-launcher {os} counter-stop reason=nothing-to-restore version=1.1.0 code=UPD-LAUNCH-NOTHING-TO-RESTORE"
+        ],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["3 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "count-7-reads-as-3",
+      "why": "5.6 \"Count\" (n = launch-count.txt's count for UV + 1, at most 3, rewritten as <n> <UV>; the first non-empty line's first field counts only when its second field equals UV byte for byte and the first is all decimal digits; its leading zeros are stripped and the rest compared as text: empty gives n = 1, 1 gives 2, anything else gives 3; a count that is not decimal, a line with one field or another version reads as 0); 5.3 \"`launch-count.txt`\". A count above 3 reads as 3 With n = 3 and nothing in updates/previous/ the end is counter (iii)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"unconfirmed","set":{"updates/launch-count.txt":{"lines":["7 1.1.0"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [
+          "",
+          "  HilbertRaum did not open properly after three tries, and no earlier",
+          "  version on this drive can be started instead.",
+          "  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",
+          "",
+          {"pause":"cmd"}
+        ],
+        "log": [
+          "r1-launcher {os} counter n=3 version=1.1.0",
+          "r1-launcher {os} counter-stop reason=nothing-to-restore version=1.1.0 code=UPD-LAUNCH-NOTHING-TO-RESTORE"
+        ],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["3 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "count-08-gives-3",
+      "why": "5.6 \"Count\" (n = launch-count.txt's count for UV + 1, at most 3, rewritten as <n> <UV>; the first non-empty line's first field counts only when its second field equals UV byte for byte and the first is all decimal digits; its leading zeros are stripped and the rest compared as text: empty gives n = 1, 1 gives 2, anything else gives 3; a count that is not decimal, a line with one field or another version reads as 0); 5.3 \"`launch-count.txt`\". A count of 08 (never octal: the zero is stripped and 8 is anything else) With n = 3 and nothing in updates/previous/ the end is counter (iii)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"unconfirmed","set":{"updates/launch-count.txt":{"lines":["08 1.1.0"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [
+          "",
+          "  HilbertRaum did not open properly after three tries, and no earlier",
+          "  version on this drive can be started instead.",
+          "  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",
+          "",
+          {"pause":"cmd"}
+        ],
+        "log": [
+          "r1-launcher {os} counter n=3 version=1.1.0",
+          "r1-launcher {os} counter-stop reason=nothing-to-restore version=1.1.0 code=UPD-LAUNCH-NOTHING-TO-RESTORE"
+        ],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["3 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "count-10-gives-3",
+      "why": "5.6 \"Count\" (n = launch-count.txt's count for UV + 1, at most 3, rewritten as <n> <UV>; the first non-empty line's first field counts only when its second field equals UV byte for byte and the first is all decimal digits; its leading zeros are stripped and the rest compared as text: empty gives n = 1, 1 gives 2, anything else gives 3; a count that is not decimal, a line with one field or another version reads as 0); 5.3 \"`launch-count.txt`\". A count of 10 With n = 3 and nothing in updates/previous/ the end is counter (iii)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"unconfirmed","set":{"updates/launch-count.txt":{"lines":["10 1.1.0"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [
+          "",
+          "  HilbertRaum did not open properly after three tries, and no earlier",
+          "  version on this drive can be started instead.",
+          "  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",
+          "",
+          {"pause":"cmd"}
+        ],
+        "log": [
+          "r1-launcher {os} counter n=3 version=1.1.0",
+          "r1-launcher {os} counter-stop reason=nothing-to-restore version=1.1.0 code=UPD-LAUNCH-NOTHING-TO-RESTORE"
+        ],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["3 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "count-30-digits-gives-3",
+      "why": "5.6 \"Count\" (n = launch-count.txt's count for UV + 1, at most 3, rewritten as <n> <UV>; the first non-empty line's first field counts only when its second field equals UV byte for byte and the first is all decimal digits; its leading zeros are stripped and the rest compared as text: empty gives n = 1, 1 gives 2, anything else gives 3; a count that is not decimal, a line with one field or another version reads as 0); 5.3 \"`launch-count.txt`\". A count of 30 digits (no arithmetic on file text) With n = 3 and nothing in updates/previous/ the end is counter (iii)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"unconfirmed","set":{"updates/launch-count.txt":{"lines":["123456789012345678901234567890 1.1.0"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [
+          "",
+          "  HilbertRaum did not open properly after three tries, and no earlier",
+          "  version on this drive can be started instead.",
+          "  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",
+          "",
+          {"pause":"cmd"}
+        ],
+        "log": [
+          "r1-launcher {os} counter n=3 version=1.1.0",
+          "r1-launcher {os} counter-stop reason=nothing-to-restore version=1.1.0 code=UPD-LAUNCH-NOTHING-TO-RESTORE"
+        ],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["3 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "count-01-gives-2",
+      "why": "5.6 \"Count\" (n = launch-count.txt's count for UV + 1, at most 3, rewritten as <n> <UV>; the first non-empty line's first field counts only when its second field equals UV byte for byte and the first is all decimal digits; its leading zeros are stripped and the rest compared as text: empty gives n = 1, 1 gives 2, anything else gives 3; a count that is not decimal, a line with one field or another version reads as 0); 5.3 \"`launch-count.txt`\". A count of 01: its leading zero is stripped, and the rest is 1",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"unconfirmed","set":{"updates/launch-count.txt":{"lines":["01 1.1.0"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=2 version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["2 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "count-0-gives-1",
+      "why": "5.6 \"Count\" (n = launch-count.txt's count for UV + 1, at most 3, rewritten as <n> <UV>; the first non-empty line's first field counts only when its second field equals UV byte for byte and the first is all decimal digits; its leading zeros are stripped and the rest compared as text: empty gives n = 1, 1 gives 2, anything else gives 3; a count that is not decimal, a line with one field or another version reads as 0); 5.3 \"`launch-count.txt`\". A count of 0: the rest is empty",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"unconfirmed","set":{"updates/launch-count.txt":{"lines":["0 1.1.0"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=1 version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["1 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "count-000-gives-1",
+      "why": "5.6 \"Count\" (n = launch-count.txt's count for UV + 1, at most 3, rewritten as <n> <UV>; the first non-empty line's first field counts only when its second field equals UV byte for byte and the first is all decimal digits; its leading zeros are stripped and the rest compared as text: empty gives n = 1, 1 gives 2, anything else gives 3; a count that is not decimal, a line with one field or another version reads as 0); 5.3 \"`launch-count.txt`\". A count of 000",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"unconfirmed","set":{"updates/launch-count.txt":{"lines":["000 1.1.0"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=1 version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["1 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "count-word-reads-as-0",
+      "why": "5.6 \"Count\" (n = launch-count.txt's count for UV + 1, at most 3, rewritten as <n> <UV>; the first non-empty line's first field counts only when its second field equals UV byte for byte and the first is all decimal digits; its leading zeros are stripped and the rest compared as text: empty gives n = 1, 1 gives 2, anything else gives 3; a count that is not decimal, a line with one field or another version reads as 0); 5.3 \"`launch-count.txt`\". A count that is not decimal reads as 0",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"unconfirmed","set":{"updates/launch-count.txt":{"lines":["x 1.1.0"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=1 version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["1 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "count-digits-then-letter-reads-as-0",
+      "why": "5.6 \"Count\" (n = launch-count.txt's count for UV + 1, at most 3, rewritten as <n> <UV>; the first non-empty line's first field counts only when its second field equals UV byte for byte and the first is all decimal digits; its leading zeros are stripped and the rest compared as text: empty gives n = 1, 1 gives 2, anything else gives 3; a count that is not decimal, a line with one field or another version reads as 0); 5.3 \"`launch-count.txt`\". A count 2x is not decimal",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"unconfirmed","set":{"updates/launch-count.txt":{"lines":["2x 1.1.0"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=1 version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["1 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "count-signed-reads-as-0",
+      "why": "5.6 \"Count\" (n = launch-count.txt's count for UV + 1, at most 3, rewritten as <n> <UV>; the first non-empty line's first field counts only when its second field equals UV byte for byte and the first is all decimal digits; its leading zeros are stripped and the rest compared as text: empty gives n = 1, 1 gives 2, anything else gives 3; a count that is not decimal, a line with one field or another version reads as 0); 5.3 \"`launch-count.txt`\". A count +2 is not all decimal digits",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"unconfirmed","set":{"updates/launch-count.txt":{"lines":["+2 1.1.0"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=1 version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["1 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "count-other-version-reads-as-0",
+      "why": "5.6 \"Count\" (n = launch-count.txt's count for UV + 1, at most 3, rewritten as <n> <UV>; the first non-empty line's first field counts only when its second field equals UV byte for byte and the first is all decimal digits; its leading zeros are stripped and the rest compared as text: empty gives n = 1, 1 gives 2, anything else gives 3; a count that is not decimal, a line with one field or another version reads as 0); 5.3 \"`launch-count.txt`\". A count for another version reads as 0",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"unconfirmed","set":{"updates/launch-count.txt":{"lines":["2 1.0.0"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=1 version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["1 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "count-version-other-case-reads-as-0",
+      "why": "5.6 \"Count\" (n = launch-count.txt's count for UV + 1, at most 3, rewritten as <n> <UV>; the first non-empty line's first field counts only when its second field equals UV byte for byte and the first is all decimal digits; its leading zeros are stripped and the rest compared as text: empty gives n = 1, 1 gives 2, anything else gives 3; a count that is not decimal, a line with one field or another version reads as 0); 5.3 \"`launch-count.txt`\". The second field must equal UV byte for byte: UV is 1.1.0-rc1 and the count line names 1.1.0-RC1, another version",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "plain",
+        "set": {
+          "{app:1.1.0}": null,
+          "{app:1.1.0-rc1}": {"stand":"app-other-name"},
+          "updates/unconfirmed.txt": {"lines":["1.1.0-rc1 271828182845"],"eol":"own"},
+          "updates/launch-count.txt": {"lines":["2 1.1.0-RC1"],"eol":"own"}
+        }
+      },
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=1 version=1.1.0-rc1"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0-rc1}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["1 1.1.0-rc1"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "count-one-field-reads-as-0",
+      "why": "5.6 \"Count\" (n = launch-count.txt's count for UV + 1, at most 3, rewritten as <n> <UV>; the first non-empty line's first field counts only when its second field equals UV byte for byte and the first is all decimal digits; its leading zeros are stripped and the rest compared as text: empty gives n = 1, 1 gives 2, anything else gives 3; a count that is not decimal, a line with one field or another version reads as 0); 5.3 \"`launch-count.txt`\". A line with one field reads as 0",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"unconfirmed","set":{"updates/launch-count.txt":{"lines":["2"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=1 version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["1 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "count-question-mark-reads-as-0",
+      "why": "5.6 \"Count\" (n = launch-count.txt's count for UV + 1, at most 3, rewritten as <n> <UV>; the first non-empty line's first field counts only when its second field equals UV byte for byte and the first is all decimal digits; its leading zeros are stripped and the rest compared as text: empty gives n = 1, 1 gives 2, anything else gives 3; a count that is not decimal, a line with one field or another version reads as 0); 5.3 \"`launch-count.txt`\". A count ?1 reads as 0 (the two-token test)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"unconfirmed","set":{"updates/launch-count.txt":{"lines":["?1 1.1.0"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=1 version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["1 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "count-question-mark-injection",
+      "why": "5.6 \"Count\" (n = launch-count.txt's count for UV + 1, at most 3, rewritten as <n> <UV>; the first non-empty line's first field counts only when its second field equals UV byte for byte and the first is all decimal digits; its leading zeros are stripped and the rest compared as text: empty gives n = 1, 1 gives 2, anything else gives 3; a count that is not decimal, a line with one field or another version reads as 0); 5.3 \"`launch-count.txt`\". A count that begins with ? and carries a double quote and a command between ampersands (the record's second ?-line) reads as 0 and no command runs",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"unconfirmed","set":{"updates/launch-count.txt":{"text":"?1\"&echo.>inj-lc.txt&\" 1.1.0\r\n"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=1 version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["1 1.1.0"],"eol":"own"},"inj-lc.txt":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "count-first-line-invalid-second-valid",
+      "why": "5.6 \"Count\" (n = launch-count.txt's count for UV + 1, at most 3, rewritten as <n> <UV>; the first non-empty line's first field counts only when its second field equals UV byte for byte and the first is all decimal digits; its leading zeros are stripped and the rest compared as text: empty gives n = 1, 1 gives 2, anything else gives 3; a count that is not decimal, a line with one field or another version reads as 0); 5.3 \"`launch-count.txt`\". Only the first non-empty line counts: a valid second line is never read",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"unconfirmed","set":{"updates/launch-count.txt":{"lines":["x 1.1.0","2 1.1.0"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=1 version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["1 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "count-leading-empty-line",
+      "why": "5.6 \"Count\" (n = launch-count.txt's count for UV + 1, at most 3, rewritten as <n> <UV>; the first non-empty line's first field counts only when its second field equals UV byte for byte and the first is all decimal digits; its leading zeros are stripped and the rest compared as text: empty gives n = 1, 1 gives 2, anything else gives 3; a count that is not decimal, a line with one field or another version reads as 0); 5.3 \"`launch-count.txt`\". An empty line before the count line is skipped With n = 3 and nothing in updates/previous/ the end is counter (iii)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"unconfirmed","set":{"updates/launch-count.txt":{"text":"\n2 1.1.0\n"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [
+          "",
+          "  HilbertRaum did not open properly after three tries, and no earlier",
+          "  version on this drive can be started instead.",
+          "  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",
+          "",
+          {"pause":"cmd"}
+        ],
+        "log": [
+          "r1-launcher {os} counter n=3 version=1.1.0",
+          "r1-launcher {os} counter-stop reason=nothing-to-restore version=1.1.0 code=UPD-LAUNCH-NOTHING-TO-RESTORE"
+        ],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["3 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "count-tabs-and-more-fields",
+      "why": "5.6 \"Count\" (n = launch-count.txt's count for UV + 1, at most 3, rewritten as <n> <UV>; the first non-empty line's first field counts only when its second field equals UV byte for byte and the first is all decimal digits; its leading zeros are stripped and the rest compared as text: empty gives n = 1, 1 gives 2, anything else gives 3; a count that is not decimal, a line with one field or another version reads as 0); 5.3 \"`launch-count.txt`\". TABs between the fields and more fields after them",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"unconfirmed","set":{"updates/launch-count.txt":{"text":"1\t1.1.0\tmore fields\n"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=2 version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["2 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "count-no-final-line-end",
+      "why": "5.6 \"Count\" (n = launch-count.txt's count for UV + 1, at most 3, rewritten as <n> <UV>; the first non-empty line's first field counts only when its second field equals UV byte for byte and the first is all decimal digits; its leading zeros are stripped and the rest compared as text: empty gives n = 1, 1 gives 2, anything else gives 3; a count that is not decimal, a line with one field or another version reads as 0); 5.3 \"`launch-count.txt`\". A last line without a line end counts",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"unconfirmed","set":{"updates/launch-count.txt":{"text":"1 1.1.0"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=2 version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["2 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "count-other-twins-line-ends",
+      "why": "5.6 \"Count\" (n = launch-count.txt's count for UV + 1, at most 3, rewritten as <n> <UV>; the first non-empty line's first field counts only when its second field equals UV byte for byte and the first is all decimal digits; its leading zeros are stripped and the rest compared as text: empty gives n = 1, 1 gives 2, anything else gives 3; a count that is not decimal, a line with one field or another version reads as 0); 5.3 \"`launch-count.txt`\". 5.6 (a launch-count.txt the .cmd wrote, <n> <UV> CR LF, must count on a Mac; a condition of F-7's freeze). The file as the other twin wrote it",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"unconfirmed","set":{"updates/launch-count.txt":{"lines":["1 1.1.0"],"eol":"other"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=2 version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["2 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "count-not-written",
+      "why": "5.6 \"Count\" (a failed write means no count, read with || on the writing line; log counter-skip reason=not-written version=<UV> and no count); 5.6 the start files' update.log events (counter-skip). The count stood at 2: neither a third count nor a message",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"count2"},
+      "event": {
+        "run": "start",
+        "faults": [
+          {
+            "op": "write",
+            "path": "updates/launch-count.txt",
+            "note": "the file is there and cannot be opened for writing (cmd: held without write sharing; bash: no write permission on the file)"
+          }
+        ]
+      },
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter-skip reason=not-written version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"unchanged":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "count-in-flight-windows",
+      "why": "5.6 \"In flight, Windows\" (the root artifact is held: an instance of this drive's app is running or starting: no count, counter-skip reason=in-flight version=<UV>, go on; the probe can never create or change the file); 5.6 the start files' update.log events",
+      "twins": ["cmd"],
+      "before": {"base":"count2"},
+      "event": {"run":"start","held":[{"path":"{app:1.1.0}","share":"read","until":"end"}]},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter-skip reason=in-flight version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": 0,
+        "after": {"paths":{"updates/launch-count.txt":{"unchanged":true},"{app:1.1.0}":{"unchanged":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "count-in-flight-read-only-attribute",
+      "why": "11.3 (a root exe with the read-only attribute makes the in-flight probe read in flight at every start, so the counter never counts; the start file logs counter-skip reason=in-flight); 5.6 \"In flight, Windows\" (a read-only drive reads in flight: the intended, safe side)",
+      "twins": ["cmd"],
+      "before": {"base":"count2"},
+      "event": {"run":"start","attributes":[{"path":"{app:1.1.0}","readOnly":true}]},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter-skip reason=in-flight version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": 0,
+        "after": {"paths":{"updates/launch-count.txt":{"unchanged":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "count-running-app-bash-has-no-probe",
+      "why": "5.6 \"In flight, macOS and Linux\" (no probe in release 1, CC-20); 11.3 (on macOS and Linux a start in flight can be counted). The twin difference: where the .cmd skips the count while an instance runs, the bash files count",
+      "twins": ["sh","command"],
+      "before": {"base":"unconfirmed","set":{"updates/launch-count.txt":{"lines":["1 1.1.0"],"eol":"own"}}},
+      "event": {"run":"start","running":[{"path":"{app:1.1.0}","note":"a process of the harness holds the root artifact open, as a running instance would"}]},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=2 version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["2 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "ctr-i-confirmed-on-this-system",
+      "why": "5.6 \"At `n` = 3 (i)\" (any updates/confirmed/<UV>_* exists: message UPD-LAUNCH-CANT-START, log counter-stop reason=confirmed version=<UV> code=UPD-LAUNCH-CANT-START, on to rule 2; T7.11, CE-F5); 5.6 \"Pause\" (cmd: pause after the message, then the start, inside step (5)'s block; the bash files never wait); 5.6 \"The lines release 1's start files print\"; 5.2 the confirmed/<v>_<os> row. A confirmation of this system",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"count2","set":{"updates/confirmed/1.1.0_{os}":{"empty":true}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [
+          "",
+          "  This version of HilbertRaum did not open properly after three tries,",
+          "  but it has opened before. Use the computer where it opened.",
+          "  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",
+          "",
+          {"pause":"cmd"}
+        ],
+        "log": ["r1-launcher {os} counter n=3 version=1.1.0","r1-launcher {os} counter-stop reason=confirmed version=1.1.0 code=UPD-LAUNCH-CANT-START"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["3 1.1.0"],"eol":"own"},"updates/unconfirmed.txt":{"unchanged":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "ctr-i-confirmed-on-another-system",
+      "why": "5.6 \"At `n` = 3 (i)\" (any updates/confirmed/<UV>_* exists: message UPD-LAUNCH-CANT-START, log counter-stop reason=confirmed version=<UV> code=UPD-LAUNCH-CANT-START, on to rule 2; T7.11, CE-F5); 5.6 \"Pause\" (cmd: pause after the message, then the start, inside step (5)'s block; the bash files never wait); 5.6 \"The lines release 1's start files print\"; 5.2 the confirmed/<v>_<os> row. A confirmation of another system (CE-F5: confirmed/<UV>_win32 seen on Linux or macOS, and the reverse)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"count2","set":{"updates/confirmed/1.1.0_{other.os}":{"empty":true}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [
+          "",
+          "  This version of HilbertRaum did not open properly after three tries,",
+          "  but it has opened before. Use the computer where it opened.",
+          "  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",
+          "",
+          {"pause":"cmd"}
+        ],
+        "log": ["r1-launcher {os} counter n=3 version=1.1.0","r1-launcher {os} counter-stop reason=confirmed version=1.1.0 code=UPD-LAUNCH-CANT-START"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["3 1.1.0"],"eol":"own"},"updates/unconfirmed.txt":{"unchanged":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "ctr-i-confirmed-on-a-later-system",
+      "why": "5.6 \"At `n` = 3 (i)\" (any updates/confirmed/<UV>_* exists: message UPD-LAUNCH-CANT-START, log counter-stop reason=confirmed version=<UV> code=UPD-LAUNCH-CANT-START, on to rule 2; T7.11, CE-F5); 5.6 \"Pause\" (cmd: pause after the message, then the start, inside step (5)'s block; the bash files never wait); 5.6 \"The lines release 1's start files print\"; 5.2 the confirmed/<v>_<os> row. A confirmation of a system release 1 does not know (<os> matches [a-z0-9]{1,16}; the glob <UV>_* sees it)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"count2","set":{"updates/confirmed/1.1.0_freebsd14":{"empty":true}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [
+          "",
+          "  This version of HilbertRaum did not open properly after three tries,",
+          "  but it has opened before. Use the computer where it opened.",
+          "  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",
+          "",
+          {"pause":"cmd"}
+        ],
+        "log": ["r1-launcher {os} counter n=3 version=1.1.0","r1-launcher {os} counter-stop reason=confirmed version=1.1.0 code=UPD-LAUNCH-CANT-START"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["3 1.1.0"],"eol":"own"},"updates/unconfirmed.txt":{"unchanged":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "ctr-i-wins-over-the-fallback",
+      "why": "5.6 \"At `n` = 3 (i)\" (any updates/confirmed/<UV>_* exists: message UPD-LAUNCH-CANT-START, log counter-stop reason=confirmed version=<UV> code=UPD-LAUNCH-CANT-START, on to rule 2; T7.11, CE-F5); 5.6 \"Pause\" (cmd: pause after the message, then the start, inside step (5)'s block; the bash files never wait); 5.6 \"The lines release 1's start files print\"; 5.2 the confirmed/<v>_<os> row. 5.6 \"At `n` = 3 (ii)\" (else: the fallback only when no confirmation exists). updates/previous/ holds one other app: it stays there, nothing moves, no fallback line",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"count2","set":{"updates/confirmed/1.1.0_{os}":{"empty":true},"updates/previous/{app:1.0.0}":{"stand":"app-1.0.0"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [
+          "",
+          "  This version of HilbertRaum did not open properly after three tries,",
+          "  but it has opened before. Use the computer where it opened.",
+          "  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",
+          "",
+          {"pause":"cmd"}
+        ],
+        "log": ["r1-launcher {os} counter n=3 version=1.1.0","r1-launcher {os} counter-stop reason=confirmed version=1.1.0 code=UPD-LAUNCH-CANT-START"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {
+          "paths": {
+            "updates/launch-count.txt": {"lines":["3 1.1.0"],"eol":"own"},
+            "updates/unconfirmed.txt": {"unchanged":true},
+            "updates/previous/{app:1.0.0}": {"is":"app-1.0.0"},
+            "{app:1.1.0}": {"is":"app-1.1.0"},
+            "updates/last-result.txt": {"absent":true}
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ctr-prerelease-confirmation-is-not-uv",
+      "why": "5.2 the confirmed/<v>_<os> row (the separator _ is in no SemVer string, so the glob confirmed/<v>_* never matches a pre-release of <v>; L1-4, L2-12); 5.6 \"At `n` = 3 (i)\", \"At `n` = 3 (iii)\". UV is 1.1.0 and only 1.1.0-rc.1 was confirmed: not (i); with nothing in previous/ the end is (iii)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"count2","set":{"updates/confirmed/1.1.0-rc.1_{os}":{"empty":true}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [
+          "",
+          "  HilbertRaum did not open properly after three tries, and no earlier",
+          "  version on this drive can be started instead.",
+          "  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",
+          "",
+          {"pause":"cmd"}
+        ],
+        "log": [
+          "r1-launcher {os} counter n=3 version=1.1.0",
+          "r1-launcher {os} counter-stop reason=nothing-to-restore version=1.1.0 code=UPD-LAUNCH-NOTHING-TO-RESTORE"
+        ],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["3 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "ctr-ii-fallback",
+      "why": "5.6 \"At `n` = 3 (ii)\" (updates/previous/ holds exactly one artifact of this system, it does not carry UV, and previous/ holds no entry at the root artifact's own name: the counter fallback: (1) append fallback <UV> <token> to last-result.txt after an empty line; (2) move the root artifact into previous/; (3) move the other one from previous/ to the root; (4) only after (3) was seen done: delete unconfirmed.txt and launch-count.txt; log counter-fallback version=<UV>; prints nothing; on to rule 2); 5.8 fallback (R1's counter fallback); 5.1 (the token %RANDOM%%RANDOM%%RANDOM%, drawn once). The third start of an unconfirmed 1.1.0 with 1.0.0 in previous/",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"count2","set":{"updates/previous/{app:1.0.0}":{"stand":"app-1.0.0"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=3 version=1.1.0","r1-launcher {os} counter-fallback version=1.1.0"],
+        "lastResult": ["fallback 1.1.0 <token>"],
+        "started": {"app":"{app:1.0.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {
+          "paths": {
+            "{app:1.1.0}": {"absent":true},
+            "{app:1.0.0}": {"is":"app-1.0.0"},
+            "updates/previous/{app:1.1.0}": {"is":"app-1.1.0"},
+            "updates/previous/{app:1.0.0}": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/launch-count.txt": {"absent":true}
+          },
+          "only": {"updates/previous":["{app:1.1.0}"]},
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ctr-ii-fallback-existing-last-result",
+      "why": "5.6 \"At `n` = 3 (ii)\" (updates/previous/ holds exactly one artifact of this system, it does not carry UV, and previous/ holds no entry at the root artifact's own name: the counter fallback: (1) append fallback <UV> <token> to last-result.txt after an empty line; (2) move the root artifact into previous/; (3) move the other one from previous/ to the root; (4) only after (3) was seen done: delete unconfirmed.txt and launch-count.txt; log counter-fallback version=<UV>; prints nothing; on to rule 2); 5.8 fallback (R1's counter fallback); 5.1 (the token %RANDOM%%RANDOM%%RANDOM%, drawn once). 5.3 \"`last-result.txt`\" (append-only; writers append one line per event, after an empty line). The file already holds lines, one of them torn (no line end): the fallback line still stands on a line of its own",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "count2",
+        "set": {"updates/previous/{app:1.0.0}":{"stand":"app-1.0.0"},"updates/last-result.txt":{"text":"\napplied 1.1.0 314159265358\n\ntimeout 1.1.0 16180"}}
+      },
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=3 version=1.1.0","r1-launcher {os} counter-fallback version=1.1.0"],
+        "lastResult": ["fallback 1.1.0 <token>"],
+        "started": {"app":"{app:1.0.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {
+          "paths": {
+            "{app:1.1.0}": {"absent":true},
+            "{app:1.0.0}": {"is":"app-1.0.0"},
+            "updates/previous/{app:1.1.0}": {"is":"app-1.1.0"},
+            "updates/previous/{app:1.0.0}": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/launch-count.txt": {"absent":true}
+          },
+          "only": {"updates/previous":["{app:1.1.0}"]},
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ctr-ii-fallback-version-not-semver",
+      "why": "5.6 \"At `n` = 3 (ii)\" (updates/previous/ holds exactly one artifact of this system, it does not carry UV, and previous/ holds no entry at the root artifact's own name: the counter fallback: (1) append fallback <UV> <token> to last-result.txt after an empty line; (2) move the root artifact into previous/; (3) move the other one from previous/ to the root; (4) only after (3) was seen done: delete unconfirmed.txt and launch-count.txt; log counter-fallback version=<UV>; prints nothing; on to rule 2); 5.8 fallback (R1's counter fallback); 5.1 (the token %RANDOM%%RANDOM%%RANDOM%, drawn once). 5.3 \"`last-result.txt`\" (a line with a non-SemVer version is ignored by every reader); 5.3 (the start files' UV test stays the character test: it only compares). UV 2026.11 passes the character test and is no SemVer: the fallback runs and its line is appended, and no last-result.txt reader counts that line",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "plain",
+        "set": {
+          "{app:1.1.0}": null,
+          "{app:2026.11}": {"stand":"app-other-name"},
+          "updates/unconfirmed.txt": {"lines":["2026.11 271828182845"],"eol":"own"},
+          "updates/launch-count.txt": {"lines":["2 2026.11"],"eol":"own"},
+          "updates/previous/{app:1.0.0}": {"stand":"app-1.0.0"}
+        }
+      },
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=3 version=2026.11","r1-launcher {os} counter-fallback version=2026.11"],
+        "lastResult": [
+          {
+            "line": "fallback 2026.11 <token>",
+            "readerValid": false,
+            "whyNot": "2026.11 is no SemVer 2.0.0 version: record 5.3, a line with a non-SemVer version is ignored"
+          }
+        ],
+        "started": {"app":"{app:1.0.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {
+          "paths": {
+            "{app:2026.11}": {"absent":true},
+            "{app:1.0.0}": {"is":"app-1.0.0"},
+            "updates/previous/{app:2026.11}": {"is":"app-other-name"},
+            "updates/previous/{app:1.0.0}": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/launch-count.txt": {"absent":true}
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ctr-ii-result-line-not-written",
+      "why": "5.6 \"At `n` = 3 (ii)\" (updates/previous/ holds exactly one artifact of this system, it does not carry UV, and previous/ holds no entry at the root artifact's own name: the counter fallback: (1) append fallback <UV> <token> to last-result.txt after an empty line; (2) move the root artifact into previous/; (3) move the other one from previous/ to the root; (4) only after (3) was seen done: delete unconfirmed.txt and launch-count.txt; log counter-fallback version=<UV>; prints nothing; on to rule 2); 5.8 fallback (R1's counter fallback); 5.1 (the token %RANDOM%%RANDOM%%RANDOM%, drawn once). (1): a failure, read with || on the appending line, ends here, nothing moved, logged counter-stop reason=not-written version=<UV>",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"count2","set":{"updates/previous/{app:1.0.0}":{"stand":"app-1.0.0"},"updates/last-result.txt":{"text":"\napplied 1.1.0 314159265358\n"}}},
+      "event": {
+        "run": "start",
+        "faults": [
+          {
+            "op": "append",
+            "path": "updates/last-result.txt",
+            "note": "the file is there (the apply's applied line) and cannot be opened for writing (cmd: held without write sharing; bash: no write permission on the file)"
+          }
+        ]
+      },
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=3 version=1.1.0","r1-launcher {os} counter-stop reason=not-written version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {
+          "paths": {
+            "{app:1.1.0}": {"is":"app-1.1.0"},
+            "updates/previous/{app:1.0.0}": {"is":"app-1.0.0"},
+            "updates/unconfirmed.txt": {"unchanged":true},
+            "updates/launch-count.txt": {"lines":["3 1.1.0"],"eol":"own"},
+            "updates/last-result.txt": {"unchanged":true}
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ctr-ii-first-move-fails",
+      "why": "5.6 \"At `n` = 3 (ii)\" (updates/previous/ holds exactly one artifact of this system, it does not carry UV, and previous/ holds no entry at the root artifact's own name: the counter fallback: (1) append fallback <UV> <token> to last-result.txt after an empty line; (2) move the root artifact into previous/; (3) move the other one from previous/ to the root; (4) only after (3) was seen done: delete unconfirmed.txt and launch-count.txt; log counter-fallback version=<UV>; prints nothing; on to rule 2); 5.8 fallback (R1's counter fallback); 5.1 (the token %RANDOM%%RANDOM%%RANDOM%, drawn once). (2): judged by if exist on source and target: when the root artifact stays at the root or does not arrive, the fallback ends there (no (3), no (4); logged counter-stop reason=move-failed version=<UV>; the fallback line already appended stays, the app UV starts, and the next start counts again; T7.0 V-6)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"count2","set":{"updates/previous/{app:1.0.0}":{"stand":"app-1.0.0"}}},
+      "event": {
+        "run": "start",
+        "cmd": {"held":[{"path":"{app:1.1.0}","share":"read+write","until":"end"}]},
+        "bash": {
+          "faults": [
+            {
+              "op": "move",
+              "from": "{app:1.1.0}",
+              "to": "updates/previous/",
+              "note": "a stub of mv first on PATH fails for this source and hands every other call on (the cmd twin has the hold beside it)"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=3 version=1.1.0","r1-launcher {os} counter-stop reason=move-failed version=1.1.0"],
+        "lastResult": ["fallback 1.1.0 <token>"],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {
+          "paths": {
+            "{app:1.1.0}": {"is":"app-1.1.0"},
+            "updates/previous/{app:1.0.0}": {"is":"app-1.0.0"},
+            "updates/previous/{app:1.1.0}": {"absent":true},
+            "updates/unconfirmed.txt": {"unchanged":true},
+            "updates/launch-count.txt": {"lines":["3 1.1.0"],"eol":"own"}
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ctr-ii-move-back-fails",
+      "why": "5.6 \"At `n` = 3 (ii)\" (updates/previous/ holds exactly one artifact of this system, it does not carry UV, and previous/ holds no entry at the root artifact's own name: the counter fallback: (1) append fallback <UV> <token> to last-result.txt after an empty line; (2) move the root artifact into previous/; (3) move the other one from previous/ to the root; (4) only after (3) was seen done: delete unconfirmed.txt and launch-count.txt; log counter-fallback version=<UV>; prints nothing; on to rule 2); 5.8 fallback (R1's counter fallback); 5.1 (the token %RANDOM%%RANDOM%%RANDOM%, drawn once). (3): when the other one did not move, the fallback ends there (logged counter-stop reason=move-failed version=<UV>), unconfirmed.txt and launch-count.txt stay, and rule 2 finishes the move in this start or a later one by pick=other (the root then holds no artifact of this system); 5.6 \"Rule 2\" (if the move fails the start file starts it where it lies in updates/previous/, with the two variables set as for a root start). Step 1: the previous app cannot be moved during the whole start, so rule 2 starts it in place. Step 2, the next start, nothing held: the counter does not act (the root holds no artifact), rule 2 moves it by pick=other, and unconfirmed.txt still names UV",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"count2","set":{"updates/previous/{app:1.0.0}":{"stand":"app-1.0.0"}}},
+      "steps": [
+        {
+          "event": {
+            "run": "start",
+            "cmd": {"held":[{"path":"updates/previous/{app:1.0.0}","share":"read+write","until":"end"}]},
+            "bash": {
+              "faults": [
+                {
+                  "op": "move",
+                  "from": "updates/previous/{app:1.0.0}",
+                  "to": "",
+                  "note": "a stub of mv first on PATH fails for this source and hands every other call on (the cmd twin has the hold beside it)"
+                }
+              ]
+            }
+          },
+          "expect": {
+            "printed": [],
+            "log": [
+              "r1-launcher {os} counter n=3 version=1.1.0",
+              "r1-launcher {os} counter-stop reason=move-failed version=1.1.0",
+              "r1-launcher {os} launcher-restore-in-place pick=other"
+            ],
+            "lastResult": ["fallback 1.1.0 <token>"],
+            "started": {"app":"updates/previous/{app:1.0.0}","inPlace":true,"env":"root"},
+            "exit": {"byTwin":{"cmd":0}},
+            "after": {
+              "paths": {
+                "{app:1.1.0}": {"absent":true},
+                "{app:1.0.0}": {"absent":true},
+                "updates/previous/{app:1.1.0}": {"is":"app-1.1.0"},
+                "updates/previous/{app:1.0.0}": {"is":"app-1.0.0"},
+                "updates/unconfirmed.txt": {"unchanged":true},
+                "updates/launch-count.txt": {"lines":["3 1.1.0"],"eol":"own"}
+              },
+              "rest": "unchanged"
+            }
+          }
+        },
+        {
+          "event": {"run":"start"},
+          "expect": {
+            "printed": [],
+            "log": ["r1-launcher {os} launcher-restore pick=other"],
+            "lastResult": [],
+            "started": {"app":"{app:1.0.0}","env":"root"},
+            "exit": {"byTwin":{"cmd":0}},
+            "after": {
+              "paths": {
+                "{app:1.0.0}": {"is":"app-1.0.0"},
+                "updates/previous/{app:1.0.0}": {"absent":true},
+                "updates/previous/{app:1.1.0}": {"is":"app-1.1.0"},
+                "updates/unconfirmed.txt": {"unchanged":true},
+                "updates/launch-count.txt": {"unchanged":true}
+              },
+              "rest": "unchanged"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "ctr-ii-win32-previous-folded-name",
+      "why": "5.6 \"At `n` = 3 (ii)\" (updates/previous/ holds exactly one artifact of this system, it does not carry UV, and previous/ holds no entry at the root artifact's own name: the counter fallback: (1) append fallback <UV> <token> to last-result.txt after an empty line; (2) move the root artifact into previous/; (3) move the other one from previous/ to the root; (4) only after (3) was seen done: delete unconfirmed.txt and launch-count.txt; log counter-fallback version=<UV>; prints nothing; on to rule 2); 5.8 fallback (R1's counter fallback); 5.1 (the token %RANDOM%%RANDOM%%RANDOM%, drawn once). 4.4 (CF-33: a folded fixed part counts). updates/previous/ holds hilbertraum-1.0.0-PORTABLE.EXE: it is this system's one artifact there, it does not carry UV, and it moves to the root under its own name",
+      "twins": ["cmd"],
+      "before": {"base":"count2","set":{"updates/previous/hilbertraum-1.0.0-PORTABLE.EXE":{"stand":"app-1.0.0"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=3 version=1.1.0","r1-launcher {os} counter-fallback version=1.1.0"],
+        "lastResult": ["fallback 1.1.0 <token>"],
+        "started": {"app":"hilbertraum-1.0.0-PORTABLE.EXE","env":"root"},
+        "exit": 0,
+        "after": {
+          "paths": {
+            "{app:1.1.0}": {"absent":true},
+            "hilbertraum-1.0.0-PORTABLE.EXE": {"is":"app-1.0.0"},
+            "updates/previous/{app:1.1.0}": {"is":"app-1.1.0"},
+            "updates/previous/hilbertraum-1.0.0-PORTABLE.EXE": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/launch-count.txt": {"absent":true}
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ctr-ii-command-previous-app-folder",
+      "why": "5.6 \"At `n` = 3 (ii)\" (updates/previous/ holds exactly one artifact of this system, it does not carry UV, and previous/ holds no entry at the root artifact's own name: the counter fallback: (1) append fallback <UV> <token> to last-result.txt after an empty line; (2) move the root artifact into previous/; (3) move the other one from previous/ to the root; (4) only after (3) was seen done: delete unconfirmed.txt and launch-count.txt; log counter-fallback version=<UV>; prints nothing; on to rule 2); 5.8 fallback (R1's counter fallback); 5.1 (the token %RANDOM%%RANDOM%%RANDOM%, drawn once). 5.6 \"The counter, `Start HilbertRaum.command`\" (the zip is what moves, and the test after its move names the zip; the other one may be a *.app folder, which mv -f moves whole)",
+      "twins": ["command"],
+      "before": {"base":"count2","set":{"updates/previous/HilbertRaum.app":{"stand":"app-folder"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=3 version=1.1.0","r1-launcher {os} counter-fallback version=1.1.0"],
+        "lastResult": ["fallback 1.1.0 <token>"],
+        "started": {"app":"HilbertRaum.app","env":"root"},
+        "after": {
+          "paths": {
+            "{app:1.1.0}": {"absent":true},
+            "HilbertRaum.app": {"is":"app-folder"},
+            "updates/previous/{app:1.1.0}": {"is":"app-1.1.0"},
+            "updates/previous/HilbertRaum.app": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/launch-count.txt": {"absent":true}
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ctr-ii-case-variant-previous-on-a-case-exact-drive",
+      "why": "5.6 \"At `n` = 3 (ii)\" (updates/previous/ holds exactly one artifact of this system, it does not carry UV, and previous/ holds no entry at the root artifact's own name: the counter fallback: (1) append fallback <UV> <token> to last-result.txt after an empty line; (2) move the root artifact into previous/; (3) move the other one from previous/ to the root; (4) only after (3) was seen done: delete unconfirmed.txt and launch-count.txt; log counter-fallback version=<UV>; prints nothing; on to rule 2); 5.8 fallback (R1's counter fallback); 5.1 (the token %RANDOM%%RANDOM%%RANDOM%, drawn once). (the test for an entry at the root artifact's own name answers by the file system's own case rule). On a file system that does not fold case the two names are two files: the fallback runs. The same drive state on a folding file system is ctr-iii-case-variant-previous",
+      "twins": ["sh"],
+      "needs": ["fs-case-exact"],
+      "before": {
+        "base": "plain",
+        "set": {
+          "{app:1.1.0}": null,
+          "{app:1.0.0-rc1}": {"stand":"app-root-variant"},
+          "updates/unconfirmed.txt": {"lines":["1.0.0-rc1 271828182845"],"eol":"own"},
+          "updates/launch-count.txt": {"lines":["2 1.0.0-rc1"],"eol":"own"},
+          "updates/previous/{app:1.0.0-RC1}": {"stand":"app-previous-variant"}
+        }
+      },
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=3 version=1.0.0-rc1","r1-launcher {os} counter-fallback version=1.0.0-rc1"],
+        "lastResult": ["fallback 1.0.0-rc1 <token>"],
+        "started": {"app":"{app:1.0.0-RC1}","env":"root"},
+        "after": {
+          "paths": {
+            "{app:1.0.0-rc1}": {"absent":true},
+            "{app:1.0.0-RC1}": {"is":"app-previous-variant"},
+            "updates/previous/{app:1.0.0-rc1}": {"is":"app-root-variant"},
+            "updates/previous/{app:1.0.0-RC1}": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true},
+            "updates/launch-count.txt": {"absent":true}
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ctr-iii-previous-empty",
+      "why": "5.6 \"At `n` = 3 (iii)\" (else: message UPD-LAUNCH-NOTHING-TO-RESTORE, log counter-stop reason=nothing-to-restore version=<UV> code=UPD-LAUNCH-NOTHING-TO-RESTORE, on to rule 2); 5.6 \"At `n` = 3 (ii)\" (its three conditions); 5.6 \"Pause\"; 5.6 \"The lines release 1's start files print\". updates/previous/ exists and holds no artifact of this system",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"count2","set":{"updates/previous":{"dir":true}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [
+          "",
+          "  HilbertRaum did not open properly after three tries, and no earlier",
+          "  version on this drive can be started instead.",
+          "  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",
+          "",
+          {"pause":"cmd"}
+        ],
+        "log": [
+          "r1-launcher {os} counter n=3 version=1.1.0",
+          "r1-launcher {os} counter-stop reason=nothing-to-restore version=1.1.0 code=UPD-LAUNCH-NOTHING-TO-RESTORE"
+        ],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["3 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "ctr-iii-previous-holds-other-systems-only",
+      "why": "5.6 \"At `n` = 3 (iii)\" (else: message UPD-LAUNCH-NOTHING-TO-RESTORE, log counter-stop reason=nothing-to-restore version=<UV> code=UPD-LAUNCH-NOTHING-TO-RESTORE, on to rule 2); 5.6 \"At `n` = 3 (ii)\" (its three conditions); 5.6 \"Pause\"; 5.6 \"The lines release 1's start files print\". updates/previous/ holds an artifact of another system and none of this one",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"count2","set":{"updates/previous/{other.app:1.0.0}":{"stand":"not-an-artifact"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [
+          "",
+          "  HilbertRaum did not open properly after three tries, and no earlier",
+          "  version on this drive can be started instead.",
+          "  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",
+          "",
+          {"pause":"cmd"}
+        ],
+        "log": [
+          "r1-launcher {os} counter n=3 version=1.1.0",
+          "r1-launcher {os} counter-stop reason=nothing-to-restore version=1.1.0 code=UPD-LAUNCH-NOTHING-TO-RESTORE"
+        ],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["3 1.1.0"],"eol":"own"},"updates/previous/{other.app:1.0.0}":{"unchanged":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "ctr-iii-two-in-previous",
+      "why": "5.6 \"At `n` = 3 (iii)\" (else: message UPD-LAUNCH-NOTHING-TO-RESTORE, log counter-stop reason=nothing-to-restore version=<UV> code=UPD-LAUNCH-NOTHING-TO-RESTORE, on to rule 2); 5.6 \"At `n` = 3 (ii)\" (its three conditions); 5.6 \"Pause\"; 5.6 \"The lines release 1's start files print\". updates/previous/ holds two artifacts of this system: not exactly one, so nothing moves",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"count2","set":{"updates/previous/{app:1.0.0}":{"stand":"app-1.0.0"},"updates/previous/{app:0.9.0}":{"stand":"app-0.9.0"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [
+          "",
+          "  HilbertRaum did not open properly after three tries, and no earlier",
+          "  version on this drive can be started instead.",
+          "  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",
+          "",
+          {"pause":"cmd"}
+        ],
+        "log": [
+          "r1-launcher {os} counter n=3 version=1.1.0",
+          "r1-launcher {os} counter-stop reason=nothing-to-restore version=1.1.0 code=UPD-LAUNCH-NOTHING-TO-RESTORE"
+        ],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {
+          "paths": {
+            "updates/launch-count.txt": {"lines":["3 1.1.0"],"eol":"own"},
+            "updates/previous/{app:1.0.0}": {"is":"app-1.0.0"},
+            "updates/previous/{app:0.9.0}": {"is":"app-0.9.0"},
+            "updates/last-result.txt": {"absent":true}
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ctr-iii-previous-carries-uv",
+      "why": "5.6 \"At `n` = 3 (iii)\" (else: message UPD-LAUNCH-NOTHING-TO-RESTORE, log counter-stop reason=nothing-to-restore version=<UV> code=UPD-LAUNCH-NOTHING-TO-RESTORE, on to rule 2); 5.6 \"At `n` = 3 (ii)\" (its three conditions); 5.6 \"Pause\"; 5.6 \"The lines release 1's start files print\". The one artifact in updates/previous/ carries UV itself (a stale copy): nothing moves",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"count2","set":{"updates/previous/{app:1.1.0}":{"stand":"app-other-name"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [
+          "",
+          "  HilbertRaum did not open properly after three tries, and no earlier",
+          "  version on this drive can be started instead.",
+          "  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",
+          "",
+          {"pause":"cmd"}
+        ],
+        "log": [
+          "r1-launcher {os} counter n=3 version=1.1.0",
+          "r1-launcher {os} counter-stop reason=nothing-to-restore version=1.1.0 code=UPD-LAUNCH-NOTHING-TO-RESTORE"
+        ],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {
+          "paths": {
+            "updates/launch-count.txt": {"lines":["3 1.1.0"],"eol":"own"},
+            "updates/previous/{app:1.1.0}": {"is":"app-other-name"},
+            "{app:1.1.0}": {"is":"app-1.1.0"},
+            "updates/last-result.txt": {"absent":true}
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ctr-iii-command-app-folder-and-zip-in-previous",
+      "why": "5.6 \"At `n` = 3 (iii)\" (else: message UPD-LAUNCH-NOTHING-TO-RESTORE, log counter-stop reason=nothing-to-restore version=<UV> code=UPD-LAUNCH-NOTHING-TO-RESTORE, on to rule 2); 5.6 \"At `n` = 3 (ii)\" (its three conditions); 5.6 \"Pause\"; 5.6 \"The lines release 1's start files print\". 5.6 \"The counter, `Start HilbertRaum.command`\" (its count of previous/: *.app folders, then zips). A *.app folder and a zip in previous/ are two: nothing moves",
+      "twins": ["command"],
+      "before": {"base":"count2","set":{"updates/previous/HilbertRaum.app":{"stand":"app-folder"},"updates/previous/{app:1.0.0}":{"stand":"app-1.0.0"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [
+          "",
+          "  HilbertRaum did not open properly after three tries, and no earlier",
+          "  version on this drive can be started instead.",
+          "  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",
+          "",
+          {"pause":"cmd"}
+        ],
+        "log": [
+          "r1-launcher {os} counter n=3 version=1.1.0",
+          "r1-launcher {os} counter-stop reason=nothing-to-restore version=1.1.0 code=UPD-LAUNCH-NOTHING-TO-RESTORE"
+        ],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "after": {
+          "paths": {
+            "updates/launch-count.txt": {"lines":["3 1.1.0"],"eol":"own"},
+            "updates/previous/HilbertRaum.app": {"is":"app-folder"},
+            "updates/previous/{app:1.0.0}": {"is":"app-1.0.0"},
+            "updates/last-result.txt": {"absent":true}
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ctr-iii-case-variant-previous",
+      "why": "5.6 \"At `n` = 3 (iii)\" (else: message UPD-LAUNCH-NOTHING-TO-RESTORE, log counter-stop reason=nothing-to-restore version=<UV> code=UPD-LAUNCH-NOTHING-TO-RESTORE, on to rule 2); 5.6 \"At `n` = 3 (ii)\" (its three conditions); 5.6 \"Pause\"; 5.6 \"The lines release 1's start files print\". (ii)'s third condition (T7.0 fix round 1, lens 2 m-1: a previous version whose name differs from the root's only in letter case would be overwritten by move (2)). The root's app carries 1.0.0-rc1 and the one in previous/ carries 1.0.0-RC1, on a file system that folds case: (iii), and the previous file keeps its bytes",
+      "twins": ["cmd","sh","command"],
+      "needs": ["fs-folds-case"],
+      "before": {
+        "base": "plain",
+        "set": {
+          "{app:1.1.0}": null,
+          "{app:1.0.0-rc1}": {"stand":"app-root-variant"},
+          "updates/unconfirmed.txt": {"lines":["1.0.0-rc1 271828182845"],"eol":"own"},
+          "updates/launch-count.txt": {"lines":["2 1.0.0-rc1"],"eol":"own"},
+          "updates/previous/{app:1.0.0-RC1}": {"stand":"app-previous-variant"}
+        }
+      },
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [
+          "",
+          "  HilbertRaum did not open properly after three tries, and no earlier",
+          "  version on this drive can be started instead.",
+          "  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",
+          "",
+          {"pause":"cmd"}
+        ],
+        "log": [
+          "r1-launcher {os} counter n=3 version=1.0.0-rc1",
+          "r1-launcher {os} counter-stop reason=nothing-to-restore version=1.0.0-rc1 code=UPD-LAUNCH-NOTHING-TO-RESTORE"
+        ],
+        "lastResult": [],
+        "started": {"app":"{app:1.0.0-rc1}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {
+          "paths": {
+            "{app:1.0.0-rc1}": {"is":"app-root-variant"},
+            "updates/previous/{app:1.0.0-RC1}": {"is":"app-previous-variant"},
+            "updates/launch-count.txt": {"lines":["3 1.0.0-rc1"],"eol":"own"},
+            "updates/unconfirmed.txt": {"unchanged":true},
+            "updates/last-result.txt": {"absent":true}
+          },
+          "only": {"updates/previous":["{app:1.0.0-RC1}"]},
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ctr-iii-win32-previous-folded-name-carries-uv",
+      "why": "5.6 \"At `n` = 3 (iii)\" (else: message UPD-LAUNCH-NOTHING-TO-RESTORE, log counter-stop reason=nothing-to-restore version=<UV> code=UPD-LAUNCH-NOTHING-TO-RESTORE, on to rule 2); 5.6 \"At `n` = 3 (ii)\" (its three conditions); 5.6 \"Pause\"; 5.6 \"The lines release 1's start files print\". 4.4 (CF-33). updates/previous/ holds hilbertraum-1.1.0-PORTABLE.EXE: after the fold it carries UV, so it is no version to restore",
+      "twins": ["cmd"],
+      "before": {"base":"count2","set":{"updates/previous/hilbertraum-1.1.0-PORTABLE.EXE":{"stand":"app-other-name"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [
+          "",
+          "  HilbertRaum did not open properly after three tries, and no earlier",
+          "  version on this drive can be started instead.",
+          "  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",
+          "",
+          {"pause":"cmd"}
+        ],
+        "log": [
+          "r1-launcher {os} counter n=3 version=1.1.0",
+          "r1-launcher {os} counter-stop reason=nothing-to-restore version=1.1.0 code=UPD-LAUNCH-NOTHING-TO-RESTORE"
+        ],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {
+          "paths": {
+            "updates/launch-count.txt": {"lines":["3 1.1.0"],"eol":"own"},
+            "updates/previous/hilbertraum-1.1.0-PORTABLE.EXE": {"is":"app-other-name"},
+            "updates/last-result.txt": {"absent":true}
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ctr-iii-bash-previous-other-case-is-no-artifact",
+      "why": "5.6 \"At `n` = 3 (iii)\" (else: message UPD-LAUNCH-NOTHING-TO-RESTORE, log counter-stop reason=nothing-to-restore version=<UV> code=UPD-LAUNCH-NOTHING-TO-RESTORE, on to rule 2); 5.6 \"At `n` = 3 (ii)\" (its three conditions); 5.6 \"Pause\"; 5.6 \"The lines release 1's start files print\". 4.4 (the macOS and Linux start files are bash globs, which match case-exactly). updates/previous/ holds this system's artifact name in lower case: no artifact, so nothing to restore",
+      "twins": ["sh","command"],
+      "before": {"base":"count2","set":{"updates/previous/{app.lower:1.0.0}":{"stand":"not-an-artifact"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [
+          "",
+          "  HilbertRaum did not open properly after three tries, and no earlier",
+          "  version on this drive can be started instead.",
+          "  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",
+          "",
+          {"pause":"cmd"}
+        ],
+        "log": [
+          "r1-launcher {os} counter n=3 version=1.1.0",
+          "r1-launcher {os} counter-stop reason=nothing-to-restore version=1.1.0 code=UPD-LAUNCH-NOTHING-TO-RESTORE"
+        ],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["3 1.1.0"],"eol":"own"},"updates/previous/{app.lower:1.0.0}":{"unchanged":true}},"rest":"unchanged"}
+      }
+    }
+  ]
+}
