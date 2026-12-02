@@ -1,9 +1,9 @@
-// apply.cmd under the hostile root names of journal-states/roots.json (app-update P7, T7.10's harness; T7.0b review M-2):
-// each scenario in a root folder of that name ends as under the plain root. CI runs a fixed subset (every root once,
-// every scenario at least once); the full product is box-only (HILBERTRAUM_APPLY_BOX=1). Pending until T7.2 adds
-// launchers/apply/apply.cmd and sets READY in the same commit.
+// apply.cmd against the hostile root names of roots.json, part 1 of 5: 39 rows (app-update P7, T7.10's harness; T7.0b
+// review M-2; CI a fixed subset, the full product box-only), the cmd twin on Windows. READY since T7.2 turned the rows
+// on; ROW_FILES in tests/helpers/apply-harness-rows.ts says which rows this file holds and how a row builds, runs and
+// judges, apply-script.test.ts the budget (T7.10b rebalanced the parts by measured times).
 import { registerRows } from '../helpers/apply-harness-rows'
 
-const READY = false
+const READY = true
 
 registerRows('apply-script.cmd.roots.test.ts', READY)

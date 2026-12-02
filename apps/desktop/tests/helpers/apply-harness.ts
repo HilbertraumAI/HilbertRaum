@@ -94,17 +94,85 @@ export interface Entry {
   stand?: string
   staged?: string[]
   sizes?: Record<string, string>
-  link?: string
+  /**
+   * A link (journal-states/schema.md "link"): the string form is a symbolic link to that root-relative path; the object
+   * form (T7.0c) a link to a target outside the drive, a folder link (a junction on Windows) or a file symbolic link;
+   * `holds: "base"` plants the entries of the drive before below this path in the target instead, reached through it.
+   */
+  link?: string | LinkSpec
+  /** sh and command: a root or previous/ artifact planted without its execute bit (T7.0c). */
+  x?: boolean
+}
+export interface LinkSpec {
+  kind: 'dir' | 'file'
+  to: string
+  holds?: 'base'
 }
 export interface Before {
   base?: string | null
   set?: Record<string, Entry | null>
   sameAs?: string
+  /** Entries planted in a folder beside the drive root, `{outside}` (T7.0c). */
+  outside?: Record<string, Entry | null>
+  /** A folder's last name spelled another way on a file system that folds case (T7.0c; cmd). */
+  spell?: Record<string, string>
+  /** Cloud Files placeholders (T7.0d; cmd only, `needs: cloud-files`): `""` the root, else a path of the drive before. */
+  cloud?: Record<string, CloudKind>
+  /** The root as a folder of a scratch home that `HOME` names (T7.0d; sh and command only). */
+  home?: HomeSpec
+  /** The root reached through a folder link beside it, the script started through the link (T7.0d; every twin). */
+  through?: { kind: 'dir' }
+}
+export type CloudKind = 'folder' | 'file' | 'file-online-only'
+export interface HomeSpec {
+  /** The root: `$HOME/<at>`. */
+  at: string
+  /** A symbolic link at `$HOME/<through>` to the root; the script is started through it. */
+  through?: string
+  /**
+   * `link`: HOME names a symbolic link to the scratch home; `trailing-slash`: HOME is the home's path and one `/`;
+   * `upper-case`: HOME is the home's physical path with every ASCII a-z upper-cased (T7.0d addendum 2, STOP-1).
+   */
+  given?: 'link' | 'trailing-slash' | 'upper-case'
+}
+
+/**
+ * HOME for `before.home.given: "upper-case"` (T7.0d addendum 2, the orchestrator's STOP-1 ruling): the home's physical
+ * path with every ASCII `a`-`z` upper-cased, nothing else changed and nothing made there. Answers the value and why the
+ * row proves nothing on this host (skipped and counted, never passed), else null: the form equals the physical path; on
+ * `sh`, anything exists at it (HOME would then name a folder: another case); on `command`, it does not name the same
+ * folder as the home (a case-sensitive volume, such as WSL's /tmp standing in for macOS: the case presumes macOS's
+ * case-insensitive default, so it runs on CI's macOS leg). On a darwin host that last guard is a harness failure
+ * (`fail`), never a skip (T7.10b round 3, N-3, the orchestrator's ruling): there the `command` entry is the only golden
+ * of the macOS fold and must run; a case-sensitive runner or TMPDIR is the harness's to fix.
+ */
+export function upperCaseHome(real: string, twin: CaseTwin, hostOs: NodeJS.Platform = process.platform): { value: string; skip: string | null; fail: string | null } {
+  const value = real.replace(/[a-z]/g, (ch) => ch.toUpperCase())
+  if (value === real) return { value, skip: "the upper-cased HOME equals the home's physical path (no ASCII a-z in it): given upper-case tests nothing here", fail: null }
+  if (twin === 'command') {
+    const same = ((): boolean => {
+      try {
+        const a = fs.statSync(real, { bigint: true })
+        const b = fs.statSync(value, { bigint: true })
+        return a.ino === b.ino && a.dev === b.dev
+      } catch {
+        return false
+      }
+    })()
+    if (same) return { value, skip: null, fail: null }
+    if (hostOs === 'darwin') return { value, skip: null, fail: 'the macOS leg cannot run given upper-case here: the upper-cased HOME does not name the home (a case-sensitive runner, or TMPDIR on a case-sensitive volume)' }
+    return { value, skip: "the upper-cased HOME names no folder here, or another one (a case-sensitive volume; the case presumes macOS's case-insensitive default, given upper-case)", fail: null }
+  }
+  return { value, skip: fs.existsSync(value) ? 'something exists at the upper-cased HOME on this host (HOME would name a folder: another case, given upper-case)' : null, fail: null }
 }
 export interface Hold {
   path: string
   share: 'read' | 'read+write'
-  until: 'end' | 'delay'
+  /** `end`, `delay` (the harness's 1.5 s), or `<n>s`; counted from the hold's start (the spawn unless `when: created`). */
+  until: 'end' | 'delay' | `${number}s`
+  /** `created`: taken as soon as the path exists (a file the run itself writes), never before the start (T7.0c). */
+  when?: 'created'
+  note?: string
 }
 export interface Fault {
   op: 'move' | 'copy' | 'write' | 'append' | 'delete' | 'create'
@@ -113,6 +181,10 @@ export interface Fault {
   path?: string
   in?: string
   note?: string
+  /** The operation fails the first `times` times it is tried and works from then on (bash; T7.0c). */
+  times?: number
+  /** The operation makes the name and refuses the data: the target holds no byte, or the first half of its bytes (T7.0c). */
+  stores?: 'nothing' | 'half'
 }
 export interface BashPart {
   faults?: Fault[]
@@ -137,11 +209,19 @@ export interface CaseEvent {
   unsetEnv?: string[]
   exportedFunctions?: Record<string, string>
   endAfter?: string
-  park?: { at: 'first-out-move' }
+  /** `first-out-move`; or `after-move` with `from`, `to`: held right after that move is done (bash; T7.0c). */
+  park?: { at: 'first-out-move' | 'after-move'; from?: string; to?: string }
   unreadable?: { path: string; until: string }[]
   note?: string
+  /** The script started twice (one event; bash; T7.0c), with `sync` making both instances meet at one `mkdir`. */
+  instances?: number
+  sync?: { op: 'create'; path: string; note?: string }
 }
 export type LogEntry = string | { byTwin: Record<string, string>; nAtLeast?: number } | { anyOrder: string[] }
+/** `log` with `event.instances: 2` (T7.0c): the one instance's lines in order, the other's exactly one of `anyOf`. */
+export interface InstancesLog {
+  instances: { one: string[]; other: { anyOf: string[][] } }
+}
 export type LastResultEntry = string | { line: string; readerValid: false; whyNot: string }
 export type Printed = string | { today: string } | { pause: 'cmd' } | { verbatim: string }
 export interface PathExpect {
@@ -155,6 +235,8 @@ export interface PathExpect {
   dir?: boolean
   unchanged?: boolean
   bashOwner?: boolean
+  /** The path is a link to the same target as before the event (or the link that was moved there; T7.0c). */
+  link?: boolean
 }
 export interface After {
   paths?: Record<string, PathExpect>
@@ -162,6 +244,8 @@ export interface After {
   rest?: 'unchanged'
   mayExist?: string[]
   unstated?: string[]
+  /** `unchanged`: the outside folder holds exactly what was planted there, byte for byte (T7.0c). */
+  outside?: 'unchanged'
 }
 export interface StartedOne {
   artifact?: string
@@ -176,7 +260,7 @@ export interface StartedOne {
 export type Started = null | StartedOne | { byTwin: Record<string, StartedOne | null> }
 export interface Expect {
   state?: string
-  log?: LogEntry[]
+  log?: LogEntry[] | InstancesLog
   lastResult?: LastResultEntry[]
   started?: Started
   startedEnv?: { unset?: string[]; noEntryUnder?: Record<string, string>; kept?: Record<string, string[]> }
@@ -200,9 +284,19 @@ export interface Case {
 }
 export interface RootName {
   id: string
+  /** The folder's name; absent for a `kind` root. */
   name: string
   twins: CaseTwin[]
   bashOnly?: boolean
+  /** The case ids this root runs, in place of the list's (T7.0c). */
+  scenarios?: string[]
+  /** The scenarios a CI run takes for this root, each of them, per twin (T7.0c). */
+  ci?: string[]
+  /** The root of a drive letter: `subst` (a free letter mapped onto a scratch folder) or `volume-root` (T7.0c). */
+  kind?: 'subst' | 'volume-root'
+  /** Run on the box only, never in CI. */
+  box?: boolean
+  needs?: string[]
 }
 export interface Suite {
   name: SuiteName
@@ -324,8 +418,10 @@ export interface Host {
   shIsNotBash: boolean
   /** The temp folder's file system matches names without regard to case. */
   foldsCase: boolean
-  /** A symbolic link can be made here. */
+  /** A symbolic link to a file can be made here (Windows: with the privilege or Developer Mode; `needs: file-symlink`). */
   symlinks: boolean
+  /** A folder link can be made where the drives are made (a junction on NTFS, a symbolic link elsewhere; `needs: dir-link`). */
+  dirLinks: boolean
   /** Runs as root (a mode bit fails nothing then). */
   isRoot: boolean
   /** This computer's boot time in epoch seconds, as the twin's own wait reads it (bash: btime / kern.boottime). */
@@ -379,9 +475,10 @@ export function host(): Host {
   if (hostCache) return hostCache
   const bash = findBash()
   const uname = bash ? (spawnSync(bash, ['-c', 'uname -s'], { encoding: 'utf8', windowsHide: true }).stdout ?? '').trim() || null : null
-  const probe = fs.mkdtempSync(join(tmpdir(), 'hilbertraum-apply-host-'))
+  const probe = fs.mkdtempSync(join(drivesParent(), 'hilbertraum-apply-host-'))
   let foldsCase = false
   let symlinks = false
+  let dirLinks = false
   try {
     fs.writeFileSync(join(probe, 'case'), '')
     foldsCase = fs.existsSync(join(probe, 'CASE'))
@@ -390,6 +487,13 @@ export function host(): Host {
       symlinks = true
     } catch {
       symlinks = false
+    }
+    try {
+      fs.mkdirSync(join(probe, 'target'))
+      fs.symlinkSync(join(probe, 'target'), join(probe, 'dirlink'), 'junction')
+      dirLinks = fs.lstatSync(join(probe, 'dirlink')).isSymbolicLink()
+    } catch {
+      dirLinks = false
     }
   } finally {
     fs.rmSync(probe, { recursive: true, force: true })
@@ -409,6 +513,7 @@ export function host(): Host {
     shIsNotBash,
     foldsCase,
     symlinks,
+    dirLinks,
     isRoot: typeof process.getuid === 'function' && process.getuid() === 0,
     boot: bootTime()
   }
@@ -436,6 +541,24 @@ export interface Row {
 export const BOX_VARIABLE = 'HILBERTRAUM_APPLY_BOX'
 /** Under the box variable, a folder to make the drive roots in (an exFAT stick's `F:\HR-P7\<task>`); default the temp folder. */
 export const ROOT_DIR_VARIABLE = 'HILBERTRAUM_APPLY_ROOT_DIR'
+/**
+ * Under the box variable, the root folder of a real volume given whole to the `volume-root` root (`needs: volume`): a disk
+ * image the owner mounts at an admin prompt (`X:\`). Unset: the rows that need it are skipped with that reason.
+ */
+export const VOLUME_VARIABLE = 'HILBERTRAUM_APPLY_VOLUME'
+
+/** Where the case folders are made: the temp folder, or under the box variable the root folder it names. */
+function drivesParent(): string {
+  return process.env[BOX_VARIABLE] && process.env[ROOT_DIR_VARIABLE] ? process.env[ROOT_DIR_VARIABLE] ?? tmpdir() : tmpdir()
+}
+
+/** The reason a row that needs a refused write is pending on every host (T7.0c `write-refusal`; T7.10b's finding). */
+export const NO_WRITE_REFUSAL = 'no means on this host (needs write-refusal: a layer that refuses exactly one named write)'
+/**
+ * The reason a cmd row with `before.cloud` is pending (T7.0d `cloud-files`): its only means is a Cloud Files sync root of
+ * the harness's own, a change to the system that runs in the owner's admin session alone, never the user's own client.
+ */
+export const NO_CLOUD_FILES = "no cloud-files means on this host (needs cloud-files: a sync root of the harness's own, the owner's admin session)"
 
 const twinsOf = (suite: SuiteName, script: ScriptTwin): CaseTwin[] =>
   script === 'cmd' ? ['cmd'] : suite === 'journal-states' ? ['sh', 'command', 'sh-on-another-system'] : ['sh', 'command']
@@ -463,8 +586,9 @@ export function twinSkip(suite: SuiteName, twin: CaseTwin, h: Host = host(), noB
   return null
 }
 
+/** The drive before holds a link of the string form (a symbolic link within the drive; the object form names its need). */
 function usesLink(before: Before, suite: Suite): boolean {
-  const hasLink = (entries: Record<string, Entry | null>): boolean => Object.values(entries).some((e) => e !== null && e.link !== undefined)
+  const hasLink = (entries: Record<string, Entry | null>): boolean => Object.values(entries).some((e) => e !== null && typeof e.link === 'string')
   return hasLink(before.set ?? {}) || basesOf(suite, before.base ?? null).some((base) => hasLink(base.entries))
 }
 
@@ -484,13 +608,30 @@ function basesOf(suite: Suite, base: string | null): { extends?: string; entries
 const modeFaults = (ev: CaseEvent, twin: CaseTwin): boolean =>
   twin !== 'cmd' && ([...(ev.faults ?? []), ...(ev.bash?.faults ?? [])].some((f) => f.op === 'write' || f.op === 'append' || f.op === 'create') || (ev.unreadable ?? []).length > 0)
 
-/** The host and box conditions of one case and twin. */
-function conditions(suite: Suite, c: Case, twin: CaseTwin, h: Host): { skip: string | null; box: string | null } {
+/** The host and box conditions of one case and twin (and of a root's own `needs`). */
+function conditions(suite: Suite, c: Case, twin: CaseTwin, h: Host, extraNeeds: readonly string[] = []): { skip: string | null; box: string | null } {
   let skip = twinSkip(suite.name, twin, h, (c.needs ?? []).includes('no-bash'))
   const box: string[] = []
-  for (const need of c.needs ?? []) {
+  for (const need of [...(c.needs ?? []), ...extraNeeds]) {
     if (need === 'slow') box.push('waits longer than a CI row may (needs slow)')
-    else if (need === 'no-bash') {
+    else if (need === 'dir-link') skip ??= h.dirLinks ? null : 'the drives\' file system holds no folder link (needs dir-link)'
+    else if (need === 'file-symlink') skip ??= h.symlinks ? null : 'this host cannot make a symbolic link to a file (needs file-symlink: the privilege or Developer Mode on Windows)'
+    else if (need === 'write-refusal') {
+      // Box only, and pending on every host: no means here refuses exactly the one named write while every later write
+      // lands (T7.0c `write-refusal`; T7.10b's notes say why none was built).
+      box.push('needs write-refusal')
+      skip ??= NO_WRITE_REFUSAL
+    } else if (need === 'cloud-files') {
+      // cmd: box only, and pending until the owner's admin session gives the means; sh and command: always met (their
+      // rows place the root under a scratch HOME, `before.home`, and run in CI; T7.0d).
+      if (twin === 'cmd') {
+        box.push('needs cloud-files')
+        skip ??= NO_CLOUD_FILES
+      }
+    } else if (need === 'volume') {
+      box.push('needs a volume given whole')
+      skip ??= process.env[VOLUME_VARIABLE] ? null : `no volume given (needs volume: ${VOLUME_VARIABLE}, a disk image the owner mounts)`
+    } else if (need === 'no-bash') {
       box.push('needs a host with no bash')
       skip ??= h.binBash || h.usrBinBash || h.bash ? 'this host has bash (needs no-bash)' : null
     } else if (need === 'bash-only-on-path') {
@@ -507,13 +648,16 @@ function conditions(suite: Suite, c: Case, twin: CaseTwin, h: Host): { skip: str
     const os: Os = twin === 'sh-on-another-system' ? 'linux' : TWIN_OS[twin]
     const names: Names = { twin: twin === 'sh-on-another-system' ? 'sh' : twin, os, script: 'script' }
     const before = beforeOf(suite, c)
-    const paths = [...basesOf(suite, before.base ?? null).flatMap((b) => Object.keys(b.entries)), ...Object.keys(before.set ?? {})].map((p) => fillPath(suite.name, p, names))
+    const paths = [...basesOf(suite, before.base ?? null).flatMap((b) => Object.keys(b.entries)), ...Object.keys(before.set ?? {}), ...Object.keys(before.outside ?? {})].map((p) => fillPath(suite.name, p, names))
     const bad = paths.find((p) => p.split('/').some((seg) => /["*?<>|:]/.test(seg)))
     if (bad) skip ??= `the host file system cannot hold the name ${JSON.stringify(bad)}`
   }
   for (const s of stepsOf(suite, c)) if (h.isRoot && modeFaults(s.event, twin)) skip ??= 'root ignores the file modes a fault sets'
   return { skip, box: box.length > 0 ? box.join('; ') : null }
 }
+
+/** A row pending on every host until a means exists says why in its title (T7.0c: `write-refusal`, `volume`; T7.0d: `cloud-files`). */
+const pendingNote = (skip: string | null): string => (skip !== null && (skip === NO_WRITE_REFUSAL || skip === NO_CLOUD_FILES || skip.startsWith('no volume given')) ? ` (pending: ${skip})` : '')
 
 /** The rows of one row file: every case of `files` (case files of the suite) for each twin of `script`. */
 export function rowsFor(suite: SuiteName, script: ScriptTwin, files: string[], h: Host = host()): Row[] {
@@ -523,16 +667,19 @@ export function rowsFor(suite: SuiteName, script: ScriptTwin, files: string[], h
     for (const [id, c] of s.cases) {
       if (!files.includes(s.fileOf.get(id) ?? '') || !c.twins.includes(twin)) continue
       const { skip, box } = conditions(s, c, twin, h)
-      rows.push({ suite, caseId: id, file: s.fileOf.get(id) ?? '', twin, root: null, title: `${id} [${twin}]${box ? ` (box only: ${box})` : ''}`, skip, box })
+      rows.push({ suite, caseId: id, file: s.fileOf.get(id) ?? '', twin, root: null, title: `${id} [${twin}]${box ? ` (box only: ${box})` : ''}${pendingNote(skip)}`, skip, box })
     }
   }
   return rows
 }
 
 /**
- * The hostile-root rows: every root of the suite's `roots` by every scenario, for each twin of `script` the root names.
- * CI takes a fixed subset in which every root stands once and every scenario at least once: root i (in file order, per
- * twin) with scenario i mod (number of scenarios). The rest of the product is box-only.
+ * The hostile-root rows: every root of the suite's `roots` by every scenario it runs (its own `scenarios`, else the
+ * list's), for each twin of `script` the root names. CI takes a fixed subset in which every root stands once and every
+ * scenario at least once: root i (in file order, per twin) with scenario i mod (number of the list's scenarios); a root
+ * with its own `ci` stands with each of those scenarios instead; a `box` root never stands in CI. The rest of the product
+ * is box-only. A `kind` root is the root of a drive letter: `subst` (Windows; the harness maps a free letter) or
+ * `volume-root` (a volume given whole, `needs: volume`).
  */
 export function rootRowsFor(suite: SuiteName, script: ScriptTwin, h: Host = host()): Row[] {
   const s = loadSuite(suite)
@@ -540,16 +687,17 @@ export function rootRowsFor(suite: SuiteName, script: ScriptTwin, h: Host = host
   for (const twin of twinsOf(suite, script)) {
     const names = s.roots.names.filter((n) => n.twins.includes(twin))
     names.forEach((root, i) => {
-      s.roots.scenarios.forEach((scenario, j) => {
+      for (const scenario of root.scenarios ?? s.roots.scenarios) {
         const c = caseOf(s, scenario)
-        if (!c.twins.includes(twin)) return
-        const cond = conditions(s, c, twin, h)
-        const ci = j === i % s.roots.scenarios.length
-        const box = [cond.box, ci ? null : 'the full product of roots and scenarios'].filter((b) => b !== null).join('; ') || null
+        if (!c.twins.includes(twin)) continue
+        const cond = conditions(s, c, twin, h, root.needs ?? [])
+        const ci = !root.box && (root.ci ? root.ci.includes(scenario) : scenario === s.roots.scenarios[i % s.roots.scenarios.length])
+        const box = [cond.box, root.box ? 'a box root' : null, ci ? null : 'the full product of roots and scenarios'].filter((b) => b !== null).join('; ') || null
         let skip = cond.skip
-        if (!skip && !nameFits(root.name)) skip = 'the host file system cannot hold this name'
-        rows.push({ suite, caseId: scenario, file: 'roots', twin, root, title: `${scenario} [${twin}] root=${root.id}${box ? ` (box only: ${box})` : ''}`, skip, box })
-      })
+        if (!skip && root.kind === 'subst' && h.os !== 'win32') skip = 'subst is a Windows command (a subst root)'
+        if (!skip && root.kind === undefined && !nameFits(root.name)) skip = 'the host file system cannot hold this name'
+        rows.push({ suite, caseId: scenario, file: 'roots', twin, root, title: `${scenario} [${twin}] root=${root.id}${box ? ` (box only: ${box})` : ''}${pendingNote(skip)}`, skip, box })
+      }
     })
   }
   return rows
@@ -568,7 +716,9 @@ function nameFits(name: string): boolean {
   }
 }
 
-const KNOWN_WORDS = new Set(['script', 'start', 'apply', 'other.apply', 'os', 'other.os', 'pid', 'pid.dead', 'pid.pad11', 'host.os', 'host.boot', 'host.boot+3600', 'host.boot.pad13', 'live.pid', 'live.lstart', 'host.path', 'appdir', 'wait', 'wait0'])
+const KNOWN_WORDS = new Set(['script', 'start', 'apply', 'other.apply', 'os', 'other.os', 'pid', 'pid.dead', 'pid.pad10', 'pid.pad11', 'host.os', 'host.boot', 'host.boot+3600', 'host.boot.pad13', 'live.pid', 'live.lstart', 'live.lstart.wide', 'host.path', 'appdir', 'wait', 'wait0', 'outside'])
+/** Every need a case may name (both schema.md files; T7.0c added dir-link, file-symlink, write-refusal, volume; T7.0d cloud-files). */
+export const KNOWN_NEEDS = ['slow', 'no-bash', 'sh-is-not-bash', 'bash-only-on-path', 'fs-folds-case', 'fs-case-exact', 'dir-link', 'file-symlink', 'write-refusal', 'volume', 'cloud-files'] as const
 const KNOWN_FNS = new Set(['artifact', 'app', 'app.lower', 'other.app'])
 const ENTRY_KEYS = ['text', 'lines', 'hex', 'empty', 'dir', 'script', 'stand', 'staged', 'link'] as const
 
@@ -576,33 +726,40 @@ const ENTRY_KEYS = ['text', 'lines', 'hex', 'empty', 'dir', 'script', 'stand', '
  * The keys the harness reads, by where they stand in a case of either folder (T7.10 review m-1): a key outside its
  * place's list would change nothing in silence, so lintCase names it; and the shared test files hold these lists equal
  * to the keys the goldens use, place by place. Maps whose keys are data (env, exportedFunctions, sizes, only, paths,
- * byTwin's twins, noEntryUnder, kept) are not places; their values are, where they are objects.
+ * byTwin's twins, noEntryUnder, kept, cloud) are not places; their values are, where they are objects.
  */
 export const KEYS_BY_PLACE: Record<string, readonly string[]> = {
   case: ['id', 'why', 'twins', 'needs', 'before', 'event', 'expect', 'sameAs', 'steps', 'tokenIs'],
-  before: ['base', 'set', 'sameAs'],
-  entry: ['text', 'lines', 'eol', 'hex', 'empty', 'dir', 'script', 'cut', 'stand', 'staged', 'sizes', 'link'],
+  before: ['base', 'set', 'sameAs', 'outside', 'spell', 'cloud', 'home', 'through'],
+  'home{}': ['at', 'through', 'given'],
+  'through{}': ['kind'],
+  entry: ['text', 'lines', 'eol', 'hex', 'empty', 'dir', 'script', 'cut', 'stand', 'staged', 'sizes', 'link', 'x'],
+  'link{}': ['kind', 'to', 'holds'],
   step: ['event', 'expect'],
-  event: ['start', 'run', 'argv', 'cwd', 'shell', 'cmd', 'bash', 'held', 'attributes', 'running', 'faults', 'lockHolder', 'env', 'unsetEnv', 'exportedFunctions', 'endAfter', 'park', 'unreadable', 'note'],
+  event: ['start', 'run', 'argv', 'cwd', 'shell', 'cmd', 'bash', 'held', 'attributes', 'running', 'faults', 'lockHolder', 'env', 'unsetEnv', 'exportedFunctions', 'endAfter', 'park', 'unreadable', 'note', 'instances', 'sync'],
   'event.cmd': ['held'],
   'event.bash': ['faults', 'pid', 'app', 'live'],
   'event.bash.app': ['comm', 'lives'],
   'event.bash.live': ['note'],
-  held: ['path', 'share', 'until'],
-  fault: ['op', 'from', 'to', 'path', 'in', 'note'],
+  held: ['path', 'share', 'until', 'when', 'note'],
+  fault: ['op', 'from', 'to', 'path', 'in', 'note', 'times', 'stores'],
   attribute: ['path', 'readOnly'],
   running: ['path', 'note'],
-  park: ['at'],
+  park: ['at', 'from', 'to'],
+  sync: ['op', 'path', 'note'],
   unreadable: ['path', 'until'],
   expect: ['state', 'log', 'lastResult', 'started', 'startedEnv', 'exit', 'budgetUsed', 'after', 'printed', 'pick'],
   'log{}': ['byTwin', 'nAtLeast', 'anyOrder'],
+  'log.instances': ['instances'],
+  'log.instances.both': ['one', 'other'],
+  'log.instances.other': ['anyOf'],
   'lastResult{}': ['line', 'readerValid', 'whyNot'],
   'printed{}': ['today', 'pause', 'verbatim'],
   started: ['byTwin', 'artifact', 'open', 'app', 'inPlace', 'picked', 'apply', 'cwd', 'env'],
   startedEnv: ['unset', 'noEntryUnder', 'kept'],
   'exit{}': ['byTwin'],
-  after: ['paths', 'only', 'rest', 'mayExist', 'unstated'],
-  pathExpect: ['absent', 'is', 'x', 'lines', 'eol', 'empty', 'dir', 'unchanged', 'bashOwner'],
+  after: ['paths', 'only', 'rest', 'mayExist', 'unstated', 'outside'],
+  pathExpect: ['absent', 'is', 'x', 'lines', 'eol', 'empty', 'dir', 'unchanged', 'bashOwner', 'link'],
   pick: ['oneOf', 'byNameOrder']
 }
 
@@ -618,7 +775,7 @@ export function keysOfCase(suite: Suite, c: Case, visit: (place: string, key: st
     if (Array.isArray(v)) for (const x of v) at(place, x)
   }
   const entries = (m: unknown): void => {
-    if (isObj(m)) for (const e of Object.values(m)) at('entry', e)
+    if (isObj(m)) for (const e of Object.values(m)) if (at('entry', e) && isObj(e) && isObj(e.link)) at('link{}', e.link)
   }
   const event = (v: unknown): void => {
     const e = at('event', v)
@@ -636,6 +793,7 @@ export function keysOfCase(suite: Suite, c: Case, visit: (place: string, key: st
     each('running', e.running)
     each('fault', e.faults)
     at('park', e.park)
+    at('sync', e.sync)
     each('unreadable', e.unreadable)
   }
   const started = (v: unknown): void => {
@@ -646,6 +804,11 @@ export function keysOfCase(suite: Suite, c: Case, visit: (place: string, key: st
     const x = at('expect', v)
     if (!x) return
     each('log{}', x.log)
+    const inst = at('log.instances', x.log)
+    if (inst) {
+      const both = at('log.instances.both', inst.instances)
+      if (both) at('log.instances.other', both.other)
+    }
     each('lastResult{}', x.lastResult)
     each('printed{}', x.printed)
     started(x.started)
@@ -657,7 +820,12 @@ export function keysOfCase(suite: Suite, c: Case, visit: (place: string, key: st
   }
   at('case', c)
   const before = at('before', c.before)
-  if (before) entries(before.set)
+  if (before) {
+    entries(before.set)
+    entries(before.outside)
+    at('home{}', before.home)
+    at('through{}', before.through)
+  }
   if (typeof c.before.base === 'string') for (const b of basesOf(suite, c.before.base)) entries(b.entries)
   event(c.event)
   expectAt(c.expect)
@@ -690,19 +858,45 @@ export function lintCase(suite: Suite, c: Case, twin: CaseTwin): string[] {
     say((e as Error).message)
     return problems
   }
-  const known = { needs: ['slow', 'no-bash', 'sh-is-not-bash', 'bash-only-on-path', 'fs-folds-case', 'fs-case-exact'] }
-  for (const n of c.needs ?? []) if (!known.needs.includes(n)) say(`unknown need ${n}`)
+  for (const n of c.needs ?? []) if (!(KNOWN_NEEDS as readonly string[]).includes(n)) say(`unknown need ${n}`)
   const unknownKeys = new Set<string>()
   keysOfCase(suite, c, (place, key) => {
     if (!(KEYS_BY_PLACE[place] ?? []).includes(key)) unknownKeys.add(`unknown key ${key} in ${place}`)
   })
   for (const u of unknownKeys) say(u)
-  const entries = [...basesOf(suite, before.base ?? null).flatMap((b) => Object.values(b.entries)), ...Object.values(before.set ?? {})]
+  const entries = [...basesOf(suite, before.base ?? null).flatMap((b) => Object.values(b.entries)), ...Object.values(before.set ?? {}), ...Object.values(before.outside ?? {})]
   for (const e of entries) {
     if (e === null) continue
     const kinds = ENTRY_KEYS.filter((k) => e[k] !== undefined && e[k] !== false)
     if (kinds.length !== 1) say(`an entry of ${kinds.length} kinds: ${JSON.stringify(e)}`)
     if (e.stand && !suite.drive.stands[e.stand]) say(`no stand-in ${e.stand}`)
+    if (typeof e.link === 'object' && (!['dir', 'file'].includes(e.link.kind) || !e.link.to.startsWith('{outside}/') || (e.link.holds !== undefined && e.link.holds !== 'base'))) say(`a link the harness cannot make: ${JSON.stringify(e.link)}`)
+  }
+  // T7.0d's placements, as the harness can make them: a `cloud` path is the root or an entry of the drive before of its
+  // kind (a folder, or a planted file); `home` and `through` name relative paths; the needs that gate them are named.
+  const planted = new Map<string, Entry>()
+  for (const set of [...basesOf(suite, before.base ?? null).map((b) => b.entries), before.set ?? {}]) {
+    for (const [p, e] of Object.entries(set)) {
+      if (e === null) planted.delete(p)
+      else planted.set(p, e)
+    }
+  }
+  const isFolder = (p: string): boolean => p === '' || planted.get(p)?.dir === true || [...planted.keys()].some((k) => k.startsWith(`${p}/`))
+  for (const [p, kind] of Object.entries(before.cloud ?? {})) {
+    if (!['folder', 'file', 'file-online-only'].includes(kind)) say(`a cloud kind the schema does not name: ${p} ${String(kind)}`)
+    else if (kind === 'folder' ? !isFolder(p) : !planted.has(p) || isFolder(p)) say(`a cloud ${kind} at ${JSON.stringify(p)}, which the drive before does not hold as one`)
+  }
+  if (before.cloud && !(c.needs ?? []).includes('cloud-files')) say('before.cloud without needs cloud-files')
+  const relPath = (p: unknown): boolean => typeof p === 'string' && p !== '' && !p.startsWith('/') && !p.split('/').some((s) => s === '' || s === '.' || s === '..')
+  if (before.home) {
+    const hm = before.home
+    if (!relPath(hm.at) || (hm.through !== undefined && !relPath(hm.through)) || (hm.given !== undefined && hm.given !== 'link' && hm.given !== 'trailing-slash' && hm.given !== 'upper-case')) say(`a home the harness cannot make: ${JSON.stringify(hm)}`)
+    if (hm.through !== undefined && (hm.through === hm.at || hm.through.startsWith(`${hm.at}/`) || hm.at.startsWith(`${hm.through}/`))) say(`a home link at or around its own root: ${JSON.stringify(hm)}`)
+  }
+  if (before.through) {
+    if (before.through.kind !== 'dir') say(`a through the harness cannot make: ${JSON.stringify(before.through)}`)
+    if (!(c.needs ?? []).includes('dir-link')) say('before.through without needs dir-link')
+    if (before.home && twin !== 'cmd') say('before.through and before.home together: the root is placed one way')
   }
   // Placeholders, outside the prose fields.
   const scanned = JSON.stringify({ before, steps, needs: c.needs }, (k, v: unknown) => (k === 'why' || k === 'note' || k === 'whyNot' ? undefined : v))
@@ -716,7 +910,8 @@ export function lintCase(suite: Suite, c: Case, twin: CaseTwin): string[] {
   for (const s of steps) {
     const x = s.expect
     for (const p of Object.values(x.after?.paths ?? {})) if (p.is && !suite.drive.stands[p.is]) say(`after names no stand-in ${p.is}`)
-    for (const l of x.log ?? []) {
+    if (x.log !== undefined && !Array.isArray(x.log) && !(s.event.instances === 2)) say('log by instances without event.instances: 2')
+    for (const l of Array.isArray(x.log) ? x.log : []) {
       if (typeof l === 'object' && 'byTwin' in l && l.byTwin[key] === undefined && !(key !== 'cmd' && l.byTwin.bash !== undefined)) say(`a log byTwin without ${key}`)
     }
     if (x.started && typeof x.started === 'object' && 'byTwin' in x.started && !(key in x.started.byTwin)) say(`started byTwin without ${key}`)
@@ -770,17 +965,33 @@ export interface TextValues {
   liveLstart?: string
   hostPath?: string
   appdir?: string
+  /** The folder beside the drive root that `before.outside` plants (T7.0c), as the twin's script names paths. */
+  outside?: string
 }
 
+/**
+ * `{live.lstart.wide}` (T7.0c): `{live.lstart}` with every run of blanks written twice as long and one blank added in
+ * front and at the end; the same start time under record 5.5 "Lock, bash"'s compare.
+ */
+export const wideLstart = (lstart: string): string => ` ${lstart.replace(/ +/g, (b) => b + b)} `
+
 export function fillText(t: string, v: TextValues): string {
-  return t.replace(/\{(pid|pid\.dead|pid\.pad11|host\.os|other\.os|host\.boot|host\.boot\+3600|host\.boot\.pad13|live\.pid|live\.lstart|host\.path|appdir|os)\}/g, (m, k: string) => {
+  return t.replace(/\{(pid|pid\.dead|pid\.pad10|pid\.pad11|host\.os|other\.os|host\.boot|host\.boot\+3600|host\.boot\.pad13|live\.pid|live\.lstart|live\.lstart\.wide|host\.path|appdir|outside|os)\}/g, (m, k: string) => {
     switch (k) {
       case 'pid':
         return v.pid
       case 'pid.dead':
         return v.deadPid
+      case 'pid.pad10':
+        return v.pid.padStart(10, '0')
       case 'pid.pad11':
         return v.pid.padStart(11, '0')
+      case 'outside':
+        if (v.outside === undefined) throw new Error('{outside} unset')
+        return v.outside
+      case 'live.lstart.wide':
+        if (v.liveLstart === undefined) throw new Error('{live.lstart.wide} without a live process')
+        return wideLstart(v.liveLstart)
       case 'host.os':
       case 'os':
         return v.hostOs
@@ -885,6 +1096,18 @@ export async function pollUntil(cond: () => boolean, ms: number): Promise<boolea
   }
 }
 
+/**
+ * A file's id, or null once the path is gone, in one read: a script moves a held file at any moment, between any two
+ * calls (T7.10b: an existsSync then a statSync threw ENOENT out of a timed hold's poll and ended the process).
+ */
+export function fileIdOrNull(path: string): bigint | null {
+  try {
+    return fs.statSync(path, { bigint: true }).ino
+  } catch {
+    return null
+  }
+}
+
 /** `pollUntil` for a condition read through an awaited call. */
 export async function pollUntilAsync(cond: () => Promise<boolean>, ms: number): Promise<boolean> {
   const end = Date.now() + ms
@@ -932,6 +1155,48 @@ const HOLDER_PS1 = [
   ''
 ].join('\r\n')
 
+/** The spinning opener of a `when: created` hold (watchHold): opens the file the moment it exists and can be opened. */
+const WATCHHOLD_CS = [
+  '// T7.10b: opens a file the run itself writes as soon as it exists, with the sharing the case names (a hold taken when',
+  '// the file appears). Spins without sleeping: cmd writes a temp file and renames it within milliseconds.',
+  'using System;',
+  'using System.Diagnostics;',
+  'using System.IO;',
+  'public static class HrhWatchHold {',
+  '  // Whether the name ever existed while the opener watched (a miss then was a rename first; else never written).',
+  '  public static bool Seen = false;',
+  '  public static FileStream Take(string path, FileShare share, int timeoutMs, string stopPath) {',
+  '    Stopwatch sw = Stopwatch.StartNew();',
+  '    while (sw.ElapsedMilliseconds < timeoutMs) {',
+  '      if (!File.Exists(path)) { if (File.Exists(stopPath)) return null; continue; }',
+  '      Seen = true;',
+  '      try { return new FileStream(path, FileMode.Open, FileAccess.Read, share); }',
+  '      catch (IOException) { } catch (UnauthorizedAccessException) { }',
+  '    }',
+  '    return null;',
+  '  }',
+  '}',
+  ''
+].join('\r\n')
+
+const WATCHHOLD_PS1 = [
+  '# T7.10b watching holder: READY once the opener is compiled, TOOK <epoch ms> when the file is held, MISSED seen|never',
+  '# when not within the timeout or once the stop file exists (seen: the name existed, the run renamed it first); the hold',
+  '# ends when stdin ends.',
+  'param([string]$Source, [string]$Path, [string]$Share, [int]$TimeoutMs, [string]$StopPath)',
+  "$ErrorActionPreference = 'Stop'",
+  'Add-Type -Path $Source',
+  "[Console]::Out.WriteLine('READY')",
+  '[Console]::Out.Flush()',
+  '$fs = [HrhWatchHold]::Take($Path, [System.IO.FileShare]$Share, $TimeoutMs, $StopPath)',
+  "if ($null -eq $fs) { [Console]::Out.WriteLine('MISSED ' + $(if ([HrhWatchHold]::Seen) { 'seen' } else { 'never' })); [Console]::Out.Flush(); exit 0 }",
+  "[Console]::Out.WriteLine('TOOK ' + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())",
+  '[Console]::Out.Flush()',
+  '$null = [Console]::In.ReadLine()',
+  '$fs.Dispose()',
+  ''
+].join('\r\n')
+
 const PROCWATCH_PS1 = [
   '# T7.10 process watch, one per test file (apply-harness.ts keeps it at module level): answers each line of stdin with',
   "# one line of stdout tagged with that line's id. A process is named by its number AND its creation time (a FILETIME,",
@@ -946,9 +1211,73 @@ const PROCWATCH_PS1 = [
   '#     (`$proc.Handle`: Windows gives no other process that number while a handle to it is open, so the number cannot',
   '#     change hands meanwhile; a Process object alone holds none, T7.10 re-check 2 N-5), then ends it only if its start',
   '#     time is <ct> and, given a path, it runs that executable.',
-  '# Answer: "PIDS <id> <pid>@<ct>,..." (for KILL, the ones it ended); "ERR <id> <message>" when a query fails.',
+  '#   <id> ENV <base64 of the UTF-8 text> <pid>@<ct> [<base64 fault>]: whether the value of NODE_OPTIONS in the',
+  '#     environment block of the process (read from its PEB, T7.10b round 3), if it still has that start time, holds that',
+  '#     text (round 4, nit a: that one entry, never the whole block): a stand-in carrying its recorder in NODE_OPTIONS.',
+  '#     Three answers (round 4, N-4): "ENV <id> found", "ENV <id> absent", "ENV <id> unreadable <why>"',
+  '#     (the process could not be opened or read, or had ended). A fault (the harness rows of its own, never a case',
+  '#     row) makes the read fail with that text, where a failing read would.',
+  '# Answer: "PIDS <id> <pid>@<ct>,..." (for KILL, the ones it ended); ENV as above; "ERR <id> <message>" when a query',
+  '# fails (the read compiled at the first ENV, a malformed query).',
   "$ErrorActionPreference = 'Stop'",
   'function Get-Ct($d) { if ($null -eq $d) { return $null }; return [long]$d.ToUniversalTime().ToFileTimeUtc() }',
+  '# A process environment block, read through its PEB (x64): compiled at the first ENV query only.',
+  "$pebSrc = @'",
+  'using System;',
+  'using System.Runtime.InteropServices;',
+  'using System.Text;',
+  'public static class HrhPeb {',
+  '  [StructLayout(LayoutKind.Sequential)]',
+  '  struct Pbi { public IntPtr ExitStatus; public IntPtr PebBaseAddress; public IntPtr AffinityMask; public IntPtr BasePriority; public IntPtr UniqueProcessId; public IntPtr InheritedFrom; }',
+  '  [DllImport("ntdll.dll")] static extern int NtQueryInformationProcess(IntPtr h, int cls, ref Pbi pbi, int len, out int ret);',
+  '  [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(int access, bool inherit, int pid);',
+  '  [DllImport("kernel32.dll", SetLastError = true)] static extern bool ReadProcessMemory(IntPtr h, IntPtr addr, byte[] buf, IntPtr size, out IntPtr read);',
+  '  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);',
+  '  // Every failure throws with its step and the system error (round 4, N-4): never an empty answer read as "absent".',
+  '  static Exception Fail(string what) { return new Exception(what + ": " + new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()).Message); }',
+  '  static long Ptr(IntPtr h, long addr, string what) { byte[] b = new byte[8]; IntPtr r; if (!ReadProcessMemory(h, new IntPtr(addr), b, new IntPtr(8), out r)) throw Fail("ReadProcessMemory (" + what + ")"); return BitConverter.ToInt64(b, 0); }',
+  '  public static string Environment(int pid) {',
+  '    IntPtr h = OpenProcess(0x0410, false, pid);',
+  '    if (h == IntPtr.Zero) throw Fail("OpenProcess");',
+  '    try {',
+  '      Pbi pbi = new Pbi(); int ret;',
+  '      int st = NtQueryInformationProcess(h, 0, ref pbi, Marshal.SizeOf(typeof(Pbi)), out ret);',
+  '      if (st != 0) throw new Exception("NtQueryInformationProcess: status 0x" + st.ToString("X8"));',
+  '      long pp = Ptr(h, pbi.PebBaseAddress.ToInt64() + 0x20, "the process parameters");',
+  '      if (pp == 0) throw new Exception("the PEB names no process parameters");',
+  '      long env = Ptr(h, pp + 0x80, "the environment pointer");',
+  '      if (env == 0) throw new Exception("the process parameters name no environment block");',
+  '      long size = 0;',
+  '      byte[] sz = new byte[8]; IntPtr szr;',
+  '      if (ReadProcessMemory(h, new IntPtr(pp + 0x3F0), sz, new IntPtr(8), out szr)) size = BitConverter.ToInt64(sz, 0);',
+  '      if (size <= 0 || size > 0x100000) size = 0x10000;',
+  '      StringBuilder sb = new StringBuilder();',
+  '      for (long off = 0; off < size; off += 0x1000) {',
+  '        long n = Math.Min(0x1000, size - off);',
+  '        byte[] buf = new byte[n]; IntPtr r;',
+  '        if (!ReadProcessMemory(h, new IntPtr(env + off), buf, new IntPtr(n), out r)) {',
+  '          // Past the end of the block (its two NULs read already) the memory may end: the block is whole.',
+  '          if (sb.ToString().Contains("\\0\\0")) break;',
+  '          throw Fail("ReadProcessMemory (the environment block, at +0x" + off.ToString("X") + ")");',
+  '        }',
+  '        sb.Append(Encoding.Unicode.GetString(buf, 0, (int)r.ToInt64()));',
+  '      }',
+  '      return sb.ToString();',
+  '    } finally { CloseHandle(h); }',
+  '  }',
+  '  // The value of one variable in an environment block (NAME=value entries, each ended by a NUL; an empty one ends the',
+  '  // block): its name compared as Windows does (case-insensitive); an entry such as =C:=C:\\x is skipped. Null: none.',
+  '  public static string Variable(string block, string name) {',
+  '    foreach (string entry in block.Split((char)0)) {',
+  '      if (entry.Length == 0) break;',
+  '      int eq = entry.IndexOf((char)61, 1);',
+  '      if (eq > 0 && string.Equals(entry.Substring(0, eq), name, StringComparison.OrdinalIgnoreCase)) return entry.Substring(eq + 1);',
+  '    }',
+  '    return null;',
+  '  }',
+  '}',
+  "'@",
+  '$pebReady = $false',
   'while ($true) {',
   '  $line = [Console]::In.ReadLine()',
   '  if ($null -eq $line) { break }',
@@ -956,7 +1285,38 @@ const PROCWATCH_PS1 = [
   '  $id = $parts[0]',
   '  try {',
   '    $found = New-Object System.Collections.ArrayList',
-  "    if ($parts[1] -eq 'KILL') {",
+  '    $answer = $null',
+  "    if ($parts[1] -eq 'ENV') {",
+  '      if (-not $pebReady) { Add-Type -TypeDefinition $pebSrc; $pebReady = $true }',
+  '      $needle = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($parts[2]))',
+  "      $pair = $parts[3].Split('@')",
+  '      $procId = [int]$pair[0]',
+  '      $ct = [long]$pair[1]',
+  '      $fault = if ($parts.Length -gt 4) { [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($parts[4])) } else { $null }',
+  "      $state = 'unreadable'",
+  "      $why = 'the process had ended before its environment was read'",
+  '      $proc = $null',
+  '      try { $proc = [System.Diagnostics.Process]::GetProcessById($procId) } catch { $proc = $null }',
+  '      if ($null -ne $proc) {',
+  '        try {',
+  '          $null = $proc.Handle',
+  '          $start = [long]$proc.StartTime.ToUniversalTime().ToFileTimeUtc()',
+  '          if ([Math]::Abs($start - $ct) -lt 10) {',
+  '            if ($null -ne $fault) { throw $fault }',
+  '            $envText = [HrhPeb]::Environment($procId)',
+  "            $value = [HrhPeb]::Variable($envText, 'NODE_OPTIONS')",
+  "            $state = if ($null -ne $value -and $value.IndexOf($needle, [StringComparison]::OrdinalIgnoreCase) -ge 0) { 'found' } else { 'absent' }",
+  "          } else { $why = 'the process number names another process now (its start time differs): it had ended' }",
+  '        } catch {',
+  '          $e = $_.Exception',
+  '          if ($null -ne $e.InnerException) { $e = $e.InnerException }',
+  "          $state = 'unreadable'",
+  "          $why = $e.Message -replace '[\\r\\n]+', ' '",
+  '        } finally { $proc.Dispose() }',
+  '      }',
+  "      $answer = 'ENV ' + $id + ' ' + $state",
+  "      if ($state -eq 'unreadable') { $answer += ' ' + $why }",
+  "    } elseif ($parts[1] -eq 'KILL') {",
   "      $path = if ($parts[2] -eq '-') { $null } else { [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($parts[2])) }",
   '      $wants = if ($parts.Length -gt 3) { $parts[3..($parts.Length - 1)] } else { @() }',
   '      foreach ($want in $wants) {',
@@ -1010,7 +1370,7 @@ const PROCWATCH_PS1 = [
   '        }',
   "      } else { throw ('unknown query ' + $parts[1]) }",
   '    }',
-  "    [Console]::Out.WriteLine('PIDS ' + $id + ' ' + ($found -join ','))",
+  "    if ($null -ne $answer) { [Console]::Out.WriteLine($answer) } else { [Console]::Out.WriteLine('PIDS ' + $id + ' ' + ($found -join ',')) }",
   '  } catch {',
   "    [Console]::Out.WriteLine('ERR ' + $id + ' ' + ($_.Exception.Message -replace '[\\r\\n]+', ' '))",
   '  }',
@@ -1056,7 +1416,7 @@ function startWatch(): Watch {
       const got = w.out.slice(0, nl).trim()
       w.out = w.out.slice(nl + 1)
       // Each answer goes to the query of its own id; one whose query timed out is dropped, never handed to the next.
-      const m = /^(?:PIDS|ERR) (\d+)/.exec(got)
+      const m = /^(?:PIDS|ENV|ERR) (\d+)/.exec(got)
       if (!m) continue
       const done = w.waiting.get(Number(m[1]))
       w.waiting.delete(Number(m[1]))
@@ -1070,6 +1430,17 @@ function startWatch(): Watch {
 }
 
 async function watchQuery(cmd: string, waitMs: number): Promise<Proc[]> {
+  return ((await watchAnswer(cmd, waitMs)).split(' ')[2] ?? '')
+    .split(',')
+    .filter(Boolean)
+    .map((x) => {
+      const [pid, ct] = x.split('@')
+      return { pid: Number(pid), created: BigInt(ct) }
+    })
+}
+
+/** The process watch's answer line to `cmd` (its id included); throws on `ERR`, on no answer within `waitMs`. */
+async function watchAnswer(cmd: string, waitMs: number): Promise<string> {
   if (process.platform !== 'win32') throw new Error('the process watch is Windows only')
   if (!processWatch || processWatch.s.code !== undefined) {
     if (processWatch) fs.rmSync(processWatch.dir, { recursive: true, force: true })
@@ -1091,13 +1462,7 @@ async function watchQuery(cmd: string, waitMs: number): Promise<Proc[]> {
   w.waiting.delete(id)
   if (got === null) throw new Error(`the process watch gave no answer to ${cmd.split(' ')[0]} within ${waitMs} ms${w.s.code !== undefined ? ' (it had ended; the next query starts it again)' : ''}`)
   if (got.startsWith('ERR')) throw new Error(`the process watch: ${got}`)
-  return (got.split(' ')[2] ?? '')
-    .split(',')
-    .filter(Boolean)
-    .map((x) => {
-      const [pid, ct] = x.split('@')
-      return { pid: Number(pid), created: BigInt(ct) }
-    })
+  return got
 }
 
 /** Ends the process watch of this test file (afterAll), if one runs, and removes its folder. */
@@ -1124,6 +1489,30 @@ export interface RunRef {
   endMs: () => number | null
   /** Stand-in images (paths in the run's own drive) a live process still holds. */
   images?: () => string[]
+  /** The recorder's path as NODE_OPTIONS names it: a stand-in whose NODE_OPTIONS holds it is still starting. */
+  recorder?: string
+  /** A fault for the harness's own rows (T7.10b round 4, N-4): every environment read fails with it. No case row sets it. */
+  envFault?: string
+}
+
+/**
+ * A stand-in's environment as the process watch read it (`ENV`, T7.10b round 4, N-4): it holds the recorder (`found`),
+ * it does not (`absent`), or it could not be read (`unreadable`, with the read's error): never "absent" for a failed read.
+ */
+export type EnvRead = { state: 'found' } | { state: 'absent' } | { state: 'unreadable'; error: string }
+
+/** A stand-in process the settle saw running (T7.10b round 3, N-1): its image, and whether it carried the recorder. */
+export interface SeenStandIn {
+  pid: number
+  created: bigint
+  image: string
+  /** Its environment (NODE_OPTIONS as the harness set it holds the recorder: it was started with it, not without). */
+  env: EnvRead
+  /**
+   * Still running at the bound: in the watch made just before the kills (T7.10b round 4, nit b). Only such a stand-in
+   * can have been "still starting at the bound"; one that ended before it, unrecorded, ended by itself.
+   */
+  atBound: boolean
 }
 
 export interface Settled {
@@ -1134,6 +1523,8 @@ export interface Settled {
   /** The process numbers ended, each by number and creation time together. */
   killed: number[]
   notes: string[]
+  /** Every stand-in process the settle saw running (T7.10b round 3): each must have its record, or the run fails. */
+  standIns?: SeenStandIn[]
 }
 
 /** A tag's copy of this Node binary, the master its Windows stand-ins are hard links to (or, without links, copies of). */
@@ -1173,7 +1564,14 @@ export const SHARE_OF_FAULT = { move: 'ReadWrite', write: 'Read' } as const sati
 export interface StubFault {
   from: string
   to?: string
+  /** Fail only the first `times` calls that name it, then hand them on (T7.0c `faults[].times`). */
+  times?: number
+  /** cp: make the target with no byte (`nothing`) or the first half of the source's bytes (`half`), then fail (T7.0c). */
+  stores?: 'nothing' | 'half'
 }
+
+/** Where a stub holds the run (T7.0c `park`): the first out-move (before it), or right after a named move. */
+export type StubPark = { at: 'first-out-move' } | { at: 'after-move'; from: string; to: string }
 
 const shq = (s: string): string => `'${s.replace(/'/g, "'\\''")}'`
 
@@ -1187,10 +1585,12 @@ const shq = (s: string): string => `'${s.replace(/'/g, "'\\''")}'`
  * into updates/previous waits at the gate `$HRH_GATE` until the row ends it (CF-20): it creates `$HRH_GATE.started`, then
  * waits for `$HRH_GATE.go`, which no row writes.
  */
-export function writeBashStub(bash: string, dir: string, name: 'mv' | 'rm' | 'cp', opts: { fail: StubFault[]; park?: boolean }): void {
+export function writeBashStub(bash: string, dir: string, name: 'mv' | 'rm' | 'rmdir' | 'cp' | 'mkdir', opts: { fail: StubFault[]; park?: boolean | StubPark; sync?: string }): void {
   const real = (spawnSync(bash, ['-c', `command -v ${name}`], { encoding: 'utf8', windowsHide: true }).stdout ?? '').trim()
   if (!real) throw new Error(`no ${name} for the stub to hand on to`)
-  const allSources = name === 'rm'
+  // rm and rmdir name only sources; mkdir names only the folders it makes (the sync's place, never a fault's).
+  const allSources = name === 'rm' || name === 'rmdir' || name === 'mkdir'
+  const park: StubPark | null = opts.park === true ? { at: 'first-out-move' } : opts.park === false || opts.park === undefined ? null : opts.park
   const text = [
     '#!/bin/bash',
     `# T7.10 stub of ${name}: fails the case's named operation, hands every other call on`,
@@ -1209,29 +1609,69 @@ export function writeBashStub(bash: string, dir: string, name: 'mv' | 'rm' | 'cp
     `hrh_from=(${opts.fail.map((f) => shq(f.from)).join(' ')})`,
     `hrh_to=(${opts.fail.map((f) => shq(f.to ?? '')).join(' ')})`,
     `hrh_hasto=(${opts.fail.map((f) => (f.to === undefined || allSources ? '0' : '1')).join(' ')})`,
+    `hrh_times=(${opts.fail.map((f) => String(f.times ?? 0)).join(' ')})`,
+    `hrh_stores=(${opts.fail.map((f) => shq(f.stores ?? '')).join(' ')})`,
+    // Does source $1 (at place $2) match fault $3 (its `to` included)? A fault with `times` counts its matches in a file
+    // outside the drive ($HRH_FAULTS) and matches only the first `times` of them (T7.0c `faults[].times`).
+    'hrh_match() {',
+    '  [ "$2" = "$hrh_root/${hrh_from[$3]}" ] || return 1',
+    '  if [ "${hrh_hasto[$3]}" = 1 ]; then',
+    '    local t w',
+    '    t=$(hrh_target "$1") || t=""',
+    '    w="${hrh_to[$3]}"',
+    '    case "$w" in',
+    '      ""|*/) [ "${t%/*}" = "$hrh_root${w:+/${w%/}}" ] || return 1 ;;',
+    '      *) [ "$t" = "$hrh_root/$w" ] || return 1 ;;',
+    '    esac',
+    '  fi',
+    '  if [ "${hrh_times[$3]}" -gt 0 ]; then',
+    // One count per fault: rm and rmdir share a delete fault's (T7.10b review m-11), the other stubs keep their own.
+    `    local f="$HRH_FAULTS/${name === 'rm' || name === 'rmdir' ? 'delete' : name}-$3.count" n=0`,
+    '    [ -f "$f" ] && read -r n < "$f"',
+    '    [ "$n" -lt "${hrh_times[$3]}" ] || return 1',
+    '    printf "%s\\n" "$((n + 1))" > "$f"',
+    '  fi',
+    '  return 0',
+    '}',
+    'hrh_hits=0',
+    'hrh_keep=()',
     'hrh_i=0',
     'while [ "$hrh_i" -lt "$hrh_nsrc" ]; do',
     '  hrh_s="${hrh_ops[$hrh_i]%/}"',
     '  hrh_sp=$(hrh_place "$hrh_s") || hrh_sp=""',
+    '  hrh_hit=0',
     '  hrh_k=0',
-    '  while [ -n "$hrh_sp" ] && [ "$hrh_k" -lt "${#hrh_from[@]}" ]; do',
-    '    if [ "$hrh_sp" = "$hrh_root/${hrh_from[$hrh_k]}" ]; then',
+    '  while [ -n "$hrh_sp" ] && [ "$hrh_hit" = 0 ] && [ "$hrh_k" -lt "${#hrh_from[@]}" ]; do',
+    '    if hrh_match "$hrh_s" "$hrh_sp" "$hrh_k"; then',
     '      hrh_hit=1',
-    '      if [ "${hrh_hasto[$hrh_k]}" = 1 ]; then',
+    // cp with `stores` (T7.0c): the name is made and the data refused, as a write that runs out of space.
+    '      if [ -n "${hrh_stores[$hrh_k]}" ]; then',
     '        hrh_t=$(hrh_target "$hrh_s") || hrh_t=""',
-    '        hrh_w="${hrh_to[$hrh_k]}"',
-    '        case "$hrh_w" in',
-    '          ""|*/) [ "${hrh_t%/*}" = "$hrh_root${hrh_w:+/${hrh_w%/}}" ] || hrh_hit=0 ;;',
-    '          *) [ "$hrh_t" = "$hrh_root/$hrh_w" ] || hrh_hit=0 ;;',
-    '        esac',
+    '        if [ -n "$hrh_t" ]; then',
+    '          if [ "${hrh_stores[$hrh_k]}" = half ]; then hrh_sz=$(command wc -c < "$hrh_s"); command head -c "$((hrh_sz / 2))" "$hrh_s" > "$hrh_t"; else : > "$hrh_t"; fi',
+    '        fi',
+    '        echo "harness fault: $hrh_s: No space left on device" >&2',
+    '        exit 1',
     '      fi',
-    '      if [ "$hrh_hit" = 1 ]; then echo "harness fault: $hrh_s" >&2; exit 1; fi',
     '    fi',
     '    hrh_k=$((hrh_k + 1))',
     '  done',
+    '  if [ "$hrh_hit" = 1 ]; then hrh_hits=$((hrh_hits + 1)); else hrh_keep+=("${hrh_ops[$hrh_i]}"); fi',
     '  hrh_i=$((hrh_i + 1))',
     'done',
-    ...(opts.park
+    'if [ "$hrh_hits" -gt 0 ]; then',
+    ...(allSources
+      ? [
+          // rm, rmdir: the faulted names fail; the call's other names are handed on (T7.0c's delete-stub precision).
+          '  hrh_opts=()',
+          '  for hrh_a in "$@"; do case "$hrh_a" in --) ;; -*) hrh_opts+=("$hrh_a") ;; esac; done',
+          '  if [ "${#hrh_keep[@]}" -gt 0 ]; then "$hrh_real" "${hrh_opts[@]}" -- "${hrh_keep[@]}"; fi'
+        ]
+      : []),
+    '  echo "harness fault: ${hrh_ops[0]}" >&2',
+    '  exit 1',
+    'fi',
+    ...(park?.at === 'first-out-move'
       ? [
           '# the park (CF-20): a root artifact moved into updates/previous waits at the gate until the row ends the run',
           'hrh_i=0',
@@ -1243,6 +1683,54 @@ export function writeBashStub(bash: string, dir: string, name: 'mv' | 'rm' | 'cp
           '  if [ "$hrh_art" = 1 ] && [ -n "$hrh_sp" ] && [ "${hrh_sp%/*}" = "$hrh_root" ] && [ "${hrh_t%/*}" = "$hrh_root/updates/previous" ]; then',
           '    : > "$HRH_GATE.started"',
           '    while [ ! -e "$HRH_GATE.go" ]; do sleep 0.05; done',
+          '  fi',
+          '  hrh_i=$((hrh_i + 1))',
+          'done'
+        ]
+      : []),
+    ...(park?.at === 'after-move'
+      ? [
+          // T7.0c `park.at: "after-move"`: the named move is done, then the stub holds at the gate and never returns.
+          `hrh_pfrom=${shq(park.from)}`,
+          `hrh_pto=${shq(park.to)}`,
+          'hrh_i=0',
+          'while [ "$hrh_i" -lt "$hrh_nsrc" ]; do',
+          '  hrh_s="${hrh_ops[$hrh_i]%/}"',
+          '  hrh_sp=$(hrh_place "$hrh_s") || hrh_sp=""',
+          '  hrh_t=$(hrh_target "$hrh_s") || hrh_t=""',
+          '  hrh_ok=0',
+          '  if [ -n "$hrh_sp" ] && [ "$hrh_sp" = "$hrh_root/$hrh_pfrom" ]; then',
+          '    case "$hrh_pto" in',
+          '      ""|*/) [ "${hrh_t%/*}" = "$hrh_root${hrh_pto:+/${hrh_pto%/}}" ] && hrh_ok=1 ;;',
+          '      *) [ "$hrh_t" = "$hrh_root/$hrh_pto" ] && hrh_ok=1 ;;',
+          '    esac',
+          '  fi',
+          '  if [ "$hrh_ok" = 1 ]; then',
+          '    "$hrh_real" "$@"',
+          '    hrh_rc=$?',
+          '    : > "$HRH_GATE.started"',
+          '    while [ ! -e "$HRH_GATE.go" ]; do sleep 0.05; done',
+          '    exit "$hrh_rc"',
+          '  fi',
+          '  hrh_i=$((hrh_i + 1))',
+          'done'
+        ]
+      : []),
+    ...(opts.sync !== undefined
+      ? [
+          // T7.0c `event.sync`: each instance's first mkdir of the named folder waits until both instances have asked
+          // ($HRH_SYNC.<instance>.asked), at most 5 s; a peer that never asks leaves $HRH_SYNC.nomeet (the row is skipped).
+          `hrh_sync=${shq(opts.sync)}`,
+          'hrh_i=0',
+          'while [ "$hrh_i" -lt "$hrh_nsrc" ]; do',
+          '  hrh_s="${hrh_ops[$hrh_i]%/}"',
+          '  hrh_sp=$(hrh_place "$hrh_s") || hrh_sp=""',
+          '  if [ -n "$hrh_sp" ] && [ "$hrh_sp" = "$hrh_root/$hrh_sync" ] && [ ! -e "$HRH_SYNC.$HRH_INSTANCE.asked" ]; then',
+          '    : > "$HRH_SYNC.$HRH_INSTANCE.asked"',
+          // Bounded by the clock (bash's SECONDS), not by a count of sleeps: a sleep costs a fork, slow under Git Bash.
+          '    hrh_w=$SECONDS',
+          '    while { [ ! -e "$HRH_SYNC.1.asked" ] || [ ! -e "$HRH_SYNC.2.asked" ]; } && [ "$((SECONDS - hrh_w))" -lt 5 ]; do sleep 0.02; done',
+          '    if [ ! -e "$HRH_SYNC.1.asked" ] || [ ! -e "$HRH_SYNC.2.asked" ]; then : > "$HRH_SYNC.nomeet"; fi',
           '  fi',
           '  hrh_i=$((hrh_i + 1))',
           'done'
@@ -1278,6 +1766,11 @@ export interface RunResult {
   ms: number
   /** A passing row's drive outside the temp folder that could not be removed (named in the log too). */
   left?: string
+  /**
+   * Why the run proves nothing (a `when: created` hold not taken before the script's rename; two instances that never
+   * met): the row is skipped and counted, never passed or failed (T7.0c).
+   */
+  skipped?: string
 }
 
 /**
@@ -1347,6 +1840,29 @@ const APPLY_RECORDER_CJS = [
   ''
 ].join('\n')
 const CALIBRATE_CMD = ['@echo off', 'setlocal enableextensions enabledelayedexpansion', 'if defined HRH_CAL echo(!HRH_CAL!', 'if not defined HRH_CAL pause', 'exit /b 0', ''].join('\r\n')
+/**
+ * The live processes of a run under Git Bash (Windows; T7.10b round 6), found as the POSIX path finds them: by this
+ * run's HRH_REC in their environment. Cygwin hands a child its environment through its own process table, and the
+ * Windows environment block of an MSYS process started by another holds only a handful of variables (measured: 7, no
+ * HRH_REC), so only Cygwin's /proc/<pid>/environ tells. Builtins only, no fork per process. The wanted entry comes in
+ * PROCMARK_WANT (an argument would be reparsed by Cygwin's command line). "list" prints each match's pid; "kill" ends
+ * each first (kill -9, after reading its environment again in the same pass, as carriesMark does on POSIX).
+ */
+const PROCMARK_SH = [
+  '#!/bin/bash',
+  '# T7.10b: the live MSYS processes whose environment holds exactly "$PROCMARK_WANT"; procmark.sh list|kill',
+  'for d in /proc/[0-9]*; do',
+  '  p=${d#/proc/}',
+  '  [ "$p" = "$$" ] && continue',
+  '  hit=0',
+  '  { while IFS= read -r -d \'\' kv; do if [ "$kv" = "$PROCMARK_WANT" ]; then hit=1; break; fi; done; } 2>/dev/null < "$d/environ"',
+  '  [ "$hit" = 1 ] || continue',
+  '  if [ "$1" = kill ]; then kill -9 "$p" 2>/dev/null; fi',
+  "  printf '%s\\n' \"$p\"",
+  'done',
+  'exit 0',
+  ''
+].join('\n')
 
 /** The bash recorder stub: an artifact (kind app), `open` (kind open), or the cache bundle's binary. */
 function bashRecorder(tag: string, kind: 'app' | 'open' | 'trap'): string {
@@ -1396,11 +1912,11 @@ interface StartRecord {
   file: string
 }
 
-interface Snapshot {
+export interface Snapshot {
   nodes: Map<string, SnapNode>
   bytes: Map<string, Buffer>
 }
-interface SnapNode {
+export interface SnapNode {
   kind: 'file' | 'dir' | 'link'
   size: number
   sum: string
@@ -1412,10 +1928,23 @@ interface SnapNode {
 
 const SMALL_FILE = 4 * 1024 * 1024
 
-function scan(root: string, linkless = false): Snapshot {
+/** What a snapshot leaves aside or rewrites (T7.0c): the volume root's own entries, a folder name's other spelling. */
+export interface ScanOptions {
+  /** Names at the root that the snapshot skips (a volume root: `System Volume Information`, `$RECYCLE.BIN`, what it held). */
+  skipAtRoot?: ReadonlySet<string>
+  /** `before.spell`: a folder path of the case and its other spelling; either spelling is recorded as the case's. */
+  spell?: Record<string, string>
+}
+
+/**
+ * A snapshot of a folder: every entry by its path, a small file with its bytes. A link is recorded as a link (its target),
+ * and a link to a folder is walked too, so the paths below it (reached through it, as the scripts reach them) are
+ * judged as the drive's (T7.0c `link` objects, `holds: "base"`).
+ */
+export function scan(root: string, linkless = false, opts: ScanOptions = {}): Snapshot {
   const nodes = new Map<string, SnapNode>()
   const bytes = new Map<string, Buffer>()
-  const walk = (abs: string, rel: string): void => {
+  const walk = (abs: string, rel: string, depth: number): void => {
     let names: string[]
     try {
       names = fs.readdirSync(abs)
@@ -1423,6 +1952,7 @@ function scan(root: string, linkless = false): Snapshot {
       return
     }
     for (const name of names) {
+      if (rel === '' && opts.skipAtRoot?.has(name)) continue
       const a = join(abs, name)
       const r = rel ? `${rel}/${name}` : name
       let st: fs.BigIntStats
@@ -1439,9 +1969,16 @@ function scan(root: string, linkless = false): Snapshot {
           target = '?'
         }
         nodes.set(r, { kind: 'link', size: 0, sum: `link:${target}`, ino: st.ino, mode: Number(st.mode), mtime: 0 })
+        let toDir = false
+        try {
+          toDir = fs.statSync(a).isDirectory()
+        } catch {
+          toDir = false
+        }
+        if (toDir && depth < 32) walk(a, r, depth + 1)
       } else if (st.isDirectory()) {
         nodes.set(r, { kind: 'dir', size: 0, sum: 'dir', ino: st.ino, mode: Number(st.mode), mtime: 0 })
-        walk(a, r)
+        walk(a, r, depth)
       } else {
         const size = Number(st.size)
         // A big file (a node copy) by its size and id; on a volume without hard links by its size and its whole-second
@@ -1460,8 +1997,20 @@ function scan(root: string, linkless = false): Snapshot {
       }
     }
   }
-  walk(root, '')
-  return { nodes, bytes }
+  walk(root, '', 0)
+  if (!opts.spell || Object.keys(opts.spell).length === 0) return { nodes, bytes }
+  // `before.spell`: a path under either spelling of a spelled folder is recorded under the case's own (an ASCII fold of
+  // just those names), so `paths` and `only` match it under either.
+  const fold = new Map(Object.keys(opts.spell).map((p) => [p.toLowerCase(), p]))
+  const caseOwn = (key: string): string => {
+    const segs = key.split('/')
+    for (let i = 0; i < segs.length; i++) {
+      const base = fold.get(segs.slice(0, i + 1).join('/').toLowerCase())
+      if (base !== undefined) segs.splice(0, i + 1, ...base.split('/'))
+    }
+    return segs.join('/')
+  }
+  return { nodes: new Map([...nodes].map(([k, v]) => [caseOwn(k), v])), bytes: new Map([...bytes].map(([k, v]) => [caseOwn(k), v])) }
 }
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -1491,7 +2040,26 @@ export class Harness {
     if (process.platform === 'win32') {
       fs.writeFileSync(join(this.support, 'holder.ps1'), HOLDER_PS1)
       fs.writeFileSync(join(this.support, 'calibrate.cmd'), CALIBRATE_CMD)
+      fs.writeFileSync(join(this.support, 'procmark.sh'), PROCMARK_SH)
     }
+  }
+
+  /**
+   * @internal The live MSYS processes (Git Bash on Windows) that carry `mark` (NAME=value) in their environment, read
+   * through Cygwin's /proc by procmark.sh (T7.10b round 6); `kill` ends them first. Run by this host's bash with the
+   * harness's own environment (no HRH_ variable, so the reader itself never matches).
+   */
+  _msysMarked(mark: string, mode: 'list' | 'kill'): number[] {
+    if (process.platform !== 'win32' || !this.h.bash) return []
+    const env: NodeJS.ProcessEnv = {}
+    for (const [k, v] of Object.entries(process.env)) if (!k.startsWith('HRH_')) env[k] = v
+    env.PROCMARK_WANT = mark
+    const r = spawnSync(this.h.bash, [join(this.support, 'procmark.sh').split(sep).join('/'), mode], { encoding: 'utf8', windowsHide: true, env, timeout: Math.max(this.opts.waitMs, 15_000) })
+    if (r.error || r.status !== 0) throw new Error(`procmark.sh ${mode}: ${r.error?.message ?? `exit ${r.status}`} ${(r.stderr ?? '').trim()}`)
+    return (r.stdout ?? '')
+      .split(/\r?\n/)
+      .filter((l) => /^\d+$/.test(l))
+      .map(Number)
   }
 
   // --- children -------------------------------------------------------------------------------------------------------
@@ -1554,18 +2122,92 @@ export class Harness {
     return { release }
   }
 
+  /**
+   * A hold taken when the file appears (Windows; T7.0c `held.when: created`): a PowerShell process that compiles a small
+   * spinning opener (`watchhold.cs`), prints READY before the script starts, then opens `path` with `share` the moment it
+   * can (the file the run itself writes), and prints TOOK with the time. `took` answers that time, or null when the
+   * opener never got the file under that name within `timeoutMs` (the script renamed it first: the run met no hold).
+   * release() ends the hold. Opening the file under its temp name is the proof the hold landed before the rename (a
+   * renamed file no longer has that name); the final name's creation time is never used (an NTFS rename keeps it).
+   */
+  async watchHold(path: string, share: HoldSpec['share'], timeoutMs: number): Promise<{ took: Promise<number | null>; seen: Promise<boolean>; release: () => Promise<void>; stop: () => Promise<void> }> {
+    if (process.platform !== 'win32') throw new Error('watchHold() is the Windows holder')
+    if (!fs.existsSync(join(this.support, 'watchhold.cs'))) {
+      fs.writeFileSync(join(this.support, 'watchhold.cs'), WATCHHOLD_CS)
+      fs.writeFileSync(join(this.support, 'watchhold.ps1'), WATCHHOLD_PS1)
+    }
+    // The opener gives up when this file exists (stop(), once the script has ended), saying whether it saw the name.
+    const stopPath = join(this.support, `watchstop-${++this.watchCount}`)
+    const ps = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    const s = this.spawnTracked(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', join(this.support, 'watchhold.ps1'), join(this.support, 'watchhold.cs'), path, share, String(timeoutMs), stopPath], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }, 'watching holder')
+    let out = ''
+    let err = ''
+    s.child.stdout?.setEncoding('utf8').on('data', (d: string) => (out += d))
+    s.child.stderr?.setEncoding('utf8').on('data', (d: string) => (err += d))
+    s.child.stdin?.on('error', () => undefined)
+    // Compiling the opener takes a second or two: the ready line comes before the spawn, so it never races the script.
+    const ready = await pollUntil(() => out.includes('READY') || s.code !== undefined, Math.max(this.opts.waitMs, 30_000))
+    if (!ready || !out.includes('READY')) {
+      endChild(s)
+      throw new Error(`the watching holder did not start for ${path}: ${err.trim() || out.trim() || 'no ready line'}`)
+    }
+    const took = (async (): Promise<number | null> => {
+      await pollUntil(() => /TOOK \d+|MISSED/.test(out) || s.code !== undefined, timeoutMs + this.opts.waitMs)
+      const m = /TOOK (\d+)/.exec(out)
+      return m ? Number(m[1]) : null
+    })()
+    const seen = took.then((at) => at !== null || /MISSED seen/.test(out))
+    let released = false
+    const release = async (): Promise<void> => {
+      if (released) return
+      released = true
+      s.child.stdin?.end()
+      await waitExit(s, this.opts.waitMs)
+    }
+    this.cleanups.push(release)
+    // Once the script has ended, a holder still spinning can take nothing more: stop() asks it to give up (it then says
+    // whether it saw the name), and ends it if it does not answer within the wait (`took` then answers null).
+    const stop = async (): Promise<void> => {
+      if (/TOOK \d+|MISSED/.test(out) || s.code !== undefined) return
+      fs.writeFileSync(stopPath, '')
+      if (!(await pollUntil(() => /TOOK \d+|MISSED/.test(out) || s.code !== undefined, this.opts.waitMs))) endChild(s)
+    }
+    return { took, seen, release, stop }
+  }
+
+  private watchCount = 0
+
   private icacls(args: string[]): void {
     const r = spawnSync(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'icacls.exe'), args, { encoding: 'utf8', windowsHide: true })
     if (r.status !== 0) throw new Error(`icacls ${args.join(' ')}: ${r.stdout}${r.stderr}`)
   }
 
-  /** An access rule (Windows) that denies `rights` to Everyone on one entry inside a scratch root; undone at cleanup. */
-  private deny(path: string, rights: string): void {
-    if (!path.startsWith(tmpdir()) && !(process.env[ROOT_DIR_VARIABLE] && path.startsWith(process.env[ROOT_DIR_VARIABLE] ?? '\0'))) {
-      throw new Error(`refusing an access rule outside the scratch roots: ${path}`)
+  /** Folders a run made its own outside the temp folder (a `subst` letter's root): access rules may be set below them. */
+  private ownRoots = new Set<string>()
+  /** @internal */ _ownRoot(path: string, own: boolean): void {
+    if (own) this.ownRoots.add(path)
+    else this.ownRoots.delete(path)
+  }
+
+  /**
+   * An access rule (Windows) that denies `rights` to Everyone on one entry inside a scratch root (`flags`, such as
+   * `(OI)(CI)(IO)`, for a rule its new entries inherit); undone at cleanup, or earlier by the answer's remove().
+   */
+  private deny(path: string, rights: string, flags = ''): { remove: () => void } {
+    // Below a scratch root, by whole names: `…\Temp2\…` is not below `…\Temp` (T7.10b review m-7).
+    const below = (r: string): boolean => path.toLowerCase().startsWith(`${r.replace(/[\\/]+$/, '')}${sep}`.toLowerCase())
+    const inside = [tmpdir(), process.env[ROOT_DIR_VARIABLE] ?? '\0', ...this.ownRoots].some((r) => r !== '\0' && below(r))
+    if (!inside) throw new Error(`refusing an access rule outside the scratch roots: ${path}`)
+    this.icacls([path, '/deny', `*S-1-1-0:${flags}(${rights})`])
+    let removed = false
+    const remove = (): void => {
+      if (removed) return
+      // Marked removed only once icacls succeeded, so a failed removal is tried again at cleanup (review m-7).
+      this.icacls([path, '/remove:d', '*S-1-1-0'])
+      removed = true
     }
-    this.icacls([path, '/deny', `*S-1-1-0:(${rights})`])
-    this.cleanups.push(() => this.icacls([path, '/remove:d', '*S-1-1-0']))
+    this.cleanups.push(remove)
+    return { remove }
   }
 
   private chmodFor(path: string, mode: number, restore: number): void {
@@ -1618,7 +2260,11 @@ export class Harness {
   /** The per-tag copy of this Node binary that a startable Windows stand-in is a hard link to. */
   private master(tag: string): Master {
     const known = this.masters.get(tag)
-    if (known) return known
+    if (known) {
+      // A master is planted writable whatever an earlier row's attribute left on it (its links share the attribute).
+      fs.chmodSync(known.path, 0o666)
+      return known
+    }
     const path = join(this.support, `master-${tag}.exe`)
     fs.copyFileSync(process.execPath, path)
     // Each tag's copy has its own modification time, in even whole seconds (FAT keeps two), so a copy of it on a volume
@@ -1676,23 +2322,66 @@ export class Harness {
    * creation time checked again at the kill), and a process running a stand-in image of the run's own drive (an
    * executable no other process can be running; number, creation time and executable checked at the kill). A listed
    * process made after the script ended is never killed, only named; nor is the script itself (its tracked child is the
-   * caller's).
+   * caller's). Every stand-in process seen running (an image of the run's own drive held by a live process) is
+   * returned with its environment as read (`run.recorder`: found, absent or unreadable) and whether it still ran at the
+   * bound (round 4, nit b), so the caller fails the run for any that never recorded (T7.10b round 3, N-1). Past `waitMs` only a stand-in that may still be starting (its
+   * environment carries the recorder, or could not be read: round 4, N-4) is waited for, up to `imagesMs`: the
+   * antivirus may hold its start (review M-3); one run without the recorder never records, and a file the antivirus
+   * holds with no process is no start (round 2).
    */
-  async _settleRun(run: RunRef, waitMs: number): Promise<Settled> {
+  async _settleRun(run: RunRef, waitMs: number, imagesMs = waitMs): Promise<Settled> {
     const t0 = Date.now()
     const look = async (): Promise<{ running: boolean; tree: Proc[]; images: string[] }> => {
       const end = run.endMs()
       return { running: end === null, tree: await this._descendants(run.pid, run.startMs, end), images: run.images?.() ?? [] }
     }
+    const seen = new Map<string, SeenStandIn>()
+    let lastSeenAt = 0
+    const readEnv = (p: Proc): Promise<EnvRead> => (run.recorder ? this._envRead(p, run.recorder, run.envFault) : Promise.resolve({ state: 'absent' }))
+    // The live processes of the busy images, each noted with its environment at first sight. A read that failed is
+    // made again at each later sight: only one that never succeeds stays unreadable (with its first error).
+    const watchStandIns = async (images: string[], force: boolean): Promise<SeenStandIn[]> => {
+      if (images.length === 0 || (!force && Date.now() - lastSeenAt < 200)) return []
+      lastSeenAt = Date.now()
+      const live: SeenStandIn[] = []
+      for (const img of images) {
+        for (const p of await this._runningImage(img)) {
+          const key = `${p.pid}@${p.created}`
+          let s = seen.get(key)
+          if (!s) {
+            s = { pid: p.pid, created: p.created, image: img, env: await readEnv(p), atBound: false }
+            seen.set(key, s)
+          } else if (s.env.state === 'unreadable') {
+            const again = await readEnv(p)
+            if (again.state !== 'unreadable') s.env = again
+          }
+          live.push(s)
+        }
+      }
+      return live
+    }
     let now = await look()
-    while ((now.running || now.tree.length > 0 || now.images.length > 0) && Date.now() - t0 < waitMs) {
+    const within = async (): Promise<boolean> => {
+      const el = Date.now() - t0
+      if (el < waitMs) {
+        await watchStandIns(now.images, false)
+        return true
+      }
+      if (now.images.length === 0 || el >= imagesMs) return false
+      return (await watchStandIns(now.images, true)).some((s) => s.env.state !== 'absent')
+    }
+    while ((now.running || now.tree.length > 0 || now.images.length > 0) && (await within())) {
       await nap(25)
       now = await look()
     }
     const waitedMs = Date.now() - t0
     const notes: string[] = []
     const killed: number[] = []
-    if (now.tree.length === 0 && now.images.length === 0) return { waitedMs, left: [], killed, notes }
+    // The stand-ins still running at the bound are seen before any kill, so none escapes the judgement; only these were
+    // running at the bound (round 4, nit b).
+    for (const s of await watchStandIns(now.images, true)) s.atBound = true
+    const standIns = [...seen.values()]
+    if (now.tree.length === 0 && now.images.length === 0) return { waitedMs, left: [], killed, notes, standIns }
     const end = run.endMs()
     const endFt = end === null ? null : fileTime(end)
     const before = endFt === null ? [] : now.tree.filter((p) => p.created <= endFt)
@@ -1700,10 +2389,23 @@ export class Harness {
     for (const img of now.images) killed.push(...(await this._killVerified(await this._runningImage(img), img)))
     const after = await look()
     const left = after.tree
-    if (killed.length > 0) notes.push(`still running ${waitMs} ms after the script's end, ended (number and creation time checked): ${killed.join(', ')}`)
+    if (killed.length > 0) notes.push(`still running ${waitedMs} ms after the script's end, ended (number and creation time checked): ${killed.join(', ')}`)
     if (left.length > 0) notes.push(`left running (made after the script ended, or no longer matching: never killed): ${left.map((p) => p.pid).join(', ')}`)
     if (after.images.length > 0) notes.push(`stand-in images still in use: ${after.images.join(', ')}`)
-    return { waitedMs, left, killed, notes }
+    return { waitedMs, left, killed, notes, standIns }
+  }
+
+  /**
+   * @internal Whether NODE_OPTIONS in the process's environment (still the same process: number and creation time)
+   * holds `text` (T7.10b round 4, nit a: that variable's value only): found, absent, or unreadable with the read's error
+   * (N-4). `fault` makes the read fail with it (the harness's own rows).
+   */
+  async _envRead(p: Proc, text: string, fault?: string): Promise<EnvRead> {
+    const b64 = (s: string): string => Buffer.from(s, 'utf8').toString('base64')
+    const got = await watchAnswer(`ENV ${b64(text)} ${p.pid}@${p.created}${fault === undefined ? '' : ` ${b64(fault)}`}`, Math.max(this.opts.waitMs, 15_000))
+    const m = /^ENV \d+ (found|absent|unreadable)(?: (.*))?$/.exec(got)
+    if (!m) throw new Error(`the process watch answered ENV with ${JSON.stringify(got)}`)
+    return m[1] === 'unreadable' ? { state: 'unreadable', error: m[2] || '(no reason given)' } : { state: m[1] === 'found' ? 'found' : 'absent' }
   }
 
   // --- one run --------------------------------------------------------------------------------------------------------
@@ -1714,24 +2416,38 @@ export class Harness {
   /**
    * Builds the case's drive, runs every step, judges each end. `scripts` names the scripts under test for this run
    * only (one harness then serves a file's proofs: its node copies, calibration and process watch made once).
+   * `over.envFault` (the harness's own rows only, T7.10b round 4 N-4): every stand-in environment read of this run fails
+   * with that text, inside the process watch's read, where a read that cannot open or read the process fails.
    */
-  async run(row: Row, scripts?: Partial<Record<string, string>>): Promise<RunResult> {
+  async run(row: Row, scripts?: Partial<Record<string, string>>, over: { settleMs?: number; envFault?: string } = {}): Promise<RunResult> {
     const t0 = Date.now()
     const suite = loadSuite(row.suite)
     const c = caseOf(suite, row.caseId)
     this.runScripts = scripts ?? this.opts.scripts
+    this.runSettleMs = over.settleMs ?? null
+    this.runEnvFault = over.envFault ?? null
     const run = new CaseRun(this, suite, c, row)
     try {
       if (row.twin === 'cmd') run.log.push(`code pages: ${await this.codePages()}`)
       await run.build()
       for (const [i, step] of stepsOf(suite, c).entries()) {
+        // A run skipped before its first step (a guard of the drive's placement, `given: upper-case`) starts nothing.
+        if (run.skipped !== null) break
         await run.step(step.event, step.expect, i)
-        if (run.problems.length > 0) break
+        if (run.problems.length > 0 || run.skipped !== null) break
       }
     } catch (e) {
       run.problems.push(`harness: ${(e as Error).stack ?? String(e)}`)
     } finally {
       await this.cleanup()
+      run.dispose()
+    }
+    // A run that met no hold, or whose two instances never met, proves nothing: skipped and counted, never passed or
+    // failed (T7.0c `held.when: created`, `event.sync`); what it found stays in the log.
+    if (run.skipped !== null) {
+      for (const p of run.problems.splice(0)) run.log.push(`(skipped run) ${p}`)
+      // The reason in the log too, so a kept log and a sweep line say the same (T7.10b review M-1).
+      run.log.push(`[${c.id} ${row.twin}${row.root ? ` root=${row.root.id}` : ''}] skipped: ${run.skipped}`)
     }
     // A drive outside the temp folder (HILBERTRAUM_APPLY_ROOT_DIR, a stick) is no temp root the suite sweeps: a passing
     // row removes its own (each holds node copies of 86 MiB; T7.10 review M-4), retrying while a file is still held and
@@ -1745,10 +2461,23 @@ export class Harness {
       }
     }
     for (const line of run.log) this.opts.log?.(line)
-    return { problems: run.problems, log: run.log, dir: run.dir, ms: Date.now() - t0, ...(left ? { left } : {}) }
+    return { problems: run.problems, log: run.log, dir: run.dir, ms: Date.now() - t0, ...(left ? { left } : {}), ...(run.skipped !== null ? { skipped: run.skipped } : {}) }
   }
 
+  /** This run's bound for its processes to end after the script (`over.settleMs`, a proof's own), else waitMs. */
+  private runSettleMs: number | null = null
+  /** This run's fault for every environment read (`over.envFault`, the harness's own rows), else none. */
+  private runEnvFault: string | null = null
+
   // Internals CaseRun needs.
+  /** @internal The bound for a run's processes to end after its script (waitMs unless the run names its own). */
+  _settleMs(): number {
+    return this.runSettleMs ?? this.opts.waitMs
+  }
+  /** @internal The fault every environment read of this run fails with (the harness's own rows), else undefined. */
+  _envFault(): string | undefined {
+    return this.runEnvFault ?? undefined
+  }
   /** @internal */ _scripts(): Partial<Record<string, string>> | undefined {
     return this.runScripts ?? this.opts.scripts
   }
@@ -1758,11 +2487,15 @@ export class Harness {
   /** @internal */ _master(tag: string): Master {
     return this.master(tag)
   }
+  /** @internal The path of a tag's master, without master()'s making it writable (null: no such master yet). */
+  _masterPath(tag: string): string | null {
+    return this.masters.get(tag)?.path ?? null
+  }
   /** @internal */ _masterTagOf(node: { ino: bigint; size: number; mtime: number }, linkless: boolean): string | null {
     return this.masterTagOfFile(node, linkless)
   }
-  /** @internal */ _deny(path: string, rights: string): void {
-    this.deny(path, rights)
+  /** @internal */ _deny(path: string, rights: string, flags = ''): { remove: () => void } {
+    return this.deny(path, rights, flags)
   }
   /** @internal */ _chmodFor(path: string, mode: number, restore: number): void {
     this.chmodFor(path, mode, restore)
@@ -1779,10 +2512,50 @@ export class Harness {
 }
 
 const cmdExe = (): string => join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'cmd.exe')
+const substExe = (): string => join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'subst.exe')
 
-/** Windows env names are case-insensitive: one key per name, the last write wins. */
+/**
+ * Maps a free drive letter onto `target` with `subst` (no privilege needed; T7.0c `kind: subst`) and answers the letter.
+ * A letter is free when nothing answers at its root; the letters are tried from Q down, never one in use.
+ */
+export function substFree(target: string): string {
+  for (const letter of 'QRSTUVWXYZPONMLKJIH') {
+    if (fs.existsSync(`${letter}:\\`)) continue
+    const r = spawnSync(substExe(), [`${letter}:`, target], { encoding: 'utf8', windowsHide: true })
+    if (r.status === 0 && fs.existsSync(`${letter}:\\`)) {
+      liveSubst.add(letter)
+      if (!substExitHook) {
+        // A worker that ends with a letter still mapped (a row cut short) removes it on its way out (T7.10b review m-10).
+        substExitHook = true
+        process.on('exit', () => {
+          for (const l of liveSubst) spawnSync(substExe(), [`${l}:`, '/d'], { stdio: 'ignore', windowsHide: true })
+        })
+      }
+      return letter
+    }
+  }
+  throw new Error('no free drive letter for a subst root')
+}
+
+/** The `subst` letters this process mapped and has not removed yet. */
+const liveSubst = new Set<string>()
+let substExitHook = false
+
+/** Removes a `subst` letter this harness made; answers whether the letter is gone (a leftover is the caller's to name). */
+export function substRemove(letter: string): boolean {
+  spawnSync(substExe(), [`${letter}:`, '/d'], { stdio: 'ignore', windowsHide: true })
+  const gone = !fs.existsSync(`${letter}:\\`)
+  if (gone) liveSubst.delete(letter)
+  return gone
+}
+
+/**
+ * Sets (or with `undefined` removes) one variable. Windows env names are case-insensitive: one key per name, the last
+ * write wins. Elsewhere the name is exact (T7.10b: before this, a removal outside Windows removed nothing, so an
+ * `unsetEnv` of the sh and command twins left the variable set; T7.0d's HOME probe found it).
+ */
 function envSet(env: Record<string, string>, key: string, value: string | undefined): void {
-  if (process.platform === 'win32') for (const k of Object.keys(env)) if (k.toLowerCase() === key.toLowerCase()) delete env[k]
+  for (const k of Object.keys(env)) if (process.platform === 'win32' ? k.toLowerCase() === key.toLowerCase() : k === key) delete env[k]
   if (value !== undefined) env[key] = value
 }
 
@@ -1816,15 +2589,105 @@ class CaseRun {
     this.row = row
     this.twin = row.twin
     this.os = row.twin === 'sh-on-another-system' ? 'linux' : TWIN_OS[row.twin]
-    const parent = process.env[BOX_VARIABLE] && process.env[ROOT_DIR_VARIABLE] ? process.env[ROOT_DIR_VARIABLE] ?? tmpdir() : tmpdir()
+    const parent = drivesParent()
     if (parent !== tmpdir()) fs.mkdirSync(parent, { recursive: true })
     this.dir = fs.mkdtempSync(join(parent, `hilbertraum-apply-${c.id.slice(0, 40)}-`))
-    this.root = join(this.dir, row.root ? row.root.name : 'drive')
     this.rec = join(this.dir, 'rec')
     this.stubs = join(this.dir, 'stubs')
     this.home = join(this.dir, 'home')
     this.cwdDir = join(this.dir, 'cwd')
-    for (const d of [this.root, this.rec, this.stubs, this.home, this.cwdDir]) fs.mkdirSync(d, { recursive: true })
+    // Beside the drive root, never inside it and never a parent of it (T7.0c `before.outside`).
+    this.outside = join(this.dir, 'outside')
+    for (const d of [this.rec, this.stubs, this.home, this.cwdDir, this.outside]) fs.mkdirSync(d, { recursive: true })
+    const kind = row.root?.kind
+    if (kind === 'subst') {
+      // The root of a drive letter (T7.0c `kind: subst`): a free letter mapped onto a scratch folder, removed after the run.
+      const target = join(this.dir, 'drive')
+      fs.mkdirSync(target, { recursive: true })
+      this.substLetter = substFree(target)
+      this.root = `${this.substLetter}:\\`
+      hn._ownRoot(this.root, true)
+    } else if (kind === 'volume-root') {
+      // The root folder of a volume given whole (`needs: volume`); what it held before stays aside (`volumeHeld`).
+      const v = process.env[VOLUME_VARIABLE]
+      if (!v) throw new Error(`a volume-root row without ${VOLUME_VARIABLE}`)
+      this.root = v
+      this.volumeHeld = new Set(fs.readdirSync(v))
+    } else {
+      const before = beforeOf(suite, c)
+      const home = row.twin !== 'cmd' && !row.root ? before.home : undefined
+      if (home) {
+        // T7.0d `before.home` (sh, command): the root is `$HOME/<at>` of a scratch home, which HOME names by its physical
+        // path (macOS's /var and /tmp are links); `through` a symbolic link in that home to the root, the script started
+        // through it; `given` how HOME names the home. An `event.env` or `unsetEnv` for HOME wins (envFor).
+        const real = fs.realpathSync(this.home)
+        const drive = join(real, ...home.at.split('/'))
+        fs.mkdirSync(drive, { recursive: true })
+        if (home.given === 'link') {
+          const link = join(fs.realpathSync(this.dir), 'home-link')
+          fs.symlinkSync(real, link, 'junction')
+          this.homeValue = link
+        } else if (home.given === 'upper-case') {
+          // T7.0d addendum 2 (STOP-1): nothing is made at the upper-cased path; a guard that fails skips the run (counted).
+          const u = upperCaseHome(real, row.twin)
+          this.homeValue = u.value
+          if (u.skip) this.skipped = u.skip
+          // On a darwin host the case-sensitive guard is the harness's failure (N-3): build() throws it, a `harness:` problem.
+          if (u.fail) this.placementError = u.fail
+        } else this.homeValue = home.given === 'trailing-slash' ? `${real}/` : real
+        if (home.through !== undefined) {
+          const link = join(real, ...home.through.split('/'))
+          fs.mkdirSync(dirname(link), { recursive: true })
+          fs.symlinkSync(drive, link, 'junction')
+          this.root = link
+          this.physicalRoot = drive
+        } else this.root = drive
+      } else if (before.through && !row.root) {
+        // T7.0d `before.through`: the root reached through a folder link the harness makes beside it (cmd: a junction;
+        // sh, command: a symbolic link), the script started through it. Nothing on the drive is a link.
+        const drive = join(this.dir, 'drive')
+        fs.mkdirSync(drive, { recursive: true })
+        this.root = join(this.dir, 'drive-link')
+        fs.symlinkSync(drive, this.root, 'junction')
+        this.physicalRoot = drive
+      } else {
+        this.root = join(this.dir, row.root ? row.root.name : 'drive')
+        fs.mkdirSync(this.root, { recursive: true })
+      }
+    }
+  }
+
+  /** HOME as `before.home` gives it to the bash twins (null: inherited; T7.0d). */
+  private homeValue: string | null = null
+  /** The folder a link leads to when the script is started through one (`before.home.through`, `before.through`). */
+  private physicalRoot: string | null = null
+  /** Why the root's placement cannot be made as the case says on this host: build() throws it (a `harness:` problem). */
+  private placementError: string | null = null
+
+  /** The folder beside the drive root (`{outside}`). */
+  readonly outside: string
+  /** The drive letter of a `subst` root, removed by dispose(). */
+  private substLetter: string | null = null
+  /** What a volume root held before the drive was planted: left aside by `only` and the snapshots (T7.0c `volume-root`). */
+  private volumeHeld: Set<string> | null = null
+
+  /** Undoes what the run mapped (a `subst` letter) and, on a volume root, removes what the run left there. Never throws. */
+  dispose(): void {
+    if (this.substLetter) {
+      this.hn._ownRoot(this.root, false)
+      if (!substRemove(this.substLetter)) this.note(`the subst letter ${this.substLetter}: is still mapped after its removal (removed again when this process exits)`)
+      this.substLetter = null
+    }
+    if (this.volumeHeld) {
+      for (const n of fs.readdirSync(this.root)) {
+        if (this.volumeHeld.has(n)) continue
+        try {
+          fs.rmSync(join(this.root, n), { recursive: true, force: true })
+        } catch {
+          this.note(`the volume root kept ${n}`)
+        }
+      }
+    }
   }
 
   private get journal(): boolean {
@@ -2006,6 +2869,7 @@ class CaseRun {
   }
 
   async build(): Promise<void> {
+    if (this.placementError) throw new Error(this.placementError)
     const h = this.hn.h
     this.values = {
       pid: '',
@@ -2037,19 +2901,80 @@ class CaseRun {
       this.values.liveLstart = this.lstart(live)
     }
     const { final, based } = this.entries()
+    const before = beforeOf(this.suite, this.c)
+    // T7.0d `before.cloud` (cmd): placeholders need a sync root of the harness's own, which runs in the owner's admin
+    // session only (`needs: cloud-files` skips the row before this); a run without one would prove nothing.
+    if (this.twin === 'cmd' && before.cloud) throw new Error(NO_CLOUD_FILES)
+    // The folder beside the drive root (T7.0c `before.outside`): always made, planted from `outside`, snapshot as planted.
+    this.values.outside = this.outside
+    for (const [p, e] of Object.entries(before.outside ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))) {
+      if (e === null) continue
+      const abs = join(this.outside, ...this.p(p).split('/'))
+      if (e.dir) fs.mkdirSync(abs, { recursive: true })
+      else this.plant(e, abs, p, final, based)
+    }
+    // Folder names spelled another way (T7.0c `before.spell`, cmd): made first, so every path of the case reaches them.
+    for (const [p, name] of Object.entries(before.spell ?? {}).sort(([a], [b]) => a.split('/').length - b.split('/').length)) {
+      fs.mkdirSync(join(this.abs(dirname(p) === '.' ? '' : dirname(p)), name), { recursive: true })
+    }
+    // Links to a target outside the drive (T7.0c `link` objects), made before any entry, so that an entry the drive holds
+    // below a `holds: "base"` link is planted through it, into its target.
+    const links = [...final.entries()].filter(([, e]) => typeof e.link === 'object')
+    for (const [p, e] of links) {
+      const spec = e.link as LinkSpec
+      const target = resolve(fillText(spec.to, this.values))
+      const abs = this.abs(p)
+      fs.mkdirSync(dirname(abs), { recursive: true })
+      if (spec.kind === 'dir') fs.mkdirSync(target, { recursive: true })
+      fs.symlinkSync(target, abs, spec.kind === 'dir' ? 'junction' : 'file')
+      this.linkTargets.set(p, target)
+      const below = [...final.keys()].filter((q) => q.startsWith(`${p}/`))
+      if (below.length > 0 && spec.holds !== 'base') throw new Error(`entries below the link ${p} without holds: ${below.join(', ')}`)
+    }
+    if (links.length > 0) this.note(`links: ${links.map(([p, e]) => `${p} -> ${(e.link as LinkSpec).to} (${(e.link as LinkSpec).kind}${process.platform === 'win32' && (e.link as LinkSpec).kind === 'dir' ? ', a junction' : ''})`).join('; ')}`)
     // Folders first, then files in path order, so a file's folder exists.
     for (const p of [...final.keys()].sort()) {
       const e = final.get(p)!
       const abs = this.abs(p)
+      if (typeof e.link === 'object') continue
       if (e.dir) {
         fs.mkdirSync(abs, { recursive: true })
         continue
       }
       fs.mkdirSync(dirname(abs), { recursive: true })
-      if (e.link !== undefined) {
+      this.plant(e, abs, p, final, based)
+    }
+    // A start file runs by its own first line (bash) or by cmd; it is executable as a Kit's drive gives it.
+    if (!this.journal && this.twin !== 'cmd') {
+      const sf = join(this.root, this.scriptName)
+      if (fs.existsSync(sf)) fs.chmodSync(sf, 0o755)
+    }
+    this.outsidePlanted = scan(this.outside, this.linkless)
+    this.rootForm = this.twin === 'cmd' ? this.root : this.journal ? this.root : this.bashPwd(this.root)
+    this.note(`drive at ${this.root}${this.physicalRoot ? `, a link to ${this.physicalRoot}` : ''}${this.homeValue !== null ? `; HOME ${this.homeValue}` : ''}`)
+  }
+
+  /** A snapshot of the drive: a volume root's own entries left aside, a spelled folder under the case's spelling. */
+  private snap(): Snapshot {
+    const skipAtRoot = this.volumeHeld ? new Set([...this.volumeHeld, 'System Volume Information', '$RECYCLE.BIN']) : undefined
+    return scan(this.root, this.linkless, { skipAtRoot, spell: beforeOf(this.suite, this.c).spell })
+  }
+
+  /** What the outside folder held as planted (T7.0c `after.outside: "unchanged"`). */
+  private outsidePlanted: Snapshot | null = null
+  /** Each `link` object of the drive before: its path and the absolute target made (`{"link": true}` judges against it). */
+  private linkTargets = new Map<string, string>()
+
+  /** Plants one entry of the drive before (or of the outside folder) at `abs`; `p` is its case path. */
+  private plant(e: Entry, abs: string, p: string, final: Map<string, Entry>, based: Map<string, Entry>): void {
+    fs.mkdirSync(dirname(abs), { recursive: true })
+    {
+      if (typeof e.link === 'string') {
         fs.symlinkSync(relative(dirname(abs), this.abs(this.p(e.link))), abs)
       } else if (e.stand !== undefined) {
         this.makeStand(e.stand, abs)
+        // sh and command: an artifact at the root or in previous/ planted without its bit (T7.0c `x: false`).
+        if (e.x === false && this.twin !== 'cmd') fs.chmodSync(abs, 0o644)
       } else if (e.staged !== undefined) {
         const folder = p.replace(/\/staged\.txt$/, '')
         const lines = e.staged.map((member) => {
@@ -2068,13 +2993,6 @@ class CaseRun {
         fs.writeFileSync(abs, b)
       }
     }
-    // A start file runs by its own first line (bash) or by cmd; it is executable as a Kit's drive gives it.
-    if (!this.journal && this.twin !== 'cmd') {
-      const sf = join(this.root, this.scriptName)
-      if (fs.existsSync(sf)) fs.chmodSync(sf, 0o755)
-    }
-    this.rootForm = this.twin === 'cmd' ? this.root : this.journal ? this.root : this.bashPwd(this.root)
-    this.note(`drive at ${this.root}`)
   }
 
   /** The folder as bash prints it after `cd` (the start files' and apply.sh's root form; Git Bash's /c/… or /tmp/…). */
@@ -2153,7 +3071,7 @@ class CaseRun {
 
   async step(ev: CaseEvent, x: Expect, index: number): Promise<void> {
     for (const f of fs.readdirSync(this.rec)) fs.rmSync(join(this.rec, f), { force: true, recursive: true })
-    const before = scan(this.root, this.linkless)
+    const before = this.snap()
     const env = this.envFor(ev)
     this.computeBashRoot(ev, env)
     if (!this.journal) this.listed = this.listedApps(before)
@@ -2161,10 +3079,21 @@ class CaseRun {
     // The .command's unpack cache as this start finds it (one HOME per case: a later step meets an earlier one's cache).
     const caches = join(this.home, 'Library', 'Caches', 'HilbertRaum')
     this.cachesBefore = new Set(fs.existsSync(caches) ? fs.readdirSync(caches) : [])
+    this.createdHolds = []
+    this.holdNotes = []
     await this.applyEvent(ev, env)
     const t0 = Date.now()
     this.runStart = t0
-    const s = this.journal ? this.spawnApply(ev, env) : this.spawnStart(ev, env)
+    // `event.instances: 2` (T7.0c, bash): the script started twice, one event; each instance knows its number only for the
+    // harness's mkdir stub (HRH_INSTANCE), which no script reads.
+    const instances = ev.instances ?? 1
+    const all: Spawned[] = []
+    for (let i = 1; i <= instances; i++) {
+      const own = { ...env }
+      if (instances > 1) envSet(own, 'HRH_INSTANCE', String(i))
+      all.push(this.journal ? this.spawnApply(ev, own) : this.spawnStart(ev, own))
+    }
+    const s = all[0]
     this.scriptPid = s.pid
     this.script = s
     for (const f of this.afterSpawn.splice(0)) f()
@@ -2182,19 +3111,36 @@ class CaseRun {
     } else {
       exit = await waitExit(s, this.hn.opts.childMs)
       if (exit === 'timeout') this.problems.push(`the script did not end within ${this.hn.opts.childMs} ms (killed)`)
+      for (const other of all.slice(1)) {
+        const e = await waitExit(other, this.hn.opts.childMs)
+        if (e === 'timeout') this.problems.push(`instance 2 did not end within ${this.hn.opts.childMs} ms (killed)`)
+        this.note(`instance 2: exit ${String(e)}`)
+      }
     }
     const elapsed = Date.now() - t0
-    this.note(`step ${index + 1}: ${s.what}, exit ${String(exit)}, ${elapsed} ms`)
+    this.note(`step ${index + 1}: ${s.what}${instances > 1 ? ` (${instances} instances)` : ''}, exit ${String(exit)}, ${elapsed} ms`)
+    // A hold taken when the file appears proves something only if it was taken before the script's rename (T7.0c).
+    for (const ch of this.createdHolds) {
+      await ch.stop()
+      // Whether the name was ever seen tells "renamed before the hold" from "never written" (T7.10b review m-9): both
+      // prove nothing, and a row that is always skipped for the second says so.
+      if ((await ch.took) === null) this.skipped ??= (await ch.seen) ? `the hold on ${ch.rel} was not taken before the script renamed it (when: created; the name was seen): the run met no hold` : `the hold on ${ch.rel} was never taken: the script never wrote that name (when: created; never seen): the run met no hold`
+    }
+    if (ev.sync && fs.existsSync(join(this.dir, 'sync.nomeet'))) this.skipped ??= `no meeting: the two instances did not both ask for ${ev.sync.path} within 5 s (event.sync)`
+    await Promise.all(this.holdNotes)
     // Everything the event set up ends before the drive is read: holds, access rules, modes, helper processes.
     await this.hn.cleanup()
     const records = await this.collectStarts()
     // A cmd park is judged as it was at the moment it matched, before its hold was released (waitParked).
-    const after = parked?.after ?? scan(this.root, this.linkless)
+    const after = parked?.after ?? this.snap()
     await this.judge(x, before, after, parked?.records ?? records, exit, elapsed)
   }
 
   /** When this step's script was started (the Windows process watch counts only processes made since). */
   private runStart = 0
+
+  /** Why this run proves nothing (Harness.run reports the row skipped and counted), else null. */
+  skipped: string | null = null
 
   /** The environment the twin's spawn gives the script (record 5.4 "Environment" for the hand-off; unfiltered otherwise). */
   private envFor(ev: CaseEvent): Record<string, string> {
@@ -2217,6 +3163,13 @@ class CaseRun {
     }
     // bash: the stub folder first on PATH (on Git Bash the start file's wrapper puts it there, in the shell's own spelling).
     if (this.twin !== 'cmd' && process.platform !== 'win32') envSet(env, 'PATH', `${this.stubs}:${env.PATH ?? ''}`)
+    // T7.0d `before.home`: HOME names the scratch home (as `given` says); an `env` or `unsetEnv` for HOME, below, wins.
+    if (this.homeValue !== null) envSet(env, 'HOME', this.homeValue)
+    // T7.0d's `{root}` rule (schema.md "The drive before"): rule 1's start file `cd`s to the working folder in a subshell
+    // before it starts the script, so the script inherits a PWD naming that folder as it was spelled (through a link: the
+    // link). The hand-off sets the working folder alone and passes the PWD it inherited, which names another folder, so
+    // the script's shell takes its physical path.
+    if (this.journal && ev.start === 'rule1' && (this.twin === 'sh' || this.twin === 'command')) envSet(env, 'PWD', this.startCwd(ev))
     for (const [k, v] of Object.entries(ev.env ?? {})) envSet(env, k, fillText(v, this.values))
     for (const k of ev.unsetEnv ?? []) envSet(env, k, undefined)
     // The harness's own variables (never read by a script): the record folder, the root, the recorders.
@@ -2236,20 +3189,30 @@ class CaseRun {
     const cmd = this.twin === 'cmd'
     const holds: HoldSpec[] = []
     const held = [...(ev.held ?? []), ...(cmd ? ev.cmd?.held ?? [] : [])]
-    const delayed: HoldSpec[] = []
+    // A timed hold (`until: delay` or `<n>s`) is released by the harness's own clock from its start: the spawn, or for
+    // `when: created` the moment the file was taken (T7.0c).
+    const timed = new Map<number, HoldSpec[]>()
     for (const hd of held) {
       if (!cmd) continue
       const spec: HoldSpec = { path: this.abs(this.p(hd.path)), mode: 'Open', access: 'Read', share: SHARE_OF_HELD[hd.share] }
-      ;(hd.until === 'delay' ? delayed : holds).push(spec)
+      const ms = holdMs(hd.until)
+      // `until: end` (null) keeps a created hold to the run's end (T7.10b review m-2), released with the event's cleanup.
+      if (hd.when === 'created') await this.createdHold(hd, spec, ms)
+      else if (ms === null) holds.push(spec)
+      else timed.set(ms, [...(timed.get(ms) ?? []), spec])
     }
     const bashFaults = cmd ? [] : ev.bash?.faults ?? []
     const faults = [...(ev.faults ?? []), ...bashFaults]
     const mvFail: StubFault[] = []
     const rmFail: StubFault[] = []
     const cpFail: StubFault[] = []
-    const placeOf = (f: Fault): StubFault => ({ from: this.p(f.from ?? ''), to: f.to === undefined ? undefined : this.p(f.to) })
+    const placeOf = (f: Fault): StubFault => ({ from: this.p(f.from ?? ''), to: f.to === undefined ? undefined : this.p(f.to), times: f.times, stores: f.stores })
     for (const f of faults) {
       const target = (rel: string): string => this.abs(this.p(rel))
+      // A refused store is made only by cp's stub; a redirection, and cmd's built-in copy, need a means no host has
+      // (`needs: write-refusal`, skipped before this; T7.0c).
+      if (f.stores !== undefined && (cmd || f.op !== 'copy')) throw new Error(NO_WRITE_REFUSAL)
+      if (cmd && f.times !== undefined) throw new Error('faults[].times is a bash stub; cmd\'s "for a moment" is a hold until: delay')
       if (cmd) {
         // The faults' notes (schema.md "faults"): a move or delete by a hold that shares read and write and not delete;
         // the move over an existing unconfirmed.txt by a hold on that file without write and delete sharing; a write or
@@ -2262,7 +3225,7 @@ class CaseRun {
         else if (f.op === 'create') this.hn._deny(target(f.in ?? ''), 'WD,AD')
       } else {
         if (f.op === 'move') mvFail.push(placeOf(f))
-        else if (f.op === 'delete') rmFail.push({ from: this.p(f.path ?? '') })
+        else if (f.op === 'delete') rmFail.push({ from: this.p(f.path ?? ''), times: f.times })
         else if (f.op === 'copy') cpFail.push(placeOf(f))
         else if (f.op === 'write' || f.op === 'append') this.hn._chmodFor(target(f.path ?? ''), 0o444, 0o644)
         else if (f.op === 'create') this.hn._chmodFor(target(f.in ?? ''), 0o555, 0o755)
@@ -2277,7 +3240,26 @@ class CaseRun {
         fs.writeFileSync(join(dir, 'owner'), `pid ${live}\nos ${this.os}\nboot ${this.hn.h.boot}\nlstart ${this.lstart(live)}\n`)
       }
     }
-    if (ev.attributes) for (const a of ev.attributes) if (cmd && a.readOnly) this.hn._chmodFor(this.abs(this.p(a.path)), 0o444, 0o666)
+    // The read-only attribute (cmd); on sh and command `chmod a-w`, its folder still writable (T7.0c's extension).
+    for (const a of ev.attributes ?? []) {
+      if (!a.readOnly) continue
+      const abs = this.abs(this.p(a.path))
+      if (cmd) {
+        // A Windows stand-in is a hard link to its tag's master, and the attribute belongs to the file, not the name:
+        // it is cleared through the master too, since the run may have moved the drive's name away (else every later
+        // stand-in of that tag would be planted read-only). The master's path is read without master(), which makes a
+        // master writable and so every link of it (T7.10b: master() here cleared the attribute it was asked to set, and
+        // readonly-artifact-running-app-never-released timed out in the cmd sweep).
+        this.hn._chmodFor(abs, 0o444, 0o666)
+        const st = fs.statSync(abs, { bigint: true })
+        const tag = this.hn._masterTagOf({ ino: st.ino, size: Number(st.size), mtime: Math.round(Number(st.mtimeMs) / 1000) }, this.linkless)
+        const master = tag !== null && !this.linkless ? this.hn._masterPath(tag) : null
+        if (master !== null) this.hn._onCleanup(() => fs.chmodSync(master, 0o666))
+      } else {
+        const mode = fs.statSync(abs).mode & 0o7777
+        this.hn._chmodFor(abs, mode & ~0o222, mode)
+      }
+    }
     if (ev.running && !cmd) {
       for (const r of ev.running) {
         const s = this.hn._spawn(this.bash, ['-c', 'exec 3<"$HRH_A1"; echo ready; exec sleep 600'], { stdio: ['ignore', 'pipe', 'ignore'], detached: process.platform !== 'win32', windowsHide: true, env: { ...process.env, HRH_A1: this.abs(this.p(r.path)) } }, 'running instance')
@@ -2331,25 +3313,126 @@ class CaseRun {
           { mode: 0o755 }
         )
       }
-      // A step's faults are its own: no stub of an earlier step stays on PATH (T7.10 review B-2).
-      for (const n of ['mv', 'rm', 'cp']) fs.rmSync(join(this.stubs, n), { force: true })
-      if (mvFail.length > 0 || ev.park) writeBashStub(this.bash, this.stubs, 'mv', { fail: mvFail, park: ev.park !== undefined })
-      if (rmFail.length > 0) writeBashStub(this.bash, this.stubs, 'rm', { fail: rmFail })
+      // A step's faults are its own: no stub of an earlier step stays on PATH (T7.10 review B-2); a fault's count too.
+      for (const n of ['mv', 'rm', 'rmdir', 'cp', 'mkdir']) fs.rmSync(join(this.stubs, n), { force: true })
+      const faultsDir = join(this.dir, 'faults')
+      fs.rmSync(faultsDir, { recursive: true, force: true })
+      fs.mkdirSync(faultsDir, { recursive: true })
+      envSet(env, 'HRH_FAULTS', faultsDir)
+      const park: StubPark | undefined = ev.park === undefined ? undefined : ev.park.at === 'after-move' ? { at: 'after-move', from: this.p(ev.park.from ?? ''), to: this.p(ev.park.to ?? '') } : { at: 'first-out-move' }
+      if (mvFail.length > 0 || park) writeBashStub(this.bash, this.stubs, 'mv', { fail: mvFail, park })
+      // A delete fault stubs rm and rmdir alike (its path may be a folder; T7.0c's delete-stub precision).
+      if (rmFail.length > 0) {
+        writeBashStub(this.bash, this.stubs, 'rm', { fail: rmFail })
+        writeBashStub(this.bash, this.stubs, 'rmdir', { fail: rmFail })
+      }
       if (cpFail.length > 0) writeBashStub(this.bash, this.stubs, 'cp', { fail: cpFail })
       if (ev.park) envSet(env, 'HRH_GATE', join(this.dir, 'gate'))
+      if (ev.sync) {
+        const sync = join(this.dir, 'sync')
+        for (const f of ['1.asked', '2.asked', 'nomeet']) fs.rmSync(`${sync}.${f}`, { force: true })
+        writeBashStub(this.bash, this.stubs, 'mkdir', { fail: [], sync: this.p(ev.sync.path) })
+        envSet(env, 'HRH_SYNC', sync)
+      }
     }
     if (holds.length > 0) await this.hn.hold(holds)
-    if (delayed.length > 0) {
-      const holder = await this.hn.hold(delayed)
-      this.later(DELAY_MS, () => void holder.release())
+    for (const [ms, specs] of timed) {
+      const holder = await this.hn.hold(specs)
+      this.later(ms, () => {
+        void holder.release()
+        for (const sp of specs) this.metNote(sp.path, `held ${relative(this.root, sp.path)} for ${ms} ms from the spawn`)
+      })
     }
-    if (holds.length + delayed.length > 0) this.note(`held: ${[...holds, ...delayed].map((x) => `${relative(this.root, x.path)} share=${x.share}`).join(', ')}`)
+    if (holds.length + timed.size > 0) this.note(`held: ${[...holds, ...[...timed.values()].flat()].map((x) => `${relative(this.root, x.path)} share=${x.share}`).join(', ')}`)
   }
+
+  /**
+   * After a timed hold's release (T7.0c: "a harness note says for every delayed hold whether the script's step met it"):
+   * the held path still in place at the release and changed within 250 ms after it means the script was at that step,
+   * retrying, while the hold stood; a later change is a slow run (the step came after the release), not a proof.
+   */
+  private metNote(path: string, what: string): void {
+    const t = Date.now()
+    const inoOf = (): bigint | null => fileIdOrNull(path)
+    const ino = inoOf()
+    const inPlace = ino !== null
+    const changed = (): boolean => {
+      const now = inoOf()
+      return now === null || now !== ino
+    }
+    this.holdNotes.push(
+      pollUntil(() => changed() || this.script?.code !== undefined, this.hn.opts.childMs).then(() => {
+        const after = Date.now() - t
+        // The facts only (T7.10b review m-1): a change within 250 ms is a step that was retrying against the hold; a later
+        // one may be a slow run or a step that meets the hold through a loop of its own (J1's wait moves the path only
+        // after the journal and the moves before it; its `waited attempts=<n>` line says whether it waited).
+        if (!inPlace) this.note(`${what}: the path was gone at the release (the step came before the hold or never needed it)`)
+        else if (!changed()) this.note(`${what}: the path stayed after the release (the step never moved it)`)
+        else this.note(`${what}: in place at the release; changed ${after} ms after it${after <= 250 ? ' (the step was retrying against the hold)' : ' (later than 250 ms: a slow step, or one that waited in a loop of its own; the log says which)'}`)
+      })
+    )
+  }
+
+  private holdNotes: Promise<void>[] = []
+
+  /**
+   * A hold taken when the path appears (T7.0c `held.when: created`, cmd). `journal.tmp` by the means that does not race: an
+   * access rule on `updates/applying/` that denies delete to the new file by inheritance and delete-child on the folder,
+   * set at the spawn, removed at `ms`. Any other file by the watching holder (`Harness.watchHold`), released `ms` after it
+   * took the file; a hold not taken before the script renamed the file makes the row skipped and counted.
+   */
+  private async createdHold(hd: Hold, spec: HoldSpec, ms: number | null): Promise<void> {
+    const rel = this.p(hd.path)
+    if (/(^|\/)journal\.tmp$/.test(rel)) {
+      const folder = dirname(spec.path)
+      const inherited = this.hn._deny(folder, 'DE', '(OI)(CI)(IO)')
+      const own = this.hn._deny(folder, 'DC')
+      this.note(`held ${rel} by an access rule on ${relative(this.root, folder)} (deny delete, inherited; deny delete-child), set before the spawn${ms === null ? ', kept to the run\'s end' : ''}`)
+      // until: end: the rule stays until the event's cleanup (both removers are among the harness's cleanups).
+      if (ms !== null) this.later(ms, () => {
+        const waiting = fs.existsSync(spec.path) && !fs.existsSync(join(folder, 'journal.txt'))
+        try {
+          inherited.remove()
+          own.remove()
+        } catch (e) {
+          // A timer must not throw; the cleanup tries the removal again (deny() marks it removed only on success).
+          this.note(`the access rule on ${relative(this.root, folder)} could not be removed at ${ms} ms (tried again at cleanup): ${(e as Error).message}`)
+          return
+        }
+        this.note(`the access rule on ${relative(this.root, folder)} removed after ${ms} ms: ${waiting ? 'journal.tmp still waited for its rename (the step met the rule)' : 'journal.tmp was not waiting (the step had not come, or came before)'}`)
+      })
+      return
+    }
+    const w = await this.hn.watchHold(spec.path, spec.share, this.hn.opts.childMs)
+    this.note(`watching ${rel} to hold it when it appears (share=${spec.share}), released ${ms === null ? 'at the run\'s end' : `${ms} ms after it is taken`}`)
+    this.createdHolds.push({
+      rel,
+      stop: w.stop,
+      seen: w.seen,
+      took: w.took.then((at) => {
+        if (at !== null) {
+          if (ms !== null) {
+            const t = realSetTimeout(() => void w.release(), Math.max(0, at + ms - Date.now()))
+            this.hn._onCleanup(() => realClearTimeout(t))
+          }
+          this.note(`took ${rel} ${at - this.runStart} ms after the spawn`)
+        }
+        return at
+      })
+    })
+  }
+
+  private createdHolds: { rel: string; took: Promise<number | null>; seen: Promise<boolean>; stop: () => Promise<void> }[] = []
 
   // --- spawning -------------------------------------------------------------------------------------------------------
 
+  /** The working folder an apply is started in: `event.cwd`, else `<root>/updates/applying` (through a link: the link's). */
+  private startCwd(ev: CaseEvent): string {
+    return ev.cwd ? this.abs(this.p(ev.cwd)) : this.abs('updates/applying')
+  }
+
   private spawnApply(ev: CaseEvent, env: Record<string, string>): Spawned {
-    const cwd = ev.cwd ? this.abs(this.p(ev.cwd)) : this.abs('updates/applying')
+    const cwd = this.startCwd(ev)
     const argv = ev.start === 'args' ? (ev.argv ?? []).map((a) => fillText(a, this.values)) : ev.start === 'rule1' ? ['resume'] : [this.values.pid]
     if (this.twin === 'cmd') {
       // The hand-off: detached, no console; rule 1's resume: a console of its own (start /min), hidden here.
@@ -2404,7 +3487,7 @@ class CaseRun {
     const got: { snap: { after: Snapshot; records: StartRecord[] } | null } = { snap: null }
     if (this.twin === 'cmd') {
       const probe = async (): Promise<boolean> => {
-        const after = scan(this.root, this.linkless)
+        const after = this.snap()
         const saved = this.problems.length
         await this.judge(x, before, after, [], 'running', 0, true)
         const ok = this.problems.length === saved
@@ -2429,8 +3512,8 @@ class CaseRun {
     } else {
       const gate = join(this.dir, 'gate.started')
       const parked = await pollUntil(() => fs.existsSync(gate) || s.code !== undefined, this.hn.opts.waitMs)
-      if (!parked || !fs.existsSync(gate)) this.problems.push('the script never reached the first out-move (the mv stub saw no move of a root artifact into updates/previous)')
-      else got.snap = { after: scan(this.root, this.linkless), records: this.readRecords() }
+      if (!parked || !fs.existsSync(gate)) this.problems.push('the script never reached the park (the mv stub saw no move of a root artifact into updates/previous, or not the named move)')
+      else got.snap = { after: this.snap(), records: this.readRecords() }
       if (s.code !== undefined) this.problems.push(`the parked script ended (exit ${s.code}) instead of waiting at the first out-move`)
     }
     endChild(s)
@@ -2566,16 +3649,62 @@ class CaseRun {
    * judged only then, never after a fixed time), bounded by waitMs; then reads the records of what started. What still
    * runs at the bound is ended only when it is provably the run's (re-check N-1), and named in the log (review m-7).
    * Windows: `Harness._settleRun` (the script's tracked child, its children made before it ended and theirs, stand-in
-   * images held). POSIX: the processes that carry this run's HRH_REC, each checked again just before its kill, which ends
-   * that process alone.
+   * images held), and for a bash twin (Git Bash) then the MSYS processes that carry this run's HRH_REC (T7.10b round 6:
+   * an orphaned background start no process tree shows). POSIX: the processes that carry this run's HRH_REC, each checked
+   * again just before its kill, which ends that process alone.
    */
   private async collectStarts(): Promise<StartRecord[]> {
     if (process.platform === 'win32') {
-      const r = await this.hn._settleRun({ pid: this.scriptPid, startMs: this.runStart, endMs: () => this.scriptEnd(), images: () => (this.twin === 'cmd' ? this.busyImages() : []) }, this.hn.opts.waitMs)
+      // A stand-in still starting (its image in use, no record yet) gets the rest of the child budget, counted from the
+      // spawn, never less than waitMs: row files 45 s after the spawn on the box, 195 s on CI (T7.10b review M-3).
+      const settleMs = this.hn._settleMs()
+      const rest = Math.max(settleMs, this.hn.opts.childMs - (Date.now() - this.runStart))
+      // The recorder's path as NODE_OPTIONS names it (envFor): a stand-in whose environment holds it was started with
+      // its recorder, so one that never recorded was still starting; one without it ran unrecorded (the script's).
+      const recorder = join(this.hn._support(), 'recorder.cjs').split(sep).join('/')
+      const envFault = this.hn._envFault()
+      const r = await this.hn._settleRun({ pid: this.scriptPid, startMs: this.runStart, endMs: () => this.scriptEnd(), images: () => (this.twin === 'cmd' ? this.busyImages() : []), recorder, ...(envFault === undefined ? {} : { envFault }) }, settleMs, rest)
       for (const n of r.notes) this.note(n)
+      // T7.10b round 3 (N-1, the orchestrator's ruling): every stand-in process seen that never recorded fails the run,
+      // whatever else was recorded; the label says whose it is (N-2: from the process's own environment). Round 4: an
+      // environment the watch could not read says so, with the read's error, and is labelled neither's (N-4); "still
+      // starting at the bound" (the harness's) only for a stand-in still running at the bound, one that ended before it
+      // with its recorder and no record ended by itself (the script's, nit b).
+      const recorded = new Set(fs.readdirSync(this.rec).map((f) => /^start-(\d+)-/.exec(f)?.[1]).filter((x): x is string => x !== undefined))
+      for (const s of r.standIns ?? []) {
+        if (recorded.has(String(s.pid))) continue
+        const what = `started: ${relative(this.root, s.image) || s.image} (process ${s.pid}) ended unrecorded`
+        this.problems.push(
+          s.env.state === 'unreadable'
+            ? `${what}: environment unreadable: ${s.env.error} (whether it carried its recorder cannot be told)`
+            : s.env.state === 'found' && s.atBound
+              ? `${what}: still starting at the bound (it carried its recorder in NODE_OPTIONS and had not run it ${r.waitedMs} ms after the script's end): the harness's`
+              : s.env.state === 'found'
+                ? `${what}: an unrecorded start (no NODE_OPTIONS record: it carried its recorder and ended before the bound without a record): the script's`
+                : `${what}: an unrecorded start (no NODE_OPTIONS record: it ran without the harness's recorder): the script's`
+        )
+      }
+      // T7.10b round 6: a bash twin under Git Bash. An MSYS fork orphans a backgrounded start at once (`( … & )`: its
+      // Windows parent, the subshell, ends as soon as it has forked), so the run's process tree above never lists it,
+      // and its record could land after the read: launcher-recovery's r1-check-starts-no-resume mutation passed in 3 of
+      // 8 runs, its resume's record 30 to 140 ms late. As on POSIX, every process that carries this run's HRH_REC is
+      // waited for (Cygwin's own /proc, procmark.sh), bounded as the rest, and ended at the bound.
+      if (this.twin !== 'cmd' && this.hn.h.bash) {
+        const mark = `HRH_REC=${this.rec}`
+        let pids = this.hn._msysMarked(mark, 'list')
+        const end = Date.now() + this.hn._settleMs()
+        while (pids.length > 0 && Date.now() < end) {
+          await nap(25)
+          pids = this.hn._msysMarked(mark, 'list')
+        }
+        if (pids.length > 0) {
+          const killed = this.hn._msysMarked(mark, 'kill')
+          if (killed.length > 0) this.note(`still running ${this.hn._settleMs()} ms after the script's end, ended (this run's HRH_REC checked, Git Bash): ${killed.join(', ')}`)
+        }
+      }
     } else {
       let pids = this.posixRunPids()
-      const end = Date.now() + this.hn.opts.waitMs
+      const end = Date.now() + this.hn._settleMs()
       while (pids.length > 0 && Date.now() < end) {
         await nap(25)
         pids = this.posixRunPids()
@@ -2590,7 +3719,7 @@ class CaseRun {
           // gone already
         }
       }
-      if (killed.length > 0) this.note(`still running ${this.hn.opts.waitMs} ms after the script's end, ended (this run's HRH_REC checked): ${killed.join(', ')}`)
+      if (killed.length > 0) this.note(`still running ${this.hn._settleMs()} ms after the script's end, ended (this run's HRH_REC checked): ${killed.join(', ')}`)
     }
     const recs = this.readRecords()
     for (const r of recs) this.note(`started: ${r.kind} ${r.exe ?? ''} argv=${JSON.stringify(r.argv)} cwd=${r.cwd}`)
@@ -2676,6 +3805,27 @@ class CaseRun {
         }
       }
       i += g.length
+    }
+  }
+
+  /**
+   * `log` by instances (T7.0c, with `event.instances: 2`): the appended lines are an interleaving of `one` (each line once,
+   * in order) and exactly one sequence of `other.anyOf` (in order), and nothing else. Checked by walking both sequences
+   * at once over the appended lines (each line matched as a log line: up to its time field).
+   */
+  private judgeLogInstances(want: InstancesLog, before: Snapshot, after: Snapshot, rel: string): void {
+    const { lines, problem } = this.appended(rel, before, after)
+    if (problem) {
+      this.problems.push(`log: ${problem}`)
+      return
+    }
+    const got = lines ?? []
+    const res = (ls: string[]): RegExp[] => ls.map((l) => this.logLineRe(l, {}).re)
+    const one = res(want.instances.one)
+    const fits = want.instances.other.anyOf.map(res).filter((other) => interleaves(got, one, other))
+    if (fits.length === 0) {
+      const strip = (l: string): string => l.replace(/ (d="[^"]*"|t=\S*)$/, '')
+      this.problems.push(`log: the appended lines are no interleaving of the one instance's ${one.length} lines and any one of the other's ${want.instances.other.anyOf.length} sequences:\n      appended: ${got.map(strip).join('\n                ')}`)
     }
   }
 
@@ -2771,6 +3921,10 @@ class CaseRun {
         if (node) this.problems.push(`after ${rel}: expected absent, found a ${node.kind}`)
         continue
       }
+      if (e.link) {
+        this.judgeLink(rel, before, now)
+        continue
+      }
       if (e.is) {
         this.judgeIs(rel, e.is, e.x, now)
         continue
@@ -2820,6 +3974,7 @@ class CaseRun {
       const missing = want.filter((n) => !real.includes(n))
       if (extra.length + missing.length > 0) this.problems.push(`after only ${d || '(root)'}: ${extra.length ? `extra ${JSON.stringify(extra)}` : ''}${extra.length && missing.length ? ', ' : ''}${missing.length ? `missing ${JSON.stringify(missing)}` : ''}`)
     }
+    if (after.outside === 'unchanged') this.judgeOutside()
     if (after.rest === 'unchanged') {
       for (const [rel, was] of before.nodes) {
         if (aside(rel, covered) || aside(rel, unstated) || (pickedRel && aside(rel, [pickedRel]))) continue
@@ -2829,6 +3984,44 @@ class CaseRun {
         else if (node.kind !== was.kind || node.sum !== was.sum) this.problems.push(`rest: ${rel} changed${now.bytes.get(rel) ? ` to ${show(now.bytes.get(rel) ?? '')}` : ''}`)
       }
     }
+  }
+
+  /** A link's target, comparable: resolved, its trailing separator dropped, case folded on Windows. */
+  private linkTarget(abs: string, raw: string): string {
+    const t = resolve(dirname(abs), raw.replace(/^\\\\\?\\/, '')).replace(/[\\/]+$/, '')
+    return process.platform === 'win32' ? t.toLowerCase() : t
+  }
+
+  /**
+   * `{"link": true}` (T7.0c): the path is a link, to the same target as before the event: its own target when it was a
+   * link before, else the target of a link of the drive before (the link that was moved there).
+   */
+  private judgeLink(rel: string, before: Snapshot, now: Snapshot): void {
+    const node = now.nodes.get(rel)
+    if (!node || node.kind !== 'link') {
+      this.problems.push(`after ${rel}: expected a link, found ${node ? `a ${node.kind}` : 'nothing'}`)
+      return
+    }
+    const target = (r: string, snap: Snapshot): string => this.linkTarget(this.abs(r), snap.nodes.get(r)?.sum.replace(/^link:/, '') ?? '')
+    const got = target(rel, now)
+    const was = before.nodes.get(rel)
+    // On a path that was no link: the link that was moved there, i.e. a link of the drive before of the same name (a move
+    // keeps the name), to its target (T7.10b review m-3: no longer any link of the drive before).
+    const wants = was?.kind === 'link' ? [target(rel, before)] : [...before.nodes].filter(([r, n]) => n.kind === 'link' && basename(r) === basename(rel)).map(([r]) => target(r, before))
+    if (!wants.includes(got)) this.problems.push(`after ${rel}: a link to ${show(got)}, expected one to ${wants.length ? wants.map((w) => show(w)).join(' or ') : `(no link of the drive before is named ${basename(rel)})`}`)
+  }
+
+  /** `after.outside: "unchanged"` (T7.0c): the outside folder holds exactly what was planted there, byte for byte. */
+  private judgeOutside(): void {
+    const was = this.outsidePlanted
+    if (!was) return
+    const now = scan(this.outside, this.linkless)
+    for (const [rel, n] of was.nodes) {
+      const m = now.nodes.get(rel)
+      if (!m) this.problems.push(`outside: ${rel} is gone`)
+      else if (m.kind !== n.kind || m.sum !== n.sum) this.problems.push(`outside: ${rel} changed`)
+    }
+    for (const rel of now.nodes.keys()) if (!was.nodes.has(rel)) this.problems.push(`outside: ${rel} is new`)
   }
 
   private judgeBashOwner(rel: string, now: Snapshot): void {
@@ -2913,7 +4106,8 @@ class CaseRun {
   private computeBashRoot(ev: CaseEvent, env: Record<string, string>): void {
     if (this.twin === 'cmd') return
     if (this.journal) {
-      const cwd = ev.cwd ? this.abs(this.p(ev.cwd)) : this.abs('updates/applying')
+      // In the script's own working folder and environment (so its PWD, below a link), as the script will name it.
+      const cwd = this.startCwd(ev)
       if (!fs.existsSync(cwd)) return
       const r = spawnSync(this.bash, ['-c', 'cd "$(dirname "$1")/../.." && pwd', 'hrh', './apply.sh'], { cwd, env, encoding: 'utf8', windowsHide: true })
       this.bashRoot = (r.stdout ?? '').replace(/\n$/, '')
@@ -2957,6 +4151,7 @@ class CaseRun {
     }
     if (applies.length > 0) this.problems.push(`started: an apply started (${JSON.stringify(applies[0].argv)}), not expected`)
     if (apps.length !== 1) {
+      // A stand-in that never recorded has its own problem, with whose it is (collectStarts, T7.10b round 3).
       this.problems.push(`started: ${apps.length} starts (exactly one expected): ${apps.map((r) => r.exe).join(', ')}`)
       return
     }
@@ -2977,7 +4172,10 @@ class CaseRun {
     if (this.journal) {
       // Whatever is started runs in the root, only after applying/ is gone (schema.md `started`; the CE-1 rule).
       if (!this.samePath(r.cwdP ?? r.cwd, this.root) && !this.samePath(r.cwd, this.root)) this.problems.push(`started: working folder ${show(r.cwd)}, expected the drive root`)
-      if (r.applyingExisted !== false) this.problems.push('started: updates/applying still existed when the app started (the CE-1 rule)')
+      // `unstated: updates/applying` lifts this check (T7.0c: the case's hold keeps a file there, so cmd's final line
+      // starts the app after a removal that hold cut short; the line's order is still the record's).
+      const lifted = (x.after?.unstated ?? []).some((u) => this.p(u) === 'updates/applying')
+      if (r.applyingExisted !== false && !lifted) this.problems.push('started: updates/applying still existed when the app started (the CE-1 rule)')
       if (x.startedEnv) this.judgeStartedEnv(r, x.startedEnv)
     }
   }
@@ -3154,7 +4352,10 @@ class CaseRun {
   // --- the whole judgment -------------------------------------------------------------------------------------------------
 
   async judge(x: Expect, before: Snapshot, after: Snapshot, records: StartRecord[], exit: number | null | 'timeout' | 'running', elapsed: number, probing = false): Promise<void> {
-    if (x.log) this.judgeLog(x.log, before, after, 'updates/update.log')
+    if (x.log) {
+      if (Array.isArray(x.log)) this.judgeLog(x.log, before, after, 'updates/update.log')
+      else this.judgeLogInstances(x.log, before, after, 'updates/update.log')
+    }
     if (x.lastResult) this.judgeLastResult(x.lastResult, before, after)
     const pickedRel = x.pick ? this.judgePick(x.pick, before, after) : null
     this.judgeAfter(x.after, before, after, x.pick && pickedRel ? (x.pick.oneOf.map((p) => this.p(p)).find((p) => basename(p) === pickedRel) ?? null) : null)
@@ -3175,6 +4376,36 @@ function isUnder(path: string, dir: string): boolean {
 
 /** The fixed delay of a hold or a live process released `until: delay`: below every budget such a case uses (30 s). */
 const DELAY_MS = 1_500
+
+/**
+ * Whether `got` (the appended lines, in order) is an interleaving of `one` and `other` (each matched in order, each line
+ * used once, nothing left over): the log of two instances (T7.0c `log.instances`). reach holds every i for which the
+ * first k lines are one[0..i) and other[0..k-i) interleaved.
+ */
+export function interleaves(got: readonly string[], one: readonly RegExp[], other: readonly RegExp[]): boolean {
+  if (got.length !== one.length + other.length) return false
+  let reach = new Set<number>([0])
+  for (let k = 0; k < got.length; k++) {
+    const next = new Set<number>()
+    for (const i of reach) {
+      const j = k - i
+      if (i < one.length && one[i].test(got[k])) next.add(i + 1)
+      if (j < other.length && other[j].test(got[k])) next.add(i)
+    }
+    reach = next
+    if (reach.size === 0) return false
+  }
+  return reach.has(one.length)
+}
+
+/** A hold's time in ms: `end` none (null), `delay` the harness's 1.5 s, `<n>s` that many seconds (T7.0c). */
+export function holdMs(until: Hold['until']): number | null {
+  if (until === 'end') return null
+  if (until === 'delay') return DELAY_MS
+  const m = /^(\d+)s$/.exec(until)
+  if (!m) throw new Error(`a hold until ${until}: not end, delay or <n>s`)
+  return Number(m[1]) * 1000
+}
 
 function isAlive(pid: number): boolean {
   try {
@@ -3209,7 +4440,16 @@ function lstartOf(pid: number): string {
 //   node apps/desktop/tests/helpers/apply-harness.ts run <suite> <case id> <twin> [--script <name>=<path>]... [--root <root id>]
 //
 // <suite> is journal-states or start-file-cases. --script names the script under test (apply.sh=/tmp/x/apply.sh), else
-// the repo's. Exit 0 when the end is the case's, 1 when not, 2 on a usage error.
+// the repo's. Exit 0 when the end is the case's (PASS), 1 when not (FAIL, or HARNESS: the harness itself could not
+// build or judge the run), 3 when the run proved nothing and is skipped (SKIPPED with the reason: a `when: created` hold
+// not taken, two instances that never met; never a pass, T7.10b review M-1), 2 on a usage error.
+
+/** A run's verdict, as both `run` and `sweep` print it, and `run`'s exit code (T7.10b review M-1: the two agree). */
+export function verdictOf(r: Pick<RunResult, 'problems' | 'skipped'>): { word: 'pass' | 'fail' | 'skipped' | 'HARNESS'; code: 0 | 1 | 3 } {
+  if (r.problems.some((p) => p.startsWith('harness:'))) return { word: 'HARNESS', code: 1 }
+  if (r.skipped) return { word: 'skipped', code: 3 }
+  return r.problems.length === 0 ? { word: 'pass', code: 0 } : { word: 'fail', code: 1 }
+}
 
 async function main(argv: string[]): Promise<number> {
   const [verb, suiteArg, a3, a4, ...rest] = argv
@@ -3221,32 +4461,57 @@ async function main(argv: string[]): Promise<number> {
   if (verb === 'sweep' && (suiteArg === 'journal-states' || suiteArg === 'start-file-cases') && (a3 === 'cmd' || a3 === 'sh')) {
     // Every row of a script twin this host can run, against the given script (a do-nothing one finds the cases the
     // harness itself cannot build or judge: a `harness:` problem, never an ordinary mismatch). Box rows included.
+    // Options: --script <name>=<path> (repeatable), --wait <ms>, --ids <file> (only the plain rows of those case ids, one
+    // per line; no root row unless --roots names its roots), --roots <id,id> (only those roots' rows), --twin <twin>,
+    // --problems (print every problem line of a failing row).
     const scripts: Record<string, string> = {}
     const all = [a4, ...rest].filter((x): x is string => x !== undefined)
     let waitMs = 3_000
+    let ids: Set<string> | null = null
+    let rootIds: Set<string> | null = null
+    let onlyTwin: string | null = null
+    let full = false
+    // --any-system: run a twin whose system is not this host's (the command twin in WSL with a Mac's stand-ins first on
+    // PATH, as T7.3 did); every other skip reason stands.
+    let anySystem = false
     for (let i = 0; i < all.length; i++) {
       if (all[i] === '--script') {
         const [n, ...p] = (all[++i] ?? '').split('=')
         scripts[n] = resolve(p.join('='))
       } else if (all[i] === '--wait') waitMs = Number(all[++i])
+      else if (all[i] === '--ids') ids = new Set(fs.readFileSync(all[++i] ?? '', 'utf8').split(/\r?\n/).map((l) => l.trim()).filter(Boolean))
+      else if (all[i] === '--roots') rootIds = new Set((all[++i] ?? '').split(',').filter(Boolean))
+      else if (all[i] === '--twin') onlyTwin = all[++i] ?? null
+      else if (all[i] === '--problems') full = true
+      else if (all[i] === '--any-system') anySystem = true
     }
     const s = loadSuite(suiteArg)
-    const rows = [...rowsFor(suiteArg, a3, [...new Set(s.fileOf.values())]), ...rootRowsFor(suiteArg, a3).filter((r) => r.box === null || !r.box.includes('full product'))]
+    // With --any-system and one twin, the rows are made for a host of that twin's system (its other conditions stand).
+    const asHost: Host = anySystem && onlyTwin && onlyTwin in TWIN_OS ? { ...host(), os: TWIN_OS[onlyTwin as 'cmd' | 'sh' | 'command'] } : host()
+    const plain = rowsFor(suiteArg, a3, [...new Set(s.fileOf.values())], asHost).filter((r) => ids === null || ids.has(r.caseId))
+    const roots = ids !== null && rootIds === null ? [] : rootRowsFor(suiteArg, a3, asHost).filter((r) => (r.box === null || !r.box.includes('full product')) && (rootIds === null || rootIds.has(r.root?.id ?? '')))
+    const rows = [...plain, ...roots].filter((r) => onlyTwin === null || r.twin === onlyTwin)
     const hn = new Harness({ childMs: 60_000, waitMs, scripts })
+    // T7.2 review S6: a `needs: slow` row waits longer than a CI row may (a full budget of 30 s), so the sweep gives it the
+    // box's own budget; a correct script's sweep can then be all green.
+    const slowHn = new Harness({ childMs: 600_000, waitMs, scripts })
     let harnessErrors = 0
     for (const row of rows) {
       if (row.skip) {
         console.log(`skip ${row.title} -- ${row.skip}`)
         continue
       }
-      const r = await hn.run(row)
+      const r = await (row.box?.includes('needs slow') ? slowHn : hn).run(row)
       const bad = r.problems.filter((p) => p.startsWith('harness:'))
       harnessErrors += bad.length > 0 ? 1 : 0
-      console.log(`${bad.length > 0 ? 'HARNESS' : r.problems.length === 0 ? 'pass' : 'fail'} ${row.title} ${r.ms} ms${bad.length > 0 ? `\n  ${bad.join('\n  ')}` : ` (${r.problems.length} problems: ${r.problems.map((p) => p.split(':')[0]).join(', ')})`}`)
+      const verdict = verdictOf(r).word
+      console.log(`${verdict} ${row.title} ${r.ms} ms${bad.length > 0 ? `\n  ${bad.join('\n  ')}` : r.skipped ? ` (${r.skipped})` : ` (${r.problems.length} problems: ${r.problems.map((p) => p.split(':')[0]).join(', ')})`}`)
+      if (full && verdict === 'fail') for (const p of r.problems) console.log(`    | ${p.split('\n').join('\n    | ')}`)
       const why = await removeDrive(r.dir, waitMs)
       if (why !== null) console.log(`  scratch left at ${r.dir}: ${why}`)
     }
     hn.dispose()
+    slowHn.dispose()
     await endProcessWatch()
     console.log(`rows with a harness error: ${harnessErrors}`)
     return harnessErrors === 0 ? 0 : 1
@@ -3272,14 +4537,17 @@ async function main(argv: string[]): Promise<number> {
   if (box) console.log(`note: a row is box-only: ${box}`)
   const hn = new Harness({ childMs: 120_000, waitMs: 20_000, scripts, log: (l) => console.log(l) })
   const r = await hn.run({ suite: suiteArg, caseId: c.id, file: suite.fileOf.get(c.id) ?? '', twin, root, title: c.id, skip, box })
-  console.log(r.problems.length === 0 ? `PASS ${c.id} [${twin}] in ${r.ms} ms` : `FAIL ${c.id} [${twin}] in ${r.ms} ms\n  ${r.problems.join('\n  ')}`)
-  if (r.problems.length === 0 && !rest.includes('--keep')) {
+  const v = verdictOf(r)
+  const title = `${c.id} [${twin}]${root ? ` root=${root.id}` : ''}`
+  if (v.word === 'skipped') console.log(`SKIPPED ${title} in ${r.ms} ms: ${r.skipped}`)
+  else console.log(v.word === 'pass' ? `PASS ${title} in ${r.ms} ms` : `${v.word.toUpperCase()} ${title} in ${r.ms} ms\n  ${r.problems.join('\n  ')}`)
+  if (v.word === 'pass' && !rest.includes('--keep')) {
     const why = await removeDrive(r.dir, 20_000)
     if (why !== null) console.log(`scratch left at ${r.dir}: ${why}`)
   } else console.log(`scratch (kept): ${r.dir}`)
   hn.dispose()
   await endProcessWatch()
-  return r.problems.length === 0 ? 0 : 1
+  return v.code
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

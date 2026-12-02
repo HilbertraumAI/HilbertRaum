@@ -19,13 +19,19 @@
 // record, the wait until every process of the run has ended), about two on CI's windows runner. Rows that run on CI and
 // the estimate per file (T7.10 review m-8): the rules 1 to 3 in 2 parts of 20 rows (about 40 s each), the counter's
 // cases in 3 parts of 25, 25 and 24 (about 50 s each), the environment cases 7 (15 s), the hostile roots 23 (50 s): 144
-// cmd rows, about 5 minutes, beside apply-script's 13.5 (its header has the per-shard sum). The owner's call (Q1,
+// cmd rows, about 5 minutes, beside apply-script's measured 50 (its header has the per-shard sum). The owner's call (Q1,
 // 2026-12-01): the cmd row files run on the Node 24 windows legs only and skip under Node 22 with a counted reason
-// (`nodeGate` in apply-harness-rows.ts); a third windows shard is decided once T7.2's files have a measured CI run. The
+// (`nodeGate` in apply-harness-rows.ts); the owner then decided (T7.10b's Q1, with the measured times) that the Node 24
+// legs run in 4 windows shards (T7.13 changes ci.yml and release.yml, Δ-96). This file: 24 s on the box. The
 // hostile roots (29 names by 12 scenarios) run on CI as a fixed subset in which every root stands once and every
 // scenario at least once (23 cmd rows, 29 per bash twin), the full product only under HILBERTRAUM_APPLY_BOX=1. The bash
 // files run on ubuntu and macOS, and on Windows under Git Bash with HILBERTRAUM_SCRIPT_SH_LEG=1 (the script-legs.ts
-// precedent; the .command's macOS-only part, ditto, is the harness's stub everywhere).
+// precedent; the .command's macOS-only part, ditto, is the harness's stub everywhere). That local leg (no CI leg sets
+// HILBERTRAUM_SCRIPT_SH_LEG; the bash rows run on CI on ubuntu and macOS) once let `r1-check-starts-no-resume [sh]:
+// mutated (the resume started under --check)` come back green (3 in 8 on 2026-12-02; T7.10 re-check 2, T7.10b review
+// m-5). Under MSYS the backgrounded resume's parent subshell ends at once, so the run's process tree never shows it, and
+// the harness read the records while the resume's was still being written. Since T7.10b round 6 the harness waits for
+// every MSYS process that carries the run's HRH_REC, as it does on POSIX (`procmark.sh`): 20 of 20 red on the box.
 //
 // To run one case alone: `npx vitest run tests/integration/launcher-recovery.cmd.test.ts -t "r1-first-resume"` once the
 // file is on, or `node apps/desktop/tests/helpers/apply-harness.ts run start-file-cases r1-first-resume cmd`.
@@ -584,8 +590,9 @@ async function runStandIn(p: Proof, text: string): Promise<RunResult> {
   writeFileSync(path, text, { mode: 0o755 })
   // One harness for every proof of this file, as a row file has one (T7.10 re-check N-4): its node copies, calibration
   // and process watch are made once; each run names its own start file under test. A stand-in's record lands within a
-  // second; 5 s (20 s on CI) bounds the wait for every process of a run.
-  proofHarness ??= new Harness({ childMs: testBudgetMs(45_000) - hangBudgetMs(10_000), waitMs: hangBudgetMs(5_000) })
+  // second as a rule; the row files' 15 s bounds the wait for every process of a run (T7.10b: under Norton a started
+  // stand-in took over 5 s to write its record in 3 of about 60 proof runs on the box, and a proof then read "0 starts").
+  proofHarness ??= new Harness({ childMs: testBudgetMs(45_000) - hangBudgetMs(15_000), waitMs: hangBudgetMs(15_000) })
   const root = p.rootId ? suite.roots.names.find((n) => n.id === p.rootId) ?? null : null
   const row: Row = { suite: SUITE, caseId: p.caseId, file: suite.fileOf.get(p.caseId) ?? '', twin: p.twin, root, title: p.caseId, skip: null, box: null }
   return proofHarness.run(row, { [name]: path })

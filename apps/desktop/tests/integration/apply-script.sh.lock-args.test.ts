@@ -1,8 +1,9 @@
-// apply.sh against the journal goldens of lock-args.json (app-update P7, T7.10's harness; record 5.5 "Arguments", "Lock,
-// bash", "apply.sh: preamble, options, signals, PATH"), args-other-system under Git Bash. One row per case, pending until
-// T7.3 adds launchers/apply/apply.sh and sets READY in the same commit; tests/helpers/apply-harness-rows.ts says how.
+// apply.sh against the journal goldens of lock-args.json: 66 rows (app-update P7, T7.10's harness; record 5.5
+// "Arguments", the locks, "A cut script does nothing"), the sh twin on Linux, the command twin on macOS. READY since
+// T7.3 turned the rows on; ROW_FILES in tests/helpers/apply-harness-rows.ts says which rows this file holds and how a
+// row builds, runs and judges, apply-script.test.ts the budget (T7.10b rebalanced the parts by measured times).
 import { registerRows } from '../helpers/apply-harness-rows'
 
-const READY = false
+const READY = true
 
 registerRows('apply-script.sh.lock-args.test.ts', READY)

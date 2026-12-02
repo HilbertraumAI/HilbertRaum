@@ -28,37 +28,100 @@ export interface RowFileSpec {
 }
 
 /**
- * Every row file, by concern, so a file stays inside plan P7's CI budget of about 60 s on the windows leg once its rows
- * run (apply-script.test.ts's header gives the estimate). A cmd concern whose rows would take longer is split into round-
- * robin parts: a `handoff.txt` or `journal.txt` that exists and holds no usable value is read three times over at least
- * 2 s (record 5.3 "An open journal": 500 attempts of T7.2's loop, about 6 s on the box), and handoff.json and
- * journal-file.json hold 17 and 16 such cases. The sh files are whole concerns: ubuntu and macOS run a bash row in well
- * under a second, and the bash reads' 2 s fall on one twin per leg. Twins of one script share a file; the two scripts
- * never do.
+ * Every row file, by concern, so a file stays inside plan P7's CI budget of about 60 s on the windows leg and on macOS
+ * once its rows run (apply-script.test.ts's header gives the measure). A concern whose rows would take longer is split
+ * into round-robin parts (the roots by their CI rows, T7.2 review S3). T7.10b set the part counts from measured row
+ * times (the tree's apply.cmd swept on the box, apply.sh in WSL; CI taken as twice either, about 4 s of file start
+ * added): every file's CI rows come to at most about 58 s on CI. A cmd row of the real script takes 2 to 11 s on the box
+ * (a retry or an unusable file's three reads are the long ones), so the cmd concerns have many small parts. Twins of
+ * one script share a file; the two scripts never do. A part's header states its part and row count (S4), and a shared
+ * row holds that.
  */
 export const ROW_FILES = {
-  'apply-script.cmd.test.ts': { suite: 'journal-states', script: 'cmd', files: ['states.json'], part: [1, 2] },
-  'apply-script.cmd.states-2.test.ts': { suite: 'journal-states', script: 'cmd', files: ['states.json'], part: [2, 2] },
+  'apply-script.cmd.test.ts': { suite: 'journal-states', script: 'cmd', files: ['states.json'], part: [1, 7] },
+  'apply-script.cmd.states-2.test.ts': { suite: 'journal-states', script: 'cmd', files: ['states.json'], part: [2, 7] },
+  'apply-script.cmd.states-3.test.ts': { suite: 'journal-states', script: 'cmd', files: ['states.json'], part: [3, 7] },
+  'apply-script.cmd.states-4.test.ts': { suite: 'journal-states', script: 'cmd', files: ['states.json'], part: [4, 7] },
+  'apply-script.cmd.states-5.test.ts': { suite: 'journal-states', script: 'cmd', files: ['states.json'], part: [5, 7] },
+  'apply-script.cmd.states-6.test.ts': { suite: 'journal-states', script: 'cmd', files: ['states.json'], part: [6, 7] },
+  'apply-script.cmd.states-7.test.ts': { suite: 'journal-states', script: 'cmd', files: ['states.json'], part: [7, 7] },
   'apply-script.cmd.cross-os.test.ts': { suite: 'journal-states', script: 'cmd', files: ['cross-os.json'] },
-  'apply-script.cmd.ends.test.ts': { suite: 'journal-states', script: 'cmd', files: ['ends.json'], part: [1, 2] },
-  'apply-script.cmd.ends-2.test.ts': { suite: 'journal-states', script: 'cmd', files: ['ends.json'], part: [2, 2] },
-  'apply-script.cmd.handoff.test.ts': { suite: 'journal-states', script: 'cmd', files: ['handoff.json'], part: [1, 4] },
-  'apply-script.cmd.handoff-2.test.ts': { suite: 'journal-states', script: 'cmd', files: ['handoff.json'], part: [2, 4] },
-  'apply-script.cmd.handoff-3.test.ts': { suite: 'journal-states', script: 'cmd', files: ['handoff.json'], part: [3, 4] },
-  'apply-script.cmd.handoff-4.test.ts': { suite: 'journal-states', script: 'cmd', files: ['handoff.json'], part: [4, 4] },
-  'apply-script.cmd.journal-file.test.ts': { suite: 'journal-states', script: 'cmd', files: ['journal-file.json'], part: [1, 4] },
-  'apply-script.cmd.journal-file-2.test.ts': { suite: 'journal-states', script: 'cmd', files: ['journal-file.json'], part: [2, 4] },
-  'apply-script.cmd.journal-file-3.test.ts': { suite: 'journal-states', script: 'cmd', files: ['journal-file.json'], part: [3, 4] },
-  'apply-script.cmd.journal-file-4.test.ts': { suite: 'journal-states', script: 'cmd', files: ['journal-file.json'], part: [4, 4] },
-  'apply-script.cmd.apply.test.ts': { suite: 'journal-states', script: 'cmd', files: ['apply.json'], part: [1, 2] },
-  'apply-script.cmd.apply-2.test.ts': { suite: 'journal-states', script: 'cmd', files: ['apply.json'], part: [2, 2] },
-  'apply-script.cmd.lock-args.test.ts': { suite: 'journal-states', script: 'cmd', files: ['lock-args.json'] },
-  'apply-script.cmd.roots.test.ts': { suite: 'journal-states', script: 'cmd', files: 'roots' },
+  'apply-script.cmd.ends.test.ts': { suite: 'journal-states', script: 'cmd', files: ['ends.json'], part: [1, 10] },
+  'apply-script.cmd.ends-2.test.ts': { suite: 'journal-states', script: 'cmd', files: ['ends.json'], part: [2, 10] },
+  'apply-script.cmd.ends-3.test.ts': { suite: 'journal-states', script: 'cmd', files: ['ends.json'], part: [3, 10] },
+  'apply-script.cmd.ends-4.test.ts': { suite: 'journal-states', script: 'cmd', files: ['ends.json'], part: [4, 10] },
+  'apply-script.cmd.ends-5.test.ts': { suite: 'journal-states', script: 'cmd', files: ['ends.json'], part: [5, 10] },
+  'apply-script.cmd.ends-6.test.ts': { suite: 'journal-states', script: 'cmd', files: ['ends.json'], part: [6, 10] },
+  'apply-script.cmd.ends-7.test.ts': { suite: 'journal-states', script: 'cmd', files: ['ends.json'], part: [7, 10] },
+  'apply-script.cmd.ends-8.test.ts': { suite: 'journal-states', script: 'cmd', files: ['ends.json'], part: [8, 10] },
+  'apply-script.cmd.ends-9.test.ts': { suite: 'journal-states', script: 'cmd', files: ['ends.json'], part: [9, 10] },
+  'apply-script.cmd.ends-10.test.ts': { suite: 'journal-states', script: 'cmd', files: ['ends.json'], part: [10, 10] },
+  'apply-script.cmd.handoff.test.ts': { suite: 'journal-states', script: 'cmd', files: ['handoff.json'], part: [1, 14] },
+  'apply-script.cmd.handoff-2.test.ts': { suite: 'journal-states', script: 'cmd', files: ['handoff.json'], part: [2, 14] },
+  'apply-script.cmd.handoff-3.test.ts': { suite: 'journal-states', script: 'cmd', files: ['handoff.json'], part: [3, 14] },
+  'apply-script.cmd.handoff-4.test.ts': { suite: 'journal-states', script: 'cmd', files: ['handoff.json'], part: [4, 14] },
+  'apply-script.cmd.handoff-5.test.ts': { suite: 'journal-states', script: 'cmd', files: ['handoff.json'], part: [5, 14] },
+  'apply-script.cmd.handoff-6.test.ts': { suite: 'journal-states', script: 'cmd', files: ['handoff.json'], part: [6, 14] },
+  'apply-script.cmd.handoff-7.test.ts': { suite: 'journal-states', script: 'cmd', files: ['handoff.json'], part: [7, 14] },
+  'apply-script.cmd.handoff-8.test.ts': { suite: 'journal-states', script: 'cmd', files: ['handoff.json'], part: [8, 14] },
+  'apply-script.cmd.handoff-9.test.ts': { suite: 'journal-states', script: 'cmd', files: ['handoff.json'], part: [9, 14] },
+  'apply-script.cmd.handoff-10.test.ts': { suite: 'journal-states', script: 'cmd', files: ['handoff.json'], part: [10, 14] },
+  'apply-script.cmd.handoff-11.test.ts': { suite: 'journal-states', script: 'cmd', files: ['handoff.json'], part: [11, 14] },
+  'apply-script.cmd.handoff-12.test.ts': { suite: 'journal-states', script: 'cmd', files: ['handoff.json'], part: [12, 14] },
+  'apply-script.cmd.handoff-13.test.ts': { suite: 'journal-states', script: 'cmd', files: ['handoff.json'], part: [13, 14] },
+  'apply-script.cmd.handoff-14.test.ts': { suite: 'journal-states', script: 'cmd', files: ['handoff.json'], part: [14, 14] },
+  'apply-script.cmd.journal-file.test.ts': { suite: 'journal-states', script: 'cmd', files: ['journal-file.json'], part: [1, 11] },
+  'apply-script.cmd.journal-file-2.test.ts': { suite: 'journal-states', script: 'cmd', files: ['journal-file.json'], part: [2, 11] },
+  'apply-script.cmd.journal-file-3.test.ts': { suite: 'journal-states', script: 'cmd', files: ['journal-file.json'], part: [3, 11] },
+  'apply-script.cmd.journal-file-4.test.ts': { suite: 'journal-states', script: 'cmd', files: ['journal-file.json'], part: [4, 11] },
+  'apply-script.cmd.journal-file-5.test.ts': { suite: 'journal-states', script: 'cmd', files: ['journal-file.json'], part: [5, 11] },
+  'apply-script.cmd.journal-file-6.test.ts': { suite: 'journal-states', script: 'cmd', files: ['journal-file.json'], part: [6, 11] },
+  'apply-script.cmd.journal-file-7.test.ts': { suite: 'journal-states', script: 'cmd', files: ['journal-file.json'], part: [7, 11] },
+  'apply-script.cmd.journal-file-8.test.ts': { suite: 'journal-states', script: 'cmd', files: ['journal-file.json'], part: [8, 11] },
+  'apply-script.cmd.journal-file-9.test.ts': { suite: 'journal-states', script: 'cmd', files: ['journal-file.json'], part: [9, 11] },
+  'apply-script.cmd.journal-file-10.test.ts': { suite: 'journal-states', script: 'cmd', files: ['journal-file.json'], part: [10, 11] },
+  'apply-script.cmd.journal-file-11.test.ts': { suite: 'journal-states', script: 'cmd', files: ['journal-file.json'], part: [11, 11] },
+  'apply-script.cmd.apply.test.ts': { suite: 'journal-states', script: 'cmd', files: ['apply.json'], part: [1, 24] },
+  'apply-script.cmd.apply-2.test.ts': { suite: 'journal-states', script: 'cmd', files: ['apply.json'], part: [2, 24] },
+  'apply-script.cmd.apply-3.test.ts': { suite: 'journal-states', script: 'cmd', files: ['apply.json'], part: [3, 24] },
+  'apply-script.cmd.apply-4.test.ts': { suite: 'journal-states', script: 'cmd', files: ['apply.json'], part: [4, 24] },
+  'apply-script.cmd.apply-5.test.ts': { suite: 'journal-states', script: 'cmd', files: ['apply.json'], part: [5, 24] },
+  'apply-script.cmd.apply-6.test.ts': { suite: 'journal-states', script: 'cmd', files: ['apply.json'], part: [6, 24] },
+  'apply-script.cmd.apply-7.test.ts': { suite: 'journal-states', script: 'cmd', files: ['apply.json'], part: [7, 24] },
+  'apply-script.cmd.apply-8.test.ts': { suite: 'journal-states', script: 'cmd', files: ['apply.json'], part: [8, 24] },
+  'apply-script.cmd.apply-9.test.ts': { suite: 'journal-states', script: 'cmd', files: ['apply.json'], part: [9, 24] },
+  'apply-script.cmd.apply-10.test.ts': { suite: 'journal-states', script: 'cmd', files: ['apply.json'], part: [10, 24] },
+  'apply-script.cmd.apply-11.test.ts': { suite: 'journal-states', script: 'cmd', files: ['apply.json'], part: [11, 24] },
+  'apply-script.cmd.apply-12.test.ts': { suite: 'journal-states', script: 'cmd', files: ['apply.json'], part: [12, 24] },
+  'apply-script.cmd.apply-13.test.ts': { suite: 'journal-states', script: 'cmd', files: ['apply.json'], part: [13, 24] },
+  'apply-script.cmd.apply-14.test.ts': { suite: 'journal-states', script: 'cmd', files: ['apply.json'], part: [14, 24] },
+  'apply-script.cmd.apply-15.test.ts': { suite: 'journal-states', script: 'cmd', files: ['apply.json'], part: [15, 24] },
+  'apply-script.cmd.apply-16.test.ts': { suite: 'journal-states', script: 'cmd', files: ['apply.json'], part: [16, 24] },
+  'apply-script.cmd.apply-17.test.ts': { suite: 'journal-states', script: 'cmd', files: ['apply.json'], part: [17, 24] },
+  'apply-script.cmd.apply-18.test.ts': { suite: 'journal-states', script: 'cmd', files: ['apply.json'], part: [18, 24] },
+  'apply-script.cmd.apply-19.test.ts': { suite: 'journal-states', script: 'cmd', files: ['apply.json'], part: [19, 24] },
+  'apply-script.cmd.apply-20.test.ts': { suite: 'journal-states', script: 'cmd', files: ['apply.json'], part: [20, 24] },
+  'apply-script.cmd.apply-21.test.ts': { suite: 'journal-states', script: 'cmd', files: ['apply.json'], part: [21, 24] },
+  'apply-script.cmd.apply-22.test.ts': { suite: 'journal-states', script: 'cmd', files: ['apply.json'], part: [22, 24] },
+  'apply-script.cmd.apply-23.test.ts': { suite: 'journal-states', script: 'cmd', files: ['apply.json'], part: [23, 24] },
+  'apply-script.cmd.apply-24.test.ts': { suite: 'journal-states', script: 'cmd', files: ['apply.json'], part: [24, 24] },
+  'apply-script.cmd.lock-args.test.ts': { suite: 'journal-states', script: 'cmd', files: ['lock-args.json'], part: [1, 2] },
+  'apply-script.cmd.lock-args-2.test.ts': { suite: 'journal-states', script: 'cmd', files: ['lock-args.json'], part: [2, 2] },
+  'apply-script.cmd.roots.test.ts': { suite: 'journal-states', script: 'cmd', files: 'roots', part: [1, 5] },
+  'apply-script.cmd.roots-2.test.ts': { suite: 'journal-states', script: 'cmd', files: 'roots', part: [2, 5] },
+  'apply-script.cmd.roots-3.test.ts': { suite: 'journal-states', script: 'cmd', files: 'roots', part: [3, 5] },
+  'apply-script.cmd.roots-4.test.ts': { suite: 'journal-states', script: 'cmd', files: 'roots', part: [4, 5] },
+  'apply-script.cmd.roots-5.test.ts': { suite: 'journal-states', script: 'cmd', files: 'roots', part: [5, 5] },
   'apply-script.sh.test.ts': { suite: 'journal-states', script: 'sh', files: ['states.json', 'cross-os.json'] },
   'apply-script.sh.ends.test.ts': { suite: 'journal-states', script: 'sh', files: ['ends.json'] },
-  'apply-script.sh.handoff.test.ts': { suite: 'journal-states', script: 'sh', files: ['handoff.json'] },
-  'apply-script.sh.journal-file.test.ts': { suite: 'journal-states', script: 'sh', files: ['journal-file.json'] },
-  'apply-script.sh.apply.test.ts': { suite: 'journal-states', script: 'sh', files: ['apply.json'] },
+  'apply-script.sh.handoff.test.ts': { suite: 'journal-states', script: 'sh', files: ['handoff.json'], part: [1, 3] },
+  'apply-script.sh.handoff-2.test.ts': { suite: 'journal-states', script: 'sh', files: ['handoff.json'], part: [2, 3] },
+  'apply-script.sh.handoff-3.test.ts': { suite: 'journal-states', script: 'sh', files: ['handoff.json'], part: [3, 3] },
+  'apply-script.sh.journal-file.test.ts': { suite: 'journal-states', script: 'sh', files: ['journal-file.json'], part: [1, 2] },
+  'apply-script.sh.journal-file-2.test.ts': { suite: 'journal-states', script: 'sh', files: ['journal-file.json'], part: [2, 2] },
+  'apply-script.sh.apply.test.ts': { suite: 'journal-states', script: 'sh', files: ['apply.json'], part: [1, 3] },
+  'apply-script.sh.apply-2.test.ts': { suite: 'journal-states', script: 'sh', files: ['apply.json'], part: [2, 3] },
+  'apply-script.sh.apply-3.test.ts': { suite: 'journal-states', script: 'sh', files: ['apply.json'], part: [3, 3] },
   'apply-script.sh.lock-args.test.ts': { suite: 'journal-states', script: 'sh', files: ['lock-args.json'] },
   'apply-script.sh.roots.test.ts': { suite: 'journal-states', script: 'sh', files: 'roots' },
   'launcher-recovery.cmd.test.ts': { suite: 'start-file-cases', script: 'cmd', files: ['rule1.json', 'rule2.json', 'rule3-check.json'], part: [1, 2] },
@@ -76,9 +139,21 @@ export const ROW_FILES = {
 
 export type RowFileName = keyof typeof ROW_FILES
 
-/** The rows of a row file (no vitest: the shared files count them). */
+/**
+ * The rows of a row file (no vitest: the shared files count them). A part of a roots file (T7.2 review S3) takes every
+ * n-th row of the CI subset and every n-th of the box-only rest, each counted on its own, so each part runs its share
+ * of CI rows.
+ */
 export function rowsOf(spec: RowFileSpec): Row[] {
-  if (spec.files === 'roots') return rootRowsFor(spec.suite, spec.script)
+  if (spec.files === 'roots') {
+    const rows = rootRowsFor(spec.suite, spec.script)
+    if (!spec.part) return rows
+    const [i, n] = spec.part
+    const inCi = (r: Row): boolean => r.box === null || !r.box.includes('full product')
+    const ci = rows.filter(inCi)
+    const box = rows.filter((r) => !inCi(r))
+    return [...ci.filter((_, k) => k % n === i - 1), ...box.filter((_, k) => k % n === i - 1)]
+  }
   const rows = rowsFor(spec.suite, spec.script, [...spec.files])
   if (!spec.part) return rows
   const [i, n] = spec.part
@@ -139,8 +214,10 @@ export function registerRows(file: RowFileName, ready: boolean): void {
       }
       it.skipIf(gate !== null || row.skip !== null || (row.box !== null && !box))(
         row.title,
-        async () => {
+        async (ctx) => {
           const r = await harnessFor(row).run(row)
+          // A run that proves nothing (a hold taken too late, two instances that never met) is skipped and counted (T7.0c).
+          if (r.skipped) ctx.skip(r.skipped)
           expect(r.problems, `${row.title}\n${r.log.join('\n')}\nscratch: ${r.dir}`).toEqual([])
         },
         testBudgetMs(row.box ? BOX_ROW_MS : ROW_MS)

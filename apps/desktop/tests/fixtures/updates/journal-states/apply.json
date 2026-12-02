@@ -6538,6 +6538,22 @@
       "before": {"base":"j0","through":{"kind":"dir"}},
       "event": {"start":"handoff"},
       "sameAs": "j0-app"
+    },
+    {
+      "id": "synced-bash-link-in-cloudstorage-leads-out-resume",
+      "why": "5.5 \"Synced folders\" (bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: T-aborted reason=synced; \"under\" is strictly below the folder; $HOME is compared both as given and as its own physical path; the owner, 2026-12-01, ruled at 7aaead54, the details at 91156c9d and 89865ee5); 5.5 \"Arguments\" (apply.sh resume from a start file; the script never takes a path argument: the root is what cd \"$(dirname \"$0\")/../..\" && pwd prints); 5.5 \"Move order, per system\" (the drive itself may be reached through a link, a root or a mount path that is one: the link tests judge only the entries the record names, never the root's own path); 5.6 \"Rule 1, `start-hilbertraum.sh` and `Start HilbertRaum.command`\" (the start file resumes the apply as (cd \"$DIR/updates/applying\" && ... \"$SH\" ./apply.sh resume ...), $DIR the root as the start file sets it); 5.6 \"The order\" (bash: $DIR is the start file's folder as cd \"$(dirname \"$0\")\" && pwd prints it); 5.5 B.5 \"J0 handed off\" (who may resume it: rule 1), \"J1 acknowledged\" (the wait, then, the first that applies; when none of the exits applies, write journal.txt: J2), \"T-done\" (the new version starts); 5.5 \"Markers on the lock\" (the instance that takes the lock deletes every launch-<n> and finish-<n>); 5.5 \"The new app's start\" (the two variables set as the bash start files set them, <root> with no trailing /, and <root>/model-manifests). The rule-1 twin of synced-bash-link-in-cloudstorage-leads-out: a symbolic link at $HOME/Library/CloudStorage/OneDrive-Personal/HilbertRaum leads to the root, which lies at $HOME/kits/HilbertRaum, and a start file started through the link resumes the apply by rule 1, so the script's working folder is spelled through the link, and so is the root its cd and pwd name: both name the cloud folder, the physical path does not, and the physical path decides, so the update runs as in any plain folder: the end of j0-resume",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true}},"home":{"at":"kits/HilbertRaum","through":"Library/CloudStorage/OneDrive-Personal/HilbertRaum"}},
+      "event": {"start":"rule1"},
+      "sameAs": "j0-resume"
+    },
+    {
+      "id": "synced-bash-home-other-case-app-sh",
+      "why": "5.5 \"Synced folders\" (bash: the root's physical path, pwd -P, under $HOME/Library/CloudStorage/ or $HOME/Library/Mobile Documents/: T-aborted reason=synced; $HOME is compared both as given and as its own physical path; an unset, empty or relative HOME tests nothing; on macOS (uname -s Darwin) the compare is case-blind (an ASCII fold), while on Linux it is byte for byte; both bash twins test it; the owner, 2026-12-01, ruled at 7aaead54, the details at 91156c9d, the case rule at 89865ee5); 5.5 \"Arguments\" (the root is what cd \"$(dirname \"$0\")/../..\" && pwd prints); 5.5 B.5 \"J1 acknowledged\" (the wait, then, the first that applies; when none of the exits applies, write journal.txt: J2), \"T-done\" (the new version starts). The sh twin of synced-bash-home-other-case-app: the same drive and the same HOME, on Linux. As given, $HOME/Library/CloudStorage/ differs from the start of the root's physical path in case, and the byte-for-byte compare does not match; HOME in that case names no folder on Linux, so it has no physical path of its own that could match: nothing is judged synced, and the update runs as in any plain folder",
+      "twins": ["sh"],
+      "before": {"base":"j0","home":{"at":"Library/CloudStorage/OneDrive-Personal/HilbertRaum","given":"upper-case"}},
+      "event": {"start":"handoff"},
+      "sameAs": "j0-app"
     }
   ]
 }
