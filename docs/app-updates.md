@@ -1511,8 +1511,12 @@ already done (J4 or later) never moves anything back in (CE-D4).
 **The order** in release 1's three start files, after the root and the two variables are set (both
 unchanged from today: cmd `HILBERTRAUM_DRIVE_ROOT=%~dp0`, with its trailing `\`, and
 `HILBERTRAUM_MANIFESTS_DIR=%~dp0model-manifests`; bash `HILBERTRAUM_DRIVE_ROOT` = the start file's folder
-as `cd "$(dirname "$0")" && pwd` prints it, with no trailing `/`, and `HILBERTRAUM_MANIFESTS_DIR` = that
-folder + `/model-manifests`; T7.0b O-11):
+as `CDPATH='' command cd "$(command dirname "$0")" && command pwd` prints it, with no trailing `/`, and
+`HILBERTRAUM_MANIFESTS_DIR` = that folder + `/model-manifests`; T7.0b O-11). The bash root line is the one
+line of today's text release 1 changes outside its update blocks, to `apply.sh`'s own form: with an exported
+`CDPATH` holding a relative folder, `cd` printed the folder it found, the root held two lines, and the file
+ended in "Could not find the HilbertRaum AppImage" with nothing started; an exported `cd` function did the
+same (T7.4b Fable review m-2; the owner, 2026-12-04; _Was:_ `DIR="$(cd "$(dirname "$0")" && pwd)"`):
 (0) `/check` (`--check` in bash): today's flow, unchanged (the refusals for no app and two apps print
 and exit 1 without a pause; else the report and exit 0), with rule 1, the counter and rule 2 skipped and
 nothing started, moved or written; the `Update log :` lines follow the `App        :` line (L1-22);
@@ -1559,15 +1563,35 @@ console code page 65001 the `.cmd`'s character test passes a lone non-ASCII byte
 and nothing from the file is expanded before the test (the re-check ran the review's 27 injection and
 boundary inputs under 65001: nothing injected). The
 bash start files' reads and writes under `updates/` follow a link at `updates/`, `previous/`,
-`launch-count.txt`, `last-result.txt` and `update.log` (only `applying` and `/check`'s `cat` test for
-one), unlike release 1's app (§4.5 "Links under `updates/`"): accepted, since a drive someone else wrote
-already supplies the start file itself. `/check` prints `update.log` as it is, any size and any byte
+`confirmed/`, `unconfirmed.txt`, `applying/apply.sh` (read by `-f`, not run), `launch-count.txt`,
+`last-result.txt` and `update.log` (only `applying` and `/check`'s `cat` test for one), unlike release
+1's app (§4.5 "Links under `updates/`"), and a FIFO at `update.log`, `launch-count.txt` or
+`last-result.txt` makes the start wait at its open for ever, with no app (measured for the first two):
+accepted, since a drive someone else wrote already supplies the start file itself, and exFAT holds
+neither links nor FIFOs (T7.4b Fable review m-5; _Was:_ the five names without the FIFO). `/check` prints `update.log` as it is, any size and any byte
 (terminal control bytes included; "Copy details for support" replaces bytes outside 0x20–0x7E): a limit
-of a support switch, kept so the twins stay alike. bash's `read` drops NUL bytes, so `2.0.0<NUL> tok` is
-a valid line for the bash files and not for the `.cmd`. Four starts inside the milliseconds of one swap
+of a support switch, kept so the twins stay alike. A NUL byte in a first line depends on the bash
+version (T7.4b Fable review M-2): bash 4.3 and later drop it from what `read` returns (bash's own NEWS
+for 4.3; measured on 5.2), so `2.0.0<NUL> tok` is a valid line for the bash files there; before 4.3 the
+byte stays and ends the shell string, so the macOS `/bin/bash` 3.2 should read that line as `2.0.0`
+alone, not valid, as the `.cmd` does (read, not run: the macOS leg's NUL rows settle it), and a first
+line that begins with a NUL should read as empty there, so the next line is read. Either way the answer is
+G0's own for a damaged file, and no writer makes a NUL. _Was:_ "bash's `read` drops NUL bytes, so
+`2.0.0<NUL> tok` is a valid line for the bash files and not for the `.cmd`". The bash `unconfirmed.txt`
+and `launch-count.txt` reads have no length bound: the CR strip costs the square of the line's length,
+so a first line of 1 MiB starts the app after about 30 s and one of 2 MiB or more not within two minutes
+(measured under bash 5.2; T7.4b Fable review m-4), the bash twin of the `.cmd`'s content limits below. A
+root folder whose name ends in a line feed loses it in the root line's command substitution, so the file
+acts on the sibling folder of the name without it (when that is a Kit, on that Kit) or finds no app; and
+with no `dirname` on `PATH` the root is the caller's folder; today's file behaves the same in both (T7.4b
+Fable review m-2, m-3). Four starts inside the milliseconds of one swap
 (three markers present while an apply is between its out-move and its in-move) let a fourth fall through
 and rule 2 move the old app back, so the apply ends with two root artifacts (a `known-limitations.md`
-line, T7.Da). A macOS that no longer ships `/bin/bash` cannot run the `.command`, whose first line names
+line, T7.Da). Two bash start files started in the same millisecond at a third count both append a
+`fallback` line (33 of 40 script-made pairs; the drive ends right in 40 of 40, though in 7 pairs one
+start started no app), so R1 shows `UPD-FALLBACK-AGAIN` after one real fallback, a second way to the
+notice "after one real attempt" that §5.12 item 11 accepts; a person's two double-clicks are hundreds of
+milliseconds apart and meet a finished fallback (T7.4b Fable review N-2). A macOS that no longer ships `/bin/bash` cannot run the `.command`, whose first line names
 it (carried to T7.4b and T7.Da; lens 1 minor 12). Three content limits of release 1's `.cmd`, each a
 start file that ends with exit 255 and starts nothing, at every start, until the content is gone
 (T7.4a Fable review m-1 and m-8; the owner, 2026-12-04: recorded, the text unchanged): a first field
@@ -1620,7 +1644,9 @@ file it was started from (0 of 17) and passed the handle on to the new version's
 that handle before the `start` (the count unchanged 16 of 16, the start file replaced at the first try 4
 of 4, `applying\` gone 4 of 4). Measured side effect: the resume gets the start file's starting
 environment, not the variables it set inside its `setlocal` (the apply needs none of them: it finds the
-root from its own place and clears `COPYCMD` itself).
+root from its own place and clears `COPYCMD` itself). The golden `r1-resume-gets-the-starting-environment`
+holds it: an inherited `COPYCMD` reaches the resume, and none of the three variables the start file sets
+does; a copy without the prefix fails it (T7.4a Fable review m-2; T7.0e round 2).
 
 **The fall-through**, right after that block, when `"%~dp0updates\applying\"` exists: one `update.log`
 line `r1-launcher win32 launcher-fallthrough reason=<r> code=UPD-LAUNCH-FALLTHROUGH d="%date:"=% %time:"=%"` (_Was:_ `d="%date% %time%"`, §5.3)
@@ -1750,12 +1776,26 @@ if [ "$CHECK" = 0 ] && [ -d "$DIR/updates/applying" ]; then
   if [ ! -f "$DIR/updates/applying/apply.sh" ]; then HRR=no-script; fi
   if [ -n "$N" ]; then HRR=marker-not-created; fi
   hr_log "launcher-fallthrough reason=$HRR code=UPD-LAUNCH-FALLTHROUGH"
-  echo
-  echo "  The update in progress could not continue from here."
-  echo "  Your workspace is unchanged. See READ ME FIRST.txt on the drive."
-  echo
+  (
+    echo
+    echo "  The update in progress could not continue from here."
+    echo "  Your workspace is unchanged. See READ ME FIRST.txt on the drive."
+    echo
+  ) 2>/dev/null || true
 fi
 ```
+
+**Every message before the start stands in `( … ) 2>/dev/null || true`** (here and in the counter's
+messages (i) and (iii) below), so a message that cannot be written costs only the message (T7.4b Fable
+review M-1; the owner, 2026-12-04; _Was:_ the bare `echo`s). Measured under bash 5.2 with the bare
+`echo`s: with standard output closed, a full device or a pipe nobody reads, `set -e` ended the file at
+the first `echo` (exit 1, or 141 for the pipe), the state's `update.log` line already written and **no
+app started**, 20 of 20 runs in the four states that print; and those states do not pass by themselves,
+so the same start failed at every double-click. A file manager hands the start file whatever output the
+session has; a terminal can be written until it hangs up. The subshell takes the pipe's `SIGPIPE` too,
+which a ` || true` after each `echo` would not (16 of 16 starts with the output closed or full on a
+copy with ` || true`; the dead pipe still ended bash). The `.cmd` never had the fault: a failed `echo`
+does not end a batch file.
 
 The `unconfirmed.txt` read (the same rule as the `.cmd`'s: one trailing CR removed, the fields split
 with globbing off, so a `*` or `$(…)` in the file stays text; the character list is spelled out, never
@@ -1778,8 +1818,13 @@ fi
 ```
 
 Under the files' `set -euo pipefail` every new command that may fail ends in `|| true` or stands in an
-`if` or `&&` list; none of them runs `$(( ))` on text from a file (a leading `0` is octal there, a word
-a variable).
+`if` or `&&` list, the messages before the start inside their `( … ) 2>/dev/null || true`; none of them
+runs `$(( ))` on text from a file (a leading `0` is octal there, a word a variable). The one exception is
+rule 3's two added lines, which stand inside today's refusal after today's own `echo`s: an output that
+cannot be written ends that refusal at its first `echo`, as today, so the `launcher-two-apps` line after
+the message is not written; the refusal (nothing started, exit 1) stands either way (T7.4b Fable review
+M-1). _Was:_ the same sentence without the messages' form and the exception, which the bare `echo`s
+made untrue.
 
 **The counter** (frozen in release 1; F-7, W-7 (d), (d0), T7.11):
 
@@ -1790,7 +1835,7 @@ a variable).
 | In flight, macOS and Linux | no probe in release 1 (CC-20); later start files keep `updates/starting-<os>` |
 | The apply's own start | Windows and Linux: never counted, the apply starts the artifact. macOS: the apply opens `Start HilbertRaum.command` (which unpacks the zip, §5.5), so when release 1's `.command` is still at the root (a deferred replacement) that start is counted once; pending spike 3, which decides the macOS final step with this in view (T1.12 review R-2, V-3) |
 | Count | `n` = `launch-count.txt`'s count for `UV` (§5.3) + 1, at most 3, rewritten as `<n> <UV>`; a failed write means no count, read with `\|\|` on the writing line (`2>nul (>"%~dp0updates\launch-count.txt" echo %N% %UV%) \|\| set "NOCOUNT=1"`; bash `printf '%s %s\n' "$N" "$UV" 2>/dev/null > "$f"` as an `if` condition), never with `if errorlevel`; log `counter n=<n> version=<UV>`, or, when the write failed, `counter-skip reason=not-written version=<UV>` and no count. **The count is read without arithmetic on file text** (T7.0 V-6): the first non-empty line's first field counts only when its second field equals `UV` byte for byte and the first is all decimal digits; its leading zeros are stripped (cmd `for /f "tokens=* delims=0"`, bash `${1#"${1%%[!0]*}"}`), and the rest compared as text: empty (zero) gives `n` = 1, `1` gives 2, anything else (2, 3, 08, 10, a 30-digit count) gives 3; a count that is not decimal, a line with one field or another version reads as 0. `set /a` and `$(( ))` never see the file's text (cmd reads a leading `0` as octal and a word as a variable name). An unreadable `launch-count.txt` (held by a process that shares writing and not reading) reads as 0 and is rewritten as `1 <UV>`, unlike G0's read-error rule: accepted, since the count only starts again (the safe side) and no scanner is known to hold a file so (T7.4a review m-9). _Was:_ the write's form `>"%~dp0updates\launch-count.txt" echo %N% %UV% \|\| set "NOCOUNT=1"`, which still prints cmd's error on a read-only drive (§5.3) |
-| Write results in the start files | every frozen start-file line that must know whether a write succeeded reads it with `\|\|` on that same line or with `if exist` afterwards, never with `if errorlevel` or `%errorlevel%` (a failed redirection leaves ERRORLEVEL unchanged; spike 1b). Rule 1 (`if exist` on the marker), rule 2 and the counter fallback's moves (`if exist` on source and target) and the fallback line (`\|\|`) follow it; `update.log` writes ignore failure. **What cmd's `\|\|` reads** (T7.4a Fable review M-1; measured 2026-12-04 on the exFAT stick `E:` filled to its last cluster; the owner, 2026-12-04: recorded, the lines unchanged): a refused open (a read-only drive, an access rule, a file held without write sharing), not a write that fails after the open. On a full drive the redirection creates or empties its file, the `echo` fails with "There is not enough space on the disk.", and neither `\|\|` fires nor ERRORLEVEL changes. So a first count on a full drive leaves `launch-count.txt` empty and logs `counter n=1`; an empty file reads as 0, so every later start on that drive counts 1 again and the counter never falls back there (the safe side). A fallback on a full drive with `last-result.txt` absent leaves an empty `last-result.txt` and moves the versions all the same, so the previous version starts with no `UPD-FALLBACK` notice and no `fallback` line for F-20 to count. A file that already exists is written: a rewritten `launch-count.txt` reuses its own cluster, and an append to `last-result.txt` fits its last cluster's free bytes (both measured). The bash files' `printf … >` as an `if` condition was not measured on a full drive |
+| Write results in the start files | every frozen start-file line that must know whether a write succeeded reads it with `\|\|` on that same line or with `if exist` afterwards, never with `if errorlevel` or `%errorlevel%` (a failed redirection leaves ERRORLEVEL unchanged; spike 1b). Rule 1 (`if exist` on the marker), rule 2 and the counter fallback's moves (`if exist` on source and target) and the fallback line (`\|\|`) follow it; `update.log` writes ignore failure. **What cmd's `\|\|` reads** (T7.4a Fable review M-1; measured 2026-12-04 on the exFAT stick `E:` filled to its last cluster; the owner, 2026-12-04: recorded, the lines unchanged): a refused open (a read-only drive, an access rule, a file held without write sharing), not a write that fails after the open. On a full drive the redirection creates or empties its file, the `echo` fails with "There is not enough space on the disk.", and neither `\|\|` fires nor ERRORLEVEL changes. So a first count on a full drive leaves `launch-count.txt` empty and logs `counter n=1`; an empty file reads as 0, so every later start on that drive counts 1 again and the counter never falls back there (the safe side). A fallback on a full drive with `last-result.txt` absent leaves an empty `last-result.txt` and moves the versions all the same, so the previous version starts with no `UPD-FALLBACK` notice and no `fallback` line for F-20 to count. A file that already exists is written: a rewritten `launch-count.txt` reuses its own cluster, and an append to `last-result.txt` fits its last cluster's free bytes (both measured). **The bash files' forms see the failure** (T7.4b Fable review m-1; measured 2026-12-04 under bash 5.2 on both twins, on a 256 KiB `tmpfs` filled to its last page, where a new empty file is still made): a first count logs `counter-skip reason=not-written` and leaves an empty `launch-count.txt` (the `.cmd` logs `counter n=1`), so here too a count that starts from nothing never reaches 2; a fallback whose `last-result.txt` is absent ends with `counter-stop reason=not-written`, nothing moved, an empty `last-result.txt` left (the `.cmd` moves without its line); a `last-result.txt` whose last page has room for part of the line keeps the torn part, `fallback <UV> <part of the token>` with no line end, which is a valid line by §5.3: a `fallback` line with nothing moved, the same end as a failed move (2) at (ii). Not measured: Bash 3.2's `printf` (if it does not report a failed write, the `.command` behaves on a full drive as the `.cmd` does; P11a's spike 3 runs the same two states on a small full disk image), exFAT, APFS and ext4 (a file system that reports "no space" only when the file is closed would not be seen: bash does not read that close). _Was:_ "The bash files' `printf … >` as an `if` condition was not measured on a full drive" |
 | At `n` = 3 (i) | any `updates/confirmed/<UV>_*` exists (a link counts, dangling or not, in all three start files as in the apply scripts: the bash test is `[ -e ] || [ -L ]`; the owner, 2026-12-04, T7.4b S-a) → message `UPD-LAUNCH-CANT-START`, log `counter-stop reason=confirmed version=<UV> code=UPD-LAUNCH-CANT-START`, on to rule 2 (T7.11, CE-F5) |
 | At `n` = 3 (ii) | else, when `updates/previous/` holds exactly one artifact of this system, it does not carry `UV`, and `updates/previous/` holds no entry at the root artifact's own name (`if exist` / `[ -e ]`, which answers by the file system's own case rule; else (iii): a previous version whose name differs from the root's only in letter case would be overwritten by move (2), measured by lens 2 on NTFS and WSL's case-blind mount; T7.0 fix round 1, lens 2 m-1) → **the counter fallback**: (1) append `fallback <UV> <token>` to `last-result.txt` (after an empty line, G0; the token `%RANDOM%%RANDOM%%RANDOM%` / `$RANDOM$RANDOM$RANDOM`; a failure, read with `\|\|` on the appending line, ends here, nothing moved, logged `counter-stop reason=not-written version=<UV>`); (2) move the root artifact into `previous/`, judged by `if exist` on source and target: when it stays at the root or does not arrive, the fallback ends there (no (3), no (4); logged `counter-stop reason=move-failed version=<UV>`; the `fallback` line already appended stays, the app `UV` starts, and the next start counts again; T7.0 V-6); (3) move the other one from `previous/` to the root, judged by `if exist` on source and target: when it did not move, the fallback ends there (logged `counter-stop reason=move-failed version=<UV>`), `unconfirmed.txt` and `launch-count.txt` stay, and rule 2 finishes the move in this start or a later one by `pick=other` (the root then holds no artifact of this system). The file keeps naming `UV` while `UV`'s artifact lies in `previous/`: release 1's app does not call it stale then (§5.7, re-check N-1), so rule 2 keeps picking the other one until a later forward apply prunes `previous/` or rewrites the file; (4) only after (3) was seen done: delete `unconfirmed.txt` and `launch-count.txt`; log `counter-fallback version=<UV>`; prints nothing; on to rule 2 (T7.0 fix round 1, lens 2 M-4 and lens 1 minor 2: _Was:_ (4) after (3) whatever (3) gave, so with (3) failed the next start had no `UV` and `pick=first` could move the failed version back with no counter left; measured by lens 2 on cmd and bash, re-run by T7.0). This is how "never a version newer than the root's" is kept without comparing versions in cmd: the counter restores only away from the version `unconfirmed.txt` names, and only a forward apply writes that file, naming a version it installed over the one it moved into `previous/` |
 | At `n` = 3 (iii) | else → message `UPD-LAUNCH-NOTHING-TO-RESTORE`, log `counter-stop reason=nothing-to-restore version=<UV> code=UPD-LAUNCH-NOTHING-TO-RESTORE`, on to rule 2 |
@@ -1943,18 +1988,22 @@ if [ -n "$RN" ] && [ "$N" = 3 ]; then
   done
   if [ -n "$HRC" ]; then
     hr_log "counter-stop reason=confirmed version=$UV code=UPD-LAUNCH-CANT-START"
-    echo
-    echo "  This version of HilbertRaum did not open properly after three tries,"
-    echo "  but it has opened before. Use the computer where it opened."
-    echo "  Your workspace is unchanged. See READ ME FIRST.txt on the drive."
-    echo
+    (
+      echo
+      echo "  This version of HilbertRaum did not open properly after three tries,"
+      echo "  but it has opened before. Use the computer where it opened."
+      echo "  Your workspace is unchanged. See READ ME FIRST.txt on the drive."
+      echo
+    ) 2>/dev/null || true
   elif [ "$PC" -ne 1 ] || [ "${PF##*/}" = "HilbertRaum-$UV.AppImage" ] || [ -e "$DIR/updates/previous/${APP##*/}" ]; then
     hr_log "counter-stop reason=nothing-to-restore version=$UV code=UPD-LAUNCH-NOTHING-TO-RESTORE"
-    echo
-    echo "  HilbertRaum did not open properly after three tries, and no earlier"
-    echo "  version on this drive can be started instead."
-    echo "  Your workspace is unchanged. See READ ME FIRST.txt on the drive."
-    echo
+    (
+      echo
+      echo "  HilbertRaum did not open properly after three tries, and no earlier"
+      echo "  version on this drive can be started instead."
+      echo "  Your workspace is unchanged. See READ ME FIRST.txt on the drive."
+      echo
+    ) 2>/dev/null || true
   elif printf '\nfallback %s %s\n' "$UV" "$RANDOM$RANDOM$RANDOM" 2>/dev/null >> "$DIR/updates/last-result.txt"; then
     mv -f "$APP" "$DIR/updates/previous/" 2>/dev/null || true
     if [ ! -e "$APP" ] && [ -e "$DIR/updates/previous/${APP##*/}" ]; then
@@ -2019,18 +2068,22 @@ if [ -n "$RN" ] && [ "$N" = 3 ]; then
   done
   if [ -n "$HRC" ]; then
     hr_log "counter-stop reason=confirmed version=$UV code=UPD-LAUNCH-CANT-START"
-    echo
-    echo "  This version of HilbertRaum did not open properly after three tries,"
-    echo "  but it has opened before. Use the computer where it opened."
-    echo "  Your workspace is unchanged. See READ ME FIRST.txt on the drive."
-    echo
+    (
+      echo
+      echo "  This version of HilbertRaum did not open properly after three tries,"
+      echo "  but it has opened before. Use the computer where it opened."
+      echo "  Your workspace is unchanged. See READ ME FIRST.txt on the drive."
+      echo
+    ) 2>/dev/null || true
   elif [ "$PC" -ne 1 ] || [ "${PF##*/}" = "HilbertRaum-$UV-mac-arm64.app.zip" ] || [ -e "$DIR/updates/previous/${ZIP##*/}" ]; then
     hr_log "counter-stop reason=nothing-to-restore version=$UV code=UPD-LAUNCH-NOTHING-TO-RESTORE"
-    echo
-    echo "  HilbertRaum did not open properly after three tries, and no earlier"
-    echo "  version on this drive can be started instead."
-    echo "  Your workspace is unchanged. See READ ME FIRST.txt on the drive."
-    echo
+    (
+      echo
+      echo "  HilbertRaum did not open properly after three tries, and no earlier"
+      echo "  version on this drive can be started instead."
+      echo "  Your workspace is unchanged. See READ ME FIRST.txt on the drive."
+      echo
+    ) 2>/dev/null || true
   elif printf '\nfallback %s %s\n' "$UV" "$RANDOM$RANDOM$RANDOM" 2>/dev/null >> "$DIR/updates/last-result.txt"; then
     mv -f "$ZIP" "$DIR/updates/previous/" 2>/dev/null || true
     if [ ! -e "$ZIP" ] && [ -e "$DIR/updates/previous/${ZIP##*/}" ]; then
@@ -2334,6 +2387,12 @@ with `exit /b`, and no path reads a line after the block it ends in.** Exactly:
   not `/check`) and `exit /b 1`; rule 3's two added lines go inside that block, before its `pause`;
 - `/check` and the fall-through message: no `pause` and no `start`, so they read on line by line as
   today; `/check` ends with `exit /b 0`.
+
+What holds the rule (T7.4a Fable review M-2; T7.0e round 2): three golden rows replace the start file by
+one rename while it waits at a `pause` (counter (i)'s message before step (5)'s start, rule 3's refusal,
+the "no app" refusal) and pass only when no line of the replacement runs; a copy without step (5)'s
+block, or without its `exit /b 0`, fails them. Rule 1's block and rule 2's start in place hold no
+`pause`, so spike 10b part 2 stays their evidence.
 
 The bash files need no such rule: the apply replaces them by rename (§5.5), and a running `bash` keeps
 reading the old file through its open descriptor.
@@ -6212,7 +6271,12 @@ support window, §9.6; counsel's CRA question stays open, O3).
   `last-result.txt` absent shows no `UPD-FALLBACK` notice (§5.6 "Write results in the start files").
 - Content no writer makes (a first field of about 8,180 characters in `unconfirmed.txt` or
   `launch-count.txt`), or an inherited `RANDOM` holding `)` or `"`, ends release 1's `.cmd` before any
-  start, at every start (§5.6 "Recorded limits of the start files' text").
+  start, at every start (§5.6 "Recorded limits of the start files' text"). In the bash start files a
+  first line of a megabyte or more in those files delays the start by half a minute or more, and a
+  FIFO at a file they write makes them wait for ever (same place).
+- What macOS's `/bin/bash` 3.2 does with a NUL byte in a first line and with a write that fails on a
+  full drive is read, not run, until the macOS leg and P11a's spike 3 (§5.6 "Recorded limits of the
+  start files' text", "Write results in the start files").
 - On macOS and Linux release 1's counter has no in-flight probe, so a start in flight in the rare state
   where release 1's start files sit at the root while `unconfirmed.txt` names the root's version can be
   counted (§5.6, §5.11); on macOS the apply's own start through the `.command` counts once in that
