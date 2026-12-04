@@ -1573,13 +1573,15 @@ if not defined CHECK if exist "%~dp0updates\applying\apply.cmd" (
   if not exist "%~dp0updates\applying\launch-1" (set "N=1") else if not exist "%~dp0updates\applying\launch-2" (set "N=2") else if not exist "%~dp0updates\applying\launch-3" set "N=3"
 )
 if defined N (
-  >"%~dp0updates\applying\launch-%N%" type nul
+  2>nul (>"%~dp0updates\applying\launch-%N%" type nul)
   if exist "%~dp0updates\applying\launch-%N%" (
     (goto) 2>nul & start "" /min /d "%~dp0updates\applying" "%SystemRoot%\System32\cmd.exe" /d /c .\apply.cmd resume
     exit /b 0
   )
 )
 ```
+
+The marker line's error redirection stands first, here and in the bash block (`2>/dev/null : >`): written after the redirection it was meant to hide, it hid nothing, so a marker that could not be made (a read-only drive) printed the shell's own "Access is denied." or "Permission denied" above table B.7's lines (the owner, 2026-12-04, T7.4a/T7.4b STOP-1; rule 1's measurement on spike 10's roots and media is re-run for the new text before the start files are committed; _Was:_ `  >"%~dp0updates\applying\launch-%N%" type nul` and `: > "$DIR/updates/applying/launch-$N" 2>/dev/null`).
 
 The `/check` guard (T7.0 V-6, for the owner: a change to this frozen text): the second line gains
 `if not defined CHECK `, so `/check` never creates a marker or starts a resume; without `/check` the
@@ -1676,7 +1678,7 @@ if [ "$CHECK" = 0 ] && [ -f "$DIR/updates/applying/apply.sh" ]; then
     if [ ! -e "$DIR/updates/applying/launch-$n" ]; then N="$n"; break; fi
   done
 fi
-if [ -n "$N" ] && : > "$DIR/updates/applying/launch-$N" 2>/dev/null && [ -e "$DIR/updates/applying/launch-$N" ]; then
+if [ -n "$N" ] && 2>/dev/null : > "$DIR/updates/applying/launch-$N" && [ -e "$DIR/updates/applying/launch-$N" ]; then
   SH=/bin/sh
   for c in /bin/bash /usr/bin/bash; do if [ -f "$c" ] && [ -x "$c" ]; then SH="$c"; break; fi; done
   trap '' HUP
@@ -1704,11 +1706,13 @@ is read once the resume is started. Both bash files' first `if` carries the same
 `.cmd` (`[ "$CHECK" = 0 ] && `; T7.0 V-6, for the owner; _Was:_ `if [ -f "$DIR/updates/applying/apply.sh" ]; then`).
 
 **The bash texts** (T7.0 V-6; `<os>` is `linux` in `start-hilbertraum.sh` and `darwin` in the `.command`).
-A log function, defined before rule 1 (its line is §5.3's form; `date -u` failing gives an empty `t=`):
+A log function, defined before rule 1 (its frame is the one-write form of the `update.log` script forms: one `date` write, every `%` of the line doubled; with no `date` at all, exit 127, `printf` writes the line with an empty `t=`; T7.4b Q-1, the orchestrator 2026-12-04; _Was:_ the two-write `printf '\nr1-launcher <os> %s t=%s\n' …` form, whose frames interleaved):
 
 ```
 hr_log() {
-  printf '\nr1-launcher <os> %s t=%s\n' "$1" "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || true)" 2>/dev/null >> "$DIR/updates/update.log" || true
+  local hr_l="r1-launcher <os> $1" hr_rc=0
+  date -u "+%n${hr_l//[%]/%%} t=%Y-%m-%dT%H:%M:%SZ" 2>/dev/null >> "$DIR/updates/update.log" || hr_rc=$?
+  if [ "$hr_rc" = 127 ]; then printf '\n%s\n' "$hr_l t=" 2>/dev/null >> "$DIR/updates/update.log" || true; fi
 }
 ```
 
@@ -1761,7 +1765,7 @@ a variable).
 | The apply's own start | Windows and Linux: never counted, the apply starts the artifact. macOS: the apply opens `Start HilbertRaum.command` (which unpacks the zip, §5.5), so when release 1's `.command` is still at the root (a deferred replacement) that start is counted once; pending spike 3, which decides the macOS final step with this in view (T1.12 review R-2, V-3) |
 | Count | `n` = `launch-count.txt`'s count for `UV` (§5.3) + 1, at most 3, rewritten as `<n> <UV>`; a failed write means no count, read with `\|\|` on the writing line (`2>nul (>"%~dp0updates\launch-count.txt" echo %N% %UV%) \|\| set "NOCOUNT=1"`; bash `printf '%s %s\n' "$N" "$UV" 2>/dev/null > "$f"` as an `if` condition), never with `if errorlevel`; log `counter n=<n> version=<UV>`, or, when the write failed, `counter-skip reason=not-written version=<UV>` and no count. **The count is read without arithmetic on file text** (T7.0 V-6): the first non-empty line's first field counts only when its second field equals `UV` byte for byte and the first is all decimal digits; its leading zeros are stripped (cmd `for /f "tokens=* delims=0"`, bash `${1#"${1%%[!0]*}"}`), and the rest compared as text: empty (zero) gives `n` = 1, `1` gives 2, anything else (2, 3, 08, 10, a 30-digit count) gives 3; a count that is not decimal, a line with one field or another version reads as 0. `set /a` and `$(( ))` never see the file's text (cmd reads a leading `0` as octal and a word as a variable name). _Was:_ the write's form `>"%~dp0updates\launch-count.txt" echo %N% %UV% \|\| set "NOCOUNT=1"`, which still prints cmd's error on a read-only drive (§5.3) |
 | Write results in the start files | every frozen start-file line that must know whether a write succeeded reads it with `\|\|` on that same line or with `if exist` afterwards, never with `if errorlevel` or `%errorlevel%` (a failed redirection leaves ERRORLEVEL unchanged; spike 1b). Rule 1 (`if exist` on the marker), rule 2 and the counter fallback's moves (`if exist` on source and target) and the fallback line (`\|\|`) follow it; `update.log` writes ignore failure |
-| At `n` = 3 (i) | any `updates/confirmed/<UV>_*` exists → message `UPD-LAUNCH-CANT-START`, log `counter-stop reason=confirmed version=<UV> code=UPD-LAUNCH-CANT-START`, on to rule 2 (T7.11, CE-F5) |
+| At `n` = 3 (i) | any `updates/confirmed/<UV>_*` exists (a link counts, dangling or not, in all three start files as in the apply scripts: the bash test is `[ -e ] || [ -L ]`; the owner, 2026-12-04, T7.4b S-a) → message `UPD-LAUNCH-CANT-START`, log `counter-stop reason=confirmed version=<UV> code=UPD-LAUNCH-CANT-START`, on to rule 2 (T7.11, CE-F5) |
 | At `n` = 3 (ii) | else, when `updates/previous/` holds exactly one artifact of this system, it does not carry `UV`, and `updates/previous/` holds no entry at the root artifact's own name (`if exist` / `[ -e ]`, which answers by the file system's own case rule; else (iii): a previous version whose name differs from the root's only in letter case would be overwritten by move (2), measured by lens 2 on NTFS and WSL's case-blind mount; T7.0 fix round 1, lens 2 m-1) → **the counter fallback**: (1) append `fallback <UV> <token>` to `last-result.txt` (after an empty line, G0; the token `%RANDOM%%RANDOM%%RANDOM%` / `$RANDOM$RANDOM$RANDOM`; a failure, read with `\|\|` on the appending line, ends here, nothing moved, logged `counter-stop reason=not-written version=<UV>`); (2) move the root artifact into `previous/`, judged by `if exist` on source and target: when it stays at the root or does not arrive, the fallback ends there (no (3), no (4); logged `counter-stop reason=move-failed version=<UV>`; the `fallback` line already appended stays, the app `UV` starts, and the next start counts again; T7.0 V-6); (3) move the other one from `previous/` to the root, judged by `if exist` on source and target: when it did not move, the fallback ends there (logged `counter-stop reason=move-failed version=<UV>`), `unconfirmed.txt` and `launch-count.txt` stay, and rule 2 finishes the move in this start or a later one by `pick=other` (the root then holds no artifact of this system). The file keeps naming `UV` while `UV`'s artifact lies in `previous/`: release 1's app does not call it stale then (§5.7, re-check N-1), so rule 2 keeps picking the other one until a later forward apply prunes `previous/` or rewrites the file; (4) only after (3) was seen done: delete `unconfirmed.txt` and `launch-count.txt`; log `counter-fallback version=<UV>`; prints nothing; on to rule 2 (T7.0 fix round 1, lens 2 M-4 and lens 1 minor 2: _Was:_ (4) after (3) whatever (3) gave, so with (3) failed the next start had no `UV` and `pick=first` could move the failed version back with no counter left; measured by lens 2 on cmd and bash, re-run by T7.0). This is how "never a version newer than the root's" is kept without comparing versions in cmd: the counter restores only away from the version `unconfirmed.txt` names, and only a forward apply writes that file, naming a version it installed over the one it moved into `previous/` |
 | At `n` = 3 (iii) | else → message `UPD-LAUNCH-NOTHING-TO-RESTORE`, log `counter-stop reason=nothing-to-restore version=<UV> code=UPD-LAUNCH-NOTHING-TO-RESTORE`, on to rule 2 |
 | Pause | cmd: `pause` after `UPD-LAUNCH-NOTHING-TO-RESTORE` and after `UPD-LAUNCH-CANT-START`, then the start; the message and its `pause` stand inside step (5)'s block, right before its `start` ("Every path ends in one parsed block", below; the log line is written at the counter); none after the fall-through (the app that starts next offers "Continue the update"); the bash files never wait (Terminal keeps its window) (owner 2026-11-24, Δ-31) |
@@ -1905,7 +1909,7 @@ if [ -n "$RN" ]; then
 fi
 if [ -n "$RN" ] && [ "$N" = 3 ]; then
   HRC=""
-  for f in "$DIR/updates/confirmed/$UV"_*; do if [ -e "$f" ]; then HRC=1; break; fi; done
+  for f in "$DIR/updates/confirmed/$UV"_*; do if [ -e "$f" ] || [ -L "$f" ]; then HRC=1; break; fi; done
   PC=0
   PF=""
   for f in "$DIR"/updates/previous/HilbertRaum-*.AppImage; do
@@ -1978,7 +1982,7 @@ if [ -n "$RN" ]; then
 fi
 if [ -n "$RN" ] && [ "$N" = 3 ]; then
   HRC=""
-  for f in "$DIR/updates/confirmed/$UV"_*; do if [ -e "$f" ]; then HRC=1; break; fi; done
+  for f in "$DIR/updates/confirmed/$UV"_*; do if [ -e "$f" ] || [ -L "$f" ]; then HRC=1; break; fi; done
   PC=0
   PF=""
   for f in "$DIR"/updates/previous/*.app; do
