@@ -1512,8 +1512,9 @@ already done (J4 or later) never moves anything back in (CE-D4).
 unchanged from today: cmd `HILBERTRAUM_DRIVE_ROOT=%~dp0`, with its trailing `\`, and
 `HILBERTRAUM_MANIFESTS_DIR=%~dp0model-manifests`; bash `HILBERTRAUM_DRIVE_ROOT` = the start file's folder
 as `CDPATH='' command cd "$(command dirname "$0")" && command pwd` prints it, with no trailing `/`, and
-`HILBERTRAUM_MANIFESTS_DIR` = that folder + `/model-manifests`; T7.0b O-11). The bash root line is the one
-line of today's text release 1 changes outside its update blocks, to `apply.sh`'s own form: with an exported
+`HILBERTRAUM_MANIFESTS_DIR` = that folder + `/model-manifests`; T7.0b O-11). The bash root line is one of
+the two lines of today's text release 1 changes outside its update blocks (the other is the `.command`'s
+unpack notice, below the fall-through block), to `apply.sh`'s own form: with an exported
 `CDPATH` holding a relative folder, `cd` printed the folder it found, the root held two lines, and the file
 ended in "Could not find the HilbertRaum AppImage" with nothing started; an exported `cd` function did the
 same (T7.4b Fable review m-2; the owner, 2026-12-04; _Was:_ `DIR="$(cd "$(dirname "$0")" && pwd)"`):
@@ -1546,7 +1547,7 @@ the owner, 2026-12-04, T7.0e STOP-R1); **rule 1** (below, with its `/check` guar
 today's `/check` report with **its `Update log :` lines** (below); **step (5)** (below; bash: today's
 `chmod +x "$APP" 2>/dev/null || true` and `exec`, so a `chmod` that fails, as on a read-only mount,
 never stops the `exec` under `set -e` (T7.0e STOP-R2), or the `.command`'s unpack branch and start,
-unchanged). **No label, and no `goto` or `call` that names a label or a
+unchanged but for the unpack notice's form, below the fall-through block). **No label, and no `goto` or `call` that names a label or a
 file,** stand in release 1's `Start HilbertRaum.cmd` (cmd finds a label by reading the file again, and
 a file that an apply replaced by rename is read at the old offset, spike 10b part 2): the file is read
 once, front to back, every branch an `if` (T7.0 V-6). Its only `goto` and `call` name nothing: rule 1's
@@ -1795,7 +1796,12 @@ so the same start failed at every double-click. A file manager hands the start f
 session has; a terminal can be written until it hangs up. The subshell takes the pipe's `SIGPIPE` too,
 which a ` || true` after each `echo` would not (16 of 16 starts with the output closed or full on a
 copy with ` || true`; the dead pipe still ended bash). The `.cmd` never had the fault: a failed `echo`
-does not end a batch file.
+does not end a batch file. The `.command`'s first-run unpack notice, today's one-line
+`echo "  First run for this version: unpacking the app (about 400 MB, one time)..."` before the unpack,
+takes the same form, `( echo "…" ) 2>/dev/null || true` with the line's text unchanged: on a first start
+of a version with no unpack cache yet and an output that cannot be written, it ended the file with no app,
+0 of 12 starts (T7.4b round 5 F-1; the owner, 2026-12-04; a Mac double-click goes through Terminal, which
+can be written, so it met only a start with an output nobody can write).
 
 The `unconfirmed.txt` read (the same rule as the `.cmd`'s: one trailing CR removed, the fields split
 with globbing off, so a `*` or `$(…)` in the file stays text; the character list is spelled out, never
