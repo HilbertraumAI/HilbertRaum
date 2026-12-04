@@ -1528,13 +1528,19 @@ order: the head and today's `CHECK` and the two variables (in both bash files th
 `set -euo pipefail` is `set +o noglob +o noclobber; shopt -u failglob nullglob nocaseglob dotglob
 2>/dev/null || true`, so an exported `failglob`, `noclobber` or `noglob` cannot stop the file or the
 count: measured by lens 2 under WSL and by T7.0 under Git Bash, a dead start file at every start
-without it; T7.0 fix round 1, lens 2 m-2); **rule 1** (below, with its `/check` guard);
+without it; T7.0 fix round 1, lens 2 m-2; and the line after it is `unset POSIXLY_CORRECT; set +o posix`,
+as in `apply.sh`'s body: an inherited `POSIXLY_CORRECT` starts bash in POSIX mode, where a redirection
+error on a special builtin ends the shell, so rule 1's marker line `: >` on a drive where the marker
+cannot be made ended the file with no fall-through, no log line and no app (measured in WSL, bash 5.2;
+the owner, 2026-12-04, T7.0e STOP-R1); **rule 1** (below, with its `/check` guard);
 **the fall-through** (below); **the `unconfirmed.txt` read** (below); today's count of the root's apps
 (`.cmd` `:27-32`, `.sh` `:26-33`, `.command` `:35-50`); **the counter** (below); the same count again
 (the counter may have moved apps); **rule 2** (below); the same count again (`.cmd`; the bash files set
 `APP` themselves); today's "no app" refusal; today's #235 refusal with **rule 3's additions** (below);
 today's `/check` report with **its `Update log :` lines** (below); **step (5)** (below; bash: today's
-`chmod` and `exec`, or the `.command`'s unpack branch and start, unchanged). **No `goto`, no `call` and
+`chmod +x "$APP" 2>/dev/null || true` and `exec`, so a `chmod` that fails, as on a read-only mount,
+never stops the `exec` under `set -e` (T7.0e STOP-R2), or the `.command`'s unpack branch and start,
+unchanged). **No `goto`, no `call` and
 no label** stand in release 1's `Start HilbertRaum.cmd` (cmd finds a label by reading the file again, and
 a file that an apply replaced by rename is read at the old offset, spike 10b part 2): the file is read
 once, front to back, every branch an `if` (T7.0 V-6). Three cmd facts the text rests on (T7.0's probes):
