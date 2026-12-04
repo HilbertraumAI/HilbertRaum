@@ -6170,6 +6170,11 @@ support window, §9.6; counsel's CRA question stays open, O3).
 - Two start files whose in-flight probes both run before the first one's stub process exists (≤ 0.15 s
   under Norton) both count: one extra count at most; no start-file lock is added (§5.6;
   `known-limitations.md`, T7.D).
+- A second Kit on the same computer is not an event release 1's start files see: its running app holds
+  its own exe, never this drive's, so starts that the other Kit's app swallows (its single-instance lock
+  takes them) are counted here, and three of them fall back (§5.6 "When it acts", "In flight, Windows";
+  §10.3 lists the second Kit among the model's gaps; the plan's PA-234; later start files' host-lock test,
+  P14; T7.0e review m-5, the orchestrator 2026-12-04).
 - A start of the old version whose stub process does not exist yet when the apply's probe reads "free"
   (the ≤ 0.15 s from the start request to the process, under Norton), and exists without a handle when
   the apply's first move runs, is not seen by that move (§5.5 "Wait, Windows"; `known-limitations.md`,
