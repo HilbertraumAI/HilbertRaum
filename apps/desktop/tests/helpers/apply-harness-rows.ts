@@ -16,7 +16,7 @@
 
 import { afterAll, afterEach, describe, expect, it } from 'vitest'
 import { hangBudgetMs, testBudgetMs } from './hang-budget'
-import { BOX_VARIABLE, endProcessWatch, Harness, rootRowsFor, rowsFor, type Row, type ScriptTwin, type SuiteName } from './apply-harness'
+import { BOX_VARIABLE, endProcessWatch, Harness, jointRowsFor, rootRowsFor, rowsFor, type Row, type ScriptTwin, type SuiteName } from './apply-harness'
 
 export interface RowFileSpec {
   suite: SuiteName
@@ -180,7 +180,7 @@ export const CMD_NODE_GATE = 'cmd rows run on the Node 24 windows legs only, own
  * (CMD_NODE_GATE). cmd.exe is the same under both Node lines, so no script behaviour goes untested; the shared files'
  * own rows stay on every leg.
  */
-export function nodeGate(spec: RowFileSpec, version: string = process.version, platform: NodeJS.Platform = process.platform): string | null {
+export function nodeGate(spec: Pick<RowFileSpec, 'script'>, version: string = process.version, platform: NodeJS.Platform = process.platform): string | null {
   const major = Number(/^v?(\d+)\./.exec(version)?.[1] ?? 'NaN')
   return spec.script === 'cmd' && platform === 'win32' && !(major >= 24) ? CMD_NODE_GATE : null
 }
@@ -231,6 +231,78 @@ export function registerRows(file: RowFileName, ready: boolean): void {
           expect(r.problems, `${row.title}\n${r.log.join('\n')}\nscratch: ${r.dir}`).toEqual([])
         },
         testBudgetMs(row.box ? BOX_ROW_MS : ROW_MS)
+      )
+    }
+  })
+}
+
+// ---- The joint rows (T7.13; apply-harness.ts "The joint rows") ---------------------------------------------------------
+
+export interface JointFileSpec {
+  script: ScriptTwin
+  /** Part i of n: the script's joint rows whose place in jointRowsFor's order is i - 1 modulo n. */
+  part?: readonly [number, number]
+}
+
+/**
+ * Every joint row file, kept, as ROW_FILES's are, inside plan P7's CI budget of about 60 s a file on the windows leg and
+ * on macOS. Measured on the box (T7.13, DESKTOPDIT, Norton on): the 16 cmd joint rows took 1.6 to 5.5 s each through
+ * the harness's command line, 61 s in all; as three vitest parts the first took 28 s (vitest's duration, each file alone:
+ * its masters are made at its first row), about 60 s on CI as twice that and about 4 s of file start, so four parts of 4
+ * rows: 16.9, 17.6, 13.8 and 17.2 s on the box, at most about 40 s on CI. The bash twins' 17 rows each are one file
+ * (their times: the file's header).
+ */
+export const JOINT_FILES = {
+  'apply-joint.cmd.test.ts': { script: 'cmd', part: [1, 4] },
+  'apply-joint.cmd-2.test.ts': { script: 'cmd', part: [2, 4] },
+  'apply-joint.cmd-3.test.ts': { script: 'cmd', part: [3, 4] },
+  'apply-joint.cmd-4.test.ts': { script: 'cmd', part: [4, 4] },
+  'apply-joint.sh.test.ts': { script: 'sh' }
+} as const satisfies Record<string, JointFileSpec>
+
+export type JointFileName = keyof typeof JOINT_FILES
+
+/** The joint rows of a joint row file (no vitest: the shared file counts them). */
+export function jointRowsOf(spec: JointFileSpec): Row[] {
+  const rows = jointRowsFor(spec.script)
+  if (!spec.part) return rows
+  const [i, n] = spec.part
+  return rows.filter((_, k) => k % n === i - 1)
+}
+
+/**
+ * A joint row file's rows: each runs through the harness as a case's row does, with one difference: the apply runs on
+ * after the start file has ended, so the run's processes are waited for up to the row's whole child budget, not the
+ * harness's short wait (`settleMs`). The cmd files keep the owner's Node 24 gate (CMD_NODE_GATE).
+ */
+export function registerJointRows(file: JointFileName): void {
+  const spec: JointFileSpec = JOINT_FILES[file]
+  const rows = jointRowsOf(spec)
+  const gate = nodeGate(spec)
+  const box = process.env[BOX_VARIABLE] === '1'
+  const childMs = testBudgetMs(ROW_MS) - hangBudgetMs(15_000)
+  let hn: Harness | null = null
+  const cleanup = async (): Promise<void> => {
+    if (hn) await hn.cleanup()
+  }
+  afterEach(cleanup)
+  afterAll(async () => {
+    await cleanup()
+    hn?.dispose()
+    await endProcessWatch()
+  })
+  const title = `${file}: the joint rows of the ${spec.script} twin${spec.script === 'sh' ? 's' : ''} (a start file's rule 1, then the real apply)`
+  describe(`${title}${gate ? ` (skipped: ${gate})` : ''}`, () => {
+    for (const row of rows) {
+      it.skipIf(gate !== null || row.skip !== null || (row.box !== null && !box))(
+        row.title,
+        async (ctx) => {
+          hn ??= new Harness({ childMs, waitMs: hangBudgetMs(15_000) })
+          const r = await hn.run(row, undefined, { settleMs: childMs })
+          if (r.skipped) ctx.skip(r.skipped)
+          expect(r.problems, `${row.title}\n${r.log.join('\n')}\nscratch: ${r.dir}`).toEqual([])
+        },
+        testBudgetMs(ROW_MS)
       )
     }
   })

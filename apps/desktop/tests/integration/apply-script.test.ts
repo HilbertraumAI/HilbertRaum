@@ -36,6 +36,12 @@
 //   (`j6-done-*`, `done-after-*`), `timeout` (`timeout-state-*`), and `applying/` holding only the scripts
 //   (`nothing-only-scripts-*`). On Windows a kill "after moving in" cannot be parked at all (CF-20): the state that kill
 //   leaves is a fixture, and the row resumes it.
+// - The kill-point matrix's second half (T7.13, the joint rows: apply-harness.ts "The joint rows", apply-joint.*.test.ts):
+//   a parked run with a resume golden for the state its park leaves (`j2-journal-as-written-forward`, every twin; the
+//   bash after-move park `j0-linux-member-has-its-bit-when-it-arrives`) is killed at the park, its mid-state asserted
+//   first, and then the twin's real start file delegates to the real apply, which converges to that golden's end; every
+//   other state's second half is its resume golden started through the start file (the joint cross-os and rule1 rows).
+//   The back park and the unknown-and-none park leave a J2 that no resume golden starts from: they have no joint row.
 //
 // THE CI BUDGET (plan P7 "Tests": about 60 s per new script file on the windows leg). Measured by T7.10b with the real
 // scripts (the tree's apply.cmd 749bdff9 swept on the box, DESKTOPDIT, Norton on; apply.sh 4f0e3b85 in WSL, the command
@@ -65,9 +71,10 @@
 // CI's runner. The owner's calls: the cmd row files run on the Node 24 windows legs only and skip under Node 22
 // with a counted reason (Q1, 2026-12-01, `nodeGate` in apply-harness-rows.ts: "cmd rows run on the Node 24 windows legs
 // only, owner 2026-12-01"); cmd.exe is the same under both Node lines, and the shared files' own rows stay on every leg.
-// With the measured times, the Node 24 windows legs run in 4 shards (T7.10b's Q1; T7.13 changes ci.yml and release.yml,
-// Δ-96): about 50 minutes of journal cmd row time (and the start files' 5) over 4 shards of 2 forks each, about 6 to 7
-// minutes of wall clock a shard added to its Test step (221 to 239 s today, ci.yml, #458). The sh files skip on the
+// With the measured times, the Node 24 windows legs run in 4 shards (T7.10b's Q1; the owner's call Δ-96, made in ci.yml and
+// release.yml's test-win by T7.13): about 50 minutes of journal cmd row time (and the start files' 5, the joint rows' 2)
+// over 4 shards of 2 forks each, about 7 to 8 minutes of wall clock a shard added to its Test step (221 to 239 s before,
+// ci.yml, #458). T7.13's joint files (JOINT_FILES): 4 cmd parts of 4 rows, 14 to 18 s each on the box. The sh files skip on the
 // windows leg (but args-other-system, Git Bash). The hostile roots run on CI as a fixed subset in which every root stands once and every scenario at least
 // once (a root with its own `ci` with each of those; a box root never), the full product only under
 // HILBERTRAUM_APPLY_BOX=1 (`apply-script.*.roots*.test.ts`).
@@ -91,11 +98,15 @@ import {
   endProcessWatch,
   Harness,
   host,
+  JOINT_CASES,
+  jointRowsFor,
+  jointUnfit,
   KEYS_BY_PLACE,
   keysOfCase,
   lintCase,
   loadSuite,
   rowsFor,
+  startFileOf,
   stepsOf,
   twinSkip,
   type Case,
@@ -104,7 +115,7 @@ import {
   type Row,
   type RunResult
 } from '../helpers/apply-harness'
-import { CMD_NODE_GATE, nodeGate, ROW_FILES, rowsOf } from '../helpers/apply-harness-rows'
+import { CMD_NODE_GATE, JOINT_FILES, jointRowsOf, nodeGate, ROW_FILES, rowsOf } from '../helpers/apply-harness-rows'
 import { hangBudgetMs, testBudgetMs } from '../helpers/hang-budget'
 
 const SUITE = 'journal-states'
@@ -250,6 +261,57 @@ describe('the journal goldens, as the harness reads them', () => {
     }
     expect(problems).toEqual([])
     expect(n).toBeGreaterThan(50)
+  })
+})
+
+// T7.13: the joint rows (apply-harness.ts "The joint rows"; JOINT_FILES in apply-harness-rows.ts). Each joint case must
+// fit the composition its expected end rests on for every twin it runs, and every joint row lies in one joint file.
+describe('the joint rows (a start file in front of the apply, T7.13), as the harness builds them', () => {
+  it('takes for each joint case only a case the composition fits: a pure resume with a terminal end (a kill row: a parked hand-off and such a resume), a stand-in at the twin’s start-file name, and for cross-os a handoff.txt with a pid', () => {
+    for (const jc of JOINT_CASES) {
+      const c = suite.cases.get(jc.caseId)
+      expect(c, jc.caseId).toBeDefined()
+      for (const twin of (c?.twins ?? []).filter((t): t is 'cmd' | 'sh' | 'command' => t !== 'sh-on-another-system')) expect(jointUnfit(jc, twin), `${jc.caseId} [${twin}]`).toEqual([])
+    }
+    // The start files the rows put in front (start-file-cases/drive.json), as release 1's drive holds them.
+    expect([startFileOf('cmd'), startFileOf('sh'), startFileOf('command')]).toEqual(['Start HilbertRaum.cmd', 'start-hilbertraum.sh', 'Start HilbertRaum.command'])
+  })
+
+  it('names what makes a case unfit: another event, a non-terminal end, no start file to stand in for, no pid to come from elsewhere', () => {
+    const unfit = (caseId: string, kind: 'rule1' | 'cross-os', twin: 'cmd' | 'sh' = 'cmd'): string => jointUnfit({ caseId, kind, state: 'probe' }, twin).join('\n')
+    expect(unfit('j0-app', 'rule1')).toMatch(/its event is \{"start":"handoff"\}/)
+    expect(unfit('j3-resume-wait-runs-out', 'rule1')).toMatch(/its end timeout is not terminal/)
+    expect(unfit('j0-no-start-files', 'rule1')).toMatch(/plants no stand-in at Start HilbertRaum\.cmd/)
+    expect(unfit('nothing-only-scripts-resume', 'cross-os')).toMatch(/no handoff\.txt with a pid line/)
+    expect(jointUnfit({ caseId: 'j2-journal-as-written-forward', kind: 'kill', resume: 'j0-app', state: 'probe' }, 'cmd').join('\n')).toMatch(/the resume case j0-app: its event/)
+  })
+
+  it('gives every joint row exactly one joint file, which registers its own rows and states its part and row count, and lists every joint file on disk', () => {
+    const files = Object.entries(JOINT_FILES)
+    for (const [name, spec] of files) {
+      const text = readFileSync(join(INTEGRATION, name), 'utf8')
+      expect(text, name).toContain(`registerJointRows('${name}')`)
+      const m = /(?:, part (\d+) of (\d+))?: (\d+) rows /.exec(text.split('\n').slice(0, 3).join(' '))
+      expect(m, `${name}: a header "…[, part i of n]: N rows (…"`).not.toBeNull()
+      expect(m?.[1] === undefined ? null : [Number(m[1]), Number(m[2])], name).toEqual('part' in spec ? [spec.part[0], spec.part[1]] : null)
+      expect(Number(m?.[3]), name).toBe(jointRowsOf(spec).length)
+    }
+    for (const script of ['cmd', 'sh'] as const) {
+      const mine = files.filter(([, s]) => s.script === script)
+      const n = mine.map(([, s]) => ('part' in s ? s.part[1] : 1))[0] ?? 1
+      expect(mine.map(([, s]) => ('part' in s ? `${s.part[0]}/${s.part[1]}` : '1/1')).sort(), `${script}: parts 1 to n of n`).toEqual(Array.from({ length: n }, (_, i) => `${i + 1}/${n}`).sort())
+      const titles = mine.flatMap(([, s]) => jointRowsOf(s).map((r) => r.title))
+      expect(new Set(titles).size, script).toBe(titles.length)
+      expect(titles.sort(), script).toEqual(jointRowsFor(script).map((r) => r.title).sort())
+    }
+    // 15 cross-os and rule1 cases and one kill case for cmd; both bash twins add the after-move kill. Repeated on purpose: a
+    // table that loses a case fails here.
+    expect(jointRowsFor('cmd')).toHaveLength(16)
+    expect(jointRowsFor('sh')).toHaveLength(34)
+    const onDisk = readdirSync(INTEGRATION).filter((f) => /^apply-joint\..+\.test\.ts$/.test(f))
+    expect(onDisk.sort()).toEqual(Object.keys(JOINT_FILES).sort())
+    // The cmd joint files keep the owner's Node 24 gate (Q1), the bash one none.
+    for (const [name, spec] of files) expect(nodeGate(spec, 'v22.12.0', 'win32'), name).toBe(spec.script === 'cmd' ? CMD_NODE_GATE : null)
   })
 })
 

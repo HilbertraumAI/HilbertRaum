@@ -2207,3 +2207,41 @@ describe('repo hygiene — no raw bidirectional-control or line-separator charac
     }
   })
 })
+
+// App-update CF-17 (T1.11 pass 3, P3-6; record §5.6 "Rule 1, `Start HilbertRaum.cmd`"): rule 1 hands over with
+// `(goto) 2>nul & start …`, and `(goto)` returns from the current batch context, so a batch file that `call`s the start
+// file while updates\applying\ exists ends right there with it: its later lines never run. The limit is recorded for
+// buyers (known-limitations.md); this row keeps the repo's own scripts, tests and workflows from writing such a caller.
+// It reads every text file under the source, test, script, launcher and workflow roots for a cmd `call` (the command word:
+// at a line's start, or after `&`, `|`, `(` or `@`; any case) whose line goes on to name `Start HilbertRaum.cmd`. A
+// wrapper runs the start file by its name as its last line instead (`"%~dp0Start HilbertRaum.cmd" %*`, which hands over
+// and never returns), and the update harness starts it in a console of its own (tests/helpers/apply-harness.ts).
+describe('repo hygiene — no repo script or test `call`s the Windows start file (app-update CF-17)', () => {
+  const CALLS_START = /(?:^|[\s&|(@])call\s+[^\r\n]*?start hilbertraum\.cmd/gim
+  const callers = (text: string): string[] => [...text.matchAll(CALLS_START)].map((m) => m[0].trim())
+
+  it('no source, test, script, launcher or workflow file calls Start HilbertRaum.cmd', () => {
+    const files = [
+      ...filesUnder(join(DESKTOP_ROOT, 'src'), TEXT_FILE),
+      ...filesUnder(join(DESKTOP_ROOT, 'tests'), TEXT_FILE),
+      ...filesUnder(join(DESKTOP_ROOT, 'scripts'), TEXT_FILE),
+      ...filesUnder(join(REPO_ROOT, 'scripts'), TEXT_FILE),
+      ...filesUnder(join(REPO_ROOT, 'launchers'), TEXT_FILE),
+      ...filesUnder(join(REPO_ROOT, '.github'), TEXT_FILE)
+    ]
+    expect(files.length).toBeGreaterThan(500) // the walk really walked (not a moved root)
+    const found = files.flatMap((p) => callers(readFileSync(p, 'utf8')).map((c) => `${relative(REPO_ROOT, p).split(sep).join('/')}: ${c}`))
+    expect(found).toEqual([])
+  })
+
+  it('the scan finds a call in each written form and passes a start by name, a start command and a label call', () => {
+    // Built from pieces, so this file itself holds no line the scan above would find.
+    const call = ['ca', 'll'].join('')
+    for (const line of [`${call} "%~dp0Start HilbertRaum.cmd" %*`, `  ${call.toUpperCase()} "C:\\Kit\\Start HilbertRaum.cmd"`, `if exist x (${call} "%~dp0start hilbertraum.cmd")`, `@${call} "Start HilbertRaum.cmd"`, `set "A=1" & ${call} "%~dp0Start HilbertRaum.cmd"`]) {
+      expect(callers(line), line).toHaveLength(1)
+    }
+    for (const line of ['"%~dp0Start HilbertRaum.cmd" %*', 'start "" "%~dp0Start HilbertRaum.cmd"', `${call} :log moved`, `// never a \`${call}\` of Start HilbertRaum.cmd (prose)`, `re${call} Start HilbertRaum.cmd`]) {
+      expect(callers(line), line).toEqual([])
+    }
+  })
+})

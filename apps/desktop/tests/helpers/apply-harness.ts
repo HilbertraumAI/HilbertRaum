@@ -24,7 +24,9 @@
 // - a start file: cmd `cmd.exe /d /c ""<start file>" [/check] >"<out>" 2>&1"` in a console of its own, hidden (a
 //   double-click's console, at the OEM code page; never a `call`, CF-17), its output captured by that redirection; bash
 //   the file run by its own first line, `exec "<start file>" [--check] >"<out>" 2>&1` inside a bash that first puts the
-//   harness's stub folder at the head of PATH (Git Bash's bash puts its /usr/bin ahead of an inherited PATH).
+//   harness's stub folder at the head of PATH (Git Bash's bash puts its /usr/bin ahead of an inherited PATH);
+// - a joint row (T7.13, "The joint rows" below): a journal case with the twin's real start file started as above in front
+//   of it, whose rule 1 starts the real apply's resume.
 // Never a pipe from the harness's own console: from a console at code page 65001 a cmd child reads a lone non-ASCII byte
 // as U+FFFD (T7.0b re-check N-2). Every run's code page is in its run log (`RunResult.log`).
 // One exception to "stdin ignored" (T7.0e round 2, M-2; record 5.6 "Every path ends in one parsed block"): a cmd start
@@ -704,6 +706,8 @@ export interface Row {
   skip: string | null
   /** Why only the box runs the row (null: CI runs it); such a row runs only under HILBERTRAUM_APPLY_BOX=1. */
   box: string | null
+  /** A joint row (T7.13): the case started through the twin's real start file, rule 1 handing over to the real apply. */
+  joint?: JointSpec
 }
 
 /** The box variable: rows that need the box (slow waits, a host without bash, the full product of the roots) run under it. */
@@ -1046,6 +1050,155 @@ export function rootRowsFor(suite: SuiteName, script: ScriptTwin, h: Host = host
         rows.push({ suite, caseId: scenario, file: 'roots', twin, root, title: `${scenario} [${twin}] root=${root.id}${box ? ` (box only: ${box})` : ''}${pendingNote(skip)}`, skip, box })
       }
     })
+  }
+  return rows
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The joint rows (T7.13; plan P7 "Tests": a start file's rule 1 delegates to the real apply and the drive converges, the
+// kill-point matrix's second half, the cross-OS resume; Δ-93 rows 6, 9, 16)
+//
+// A joint row runs a journal-states case with the twin's own start file in front of it: the real start file at its root
+// name, the real apply scripts in updates/applying/, the start file started as a double-click starts it (start-file-cases
+// schema.md `run: start`), and rule 1 starting `apply resume` there (record 5.6 "Rule 1"). Its expected end is composed
+// from the goldens and the record, never from a run:
+// - The drive before is the case's, but every entry of the stand-in that the case plants at the twin's start-file root
+//   name is the twin's real start file, byte for byte (executable on sh and command): the start file the state holds is
+//   release 1's own. Every `is` of that stand-in in the expected end then means those bytes, and staged.txt lists their
+//   size. The apply copies, moves and renames start files as bytes it never reads (record 5.5 "Start files"; C12: no
+//   hash), so its end is the case's end.
+// - The start file prints nothing, appends no line and exits 0 when rule 1 hands over (start-file-cases r1-first-resume:
+//   printed [], log [], exit 0); it makes the lowest free launch-<n>, which the apply that takes the lock deletes with
+//   every other marker (record 5.5 "Markers on the lock"), so the case's `log`, `lastResult`, `started` (the CE-1 order
+//   and the two variables included) and `after` are the joint row's. The case's `exit` is the apply's code, which a
+//   detached resume hands no one: not asserted.
+// - `cross-os` (record 5.5, the one state machine both twins resume; 5.11 "The other twin and the other system";
+//   cross-os.json): updates/applying/handoff.txt comes from another computer: its `pid` names a process alive on this
+//   host that has nothing to do with the update (on sh and command one whose `comm` is HilbertRaum, so only `os` and
+//   `boot` keep the wait from it; on cmd a node process: apply.cmd reads no pid, 5.5 "Reading handoff.txt"), `os
+//   {host.os}` becomes `os {other.os}` and `boot {host.boot}` `boot {host.boot+3600}` (another os or boot already there
+//   stays). The wait gate (5.5 "Wait, macOS and Linux": only this system's `os`, a `boot` within 300 s) never waits for
+//   that process, so the end is the case's, as cross-os.json's sameAs rows state; with `budget 30` a wait for it would end
+//   as `timeout` instead. The process must still be alive once the run has ended, else the row proved nothing (a harness
+//   failure).
+// - `kill` (the kill-point matrix, plan P7 "Tests"; record 5.5 "Lock, cmd" and "Lock, bash"): step 1 is the park case as
+//   it is written, its mid-state asserted at the park; the script is then killed there while parked (`taskkill /T /F`;
+//   bash a SIGKILL of its process group), never released first. Step 2 is the start file, as above, on the drive the kill
+//   left, with `resume`'s expected end: the park leaves the state that golden starts from (first-out-move: the journal and
+//   unconfirmed.txt written, nothing moved, J2; bash after the linux in-move: every system at `to`, no step file, J4),
+//   plus the dead run's lock: cmd's apply.lock, whose handle died with the process; bash's apply.lock.d naming a dead pid,
+//   which the next instance takes over as stale (j3-resume-stale-bash-lock is sameAs j3-resume). The token of
+//   unconfirmed.txt is matched by shape, whichever run wrote it.
+// - `rule1`: the case's own drive (a state with no handoff.txt to come from elsewhere).
+
+export type JointKind = 'rule1' | 'cross-os' | 'kill'
+export interface JointSpec {
+  kind: JointKind
+  /** `kill`: the resume case whose expected end step 2 takes. */
+  resume?: string
+}
+export interface JointCase extends JointSpec {
+  caseId: string
+  /** The state of table B.5 (or the record's other named state) the row starts from, for the reader. */
+  state: string
+}
+
+/**
+ * The joint rows' cases. `cross-os`: every named journal state (table B.5's J0 to J6 and J4 saved, a run that found
+ * `done`, a `timeout` left behind) by its resume golden, and cross-os.json's four fixtures (written by the other twin or
+ * handed off elsewhere); `rule1`: applying/ holding only the scripts (5.5 "Nothing to resume"), which has no
+ * handoff.txt; `kill`: the parked cases with a resume golden for the state the park leaves (no resume golden starts
+ * from the J2 that the back park or the unknown-and-none park leaves, so those two are not joint rows).
+ */
+export const JOINT_CASES: readonly JointCase[] = [
+  { caseId: 'j0-resume', kind: 'cross-os', state: 'J0 handed off' },
+  { caseId: 'j1-resume', kind: 'cross-os', state: 'J1 acknowledged' },
+  { caseId: 'j2-resume', kind: 'cross-os', state: 'J2 journal open' },
+  { caseId: 'j3-resume', kind: 'cross-os', state: 'J3 swapping' },
+  { caseId: 'j4-resume', kind: 'cross-os', state: 'J4 swapped' },
+  { caseId: 'j4-saved-resume', kind: 'cross-os', state: 'J4 saved' },
+  { caseId: 'j5-resume', kind: 'cross-os', state: 'J5 start files done' },
+  { caseId: 'j6-resume', kind: 'cross-os', state: 'J6 recorded' },
+  { caseId: 'j6-done-resume', kind: 'cross-os', state: 'done (J6 and done)' },
+  { caseId: 'timeout-state-resume', kind: 'cross-os', state: 'timeout (J1 and its line)' },
+  { caseId: 'cross-os-j3-written-by-cmd', kind: 'cross-os', state: 'J3, written by apply.cmd on Windows' },
+  { caseId: 'cross-os-j3-written-by-bash', kind: 'cross-os', state: 'J3, written by apply.sh on Linux' },
+  { caseId: 'cross-os-j0-handed-off-elsewhere', kind: 'cross-os', state: 'J0, handed off on another system' },
+  { caseId: 'cross-os-j4-saved-written-by-other-twin', kind: 'cross-os', state: 'J4 saved, written by the other twin' },
+  { caseId: 'nothing-only-scripts-resume', kind: 'rule1', state: 'applying/ with only the scripts' },
+  { caseId: 'j2-journal-as-written-forward', kind: 'kill', resume: 'j2-resume', state: 'killed at the first out-move (J2)' },
+  { caseId: 'j0-linux-member-has-its-bit-when-it-arrives', kind: 'kill', resume: 'j4-resume', state: 'killed after the linux in-move (J4)' }
+]
+
+/** Each twin's start file (start-file-cases/drive.json `twins.<twin>.start`), at its root name. */
+export function startFileOf(twin: 'cmd' | 'sh' | 'command'): string {
+  const name = loadSuite('start-file-cases').drive.twins[twin]?.start
+  if (!name) throw new Error(`start-file-cases/drive.json names no start file for ${twin}`)
+  return name
+}
+
+/** A joint row's steps: the start file in front of the case, or for `kill` the park, then the start file (above). */
+export function jointSteps(suite: Suite, c: Case, joint: JointSpec): { event: CaseEvent; expect: Expect }[] {
+  const start: CaseEvent = { run: 'start' }
+  if (joint.kind !== 'kill') return [{ event: start, expect: expectOf(suite, c) }]
+  if (!joint.resume) throw new Error(`${c.id}: a kill row names no resume case`)
+  return [{ event: c.event ?? {}, expect: expectOf(suite, c) }, { event: start, expect: expectOf(suite, caseOf(suite, joint.resume)) }]
+}
+
+/**
+ * What makes a case unfit for a joint row (empty: fit): the composition above holds only for a resume whose event is
+ * `start: rule1` and nothing else (a hold, a fault or an inherited variable of the apply's own start would be dropped),
+ * whose end is terminal, and whose drive plants a stand-in at the twin's start-file root name; a kill row's case parks a
+ * hand-off, and its resume case is such a resume.
+ */
+export function jointUnfit(jc: JointCase, twin: 'cmd' | 'sh' | 'command'): string[] {
+  const s = loadSuite('journal-states')
+  const out: string[] = []
+  const c = s.cases.get(jc.caseId)
+  if (!c) return [`${jc.caseId}: no such case`]
+  const resumeFit = (r: Case, what: string): void => {
+    if (JSON.stringify(r.event) !== JSON.stringify({ start: 'rule1' })) out.push(`${what} ${r.id}: its event is ${JSON.stringify(r.event)}, not exactly {"start":"rule1"}`)
+    if (!/^T-/.test(expectOf(s, r).state ?? '')) out.push(`${what} ${r.id}: its end ${expectOf(s, r).state} is not terminal`)
+    if (!r.twins.includes(twin)) out.push(`${what} ${r.id}: no ${twin} twin`)
+  }
+  if (jc.kind === 'kill') {
+    const ev = c.event ?? {}
+    if (ev.start !== 'handoff' || !ev.park || Object.keys(ev).some((k) => k !== 'start' && k !== 'park')) out.push(`${c.id}: a kill row's case parks a hand-off and nothing else, not ${JSON.stringify(ev)}`)
+    const r = jc.resume ? s.cases.get(jc.resume) : undefined
+    if (!r) out.push(`${c.id}: the resume case ${jc.resume ?? '(none)'} does not exist`)
+    else resumeFit(r, 'the resume case')
+  } else resumeFit(c, 'the case')
+  if (!c.twins.includes(twin)) out.push(`${c.id}: no ${twin} twin`)
+  const name = startFileOf(twin)
+  let planted: Entry | null | undefined
+  for (const b of basesOf(s, beforeOf(s, c).base ?? null)) if (name in b.entries) planted = b.entries[name]
+  const set = beforeOf(s, c).set ?? {}
+  if (name in set) planted = set[name]
+  if (!planted?.stand) out.push(`${c.id}: the drive plants no stand-in at ${name}`)
+  if (jc.kind === 'cross-os') {
+    const h = [...basesOf(s, beforeOf(s, c).base ?? null).map((b) => b.entries['updates/applying/handoff.txt']), set['updates/applying/handoff.txt']].filter((e) => e !== undefined).pop()
+    if (!h?.lines?.some((l) => l.startsWith('pid '))) out.push(`${c.id}: no handoff.txt with a pid line to come from another computer`)
+  }
+  return out
+}
+
+/** The joint rows of a script's twins (cmd: cmd; sh: sh and command), each with its host conditions (both cases' needs). */
+export function jointRowsFor(script: ScriptTwin, h: Host = host()): Row[] {
+  const s = loadSuite('journal-states')
+  const rows: Row[] = []
+  for (const twin of script === 'cmd' ? (['cmd'] as const) : (['sh', 'command'] as const)) {
+    for (const jc of JOINT_CASES) {
+      const c = caseOf(s, jc.caseId)
+      if (!c.twins.includes(twin)) continue
+      const unfit = jointUnfit(jc, twin)
+      if (unfit.length > 0) throw new Error(`joint row ${jc.caseId} [${twin}]: ${unfit.join('; ')}`)
+      const own = conditions(s, c, twin, h)
+      const resume = jc.resume ? conditions(s, caseOf(s, jc.resume), twin, h) : { skip: null, box: null }
+      const skip = own.skip ?? resume.skip
+      const box = [own.box, resume.box].filter((b) => b !== null).join('; ') || null
+      const name = `joint ${jc.kind}: ${jc.caseId}${jc.resume ? ` then ${jc.resume}` : ''} [${twin}]`
+      rows.push({ suite: 'journal-states', caseId: jc.caseId, file: s.fileOf.get(jc.caseId) ?? '', twin, root: null, title: `${name}${box ? ` (box only: ${box})` : ''}${pendingNote(skip)}`, skip, box, joint: { kind: jc.kind, ...(jc.resume ? { resume: jc.resume } : {}) } })
+    }
   }
   return rows
 }
@@ -3086,7 +3239,7 @@ export class Harness {
     try {
       if (row.twin === 'cmd') run.log.push(`code pages: ${await this.codePages()}`)
       await run.build()
-      for (const [i, step] of stepsOf(suite, c).entries()) {
+      for (const [i, step] of run.steps().entries()) {
         // A run skipped before its first step (a guard of the drive's placement, `given: upper-case`) starts nothing.
         if (run.skipped !== null) break
         await run.step(step.event, step.expect, i)
@@ -3371,6 +3524,28 @@ class CaseRun {
   private get journal(): boolean {
     return this.suite.name === 'journal-states'
   }
+
+  /** The run's steps: the case's own, or a joint row's (jointSteps, T7.13). */
+  steps(): { event: CaseEvent; expect: Expect }[] {
+    return this.row.joint ? jointSteps(this.suite, this.c, this.row.joint) : stepsOf(this.suite, this.c)
+  }
+
+  /** A joint row's step that starts the twin's start file in front of the apply (T7.13): `run: start` in a journal case. */
+  private jointStart(ev: CaseEvent): boolean {
+    return this.journal && this.row.joint !== undefined && ev.run === 'start'
+  }
+
+  /** The start file a step starts: a start-file case's script, or a joint row's twin's start file (T7.13). */
+  private get startName(): string {
+    return this.journal ? startFileOf(this.twinKey()) : this.scriptName
+  }
+
+  /** A joint row's stand-in tag at the twin's start-file root name, planted as the real start file (T7.13); else null. */
+  private jointTag: string | null = null
+  /** The real start file's bytes for `jointTag` (the one under test). */
+  private jointBytes: Buffer = Buffer.alloc(0)
+  /** A `cross-os` joint row's live process named by handoff.txt's `pid` (T7.13); null otherwise. */
+  private jointLivePid: number | null = null
   /** The shell of the harness's own helpers: bash, or on a host without one /bin/sh (the no-bash row: T7.10 review M-2). */
   private get bash(): string {
     const b = this.hn.h.bash ?? (this.hn.h.sh ? '/bin/sh' : null)
@@ -3437,6 +3612,14 @@ class CaseRun {
 
   /** Makes stand-in `tag` at `abs`. */
   private makeStand(tag: string, abs: string): void {
+    // A joint row (T7.13): the stand-in at the twin's start-file root name is the real start file, wherever it is planted
+    // (executable on sh and command, as a Kit's drive gives it).
+    if (this.jointTag !== null && tag === this.jointTag) {
+      fs.writeFileSync(abs, this.jointBytes, { mode: 0o755 })
+      if (this.twin !== 'cmd') fs.chmodSync(abs, 0o755)
+      this.stands.set(tag, { bytes: this.jointBytes })
+      return
+    }
     const spec = this.standSpec(tag)
     if (spec.kind === 'app-folder') {
       const bin = this.appFolderBinary(abs)
@@ -3504,6 +3687,7 @@ class CaseRun {
   }
 
   private entrySize(e: Entry): number {
+    if (e.stand !== undefined && this.jointTag !== null && e.stand === this.jointTag) return this.jointBytes.length
     if (e.stand) {
       const spec = this.standSpec(e.stand)
       if (spec.kind === 'app' && this.startable(spec) && this.twin === 'cmd') return fs.statSync(process.execPath).size
@@ -3563,7 +3747,7 @@ class CaseRun {
     // T7.10b round 13 (T7.0e round 3, M-2, m-2): what the start file's own bash answers, measured with the first line of
     // the start file under test (Harness._bashFacts, once per line); a need it does not meet skips the run, counted.
     const factNeeds = (this.c.needs ?? []).filter((n) => n === 'bash-drops-nul' || n === 'bash-keeps-nul' || n === 'bash-func-env')
-    const relative = stepsOf(this.suite, this.c).some((s) => s.event.bash?.byRelativePath === true)
+    const relative = this.steps().some((s) => s.event.bash?.byRelativePath === true)
     if ((factNeeds.length > 0 || relative) && !this.journal && this.twin !== 'cmd') {
       const firstLine = this.scriptBytes(this.scriptName).toString('latin1').split('\n')[0].replace(/\r$/, '')
       const f = this.hn._bashFacts(firstLine)
@@ -3598,7 +3782,7 @@ class CaseRun {
       fs.mkdirSync(join(appdir, 'usr', 'bin'), { recursive: true })
       this.values.appdir = appdir
     }
-    const steps = stepsOf(this.suite, this.c)
+    const steps = this.steps()
     const ev0 = steps[0].event
     // A live process named by the case (bash): {pid} = an app process, {live.pid} = any process of the harness.
     if (ev0.bash?.pid === 'app' && ev0.bash.app && (this.twin === 'sh' || this.twin === 'command')) this.values.pid = String(await this.liveApp(ev0.bash.app))
@@ -3609,6 +3793,26 @@ class CaseRun {
       this.values.liveLstart = this.lstart(live)
     }
     const { final, based } = this.entries()
+    // A joint row (T7.13, "The joint rows" above): the stand-in at the twin's start-file root name is the start file under
+    // test wherever it is planted; a `cross-os` row's handoff.txt comes from another computer, its pid a live process here.
+    if (this.row.joint) {
+      const name = this.startName
+      const at = final.get(name)
+      if (!at?.stand) throw new Error(`a joint row whose drive plants no stand-in at ${name}`)
+      this.jointTag = at.stand
+      this.jointBytes = this.scriptBytes(name)
+      this.note(`joint ${this.row.joint.kind}: the stand-in ${at.stand} is ${name} under test (${this.jointBytes.length} bytes) wherever the drive plants it`)
+      if (this.row.joint.kind === 'cross-os') {
+        const rel = 'updates/applying/handoff.txt'
+        const hf = final.get(rel)
+        if (!hf?.lines) throw new Error(`a cross-os joint row whose ${rel} is no lines entry`)
+        const live = this.twin === 'cmd' ? await this.sleeper() : await this.liveApp({ comm: 'HilbertRaum', lives: 'end' })
+        this.jointLivePid = live
+        const lines = hf.lines.map((l) => (l.startsWith('pid ') ? `pid ${live}` : l === 'os {host.os}' ? 'os {other.os}' : l === 'boot {host.boot}' ? 'boot {host.boot+3600}' : l))
+        final.set(rel, { ...hf, lines })
+        this.note(`cross-os: handoff.txt from another computer: ${lines.join(' | ')} (pid ${live}: a live process ${this.twin === 'cmd' ? 'of node' : 'named HilbertRaum'} that has nothing to do with the update)`)
+      }
+    }
     const before = beforeOf(this.suite, this.c)
     // T7.0d `before.cloud` (cmd): placeholders need a sync root of the harness's own, which runs in the owner's admin
     // session only (`needs: cloud-files` skips the row before this); a run without one would prove nothing.
@@ -3831,7 +4035,7 @@ class CaseRun {
     for (let i = 1; i <= instances; i++) {
       const own = { ...env }
       if (instances > 1) envSet(own, 'HRH_INSTANCE', String(i))
-      all.push(this.journal ? this.spawnApply(ev, own) : this.spawnStart(ev, own))
+      all.push(this.journal && !this.jointStart(ev) ? this.spawnApply(ev, own) : this.spawnStart(ev, own))
     }
     const s = all[0]
     this.scriptPid = s.pid
@@ -3884,14 +4088,29 @@ class CaseRun {
     }
     if (ev.sync && fs.existsSync(join(this.dir, 'sync.nomeet'))) this.skipped ??= `no meeting: the two instances did not both ask for ${ev.sync.path} within 5 s (event.sync)`
     await Promise.all(this.holdNotes)
-    // Everything the event set up ends before the drive is read: holds, access rules, modes, helper processes.
-    await this.hn.cleanup()
-    const records = await this.collectStarts()
+    let records: StartRecord[]
+    if (this.jointStart(ev)) {
+      // A joint row (T7.13): the start file has handed over and ended; the resume it started runs on. The run's processes
+      // (the resume and what it starts) are waited for before anything the event set up ends, so a cross-os row's live
+      // process lives through the whole apply, and must still live now.
+      records = await this.collectStarts()
+      if (this.jointLivePid !== null && !isAlive(this.jointLivePid)) this.problems.push(`harness: the cross-os row's live process ${this.jointLivePid} (handoff.txt's pid) had ended before the run did: the row proves nothing about a live pid`)
+      await this.hn.cleanup()
+    } else {
+      // Everything the event set up ends before the drive is read: holds, access rules, modes, helper processes.
+      await this.hn.cleanup()
+      records = await this.collectStarts()
+    }
     // T7.10b round 13: the apply-recorder lived its time and ended (proof the means took: HRH_APPLIVE reached it).
     if (this.lives !== null && this.livedMarkers().length !== 1) this.problems.push(`applyLives: ${this.livedMarkers().length} end markers of the apply-recorder after the run (exactly 1 expected: it lives ${this.lives} s once it has recorded, then marks its end)`)
     // A cmd park is judged as it was at the moment it matched, before its hold was released (waitParked).
     const after = parked?.after ?? this.snap()
-    await this.judge(x, before, after, parked?.records ?? records, exit, elapsed)
+    if (this.jointStart(ev)) {
+      // A joint row (T7.13): the case's end but its `exit` (the apply's, which no one is handed), then the start file's own
+      // part of rule 1 (start-file-cases r1-first-resume): nothing printed, exit 0.
+      await this.judge({ ...x, exit: undefined }, before, after, records, exit, elapsed)
+      this.judgeJointStart(exit)
+    } else await this.judge(x, before, after, parked?.records ?? records, exit, elapsed)
     this.judgeMeans(parked?.records ?? records)
     this.judgeDecoy(after)
   }
@@ -4131,7 +4350,8 @@ class CaseRun {
   /** The environment the twin's spawn gives the script (record 5.4 "Environment" for the hand-off; unfiltered otherwise). */
   private envFor(ev: CaseEvent): Record<string, string> {
     const env: Record<string, string> = {}
-    const handoff = this.journal && ev.start !== 'rule1'
+    // A joint row's start file inherits a double-click's environment, unfiltered, as a start-file row's does (T7.13).
+    const handoff = this.journal && ev.start !== 'rule1' && !this.jointStart(ev)
     for (const [k, v] of Object.entries(process.env)) {
       if (v === undefined) continue
       const up = k.toUpperCase()
@@ -4481,7 +4701,9 @@ class CaseRun {
   }
 
   private spawnStart(ev: CaseEvent, env: Record<string, string>): Spawned {
-    const sf = join(this.root, this.scriptName)
+    // The start file: the case's script, or a joint row's twin's start file in front of the apply (T7.13).
+    const startName = this.startName
+    const sf = join(this.root, startName)
     const out = this.outFile()
     fs.rmSync(out, { force: true })
     if (this.twin === 'cmd') {
@@ -4489,8 +4711,8 @@ class CaseRun {
       // `cmd.replaceAtPause` (T7.0e round 2): stdin a pipe, so the pause waits for the harness's key; every other row's
       // stdin stays ignored (the header's production stdio).
       const pipe = this.replacesAtPause(ev)
-      this.note(`spawn: cmd.exe /d /c ""<root>\\${this.scriptName}"${arg} >"<out>" 2>&1" (a console of its own, hidden${pipe ? '; stdin a pipe' : ''})`)
-      return this.hn._spawn(cmdExe(), ['/d', '/c', `""${sf}"${arg} >"${out}" 2>&1"`], { cwd: this.cwdDir, stdio: pipe ? ['pipe', 'ignore', 'ignore'] : 'ignore', windowsHide: true, windowsVerbatimArguments: true, env }, this.scriptName)
+      this.note(`spawn: cmd.exe /d /c ""<root>\\${startName}"${arg} >"<out>" 2>&1" (a console of its own, hidden${pipe ? '; stdin a pipe' : ''})`)
+      return this.hn._spawn(cmdExe(), ['/d', '/c', `""${sf}"${arg} >"${out}" 2>&1"`], { cwd: this.cwdDir, stdio: pipe ? ['pipe', 'ignore', 'ignore'] : 'ignore', windowsHide: true, windowsVerbatimArguments: true, env }, startName)
     }
     const args = ev.run === 'check' ? ['--check'] : []
     envSet(env, 'HRH_OUT', out)
@@ -4503,7 +4725,7 @@ class CaseRun {
     const rel = b.byRelativePath === true
     if (rel) {
       envSet(env, 'HRH_CWD', dirname(this.root))
-      envSet(env, 'HRH_REL', `${basename(this.root)}/${this.scriptName}`)
+      envSet(env, 'HRH_REL', `${basename(this.root)}/${startName}`)
     }
     const redir = b.stdout === 'closed' ? '2>"$HRH_OUT" >&-' : b.stdout === 'full' ? '>/dev/full 2>"$HRH_OUT"' : b.stdout === 'dead-pipe' ? '2>"$HRH_OUT"' : '>"$HRH_OUT" 2>&1'
     if (b.stdout === 'dead-pipe') envSet(env, 'HRH_FIFO', join(this.dir, 'dead-pipe'))
@@ -4522,13 +4744,13 @@ class CaseRun {
       if (shell0 !== undefined) envSet(env, 'HRH_SHELL0', shell0)
       envSet(env, 'HRH_PTYCMD', `${shell0 !== undefined ? 'SHELL=$HRH_SHELL0; export SHELL; ' : 'unset SHELL; '}${PTY_PROOF_SH}exec "$HRH_SF" >"$HRH_OUT" 2>&1`)
       envSet(env, 'SHELL', '/bin/sh')
-      this.note(`spawn: script -qec 'exec "<root>/${this.scriptName}" >out 2>&1' /dev/null (the start file the first process of a session on a pty), stub folder first on PATH`)
-      return this.hn._spawn(this.bash, ['-c', 'PATH="$HRH_STUBS:$PATH"; exec "$HRH_SCRIPT" -qec "$HRH_PTYCMD" /dev/null', 'hrh'], { cwd: this.cwdDir, detached: true, stdio: 'ignore', windowsHide: true, env }, this.scriptName)
+      this.note(`spawn: script -qec 'exec "<root>/${startName}" >out 2>&1' /dev/null (the start file the first process of a session on a pty), stub folder first on PATH`)
+      return this.hn._spawn(this.bash, ['-c', 'PATH="$HRH_STUBS:$PATH"; exec "$HRH_SCRIPT" -qec "$HRH_PTYCMD" /dev/null', 'hrh'], { cwd: this.cwdDir, detached: true, stdio: 'ignore', windowsHide: true, env }, startName)
     }
-    const how = `${rel ? `from the root's parent: exec "<root name>/${this.scriptName}"` : `exec "<root>/${this.scriptName}"`}${args.length ? ' --check' : ''} ${b.stdout === undefined ? '>out 2>&1' : `with standard output ${b.stdout === 'closed' ? 'closed' : b.stdout === 'full' ? '/dev/full' : 'a pipe whose reader has ended'}, 2>out`}`
+    const how = `${rel ? `from the root's parent: exec "<root name>/${startName}"` : `exec "<root>/${startName}"`}${args.length ? ' --check' : ''} ${b.stdout === undefined ? '>out 2>&1' : `with standard output ${b.stdout === 'closed' ? 'closed' : b.stdout === 'full' ? '/dev/full' : 'a pipe whose reader has ended'}, 2>out`}`
     this.note(`spawn: ${how}, stub folder first on PATH`)
     const script = `${pre}PATH="$HRH_STUBS:$PATH"; ${rel ? REL_EXEC : 'exec "$HRH_SF"'} "$@" ${redir}`
-    return this.hn._spawn(this.bash, ['-c', script, 'hrh', ...args], { cwd: this.cwdDir, detached: true, stdio: 'ignore', windowsHide: true, env }, this.scriptName)
+    return this.hn._spawn(this.bash, ['-c', script, 'hrh', ...args], { cwd: this.cwdDir, detached: true, stdio: 'ignore', windowsHide: true, env }, startName)
   }
 
   /**
@@ -4553,7 +4775,17 @@ class CaseRun {
       const end = Date.now() + this.hn.opts.waitMs
       while (Date.now() < end && s.code === undefined && !(await probe())) await nap(25)
       if (s.code !== undefined) this.problems.push(`the parked script ended (exit ${s.code}) instead of waiting at the first out-move`)
-      else if (got.snap) {
+      else if (got.snap && this.row.joint?.kind === 'kill') {
+        // A joint kill row (T7.13, the kill-point matrix): killed where it is parked (`taskkill /T /F`), the hold still
+        // standing, then the hold released; the held artifact must still be at the root (the kill came before the move).
+        const snap = got.snap
+        endChild(s)
+        if ((await waitExit(s, this.hn.opts.waitMs)) === 'timeout') this.problems.push('kill: the parked script did not end at its kill')
+        await this.parkHolder?.release()
+        const moved = this.parkNames.filter((n) => !snap.after.nodes.has(`updates/previous/${n}`) && fs.existsSync(this.abs(`updates/previous/${n}`)))
+        if (moved.length > 0) this.problems.push(`kill: ${moved.join(', ')} reached updates/previous/ after the park matched: the script was not held there when it was killed`)
+        this.note(`kill: taskkill /T /F at the park; hold released on ${this.parkNames.join(', ') || 'nothing'} after the kill`)
+      } else if (got.snap) {
         const snap = got.snap
         const fresh = this.parkNames.filter((n) => !snap.after.nodes.has(`updates/previous/${n}`))
         await this.parkHolder?.release()
@@ -5317,10 +5549,12 @@ class CaseRun {
   private computeBashRoot(ev: CaseEvent, env: Record<string, string>): void {
     if (this.twin === 'cmd') return
     if (this.journal) {
-      // In the script's own working folder and environment (so its PWD, below a link), as the script will name it.
+      // In the script's own working folder and environment (so its PWD, below a link), as the script will name it. A
+      // joint row's resume inherits the PWD rule 1's `cd "$DIR/updates/applying"` gives it, `$DIR` the start file's own
+      // folder as named from its full path (T7.13).
       const cwd = this.startCwd(ev)
       if (!fs.existsSync(cwd)) return
-      const r = spawnSync(this.bash, ['-c', 'cd "$(dirname "$1")/../.." && pwd', 'hrh', './apply.sh'], { cwd, env, encoding: 'utf8', stdio: NO_STDIN, windowsHide: true })
+      const r = spawnSync(this.bash, ['-c', 'cd "$(dirname "$1")/../.." && pwd', 'hrh', './apply.sh'], { cwd, env: this.jointStart(ev) ? { ...env, PWD: cwd } : env, encoding: 'utf8', stdio: NO_STDIN, windowsHide: true })
       this.bashRoot = (r.stdout ?? '').replace(/\n$/, '')
     } else {
       // T7.10b round 13 (T7.0e round 3, m-2): the record's root line (5.6 "The order", at 9925cc94: `CDPATH=''
@@ -5601,6 +5835,16 @@ class CaseRun {
     else if (!this.journal) await this.judgePrinted(x, before, pickedRel)
   }
 
+  /**
+   * A joint row's start file (T7.13): rule 1 handed over, so it printed nothing and exited 0 (start-file-cases
+   * r1-first-resume: printed [], exit 0; record 5.6 "Rule 1": the block ends in `exit /b 0` / `exit 0`).
+   */
+  private judgeJointStart(exit: number | null | 'timeout' | 'running'): void {
+    if (exit !== 0) this.problems.push(`joint: the start file exited ${String(exit)}, expected 0 (rule 1 hands over and exits 0)`)
+    const got = fs.existsSync(this.outFile()) ? fs.readFileSync(this.outFile()) : Buffer.alloc(0)
+    if (got.length > 0) this.problems.push(`joint: the start file printed ${show(got)}, expected nothing (rule 1 prints nothing when it hands over)`)
+  }
+
   private judgeStderrEmpty(): void {
     const got = fs.existsSync(this.outFile()) ? fs.readFileSync(this.outFile()) : Buffer.alloc(0)
     if (got.length > 0) this.problems.push(`printed: bash.stdout ${this.stdoutKind}: standard error must hold nothing, it holds ${show(got)}`)
@@ -5754,6 +5998,51 @@ async function main(argv: string[]): Promise<number> {
     await endProcessWatch()
     console.log(`rows with a harness error: ${harnessErrors}`)
     return harnessErrors === 0 ? 0 : 1
+  }
+  if (verb === 'joint' && (suiteArg === 'cmd' || suiteArg === 'sh')) {
+    // T7.13: the joint rows of a script twin (cmd; sh for both bash twins) this host can run, each with its time, against
+    // the scripts given (--script <name>=<path>: an apply script or a start file; the repo's otherwise). Options: --twin
+    // <twin>, --ids <id,id> (only those cases), --any-system (as sweep's), --problems.
+    const scripts: Record<string, string> = {}
+    const all = [a3, a4, ...rest].filter((x): x is string => x !== undefined)
+    let onlyTwin: string | null = null
+    let ids: Set<string> | null = null
+    let anySystem = false
+    let full = false
+    let withLog = false
+    for (let i = 0; i < all.length; i++) {
+      if (all[i] === '--script') {
+        const [n, ...p] = (all[++i] ?? '').split('=')
+        scripts[n] = resolve(p.join('='))
+      } else if (all[i] === '--twin') onlyTwin = all[++i] ?? null
+      else if (all[i] === '--ids') ids = new Set((all[++i] ?? '').split(',').filter(Boolean))
+      else if (all[i] === '--any-system') anySystem = true
+      else if (all[i] === '--problems') full = true
+      else if (all[i] === '--log') withLog = true
+    }
+    const asHost: Host = anySystem && onlyTwin && onlyTwin in TWIN_OS ? { ...host(), os: TWIN_OS[onlyTwin as 'cmd' | 'sh' | 'command'] } : host()
+    const rows = jointRowsFor(suiteArg, asHost).filter((r) => (onlyTwin === null || r.twin === onlyTwin) && (ids === null || ids.has(r.caseId)))
+    const hn = new Harness({ childMs: 60_000, waitMs: 15_000, scripts, ...(withLog ? { log: (l: string) => console.log(`  ${l}`) } : {}) })
+    let failed = 0
+    const t0 = Date.now()
+    for (const row of rows) {
+      if (row.skip) {
+        console.log(`skip ${row.title} -- ${row.skip}`)
+        continue
+      }
+      const r = await hn.run(row, undefined, { settleMs: 45_000 })
+      const v = verdictOf(r).word
+      if (v !== 'pass') failed++
+      console.log(`${v} ${row.title} ${r.ms} ms${r.skipped ? ` (${r.skipped})` : r.problems.length > 0 ? ` (${r.problems.length} problems: ${r.problems.map((p) => p.split(':')[0]).join(', ')})` : ''}`)
+      if (full && v !== 'pass') for (const p of r.problems) console.log(`    | ${p.split('\n').join('\n    | ')}`)
+      // A passing row's scratch goes; a failing one's stays for a look (removed by the next harness once this one ends).
+      const why = v === 'pass' ? await removeDrive(r.dir, 15_000) : `kept (${v})`
+      if (why !== null) console.log(`  scratch left at ${r.dir}: ${why}`)
+    }
+    hn.dispose()
+    await endProcessWatch()
+    console.log(`joint rows: ${rows.length}, not passed: ${failed}, ${Date.now() - t0} ms`)
+    return failed === 0 ? 0 : 1
   }
   if (verb !== 'run' || (suiteArg !== 'journal-states' && suiteArg !== 'start-file-cases') || !a3 || !a4) {
     console.error('usage: apply-harness.ts run <journal-states|start-file-cases> <case id> <twin> [--script <name>=<path>]... [--root <root id>]')

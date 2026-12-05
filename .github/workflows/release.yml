@@ -48,14 +48,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The windows test job, sharded exactly the way ci.yml shards its windows legs (#458
-  # residual): same `--shard=1/2` / `2/2` matrix, same shard-aware anti-false-green
-  # guard (tests/full-suite-guard.ts — unchanged, it keys off the shard flag, not the
-  # workflow file), same forks cap (vitest.config.ts's `capWindowsCiForks` keys off
-  # `CI` + `win32`, both true here same as on ci.yml's windows legs — nothing to set
-  # here). This IS the "cheap belt-and-braces on the exact tagged commit" ci.yml's
-  # windows legs already gave master; running it unsharded, in one job, was the leg
-  # that hit the `onTaskUpdate` starvation flake on a release run (#458).
+  # The windows test job, sharded exactly the way ci.yml shards its Node 24 windows legs
+  # (#458 residual; app-update Δ-96): same `--shard=1/4` … `4/4` matrix, same shard-aware
+  # anti-false-green guard (tests/full-suite-guard.ts — unchanged, it keys off the shard
+  # flag, not the workflow file), same forks cap (vitest.config.ts's `capWindowsCiForks`
+  # keys off `CI` + `win32`, both true here same as on ci.yml's windows legs — nothing to
+  # set here). Four shards, not two, for the same measured reason as ci.yml's Node 24 legs:
+  # the update scripts' cmd rows run on Node 24 only (this job's Node) and add about 60 min
+  # of test time on CI (see ci.yml's matrix comment). This IS the "cheap belt-and-braces on
+  # the exact tagged commit" ci.yml's windows legs already gave master; running it
+  # unsharded, in one job, was the leg that hit the `onTaskUpdate` starvation flake on a
+  # release run (#458).
   test-win:
     name: build-win test (${{ matrix.label }})
     runs-on: windows-2025
@@ -64,8 +67,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { label: '1 of 2', shard: '--shard=1/2' }
-          - { label: '2 of 2', shard: '--shard=2/2' }
+          - { label: '1 of 4', shard: '--shard=1/4' }
+          - { label: '2 of 4', shard: '--shard=2/4' }
+          - { label: '3 of 4', shard: '--shard=3/4' }
+          - { label: '4 of 4', shard: '--shard=4/4' }
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -459,8 +464,8 @@ jobs:
   # skip-worktree entries, which make-payload refuses), with a clean tree (make-payload takes `issued` from the
   # build-date step's reading, which refuses tracked changes; the print shows them). `npm ci` brings the yaml package the
   # engine pins are read with. The three apps come from the legs' artifacts into one folder, under their canonical names.
-  # `--apply` is the fixture apply scripts (apps/desktop/tests/fixtures/release-tooling/apply/, T5.4's stand-ins) until
-  # P7's launchers/apply/ replaces them; `--inputs` is the release's committed inputs file (the owner's decisions; the
+  # `--apply` is the apply scripts every update file carries, launchers/apply/ (P7; T7.13 retired T5.4's fixture
+  # stand-ins); `--inputs` is the release's committed inputs file (the owner's decisions; the
   # signer's rebuild passes the same path at the tag).
   payload:
     needs: [build-win, build-mac, build-linux]
@@ -486,7 +491,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/payload"
-          node scripts/release/make-payload.mjs --checkout . --artifacts "$RUNNER_TEMP/apps" --apply apps/desktop/tests/fixtures/release-tooling/apply --inputs scripts/release/payload-inputs.json --out "$RUNNER_TEMP/payload/hilbertraum-release-payload.json"
+          node scripts/release/make-payload.mjs --checkout . --artifacts "$RUNNER_TEMP/apps" --apply launchers/apply --inputs scripts/release/payload-inputs.json --out "$RUNNER_TEMP/payload/hilbertraum-release-payload.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with: { name: hilbertraum-release-payload, path: '${{ runner.temp }}/payload/hilbertraum-release-payload.json', if-no-files-found: error }
 

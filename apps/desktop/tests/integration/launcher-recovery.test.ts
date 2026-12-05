@@ -28,7 +28,8 @@
 // pause) is about one second too; the start that never waits (`applyLives`, T7.0e round 3) about 3 s, its resume living
 // 2 s. The owner's call (Q1, 2026-12-01): the cmd row files run on the Node 24 windows legs only and skip
 // under Node 22 with a counted reason (`nodeGate` in apply-harness-rows.ts); the owner then decided (T7.10b's Q1, with
-// the measured times) that the Node 24 legs run in 4 windows shards (T7.13 changes ci.yml and release.yml, Δ-96). The
+// the measured times) that the Node 24 legs run in 4 windows shards (Δ-96; made in ci.yml and release.yml by T7.13, whose
+// joint rows, a start file's rule 1 in front of the real apply, are apply-joint.*.test.ts, beside apply-script's). The
 // harness's own start-file rows are three shared files since T7.10b round 9 (Q-3: this file was 64 s on the box with
 // all of them): this file (the goldens' coverage, the stand-in proofs, a volume without hard links, the need
 // file-symlink; 23 s), launcher-recovery.steps.test.ts (T7.0e's three-start rows: S5's slow app, S4's other Kit; 25 s)

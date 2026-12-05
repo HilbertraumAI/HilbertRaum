@@ -929,7 +929,7 @@ describe("release.yml's release side: pinned labels, the payload job, the Linux 
         .map((s) => ({ job, name: s.with?.name, file: String(s.with?.path ?? '').split('/').pop() ?? '' }))
     )
   const without = (uses: string | undefined): string | undefined => uses?.replace(/@.*$/, '')
-  const PAYLOAD_LINE = `node scripts/release/make-payload.mjs --checkout . --artifacts "$RUNNER_TEMP/apps" --apply apps/desktop/tests/fixtures/release-tooling/apply --inputs scripts/release/payload-inputs.json --out "$RUNNER_TEMP/payload/${PAYLOAD_FILE}"`
+  const PAYLOAD_LINE = `node scripts/release/make-payload.mjs --checkout . --artifacts "$RUNNER_TEMP/apps" --apply launchers/apply --inputs scripts/release/payload-inputs.json --out "$RUNNER_TEMP/payload/${PAYLOAD_FILE}"`
 
   it('every job runs on a pinned runner label: windows-2025, macos-15 (as ci.yml), ubuntu-24.04 (W-60)', () => {
     expect(Object.fromEntries(Object.entries(jobs).map(([name, job]) => [name, job['runs-on']]))).toEqual({
@@ -978,9 +978,9 @@ describe("release.yml's release side: pinned labels, the payload job, the Linux 
       expect(found.map((u) => u.job), artifact).toEqual([leg])
       expect(globToRegExp(found[0]!.file).test(KIT_PLATFORM_SPECS[platform].artifact('9.9.9')), `${found[0]!.file} names the ${platform} app`).toBe(true)
     }
-    // What the command line names from the checkout is there: the tool, the inputs file, the apply scripts (the fixture
-    // stand-ins of T5.4 until P7's launchers/apply/).
-    for (const rel of ['scripts/release/make-payload.mjs', 'scripts/release/payload-inputs.json', 'apps/desktop/tests/fixtures/release-tooling/apply/apply.cmd', 'apps/desktop/tests/fixtures/release-tooling/apply/apply.sh']) {
+    // What the command line names from the checkout is there: the tool, the inputs file, the apply scripts every update
+    // file carries (P7's launchers/apply/; T7.13 retired T5.4's fixture stand-ins).
+    for (const rel of ['scripts/release/make-payload.mjs', 'scripts/release/payload-inputs.json', 'launchers/apply/apply.cmd', 'launchers/apply/apply.sh']) {
       expect(existsSync(join(REPO_ROOT, ...rel.split('/'))), rel).toBe(true)
     }
   })

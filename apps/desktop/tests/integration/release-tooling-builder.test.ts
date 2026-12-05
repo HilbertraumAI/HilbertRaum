@@ -9,7 +9,7 @@ import type { PayloadInput } from '../../src/main/services/updates/payload'
 import { makeUstarFile, ustarMember } from '../helpers/archives'
 import { tempRoot } from '../helpers/db-fixtures'
 import { hangBudgetMs, testBudgetMs } from '../helpers/hang-budget'
-import { DESKTOP_ROOT } from '../helpers/repo-files'
+import { DESKTOP_ROOT, REPO_ROOT } from '../helpers/repo-files'
 import { RELEASE_PAYLOAD_TYPE } from '../helpers/update-bundles'
 import { keySet, semver } from '../helpers/update-inputs'
 import {
@@ -65,13 +65,21 @@ interface BuildHrupdateModule {
 interface NameTableModule {
   nameTableOf(text: string, script: string): { readonly table?: Map<string, string>; readonly fault?: string }
 }
+interface MakePayloadNames {
+  readonly APP_MEMBER_NAMES: Readonly<Record<System, (version: string) => string>>
+  readonly START_MEMBERS: readonly { readonly root: string; readonly name: string; readonly group: System | null }[]
+}
 const buildTool = await load<BuildHrupdateModule>('build-hrupdate.mjs')
 const nameTables = await load<NameTableModule>('check-draft.mjs')
+const payloadNames = await load<MakePayloadNames>('make-payload.mjs')
 const BUILD_HRUPDATE = join(RELEASE, 'build-hrupdate.mjs')
 const P6_GOLDENS = join(DESKTOP_ROOT, 'tests', 'fixtures', 'updates')
 const P6_GOLDEN_NAMES = ['golden.hrupdate', 'golden-win32-only.hrupdate'] as const
-/** T5.4's fixture apply scripts (until P7's launchers/apply/). */
-const FIXTURE_APPLY = join(DESKTOP_ROOT, 'tests', 'fixtures', 'release-tooling', 'apply')
+/**
+ * The apply scripts every update file carries, launchers/apply/ (P7: T7.2's apply.cmd, T7.3's apply.sh). T7.13 retired
+ * T5.4's fixture stand-ins (tests/fixtures/release-tooling/apply/) and points the release tooling's `--apply` here.
+ */
+const LAUNCHERS_APPLY = join(REPO_ROOT, 'launchers', 'apply')
 /** GitHub's per-asset limit, 2 GiB in bytes (record §9.4; G-27 (a)). */
 const LIMIT_2_GIB = 2_147_483_648
 const UPDATE_NODE_FS: bundle.BundleFileSystem = { open: (path, flags) => fsp.open(path, flags), rename: fsp.rename, unlink: fsp.unlink }
@@ -361,8 +369,8 @@ describeTools('build-hrupdate: the members are the payload’s files[], each fro
       /^build-hrupdate: the app .+HilbertRaum-1\.2\.0-portable\.exe is not the payload's HilbertRaum-1\.2\.0-portable\.exe \(its sha256 differs\); nothing written$/
     ],
     [
-      'an apply script of the apply folder that is not its entry’s (the fixture scripts, which the golden payload does not list)',
-      (s) => buildArgv(s, { apply: FIXTURE_APPLY }),
+      'an apply script of the apply folder that is not its entry’s (launchers/apply/’s scripts, which the golden payload does not list)',
+      (s) => buildArgv(s, { apply: LAUNCHERS_APPLY }),
       /^build-hrupdate: the apply script .+apply\.cmd is \d+ bytes, but the payload's apply\.cmd is 66; nothing written$/
     ],
     [
@@ -684,32 +692,77 @@ describeTools('build-hrupdate --key-proof packs the key proof sign-release write
   })
 })
 
-describeTools('the fixture apply scripts (tests/fixtures/release-tooling/apply/; P7’s launchers/apply/ replaces them; T5.4 ruling 6; record §5.5)', () => {
-  const fixture = (name: string): Buffer => readFileSync(join(FIXTURE_APPLY, name))
+// T7.13 (plan Δ-93 rows 6, 9): T5.4's fixture stand-ins are retired and these rows read the scripts every update file
+// carries, launchers/apply/. The stand-ins' own row ("each saying in its first comment that it is a fixture P7 replaces")
+// lost that assertion with them; the two "does nothing" rows hold record §5.5 "Arguments" on the real scripts.
+describeTools('the apply scripts (launchers/apply/, P7; record §5.5)', () => {
+  const script = (name: string): Buffer => readFileSync(join(LAUNCHERS_APPLY, name))
 
   it('carry the name table of the payload’s whole install_as map in the form check-draft reads (record §5.5 "Name tables")', () => {
-    for (const script of ['apply.cmd', 'apply.sh']) {
-      const read = nameTables.nameTableOf(fixture(script).toString('latin1'), script)
-      expect(read.fault, script).toBeUndefined()
-      expect(read.table, script).toEqual(new Map(INSTALL_AS))
+    for (const name of ['apply.cmd', 'apply.sh']) {
+      const read = nameTables.nameTableOf(script(name).toString('latin1'), name)
+      expect(read.fault, name).toBeUndefined()
+      expect(read.table, name).toEqual(new Map(INSTALL_AS))
     }
   })
 
-  it('are ASCII only, apply.cmd in CR LF and apply.sh in LF, each saying in its first comment that it is a fixture P7 replaces', () => {
-    const cmd = fixture('apply.cmd').toString('latin1')
-    const sh = fixture('apply.sh').toString('latin1')
+  it('are ASCII only, apply.cmd in CR LF and apply.sh in LF', () => {
+    const cmd = script('apply.cmd').toString('latin1')
+    const sh = script('apply.sh').toString('latin1')
     for (const [name, text] of [['apply.cmd', cmd], ['apply.sh', sh]]) expect(/^[\x20-\x7e\r\n]*$/.test(text), name).toBe(true)
     expect(cmd.endsWith('\r\n')).toBe(true)
     expect(cmd.replace(/\r\n/g, '')).not.toMatch(/[\r\n]/)
     expect(sh.endsWith('\n')).toBe(true)
     expect(sh).not.toContain('\r')
-    expect(cmd.split('\r\n').find((l) => /^(?:rem|REM|::)(?: |$)/.test(l))).toMatch(/fixture.*P7 replaces/)
-    expect(sh.split('\n').find((l) => l.startsWith('# '))).toMatch(/fixture.*P7 replaces/)
   })
 
-  it.skipIf(process.platform !== 'win32')('apply.cmd does nothing and exits 0 under cmd.exe (Windows)', () => {
+  // Record §5.5 "Name tables", "The row" (T7.13): no tool writes into the scripts, so their name constants are committed
+  // text that this row holds equal to the release tooling's data (make-payload.mjs's APP_MEMBER_NAMES and START_MEMBERS).
+  // A rename there (or in drive-release.ts's START_FILE_NAMES, which make-payload checks against) turns it red until the
+  // scripts follow.
+  it('hold the twelve name constants at column 0, once each and in the record’s order, equal in both scripts and to make-payload’s names (record §5.5 "Name tables")', () => {
+    const NAMES = ['HRA_APP_PRE', 'HRA_APP_SUF_win32', 'HRA_APP_SUF_darwin', 'HRA_APP_SUF_linux', 'HRA_START_win32', 'HRA_ROOT_win32', 'HRA_START_darwin', 'HRA_ROOT_darwin', 'HRA_START_linux', 'HRA_ROOT_linux', 'HRA_DOC', 'HRA_DOC_ROOT']
+    const forms = {
+      // `set "<NAME>=<value>"` at column 0; any other assignment of the family (indented, `set /a`, unquoted) is a stray.
+      'apply.cmd': { line: /^set "(HRA_(?:APP_|START_|ROOT_|DOC)[A-Za-z0-9_]*)=([^"]*)"$/, any: /\bset\s+(?:\/a\s+)?"?HRA_(?:APP_|START_|ROOT_|DOC)/i },
+      // `<NAME>='<value>'` at column 0; any other `NAME=` or `NAME+=` of the family is a stray.
+      'apply.sh': { line: /^(HRA_(?:APP_|START_|ROOT_|DOC)[A-Za-z0-9_]*)='([^']*)'$/, any: /(?:^|[\s;&|(])HRA_(?:APP_|START_|ROOT_|DOC)[A-Za-z0-9_]*\+?=/ }
+    } as const
+    const values = new Map<string, Map<string, string>>()
+    for (const [name, form] of Object.entries(forms)) {
+      const found: [string, string][] = []
+      const strays: string[] = []
+      script(name)
+        .toString('latin1')
+        .split(/\r?\n/)
+        .forEach((line, i) => {
+          const m = form.line.exec(line)
+          if (m) found.push([m[1]!, m[2]!])
+          else if (form.any.test(line)) strays.push(`${i + 1}: ${line}`)
+        })
+      expect(found.map(([n]) => n), `${name}: the twelve names, once each, in this order`).toEqual(NAMES)
+      expect(strays, `${name}: no other line assigns a name of the family`).toEqual([])
+      values.set(name, new Map(found))
+    }
+    const cmd = values.get('apply.cmd')!
+    expect(Object.fromEntries(values.get('apply.sh')!), 'the two scripts give each name the same value').toEqual(Object.fromEntries(cmd))
+    const v = (n: string): string => cmd.get(n) ?? ''
+    for (const version of ['1.2.0', '10.0.0-rc.1+build.7']) {
+      for (const system of SYSTEMS) expect(`${v('HRA_APP_PRE')}${version}${v(`HRA_APP_SUF_${system}`)}`, `${system} ${version}`).toBe(payloadNames.APP_MEMBER_NAMES[system](version))
+    }
+    for (const m of payloadNames.START_MEMBERS) {
+      expect([v(m.group === null ? 'HRA_DOC' : `HRA_START_${m.group}`), v(m.group === null ? 'HRA_DOC_ROOT' : `HRA_ROOT_${m.group}`)], m.root).toEqual([m.name, m.root])
+    }
+    const renamed = new Map(payloadNames.START_MEMBERS.filter((m) => m.name !== m.root).map((m) => [m.name, m.root]))
+    expect(renamed.size).toBe(3)
+    for (const name of ['apply.cmd', 'apply.sh']) expect(nameTables.nameTableOf(script(name).toString('latin1'), name).table, name).toEqual(renamed)
+  })
+
+  // Record §5.5 "Arguments": started from a folder that is not <root>\updates\applying (with <root>\config\drive.json
+  // there), as a double-click on a staged copy starts it, the script exits 0 having written nothing.
+  it.skipIf(process.platform !== 'win32')('apply.cmd outside <root>\\updates\\applying does nothing and exits 0 under cmd.exe (Windows; record §5.5 "Arguments")', () => {
     const dir = tempRoot('release-tooling-apply-cmd')
-    copyFileSync(join(FIXTURE_APPLY, 'apply.cmd'), join(dir, 'apply.cmd'))
+    copyFileSync(join(LAUNCHERS_APPLY, 'apply.cmd'), join(dir, 'apply.cmd'))
     // `.\` names the folder: cmd does not look in its current folder when NoDefaultCurrentDirectoryInExePath is set.
     const r = spawnSync(process.env.ComSpec ?? 'cmd.exe', ['/d', '/c', '.\\apply.cmd', '1234'], { cwd: dir, encoding: 'utf8', windowsHide: true, timeout: hangBudgetMs(20_000) })
     expect(r.status, `${r.stdout}${r.stderr}`).toBe(0)
@@ -717,9 +770,9 @@ describeTools('the fixture apply scripts (tests/fixtures/release-tooling/apply/;
     expect(readdirSync(dir)).toEqual(['apply.cmd'])
   })
 
-  it.skipIf(process.platform === 'win32')('apply.sh does nothing and exits 0 under sh (macOS, Linux)', () => {
+  it.skipIf(process.platform === 'win32')('apply.sh outside <root>/updates/applying does nothing and exits 0 under sh (macOS, Linux; record §5.5 "Arguments")', () => {
     const dir = tempRoot('release-tooling-apply-sh')
-    copyFileSync(join(FIXTURE_APPLY, 'apply.sh'), join(dir, 'apply.sh'))
+    copyFileSync(join(LAUNCHERS_APPLY, 'apply.sh'), join(dir, 'apply.sh'))
     const r = spawnSync('sh', ['apply.sh', '1234'], { cwd: dir, encoding: 'utf8', timeout: hangBudgetMs(20_000) })
     expect(r.status, `${r.stdout}${r.stderr}`).toBe(0)
     expect(`${r.stdout}${r.stderr}`).toBe('')
@@ -730,14 +783,14 @@ describeTools('the fixture apply scripts (tests/fixtures/release-tooling/apply/;
     'a dry run’s chain over them: make-payload, a test key’s signature, build-hrupdate; each file’s staged apply script names the payload’s whole install_as map, as check-draft compares them (T5.8; record §5.5 "Name tables")',
     async () => {
       const ps = scenario('build-dry-chain')
-      const made = runTool({ ...ps, apply: FIXTURE_APPLY })
+      const made = runTool({ ...ps, apply: LAUNCHERS_APPLY })
       expect(made.status, made.stderr).toBe(0)
       const payloadBytes = readFileSync(ps.out)
       const payload = JSON.parse(payloadBytes.toString('utf8')) as { files: Array<{ name: string; install_as?: string }> }
       const wanted = new Map(payload.files.flatMap((f) => (f.install_as === undefined ? [] : [[f.name, f.install_as] as const])))
       expect(wanted).toEqual(new Map(INSTALL_AS))
       const s = buildScenario('dry-chain', { payload: payloadBytes })
-      const run = runBuilder(buildArgv(s, { apply: FIXTURE_APPLY }))
+      const run = runBuilder(buildArgv(s, { apply: LAUNCHERS_APPLY }))
       expect(run.status, run.raw).toBe(0)
       const inputs = duties.payloadInputsFor(payload, '1.0.0')
       for (const [name, f] of Object.entries(UPDATE_FILES_1_2_0)) {

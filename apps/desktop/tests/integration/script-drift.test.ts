@@ -1006,7 +1006,9 @@ const SHELL_SCRIPTS = [
     .filter((f) => f.endsWith('.sh'))
     .map((f) => `scripts/${f}`),
   'launchers/start-hilbertraum.sh',
-  'launchers/Start HilbertRaum.command'
+  'launchers/Start HilbertRaum.command',
+  // App-update P7 (T7.13; record §5.5 "bash rules"): stock Bash 3.2 on macOS after its re-exec, POSIX sh before it.
+  'launchers/apply/apply.sh'
 ]
 
 describe('shell scripts — runnable under macOS stock Bash 3.2', () => {
@@ -1176,14 +1178,16 @@ describe('what the scripts copy onto a drive', () => {
   })
 })
 
+// The apply scripts (app-update P7, T7.13; record §5.5 "cmd rules": a .cmd is CR LF in the repo, `.gitattributes`'s
+// `launchers/apply/*.cmd text eol=crlf`, W-81; "bash rules": LF only) keep the same line ends as the start files.
 describe('launchers keep the line endings their shell needs (audit M20)', () => {
-  it.each(['launchers/Start HilbertRaum.cmd', 'launchers/READ ME FIRST.txt'])('%s is CRLF on every line', (rel) => {
+  it.each(['launchers/Start HilbertRaum.cmd', 'launchers/READ ME FIRST.txt', 'launchers/apply/apply.cmd'])('%s is CRLF on every line', (rel) => {
     const text = repoText(rel)
     expect(text.length).toBeGreaterThan(0)
     expect(text.match(/(?<!\r)\n/g) ?? []).toEqual([])
   })
 
-  it.each(['launchers/Start HilbertRaum.command', 'launchers/start-hilbertraum.sh'])('%s has no CR', (rel) => {
+  it.each(['launchers/Start HilbertRaum.command', 'launchers/start-hilbertraum.sh', 'launchers/apply/apply.sh'])('%s has no CR', (rel) => {
     expect(repoText(rel)).not.toContain('\r')
   })
 })
