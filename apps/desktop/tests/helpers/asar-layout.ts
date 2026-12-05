@@ -86,7 +86,7 @@ interface HoisterResult {
 }
 
 /** Resolve modules the way `npm run package` does: from the electron-builder this app installs. */
-function builderRequire(): NodeJS.Require {
+export function builderRequire(): NodeJS.Require {
   const appRequire = createRequire(join(__dirname, '..', '..', 'package.json'))
   const builder = createRequire(appRequire.resolve('electron-builder/package.json'))
   return createRequire(builder.resolve('app-builder-lib/package.json'))

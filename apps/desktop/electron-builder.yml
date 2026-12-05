@@ -243,6 +243,18 @@ mac:
   # notarize: electron-builder auto-notarizes when the APPLE_* env vars are present and this
   # is not explicitly false. Set to false for an unsigned local/dev build.
 
+# The AppImage's runtime (app-update G-6 (a), T7.12; docs/app-updates.md §3.6). Without this key electron-builder
+# builds the legacy FUSE 2 runtime (toolset appimage-12.0.1), which needs libfuse2: a stock Ubuntu 24.04 desktop has
+# none, and without it that AppImage failed 3 of 3 starts in spike 4a (WSL2 Ubuntu 24.04). "1.0.3" is the static
+# runtime (type2-runtime dd6cebe, runtime-20251108): no libfuse2; it started 3 of 3 there, normally and under
+# APPIMAGE_EXTRACT_AND_RUN=1. It still needs fuse3 (a fusermount3 or fusermount program) and /dev/fuse, else it exits
+# 127 and only APPIMAGE_EXTRACT_AND_RUN=1 starts it; spike 4b (P11a) checks fuse3 on stock desktops. With it the
+# AppImage's .desktop entry runs `AppRun %U`, without --no-sandbox (a linux.executableArgs would replace that), and
+# AppRun keeps its `unshare -Ur true` probe, which adds --no-sandbox where user namespaces are not available. F-21's
+# APPIMAGE lookup was measured on this runtime: change it only with a new spike. packaging.test.ts pins it.
+toolsets:
+  appimage: "1.0.3"
+
 linux:
   target:
     - AppImage
