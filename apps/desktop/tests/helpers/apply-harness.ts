@@ -53,6 +53,14 @@
 // event may start it as the first process of a session on a pty (`bash.sessionLeader`: util-linux script(1), measured
 // once per process, never taken from a name), so its end hangs up its terminal: the row's own proof is the process's
 // session, group and terminal as script(1)'s shell saw them right before it became the start file.
+// T7.10b round 15 (T7.0e round 5; the first Fable review of F-7, T7.8a m-1 and m-2): a start-file case may name its drive
+// root after one of roots-env.json's roots (`before.root`), and a cmd start file's event may start its cmd with delayed
+// expansion on (`cmd.delayedExpansion`: `cmd.exe /v:on`, as a host with DelayedExpansion=1 starts every cmd), proven by
+// the start's own output redirection, which names its file through a variable in `!` form that only delayed expansion
+// turns into the output's name. A bash twin's artifact planted without its execute bit (`x: false`) needs a file system
+// that keeps a file's mode (`needs: fs-keeps-modes`, measured once per process where the drives are made, never taken
+// from a name); in a start-file case the planting proves itself before the start (the twin's bash takes the file as no
+// executable), so a host where the means does not take fails the row, never passes it.
 //
 // How printed output is compared (today-lines.json, "printing"): byte for byte. cmd's output is read as the bytes cmd
 // wrote at its console's code page; every expected line is ASCII (table B.7 and today's templates), and a filled-in
@@ -148,6 +156,8 @@ export interface Before {
   home?: HomeSpec
   /** The root reached through a folder link beside it, the script started through the link (T7.0d; every twin). */
   through?: { kind: 'dir' }
+  /** The drive root a folder named as roots-env.json's root of this id (T7.0e round 5; start-file-cases, no `kind` root). */
+  root?: string
 }
 export type CloudKind = 'folder' | 'file' | 'file-online-only'
 export interface HomeSpec {
@@ -245,9 +255,10 @@ export interface CaseEvent {
   shell?: string
   /**
    * The cmd twin's part: `held`, and `replaceAtPause` (T7.0e round 2, start-file-cases): the start file is replaced by one
-   * rename while it waits at its pause (stdin a pipe), then the key is sent (schema.md "The event").
+   * rename while it waits at its pause (stdin a pipe), then the key is sent (schema.md "The event"); `delayedExpansion`
+   * (T7.0e round 5, start-file-cases): the start file's cmd runs with delayed expansion on from its start (`/v:on`).
    */
-  cmd?: { held?: Hold[]; replaceAtPause?: boolean }
+  cmd?: { held?: Hold[]; replaceAtPause?: boolean; delayedExpansion?: boolean }
   bash?: BashPart
   held?: Hold[]
   attributes?: { path: string; readOnly: boolean }[]
@@ -607,6 +618,14 @@ export interface HostMeans {
   ptySession: string | null
   /** The script(1) the probe met (an absolute path), when `ptySession` is null. */
   scriptProgram: string
+  /**
+   * T7.10b round 15 (T7.0e round 5, T7.8a m-2; `needs: fs-keeps-modes`): the folder the drives are made in keeps a file's
+   * mode as set. A file that begins `#!`, as a bash stand-in does, set to mode 644 reads back with no execute bit and is
+   * no executable to this host's bash (`test -x`); set to 755 it reads back with all three. Measured, never from a name:
+   * NTFS under Git Bash answers why not (a mode sets only the read-only attribute there, and that bash takes a file that
+   * begins `#!` as executable whatever its mode), as does a drvfs mount without metadata.
+   */
+  modesKept: string | null
 }
 let meansCache: HostMeans | null = null
 /**
@@ -624,6 +643,11 @@ const DEAD_PIPE_SH = 'command -p rm -f "$HRH_FIFO"; command -p mkfifo "$HRH_FIFO
  */
 const REL_EXEC = 'builtin cd "$HRH_CWD" || exit 96; exec /usr/bin/env "$HRH_REL"'
 /**
+ * T7.10b round 15 (`cmd.delayedExpansion`): the name a cmd start's output redirection gives its file, as written: with
+ * delayed expansion on, cmd writes the file HRH_DXO names (the run's printed.txt); with it off, a file of this very name.
+ */
+const DX_LITERAL = '!HRH_DXO!'
+/**
  * T7.10b round 14 (`bash.sessionLeader`): the first words of the command script(1)'s shell runs. They write, to the file
  * HRH_PTYPROOF, the shell's own process number, session, process group, its terminal's foreground group and the
  * terminal, as ps(1) sees them (`command -p`: no stub folder meets it); the command then becomes the start file by
@@ -639,7 +663,7 @@ export function ptyLeads(said: string): number | null {
 export function hostMeans(): HostMeans {
   if (meansCache) return meansCache
   const h = host()
-  const out: HostMeans = { devFull: 'no bash on this host', deadPipe: 'no bash on this host', modeDeniesRead: null, ptySession: 'no bash on this host', scriptProgram: '' }
+  const out: HostMeans = { devFull: 'no bash on this host', deadPipe: 'no bash on this host', modeDeniesRead: null, ptySession: 'no bash on this host', scriptProgram: '', modesKept: 'no bash on this host' }
   const probe = fs.mkdtempSync(join(drivesParent(), 'hilbertraum-apply-means-'))
   try {
     if (h.bash) {
@@ -660,6 +684,18 @@ export function hostMeans(): HostMeans {
         out.ptySession = r.status === 7 && ptyLeads(said) !== null ? null : `${prog} -qec did not run a command as the first process of a session on a pty with its exit code handed back (bash.sessionLeader: util-linux script; exit ${String(r.status)}${r.signal ? `, signal ${r.signal}` : ''}; the command saw ${JSON.stringify(said || '(nothing)')})`
         if (out.ptySession === null) out.scriptProgram = prog
       }
+      // T7.10b round 15 (T7.0e round 5): a file's mode kept as set (`needs: fs-keeps-modes`), in the form a stand-in has.
+      const mf = join(probe, 'mode')
+      fs.writeFileSync(mf, '#!/bin/sh\nexit 0\n')
+      fs.chmodSync(mf, 0o644)
+      const read644 = fs.statSync(mf).mode & 0o777
+      const said = (spawnSync(h.bash, ['-c', 'if [ -x ./mode ]; then echo x; else echo no; fi'], { cwd: probe, encoding: 'utf8', stdio: NO_STDIN, windowsHide: true }).stdout ?? '').trim()
+      fs.chmodSync(mf, 0o755)
+      const read755 = fs.statSync(mf).mode & 0o777
+      out.modesKept =
+        (read644 & 0o111) === 0 && said === 'no' && (read755 & 0o111) === 0o111
+          ? null
+          : `the folder the drives are made in keeps no file mode as set (needs fs-keeps-modes): mode 644 reads back ${read644.toString(8)}${said === 'x' ? ' and is an executable to this bash' : said === 'no' ? '' : `, this bash's test -x said ${JSON.stringify(said)}`}, 755 reads back ${read755.toString(8)} (NTFS under Git Bash keeps none: a mode sets only the read-only attribute there)`
     }
     const f = join(probe, 'unreadable')
     fs.writeFileSync(f, 'x')
@@ -989,6 +1025,9 @@ function conditions(suite: Suite, c: Case, twin: CaseTwin, h: Host, extraNeeds: 
     // T7.10b round 13 (T7.0e round 3, M-2, m-2): what the start file's own bash answers is measured when the row runs,
     // with the start file under test's first line (Harness._bashFacts); an unmet one skips the run, counted.
     else if (need === 'bash-drops-nul' || need === 'bash-keeps-nul' || need === 'bash-func-env') skip ??= twin === 'cmd' ? `${need} is a bash start file's need` : null
+    // T7.10b round 15 (T7.0e round 5, m-2): a mode kept as set where the drives are made (hostMeans: measured; a bash
+    // twin's need, asked only of a row that can otherwise run).
+    else if (need === 'fs-keeps-modes') skip ??= twin === 'cmd' ? "fs-keeps-modes is a bash twin's need" : hostMeans().modesKept
     else throw new Error(`${c.id}: unknown need ${need}`)
   }
   if (usesLink(beforeOf(suite, c), suite) && !h.symlinks) skip ??= 'this host cannot make a symbolic link'
@@ -1010,6 +1049,18 @@ function conditions(suite: Suite, c: Case, twin: CaseTwin, h: Host, extraNeeds: 
 /** A row pending on every host until a means exists says why in its title (T7.0c: `write-refusal`, `volume`; T7.0d: `cloud-files`). */
 const pendingNote = (skip: string | null): string => (skip !== null && (skip === NO_WRITE_REFUSAL || skip === NO_CLOUD_FILES || skip.startsWith('no volume given')) ? ` (pending: ${skip})` : '')
 
+/**
+ * The root a case names for its drive (`before.root`, T7.0e round 5: a root of the suite's `roots` by its id, made by its
+ * name), else null: the plain root.
+ */
+export function caseRoot(suite: Suite, c: Case): RootName | null {
+  const id = beforeOf(suite, c).root
+  if (id === undefined) return null
+  const r = suite.roots.names.find((n) => n.id === id)
+  if (!r) throw new Error(`${suite.name}: ${c.id}: before.root names no root: ${id}`)
+  return r
+}
+
 /** The rows of one row file: every case of `files` (case files of the suite) for each twin of `script`. */
 export function rowsFor(suite: SuiteName, script: ScriptTwin, files: string[], h: Host = host()): Row[] {
   const s = loadSuite(suite)
@@ -1017,8 +1068,13 @@ export function rowsFor(suite: SuiteName, script: ScriptTwin, files: string[], h
   for (const twin of twinsOf(suite, script)) {
     for (const [id, c] of s.cases) {
       if (!files.includes(s.fileOf.get(id) ?? '') || !c.twins.includes(twin)) continue
-      const { skip, box } = conditions(s, c, twin, h)
-      rows.push({ suite, caseId: id, file: s.fileOf.get(id) ?? '', twin, root: null, title: `${id} [${twin}]${box ? ` (box only: ${box})` : ''}${pendingNote(skip)}`, skip, box })
+      // T7.10b round 15: a case that names its root (`before.root`) runs there, with the root's own needs and name check.
+      const root = caseRoot(s, c)
+      const cond = conditions(s, c, twin, h, root?.needs ?? [])
+      const box = cond.box
+      let skip = cond.skip
+      if (!skip && root !== null && !nameFits(root.name)) skip = 'the host file system cannot hold this name'
+      rows.push({ suite, caseId: id, file: s.fileOf.get(id) ?? '', twin, root, title: `${id} [${twin}]${root ? ` root=${root.id}` : ''}${box ? ` (box only: ${box})` : ''}${pendingNote(skip)}`, skip, box })
     }
   }
   return rows
@@ -1217,8 +1273,8 @@ function nameFits(name: string): boolean {
 }
 
 const KNOWN_WORDS = new Set(['script', 'start', 'apply', 'other.apply', 'os', 'other.os', 'pid', 'pid.dead', 'pid.pad10', 'pid.pad11', 'host.os', 'host.boot', 'host.boot+3600', 'host.boot.pad13', 'live.pid', 'live.lstart', 'live.lstart.wide', 'host.path', 'appdir', 'wait', 'wait0', 'outside'])
-/** Every need a case may name (both schema.md files; T7.0c added dir-link, file-symlink, write-refusal, volume; T7.0d cloud-files). */
-export const KNOWN_NEEDS = ['slow', 'no-bash', 'sh-is-not-bash', 'bash-only-on-path', 'fs-folds-case', 'fs-case-exact', 'dir-link', 'file-symlink', 'write-refusal', 'volume', 'cloud-files', 'bash-drops-nul', 'bash-keeps-nul', 'bash-func-env'] as const
+/** Every need a case may name (both schema.md files; T7.0c added dir-link, file-symlink, write-refusal, volume; T7.0d cloud-files; T7.0e round 5 fs-keeps-modes). */
+export const KNOWN_NEEDS = ['slow', 'no-bash', 'sh-is-not-bash', 'bash-only-on-path', 'fs-folds-case', 'fs-case-exact', 'dir-link', 'file-symlink', 'write-refusal', 'volume', 'cloud-files', 'bash-drops-nul', 'bash-keeps-nul', 'bash-func-env', 'fs-keeps-modes'] as const
 const KNOWN_FNS = new Set(['artifact', 'app', 'app.lower', 'other.app'])
 /** The fault ops the harness makes (both schema.md files; `mode` and `no-program`: T7.0e S6, S7, bash stubs; `unreadable`: T7.0e round 3, a file mode). */
 export const KNOWN_FAULT_OPS = ['move', 'copy', 'write', 'append', 'delete', 'create', 'mode', 'no-program', 'unreadable'] as const
@@ -1232,14 +1288,14 @@ const ENTRY_KEYS =['text', 'lines', 'hex', 'empty', 'dir', 'script', 'stand', 's
  */
 export const KEYS_BY_PLACE: Record<string, readonly string[]> = {
   case: ['id', 'why', 'twins', 'needs', 'before', 'event', 'expect', 'sameAs', 'steps', 'tokenIs'],
-  before: ['base', 'set', 'sameAs', 'outside', 'spell', 'cloud', 'home', 'through'],
+  before: ['base', 'set', 'sameAs', 'outside', 'spell', 'cloud', 'home', 'through', 'root'],
   'home{}': ['at', 'through', 'given'],
   'through{}': ['kind'],
   entry: ['text', 'lines', 'eol', 'hex', 'empty', 'dir', 'script', 'cut', 'stand', 'staged', 'sizes', 'link', 'x'],
   'link{}': ['kind', 'to', 'holds'],
   step: ['event', 'expect'],
   event: ['start', 'run', 'argv', 'cwd', 'shell', 'cmd', 'bash', 'held', 'attributes', 'running', 'faults', 'lockHolder', 'env', 'unsetEnv', 'exportedFunctions', 'endAfter', 'park', 'unreadable', 'note', 'instances', 'sync', 'applyLives'],
-  'event.cmd': ['held', 'replaceAtPause'],
+  'event.cmd': ['held', 'replaceAtPause', 'delayedExpansion'],
   'event.bash': ['faults', 'pid', 'app', 'live', 'stdout', 'byRelativePath', 'sessionLeader'],
   'event.bash.app': ['comm', 'lives'],
   'event.bash.live': ['note'],
@@ -1407,9 +1463,25 @@ export function lintCase(suite: Suite, c: Case, twin: CaseTwin): string[] {
       const mine = st && typeof st === 'object' && 'byTwin' in st ? st.byTwin[twin === 'sh-on-another-system' ? 'sh' : twin] ?? null : st ?? null
       if (suite.name !== 'start-file-cases' || !mine?.apply) say('applyLives on a step that starts no apply (rule 1\'s resume of a start file)')
     }
+    // T7.10b round 15 (T7.0e round 5, m-1): a cmd start file's cmd with delayed expansion on.
+    const dx = s.event.cmd?.delayedExpansion
+    if (dx !== undefined) {
+      if (dx !== true) say(`cmd.delayedExpansion is true or absent, not ${JSON.stringify(dx)}`)
+      if (suite.name !== 'start-file-cases' || twin !== 'cmd') say("cmd.delayedExpansion is a cmd start file's")
+    }
   }
   for (const n of c.needs ?? []) if ((n === 'bash-drops-nul' || n === 'bash-keeps-nul' || n === 'bash-func-env') && twin === 'cmd') say(`need ${n} on cmd (a bash start file's)`)
+  // T7.10b round 15 (T7.0e round 5): `before.root`, a root of roots-env.json made by its name; `fs-keeps-modes`, a bash
+  // twin's need, which a start-file case with an artifact planted without its execute bit names.
+  if (before.root !== undefined) {
+    const r = suite.name === 'start-file-cases' ? suite.roots.names.find((n) => n.id === before.root) : undefined
+    if (!r || r.kind !== undefined) say(`before.root names no root of roots-env.json that is made by its name: ${JSON.stringify(before.root)}`)
+    else if (!r.twins.includes(twin)) say(`before.root ${r.id} is no root of this twin`)
+    if (before.home || before.through) say('before.root with before.home or before.through: the root is placed one way')
+  }
+  if ((c.needs ?? []).includes('fs-keeps-modes') && twin === 'cmd') say("need fs-keeps-modes on cmd (a bash twin's)")
   const entries = [...basesOf(suite, before.base ?? null).flatMap((b) => Object.values(b.entries)), ...Object.values(before.set ?? {}), ...Object.values(before.outside ?? {})]
+  if (suite.name === 'start-file-cases' && twin !== 'cmd' && entries.some((e) => e?.x === false) && !(c.needs ?? []).includes('fs-keeps-modes')) say('an entry planted without its execute bit (x: false) without needs fs-keeps-modes')
   for (const e of entries) {
     if (e === null) continue
     const kinds = ENTRY_KEYS.filter((k) => e[k] !== undefined && e[k] !== false)
@@ -3893,7 +3965,18 @@ class CaseRun {
       } else if (e.stand !== undefined) {
         this.makeStand(e.stand, abs)
         // sh and command: an artifact at the root or in previous/ planted without its bit (T7.0c `x: false`).
-        if (e.x === false && this.twin !== 'cmd') fs.chmodSync(abs, 0o644)
+        if (e.x === false && this.twin !== 'cmd') {
+          fs.chmodSync(abs, 0o644)
+          // T7.10b round 15 (T7.0e round 5, m-2): in a start-file case the means proves itself before the start: the
+          // twin's bash takes the file as no executable (test -x), else the row fails as the harness's error, never a
+          // pass (a file system that keeps no mode: under Git Bash on NTFS a file that begins `#!` is executable whatever
+          // its mode; `needs: fs-keeps-modes` skips such a host, counted).
+          if (!this.journal) {
+            const r = spawnSync(this.bash, ['-c', 'if [ -x "./$1" ]; then echo x; else echo no; fi', 'hrh', basename(abs)], { cwd: dirname(abs), encoding: 'utf8', stdio: NO_STDIN, windowsHide: true })
+            const said = (r.stdout ?? '').trim()
+            if (said !== 'no') throw new Error(`${p}: planted without its execute bit, but the twin's bash ${said === 'x' ? 'takes it as an executable' : `could not say (${JSON.stringify(said)})`}: the means did not take (needs fs-keeps-modes)`)
+          }
+        }
       } else if (e.staged !== undefined) {
         const folder = p.replace(/\/staged\.txt$/, '')
         const lines = e.staged.map((member) => {
@@ -4079,6 +4162,12 @@ class CaseRun {
     const elapsed = Date.now() - t0
     this.runEnd = Date.now()
     this.note(`step ${index + 1}: ${s.what}${instances > 1 ? ` (${instances} instances)` : ''}, exit ${String(exit)}, ${elapsed} ms`)
+    // T7.10b round 15 (T7.0e round 5, m-1): `cmd.delayedExpansion`'s proof (spawnStart): the start's output landed under
+    // the name only delayed expansion gives its redirection, and not under the name as written.
+    if (this.twin === 'cmd' && !this.journal && ev.cmd?.delayedExpansion === true) {
+      const literal = fs.existsSync(join(this.dir, DX_LITERAL))
+      if (literal || !fs.existsSync(this.outFile())) this.problems.push(`cmd.delayedExpansion: the start file's cmd did not run with delayed expansion on: its output went ${literal ? `to the name as written, ${DX_LITERAL}` : 'nowhere the harness can find'} (the means did not take)`)
+    }
     // A hold taken when the file appears proves something only if it was taken before the script's rename (T7.0c).
     for (const ch of this.createdHolds) {
       await ch.stop()
@@ -4711,8 +4800,19 @@ class CaseRun {
       // `cmd.replaceAtPause` (T7.0e round 2): stdin a pipe, so the pause waits for the harness's key; every other row's
       // stdin stays ignored (the header's production stdio).
       const pipe = this.replacesAtPause(ev)
-      this.note(`spawn: cmd.exe /d /c ""<root>\\${startName}"${arg} >"<out>" 2>&1" (a console of its own, hidden${pipe ? '; stdin a pipe' : ''})`)
-      return this.hn._spawn(cmdExe(), ['/d', '/c', `""${sf}"${arg} >"${out}" 2>&1"`], { cwd: this.cwdDir, stdio: pipe ? ['pipe', 'ignore', 'ignore'] : 'ignore', windowsHide: true, windowsVerbatimArguments: true, env }, startName)
+      // T7.10b round 15 (T7.0e round 5, m-1): `cmd.delayedExpansion`: cmd with delayed expansion on from its start
+      // (`/v:on`, as a host with DelayedExpansion=1 starts every cmd). Its proof: the output's redirection names the file
+      // as `<run folder>\!HRH_DXO!`, HRH_DXO the output file's name (a harness variable no start file reads), so the
+      // output lands at <out> only where delayed expansion turned the name into it (judged after the run, step()).
+      const dx = ev.cmd?.delayedExpansion === true
+      if (dx) {
+        if (/[!^]/.test(this.dir)) throw new Error(`cmd.delayedExpansion: the run's folder holds ! or ^, which the proof's redirection cannot name: ${this.dir}`)
+        fs.rmSync(join(this.dir, DX_LITERAL), { force: true })
+        envSet(env, 'HRH_DXO', basename(out))
+      }
+      const target = dx ? `${dirname(out)}\\${DX_LITERAL}` : out
+      this.note(`spawn: cmd.exe${dx ? ' /v:on' : ''} /d /c ""<root>\\${startName}"${arg} >"<out>" 2>&1" (a console of its own, hidden${pipe ? '; stdin a pipe' : ''}${dx ? `; <out> named as ${DX_LITERAL}` : ''})`)
+      return this.hn._spawn(cmdExe(), [...(dx ? ['/v:on'] : []), '/d', '/c', `""${sf}"${arg} >"${target}" 2>&1"`], { cwd: this.cwdDir, stdio: pipe ? ['pipe', 'ignore', 'ignore'] : 'ignore', windowsHide: true, windowsVerbatimArguments: true, env }, startName)
     }
     const args = ev.run === 'check' ? ['--check'] : []
     envSet(env, 'HRH_OUT', out)
@@ -6059,8 +6159,9 @@ async function main(argv: string[]): Promise<number> {
   const suite = loadSuite(suiteArg)
   const twin = a4 as CaseTwin
   const c = caseOf(suite, a3)
-  const root = rootId ? suite.roots.names.find((n) => n.id === rootId) ?? null : null
-  const { skip, box } = conditions(suite, c, twin, host())
+  // T7.10b round 15: without --root, the root the case names (`before.root`), else the plain root.
+  const root = rootId ? suite.roots.names.find((n) => n.id === rootId) ?? null : caseRoot(suite, c)
+  const { skip, box } = conditions(suite, c, twin, host(), root?.needs ?? [])
   if (skip) console.log(`note: a row would skip here: ${skip}`)
   if (box) console.log(`note: a row is box-only: ${box}`)
   const hn = new Harness({ childMs: 120_000, waitMs: 20_000, scripts, log: (l) => console.log(l) })

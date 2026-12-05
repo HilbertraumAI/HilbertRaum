@@ -304,6 +304,14 @@
       "before": {"sameAs":"uv-valid-first-count"},
       "event": {"run":"start","env":{"SHELLOPTS":"keyword"}},
       "sameAs": "uv-valid-first-count"
+    },
+    {
+      "id": "env-cmd-delayed-expansion-bang-root",
+      "why": "5.6 \"The order\" (the .cmd's head is setlocal enableextensions disabledelayedexpansion, then set \"COPYCMD=\", W-7 (c)); 5.6 \"The fall-through\" (Known limit, W-7 (e), spike 10: under a drive path holding %<a defined variable>%, or ! with ^ on a host with DelayedExpansion=1, no line of any .cmd start file runs: a root holding ! without ^ is no such path); 5.6 the order (5) (start the root's app as today); 5.6 the start files' update.log events (none on a start that finds no updates/ folder). The drive of plain-start-no-updates-folder at a root named wow! (roots-env.json's root bang), its start file started by a cmd whose delayed expansion is on from its start (cmd /v:on, as a host with DelayedExpansion=1 starts every cmd): the end of plain-start-no-updates-folder, the app given the root with its !. T7.8a Fable review 1, m-1",
+      "twins": ["cmd"],
+      "before": {"base":"plain","root":"bang"},
+      "event": {"run":"start","cmd":{"delayedExpansion":true}},
+      "sameAs": "plain-start-no-updates-folder"
     }
   ]
 }

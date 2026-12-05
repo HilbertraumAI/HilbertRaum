@@ -1,6 +1,6 @@
 // The start files' frozen text against the design record (app-update wave P7, F-7; record docs/app-updates.md 5.6,
-// table B.6; T7.4b Fable review 2, R2-m5 (b); T7.0e round 4). It reads 5.6 itself and holds, against the three files
-// under launchers/:
+// table B.6; T7.4b Fable review 2, R2-m5 (b); T7.0e round 4; T7.8a Fable review 1, m-1 and m-2, T7.0e round 5). It reads
+// 5.6 itself and holds, against the three files under launchers/:
 // - every fenced block of 5.6 stands in the start files its own label names (the record's words between the block
 //   before and this one), as consecutive whole lines, exactly once in each, and in no other start file; `<os>` is
 //   `linux` in start-hilbertraum.sh and `darwin` in the .command, as "The bash texts" says;
@@ -9,11 +9,33 @@
 // - step (5)'s frame in the list of "Every path ends in one parsed block" (its block, not the file's text: the counter's
 //   messages go inside it) opens and closes step (5)'s frozen block;
 // - the lines the record states inline: the guard line right after `set -euo pipefail` and the line after it, and the
-//   root line (`DIR="$(…)"`, its frame the record's _Was:_ form), in both bash files.
+//   root line (`DIR="$(…)"`, its frame the record's _Was:_ form), in both bash files; since T7.0e round 5 also the
+//   .cmd's head ("The order": `setlocal enableextensions disabledelayedexpansion`, then `set "COPYCMD="`), as
+//   consecutive whole lines exactly once and as the file's first two commands, and bash step (5)'s
+//   `chmod +x "$APP" 2>/dev/null || true` ("How the order stands in the files"), a whole line of start-hilbertraum.sh
+//   exactly once, right before its `exec` line (the .command's step (5) is its unpack branch: the record gives it no
+//   such line);
+// - since T7.0e round 5, the .cmd's whole-file rules, by one scan of its text (`rem` lines aside, and each `echo`'s own
+//   text, which cmd prints and never runs): no line begins with `:` (a label; a `::` comment is one too); `goto` only
+//   as rule 1's `(goto) 2>nul` and `call` only as the in-flight probe's `(call )` ("No label, and no `goto` or `call`
+//   that names a label or a file"); every `pause` and every `start` inside a parenthesised block whose last command is
+//   `exit /b` ("Every path ends in one parsed block"). Each rule's words (the head's two lines, the two forms, the two
+//   commands and `exit /b`) are read from the record's sentence, which must stand as quoted below.
 // So the words no behaviour row reaches stay as the record froze them: rule 1's `trap '' HUP`, `setsid` and `nohup`, the
 // resume's three redirections, the shell pick, the root line's `command dirname` and `command pwd` (Fable's second
-// review measured each of those mutants green on every golden row), and every other word of the frozen blocks. The
-// behaviour rows (launcher-recovery.*.test.ts) hold what the text does; this file holds what it says.
+// review measured each of those mutants green on every golden row), the .cmd's head and its no-label rule (T7.8a's
+// review measured c1234, a bare `setlocal` without `set "COPYCMD="` and with two labels, a `goto` and a `call :label`,
+// green on every cmd row and on this file as it stood: a label matters only once an apply has replaced the file by
+// rename while it runs, the head only where delayed expansion is on, which one golden row runs,
+// env-cmd-delayed-expansion-bang-root), step (5)'s `chmod` (its b8, the line removed, green on every bash row on hosts
+// whose stand-in apps are planted executable; plain-start-app-without-execute-bit runs it where the file system keeps
+// modes), and every other word of the frozen blocks. The behaviour rows (launcher-recovery.*.test.ts) hold what the
+// text does; this file holds what it says.
+//
+// The block scan follows cmd's grouping as far as this file needs: a `(` outside double quotes opens a block (not the
+// one of `echo(`, which prints an empty line), a `)` outside them closes the innermost one open, a `^` escapes the
+// character after it, and a double quote ends at the line's end; a file it cannot follow (a `)` with no block open, a
+// block never closed) fails the test that needs the blocks, never passes it.
 //
 // It stands while 5.6 describes the files in the tree: until release 1 ships, a change to a frozen block or to a start
 // file fails it until the other side says the same (F-7). A new fenced block in 5.6 fails the count until its row in
@@ -96,6 +118,56 @@ function wholeLines(file: string, lines: readonly string[]): number {
 const forTwin = (lines: readonly string[], twin: Twin): string[] => lines.map((l) => l.replace(/<os>/g, OS[twin]))
 const blockBy = (label: string): Block => BLOCKS[LABELS.findIndex((x) => x.label === label)]
 
+/** 5.6 as one run of words: the sentences that state a line or a rule inline (T7.0e round 5). */
+const TEXT = flat(RECORD.slice(FROM, TO))
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+// The .cmd's whole text (T7.0e round 5; T7.8a Fable review 1, m-1). Line numbers below are the file's, 1-based.
+const CMD_RAW = FILES.cmd.split('\n')
+/** The .cmd's text with each `rem` line blanked (its line kept): what cmd parses. */
+const CMD_TEXT = CMD_RAW.map((l) => (/^\s*@?rem(\s|$)/i.test(l) ? '' : l)).join('\n')
+/** The same with each `echo`'s own text (up to an `&`, a `|` or the line's end) blanked, every place kept: what cmd runs. */
+const CMD_COMMANDS = CMD_TEXT.replace(/\becho\b[^&|\n]*/gi, (m) => `echo${' '.repeat(m.length - 4)}`)
+const cmdLineOf = (at: number): number => CMD_TEXT.slice(0, at).split('\n').length
+const cmdLine = (at: number): string => `line ${cmdLineOf(at)}: ${CMD_RAW[cmdLineOf(at) - 1].trim()}`
+
+/** A parenthesised block of the .cmd: the places of its `(` and of its `)` in CMD_TEXT. */
+interface CmdBlock {
+  open: number
+  close: number
+}
+/** The .cmd's parenthesised blocks, as the head comment says the scan finds them, and what it could not follow. */
+function cmdBlocks(): { blocks: CmdBlock[]; problems: string[] } {
+  const blocks: CmdBlock[] = []
+  const open: number[] = []
+  const problems: string[] = []
+  let quoted = false
+  for (let i = 0; i < CMD_TEXT.length; i++) {
+    const ch = CMD_TEXT[i]
+    if (ch === '\n') quoted = false
+    else if (ch === '"') quoted = !quoted
+    else if (quoted) continue
+    else if (ch === '^') i++
+    else if (ch === '(' && !/(^|\W)echo$/i.test(CMD_TEXT.slice(Math.max(0, i - 5), i))) {
+      open.push(blocks.length)
+      blocks.push({ open: i, close: -1 })
+    } else if (ch === ')') {
+      const b = open.pop()
+      if (b === undefined) problems.push(`${cmdLine(i)}: a ) with no block open (the scan cannot follow the file)`)
+      else blocks[b].close = i
+    }
+  }
+  for (const b of open) problems.push(`${cmdLine(blocks[b].open)}: a ( never closed (the scan cannot follow the file)`)
+  return { blocks, problems }
+}
+/** A block's last command: the last line of its text that holds one, its blanks aside. */
+const lastCommand = (b: CmdBlock): string =>
+  CMD_TEXT.slice(b.open + 1, b.close)
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l !== '')
+    .pop() ?? ''
+
 describe("the start files' frozen text, as record 5.6 states it (F-7)", () => {
   it('reads the fenced blocks of 5.6, each tied to its start files by the record\'s own words before it', () => {
     expect(FROM, 'record 5.6').toBeGreaterThan(0)
@@ -156,5 +228,78 @@ describe("the start files' frozen text, as record 5.6 states it (F-7)", () => {
       if (r !== 1) problems.push(`${twin}: the root line ${r} times, 1 expected`)
     }
     expect(problems).toEqual([])
+  })
+
+  // T7.0e round 5 (T7.8a Fable review 1, m-2). "How the order stands in the files": "**step (5)** (below; bash: today's
+  // `chmod +x "$APP" 2>/dev/null || true` and `exec`, so a `chmod` that fails, as on a read-only mount, never stops the
+  // `exec` under `set -e` (T7.0e STOP-R2), or the `.command`'s unpack branch and start, unchanged ...)".
+  it("holds bash step (5)'s chmod line the record states inline: a whole line of start-hilbertraum.sh, once, right before its exec", () => {
+    const step5 = /\(below; bash: today's `([^`]+)` and `([^`]+)`/.exec(TEXT)
+    expect([step5?.[1], step5?.[2]].map((v) => v !== undefined)).toEqual([true, true])
+    const lines = FILES.sh.split('\n')
+    const at = lines.flatMap((l, i) => (l === step5?.[1] ? [i] : []))
+    expect(at.length, `${String(step5?.[1])} as a whole line of start-hilbertraum.sh`).toBe(1)
+    expect(lines[at[0] + 1]?.startsWith(`${String(step5?.[2])} `), `the line after it: ${String(step5?.[2])}`).toBe(true)
+  })
+
+  // T7.0e round 5 (T7.8a Fable review 1, m-1). "The order": "The `.cmd`'s head is `setlocal enableextensions
+  // disabledelayedexpansion`, then `set "COPYCMD="` (W-7 (c))".
+  it(".cmd: holds the head the record states inline, as consecutive whole lines exactly once and as the file's first two commands", () => {
+    const head = /The `\.cmd`'s head is `([^`]+)`, then `([^`]+)`/.exec(TEXT)
+    expect([head?.[1], head?.[2]].map((v) => v !== undefined)).toEqual([true, true])
+    const lines = [head?.[1] ?? '', head?.[2] ?? '']
+    expect(wholeLines(FILES.cmd, lines), 'the head as consecutive whole lines').toBe(1)
+    // The head is the file's first: before it stand only `rem` lines and today's first line, `@echo off` (23d4aad4 :1).
+    const commands = CMD_TEXT.split('\n').filter((l) => l.trim() !== '' && l.trim().toLowerCase() !== '@echo off')
+    expect(commands.slice(0, 2), "the .cmd's first two commands").toEqual(lines)
+  })
+
+  // "How the order stands in the files": "**No label, and no `goto` or `call` that names a label or a file,** stand in
+  // release 1's `Start HilbertRaum.cmd` (cmd finds a label by reading the file again, and a file that an apply replaced
+  // by rename is read at the old offset, spike 10b part 2) ... Its only `goto` and `call` name nothing: rule 1's
+  // `(goto) 2>nul` ends the start file's batch context before the resume starts, and the in-flight probe's `(call )`
+  // does nothing".
+  const NO_LABEL = /\*\*No label, and no `goto` or `call` that names a label or a file,\*\* stand in release 1's `Start HilbertRaum\.cmd`/
+  const ONLY = /Its only `(\w+)` and `(\w+)` name nothing: rule 1's `([^`]+)` ends the start file's batch context before the resume starts, and the in-flight probe's `([^`]+)` does nothing/
+
+  it('.cmd: holds no label: no line begins with ":" (No label, and no goto or call that names a label or a file)', () => {
+    expect(NO_LABEL.test(TEXT), "5.6's rule, as quoted above").toBe(true)
+    expect(CMD_RAW.flatMap((l, i) => (/^\s*:/.test(l) ? [`line ${i + 1}: ${l.trim()}`] : []))).toEqual([])
+  })
+
+  it(".cmd: holds goto only as rule 1's (goto) 2>nul and call only as the in-flight probe's (call ), the forms the record names", () => {
+    const only = ONLY.exec(TEXT)
+    expect([only?.[1], only?.[2], only?.[3], only?.[4]].map((v) => v !== undefined)).toEqual([true, true, true, true])
+    const problems: string[] = []
+    for (const [word, form] of [[only?.[1] ?? '', only?.[3] ?? ''], [only?.[2] ?? '', only?.[4] ?? '']]) {
+      expect(form.toLowerCase().includes(word.toLowerCase()), `the record's form ${form} holds ${word}`).toBe(true)
+      // cmd reads its commands without regard to case: each form is taken out in any case, and no other word is left.
+      const rest = CMD_COMMANDS.replace(new RegExp(escapeRe(form), 'gi'), (m) => ' '.repeat(m.length))
+      for (const m of rest.matchAll(new RegExp(`\\b${escapeRe(word)}\\b`, 'gi'))) problems.push(`${cmdLine(m.index ?? 0)}: ${word} outside ${form}`)
+    }
+    expect(problems).toEqual([])
+  })
+
+  // "Every path ends in one parsed block": "the rule for T7.4a: **every `pause` and every `start` in the file stands
+  // inside one parenthesised block that cmd parses whole before it runs it, and that block's last command is
+  // `exit /b <code>`; ...".
+  it('.cmd: holds every pause and every start inside a parenthesised block whose last command is exit /b (Every path ends in one parsed block)', () => {
+    const rule = /\*\*every `(\w+)` and every `(\w+)` in the file stands inside one parenthesised block that cmd parses whole before it runs it, and that block's last command is `([^`]+?) <code>`/.exec(TEXT)
+    expect([rule?.[1], rule?.[2], rule?.[3]].map((v) => v !== undefined)).toEqual([true, true, true])
+    const { blocks, problems } = cmdBlocks()
+    const ends = new RegExp(`^${escapeRe(rule?.[3] ?? '')}(\\s|$)`, 'i')
+    const seen: Record<string, number> = {}
+    for (const word of [rule?.[1] ?? '', rule?.[2] ?? '']) {
+      seen[word] = 0
+      for (const m of CMD_COMMANDS.matchAll(new RegExp(`\\b${escapeRe(word)}\\b`, 'gi'))) {
+        const at = m.index ?? 0
+        seen[word]++
+        const inside = blocks.filter((b) => b.open < at && at < b.close)
+        if (!inside.some((b) => ends.test(lastCommand(b)))) problems.push(`${cmdLine(at)}: ${word} ${inside.length === 0 ? 'outside every block' : `in no block whose last command is ${String(rule?.[3])}`}`)
+      }
+    }
+    expect(problems).toEqual([])
+    // The scan met the file's commands (an `echo` blanking that swallowed them would find none and pass).
+    expect(Object.values(seen).every((n) => n > 0), `each command found at least once: ${JSON.stringify(seen)}`).toBe(true)
   })
 })

@@ -49,7 +49,13 @@ this step's `held` names.
   reads as `a`), `bash-func-env` (a function exported in the form `BASH_FUNC_<name>%%=() { ...; }` reaches it as a
   function). Each is measured once per run with that bash itself, the one the start file's own first line names, never
   from a version string; a row whose need the host's bash does not meet, or where neither NUL answer is measured, is
-  skipped and counted, never passed.
+  skipped and counted, never passed. `fs-keeps-modes` (T7.0e round 5; sh and command): the folder the drives are made
+  in keeps a file's mode as set: a file that begins `#!` set to mode 644 reads back with no execute bit and is no
+  executable to the host's bash (`test -x`), and set to 755 reads back with its three execute bits (ext4, APFS; not
+  NTFS under Git Bash, where a mode sets only the read-only attribute and bash takes a file that begins `#!` as
+  executable whatever its mode, nor a drvfs mount without metadata). Measured once per run, never from a name; a host
+  that does not keep modes skips the row and counts it, never passes it. A case with an entry planted without its
+  execute bit (`x: false`) carries it.
 - `sameAs`: the expected end is, value for value, the `expect` of the named case. `before.sameAs`: the drive before is
   that case's too. `tokenIs`: the `<token>` of the appended `last-result.txt` line is exactly this.
 
@@ -85,6 +91,13 @@ An entry is exactly one of:
   apply script that only records its arguments and working folder and ends. On the sh and command twins a staged member
   is planted without its execute bit (the import writes none: `bundle.ts:482`; record 5.5's bash rules, L2-26 (c)), and
   an artifact at the root or in `updates/previous/` with it (it ran from there: record 5.6 "Rule 2"; T7.10 review Q2).
+  `x: false` on such a `stand` (sh, command; T7.0e round 5; `needs: fs-keeps-modes`): the artifact is planted
+  **without** its execute bit. Before the start the harness asks the twin's bash whether it takes the file as an
+  executable (`test -x`); a yes is the harness's error, never a pass (the means did not take).
+
+`before.root` (T7.0e round 5): the drive root is a folder named as the root of that id in `roots-env.json` `roots.names`
+(a root made by its name, never a `kind` root, and one that names the case's twins); the expected end is the case's own.
+A host whose file system cannot hold the name skips the row and counts it.
 
 `before.outside`: entries (the same forms as `before.set`) planted in a folder outside the drive that the harness makes
 beside the scratch root (never inside it, never a parent of it); `{outside}` is that folder's absolute path. The folder
@@ -112,6 +125,11 @@ no file of the drive (a stand-in there is a copy of its own, never a link to the
   key adds: `{start}` holds the decoy's bytes afterwards (proof that the replacement happened), and the decoy's marker is
   absent; `rest: unchanged` does not judge `{start}`. The case's `printed` holds `{"pause": "cmd"}`: a row whose start
   ends before a pause prompt appears fails, and one whose rename fails is the harness's error, never a pass.
+- `cmd.delayedExpansion: true` (T7.0e round 5; record 5.6 "The order", the `.cmd`'s head): the start file's cmd runs
+  with delayed expansion on from its start (`cmd.exe /v:on`, as a host with `DelayedExpansion=1` starts every cmd).
+  The harness's proof that it did: the start's output redirection names its file through a variable in `!` form, which
+  only delayed expansion turns into the output file's name; a run whose output lands under the name as written, or
+  nowhere, fails.
 - `attributes` (cmd): `readOnly: true` sets the file's read-only attribute.
 - `bash.stdout` (sh, command; T7.0e round 3; record 5.6 "Every message before the start stands in
   `( ... ) 2>/dev/null || true`"): the start file's standard output cannot be written: `closed` (a closed descriptor),
@@ -214,8 +232,9 @@ no file of the drive (a stand-in there is a copy of its own, never a link to the
 - `exit`: the start file's exit code, only where the record states one. `byTwin`: per twin; a twin not named is not
   asserted (the bash files end in `exec` of the app).
 - `after`: the drive afterwards.
-  - `paths`: `absent`; `is` (the file or folder has the bytes of that stand-in); `lines` with `eol`: exact bytes;
-    `empty`; `unchanged` (as before the event, byte for byte).
+  - `paths`: `absent`; `is` (the file or folder has the bytes of that stand-in; with `x: true`, on sh and command, it
+    has its execute bit too: T7.0e round 5); `lines` with `eol`: exact bytes; `empty`; `unchanged` (as before the
+    event, byte for byte).
   - `only`: the folder holds exactly these names.
   - `rest: unchanged`: every path of the drive before that `paths` does not name is as it was, byte for byte
     (`update.log` and `last-result.txt` up to the appended lines; with `pick`, the picked entry aside).

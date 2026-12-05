@@ -21,9 +21,10 @@
 // by file, timed alone on the box by T7.10b round 12 (the tree's Start HilbertRaum.cmd bda09781, vitest's own duration;
 // CI taken as twice it): the rules 1 to 3 in 2 parts of 26 and 25 rows (28 and 25 s, timed again by T7.10b round 13
 // with T7.0e round 3's one cmd row), the counter's cases in 8 parts of
-// 10 to 11 (11 to 23 s; the two link cases skip, counted, where file symlinks cannot be made), the environment cases 9
-// (11 s), the hostile roots 24 in 2 parts of 12 (14 and 13 s): 168 cmd rows since T7.0e's round 4 (its one counter row
-// in part 4; 167 after its round 3, 166 after its round 2, 162 after its batch 2, 144 before), about 227 s on the box (about 7.5 minutes on CI), beside apply-script's (its
+// 10 to 11 (11 to 23 s; the two link cases skip, counted, where file symlinks cannot be made), the environment cases 10
+// (12 s, timed again by T7.10b round 15 with T7.0e round 5's one row, 1.1 s), the hostile roots 24 in 2 parts of 12 (14
+// and 13 s): 169 cmd rows since T7.0e's round 5 (its one environment row; 168 after its round 4, whose one counter row
+// is in part 4; 167 after its round 3, 166 after its round 2, 162 after its batch 2, 144 before), about 228 s on the box (about 7.5 minutes on CI), beside apply-script's (its
 // header has the per-shard sum). A `cmd.replaceAtPause` row (T7.0e round 2: the start file replaced while it waits at its
 // pause) is about one second too; the start that never waits (`applyLives`, T7.0e round 3) about 3 s, its resume living
 // 2 s. The owner's call (Q1, 2026-12-01): the cmd row files run on the Node 24 windows legs only and skip
@@ -40,7 +41,8 @@
 // runs it with CI's options in WSL by T7.10b round 13: rules 13.5 s, counter 14.4 s, environment 2.2 s, roots 4.4 s, so
 // at most about 33 s on CI taken as twice that and about 4 s of file start; T7.0e round 4's WSL sweep, the rows' own
 // times summed over both twins: rules 17.8 s, its pty row's resume living 2 s per twin, counter 14.4 s, environment
-// 2.6 s, roots 4.5 s, so at most about 40 s on CI; a sweep that once took 1.5 s a row ran the
+// 2.6 s, roots 4.5 s, so at most about 40 s on CI, and T7.0e round 5's the same within a few tenths, its one sh row
+// 65 ms (rules 17.6 s, counter 14.1 s, environment 2.5 s, roots 4.4 s); a sweep that once took 1.5 s a row ran the
 // user's ~/.bashrc in each helper shell, which the harness now starts with stdin ignored, T7.4b review N-7), and on
 // Windows under Git Bash with HILBERTRAUM_SCRIPT_SH_LEG=1 (the script-legs.ts
 // precedent; the .command's macOS-only part, ditto, is the harness's stub everywhere). That local leg (no CI leg sets
@@ -77,8 +79,10 @@ describe('the start-file goldens, as the harness reads them', () => {
     // (T7.10b round 12: three replaced at a pause, one resume environment) and its round 3's 24 (T7.10b round 13: an
     // output that cannot be written, a start by a relative path, unreadable files, the NUL byte by bash, the start that
     // never waits, a TZ far from UTC) and its round 4's 4 (T7.10b round 14: an inherited keyword at a plain start and a
-    // first count, an entry at the root artifact's own name in previous/, rule 1 under a pty session's hang-up).
-    expect(suite.cases.size).toBe(200)
+    // first count, an entry at the root artifact's own name in previous/, rule 1 under a pty session's hang-up) and its
+    // round 5's 2 (T7.10b round 15: a cmd with delayed expansion on in a root holding !, the root's app without its
+    // execute bit).
+    expect(suite.cases.size).toBe(202)
   })
 
   it('gives every case of every twin exactly one row file, and every row file registers its own rows', () => {
@@ -94,10 +98,10 @@ describe('the start-file goldens, as the harness reads them', () => {
     const titles = files.filter(([, s]) => s.files !== 'roots').flatMap(([, s]) => rowsOf(s).map((r) => `${r.caseId} [${r.twin}]`))
     expect(new Set(titles).size).toBe(titles.length)
     expect(titles).toHaveLength([...suite.cases.values()].reduce((n, c) => n + c.twins.length, 0))
-    // PROVENANCE.md's 483 case-and-twin runs (372, T7.0e's 38, 11 and 3 in its three batches, 4 cmd rows in its round 2,
-    // 46 in its round 3: 1 cmd, 21 sh, 24 command, and 9 in its round 4: 1 cmd, 4 sh, 4 command), repeated on purpose:
-    // it fails a loader that drops a case file.
-    expect(titles).toHaveLength(483)
+    // PROVENANCE.md's 485 case-and-twin runs (372, T7.0e's 38, 11 and 3 in its three batches, 4 cmd rows in its round 2,
+    // 46 in its round 3: 1 cmd, 21 sh, 24 command, 9 in its round 4: 1 cmd, 4 sh, 4 command, and 2 in its round 5: 1 cmd,
+    // 1 sh), repeated on purpose: it fails a loader that drops a case file.
+    expect(titles).toHaveLength(485)
   })
 
   it('runs the hostile roots on CI as a subset in which every root stands once and every scenario at least once', () => {

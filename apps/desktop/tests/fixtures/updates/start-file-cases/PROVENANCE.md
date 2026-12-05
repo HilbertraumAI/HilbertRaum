@@ -37,15 +37,15 @@ and script test files, T7.0's probes and reviews, P1's spike harnesses, and ever
 |---|---|---|
 | `schema.md` | | how to read every field |
 | `drive.json` | | the twins, table B.7's lines, the two variables every started app is given (`startedEnv`), the stand-ins, the named drive states |
-| `rule1.json` | 37 | rule 1 with no, one, two and three markers and the lowest free one; the fall-through's three reasons (`no-script`, `marker-not-created`, `markers-used`); a file and a dangling link at `updates/applying`; `/check` with the script present; the plain start with and without `updates/`; T7.0e: a whole read-only drive, rule 1 beside two root apps and beside an app in `previous/`, three resumes then the fall-through, the app's mode that cannot change (sh), the markers used with no `date` (sh, command); T7.0e round 2: the environment the resume inherits (cmd); T7.0e round 3: the fall-through's two printing states with a standard output that cannot be written (closed, `/dev/full`, a dead pipe; sh, command), the `.command`'s first-run unpack with the same, a start by a relative path, rule 1's resume that lives on (the start never waits; every twin); T7.0e round 4: the same with the start file leading a session on a pty (sh, command) |
+| `rule1.json` | 38 | rule 1 with no, one, two and three markers and the lowest free one; the fall-through's three reasons (`no-script`, `marker-not-created`, `markers-used`); a file and a dangling link at `updates/applying`; `/check` with the script present; the plain start with and without `updates/`; T7.0e: a whole read-only drive, rule 1 beside two root apps and beside an app in `previous/`, three resumes then the fall-through, the app's mode that cannot change (sh), the markers used with no `date` (sh, command); T7.0e round 2: the environment the resume inherits (cmd); T7.0e round 3: the fall-through's two printing states with a standard output that cannot be written (closed, `/dev/full`, a dead pipe; sh, command), the `.command`'s first-run unpack with the same, a start by a relative path, rule 1's resume that lives on (the start never waits; every twin); T7.0e round 4: the same with the start file leading a session on a pty (sh, command); T7.0e round 5: the root's app without its execute bit (sh, where the file system keeps modes) |
 | `counter.json` | 103 | T7.0e: a link at `confirmed/<UV>_*` (dangling, live), three counted starts, CE-F5 and CE-D1 as three starts, another Kit's app running, an underscore version carried by the root's app (never a valid UV: no count, also at a count of 2); the `unconfirmed.txt` read (valid forms; 64 and 65 characters; one field; a `;` line; `"` and `&`; `*`; `?`-prefixed lines; `%`, `!`, `$(...)`, backticks; a NUL byte, per twin and, for the bash files, per what their bash does with it); when the counter acts and the case rule; the count for every `launch-count.txt` content the record names; the write failing; the Windows in-flight probe and the bash files without one; (i) with a confirmation of this, another and a later system; (ii) the fallback and each of its ends; (iii); T7.0e round 2: (i) with the start file replaced while it waits at the pause (cmd); T7.0e round 3: (i) and (iii) with a standard output that cannot be written, `unconfirmed.txt` and `launch-count.txt` that cannot be read (sh, command); T7.0e round 4: (iii) with a folder at the root artifact's own name in `previous/` beside one other artifact (every twin, no `needs`) |
 | `rule2.json` | 21 | `pick=only`, `pick=other`, `pick=first`; the start in place; odd artifact names; the case rule; nothing to restore; `/check` moving nothing; the `.command`'s folders before zips; T7.0e round 2: the no-app refusal with the start file replaced while it waits at its pause (cmd) |
 | `rule3-check.json` | 14 | rule 3 with and without `updates/`, three apps, a folder and a zip, under `/check`; `/check` with no `updates/`, no `update.log`, an `update.log`, a link at its name, a count pending, no app; T7.0e: two apps, the first carrying UV; T7.0e round 2: two apps with the start file replaced while it waits at rule 3's pause (cmd) |
-| `roots-env.json` | 25 | 29 hostile root names and (T7.0e) a `subst` letter root, by 12 scenarios (each behaves as the plain root); the inherited environment (exported `failglob`, `noclobber`, `noglob`, `nullglob`, `dotglob`, `nocaseglob`; `COPYCMD=/-Y`; a missing `ComSpec`; `DATE`, `TIME` and `RANDOM` set; T7.0e: `POSIXLY_CORRECT=1`, a `ComSpec` naming a file that does not exist; T7.0e round 3: an exported `CDPATH=.` and an exported `cd` function with a start by a relative path, a `TZ` far from UTC; T7.0e round 4: an exported `keyword` (`SHELLOPTS`) at a plain start and at a first count) |
+| `roots-env.json` | 26 | 29 hostile root names and (T7.0e) a `subst` letter root, by 12 scenarios (each behaves as the plain root); the inherited environment (exported `failglob`, `noclobber`, `noglob`, `nullglob`, `dotglob`, `nocaseglob`; `COPYCMD=/-Y`; a missing `ComSpec`; `DATE`, `TIME` and `RANDOM` set; T7.0e: `POSIXLY_CORRECT=1`, a `ComSpec` naming a file that does not exist; T7.0e round 3: an exported `CDPATH=.` and an exported `cd` function with a start by a relative path, a `TZ` far from UTC; T7.0e round 4: an exported `keyword` (`SHELLOPTS`) at a plain start and at a first count; T7.0e round 5: a cmd with delayed expansion on, in the root `wow!`) |
 
-200 cases, 483 case-and-twin runs, and the roots (30 by 12 scenarios, each for the twins the root applies to); T7.0e
-round 2's four cmd cases, round 3's 24 cases (46 runs) and round 4's 4 cases (9 runs) among them (their sections
-below).
+202 cases, 485 case-and-twin runs, and the roots (30 by 12 scenarios, each for the twins the root applies to); T7.0e
+round 2's four cmd cases, round 3's 24 cases (46 runs), round 4's 4 cases (9 runs) and round 5's 2 cases (2 runs: 1
+cmd, 1 sh) among them (their sections below).
 T7.0e's addendum (22 cases and the `subst` root, in three batches; the draft at `dfc55289…`) has its own section below;
 T7.10b folded each batch in, byte for byte.
 T7.10 writes the harness that reads them; nothing here is executable. There is no `open.json`: no point is open.
@@ -215,7 +215,8 @@ fold was clean.
   it first. A 3.2 that did not end there would make the `command` row green either way.
 - **Today's lines** (the head, the counts, step (5) beyond the frozen texts), held by the record by line number
   only. The `ComSpec` cases rest on them reading no `%ComSpec%`, as the older `env-cmd-comspec-missing-*` do. The
-  `no-program` stub assumes they call no `date`.
+  `no-program` stub assumes they call no `date`. (Since T7.0e round 5 the `.cmd`'s head and bash step (5)'s
+  `chmod` line, which the record states inline, are held: its section below.)
 - **The `.command`'s mode change** (the record gives the guarded `chmod` for the `.sh` only); rule 2's start in place
   with a failing `chmod`.
 - Durations, and the order a non-NTFS folder lists in. `r3-two-apps-first-carries-uv`'s "first listed" holds where
@@ -428,9 +429,74 @@ answer here is read, not run (no Mac).
 **Not pinned here (round 4):** the app a resume starts staying in the terminal's session without `setsid` (no row
 starts a real app from a resume); a real terminal emulator's window close, and macOS's Terminal (spike 3).
 
+## T7.0e round 5: the `.cmd`'s head and whole-file rules, and bash step (5)'s `chmod` (2026-12-05)
+
+Written by **Opus 5.5** as T7.0e round 5 together with T7.10b round 15 (the harness support), against the record at
+`053efe0a` (`docs/app-updates.md` sha256 `3e087d05e9ce0fb9db1694f13da0ec5cc46f003c6fcbc82e5bd7a5623c57a6cd`). This writer
+had read the start files under test (`launchers/Start HilbertRaum.cmd` sha256 `bda09781...`, `start-hilbertraum.sh`
+`d9c69257...`, `Start HilbertRaum.command` `7ec94d0c...`), the harness and the review (`impl/p7/T7.8a/review-1-f7.md`).
+**The expected values are the record's**: one new case takes its whole `expect` by `sameAs`, and the `why` names the
+rows that make that end hold under the case's event; the other states its end from 5.6 "How the order stands in the
+files" (bash step (5): today's `chmod +x "$APP" 2>/dev/null || true` and `exec`).
+
+**The review findings** (T7.8a's first Fable review of F-7):
+- **m-1:** the `.cmd`'s head (5.6 "The order": `setlocal enableextensions disabledelayedexpansion`, then
+  `set "COPYCMD="`) and its whole-file rules (no label, no `goto` or `call` that names one; every `pause` and every
+  `start` in a parenthesised block that ends in `exit /b`) were held by no test: the review's c1234 passed the
+  frozen-text test and every cmd row. Under delayed expansion on, in a root named `wow!`, the tree's file worked and a
+  bare `setlocal` ended "Could not find".
+- **m-2:** bash step (5)'s `chmod` line was held by no test: the review's b8 (the line removed) passed the frozen-text
+  test and every bash row, since every stand-in app is planted with its execute bit.
+
+The text half of both is `tests/integration/launcher-frozen-text.test.ts` (no golden: it reads the record itself): the
+head as the file's first two commands, the label, `goto` and `call` rules, the `pause` and `start` block rule, and the
+`chmod` line right before the `exec` line of `start-hilbertraum.sh`.
+
+**What it added** (schema.md: the need `fs-keeps-modes`; `before.root`; `x: false` on a stand-in, with the harness's
+proof before the start; the event key `cmd.delayedExpansion`, with its proof; `is` with `x: true`):
+
+| File | Case | Twins | Event | Expected end |
+|---|---|---|---|---|
+| `roots-env.json` | `env-cmd-delayed-expansion-bang-root` | cmd | `cmd.delayedExpansion` at the root `wow!` (`before.root: bang`) | `sameAs` `plain-start-no-updates-folder` (5.6 "The order"; "The fall-through"'s known limit names `!` with `^` only) |
+| `rule1.json` | `plain-start-app-without-execute-bit` | sh (`needs: fs-keeps-modes`) | a plain start, the root's AppImage planted with `x: false` | the app started with both variables, nothing printed or logged, `updates/` not made; afterwards the AppImage has its execute bit |
+
+How the twins were checked before writing: the record gives the `chmod` to bash step (5) and the `.command` its
+unpack branch ("or the `.command`'s unpack branch and start, unchanged"), and the `.command` holds no `chmod` line: so the
+row is `sh` only, as `plain-start-app-mode-cannot-change` is. The cmd row's root holds `!` without `^`, the one form of
+`!` the record's limit leaves out.
+
+**The proofs** (copies only: `impl/p7/T7.0e/round-5/mut/`; the cmd row on the box, the sh row in WSL, Ubuntu 24.04,
+bash 5.2):
+
+| Mutant (sha256) | New row red | Twins |
+|---|---|---|
+| c1234-combined `8617ef8e` (T7.8a's: a bare `setlocal`, no `set "COPYCMD="`, two labels, a `goto`, a `call :label`) | `env-cmd-delayed-expansion-bang-root`: "Could not find the HilbertRaum app on this drive.", exit 1, nothing started | `plain-start-no-updates-folder` green |
+| b8-no-chmod `7050972e` (T7.8a's: the `chmod` line removed) | `plain-start-app-without-execute-bit`: bash's "Permission denied" printed, nothing started, no execute bit | `plain-start-no-updates-folder`, `plain-start-app-mode-cannot-change` green |
+
+**The harness's own teeth** (a copy of the harness with one means off, against the start files under test):
+`/v:on` dropped from the spawn: the cmd row fails ("its output went to the name as written"); the fact
+`fs-keeps-modes` met on every host: under Git Bash and on a drvfs folder in WSL (no mode kept) the sh row is the
+harness's error (the planting's own proof: the twin's bash takes the file as an executable), never a pass; the fact and
+that proof both off, on drvfs: b8 passes, which is what the row would be without them; the `x: false` planting off
+(the file left executable): the harness's error.
+
+**Where the new rows skip, per system:** `plain-start-app-without-execute-bit` runs on the ubuntu leg (ext4: measured
+in WSL) and, read and not run, on the macOS leg (APFS keeps modes, and its `[sh]` twin runs there); under Git Bash on
+NTFS it skips, counted (measured). `env-cmd-delayed-expansion-bang-root` runs on the windows legs.
+
+**Not pinned here (round 5):** the head under the registry value `DelayedExpansion=1` itself (`/v:on` stands in for it,
+as in T7.8a's probe; no system setting is changed); `COPYCMD` left as inherited (equivalent while every `move` carries
+`/y`: T7.4a review M97); a root holding `!` with `^`, or `%<a defined variable>%` (the record's limit: no line runs);
+the `.command`'s mode change (the record gives it no `chmod`); the block scan of the frozen-text test follows cmd's
+grouping only as far as this file needs (its head comment says how far; a file it cannot follow fails it).
+
+No file of this round holds a key, a signature or a seed.
+
 ## Not pinned here
 
-Durations; today's lines (T7.10's `today-lines.json` holds their templates); the bash files' exit code after a start (they end in `exec` of the app); what the `.command`'s
+Durations; today's lines (T7.10's `today-lines.json` holds their templates; of them, the `.cmd`'s head and bash step
+(5)'s `chmod`, which the record states inline, are `launcher-frozen-text.test.ts`'s since T7.0e round 5, with one row
+each for what they do); the bash files' exit code after a start (they end in `exec` of the app); what the `.command`'s
 unpack branch does with a zip; `setsid` and `nohup` of rule 1 (the cases assert that the resume was started in
 `updates/applying` with the one argument `resume`, since T7.0e round 3 that the start file ended before it did, and since
 round 4 that it lives on after the start file, the leader of a pty session, has ended: `trap '' HUP`'s own row, Linux

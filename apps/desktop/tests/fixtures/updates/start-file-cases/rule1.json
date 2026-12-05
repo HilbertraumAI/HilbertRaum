@@ -478,6 +478,21 @@
       "before": {"sameAs":"r1-first-resume"},
       "event": {"run":"start","applyLives":"2s","bash":{"sessionLeader":true}},
       "sameAs": "r1-first-resume"
+    },
+    {
+      "id": "plain-start-app-without-execute-bit",
+      "why": "5.6 \"How the order stands in the files\" (step (5), bash: today's chmod +x \"$APP\" 2>/dev/null || true and exec, so a chmod that fails, as on a read-only mount, never stops the exec under set -e; or the .command's unpack branch and start, unchanged, for which the record states no chmod); 5.6 the order (5) (start the root's app as today); 5.6 the start files' update.log events (none on a start that finds no updates/ folder). The drive of plain-start-no-updates-folder with its one AppImage planted without its execute bit, on a file system that keeps a file's mode (an AppImage that reached such a root without its bit; a host whose temp folder keeps no mode skips the row, counted): step (5)'s chmod gives the app its execute bit and exec starts it: the end of plain-start-no-updates-folder, the app carrying its execute bit afterwards. The command twin does not apply: the record gives the chmod for the .sh's start only. T7.8a Fable review 1, m-2",
+      "twins": ["sh"],
+      "needs": ["fs-keeps-modes"],
+      "before": {"base":"plain","set":{"{app:1.1.0}":{"stand":"app-1.1.0","x":false}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "after": {"paths":{"updates":{"absent":true},"{app:1.1.0}":{"is":"app-1.1.0","x":true}},"rest":"unchanged"}
+      }
     }
   ]
 }
