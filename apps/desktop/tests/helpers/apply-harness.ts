@@ -639,13 +639,18 @@ export interface HostMeans {
 let meansCache: HostMeans | null = null
 /**
  * The shell text that makes fd 1 a pipe whose only reader has ended (the FIFO's path in HRH_FIFO): a background reader
- * opens the FIFO, the shell opens it for writing (each open waits for the other), the reader ends and is waited for, and
- * the name is removed. Run before PATH takes the stub folder (no stub of rm or mkfifo meets it). PR-7a CI round 1 (M2):
- * the setup proves itself before the name goes: fd 1 is a pipe, else the shell ends with DEAD_PIPE_UNSET, its own code
- * (bash outside POSIX mode goes on past an `exec` redirection that failed, which would leave the spawn's /dev/null there).
+ * opens the FIFO, the shell opens it for writing, the reader ends and is waited for, and the name is removed. Run before
+ * PATH takes the stub folder (no stub of rm or mkfifo meets it). PR-7a CI round 1 (M2): the setup proves itself before
+ * the name goes: fd 1 is a pipe, else the shell ends with DEAD_PIPE_UNSET, its own code (bash outside POSIX mode goes on
+ * past an `exec` redirection that failed, which would leave the spawn's /dev/null there). PR-7a CI round 2 (M2): on macOS
+ * (bash 3.2) the writer's open once did not take, the reader having ended meanwhile (likely its SIGCHLD interrupting the
+ * open: exit 97, CI run 2). So a handshake: the reader opens the FIFO both ways (its open never waits, and it never
+ * meets an end of file) and leaves only after it has read the line the shell writes once its own open has returned (or
+ * after 10 s, so an orphaned reader ends); the shell tries its open up to three times, and if fd 1 is still no pipe ends
+ * the reader and exits DEAD_PIPE_UNSET at once, never waiting for a reader that would read nothing.
  */
 const DEAD_PIPE_UNSET = 97
-const DEAD_PIPE_SH = `command -p rm -f "$HRH_FIFO"; command -p mkfifo "$HRH_FIFO" || exit 95; ( exec 0<"$HRH_FIFO"; exit 0 ) & hrh_r=$!; exec 1>"$HRH_FIFO"; wait "$hrh_r"; [ -p /dev/fd/1 ] || exit ${DEAD_PIPE_UNSET}; command -p rm -f "$HRH_FIFO"; `
+const DEAD_PIPE_SH = `command -p rm -f "$HRH_FIFO"; command -p mkfifo "$HRH_FIFO" || exit 95; ( exec 0<>"$HRH_FIFO"; read -r -t 10 hrh_l; exit 0 ) & hrh_r=$!; for hrh_i in 1 2 3; do exec 1>"$HRH_FIFO" && break; done; [ -p /dev/fd/1 ] || { kill "$hrh_r" 2>/dev/null; exit ${DEAD_PIPE_UNSET}; }; printf '\\n'; wait "$hrh_r"; [ -p /dev/fd/1 ] || exit ${DEAD_PIPE_UNSET}; command -p rm -f "$HRH_FIFO"; `
 /**
  * The start by a relative path (`bash.byRelativePath`): from the folder in HRH_CWD, the file HRH_REL as written, through
  * env(1). bash's own exec hands the kernel the name made absolute (measured in WSL, bash 5.2: `exec drive/s` gives the
@@ -4223,65 +4228,105 @@ class CaseRun {
   }
 
   /**
-   * A live process whose `ps -o comm=` ends in `comm` (a copy of sleep under that name), as the case's `app` says.
-   * PR-7a CI round 1 (U1): on Linux the copy runs with argv[0] `sleep`. Linux names a process by the file it runs (its
-   * `comm`), while a multicall coreutils picks its tool by argv[0] (uutils, Ubuntu 26.04's sleep; busybox), so a copy
-   * started under its own name runs no sleep there and ends at once; macOS keeps the copy's own name (its `ps -o comm=`
-   * shows argv[0], and its sleep picks nothing by name). The means proves itself before the step: the process reads as
-   * the apply's wait gate reads it (gateState): under the case's name, running, or for `zombie` a zombie; else the row is
-   * the harness's error, never a pass. A `lives: end` app must still run when the run has ended, a `delay` one when the
-   * harness ends it (judgeLiveApps; a joint row's own check, step(), holds its cross-os process).
+   * A live process whose `ps -o comm=` ends in `comm`, as the case's `app` says. PR-7a CI round 2 (U1-r2): on Linux it
+   * is a copy of the harness's own bash under that name, blocked in its builtin `read -t 600` on a pipe the harness holds
+   * as its standard input, and released by a line written there (`lives: delay`). Linux names a process by the file it
+   * runs (its `comm`), and this form needs no coreutils: a copy of Ubuntu 26.04's sleep (uutils) ended at once with exit
+   * 1 under any argv[0] (CI round 2; round 1's argv[0] `sleep` did not help), however that binary is bound to its own
+   * installed file. macOS keeps a copy of its sleep (its `ps -o comm=` shows argv[0], and BSD sleep runs under any name;
+   * it passes there). A case whose `comm` is `sleep` runs the system's sleep by its own path. The process's standard error
+   * goes to a file of the run, quoted in every problem line about it. The means proves itself before the step: the
+   * process reads as the apply's wait gate reads it (gateState): under the case's name, running, or for `zombie` a
+   * zombie; else the row is the harness's error, never a pass, and the poll stops as soon as the process has ended. A
+   * `lives: end` app must still run when the run has ended, a `delay` one when the harness releases it (judgeLiveApps; a
+   * joint row's own check, step(), holds its cross-os process).
    */
   private async liveApp(app: { comm: string; lives: 'end' | 'delay' | 'zombie' }): Promise<number> {
     const sleepPath = (spawnSync('sh', ['-c', 'command -v sleep'], { encoding: 'utf8', stdio: NO_STDIN }).stdout ?? '').trim()
+    const binDir = join(this.dir, 'bin')
+    fs.mkdirSync(binDir, { recursive: true })
+    const n = ++this.liveAppCount
+    const errPath = join(binDir, `live-app-${n}.err`)
+    const asBash = process.platform === 'linux' && app.comm !== 'sleep'
     let prog = sleepPath
     if (app.comm !== 'sleep') {
-      const binDir = join(this.dir, 'bin')
-      fs.mkdirSync(binDir, { recursive: true })
       prog = join(binDir, app.comm)
-      fs.copyFileSync(sleepPath, prog)
+      fs.copyFileSync(asBash ? (this.hn.h.bash ?? '/bin/bash') : sleepPath, prog)
       fs.chmodSync(prog, 0o755)
     }
-    const asSleep = process.platform === 'linux'
+    // No startup file of the harness's environment reaches the copy's bash (it reads none but BASH_ENV, run with -c).
+    const env: NodeJS.ProcessEnv = { ...process.env }
+    for (const k of ['BASH_ENV', 'ENV', 'SHELLOPTS', 'BASHOPTS']) delete env[k]
+    const said = (): string => {
+      let t = ''
+      try {
+        t = fs.readFileSync(errPath, 'utf8').trim()
+      } catch {
+        t = ''
+      }
+      return t === '' ? 'its standard error empty' : `its standard error ${show(t.length > 400 ? `${t.slice(0, 400)}…` : t)}`
+    }
     const seen = (pid: number): string => {
       const r = gateRead(pid)
-      return `ps -o comm= ${show(r.comm || '(nothing)')}, -o stat= ${show(r.stat || '(nothing)')}`
+      return `ps -o comm= ${show(r.comm || '(nothing)')}, -o stat= ${show(r.stat || '(nothing)')}; ${said()}`
     }
+    const form = asBash ? `a copy of ${this.hn.h.bash ?? '/bin/bash'} in read -t` : app.comm === 'sleep' ? 'the system sleep' : 'a copy of sleep'
+    const errFd = fs.openSync(errPath, 'w')
+    let s: Spawned
+    try {
+      if (app.lives === 'zombie') {
+        // The child exits; its parent (a sleep that bash became, by its own name) never reaps it, so ps shows it as Z.
+        // The bash copy's child waits 0.5 s on the pipe first (on fd 3: a background job's own stdin is /dev/null when
+        // job control is off; measured, 5 ms against 505 ms), so its parent has become that sleep by then.
+        const child = asBash ? `exec 3<&0; ( exec "$HRH_A1" -c 'read -r -t 0.5 _ 0<&3' "$HRH_A2" ) & exec 3<&-;` : '"$HRH_A1" 0.5 &'
+        s = this.hn._spawn(this.bash, ['-c', `${child} echo $!; exec sleep 600`], { stdio: [asBash ? 'pipe' : 'ignore', 'pipe', errFd], detached: true, env: { ...env, HRH_A1: prog, HRH_A2: app.comm } }, 'zombie parent')
+      } else {
+        s = this.hn._spawn(prog, asBash ? ['-c', 'read -r -t 600 _', app.comm] : ['600'], { stdio: [asBash ? 'pipe' : 'ignore', 'ignore', errFd], detached: true, env }, `live ${app.comm}`)
+      }
+    } finally {
+      fs.closeSync(errFd)
+    }
+    s.child.stdin?.on('error', () => undefined)
     if (app.lives === 'zombie') {
-      // The child exits; its parent (a sleep that bash became) never reaps it, so ps shows it as Z.
-      const s = this.hn._spawn(this.bash, ['-c', `${asSleep ? '( exec -a sleep "$HRH_A1" 0.2 )' : '"$HRH_A1" 0.2'} & echo $!; exec sleep 600`], { stdio: ['ignore', 'pipe', 'ignore'], detached: true, env: { ...process.env, HRH_A1: prog } }, 'zombie parent')
       let out = ''
       s.child.stdout?.setEncoding('utf8').on('data', (d: string) => (out += d))
-      if (!(await pollUntil(() => out.includes('\n'), this.hn.opts.waitMs))) throw new Error('the zombie parent printed no pid')
+      if (!(await pollUntil(() => out.includes('\n') || s.code !== undefined, this.hn.opts.waitMs)) || !out.includes('\n')) throw new Error(`the zombie parent printed no pid (${s.code === undefined ? 'running' : `ended, exit ${String(s.code)}`}; ${said()})`)
       const pid = Number(out.trim())
-      const z = await pollUntil(() => gateState(pid, app.comm) === 'zombie', this.hn.opts.waitMs)
-      if (!z) throw new Error(`process ${pid} never became a zombie named ${app.comm} as the apply's wait gate reads it (${seen(pid)}): the means did not take`)
-      this.note(`live app: pid ${pid}, a zombie named ${app.comm}${asSleep ? ' (argv[0] sleep)' : ''}`)
+      // Until it is a zombie, or nothing has that number any more (reaped: it never will be).
+      await pollUntil(() => {
+        const st = gateState(pid, app.comm)
+        return st === 'zombie' || (st === 'other' && gateRead(pid).stat === '')
+      }, this.hn.opts.waitMs)
+      if (gateState(pid, app.comm) !== 'zombie') throw new Error(`process ${pid} never became a zombie named ${app.comm} as the apply's wait gate reads it (${form}; ${seen(pid)}): the means did not take`)
+      this.note(`live app: pid ${pid}, a zombie named ${app.comm} (${form})`)
       return pid
     }
-    const s = this.hn._spawn(prog, ['600'], { stdio: 'ignore', detached: true, ...(asSleep ? { argv0: 'sleep' } : {}) }, `live ${app.comm}`)
-    const live = await pollUntil(() => s.code === undefined && gateState(s.pid, app.comm) === 'running', this.hn.opts.waitMs)
-    if (!live) throw new Error(`the live app is not a live process named ${app.comm} here (pid ${s.pid}, ${s.code === undefined ? 'running' : `ended, exit ${String(s.code)}`}; ${seen(s.pid)}): the means did not take`)
-    this.note(`live app: pid ${s.pid}, running, named ${app.comm}${asSleep ? ' (argv[0] sleep)' : ''}`)
+    const live = await pollUntil(() => s.code !== undefined || gateState(s.pid, app.comm) === 'running', this.hn.opts.waitMs)
+    if (!live || s.code !== undefined || gateState(s.pid, app.comm) !== 'running') throw new Error(`the live app is not a live process named ${app.comm} here (pid ${s.pid}, ${form}, ${s.code === undefined ? 'running' : `ended, exit ${String(s.code)}`}; ${seen(s.pid)}): the means did not take`)
+    this.note(`live app: pid ${s.pid}, running, named ${app.comm} (${form})`)
     if (app.lives === 'delay') {
       this.later(DELAY_MS, () => {
-        if (s.code !== undefined || gateState(s.pid, app.comm) !== 'running') this.liveAppGone.push(`harness: the live app ${s.pid} (${app.comm}, lives: delay) had ended before the harness ended it ${DELAY_MS} ms after the spawn (${s.code === undefined ? seen(s.pid) : `exit ${String(s.code)}`}): the row proves nothing about a live pid`)
-        endChild(s)
+        if (s.code !== undefined || gateState(s.pid, app.comm) !== 'running') this.liveAppGone.push(`harness: the live app ${s.pid} (${app.comm}, lives: delay) had ended before the harness released it ${DELAY_MS} ms after the spawn (${s.code === undefined ? seen(s.pid) : `exit ${String(s.code)}; ${said()}`}): the row proves nothing about a live pid`)
+        // The bash copy's release: a line on its pipe ends its `read` and it exits; any other form is ended.
+        if (asBash && s.child.stdin && !s.child.stdin.destroyed) s.child.stdin.end('\n')
+        else endChild(s)
       })
-    } else this.liveApps.push({ s, comm: app.comm })
+    } else this.liveApps.push({ s, comm: app.comm, said })
     return s.pid
   }
 
-  /** The `lives: end` apps of this run (liveApp), judged when the run has ended (judgeLiveApps). */
-  private liveApps: { s: Spawned; comm: string }[] = []
-  /** A `lives: delay` app found ended before the harness's own end of it (liveApp). */
+  /** The live apps this run made (liveApp), for their files' names. */
+  private liveAppCount = 0
+  /** The `lives: end` apps of this run (liveApp), judged when the run has ended (judgeLiveApps), each with its stderr. */
+  private liveApps: { s: Spawned; comm: string; said: () => string }[] = []
+  /** A `lives: delay` app found ended before the harness's own release of it (liveApp). */
   private liveAppGone: string[] = []
 
   /** PR-7a CI round 1 (U1): the run's live apps lived as the case says: an `end` one runs still, a `delay` one lived. */
   private judgeLiveApps(): void {
     this.problems.push(...this.liveAppGone.splice(0))
-    for (const { s, comm } of this.liveApps) {
-      if (s.code !== undefined || gateState(s.pid, comm) !== 'running') this.problems.push(`harness: the live app ${s.pid} (${comm}, lives: end) had ended before the run did (${s.code === undefined ? 'no longer running' : `exit ${String(s.code)}`}): the row proves nothing about a live pid`)
+    for (const { s, comm, said } of this.liveApps) {
+      if (s.code !== undefined || gateState(s.pid, comm) !== 'running') this.problems.push(`harness: the live app ${s.pid} (${comm}, lives: end) had ended before the run did (${s.code === undefined ? 'no longer running' : `exit ${String(s.code)}`}; ${said()}): the row proves nothing about a live pid`)
     }
   }
 
