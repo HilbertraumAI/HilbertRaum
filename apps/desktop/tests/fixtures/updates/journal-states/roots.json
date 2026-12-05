@@ -23,7 +23,7 @@
       {"id":"paren-open","name":"HR (1","twins":["cmd","sh","command"]},
       {"id":"paren-close","name":"HR 1)","twins":["cmd","sh","command"]},
       {"id":"parens","name":"HR (copy)","twins":["cmd","sh","command"]},
-      {"id":"apostrophe","name":"Peter's Kit","twins":["cmd","sh","command"]},
+      {"id":"apostrophe","name":"Robin's Kit","twins":["cmd","sh","command"]},
       {"id":"comma","name":"a,b","twins":["cmd","sh","command"]},
       {"id":"semicolon","name":"a;b","twins":["cmd","sh","command"]},
       {"id":"equals","name":"a=b","twins":["cmd","sh","command"]},
