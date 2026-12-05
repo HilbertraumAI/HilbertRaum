@@ -881,8 +881,9 @@ a path, a file name, a host or user name, free text or an error's text ([`app-up
   it starts. The bash lines end in a UTC `t=` to the second. The Windows lines end in cmd's own
   `d="%date% %time%"` with every `"` removed: the date and time as this computer's locale writes them,
   or the value of an environment variable named `date` or `time` where one is set; no reader parses it,
-  it can hold bytes outside ASCII, and with a long locale format a line can pass 256 bytes ("Copy
-  details for support" shows each byte outside 0x20–0x7E as `?`). The versions these lines name are
+  it can hold bytes outside ASCII, and with a long locale format a line can pass 256 bytes (the
+  support copy of this log, which P6's second half builds, is to show each byte outside 0x20–0x7E as
+  `?`, `app-updates.md` §5.3; no copy of `update.log` exists yet). The versions these lines name are
   data-fed too: read from `unconfirmed.txt`, `handoff.txt`, `journal.txt` or an app's file name on the
   drive, each 1 to 64 characters of `[0-9A-Za-z.+-]`, so the word-shaped caveat below applies to them.
 - **Data-fed keys:** some values come from a file another program or build wrote: the drive record's

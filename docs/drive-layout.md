@@ -274,8 +274,8 @@ HILBERTRAUM/
 >   line: the version it installed and, per system, the version it replaced, `none` or `unknown`) and
 >   `<v>.dsse.json` (a copy of the update's signed envelope), for the new version to read; release 1
 >   never reads them (`app-updates.md` §5.5 "J5's records"). No build hands an update to the scripts
->   yet (see *Updating a drive* below). `incoming/` was never planned: an import stages under
->   `updates/staging/` (`app-updates.md` §4.2). The rest are **not shipped**: the workspace is a single flat dir whose DB is
+>   yet (see *Updating a drive* below). `incoming/` is not part of the update design and was never
+>   built: an import stages under `updates/staging/` (`app-updates.md` §4.2). The rest are **not shipped**: the workspace is a single flat dir whose DB is
 >   `hilbertraum.sqlite` or `hilbertraum.sqlite.enc` (mode is an attribute, not a directory), and the embeddings
 >   sidecar reuses the same `runtime/llama.cpp/<os>/` binary.
 >

@@ -63,17 +63,21 @@ chmod +x HilbertRaum-<version>.AppImage
 ```
 
 **"Error: $FUSERMOUNT_PROG not set" (exit code 127): the computer needs FUSE 3.** The AppImage
-mounts itself through FUSE 3: it needs the `fusermount3` program (or `fusermount`) and `/dev/fuse`,
-and without them it stops at once with that message. Install the package once:
+mounts itself through FUSE 3, with the `fusermount3` program (or `fusermount`). Without that program
+it stops at once with this message. Install the package once:
 
 - Ubuntu, Debian, Linux Mint: `sudo apt install fuse3`
 - Fedora: `sudo dnf install fuse3`
 
-No administrator rights on this computer? Start the app without FUSE instead. It then unpacks
-itself into a folder named `appimage_extracted_…` in your temporary folder (`$TMPDIR`), several
-hundred megabytes, so the first start takes longer. The folder is kept and reused at the next start
-of the same version; each version gets its own and nothing removes them, so delete old ones yourself
-when you need the space:
+FUSE also needs the device `/dev/fuse`; without it the AppImage cannot mount itself either (what it
+prints then has not been checked). Start it without FUSE, as below.
+
+No administrator rights on this computer, or no `/dev/fuse`? Start the app without FUSE instead. It
+then unpacks itself into a folder named `appimage_extracted_…` in the system's temporary folder
+(`$TMPDIR` when that is set), several hundred megabytes, so the first start takes longer. The folder
+is kept and reused at the next start of the same version, each version gets its own, and HilbertRaum
+never removes them, so delete old ones yourself when you need the space. A system that empties its
+temporary folder (at a restart, for example) makes the next start unpack again:
 
 ```bash
 APPIMAGE_EXTRACT_AND_RUN=1 ./start-hilbertraum.sh            # prepared drive
@@ -1187,6 +1191,42 @@ start would start: while an update is in progress (`updates/applying/` exists) a
 update instead; the third start of a newly installed version that has not yet opened can go back to
 the previous version kept in `updates/previous/`; and when the top level holds no app but
 `updates/previous/` does, a start brings that one back, where the check says it found no app.
+
+---
+
+## The launcher says an update could not continue, or a version did not open
+
+After an update installed from inside the app (no version offers one yet), the launcher at the drive's
+top level can print one of three messages before it starts the app. Each ends with "Your workspace is
+unchanged. See READ ME FIRST.txt on the drive." The drive's support log says which case it was: run the
+launcher with `--check` (`/check` on Windows, see "Two app versions on the drive" above) and copy what
+it prints for a support request; the code after each heading below is the one the log names.
+
+**"The update in progress could not continue from here."** (`UPD-LAUNCH-FALLTHROUGH`) An update was cut
+short, for example by switching the computer off or pulling the drive while it ran. The launcher
+normally finishes it at the next start; this time it could not, because the update's script for this
+kind of computer is not on the drive (the update was started on a Windows, Mac or Linux computer of
+another kind), because the drive cannot be written (a USB stick or SD card with its lock switch on), or
+because it has already tried three times. It then starts the app it finds on the drive, as it is. What
+to do: if the update was started on another kind of computer, start the drive there once so the update
+finishes; if the drive is write-protected, make it writable and start again; otherwise keep the drive
+as it is and ask for support with the log.
+
+**"HilbertRaum did not open properly after three tries, and no earlier version on this drive can be
+started instead."** (`UPD-LAUNCH-NOTHING-TO-RESTORE`) A newly installed version was started three times
+and its window never opened. The launcher would then go back to the version before it, but the drive
+holds none it can use. It starts the new version again (on Windows after you press a key), and shows
+the message at each start until that version opens. What to do: look for what stops it on this
+computer: a security warning or block ("Windows protected your PC" / "macOS cannot open the app"
+above), an antivirus that quarantined it, or on Linux the cases under "Linux: the AppImage does not
+start".
+
+**"This version of HilbertRaum did not open properly after three tries, but it has opened before. Use
+the computer where it opened."** (`UPD-LAUNCH-CANT-START`) The newly installed version did not open on
+this computer in three starts, but it has opened on another computer since the update. So the launcher
+does not go back to the earlier version; it starts the new one again (on Windows after you press a
+key). What to do: use the drive on the computer where it opened;
+on this computer, look for what stops it, as for the message above.
 
 ---
 

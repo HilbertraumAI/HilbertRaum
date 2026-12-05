@@ -194,18 +194,21 @@ Key config points:
   944,632 bytes with no `NEEDED` library, and the squashfs is zstd (the legacy image's is gzip); it
   started 3 of 3, normally and under `APPIMAGE_EXTRACT_AND_RUN=1`, where the legacy runtime failed 3
   of 3. It still needs a `fusermount3` (or `fusermount`) program, package `fuse3`, and `/dev/fuse`:
-  without them it exits 127 ("Error: $FUSERMOUNT_PROG not set") and only extract-and-run starts it;
-  extract-and-run keeps its folder (`$TMPDIR/appimage_extracted_<hash of the image>`) and reuses it at
-  the next start; no AppImage starts from a `noexec` mount (exit 126). **What electron-builder 26.18.0
+  with no such program on `PATH` it exits 127 ("Error: $FUSERMOUNT_PROG not set") and only
+  extract-and-run starts it (measured); a missing `/dev/fuse` was not run, so its message and exit code
+  are unknown, and extract-and-run is the way there too. Extract-and-run keeps its folder
+  (`$TMPDIR/appimage_extracted_<hash of the image>`, measured with `TMPDIR` set) and reuses it at the
+  next start; no AppImage starts from a `noexec` mount (exit 126). **What electron-builder 26.18.0
   makes of the key** (T7.12, read from the installed sources, offline): the toolset is fetched only
   while an AppImage is built, from an archive whose sha256 the installed package pins; the build goes
   through the static path and passes `-comp zstd` to `mksquashfs` (no `compression` key is set); the
   `.desktop` entry is `Exec=AppRun %U`; `AppRun` is byte for byte the legacy one, probe included. So
   `AppRun`'s probe alone now decides `--no-sandbox` (app-update S-P7-1). `linux.executableArgs` and
   `appImage.executableArgs` must stay unset: either replaces that default entry. `packaging.test.ts`
-  pins the key and reads the entry and the probe from the installed electron-builder; the built
-  AppImage is first read at the next run of the release workflow (its checks: the runtime's version,
-  offset and sha256, `Compression zstd`, the entry and `AppRun` after `--appimage-extract`). User-facing
+  pins the key and reads the entry and the probe from the installed electron-builder; no test holds the
+  compression. The built AppImage is first read by hand, from the `linux-appimage` artifact of the next
+  release workflow run: the workflow checks none of it (the reads and their expected values: "The
+  `workflow_dispatch` pre-flight" below). User-facing
   side: `troubleshooting.md` "Linux: the AppImage does not start" and `known-limitations.md` "Security
   & privacy".
 - **The Linux floor is the AI engine's, not the AppImage's (#530).** Electron runs on Ubuntu
@@ -1534,12 +1537,20 @@ nothing and makes no draft. A sound pre-flight shows:
 - the key check green on the three build legs;
 - the three `llama-runtime-*.zip` size lines, the SBOM line and `make-payload`'s lines;
 - eleven run artifacts: the three apps, the three engine zips, the SBOM, the payload and the three
-  electron-builder caches.
+  electron-builder caches;
+- read by hand, since the static AppImage runtime (app-update T7.12; the workflow checks none of it), on
+  the `linux-appimage` artifact's `HilbertRaum-<version>.AppImage` in a Linux shell: `--appimage-version`
+  names type2-runtime `dd6cebe` (the legacy runtime names `effcebc`); `--appimage-offset` prints
+  `944632`; the file's first 944,632 bytes have spike 4a's runtime sha256
+  `2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d` (the same pinned archive);
+  `unsquashfs -o 944632 -s` on the file shows `Compression zstd`; after `--appimage-extract`,
+  `squashfs-root/HilbertRaum.desktop` holds `Exec=AppRun %U` and `squashfs-root/AppRun` the
+  `unshare -Ur true` probe. `effcebc`, or `--no-sandbox` in the entry, means the toolset did not apply.
 
 The pre-flight of 2026-11-30 took 18 minutes (the two Windows test shards of that time 9 and 12
-minutes, `build-win` 6, `build-mac` 2, `build-linux` 2, `payload` half a minute). `test-win` has run in
-four shards since app-update Δ-96, with the update scripts' cmd rows; the next run gives their times. The `release` job's first step is first
-seen on release 1's own tag run. A failed job that shows the known Windows flake (#458) is re-run once
+minutes, `build-win` 6, `build-mac` 2, `build-linux` 2, `payload` half a minute). `test-win` runs in
+four shards since app-update Δ-96, with the update scripts' cmd rows; its next run gives their times.
+The `release` job's first step is first seen on release 1's own tag run. A failed job that shows the known Windows flake (#458) is re-run once
 with `gh run rerun <run> --failed`; any other red job is read, not re-run.
 
 **The update key check: the release guard's three steps (app-update W-3, F-3;
