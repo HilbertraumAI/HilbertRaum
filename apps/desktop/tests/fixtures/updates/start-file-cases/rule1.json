@@ -274,6 +274,210 @@
         "exit": {"byTwin":{"cmd":0}},
         "after": {"paths":{"updates/update.log":{"absent":true},"updates/launch-count.txt":{"absent":true}},"only":{"updates":[]},"rest":"unchanged"}
       }
+    },
+    {
+      "id": "r1-marker-not-created-read-only-drive",
+      "why": "5.6 \"Rule 1, `Start HilbertRaum.cmd`\" and \"Rule 1, `start-hilbertraum.sh` and `Start HilbertRaum.command`\" (the marker line puts its error redirection first, 2>nul (>... type nul) and 2>/dev/null : > ..., so a marker that cannot be made, a read-only drive, prints only table B.7's lines and not the shell's own Access is denied. or Permission denied above them; the owner, 2026-12-04, T7.4a/T7.4b STOP-1, ruled at 0512787c; the resume is started only when the marker exists); 5.6 \"The fall-through\" (when updates/applying/ exists: one update.log line launcher-fallthrough reason=marker-not-created, N defined: a read-only or full drive, then the message UPD-LAUNCH-FALLTHROUGH, no pause, and on to the counter); 5.6 \"Write results in the start files\" (update.log writes ignore failure); 5.6 \"When it acts\" (the counter acts only while updates/applying/ is absent); 5.6 \"Rule 2\" (a root with no artifact of this system), \"Rule 3\" (two or more); 5.6 \"Pause\" (none after the fall-through); 5.6 \"The lines release 1's start files print\" (UPD-LAUNCH-FALLTHROUGH); 5.6 \"How the order stands in the files\" (step (5), bash: today's chmod +x \"$APP\" 2>/dev/null || true and exec, so a chmod that fails never stops the exec; T7.0e STOP-R2, ruled at 11d7b214). The whole drive refuses every write while updates/applying/ holds this twin's script: no marker, so no resume; the fall-through's line cannot be appended, so update.log is as it was; the message prints and no other line but today's; the root's one app starts",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"updates/applying/{apply}":{"stand":"apply-recorder"},"updates/update.log":{"text":"\nr1-app win32 handoff-spawned version=1.2.0 t=2026-12-01T10:00:00Z\n"}}},
+      "event": {"run":"start","faults":[
+        {"op":"create","in":"","note":"the whole drive made read-only by one means for every fault of this event: Windows an inheritable access-list entry on the scratch root that denies creating files and folders, writing, appending and deleting; macOS and Linux chmod -R a-w on the scratch root, by a harness that does not run as root (the owner may still change a file's mode). Every entry stays as it was"},
+        {"op":"create","in":"updates","note":"the same read-only drive"},
+        {"op":"create","in":"updates/applying","note":"the same read-only drive: the marker cannot be made"},
+        {"op":"append","path":"updates/update.log","note":"the same read-only drive: the fall-through's line cannot be appended"}
+      ]},
+      "expect": {
+        "printed": ["","  The update in progress could not continue from here.","  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",""],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/applying/launch-1":{"absent":true},"updates/update.log":{"unchanged":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r1-resume-before-two-root-apps",
+      "why": "5.6 \"The order\" ((1) rule 1; (2) the counter; (3) rule 2; (4) rule 3, the #235 refusal; (5) start the root's app); 5.6 \"How the order stands in the files\" (rule 1 right after the head, CHECK and the two variables; today's count of the root's apps only after the fall-through and the unconfirmed.txt read); 5.6 \"Rule 1, `Start HilbertRaum.cmd`\" and \"Rule 1, `start-hilbertraum.sh` and `Start HilbertRaum.command`\" (the lowest free marker is created, the resume is started and the file ends with exit 0; no line after the block is read). updates/applying/ holds this twin's script while the root holds two artifacts of this system: rule 1 resumes before anything counts the root's apps, so rule 3 never runs: the end of r1-first-resume, both apps where they were",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"applying","set":{"{app:1.0.0}":{"stand":"app-1.0.0"}}},
+      "event": {"run":"start"},
+      "sameAs": "r1-first-resume"
+    },
+    {
+      "id": "r1-fallthrough-then-two-apps",
+      "why": "5.6 \"The order\" ((1) rule 1; (2) the counter; (3) rule 2; (4) rule 3); 5.6 \"The fall-through\" (when updates/applying/ exists: one update.log line launcher-fallthrough reason=markers-used, three markers, then the message, no pause, and on to the counter); 5.6 \"When it acts\" (the counter acts only while updates/applying/ is absent, on a root with exactly one artifact of this system); 5.6 \"Rule 2\" (only on a root with no artifact of this system); 5.6 \"Rule 3\" (two or more root artifacts of this system: today's #235 refusal, unchanged, then two added lines, pause as today, exit 1; log launcher-two-apps); 5.6 \"Rule 3's additions and the `/check` lines as text\" (count=<n>, the root's apps of this system); 5.6 \"Pause\" (none after the fall-through); 5.6 \"The lines release 1's start files print\" (UPD-LAUNCH-FALLTHROUGH; rule 3, after today's refusal text). updates/applying/ holds this twin's script and three markers while the root holds two artifacts of this system: the fall-through's message, then rule 3's refusal with its two lines; nothing is started and nothing moves",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"{app:1.0.0}":{"stand":"app-1.0.0"},"updates/applying/{apply}":{"stand":"apply-recorder"},"updates/applying/launch-1":{"empty":true},"updates/applying/launch-2":{"empty":true},"updates/applying/launch-3":{"empty":true}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": ["","  The update in progress could not continue from here.","  Your workspace is unchanged. See READ ME FIRST.txt on the drive.","",{"today":"two-apps-refusal"},"  If this appeared after an update, do not delete anything yet.","  See READ ME FIRST.txt on the drive.","",{"pause":"cmd"}],
+        "log": ["r1-launcher {os} launcher-fallthrough reason=markers-used code=UPD-LAUNCH-FALLTHROUGH","r1-launcher {os} launcher-two-apps count=2"],
+        "lastResult": [],
+        "started": null,
+        "exit": 1,
+        "after": {"paths":{"updates/applying/launch-4":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r1-resume-with-an-app-in-previous",
+      "why": "5.6 \"The order\" ((1) rule 1 before (2) the counter and (3) rule 2); 5.6 \"Rule 1, `Start HilbertRaum.cmd`\" and \"Rule 1, `start-hilbertraum.sh` and `Start HilbertRaum.command`\" (the lowest free marker is created, the resume is started and the file ends with exit 0; no line after the block is read). updates/applying/ holds this twin's script; the root holds one artifact of this system, updates/previous/ another, and unconfirmed.txt names the root's version with the count at 2: rule 1 resumes, so neither the counter nor rule 2 runs: the end of r1-first-resume",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"count2","set":{"updates/applying/{apply}":{"stand":"apply-recorder"},"updates/previous/{app:1.0.0}":{"stand":"app-1.0.0"}}},
+      "event": {"run":"start"},
+      "sameAs": "r1-first-resume"
+    },
+    {
+      "id": "r1-fallthrough-with-an-app-in-previous-no-fallback",
+      "why": "5.6 \"The fall-through\" (reason=markers-used, the message, no pause, on to the counter); 5.6 \"When it acts\" (the counter acts only while updates/applying/ is absent: no count, so no n = 3 and no fallback); 5.6 \"Rule 2\" (only on a root with no artifact of this system); 5.6 \"Rule 3\" (two or more); 5.6 \"Pause\"; 5.6 \"The lines release 1's start files print\" (UPD-LAUNCH-FALLTHROUGH). updates/applying/ holds this twin's script and three markers; the root holds the unconfirmed version with the count at 2 and updates/previous/ holds another app, everything the counter fallback would use: the message, no count, nothing moves, and the root's app starts: the end of r1-fallthrough-then-no-count",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"count2","set":{"updates/applying/{apply}":{"stand":"apply-recorder"},"updates/applying/launch-1":{"empty":true},"updates/applying/launch-2":{"empty":true},"updates/applying/launch-3":{"empty":true},"updates/previous/{app:1.0.0}":{"stand":"app-1.0.0"}}},
+      "event": {"run":"start"},
+      "sameAs": "r1-fallthrough-then-no-count"
+    },
+    {
+      "id": "r1-three-resumes-then-fallthrough",
+      "why": "5.6 \"Rule 1, `Start HilbertRaum.cmd`\" and \"Rule 1, `start-hilbertraum.sh` and `Start HilbertRaum.command`\" (the lowest free of launch-1, launch-2, launch-3 is created, and when it exists the resume is started in updates/applying with the one argument resume and the file ends with exit 0); 5.2 the launch-<n> row (empty files, one per resume a start file began, N = 3; the apply deletes them); 5.6 \"The fall-through\" (three markers: reason=markers-used, the message, no pause, on to the counter); 5.6 \"Pause\"; 5.6 \"The lines release 1's start files print\" (UPD-LAUNCH-FALLTHROUGH). Four starts on one drive whose updates/applying/ holds this twin's script, an apply that records its start and does nothing else, so no marker is deleted: three resumes, launch-1, launch-2 and launch-3, then the fall-through and the root's app",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"applying"},
+      "steps": [
+        {"event":{"run":"start"},"expect":{"printed":[],"log":[],"lastResult":[],"started":{"apply":["resume"],"cwd":"updates/applying"},"exit":0,"after":{"paths":{"updates/applying/launch-1":{"empty":true}},"rest":"unchanged"}}},
+        {"event":{"run":"start"},"expect":{"printed":[],"log":[],"lastResult":[],"started":{"apply":["resume"],"cwd":"updates/applying"},"exit":0,"after":{"paths":{"updates/applying/launch-2":{"empty":true}},"rest":"unchanged"}}},
+        {"event":{"run":"start"},"expect":{"printed":[],"log":[],"lastResult":[],"started":{"apply":["resume"],"cwd":"updates/applying"},"exit":0,"after":{"paths":{"updates/applying/launch-3":{"empty":true}},"rest":"unchanged"}}},
+        {"event":{"run":"start"},"expect":{"printed":["","  The update in progress could not continue from here.","  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",""],"log":["r1-launcher {os} launcher-fallthrough reason=markers-used code=UPD-LAUNCH-FALLTHROUGH"],"lastResult":[],"started":{"app":"{app:1.1.0}","env":"root"},"exit":{"byTwin":{"cmd":0}},"after":{"paths":{"updates/applying/launch-4":{"absent":true}},"rest":"unchanged"}}}
+      ]
+    },
+    {
+      "id": "plain-start-app-mode-cannot-change",
+      "why": "5.6 \"How the order stands in the files\" (step (5), bash: today's chmod +x of the app with 2>/dev/null and || true, then exec, so a chmod that fails, as on a read-only mount, never stops the exec under set -e; T7.0e STOP-R2, ruled at 11d7b214; or the .command's unpack branch and start, unchanged, for which the record states no chmod); 5.6 the order (5) (start the root's app as today); 5.6 the start files' update.log events (none on a start that finds no updates/ folder). A plain start on Linux whose app's mode cannot be changed (chmod fails for it and says so on stderr): the error is not printed, the app is still started, and the end is that of plain-start-no-updates-folder. The command twin does not apply: the record gives the guarded chmod for the .sh's start only",
+      "twins": ["sh"],
+      "before": {"base":"plain"},
+      "event": {"run":"start","faults":[{"op":"mode","path":"{app:1.1.0}","note":"a stub of chmod first on PATH that prints one line on stderr and fails for this file, and hands every other call on to the system's chmod; the file keeps the execute bit it was planted with"}]},
+      "sameAs": "plain-start-no-updates-folder"
+    },
+    {
+      "id": "r1-markers-used-no-date",
+      "why": "5.6 \"The bash texts\" (hr_log, defined before rule 1: one date write of the whole frame, every % of the line doubled; with no date at all, exit 127, printf writes the line with an empty t=; T7.4b Q-1, the orchestrator 2026-12-04, ruled at 0512787c); 5.6 \"The fall-through\" (three markers: reason=markers-used, the message, no pause, on to the counter); 5.6 \"The lines release 1's start files print\" (UPD-LAUNCH-FALLTHROUGH); 5.3 the update.log line's form (an empty line, then the line). The drive of r1-markers-used, on a host where date cannot be found: the fall-through's line is still appended once, with an empty t=, and the rest of the end is r1-markers-used's",
+      "twins": ["sh","command"],
+      "before": {"sameAs":"r1-markers-used"},
+      "event": {"run":"start","faults":[{"op":"no-program","program":"date","note":"a stub named date first on PATH that writes nothing and exits 127 on every call, bash's own code for a command not found; it changes no entry of the drive"}]},
+      "expect": {
+        "printed": ["","  The update in progress could not continue from here.","  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",""],
+        "log": [{"text":"r1-launcher {os} launcher-fallthrough reason=markers-used code=UPD-LAUNCH-FALLTHROUGH","time":"empty"}],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "after": {"paths":{"updates/applying/launch-1":{"empty":true},"updates/applying/launch-4":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r1-resume-gets-the-starting-environment",
+      "why": "5.6 \"Rule 1, `Start HilbertRaum.cmd`\" (the frozen text: rule 1 sets N, and the resume is started by the line that begins (goto) 2>nul & start, then exit /b 0); 5.6 \"Why the prefix\" (measured side effect: the resume gets the start file's starting environment, not the variables it set inside its setlocal; the apply needs none of them); 5.6 \"The order\" (the .cmd's head is setlocal enableextensions disabledelayedexpansion, then set \"COPYCMD=\"; the two variables HILBERTRAUM_DRIVE_ROOT and HILBERTRAUM_MANIFESTS_DIR are set after the head). The drive and the end of r1-first-resume, the start file inheriting COPYCMD=/-Y and none of HILBERTRAUM_DRIVE_ROOT, HILBERTRAUM_MANIFESTS_DIR and N: the resume inherits COPYCMD as the start file inherited it, and none of the three the start file set inside its setlocal",
+      "twins": ["cmd"],
+      "before": {"sameAs":"r1-first-resume"},
+      "event": {"run":"start","env":{"COPYCMD":"/-Y"},"unsetEnv":["HILBERTRAUM_DRIVE_ROOT","HILBERTRAUM_MANIFESTS_DIR","N"]},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"apply":["resume"],"cwd":"updates/applying","env":{"COPYCMD":"/-Y","HILBERTRAUM_DRIVE_ROOT":null,"HILBERTRAUM_MANIFESTS_DIR":null,"N":null}},
+        "exit": 0,
+        "after": {"paths":{"updates/applying/launch-1":{"empty":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "r1-markers-used-stdout-closed",
+      "why": "5.6 \"Every message before the start stands in `( ... ) 2>/dev/null || true`\" (here and in the counter's messages (i) and (iii), so a message that cannot be written costs only the message; measured under bash 5.2 with the bare echos: with standard output closed, a full device or a pipe nobody reads, set -e ended the file at the first echo, the state's update.log line already written and no app started; the owner, 2026-12-04, T7.4b Fable review M-1, ruled at 9925cc94); 5.6 \"The fall-through\" (three markers: one update.log line reason=markers-used, then the message, no pause, and on to the counter). The drive of r1-markers-used, the start file's standard output a closed descriptor: the end of r1-markers-used (its log line, the root's app started), the message lost with nothing else",
+      "twins": ["sh","command"],
+      "before": {"sameAs":"r1-markers-used"},
+      "event": {"run":"start","bash":{"stdout":"closed"}},
+      "sameAs": "r1-markers-used"
+    },
+    {
+      "id": "r1-markers-used-stdout-full",
+      "why": "5.6 \"Every message before the start stands in `( ... ) 2>/dev/null || true`\" (a message that cannot be written costs only the message; measured with the bare echos: a full device ended the file at the first echo with no app; the owner, 2026-12-04, T7.4b Fable review M-1, ruled at 9925cc94); 5.6 \"The fall-through\" (three markers: reason=markers-used, the message, no pause, on to the counter). The drive of r1-markers-used, the start file's standard output /dev/full (every write fails: no space left on the device): the end of r1-markers-used",
+      "twins": ["sh","command"],
+      "before": {"sameAs":"r1-markers-used"},
+      "event": {"run":"start","bash":{"stdout":"full"}},
+      "sameAs": "r1-markers-used"
+    },
+    {
+      "id": "r1-markers-used-stdout-dead-pipe",
+      "why": "5.6 \"Every message before the start stands in `( ... ) 2>/dev/null || true`\" (a message that cannot be written costs only the message; the subshell takes the pipe's SIGPIPE too, which a || true after each echo would not; measured with the bare echos: a pipe nobody reads ended the file at the first echo, exit 141, no app; the owner, 2026-12-04, T7.4b Fable review M-1, ruled at 9925cc94); 5.6 \"The fall-through\" (three markers: reason=markers-used, the message, no pause, on to the counter). The drive of r1-markers-used, the start file's standard output a pipe whose reader has ended (a write raises SIGPIPE, at its default): the end of r1-markers-used",
+      "twins": ["sh","command"],
+      "before": {"sameAs":"r1-markers-used"},
+      "event": {"run":"start","bash":{"stdout":"dead-pipe"}},
+      "sameAs": "r1-markers-used"
+    },
+    {
+      "id": "r1-no-script-stdout-closed",
+      "why": "5.6 \"Every message before the start stands in `( ... ) 2>/dev/null || true`\" (a message that cannot be written costs only the message; measured with the bare echos: a closed standard output ended the file at the first echo with no app; the owner, 2026-12-04, T7.4b Fable review M-1, ruled at 9925cc94); 5.6 \"The fall-through\" (updates/applying/ holds no apply script: reason=no-script, the message, no pause, on to the counter). The drive of r1-no-script, the start file's standard output a closed descriptor: the end of r1-no-script",
+      "twins": ["sh","command"],
+      "before": {"sameAs":"r1-no-script"},
+      "event": {"run":"start","bash":{"stdout":"closed"}},
+      "sameAs": "r1-no-script"
+    },
+    {
+      "id": "r1-no-script-stdout-full",
+      "why": "5.6 \"Every message before the start stands in `( ... ) 2>/dev/null || true`\" (a message that cannot be written costs only the message; the owner, 2026-12-04, T7.4b Fable review M-1, ruled at 9925cc94); 5.6 \"The fall-through\" (reason=no-script, the message, no pause, on to the counter). The drive of r1-no-script, the start file's standard output /dev/full: the end of r1-no-script",
+      "twins": ["sh","command"],
+      "before": {"sameAs":"r1-no-script"},
+      "event": {"run":"start","bash":{"stdout":"full"}},
+      "sameAs": "r1-no-script"
+    },
+    {
+      "id": "r1-no-script-stdout-dead-pipe",
+      "why": "5.6 \"Every message before the start stands in `( ... ) 2>/dev/null || true`\" (a message that cannot be written costs only the message; the subshell takes the pipe's SIGPIPE too; the owner, 2026-12-04, T7.4b Fable review M-1, ruled at 9925cc94); 5.6 \"The fall-through\" (reason=no-script, the message, no pause, on to the counter). The drive of r1-no-script, the start file's standard output a pipe whose reader has ended: the end of r1-no-script",
+      "twins": ["sh","command"],
+      "before": {"sameAs":"r1-no-script"},
+      "event": {"run":"start","bash":{"stdout":"dead-pipe"}},
+      "sameAs": "r1-no-script"
+    },
+    {
+      "id": "plain-start-first-unpack-stdout-closed",
+      "why": "5.6, the sentence after the fall-through block (the .command's first-run unpack notice, today's one-line echo before the unpack, takes the same form, ( echo \"...\" ) 2>/dev/null || true with the line's text unchanged: on a first start of a version with no unpack cache yet and an output that cannot be written, it ended the file with no app, 0 of 12 starts; T7.4b round 5 F-1; the owner, 2026-12-04, ruled at ef303cfb); 5.6 \"How the order stands in the files\" (step (5): the .command's unpack branch and start, unchanged but for the unpack notice's form). A first start of the root's version (no unpack cache under HOME) with the start file's standard output a closed descriptor: the end of plain-start-no-updates-folder, the zip unpacked once and its app started",
+      "twins": ["command"],
+      "before": {"sameAs":"plain-start-no-updates-folder"},
+      "event": {"run":"start","bash":{"stdout":"closed"}},
+      "sameAs": "plain-start-no-updates-folder"
+    },
+    {
+      "id": "plain-start-first-unpack-stdout-full",
+      "why": "5.6, the sentence after the fall-through block (the .command's first-run unpack notice takes the form ( echo \"...\" ) 2>/dev/null || true; on a first start with no unpack cache and an output that cannot be written it had ended the file with no app; T7.4b round 5 F-1; the owner, 2026-12-04, ruled at ef303cfb); 5.6 \"How the order stands in the files\" (step (5): the .command's unpack branch and start). A first start with no unpack cache, the start file's standard output /dev/full: the end of plain-start-no-updates-folder",
+      "twins": ["command"],
+      "before": {"sameAs":"plain-start-no-updates-folder"},
+      "event": {"run":"start","bash":{"stdout":"full"}},
+      "sameAs": "plain-start-no-updates-folder"
+    },
+    {
+      "id": "plain-start-first-unpack-stdout-dead-pipe",
+      "why": "5.6, the sentence after the fall-through block (the .command's first-run unpack notice takes the form ( echo \"...\" ) 2>/dev/null || true, whose subshell takes a pipe's SIGPIPE too; T7.4b round 5 F-1; the owner, 2026-12-04, ruled at ef303cfb); 5.6 \"How the order stands in the files\" (step (5): the .command's unpack branch and start). A first start with no unpack cache, the start file's standard output a pipe whose reader has ended: the end of plain-start-no-updates-folder",
+      "twins": ["command"],
+      "before": {"sameAs":"plain-start-no-updates-folder"},
+      "event": {"run":"start","bash":{"stdout":"dead-pipe"}},
+      "sameAs": "plain-start-no-updates-folder"
+    },
+    {
+      "id": "plain-start-by-relative-path",
+      "why": "5.6 \"The order\" (bash HILBERTRAUM_DRIVE_ROOT = the start file's folder as CDPATH='' command cd \"$(command dirname \"$0\")\" && command pwd prints it, with no trailing /, and HILBERTRAUM_MANIFESTS_DIR = that folder + /model-manifests; T7.0b O-11; the line ruled at 9925cc94, T7.4b Fable review m-2); 5.6 the order (5) (start the root's app as today). The start file started by a relative path, <root name>/<start file>, from the drive root's parent, nothing inherited that changes cd: the end of plain-start-no-updates-folder. The control of env-bash-cdpath-relative-start and env-bash-cd-function-relative-start",
+      "twins": ["sh","command"],
+      "before": {"sameAs":"plain-start-no-updates-folder"},
+      "event": {"run":"start","bash":{"byRelativePath":true}},
+      "sameAs": "plain-start-no-updates-folder"
+    },
+    {
+      "id": "r1-first-resume-start-never-waits",
+      "why": "5.6 \"Rule 1, `start-hilbertraum.sh` and `Start HilbertRaum.command`\" and \"Rule 1, `Start HilbertRaum.cmd`\" (the frozen texts: the resume is started in the background, the bash files' ( cd ... && [setsid] nohup \"$SH\" ./apply.sh resume ... & ) and the .cmd's start \"\" /min ... with no /wait, then exit 0 and exit /b 0; no line after the block is read once the resume is started); 5.6 \"Pause\" (the bash files never wait); the plan's PA-1 (the frozen launcher never waits: it starts the apply in resume mode and exits). The drive and the end of r1-first-resume, the resume living on 2 s once it has begun: the start file has ended before the resume ends",
+      "twins": ["cmd","sh","command"],
+      "before": {"sameAs":"r1-first-resume"},
+      "event": {"run":"start","applyLives":"2s"},
+      "sameAs": "r1-first-resume"
+    },
+    {
+      "id": "r1-first-resume-session-leader",
+      "why": "5.6 \"Rule 1, `start-hilbertraum.sh` and `Start HilbertRaum.command`\" (Rule 1 as first tabled failed when the start file leads a terminal's session (a terminal or file manager that runs the file itself): its exit 0 hung up its process group before nohup had run (0 of 4 resumes); the trap '' HUP line fixes the first, setsid the second (6 of 6); without setsid (the else branch, and macOS, which has no setsid(1)) the resume survives; the frozen texts: trap '' HUP, then ( cd ... && [setsid] nohup \"$SH\" ./apply.sh resume </dev/null >/dev/null 2>&1 & ), then exit 0); the plan's PA-1 (the frozen launcher never waits: it starts the apply in resume mode and exits); T7.4b Fable review 2, R2-m5 (a). The drive and the end of r1-first-resume, the start file started as the first process of a session on a pty (util-linux script; a host without it skips the row, counted) and the resume living on 2 s once it has begun: the resume lives its time after the start file, the session's leader, has ended and its terminal hung up",
+      "twins": ["sh","command"],
+      "before": {"sameAs":"r1-first-resume"},
+      "event": {"run":"start","applyLives":"2s","bash":{"sessionLeader":true}},
+      "sameAs": "r1-first-resume"
     }
   ]
 }

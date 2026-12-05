@@ -50,16 +50,19 @@
 //   apply-script.sh: states and cross-os 1, ends 1, handoff 3, journal-file 2, apply 3, lock-args 1, roots 1 (12 files;
 //     about 9 minutes on ubuntu, 342 sh rows, and on macOS, 340 command rows; the per-file table counted 339 and 337,
 //     three roots' names being ones Windows, where it was made, cannot hold);
-//   launcher-recovery.cmd (that file's header): rules 20 + 20 (40 s each), counter 25 + 25 + 24 (50 s each), env 7
-//     (15 s), roots 23 (50 s): 144 rows, about 5 minutes (T7.10's estimate; not measured again here).
-// The five shared files themselves run on every windows leg (ungated): one harness and one process watch per file
+//   launcher-recovery.cmd (that file's header; T7.10b round 12's measure, the rules again in round 13): rules 26 + 25
+//     (28 and 25 s), counter in 8 parts of 10 to 11 rows (11 to 23 s each), env 9 (11 s), roots 12 + 12 (14 and 13 s):
+//     167 rows since T7.0e's round 3 (166 after its round 2, 162 after its batch 2, 144 before), about 227 s on the box.
+// The seven shared files themselves run on every windows leg (ungated): one harness and one process watch per file
 // (T7.10 re-check N-4). T7.10b split this file four ways by concern (the orchestrator's Q2, round 2's item 4 and round
 // 6's ruling): this file (the coverage rows, the args-word proofs, the slow-start row), apply-script.proofs.test.ts (the
 // j6-done-resume cmd proof and its ten mutations), apply-script.recorder.test.ts (whose an unrecorded start is) and
-// apply-script.addendum.test.ts. Measured on the quiet box (T7.10b round 5, vitest's own duration): this file 10 s,
-// the proofs file 34 s before round 6's split, 15 to 18 s and the recorder file 21 s after it (with other
-// sessions' sweeps beside it the proofs file once took 50 s: one cmd stand-in start held 16 s by the antivirus), the
-// addendum file 27 s, launcher-recovery.test.ts 21 s; about twice that on CI's runner. The owner's calls: the cmd row files run on the Node 24 windows legs only and skip under Node 22
+// apply-script.addendum.test.ts; and launcher-recovery.test.ts three ways (round 9, Q-3): with
+// launcher-recovery.steps.test.ts and launcher-recovery.rotation.test.ts. Measured on the quiet box (T7.10b round 9,
+// vitest's own duration, each file alone): this file 11 s, the proofs file 22 s, the recorder file 22 s, the addendum
+// file 29 s, launcher-recovery.test.ts 23 s, its steps file 25 s and its rotation file 17 s (with other sessions' sweeps
+// beside it the proofs file once took 50 s: one cmd stand-in start held 16 s by the antivirus); about twice that on
+// CI's runner. The owner's calls: the cmd row files run on the Node 24 windows legs only and skip under Node 22
 // with a counted reason (Q1, 2026-12-01, `nodeGate` in apply-harness-rows.ts: "cmd rows run on the Node 24 windows legs
 // only, owner 2026-12-01"); cmd.exe is the same under both Node lines, and the shared files' own rows stay on every leg.
 // With the measured times, the Node 24 windows legs run in 4 shards (T7.10b's Q1; T7.13 changes ci.yml and release.yml,
@@ -114,9 +117,9 @@ describe('the journal goldens, as the harness reads them', () => {
     expect(problems).toEqual([])
     // PROVENANCE.md's 209 cases, T7.0c's addendum of 116 (5c582a14), T7.0d's synced-folder cases, 46 (130bf7a3), the
     // bash lock's six-turn case (4ad4f2d3) and T7.0d addendum 2's four entries (the rule-1 resumes through a link and
-    // the other-case HOME pair), repeated on purpose: the count fails a loader that drops a case file, which the lint
-    // above would pass.
-    expect(suite.cases.size).toBe(376)
+    // the other-case HOME pair) and T7.0e round 4's one (an inherited keyword handed to a rule-1 resume, T7.10b round 14),
+    // repeated on purpose: the count fails a loader that drops a case file, which the lint above would pass.
+    expect(suite.cases.size).toBe(377)
   })
 
   it('gives every case of every twin exactly one row file, and every row file registers its own rows', () => {
@@ -133,8 +136,9 @@ describe('the journal goldens, as the harness reads them', () => {
     expect(new Set(titles).size).toBe(titles.length)
     expect(titles).toHaveLength([...suite.cases.values()].reduce((n, c) => n + c.twins.length, 0))
     // PROVENANCE.md's 575 case-and-twin runs, T7.0c's addendum's 272 (5c582a14), T7.0d's 84 (130bf7a3), the six-turn
-    // case's 2 (4ad4f2d3) and T7.0d addendum 2's 6, repeated on purpose: it fails a loader that drops a case file.
-    expect(titles).toHaveLength(939)
+    // case's 2 (4ad4f2d3), T7.0d addendum 2's 6 and T7.0e round 4's 2 (sh, command), repeated on purpose: it fails a
+    // loader that drops a case file.
+    expect(titles).toHaveLength(941)
   })
 
   it("skips every cmd row file on Windows under a Node older than 24, with the owner's reason, and nothing else (Q1)", () => {
@@ -162,8 +166,9 @@ describe('the journal goldens, as the harness reads them', () => {
 
   it('lists in ROW_FILES every row file on disk (a row file outside the table would register nothing it is checked for)', () => {
     // The second to fourth shared files are no row files (T7.10b's splits: the orchestrator's Q2, round 2's item 4 and
-    // round 6's ruling), named exactly: each is on disk, and no other file is left out.
-    const shared = ['apply-script.addendum.test.ts', 'apply-script.proofs.test.ts', 'apply-script.recorder.test.ts']
+    // round 6's ruling), nor are the start files' second and third (T7.10b round 9, Q-3), named exactly: each is on
+    // disk, and no other file is left out.
+    const shared = ['apply-script.addendum.test.ts', 'apply-script.proofs.test.ts', 'apply-script.recorder.test.ts', 'launcher-recovery.rotation.test.ts', 'launcher-recovery.steps.test.ts']
     expect(shared.filter((f) => !readdirSync(INTEGRATION).includes(f))).toEqual([])
     const onDisk = readdirSync(INTEGRATION).filter((f) => /^(apply-script|launcher-recovery)\..+\.test\.ts$/.test(f) && !shared.includes(f))
     expect(onDisk.filter((f) => !(f in ROW_FILES)).sort()).toEqual([])

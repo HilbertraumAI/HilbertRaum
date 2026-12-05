@@ -35,7 +35,11 @@ export interface RowFileSpec {
  * added): every file's CI rows come to at most about 58 s on CI. A cmd row of the real script takes 2 to 11 s on the box
  * (a retry or an unusable file's three reads are the long ones), so the cmd concerns have many small parts. Twins of
  * one script share a file; the two scripts never do. A part's header states its part and row count (S4), and a shared
- * row holds that.
+ * row holds that. The start files' cmd concerns (T7.10b round 9, the tree's Start HilbertRaum.cmd timed on the quiet box,
+ * each row's own time, about 1.5 s of file start): rules 2 parts, the counter 8 (its three-start cases wait between
+ * their starts), the environment 1, the roots 2; the bash ones 1 each (both twins' CI rows: T7.10b round 13 ran each
+ * file as registerRows runs it, CI's options, in WSL: 13.5, 14.4, 2.2 and 4.4 s, so at most about 33 s on CI). Their
+ * headers state their part.
  */
 export const ROW_FILES = {
   'apply-script.cmd.test.ts': { suite: 'journal-states', script: 'cmd', files: ['states.json'], part: [1, 7] },
@@ -126,11 +130,17 @@ export const ROW_FILES = {
   'apply-script.sh.roots.test.ts': { suite: 'journal-states', script: 'sh', files: 'roots' },
   'launcher-recovery.cmd.test.ts': { suite: 'start-file-cases', script: 'cmd', files: ['rule1.json', 'rule2.json', 'rule3-check.json'], part: [1, 2] },
   'launcher-recovery.cmd.rules-2.test.ts': { suite: 'start-file-cases', script: 'cmd', files: ['rule1.json', 'rule2.json', 'rule3-check.json'], part: [2, 2] },
-  'launcher-recovery.cmd.counter.test.ts': { suite: 'start-file-cases', script: 'cmd', files: ['counter.json'], part: [1, 3] },
-  'launcher-recovery.cmd.counter-2.test.ts': { suite: 'start-file-cases', script: 'cmd', files: ['counter.json'], part: [2, 3] },
-  'launcher-recovery.cmd.counter-3.test.ts': { suite: 'start-file-cases', script: 'cmd', files: ['counter.json'], part: [3, 3] },
+  'launcher-recovery.cmd.counter.test.ts': { suite: 'start-file-cases', script: 'cmd', files: ['counter.json'], part: [1, 8] },
+  'launcher-recovery.cmd.counter-2.test.ts': { suite: 'start-file-cases', script: 'cmd', files: ['counter.json'], part: [2, 8] },
+  'launcher-recovery.cmd.counter-3.test.ts': { suite: 'start-file-cases', script: 'cmd', files: ['counter.json'], part: [3, 8] },
+  'launcher-recovery.cmd.counter-4.test.ts': { suite: 'start-file-cases', script: 'cmd', files: ['counter.json'], part: [4, 8] },
+  'launcher-recovery.cmd.counter-5.test.ts': { suite: 'start-file-cases', script: 'cmd', files: ['counter.json'], part: [5, 8] },
+  'launcher-recovery.cmd.counter-6.test.ts': { suite: 'start-file-cases', script: 'cmd', files: ['counter.json'], part: [6, 8] },
+  'launcher-recovery.cmd.counter-7.test.ts': { suite: 'start-file-cases', script: 'cmd', files: ['counter.json'], part: [7, 8] },
+  'launcher-recovery.cmd.counter-8.test.ts': { suite: 'start-file-cases', script: 'cmd', files: ['counter.json'], part: [8, 8] },
   'launcher-recovery.cmd.env.test.ts': { suite: 'start-file-cases', script: 'cmd', files: ['roots-env.json'] },
-  'launcher-recovery.cmd.roots.test.ts': { suite: 'start-file-cases', script: 'cmd', files: 'roots' },
+  'launcher-recovery.cmd.roots.test.ts': { suite: 'start-file-cases', script: 'cmd', files: 'roots', part: [1, 2] },
+  'launcher-recovery.cmd.roots-2.test.ts': { suite: 'start-file-cases', script: 'cmd', files: 'roots', part: [2, 2] },
   'launcher-recovery.sh.test.ts': { suite: 'start-file-cases', script: 'sh', files: ['rule1.json', 'rule2.json', 'rule3-check.json'] },
   'launcher-recovery.sh.counter.test.ts': { suite: 'start-file-cases', script: 'sh', files: ['counter.json'] },
   'launcher-recovery.sh.env.test.ts': { suite: 'start-file-cases', script: 'sh', files: ['roots-env.json'] },

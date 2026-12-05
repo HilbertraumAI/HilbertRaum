@@ -457,6 +457,14 @@
           "rest": "unchanged"
         }
       }
+    },
+    {
+      "id": "r2-nothing-in-previous-replaced-at-pause",
+      "why": "5.6 \"Every path ends in one parsed block\" (at LockBatchFilesWhenInUse = 0 a running start file replaced by rename reads on in the new file at its old byte offset; so every pause and every start of release 1's .cmd stands inside one parenthesised block that cmd parses whole, whose last command is exit /b, and no path reads a line after the block it ends in; the refusals, no app and rule 3's two apps: today's if blocks already end with pause, when not /check, and exit /b 1); 5.6 the order (today's no-app refusal after rule 2). The drive of r2-nothing-in-previous, the start file replaced by rename while it waits at the no-app refusal's pause (cmd.replaceAtPause): the end of r2-nothing-in-previous, its printed lines and exit 1, nothing started, and no line of the replacing file read",
+      "twins": ["cmd"],
+      "before": {"sameAs":"r2-nothing-in-previous"},
+      "event": {"run":"start","cmd":{"replaceAtPause":true}},
+      "sameAs": "r2-nothing-in-previous"
     }
   ]
 }

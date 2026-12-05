@@ -227,6 +227,22 @@
         "exit": 1,
         "after": {"paths":{"updates/update.log":{"absent":true}},"rest":"unchanged"}
       }
+    },
+    {
+      "id": "r3-two-apps-first-carries-uv",
+      "why": "5.6 \"The order\" ((2) the counter before (4) rule 3); 5.6 \"When it acts\" (the root holds exactly one artifact of this system, and it carries UV: the cmd counter tests APP_COUNT 1, the .sh's APP_COUNT -eq 1, the .command's no *.app and one zip; otherwise no count, no message, no pause); 5.6 \"Rule 2\" (only on a root with no artifact of this system); 5.6 \"Rule 3\" (two or more root artifacts of this system: today's #235 refusal, unchanged, then two added lines, pause as today, exit 1; log launcher-two-apps count=<n>); 5.6 \"Rule 3's additions and the `/check` lines as text\"; 5.6 \"The lines release 1's start files print\" (rule 3). Two root apps of this system, 1.1.0 and 1.2.0, the first one listed (where the folder lists in name order) carrying the unconfirmed 1.1.0 with the count at 2, and 1.0.0 in previous/: the counter does not act on two, rule 2 does not act, rule 3 refuses: the end of r3-two-apps, nothing counted, moved or started",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"count2","set":{"{app:1.2.0}":{"stand":"app-other-name"},"updates/previous/{app:1.0.0}":{"stand":"app-1.0.0"}}},
+      "event": {"run":"start"},
+      "sameAs": "r3-two-apps"
+    },
+    {
+      "id": "r3-two-apps-replaced-at-pause",
+      "why": "5.6 \"Every path ends in one parsed block\" (at LockBatchFilesWhenInUse = 0 a running start file replaced by rename reads on in the new file at its old byte offset; so every pause and every start of release 1's .cmd stands inside one parenthesised block that cmd parses whole, whose last command is exit /b, and no path reads a line after the block it ends in; the refusals: today's if blocks already end with pause, when not /check, and exit /b 1, and rule 3's two added lines go inside that block, before its pause); 5.6 \"Rule 3\" (today's #235 refusal, then two added lines, pause as today, exit 1). The drive of r3-two-apps, the start file replaced by rename while it waits at rule 3's pause (cmd.replaceAtPause): the end of r3-two-apps, exit 1, nothing started, and no line of the replacing file read",
+      "twins": ["cmd"],
+      "before": {"sameAs":"r3-two-apps"},
+      "event": {"run":"start","cmd":{"replaceAtPause":true}},
+      "sameAs": "r3-two-apps"
     }
   ]
 }

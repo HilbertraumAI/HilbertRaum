@@ -16,16 +16,32 @@
 // `cyrillic` and `cjk` roots compare. bash's output is compared as its bytes (UTF-8 roots as they are).
 //
 // The CI budget (plan P7 "Tests"): a start-file row is about one second on the box (a start, the started stand-in's
-// record, the wait until every process of the run has ended), about two on CI's windows runner. Rows that run on CI and
-// the estimate per file (T7.10 review m-8): the rules 1 to 3 in 2 parts of 20 rows (about 40 s each), the counter's
-// cases in 3 parts of 25, 25 and 24 (about 50 s each), the environment cases 7 (15 s), the hostile roots 23 (50 s): 144
-// cmd rows, about 5 minutes, beside apply-script's measured 50 (its header has the per-shard sum). The owner's call (Q1,
-// 2026-12-01): the cmd row files run on the Node 24 windows legs only and skip under Node 22 with a counted reason
-// (`nodeGate` in apply-harness-rows.ts); the owner then decided (T7.10b's Q1, with the measured times) that the Node 24
-// legs run in 4 windows shards (T7.13 changes ci.yml and release.yml, Δ-96). This file: 24 s on the box. The
-// hostile roots (29 names by 12 scenarios) run on CI as a fixed subset in which every root stands once and every
-// scenario at least once (23 cmd rows, 29 per bash twin), the full product only under HILBERTRAUM_APPLY_BOX=1. The bash
-// files run on ubuntu and macOS, and on Windows under Git Bash with HILBERTRAUM_SCRIPT_SH_LEG=1 (the script-legs.ts
+// record, the wait until every process of the run has ended), a three-start row 5 to 10 s (each later start waits for
+// the row's own stand-ins to read free, T7.10b round 9), about twice that on CI's windows runner. Rows that run on CI
+// by file, timed alone on the box by T7.10b round 12 (the tree's Start HilbertRaum.cmd bda09781, vitest's own duration;
+// CI taken as twice it): the rules 1 to 3 in 2 parts of 26 and 25 rows (28 and 25 s, timed again by T7.10b round 13
+// with T7.0e round 3's one cmd row), the counter's cases in 8 parts of
+// 10 to 11 (11 to 23 s; the two link cases skip, counted, where file symlinks cannot be made), the environment cases 9
+// (11 s), the hostile roots 24 in 2 parts of 12 (14 and 13 s): 168 cmd rows since T7.0e's round 4 (its one counter row
+// in part 4; 167 after its round 3, 166 after its round 2, 162 after its batch 2, 144 before), about 227 s on the box (about 7.5 minutes on CI), beside apply-script's (its
+// header has the per-shard sum). A `cmd.replaceAtPause` row (T7.0e round 2: the start file replaced while it waits at its
+// pause) is about one second too; the start that never waits (`applyLives`, T7.0e round 3) about 3 s, its resume living
+// 2 s. The owner's call (Q1, 2026-12-01): the cmd row files run on the Node 24 windows legs only and skip
+// under Node 22 with a counted reason (`nodeGate` in apply-harness-rows.ts); the owner then decided (T7.10b's Q1, with
+// the measured times) that the Node 24 legs run in 4 windows shards (T7.13 changes ci.yml and release.yml, Δ-96). The
+// harness's own start-file rows are three shared files since T7.10b round 9 (Q-3: this file was 64 s on the box with
+// all of them): this file (the goldens' coverage, the stand-in proofs, a volume without hard links, the need
+// file-symlink; 23 s), launcher-recovery.steps.test.ts (T7.0e's three-start rows: S5's slow app, S4's other Kit; 25 s)
+// and launcher-recovery.rotation.test.ts (the masters' rotation and the wait between a row's steps; 17 s). The hostile
+// roots (29 names and a `subst` letter root by 12 scenarios) run on CI as a fixed subset in which every root stands
+// once and every scenario at least once (24 cmd rows, 29 per bash twin), the full product only under
+// HILBERTRAUM_APPLY_BOX=1. The bash files run on ubuntu and macOS (both twins on each; each file timed as registerRows
+// runs it with CI's options in WSL by T7.10b round 13: rules 13.5 s, counter 14.4 s, environment 2.2 s, roots 4.4 s, so
+// at most about 33 s on CI taken as twice that and about 4 s of file start; T7.0e round 4's WSL sweep, the rows' own
+// times summed over both twins: rules 17.8 s, its pty row's resume living 2 s per twin, counter 14.4 s, environment
+// 2.6 s, roots 4.5 s, so at most about 40 s on CI; a sweep that once took 1.5 s a row ran the
+// user's ~/.bashrc in each helper shell, which the harness now starts with stdin ignored, T7.4b review N-7), and on
+// Windows under Git Bash with HILBERTRAUM_SCRIPT_SH_LEG=1 (the script-legs.ts
 // precedent; the .command's macOS-only part, ditto, is the harness's stub everywhere). That local leg (no CI leg sets
 // HILBERTRAUM_SCRIPT_SH_LEG; the bash rows run on CI on ubuntu and macOS) once let `r1-check-starts-no-resume [sh]:
 // mutated (the resume started under --check)` come back green (3 in 8 on 2026-12-02; T7.10 re-check 2, T7.10b review
@@ -43,7 +59,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readLastValidLine } from '../../src/main/services/updates/last-result'
 import { NODE_STAGING_FS } from '../../src/main/services/updates/staging'
-import { endProcessWatch, FIXTURES_DIR, Harness, lintCase, loadSuite, loadToday, stepsOf, twinSkip, type CaseTwin, type Row, type RunResult } from '../helpers/apply-harness'
+import { endProcessWatch, fillPath, FIXTURES_DIR, Harness, host, lintCase, loadSuite, loadToday, rowsFor, stepsOf, twinSkip, TWIN_OS, type CaseTwin, type Row, type RunResult } from '../helpers/apply-harness'
 import { ROW_FILES, rowsOf } from '../helpers/apply-harness-rows'
 import { hangBudgetMs, testBudgetMs } from '../helpers/hang-budget'
 
@@ -56,18 +72,31 @@ describe('the start-file goldens, as the harness reads them', () => {
     const problems = [...suite.cases.values()].flatMap((c) => c.twins.flatMap((twin) => lintCase(suite, c, twin)))
     expect(problems).toEqual([])
     // PROVENANCE.md's count, repeated on purpose: it fails a loader that drops a case file (the lint above would pass).
-    expect(suite.cases.size).toBe(146)
+    // 146 cases, T7.0e's 15 (T7.10b round 8), its batch 2's 5 (round 9), its batch 3's 2 (round 10), its round 2's 4
+    // (T7.10b round 12: three replaced at a pause, one resume environment) and its round 3's 24 (T7.10b round 13: an
+    // output that cannot be written, a start by a relative path, unreadable files, the NUL byte by bash, the start that
+    // never waits, a TZ far from UTC) and its round 4's 4 (T7.10b round 14: an inherited keyword at a plain start and a
+    // first count, an entry at the root artifact's own name in previous/, rule 1 under a pty session's hang-up).
+    expect(suite.cases.size).toBe(200)
   })
 
   it('gives every case of every twin exactly one row file, and every row file registers its own rows', () => {
     const files = Object.entries(ROW_FILES).filter(([, spec]) => spec.suite === SUITE)
     for (const [name] of files) expect(readFileSync(join(INTEGRATION, name), 'utf8'), name).toContain(`registerRows('${name}'`)
-    for (const script of ['cmd', 'sh'] as const) expect(files.filter(([, s]) => s.script === script && s.files === 'roots'), `${script}: one roots file`).toHaveLength(1)
+    // A script's roots rows lie in one roots file or in its parts 1 to n of n (apply-script.test.ts's form, T7.2 review
+    // S3; T7.10b round 9 split cmd's in two), each part exactly once.
+    for (const script of ['cmd', 'sh'] as const) {
+      const parts = files.filter(([, s]) => s.script === script && s.files === 'roots').map(([, s]) => ('part' in s ? s.part : undefined))
+      const n = parts[0]?.[1] ?? 1
+      expect(parts.map((p) => (p ? `${p[0]}/${p[1]}` : '1/1')).sort(), `${script}: the roots files are parts 1 to n of n`).toEqual(Array.from({ length: n }, (_, i) => `${i + 1}/${n}`).sort())
+    }
     const titles = files.filter(([, s]) => s.files !== 'roots').flatMap(([, s]) => rowsOf(s).map((r) => `${r.caseId} [${r.twin}]`))
     expect(new Set(titles).size).toBe(titles.length)
     expect(titles).toHaveLength([...suite.cases.values()].reduce((n, c) => n + c.twins.length, 0))
-    // PROVENANCE.md's 372 case-and-twin runs, repeated on purpose: it fails a loader that drops a case file.
-    expect(titles).toHaveLength(372)
+    // PROVENANCE.md's 483 case-and-twin runs (372, T7.0e's 38, 11 and 3 in its three batches, 4 cmd rows in its round 2,
+    // 46 in its round 3: 1 cmd, 21 sh, 24 command, and 9 in its round 4: 1 cmd, 4 sh, 4 command), repeated on purpose:
+    // it fails a loader that drops a case file.
+    expect(titles).toHaveLength(483)
   })
 
   it('runs the hostile roots on CI as a subset in which every root stands once and every scenario at least once', () => {
@@ -81,6 +110,20 @@ describe('the start-file goldens, as the harness reads them', () => {
         const scenarios = suite.roots.scenarios.filter((s) => suite.cases.get(s)?.twins.includes(twin))
         expect(new Set(mine.map((r) => r.caseId)), `${twin}: every scenario`).toEqual(new Set(scenarios))
       }
+    }
+  })
+
+  // T7.10b round 10 (the orchestrator's sentence after T7.0e's m-6 note): `{other.os}` is the system of `{other.app}`, so
+  // CE-F5's drive is the two-system drive it describes (cmd and command: the AppImage, linux; sh: the portable exe, win32).
+  it('fills {other.os} with the system of {other.app}, for every twin', () => {
+    const twinOfApp = (name: string): 'cmd' | 'sh' | 'command' | undefined => (['cmd', 'sh', 'command'] as const).find((t) => (suite.drive.twins[t].app ?? '').replace('<v>', '1.1.0') === name)
+    for (const twin of ['cmd', 'sh', 'command'] as const) {
+      const n = { twin, os: TWIN_OS[twin], script: suite.drive.twins[twin].start ?? '' }
+      const app = fillPath(SUITE, '{other.app:1.1.0}', n)
+      const of = twinOfApp(app)
+      expect(of, `${twin}: {other.app:1.1.0} is ${app}, an artifact of another twin`).not.toBeUndefined()
+      expect(of, `${twin}: another system's artifact`).not.toBe(twin)
+      expect(fillPath(SUITE, '{other.os}', n), `${twin}: {other.os} beside ${app}`).toBe(TWIN_OS[of ?? twin])
     }
   })
 
@@ -153,6 +196,8 @@ interface Proof {
   rootId?: string
   text: string
   mutations: Mutation[]
+  /** The proof skips, counted, where the case's own row skips on this host (a link this host cannot make), else runs. */
+  hostSkip?: boolean
 }
 
 const crlf = (lines: string[]): string => lines.map((l) => `${l}\r\n`).join('')
@@ -321,6 +366,9 @@ const SH_CHECK = lf([
   'exit 0'
 ])
 
+/** --check that does not follow a link at updates/update.log (5.6: `cat` of a link to a device would never end). */
+const SH_CHECK_NO_LINK = SH_CHECK.replace('if [ -f "$DIR/updates/update.log" ]; then', 'if [ -f "$DIR/updates/update.log" ] && [ ! -L "$DIR/updates/update.log" ]; then')
+
 const COMMAND_NO_APP = lf([
   '#!/bin/bash',
   'echo',
@@ -437,6 +485,40 @@ const SH_PLAIN = lf([
   'exec "$APP"'
 ])
 
+/**
+ * T7.0e S6 (T7.10b round 10): the plain start with record 5.6's guarded chmod (step (5) at 11d7b214: `chmod +x "$APP"
+ * 2>/dev/null || true`), for plain-start-app-mode-cannot-change, whose `mode` fault fails that chmod on stderr.
+ */
+const SH_PLAIN_GUARDED = SH_PLAIN.replace('chmod +x "$APP"\n', 'chmod +x "$APP" 2>/dev/null || true\n')
+
+/**
+ * T7.0e S7 and S8 (T7.10b round 10): r1-markers-used for sh, its line written by hr_log as record 5.6 "The bash texts"
+ * gives it (0512787c): one date write of the whole frame, and with no date at all (127) printf's line with an empty t=.
+ */
+const SH_MARKERS_USED_HRLOG = lf([
+  '#!/usr/bin/env bash',
+  'set -euo pipefail',
+  'DIR="$(cd "$(dirname "$0")" && pwd)"',
+  'export HILBERTRAUM_DRIVE_ROOT="$DIR"',
+  'export HILBERTRAUM_MANIFESTS_DIR="$DIR/model-manifests"',
+  'hr_log() {',
+  '  local hr_l="r1-launcher linux $1" hr_rc=0',
+  '  date -u "+%n${hr_l//[%]/%%} t=%Y-%m-%dT%H:%M:%SZ" 2>/dev/null >> "$DIR/updates/update.log" || hr_rc=$?',
+  `  if [ "$hr_rc" -eq 127 ]; then printf '\\n%s\\n' "$hr_l t=" >> "$DIR/updates/update.log" || true; fi`,
+  '}',
+  'if [ -d "$DIR/updates/applying" ]; then',
+  '  hr_log "launcher-fallthrough reason=markers-used code=UPD-LAUNCH-FALLTHROUGH"',
+  '  echo',
+  '  echo "  The update in progress could not continue from here."',
+  '  echo "  Your workspace is unchanged. See READ ME FIRST.txt on the drive."',
+  '  echo',
+  'fi',
+  'APP=""',
+  'for f in "$DIR"/HilbertRaum-*.AppImage; do if [ -z "$APP" ]; then APP="$f"; fi; done',
+  'chmod +x "$APP"',
+  'exec "$APP"'
+])
+
 /** The same for the .command: the one zip, unpacked by today's branch (its cache is missing: the unpack line prints). */
 const COMMAND_PLAIN = lf([
   '#!/bin/bash',
@@ -509,6 +591,10 @@ const PROOFS: Proof[] = [
   },
   // A root the code page writes with bytes of its own (cmd: the umlaut root, OEM; the harness has cmd encode it).
   { twin: 'cmd', caseId: 'check-with-update-log', rootId: 'umlaut', text: CMD_CHECK, mutations: [] },
+  // T7.10b round 8 (T7.0e S3): a letter root (`kind: subst`): `{root}` is the letter and its colon, so the variables are
+  // `<L>:\` and `<L>:\model-manifests`, and /check prints `Drive root : <L>:\`.
+  { twin: 'cmd', caseId: 'check-with-update-log', rootId: 'subst-drive-root', text: CMD_CHECK, mutations: [] },
+  { twin: 'cmd', caseId: 'r1-no-script', rootId: 'subst-drive-root', text: CMD_FALLTHROUGH, mutations: [] },
   {
     twin: 'cmd',
     caseId: 'r2-first-no-unconfirmed',
@@ -537,6 +623,26 @@ const PROOFS: Proof[] = [
   { twin: 'sh', caseId: 'ctr-ii-move-back-fails', text: SH_CTR_II, mutations: [] },
   { twin: 'sh', caseId: 'check-with-update-log', text: SH_CHECK, mutations: [{ name: 'the drive root with a trailing slash', edits: [['Drive root : $DIR"', 'Drive root : $DIR/"']], red: printedRed }] },
   { twin: 'sh', caseId: 'check-with-update-log', rootId: 'cjk', text: SH_CHECK, mutations: [] },
+  // T7.10b round 7 (T7.4b STOP-2): a link at updates/update.log is not followed, and the harness judges the link itself
+  // (unchanged, nothing written through it), never the bytes it reaches.
+  {
+    twin: 'sh',
+    caseId: 'check-update-log-is-a-link',
+    text: SH_CHECK_NO_LINK,
+    hostSkip: true,
+    mutations: [
+      {
+        name: 'a line written through the link',
+        edits: [['echo "  Nothing was started."', `printf '\\nx\\n' >> "$DIR/updates/update.log"\necho "  Nothing was started."`]],
+        red: /^log: updates\/update\.log: written through the link: updates\/elsewhere\.txt, the file it names, changed$/
+      },
+      {
+        name: 'the link replaced by a file',
+        edits: [['echo "  Nothing was started."', `rm -f "$DIR/updates/update.log"\n: > "$DIR/updates/update.log"\necho "  Nothing was started."`]],
+        red: /^log: updates\/update\.log: a link to "elsewhere\.txt" before the run, a file after it$/
+      }
+    ]
+  },
   {
     twin: 'sh',
     caseId: 'r2-first-no-unconfirmed',
@@ -569,6 +675,30 @@ const PROOFS: Proof[] = [
     caseId: 'ctr-ii-move-back-fails',
     text: COMMAND_CTR_II,
     mutations: [{ name: 'the unpack line printed with the cache present', edits: [[`if [ ! -d "$CACHE" ]; then\n  ${unpackLine}\n`, `${unpackLine}\nif [ ! -d "$CACHE" ]; then\n`]], red: printedRed }]
+  },
+  // T7.10b round 10 (T7.0e S6): the `mode` fault's chmod stub fails the app's mode change on stderr. The guarded line
+  // passes; without `2>/dev/null` its line is printed, without `|| true` set -e ends the file before the start.
+  {
+    twin: 'sh',
+    caseId: 'plain-start-app-mode-cannot-change',
+    text: SH_PLAIN_GUARDED,
+    mutations: [
+      { name: 'the chmod line without 2>/dev/null', edits: [['chmod +x "$APP" 2>/dev/null || true', 'chmod +x "$APP" || true']], red: printedRed },
+      { name: 'the chmod line without || true', edits: [['chmod +x "$APP" 2>/dev/null || true', 'chmod +x "$APP" 2>/dev/null']], red: /^started: 0 starts/ },
+      // T7.10b round 11 (the re-check's R-1): the app named before another operand still fails, its line not hidden.
+      { name: 'the app named before another operand, its error not hidden', edits: [['chmod +x "$APP" 2>/dev/null || true', 'chmod +x "$APP" "$DIR" || true']], red: printedRed }
+    ]
+  },
+  // T7.10b round 10 (T7.0e S7, S8): the `no-program` fault's date stub exits 127, so hr_log writes its line once, with an
+  // empty `t=`; the line written only by date (none), or the fallback with a time, fails.
+  {
+    twin: 'sh',
+    caseId: 'r1-markers-used-no-date',
+    text: SH_MARKERS_USED_HRLOG,
+    mutations: [
+      { name: 'no line without date (no fallback)', edits: [[`printf '\\n%s\\n' "$hr_l t=" >> "$DIR/updates/update.log" || true`, ':']], red: /^log: 1 lines expected, 0 appended/ },
+      { name: 'the fallback line with a time', edits: [['"$hr_l t="', '"$hr_l t=2026-12-04T00:00:00Z"']], red: /^log line 1: expected/ }
+    ]
   }
 ]
 
@@ -598,9 +728,15 @@ async function runStandIn(p: Proof, text: string): Promise<RunResult> {
   return proofHarness.run(row, { [name]: path })
 }
 
+/** The case row's own skip reason on this host, for a proof that asks for it (`hostSkip`), else null. */
+const caseSkip = (p: Proof): string | null => {
+  if (!p.hostSkip) return null
+  return rowsFor(SUITE, p.twin === 'cmd' ? 'cmd' : 'sh', [suite.fileOf.get(p.caseId) ?? '']).find((r) => r.caseId === p.caseId && r.twin === p.twin && r.root === null)?.skip ?? null
+}
+
 for (const p of PROOFS) {
   const where = `${p.caseId} [${p.twin}]${p.rootId ? ` root=${p.rootId}` : ''}`
-  describe.skipIf(twinSkip(SUITE, p.twin) !== null)(`the harness fails a start file that does not do what ${where} says`, () => {
+  describe.skipIf(twinSkip(SUITE, p.twin) !== null || caseSkip(p) !== null)(`the harness fails a start file that does not do what ${where} says`, () => {
     it(
       `${where}: a stand-in that does what the case says passes`,
       async () => {
@@ -657,4 +793,16 @@ describe.skipIf(process.platform !== 'win32')('a volume without hard links: the 
     const r = await withoutLinks(text)
     expect(r.problems.some((x) => /^after updates\/previous\/HilbertRaum-1\.0\.0-portable\.exe: expected absent/.test(x)), r.problems.join('\n')).toBe(true)
   }, testBudgetMs(45_000))
+})
+
+// T7.10b round 8 (T7.0e S1): a `link` entry's cmd row needs a host that can make a symbolic link to a file; where none can
+// be made (Windows without the privilege or Developer Mode) the row is a counted skip, never a pass.
+describe('the need file-symlink of a link case (T7.10b round 8, T7.0e S1)', () => {
+  it("skips, counted, the cmd rows of the two link cases where file symlinks cannot be made, and runs them where they can", () => {
+    const at = (symlinks: boolean): Row[] => rowsFor(SUITE, 'cmd', ['counter.json'], { ...host(), os: 'win32', symlinks }).filter((r) => r.caseId.startsWith('ctr-i-confirmed-is-a-'))
+    const without = at(false)
+    expect(without.map((r) => r.caseId).sort()).toEqual(['ctr-i-confirmed-is-a-dangling-link', 'ctr-i-confirmed-is-a-live-link'])
+    for (const r of without) expect(r.skip, r.title).toMatch(/needs file-symlink/)
+    for (const r of at(true)) expect(r.skip, r.title).toBeNull()
+  })
 })

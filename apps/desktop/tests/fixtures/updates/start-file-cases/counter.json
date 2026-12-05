@@ -380,8 +380,9 @@
     },
     {
       "id": "uv-nul-byte-bash",
-      "why": "5.6 \"Recorded limits of the start files' text\" (bash's read drops NUL bytes, so 2.0.0<NUL> tok is a valid line for the bash files and not for the .cmd). The bash files: the line is valid, UV is 2.0.0, the count is written. Not a twin-equal case: uv-nul-byte-cmd states the .cmd's own answer",
+      "why": "5.6 \"Recorded limits of the start files' text\" (a NUL byte in a first line depends on the bash version: bash 4.3 and later drop it from what read returns (bash's own NEWS for 4.3; measured on 5.2), so 2.0.0<NUL> tok is a valid line for the bash files there; T7.4b Fable review M-2, ruled at 9925cc94; _Was:_ bash's read drops NUL bytes, so 2.0.0<NUL> tok is a valid line for the bash files and not for the .cmd). On a host whose bash drops the byte (needs bash-drops-nul, measured with the start file's own bash, never from its version string): the line is valid, UV is 2.0.0, the count is written. Not a twin-equal case: uv-nul-byte-cmd states the .cmd's own answer, and uv-nul-byte-bash-keeps-nul the bash files' where the byte stays",
       "twins": ["sh","command"],
+      "needs": ["bash-drops-nul"],
       "before": {"base":"plain","set":{"{app:1.1.0}":null,"{app:2.0.0}":{"stand":"app-2.0.0"},"updates/unconfirmed.txt":{"hex":"322e302e300020746f6b0a"}}},
       "event": {"run":"start"},
       "expect": {
@@ -1731,6 +1732,246 @@
         "lastResult": [],
         "started": {"app":"{app:1.1.0}","env":"root"},
         "after": {"paths":{"updates/launch-count.txt":{"lines":["3 1.1.0"],"eol":"own"},"updates/previous/{app.lower:1.0.0}":{"unchanged":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "ctr-i-confirmed-is-a-dangling-link",
+      "why": "5.6 \"At `n` = 3 (i)\" (any updates/confirmed/<UV>_* exists, a link counting, dangling or not, in all three start files as in the apply scripts: the bash test is [ -e ] || [ -L ]; the owner, 2026-12-04, T7.4b S-a, ruled at 0512787c: message UPD-LAUNCH-CANT-START, log counter-stop reason=confirmed version=<UV> code=UPD-LAUNCH-CANT-START, on to rule 2; T7.11, CE-F5); 5.6 \"At `n` = 3 (ii)\" (else: the fallback, so not when (i) applies); 5.6 \"Pause\" (cmd: pause after the message, then the start, inside step (5)'s block; the bash files never wait); 5.6 \"The lines release 1's start files print\" (UPD-LAUNCH-CANT-START); 5.6 the start files' update.log events; 5.2 the updates/confirmed/<v>_<os> row (an empty file; R1's counter tests updates/confirmed/<v>_*). The third unconfirmed start of 1.1.0 (the count stands at 2, as in every counter (i) case) with 1.0.0 in previous/; at updates/confirmed/1.1.0_<this system> no file stands, only a symbolic link whose target does not exist: the link counts, so the message and the counter-stop line, and no fallback: nothing moves and no fallback line is appended",
+      "twins": ["cmd","sh","command"],
+      "needs": ["file-symlink"],
+      "before": {"base":"count2","set":{"updates/confirmed/1.1.0_{os}":{"link":"updates/nowhere"},"updates/previous/{app:1.0.0}":{"stand":"app-1.0.0"}}},
+      "event": {"run":"start"},
+      "sameAs": "ctr-i-wins-over-the-fallback"
+    },
+    {
+      "id": "ctr-i-confirmed-is-a-live-link",
+      "why": "5.6 \"At `n` = 3 (i)\" (any updates/confirmed/<UV>_* exists, a link counting, dangling or not, in all three start files as in the apply scripts: the bash test is [ -e ] || [ -L ]; the owner, 2026-12-04, T7.4b S-a, ruled at 0512787c: message UPD-LAUNCH-CANT-START, log counter-stop reason=confirmed version=<UV> code=UPD-LAUNCH-CANT-START, on to rule 2; T7.11, CE-F5); 5.6 \"At `n` = 3 (ii)\" (else: the fallback, so not when (i) applies); 5.6 \"Pause\"; 5.6 \"The lines release 1's start files print\" (UPD-LAUNCH-CANT-START); 5.6 the start files' update.log events; 5.2 the updates/confirmed/<v>_<os> row. The third unconfirmed start of 1.1.0 with 1.0.0 in previous/; at updates/confirmed/1.1.0_<this system> no file stands, only a symbolic link to a file elsewhere on the drive: the link counts, so the message and the counter-stop line, and no fallback; the link and its target are as they were",
+      "twins": ["cmd","sh","command"],
+      "needs": ["file-symlink"],
+      "before": {"base":"count2","set":{"notes/kept.txt":{"text":"kept\n"},"updates/confirmed/1.1.0_{os}":{"link":"notes/kept.txt"},"updates/previous/{app:1.0.0}":{"stand":"app-1.0.0"}}},
+      "event": {"run":"start"},
+      "sameAs": "ctr-i-wins-over-the-fallback"
+    },
+    {
+      "id": "ctr-three-counted-starts-then-fallback",
+      "why": "5.6 \"When it acts\" (updates/applying/ absent, a valid UV, the root holds exactly one artifact of this system and it carries UV); 5.6 \"Count\" (n = launch-count.txt's count for UV + 1, at most 3, rewritten as <n> <UV>; no launch-count.txt gives n = 1; log counter n=<n> version=<UV>); 5.6 \"At `n` = 3 (ii)\" (updates/previous/ holds exactly one artifact of this system, it does not carry UV, no entry at the root artifact's name: the counter fallback, (1) the fallback line, (2) the root artifact into previous/, (3) the other one to the root, (4) unconfirmed.txt and launch-count.txt deleted, log counter-fallback version=<UV>, prints nothing, on to rule 2); 5.8 fallback; 5.1 (the token). Three unconfirmed starts of 1.1.0, one after the other on one drive, with 1.0.0 in previous/ and no launch-count.txt: n = 1, n = 2, and at the third the fallback, after which 1.0.0 starts",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"unconfirmed","set":{"updates/previous/{app:1.0.0}":{"stand":"app-1.0.0"}}},
+      "steps": [
+        {"event":{"run":"start"},"expect":{"printed":[],"log":["r1-launcher {os} counter n=1 version=1.1.0"],"lastResult":[],"started":{"app":"{app:1.1.0}","env":"root"},"exit":{"byTwin":{"cmd":0}},"after":{"paths":{"updates/launch-count.txt":{"lines":["1 1.1.0"],"eol":"own"}},"rest":"unchanged"}}},
+        {"event":{"run":"start"},"expect":{"printed":[],"log":["r1-launcher {os} counter n=2 version=1.1.0"],"lastResult":[],"started":{"app":"{app:1.1.0}","env":"root"},"exit":{"byTwin":{"cmd":0}},"after":{"paths":{"updates/launch-count.txt":{"lines":["2 1.1.0"],"eol":"own"}},"rest":"unchanged"}}},
+        {"event":{"run":"start"},"expect":{"printed":[],"log":["r1-launcher {os} counter n=3 version=1.1.0","r1-launcher {os} counter-fallback version=1.1.0"],"lastResult":["fallback 1.1.0 <token>"],"started":{"app":"{app:1.0.0}","env":"root"},"exit":{"byTwin":{"cmd":0}},"after":{"paths":{"{app:1.1.0}":{"absent":true},"{app:1.0.0}":{"is":"app-1.0.0"},"updates/previous/{app:1.1.0}":{"is":"app-1.1.0"},"updates/previous/{app:1.0.0}":{"absent":true},"updates/unconfirmed.txt":{"absent":true},"updates/launch-count.txt":{"absent":true}},"only":{"updates/previous":["{app:1.1.0}"]},"rest":"unchanged"}}}
+      ]
+    },
+    {
+      "id": "ctr-ce-f5-confirmed-elsewhere-three-starts",
+      "why": "5.7 \"`unconfirmed.txt` names this app's version `V`\" (the confirming app creates updates/confirmed/V_<os>, deletes updates/launch-count.txt, and deletes unconfirmed.txt only when every system with a root artifact has its confirmation); 5.6 \"When it acts\"; 5.6 \"Count\"; 5.6 \"At `n` = 3 (i)\" (any updates/confirmed/<UV>_* exists: message UPD-LAUNCH-CANT-START, log counter-stop reason=confirmed version=<UV> code=UPD-LAUNCH-CANT-START, on to rule 2; T7.11, CE-F5); 5.6 \"At `n` = 3 (ii)\" (else: the fallback); 5.6 \"Pause\"; 5.6 \"The lines release 1's start files print\" (UPD-LAUNCH-CANT-START); CE-F5 (release 1's counter fell back from a version that another system had already confirmed). Another system confirmed 1.1.0 (the drive as its app left it: confirmed/1.1.0_<that system>, no launch-count.txt, unconfirmed.txt kept for this system), and another system's 1.1.0 stands at the root beside this one's (5.6 \"When it acts\" counts the artifacts of this system only, by its own root glob, which lists no other system's name); then three unconfirmed starts on this system, with 1.0.0 in previous/: n = 1, n = 2, and at the third the message and no fallback",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"unconfirmed","set":{"{other.app:1.1.0}":{"stand":"not-an-artifact"},"updates/confirmed/1.1.0_{other.os}":{"empty":true},"updates/previous/{app:1.0.0}":{"stand":"app-1.0.0"}}},
+      "steps": [
+        {"event":{"run":"start"},"expect":{"printed":[],"log":["r1-launcher {os} counter n=1 version=1.1.0"],"lastResult":[],"started":{"app":"{app:1.1.0}","env":"root"},"exit":{"byTwin":{"cmd":0}},"after":{"paths":{"updates/launch-count.txt":{"lines":["1 1.1.0"],"eol":"own"}},"rest":"unchanged"}}},
+        {"event":{"run":"start"},"expect":{"printed":[],"log":["r1-launcher {os} counter n=2 version=1.1.0"],"lastResult":[],"started":{"app":"{app:1.1.0}","env":"root"},"exit":{"byTwin":{"cmd":0}},"after":{"paths":{"updates/launch-count.txt":{"lines":["2 1.1.0"],"eol":"own"}},"rest":"unchanged"}}},
+        {"event":{"run":"start"},"expect":{"printed":["","  This version of HilbertRaum did not open properly after three tries,","  but it has opened before. Use the computer where it opened.","  Your workspace is unchanged. See READ ME FIRST.txt on the drive.","",{"pause":"cmd"}],"log":["r1-launcher {os} counter n=3 version=1.1.0","r1-launcher {os} counter-stop reason=confirmed version=1.1.0 code=UPD-LAUNCH-CANT-START"],"lastResult":[],"started":{"app":"{app:1.1.0}","env":"root"},"exit":{"byTwin":{"cmd":0}},"after":{"paths":{"updates/launch-count.txt":{"lines":["3 1.1.0"],"eol":"own"},"updates/unconfirmed.txt":{"unchanged":true},"updates/previous/{app:1.0.0}":{"is":"app-1.0.0"},"{app:1.1.0}":{"is":"app-1.1.0"},"updates/last-result.txt":{"absent":true}},"rest":"unchanged"}}}
+      ]
+    },
+    {
+      "id": "ctr-ce-d1-three-held-starts",
+      "why": "5.6 \"In flight, Windows\" (the root artifact, %APP%, is held: an instance of this drive's app is running or starting: no count, counter-skip reason=in-flight version=<UV>, go on; the probe can never create or change the file); 5.11 \"A slow first start\" (R1's counter meets such a start only when R1's start files sit at the root while unconfirmed.txt names the root's version; there its Windows in-flight probe decides, and it reads in flight for the whole start); 5.6 the start files' update.log events; CE-D1 (start-file starts during the new version's slow first start armed a fallback). Three starts, one after the other, each while this drive's 1.1.0 is running (held for the whole start, sharing read only), with unconfirmed.txt naming 1.1.0, no launch-count.txt and 1.0.0 in previous/: no start counts, so no fallback, and each start starts the root's app",
+      "twins": ["cmd"],
+      "before": {"base":"unconfirmed","set":{"updates/previous/{app:1.0.0}":{"stand":"app-1.0.0"}}},
+      "steps": [
+        {"event":{"run":"start","held":[{"path":"{app:1.1.0}","share":"read","until":"end"}]},"expect":{"printed":[],"log":["r1-launcher {os} counter-skip reason=in-flight version=1.1.0"],"lastResult":[],"started":{"app":"{app:1.1.0}","env":"root"},"exit":0,"after":{"paths":{"updates/launch-count.txt":{"absent":true},"{app:1.1.0}":{"unchanged":true},"updates/previous/{app:1.0.0}":{"is":"app-1.0.0"}},"rest":"unchanged"}}},
+        {"event":{"run":"start","held":[{"path":"{app:1.1.0}","share":"read","until":"end"}]},"expect":{"printed":[],"log":["r1-launcher {os} counter-skip reason=in-flight version=1.1.0"],"lastResult":[],"started":{"app":"{app:1.1.0}","env":"root"},"exit":0,"after":{"paths":{"updates/launch-count.txt":{"absent":true},"{app:1.1.0}":{"unchanged":true},"updates/previous/{app:1.0.0}":{"is":"app-1.0.0"}},"rest":"unchanged"}}},
+        {"event":{"run":"start","held":[{"path":"{app:1.1.0}","share":"read","until":"end"}]},"expect":{"printed":[],"log":["r1-launcher {os} counter-skip reason=in-flight version=1.1.0"],"lastResult":[],"started":{"app":"{app:1.1.0}","env":"root"},"exit":0,"after":{"paths":{"updates/launch-count.txt":{"absent":true},"{app:1.1.0}":{"unchanged":true},"updates/previous/{app:1.0.0}":{"is":"app-1.0.0"}},"rest":"unchanged"}}}
+      ]
+    },
+    {
+      "id": "ctr-another-kit-running-three-starts",
+      "why": "5.6 \"In flight, Windows\" (the probe opens the root artifact, %APP%, the full path today's start file finds with its root glob, for append; held: an instance of this drive's app is running or starting: no count; free: the counter goes on); 5.6 \"When it acts\"; 5.6 \"Count\"; 5.6 \"At `n` = 3 (ii)\" (the counter fallback); 5.8 fallback. Another Kit's HilbertRaum runs on this computer the whole time (its own exe, outside this drive, held sharing read only), while this drive's 1.1.0 is not running at any of the three starts: the probe opens this drive's artifact only and reads free, so the three starts count as on a computer where nothing runs, and the third falls back to 1.0.0 (11.3: a second Kit on the same computer is not an event release 1's start files see: its running app holds its own exe, never this drive's, so starts that the other Kit's app swallows are counted here, and three of them fall back; T7.0e review m-5, ruled at d5df6a1e)",
+      "twins": ["cmd"],
+      "before": {"base":"unconfirmed","set":{"updates/previous/{app:1.0.0}":{"stand":"app-1.0.0"}},"outside":{"Kit B/HilbertRaum-1.1.0-portable.exe":{"stand":"app-1.1.0"}}},
+      "steps": [
+        {"event":{"run":"start","held":[{"path":"{outside}/Kit B/HilbertRaum-1.1.0-portable.exe","share":"read","until":"end"}]},"expect":{"printed":[],"log":["r1-launcher {os} counter n=1 version=1.1.0"],"lastResult":[],"started":{"app":"{app:1.1.0}","env":"root"},"exit":0,"after":{"paths":{"updates/launch-count.txt":{"lines":["1 1.1.0"],"eol":"own"}},"rest":"unchanged","outside":"unchanged"}}},
+        {"event":{"run":"start","held":[{"path":"{outside}/Kit B/HilbertRaum-1.1.0-portable.exe","share":"read","until":"end"}]},"expect":{"printed":[],"log":["r1-launcher {os} counter n=2 version=1.1.0"],"lastResult":[],"started":{"app":"{app:1.1.0}","env":"root"},"exit":0,"after":{"paths":{"updates/launch-count.txt":{"lines":["2 1.1.0"],"eol":"own"}},"rest":"unchanged","outside":"unchanged"}}},
+        {"event":{"run":"start","held":[{"path":"{outside}/Kit B/HilbertRaum-1.1.0-portable.exe","share":"read","until":"end"}]},"expect":{"printed":[],"log":["r1-launcher {os} counter n=3 version=1.1.0","r1-launcher {os} counter-fallback version=1.1.0"],"lastResult":["fallback 1.1.0 <token>"],"started":{"app":"{app:1.0.0}","env":"root"},"exit":0,"after":{"paths":{"{app:1.1.0}":{"absent":true},"{app:1.0.0}":{"is":"app-1.0.0"},"updates/previous/{app:1.1.0}":{"is":"app-1.1.0"},"updates/previous/{app:1.0.0}":{"absent":true},"updates/unconfirmed.txt":{"absent":true},"updates/launch-count.txt":{"absent":true}},"only":{"updates/previous":["{app:1.1.0}"]},"rest":"unchanged","outside":"unchanged"}}}
+      ]
+    },
+    {
+      "id": "uv-underscore-root-carries-it",
+      "why": "5.6 \"The `unconfirmed.txt` read\" (UV is set only from a valid first non-empty line: two or more fields, the first 1 to 64 characters of [0-9A-Za-z.+-]; cmd's second for /f with the allowed characters as delimiters, bash's case pattern over the spelled-out list); 5.6 \"When it acts\" (all of: updates/applying/ absent; a valid first line whose version UV is 1 to 64 characters of [0-9A-Za-z.+-], any other version: the counter does nothing, the app removes the file; the root holds exactly one artifact of this system and it carries UV; otherwise no count, no message, no pause); 5.2 the updates/confirmed/<v>_<os> row (the separator _ is in no SemVer string); 5.6 the start files' update.log events (none on a plain start). unconfirmed.txt names 1.1.0_1 and the root's one app is named with exactly that version part: an underscore is outside the allowed characters, so there is no valid UV, and the name carrying it changes nothing: no count, no line, the root's app starts",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"{app:1.1.0}":null,"{app:1.1.0_1}":{"stand":"app-other-name"},"updates/unconfirmed.txt":{"lines":["1.1.0_1 271828182845"],"eol":"own"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0_1}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"absent":true},"updates/update.log":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "uv-underscore-root-carries-it-count-2",
+      "why": "5.6 \"The `unconfirmed.txt` read\" (UV is set only from a valid first non-empty line: the first field 1 to 64 characters of [0-9A-Za-z.+-]); 5.6 \"When it acts\" (a valid UV is required; any other version: the counter does nothing; no count, no message, no pause); 5.6 \"At `n` = 3 (ii)\" and \"At `n` = 3 (iii)\" (reached only through the count); 5.6 \"Rule 2\" (only on a root with no artifact of this system); 5.2 the updates/confirmed/<v>_<os> row (the separator _ is in no SemVer string); 5.6 the start files' update.log events. The drive of uv-underscore-root-carries-it with launch-count.txt at 2 for 1.1.0_1 and 1.0.0 in previous/, everything a third count would use: with no valid UV there is no count, so no n = 3, no message and no fallback; nothing moves and the root's app starts",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"plain","set":{"{app:1.1.0}":null,"{app:1.1.0_1}":{"stand":"app-other-name"},"updates/unconfirmed.txt":{"lines":["1.1.0_1 271828182845"],"eol":"own"},"updates/launch-count.txt":{"lines":["2 1.1.0_1"],"eol":"own"},"updates/previous/{app:1.0.0}":{"stand":"app-1.0.0"}}},
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0_1}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {"paths":{"updates/launch-count.txt":{"unchanged":true},"updates/previous/{app:1.0.0}":{"is":"app-1.0.0"},"updates/update.log":{"absent":true},"updates/last-result.txt":{"absent":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "ctr-i-confirmed-on-this-system-replaced-at-pause",
+      "why": "5.6 \"Every path ends in one parsed block\" (at LockBatchFilesWhenInUse = 0 a running start file replaced by rename reads on in the new file at its old byte offset; so every pause and every start of release 1's .cmd stands inside one parenthesised block that cmd parses whole, whose last command is exit /b, and no path reads a line after the block it ends in; the counter's messages (i) and (iii) and their pause print inside the block of step (5), before its start); 5.6 \"Pause\" (cmd: pause after UPD-LAUNCH-CANT-START, then the start, the message and its pause inside step (5)'s block, right before its start). The drive of ctr-i-confirmed-on-this-system, the start file replaced by rename while it waits at that pause (cmd.replaceAtPause): the end of ctr-i-confirmed-on-this-system, the root's app started once, exit 0, and no line of the replacing file read",
+      "twins": ["cmd"],
+      "before": {"sameAs":"ctr-i-confirmed-on-this-system"},
+      "event": {"run":"start","cmd":{"replaceAtPause":true}},
+      "sameAs": "ctr-i-confirmed-on-this-system"
+    },
+    {
+      "id": "ctr-i-confirmed-on-this-system-stdout-closed",
+      "why": "5.6 \"Every message before the start stands in `( ... ) 2>/dev/null || true`\" (here and in the counter's messages (i) and (iii): a message that cannot be written costs only the message; measured with the bare echos: a closed standard output ended the file at the first echo, the state's update.log line already written and no app started; the owner, 2026-12-04, T7.4b Fable review M-1, ruled at 9925cc94); 5.6 \"At `n` = 3 (i)\" (message UPD-LAUNCH-CANT-START, log counter-stop reason=confirmed version=<UV> code=UPD-LAUNCH-CANT-START, on to rule 2). The drive of ctr-i-confirmed-on-this-system, the start file's standard output a closed descriptor: the end of ctr-i-confirmed-on-this-system",
+      "twins": ["sh","command"],
+      "before": {"sameAs":"ctr-i-confirmed-on-this-system"},
+      "event": {"run":"start","bash":{"stdout":"closed"}},
+      "sameAs": "ctr-i-confirmed-on-this-system"
+    },
+    {
+      "id": "ctr-i-confirmed-on-this-system-stdout-full",
+      "why": "5.6 \"Every message before the start stands in `( ... ) 2>/dev/null || true`\" (a message that cannot be written costs only the message; the owner, 2026-12-04, T7.4b Fable review M-1, ruled at 9925cc94); 5.6 \"At `n` = 3 (i)\" (message UPD-LAUNCH-CANT-START, the counter-stop line, on to rule 2). The drive of ctr-i-confirmed-on-this-system, the start file's standard output /dev/full: the end of ctr-i-confirmed-on-this-system",
+      "twins": ["sh","command"],
+      "before": {"sameAs":"ctr-i-confirmed-on-this-system"},
+      "event": {"run":"start","bash":{"stdout":"full"}},
+      "sameAs": "ctr-i-confirmed-on-this-system"
+    },
+    {
+      "id": "ctr-i-confirmed-on-this-system-stdout-dead-pipe",
+      "why": "5.6 \"Every message before the start stands in `( ... ) 2>/dev/null || true`\" (a message that cannot be written costs only the message; the subshell takes the pipe's SIGPIPE too; the owner, 2026-12-04, T7.4b Fable review M-1, ruled at 9925cc94); 5.6 \"At `n` = 3 (i)\" (message UPD-LAUNCH-CANT-START, the counter-stop line, on to rule 2). The drive of ctr-i-confirmed-on-this-system, the start file's standard output a pipe whose reader has ended: the end of ctr-i-confirmed-on-this-system",
+      "twins": ["sh","command"],
+      "before": {"sameAs":"ctr-i-confirmed-on-this-system"},
+      "event": {"run":"start","bash":{"stdout":"dead-pipe"}},
+      "sameAs": "ctr-i-confirmed-on-this-system"
+    },
+    {
+      "id": "ctr-iii-previous-empty-stdout-closed",
+      "why": "5.6 \"Every message before the start stands in `( ... ) 2>/dev/null || true`\" (here and in the counter's messages (i) and (iii): a message that cannot be written costs only the message; measured with the bare echos: a closed standard output ended the file at the first echo with no app; the owner, 2026-12-04, T7.4b Fable review M-1, ruled at 9925cc94); 5.6 \"At `n` = 3 (iii)\" (message UPD-LAUNCH-NOTHING-TO-RESTORE, log counter-stop reason=nothing-to-restore version=<UV> code=UPD-LAUNCH-NOTHING-TO-RESTORE, on to rule 2). The drive of ctr-iii-previous-empty, the start file's standard output a closed descriptor: the end of ctr-iii-previous-empty",
+      "twins": ["sh","command"],
+      "before": {"sameAs":"ctr-iii-previous-empty"},
+      "event": {"run":"start","bash":{"stdout":"closed"}},
+      "sameAs": "ctr-iii-previous-empty"
+    },
+    {
+      "id": "ctr-iii-previous-empty-stdout-full",
+      "why": "5.6 \"Every message before the start stands in `( ... ) 2>/dev/null || true`\" (a message that cannot be written costs only the message; the owner, 2026-12-04, T7.4b Fable review M-1, ruled at 9925cc94); 5.6 \"At `n` = 3 (iii)\" (message UPD-LAUNCH-NOTHING-TO-RESTORE, the counter-stop line, on to rule 2). The drive of ctr-iii-previous-empty, the start file's standard output /dev/full: the end of ctr-iii-previous-empty",
+      "twins": ["sh","command"],
+      "before": {"sameAs":"ctr-iii-previous-empty"},
+      "event": {"run":"start","bash":{"stdout":"full"}},
+      "sameAs": "ctr-iii-previous-empty"
+    },
+    {
+      "id": "ctr-iii-previous-empty-stdout-dead-pipe",
+      "why": "5.6 \"Every message before the start stands in `( ... ) 2>/dev/null || true`\" (a message that cannot be written costs only the message; the subshell takes the pipe's SIGPIPE too; the owner, 2026-12-04, T7.4b Fable review M-1, ruled at 9925cc94); 5.6 \"At `n` = 3 (iii)\" (message UPD-LAUNCH-NOTHING-TO-RESTORE, the counter-stop line, on to rule 2). The drive of ctr-iii-previous-empty, the start file's standard output a pipe whose reader has ended: the end of ctr-iii-previous-empty",
+      "twins": ["sh","command"],
+      "before": {"sameAs":"ctr-iii-previous-empty"},
+      "event": {"run":"start","bash":{"stdout":"dead-pipe"}},
+      "sameAs": "ctr-iii-previous-empty"
+    },
+    {
+      "id": "uv-unreadable-no-count",
+      "why": "5.6 \"The `unconfirmed.txt` read\" (UV is set only from a valid first non-empty line; the frozen bash text reads the file in one redirection, done 2>/dev/null < ... || true) and the sentence after it (under the files' set -euo pipefail every new command that may fail ends in || true or stands in an if or && list); 5.6 \"When it acts\" (a valid first line whose version is UV; otherwise this system is not on the unconfirmed version: no count, no message, no pause); 5.6 the start files' update.log events (none on a plain start). unconfirmed.txt is there and cannot be read (its mode leaves this user no read): no line is read, so no UV: no count, no counter line, the root's app starts, and the file stays as it was",
+      "twins": ["sh","command"],
+      "before": {"base":"unconfirmed"},
+      "event": {"run":"start","faults":[{"op":"unreadable","path":"updates/unconfirmed.txt","note":"the file's mode loses every read bit (chmod inside the scratch root, its write bit kept), so this user cannot open it to read; its mode is restored before the drive is read"}]},
+      "expect": {
+        "printed": [],
+        "log": [],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "after": {"paths":{"updates/launch-count.txt":{"absent":true},"updates/unconfirmed.txt":{"unchanged":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "count-unreadable-reads-as-0",
+      "why": "5.6 \"Count\" (an unreadable launch-count.txt reads as 0 and is rewritten as 1 <UV>, unlike G0's read-error rule: accepted, since the count only starts again; n = 1 is written as <n> <UV>, log counter n=<n> version=<UV>); the sentence after 5.6 \"The `unconfirmed.txt` read\" (every new command that may fail ends in || true: the count's read is done 2>/dev/null < ... || true). The count stood at 2, and launch-count.txt cannot be read (its mode leaves this user no read) but can be written: it reads as 0, so n = 1, rewritten 1 1.1.0, no message",
+      "twins": ["sh","command"],
+      "before": {"base":"count2"},
+      "event": {"run":"start","faults":[{"op":"unreadable","path":"updates/launch-count.txt","note":"the file's mode loses every read bit (chmod inside the scratch root), its write bit kept: it cannot be read and can be rewritten; its mode is restored before the drive is read"}]},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter n=1 version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "after": {"paths":{"updates/launch-count.txt":{"lines":["1 1.1.0"],"eol":"own"}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "count-unreadable-not-written",
+      "why": "5.6 \"Count\" (an unreadable launch-count.txt reads as 0; a failed write means no count, read with the writing line as an if condition in bash; log counter-skip reason=not-written version=<UV> and no count); 5.6 the start files' update.log events (counter-skip). The count stood at 2, and launch-count.txt can be neither read nor written (its mode leaves this user neither): it reads as 0, the write of 1 fails, the counter-skip line, no count, and the file stays as it was: the end of count-not-written",
+      "twins": ["sh","command"],
+      "before": {"base":"count2"},
+      "event": {"run":"start","faults":[{"op":"write","path":"updates/launch-count.txt","note":"the file is there and cannot be opened for writing (bash: no write permission on the file)"},{"op":"unreadable","path":"updates/launch-count.txt","note":"and its mode loses every read bit too (chmod inside the scratch root): mode 000; restored before the drive is read"}]},
+      "expect": {
+        "printed": [],
+        "log": ["r1-launcher {os} counter-skip reason=not-written version=1.1.0"],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "after": {"paths":{"updates/launch-count.txt":{"unchanged":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "uv-nul-byte-bash-keeps-nul",
+      "why": "5.6 \"Recorded limits of the start files' text\" (a NUL byte in a first line depends on the bash version: before 4.3 the byte stays and ends the shell string, so the macOS /bin/bash 3.2 should read that line as 2.0.0 alone, not valid, as the .cmd does (read, not run: the macOS leg's NUL rows settle it); either way the answer is G0's own for a damaged file; T7.4b Fable review M-2, ruled at 9925cc94); 5.6 \"When it acts\" (no valid UV: no count, no message). The drive of uv-nul-byte-bash on a host whose bash keeps the byte (needs bash-keeps-nul, measured with the start file's own bash): no valid UV, so no count and no line, the .cmd's answer: the end of uv-nul-byte-cmd",
+      "twins": ["sh","command"],
+      "needs": ["bash-keeps-nul"],
+      "before": {"sameAs":"uv-nul-byte-bash"},
+      "event": {"run":"start"},
+      "sameAs": "uv-nul-byte-cmd"
+    },
+    {
+      "id": "ctr-iii-entry-at-root-name-in-previous",
+      "why": "5.6 \"At `n` = 3 (ii)\" (else, when updates/previous/ holds exactly one artifact of this system, it does not carry UV, and updates/previous/ holds no entry at the root artifact's own name (if exist / [ -e ], which answers by the file system's own case rule; else (iii)) -> the counter fallback); 5.6 \"At `n` = 3 (iii)\" (else: message UPD-LAUNCH-NOTHING-TO-RESTORE, log counter-stop reason=nothing-to-restore version=<UV> code=UPD-LAUNCH-NOTHING-TO-RESTORE, on to rule 2); 5.6 \"Pause\"; 5.6 \"The lines release 1's start files print\"; T7.4b Fable review 2, R2-m6. (ii)'s third condition on a drive of any case rule, a case-exact one included (no needs): the third start of an unconfirmed 1.1.0 with 1.0.0 in previous/ and, beside it, an empty folder at the root artifact's own name. A folder named so is no artifact (the .cmd's for glob and the bash files' [ -f ] count files only; the .command's previous/*.app glob does not match the name), so previous/ holds exactly one artifact, which does not carry UV; if exist and [ -e ] see the entry at the root artifact's name, a folder too: (iii), nothing moved, the folder and the previous file kept",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "count2",
+        "set": {
+          "updates/previous/{app:1.0.0}": {"stand":"app-1.0.0"},
+          "updates/previous/{app:1.1.0}": {"dir":true}
+        }
+      },
+      "event": {"run":"start"},
+      "expect": {
+        "printed": [
+          "",
+          "  HilbertRaum did not open properly after three tries, and no earlier",
+          "  version on this drive can be started instead.",
+          "  Your workspace is unchanged. See READ ME FIRST.txt on the drive.",
+          "",
+          {"pause":"cmd"}
+        ],
+        "log": [
+          "r1-launcher {os} counter n=3 version=1.1.0",
+          "r1-launcher {os} counter-stop reason=nothing-to-restore version=1.1.0 code=UPD-LAUNCH-NOTHING-TO-RESTORE"
+        ],
+        "lastResult": [],
+        "started": {"app":"{app:1.1.0}","env":"root"},
+        "exit": {"byTwin":{"cmd":0}},
+        "after": {
+          "paths": {
+            "{app:1.1.0}": {"is":"app-1.1.0"},
+            "updates/previous/{app:1.0.0}": {"is":"app-1.0.0"},
+            "updates/launch-count.txt": {"lines":["3 1.1.0"],"eol":"own"},
+            "updates/unconfirmed.txt": {"unchanged":true},
+            "updates/last-result.txt": {"absent":true}
+          },
+          "only": {"updates/previous":["{app:1.0.0}","{app:1.1.0}"]},
+          "rest": "unchanged"
+        }
       }
     }
   ]

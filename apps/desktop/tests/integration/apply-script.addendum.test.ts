@@ -12,7 +12,7 @@ import { afterAll, afterEach, describe, expect, it } from 'vitest'
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import {
   endProcessWatch,
   fileIdOrNull,
@@ -1248,6 +1248,50 @@ describe.skipIf(!host().bash || (process.platform === 'win32' && !process.env.HI
       expect(existsSync(join(d.root, 'updates', 'previous', 'HilbertRaum-1.1.0.AppImage'))).toBe(true)
     } finally {
       child.kill()
+    }
+  })
+})
+
+// T7.10b round 7 (T7.4b STOP-3): the bash twins under Git Bash (the local sh leg; no CI leg runs bash on Windows). A
+// recorder there writes MSYS paths (/tmp/…, /c/…), which the harness reads by Git Bash's own `cygpath -w`; and a
+// folder's mode denies nothing on NTFS, so a bash twin's `create` fault is the access rule cmd's twin uses.
+describe.skipIf(process.platform !== 'win32' || !host().bash)('the bash twins under Git Bash: its paths and its create fault (T7.10b round 7)', () => {
+  const forward = (p: string): string => p.split('\\').join('/')
+  it("reads Git Bash's own spellings of a folder (pwd, and /tmp/… for the temp folder) as the folder itself", () => {
+    const hn = new Harness({ childMs: testBudgetMs(30_000), waitMs: hangBudgetMs(10_000) })
+    const dir = mkdtempSync(join(tmpdir(), 'hilbertraum-apply-msys-'))
+    try {
+      const bash = hn.h.bash as string
+      const r = spawnSync(bash, ['-c', 'cd "$HRH_A1" && pwd && cd "/tmp/$HRH_A2" && pwd'], { encoding: 'utf8', windowsHide: true, env: { ...process.env, HRH_A1: forward(dir), HRH_A2: basename(dir) } })
+      const [own, viaTmp] = (r.stdout ?? '').split(/\r?\n/)
+      expect(own, `Git Bash printed ${JSON.stringify(r.stdout)} ${JSON.stringify(r.stderr)}`).toMatch(/^\//)
+      const real = realpathSync.native(dir).toLowerCase()
+      expect(realpathSync.native(hn._fromMsys(own)).toLowerCase()).toBe(real)
+      // Git Bash's /tmp is the Windows temp folder, where every row's drive is: the spelling T7.4b's rows met.
+      expect(viaTmp, `Git Bash printed ${JSON.stringify(r.stdout)} ${JSON.stringify(r.stderr)}`).toMatch(/^\/tmp\//)
+      expect(realpathSync.native(hn._fromMsys(viaTmp)).toLowerCase()).toBe(real)
+      // A Windows path, or one cygpath cannot read, stays as it is.
+      expect(hn._fromMsys(dir)).toBe(dir)
+    } finally {
+      hn.dispose()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it("makes a bash twin's create fault deny adding a file or a folder in its folder, as it does on POSIX", async () => {
+    const hn = new Harness({ childMs: testBudgetMs(30_000), waitMs: hangBudgetMs(10_000) })
+    const dir = mkdtempSync(join(tmpdir(), 'hilbertraum-apply-create-'))
+    try {
+      hn._denyCreate(dir)
+      const r = spawnSync(hn.h.bash as string, ['-c', 'if : > "$HRH_A1/file" 2>/dev/null; then echo file made; else echo file refused; fi; if mkdir "$HRH_A1/folder" 2>/dev/null; then echo folder made; else echo folder refused; fi'], { encoding: 'utf8', windowsHide: true, env: { ...process.env, HRH_A1: forward(dir) } })
+      expect((r.stdout ?? '').split(/\r?\n/).filter(Boolean)).toEqual(['file refused', 'folder refused'])
+      await hn.cleanup()
+      // The rule is gone at cleanup: the folder takes a file again.
+      writeFileSync(join(dir, 'after'), 'x')
+    } finally {
+      await hn.cleanup()
+      hn.dispose()
+      rmSync(dir, { recursive: true, force: true })
     }
   })
 })

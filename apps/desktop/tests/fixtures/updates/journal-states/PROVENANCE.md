@@ -174,6 +174,20 @@ Two readings are the fix round's own, made after that confirmation; the orchestr
 - When neither J5 record can be written, the two `not-recorded` lines stand in the order of "J5's records" (2) and
   (3): `what=applied-json`, then `what=applied-dsse` (`fwd-records-folder-not-writable`).
 
+## T7.0e round 4: an inherited `keyword` handed to a rule-1 resume (2026-12-05)
+
+Written by **Opus 5.5** as T7.0e round 4 (its full section: `../start-file-cases/PROVENANCE.md`), against the record at
+`ea9281ce` (sha256 `54b4b8bc8a35cc6fb97bf1b226ab96f36a2e87fa58b0b40c2794a0331900dde8`), after T7.4b's second Fable
+review, R2-m4: an inherited `SHELLOPTS` holding `keyword` made `apply.sh`'s body take its assignment arguments as bare
+names (it created `started`, logged one line with no writer and no event, and left `applying/` as it was); the body's
+option line now ends in `+o keyword` (5.5 "`apply.sh`: preamble, options, signals, `PATH`", `ea9281ce`). One case, at
+the end of `apply.json`: `env-bash-keyword-resume` (sh, command), the drive of `j0-resume` with `SHELLOPTS=keyword` in
+the environment of a rule-1 resume, `sameAs` `j0-resume`. Red on a copy of `apply.sh` at `770f4101...` (the line
+without `+o keyword`: no line of `j0-resume`'s twelve, nothing moved, 31 problems), green on `7c9f2ad6...`, in WSL. The
+schema's `env` paragraph now says how the harness proves that an inherited `SHELLOPTS` reached the script's bash (a
+`BASH_ENV` of its own) and where it cannot (POSIX mode: `env-bash-shell-options`, which also inherits
+`POSIXLY_CORRECT`, carries no such proof). 377 cases, 941 case-and-twin runs since.
+
 ## Not pinned here
 
 Durations; the exit code of an apply (the record states one for the arguments check and for no bash only); what a

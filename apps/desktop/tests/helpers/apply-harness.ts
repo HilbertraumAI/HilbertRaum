@@ -27,6 +27,30 @@
 //   harness's stub folder at the head of PATH (Git Bash's bash puts its /usr/bin ahead of an inherited PATH).
 // Never a pipe from the harness's own console: from a console at code page 65001 a cmd child reads a lone non-ASCII byte
 // as U+FFFD (T7.0b re-check N-2). Every run's code page is in its run log (`RunResult.log`).
+// One exception to "stdin ignored" (T7.0e round 2, M-2; record 5.6 "Every path ends in one parsed block"): a cmd start
+// file whose event says `cmd.replaceAtPause` gets a pipe on stdin, so its `pause` waits (with stdin ignored it returns at
+// once). The harness waits until the start's output ends in cmd's pause prompt, replaces the start file by one rename
+// with a decoy of its own (DECOY_LINE, longer than the start file: any line of it cmd reads writes a marker at the drive
+// root), then sends one key and closes the pipe; the end must be the case's, the start file the decoy, and no marker.
+// Every other row's stdio is as above.
+// T7.10b round 13 (T7.0e round 3; the first Fable review of the bash start files): a bash start file's event may give it
+// a standard output that cannot be written (`bash.stdout`: a closed descriptor, `/dev/full`, or a pipe whose only reader
+// has ended before the start runs, so a write there raises SIGPIPE at its default), with standard error alone captured;
+// may start it by a relative path from the drive root's parent (`bash.byRelativePath`); and may keep rule 1's
+// apply-recorder alive for a time after it recorded (`applyLives`), the row passing only when the start file ended first.
+// Each means proves itself in the row (the started app's record says its output was unwritable, its working folder the
+// parent; the apply-recorder's end marker lands after the start's end, and lands), so a means that did not take fails.
+// The harness's own helper shells run with stdin ignored: with a socket on stdin (libuv's 'pipe' stdio) and a shell level
+// below 2 (SHLVL 0 or unset, as a subshell's last command passes it), bash takes itself for a shell rshd or sshd started
+// and runs the user's ~/.bashrc first (measured: 350 ms a call with nvm loaded there, five calls a row; T7.4b review N-7).
+// T7.10b round 14 (T7.0e round 4; the second Fable review of the bash start files, R2-m4, R2-m5): an inherited SHELLOPTS
+// (a case's `env`, bash twins of either folder) proves that it reached the script's own bash: a BASH_ENV file of the
+// harness's own, which bash reads as it starts, before the script's first line, appends that bash's options, and every
+// option the case's SHELLOPTS names must be among them (bash holds SHELLOPTS read-only, so `SHELLOPTS=… bash …` inside a
+// bash script never reaches the child: the variable goes through the spawn's environment). And a bash start file's
+// event may start it as the first process of a session on a pty (`bash.sessionLeader`: util-linux script(1), measured
+// once per process, never taken from a name), so its end hangs up its terminal: the row's own proof is the process's
+// session, group and terminal as script(1)'s shell saw them right before it became the start file.
 //
 // How printed output is compared (today-lines.json, "printing"): byte for byte. cmd's output is read as the bytes cmd
 // wrote at its console's code page; every expected line is ASCII (table B.7 and today's templates), and a filled-in
@@ -62,7 +86,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import * as fs from 'node:fs'
 import { tmpdir, uptime } from 'node:os'
-import { basename, dirname, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -175,11 +199,18 @@ export interface Hold {
   note?: string
 }
 export interface Fault {
-  op: 'move' | 'copy' | 'write' | 'append' | 'delete' | 'create'
+  /**
+   * `mode` (T7.0e S6: changing `path`'s mode fails, a chmod stub) and `no-program` (S7: `program` is not found, a stub
+   * that exits 127) are bash's: each is a stub first on PATH, and cmd has no such means. `unreadable` (T7.0e round 3,
+   * m-6; bash): `path` cannot be opened for reading: its mode loses every read bit (a write bit it has stays).
+   */
+  op: 'move' | 'copy' | 'write' | 'append' | 'delete' | 'create' | 'mode' | 'no-program' | 'unreadable'
   from?: string
   to?: string
   path?: string
   in?: string
+  /** `no-program`'s program name (a plain command name). */
+  program?: string
   note?: string
   /** The operation fails the first `times` times it is tried and works from then on (bash; T7.0c). */
   times?: number
@@ -191,6 +222,18 @@ export interface BashPart {
   pid?: 'app' | 'dead'
   app?: { comm: string; lives: 'end' | 'delay' | 'zombie' }
   live?: { note?: string }
+  /**
+   * A start file's standard output (T7.0e round 3, M-1): `closed`, `full` (/dev/full), `dead-pipe` (a pipe whose only
+   * reader has ended). Standard error alone is captured; `printed` is not judged, standard error must stay empty.
+   */
+  stdout?: 'closed' | 'full' | 'dead-pipe'
+  /** A start file started as `<root name>/<start file>` from the drive root's parent (T7.0e round 3, m-2). */
+  byRelativePath?: boolean
+  /**
+   * A start file started as the first process of a new session whose controlling terminal is a pty, so its end hangs
+   * the terminal up (T7.0e round 4, R2-m5 (a); util-linux `script -qec`; a host without it skips the row, counted).
+   */
+  sessionLeader?: boolean
 }
 export interface CaseEvent {
   start?: 'handoff' | 'rule1' | 'args'
@@ -198,7 +241,11 @@ export interface CaseEvent {
   argv?: string[]
   cwd?: string
   shell?: string
-  cmd?: { held?: Hold[] }
+  /**
+   * The cmd twin's part: `held`, and `replaceAtPause` (T7.0e round 2, start-file-cases): the start file is replaced by one
+   * rename while it waits at its pause (stdin a pipe), then the key is sent (schema.md "The event").
+   */
+  cmd?: { held?: Hold[]; replaceAtPause?: boolean }
   bash?: BashPart
   held?: Hold[]
   attributes?: { path: string; readOnly: boolean }[]
@@ -216,8 +263,14 @@ export interface CaseEvent {
   /** The script started twice (one event; bash; T7.0c), with `sync` making both instances meet at one `mkdir`. */
   instances?: number
   sync?: { op: 'create'; path: string; note?: string }
+  /**
+   * `<n>s` (T7.0e round 3, PA-1; start files, every twin): rule 1's apply-recorder lives on for that time after it
+   * recorded; the start file must have ended before it ends.
+   */
+  applyLives?: string
 }
-export type LogEntry = string | { byTwin: Record<string, string>; nAtLeast?: number } | { anyOrder: string[] }
+/** A log line; `{text, time: 'empty'}` (T7.0e S8, sh and command) is the text, one space and `t=` with nothing after it. */
+export type LogEntry = string | { byTwin: Record<string, string>; nAtLeast?: number } | { anyOrder: string[] } | { text: string; time: 'empty' }
 /** `log` with `event.instances: 2` (T7.0c): the one instance's lines in order, the other's exactly one of `anyOf`. */
 export interface InstancesLog {
   instances: { one: string[]; other: { anyOf: string[][] } }
@@ -255,7 +308,11 @@ export interface StartedOne {
   picked?: boolean
   apply?: string[]
   cwd?: string
-  env?: 'root'
+  /**
+   * `root` on an app: the two variables (schema.md `started`). A map on an apply (T7.0e round 2, cmd): for each name, the
+   * exact value the apply script inherited, or null for not defined (the apply-recorder records the names it gives).
+   */
+  env?: 'root' | Record<string, string | null>
 }
 export type Started = null | StartedOne | { byTwin: Record<string, StartedOne | null> }
 export interface Expect {
@@ -430,10 +487,18 @@ export interface Host {
 
 let hostCache: Host | null = null
 
+/**
+ * stdio for every spawnSync of a shell (T7.10b round 13, T7.4b review N-7): stdin ignored. libuv's 'pipe' stdin is a
+ * socket, and a bash whose stdin is a socket and whose shell level is below 2 (SHLVL 0 or unset, as the last command of
+ * a subshell passes it) takes itself for a shell rshd or sshd started and runs ~/.bashrc first: the user's own file inside
+ * the harness's helpers (350 ms a call with nvm loaded there, measured in WSL; and whatever it prints).
+ */
+const NO_STDIN: ['ignore', 'pipe', 'pipe'] = ['ignore', 'pipe', 'pipe']
+
 function findBash(): string | null {
   if (process.platform !== 'win32') {
     for (const p of ['/bin/bash', '/usr/bin/bash']) if (isExec(p)) return p
-    const r = spawnSync('sh', ['-c', 'command -v bash'], { encoding: 'utf8' })
+    const r = spawnSync('sh', ['-c', 'command -v bash'], { encoding: 'utf8', stdio: NO_STDIN })
     const p = (r.stdout ?? '').trim()
     return p.startsWith('/') ? p : null
   }
@@ -474,7 +539,7 @@ function bootTime(): number {
 export function host(): Host {
   if (hostCache) return hostCache
   const bash = findBash()
-  const uname = bash ? (spawnSync(bash, ['-c', 'uname -s'], { encoding: 'utf8', windowsHide: true }).stdout ?? '').trim() || null : null
+  const uname = bash ? (spawnSync(bash, ['-c', 'uname -s'], { encoding: 'utf8', stdio: NO_STDIN, windowsHide: true }).stdout ?? '').trim() || null : null
   const probe = fs.mkdtempSync(join(drivesParent(), 'hilbertraum-apply-host-'))
   let foldsCase = false
   let symlinks = false
@@ -500,7 +565,7 @@ export function host(): Host {
   }
   let shIsNotBash = false
   if (process.platform !== 'win32' && fs.existsSync('/bin/sh')) {
-    const r = spawnSync('/bin/sh', ['-c', 'echo "${BASH_VERSION:-}"'], { encoding: 'utf8' })
+    const r = spawnSync('/bin/sh', ['-c', 'echo "${BASH_VERSION:-}"'], { encoding: 'utf8', stdio: NO_STDIN })
     shIsNotBash = (r.stdout ?? '').trim() === ''
   }
   hostCache = {
@@ -518,6 +583,110 @@ export function host(): Host {
     boot: bootTime()
   }
   return hostCache
+}
+
+/**
+ * The means a bash row's event names that this host may not have (T7.10b round 13, T7.0e round 3), measured once per
+ * process, the first time a row asks: `/dev/full` that refuses a write (Linux; macOS has none: `bash.stdout: full`); a
+ * pipe whose only reader has ended, written to by a child whose SIGPIPE is at its default, killing it (`dead-pipe`); a
+ * file mode that denies this user a read (`unreadable`; not as root, and not on NTFS under Git Bash, where a mode sets
+ * only the read-only attribute). Each answers null when met, else why not.
+ */
+export interface HostMeans {
+  devFull: string | null
+  deadPipe: string | null
+  modeDeniesRead: string | null
+  /**
+   * T7.10b round 14 (T7.0e round 4, R2-m5 (a)): `script -qec <command> /dev/null` (util-linux script(1)) runs the command
+   * as the first process of a new session on a pty and hands back its exit code (`bash.sessionLeader`). Measured in the
+   * harness's own form (PTY_PROOF_SH under SHELL=/bin/sh, exit 7), never from a name: macOS's BSD script and a host with
+   * none (Git Bash) answer why not.
+   */
+  ptySession: string | null
+  /** The script(1) the probe met (an absolute path), when `ptySession` is null. */
+  scriptProgram: string
+}
+let meansCache: HostMeans | null = null
+/**
+ * The shell text that makes fd 1 a pipe whose only reader has ended (the FIFO's path in HRH_FIFO): a background reader
+ * opens the FIFO, the shell opens it for writing (each open waits for the other), the reader ends and is waited for, and
+ * the name is removed. Run before PATH takes the stub folder (no stub of rm or mkfifo meets it).
+ */
+const DEAD_PIPE_SH = 'command -p rm -f "$HRH_FIFO"; command -p mkfifo "$HRH_FIFO" || exit 95; ( exec 0<"$HRH_FIFO"; exit 0 ) & hrh_r=$!; exec 1>"$HRH_FIFO"; wait "$hrh_r"; command -p rm -f "$HRH_FIFO"; '
+/**
+ * The start by a relative path (`bash.byRelativePath`): from the folder in HRH_CWD, the file HRH_REL as written, through
+ * env(1). bash's own exec hands the kernel the name made absolute (measured in WSL, bash 5.2: `exec drive/s` gives the
+ * script $0 = /…/drive/s), env's execvp hands it as written, as a terminal's start does; the pid stays. `builtin cd`: no
+ * exported cd function or CDPATH of the case meets the harness's own step. Harness._bashFacts runs its probe in this
+ * very form and says whether $0 arrived as written (a row fails as the harness's error where it did not).
+ */
+const REL_EXEC = 'builtin cd "$HRH_CWD" || exit 96; exec /usr/bin/env "$HRH_REL"'
+/**
+ * T7.10b round 14 (`bash.sessionLeader`): the first words of the command script(1)'s shell runs. They write, to the file
+ * HRH_PTYPROOF, the shell's own process number, session, process group, its terminal's foreground group and the
+ * terminal, as ps(1) sees them (`command -p`: no stub folder meets it); the command then becomes the start file by
+ * `exec`, which keeps the process. A leader on a pty reads `<p> <p> <p> <p> pts/<n>` (ptyLeads).
+ */
+const PTY_PROOF_SH = 'command -p ps -o pid= -o sid= -o pgid= -o tpgid= -o tty= -p $$ > "$HRH_PTYPROOF" 2>&1; '
+/** The process number of a PTY_PROOF_SH record whose process led its own session on a terminal, else null. */
+export function ptyLeads(said: string): number | null {
+  const f = said.trim().split(/\s+/)
+  if (f.length !== 5 || !/^\d+$/.test(f[0]) || f[1] !== f[0] || f[2] !== f[0] || f[3] !== f[0] || f[4] === '?' || f[4] === '-') return null
+  return Number(f[0])
+}
+export function hostMeans(): HostMeans {
+  if (meansCache) return meansCache
+  const h = host()
+  const out: HostMeans = { devFull: 'no bash on this host', deadPipe: 'no bash on this host', modeDeniesRead: null, ptySession: 'no bash on this host', scriptProgram: '' }
+  const probe = fs.mkdtempSync(join(drivesParent(), 'hilbertraum-apply-means-'))
+  try {
+    if (h.bash) {
+      const full = spawnSync(h.bash, ['-c', 'if [ -c /dev/full ]; then if (printf x > /dev/full) 2>/dev/null; then echo writes; else echo refuses; fi; else echo none; fi'], { encoding: 'utf8', stdio: NO_STDIN, windowsHide: true })
+      const f = (full.stdout ?? '').trim()
+      out.devFull = f === 'refuses' ? null : f === 'none' ? 'this host has no /dev/full (bash.stdout full: macOS has none)' : `/dev/full ${f || 'could not be tried'} here (bash.stdout full)`
+      // The spawn's own form: the dead pipe on fd 1, then a child bash that writes to it and, if it lives, says so.
+      const dp = spawnSync(h.bash, ['-c', `${DEAD_PIPE_SH}exec "$BASH" -c 'printf x; printf lived >&2'`], { encoding: 'utf8', stdio: NO_STDIN, windowsHide: true, env: { ...process.env, HRH_FIFO: join(probe, 'fifo') }, timeout: 15_000 })
+      out.deadPipe = dp.signal === 'SIGPIPE' ? null : `a write into a pipe whose reader ended did not end the writer by SIGPIPE here (bash.stdout dead-pipe; ${dp.signal ? `signal ${dp.signal}` : `exit ${String(dp.status)}`}${(dp.stderr ?? '').includes('lived') ? ', the writer lived on' : ''})`
+      // T7.10b round 14 (T7.0e round 4): script(1) in the row's own form (spawnStart's `bash.sessionLeader`).
+      const which = spawnSync(h.bash, ['-c', 'command -v script'], { encoding: 'utf8', stdio: NO_STDIN, windowsHide: true })
+      const prog = (which.stdout ?? '').trim()
+      if (process.platform === 'win32' || !prog.startsWith('/')) out.ptySession = 'this host has no script(1) to start a file as the first process of a session on a pty (bash.sessionLeader: util-linux script)'
+      else {
+        const proof = join(probe, 'pty')
+        const r = spawnSync(prog, ['-qec', `${PTY_PROOF_SH}exit 7`, '/dev/null'], { stdio: 'ignore', timeout: 15_000, env: { ...process.env, SHELL: '/bin/sh', HRH_PTYPROOF: proof } })
+        const said = fs.existsSync(proof) ? fs.readFileSync(proof, 'utf8').trim() : ''
+        out.ptySession = r.status === 7 && ptyLeads(said) !== null ? null : `${prog} -qec did not run a command as the first process of a session on a pty with its exit code handed back (bash.sessionLeader: util-linux script; exit ${String(r.status)}${r.signal ? `, signal ${r.signal}` : ''}; the command saw ${JSON.stringify(said || '(nothing)')})`
+        if (out.ptySession === null) out.scriptProgram = prog
+      }
+    }
+    const f = join(probe, 'unreadable')
+    fs.writeFileSync(f, 'x')
+    fs.chmodSync(f, 0o200)
+    let read = true
+    try {
+      fs.readFileSync(f)
+    } catch {
+      read = false
+    }
+    fs.chmodSync(f, 0o600)
+    out.modeDeniesRead = h.isRoot ? 'root ignores the file modes a fault sets' : read ? "a file mode does not deny this user a read here (an unreadable fault: on NTFS under Git Bash a mode sets only the read-only attribute)" : null
+  } finally {
+    fs.rmSync(probe, { recursive: true, force: true })
+  }
+  meansCache = out
+  return out
+}
+
+/** What the bash a start file runs under answers (by the start file's own first line; T7.10b round 13). */
+export interface BashFacts {
+  /** `drops`: `a<NUL>b c` reads as `ab c`; `keeps`: as `a` (the byte stays and ends the shell string); else `other`. */
+  nul: 'drops' | 'keeps' | 'other'
+  /** A function exported as `BASH_FUNC_cd%%=() { …; }` reaches it as a function named cd. */
+  funcEnv: boolean
+  /** Started in the relative form (REL_EXEC), its $0 is the relative name as written. */
+  relZero: boolean
+  /** What the probe printed, for a skip's reason. */
+  said: string
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -551,6 +720,159 @@ export const VOLUME_VARIABLE = 'HILBERTRAUM_APPLY_VOLUME'
 function drivesParent(): string {
   return process.env[BOX_VARIABLE] && process.env[ROOT_DIR_VARIABLE] ? process.env[ROOT_DIR_VARIABLE] ?? tmpdir() : tmpdir()
 }
+
+/**
+ * T7.10b round 11 (the re-check's R-2, the orchestrator's ruling): a row file killed mid-run leaves its support folder
+ * (the stand-in masters: up to about 1.3 GB a counter file with the rotation) and its case folders, and nothing ended
+ * them. So each folder the harness makes carries an owner record, OWNER_FILE: the making process's number and start,
+ * written as the folder is made (`ownedTempDir`). The first harness of a process removes the `hilbertraum-apply-*`
+ * folders whose recorded owner has ended: the number names no process, or a process started at another time
+ * (`sweepOrphans`). A folder with no record, or with one it cannot read, is never touched.
+ */
+const OWNER_FILE = '.hrh-owner'
+/**
+ * How far a recorded start may lie from the live process's and still be that process. Node's uptime against the
+ * system's start: on Linux /proc/stat's btime is whole seconds (0.8 s apart measured in WSL), and macOS's `ps` gives
+ * seconds. Wide on purpose: a wider window can only keep a folder (a number reused that soon after its owner's start),
+ * never remove a running owner's.
+ */
+const OWNER_START_SLACK_MS = 10_000
+let ownStart: number | null = null
+/** This process's start in epoch milliseconds: Node's uptime counted back from the first call. */
+const ownStartMs = (): number => (ownStart ??= Math.round(Date.now() - process.uptime() * 1000))
+
+/** A folder the harness owns: made under `parent` (mkdtemp with `prefix`), its owner record written at once. */
+export function ownedTempDir(parent: string, prefix: string): string {
+  const dir = fs.mkdtempSync(join(parent, prefix))
+  fs.writeFileSync(join(dir, OWNER_FILE), `pid ${process.pid}\nstart ${ownStartMs()}\n`)
+  return dir
+}
+
+/** A folder's owner record, or null: none, or one that does not read as `pid <n>` then `start <epoch ms>`. */
+export function ownerOf(dir: string): { pid: number; start: number } | null {
+  let text: string
+  try {
+    text = fs.readFileSync(join(dir, OWNER_FILE), 'utf8')
+  } catch {
+    return null
+  }
+  const m = /^pid (\d+)\nstart (\d+)\n$/.exec(text)
+  return m ? { pid: Number(m[1]), start: Number(m[2]) } : null
+}
+
+/** `ps -o lstart=` under LC_ALL=C TZ=UTC (`Thu Dec  4 12:00:00 2026`) in epoch milliseconds, or null. */
+const lstartMs = (s: string): number | null => {
+  const m = /^\w{3} (\w{3}) +(\d{1,2}) (\d{2}):(\d{2}):(\d{2}) (\d{4})$/.exec(s.trim())
+  const month = m ? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].indexOf(m[1]) : -1
+  return m && month >= 0 ? Date.UTC(Number(m[6]), month, Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5])) : null
+}
+
+/**
+ * The live processes among `pids`, each with its start in epoch milliseconds (null: it runs, its start unreadable):
+ * Windows by one PowerShell query, Linux by /proc/<pid>/stat and /proc/stat's btime, any other system by `ps -o lstart=`.
+ * A number missing from the map names no process now. A query that fails as a whole answers every number as running.
+ */
+export function liveStarts(pids: number[]): Map<number, number | null> {
+  const out = new Map<number, number | null>()
+  if (pids.length === 0) return out
+  if (process.platform === 'win32') {
+    const ps = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    // The last line is DONE: an answer without it (the query failed or was cut short) is no answer. PowerShell's own exit
+    // code says nothing here (-Command exits 1 when the last Get-Process found no process).
+    const script = `$ErrorActionPreference = 'SilentlyContinue'; foreach ($i in @(${pids.join(',')})) { $p = Get-Process -Id $i; if ($null -ne $p) { $t = $null; try { $t = ([DateTimeOffset]$p.StartTime).ToUnixTimeMilliseconds() } catch { }; if ($null -eq $t) { "$i ?" } else { "$i $t" } } }; 'DONE'; exit 0`
+    const r = spawnSync(ps, ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', windowsHide: true, timeout: 30_000 })
+    if (r.error || !/(^|\n)DONE\r?\n?$/.test(r.stdout ?? '')) {
+      for (const p of pids) out.set(p, null)
+      return out
+    }
+    for (const line of (r.stdout ?? '').split(/\r?\n/)) {
+      const m = /^(\d+) (\d+|\?)$/.exec(line.trim())
+      if (m) out.set(Number(m[1]), m[2] === '?' ? null : Number(m[2]))
+    }
+    return out
+  }
+  if (process.platform === 'linux') {
+    let btime: number | null = null
+    try {
+      btime = Number(/^btime (\d+)$/m.exec(fs.readFileSync('/proc/stat', 'utf8'))?.[1] ?? 'NaN')
+    } catch {
+      btime = null
+    }
+    const hz = Number((spawnSync('getconf', ['CLK_TCK'], { encoding: 'utf8' }).stdout ?? '').trim()) || 100
+    for (const p of pids) {
+      let st: string
+      try {
+        st = fs.readFileSync(`/proc/${p}/stat`, 'utf8')
+      } catch {
+        continue
+      }
+      // starttime is field 22 of /proc/<pid>/stat; the fields after the command's closing parenthesis start at field 3.
+      const ticks = Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[19])
+      out.set(p, btime === null || !Number.isFinite(btime) || !Number.isFinite(ticks) ? null : Math.round((btime + ticks / hz) * 1000))
+    }
+    return out
+  }
+  for (const p of pids) {
+    const r = spawnSync('ps', ['-o', 'lstart=', '-p', String(p)], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' } })
+    const t = (r.stdout ?? '').trim()
+    if (r.status === 0 && t !== '') out.set(p, lstartMs(t))
+  }
+  return out
+}
+
+/** What one sweep did: the folders removed, kept (their owner runs) and the removals that failed (left for a later one). */
+export interface Sweep {
+  removed: string[]
+  kept: string[]
+  failed: string[]
+}
+
+/** In each parent, removes the `hilbertraum-apply-*` folders whose recorded owner has ended (OWNER_FILE, R-2's ruling). */
+export function sweepOrphans(parents: string[]): Sweep {
+  const out: Sweep = { removed: [], kept: [], failed: [] }
+  const found: { dir: string; pid: number; start: number }[] = []
+  for (const parent of new Set(parents)) {
+    let names: string[]
+    try {
+      names = fs.readdirSync(parent)
+    } catch {
+      continue
+    }
+    for (const name of names) {
+      if (!name.startsWith('hilbertraum-apply-')) continue
+      const dir = join(parent, name)
+      try {
+        if (!fs.lstatSync(dir).isDirectory()) continue
+      } catch {
+        continue
+      }
+      // No record, or one that cannot be read: never touched.
+      const o = ownerOf(dir)
+      if (o !== null) found.push({ dir, ...o })
+    }
+  }
+  const live = liveStarts([...new Set(found.map((f) => f.pid).filter((p) => p !== process.pid))])
+  live.set(process.pid, ownStartMs())
+  for (const f of found) {
+    const s = live.get(f.pid)
+    if (live.has(f.pid) && (s === null || s === undefined || Math.abs(s - f.start) <= OWNER_START_SLACK_MS)) {
+      out.kept.push(f.dir)
+      continue
+    }
+    try {
+      fs.rmSync(f.dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
+      out.removed.push(f.dir)
+    } catch (e) {
+      out.failed.push(`${f.dir}: ${(e as Error).message}`)
+    }
+  }
+  return out
+}
+
+/** The first harness of this process's sweep (R-2), for its log; null until one has run. */
+let processSweep: Sweep | null = null
+/** @internal The sweep the first harness of this process made. */
+export const _processSweep = (): Sweep | null => processSweep
 
 /** The reason a row that needs a refused write is pending on every host (T7.0c `write-refusal`; T7.10b's finding). */
 export const NO_WRITE_REFUSAL = 'no means on this host (needs write-refusal: a layer that refuses exactly one named write)'
@@ -606,7 +928,27 @@ function basesOf(suite: Suite, base: string | null): { extends?: string; entries
 
 /** A bash row whose fault is a file mode (write, append, create, unreadable): root ignores modes, so it cannot run as root. */
 const modeFaults = (ev: CaseEvent, twin: CaseTwin): boolean =>
-  twin !== 'cmd' && ([...(ev.faults ?? []), ...(ev.bash?.faults ?? [])].some((f) => f.op === 'write' || f.op === 'append' || f.op === 'create') || (ev.unreadable ?? []).length > 0)
+  twin !== 'cmd' && ([...(ev.faults ?? []), ...(ev.bash?.faults ?? [])].some((f) => f.op === 'write' || f.op === 'append' || f.op === 'create' || f.op === 'unreadable') || (ev.unreadable ?? []).length > 0)
+
+/**
+ * Why this host cannot make a means one bash step's event names (T7.10b round 13; hostMeans), else null: the start
+ * file's output `full` or `dead-pipe`, a file that cannot be read (`unreadable`), a pty session the start file leads
+ * (`bash.sessionLeader`, T7.10b round 14). Only asked of a row that names one.
+ */
+function meansSkip(ev: CaseEvent, twin: CaseTwin): string | null {
+  if (twin === 'cmd') return null
+  const out = ev.bash?.stdout
+  const unreadable = [...(ev.faults ?? []), ...(ev.bash?.faults ?? [])].some((f) => f.op === 'unreadable')
+  const leader = ev.bash?.sessionLeader === true
+  if (out !== 'full' && out !== 'dead-pipe' && !unreadable && !leader) return null
+  const m = hostMeans()
+  if (out === 'full' && m.devFull) return m.devFull
+  if (out === 'dead-pipe' && m.deadPipe) return m.deadPipe
+  if (unreadable && m.modeDeniesRead) return m.modeDeniesRead
+  // T7.10b round 14 (T7.0e round 4): a pty session led by the start file (util-linux script(1), measured).
+  if (leader && m.ptySession) return m.ptySession
+  return null
+}
 
 /** The host and box conditions of one case and twin (and of a root's own `needs`). */
 function conditions(suite: Suite, c: Case, twin: CaseTwin, h: Host, extraNeeds: readonly string[] = []): { skip: string | null; box: string | null } {
@@ -640,6 +982,9 @@ function conditions(suite: Suite, c: Case, twin: CaseTwin, h: Host, extraNeeds: 
     } else if (need === 'sh-is-not-bash') skip ??= h.shIsNotBash ? null : "this host's /bin/sh is bash (needs sh-is-not-bash)"
     else if (need === 'fs-case-exact') skip ??= h.foldsCase ? 'the temp folder folds case (needs fs-case-exact)' : null
     else if (need === 'fs-folds-case') skip ??= h.foldsCase ? null : 'the temp folder does not fold case (needs fs-folds-case)'
+    // T7.10b round 13 (T7.0e round 3, M-2, m-2): what the start file's own bash answers is measured when the row runs,
+    // with the start file under test's first line (Harness._bashFacts); an unmet one skips the run, counted.
+    else if (need === 'bash-drops-nul' || need === 'bash-keeps-nul' || need === 'bash-func-env') skip ??= twin === 'cmd' ? `${need} is a bash start file's need` : null
     else throw new Error(`${c.id}: unknown need ${need}`)
   }
   if (usesLink(beforeOf(suite, c), suite) && !h.symlinks) skip ??= 'this host cannot make a symbolic link'
@@ -653,6 +998,8 @@ function conditions(suite: Suite, c: Case, twin: CaseTwin, h: Host, extraNeeds: 
     if (bad) skip ??= `the host file system cannot hold the name ${JSON.stringify(bad)}`
   }
   for (const s of stepsOf(suite, c)) if (h.isRoot && modeFaults(s.event, twin)) skip ??= 'root ignores the file modes a fault sets'
+  // T7.10b round 13: a means this host cannot make (no /dev/full, no SIGPIPE from a dead pipe, a mode that denies no read).
+  if (skip === null) for (const s of stepsOf(suite, c)) skip ??= meansSkip(s.event, twin)
   return { skip, box: box.length > 0 ? box.join('; ') : null }
 }
 
@@ -718,9 +1065,11 @@ function nameFits(name: string): boolean {
 
 const KNOWN_WORDS = new Set(['script', 'start', 'apply', 'other.apply', 'os', 'other.os', 'pid', 'pid.dead', 'pid.pad10', 'pid.pad11', 'host.os', 'host.boot', 'host.boot+3600', 'host.boot.pad13', 'live.pid', 'live.lstart', 'live.lstart.wide', 'host.path', 'appdir', 'wait', 'wait0', 'outside'])
 /** Every need a case may name (both schema.md files; T7.0c added dir-link, file-symlink, write-refusal, volume; T7.0d cloud-files). */
-export const KNOWN_NEEDS = ['slow', 'no-bash', 'sh-is-not-bash', 'bash-only-on-path', 'fs-folds-case', 'fs-case-exact', 'dir-link', 'file-symlink', 'write-refusal', 'volume', 'cloud-files'] as const
+export const KNOWN_NEEDS = ['slow', 'no-bash', 'sh-is-not-bash', 'bash-only-on-path', 'fs-folds-case', 'fs-case-exact', 'dir-link', 'file-symlink', 'write-refusal', 'volume', 'cloud-files', 'bash-drops-nul', 'bash-keeps-nul', 'bash-func-env'] as const
 const KNOWN_FNS = new Set(['artifact', 'app', 'app.lower', 'other.app'])
-const ENTRY_KEYS = ['text', 'lines', 'hex', 'empty', 'dir', 'script', 'stand', 'staged', 'link'] as const
+/** The fault ops the harness makes (both schema.md files; `mode` and `no-program`: T7.0e S6, S7, bash stubs; `unreadable`: T7.0e round 3, a file mode). */
+export const KNOWN_FAULT_OPS = ['move', 'copy', 'write', 'append', 'delete', 'create', 'mode', 'no-program', 'unreadable'] as const
+const ENTRY_KEYS =['text', 'lines', 'hex', 'empty', 'dir', 'script', 'stand', 'staged', 'link'] as const
 
 /**
  * The keys the harness reads, by where they stand in a case of either folder (T7.10 review m-1): a key outside its
@@ -736,20 +1085,20 @@ export const KEYS_BY_PLACE: Record<string, readonly string[]> = {
   entry: ['text', 'lines', 'eol', 'hex', 'empty', 'dir', 'script', 'cut', 'stand', 'staged', 'sizes', 'link', 'x'],
   'link{}': ['kind', 'to', 'holds'],
   step: ['event', 'expect'],
-  event: ['start', 'run', 'argv', 'cwd', 'shell', 'cmd', 'bash', 'held', 'attributes', 'running', 'faults', 'lockHolder', 'env', 'unsetEnv', 'exportedFunctions', 'endAfter', 'park', 'unreadable', 'note', 'instances', 'sync'],
-  'event.cmd': ['held'],
-  'event.bash': ['faults', 'pid', 'app', 'live'],
+  event: ['start', 'run', 'argv', 'cwd', 'shell', 'cmd', 'bash', 'held', 'attributes', 'running', 'faults', 'lockHolder', 'env', 'unsetEnv', 'exportedFunctions', 'endAfter', 'park', 'unreadable', 'note', 'instances', 'sync', 'applyLives'],
+  'event.cmd': ['held', 'replaceAtPause'],
+  'event.bash': ['faults', 'pid', 'app', 'live', 'stdout', 'byRelativePath', 'sessionLeader'],
   'event.bash.app': ['comm', 'lives'],
   'event.bash.live': ['note'],
   held: ['path', 'share', 'until', 'when', 'note'],
-  fault: ['op', 'from', 'to', 'path', 'in', 'note', 'times', 'stores'],
+  fault: ['op', 'from', 'to', 'path', 'in', 'note', 'times', 'stores', 'program'],
   attribute: ['path', 'readOnly'],
   running: ['path', 'note'],
   park: ['at', 'from', 'to'],
   sync: ['op', 'path', 'note'],
   unreadable: ['path', 'until'],
   expect: ['state', 'log', 'lastResult', 'started', 'startedEnv', 'exit', 'budgetUsed', 'after', 'printed', 'pick'],
-  'log{}': ['byTwin', 'nAtLeast', 'anyOrder'],
+  'log{}': ['byTwin', 'nAtLeast', 'anyOrder', 'text', 'time'],
   'log.instances': ['instances'],
   'log.instances.both': ['one', 'other'],
   'log.instances.other': ['anyOf'],
@@ -864,6 +1213,49 @@ export function lintCase(suite: Suite, c: Case, twin: CaseTwin): string[] {
     if (!(KEYS_BY_PLACE[place] ?? []).includes(key)) unknownKeys.add(`unknown key ${key} in ${place}`)
   })
   for (const u of unknownKeys) say(u)
+  // T7.10b round 10 (T7.0e S6, S7): every fault op is one the harness makes; `mode` names a path, `no-program` a plain
+  // command name; both are bash stubs, with no means on cmd.
+  for (const s of steps) {
+    for (const f of [...(s.event.faults ?? []), ...(s.event.bash?.faults ?? [])]) {
+      if (!(KNOWN_FAULT_OPS as readonly string[]).includes(f.op)) say(`a fault op the harness does not make: ${String(f.op)}`)
+      if (f.op === 'mode' && typeof f.path !== 'string') say('a mode fault without its path')
+      if (f.op === 'no-program' && !(typeof f.program === 'string' && /^[A-Za-z0-9._+-]+$/.test(f.program))) say(`a no-program fault without a plain program name: ${JSON.stringify(f.program)}`)
+      if ((f.op === 'mode' || f.op === 'no-program') && twin === 'cmd') say(`a ${f.op} fault on cmd (a bash stub; cmd has no such means)`)
+      // T7.10b round 13 (T7.0e round 3, m-6): a file mode, bash's; it names a file.
+      if (f.op === 'unreadable' && typeof f.path !== 'string') say('an unreadable fault without its path')
+      if (f.op === 'unreadable' && twin === 'cmd') say('an unreadable fault on cmd (a file mode; cmd has no such means here)')
+    }
+    // T7.10b round 13 (T7.0e round 3): the start file's output, its start by a relative path, the apply-recorder's life.
+    const b = s.event.bash
+    if (b?.stdout !== undefined && !['closed', 'full', 'dead-pipe'].includes(b.stdout)) say(`bash.stdout is closed, full or dead-pipe, not ${JSON.stringify(b.stdout)}`)
+    if ((b?.stdout !== undefined || b?.byRelativePath !== undefined) && suite.name !== 'start-file-cases') say('bash.stdout and bash.byRelativePath are a start file\'s')
+    if (b?.byRelativePath !== undefined && b.byRelativePath !== true) say(`bash.byRelativePath is true or absent, not ${JSON.stringify(b.byRelativePath)}`)
+    if (b?.byRelativePath === true && (before.home || before.through)) say('bash.byRelativePath with before.home or before.through: the root is placed one way')
+    // T7.10b round 14 (T7.0e round 4, R2-m5 (a)): a pty session the start file leads: a plain start of a bash start
+    // file, in its own spawn form (no other output, no relative name).
+    if (b?.sessionLeader !== undefined) {
+      if (b.sessionLeader !== true) say(`bash.sessionLeader is true or absent, not ${JSON.stringify(b.sessionLeader)}`)
+      if (suite.name !== 'start-file-cases' || twin === 'cmd') say("bash.sessionLeader is a bash start file's")
+      if (s.event.run !== 'start') say('bash.sessionLeader on a step that is no plain start (run: start)')
+      if (b.stdout !== undefined || b.byRelativePath !== undefined) say('bash.sessionLeader with bash.stdout or bash.byRelativePath: the start file is started one way')
+    }
+    // T7.10b round 14 (T7.0e round 4, R2-m4): an inherited SHELLOPTS is proven by the harness's own BASH_ENV (step), so
+    // the case gives no BASH_ENV of its own, and no option that would make that file's lines show (verbose, xtrace).
+    const so = s.event.env?.SHELLOPTS
+    if (so !== undefined && twin !== 'cmd') {
+      if (s.event.env?.BASH_ENV !== undefined) say('env BASH_ENV with SHELLOPTS: the harness proves SHELLOPTS through a BASH_ENV of its own')
+      const shown = so.split(':').filter((o) => o === 'verbose' || o === 'xtrace')
+      if (shown.length > 0) say(`env SHELLOPTS names ${shown.join(' and ')}: the harness's BASH_ENV, which proves SHELLOPTS, would print its own lines`)
+    }
+    if (s.event.applyLives !== undefined) {
+      const n = Number(/^(\d+)s$/.exec(s.event.applyLives)?.[1] ?? 'NaN')
+      if (!(n >= 1 && n <= 10)) say(`applyLives is 1s to 10s, not ${JSON.stringify(s.event.applyLives)}`)
+      const st = s.expect.started
+      const mine = st && typeof st === 'object' && 'byTwin' in st ? st.byTwin[twin === 'sh-on-another-system' ? 'sh' : twin] ?? null : st ?? null
+      if (suite.name !== 'start-file-cases' || !mine?.apply) say('applyLives on a step that starts no apply (rule 1\'s resume of a start file)')
+    }
+  }
+  for (const n of c.needs ?? []) if ((n === 'bash-drops-nul' || n === 'bash-keeps-nul' || n === 'bash-func-env') && twin === 'cmd') say(`need ${n} on cmd (a bash start file's)`)
   const entries = [...basesOf(suite, before.base ?? null).flatMap((b) => Object.values(b.entries)), ...Object.values(before.set ?? {}), ...Object.values(before.outside ?? {})]
   for (const e of entries) {
     if (e === null) continue
@@ -913,8 +1305,36 @@ export function lintCase(suite: Suite, c: Case, twin: CaseTwin): string[] {
     if (x.log !== undefined && !Array.isArray(x.log) && !(s.event.instances === 2)) say('log by instances without event.instances: 2')
     for (const l of Array.isArray(x.log) ? x.log : []) {
       if (typeof l === 'object' && 'byTwin' in l && l.byTwin[key] === undefined && !(key !== 'cmd' && l.byTwin.bash !== undefined)) say(`a log byTwin without ${key}`)
+      // T7.0e S8: a line with an empty time field, bash's (cmd's lines carry `d="…"`).
+      if (typeof l === 'object' && 'text' in l && (typeof l.text !== 'string' || l.time !== 'empty' || key === 'cmd')) say(`a log line with an empty time the harness cannot read for ${key}: ${JSON.stringify(l)}`)
     }
     if (x.started && typeof x.started === 'object' && 'byTwin' in x.started && !(key in x.started.byTwin)) say(`started byTwin without ${key}`)
+    // T7.0e round 2 (M-2): `cmd.replaceAtPause` is true or absent, on a start file's start (never /check) whose end for
+    // the cmd twin holds cmd's pause: the row waits for that prompt (schema.md "The event").
+    const rp = s.event.cmd?.replaceAtPause
+    if (rp !== undefined) {
+      if (rp !== true) say(`cmd.replaceAtPause is true or absent, not ${JSON.stringify(rp)}`)
+      if (suite.name !== 'start-file-cases') say('cmd.replaceAtPause outside start-file-cases (a start file waits at a pause; an apply never does)')
+      else if (key === 'cmd') {
+        if (s.event.run === 'check') say('cmd.replaceAtPause on a /check start, which never pauses')
+        if (!(x.printed ?? []).some((p) => typeof p === 'object' && 'pause' in p && p.pause === 'cmd')) say('cmd.replaceAtPause on a start whose printed holds no {"pause": "cmd"}')
+      }
+    }
+    // T7.0e round 2 (m-2): an apply's `env` map (cmd; its stand-in records the names, as plain names in HRH_APPENV), each
+    // value a string or null; `env` on an app is "root" alone.
+    const mine = x.started && typeof x.started === 'object' && 'byTwin' in x.started ? x.started.byTwin[key] ?? null : x.started ?? null
+    const env: unknown = mine?.env
+    if (mine && env !== undefined && env !== 'root') {
+      if (typeof env !== 'object' || env === null || Array.isArray(env)) say(`started env ${JSON.stringify(env)}: "root" on an app, a map on an apply`)
+      else {
+        if (!mine.apply) say('started env map on a start that is no apply (an app takes env "root")')
+        if (key !== 'cmd') say("started env map on a bash twin: the apply's env map is the cmd stand-in's to record")
+        for (const [k, v] of Object.entries(env)) {
+          if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) say(`started env name ${JSON.stringify(k)} is no plain name`)
+          if (v !== null && typeof v !== 'string') say(`started env ${k}: a string or null, not ${JSON.stringify(v)}`)
+        }
+      }
+    }
     for (const p of x.printed ?? []) {
       if (typeof p === 'object' && 'today' in p && !today?.markers[p.today]?.[key as 'cmd' | 'sh' | 'command']) say(`today-lines.json has no ${p.today} for ${key}`)
     }
@@ -926,6 +1346,15 @@ export function lintCase(suite: Suite, c: Case, twin: CaseTwin): string[] {
 // Placeholders
 
 const OTHER_OS: Record<Os, Os> = { win32: 'darwin', darwin: 'win32', linux: 'win32' }
+/**
+ * `{other.os}` of a twin (schema.md "Placeholders"): in start-file-cases the system of `{other.app}` (T7.0e's m-6
+ * note, the orchestrator's sentence, round 10): linux for cmd and command (the AppImage), win32 for sh (the portable
+ * exe); in journal-states another one of the three (OTHER_OS).
+ */
+export function otherOsOf(suite: SuiteName, twin: CaseTwin, os: Os): Os {
+  if (suite === 'start-file-cases') return twin === 'sh' || twin === 'sh-on-another-system' ? TWIN_OS.cmd : TWIN_OS.sh
+  return OTHER_OS[os]
+}
 
 interface Names {
   twin: CaseTwin
@@ -942,7 +1371,7 @@ export function fillPath(suite: SuiteName, p: string, n: Names): string {
     if (word === 'apply') return n.twin === 'cmd' ? 'apply.cmd' : 'apply.sh'
     if (word === 'other.apply') return n.twin === 'cmd' ? 'apply.sh' : 'apply.cmd'
     if (word === 'os') return n.os
-    if (word === 'other.os') return OTHER_OS[n.os]
+    if (word === 'other.os') return otherOsOf(suite, n.twin, n.os)
     const version = v ?? ''
     if (fn === 'artifact') return (s.drive.names?.artifact[n.os] ?? '').replace('<v>', version)
     const own = s.drive.twins[n.twin]?.app ?? ''
@@ -1404,7 +1833,7 @@ interface Watch {
 let processWatch: Watch | null = null
 
 function startWatch(): Watch {
-  const dir = fs.mkdtempSync(join(tmpdir(), 'hilbertraum-apply-watch-'))
+  const dir = ownedTempDir(tmpdir(), 'hilbertraum-apply-watch-')
   fs.writeFileSync(join(dir, 'procwatch.ps1'), PROCWATCH_PS1)
   const ps = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
   const s = track(spawn(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', join(dir, 'procwatch.ps1')], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }), 'process watch')
@@ -1529,12 +1958,21 @@ export interface Settled {
 
 /** A tag's copy of this Node binary, the master its Windows stand-ins are hard links to (or, without links, copies of). */
 interface Master {
+  tag: string
+  /** Which of the tag's MASTERS_PER_TAG copies (T7.10b round 9: the rows take them in turn). */
+  slot: number
   path: string
   ino: bigint
   size: number
-  /** Whole seconds: each tag its own (MASTER_EPOCH_S + 2 n). */
+  /** Whole seconds: each master its own (MASTER_EPOCH_S + 2 n), so a copy names its master, and so its tag. */
   mtime: number
 }
+/**
+ * How many masters each tag has (T7.10b round 9, the orchestrator's ruling on round 8's after-exit antivirus hold): the
+ * rows take them in turn, so a row's stand-ins are never links of the file the row before ran, and a scan of that file
+ * after its exit cannot hold them. Each master is a copy of this Node binary, made when a row first needs it.
+ */
+const MASTERS_PER_TAG = 3
 /** 2020-01-01T00:00:00Z. */
 const MASTER_EPOCH_S = 1_577_836_800
 
@@ -1576,6 +2014,43 @@ export type StubPark = { at: 'first-out-move' } | { at: 'after-move'; from: stri
 const shq = (s: string): string => `'${s.replace(/'/g, "'\\''")}'`
 
 /**
+ * T7.0e S6 (T7.10b round 10; round 11, the re-check's R-1: every operand, not only the last): a stub of chmod in `dir`,
+ * put first on PATH by the run. A call any of whose operands is one of the named files fails: one line on stderr for each
+ * such operand, exit 1, nothing changed (as the mv, cp and rm stubs fail their named operation with nothing done). The
+ * file is matched by place, as the other stubs match theirs: its folder resolved (`pwd -P`), its own name kept, against
+ * the drive root (`$HRH_ROOT`, resolved the same way) plus the path; an option or the mode names no such place. Every
+ * other call is handed to the real chmod with the same arguments.
+ */
+export function writeChmodStub(bash: string, dir: string, places: string[]): void {
+  const real = (spawnSync(bash, ['-c', 'command -v chmod'], { encoding: 'utf8', stdio: NO_STDIN, windowsHide: true }).stdout ?? '').trim()
+  if (!real) throw new Error('no chmod for the stub to hand on to')
+  const text = [
+    '#!/bin/bash',
+    "# T7.10b stub of chmod (T7.0e S6): fails changing the named files' mode, hands every other call on",
+    `hrh_real=${shq(real)}`,
+    'hrh_dir() { (CDPATH= cd -- "$1" 2>/dev/null && pwd -P); }',
+    'hrh_place() { local p="${1%/}" d n; case "$p" in */*) d="${p%/*}"; n="${p##*/}"; [ -n "$d" ] || d=/ ;; *) d=.; n="$p" ;; esac; d=$(hrh_dir "$d") || return 1; printf "%s/%s" "${d%/}" "$n"; }',
+    'hrh_root=$(hrh_dir "$HRH_ROOT")',
+    `hrh_fail=(${places.map((p) => shq(p)).join(' ')})`,
+    'hrh_hit=0',
+    'for hrh_a in "$@"; do',
+    '  hrh_ap=$(hrh_place "$hrh_a") || hrh_ap=""',
+    '  [ -n "$hrh_ap" ] || continue',
+    '  for hrh_f in "${hrh_fail[@]}"; do',
+    '    if [ "$hrh_ap" = "$hrh_root/$hrh_f" ]; then',
+    "      printf 'chmod: changing permissions of %s: Operation not permitted\\n' \"$hrh_a\" >&2",
+    '      hrh_hit=1',
+    '    fi',
+    '  done',
+    'done',
+    '[ "$hrh_hit" = 0 ] || exit 1',
+    'exec "$hrh_real" "$@"',
+    ''
+  ].join('\n')
+  fs.writeFileSync(join(dir, 'chmod'), text, { mode: 0o755 })
+}
+
+/**
  * A stub of `name` (mv, rm, cp) in `dir`, put first on PATH by the run: it fails, with nothing done, the operation a
  * fault names, and hands every other call to the real program. It compares places, never text (T7.10 review B-1): each
  * source operand is resolved (its folder as `pwd -P` prints it, its own name kept) and must be the drive root (`$HRH_ROOT`,
@@ -1586,7 +2061,7 @@ const shq = (s: string): string => `'${s.replace(/'/g, "'\\''")}'`
  * waits for `$HRH_GATE.go`, which no row writes.
  */
 export function writeBashStub(bash: string, dir: string, name: 'mv' | 'rm' | 'rmdir' | 'cp' | 'mkdir', opts: { fail: StubFault[]; park?: boolean | StubPark; sync?: string }): void {
-  const real = (spawnSync(bash, ['-c', `command -v ${name}`], { encoding: 'utf8', windowsHide: true }).stdout ?? '').trim()
+  const real = (spawnSync(bash, ['-c', `command -v ${name}`], { encoding: 'utf8', stdio: NO_STDIN, windowsHide: true }).stdout ?? '').trim()
   if (!real) throw new Error(`no ${name} for the stub to hand on to`)
   // rm and rmdir name only sources; mkdir names only the folders it makes (the sync's place, never a fault's).
   const allSources = name === 'rm' || name === 'rmdir' || name === 'mkdir'
@@ -1830,16 +2305,55 @@ const RECORDER_CJS = [
 ].join('\n')
 const APPLY_RECORDER_CJS = [
   "'use strict'",
-  '// T7.10 apply recorder: run by the stand-in apply.cmd that rule 1 starts; records its arguments and working folder.',
+  '// T7.10 apply recorder: run by the stand-in apply.cmd that rule 1 starts; records its arguments and working folder,',
+  '// and (T7.0e round 2) the value of each variable HRH_APPENV names (comma-separated), null for one not defined.',
   "const fs = require('fs')",
   "const path = require('path')",
-  "const rec = { kind: 'apply', argv: process.argv.slice(2), cwd: process.cwd() }",
+  'const env = {}',
+  "for (const n of (process.env.HRH_APPENV || '').split(',').filter(Boolean)) env[n] = process.env[n] === undefined ? null : process.env[n]",
+  "const rec = { kind: 'apply', argv: process.argv.slice(2), cwd: process.cwd(), env }",
   "const f = path.join(process.env.HRH_REC, 'apply-' + process.pid + '-' + Date.now() + '.json')",
   "fs.writeFileSync(f + '.tmp', JSON.stringify(rec))",
   "fs.renameSync(f + '.tmp', f)",
+  '// T7.10b round 13 (PA-1): with HRH_APPLIVE (seconds) it lives on that long, then leaves its end marker and ends.',
+  "const live = Number(process.env.HRH_APPLIVE || '0')",
+  "if (live > 0) setTimeout(() => fs.writeFileSync(path.join(process.env.HRH_REC, 'apply-' + process.pid + '.lived'), ''), live * 1000)",
   ''
 ].join('\n')
 const CALIBRATE_CMD = ['@echo off', 'setlocal enableextensions enabledelayedexpansion', 'if defined HRH_CAL echo(!HRH_CAL!', 'if not defined HRH_CAL pause', 'exit /b 0', ''].join('\r\n')
+/** The start file's in-flight probe text (record 5.6 "In flight, Windows"), the path in HRH_P (T7.10b round 7). */
+const INFLIGHT_CMD = ['@echo off', '2>nul (>>"%HRH_P%" (call )) || echo HELD', ''].join('\r\n')
+/**
+ * After a Windows stand-in (a hard link to its tag's node master) has ended, an antivirus may scan the file: every link
+ * of that master then reads "held" to a write-open, 240 to 590 ms after the exit and up to 962 ms after it (T7.4a STOP-2,
+ * 10 of 10 on the box; T7.10b round 7: 1 of 8 the day it measured), and on the box sometimes beginning 1.0 to 1.6 s
+ * after it (T7.10b round 8). A start file's in-flight probe would read "in flight" and skip its count. Across rows the
+ * masters' rotation (MASTERS_PER_TAG) keeps that scan away; a row that starts again on its own drive (`steps`) first
+ * waits until this long after its own stand-in ended, then until the stand-ins read free (T7.10b round 9, ruled).
+ */
+const STANDIN_QUIET_MS = 1_000
+/** The bound of that wait: still held after it is a harness failure, never a pass (the orchestrator's ruling). */
+const STANDIN_FREE_MS = 10_000
+/**
+ * `cmd.replaceAtPause` (T7.0e round 2, M-2): the decoy that replaces a start file while it waits at its pause is this
+ * line, CR LF, repeated past twice the start file's size (at least 700 times, the review's probe). cmd reads on, if at
+ * all, at the start file's old byte offset: at most one partial line there (a suffix of this line; cmd may print its
+ * own error for it), then whole lines, each of which appends one line to DECOY_MARKER at the drive root and starts
+ * nothing.
+ */
+const DECOY_MARKER = 'hrh-decoy-ran.txt'
+const DECOY_LINE = `@echo hrh decoy line>>"%~dp0${DECOY_MARKER}"`
+/** How long the decoy's one rename is tried again while another process holds the start file (an antivirus scan). */
+const DECOY_RENAME_MS = 2_000
+function decoyFor(startSize: number): Buffer {
+  const line = `${DECOY_LINE}\r\n`
+  return Buffer.from(line.repeat(Math.max(700, Math.ceil((2 * startSize) / line.length) + 1)), 'latin1')
+}
+/**
+ * How long the stand-ins must read free without a break after the quiet window, or after a hold seen (T7.10b round 8:
+ * 0.5 s; round 9, ruled: 2 s, now that only a row's own later starts wait).
+ */
+const STANDIN_STABLE_MS = 2_000
 /**
  * The live processes of a run under Git Bash (Windows; T7.10b round 6), found as the POSIX path finds them: by this
  * run's HRH_REC in their environment. Cygwin hands a child its environment through its own process table, and the
@@ -1871,8 +2385,14 @@ function bashRecorder(tag: string, kind: 'app' | 'open' | 'trap'): string {
     `# hilbertraum harness stand-in: ${tag}`,
     '[ -n "${HRH_REC:-}" ] || exit 0',
     'hrh_f="$HRH_REC/start-$$-$RANDOM"',
+    // T7.10b round 13: under HRH_OUTCHECK, whether its standard output (the start file's) takes a write, tried in a
+    // subshell, so a dead pipe's SIGPIPE ends the subshell, never the recorder.
+    "hrh_o=''",
+    'if [ -n "${HRH_OUTCHECK:-}" ]; then if ( printf x ) 2>/dev/null; then hrh_o=writable; else hrh_o=unwritable; fi; fi',
     '{',
     `  printf 'kind=%s\\n' '${kind}'`,
+    "  if [ -n \"$hrh_o\" ]; then printf 'stdout=%s\\n' \"$hrh_o\"; fi",
+    "  for hrh_n in ${HRH_FNCHECK:-}; do printf 'fn.%s=%s\\n' \"$hrh_n\" \"$(type -t \"$hrh_n\" 2>/dev/null)\"; done",
     "  printf 'exe=%s\\n' \"$0\"",
     "  printf 'cwd=%s\\n' \"$PWD\"",
     "  printf 'cwdP=%s\\n' \"$(pwd -P)\"",
@@ -1894,6 +2414,8 @@ const BASH_APPLY_RECORDER = (tag: string): string =>
     `# hilbertraum harness stand-in: ${tag} (an apply script that records its arguments and working folder)`,
     'hrh_f="$HRH_REC/apply-$$"',
     "{ printf 'kind=apply\\n'; printf 'cwd=%s\\n' \"$(pwd)\"; printf 'cwdP=%s\\n' \"$(pwd -P)\"; for hrh_a in \"$@\"; do printf 'arg=%s\\n' \"$hrh_a\"; done; } > \"$hrh_f.tmp\" && /bin/mv -f \"$hrh_f.tmp\" \"$hrh_f.rec\"",
+    // T7.10b round 13 (PA-1): with HRH_APPLIVE (seconds) it lives on that long, then leaves its end marker and ends.
+    'if [ -n "${HRH_APPLIVE:-}" ]; then sleep "$HRH_APPLIVE"; : > "$HRH_REC/apply-$$.lived"; fi',
     ''
   ].join('\n')
 
@@ -1909,6 +2431,10 @@ interface StartRecord {
   cwdP?: string
   env: Record<string, string | null>
   applyingExisted?: boolean | null
+  /** bash stand-ins under HRH_OUTCHECK (T7.10b round 13): whether its standard output took a write. */
+  stdout?: 'writable' | 'unwritable'
+  /** bash stand-ins: `type -t` of each name HRH_FNCHECK lists (T7.10b round 13). */
+  fns?: Record<string, string>
   file: string
 }
 
@@ -2034,14 +2560,93 @@ export class Harness {
   constructor(opts: HarnessOptions) {
     this.opts = opts
     this.h = host()
-    this.support = fs.mkdtempSync(join(tmpdir(), 'hilbertraum-apply-support-'))
+    // T7.10b round 11 (R-2): the first harness of this process removes what killed runs left (their owner ended).
+    processSweep ??= sweepOrphans([tmpdir(), drivesParent()])
+    this.support = ownedTempDir(tmpdir(), 'hilbertraum-apply-support-')
     fs.writeFileSync(join(this.support, 'recorder.cjs'), RECORDER_CJS)
     fs.writeFileSync(join(this.support, 'apply-recorder.cjs'), APPLY_RECORDER_CJS)
     if (process.platform === 'win32') {
       fs.writeFileSync(join(this.support, 'holder.ps1'), HOLDER_PS1)
       fs.writeFileSync(join(this.support, 'calibrate.cmd'), CALIBRATE_CMD)
       fs.writeFileSync(join(this.support, 'procmark.sh'), PROCMARK_SH)
+      fs.writeFileSync(join(this.support, 'inflight.cmd'), INFLIGHT_CMD)
     }
+  }
+
+  /** cygpath -w's answers (Windows, Git Bash), by the MSYS path asked. */
+  private msysPaths = new Map<string, string>()
+
+  /**
+   * @internal The Windows path an MSYS path (Git Bash's `/tmp/…`, `/c/…`) names, by Git Bash's own `cygpath -w` (T7.10b
+   * round 7, T7.4b STOP-3); any other path, or on any other host, as it is. A path cygpath cannot read stays as it is (it
+   * then names no file, and a comparison with it fails, never passes).
+   */
+  _fromMsys(p: string): string {
+    if (process.platform !== 'win32' || !p.startsWith('/') || p.startsWith('//') || !this.h.bash) return p
+    const known = this.msysPaths.get(p)
+    if (known !== undefined) return known
+    const up = dirname(dirname(this.h.bash))
+    const root = basename(up).toLowerCase() === 'usr' ? dirname(up) : up
+    const r = spawnSync(join(root, 'usr', 'bin', 'cygpath.exe'), ['-w', p], { encoding: 'utf8', windowsHide: true, timeout: 15_000 })
+    const w = r.status === 0 ? (r.stdout ?? '').replace(/\r?\n$/, '') : ''
+    const out = w !== '' ? w : p
+    this.msysPaths.set(p, out)
+    return out
+  }
+
+  /**
+   * @internal For the harness's own rows only (T7.10b round 7, T7.4a STOP-2; round 9: only the masters the run used):
+   * once a run's stand-in has ended, the masters its stand-ins are links of are held without write sharing for `holdMs`,
+   * as an antivirus scan of the file after the process exits holds it. No case row sets it.
+   */
+  _afterExitHold: { holdMs: number } | null = null
+  /** The scan stand-ins of `_afterExitHold` still holding (ended at dispose()). */
+  private scans: Spawned[] = []
+  /** The next row's master slot (T7.10b round 9): the rows take the masters of each tag in turn. */
+  private slotNext = 0
+
+  /** @internal A stand-in of a run ran and has now ended (Windows): `_afterExitHold`'s scan of the masters it used. */
+  async _standInsEnded(masters: string[]): Promise<void> {
+    if (this._afterExitHold) await this.scanHold(masters, this._afterExitHold.holdMs)
+  }
+
+  /** @internal The master slot of the next row that plants a startable Windows stand-in (round robin, T7.10b round 9). */
+  _nextSlot(): number {
+    const s = this.slotNext % MASTERS_PER_TAG
+    this.slotNext++
+    return s
+  }
+
+  /**
+   * @internal Whether a write-open of `path` fails now (Windows; T7.10b round 7): Node's open for writing first, then, when
+   * that opens, the start file's own probe text through cmd (`2>nul (>>"<path>" (call )) || echo HELD`, the path in a
+   * variable, never on a command line), so "free" is what a start file's in-flight probe would read.
+   */
+  _writeOpenHeld(path: string): boolean {
+    try {
+      fs.closeSync(fs.openSync(path, 'r+'))
+    } catch {
+      return true
+    }
+    const r = spawnSync(cmdExe(), ['/d', '/c', `""${join(this.support, 'inflight.cmd')}""`], { encoding: 'utf8', windowsHide: true, windowsVerbatimArguments: true, env: { ...process.env, HRH_P: path }, timeout: 15_000 })
+    return (r.stdout ?? '').includes('HELD')
+  }
+
+  /** `_afterExitHold`'s scan: a holder of the given masters, without write sharing, released by its own clock (no cleanup ends it). */
+  private async scanHold(masters: string[], holdMs: number): Promise<void> {
+    const specs: HoldSpec[] = [...new Set(masters)].map((path) => ({ path, mode: 'Open', access: 'Read', share: 'Read' }))
+    if (specs.length === 0) return
+    const specFile = join(this.support, `scan-${Date.now()}.json`)
+    fs.writeFileSync(specFile, JSON.stringify(specs), 'utf8')
+    const ps = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    const s = track(spawn(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', join(this.support, 'holder.ps1'), specFile], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }), 'scan hold')
+    this.scans.push(s)
+    let out = ''
+    s.child.stdout?.setEncoding('utf8').on('data', (d: string) => (out += d))
+    s.child.stdin?.on('error', () => undefined)
+    if (!(await pollUntil(() => out.includes('HELD') || s.code !== undefined, this.opts.waitMs)) || !out.includes('HELD')) throw new Error('the scan hold did not hold the masters')
+    const t = realSetTimeout(() => s.child.stdin?.end(), holdMs)
+    ;(t as unknown as { unref?: () => void }).unref?.()
   }
 
   /**
@@ -2054,12 +2659,58 @@ export class Harness {
     const env: NodeJS.ProcessEnv = {}
     for (const [k, v] of Object.entries(process.env)) if (!k.startsWith('HRH_')) env[k] = v
     env.PROCMARK_WANT = mark
-    const r = spawnSync(this.h.bash, [join(this.support, 'procmark.sh').split(sep).join('/'), mode], { encoding: 'utf8', windowsHide: true, env, timeout: Math.max(this.opts.waitMs, 15_000) })
+    const r = spawnSync(this.h.bash, [join(this.support, 'procmark.sh').split(sep).join('/'), mode], { encoding: 'utf8', stdio: NO_STDIN, windowsHide: true, env, timeout: Math.max(this.opts.waitMs, 15_000) })
     if (r.error || r.status !== 0) throw new Error(`procmark.sh ${mode}: ${r.error?.message ?? `exit ${r.status}`} ${(r.stderr ?? '').trim()}`)
     return (r.stdout ?? '')
       .split(/\r?\n/)
       .filter((l) => /^\d+$/.test(l))
       .map(Number)
+  }
+
+  /** bashFacts' answers by the start file's first line (one probe per line and harness). */
+  private facts = new Map<string, BashFacts>()
+
+  /**
+   * @internal What the bash a start file runs under answers (T7.10b round 13; T7.0e round 3, M-2 and m-2): a probe whose
+   * first line is the start file's own (`#!/usr/bin/env bash`, `#!/bin/bash`), started as the row starts a start file
+   * (`exec` of the file from this host's bash, the harness's PATH), reads `a<NUL>b c` as the start file's read does and
+   * says whether `cd` arrived as a function from `BASH_FUNC_cd%%`. Measured once per first line; never from a version
+   * string. A probe that says nothing answers `other` and no function.
+   */
+  _bashFacts(firstLine: string): BashFacts {
+    const known = this.facts.get(firstLine)
+    if (known) return known
+    const name = `facts-${this.facts.size}`
+    const dir = join(this.support, name)
+    fs.mkdirSync(dir, { recursive: true })
+    const probe = join(dir, 'probe')
+    const input = join(dir, 'nul.txt')
+    fs.writeFileSync(input, Buffer.from('6100622063' + '0a', 'hex'))
+    fs.writeFileSync(
+      probe,
+      [
+        firstLine,
+        '# T7.10b round 13: the start file\'s own bash: does read drop a NUL; does BASH_FUNC_cd%% reach it as a function;',
+        '# and the $0 the relative start form hands it',
+        'HRL=""',
+        'IFS= read -r HRL < "$1" || true',
+        "case \"$HRL\" in 'ab c') n=drops ;; a) n=keeps ;; *) n=other ;; esac",
+        'if [ "$(type -t cd 2>/dev/null)" = function ]; then f=yes; else f=no; fi',
+        "printf 'nul=%s func=%s zero=%s\\n' \"$n\" \"$f\" \"$0\"",
+        ''
+      ].join('\n'),
+      { mode: 0o755 }
+    )
+    // Started as a row starts a start file by a relative path (REL_EXEC, from the support folder: `facts-<n>/probe`).
+    const rel = `${name}/probe`
+    const r = this.h.bash
+      ? spawnSync(this.h.bash, ['-c', `${REL_EXEC} "$@"`, 'hrh', input], { encoding: 'utf8', stdio: NO_STDIN, windowsHide: true, timeout: 15_000, env: { ...process.env, HRH_CWD: this.support, HRH_REL: rel, 'BASH_FUNC_cd%%': '() { builtin cd "$@"; }' } })
+      : null
+    const said = `${(r?.stdout ?? '').trim()}${r?.stderr ? ` ${r.stderr.trim()}` : ''}`.trim() || '(nothing)'
+    const m = /nul=(drops|keeps|other) func=(yes|no) zero=(.*)/.exec(r?.stdout ?? '')
+    const facts: BashFacts = { nul: (m?.[1] as BashFacts['nul'] | undefined) ?? 'other', funcEnv: m?.[2] === 'yes', relZero: m?.[3] === rel, said }
+    this.facts.set(firstLine, facts)
+    return facts
   }
 
   // --- children -------------------------------------------------------------------------------------------------------
@@ -2075,7 +2726,8 @@ export class Harness {
    * is the test file's, not the harness's: endProcessWatch() ends it.
    */
   dispose(): void {
-    fs.rmSync(this.support, { recursive: true, force: true })
+    for (const s of this.scans.splice(0)) endChild(s)
+    fs.rmSync(this.support, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   }
 
   /** Kills every child this harness started that still runs, then undoes every hold, access rule, attribute and mode it set. */
@@ -2257,30 +2909,34 @@ export class Harness {
 
   // --- stand-ins ------------------------------------------------------------------------------------------------------
 
-  /** The per-tag copy of this Node binary that a startable Windows stand-in is a hard link to. */
-  private master(tag: string): Master {
-    const known = this.masters.get(tag)
+  /**
+   * A per-tag copy of this Node binary that a startable Windows stand-in is a hard link to: the tag's master in `slot`
+   * (0 to MASTERS_PER_TAG - 1; a row keeps one slot for all its tags and steps, T7.10b round 9).
+   */
+  private master(tag: string, slot = 0): Master {
+    const key = `${tag}#${slot}`
+    const known = this.masters.get(key)
     if (known) {
       // A master is planted writable whatever an earlier row's attribute left on it (its links share the attribute).
       fs.chmodSync(known.path, 0o666)
       return known
     }
-    const path = join(this.support, `master-${tag}.exe`)
+    const path = join(this.support, slot === 0 ? `master-${tag}.exe` : `master-${tag}-${slot}.exe`)
     fs.copyFileSync(process.execPath, path)
-    // Each tag's copy has its own modification time, in even whole seconds (FAT keeps two), so a copy of it on a volume
+    // Each master has its own modification time, in even whole seconds (FAT keeps two), so a copy of it on a volume
     // without hard links is still told apart from another tag's (T7.10 review M-4). The bytes stay node.exe's.
     const mtime = MASTER_EPOCH_S + 2 * this.masters.size
     fs.utimesSync(path, mtime, mtime)
     const st = fs.statSync(path, { bigint: true })
-    const m: Master = { path, ino: st.ino, size: Number(st.size), mtime }
-    this.masters.set(tag, m)
+    const m: Master = { tag, slot, path, ino: st.ino, size: Number(st.size), mtime }
+    this.masters.set(key, m)
     return m
   }
 
   /** The tag of a Windows stand-in by its file: the file id (a hard link), else, on a volume without links, size and time. */
   private masterTagOfFile(node: { ino: bigint; size: number; mtime: number }, linkless: boolean): string | null {
-    for (const [tag, m] of this.masters) if (m.ino === node.ino) return tag
-    if (linkless) for (const [tag, m] of this.masters) if (m.size === node.size && m.mtime === node.mtime) return tag
+    for (const m of this.masters.values()) if (m.ino === node.ino) return m.tag
+    if (linkless) for (const m of this.masters.values()) if (m.size === node.size && m.mtime === node.mtime) return m.tag
     return null
   }
 
@@ -2484,12 +3140,17 @@ export class Harness {
   /** @internal */ _spawn(cmd: string, args: string[], options: Parameters<typeof spawn>[2], what: string): Spawned {
     return this.spawnTracked(cmd, args, options, what)
   }
-  /** @internal */ _master(tag: string): Master {
-    return this.master(tag)
+  /** @internal */ _master(tag: string, slot = 0): Master {
+    return this.master(tag, slot)
   }
-  /** @internal The path of a tag's master, without master()'s making it writable (null: no such master yet). */
-  _masterPath(tag: string): string | null {
-    return this.masters.get(tag)?.path ?? null
+  /** @internal This harness's support folder (the masters, the holder, the recorders), for its rows (R-2). */
+  _supportDir(): string {
+    return this.support
+  }
+  /** @internal The path of the master a file is a link of (by its file id), without master()'s making it writable (null: none). */
+  _masterPathOf(ino: bigint): string | null {
+    for (const m of this.masters.values()) if (m.ino === ino) return m.path
+    return null
   }
   /** @internal */ _masterTagOf(node: { ino: bigint; size: number; mtime: number }, linkless: boolean): string | null {
     return this.masterTagOfFile(node, linkless)
@@ -2499,6 +3160,15 @@ export class Harness {
   }
   /** @internal */ _chmodFor(path: string, mode: number, restore: number): void {
     this.chmodFor(path, mode, restore)
+  }
+  /**
+   * @internal A bash twin's `create` fault (schema.md "faults": adding a file or folder in `in` fails): a folder's mode
+   * on POSIX; on Windows (Git Bash, NTFS) a folder's mode denies nothing, so the access rule cmd's twin uses (deny write
+   * data and append data, which add a file and a folder), removed at cleanup (T7.10b round 7, T7.4b STOP-3).
+   */
+  _denyCreate(path: string): void {
+    if (process.platform === 'win32') this.deny(path, 'WD,AD')
+    else this.chmodFor(path, 0o555, 0o755)
   }
   /** @internal */ _onCleanup(f: () => void | Promise<void>): void {
     this.cleanups.push(f)
@@ -2577,8 +3247,16 @@ class CaseRun {
   readonly cwdDir: string
   private values!: TextValues
   private stands = new Map<string, { bytes?: Buffer; master?: string; folder?: boolean }>()
+  /** This row's master slot (T7.10b round 9): taken at its first startable Windows stand-in, kept for all its steps. */
+  private slot: number | null = null
+  /** When a stand-in of this row last ended (T7.10b round 9): this row's next start waits from it; 0, none yet. */
+  private standInsEndedAt = 0
   /** The drive's volume gave no hard link: Windows stand-ins are copies, told apart by size and time (M-4). */
   private linkless = false
+  /** While `before.outside` is planted (T7.0e S4): a Windows stand-in is then a copy, never a link to its master. */
+  private plantingOutside = false
+  /** The `no-program` stubs (T7.0e S7) the step before wrote: removed before the next step's faults are made. */
+  private programStubs: string[] = []
   private rootForm = ''
   private stubsForm = ''
 
@@ -2591,7 +3269,7 @@ class CaseRun {
     this.os = row.twin === 'sh-on-another-system' ? 'linux' : TWIN_OS[row.twin]
     const parent = drivesParent()
     if (parent !== tmpdir()) fs.mkdirSync(parent, { recursive: true })
-    this.dir = fs.mkdtempSync(join(parent, `hilbertraum-apply-${c.id.slice(0, 40)}-`))
+    this.dir = ownedTempDir(parent, `hilbertraum-apply-${c.id.slice(0, 40)}-`)
     this.rec = join(this.dir, 'rec')
     this.stubs = join(this.dir, 'stubs')
     this.home = join(this.dir, 'home')
@@ -2712,6 +3390,10 @@ class CaseRun {
   private abs(rel: string): string {
     return rel === '' ? this.root : join(this.root, ...rel.split('/'))
   }
+  /** A `held` path: one beginning `{outside}/` names a file of the outside folder (T7.0e S4), any other one of the drive. */
+  private heldAbs(path: string): string {
+    return path.startsWith('{outside}/') ? join(this.outside, ...this.p(path.slice('{outside}/'.length)).split('/')) : this.abs(this.p(path))
+  }
   private note(line: string): void {
     this.log.push(`[${this.c.id} ${this.twin}${this.row.root ? ` root=${this.row.root.id}` : ''}] ${line}`)
   }
@@ -2777,7 +3459,15 @@ class CaseRun {
     }
     if (this.startable(spec)) {
       if (this.twin === 'cmd') {
-        const m = this.hn._master(tag)
+        // The row's slot, taken once (T7.10b round 9): the row before ran another master of each tag.
+        this.slot ??= this.hn._nextSlot()
+        const m = this.hn._master(tag, this.slot)
+        if (this.plantingOutside) {
+          // Outside the drive (T7.0e S4): a copy of its own, with the tag's time (no link: another file object).
+          fs.copyFileSync(m.path, abs)
+          fs.utimesSync(abs, m.mtime, m.mtime)
+          return
+        }
         try {
           if (this.linkless) throw new Error('no hard links on this volume')
           fs.linkSync(m.path, abs)
@@ -2870,12 +3560,30 @@ class CaseRun {
 
   async build(): Promise<void> {
     if (this.placementError) throw new Error(this.placementError)
+    // T7.10b round 13 (T7.0e round 3, M-2, m-2): what the start file's own bash answers, measured with the first line of
+    // the start file under test (Harness._bashFacts, once per line); a need it does not meet skips the run, counted.
+    const factNeeds = (this.c.needs ?? []).filter((n) => n === 'bash-drops-nul' || n === 'bash-keeps-nul' || n === 'bash-func-env')
+    const relative = stepsOf(this.suite, this.c).some((s) => s.event.bash?.byRelativePath === true)
+    if ((factNeeds.length > 0 || relative) && !this.journal && this.twin !== 'cmd') {
+      const firstLine = this.scriptBytes(this.scriptName).toString('latin1').split('\n')[0].replace(/\r$/, '')
+      const f = this.hn._bashFacts(firstLine)
+      this.note(`the start file's bash (${firstLine}): ${f.said}`)
+      // The relative start's own proof (T7.10b round 13): its form hands the file its name as written.
+      if (relative && !f.relZero) throw new Error(`bash.byRelativePath: the start form handed a probe of ${firstLine} an absolute or other $0 (${f.said}): the start would not be by a relative path`)
+      for (const n of factNeeds) {
+        const met = n === 'bash-drops-nul' ? f.nul === 'drops' : n === 'bash-keeps-nul' ? f.nul === 'keeps' : f.funcEnv
+        if (!met) {
+          this.skipped = n === 'bash-func-env' ? `the bash of ${firstLine} on this host takes no function from BASH_FUNC_cd%% (needs ${n}; it said ${f.said})` : `the bash of ${firstLine} on this host reads a<NUL>b c ${f.nul === 'drops' ? 'as "ab c" (it drops the byte)' : f.nul === 'keeps' ? 'as "a" (the byte ends the string)' : 'neither as "ab c" nor as "a"'} (needs ${n}; it said ${f.said})`
+          return
+        }
+      }
+    }
     const h = this.hn.h
     this.values = {
       pid: '',
       deadPid: String(deadPid()),
       hostOs: this.os,
-      otherOs: OTHER_OS[this.os],
+      otherOs: otherOsOf(this.suite.name, this.twin, this.os),
       boot: h.boot,
       hostPath: undefined,
       appdir: undefined
@@ -2884,7 +3592,7 @@ class CaseRun {
     if (this.twin !== 'cmd') {
       this.stubsForm = this.bashPwd(this.stubs)
       // {host.path}: the PATH the script inherits from the harness, as its shell spells it, the stub folder first.
-      const shellPath = (spawnSync(this.bash, ['-c', 'printf "%s" "$PATH"'], { encoding: 'utf8', windowsHide: true }).stdout ?? '').trim()
+      const shellPath = (spawnSync(this.bash, ['-c', 'printf "%s" "$PATH"'], { encoding: 'utf8', stdio: NO_STDIN, windowsHide: true }).stdout ?? '').trim()
       this.values.hostPath = `${this.stubsForm}:${shellPath}`
       const appdir = join(this.dir, 'appdir')
       fs.mkdirSync(join(appdir, 'usr', 'bin'), { recursive: true })
@@ -2907,11 +3615,18 @@ class CaseRun {
     if (this.twin === 'cmd' && before.cloud) throw new Error(NO_CLOUD_FILES)
     // The folder beside the drive root (T7.0c `before.outside`): always made, planted from `outside`, snapshot as planted.
     this.values.outside = this.outside
-    for (const [p, e] of Object.entries(before.outside ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))) {
-      if (e === null) continue
-      const abs = join(this.outside, ...this.p(p).split('/'))
-      if (e.dir) fs.mkdirSync(abs, { recursive: true })
-      else this.plant(e, abs, p, final, based)
+    // A Windows stand-in out there is a file of its own, never a link to its tag's master (T7.0e S4): another Kit's exe,
+    // held by its own app, must not hold this drive's artifact, which a link to the same master would be.
+    this.plantingOutside = true
+    try {
+      for (const [p, e] of Object.entries(before.outside ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))) {
+        if (e === null) continue
+        const abs = join(this.outside, ...this.p(p).split('/'))
+        if (e.dir) fs.mkdirSync(abs, { recursive: true })
+        else this.plant(e, abs, p, final, based)
+      }
+    } finally {
+      this.plantingOutside = false
     }
     // Folder names spelled another way (T7.0c `before.spell`, cmd): made first, so every path of the case reaches them.
     for (const [p, name] of Object.entries(before.spell ?? {}).sort(([a], [b]) => a.split('/').length - b.split('/').length)) {
@@ -2999,7 +3714,7 @@ class CaseRun {
   private bashPwd(dir: string, cwd?: string, env?: NodeJS.ProcessEnv): string {
     // A path reaches bash through the environment, never the command line: Git Bash's runtime glob-expands an unquoted
     // argument a Windows process hands it (`{kit}` arrives as `kit`, `[kit]` as whatever it matches).
-    const r = spawnSync(this.bash, ['-c', 'cd "$HRH_A1" && pwd'], { encoding: 'utf8', cwd, env: { ...(env ?? process.env), HRH_A1: dir }, windowsHide: true })
+    const r = spawnSync(this.bash, ['-c', 'cd "$HRH_A1" && pwd'], { encoding: 'utf8', stdio: NO_STDIN, cwd, env: { ...(env ?? process.env), HRH_A1: dir }, windowsHide: true })
     const out = (r.stdout ?? '').replace(/\n$/, '')
     if (r.status !== 0 || !out) throw new Error(`bash could not name ${dir}: ${r.stderr}`)
     return out
@@ -3031,7 +3746,7 @@ class CaseRun {
 
   /** A live process whose `ps -o comm=` ends in `comm` (a copy of sleep under that name), as the case's `app` says. */
   private async liveApp(app: { comm: string; lives: 'end' | 'delay' | 'zombie' }): Promise<number> {
-    const sleepPath = (spawnSync('sh', ['-c', 'command -v sleep'], { encoding: 'utf8' }).stdout ?? '').trim()
+    const sleepPath = (spawnSync('sh', ['-c', 'command -v sleep'], { encoding: 'utf8', stdio: NO_STDIN }).stdout ?? '').trim()
     let prog = sleepPath
     if (app.comm !== 'sleep') {
       const binDir = join(this.dir, 'bin')
@@ -3071,8 +3786,32 @@ class CaseRun {
 
   async step(ev: CaseEvent, x: Expect, index: number): Promise<void> {
     for (const f of fs.readdirSync(this.rec)) fs.rmSync(join(this.rec, f), { force: true, recursive: true })
+    // No stand-in still held from a run before (an antivirus scan after its exit; T7.10b round 7, T7.4a STOP-2).
+    await this.waitStandInsFree(ev)
     const before = this.snap()
     const env = this.envFor(ev)
+    // T7.0e round 2 (m-2): the names an apply's `env` map asks for, which the cmd apply-recorder records (a harness
+    // variable, inherited by the start file and passed on to the resume either way; no script reads it).
+    const asked = this.startedOf(x)
+    if (this.twin === 'cmd' && asked?.apply && typeof asked.env === 'object') envSet(env, 'HRH_APPENV', Object.keys(asked.env).join(','))
+    // T7.10b round 13 (T7.0e round 3): the stand-ins' own proofs of this step's means (harness variables no script reads):
+    // the apply-recorder's life (`applyLives`, every twin), whether a started app's standard output took a write
+    // (`bash.stdout`), and how each function the case exports as BASH_FUNC_<name>%% reached it.
+    this.lives = ev.applyLives === undefined ? null : Number(/^(\d+)s$/.exec(ev.applyLives)?.[1] ?? 'NaN')
+    if (this.lives !== null) {
+      if (!(this.lives >= 1)) throw new Error(`applyLives ${ev.applyLives}: not <n>s`)
+      envSet(env, 'HRH_APPLIVE', String(this.lives))
+    }
+    this.stdoutKind = this.twin !== 'cmd' && !this.journal ? ev.bash?.stdout ?? null : null
+    if (this.stdoutKind !== null) envSet(env, 'HRH_OUTCHECK', '1')
+    this.fnChecks = this.twin === 'cmd' ? [] : Object.keys(ev.env ?? {}).flatMap((k) => /^BASH_FUNC_([A-Za-z_][A-Za-z0-9_]*)%%$/.exec(k)?.[1] ?? [])
+    if (this.fnChecks.length > 0) envSet(env, 'HRH_FNCHECK', this.fnChecks.join(' '))
+    this.relativeStart = this.twin !== 'cmd' && !this.journal && ev.bash?.byRelativePath === true
+    // T7.10b round 14 (T7.0e round 4): a pty session the start file leads (`bash.sessionLeader`), and the witness of the
+    // script's own bash as it starts (the harness's BASH_ENV, bashWitness): an inherited SHELLOPTS reached it, and with
+    // `bash.sessionLeader` it led the session.
+    this.sessionLeader = this.twin !== 'cmd' && !this.journal && ev.bash?.sessionLeader === true
+    this.bashWitness(ev, env)
     this.computeBashRoot(ev, env)
     if (!this.journal) this.listed = this.listedApps(before)
     this.pickOrder = x.pick ? this.listingOrder(x.pick.oneOf.map((p) => this.p(p))) : null
@@ -3081,6 +3820,7 @@ class CaseRun {
     this.cachesBefore = new Set(fs.existsSync(caches) ? fs.readdirSync(caches) : [])
     this.createdHolds = []
     this.holdNotes = []
+    this.paused = this.replacesAtPause(ev) ? { decoy: null } : null
     await this.applyEvent(ev, env)
     const t0 = Date.now()
     this.runStart = t0
@@ -3109,7 +3849,22 @@ class CaseRun {
       endChild(s)
       await waitExit(s, this.hn.opts.waitMs)
     } else {
-      exit = await waitExit(s, this.hn.opts.childMs)
+      // T7.0e round 2 (M-2): the start file replaced while it waits at its pause, then the key; all within the row's
+      // budget counted from the spawn.
+      if (this.paused) await this.replaceAtPause(s, t0)
+      exit = await waitExit(s, this.paused ? Math.max(1_000, this.hn.opts.childMs - (Date.now() - t0)) : this.hn.opts.childMs)
+      // T7.10b round 13 (T7.0e round 3, PA-1): the moment the start file is seen ended, the apply-recorder it started
+      // must still live (its end marker not yet there).
+      if (this.lives !== null) {
+        const ended = this.livedMarkers()
+        if (ended.length > 0) this.problems.push(`applyLives: the start file ended ${Date.now() - t0} ms after its spawn, after the resume it started had lived its ${this.lives} s and ended (${ended.join(', ')}): the start waited for the resume`)
+      }
+      // T7.10b round 14 (T7.0e round 4): script(1) has ended, so the start file that led its session must have ended
+      // too (its terminal hung up then); the apply-recorder's life above is judged from this same moment.
+      if (this.sessionLeader && exit !== 'timeout') {
+        const leader = ptyLeads(this.ptyProof())
+        if (leader !== null && isAlive(leader)) this.problems.push(`bash.sessionLeader: the start file (pid ${leader}), its session's leader, still ran when script(1) ended`)
+      }
       if (exit === 'timeout') this.problems.push(`the script did not end within ${this.hn.opts.childMs} ms (killed)`)
       for (const other of all.slice(1)) {
         const e = await waitExit(other, this.hn.opts.childMs)
@@ -3118,6 +3873,7 @@ class CaseRun {
       }
     }
     const elapsed = Date.now() - t0
+    this.runEnd = Date.now()
     this.note(`step ${index + 1}: ${s.what}${instances > 1 ? ` (${instances} instances)` : ''}, exit ${String(exit)}, ${elapsed} ms`)
     // A hold taken when the file appears proves something only if it was taken before the script's rename (T7.0c).
     for (const ch of this.createdHolds) {
@@ -3131,13 +3887,243 @@ class CaseRun {
     // Everything the event set up ends before the drive is read: holds, access rules, modes, helper processes.
     await this.hn.cleanup()
     const records = await this.collectStarts()
+    // T7.10b round 13: the apply-recorder lived its time and ended (proof the means took: HRH_APPLIVE reached it).
+    if (this.lives !== null && this.livedMarkers().length !== 1) this.problems.push(`applyLives: ${this.livedMarkers().length} end markers of the apply-recorder after the run (exactly 1 expected: it lives ${this.lives} s once it has recorded, then marks its end)`)
     // A cmd park is judged as it was at the moment it matched, before its hold was released (waitParked).
     const after = parked?.after ?? this.snap()
     await this.judge(x, before, after, parked?.records ?? records, exit, elapsed)
+    this.judgeMeans(parked?.records ?? records)
+    this.judgeDecoy(after)
+  }
+
+  /** This step's `applyLives` in seconds (null: none; T7.10b round 13). */
+  private lives: number | null = null
+  /** This step's `bash.stdout` (null: the start's output is the harness's file). */
+  private stdoutKind: 'closed' | 'full' | 'dead-pipe' | null = null
+  /** The functions this step's env exports as BASH_FUNC_<name>%% (bash twins). */
+  private fnChecks: string[] = []
+  /** This step starts the start file by a relative path from the root's parent (`bash.byRelativePath`). */
+  private relativeStart = false
+  /** This step starts the start file as the first process of a session on a pty (`bash.sessionLeader`; round 14). */
+  private sessionLeader = false
+  /** The options this step's inherited SHELLOPTS names, which the script's bash must have as it starts (round 14). */
+  private optsWanted: string[] = []
+  /** This step's BASH_ENV witness is set (bashWitness): its records are judged (round 14). */
+  private witnessed = false
+
+  /** The witness's records of the script's own bash as it started: its process number and its SHELLOPTS (bashWitness). */
+  private witnessRecords(): { pid: number; opts: string }[] {
+    let text = ''
+    try {
+      text = fs.readFileSync(join(this.rec, 'bash-start.txt'), 'utf8')
+    } catch {
+      return []
+    }
+    return text
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => {
+        const sp = l.indexOf(' ')
+        return { pid: Number(sp < 0 ? l : l.slice(0, sp)), opts: sp < 0 ? '' : l.slice(sp + 1) }
+      })
+  }
+
+  /** What PTY_PROOF_SH recorded of the process that became the start file ('' when nothing). */
+  private ptyProof(): string {
+    try {
+      return fs.readFileSync(join(this.rec, 'pty-session.txt'), 'utf8')
+    } catch {
+      return ''
+    }
+  }
+
+  /** The script this step's bash rows run: the start file, or apply.sh (journal-states). */
+  private witnessedName(): string {
+    return this.journal ? 'apply.sh' : this.scriptName
+  }
+
+  /**
+   * T7.10b round 14 (T7.0e round 4): a witness of the script's own bash as it starts, a BASH_ENV file of the harness's
+   * own, which a non-interactive bash reads as it starts, before the script's first line. It appends `<pid> <SHELLOPTS>`
+   * for the bash whose $0 names the script (the start file, or apply.sh) and writes nothing for any other bash (the
+   * stand-ins, the harness's own helpers). It serves two proofs (judgeMeans):
+   * - R2-m4: an inherited SHELLOPTS (the step's `env`, a bash twin) reached the script's bash: every option the case
+   *   names is among its options. bash holds SHELLOPTS read-only, so a prefix assignment of it inside a bash script never
+   *   reaches a child, while the spawn's environment does (measured in WSL, bash 5.2). bash in POSIX mode reads no
+   *   BASH_ENV, so a step that also inherits POSIXLY_CORRECT, or whose SHELLOPTS names posix, has no such proof: the run
+   *   log says so (one journal case, env-bash-shell-options);
+   * - R2-m5 (a): with `bash.sessionLeader` the start file's bash is the very process that led the pty session
+   *   (PTY_PROOF_SH's record names the same process), so the start file, not a shell around it, was the leader.
+   */
+  private bashWitness(ev: CaseEvent, env: Record<string, string>): void {
+    this.optsWanted = []
+    this.witnessed = false
+    if (this.twin === 'cmd') return
+    const so = ev.env?.SHELLOPTS
+    let wanted = so === undefined ? [] : so.split(':').filter(Boolean)
+    if (so !== undefined && (ev.env?.POSIXLY_CORRECT !== undefined || wanted.includes('posix'))) {
+      this.note('SHELLOPTS: not proven to reach the script (POSIX mode, which POSIXLY_CORRECT or posix gives, reads no BASH_ENV)')
+      wanted = []
+    }
+    if (wanted.length === 0 && !this.sessionLeader) return
+    const name = this.witnessedName()
+    const rec = this.bashPwd(this.rec)
+    if (name.includes("'") || rec.includes("'")) throw new Error(`the bash start witness cannot quote ${JSON.stringify(name)} or ${JSON.stringify(rec)}`)
+    const file = join(this.dir, 'bash-env.sh')
+    fs.writeFileSync(
+      file,
+      [
+        "# The harness's own BASH_ENV (T7.10b round 14; no script reads it): the script's bash as it starts, its options.",
+        '# $0 ends in the script\'s name after a / (or, under Git Bash, after the \\ of a Windows path).',
+        'case $0 in',
+        `  '${name}'|*/'${name}'|*\\\\'${name}') printf '%s\\n' "$$ \${SHELLOPTS-}" 2>/dev/null >> '${rec}/bash-start.txt' || : ;;`,
+        'esac',
+        ''
+      ].join('\n')
+    )
+    envSet(env, 'BASH_ENV', `${this.bashPwd(this.dir)}/bash-env.sh`)
+    this.optsWanted = wanted
+    this.witnessed = true
+  }
+
+  /** The apply-recorder's end markers in the record folder (`applyLives`). */
+  private livedMarkers(): string[] {
+    return fs.readdirSync(this.rec).filter((f) => /^apply-\d+\.lived$/.test(f))
+  }
+
+  /**
+   * T7.10b round 13 (T7.0e round 3): each means of the step proves itself on what started, so a means that did not take
+   * fails the row (never a pass): every app the start file started found its standard output unwritable (`bash.stdout`),
+   * ran in the root's parent (`bash.byRelativePath`: the start's own working folder, which the start file never leaves),
+   * and found each function the case exports (BASH_FUNC_<name>%%) as a function. A row whose expected end starts no app
+   * has nothing to prove it by: the lint keeps these keys to rows that start one.
+   */
+  private judgeMeans(records: StartRecord[]): void {
+    // T7.10b round 14 (T7.0e round 4): the inherited SHELLOPTS reached the script's own bash, and the start file's own
+    // bash led a session on a pty (bashWitness, PTY_PROOF_SH). Neither needs an app to have started.
+    const name = this.witnessedName()
+    const seen = this.witnessed ? this.witnessRecords() : []
+    for (const w of seen) this.note(`the bash of ${name} (pid ${w.pid}) started with the options ${w.opts || '(none)'} (the harness's BASH_ENV)`)
+    if (this.witnessed && seen.length === 0) this.problems.push(`no bash of ${name} recorded its start (the harness's BASH_ENV), so the step's means (an inherited SHELLOPTS, bash.sessionLeader) are not shown to have reached it (the means did not take)`)
+    if (this.optsWanted.length > 0) {
+      for (const w of seen) {
+        const missing = this.optsWanted.filter((o) => !w.opts.split(':').includes(o))
+        if (missing.length > 0) this.problems.push(`SHELLOPTS: the bash of ${name} (pid ${w.pid}) started with ${show(w.opts || '(no options)')}, without ${missing.join(', ')} (the means did not take)`)
+      }
+    }
+    if (this.sessionLeader) {
+      const said = this.ptyProof().trim()
+      this.note(`bash.sessionLeader: the process script(1)'s shell made the start file (ps pid sid pgid tpgid tty): ${said.replace(/\s+/g, ' ') || '(nothing recorded)'}`)
+      const leader = ptyLeads(said)
+      if (leader === null) this.problems.push(`bash.sessionLeader: the process that became the start file was no session's leader on a terminal (ps: ${show(said || '(nothing recorded)')}; the means did not take)`)
+      else if (seen.length > 0 && !seen.some((w) => w.pid === leader)) this.problems.push(`bash.sessionLeader: the start file's bash (pid ${seen.map((w) => w.pid).join(', ')}) is not the session's leader (pid ${leader}; the means did not take)`)
+    }
+    const apps = records.filter((r) => r.kind === 'app')
+    if (this.stdoutKind === null && !this.relativeStart && this.fnChecks.length === 0) return
+    if (apps.length === 0) this.problems.push('means: no app started, so the step\'s means (bash.stdout, bash.byRelativePath, an exported function) proved nothing')
+    for (const r of apps) {
+      if (this.stdoutKind !== null && r.stdout !== 'unwritable') this.problems.push(`bash.stdout ${this.stdoutKind}: the started app found its standard output ${r.stdout ?? 'unrecorded'} (the means did not take)`)
+      if (this.relativeStart && !this.samePath(r.cwdP ?? r.cwd, dirname(this.root)) && !this.samePath(r.cwd, dirname(this.root))) this.problems.push(`bash.byRelativePath: the started app ran in ${show(r.cwd)}, not the root's parent (the means did not take)`)
+      for (const n of this.fnChecks) if (r.fns?.[n] !== 'function') this.problems.push(`an exported function ${n}: the started app found ${n} as ${show(r.fns?.[n] ?? 'unrecorded')}, not a function (the means did not take)`)
+    }
   }
 
   /** When this step's script was started (the Windows process watch counts only processes made since). */
   private runStart = 0
+  /** When this step's script was seen ended (T7.10b round 13: a bash start file's logged time lies between the two). */
+  private runEnd = 0
+
+  // --- replaced while it waits (T7.0e round 2, M-2) ----------------------------------------------------------------------
+
+  /** This step's start file is replaced while it waits at its pause: the cmd twin of a start-file case (schema.md "The event"). */
+  private replacesAtPause(ev: CaseEvent): boolean {
+    return !this.journal && this.twin === 'cmd' && ev.cmd?.replaceAtPause === true
+  }
+
+  /** This step's `cmd.replaceAtPause` (null: not this step's kind); `decoy`, once it replaced the start file. */
+  private paused: { decoy: Buffer | null } | null = null
+
+  /**
+   * Record 5.6 "Every path ends in one parsed block", as schema.md's `cmd.replaceAtPause` makes it: waits, within the
+   * row's budget from the spawn, until the start's output ends in cmd's pause prompt (`_pausePrompt`, the prompt as
+   * this console form prints it) while the start still runs; then replaces the start file by one rename with the decoy
+   * (written beside it first), sends one key and closes stdin. A start that ends first, or no prompt within the budget,
+   * fails the row; a rename that still fails after DECOY_RENAME_MS (a file another process holds without delete sharing)
+   * is the harness's error (it throws: a `harness:` problem, never a pass). Stdin is closed on every path.
+   */
+  private async replaceAtPause(s: Spawned, t0: number): Promise<void> {
+    const stdin = s.child.stdin
+    stdin?.on('error', () => undefined)
+    try {
+      const prompt = await this.hn._pausePrompt()
+      if (prompt.length === 0) throw new Error("replaceAtPause: cmd's pause prompt read as no bytes (the calibration)")
+      const out = this.outFile()
+      const atPrompt = (): boolean => {
+        let b: Buffer
+        try {
+          b = fs.readFileSync(out)
+        } catch {
+          return false
+        }
+        return b.length >= prompt.length && b.subarray(b.length - prompt.length).equals(prompt)
+      }
+      const budget = Math.max(0, this.hn.opts.childMs - (Date.now() - t0))
+      await pollUntil(() => s.code !== undefined || atPrompt(), budget)
+      if (s.code !== undefined) {
+        this.problems.push(`replaceAtPause: the start ended (exit ${String(s.code)}) before its output ended in cmd's pause prompt (the case's printed holds a pause)`)
+        return
+      }
+      if (!atPrompt()) {
+        this.problems.push(`replaceAtPause: no pause prompt at the end of the start's output within ${budget} ms`)
+        return
+      }
+      const waited = Date.now() - t0
+      const sf = join(this.root, this.scriptName)
+      const size = fs.statSync(sf).size
+      const decoy = decoyFor(size)
+      const tmp = `${sf}.hrh-decoy`
+      fs.writeFileSync(tmp, decoy)
+      const end = Date.now() + DECOY_RENAME_MS
+      let tries = 0
+      for (;;) {
+        tries++
+        try {
+          fs.renameSync(tmp, sf)
+          break
+        } catch (e) {
+          if (Date.now() < end) {
+            await nap(50)
+            continue
+          }
+          fs.rmSync(tmp, { force: true })
+          throw new Error(`replaceAtPause: the decoy's rename over ${this.scriptName} failed for ${DECOY_RENAME_MS} ms (${tries} tries): ${(e as Error).message}`)
+        }
+      }
+      if (this.paused) this.paused.decoy = decoy
+      this.note(`replaceAtPause: the prompt ${waited} ms after the spawn; ${this.scriptName} (${size} bytes) replaced by one rename${tries > 1 ? ` (${tries} tries)` : ''} with the decoy (${decoy.length} bytes); one key sent`)
+      stdin?.write('\r')
+    } finally {
+      stdin?.end()
+    }
+  }
+
+  /**
+   * The two rules `cmd.replaceAtPause` adds to the case's end (schema.md): the start file holds the decoy's bytes (the
+   * replacement happened) and the decoy's marker is absent (no line of the decoy was read). `rest` leaves the start file
+   * to this (judgeAfter).
+   */
+  private judgeDecoy(after: Snapshot): void {
+    if (!this.paused) return
+    const rel = this.scriptName
+    const b = after.bytes.get(rel)
+    if (this.paused.decoy === null) this.problems.push(`replaceAtPause: ${rel} was never replaced by the decoy`)
+    else if (!b || !b.equals(this.paused.decoy)) this.problems.push(`replaceAtPause: ${rel} does not hold the decoy's bytes afterwards${b ? ` (${b.length} bytes)` : ' (missing)'}`)
+    const m = after.nodes.get(DECOY_MARKER)
+    if (m) {
+      const text = after.bytes.get(DECOY_MARKER)
+      this.problems.push(`replaceAtPause: the decoy's marker ${DECOY_MARKER} exists (${m.size} bytes${text ? `, ${text.toString('latin1').split('\r\n').filter(Boolean).length} lines` : ''}): the start file read on in the file that replaced it, after its pause`)
+    }
+  }
 
   /** Why this run proves nothing (Harness.run reports the row skipped and counted), else null. */
   skipped: string | null = null
@@ -3194,7 +4180,7 @@ class CaseRun {
     const timed = new Map<number, HoldSpec[]>()
     for (const hd of held) {
       if (!cmd) continue
-      const spec: HoldSpec = { path: this.abs(this.p(hd.path)), mode: 'Open', access: 'Read', share: SHARE_OF_HELD[hd.share] }
+      const spec: HoldSpec = { path: this.heldAbs(hd.path), mode: 'Open', access: 'Read', share: SHARE_OF_HELD[hd.share] }
       const ms = holdMs(hd.until)
       // `until: end` (null) keeps a created hold to the run's end (T7.10b review m-2), released with the event's cleanup.
       if (hd.when === 'created') await this.createdHold(hd, spec, ms)
@@ -3206,6 +4192,11 @@ class CaseRun {
     const mvFail: StubFault[] = []
     const rmFail: StubFault[] = []
     const cpFail: StubFault[] = []
+    // T7.0e S6 and S7 (T7.10b round 10): the files whose mode change fails (chmod's stub), the programs not found.
+    const modeFail: string[] = []
+    const noProgram: string[] = []
+    // T7.10b round 13 (T7.0e round 3, m-6): the files that cannot be read.
+    const unreadable: string[] = []
     const placeOf = (f: Fault): StubFault => ({ from: this.p(f.from ?? ''), to: f.to === undefined ? undefined : this.p(f.to), times: f.times, stores: f.stores })
     for (const f of faults) {
       const target = (rel: string): string => this.abs(this.p(rel))
@@ -3213,6 +4204,8 @@ class CaseRun {
       // (`needs: write-refusal`, skipped before this; T7.0c).
       if (f.stores !== undefined && (cmd || f.op !== 'copy')) throw new Error(NO_WRITE_REFUSAL)
       if (cmd && f.times !== undefined) throw new Error('faults[].times is a bash stub; cmd\'s "for a moment" is a hold until: delay')
+      if (cmd && (f.op === 'mode' || f.op === 'no-program')) throw new Error(`a ${f.op} fault is a bash stub (T7.0e S6, S7); cmd has no such means`)
+      if (cmd && f.op === 'unreadable') throw new Error('an unreadable fault is a file mode (T7.0e round 3); cmd has no such means here')
       if (cmd) {
         // The faults' notes (schema.md "faults"): a move or delete by a hold that shares read and write and not delete;
         // the move over an existing unconfirmed.txt by a hold on that file without write and delete sharing; a write or
@@ -3228,8 +4221,28 @@ class CaseRun {
         else if (f.op === 'delete') rmFail.push({ from: this.p(f.path ?? ''), times: f.times })
         else if (f.op === 'copy') cpFail.push(placeOf(f))
         else if (f.op === 'write' || f.op === 'append') this.hn._chmodFor(target(f.path ?? ''), 0o444, 0o644)
-        else if (f.op === 'create') this.hn._chmodFor(target(f.in ?? ''), 0o555, 0o755)
+        // T7.10b round 7 (T7.4b STOP-3): on NTFS (Git Bash) a folder's mode denies nothing, so the same access rule as
+        // cmd's denies adding a file or folder there.
+        else if (f.op === 'create') this.hn._denyCreate(target(f.in ?? ''))
+        else if (f.op === 'mode') modeFail.push(this.p(f.path ?? ''))
+        else if (f.op === 'no-program') noProgram.push(f.program ?? '')
+        else if (f.op === 'unreadable') unreadable.push(target(f.path ?? ''))
       }
+    }
+    // T7.10b round 13 (T7.0e round 3, m-6): after the other faults (a `write` fault's 0444 first), every read bit off, the
+    // file's mode as it then stood restored at cleanup, before the drive is read. The harness, this same user, must then
+    // fail to read it: else the means did not take (a harness failure, never a pass).
+    for (const abs of unreadable) {
+      const mode = fs.statSync(abs).mode & 0o7777
+      this.hn._chmodFor(abs, mode & ~0o444, mode)
+      let read = true
+      try {
+        fs.readFileSync(abs)
+      } catch {
+        read = false
+      }
+      if (read) throw new Error(`unreadable: ${relative(this.root, abs)} can still be read after its mode change to ${(mode & ~0o444).toString(8)}: the means did not take`)
+      this.note(`unreadable: ${relative(this.root, abs).split(sep).join('/')} mode ${(mode & ~0o444).toString(8).padStart(3, '0')} (was ${mode.toString(8)})`)
     }
     if (ev.lockHolder) {
       if (cmd) holds.push({ path: this.abs('updates/applying/apply.lock'), mode: 'OpenOrCreate', access: 'ReadWrite', share: 'None' })
@@ -3252,8 +4265,7 @@ class CaseRun {
         // readonly-artifact-running-app-never-released timed out in the cmd sweep).
         this.hn._chmodFor(abs, 0o444, 0o666)
         const st = fs.statSync(abs, { bigint: true })
-        const tag = this.hn._masterTagOf({ ino: st.ino, size: Number(st.size), mtime: Math.round(Number(st.mtimeMs) / 1000) }, this.linkless)
-        const master = tag !== null && !this.linkless ? this.hn._masterPath(tag) : null
+        const master = !this.linkless ? this.hn._masterPathOf(st.ino) : null
         if (master !== null) this.hn._onCleanup(() => fs.chmodSync(master, 0o666))
       } else {
         const mode = fs.statSync(abs).mode & 0o7777
@@ -3314,7 +4326,16 @@ class CaseRun {
         )
       }
       // A step's faults are its own: no stub of an earlier step stays on PATH (T7.10 review B-2); a fault's count too.
-      for (const n of ['mv', 'rm', 'rmdir', 'cp', 'mkdir']) fs.rmSync(join(this.stubs, n), { force: true })
+      for (const n of ['mv', 'rm', 'rmdir', 'cp', 'mkdir', 'chmod', ...this.programStubs]) fs.rmSync(join(this.stubs, n), { force: true })
+      this.programStubs = []
+      // T7.0e S6: chmod fails for the named files, saying so on stderr, and hands every other call on.
+      if (modeFail.length > 0) writeChmodStub(this.bash, this.stubs, modeFail)
+      // T7.0e S7: the program is not found: a stub of its name that writes nothing and exits 127, bash's own code.
+      for (const name of noProgram) {
+        if (['open', 'ditto'].includes(name)) throw new Error(`a no-program fault on ${name}, a stub the harness itself needs`)
+        fs.writeFileSync(join(this.stubs, name), '#!/bin/bash\n# T7.10b stub (T7.0e S7): no such program\nexit 127\n', { mode: 0o755 })
+        this.programStubs.push(name)
+      }
       const faultsDir = join(this.dir, 'faults')
       fs.rmSync(faultsDir, { recursive: true, force: true })
       fs.mkdirSync(faultsDir, { recursive: true })
@@ -3465,15 +4486,49 @@ class CaseRun {
     fs.rmSync(out, { force: true })
     if (this.twin === 'cmd') {
       const arg = ev.run === 'check' ? ' /check' : ''
-      this.note(`spawn: cmd.exe /d /c ""<root>\\${this.scriptName}"${arg} >"<out>" 2>&1" (a console of its own, hidden)`)
-      return this.hn._spawn(cmdExe(), ['/d', '/c', `""${sf}"${arg} >"${out}" 2>&1"`], { cwd: this.cwdDir, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true, env }, this.scriptName)
+      // `cmd.replaceAtPause` (T7.0e round 2): stdin a pipe, so the pause waits for the harness's key; every other row's
+      // stdin stays ignored (the header's production stdio).
+      const pipe = this.replacesAtPause(ev)
+      this.note(`spawn: cmd.exe /d /c ""<root>\\${this.scriptName}"${arg} >"<out>" 2>&1" (a console of its own, hidden${pipe ? '; stdin a pipe' : ''})`)
+      return this.hn._spawn(cmdExe(), ['/d', '/c', `""${sf}"${arg} >"${out}" 2>&1"`], { cwd: this.cwdDir, stdio: pipe ? ['pipe', 'ignore', 'ignore'] : 'ignore', windowsHide: true, windowsVerbatimArguments: true, env }, this.scriptName)
     }
     const args = ev.run === 'check' ? ['--check'] : []
     envSet(env, 'HRH_OUT', out)
-    this.note(`spawn: exec "<root>/${this.scriptName}"${args.length ? ' --check' : ''} >out 2>&1, stub folder first on PATH`)
     envSet(env, 'HRH_STUBS', this.stubsForm)
     envSet(env, 'HRH_SF', sf)
-    return this.hn._spawn(this.bash, ['-c', 'PATH="$HRH_STUBS:$PATH"; exec "$HRH_SF" "$@" >"$HRH_OUT" 2>&1', 'hrh', ...args], { cwd: this.cwdDir, detached: true, stdio: 'ignore', windowsHide: true, env }, this.scriptName)
+    // T7.10b round 13 (T7.0e round 3): the start file's standard output (`bash.stdout`; standard error alone to the file)
+    // and its start by a relative path from the root's parent (`bash.byRelativePath`, `builtin cd`: no exported cd
+    // function or CDPATH of the case meets the harness's own step).
+    const b = ev.bash ?? {}
+    const rel = b.byRelativePath === true
+    if (rel) {
+      envSet(env, 'HRH_CWD', dirname(this.root))
+      envSet(env, 'HRH_REL', `${basename(this.root)}/${this.scriptName}`)
+    }
+    const redir = b.stdout === 'closed' ? '2>"$HRH_OUT" >&-' : b.stdout === 'full' ? '>/dev/full 2>"$HRH_OUT"' : b.stdout === 'dead-pipe' ? '2>"$HRH_OUT"' : '>"$HRH_OUT" 2>&1'
+    if (b.stdout === 'dead-pipe') envSet(env, 'HRH_FIFO', join(this.dir, 'dead-pipe'))
+    const pre = b.stdout === 'dead-pipe' ? DEAD_PIPE_SH : ''
+    if (b.sessionLeader === true) {
+      // T7.10b round 14 (T7.0e round 4, R2-m5 (a)): the start file as the first process of a new session on a pty, as a
+      // terminal or file manager that runs the file itself starts it. util-linux script(1) (hostMeans: measured) makes
+      // the session and runs its command by SHELL=/bin/sh; that shell restores the SHELL the start would inherit, writes
+      // its own session facts (PTY_PROOF_SH) and becomes the start file by exec, its output to the harness's file and its
+      // standard input the pty. script(1) ends when the start file has ended, handing back its exit code (-e).
+      const m = hostMeans()
+      if (m.ptySession !== null) throw new Error(`bash.sessionLeader on a host without the means: ${m.ptySession}`)
+      const shell0 = env.SHELL
+      envSet(env, 'HRH_PTYPROOF', join(this.rec, 'pty-session.txt'))
+      envSet(env, 'HRH_SCRIPT', m.scriptProgram)
+      if (shell0 !== undefined) envSet(env, 'HRH_SHELL0', shell0)
+      envSet(env, 'HRH_PTYCMD', `${shell0 !== undefined ? 'SHELL=$HRH_SHELL0; export SHELL; ' : 'unset SHELL; '}${PTY_PROOF_SH}exec "$HRH_SF" >"$HRH_OUT" 2>&1`)
+      envSet(env, 'SHELL', '/bin/sh')
+      this.note(`spawn: script -qec 'exec "<root>/${this.scriptName}" >out 2>&1' /dev/null (the start file the first process of a session on a pty), stub folder first on PATH`)
+      return this.hn._spawn(this.bash, ['-c', 'PATH="$HRH_STUBS:$PATH"; exec "$HRH_SCRIPT" -qec "$HRH_PTYCMD" /dev/null', 'hrh'], { cwd: this.cwdDir, detached: true, stdio: 'ignore', windowsHide: true, env }, this.scriptName)
+    }
+    const how = `${rel ? `from the root's parent: exec "<root name>/${this.scriptName}"` : `exec "<root>/${this.scriptName}"`}${args.length ? ' --check' : ''} ${b.stdout === undefined ? '>out 2>&1' : `with standard output ${b.stdout === 'closed' ? 'closed' : b.stdout === 'full' ? '/dev/full' : 'a pipe whose reader has ended'}, 2>out`}`
+    this.note(`spawn: ${how}, stub folder first on PATH`)
+    const script = `${pre}PATH="$HRH_STUBS:$PATH"; ${rel ? REL_EXEC : 'exec "$HRH_SF"'} "$@" ${redir}`
+    return this.hn._spawn(this.bash, ['-c', script, 'hrh', ...args], { cwd: this.cwdDir, detached: true, stdio: 'ignore', windowsHide: true, env }, this.scriptName)
   }
 
   /**
@@ -3547,6 +4602,8 @@ class CaseRun {
           else if (k === 'cwdP') r.cwdP = v
           else if (k === 'arg') r.argv.push(v)
           else if (k === 'applyingExisted') r.applyingExisted = v === '1'
+          else if (k === 'stdout') r.stdout = v === 'writable' || v === 'unwritable' ? v : undefined
+          else if (k.startsWith('fn.')) (r.fns ??= {})[k.slice(3)] = v
           else if (k === 'unset') r.env[v] = null
           else if (k.startsWith('env.')) r.env[k.slice(4)] = v
         }
@@ -3587,6 +4644,104 @@ class CaseRun {
     }
     walk(this.root)
     return busy
+  }
+
+  /** Every stand-in in the drive that is a link to a master (Windows, cmd): the root artifacts and any other the run may start. */
+  private standInFiles(): string[] {
+    const out: string[] = []
+    const walk = (d: string): void => {
+      let entries: fs.Dirent[]
+      try {
+        entries = fs.readdirSync(d, { withFileTypes: true })
+      } catch {
+        return
+      }
+      for (const e of entries) {
+        const a = join(d, e.name)
+        if (e.isDirectory()) walk(a)
+        else if (e.name.toLowerCase().endsWith('.exe')) {
+          try {
+            const st = fs.statSync(a, { bigint: true })
+            if (this.hn._masterTagOf({ ino: st.ino, size: Number(st.size), mtime: Math.round(Number(st.mtimeMs) / 1000) }, this.linkless) !== null) out.push(a)
+          } catch {
+            // gone meanwhile
+          }
+        }
+      }
+    }
+    walk(this.root)
+    return out
+  }
+
+  /**
+   * Whether the event holds something of the drive itself (held, unreadable, park, the lock holder, or a cmd fault made
+   * as a hold). A hold of the outside folder (`{outside}/…`, T7.0e S4: another Kit's exe) holds nothing of the drive.
+   */
+  private declaresHold(ev: CaseEvent): boolean {
+    const inDrive = (h: Hold): boolean => !h.path.startsWith('{outside}/')
+    if ((ev.held ?? []).some(inDrive) || (ev.cmd?.held ?? []).some(inDrive) || (ev.unreadable?.length ?? 0) > 0 || ev.park || ev.lockHolder) return true
+    return (ev.faults ?? []).some((f) => f.op === 'move' || f.op === 'delete' || f.op === 'write' || f.op === 'append')
+  }
+
+  /**
+   * T7.10b round 7 (T7.4a STOP-2, the orchestrator's ruling), as round 9 ruled it: before a start whose event declares no
+   * hold of its own (cmd, Windows, stand-ins linked to their masters), and only when a stand-in of this same row has run
+   * (a later step: it starts the same files again; any other row's stand-ins were links of other masters, MASTERS_PER_TAG),
+   * waits until STANDIN_QUIET_MS after this row's stand-in ended (an antivirus scan of its master begins up to about 0.9 s
+   * after the exit, on the box up to 1.6 s), then until every stand-in in the drive reads free to the start file's own
+   * write-open probe for STANDIN_STABLE_MS. Bounded by STANDIN_FREE_MS; a note when it waited; still held at the bound, a
+   * harness failure (never a pass). An event that holds something itself is left as it is.
+   */
+  private async waitStandInsFree(ev: CaseEvent): Promise<void> {
+    const since = this.standInsEndedAt
+    if (since === 0 || process.platform !== 'win32' || this.twin !== 'cmd' || this.linkless || this.declaresHold(ev)) return
+    const t0 = Date.now()
+    const quiet = since > 0 ? since + STANDIN_QUIET_MS - t0 : 0
+    if (quiet > 0) await nap(quiet)
+    const files = this.standInFiles()
+    const rel = (f: string): string => relative(this.root, f).split(sep).join('/')
+    const nodeHeld = (f: string): boolean => {
+      try {
+        fs.closeSync(fs.openSync(f, 'r+'))
+        return false
+      } catch {
+        return true
+      }
+    }
+    // T7.10b round 8: the stand-ins must read free without a break from the quiet window's end until STANDIN_STABLE_MS
+    // later, and again STANDIN_STABLE_MS after any hold seen; then the start file's own probe decides. A hold can begin
+    // later than the quiet window: three-start runs whose apps lived 1.5 s met one 1.0 to 1.6 s after an app ended (1 in
+    // 5 runs read "in flight" with the quiet window alone, 1 in 30 with a 0.5 s window; T7.10b round 8's report; round 9
+    // ruled 2 s).
+    const stableUntil = since > 0 && files.length > 0 ? since + STANDIN_QUIET_MS + STANDIN_STABLE_MS : 0
+    const heldAt = Date.now()
+    let first: string[] = []
+    let freeSince: number | null = null
+    let heldSeen = false
+    let held: string[] = []
+    for (;;) {
+      held = files.filter(nodeHeld)
+      if (held.length > 0) {
+        if (first.length === 0) first = held.map(rel)
+        heldSeen = true
+        freeSince = null
+      } else freeSince ??= Date.now()
+      const now = Date.now()
+      if (freeSince !== null && now >= stableUntil && now - freeSince >= (heldSeen ? STANDIN_STABLE_MS : 0)) {
+        held = files.filter((f) => this.hn._writeOpenHeld(f))
+        if (held.length === 0) break
+        if (first.length === 0) first = held.map(rel)
+        heldSeen = true
+        freeSince = null
+      }
+      if (now - t0 >= STANDIN_FREE_MS) break
+      await nap(25)
+    }
+    if (held.length > 0) {
+      throw new Error(`${held.map((f) => relative(this.root, f).split(sep).join('/')).join(', ')} still read held to a write-open ${Date.now() - t0} ms before the start (the last stand-in ended ${since > 0 ? `${t0 - since} ms` : 'never'} before): another process holds the stand-in (an antivirus scan?), and a start now would read "in flight"`)
+    }
+    const heldMs = first.length > 0 ? Date.now() - heldAt : 0
+    this.note(`waited ${Date.now() - t0} ms before the start: ${[quiet > 0 ? `${quiet} ms of the stand-ins' quiet window (this row's last ended ${t0 - since} ms before)` : `this row's stand-in ended ${t0 - since} ms before`, heldMs > 0 ? `${heldMs} ms while ${first.join(', ')} read held to a write-open` : `free until ${STANDIN_STABLE_MS} ms after the quiet window`].join('; ')}`)
   }
 
   /**
@@ -3684,6 +4839,12 @@ class CaseRun {
                 : `${what}: an unrecorded start (no NODE_OPTIONS record: it ran without the harness's recorder): the script's`
         )
       }
+      // T7.10b round 7: a stand-in of this run ran (seen running or recorded): the next start's quiet window counts from now.
+      // Round 9: the row's own clock (its next start waits from it), and the scan seam on the masters this row used.
+      if (this.twin === 'cmd' && ((r.standIns?.length ?? 0) > 0 || recorded.size > 0)) {
+        this.standInsEndedAt = Date.now()
+        await this.hn._standInsEnded([...this.stands.values()].flatMap((v) => (v.master ? [v.master] : [])))
+      }
       // T7.10b round 6: a bash twin under Git Bash. An MSYS fork orphans a backgrounded start at once (`( … & )`: its
       // Windows parent, the subshell, ends as soon as it has forked), so the run's process tree above never lists it,
       // and its record could land after the read: launcher-recovery's r1-check-starts-no-resume mutation passed in 3 of
@@ -3722,7 +4883,7 @@ class CaseRun {
       if (killed.length > 0) this.note(`still running ${this.hn._settleMs()} ms after the script's end, ended (this run's HRH_REC checked): ${killed.join(', ')}`)
     }
     const recs = this.readRecords()
-    for (const r of recs) this.note(`started: ${r.kind} ${r.exe ?? ''} argv=${JSON.stringify(r.argv)} cwd=${r.cwd}`)
+    for (const r of recs) this.note(`started: ${r.kind} ${r.exe ?? ''} argv=${JSON.stringify(r.argv)} cwd=${r.cwd}${r.kind === 'apply' && r.env && Object.keys(r.env).length > 0 ? ` env=${JSON.stringify(r.env)}` : ''}`)
     return recs
   }
 
@@ -3736,16 +4897,37 @@ class CaseRun {
     return this.twin === 'cmd' ? '\r\n' : '\n'
   }
 
-  /** The regex of one expected update.log line (schema.md "The expected end": up to its time field). */
-  private logLineRe(text: string, bash: { nAtLeast?: number }): { re: RegExp; nAtLeast?: number } {
+  /**
+   * The regex of one expected update.log line (schema.md "The expected end": up to its time field). `emptyTime` (T7.0e
+   * S8, bash): the time field is `t=` with nothing after it.
+   */
+  private logLineRe(text: string, bash: { nAtLeast?: number }, emptyTime = false): { re: RegExp; nAtLeast?: number } {
     const t = text.replace(/\{os\}/g, this.os).replace(/\{wait0\}/g, this.twin === 'cmd' ? 'attempts=<n>' : 's=0').replace(/\{wait\}/g, this.twin === 'cmd' ? 'attempts=<n>' : 's=<n>')
     const body = escapeRe(t).replace(/<n>/g, '([0-9]+)')
-    const time = this.twin === 'cmd' ? ' d="[^"\\r\\n]*"' : ' t=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z'
+    if (emptyTime && this.twin === 'cmd') throw new Error('a log line with an empty time is bash\'s (T7.0e S8); cmd writes d="…"')
+    const time = emptyTime ? ' t=' : this.twin === 'cmd' ? ' d="[^"\\r\\n]*"' : ' t=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z'
     return { re: new RegExp(`^${body}${time}$`), nAtLeast: this.twin === 'cmd' ? undefined : bash.nAtLeast }
   }
 
   /** The lines appended (each an empty line then the line, the twin's line end), or a problem. */
   private appended(rel: string, before: Snapshot, after: Snapshot): { lines: string[] | null; problem?: string } {
+    // T7.10b round 7 (T7.4b STOP-2): a link at the name is no file appended to (5.6: a link at update.log is not
+    // followed). It is judged as the link itself, unchanged, with nothing written through it: the file it names, when
+    // that lies in the drive, unchanged too. The snapshot records a link by its target, never by the bytes it reaches.
+    const bn = before.nodes.get(rel)
+    const an = after.nodes.get(rel)
+    if (bn?.kind === 'link' || an?.kind === 'link') {
+      const target = (n: SnapNode): string => n.sum.replace(/^link:/, '')
+      if (bn?.kind !== 'link') return { lines: null, problem: `${rel}: ${bn ? `a ${bn.kind}` : 'absent'} before the run, a link to ${show(target(an as SnapNode))} after it` }
+      if (an?.kind !== 'link') return { lines: null, problem: `${rel}: a link to ${show(target(bn))} before the run, ${an ? `a ${an.kind}` : 'gone'} after it` }
+      if (an.sum !== bn.sum) return { lines: null, problem: `${rel}: a link to ${show(target(bn))} before the run, to ${show(target(an))} after it` }
+      const t = target(bn).split('\\').join('/')
+      const at = t.startsWith('/') || /^[A-Za-z]:\//.test(t) ? null : posix.normalize(posix.join(posix.dirname(rel), t))
+      if (at !== null && !at.startsWith('../') && at !== '..' && (before.nodes.get(at)?.sum ?? null) !== (after.nodes.get(at)?.sum ?? null)) {
+        return { lines: null, problem: `${rel}: written through the link: ${at}, the file it names, changed` }
+      }
+      return { lines: [] }
+    }
     const b = before.bytes.get(rel) ?? Buffer.alloc(0)
     const a = after.bytes.get(rel) ?? (after.nodes.has(rel) ? null : Buffer.alloc(0))
     if (a === null) return { lines: null, problem: `${rel} could not be read afterwards` }
@@ -3773,10 +4955,24 @@ class CaseRun {
       return
     }
     const got = lines ?? []
+    // T7.10b round 13 (T7.0e round 3; the review's probe 21): a bash start file logs its own UTC time (record 5.6:
+    // `t=<UTC>`; the log function's `date -u`), so every `t=` it appends names a second from the one before its spawn to
+    // the one after its end. A local time under a TZ far from UTC falls outside.
+    if (!this.journal && this.twin !== 'cmd') {
+      const from = Math.floor(this.runStart / 1000) - 1
+      const to = Math.ceil((this.runEnd || Date.now()) / 1000) + 1
+      for (const l of got) {
+        const m = / t=(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z$/.exec(l)
+        if (!m) continue
+        const sec = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6])) / 1000
+        if (sec < from || sec > to) this.problems.push(`log: ${show(l)} names ${new Date(sec * 1000).toISOString()}, not the start's own UTC time (${new Date(from * 1000).toISOString()} to ${new Date(to * 1000).toISOString()})`)
+      }
+    }
     type Want = { re: RegExp; nAtLeast?: number; text: string }
     const groups: Want[][] = entries.map((e) => {
       if (typeof e === 'string') return [{ ...this.logLineRe(e, {}), text: e }]
       if ('anyOrder' in e) return e.anyOrder.map((l) => ({ ...this.logLineRe(l, {}), text: l }))
+      if ('text' in e) return [{ ...this.logLineRe(e.text, {}, e.time === 'empty'), text: `${e.text} (t= empty)` }]
       const key = this.twinKey()
       const text = e.byTwin[key] ?? (key !== 'cmd' ? e.byTwin.bash : undefined)
       if (text === undefined) throw new Error(`log byTwin has no entry for ${key}`)
@@ -3978,6 +5174,8 @@ class CaseRun {
     if (after.rest === 'unchanged') {
       for (const [rel, was] of before.nodes) {
         if (aside(rel, covered) || aside(rel, unstated) || (pickedRel && aside(rel, [pickedRel]))) continue
+        // `cmd.replaceAtPause` (T7.0e round 2): the start file is the decoy's afterwards, which judgeDecoy holds.
+        if (this.paused && rel === this.scriptName) continue
         if (rel === 'updates/update.log' || rel === 'updates/last-result.txt') continue // appended to, judged by log and lastResult
         const node = now.nodes.get(rel)
         if (!node) this.problems.push(`rest: ${rel} is gone`)
@@ -4058,8 +5256,10 @@ class CaseRun {
    * without realpath (judgeEnv, T7.10 review m-4).
    */
   private samePath(a: string, b: string): boolean {
-    const ra = resolve(a)
-    const rb = resolve(b)
+    // T7.10b round 7 (T7.4b STOP-3): under Git Bash a bash recorder writes MSYS paths (/tmp/…, /c/…), which Node reads as
+    // a folder of the current drive (C:\tmp\…); Git Bash's own cygpath -w names the Windows path they mean.
+    const ra = resolve(this.hn._fromMsys(a))
+    const rb = resolve(this.hn._fromMsys(b))
     if (process.platform === 'win32' ? ra.toLowerCase() === rb.toLowerCase() : ra === rb) return true
     try {
       const fa = fs.realpathSync.native(ra)
@@ -4090,14 +5290,25 @@ class CaseRun {
           this.problems.push(`${what}: HILBERTRAUM_MANIFESTS_DIR ${show(man ?? '(unset)')} is not <root>\\model-manifests`)
         }
       } else {
-        if (root !== `${this.root}\\`) this.problems.push(`${what}: HILBERTRAUM_DRIVE_ROOT ${show(root ?? '(unset)')}, expected ${show(`${this.root}\\`)}`)
-        if (man !== `${this.root}\\model-manifests`) this.problems.push(`${what}: HILBERTRAUM_MANIFESTS_DIR ${show(man ?? '(unset)')}, expected ${show(`${this.root}\\model-manifests`)}`)
+        // `{root}` (start-file-cases/drive.json startedEnv) is the root without a trailing separator: at a letter root
+        // (`kind: subst`, T7.0e S3) the letter and its colon, so the variables are `<L>:\` and `<L>:\model-manifests`.
+        const r0 = this.cmdRootText()
+        if (root !== `${r0}\\`) this.problems.push(`${what}: HILBERTRAUM_DRIVE_ROOT ${show(root ?? '(unset)')}, expected ${show(`${r0}\\`)}`)
+        if (man !== `${r0}\\model-manifests`) this.problems.push(`${what}: HILBERTRAUM_MANIFESTS_DIR ${show(man ?? '(unset)')}, expected ${show(`${r0}\\model-manifests`)}`)
       }
       return
     }
     const want = this.bashRoot
     if (root !== want) this.problems.push(`${what}: HILBERTRAUM_DRIVE_ROOT ${show(root ?? '(unset)')}, expected ${show(want)}`)
     if (man !== `${want}/model-manifests`) this.problems.push(`${what}: HILBERTRAUM_MANIFESTS_DIR ${show(man ?? '(unset)')}, expected ${show(`${want}/model-manifests`)}`)
+  }
+
+  /**
+   * The start file's `{root}` on cmd: the drive root without a trailing separator, so `{root}\` is what `%~dp0` names.
+   * At a letter root (`kind: subst`, T7.0e S3) that is the letter and its colon (`Q:`), never `Q:\`.
+   */
+  private cmdRootText(): string {
+    return this.root.replace(/\\+$/, '')
   }
 
   /** The root as the bash twin names it: apply.sh `cd "$(dirname "$0")/../.." && pwd`, a start file `cd "$(dirname "$0")" && pwd`. */
@@ -4109,10 +5320,20 @@ class CaseRun {
       // In the script's own working folder and environment (so its PWD, below a link), as the script will name it.
       const cwd = this.startCwd(ev)
       if (!fs.existsSync(cwd)) return
-      const r = spawnSync(this.bash, ['-c', 'cd "$(dirname "$1")/../.." && pwd', 'hrh', './apply.sh'], { cwd, env, encoding: 'utf8', windowsHide: true })
+      const r = spawnSync(this.bash, ['-c', 'cd "$(dirname "$1")/../.." && pwd', 'hrh', './apply.sh'], { cwd, env, encoding: 'utf8', stdio: NO_STDIN, windowsHide: true })
       this.bashRoot = (r.stdout ?? '').replace(/\n$/, '')
     } else {
-      const r = spawnSync(this.bash, ['-c', 'cd "$(dirname "$HRH_SF")" && pwd'], { cwd: this.cwdDir, env: { ...env, HRH_SF: join(this.root, this.scriptName) }, encoding: 'utf8', windowsHide: true })
+      // T7.10b round 13 (T7.0e round 3, m-2): the record's root line (5.6 "The order", at 9925cc94: `CDPATH=''
+      // command cd "$(command dirname "$0")" && command pwd`), run from the start's own working folder with the start's
+      // own name for itself: by a relative path (`bash.byRelativePath`) from the root's parent, else the full path.
+      const rel = ev.bash?.byRelativePath === true
+      const r = spawnSync(this.bash, ['-c', 'builtin cd "$HRH_CWD" && CDPATH=\'\' command cd "$(command dirname "$HRH_SF")" && command pwd'], {
+        cwd: this.cwdDir,
+        env: { ...env, HRH_CWD: rel ? dirname(this.root) : this.cwdDir, HRH_SF: rel ? `${basename(this.root)}/${this.scriptName}` : join(this.root, this.scriptName) },
+        encoding: 'utf8',
+        stdio: NO_STDIN,
+        windowsHide: true
+      })
       this.bashRoot = (r.stdout ?? '').replace(/\n$/, '')
     }
   }
@@ -4147,6 +5368,15 @@ class CaseRun {
       if (JSON.stringify(r.argv) !== JSON.stringify(want.apply)) this.problems.push(`started: the apply's arguments ${JSON.stringify(r.argv)}, expected ${JSON.stringify(want.apply)}`)
       const cwd = this.abs(this.p(want.cwd ?? 'updates/applying'))
       if (!this.samePath(r.cwdP ?? r.cwd, cwd) && !this.samePath(r.cwd, cwd)) this.problems.push(`started: the apply ran in ${show(r.cwd)}, expected ${want.cwd}`)
+      // T7.0e round 2 (m-2): the variables the apply inherited, each exactly, null for not defined (HRH_APPENV names them).
+      if (typeof want.env === 'object') {
+        const not = (v: string | null): string => (v === null ? '(not defined)' : show(v))
+        for (const [k, v] of Object.entries(want.env)) {
+          const got = r.env?.[k]
+          if (got === undefined) this.problems.push(`started: the apply's record holds no ${k} (the apply-recorder records the names HRH_APPENV gives)`)
+          else if (got !== v) this.problems.push(`started: the apply inherited ${k} ${not(got)}, expected ${not(v)}`)
+        }
+      }
       return
     }
     if (applies.length > 0) this.problems.push(`started: an apply started (${JSON.stringify(applies[0].argv)}), not expected`)
@@ -4257,7 +5487,7 @@ class CaseRun {
     let names: string[] = []
     if (this.twin === 'cmd') names = fs.readdirSync(this.abs(folder))
     else {
-      const r = spawnSync(this.bash, ['-c', 'cd "$HRH_A1" && for f in *; do printf "%s\\n" "$f"; done'], { encoding: 'utf8', windowsHide: true, env: { ...process.env, HRH_A1: this.abs(folder) } })
+      const r = spawnSync(this.bash, ['-c', 'cd "$HRH_A1" && for f in *; do printf "%s\\n" "$f"; done'], { encoding: 'utf8', stdio: NO_STDIN, windowsHide: true, env: { ...process.env, HRH_A1: this.abs(folder) } })
       names = (r.stdout ?? '').split('\n')
     }
     return names.map((n) => `${folder}/${n}`).filter((p) => cands.includes(p))
@@ -4286,7 +5516,7 @@ class CaseRun {
       return { apps, app: apps[0] ?? null, appIsFolder: false }
     }
     const glob = this.twin === 'sh' ? 'for f in HilbertRaum-*.AppImage; do [ -f "$f" ] && printf "%s\\n" "$f"; done' : 'for f in *.app HilbertRaum-*-mac-arm64.app.zip; do [ -e "$f" ] && printf "%s\\n" "$f"; done'
-    const r = spawnSync(this.bash, ['-c', `cd "$HRH_A1" && ${glob}; true`], { encoding: 'utf8', windowsHide: true, env: { ...process.env, HRH_A1: this.root } })
+    const r = spawnSync(this.bash, ['-c', `cd "$HRH_A1" && ${glob}; true`], { encoding: 'utf8', stdio: NO_STDIN, windowsHide: true, env: { ...process.env, HRH_A1: this.root } })
     const apps = (r.stdout ?? '').split('\n').filter(Boolean)
     if (this.twin === 'sh') return { apps, app: apps[0] ?? null, appIsFolder: false }
     const folder = apps.find((n) => n.endsWith('.app') && before.nodes.get(n)?.kind === 'dir')
@@ -4300,7 +5530,7 @@ class CaseRun {
     const eol = Buffer.from(this.eol())
     const parts: Buffer[] = []
     const { apps, app, appIsFolder } = this.listed
-    const rootText = this.twin === 'cmd' ? this.root : this.bashRoot
+    const rootText = this.twin === 'cmd' ? this.cmdRootText() : this.bashRoot
     const enc = async (s: string): Promise<Buffer> => (this.twin === 'cmd' ? this.hn.cmdBytes(s) : Buffer.from(s, 'utf8'))
     const fill = async (line: string): Promise<Buffer[]> => {
       if (line.includes('{apps}')) return Promise.all(apps.map(async (a) => Buffer.concat([await enc(line.replace('{apps}', a)), eol])))
@@ -4364,7 +5594,16 @@ class CaseRun {
     this.judgeStarted(x, records, pickedRel)
     this.judgeExit(x, exit)
     if (x.budgetUsed !== undefined && x.state !== 'waiting' && elapsed < x.budgetUsed * 1000) this.problems.push(`budgetUsed: the run took ${elapsed} ms, less than the ${x.budgetUsed} s floor`)
-    if (!this.journal) await this.judgePrinted(x, before, pickedRel)
+    // T7.10b round 13 (T7.0e round 3, M-1): with `bash.stdout` the output cannot be captured where it cannot be written,
+    // so `printed` is not judged; standard error, captured alone, must hold nothing (a message that cannot be written
+    // costs only the message: record 5.6 "Every message before the start stands in `( … ) 2>/dev/null || true`").
+    if (!this.journal && this.stdoutKind !== null) this.judgeStderrEmpty()
+    else if (!this.journal) await this.judgePrinted(x, before, pickedRel)
+  }
+
+  private judgeStderrEmpty(): void {
+    const got = fs.existsSync(this.outFile()) ? fs.readFileSync(this.outFile()) : Buffer.alloc(0)
+    if (got.length > 0) this.problems.push(`printed: bash.stdout ${this.stdoutKind}: standard error must hold nothing, it holds ${show(got)}`)
   }
 }
 

@@ -233,7 +233,13 @@ the link's path for either start. Every `through` case of `before.home` and `bef
   and command the same entry clears the file's write permission (`chmod a-w`), its folder still writable.
 - `lockHolder: true`: a live holder has the twin's lock for the whole event (cmd: `apply.lock` held open with no
   sharing; bash: `apply.lock.d/owner` naming a live process with its `lstart`); the markers of `before` lie beside it.
-- `env`, `unsetEnv`, `exportedFunctions`: the environment the script inherits.
+- `env`, `unsetEnv`, `exportedFunctions`: the environment the script inherits. An `env` entry for `SHELLOPTS` (sh,
+  command; T7.0e round 4) must reach the script's own bash: every option it names is on there as it starts, before the
+  script's first line, or the row fails (bash holds `SHELLOPTS` read-only, so the variable is handed over in the
+  spawn's environment, never by an assignment inside a bash script, which would not reach the child). The harness's
+  proof is a `BASH_ENV` file of its own, which bash reads as it starts; so such a row gives no `BASH_ENV` itself and
+  names neither `verbose` nor `xtrace`. bash in POSIX mode reads no `BASH_ENV`: a row that also inherits
+  `POSIXLY_CORRECT`, or whose `SHELLOPTS` names `posix`, carries no such proof (the run log says so).
 - `endAfter`: the row ends the script itself after that time.
 - `park`: `at: first-out-move`: the script is held the first time it tries to move a root artifact into
   `updates/previous/` (the harness's own means, as for `faults`). The expected end is the drive and the log at that

@@ -6554,6 +6554,14 @@
       "before": {"base":"j0","home":{"at":"Library/CloudStorage/OneDrive-Personal/HilbertRaum","given":"upper-case"}},
       "event": {"start":"handoff"},
       "sameAs": "j0-app"
+    },
+    {
+      "id": "env-bash-keyword-resume",
+      "why": "5.5 \"`apply.sh`: preamble, options, signals, `PATH`\" (the body begins with set +o errexit +o nounset +o noglob +o noclobber +o allexport +o xtrace +o verbose +o pipefail +o keyword; keyword added: an inherited one made the body take its assignment arguments as bare names, so a run created started, logged a line with no writer and no event and left applying/ as it was; T7.4b Fable review 2, R2-m4; the owner, 2026-12-05, ruled at ea9281ce; a resume a start file began inherits the user's environment, SHELLOPTS included, so the body sets every option itself). SHELLOPTS=keyword handed to a rule-1 resume of j0: the end of j0-resume",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true}}},
+      "event": {"start":"rule1","env":{"SHELLOPTS":"keyword"}},
+      "sameAs": "j0-resume"
     }
   ]
 }
