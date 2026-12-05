@@ -183,15 +183,34 @@ Key config points:
   once the desktop package was renamed to the scoped name). The explicit `executableName` gives every
   platform a path-safe binary name. **Keep it in sync with `productName`** (both are `HilbertRaum`);
   `tests/integration/packaging.test.ts` asserts they match and that the name carries no `@`.
-- **The Linux AppImage uses electron-builder's legacy FUSE 2 toolset**, because
-  `electron-builder.yml` sets no `toolsets.appimage`. Three consequences, read off the v0.1.62
-  artifact on 2026-10-01: its runtime `dlopen`s `libfuse.so.2`, which Ubuntu 22.04 and later do not
-  install by default; its `.desktop` entry is `Exec=AppRun --no-sandbox %U`, the legacy toolset's
-  default when `linux.executableArgs` is unset; and the generated `AppRun` runs `unshare -Ur true`
-  and adds `--no-sandbox` when that fails. User-facing side: `troubleshooting.md` "Linux: the
-  AppImage does not start" and `known-limitations.md` "Security & privacy". The static-runtime
-  toolset (`toolsets.appimage: 1.0.3`) would drop the host `libfuse2` requirement and the
-  desktop-entry flag but keeps the same `AppRun` probe; it has not been tried here.
+- **The Linux AppImage uses electron-builder's static runtime** (`toolsets.appimage: "1.0.3"` in
+  `electron-builder.yml`, app-update T7.12, G-6 (a); [`app-updates.md`](app-updates.md) §3.6, F-21).
+  Up to v0.1.66 it used the legacy FUSE 2 toolset (no `toolsets` key). Read off the v0.1.62 artifact on
+  2026-10-01: its runtime `dlopen`s `libfuse.so.2`, which Ubuntu 22.04 and later do not install by
+  default; its `.desktop` entry is `Exec=AppRun --no-sandbox %U`, the legacy toolset's default when
+  `linux.executableArgs` is unset; and the generated `AppRun` runs `unshare -Ur true` and adds
+  `--no-sandbox` when that fails. **Spike 4a** (app-update T1.6, WSL2 Ubuntu 24.04 without libfuse2,
+  a probe app built with the toolset): the runtime is type2-runtime `dd6cebe`, a static-pie ELF of
+  944,632 bytes with no `NEEDED` library, and the squashfs is zstd (the legacy image's is gzip); it
+  started 3 of 3, normally and under `APPIMAGE_EXTRACT_AND_RUN=1`, where the legacy runtime failed 3
+  of 3. It still needs a `fusermount3` (or `fusermount`) program, package `fuse3`, and `/dev/fuse`:
+  with no such program on `PATH` it exits 127 ("Error: $FUSERMOUNT_PROG not set") and only
+  extract-and-run starts it (measured); a missing `/dev/fuse` was not run, so its message and exit code
+  are unknown, and extract-and-run is the way there too. Extract-and-run keeps its folder
+  (`$TMPDIR/appimage_extracted_<hash of the image>`, measured with `TMPDIR` set) and reuses it at the
+  next start; no AppImage starts from a `noexec` mount (exit 126). **What electron-builder 26.18.0
+  makes of the key** (T7.12, read from the installed sources, offline): the toolset is fetched only
+  while an AppImage is built, from an archive whose sha256 the installed package pins; the build goes
+  through the static path and passes `-comp zstd` to `mksquashfs` (no `compression` key is set); the
+  `.desktop` entry is `Exec=AppRun %U`; `AppRun` is byte for byte the legacy one, probe included. So
+  `AppRun`'s probe alone now decides `--no-sandbox` (app-update S-P7-1). `linux.executableArgs` and
+  `appImage.executableArgs` must stay unset: either replaces that default entry. `packaging.test.ts`
+  pins the key and reads the entry and the probe from the installed electron-builder; no test holds the
+  compression. The built AppImage is first read by hand, from the `linux-appimage` artifact of the next
+  release workflow run: the workflow checks none of it (the reads and their expected values: "The
+  `workflow_dispatch` pre-flight" below). User-facing
+  side: `troubleshooting.md` "Linux: the AppImage does not start" and `known-limitations.md` "Security
+  & privacy".
 - **The Linux floor is the AI engine's, not the AppImage's (#530).** Electron runs on Ubuntu
   18.04+, but the pinned llama.cpp Linux builds need glibc 2.34, GCC 12's libstdc++
   and OpenSSL 3, which means Ubuntu 22.04, Debian 12 or Fedora 36 and newer. They also take
@@ -727,9 +746,14 @@ The drive root ships an obvious, double-clickable launcher (spec §6 names). Sou
 All three launchers refuse to start while more than one app artifact of their kind sits at the
 drive root (two portable `.exe`s, two AppImages, two `.app.zip`s, or an extracted `.app` beside a
 zip), naming the files to delete and never deleting anything themselves (#235); `--check`
-(`/check` on Windows) prints the drive root, the manifests folder the app will read and the app it
-resolved, and exits without starting it.
-`tests/integration/launcher-execution.test.ts` executes all three in scratch roots.
+(`/check` on Windows) prints the drive root, the manifests folder the app will read, the app it
+resolved and `updates/update.log`, and exits without starting it.
+`tests/integration/launcher-execution.test.ts` executes all three in scratch roots. Since app-update
+P7's first half the three also carry release 1's update rules before the start (an update in progress
+resumed, the launch counter, an app restored from `updates/previous/`; frozen as F-7,
+[`app-updates.md`](app-updates.md) §5.6); `--check` skips those rules, so it names the root's app
+(troubleshooting.md "Two app versions on the drive"). The update scripts they resume are
+`launchers/apply/`, which the pipeline never copies to a drive: they travel inside update files.
 
 **The Mac unpack cache is shared by every start and every version (#887, a contract for #849).**
 Anything that prunes `$HOME/Library/Caches/HilbertRaum/` must leave each `*.partial.<pid>` folder
@@ -1037,12 +1061,22 @@ Node `24.x` (#753, below). It is the machine
 backstop the audit asked for (TEST-N1): before CI, the suite was green only by author discipline,
 and the repo's own anti-false-green check ([`tests/full-suite-guard.ts`](../apps/desktop/tests/full-suite-guard.ts))
 only mattered if something ran it. The legs are **deliberately asymmetric since #458**: each
-windows leg is **split into two `--shard` jobs**, the ubuntu legs and the macOS leg run the whole
-suite. So seven legs (`build-and-test (ubuntu 22.x)` / `(windows 24.x, 1 of 2)` / …) plus a tiny **`ci-success`**
-aggregate job that passes only when **every** leg passes — mark **`ci-success`** the **required
-status check** on `master`. Its name is stable even when the matrix labels, the Node list or the
-shard count change (#458 renamed all six legs), so branch protection never silently stops
-matching; never mark an individual leg required.
+windows leg is **split into `--shard` jobs**, two for Node `22.x` and four for Node `24.x` (since
+app-update Δ-96, below), and the ubuntu legs and the macOS leg run the whole suite. So nine legs
+(`build-and-test (ubuntu 22.x)` / `(windows 22.x, 1 of 2)` / `(windows 24.x, 1 of 4)` / …) plus a tiny
+**`ci-success`** aggregate job that passes only when **every** leg passes — mark **`ci-success`** the
+**required status check** on `master`. Its name is stable even when the matrix labels, the Node list or the
+shard count change (#458 renamed all six legs, Δ-96 the Node 24 windows ones), so branch protection
+never silently stops matching; never mark an individual leg required.
+
+**Why the Node 24 windows legs run in four shards (app-update Δ-96, the owner's call of 2026-12-01).**
+The update scripts' cmd row files (`apply-script.cmd*`, `launcher-recovery.cmd*`, `apply-joint.cmd*`
+under `tests/integration/`) run real `cmd.exe` children, on the Node 24 windows legs only (`cmd.exe` is
+the same under both Node lines; on Node 22 they skip with a counted reason). Measured on a desk, taken
+as twice that on CI's runner, they add about 60 minutes of test time: about 15 minutes to each shard's
+Test step over two shards of two forks each, about 7 to 8 over four. The Node 22 legs carry none of it
+and stay at two. `release.yml`'s `test-win` runs on Node 24 and is sharded the same way. Not yet
+measured on CI: PR-7a's first run gives each shard's time against the 30-minute cap.
 
 **Why one macOS leg (#753, the TS-7 owner call, 2026-11-01).** macOS is a supported platform, and
 until this leg no test had ever run on one: the release workflow's `build-mac` packages without
@@ -1086,9 +1120,10 @@ forks — three, plus the main process, on a 4-core runner (now capped at two on
 "The windows CI legs run one fork fewer" below) — so the CI-aware `testTimeout`/`hookTimeout` above are still
 what buy *tolerance* when a fork is starved; the two changes address different halves of the
 problem. **Ubuntu stays whole for a reason beyond cost:** one leg per Node
-version still runs all 449 files in a *single* vitest process, so cross-file interference (shared
-module state, a leaked global, an ordering dependency) keeps a leg that can still see it; a fully
-sharded matrix would partition that surface away everywhere at once.
+version still runs every test file (449 then, 709 at app-update PR-7a) in a *single* vitest
+process, so cross-file interference (shared module state, a leaked global, an ordering dependency)
+keeps a leg that can still see it; a fully sharded matrix would partition that surface away
+everywhere at once.
 
 **#460 has since been fixed (2026-09-13): the leaked handles and locked roots above no longer
 accumulate.** The per-file test teardown (`tests/setup-temp-roots.ts`) now closes every
@@ -1253,7 +1288,8 @@ starved *fork*. The failure that survived it is the *main* process going unanswe
 `onTaskUpdate` RPC timed out at birpc's hardcoded 60 s (vitest 3.2.6 had no knob for it) and the
 run exited 1 with **every test green** — 3 of the 4 first-push reds in the week after steps 1–3
 landed (27 of 31 first attempts green, against ~74 % before the wave; runs `34723764047`,
-`35038224383`, `35335961954` — always a `1 of 2` shard, on both Node versions). Those logs show
+`35038224383`, `35335961954` — always a `1 of 2` shard, on both Node versions, when every windows
+leg ran in two). Those logs show
 four whole-runner output gaps of 16–45 s where a healthy shard shows at most one: a noisy host.
 The suite cannot fix the host, but it can stop filling every core, so `vitest.config.ts` sets
 `maxWorkers: 2` when `CI` is set on `win32` (`poolOptions.forks.maxForks` until vitest 4 removed
@@ -1356,7 +1392,8 @@ inside an image still move, so the toolchain archive records each image's versio
 step 13), and each using only actions pinned to a commit (`packaging.test.ts` reads the jobs, the labels
 and the action list on every PR):
 
-- **`test-win`** — `windows-2025`, two shards like CI's windows legs (#458): `npm ci` → typecheck →
+- **`test-win`** — `windows-2025`, Node 24, four shards like CI's Node 24 windows legs (#458;
+  app-update Δ-96, "Why the Node 24 windows legs run in four shards" above): `npm ci` → typecheck →
   build → **the full test suite**, on the first-class OS: belt-and-braces on the exact tagged commit.
 - **`build-win`** — `windows-2025`, after `test-win`: `npm ci` → typecheck → the tracked-changes print
   (app-update W-17; "The update key check" below) → build →
@@ -1429,9 +1466,10 @@ and the action list on every PR):
   `npm ci` and a tracked-changes print it takes the three apps from the legs' artifacts into one folder
   and runs `scripts/release/make-payload.mjs` with the committed inputs file
   `scripts/release/payload-inputs.json` (the owner's decisions for the release: `summary`, `requires`,
-  `min_upgrade_from`, `engine_min`) and, as `--apply`, the fixture apply scripts under
-  `apps/desktop/tests/fixtures/release-tooling/apply/` (T5.4's stand-ins; P7's `launchers/apply/`
-  replaces them). It uploads **`hilbertraum-release-payload.json`**, which the owner's signer rebuilds
+  `min_upgrade_from`, `engine_min`) and, as `--apply`, the apply scripts every update file carries,
+  `launchers/apply/` (app-update P7; T7.13 retired T5.4's fixture stand-ins under
+  `apps/desktop/tests/fixtures/release-tooling/apply/`; [`app-updates.md`](app-updates.md) §5.5). It
+  uploads **`hilbertraum-release-payload.json`**, which the owner's signer rebuilds
   and signs only when it is this file byte for byte. CI never signs.
 - **`release`** (needs the three build legs and `payload`; runs on a **`v*` tag push alone**, never on
   a dispatch whatever its ref, app-update T5.7 M-3) — its first step asks GitHub whether the tag
@@ -1477,6 +1515,13 @@ and never reach the draft. What each held in the pre-flight run of 2026-11-30 (T
 | `electron-builder-cache-mac.tar` | 14,804,992 | 12 | `icons@1.2.3`, `downloads/` |
 | `electron-builder-cache-linux.tar` | 14,376,960 | 65 | `7zip@1.0.0`, `appimage-12.0.1`, `downloads/` |
 
+The Linux row is the legacy AppImage toolset's, recorded as that run listed it. Since the static runtime
+(app-update T7.12) the Linux leg fetches `appimage@1.0.3` instead of `appimage-12.0.1`, and the legacy
+`.7z` was the leg's only use of 7-Zip, so `7zip@1.0.0` is expected to leave the Linux cache: read from
+the installed electron-builder 26.18.0, not yet from a run (`release.yml`'s cache comment says the same).
+The next run of the release workflow gives the Linux cache's real listing, which then replaces the row's
+entries here; until then the row stays the record of the 2026-11-30 run.
+
 `downloads/` holds each tool's own archive under its sha256. None holds an Electron zip (electron-builder
 fetches Electron through `@electron/get`, not into this folder); the toolchain archive downloads the
 three Electron zips itself, by their pins. A tar far smaller than these, or with other top-level entries, means the leg wrote its cache
@@ -1492,11 +1537,20 @@ nothing and makes no draft. A sound pre-flight shows:
 - the key check green on the three build legs;
 - the three `llama-runtime-*.zip` size lines, the SBOM line and `make-payload`'s lines;
 - eleven run artifacts: the three apps, the three engine zips, the SBOM, the payload and the three
-  electron-builder caches.
+  electron-builder caches;
+- read by hand, since the static AppImage runtime (app-update T7.12; the workflow checks none of it), on
+  the `linux-appimage` artifact's `HilbertRaum-<version>.AppImage` in a Linux shell: `--appimage-version`
+  names type2-runtime `dd6cebe` (the legacy runtime names `effcebc`); `--appimage-offset` prints
+  `944632`; the file's first 944,632 bytes have spike 4a's runtime sha256
+  `2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d` (the same pinned archive);
+  `unsquashfs -o 944632 -s` on the file shows `Compression zstd`; after `--appimage-extract`,
+  `squashfs-root/HilbertRaum.desktop` holds `Exec=AppRun %U` and `squashfs-root/AppRun` the
+  `unshare -Ur true` probe. `effcebc`, or `--no-sandbox` in the entry, means the toolset did not apply.
 
-The pre-flight of 2026-11-30 took 18 minutes (the two Windows test shards 9 and 12 minutes, `build-win`
-6, `build-mac` 2, `build-linux` 2, `payload` half a minute). The `release` job's first step is first
-seen on release 1's own tag run. A failed job that shows the known Windows flake (#458) is re-run once
+The pre-flight of 2026-11-30 took 18 minutes (the two Windows test shards of that time 9 and 12
+minutes, `build-win` 6, `build-mac` 2, `build-linux` 2, `payload` half a minute). `test-win` runs in
+four shards since app-update Δ-96, with the update scripts' cmd rows; its next run gives their times.
+The `release` job's first step is first seen on release 1's own tag run. A failed job that shows the known Windows flake (#458) is re-run once
 with `gh run rerun <run> --failed`; any other red job is read, not re-run.
 
 **The update key check: the release guard's three steps (app-update W-3, F-3;
@@ -1793,10 +1847,13 @@ npm ci
 
 **7. Sign** (the owner, offline, with the key file).
 ```
-node --no-warnings scripts/release/sign-release.mjs --checkout <tag checkout> --artifacts <apps folder> --apply <tag checkout>/apps/desktop/tests/fixtures/release-tooling/apply --inputs <tag checkout>/scripts/release/payload-inputs.json --payload <assets folder>/hilbertraum-release-payload.json --key <key file> --out <signed folder>/hilbertraum-release.dsse.json --running <a supported version> --running <another>
+node --no-warnings scripts/release/sign-release.mjs --checkout <tag checkout> --artifacts <apps folder> --apply <tag checkout>/launchers/apply --inputs <tag checkout>/scripts/release/payload-inputs.json --payload <assets folder>/hilbertraum-release-payload.json --key <key file> --out <signed folder>/hilbertraum-release.dsse.json --running <a supported version> --running <another>
 ```
 - Run it from `<tag checkout>`.
-- `--apply`: the fixture apply scripts until P7. P7's `launchers/apply` replaces them.
+- `--apply`: always the tag checkout's own `launchers/apply`, the folder `release.yml`'s payload job
+  passes (app-update P7, T7.13; _Was:_ the fixture apply scripts under
+  `apps/desktop/tests/fixtures/release-tooling/apply`, which T7.13 removed: a tag that has
+  `launchers/apply` has no such folder, and both tools refuse a missing one).
 - `--inputs`: always the tag checkout's own `scripts/release/payload-inputs.json`.
 - `--running`: once for each supported tag in scope, as **the version without its `v`** (for the tag
   `v0.2.0`, write `--running 0.2.0`; the signer refuses `v0.2.0`). For a Kit release: every tag in
@@ -1841,8 +1898,9 @@ node --no-warnings scripts/release/sign-release.mjs --checkout <tag checkout> --
 
 **8. Build the update files** (the owner; no key needed; still offline).
 ```
-node --no-warnings scripts/release/build-hrupdate.mjs --envelope <signed folder>/hilbertraum-release.dsse.json --artifacts <apps folder> --checkout <tag checkout> --apply <tag checkout>/apps/desktop/tests/fixtures/release-tooling/apply --out-dir <update folder>
+node --no-warnings scripts/release/build-hrupdate.mjs --envelope <signed folder>/hilbertraum-release.dsse.json --artifacts <apps folder> --checkout <tag checkout> --apply <tag checkout>/launchers/apply --out-dir <update folder>
 ```
+- `--apply`: the same `launchers/apply` the signer took (step 7).
 - After a second signing session, give `--envelope <second signed folder>/hilbertraum-release.dsse.json`
   instead (T5.6 re-check, N-4).
 - Run it in the same clean tag checkout the signer used: it reads back what it wrote under that
@@ -2542,7 +2600,8 @@ both. Delete them too before that final check, or do not browse `workspace/` and
    imported into the real release-1 artifact ([`app-updates.md`](app-updates.md) §2.8, §9.6). P6's
    second half builds the import screen; until then the release tools' read-back is the only reader
    of a signed file.
-18. **A hard unplug during an apply (app-update W-21; possible from P7 on, not built yet).** On a
+18. **A hard unplug during an apply (app-update W-21; possible once P7's second half hands off: the
+   apply scripts are built, the hand-off that starts them is not yet).** On a
    **scratch** exFAT Kit, never the one that ships: start an update, and pull the drive while the
    apply runs (no safe eject). P7 builds the apply and states the pass rule with it; the design's
    rule is that the next start either finishes the update or returns to the old version, and the app

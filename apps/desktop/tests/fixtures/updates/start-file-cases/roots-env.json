@@ -1,0 +1,317 @@
+{
+  "contract": "The hostile root names and the inherited environment: each behaves as the plain case it names. Written by app-update task T7.0b from docs/app-updates.md alone, before any of the three start files carried the rules; each case holds the end the record states. drive.json holds the twins, table B.7's lines, the stand-ins and the drive states the cases build on; schema.md says how to read every field",
+  "schema": "schema.md",
+  "roots": {
+    "rule": "For every root, every scenario and every twin of the root: the drive root is a folder of exactly this name (anywhere on the host), the case named by the scenario is run in it, and its expected end is that case's, unchanged. A name the host's file system cannot hold is skipped and counted. Why: 5.6 (the root is %~dp0 / $DIR in every frozen line, always inside double quotes); the record's one limit for a root is the .cmd's under a path holding %<a defined variable>%, or ! with ^ on a host with DelayedExpansion=1 (5.6 \"The fall-through\", 11.3), which no root here meets on a host with the default setting. The source of the character list is the task's brief, not a record row (space, &, %, ^, !, parentheses, ', comma, ;, =, #, +, @, [ ], { }, an umlaut, Cyrillic, CJK; by the orchestrator's ruling of 2026-12-01 these are the list of the wave's carried fact CF-17). The six roots marked bashOnly are not in that list: they are run for sh and command only, and their why is the bash texts' quoting",
+    "scenarios": [
+      "plain-start-no-updates-folder",
+      "r1-first-resume",
+      "r1-no-script",
+      "uv-valid-first-count",
+      "ctr-i-confirmed-on-this-system",
+      "ctr-ii-fallback",
+      "ctr-iii-previous-empty",
+      "r2-only",
+      "r2-in-place-held",
+      "r3-two-apps",
+      "check-with-update-log",
+      "check-no-update-log"
+    ],
+    "names": [
+      {"id":"space","name":"HR Kit 1","twins":["cmd","sh","command"]},
+      {"id":"ampersand","name":"Tom & Jerry","twins":["cmd","sh","command"]},
+      {"id":"ampersand-no-space","name":"a&b","twins":["cmd","sh","command"]},
+      {"id":"percent","name":"100% HR","twins":["cmd","sh","command"]},
+      {"id":"caret","name":"a^b","twins":["cmd","sh","command"]},
+      {"id":"bang","name":"wow!","twins":["cmd","sh","command"]},
+      {
+        "id": "bang-and-caret",
+        "name": "a^b!c",
+        "twins": ["cmd","sh","command"],
+        "note": "the record's limit is a host with DelayedExpansion=1; a host with the default setting behaves as the plain root"
+      },
+      {"id":"paren-open","name":"HR (1","twins":["cmd","sh","command"]},
+      {"id":"paren-close","name":"HR 1)","twins":["cmd","sh","command"]},
+      {"id":"parens","name":"HR (copy)","twins":["cmd","sh","command"]},
+      {"id":"apostrophe","name":"Robin's Kit","twins":["cmd","sh","command"]},
+      {"id":"comma","name":"a,b","twins":["cmd","sh","command"]},
+      {"id":"semicolon","name":"a;b","twins":["cmd","sh","command"]},
+      {"id":"equals","name":"a=b","twins":["cmd","sh","command"]},
+      {"id":"hash","name":"#kit","twins":["cmd","sh","command"]},
+      {"id":"plus","name":"a+b","twins":["cmd","sh","command"]},
+      {"id":"at","name":"@kit","twins":["cmd","sh","command"]},
+      {"id":"brackets","name":"[kit]","twins":["cmd","sh","command"]},
+      {"id":"braces","name":"{kit}","twins":["cmd","sh","command"]},
+      {"id":"umlaut","name":"Schl\u00fcssel Gr\u00f6\u00dfe","twins":["cmd","sh","command"]},
+      {"id":"cyrillic","name":"\u0434\u0438\u0441\u043a","twins":["cmd","sh","command"]},
+      {"id":"cjk","name":"\u8d44\u6599 \u30ad\u30c3\u30c8","twins":["cmd","sh","command"]},
+      {"id":"all-ascii-marks","name":"a b&c^d(e)'f,g;h=i#j+k@l[m]{n}","twins":["cmd","sh","command"]},
+      {
+        "id": "dollar",
+        "name": "$HOME",
+        "twins": ["sh","command"],
+        "bashOnly": true,
+        "why": "5.6 the bash texts (every expansion of $DIR and of a name stands inside double quotes, and the fields of a file are split with globbing off); a root for the bash files only: it is not in the task's list of characters, and a Windows name cannot hold some of these"
+      },
+      {
+        "id": "backtick",
+        "name": "`id`",
+        "twins": ["sh","command"],
+        "bashOnly": true,
+        "why": "5.6 the bash texts (every expansion of $DIR and of a name stands inside double quotes, and the fields of a file are split with globbing off); a root for the bash files only: it is not in the task's list of characters, and a Windows name cannot hold some of these"
+      },
+      {
+        "id": "double-quote",
+        "name": "say \"hi\"",
+        "twins": ["sh","command"],
+        "bashOnly": true,
+        "why": "5.6 the bash texts (every expansion of $DIR and of a name stands inside double quotes, and the fields of a file are split with globbing off); a root for the bash files only: it is not in the task's list of characters, and a Windows name cannot hold some of these"
+      },
+      {
+        "id": "star-and-question-mark",
+        "name": "a*b?c",
+        "twins": ["sh","command"],
+        "bashOnly": true,
+        "why": "5.6 the bash texts (every expansion of $DIR and of a name stands inside double quotes, and the fields of a file are split with globbing off); a root for the bash files only: it is not in the task's list of characters, and a Windows name cannot hold some of these"
+      },
+      {
+        "id": "backslash",
+        "name": "a\\b",
+        "twins": ["sh","command"],
+        "bashOnly": true,
+        "why": "5.6 the bash texts (every expansion of $DIR and of a name stands inside double quotes, and the fields of a file are split with globbing off); a root for the bash files only: it is not in the task's list of characters, and a Windows name cannot hold some of these"
+      },
+      {
+        "id": "leading-dash",
+        "name": "-kit",
+        "twins": ["sh","command"],
+        "bashOnly": true,
+        "why": "5.6 the bash texts (every expansion of $DIR and of a name stands inside double quotes, and the fields of a file are split with globbing off); a root for the bash files only: it is not in the task's list of characters, and a Windows name cannot hold some of these"
+      },
+      {
+        "id": "subst-drive-root",
+        "kind": "subst",
+        "twins": ["cmd"],
+        "why": "5.6 (the root is %~dp0 in every frozen line of the .cmd, always inside double quotes); 5.6 \"The order\" (cmd HILBERTRAUM_DRIVE_ROOT=%~dp0, with its trailing backslash, and HILBERTRAUM_MANIFESTS_DIR=%~dp0model-manifests); 5.6 \"Rule 1, `Start HilbertRaum.cmd`\" (the resume is started in %~dp0updates/applying with the one argument resume); 10.6, spike 10's row (the start file's resume line among what was measured under 12 awkward drive roots and a subst letter, NTFS and exFAT). The drive root is the root of a drive letter that subst maps onto a scratch folder: %~dp0 is <letter>:\\, so {root} of drive.json startedEnv is the letter and its colon, HILBERTRAUM_DRIVE_ROOT <letter>:\\ and HILBERTRAUM_MANIFESTS_DIR <letter>:\\model-manifests, and every scenario of the roots ends as under the plain root, r1-first-resume among them. kind subst: a free letter the harness picks, maps with subst and removes afterwards; no privilege is needed, so CI runs it"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "env-bash-failglob-plain-start",
+      "why": "5.6 \"How the order stands in the files\" (in both bash files the line right after set -euo pipefail is set +o noglob +o noclobber; shopt -u failglob nullglob nocaseglob dotglob 2>/dev/null || true, so an exported failglob, noclobber or noglob cannot stop the file or the count). Exported failglob, a root with no updates/previous/: a glob that matches nothing must not end the file",
+      "twins": ["sh","command"],
+      "before": {"sameAs":"plain-start-no-updates-folder"},
+      "event": {"run":"start","env":{"BASHOPTS":"failglob"}},
+      "sameAs": "plain-start-no-updates-folder"
+    },
+    {
+      "id": "env-bash-failglob-counter-iii",
+      "why": "5.6 \"How the order stands in the files\" (in both bash files the line right after set -euo pipefail is set +o noglob +o noclobber; shopt -u failglob nullglob nocaseglob dotglob 2>/dev/null || true, so an exported failglob, noclobber or noglob cannot stop the file or the count). Exported failglob at the third count with nothing in previous/",
+      "twins": ["sh","command"],
+      "before": {"sameAs":"ctr-iii-previous-empty"},
+      "event": {"run":"start","env":{"BASHOPTS":"failglob"}},
+      "sameAs": "ctr-iii-previous-empty"
+    },
+    {
+      "id": "env-bash-noclobber-count",
+      "why": "5.6 \"How the order stands in the files\" (in both bash files the line right after set -euo pipefail is set +o noglob +o noclobber; shopt -u failglob nullglob nocaseglob dotglob 2>/dev/null || true, so an exported failglob, noclobber or noglob cannot stop the file or the count). Exported noclobber: the count must still be rewritten over the existing file",
+      "twins": ["sh","command"],
+      "before": {"sameAs":"count-1-gives-2"},
+      "event": {"run":"start","env":{"SHELLOPTS":"braceexpand:hashall:interactive-comments:noclobber"}},
+      "sameAs": "count-1-gives-2"
+    },
+    {
+      "id": "env-bash-noclobber-fallback",
+      "why": "5.6 \"How the order stands in the files\" (in both bash files the line right after set -euo pipefail is set +o noglob +o noclobber; shopt -u failglob nullglob nocaseglob dotglob 2>/dev/null || true, so an exported failglob, noclobber or noglob cannot stop the file or the count). Exported noclobber at the counter fallback",
+      "twins": ["sh","command"],
+      "before": {"sameAs":"ctr-ii-fallback"},
+      "event": {"run":"start","env":{"SHELLOPTS":"braceexpand:hashall:interactive-comments:noclobber"}},
+      "sameAs": "ctr-ii-fallback"
+    },
+    {
+      "id": "env-bash-noglob-rule-2",
+      "why": "5.6 \"How the order stands in the files\" (in both bash files the line right after set -euo pipefail is set +o noglob +o noclobber; shopt -u failglob nullglob nocaseglob dotglob 2>/dev/null || true, so an exported failglob, noclobber or noglob cannot stop the file or the count). Exported noglob: the globs of the count and of rule 2 must still list",
+      "twins": ["sh","command"],
+      "before": {"sameAs":"r2-only"},
+      "event": {"run":"start","env":{"SHELLOPTS":"braceexpand:hashall:interactive-comments:noglob"}},
+      "sameAs": "r2-only"
+    },
+    {
+      "id": "env-bash-noglob-two-apps",
+      "why": "5.6 \"How the order stands in the files\" (in both bash files the line right after set -euo pipefail is set +o noglob +o noclobber; shopt -u failglob nullglob nocaseglob dotglob 2>/dev/null || true, so an exported failglob, noclobber or noglob cannot stop the file or the count). Exported noglob: two root apps are still counted",
+      "twins": ["sh","command"],
+      "before": {"sameAs":"r3-two-apps"},
+      "event": {"run":"start","env":{"SHELLOPTS":"braceexpand:hashall:interactive-comments:noglob"}},
+      "sameAs": "r3-two-apps"
+    },
+    {
+      "id": "env-bash-nullglob-dotglob",
+      "why": "5.6 \"How the order stands in the files\" (in both bash files the line right after set -euo pipefail is set +o noglob +o noclobber; shopt -u failglob nullglob nocaseglob dotglob 2>/dev/null || true, so an exported failglob, noclobber or noglob cannot stop the file or the count). Exported nullglob and dotglob",
+      "twins": ["sh","command"],
+      "before": {"sameAs":"ctr-ii-fallback"},
+      "event": {"run":"start","env":{"BASHOPTS":"dotglob:nullglob"}},
+      "sameAs": "ctr-ii-fallback"
+    },
+    {
+      "id": "env-bash-nocaseglob-is-switched-off",
+      "why": "5.6 \"How the order stands in the files\" (in both bash files the line right after set -euo pipefail is set +o noglob +o noclobber; shopt -u failglob nullglob nocaseglob dotglob 2>/dev/null || true, so an exported failglob, noclobber or noglob cannot stop the file or the count). 4.4 (the macOS and Linux start files are bash globs, which match case-exactly: HilbertRaum-1.4.0.appimage is no artifact). Exported nocaseglob: a lower-case name at the root is still no app, so today's no-app refusal follows",
+      "twins": ["sh","command"],
+      "before": {"base":"empty-root","set":{"{app.lower:1.1.0}":{"stand":"not-an-artifact"}}},
+      "event": {"run":"start","env":{"BASHOPTS":"nocaseglob"}},
+      "expect": {
+        "printed": [{"today":"no-app-refusal"}],
+        "log": [],
+        "lastResult": [],
+        "started": null,
+        "after": {"paths":{"{app.lower:1.1.0}":{"unchanged":true}},"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "env-cmd-copycmd-rule-2",
+      "why": "5.6 the order (the .cmd's head is setlocal enableextensions disabledelayedexpansion, then set \"COPYCMD=\", W-7 (c)). An inherited COPYCMD=/-Y must not make a move ask",
+      "twins": ["cmd"],
+      "before": {"sameAs":"r2-only"},
+      "event": {"run":"start","env":{"COPYCMD":"/-Y"}},
+      "sameAs": "r2-only"
+    },
+    {
+      "id": "env-cmd-copycmd-fallback",
+      "why": "5.6 the order (the .cmd's head is setlocal enableextensions disabledelayedexpansion, then set \"COPYCMD=\", W-7 (c)). An inherited COPYCMD=/-Y at the counter fallback, whose second move meets no existing name",
+      "twins": ["cmd"],
+      "before": {"sameAs":"ctr-ii-fallback"},
+      "event": {"run":"start","env":{"COPYCMD":"/-Y"}},
+      "sameAs": "ctr-ii-fallback"
+    },
+    {
+      "id": "env-cmd-comspec-missing-resume",
+      "why": "5.6 \"Rule 1\" (the resume is started as %SystemRoot%\\System32\\cmd.exe /d /c .\\apply.cmd resume, never through ComSpec); 5.5 \"cmd rules\" (never start a .cmd: with a missing ComSpec the script ends there)",
+      "twins": ["cmd"],
+      "before": {"sameAs":"r1-first-resume"},
+      "event": {"run":"start","unsetEnv":["ComSpec"]},
+      "sameAs": "r1-first-resume"
+    },
+    {
+      "id": "env-cmd-comspec-missing-start",
+      "why": "5.6 \"Every path ends in one parsed block\" (step (5): start \"\" \"%APP%\", then exit /b 0); 5.5 \"cmd rules\"",
+      "twins": ["cmd"],
+      "before": {"sameAs":"plain-start-no-updates-folder"},
+      "event": {"run":"start","unsetEnv":["ComSpec"]},
+      "sameAs": "plain-start-no-updates-folder"
+    },
+    {
+      "id": "env-cmd-date-with-quote-counter",
+      "why": "5.3 the update.log time field (the scripts strip every double quote from %date% and %time%, since a value that holds one would end the quoted field early and leave the enclosing block unparsable, so the start file would end with a syntax error before any start)",
+      "twins": ["cmd"],
+      "before": {"sameAs":"uv-valid-first-count"},
+      "event": {"run":"start","env":{"DATE":"Mo \"30\".11","TIME":"\"10\":00"}},
+      "sameAs": "uv-valid-first-count"
+    },
+    {
+      "id": "env-cmd-date-with-quote-fallthrough",
+      "why": "5.3 the update.log time field (every double quote is stripped from %date% and %time%); 5.6 \"The fall-through\"",
+      "twins": ["cmd"],
+      "before": {"sameAs":"r1-no-script"},
+      "event": {"run":"start","env":{"DATE":"Mo \"30\".11","TIME":"\"10\":00"}},
+      "sameAs": "r1-no-script"
+    },
+    {
+      "id": "env-cmd-random-fixed",
+      "why": "5.1 (cmd's %RANDOM% is the environment's when a variable of that name is set there: then a fixed token); 5.6 \"At `n` = 3 (ii)\". RANDOM=7 in the environment: the fallback still runs, and its token is 777",
+      "twins": ["cmd"],
+      "before": {"sameAs":"ctr-ii-fallback"},
+      "event": {"run":"start","env":{"RANDOM":"7"}},
+      "sameAs": "ctr-ii-fallback",
+      "tokenIs": "777"
+    },
+    {
+      "id": "env-bash-posixly-correct-resume",
+      "why": "5.6 \"How the order stands in the files\" (in both bash files the line after the options line is unset POSIXLY_CORRECT; set +o posix, as in apply.sh's body: an inherited POSIXLY_CORRECT starts bash in POSIX mode; the owner, 2026-12-04, T7.0e STOP-R1, ruled at 11d7b214); 5.6 \"Rule 1, `start-hilbertraum.sh` and `Start HilbertRaum.command`\" (the lowest free marker is created, and when it exists the resume is started in updates/applying with the one argument resume and the file ends with exit 0). Inherited POSIXLY_CORRECT=1: the file leaves POSIX mode before rule 1, so the resume starts as without it",
+      "twins": ["sh","command"],
+      "before": {"sameAs":"r1-first-resume"},
+      "event": {"run":"start","env":{"POSIXLY_CORRECT":"1"}},
+      "sameAs": "r1-first-resume"
+    },
+    {
+      "id": "env-bash-posixly-correct-count",
+      "why": "5.6 \"How the order stands in the files\" (in both bash files the line after the options line is unset POSIXLY_CORRECT; set +o posix, as in apply.sh's body; the owner, 2026-12-04, T7.0e STOP-R1, ruled at 11d7b214); 5.6 \"Count\" (n = launch-count.txt's count for UV + 1, rewritten as <n> <UV>; log counter n=<n> version=<UV>). Inherited POSIXLY_CORRECT=1: the file leaves POSIX mode before the unconfirmed.txt read and the count, so a count of 1 gives 2 as without it",
+      "twins": ["sh","command"],
+      "before": {"sameAs":"count-1-gives-2"},
+      "event": {"run":"start","env":{"POSIXLY_CORRECT":"1"}},
+      "sameAs": "count-1-gives-2"
+    },
+    {
+      "id": "env-bash-posixly-correct-marker-not-created",
+      "why": "5.6 \"How the order stands in the files\" (in both bash files the line after the options line is unset POSIXLY_CORRECT; set +o posix: in POSIX mode a redirection error on a special builtin ends the shell, so rule 1's marker line : > on a drive where the marker cannot be made ended the file with no fall-through, no log line and no app, measured in WSL, bash 5.2; the owner, 2026-12-04, T7.0e STOP-R1, ruled at 11d7b214); 5.6 \"Rule 1, `start-hilbertraum.sh` and `Start HilbertRaum.command`\" (2>/dev/null : > \"$DIR/updates/applying/launch-$N\" stands in the if list; ruled at 0512787c); 5.6 \"The fall-through\" (reason=marker-not-created, the message, no pause, on to the counter); 5.6 \"The lines release 1's start files print\" (UPD-LAUNCH-FALLTHROUGH). Inherited POSIXLY_CORRECT=1 with the drive and the fault of r1-marker-not-created: the file has left POSIX mode before rule 1, so the failed marker falls through with table B.7's lines, its log line and the root's app, as without it",
+      "twins": ["sh","command"],
+      "before": {"sameAs":"r1-marker-not-created"},
+      "event": {"run":"start","env":{"POSIXLY_CORRECT":"1"},"faults":[{"op":"create","in":"updates/applying","note":"a create denial on the folder itself (chmod on macOS and Linux, inside the scratch root), as r1-marker-not-created's: no new file can be made in it. Never an entry planted at the name launch-1: that would change the drive before, and rule 1 would take the next marker"}]},
+      "sameAs": "r1-marker-not-created"
+    },
+    {
+      "id": "env-cmd-comspec-names-a-missing-file-resume",
+      "why": "5.6 \"Rule 1, `Start HilbertRaum.cmd`\" (the resume is started by start with cmd.exe named by its full path under %SystemRoot%, /d /c .\\apply.cmd resume, so %ComSpec% is never read; measured side effect: the resume gets the start file's starting environment, a ComSpec that names nothing included, which the apply's own cases hold); 5.5 \"cmd rules\" (never start a .cmd: it runs %ComSpec% /K, and with a missing ComSpec the script ends there). ComSpec is set and names a file that does not exist ({outside} is the folder the harness makes beside the drive): no line the record gives for the .cmd reads ComSpec, so the resume starts as with a sound one: the end of r1-first-resume, as env-cmd-comspec-missing-resume holds it for an unset ComSpec",
+      "twins": ["cmd"],
+      "before": {"sameAs":"r1-first-resume"},
+      "event": {"run":"start","env":{"ComSpec":"{outside}\\no-such-cmd.exe"}},
+      "sameAs": "r1-first-resume"
+    },
+    {
+      "id": "env-cmd-comspec-names-a-missing-file-count",
+      "why": "5.6 \"Count\" (n = launch-count.txt's count for UV + 1, rewritten as <n> <UV> by a redirection of the built-in echo, its failure read with ||; log counter n=<n> version=<UV>); 5.6 \"In flight, Windows\" (the probe is a redirection of the built-in (call ) onto %APP%); 5.6 \"Every path ends in one parsed block\" (step (5): start of the artifact %APP%, then exit /b 0); 5.5 \"cmd rules\" (never start a .cmd: it runs %ComSpec% /K). ComSpec is set and names a file that does not exist: the counter's lines are built-ins and redirections, and step (5) starts an exe, so nothing reads ComSpec and the count of 1 gives 2 as with a sound one: the end of count-1-gives-2",
+      "twins": ["cmd"],
+      "before": {"sameAs":"count-1-gives-2"},
+      "event": {"run":"start","env":{"ComSpec":"{outside}\\no-such-cmd.exe"}},
+      "sameAs": "count-1-gives-2"
+    },
+    {
+      "id": "env-bash-cdpath-relative-start",
+      "why": "5.6 \"The order\" (bash HILBERTRAUM_DRIVE_ROOT = the start file's folder as CDPATH='' command cd \"$(command dirname \"$0\")\" && command pwd prints it, with no trailing /: with an exported CDPATH holding a relative folder, cd printed the folder it found, the root held two lines, and the file ended in \"Could not find the HilbertRaum AppImage\" with nothing started; T7.4b Fable review m-2; the owner, 2026-12-04, ruled at 9925cc94); 5.6 the order (5). The start file started by a relative path, <root name>/<start file>, from the drive root's parent, with CDPATH=. exported: the end of plain-start-no-updates-folder, the two variables naming the root",
+      "twins": ["sh","command"],
+      "before": {"sameAs":"plain-start-no-updates-folder"},
+      "event": {"run":"start","bash":{"byRelativePath":true},"env":{"CDPATH":"."}},
+      "sameAs": "plain-start-no-updates-folder"
+    },
+    {
+      "id": "env-bash-cd-function-relative-start",
+      "why": "5.6 \"The order\" (the root line's command cd and command dirname, CDPATH=''; an exported cd function did the same as an exported CDPATH: the root held two lines and nothing started; T7.4b Fable review m-2; the owner, 2026-12-04, ruled at 9925cc94); 5.6 the order (5). The start file started by a relative path from the drive root's parent, inheriting an exported function cd that changes the folder and prints a line (BASH_FUNC_cd%%; needs bash-func-env, measured with the start file's own bash): the end of plain-start-no-updates-folder",
+      "twins": ["sh","command"],
+      "needs": ["bash-func-env"],
+      "before": {"sameAs":"plain-start-no-updates-folder"},
+      "event": {"run":"start","bash":{"byRelativePath":true},"env":{"BASH_FUNC_cd%%":"() { builtin cd \"$@\" && echo moved; }"}},
+      "sameAs": "plain-start-no-updates-folder"
+    },
+    {
+      "id": "env-bash-tz-far-from-utc-count",
+      "why": "5.6 \"The bash texts\" (the log function: one date -u write of the whole frame); 5.6 the start files' update.log events (bash's t=<UTC>, 5.3); 5.3 the line's time field (t=<YYYY-MM-DDTHH:MM:SSZ>, the app and bash: UTC); 5.6 \"Count\" (n = the count for UV + 1, rewritten as <n> <UV>; log counter n=<n> version=<UV>). An inherited TZ nine hours east of UTC (a POSIX TZ string, JST-9, which needs no zone database): the count of 1 gives 2 as without it, and the line's time is UTC (schema.md \"log\": the start's own UTC time): the end of count-1-gives-2",
+      "twins": ["sh","command"],
+      "before": {"sameAs":"count-1-gives-2"},
+      "event": {"run":"start","env":{"TZ":"JST-9"}},
+      "sameAs": "count-1-gives-2"
+    },
+    {
+      "id": "env-bash-keyword-plain-start",
+      "why": "5.6 \"How the order stands in the files\" (in both bash files the line right after set -euo pipefail is set +o noglob +o noclobber +o keyword; shopt -u failglob nullglob nocaseglob dotglob 2>/dev/null || true: an exported keyword (SHELLOPTS) cannot make bash take export HILBERTRAUM_DRIVE_ROOT=\"$DIR\" as a bare export, which started the app without its two variables on every path that logs nothing (on a Mac, the cache copy then cannot find its drive) and ended every path that logs at hr_log with no app; T7.4b Fable review 2, R2-m4; the owner, 2026-12-05, ruled at ea9281ce); 5.6 \"The order\" (the root and the two variables are set: bash HILBERTRAUM_DRIVE_ROOT = the start file's folder, HILBERTRAUM_MANIFESTS_DIR = that folder + /model-manifests); 5.6 the order (5) (start the root's app as today). SHELLOPTS=keyword in the environment the start file inherits, a plain start, a path that logs nothing: the app gets both variables as on a clean start, and nothing is printed: the end of plain-start-no-updates-folder",
+      "twins": ["sh","command"],
+      "before": {"sameAs":"plain-start-no-updates-folder"},
+      "event": {"run":"start","env":{"SHELLOPTS":"keyword"}},
+      "sameAs": "plain-start-no-updates-folder"
+    },
+    {
+      "id": "env-bash-keyword-first-count",
+      "why": "5.6 \"How the order stands in the files\" (in both bash files the line right after set -euo pipefail is set +o noglob +o noclobber +o keyword; shopt -u failglob nullglob nocaseglob dotglob 2>/dev/null || true: an exported keyword (SHELLOPTS) cannot make bash take export HILBERTRAUM_DRIVE_ROOT=\"$DIR\" as a bare export, which started the app without its two variables on every path that logs nothing and ended every path that logs at hr_log with no app; T7.4b Fable review 2, R2-m4; the owner, 2026-12-05, ruled at ea9281ce); 5.6 \"The bash texts\" (the log function); 5.6 \"Count\" (no launch-count.txt: n = 1, rewritten as <n> <UV>; log counter n=<n> version=<UV>). SHELLOPTS=keyword in the environment the start file inherits, a first count, a path that logs through hr_log: the line is logged, the count written and the app started with both variables as on a clean start: the end of uv-valid-first-count",
+      "twins": ["sh","command"],
+      "before": {"sameAs":"uv-valid-first-count"},
+      "event": {"run":"start","env":{"SHELLOPTS":"keyword"}},
+      "sameAs": "uv-valid-first-count"
+    },
+    {
+      "id": "env-cmd-delayed-expansion-bang-root",
+      "why": "5.6 \"The order\" (the .cmd's head is setlocal enableextensions disabledelayedexpansion, then set \"COPYCMD=\", W-7 (c)); 5.6 \"The fall-through\" (Known limit, W-7 (e), spike 10: under a drive path holding %<a defined variable>%, or ! with ^ on a host with DelayedExpansion=1, no line of any .cmd start file runs: a root holding ! without ^ is no such path); 5.6 the order (5) (start the root's app as today); 5.6 the start files' update.log events (none on a start that finds no updates/ folder). The drive of plain-start-no-updates-folder at a root named wow! (roots-env.json's root bang), its start file started by a cmd whose delayed expansion is on from its start (cmd /v:on, as a host with DelayedExpansion=1 starts every cmd): the end of plain-start-no-updates-folder, the app given the root with its !. T7.8a Fable review 1, m-1",
+      "twins": ["cmd"],
+      "before": {"base":"plain","root":"bang"},
+      "event": {"run":"start","cmd":{"delayedExpansion":true}},
+      "sameAs": "plain-start-no-updates-folder"
+    }
+  ]
+}

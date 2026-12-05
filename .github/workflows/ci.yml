@@ -103,8 +103,18 @@ jobs:
         # (`vitest.config.ts` `maxWorkers`, keyed on CI + win32 — nothing to pass here); the
         # Test step prints "[vitest.config] windows CI leg: forks capped at 2" as evidence.
         #
-        # WHY UBUNTU STAYS WHOLE — not just cost. One leg per node version still runs all 449
-        # files in a SINGLE vitest process, so cross-file interference (shared module state, a
+        # WHY THE NODE 24 WINDOWS LEGS RUN IN FOUR (app-update Δ-96, the owner's call of
+        # 2026-12-01). The update scripts' cmd row files (tests/integration/apply-script.cmd*,
+        # launcher-recovery.cmd*, apply-joint.cmd*) run real cmd.exe children and run on the
+        # Node 24 windows legs only (the owner's call: cmd.exe is the same under both Node lines;
+        # under Node 22 they skip with a counted reason). Measured on the box (T7.10b, T7.13):
+        # 284 journal-state rows about 25 min, the start files' 167 rows about 4 min, the 16 joint
+        # rows about 1 min, taken as twice that on CI's runner: about 60 min of test time, which over
+        # two shards of two forks each would add about 15 min to each shard's Test step, and over
+        # four about 7 to 8. The Node 22 legs carry none of it and stay at two.
+        #
+        # WHY UBUNTU STAYS WHOLE — not just cost. One leg per node version still runs every test
+        # file in a SINGLE vitest process, so cross-file interference (shared module state, a
         # leaked global, an ordering dependency) keeps a leg that can see it. A fully sharded
         # matrix would partition that surface away on every leg at once.
         #
@@ -123,8 +133,10 @@ jobs:
           - { label: 'ubuntu 24.x',           os: ubuntu-latest,  node: '24.x' }
           - { label: 'windows 22.x, 1 of 2',  os: windows-latest, node: '22.x', shard: '--shard=1/2' }
           - { label: 'windows 22.x, 2 of 2',  os: windows-latest, node: '22.x', shard: '--shard=2/2' }
-          - { label: 'windows 24.x, 1 of 2',  os: windows-latest, node: '24.x', shard: '--shard=1/2' }
-          - { label: 'windows 24.x, 2 of 2',  os: windows-latest, node: '24.x', shard: '--shard=2/2' }
+          - { label: 'windows 24.x, 1 of 4',  os: windows-latest, node: '24.x', shard: '--shard=1/4' }
+          - { label: 'windows 24.x, 2 of 4',  os: windows-latest, node: '24.x', shard: '--shard=2/4' }
+          - { label: 'windows 24.x, 3 of 4',  os: windows-latest, node: '24.x', shard: '--shard=3/4' }
+          - { label: 'windows 24.x, 4 of 4',  os: windows-latest, node: '24.x', shard: '--shard=4/4' }
           - { label: 'macos 24.x',            os: macos-15,       node: '24.x' }
 
     steps:
@@ -160,8 +172,9 @@ jobs:
       - name: Build
         run: npm run build
 
-      # `matrix.shard` is `--shard=i/2` on the windows legs and UNSET (empty) on the ubuntu
-      # ones, which run the whole suite. An empty expansion contributes NO argv element, so one
+      # `matrix.shard` is `--shard=i/2` (Node 22) or `--shard=i/4` (Node 24) on the windows legs
+      # and UNSET (empty) on the ubuntu and macos ones, which run the whole suite. An empty
+      # expansion contributes NO argv element, so one
       # step serves both shapes — verified, because an empty string WOULD have read as a path
       # filter and silently switched the collection guard off on the ubuntu legs.
       #
@@ -181,9 +194,10 @@ jobs:
         run: npm test -- ${{ matrix.shard }}
 
   # Single stable gate to mark as the branch-protection required status check. The matrix legs
-  # publish as "build-and-test (ubuntu 22.x)" / "(windows 24.x, 1 of 2)" / … — names that shift
+  # publish as "build-and-test (ubuntu 22.x)" / "(windows 24.x, 1 of 4)" / … — names that shift
   # whenever the OS labels, the Node list or the SHARD COUNT change (#458 step 2 renamed all six
-  # of them); "ci-success" does not, so it stays matched in branch protection. Never add a leg's
+  # of them, app-update Δ-96 the Node 24 windows ones); "ci-success" does not, so it stays
+  # matched in branch protection. Never add a leg's
   # own name as a required check.
   ci-success:
     name: ci-success
