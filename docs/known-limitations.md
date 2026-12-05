@@ -138,6 +138,14 @@ password recovery — are documented in
   system's containment of a compromised renderer process; context isolation, the CSP, the
   navigation guards and the deny-by-default permissions are unaffected. Windows and macOS are not
   affected. Build detail: [`packaging.md`](packaging.md) "Portable build".
+- **On Linux, a start without FUSE keeps the unpacked app in the temporary folder.** From the first
+  version after 0.1.66, an AppImage started with `APPIMAGE_EXTRACT_AND_RUN=1` unpacks itself into a
+  folder in `TMPDIR` named after the image and reuses that folder at its next start (measured with
+  `TMPDIR` set to a folder of the tester's own). Whether it refuses a folder of that name that another
+  user made first in a shared temporary folder is not measured yet (the next release run's AppImage is
+  the first to be checked), so on a computer other people use, point `TMPDIR` at a folder only you can
+  write into before such a start ([`troubleshooting.md`](troubleshooting.md) "Linux: the AppImage does
+  not start"; [`app-updates.md`](app-updates.md) §11.3).
 - **Display preferences reset once, on the update that moved the app to its own scheme (#560;
   owner decision 2026-10-03: accepted).** The app's pages moved from `file://` to
   `hilbertraum://app/` so that a script in a window can no longer read arbitrary local files
@@ -4999,3 +5007,60 @@ rules only matter from then on. The limits PR-7a's reviews accepted, beside thos
   starts the app it finds. Read from the command interpreter's documented behaviour by the review of
   the wave's measurements, not run; what the app's own hand-off does there is the phase's second
   half.
+- **On Windows, a read-only app file at the drive's top level switches the launch counter off.** The
+  Windows start file tells a running app by opening its file for writing, so an app file with the
+  read-only attribute, or one in a folder you may not write to, reads as running at every start: the
+  start file never counts a new version's starts, so it never goes back from one that does not open
+  (it logs `counter-skip reason=in-flight`). `prepare-drive` and the Kit builder refuse a read-only
+  app file; a folder whose access list forbids writing is not checked
+  ([`app-updates.md`](app-updates.md) §11.3).
+- **A batch file that `call`s the Windows start file ends there while an update is in progress.** To
+  hand an update on, the start file first leaves the batch context it runs in, which also ends a batch
+  file that started it with `call` (its next line does not run, and it exits 0, not with its own code)
+  and a console kept open with `cmd /k`; the update itself goes on. A wrapper that starts the start file
+  by its name as its last line is not affected ([`app-updates.md`](app-updates.md) §5.6 "Why the
+  prefix", §11.3).
+- **On Windows, a drive path the command interpreter expands stops the start file before its first
+  line.** Under a folder whose path holds a defined variable's name between `%` signs (a folder named
+  `%PATH%`, for example), or `!` and `^` on a computer where delayed expansion is on by default, or
+  under a top folder whose name ends in a space, no line of `Start HilbertRaum.cmd` runs. Start the
+  app itself (`HilbertRaum-<version>-portable.exe`) there; finishing an update in progress from the
+  app is the phase's second half ([`app-updates.md`](app-updates.md) §5.6, §11.3).
+- **Two starts in the same fraction of a second can count once too often on Windows.** When two
+  starts of the Windows start file both test the app file before the first one's app process exists
+  (at most 0.15 s as measured under Norton; other antivirus programs not measured), both count a start
+  of a new version: one extra count at most ([`app-updates.md`](app-updates.md) §5.6 "In flight,
+  Windows", §11.3).
+- **A start of the old version in the moment before an update moves it is not seen.** On Windows the
+  update script waits until the old app's file is free. A start of the old version whose process does
+  not exist yet when the script last finds the file free (the same fraction of a second), and has not
+  opened its file yet when the script moves it, is not seen by that move
+  ([`app-updates.md`](app-updates.md) §5.5 "Wait, Windows", §11.3).
+- **Four starts within milliseconds of each other during an update's swap can leave two app
+  versions at the top level.** With three tries already used while the update script is between
+  moving the old app out and the new one in, a fourth start falls through and brings the old app back,
+  so the update ends with two apps there and the start file then refuses to start, saying not to
+  delete anything after an update. A person's double-clicks are hundreds of milliseconds apart
+  ([`app-updates.md`](app-updates.md) §5.6 "Recorded limits of the start files' text").
+- **A second Kit on the same computer can make this drive's start file count wrongly.** The start
+  files see only their own drive's app. When another Kit's HilbertRaum is already running, a start of
+  this drive's app can be taken over by that running app (only one HilbertRaum runs at a time) and is
+  still counted here as a start of the new version that did not open; three such starts make the start
+  file go back to the previous version. Start files of later versions are to tell this case apart
+  ([`app-updates.md`](app-updates.md) §11.3).
+- **On macOS and Linux the start files have no test for an app that is still starting.** In the rare
+  state in which the first sold version's start files stand at the top level while
+  `updates/unconfirmed.txt` names the version there (after an update that could not replace them), a
+  start while the app is
+  still starting is counted as one that did not open; on macOS an update's own start of the new version
+  through the start file counts once too ([`app-updates.md`](app-updates.md) §5.6, §11.3).
+- **A Mac without `/bin/bash` cannot run `Start HilbertRaum.command`**, whose first line names it
+  ([`app-updates.md`](app-updates.md) §5.6 "Recorded limits of the start files' text").
+- **In rare cases a finished update can be recorded as incomplete.** If the update script's very last
+  step, the removal of its working folder `updates/applying/`, is cut short in a particular way (the
+  drive pulled at that moment, or two of its files held), the next start can run the update again,
+  find nothing left to install and add an `incomplete` line for the version that is in place and
+  starts, so the app's outcome notice (the phase's second half) would report it as incomplete. On NTFS
+  and exFAT the removal's own order does not leave that state; on ext4 it can, under an unplug.
+  Reasoned from the scripts by the phase's code review, not run
+  ([`app-updates.md`](app-updates.md) §11.3).

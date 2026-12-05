@@ -904,9 +904,11 @@ a path, a file name, a host or user name, free text or an error's text ([`app-up
   through `update.log.tmp` and a rename, and only while `updates/applying/` is absent.
 - **How the start files and the update scripts write it:** an empty line, then the line, by their own
   shell redirection (bash: one `date` write), with none of the app's checks; a write that fails is
-  ignored, and none creates `updates/`. `apply.sh` writes nothing at a link at the name; the bash start
-  files' appends follow one (`app-updates.md` §5.6 "Recorded limits of the start files' text"); the
-  `.cmd` forms do not test for one. Only an app trims the file. On Windows, when an app append and a
+  ignored, and none creates `updates/`. Both update scripts write nothing at a link at the name
+  (`apply.cmd` since PR-7a's exit fix round, which reads a cloud file there as a plain file, by the
+  record's links rule, §5.5 "Move order"); the bash start files' appends follow one (`app-updates.md`
+  §5.6 "Recorded limits of the start files' text"); `Start HilbertRaum.cmd`'s forms do not test for
+  one. Only an app trims the file. On Windows, when an app append and a
   script append overlap, one of the two fails whole (no mixed bytes, measured), so the file is no
   complete trace of an update (`app-updates.md` §5.3, "Two writers at once").
 - The #975 redaction does not apply to this file: it holds nothing to redact. Its limits (a link

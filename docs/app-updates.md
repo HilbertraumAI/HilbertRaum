@@ -152,7 +152,7 @@ The table lists the contract ids (F-n) that the code and the docs cite.
 | F-4 | The version rule | §2.5 | P4 | as built in P4 (`checkVersionRule`, `updates/version.ts`: T4.2 `10989dd1`, `3683ea2c`), golden `updates/vectors/` (§10.7); values set (T4.0, owner 2026-11-26); T4.2's Fable review, the adversarial review (T4.4d) and the second Fable review (T4.5) sound with limits, their points applied (the record's in T4.D) |
 | F-5 | The `updates/` layout and staging: one commit marker, at most one staged update, the start-up sweep, no import while an update is in progress | §4.2, §4.5, §4.6 | P6 | built in P6 (PR-6a, `feat/updates-import-core`: `updates/staging.ts`, `updates/last-result.ts` and the update service `updates/service.ts`, T6.2 `cfcc2b42` to `5e414418`, T6.2p's fix `0f909530`, the second reviews' fixes `0307d768`), golden `updates/import/f5-staged.json`, `cases.json` and `last-result.json` (§10.8); values approved, set by T6.0 (`f7dae3ba` to `d12e1c6f`); T6.2's two Fable lenses and the second reviews (T6.9 lens 2 and the security review) sound with limits, their points applied (the limits: §4.5, §11.3) |
 | F-6 | The hand-off from the app to the apply script after a clean lock: `handoff.txt`, the scripts' copies, the `finish-<n>` cap, the spawn and its acknowledgement, the removal of a finished or dead `updates/applying/` | §5.3, §5.4 | P7 | planned; values approved (the Linux spawn measured by spike 4a; the macOS spawn pending spike 3, §5.4) |
-| F-7 | The rules of release 1's start files: resume an interrupted apply (rule 1), the launch counter and its fallback, restore from `updates/previous/` (rule 2), refuse two apps (rule 3), every path ending in one parsed block, and the lines they print | §5.6 | P7 | as built in P7's first half (PR-7a, `feat/updates-apply-scripts`: `Start HilbertRaum.cmd` T7.4a `3a88094b`, `start-hilbertraum.sh` and `Start HilbertRaum.command` T7.4b `99f05403`), golden `updates/start-file-cases/` (T7.0b's rows, written from this record before any start file carried the rules, and T7.0e's rounds, from the record alone, which added the gaps the start files' reviews found, the last of them, `9d8a02a3`, after the files were committed; §5.6) and `launcher-frozen-text.test.ts`, which holds §5.6's fenced blocks byte for byte against the three files; values approved, set by T7.0 (`728c75cf`; `start-hilbertraum.sh`'s rule 1 measured by spike 4a). **Its reviews, at least two per file** (§10.2), each sound with limits, their points applied or recorded in §5.6 and §11.3: the `.cmd`: T7.4a's class-A review (Fable 5.2), then F-7's second brief (T7.8a review 1, Fable 5.2, over all three files); the two bash files: T7.4b's two class-A reviews (Fable 5.2), and the same second brief. **Its written conditions, by file** (T7.8a review 1 m-3; the owner, 2026-12-05: in the record only, so the `.cmd` stays as reviewed and only the `.command`'s comments name its own): the `.command`'s rule 1 is provisional until P11a's spike 3; `Start HilbertRaum.cmd`'s in-flight probe can reopen on P11a's Defender row, and its rule 1 is re-run by P11a's Japanese-locale VM leg (§5.6); and P8's T8.6 (#849, the prune of old unpacked versions) edits `Start HilbertRaum.command` after PR-7a's reviews, so P8 repeats F-7's second Fable review for that change (CF-64). The later writers' duties F-7 rests on are table B's `R1 (the duty)` cells (§5.1, §5.5) |
+| F-7 | The rules of release 1's start files: resume an interrupted apply (rule 1), the launch counter and its fallback, restore from `updates/previous/` (rule 2), refuse two apps (rule 3), every path ending in one parsed block, and the lines they print | §5.6 | P7 | as built in P7's first half (PR-7a, `feat/updates-apply-scripts`: `Start HilbertRaum.cmd` T7.4a `3a88094b`, `start-hilbertraum.sh` and `Start HilbertRaum.command` T7.4b `99f05403`), golden `updates/start-file-cases/` (T7.0b's rows, written from this record before any start file carried the rules; T7.0e's addendum, from the record alone; T7.0e's rounds 2 to 5, which added the gaps the start files' reviews found, by writers who had read the files and the reviews, their expected values still this record's, as the folder's `PROVENANCE.md` says; §5.6) and `launcher-frozen-text.test.ts`, which holds §5.6's fenced blocks byte for byte against the three files; values approved, set by T7.0 (`728c75cf`; `start-hilbertraum.sh`'s rule 1 measured by spike 4a). **Its reviews, at least two per file** (§10.2), each sound with limits, their points applied or recorded in §5.6 and §11.3: the `.cmd`: T7.4a's class-A review (Fable 5.2), then F-7's second brief (T7.8a review 1, Fable 5.2, over all three files); the two bash files: T7.4b's two class-A reviews (Fable 5.2), and the same second brief. **Its written conditions, by file** (T7.8a review 1 m-3; the owner, 2026-12-05: in the record only, so the `.cmd` stays as reviewed and only the `.command`'s comments name its own): the `.command`'s rule 1 is provisional until P11a's spike 3; `Start HilbertRaum.cmd`'s in-flight probe can reopen on P11a's Defender row, and its rule 1 is re-run by P11a's Japanese-locale VM leg (§5.6); and P8's T8.6 (#849, the prune of old unpacked versions) edits `Start HilbertRaum.command` after PR-7a's reviews, so P8 repeats F-7's second Fable review for that change (CF-64). The later writers' duties F-7 rests on are table B's `R1 (the duty)` cells (§5.1, §5.5) |
 | F-8 | Policy key names, and what an absent key, a junk value and a missing or damaged `policy.json` mean (the install half) | §8.1 | P3 | as built in P3 (T3.1 and its fix round), golden `f8-policy/`; first Fable review sound with limits, the second (T3.7) sound with limits, its points applied in its fix round |
 | F-9 | The vault-format guard: a descriptor, journal, frame or working copy from a newer version reads as "newer", never as damage, and nothing is written | §7.2 | P2 | as built on master, with P2's fix rounds (T2.9, T2.16, T2.7's security round) as built |
 | F-10 | The `schema_meta` table's shape, the `last_writer` stamp, and the keys the migration framework writes | §7.4 | P2, P10 | the table and the stamp as built in P2 (T2.2); the framework's keys planned (P10) |
@@ -1548,9 +1548,10 @@ already done (J4 or later) never moves anything back in (CE-D4).
 _Status: as built in P7's first half (PR-7a): `launchers/Start HilbertRaum.cmd` (T7.4a, `3a88094b`),
 `launchers/start-hilbertraum.sh` and `launchers/Start HilbertRaum.command` (T7.4b, `99f05403`), each
 written from this section and run against the goldens `tests/fixtures/updates/start-file-cases/`
-(T7.0b's rows, written from this record before any start file carried the rules; T7.0e's rounds, from
-the record alone, added the gaps the start files' reviews found, the last, `9d8a02a3`, after the files
-were committed) through the same harness; `launcher-frozen-text.test.ts` reads this section and holds every fenced block below,
+(T7.0b's rows, written from this record before any start file carried the rules; T7.0e's addendum,
+from the record alone; T7.0e's rounds 2 to 5, which added the gaps the start files' reviews found, by
+writers who had read the files and the reviews, their expected values still this record's, as the
+folder's `PROVENANCE.md` says) through the same harness; `launcher-frozen-text.test.ts` reads this section and holds every fenced block below,
 and the head, root and `chmod` lines it quotes, byte for byte against the three files. F-7's reviews
 and its written conditions: §1.6._
 
@@ -1660,7 +1661,7 @@ write bit makes the first `launch-count.txt` and `update.log` read-only, so the 
 nothing more is logged. Four starts inside the milliseconds of one swap
 (three markers present while an apply is between its out-move and its in-move) let a fourth fall through
 and rule 2 move the old app back, so the apply ends with two root artifacts (a `known-limitations.md`
-line, T7.Da). Two bash start files started in the same millisecond at a third count both append a
+line, written in PR-7a). Two bash start files started in the same millisecond at a third count both append a
 `fallback` line (33 of 40 script-made pairs; the drive ends right in 40 of 40), so R1 shows
 `UPD-FALLBACK-AGAIN` after one real fallback, a second way to the notice "after one real attempt" that
 §5.12 item 11 accepts; and one of the two can start the unconfirmed version the other is moving into
@@ -2517,9 +2518,9 @@ without stating them:
   drops every `HILBERTRAUM_*` name (§5.4). So a later `apply.sh` meets them in one start form and not in
   the other, and reads neither (the root comes from its own place, §5.5 "Arguments").
 - **`SIGHUP` inherited as ignored.** A resume a bash file starts inherits `SIGHUP` ignored (rule 1's
-  `trap '' HUP`; a shell cannot reset a signal that was ignored when it started), where the hand-off's
-  spawn does not; `apply.sh` ignores it itself anyway (`trap '' HUP`, §5.5's preamble row), so the start
-  forms do not differ in effect. `SIGQUIT` is no difference between them: bash ignores it itself in
+  `trap '' HUP`; a shell cannot reset a signal that was ignored when it started); what the hand-off's
+  spawn (PR-7b's) hands on is not measured, and `apply.sh` ignores `SIGHUP` itself anyway (`trap ''
+  HUP`, §5.5's preamble row), so whatever it is, the start forms do not differ in effect. `SIGQUIT` is no difference between them: bash ignores it itself in
   every start (T7.Da review m-1, bash 5.2 with `/bin/sh` dash: `SigIgn` `0x5` in a bash resume of
   either rule-1 form and `0x4` started plainly; under dash `0x1` and `0x0`; Bash 3.2 not run). _Was:_
   "Two signals ignored. A resume a bash file starts begins with `SIGHUP` and `SIGQUIT` ignored
@@ -6211,7 +6212,7 @@ covered later, by the walk (§10.4) and the owner's legs (§10.5).
 | 7 (T1.5) | One history fixture from tag v0.1.50 built with that tag's own toolchain: do the full-text-search shadow rows restore under `defensive: true`? | The binary holds: v0.1.50's own toolchain still installs (`npm ci` 25.5 s, 814 MB) and made the fixture (`user_version` 0, 38 tables, two FTS5 tables with 10 shadow tables); HEAD's `openDatabase` opens it with `defensive: true` and migrates it to `user_version` 1 in Node 24.13, Electron 37 and the packaged Electron 43: no release-1 defect. A `.dump` text **fails** under `defensive: true`, at `INSERT INTO sqlite_schema`, not at the shadow rows (through one `exec()` it leaves an empty file that HEAD opens as a fresh workspace with no error); "content tables + `'rebuild'`" gives an empty FTS index that passes `integrity-check`; the logical form (the FTS rows inserted through the virtual table with their rowids) holds under both settings. `node:sqlite`'s `defensive` default differs by runtime (absent on Node 22.21.1, off on 24.13.0, on on 24.22.1 and in Electron 43); a dump that renumbers implicit rowids silently breaks `covers_through_rowid` | no frozen value: the fixture recipe of T10.6a (logical SQL text, every implicit rowid kept, never a shadow table or `writable_schema`, loaded with an explicit `{ defensive: true }` in one `exec()`; accepted by the orchestrator, Δ-40), T10.7's normalisation list (row counts, the rowid links), and an explicit `{ defensive: true }` in `openDatabase` (P2, T2.2) so that tests run as the app does (§7.8) | not method-reviewed; the spike's own limits: one tag, a plaintext workspace only (no `.enc`), NTFS on Windows only; CI's current Node 22.x patch not measured; the logical form does not reproduce the physical FTS segment layout | chained fixtures, the other tags, regeneration that is byte-identical and the `.enc` form: P10 (T10.6b, T10.5); CI's Node 22.x legs and generation and loading on macOS and Linux: P10 (T10.7); the migration time on a large workspace: P10; a later step that touches FTS internals (`'optimize'`, `'merge'`, a tokenizer change) needs a fixture made from a binary: unowned |
 | 8 (T1.2) | What `app.getPath('userData')` and the single-instance lock derive from in a packaged build, what changes them, and whether `--user-data-dir` redirects them | Holds: the profile is `%APPDATA%\@hilbertraum\desktop`, named by the `name` of the asar's `package.json` (it has no `productName`); the exe's name, folder and drive letter, `version`, `appId` and electron-builder's `productName` do not move it; the lock (a message window titled with the path, `<userData>\lockfile`, a startup mutex) separates two builds; `--user-data-dir` redirects it; two starts of one build shared the stub's `%TEMP%` folder (#1043, found here) | W-15's pins (§8.7, P3); why the apply waits for the stub (§5.5; the times are spike 1's, S8-6) | the pins check names, not the runtime path, and nothing re-measures per Electron major (S8-1, S8-2); the shared-folder text describes build A, not release 1's build B (S8-3); Windows only | a packaged-build check of the runtime path: built in P3 (T3.4: `release.yml`'s `build-win` step, §8.7), re-run in P11c (T11.15); a cross-version lock row per Electron major: P11c (T11.5c); macOS, Linux and a clean Windows account: P11a (T11.8); a redirected or roaming `%APPDATA%`: a known limitation (P7, T7.D) |
 | 9 (T1.3) | Can the in-process strict ustar reader read a ~450 MB update file in one pass, hashing while it writes, in Electron's main process, and at what cost in time, memory, event-loop stalls and free space on NTFS, exFAT USB 3 and USB 2? | Holds (G-5 (c)): 450.6 MB staged in 1.6–2.6 s on NTFS and 15.1–15.9 s on USB 2; one reused 1 MiB buffer keeps the stalls ≤ 43 ms and memory at +6.4–9.8 MB (a read stream: 66–155 ms, +73–89 MB); exFAT allocates about 32 × the write size ahead of the data; a cut file is refused in 31–75 ms, before any write; no file left after 414 refusals; a rename to an `.exe` name costs 240–391 ms on a stick (S-P1-14) | table A's header and end rules (§4.3); the reads, staging under the final name in `.incoming-<v>/`, the free-space formula's last term and the progress rule (§4.5). Not the caps: 4 MiB, 64 signatures and 4,096 members follow F-1 and what a later file carries (S9-1, C-12; §4.3) | no cap was approached (S9-1); the run-ahead measured on one driver (S9-3); every file warm in the cache (S9-9); known hashes and stand-in archives (S9-8); one file size (S9-5) | a cold source and a cold re-hash: P11b (spike 6), P11a (O22); Defender (rename retries, the close scan) and the peak free bytes on macOS and Linux exFAT and the Kit SSD: P11a (T11.3a); a 2 GiB run and the `ENOSPC` and `EFBIG` rows: P6; FAT32: P11a's VHD leg; an unplug while staging: P11a, P11b (spike 5) |
-| 10 (T1.4) | Does a detached `cmd.exe` spawned by packaged Electron 43.8.10 outlive the app and its stub, with the exact argument list, environment and working folder, under 12 awkward drive roots and a `subst` letter on NTFS and exFAT; the start file's resume line; the apply lock; a working folder at the path-length limit; a parent inside a job? | Holds: 72 of 72 hand-offs; spawning the `.cmd` itself gives `EINVAL`; rule 1 resumes and counts under 11 of 12 roots (never under a root holding `%PATH%`, a limit of every `.cmd` start file); the handle lock excludes and releases; a working folder of 259 characters or more gives `ENOENT` 2 ms after `spawn()`; inside a kill-on-close job the apply dies with the job (S-P1-11) | the Windows spawn, its environment and the failed-spawn classes (§5.4); rule 1's text (§5.6, with spike 10b's prefix); the cmd lock and the cmd rules (§5.5) | the spike's working folder was the exe's folder, now the resolved drive root (S10-1, §5.4); batch-file locking (S10-2, closed by spike 10b); other system locales (S10-3); `LongPathsEnabled=1` only (S10-6); more root characters, other start forms, UNC roots (S10-7); known hashes (S10-5) | the Japanese-locale VM and a deep root with `LongPathsEnabled=0` (PC D): P11a (T11.3a); Windows 11 on ARM: P11a (T11.1); the extra root characters: P7 (T7.4a); UNC roots: a known limitation (P7, T7.D); the read-only marker failure: P11a (the read-only leg); an exFAT unplug: P11a, P11b (spike 5); the bash half: measured by spike 4a (row 4a); macOS: P11a (spike 3) |
+| 10 (T1.4) | Does a detached `cmd.exe` spawned by packaged Electron 43.8.10 outlive the app and its stub, with the exact argument list, environment and working folder, under 12 awkward drive roots and a `subst` letter on NTFS and exFAT; the start file's resume line; the apply lock; a working folder at the path-length limit; a parent inside a job? | Holds: 72 of 72 hand-offs; spawning the `.cmd` itself gives `EINVAL`; rule 1 resumes and counts under 11 of 12 roots (never under a root holding `%PATH%`, a limit of every `.cmd` start file); the handle lock excludes and releases; a working folder of 259 characters or more gives `ENOENT` 2 ms after `spawn()`; inside a kill-on-close job the apply dies with the job (S-P1-11) | the Windows spawn, its environment and the failed-spawn classes (§5.4); rule 1's text (§5.6, with spike 10b's prefix); the cmd lock and the cmd rules (§5.5) | the spike's working folder was the exe's folder, now the resolved drive root (S10-1, §5.4); batch-file locking (S10-2, closed by spike 10b); other system locales (S10-3); `LongPathsEnabled=1` only (S10-6); more root characters, other start forms, UNC roots (S10-7); known hashes (S10-5) | the Japanese-locale VM and a deep root with `LongPathsEnabled=0` (PC D): P11a (T11.3a); Windows 11 on ARM: P11a (T11.1); the extra root characters: P7 (T7.4a); UNC roots: a known limitation (P7, written in PR-7a for the start files and scripts; the app's hand-off, T7.D); the read-only marker failure: P11a (the read-only leg); an exFAT unplug: P11a, P11b (spike 5); the bash half: measured by spike 4a (row 4a); macOS: P11a (spike 3) |
 | 10b (T1.4b) | With `LockBatchFilesWhenInUse` = 1, and then at 0 again: does the apply still remove its own `applying\`, can a running start file be replaced, does rule 1's resume still resume and finish? | At 1 the planned self-delete fails (0 of 18: the new exe's stub inherits the running script's handle); removing first and starting last holds (34 of 34 at 1; the final text v7, 12 of 12 at 0); a resume could never replace its own start file at 1 (0 of 17) until rule 1's `(goto) 2>nul & ` prefix (4 of 4 at 1; at 0, 0 of 136 starts differ from spike 10); at 0 a start file replaced by rename reads on in the new file (12 of 12) | the apply's final line and the CE-1 order (§5.5); rule 1's prefix (§5.6); the start-file replacement's retry and deferral (§5.5); every path ending in one parsed block (§5.6); the cmd rules on locked scripts, `(goto)` and the Restart Manager, and the reason for the 10 s acknowledgement (§5.4, §5.5) | the final line measured at 1 by its parts only (pass 3); the value-1 spawn that ran no line is likely, not proven, the harness's query (P3-2); a lone `apply.cmd` held at the `rmdir` (P3-5, now §5.5 "Nothing to resume"); the prefix ends a calling batch file and a `cmd /k` console (P3-6, §11.3); one cmd build (P3-8) | the final line at 1, 40 value-1 spawns, the lone-`apply.cmd` resume: P7 (T7.2); the value and one self-delete run on each walk host and the Smart App Control PC: P11a (T11.8); `DelayedExpansion=1` with the lock on, start files on a network share: unowned |
 
 ### 10.7 P4 contract vectors (F-1–F-4)
@@ -6363,6 +6364,11 @@ support window, §9.6; counsel's CRA question stays open, O3).
   Linux at all, update or not; the apply itself still runs from it (`<sh> ./apply.sh`). The static
   runtime needs fuse3's `fusermount3` and `/dev/fuse` (without them only extract-and-run starts), and
   keeps its extract-and-run folder in `$TMPDIR`, one per version (spike 4a; docs in P7, CF-21).
+  Whether it refuses or reuses such a folder that another user made first in a shared `TMPDIR` is not
+  measured (PR-7a exit code review M-2): it is measured on the `linux-appimage` artifact of the next
+  release workflow run, beside T7.12's checks (§3.6); until then the docs advise a `TMPDIR` only the
+  user can write into on a shared computer (`troubleshooting.md`, `known-limitations.md`, written in
+  PR-7a).
 - Offline Kits get AI engine updates only from a file (G-31 (b)); every release offered to release-1
   Kits keeps working on release 1's engine where a system has not installed the new one (G-35 (a)).
 - An old but genuine update file can move a Kit up to an outdated version, never down (G-19 (b)).
@@ -6373,36 +6379,38 @@ support window, §9.6; counsel's CRA question stays open, O3).
   in-flight probe read "in flight" at every start, so R1's counter never counts and a broken new
   version never falls back; the start file logs `counter-skip reason=in-flight`, and the sell gate and
   `prepare-drive` refuse a root artifact without a write bit or with the read-only attribute (as built in
-  P3, T3.8; W-33, §9.5; T1.11 P3-3; `known-limitations.md`, T7.D); a root the user may not write to by
-  its access list is not checked.
+  P3, T3.8; W-33, §9.5; T1.11 P3-3; `known-limitations.md`, written in PR-7a; _Was:_ "T7.D"); a root
+  the user may not write to by its access list is not checked.
 - Rule 1's `(goto) 2>nul & ` prefix (§5.6) ends a batch file that `call`s the start file (its next line
   does not run, and it exits 0, not its own code) and a console kept open with `cmd /k`, while an
   update is in progress; the resume itself starts. No repo script or test `call`s the start file while
-  `updates\applying\` exists (T1.11 P3-6; `known-limitations.md`, T7.D).
+  `updates\applying\` exists (T1.11 P3-6; `repo-hygiene.test.ts`'s CF-17 row, T7.13;
+  `known-limitations.md`, written in PR-7a; _Was:_ "T7.D").
 - The kill-on-close job: an apply spawned by an app that runs inside a job which kills its processes
   when it closes dies with the job, since a detached spawn from Node never asks to break away. Kit
   starts run in no such job; `updates/applying/` stays, and rule 1 or "Continue the update" resumes it
   (§5.4; owner 2026-11-24, S-P1-11).
 - Two start files whose in-flight probes both run before the first one's stub process exists (≤ 0.15 s
   under Norton) both count: one extra count at most; no start-file lock is added (§5.6;
-  `known-limitations.md`, T7.D).
+  `known-limitations.md`, written in PR-7a; _Was:_ "T7.D").
 - A second Kit on the same computer is not an event release 1's start files see: its running app holds
   its own exe, never this drive's, so starts that the other Kit's app swallows (its single-instance lock
   takes them) are counted here, and three of them fall back (§5.6 "When it acts", "In flight, Windows";
   §10.3 lists the second Kit among the model's gaps; the plan's PA-234; later start files' host-lock test,
-  P14; T7.0e review m-5, the orchestrator 2026-12-04).
+  P14; T7.0e review m-5, the orchestrator 2026-12-04; Δ-93 row 4; `known-limitations.md`, written in
+  PR-7a).
 - A start of the old version whose stub process does not exist yet when the apply's probe reads "free"
   (the ≤ 0.15 s from the start request to the process, under Norton), and exists without a handle when
   the apply's first move runs, is not seen by that move (§5.5 "Wait, Windows"; `known-limitations.md`,
-  T7.D). The time before the process exists was measured under Norton only; P11a's Defender row
+  written in PR-7a; _Was:_ "T7.D"). The time before the process exists was measured under Norton only; P11a's Defender row
   measures it there (§5.6).
 - A start file started by hand in the very milliseconds in which the apply replaces it by rename could
   read mixed lines with batch-file locking off (`LockBatchFilesWhenInUse` = 0, as on the spike box); not
   measured (§5.5 "Start files").
 - Under a drive path holding `%<a defined variable>%` (or `!` with `^` on a computer with
   `DelayedExpansion=1`) no line of a `.cmd` start file runs; the bare exe finishes an update through
-  "Continue the update" (§5.6; `known-limitations.md`, T7.D). The same under a root folder whose name
-  ends in a space (§5.6 "Recorded limits of the start files' text").
+  "Continue the update" (§5.6; `known-limitations.md`, written in PR-7a; _Was:_ "T7.D"). The same under
+  a root folder whose name ends in a space (§5.6 "Recorded limits of the start files' text").
 - On a full drive release 1's `.cmd` does not see a write that fails after its file was opened: a first
   launch count leaves an empty count, so the counter never falls back on that drive, and a fallback with
   `last-result.txt` absent shows no `UPD-FALLBACK` notice (§5.6 "Write results in the start files").
@@ -6417,7 +6425,17 @@ support window, §9.6; counsel's CRA question stays open, O3).
 - On macOS and Linux release 1's counter has no in-flight probe, so a start in flight in the rare state
   where release 1's start files sit at the root while `unconfirmed.txt` names the root's version can be
   counted (§5.6, §5.11); on macOS the apply's own start through the `.command` counts once in that
-  state too (§5.6, spike 3 decides).
+  state too (§5.6, spike 3 decides). This is CE-D1's macOS and Linux half, kept as a residual (Δ-93
+  row 4; `known-limitations.md`, written in PR-7a).
+- A forward apply's final removal cut short after T-done (an unplug, or holds on both `handoff.txt`
+  and a script) can leave `updates/applying/` holding `handoff.txt` and a script but neither `done` nor
+  `journal.txt`. A resume (rule 1, or "Continue the update", §5.4's removal rule keeping a folder that
+  holds a script) then runs a J1 forward apply whose root is already at `to` and whose staging is gone:
+  T-refused, so `incomplete <to> <token>` follows `applied <to> <token>` and the last valid line names
+  the installed version as failed. Improbable: on NTFS (removal in name order: `apply.cmd` before
+  `done`) and exFAT (creation order: `handoff.txt` first) the removal's own order does not reach that
+  state; ext4's hash order under an unplug can (PR-7a exit code review L-4, reasoned, not run; the
+  neighbour of T1.11 P3-5, §5.5 "Nothing to resume"; `known-limitations.md`, written in PR-7a).
 - On a drive that cannot be written, an outcome notice shows at every start, since release 1 cannot
   record that it was shown (§5.3, W-51); so does the sweep's `UPD-FILE-DAMAGED-ON-DRIVE`, since the
   damaged staged update it cannot remove is found again at every start (§3.5 "The sweep's notice,

@@ -84,6 +84,14 @@ APPIMAGE_EXTRACT_AND_RUN=1 ./start-hilbertraum.sh            # prepared drive
 APPIMAGE_EXTRACT_AND_RUN=1 ./HilbertRaum-<version>.AppImage   # downloaded AppImage
 ```
 
+If other people use this computer, give the start a temporary folder only you can write into, for
+example one under your home folder, since the AppImage keeps its unpacked folder there and reuses it:
+
+```bash
+mkdir -p "$HOME/.cache/hilbertraum-tmp" && chmod 700 "$HOME/.cache/hilbertraum-tmp"
+TMPDIR="$HOME/.cache/hilbertraum-tmp" APPIMAGE_EXTRACT_AND_RUN=1 ./start-hilbertraum.sh
+```
+
 **Exit code 126 ("Permission denied") on a drive mounted `noexec`.** No AppImage can start from a
 drive that the system mounted with the `noexec` option, with FUSE or without it. Mount the drive
 again without `noexec` (`mount` lists each mount's options).
@@ -1198,9 +1206,11 @@ the previous version kept in `updates/previous/`; and when the top level holds n
 
 After an update installed from inside the app (no version offers one yet), the launcher at the drive's
 top level can print one of three messages before it starts the app. Each ends with "Your workspace is
-unchanged. See READ ME FIRST.txt on the drive." The drive's support log says which case it was: run the
-launcher with `--check` (`/check` on Windows, see "Two app versions on the drive" above) and copy what
-it prints for a support request; the code after each heading below is the one the log names.
+unchanged. See READ ME FIRST.txt on the drive." The drive's support log usually says which case it was
+(on a write-protected drive the launcher cannot add its line): run the launcher with `--check`
+(`/check` on Windows, see "Two app versions on the drive" above) and copy what it prints for a support
+request; the code after each heading below is the one the log names. The launcher counts a new
+version's starts on the drive, whichever computer they were made on, until the version first opens.
 
 **"The update in progress could not continue from here."** (`UPD-LAUNCH-FALLTHROUGH`) An update was cut
 short, for example by switching the computer off or pulling the drive while it ran. The launcher
@@ -1213,20 +1223,20 @@ finishes; if the drive is write-protected, make it writable and start again; oth
 as it is and ask for support with the log.
 
 **"HilbertRaum did not open properly after three tries, and no earlier version on this drive can be
-started instead."** (`UPD-LAUNCH-NOTHING-TO-RESTORE`) A newly installed version was started three times
-and its window never opened. The launcher would then go back to the version before it, but the drive
-holds none it can use. It starts the new version again (on Windows after you press a key), and shows
+started instead."** (`UPD-LAUNCH-NOTHING-TO-RESTORE`) A newly installed version was started from the
+drive twice without opening, and this is the third such start or a later one. The launcher would then go back to the
+version before it, but the drive holds none it can use. It starts the new version again (on Windows after you press a key), and shows
 the message at each start until that version opens. What to do: look for what stops it on this
 computer: a security warning or block ("Windows protected your PC" / "macOS cannot open the app"
 above), an antivirus that quarantined it, or on Linux the cases under "Linux: the AppImage does not
 start".
 
 **"This version of HilbertRaum did not open properly after three tries, but it has opened before. Use
-the computer where it opened."** (`UPD-LAUNCH-CANT-START`) The newly installed version did not open on
-this computer in three starts, but it has opened on another computer since the update. So the launcher
-does not go back to the earlier version; it starts the new one again (on Windows after you press a
-key). What to do: use the drive on the computer where it opened;
-on this computer, look for what stops it, as for the message above.
+the computer where it opened."** (`UPD-LAUNCH-CANT-START`) The newly installed version did not open in
+three starts from the drive, but it has opened since the update, usually on another computer (the
+launcher cannot tell which). So it does not go back to the earlier version; it starts the new one
+again (on Windows after you press a key). What to do: use the drive on a computer where it opened; on
+this computer, look for what stops it, as for the message above.
 
 ---
 
