@@ -2229,6 +2229,294 @@
       "before": {"base":"j3","set":{"updates/applying/launch-1":{"empty":true},"updates/applied":{"dir":true}},"cloud":{"":"folder","updates":"folder","updates/applying":"folder","updates/previous":"folder","updates/applied":"folder","updates/staging":"folder","HilbertRaum-1.0.0.AppImage":"file"},"home":{"at":"Library/CloudStorage/OneDrive-Personal/HilbertRaum"}},
       "event": {"start":"rule1"},
       "sameAs": "j3-resume"
+    },
+    {
+      "id": "j2-no-start-files-resume",
+      "why": "5.5 B.5 \"J2 journal open\" (forward, a drive with none of the three start files at the root: install the listed ones, 5.5 \"Start files\" sub-steps (3) and (4), then step-launchers; a kill inside that install leaves some start files at the root, so the resume's condition is false and it goes on to J3: a resume tests that condition again; forward: write unconfirmed.txt), \"J3 swapping\" (a forward resume writes unconfirmed.txt again when it is missing); 5.5 \"Start files\" (When: a drive with none of the three start files at the root gets them in J2, before any artifact moves, by sub-steps (3) and (4), then step-launchers in J2; a listed name the root lacks is installed; replaced counts every name whose member now stands at the root, an installed one included); below B.5 (a resume runs J1's wait first, its waited line before every other line but started; with journal.txt present it runs the move order; a step-launchers written in J2 skips only the start-file steps: no second launchers line, nothing saved to previous/); 5.5 the journal event (written when journal.txt is renamed into place: not on a resume). PR-7a exit review M-1: a forward apply killed in J2 after journal.txt was renamed into place and before the start files were installed, on a drive with no start file and no READ ME FIRST.txt at the root, resumed with the argument resume (rule 1's form; the apply does the same whoever passes it): the four start files stand at the root before the first move",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j2","set":{"Start HilbertRaum.cmd":null,"Start HilbertRaum.command":null,"start-hilbertraum.sh":null,"READ ME FIRST.txt":null,"updates/applying/launch-1":{"empty":true}}},
+      "event": {"start":"rule1"},
+      "expect": {
+        "state": "T-done",
+        "log": [
+          "apply-1.1.0 {os} started by=start-file",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} launchers replaced=4 deferred=0 unsaved=0",
+          "apply-1.1.0 {os} moved os=win32 dir=out version=1.0.0",
+          "apply-1.1.0 {os} moved os=win32 dir=in version=1.1.0",
+          "apply-1.1.0 {os} moved os=darwin dir=out version=1.0.0",
+          "apply-1.1.0 {os} moved os=darwin dir=in version=1.1.0",
+          "apply-1.1.0 {os} moved os=linux dir=out version=1.0.0",
+          "apply-1.1.0 {os} moved os=linux dir=in version=1.1.0",
+          "apply-1.1.0 {os} result code=applied",
+          "apply-1.1.0 {os} start os={os} version=1.1.0"
+        ],
+        "lastResult": ["applied 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.1.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.1.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "HilbertRaum-1.0.0-portable.exe": {"absent":true},
+            "HilbertRaum-1.0.0-mac-arm64.app.zip": {"absent":true},
+            "HilbertRaum-1.0.0.AppImage": {"absent":true},
+            "HilbertRaum-1.1.0-portable.exe": {"is":"app-win32-1.1.0"},
+            "HilbertRaum-1.1.0-mac-arm64.app.zip": {"is":"app-darwin-1.1.0"},
+            "HilbertRaum-1.1.0.AppImage": {"is":"app-linux-1.1.0","x":true},
+            "updates/previous/HilbertRaum-1.0.0-portable.exe": {"is":"app-win32-1.0.0"},
+            "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": {"is":"app-darwin-1.0.0"},
+            "updates/previous/HilbertRaum-1.0.0.AppImage": {"is":"app-linux-1.0.0"},
+            "Start HilbertRaum.cmd": {"is":"new-start-cmd"},
+            "Start HilbertRaum.command": {"is":"new-start-command","x":true},
+            "start-hilbertraum.sh": {"is":"new-start-sh","x":true},
+            "READ ME FIRST.txt": {"is":"new-readme"},
+            "updates/applied/1.1.0.json": {"lines":["{\"format\":1,\"version\":\"1.1.0\",\"from\":{\"win32\":\"1.0.0\",\"darwin\":\"1.0.0\",\"linux\":\"1.0.0\"}}"],"eol":"own"},
+            "updates/applied/1.1.0.dsse.json": {"is":"envelope-1.1.0"},
+            "updates/unconfirmed.txt": {"lines":["1.1.0 <token>"],"eol":"own"},
+            "updates/staging/1.1.0": {"absent":true},
+            "updates/staging": {"dir":true},
+            "updates/applying": {"absent":true},
+            "updates/unconfirmed.tmp": {"absent":true}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.1.0-portable.exe",
+              "HilbertRaum-1.1.0-mac-arm64.app.zip",
+              "HilbertRaum-1.1.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ],
+            "updates/previous": ["HilbertRaum-1.0.0-portable.exe","HilbertRaum-1.0.0-mac-arm64.app.zip","HilbertRaum-1.0.0.AppImage"],
+            "updates/applied": ["1.1.0.dsse.json","1.1.0.json"],
+            "updates": ["applied","last-result.txt","previous","staging","unconfirmed.txt","update.log"]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "j2-no-start-files-readme-kept-resume",
+      "why": "5.5 B.5 \"J2 journal open\" (forward, a drive with none of the three start files at the root: install the listed ones, then step-launchers; the resume's condition tested again on a resume); 5.5 \"Start files\" (When: in J2, before any artifact moves; a READ ME FIRST.txt already at the root is not overwritten in J2, a later forward apply's J4 replaces it; replaced counts every name whose member now stands at the root; a READ ME FIRST.txt that J2 keeps counts in no field, so a drive with no start file logs replaced=3 deferred=0; T7.0b O-2); below B.5 (a step-launchers written in J2 skips only the start-file steps: J4 does not replace the kept READ ME FIRST.txt and saves nothing to previous/). PR-7a exit review M-1: the drive of j2-no-start-files-resume with the old READ ME FIRST.txt still at the root, resumed with the argument resume: three start files stand at the root before the first move and the old READ ME FIRST.txt stays",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j2","set":{"Start HilbertRaum.cmd":null,"Start HilbertRaum.command":null,"start-hilbertraum.sh":null,"READ ME FIRST.txt":{"stand":"old-readme"},"updates/applying/launch-1":{"empty":true}}},
+      "event": {"start":"rule1"},
+      "expect": {
+        "state": "T-done",
+        "log": [
+          "apply-1.1.0 {os} started by=start-file",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} launchers replaced=3 deferred=0 unsaved=0",
+          "apply-1.1.0 {os} moved os=win32 dir=out version=1.0.0",
+          "apply-1.1.0 {os} moved os=win32 dir=in version=1.1.0",
+          "apply-1.1.0 {os} moved os=darwin dir=out version=1.0.0",
+          "apply-1.1.0 {os} moved os=darwin dir=in version=1.1.0",
+          "apply-1.1.0 {os} moved os=linux dir=out version=1.0.0",
+          "apply-1.1.0 {os} moved os=linux dir=in version=1.1.0",
+          "apply-1.1.0 {os} result code=applied",
+          "apply-1.1.0 {os} start os={os} version=1.1.0"
+        ],
+        "lastResult": ["applied 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.1.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.1.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "HilbertRaum-1.0.0-portable.exe": {"absent":true},
+            "HilbertRaum-1.0.0-mac-arm64.app.zip": {"absent":true},
+            "HilbertRaum-1.0.0.AppImage": {"absent":true},
+            "HilbertRaum-1.1.0-portable.exe": {"is":"app-win32-1.1.0"},
+            "HilbertRaum-1.1.0-mac-arm64.app.zip": {"is":"app-darwin-1.1.0"},
+            "HilbertRaum-1.1.0.AppImage": {"is":"app-linux-1.1.0","x":true},
+            "updates/previous/HilbertRaum-1.0.0-portable.exe": {"is":"app-win32-1.0.0"},
+            "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": {"is":"app-darwin-1.0.0"},
+            "updates/previous/HilbertRaum-1.0.0.AppImage": {"is":"app-linux-1.0.0"},
+            "Start HilbertRaum.cmd": {"is":"new-start-cmd"},
+            "Start HilbertRaum.command": {"is":"new-start-command","x":true},
+            "start-hilbertraum.sh": {"is":"new-start-sh","x":true},
+            "READ ME FIRST.txt": {"is":"old-readme"},
+            "updates/applied/1.1.0.json": {"lines":["{\"format\":1,\"version\":\"1.1.0\",\"from\":{\"win32\":\"1.0.0\",\"darwin\":\"1.0.0\",\"linux\":\"1.0.0\"}}"],"eol":"own"},
+            "updates/applied/1.1.0.dsse.json": {"is":"envelope-1.1.0"},
+            "updates/unconfirmed.txt": {"lines":["1.1.0 <token>"],"eol":"own"},
+            "updates/staging/1.1.0": {"absent":true},
+            "updates/staging": {"dir":true},
+            "updates/applying": {"absent":true},
+            "updates/unconfirmed.tmp": {"absent":true}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.1.0-portable.exe",
+              "HilbertRaum-1.1.0-mac-arm64.app.zip",
+              "HilbertRaum-1.1.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ],
+            "updates/previous": ["HilbertRaum-1.0.0-portable.exe","HilbertRaum-1.0.0-mac-arm64.app.zip","HilbertRaum-1.0.0.AppImage"],
+            "updates/applied": ["1.1.0.dsse.json","1.1.0.json"],
+            "updates": ["applied","last-result.txt","previous","staging","unconfirmed.txt","update.log"]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "j2-no-start-files-continue",
+      "why": "5.5 B.5 \"J2 journal open\" (forward, a drive with none of the three start files at the root: install the listed ones, then step-launchers; the resume's condition tested again on a resume); 5.5 \"Start files\" (When: in J2, before any artifact moves; replaced counts an installed one); 5.4 \"Continue the update\" (R1 offers it while updates/applying/ exists; started deleted before the spawn; the finish-<n> cap) and \"Markers on the lock\" (started with <pid>: an app's hand-off, Restart and update or Continue the update); 5.3 \"`handoff.txt`\" (the apply never takes its direction or its versions from handoff.txt once journal.txt exists); 5.5 the journal event (not on a resume). PR-7a exit review M-1: the drive of j2-no-start-files-resume (no start file and no READ ME FIRST.txt at the root, killed in J2 before the install) resumed by R1's Continue the update, the hand-off's form (the apply started with <pid>): the resume a drive with no start file gets, since rule 1 lives in a start file",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j2","set":{"Start HilbertRaum.cmd":null,"Start HilbertRaum.command":null,"start-hilbertraum.sh":null,"READ ME FIRST.txt":null,"updates/applying/started":null,"updates/applying/finish-1":{"empty":true}}},
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-done",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} launchers replaced=4 deferred=0 unsaved=0",
+          "apply-1.1.0 {os} moved os=win32 dir=out version=1.0.0",
+          "apply-1.1.0 {os} moved os=win32 dir=in version=1.1.0",
+          "apply-1.1.0 {os} moved os=darwin dir=out version=1.0.0",
+          "apply-1.1.0 {os} moved os=darwin dir=in version=1.1.0",
+          "apply-1.1.0 {os} moved os=linux dir=out version=1.0.0",
+          "apply-1.1.0 {os} moved os=linux dir=in version=1.1.0",
+          "apply-1.1.0 {os} result code=applied",
+          "apply-1.1.0 {os} start os={os} version=1.1.0"
+        ],
+        "lastResult": ["applied 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.1.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.1.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "HilbertRaum-1.0.0-portable.exe": {"absent":true},
+            "HilbertRaum-1.0.0-mac-arm64.app.zip": {"absent":true},
+            "HilbertRaum-1.0.0.AppImage": {"absent":true},
+            "HilbertRaum-1.1.0-portable.exe": {"is":"app-win32-1.1.0"},
+            "HilbertRaum-1.1.0-mac-arm64.app.zip": {"is":"app-darwin-1.1.0"},
+            "HilbertRaum-1.1.0.AppImage": {"is":"app-linux-1.1.0","x":true},
+            "updates/previous/HilbertRaum-1.0.0-portable.exe": {"is":"app-win32-1.0.0"},
+            "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": {"is":"app-darwin-1.0.0"},
+            "updates/previous/HilbertRaum-1.0.0.AppImage": {"is":"app-linux-1.0.0"},
+            "Start HilbertRaum.cmd": {"is":"new-start-cmd"},
+            "Start HilbertRaum.command": {"is":"new-start-command","x":true},
+            "start-hilbertraum.sh": {"is":"new-start-sh","x":true},
+            "READ ME FIRST.txt": {"is":"new-readme"},
+            "updates/applied/1.1.0.json": {"lines":["{\"format\":1,\"version\":\"1.1.0\",\"from\":{\"win32\":\"1.0.0\",\"darwin\":\"1.0.0\",\"linux\":\"1.0.0\"}}"],"eol":"own"},
+            "updates/applied/1.1.0.dsse.json": {"is":"envelope-1.1.0"},
+            "updates/unconfirmed.txt": {"lines":["1.1.0 <token>"],"eol":"own"},
+            "updates/staging/1.1.0": {"absent":true},
+            "updates/staging": {"dir":true},
+            "updates/applying": {"absent":true},
+            "updates/unconfirmed.tmp": {"absent":true}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.1.0-portable.exe",
+              "HilbertRaum-1.1.0-mac-arm64.app.zip",
+              "HilbertRaum-1.1.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ],
+            "updates/previous": ["HilbertRaum-1.0.0-portable.exe","HilbertRaum-1.0.0-mac-arm64.app.zip","HilbertRaum-1.0.0.AppImage"],
+            "updates/applied": ["1.1.0.dsse.json","1.1.0.json"],
+            "updates": ["applied","last-result.txt","previous","staging","unconfirmed.txt","update.log"]
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "j2-no-start-files-readme-kept-continue",
+      "why": "5.5 B.5 \"J2 journal open\" (forward, a drive with none of the three start files at the root: install the listed ones, then step-launchers; the resume's condition tested again on a resume); 5.5 \"Start files\" (When: in J2, before any artifact moves; a READ ME FIRST.txt already at the root is not overwritten in J2; a READ ME FIRST.txt that J2 keeps counts in no field, so a drive with no start file logs replaced=3 deferred=0; T7.0b O-2); 5.4 \"Continue the update\" (started deleted before the spawn; the finish-<n> cap); 5.5 \"Markers on the lock\" (started with <pid>). PR-7a exit review M-1: the drive of j2-no-start-files-readme-kept-resume resumed by R1's Continue the update (the apply started with <pid>): three start files stand at the root before the first move and the old READ ME FIRST.txt stays",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j2","set":{"Start HilbertRaum.cmd":null,"Start HilbertRaum.command":null,"start-hilbertraum.sh":null,"READ ME FIRST.txt":{"stand":"old-readme"},"updates/applying/started":null,"updates/applying/finish-1":{"empty":true}}},
+      "event": {"start":"handoff"},
+      "expect": {
+        "state": "T-done",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} waited {wait0}",
+          "apply-1.1.0 {os} launchers replaced=3 deferred=0 unsaved=0",
+          "apply-1.1.0 {os} moved os=win32 dir=out version=1.0.0",
+          "apply-1.1.0 {os} moved os=win32 dir=in version=1.1.0",
+          "apply-1.1.0 {os} moved os=darwin dir=out version=1.0.0",
+          "apply-1.1.0 {os} moved os=darwin dir=in version=1.1.0",
+          "apply-1.1.0 {os} moved os=linux dir=out version=1.0.0",
+          "apply-1.1.0 {os} moved os=linux dir=in version=1.1.0",
+          "apply-1.1.0 {os} result code=applied",
+          "apply-1.1.0 {os} start os={os} version=1.1.0"
+        ],
+        "lastResult": ["applied 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "cmd": {"artifact":"HilbertRaum-1.1.0-portable.exe","env":"root"},
+            "sh": {"artifact":"HilbertRaum-1.1.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "HilbertRaum-1.0.0-portable.exe": {"absent":true},
+            "HilbertRaum-1.0.0-mac-arm64.app.zip": {"absent":true},
+            "HilbertRaum-1.0.0.AppImage": {"absent":true},
+            "HilbertRaum-1.1.0-portable.exe": {"is":"app-win32-1.1.0"},
+            "HilbertRaum-1.1.0-mac-arm64.app.zip": {"is":"app-darwin-1.1.0"},
+            "HilbertRaum-1.1.0.AppImage": {"is":"app-linux-1.1.0","x":true},
+            "updates/previous/HilbertRaum-1.0.0-portable.exe": {"is":"app-win32-1.0.0"},
+            "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": {"is":"app-darwin-1.0.0"},
+            "updates/previous/HilbertRaum-1.0.0.AppImage": {"is":"app-linux-1.0.0"},
+            "Start HilbertRaum.cmd": {"is":"new-start-cmd"},
+            "Start HilbertRaum.command": {"is":"new-start-command","x":true},
+            "start-hilbertraum.sh": {"is":"new-start-sh","x":true},
+            "READ ME FIRST.txt": {"is":"old-readme"},
+            "updates/applied/1.1.0.json": {"lines":["{\"format\":1,\"version\":\"1.1.0\",\"from\":{\"win32\":\"1.0.0\",\"darwin\":\"1.0.0\",\"linux\":\"1.0.0\"}}"],"eol":"own"},
+            "updates/applied/1.1.0.dsse.json": {"is":"envelope-1.1.0"},
+            "updates/unconfirmed.txt": {"lines":["1.1.0 <token>"],"eol":"own"},
+            "updates/staging/1.1.0": {"absent":true},
+            "updates/staging": {"dir":true},
+            "updates/applying": {"absent":true},
+            "updates/unconfirmed.tmp": {"absent":true}
+          },
+          "only": {
+            "": [
+              "HilbertRaum-1.1.0-portable.exe",
+              "HilbertRaum-1.1.0-mac-arm64.app.zip",
+              "HilbertRaum-1.1.0.AppImage",
+              "READ ME FIRST.txt",
+              "Start HilbertRaum.cmd",
+              "Start HilbertRaum.command",
+              "start-hilbertraum.sh",
+              "config",
+              "updates"
+            ],
+            "updates/previous": ["HilbertRaum-1.0.0-portable.exe","HilbertRaum-1.0.0-mac-arm64.app.zip","HilbertRaum-1.0.0.AppImage"],
+            "updates/applied": ["1.1.0.dsse.json","1.1.0.json"],
+            "updates": ["applied","last-result.txt","previous","staging","unconfirmed.txt","update.log"]
+          },
+          "rest": "unchanged"
+        }
+      }
     }
   ]
 }

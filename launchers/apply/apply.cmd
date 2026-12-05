@@ -86,8 +86,9 @@ for %%d in ("%~dp0..") do for /f "tokens=1,2 delims=l" %%y in ("#%%~ad#") do if 
 if defined HRA_GL call :gate
 if defined HRA_GL exit /b 0
 
-rem 5.5 "First action": the start acknowledgement, before the lock.
-2>nul (>"%HRA_A%started" type nul)
+rem 5.5 "First action": the start acknowledgement, before the lock (never written
+rem through a link: :touch).
+call :touch started
 
 rem The lengths of the name constants (the version part of a name lies between them).
 set "HRA_S=%HRA_APP_PRE%"
@@ -235,6 +236,10 @@ set "HRA_UN="
 if "%HRA_MODE%"=="forward" call :unconfread
 if "%HRA_MODE%"=="forward" if not defined HRA_UV call :unconf
 if defined HRA_ERR goto :m_ioerror
+rem J2's start files on a resume (B.5 "J2 journal open": the resume's condition, as on
+rem the way from J1): forward, no step-launchers yet, none of the three start files at
+rem the root. A kill inside that install leaves some there, so the resume goes on to J3.
+if "%HRA_MODE%"=="forward" if not exist "%HRA_A%step-launchers" if not exist "%HRA_R%%HRA_ROOT_win32%" if not exist "%HRA_R%%HRA_ROOT_darwin%" if not exist "%HRA_R%%HRA_ROOT_linux%" call :startfiles j2
 
 rem J3 swapping: the move order for every system the journal names, each move done
 rem or skipped by version; only then do the step files say which state follows.
@@ -245,7 +250,7 @@ if exist "%HRA_A%step-result" goto :m_j6
 if exist "%HRA_A%step-launchers" goto :m_j5
 if "%HRA_MODE%"=="forward" goto :m_j4
 rem J4, back and fallback: the start files stay as they are.
-2>nul (>"%HRA_A%step-launchers" type nul)
+call :touch step-launchers
 call :log launchers replaced=0 deferred=0 unsaved=0
 goto :m_j5
 rem J4 and J4 saved, forward: the start files.
@@ -263,11 +268,11 @@ if "%HRA_MODE%"=="forward" call :log result code=applied
 if "%HRA_MODE%"=="back" call :log result code=went-back
 if "%HRA_MODE%"=="fallback" call :log result code=fallback
 if not "%HRA_MODE%"=="forward" call :backclean
-2>nul (>"%HRA_A%step-result" type nul)
+call :touch step-result
 
 rem J6 recorded: done, then (forward) the staging folder of the version, then the start.
 :m_j6
-2>nul (>"%HRA_A%done" type nul)
+call :touch done
 if "%HRA_MODE%"=="forward" if defined HRA_TO (set "HRA_RP=%HRA_U%staging\%HRA_TO%" & call :rmfolder)
 goto :m_start
 
@@ -333,7 +338,7 @@ goto :m_term
 
 rem Every terminal state creates done before its start and removal (CE-1).
 :m_term
-2>nul (>"%HRA_A%done" type nul)
+call :touch done
 :m_start
 call :pickart
 call :log start os=win32 version=%HRA_ARTV%
@@ -978,6 +983,39 @@ set "HRA_CL=1"
 if "%HRA_CK%"=="cloud" set "HRA_CL="
 exit /b 0
 
+rem An empty marker of updates\applying (started, done, the step files), never written
+rem through a link (5.5 "Move order": links and junctions; apply.sh's hr_touch): where
+rem nothing or a plain file stands it is written as it is; an entry holding l there (a
+rem link to a file or a folder, a junction) is first cleared by its name (:clear, which
+rem never deletes a real folder), and the marker is written only once nothing stands
+rem at the name. A real folder at the name stays, and no marker is written.
+:touch
+set "HRA_DP=%HRA_A%%~1"
+set "HRA_DOK=1"
+for %%p in ("%HRA_DP%") do for /f "tokens=1,2 delims=l" %%y in ("#%%~ap#") do if not "%%z"=="" set "HRA_DOK="
+if not defined HRA_DOK call :clear
+if defined HRA_DOK 2>nul (>"%HRA_DP%" type nul)
+exit /b 0
+
+rem HRA_AOK when updates\NAME (update.log, last-result.txt) may be appended to: no link
+rem stands there (5.5 "Move order": the apply never writes through a link; apply.sh's
+rem hr_log and hr_result_line). An entry holding l is judged by dir: a cloud file is a
+rem plain file and is appended to (5.5 "Synced folders"); a link, or an entry dir
+rem cannot judge, is not, and stays as it stands. HRA_DP is kept (the judging's own
+rem listing changes it).
+:appok
+set "HRA_AOK=1"
+for %%p in ("%HRA_U%%~1") do for /f "tokens=1,2 delims=l" %%y in ("#%%~ap#") do if not "%%z"=="" set "HRA_AOK="
+if defined HRA_AOK exit /b 0
+set "HRA_AP=%HRA_DP%"
+set "HRA_CP=%HRA_U%"
+set "HRA_CN=%~1"
+set "HRA_CF=1"
+call :judge
+set "HRA_DP=%HRA_AP%"
+if "%HRA_CK%"=="cloud" set "HRA_AOK=1"
+exit /b 0
+
 rem Removes the staging folder HRA_RP (updates\staging\<to>) whole; a link or junction
 rem at it is removed as the link itself, never what it points to. updates\staging as a
 rem link (its reparse point) is read through but nothing is deleted there (91272031,
@@ -1011,7 +1049,7 @@ call :sfput "%HRA_START_win32%" "%HRA_ROOT_win32%"
 call :sfput "%HRA_START_darwin%" "%HRA_ROOT_darwin%"
 call :sfput "%HRA_START_linux%" "%HRA_ROOT_linux%"
 call :sfput "%HRA_DOC%" "%HRA_DOC_ROOT%"
-2>nul (>"%HRA_A%step-launchers" type nul)
+call :touch step-launchers
 call :log launchers replaced=%HRA_REP% deferred=%HRA_DEF% unsaved=%HRA_UNS%
 exit /b 0
 
@@ -1020,7 +1058,7 @@ call :sfsave "%HRA_START_win32%" "%HRA_ROOT_win32%"
 call :sfsave "%HRA_START_darwin%" "%HRA_ROOT_darwin%"
 call :sfsave "%HRA_START_linux%" "%HRA_ROOT_linux%"
 call :sfsave "%HRA_DOC%" "%HRA_DOC_ROOT%"
-2>nul (>"%HRA_A%step-saved" type nul)
+call :touch step-saved
 exit /b 0
 
 rem (1) A listed name the root holds is copied to previous\ (the old copy deleted by
@@ -1553,17 +1591,24 @@ exit /b 0
 
 rem One update.log line (5.3 "update.log lines of table B's writers"): an empty line,
 rem then WRITER win32 EVENT FIELDS d="DATE TIME", every double quote stripped from the
-rem date and time; a failed write is ignored.
+rem date and time; a failed write is ignored, and a link at update.log is never written
+rem through (:appok): the line is dropped.
 :log
+call :appok update.log
+if not defined HRA_AOK exit /b 0
 2>nul (>>"%HRA_U%update.log" echo(
 )
 2>nul (>>"%HRA_U%update.log" echo %HRA_W% win32 %* d="%date:"=% %time:"=%")
 exit /b 0
 
 rem One last-result.txt line, CODE VERSION TOKEN, after an empty line; one draw of the
-rem token per line. HRA_LRF when the line could not be appended.
+rem token per line. HRA_LRF when the line could not be appended (a link at the name is
+rem never written through, :appok: the line is not appended).
 :lr
 set "HRA_TOK=%RANDOM%%RANDOM%%RANDOM%"
+set "HRA_LRF=1"
+call :appok last-result.txt
+if not defined HRA_AOK exit /b 0
 set "HRA_LRF="
 2>nul (>>"%HRA_U%last-result.txt" echo(
 )

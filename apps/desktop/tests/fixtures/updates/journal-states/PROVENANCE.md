@@ -200,6 +200,48 @@ not take. No case and no value changed (377 cases, 941 case-and-twin runs). The 
 fault switched off on a copy of the harness all eleven fail, where nine of them passed before. The sibling folder's new
 rule for paths no key names (`../start-file-cases/schema.md`) is not this folder's: these cases keep their `only` lists.
 
+## PR-7a exit fix round: a J2 resume with no start file, links at the markers and logs, a late hold (2026-12-05)
+
+Written by **Opus 5.5** as PR-7a's exit fix round, after the exit code review's M-1, L-1 and L-2, against the record at
+`c86eac73` (`docs/app-updates.md` sha256 `615395ae596a78727023579f0805d11380dcd18dd2393f39b0dd5c7d40a08178`), which this
+round does not change. Seven cases appended at the ends of two files; no case and no value of an earlier writing
+changed. Every value is stated from the record row the case's `why` names, after the scripts existed: each case was run
+against them only after it was written.
+
+- `states.json`, M-1 (`apply.cmd`'s resume skipped J2's start-file install): `j2-no-start-files-resume` and
+  `j2-no-start-files-readme-kept-resume` (the argument `resume`, rule 1's form), `j2-no-start-files-continue` and
+  `j2-no-start-files-readme-kept-continue` (R1's "Continue the update", the hand-off's form: `started` deleted before the
+  spawn, `finish-1`, the apply started with `<pid>`), all three twins: the drive of `j2` with none of the three start
+  files at the root (and no `READ ME FIRST.txt`, or the old one). From 5.5 B.5 "J2 journal open" (the install, then
+  `step-launchers`; "the resume's condition"), "Start files" (**When**: in J2, before any artifact moves; the J2 rule for
+  a `READ ME FIRST.txt` already there; what `replaced` counts, T7.0b O-2), the paragraph below B.5 (a `step-launchers`
+  written in J2 skips only the start-file steps) and 5.4 "Continue the update". Red on `apply.cmd` at `c86eac73`
+  (`launchers` logged after the six moves; with the old `READ ME FIRST.txt`, J4's `replaced=4` and the old file in
+  `previous/`), green after the fix, and green on `apply.sh` (`7c9f2ad6...`) for sh and command in WSL.
+- `apply.json`, L-1 (`apply.cmd` wrote markers and log lines through a file link): `link-started-is-a-file-link`,
+  `link-update-log-is-a-file-link`, `link-last-result-is-a-file-link`, all three twins, `needs: file-symlink`: a
+  symbolic link to a file outside the drive at `updates/applying/started`, `updates/update.log` or
+  `updates/last-result.txt`. From 5.5 "Move order, per system" (links and junctions: never written through; the names
+  the apply first deletes are the files it writes, never the two logs), "First action", "J5's records" (a result line
+  that cannot be appended logs `not-recorded what=result-line` in every mode) and 4.5 "Links under `updates/`". Green on
+  `apply.sh` for sh and command in WSL; red on three copies of `apply.sh`, each without one of its link guards
+  (`hr_touch`, `hr_log`, `hr_result_line`): the file outside changed. **The cmd rows skip on the wave's box** (it cannot
+  make a symbolic link to a file: no privilege, no Developer Mode), counted; they run where an account can make one (a CI
+  windows leg whose account holds the privilege, or the owner's admin session).
+- Not written: a link at `done`, `step-launchers`, `step-result` or `step-saved`. Each of those writes follows a test of
+  the same name (`if exist` / `[ -e ]`: a link there reads as the step done), so a link that stands before a run never
+  reaches the write, and what a link found at a step file's name means the record does not say. `apply.cmd` writes them
+  through the same guard as `started`.
+- `schema.md`: `file-symlink`'s skip on a Windows host without the privilege; `held[].when: created`, **late is not
+  missing** (L-2): a hold not taken is judged by the drive the run left, by the held name's rename target, which the
+  schema names from the record's write rules (`unconfirmed.tmp` to `unconfirmed.txt`, a record's `.tmp`, a start
+  file's `.new`): that target written by the run (or the held name left) is a hold taken too late, a skip; neither is a
+  name the script never wrote, a failure; a skipped run excuses only the problems that name the held file. No case
+  changed for it: the three `when: created` holds (`apply.json`) name `updates/applying/journal.tmp`, whose access rule
+  does not race, `updates/unconfirmed.tmp` and `updates/applied/1.1.0.json.tmp`.
+
+384 cases, 962 case-and-twin runs since.
+
 ## Not pinned here
 
 Durations; the exit code of an apply (the record states one for the arguments check and for no bash only); what a

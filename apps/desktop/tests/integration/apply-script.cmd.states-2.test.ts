@@ -1,4 +1,4 @@
-// apply.cmd against the journal goldens of states.json, part 2 of 7: 7 rows (app-update P7, T7.10's harness; record
+// apply.cmd against the journal goldens of states.json, part 2 of 10: 6 rows (app-update P7, T7.10's harness; record
 // 5.5, table B.5), the cmd twin on Windows. READY since T7.2 turned the rows on; ROW_FILES in
 // tests/helpers/apply-harness-rows.ts says which rows this file holds and how a row builds, runs and judges,
 // apply-script.test.ts the budget (T7.10b rebalanced the parts by measured times).

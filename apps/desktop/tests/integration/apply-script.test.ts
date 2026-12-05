@@ -49,14 +49,17 @@
 // twin with a Mac's uname and sysctl stood in; impl/p7/T7.10b/per-file-times.txt): a cmd row takes 2 to 11 s on the box
 // (a `budget 1` timeout, a retry and an unusable handoff.txt or journal.txt's three reads are the long ones), a bash row
 // 0.1 to 3 s in WSL. CI is taken as twice the box and twice WSL, with about 4 s of file start. `ROW_FILES`
-// (tests/helpers/apply-harness-rows.ts) splits each concern into round-robin parts so every file's CI rows come to at
-// most about 58 s on CI:
-//   apply-script.cmd: states 7 parts, cross-os 1, ends 10, handoff 14, journal-file 11, apply 24, lock-args 2, roots 5
-//     (74 files, 284 CI rows, about 25 minutes on the box, about 50 minutes on CI; the cloud rows, the slow budget rows
-//     and the roots' full product are box-only);
-//   apply-script.sh: states and cross-os 1, ends 1, handoff 3, journal-file 2, apply 3, lock-args 1, roots 1 (12 files;
-//     about 9 minutes on ubuntu, 342 sh rows, and on macOS, 340 command rows; the per-file table counted 339 and 337,
-//     three roots' names being ones Windows, where it was made, cannot hold);
+// (tests/helpers/apply-harness-rows.ts) splits each concern into round-robin parts. T7.10b held every file's CI rows to
+// about 58 s on CI; PR-7a's exit fix round (the orchestrator's follow-up, 2026-12-05) to about 25 s a file on the box,
+// about 54 s on CI: every row swept again on the box (apply.cmd dcab7838, apply.sh 7c9f2ad6; impl/p7/exit/fix/rebalance),
+// parts only added (a concern keeps its count when every part fits), each changed file then timed by vitest alone:
+//   apply-script.cmd: states 10 parts, cross-os 1, ends 10, handoff 19, journal-file 12, apply 28, lock-args 2, roots 7
+//     (89 files; the box runs 288 rows, 254 of the case files and 34 of the roots, about 20 minutes swept; a CI leg that
+//     can make a file link runs the 7 rows that need one too; the cloud rows, the slow budget rows and the roots' full
+//     product are box-only);
+//   apply-script.sh: states and cross-os 2, ends 2, handoff 3, journal-file 3, apply 4, lock-args 1, roots 1 (16 files;
+//     353 sh rows swept in WSL in 220 s, 350 command rows in 248 s; T7.10b's per-file table counted 339 and 337 sh and
+//     command rows, three roots' names being ones Windows, where it was made, cannot hold);
 //   launcher-recovery.cmd (that file's header; T7.10b round 12's measure, the rules again in round 13): rules 26 + 25
 //     (28 and 25 s), counter in 8 parts of 10 to 11 rows (11 to 23 s each), env 9 (11 s), roots 12 + 12 (14 and 13 s):
 //     167 rows since T7.0e's round 3 (166 after its round 2, 162 after its batch 2, 144 before), about 227 s on the box.
@@ -110,6 +113,7 @@ import {
   startFileOf,
   stepsOf,
   twinSkip,
+  verdictOf,
   type Case,
   type CaseTwin,
   type Host,
@@ -129,9 +133,10 @@ describe('the journal goldens, as the harness reads them', () => {
     expect(problems).toEqual([])
     // PROVENANCE.md's 209 cases, T7.0c's addendum of 116 (5c582a14), T7.0d's synced-folder cases, 46 (130bf7a3), the
     // bash lock's six-turn case (4ad4f2d3) and T7.0d addendum 2's four entries (the rule-1 resumes through a link and
-    // the other-case HOME pair) and T7.0e round 4's one (an inherited keyword handed to a rule-1 resume, T7.10b round 14),
+    // the other-case HOME pair), T7.0e round 4's one (an inherited keyword handed to a rule-1 resume, T7.10b round 14) and
+    // PR-7a's exit fix round's seven (four J2 resumes of a drive with no start file, M-1; three file links, L-1),
     // repeated on purpose: the count fails a loader that drops a case file, which the lint above would pass.
-    expect(suite.cases.size).toBe(377)
+    expect(suite.cases.size).toBe(384)
   })
 
   it('gives every case of every twin exactly one row file, and every row file registers its own rows', () => {
@@ -148,9 +153,9 @@ describe('the journal goldens, as the harness reads them', () => {
     expect(new Set(titles).size).toBe(titles.length)
     expect(titles).toHaveLength([...suite.cases.values()].reduce((n, c) => n + c.twins.length, 0))
     // PROVENANCE.md's 575 case-and-twin runs, T7.0c's addendum's 272 (5c582a14), T7.0d's 84 (130bf7a3), the six-turn
-    // case's 2 (4ad4f2d3), T7.0d addendum 2's 6 and T7.0e round 4's 2 (sh, command), repeated on purpose: it fails a
-    // loader that drops a case file.
-    expect(titles).toHaveLength(941)
+    // case's 2 (4ad4f2d3), T7.0d addendum 2's 6, T7.0e round 4's 2 (sh, command) and the exit fix round's 21 (seven
+    // cases, each for cmd, sh and command), repeated on purpose: it fails a loader that drops a case file.
+    expect(titles).toHaveLength(962)
   })
 
   it("skips every cmd row file on Windows under a Node older than 24, with the owner's reason, and nothing else (Q1)", () => {
@@ -525,4 +530,51 @@ describe.skipIf(process.platform !== 'win32')('a stand-in that starts slowly is 
     const r = await runStandIn(p, p.text, settleMs)
     expect(r.problems, r.log.join('\n')).toEqual([])
   }, testBudgetMs(60_000))
+})
+
+// PR-7a exit review L-2, the orchestrator's follow-up: a `when: created` hold not taken is judged by the drive the run
+// left (schema.md `held[].when: created`): its rename target written by the run is "taken too late" (skipped), neither
+// it nor the held name is "never written" (a failure, apply-script.addendum.test.ts). The late branch, forced: a stand-in
+// writes the held file under another name, denies reading it to everyone (so the opener sees the name and cannot take
+// it), renames it in and then on to its target, and gives reading back. Started as rule 1 starts it, whose console
+// (hidden) icacls uses. With one stray update.log line more, the row fails although the hold came too late.
+const LATE_HOLD_CASE: Case = {
+  id: 'l2-late-hold',
+  why: 'PR-7a exit review L-2: a when-created hold the opener could not take, whose file the script wrote and renamed on to its target',
+  twins: ['cmd'],
+  before: { base: 'j0' },
+  event: { start: 'rule1', held: [{ path: 'updates/unconfirmed.tmp', share: 'read+write', until: 'delay', when: 'created' }] },
+  expect: { state: 'refused-to-run', log: [], lastResult: [], started: null, after: { paths: { 'updates/unconfirmed.txt': { lines: ['1.1.0 99'], eol: 'crlf' } }, rest: 'unchanged' } }
+}
+const LATE_HOLD_LINES = [
+  '@echo off',
+  'setlocal enableextensions disabledelayedexpansion',
+  'set "U=%~dp0..\\"',
+  '>"%U%hr-late.tmp" echo 1.1.0 99',
+  'icacls "%U%hr-late.tmp" /deny *S-1-1-0:(RD) >nul 2>nul',
+  'move /y "%U%hr-late.tmp" "%U%unconfirmed.tmp" >nul 2>nul',
+  'for /l %%i in (1,1,40000) do rem',
+  'move /y "%U%unconfirmed.tmp" "%U%unconfirmed.txt" >nul 2>nul',
+  'icacls "%U%unconfirmed.txt" /remove:d *S-1-1-0 >nul 2>nul'
+]
+
+describe.skipIf(process.platform !== 'win32')('a when-created hold taken too late is skipped by the end it left, and fails on any other fault (PR-7a exit review L-2)', () => {
+  it(`${LATE_HOLD_CASE.id} [cmd]: the target written by the run makes the run skipped, with no problem, whatever the opener saw`, async () => {
+    const p: Proof = { twin: 'cmd', caseId: LATE_HOLD_CASE.id, script: 'apply.cmd', synthetic: LATE_HOLD_CASE, text: crlf([...LATE_HOLD_LINES, 'exit /b 0']), mutations: [] }
+    const r = await runStandIn(p, p.text)
+    expect(r.problems, r.log.join('\n')).toEqual([])
+    expect(r.skipped, r.log.join('\n')).toMatch(/^the hold on updates\/unconfirmed\.tmp was not taken before the script renamed it \(when: created; updates\/unconfirmed\.txt was written by the run\)/)
+    expect(verdictOf(r)).toEqual({ word: 'skipped', code: 3 })
+    expect(r.log.some((l) => /the hold on updates\/unconfirmed\.tmp was not taken; after the run the name is gone and updates\/unconfirmed\.txt is made or replaced by the run/.test(l)), r.log.join('\n')).toBe(true)
+  }, testBudgetMs(45_000))
+
+  it(`${LATE_HOLD_CASE.id} [cmd]: with a stray update.log line more, the same late hold fails the row with that fault`, async () => {
+    const p: Proof = { twin: 'cmd', caseId: LATE_HOLD_CASE.id, script: 'apply.cmd', synthetic: LATE_HOLD_CASE, text: crlf([...LATE_HOLD_LINES, '>>"%U%update.log" echo stray', 'exit /b 0']), mutations: [] }
+    const r = await runStandIn(p, p.text)
+    expect(r.skipped, r.log.join('\n')).toBeUndefined()
+    expect(r.problems.some((x) => x.startsWith('log: updates/update.log')), r.problems.join('\n')).toBe(true)
+    // Only the stray line is the row's failure: nothing of the held step (it was excused), and no "never written".
+    expect(r.problems.filter((x) => x.includes('unconfirmed') || x.startsWith('held:')), r.problems.join('\n')).toEqual([])
+    expect(verdictOf(r)).toEqual({ word: 'fail', code: 1 })
+  }, testBudgetMs(45_000))
 })

@@ -1434,6 +1434,11 @@ export function lintCase(suite: Suite, c: Case, twin: CaseTwin): string[] {
   // T7.10b round 10 (T7.0e S6, S7): every fault op is one the harness makes; `mode` names a path, `no-program` a plain
   // command name; both are bash stubs, with no means on cmd.
   for (const s of steps) {
+    // PR-7a exit review L-2: a hold taken when its file appears is judged, when it was not taken, by the name that file is
+    // renamed to (heldTarget); journal.tmp's hold is the access rule, which does not race.
+    for (const hd of [...(s.event.held ?? []), ...(s.event.cmd?.held ?? [])]) {
+      if (hd.when === 'created' && !/(^|\/)journal\.tmp$/.test(hd.path) && heldTarget(hd.path) === null) say(`a when-created hold on ${hd.path}, whose rename target schema.md does not name`)
+    }
     for (const f of [...(s.event.faults ?? []), ...(s.event.bash?.faults ?? [])]) {
       if (!(KNOWN_FAULT_OPS as readonly string[]).includes(f.op)) say(`a fault op the harness does not make: ${String(f.op)}`)
       if (f.op === 'mode' && typeof f.path !== 'string') say('a mode fault without its path')
@@ -2487,9 +2492,39 @@ export interface RunResult {
   left?: string
   /**
    * Why the run proves nothing (a `when: created` hold not taken before the script's rename; two instances that never
-   * met): the row is skipped and counted, never passed or failed (T7.0c).
+   * met): the row is skipped and counted, never passed or failed (T7.0c). Never set beside a problem that names
+   * something other than a late-held file, nor for a held name the script never wrote: those fail (PR-7a exit L-2).
    */
   skipped?: string
+}
+
+/**
+ * What a run that found a reason to be skipped reports (Harness.run; PR-7a exit review L-2). A run whose two instances
+ * never met, or one skipped before its start (`late` empty), keeps T7.0c's rule: every problem goes to the log and the
+ * row is skipped. A run skipped because a `when: created` hold was taken too late (`late`: those holds' paths from the
+ * root) excuses only the problems that name a held file, by its path or its name: those are the held step's own, which
+ * met no hold. Any other problem stays the row's failure, and then the row is not skipped. Without a reason, nothing
+ * changes.
+ */
+export function skipVerdict(problems: readonly string[], reason: string | null, late: readonly string[]): { problems: string[]; excused: string[]; skipped: string | null } {
+  if (reason === null) return { problems: [...problems], excused: [], skipped: null }
+  const isExcused = (p: string): boolean => late.length === 0 || late.some((rel) => p.includes(rel) || p.includes(posix.basename(rel)))
+  const kept = problems.filter((p) => !isExcused(p))
+  return { problems: kept, excused: problems.filter(isExcused), skipped: kept.length === 0 ? reason : null }
+}
+
+/**
+ * The name a `when: created` hold's file is renamed to, by the record's write rules (schema.md `held[].when: created`;
+ * PR-7a exit review L-2): `updates/unconfirmed.tmp` to `updates/unconfirmed.txt` (5.5 B.5 "J2 journal open"), a
+ * record's `<name>.tmp` in `updates/applied/` to `<name>` (5.5 "J5's records"), a start file's `<name>.new` at the root
+ * to `<name>` (5.5 "Start files", sub-steps (3) and (4)). Null for any other name (`updates/applying/journal.tmp` is held
+ * by an access rule, which does not race, and never needs one); lintCase refuses a case that holds such a name.
+ */
+export function heldTarget(path: string): string | null {
+  if (path === 'updates/unconfirmed.tmp') return 'updates/unconfirmed.txt'
+  if (/^updates\/applied\/[^/]+\.tmp$/.test(path)) return path.slice(0, -'.tmp'.length)
+  if (/^[^/]+\.new$/.test(path)) return path.slice(0, -'.new'.length)
+  return null
 }
 
 /**
@@ -3348,11 +3383,18 @@ export class Harness {
       run.dispose()
     }
     // A run that met no hold, or whose two instances never met, proves nothing: skipped and counted, never passed or
-    // failed (T7.0c `held.when: created`, `event.sync`); what it found stays in the log.
+    // failed (T7.0c `held.when: created`, `event.sync`); what it found stays in the log. A hold taken too late excuses
+    // only the problems that name the held file (its path from the root, or its name): every other problem stays the
+    // row's failure, and the run is then not skipped (PR-7a exit review L-2).
+    const sv = skipVerdict(run.problems, run.skipped, run.lateHolds)
+    const skipped = sv.skipped
     if (run.skipped !== null) {
-      for (const p of run.problems.splice(0)) run.log.push(`(skipped run) ${p}`)
+      for (const p of sv.excused) run.log.push(`(skipped run) ${p}`)
+      run.problems.splice(0, run.problems.length, ...sv.problems)
       // The reason in the log too, so a kept log and a sweep line say the same (T7.10b review M-1).
-      run.log.push(`[${c.id} ${row.twin}${row.root ? ` root=${row.root.id}` : ''}] skipped: ${run.skipped}`)
+      const tag = `[${c.id} ${row.twin}${row.root ? ` root=${row.root.id}` : ''}]`
+      if (skipped !== null) run.log.push(`${tag} skipped: ${skipped}`)
+      else run.log.push(`${tag} not skipped, failed: ${sv.problems.length} problem(s) name something other than the held file (${run.lateHolds.join(', ')}), although ${run.skipped}`)
     }
     // A drive outside the temp folder (HILBERTRAUM_APPLY_ROOT_DIR, a stick) is no temp root the suite sweeps: a passing
     // row removes its own (each holds node copies of 86 MiB; T7.10 review M-4), retrying while a file is still held and
@@ -3366,7 +3408,7 @@ export class Harness {
       }
     }
     for (const line of run.log) this.opts.log?.(line)
-    return { problems: run.problems, log: run.log, dir: run.dir, ms: Date.now() - t0, ...(left ? { left } : {}), ...(run.skipped !== null ? { skipped: run.skipped } : {}) }
+    return { problems: run.problems, log: run.log, dir: run.dir, ms: Date.now() - t0, ...(left ? { left } : {}), ...(skipped !== null ? { skipped } : {}) }
   }
 
   /** This run's bound for its processes to end after the script (`over.settleMs`, a proof's own), else waitMs. */
@@ -4201,11 +4243,11 @@ class CaseRun {
       if (literal || !fs.existsSync(this.outFile())) this.problems.push(`cmd.delayedExpansion: the start file's cmd did not run with delayed expansion on: its output went ${literal ? `to the name as written, ${DX_LITERAL}` : 'nowhere the harness can find'} (the means did not take)`)
     }
     // A hold taken when the file appears proves something only if it was taken before the script's rename (T7.0c).
+    // One not taken is judged by the drive the run left (classifyMissedHolds, once the end is read).
+    const missed: { rel: string; target: string | null; seen: boolean }[] = []
     for (const ch of this.createdHolds) {
       await ch.stop()
-      // Whether the name was ever seen tells "renamed before the hold" from "never written" (T7.10b review m-9): both
-      // prove nothing, and a row that is always skipped for the second says so.
-      if ((await ch.took) === null) this.skipped ??= (await ch.seen) ? `the hold on ${ch.rel} was not taken before the script renamed it (when: created; the name was seen): the run met no hold` : `the hold on ${ch.rel} was never taken: the script never wrote that name (when: created; never seen): the run met no hold`
+      if ((await ch.took) === null) missed.push({ rel: ch.rel, target: ch.target, seen: await ch.seen })
     }
     if (ev.sync && fs.existsSync(join(this.dir, 'sync.nomeet'))) this.skipped ??= `no meeting: the two instances did not both ask for ${ev.sync.path} within 5 s (event.sync)`
     await Promise.all(this.holdNotes)
@@ -4226,6 +4268,7 @@ class CaseRun {
     if (this.lives !== null && this.livedMarkers().length !== 1) this.problems.push(`applyLives: ${this.livedMarkers().length} end markers of the apply-recorder after the run (exactly 1 expected: it lives ${this.lives} s once it has recorded, then marks its end)`)
     // A cmd park is judged as it was at the moment it matched, before its hold was released (waitParked).
     const after = parked?.after ?? this.snap()
+    this.classifyMissedHolds(missed, before, after)
     if (this.jointStart(ev)) {
       // A joint row (T7.13): the case's end but its `exit` (the apply's, which no one is handed), then the start file's own
       // part of rule 1 (start-file-cases r1-first-resume): nothing printed, exit 0.
@@ -4236,6 +4279,29 @@ class CaseRun {
     this.judgeFaultCounts()
     this.judgeDecoy(after)
     if (startFolder !== null) this.judgeStartFolder(startFolder)
+  }
+
+  /**
+   * A `when: created` hold the run never met (T7.0c), judged by the drive the run left, never by whether the opener
+   * happened to see the name in the milliseconds it stood (PR-7a exit review L-2, the orchestrator's follow-up): the held
+   * name still there, or its rename target (heldTarget, schema.md) made or replaced by the run (absent before, or another
+   * file or other bytes after), means the script wrote it and renamed it before the hold landed: taken too late, skipped
+   * and counted (run() excuses only the held file's own problems). Neither means the script never wrote it: a fault of
+   * the script, since a case holds a name the run writes on the case's way, so the row fails. What the opener saw is
+   * logged beside the verdict, as evidence only.
+   */
+  private classifyMissedHolds(missed: readonly { rel: string; target: string | null; seen: boolean }[], before: Snapshot, after: Snapshot): void {
+    for (const m of missed) {
+      const b = m.target === null ? undefined : before.nodes.get(m.target)
+      const a = m.target === null ? undefined : after.nodes.get(m.target)
+      const made = a !== undefined && (b === undefined || b.ino !== a.ino || b.sum !== a.sum)
+      const left = after.nodes.has(m.rel)
+      this.note(`the hold on ${m.rel} was not taken; after the run the name is ${left ? 'there' : 'gone'} and ${m.target === null ? 'it has no rename target' : `${m.target} is ${made ? 'made or replaced by the run' : a ? 'as it was before' : 'absent'}`}; the opener ${m.seen ? 'saw' : 'never saw'} the name (evidence only)`)
+      if (left || made) {
+        this.skipped ??= `the hold on ${m.rel} was not taken before the script renamed it (when: created; ${left ? 'the name is still there' : `${m.target} was written by the run`}): the run met no hold`
+        this.lateHolds.push(m.rel)
+      } else this.problems.push(`held: the hold on ${m.rel} was never taken: the script never wrote that name (when: created; neither it nor ${m.target ?? 'a rename target'} was written by the run), which the case's way writes`)
+    }
   }
 
   /** This step's `applyLives` in seconds (null: none; T7.10b round 13). */
@@ -4560,6 +4626,8 @@ class CaseRun {
 
   /** Why this run proves nothing (Harness.run reports the row skipped and counted), else null. */
   skipped: string | null = null
+  /** The `when: created` holds taken too late (the name seen, renamed first): only problems naming them are excused. */
+  lateHolds: string[] = []
 
   /** The environment the twin's spawn gives the script (record 5.4 "Environment" for the hand-off; unfiltered otherwise). */
   private envFor(ev: CaseEvent): Record<string, string> {
@@ -4840,7 +4908,7 @@ class CaseRun {
    * A hold taken when the path appears (T7.0c `held.when: created`, cmd). `journal.tmp` by the means that does not race: an
    * access rule on `updates/applying/` that denies delete to the new file by inheritance and delete-child on the folder,
    * set at the spawn, removed at `ms`. Any other file by the watching holder (`Harness.watchHold`), released `ms` after it
-   * took the file; a hold not taken before the script renamed the file makes the row skipped and counted.
+   * took the file; one it never took is judged by the drive the run left (classifyMissedHolds, by its rename target).
    */
   private async createdHold(hd: Hold, spec: HoldSpec, ms: number | null): Promise<void> {
     const rel = this.p(hd.path)
@@ -4866,8 +4934,10 @@ class CaseRun {
     }
     const w = await this.hn.watchHold(spec.path, spec.share, this.hn.opts.childMs)
     this.note(`watching ${rel} to hold it when it appears (share=${spec.share}), released ${ms === null ? 'at the run\'s end' : `${ms} ms after it is taken`}`)
+    const target = heldTarget(hd.path)
     this.createdHolds.push({
       rel,
+      target: target === null ? null : this.p(target),
       stop: w.stop,
       seen: w.seen,
       took: w.took.then((at) => {
@@ -4883,7 +4953,7 @@ class CaseRun {
     })
   }
 
-  private createdHolds: { rel: string; took: Promise<number | null>; seen: Promise<boolean>; stop: () => Promise<void> }[] = []
+  private createdHolds: { rel: string; target: string | null; took: Promise<number | null>; seen: Promise<boolean>; stop: () => Promise<void> }[] = []
 
   // --- spawning -------------------------------------------------------------------------------------------------------
 
@@ -6163,7 +6233,8 @@ function lstartOf(pid: number): string {
 // <suite> is journal-states or start-file-cases. --script names the script under test (apply.sh=/tmp/x/apply.sh), else
 // the repo's. Exit 0 when the end is the case's (PASS), 1 when not (FAIL, or HARNESS: the harness itself could not
 // build or judge the run), 3 when the run proved nothing and is skipped (SKIPPED with the reason: a `when: created` hold
-// not taken, two instances that never met; never a pass, T7.10b review M-1), 2 on a usage error.
+// taken too late, two instances that never met; never a pass, T7.10b review M-1; a held name the script never wrote
+// fails, PR-7a exit review L-2), 2 on a usage error.
 
 /** A run's verdict, as both `run` and `sweep` print it, and `run`'s exit code (T7.10b review M-1: the two agree). */
 export function verdictOf(r: Pick<RunResult, 'problems' | 'skipped'>): { word: 'pass' | 'fail' | 'skipped' | 'HARNESS'; code: 0 | 1 | 3 } {

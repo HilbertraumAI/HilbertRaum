@@ -37,7 +37,9 @@ what the case is), `twins`, optional `needs`, `before`, `event`, and `expect` or
   dash, as on Debian and Ubuntu), `bash-only-on-path` (no `/bin/bash` and no `/usr/bin/bash`; bash lies in an absolute
   folder of `PATH`), `dir-link` (the scratch root's file system can hold a folder link: a junction on NTFS, a symbolic
   link on macOS and Linux; exFAT cannot), `file-symlink` (the host can make a symbolic link to a file: macOS and Linux;
-  Windows with the privilege to make symbolic links or Developer Mode, on NTFS), `write-refusal` (the harness can refuse
+  Windows with the privilege to make symbolic links or Developer Mode, on NTFS; a Windows host without either, as the
+  wave's box, skips its cmd rows and counts them: they run where an account can make the link, a CI windows leg whose
+  account holds the privilege or the owner's admin session), `write-refusal` (the harness can refuse
   exactly the one named write while every later write lands: the `io-error` or `applied` line into a `last-result.txt`
   the drive did not hold, the envelope copy, the `update.log` lines that follow; a volume that merely runs full does not
   do it; box only, and pending on every host until a harness has such a means, the reason in the row's title: "no
@@ -205,7 +207,17 @@ the link's path for either start. Every `through` case of `before.home` and `bef
   keeps. For `journal.tmp` the means does not race: an access rule on `updates/applying/` that denies delete to the new
   file by inheritance and denies delete-child on the folder itself, set at the spawn and removed at the delay (without
   the delete-child part the folder's own right lets the rename through); the rule reaches the entries the folder
-  already holds for the delay (their bytes and names stay).
+  already holds for the delay (their bytes and names stay). **Late is not missing** (PR-7a exit review L-2): a hold
+  the watching holder did not take is judged by the drive the run left, never by what the holder happened to see. Each
+  held name has its rename target from the record's write rules: `updates/unconfirmed.tmp` is renamed to
+  `updates/unconfirmed.txt` (5.5 B.5 "J2 journal open"), a record's `updates/applied/<name>.tmp` to `<name>` (5.5 "J5's
+  records"), a start file's `<name>.new` at the root to `<name>` (5.5 "Start files", (3) and (4)); a case holds no other
+  name this way (`journal.tmp` is held by the access rule above, which does not race). The held name still there, or
+  its target made or replaced by the run (absent before, or another file or other bytes after), is a hold taken too
+  late: the row is skipped and counted. Neither is a name the script never wrote: the row fails, since a case holds a
+  name the run writes on the case's way. What the holder saw is in the run's log, as evidence only. A skipped run
+  excuses only the problems that name the held file (its path from the root or its name), the held step's own; any
+  other problem fails the row, which is then not skipped.
 - `pid` and `app` (bash): `pid: app` makes `{pid}` the live process `app` describes: `comm` is the last part of what
   `ps -o comm=` prints for it; `lives` is `end` or `delay` as `until` above, or `zombie` (Linux: the process has exited
   and its parent has not reaped it, so `ps -o stat=` starts with `Z`, for the whole run). `live`: a live process of the

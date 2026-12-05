@@ -35,6 +35,7 @@ import {
   wideLstart,
   SHARE_OF_FAULT,
   SHARE_OF_HELD,
+  skipVerdict,
   stepsOf,
   treeKill,
   twinSkip,
@@ -395,12 +396,13 @@ const JOURNAL_RULE_CASE: Case = {
 }
 
 /**
- * T7.10b review M-2, the skip of a `when: created` hold not taken (cmd): a script that never writes the held name does
- * everything this case says (it is refused at its arguments), yet the run met no hold, so it is skipped, never passed.
+ * T7.10b review M-2, then PR-7a exit review L-2: a `when: created` hold never taken because the script never wrote the
+ * held name (cmd). A stand-in that does everything else this case says (it is refused at its arguments) never writes
+ * the name: the row fails with that one problem (was: skipped, and every other problem thrown away with it).
  */
 const MISSED_HOLD_CASE: Case = {
-  id: 't710b-missed-hold-skipped',
-  why: 'T7.10b: a when-created hold that is never taken makes the run skipped, never passed',
+  id: 't710b-missed-hold-fails',
+  why: 'T7.10b, PR-7a exit review L-2: a when-created hold whose name the script never wrote fails the row, never skipped or passed',
   twins: ['cmd'],
   before: { base: 'j0' },
   event: { start: 'args', argv: ['word'], held: [{ path: 'updates/unconfirmed.tmp', share: 'read+write', until: 'delay', when: 'created' }] },
@@ -776,31 +778,54 @@ describe('a run that proves nothing is skipped, never passed, on the command lin
     expect(verdictOf({ problems: ['harness: Error: x'], skipped: 'y' })).toEqual({ word: 'HARNESS', code: 1 })
   })
 
+  // PR-7a exit review L-2 (was: skipped with the reason, exit 3): a held name the script never wrote is the script's
+  // fault, never a lost race, so the row fails, and what else the run found stays the row's failure too.
   it.skipIf(process.platform !== 'win32')(
-    'retry-unconfirmed-rename-released [cmd] against a do-nothing apply.cmd: skipped with the reason, never a pass',
+    'retry-unconfirmed-rename-released [cmd] against a do-nothing apply.cmd: fails (the held name never written), never skipped or passed',
     async () => {
       const p: Proof = { twin: 'cmd', caseId: 'retry-unconfirmed-rename-released', script: 'apply.cmd', text: crlf(['@exit /b 0']), mutations: [] }
       const r = await runStandIn(p, p.text)
-      expect(r.skipped, r.log.join('\n')).toMatch(/hold on updates\/unconfirmed\.tmp was never taken: the script never wrote that name/)
-      expect(verdictOf(r)).toEqual({ word: 'skipped', code: 3 })
-      // What the run found stays in the log, with the reason (review M-1: the kept log and the verdict say the same).
-      expect(r.log.some((l) => l.includes('skipped: the hold on updates/unconfirmed.tmp'))).toBe(true)
+      expect(r.skipped, r.log.join('\n')).toBeUndefined()
+      expect(r.problems.filter((x) => /^held: the hold on updates\/unconfirmed\.tmp was never taken: the script never wrote that name/.test(x)), r.problems.join('\n')).toHaveLength(1)
+      // The do-nothing script's other faults (no line of j0-app's log, nothing moved) are kept, not thrown away.
+      expect(r.problems.some((x) => x.startsWith('log')), r.problems.join('\n')).toBe(true)
+      expect(verdictOf(r)).toEqual({ word: 'fail', code: 1 })
     },
     testBudgetMs(45_000)
   )
 
-  // Review M-2: a script that does everything the case says but never writes the held name is skipped, not passed.
+  // Review M-2, then exit review L-2: a script that does everything else the case says but never writes the held name
+  // fails with exactly that problem (was: skipped, no problem).
   it.skipIf(process.platform !== 'win32')(
-    `${MISSED_HOLD_CASE.id} [cmd]: a stand-in that does what the case says, but meets no hold, is skipped`,
+    `${MISSED_HOLD_CASE.id} [cmd]: a stand-in that does what the case says but never writes the held name fails with that one problem`,
     async () => {
       const p: Proof = { twin: 'cmd', caseId: MISSED_HOLD_CASE.id, script: 'apply.cmd', synthetic: MISSED_HOLD_CASE, text: crlf(['@echo off', 'exit /b 0']), mutations: [] }
       const r = await runStandIn(p, p.text)
-      expect(r.problems, r.log.join('\n')).toEqual([])
-      expect(r.skipped, r.log.join('\n')).toMatch(/was never taken/)
-      expect(verdictOf(r).word).toBe('skipped')
+      expect(r.skipped, r.log.join('\n')).toBeUndefined()
+      expect(r.problems, r.log.join('\n')).toHaveLength(1)
+      expect(r.problems[0]).toMatch(/^held: the hold on updates\/unconfirmed\.tmp was never taken: the script never wrote that name \(when: created; neither it nor updates\/unconfirmed\.txt was written by the run\)/)
+      expect(verdictOf(r).word).toBe('fail')
     },
     testBudgetMs(45_000)
   )
+
+  // PR-7a exit review L-2: a hold taken too late (the name seen, renamed first) still makes the run skipped, and excuses
+  // only the problems that name the held file, by its path or its name; any other problem fails the row. The run itself
+  // cannot be made to lose the race on purpose (the opener spins), so the rule is read here as Harness.run applies it.
+  it('a hold taken too late excuses only the problems that name the held file; any other one fails the row (exit review L-2)', () => {
+    const late = ['updates/unconfirmed.tmp']
+    const reason = 'the hold on updates/unconfirmed.tmp was not taken before the script renamed it (when: created; the name was seen): the run met no hold'
+    const own = ['after updates/unconfirmed.tmp: expected absent, found a file', 'after only updates: extra ["unconfirmed.tmp"]']
+    const other = 'log line 4: expected "apply-1.1.0 {os} moved os=win32 dir=out version=1.0.0", appended "apply-1.1.0 win32 result code=io-error"'
+    expect(skipVerdict([], null, [])).toEqual({ problems: [], excused: [], skipped: null })
+    expect(skipVerdict([other], null, late)).toEqual({ problems: [other], excused: [], skipped: null })
+    // T7.0c's rule stands for a run skipped for any other reason (two instances that never met: no late hold).
+    expect(skipVerdict([other], 'no meeting', [])).toEqual({ problems: [], excused: [other], skipped: 'no meeting' })
+    expect(skipVerdict(own, reason, late)).toEqual({ problems: [], excused: own, skipped: reason })
+    const both = skipVerdict([...own, other], reason, late)
+    expect(both).toEqual({ problems: [other], excused: own, skipped: null })
+    expect(verdictOf({ problems: both.problems })).toEqual({ word: 'fail', code: 1 })
+  })
 
   // Review m-8: the timed hold's note reads a file's id once per poll; a path gone between two reads answers null.
   it("reads a file's id in one read, and answers null for a path that is gone, never throwing (the timed-hold note)", () => {
