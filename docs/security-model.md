@@ -856,7 +856,14 @@ only the events registered in its frozen `UPDATE_LOG_EVENTS` table (in this buil
 when its key is in the event's schema and its value passes the one rule the key names: a version, an engine pin, an integer, the SQLite version,
 an error code, a bare system call, a signed integer, the `last_writer` stamp's applied-through token,
 or a closed list of words. A line is ASCII, at most 256 bytes, written as one append; an error appears
-only as its code and bare system call, never a message, a path or SQLite's text.
+only as its code and bare system call, never a message, a path or SQLite's text. Since app-update P7's
+first half two more writers append to the same file, outside that module: release 1's start files
+(writer `r1-launcher`) and the update scripts (`apply-<version>`, or `apply` when that would pass 32
+bytes or the run knows no version of its own). Each of their lines is one event of a fixed list with
+`key=value` fields whose values are versions, counts, reference codes or words of a closed list, never
+a path, a file name, a host or user name, free text or an error's text ([`app-updates.md`](app-updates.md)
+§5.3, the tables of §5.5 and §5.6); their goldens hold them (`tests/fixtures/updates/start-file-cases/`,
+`journal-states/`), not `UPDATE_LOG_EVENTS`.
 - **What it reveals:** the time of every start, failed start and unlock attempt, wrong passwords
   included, to the second; the outcome as a fixed word; the app version, the engine pins of the app's
   own bundled `runtime-sources.yaml`, the drive's recorded app version and formats, the SQLite
@@ -865,6 +872,19 @@ only as its code and bare system call, never a message, a path or SQLite's text.
   code (with an error's code and bare system call, or which name under `updates/` blocked it), how
   many members it staged and whether its warnings showed, and the start-up sweep's counts by reason.
   Never the update file's path or name, the folder it came from, or a member's name.
+- **What the start files' and the update scripts' lines reveal (P7):** what the update rules did at a
+  start: a fall-through and its reason, a launch count and the version it counts, why a count stopped, a
+  counter fallback, a restore from `updates/previous/` (which pick), a two-app refusal's count; and an
+  update script's run: who started it (the app or a start file), a busy lock's marker, its wait (attempts
+  or seconds), the journal's mode and target version, each move (system, direction, version), how many
+  start files it replaced or deferred, the step that failed, its result as a code, the system and version
+  it starts. The bash lines end in a UTC `t=` to the second. The Windows lines end in cmd's own
+  `d="%date% %time%"` with every `"` removed: the date and time as this computer's locale writes them,
+  or the value of an environment variable named `date` or `time` where one is set; no reader parses it,
+  it can hold bytes outside ASCII, and with a long locale format a line can pass 256 bytes ("Copy
+  details for support" shows each byte outside 0x20–0x7E as `?`). The versions these lines name are
+  data-fed too: read from `unconfirmed.txt`, `handoff.txt`, `journal.txt` or an app's file name on the
+  drive, each 1 to 64 characters of `[0-9A-Za-z.+-]`, so the word-shaped caveat below applies to them.
 - **Data-fed keys:** some values come from a file another program or build wrote: the drive record's
   `release` and `release_format`, `drive.json`'s `drive_format`, the stamp's `writer` and `applied`,
   the header's `user_version` and a newer database's `found`; since P6, `staging-discarded`'s
@@ -875,12 +895,19 @@ only as its code and bare system call, never a message, a path or SQLite's text.
   (`1.0.0-peter`), the 16-byte `applied` token. Only someone holding the workspace key writes the
   stamp. Keys filled from the app's own sources have word-shaped rules too (a pin, a system call), so
   every new event is reviewed against this list when it is registered.
-- **How it is written:** only on a prepared drive (`config/drive.json` there); never through a link
+- **How the app writes it:** only on a prepared drive (`config/drive.json` there); never through a link
   (`updates` a real folder at its name, `update.log` absent or a regular file with one name, checked
   again on the open descriptor; `O_NOFOLLOW` and `O_NONBLOCK` on POSIX); every failure is swallowed,
   counted and logged in `app.log` by a fixed reason and the error's code, so a read-only or full
   drive never stops a start. Over 64 KiB an app append keeps the newest 32 KiB, copied as bytes
   through `update.log.tmp` and a rename, and only while `updates/applying/` is absent.
+- **How the start files and the update scripts write it:** an empty line, then the line, by their own
+  shell redirection (bash: one `date` write), with none of the app's checks; a write that fails is
+  ignored, and none creates `updates/`. `apply.sh` writes nothing at a link at the name; the bash start
+  files' appends follow one (`app-updates.md` §5.6 "Recorded limits of the start files' text"); the
+  `.cmd` forms do not test for one. Only an app trims the file. On Windows, when an app append and a
+  script append overlap, one of the two fails whole (no mixed bytes, measured), so the file is no
+  complete trace of an update (`app-updates.md` §5.3, "Two writers at once").
 - The #975 redaction does not apply to this file: it holds nothing to redact. Its limits (a link
   planted between the checks on Windows, two app instances on one drive, a line lost during a trim)
   are in [`known-limitations.md`](known-limitations.md).

@@ -2526,6 +2526,57 @@ answer `{ code: 'UPD-AGE-REMINDER', params: { ageMonths } }`, `{ code: 'UPD-SUPP
 or `{ code: 'UPD-SUPPORT-ENDED-LONG-AGO', params: { supportEnd, ageMonths } }`. Pure, imports nothing, never throws;
 record §8.4's table is the exact rule. No caller yet (PR-6b's notices).
 
+### The update scripts and the start files' update rules (app-update P7, PR-7a; `docs/app-updates.md` §5.2–§5.6, §5.8)
+What PR-7a writes and reads on the drive, by file. Record table B is the exact contract (B.1 names, B.2 grammars under
+§5.1's G0 text rules, B.4–B.7); this entry is the shape. The app's side (the hand-off that writes `updates/applying/`,
+`handoff.txt` and `finish-<n>`, the confirmation that writes `confirmed/<v>_<os>`, the notices that read
+`last-result.txt`) is PR-7b's; no build hands off yet.
+✅ **`launchers/apply/apply.cmd`, `launchers/apply/apply.sh`** — the update scripts every update file carries
+(replaceable, record §5.5; release 1's frozen side counts on the `R1` and `R1 (the duty)` rows only). Golden
+`tests/fixtures/updates/journal-states/`, run by `tests/helpers/apply-harness.ts`.
+- **Start:** `apply.cmd <pid>` / `apply.sh <pid>` (from an app's hand-off) or `… resume` (from a start file's rule 1),
+  in `<root>/updates/applying/`; no path argument (the root is the script's folder's grandparent); any other argument
+  list, or another folder, exits 0 having written nothing.
+- **In `updates/applying/`:** `started` (empty, its first action), the lock (`apply.lock` held open by cmd's handle
+  9; bash `apply.lock.d/` with `owner`: `pid`, `os`, `boot`, `lstart` lines), `journal.txt` through `journal.tmp`
+  (`key value` lines in this order: `journal 1`, `version`, `mode` `forward`/`back`/`fallback`, `to`, `from-win32`,
+  `from-darwin`, `from-linux`, each a version, `none` or `unknown`; CR LF from cmd, LF from bash; written once, never
+  rewritten), the empty step files `step-saved`, `step-launchers`, `step-result`, then `done` before its terminal
+  start and the folder's removal. The instance that takes the lock deletes every `launch-<n>` and `finish-<n>`; one
+  that finds a live holder deletes only the marker its own start caused.
+- **Elsewhere under `updates/`:** `unconfirmed.txt` (`<to> <token>`, forward only, before the first move, through
+  `unconfirmed.tmp`), `previous/` (at most one app per system and the replaced start files), `applied/<to>.json`
+  (one line, `{"format":1,"version":"<to>","from":{"win32":"…","darwin":"…","linux":"…"}}`) and
+  `applied/<to>.dsse.json` (a byte copy of the staged envelope), forward only; a record that cannot be written is
+  logged and the apply goes on.
+- **`last-result.txt`:** the line of the run's end, `<code> <version> <token>` after an empty line, `<code>` one of
+  `applied`, `went-back`, `fallback` (J5), `incomplete`, `io-error`, `synced-folder` (their ends) and `timeout` (a
+  wait that ran out); none for the other aborted ends, for "nothing to resume", or without a usable own version.
+  `<version>` is the apply's own; `<token>` three `%RANDOM%` / `$RANDOM` draws.
+- **`update.log`:** writer `apply-<version>` (when it fits 32 bytes) or `apply`, then `<os>`, the event, its fields,
+  and cmd's `d="…"` or bash's `t=<UTC>`; the events `started`, `lock-busy`, `waited`, `timeout`, `journal`, `moved`,
+  `launchers`, `io-error`, `aborted`, `not-recorded`, `result`, `start`, `no-bash`, each with the fields of record
+  §5.5's table; no path, file name or free text.
+✅ **`launchers/Start HilbertRaum.cmd`, `Start HilbertRaum.command`, `start-hilbertraum.sh`: the update rules**
+(F-7, frozen in release 1; record §5.6, table B.6). Golden `tests/fixtures/updates/start-file-cases/`, run by the same
+harness; `tests/integration/launcher-frozen-text.test.ts` holds record §5.6's fenced text against the three files.
+- **Reads:** `updates/applying/` and this system's script in it, `applying/launch-1`…`launch-3`;
+  `updates/unconfirmed.txt` (`UV`: the first field of the first non-empty line when that line has two or more fields
+  and the field is 1 to 64 of `[0-9A-Za-z.+-]`); `updates/launch-count.txt` (the count for `UV`);
+  `updates/confirmed/<UV>_*` (any entry counts); the apps in `updates/previous/`. `/check` (`--check`) reads none of
+  them and writes nothing.
+- **Writes:** one `launch-<n>` per resume (the lowest free one); `launch-count.txt`, rewritten whole as `<n> <UV>`
+  (`n` 1 to 3); at the third count, when it can fall back, `last-result.txt`'s `fallback <UV> <token>` before its two
+  moves, then it deletes `unconfirmed.txt` and `launch-count.txt`; rule 2's move of an app from `previous/` to the
+  root. Never `updates/` itself (every write into a missing folder fails and is ignored).
+- **`update.log`:** writer `r1-launcher`, `<os>` `win32`, `darwin` or `linux`; the events `launcher-fallthrough`
+  (`reason`, `code=UPD-LAUNCH-FALLTHROUGH`), `counter-skip`, `counter`, `counter-stop` (with `code=UPD-LAUNCH-CANT-START`
+  or `code=UPD-LAUNCH-NOTHING-TO-RESTORE` where it prints that message), `counter-fallback`, `launcher-restore`,
+  `launcher-restore-in-place`, `launcher-two-apps`, each with the fields of record §5.6's table; no line with
+  `/check`, none on a plain start.
+- **Printed:** table B.7's English lines (the three `UPD-LAUNCH-*` messages, rule 3's two added lines, `/check`'s
+  `Update log :` block); the `.cmd` pauses after the counter's two messages, the bash files never wait.
+
 ### Provisioning / asset loader (Phase 12 live)
 ✅ **Schema** — `shared/manifest.ts` `DownloadSpec` + optional `ModelManifest.download` (validated only
   when present; real `download.sha256` must equal a real top-level `sha256`). Optional
@@ -2707,7 +2758,9 @@ record §8.4's table is the exact rule. No caller yet (PR-6b's notices).
   HilbertRaum.cmd` (`%~dp0` → set `HILBERTRAUM_DRIVE_ROOT` → spawn `HilbertRaum-*-portable.exe`), `Start
   HilbertRaum.command` (macOS, exec the `.app` binary with the env exported), `start-hilbertraum.sh`
   (Linux, next to the AppImage), `READ ME FIRST.txt` (friendly first-run + SmartScreen/
-  Gatekeeper "Run anyway" copy).
+  Gatekeeper "Run anyway" copy). Since app-update P7 (PR-7a) the three start files carry release 1's update rules
+  before that start, and `launchers/apply/` holds the update scripts an update file carries, never copied to a drive
+  by the pipeline ("The update scripts and the start files' update rules" above).
 ✅ **`services/preflight.ts`** — `runPreflight({ rootPath, measureSpeed? }) →
   PreflightResult { rootPath, writable, freeBytes, slowDriveWarning, problems[] }` (spec §11.4 tone;
   non-blocking). Reuses `buildDriveStatus` + `measureDriveSpeed`/`buildWarnings`. `LOW_FREE_SPACE_BYTES

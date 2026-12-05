@@ -62,21 +62,39 @@ chmod +x HilbertRaum-<version>.AppImage
 ./HilbertRaum-<version>.AppImage
 ```
 
-**"dlopen(): error loading libfuse.so.2" / "AppImages require FUSE to run".** AppImages need the
-older FUSE 2 library, which newer distributions no longer install by default. Install it once:
+**"Error: $FUSERMOUNT_PROG not set" (exit code 127): the computer needs FUSE 3.** The AppImage
+mounts itself through FUSE 3: it needs the `fusermount3` program (or `fusermount`) and `/dev/fuse`,
+and without them it stops at once with that message. Install the package once:
 
-- Ubuntu 24.04 and later: `sudo apt install libfuse2t64`
-- Ubuntu 22.04, Debian, Linux Mint: `sudo apt install libfuse2`
-- Fedora: `sudo dnf install fuse-libs`
+- Ubuntu, Debian, Linux Mint: `sudo apt install fuse3`
+- Fedora: `sudo dnf install fuse3`
 
 No administrator rights on this computer? Start the app without FUSE instead. It then unpacks
-itself into a temporary folder on every start (about 430 MB, listed file by file in the terminal,
-and removed again when the app quits), so starting takes longer:
+itself into a folder named `appimage_extracted_…` in your temporary folder (`$TMPDIR`), several
+hundred megabytes, so the first start takes longer. The folder is kept and reused at the next start
+of the same version; each version gets its own and nothing removes them, so delete old ones yourself
+when you need the space:
 
 ```bash
 APPIMAGE_EXTRACT_AND_RUN=1 ./start-hilbertraum.sh            # prepared drive
 APPIMAGE_EXTRACT_AND_RUN=1 ./HilbertRaum-<version>.AppImage   # downloaded AppImage
 ```
+
+**Exit code 126 ("Permission denied") on a drive mounted `noexec`.** No AppImage can start from a
+drive that the system mounted with the `noexec` option, with FUSE or without it. Mount the drive
+again without `noexec` (`mount` lists each mount's options).
+
+**HilbertRaum 0.1.66 or older: "dlopen(): error loading libfuse.so.2" / "AppImages require FUSE to
+run".** The AppImages of those versions use the older FUSE 2 library, which newer distributions no
+longer install by default; later versions do not need it. Update the app, or install the library
+once:
+
+- Ubuntu 24.04 and later: `sudo apt install libfuse2t64`
+- Ubuntu 22.04, Debian, Linux Mint: `sudo apt install libfuse2`
+- Fedora: `sudo dnf install fuse-libs`
+
+`APPIMAGE_EXTRACT_AND_RUN=1` starts those versions without FUSE too; they unpack into a temporary
+folder at every start and remove it again when the app quits.
 
 **You do not need `--no-sandbox`.** Advice for other Electron apps often says to add it when an
 AppImage aborts with a `chrome-sandbox` or "SUID sandbox helper" error. HilbertRaum's AppImage
@@ -1153,11 +1171,22 @@ drive root — on macOS also the extracted `HilbertRaum.app` when a `.app.zip` i
 launcher runs the zip's copy from its local cache, unpacking it first if needed) — then
 double-click the launcher again.
 
+The refusal now ends with two more lines: "If this appeared after an update, do not delete
+anything yet. See READ ME FIRST.txt on the drive." They are for an update installed from inside the
+app, which no version offers yet. After copying a new version onto the drive by hand
+([`drive-layout.md`](drive-layout.md), "Updating a drive"), do as described above.
+
 To see which app the launcher would start **without** starting it, run it with `/check` on
 Windows (`"Start HilbertRaum.cmd" /check` in a Command Prompt opened at the drive root) or
 `--check` on macOS/Linux (`./"Start HilbertRaum.command" --check`, `./start-hilbertraum.sh
 --check`). It prints the drive root, the folder of model descriptions the app will read
-(`model-manifests` on the drive), and the app it resolved, then "Nothing was started".
+(`model-manifests` on the drive), the app it resolved and the drive's support log
+(`updates/update.log`, or "none on this drive"), then "Nothing was started". It moves, writes and
+starts nothing, so it names the app at the drive's top level, and that is not always the one a
+start would start: while an update is in progress (`updates/applying/` exists) a start resumes the
+update instead; the third start of a newly installed version that has not yet opened can go back to
+the previous version kept in `updates/previous/`; and when the top level holds no app but
+`updates/previous/` does, a start brings that one back, where the check says it found no app.
 
 ---
 
@@ -1560,7 +1589,9 @@ Everything is on the drive:
   memory only and are gone when the app closes without an unlock: this log never reaches the drive
   before you have typed your password.
 - `updates/update.log` — the drive's support log, in plain text: one short line per start, per start
-  that failed and per unlock attempt (wrong passwords included), each with its time. It holds
+  that failed and per unlock attempt (wrong passwords included), each with its time, and a line from
+  the launcher when it refuses two apps or acts on an update (the launcher's `--check` prints the
+  log). It holds
   versions, fixed words and error codes only, never a file name, a path or your text, so it is
   written before you unlock and anyone holding the drive can read it (`PRIVACY.md`, "Encryption").
 - `models/` — model weights. `config/` — drive settings/policy, `drive-release.json` (which app

@@ -66,8 +66,8 @@ prepared drive:
 2. The same first-time security warning as above may appear (the release builds are unsigned for
    now) — see [`troubleshooting.md`](troubleshooting.md) for the exact clicks, including the newer
    macOS **System Settings → Privacy & Security → "Open Anyway"** flow. On Linux there is no such
-   warning; if the AppImage does not start (on newer distributions usually because the FUSE 2
-   library is missing), see "Linux: the AppImage does not start" in the same file.
+   warning; if the AppImage does not start (for example because FUSE 3 is missing, or, for version
+   0.1.66 and older, the FUSE 2 library), see "Linux: the AppImage does not start" in the same file.
 3. A fresh download has **no AI models yet** — the app starts in demo mode. Get the models either
    with the `prepare-drive --with-assets` script (README step 2) or from inside the app on the
    **AI Model** screen (each download asks first and is checksum-verified).
