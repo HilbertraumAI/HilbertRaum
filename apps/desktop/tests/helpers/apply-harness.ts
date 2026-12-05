@@ -640,9 +640,12 @@ let meansCache: HostMeans | null = null
 /**
  * The shell text that makes fd 1 a pipe whose only reader has ended (the FIFO's path in HRH_FIFO): a background reader
  * opens the FIFO, the shell opens it for writing (each open waits for the other), the reader ends and is waited for, and
- * the name is removed. Run before PATH takes the stub folder (no stub of rm or mkfifo meets it).
+ * the name is removed. Run before PATH takes the stub folder (no stub of rm or mkfifo meets it). PR-7a CI round 1 (M2):
+ * the setup proves itself before the name goes: fd 1 is a pipe, else the shell ends with DEAD_PIPE_UNSET, its own code
+ * (bash outside POSIX mode goes on past an `exec` redirection that failed, which would leave the spawn's /dev/null there).
  */
-const DEAD_PIPE_SH = 'command -p rm -f "$HRH_FIFO"; command -p mkfifo "$HRH_FIFO" || exit 95; ( exec 0<"$HRH_FIFO"; exit 0 ) & hrh_r=$!; exec 1>"$HRH_FIFO"; wait "$hrh_r"; command -p rm -f "$HRH_FIFO"; '
+const DEAD_PIPE_UNSET = 97
+const DEAD_PIPE_SH = `command -p rm -f "$HRH_FIFO"; command -p mkfifo "$HRH_FIFO" || exit 95; ( exec 0<"$HRH_FIFO"; exit 0 ) & hrh_r=$!; exec 1>"$HRH_FIFO"; wait "$hrh_r"; [ -p /dev/fd/1 ] || exit ${DEAD_PIPE_UNSET}; command -p rm -f "$HRH_FIFO"; `
 /**
  * The start by a relative path (`bash.byRelativePath`): from the folder in HRH_CWD, the file HRH_REL as written, through
  * env(1). bash's own exec hands the kernel the name made absolute (measured in WSL, bash 5.2: `exec drive/s` gives the
@@ -681,7 +684,7 @@ export function hostMeans(): HostMeans {
       out.devFull = f === 'refuses' ? null : f === 'none' ? 'this host has no /dev/full (bash.stdout full: macOS has none)' : `/dev/full ${f || 'could not be tried'} here (bash.stdout full)`
       // The spawn's own form: the dead pipe on fd 1, then a child bash that writes to it and, if it lives, says so.
       const dp = spawnSync(h.bash, ['-c', `${DEAD_PIPE_SH}exec "$BASH" -c 'printf x; printf lived >&2'`], { encoding: 'utf8', stdio: NO_STDIN, windowsHide: true, env: { ...process.env, HRH_FIFO: join(probe, 'fifo') }, timeout: 15_000 })
-      out.deadPipe = dp.signal === 'SIGPIPE' ? null : `a write into a pipe whose reader ended did not end the writer by SIGPIPE here (bash.stdout dead-pipe; ${dp.signal ? `signal ${dp.signal}` : `exit ${String(dp.status)}`}${(dp.stderr ?? '').includes('lived') ? ', the writer lived on' : ''})`
+      out.deadPipe = dp.signal === 'SIGPIPE' ? null : `a write into a pipe whose reader ended did not end the writer by SIGPIPE here (bash.stdout dead-pipe; ${dp.signal ? `signal ${dp.signal}` : `exit ${String(dp.status)}`}${dp.status === DEAD_PIPE_UNSET ? ': fd 1 was no pipe once the dead pipe was set up' : ''}${(dp.stderr ?? '').includes('lived') ? ', the writer lived on' : ''})`
       // T7.10b round 14 (T7.0e round 4): script(1) in the row's own form (spawnStart's `bash.sessionLeader`).
       const which = spawnSync(h.bash, ['-c', 'command -v script'], { encoding: 'utf8', stdio: NO_STDIN, windowsHide: true })
       const prog = (which.stdout ?? '').trim()
@@ -721,6 +724,101 @@ export function hostMeans(): HostMeans {
     fs.rmSync(probe, { recursive: true, force: true })
   }
   meansCache = out
+  return out
+}
+
+/** closedStdoutMeans' answers by the start file's first line (one probe per line and process). */
+const closedOutCache = new Map<string, string | null>()
+/**
+ * PR-7a CI round 1 (U2): why a closed standard output (`bash.stdout: closed`) cannot reach a start file whose first line
+ * is `firstLine` here, else null; measured once per first line (so once per twin), never from a name. A first line that
+ * goes through env(1) (`#!/usr/bin/env bash`, start-hilbertraum.sh's) hands the file to this host's env, and an env that
+ * opens /dev/null on each standard descriptor it finds closed before it runs bash (a Rust program does so before its
+ * main: uutils' env, Ubuntu 26.04's coreutils) gives the start file, and the app it starts, a writable standard output.
+ * The probe: two files of two lines, each started as spawnStart starts a start file with its output closed (`exec` of
+ * the file, standard error to a file, `>&-`), one with the start file's first line, one naming this host's bash directly
+ * (`#!` and `command -v bash`); each runs the stand-in app's check and says on standard error whether its standard output
+ * took a write. Only where the env form's took it and the direct form's was closed does a `closed` row of the twin skip,
+ * counted, with that reason; any other answer runs the row, which judges its own means (judgeMeans).
+ */
+export function closedStdoutMeans(firstLine: string, h: Host = host()): string | null {
+  const known = closedOutCache.get(firstLine)
+  if (known !== undefined) return known
+  let out: string | null = null
+  const bash = h.bash
+  if (bash && /^#!\s*\S*\/env(\s|$)/.test(firstLine)) {
+    const probe = fs.mkdtempSync(join(drivesParent(), 'hilbertraum-apply-means-'))
+    try {
+      const said = (name: string, first: string): string => {
+        const file = join(probe, name)
+        const err = join(probe, `${name}.err`)
+        fs.writeFileSync(file, `${first}\nif ( printf x ) 2>/dev/null; then echo writable >&2; else echo closed >&2; fi\n`, { mode: 0o755 })
+        spawnSync(bash, ['-c', 'exec "$HRH_SF" 2>"$HRH_OUT" >&-', 'hrh'], { stdio: 'ignore', windowsHide: true, timeout: 15_000, env: { ...process.env, HRH_SF: file, HRH_OUT: err } })
+        try {
+          return fs.readFileSync(err, 'utf8').trim()
+        } catch {
+          return '(nothing)'
+        }
+      }
+      const direct = (spawnSync(bash, ['-c', 'command -v bash'], { encoding: 'utf8', stdio: NO_STDIN, windowsHide: true }).stdout ?? '').trim()
+      const viaEnv = said('env-form', firstLine)
+      const viaBash = direct.startsWith('/') ? said('direct-form', `#!${direct}`) : '(no bash path)'
+      if (viaEnv === 'writable' && viaBash === 'closed') {
+        out = `a closed standard output does not reach a start file whose first line is ${firstLine} here: this host's env does not hand a closed standard output on (bash.stdout closed: the same two-line file found it writable through that line, closed through #!${direct})`
+      }
+    } finally {
+      fs.rmSync(probe, { recursive: true, force: true })
+    }
+  }
+  closedOutCache.set(firstLine, out)
+  return out
+}
+
+/** gitBashCreateMeans' answer, measured once per process (undefined: not yet). */
+let createMeansCache: string | null | undefined
+/**
+ * PR-7a CI round 1 (W1): why a bash twin's `create` fault (schema.md "faults": adding a file or folder in `in` fails)
+ * cannot be made for Git Bash here (Windows), else null; measured once per process, never from a name. The fault is the
+ * access rule cmd's twin uses (_denyCreate: deny Everyone write data and append data on the folder). An elevated
+ * administrator's Git Bash (the MSYS runtime, a Cygwin fork) holds the backup and restore privileges and opens files with
+ * backup intent, which an access rule does not refuse (CI's windows runners), while node and cmd are refused. The probe
+ * sets that rule on a scratch folder; node must then be refused a file there, else the rule itself did not bind (the
+ * harness's error); then Git Bash adds a file and a folder. Where it makes either, a row with that fault skips, counted,
+ * with the reason; elsewhere (on POSIX, and an unelevated Git Bash) null.
+ */
+export function gitBashCreateMeans(h: Host = host()): string | null {
+  if (createMeansCache !== undefined) return createMeansCache
+  let out: string | null = null
+  const bash = h.bash
+  if (process.platform === 'win32' && bash) {
+    const icacls = (args: string[]): void => {
+      const r = spawnSync(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'icacls.exe'), args, { encoding: 'utf8', windowsHide: true })
+      if (r.status !== 0) throw new Error(`icacls ${args.join(' ')}: ${r.stdout}${r.stderr}`)
+    }
+    const dir = fs.mkdtempSync(join(tmpdir(), 'hilbertraum-apply-means-'))
+    try {
+      icacls([dir, '/deny', '*S-1-1-0:(WD,AD)'])
+      try {
+        let nodeMade = true
+        try {
+          fs.writeFileSync(join(dir, 'node'), 'x')
+        } catch {
+          nodeMade = false
+        }
+        if (nodeMade) throw new Error(`the access rule of a create fault (deny Everyone WD,AD) did not refuse node a file in ${dir}: the rule itself does not bind here (the means did not take)`)
+        const r = spawnSync(bash, ['-c', 'if : > "$HRH_A1/file" 2>/dev/null; then echo file made; else echo file refused; fi; if mkdir "$HRH_A1/folder" 2>/dev/null; then echo folder made; else echo folder refused; fi'], { encoding: 'utf8', stdio: NO_STDIN, windowsHide: true, env: { ...process.env, HRH_A1: dir.split('\\').join('/') } })
+        const said = (r.stdout ?? '').split(/\r?\n/).filter(Boolean)
+        const made = said.filter((s) => s.endsWith(' made')).map((s) => s.slice(0, -' made'.length))
+        if (said.length !== 2 || said.some((s) => !s.endsWith(' made') && !s.endsWith(' refused'))) throw new Error(`Git Bash could not try the create fault's folder: ${JSON.stringify(r.stdout)} ${JSON.stringify(r.stderr)}`)
+        if (made.length > 0) out = `the access rule of a bash twin's create fault denies Git Bash nothing here: it made a ${made.join(' and a ')} in a folder whose rule refused node a file (an elevated account's Git Bash holds the backup and restore privileges, which pass an access rule)`
+      } finally {
+        icacls([dir, '/remove:d', '*S-1-1-0'])
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  }
+  createMeansCache = out
   return out
 }
 
@@ -982,20 +1080,35 @@ const modeFaults = (ev: CaseEvent, twin: CaseTwin): boolean =>
 /**
  * Why this host cannot make a means one bash step's event names (T7.10b round 13; hostMeans), else null: the start
  * file's output `full` or `dead-pipe`, a file that cannot be read (`unreadable`), a pty session the start file leads
- * (`bash.sessionLeader`, T7.10b round 14). Only asked of a row that names one.
+ * (`bash.sessionLeader`, T7.10b round 14); PR-7a CI round 1: the start file's output `closed` through the twin's own
+ * first line (U2, closedStdoutMeans), a folder Git Bash cannot add to (`create`, W1, gitBashCreateMeans). Only asked of a
+ * row that names one.
  */
 function meansSkip(ev: CaseEvent, twin: CaseTwin): string | null {
   if (twin === 'cmd') return null
   const out = ev.bash?.stdout
-  const unreadable = [...(ev.faults ?? []), ...(ev.bash?.faults ?? [])].some((f) => f.op === 'unreadable')
+  const faults = [...(ev.faults ?? []), ...(ev.bash?.faults ?? [])]
+  const unreadable = faults.some((f) => f.op === 'unreadable')
+  const create = process.platform === 'win32' && faults.some((f) => f.op === 'create')
   const leader = ev.bash?.sessionLeader === true
-  if (out !== 'full' && out !== 'dead-pipe' && !unreadable && !leader) return null
-  const m = hostMeans()
-  if (out === 'full' && m.devFull) return m.devFull
-  if (out === 'dead-pipe' && m.deadPipe) return m.deadPipe
-  if (unreadable && m.modeDeniesRead) return m.modeDeniesRead
-  // T7.10b round 14 (T7.0e round 4): a pty session led by the start file (util-linux script(1), measured).
-  if (leader && m.ptySession) return m.ptySession
+  if (out === undefined && !unreadable && !create && !leader) return null
+  if (out === 'full' || out === 'dead-pipe' || unreadable || leader) {
+    const m = hostMeans()
+    if (out === 'full' && m.devFull) return m.devFull
+    if (out === 'dead-pipe' && m.deadPipe) return m.deadPipe
+    if (unreadable && m.modeDeniesRead) return m.modeDeniesRead
+    // T7.10b round 14 (T7.0e round 4): a pty session led by the start file (util-linux script(1), measured).
+    if (leader && m.ptySession) return m.ptySession
+  }
+  // PR-7a CI round 1 (U2): the start file's own first line, the repo's (REPO_SCRIPTS), measured once per line.
+  if (out === 'closed') {
+    const file = REPO_SCRIPTS[startFileOf(twin === 'sh-on-another-system' ? 'sh' : twin)]
+    const first = file && fs.existsSync(file) ? fs.readFileSync(file, 'latin1').split('\n')[0].replace(/\r$/, '') : null
+    const why = first === null ? null : closedStdoutMeans(first)
+    if (why) return why
+  }
+  // PR-7a CI round 1 (W1): Git Bash's create fault (Windows), measured once per process.
+  if (create) return gitBashCreateMeans()
   return null
 }
 
@@ -2665,12 +2778,16 @@ function bashRecorder(tag: string, kind: 'app' | 'open' | 'trap'): string {
     '[ -n "${HRH_REC:-}" ] || exit 0',
     'hrh_f="$HRH_REC/start-$$-$RANDOM"',
     // T7.10b round 13: under HRH_OUTCHECK, whether its standard output (the start file's) takes a write, tried in a
-    // subshell, so a dead pipe's SIGPIPE ends the subshell, never the recorder.
+    // subshell, so a dead pipe's SIGPIPE ends the subshell, never the recorder. PR-7a CI round 1 (M2): with it, what the
+    // write met: the subshell's status (0, 1 for an error it reported, 128 + the signal that ended it) and whether fd 1
+    // was a pipe.
     "hrh_o=''",
-    'if [ -n "${HRH_OUTCHECK:-}" ]; then if ( printf x ) 2>/dev/null; then hrh_o=writable; else hrh_o=unwritable; fi; fi',
+    "hrh_os=''",
+    "hrh_op=''",
+    'if [ -n "${HRH_OUTCHECK:-}" ]; then if [ -p /dev/fd/1 ]; then hrh_op=1; else hrh_op=0; fi; if ( printf x ) 2>/dev/null; then hrh_o=writable; hrh_os=0; else hrh_os=$?; hrh_o=unwritable; fi; fi',
     '{',
     `  printf 'kind=%s\\n' '${kind}'`,
-    "  if [ -n \"$hrh_o\" ]; then printf 'stdout=%s\\n' \"$hrh_o\"; fi",
+    "  if [ -n \"$hrh_o\" ]; then printf 'stdout=%s\\n' \"$hrh_o\"; printf 'stdoutStatus=%s\\n' \"$hrh_os\"; printf 'stdoutPipe=%s\\n' \"$hrh_op\"; fi",
     "  for hrh_n in ${HRH_FNCHECK:-}; do printf 'fn.%s=%s\\n' \"$hrh_n\" \"$(type -t \"$hrh_n\" 2>/dev/null)\"; done",
     "  printf 'exe=%s\\n' \"$0\"",
     "  printf 'cwd=%s\\n' \"$PWD\"",
@@ -2712,6 +2829,9 @@ interface StartRecord {
   applyingExisted?: boolean | null
   /** bash stand-ins under HRH_OUTCHECK (T7.10b round 13): whether its standard output took a write. */
   stdout?: 'writable' | 'unwritable'
+  /** With `stdout` (PR-7a CI round 1, M2): the write's subshell status (128 + a signal that ended it), fd 1 a pipe. */
+  stdoutStatus?: number
+  stdoutPipe?: boolean
   /** bash stand-ins: `type -t` of each name HRH_FNCHECK lists (T7.10b round 13). */
   fns?: Record<string, string>
   file: string
@@ -4102,7 +4222,16 @@ class CaseRun {
     return `${day} ${month} ${String(d.getUTCDate()).padStart(2, ' ')} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}:${two(d.getUTCSeconds())} ${d.getUTCFullYear()}`
   }
 
-  /** A live process whose `ps -o comm=` ends in `comm` (a copy of sleep under that name), as the case's `app` says. */
+  /**
+   * A live process whose `ps -o comm=` ends in `comm` (a copy of sleep under that name), as the case's `app` says.
+   * PR-7a CI round 1 (U1): on Linux the copy runs with argv[0] `sleep`. Linux names a process by the file it runs (its
+   * `comm`), while a multicall coreutils picks its tool by argv[0] (uutils, Ubuntu 26.04's sleep; busybox), so a copy
+   * started under its own name runs no sleep there and ends at once; macOS keeps the copy's own name (its `ps -o comm=`
+   * shows argv[0], and its sleep picks nothing by name). The means proves itself before the step: the process reads as
+   * the apply's wait gate reads it (gateState): under the case's name, running, or for `zombie` a zombie; else the row is
+   * the harness's error, never a pass. A `lives: end` app must still run when the run has ended, a `delay` one when the
+   * harness ends it (judgeLiveApps; a joint row's own check, step(), holds its cross-os process).
+   */
   private async liveApp(app: { comm: string; lives: 'end' | 'delay' | 'zombie' }): Promise<number> {
     const sleepPath = (spawnSync('sh', ['-c', 'command -v sleep'], { encoding: 'utf8', stdio: NO_STDIN }).stdout ?? '').trim()
     let prog = sleepPath
@@ -4113,21 +4242,47 @@ class CaseRun {
       fs.copyFileSync(sleepPath, prog)
       fs.chmodSync(prog, 0o755)
     }
+    const asSleep = process.platform === 'linux'
+    const seen = (pid: number): string => {
+      const r = gateRead(pid)
+      return `ps -o comm= ${show(r.comm || '(nothing)')}, -o stat= ${show(r.stat || '(nothing)')}`
+    }
     if (app.lives === 'zombie') {
       // The child exits; its parent (a sleep that bash became) never reaps it, so ps shows it as Z.
-      const s = this.hn._spawn(this.bash, ['-c', '"$HRH_A1" 0.2 & echo $!; exec sleep 600'], { stdio: ['ignore', 'pipe', 'ignore'], detached: true, env: { ...process.env, HRH_A1: prog } }, 'zombie parent')
+      const s = this.hn._spawn(this.bash, ['-c', `${asSleep ? '( exec -a sleep "$HRH_A1" 0.2 )' : '"$HRH_A1" 0.2'} & echo $!; exec sleep 600`], { stdio: ['ignore', 'pipe', 'ignore'], detached: true, env: { ...process.env, HRH_A1: prog } }, 'zombie parent')
       let out = ''
       s.child.stdout?.setEncoding('utf8').on('data', (d: string) => (out += d))
       if (!(await pollUntil(() => out.includes('\n'), this.hn.opts.waitMs))) throw new Error('the zombie parent printed no pid')
       const pid = Number(out.trim())
-      const z = await pollUntil(() => (spawnSync('ps', ['-p', String(pid), '-o', 'stat='], { encoding: 'utf8' }).stdout ?? '').trim().startsWith('Z'), this.hn.opts.waitMs)
-      if (!z) throw new Error(`process ${pid} never became a zombie`)
+      const z = await pollUntil(() => gateState(pid, app.comm) === 'zombie', this.hn.opts.waitMs)
+      if (!z) throw new Error(`process ${pid} never became a zombie named ${app.comm} as the apply's wait gate reads it (${seen(pid)}): the means did not take`)
+      this.note(`live app: pid ${pid}, a zombie named ${app.comm}${asSleep ? ' (argv[0] sleep)' : ''}`)
       return pid
     }
-    const s = this.hn._spawn(prog, ['600'], { stdio: 'ignore', detached: true }, `live ${app.comm}`)
-    await pollUntil(() => isAlive(s.pid), this.hn.opts.waitMs)
-    if (app.lives === 'delay') this.later(DELAY_MS, () => endChild(s))
+    const s = this.hn._spawn(prog, ['600'], { stdio: 'ignore', detached: true, ...(asSleep ? { argv0: 'sleep' } : {}) }, `live ${app.comm}`)
+    const live = await pollUntil(() => s.code === undefined && gateState(s.pid, app.comm) === 'running', this.hn.opts.waitMs)
+    if (!live) throw new Error(`the live app is not a live process named ${app.comm} here (pid ${s.pid}, ${s.code === undefined ? 'running' : `ended, exit ${String(s.code)}`}; ${seen(s.pid)}): the means did not take`)
+    this.note(`live app: pid ${s.pid}, running, named ${app.comm}${asSleep ? ' (argv[0] sleep)' : ''}`)
+    if (app.lives === 'delay') {
+      this.later(DELAY_MS, () => {
+        if (s.code !== undefined || gateState(s.pid, app.comm) !== 'running') this.liveAppGone.push(`harness: the live app ${s.pid} (${app.comm}, lives: delay) had ended before the harness ended it ${DELAY_MS} ms after the spawn (${s.code === undefined ? seen(s.pid) : `exit ${String(s.code)}`}): the row proves nothing about a live pid`)
+        endChild(s)
+      })
+    } else this.liveApps.push({ s, comm: app.comm })
     return s.pid
+  }
+
+  /** The `lives: end` apps of this run (liveApp), judged when the run has ended (judgeLiveApps). */
+  private liveApps: { s: Spawned; comm: string }[] = []
+  /** A `lives: delay` app found ended before the harness's own end of it (liveApp). */
+  private liveAppGone: string[] = []
+
+  /** PR-7a CI round 1 (U1): the run's live apps lived as the case says: an `end` one runs still, a `delay` one lived. */
+  private judgeLiveApps(): void {
+    this.problems.push(...this.liveAppGone.splice(0))
+    for (const { s, comm } of this.liveApps) {
+      if (s.code !== undefined || gateState(s.pid, comm) !== 'running') this.problems.push(`harness: the live app ${s.pid} (${comm}, lives: end) had ended before the run did (${s.code === undefined ? 'no longer running' : `exit ${String(s.code)}`}): the row proves nothing about a live pid`)
+    }
   }
 
   // --- one step ---------------------------------------------------------------------------------------------------------
@@ -4236,6 +4391,8 @@ class CaseRun {
     const elapsed = Date.now() - t0
     this.runEnd = Date.now()
     this.note(`step ${index + 1}: ${s.what}${instances > 1 ? ` (${instances} instances)` : ''}, exit ${String(exit)}, ${elapsed} ms`)
+    // PR-7a CI round 1 (M2): the dead pipe's own setup check (DEAD_PIPE_SH) ended the spawn before the start file ran.
+    if (this.stdoutKind === 'dead-pipe' && exit === DEAD_PIPE_UNSET) this.problems.push(`bash.stdout dead-pipe: fd 1 was no pipe once the dead pipe was set up, so the start file never ran (exit ${DEAD_PIPE_UNSET}; the means did not take)`)
     // T7.10b round 15 (T7.0e round 5, m-1): `cmd.delayedExpansion`'s proof (spawnStart): the start's output landed under
     // the name only delayed expansion gives its redirection, and not under the name as written.
     if (this.twin === 'cmd' && !this.journal && ev.cmd?.delayedExpansion === true) {
@@ -4260,6 +4417,8 @@ class CaseRun {
       if (this.jointLivePid !== null && !isAlive(this.jointLivePid)) this.problems.push(`harness: the cross-os row's live process ${this.jointLivePid} (handoff.txt's pid) had ended before the run did: the row proves nothing about a live pid`)
       await this.hn.cleanup()
     } else {
+      // PR-7a CI round 1 (U1): the case's live app lived through the run (liveApp), judged before cleanup ends it.
+      this.judgeLiveApps()
       // Everything the event set up ends before the drive is read: holds, access rules, modes, helper processes.
       await this.hn.cleanup()
       records = await this.collectStarts()
@@ -4362,6 +4521,13 @@ class CaseRun {
    *   log says so (one journal case, env-bash-shell-options);
    * - R2-m5 (a): with `bash.sessionLeader` the start file's bash is the very process that led the pty session
    *   (PTY_PROOF_SH's record names the same process), so the start file, not a shell around it, was the leader.
+   * PR-7a CI round 1 (M1): bash 5.2 sets $0 to the script's name while it reads BASH_ENV (its NEWS, item p); an older
+   * bash (macOS's /bin/bash 3.2) leaves bash's own name there (`/bin/bash`, `bash`). Where $0 is bash's own name the
+   * witness reads the process's own command line (`ps -ww -o "args="`: quoted, since an inherited `keyword` option would
+   * move an unquoted `args=` into ps's environment) and matches the script's name in it as a word or after a /; never for a
+   * `bash -c` (BASH_EXECUTION_STRING set: no script file; its $0 is the name after the command, or bash's own when none is
+   * given, on 5.2 too, measured in WSL); it sets no shell variable (it runs in the script's own shell), and for any other
+   * bash it still writes nothing.
    */
   private bashWitness(ev: CaseEvent, env: Record<string, string>): void {
     this.optsWanted = []
@@ -4383,8 +4549,10 @@ class CaseRun {
       [
         "# The harness's own BASH_ENV (T7.10b round 14; no script reads it): the script's bash as it starts, its options.",
         '# $0 ends in the script\'s name after a / (or, under Git Bash, after the \\ of a Windows path).',
+        '# Before bash 5.2 $0 there is bash\'s own name: then the name is matched in the process\'s own command line.',
         'case $0 in',
         `  '${name}'|*/'${name}'|*\\\\'${name}') printf '%s\\n' "$$ \${SHELLOPTS-}" 2>/dev/null >> '${rec}/bash-start.txt' || : ;;`,
+        `  bash|*/bash|-bash) if [ -z "\${BASH_EXECUTION_STRING+x}" ]; then case " $(command -p ps -ww -o "args=" -p $$ 2>/dev/null) " in *' ${name} '*|*'/${name} '*) printf '%s\\n' "$$ \${SHELLOPTS-}" 2>/dev/null >> '${rec}/bash-start.txt' || : ;; esac; fi ;;`,
         'esac',
         ''
       ].join('\n')
@@ -4430,7 +4598,9 @@ class CaseRun {
     if (this.stdoutKind === null && !this.relativeStart && this.fnChecks.length === 0) return
     if (apps.length === 0) this.problems.push('means: no app started, so the step\'s means (bash.stdout, bash.byRelativePath, an exported function) proved nothing')
     for (const r of apps) {
-      if (this.stdoutKind !== null && r.stdout !== 'unwritable') this.problems.push(`bash.stdout ${this.stdoutKind}: the started app found its standard output ${r.stdout ?? 'unrecorded'} (the means did not take)`)
+      // PR-7a CI round 1 (M2): with what the write met (the recorder's status and fd 1), so a failure says why.
+      const met = r.stdoutStatus === undefined ? 'its write unrecorded' : `its write's subshell ${r.stdoutStatus > 128 ? `ended by signal ${r.stdoutStatus - 128}` : `exited ${r.stdoutStatus}`}`
+      if (this.stdoutKind !== null && r.stdout !== 'unwritable') this.problems.push(`bash.stdout ${this.stdoutKind}: the started app found its standard output ${r.stdout ?? 'unrecorded'} (the means did not take; ${met}, fd 1 ${r.stdoutPipe === undefined ? 'unrecorded' : r.stdoutPipe ? 'a pipe' : 'no pipe'})`)
       if (this.relativeStart && !this.samePath(r.cwdP ?? r.cwd, dirname(this.root)) && !this.samePath(r.cwd, dirname(this.root))) this.problems.push(`bash.byRelativePath: the started app ran in ${show(r.cwd)}, not the root's parent (the means did not take)`)
       for (const n of this.fnChecks) if (r.fns?.[n] !== 'function') this.problems.push(`an exported function ${n}: the started app found ${n} as ${show(r.fns?.[n] ?? 'unrecorded')}, not a function (the means did not take)`)
     }
@@ -5136,6 +5306,8 @@ class CaseRun {
           else if (k === 'arg') r.argv.push(v)
           else if (k === 'applyingExisted') r.applyingExisted = v === '1'
           else if (k === 'stdout') r.stdout = v === 'writable' || v === 'unwritable' ? v : undefined
+          else if (k === 'stdoutStatus') r.stdoutStatus = /^\d+$/.test(v) ? Number(v) : undefined
+          else if (k === 'stdoutPipe') r.stdoutPipe = v === '1' ? true : v === '0' ? false : undefined
           else if (k.startsWith('fn.')) (r.fns ??= {})[k.slice(3)] = v
           else if (k === 'unset') r.env[v] = null
           else if (k.startsWith('env.')) r.env[k.slice(4)] = v
@@ -6205,6 +6377,24 @@ function isAlive(pid: number): boolean {
   } catch (e) {
     return (e as NodeJS.ErrnoException).code === 'EPERM'
   }
+}
+
+/**
+ * PR-7a CI round 1 (U1): a process as apply.sh's wait gate reads it (hr_gate; record 5.5, "Wait, macOS and Linux"):
+ * `LC_ALL=C TZ=UTC ps -p <pid> -o comm=` and `-o stat=`, each with its blanks folded to one space (hr_norm); empty when
+ * ps names none.
+ */
+function gateRead(pid: number): { comm: string; stat: string } {
+  const env = { ...process.env, LC_ALL: 'C', TZ: 'UTC' }
+  const field = (f: string): string => (spawnSync('ps', ['-p', String(pid), '-o', `${f}=`], { encoding: 'utf8', env }).stdout ?? '').trim().split(/\s+/).join(' ')
+  return { comm: field('comm'), stat: field('stat') }
+}
+
+/** gateRead judged as the gate judges it: the name's part after its last / is `comm`, and the state is a zombie (Z…) or not. */
+function gateState(pid: number, comm: string): 'running' | 'zombie' | 'other' {
+  const r = gateRead(pid)
+  if (r.comm === '' || r.stat === '' || r.comm.split('/').pop() !== comm) return 'other'
+  return r.stat.startsWith('Z') ? 'zombie' : 'running'
 }
 
 /** A process id no live process has (schema.md `{pid.dead}`): a finished child's, checked dead. */

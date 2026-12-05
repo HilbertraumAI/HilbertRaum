@@ -139,7 +139,12 @@ no file of the drive (a stand-in there is a copy of its own, never a link to the
   which is not judged (the lines cannot be written where they would be read); instead the captured standard error must
   hold nothing. Every app the start starts must find its standard output unwritable (the harness's proof that the event
   took). A host that cannot make the output (no `/dev/full`, as on macOS; a dead pipe that does not end its writer by
-  SIGPIPE) skips the row and counts it, never passes it.
+  SIGPIPE) skips the row and counts it, never passes it. So does a host whose `env` does not hand a closed descriptor on
+  for a twin whose start file's first line goes through it (`#!/usr/bin/env bash`, the sh twin's; a Rust program such
+  as uutils' `env`, Ubuntu 26.04's, opens `/dev/null` on a closed standard descriptor before its main runs; PR-7a CI
+  round 1), measured, never named: the same two-line file finds its standard output writable through that first line
+  and closed through the host's bash named directly; that twin's `closed` rows skip, counted, while the command twin's
+  (`#!/bin/bash`) run.
 - `bash.byRelativePath: true` (sh, command; T7.0e round 3; record 5.6 "The order"): the start file is started by a
   relative path, `<root name>/<start file>`, from the drive root's parent, as a terminal starts a Kit's file by a relative
   name: that parent is its working folder, and the name reaches it as written (its `$0` relative). Every app the start

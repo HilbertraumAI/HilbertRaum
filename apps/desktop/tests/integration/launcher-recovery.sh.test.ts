@@ -4,7 +4,10 @@
 // r1-first-resume-session-leader (both twins) runs only where util-linux script makes a pty session (the ubuntu leg) and
 // skips, counted, on the macOS leg and under Git Bash: 2 more skips there. Since T7.0e round 5,
 // plain-start-app-without-execute-bit (sh) runs only where the temp folder keeps a file's mode (needs fs-keeps-modes:
-// the ubuntu and macOS legs) and skips, counted, under Git Bash on NTFS: 1 more skip there.
+// the ubuntu and macOS legs) and skips, counted, under Git Bash on NTFS: 1 more skip there. Since PR-7a CI round 1 (U2),
+// r1-markers-used-stdout-closed and r1-no-script-stdout-closed (sh) skip, counted, where this host's env does not hand a
+// closed standard output on to start-hilbertraum.sh's `#!/usr/bin/env bash` (measured on each host; expected on
+// ubuntu-latest, now Ubuntu 26.04, whose env is uutils'): 2 more skips there; the command twin's two run.
 import { registerRows } from '../helpers/apply-harness-rows'
 
 const READY = true

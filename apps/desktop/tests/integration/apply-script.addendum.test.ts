@@ -17,6 +17,7 @@ import {
   endProcessWatch,
   fileIdOrNull,
   fillText,
+  gitBashCreateMeans,
   Harness,
   holdMs,
   host,
@@ -1277,9 +1278,12 @@ describe.skipIf(!host().bash || (process.platform === 'win32' && !process.env.HI
   })
 })
 
-// T7.10b round 7 (T7.4b STOP-3): the bash twins under Git Bash (the local sh leg; no CI leg runs bash on Windows). A
-// recorder there writes MSYS paths (/tmp/…, /c/…), which the harness reads by Git Bash's own `cygpath -w`; and a
-// folder's mode denies nothing on NTFS, so a bash twin's `create` fault is the access rule cmd's twin uses.
+// T7.10b round 7 (T7.4b STOP-3): the bash twins under Git Bash (the local sh leg, HILBERTRAUM_SCRIPT_SH_LEG=1, which
+// no CI leg sets). A recorder there writes MSYS paths (/tmp/…, /c/…), which the harness reads by Git Bash's own
+// `cygpath -w`; and a folder's mode denies nothing on NTFS, so a bash twin's `create` fault is the access rule cmd's
+// twin uses. These two harness rows need only Git Bash, not that variable, so they run on CI's windows legs too
+// (PR-7a CI round 1, W1: there the runner's elevated account gives Git Bash the backup and restore privileges, which
+// pass the access rule; gitBashCreateMeans measures that, and the create row skips, counted, with its reason).
 describe.skipIf(process.platform !== 'win32' || !host().bash)('the bash twins under Git Bash: its paths and its create fault (T7.10b round 7)', () => {
   const forward = (p: string): string => p.split('\\').join('/')
   it("reads Git Bash's own spellings of a folder (pwd, and /tmp/… for the temp folder) as the folder itself", () => {
@@ -1303,7 +1307,11 @@ describe.skipIf(process.platform !== 'win32' || !host().bash)('the bash twins un
     }
   })
 
-  it("makes a bash twin's create fault deny adding a file or a folder in its folder, as it does on POSIX", async () => {
+  it("makes a bash twin's create fault deny adding a file or a folder in its folder, as it does on POSIX", async (ctx) => {
+    // PR-7a CI round 1 (W1): where the rule denies this Git Bash nothing (measured by gitBashCreateMeans; CI's elevated
+    // account), skipped and counted with the reason, as a bash row with that fault is (meansSkip).
+    const cannot = gitBashCreateMeans()
+    if (cannot) ctx.skip(cannot)
     const hn = new Harness({ childMs: testBudgetMs(30_000), waitMs: hangBudgetMs(10_000) })
     const dir = mkdtempSync(join(tmpdir(), 'hilbertraum-apply-create-'))
     try {
