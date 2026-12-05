@@ -5,6 +5,6 @@
 // T7.4a gives launchers/Start HilbertRaum.cmd the update rules and sets READY in the same commit.
 import { registerRows } from '../helpers/apply-harness-rows'
 
-const READY = false
+const READY = true
 
 registerRows('launcher-recovery.cmd.roots-2.test.ts', READY)

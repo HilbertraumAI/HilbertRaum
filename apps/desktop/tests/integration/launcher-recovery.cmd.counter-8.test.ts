@@ -3,6 +3,6 @@
 // HilbertRaum.cmd the update rules and sets READY in the same commit; tests/helpers/apply-harness-rows.ts says how.
 import { registerRows } from '../helpers/apply-harness-rows'
 
-const READY = false
+const READY = true
 
 registerRows('launcher-recovery.cmd.counter-8.test.ts', READY)
