@@ -223,7 +223,9 @@ the link's path for either start. Every `through` case of `before.home` and `bef
   first on `PATH` that fails for the named file. Every fault's `note` says which, and the means fails the named
   operation only (a hold that also fails a later rename of the same file makes another case). The scripts read no test
   variable. `times: <n>` (sh, command): the operation fails the first `n` times it is tried and works from then on (the
-  stub keeps a count in a file outside the drive; cmd's "for a moment" is `until: delay`). `stores: "nothing"` or
+  stub keeps a count in a file outside the drive; cmd's "for a moment" is `until: delay`). After the run the harness
+  reads that count: a count below `n` (the script tried the operation fewer than `n` times, or made it past the stub)
+  fails the row, as a means that did not take (T7.8a review M-1; T7.10b round 16). `stores: "nothing"` or
   `"half"` on `write` and `copy`: the operation makes the name and refuses the data: afterwards the target exists and
   holds no byte, or the first half of the bytes it should hold; nothing else fails (a copy on sh and command: a stub of
   `cp`; a redirection on any twin, and `copy` on cmd: `needs: write-refusal`). A `delete` fault's stub fails for the

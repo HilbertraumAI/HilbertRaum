@@ -492,6 +492,29 @@ grouping only as far as this file needs (its head comment says how far; a file i
 
 No file of this round holds a key, a signature or a seed.
 
+## T7.10b round 16: a path no key names fails the row (2026-12-05)
+
+Written by **Opus 5.5** as T7.10b round 16, after T7.8a's class-B review (M-2: a start file that made one more file at
+the drive root, in `updates/` or in the folder it was started from passed every start-file row) and the orchestrator's
+ruling of 2026-12-05 (the schema is the test contract; the record, the start files and the cases do not change). Only
+`schema.md` changed: the last paragraph of "The expected end" now says that a path that was not on the drive before the
+start and that no key of the case names fails the row, which keys name a path, and that the folder the start file was
+started from holds nothing new afterwards; the sentence it replaces stands there as its _Was:_. No case, no expected
+value and no count changed (202 cases, 485 case-and-twin runs). The harness holds it (`judgeNewPaths`,
+`judgeStartFolder`).
+
+Against the start files at `9d8a02a3` (`Start HilbertRaum.cmd` `bda09781...`, `start-hilbertraum.sh` `d9c69257...`,
+`Start HilbertRaum.command` `7ec94d0c...`) every start-file row passes as before: cmd 167, 2 skipped (the two link
+cases; the box, the harness's command line); sh 193, 1 host skip, 1 skipped run; command 201, the same two (WSL, a
+Mac's `uname` and `sysctl` stood in). So no case needs a path the record names and the case does not. Red where they
+were green: T7.8a's stray copies of `start-hilbertraum.sh` (D, an empty file at the root under `--check` and before
+the app's start: 166 of 193 sh rows, the other 27 never reach either line; C, an empty file in the working folder: 193
+of 193), and a copy of the `.cmd` that writes an empty file at the root under `/check` (10 of 169 cmd rows: the six
+`/check` cases that reach the report and four roots' rows of the two `check-*` scenarios).
+
+The journal cases (`../journal-states/`) keep their `only` lists and their schema's "A path no key names is not
+asserted."
+
 ## Not pinned here
 
 Durations; today's lines (T7.10's `today-lines.json` holds their templates; of them, the `.cmd`'s head and bash step

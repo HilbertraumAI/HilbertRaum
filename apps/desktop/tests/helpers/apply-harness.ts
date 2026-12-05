@@ -61,6 +61,12 @@
 // that keeps a file's mode (`needs: fs-keeps-modes`, measured once per process where the drives are made, never taken
 // from a name); in a start-file case the planting proves itself before the start (the twin's bash takes the file as no
 // executable), so a host where the means does not take fails the row, never passes it.
+// T7.10b round 16 (T7.8a's class-B review, M-1 and M-2; the orchestrator's rulings of 2026-12-05): a bash fault with
+// `times` proves itself too: its stub's count must reach `times` (judgeFaultCounts), so a script whose move goes past
+// the stub, or never comes, fails the row instead of ending as a run without the fault does. And a start-file row fails
+// on a path its start file made that no key of the case names (judgeNewPaths), and on anything new in the folder the
+// start file was started from (judgeStartFolder); start-file-cases/schema.md "The expected end" says which keys name a
+// path. The journal rows keep their `only` lists.
 //
 // How printed output is compared (today-lines.json, "printing"): byte for byte. cmd's output is read as the bytes cmd
 // wrote at its console's code page; every expected line is ASCII (table B.7 and today's templates), and a filled-in
@@ -74,9 +80,12 @@
 // copy of this Node binary made once per tag (never a copied System32 tool: the ASR rule), started with the harness's
 // `NODE_OPTIONS=--require <recorder>` (the harness's, never the script's: a real hand-off's deny list drops it), which
 // writes the started path, argv, working folder and the two variables to a record file and exits; its identity is the
-// copy's file id, which a move keeps and a copy does not, so "a move or a copy can be told afterwards". On a volume
-// without hard links (exFAT: the box's stick) a stand-in is a copy of its tag's copy instead, and each tag's copy has a
-// modification time of its own, which a move keeps on NTFS and exFAT alike: identity is then size and that time. Its
+// copy's file id, which a move keeps and a copy does not, so "a move or a copy can be told afterwards". `is` holds that
+// id and the size the master was made with (T7.10b round 16, T7.8a review m-2: a move keeps the size, an append or a cut
+// changes it); the bytes of a Windows stand-in are not compared, so a rewrite in place that keeps the size passes `is`,
+// and only a row that starts that file afterwards (`started`) meets it. On a volume without hard links (exFAT: the box's
+// stick) a stand-in is a copy of its tag's copy instead, and each tag's copy has a modification time of its own, which
+// a move keeps on NTFS and exFAT alike: identity is then size and that time. Its
 // limit: a copy keeps the time too, so only the tree checks tell a copy from a move there (a copy leaves its source
 // behind, which the case's `absent` or `rest` names; T7.10 review M-4). On bash it is a small bash script with the same
 // record and its tag in a comment. Every other stand-in is a few bytes with its tag.
@@ -2233,6 +2242,16 @@ export interface StubFault {
   stores?: 'nothing' | 'half'
 }
 
+/**
+ * A fault with `times` (T7.10b round 16, T7.8a review M-1): its stub's count file, which the stub raises each time it
+ * fails the call (up to `times`), and the words a problem names it by.
+ */
+interface CountedFault {
+  file: string
+  times: number
+  what: string
+}
+
 /** Where a stub holds the run (T7.0c `park`): the first out-move (before it), or right after a named move. */
 export type StubPark = { at: 'first-out-move' } | { at: 'after-move'; from: string; to: string }
 
@@ -3160,8 +3179,13 @@ export class Harness {
 
   /** The tag of a Windows stand-in by its file: the file id (a hard link), else, on a volume without links, size and time. */
   private masterTagOfFile(node: { ino: bigint; size: number; mtime: number }, linkless: boolean): string | null {
-    for (const m of this.masters.values()) if (m.ino === node.ino) return m.tag
-    if (linkless) for (const m of this.masters.values()) if (m.size === node.size && m.mtime === node.mtime) return m.tag
+    return this.masterOfFile(node, linkless)?.tag ?? null
+  }
+
+  /** The master a Windows stand-in is (masterTagOfFile's rule), with the size it was made with, or null. */
+  private masterOfFile(node: { ino: bigint; size: number; mtime: number }, linkless: boolean): Master | null {
+    for (const m of this.masters.values()) if (m.ino === node.ino) return m
+    if (linkless) for (const m of this.masters.values()) if (m.size === node.size && m.mtime === node.mtime) return m
     return null
   }
 
@@ -3380,6 +3404,9 @@ export class Harness {
   /** @internal */ _masterTagOf(node: { ino: bigint; size: number; mtime: number }, linkless: boolean): string | null {
     return this.masterTagOfFile(node, linkless)
   }
+  /** @internal */ _masterOf(node: { ino: bigint; size: number; mtime: number }, linkless: boolean): { tag: string; size: number } | null {
+    return this.masterOfFile(node, linkless)
+  }
   /** @internal */ _deny(path: string, rights: string, flags = ''): { remove: () => void } {
     return this.deny(path, rights, flags)
   }
@@ -3482,6 +3509,8 @@ class CaseRun {
   private plantingOutside = false
   /** The `no-program` stubs (T7.0e S7) the step before wrote: removed before the next step's faults are made. */
   private programStubs: string[] = []
+  /** This step's faults with `times` (bash), each with its stub's count file (T7.10b round 16): judgeFaultCounts. */
+  private countedFaults: CountedFault[] = []
   private rootForm = ''
   private stubsForm = ''
 
@@ -4109,6 +4138,9 @@ class CaseRun {
     this.holdNotes = []
     this.paused = this.replacesAtPause(ev) ? { decoy: null } : null
     await this.applyEvent(ev, env)
+    // T7.10b round 16 (T7.8a review M-2): a start-file row's start folder as it stands right before the start; what it
+    // holds afterwards that it did not hold here fails the row (judgeStartFolder).
+    const startFolder = this.journal ? null : this.startFolderNow(ev)
     const t0 = Date.now()
     this.runStart = t0
     // `event.instances: 2` (T7.0c, bash): the script started twice, one event; each instance knows its number only for the
@@ -4201,7 +4233,9 @@ class CaseRun {
       this.judgeJointStart(exit)
     } else await this.judge(x, before, after, parked?.records ?? records, exit, elapsed)
     this.judgeMeans(parked?.records ?? records)
+    this.judgeFaultCounts()
     this.judgeDecoy(after)
+    if (startFolder !== null) this.judgeStartFolder(startFolder)
   }
 
   /** This step's `applyLives` in seconds (null: none; T7.10b round 13). */
@@ -4334,6 +4368,97 @@ class CaseRun {
       if (this.relativeStart && !this.samePath(r.cwdP ?? r.cwd, dirname(this.root)) && !this.samePath(r.cwd, dirname(this.root))) this.problems.push(`bash.byRelativePath: the started app ran in ${show(r.cwd)}, not the root's parent (the means did not take)`)
       for (const n of this.fnChecks) if (r.fns?.[n] !== 'function') this.problems.push(`an exported function ${n}: the started app found ${n} as ${show(r.fns?.[n] ?? 'unrecorded')}, not a function (the means did not take)`)
     }
+  }
+
+  /**
+   * T7.10b round 16 (T7.8a review M-1; journal-states/schema.md `times`): a fault with `times` must have failed the
+   * operation that many times. Its stub counts each call it fails (up to `times`) in a file outside the drive; a count
+   * below `times` after the step means the script tried the operation fewer times than the case says, or not through the
+   * stub (a move made past `mv` found on PATH), and the row proved no retry: it fails, as a means that did not take.
+   * The stub never fails a call beyond `times`, so the count is at most `times`.
+   */
+  private judgeFaultCounts(): void {
+    for (const c of this.countedFaults) {
+      let text = ''
+      try {
+        text = fs.readFileSync(c.file, 'utf8').trim()
+      } catch {
+        text = ''
+      }
+      const n = /^\d+$/.test(text) ? Number(text) : 0
+      this.note(`faults: ${c.what} failed ${n} of its ${c.times} times (the stub's count)`)
+      if (n < c.times) this.problems.push(`faults: ${c.what} (times ${c.times}) failed ${n} time${n === 1 ? '' : 's'}: the script met the stub fewer times than the case says, or made the operation past it (the means did not take)`)
+    }
+  }
+
+  /**
+   * T7.10b round 16 (T7.8a review M-2; start-file-cases/schema.md "The expected end", its last paragraph): the folder a
+   * start-file row's start file is started from, and the names it holds right before the start. That is the run's own
+   * `cwd` folder (made empty, and nothing of the harness's is ever written there), or with `bash.byRelativePath` the
+   * drive root's parent, the run's own folder.
+   */
+  private startFolderNow(ev: CaseEvent): { dir: string; names: Set<string> } {
+    const dir = this.twin !== 'cmd' && ev.bash?.byRelativePath === true ? dirname(this.root) : this.cwdDir
+    return { dir, names: new Set(fs.readdirSync(dir)) }
+  }
+
+  /**
+   * The start folder holds nothing new afterwards (startFolderNow): a start file writes no file where it was started
+   * from. In the run's own folder (`bash.byRelativePath`) the harness itself makes two entries during a step, left aside
+   * by name: its capture of the start's output (`outFile`) and the dead pipe of `bash.stdout: dead-pipe` (removed before
+   * the start, DEAD_PIPE_SH). Nothing else of the harness's is made there once the step's event is set up.
+   */
+  private judgeStartFolder(before: { dir: string; names: Set<string> }): void {
+    const own = before.dir === this.dir ? new Set([basename(this.outFile()), 'dead-pipe']) : new Set<string>()
+    let now: string[]
+    try {
+      now = fs.readdirSync(before.dir)
+    } catch (e) {
+      this.problems.push(`start folder: ${show(before.dir)} could not be read afterwards: ${(e as Error).message}`)
+      return
+    }
+    const fresh = now.filter((n) => !before.names.has(n) && !own.has(n)).sort()
+    const where = before.dir === this.cwdDir ? 'the folder the start file was started from' : "the drive root's parent, the folder the start file was started from"
+    if (fresh.length > 0) this.problems.push(`start folder: ${where} holds ${JSON.stringify(fresh)} afterwards, which it did not hold before the start`)
+  }
+
+  /**
+   * T7.10b round 16 (T7.8a review M-2; start-file-cases/schema.md "The expected end", its last paragraph, the
+   * orchestrator's ruling of 2026-12-05): every path of the drive afterwards that was not on it before the start must be
+   * named by a key of the expected end, else the row fails. Named: each path `paths` names, whatever it expects there
+   * (for `is` of an `app-folder` stand-in also the folder's own `Contents/MacOS/<name>` and the folders between); an
+   * `only` folder and each name it lists; what `unstated` or `mayExist` names, and below it; `updates/update.log` where
+   * `log` holds a line, `updates/last-result.txt` where `lastResult` does; `pick`'s entry at the root, and below it what
+   * lay below its source before. A named path names the folders it lies in. Everything the harness and its stand-ins
+   * write lies outside the drive (their records, the `.command`'s unpack cache in the scratch HOME), so nothing of the
+   * drive is left aside by a wildcard. A path the drive held before is `rest`'s, `paths`'s and `only`'s, as it was.
+   */
+  private judgeNewPaths(x: Expect, before: Snapshot, after: Snapshot, pickedRel: string | null, pickedFrom: string | null): void {
+    const a = x.after ?? {}
+    const named = new Set<string>()
+    const name = (rel: string): void => {
+      for (let p = rel; p !== '' && p !== '.'; p = posix.dirname(p)) named.add(p)
+    }
+    for (const [p, e] of Object.entries(a.paths ?? {})) {
+      const rel = this.p(p)
+      name(rel)
+      if (e.is !== undefined && this.standSpec(e.is).kind === 'app-folder') name(relative(this.root, this.appFolderBinary(this.abs(rel))).split(sep).join('/'))
+    }
+    for (const [d, names] of Object.entries(a.only ?? {})) {
+      const dir = this.p(d)
+      if (dir !== '') name(dir)
+      for (const n of names) name(dir === '' ? this.p(n) : `${dir}/${this.p(n)}`)
+    }
+    const logged = Array.isArray(x.log) ? x.log.length > 0 : x.log !== undefined
+    if (logged) name('updates/update.log')
+    if ((x.lastResult ?? []).length > 0) name('updates/last-result.txt')
+    if (pickedRel !== null && pickedFrom !== null) {
+      name(pickedRel)
+      for (const r of before.nodes.keys()) if (r.startsWith(`${pickedFrom}/`)) name(`${pickedRel}/${r.slice(pickedFrom.length + 1)}`)
+    }
+    const aside = [...(a.unstated ?? []), ...(a.mayExist ?? [])].map((p) => this.p(p))
+    const fresh = [...after.nodes.entries()].filter(([rel]) => !before.nodes.has(rel) && !named.has(rel) && !aside.some((p) => rel === p || rel.startsWith(`${p}/`)))
+    if (fresh.length > 0) this.problems.push(`new: ${fresh.map(([rel, n]) => `${rel} (a ${n.kind})`).join(', ')} not on the drive before the start, and no key of the case names ${fresh.length === 1 ? 'it' : 'them'}`)
   }
 
   /** When this step's script was started (the Windows process watch counts only processes made since). */
@@ -4482,6 +4607,7 @@ class CaseRun {
 
   private async applyEvent(ev: CaseEvent, env: Record<string, string>): Promise<void> {
     const cmd = this.twin === 'cmd'
+    this.countedFaults = []
     const holds: HoldSpec[] = []
     const held = [...(ev.held ?? []), ...(cmd ? ev.cmd?.held ?? [] : [])]
     // A timed hold (`until: delay` or `<n>s`) is released by the harness's own clock from its start: the spawn, or for
@@ -4649,6 +4775,11 @@ class CaseRun {
       fs.rmSync(faultsDir, { recursive: true, force: true })
       fs.mkdirSync(faultsDir, { recursive: true })
       envSet(env, 'HRH_FAULTS', faultsDir)
+      // T7.10b round 16 (T7.8a review M-1): each fault with `times` has its stub's count file (writeBashStub: mv and cp
+      // their own, rm and rmdir a delete fault's), read after the step (judgeFaultCounts).
+      const counted = (stub: 'mv' | 'cp' | 'delete', op: string, list: StubFault[]): CountedFault[] =>
+        list.flatMap((f, i) => (f.times !== undefined && f.times > 0 ? [{ file: join(faultsDir, `${stub}-${i}.count`), times: f.times, what: `the ${op} of ${f.from}${f.to === undefined ? '' : ` to ${f.to === '' ? 'the root' : f.to}`}` }] : []))
+      this.countedFaults = [...counted('mv', 'move', mvFail), ...counted('delete', 'delete', rmFail), ...counted('cp', 'copy', cpFail)]
       const park: StubPark | undefined = ev.park === undefined ? undefined : ev.park.at === 'after-move' ? { at: 'after-move', from: this.p(ev.park.from ?? ''), to: this.p(ev.park.to ?? '') } : { at: 'first-out-move' }
       if (mvFail.length > 0 || park) writeBashStub(this.bash, this.stubs, 'mv', { fail: mvFail, park })
       // A delete fault stubs rm and rmdir alike (its path may be a folder; T7.0c's delete-stub precision).
@@ -5413,10 +5544,13 @@ class CaseRun {
     if (bytes === null) {
       // The tag's own file: a hard link to its master (the same id), or, on a volume without hard links, a copy with the
       // master's size and modification time (a move keeps both; so does a copy, whose leftover source the tree checks
-      // catch: T7.10 review M-4).
-      const found = this.hn._masterTagOf(node, this.linkless)
-      if (found !== tag) {
-        this.problems.push(`after ${rel}: expected stand-in ${tag}, found ${found ? `stand-in ${found}` : this.linkless ? 'another file (not the size and time of any stand-in)' : 'another file (a copy, not the moved stand-in)'}`)
+      // catch: T7.10 review M-4). T7.10b round 16 (T7.8a review m-2): and its size is the master's as it was made (a move
+      // keeps it; an append or a cut through any of its names changes it). Its bytes are not compared (the header).
+      const found = this.hn._masterOf(node, this.linkless)
+      if (found?.tag !== tag) {
+        this.problems.push(`after ${rel}: expected stand-in ${tag}, found ${found ? `stand-in ${found.tag}` : this.linkless ? 'another file (not the size and time of any stand-in)' : 'another file (a copy, not the moved stand-in)'}`)
+      } else if (node.size !== found.size) {
+        this.problems.push(`after ${rel}: stand-in ${tag} (its file id) of ${node.size} bytes, made with ${found.size} (written to after it was planted)`)
       }
     } else {
       const b = after.bytes.get(rel)
@@ -5922,9 +6056,13 @@ class CaseRun {
     }
     if (x.lastResult) this.judgeLastResult(x.lastResult, before, after)
     const pickedRel = x.pick ? this.judgePick(x.pick, before, after) : null
-    this.judgeAfter(x.after, before, after, x.pick && pickedRel ? (x.pick.oneOf.map((p) => this.p(p)).find((p) => basename(p) === pickedRel) ?? null) : null)
+    const pickedFrom = x.pick && pickedRel ? (x.pick.oneOf.map((p) => this.p(p)).find((p) => basename(p) === pickedRel) ?? null) : null
+    this.judgeAfter(x.after, before, after, pickedFrom)
     if (probing) return
-    // A start-file log of [] also means update.log is as before (schema.md, start-file-cases "A path no key names").
+    // T7.10b round 16 (T7.8a review M-2): a start file makes no path the case does not name.
+    if (!this.journal) this.judgeNewPaths(x, before, after, pickedRel, pickedFrom)
+    // A start-file log of [] also means update.log is as before (start-file-cases/schema.md, "The expected end", its last
+    // paragraph: judgeLog's "was created" and judgeNewPaths).
     this.judgeStarted(x, records, pickedRel)
     this.judgeExit(x, exit)
     if (x.budgetUsed !== undefined && x.state !== 'waiting' && elapsed < x.budgetUsed * 1000) this.problems.push(`budgetUsed: the run took ${elapsed} ms, less than the ${x.budgetUsed} s floor`)

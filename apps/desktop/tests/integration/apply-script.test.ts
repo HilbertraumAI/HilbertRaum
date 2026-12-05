@@ -2,9 +2,10 @@
 // P7 "Tests"; W-21). The goldens are T7.0b's `tests/fixtures/updates/journal-states/`, written from the record alone; the
 // harness (`tests/helpers/apply-harness.ts`) builds each case's drive, starts `apply.cmd` or `apply.sh` as the record
 // starts it, and holds the end against the case. The rows that run the real scripts are the per-twin row files
-// (`apply-script.cmd*.test.ts` for T7.2, `apply-script.sh*.test.ts` for T7.3), pending until each task turns its files
-// on; this file holds the harness's own rows: that it reads every case, that its expected last-result.txt lines are ones
-// release 1's reader counts, and that it fails a script that does not do what a case says (C11's mutation proof). Its
+// (`apply-script.cmd*.test.ts` for T7.2, `apply-script.sh*.test.ts` for T7.3), pending until each task turned its files
+// on; this file holds the harness's own rows: that it reads every case, that every row file of both folders stays on
+// (T7.8a m-1), that its expected last-result.txt lines are ones release 1's reader counts, and that it fails a script
+// that does not do what a case says (C11's mutation proof). Its
 // second shared file, `apply-script.addendum.test.ts` (split off by T7.10b to keep each under about 60 s on CI), holds
 // the golden addendums' fields, the proofs that read one field in isolation, the S-b park's proof, and the rows that
 // show the harness's own means at work (the Windows holder, drive removal, the process watch, the bash stubs); its
@@ -184,6 +185,21 @@ describe('the journal goldens, as the harness reads them', () => {
     const onDisk = readdirSync(INTEGRATION).filter((f) => /^(apply-script|launcher-recovery)\..+\.test\.ts$/.test(f) && !shared.includes(f))
     expect(onDisk.filter((f) => !(f in ROW_FILES)).sort()).toEqual([])
     expect(Object.keys(ROW_FILES).filter((f) => !onDisk.includes(f))).toEqual([])
+  })
+
+  // T7.8a review m-1 (the orchestrator's ruling of 2026-12-05): every script exists now (T7.2, T7.3, T7.4a, T7.4b), so no
+  // row file may turn its rows back into todos. registerRows makes every row of a file whose READY is false an it.todo,
+  // which a run counts as pending, never as red; this row is what fails then. Both folders' row files (ROW_FILES).
+  it('holds every row file on: its one READY is `const READY = true` and its one registerRows call is given it (T7.8a m-1)', () => {
+    const off: string[] = []
+    for (const name of Object.keys(ROW_FILES)) {
+      const lines = readFileSync(join(INTEGRATION, name), 'utf8').split(/\r?\n/)
+      const set = lines.filter((l) => /\bREADY\s*=/.test(l))
+      if (set.length !== 1 || set[0] !== 'const READY = true') off.push(`${name}: READY set by ${JSON.stringify(set)}`)
+      const calls = lines.filter((l) => l.includes('registerRows('))
+      if (calls.length !== 1 || calls[0] !== `registerRows('${name}', READY)`) off.push(`${name}: registerRows called as ${JSON.stringify(calls)}`)
+    }
+    expect(off).toEqual([])
   })
 
   // T7.10 review m-1: a golden key the harness does not read would change nothing in silence; the lint names it, and the

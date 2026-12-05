@@ -242,7 +242,21 @@ no file of the drive (a stand-in there is a copy of its own, never a link to the
   - `outside: "unchanged"`: every entry of the outside folder is as it was planted, byte for byte, and the folder
     holds nothing else.
 
-A path no key names is not asserted, with one exception: where `log` is `[]`, `updates/update.log` is as before.
+A start file makes no path that no key of the expected end names (T7.8a review M-2; T7.10b round 16, the orchestrator's
+ruling of 2026-12-05). Every path of the drive afterwards that was not on it before the start must be named, else the
+row fails: a path `paths` names, whatever it expects there (with `is` of an `app-folder` stand-in, also the folder's own
+`Contents/MacOS/<name>` and the folders between); an `only` folder and every name it lists; what `unstated` names, and
+everything below it; `updates/update.log` where `log` holds a line, and `updates/last-result.txt` where `lastResult`
+does; `pick`'s entry at the root, and below it what lay below that entry in `updates/previous/` before. A named path
+names the folders it lies in. The markers, `launch-count.txt` and every other file a start file makes are named by the
+case's `paths` where its row expects them. Everything the harness and its stand-ins write lies outside the drive (their
+records; the `.command`'s unpack cache, in the scratch `HOME`), so no path of the drive is left aside. And the folder the
+start file was started from (the event's working folder: never the drive root; with `bash.byRelativePath` the drive
+root's parent) holds no entry afterwards that it did not hold before the start; in the drive root's parent the harness's
+own capture of the start's output, and the dead pipe of `bash.stdout: dead-pipe`, are left aside by name. A path of
+the drive before is judged by `paths`, `only` and `rest` as above; where `log` is `[]`, `updates/update.log` is as
+before. _Was:_ "A path no key names is not asserted, with one exception: where `log` is `[]`, `updates/update.log` is as
+before."
 
 ## The hostile roots
 

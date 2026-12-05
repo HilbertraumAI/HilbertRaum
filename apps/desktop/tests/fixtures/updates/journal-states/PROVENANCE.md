@@ -188,6 +188,18 @@ schema's `env` paragraph now says how the harness proves that an inherited `SHEL
 `BASH_ENV` of its own) and where it cannot (POSIX mode: `env-bash-shell-options`, which also inherits
 `POSIXLY_CORRECT`, carries no such proof). 377 cases, 941 case-and-twin runs since.
 
+## T7.10b round 16: a `times` fault must be met (2026-12-05)
+
+Written by **Opus 5.5** as T7.10b round 16, after T7.8a's class-B review (M-1: a copy of `apply.sh` whose journal
+rename was one `/bin/mv -f`, past the `mv` stub and with no retry, passed `retry-journal-rename-released`, whose end is
+`j0-app`'s) and the orchestrator's ruling of 2026-12-05. Only `schema.md` changed: the `times` sentence of "faults" now
+says that the harness reads the stub's count after the run and fails the row when it is below `n`, as a means that did
+not take. No case and no value changed (377 cases, 941 case-and-twin runs). The eleven cases with `times` pass with
+`apply.sh` at `7c9f2ad6...` for both bash twins, each count equal to its `times` (WSL; the command twin with a Mac's
+`uname` and `sysctl` stood in); the copy above now fails `retry-journal-rename-released` (0 of 1), and with the stub's
+fault switched off on a copy of the harness all eleven fail, where nine of them passed before. The sibling folder's new
+rule for paths no key names (`../start-file-cases/schema.md`) is not this folder's: these cases keep their `only` lists.
+
 ## Not pinned here
 
 Durations; the exit code of an apply (the record states one for the arguments check and for no bash only); what a
