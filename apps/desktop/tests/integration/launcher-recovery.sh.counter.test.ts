@@ -3,6 +3,6 @@
 // the update rules and sets READY in the same commit; tests/helpers/apply-harness-rows.ts says how a row runs.
 import { registerRows } from '../helpers/apply-harness-rows'
 
-const READY = false
+const READY = true
 
 registerRows('launcher-recovery.sh.counter.test.ts', READY)

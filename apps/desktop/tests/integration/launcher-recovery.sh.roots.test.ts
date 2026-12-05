@@ -4,6 +4,6 @@
 // Pending until T7.4b gives the two bash start files the update rules and sets READY in the same commit.
 import { registerRows } from '../helpers/apply-harness-rows'
 
-const READY = false
+const READY = true
 
 registerRows('launcher-recovery.sh.roots.test.ts', READY)

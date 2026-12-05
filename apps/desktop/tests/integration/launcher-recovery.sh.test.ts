@@ -5,6 +5,6 @@
 // skips, counted, on the macOS leg and under Git Bash: 2 more skips there.
 import { registerRows } from '../helpers/apply-harness-rows'
 
-const READY = false
+const READY = true
 
 registerRows('launcher-recovery.sh.test.ts', READY)
