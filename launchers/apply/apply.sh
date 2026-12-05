@@ -1286,7 +1286,7 @@ hr_resume() {
 
 # --- The body ----------------------------------------------------------------
 hr_main() {
-  set +o errexit +o nounset +o noglob +o noclobber +o allexport +o xtrace +o verbose +o pipefail
+  set +o errexit +o nounset +o noglob +o noclobber +o allexport +o xtrace +o verbose +o pipefail +o keyword
   unset POSIXLY_CORRECT
   set +o posix
   shopt -u failglob nullglob dotglob nocaseglob nocasematch extglob
