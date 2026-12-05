@@ -250,7 +250,9 @@ mac:
 # APPIMAGE_EXTRACT_AND_RUN=1. It still needs fuse3 (a fusermount3 or fusermount program) and /dev/fuse, else it exits
 # 127 and only APPIMAGE_EXTRACT_AND_RUN=1 starts it; spike 4b (P11a) checks fuse3 on stock desktops. With it the
 # AppImage's .desktop entry runs `AppRun %U`, without --no-sandbox (a linux.executableArgs would replace that), and
-# AppRun keeps its `unshare -Ur true` probe, which adds --no-sandbox where user namespaces are not available. F-21's
+# AppRun keeps its `unshare -Ur true` probe, which adds --no-sandbox where user namespaces are not available. With no
+# `compression` key the static path also packs the squashfs with zstd (the legacy path used gzip; read from
+# electron-builder 26.18.0's sources, T7.8a review 2 N-4). F-21's
 # APPIMAGE lookup was measured on this runtime: change it only with a new spike. packaging.test.ts pins it.
 toolsets:
   appimage: "1.0.3"

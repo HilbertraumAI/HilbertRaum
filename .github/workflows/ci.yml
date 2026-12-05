@@ -113,8 +113,8 @@ jobs:
         # two shards of two forks each would add about 15 min to each shard's Test step, and over
         # four about 7 to 8. The Node 22 legs carry none of it and stay at two.
         #
-        # WHY UBUNTU STAYS WHOLE — not just cost. One leg per node version still runs all 449
-        # files in a SINGLE vitest process, so cross-file interference (shared module state, a
+        # WHY UBUNTU STAYS WHOLE — not just cost. One leg per node version still runs every test
+        # file in a SINGLE vitest process, so cross-file interference (shared module state, a
         # leaked global, an ordering dependency) keeps a leg that can see it. A fully sharded
         # matrix would partition that surface away on every leg at once.
         #
