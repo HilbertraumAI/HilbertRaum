@@ -166,7 +166,7 @@ The table lists the contract ids (F-n) that the code and the docs cite.
 | F-18 | The member-name rule, and the root-artifact globs release 1 reads | §4.4 | P4 (the names), P6 | the member-name rule as built in P4 (`updates/member-name.ts`, T4.2 `10989dd1`; golden rows in `updates-artifact-names.test.ts`, CF-45), T4.2's Fable review and the adversarial review (T4.4d) sound with limits, the second Fable review (T4.5) sound; the root globs (`rootArtifactOf`, P3) with their case rule (CF-33, T6.2 `6807e392`) and the star (T6.9 `0307d768`), golden `readers/f13-drive-release/vectors.json` and the scan rows of `commercial-drive-updates-scan.test.ts`, and staging's use of the names (T6.2 `cfcc2b42`) built in P6 (PR-6a), the second review (T6.9 lens 1) sound with limits; values approved |
 | F-19 | What release 1 offers at a start when an update is staged or in progress, and the older-than-drive notice | §5.7 | P7 | planned; values approved |
 | F-20 | `updates/last-result.txt`, the outcome codes, the `UPD-*` reference codes and the old version's notices | §5.3, §5.8 | P7 | planned; values approved |
-| F-21 | The refusal on a root that is not a prepared drive, and the two drive-awareness fixes | §3.6 | P6 (the refusal, the macOS notice), P7 (the static AppImage runtime, T7.12) | the refusal built in P6 (PR-6a: under a root that is no prepared drive the update service's import and discard answer `UPD-NOT-A-DRIVE` (the import, in a build that embeds no key, `UPD-NOT-AVAILABLE` instead, which it checks first) and the service reads and writes nothing there, T6.2 `83600309`; the same in a failure state, T6.3 `8f006e49`), its cases in `updates/import/cases.json` (§10.8), the second review (T6.9 lens 2) sound with limits; the macOS notice PR-6b's; the Linux `APPIMAGE` lookup is on master and found the root in every start mode (spike 4a); the static runtime as built in P7's first half (PR-7a, T7.12 `4164ca31`: `toolsets.appimage: "1.0.3"`, which also switches the squashfs compression to zstd; the `.desktop` entry without `--no-sandbox`, so `AppRun`'s probe alone decides the sandbox, S-P7-1; the key, the `.desktop` line and the probe held by `packaging.test.ts` from the installed electron-builder 26.18.0, the compression by no test; the built file is first read by hand from the next release run's Linux artifact, which the workflow itself does not check, §3.6) |
+| F-21 | The refusal on a root that is not a prepared drive, and the two drive-awareness fixes | §3.6 | P6 (the refusal, the macOS notice), P7 (the static AppImage runtime, T7.12) | the refusal built in P6 (PR-6a: under a root that is no prepared drive the update service's import and discard answer `UPD-NOT-A-DRIVE` (the import, in a build that embeds no key, `UPD-NOT-AVAILABLE` instead, which it checks first) and the service reads and writes nothing there, T6.2 `83600309`; the same in a failure state, T6.3 `8f006e49`), its cases in `updates/import/cases.json` (§10.8), the second review (T6.9 lens 2) sound with limits; the macOS notice PR-6b's; the Linux `APPIMAGE` lookup is on master and found the root in every start mode (spike 4a); the static runtime as built in P7's first half (PR-7a, T7.12 `4164ca31`: `toolsets.appimage: "1.0.3"`, which also switches the squashfs compression to zstd; the `.desktop` entry without `--no-sandbox`, so `AppRun`'s probe alone decides the sandbox, S-P7-1; the key, the `.desktop` line and the probe held by `packaging.test.ts` from the installed electron-builder 26.18.0, the compression by no test; the built file read by hand on the release workflow's run `47584316358` at `b47ad36c` (the workflow itself checks none of it), with all of T7.12's expected values, and started in WSL both ways with `APPIMAGE` absolute, §3.6; its extract-and-run folder on a shared `TMPDIR` an accepted residual, §11.3) |
 | F-22 | `updates/unconfirmed.txt`, the `updates/confirmed/<v>_<os>` files and the start confirmation | §5.3, §5.7 | P7 | planned; values approved |
 | F-23 | The model-manifest old-reader contract | §6.11 | P2 (goldens, reviews) | as built on master, frozen in P2's goldens (T2.10), with the scripts' skip rule (W-62 (b)) and T2.7's fix round as built |
 | F-24 | The AI engine contract: pins, install marker, version relation, release 1's own staged swap | §6.7, §6.11 | P2 (goldens, reviews) | as built on master, frozen in P2's goldens (T2.10), with T8.5c's fix rounds as built; the pre-spawn check with T3.12's two Fable reviews and two fix rounds as built in P3 (golden `f24-markers/copy-shapes.json`) |
@@ -791,12 +791,16 @@ The two drive-awareness fixes of F-21:
   from the entry no longer turns the sandbox off, and **every start's sandbox now rests on that probe
   alone** (S-P7-1): where user namespaces are blocked (expected on a stock Ubuntu 24.04 desktop, whose
   AppArmor restricts them) the app starts without the sandbox as before, and where they are available
-  and `unshare` is installed it starts sandboxed; spike 4a's probe passed in WSL only, and P11a's spike
-  4b records it on stock desktops. `packaging.test.ts` pins the key and reads, offline, the `.desktop`
-  line and the probe that the installed electron-builder makes from this config; no test holds the
-  compression. The built file's runtime, compression and entries are first read by hand from the next
-  release run's Linux artifact (none has run with the key yet; `release.yml` checks none of them; the
-  reads and their expected values: `packaging.md` "The `workflow_dispatch` pre-flight"). The libfuse2 workaround in
+  and `unshare` is installed it starts sandboxed; the probe passed in WSL only (spike 4a, and the
+  release run below), and P11a's spike 4b records it on stock desktops. `packaging.test.ts` pins the key
+  and reads, offline, the `.desktop` line and the probe that the installed electron-builder makes from
+  this config; no test holds the compression. **Read on the built file** by hand (`release.yml` checks
+  none of it; the reads: `packaging.md` "The `workflow_dispatch` pre-flight"): the `linux-appimage`
+  artifact of the release workflow's run `47584316358` at `b47ad36c` (`HilbertRaum-0.1.66.AppImage`)
+  has every value T7.12 expected (type2-runtime `dd6cebe`, offset 944,632, spike 4a's runtime sha256,
+  `Compression zstd`, `Exec=AppRun %U`, the probe in `AppRun`), and it started in WSL Ubuntu 24.04 on a
+  scratch drive root both ways, with FUSE and under `APPIMAGE_EXTRACT_AND_RUN=1`, with `APPIMAGE`
+  absolute and no `--no-sandbox` on any command line. The libfuse2 workaround in
   [`troubleshooting.md`](troubleshooting.md) is now a fallback note for an AppImage of version 0.1.66
   or older.
   **What the lookup relies on** (spike 4a, Δ-39): with the static runtime (and the legacy one under
@@ -807,8 +811,8 @@ The two drive-awareness fixes of F-21:
   `OWD` (unset under extract-and-run and after a start from a deleted folder) and `ARGV0` (the path as
   typed) are never used. The static runtime still needs a `fusermount3` or `fusermount` program
   (package `fuse3`) and `/dev/fuse`, without which only extract-and-run starts; it keeps its
-  extract-and-run folder in `$TMPDIR` and reuses it at the next start; and no AppImage starts from a
-  drive mounted `noexec` (§11.3).
+  extract-and-run folder in `$TMPDIR` and reuses it at the next start, without checking who owns one
+  that already exists (§11.3); and no AppImage starts from a drive mounted `noexec` (§11.3).
 
 Then the file itself is checked: the envelope and the payload as §2 says, the container and its
 members as §4 says, in the order of §4.5.
@@ -6364,11 +6368,19 @@ support window, §9.6; counsel's CRA question stays open, O3).
   Linux at all, update or not; the apply itself still runs from it (`<sh> ./apply.sh`). The static
   runtime needs fuse3's `fusermount3` and `/dev/fuse` (without them only extract-and-run starts), and
   keeps its extract-and-run folder in `$TMPDIR`, one per version (spike 4a; docs in P7, CF-21).
-  Whether it refuses or reuses such a folder that another user made first in a shared `TMPDIR` is not
-  measured (PR-7a exit code review M-2): it is measured on the `linux-appimage` artifact of the next
-  release workflow run, beside T7.12's checks (§3.6); until then the docs advise a `TMPDIR` only the
-  user can write into on a shared computer (`troubleshooting.md`, `known-limitations.md`, written in
-  PR-7a).
+- **Extract-and-run on a shared `TMPDIR`** (accepted residual of the static runtime; PR-7a exit code
+  review M-2, measured on the `linux-appimage` artifact of the release workflow's run `47584316358` at
+  `b47ad36c`, WSL Ubuntu 24.04; the owner, 2026-12-06: the docs always show a private `TMPDIR`). The
+  runtime names its folder `$TMPDIR/appimage_extracted_<md5 of the image>` and does not check the owner
+  or mode of a folder already there: when it cannot write the image's files into one another user made
+  first, it stops (`fopen error: Permission denied`, `Failed to extract AppImage`, exit 127, nothing
+  started); when that folder lets the user write, it extracts into it and starts the app from it, so on
+  a computer with other users and a shared `/tmp` another user can stop such a start or have the app run
+  from files they can change. A start through FUSE does not use the folder, and a `TMPDIR` only the user
+  can write into avoids both (measured). The folder stays after the app quits (kept in each of the five
+  starts measured). `troubleshooting.md` shows extract-and-run only
+  with a private `TMPDIR`; `known-limitations.md` "Security & privacy" (both written in PR-7a). _Was:_
+  "not measured … measured on the next release workflow run".
 - Offline Kits get AI engine updates only from a file (G-31 (b)); every release offered to release-1
   Kits keeps working on release 1's engine where a system has not installed the new one (G-35 (a)).
 - An old but genuine update file can move a Kit up to an outdated version, never down (G-19 (b)).

@@ -72,25 +72,25 @@ it stops at once with this message. Install the package once:
 FUSE also needs the device `/dev/fuse`; without it the AppImage cannot mount itself either (what it
 prints then has not been checked). Start it without FUSE, as below.
 
-No administrator rights on this computer, or no `/dev/fuse`? Start the app without FUSE instead. It
-then unpacks itself into a folder named `appimage_extracted_…` in the system's temporary folder
-(`$TMPDIR` when that is set), several hundred megabytes, so the first start takes longer. The folder
-is kept and reused at the next start of the same version, each version gets its own, and HilbertRaum
-never removes them, so delete old ones yourself when you need the space. A system that empties its
-temporary folder (at a restart, for example) makes the next start unpack again:
-
-```bash
-APPIMAGE_EXTRACT_AND_RUN=1 ./start-hilbertraum.sh            # prepared drive
-APPIMAGE_EXTRACT_AND_RUN=1 ./HilbertRaum-<version>.AppImage   # downloaded AppImage
-```
-
-If other people use this computer, give the start a temporary folder only you can write into, for
-example one under your home folder, since the AppImage keeps its unpacked folder there and reuses it:
+No administrator rights on this computer, or no `/dev/fuse`? Start the app without FUSE instead, with
+a temporary folder only you can write into (a folder under your home folder, made once):
 
 ```bash
 mkdir -p "$HOME/.cache/hilbertraum-tmp" && chmod 700 "$HOME/.cache/hilbertraum-tmp"
-TMPDIR="$HOME/.cache/hilbertraum-tmp" APPIMAGE_EXTRACT_AND_RUN=1 ./start-hilbertraum.sh
+TMPDIR="$HOME/.cache/hilbertraum-tmp" APPIMAGE_EXTRACT_AND_RUN=1 ./start-hilbertraum.sh            # prepared drive
+TMPDIR="$HOME/.cache/hilbertraum-tmp" APPIMAGE_EXTRACT_AND_RUN=1 ./HilbertRaum-<version>.AppImage   # downloaded AppImage
 ```
+
+The AppImage then unpacks itself into a folder named `appimage_extracted_…` in that temporary folder,
+about 460 MB, so the first start takes longer. The folder is kept and reused at the next start of the
+same version, each version gets its own, and HilbertRaum never removes them, so delete old ones yourself
+when you need the space. Use a private folder like this one every time: the AppImage uses a folder of
+that name that is already there without checking who made it, so in a temporary folder other people
+can write into (such as `/tmp`) someone else could put one there first.
+
+**"fopen error: Permission denied" and "Failed to extract AppImage" (exit code 127) on a start without
+FUSE.** A folder of the unpacked folder's name already stands in the temporary folder and belongs to
+someone else. Start the app with your own temporary folder, as shown above.
 
 **Exit code 126 ("Permission denied") on a drive mounted `noexec`.** No AppImage can start from a
 drive that the system mounted with the `noexec` option, with FUSE or without it. Mount the drive

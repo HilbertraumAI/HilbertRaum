@@ -114,10 +114,10 @@ jobs:
       # archives; no Electron zip on any leg) in a folder outside the
       # checkout, so no tracked file changes before the leg's last build (W-17); after its key check the leg packs that
       # folder into one pax tar and uploads it for the toolchain archive. The same in each build leg.
-      # Since the static AppImage runtime (electron-builder.yml `toolsets`, app-update T7.12) the Linux leg's list, read
-      # from the installed electron-builder 26.18.0 and not yet from a run, is appimage@1.0.3 (the archive
-      # appimage-tools-runtime-20251108.tar.gz and its unpacked folder) instead of appimage-12.0.1; that .tar.gz is
-      # unpacked without 7-Zip, and the legacy .7z was the leg's only use of 7-Zip, so 7zip@1.0.0 is expected to go too.
+      # Since the static AppImage runtime (electron-builder.yml `toolsets`, app-update T7.12) the Linux leg's list, as
+      # run 47584316358 (2026-12-05, b47ad36c) packed it, is appimage@1.0.3 (the archive
+      # appimage-tools-runtime-20251108.tar.gz, its unpacked folder and a .state file) and downloads/ (that archive);
+      # appimage-12.0.1 and 7zip@1.0.0 are gone (the legacy .7z was the leg's only use of 7-Zip).
       - run: npm run package:win
         env: { ELECTRON_BUILDER_CACHE: '${{ runner.temp }}/electron-builder-cache' }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

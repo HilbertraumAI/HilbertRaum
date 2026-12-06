@@ -206,9 +206,11 @@ Key config points:
   `AppRun`'s probe alone now decides `--no-sandbox` (app-update S-P7-1). `linux.executableArgs` and
   `appImage.executableArgs` must stay unset: either replaces that default entry. `packaging.test.ts`
   pins the key and reads the entry and the probe from the installed electron-builder; no test holds the
-  compression. The built AppImage is first read by hand, from the `linux-appimage` artifact of the next
-  release workflow run: the workflow checks none of it (the reads and their expected values: "The
-  `workflow_dispatch` pre-flight" below). User-facing
+  compression. The built AppImage is read by hand from the `linux-appimage` artifact of a release
+  workflow run (the workflow checks none of it): on the run `47584316358` at `b47ad36c` every value was
+  as expected and the file started in WSL both ways ("The `workflow_dispatch` pre-flight" below). Its
+  extract-and-run folder is kept and reused, and the runtime does not check who owns one that already
+  exists (measured on that file: [`app-updates.md`](app-updates.md) §11.3). User-facing
   side: `troubleshooting.md` "Linux: the AppImage does not start" and `known-limitations.md` "Security
   & privacy".
 - **The Linux floor is the AI engine's, not the AppImage's (#530).** Electron runs on Ubuntu
@@ -1507,22 +1509,26 @@ build leg points electron-builder at a cache folder outside the checkout (so no 
 before the leg's last build), and after its key check packs that folder into one tar in pax form, which
 keeps file modes and links (a run artifact keeps neither). It uploads the tar as the run artifact
 `electron-builder-cache-win`, `-mac` or `-linux`, kept 90 days. They are inputs of the toolchain archive
-and never reach the draft. What each held in the pre-flight run of 2026-11-30 (T5.8):
+and never reach the draft. What each held in the pre-flight run of 2026-11-30 (T5.8), the Linux row from
+the run `47584316358` of 2026-12-05 at `b47ad36c` (members as System32's `tar.exe` lists them, `./`
+included, for every row):
 
 | Artifact's file | Bytes | Members | Top-level entries |
 |---|---|---|---|
 | `electron-builder-cache-win.tar` | 16,916,480 | 418 | `7zip@1.0.0`, `nsis-3.0.4.1`, `nsis-resources-3.4.1`, `downloads/` |
 | `electron-builder-cache-mac.tar` | 14,804,992 | 12 | `icons@1.2.3`, `downloads/` |
-| `electron-builder-cache-linux.tar` | 14,376,960 | 65 | `7zip@1.0.0`, `appimage-12.0.1`, `downloads/` |
+| `electron-builder-cache-linux.tar` | 77,230,080 | 236 | `appimage@1.0.3`, `downloads/` |
 
-The Linux row is the legacy AppImage toolset's, recorded as that run listed it. Since the static runtime
-(app-update T7.12) the Linux leg fetches `appimage@1.0.3` instead of `appimage-12.0.1`, and the legacy
-`.7z` was the leg's only use of 7-Zip, so `7zip@1.0.0` is expected to leave the Linux cache: read from
-the installed electron-builder 26.18.0, not yet from a run (`release.yml`'s cache comment says the same).
-The next run of the release workflow gives the Linux cache's real listing, which then replaces the row's
-entries here; until then the row stays the record of the 2026-11-30 run.
+The Linux row is the static AppImage runtime's (app-update T7.12): `appimage@1.0.3` holds the toolset's
+archive `appimage-tools-runtime-20251108.tar.gz`, its unpacked folder `appimage-tools-runtime-20251108-1nlug/`
+and a `.state` file, and `downloads/` that archive. The legacy toolset's `appimage-12.0.1` and
+`7zip@1.0.0` are gone (the `.7z` was the leg's only use of 7-Zip; electron-builder 26.18.0 logged
+`downloaded label=appimage-tools-runtime-20251108.tar.gz` and no 7-Zip line). _Was:_ the 2026-11-30 run's
+legacy row, 14,376,960 bytes, 65 members, `7zip@1.0.0`, `appimage-12.0.1`, `downloads/`.
 
-`downloads/` holds each tool's own archive under its sha256. None holds an Electron zip (electron-builder
+`downloads/` holds each tool's own archive in a folder named by a hash, which is not always the archive's
+own sha256 (on the Linux leg `downloads/85eb772e…/` holds the toolset archive, whose sha256 is
+`84021a78…`, the pin in app-builder-lib 26.18.0's `out/toolsets/linux.js`). None holds an Electron zip (electron-builder
 fetches Electron through `@electron/get`, not into this folder); the toolchain archive downloads the
 three Electron zips itself, by their pins. A tar far smaller than these, or with other top-level entries, means the leg wrote its cache
 elsewhere: compare before archiving. To count a tar's members on Windows use `tar.exe` from
@@ -1546,11 +1552,17 @@ nothing and makes no draft. A sound pre-flight shows:
   `unsquashfs -o 944632 -s` on the file shows `Compression zstd`; after `--appimage-extract`,
   `squashfs-root/HilbertRaum.desktop` holds `Exec=AppRun %U` and `squashfs-root/AppRun` the
   `unshare -Ur true` probe. `effcebc`, or `--no-sandbox` in the entry, means the toolset did not apply.
+  Done first on the run `47584316358` (2026-12-05, at `b47ad36c`) in WSL Ubuntu 24.04: every value as
+  above, and one start of the artifact on a scratch drive root both ways, with FUSE (fuse3, `/dev/fuse`,
+  no libfuse2) and under `APPIMAGE_EXTRACT_AND_RUN=1`, `APPIMAGE` absolute, no `--no-sandbox` on any
+  command line (the probe passed there).
 
 The pre-flight of 2026-11-30 took 18 minutes (the two Windows test shards of that time 9 and 12
 minutes, `build-win` 6, `build-mac` 2, `build-linux` 2, `payload` half a minute). `test-win` runs in
-four shards since app-update Δ-96, with the update scripts' cmd rows; its next run gives their times.
-The `release` job's first step is first seen on release 1's own tag run. A failed job that shows the known Windows flake (#458) is re-run once
+four shards since app-update Δ-96, with the update scripts' cmd rows: on the run `47584316358` their
+Test steps took 8 min 50 s, 9 min 34 s, 11 min 55 s and 10 min 6 s (182 files each, 728 in all), and
+the whole run 19.6 minutes (`build-win` 5 min 26 s, `build-mac` 2 min 9 s, `build-linux` 1 min 25 s,
+`payload` 33 s). The `release` job's first step is first seen on release 1's own tag run. A failed job that shows the known Windows flake (#458) is re-run once
 with `gh run rerun <run> --failed`; any other red job is read, not re-run.
 
 **The update key check: the release guard's three steps (app-update W-3, F-3;

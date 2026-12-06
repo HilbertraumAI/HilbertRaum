@@ -129,8 +129,8 @@ password recovery — are documented in
   entry is `Exec=AppRun %U`, so a desktop shortcut built from that entry starts the app sandboxed
   wherever the namespaces are available and `unshare` is installed. Up to 0.1.66 the entry passed
   `--no-sandbox` unconditionally, so such a shortcut started those versions unsandboxed even there.
-  The new entry is read from the build tool's sources; the built AppImage is first checked by hand
-  on the next release run's Linux artifact (the release workflow does not check it). Measured on the
+  The new entry was read from the build tool's sources and then, by hand, in the AppImage of the
+  release workflow's run `47584316358` (the workflow itself does not check it). Measured on the
   v0.1.62 AppImage (2026-10-01) in an Ubuntu
   24.04 container without user namespaces: the main process, the zygote and the renderers all ran
   with `--no-sandbox` and the app stayed up. Not yet repeated on a stock Ubuntu 24.04 desktop,
@@ -138,14 +138,18 @@ password recovery — are documented in
   system's containment of a compromised renderer process; context isolation, the CSP, the
   navigation guards and the deny-by-default permissions are unaffected. Windows and macOS are not
   affected. Build detail: [`packaging.md`](packaging.md) "Portable build".
-- **On Linux, a start without FUSE keeps the unpacked app in the temporary folder.** From the first
-  version after 0.1.66, an AppImage started with `APPIMAGE_EXTRACT_AND_RUN=1` unpacks itself into a
-  folder in `TMPDIR` named after the image and reuses that folder at its next start (measured with
-  `TMPDIR` set to a folder of the tester's own). Whether it refuses a folder of that name that another
-  user made first in a shared temporary folder is not measured yet (the next release run's AppImage is
-  the first to be checked), so on a computer other people use, point `TMPDIR` at a folder only you can
-  write into before such a start ([`troubleshooting.md`](troubleshooting.md) "Linux: the AppImage does
-  not start"; [`app-updates.md`](app-updates.md) §11.3).
+- **On Linux, a start without FUSE trusts whatever folder of its name it finds in the temporary
+  folder (accepted).** From the first version after 0.1.66, an AppImage started with
+  `APPIMAGE_EXTRACT_AND_RUN=1` unpacks itself into a folder in `TMPDIR` named after the image, keeps it
+  after the app quits and reuses it at its next start, without checking who owns a folder of that name
+  that is already there. Measured on the AppImage of the release workflow's run `47584316358` (at
+  `b47ad36c`): when another user made that folder first and it does not let you write, the start stops
+  with `fopen error: Permission denied` and `Failed to extract AppImage` (exit 127) and starts nothing;
+  when it does let you write, the app is started from that folder, from files the other user can
+  change. A start through FUSE does not use the folder. A temporary folder only you can write into
+  avoids both, so the troubleshooting guide shows this start only that way
+  ([`troubleshooting.md`](troubleshooting.md) "Linux: the AppImage does not start";
+  [`app-updates.md`](app-updates.md) §11.3).
 - **Display preferences reset once, on the update that moved the app to its own scheme (#560;
   owner decision 2026-10-03: accepted).** The app's pages moved from `file://` to
   `hilbertraum://app/` so that a script in a window can no longer read arbitrary local files
