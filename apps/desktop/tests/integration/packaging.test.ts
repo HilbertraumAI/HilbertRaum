@@ -10,6 +10,7 @@ import { globToRegExp } from '../helpers/globs'
 import {
   asarPackageDirs,
   builderFile,
+  builderRequire,
   packedArtifact,
   packedFuseWire,
   packedNodeModules,
@@ -18,7 +19,7 @@ import {
   type LockPackages,
   type PackedPackage
 } from '../helpers/asar-layout'
-import { builderConfig, DESKTOP_ROOT, filesUnder, lockPackages, REPO_ROOT, repoText } from '../helpers/repo-files'
+import { builderConfig, DESKTOP_ROOT, filesUnder, lockPackages, REPO_ROOT, repoText, type BuilderConfig } from '../helpers/repo-files'
 import { KIT_PLATFORM_SPECS } from '../../src/main/services/commercial-drive'
 import { APP_SCHEME } from '../../src/main/app-protocol'
 import { validateRuntimeSources } from '../../src/shared/runtime-sources'
@@ -452,6 +453,64 @@ describe('electron-builder.yml electronFuses (#560, #562)', () => {
     expect(win).toMatch(/type:\s*"INTEGRITY"/)
     expect(win).toMatch(/id:\s*"ELECTRONASAR"/)
     expect(mac).toMatch(/appPlist\.ElectronAsarIntegrity\s*=/)
+  })
+})
+
+// App-update G-6 (a), T7.12 (docs/app-updates.md §3.6, F-21): the AppImage's runtime. electron-builder's default toolset
+// ("0.0.0", appimage-12.0.1) builds the legacy FUSE 2 runtime, which dlopen()s libfuse.so.2; a stock Ubuntu 24.04 desktop
+// has no libfuse2, and without it spike 4a's AppImage with that runtime failed 3 of 3 starts (WSL2 Ubuntu 24.04). "1.0.3"
+// is the static runtime (type2-runtime dd6cebe): it started 3 of 3 there, normally and under APPIMAGE_EXTRACT_AND_RUN=1,
+// and F-21's APPIMAGE lookup was measured on it. Only `npm run package` on Linux reads the value, so the green gate pins
+// it.
+describe("electron-builder.yml's AppImage runtime is the static one (app-update G-6 (a), T7.12, spike 4a)", () => {
+  it('pins toolsets.appimage "1.0.3": the static runtime, no libfuse2', () => {
+    expect(builderConfig().toolsets).toEqual({ appimage: '1.0.3' })
+  })
+
+  // What the record says the switch writes (§3.6): the AppImage's .desktop entry without --no-sandbox, and AppRun's
+  // `unshare -Ur true` probe kept, which adds --no-sandbox only where user namespaces are not available. Read offline from
+  // the installed electron-builder with this config: its own loader and validator (a value its scheme.json does not know
+  // fails `npm run package` there), its AppImage target's desktop entry (a linux or appImage `executableArgs` would
+  // replace the toolset's default arguments), and its AppRun template, which both runtimes share. Only a built AppImage
+  // shows the two files as shipped; this row reads what the installed electron-builder generates for them.
+  it('the installed electron-builder takes it offline: the .desktop entry has no --no-sandbox, AppRun keeps its unshare probe', async () => {
+    const eb = builderRequire()
+    const { getConfig, validateConfiguration } = eb('./out/util/config/config') as {
+      getConfig: (projectDir: string, configPath: string, configFromOptions: null) => Promise<BuilderConfig>
+      validateConfiguration: (config: BuilderConfig, debugLogger: { isEnabled: boolean; add: () => void }) => Promise<void>
+    }
+    const config = await getConfig(DESKTOP_ROOT, join(DESKTOP_ROOT, 'electron-builder.yml'), null)
+    await validateConfiguration(config, { isEnabled: false, add: () => undefined })
+    // The packager fields the AppImage target's desktop entry reads, as LinuxPackager sets them from this config and
+    // apps/desktop/package.json (which has no desktopName; the config has no fileAssociations or protocols).
+    const pkg = JSON.parse(repoText('apps', 'desktop', 'package.json')) as { version: string; description: string }
+    const packager = {
+      config,
+      platformSpecificBuildOptions: config.linux ?? {},
+      appInfo: { productName: config.productName, buildVersion: pkg.version, description: pkg.description },
+      executableName: config.executableName,
+      info: { metadata: pkg },
+      fileAssociations: []
+    }
+    const { default: AppImageTarget } = eb('./out/targets/appimage/AppImageTarget') as {
+      default: new (ignored: null, packager: object, helper: object, outDir: string) => { desktopEntry: { value: Promise<string> } }
+    }
+    const { LinuxTargetHelper } = eb('./out/targets/LinuxTargetHelper') as { LinuxTargetHelper: new (packager: object) => object }
+    const target = new AppImageTarget(null, packager, new LinuxTargetHelper(packager), join(DESKTOP_ROOT, 'release'))
+    const entry = await target.desktopEntry.value
+    expect(entry.split('\n').filter((line) => line.startsWith('Exec='))).toEqual(['Exec=AppRun %U'])
+    const { generateAppRunScript } = eb('./out/targets/appimage/appImageUtil') as {
+      generateAppRunScript: (templateConfig: Record<string, string>) => string
+    }
+    const appRun = generateAppRunScript({
+      DesktopFileName: `${config.executableName}.desktop`,
+      ExecutableName: String(config.executableName),
+      ProductName: String(config.productName),
+      ProductFilename: String(config.productName),
+      ResourceName: `appimagekit-${config.executableName}`
+    })
+    expect(appRun).toMatch(/! unshare -Ur true\b[^\n]*; then\n\s*NO_SANDBOX=\(--no-sandbox\)\n/)
+    expect(appRun).toContain('exec "$BIN" "${NO_SANDBOX[@]}"')
   })
 })
 
@@ -929,7 +988,7 @@ describe("release.yml's release side: pinned labels, the payload job, the Linux 
         .map((s) => ({ job, name: s.with?.name, file: String(s.with?.path ?? '').split('/').pop() ?? '' }))
     )
   const without = (uses: string | undefined): string | undefined => uses?.replace(/@.*$/, '')
-  const PAYLOAD_LINE = `node scripts/release/make-payload.mjs --checkout . --artifacts "$RUNNER_TEMP/apps" --apply apps/desktop/tests/fixtures/release-tooling/apply --inputs scripts/release/payload-inputs.json --out "$RUNNER_TEMP/payload/${PAYLOAD_FILE}"`
+  const PAYLOAD_LINE = `node scripts/release/make-payload.mjs --checkout . --artifacts "$RUNNER_TEMP/apps" --apply launchers/apply --inputs scripts/release/payload-inputs.json --out "$RUNNER_TEMP/payload/${PAYLOAD_FILE}"`
 
   it('every job runs on a pinned runner label: windows-2025, macos-15 (as ci.yml), ubuntu-24.04 (W-60)', () => {
     expect(Object.fromEntries(Object.entries(jobs).map(([name, job]) => [name, job['runs-on']]))).toEqual({
@@ -978,9 +1037,9 @@ describe("release.yml's release side: pinned labels, the payload job, the Linux 
       expect(found.map((u) => u.job), artifact).toEqual([leg])
       expect(globToRegExp(found[0]!.file).test(KIT_PLATFORM_SPECS[platform].artifact('9.9.9')), `${found[0]!.file} names the ${platform} app`).toBe(true)
     }
-    // What the command line names from the checkout is there: the tool, the inputs file, the apply scripts (the fixture
-    // stand-ins of T5.4 until P7's launchers/apply/).
-    for (const rel of ['scripts/release/make-payload.mjs', 'scripts/release/payload-inputs.json', 'apps/desktop/tests/fixtures/release-tooling/apply/apply.cmd', 'apps/desktop/tests/fixtures/release-tooling/apply/apply.sh']) {
+    // What the command line names from the checkout is there: the tool, the inputs file, the apply scripts every update
+    // file carries (P7's launchers/apply/; T7.13 retired T5.4's fixture stand-ins).
+    for (const rel of ['scripts/release/make-payload.mjs', 'scripts/release/payload-inputs.json', 'launchers/apply/apply.cmd', 'launchers/apply/apply.sh']) {
       expect(existsSync(join(REPO_ROOT, ...rel.split('/'))), rel).toBe(true)
     }
   })
@@ -1274,7 +1333,10 @@ describe("release.yml's release side: pinned labels, the payload job, the Linux 
       writeFileSync(file, bytes)
     }
     for (const rel of ['apps/desktop/package.json', 'model-manifests/runtime-sources.yaml']) put(rel, readFileSync(join(REPO_ROOT, ...rel.split('/'))))
-    for (const name of readdirSync(join(REPO_ROOT, 'launchers'))) put(`launchers/${name}`, readFileSync(join(REPO_ROOT, 'launchers', name)))
+    // The start files only: a folder there (P7's launchers/apply/, which make-payload reads through --apply) is no file.
+    for (const entry of readdirSync(join(REPO_ROOT, 'launchers'), { withFileTypes: true })) {
+      if (entry.isFile()) put(`launchers/${entry.name}`, readFileSync(join(REPO_ROOT, 'launchers', entry.name)))
+    }
     // HEAD's tree must hold the build-date step's file (record §5.10); a stand-in, the step's own code is this tree's.
     put('apps/desktop/build-date-plugin.ts', '// a stand-in for the build-date step\n')
     const gitConfig = join(root, 'gitconfig')

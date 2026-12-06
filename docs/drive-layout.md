@@ -48,7 +48,26 @@ From the root, these paths are derived and created (idempotently) on first run:
 │   ├── update.log         #   the plaintext, content-free support log, readable before unlock: one line
 │   │                      #   per start, failed start and unlock attempt, and per update import and
 │   │                      #   start-up sweep (app-updates.md §8.2, §4.5); over 64 KiB the app keeps the
-│   │                      #   newest 32 KiB through update.log.tmp + a rename
+│   │                      #   newest 32 KiB through update.log.tmp + a rename. Since P7 the start files
+│   │                      #   (`r1-launcher`) and the update scripts (`apply-<version>` or `apply`) append
+│   │                      #   their own lines (app-updates.md §5.5, §5.6); a start file's --check prints it
+│   ├── applying/          # an update in progress (app-updates.md §5.2, §5.5): made by the app's hand-off
+│   │                      #   (P7's second half; no build writes it yet) with handoff.txt and the update
+│   │                      #   scripts apply.cmd and apply.sh copied from the staged update. The script adds
+│   │                      #   started (its first action), its lock (apply.lock, held open by cmd;
+│   │                      #   apply.lock.d/ with owner, bash), journal.txt (journal.tmp while written),
+│   │                      #   step-saved, step-launchers, step-result and, last, done; launch-1..3 (one
+│   │                      #   per resume a start file began) and finish-1..3 (one per hand-off) are
+│   │                      #   deleted by the script that takes the lock. The script removes the folder
+│   │                      #   at its end; while it exists a start file resumes it (rule 1)
+│   ├── previous/          #   what an update replaced: at most one app per system, the replaced start
+│   │                      #   files; a start file brings an app back from here (rule 2, the counter)
+│   ├── applied/           #   <v>.json and <v>.dsse.json: a forward update's record and its envelope
+│   ├── unconfirmed.txt    #   `<version> <token>`: the version an update installed (the script writes it
+│   │                      #   through unconfirmed.tmp), until that version opens
+│   ├── launch-count.txt   #   `<count> <version>`: the start files' launch counter for that version
+│   ├── confirmed/         #   <v>_<os>, empty: version <v> opened on system <os> (the app writes it, P7's
+│   │                      #   second half; the start files and the update scripts read it)
 │   ├── staging/           # an imported update file, staged (app-updates.md §4.2, §4.5; made by an
 │   │   │                  #   import's data pass, never earlier; no screen offers the import yet)
 │   │   ├── <v>/           #   the staged update of version <v>, at most one: files/ (its members, each
@@ -59,9 +78,11 @@ From the root, these paths are derived and created (idempotently) on first run:
 │   │                      #   commit, a refusal, a cancel or the next start's sweep
 │   ├── .write-probe       #   transient: an import's write check writes one byte here and deletes it
 │   │                      #   again (a file another program holds may stay until the next import)
-│   └── last-result.txt    #   the update attempts' outcome lines (the apply, the start files and the app
-│                          #   write them, P7); an import's commit appends `cleared <v> <token>` when the
-│                          #   file still marks <v> (app-updates.md §4.5, §5.3)
+│   └── last-result.txt    #   the update attempts' outcome lines, append-only: the update scripts write
+│                          #   applied, went-back, fallback, incomplete, timeout, io-error or
+│                          #   synced-folder, a start file's launch counter fallback, and the app its own
+│                          #   (P7's second half); an import's commit appends `cleared <v> <token>` when
+│                          #   the file still marks <v> (app-updates.md §4.5, §5.3, §5.8)
 └── config/                # drive.json / policy.json / checksums.json / workspace.json (vault descriptor)
                            #   drive-release.json: what the drive was built with (apps, start files,
                            #   engines; written by the drive scripts, app-updates.md §8.5)
@@ -162,8 +183,12 @@ HILBERTRAUM/
 │                                                #   staged.json, at most one; .incoming-<v>/ while its members are
 │                                                #   written and hashed; app-updates.md §4.2, §4.5); .write-probe (an
 │                                                #   import's one-byte check, deleted again unless another program
-│                                                #   holds it); last-result.txt (P7's;
-│                                                #   an import's commit appends its `cleared` line) — none on a sold drive: the sell
+│                                                #   holds it); last-result.txt (the update scripts', the start
+│                                                #   files' and the app's outcome lines; an import's commit
+│                                                #   appends its `cleared` line); since P7 also the update's
+│                                                #   own entries, as in the layout above: applying/ (an update
+│                                                #   in progress), previous/, applied/, unconfirmed.txt,
+│                                                #   launch-count.txt and confirmed/ (app-updates.md §5.2) — none on a sold drive: the sell
 │                                                #   gate refuses any entry in it, an empty folder included (a Kit
 │                                                #   that was started; app-update W-33, T3.8); an empty updates/
 │                                                #   itself passes
@@ -204,6 +229,14 @@ HILBERTRAUM/
 > portable app and set `HILBERTRAUM_DRIVE_ROOT` from **their own location** every launch — never a hardcoded
 > drive letter — so the same drive continues the same encrypted workspace on any laptop (success
 > criterion #10). `tests/integration/launcher-execution.test.ts` runs each launcher in a scratch root.
+> Since P7's first half they also carry the first sold version's update rules, frozen with it
+> ([`app-updates.md`](app-updates.md) §5.6, table B.6): before the start, in this order, an update in
+> progress under `updates/applying/` is resumed (three times at most, then a message), three starts of a
+> version `updates/unconfirmed.txt` names that never opened restore the one in `updates/previous/`
+> where they can (else a message), and
+> a top level with no app gets one back from `updates/previous/`. `--check` (`/check`) skips all three
+> and moves, writes and starts nothing. The update scripts they resume live in `launchers/apply/` and
+> reach a drive only inside an update file (§5.5).
 > A **commercial (sellable) drive** ships `policy.json` in the commercial posture (encryption required,
 > plaintext off, models must verify, no phone-home — model downloads are a permitted user action;
 > `network.allow_update_checks` is `false` and there is no telemetry) plus the Kit's reserved
@@ -236,8 +269,13 @@ HILBERTRAUM/
 > - Model manifests live in a **top-level `model-manifests/`** dir (discovered by
 >   `services/models.ts` `resolveManifestsDir`), **not** `models/manifests/`.
 > - The spec §6 sketch also shows `updates/{incoming,applied}/`, `workspace/{encrypted,
->   plaintext-dev,backups}/`, and `runtime/embeddings/` — **not shipped**: there is no update
->   mechanism yet (see *Updating a drive* below), the workspace is a single flat dir whose DB is
+>   plaintext-dev,backups}/`, and `runtime/embeddings/`. Of the two update folders, `updates/applied/`
+>   exists since app-update P7's first half: a forward update's script writes `<v>.json` there (one
+>   line: the version it installed and, per system, the version it replaced, `none` or `unknown`) and
+>   `<v>.dsse.json` (a copy of the update's signed envelope), for the new version to read; release 1
+>   never reads them (`app-updates.md` §5.5 "J5's records"). No build hands an update to the scripts
+>   yet (see *Updating a drive* below). `incoming/` is not part of the update design and was never
+>   built: an import stages under `updates/staging/` (`app-updates.md` §4.2). The rest are **not shipped**: the workspace is a single flat dir whose DB is
 >   `hilbertraum.sqlite` or `hilbertraum.sqlite.enc` (mode is an attribute, not a directory), and the embeddings
 >   sidecar reuses the same `runtime/llama.cpp/<os>/` binary.
 >

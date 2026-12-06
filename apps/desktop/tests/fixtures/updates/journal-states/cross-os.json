@@ -1,0 +1,75 @@
+{
+  "contract": "The cross-OS resume: one fixture set, every twin. Written by app-update task T7.0b from docs/app-updates.md alone, before any apply script existed; each case holds the end the record states. drive.json holds the twins, the names, the stand-ins and the drive states the cases build on; schema.md says how to read every field",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "cross-os-j3-written-by-cmd",
+      "why": "5.5 (one on-disk state machine serves both twins: an apply interrupted on Windows may be resumed by apply.sh on a Mac after the drive moved, and the reverse); 5.11 \"The other twin and the other system\" (journal.txt holds no system-specific value; every move is by version; os and boot only gate the wait; cmd ignores the bash lock and bash the cmd one; both read CR LF and LF); 5.3 \"`journal.txt`\" (LF from bash and CR LF from cmd); 5.5 the waited event (bash logs s=0 for another computer's handoff.txt). J3 as apply.cmd left it on a Windows computer (journal.txt and unconfirmed.txt with CR LF, its lock file, its update.log lines with the d= time field), the hand-off record from that computer; resumed by each twin",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j3",
+        "set": {
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/handoff.txt": {"lines":["pid 4242","version 1.1.0","budget 30","os win32","boot {host.boot+3600}"],"eol":"lf"},
+          "updates/applying/journal.txt": {"lines":["journal 1","version 1.1.0","mode forward","to 1.1.0","from-win32 1.0.0","from-darwin 1.0.0","from-linux 1.0.0"],"eol":"crlf"},
+          "updates/applying/apply.lock": {"empty":true},
+          "updates/unconfirmed.txt": {"lines":["1.1.0 271828182845"],"eol":"crlf"},
+          "updates/update.log": {
+            "text": "\nr1-app win32 handoff-spawned version=1.1.0 t=2026-11-30T10:00:00Z\n\r\napply-1.1.0 win32 started by=app d=\"30.11.2026 11:00:01,07\"\r\n\r\napply-1.1.0 win32 waited attempts=3 d=\"30.11.2026 11:00:01,11\"\r\n\r\napply-1.1.0 win32 journal mode=forward to=1.1.0 d=\"30.11.2026 11:00:01,15\"\r\n"
+          }
+        }
+      },
+      "event": {"start":"rule1"},
+      "sameAs": "j3-resume"
+    },
+    {
+      "id": "cross-os-j3-written-by-bash",
+      "why": "5.5 (one on-disk state machine serves both twins: an apply interrupted on Windows may be resumed by apply.sh on a Mac after the drive moved, and the reverse); 5.11 \"The other twin and the other system\" (journal.txt holds no system-specific value; every move is by version; os and boot only gate the wait; cmd ignores the bash lock and bash the cmd one; both read CR LF and LF); 5.3 \"`journal.txt`\" (LF from bash and CR LF from cmd); 5.5 the waited event (bash logs s=0 for another computer's handoff.txt). 5.5 \"Lock, bash\" (an owner that names another system, or a PID that is not alive, is stale). J3 as apply.sh left it on a Linux computer (LF, its lock folder with its owner, t= lines), the hand-off record from that computer; resumed by each twin",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j3",
+        "set": {
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/handoff.txt": {"lines":["pid 4242","version 1.1.0","budget 30","os linux","boot {host.boot+3600}"],"eol":"lf"},
+          "updates/applying/journal.txt": {"lines":["journal 1","version 1.1.0","mode forward","to 1.1.0","from-win32 1.0.0","from-darwin 1.0.0","from-linux 1.0.0"],"eol":"lf"},
+          "updates/applying/apply.lock.d/owner": {"lines":["pid {pid.dead}","os linux","boot 1795000000","lstart Mon Nov 30 10:00:00 2026"],"eol":"lf"},
+          "updates/unconfirmed.txt": {"lines":["1.1.0 271828182845"],"eol":"lf"},
+          "updates/update.log": {
+            "text": "\nr1-app linux handoff-spawned version=1.1.0 t=2026-11-30T10:00:00Z\n\napply-1.1.0 linux started by=app t=2026-11-30T10:00:01Z\n\napply-1.1.0 linux waited s=0 t=2026-11-30T10:00:01Z\n\napply-1.1.0 linux journal mode=forward to=1.1.0 t=2026-11-30T10:00:01Z\n"
+          }
+        }
+      },
+      "event": {"start":"rule1"},
+      "sameAs": "j3-resume"
+    },
+    {
+      "id": "cross-os-j0-handed-off-elsewhere",
+      "why": "5.5 (one on-disk state machine serves both twins: an apply interrupted on Windows may be resumed by apply.sh on a Mac after the drive moved, and the reverse); 5.11 \"The other twin and the other system\" (journal.txt holds no system-specific value; every move is by version; os and boot only gate the wait; cmd ignores the bash lock and bash the cmd one; both read CR LF and LF); 5.3 \"`journal.txt`\" (LF from bash and CR LF from cmd); 5.5 the waited event (bash logs s=0 for another computer's handoff.txt). 5.5 B.5 \"J0 handed off\" (who may resume it: rule 1, on any computer the drive is plugged into). The app handed off on another computer and system, the apply never ran there; rule 1 resumes here",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j0",
+        "set": {
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/handoff.txt": {"lines":["pid 4242","version 1.1.0","budget 30","os {other.os}","boot {host.boot+3600}"],"eol":"lf"}
+        }
+      },
+      "event": {"start":"rule1"},
+      "sameAs": "j0-resume"
+    },
+    {
+      "id": "cross-os-j4-saved-written-by-other-twin",
+      "why": "5.5 (one on-disk state machine serves both twins: an apply interrupted on Windows may be resumed by apply.sh on a Mac after the drive moved, and the reverse); 5.11 \"The other twin and the other system\" (journal.txt holds no system-specific value; every move is by version; os and boot only gate the wait; cmd ignores the bash lock and bash the cmd one; both read CR LF and LF); 5.3 \"`journal.txt`\" (LF from bash and CR LF from cmd); 5.5 the waited event (bash logs s=0 for another computer's handoff.txt). 5.5 B.5 \"J4 saved\"; 5.2 the step-saved row (both twins read the step files). J4 saved as the other twin left it, journal.txt in the other twin's line ends",
+      "twins": ["cmd","sh","command"],
+      "before": {
+        "base": "j4s",
+        "set": {
+          "updates/applying/launch-1": {"empty":true},
+          "updates/applying/handoff.txt": {"lines":["pid 4242","version 1.1.0","budget 30","os {other.os}","boot {host.boot+3600}"],"eol":"lf"},
+          "updates/applying/journal.txt": {"lines":["journal 1","version 1.1.0","mode forward","to 1.1.0","from-win32 1.0.0","from-darwin 1.0.0","from-linux 1.0.0"],"eol":"other"}
+        }
+      },
+      "event": {"start":"rule1"},
+      "sameAs": "j4-saved-resume"
+    }
+  ]
+}

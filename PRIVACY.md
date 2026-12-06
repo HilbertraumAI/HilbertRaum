@@ -235,11 +235,19 @@ records, and the database engine's version), one when a start fails (why, as a f
 known, the error code and the name of the system call that failed), and one after each attempt to
 unlock the workspace, wrong passwords included (the outcome as a fixed word, the workspace's format
 number and the app version that last opened it, and, when an error stopped the attempt, the error
-code and the name of the system call that failed). Each line carries its time, to the second. A
-line never holds a file name, a path, your text, a password or a free-form error message, but
-anyone who holds the drive can read the log without your password, including when the app was
-started and when someone tried to unlock it. It stays on the drive, and the app never sends it
-anywhere.
+code and the name of the system call that failed). Each of these lines carries its time, to the
+second. The start files on the drive (`Start HilbertRaum` and its Mac and Linux twins) and the
+scripts that install an update add short lines of their own: what they did at a start or during an
+update (for example that they counted a start of a newly installed version, brought back the
+previous version, or refused to start because two app versions are on the drive), with the versions,
+counts and steps involved as numbers or fixed words. Their time: on a Mac and on Linux the
+computer's clock in UTC, to the second; on Windows the date and time as the command prompt reports
+them (normally in your region's format), except that the Windows start file's lines carry the value
+of a `DATE` or `TIME` environment variable instead, if one has been set on that computer. Apart from
+such a variable's value, no line holds a file name, a path, your text, a password or a free-form
+error message, but anyone who holds the drive can read the log without your password,
+including when the app was started and when someone tried to unlock it. It stays on the drive, and
+nothing in HilbertRaum sends it anywhere.
 While the workspace is **unlocked**, a decrypted working copy of the
 database exists on disk (and a transient decrypted copy of a document or image exists briefly during
 re-indexing, when you open an image-analysis entry, or while a document is being translated); these

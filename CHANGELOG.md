@@ -71,6 +71,19 @@ from its first public `1.0.0` release onward.
   each release build now records the date of the commit it was built from (the future age and end-of-support
   reminders count from it), the release workflow checks that date inside each package, and each build first lists
   any changed files, since a build from a changed tree records no date.
+- **The start files now know what to do during an update, and the Linux AppImage no longer needs FUSE 2.** The
+  start files on the drive (`Start HilbertRaum`, `Start HilbertRaum.command`, `start-hilbertraum.sh`) can now
+  finish an update that was cut short, and bring back the previous version when a newly installed one has not
+  opened after three starts. Nothing in the app installs an update yet, so for you only three small things change:
+  when a start file refuses to start because it finds two app versions on the drive, it adds "If this appeared
+  after an update, do not delete anything yet."; its `--check` (`/check` on Windows) also shows the drive's support
+  log; and it adds a line to that log when it refuses two apps or acts on an update. On Linux the AppImage now
+  starts without the older FUSE 2 library (`libfuse2`), which newer distributions no longer install, and needs
+  FUSE 3 (`fuse3`) instead; started with `APPIMAGE_EXTRACT_AND_RUN=1` it keeps its unpacked copy in the temporary
+  folder for the next start. A desktop shortcut made from the AppImage now keeps Chromium's sandbox wherever the
+  system allows it. For maintainers: the two update scripts each update file will carry are in `launchers/apply/`,
+  the release workflow puts them into the update's file list, and the Windows test jobs on Node 24 run in four
+  parts instead of two.
 - **For Kit builders:** `build-commercial-drive` needs the Kit's support end, `-SupportEnd YYYY-MM`
   (`--support-end`), on every run but `-VerifyOnly`, writes it once to `config/kit-support.txt`, and writes the
   drive's release record as its last write before the final check; that check also refuses a Kit without these,

@@ -51,10 +51,12 @@
 //
 //   2. End-to-end half. Launch the app with the perf log on, from the drive's own launcher so
 //      HILBERTRAUM_MANIFESTS_DIR points at the drive (a two-line wrapper beside the launcher, the
-//      #334 protocol's `_334-start-perf.cmd`):
+//      #334 protocol's `_334-start-perf.cmd`; its last line runs the launcher by its name, never by
+//      `call`: while an update is in progress the launcher's rule 1 ends a batch file that calls it,
+//      app-update CF-17):
 //        @echo off
 //        set "HILBERTRAUM_PERF_LOG=1"
-//        call "%~dp0Start HilbertRaum.cmd" %*
+//        "%~dp0Start HilbertRaum.cmd" %*
 //      Unlock, open Performance, and LEAVE IT OPEN through a few chat answers and a model start —
 //      every one of those pushes a refetch, and that repeat cost is what the issue is about.
 //
