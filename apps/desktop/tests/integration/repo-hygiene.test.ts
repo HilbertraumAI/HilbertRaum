@@ -897,6 +897,32 @@ describe('repo hygiene — the macOS cache-copy fact: decided once, read by the 
     }
     count(source)
     expect(uses, `${kept} is named only where it is declared, decided, handed to the gate and read at the close`).toBe(4)
+
+    // Nor in the two files that carry it on (T6.12 review m4), counted the same way (names in the syntax tree, so a
+    // comment does not count): in ipc/registerWorkspaceIpc.ts the hook `macCacheCopy` (declared, read once at
+    // registration, put on a gate's state) and the latch `macCacheCopyNotice` (declared, read and cleared at an
+    // `unlocked` state, cleared in `forGate`, read there); in shutdown.ts the close's dependency `macCacheCopyClose`
+    // (declared, called once). A log call naming one of them turns this red.
+    const usesIn = (file: string, name: string): number => {
+      const path = join(DESKTOP_ROOT, 'src', 'main', ...file.split('/'))
+      const tree = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+      let n = 0
+      const countIn = (node: ts.Node): void => {
+        if (ts.isIdentifier(node) && node.text === name) n++
+        ts.forEachChild(node, countIn)
+      }
+      countIn(tree)
+      return n
+    }
+    expect({
+      'ipc/registerWorkspaceIpc.ts macCacheCopy': usesIn('ipc/registerWorkspaceIpc.ts', 'macCacheCopy'),
+      'ipc/registerWorkspaceIpc.ts macCacheCopyNotice': usesIn('ipc/registerWorkspaceIpc.ts', 'macCacheCopyNotice'),
+      'shutdown.ts macCacheCopyClose': usesIn('shutdown.ts', 'macCacheCopyClose')
+    }).toEqual({
+      'ipc/registerWorkspaceIpc.ts macCacheCopy': 3,
+      'ipc/registerWorkspaceIpc.ts macCacheCopyNotice': 5,
+      'shutdown.ts macCacheCopyClose': 2
+    })
   })
 
   it('the notice’s code stands in no file under src/main: no log line, no event, no field names it', () => {

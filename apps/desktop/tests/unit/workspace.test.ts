@@ -101,6 +101,10 @@ describe('isMacCacheCopy: started from the Mac cache with no drive root (T6.12)'
   const CACHED_EXE = `/Users/anna/Library/Caches/HilbertRaum/HilbertRaum-0.1.70-mac-arm64.app/${APP}`
   type Facts = Parameters<typeof isMacCacheCopy>[0]
   const facts = (over: Partial<Facts>): Facts => ({ platform: 'darwin', driveRoot: undefined, exePath: CACHED_EXE, home: HOME, ...over })
+  // One home folder's name in the two Unicode forms macOS paths can arrive in: composed (NFC) and decomposed (NFD).
+  const NFC_HOME = '/Users/zo\u{eb}'
+  const NFD_HOME = '/Users/zoe\u{308}'
+  const cachedUnder = (home: string): string => `${home}/Library/Caches/HilbertRaum/HilbertRaum-0.1.70-mac-arm64.app/${APP}`
 
   it.each<[string, boolean, Partial<Facts>]>([
     ['all three hold', true, {}],
@@ -115,7 +119,14 @@ describe('isMacCacheCopy: started from the Mac cache with no drive root (T6.12)'
     ['the home folder in another case', false, { home: '/Users/Anna' }],
     ['the home folder reached through a link spelled otherwise', false, { exePath: `/private${CACHED_EXE}` }],
     ['the prefix in the middle of a path', false, { exePath: `/Volumes/KIT${CACHED_EXE}` }],
-    ['another user’s cache', false, { home: '/Users/ann' }]
+    ['another user’s cache', false, { home: '/Users/ann' }],
+    // T6.12 review m3: the comparison as the record states it, each answer the safe side (no notice, a start as today).
+    // One trailing `/` of the home folder is dropped, never more; the two paths' Unicode forms are compared as they
+    // arrive, never normalized; a drive root of `''` is a root, not "none" (`locateDriveRoot` never answers one).
+    ['the home folder written with two trailing slashes, the executable without them', false, { home: '/Users/anna//' }],
+    ['the home folder in NFC, the executable in NFD', false, { home: NFC_HOME, exePath: cachedUnder(NFD_HOME) }],
+    ['the home folder in NFD, the executable in NFC', false, { home: NFD_HOME, exePath: cachedUnder(NFC_HOME) }],
+    ['an empty drive root', false, { driveRoot: '' }]
   ])('%s → %s', (_case, expected, over) => {
     expect(isMacCacheCopy(facts(over))).toBe(expected)
   })
@@ -161,10 +172,15 @@ describe('isMacCacheCopy: started from the Mac cache with no drive root (T6.12)'
     'stands in for Electron’s answer: a copy of Node run from the real Mac cache reports a path that is recognized (macOS CI only)',
     () => {
       const cacheDir = join(homedir(), 'Library', 'Caches', 'HilbertRaum')
-      const madeCacheDir = !existsSync(cacheDir)
-      if (madeCacheDir) mkdirSync(cacheDir)
-      const own = mkdtempSync(join(cacheDir, 'hr-t612-'))
+      // Both folders are made inside the `try`, and each is removed only when this row made it (T6.12 review m5).
+      let madeCacheDir = false
+      let own: string | undefined
       try {
+        if (!existsSync(cacheDir)) {
+          mkdirSync(cacheDir)
+          madeCacheDir = true
+        }
+        own = mkdtempSync(join(cacheDir, 'hr-t612-'))
         const bin = join(own, 'node')
         copyFileSync(process.execPath, bin)
         const run = spawnSync(bin, ['-p', 'process.execPath'], { encoding: 'utf8', timeout: hangBudgetMs(20_000) })
@@ -173,7 +189,7 @@ describe('isMacCacheCopy: started from the Mac cache with no drive root (T6.12)'
         expect(isMacCacheCopy({ platform: process.platform, driveRoot: undefined, exePath, home: homedir() }), exePath).toBe(true)
         expect(isMacCacheCopy({ platform: process.platform, driveRoot: '/Volumes/KIT', exePath, home: homedir() })).toBe(false)
       } finally {
-        rmSync(own, { recursive: true, force: true })
+        if (own !== undefined) rmSync(own, { recursive: true, force: true })
         if (madeCacheDir && readdirSync(cacheDir).length === 0) rmdirSync(cacheDir)
       }
     }

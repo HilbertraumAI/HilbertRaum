@@ -1238,6 +1238,13 @@ describe('WorkspaceGate — the macOS cache-copy notice (app-update T6.12)', () 
     // The two buttons, and no form of the screens it stands in for.
     expect(screen.getByRole('button', { name: QUIT })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: USE_COMPUTER })).toBeInTheDocument()
+    // Their kinds and order (record §3.6 "What the gate shows"; the deck's sketch): "Quit HilbertRaum" the main button,
+    // first; "Use a workspace on this computer instead" the secondary one, after it (T6.12 review m2).
+    const quit = screen.getByRole('button', { name: QUIT })
+    const useComputer = screen.getByRole('button', { name: USE_COMPUTER })
+    expect(quit).toHaveClass('primary')
+    expect(useComputer).not.toHaveClass('primary')
+    expect(quit.compareDocumentPosition(useComputer) & Node.DOCUMENT_POSITION_FOLLOWING, 'Quit comes first').toBeTruthy()
     expect(screen.queryByPlaceholderText(t('en', 'gate.passwordPlaceholder'))).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: t('en', 'gate.welcome.start') })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: t('en', 'gate.updates.link') })).not.toBeInTheDocument()
