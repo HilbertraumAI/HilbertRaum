@@ -1,16 +1,20 @@
 import { describe, it, expect } from 'vitest'
-import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { spawnSync } from 'node:child_process'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
   buildDriveStatus,
   ensureWorkspaceDirs,
   findPreparedDriveRoot,
+  isMacCacheCopy,
   locateDriveRoot,
   resolvePaths,
   type ResolvedPaths
 } from '../../src/main/services/workspace'
 import { tempRoot } from '../helpers/db-fixtures'
+import { hangBudgetMs } from '../helpers/hang-budget'
+import { repoText } from '../helpers/repo-files'
 
 // #858: main/index.ts hands `locateDriveRoot` the override and the app's real location; its result goes to
 // `resolvePaths`. An empty or blank override is "not set", and each launch shape must find the drive it runs from.
@@ -84,6 +88,96 @@ describe('locateDriveRoot', () => {
       fromOverride: false
     })
   })
+})
+
+// App-update T6.12 (F-21, W-58; docs/app-updates.md §3.6 "The macOS notice's values", "The fact"): a Mac start of the
+// copy the start file unpacks into `<home>/Library/Caches/HilbertRaum/` with no drive root shows the notice
+// UPD-MAC-CACHE-COPY in place of the unlock or the create screen. Plain POSIX text on every leg: the prefix is compared
+// byte for byte, with no case fold and no link resolved, so a `node:path` join (a `\` on Windows) or a looser match
+// fails here on all nine legs. The executable's form is the cached bundle's binary (`.command:334`, `:398-401`).
+describe('isMacCacheCopy: started from the Mac cache with no drive root (T6.12)', () => {
+  const HOME = '/Users/anna'
+  const APP = 'HilbertRaum.app/Contents/MacOS/HilbertRaum'
+  const CACHED_EXE = `/Users/anna/Library/Caches/HilbertRaum/HilbertRaum-0.1.70-mac-arm64.app/${APP}`
+  type Facts = Parameters<typeof isMacCacheCopy>[0]
+  const facts = (over: Partial<Facts>): Facts => ({ platform: 'darwin', driveRoot: undefined, exePath: CACHED_EXE, home: HOME, ...over })
+
+  it.each<[string, boolean, Partial<Facts>]>([
+    ['all three hold', true, {}],
+    ['the home folder written with one trailing /', true, { home: '/Users/anna/' }],
+    ['on Linux', false, { platform: 'linux' }],
+    ['on Windows', false, { platform: 'win32' }],
+    ['a drive root is known (the start file sets it, `.command:45`)', false, { driveRoot: '/Volumes/KIT' }],
+    ['an app outside the cache folder', false, { exePath: `/Applications/${APP}` }],
+    ['a sibling folder whose name starts the same', false, { exePath: `/Users/anna/Library/Caches/HilbertRaum2/${APP}` }],
+    ['the folder’s name with nothing after it', false, { exePath: '/Users/anna/Library/Caches/HilbertRaum' }],
+    ['the folder’s name in another case', false, { exePath: `/Users/anna/Library/Caches/hilbertraum/${APP}` }],
+    ['the home folder in another case', false, { home: '/Users/Anna' }],
+    ['the home folder reached through a link spelled otherwise', false, { exePath: `/private${CACHED_EXE}` }],
+    ['the prefix in the middle of a path', false, { exePath: `/Volumes/KIT${CACHED_EXE}` }],
+    ['another user’s cache', false, { home: '/Users/ann' }]
+  ])('%s → %s', (_case, expected, over) => {
+    expect(isMacCacheCopy(facts(over))).toBe(expected)
+  })
+
+  // Orchestrator's ruling Q6: no prefix can be built from an empty home folder or one of slashes only; `''` would make it
+  // the system folder `/Library/Caches/HilbertRaum/`.
+  it.each(['', '/', '//'])('a home folder of %j answers false, even for a path under /Library/Caches/HilbertRaum/', (home) => {
+    expect(isMacCacheCopy(facts({ home, exePath: `/Library/Caches/HilbertRaum/${APP}` }))).toBe(false)
+    expect(isMacCacheCopy(facts({ home, exePath: `//Library/Caches/HilbertRaum/${APP}` }))).toBe(false)
+  })
+
+  // The start file's `CACHE=` line is the path's one source (`launchers/Start HilbertRaum.command:334`, frozen as F-7):
+  // the folder text after `$HOME` on that line, and nothing else, makes the function answer true. A folder renamed in
+  // either place alone turns a row red.
+  describe('the tie to the start file’s cache line (T6.12 d8)', () => {
+    const cacheLines = repoText('launchers', 'Start HilbertRaum.command')
+      .split(/\r?\n/)
+      .filter((line) => /^\s*CACHE="\$HOME/.test(line))
+    const folder = /^\s*CACHE="\$HOME(\/[^"$]*\/)\$\(basename "\$ZIP" \.zip\)"$/.exec(cacheLines[0] ?? '')?.[1] ?? ''
+    const exeUnder = (dir: string): string => `${HOME}${dir}HilbertRaum-0.1.70-mac-arm64.app/${APP}`
+
+    it('the start file holds exactly one CACHE="$HOME… line, and a path built from its folder text is recognized', () => {
+      expect(cacheLines).toHaveLength(1)
+      expect(folder).toMatch(/^\/.+\/$/)
+      expect(isMacCacheCopy(facts({ exePath: exeUnder(folder) }))).toBe(true)
+    })
+
+    it('a path under that folder with any one of its names changed is not recognized', () => {
+      const names = folder.split('/').filter(Boolean)
+      expect(names.length).toBeGreaterThan(0)
+      for (const [i, name] of names.entries()) {
+        const changed = '/' + names.map((n, j) => (j === i ? `${n}x` : n)).join('/') + '/'
+        expect(isMacCacheCopy(facts({ exePath: exeUnder(changed) })), changed).toBe(false)
+      }
+    })
+  })
+
+  // Orchestrator's ruling Q9: only on the macOS CI leg (skipped on Windows and Linux, and on a developer's Mac). It stands
+  // in for Electron's answer (`app.getPath('exe')`, measured only by the owner's probe): a copy of this Node binary in a
+  // new folder under the real `~/Library/Caches/HilbertRaum/` reports its own path, and the function, given the real
+  // `os.homedir()`, recognizes it. It removes only its own folder, and `HilbertRaum` only when it made it and left it empty.
+  it.runIf(process.platform === 'darwin' && Boolean(process.env.CI))(
+    'stands in for Electron’s answer: a copy of Node run from the real Mac cache reports a path that is recognized (macOS CI only)',
+    () => {
+      const cacheDir = join(homedir(), 'Library', 'Caches', 'HilbertRaum')
+      const madeCacheDir = !existsSync(cacheDir)
+      if (madeCacheDir) mkdirSync(cacheDir)
+      const own = mkdtempSync(join(cacheDir, 'hr-t612-'))
+      try {
+        const bin = join(own, 'node')
+        copyFileSync(process.execPath, bin)
+        const run = spawnSync(bin, ['-p', 'process.execPath'], { encoding: 'utf8', timeout: hangBudgetMs(20_000) })
+        expect(run.status, run.stderr).toBe(0)
+        const exePath = run.stdout.trim()
+        expect(isMacCacheCopy({ platform: process.platform, driveRoot: undefined, exePath, home: homedir() }), exePath).toBe(true)
+        expect(isMacCacheCopy({ platform: process.platform, driveRoot: '/Volumes/KIT', exePath, home: homedir() })).toBe(false)
+      } finally {
+        rmSync(own, { recursive: true, force: true })
+        if (madeCacheDir && readdirSync(cacheDir).length === 0) rmdirSync(cacheDir)
+      }
+    }
+  )
 })
 
 describe('resolvePaths', () => {

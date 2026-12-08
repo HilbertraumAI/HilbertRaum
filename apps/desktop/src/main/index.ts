@@ -3,7 +3,7 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { resolvePaths, ensureWorkspaceDirs, locateDriveRoot, type ResolvedPaths } from './services/workspace'
+import { resolvePaths, ensureWorkspaceDirs, locateDriveRoot, isMacCacheCopy, type ResolvedPaths } from './services/workspace'
 import { oneUpdateService, runBackendStart, runWindowStart } from './backend-start'
 import { updateServiceDepsFor } from './update-service-deps'
 import { safeFailureForLog } from './services/failure-for-log'
@@ -218,6 +218,10 @@ let ctx: AppContext | null = null
 // #1024: the drive layout `initBackend` resolved, kept for a start that throws after it: the failure state's context
 // carries it (`backend-start.ts`), for the update plan's channels to find the drive.
 let backendPaths: ResolvedPaths | null = null
+// App-update T6.12 (F-21, W-58; docs/app-updates.md §3.6 "The macOS notice's values"): this start is a Mac copy run from
+// the start file's cache folder with no drive root. Decided once in `initBackend`; read by the gate's states (the
+// workspace IPC's hooks) and by the main window's close (the lifecycle below). Nothing is written for it.
+let macCacheCopyStart = false
 
 // App-update W-4 (F-14; docs/app-updates.md §3.5 "Who picks the file", "The service and its start"): what the update
 // service is handed (update-service-deps.ts: main's own dialog, this computer and its runtime glibc, the clock, the
@@ -251,6 +255,14 @@ function initBackend(): void {
     appImagePath: process.env.APPIMAGE,
     appImageDir: process.env.APPDIR,
     exePath: app.getPath('exe')
+  })
+  // App-update T6.12: decided from that answer before anything is made on the fallback root; the start goes on as on any
+  // root that is no prepared drive, so the notice's second button needs no restart.
+  macCacheCopyStart = isMacCacheCopy({
+    platform: process.platform,
+    driveRoot: driveRoot.root,
+    exePath: app.getPath('exe'),
+    home: homedir()
   })
   const paths = resolvePaths({
     envRoot: driveRoot.root,
@@ -1005,7 +1017,13 @@ function initBackend(): void {
   // app ran on (`shutdown.ts`).
   // App-update T2.6: the version fills the newer-workspace copy and rides on the states the gate is shown.
   // App-update T3.10 (W-14, F-11): the drive of the startup line above gets an unlock line after every unlock attempt.
-  registerWorkspaceIpc(ctx, { onUnlocked: lifecycle.onWorkspaceUnlocked, appVersion: app.getVersion(), updateLog: paths })
+  // App-update T6.12: the macOS cache-copy fact rides on the gate's states until the first unlock.
+  registerWorkspaceIpc(ctx, {
+    onUnlocked: lifecycle.onWorkspaceUnlocked,
+    appVersion: app.getVersion(),
+    updateLog: paths,
+    macCacheCopy: macCacheCopyStart
+  })
   registerModelIpc(ctx)
   registerChatIpc(ctx)
   registerDocsIpc(ctx)
@@ -1244,6 +1262,9 @@ const lifecycle = createAppLifecycleHandlers({
   quit: () => app.quit(),
   killSidecarChildren: killRegisteredSidecarChildren,
   log,
+  // App-update T6.12: on a macOS cache-copy start, the main window's close quits while no workspace is unlocked; the
+  // state is read at the close (null before the context exists).
+  macCacheCopyClose: () => ({ macCacheCopy: macCacheCopyStart, state: ctx?.workspace.getState().state ?? null }),
   // #1002: a Dock click after a session-end lock opens the window only onto an encrypted workspace's unlock screen.
   workspaceLocked: () => ctx?.workspace.getState().state === 'locked'
 })

@@ -2766,6 +2766,17 @@ export const ru: UiCatalog<'ru'> = {
     'If you have such a drive, quit this copy and double-click Start HilbertRaum on the drive, then ' +
     'install the update there. Otherwise, download the new version from ' +
     '{address}/from/{runningVersion} and use it in place of this copy.',
+  'updates.import.macCacheCopy.title': 'Start HilbertRaum on the drive',
+  'updates.import.macCacheCopy.text':
+    'This copy of HilbertRaum was started from this computer, not from your drive, so it cannot open ' +
+    'the workspace on your drive. This happens, for example, when HilbertRaum is opened from the ' +
+    'Dock instead of from the drive.',
+  'updates.import.macCacheCopy.help':
+    'Quit HilbertRaum, then double-click Start HilbertRaum on the drive. If you choose a workspace ' +
+    'on this computer instead, it is separate from the one on your drive, and nothing on the drive ' +
+    'is changed.',
+  'updates.import.macCacheCopy.quit': 'Quit HilbertRaum',
+  'updates.import.macCacheCopy.useComputer': 'Use a workspace on this computer instead',
   'updates.restart.damagedOnDrive.text':
     'The update that was prepared on this drive is damaged or incomplete, so it cannot be installed. ' +
     'Your workspace is unchanged.',

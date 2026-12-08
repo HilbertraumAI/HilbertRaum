@@ -230,6 +230,20 @@ function folderNotRealMessage(i18n: Translate): UpdateMessage {
   }
 }
 
+/**
+ * Code 34, the macOS notice (app-update T6.12; F-21, W-58; record §3.6 "The macOS notice's values"): a Mac copy started
+ * from the start file's cache folder with no drive root. The gate shows it in place of the unlock or the create screen,
+ * its help open and its reference line without the copy button (record §3.7). No `PairedCode`: it is no import answer.
+ */
+export function macCacheCopyMessage({ t }: Translate): UpdateMessage {
+  return {
+    code: 'UPD-MAC-CACHE-COPY',
+    text: t('updates.import.macCacheCopy.text'),
+    detail: null,
+    help: t('updates.import.macCacheCopy.help')
+  }
+}
+
 /** A reminder (codes 30 to 32, record §8.4), its address `{address}/from/{runningVersion}` (record §3.3). */
 export function reminderMessage(
   notice: SupportNotice,

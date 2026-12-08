@@ -7,7 +7,7 @@ import { WorkspaceGate } from '../../src/renderer/screens/WorkspaceGate'
 import { claimDamagedNotice } from '../../src/renderer/screens/updates/update-reminders'
 import { passwordStrength } from '../../src/renderer/components'
 import { t, UI_LANGUAGE_CODES, type MessageKey, type UiLanguage } from '../../src/shared/i18n'
-import { UPDATE_ADDRESS } from '../../src/shared/update-address'
+import { RELEASES_ADDRESS, UPDATE_ADDRESS } from '../../src/shared/update-address'
 import type { ImportFileAnswer, UpdatesStatus } from '../../src/shared/updates/import-types'
 import {
   MIN_PASSWORD_LENGTH,
@@ -1177,5 +1177,127 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       expect(await within(region).findByText(FAILED)).toBeInTheDocument()
       expect(document.body.textContent).not.toContain('No handler registered')
     })
+  })
+})
+
+// App-update T6.12 (F-21, W-58; docs/app-updates.md §3.6 "The macOS notice's values", §3.7; copy deck code 34): on a
+// Mac start of the cached copy with no drive root, main's state carries `macCacheCopy: true` and the gate shows the
+// notice in place of the unlock or the create screen, before either: the title as the card's heading, the text, "What
+// you can do" open (it holds the action), "Details for support" with the reference line alone (no copy button), then
+// "Quit HilbertRaum" (the window closes; main quits on such a start) and "Use a workspace on this computer instead"
+// (closes the notice in this gate; the gate goes on to the card the state calls for). Nothing of the update import
+// while it shows: no status read, no link, no sheet. The texts are the approved deck's (T6.13), written out here.
+describe('WorkspaceGate — the macOS cache-copy notice (app-update T6.12)', () => {
+  const TITLE = 'Start HilbertRaum on the drive'
+  const TEXT =
+    'This copy of HilbertRaum was started from this computer, not from your drive, so it can’t open the workspace on ' +
+    'your drive. This happens, for example, when HilbertRaum is opened from the Dock instead of from the drive.'
+  const HELP =
+    'Quit HilbertRaum, then double-click Start HilbertRaum on the drive. If you choose a workspace on this computer ' +
+    'instead, it is separate from the one on your drive, and nothing on the drive is changed.'
+  const QUIT = 'Quit HilbertRaum'
+  const USE_COMPUTER = 'Use a workspace on this computer instead'
+  const REFERENCE = 'Reference: UPD-MAC-CACHE-COPY'
+
+  const LOCKED_ON_MAC_CACHE: WorkspaceStateInfo = { ...LOCKED_ENCRYPTED_WORKSPACE, macCacheCopy: true }
+  const NEW_ON_MAC_CACHE: WorkspaceStateInfo = { ...UNINITIALIZED, macCacheCopy: true }
+
+  /** The bridge: the update status (counted; the notice must not read it) and nothing else. */
+  function stubNotice(): Mock {
+    const reads = vi.fn(async () => updatesStatus({ drive: preparedDrive() }))
+    stubApi({ updatesStatus: reads })
+    return reads
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it.each<[string, WorkspaceStateInfo]>([
+    ['the unlock screen', LOCKED_ON_MAC_CACHE],
+    ['the create screen', NEW_ON_MAC_CACHE]
+  ])('stands in place of %s: the deck’s card, and nothing of the update import', async (_place, state) => {
+    const reads = stubNotice()
+    render(<WorkspaceGate state={state} onUnlocked={vi.fn()} />)
+
+    expect(screen.getByRole('heading', { level: 1, name: TITLE })).toBeInTheDocument()
+    expect(screen.getByText(TEXT)).toBeVisible()
+    // "What you can do" open, with the help and the more-help line.
+    const help = screen.getByText(HELP)
+    expect(help).toBeVisible()
+    expect(help.closest('details')).toHaveAttribute('open')
+    expect(within(help.closest('details')!).getByText('What you can do')).toBeInTheDocument()
+    expect(
+      screen.getByText(t('en', 'updates.notice.moreHelp', { address: UPDATE_ADDRESS, releasesAddress: RELEASES_ADDRESS }))
+    ).toBeVisible()
+    // "Details for support": the reference line and nothing else, no copy button.
+    const support = screen.getByText('Details for support').closest('details')!
+    expect(within(support).getByText(REFERENCE)).toBeInTheDocument()
+    expect(support.textContent).toBe(`Details for support${REFERENCE}`)
+    expect(support.querySelectorAll('button')).toHaveLength(0)
+    // The two buttons, and no form of the screens it stands in for.
+    expect(screen.getByRole('button', { name: QUIT })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: USE_COMPUTER })).toBeInTheDocument()
+    expect(screen.queryByPlaceholderText(t('en', 'gate.passwordPlaceholder'))).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: t('en', 'gate.welcome.start') })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: t('en', 'gate.updates.link') })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: t('en', 'updates.import.button') })).not.toBeInTheDocument()
+    await act(async () => {})
+    expect(reads).not.toHaveBeenCalled()
+  })
+
+  it('“Quit HilbertRaum” closes the window, once, and calls nothing of main’s', async () => {
+    const user = userEvent.setup()
+    const reads = stubNotice()
+    const close = vi.spyOn(window, 'close').mockImplementation(() => undefined)
+    render(<WorkspaceGate state={LOCKED_ON_MAC_CACHE} onUnlocked={vi.fn()} />)
+    await user.click(screen.getByRole('button', { name: QUIT }))
+    expect(close).toHaveBeenCalledTimes(1)
+    await act(async () => {})
+    expect(reads).not.toHaveBeenCalled()
+  })
+
+  it.each<[string, WorkspaceStateInfo, () => HTMLElement]>([
+    ['the unlock screen', LOCKED_ON_MAC_CACHE, () => screen.getByRole('heading', { name: t('en', 'gate.unlock.title') })],
+    ['the create flow’s welcome', NEW_ON_MAC_CACHE, () => screen.getByRole('button', { name: t('en', 'gate.welcome.start') })]
+  ])('“Use a workspace on this computer instead” goes on to %s and reads the update status once', async (_card, state, card) => {
+    const user = userEvent.setup()
+    const reads = stubNotice()
+    const close = vi.spyOn(window, 'close').mockImplementation(() => undefined)
+    render(<WorkspaceGate state={state} onUnlocked={vi.fn()} />)
+    await user.click(screen.getByRole('button', { name: USE_COMPUTER }))
+    expect(card()).toBeInTheDocument()
+    expect(screen.queryByText(TEXT)).not.toBeInTheDocument()
+    await waitFor(() => expect(reads).toHaveBeenCalledTimes(1))
+    expect(close).not.toHaveBeenCalled()
+  })
+
+  // Closed for this run in the gate's own state (orchestrator's ruling Q3): the parent hands the gate main's state again
+  // (#955's switch after a refused create; App's own reads), still with the field before any unlock, and the notice stays
+  // closed while the gate stays mounted.
+  it('a state handed in again with the field does not bring it back once closed', async () => {
+    const user = userEvent.setup()
+    stubNotice()
+    const { rerender } = render(<WorkspaceGate state={NEW_ON_MAC_CACHE} onUnlocked={vi.fn()} />)
+    await user.click(screen.getByRole('button', { name: USE_COMPUTER }))
+    rerender(<WorkspaceGate state={LOCKED_ON_MAC_CACHE} onUnlocked={vi.fn()} />)
+    expect(screen.getByRole('heading', { name: t('en', 'gate.unlock.title') })).toBeInTheDocument()
+    expect(screen.queryByText(TEXT)).not.toBeInTheDocument()
+    await act(async () => {})
+  })
+
+  // The branch order (record §3.6: the notice never on the card "HilbertRaum could not start"): main puts the field on
+  // no `start_failed` state; a gate that met one would still show the failure.
+  it('a failed start shows the start-failure card, never the notice', async () => {
+    stubApi(gateReadStubs())
+    render(
+      <WorkspaceGate
+        state={{ ...UNINITIALIZED, state: 'start_failed', startFailure: { cause: 'drive_full', code: null }, macCacheCopy: true }}
+        onUnlocked={vi.fn()}
+      />
+    )
+    expect(screen.getByRole('heading', { name: t('en', 'app.fatal.title') })).toBeInTheDocument()
+    expect(screen.queryByText(TEXT)).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(t('en', 'gate.startFailed.full')))
   })
 })

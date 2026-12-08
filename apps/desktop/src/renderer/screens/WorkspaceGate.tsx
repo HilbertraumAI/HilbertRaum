@@ -29,7 +29,8 @@ import {
   type WorkspaceFailureReason
 } from '@shared/workspace-failure-keys'
 import { ImportControl, StagedUpdateCard, useUpdateImport, type UpdateImport } from './updates/ImportControl'
-import { UpdateNoticeSlot } from './updates/UpdateNotice'
+import { UpdateNotice, UpdateNoticeSlot } from './updates/UpdateNotice'
+import { macCacheCopyMessage } from './updates/update-messages'
 
 // The pre-app gate (spec §7.1 "show onboarding if first run" + unlock). Rendered before
 // the normal sidebar whenever the workspace is `uninitialized` or `locked`.
@@ -166,7 +167,11 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
   // calm "Setting things up…" hint.
   const [verifyProgress, setVerifyProgress] = useState<ModelVerifyProgress | null>(null)
   const finished = useRef(false)
-  const { t } = useT()
+  const i18n = useT()
+  const { t } = i18n
+  // App-update T6.12: "Use a workspace on this computer instead" closes the macOS notice for this run, in this gate's
+  // memory only (the gate stays mounted until the first unlock, so a state handed in again does not bring it back).
+  const [macNoticeClosed, setMacNoticeClosed] = useState(false)
 
   // F20 (audit postmerge): the CREATE flow swaps the entire card per `phase`, so focus must
   // be steered to each new step's primary control — otherwise a keyboard / screen-reader user
@@ -191,7 +196,10 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
   // failure banner and the sheet. The start-failure card offers the import for the cause `other` only (a cause the gate
   // does not know reads as `other`); a card for another cause reads no update status (B5).
   const offersUpdates = !startFailed || startFailureKey(state.startFailure) === START_FAILURE_KEYS.other
-  const updates = useUpdateImport(offersUpdates)
+  // App-update T6.12 (record §3.6 "What the gate shows"): the macOS notice, never on the start-failure card. While it
+  // shows, nothing reads the update status; the screen after it reads it once.
+  const macNotice = !startFailed && state.macCacheCopy === true && !macNoticeClosed
+  const updates = useUpdateImport(offersUpdates && !macNotice)
   const [startError, setStartError] = useState<string | null>(null)
   useEffect(() => {
     if (startFailureText === null) {
@@ -400,6 +408,32 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
             <p className="hint" role="status">
               {copyStatus ?? ''}
             </p>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // ---- App-update T6.12: the macOS cache-copy notice (code 34) ----------------------
+  //
+  // A Mac copy started from the start file's cache folder with no drive root (F-21, W-58; record §3.6 "The macOS notice's
+  // values"), in place of the unlock or the create screen, before either. Its help shows open and its "Details for
+  // support" holds the reference line only (record §3.7). "Quit HilbertRaum" closes the window, and main quits on that
+  // close while nothing is unlocked; "Use a workspace on this computer instead" closes the notice for this run and the
+  // screen the state calls for follows. No update link, no sheet. As on the start-failure card, no button takes the
+  // focus at mount, so an Enter press quits nothing.
+  if (macNotice) {
+    return (
+      <div className="gate-shell">
+        <div className="gate-card card">
+          {brand}
+          <h1>{t('updates.import.macCacheCopy.title')}</h1>
+          <UpdateNotice message={macCacheCopyMessage(i18n)} helpOpen tone="warning" />
+          <div className="gate-actions">
+            <Button variant="primary" onClick={() => window.close()}>
+              {t('updates.import.macCacheCopy.quit')}
+            </Button>
+            <Button onClick={() => setMacNoticeClosed(true)}>{t('updates.import.macCacheCopy.useComputer')}</Button>
           </div>
         </div>
       </div>

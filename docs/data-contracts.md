@@ -2045,14 +2045,20 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
 - **Types** (`shared/types.ts`): `WorkspaceStateName` (`uninitialized|locked|unlocked|start_failed`; the last, #1024,
   only from the start-failure state below, never from the controller),
   `WorkspaceStateInfo { state, mode, plaintextAllowed, encryptionRequired, lockNotice?, startFailure?,
-  appVersion? }`
+  appVersion?, macCacheCopy? }`
   (`lockNotice`: `working_copy_lost` | `session_not_closed` | `session_not_closed_full`, #892;
   `encrypted_file_missing`, #911; `startFailure`: `BackendStartFailure`, #1024; `appVersion`, app-update
   T2.6: the running version, which `getWorkspaceState` and the lock's answer carry so the gate can fill
   X01's and C01's `{version}` before any unlock; `workspaceFailureParams` gives main and the gate the
   same `{ min, address, version? }`, and `UPDATE_ADDRESS` (`shared/update-address.ts`) is the placeholder
   `https://update-address.invalid` until P11c types the real one, so a dev or test build shows that
-  address on the lock screen),
+  address on the lock screen; `macCacheCopy?: true`, app-update T6.12 (F-21, W-58; `app-updates.md`
+  §3.6 "The macOS notice's values"): a macOS copy started from the start file's cache folder with no
+  drive root, decided once per start in `initBackend` (`isMacCacheCopy`, `services/workspace.ts`) and
+  handed to `registerWorkspaceIpc` in its hooks beside `appVersion`; `getWorkspaceState` and the lock's
+  answer carry it only until this process's workspace is first `unlocked`, by any way, and never on a
+  `start_failed` state; absent otherwise (no own key), so the gate shows `UPD-MAC-CACHE-COPY` in place
+  of the unlock or the create screen),
   `WorkspaceActionResult`.
 ✅ **`AppContext.db` is now a getter** over `workspace.requireDb()` (throws while locked) +
   `AppContext.workspace: WorkspaceController`. `main/index.ts` builds the controller from

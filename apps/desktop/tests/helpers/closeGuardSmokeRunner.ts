@@ -55,6 +55,11 @@ import { writeSmokeResult } from './electron-smoke-child'
 //                   200 ms later and answers Close anyway; then the hold, the save and the quit
 //   quit-hold       #936: as quit-helper, with that OCR run and the waiting summary: the quit's belt
 //                   (`holdQueueOnQuit`) and the guard hold the queue, so the summary does not start during the save
+//   locked-close    app-update T6.12: the page itself calls `window.close()`, as the macOS cache-copy notice's "Quit
+//                   HilbertRaum" does on the locked gate (a click: `executeJavaScript` with a user gesture), and answers
+//                   saved after 300 ms; the guard as macOS builds it (`closeQuits: false`), and the production quit rule
+//                   with the facts of such a start (`platform: 'darwin'`, the cached copy, the state `locked`), so the
+//                   window's own close passes the guard, `closed` fires, and the quit the rule starts ends the app
 //
 // In stop-keep and quit-hold a stand-in queue models DocTaskManager: the OCR run ends when the watch fails its page,
 // and its end pumps the queue, which starts the summary unless a hold is set (`manager.ts` `pump`). `will-quit` records
@@ -168,16 +173,19 @@ app.whenReady().then(async () => {
     })
   }
   // The production quit rule (#910). Only `onMainWindowClosed` is used; the runner's own `will-quit` above ends it.
+  // locked-close: the rule of a Mac start of the cached copy with the workspace locked (app-update T6.12).
+  const lockedClose = scenario === 'locked-close'
   const lifecycle = createAppLifecycleHandlers({
     performShutdown: async () => undefined,
     emergencyLock: () => undefined,
     exit: (code) => app.exit(code),
     createWindow: () => undefined,
     mainWindowCount: () => (win.isDestroyed() ? 0 : 1),
-    platform: process.platform,
+    platform: lockedClose ? 'darwin' : process.platform,
     quit: () => app.quit(),
     killSidecarChildren: () => undefined,
-    log: console
+    log: console,
+    ...(lockedClose ? { macCacheCopyClose: () => ({ macCacheCopy: true, state: 'locked' as const }) } : {})
   })
   let intruder: BrowserWindow | null = null
   const dropIntruder = (): void => {
@@ -269,6 +277,7 @@ app.whenReady().then(async () => {
       return asked
     },
     isShuttingDown: () => false,
+    ...(lockedClose ? { closeQuits: false } : {}),
     ...(queued
       ? {
           closeQuits: process.platform !== 'darwin',
@@ -302,6 +311,8 @@ app.whenReady().then(async () => {
   })
 
   if (scenario === 'quit' || scenario === 'quit-helper' || scenario === 'quit-hold') app.quit()
+  // The page's own close: its answer never comes back once the window is gone.
+  else if (lockedClose) win.webContents.executeJavaScript('window.close()', true).catch(() => undefined)
   else win.close()
   if (scenario === 'xx') setTimeout(() => win.close(), 50)
 })

@@ -278,6 +278,24 @@ describe.skipIf(!enabled)('close guard on real Electron (#888; skips where the E
     expect(all).not.toContain('summary:started')
   }, ROW_BUDGET_MS)
 
+  // App-update T6.12 (orchestrator's ruling Q5; docs/app-updates.md §3.6 "Quit HilbertRaum"): the macOS cache-copy
+  // notice's "Quit HilbertRaum" is the page's own `window.close()` on the locked gate. Measured on this Chromium: that
+  // close reaches the guard's `close` like any other (held, saved, then the guard's own close goes through), the window
+  // is gone (`closed`), and the quit rule of such a start (the Mac branch, the state `locked`) ends the app.
+  it('the page’s own window.close() on the locked gate: the guard holds it, saves, closes, and the Mac rule quits', async () => {
+    const r = await runScenario('locked-close')
+    expect(names(r)).toEqual([
+      'ask',
+      'close#1:held',
+      'answer:saved',
+      'guard:closeWindow',
+      'close#2:through',
+      'closed',
+      'before-quit',
+      'will-quit'
+    ])
+  }, ROW_BUDGET_MS)
+
   it('another window’s answer to the same request is ignored: the main window’s “unsaved” brings the dialog', async () => {
     const r = await runScenario('other-sender')
     expect(names(r)).toEqual([

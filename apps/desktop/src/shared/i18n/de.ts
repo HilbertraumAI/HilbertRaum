@@ -2797,6 +2797,18 @@ export const de: Record<keyof typeof en, string> = {
     'Wenn du ein solches Laufwerk hast, beende diese Kopie und doppelklicke auf dem Laufwerk auf ' +
     '„Start HilbertRaum“. Installiere das Update dann dort. Sonst lade die neue Version unter ' +
     '{address}/from/{runningVersion} herunter und verwende sie anstelle dieser Kopie.',
+  'updates.import.macCacheCopy.title': 'Starte HilbertRaum vom Laufwerk',
+  'updates.import.macCacheCopy.text':
+    'Diese Kopie von HilbertRaum wurde von diesem Computer gestartet, nicht von deinem Laufwerk. ' +
+    'Deshalb kann sie den Arbeitsbereich auf deinem Laufwerk nicht öffnen. Das passiert zum ' +
+    'Beispiel, wenn HilbertRaum über das Dock statt vom Laufwerk geöffnet wird.',
+  'updates.import.macCacheCopy.help':
+    'Beende HilbertRaum und doppelklicke dann auf dem Laufwerk auf „Start HilbertRaum“. Wenn du ' +
+    'stattdessen einen Arbeitsbereich auf diesem Computer wählst, ist er von dem auf deinem Laufwerk ' +
+    'getrennt, und auf dem Laufwerk wird nichts geändert.',
+  'updates.import.macCacheCopy.quit': 'HilbertRaum beenden',
+  'updates.import.macCacheCopy.useComputer':
+    'Stattdessen einen Arbeitsbereich auf diesem Computer verwenden',
   'updates.restart.damagedOnDrive.text':
     'Das auf diesem Laufwerk vorbereitete Update ist beschädigt oder unvollständig und lässt sich ' +
     'deshalb nicht installieren. Dein Arbeitsbereich ist unverändert.',

@@ -460,6 +460,74 @@ describe('the sweep’s notice across the unlock (app-update T6.5)', () => {
   })
 })
 
+// App-update T6.12 (F-21; orchestrator's ruling Q3): "Use a workspace on this computer instead" closes the macOS
+// cache-copy notice in the gate's own state, which lasts because App keeps the gate mounted until the first unlock, and
+// main adds the field to no state from then on (workspace-ipc.test.ts). These rows hold the first half across App: the
+// paths that hand the gate main's state again before an unlock (#955's switch after a refused create; #1002's re-read at
+// focus, which runs only while unlocked) bring a state that still carries `macCacheCopy: true`, and the notice stays
+// closed.
+describe('the macOS cache-copy notice, once closed, stays closed before the first unlock (app-update T6.12)', () => {
+  const NOTICE_TEXT =
+    'This copy of HilbertRaum was started from this computer, not from your drive, so it can’t open the workspace on ' +
+    'your drive. This happens, for example, when HilbertRaum is opened from the Dock instead of from the drive.'
+  const USE_COMPUTER = 'Use a workspace on this computer instead'
+  const LOCKED_ON_MAC_CACHE: WorkspaceStateInfo = { ...LOCKED_ENCRYPTED_WORKSPACE, macCacheCopy: true }
+
+  it('#1002’s focus, visibility and pointer events before an unlock re-read nothing and leave the unlock card', async () => {
+    const getWorkspaceState = vi.fn(async () => LOCKED_ON_MAC_CACHE)
+    stubApi(appShellStubs({ getWorkspaceState, updatesStatus: vi.fn(async () => updatesStatus({ drive: preparedDrive() })) }))
+    const user = userEvent.setup()
+    render(<App />)
+    expect(await screen.findByText(NOTICE_TEXT)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: USE_COMPUTER }))
+    expect(await screen.findByRole('heading', { name: /unlock your workspace/i })).toBeInTheDocument()
+
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+      document.dispatchEvent(new Event('visibilitychange'))
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    })
+    await act(async () => {})
+    expect(getWorkspaceState).toHaveBeenCalledTimes(1) // App's read at start, nothing since
+    expect(screen.getByRole('heading', { name: /unlock your workspace/i })).toBeInTheDocument()
+    expect(screen.queryByText(NOTICE_TEXT)).not.toBeInTheDocument()
+  })
+
+  it('#955’s switch after a refused create hands the gate the field again: the unlock form, with the refusal, no notice', async () => {
+    const newOnMacCache: WorkspaceStateInfo = {
+      state: 'uninitialized',
+      mode: null,
+      plaintextAllowed: false,
+      encryptionRequired: true,
+      macCacheCopy: true
+    }
+    let reads = 0
+    const getWorkspaceState = vi.fn(async (): Promise<WorkspaceStateInfo> => (reads++ === 0 ? newOnMacCache : LOCKED_ON_MAC_CACHE))
+    const createWorkspace = vi.fn(
+      async (): Promise<WorkspaceActionResult> => ({ ok: false, reason: 'workspace_exists', message: t('en', 'main.workspace.exists') })
+    )
+    stubApi(
+      appShellStubs({
+        getWorkspaceState,
+        createWorkspace,
+        updatesStatus: vi.fn(async () => updatesStatus({ drive: preparedDrive() }))
+      })
+    )
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: USE_COMPUTER }))
+    await user.click(await screen.findByRole('button', { name: t('en', 'gate.welcome.start') }))
+    await user.type(await screen.findByPlaceholderText(t('en', 'gate.passwordPlaceholder')), 'longenough')
+    await user.type(screen.getByPlaceholderText(t('en', 'gate.create.confirmPlaceholder')), 'longenough')
+    await user.click(screen.getByRole('button', { name: t('en', 'gate.create.submit') }))
+
+    expect(await screen.findByRole('heading', { name: /unlock your workspace/i })).toBeInTheDocument()
+    expect(await screen.findByText(t('en', 'main.workspace.exists'))).toBeInTheDocument()
+    expect(getWorkspaceState).toHaveBeenCalledTimes(2) // App's at start, the gate's after the refusal: the field again
+    expect(screen.queryByText(NOTICE_TEXT)).not.toBeInTheDocument()
+  })
+})
+
 describe('the gate after a refused create (#955 item 3)', () => {
   // #955 item 3: App hands the gate main's new state. A create refused because a workspace is on the drive after all
   // (its key file copied back while the create form was up) shows the unlock form in the same session; App used to

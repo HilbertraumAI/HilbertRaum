@@ -386,6 +386,14 @@ export interface WorkspaceStateInfo {
    * a create or a password change answers (the shell takes those, not the gate).
    */
   appVersion?: string
+  /**
+   * App-update T6.12 (F-21, W-58; docs/app-updates.md §3.6 "The macOS notice's values"): this start is a macOS copy run
+   * from the start file's cache folder with no drive root, so the gate shows `UPD-MAC-CACHE-COPY` in place of the
+   * unlock or the create screen. Present only on such a start, on the states the gate is shown (`getWorkspaceState`,
+   * `lockWorkspace`'s answer), and only until this process's workspace is first `unlocked` (by an unlock, a create or
+   * any other way): from then on no state carries it. Never on a failed start's state (`start_failed`).
+   */
+  macCacheCopy?: true
 }
 
 /** Result of an unlock/create action (a wrong password is a normal, non-throwing result).

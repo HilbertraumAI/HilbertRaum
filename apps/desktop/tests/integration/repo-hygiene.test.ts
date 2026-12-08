@@ -801,6 +801,112 @@ describe('repo hygiene — the app passes the update log’s drive to the worksp
   })
 })
 
+// App-update T6.12 (F-21, W-58; docs/app-updates.md §3.6 "Where it is decided", "How it reaches the screen", "Quit
+// HilbertRaum"): the macOS cache-copy fact is decided once in `initBackend`, from `locateDriveRoot`'s answer, before
+// `resolvePaths` and anything it makes; the gate learns it through the workspace IPC's hooks, and the main window's close
+// reads it with the state at the close. Both readers are optional (a test context leaves them out), so a start that lost
+// either would pass every other suite and show no notice, or keep a Mac app open after "Quit HilbertRaum". Nothing is
+// written for it: the value is read nowhere else (no log field), and the notice's code is in no file under `src/main`.
+describe('repo hygiene — the macOS cache-copy fact: decided once, read by the gate and the close only (app-update T6.12)', () => {
+  it('main/index.ts decides it in initBackend between locateDriveRoot and resolvePaths, and hands it to the hooks and the lifecycle', () => {
+    const file = join(DESKTOP_ROOT, 'src', 'main', 'index.ts')
+    const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+    const calls = new Map<string, ts.CallExpression[]>()
+    const visit = (n: ts.Node): void => {
+      if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) {
+        calls.set(n.expression.text, [...(calls.get(n.expression.text) ?? []), n])
+      }
+      ts.forEachChild(n, visit)
+    }
+    visit(source)
+    const one = (name: string): ts.CallExpression => {
+      const found = calls.get(name) ?? []
+      expect(found, `exactly one ${name}(...) call in main/index.ts`).toHaveLength(1)
+      return found[0]!
+    }
+    const decide = one('isMacCacheCopy')
+    const locate = one('locateDriveRoot')
+    const resolvePathsCall = one('resolvePaths')
+    const initBackend = source.statements.find(
+      (s): s is ts.FunctionDeclaration => ts.isFunctionDeclaration(s) && s.name?.text === 'initBackend'
+    )
+    expect(initBackend, 'function initBackend').toBeDefined()
+    expect(decide.getStart() > initBackend!.getStart() && decide.getEnd() < initBackend!.getEnd(), 'inside initBackend').toBe(true)
+    expect(locate.getEnd() < decide.getStart() && decide.getEnd() < resolvePathsCall.getStart(), 'after locateDriveRoot, before resolvePaths').toBe(true)
+
+    // Its four facts, the record's: this platform, the drive root locateDriveRoot answered, Electron's exe, the home folder.
+    const located = locate.parent
+    expect(ts.isVariableDeclaration(located) && ts.isIdentifier(located.name), 'locateDriveRoot’s answer is kept by name').toBe(true)
+    const facts = decide.arguments[0]
+    expect(decide.arguments).toHaveLength(1)
+    expect(facts !== undefined && ts.isObjectLiteralExpression(facts)).toBe(true)
+    const factText = Object.fromEntries(
+      (facts as ts.ObjectLiteralExpression).properties.map((p) => [
+        p.name?.getText(source) ?? '',
+        ts.isPropertyAssignment(p) ? p.initializer.getText(source) : p.getText(source)
+      ])
+    )
+    expect(factText).toEqual({
+      platform: 'process.platform',
+      driveRoot: `${((located as ts.VariableDeclaration).name as ts.Identifier).text}.root`,
+      exePath: "app.getPath('exe')",
+      home: 'homedir()'
+    })
+
+    // The answer is kept in a module variable (the lifecycle's dependencies are built at module level), by assignment.
+    const assigned = decide.parent
+    expect(
+      ts.isBinaryExpression(assigned) && assigned.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(assigned.left),
+      'the answer is assigned to a variable'
+    ).toBe(true)
+    const kept = ((assigned as ts.BinaryExpression).left as ts.Identifier).text
+    const declaredAtModuleLevel = source.statements.some(
+      (s) => ts.isVariableStatement(s) && s.declarationList.declarations.some((d) => ts.isIdentifier(d.name) && d.name.text === kept)
+    )
+    expect(declaredAtModuleLevel, `${kept} is a module-level variable`).toBe(true)
+
+    // The gate's reader: the one registerWorkspaceIpc call's hooks object carries it, as a plain property.
+    const hooks = one('registerWorkspaceIpc').arguments[1]
+    const hook =
+      hooks !== undefined && ts.isObjectLiteralExpression(hooks)
+        ? hooks.properties.find(
+            (p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === 'macCacheCopy'
+          )
+        : undefined
+    expect(hook !== undefined && ts.isIdentifier(hook.initializer) && hook.initializer.text === kept, `macCacheCopy: ${kept}`).toBe(true)
+
+    // The close's reader: the lifecycle's own dependency, with the state at the close (null with no context), a line of
+    // its own beside #1002's narrower `workspaceLocked`.
+    const deps = one('createAppLifecycleHandlers').arguments[0]
+    const close =
+      deps !== undefined && ts.isObjectLiteralExpression(deps)
+        ? deps.properties.find(
+            (p): p is ts.PropertyAssignment =>
+              ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === 'macCacheCopyClose'
+          )
+        : undefined
+    expect(close?.initializer.getText(source)).toBe(
+      `() => ({ macCacheCopy: ${kept}, state: ctx?.workspace.getState().state ?? null })`
+    )
+
+    // Nothing else reads it: its declaration, the assignment, the hook and the lifecycle dependency (no log field).
+    let uses = 0
+    const count = (n: ts.Node): void => {
+      if (ts.isIdentifier(n) && n.text === kept) uses++
+      ts.forEachChild(n, count)
+    }
+    count(source)
+    expect(uses, `${kept} is named only where it is declared, decided, handed to the gate and read at the close`).toBe(4)
+  })
+
+  it('the notice’s code stands in no file under src/main: no log line, no event, no field names it', () => {
+    const named = filesUnder(join(DESKTOP_ROOT, 'src', 'main'), /\.(ts|tsx|mts|cts|js|json)$/).filter((f) =>
+      readFileSync(f, 'utf8').includes('UPD-MAC-CACHE-COPY')
+    )
+    expect(named).toEqual([])
+  })
+})
+
 // App-update W-65 (T2.14 S-2): a skill folder made for a newer version is not one that "could not be read". The Skills
 // tab counts the two apart (`reconcileStatus()`: `errorCount` and `needsNewerAppCount`), and so must the start's log
 // lines, which support reads after a "Go back": a count of unreadable folders that includes the newer ones blames the

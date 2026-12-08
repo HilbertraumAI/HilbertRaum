@@ -83,6 +83,32 @@ describe('WorkspaceGate — F20 phase-change focus management (WCAG 2.4.3)', () 
   })
 })
 
+// App-update T6.12 (orchestrator's ruling Q8): the macOS cache-copy notice's main button quits the app, so focus never
+// lands on it by itself. As on the start-failure card (#1024), nothing takes the focus at mount, and an Enter press then
+// closes nothing; "Use a workspace on this computer instead" hands the focus to the next card's own target.
+describe('WorkspaceGate — the macOS cache-copy notice takes no focus (app-update T6.12)', () => {
+  it('nothing is focused at mount, Enter quits nothing, and the unlock card’s field takes the focus after the choice', async () => {
+    const user = userEvent.setup()
+    stubApi(gateReadStubs())
+    const close = vi.spyOn(window, 'close').mockImplementation(() => undefined)
+    try {
+      render(<WorkspaceGate state={{ ...LOCKED_ENCRYPTED_WORKSPACE, macCacheCopy: true }} onUnlocked={vi.fn()} />)
+      const quit = screen.getByRole('button', { name: 'Quit HilbertRaum' })
+      expect(document.activeElement).toBe(document.body)
+      await user.keyboard('{Enter}')
+      expect(close).not.toHaveBeenCalled()
+      expect(document.activeElement).not.toBe(quit)
+
+      await user.click(screen.getByRole('button', { name: 'Use a workspace on this computer instead' }))
+      const pw = await screen.findByPlaceholderText('Password')
+      await waitFor(() => expect(document.activeElement).toBe(pw))
+      expect(close).not.toHaveBeenCalled()
+    } finally {
+      close.mockRestore()
+    }
+  })
+})
+
 // SH-12 + SH-2 (frontend audit 2026-08-09, #145): a WRONG password empties the field and
 // disables the submit button focus was sitting on — the retry path must steer focus back to
 // the field, and the error must live in an ALWAYS-mounted alert region so the FIRST failure

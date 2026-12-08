@@ -464,6 +464,169 @@ describe('registerWorkspaceIpc', () => {
     }
   })
 
+  // App-update T6.12 (F-21, W-58; docs/app-updates.md §3.6 "How it reaches the screen", "What the gate shows"): on a Mac
+  // start of the cached copy with no drive root (`index.ts` hands the fact in its hooks; repo-hygiene.test.ts holds the
+  // call site), the states the gate is shown carry `macCacheCopy: true`, so the gate shows the notice in place of the
+  // unlock or the create screen. Never once a workspace is unlocked (orchestrator's ruling Q2): from the first moment
+  // this process's workspace reads `unlocked`, whichever way, main adds it to no state again. Absent otherwise: no own
+  // key at all (`toStrictEqual` and `Object.hasOwn`; `toEqual` would pass an `undefined` one).
+  describe('the macOS cache-copy notice on the states the gate is shown (app-update T6.12)', () => {
+    const read = async (): Promise<WorkspaceStateInfo> => (await invoke(handlers, IPC.getWorkspaceState)).result as WorkspaceStateInfo
+
+    it.each<[string, () => WorkspaceController, WorkspaceStateInfo]>([
+      [
+        'a locked vault, the unlock screen',
+        () => startedOn(lockedVault('wsipc', PW)),
+        { state: 'locked', mode: 'encrypted', plaintextAllowed: false, encryptionRequired: true }
+      ],
+      [
+        'no workspace yet, the create screen',
+        () => startedOn(freshVaultPaths('wsipc')),
+        { state: 'uninitialized', mode: null, plaintextAllowed: false, encryptionRequired: true }
+      ]
+    ])('with the fact, getWorkspaceState carries macCacheCopy: true beside the version: %s', async (_case, open, expected) => {
+      const ctrl = open()
+      try {
+        registerWorkspaceIpc(workspaceIpcCtx(ctrl), { appVersion: APP_VERSION, macCacheCopy: true })
+        expect(await read()).toStrictEqual({ ...expected, appVersion: APP_VERSION, macCacheCopy: true })
+        expect(await read()).toStrictEqual({ ...expected, appVersion: APP_VERSION, macCacheCopy: true }) // every read
+      } finally {
+        ctrl.shutdown()
+      }
+    })
+
+    it.each<[string, { macCacheCopy?: boolean }]>([
+      ['left out (every start that is no such start, the test contexts)', {}],
+      ['false', { macCacheCopy: false }]
+    ])('without the fact (%s) no state has the key: getWorkspaceState, an unlock’s answer, a lock’s answer', async (_case, hook) => {
+      const ctrl = startedOn(lockedVault('wsipc', PW))
+      try {
+        registerWorkspaceIpc(workspaceIpcCtx(ctrl), hook)
+        expect(Object.hasOwn(await read(), 'macCacheCopy')).toBe(false)
+        const unlocked = (await invoke(handlers, IPC.unlockWorkspace, PW)).result as WorkspaceActionResult
+        expect(unlocked.ok && Object.hasOwn(unlocked.state, 'macCacheCopy')).toBe(false)
+        const locked = (await invoke(handlers, IPC.lockWorkspace)).result as WorkspaceStateInfo
+        expect(locked.state).toBe('locked')
+        expect(Object.hasOwn(locked, 'macCacheCopy')).toBe(false)
+      } finally {
+        ctrl.shutdown()
+      }
+    })
+
+    it('a refused unlock opens nothing: the locked state still carries it', async () => {
+      const ctrl = startedOn(lockedVault('wsipc', PW))
+      try {
+        registerWorkspaceIpc(workspaceIpcCtx(ctrl), { macCacheCopy: true })
+        const wrong = (await invoke(handlers, IPC.unlockWorkspace, 'not-the-password')).result as WorkspaceActionResult
+        expect(wrong).toMatchObject({ ok: false, reason: 'wrong_password' })
+        expect(await read()).toMatchObject({ state: 'locked', macCacheCopy: true })
+      } finally {
+        ctrl.shutdown()
+      }
+    })
+
+    // Each case opens the workspace one way, and nothing else main sees on the way back to a closed workspace: the
+    // controller's own lock stands for a lock main made without the lock channel (a session end's, #1002, after which a
+    // Dock click shows the unlock screen), and the last case locks through the channel. Each case is one place where main
+    // must notice the open; the step that fails after the open is #1002's (a stale quit hold whose release throws).
+    const failingStep: WorkspaceIpcCtxOptions = {
+      extra: {
+        docTasks: {
+          releaseQueueHold: () => {
+            throw new Error('a post-unlock step failed')
+          }
+        }
+      }
+    }
+    const locked = (): WorkspaceController => startedOn(lockedVault('wsipc', PW))
+    it.each<[string, () => WorkspaceController, WorkspaceIpcCtxOptions, (ctrl: WorkspaceController) => Promise<WorkspaceStateInfo>]>([
+      [
+        'an unlock through the channel, then a lock main made on its own',
+        locked,
+        {},
+        async (ctrl) => {
+          const opened = (await invoke(handlers, IPC.unlockWorkspace, PW)).result as WorkspaceActionResult
+          expect(opened.ok && !Object.hasOwn(opened.state, 'macCacheCopy')).toBe(true)
+          ctrl.lock()
+          return read()
+        }
+      ],
+      [
+        'an unlock answered an error by a step after the open, the workspace open, then such a lock',
+        locked,
+        failingStep,
+        async (ctrl) => {
+          expect(((await invoke(handlers, IPC.unlockWorkspace, PW)).result as WorkspaceActionResult).ok).toBe(false)
+          expect(ctrl.getState().state).toBe('unlocked')
+          ctrl.lock()
+          return read()
+        }
+      ],
+      [
+        'a create through the channel, then such a lock',
+        () => startedOn(freshVaultPaths('wsipc')),
+        {},
+        async (ctrl) => {
+          const created = (await invoke(handlers, IPC.createWorkspace, 'brand-new-pw', 'encrypted')).result as WorkspaceActionResult
+          expect(created.ok && !Object.hasOwn(created.state, 'macCacheCopy')).toBe(true)
+          ctrl.lock()
+          return read()
+        }
+      ],
+      [
+        'a create answered an error by a step after the open, the workspace open, then such a lock',
+        () => startedOn(freshVaultPaths('wsipc')),
+        failingStep,
+        async (ctrl) => {
+          expect(((await invoke(handlers, IPC.createWorkspace, 'brand-new-pw', 'encrypted')).result as WorkspaceActionResult).ok).toBe(false)
+          expect(ctrl.getState().state).toBe('unlocked')
+          ctrl.lock()
+          return read()
+        }
+      ],
+      [
+        'a workspace already open when the channels were registered, then such a lock',
+        unlockedVault,
+        {},
+        async (ctrl) => {
+          ctrl.lock()
+          return read()
+        }
+      ],
+      [
+        'a workspace opened past the channels, read while open, then such a lock',
+        locked,
+        {},
+        async (ctrl) => {
+          ctrl.unlock(PW)
+          expect(Object.hasOwn(await read(), 'macCacheCopy')).toBe(false)
+          ctrl.lock()
+          return read()
+        }
+      ],
+      [
+        'a workspace opened past the channels, then locked through the lock channel',
+        locked,
+        {},
+        async (ctrl) => {
+          ctrl.unlock(PW)
+          return (await invoke(handlers, IPC.lockWorkspace)).result as WorkspaceStateInfo
+        }
+      ]
+    ])('from the first unlocked state on, no state carries it: %s', async (_case, open, ctxOptions, openThenClose) => {
+      const ctrl = open()
+      try {
+        registerWorkspaceIpc(workspaceIpcCtx(ctrl, ctxOptions), { appVersion: APP_VERSION, macCacheCopy: true })
+        const after = await openThenClose(ctrl)
+        expect(after.state).toBe('locked')
+        expect(after).toStrictEqual({ ...ctrl.getState(), appVersion: APP_VERSION })
+        expect(Object.hasOwn(await read(), 'macCacheCopy')).toBe(false)
+      } finally {
+        ctrl.shutdown()
+      }
+    })
+  })
+
   // "Lock now" must leave nothing user-derived running: each boundary is torn down ONCE and while the DB is still
   // open (the fake records `isUnlocked()` at call time), i.e. before the vault re-encrypts. The embedder row has no
   // `suspend`, so it drives the `?? stop()` fallback the mock embedder takes. BE-5 (ocr-audit 2026-07-18): the idle
