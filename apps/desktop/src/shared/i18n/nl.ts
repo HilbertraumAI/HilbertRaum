@@ -2003,7 +2003,7 @@ export const nl: UiCatalog<'nl'> = {
   'diag.audit.knowledge_pack_added': 'Kennispakket toegevoegd',
   'diag.audit.knowledge_pack_removed': 'Kennispakket verwijderd',
   'diag.audit.knowledge_pack_article_saved': 'Artikel uit een kennispakket als document opgeslagen',
-  'diag.audit.update_staged': 'Update prepared',
+  'diag.audit.update_staged': 'Update voorbereid',
   'diag.accel.gpuFallbackName': 'Grafische kaart',
   'diag.accel.gpu': '{name} (GPU)',
   'diag.accel.mock': 'Ingebouwde demomodus',
@@ -2023,8 +2023,8 @@ export const nl: UiCatalog<'nl'> = {
   'diag.app.version': 'Appversie',
   'diag.app.driveVersion': 'Op de schijf vastgelegde versie',
   'diag.app.driveVersionNone': 'niet vastgelegd',
-  'diag.app.stagedUpdate': 'Prepared update',
-  'diag.app.stagedUpdateNone': 'none',
+  'diag.app.stagedUpdate': 'Voorbereide update',
+  'diag.app.stagedUpdateNone': 'geen',
   'diag.app.unknown': 'onbekend',
   'diag.app.selectedModel': 'Geselecteerd model',
   'diag.app.noneSelected': 'geen model geselecteerd',
@@ -2475,295 +2475,325 @@ export const nl: UiCatalog<'nl'> = {
     'Blijft dit gebeuren, lees dan de handleiding voor probleemoplossing in de map docs op de schijf.',
   'gate.startFailed.code': 'Foutcode: {code}',
   'gate.startFailed.copyDetails': 'Details voor ondersteuning kopiëren',
-  'gate.updates.link': 'Updates and help…',
-  'gate.updates.title': 'Updates and help',
-  'gate.updates.intro': 'You can install an update here without unlocking your workspace.',
-  'updates.version.title': 'This version',
-  'updates.version.number': 'Version',
-  'updates.version.date': 'Date of this version',
-  'updates.version.supportUntil': 'Security updates until at least the end of {supportEnd}.',
-  'updates.install.title': 'Install an update',
+  'gate.updates.link': 'Updates en hulp…',
+  'gate.updates.title': 'Updates en hulp',
+  'gate.updates.intro': 'Je kunt hier een update installeren zonder je werkruimte te ontgrendelen.',
+  'updates.version.title': 'Deze versie',
+  'updates.version.number': 'Versie',
+  'updates.version.date': 'Datum van deze versie',
+  'updates.version.supportUntil': 'Beveiligingsupdates tot minstens het einde van {supportEnd}.',
+  'updates.install.title': 'Een update installeren',
   'updates.install.hint':
-    'This version does not look for updates on the internet. You install them from a file.',
+    'Deze versie zoekt niet op internet naar updates. Je installeert ze vanuit een bestand.',
   'updates.import.button': 'Update installeren vanuit bestand…',
-  'updates.run.checking': 'Checking whether an update can be installed here…',
-  'updates.run.choosing': 'Choose the update file in the window that opened.',
-  'updates.run.copying': 'Copying the update to this drive and checking it… {pct}%',
-  'updates.run.keepWorking': 'You can keep working while this runs.',
-  'updates.run.stopping': 'Stopping…',
-  'updates.run.committing': 'Finishing…',
-  'updates.run.cancelled': 'Cancelled. Nothing was installed.',
+  'updates.run.checking': 'Controleren of hier een update kan worden geïnstalleerd…',
+  'updates.run.choosing': 'Kies het updatebestand in het venster dat is geopend.',
+  'updates.run.copying': 'De update naar deze schijf kopiëren en controleren… {pct}%',
+  'updates.run.keepWorking': 'Je kunt doorwerken terwijl dit bezig is.',
+  'updates.run.stopping': 'Stoppen…',
+  'updates.run.committing': 'Afronden…',
+  'updates.run.cancelled': 'Geannuleerd. Er is niets geïnstalleerd.',
   'updates.run.busy':
-    'HilbertRaum is still busy with the update files on this drive. Try again in a moment.',
+    'HilbertRaum is nog bezig met de updatebestanden op deze schijf. Probeer het zo meteen opnieuw.',
   'updates.run.expired':
-    'This confirmation is no longer valid, so nothing was installed. To start again, choose Install ' +
-    'update from a file…',
+    'Deze bevestiging is niet meer geldig, dus er is niets geïnstalleerd. Wil je opnieuw beginnen, ' +
+    'kies dan “Update installeren vanuit bestand…”.',
   'updates.run.failed':
-    'Installing an update from a file is not possible right now. Start HilbertRaum again, then try ' +
-    'once more.',
+    'Een update vanuit een bestand installeren is op dit moment niet mogelijk. Start HilbertRaum ' +
+    'opnieuw en probeer het daarna nog een keer.',
   'updates.drive.sweeping':
-    'HilbertRaum is checking the update files on this drive. Until that is finished, an update ' +
-    'cannot be installed or removed.',
+    'HilbertRaum controleert de updatebestanden op deze schijf. Zolang dat niet klaar is, kan er ' +
+    'geen update worden geïnstalleerd of verwijderd.',
   'updates.drive.folderNotReal':
-    'The updates folder on this drive is not a normal folder (it is a link or a file), so updates ' +
-    'cannot be installed here. To change that, rename it in your file manager.',
+    'De map “updates” op deze schijf is geen gewone map (het is een koppeling of een bestand), dus ' +
+    'updates kunnen hier niet worden geïnstalleerd. Geef de map een andere naam in je ' +
+    'bestandsbeheerder om dat te veranderen.',
   'updates.policy.maxVersion':
-    'Your organization allows updates on this drive up to version {maxVersion}.',
-  'updates.staged.title': 'Prepared update',
-  'updates.staged.version': 'Version {version} of HilbertRaum',
-  'updates.staged.issued': 'Date of this update: {date}',
-  'updates.staged.summaryTitle': 'About this update',
-  'updates.staged.discard': 'Do not install this update',
+    'Je organisatie staat updates op deze schijf toe tot en met versie {maxVersion}.',
+  'updates.staged.title': 'Voorbereide update',
+  'updates.staged.version': 'Versie {version} van HilbertRaum',
+  'updates.staged.issued': 'Datum van deze update: {date}',
+  'updates.staged.summaryTitle': 'Over deze update',
+  'updates.staged.discard': 'Deze update niet installeren',
   'updates.staged.discardHint':
-    'This removes the prepared update from this drive. Your update file is not changed.',
-  'updates.staged.discarded': 'The prepared update was removed from this drive.',
-  'updates.arrive.title': 'How you get updates',
+    'Hiermee wordt de voorbereide update van deze schijf verwijderd. Je updatebestand wordt niet ' +
+    'gewijzigd.',
+  'updates.staged.discarded': 'De voorbereide update is van deze schijf verwijderd.',
+  'updates.arrive.title': 'Zo krijg je updates',
   'updates.arrive.listed':
-    'New versions are listed at {address}. If that page cannot be reached, use {releasesAddress}.',
+    'Nieuwe versies worden vermeld op {address}. Is die pagina niet bereikbaar, gebruik dan ' +
+    '{releasesAddress}.',
   'updates.arrive.announce':
-    'We announce important updates by email. If you did not buy this drive directly from us, ' +
-    'register at {registration} to be told about security updates. Only an email address is needed.',
-  'updates.notice.help': 'What you can do',
-  'updates.notice.details': 'Details for support',
-  'updates.reminder.dismiss': 'Hide for 6 months',
-  'updates.import.notAvailable.text': 'This copy of HilbertRaum cannot install update files.',
+    'Belangrijke updates kondigen we per e-mail aan. Heb je deze schijf niet rechtstreeks bij ons ' +
+    'gekocht, meld je dan aan op {registration} om bericht te krijgen over beveiligingsupdates. Er ' +
+    'is alleen een e-mailadres nodig.',
+  'updates.notice.help': 'Wat je kunt doen',
+  'updates.notice.details': 'Details voor ondersteuning',
+  'updates.reminder.dismiss': 'Voor 6 maanden verbergen',
+  'updates.import.notAvailable.text':
+    'Deze kopie van HilbertRaum kan geen updatebestanden installeren.',
   'updates.import.notAvailable.help':
-    'To get a newer version, download it from where you got this copy, and use the new download in ' +
-    'place of this one.',
+    'Wil je een nieuwere versie, download de nieuwere versie dan op de plek waar je deze kopie hebt ' +
+    'gekregen, en gebruik de nieuwe download in plaats van deze kopie.',
   'updates.import.tooNew.text':
-    'This update file is too new for version {runningVersion} of HilbertRaum, so it cannot be ' +
-    'installed directly.',
+    'Dit updatebestand is te nieuw voor versie {runningVersion} van HilbertRaum, dus het kan niet ' +
+    'rechtstreeks worden geïnstalleerd.',
   'updates.import.tooNew.help':
-    'Install an in-between update first. You can find the right update file for your version at ' +
+    'Installeer eerst een tussenupdate. Het juiste updatebestand voor je versie vind je op ' +
     '{address}/from/{runningVersion}.',
   'updates.import.damaged.text':
-    'This update file is damaged or was not downloaded completely, so nothing was installed. Your ' +
-    'workspace is unchanged.',
+    'Dit updatebestand is beschadigd of niet volledig gedownload, dus er is niets geïnstalleerd. Je ' +
+    'werkruimte is ongewijzigd.',
   'updates.import.damaged.help':
-    'Download the update file again. If you copied it from a USB stick or a network folder, copy it ' +
-    'again. Then choose Install update from a file…',
+    'Download het updatebestand opnieuw. Heb je het van een USB-stick of uit een netwerkmap ' +
+    'gekopieerd, kopieer het dan opnieuw. Kies daarna “Update installeren vanuit bestand…”.',
   'updates.import.notGenuine.text':
-    'The signature of this file is not valid, so HilbertRaum cannot confirm that it is a genuine ' +
-    'HilbertRaum update. Nothing was installed. Your workspace is unchanged.',
-  'updates.import.notGenuine.help': 'Delete this file, and download the update file from {address}.',
+    'De handtekening van dit bestand is niet geldig, dus HilbertRaum kan niet bevestigen dat het een ' +
+    'echte update van HilbertRaum is. Er is niets geïnstalleerd. Je werkruimte is ongewijzigd.',
+  'updates.import.notGenuine.help':
+    'Verwijder dit bestand en download het updatebestand via {address}.',
   'updates.import.unknownSigner.text':
-    'Version {runningVersion} of HilbertRaum does not recognize the signature of this update file, ' +
-    'so the file cannot be installed directly. It may be made for a newer version of HilbertRaum.',
+    'Versie {runningVersion} van HilbertRaum herkent de handtekening van dit updatebestand niet, dus ' +
+    'het bestand kan niet rechtstreeks worden geïnstalleerd. Misschien is het bestand gemaakt voor ' +
+    'een nieuwere versie van HilbertRaum.',
   'updates.import.unknownSigner.help':
-    'Install the in-between update first: download the right update file for your version from ' +
-    '{address}/from/{runningVersion}. If you are not sure where this file came from, do not use it.',
+    'Installeer eerst de tussenupdate: download het juiste updatebestand voor je versie via ' +
+    '{address}/from/{runningVersion}. Weet je niet zeker waar dit bestand vandaan komt, gebruik het ' +
+    'dan niet.',
   'updates.import.forNewerHilbertRaum.text':
-    'This is a HilbertRaum file, but version {runningVersion} of HilbertRaum cannot use it. A newer ' +
-    'version may be able to.',
+    'Dit is een bestand van HilbertRaum, maar versie {runningVersion} van HilbertRaum kan het niet ' +
+    'gebruiken. Een nieuwere versie kan dat misschien wel.',
   'updates.import.forNewerHilbertRaum.help':
-    'To get a newer version, look for the right update file for your version at ' +
+    'Zoek voor een nieuwere versie het juiste updatebestand voor je versie op ' +
     '{address}/from/{runningVersion}.',
   'updates.import.notAnUpdate.text':
-    'This file is not a HilbertRaum update file, so nothing was installed.',
+    'Dit bestand is geen updatebestand van HilbertRaum, dus er is niets geïnstalleerd.',
   'updates.import.notAnUpdate.help':
-    'Choose the HilbertRaum update file: its name normally starts with HilbertRaum_Update. To try ' +
-    'again, choose Install update from a file…',
+    'Kies het updatebestand van HilbertRaum: de naam van dat bestand begint normaal gesproken met ' +
+    'HilbertRaum_Update. Wil je het opnieuw proberen, kies dan “Update installeren vanuit bestand…”.',
   'updates.import.wrongChannel.text':
-    'This update file is not one of the regular HilbertRaum updates (it may be a test version), so ' +
-    'it cannot be installed here.',
+    'Dit updatebestand hoort niet bij de reguliere updates van HilbertRaum (misschien is het een ' +
+    'testversie), dus het kan hier niet worden geïnstalleerd.',
   'updates.import.wrongChannel.help':
-    'Download the regular update file from {address} and install that one.',
+    'Download het reguliere updatebestand via {address} en installeer dat bestand.',
   'updates.import.needsInBetween.text':
-    'This update cannot be installed directly on version {runningVersion} of HilbertRaum. It needs ' +
-    'version {minUpgradeFrom} or newer.',
+    'Deze update kan niet rechtstreeks op versie {runningVersion} van HilbertRaum worden ' +
+    'geïnstalleerd. De update heeft versie {minUpgradeFrom} of nieuwer nodig.',
   'updates.import.needsInBetween.help':
-    'Install the in-between update first, then this one. You can find the right update file for your ' +
-    'version at {address}/from/{runningVersion}.',
+    'Installeer eerst de tussenupdate en daarna deze update. Het juiste updatebestand voor je versie ' +
+    'vind je op {address}/from/{runningVersion}.',
   'updates.import.sameOrOlder.text':
-    'This update file contains version {version} of HilbertRaum. That is not newer than what this ' +
-    'drive already has, so there is nothing to install. You are using version {runningVersion}.',
+    'Dit updatebestand bevat versie {version} van HilbertRaum. Dat is niet nieuwer dan wat al op ' +
+    'deze schijf staat, dus er is niets te installeren. Je gebruikt versie {runningVersion}.',
   'updates.import.sameOrOlder.help':
-    'If you are looking for a version newer than {runningVersion}, see {address}.',
+    'Zoek je een nieuwere versie dan {runningVersion}, kijk dan op {address}.',
   'updates.import.aboveMaxVersion.text':
-    'Your organization allows updates on this drive only up to version {maxVersion}. This update ' +
-    'file contains version {version}, so it cannot be installed.',
+    'Je organisatie staat updates op deze schijf alleen toe tot en met versie {maxVersion}. Dit ' +
+    'updatebestand bevat versie {version}, dus het kan niet worden geïnstalleerd.',
   'updates.import.aboveMaxVersion.help':
-    'If you need version {version}, ask your IT administrator. Otherwise, install an update up to ' +
-    'version {maxVersion}.',
+    'Heb je versie {version} nodig, neem dan contact op met je IT-afdeling. Installeer anders een ' +
+    'update tot en met versie {maxVersion}.',
   'updates.import.cantCheckLinuxFloor.text':
-    'HilbertRaum could not check what this update needs on Linux, so nothing was installed.',
+    'HilbertRaum kon niet controleren wat deze update onder Linux nodig heeft, dus er is niets ' +
+    'geïnstalleerd.',
   'updates.import.cantCheckLinuxFloor.help':
-    'Start HilbertRaum again and try once more. If that does not help, look for the right update ' +
-    'file for your version at {address}/from/{runningVersion}.',
+    'Start HilbertRaum opnieuw en probeer het nog een keer. Helpt dat niet, zoek dan het juiste ' +
+    'updatebestand voor je versie op {address}/from/{runningVersion}.',
   'updates.import.osTooOld.text':
-    'This update needs {required} or newer. This computer has {installed}, so the update cannot be ' +
-    'installed on this computer.',
+    'Deze update heeft {required} of nieuwer nodig. Deze computer heeft {installed}, dus de update ' +
+    'kan niet op deze computer worden geïnstalleerd.',
   'updates.import.osTooOld.help':
-    'You can keep using version {runningVersion} of HilbertRaum on this computer. To install the ' +
-    'update, the system of this computer has to be updated first. More at ' +
-    '{address}/from/{runningVersion}.',
+    'Je kunt versie {runningVersion} van HilbertRaum op deze computer blijven gebruiken. Om de ' +
+    'update te installeren, moet eerst het systeem van deze computer worden bijgewerkt. Meer ' +
+    'informatie op {address}/from/{runningVersion}.',
   'updates.import.otherSystemFloor.text':
-    'After this update, HilbertRaum on this drive needs at least: {systems}. A computer with an ' +
-    'older system cannot start the new version from this drive.',
+    'Na deze update heeft HilbertRaum op deze schijf minstens het volgende nodig: {systems}. Een ' +
+    'computer met een ouder systeem kan de nieuwe versie niet vanaf deze schijf starten.',
   'updates.import.otherSystemFloor.help':
-    'If you also use this drive on a computer with an older system, update the system of that ' +
-    'computer first. If that is not possible, it is better not to install this update.',
-  'updates.system.win32': 'Windows version {version}',
+    'Gebruik je deze schijf ook op een computer met een ouder systeem, werk dan eerst het systeem ' +
+    'van die computer bij. Kan dat niet, installeer deze update dan liever niet.',
+  'updates.system.win32': 'Windows-versie {version}',
   'updates.system.darwin': 'macOS {version}',
-  'updates.system.linux': 'Linux with glibc {version}',
+  'updates.system.linux': 'Linux met glibc {version}',
   'updates.import.issuedInFuture.text':
-    'This update file is dated {date}. According to the date of this computer, that is in the future.',
+    'Dit updatebestand heeft de datum {date}. Volgens de datum van deze computer ligt dat in de ' +
+    'toekomst.',
   'updates.import.issuedInFuture.help':
-    'Check the date of this computer and time, and correct them in the settings of this computer if ' +
-    'they are wrong. The update is not refused because of this.',
+    'Controleer de datum en tijd van deze computer en corrigeer ze in de instellingen van deze ' +
+    'computer als ze niet kloppen. De update wordt hierom niet geweigerd.',
   'updates.import.oldFile.text':
-    'This update file is from {date}. According to the date of this computer, that is more than a ' +
-    'year ago, so a newer update may exist.',
+    'Dit updatebestand is van {date}. Volgens de datum van deze computer is dat meer dan een jaar ' +
+    'geleden, dus er is misschien een nieuwere update.',
   'updates.import.oldFile.help':
-    'Look for a newer update file at {address} first. If this is the file you want, choose Use this ' +
-    'file anyway. If the date of this computer is wrong, correct it in the settings of this computer.',
-  'updates.import.oldFile.confirm': 'Use this file anyway',
+    'Zoek eerst op {address} naar een nieuwer updatebestand. Is dit het bestand dat je wilt, kies ' +
+    'dan “Dit bestand toch gebruiken”. Klopt de datum van deze computer niet, corrigeer de datum dan ' +
+    'in de instellingen van deze computer.',
+  'updates.import.oldFile.confirm': 'Dit bestand toch gebruiken',
   'updates.import.downloadIncomplete.text':
-    'This update file is incomplete: the download or the copy stopped before the end. Nothing was ' +
-    'installed. Your workspace is unchanged.',
+    'Dit updatebestand is onvolledig: de download of het kopiëren is voor het einde gestopt. Er is ' +
+    'niets geïnstalleerd. Je werkruimte is ongewijzigd.',
   'updates.import.downloadIncomplete.help':
-    'Download the update file again and wait until the download has finished. If you copied it from ' +
-    'a USB stick or a network folder, copy it again. Then choose Install update from a file…',
+    'Download het updatebestand opnieuw en wacht tot de download klaar is. Heb je het van een ' +
+    'USB-stick of uit een netwerkmap gekopieerd, kopieer het dan opnieuw. Kies daarna “Update ' +
+    'installeren vanuit bestand…”.',
   'updates.import.noHelper.text':
-    'This update file does not contain what is needed to install it on the system of this computer, ' +
-    'so nothing was installed. It may be the file for another system.',
+    'Dit updatebestand bevat niet wat nodig is om de update op het systeem van deze computer te ' +
+    'installeren, dus er is niets geïnstalleerd. Misschien is dit het bestand voor een ander systeem.',
   'updates.import.noHelper.help':
-    'Download the update file for all systems from {address} and choose that one.',
+    'Download het updatebestand voor alle systemen via {address} en kies dat bestand.',
   'updates.import.pathTooLong.text':
-    'The HilbertRaum folder is too deep inside other folders on this drive for Windows to install ' +
-    'this update. Nothing was installed. Your workspace is unchanged.',
+    'De map HilbertRaum zit op deze schijf te diep in andere mappen, waardoor Windows deze update ' +
+    'niet kan installeren. Er is niets geïnstalleerd. Je werkruimte is ongewijzigd.',
   'updates.import.pathTooLong.help':
-    'Quit HilbertRaum. Move the whole HilbertRaum folder, with everything in it, closer to the top ' +
-    'of the drive (directly onto the drive is best). Then start HilbertRaum from there and try again.',
+    'Sluit HilbertRaum af. Verplaats de hele map HilbertRaum, met alles erin, hoger op de schijf ' +
+    '(het liefst direct op de schijf). Start HilbertRaum daarna vanaf die plek en probeer het ' +
+    'opnieuw.',
   'updates.drive.readOnly.text':
-    'HilbertRaum cannot write to this drive, so the update cannot be installed. Your workspace is ' +
-    'unchanged.',
+    'HilbertRaum kan niet naar deze schijf schrijven, dus de update kan niet worden geïnstalleerd. ' +
+    'Je werkruimte is ongewijzigd.',
   'updates.drive.readOnly.help':
-    'Check that the drive is not write-protected (some USB sticks and SD cards have a small lock ' +
-    'switch) and that you are allowed to create folders on it, then try again. If this computer does ' +
-    'not allow writing to USB drives, use another computer or ask your IT administrator.',
+    'Controleer of de schijf niet tegen schrijven is beveiligd (sommige USB-sticks en SD-kaarten ' +
+    'hebben een klein schuifje voor schrijfbeveiliging) en of je er mappen op mag maken, en probeer ' +
+    'het dan opnieuw. Staat deze computer schrijven naar USB-schijven niet toe, gebruik dan een ' +
+    'andere computer of neem contact op met je IT-afdeling.',
   'updates.import.fileTooBigForDrive.text':
-    'This drive cannot store a file as large as this update contains, so the update cannot be ' +
-    'installed on it. Nothing was installed. Your workspace is unchanged.',
+    'Deze schijf kan geen bestand opslaan dat zo groot is als het bestand in deze update, dus de ' +
+    'update kan niet op deze schijf worden geïnstalleerd. Er is niets geïnstalleerd. Je werkruimte ' +
+    'is ongewijzigd.',
   'updates.import.fileTooBigForDrive.help':
-    'This happens on drives formatted as FAT32, which cannot hold a single file of 4\u00A0GB or ' +
-    'more. HilbertRaum would have to be set up on a drive formatted as exFAT. Do not reformat this ' +
-    'drive without a copy of everything on it: formatting erases the drive.',
+    'Dit gebeurt bij schijven die met FAT32 zijn geformatteerd: daarop past geen enkel bestand van ' +
+    '4\u00A0GB of groter. HilbertRaum zou moeten worden ingesteld op een schijf die met exFAT is ' +
+    'geformatteerd. Formatteer deze schijf niet opnieuw zonder een kopie van alles wat erop staat: ' +
+    'bij het formatteren wordt de schijf gewist.',
   'updates.import.cantReadFile.text':
-    'The update file could not be read, so nothing was installed. Your workspace is unchanged.',
+    'Het updatebestand kon niet worden gelezen, dus er is niets geïnstalleerd. Je werkruimte is ' +
+    'ongewijzigd.',
   'updates.import.cantReadFile.help':
-    'If the file is on a USB stick or in a network folder, check that it is still connected. If ' +
-    'another program may be using the file, close that program. Copying the update file to a folder ' +
-    'on this computer first can help. Then choose Install update from a file…',
+    'Staat het bestand op een USB-stick of in een netwerkmap, controleer dan of de USB-stick of de ' +
+    'netwerkmap nog is verbonden. Gebruikt een ander programma het bestand misschien, sluit dat ' +
+    'programma dan. Het kan helpen om het updatebestand eerst naar een map op deze computer te ' +
+    'kopiëren. Kies daarna “Update installeren vanuit bestand…”.',
   'updates.import.cantWriteDrive.text':
-    'HilbertRaum could not make changes in the updates folder on this drive. Your workspace is ' +
-    'unchanged.',
+    'HilbertRaum kon niets wijzigen in de map “updates” op deze schijf. Je werkruimte is ongewijzigd.',
   'updates.import.cantWriteDrive.help':
-    'Check that the drive is still connected and is not write-protected, then try again. If this ' +
-    'keeps happening, a security program on this computer (an antivirus program, for example) may be ' +
-    'blocking changes on the drive: try another computer, or ask your IT administrator.',
+    'Controleer of de schijf nog is aangesloten en niet tegen schrijven is beveiligd, en probeer het ' +
+    'dan opnieuw. Blijft dit gebeuren, dan blokkeert misschien een beveiligingsprogramma op deze ' +
+    'computer (bijvoorbeeld een antivirusprogramma) wijzigingen op de schijf: probeer een andere ' +
+    'computer of neem contact op met je IT-afdeling.',
   'updates.import.inProgress.text':
-    'An update of this drive was started and is not finished yet. It has to be finished first.',
+    'Er is een update van deze schijf gestart die nog niet is afgerond. De update moet eerst worden ' +
+    'afgerond.',
   'updates.import.inProgress.help':
-    'Choose Continue the update. You can also quit HilbertRaum and double-click Start HilbertRaum on ' +
-    'the drive: that continues the update too.',
-  'updates.policy.managed.text': 'Updates for this drive are managed by your organization.',
-  'updates.policy.managed.help': 'For updates on this drive, ask your IT administrator.',
+    'Kies “Update voortzetten”. Je kunt ook HilbertRaum afsluiten en op de schijf dubbelklikken op ' +
+    '“Start HilbertRaum”: ook dan wordt de update voortgezet.',
+  'updates.policy.managed.text': 'Updates voor deze schijf worden beheerd door je organisatie.',
+  'updates.policy.managed.help': 'Neem voor updates op deze schijf contact op met je IT-afdeling.',
   'updates.policy.invalid.text':
-    'The policy of this drive has an invalid value for updates, so updates cannot be installed here.',
+    'Het beleid van deze schijf bevat een ongeldige waarde voor updates, dus updates kunnen hier ' +
+    'niet worden geïnstalleerd.',
   'updates.policy.invalid.help':
-    'Ask your IT administrator to correct the policy. If you manage this drive yourself, correct the ' +
-    'updates entry in the file config/policy.json on the drive.',
+    'Vraag je IT-afdeling om het beleid te corrigeren. Beheer je deze schijf zelf, corrigeer dan de ' +
+    'vermelding “updates” in het bestand config/policy.json op de schijf.',
   'updates.drive.full.text':
-    'There is not enough free space on this drive for the update. Your workspace is unchanged.',
+    'Er is niet genoeg vrije ruimte op deze schijf voor de update. Je werkruimte is ongewijzigd.',
   'updates.drive.full.sizes':
-    'The update needs at least {required} of free space. This drive has {free} free.',
+    'De update heeft minstens {required} vrije ruimte nodig. Op deze schijf is {free} vrij.',
   'updates.drive.full.help':
-    'Free up some space on this drive, then try again. Do not delete the workspace folder: it holds ' +
-    'your documents and chats.',
+    'Maak ruimte vrij op deze schijf en probeer het dan opnieuw. Verwijder de map “workspace” niet: ' +
+    'daarin staan je documenten en chats.',
   'updates.import.notADrive.text':
-    'This copy of HilbertRaum is not running from a drive that was set up for HilbertRaum, so it ' +
-    'cannot install update files.',
+    'Deze kopie van HilbertRaum draait niet vanaf een schijf die voor HilbertRaum is ingesteld, dus ' +
+    'deze kopie kan geen updatebestanden installeren.',
   'updates.import.notADrive.help':
-    'If you have such a drive, quit this copy and double-click Start HilbertRaum on the drive, then ' +
-    'install the update there. Otherwise, download the new version from ' +
-    '{address}/from/{runningVersion} and use it in place of this copy.',
-  'updates.import.macCacheCopy.title': 'Start HilbertRaum on the drive',
+    'Heb je zo’n schijf, sluit deze kopie dan af en dubbelklik op de schijf op “Start HilbertRaum”. ' +
+    'Installeer de update daarna daar. Download anders de nieuwe versie via ' +
+    '{address}/from/{runningVersion} en gebruik de nieuwe versie in plaats van deze kopie.',
+  'updates.import.macCacheCopy.title': 'Start HilbertRaum vanaf de schijf',
   'updates.import.macCacheCopy.text':
-    'This copy of HilbertRaum was started from this computer, not from your drive, so it cannot open ' +
-    'the workspace on your drive. This happens, for example, when HilbertRaum is opened from the ' +
-    'Dock instead of from the drive.',
+    'Deze kopie van HilbertRaum is vanaf deze computer gestart, niet vanaf je schijf, dus deze kopie ' +
+    'kan de werkruimte op je schijf niet openen. Dat gebeurt bijvoorbeeld als HilbertRaum vanuit het ' +
+    'Dock wordt geopend in plaats van vanaf de schijf.',
   'updates.import.macCacheCopy.help':
-    'Quit HilbertRaum, then double-click Start HilbertRaum on the drive. If you choose a workspace ' +
-    'on this computer instead, it is separate from the one on your drive, and nothing on the drive ' +
-    'is changed.',
-  'updates.import.macCacheCopy.quit': 'Quit HilbertRaum',
-  'updates.import.macCacheCopy.useComputer': 'Use a workspace on this computer instead',
+    'Sluit HilbertRaum af en dubbelklik daarna op de schijf op “Start HilbertRaum”. Kies je in ' +
+    'plaats daarvan een werkruimte op deze computer, dan staat die werkruimte los van de werkruimte ' +
+    'op je schijf, en wordt er op de schijf niets gewijzigd.',
+  'updates.import.macCacheCopy.quit': 'HilbertRaum afsluiten',
+  'updates.import.macCacheCopy.useComputer':
+    'In plaats daarvan een werkruimte op deze computer gebruiken',
   'updates.restart.damagedOnDrive.text':
-    'The update that was prepared on this drive is damaged or incomplete, so it cannot be installed. ' +
-    'Your workspace is unchanged.',
+    'De update die op deze schijf is voorbereid, is beschadigd of onvolledig, dus de update kan niet ' +
+    'worden geïnstalleerd. Je werkruimte is ongewijzigd.',
   'updates.restart.damagedOnDrive.help':
-    'If you no longer have the update file, you can download it from {address}. If this keeps ' +
-    'happening, a security program on this computer (an antivirus program, for example) may be ' +
-    'changing files on the drive: try another computer, or ask your IT administrator. To install the ' +
-    'update, use the update file once more: in Settings → Updates, choose Install update from a file…',
+    'Heb je het updatebestand niet meer, dan kun je het downloaden via {address}. Blijft dit ' +
+    'gebeuren, dan verandert misschien een beveiligingsprogramma op deze computer (bijvoorbeeld een ' +
+    'antivirusprogramma) bestanden op de schijf: probeer een andere computer of neem contact op met ' +
+    'je IT-afdeling. Gebruik het updatebestand nog een keer om de update te installeren: kies in ' +
+    'Instellingen → Updates “Update installeren vanuit bestand…”.',
   'updates.reminder.age.text.one':
-    'According to the date of this computer, this version of HilbertRaum is {count} month old. Newer ' +
-    'versions, if there are any, are listed at {address}/from/{runningVersion}.',
+    'Volgens de datum van deze computer is deze versie van HilbertRaum {count} maand oud. Nieuwere ' +
+    'versies, als die er zijn, worden vermeld op {address}/from/{runningVersion}.',
   'updates.reminder.age.text.other':
-    'According to the date of this computer, this version of HilbertRaum is {count} months old. ' +
-    'Newer versions, if there are any, are listed at {address}/from/{runningVersion}.',
+    'Volgens de datum van deze computer is deze versie van HilbertRaum {count} maanden oud. Nieuwere ' +
+    'versies, als die er zijn, worden vermeld op {address}/from/{runningVersion}.',
   'updates.reminder.age.help':
-    'Open that address in a browser, on any device, and look for a version newer than yours ' +
-    '({runningVersion}). If there is one, follow the steps on that page. If the date of this ' +
-    'computer is wrong, correct it in the settings of this computer.',
+    'Open dat adres in een browser, op welk apparaat dan ook, en kijk of er een nieuwere versie is ' +
+    'dan je eigen versie ({runningVersion}). Is er een nieuwere versie, volg dan de stappen op die ' +
+    'pagina. Klopt de datum van deze computer niet, corrigeer de datum dan in de instellingen van ' +
+    'deze computer.',
   'updates.reminder.supportEnded.text':
-    'According to the date of this computer, the support period stated at purchase has ended: it ran ' +
-    'until the end of {supportEnd}. HilbertRaum keeps working as it is. Newer versions, if there are ' +
-    'any, are listed at {address}/from/{runningVersion}.',
+    'Volgens de datum van deze computer is de ondersteuningsperiode die bij de aankoop is genoemd, ' +
+    'afgelopen: de periode liep tot het einde van {supportEnd}. HilbertRaum blijft werken zoals nu. ' +
+    'Nieuwere versies, als die er zijn, worden vermeld op {address}/from/{runningVersion}.',
   'updates.reminder.supportEnded.help':
-    'Open that address in a browser, on any device, and look for a version newer than yours ' +
-    '({runningVersion}). If the date of this computer is wrong, correct it in the settings of this ' +
-    'computer. If there is a newer version, download its update file, then in Settings → Updates ' +
-    'choose Install update from a file…',
+    'Open dat adres in een browser, op welk apparaat dan ook, en kijk of er een nieuwere versie is ' +
+    'dan je eigen versie ({runningVersion}). Klopt de datum van deze computer niet, corrigeer de ' +
+    'datum dan in de instellingen van deze computer. Is er een nieuwere versie, download dan het ' +
+    'updatebestand van die versie en kies daarna in Instellingen → Updates “Update installeren ' +
+    'vanuit bestand…”.',
   'updates.reminder.supportEndedLongAgo.text.one':
-    'According to the date of this computer ({today}), this version of HilbertRaum is {count} year ' +
-    'old, and the support period stated at purchase has ended: it ran until the end of {supportEnd}. ' +
-    'If the date is wrong, correct it in the settings of this computer. HilbertRaum keeps working as ' +
-    'it is. Newer versions, if there are any, are listed at {address}/from/{runningVersion}.',
+    'Volgens de datum van deze computer ({today}) is deze versie van HilbertRaum {count} jaar oud, ' +
+    'en is de ondersteuningsperiode die bij de aankoop is genoemd, afgelopen: de periode liep tot ' +
+    'het einde van {supportEnd}. Klopt de datum niet, corrigeer de datum dan in de instellingen van ' +
+    'deze computer. HilbertRaum blijft werken zoals nu. Nieuwere versies, als die er zijn, worden ' +
+    'vermeld op {address}/from/{runningVersion}.',
   'updates.reminder.supportEndedLongAgo.text.other':
-    'According to the date of this computer ({today}), this version of HilbertRaum is {count} years ' +
-    'old, and the support period stated at purchase has ended: it ran until the end of {supportEnd}. ' +
-    'If the date is wrong, correct it in the settings of this computer. HilbertRaum keeps working as ' +
-    'it is. Newer versions, if there are any, are listed at {address}/from/{runningVersion}.',
+    'Volgens de datum van deze computer ({today}) is deze versie van HilbertRaum {count} jaar oud, ' +
+    'en is de ondersteuningsperiode die bij de aankoop is genoemd, afgelopen: de periode liep tot ' +
+    'het einde van {supportEnd}. Klopt de datum niet, corrigeer de datum dan in de instellingen van ' +
+    'deze computer. HilbertRaum blijft werken zoals nu. Nieuwere versies, als die er zijn, worden ' +
+    'vermeld op {address}/from/{runningVersion}.',
   'updates.reminder.supportEndedLongAgo.help':
-    'Open that address in a browser, on any device, and look for a version newer than yours ' +
-    '({runningVersion}). If there is one, download its update file. Then, in Settings → Updates, ' +
-    'choose Install update from a file…',
+    'Open dat adres in een browser, op welk apparaat dan ook, en kijk of er een nieuwere versie is ' +
+    'dan je eigen versie ({runningVersion}). Is er een nieuwere versie, download dan het ' +
+    'updatebestand van die versie. Kies daarna in Instellingen → Updates “Update installeren vanuit ' +
+    'bestand…”.',
   'updates.policy.unreadable.text':
-    'The policy of this drive file (config/policy.json) is missing or cannot be read. Updates can ' +
-    'still be installed.',
+    'Het beleidsbestand van deze schijf (config/policy.json) ontbreekt of is niet leesbaar. Updates ' +
+    'kunnen nog steeds worden geïnstalleerd.',
   'updates.policy.unreadable.help':
-    'If your organization manages this drive, tell your IT administrator: a rule that limits updates ' +
-    'may no longer apply. If nobody manages this drive for you, you can keep using it as it is.',
-  'updates.notice.reference': 'Reference: {code}',
+    'Beheert je organisatie deze schijf, laat het dan weten aan je IT-afdeling: een regel die ' +
+    'updates beperkt, geldt misschien niet meer. Beheert niemand deze schijf voor je, dan kun je de ' +
+    'schijf blijven gebruiken zoals nu.',
+  'updates.notice.reference': 'Referentie: {code}',
   'updates.notice.moreHelp':
-    'More help: {address}. If that page cannot be reached, use {releasesAddress}.',
-  'updates.support.copy': 'Copy update details for support',
+    'Meer hulp: {address}. Is die pagina niet bereikbaar, gebruik dan {releasesAddress}.',
+  'updates.support.copy': 'Updatedetails voor ondersteuning kopiëren',
   'updates.support.what':
-    'The details are plain text in English: the reference of the message you copy them from, if any; ' +
-    'the versions of HilbertRaum and of the system of this computer; the HilbertRaum versions on ' +
-    'this drive and the state of its Start HilbertRaum files; the end of the support period of this ' +
-    'drive and its policy for updates; whether an update is prepared or unfinished, and how the last ' +
-    'update attempts ended; the free space of this drive and whether it can be written to; and the ' +
-    'last lines of the update log (starts, unlock attempts and update steps, with their times). The ' +
-    'log lines and the results come from files on this drive. What this version of HilbertRaum ' +
-    'itself writes, there and in the rest of the details, contains no file paths, no user or ' +
-    'computer name, and none of your documents, chats or passwords. Another program or a person may ' +
-    'have written into those files too: HilbertRaum removes the user names and folders of this ' +
-    'computer that it recognizes from their lines, as well as it can, but parts of a path, a file ' +
-    'name or a name can remain.',
-  'updates.support.contact': 'Paste them into a message to support: {contact}',
+    'De details zijn platte tekst in het Engels: de referentie van de melding waaruit je ze ' +
+    'kopieert, als er een is; de versies van HilbertRaum en van het systeem van deze computer; de ' +
+    'versies van HilbertRaum op deze schijf en de toestand van de bestanden “Start HilbertRaum” op ' +
+    'deze schijf; het einde van de ondersteuningsperiode van deze schijf en het beleid van deze ' +
+    'schijf voor updates; of er een update is voorbereid of nog niet is afgerond, en hoe de laatste ' +
+    'updatepogingen zijn afgelopen; de vrije ruimte op deze schijf en of er naar deze schijf kan ' +
+    'worden geschreven; en de laatste regels van het logbestand van de updates (starts, ' +
+    'ontgrendelpogingen en updatestappen, met hun tijdstip). De logregels en de resultaten komen uit ' +
+    'bestanden op deze schijf. Wat deze versie van HilbertRaum zelf schrijft, daar en in de rest van ' +
+    'de details, bevat geen bestandspaden, geen gebruikers- of computernaam en geen van je ' +
+    'documenten, chats of wachtwoorden. Ook een ander programma of een persoon kan in die bestanden ' +
+    'hebben geschreven: HilbertRaum verwijdert uit die regels de gebruikersnamen en mappen van deze ' +
+    'computer die HilbertRaum herkent, zo goed mogelijk, maar delen van een pad, een bestandsnaam of ' +
+    'een naam kunnen blijven staan.',
+  'updates.support.contact': 'Plak ze in een bericht aan de ondersteuning: {contact}',
   // ---- Main-process strings (Phase 41, i18n record §3.3 two-rule boundary) --------------
   'main.ingest.pdfScanDetected':
     'Dit PDF-bestand lijkt een scan te zijn: er staat nog geen leesbare tekst in.',
