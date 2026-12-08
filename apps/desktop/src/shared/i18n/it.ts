@@ -2624,9 +2624,9 @@ export const it: UiCatalog<'it'> = {
     'Le nuove versioni sono elencate all’indirizzo {address}. Se quella pagina non è raggiungibile, ' +
     'usa {releasesAddress}.',
   'updates.arrive.announce':
-    'Annunciamo gli aggiornamenti importanti via email. Se non hai acquistato questa unità ' +
+    'Annunciamo gli aggiornamenti importanti via e-mail. Se non hai acquistato questa unità ' +
     'direttamente da noi, registrati all’indirizzo {registration} per ricevere avvisi sugli ' +
-    'aggiornamenti di sicurezza. Serve solo un indirizzo email.',
+    'aggiornamenti di sicurezza. Serve solo un indirizzo e-mail.',
   'updates.notice.help': 'Cosa puoi fare',
   'updates.notice.details': 'Dettagli per l’assistenza',
   'updates.reminder.dismiss': 'Nascondi per 6 mesi',

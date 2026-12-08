@@ -2535,7 +2535,7 @@ export const es: UiCatalog<'es'> = {
   'updates.version.number': 'Versión',
   'updates.version.date': 'Fecha de esta versión',
   'updates.version.supportUntil':
-    'Actualizaciones de seguridad como mínimo hasta finales de {supportEnd}.',
+    'Actualizaciones de seguridad como mínimo hasta el final de {supportEnd}.',
   'updates.install.title': 'Instalar una actualización',
   'updates.install.hint':
     'Esta versión no busca actualizaciones en internet. Las instalas desde un archivo.',
@@ -2545,7 +2545,7 @@ export const es: UiCatalog<'es'> = {
   'updates.run.copying': 'Copiando la actualización a esta unidad y comprobándola… {pct}\u00A0%',
   'updates.run.keepWorking': 'Puedes seguir trabajando mientras tanto.',
   'updates.run.stopping': 'Cancelando…',
-  'updates.run.committing': 'Finalizando…',
+  'updates.run.committing': 'Terminando…',
   'updates.run.cancelled': 'Cancelado. No se instaló nada.',
   'updates.run.busy':
     'HilbertRaum todavía está ocupado con los archivos de actualización de esta unidad. Vuelve a ' +
@@ -2806,7 +2806,7 @@ export const es: UiCatalog<'es'> = {
     'equipo es incorrecta, corrígela en la configuración de este equipo.',
   'updates.reminder.supportEnded.text':
     'Según la fecha de este equipo, el periodo de soporte indicado en la compra ha terminado: duró ' +
-    'hasta finales de {supportEnd}. HilbertRaum sigue funcionando tal como está. Las versiones más ' +
+    'hasta el final de {supportEnd}. HilbertRaum sigue funcionando tal como está. Las versiones más ' +
     'recientes, si las hay, aparecen en {address}/from/{runningVersion}.',
   'updates.reminder.supportEnded.help':
     'Abre esa dirección en un navegador, en cualquier dispositivo, y busca una versión más reciente ' +
@@ -2816,19 +2816,19 @@ export const es: UiCatalog<'es'> = {
     'archivo…».',
   'updates.reminder.supportEndedLongAgo.text.one':
     'Según la fecha de este equipo ({today}), esta versión de HilbertRaum tiene {count} año de ' +
-    'antigüedad y el periodo de soporte indicado en la compra ha terminado: duró hasta finales de ' +
+    'antigüedad y el periodo de soporte indicado en la compra ha terminado: duró hasta el final de ' +
     '{supportEnd}. Si la fecha es incorrecta, corrígela en la configuración de este equipo. ' +
     'HilbertRaum sigue funcionando tal como está. Las versiones más recientes, si las hay, aparecen ' +
     'en {address}/from/{runningVersion}.',
   'updates.reminder.supportEndedLongAgo.text.many':
     'Según la fecha de este equipo ({today}), esta versión de HilbertRaum tiene {count} de años de ' +
-    'antigüedad y el periodo de soporte indicado en la compra ha terminado: duró hasta finales de ' +
+    'antigüedad y el periodo de soporte indicado en la compra ha terminado: duró hasta el final de ' +
     '{supportEnd}. Si la fecha es incorrecta, corrígela en la configuración de este equipo. ' +
     'HilbertRaum sigue funcionando tal como está. Las versiones más recientes, si las hay, aparecen ' +
     'en {address}/from/{runningVersion}.',
   'updates.reminder.supportEndedLongAgo.text.other':
     'Según la fecha de este equipo ({today}), esta versión de HilbertRaum tiene {count} años de ' +
-    'antigüedad y el periodo de soporte indicado en la compra ha terminado: duró hasta finales de ' +
+    'antigüedad y el periodo de soporte indicado en la compra ha terminado: duró hasta el final de ' +
     '{supportEnd}. Si la fecha es incorrecta, corrígela en la configuración de este equipo. ' +
     'HilbertRaum sigue funcionando tal como está. Las versiones más recientes, si las hay, aparecen ' +
     'en {address}/from/{runningVersion}.',
