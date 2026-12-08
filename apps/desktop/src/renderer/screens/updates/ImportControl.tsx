@@ -18,13 +18,18 @@ import { followStatus, rememberStagedFacts, stagedFactsFor } from './staged-fact
 // The import of an update file and the prepared update (app-update T6.4b; copy deck §3.1, §3.4; docs/app-updates.md
 // §3.5, §3.7): the import button, or the one line that stands in its place; a run's state with its progress and Cancel;
 // the run's answer; the old-file question with its token; the card of the prepared update with "Don't install this
-// update". Settings → Updates uses it, and the unlock screen's sheet (T6.5).
+// update". Settings → Updates uses it, and the lock gate (T6.5).
 //
 // main owns the run: it goes on when this screen unmounts (a lock unmounts every screen, A14), so every mount reads
 // `updates:status` and shows a running run with its Cancel, never a fresh button. While a run, a call of this window or
 // the drive check goes, the status is asked again at most every 250 ms (record §3.5 "Progress"). Every rejection of an
 // update channel, whatever its text, shows the generic failure and never the error's message: on the start-failure card
 // the channels may be missing altogether (record §3.5 "The service and its start").
+//
+// On the unlock screen (T6.5) one state serves two places: the button inside the failure banner and the sheet behind
+// the footer link. The banner is the always-mounted alert region (M-U1, #436), so the control there carries no live
+// role of its own, keeps a copying run's percent out of the announcement, and offers no primary button (the unlock is
+// the card's one primary).
 
 /** At most four status reads a second while something goes (record §3.5 "Progress"). */
 export const UPDATE_STATUS_POLL_MS = 250
@@ -44,7 +49,8 @@ type Outcome =
       readonly key: 'updates.run.cancelled' | 'updates.run.busy' | 'updates.run.expired' | 'updates.staged.discarded'
     }
 
-/** The import's state for one screen: what Settings → Updates and the unlock screen's sheet render from. */
+/** The import's state for one screen: what Settings → Updates renders from, and on the unlock screen the failure
+ *  banner and the sheet both. */
 export interface UpdateImport {
   /** The last status answer; null until the first read answered, or when every read failed. */
   readonly status: UpdatesStatus | null
@@ -67,7 +73,11 @@ export interface UpdateImport {
 /** True while main runs an import. */
 const runGoing = (status: UpdatesStatus): boolean => status.import.state !== 'idle'
 
-export function useUpdateImport(): UpdateImport {
+/**
+ * The import's state for one screen. `enabled` false reads nothing and polls nothing: the start-failure card offers the
+ * import for the cause `other` only, and a card for another cause calls no update channel (T6.5, B5).
+ */
+export function useUpdateImport(enabled = true): UpdateImport {
   const [status, setStatus] = useState<UpdatesStatus | null>(null)
   const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -111,9 +121,9 @@ export function useUpdateImport(): UpdateImport {
   }
 
   useEffect(() => {
-    void read()
+    if (enabled) void read()
     // The first read only; the poll below takes over while something goes.
-  }, [])
+  }, [enabled])
 
   const polling =
     calling !== null ||
@@ -248,30 +258,37 @@ function discardOutcome(answer: DiscardStagedAnswer, after: UpdatesStatus | null
 }
 
 /** A notice the user may close with its ✕ (a warning): closed for as long as this element lives. */
-function ClosableNotice({ message }: { message: UpdateMessage }): JSX.Element | null {
+function ClosableNotice({ message, inBanner }: { message: UpdateMessage; inBanner: boolean }): JSX.Element | null {
   const [closed, setClosed] = useState(false)
   if (closed) return null
   return (
-    <UpdateNotice message={message} helpOpen={false} tone="warning" dismiss={{ kind: 'notice', onDismiss: () => setClosed(true) }} />
+    <UpdateNotice
+      message={message}
+      helpOpen={false}
+      tone="warning"
+      dismiss={{ kind: 'notice', onDismiss: () => setClosed(true) }}
+      role={inBanner ? null : undefined}
+    />
   )
 }
 
 /** The two warnings on an accepted file (codes 14 and 15), help closed. */
-function Warnings({ notices }: { notices: readonly ImportWarning[] }): JSX.Element {
+function Warnings({ notices, inBanner }: { notices: readonly ImportWarning[]; inBanner: boolean }): JSX.Element {
   const i18n = useT()
   return (
     <>
       {notices.map((warning) => (
-        <ClosableNotice key={warning.code} message={warningMessage(warning, i18n)} />
+        <ClosableNotice key={warning.code} message={warningMessage(warning, i18n)} inBanner={inBanner} />
       ))}
     </>
   )
 }
 
-/** A plain line of the control (a state, an end without a code), announced politely. */
-function Line({ text }: { text: string }): JSX.Element {
+/** A plain line of the control (a state, an end without a code), announced politely; inside an alert region it carries
+ *  no role and the region announces it (#436). */
+function Line({ text, inBanner }: { text: string; inBanner: boolean }): JSX.Element {
   return (
-    <p className="hint" role="status">
+    <p className="hint" role={inBanner ? undefined : 'status'}>
       {text}
     </p>
   )
@@ -279,18 +296,33 @@ function Line({ text }: { text: string }): JSX.Element {
 
 export interface ImportControlProps {
   readonly updates: UpdateImport
-  /** The line above the button, only together with it: `updates.install.hint` here, `gate.updates.intro` on the sheet. */
-  readonly intro: string
+  /** The line above the button, only together with it: `updates.install.hint` in Settings, `gate.updates.intro` on the
+   *  unlock card's sheet; null for none (the failure banner, the create form's sheet: record §3.7). */
+  readonly intro: string | null
   /** "You can keep working while this runs.": in Settings only, not on the unlock screen (copy deck, UX-10). */
   readonly keepWorking: boolean
+  /**
+   * Inside the always-mounted alert region of a failure banner (T6.5, B3; M-U1, #436): no live role of its own, the
+   * copying percent marked `aria-live="off"` (read out at every status read otherwise), and no primary button.
+   */
+  readonly inBanner?: boolean
+  /** False hides the drive check's text, shown once per screen beside the first import control (rulings Q7). */
+  readonly showsSweeping?: boolean
 }
 
 /** The import button, or the line in its place, a run, or the last answer (record §3.7's order of places). */
-export function ImportControl({ updates, intro, keepWorking }: ImportControlProps): JSX.Element | null {
+export function ImportControl({
+  updates,
+  intro,
+  keepWorking,
+  inBanner = false,
+  showsSweeping = true
+}: ImportControlProps): JSX.Element | null {
   const i18n = useT()
   const { t } = i18n
   const { status, failed, calling, stopping, outcome } = updates
-  const failedLine = failed ? <Line text={t('updates.run.failed')} /> : null
+  const noticeRole = inBanner ? null : undefined
+  const failedLine = failed ? <Line text={t('updates.run.failed')} inBanner={inBanner} /> : null
 
   if (status === null) return failedLine
 
@@ -299,28 +331,29 @@ export function ImportControl({ updates, intro, keepWorking }: ImportControlProp
     const run = status.import
     const cancelButton = <Button onClick={updates.cancel}>{t('common.cancel')}</Button>
     let view: JSX.Element
-    if (stopping) view = <Line text={t('updates.run.stopping')} />
+    if (stopping) view = <Line text={t('updates.run.stopping')} inBanner={inBanner} />
     else if (run.state === 'committing') {
       view = (
         <>
-          <Line text={t('updates.run.committing')} />
-          <Warnings notices={run.notices} />
+          <Line text={t('updates.run.committing')} inBanner={inBanner} />
+          <Warnings notices={run.notices} inBanner={inBanner} />
         </>
       )
     } else if (run.state === 'copying') {
       const pct = run.total > 0 ? Math.min(100, Math.floor((run.done / run.total) * 100)) : 0
+      const progress = <Progress label={t('updates.run.copying', { pct })} value={run.done} max={run.total} />
       view = (
         <>
-          <Progress label={t('updates.run.copying', { pct })} value={run.done} max={run.total} />
+          {inBanner ? <div aria-live="off">{progress}</div> : progress}
           {keepWorking && <p className="hint">{t('updates.run.keepWorking')}</p>}
-          <Warnings notices={run.notices} />
+          <Warnings notices={run.notices} inBanner={inBanner} />
           <div className="actions">{cancelButton}</div>
         </>
       )
     } else {
       view = (
         <>
-          <Line text={t(run.state === 'choosing' ? 'updates.run.choosing' : 'updates.run.checking')} />
+          <Line text={t(run.state === 'choosing' ? 'updates.run.choosing' : 'updates.run.checking')} inBanner={inBanner} />
           <div className="actions">{cancelButton}</div>
         </>
       )
@@ -338,24 +371,27 @@ export function ImportControl({ updates, intro, keepWorking }: ImportControlProp
     return (
       <>
         {place.kind === 'sweeping' ? (
-          <Line text={t('updates.drive.sweeping')} />
+          showsSweeping && <Line text={t('updates.drive.sweeping')} inBanner={inBanner} />
         ) : (
-          <UpdateNotice message={place.message} helpOpen tone="warning" />
+          <UpdateNotice message={place.message} helpOpen tone="warning" role={noticeRole} />
         )}
         {failedLine}
       </>
     )
   }
 
+  // One primary per view: on the unlock screen the card's primary is the unlock (or the create).
+  const primary = inBanner ? 'secondary' : 'primary'
+
   if (outcome?.kind === 'confirm') {
     return (
       <>
-        <UpdateNotice message={oldFileMessage(outcome.notice, i18n)} helpOpen={false} tone="warning">
+        <UpdateNotice message={oldFileMessage(outcome.notice, i18n)} helpOpen={false} tone="warning" role={noticeRole}>
           <p>{t('updates.staged.version', { version: outcome.update.version })}</p>
         </UpdateNotice>
-        <Warnings notices={outcome.notices} />
+        <Warnings notices={outcome.notices} inBanner={inBanner} />
         <div className="actions">
-          <Button variant="primary" onClick={() => updates.answerOldFile(true)}>
+          <Button variant={primary} onClick={() => updates.answerOldFile(true)}>
             {t('updates.import.oldFile.confirm')}
           </Button>
           <Button onClick={() => updates.answerOldFile(false)}>{t('common.cancel')}</Button>
@@ -367,9 +403,9 @@ export function ImportControl({ updates, intro, keepWorking }: ImportControlProp
 
   return (
     <>
-      <p className="hint">{intro}</p>
+      {intro !== null && <p className="hint">{intro}</p>}
       <div className="actions">
-        <Button variant="primary" onClick={() => updates.startImport()} disabled={calling !== null}>
+        <Button variant={primary} onClick={() => updates.startImport()} disabled={calling !== null}>
           {t('updates.import.button')}
         </Button>
       </div>
@@ -380,9 +416,10 @@ export function ImportControl({ updates, intro, keepWorking }: ImportControlProp
           helpOpen
           tone="warning"
           dismiss={{ kind: 'notice', onDismiss: updates.closeOutcome }}
+          role={noticeRole}
         />
       )}
-      {outcome?.kind === 'line' && <Line text={t(outcome.key)} />}
+      {outcome?.kind === 'line' && <Line text={t(outcome.key)} inBanner={inBanner} />}
     </>
   )
 }
@@ -413,7 +450,7 @@ export function StagedUpdateCard({ updates }: { updates: UpdateImport }): JSX.El
           <p>{facts.summary}</p>
         </>
       )}
-      {facts !== null && <Warnings notices={facts.notices} />}
+      {facts !== null && <Warnings notices={facts.notices} inBanner={false} />}
       {/* PR-7b (T7.1): UPD-READY's text and "Restart and update" go here. Empty on purpose in PR-6b. */}
       {/* PR-7b (T7.9): the outcome of the last update goes here. Empty on purpose in PR-6b. */}
       {!drive.inProgress && (

@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { WorkspaceGate } from '../../src/renderer/screens/WorkspaceGate'
 import type { WorkspaceStateInfo, WorkspaceActionResult, ModelInfo } from '../../src/shared/types'
 import { t } from '../../src/shared/i18n'
-import { LOCKED_ENCRYPTED_WORKSPACE, UNLOCKED_ENCRYPTED_WORKSPACE } from '../helpers/app-shell'
+import { LOCKED_ENCRYPTED_WORKSPACE, UNLOCKED_ENCRYPTED_WORKSPACE, gateReadStubs } from '../helpers/app-shell'
 import { assertNoUnexpectedApiCalls, stubApi } from '../helpers/renderer'
 
 // F20 (audit full-audit-2026-06-29 postmerge): the CREATE flow swaps the whole card per
@@ -46,7 +46,7 @@ afterEach(() => {
 describe('WorkspaceGate — F20 phase-change focus management (WCAG 2.4.3)', () => {
   it('moves focus to the password field on welcome → password', async () => {
     const user = userEvent.setup()
-    stubApi({})
+    stubApi(gateReadStubs())
     render(<WorkspaceGate state={UNINITIALIZED} onUnlocked={vi.fn()} />)
 
     await user.click(screen.getByRole('button', { name: /get started/i }))
@@ -59,7 +59,7 @@ describe('WorkspaceGate — F20 phase-change focus management (WCAG 2.4.3)', () 
     // listModels parks → the gate stays on the 'finishing' step so focus is observable. After a successful create the
     // gate subscribes to first-run verify progress (the preload returns an unsubscribe), as in the next row.
     const listModels = vi.fn(() => new Promise<ModelInfo[]>(() => {}))
-    stubApi({ createWorkspace: okCreate(), listModels, onModelVerifyProgress: vi.fn(() => () => {}) })
+    stubApi({ ...gateReadStubs(), createWorkspace: okCreate(), listModels, onModelVerifyProgress: vi.fn(() => () => {}) })
     render(<WorkspaceGate state={UNINITIALIZED} onUnlocked={vi.fn()} />)
 
     await submitValidPassword(user)
@@ -70,6 +70,7 @@ describe('WorkspaceGate — F20 phase-change focus management (WCAG 2.4.3)', () 
   it('moves focus to the primary action on finishing → starter (no model installed)', async () => {
     const user = userEvent.setup()
     stubApi({
+      ...gateReadStubs(),
       createWorkspace: okCreate(),
       listModels: vi.fn(async (): Promise<ModelInfo[]> => []),
       onModelVerifyProgress: vi.fn(() => () => {})
@@ -96,7 +97,7 @@ describe('WorkspaceGate — failed unlock or create: focus + announcement (SH-2/
     async (call, reason, shown) => {
       const user = userEvent.setup()
       const answer = vi.fn(async (): Promise<WorkspaceActionResult> => ({ ok: false, reason, message: 'It failed.' }))
-      stubApi(call === 'unlock' ? { unlockWorkspace: answer } : { createWorkspace: answer })
+      stubApi({ ...gateReadStubs(), ...(call === 'unlock' ? { unlockWorkspace: answer } : { createWorkspace: answer }) })
       render(<WorkspaceGate state={call === 'unlock' ? LOCKED_ENCRYPTED_WORKSPACE : UNINITIALIZED} onUnlocked={vi.fn()} />)
       if (call === 'create') await user.click(screen.getByRole('button', { name: /get started/i }))
 

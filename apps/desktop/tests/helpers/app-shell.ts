@@ -1,6 +1,7 @@
 import { vi } from 'vitest'
 import type { PreloadApi } from '../../src/preload'
 import { DEFAULT_SETTINGS, type WorkspaceStateInfo } from '../../src/shared/types'
+import type { UpdatesStatus } from '../../src/shared/updates/import-types'
 import { STOPPED_RUNTIME, appStatus, makePolicyStatus, preflightResult, updatesStatus } from './status'
 
 // Bridge stubs for the suites that render Home or the whole App, calm by default. Imports no renderer
@@ -40,6 +41,16 @@ export function homeReadStubs(): Partial<PreloadApi> {
     onPerformanceChanged: vi.fn(() => () => {}),
     onEngineProblemsChanged: vi.fn(() => () => {})
   }
+}
+
+/**
+ * What the lock gate reads at mount (app-update T6.5; blast-radius B4, rulings Q5): the update status, never answered,
+ * so a gate row about something else meets no update line and no render after its last assertion (an answer landing
+ * after a synchronous row is a state update outside `act`). The start-failure card reads it for the cause `other` only.
+ * The rows about the import stub a status of their own.
+ */
+export function gateReadStubs(): Partial<PreloadApi> {
+  return { updatesStatus: vi.fn(() => new Promise<UpdatesStatus>(() => {})) }
 }
 
 /** The App shell's boot reads plus Home's, for `stubApi`: an unlocked dev workspace, offline, default settings. */

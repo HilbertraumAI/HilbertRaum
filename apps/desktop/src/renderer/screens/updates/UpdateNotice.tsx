@@ -26,14 +26,17 @@ export interface UpdateNoticeProps {
   readonly dismiss?: NoticeDismiss
   /** Lines under the text, before "What you can do" (the old-file question's version line). */
   readonly children?: ReactNode
+  /** `null` inside an alert region that is already mounted (the unlock card's failure banner: #436); else the tone's. */
+  readonly role?: null
 }
 
-export function UpdateNotice({ message, helpOpen, tone = 'info', dismiss, children }: UpdateNoticeProps): JSX.Element {
+export function UpdateNotice({ message, helpOpen, tone = 'info', dismiss, children, role }: UpdateNoticeProps): JSX.Element {
   const { t } = useT()
   return (
     <Banner
       tone={tone}
       t={t}
+      role={role}
       onDismiss={dismiss?.kind === 'notice' ? dismiss.onDismiss : undefined}
       action={
         dismiss?.kind === 'reminder' ? (
@@ -67,15 +70,18 @@ export function UpdateNotice({ message, helpOpen, tone = 'info', dismiss, childr
 }
 
 export interface UpdateNoticeSlotProps {
-  /** Home shows the reminders and, once per start, code 29; Settings → Updates also code 33 (record §5.7). */
-  readonly place: 'home' | 'settings'
+  /**
+   * Home shows the reminders and, once per start, code 29; Settings → Updates also code 33 (record §5.7). The unlock
+   * screen's sheet (`gate`, T6.5) shows code 29 only, claimed like Home's once per start when the sheet renders it.
+   */
+  readonly place: 'home' | 'settings' | 'gate'
   /** The last `updates:status` answer; null while unread or after a read that failed (then no notice). */
   readonly status: UpdatesStatus | null
 }
 
 /**
- * One update notice at a time (record §5.7, per place): the first of code 29 (the sweep's notice; on Home once per
- * start), code 33 (Settings → Updates only) and a reminder (record §8.4). Closing one shows the next. The answer to an
+ * One update notice at a time (record §5.7, per place): the first of code 29 (the sweep's notice; on Home and on the
+ * unlock screen's sheet once per start, wherever it renders first), code 33 (Settings → Updates only) and a reminder (record §8.4). Closing one shows the next. The answer to an
  * import is not part of this order: it shows with the import.
  */
 export function UpdateNoticeSlot({ place, status }: UpdateNoticeSlotProps): JSX.Element | null {
@@ -88,7 +94,7 @@ export function UpdateNoticeSlot({ place, status }: UpdateNoticeSlotProps): JSX.
   const drive = status?.drive.kind === 'prepared' ? status.drive : null
   const damaged = drive?.notice != null
   useEffect(() => {
-    if (place === 'home' && damaged && !damagedClaimed && claimDamagedNotice()) setDamagedClaimed(true)
+    if (place !== 'settings' && damaged && !damagedClaimed && claimDamagedNotice()) setDamagedClaimed(true)
   }, [place, damaged, damagedClaimed])
 
   const reminder = useMemo(() => (status === null ? null : readReminder(status)), [status, hides])
@@ -106,6 +112,8 @@ export function UpdateNoticeSlot({ place, status }: UpdateNoticeSlotProps): JSX.
       />
     )
   }
+  // The unlock screen's one notice in PR-6b is code 29 (record §5.7): no code 33, no reminder there.
+  if (place === 'gate') return null
   if (place === 'settings' && drive?.policy.file === 'unreadable' && !closed.has('UPD-POLICY-UNREADABLE')) {
     return (
       <UpdateNotice

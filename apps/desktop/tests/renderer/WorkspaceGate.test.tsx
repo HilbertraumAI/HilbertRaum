@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, type Mock } from 'vitest'
 import { useState } from 'react'
-import { render, screen, cleanup, waitFor, act, getDefaultNormalizer } from '@testing-library/react'
+import { render, screen, cleanup, waitFor, act, getDefaultNormalizer, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { WorkspaceGate } from '../../src/renderer/screens/WorkspaceGate'
+import { claimDamagedNotice } from '../../src/renderer/screens/updates/update-reminders'
 import { passwordStrength } from '../../src/renderer/components'
 import { t, UI_LANGUAGE_CODES, type MessageKey, type UiLanguage } from '../../src/shared/i18n'
 import { UPDATE_ADDRESS } from '../../src/shared/update-address'
+import type { ImportFileAnswer, UpdatesStatus } from '../../src/shared/updates/import-types'
 import {
   MIN_PASSWORD_LENGTH,
   type StartFailureCause,
@@ -15,11 +17,12 @@ import {
   type ModelInfo,
   type ModelVerifyProgress
 } from '../../src/shared/types'
-import { LOCKED_ENCRYPTED_WORKSPACE, UNLOCKED_ENCRYPTED_WORKSPACE } from '../helpers/app-shell'
+import { LOCKED_ENCRYPTED_WORKSPACE, UNLOCKED_ENCRYPTED_WORKSPACE, gateReadStubs } from '../helpers/app-shell'
 import { catalogOf } from '../helpers/i18n-catalogs'
 import { modelInfo } from '../helpers/model-fixtures'
 import { renderInLanguage } from '../helpers/render-language'
 import { assertNoUnexpectedApiCalls, stubApi } from '../helpers/renderer'
+import { preparedDrive, updatesStatus } from '../helpers/status'
 import type { PreloadApi } from '../../src/preload'
 
 // Renderer test (jsdom + RTL) for the pre-app gate. Phase 27 turned the CREATE path
@@ -48,7 +51,7 @@ const okCreate = (): Mock =>
 /** Stubs for a create that SUCCEEDS: the gate then subscribes to first-run verify progress (the preload returns an
  *  unsubscribe function) before it lists the models. */
 function stubCreate(over: Partial<PreloadApi>): void {
-  stubApi({ onModelVerifyProgress: vi.fn(() => () => {}), ...over })
+  stubApi({ ...gateReadStubs(), onModelVerifyProgress: vi.fn(() => () => {}), ...over })
 }
 
 /** Walk from the welcome step to the password step. */
@@ -107,7 +110,7 @@ describe('passwordStrength — advisory meter (hand-rolled, never a blocker)', (
 describe('WorkspaceGate — create (3-step first run)', () => {
   it('starts on the welcome step with the trust framing and no password fields, then moves welcome → password and back', async () => {
     const user = userEvent.setup()
-    stubApi({})
+    stubApi(gateReadStubs())
     render(<WorkspaceGate state={UNINITIALIZED} onUnlocked={vi.fn()} />)
     expect(screen.getByRole('heading', { name: /welcome/i })).toBeInTheDocument()
     expect(screen.getByText(/everything stays on this drive/i)).toBeInTheDocument()
@@ -123,7 +126,7 @@ describe('WorkspaceGate — create (3-step first run)', () => {
   // The length floor is the next row's (MIN_PASSWORD_LENGTH, never a copied 8).
   it('keeps Create disabled while confirm differs, and enables it on a match', async () => {
     const user = userEvent.setup()
-    stubApi({})
+    stubApi(gateReadStubs())
     render(<WorkspaceGate state={UNINITIALIZED} onUnlocked={vi.fn()} />)
     await toPasswordStep(user)
 
@@ -145,7 +148,7 @@ describe('WorkspaceGate — create (3-step first run)', () => {
   // can never answer this gate; `workspace-ipc.test.ts`'s gate cross-check relies on that.
   it('enables Create exactly at the shared floor main enforces (MIN_PASSWORD_LENGTH)', async () => {
     const user = userEvent.setup()
-    stubApi({})
+    stubApi(gateReadStubs())
     render(<WorkspaceGate state={UNINITIALIZED} onUnlocked={vi.fn()} />)
     await toPasswordStep(user)
 
@@ -162,7 +165,7 @@ describe('WorkspaceGate — create (3-step first run)', () => {
 
   it('shows the strength meter as a hint that never disables Create', async () => {
     const user = userEvent.setup()
-    stubApi({})
+    stubApi(gateReadStubs())
     render(<WorkspaceGate state={UNINITIALIZED} onUnlocked={vi.fn()} />)
     await toPasswordStep(user)
 
@@ -179,7 +182,7 @@ describe('WorkspaceGate — create (3-step first run)', () => {
 
   it('allows paste into the password fields (WCAG 3.3.8 — password managers work)', async () => {
     const user = userEvent.setup()
-    stubApi({})
+    stubApi(gateReadStubs())
     render(<WorkspaceGate state={UNINITIALIZED} onUnlocked={vi.fn()} />)
     await toPasswordStep(user)
 
@@ -197,7 +200,7 @@ describe('WorkspaceGate — create (3-step first run)', () => {
 
   it('reveals both fields with the Show toggle and hides them again', async () => {
     const user = userEvent.setup()
-    stubApi({})
+    stubApi(gateReadStubs())
     render(<WorkspaceGate state={UNINITIALIZED} onUnlocked={vi.fn()} />)
     await toPasswordStep(user)
 
@@ -296,6 +299,7 @@ describe('WorkspaceGate — create (3-step first run)', () => {
     let resolveList!: (m: ModelInfo[]) => void
     const listModels = vi.fn(() => new Promise<ModelInfo[]>((r) => (resolveList = r)))
     stubApi({
+      ...gateReadStubs(),
       createWorkspace: okCreate(),
       listModels,
       onModelVerifyProgress: (cb) => {
@@ -337,7 +341,7 @@ describe('WorkspaceGate — create (3-step first run)', () => {
 
   it('offers the plaintext toggle only when policy allows it', async () => {
     const user = userEvent.setup()
-    stubApi({})
+    stubApi(gateReadStubs())
     const { unmount } = render(<WorkspaceGate state={UNINITIALIZED} onUnlocked={vi.fn()} />)
     await toPasswordStep(user)
     expect(screen.queryByText(/plaintext developer workspace/i)).not.toBeInTheDocument()
@@ -380,7 +384,7 @@ describe('WorkspaceGate — unlock (existing vault, single calm screen)', () => 
       async (): Promise<WorkspaceActionResult> => ({ ok: true, state: UNLOCKED_ENCRYPTED_WORKSPACE })
     )
     const onUnlocked = vi.fn()
-    stubApi({ unlockWorkspace })
+    stubApi({ ...gateReadStubs(), unlockWorkspace })
     render(<WorkspaceGate state={LOCKED_ENCRYPTED_WORKSPACE} onUnlocked={onUnlocked} />)
 
     // No first-run steps on unlock: the password field is immediately there.
@@ -410,7 +414,7 @@ describe('WorkspaceGate — a create refused because a workspace is on the drive
     )
     const getWorkspaceState = vi.fn(async (): Promise<WorkspaceStateInfo> => LOCKED_ENCRYPTED_WORKSPACE)
     const onUnlocked = vi.fn()
-    stubApi({ createWorkspace, getWorkspaceState })
+    stubApi({ ...gateReadStubs(), createWorkspace, getWorkspaceState })
     function Parent(): JSX.Element {
       const [state, setState] = useState<WorkspaceStateInfo>(UNINITIALIZED)
       return <WorkspaceGate state={state} onUnlocked={onUnlocked} onStateChange={setState} />
@@ -464,7 +468,7 @@ describe('WorkspaceGate — the edition name stays English in a Turkish UI', () 
   })
 
   it('"HilbertRaum Lite" resolves to lang="en" under <html lang="tr">', () => {
-    stubApi({})
+    stubApi(gateReadStubs())
     renderInLanguage(<WorkspaceGate state={LOCKED_ENCRYPTED_WORKSPACE} onUnlocked={vi.fn()} />, 'tr')
     expect(document.documentElement.lang).toBe('tr')
     expect(screen.getByText('HilbertRaum Lite').closest('[lang]')?.getAttribute('lang')).toBe('en')
@@ -506,8 +510,9 @@ describe('WorkspaceGate — unlock/create failures render in the gate’s langua
     const onStateChange = vi.fn()
     stubApi(
       call === 'unlock'
-        ? { unlockWorkspace: answer }
+        ? { ...gateReadStubs(), unlockWorkspace: answer }
         : {
+            ...gateReadStubs(),
             createWorkspace: answer,
             getWorkspaceState: vi.fn(async (): Promise<WorkspaceStateInfo> => ({ ...UNINITIALIZED, ...version }))
           }
@@ -640,7 +645,7 @@ describe('WorkspaceGate — a back-end start that failed (#1024)', () => {
     ['drive_full', 'ENOSPC', 'gate.startFailed.full'],
     ['other', 'EEXIST', 'gate.startFailed.other']
   ] as const)('%s (%s) says %s and offers no password field', async (cause, code, key) => {
-    stubApi({})
+    stubApi(gateReadStubs())
     render(<WorkspaceGate state={startFailed(cause, code)} onUnlocked={vi.fn()} />)
     expect(screen.getByRole('heading', { name: t('en', 'app.fatal.title') })).toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(t('en', key)))
@@ -653,7 +658,7 @@ describe('WorkspaceGate — a back-end start that failed (#1024)', () => {
   // The cause comes over IPC: one the gate has no copy for, or one naming an inherited member, reads as "something
   // else" (an own-property read, as `failureText` does), and a failure with no code shows no code line.
   it.each(['toString', 'a_cause_from_a_newer_main'])('an unknown cause %s shows the general text and no code line', async (cause) => {
-    stubApi({})
+    stubApi(gateReadStubs())
     render(<WorkspaceGate state={startFailed(cause, null)} onUnlocked={vi.fn()} />)
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(t('en', 'gate.startFailed.other')))
     const codeLine = t('en', 'gate.startFailed.code', { code: '\u0000' }).split('\u0000')[0].trim() // "Error code:"
@@ -693,7 +698,7 @@ describe('WorkspaceGate — a back-end start that failed (#1024)', () => {
     const user = userEvent.setup()
     const getLogTail = vi.fn(async () => ['first line', 'the failure line'])
     const copyToClipboard = vi.fn(copy)
-    stubApi({ getLogTail, copyToClipboard })
+    stubApi({ ...gateReadStubs(), getLogTail, copyToClipboard })
     render(<WorkspaceGate state={startFailed('other', null)} onUnlocked={vi.fn()} />)
     await user.click(screen.getByRole('button', { name: t('en', 'gate.startFailed.copyDetails') }))
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(t('en', statusKey)))
@@ -705,7 +710,7 @@ describe('WorkspaceGate — a back-end start that failed (#1024)', () => {
   it('Copy details with no log lines writes nothing and says the copy failed', async () => {
     const user = userEvent.setup()
     const copyToClipboard = vi.fn(async () => true)
-    stubApi({ getLogTail: vi.fn(async () => []), copyToClipboard })
+    stubApi({ ...gateReadStubs(), getLogTail: vi.fn(async () => []), copyToClipboard })
     render(<WorkspaceGate state={startFailed('other', null)} onUnlocked={vi.fn()} />)
     await user.click(screen.getByRole('button', { name: t('en', 'gate.startFailed.copyDetails') }))
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(t('en', 'diag.copyFailed')))
@@ -716,7 +721,7 @@ describe('WorkspaceGate — a back-end start that failed (#1024)', () => {
   // was silent. Each press empties the status first and sets its text a frame later, so every press is heard.
   it('a second Copy details press empties the status first, then says it again', async () => {
     const user = userEvent.setup()
-    stubApi({ getLogTail: vi.fn(async () => ['the failure line']), copyToClipboard: vi.fn(async () => true) })
+    stubApi({ ...gateReadStubs(), getLogTail: vi.fn(async () => ['the failure line']), copyToClipboard: vi.fn(async () => true) })
     render(<WorkspaceGate state={startFailed('other', null)} onUnlocked={vi.fn()} />)
     const copy = screen.getByRole('button', { name: t('en', 'gate.startFailed.copyDetails') })
     await user.click(copy)
@@ -724,5 +729,453 @@ describe('WorkspaceGate — a back-end start that failed (#1024)', () => {
     await user.click(copy)
     expect(screen.getByRole('status')).toBeEmptyDOMElement()
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(t('en', 'diag.copied')))
+  })
+})
+
+// App-update T6.5 (copy deck §3.2; docs/app-updates.md §3.4, §3.5, §3.7, §5.7; blast-radius B1–B10, rulings Q5–Q7): the
+// import on the lock gate. A button inside the failure banner for the refusals an update can fix (on the create form
+// too, CF-11); one quiet footer link, "Updates and help…", that opens a sheet with the import; the start-failure card's
+// import for the cause `other`. One import state per screen, read once at mount; every rejection of an update channel
+// is the generic failure. The texts are the approved deck's (T6.13), the update channels PR-6a's shapes, stubbed.
+describe('WorkspaceGate — the update import (app-update T6.5)', () => {
+  afterEach(() => window.localStorage.clear())
+
+  const IMPORT = 'Install update from a file…'
+  const LINK = 'Updates and help…'
+  const TITLE = 'Updates and help'
+  const INTRO = 'You can install an update here without unlocking your workspace.'
+  const FAILED = 'Installing an update from a file isn’t possible right now. Start HilbertRaum again, then try once more.'
+  const SWEEPING =
+    'HilbertRaum is checking the update files on this drive. Until that is finished, an update can’t be installed or removed.'
+  const CHECKING = 'Checking whether an update can be installed here…'
+  const DAMAGED_TEXT =
+    'The update that was prepared on this drive is damaged or incomplete, so it can’t be installed. Your workspace is unchanged.'
+  const NOT_A_DRIVE_TEXT =
+    'This copy of HilbertRaum isn’t running from a drive that was set up for HilbertRaum, so it can’t install update files.'
+  const FOLLOWS = Node.DOCUMENT_POSITION_FOLLOWING
+
+  /** A prepared drive on which an update can be imported: the import button is offered. */
+  const OFFERED = updatesStatus({ drive: preparedDrive() })
+
+  type Failure = Extract<WorkspaceActionResult, { ok: false }>
+  type User = ReturnType<typeof userEvent.setup>
+
+  /** The bridge with the update status stubbed (a function is asked at every read); returns the status stub. */
+  function stubGate(status: UpdatesStatus | (() => UpdatesStatus), over: Partial<PreloadApi> = {}): Mock {
+    const reads = vi.fn(async () => (typeof status === 'function' ? status() : status))
+    stubApi({ updatesStatus: reads, ...over })
+    return reads
+  }
+
+  /** The gate on `form` (the unlock card, or the create form's password card), refused once with `reason`; resolves
+   *  once the failure banner holds the refusal. */
+  async function refuse(
+    user: User,
+    form: 'unlock' | 'create',
+    reason: Failure['reason'],
+    status: UpdatesStatus,
+    over: Partial<PreloadApi> = {}
+  ): Promise<{ answer: Mock; reads: Mock }> {
+    const answer = vi.fn(async (): Promise<WorkspaceActionResult> => ({ ok: false, reason, message: 'main’s text' }))
+    const reads = stubGate(status, { ...(form === 'unlock' ? { unlockWorkspace: answer } : { createWorkspace: answer }), ...over })
+    // Main's state carries this version's number, which the newer-workspace refusal names (app-update T2.6).
+    const shown = { ...(form === 'unlock' ? LOCKED_ENCRYPTED_WORKSPACE : UNINITIALIZED), appVersion: APP_VERSION }
+    render(<WorkspaceGate state={shown} onUnlocked={vi.fn()} />)
+    if (form === 'create') {
+      await toPasswordStep(user)
+      await user.type(screen.getByPlaceholderText('Password'), 'longenough')
+      await user.type(screen.getByPlaceholderText('Confirm password'), 'longenough')
+      await user.click(screen.getByRole('button', { name: /create workspace/i }))
+    } else {
+      await user.type(screen.getByPlaceholderText('Password'), 'nope')
+      await user.click(screen.getByRole('button', { name: /^unlock$/i }))
+    }
+    await waitFor(() => expect(screen.getByRole('alert')).not.toBeEmptyDOMElement())
+    return { answer, reads }
+  }
+
+  /** Opens the sheet from the card's footer link. */
+  async function openSheet(user: User): Promise<HTMLElement> {
+    await user.click(screen.getByRole('button', { name: LINK }))
+    return screen.findByRole('dialog', { name: TITLE })
+  }
+
+  async function closeSheet(user: User, sheet: HTMLElement): Promise<void> {
+    await user.click(within(sheet).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  }
+
+  const failedStart = (cause: string): WorkspaceStateInfo => ({
+    state: 'start_failed',
+    mode: null,
+    plaintextAllowed: false,
+    encryptionRequired: true,
+    startFailure: { cause: cause as StartFailureCause, code: null }
+  })
+
+  /** A channel that rejects as Electron does when its handler is missing (record §3.5 "The service and its start"). */
+  const noHandler = (channel: string): Mock =>
+    vi.fn(async () => {
+      throw new Error(`No handler registered for 'updates:${channel}'`)
+    })
+
+  describe('the button inside the failure banner (record §3.4 (i))', () => {
+    // B2: the refusals an update can fix: a workspace from a newer version (the vault-format refusal answers
+    // `workspace_newer` too), one that could not be opened, a schema this version can't read; and on the create form the
+    // newer workspace (CF-11).
+    it.each([
+      ['unlock', 'workspace_newer'],
+      ['unlock', 'vault_open_failed'],
+      ['unlock', 'workspace_schema_unreadable'],
+      ['create', 'workspace_newer']
+    ] as const)('%s refused with %s: the banner holds the import button', async (form, reason) => {
+      const user = userEvent.setup()
+      await refuse(user, form, reason, OFFERED)
+      expect(await within(screen.getByRole('alert')).findByRole('button', { name: IMPORT })).toBeEnabled()
+    })
+
+    // B2: a refusal an update can't fix shows no import, a wrong password first among them.
+    it.each([
+      ['unlock', 'wrong_password'],
+      ['unlock', 'vault_damaged'],
+      ['create', 'error']
+    ] as const)('%s refused with %s: no import button', async (form, reason) => {
+      const user = userEvent.setup()
+      const { reads } = await refuse(user, form, reason, OFFERED)
+      await waitFor(() => expect(reads).toHaveBeenCalled())
+      await act(async () => {})
+      expect(screen.queryByRole('button', { name: IMPORT })).not.toBeInTheDocument()
+    })
+
+    // B1: the banner sits inside the password form. Its button is the import (`updates:importFile` with no argument: the
+    // file window opens), never a submit of the form, even with a password typed again.
+    it('the banner’s button starts the import and never submits the password form', async () => {
+      const user = userEvent.setup()
+      const importFile = vi.fn(() => new Promise<ImportFileAnswer>(() => {}))
+      const { answer } = await refuse(user, 'unlock', 'workspace_newer', OFFERED, { updatesImportFile: importFile })
+      const button = await within(screen.getByRole('alert')).findByRole('button', { name: IMPORT })
+      await user.type(screen.getByPlaceholderText('Password'), 'again')
+      await user.click(button)
+      expect(importFile).toHaveBeenCalledTimes(1)
+      expect(importFile).toHaveBeenCalledWith()
+      expect(answer).toHaveBeenCalledTimes(1) // the refused unlock only
+    })
+
+    // B3, M-U1 (#436): the banner stays the one alert region, and nothing in it carries a live-region role of its own,
+    // neither the button nor the line in its place: a nested one would silence what it holds.
+    it.each<[string, UpdatesStatus, string]>([
+      ['the button', OFFERED, IMPORT],
+      ['the line in its place', updatesStatus(), NOT_A_DRIVE_TEXT]
+    ])('%s: one alert region, no live role inside it', async (_title, status, shown) => {
+      const user = userEvent.setup()
+      await refuse(user, 'unlock', 'workspace_newer', status)
+      const region = screen.getByRole('alert')
+      expect(await within(region).findByText(shown)).toBeInTheDocument()
+      expect(screen.getAllByRole('alert')).toHaveLength(1)
+      const nested = Array.from(region.querySelectorAll('[role], [aria-live]'))
+      expect(nested.map((el) => el.getAttribute('role') ?? el.getAttribute('aria-live'))).toEqual([])
+    })
+
+    // The banner is assertive: a copying run's percent would be read out at every status read. Its progress sits in a
+    // part marked `aria-live="off"`, the one live attribute inside the banner.
+    it('a copying run in the banner keeps its percent out of the alert', async () => {
+      const user = userEvent.setup()
+      const copying = updatesStatus({
+        drive: preparedDrive(),
+        import: { state: 'copying', done: 1, total: 4, update: { version: '0.2.0', issued: null, summary: null }, notices: [] }
+      })
+      await refuse(user, 'unlock', 'workspace_newer', copying)
+      const region = screen.getByRole('alert')
+      const label = await within(region).findByText('Copying the update to this drive and checking it… 25%')
+      expect(label.closest('[aria-live]')).toHaveAttribute('aria-live', 'off')
+      const nested = Array.from(region.querySelectorAll('[role], [aria-live]'))
+      expect(nested.map((el) => el.getAttribute('role') ?? el.getAttribute('aria-live'))).toEqual(['off'])
+    })
+  })
+
+  describe('the footer link and its sheet (record §3.4 (ii))', () => {
+    // W-4, Q6: one quiet link in the footer of the unlock card and of the create form's password card; never on the
+    // welcome, finishing or starter steps, nor on the start-failure card.
+    it.each<[string, 'shows' | 'never shows', (user: User) => Promise<void>]>([
+      [
+        'the unlock card',
+        'shows',
+        async () => {
+          stubGate(OFFERED)
+          render(<WorkspaceGate state={LOCKED_ENCRYPTED_WORKSPACE} onUnlocked={vi.fn()} />)
+          await act(async () => {}) // the status read answers inside act
+        }
+      ],
+      [
+        'the create form’s password card',
+        'shows',
+        async (user) => {
+          stubGate(OFFERED)
+          render(<WorkspaceGate state={UNINITIALIZED} onUnlocked={vi.fn()} />)
+          await toPasswordStep(user)
+        }
+      ],
+      [
+        'the welcome step',
+        'never shows',
+        async () => {
+          stubGate(OFFERED)
+          render(<WorkspaceGate state={UNINITIALIZED} onUnlocked={vi.fn()} />)
+          await screen.findByRole('heading', { name: /welcome/i })
+        }
+      ],
+      [
+        'the finishing step',
+        'never shows',
+        async (user) => {
+          stubGate(OFFERED, {
+            createWorkspace: okCreate(),
+            listModels: vi.fn(() => new Promise<ModelInfo[]>(() => {})),
+            onModelVerifyProgress: vi.fn(() => () => {})
+          })
+          render(<WorkspaceGate state={UNINITIALIZED} onUnlocked={vi.fn()} />)
+          await toPasswordStep(user)
+          await user.type(screen.getByPlaceholderText('Password'), 'longenough')
+          await user.type(screen.getByPlaceholderText('Confirm password'), 'longenough')
+          await user.click(screen.getByRole('button', { name: /create workspace/i }))
+          await screen.findByRole('heading', { name: t('en', 'gate.finishing.title') })
+        }
+      ],
+      [
+        'the starter step',
+        'never shows',
+        async (user) => {
+          stubGate(OFFERED, {
+            createWorkspace: okCreate(),
+            listModels: vi.fn(async (): Promise<ModelInfo[]> => []),
+            onModelVerifyProgress: vi.fn(() => () => {})
+          })
+          render(<WorkspaceGate state={UNINITIALIZED} onUnlocked={vi.fn()} />)
+          await toPasswordStep(user)
+          await user.type(screen.getByPlaceholderText('Password'), 'longenough')
+          await user.type(screen.getByPlaceholderText('Confirm password'), 'longenough')
+          await user.click(screen.getByRole('button', { name: /create workspace/i }))
+          await screen.findByRole('heading', { name: t('en', 'gate.starter.title') })
+        }
+      ],
+      [
+        'the start-failure card',
+        'never shows',
+        async () => {
+          stubGate(OFFERED)
+          render(<WorkspaceGate state={failedStart('other')} onUnlocked={vi.fn()} />)
+          await within(screen.getByRole('alert')).findByRole('button', { name: IMPORT })
+        }
+      ]
+    ])('%s: the link %s', async (_place, shown, reach) => {
+      const user = userEvent.setup()
+      await reach(user)
+      const link = screen.queryByRole('button', { name: LINK })
+      if (shown === 'shows') expect(link).toBeVisible()
+      else expect(link).not.toBeInTheDocument()
+    })
+
+    // Deck §3.2: the sheet holds, in this order, the intro, the import button and the prepared update with "Don't install
+    // this update"; [ Close ] is the existing `common.close`.
+    it('the sheet: the intro, then the import button, then the prepared update; Close closes it', async () => {
+      const user = userEvent.setup()
+      stubGate(updatesStatus({ drive: preparedDrive({ staged: { version: '0.2.0' } }) }))
+      render(<WorkspaceGate state={LOCKED_ENCRYPTED_WORKSPACE} onUnlocked={vi.fn()} />)
+      const sheet = await openSheet(user)
+      const intro = await within(sheet).findByText(INTRO)
+      const button = within(sheet).getByRole('button', { name: IMPORT })
+      const staged = within(sheet).getByRole('heading', { name: 'Prepared update' })
+      expect(intro.compareDocumentPosition(button) & FOLLOWS).toBeTruthy()
+      expect(button.compareDocumentPosition(staged) & FOLLOWS).toBeTruthy()
+      expect(within(sheet).getByText('Version 0.2.0 of HilbertRaum')).toBeVisible()
+      expect(within(sheet).getByRole('button', { name: 'Don’t install this update' })).toBeEnabled()
+      await closeSheet(user, sheet)
+    })
+
+    // Record §3.7 (`:870`): the intro shows only together with the button, and never on the create form's sheet (no
+    // workspace exists yet to stay locked): that sheet opens with the button.
+    it.each<[string, 'unlock' | 'create', UpdatesStatus, boolean, boolean]>([
+      ['the unlock card, the button offered', 'unlock', OFFERED, true, true],
+      ['the unlock card, a line in the button’s place', 'unlock', updatesStatus(), false, false],
+      ['the create form, the button offered', 'create', OFFERED, true, false]
+    ])('%s: the intro only with the button, never on the create form', async (_title, form, status, button, intro) => {
+      const user = userEvent.setup()
+      stubGate(status)
+      render(<WorkspaceGate state={form === 'unlock' ? LOCKED_ENCRYPTED_WORKSPACE : UNINITIALIZED} onUnlocked={vi.fn()} />)
+      if (form === 'create') await toPasswordStep(user)
+      const sheet = await openSheet(user)
+      if (button) expect(await within(sheet).findByRole('button', { name: IMPORT })).toBeVisible()
+      else expect(await within(sheet).findByText(NOT_A_DRIVE_TEXT)).toBeVisible()
+      expect(within(sheet).queryByRole('button', { name: IMPORT }) !== null).toBe(button)
+      expect(within(sheet).queryByText(INTRO) !== null).toBe(intro)
+    })
+
+    // Record §3.7: when no import can run here one line stands in the button's place, the first in the import's own
+    // order, its help open, with its reference; no intro then. This tree's build embeds no key: UPD-NOT-AVAILABLE, a
+    // drive cause behind it changing nothing. UPD-IN-PROGRESS shows its approved text and help (rulings-1 Q5), before the
+    // drive check's text.
+    it.each<[string, UpdatesStatus, string, string]>([
+      [
+        'UPD-NOT-AVAILABLE',
+        updatesStatus({ available: false, drive: preparedDrive({ inProgress: true }) }),
+        'This copy of HilbertRaum can’t install update files.',
+        'To get a newer version, download it from where you got this copy, and use the new download in place of this one.'
+      ],
+      [
+        'UPD-IN-PROGRESS',
+        updatesStatus({ drive: preparedDrive({ inProgress: true, sweeping: true }) }),
+        'An update of this drive was started and isn’t finished yet. It has to be finished first.',
+        'Choose Continue the update. You can also quit HilbertRaum and double-click Start HilbertRaum on the drive: that ' +
+          'continues the update too.'
+      ]
+    ])('%s stands in the sheet in the button’s place, its help open', async (code, status, text, help) => {
+      const user = userEvent.setup()
+      stubGate(status)
+      render(<WorkspaceGate state={LOCKED_ENCRYPTED_WORKSPACE} onUnlocked={vi.fn()} />)
+      const sheet = await openSheet(user)
+      expect(await within(sheet).findByText(text)).toBeVisible()
+      expect(within(sheet).getByText(help)).toBeVisible()
+      expect(within(sheet).getByText(`Reference: ${code}`)).toBeInTheDocument()
+      expect(within(sheet).queryByRole('button', { name: IMPORT })).not.toBeInTheDocument()
+      expect(within(sheet).queryByText(INTRO)).not.toBeInTheDocument()
+      expect(within(sheet).queryByText(SWEEPING)).not.toBeInTheDocument()
+    })
+
+    // Record §3.5 "The sweep's notice, once", §3.7, §5.7: the unlock screen's one notice in PR-6b is code 29, first in
+    // the sheet, its help closed, closed with Dismiss. It counts as shown when the sheet renders it (the claim Home
+    // shares, T6.4b), never at the gate's mount: an unlock without the sheet still meets it on Home (AppLock.test.tsx's
+    // <App /> row). The one row of this file whose status carries code 29: the claim lasts the module's life.
+    it('code 29 shows first in the sheet, help closed, closed with Dismiss; the sheet’s render claims it', async () => {
+      const user = userEvent.setup()
+      const reads = stubGate(updatesStatus({ drive: preparedDrive({ notice: { code: 'UPD-FILE-DAMAGED-ON-DRIVE', params: {} } }) }))
+      render(<WorkspaceGate state={LOCKED_ENCRYPTED_WORKSPACE} onUnlocked={vi.fn()} />)
+      await waitFor(() => expect(reads).toHaveBeenCalled())
+      await act(async () => {})
+      expect(screen.queryByText(DAMAGED_TEXT)).not.toBeInTheDocument()
+
+      const sheet = await openSheet(user)
+      const notice = await within(sheet).findByText(DAMAGED_TEXT)
+      expect(notice).toBeVisible()
+      expect(within(sheet).getByText('What you can do')).toBeVisible()
+      expect(within(sheet).getByText(/^If you no longer have the update file/)).not.toBeVisible()
+      expect(within(sheet).getByText('Reference: UPD-FILE-DAMAGED-ON-DRIVE')).toBeInTheDocument()
+      expect(notice.compareDocumentPosition(within(sheet).getByText(INTRO)) & FOLLOWS).toBeTruthy()
+      // The sheet's render claimed it for this start, so Home shows it no more.
+      expect(claimDamagedNotice()).toBe(false)
+
+      await user.click(within(sheet).getByRole('button', { name: 'Dismiss' }))
+      expect(within(sheet).queryByText(DAMAGED_TEXT)).not.toBeInTheDocument()
+      expect(within(sheet).getByRole('button', { name: IMPORT })).toBeVisible()
+    })
+
+    // Record §5.7 (per place), §8.4: the unlock screen shows no reminder and no code 33, though this status gives both
+    // in Settings → Updates (a build six years old, a policy file that does not read).
+    it('the sheet shows no reminder and no policy-file notice', async () => {
+      const user = userEvent.setup()
+      stubGate(
+        updatesStatus({
+          buildDate: '2020-01-15T08:00:00Z',
+          drive: preparedDrive({ policy: { install: 'allowed', maxVersion: null, file: 'unreadable' } })
+        })
+      )
+      render(<WorkspaceGate state={LOCKED_ENCRYPTED_WORKSPACE} onUnlocked={vi.fn()} />)
+      const sheet = await openSheet(user)
+      await within(sheet).findByRole('button', { name: IMPORT })
+      expect(within(sheet).queryByText(/^Reference: UPD-/)).not.toBeInTheDocument()
+    })
+  })
+
+  describe('one import state per screen', () => {
+    // The gate reads the status once, at mount, and hands one state to the banner and the sheet: opening the sheet reads
+    // nothing again, and a run started in the banner shows in the sheet though main has not reported it yet.
+    it('a run started in the banner shows in the sheet; the sheet reads nothing of its own', async () => {
+      const user = userEvent.setup()
+      const importFile = vi.fn(() => new Promise<ImportFileAnswer>(() => {}))
+      const { reads } = await refuse(user, 'unlock', 'workspace_newer', OFFERED, { updatesImportFile: importFile })
+      const banner = screen.getByRole('alert')
+      let sheet = await openSheet(user)
+      expect(await within(sheet).findByRole('button', { name: IMPORT })).toBeVisible()
+      expect(reads).toHaveBeenCalledTimes(1)
+      await closeSheet(user, sheet)
+
+      await user.click(within(banner).getByRole('button', { name: IMPORT }))
+      expect(await within(banner).findByText(CHECKING)).toBeInTheDocument()
+      sheet = await openSheet(user)
+      expect(await within(sheet).findByText(CHECKING)).toBeVisible()
+      expect(within(sheet).getByRole('button', { name: 'Cancel' })).toBeVisible()
+      expect(within(sheet).queryByRole('button', { name: IMPORT })).not.toBeInTheDocument()
+      expect(importFile).toHaveBeenCalledTimes(1)
+    })
+
+    // Rulings Q7: the drive check's text shows once per screen, beside the first import control in reading order: the
+    // banner's while the sheet is closed; the sheet's while it is open (the page behind it is out of the reading order).
+    it('the drive check’s text shows once: in the banner, then in the open sheet only, then in the banner again', async () => {
+      const user = userEvent.setup()
+      await refuse(user, 'unlock', 'workspace_newer', updatesStatus({ drive: preparedDrive({ sweeping: true }) }))
+      const banner = screen.getByRole('alert')
+      expect(await within(banner).findByText(SWEEPING)).toBeInTheDocument()
+      expect(screen.getAllByText(SWEEPING)).toHaveLength(1)
+
+      const sheet = await openSheet(user)
+      expect(await within(sheet).findByText(SWEEPING)).toBeVisible()
+      expect(screen.getAllByText(SWEEPING)).toHaveLength(1)
+
+      await closeSheet(user, sheet)
+      expect(within(banner).getByText(SWEEPING)).toBeInTheDocument()
+      expect(screen.getAllByText(SWEEPING)).toHaveLength(1)
+    })
+  })
+
+  describe('the start-failure card (record §3.4, W-82)', () => {
+    // Q6: the import stands in the card's banner for the cause `other`, and for a cause the gate does not know, read as
+    // `other` in every respect; the card's own "Copy details for support" stays as it is (B8).
+    it.each(['other', 'a_cause_from_a_newer_main', 'toString'])('for %s the card’s banner holds the import', async (cause) => {
+      stubGate(OFFERED)
+      render(<WorkspaceGate state={failedStart(cause)} onUnlocked={vi.fn()} />)
+      expect(await within(screen.getByRole('alert')).findByRole('button', { name: IMPORT })).toBeEnabled()
+      expect(screen.getByRole('button', { name: t('en', 'gate.startFailed.copyDetails') })).toBeInTheDocument()
+    })
+
+    // B5: only the cause `other` reads the update status; a card for a drive that can't be written or is full reads
+    // nothing of it and offers no import.
+    it.each(['drive_not_writable', 'drive_full'])('for %s the card reads no update status and offers no import', async (cause) => {
+      const reads = stubGate(OFFERED)
+      render(<WorkspaceGate state={failedStart(cause)} onUnlocked={vi.fn()} />)
+      await waitFor(() => expect(screen.getByRole('alert')).not.toBeEmptyDOMElement())
+      await act(async () => {})
+      expect(reads).not.toHaveBeenCalled()
+      expect(screen.queryByRole('button', { name: IMPORT })).not.toBeInTheDocument()
+    })
+
+    // B9: the failure state carries no app version; the address in UPD-NOT-A-DRIVE's help takes the running version
+    // from the update status.
+    it('the line in the button’s place names the running version from the update status', async () => {
+      stubGate(updatesStatus({ runningVersion: '0.1.66' }))
+      render(<WorkspaceGate state={failedStart('other')} onUnlocked={vi.fn()} />)
+      const region = screen.getByRole('alert')
+      expect(await within(region).findByText(NOT_A_DRIVE_TEXT)).toBeVisible()
+      expect(
+        within(region).getByText(
+          'If you have such a drive, quit this copy and double-click Start HilbertRaum on the drive, then install the ' +
+            'update there. Otherwise, download the new version from https://update-address.invalid/from/0.1.66 and use ' +
+            'it in place of this copy.'
+        )
+      ).toBeVisible()
+    })
+
+    // B7: when the failure state could not register the update channels, each rejects with Electron's "No handler
+    // registered for 'updates:…'". Every rejection, whatever its text, is the generic failure, never the message.
+    it.each<[string, Partial<PreloadApi>, boolean]>([
+      ['no update channel answers (the status read is refused)', { updatesStatus: noHandler('status') }, false],
+      ['the import channel is refused', { updatesStatus: vi.fn(async () => OFFERED), updatesImportFile: noHandler('importFile') }, true]
+    ])('%s: the generic failure, never the message', async (_title, over, click) => {
+      const user = userEvent.setup()
+      stubApi(over)
+      render(<WorkspaceGate state={failedStart('other')} onUnlocked={vi.fn()} />)
+      const region = screen.getByRole('alert')
+      if (click) await user.click(await within(region).findByRole('button', { name: IMPORT }))
+      expect(await within(region).findByText(FAILED)).toBeInTheDocument()
+      expect(document.body.textContent).not.toContain('No handler registered')
+    })
   })
 })

@@ -8,6 +8,7 @@ import type { WorkspaceActionResult, WorkspaceStateInfo } from '../../src/shared
 import { t } from '../../src/shared/i18n'
 import { LOCKED_ENCRYPTED_WORKSPACE, UNLOCKED_ENCRYPTED_WORKSPACE, appShellStubs } from '../helpers/app-shell'
 import { assertNoUnexpectedApiCalls, stubApi } from '../helpers/renderer'
+import { preparedDrive, updatesStatus } from '../helpers/status'
 import { selectedImage } from '../helpers/vision-fixtures'
 
 // F-41 (audit-2026-07-16): the stubApi payloads are typed against the real PreloadApi bridge
@@ -388,6 +389,74 @@ describe('the gate at start (#875)', () => {
     expect(screen.queryByPlaceholderText('Password')).not.toBeInTheDocument()
     expect(perfMark).not.toHaveBeenCalledWith('gate_visible')
     expect(() => assertNoUnexpectedApiCalls()).not.toThrow()
+  })
+
+  // App-update T6.5 (docs/app-updates.md §3.4, W-82; blast-radius B5): for the cause `other` the card's banner holds the
+  // import. Main registers the update channels in the failure state, so the bridge is the strict one above plus the
+  // update status, which this card alone reads; nothing else is called.
+  it('for the cause other, the start-failure card holds the import in its banner and reads only the update status more', async () => {
+    stubApi({
+      getWorkspaceState: vi.fn(
+        async (): Promise<WorkspaceStateInfo> => ({
+          state: 'start_failed',
+          mode: null,
+          plaintextAllowed: false,
+          encryptionRequired: true,
+          startFailure: { cause: 'other', code: 'EEXIST' }
+        })
+      ),
+      getAppStatus: vi.fn(async () => {
+        throw new Error("Error invoking remote method 'app:getAppStatus': Error: No handler registered")
+      }),
+      onRuntimeNotice: vi.fn(() => () => {}),
+      onEngineProblemsChanged: vi.fn(() => () => {}),
+      perfMark: vi.fn(),
+      updatesStatus: vi.fn(async () => updatesStatus({ drive: preparedDrive() }))
+    })
+
+    render(<App />)
+
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(t('en', 'gate.startFailed.other')))
+    expect(
+      await within(screen.getByRole('alert')).findByRole('button', { name: t('en', 'updates.import.button') })
+    ).toBeEnabled()
+    expect(screen.getByRole('button', { name: t('en', 'gate.startFailed.copyDetails') })).toBeInTheDocument()
+    expect(() => assertNoUnexpectedApiCalls()).not.toThrow()
+  })
+})
+
+// App-update T6.5 (docs/app-updates.md §3.5 "The sweep's notice, once"): the sweep's notice (code 29) shows once per
+// start where the user is, and counts as shown only where it renders: on the lock gate that is the sheet "Updates and
+// help…" (WorkspaceGate.test.tsx), never the gate's mount. A user who unlocks without opening the sheet meets it on
+// Home. An <App /> row: the claim is per window (`update-reminders.ts`), so the gate and Home must share one module; this
+// is the one row of the file whose status carries the notice, since the claim lasts the module's life.
+describe('the sweep’s notice across the unlock (app-update T6.5)', () => {
+  it('code 29, read at the gate but never opened there, shows on Home after the unlock', async () => {
+    const status = updatesStatus({ drive: preparedDrive({ notice: { code: 'UPD-FILE-DAMAGED-ON-DRIVE', params: {} } }) })
+    const updatesStatusRead = vi.fn(async () => status)
+    stubApi(
+      appShellStubs({
+        getWorkspaceState: vi.fn(async () => LOCKED_ENCRYPTED_WORKSPACE),
+        unlockWorkspace: vi.fn(async (): Promise<WorkspaceActionResult> => ({ ok: true, state: UNLOCKED_ENCRYPTED_WORKSPACE })),
+        updatesStatus: updatesStatusRead
+      })
+    )
+
+    const user = userEvent.setup()
+    render(<App />)
+    await user.type(await screen.findByPlaceholderText(t('en', 'gate.passwordPlaceholder')), 'my-passphrase')
+    // The gate has the status, notice and all, before the unlock.
+    await waitFor(() => expect(updatesStatusRead).toHaveBeenCalled())
+    await act(async () => {})
+    await user.click(screen.getByRole('button', { name: t('en', 'gate.unlock.submit') }))
+
+    expect(
+      await screen.findByText(
+        'The update that was prepared on this drive is damaged or incomplete, so it can’t be installed. Your workspace ' +
+          'is unchanged.'
+      )
+    ).toBeVisible()
+    expect(screen.getByText('Reference: UPD-FILE-DAMAGED-ON-DRIVE')).toBeInTheDocument()
   })
 })
 

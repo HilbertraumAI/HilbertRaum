@@ -2582,6 +2582,9 @@ export const en = {
   'gate.startFailed.code': 'Error code: {code}',
   // Copies the session's log lines as Diagnostics' Copy does (redacted); the status line reuses diag.copied/copyFailed.
   'gate.startFailed.copyDetails': 'Copy details for support',
+  'gate.updates.link': 'Updates and help…',
+  'gate.updates.title': 'Updates and help',
+  'gate.updates.intro': 'You can install an update here without unlocking your workspace.',
   'updates.version.title': 'This version',
   'updates.version.number': 'Version',
   'updates.version.date': 'Date of this version',

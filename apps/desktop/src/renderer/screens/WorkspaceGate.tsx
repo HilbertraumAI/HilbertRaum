@@ -4,6 +4,7 @@ import {
   BrandMark,
   Button,
   ErrorBanner,
+  Modal,
   PasswordField,
   PasswordStrengthMeter,
   Progress,
@@ -21,11 +22,14 @@ import {
 } from '@shared/types'
 import {
   CREATE_FAILURE_KEYS,
+  START_FAILURE_KEYS,
   UNLOCK_FAILURE_KEYS,
   startFailureKey,
   workspaceFailureParams,
   type WorkspaceFailureReason
 } from '@shared/workspace-failure-keys'
+import { ImportControl, StagedUpdateCard, useUpdateImport, type UpdateImport } from './updates/ImportControl'
+import { UpdateNoticeSlot } from './updates/UpdateNotice'
 
 // The pre-app gate (spec §7.1 "show onboarding if first run" + unlock). Rendered before
 // the normal sidebar whenever the workspace is `uninitialized` or `locked`.
@@ -85,6 +89,46 @@ function failureText(
   return key === null ? failure.message : t(key, workspaceFailureParams(appVersion))
 }
 
+/**
+ * The refusals an update can fix (app-update T6.5, B2; record §3.4 (i)), on the unlock card and the create form alike
+ * (CF-11): a workspace from a newer version (the vault-format refusal answers `workspace_newer` too), one this version
+ * could not open, a schema it can't read. Their banner holds the import button, or the line in its place. A wrong
+ * password, or any other refusal, shows none.
+ */
+const UPDATE_CAN_FIX: readonly WorkspaceFailureReason[] = ['workspace_newer', 'vault_open_failed', 'workspace_schema_unreadable']
+
+/**
+ * The sheet behind the card's "Updates and help…" link (T6.5; copy deck §3.2; record §3.4 (ii), §3.7): the unlock
+ * screen's one notice (code 29), the import with the intro on the unlock card only, the prepared update. It shares the
+ * gate's one import state with the failure banner, so a run started in one shows in the other.
+ */
+function UpdatesSheet({
+  open,
+  onClose,
+  updates,
+  creating
+}: {
+  open: boolean
+  onClose: () => void
+  updates: UpdateImport
+  creating: boolean
+}): JSX.Element {
+  const { t } = useT()
+  return (
+    <Modal open={open} onClose={onClose} title={t('gate.updates.title')} t={t}>
+      <UpdateNoticeSlot place="gate" status={updates.status} />
+      {/* The create form's sheet opens with the button: no workspace exists yet to stay locked (record §3.7). */}
+      <ImportControl updates={updates} intro={creating ? null : t('gate.updates.intro')} keepWorking={false} />
+      <StagedUpdateCard updates={updates} />
+      {/* PR-7b (T7.1): "Restart and update", and "Continue the update" for an update left unfinished, go here. Empty on
+          purpose in PR-6b. */}
+      {/* PR-7b (T7.9): "Last update attempt", the outcome of the last update, goes here. Empty on purpose in PR-6b. */}
+      {/* T6.10a: "Copy update details for support" and, on a stamped drive, the contact line go here, at the sheet's
+          foot. Empty on purpose in T6.5. */}
+    </Modal>
+  )
+}
+
 /** The lock screen's banner for each `lockNotice` (#855, #875, #892): what the changes since the last lock were lost
  *  to, or (#911) that the start kept the only copy of the workspace because the encrypted file was missing. */
 const LOCK_NOTICE_COPY: Record<NonNullable<WorkspaceStateInfo['lockNotice']>, MessageKey> = {
@@ -111,6 +155,10 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
   const [mode, setMode] = useState<'encrypted' | 'plaintext_dev'>('encrypted')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // The refusal's reason beside its text: the banner offers the update import for the reasons in UPDATE_CAN_FIX (T6.5).
+  const [failedReason, setFailedReason] = useState<WorkspaceFailureReason | null>(null)
+  // The sheet behind the card's "Updates and help…" link (T6.5).
+  const [sheetOpen, setSheetOpen] = useState(false)
   // Set once create succeeds; the starter step hands it to the shell.
   const [createdState, setCreatedState] = useState<WorkspaceStateInfo | null>(null)
   // Live first-run checksum-verification progress (drives the determinate bar in the
@@ -139,6 +187,11 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
   // effect alone was not enough: measured in the dev app, the region and its text still landed in the same frame.
   const startFailed = state.state === 'start_failed'
   const startFailureText = startFailed ? t(startFailureKey(state.startFailure)) : null
+  // App-update T6.5 (record §3.4, §3.5): one import state for the whole gate, read once at mount and shared by the
+  // failure banner and the sheet. The start-failure card offers the import for the cause `other` only (a cause the gate
+  // does not know reads as `other`); a card for another cause reads no update status (B5).
+  const offersUpdates = !startFailed || startFailureKey(state.startFailure) === START_FAILURE_KEYS.other
+  const updates = useUpdateImport(offersUpdates)
   const [startError, setStartError] = useState<string | null>(null)
   useEffect(() => {
     if (startFailureText === null) {
@@ -234,7 +287,7 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
       return false
     }
     if (next?.state !== 'locked') return false
-    setError(refusal)
+    showFailure(refusal, 'workspace_exists')
     // Review R F-2: the card keeps its state across the switch, so "Show password" chosen on the create step would
     // leave the other workspace's password field unmasked; the unlock field starts masked, as on any unlock screen.
     setShowPassword(false)
@@ -242,11 +295,17 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
     return true
   }
 
+  /** The failure banner's text, and the refusal's reason beside it (null for none, or for a failure with no reason). */
+  function showFailure(text: string | null, reason: WorkspaceFailureReason | null): void {
+    setError(text)
+    setFailedReason(reason)
+  }
+
   async function submit(e: React.FormEvent): Promise<void> {
     e.preventDefault()
     if (!canSubmit || busy) return
     setBusy(true)
-    setError(null)
+    showFailure(null, null)
     try {
       if (creating) {
         const result = await window.api.createWorkspace(password, mode)
@@ -257,7 +316,7 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
           setPassword('')
           setConfirm('')
           if (result.reason === 'workspace_exists' && (await switchedToUnlock(refusal))) return
-          setError(refusal)
+          showFailure(refusal, result.reason)
           passwordInputRef.current?.focus() // SH-12: focus back to the field for the retry
         }
       } else {
@@ -265,7 +324,7 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
         if (result.ok) {
           onUnlocked(result.state)
         } else {
-          setError(failureText(UNLOCK_FAILURE_KEYS, result, t, state.appVersion))
+          showFailure(failureText(UNLOCK_FAILURE_KEYS, result, t, state.appVersion), result.reason)
           setPassword('')
           // SH-12 (#145): without this, focus stays on the now-disabled submit button —
           // combined with a missed announcement the failure was entirely non-obvious to AT.
@@ -273,7 +332,7 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
         }
       }
     } catch {
-      setError(t('gate.error.generic'))
+      showFailure(t('gate.error.generic'), null)
     } finally {
       setBusy(false)
     }
@@ -297,8 +356,9 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
   // Nothing can be unlocked or created in this run: no password field and no primary action (starting the app again is
   // the retry). The cause's text says what helps (a drive that can be written, free space), the code sits on a quiet
   // line (Diagnostics, where codes belong (guidelines §7), cannot be reached from here), and "Copy details for support"
-  // copies the session's log lines, the one way they survive the quit of an encrypted workspace. The update plan adds
-  // its "Install update from a file…" inside the banner (W-4) for the causes an update can fix.
+  // copies the session's log lines, the one way they survive the quit of an encrypted workspace. For the cause `other`
+  // (and a cause the gate does not know) the banner holds "Install update from a file…", or the line in its place (W-4,
+  // app-update T6.5): a drive that can't be written or is full is not fixed by an update. No sheet and no link here.
 
   // #1024 CR-5: a live region announces a change, and the same text set again is none, so a second press was silent.
   // Each press empties the status first and sets its text two animation frames later, as the banner does: the empty
@@ -325,7 +385,9 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
           {brand}
           <h1>{t('app.fatal.title')}</h1>
           {/* SH-2 (#145): always mounted; the text arrives after the mount (the effect above). */}
-          <ErrorBanner message={startError} t={t} />
+          <ErrorBanner message={startError} t={t}>
+            {offersUpdates && <ImportControl updates={updates} intro={null} keepWorking={false} inBanner />}
+          </ErrorBanner>
           <p className="hint">{t('gate.startFailed.help')}</p>
           {code !== null && (
             <p className="hint">
@@ -517,8 +579,15 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
           <Banner tone="warning">{t('gate.create.plaintextWarning')}</Banner>
         )}
 
-        {/* SH-2 (#145): always-mounted so the FIRST failure is announced, and kept across the switch above. */}
-        <ErrorBanner message={error} t={t} />
+        {/* SH-2 (#145): always-mounted so the FIRST failure is announced, and kept across the switch above. For a
+            refusal an update can fix it holds the import (T6.5, record §3.4 (i)): no role of its own inside the alert
+            region (#436), and its buttons are plain buttons, never a submit of this form (B1). The drive check's text
+            stands here while the sheet is closed, in the sheet while it is open (rulings Q7). */}
+        <ErrorBanner message={error} t={t}>
+          {failedReason !== null && UPDATE_CAN_FIX.includes(failedReason) && (
+            <ImportControl updates={updates} intro={null} keepWorking={false} inBanner showsSweeping={!sheetOpen} />
+          )}
+        </ErrorBanner>
 
         {creating ? (
           <div className="gate-actions">
@@ -534,7 +603,16 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
             {busy ? t('gate.unlock.submitBusy') : t('gate.unlock.submit')}
           </Button>
         )}
+
+        {/* T6.5 (W-4, Q6): one quiet link in the footer of this card only, never on the create flow's other steps. */}
+        <div className="gate-footer">
+          <Button variant="ghost" size="sm" onClick={() => setSheetOpen(true)}>
+            {t('gate.updates.link')}
+          </Button>
+        </div>
       </form>
+      {/* Outside the form: nothing in the sheet takes part in the password form. */}
+      <UpdatesSheet open={sheetOpen} onClose={() => setSheetOpen(false)} updates={updates} creating={creating} />
     </div>
   )
 }

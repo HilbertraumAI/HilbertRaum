@@ -2554,6 +2554,10 @@ export const de: Record<keyof typeof en, string> = {
     'Wenn das immer wieder passiert, sieh in der Anleitung zur Fehlerbehebung im Ordner docs auf dem Laufwerk nach.',
   'gate.startFailed.code': 'Fehlercode: {code}',
   'gate.startFailed.copyDetails': 'Details für den Support kopieren',
+  'gate.updates.link': 'Updates und Hilfe…',
+  'gate.updates.title': 'Updates und Hilfe',
+  'gate.updates.intro':
+    'Hier kannst du ein Update installieren, ohne deinen Arbeitsbereich zu entsperren.',
   'updates.version.title': 'Diese Version',
   'updates.version.number': 'Version',
   'updates.version.date': 'Datum dieser Version',
