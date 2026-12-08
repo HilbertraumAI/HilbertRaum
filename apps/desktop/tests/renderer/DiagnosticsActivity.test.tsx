@@ -5,6 +5,8 @@ import userEvent from '@testing-library/user-event'
 import { SettingsScreen } from '../../src/renderer/screens/SettingsScreen'
 import { ToastProvider } from '../../src/renderer/components'
 import { DEFAULT_SETTINGS, type AuditEvent, type RuntimeStatus } from '../../src/shared/types'
+import { t } from '../../src/shared/i18n'
+import { renderInLanguage } from '../helpers/render-language'
 import { stubApi, assertNoUnexpectedApiCalls } from '../helpers/renderer'
 import { diagnosticsEngineStubs } from '../helpers/settings-diagnostics'
 import { appStatus, driveStatus, performanceSnapshot } from '../helpers/status'
@@ -130,5 +132,24 @@ describe('Settings → Diagnostics (advanced) — Activity panel (Phase 19)', ()
     expect(
       await screen.findByText(/Activity log saved to D:\\exports\\activity-log\.json/)
     ).toBeInTheDocument()
+  })
+
+  // App-update T6.10b (W-18; docs/app-updates.md §8.6; copy deck §3.8): an import that prepared an update while the
+  // workspace admitted work leaves an `update_staged` entry. The list and its type filter name it by its label in the
+  // interface language ("Update prepared"), never by the raw type text, which is what an entry without a label shows.
+  it.each(['en', 'de'] as const)('in %s: an update_staged entry and its filter option show their label', async (lang) => {
+    stubDiagnostics({
+      getAuditEvents: vi.fn(async () => [event(1, 'update_staged', 'An update was prepared on the drive')])
+    })
+    try {
+      const { container } = renderInLanguage(<SettingsScreen tab="diagnostics" />, lang)
+      await userEvent.click(await screen.findByRole('button', { name: t(lang, 'diag.activity.show') }))
+      const label = t(lang, 'diag.audit.update_staged')
+      await waitFor(() => expect(container.querySelector('.activity-list strong')?.textContent).toBe(label))
+      expect(screen.getByRole('option', { name: label })).toHaveValue('update_staged')
+      expect(container.querySelector('.activity-list')?.textContent).not.toContain('update_staged')
+    } finally {
+      window.localStorage.clear() // renderInLanguage's mirror outlives the row
+    }
   })
 })

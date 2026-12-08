@@ -12,7 +12,7 @@ import { join } from 'node:path'
 // What it holds, inside the `app.whenReady()` callback:
 // - `initBackend` runs through `runBackendStart`, and nothing in the file calls it directly;
 // - a start that failed installs the offline tripwire with a posture that always reads offline: `initBackend` installs
-//   it as its last step, so a start that threw never did;
+//   it as its last step but one (the update service's audit sink comes last, T6.10b), so a start that threw never did;
 // - (review M-2) the protocol, the menu and the window start inside `runWindowStart`, whose rows are
 //   tests/integration/window-start-failure.test.ts;
 // - and, outside the callback (review L-3), the crash and rejection lines log `safeFailureForLog`.
@@ -22,9 +22,15 @@ import { join } from 'node:path'
 // the policy and the workspace's start, and its five channels are registered right after it on a narrow context written
 // as an object literal, never `ctx`; the runner is handed the same factory for the failure state; and (fix round 1, F2)
 // the service's dependencies are update-service-deps.ts's, handed Electron's `app`, `dialog`, `BrowserWindow` and
-// `process`, and nothing else: index.ts adds no dependency of its own and sets no audit sink. What each dependency is
-// (main's dialog, the host, the glibc hook, the readers, the fail-closed version) is tests/unit/update-service-deps.test.ts;
-// what the channels do is updates-ipc.test.ts; the failure state's use of the factory, backend-start-failure.test.ts.
+// `process`, and nothing else: index.ts adds no dependency of its own. What each dependency is (main's dialog, the host,
+// the glibc hook, the readers, the fail-closed version) is tests/unit/update-service-deps.test.ts; what the channels do
+// is updates-ipc.test.ts; the failure state's use of the factory, backend-start-failure.test.ts.
+//
+// App-update T6.10b (W-18, CF-59; rulings Q1 as amended in round 1 and Q2, Δ-105; docs/app-updates.md §8.6): the
+// service's audit sink is set once, from index.ts, as initBackend's last statement, on the `updates` constant, handed
+// `updateAuditHook(<the recorder>, () => workspaceAdmitsWork(workspace))` (services/updates/audit-hook.ts, whose rows are
+// tests/unit/updates-audit-hook.test.ts): a start that throws never reaches it, so the failure state takes the service
+// with no hook (the runner never sets one: backend-start-failure.test.ts). _Was:_ "sets no audit sink" (PR-6a).
 
 function stripComments(src: string): string {
   return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
@@ -143,7 +149,8 @@ function runnerHandedTheFactory(src: string): boolean {
 /** T6.3 fix round 1 (F2, review m-2): the service's dependencies are update-service-deps.ts's, made once at module scope
  *  from Electron's `app`, `dialog`, `BrowserWindow` and `process` and above the factory, which hands the service exactly
  *  what they build for the layout; index.ts names no dependency of its own (no dialog, no report, no reader, no
- *  appender, no node:fs object, no start hook) and sets no audit sink (answer 3; T6.10b's, PR-6b). */
+ *  appender, no node:fs object, no start hook). The audit sink is T6.10b's: {@link auditSinkSetLast} (_Was:_ "and sets
+ *  no audit sink (answer 3; T6.10b's, PR-6b)"). */
 function serviceBuiltThroughTheDepsModule(src: string): boolean {
   const made = src.match(/\nconst updateServiceDeps = updateServiceDepsFor\(\{ app, dialog, BrowserWindow, process \}\)\n/)
   const factory = src.match(/\nconst updateServiceFor = oneUpdateService\(\(layout\) => createUpdateService\(updateServiceDeps\(layout\)\)\)\n/)
@@ -154,8 +161,28 @@ function serviceBuiltThroughTheDepsModule(src: string): boolean {
     made.index < factory.index &&
     src.split('updateServiceDepsFor(').length - 1 === 1 &&
     src.split('updateServiceDeps(').length - 1 === 1 &&
-    !/\b(UpdateServiceDeps|chooseFile|showOpenDialog|getReport|getSystemVersion|readUpdatePolicy|readDriveRelease|rootApps|readKitSupport|appendUpdateLogLine|NODE_BUNDLE_FS|NODE_STAGING_FS|NODE_START_FS|startHook|setAuditHook)\b/.test(src)
+    !/\b(UpdateServiceDeps|chooseFile|showOpenDialog|getReport|getSystemVersion|readUpdatePolicy|readDriveRelease|rootApps|readKitSupport|appendUpdateLogLine|NODE_BUNDLE_FS|NODE_STAGING_FS|NODE_START_FS|startHook)\b/.test(src)
   )
+}
+
+/** T6.10b (W-18, CF-59; rulings Q1 as amended in round 1 and Q2, Δ-105): the file's one `setAuditHook(` is
+ *  initBackend's last statement, on its own line after the recorder is made, called on the constant the factory's one
+ *  call made (`updates`), and handed `updateAuditHook(<that recorder>, () => workspaceAdmitsWork(workspace))`: after
+ *  every statement that can throw, so a start that throws never leaves a hook on the service the failure state takes;
+ *  the event admitted as every workspace write is (AUD-02's predicate, read when the event fires), so it is dropped
+ *  while the workspace is locked and while a lock tears down. */
+function auditSinkSetLast(src: string): boolean {
+  if (src.split('setAuditHook(').length - 1 !== 1) return false
+  const body = initBackendBody(src)
+  const service = body.match(/\n\s*const (\w+) = updateServiceFor\(paths\)\n/)
+  const recorder = body.match(/\n\s*const (\w+) = createAuditRecorder\(/)
+  if (!service || !recorder || recorder.index === undefined) return false
+  const name = `${service[1]}.setAuditHook`
+  const set = callArgs(body, name)
+  if (set === null || set.at < recorder.index || !/\n\s*$/.test(body.slice(0, set.at))) return false
+  const closing = set.at + name.length + 1 + set.args.length // the call's own ")"
+  const hook = new RegExp(`^updateAuditHook\\(\\s*${recorder[1]}\\s*,\\s*\\(\\)\\s*=>\\s*workspaceAdmitsWork\\(\\s*workspace\\s*\\)\\s*\\)$`)
+  return hook.test(set.args.trim()) && /^\s*\}\s*$/.test(body.slice(closing + 1))
 }
 
 describe('wiring pin: index.ts builds the update service once and registers its channels on the narrow context (T6.3)', () => {
@@ -190,7 +217,7 @@ describe('wiring pin: index.ts builds the update service once and registers its 
     expect(runnerHandedTheFactory(none)).toBe(false)
   })
 
-  it('the dependencies are update-service-deps.ts\u{2019}s, handed Electron\u{2019}s parts, and nothing else: no field of index.ts\u{2019}s own, no audit sink', () => {
+  it('the dependencies are update-service-deps.ts\u{2019}s, handed Electron\u{2019}s parts, and nothing else: no field of index.ts\u{2019}s own', () => {
     expect(serviceBuiltThroughTheDepsModule(indexSrc)).toBe(true)
     // Controls: a dependency written over in index.ts (the review's example: an appender that writes nothing) ...
     const over = indexSrc.replace('createUpdateService(updateServiceDeps(layout))', 'createUpdateService({ ...updateServiceDeps(layout), appendLog: () => false })')
@@ -204,10 +231,34 @@ describe('wiring pin: index.ts builds the update service once and registers its 
     const stand = indexSrc.replace('updateServiceDepsFor({ app, dialog, BrowserWindow, process })', 'updateServiceDepsFor({ app, dialog, BrowserWindow: { fromWebContents: () => null }, process })')
     expect(stand).not.toBe(indexSrc)
     expect(serviceBuiltThroughTheDepsModule(stand)).toBe(false)
-    // ... and an audit sink set from index.ts in PR-6a.
-    const audit = indexSrc.replace(/(\n\s*)(registerUpdatesIpc\()/, '$1updates.setAuditHook(() => undefined)$1$2')
-    expect(audit).not.toBe(indexSrc)
-    expect(serviceBuiltThroughTheDepsModule(audit)).toBe(false)
+  })
+
+  it('the audit sink is set once, as initBackend\u{2019}s last statement, on the updates constant, given updateAuditHook(audit, \u{2026}) (T6.10b, CF-59)', () => {
+    expect(auditSinkSetLast(indexSrc)).toBe(true)
+    const statement = /\n[ \t]*updates\.setAuditHook\([^\n]*\n/
+    const line = indexSrc.match(statement)?.[0].trim()
+    expect(line).toBeDefined()
+    // Controls: the sink set before the channels are registered (before the recorder exists, and before steps that can
+    // throw: the failure state would take a service with a hook) ...
+    const early = indexSrc.replace(statement, '\n').replace(/(\n\s*)(registerUpdatesIpc\()/, `$1${line}$1$2`)
+    expect(early).not.toBe(indexSrc)
+    expect(auditSinkSetLast(early)).toBe(false)
+    // ... set once more right after the channels (it stays last, but is set twice) ...
+    const twice = indexSrc.replace(/(\n\s*)(registerUpdatesIpc\([^\n]*\n)/, `$1$2  ${line}\n`)
+    expect(twice).not.toBe(indexSrc)
+    expect(auditSinkSetLast(twice)).toBe(false)
+    // ... a statement after it (it is no longer the last) ...
+    const notLast = indexSrc.replace(statement, (s) => `${s}  void 0\n`)
+    expect(notLast).not.toBe(indexSrc)
+    expect(auditSinkSetLast(notLast)).toBe(false)
+    // ... a hook that admits every event (it would write while locked) ...
+    const always = indexSrc.replace(/\(\)\s*=>\s*workspaceAdmitsWork\(workspace\)\)\)/, '() => true))')
+    expect(always).not.toBe(indexSrc)
+    expect(auditSinkSetLast(always)).toBe(false)
+    // ... and one that asks only whether the workspace is unlocked (it would write while a lock tears down, AUD-02).
+    const bare = indexSrc.replace(/\(\)\s*=>\s*workspaceAdmitsWork\(workspace\)\)\)/, '() => workspace.isUnlocked()))')
+    expect(bare).not.toBe(indexSrc)
+    expect(auditSinkSetLast(bare)).toBe(false)
   })
 })
 

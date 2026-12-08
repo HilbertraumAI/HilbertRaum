@@ -2090,6 +2090,7 @@ export const it: UiCatalog<'it'> = {
   'diag.audit.knowledge_pack_removed': 'Pacchetto di conoscenze rimosso',
   'diag.audit.knowledge_pack_article_saved':
     'Articolo di un pacchetto di conoscenze salvato come documento',
+  'diag.audit.update_staged': 'Update prepared',
   'diag.accel.gpuFallbackName': 'Scheda grafica',
   'diag.accel.gpu': '{name} (GPU)',
   'diag.accel.mock': 'Modalità demo integrata',
@@ -2109,6 +2110,8 @@ export const it: UiCatalog<'it'> = {
   'diag.app.version': 'Versione dell’app',
   'diag.app.driveVersion': 'Versione registrata sull’unità',
   'diag.app.driveVersionNone': 'non registrata',
+  'diag.app.stagedUpdate': 'Prepared update',
+  'diag.app.stagedUpdateNone': 'none',
   'diag.app.unknown': 'dato non disponibile',
   'diag.app.selectedModel': 'Modello selezionato',
   'diag.app.noneSelected': 'nessuno selezionato',

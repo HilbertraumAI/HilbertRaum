@@ -3836,6 +3836,11 @@ export type AuditEventType =
   /** A pack article saved as a document (#340 Tier-2): ids + counts only — the pack id, the new
    *  document id, status, chunkCount. Never the entry path or either title. */
   | 'knowledge_pack_article_saved'
+  /** App update (W-18, docs/app-updates.md §8.6; T6.10b): an import that prepared an update on the drive while the
+   *  workspace admitted work (unlocked, no lock tearing down; one made otherwise is in the drive's `update.log` only).
+   *  Content-free: a fixed message and metadata `{ version }` only, the version as staged; never a path or the update
+   *  file's name. */
+  | 'update_staged'
 
 /** One audit-log entry (a `runtime_events` row), newest-first over the IPC surface. */
 export interface AuditEvent {

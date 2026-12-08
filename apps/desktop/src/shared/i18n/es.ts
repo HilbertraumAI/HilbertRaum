@@ -2045,6 +2045,7 @@ export const es: UiCatalog<'es'> = {
   'diag.audit.knowledge_pack_removed': 'Paquete de conocimiento quitado',
   'diag.audit.knowledge_pack_article_saved':
     'Artículo de un paquete de conocimiento guardado como documento',
+  'diag.audit.update_staged': 'Update prepared',
   'diag.accel.gpuFallbackName': 'Tarjeta gráfica',
   'diag.accel.gpu': '{name} (GPU)',
   'diag.accel.mock': 'Modo de demostración integrado',
@@ -2064,6 +2065,8 @@ export const es: UiCatalog<'es'> = {
   'diag.app.version': 'Versión de la aplicación',
   'diag.app.driveVersion': 'Versión registrada en la unidad',
   'diag.app.driveVersionNone': 'sin registrar',
+  'diag.app.stagedUpdate': 'Prepared update',
+  'diag.app.stagedUpdateNone': 'none',
   'diag.app.unknown': 'sin datos',
   'diag.app.selectedModel': 'Modelo seleccionado',
   'diag.app.noneSelected': 'ninguno seleccionado',

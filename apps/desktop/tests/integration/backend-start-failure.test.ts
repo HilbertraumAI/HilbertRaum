@@ -384,6 +384,32 @@ describe('a back-end start that throws still answers the update channels, on the
     })
   })
 
+  // App-update CF-59 (T6.10b; rulings Q2): `initBackend` sets the service's audit sink as its last statement, so a start
+  // that throws after the service exists never set it (that placement is backend-start-wiring.test.ts's pin); this row
+  // holds the runner's half: the failure state answers with that one service, and nothing in the runner sets a hook on
+  // it (none, nor `null`), so an import from the failure card calls no recorder of a back end whose channels were
+  // released. A spy service: the row is about the hook, not the import.
+  it('a throw after the update service exists: the failure state answers with that service, and sets no audit hook on it (CF-59)', async () => {
+    const layout = resolvePaths({ envRoot: tempRoot('backend-start-updates-hook'), fallbackRoot: tempRoot('backend-start-updates-hook-fallback') })
+    const answered = { runningVersion: '0.1.66-cf59', available: false, import: { state: 'idle' }, buildDate: null, drive: { kind: 'none' } } as const
+    const setAuditHook = vi.fn<UpdateService['setAuditHook']>()
+    const service: UpdateService = { ...STAND_IN_SERVICE, status: async () => answered, setAuditHook }
+    const build = vi.fn((_layout: ResolvedPaths | null) => service)
+    const updates = oneUpdateService(build)
+    const start = (): void => {
+      // initBackend's order: the service and its channels right after the Update keys line; a later step throws.
+      registerUpdatesIpc({ trustedSenders: ANY_SENDER, paths: layout, isDev: false, appVersion: '0.1.66' }, updates(layout))
+      throw new TypeError('a fault after the update service')
+    }
+    expect(runBackendStart(start, { ...deps, paths: () => layout, updates })).toEqual({ cause: 'other', code: null })
+    expect(build).toHaveBeenCalledTimes(1)
+    // The start's registration, then the failure state's, on the same service.
+    expect(registerUpdatesSpy).toHaveBeenCalledTimes(2)
+    expect(registerUpdatesSpy.mock.calls[1]![1]).toBe(service)
+    expect((await invoke(handlers, IPC.updatesStatus)).result).toEqual(answered)
+    expect(setAuditHook).not.toHaveBeenCalled()
+  })
+
   it('an update service that cannot be built: the card keeps its state and Copy details, no update channel, one fixed line', async () => {
     const root = tempRoot('backend-start-updates-throw')
     const updates = vi.fn((): UpdateService => {

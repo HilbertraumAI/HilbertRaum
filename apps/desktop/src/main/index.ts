@@ -108,6 +108,7 @@ import { resolveBundledManifestsDir, resolveManifestsDir, setManifestAppVersion 
 import { writeStartupLine } from './services/updates/update-log'
 import { embeddedKeySet } from './services/updates/keys'
 import { createUpdateService } from './services/updates/service'
+import { updateAuditHook } from './services/updates/audit-hook'
 import { createModelStartCheck } from './services/model-start-check'
 import { resolveAppSkillsDir, resolveUserSkillsDir } from './services/drive'
 import { createSkillRegistry } from './services/skills/registry'
@@ -227,7 +228,7 @@ let macCacheCopyStart = false
 // service is handed (update-service-deps.ts: main's own dialog, this computer and its runtime glibc, the clock, the
 // drive's readers, the update.log appender, node:fs, and the embedded keys, none when this app's version does not
 // parse), made once here from Electron's parts, so the glibc hook in it reads once per process. Nothing is added to it
-// here: no start hook (P7) and no audit sink (PR-6b).
+// here: no start hook (P7). The audit sink is set on the service itself, as initBackend's last statement (T6.10b).
 const updateServiceDeps = updateServiceDepsFor({ app, dialog, BrowserWindow, process })
 
 // App-update W-82 (record §3.5 "The service and its start"): the process's one update service. initBackend builds it,
@@ -1102,6 +1103,12 @@ function initBackend(): void {
         host
       })
   })
+  // App-update W-18 (docs/app-updates.md §8.6; T6.10b, CF-59, rulings Q1 as amended and Q2): the update service's audit
+  // sink, set as this function's last statement, after every step that can throw, so a start that throws never leaves a
+  // hook on the service the failure state takes. The hook writes `update_staged` with the version only. Writing it is a
+  // workspace write, so it is admitted as every other one is (AUD-02): while the workspace is locked or a lock tears
+  // down, the event is dropped (the drive's update.log has its line): services/updates/audit-hook.ts.
+  updates.setAuditHook(updateAuditHook(audit, () => workspaceAdmitsWork(workspace)))
 }
 
 function createWindow(): void {
@@ -1327,9 +1334,9 @@ app.whenReady().then(() => {
   runWindowStart(
     () => {
       if (startFailure && !offlineGuardInstalled()) {
-        // #1024: the offline tripwire is `initBackend`'s last step, so a start that threw almost always never installed
-        // it (final round: when it did, a second guard would log every remote connect twice, so it is asked). Nothing in
-        // the failure state may reach the network, so it reads offline here, always; there is no workspace to ask.
+        // #1024: the offline tripwire is one of `initBackend`'s last steps, so a start that threw almost always never
+        // installed it (final round: when it did, a second guard would log every remote connect twice, so it is asked).
+        // Nothing in the failure state may reach the network, so it reads offline here, always; no workspace to ask.
         assertOfflinePosture({
           readPosture: () => ({ offlineMode: true, networkAllowed: false }),
           log: (m, meta) => log.info(m, meta),
