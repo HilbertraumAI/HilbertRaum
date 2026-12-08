@@ -2137,6 +2137,27 @@ describe('updates:supportDetails: the Reference, and one block at a time, the dr
     expect(probesOf(h)).toBe(2)
   })
 
+  // T6.10a fix round 1 (review m2 (a); record §5.9 V7 as built: "The block's fields are kept with the monotonic time
+  // their reads began"): a build held 200 ms by a slow read is kept from the time its reads began, not from its end.
+  it('D2: a clock that moves while a block is built: the next build is decided by the time the block\u{2019}s reads began', async () => {
+    let arm = false
+    const reading = gate()
+    const h = harness(WIN32, [{ dir: 'updates' }], { stagingRules: [{ call: 'lstat', when: (rel) => arm && rel === 'updates/unconfirmed.txt', hold: reading }] })
+    await h.service.status()
+    arm = true
+    const details = tracked(h.service.supportDetails())
+    await reading.reached
+    h.mono.value += 200
+    reading.release()
+    const first = (await details.promise).text
+    h.mono.value += 49
+    expect(await detailsOf(h), '249 ms after the reads began: the kept block').toBe(first)
+    expect(probesOf(h)).toBe(1)
+    h.mono.value += 1
+    await detailsOf(h)
+    expect(probesOf(h), '250 ms after the reads began, 50 ms after the build ended: a new block').toBe(2)
+  })
+
   it('D3: three calls made together build one block and answer three, each with its own Reference', async () => {
     const h = harness(WIN32, [{ dir: 'updates' }])
     const answers = await Promise.all([h.service.supportDetails({ reference: 'UPD-DRIVE-FULL' }), h.service.supportDetails(), h.service.supportDetails({ reference: 'UPD-OLD-FILE' })])

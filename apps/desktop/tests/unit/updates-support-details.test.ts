@@ -101,6 +101,8 @@ function scratchRoot(): string {
 
 /** node:fs's calls, with a fixed `statfs` (4,096 bytes a block, 1,000 free) unless a row hands its own. */
 const fsWith = (over: Partial<StagingFileSystem> = {}): StagingFileSystem => ({ ...NODE_STAGING_FS, statfs: async () => ({ bsize: 4096, bavail: 1000 }), ...over })
+/** A failure other than ENOENT, as a file-system call throws it. */
+const eio = (): Error => Object.assign(new Error('EIO'), { code: 'EIO' })
 
 function driveOf(root: string, over: Partial<SupportDriveInput> = {}, fs: StagingFileSystem = fsWith()): SupportDriveInput {
   const ctx = { root, platform: process.platform, fs }
@@ -246,6 +248,36 @@ describe('the drive\u{2019}s lines pass the three steps, and nothing else does (
     for (const name of ['Zorbaq', 'server1', 'share2', 'MyStick', 'Kit Root']) expect(text).not.toContain(name)
   })
 
+  // T6.10a fix round 1 (review M1 (b); record §5.9's opening, V8's "The cost that stays", §11.3): the forms the redaction
+  // leaves, recorded as costs that stay, under the same roots: a server and share after `:` or `>` or with no quote
+  // before `//`, in a URL of a scheme other than `file:`, as `server:/export`, in a GVFS path, and a server named alone;
+  // the account name inside a longer token; the words of an unquoted volume name after its first. Each line is the
+  // review's (review/hostile.rvw.test.ts); its copied text is held byte for byte as measured.
+  it('the costs that stay: a server or share in these forms, the account name inside a longer token, a volume name\u{2019}s later words are copied as measured', async () => {
+    const root = scratchRoot()
+    const planted: Array<[string, string]> = [
+      [`r1-app win32 note src:${B}${B}fileserver${B}projects${B}kit${B}x.txt`, `r1-app win32 note src:${B}${B}fileserver${B}projects${B}kit${B}x.txt`],
+      [`r1-app win32 note copy>${B}${B}fileserver${B}projects${B}kit${B}x.txt`, `r1-app win32 note copy>${B}${B}fileserver${B}projects${B}kit${B}x.txt`],
+      ['r1-app win32 note //fileserver/projects/kit/x.txt', 'r1-app win32 note //fileserver/projects/kit/x.txt'],
+      ['r1-app linux note smb://fileserver/projects/kit/x.txt', 'r1-app linux note smb://fileserver/projects/kit/x.txt'],
+      ['r1-app linux note nfs://fileserver/export/projects/x.txt', 'r1-app linux note nfs://fileserver/export/projects/x.txt'],
+      ['r1-app darwin note afp://fileserver/projects/x.txt', 'r1-app darwin note afp://fileserver/projects/x.txt'],
+      ['r1-app linux note fileserver:/export/projects on /mnt/projects', 'r1-app linux note fileserver:/export/projects on /mnt/<volume>'],
+      ['r1-app linux note /run/user/1000/gvfs/smb-share:server=fileserver,share=projects/x', 'r1-app linux note /run/user/1000/gvfs/smb-share:server=fileserver,share=projects/x'],
+      [`r1-app win32 note host ${B}${B}fileserver`, `r1-app win32 note host ${B}${B}fileserver`],
+      ['r1-app win32 note host=Zorbaq-PC and DESKTOP-Zorbaq', 'r1-app win32 note host=Zorbaq-PC and DESKTOP-Zorbaq'],
+      ['r1-app win32 note Zorbaq.local zorbaq.old first.Zorbaq', 'r1-app win32 note Zorbaq.local zorbaq.old first.Zorbaq'],
+      ['r1-app win32 note share Zorbaq_backup and old_Zorbaq', 'r1-app win32 note share Zorbaq_backup and old_Zorbaq'],
+      ['r1-app win32 note Zorbaq1 2Zorbaq Zorbaqs', 'r1-app win32 note Zorbaq1 2Zorbaq Zorbaqs'],
+      ['r1-app win32 note <Zorbaq> x<Zorbaq y>Zorbaq Zorbaq>', 'r1-app win32 note <Zorbaq> x<Zorbaq y><user> Zorbaq>'],
+      ['r1-app darwin note /Volumes/Zorbaq Backup/x', 'r1-app darwin note /Volumes/<user> Backup/x']
+    ]
+    write(root, 'updates/update.log', appendedBytes(planted.map(([line]) => line)))
+    const text = await blockOf(driveOf(root))
+    expect(text).toBe(expected({ ...BASE, 'Update log (last 40 lines)': planted.map(([, copied]) => copied) }))
+    expect(ascii(text)).toBe(true)
+  })
+
   // (a): the first line, the labels and the closed values pass no redaction, so an account name equal to one of their
   // words changes none of them.
   it.each(['max', 'support', 'update', 'darwin', 'free', 'none', 'yes'])('under the account name %s: the first line, the labels and the closed values unchanged', async (account) => {
@@ -381,6 +413,33 @@ describe('each field\u{2019}s values (record §5.9)', () => {
     expect(await blockOf(driveOf(other))).toBe(expected({ ...BASE, 'Update in progress': 'yes version=unknown launches=unknown hand-offs=unknown started=unknown' }))
   })
 
+  // Review m1 (RB12, RB22; record §5.9 `Update in progress` V6): an lstat that fails other than with ENOENT. For
+  // `applying/` itself the fail-safe `yes` stays (as `status`'s `inProgress`), with nothing under it read; for `started`
+  // that part is `unknown`.
+  it.each<[string, string, string]>([
+    ['`applying/` itself', 'applying', 'yes version=unknown launches=unknown hand-offs=unknown started=unknown'],
+    ['`started`', 'applying/started', 'yes version=1.1.0 launches=0 hand-offs=0 started=unknown']
+  ])('`Update in progress`: an lstat of %s that fails EIO', async (_label, rel, value) => {
+    const root = scratchRoot()
+    write(root, 'updates/applying/handoff.txt', 'version 1.1.0\n')
+    write(root, 'updates/applying/started', '')
+    const at = join(root, 'updates', ...rel.split('/'))
+    const failing = fsWith({ lstat: (path) => (path === at ? Promise.reject(eio()) : NODE_STAGING_FS.lstat(path)) })
+    expect(await blockOf(driveOf(root, {}, failing))).toBe(expected({ ...BASE, 'Update in progress': value }))
+  })
+
+  // Review m1 (RB13, RB21; record §5.3's usable version, §5.9 V6): 1 to 64 characters, no `..`, no `.` at the end.
+  it.each<[string, string, string]>([
+    ['`..` inside', '1..2', 'unknown'],
+    ['a `.` at its end', '1.2.', 'unknown'],
+    ['64 characters', `1.${'a'.repeat(62)}`, `1.${'a'.repeat(62)}`],
+    ['65 characters', `1.${'a'.repeat(63)}`, 'unknown']
+  ])('`Update in progress`: a handoff.txt version with %s', async (_label, version, shown) => {
+    const root = scratchRoot()
+    write(root, 'updates/applying/handoff.txt', `version ${version}\n`)
+    expect(await blockOf(driveOf(root))).toBe(expected({ ...BASE, 'Update in progress': `yes version=${shown} launches=0 hand-offs=0 started=no` }))
+  })
+
   it.each<[string, Buffer | null, string]>([
     ['a valid first line', latin1('1.2.0 abc123\n'), '1.2.0'],
     ['a line G0 skips (a byte outside 0x20-0x7E), then a valid one', latin1([0xff], '\n1.2.0 abc123\n'), '1.2.0'],
@@ -388,11 +447,26 @@ describe('each field\u{2019}s values (record §5.9)', () => {
     ['a first line that is no version', latin1('junk here\n'), 'damaged'],
     ['an empty file', latin1(''), 'damaged'],
     ['a file over 65,536 bytes: its first bytes are read', latin1(`1.2.0 abc123\n${'x'.repeat(70_000)}\n`), '1.2.0'],
-    ['no file', null, 'none']
+    ['no file', null, 'none'],
+    // Review m1 (RB9, RB10, RB20; record §5.9 `Unconfirmed`, §5.1): G0's length rule, and the version and token bounds.
+    ['a line of 1,025 bytes after the trimming (G0 skips it), then a valid one', latin1(`  1.3.0 abc123 ${'x'.repeat(1012)}  \n1.2.0 abc123\n`), '1.2.0'],
+    ['a line of exactly 1,024 bytes decides', latin1(`1.3.0 abc123 ${'x'.repeat(1011)}\n1.2.0 abc123\n`), '1.3.0'],
+    ['a version of 64 bytes', latin1(`1.2.0-${'a'.repeat(58)} abc123\n`), `1.2.0-${'a'.repeat(58)}`],
+    ['a version of 65 bytes', latin1(`1.2.0-${'a'.repeat(59)} abc123\n`), 'damaged'],
+    ['a token of 64 bytes', latin1(`1.2.0 ${'t'.repeat(64)}\n`), '1.2.0'],
+    ['a token of 65 bytes', latin1(`1.2.0 ${'t'.repeat(65)}\n`), 'damaged']
   ])('`Unconfirmed`: %s', async (_label, bytes, value) => {
     const root = scratchRoot()
     if (bytes !== null) write(root, 'updates/unconfirmed.txt', bytes)
     expect(await blockOf(driveOf(root))).toBe(expected({ ...BASE, Unconfirmed: value }))
+  })
+
+  // Review m1 (RC2): "no file, or a read that fails (G0: absent for that read) → `none`".
+  it('`Unconfirmed`: a file whose open fails (EIO) is `none`, as G0 counts a read that fails', async () => {
+    const root = scratchRoot()
+    write(root, 'updates/unconfirmed.txt', '1.2.0 abc123\n')
+    const failing = fsWith({ open: (path, flags) => (basename(path) === 'unconfirmed.txt' ? Promise.reject(eio()) : NODE_STAGING_FS.open(path, flags)) })
+    expect(await blockOf(driveOf(root, {}, failing))).toBe(expected({ ...BASE, Unconfirmed: 'none' }))
   })
 
   it('`Unconfirmed`: a folder at the name is `damaged`', async () => {
@@ -458,6 +532,47 @@ describe('each field\u{2019}s values (record §5.9)', () => {
     expect(await blockOf(driveOf(root))).toBe(expected({ ...BASE, 'Update log (last 40 lines)': shown }))
   })
 
+  // T6.10a fix round 1 (review M1 (a); record §5.9 `Update log (last 40 lines)`, V8): a line in which a zero byte stands
+  // directly between two bytes of 0x20-0x7E (UTF-16, as Windows PowerShell 5.1's `>>` appends a line) is shown as a line
+  // over 1,024 bytes is: its placeholder with its length after G0's trimming, none of its bytes, never passed through the
+  // redaction (under the account name `bytes`, a word of the placeholder, it stays as it is), one of the 40, and never
+  // CF-40's `startup` line (the newest whole one is pulled up instead).
+  it('`Update log`: a UTF-16 line (a zero byte directly between two printable bytes) is its placeholder only: none of its bytes, no redaction, one of the 40, never CF-40\u{2019}s line', async () => {
+    const root = scratchRoot()
+    const utf16 = (line: string): Buffer => Buffer.from(line, 'utf16le')
+    // 73 characters (146 bytes) and the review's line, 35 characters (70 bytes).
+    const newer = utf16(startup('0.1.66'))
+    const note = utf16(`r1-app win32 note C:${B}Users${B}Zorbaq${B}x`)
+    write(root, 'updates/update.log', appendedBytes([startup('0.1.65'), ...unlocks(38), newer, note]))
+    const text = await blockOf(driveOf(root), 'none', { roots: { ...ROOTS, account: ['Zorbaq', 'bytes'] } })
+    expect(text).toBe(
+      expected({
+        ...BASE,
+        'Update log (last 40 lines)': [startup('0.1.65'), ...unlocks(38), '[line of 146 bytes not shown]', '[line of 70 bytes not shown]']
+      })
+    )
+  })
+
+  // The rule's edges (same record rows): a zero byte with no printable byte on one side leaves the line to the three
+  // passes, each zero byte one `?`.
+  it.each<[string, Buffer, string]>([
+    ['zero bytes only at its end (golden a9\u{2019}s form)', latin1('r1-app win32 startup version=0.1.6', [0x00, 0x00, 0x00]), 'r1-app win32 startup version=0.1.6???'],
+    ['a zero byte between a byte outside ASCII and a printable one', latin1('r1-app win32 note J', [0xf6, 0x00], 'rg Zorbaq'), 'r1-app win32 note J??rg <user>'],
+    ['a zero byte between a printable one and a byte outside ASCII', latin1('r1-app win32 note Zorbaq x', [0x00, 0xe9]), 'r1-app win32 note <user> x??']
+  ])('`Update log`: a line with %s is no UTF-16 line: it passes the three steps', async (_label, bytes, copied) => {
+    const root = scratchRoot()
+    write(root, 'updates/update.log', appendedBytes([bytes]))
+    expect(await blockOf(driveOf(root))).toBe(expected({ ...BASE, 'Update log (last 40 lines)': [copied] }))
+  })
+
+  // Review m1 (RB4, RB5; record §5.9 `Update log`, G0): the window is the file's last 65,536 bytes, and its first line,
+  // partial in a longer file, is dropped (with 39 lines after it, a kept partial line would be one of the 40).
+  it('`Update log`: a file longer than 65,536 bytes: its last 65,536 are read and the first, partial line in them dropped', async () => {
+    const root = scratchRoot()
+    write(root, 'updates/update.log', appendedBytes([`r1-app win32 noted pad=${'x'.repeat(70_000)}`, ...unlocks(39)]))
+    expect(await blockOf(driveOf(root))).toBe(expected({ ...BASE, 'Update log (last 40 lines)': unlocks(39) }))
+  })
+
   it('`Update log`: one line of every writer, a cmd line with code-page bytes in d="…" and a bash line with an empty t=', async () => {
     const root = scratchRoot()
     const lines = [startup('0.1.66'), `r1-launcher linux launcher-fallthrough reason=no-script code=UPD-LAUNCH-FALLTHROUGH${T}`, `apply-1.1.0 linux started by=app${T}`, 'apply linux journal mode=forward to=1.1.0 t=', `app-2.3.0 win32 startup version=2.3.0${T}`]
@@ -470,6 +585,17 @@ describe('each field\u{2019}s values (record §5.9)', () => {
     expect(await free(async () => ({ bsize: 0, bavail: 3 }))).toBe(expected({ ...BASE, 'Free space': '3145728 bytes' }))
     expect(await free(async () => ({ bsize: 4096, bavail: 2 ** 52 }))).toBe(expected({ ...BASE, 'Free space': `${Number.MAX_SAFE_INTEGER} bytes` }))
     expect(await free(() => Promise.reject(Object.assign(new Error('EIO'), { code: 'EIO' })))).toBe(expected({ ...BASE, 'Free space': 'unknown' }))
+  })
+
+  // Review m1 (RB24; record §5.9 `Free space`: "as a decimal integer", else `unknown`): a product that is no whole number
+  // of 0 or more is no free space that was read.
+  it.each<[number, string]>([
+    [-1, 'unknown'],
+    [0.1, 'unknown'],
+    [Number.NaN, 'unknown'],
+    [0, '0 bytes']
+  ])('`Free space`: bavail %s (bsize 4,096) reads %s', async (bavail, value) => {
+    expect(await blockOf(driveOf(scratchRoot(), {}, fsWith({ statfs: async () => ({ bsize: 4096, bavail }) })))).toBe(expected({ ...BASE, 'Free space': value }))
   })
 
   it('`Drive writable`: `yes` and the probe file gone; a refusal `no code=<its code>`; a probe the service refused `not checked`', async () => {
@@ -489,13 +615,18 @@ describe('`Start files`: against the applied envelope, verified once per SHA-256
   const KEYS = keySet([signer.spki.toString('base64')])
   const START = ['Start HilbertRaum.cmd', 'Start HilbertRaum.command', 'start-hilbertraum.sh', 'READ ME FIRST.txt']
   const sha = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
-  function envelope(version: string, listed: Array<[string, Buffer]>): Buffer {
-    const files = listed.map(([installAs, bytes], i) => ({ name: `member-${i}.txt`, size: bytes.length, sha256: sha(bytes), install_as: installAs }))
+  /** An envelope signed by the test key over a release payload of `version` whose `files` are as given. */
+  function signedEnvelope(version: string, files: unknown[]): Buffer {
     const payload = Buffer.from(JSON.stringify({ format: 1, product: 'hilbertraum', kind: 'release', channel: 'stable', version, issued: '2026-11-20T08:00:00Z', files }), 'utf8')
     const sig = sign(null, dssePae(RELEASE_PAYLOAD_TYPE, payload), signer.privateKey).toString('base64')
     return Buffer.from(JSON.stringify({ payloadType: RELEASE_PAYLOAD_TYPE, payload: payload.toString('base64'), signatures: [{ keyid: signer.id, sig }] }), 'utf8')
   }
+  function envelope(version: string, listed: Array<[string, Buffer]>): Buffer {
+    return signedEnvelope(version, listed.map(([installAs, bytes], i) => ({ name: `member-${i}.txt`, size: bytes.length, sha256: sha(bytes), install_as: installAs })))
+  }
   const content = (name: string): Buffer => Buffer.from(`the start file ${name}\n`, 'latin1')
+  /** The line when only the first start file is listed, with its state. */
+  const firstOnly = (state: string): string => `${START[0]}=${state}, ${START[1]}=not listed, ${START[2]}=not listed, ${START[3]}=not listed`
 
   it('same, different, missing, not listed; a link or a folder at the name is `different`', async () => {
     const root = scratchRoot()
@@ -533,5 +664,73 @@ describe('`Start files`: against the applied envelope, verified once per SHA-256
     })
     expect(await blockOf(driveOf(root, { keys: withKeys ? KEYS : [] }, fs))).toBe(expected(BASE))
     if (!withKeys) expect(touched.filter((path) => path.includes('applied')), 'no key: nothing under applied/ is read').toEqual([])
+  })
+
+  // T6.10a fix round 1 (review M2; record §5.9 `Start files`): "a regular file's size is compared first, and it is hashed
+  // only when its size equals the entry's: `same` when its SHA-256 matches too".
+  it('a start file of its entry\u{2019}s exact size with one byte changed is `different`', async () => {
+    const root = scratchRoot()
+    write(root, 'updates/applied/1.1.0.dsse.json', envelope('1.1.0', [[START[0]!, content('a')]]))
+    write(root, START[0]!, content('b'))
+    expect(content('b').length).toBe(content('a').length)
+    expect(await blockOf(driveOf(root, { keys: KEYS }))).toBe(expected({ ...BASE, 'Start files': firstOnly('different') }))
+  })
+
+  it('a start file of another size is opened and never read: `different` with no read call on its handle', async () => {
+    const root = scratchRoot()
+    write(root, 'updates/applied/1.1.0.dsse.json', envelope('1.1.0', [[START[0]!, content('a')]]))
+    write(root, START[0]!, Buffer.from('the start file a, one line longer\n', 'latin1'))
+    const handles = { opened: 0, reads: 0 }
+    const counting = fsWith({
+      open: async (path, flags) => {
+        const handle = await NODE_STAGING_FS.open(path, flags)
+        if (basename(path) !== START[0]) return handle
+        handles.opened++
+        return { ...handle, read: (...read: Parameters<typeof handle.read>) => (handles.reads++, handle.read(...read)) }
+      }
+    })
+    expect(await blockOf(driveOf(root, { keys: KEYS }, counting))).toBe(expected({ ...BASE, 'Start files': firstOnly('different') }))
+    expect(handles).toEqual({ opened: 1, reads: 0 })
+  })
+
+  // Review m1 (RB3, RB7, RB16, RB17): the record values of `Start files` no row held.
+  it('a start file whose open fails (EIO) makes the whole line `not checked` (as built, T6.10a)', async () => {
+    const root = scratchRoot()
+    write(root, 'updates/applied/1.1.0.dsse.json', envelope('1.1.0', [[START[0]!, content('a')], [START[1]!, content('b')]]))
+    write(root, START[0]!, content('a'))
+    write(root, START[1]!, content('b'))
+    const failing = fsWith({ open: (path, flags) => (basename(path) === START[1] ? Promise.reject(eio()) : NODE_STAGING_FS.open(path, flags)) })
+    expect(await blockOf(driveOf(root, { keys: KEYS }, failing))).toBe(expected(BASE))
+  })
+
+  it('of two entries with one install_as, the first in files[]\u{2019}s order decides', async () => {
+    const root = scratchRoot()
+    write(root, 'updates/applied/1.1.0.dsse.json', envelope('1.1.0', [[START[0]!, content('a')], [START[0]!, content('z')]]))
+    write(root, START[0]!, content('a'))
+    expect(await blockOf(driveOf(root, { keys: KEYS }))).toBe(expected({ ...BASE, 'Start files': firstOnly('same') }))
+  })
+
+  it('a verified envelope whose files[] do not read (an entry\u{2019}s size below 0): the whole line `not checked`', async () => {
+    const root = scratchRoot()
+    write(root, 'updates/applied/1.1.0.dsse.json', signedEnvelope('1.1.0', [{ name: 'member-0.txt', size: -1, sha256: sha(content('a')), install_as: START[0] }]))
+    write(root, START[0]!, content('a'))
+    const drive = driveOf(root, { keys: KEYS })
+    expect(await blockOf(drive)).toBe(expected(BASE))
+    expect([...drive.envelopes.values()], 'it verified: its version is kept, its files are not').toEqual([{ version: '1.1.0', files: null }])
+  })
+
+  it('an applied/ whose real-folder test proves nothing (its lstat fails EIO): the whole line `not checked`, the envelope never opened', async () => {
+    const root = scratchRoot()
+    write(root, 'updates/applied/1.1.0.dsse.json', envelope('1.1.0', [[START[0]!, content('a')]]))
+    write(root, START[0]!, content('a'))
+    expect(await blockOf(driveOf(root, { keys: KEYS }))).toBe(expected({ ...BASE, 'Start files': firstOnly('same') }))
+    const applied = join(root, 'updates', 'applied')
+    const opened: string[] = []
+    const failing = fsWith({
+      lstat: (path) => (path === applied ? Promise.reject(eio()) : NODE_STAGING_FS.lstat(path)),
+      open: async (path, flags) => (opened.push(basename(path)), NODE_STAGING_FS.open(path, flags))
+    })
+    expect(await blockOf(driveOf(root, { keys: KEYS }, failing))).toBe(expected(BASE))
+    expect(opened).not.toContain('1.1.0.dsse.json')
   })
 })

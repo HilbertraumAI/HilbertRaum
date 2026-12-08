@@ -137,11 +137,22 @@ interface LogLine {
   readonly r1Startup: boolean
 }
 
-/** One `update.log` line by F-11's reading (§5.1 G0, §5.3), as the block copies it, or null for a blank line. */
+/** A zero byte directly between two bytes of 0x20-0x7E: a UTF-16 line (what Windows PowerShell 5.1's `>>` appends), in
+ *  which a zero byte stands beside each ASCII character, so no redaction pattern reads a name or a path in it (record
+ *  §5.9 `Update log (last 40 lines)`; T6.10a fix round 1). */
+function zeroBetweenPrintable(b: Buffer): boolean {
+  for (let i = 1; i < b.length - 1; i++) {
+    if (b[i] === 0x00 && isPrintable(b[i - 1]!) && isPrintable(b[i + 1]!)) return true
+  }
+  return false
+}
+
+/** One `update.log` line by F-11's reading (§5.1 G0, §5.3), as the block copies it, or null for a blank line. A line
+ *  over 1,024 bytes and a UTF-16 line are its placeholder only, never passed through the redaction (§5.9). */
 function readLogLine(raw: Buffer, roots: LogRedactionRoots): LogLine | null {
   const b = trimmed(raw)
   if (b.length === 0) return null
-  if (b.length > LINE_MAX_BYTES) return { text: `[line of ${b.length} bytes not shown]`, r1Startup: false }
+  if (b.length > LINE_MAX_BYTES || zeroBetweenPrintable(b)) return { text: `[line of ${b.length} bytes not shown]`, r1Startup: false }
   const opaque = b.indexOf(' d="')
   const head = opaque < 0 ? b : b.subarray(0, opaque)
   const torn = !head.every((byte) => byte === 0x09 || isPrintable(byte))

@@ -804,6 +804,22 @@ describe('Settings → Updates — Copy update details for support (app-update T
     expect(screen.queryByText(SWEEPING)).not.toBeInTheDocument()
   })
 
+  // T6.10a fix round 1 (review m2 (b)): while an update is unfinished no import control is on screen (a notice stands in
+  // the import button's place and the prepared update's card offers no “Don’t install this update”), so the text has
+  // nothing to explain and shows nowhere.
+  it('while an update is unfinished, a pending call shows the text nowhere, the prepared update’s card included', async () => {
+    const held = deferred<SupportDetailsAnswer>()
+    const user = renderTab(updatesStatus({ drive: preparedDrive({ inProgress: true, ...STAGED }) }), copyStubs(() => held.promise))
+    await screen.findByRole('heading', { name: 'Prepared update' })
+    await user.click(footButton())
+    expect(footButton()).toBeDisabled()
+    expect(screen.queryByText(SWEEPING)).not.toBeInTheDocument()
+
+    held.resolve(DETAILS)
+    await waitFor(() => expect(footButton()).toBeEnabled())
+    expect(await screen.findByText(COPIED)).toBeInTheDocument()
+  })
+
   it('while the drive check runs, its text stands once in the button’s place: the call adds no second one', async () => {
     const held = deferred<SupportDetailsAnswer>()
     const user = renderTab(updatesStatus({ drive: preparedDrive({ sweeping: true, ...STAGED }) }), copyStubs(() => held.promise))
