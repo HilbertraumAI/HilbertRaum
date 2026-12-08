@@ -105,7 +105,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import * as fs from 'node:fs'
 import { tmpdir, uptime } from 'node:os'
-import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path'
+import { basename, dirname, join, parse, posix, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -2858,6 +2858,17 @@ export interface SnapNode {
 
 const SMALL_FILE = 4 * 1024 * 1024
 
+/**
+ * The folder an entry of the drive goes into, made as `mkdirSync(dir, { recursive: true })` makes it, except a drive's own
+ * root folder: Node refuses `mkdir` on a real volume's root with EPERM although it exists (`C:\`, `E:\`; a `subst`
+ * letter's root does not refuse), so no file at the top of a `volume-root` drive was ever planted (PR-7a's admin session,
+ * 2026-12-08). A root folder exists whenever its drive does, so skipping it changes nothing for any other root.
+ */
+function mkdirFor(dir: string): void {
+  if (dir === parse(dir).root) return
+  fs.mkdirSync(dir, { recursive: true })
+}
+
 /** What a snapshot leaves aside or rewrites (T7.0c): the volume root's own entries, a folder name's other spelling. */
 export interface ScanOptions {
   /** Names at the root that the snapshot skips (a volume root: `System Volume Information`, `$RECYCLE.BIN`, what it held). */
@@ -4111,7 +4122,7 @@ class CaseRun {
       const spec = e.link as LinkSpec
       const target = resolve(fillText(spec.to, this.values))
       const abs = this.abs(p)
-      fs.mkdirSync(dirname(abs), { recursive: true })
+      mkdirFor(dirname(abs))
       if (spec.kind === 'dir') fs.mkdirSync(target, { recursive: true })
       fs.symlinkSync(target, abs, spec.kind === 'dir' ? 'junction' : 'file')
       this.linkTargets.set(p, target)
@@ -4128,7 +4139,7 @@ class CaseRun {
         fs.mkdirSync(abs, { recursive: true })
         continue
       }
-      fs.mkdirSync(dirname(abs), { recursive: true })
+      mkdirFor(dirname(abs))
       this.plant(e, abs, p, final, based)
     }
     // A start file runs by its own first line (bash) or by cmd; it is executable as a Kit's drive gives it.
@@ -4154,7 +4165,7 @@ class CaseRun {
 
   /** Plants one entry of the drive before (or of the outside folder) at `abs`; `p` is its case path. */
   private plant(e: Entry, abs: string, p: string, final: Map<string, Entry>, based: Map<string, Entry>): void {
-    fs.mkdirSync(dirname(abs), { recursive: true })
+    mkdirFor(dirname(abs))
     {
       if (typeof e.link === 'string') {
         fs.symlinkSync(relative(dirname(abs), this.abs(this.p(e.link))), abs)
