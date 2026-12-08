@@ -251,8 +251,9 @@ describe('the drive\u{2019}s lines pass the three steps, and nothing else does (
   // T6.10a fix round 1 (review M1 (b); record §5.9's opening, V8's "The cost that stays", §11.3): the forms the redaction
   // leaves, recorded as costs that stay, under the same roots: a server and share after `:` or `>` or with no quote
   // before `//`, in a URL of a scheme other than `file:`, as `server:/export`, in a GVFS path, and a server named alone;
-  // the account name inside a longer token; the words of an unquoted volume name after its first. Each line is the
-  // review's (review/hostile.rvw.test.ts); its copied text is held byte for byte as measured.
+  // the account name inside a longer token; a volume name's words after its first when that first word is this
+  // computer's account name (quoted or not: fix round 2, the next row; _Was:_ "the words of an unquoted volume name after
+  // its first"). Each line is the review's (review/hostile.rvw.test.ts); its copied text is held byte for byte as measured.
   it('the costs that stay: a server or share in these forms, the account name inside a longer token, a volume name\u{2019}s later words are copied as measured', async () => {
     const root = scratchRoot()
     const planted: Array<[string, string]> = [
@@ -272,6 +273,73 @@ describe('the drive\u{2019}s lines pass the three steps, and nothing else does (
       ['r1-app win32 note <Zorbaq> x<Zorbaq y>Zorbaq Zorbaq>', 'r1-app win32 note <Zorbaq> x<Zorbaq y><user> Zorbaq>'],
       ['r1-app darwin note /Volumes/Zorbaq Backup/x', 'r1-app darwin note /Volumes/<user> Backup/x']
     ]
+    write(root, 'updates/update.log', appendedBytes(planted.map(([line]) => line)))
+    const text = await blockOf(driveOf(root))
+    expect(text).toBe(expected({ ...BASE, 'Update log (last 40 lines)': planted.map(([, copied]) => copied) }))
+    expect(ascii(text)).toBe(true)
+  })
+
+  // T6.10a fix round 2 (the re-check of fix round 1, point 2 and its separate list; record §5.9's opening, V8's "Also
+  // stay", §11.3): more forms the redaction leaves, under the same roots, each copied text held byte for byte as the
+  // re-check measured it (its probes, on a byte-identical copy of log-redact.ts). (1) A name of several words: a word of
+  // it that is this computer's account name reads `<user>` and the words after it stay, quoted or not (the unquoted
+  // `/Volumes/<account> Backup/x` is the row above's last line); an unquoted volume name at the line's end, or before a
+  // blank and more words, keeps its words after the first, while a separator after it or quotes around it hide it whole;
+  // a volume name of more than five words keeps its words after the first (log-redact.ts's MORE_WORDS takes at most four
+  // further words). (2) A share's words after its first stay, quoted or not; a `file:` URL's `%20` keeps the share whole.
+  // (3) A network path right after a character log-redact.ts's UNC_START does not admit (it admits only the line's start,
+  // white space, a quote, a backtick, `(`, `[`, `{`, `=`, `,`, `;`, `|` and a JSON escape) keeps its server and share.
+  // (4) The forms the UTF-16 rule does not take (no zero byte stands between two bytes of 0x20-0x7E): a UTF-32 line, a
+  // Cyrillic-only UTF-16LE line (its low bytes show), a UTF-16LE name each of whose letters stands beside 0xE9 (its
+  // letters show), and a UTF-16LE line of one character as it stands after another such line's end (00, `Z`, 00, CR,
+  // 00): each passes the three steps, each zero byte `?`.
+  it.each<[string, Array<[string | Buffer, string]>]>([
+    [
+      '(1) a volume name or a profile\u{2019}s account segment of several words',
+      [
+        ['r1-app darwin note "/Volumes/Zorbaq Backup/x"', 'r1-app darwin note "/Volumes/<user> Backup/x"'],
+        ['r1-app darwin note /Volumes/My Zorbaq Backup/x', 'r1-app darwin note /Volumes/<volume> <user> Backup/x'],
+        [`r1-app win32 note C:${B}Users${B}Zorbaq Smith${B}x`, `r1-app win32 note C:${B}Users${B}<user> Smith${B}x`],
+        [`r1-app win32 note "C:${B}Users${B}Zorbaq Smith${B}x"`, `r1-app win32 note "C:${B}Users${B}<user> Smith${B}x"`],
+        ['r1-app darwin note /Volumes/My Backup', 'r1-app darwin note /Volumes/<volume> Backup'],
+        ['r1-app darwin note /Volumes/My Backup is missing', 'r1-app darwin note /Volumes/<volume> Backup is missing'],
+        ['r1-app darwin note /Volumes/My Backup/x', 'r1-app darwin note /Volumes/<volume>/x'],
+        ['r1-app darwin note "/Volumes/My Backup"', 'r1-app darwin note "/Volumes/<volume>"'],
+        ['r1-app darwin note /Volumes/My Backup Two Three Four Five Six/x', 'r1-app darwin note /Volumes/<volume> Backup Two Three Four Five Six/x']
+      ]
+    ],
+    [
+      '(2) a share name of several words',
+      [
+        [`r1-app win32 note src ${B}${B}fileserver${B}Projekte 2026${B}kit${B}x.txt`, `r1-app win32 note src ${B}${B}<server>${B}<share> 2026${B}kit${B}x.txt`],
+        [`r1-app win32 note src "${B}${B}fileserver${B}Projekte 2026${B}kit${B}x.txt"`, `r1-app win32 note src "${B}${B}<server>${B}<share> 2026${B}kit${B}x.txt"`],
+        ['r1-app win32 note file://fileserver/Projekte%202026/x.txt', 'r1-app win32 note file://<server>/<share>/x.txt']
+      ]
+    ],
+    [
+      '(3) a network path right after another character',
+      [
+        [`r1-app win32 note from:${B}${B}fileserver${B}projects${B}kit${B}x.txt`, `r1-app win32 note from:${B}${B}fileserver${B}projects${B}kit${B}x.txt`],
+        [`r1-app win32 note from>${B}${B}fileserver${B}projects${B}kit${B}x.txt`, `r1-app win32 note from>${B}${B}fileserver${B}projects${B}kit${B}x.txt`],
+        [`r1-app win32 note fromm${B}${B}fileserver${B}projects${B}kit${B}x.txt`, `r1-app win32 note fromm${B}${B}fileserver${B}projects${B}kit${B}x.txt`],
+        [`r1-app win32 note from7${B}${B}fileserver${B}projects${B}kit${B}x.txt`, `r1-app win32 note from7${B}${B}fileserver${B}projects${B}kit${B}x.txt`],
+        [`r1-app win32 note from-${B}${B}fileserver${B}projects${B}kit${B}x.txt`, `r1-app win32 note from-${B}${B}fileserver${B}projects${B}kit${B}x.txt`],
+        [`r1-app win32 note from.${B}${B}fileserver${B}projects${B}kit${B}x.txt`, `r1-app win32 note from.${B}${B}fileserver${B}projects${B}kit${B}x.txt`],
+        [`r1-app win32 note from ${B}${B}fileserver${B}projects${B}kit${B}x.txt`, `r1-app win32 note from ${B}${B}<server>${B}<share>${B}kit${B}x.txt`],
+        [`r1-app win32 note from=${B}${B}fileserver${B}projects${B}kit${B}x.txt`, `r1-app win32 note from=${B}${B}<server>${B}<share>${B}kit${B}x.txt`]
+      ]
+    ],
+    [
+      '(4) the forms the UTF-16 rule does not take',
+      [
+        [latin1([0x61, 0x00, 0x00, 0x00, 0x62, 0x00, 0x00, 0x00, 0x63, 0x00, 0x00, 0x00]), 'a???b???c???'],
+        [Buffer.from('\u{0418}\u{0432}\u{0430}\u{043D}', 'utf16le'), '??2?0?=?'],
+        [Buffer.from('\u{00E9}Z\u{00E9}o\u{00E9}r\u{00E9}b\u{00E9}a\u{00E9}q', 'utf16le'), '??Z???o???r???b???a???q?'],
+        [latin1([0x00], 'Z', [0x00, 0x0d, 0x00]), '?Z???']
+      ]
+    ]
+  ])('the costs that stay: %s, copied as measured', async (_label, planted) => {
+    const root = scratchRoot()
     write(root, 'updates/update.log', appendedBytes(planted.map(([line]) => line)))
     const text = await blockOf(driveOf(root))
     expect(text).toBe(expected({ ...BASE, 'Update log (last 40 lines)': planted.map(([, copied]) => copied) }))
@@ -451,6 +519,8 @@ describe('each field\u{2019}s values (record §5.9)', () => {
     // Review m1 (RB9, RB10, RB20; record §5.9 `Unconfirmed`, §5.1): G0's length rule, and the version and token bounds.
     ['a line of 1,025 bytes after the trimming (G0 skips it), then a valid one', latin1(`  1.3.0 abc123 ${'x'.repeat(1012)}  \n1.2.0 abc123\n`), '1.2.0'],
     ['a line of exactly 1,024 bytes decides', latin1(`1.3.0 abc123 ${'x'.repeat(1011)}\n1.2.0 abc123\n`), '1.3.0'],
+    // T6.10a fix round 2 (the re-check's separate list): the length is taken after G0's trimming, not before it.
+    ['a line of 1,029 bytes before G0\u{2019}s trimming (its LF apart) and 1,024 after it (outer blanks and TABs, a CR) decides', latin1(` \t1.3.0 abc123 ${'x'.repeat(1011)}\t \r\n1.2.0 abc123\n`), '1.3.0'],
     ['a version of 64 bytes', latin1(`1.2.0-${'a'.repeat(58)} abc123\n`), `1.2.0-${'a'.repeat(58)}`],
     ['a version of 65 bytes', latin1(`1.2.0-${'a'.repeat(59)} abc123\n`), 'damaged'],
     ['a token of 64 bytes', latin1(`1.2.0 ${'t'.repeat(64)}\n`), '1.2.0'],
@@ -563,6 +633,38 @@ describe('each field\u{2019}s values (record §5.9)', () => {
     const root = scratchRoot()
     write(root, 'updates/update.log', appendedBytes([bytes]))
     expect(await blockOf(driveOf(root))).toBe(expected({ ...BASE, 'Update log (last 40 lines)': [copied] }))
+  })
+
+  // T6.10a fix round 2 (the re-check's separate list; same record rows): the bytes Windows PowerShell 5.1's `>>` writes:
+  // UTF-16LE text, each line ending 0D 00 0A 00, so every line after the first starts with a zero byte; a file `>>` makes
+  // begins with FF FE, a file it appends to (the app's) gets none. And a UTF-16BE text. Each text line is its placeholder
+  // with its length after G0's trimming (it ends in 00, so no CR is trimmed); the one byte 00 a UTF-16LE append leaves
+  // after its last LF is a line of its own, `?`, one of the 40 (below, the oldest unlock line drops out for it); a
+  // UTF-16BE text ends with its LF and leaves none. The text lines are the re-check's (its UTF-16 probe), without its
+  // one-character line (the costs row's (4)).
+  const appendedText = [`r1-app win32 note C:${B}Users${B}Zorbaq${B}x`, 'Zorbaq', 'ab'].map((line) => `${line}\r\n`).join('')
+  const utf16le = Buffer.from(appendedText, 'utf16le')
+  const utf16be = Buffer.from(appendedText, 'utf16le').swap16()
+  it.each<[string, Buffer, string[]]>([
+    [
+      'UTF-16LE appended to the app\u{2019}s lines, no byte-order mark',
+      Buffer.concat([appendedBytes(unlocks(37)), utf16le]),
+      [...unlocks(37).slice(1), '[line of 72 bytes not shown]', '[line of 15 bytes not shown]', '[line of 7 bytes not shown]', '?']
+    ],
+    [
+      'a file `>>` made (FF FE first), then the app\u{2019}s lines',
+      Buffer.concat([latin1([0xff, 0xfe]), utf16le, appendedBytes(unlocks(36))]),
+      ['[line of 74 bytes not shown]', '[line of 15 bytes not shown]', '[line of 7 bytes not shown]', '?', ...unlocks(36)]
+    ],
+    [
+      'UTF-16BE appended to the app\u{2019}s lines',
+      Buffer.concat([appendedBytes(unlocks(37)), utf16be]),
+      [...unlocks(37), '[line of 73 bytes not shown]', '[line of 15 bytes not shown]', '[line of 7 bytes not shown]']
+    ]
+  ])('`Update log`: a `>>` append\u{2019}s bytes, %s: each text line is its placeholder with its length; a stray byte 00 after the last LF is one line `?`', async (_label, bytes, shown) => {
+    const root = scratchRoot()
+    write(root, 'updates/update.log', bytes)
+    expect(await blockOf(driveOf(root))).toBe(expected({ ...BASE, 'Update log (last 40 lines)': shown }))
   })
 
   // Review m1 (RB4, RB5; record §5.9 `Update log`, G0): the window is the file's last 65,536 bytes, and its first line,
