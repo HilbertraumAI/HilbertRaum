@@ -1,10 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent, { type UserEvent } from '@testing-library/user-event'
 import type { PreloadApi } from '../../src/preload'
 import { SettingsScreen } from '../../src/renderer/screens/SettingsScreen'
-import type { ImportFileAnswer, ImportRefusal, ImportUpdateFacts, UpdatesStatus } from '../../src/shared/updates/import-types'
+import { __resetSupportCopyForTests } from '../../src/renderer/screens/updates/SupportCopy'
+import type {
+  ImportFileAnswer,
+  ImportRefusal,
+  ImportUpdateFacts,
+  SupportDetailsAnswer,
+  UpdatesStatus
+} from '../../src/shared/updates/import-types'
 import { deferred } from '../helpers/deferred'
 import { stubApi } from '../helpers/renderer'
 import { preparedDrive, updatesStatus } from '../helpers/status'
@@ -562,5 +569,251 @@ describe('Settings → Updates — one notice at a time (record §5.7)', () => {
       )
     ).toBeVisible()
     expect(screen.getByText('Reference: UPD-SUPPORT-ENDED-LONG-AGO')).toBeInTheDocument()
+  })
+})
+
+// App-update T6.10a (W-16; record §3.5 "A second `importFile` while one runs", §3.7 "The notices that carry 'Copy
+// details for support'", §8.3; sheet R1–R3, Q7, Q15): "Copy update details for support" at the foot of the tab, with
+// what the details hold, and inside "Details for support" of every notice the tab shows, with the notice's own code as
+// the reference; the contact line beside each on a Kit only. While the call has not answered, the import controls are
+// disabled and the drive check's text explains it once, beside the first of them on screen.
+describe('Settings → Updates — Copy update details for support (app-update T6.10a)', () => {
+  afterEach(() => __resetSupportCopyForTests())
+
+  const COPY = 'Copy update details for support'
+  const WHAT =
+    'The details are plain text in English: the reference of the message you copy them from, if any; the versions of ' +
+    'HilbertRaum and of this computer’s system; the HilbertRaum versions on this drive and the state of its Start ' +
+    'HilbertRaum files; the end of this drive’s support period and its policy for updates; whether an update is ' +
+    'prepared or unfinished, and how the last update attempts ended; this drive’s free space and whether it can be ' +
+    'written to; and the last lines of the update log (starts, unlock attempts and update steps, with their times). The ' +
+    'log lines and the results come from files on this drive. What this version of HilbertRaum itself writes, there ' +
+    'and in the rest of the details, contains no file paths, no user or computer name, and none of your documents, ' +
+    'chats or passwords. Another program or a person may have written into those files too: HilbertRaum removes the ' +
+    'user names and folders of this computer that it recognizes from their lines, as well as it can, but parts of a ' +
+    'path, a file name or a name can remain.'
+  const CONTACT = 'Paste them into a message to support: https://support-contact.invalid'
+  const COPIED = 'Copied to clipboard'
+  const BLOCK = 'HilbertRaum support details\nReference: none\n'
+  const DETAILS: SupportDetailsAnswer = { kind: 'details', text: BLOCK }
+  const KIT = { supportEnd: { state: 'month', month: '2031-12' } } as const
+  const MANAGED = { install: 'managed', maxVersion: null, file: 'read' } as const
+  const STAGED = { staged: { version: '0.4.0' } } as const
+  const BUILT_10_MONTHS_AGO = '2026-01-15T08:00:00Z'
+  const FOLLOWS = Node.DOCUMENT_POSITION_FOLLOWING
+  const OLD_FILE: ImportFileAnswer = {
+    kind: 'confirm',
+    token: 'token-1',
+    update: { version: '0.2.0', issued: '2025-01-02T00:00:00Z', summary: null },
+    notice: { code: 'UPD-OLD-FILE', params: { issued: '2025-01-02T00:00:00Z' } },
+    notices: []
+  }
+
+  /** The copy channel (answering `answer`) and the clipboard, for `renderTab`'s `over`. */
+  function copyStubs(answer: () => Promise<SupportDetailsAnswer> = async () => DETAILS) {
+    return { updatesSupportDetails: vi.fn(answer), copyToClipboard: vi.fn(async () => true) }
+  }
+
+  /** The foot's button: the last copy button, outside every notice. */
+  const footButton = (): HTMLElement => screen.getAllByRole('button', { name: COPY }).at(-1) as HTMLElement
+
+  /** The section (card) a text stands in. */
+  const sectionOf = (el: HTMLElement): HTMLElement => el.closest('section') as HTMLElement
+
+  it.each<[string, UpdatesStatus['drive'], boolean]>([
+    ['a root that is no prepared drive', { kind: 'none' }, false],
+    ['a prepared drive with no support month', preparedDrive(), false],
+    ['a Kit', preparedDrive(KIT), true]
+  ])('the foot, on %s: the button with no reference, what the details hold, the contact line on a Kit only', async (_title, drive, kit) => {
+    const copy = copyStubs()
+    const user = renderTab(updatesStatus({ drive }), copy)
+    const arrive = sectionOf(await screen.findByRole('heading', { name: 'How you get updates' }))
+    const foot = footButton()
+    expect(foot.closest('details')).toBeNull()
+    expect(arrive.compareDocumentPosition(foot) & FOLLOWS).toBeTruthy()
+    const what = screen.getByText(WHAT)
+    expect(foot.compareDocumentPosition(what) & FOLLOWS).toBeTruthy()
+    const contact = screen.queryAllByText(CONTACT)
+    expect(contact).toHaveLength(kit ? 1 : 0)
+    if (kit) expect(what.compareDocumentPosition(contact[0]!) & FOLLOWS).toBeTruthy()
+
+    await user.click(foot)
+    expect(copy.updatesSupportDetails.mock.calls).toEqual([[]])
+    expect(await screen.findByText(COPIED)).toHaveAttribute('role', 'status')
+    expect(copy.copyToClipboard).toHaveBeenCalledWith(BLOCK)
+  })
+
+  // Record §3.7: every notice the tab can show carries the button, its own code as the reference, above the reference
+  // line; one row per place that renders a notice (sheet R1), on a Kit and elsewhere.
+  type Site = { status: UpdatesStatus | (() => UpdatesStatus); over?: Partial<PreloadApi>; step?: (user: UserEvent) => Promise<void> }
+  const clickImport = async (user: UserEvent): Promise<void> => user.click(await screen.findByRole('button', { name: IMPORT }))
+  const SITES: Array<[string, string, (kit: boolean) => Site]> = [
+    [
+      'the line in the import button’s place',
+      'UPD-POLICY-MANAGED',
+      (kit) => ({ status: updatesStatus({ drive: preparedDrive({ policy: MANAGED, ...(kit ? KIT : {}) }) }) })
+    ],
+    [
+      'a refused file',
+      'UPD-NOT-GENUINE',
+      (kit) => ({
+        status: updatesStatus({ drive: preparedDrive(kit ? KIT : {}) }),
+        over: {
+          updatesImportFile: vi.fn(async () => ({ kind: 'refused' as const, refusal: { code: 'UPD-NOT-GENUINE' as const, params: {} } }))
+        },
+        step: clickImport
+      })
+    ],
+    [
+      'the old-file question',
+      'UPD-OLD-FILE',
+      (kit) => ({
+        status: updatesStatus({ drive: preparedDrive(kit ? KIT : {}) }),
+        over: { updatesImportFile: vi.fn(async () => OLD_FILE) },
+        step: clickImport
+      })
+    ],
+    [
+      'a warning on the prepared update',
+      'UPD-ISSUED-IN-FUTURE',
+      (kit) => {
+        let current = updatesStatus({ drive: preparedDrive(kit ? KIT : {}) })
+        return {
+          status: () => current,
+          over: {
+            updatesImportFile: vi.fn(async () => {
+              current = updatesStatus({ drive: preparedDrive({ staged: { version: '0.3.0' }, ...(kit ? KIT : {}) }) })
+              return {
+                kind: 'staged' as const,
+                update: { version: '0.3.0', issued: '2027-05-03T00:00:00Z', summary: null },
+                notices: [{ code: 'UPD-ISSUED-IN-FUTURE' as const, params: { issued: '2027-05-03T00:00:00Z' } }]
+              }
+            })
+          },
+          step: async (user) => {
+            await clickImport(user)
+            await screen.findByRole('heading', { name: 'Prepared update' })
+          }
+        }
+      }
+    ],
+    [
+      'the sweep’s notice',
+      'UPD-FILE-DAMAGED-ON-DRIVE',
+      (kit) => ({
+        status: updatesStatus({
+          drive: preparedDrive({ notice: { code: 'UPD-FILE-DAMAGED-ON-DRIVE', params: {} }, ...(kit ? KIT : {}) })
+        })
+      })
+    ],
+    [
+      'the policy file notice',
+      'UPD-POLICY-UNREADABLE',
+      (kit) => ({
+        status: updatesStatus({
+          drive: preparedDrive({ policy: { install: 'allowed', maxVersion: null, file: 'unreadable' }, ...(kit ? KIT : {}) })
+        })
+      })
+    ],
+    [
+      'a reminder',
+      'UPD-AGE-REMINDER',
+      (kit) => ({ status: updatesStatus({ buildDate: BUILT_10_MONTHS_AGO, drive: preparedDrive(kit ? KIT : {}) }) })
+    ]
+  ]
+  it.each(SITES.flatMap(([title, code, site]) => [true, false].map((kit) => [title, code, kit, site] as const)))(
+    '%s (%s), on a Kit %s: its “Details for support” holds the button with its code',
+    async (_title, code, kit, site) => {
+      const { status, over, step } = site(kit)
+      const copy = copyStubs()
+      const user = renderTab(status, { ...over, ...copy })
+      if (step) await step(user)
+      const reference = await screen.findByText(`Reference: ${code}`)
+      const part = partOf(reference)
+      const button = within(part).getByRole('button', { name: COPY })
+      expect(button.compareDocumentPosition(reference) & FOLLOWS).toBeTruthy()
+      expect(within(part).queryByText(CONTACT) !== null).toBe(kit)
+
+      await user.click(button)
+      expect(copy.updatesSupportDetails.mock.calls).toEqual([[{ reference: code }]])
+      expect(await within(part).findByText(COPIED)).toBeInTheDocument()
+    }
+  )
+
+  it('while the call has not answered, the import button, “Don’t install this update” and every copy button are disabled; the text shows once, beside the import button', async () => {
+    const held = deferred<SupportDetailsAnswer>()
+    const user = renderTab(
+      updatesStatus({ buildDate: BUILT_10_MONTHS_AGO, drive: preparedDrive(STAGED) }),
+      copyStubs(() => held.promise)
+    )
+    const button = await screen.findByRole('button', { name: IMPORT })
+    const discard = screen.getByRole('button', { name: 'Don’t install this update' })
+    expect(screen.getAllByRole('button', { name: COPY })).toHaveLength(2) // the reminder's and the foot's
+    await user.click(footButton())
+
+    expect(button).toBeDisabled()
+    expect(discard).toBeDisabled()
+    for (const each of screen.getAllByRole('button', { name: COPY })) expect(each).toBeDisabled()
+    const texts = screen.getAllByText(SWEEPING)
+    expect(texts).toHaveLength(1)
+    expect(sectionOf(texts[0]!)).toBe(sectionOf(button))
+    expect(button.compareDocumentPosition(texts[0]!) & FOLLOWS).toBeTruthy()
+
+    held.resolve(DETAILS)
+    await waitFor(() => expect(button).toBeEnabled())
+    expect(discard).toBeEnabled()
+    for (const each of screen.getAllByRole('button', { name: COPY })) expect(each).toBeEnabled()
+    expect(screen.queryByText(SWEEPING)).not.toBeInTheDocument()
+    expect(await screen.findByText(COPIED)).toBeInTheDocument()
+  })
+
+  it('with a line in the import button’s place, the text shows once, beside “Don’t install this update”', async () => {
+    const held = deferred<SupportDetailsAnswer>()
+    const user = renderTab(updatesStatus({ drive: preparedDrive({ policy: MANAGED, ...STAGED }) }), copyStubs(() => held.promise))
+    const discard = await screen.findByRole('button', { name: 'Don’t install this update' })
+    await user.click(footButton())
+
+    expect(discard).toBeDisabled()
+    const texts = screen.getAllByText(SWEEPING)
+    expect(texts).toHaveLength(1)
+    expect(sectionOf(texts[0]!)).toBe(sectionOf(discard))
+
+    held.resolve(DETAILS)
+    await waitFor(() => expect(discard).toBeEnabled())
+    expect(screen.queryByText(SWEEPING)).not.toBeInTheDocument()
+  })
+
+  it('the old-file question: “Use this file anyway” is disabled with the text beside it; its Cancel is not', async () => {
+    const held = deferred<SupportDetailsAnswer>()
+    const user = renderTab(updatesStatus({ drive: preparedDrive() }), {
+      updatesImportFile: vi.fn(async () => OLD_FILE),
+      ...copyStubs(() => held.promise)
+    })
+    await clickImport(user)
+    const useIt = await screen.findByRole('button', { name: 'Use this file anyway' })
+    await user.click(footButton())
+
+    expect(useIt).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled()
+    const texts = screen.getAllByText(SWEEPING)
+    expect(texts).toHaveLength(1)
+    expect(useIt.compareDocumentPosition(texts[0]!) & FOLLOWS).toBeTruthy()
+
+    held.resolve(DETAILS)
+    await waitFor(() => expect(useIt).toBeEnabled())
+    expect(screen.queryByText(SWEEPING)).not.toBeInTheDocument()
+  })
+
+  it('while the drive check runs, its text stands once in the button’s place: the call adds no second one', async () => {
+    const held = deferred<SupportDetailsAnswer>()
+    const user = renderTab(updatesStatus({ drive: preparedDrive({ sweeping: true, ...STAGED }) }), copyStubs(() => held.promise))
+    expect(await screen.findByText(SWEEPING)).toBeVisible()
+    await user.click(footButton())
+    expect(screen.getAllByText(SWEEPING)).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Don’t install this update' })).toBeDisabled()
+
+    held.resolve(DETAILS)
+    await waitFor(() => expect(footButton()).toBeEnabled())
+    expect(screen.getAllByText(SWEEPING)).toHaveLength(1)
   })
 })

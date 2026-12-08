@@ -29,6 +29,7 @@ import {
   type WorkspaceFailureReason
 } from '@shared/workspace-failure-keys'
 import { ImportControl, StagedUpdateCard, useUpdateImport, type UpdateImport } from './updates/ImportControl'
+import { SupportCopy, isKit } from './updates/SupportCopy'
 import { UpdateNotice, UpdateNoticeSlot } from './updates/UpdateNotice'
 import { macCacheCopyMessage } from './updates/update-messages'
 
@@ -124,8 +125,11 @@ function UpdatesSheet({
       {/* PR-7b (T7.1): "Restart and update", and "Continue the update" for an update left unfinished, go here. Empty on
           purpose in PR-6b. */}
       {/* PR-7b (T7.9): "Last update attempt", the outcome of the last update, goes here. Empty on purpose in PR-6b. */}
-      {/* T6.10a: "Copy update details for support" and, on a stamped drive, the contact line go here, at the sheet's
-          foot. Empty on purpose in T6.5. */}
+      {/* T6.10a (record §3.7): "Copy update details for support" with no reference, its line on what the details hold,
+          and on a Kit the contact line, at the sheet's foot. */}
+      <SupportCopy reference={null} kit={isKit(updates.status)}>
+        <p className="hint">{t('updates.support.what')}</p>
+      </SupportCopy>
     </Modal>
   )
 }

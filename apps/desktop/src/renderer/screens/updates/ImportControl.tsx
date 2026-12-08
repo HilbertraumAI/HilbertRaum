@@ -11,6 +11,7 @@ import type {
   OldFileNotice,
   UpdatesStatus
 } from '@shared/updates/import-types'
+import { isKit, useSupportCopyPending } from './SupportCopy'
 import { UpdateNotice } from './UpdateNotice'
 import { buttonPlace, formatDay, oldFileMessage, refusalMessage, warningMessage, type UpdateMessage } from './update-messages'
 import { followStatus, rememberStagedFacts, stagedFactsFor } from './staged-facts'
@@ -30,6 +31,11 @@ import { followStatus, rememberStagedFacts, stagedFactsFor } from './staged-fact
 // the footer link. The banner is the always-mounted alert region (M-U1, #436), so the control there carries no live
 // role of its own, keeps a copying run's percent out of the announcement, and offers no primary button (the unlock is
 // the card's one primary).
+//
+// While a "Copy update details for support" call of this window has not answered (T6.10a, `SupportCopy.tsx`), main
+// answers an import or a discard `busy`: the import button, the old-file question's "Use this file anyway" and "Don't
+// install this update" are disabled, and the drive check's text says why, once, beside the first of them on screen
+// (record §3.5 "A second `importFile` while one runs", §3.7; T6.5 rulings Q7).
 
 /** At most four status reads a second while something goes (record §3.5 "Progress"). */
 export const UPDATE_STATUS_POLL_MS = 250
@@ -258,7 +264,15 @@ function discardOutcome(answer: DiscardStagedAnswer, after: UpdatesStatus | null
 }
 
 /** A notice the user may close with its ✕ (a warning): closed for as long as this element lives. */
-function ClosableNotice({ message, inBanner }: { message: UpdateMessage; inBanner: boolean }): JSX.Element | null {
+function ClosableNotice({
+  message,
+  inBanner,
+  kit
+}: {
+  message: UpdateMessage
+  inBanner: boolean
+  kit: boolean
+}): JSX.Element | null {
   const [closed, setClosed] = useState(false)
   if (closed) return null
   return (
@@ -268,17 +282,26 @@ function ClosableNotice({ message, inBanner }: { message: UpdateMessage; inBanne
       tone="warning"
       dismiss={{ kind: 'notice', onDismiss: () => setClosed(true) }}
       role={inBanner ? null : undefined}
+      kit={kit}
     />
   )
 }
 
 /** The two warnings on an accepted file (codes 14 and 15), help closed. */
-function Warnings({ notices, inBanner }: { notices: readonly ImportWarning[]; inBanner: boolean }): JSX.Element {
+function Warnings({
+  notices,
+  inBanner,
+  kit
+}: {
+  notices: readonly ImportWarning[]
+  inBanner: boolean
+  kit: boolean
+}): JSX.Element {
   const i18n = useT()
   return (
     <>
       {notices.map((warning) => (
-        <ClosableNotice key={warning.code} message={warningMessage(warning, i18n)} inBanner={inBanner} />
+        <ClosableNotice key={warning.code} message={warningMessage(warning, i18n)} inBanner={inBanner} kit={kit} />
       ))}
     </>
   )
@@ -306,7 +329,9 @@ export interface ImportControlProps {
    * copying percent marked `aria-live="off"` (read out at every status read otherwise), and no primary button.
    */
   readonly inBanner?: boolean
-  /** False hides the drive check's text, shown once per screen beside the first import control (rulings Q7). */
+  /** False hides the drive check's text, shown once per screen beside the first import control (rulings Q7): in the
+   *  button's place while the drive check runs, and beside the import button or "Use this file anyway" while a copy
+   *  call of this window has not answered (T6.10a). */
   readonly showsSweeping?: boolean
 }
 
@@ -320,11 +345,15 @@ export function ImportControl({
 }: ImportControlProps): JSX.Element | null {
   const i18n = useT()
   const { t } = i18n
+  const copyPending = useSupportCopyPending()
   const { status, failed, calling, stopping, outcome } = updates
   const noticeRole = inBanner ? null : undefined
   const failedLine = failed ? <Line text={t('updates.run.failed')} inBanner={inBanner} /> : null
+  // Beside the import button or "Use this file anyway" while a copy call of this window has not answered (T6.10a).
+  const pendingLine = copyPending && showsSweeping ? <Line text={t('updates.drive.sweeping')} inBanner={inBanner} /> : null
 
   if (status === null) return failedLine
+  const kit = isKit(status)
 
   // A run on screen: this window's call (until main reports its state) or one main reports, wherever it started.
   if (stopping || calling === 'import' || runGoing(status)) {
@@ -336,7 +365,7 @@ export function ImportControl({
       view = (
         <>
           <Line text={t('updates.run.committing')} inBanner={inBanner} />
-          <Warnings notices={run.notices} inBanner={inBanner} />
+          <Warnings notices={run.notices} inBanner={inBanner} kit={kit} />
         </>
       )
     } else if (run.state === 'copying') {
@@ -346,7 +375,7 @@ export function ImportControl({
         <>
           {inBanner ? <div aria-live="off">{progress}</div> : progress}
           {keepWorking && <p className="hint">{t('updates.run.keepWorking')}</p>}
-          <Warnings notices={run.notices} inBanner={inBanner} />
+          <Warnings notices={run.notices} inBanner={inBanner} kit={kit} />
           <div className="actions">{cancelButton}</div>
         </>
       )
@@ -373,7 +402,7 @@ export function ImportControl({
         {place.kind === 'sweeping' ? (
           showsSweeping && <Line text={t('updates.drive.sweeping')} inBanner={inBanner} />
         ) : (
-          <UpdateNotice message={place.message} helpOpen tone="warning" role={noticeRole} />
+          <UpdateNotice message={place.message} helpOpen tone="warning" role={noticeRole} kit={kit} />
         )}
         {failedLine}
       </>
@@ -386,16 +415,23 @@ export function ImportControl({
   if (outcome?.kind === 'confirm') {
     return (
       <>
-        <UpdateNotice message={oldFileMessage(outcome.notice, i18n)} helpOpen={false} tone="warning" role={noticeRole}>
+        <UpdateNotice
+          message={oldFileMessage(outcome.notice, i18n)}
+          helpOpen={false}
+          tone="warning"
+          role={noticeRole}
+          kit={kit}
+        >
           <p>{t('updates.staged.version', { version: outcome.update.version })}</p>
         </UpdateNotice>
-        <Warnings notices={outcome.notices} inBanner={inBanner} />
+        <Warnings notices={outcome.notices} inBanner={inBanner} kit={kit} />
         <div className="actions">
-          <Button variant={primary} onClick={() => updates.answerOldFile(true)}>
+          <Button variant={primary} onClick={() => updates.answerOldFile(true)} disabled={copyPending}>
             {t('updates.import.oldFile.confirm')}
           </Button>
           <Button onClick={() => updates.answerOldFile(false)}>{t('common.cancel')}</Button>
         </div>
+        {pendingLine}
         {failedLine}
       </>
     )
@@ -405,10 +441,11 @@ export function ImportControl({
     <>
       {intro !== null && <p className="hint">{intro}</p>}
       <div className="actions">
-        <Button variant={primary} onClick={() => updates.startImport()} disabled={calling !== null}>
+        <Button variant={primary} onClick={() => updates.startImport()} disabled={calling !== null || copyPending}>
           {t('updates.import.button')}
         </Button>
       </div>
+      {pendingLine}
       {failedLine}
       {outcome?.kind === 'refused' && (
         <UpdateNotice
@@ -417,6 +454,7 @@ export function ImportControl({
           tone="warning"
           dismiss={{ kind: 'notice', onDismiss: updates.closeOutcome }}
           role={noticeRole}
+          kit={kit}
         />
       )}
       {outcome?.kind === 'line' && <Line text={t(outcome.key)} inBanner={inBanner} />}
@@ -432,13 +470,18 @@ export function ImportControl({
 export function StagedUpdateCard({ updates }: { updates: UpdateImport }): JSX.Element | null {
   const i18n = useT()
   const { t, lang } = i18n
+  const copyPending = useSupportCopyPending()
   const status = updates.status
   if (status === null) return null
   const drive = status.drive
   if (drive.kind !== 'prepared' || drive.staged === null) return null
   const version = drive.staged.version
   const facts = stagedFactsFor(version)
-  const busy = updates.calling !== null || runGoing(status) || drive.sweeping
+  const busy = updates.calling !== null || runGoing(status) || drive.sweeping || copyPending
+  const kit = isKit(status)
+  // While a copy call of this window has not answered (T6.10a), the drive check's text stands here only when the import
+  // control above, which every place renders first, shows it nowhere: none of its own controls is on screen.
+  const pendingHere = copyPending && !drive.inProgress && !sweepingTextAbove(updates, status, i18n)
   return (
     <section className="card">
       <h2>{t('updates.staged.title')}</h2>
@@ -450,7 +493,7 @@ export function StagedUpdateCard({ updates }: { updates: UpdateImport }): JSX.El
           <p>{facts.summary}</p>
         </>
       )}
-      {facts !== null && <Warnings notices={facts.notices} inBanner={false} />}
+      {facts !== null && <Warnings notices={facts.notices} inBanner={false} kit={kit} />}
       {/* PR-7b (T7.1): UPD-READY's text and "Restart and update" go here. Empty on purpose in PR-6b. */}
       {/* PR-7b (T7.9): the outcome of the last update goes here. Empty on purpose in PR-6b. */}
       {!drive.inProgress && (
@@ -461,6 +504,19 @@ export function StagedUpdateCard({ updates }: { updates: UpdateImport }): JSX.El
           <span className="hint">{t('updates.staged.discardHint')}</span>
         </div>
       )}
+      {pendingHere && <Line text={t('updates.drive.sweeping')} inBanner={false} />}
     </section>
   )
+}
+
+/**
+ * Whether the import control rendered above the card, from the same state, shows the drive check's text itself: in
+ * the button's place while the drive check runs, or beside its import button or the old-file answer (no run on screen
+ * and no line in the button's place). The text shows once, beside the first import control in reading order (T6.5
+ * rulings Q7; record §3.7).
+ */
+function sweepingTextAbove(updates: UpdateImport, status: UpdatesStatus, i18n: ReturnType<typeof useT>): boolean {
+  if (updates.stopping || updates.calling === 'import' || runGoing(status)) return false
+  const place = buttonPlace(status, i18n)
+  return place === null || place.kind === 'sweeping'
 }

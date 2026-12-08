@@ -2746,6 +2746,21 @@ export const nl: UiCatalog<'nl'> = {
   'updates.notice.reference': 'Reference: {code}',
   'updates.notice.moreHelp':
     'More help: {address}. If that page cannot be reached, use {releasesAddress}.',
+  'updates.support.copy': 'Copy update details for support',
+  'updates.support.what':
+    'The details are plain text in English: the reference of the message you copy them from, if any; ' +
+    'the versions of HilbertRaum and of the system of this computer; the HilbertRaum versions on ' +
+    'this drive and the state of its Start HilbertRaum files; the end of the support period of this ' +
+    'drive and its policy for updates; whether an update is prepared or unfinished, and how the last ' +
+    'update attempts ended; the free space of this drive and whether it can be written to; and the ' +
+    'last lines of the update log (starts, unlock attempts and update steps, with their times). The ' +
+    'log lines and the results come from files on this drive. What this version of HilbertRaum ' +
+    'itself writes, there and in the rest of the details, contains no file paths, no user or ' +
+    'computer name, and none of your documents, chats or passwords. Another program or a person may ' +
+    'have written into those files too: HilbertRaum removes the user names and folders of this ' +
+    'computer that it recognizes from their lines, as well as it can, but parts of a path, a file ' +
+    'name or a name can remain.',
+  'updates.support.contact': 'Paste them into a message to support: {contact}',
   // ---- Main-process strings (Phase 41, i18n record §3.3 two-rule boundary) --------------
   'main.ingest.pdfScanDetected':
     'Dit PDF-bestand lijkt een scan te zijn: er staat nog geen leesbare tekst in.',

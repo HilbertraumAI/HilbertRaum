@@ -1,0 +1,121 @@
+import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Button } from '../../components'
+import { useT } from '../../i18n'
+import { SUPPORT_CONTACT } from '@shared/update-address'
+import type { UpdatesStatus } from '@shared/updates/import-types'
+import type { SupportReferenceCode } from '@shared/updates/support-reference'
+
+// "Copy update details for support" (app-update T6.10a; W-16, F-14; docs/app-updates.md §3.5 `updates:supportDetails`,
+// §3.7 "The notices that carry 'Copy details for support'", §5.9, §8.3): the button, the line that says what the copy
+// did, and on a Kit the support contact line. Main builds the block (`updates:supportDetails`); this module only asks
+// for it, writes it with the existing `window.api.copyToClipboard` and says "Copied" or "Could not copy", in the steps
+// of the start-failure card's "Copy details for support" (`WorkspaceGate.tsx`, #1024 CR-5). Nothing is called at mount.
+//
+// The pending call is this window's, not a screen's (record §3.5 "A second `importFile` while one runs"): while main
+// builds a block its write test counts as an import, so an import or a discard would answer `busy`. Each window has its
+// own renderer, so this module's state is exactly "this window": every copy button and every control that calls
+// `updates:importFile` or `updates:discardStaged` reads it and is disabled while a call has not answered, on the screen
+// that made the call and on any screen mounted meanwhile (Home → Settings, the gate → Home).
+
+let pending = false
+const listeners = new Set<() => void>()
+
+function setPending(next: boolean): void {
+  if (pending === next) return
+  pending = next
+  for (const listener of listeners) listener()
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+const isPending = (): boolean => pending
+
+/** True while a `updates:supportDetails` call of this window has not answered (record §3.5, §3.7). */
+export function useSupportCopyPending(): boolean {
+  return useSyncExternalStore(subscribe, isPending, isPending)
+}
+
+/**
+ * Tests only: no call pending. The state outlives every screen on purpose, so a jsdom suite has no other way to start
+ * from a known state (the precedent: `__resetModelsScreenMemoryForTests`). Production code never calls this.
+ */
+export function __resetSupportCopyForTests(): void {
+  setPending(false)
+}
+
+/** A Kit: a prepared drive whose support end is a month, the contact line's rule (record §8.3, the announcement's). */
+export function isKit(status: UpdatesStatus | null): boolean {
+  return status?.drive.kind === 'prepared' && status.drive.supportEnd.state === 'month'
+}
+
+/** The block main answered, or null: for a rejection and for any answer but `{ kind: 'details', text: <string> }`. */
+async function readDetails(reference: SupportReferenceCode | null): Promise<string | null> {
+  setPending(true)
+  try {
+    const answer: unknown = await (reference === null
+      ? window.api.updatesSupportDetails()
+      : window.api.updatesSupportDetails({ reference }))
+    if (typeof answer !== 'object' || answer === null) return null
+    const { kind, text } = answer as { kind?: unknown; text?: unknown }
+    return kind === 'details' && typeof text === 'string' ? text : null
+  } catch {
+    return null
+  } finally {
+    setPending(false)
+  }
+}
+
+export interface SupportCopyProps {
+  /** The code of the notice the button sits on (one of `SUPPORT_REFERENCE_CODES`), or null at the feet of Settings →
+   *  Updates and of the unlock screen's sheet. */
+  readonly reference: SupportReferenceCode | null
+  /** On a Kit the support contact line stands beside the button (record §8.3, the owner's answer F). */
+  readonly kit: boolean
+  /** Inside the failure banner, an alert region already mounted (#436): the line carries no live role of its own. */
+  readonly inBanner?: boolean
+  /** Lines between the button and the contact line (the feet's `updates.support.what`). */
+  readonly children?: ReactNode
+}
+
+/** The button, its line, and on a Kit the contact line. The line is mounted with the button, so its text arrives as a
+ *  change inside a region already there (M-U1, #436). */
+export function SupportCopy({ reference, kit, inBanner = false, children }: SupportCopyProps): JSX.Element {
+  const { t } = useT()
+  const busy = useSupportCopyPending()
+  const [line, setLine] = useState<string | null>(null)
+
+  // #1024 CR-5: each press empties the line first and sets its text two animation frames later, so the empty region is
+  // painted in between and the same text said again is heard again.
+  async function copy(): Promise<void> {
+    setLine(null)
+    let copied = false
+    try {
+      const text = await readDetails(reference)
+      copied = text !== null && (await window.api.copyToClipboard(text)) === true
+    } catch {
+      copied = false
+    }
+    const said = t(copied ? 'diag.copied' : 'diag.copyFailed')
+    requestAnimationFrame(() => requestAnimationFrame(() => setLine(said)))
+  }
+
+  return (
+    <>
+      <div className="actions">
+        <Button size="sm" onClick={() => void copy()} disabled={busy}>
+          {t('updates.support.copy')}
+        </Button>
+        <span className="hint" role={inBanner ? undefined : 'status'}>
+          {line ?? ''}
+        </span>
+      </div>
+      {children}
+      {kit && <p className="hint">{t('updates.support.contact', { contact: SUPPORT_CONTACT })}</p>}
+    </>
+  )
+}

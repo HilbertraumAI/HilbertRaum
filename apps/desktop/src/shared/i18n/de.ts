@@ -2865,6 +2865,23 @@ export const de: Record<keyof typeof en, string> = {
   'updates.notice.reference': 'Referenz: {code}',
   'updates.notice.moreHelp':
     'Weitere Hilfe: {address}. Falls diese Seite nicht erreichbar ist: {releasesAddress}.',
+  'updates.support.copy': 'Update-Details für den Support kopieren',
+  'updates.support.what':
+    'Die Details sind einfacher Text auf Englisch: die Referenz der Meldung, aus der du sie ' +
+    'kopierst, falls es eine gibt; die Versionen von HilbertRaum und vom System dieses Computers; ' +
+    'die HilbertRaum-Versionen auf diesem Laufwerk und der Zustand seiner „Start ' +
+    'HilbertRaum“-Dateien; das Ende des Supportzeitraums dieses Laufwerks und seine Richtlinie für ' +
+    'Updates; ob ein Update vorbereitet oder noch nicht abgeschlossen ist und wie die letzten ' +
+    'Update-Versuche ausgegangen sind; der freie Speicherplatz auf diesem Laufwerk und ob es sich ' +
+    'beschreiben lässt; und die letzten Zeilen des Update-Protokolls (Starts, Entsperrversuche und ' +
+    'Update-Schritte mit ihren Uhrzeiten). Die Protokollzeilen und die Ergebnisse stammen aus ' +
+    'Dateien auf diesem Laufwerk. Was diese Version von HilbertRaum selbst schreibt, dort und in den ' +
+    'übrigen Details, enthält keine Dateipfade, keinen Benutzer- oder Computernamen und weder deine ' +
+    'Dokumente noch deine Chats noch deine Passwörter. Auch ein anderes Programm oder eine Person ' +
+    'kann in diese Dateien geschrieben haben: HilbertRaum entfernt aus ihren Zeilen die ' +
+    'Benutzernamen und Ordner dieses Computers, die es erkennt, so gut es geht, aber Teile eines ' +
+    'Pfads, ein Dateiname oder ein Name können stehen bleiben.',
+  'updates.support.contact': 'Füge sie in eine Nachricht an den Support ein: {contact}',
 
   // ---- Main-process strings (Phase 41, §3.3 two-rule boundary) ----
   // Persist-canonical set (D-L4): the DB keeps the ENGLISH value; these German values

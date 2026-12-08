@@ -5,10 +5,11 @@ import { render, screen, cleanup, waitFor, act, getDefaultNormalizer, within } f
 import userEvent from '@testing-library/user-event'
 import { WorkspaceGate } from '../../src/renderer/screens/WorkspaceGate'
 import { claimDamagedNotice } from '../../src/renderer/screens/updates/update-reminders'
+import { __resetSupportCopyForTests } from '../../src/renderer/screens/updates/SupportCopy'
 import { passwordStrength } from '../../src/renderer/components'
 import { t, UI_LANGUAGE_CODES, type MessageKey, type UiLanguage } from '../../src/shared/i18n'
 import { RELEASES_ADDRESS, UPDATE_ADDRESS } from '../../src/shared/update-address'
-import type { ImportFileAnswer, UpdatesStatus } from '../../src/shared/updates/import-types'
+import type { ImportFileAnswer, SupportDetailsAnswer, UpdatesStatus } from '../../src/shared/updates/import-types'
 import {
   MIN_PASSWORD_LENGTH,
   type StartFailureCause,
@@ -18,6 +19,7 @@ import {
   type ModelVerifyProgress
 } from '../../src/shared/types'
 import { LOCKED_ENCRYPTED_WORKSPACE, UNLOCKED_ENCRYPTED_WORKSPACE, gateReadStubs } from '../helpers/app-shell'
+import { deferred } from '../helpers/deferred'
 import { catalogOf } from '../helpers/i18n-catalogs'
 import { modelInfo } from '../helpers/model-fixtures'
 import { renderInLanguage } from '../helpers/render-language'
@@ -1176,6 +1178,139 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       if (click) await user.click(await within(region).findByRole('button', { name: IMPORT }))
       expect(await within(region).findByText(FAILED)).toBeInTheDocument()
       expect(document.body.textContent).not.toContain('No handler registered')
+    })
+  })
+
+  // App-update T6.10a (W-16; record §3.5 "A second `importFile` while one runs", §3.7, §8.3; sheet R1, R5, R6, Q7, Q9,
+  // Q15): "Copy update details for support" at the sheet's foot (no reference), with what the details hold and on a Kit
+  // the contact line; inside "Details for support" of a notice in the failure banner (its code as the reference, its line
+  // with no live role: the banner announces it); the pending call shared by the banner and the sheet; and on the
+  // start-failure card, beside the card's own "Copy details for support", each button copying its own text.
+  describe('Copy update details for support (app-update T6.10a)', () => {
+    afterEach(() => __resetSupportCopyForTests())
+
+    const COPY = 'Copy update details for support'
+    const WHAT =
+      'The details are plain text in English: the reference of the message you copy them from, if any; the versions of ' +
+      'HilbertRaum and of this computer’s system; the HilbertRaum versions on this drive and the state of its Start ' +
+      'HilbertRaum files; the end of this drive’s support period and its policy for updates; whether an update is ' +
+      'prepared or unfinished, and how the last update attempts ended; this drive’s free space and whether it can be ' +
+      'written to; and the last lines of the update log (starts, unlock attempts and update steps, with their times). ' +
+      'The log lines and the results come from files on this drive. What this version of HilbertRaum itself writes, ' +
+      'there and in the rest of the details, contains no file paths, no user or computer name, and none of your ' +
+      'documents, chats or passwords. Another program or a person may have written into those files too: HilbertRaum ' +
+      'removes the user names and folders of this computer that it recognizes from their lines, as well as it can, but ' +
+      'parts of a path, a file name or a name can remain.'
+    const CONTACT = 'Paste them into a message to support: https://support-contact.invalid'
+    const COPIED = t('en', 'diag.copied')
+    const BLOCK = 'HilbertRaum support details\nReference: none\n'
+    const DETAILS: SupportDetailsAnswer = { kind: 'details', text: BLOCK }
+
+    /** Every live role or attribute inside an element, as the B3 rows read them. */
+    const liveInside = (el: HTMLElement): Array<string | null> =>
+      Array.from(el.querySelectorAll('[role], [aria-live]'), (n) => n.getAttribute('role') ?? n.getAttribute('aria-live'))
+
+    it.each([
+      ['on a Kit', true],
+      ['elsewhere', false]
+    ])('the sheet’s foot, %s: the button with no reference after the import, what the details hold, the contact line on a Kit only', async (_where, kit) => {
+      const user = userEvent.setup()
+      const details = vi.fn(async () => DETAILS)
+      const copyToClipboard = vi.fn(async () => true)
+      stubGate(updatesStatus({ drive: preparedDrive(kit ? { supportEnd: { state: 'month', month: '2031-12' } } : {}) }), {
+        updatesSupportDetails: details,
+        copyToClipboard
+      })
+      render(<WorkspaceGate state={LOCKED_ENCRYPTED_WORKSPACE} onUnlocked={vi.fn()} />)
+      const sheet = await openSheet(user)
+      const button = await within(sheet).findByRole('button', { name: IMPORT })
+      const copy = within(sheet).getByRole('button', { name: COPY })
+      const what = within(sheet).getByText(WHAT)
+      expect(button.compareDocumentPosition(copy) & FOLLOWS).toBeTruthy()
+      expect(copy.compareDocumentPosition(what) & FOLLOWS).toBeTruthy()
+      expect(within(sheet).queryByText(CONTACT) !== null).toBe(kit)
+
+      await user.click(copy)
+      expect(details.mock.calls).toEqual([[]])
+      expect(await within(sheet).findByText(COPIED)).toHaveAttribute('role', 'status')
+      expect(copyToClipboard).toHaveBeenCalledWith(BLOCK)
+      await closeSheet(user, sheet)
+    })
+
+    // Q9, B3 (#436): the line in the button's place inside the failure banner carries the button with its own code; the
+    // press's result lands inside the banner, which still holds no live role of its own.
+    it('a notice in the failure banner holds the button with its code; its result lands in the banner, with no live role', async () => {
+      const user = userEvent.setup()
+      const details = vi.fn(async () => DETAILS)
+      await refuse(user, 'unlock', 'workspace_newer', updatesStatus(), {
+        updatesSupportDetails: details,
+        copyToClipboard: vi.fn(async () => true)
+      })
+      const region = screen.getByRole('alert')
+      await within(region).findByText(NOT_A_DRIVE_TEXT)
+      await user.click(within(region).getByRole('button', { name: COPY }))
+      expect(details.mock.calls).toEqual([[{ reference: 'UPD-NOT-A-DRIVE' }]])
+      expect(await within(region).findByText(COPIED)).toBeInTheDocument()
+      expect(liveInside(region)).toEqual([])
+      expect(screen.getAllByRole('alert')).toHaveLength(1)
+      expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    })
+
+    // Q7 and rulings Q7 (T6.5): the banner and the sheet share the window's pending call; the drive check's text shows
+    // once, beside the first import button in reading order (the sheet's while it is open, the banner's once it closes).
+    it('while the call has not answered, the sheet’s import button is disabled with the text beside it; then the banner’s', async () => {
+      const user = userEvent.setup()
+      const held = deferred<SupportDetailsAnswer>()
+      await refuse(user, 'unlock', 'workspace_newer', OFFERED, {
+        updatesSupportDetails: vi.fn(() => held.promise),
+        copyToClipboard: vi.fn(async () => true)
+      })
+      const banner = screen.getByRole('alert')
+      const bannerButton = await within(banner).findByRole('button', { name: IMPORT })
+      const sheet = await openSheet(user)
+      const sheetButton = await within(sheet).findByRole('button', { name: IMPORT })
+      await user.click(within(sheet).getByRole('button', { name: COPY }))
+
+      expect(sheetButton).toBeDisabled()
+      expect(bannerButton).toBeDisabled()
+      expect(within(sheet).getByRole('button', { name: COPY })).toBeDisabled()
+      expect(screen.getAllByText(SWEEPING)).toHaveLength(1)
+      expect(sheetButton.compareDocumentPosition(within(sheet).getByText(SWEEPING)) & FOLLOWS).toBeTruthy()
+
+      await closeSheet(user, sheet)
+      expect(bannerButton).toBeDisabled()
+      expect(within(banner).getByText(SWEEPING)).toBeInTheDocument()
+      expect(screen.getAllByText(SWEEPING)).toHaveLength(1)
+      expect(liveInside(banner)).toEqual([])
+
+      held.resolve(DETAILS)
+      await waitFor(() => expect(bannerButton).toBeEnabled())
+      expect(screen.queryByText(SWEEPING)).not.toBeInTheDocument()
+    })
+
+    // R6, B8: the card's own "Copy details for support" keeps copying the session's log lines into the card's one status
+    // line; the update notice in its banner copies the block into the banner. Two buttons, two labels, two contents.
+    it('the start-failure card: its own button copies the log lines, the banner’s notice the block', async () => {
+      const user = userEvent.setup()
+      const details = vi.fn(async () => DETAILS)
+      const getLogTail = vi.fn(async () => ['first line', 'the failure line'])
+      const copyToClipboard = vi.fn(async () => true)
+      stubApi({ updatesStatus: vi.fn(async () => updatesStatus()), getLogTail, copyToClipboard, updatesSupportDetails: details })
+      render(<WorkspaceGate state={failedStart('other')} onUnlocked={vi.fn()} />)
+      const region = screen.getByRole('alert')
+      await within(region).findByText(NOT_A_DRIVE_TEXT)
+
+      await user.click(screen.getByRole('button', { name: t('en', 'gate.startFailed.copyDetails') }))
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(COPIED))
+      expect(copyToClipboard.mock.calls).toEqual([['first line\nthe failure line']])
+      expect(details).not.toHaveBeenCalled()
+
+      await user.click(within(region).getByRole('button', { name: COPY }))
+      expect(details.mock.calls).toEqual([[{ reference: 'UPD-NOT-A-DRIVE' }]])
+      expect(await within(region).findByText(COPIED)).toBeInTheDocument()
+      expect(copyToClipboard.mock.calls).toEqual([['first line\nthe failure line'], [BLOCK]])
+      expect(getLogTail).toHaveBeenCalledTimes(1)
+      expect(screen.getAllByRole('status')).toHaveLength(1)
     })
   })
 })

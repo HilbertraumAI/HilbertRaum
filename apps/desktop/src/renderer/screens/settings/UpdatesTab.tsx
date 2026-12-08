@@ -1,6 +1,7 @@
 import { useT } from '../../i18n'
 import { REGISTRATION_ADDRESS, RELEASES_ADDRESS, UPDATE_ADDRESS } from '@shared/update-address'
 import { ImportControl, StagedUpdateCard, useUpdateImport } from '../updates/ImportControl'
+import { SupportCopy, isKit } from '../updates/SupportCopy'
 import { UpdateNoticeSlot } from '../updates/UpdateNotice'
 import { buttonPlace, formatDay, formatSupportMonth } from '../updates/update-messages'
 
@@ -67,8 +68,13 @@ export function UpdatesTab(): JSX.Element {
         {supportMonth !== null && <p>{t('updates.arrive.announce', { registration: REGISTRATION_ADDRESS })}</p>}
       </section>
 
-      {/* T6.10a: "Copy update details for support" with its line on what the details hold, and on a Kit the support
-          contact line, stand here at the foot of the tab. */}
+      {/* T6.10a (record §3.7): "Copy update details for support" with no reference, its line on what the details hold,
+          and on a Kit the support contact line, at the foot of the tab. */}
+      <section className="card">
+        <SupportCopy reference={null} kit={isKit(status)}>
+          <p className="hint">{t('updates.support.what')}</p>
+        </SupportCopy>
+      </section>
     </>
   )
 }

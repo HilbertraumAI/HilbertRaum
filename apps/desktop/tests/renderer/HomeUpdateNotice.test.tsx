@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { __resetSupportCopyForTests } from '../../src/renderer/screens/updates/SupportCopy'
 import { DISMISSED_REMINDERS_KEY } from '../../src/renderer/screens/updates/update-reminders'
-import type { UpdatesStatus } from '../../src/shared/updates/import-types'
+import type { SupportDetailsAnswer, UpdatesStatus } from '../../src/shared/updates/import-types'
+import { deferred } from '../helpers/deferred'
 import { renderHome, stubHomeApi } from '../helpers/home-screen'
 import { preparedDrive, updatesStatus } from '../helpers/status'
 
@@ -146,5 +148,69 @@ describe('Home — the update notice slot (T6.4b)', () => {
     const failed = await settledText()
     expect(failed).toBe(calm)
     expect(failed).not.toMatch(/What you can do|Reference: UPD-|isn’t possible right now/)
+  })
+})
+
+// App-update T6.10a (W-16; record §3.5 "A second `importFile` while one runs", §3.7, §8.3; sheet R1, R4, Q7, Q8): Home's
+// notice carries "Copy update details for support" in its "Details for support", the notice's code as the reference,
+// and the contact line beside it on a Kit only. Home has no import control: while the call has not answered, its lone
+// copy button is disabled and no text explains it (the disabled state is the sign).
+describe('Home — Copy update details for support (app-update T6.10a)', () => {
+  afterEach(() => __resetSupportCopyForTests())
+
+  const COPY = 'Copy update details for support'
+  const CONTACT = 'Paste them into a message to support: https://support-contact.invalid'
+  const COPIED = 'Copied to clipboard'
+  const SWEEPING =
+    'HilbertRaum is checking the update files on this drive. Until that is finished, an update can’t be installed or removed.'
+  const BLOCK = 'HilbertRaum support details\nReference: UPD-AGE-REMINDER\n'
+  const DETAILS: SupportDetailsAnswer = { kind: 'details', text: BLOCK }
+
+  it.each<[string, UpdatesStatus['drive'], boolean]>([
+    ['a root that is no prepared drive', { kind: 'none' }, false],
+    ['a prepared drive with no support month', preparedDrive(), false],
+    ['a Kit', preparedDrive({ supportEnd: { state: 'month', month: '2031-12' } }), true]
+  ])('on %s, the reminder holds the button with its code, and the contact line on a Kit only', async (_title, drive, kit) => {
+    const user = userEvent.setup()
+    const details = vi.fn(async () => DETAILS)
+    const copyToClipboard = vi.fn(async () => true)
+    stubHomeApi({
+      updatesStatus: vi.fn(async () => updatesStatus({ buildDate: BUILD_DATE, drive })),
+      updatesSupportDetails: details,
+      copyToClipboard
+    })
+    renderHome()
+    const reference = await screen.findByText('Reference: UPD-AGE-REMINDER')
+    const part = reference.closest('details') as HTMLElement
+    const button = within(part).getByRole('button', { name: COPY })
+    expect(button.compareDocumentPosition(reference) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: COPY })).toEqual([button])
+    expect(within(part).queryByText(CONTACT) !== null).toBe(kit)
+
+    await user.click(button)
+    expect(details.mock.calls).toEqual([[{ reference: 'UPD-AGE-REMINDER' }]])
+    expect(await within(part).findByText(COPIED)).toHaveAttribute('role', 'status')
+    expect(copyToClipboard).toHaveBeenCalledWith(BLOCK)
+  })
+
+  // Q8 (record §3.7): a copy button that stands alone is disabled without the drive check's text while its call goes.
+  it('while the call has not answered, the lone button is disabled and Home shows no text for it', async () => {
+    const user = userEvent.setup()
+    const held = deferred<SupportDetailsAnswer>()
+    stubHomeApi({
+      updatesStatus: vi.fn(async () => updatesStatus({ buildDate: BUILD_DATE, drive: preparedDrive() })),
+      updatesSupportDetails: vi.fn(() => held.promise),
+      copyToClipboard: vi.fn(async () => true)
+    })
+    renderHome()
+    const button = await screen.findByRole('button', { name: COPY })
+    await user.click(button)
+    expect(button).toBeDisabled()
+    expect(screen.queryByText(SWEEPING)).not.toBeInTheDocument()
+
+    held.resolve(DETAILS)
+    await waitFor(() => expect(button).toBeEnabled())
+    expect(await screen.findByText(COPIED)).toBeInTheDocument()
+    expect(screen.queryByText(SWEEPING)).not.toBeInTheDocument()
   })
 })

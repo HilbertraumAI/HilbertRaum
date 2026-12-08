@@ -2956,6 +2956,21 @@ export const fr: UiCatalog<'fr'> = {
   'updates.notice.reference': 'Reference\u00A0: {code}',
   'updates.notice.moreHelp':
     'More help\u00A0: {address}. If that page cannot be reached, use {releasesAddress}.',
+  'updates.support.copy': 'Copy update details for support',
+  'updates.support.what':
+    'The details are plain text in English\u00A0: the reference of the message you copy them from, ' +
+    'if any\u00A0; the versions of HilbertRaum and of the system of this computer\u00A0; the ' +
+    'HilbertRaum versions on this drive and the state of its Start HilbertRaum files\u00A0; the end ' +
+    'of the support period of this drive and its policy for updates\u00A0; whether an update is ' +
+    'prepared or unfinished, and how the last update attempts ended\u00A0; the free space of this ' +
+    'drive and whether it can be written to\u00A0; and the last lines of the update log (starts, ' +
+    'unlock attempts and update steps, with their times). The log lines and the results come from ' +
+    'files on this drive. What this version of HilbertRaum itself writes, there and in the rest of ' +
+    'the details, contains no file paths, no user or computer name, and none of your documents, ' +
+    'chats or passwords. Another program or a person may have written into those files too\u00A0: ' +
+    'HilbertRaum removes the user names and folders of this computer that it recognizes from their ' +
+    'lines, as well as it can, but parts of a path, a file name or a name can remain.',
+  'updates.support.contact': 'Paste them into a message to support\u00A0: {contact}',
   // ---- Main-process strings (Phase 41, i18n record §3.3 two-rule boundary) --------------
   'main.ingest.pdfScanDetected':
     'Ce PDF semble être un document numérisé\u00A0: il ne contient pas encore de texte lisible.',
