@@ -1,0 +1,296 @@
+import { fmtDiskSize } from '@shared/format'
+import type { MessageKey, MessageParams, UiLanguage } from '@shared/i18n'
+import { UPDATE_ADDRESS } from '@shared/update-address'
+import type { SystemFloor, UpdateSystem } from '@shared/updates/types'
+import type { CalendarDate, SupportNotice } from '@shared/updates/support'
+import type {
+  ImportRefusal,
+  ImportRefusalCode,
+  ImportWarning,
+  OldFileNotice,
+  UpdatesStatus
+} from '@shared/updates/import-types'
+import type { I18n } from '../../i18n'
+
+// The update codes' copy (app-update T6.4b; copy deck §3.4, §3.5; docs/app-updates.md §3.7, §5.8): which catalog keys
+// a code shows and what fills their placeholders. Every key is written here as a literal (the unused-keys row reads
+// them so; a key built from parts would count as unused, blast-radius A11). A code is never translated: the notice
+// frame prints it on its reference line as it stands. `{address}` is always `UPDATE_ADDRESS` (record §3.3).
+
+/** The language binding a message is built in: one language throughout. */
+export type Translate = Pick<I18n, 't' | 'tCount' | 'lang'>
+
+/** One update notice's copy, as the notice frame shows it (copy deck §3.3). */
+export interface UpdateMessage {
+  /** The code's full name, for the reference line. */
+  readonly code: string
+  readonly text: string
+  /** A second line under the text (`UPD-DRIVE-FULL`'s sizes, when both are known), or null. */
+  readonly detail: string | null
+  /** The paragraph under "What you can do". */
+  readonly help: string
+}
+
+/** The codes PR-6b shows with a `.text` and `.help` pair: the import's answers, the sweep's notice, code 33. */
+type PairedCode =
+  | ImportRefusalCode
+  | ImportWarning['code']
+  | OldFileNotice['code']
+  | 'UPD-FILE-DAMAGED-ON-DRIVE'
+  | 'UPD-POLICY-UNREADABLE'
+
+/** The code-to-key table (copy deck §3.4, codes 1 to 28; §3.5, codes 29 and 33). */
+const KEYS = {
+  'UPD-NOT-AVAILABLE': { text: 'updates.import.notAvailable.text', help: 'updates.import.notAvailable.help' },
+  'UPD-TOO-NEW': { text: 'updates.import.tooNew.text', help: 'updates.import.tooNew.help' },
+  'UPD-FILE-DAMAGED': { text: 'updates.import.damaged.text', help: 'updates.import.damaged.help' },
+  'UPD-NOT-GENUINE': { text: 'updates.import.notGenuine.text', help: 'updates.import.notGenuine.help' },
+  'UPD-UNKNOWN-SIGNER': { text: 'updates.import.unknownSigner.text', help: 'updates.import.unknownSigner.help' },
+  'UPD-FOR-NEWER-HILBERTRAUM': {
+    text: 'updates.import.forNewerHilbertRaum.text',
+    help: 'updates.import.forNewerHilbertRaum.help'
+  },
+  'UPD-NOT-AN-UPDATE': { text: 'updates.import.notAnUpdate.text', help: 'updates.import.notAnUpdate.help' },
+  'UPD-WRONG-CHANNEL': { text: 'updates.import.wrongChannel.text', help: 'updates.import.wrongChannel.help' },
+  'UPD-NEEDS-IN-BETWEEN': { text: 'updates.import.needsInBetween.text', help: 'updates.import.needsInBetween.help' },
+  'UPD-SAME-OR-OLDER': { text: 'updates.import.sameOrOlder.text', help: 'updates.import.sameOrOlder.help' },
+  'UPD-ABOVE-MAX-VERSION': { text: 'updates.import.aboveMaxVersion.text', help: 'updates.import.aboveMaxVersion.help' },
+  'UPD-CANT-CHECK-LINUX-FLOOR': {
+    text: 'updates.import.cantCheckLinuxFloor.text',
+    help: 'updates.import.cantCheckLinuxFloor.help'
+  },
+  'UPD-OS-TOO-OLD': { text: 'updates.import.osTooOld.text', help: 'updates.import.osTooOld.help' },
+  'UPD-OTHER-SYSTEM-FLOOR': { text: 'updates.import.otherSystemFloor.text', help: 'updates.import.otherSystemFloor.help' },
+  'UPD-ISSUED-IN-FUTURE': { text: 'updates.import.issuedInFuture.text', help: 'updates.import.issuedInFuture.help' },
+  'UPD-OLD-FILE': { text: 'updates.import.oldFile.text', help: 'updates.import.oldFile.help' },
+  'UPD-DOWNLOAD-INCOMPLETE': {
+    text: 'updates.import.downloadIncomplete.text',
+    help: 'updates.import.downloadIncomplete.help'
+  },
+  'UPD-NO-HELPER': { text: 'updates.import.noHelper.text', help: 'updates.import.noHelper.help' },
+  'UPD-PATH-TOO-LONG': { text: 'updates.import.pathTooLong.text', help: 'updates.import.pathTooLong.help' },
+  'UPD-DRIVE-READ-ONLY': { text: 'updates.drive.readOnly.text', help: 'updates.drive.readOnly.help' },
+  'UPD-FILE-TOO-BIG-FOR-DRIVE': {
+    text: 'updates.import.fileTooBigForDrive.text',
+    help: 'updates.import.fileTooBigForDrive.help'
+  },
+  'UPD-CANT-READ-FILE': { text: 'updates.import.cantReadFile.text', help: 'updates.import.cantReadFile.help' },
+  'UPD-CANT-WRITE-DRIVE': { text: 'updates.import.cantWriteDrive.text', help: 'updates.import.cantWriteDrive.help' },
+  'UPD-IN-PROGRESS': { text: 'updates.import.inProgress.text', help: 'updates.import.inProgress.help' },
+  'UPD-POLICY-MANAGED': { text: 'updates.policy.managed.text', help: 'updates.policy.managed.help' },
+  'UPD-POLICY-INVALID': { text: 'updates.policy.invalid.text', help: 'updates.policy.invalid.help' },
+  'UPD-DRIVE-FULL': { text: 'updates.drive.full.text', help: 'updates.drive.full.help' },
+  'UPD-NOT-A-DRIVE': { text: 'updates.import.notADrive.text', help: 'updates.import.notADrive.help' },
+  'UPD-FILE-DAMAGED-ON-DRIVE': {
+    text: 'updates.restart.damagedOnDrive.text',
+    help: 'updates.restart.damagedOnDrive.help'
+  },
+  'UPD-POLICY-UNREADABLE': { text: 'updates.policy.unreadable.text', help: 'updates.policy.unreadable.help' }
+} as const satisfies Record<PairedCode, { readonly text: MessageKey; readonly help: MessageKey }>
+
+/** A system with its version (copy deck §3.4, the three `updates.system` texts). */
+const SYSTEM_KEYS = {
+  win32: 'updates.system.win32',
+  darwin: 'updates.system.darwin',
+  linux: 'updates.system.linux'
+} as const satisfies Record<UpdateSystem, MessageKey>
+
+/** The order codes 13 and 14 name systems in: Windows, Mac, Linux. */
+const SYSTEM_ORDER: readonly UpdateSystem[] = ['win32', 'darwin', 'linux']
+
+/** A paired code's message; `{address}` is always filled. */
+function paired(code: PairedCode, params: MessageParams, { t }: Translate, detail: string | null = null): UpdateMessage {
+  const all = { ...params, address: UPDATE_ADDRESS }
+  return { code, text: t(KEYS[code].text, all), detail, help: t(KEYS[code].help, all) }
+}
+
+const DAY_TEXT = /^([0-9]{4})-([0-9]{2})-([0-9]{2})/
+const MONTH_TEXT = /^([0-9]{4})-([0-9]{2})$/
+
+/** A calendar day in words in the user's language ("March 12, 2027", "12. März 2027"). */
+function dayInWords(year: number, month: number, day: number, lang: UiLanguage): string {
+  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString(lang, {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'UTC'
+  })
+}
+
+/**
+ * The day of a `YYYY-MM-DDTHH:MM:SSZ` text (a build date, an update's `issued`), from its first ten characters as the
+ * record reads them (a UTC date), in words; the text itself when it does not start with a date.
+ */
+export function formatDay(text: string, lang: UiLanguage): string {
+  const match = DAY_TEXT.exec(text)
+  return match === null ? text : dayInWords(Number(match[1]), Number(match[2]), Number(match[3]), lang)
+}
+
+/** A stamped support month (`YYYY-MM`) in words: "December 2031", "Dezember 2031". */
+export function formatSupportMonth(month: string, lang: UiLanguage): string {
+  const match = MONTH_TEXT.exec(month)
+  if (match === null) return month
+  return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1)).toLocaleDateString(lang, {
+    year: 'numeric',
+    month: 'long',
+    timeZone: 'UTC'
+  })
+}
+
+/** A system with its version: "Windows version 10.0.19045", "macOS 13.0", "Linux with glibc 2.31". */
+function systemText(system: UpdateSystem, version: string, { t }: Translate): string {
+  return t(SYSTEM_KEYS[system], { version })
+}
+
+/** The placeholders a refusal fills from its parameters, beside `{address}`. */
+function refusalParams(refusal: ImportRefusal, i18n: Translate): MessageParams {
+  switch (refusal.code) {
+    case 'UPD-TOO-NEW':
+    case 'UPD-UNKNOWN-SIGNER':
+    case 'UPD-FOR-NEWER-HILBERTRAUM':
+    case 'UPD-CANT-CHECK-LINUX-FLOOR':
+    case 'UPD-NOT-A-DRIVE':
+      return { runningVersion: refusal.params.runningVersion }
+    case 'UPD-NEEDS-IN-BETWEEN':
+      return { runningVersion: refusal.params.runningVersion, minUpgradeFrom: refusal.params.minUpgradeFrom }
+    case 'UPD-SAME-OR-OLDER':
+      return { version: refusal.params.version, runningVersion: refusal.params.runningVersion }
+    case 'UPD-ABOVE-MAX-VERSION':
+      return { version: refusal.params.version, maxVersion: refusal.params.maxVersion }
+    case 'UPD-OS-TOO-OLD': {
+      const { runningVersion, system, floor, hostVersion } = refusal.params
+      return {
+        runningVersion,
+        required: systemText(system, floor, i18n),
+        installed: systemText(system, hostVersion, i18n)
+      }
+    }
+    default:
+      return {}
+  }
+}
+
+/** A refusal's message: an import's answer, a discard's, or a line in the import button's place. */
+export function refusalMessage(refusal: ImportRefusal, i18n: Translate): UpdateMessage {
+  if (refusal.code === 'UPD-DRIVE-FULL') {
+    const { requiredBytes, freeBytes } = refusal.params
+    // A second line only when both sizes are known (after an ENOSPC both are null).
+    const sizes =
+      requiredBytes !== null && freeBytes !== null
+        ? i18n.t('updates.drive.full.sizes', {
+            required: fmtDiskSize(requiredBytes, i18n.lang),
+            free: fmtDiskSize(freeBytes, i18n.lang)
+          })
+        : null
+    return paired(refusal.code, {}, i18n, sizes)
+  }
+  return paired(refusal.code, refusalParams(refusal, i18n), i18n)
+}
+
+/** The systems of code 14, each with its floor, as a list in the user's language, Windows first. */
+function systemsList(floors: readonly SystemFloor[], i18n: Translate): string {
+  const named = [...floors]
+    .sort((a, b) => SYSTEM_ORDER.indexOf(a.system) - SYSTEM_ORDER.indexOf(b.system))
+    .map((entry) => systemText(entry.system, entry.floor, i18n))
+  return new Intl.ListFormat(i18n.lang, { style: 'long', type: 'unit' }).format(named)
+}
+
+/** A warning on an accepted file (codes 14 and 15): while it is copied, and on the prepared update's card. */
+export function warningMessage(warning: ImportWarning, i18n: Translate): UpdateMessage {
+  return warning.code === 'UPD-ISSUED-IN-FUTURE'
+    ? paired(warning.code, { date: formatDay(warning.params.issued, i18n.lang) }, i18n)
+    : paired(warning.code, { systems: systemsList(warning.params.floors, i18n) }, i18n)
+}
+
+/** The old-file question (code 16). */
+export function oldFileMessage(notice: OldFileNotice, i18n: Translate): UpdateMessage {
+  return paired(notice.code, { date: formatDay(notice.params.issued, i18n.lang) }, i18n)
+}
+
+/** The sweep's notice (code 29): the prepared update was found damaged on the drive at this start. */
+export function damagedOnDriveMessage(i18n: Translate): UpdateMessage {
+  return paired('UPD-FILE-DAMAGED-ON-DRIVE', {}, i18n)
+}
+
+/** Code 33: the drive's policy file is missing or does not read (`status.drive.policy.file === 'unreadable'`, CF-29). */
+export function policyUnreadableMessage(i18n: Translate): UpdateMessage {
+  return paired('UPD-POLICY-UNREADABLE', {}, i18n)
+}
+
+/**
+ * Code 23 while `updates/` is no real folder (record §3.7): code 23's text, and in place of its help, whose advice on a
+ * disconnected or write-protected drive does not fit, the text that names the cause. The reference stays code 23's.
+ */
+function folderNotRealMessage(i18n: Translate): UpdateMessage {
+  return {
+    code: 'UPD-CANT-WRITE-DRIVE',
+    text: i18n.t('updates.import.cantWriteDrive.text'),
+    detail: null,
+    help: i18n.t('updates.drive.folderNotReal')
+  }
+}
+
+/** A reminder (codes 30 to 32, record §8.4), its address `{address}/from/{runningVersion}` (record §3.3). */
+export function reminderMessage(
+  notice: SupportNotice,
+  today: CalendarDate,
+  runningVersion: string,
+  { t, tCount, lang }: Translate
+): UpdateMessage {
+  const address = { address: UPDATE_ADDRESS, runningVersion }
+  switch (notice.code) {
+    case 'UPD-AGE-REMINDER':
+      return {
+        code: notice.code,
+        text: tCount('updates.reminder.age.text', notice.params.ageMonths, address),
+        detail: null,
+        help: t('updates.reminder.age.help', { runningVersion })
+      }
+    case 'UPD-SUPPORT-ENDED':
+      return {
+        code: notice.code,
+        text: t('updates.reminder.supportEnded.text', {
+          ...address,
+          supportEnd: formatSupportMonth(notice.params.supportEnd, lang)
+        }),
+        detail: null,
+        help: t('updates.reminder.supportEnded.help', { runningVersion })
+      }
+    case 'UPD-SUPPORT-ENDED-LONG-AGO':
+      // `{count}` is whole years: the code's count of months divided by 12, rounded down (copy deck, code 32).
+      return {
+        code: notice.code,
+        text: tCount('updates.reminder.supportEndedLongAgo.text', Math.floor(notice.params.ageMonths / 12), {
+          ...address,
+          today: dayInWords(today.year, today.month, today.day, lang),
+          supportEnd: formatSupportMonth(notice.params.supportEnd, lang)
+        }),
+        detail: null,
+        help: t('updates.reminder.supportEndedLongAgo.help', { runningVersion })
+      }
+  }
+}
+
+/** What stands in the import button's place: a refusal's line with its code, or the drive check's text. */
+export type ButtonPlace = { readonly kind: 'notice'; readonly message: UpdateMessage } | { readonly kind: 'sweeping' }
+
+/**
+ * The one line that stands in the import button's place when no import can run here, or null when the button is
+ * offered: the first in the import's own order (record §3.7): `UPD-NOT-AVAILABLE`, `UPD-NOT-A-DRIVE`,
+ * `UPD-POLICY-MANAGED`, `UPD-POLICY-INVALID`, `UPD-CANT-WRITE-DRIVE` while `updates/` is no real folder,
+ * `UPD-IN-PROGRESS`; after these the drive check's text while `sweeping` holds.
+ */
+export function buttonPlace(status: UpdatesStatus, i18n: Translate): ButtonPlace | null {
+  const notice = (message: UpdateMessage): ButtonPlace => ({ kind: 'notice', message })
+  if (!status.available) return notice(refusalMessage({ code: 'UPD-NOT-AVAILABLE', params: {} }, i18n))
+  const drive = status.drive
+  if (drive.kind === 'none') {
+    return notice(refusalMessage({ code: 'UPD-NOT-A-DRIVE', params: { runningVersion: status.runningVersion } }, i18n))
+  }
+  if (drive.policy.install === 'managed') return notice(refusalMessage({ code: 'UPD-POLICY-MANAGED', params: {} }, i18n))
+  if (drive.policy.install === 'invalid') return notice(refusalMessage({ code: 'UPD-POLICY-INVALID', params: {} }, i18n))
+  if (drive.updatesFolder === 'not-real') return notice(folderNotRealMessage(i18n))
+  if (drive.inProgress) return notice(refusalMessage({ code: 'UPD-IN-PROGRESS', params: {} }, i18n))
+  if (drive.sweeping) return { kind: 'sweeping' }
+  return null
+}

@@ -36,7 +36,8 @@ export type ScreenId =
   // to home and the screen is reachable ONLY via App.openReview (the chatScope idiom).
   | 'review'
 
-export type SettingsTab = 'general' | 'privacy' | 'skills' | 'diagnostics'
+// 'updates' (app-update T6.4b) has no navigation target (rulings Q8): no caller opens it; the texts name the place.
+export type SettingsTab = 'general' | 'privacy' | 'skills' | 'updates' | 'diagnostics'
 
 export interface NavResolution {
   screen: ScreenId

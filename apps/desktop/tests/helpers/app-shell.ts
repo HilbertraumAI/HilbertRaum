@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import type { PreloadApi } from '../../src/preload'
 import { DEFAULT_SETTINGS, type WorkspaceStateInfo } from '../../src/shared/types'
-import { STOPPED_RUNTIME, appStatus, makePolicyStatus, preflightResult } from './status'
+import { STOPPED_RUNTIME, appStatus, makePolicyStatus, preflightResult, updatesStatus } from './status'
 
 // Bridge stubs for the suites that render Home or the whole App, calm by default. Imports no renderer
 // module, so a suite that mocks a screen, or proves one loads lazily, can use it. Home's and Models'
@@ -27,7 +27,7 @@ export const LOCKED_ENCRYPTED_WORKSPACE: WorkspaceStateInfo = {
 /** The same encrypted workspace, unlocked. */
 export const UNLOCKED_ENCRYPTED_WORKSPACE: WorkspaceStateInfo = { ...LOCKED_ENCRYPTED_WORKSPACE, state: 'unlocked' }
 
-/** What Home reads at mount: no documents, no packs, a healthy drive, nothing moved, no model running. */
+/** What Home reads at mount: no documents, no packs, a healthy drive, nothing moved, no model running, no update notice. */
 export function homeReadStubs(): Partial<PreloadApi> {
   return {
     getAppStatus: vi.fn(async () => appStatus()),
@@ -36,6 +36,7 @@ export function homeReadStubs(): Partial<PreloadApi> {
     listKnowledgePacks: vi.fn(async () => []),
     runPreflight: vi.fn(async () => preflightResult()),
     getMovedDriveNotice: vi.fn(async () => null),
+    updatesStatus: vi.fn(async () => updatesStatus()),
     onPerformanceChanged: vi.fn(() => () => {}),
     onEngineProblemsChanged: vi.fn(() => () => {})
   }

@@ -1564,6 +1564,7 @@ export const de: Record<keyof typeof en, string> = {
   'settings.tab.privacy': 'Privatsphäre & Daten',
   'settings.tab.skills': 'Skills',
   'settings.tab.diagnostics': 'Diagnose (erweitert)',
+  'settings.tab.updates': 'Updates',
   'settings.loading': 'Einstellungen werden geladen…',
   'settings.saved': 'Gespeichert',
   // CODE-7 (full-audit 2026-07-11): ein abgelehntes Speichern darf nie stumm bleiben.
@@ -2553,6 +2554,301 @@ export const de: Record<keyof typeof en, string> = {
     'Wenn das immer wieder passiert, sieh in der Anleitung zur Fehlerbehebung im Ordner docs auf dem Laufwerk nach.',
   'gate.startFailed.code': 'Fehlercode: {code}',
   'gate.startFailed.copyDetails': 'Details für den Support kopieren',
+  'updates.version.title': 'Diese Version',
+  'updates.version.number': 'Version',
+  'updates.version.date': 'Datum dieser Version',
+  'updates.version.supportUntil': 'Sicherheitsupdates mindestens bis Ende {supportEnd}.',
+  'updates.install.title': 'Update installieren',
+  'updates.install.hint':
+    'Diese Version sucht nicht im Internet nach Updates. Du installierst sie aus einer Datei.',
+  'updates.import.button': 'Update aus Datei installieren…',
+  'updates.run.checking': 'Es wird geprüft, ob sich hier ein Update installieren lässt…',
+  'updates.run.choosing': 'Wähle die Update-Datei in dem Fenster aus, das sich geöffnet hat.',
+  'updates.run.copying': 'Das Update wird auf dieses Laufwerk kopiert und geprüft… {pct}\u00A0%',
+  'updates.run.keepWorking': 'Du kannst währenddessen weiterarbeiten.',
+  'updates.run.stopping': 'Wird abgebrochen…',
+  'updates.run.committing': 'Wird abgeschlossen…',
+  'updates.run.cancelled': 'Abgebrochen. Es wurde nichts installiert.',
+  'updates.run.busy':
+    'HilbertRaum ist noch mit den Update-Dateien auf diesem Laufwerk beschäftigt. Versuch es gleich ' +
+    'noch einmal.',
+  'updates.run.expired':
+    'Diese Bestätigung gilt nicht mehr, deshalb wurde nichts installiert. Um neu zu beginnen, wähle ' +
+    '„Update aus Datei installieren…“.',
+  'updates.run.failed':
+    'Ein Update lässt sich gerade nicht aus einer Datei installieren. Starte HilbertRaum neu und ' +
+    'versuch es dann noch einmal.',
+  'updates.drive.sweeping':
+    'HilbertRaum prüft gerade die Update-Dateien auf diesem Laufwerk. Bis das fertig ist, lässt sich ' +
+    'kein Update installieren oder entfernen.',
+  'updates.drive.folderNotReal':
+    'Der Ordner „updates“ auf diesem Laufwerk ist kein normaler Ordner (sondern eine Verknüpfung ' +
+    'oder eine Datei), deshalb lassen sich hier keine Updates installieren. Um das zu ändern, ' +
+    'benenne ihn im Dateimanager um.',
+  'updates.policy.maxVersion':
+    'Deine Organisation erlaubt auf diesem Laufwerk Updates bis Version {maxVersion}.',
+  'updates.staged.title': 'Vorbereitetes Update',
+  'updates.staged.version': 'Version {version} von HilbertRaum',
+  'updates.staged.issued': 'Datum dieses Updates: {date}',
+  'updates.staged.summaryTitle': 'Über dieses Update',
+  'updates.staged.discard': 'Dieses Update nicht installieren',
+  'updates.staged.discardHint':
+    'Damit wird das vorbereitete Update von diesem Laufwerk entfernt. Deine Update-Datei bleibt ' +
+    'unverändert.',
+  'updates.staged.discarded': 'Das vorbereitete Update wurde von diesem Laufwerk entfernt.',
+  'updates.arrive.title': 'So bekommst du Updates',
+  'updates.arrive.listed':
+    'Neue Versionen findest du unter {address}. Falls diese Seite nicht erreichbar ist: ' +
+    '{releasesAddress}.',
+  'updates.arrive.announce':
+    'Wichtige Updates kündigen wir per E-Mail an. Wenn du dieses Laufwerk nicht direkt bei uns ' +
+    'gekauft hast, melde dich unter {registration} an, um von Sicherheitsupdates zu erfahren. Dafür ' +
+    'genügt eine E-Mail-Adresse.',
+  'updates.notice.help': 'Was du tun kannst',
+  'updates.notice.details': 'Details für den Support',
+  'updates.reminder.dismiss': 'Für 6 Monate ausblenden',
+  'updates.import.notAvailable.text':
+    'Diese Kopie von HilbertRaum kann keine Update-Dateien installieren.',
+  'updates.import.notAvailable.help':
+    'Wenn du eine neuere Version möchtest, lade sie dort herunter, wo du diese Kopie bekommen hast, ' +
+    'und verwende den neuen Download anstelle dieser Kopie.',
+  'updates.import.tooNew.text':
+    'Diese Update-Datei ist zu neu für Version {runningVersion} von HilbertRaum und lässt sich ' +
+    'deshalb nicht direkt installieren.',
+  'updates.import.tooNew.help':
+    'Installiere zuerst ein Zwischen-Update. Die passende Update-Datei für deine Version findest du ' +
+    'unter {address}/from/{runningVersion}.',
+  'updates.import.damaged.text':
+    'Diese Update-Datei ist beschädigt oder wurde nicht vollständig heruntergeladen, deshalb wurde ' +
+    'nichts installiert. Dein Arbeitsbereich ist unverändert.',
+  'updates.import.damaged.help':
+    'Lade die Update-Datei noch einmal herunter. Wenn du sie von einem USB-Stick oder aus einem ' +
+    'Netzwerkordner kopiert hast, kopiere sie noch einmal. Wähle dann „Update aus Datei ' +
+    'installieren…“.',
+  'updates.import.notGenuine.text':
+    'Die Signatur dieser Datei ist ungültig. HilbertRaum kann deshalb nicht bestätigen, dass sie ein ' +
+    'echtes HilbertRaum-Update ist. Es wurde nichts installiert. Dein Arbeitsbereich ist unverändert.',
+  'updates.import.notGenuine.help':
+    'Lösche diese Datei und lade die Update-Datei unter {address} herunter.',
+  'updates.import.unknownSigner.text':
+    'Version {runningVersion} von HilbertRaum kennt die Signatur dieser Update-Datei nicht, deshalb ' +
+    'lässt sich die Datei nicht direkt installieren. Vielleicht ist sie für eine neuere Version von ' +
+    'HilbertRaum gemacht.',
+  'updates.import.unknownSigner.help':
+    'Installiere zuerst das Zwischen-Update: Lade die passende Update-Datei für deine Version unter ' +
+    '{address}/from/{runningVersion} herunter. Wenn du nicht sicher bist, woher diese Datei stammt, ' +
+    'verwende sie nicht.',
+  'updates.import.forNewerHilbertRaum.text':
+    'Das ist eine HilbertRaum-Datei, aber Version {runningVersion} von HilbertRaum kann sie nicht ' +
+    'verwenden. Eine neuere Version kann das vielleicht.',
+  'updates.import.forNewerHilbertRaum.help':
+    'Für eine neuere Version such die passende Update-Datei für deine Version unter ' +
+    '{address}/from/{runningVersion}.',
+  'updates.import.notAnUpdate.text':
+    'Diese Datei ist keine Update-Datei für HilbertRaum, deshalb wurde nichts installiert.',
+  'updates.import.notAnUpdate.help':
+    'Wähle die Update-Datei für HilbertRaum: Ihr Name beginnt normalerweise mit HilbertRaum_Update. ' +
+    'Um es noch einmal zu versuchen, wähle „Update aus Datei installieren…“.',
+  'updates.import.wrongChannel.text':
+    'Diese Update-Datei gehört nicht zu den regulären HilbertRaum-Updates (vielleicht ist es eine ' +
+    'Testversion), deshalb lässt sie sich hier nicht installieren.',
+  'updates.import.wrongChannel.help':
+    'Lade die reguläre Update-Datei unter {address} herunter und installiere diese.',
+  'updates.import.needsInBetween.text':
+    'Dieses Update lässt sich auf Version {runningVersion} von HilbertRaum nicht direkt ' +
+    'installieren. Es setzt Version {minUpgradeFrom} oder neuer voraus.',
+  'updates.import.needsInBetween.help':
+    'Installiere zuerst das Zwischen-Update und danach dieses. Die passende Update-Datei für deine ' +
+    'Version findest du unter {address}/from/{runningVersion}.',
+  'updates.import.sameOrOlder.text':
+    'Diese Update-Datei enthält Version {version} von HilbertRaum. Das ist nicht neuer als das, was ' +
+    'auf diesem Laufwerk schon vorhanden ist, deshalb gibt es nichts zu installieren. Du verwendest ' +
+    'Version {runningVersion}.',
+  'updates.import.sameOrOlder.help':
+    'Wenn du eine neuere Version als {runningVersion} suchst, sieh unter {address} nach.',
+  'updates.import.aboveMaxVersion.text':
+    'Deine Organisation erlaubt auf diesem Laufwerk Updates nur bis Version {maxVersion}. Diese ' +
+    'Update-Datei enthält Version {version} und lässt sich deshalb nicht installieren.',
+  'updates.import.aboveMaxVersion.help':
+    'Wenn du Version {version} brauchst, wende dich an deine IT-Betreuung. Sonst installiere ein ' +
+    'Update bis Version {maxVersion}.',
+  'updates.import.cantCheckLinuxFloor.text':
+    'HilbertRaum konnte nicht prüfen, was dieses Update unter Linux voraussetzt, deshalb wurde ' +
+    'nichts installiert.',
+  'updates.import.cantCheckLinuxFloor.help':
+    'Starte HilbertRaum neu und versuch es noch einmal. Wenn das nicht hilft, such die passende ' +
+    'Update-Datei für deine Version unter {address}/from/{runningVersion}.',
+  'updates.import.osTooOld.text':
+    'Dieses Update braucht {required} oder neuer. Dieser Computer hat {installed}, deshalb lässt ' +
+    'sich das Update auf diesem Computer nicht installieren.',
+  'updates.import.osTooOld.help':
+    'Du kannst Version {runningVersion} von HilbertRaum auf diesem Computer weiter verwenden. Um das ' +
+    'Update zu installieren, muss zuerst das System dieses Computers aktualisiert werden. Mehr dazu ' +
+    'unter {address}/from/{runningVersion}.',
+  'updates.import.otherSystemFloor.text':
+    'Nach diesem Update braucht HilbertRaum auf diesem Laufwerk mindestens: {systems}. Ein Computer ' +
+    'mit einem älteren System kann die neue Version nicht von diesem Laufwerk starten.',
+  'updates.import.otherSystemFloor.help':
+    'Wenn du dieses Laufwerk auch an einem Computer mit einem älteren System verwendest, ' +
+    'aktualisiere zuerst dessen System. Wenn das nicht geht, installiere dieses Update besser nicht.',
+  'updates.system.win32': 'Windows-Version {version}',
+  'updates.system.darwin': 'macOS {version}',
+  'updates.system.linux': 'Linux mit glibc {version}',
+  'updates.import.issuedInFuture.text':
+    'Diese Update-Datei trägt das Datum {date}. Laut dem Datum dieses Computers liegt das in der ' +
+    'Zukunft.',
+  'updates.import.issuedInFuture.help':
+    'Prüf Datum und Uhrzeit dieses Computers und korrigiere sie in den Einstellungen dieses ' +
+    'Computers, falls sie falsch sind. Das Update wird deswegen nicht abgelehnt.',
+  'updates.import.oldFile.text':
+    'Diese Update-Datei ist vom {date}. Laut dem Datum dieses Computers ist das mehr als ein Jahr ' +
+    'her, deshalb gibt es vielleicht ein neueres Update.',
+  'updates.import.oldFile.help':
+    'Sieh zuerst unter {address} nach, ob es eine neuere Update-Datei gibt. Wenn du genau diese ' +
+    'Datei verwenden willst, wähle „Diese Datei trotzdem verwenden“. Wenn das Datum dieses Computers ' +
+    'falsch ist, korrigiere es in den Einstellungen dieses Computers.',
+  'updates.import.oldFile.confirm': 'Diese Datei trotzdem verwenden',
+  'updates.import.downloadIncomplete.text':
+    'Diese Update-Datei ist unvollständig: Der Download oder das Kopieren wurde vor dem Ende ' +
+    'abgebrochen. Es wurde nichts installiert. Dein Arbeitsbereich ist unverändert.',
+  'updates.import.downloadIncomplete.help':
+    'Lade die Update-Datei noch einmal herunter und warte, bis der Download fertig ist. Wenn du sie ' +
+    'von einem USB-Stick oder aus einem Netzwerkordner kopiert hast, kopiere sie noch einmal. Wähle ' +
+    'dann „Update aus Datei installieren…“.',
+  'updates.import.noHelper.text':
+    'Diese Update-Datei enthält nicht, was für die Installation auf dem System dieses Computers ' +
+    'nötig ist, deshalb wurde nichts installiert. Vielleicht ist es die Datei für ein anderes System.',
+  'updates.import.noHelper.help':
+    'Lade die Update-Datei für alle Systeme unter {address} herunter und wähle diese aus.',
+  'updates.import.pathTooLong.text':
+    'Der HilbertRaum-Ordner liegt auf diesem Laufwerk zu tief in anderen Ordnern, deshalb kann ' +
+    'Windows dieses Update nicht installieren. Es wurde nichts installiert. Dein Arbeitsbereich ist ' +
+    'unverändert.',
+  'updates.import.pathTooLong.help':
+    'Beende HilbertRaum. Verschiebe den ganzen HilbertRaum-Ordner mit allem darin weiter nach oben ' +
+    'auf dem Laufwerk, am besten direkt auf das Laufwerk. Starte HilbertRaum dann von dort und ' +
+    'versuch es noch einmal.',
+  'updates.drive.readOnly.text':
+    'HilbertRaum kann nicht auf dieses Laufwerk schreiben, deshalb lässt sich das Update nicht ' +
+    'installieren. Dein Arbeitsbereich ist unverändert.',
+  'updates.drive.readOnly.help':
+    'Prüf, ob das Laufwerk schreibgeschützt ist (manche USB-Sticks und SD-Karten haben einen kleinen ' +
+    'Schreibschutzschalter) und ob du darauf Ordner anlegen darfst, und versuch es dann noch einmal. ' +
+    'Wenn dieser Computer das Schreiben auf USB-Laufwerke nicht erlaubt, nimm einen anderen Computer ' +
+    'oder wende dich an deine IT-Betreuung.',
+  'updates.import.fileTooBigForDrive.text':
+    'Dieses Laufwerk kann keine so große Datei speichern, wie dieses Update sie enthält. Deshalb ' +
+    'lässt sich das Update hier nicht installieren. Es wurde nichts installiert. Dein Arbeitsbereich ' +
+    'ist unverändert.',
+  'updates.import.fileTooBigForDrive.help':
+    'Das passiert bei Laufwerken im Format FAT32, das keine einzelne Datei ab 4 GB speichern kann. ' +
+    'HilbertRaum müsste auf einem Laufwerk im Format exFAT eingerichtet werden. Formatiere dieses ' +
+    'Laufwerk nicht neu, bevor du alles, was darauf gespeichert ist, an einen anderen Ort kopiert ' +
+    'hast: Beim Formatieren wird das Laufwerk gelöscht.',
+  'updates.import.cantReadFile.text':
+    'Die Update-Datei ließ sich nicht lesen, deshalb wurde nichts installiert. Dein Arbeitsbereich ' +
+    'ist unverändert.',
+  'updates.import.cantReadFile.help':
+    'Wenn die Datei auf einem USB-Stick oder in einem Netzwerkordner liegt, prüf, ob er noch ' +
+    'verbunden ist. Wenn ein anderes Programm die Datei gerade verwenden könnte, schließ dieses ' +
+    'Programm. Es kann helfen, die Update-Datei zuerst in einen Ordner auf diesem Computer zu ' +
+    'kopieren. Wähle dann „Update aus Datei installieren…“.',
+  'updates.import.cantWriteDrive.text':
+    'HilbertRaum konnte im Ordner „updates“ auf diesem Laufwerk nichts ändern. Dein Arbeitsbereich ' +
+    'ist unverändert.',
+  'updates.import.cantWriteDrive.help':
+    'Prüf, ob das Laufwerk noch angeschlossen und nicht schreibgeschützt ist, und versuch es dann ' +
+    'noch einmal. Wenn das immer wieder passiert, blockiert vielleicht ein Sicherheitsprogramm auf ' +
+    'diesem Computer (zum Beispiel ein Virenscanner) Änderungen auf dem Laufwerk: Versuch es an ' +
+    'einem anderen Computer oder wende dich an deine IT-Betreuung.',
+  'updates.import.inProgress.text':
+    'Auf diesem Laufwerk wurde ein Update begonnen, das noch nicht abgeschlossen ist. Es muss zuerst ' +
+    'abgeschlossen werden.',
+  'updates.import.inProgress.help':
+    'Wähle „Update fortsetzen“. Du kannst auch HilbertRaum beenden und auf dem Laufwerk auf „Start ' +
+    'HilbertRaum“ doppelklicken: Auch das setzt das Update fort.',
+  'updates.policy.managed.text':
+    'Updates für dieses Laufwerk werden von deiner Organisation verwaltet.',
+  'updates.policy.managed.help': 'Wende dich für Updates auf diesem Laufwerk an deine IT-Betreuung.',
+  'updates.policy.invalid.text':
+    'Die Richtlinie dieses Laufwerks enthält einen ungültigen Wert für Updates, deshalb lassen sich ' +
+    'hier keine Updates installieren.',
+  'updates.policy.invalid.help':
+    'Wende dich an deine IT-Betreuung, damit sie die Richtlinie korrigiert. Wenn du dieses Laufwerk ' +
+    'selbst verwaltest, korrigiere den Eintrag updates in der Datei config/policy.json auf dem ' +
+    'Laufwerk.',
+  'updates.drive.full.text':
+    'Auf diesem Laufwerk ist nicht genug Speicherplatz für das Update frei. Dein Arbeitsbereich ist ' +
+    'unverändert.',
+  'updates.drive.full.sizes':
+    'Das Update braucht mindestens {required} freien Speicherplatz. Auf diesem Laufwerk sind {free} ' +
+    'frei.',
+  'updates.drive.full.help':
+    'Gib auf diesem Laufwerk Speicherplatz frei und versuch es dann noch einmal. Lösche dabei nicht ' +
+    'den Ordner „workspace“: Er enthält deine Dokumente und Chats.',
+  'updates.import.notADrive.text':
+    'Diese Kopie von HilbertRaum läuft nicht von einem Laufwerk, das für HilbertRaum eingerichtet ' +
+    'wurde. Deshalb kann sie keine Update-Dateien installieren.',
+  'updates.import.notADrive.help':
+    'Wenn du ein solches Laufwerk hast, beende diese Kopie und doppelklicke auf dem Laufwerk auf ' +
+    '„Start HilbertRaum“. Installiere das Update dann dort. Sonst lade die neue Version unter ' +
+    '{address}/from/{runningVersion} herunter und verwende sie anstelle dieser Kopie.',
+  'updates.restart.damagedOnDrive.text':
+    'Das auf diesem Laufwerk vorbereitete Update ist beschädigt oder unvollständig und lässt sich ' +
+    'deshalb nicht installieren. Dein Arbeitsbereich ist unverändert.',
+  'updates.restart.damagedOnDrive.help':
+    'Wenn du die Update-Datei nicht mehr hast, kannst du sie unter {address} herunterladen. Wenn das ' +
+    'immer wieder passiert, verändert vielleicht ein Sicherheitsprogramm auf diesem Computer (zum ' +
+    'Beispiel ein Virenscanner) Dateien auf dem Laufwerk: Versuch es an einem anderen Computer oder ' +
+    'wende dich an deine IT-Betreuung. Um das Update zu installieren, brauchst du noch einmal die ' +
+    'Update-Datei: Wähle unter Einstellungen → Updates „Update aus Datei installieren…“.',
+  'updates.reminder.age.text.one':
+    'Laut dem Datum dieses Computers ist diese Version von HilbertRaum {count} Monat alt. Neuere ' +
+    'Versionen, falls es welche gibt, findest du unter {address}/from/{runningVersion}.',
+  'updates.reminder.age.text.other':
+    'Laut dem Datum dieses Computers ist diese Version von HilbertRaum {count} Monate alt. Neuere ' +
+    'Versionen, falls es welche gibt, findest du unter {address}/from/{runningVersion}.',
+  'updates.reminder.age.help':
+    'Öffne diese Adresse in einem Browser, auf einem beliebigen Gerät, und sieh nach, ob es eine ' +
+    'neuere Version als deine ({runningVersion}) gibt. Wenn ja, folge den Schritten auf dieser ' +
+    'Seite. Wenn das Datum dieses Computers falsch ist, korrigiere es in den Einstellungen dieses ' +
+    'Computers.',
+  'updates.reminder.supportEnded.text':
+    'Laut dem Datum dieses Computers ist der beim Kauf genannte Supportzeitraum abgelaufen: Er lief ' +
+    'bis Ende {supportEnd}. HilbertRaum funktioniert weiter wie bisher. Neuere Versionen, falls es ' +
+    'welche gibt, findest du unter {address}/from/{runningVersion}.',
+  'updates.reminder.supportEnded.help':
+    'Öffne diese Adresse in einem Browser, auf einem beliebigen Gerät, und sieh nach, ob es eine ' +
+    'neuere Version als deine ({runningVersion}) gibt. Wenn das Datum dieses Computers falsch ist, ' +
+    'korrigiere es in den Einstellungen dieses Computers. Wenn es eine neuere Version gibt, lade ' +
+    'ihre Update-Datei herunter und wähle dann unter Einstellungen → Updates „Update aus Datei ' +
+    'installieren…“.',
+  'updates.reminder.supportEndedLongAgo.text.one':
+    'Laut dem Datum dieses Computers ({today}) ist diese Version von HilbertRaum {count} Jahr alt, ' +
+    'und der beim Kauf genannte Supportzeitraum ist abgelaufen: Er lief bis Ende {supportEnd}. Wenn ' +
+    'das Datum falsch ist, korrigiere es in den Einstellungen dieses Computers. HilbertRaum ' +
+    'funktioniert weiter wie bisher. Neuere Versionen, falls es welche gibt, findest du unter ' +
+    '{address}/from/{runningVersion}.',
+  'updates.reminder.supportEndedLongAgo.text.other':
+    'Laut dem Datum dieses Computers ({today}) ist diese Version von HilbertRaum {count} Jahre alt, ' +
+    'und der beim Kauf genannte Supportzeitraum ist abgelaufen: Er lief bis Ende {supportEnd}. Wenn ' +
+    'das Datum falsch ist, korrigiere es in den Einstellungen dieses Computers. HilbertRaum ' +
+    'funktioniert weiter wie bisher. Neuere Versionen, falls es welche gibt, findest du unter ' +
+    '{address}/from/{runningVersion}.',
+  'updates.reminder.supportEndedLongAgo.help':
+    'Öffne diese Adresse in einem Browser, auf einem beliebigen Gerät, und sieh nach, ob es eine ' +
+    'neuere Version als deine ({runningVersion}) gibt. Wenn ja, lade ihre Update-Datei herunter. ' +
+    'Wähle dann unter Einstellungen → Updates „Update aus Datei installieren…“.',
+  'updates.policy.unreadable.text':
+    'Die Richtliniendatei dieses Laufwerks (config/policy.json) fehlt oder lässt sich nicht lesen. ' +
+    'Updates lassen sich weiterhin installieren.',
+  'updates.policy.unreadable.help':
+    'Wenn deine Organisation dieses Laufwerk verwaltet, sag deiner IT-Betreuung Bescheid: Eine ' +
+    'Regel, die Updates einschränkt, gilt dann vielleicht nicht mehr. Wenn niemand dieses Laufwerk ' +
+    'für dich verwaltet, kannst du es so weiterverwenden.',
+  'updates.notice.reference': 'Referenz: {code}',
+  'updates.notice.moreHelp':
+    'Weitere Hilfe: {address}. Falls diese Seite nicht erreichbar ist: {releasesAddress}.',
 
   // ---- Main-process strings (Phase 41, §3.3 two-rule boundary) ----
   // Persist-canonical set (D-L4): the DB keeps the ENGLISH value; these German values

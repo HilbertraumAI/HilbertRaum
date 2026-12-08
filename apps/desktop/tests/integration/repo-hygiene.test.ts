@@ -8,7 +8,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 import * as ts from 'typescript'
 import { transformWithEsbuild } from 'vite'
 import { en, UI_LANGUAGE_CODES } from '../../src/shared/i18n'
-import { UPDATE_ADDRESS } from '../../src/shared/update-address'
+import { REGISTRATION_ADDRESS, RELEASES_ADDRESS, SUPPORT_CONTACT, UPDATE_ADDRESS } from '../../src/shared/update-address'
 import { guardChildStdio } from '../../src/main/services/runtime/sidecar'
 import { supportedExtensions } from '../../src/main/services/ingestion/parsers'
 import { ENCRYPTED_DOC_SUFFIX } from '../../src/main/services/workspace-vault'
@@ -877,12 +877,18 @@ const placeholderAddressShips = (address: string, version: string): boolean =>
   new URL(address).hostname.endsWith('.invalid') && version !== VERSION_BEFORE_RELEASE_1
 
 describe('repo hygiene — the update address is one constant, and its placeholder never ships (app-update T2.6)', () => {
-  it('src/ writes the update address once, in shared/update-address.ts', () => {
+  // T6.4b (record §3.3): the releases page and O4's two values are constants of the same module, each written once.
+  it.each([
+    ['UPDATE_ADDRESS', UPDATE_ADDRESS],
+    ['RELEASES_ADDRESS', RELEASES_ADDRESS],
+    ['REGISTRATION_ADDRESS', REGISTRATION_ADDRESS],
+    ['SUPPORT_CONTACT', SUPPORT_CONTACT]
+  ])('src/ writes %s once, in shared/update-address.ts', (name, value) => {
     const writes = filesUnder(join(DESKTOP_ROOT, 'src'), /\.(ts|tsx)$/).flatMap((file) => {
-      const count = readFileSync(file, 'utf8').split(UPDATE_ADDRESS).length - 1
+      const count = readFileSync(file, 'utf8').split(value).length - 1
       return count === 0 ? [] : [`${relative(DESKTOP_ROOT, file).split('\\').join('/')}: ${count}`]
     })
-    expect(writes, 'import UPDATE_ADDRESS from shared/update-address.ts instead of writing the address').toEqual([
+    expect(writes, `import ${name} from shared/update-address.ts instead of writing it`).toEqual([
       'src/shared/update-address.ts: 1'
     ])
   })
@@ -892,6 +898,19 @@ describe('repo hygiene — the update address is one constant, and its placehold
     expect(
       placeholderAddressShips(UPDATE_ADDRESS, version),
       `UPDATE_ADDRESS (${UPDATE_ADDRESS}) is still the placeholder at version ${version}: type the real address (P11c, O15)`
+    ).toBe(false)
+  })
+
+  // O4's two values (record §3.3 "O4's two values"): each compared with its own placeholder text, byte for byte, never by
+  // a URL test, since the owner may type the support contact as an email address or plain text.
+  it.each([
+    ['REGISTRATION_ADDRESS', REGISTRATION_ADDRESS, 'https://registration-address.invalid'],
+    ['SUPPORT_CONTACT', SUPPORT_CONTACT, 'https://support-contact.invalid']
+  ])('%s’s placeholder does not outlive version 0.1.66', (name, value, placeholder) => {
+    const version = JSON.parse(readFileSync(join(DESKTOP_ROOT, 'package.json'), 'utf8')).version as string
+    expect(
+      value === placeholder && version !== VERSION_BEFORE_RELEASE_1,
+      `${name} (${value}) is still the placeholder at version ${version}: type the owner's value (P11c, O4)`
     ).toBe(false)
   })
 })
@@ -2085,7 +2104,11 @@ describe('repo hygiene — the renderer keeps only listed UI preferences in loca
       'language this build has: those screens follow the OS language until the next unlock writes it again',
     'hilbertraum.chat.listCollapsed': "'1' when the conversation list is collapsed. Lost: the list opens expanded",
     'hilbertraum.docs.railCollapsed': "'1' when the Documents section rail is collapsed. Lost: the rail opens expanded",
-    'hilbertraum.docs.locationsMoreOpen': "'1' when the rail's \"More\" list is open. Lost: it starts closed"
+    'hilbertraum.docs.locationsMoreOpen': "'1' when the rail's \"More\" list is open. Lost: it starts closed",
+    // App-update T6.4b (docs/app-updates.md §8.4 "The dismissal's key and form", §8.7).
+    'hilbertraum.updates.dismissedReminders':
+      'the local date "Hide for 6 months" was last chosen on each update reminder (JSON, one entry per code; a write ' +
+      'keeps every entry it did not set). Lost, foreign or not readable: a reminder only shows again'
   }
 
   // The profile's other stores carry the same hazard as localStorage and hold nothing today, so each is refused by

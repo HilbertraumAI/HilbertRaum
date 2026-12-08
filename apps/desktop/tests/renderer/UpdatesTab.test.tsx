@@ -1,0 +1,566 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, render, screen, within } from '@testing-library/react'
+import userEvent, { type UserEvent } from '@testing-library/user-event'
+import type { PreloadApi } from '../../src/preload'
+import { SettingsScreen } from '../../src/renderer/screens/SettingsScreen'
+import type { ImportFileAnswer, ImportRefusal, ImportUpdateFacts, UpdatesStatus } from '../../src/shared/updates/import-types'
+import { deferred } from '../helpers/deferred'
+import { stubApi } from '../helpers/renderer'
+import { preparedDrive, updatesStatus } from '../helpers/status'
+
+// Settings → Updates (app-update T6.4b; copy deck §3.1, §3.3–§3.5; docs/app-updates.md §3.5, §3.7, §5.7, §8.4): the
+// version card, the import with the line that stands in its button's place, a run's states and answers, the prepared
+// update's card, and one notice at a time. The answers and the status are the PR-6a channels' shapes, stubbed; the
+// reminders are proven here with an injected status, since a dev build has no build date (build-date.json is null).
+
+/** Noon UTC on 8 December 2026: the same local date wherever CI runs (UTC-11 to UTC+11). */
+const NOW = '2026-12-08T12:00:00Z'
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(NOW))
+})
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  window.localStorage.clear()
+})
+
+/** A prepared drive on which an update can be imported: the import button is offered. */
+const CALM = updatesStatus({ drive: preparedDrive() })
+
+const IMPORT = 'Install update from a file…'
+const HINT = 'This version doesn’t look for updates on the internet. You install them from a file.'
+const FAILED = 'Installing an update from a file isn’t possible right now. Start HilbertRaum again, then try once more.'
+const SWEEPING =
+  'HilbertRaum is checking the update files on this drive. Until that is finished, an update can’t be installed or removed.'
+const DAMAGED_TEXT =
+  'The update that was prepared on this drive is damaged or incomplete, so it can’t be installed. Your workspace is unchanged.'
+const POLICY_UNREADABLE_TEXT =
+  'This drive’s policy file (config/policy.json) is missing or can’t be read. Updates can still be installed.'
+const AGE_TEXT =
+  'According to this computer’s date, this version of HilbertRaum is 10 months old. Newer versions, if there are any, ' +
+  'are listed at https://update-address.invalid/from/0.0.0-test.'
+
+const FACTS: ImportUpdateFacts = { version: '0.2.0', issued: null, summary: null }
+
+/** The tab over stubbed update channels; `status` may change between reads (a function is asked at every read). */
+function renderTab(status: UpdatesStatus | (() => UpdatesStatus), over: Partial<PreloadApi> = {}): UserEvent {
+  const user = userEvent.setup()
+  stubApi({
+    updatesStatus: vi.fn(async () => (typeof status === 'function' ? status() : status)),
+    ...over
+  })
+  render(<SettingsScreen tab="updates" />)
+  return user
+}
+
+/** A channel that rejects as Electron does when its handler is missing (record §3.5 "The service and its start"). */
+const noHandler = (channel: string): (() => Promise<never>) =>
+  vi.fn(async () => {
+    throw new Error(`No handler registered for 'updates:${channel}'`)
+  })
+
+/** The `<details>` part of a notice that a heading opens. */
+const partOf = (heading: HTMLElement): HTMLElement => heading.closest('details') as HTMLElement
+
+describe('Settings → Updates — the version card and how updates arrive', () => {
+  it.each([
+    ['a root that is no prepared drive', { kind: 'none' } as const, false],
+    ['a prepared drive with no support month', preparedDrive(), false],
+    ['a drive the Kit builder stamped', preparedDrive({ supportEnd: { state: 'month', month: '2031-12' } }), true]
+  ])('%s: the version, its date, and the support end and announcement on a Kit only', async (_title, drive, kit) => {
+    renderTab(updatesStatus({ runningVersion: '0.1.66', buildDate: '2027-03-12T10:00:00Z', drive }))
+    const card = (await screen.findByRole('heading', { name: 'This version' })).closest('section') as HTMLElement
+    expect(within(card).getByText('Version')).toBeVisible()
+    expect(within(card).getByText('0.1.66')).toBeVisible()
+    expect(within(card).getByText('Date of this version')).toBeVisible()
+    expect(within(card).getByText('March 12, 2027')).toBeVisible()
+    const supportEnd = within(card).queryByText('Security updates until at least the end of December 2031.')
+    if (kit) expect(supportEnd).toBeVisible()
+    else expect(supportEnd).not.toBeInTheDocument()
+
+    const arrive = screen.getByRole('heading', { name: 'How you get updates' }).closest('section') as HTMLElement
+    expect(
+      within(arrive).getByText(
+        'New versions are listed at https://update-address.invalid. If that page can’t be reached, use ' +
+          'https://github.com/HilbertraumAI/HilbertRaum/releases.'
+      )
+    ).toBeVisible()
+    const announce = within(arrive).queryByText(
+      'We announce important updates by email. If you didn’t buy this drive directly from us, register at ' +
+        'https://registration-address.invalid to be told about security updates. Only an email address is needed.'
+    )
+    if (kit) expect(announce).toBeVisible()
+    else expect(announce).not.toBeInTheDocument()
+  })
+
+  it('a build with no date shows no date row, and no reminder', async () => {
+    renderTab(updatesStatus({ buildDate: null, drive: preparedDrive() }))
+    const card = (await screen.findByRole('heading', { name: 'This version' })).closest('section') as HTMLElement
+    expect(within(card).queryByText('Date of this version')).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Reference: UPD-AGE-REMINDER$/)).not.toBeInTheDocument()
+  })
+})
+
+describe('Settings → Updates — the line in the import button’s place (record §3.7)', () => {
+  const MANAGED = { install: 'managed', maxVersion: null, file: 'read' } as const
+  const INVALID = { install: 'invalid', maxVersion: null, file: 'read' } as const
+
+  // Each row holds every later cause too, so the line shown is the first in the import's own order.
+  it.each<[string, UpdatesStatus, string, string, string]>([
+    [
+      'UPD-NOT-AVAILABLE (a build without keys, as this tree is)',
+      updatesStatus({ available: false }),
+      'UPD-NOT-AVAILABLE',
+      'This copy of HilbertRaum can’t install update files.',
+      'To get a newer version, download it from where you got this copy, and use the new download in place of this one.'
+    ],
+    [
+      'UPD-NOT-AVAILABLE before every drive cause',
+      updatesStatus({
+        available: false,
+        drive: preparedDrive({ policy: MANAGED, updatesFolder: 'not-real', inProgress: true, sweeping: true })
+      }),
+      'UPD-NOT-AVAILABLE',
+      'This copy of HilbertRaum can’t install update files.',
+      'To get a newer version, download it from where you got this copy, and use the new download in place of this one.'
+    ],
+    [
+      'UPD-NOT-A-DRIVE',
+      updatesStatus({ drive: { kind: 'none' } }),
+      'UPD-NOT-A-DRIVE',
+      'This copy of HilbertRaum isn’t running from a drive that was set up for HilbertRaum, so it can’t install update files.',
+      'If you have such a drive, quit this copy and double-click Start HilbertRaum on the drive, then install the update ' +
+        'there. Otherwise, download the new version from https://update-address.invalid/from/0.0.0-test and use it in ' +
+        'place of this copy.'
+    ],
+    [
+      'UPD-POLICY-MANAGED',
+      updatesStatus({ drive: preparedDrive({ policy: MANAGED, updatesFolder: 'not-real', inProgress: true, sweeping: true }) }),
+      'UPD-POLICY-MANAGED',
+      'Updates for this drive are managed by your organization.',
+      'For updates on this drive, ask your IT administrator.'
+    ],
+    [
+      'UPD-POLICY-INVALID',
+      updatesStatus({ drive: preparedDrive({ policy: INVALID, updatesFolder: 'not-real', inProgress: true, sweeping: true }) }),
+      'UPD-POLICY-INVALID',
+      'This drive’s policy has an invalid value for updates, so updates can’t be installed here.',
+      'Ask your IT administrator to correct the policy. If you manage this drive yourself, correct the updates entry in ' +
+        'the file config/policy.json on the drive.'
+    ],
+    [
+      'UPD-CANT-WRITE-DRIVE while updates/ is no real folder, with that cause in place of its help',
+      updatesStatus({ drive: preparedDrive({ updatesFolder: 'not-real', inProgress: true, sweeping: true }) }),
+      'UPD-CANT-WRITE-DRIVE',
+      'HilbertRaum couldn’t make changes in the updates folder on this drive. Your workspace is unchanged.',
+      'The updates folder on this drive is not a normal folder (it is a link or a file), so updates can’t be installed ' +
+        'here. To change that, rename it in your file manager.'
+    ],
+    [
+      'UPD-IN-PROGRESS',
+      updatesStatus({ drive: preparedDrive({ inProgress: true, sweeping: true }) }),
+      'UPD-IN-PROGRESS',
+      'An update of this drive was started and isn’t finished yet. It has to be finished first.',
+      'Choose Continue the update. You can also quit HilbertRaum and double-click Start HilbertRaum on the drive: that ' +
+        'continues the update too.'
+    ]
+  ])('%s stands there alone, its help open, with no ✕ and no import button', async (_title, status, code, text, help) => {
+    renderTab(status)
+    expect(await screen.findByText(text)).toBeVisible()
+    expect(screen.getByText(help)).toBeVisible()
+    expect(partOf(screen.getByText('What you can do'))).toHaveAttribute('open')
+    expect(screen.getAllByText(/^Reference: /).map((line) => line.textContent)).toEqual([`Reference: ${code}`])
+    expect(screen.queryByText(SWEEPING)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Dismiss' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: IMPORT })).not.toBeInTheDocument()
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument()
+  })
+
+  it('code 23’s own help does not show while updates/ is no real folder', async () => {
+    renderTab(updatesStatus({ drive: preparedDrive({ updatesFolder: 'not-real' }) }))
+    await screen.findByText('HilbertRaum couldn’t make changes in the updates folder on this drive. Your workspace is unchanged.')
+    expect(screen.queryByText(/^Check that the drive is still connected/)).not.toBeInTheDocument()
+  })
+
+  it('while the drive check runs, its text stands there, with no code', async () => {
+    renderTab(updatesStatus({ drive: preparedDrive({ sweeping: true }) }))
+    expect(await screen.findByText(SWEEPING)).toBeVisible()
+    expect(screen.queryByText(/^Reference: /)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: IMPORT })).not.toBeInTheDocument()
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument()
+  })
+
+  it('where an update can be installed, the hint stands with the button, and the drive’s version limit under it', async () => {
+    renderTab(updatesStatus({ drive: preparedDrive({ policy: { install: 'allowed', maxVersion: '0.3.0', file: 'read' } }) }))
+    expect(await screen.findByRole('button', { name: IMPORT })).toBeEnabled()
+    expect(screen.getByText(HINT)).toBeVisible()
+    expect(screen.getByText('Your organization allows updates on this drive up to version 0.3.0.')).toBeVisible()
+  })
+})
+
+describe('Settings → Updates — a run and its answers (record §3.5)', () => {
+  it('a run shows each state with its progress and Cancel, then its answer', async () => {
+    let current = CALM
+    const answer = deferred<ImportFileAnswer>()
+    const importFile = vi.fn(() => answer.promise)
+    const user = renderTab(() => current, { updatesImportFile: importFile })
+
+    await user.click(await screen.findByRole('button', { name: IMPORT }))
+    expect(importFile).toHaveBeenCalledWith()
+    expect(await screen.findByText('Checking whether an update can be installed here…')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: IMPORT })).not.toBeInTheDocument()
+
+    current = { ...CALM, import: { state: 'choosing' } }
+    expect(await screen.findByText('Choose the update file in the window that opened.')).toBeVisible()
+
+    current = { ...CALM, import: { state: 'copying', done: 25, total: 100, update: FACTS, notices: [] } }
+    expect(await screen.findByText('Copying the update to this drive and checking it… 25%')).toBeVisible()
+    expect(screen.getByRole('progressbar')).toHaveAttribute('value', '25')
+    expect(screen.getByText('You can keep working while this runs.')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeVisible()
+
+    current = { ...CALM, import: { state: 'committing', update: FACTS, notices: [] } }
+    expect(await screen.findByText('Finishing…')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
+
+    current = updatesStatus({ drive: preparedDrive({ staged: { version: '0.2.0' } }) })
+    answer.resolve({ kind: 'staged', update: FACTS, notices: [] })
+    expect(await screen.findByRole('heading', { name: 'Prepared update' })).toBeVisible()
+    expect(screen.getByRole('button', { name: IMPORT })).toBeEnabled()
+    expect(screen.queryByText('Finishing…')).not.toBeInTheDocument()
+  })
+
+  it('a run started before this screen opened (a lock, the unlock screen) shows as it runs, with its Cancel (A14)', async () => {
+    const cancel = vi.fn(async () => ({ kind: 'stopping' as const }))
+    const user = renderTab(
+      updatesStatus({ drive: preparedDrive(), import: { state: 'copying', done: 3, total: 4, update: FACTS, notices: [] } }),
+      { updatesCancel: cancel }
+    )
+    expect(await screen.findByText('Copying the update to this drive and checking it… 75%')).toBeVisible()
+    expect(screen.queryByRole('button', { name: IMPORT })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(await screen.findByText('Stopping…')).toBeVisible()
+  })
+
+  const OLD_FILE: ImportFileAnswer = {
+    kind: 'confirm',
+    token: 'token-1',
+    update: { version: '0.2.0', issued: '2025-01-02T00:00:00Z', summary: null },
+    notice: { code: 'UPD-OLD-FILE', params: { issued: '2025-01-02T00:00:00Z' } },
+    notices: []
+  }
+  const OLD_FILE_TEXT =
+    'This update file is from January 2, 2025. According to this computer’s date, that is more than a year ago, so a ' +
+    'newer update may exist.'
+
+  it('the old-file question: “Use this file anyway” hands its token back', async () => {
+    const importFile = vi
+      .fn<PreloadApi['updatesImportFile']>()
+      .mockResolvedValueOnce(OLD_FILE)
+      .mockResolvedValueOnce({ kind: 'closed' })
+    const user = renderTab(CALM, { updatesImportFile: importFile })
+    await user.click(await screen.findByRole('button', { name: IMPORT }))
+
+    expect(await screen.findByText(OLD_FILE_TEXT)).toBeVisible()
+    expect(screen.getByText('Version 0.2.0 of HilbertRaum')).toBeVisible()
+    expect(partOf(screen.getByText('What you can do'))).not.toHaveAttribute('open')
+    expect(screen.getByText('Reference: UPD-OLD-FILE')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: IMPORT })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Use this file anyway' }))
+    expect(importFile).toHaveBeenCalledTimes(2)
+    expect(importFile).toHaveBeenLastCalledWith({ confirmToken: 'token-1' })
+    expect(await screen.findByRole('button', { name: IMPORT })).toBeEnabled()
+    expect(screen.queryByText(OLD_FILE_TEXT)).not.toBeInTheDocument()
+  })
+
+  it('the old-file question’s Cancel spends its token through updates:cancel and closes the question', async () => {
+    const importFile = vi.fn(async () => OLD_FILE)
+    const cancel = vi.fn(async () => ({ kind: 'idle' as const }))
+    const user = renderTab(CALM, { updatesImportFile: importFile, updatesCancel: cancel })
+    await user.click(await screen.findByRole('button', { name: IMPORT }))
+    await screen.findByText(OLD_FILE_TEXT)
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(await screen.findByRole('button', { name: IMPORT })).toBeEnabled()
+    expect(screen.queryByText(OLD_FILE_TEXT)).not.toBeInTheDocument()
+    expect(importFile).toHaveBeenCalledTimes(1)
+  })
+
+  it('after Cancel answered “stopping”, the run’s old-file question is dropped: its token is spent', async () => {
+    let current = CALM
+    const answer = deferred<ImportFileAnswer>()
+    const importFile = vi.fn(() => answer.promise)
+    const cancel = vi.fn(async () => ({ kind: 'stopping' as const }))
+    const user = renderTab(() => current, { updatesImportFile: importFile, updatesCancel: cancel })
+
+    await user.click(await screen.findByRole('button', { name: IMPORT }))
+    current = { ...CALM, import: { state: 'checking' } }
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }))
+    expect(await screen.findByText('Stopping…')).toBeVisible()
+
+    current = CALM
+    answer.resolve(OLD_FILE)
+    expect(await screen.findByText('Cancelled. Nothing was installed.')).toBeVisible()
+    expect(screen.queryByText(OLD_FILE_TEXT)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Use this file anyway' })).not.toBeInTheDocument()
+    expect(importFile).toHaveBeenCalledTimes(1)
+  })
+
+  it.each<[string, ImportFileAnswer, string | null]>([
+    ['cancelled', { kind: 'cancelled' }, 'Cancelled. Nothing was installed.'],
+    ['busy', { kind: 'busy' }, 'HilbertRaum is still busy with the update files on this drive. Try again in a moment.'],
+    [
+      'expired',
+      { kind: 'expired' },
+      'This confirmation is no longer valid, so nothing was installed. To start again, choose Install update from a file…'
+    ],
+    ['closed (the file window closed without a file)', { kind: 'closed' }, null]
+  ])('the answer %s shows its line, if any, beside the button', async (_title, answer, line) => {
+    const user = renderTab(CALM, { updatesImportFile: vi.fn(async () => answer) })
+    await user.click(await screen.findByRole('button', { name: IMPORT }))
+    expect(await screen.findByRole('button', { name: IMPORT })).toBeEnabled()
+    if (line !== null) expect(await screen.findByText(line)).toBeVisible()
+    for (const other of ['Cancelled.', 'HilbertRaum is still busy', 'This confirmation is no longer valid']) {
+      if (line === null || !line.startsWith(other)) expect(screen.queryByText(new RegExp(`^${other}`))).not.toBeInTheDocument()
+    }
+  })
+
+  it('“busy” with a run in the status shows nothing: that run is the explanation, while it runs and after it ends', async () => {
+    let current = CALM
+    const user = renderTab(() => current, {
+      updatesImportFile: vi.fn(async () => {
+        current = { ...CALM, import: { state: 'copying', done: 1, total: 2, update: FACTS, notices: [] } }
+        return { kind: 'busy' as const }
+      })
+    })
+    await user.click(await screen.findByRole('button', { name: IMPORT }))
+    expect(await screen.findByText('Copying the update to this drive and checking it… 50%')).toBeVisible()
+    expect(screen.queryByText(/still busy/)).not.toBeInTheDocument()
+
+    current = CALM
+    expect(await screen.findByRole('button', { name: IMPORT })).toBeEnabled()
+    expect(screen.queryByText(/still busy/)).not.toBeInTheDocument()
+  })
+
+  it.each<[string, ImportRefusal, string, string | null, string]>([
+    [
+      'UPD-NOT-GENUINE',
+      { code: 'UPD-NOT-GENUINE', params: {} },
+      'This file’s signature is not valid, so HilbertRaum can’t confirm that it is a genuine HilbertRaum update. Nothing ' +
+        'was installed. Your workspace is unchanged.',
+      null,
+      'Delete this file, and download the update file from https://update-address.invalid.'
+    ],
+    [
+      'UPD-DRIVE-FULL with both sizes known',
+      { code: 'UPD-DRIVE-FULL', params: { requiredBytes: 2_400_000_000, freeBytes: 1_100_000_000 } },
+      'There isn’t enough free space on this drive for the update. Your workspace is unchanged.',
+      'The update needs at least 2.4 GB of free space. This drive has 1.1 GB free.',
+      'Free up some space on this drive, then try again. Don’t delete the workspace folder: it holds your documents and chats.'
+    ],
+    [
+      'UPD-OS-TOO-OLD',
+      { code: 'UPD-OS-TOO-OLD', params: { runningVersion: '0.1.66', system: 'win32', floor: '10.0.22000', hostVersion: '10.0.19045' } },
+      'This update needs Windows version 10.0.22000 or newer. This computer has Windows version 10.0.19045, so the update ' +
+        'can’t be installed on this computer.',
+      null,
+      'You can keep using version 0.1.66 of HilbertRaum on this computer. To install the update, this computer’s system ' +
+        'has to be updated first. More at https://update-address.invalid/from/0.1.66.'
+    ],
+    [
+      'UPD-SAME-OR-OLDER',
+      { code: 'UPD-SAME-OR-OLDER', params: { version: '0.1.60', runningVersion: '0.1.66', driveVersion: null } },
+      'This update file contains version 0.1.60 of HilbertRaum. That is not newer than what this drive already has, so ' +
+        'there is nothing to install. You are using version 0.1.66.',
+      null,
+      'If you’re looking for a version newer than 0.1.66, see https://update-address.invalid.'
+    ]
+  ])('a refusal (%s) shows its text with its help open, and closes with its ✕', async (_title, refusal, text, sizes, help) => {
+    const user = renderTab(CALM, { updatesImportFile: vi.fn(async () => ({ kind: 'refused' as const, refusal })) })
+    await user.click(await screen.findByRole('button', { name: IMPORT }))
+    expect(await screen.findByText(text)).toBeVisible()
+    if (sizes !== null) expect(screen.getByText(sizes)).toBeVisible()
+    else expect(screen.queryByText(/^The update needs at least/)).not.toBeInTheDocument()
+    expect(screen.getByText(help)).toBeVisible()
+    expect(screen.getByText(`Reference: ${refusal.code}`)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: IMPORT })).toBeEnabled()
+
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(screen.queryByText(text)).not.toBeInTheDocument()
+  })
+
+  it('UPD-DRIVE-FULL after a full drive (no sizes known) shows no sizes line', async () => {
+    const user = renderTab(CALM, {
+      updatesImportFile: vi.fn(async () => ({
+        kind: 'refused' as const,
+        refusal: { code: 'UPD-DRIVE-FULL' as const, params: { requiredBytes: null, freeBytes: null } }
+      }))
+    })
+    await user.click(await screen.findByRole('button', { name: IMPORT }))
+    await screen.findByText('There isn’t enough free space on this drive for the update. Your workspace is unchanged.')
+    expect(screen.queryByText(/^The update needs at least/)).not.toBeInTheDocument()
+  })
+})
+
+describe('Settings → Updates — every rejection of an update channel is the generic failure, never its message', () => {
+  // The status row has no step: its read fails on mount, and the findBy below must already be waiting when it does.
+  it.each<[string, UpdatesStatus, Partial<PreloadApi>, ((user: UserEvent) => Promise<void>) | null]>([
+    ['updates:status', CALM, { updatesStatus: noHandler('status') }, null],
+    [
+      'updates:importFile',
+      CALM,
+      { updatesImportFile: noHandler('importFile') },
+      async (user) => user.click(await screen.findByRole('button', { name: IMPORT }))
+    ],
+    [
+      'updates:cancel',
+      updatesStatus({ drive: preparedDrive(), import: { state: 'copying', done: 1, total: 4, update: FACTS, notices: [] } }),
+      { updatesCancel: noHandler('cancel') },
+      async (user) => user.click(await screen.findByRole('button', { name: 'Cancel' }))
+    ],
+    [
+      'updates:discardStaged',
+      updatesStatus({ drive: preparedDrive({ staged: { version: '0.4.0' } }) }),
+      { updatesDiscardStaged: noHandler('discardStaged') },
+      async (user) => user.click(await screen.findByRole('button', { name: 'Don’t install this update' }))
+    ]
+  ])('%s', async (_channel, status, over, step) => {
+    const user = renderTab(status, over)
+    if (step) await step(user)
+    expect(await screen.findByText(FAILED)).toBeVisible()
+    expect(document.body.textContent).not.toContain('No handler registered')
+  })
+})
+
+describe('Settings → Updates — the prepared update (rulings Q4: what this window knows of it)', () => {
+  it('known from the status alone (an earlier session), the card shows the version only, and never promises an install', async () => {
+    renderTab(updatesStatus({ drive: preparedDrive({ staged: { version: '0.9.0' } }) }))
+    const card = (await screen.findByRole('heading', { name: 'Prepared update' })).closest('section') as HTMLElement
+    expect(within(card).getByText('Version 0.9.0 of HilbertRaum')).toBeVisible()
+    expect(within(card).queryByText(/^Date of this update/)).not.toBeInTheDocument()
+    expect(within(card).queryByText('About this update')).not.toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: 'Don’t install this update' })).toBeEnabled()
+    expect(within(card).getByText('This removes the prepared update from this drive. Your update file isn’t changed.')).toBeVisible()
+    expect(card.textContent).not.toMatch(/will (be )?install|verified/i)
+  })
+
+  it('imported in this window, the card shows every fact of the answer; “Don’t install this update” removes it', async () => {
+    let current = CALM
+    const staged = updatesStatus({ drive: preparedDrive({ staged: { version: '0.3.0' } }) })
+    const discard = vi.fn(async () => {
+      current = CALM
+      return { kind: 'discarded' as const, version: '0.3.0' }
+    })
+    const user = renderTab(() => current, {
+      updatesImportFile: vi.fn(async () => {
+        current = staged
+        return {
+          kind: 'staged' as const,
+          update: { version: '0.3.0', issued: '2027-05-03T00:00:00Z', summary: 'Faster answers from long documents.' },
+          notices: [
+            { code: 'UPD-ISSUED-IN-FUTURE' as const, params: { issued: '2027-05-03T00:00:00Z' } },
+            {
+              code: 'UPD-OTHER-SYSTEM-FLOOR' as const,
+              params: { floors: [{ system: 'win32' as const, floor: '10.0.19045' }, { system: 'darwin' as const, floor: '13.0' }] }
+            }
+          ]
+        }
+      }),
+      updatesDiscardStaged: discard
+    })
+    await user.click(await screen.findByRole('button', { name: IMPORT }))
+
+    const card = (await screen.findByRole('heading', { name: 'Prepared update' })).closest('section') as HTMLElement
+    expect(within(card).getByText('Version 0.3.0 of HilbertRaum')).toBeVisible()
+    expect(within(card).getByText('Date of this update: May 3, 2027')).toBeVisible()
+    expect(within(card).getByText('About this update')).toBeVisible()
+    expect(within(card).getByText('Faster answers from long documents.')).toBeVisible()
+    expect(
+      within(card).getByText('This update file is dated May 3, 2027. According to this computer’s date, that is in the future.')
+    ).toBeVisible()
+    expect(
+      within(card).getByText(
+        'After this update, HilbertRaum on this drive needs at least: Windows version 10.0.19045, macOS 13.0. A computer ' +
+          'with an older system can’t start the new version from this drive.'
+      )
+    ).toBeVisible()
+    // Warnings show their help closed (record §3.7).
+    expect(
+      within(card).getByText(
+        'Check this computer’s date and time, and correct them in this computer’s settings if they are wrong. The update ' +
+          'isn’t refused because of this.'
+      )
+    ).not.toBeVisible()
+    expect(card.textContent).not.toMatch(/will (be )?install|verified/i)
+
+    await user.click(within(card).getByRole('button', { name: 'Don’t install this update' }))
+    expect(discard).toHaveBeenCalledWith({ version: '0.3.0' })
+    expect(await screen.findByText('The prepared update was removed from this drive.')).toBeVisible()
+    expect(screen.queryByRole('heading', { name: 'Prepared update' })).not.toBeInTheDocument()
+  })
+
+  it('while an update of the drive is in progress, the card offers no “Don’t install this update”', async () => {
+    renderTab(updatesStatus({ drive: preparedDrive({ staged: { version: '0.5.0' }, inProgress: true }) }))
+    const card = (await screen.findByRole('heading', { name: 'Prepared update' })).closest('section') as HTMLElement
+    expect(within(card).getByText('Version 0.5.0 of HilbertRaum')).toBeVisible()
+    expect(within(card).queryByRole('button', { name: 'Don’t install this update' })).not.toBeInTheDocument()
+  })
+})
+
+describe('Settings → Updates — one notice at a time (record §5.7)', () => {
+  it('code 29 first, then code 33, then a reminder: each ✕ shows the next, and “Hide for 6 months” the last', async () => {
+    const user = renderTab(
+      updatesStatus({
+        buildDate: '2026-01-15T08:00:00Z',
+        drive: preparedDrive({
+          notice: { code: 'UPD-FILE-DAMAGED-ON-DRIVE', params: {} },
+          policy: { install: 'allowed', maxVersion: null, file: 'unreadable' }
+        })
+      })
+    )
+    expect(await screen.findByText(DAMAGED_TEXT)).toBeVisible()
+    expect(screen.queryByText(POLICY_UNREADABLE_TEXT)).not.toBeInTheDocument()
+    expect(screen.queryByText(AGE_TEXT)).not.toBeInTheDocument()
+    expect(partOf(screen.getByText('What you can do'))).not.toHaveAttribute('open')
+
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(await screen.findByText(POLICY_UNREADABLE_TEXT)).toBeVisible()
+    expect(screen.getByText('Reference: UPD-POLICY-UNREADABLE')).toBeInTheDocument()
+    expect(screen.queryByText(AGE_TEXT)).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(await screen.findByText(AGE_TEXT)).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: 'Hide for 6 months' }))
+    expect(screen.queryByText(AGE_TEXT)).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Reference: /)).not.toBeInTheDocument()
+  })
+
+  it('a drive whose support ended more than 3 years ago: the reworded notice with today’s date and the years', async () => {
+    // 8 December 2026 at noon UTC is the 8th or the 9th, by the zone of the computer that runs this row.
+    const today = new Date(NOW).toLocaleDateString('en', { year: 'numeric', month: 'long', day: 'numeric' })
+    renderTab(
+      updatesStatus({
+        buildDate: '2020-01-15T08:00:00Z',
+        drive: preparedDrive({ supportEnd: { state: 'month', month: '2021-06' } })
+      })
+    )
+    expect(
+      await screen.findByText(
+        `According to this computer’s date (${today}), this version of HilbertRaum is 6 years old, and the support period ` +
+          'stated at purchase has ended: it ran until the end of June 2021. If the date is wrong, correct it in this ' +
+          'computer’s settings. HilbertRaum keeps working as it is. Newer versions, if there are any, are listed at ' +
+          'https://update-address.invalid/from/0.0.0-test.'
+      )
+    ).toBeVisible()
+    expect(screen.getByText('Reference: UPD-SUPPORT-ENDED-LONG-AGO')).toBeInTheDocument()
+  })
+})
