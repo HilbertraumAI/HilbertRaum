@@ -2090,7 +2090,7 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
     property of any other shape, or longer than 40 characters, reads as null). No message, no path.
   - `getLogTail` and `writeClipboard`: "Copy details for support", the same pair Diagnostics' Copy uses
     (`ipc/log-copy.ts`), with the same #975 redaction.
-  - The four update channels (app-update W-82, F-14; "The update import" below): `registerUpdatesIpc` on the narrow
+  - The five update channels (app-update W-82, F-14; "The update import" below): `registerUpdatesIpc` on the narrow
     context `{ trustedSenders, paths, isDev, appVersion }` built from this one, over `fctx.updates(fctx.paths)`: the
     service the start built, or one built now, start step included, when the start threw before that. Registered
     last, in a `try` of their own, all or none: a throw there is logged (`Backend start: the update channels could not
@@ -2453,15 +2453,16 @@ below).
 
 ### The update import: channels, reader, staging, build date (app-update P6, PR-6a; `docs/app-updates.md` §3.5, §4, §5.10, §8.4)
 ✅ **`ipc/registerUpdatesIpc.ts` over `services/updates/service.ts`** — the update channels callable while the
-workspace is locked, also in a start that failed (W-4, W-82; F-14's PR-6a list, frozen: the channels, what each
-does to the drive and the codes it answers; golden `tests/fixtures/updates/import/f14-locked-channels.json`). The
+workspace is locked, also in a start that failed (W-4, W-82; F-14's PR-6a list and the one PR-6b adds, frozen: the
+channels, what each does to the drive and the codes it answers; golden
+`tests/fixtures/updates/import/f14-locked-channels.json`, `pr6a` then `pr6b`). The
 argument and answer shapes are this build's own contract between its main process and its renderer
 (`shared/updates/import-types.ts`, types only), which ship together. Record §3.5 is the exact rule; this entry is
 the shape.
 - **Registration:** `registerUpdatesIpc(uctx, service)`, `uctx: UpdatesIpcContext { trustedSenders, paths:
   ResolvedPaths | null, isDev, appVersion }`, never `AppContext`, so a channel cannot reach `workspace/` or the
-  database; `service` is `Pick<UpdateService, 'importFile' | 'status' | 'cancel' | 'discardStaged'>`, so the
-  registrar cannot reach the audit sink. Each channel goes through `guardedHandleFor({ trustedSenders })` (#252)
+  database; `service` is `Pick<UpdateService, 'importFile' | 'status' | 'cancel' | 'discardStaged' |
+  'supportDetails'>`, so the registrar cannot reach the audit sink. Each channel goes through `guardedHandleFor({ trustedSenders })` (#252)
   and calls no `requireUnlocked()`; `registerUpdatesIpc` stands in `ipc-lock-coverage.test.ts`'s
   `COVERED_ELSEWHERE`, its own rows in `updates-ipc.test.ts`. `initBackend` calls it right after the `Update keys`
   line on the process's one service (`oneUpdateService` in `backend-start.ts`, from `updateServiceDepsFor` in
@@ -2469,7 +2470,8 @@ the shape.
   service method that rejects reaches the renderer as `UpdateChannelError` with an empty message; `app.log` gets
   `Update channel: a call failed` with `{ channel, code }` (an errno-shaped code or null), never the message.
 - **Preload** (`window.api`): `updatesImportFile(argument?)`, `updatesStatus()`, `updatesCancel()`,
-  `updatesDiscardStaged(argument)`, each handing its argument on untouched; no renderer call until PR-6b.
+  `updatesDiscardStaged(argument)`, `updatesSupportDetails(argument?)` (PR-6b, T6.10a), each handing its argument on
+  untouched.
 
   | Channel | Argument | Answer |
   |---|---|---|
@@ -2477,6 +2479,7 @@ the shape.
   | `updates:status` | none (any is ignored) | `UpdatesStatus { runningVersion, available, import, buildDate, drive }`: `import` is `ImportRunStatus` (`{ state: 'idle' \| 'checking' \| 'choosing' }`, `{ state: 'copying', done, total, update, notices }` or `{ state: 'committing', update, notices }`), `buildDate` the build date or null, `drive` `{ kind: 'none' }` off a prepared drive, else `{ kind: 'prepared', updatesFolder: 'real' \| 'not-real', policy: { install: 'allowed' \| 'managed' \| 'invalid', maxVersion, file: 'read' \| 'none' \| 'unreadable' }, inProgress, staged: { version } \| null, notice, sweeping, supportEnd }`, `notice` the sweep's `UPD-FILE-DAMAGED-ON-DRIVE` or null, `supportEnd` `{ state: 'month', month }` or `{ state: 'absent' \| 'unreadable' }` |
   | `updates:cancel` | none | `CancelAnswer { kind: 'stopping' \| 'committing' \| 'idle' }`; every answer spends a live confirmation token |
   | `updates:discardStaged` | `DiscardStagedArgument { version: string }`: an own string, compared byte for byte with the staged version, never a path | `DiscardStagedAnswer`: `{ kind: 'not-staged' \| 'busy' }`, `{ kind: 'discarded', version }`, or `{ kind: 'refused', refusal }` with `UPD-NOT-A-DRIVE`, `UPD-IN-PROGRESS` or `UPD-CANT-WRITE-DRIVE` |
+  | `updates:supportDetails` (PR-6b) | `SupportDetailsArgument`: none, or `{ reference?: string }`; only an own data property `reference` equal byte for byte to one of `SUPPORT_REFERENCE_CODES` (`shared/updates/support-reference.ts`) is copied, anything else gives `none`; no argument carries a path | `SupportDetailsAnswer { kind: 'details', text }`, never a refusal: record §5.9's block (ASCII, every line ending in LF), built in main by `services/updates/support-details.ts`; one block at a time, its drive read at most once per 250 ms; its probe of `updates/` counts as a run while it goes (an import or a discard answers `busy`; `status`'s `import` stays `idle`) |
 
 - **The codes** (`import-types.ts`): `ImportRefusal` is P4's `UpdateRefusal` (`shared/updates/types.ts`,
   unchanged) or one of P6's twelve, `ImportOnlyRefusal`: `UPD-DOWNLOAD-INCOMPLETE`, `UPD-NO-HELPER`,

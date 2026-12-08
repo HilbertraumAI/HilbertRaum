@@ -304,7 +304,7 @@ function initBackend(): void {
   log.info('Update keys', { count: embeddedKeySet.keys.length, valid: embeddedKeySet.valid })
   // App-update W-4, W-82 (F-14; record §3.5 "The service and its start"): the process's one update service, its start
   // step run now, before the policy and the workspace's start, so a start that throws there keeps it for the failure
-  // state; and its four channels, callable while locked, on their narrow context (never `ctx`).
+  // state; and its five channels, callable while locked, on their narrow context (never `ctx`).
   const updates = updateServiceFor(paths)
   registerUpdatesIpc({ trustedSenders, paths, isDev, appVersion: app.getVersion() }, updates)
 

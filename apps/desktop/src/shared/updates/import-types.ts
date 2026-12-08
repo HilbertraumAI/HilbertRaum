@@ -1,7 +1,7 @@
 // The codes of an update import that P6 adds, and the verdicts of the update file container (app-update P6; F-16's
 // reader side, F-5; docs/app-updates.md §3.5 "The types", §4.5, §4.7, §5.8): a reference code of §5.8 with its
-// parameters, never copy and never an address, beside P4's union in ./types, which stays as it is. The four channels'
-// argument and answer shapes are here too (T6.2; T6.3 registers the channels). Types only: the reader
+// parameters, never copy and never an address, beside P4's union in ./types, which stays as it is. The five channels'
+// argument and answer shapes are here too (T6.2, T6.10a; T6.3 and T6.10a register the channels). Types only: the reader
 // (main/services/updates/bundle.ts) is loaded by the release tools through Node's own type stripping, which erases a
 // type-only use of this file and could not resolve a value taken from it.
 //
@@ -160,8 +160,8 @@ export type DiscardEnd =
       readonly cause: ImportIoCause | null
     }
 
-// ---- the four channels callable while locked (T6.2 part 2: main/services/updates/service.ts answers them, T6.3 registers
-// them; record §3.5 "The channels' values"). This build's own contract between its main process and its renderer.
+// ---- the five channels callable while locked (T6.2 part 2 and T6.10a: main/services/updates/service.ts answers them,
+// T6.3 and T6.10a register them; record §3.5 "The channels' values"). This build's own contract between its main process and its renderer.
 
 /** What an import shows of the update (§3.7): its version, its `issued` text (or null) and its `summary` in the UI
  *  language (or null). */
@@ -274,3 +274,14 @@ export type DiscardStagedAnswer =
       readonly kind: 'refused'
       readonly refusal: Extract<ImportOnlyRefusal, { code: 'UPD-NOT-A-DRIVE' | 'UPD-IN-PROGRESS' | 'UPD-CANT-WRITE-DRIVE' }>
     }
+
+/** `updates:supportDetails`'s argument (PR-6b, T6.10a; §3.5, §5.9): none, or an object of which only an own string
+ *  `reference` is read, kept only when it equals one of `SUPPORT_REFERENCE_CODES` byte for byte. Never a path. */
+export type SupportDetailsArgument = { readonly reference?: string } | undefined
+
+/** `updates:supportDetails`'s answer (§3.5, §5.9): the block as one ASCII string, every line ending in LF. It never
+ *  refuses: on a root that is no prepared drive the drive fields read `not a prepared drive`. */
+export interface SupportDetailsAnswer {
+  readonly kind: 'details'
+  readonly text: string
+}

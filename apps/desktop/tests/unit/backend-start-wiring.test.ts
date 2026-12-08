@@ -19,7 +19,7 @@ import { join } from 'node:path'
 //
 // App-update T6.3 (F-14, W-82; docs/app-updates.md §3.5 "The service and its start", "Who picks the file"): the update
 // service is built once per process, by one factory, inside `initBackend` right after the `Update keys` line and before
-// the policy and the workspace's start, and its four channels are registered right after it on a narrow context written
+// the policy and the workspace's start, and its five channels are registered right after it on a narrow context written
 // as an object literal, never `ctx`; the runner is handed the same factory for the failure state; and (fix round 1, F2)
 // the service's dependencies are update-service-deps.ts's, handed Electron's `app`, `dialog`, `BrowserWindow` and
 // `process`, and nothing else: index.ts adds no dependency of its own and sets no audit sink. What each dependency is
@@ -173,7 +173,7 @@ describe('wiring pin: index.ts builds the update service once and registers its 
     expect(oneServiceInItsPlace(second)).toBe(false)
   })
 
-  it('the four channels registered right after it, on an object literal of the narrow context, never ctx', () => {
+  it('the five channels registered right after it, on an object literal of the narrow context, never ctx', () => {
     expect(channelsOnTheNarrowContext(indexSrc)).toBe(true)
     const full = indexSrc.replace(/registerUpdatesIpc\(\{[^}]*\}/, 'registerUpdatesIpc(ctx')
     expect(full).not.toBe(indexSrc)

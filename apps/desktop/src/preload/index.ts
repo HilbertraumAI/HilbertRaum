@@ -103,6 +103,8 @@ import type {
   DiscardStagedArgument,
   ImportFileAnswer,
   ImportFileArgument,
+  SupportDetailsAnswer,
+  SupportDetailsArgument,
   UpdatesStatus
 } from '../shared/updates/import-types'
 
@@ -187,6 +189,10 @@ const api = {
   /** "Don't install this update": remove the merely staged update of that version. */
   updatesDiscardStaged: (argument: DiscardStagedArgument): Promise<DiscardStagedAnswer> =>
     ipcRenderer.invoke(IPC.updatesDiscardStaged, argument),
+  /** "Copy details for support": the block as text (main builds it; the renderer writes it to the clipboard). With no
+   *  argument, or a `reference` that is not one of the support codes, the block's `Reference` is `none`. */
+  updatesSupportDetails: (argument?: SupportDetailsArgument): Promise<SupportDetailsAnswer> =>
+    ipcRenderer.invoke(IPC.updatesSupportDetails, argument),
 
   // ---- Models + runtime ----
   // `lazyVerify` (RT-3): every routine caller passes true so only the active model is hashed

@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// The four update channels callable while the workspace is locked (app-update T6.3; F-14, W-82, F-21's refusal;
+// The five update channels callable while the workspace is locked (app-update T6.3, T6.10a; F-14, W-82, F-21's refusal;
 // docs/app-updates.md §3.5 "The channels' values"): `registerUpdatesIpc` (src/main/ipc/registerUpdatesIpc.ts) registers
-// `updates:importFile`, `updates:status`, `updates:cancel` and `updates:discardStaged` over the update service's four
-// methods (services/updates/service.ts, whose own rows are updates-service.test.ts). This file is the registrar's
-// dedicated test that ipc-lock-coverage.test.ts's COVERED_ELSEWHERE names: F-14's list as a golden row (the channels are
-// exactly tests/fixtures/updates/import/f14-locked-channels.json's `pr6a`, written by T6.0b from the record), each
+// `updates:importFile`, `updates:status`, `updates:cancel`, `updates:discardStaged` and `updates:supportDetails` over the
+// update service's five methods (services/updates/service.ts, whose own rows are updates-service.test.ts). This file is
+// the registrar's dedicated test that ipc-lock-coverage.test.ts's COVERED_ELSEWHERE names: F-14's list as a golden row
+// (the channels are exactly tests/fixtures/updates/import/f14-locked-channels.json's `pr6a` followed by its `pr6b`,
+// written by T6.0b and T6.10a from the record), each
 // channel through the sender guard, on the narrow context and never AppContext (by type and at run time), with no lock
 // gate, the renderer's argument handed on untouched, a rejection turned into a fixed error with no message, and no
 // channel reaching `workspace/` or, off a prepared drive, anything under the root. Where the real service runs, it runs
@@ -51,9 +52,15 @@ import { hostOf, keySet, semver } from '../helpers/update-inputs'
 
 const handlers = ipcState.handlers as unknown as IpcHandlers
 const UPDATES_FIXTURES = join(DESKTOP_ROOT, 'tests', 'fixtures', 'updates')
-/** F-14's golden list (PR-6a's four), as T6.0b wrote it from the record. */
-const F14 = JSON.parse(readFileSync(join(UPDATES_FIXTURES, 'import', 'f14-locked-channels.json'), 'utf8')) as { pr6a: string[] }
-const PR6A = [...F14.pr6a].sort()
+/** F-14's golden list (PR-6a's four, then PR-6b's one), as T6.0b and T6.10a wrote it from the record. */
+const F14 = JSON.parse(readFileSync(join(UPDATES_FIXTURES, 'import', 'f14-locked-channels.json'), 'utf8')) as { pr6a: string[]; pr6b: string[] }
+const F14_CHANNELS = [...F14.pr6a, ...F14.pr6b].sort()
+/** The support block's form (record §5.9, table B.10), as T6.10a wrote it from the record. */
+const FORM = JSON.parse(readFileSync(join(UPDATES_FIXTURES, 'import', 'support-block-form.json'), 'utf8')) as {
+  firstLine: string
+  labels: string[]
+  notAPreparedDrive: string
+}
 /** The golden update file's public key set and its staged version (F-5's f5-staged.json). */
 const GOLDEN_KEYS = keySet((JSON.parse(readFileSync(join(UPDATES_FIXTURES, 'golden-keys.json'), 'utf8')) as { keys: string[] }).keys)
 const GOLDEN_VERSION = (
@@ -75,10 +82,11 @@ const ANSWERS = {
   importFile: { kind: 'closed' },
   status: { runningVersion: '1.0.0', available: true, import: { state: 'idle' }, buildDate: null, drive: { kind: 'none' } },
   cancel: { kind: 'idle' },
-  discardStaged: { kind: 'not-staged' }
+  discardStaged: { kind: 'not-staged' },
+  supportDetails: { kind: 'details', text: 'HilbertRaum support details\n' }
 } as const satisfies { [K in Method]: Awaited<ReturnType<UpdateChannels[K]>> }
 
-/** A service whose four methods record every argument they get and answer ANSWERS, or what `fail` makes of the call. */
+/** A service whose five methods record every argument they get and answer ANSWERS, or what `fail` makes of the call. */
 function recordingService(fail?: () => Promise<never>): { service: UpdateChannels; calls: Array<{ method: Method; args: unknown[] }> } {
   const calls: Array<{ method: Method; args: unknown[] }> = []
   const answer = <M extends Method>(method: M) => (...args: unknown[]) => {
@@ -87,7 +95,13 @@ function recordingService(fail?: () => Promise<never>): { service: UpdateChannel
   }
   return {
     calls,
-    service: { importFile: answer('importFile'), status: answer('status'), cancel: answer('cancel'), discardStaged: answer('discardStaged') }
+    service: {
+      importFile: answer('importFile'),
+      status: answer('status'),
+      cancel: answer('cancel'),
+      discardStaged: answer('discardStaged'),
+      supportDetails: answer('supportDetails')
+    }
   }
 }
 
@@ -104,17 +118,17 @@ const call = (channel: string, event: FakeIpcEvent = makeEvent(), ...args: unkno
   Promise.resolve().then(() => invokeWithEvent(handlers, channel, event, ...args))
 
 describe('registerUpdatesIpc: the channels F-14 lists, on the narrow context (T6.3)', () => {
-  it('registers exactly F-14\u{2019}s PR-6a list (golden row: f14-locked-channels.json)', () => {
+  it('registers exactly F-14\u{2019}s list, PR-6a\u{2019}s then PR-6b\u{2019}s (golden row: f14-locked-channels.json)', () => {
     registerUpdatesIpc(context(), recordingService().service)
-    expect([...handlers.keys()].sort()).toEqual(PR6A)
+    expect([...handlers.keys()].sort()).toEqual(F14_CHANNELS)
   })
 
-  it('each channel goes through guardedHandle: the guard holds the four, and a sender it does not trust reaches no method', async () => {
+  it('each channel goes through guardedHandle: the guard holds the five, and a sender it does not trust reaches no method', async () => {
     const before = guardedChannels()
     const { service, calls } = recordingService()
     registerUpdatesIpc(context({ trustedSenders: { isTrusted: () => false } }), service)
-    expect([...guardedChannels()].filter((channel) => !before.has(channel)).sort()).toEqual(PR6A)
-    for (const channel of PR6A) await expect(call(channel, makeEvent(7), {}), channel).rejects.toBeInstanceOf(UntrustedSenderError)
+    expect([...guardedChannels()].filter((channel) => !before.has(channel)).sort()).toEqual(F14_CHANNELS)
+    for (const channel of F14_CHANNELS) await expect(call(channel, makeEvent(7), {}), channel).rejects.toBeInstanceOf(UntrustedSenderError)
     expect(calls).toEqual([])
   })
 
@@ -143,6 +157,7 @@ describe('registerUpdatesIpc: the channels F-14 lists, on the narrow context (T6
     expect(await call(IPC.updatesStatus)).toEqual(ANSWERS.status)
     expect(await call(IPC.updatesCancel)).toEqual(ANSWERS.cancel)
     expect(await call(IPC.updatesDiscardStaged, makeEvent(), { version: GOLDEN_VERSION })).toEqual(ANSWERS.discardStaged)
+    expect(await call(IPC.updatesSupportDetails, makeEvent(), { reference: 'UPD-DRIVE-FULL' })).toEqual(ANSWERS.supportDetails)
     expect([...read].filter((key) => !NARROW.has(key))).toEqual([])
   })
 
@@ -172,23 +187,31 @@ describe('registerUpdatesIpc: the channels F-14 lists, on the narrow context (T6
     const event = makeEvent()
     const confirmation = { confirmToken: 'a-token' }
     const discard = { version: GOLDEN_VERSION }
+    // The registrar filters nothing for supportDetails either: the closed reference list is the service's (record §5.9 V2).
+    const details = { reference: 'C:\\Users\\someone\\a path', other: 'field' }
     await call(IPC.updatesImportFile, event, confirmation, 'a second value')
     await call(IPC.updatesImportFile, event)
     await call(IPC.updatesStatus, event, 'ignored', { any: 'thing' })
     await call(IPC.updatesCancel, event, 'ignored')
     await call(IPC.updatesDiscardStaged, event, discard, 'a second value')
+    await call(IPC.updatesSupportDetails, event, details, 'a second value')
+    await call(IPC.updatesSupportDetails, event)
     expect(calls.map((c) => [c.method, c.args.length])).toEqual([
       ['importFile', 2],
       ['importFile', 2],
       ['status', 0],
       ['cancel', 0],
-      ['discardStaged', 1]
+      ['discardStaged', 1],
+      ['supportDetails', 1],
+      ['supportDetails', 1]
     ])
     expect(calls[0]!.args[0]).toBe(confirmation)
     expect(calls[0]!.args[1]).toBe(event)
     expect(calls[1]!.args).toEqual([undefined, event])
     expect(calls[1]!.args[1]).toBe(event)
     expect(calls[4]!.args[0]).toBe(discard)
+    expect(calls[5]!.args[0]).toBe(details)
+    expect(calls[6]!.args).toEqual([undefined])
   })
 })
 
@@ -229,7 +252,7 @@ describe('registerUpdatesIpc: a rejected call reaches the renderer as a fixed er
       releaseGuardedHandlers()
       handlers.clear()
       registerUpdatesIpc(context(), recordingService(fail).service)
-      for (const channel of PR6A) {
+      for (const channel of F14_CHANNELS) {
         const error = await call(channel, makeEvent(), {}).then(
           () => null,
           (e: unknown) => e
@@ -240,7 +263,7 @@ describe('registerUpdatesIpc: a rejected call reaches the renderer as a fixed er
         expect(String(error)).toBe('UpdateChannelError')
       }
       const lines = readLogTail().filter((line) => line.includes('Update channel'))
-      expect(lines.map((line) => JSON.parse(line.slice(line.indexOf('{'))) as unknown)).toEqual(PR6A.map((channel) => ({ channel, code })))
+      expect(lines.map((line) => JSON.parse(line.slice(line.indexOf('{'))) as unknown)).toEqual(F14_CHANNELS.map((channel) => ({ channel, code })))
       for (const line of lines) {
         expect(line).toContain('[WARN] Update channel: a call failed {')
         expect(line).not.toContain(JSON.stringify(root).slice(1, -1))
@@ -325,7 +348,7 @@ describe('the channels over the real service: nothing under workspace/, nothing 
   // read a module makes through its own node:fs (the containment check of the start step and of the appender,
   // workspace-vault.ts's folderContainment; the appender's and the readers' own opens under the folder they are handed):
   // that none of those builds a path under `workspace/` rests on reading their code, not on this row.
-  it('on a prepared drive, an import that stages, a status, a cancel and a discard read and write nothing under workspace/ (F-14)', async () => {
+  it('on a prepared drive, an import that stages, a status, a cancel, a discard and a support block read and write nothing under workspace/ (F-14)', async () => {
     const dir = tempRoot('updates-ipc-drive')
     const root = join(dir, 'drive')
     mkdirSync(join(root, 'config'), { recursive: true })
@@ -351,6 +374,10 @@ describe('the channels over the real service: nothing under workspace/, nothing 
     expect(await call(IPC.updatesStatus)).toMatchObject({ drive: { kind: 'prepared', staged: { version: GOLDEN_VERSION } } })
     expect(await call(IPC.updatesCancel)).toEqual({ kind: 'idle' })
     expect(await call(IPC.updatesDiscardStaged, makeEvent(), { version: GOLDEN_VERSION })).toEqual({ kind: 'discarded', version: GOLDEN_VERSION })
+    const details = (await call(IPC.updatesSupportDetails, makeEvent(), { reference: 'UPD-DRIVE-FULL' })) as { kind: string; text: string }
+    expect(details.kind).toBe('details')
+    expect(details.text.startsWith(`${FORM.firstLine}\nReference: UPD-DRIVE-FULL\n`)).toBe(true)
+    expect(details.text).toContain('\nDrive writable: yes\n')
 
     expect(seen.appended).toEqual(['import-staged', 'staging-discarded'])
     expect(seen.paths.filter((path) => under(root, path)).length, 'the recorders saw the drive').toBeGreaterThan(0)
@@ -365,7 +392,7 @@ describe('the channels over the real service: nothing under workspace/, nothing 
     ['a root that is no prepared drive, a build that embeds none', true, [], { code: 'UPD-NOT-AVAILABLE', params: {} }],
     ['a failure state with no layout, a build that embeds a key', false, GOLDEN_KEYS, { code: 'UPD-NOT-A-DRIVE', params: { runningVersion: WIN32.runningVersion } }],
     ['a failure state with no layout, a build that embeds none', false, [], { code: 'UPD-NOT-AVAILABLE', params: {} }]
-  ])('%s: status has no drive, the import and the discard refuse, cancel is idle; no read, no write, no dialog (F-21)', async (_label, withLayout, keys, importRefusal) => {
+  ])('%s: status has no drive, the import and the discard refuse, cancel is idle, the support block is V5\u{2019}s; no read, no write, no dialog (F-21)', async (_label, withLayout, keys, importRefusal) => {
     const root = tempRoot('updates-ipc-user-data')
     // What a user-data root holds: an updates/ folder, a staged-looking entry and a workspace, none of which may be read.
     mkdirSync(join(root, 'updates', 'staging', GOLDEN_VERSION), { recursive: true })
@@ -391,6 +418,17 @@ describe('the channels over the real service: nothing under workspace/, nothing 
       refusal: { code: 'UPD-NOT-A-DRIVE', params: { runningVersion: WIN32.runningVersion } }
     })
     expect(await call(IPC.updatesCancel)).toEqual({ kind: 'idle' })
+    // V5 (record §5.9): the reference, the app version and the system as anywhere; the twelve drive fields `not a prepared drive`.
+    expect(await call(IPC.updatesSupportDetails, makeEvent(), { reference: 'UPD-NOT-A-DRIVE' })).toEqual({
+      kind: 'details',
+      text: [
+        FORM.firstLine,
+        'Reference: UPD-NOT-A-DRIVE',
+        `App version: ${WIN32.runningVersion}`,
+        `System: ${WIN32.os} ${WIN32.osVersion} ${process.arch}`,
+        ...FORM.labels.slice(3).map((label) => `${label}: ${FORM.notAPreparedDrive}`)
+      ].join('\n') + '\n'
+    })
     expect(seen).toEqual({ paths: [], appended: [], dialogs: 0 })
     expect(snapshot(root)).toEqual(before)
   })

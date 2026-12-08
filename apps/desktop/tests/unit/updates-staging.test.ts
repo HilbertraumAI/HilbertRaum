@@ -65,9 +65,11 @@ import {
   discardStaged,
   discardedLogFields,
   planSweep,
+  probeDrive,
   removeStagingFolders,
   startDataPass,
   sweptLogFields,
+  testRealFolder,
   type StagingContext,
   type StagingFileHandle,
   type StagingFileSystem,
@@ -1802,6 +1804,95 @@ describe('the sweep: a read that proves nothing leaves the entry, a missing file
     const rec = recorded(drive)
     expect((await planSweep(contextOf(drive, rec, process.platform), drive.at('updates'))).staged).toEqual({ version: '1.1.0' })
     expect(rec.opens.filter((o) => o.rel === 'updates/staging/1.1.0/staged.json').map((o) => o.flags)).toEqual([constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK])
+  })
+})
+
+// App-update T6.10a (record §5.9 `Staged update`, "The sweep's reads"; N7): `planSweep` also answers whether its reads
+// proved the staged state, so the support block can tell `none` (nothing staged, proven) from `not checked`. Two things
+// prove something: a missing `updates/staging/` that a listing of `updates/` that succeeded found missing, and a link
+// under `updates/staging/`; a decided removal and a survivor are proven too. Every read that proved nothing answers false.
+describe('the sweep\u{2019}s reads proved the staged state, or not (record §5.9 `Staged update`; T6.10a)', () => {
+  const proven = async (drive: Drive, rules: readonly Rule[] = []): Promise<{ stagedProven: boolean; staged: unknown }> => {
+    const plan = await planSweep(contextOf(drive, recorded(drive, rules)), drive.at('updates'))
+    return { stagedProven: plan.stagedProven, staged: plan.staged }
+  }
+  const eio = (call: FsCall, at: string): Rule => ({ call, when: (rel) => rel === at, error: injected('EIO', call) })
+
+  it('a missing updates/staging/ that a listing of updates/ that succeeded found missing: proven, nothing staged', async () => {
+    const drive = freshDrive()
+    mkdirSync(drive.at('updates'))
+    expect(await proven(drive)).toEqual({ stagedProven: true, staged: null })
+  })
+
+  it('a real, empty updates/staging/: proven, nothing staged', async () => {
+    const drive = freshDrive()
+    mkdirSync(drive.at('updates/staging'), { recursive: true })
+    expect(await proven(drive)).toEqual({ stagedProven: true, staged: null })
+  })
+
+  it('a whole staged 1.1.0: proven, staged 1.1.0', async () => {
+    const drive = freshDrive()
+    plantStaged(drive, '1.1.0', 'std')
+    expect(await proven(drive)).toEqual({ stagedProven: true, staged: { version: '1.1.0' } })
+  })
+
+  it('a folder link under updates/staging/ (a link is never a staged update), a stray file and an .incoming- folder: proven', async () => {
+    const drive = freshDrive()
+    mkdirSync(drive.at('updates/staging/.incoming-1.2.0'), { recursive: true })
+    writeFileSync(drive.at('updates/staging/stray.txt'), 'x')
+    mkdirSync(join(drive.outside, 'elsewhere'), { recursive: true })
+    DEFAULT_FOLDER_LINK(join(drive.outside, 'elsewhere'), drive.at('updates/staging/1.3.0'))
+    expect(await proven(drive)).toEqual({ stagedProven: true, staged: null })
+  })
+
+  it.each<[string, (drive: Drive) => void, Rule[]]>([
+    ['updates/applying/ is there', (drive) => mkdirSync(drive.at('updates/applying'), { recursive: true }), []],
+    ['the lstat of updates/applying/ fails EIO', () => undefined, [eio('lstat', 'updates/applying')]],
+    ['the listing of updates/ fails ENOENT (a drive that drops out, N7 (b))', () => undefined, [{ call: 'readdir', when: (rel) => rel === 'updates', error: injected('ENOENT', 'scandir') }]],
+    ['the listing of updates/ fails EIO', () => undefined, [eio('readdir', 'updates')]],
+    ['updates/staging/ is not in the listing and its lstat fails EIO', (drive) => rmSyncStaging(drive), [eio('lstat', 'updates/staging')]],
+    ['updates/staging/ is a plain file (no real folder)', (drive) => (rmSyncStaging(drive), writeFileSync(drive.at('updates/staging'), 'x')), []],
+    ['the real-folder test of updates/staging/ fails EIO', () => undefined, [eio('lstat', 'updates/staging')]],
+    ['the listing of updates/staging/ fails EIO', () => undefined, [eio('readdir', 'updates/staging')]],
+    ['an entry\u{2019}s lstat fails EIO', () => undefined, [eio('lstat', 'updates/staging/1.1.0')]],
+    ['an entry\u{2019}s containment test fails EIO', () => undefined, [eio('realpath', 'updates/staging/1.1.0')]],
+    ['judgeStaged answers unknown (the open of staged.json fails EIO)', () => undefined, [eio('open', 'updates/staging/1.1.0/staged.json')]]
+  ])('%s: not proven, nothing staged', async (_label, arrange, rules) => {
+    const drive = freshDrive()
+    plantStaged(drive, '1.1.0', 'std')
+    arrange(drive)
+    expect(await proven(drive, rules)).toEqual({ stagedProven: false, staged: null })
+  })
+
+  function rmSyncStaging(drive: Drive): void {
+    renameSync(drive.at('updates/staging'), join(drive.outside, `staging-${Math.random().toString(36).slice(2)}`))
+  }
+})
+
+describe('the support block\u{2019}s reads through staging (record §5.9 `Drive writable`, `Update in progress`, `Start files`; T6.10a)', () => {
+  it('testRealFolder answers real, not-real (a file, a folder link) and unknown (missing, or a stat that fails)', async () => {
+    const drive = freshDrive()
+    mkdirSync(drive.at('updates/applied'), { recursive: true })
+    writeFileSync(drive.at('updates/file'), 'x')
+    mkdirSync(join(drive.outside, 'elsewhere'), { recursive: true })
+    DEFAULT_FOLDER_LINK(join(drive.outside, 'elsewhere'), drive.at('updates/linked'))
+    const ctx = contextOf(drive, recorded(drive, [{ call: 'lstat', when: (rel) => rel === 'updates/failing', error: injected('EIO', 'lstat') }]))
+    expect(await testRealFolder(ctx, drive.at('updates/applied'))).toBe('real')
+    expect(await testRealFolder(ctx, drive.at('updates/file'))).toBe('not-real')
+    expect(await testRealFolder(ctx, drive.at('updates/linked'))).toBe('not-real')
+    expect(await testRealFolder(ctx, drive.at('updates/missing'))).toBe('unknown')
+    expect(await testRealFolder(ctx, drive.at('updates/failing'))).toBe('unknown')
+  })
+
+  it('probeDrive, exported unchanged: no refusal on a drive that takes a write, the probe file gone; a write that moves no byte is UPD-DRIVE-READ-ONLY', async () => {
+    const drive = freshDrive()
+    mkdirSync(drive.at('updates'))
+    const rec = recorded(drive)
+    expect(await probeDrive(contextOf(drive, rec, 'linux'), drive.at('updates'))).toBeNull()
+    expect(isAbsent(drive.at('updates/.write-probe'))).toBe(true)
+    expect(rec.writes.every((rel) => rel === 'updates/.write-probe')).toBe(true)
+    const short = recorded(drive, [{ call: 'write', when: isProbe, short: 0 }])
+    expect(await probeDrive(contextOf(drive, short, 'linux'), drive.at('updates'))).toEqual({ kind: 'refused', refusal: READ_ONLY, cause: null, link: null })
   })
 })
 

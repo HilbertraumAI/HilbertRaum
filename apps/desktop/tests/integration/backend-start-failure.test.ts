@@ -73,8 +73,10 @@ import { workspaceStandIn } from '../helpers/workspace-stand-in'
 const handlers = ipcState.handlers as unknown as IpcHandlers
 
 const UPDATES_FIXTURES = join(DESKTOP_ROOT, 'tests', 'fixtures', 'updates')
-/** F-14's update channels: PR-6a's four, the golden list T6.0b wrote from the record (updates-ipc.test.ts's R1). */
-const F14_CHANNELS = (JSON.parse(readFileSync(join(UPDATES_FIXTURES, 'import', 'f14-locked-channels.json'), 'utf8')) as { pr6a: string[] }).pr6a
+/** F-14's update channels: PR-6a's four and PR-6b's one, the golden list T6.0b and T6.10a wrote from the record
+ *  (updates-ipc.test.ts's R1). */
+const F14 = JSON.parse(readFileSync(join(UPDATES_FIXTURES, 'import', 'f14-locked-channels.json'), 'utf8')) as { pr6a: string[]; pr6b: string[] }
+const F14_CHANNELS = [...F14.pr6a, ...F14.pr6b]
 /** The gate's state and the "Copy details for support" pair. */
 const GATE_CHANNELS = [IPC.getLogTail, IPC.getWorkspaceState, IPC.writeClipboard]
 
@@ -88,6 +90,7 @@ const STAND_IN_SERVICE: UpdateService = {
   status: async () => ({ runningVersion: '0.1.66', available: false, import: { state: 'idle' }, buildDate: null, drive: { kind: 'none' } }),
   cancel: async () => ({ kind: 'idle' }),
   discardStaged: async () => ({ kind: 'not-staged' }),
+  supportDetails: async () => ({ kind: 'details', text: 'HilbertRaum support details\n' }),
   setAuditHook: () => undefined
 }
 
@@ -279,7 +282,7 @@ describe('a back-end start that throws answers the gate with the failure state (
   })
 })
 
-// App-update W-82 (F-14, frozen; T6.3): the four update channels answer in the failure state too, on the process's one
+// App-update W-82 (F-14, frozen; T6.3): the five update channels answer in the failure state too, on the process's one
 // update service: the one `initBackend` built when the start threw after it (the channels the partial start registered
 // are removed with the rest, then registered again), or built there, start step included, when the throw came before
 // it (record §3.5 "The service and its start"). The update part is registered last, in a `try` of its own, so nothing
@@ -371,7 +374,7 @@ describe('a back-end start that throws still answers the update channels, on the
     expect([...handlers.keys()].sort()).toEqual(FAILURE_CHANNELS)
     expect(build).toHaveBeenCalledTimes(1)
     const lines = await copiedLines()
-    expect(lines.some((l) => l.endsWith('Backend start: removed the channels the partial start had registered {"released":4}'))).toBe(true)
+    expect(lines.some((l) => l.endsWith('Backend start: removed the channels the partial start had registered {"released":5}'))).toBe(true)
     // Electron's second-handler refusal never met: nothing failed to register.
     expect(lines.filter((l) => l.includes('could not be registered'))).toEqual([])
     expect((await invoke(handlers, IPC.updatesStatus)).result).toMatchObject({

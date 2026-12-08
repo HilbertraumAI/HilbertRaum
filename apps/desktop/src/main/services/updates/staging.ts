@@ -333,6 +333,12 @@ async function testFolder(ctx: StagingContext, path: string, memo: Memo): Promis
   return containmentOf(ctx, path, memo)
 }
 
+/** §4.5's real-folder test of `path`, with a fresh memo, for the support block's `updates/applying/` and
+ *  `updates/applied/` (record §5.9; T6.10a): `unknown` for a test that proves nothing, a missing entry included. */
+export async function testRealFolder(ctx: StagingContext, path: string): Promise<'real' | 'not-real' | 'unknown'> {
+  return (await testFolder(ctx, path, {})).kind
+}
+
 // ---- the removal walk (§4.5 "Every removal")
 
 /** A removal that did not end: the top is not a real folder or its test proved nothing (either way left as it is), or a
@@ -461,7 +467,7 @@ async function findOrMakeUpdates(ctx: StagingContext, memo: Memo): Promise<{ rea
 }
 
 /** Table A.1's probe at `updates/.write-probe`: null when the drive takes a write, else its refusal. */
-async function probeDrive(ctx: StagingContext, updatesDir: string): Promise<StagingRefused | null> {
+export async function probeDrive(ctx: StagingContext, updatesDir: string): Promise<StagingRefused | null> {
   const name = join(updatesDir, PROBE_NAME)
   const failed = (error: unknown): StagingRefused => {
     const cause = causeOf(error)
@@ -925,6 +931,11 @@ interface SweepRemoval {
 /** The sweep's reads and decisions (SweepFacts), and the removals it decided, for carryOutSweep. */
 export interface SweepPlan extends SweepFacts {
   readonly removals: readonly SweepRemoval[]
+  /** Whether the sweep's reads proved the staged state (record §5.9 `Staged update`; T6.10a): false when a read proved
+   *  nothing (the `lstat` of `updates/applying/` answered anything but ENOENT, or found it; the listing of `updates/`
+   *  failed, ENOENT too; `updates/staging/` neither found missing nor a real folder; its listing, an entry's `lstat`, an
+   *  entry's containment test or `judgeStaged` proved nothing). Main-only: `SweepFacts` does not change. */
+  readonly stagedProven: boolean
 }
 
 /** What one `<w>/` with a `staged.json` is (§4.5 "The start-up sweep"): a survivor, a reason, or unknown (left). An
@@ -975,7 +986,7 @@ const noCounts = (): Record<SweepReason, number> => ({ incoming: 0, 'no-marker':
 export async function planSweep(ctx: StagingContext, updatesDir: string): Promise<SweepPlan> {
   const counts = noCounts()
   const removals: SweepRemoval[] = []
-  const nothing = (): SweepPlan => ({ counts, staged: null, notice: null, removals })
+  const nothing = (): SweepPlan => ({ counts, staged: null, notice: null, removals, stagedProven: false })
   const memo: Memo = {}
   // Never while updates/applying/ exists (the apply moves members out of staging): the start step's (2) decides that
   // first; the sweep keeps the rule itself, so an apply begun meanwhile is never swept from under.
@@ -985,7 +996,16 @@ export async function planSweep(ctx: StagingContext, updatesDir: string): Promis
   } catch (error) {
     if (codeOf(error) !== 'ENOENT') return nothing()
   }
-  const found = await findIn(ctx, updatesDir, STAGING_FOLDER)
+  // findIn's two calls, made here so a missing updates/staging/ that a listing that succeeded found missing (nothing is
+  // staged: proven) is told apart from a listing that failed, ENOENT too (T6.10a; record §5.9, N7 (b)).
+  let updatesNames: string[]
+  try {
+    updatesNames = await ctx.fs.readdir(updatesDir)
+  } catch {
+    return nothing()
+  }
+  const found = await entryOf(ctx, updatesDir, updatesNames, STAGING_FOLDER)
+  if (found.kind === 'absent') return { ...nothing(), stagedProven: true }
   if (found.kind !== 'entry') return nothing()
   const stagingDir = join(updatesDir, found.name)
   const test = await testFolder(ctx, stagingDir, memo)
@@ -998,6 +1018,7 @@ export async function planSweep(ctx: StagingContext, updatesDir: string): Promis
     return nothing()
   }
   const survivors: string[] = []
+  let stagedProven = true
   const decide = (reason: SweepReason, path: string, folder: boolean): void => {
     counts[reason]++
     removals.push({ path, reason, folder })
@@ -1009,6 +1030,7 @@ export async function planSweep(ctx: StagingContext, updatesDir: string): Promis
     try {
       info = await ctx.fs.lstat(path)
     } catch {
+      stagedProven = false
       continue // gone, or a stat that proves nothing: left for this start
     }
     if (info.isSymbolicLink()) {
@@ -1021,6 +1043,7 @@ export async function planSweep(ctx: StagingContext, updatesDir: string): Promis
     }
     const at = await containmentOf(ctx, path, memo)
     if (at.kind === 'not-real') counts.link++
+    if (at.kind === 'unknown') stagedProven = false
     if (at.kind !== 'real') continue
     if (name.startsWith(INCOMING_PREFIX)) {
       decide('incoming', path, true)
@@ -1029,11 +1052,12 @@ export async function planSweep(ctx: StagingContext, updatesDir: string): Promis
     const judged = await judgeStaged(ctx, path, name, memo)
     if (judged === 'valid') survivors.push(name)
     else if (judged !== 'unknown') decide(judged, path, true)
+    else stagedProven = false
   }
   let staged: string | null = null
   for (const version of survivors) if (staged === null || compareSemver(parseSemver(version)!, parseSemver(staged)!) > 0) staged = version
   const notice: DamagedOnDriveNotice | null = counts['member-missing'] > 0 ? { code: 'UPD-FILE-DAMAGED-ON-DRIVE', params: {} } : null
-  return { counts, staged: staged === null ? null : { version: staged }, notice, removals }
+  return { counts, staged: staged === null ? null : { version: staged }, notice, removals, stagedProven }
 }
 
 /**
