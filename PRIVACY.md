@@ -235,12 +235,15 @@ records, and the database engine's version), one when a start fails (why, as a f
 known, the error code and the name of the system call that failed), and one after each attempt to
 unlock the workspace, wrong passwords included (the outcome as a fixed word, the workspace's format
 number and the app version that last opened it, and, when an error stopped the attempt, the error
-code and the name of the system call that failed). Each of these lines carries its time, to the
-second. The start files on the drive (`Start HilbertRaum` and its Mac and Linux twins) and the
-scripts that install an update add short lines of their own: what they did at a start or during an
-update (for example that they counted a start of a newly installed version, brought back the
-previous version, or refused to start because two app versions are on the drive), with the versions,
-counts and steps involved as numbers or fixed words. Their time: on a Mac and on Linux the
+code and the name of the system call that failed), and one when an update file is imported (prepared,
+refused or cancelled), when a prepared update is removed and when a start tidies away an unfinished
+or damaged one (the outcome and the reference code as fixed words, the versions and counts, and, when an error
+stopped it, the error code and the name of the system call that failed). Each of these lines carries
+its time, to the second. The start files on the drive (`Start HilbertRaum` and its Mac and Linux
+twins) and the scripts that install an update add short lines of their own: what they did at a start
+or during an update (for example that they counted a start of a newly installed version, brought
+back the previous version, or refused to start because two app versions are on the drive), with the
+versions, counts and steps involved as numbers or fixed words. Their time: on a Mac and on Linux the
 computer's clock in UTC, to the second; on Windows the date and time as the command prompt reports
 them (normally in your region's format), except that the Windows start file's lines carry the value
 of a `DATE` or `TIME` environment variable instead, if one has been set on that computer. Apart from
@@ -248,6 +251,21 @@ such a variable's value, no line holds a file name, a path, your text, a passwor
 error message, but anyone who holds the drive can read the log without your password,
 including when the app was started and when someone tried to unlock it. It stays on the drive, and
 nothing in HilbertRaum sends it anywhere.
+**Copy update details for support** (in Settings → Updates, on the unlock screen and in the update
+messages) puts plain English text on your clipboard, for you to paste into a message to support;
+nothing in HilbertRaum sends it. It holds the reference of the message you copied it from, the
+versions of HilbertRaum and of this computer's system, the HilbertRaum versions on the drive and the
+state of its start files, the drive's support period and update policy, whether an update is prepared
+or unfinished and how the last update attempts ended, the drive's free space and whether it can be
+written to, and the last lines of the support log above. What this version of HilbertRaum itself
+writes, there and in the rest of the text, holds no file path, no user or computer name and none of
+your documents, chats or passwords. The log lines and the update results come from files on the
+drive that another program or a person may also have written to: HilbertRaum removes this computer's user names and the folders it knows from those lines as well
+as it can, but some things can remain, for example the rest of a path or a file name, this computer's
+own name, a network server's or share's name in some forms (a share named after your user name keeps
+its server's name), a user name inside a longer word, one shorter than three letters or a common word
+such as "admin", a later word of a folder or drive name made of several words, and names with letters
+outside the English alphabet. Read the text before you share it.
 While the workspace is **unlocked**, a decrypted working copy of the
 database exists on disk (and a transient decrypted copy of a document or image exists briefly during
 re-indexing, when you open an image-analysis entry, or while a document is being translated); these

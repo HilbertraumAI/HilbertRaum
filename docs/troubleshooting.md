@@ -496,9 +496,6 @@ What to do:
   proves what happened, and your imported documents' encrypted copies under
   `workspace/documents/` may be individually recoverable.
 
-<!-- Maintainer note (app-update wave, P2): "install the newer version from an update file" in this paragraph is
-     the copy release 1 will show; the "Install update from a file…" button it leads to lands with P6, so on this
-     branch it is not built yet (T6.6 and T6.D check this entry against the built button). -->
 Never run two copies of the app at the same time against the same drive. Versions 0.1.59 and
 newer refuse a second instance on their own — but an older copy takes no such lock, so that
 protection only holds when **both** copies are 0.1.59 or newer. When upgrading, quit the old
@@ -539,8 +536,6 @@ key file are as they were.
 
 What to do:
 
-<!-- Maintainer note (app-update wave, P2): "Install update from a file…" is the copy release 1 will show; the
-     button lands with P6, so on this branch it is not built yet (T6.6 and T6.D check this entry against it). -->
 - **A newer version was used on this drive** (another computer's copy, or before a "Go back"): open
   the workspace with that newer version. Install it from an update file (**Install update from a
   file…**, as the message says), or put that version's app back on the drive in place of this one
@@ -1162,6 +1157,11 @@ before an unlock, so copy them before you close the app.
   Both windows unpack, and the app opens once. An older launcher could leave an incomplete copy
   when that happened: if the app quits right away every time on this Mac, delete the folder named
   after the zip in `~/Library/Caches/HilbertRaum/` the same way.
+- On macOS, HilbertRaum opens with **"Start HilbertRaum on the drive"** instead of the unlock screen
+  (or the first-run setup): this copy was opened from its folder on this Mac (for example from the
+  Dock), not through the launcher, so it can't open the workspace on your drive. Choose **Quit HilbertRaum**, then double-click
+  `Start HilbertRaum` on the drive. **Use a workspace on this computer instead** opens a separate
+  workspace on this Mac and changes nothing on the drive.
 - Check that the drive has free space and is writable. The app shows a friendly note on the Home
   screen if the drive is read-only, low on space, or slow (none of these block you, except a drive
   the app cannot create its folders on: see **"The app could not start"** above).

@@ -2097,8 +2097,9 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
     be registered`, `safeFailureForLog`) and leaves none of them registered, so they then answer Electron's own
     refusal like the channels below.
   - Every other `handle` channel has no handler: Electron refuses the invoke ("No handler registered for '<channel>'",
-    the channel only). The renderer calls nothing else in this state (the engine-problems read takes the refusal; the
-    update import on the card is PR-6b's).
+    the channel only). The renderer calls nothing else in this state (the engine-problems read takes the refusal); the
+    card's update import, offered in its banner for the cause `other` only (PR-6b, T6.5), calls the update channels
+    above, and reads every rejection of them, Electron's refusal included, as the generic failure.
   The gate (`WorkspaceGate.tsx`) shows the card for `start_failed`: the cause's text from `START_FAILURE_KEYS`
   (`shared/workspace-failure-keys.ts`, own-property read; an unknown cause reads as `other`), "Error code: {code}" when
   there is one, and the copy button. `index.ts` installs the offline tripwire after a failed start, always offline.
@@ -2533,7 +2534,10 @@ or `{ ok: false, failure }` with `check: 'build-date'` and its `reason` (`expect
 `import/f12-support-dates.json`): `SupportInput { buildDate, supportMonth, today: CalendarDate, dismissed }`, the
 answer `{ code: 'UPD-AGE-REMINDER', params: { ageMonths } }`, `{ code: 'UPD-SUPPORT-ENDED', params: { supportEnd } }`
 or `{ code: 'UPD-SUPPORT-ENDED-LONG-AGO', params: { supportEnd, ageMonths } }`. Pure, imports nothing, never throws;
-record §8.4's table is the exact rule. No caller yet (PR-6b's notices).
+record §8.4's table is the exact rule. Its one caller (PR-6b, T6.4b): the renderer's
+`screens/updates/update-reminders.ts` (`readReminder`), for Home's notice slot and Settings → Updates alike, with
+`updates:status`'s `buildDate` and support month, the local date and the dismissals kept under the `localStorage`
+key `hilbertraum.updates.dismissedReminders` (_Was:_ "No caller yet (PR-6b's notices)").
 
 ### The update scripts and the start files' update rules (app-update P7, PR-7a; `docs/app-updates.md` §5.2–§5.6, §5.8)
 What PR-7a writes and reads on the drive, by file. Record table B is the exact contract (B.1 names, B.2 grammars under
@@ -2756,6 +2760,19 @@ harness; `tests/integration/launcher-frozen-text.test.ts` holds record §5.6's f
   (the labels say "engine or tools"). An end that is still in the recorder's memory buffer (workspace
   locked) when the app quits is lost. The names are permanent: an in-app updater records the same types
   with its own `trigger`.
+✅ **The update import (app-update W-18; PR-6b, T6.10b; `docs/app-updates.md` §8.6):** `update_staged`,
+  label key `diag.audit.update_staged` ("Update prepared"), once per import that commits. Message: the fixed
+  English "An update was prepared on the drive". Metadata: `{ version }` only (the staged version), never a
+  path, the update file's name or anything the user typed. The update service hands it to its audit hook
+  (`UpdateAuditHook`, `services/updates/service.ts`) after the drive's `update.log` has its `import-staged`
+  line; `services/updates/audit-hook.ts`'s `updateAuditHook(record, admitsWork)` writes it through the
+  `AuditRecorder` only while `admitsWork()` answers true when the event fires: `initBackend` sets it, as its
+  last statement, with `() => workspaceAdmitsWork(workspace)` (the AUD-02 predicate), and the start-failure
+  state sets none. While the workspace is locked or a lock tears down, the event is dropped, never put in
+  the recorder's locked-vault buffer; the `import-staged` line stays the import's record. So the Activity
+  card shows "Update prepared: An update was prepared on the drive" for an import made while unlocked and
+  nothing for one made from the unlock screen; the version is shown in Diagnostics' "Prepared update" row,
+  not in the entry. `update_applied` and `update_rolled_back` are P7's.
 ✅ **`services/offlineGuard.ts` seam (additive):** `AssertOfflinePostureDeps.onViolation?(host)`.
 ✅ **IPC** `ipc/registerAuditIpc.ts` — `getAuditEvents`, `exportAuditLog` (JSON, save-dialog
   pattern). **Renderer:** Diagnostics Activity card (on-demand, type filter, paging, export).
