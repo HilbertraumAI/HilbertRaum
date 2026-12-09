@@ -2475,7 +2475,11 @@ describe('updates:supportDetails: a getter, a build that rejects, and updates/ t
   it('a build that rejects rejects its call, raises no unhandled rejection, and the next call builds again', async () => {
     let broken = true
     const h = harness(WIN32, [{ dir: 'updates' }], {
-      reads: (base) => ({ ...base, rootApps: (root) => (broken ? (null as never) : base.rootApps(root)) })
+      // A narrow named cast, not `as never` (the F-41 ratchet): the wrong type is the point of the row.
+      reads: (base) => ({
+        ...base,
+        rootApps: (root) => (broken ? (null as unknown as ReturnType<typeof base.rootApps>) : base.rootApps(root))
+      })
     })
     const unhandled: unknown[] = []
     const heard = (reason: unknown): void => void unhandled.push(reason)
