@@ -2682,7 +2682,7 @@ export const fr: UiCatalog<'fr'> = {
   'updates.version.supportUntil': 'Mises à jour de sécurité au moins jusqu’à fin {supportEnd}.',
   'updates.install.title': 'Installer une mise à jour',
   'updates.install.hint':
-    'Cette version ne recherche pas de mises à jour sur Internet. Vous les installez à partir d’un ' +
+    'Cette version ne recherche pas de mises à jour sur Internet. Vous les installez depuis un ' +
     'fichier.',
   'updates.import.button': 'Installer une mise à jour depuis un fichier…',
   'updates.run.checking': 'Vérification de la possibilité d’installer une mise à jour ici…',
@@ -2699,8 +2699,8 @@ export const fr: UiCatalog<'fr'> = {
     'Cette confirmation n’est plus valable, rien n’a donc été installé. Pour recommencer, choisissez ' +
     '«\u00A0Installer une mise à jour depuis un fichier…\u00A0».',
   'updates.run.failed':
-    'Il n’est pas possible d’installer une mise à jour à partir d’un fichier pour le moment. ' +
-    'Redémarrez HilbertRaum, puis réessayez.',
+    'Il n’est pas possible d’installer une mise à jour depuis un fichier pour le moment. Redémarrez ' +
+    'HilbertRaum, puis réessayez.',
   'updates.drive.sweeping':
     'HilbertRaum vérifie les fichiers de mise à jour de ce disque. Tant que ce n’est pas terminé, ' +
     'aucune mise à jour ne peut être installée ni retirée.',
@@ -2837,7 +2837,7 @@ export const fr: UiCatalog<'fr'> = {
     'cet ordinateur est fausse, corrigez-la dans les paramètres de cet ordinateur.',
   'updates.import.oldFile.confirm': 'Utiliser ce fichier quand même',
   'updates.import.downloadIncomplete.text':
-    'Ce fichier de mise à jour est incomplet\u00A0: le téléchargement ou la copie s’est arrêté avant ' +
+    'Ce fichier de mise à jour est incomplet\u00A0: la copie ou le téléchargement s’est arrêté avant ' +
     'la fin. Rien n’a été installé. Votre espace de travail n’a pas été modifié.',
   'updates.import.downloadIncomplete.help':
     'Téléchargez à nouveau le fichier de mise à jour et attendez que le téléchargement soit terminé. ' +
@@ -3005,8 +3005,8 @@ export const fr: UiCatalog<'fr'> = {
     'Plus d’aide\u00A0: {address}. Si cette page n’est pas accessible, utilisez {releasesAddress}.',
   'updates.support.copy': 'Copier les détails de la mise à jour pour l’assistance',
   'updates.support.what':
-    'Les détails sont du texte brut en anglais\u00A0: la référence du message depuis lequel vous les ' +
-    'copiez, s’il y en a une\u00A0; les versions de HilbertRaum et du système de cet ' +
+    'Les détails sont du texte simple en anglais\u00A0: la référence du message depuis lequel vous ' +
+    'les copiez, s’il y en a une\u00A0; les versions de HilbertRaum et du système de cet ' +
     'ordinateur\u00A0; les versions de HilbertRaum présentes sur ce disque et l’état de ses fichiers ' +
     '«\u00A0Start HilbertRaum\u00A0»\u00A0; la fin de la période d’assistance de ce disque et sa ' +
     'politique de mises à jour\u00A0; si une mise à jour est préparée ou pas encore terminée, et ' +

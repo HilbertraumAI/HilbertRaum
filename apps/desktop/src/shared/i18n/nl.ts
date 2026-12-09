@@ -2779,7 +2779,7 @@ export const nl: UiCatalog<'nl'> = {
     'Meer hulp: {address}. Is die pagina niet bereikbaar, gebruik dan {releasesAddress}.',
   'updates.support.copy': 'Updatedetails voor ondersteuning kopiëren',
   'updates.support.what':
-    'De details zijn platte tekst in het Engels: de referentie van de melding waaruit je ze ' +
+    'De details zijn gewone tekst in het Engels: de referentie van de melding waaruit je ze ' +
     'kopieert, als er een is; de versies van HilbertRaum en van het systeem van deze computer; de ' +
     'versies van HilbertRaum op deze schijf en de toestand van de bestanden “Start HilbertRaum” op ' +
     'deze schijf; het einde van de ondersteuningsperiode van deze schijf en het beleid van deze ' +
