@@ -48,10 +48,12 @@ export interface StartFailureContext {
  * Every other channel has no handler, so Electron refuses its invoke with "No handler registered for '<channel>'",
  * which names only the channel. In this state the renderer shows the gate's card. For the cause `other` (and a cause
  * the gate does not know) the card offers the update import (app-update T6.5): it reads `updates:status` at its mount
- * and while a run goes, and its button calls `updates:importFile` and `updates:cancel`; for another cause it calls
- * none of them. When the update channels could not be registered those calls are refused too, and the card shows the
- * generic failure, never the refusal's text. The one other call at its start, the engine-problems read
- * (`getAppStatus`), already takes a refusal. P7's hand-off channel joins `registerUpdatesIpc`.
+ * and while a run, a call of its own or the drive check goes (and once more when an answer kept for a later screen
+ * comes); its controls call `updates:importFile` and `updates:cancel`, and its notices' "Copy update details for
+ * support" calls `updates:supportDetails` (then `clipboard:write`); for another cause it calls none of them. When the
+ * update channels could not be registered every such call is refused: the import shows the generic failure, the copy
+ * "Could not copy"; never a refusal's text (PR-6b exit review L-2). The one other call at its start, the engine-problems
+ * read (`getAppStatus`), already takes a refusal. P7's hand-off channel joins `registerUpdatesIpc`.
  */
 export function registerStartFailureIpc(fctx: StartFailureContext): void {
   const handle = guardedHandleFor(fctx)

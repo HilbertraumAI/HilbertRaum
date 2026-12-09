@@ -174,12 +174,18 @@ function driveVersionLine(drive: DriveStatus | null, { t }: LanguageBinding): st
 
 /** W-16 (app-update T6.10b; docs/app-updates.md §8.3): the update prepared on the drive, from `updates:status`, shared
  *  by the card row and the copy report as `driveVersionLine` is. The staged version as written (a technical value, never
- *  translated) on a prepared drive that holds one; "none" when nothing is staged or the root is no prepared drive;
- *  "unknown" when the update status could not be read, which says no fact. */
+ *  translated) when the status names one; "unknown" while the drive check still runs and names none yet (`staged` is
+ *  null until its reads have ended, record §3.5: the drive may hold one the check has not read), and when the update
+ *  status could not be read, which says no fact; "none" when the status names no prepared update otherwise (the root is
+ *  no prepared drive, or its `staged` is null). §3.5's `staged` is null in a few more states in which the drive may still
+ *  hold one (a sweep that threw, a commit that ended refused, `updates/applying/` present): this row says "none" there,
+ *  while "Copy update details for support" says `Staged update: not checked` (a limit; PR-6b exit review L-1). */
 function stagedUpdateLine(updates: UpdatesStatus | null, { t }: LanguageBinding): string {
   if (!updates) return t('diag.app.unknown')
   const drive = updates.drive
-  return drive.kind === 'prepared' && drive.staged ? drive.staged.version : t('diag.app.stagedUpdateNone')
+  if (drive.kind !== 'prepared') return t('diag.app.stagedUpdateNone')
+  if (drive.staged) return drive.staged.version
+  return drive.sweeping ? t('diag.app.unknown') : t('diag.app.stagedUpdateNone')
 }
 
 /** CF-11, CF-29 (record §8.3; the copy deck's code 33): the "policy file unreadable" line under the "Prepared update"

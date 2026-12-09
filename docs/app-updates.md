@@ -5187,9 +5187,16 @@ A plaintext, content-free log on the drive, readable before unlock, for support:
   `diag.app.driveVersionNone`, in all ten catalogs. As built in PR-6b (T6.10b, `875866f6`): the card gains
   the row "Prepared update" (`diag.app.stagedUpdate`) right under "Version recorded on the drive", and the
   report the line `Prepared update: <value>` right after the drive-version line. Its value is the staged
-  version `updates:status` names (a technical value, never translated) on a prepared drive that holds one,
-  "none" (`diag.app.stagedUpdateNone`) when nothing is staged or the root is no prepared drive, and
-  "unknown" (`diag.app.unknown`) when the status could not be read. Diagnostics reads `updates:status` once,
+  version `updates:status` names (a technical value, never translated) on a prepared drive that holds one;
+  "unknown" (`diag.app.unknown`) while the drive check still runs (`drive.sweeping`) and the status names no
+  staged version yet (§3.5: `staged` is null until the check's reads have ended), and when the status could
+  not be read; "none" (`diag.app.stagedUpdateNone`) when the status names no prepared update otherwise (the
+  root is no prepared drive, or its `staged` is null). In the other states in which §3.5's `staged` is null
+  while the drive may still hold one (a start-up sweep that threw, a commit that ended refused,
+  `updates/applying/` present) the row says "none" and "Copy update details for support" says
+  `Staged update: not checked` (a limit; PR-6b exit review L-1; _Was:_ ""none"
+  (`diag.app.stagedUpdateNone`) when nothing is staged or the root is no prepared drive, and "unknown"
+  (`diag.app.unknown`) when the status could not be read"). Diagnostics reads `updates:status` once,
   when it opens. Under that row, only on a prepared drive whose `drive.policy.file` is `unreadable` (never
   `PolicyStatus.policyFilePresent`, CF-29), stands code 33's text (`updates.policy.unreadable.text`): on the
   card a second value under "Prepared update", in the report a line of its own after the row's line; a

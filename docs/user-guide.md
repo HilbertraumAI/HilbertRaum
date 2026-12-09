@@ -1455,8 +1455,9 @@ until it succeeds, so you don't need to visit Performance yourself to keep it cu
 updates. This version doesn't look for updates on the internet: you install them from a file.
 **Install update from a file…** checks an update file you downloaded (its signature, and that it
 fits this drive) and **prepares** it on the drive; this version does not install it yet (finishing an
-update comes with a later version). A prepared update shows its version, its date and, when the file
-says, what it changes, with **Don’t install this update** to remove it from the drive again; your
+update comes with a later version). A prepared update shows its version and, until HilbertRaum is
+started again, its date and (when the file says) what it changes; after a new start it shows the
+version alone. **Don’t install this update** removes it from the drive again; your
 update file isn't changed. You can also start an import on the unlock screen, without unlocking
 (**Updates and help…**). **Copy update details for support** puts plain text about the drive's update
 state on the clipboard for a support request; [`PRIVACY.md`](../PRIVACY.md) says what it holds. Home

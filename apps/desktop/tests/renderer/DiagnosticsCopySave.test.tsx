@@ -580,6 +580,42 @@ describe('Settings → Diagnostics (advanced) — the prepared update and the po
     expect(lines.filter((line) => line === text)).toHaveLength(shown ? 1 : 0)
   })
 
+  // PR-6b exit review L-1 (record §3.5 `updates:status`: `staged` is null until the drive check's reads have ended): while
+  // the drive check still runs and the status names no staged version, the drive may hold a prepared update that the
+  // check has not read yet, so the row says "unknown", never "none"; a version the status names is shown, the check
+  // running or not. Diagnostics reads the status once, when it opens. One row for the card, one for the report. The row
+  // reads "unknown" before any answer too, so each row waits for code 33's line (this drive's policy file does not read),
+  // which only the answered status brings, before it reads the row.
+  const CHECKING = [
+    { name: 'no staged version named yet', staged: null, want: () => en('diag.app.unknown') },
+    { name: 'a staged version named', staged: { version: '1.2.0-rc.1' }, want: () => '1.2.0-rc.1' }
+  ]
+  const checkingDrive = (staged: { version: string } | null): UpdatesStatus =>
+    updatesStatus({
+      drive: preparedDrive({ staged, sweeping: true, policy: { install: 'allowed', maxVersion: null, file: 'unreadable' } })
+    })
+
+  it.each(CHECKING)('while the drive check runs, $name: the card row', async ({ staged, want }) => {
+    stubDiagnostics({ updatesStatus: answers(checkingDrive(staged)) })
+    renderDiagnostics()
+    await screen.findByText('HilbertRaum 0.1.20')
+    await screen.findByText(en('updates.policy.unreadable.text'))
+    expect(stagedRow().value?.textContent).toBe(want())
+  })
+
+  it.each(CHECKING)('while the drive check runs, $name: the Copy report’s line', async ({ staged, want }) => {
+    const user = userEvent.setup()
+    stubDiagnostics({ updatesStatus: answers(checkingDrive(staged)) })
+    renderDiagnostics()
+    await screen.findByText('HilbertRaum 0.1.20')
+    await screen.findByText(en('updates.policy.unreadable.text'))
+    await user.click(screen.getAllByRole('button', { name: 'Copy' })[0])
+    const lines = (lastCopied ?? '').split('\n')
+    const at = lines.findIndex((line) => line.startsWith(`${en('diag.app.driveVersion')}: `))
+    expect(at).toBeGreaterThan(0)
+    expect(lines.slice(at + 1, at + 3)).toEqual([`${en(STAGED)}: ${want()}`, en('updates.policy.unreadable.text')])
+  })
+
   it('in another language: the version untouched and code 33\u{2019}s line, in the report and again in its English copy (#812)', async () => {
     const lang = 'fr'
     stubDiagnostics({ updatesStatus: answers(withPolicy('unreadable', { version: '1.2.0-rc.1' })) })
