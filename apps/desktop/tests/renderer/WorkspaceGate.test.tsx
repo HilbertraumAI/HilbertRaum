@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { render, screen, cleanup, waitFor, act, getDefaultNormalizer, within, configure } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { WorkspaceGate } from '../../src/renderer/screens/WorkspaceGate'
+import { SettingsScreen } from '../../src/renderer/screens/SettingsScreen'
 import { claimDamagedNotice } from '../../src/renderer/screens/updates/update-reminders'
 import { __resetSupportCopyForTests } from '../../src/renderer/screens/updates/SupportCopy'
 import { passwordStrength } from '../../src/renderer/components'
@@ -1611,6 +1612,60 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       const card = (await within(sheet).findByRole('heading', { name: 'Prepared update' })).closest('section') as HTMLElement
       expect(within(card).getByText('Date of this update: May 3, 2027')).toBeVisible()
       expect(within(card).getByText('Faster answers from long documents.')).toBeVisible()
+    })
+  })
+
+  // App-update T6.9b F3 (the re-check's m-3; lens 4 M-4's second case, "or the app locks itself during the run"; record
+  // §3.7 "What an import place keeps across screens"): the lock unmounts Settings → Updates while main copies; the
+  // answer comes back while the unlock screen stands, and the gate's one import state takes it, but draws it nowhere (the
+  // sheet is never opened, and a password that is refused for a reason an update cannot fix offers no import). The user
+  // unlocks. The answer goes back to this window's keeping when the gate goes, and the next import place shows it, once.
+  describe('a late answer at the unlock screen (T6.9b F3)', () => {
+    const COPYING = updatesStatus({
+      drive: preparedDrive(),
+      import: { state: 'copying', done: 1, total: 4, update: { version: '0.2.0', issued: null, summary: null }, notices: [] }
+    })
+    const NOT_GENUINE_TEXT =
+      'This file’s signature is not valid, so HilbertRaum can’t confirm that it is a genuine HilbertRaum update. Nothing ' +
+      'was installed. Your workspace is unchanged.'
+
+    it('the answer the gate took but never drew shows in Settings → Updates after the unlock, once', async () => {
+      const user = userEvent.setup()
+      let current = OFFERED
+      const answer = deferred<ImportFileAnswer>()
+      const reads = vi.fn(async () => current)
+      stubApi({ updatesStatus: reads, updatesImportFile: vi.fn(() => answer.promise) })
+      render(<SettingsScreen tab="updates" />)
+      await user.click(await screen.findByRole('button', { name: IMPORT }))
+      current = COPYING
+      expect(await screen.findByText('Copying the update to this drive and checking it… 25%')).toBeVisible()
+      cleanup() // the lock unmounts every screen
+
+      render(<WorkspaceGate state={LOCKED_ENCRYPTED_WORKSPACE} onUnlocked={vi.fn()} />)
+      const atGate = reads.mock.calls.length
+      await waitFor(() => expect(reads.mock.calls.length).toBeGreaterThan(atGate)) // the gate's state sees the run
+      // main ends the run; the gate's state reads that and stops reading (its run is over on this screen).
+      const running = reads.mock.calls.length
+      current = OFFERED
+      await waitFor(() => expect(reads.mock.calls.length).toBeGreaterThan(running))
+      await act(async () => {})
+      const before = reads.mock.calls.length
+      answer.resolve({ kind: 'refused', refusal: { code: 'UPD-NOT-GENUINE', params: {} } })
+      // The gone screen reads once after its answer and keeps it; the gate's state, told, reads once more and takes it.
+      await waitFor(() => expect(reads.mock.calls.length).toBe(before + 2))
+      await act(async () => {})
+      expect(screen.queryByText(NOT_GENUINE_TEXT)).not.toBeInTheDocument()
+      cleanup() // the unlock unmounts the gate
+
+      render(<SettingsScreen tab="updates" />)
+      expect(await screen.findByText(NOT_GENUINE_TEXT)).toBeVisible()
+      expect(screen.getByText('Reference: UPD-NOT-GENUINE')).toBeInTheDocument()
+      cleanup()
+
+      render(<SettingsScreen tab="updates" />)
+      await screen.findByRole('button', { name: IMPORT })
+      await act(async () => {})
+      expect(screen.queryByText(NOT_GENUINE_TEXT)).not.toBeInTheDocument()
     })
   })
 })

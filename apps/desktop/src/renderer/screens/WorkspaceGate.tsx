@@ -94,7 +94,10 @@ function failureText(
  * The refusals an update can fix (app-update T6.5, B2; record §3.4 (i)), on the unlock card and the create form alike
  * (CF-11): a workspace from a newer version (the vault-format refusal answers `workspace_newer` too), one this version
  * could not open, a schema it can't read. Their banner holds the import button, or the line in its place. A wrong
- * password, or any other refusal, shows none.
+ * password, or any other refusal, offers none of its own; but a control that stood on the card when the password was
+ * sent again, while the import held a run or an answer, stays in the next failure's banner until the next submit, also
+ * once its run has ended and its answer was closed (T6.9b F1b, lens 4 m-6; the re-check's n-4), so such a banner may
+ * hold a bare import button.
  */
 const UPDATE_CAN_FIX: readonly WorkspaceFailureReason[] = ['workspace_newer', 'vault_open_failed', 'workspace_schema_unreadable']
 

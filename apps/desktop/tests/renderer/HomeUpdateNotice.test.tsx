@@ -186,6 +186,85 @@ describe('Home — the update notice slot (T6.4b)', () => {
   })
 })
 
+// App-update T6.9b F3 (the re-check of the fix round, `recheck.md` m-4 (a), (b), (c)): three rules of F1b that no row
+// held. The slot says nothing for the notice that stands when Home opens (D-1 point 5): read once the region's two
+// animation frames have passed. Home reads the status again every 250 ms while the drive check runs (lens 1 m-5) and no
+// more once it has ended, and never after Home is gone (with vitest's clock, so the absence of a read is seen at once).
+describe('Home — the slot at its first status, and the status reads (T6.9b F3)', () => {
+  /** Three animation frames: a region speaks two frames after a change. */
+  const threeFrames = (): Promise<void> =>
+    act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    })
+
+  it('the slot says nothing for the notice that stands when Home opens, three frames on', async () => {
+    homeWith(updatesStatus({ buildDate: BUILD_DATE }))
+    const notice = (await screen.findByText(AGE_TEXT)).closest('.banner') as HTMLElement
+    const region = (notice.parentElement as HTMLElement).querySelector('[role="status"].sr-only')
+    expect(region).not.toBeNull()
+    await threeFrames()
+    expect(region).toBeEmptyDOMElement()
+  })
+
+  describe('on vitest’s clock', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+      vi.setSystemTime(new Date(NOW))
+    })
+
+    /** Moves the clock on in steps of 10 ms, each in its own `act`, so Home draws after each step as a window would. */
+    async function step(ms: number): Promise<void> {
+      for (let left = ms; left > 0; left -= 10) {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(Math.min(10, left))
+        })
+      }
+      if (ms === 0) await act(async () => {})
+    }
+
+    const CHECKING_DRIVE = updatesStatus({ buildDate: BUILD_DATE, drive: preparedDrive({ sweeping: true }) })
+    const CHECKED_DRIVE = updatesStatus({ buildDate: BUILD_DATE, drive: preparedDrive() })
+
+    it('Home reads every 250 ms while the drive check runs, and no more once it has ended', async () => {
+      let current = CHECKING_DRIVE
+      const reads = vi.fn(async () => current)
+      stubHomeApi({ updatesStatus: reads })
+      renderHome()
+      await step(0)
+      expect(reads).toHaveBeenCalledTimes(1)
+      await step(250)
+      expect(reads).toHaveBeenCalledTimes(2)
+      current = CHECKED_DRIVE
+      await step(250)
+      expect(reads).toHaveBeenCalledTimes(3)
+      await step(2000)
+      expect(reads).toHaveBeenCalledTimes(3)
+    })
+
+    it.each(['with its next read waiting', 'with a read under way'])('no read after Home is gone, %s', async (when) => {
+      const second = deferred<UpdatesStatus>()
+      const reads = vi
+        .fn<() => Promise<UpdatesStatus>>()
+        .mockResolvedValueOnce(CHECKING_DRIVE)
+        .mockImplementationOnce(() => second.promise)
+        .mockResolvedValue(CHECKING_DRIVE)
+      stubHomeApi({ updatesStatus: reads })
+      renderHome()
+      await step(0)
+      expect(reads).toHaveBeenCalledTimes(1)
+      const underWay = when === 'with a read under way'
+      if (underWay) {
+        await step(250)
+        expect(reads).toHaveBeenCalledTimes(2)
+      }
+      cleanup()
+      second.resolve(CHECKING_DRIVE)
+      await step(2000)
+      expect(reads).toHaveBeenCalledTimes(underWay ? 2 : 1)
+    })
+  })
+})
+
 // T6.9b F1b: rows that need code 29's once-per-start claim still open. The claim lives as long as its module
 // (`update-reminders.ts`), and this file's code 29 row above uses it, so each row here is a new start of the renderer:
 // its modules loaded again (React and the testing library are packages, which vitest does not load again; the precedent:

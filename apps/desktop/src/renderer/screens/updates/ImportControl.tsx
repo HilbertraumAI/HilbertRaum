@@ -82,6 +82,8 @@ export interface UpdateImport {
   /** Counts the discards that removed the prepared update while the old-file question stayed open (T6.9b F1b, lens 4
    *  m-5): the question keeps the place, so the place's region says the removal. */
   readonly removedBesideQuestion: number
+  /** An import place drew this outcome (T6.9b F3, re-check m-3): a late answer drawn is not given back at the unmount. */
+  readonly drawn: (outcome: Outcome) => void
   readonly startImport: (arg?: ImportFileArgument) => void
   readonly answerOldFile: (useIt: boolean) => void
   readonly cancel: () => void
@@ -119,6 +121,9 @@ export function useUpdateImport(enabled = true): UpdateImport {
   // The outcome on screen, for a discard's answer that comes after the render that made the call.
   const shown = useRef<Outcome | null>(outcome)
   shown.current = outcome
+  // A late answer this state took that no import place has drawn yet (T6.9b F3, the re-check's m-3): on the unlock
+  // screen the gate's one state stands while no place may show it (the sheet closed, no failure banner with the import).
+  const undrawn = useRef<Outcome | null>(null)
 
   useEffect(() => {
     mounted.current = true
@@ -152,7 +157,10 @@ export function useUpdateImport(enabled = true): UpdateImport {
           // An answer whose screen was gone (T6.9b F1b, lens 4 M-4): this place shows it, in the same render as the
           // status at a mount (page content: nothing is said), or as news to a place that stands.
           const late = takeUnheldOutcome()
-          if (late !== null) setOutcome(late)
+          if (late !== null) {
+            undrawn.current = late
+            setOutcome(late)
+          }
         }
       }
       setLoaded(true)
@@ -169,6 +177,16 @@ export function useUpdateImport(enabled = true): UpdateImport {
     return onUnheldOutcome(() => void read())
   }, [enabled])
 
+  // A late answer that no place drew goes back to this window's keeping when this state goes (the gate's at the unlock),
+  // so the next import place shows it (T6.9b F3, re-check m-3). Declared after the subscription above, so at the unmount
+  // this state has stopped listening before it gives the answer back.
+  useEffect(
+    () => () => {
+      if (undrawn.current !== null) keepUnheldOutcome(undrawn.current)
+    },
+    []
+  )
+
   const polling =
     calling !== null ||
     (status !== null && (runGoing(status) || (status.drive.kind === 'prepared' && status.drive.sweeping)))
@@ -183,6 +201,8 @@ export function useUpdateImport(enabled = true): UpdateImport {
   function begin(kind: 'import' | 'discard'): boolean {
     if (callingRef.current !== null) return false
     callingRef.current = kind
+    // A new call of this state comes after the late answer it may hold: that answer is not given back any more.
+    undrawn.current = null
     setCalling(kind)
     setOutcome((current) => (kind === 'discard' && current?.kind === 'confirm' ? current : null))
     setCallFailed(false)
@@ -278,6 +298,9 @@ export function useUpdateImport(enabled = true): UpdateImport {
     outcome,
     discards,
     removedBesideQuestion,
+    drawn: (drawnOutcome) => {
+      if (undrawn.current === drawnOutcome) undrawn.current = null
+    },
     startImport: (arg) => void startImport(arg),
     answerOldFile,
     cancel: () => void cancel(),
@@ -453,6 +476,12 @@ export function ImportControl({
     if (removed) news.push(t('updates.staged.discarded'))
     const failedNow = failed && !before.failed
     if (failedNow) news.push(t('updates.run.failed'))
+    // A failure that has cleared (a read that answers after a failed one, or the next action) takes its words out of the
+    // region at once, so they never stand beside a healthy run (T6.9b F3, re-check m-2).
+    if (before.failed && !failed) {
+      const failedText = t('updates.run.failed')
+      setSaid((now) => (now !== null && now.lines.includes(failedText) ? null : now))
+    }
     if ((moved || news.length > 0 || !front) && waiting.current !== null) {
       clearTimeout(waiting.current)
       waiting.current = null
@@ -475,14 +504,23 @@ export function ImportControl({
     else if (moved && !failed) setSaid(null)
   })
 
+  // A late answer drawn here is not given back when the import state goes (T6.9b F3, re-check m-3).
+  useEffect(() => {
+    if (answer !== null) updates.drawn(answer)
+  }, [answer])
+
   // ---- Where the focus goes (T6.9b F1a, D-2 point 3) -----------------------------------------------------------------
   // The place itself stands as an element of its own (`tabIndex={-1}`), for a control that leaves by its own press
   // where no import button stands: "Don't install this update" beside a line in the button's place (T6.9b F1b, F1a's
-  // ruling (c)).
+  // ruling (c)), and where the import button is `disabled` while a copy call of this window has not answered, since a
+  // disabled button takes no focus (T6.9b F3, re-check m-1).
   const placeRef = useRef<HTMLDivElement>(null)
-  /** The focus goes to the import button, or to the place when none stands there, before a control leaves by its own
-   *  press. */
-  const focusImport = (): void => (importRef.current ?? placeRef.current)?.focus()
+  /** The focus goes to the import button, or to the place when none stands there or the button is `disabled`, before a
+   *  control leaves by its own press. */
+  const focusImport = (): void => {
+    const button = importRef.current
+    ;(button !== null && !button.disabled ? button : placeRef.current)?.focus()
+  }
   // The run's Cancel, when it leaves the page while it has the focus (at a stop, at the run's end): the import button
   // takes it. A stable callback ref sees the Cancel go while it is still in the page, before React removes it.
   const cancelNode = useRef<HTMLButtonElement | null>(null)
@@ -575,7 +613,9 @@ export function ImportControl({
                 focusImport()
                 updates.answerOldFile(true)
               }}
-              disabled={copyPending}
+              // While a call of this window goes (a discard under the question, T6.9b F3 re-check n-3) or a copy call
+              // has not answered, main would answer it `busy`.
+              disabled={copyPending || calling !== null}
             >
               {t('updates.import.oldFile.confirm')}
             </Button>
