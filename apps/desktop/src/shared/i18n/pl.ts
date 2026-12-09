@@ -2716,7 +2716,7 @@ export const pl: UiCatalog<'pl'> = {
     'Ten plik aktualizacji ma datę {date}. Według daty tego komputera jest to data z przyszłości.',
   'updates.import.issuedInFuture.help':
     'Sprawdź datę i godzinę na tym komputerze i popraw je w ustawieniach tego komputera, jeśli są ' +
-    'nieprawidłowe. Z tego powodu aktualizacja nie jest odrzucana.',
+    'nieprawidłowe. Aktualizacja nie jest z tego powodu odrzucana.',
   'updates.import.oldFile.text':
     'Ten plik aktualizacji pochodzi z dnia {date}. Według daty tego komputera było to ponad rok ' +
     'temu, więc może istnieć nowsza aktualizacja.',

@@ -2445,8 +2445,8 @@ export const tr: UiCatalog<'tr'> = {
     'Daha yeni bir sürüm edinmek için onu bu kopyayı aldığınız yerden indirin ve yeni indirdiğinizi ' +
     'bu kopyanın yerine kullanın.',
   'updates.import.tooNew.text':
-    'Bu güncelleme dosyası HilbertRaum’un {runningVersion} sürümü için çok yeni, bu yüzden doğrudan ' +
-    'kurulamaz.',
+    'Bu güncelleme dosyası HilbertRaum’un {runningVersion} sürümü için fazla yeni, bu yüzden ' +
+    'doğrudan kurulamaz.',
   'updates.import.tooNew.help':
     'Önce bir ara güncelleme kurun. Sürümünüz için doğru güncelleme dosyasını ' +
     '{address}/from/{runningVersion} adresinde bulabilirsiniz.',
@@ -2470,7 +2470,7 @@ export const tr: UiCatalog<'tr'> = {
     'değilseniz dosyayı kullanmayın.',
   'updates.import.forNewerHilbertRaum.text':
     'Bu bir HilbertRaum dosyası, ancak HilbertRaum’un {runningVersion} sürümü bu dosyayı kullanamaz. ' +
-    'Daha yeni bir sürüm bu dosyayı kullanabilir.',
+    'Belki daha yeni bir sürüm bu dosyayı kullanabilir.',
   'updates.import.forNewerHilbertRaum.help':
     'Daha yeni bir sürüm edinmek için sürümünüze uygun güncelleme dosyasını ' +
     '{address}/from/{runningVersion} adresinde arayın.',
@@ -2523,7 +2523,7 @@ export const tr: UiCatalog<'tr'> = {
     'sistemini güncelleyin. Bu mümkün değilse bu güncellemeyi kurmamanız daha iyi olur.',
   'updates.system.win32': 'Windows {version} sürümü',
   'updates.system.darwin': 'macOS {version}',
-  'updates.system.linux': 'glibc {version} kullanan Linux',
+  'updates.system.linux': 'Linux (glibc {version})',
   'updates.import.issuedInFuture.text':
     'Bu güncelleme dosyası {date} tarihli. Bu bilgisayarın tarihine göre bu, gelecekteki bir tarih.',
   'updates.import.issuedInFuture.help':
@@ -2689,9 +2689,9 @@ export const tr: UiCatalog<'tr'> = {
     'dosyalardan gelir. HilbertRaum’un bu sürümünün kendisinin yazdıkları, orada ve ayrıntıların ' +
     'geri kalanında, hiçbir dosya yolu, kullanıcı adı veya bilgisayar adı içermez; belgelerinizin, ' +
     'sohbetlerinizin veya parolalarınızın hiçbirini de içermez. Bu dosyalara başka bir program veya ' +
-    'bir kişi de yazmış olabilir: HilbertRaum bu satırlardan, tanıdığı kullanıcı adlarını ve bu ' +
-    'bilgisayarın klasörlerini elinden geldiğince kaldırır, ancak bir yolun parçaları, bir dosya adı ' +
-    'veya bir ad kalabilir.',
+    'bir kişi de yazmış olabilir: HilbertRaum bu satırlardan, bu bilgisayarın kullanıcı adları ve ' +
+    'klasörleri arasından tanıdıklarını elinden geldiğince kaldırır, ancak bir yolun parçaları, bir ' +
+    'dosya adı veya bir ad kalabilir.',
   'updates.support.contact': 'Bunları desteğe göndereceğiniz bir mesaja yapıştırın: {contact}',
   // ---- Main-process strings (Phase 41, i18n record §3.3 two-rule boundary) --------------
   'main.ingest.pdfScanDetected': 'Bu PDF bir tarama gibi görünüyor; henüz okunabilir metni yok.',
