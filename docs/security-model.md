@@ -527,9 +527,10 @@ found and read, not that it parsed.)
   field, read from disk at every call (outside `loadPolicy`'s F-30 cache, so an edit that keeps the
   file's size and time still counts), answering tokens only (`install`: `allowed`, `managed` or
   `invalid`; the `max_version` cap; `file`: `read`, `none` or `unreadable`). A junk value, `null`
-  included, blocks as `invalid`; `false` blocks as `managed`, whatever else the block says. In this
-  build only the sell gate reads them (a Kit whose policy reads `invalid` is refused); the in-app
-  update they govern is not built yet.
+  included, blocks as `invalid`; `false` blocks as `managed`, whatever else the block says. The
+  update import reads them (at every import, and for the update status the screens show), and so
+  does the sell gate (a Kit whose policy reads `invalid` is refused); installing an update, which
+  they also govern, is not built yet.
 - **The damaged-file exception (G-14).** Where `loadPolicy` fails closed, `readUpdatePolicy` does
   the opposite on purpose: a missing `policy.json` on a prepared drive, or a damaged one (empty, not
   JSON, not an object, a folder, a read error, over 1 MiB), keeps installing **allowed** and answers
@@ -4544,7 +4545,8 @@ instead:
 - **What each may read and write**, and only on a prepared drive (on any other root, and in a failure
   state with no layout, `status` answers "no drive", the discard refuses `UPD-NOT-A-DRIVE` and the
   import refuses `UPD-NOT-A-DRIVE` (in a build that embeds no key, `UPD-NOT-AVAILABLE` instead, which
-  it checks first), reading and writing nothing under the root or the user-data folder; F-21):
+  it checks first), and `supportDetails` answers its block with every drive field "not a prepared
+  drive", reading and writing nothing under the root or the user-data folder; F-21):
   - `updates:importFile` reads the picked file through one read-only descriptor, `config/policy.json`'s
     update keys, `config/drive-release.json` and the drive root's listing (for the version rule), what
     is under `updates/` (`staging/`, `applying/`, `last-result.txt`, `last-result.seen`) and the free
@@ -4564,15 +4566,19 @@ instead:
     reads, the drive root's listing, `config/drive-release.json`, the drive's free space, and under
     `updates/` the bounded end of `update.log` and `last-result.txt`, `unconfirmed.txt`, `applying/`
     with its `handoff.txt` and counters, and `applied/<running version>.dsse.json`, whose verified list
-    it compares the start files at the drive root against. Each file is opened once, read-only, and
-    checked as a regular file at its name; a link is never followed (a damage limit, as for the import,
-    below). Its one write is the import's one-byte probe file under `updates/`, which the probe removes
-    again (deleted unless another program holds it); right before it the service tests `updates/` again
-    as a real folder and runs no probe unless it is one. It makes no folder, writes no `update.log` line and calls
-    no audit hook. It builds one block at a time and reads the drive for a block at most once per
-    250 ms, and while its probe runs an import or a discard answers "busy". The lines it copies from
-    the drive's logs pass the log redaction (`log-redact.ts`) as a best effort, which leaves parts of a
-    path, a file name and some names (record §5.9 V8, §11.3);
+    it compares the start files at the drive root against. Each file the block's builder opens itself
+    (the files under `updates/` and the start files at the drive root) is opened once, read-only, and
+    checked as a regular file at its name, never through a link (a damage limit, as for the import,
+    below). `config/policy.json` is read as every import reads it: a link at that name is followed
+    (record §8.1). Its one write is the import's probe at the one name `updates/.write-probe`: it
+    removes what stands at that name (a leftover of an earlier probe, a link by its own name, an empty
+    folder), writes one byte and removes the file again (it stays only while another program holds
+    it); right before it the service tests `updates/` again as a real folder and runs no probe unless
+    it is one. It makes no folder, writes no `update.log` line and calls no audit hook. It builds one
+    block at a time and reads the drive for a block at most once per 250 ms, and while its probe runs
+    an import or a discard answers "busy". The lines it copies from the drive's logs pass the log
+    redaction (`log-redact.ts`) as a best effort, which leaves parts of a path, a file name and some
+    names (record §5.9 V8, §11.3);
   - none reads or writes anything under `workspace/`, and nothing is written outside `updates/`. The
     start step's sweep, at every start of a prepared drive and so before any unlock, reads
     `updates/staging/` and removes what record §4.5 decides, by awaited calls that never hold the main

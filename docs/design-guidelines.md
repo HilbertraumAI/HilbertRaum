@@ -321,9 +321,11 @@ The current dark palette survives as the dark theme (lightly tuned per §4.3).
   Roving tabindex + arrow keys.
 - **Banners & toasts.** Banner = persistent, in-context, semantic left border + icon + text
   + optional action. Toast = transient confirmation (3–5s, polite ARIA live) for
-  "Copied" / "Saved". Never toasts for actionable errors; never stacked top banners. The update
-  notices are this banner, one at a time per place, with two closed-by-default parts and a muted
-  reference line (§11.26).
+  "Copied" / "Saved". Never toasts for actionable errors; never stacked top banners. The standing
+  update notices (the damaged-on-drive notice, the policy-unreadable notice, a reminder) are this
+  banner, one at a time per place; an import's own answer (a refusal, the old-file question, up to two
+  warnings) shows with the import, in the same form: two parts, closed by default but for a refusal's
+  help, and a muted reference line (§11.26).
 - **Modals.** `--shadow-3`, `--radius-lg`, max ~480px (confirm) / 640px (form). Focus trap,
   Esc closes, focus returns to trigger, primary button on the right. Destructive confirms
   and first-run only.
@@ -2468,20 +2470,23 @@ macOS notice's values", §3.7, §5.7, §5.8, §8.4. Cite this section as **§11.
   line, not three (`app-updates.md` §3.4).
 - **One primary per view** (§6). The import button is primary in Settings → Updates and in the sheet,
   and secondary inside a failure banner, where the card's own action (Unlock, Create) stays the primary,
-  and while the old-file question stands, whose "Use this file anyway" is then the primary.
-- **One form for every update notice (G-37).** One in-context banner per place, one at a time, in the
-  order `app-updates.md` §5.7 sets (Home: the damaged-on-drive notice once per start, then a reminder;
-  Settings → Updates: also the policy-unreadable notice; the unlock screen's sheet: the damaged-on-drive
-  notice only). Inside it: the message; **"What you can do"**, a disclosure with the help and a "More
-  help" line naming the two addresses, open for a refusal (it holds the address or the action) and
-  closed for every other notice; **"Details for support"**, a closed disclosure with **"Copy update
-  details for support"**, on a Kit the support contact line, and the muted reference line
-  "Reference: UPD-…". A reminder closes with "Hide for 6 months" (a small secondary button), another
-  notice with the banner's ✕, and a line that stands in the import button's place does not close: it
-  stays while its cause holds.
+  and while the old-file question stands, whose "Use this file anyway" is then the primary (secondary
+  too inside a failure banner).
+- **One form for every update notice (G-37).** The standing update notices (the damaged-on-drive
+  notice, the policy-unreadable notice, a reminder) are one in-context banner per place, one at a time,
+  in the order `app-updates.md` §5.7 sets (Home: the damaged-on-drive notice once per start, then a
+  reminder; Settings → Updates: also the policy-unreadable notice; the unlock screen's sheet: the
+  damaged-on-drive notice only); an import's own answer (a refusal, the old-file question, up to two
+  warnings) shows with the import, in the same form. Inside it: the message; **"What you can do"**, a
+  disclosure with the help and a "More help" line naming the two addresses, open for a refusal (it
+  holds the address or the action) and closed for every other notice; **"Details for support"**, a
+  closed disclosure with **"Copy update details for support"**, on a Kit the support contact line, and
+  the muted reference line "Reference: UPD-…". A reminder closes with "Hide for 6 months" (a small
+  secondary button), another notice with the banner's ✕, and a line that stands in the import button's
+  place does not close: it stays while its cause holds.
 - **Calm tones, no alarm** (§1 principle 2). Refusals, warnings and the drive notices use the `warning`
   tone, the reminders `info`; no update notice uses `error`. Nothing is lost when an import is refused,
-  and most messages say "Your workspace is unchanged".
+  and many refusals say "Nothing was installed" or "Your workspace is unchanged".
 - **The reference code is the machinery, so it sits behind a disclosure** (§1 principle 3, §7's second
   exception). One code per frozen message, never reused; a refusal's `update.log` line carries it, and
   the project's update page is to hold one anchor per code, so support can match a message in any

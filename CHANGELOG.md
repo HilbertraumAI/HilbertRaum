@@ -77,10 +77,11 @@ from its first public `1.0.0` release onward.
   import is also offered on the unlock screen without unlocking (**Updates and help…**, and in the
   messages an update can fix) and, for some causes, on the screen shown when HilbertRaum could not
   start. HilbertRaum checks the file entirely offline and copies it into the drive's `updates/` folder;
-  it does not install it, and this version still carries no update key, so it accepts no update file
-  yet. Home and Settings → Updates also show a reminder once this version is 6 months old (**Hide for 6
-  months** hides it on this computer) and, on a Kit, once its support period has ended. A Mac copy opened from its folder on
-  the Mac instead of from the drive now says so (**Start HilbertRaum on the drive**). **Copy update
+  it does not install it, and this version still carries no update key: until it does, the button's
+  place shows "This copy of HilbertRaum can’t install update files." Home and Settings → Updates also
+  show a reminder once this version is 6 months old (**Hide for 6 months** hides it on this computer)
+  and, on a Kit, once its support period has ended. A Mac copy opened from its folder on the Mac
+  instead of from the drive now says so (**Start HilbertRaum on the drive**). **Copy update
   details for support** puts plain text about the drive's update state on the clipboard for a support
   request; the privacy notice says what it holds. Settings → Diagnostics (advanced) shows the prepared
   update, and its Activity panel notes an update prepared while the workspace was unlocked. For

@@ -1507,7 +1507,8 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
   known; with a cap, a version above it in SemVer 2.0.0 order (pre-releases ordered, build metadata
   ignored), or one that does not parse, is `above-max`. `updates.allow_online_check` is reserved: no
   reader reads a value of it, and nothing ORs it into `resolveNetwork`, `networkAllowedByPolicy` or
-  the status line. In this build only the sell gate calls `readUpdatePolicy`. **Later writers** never
+  the status line. Its callers in this build: the update import (every import, and `updates:status`)
+  and the sell gate. **Later writers** never
   widen the `max_version` grammar and never change the types of `allow_user_install` or of `updates`
   (release 1 would read the new form as `invalid`). Golden: `tests/fixtures/readers/f8-policy/`.
 - **`resolveNetwork(policy, allowNetworkSetting)`** → `{ networkAllowedByPolicy, networkAllowed,

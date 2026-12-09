@@ -85,8 +85,9 @@ From the root, these paths are derived and created (idempotently) on first run:
 │   │   │                  #   staged.json (the commit marker); each written as <name>.tmp + a rename
 │   │   └── .incoming-<v>/ #   the members of <v> while they are written and hashed; removed by the
 │   │                      #   commit, a refusal, a cancel or the next start's sweep
-│   ├── .write-probe       #   transient: an import's write check writes one byte here and deletes it
-│   │                      #   again (a file another program holds may stay until the next import)
+│   ├── .write-probe       #   transient: the write check of an import or of "Copy update details for
+│   │                      #   support" writes one byte here and deletes it again (a file another
+│   │                      #   program holds may stay until the next check)
 │   └── last-result.txt    #   the update attempts' outcome lines, append-only: the update scripts write
 │                          #   applied, went-back, fallback, incomplete, timeout, io-error or
 │                          #   synced-folder, a start file's launch counter fallback, and the app its own
@@ -190,9 +191,10 @@ HILBERTRAUM/
 │                                                #   app-updates.md §8.2); staging/ (an imported update: <v>/ with
 │                                                #   files/, hilbertraum-release.dsse.json, staged.txt and, last,
 │                                                #   staged.json, at most one; .incoming-<v>/ while its members are
-│                                                #   written and hashed; app-updates.md §4.2, §4.5); .write-probe (an
-│                                                #   import's one-byte check, deleted again unless another program
-│                                                #   holds it); last-result.txt (the update scripts', the start
+│                                                #   written and hashed; app-updates.md §4.2, §4.5); .write-probe (the
+│                                                #   one-byte write check of an import or of "Copy update details for
+│                                                #   support", deleted again unless another program holds it);
+│                                                #   last-result.txt (the update scripts', the start
 │                                                #   files' and the app's outcome lines; an import's commit
 │                                                #   appends its `cleared` line); since P7 also the update's
 │                                                #   own entries, as in the layout above: applying/ (an update
@@ -282,7 +284,9 @@ HILBERTRAUM/
 >   exists since app-update P7's first half: a forward update's script writes `<v>.json` there (one
 >   line: the version it installed and, per system, the version it replaced, `none` or `unknown`) and
 >   `<v>.dsse.json` (a copy of the update's signed envelope), for the new version to read; release 1
->   never reads them (`app-updates.md` §5.5 "J5's records"). No build hands an update to the scripts
+>   reads only `<its own version>.dsse.json`, for the "Start files" line of "Copy update details for
+>   support", and never reads `<v>.json` (`app-updates.md` §5.5 "J5's records", §5.9 `Start files`).
+>   No build hands an update to the scripts
 >   yet (see *Updating a drive* below). `incoming/` is not part of the update design and was never
 >   built: an import stages under `updates/staging/` (`app-updates.md` §4.2). The rest are **not shipped**: the workspace is a single flat dir whose DB is
 >   `hilbertraum.sqlite` or `hilbertraum.sqlite.enc` (mode is an attribute, not a directory), and the embeddings
@@ -295,7 +299,9 @@ HILBERTRAUM/
 
 This version can import a signed update file offline (**Settings → Updates**, or **Updates and help…**
 on the unlock screen) and **prepare** the update on the drive, under `updates/staging/`; it does not
-install it. Finishing an update comes with a later version (design record:
+install it. A copy built without the project's update keys (a developer build) offers no import: the
+button's place shows "This copy of HilbertRaum can’t install update files."; the release builds carry
+the keys. Finishing an update comes with a later version (design record:
 [`app-updates.md`](app-updates.md)). Until then the manual update below is the way. Updating a prepared
 drive is the same flow as building it, run again from a machine with the repo:
 

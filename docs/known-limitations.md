@@ -4987,16 +4987,25 @@ record:
   leave the screen, and when the call answers the details are written to the clipboard, which replaces
   whatever you copied in between. A call normally answers at once; it can come late by the wait for the
   drive check at the app's start (at most 10 s) and, on Windows, the write check's retries when another
-  program holds its probe file (up to about 36 s; about 10 s measured with the file held), and a drive
+  program holds its probe file (up to about 36 s; in one test walk a call answered 10 s after the press,
+  with the probe file held for 9 s), and a drive
   read the system never returns keeps it waiting for as long. Until it answers, the copy, import and
   "Don't install this update" buttons stay disabled, and no "Copied" is shown on another screen
   ([`app-updates.md`](app-updates.md) §3.5, the `updates:supportDetails` row).
+- **The copied support details can still hold parts of a path or a name.** The lines copied from the
+  drive's logs pass the log redaction as a best effort: the rest of a path, a file name, this
+  computer's own name, a server or share name in some forms (a share named after the account keeps
+  its server), an account name inside a longer word, one shorter than three characters or a common
+  word such as "admin", and the later words of a user, folder or drive name of several words can
+  remain ([`app-updates.md`](app-updates.md) §5.9, §11.3).
 - **On the unlock screen, the update file window and an update's summary can be in another language.**
   Before the first unlock of a run the app's background part uses this computer's system language,
   while the unlock screen shows the language the app last used on this computer. So the file window's
   title and file types, and the summary shown for a prepared update, can differ from the screen's
-  language; after an unlock they match. The file window's own buttons always follow the system's
-  language ([`app-updates.md`](app-updates.md) §11.3).
+  language. An import made after an unlock shows them in the screen's language; the summary of an
+  update prepared before the unlock stays as it was picked until the window is reloaded or HilbertRaum
+  is started again (the card then shows the version alone). The file window's own buttons always
+  follow the system's language ([`app-updates.md`](app-updates.md) §11.3).
 - **On the card "HilbertRaum could not start" a prepared update cannot be removed.** That card shows an
   update prepared by an import made on it as one plain line, and nothing of an update prepared earlier;
   **Don't install this update** is offered in Settings → Updates and in the unlock screen's sheet of a

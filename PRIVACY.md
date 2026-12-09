@@ -251,6 +251,7 @@ such a variable's value, no line holds a file name, a path, your text, a passwor
 error message, but anyone who holds the drive can read the log without your password,
 including when the app was started and when someone tried to unlock it. It stays on the drive, and
 nothing in HilbertRaum sends it anywhere.
+
 **Copy update details for support** (in Settings → Updates, on the unlock screen and in the update
 messages) puts plain English text on your clipboard, for you to paste into a message to support;
 nothing in HilbertRaum sends it. It holds the reference of the message you copied it from, the
@@ -260,12 +261,14 @@ or unfinished and how the last update attempts ended, the drive's free space and
 written to, and the last lines of the support log above. What this version of HilbertRaum itself
 writes, there and in the rest of the text, holds no file path, no user or computer name and none of
 your documents, chats or passwords. The log lines and the update results come from files on the
-drive that another program or a person may also have written to: HilbertRaum removes this computer's user names and the folders it knows from those lines as well
-as it can, but some things can remain, for example the rest of a path or a file name, this computer's
-own name, a network server's or share's name in some forms (a share named after your user name keeps
-its server's name), a user name inside a longer word, one shorter than three letters or a common word
-such as "admin", a later word of a folder or drive name made of several words, and names with letters
+drive that another program or a person may also have written to: HilbertRaum removes this
+computer's user names and the folders it knows from those lines as well as it can, but some things
+can remain, for example the rest of a path or a file name, this computer's own name, a network
+server's or share's name in some forms (a share named after your user name keeps its server's
+name), a user name inside a longer word, one shorter than three letters or a common word such as
+"admin", a later word of a user, folder or drive name made of several words, and names with letters
 outside the English alphabet. Read the text before you share it.
+
 While the workspace is **unlocked**, a decrypted working copy of the
 database exists on disk (and a transient decrypted copy of a document or image exists briefly during
 re-indexing, when you open an image-analysis entry, or while a document is being translated); these

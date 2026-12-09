@@ -112,7 +112,7 @@ enter your password on a single unlock screen.
 The sidebar has three groups: **Chat**, **Documents**, **Translate** and **Images** for everyday
 work; **AI Model** and **Performance** (§5a) for the machine; and **Settings** at the bottom. The
 HilbertRaum mark at the top is the **Home** button. Settings has five tabs: **General**,
-**Privacy & data**, **Skills**, **Updates** and **Diagnostics (advanced)** (see §10).
+**Privacy & data**, **Skills**, **Updates** (§14) and **Diagnostics (advanced)** (see §10).
 
 A quiet **🔒 Local · Offline** status sits in the chat header. Hover it for the short version — *"Everything stays on this drive. No internet
 connection is used."* — or click it to open the full privacy details. If you have enabled
@@ -1449,26 +1449,45 @@ seen before and its hardware result comes back immediately, with nothing re-meas
 genuinely new computer, the app checks quietly in the background and tries again at every unlock
 until it succeeds, so you don't need to visit Performance yourself to keep it current.
 
-## 14. Managing updates (for administrators)
+## 14. Updates
 
-This section is for administrators who hand out HilbertRaum drives. An update reaches a drive only as
+**Settings → Updates** shows this version and its date, and on a Kit until when it gets security
+updates. This version doesn't look for updates on the internet: you install them from a file.
+**Install update from a file…** checks an update file you downloaded (its signature, and that it
+fits this drive) and **prepares** it on the drive; this version does not install it yet (finishing an
+update comes with a later version). A prepared update shows its version, its date and, when the file
+says, what it changes, with **Don’t install this update** to remove it from the drive again; your
+update file isn't changed. You can also start an import on the unlock screen, without unlocking
+(**Updates and help…**). **Copy update details for support** puts plain text about the drive's update
+state on the clipboard for a support request; [`PRIVACY.md`](../PRIVACY.md) says what it holds. Home
+and Settings → Updates show a reminder once this version is six months old, and on a Kit once its
+support period has ended; **Hide for 6 months** hides it on this computer.
+
+### Managing updates (for administrators)
+
+This section is for administrators who hand out HilbertRaum drives. The app takes an update only as
 a signed update file (`.hrupdate`) that a user imports with **Install update from a file…**: in
 **Settings → Updates**, on the unlock screen (**Updates and help…**) or in a message an update can
 fix. This version checks the file and **prepares** the update on the drive; it does not install it
 yet (finishing an update comes with a later version).
 
+A copy built without the project's update keys (a developer build, or any build made before the
+owner's key ceremony) offers no import: in the button's place it shows "This copy of HilbertRaum
+can’t install update files." (`UPD-NOT-AVAILABLE`), whatever the policy says; the release builds
+carry the keys. The lines below show only where the import could otherwise run.
+
 **Where you set it.** The `updates` entry of the drive's own `config/policy.json`. HilbertRaum reads
 it at every import, so a change counts without a restart, and it applies to that drive only.
 
 - **Block updates:** set `"allow_user_install": false`. On a Kit, keep `"allow_online_check": true`
-  beside it:
+  beside it (a reserved name: this version reads no value of it and makes no online check):
 
   ```json
   "updates": { "allow_online_check": true, "allow_user_install": false }
   ```
 
 - **Allow updates only up to a version you have approved:** set `"max_version"` to that version,
-  for example `"max_version": "0.1.70"`. Versions up to and including it can be installed; a higher
+  for example `"max_version": "0.1.70"`. Update files up to and including it are accepted; a higher
   one is refused. Raise the value when you approve the next one. Write the version exactly (no `v`,
   no spaces, no leading zeros).
 
@@ -1479,7 +1498,7 @@ language), with the catalog key of each:
 | Your setting | Where it shows | Code | Text (key) |
 |---|---|---|---|
 | `allow_user_install: false` | in place of the import button, wherever the import is offered; nothing of an update file is read | `UPD-POLICY-MANAGED` | "Updates for this drive are managed by your organization." (`updates.policy.managed.text`); under **What you can do**, already open: "For updates on this drive, ask your IT administrator." (`updates.policy.managed.help`) |
-| a value of either key that is not valid, or an `updates` entry that is not an object (a misspelt key name is ignored instead) | the same place | `UPD-POLICY-INVALID` | "This drive’s policy has an invalid value for updates, so updates can’t be installed here." (`updates.policy.invalid.text`); help: ask the IT administrator, or correct the `updates` entry in `config/policy.json` (`updates.policy.invalid.help`) |
+| a value of `allow_user_install` or `max_version` that is not valid, or an `updates` entry that is not an object (a misspelt key name is ignored instead) | the same place | `UPD-POLICY-INVALID` | "This drive’s policy has an invalid value for updates, so updates can’t be installed here." (`updates.policy.invalid.text`); help: ask the IT administrator, or correct the `updates` entry in `config/policy.json` (`updates.policy.invalid.help`) |
 | `max_version` | **Settings → Updates**, under the import button | — | "Your organization allows updates on this drive up to version {maxVersion}." (`updates.policy.maxVersion`) |
 | `max_version`, and a file of a higher version | once the file's signature is checked and its version known; nothing is copied | `UPD-ABOVE-MAX-VERSION` | "Your organization allows updates on this drive only up to version {maxVersion}. This update file contains version {version}, so it can’t be installed." (`updates.import.aboveMaxVersion.text`); help: ask the IT administrator, or install an update up to that version (`updates.import.aboveMaxVersion.help`) |
 | `config/policy.json` missing on a drive set up for HilbertRaum, or damaged | a notice in **Settings → Updates**, and a line under **Prepared update** in **Settings → Diagnostics (advanced)**; updates **can still be installed** | `UPD-POLICY-UNREADABLE` | "This drive’s policy file (config/policy.json) is missing or can’t be read. Updates can still be installed." (`updates.policy.unreadable.text`); help: tell the IT administrator that a rule that limits updates may no longer apply (`updates.policy.unreadable.help`) |
