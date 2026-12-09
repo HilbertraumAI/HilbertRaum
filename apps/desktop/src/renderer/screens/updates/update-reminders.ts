@@ -72,21 +72,33 @@ export function readReminder(status: UpdatesStatus): ShownReminder | null {
 }
 
 /**
- * "Hide for 6 months" on a reminder: every own entry of the stored value stays as it stands (another version may keep
- * a fourth code there), the code's entry becomes `today`, and the whole value is written again; a value that does not
- * parse or is no plain object is replaced. A write that fails keeps the reminder hidden in this window.
+ * "Hide for 6 months" on a reminder, with the local date of the click: every own entry of the stored value stays as it
+ * stands (another version may keep a fourth code there), the code's entry becomes `today`, and the whole value is
+ * written again; a value that does not parse or is no plain object is replaced. A write that fails keeps the reminder
+ * hidden in this window; a write that succeeds drops this window's entry for the code, so the stored date counts and
+ * the click hides the reminder at once (T6.9b F1b, lens 1 m-1: the window's older date won over it).
  */
 export function hideReminder(code: SupportNoticeCode, today: CalendarDate): void {
   const stored = readStored()
   const next = { ...(isPlainObject(stored) ? stored : {}), [code]: { year: today.year, month: today.month, day: today.day } }
   try {
     window.localStorage.setItem(DISMISSED_REMINDERS_KEY, JSON.stringify(next))
+    delete hiddenThisWindow[code]
   } catch {
     hiddenThisWindow[code] = today
   }
 }
 
 let damagedNoticeClaimed = false
+
+/**
+ * True while code 29's claim of this start is still open. A place reads it in its render, so the render that will take
+ * the claim (before the browser paints, `UpdateNotice.tsx`) already shows code 29 and never the notice behind it
+ * (T6.9b F1b, lens 1 m-3).
+ */
+export function damagedNoticeOpen(): boolean {
+  return !damagedNoticeClaimed
+}
 
 /**
  * True for the first place that asks in this start (the unlock screen or Home), false after: code 29 shows once per

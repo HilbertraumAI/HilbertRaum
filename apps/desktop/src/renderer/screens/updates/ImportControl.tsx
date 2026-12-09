@@ -5,17 +5,22 @@ import type {
   DiscardStagedAnswer,
   ImportFileAnswer,
   ImportFileArgument,
-  ImportRefusal,
-  ImportUpdateFacts,
   ImportWarning,
-  OldFileNotice,
   UpdatesStatus
 } from '@shared/updates/import-types'
 import { HELD_BUTTON_CLASS, isKit, useSupportCopyPending } from './SupportCopy'
 import { StatusRegion, type Said } from './StatusRegion'
 import { UpdateNotice } from './UpdateNotice'
 import { buttonPlace, formatDay, oldFileMessage, refusalMessage, warningMessage, type UpdateMessage } from './update-messages'
-import { followStatus, rememberStagedFacts, stagedFactsFor } from './staged-facts'
+import {
+  followStatus,
+  keepUnheldOutcome,
+  onUnheldOutcome,
+  rememberStagedFacts,
+  stagedFactsFor,
+  takeUnheldOutcome,
+  type ImportOutcome as Outcome
+} from './staged-facts'
 
 // The import of an update file and the prepared update (app-update T6.4b; copy deck §3.1, §3.4; docs/app-updates.md
 // §3.5, §3.7): the import button, or the one line that stands in its place; a run's state with its progress and Cancel;
@@ -37,6 +42,12 @@ import { followStatus, rememberStagedFacts, stagedFactsFor } from './staged-fact
 // the failure banner and the sheet behind the footer link. In the banner the control stands in the banner's box after
 // its alert region, never inside it (ruling G2), and offers no primary button (the unlock is the card's one primary).
 //
+// T6.9b F1b (docs/app-updates.md §3.7, the rows "What a screen reader hears …" and "What an import place keeps across
+// screens"): a run's passing states are said only once they have stood PASSING_STATE_MS (F1a's W-1); an answer that
+// comes back after its screen is gone is kept for this window (`staged-facts.ts`) and shown by the next import place
+// (lens 4 M-4); a discard keeps an open old-file question (m-5); a status read that answers clears a failure a read
+// raised (m-4); and the place stands as an element of its own, which takes the focus where no import button stands.
+//
 // While a "Copy update details for support" call of this window has not answered (T6.10a, `SupportCopy.tsx`), main
 // answers an import or a discard `busy`: the import button, the old-file question's "Use this file anyway" and "Don't
 // install this update" are disabled, and the drive check's text says why, once, beside the first of them on screen
@@ -45,22 +56,10 @@ import { followStatus, rememberStagedFacts, stagedFactsFor } from './staged-fact
 /** At most four status reads a second while something goes (record §3.5 "Progress"). */
 export const UPDATE_STATUS_POLL_MS = 250
 
-/** What the last call of this window answered, as the control shows it until the next one. */
-type Outcome =
-  | { readonly kind: 'refused'; readonly refusal: ImportRefusal }
-  | {
-      readonly kind: 'confirm'
-      readonly token: string
-      readonly update: ImportUpdateFacts
-      readonly notice: OldFileNotice
-      readonly notices: readonly ImportWarning[]
-    }
-  | {
-      readonly kind: 'line'
-      readonly key: 'updates.run.cancelled' | 'updates.run.busy' | 'updates.run.expired' | 'updates.staged.discarded'
-    }
-  /** The update this window's import prepared (T6.9b F1a: said, and shown in a failure banner, L4 m-1). */
-  | { readonly kind: 'staged'; readonly version: string }
+/** A passing state of a run (checking, choosing, copying, finishing, stopping) is said in the place's region only once it
+ *  has stood this long, and not at all when a newer state comes first; a result is said at once (T6.9b F1b, F1a's W-1:
+ *  "Checking…" stood about 240 ms before the file window, and both events then read "Choose…"). */
+export const PASSING_STATE_MS = 300
 
 /** The import's state for one screen: what Settings → Updates renders from, and on the unlock screen the failure
  *  banner and the sheet both. */
@@ -69,7 +68,8 @@ export interface UpdateImport {
   readonly status: UpdatesStatus | null
   /** True once the first status read answered or failed. */
   readonly loaded: boolean
-  /** True after an update channel rejected (the generic failure shows); the next action clears it. */
+  /** True after an update channel rejected (the generic failure shows); the next action clears it, and a status read
+   *  that answers clears a failure that a status read raised (T6.9b F1b, lens 4 m-4). */
   readonly failed: boolean
   /** The call of this window that has not answered yet. */
   readonly calling: 'import' | 'discard' | null
@@ -79,6 +79,9 @@ export interface UpdateImport {
   /** Counts the presses of "Don't install this update": each hands the focus to the import button of the place in front
    *  (T6.9b F1a, D-2 point 3), since the pressed button is disabled at once and its card then leaves. */
   readonly discards: number
+  /** Counts the discards that removed the prepared update while the old-file question stayed open (T6.9b F1b, lens 4
+   *  m-5): the question keeps the place, so the place's region says the removal. */
+  readonly removedBesideQuestion: number
   readonly startImport: (arg?: ImportFileArgument) => void
   readonly answerOldFile: (useIt: boolean) => void
   readonly cancel: () => void
@@ -96,16 +99,26 @@ const runGoing = (status: UpdatesStatus): boolean => status.import.state !== 'id
 export function useUpdateImport(enabled = true): UpdateImport {
   const [status, setStatus] = useState<UpdatesStatus | null>(null)
   const [loaded, setLoaded] = useState(false)
-  const [failed, setFailed] = useState(false)
+  // A failure a status read raised, and one a call raised (T6.9b F1b, lens 4 m-4): a read that answers clears the first
+  // only, so the generic failure never stands beside a healthy run, and a call's failure stays until the next action.
+  const [readFailed, setReadFailed] = useState(false)
+  const [callFailed, setCallFailed] = useState(false)
+  const failed = readFailed || callFailed
+  // Mirrors `readFailed` for the reads, so a read that answers clears it only when one stands (no update otherwise).
+  const readFailedNow = useRef(false)
   const [calling, setCalling] = useState<'import' | 'discard' | null>(null)
   const [stopping, setStopping] = useState(false)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [discards, setDiscards] = useState(0)
+  const [removedBesideQuestion, setRemovedBesideQuestion] = useState(0)
   // Every status answer, failed or not, bumps it, so the next poll is scheduled after the last read.
   const [reads, setReads] = useState(0)
   const mounted = useRef(true)
   const callingRef = useRef<'import' | 'discard' | null>(null)
   const stoppingRef = useRef(false)
+  // The outcome on screen, for a discard's answer that comes after the render that made the call.
+  const shown = useRef<Outcome | null>(outcome)
+  shown.current = outcome
 
   useEffect(() => {
     mounted.current = true
@@ -120,15 +133,26 @@ export function useUpdateImport(enabled = true): UpdateImport {
       answer = await window.api.updatesStatus()
       followStatus(answer)
     } catch {
-      if (mounted.current) setFailed(true)
+      if (mounted.current) {
+        readFailedNow.current = true
+        setReadFailed(true)
+      }
     }
     if (mounted.current) {
       if (answer !== null) {
         setStatus(answer)
-        // A run that ended without a call of this window (one started elsewhere): its Cancel is over.
+        if (readFailedNow.current) {
+          readFailedNow.current = false
+          setReadFailed(false)
+        }
         if (!runGoing(answer) && callingRef.current === null) {
+          // A run that ended without a call of this window (one started elsewhere): its Cancel is over.
           stoppingRef.current = false
           setStopping(false)
+          // An answer whose screen was gone (T6.9b F1b, lens 4 M-4): this place shows it, in the same render as the
+          // status at a mount (page content: nothing is said), or as news to a place that stands.
+          const late = takeUnheldOutcome()
+          if (late !== null) setOutcome(late)
         }
       }
       setLoaded(true)
@@ -138,8 +162,11 @@ export function useUpdateImport(enabled = true): UpdateImport {
   }
 
   useEffect(() => {
-    if (enabled) void read()
-    // The first read only; the poll below takes over while something goes.
+    if (!enabled) return
+    void read()
+    // The first read only; the poll below takes over while something goes. An answer kept for a later screen while this
+    // one stands (its run had ended here before its answer came) brings one more read, which takes it.
+    return onUnheldOutcome(() => void read())
   }, [enabled])
 
   const polling =
@@ -151,13 +178,24 @@ export function useUpdateImport(enabled = true): UpdateImport {
     return () => clearTimeout(timer)
   }, [polling, reads])
 
-  /** The call is this window's: its answer comes back here, whatever the screen shows meanwhile. */
+  /** The call is this window's: its answer comes back here, whatever the screen shows meanwhile. A discard keeps an open
+   *  old-file question (T6.9b F1b, lens 4 m-5): its token stays live in main, which a discard does not spend. */
   function begin(kind: 'import' | 'discard'): boolean {
     if (callingRef.current !== null) return false
     callingRef.current = kind
     setCalling(kind)
-    setOutcome(null)
-    setFailed(false)
+    setOutcome((current) => (kind === 'discard' && current?.kind === 'confirm' ? current : null))
+    setCallFailed(false)
+    readFailedNow.current = false
+    setReadFailed(false)
+    return true
+  }
+
+  /** An answer that came back after this screen was gone: kept for the next import place (T6.9b F1b, lens 4 M-4). A
+   *  prepared update is not kept: its card shows it from the status. */
+  function keepIfGone(late: Outcome | null): boolean {
+    if (mounted.current) return false
+    if (late !== null && late.kind !== 'staged') keepUnheldOutcome(late)
     return true
   }
 
@@ -170,7 +208,7 @@ export function useUpdateImport(enabled = true): UpdateImport {
       // No argument opens the file window; only `{ confirmToken }` redeems a question (record §3.5).
       answer = await (arg === undefined ? window.api.updatesImportFile() : window.api.updatesImportFile(arg))
     } catch {
-      if (mounted.current) setFailed(true)
+      if (mounted.current) setCallFailed(true)
     }
     // Kept even when this screen is gone: the prepared update's card reads them wherever it shows next.
     if (answer?.kind === 'staged') rememberStagedFacts(answer.update, answer.notices)
@@ -178,10 +216,11 @@ export function useUpdateImport(enabled = true): UpdateImport {
     callingRef.current = null
     stoppingRef.current = false
     const after = await read()
-    if (!mounted.current) return
+    const next = answer === null ? null : importOutcome(answer, wasStopping, after)
+    if (keepIfGone(next)) return
     setCalling(null)
     setStopping(false)
-    if (answer !== null) setOutcome(importOutcome(answer, wasStopping, after))
+    if (answer !== null) setOutcome(next)
   }
 
   async function discard(version: string): Promise<void> {
@@ -190,13 +229,21 @@ export function useUpdateImport(enabled = true): UpdateImport {
     try {
       answer = await window.api.updatesDiscardStaged({ version })
     } catch {
-      if (mounted.current) setFailed(true)
+      if (mounted.current) setCallFailed(true)
     }
     callingRef.current = null
     const after = await read()
-    if (!mounted.current) return
+    const next = answer === null ? null : discardOutcome(answer, after)
+    if (keepIfGone(next)) return
     setCalling(null)
-    if (answer !== null) setOutcome(discardOutcome(answer, after))
+    if (answer === null) return
+    // An open old-file question stays (lens 4 m-5); only a refusal of the discard takes its place. A removal beside it
+    // is said in the place's region, since the question keeps the place on screen.
+    if (shown.current?.kind === 'confirm' && next?.kind !== 'refused') {
+      if (next?.kind === 'line' && next.key === 'updates.staged.discarded') setRemovedBesideQuestion((n) => n + 1)
+      return
+    }
+    setOutcome(next)
   }
 
   async function cancel(): Promise<void> {
@@ -207,7 +254,7 @@ export function useUpdateImport(enabled = true): UpdateImport {
         if (mounted.current) setStopping(true)
       }
     } catch {
-      if (mounted.current) setFailed(true)
+      if (mounted.current) setCallFailed(true)
     }
   }
 
@@ -230,6 +277,7 @@ export function useUpdateImport(enabled = true): UpdateImport {
     stopping,
     outcome,
     discards,
+    removedBesideQuestion,
     startImport: (arg) => void startImport(arg),
     answerOldFile,
     cancel: () => void cancel(),
@@ -377,28 +425,64 @@ export function ImportControl({
   else if (status !== null) mark = 'calm'
 
   const [said, setSaid] = useState<Said | null>(null)
-  const seen = useRef<{ readonly mark: unknown; readonly failed: boolean; readonly loaded: boolean } | null>(null)
+  const seen = useRef<{
+    readonly mark: unknown
+    readonly failed: boolean
+    readonly loaded: boolean
+    readonly removed: number
+  } | null>(null)
+  // A passing state of the run waiting to be said (T6.9b F1b, F1a's W-1): said once it has stood PASSING_STATE_MS,
+  // dropped when a newer state or a result comes first, when another place stands in front, or when this one goes.
+  const waiting = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(
+    () => () => {
+      if (waiting.current !== null) clearTimeout(waiting.current)
+    },
+    []
+  )
   useEffect(() => {
     const before = seen.current
-    seen.current = { mark, failed, loaded: updates.loaded }
+    seen.current = { mark, failed, loaded: updates.loaded, removed: updates.removedBesideQuestion }
     // Nothing is said at mount, nor at the first status answer: what stands then is the page itself.
     if (before === null || !before.loaded) return
     const ended = unreported && (before.mark === 'choosing' || before.mark === 'copying' || before.mark === 'committing')
     const moved = mark !== before.mark && !ended
     const news = moved ? [...lines] : []
-    if (failed && !before.failed) news.push(t('updates.run.failed'))
+    // A removal beside the old-file question, which keeps the place on screen (T6.9b F1b, lens 4 m-5).
+    const removed = !moved && updates.removedBesideQuestion !== before.removed
+    if (removed) news.push(t('updates.staged.discarded'))
+    const failedNow = failed && !before.failed
+    if (failedNow) news.push(t('updates.run.failed'))
+    if ((moved || news.length > 0 || !front) && waiting.current !== null) {
+      clearTimeout(waiting.current)
+      waiting.current = null
+    }
     if (!front) {
       if (moved || news.length > 0) setSaid(null)
       return
     }
-    if (news.length > 0) setSaid({ lines: news })
+    if (news.length > 0) {
+      const next: Said = { lines: news }
+      // A run's state passes; an answer, a removal and a failure are results, said at once.
+      if (run !== null && !failedNow) {
+        waiting.current = setTimeout(() => {
+          waiting.current = null
+          setSaid(next)
+        }, PASSING_STATE_MS)
+      } else setSaid(next)
+    }
     // A state with nothing to say empties the region, so no stale words stay in it; a failure stays said while it shows.
     else if (moved && !failed) setSaid(null)
   })
 
   // ---- Where the focus goes (T6.9b F1a, D-2 point 3) -----------------------------------------------------------------
-  /** The focus goes to the import button before a control leaves by its own press. */
-  const focusImport = (): void => importRef.current?.focus()
+  // The place itself stands as an element of its own (`tabIndex={-1}`), for a control that leaves by its own press
+  // where no import button stands: "Don't install this update" beside a line in the button's place (T6.9b F1b, F1a's
+  // ruling (c)).
+  const placeRef = useRef<HTMLDivElement>(null)
+  /** The focus goes to the import button, or to the place when none stands there, before a control leaves by its own
+   *  press. */
+  const focusImport = (): void => (importRef.current ?? placeRef.current)?.focus()
   // The run's Cancel, when it leaves the page while it has the focus (at a stop, at the run's end): the import button
   // takes it. A stable callback ref sees the Cancel go while it is still in the page, before React removes it.
   const cancelNode = useRef<HTMLButtonElement | null>(null)
@@ -431,7 +515,7 @@ export function ImportControl({
   // One layout for every state, each part in a fixed place, so the import button and the run's Cancel stay the same
   // elements (and keep the focus) while the state moves on.
   return (
-    <>
+    <div ref={placeRef} className="update-import-place" tabIndex={-1}>
       <StatusRegion said={said} />
       {offered && intro !== null && <p className="hint">{intro}</p>}
       {offered && (
@@ -529,7 +613,7 @@ export function ImportControl({
           <strong>{t('updates.staged.title')}</strong> {t('updates.staged.version', { version: answer.version })}
         </p>
       )}
-    </>
+    </div>
   )
 }
 

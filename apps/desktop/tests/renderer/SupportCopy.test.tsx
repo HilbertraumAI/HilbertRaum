@@ -34,6 +34,8 @@ const SWEEPING =
   'HilbertRaum is checking the update files on this drive. Until that is finished, an update can’t be installed or removed.'
 const BLOCK = 'HilbertRaum support details\nReference: UPD-NOT-GENUINE\nApp version: 0.0.0-test\n'
 const DETAILS: SupportDetailsAnswer = { kind: 'details', text: BLOCK }
+const NOT_A_DRIVE_TEXT =
+  'This copy of HilbertRaum isn’t running from a drive that was set up for HilbertRaum, so it can’t install update files.'
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -142,24 +144,70 @@ describe('SupportCopy — the copy steps (sheet R7; record §3.5 `updates:suppor
     expect(screen.getByRole('status')).toBe(region)
   })
 
-  // Q9 (#436, M-U1): inside the failure banner, the always-mounted alert region, the line carries no role and no
-  // aria-live: the banner announces it, and a nested live region would silence what it holds.
-  it('inside a failure banner its line has no role and no aria-live; the banner holds the result', async () => {
-    const user = userEvent.setup()
-    stubCopy(async () => DETAILS)
-    render(
-      <div role="alert">
-        <SupportCopy reference="UPD-NOT-A-DRIVE" kit={false} inBanner />
-      </div>
-    )
-    const banner = screen.getByRole('alert')
-    const live = (): Array<string | null> =>
-      Array.from(banner.querySelectorAll('[role], [aria-live]'), (el) => el.getAttribute('role') ?? el.getAttribute('aria-live'))
-    expect(live()).toEqual([])
-    await user.click(within(banner).getByRole('button', { name: COPY }))
-    expect(await within(banner).findByText(COPIED)).toBeInTheDocument()
-    expect(live()).toEqual([])
-    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  // Q9 (#436, M-U1): a live region nested in another is silenced, so the line is never put inside one. T6.9b F1b (F1a's
+  // STOP 3; ruling G2; record §3.7 "The notices that carry 'Copy details for support'"): no update place puts the button
+  // inside a live region any more (a failure banner's notice stands in the banner's box, after its alert region), so
+  // the line is a status region of its own in every place that shows the button. (Was: "inside a failure banner its
+  // line has no role and no aria-live; the banner holds the result", through an `inBanner` prop no screen sets since F1a.)
+  it.each<[string, () => Promise<void>]>([
+    [
+      'Settings → Updates (a line in the import button’s place, and the foot)',
+      async () => {
+        stubApi({
+          updatesStatus: vi.fn(async () =>
+            updatesStatus({ drive: preparedDrive({ policy: { install: 'managed', maxVersion: null, file: 'read' } }) })
+          )
+        })
+        render(<SettingsScreen tab="updates" />)
+        await screen.findByText('Updates for this drive are managed by your organization.')
+      }
+    ],
+    [
+      'Home (a reminder)',
+      async () => {
+        stubHomeApi({ updatesStatus: vi.fn(async () => updatesStatus({ buildDate: BUILD_DATE, drive: preparedDrive() })) })
+        renderHome()
+        await screen.findByRole('button', { name: COPY })
+      }
+    ],
+    [
+      'the unlock card’s failure banner, and its sheet',
+      async () => {
+        const user = userEvent.setup()
+        stubApi({
+          updatesStatus: vi.fn(async () => updatesStatus()),
+          unlockWorkspace: vi.fn(async () => ({ ok: false as const, reason: 'workspace_newer' as const, message: 'main’s text' }))
+        })
+        render(<WorkspaceGate state={{ ...LOCKED_ENCRYPTED_WORKSPACE, appVersion: '9.8.7' }} onUnlocked={vi.fn()} />)
+        await user.type(screen.getByPlaceholderText('Password'), 'nope')
+        await user.click(screen.getByRole('button', { name: /^unlock$/i }))
+        await screen.findAllByText(NOT_A_DRIVE_TEXT)
+        await user.click(screen.getByRole('button', { name: 'Updates and help…' }))
+        await screen.findByRole('dialog', { name: 'Updates and help' })
+      }
+    ],
+    [
+      'the start-failure card’s banner',
+      async () => {
+        stubApi({ updatesStatus: vi.fn(async () => updatesStatus()) })
+        render(
+          <WorkspaceGate
+            state={{ state: 'start_failed', mode: null, plaintextAllowed: false, encryptionRequired: true, startFailure: { cause: 'other', code: null } }}
+            onUnlocked={vi.fn()}
+          />
+        )
+        await screen.findByText(NOT_A_DRIVE_TEXT)
+      }
+    ]
+  ])('%s: the line beside each copy button is a status region of its own, inside no other live region', async (_place, reach) => {
+    await reach()
+    const buttons = screen.getAllByRole('button', { name: COPY, hidden: true })
+    expect(buttons.length).toBeGreaterThan(0)
+    for (const button of buttons) {
+      const line = button.parentElement?.querySelector('span.hint') ?? null
+      expect(line).toHaveAttribute('role', 'status')
+      expect(line?.parentElement?.closest('[role="alert"], [role="status"], [aria-live]') ?? null).toBeNull()
+    }
   })
 
   // Record §8.3, the owner's answer F: the contact line stands beside the button on a Kit only.
@@ -196,6 +244,35 @@ describe('SupportCopy — the pending call of this window (record §3.5 `busy` r
     await waitFor(() => expect(first).not.toHaveAttribute('aria-disabled'))
     expect(second).toBeEnabled()
     await waitFor(() => expect(copyToClipboard).toHaveBeenCalledTimes(1))
+  })
+
+  // T6.9b F1b (lens 2 m-5; record §3.5's `busy` row: the pending state is "raised when a call starts and lowered when it
+  // answers, whatever it answers"): a call that rejects (the failure state's missing handler) lowers it too, or one
+  // rejection would leave every copy, import and discard control of the window disabled until the app starts again.
+  it('a call that rejects lowers the pending state: the pressed button takes a press again, and every control is enabled', async () => {
+    const user = userEvent.setup()
+    const details = vi.fn(async () => {
+      throw new Error("No handler registered for 'updates:supportDetails'")
+    })
+    stubApi({
+      updatesStatus: vi.fn(async () => updatesStatus({ buildDate: BUILD_DATE, drive: preparedDrive({ staged: { version: '0.4.0' } }) })),
+      updatesSupportDetails: details as unknown as PreloadApi['updatesSupportDetails'],
+      copyToClipboard: vi.fn(async () => true)
+    })
+    render(<SettingsScreen tab="updates" />)
+    const importButton = await screen.findByRole('button', { name: IMPORT })
+    const foot = screen.getAllByRole('button', { name: COPY }).at(-1)!
+    await user.click(foot)
+    await waitFor(() => expect(within(foot.parentElement!).getByRole('status')).toHaveTextContent(COPY_FAILED))
+
+    const controls = [importButton, screen.getByRole('button', { name: 'Don’t install this update' }), ...screen.getAllByRole('button', { name: COPY })]
+    expect(controls).toHaveLength(4) // the import, the discard, the reminder's copy button and the foot's
+    for (const control of controls) {
+      expect(control).toBeEnabled()
+      expect(control).not.toHaveAttribute('aria-disabled')
+    }
+    await user.click(foot)
+    await waitFor(() => expect(details).toHaveBeenCalledTimes(2))
   })
 
   // T6.9b F1a (ruling G3; T6.8's A2: Chromium drops the focus of a button that becomes `disabled`, so after every copy

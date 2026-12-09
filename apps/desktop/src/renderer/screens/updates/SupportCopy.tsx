@@ -82,16 +82,15 @@ export interface SupportCopyProps {
   readonly reference: SupportReferenceCode | null
   /** On a Kit the support contact line stands beside the button (record §8.3, the owner's answer F). */
   readonly kit: boolean
-  /** Inside a live region already mounted (#436): the line carries no live role of its own. Since T6.9b F1a no update
-   *  place puts the button there (the failure banner's import stands outside its alert region), so no screen sets it. */
-  readonly inBanner?: boolean
   /** Lines between the button and the contact line (the feet's `updates.support.what`). */
   readonly children?: ReactNode
 }
 
 /** The button, its line, and on a Kit the contact line. The line is mounted with the button, so its text arrives as a
- *  change inside a region already there (M-U1, #436). */
-export function SupportCopy({ reference, kit, inBanner = false, children }: SupportCopyProps): JSX.Element {
+ *  change inside a region already there (M-U1, #436). It is a status region of its own in every place: no update place
+ *  puts the button inside another live region (T6.9b F1a, ruling G2; F1b dropped the `inBanner` prop that once took the
+ *  role away inside a failure banner's alert region). */
+export function SupportCopy({ reference, kit, children }: SupportCopyProps): JSX.Element {
   const { t } = useT()
   const busy = useSupportCopyPending()
   const [line, setLine] = useState<string | null>(null)
@@ -130,7 +129,7 @@ export function SupportCopy({ reference, kit, inBanner = false, children }: Supp
         >
           {t('updates.support.copy')}
         </Button>
-        <span className="hint" role={inBanner ? undefined : 'status'}>
+        <span className="hint" role="status">
           {line ?? ''}
         </span>
       </div>

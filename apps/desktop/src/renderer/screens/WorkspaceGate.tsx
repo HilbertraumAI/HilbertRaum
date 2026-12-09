@@ -107,7 +107,17 @@ const UPDATE_CAN_FIX: readonly WorkspaceFailureReason[] = ['workspace_newer', 'v
  * inserted already holding its text is missed (#436, M-U1). `components/ErrorBanner.tsx` stays as it is for its other
  * users; nothing inside this alert region carries a live role either.
  */
-function FailureBanner({ message, children }: { message: string | null; children?: ReactNode }): JSX.Element {
+function FailureBanner({
+  message,
+  keep = false,
+  children
+}: {
+  message: string | null
+  /** The import stays on the card with no failure shown (T6.9b F1b, lens 4 m-6): while a password sent again is being
+   *  checked, the banner's run or answer is not taken off the card; the same control stands there, unbannered. */
+  keep?: boolean
+  children?: ReactNode
+}): JSX.Element {
   const show = message !== null && message !== ''
   return (
     <div className={show ? 'banner banner-error' : undefined}>
@@ -120,9 +130,19 @@ function FailureBanner({ message, children }: { message: string | null; children
         <div className="error-banner-region" role="alert" aria-live="assertive">
           {show ? message : null}
         </div>
-        {show && children}
+        {(show || keep) && children}
       </div>
     </div>
+  )
+}
+
+/** True while the gate's import state holds a run (this window's call, or one main reports) or an answer on screen. */
+function importHolds(updates: UpdateImport): boolean {
+  return (
+    updates.calling !== null ||
+    updates.stopping ||
+    updates.outcome !== null ||
+    (updates.status !== null && updates.status.import.state !== 'idle')
   )
 }
 
@@ -189,6 +209,9 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
   const [error, setError] = useState<string | null>(null)
   // The refusal's reason beside its text: the banner offers the update import for the reasons in UPDATE_CAN_FIX (T6.5).
   const [failedReason, setFailedReason] = useState<WorkspaceFailureReason | null>(null)
+  // T6.9b F1b (lens 4 m-6; record §3.4 (i)): the banner's import stays on the card after the password is sent again
+  // while the import state holds a run or an answer, whatever the next failure is: decided at each submit.
+  const [importKept, setImportKept] = useState(false)
   // The sheet behind the card's "Updates and help…" link (T6.5).
   const [sheetOpen, setSheetOpen] = useState(false)
   // Set once create succeeds; the starter step hands it to the shell.
@@ -233,6 +256,9 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
   // shows, nothing reads the update status; the screen after it reads it once.
   const macNotice = !startFailed && state.macCacheCopy === true && !macNoticeClosed
   const updates = useUpdateImport(offersUpdates && !macNotice)
+  // The password card's banner holds the import for a refusal an update can fix, and keeps it there after a password
+  // sent again while the import holds a run or an answer (T6.9b F1b).
+  const bannerImport = (failedReason !== null && UPDATE_CAN_FIX.includes(failedReason)) || importKept
   const [startError, setStartError] = useState<string | null>(null)
   useEffect(() => {
     if (startFailureText === null) {
@@ -352,6 +378,7 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
     e.preventDefault()
     if (!canSubmit || busy) return
     setBusy(true)
+    setImportKept(bannerImport && importHolds(updates))
     showFailure(null, null)
     try {
       if (creating) {
@@ -660,9 +687,11 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
             refusal an update can fix it holds the import (T6.5, record §3.4 (i)), after the alert region and inside the
             banner's box (T6.9b F1a, ruling G2), and its buttons are plain buttons, never a submit of this form (B1).
             While the sheet is open, the sheet's import is in front: the drive check's text stands there (rulings Q7),
-            and only the sheet's region speaks (T6.9b F1a). */}
-        <FailureBanner message={error}>
-          {failedReason !== null && UPDATE_CAN_FIX.includes(failedReason) && (
+            and only the sheet's region speaks (T6.9b F1a). After a password sent again it stays on the card while the
+            import holds a run or an answer, the same control through the check and after the next failure (T6.9b F1b,
+            lens 4 m-6). */}
+        <FailureBanner message={error} keep={importKept}>
+          {bannerImport && (
             <ImportControl updates={updates} intro={null} keepWorking={false} inBanner stagedLine front={!sheetOpen} />
           )}
         </FailureBanner>

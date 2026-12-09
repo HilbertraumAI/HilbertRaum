@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, configure, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent, { type UserEvent } from '@testing-library/user-event'
 import type { PreloadApi } from '../../src/preload'
 import { SettingsScreen } from '../../src/renderer/screens/SettingsScreen'
+import { PASSING_STATE_MS } from '../../src/renderer/screens/updates/ImportControl'
 import { __resetSupportCopyForTests } from '../../src/renderer/screens/updates/SupportCopy'
 import { warningMessage, type Translate } from '../../src/renderer/screens/updates/update-messages'
 import { t, tCount, type UiLanguage } from '../../src/shared/i18n'
@@ -18,7 +19,8 @@ import type {
   UpdatesStatus
 } from '../../src/shared/updates/import-types'
 import type { SystemFloor } from '../../src/shared/updates/types'
-import { deferred } from '../helpers/deferred'
+import { deferred, type Deferred } from '../helpers/deferred'
+import { renderHome, stubHomeApi } from '../helpers/home-screen'
 import { stubApi } from '../helpers/renderer'
 import { preparedDrive, updatesStatus } from '../helpers/status'
 
@@ -910,6 +912,38 @@ describe('Settings → Updates — Copy update details for support (app-update T
   })
 })
 
+// The import place's helpers (T6.9b F1a's rows, and F1b's after them).
+
+/** "Install an update": the section of the tab's import control. */
+const installSection = (): HTMLElement =>
+  screen.getByRole('heading', { name: 'Install an update' }).closest('section') as HTMLElement
+/** The one polite region of a place: the visually hidden status element inside `container`. */
+function regionIn(container: HTMLElement): HTMLElement {
+  const regions = container.querySelectorAll<HTMLElement>('[role="status"].sr-only')
+  expect(regions).toHaveLength(1)
+  return regions[0]!
+}
+/** What a region says: one entry per element it holds (two for "prepared"). */
+const saidIn = (region: HTMLElement): string[] => Array.from(region.children, (el) => el.textContent ?? '')
+/** Records each change of what a region says, an emptied region as `[]`, a repeat of the same once. */
+function listen(region: HTMLElement): { heard: string[][]; stop: () => void } {
+  const heard: string[][] = []
+  const record = (): void => {
+    const now = saidIn(region)
+    if (heard.at(-1)?.join('\n') !== now.join('\n')) heard.push(now)
+  }
+  record()
+  const observer = new MutationObserver(record)
+  observer.observe(region, { childList: true, subtree: true, characterData: true })
+  return { heard, stop: () => observer.disconnect() }
+}
+const importButton = (): HTMLElement => screen.getByRole('button', { name: IMPORT })
+/** Three animation frames: a region speaks two frames after a change, so after these it says what it will say. */
+const threeFrames = (): Promise<void> =>
+  act(async () => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  })
+
 // App-update T6.9b F1a (T6.8's A1, A2, A4; review-4 D-1, D-2; rulings G3, G4, G5; record §3.5, §3.7): each import place
 // has one polite region of its own, visually hidden and empty at rest; every state and answer of the import is written
 // into it as a text change (the region emptied first, the text set two animation frames later), with approved texts
@@ -943,38 +977,9 @@ describe('Settings → Updates — what a screen reader hears, and where the foc
     import: { state: 'copying', done: 1, total: 4, update: FACTS, notices: [] }
   })
 
-  /** "Install an update": the section of the tab's import control. */
-  const installSection = (): HTMLElement =>
-    screen.getByRole('heading', { name: 'Install an update' }).closest('section') as HTMLElement
-  /** The one polite region of a place: the visually hidden status element inside `container`. */
-  function regionIn(container: HTMLElement): HTMLElement {
-    const regions = container.querySelectorAll<HTMLElement>('[role="status"].sr-only')
-    expect(regions).toHaveLength(1)
-    return regions[0]!
-  }
-  /** What a region says: one entry per element it holds (two for "prepared"). */
-  const saidIn = (region: HTMLElement): string[] => Array.from(region.children, (el) => el.textContent ?? '')
-  /** Records each change of what a region says, an emptied region as `[]`, a repeat of the same once. */
-  function listen(region: HTMLElement): { heard: string[][]; stop: () => void } {
-    const heard: string[][] = []
-    const record = (): void => {
-      const now = saidIn(region)
-      if (heard.at(-1)?.join('\n') !== now.join('\n')) heard.push(now)
-    }
-    record()
-    const observer = new MutationObserver(record)
-    observer.observe(region, { childList: true, subtree: true, characterData: true })
-    return { heard, stop: () => observer.disconnect() }
-  }
   /** Every live role or attribute inside an element. */
   const liveInside = (el: HTMLElement): Array<string | null> =>
     Array.from(el.querySelectorAll('[role], [aria-live]'), (n) => n.getAttribute('role') ?? n.getAttribute('aria-live'))
-  const importButton = (): HTMLElement => screen.getByRole('button', { name: IMPORT })
-  /** Three animation frames: a region speaks two frames after a change, so after these it says what it will say. */
-  const threeFrames = (): Promise<void> =>
-    act(async () => {
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-    })
 
   it('the import’s region is empty at mount, then says each state of a run once, each in an emptied region, and “prepared” in the card’s two lines', async () => {
     let current = CALM
@@ -1218,5 +1223,357 @@ describe('Settings → Updates — what a screen reader hears, and where the foc
     expect(slot).toHaveAttribute('tabindex', '-1')
     expect(document.activeElement).toBe(slot)
     expect(region).toBeEmptyDOMElement()
+  })
+})
+
+// App-update T6.9b F1b (the disposition's F1b rows; record §3.5, §3.7, §5.7). Shared by the describes below.
+const NOT_GENUINE: ImportRefusal = { code: 'UPD-NOT-GENUINE', params: {} }
+const NOT_GENUINE_TEXT =
+  'This file’s signature is not valid, so HilbertRaum can’t confirm that it is a genuine HilbertRaum update. Nothing ' +
+  'was installed. Your workspace is unchanged.'
+const OLD_FILE_QUESTION: ImportFileAnswer = {
+  kind: 'confirm',
+  token: 'token-1',
+  update: { version: '0.2.0', issued: '2025-01-02T00:00:00Z', summary: null },
+  notice: { code: 'UPD-OLD-FILE', params: { issued: '2025-01-02T00:00:00Z' } },
+  notices: []
+}
+const OLD_FILE_QUESTION_TEXT =
+  'This update file is from January 2, 2025. According to this computer’s date, that is more than a year ago, so a ' +
+  'newer update may exist.'
+const REMOVED = 'The prepared update was removed from this drive.'
+const CHECKING_TEXT = 'Checking whether an update can be installed here…'
+const CHOOSING_TEXT = 'Choose the update file in the window that opened.'
+/** A run main reports, wherever it started: copying, a quarter done. */
+const COPYING = updatesStatus({ drive: preparedDrive(), import: { state: 'copying', done: 1, total: 4, update: FACTS, notices: [] } })
+const COPYING_TEXT = 'Copying the update to this drive and checking it… 25%'
+
+// Lens 4 M-4 (record §3.7): main's run goes on when its screen unmounts (the user leaves the tab, as "You can keep working
+// while this runs." invites, or the app locks), so its answer can come back to a screen that is gone. This window keeps
+// that answer in memory and the next import place that reads a status showing no run shows it, once; a place that stands
+// already takes it when it comes. A prepared update needs no keeping: its card shows from the status, as before.
+describe('Settings → Updates — an answer that comes back after the tab was left (T6.9b F1b, lens 4 M-4)', () => {
+  /** The tab over the status main reports (`main.status`, changed by the row), counting the reads. */
+  function tabOverMain(): {
+    main: { status: UpdatesStatus; reads: number }
+    answer: Deferred<ImportFileAnswer>
+    open: (over?: Partial<PreloadApi>) => UserEvent
+  } {
+    const main = { status: CALM, reads: 0 }
+    const answer = deferred<ImportFileAnswer>()
+    const read = (): UpdatesStatus => {
+      main.reads += 1
+      return main.status
+    }
+    return { main, answer, open: (over = {}) => renderTab(read, over) }
+  }
+
+  /** Starts an import in the tab, lets main report `during`, and leaves the tab: it unmounts while the run goes. */
+  async function startAndLeave(tab: ReturnType<typeof tabOverMain>, during: UpdatesStatus, shown: string): Promise<void> {
+    const user = tab.open({ updatesImportFile: vi.fn(() => tab.answer.promise) })
+    await user.click(await screen.findByRole('button', { name: IMPORT }))
+    tab.main.status = during
+    await screen.findByText(shown)
+    cleanup()
+  }
+
+  /** Main ends the run with `status` and answers `answer` to the screen that is gone; resolves once that screen has read
+   *  the status after the answer (its last step). */
+  async function answerTheGoneScreen(tab: ReturnType<typeof tabOverMain>, status: UpdatesStatus, answer: ImportFileAnswer): Promise<void> {
+    tab.main.status = status
+    const before = tab.main.reads
+    tab.answer.resolve(answer)
+    await waitFor(() => expect(tab.main.reads).toBeGreaterThan(before))
+    await act(async () => {})
+  }
+
+  it('a refusal answered after the tab was left shows when the tab opens again, as the page shows it', async () => {
+    const tab = tabOverMain()
+    await startAndLeave(tab, COPYING, COPYING_TEXT)
+    await answerTheGoneScreen(tab, CALM, { kind: 'refused', refusal: NOT_GENUINE })
+
+    tab.open()
+    expect(await screen.findByText(NOT_GENUINE_TEXT)).toBeVisible()
+    expect(partOf(screen.getByText('What you can do'))).toHaveAttribute('open')
+    expect(screen.getByText('Reference: UPD-NOT-GENUINE')).toBeInTheDocument()
+    expect(importButton()).not.toHaveAttribute('aria-disabled')
+    // It stands when the tab opens, so it is page content: the region says nothing at the mount (record §3.7).
+    await threeFrames()
+    expect(saidIn(regionIn(installSection()))).toEqual([])
+  })
+
+  it('the old-file question answered after the tab was left shows when the tab opens again; its spent token answers “expired”', async () => {
+    const tab = tabOverMain()
+    await startAndLeave(tab, { ...CALM, import: { state: 'checking' } }, CHECKING_TEXT)
+    await answerTheGoneScreen(tab, CALM, OLD_FILE_QUESTION)
+
+    const redeem = vi.fn(async (): Promise<ImportFileAnswer> => ({ kind: 'expired' }))
+    const user = tab.open({ updatesImportFile: redeem })
+    expect(await screen.findByText(OLD_FILE_QUESTION_TEXT)).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Use this file anyway' }))
+    expect(redeem).toHaveBeenCalledWith({ confirmToken: 'token-1' })
+    expect(
+      await screen.findByText(
+        'This confirmation is no longer valid, so nothing was installed. To start again, choose Install update from a file…'
+      )
+    ).toBeVisible()
+    expect(screen.queryByText(OLD_FILE_QUESTION_TEXT)).not.toBeInTheDocument()
+  })
+
+  // The run never reported `copying`, so the answer alone carries the date and the summary.
+  it('a prepared update answered after the tab was left shows as before: its card, with the answer’s facts, and no other line', async () => {
+    const tab = tabOverMain()
+    await startAndLeave(tab, { ...CALM, import: { state: 'checking' } }, CHECKING_TEXT)
+    await answerTheGoneScreen(tab, updatesStatus({ drive: preparedDrive({ staged: { version: '0.3.0' } }) }), {
+      kind: 'staged',
+      update: { version: '0.3.0', issued: '2027-05-03T00:00:00Z', summary: 'Faster answers from long documents.' },
+      notices: []
+    })
+
+    tab.open()
+    const card = (await screen.findByRole('heading', { name: 'Prepared update' })).closest('section') as HTMLElement
+    expect(within(card).getByText('Version 0.3.0 of HilbertRaum')).toBeVisible()
+    expect(within(card).getByText('Date of this update: May 3, 2027')).toBeVisible()
+    expect(within(card).getByText('Faster answers from long documents.')).toBeVisible()
+    expect(importButton()).not.toHaveAttribute('aria-disabled')
+    // The import place holds its heading, the hint and the button: no answer's line or notice (and its region is silent).
+    expect(installSection().textContent).toBe(`Install an update${HINT}${IMPORT}`)
+  })
+
+  it('an answer kept for a later screen shows once, never twice', async () => {
+    const tab = tabOverMain()
+    await startAndLeave(tab, COPYING, COPYING_TEXT)
+    await answerTheGoneScreen(tab, CALM, { kind: 'refused', refusal: NOT_GENUINE })
+    tab.open()
+    expect(await screen.findByText(NOT_GENUINE_TEXT)).toBeVisible()
+    cleanup()
+
+    tab.open()
+    await screen.findByRole('button', { name: IMPORT })
+    await act(async () => {})
+    expect(screen.queryByText(NOT_GENUINE_TEXT)).not.toBeInTheDocument()
+  })
+
+  // Main ends the run (its status reads idle) and the answer reaches the gone screen a moment later: the tab that stands
+  // by then has stopped reading, and is told when the answer is kept.
+  it('the tab opened again while the run still goes: the answer that comes after the run ended shows there, and is said', async () => {
+    const tab = tabOverMain()
+    await startAndLeave(tab, COPYING, COPYING_TEXT)
+    tab.open()
+    expect(await screen.findByText(COPYING_TEXT)).toBeVisible()
+    tab.main.status = CALM
+    await waitFor(() => expect(importButton()).not.toHaveAttribute('aria-disabled'))
+    await act(async () => {})
+
+    tab.answer.resolve({ kind: 'refused', refusal: NOT_GENUINE })
+    expect(await screen.findByText(NOT_GENUINE_TEXT)).toBeVisible()
+    await waitFor(() => expect(saidIn(regionIn(installSection()))).toEqual([NOT_GENUINE_TEXT]))
+  })
+})
+
+describe('Settings → Updates — a failed status read, a discard under the question, a place with no button (T6.9b F1b)', () => {
+  const MANAGED = { install: 'managed', maxVersion: null, file: 'read' } as const
+
+  // Lens 4 m-4: the generic failure told the user to start again beside a healthy run.
+  it('a status read that fails during a run, then reads that answer: the failure line goes, the run stays', async () => {
+    let fail = false
+    renderTab(() => {
+      if (fail) {
+        fail = false
+        throw new Error("No handler registered for 'updates:status'")
+      }
+      return COPYING
+    })
+    expect(await screen.findByText(COPYING_TEXT)).toBeVisible()
+    fail = true
+    expect(await screen.findByText(FAILED)).toBeVisible()
+    await waitFor(() => expect(screen.queryByText(FAILED)).not.toBeInTheDocument())
+    expect(screen.getByText(COPYING_TEXT)).toBeVisible()
+  })
+
+  // Lens 4 m-5: the discard dropped the question without a word. Its token stays live in main (record §3.5: a discard
+  // does not spend it), so the question stays; the removal, which the card's leaving shows, is said in the region.
+  it('“Don’t install this update” while the old-file question is open: the question stays, and the region says the removal', async () => {
+    let current = updatesStatus({ drive: preparedDrive({ staged: { version: '0.3.0' } }) })
+    const discard = vi.fn(async (): Promise<DiscardStagedAnswer> => {
+      current = CALM
+      return { kind: 'discarded', version: '0.3.0' }
+    })
+    const cancel = vi.fn(async () => ({ kind: 'idle' as const }))
+    const user = renderTab(() => current, {
+      updatesImportFile: vi.fn(async () => OLD_FILE_QUESTION),
+      updatesDiscardStaged: discard,
+      updatesCancel: cancel
+    })
+    await user.click(await screen.findByRole('button', { name: IMPORT }))
+    expect(await screen.findByText(OLD_FILE_QUESTION_TEXT)).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: 'Don’t install this update' }))
+    expect(discard).toHaveBeenCalledWith({ version: '0.3.0' })
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Prepared update' })).not.toBeInTheDocument())
+    await waitFor(() => expect(saidIn(regionIn(installSection()))).toEqual([REMOVED]))
+    expect(screen.getByText(OLD_FILE_QUESTION_TEXT)).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Use this file anyway' })).toBeEnabled()
+    expect(cancel).not.toHaveBeenCalled()
+  })
+
+  // F1a's ruling (c): with a line in the import button's place (no button there), the pressed button is disabled at once
+  // and its card then leaves; the focus goes to the import place itself, which stands for that (`tabIndex={-1}`).
+  it('“Don’t install this update” with a line in the import button’s place hands the focus to the import place itself', async () => {
+    let current = updatesStatus({ drive: preparedDrive({ policy: MANAGED, staged: { version: '0.3.0' } }) })
+    const answer = deferred<DiscardStagedAnswer>()
+    const user = renderTab(() => current, { updatesDiscardStaged: vi.fn(() => answer.promise) })
+    await user.click(await screen.findByRole('button', { name: 'Don’t install this update' }))
+    const place = document.activeElement as HTMLElement
+    expect(place).toHaveAttribute('tabindex', '-1')
+    expect(place).toContainElement(screen.getByText('Updates for this drive are managed by your organization.'))
+    expect(installSection()).toContainElement(place)
+
+    current = updatesStatus({ drive: preparedDrive({ policy: MANAGED }) })
+    answer.resolve({ kind: 'discarded', version: '0.3.0' })
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Prepared update' })).not.toBeInTheDocument())
+    expect(document.activeElement).toBe(place)
+  })
+})
+
+// F1a's W-1 (its walk: "Checking…" stood about 240 ms, so both live events read "Choose…"; the orchestrator's ruling): the
+// region says a passing state (checking, choosing, copying, finishing, stopping) only once it has stood PASSING_STATE_MS,
+// and drops it when a newer state comes first; a result is said at once. The visible lines do not change. The clock is
+// vitest's: the status reads, the region's wait and its two animation frames all run on it.
+describe('Settings → Updates — when the region speaks (T6.9b F1b, F1a’s W-1)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'Date'] })
+    vi.setSystemTime(new Date(NOW))
+  })
+
+  /** Moves the fake clock on in steps of 10 ms, each in its own `act`, so the screen draws after each step as a window
+   *  would (an async `act` draws only when it ends): the status reads, the region's wait and its frames. */
+  async function advance(ms: number): Promise<void> {
+    for (let left = ms; left > 0; left -= 10) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(Math.min(10, left))
+      })
+    }
+    if (ms === 0) await act(async () => {})
+  }
+
+  it('a passing state is said once it has stood its time; one a newer state follows sooner is never said; a result is said at once', async () => {
+    let current = CALM
+    const answer = deferred<ImportFileAnswer>()
+    renderTab(() => current, { updatesImportFile: vi.fn(() => answer.promise) })
+    await advance(0)
+    const region = regionIn(installSection())
+    const { heard, stop } = listen(region)
+
+    fireEvent.click(importButton())
+    await advance(240)
+    // The file window opens: main reports `choosing` at the next read (every 250 ms), before "Checking…" stood its time.
+    current = { ...CALM, import: { state: 'choosing' } }
+    await advance(PASSING_STATE_MS - 2)
+    expect(screen.getByText(CHOOSING_TEXT)).toBeVisible()
+    expect(saidIn(region)).toEqual([])
+    await advance(100)
+    expect(saidIn(region)).toEqual([CHOOSING_TEXT])
+
+    current = CALM
+    answer.resolve({ kind: 'refused', refusal: NOT_GENUINE })
+    await advance(50)
+    expect(saidIn(region)).toEqual([NOT_GENUINE_TEXT])
+    stop()
+    expect(heard).toEqual([[], [CHOOSING_TEXT], [], [NOT_GENUINE_TEXT]])
+  })
+})
+
+// Lens 4 m-7: wrong changes that passed every row of this file (its "Mutations" table); one row each.
+describe('Settings → Updates — the import’s other states and answers (T6.9b F1b, lens 4 m-7)', () => {
+  it('a run started elsewhere and stopped here: “Stopping…” goes when the run ends, and the button takes presses again', async () => {
+    let current = COPYING
+    const user = renderTab(() => current, { updatesCancel: vi.fn(async () => ({ kind: 'stopping' as const })) })
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }))
+    expect(await screen.findByText('Stopping…')).toBeVisible()
+    current = CALM
+    await waitFor(() => expect(screen.queryByText('Stopping…')).not.toBeInTheDocument())
+    expect(importButton()).not.toHaveAttribute('aria-disabled')
+  })
+
+  it('while the drive check runs the status is read again: the button is offered once it ends', async () => {
+    let current = updatesStatus({ drive: preparedDrive({ sweeping: true }) })
+    renderTab(() => current)
+    expect(await screen.findByText(SWEEPING)).toBeVisible()
+    current = CALM
+    expect(await screen.findByRole('button', { name: IMPORT })).not.toHaveAttribute('aria-disabled')
+    expect(screen.queryByText(SWEEPING)).not.toBeInTheDocument()
+  })
+
+  it('“Don’t install this update” is disabled while the drive check runs, and offered once it ends', async () => {
+    let current = updatesStatus({ drive: preparedDrive({ sweeping: true, staged: { version: '0.3.0' } }) })
+    renderTab(() => current)
+    const discard = await screen.findByRole('button', { name: 'Don’t install this update' })
+    expect(discard).toBeDisabled()
+    current = updatesStatus({ drive: preparedDrive({ staged: { version: '0.3.0' } }) })
+    await waitFor(() => expect(discard).toBeEnabled())
+  })
+
+  it.each<[string, DiscardStagedAnswer, string, boolean]>([
+    ['not-staged (nothing of that version was staged)', { kind: 'not-staged' }, REMOVED, false],
+    ['busy, with no run on screen', { kind: 'busy' }, 'HilbertRaum is still busy with the update files on this drive. Try again in a moment.', false],
+    [
+      'refused (the removal failed)',
+      { kind: 'refused', refusal: { code: 'UPD-CANT-WRITE-DRIVE', params: {} } },
+      'HilbertRaum couldn’t make changes in the updates folder on this drive. Your workspace is unchanged.',
+      true
+    ]
+  ])('a discard answered %s shows its line, or its refusal', async (_title, answer, text, refusal) => {
+    const staged = updatesStatus({ drive: preparedDrive({ staged: { version: '0.3.0' } }) })
+    let current = staged
+    const user = renderTab(() => current, {
+      updatesDiscardStaged: vi.fn(async () => {
+        if (answer.kind === 'not-staged') current = CALM
+        return answer
+      })
+    })
+    await user.click(await screen.findByRole('button', { name: 'Don’t install this update' }))
+    expect(await screen.findByText(text)).toBeVisible()
+    if (refusal) {
+      expect(screen.getByText('Reference: UPD-CANT-WRITE-DRIVE')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Dismiss' })).toBeVisible()
+    }
+  })
+
+  // Two presses inside one moment (a double click, before the screen has drawn the first): the second meets the call of
+  // this window and starts nothing; main would answer it `busy`.
+  it('two presses of the import button in one moment start one call', async () => {
+    const importFile = vi.fn(() => new Promise<ImportFileAnswer>(() => {}))
+    renderTab(CALM, { updatesImportFile: importFile })
+    const button = await screen.findByRole('button', { name: IMPORT })
+    act(() => {
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+    await act(async () => {})
+    expect(importFile).toHaveBeenCalledTimes(1)
+  })
+})
+
+// Lens 1 m-7 (1): Settings → Updates shows code 29 while the status carries it and never takes the once-per-start claim
+// (record §3.5 "The sweep's notice, once"), so Home, opened after it in the same start, still shows code 29 once. This
+// file's one row that renders Home: the claim lasts the module's life.
+describe('Settings → Updates and Home — code 29’s claim (T6.9b F1b, lens 1 m-7)', () => {
+  it('Settings → Updates shows code 29 and leaves the claim: Home shows it once after', async () => {
+    const status = updatesStatus({ drive: preparedDrive({ notice: { code: 'UPD-FILE-DAMAGED-ON-DRIVE', params: {} } }) })
+    renderTab(status)
+    expect(await screen.findByText(DAMAGED_TEXT)).toBeVisible()
+    cleanup()
+
+    stubHomeApi({ updatesStatus: vi.fn(async () => status) })
+    renderHome()
+    expect(await screen.findByText(DAMAGED_TEXT)).toBeVisible()
+    cleanup()
+
+    stubHomeApi({ updatesStatus: vi.fn(async () => status) })
+    renderHome()
+    await waitFor(() => expect(window.api.updatesStatus).toHaveBeenCalled())
+    await act(async () => {})
+    expect(screen.queryByText(DAMAGED_TEXT)).not.toBeInTheDocument()
   })
 })

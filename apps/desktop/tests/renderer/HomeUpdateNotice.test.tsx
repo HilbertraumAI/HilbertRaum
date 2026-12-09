@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { __resetSupportCopyForTests } from '../../src/renderer/screens/updates/SupportCopy'
 import { DISMISSED_REMINDERS_KEY } from '../../src/renderer/screens/updates/update-reminders'
@@ -168,6 +168,98 @@ describe('Home — the update notice slot (T6.4b)', () => {
     const failed = await settledText()
     expect(failed).toBe(calm)
     expect(failed).not.toMatch(/What you can do|Reference: UPD-|isn’t possible right now/)
+  })
+
+  // T6.9b F1b (lens 1 m-2; record §8.4: the entry is "the local date of the last 'Hide for 6 months'"): the date of the
+  // click, not of the notice's last render. Home stood open while the date moved on (left open for weeks, or a date that
+  // was wrong and has been corrected).
+  it('“Hide for 6 months” stores the date of the click, not the date Home showed the reminder on', async () => {
+    const user = userEvent.setup()
+    homeWith(updatesStatus({ buildDate: BUILD_DATE }))
+    expect(await screen.findByText(AGE_TEXT)).toBeVisible()
+    vi.setSystemTime(new Date('2027-01-20T12:00:00Z'))
+    await user.click(screen.getByRole('button', { name: 'Hide for 6 months' }))
+    expect(JSON.parse(window.localStorage.getItem(DISMISSED_REMINDERS_KEY) ?? 'null')).toEqual({
+      'UPD-AGE-REMINDER': { year: 2027, month: 1, day: 20 }
+    })
+    expect(screen.queryByText(AGE_TEXT)).not.toBeInTheDocument()
+  })
+})
+
+// T6.9b F1b: rows that need code 29's once-per-start claim still open. The claim lives as long as its module
+// (`update-reminders.ts`), and this file's code 29 row above uses it, so each row here is a new start of the renderer:
+// its modules loaded again (React and the testing library are packages, which vitest does not load again; the precedent:
+// RerankWideScopeSwitch.test.tsx).
+describe('Home — code 29 at a new start (T6.9b F1b)', () => {
+  const DAMAGED = { code: 'UPD-FILE-DAMAGED-ON-DRIVE', params: {} } as const
+
+  /** A new start: Home from freshly loaded modules, over the bridge `stubHomeApi` set. */
+  async function newStart(): Promise<() => void> {
+    vi.resetModules()
+    const { I18nProvider } = await import('../../src/renderer/i18n')
+    const { HomeScreen } = await import('../../src/renderer/screens/HomeScreen')
+    return () => {
+      render(
+        <I18nProvider>
+          <HomeScreen onNavigate={vi.fn()} />
+        </I18nProvider>
+      )
+    }
+  }
+
+  /** The text a notice of the slot shows (its first paragraph), never the slot region's copy of it. */
+  const noticeText = (): string | null => document.querySelector('.update-notice-slot .banner p')?.textContent ?? null
+
+  // Lens 1 m-3: the claim was taken in an effect after the first commit, so the reminder was put into the page and then
+  // replaced by code 29. It is decided before the browser paints: the reminder is never put into the page first.
+  it('code 29 and a reminder both due: code 29 is put into the page, never the reminder before it', async () => {
+    const home = await newStart()
+    const seen: string[] = []
+    const collect = (records: MutationRecord[]): void => {
+      for (const record of records) {
+        if (record.oldValue !== null) seen.push(record.oldValue)
+        for (const node of [...record.addedNodes, ...record.removedNodes]) seen.push(node.textContent ?? '')
+      }
+    }
+    const observer = new MutationObserver(collect)
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true, characterDataOldValue: true })
+    stubHomeApi({ updatesStatus: vi.fn(async () => updatesStatus({ buildDate: BUILD_DATE, drive: preparedDrive({ notice: DAMAGED }) })) })
+    home()
+    await waitFor(() => expect(noticeText()).toBe(DAMAGED_TEXT))
+    collect(observer.takeRecords())
+    observer.disconnect()
+    expect(seen.filter((text) => text.includes(AGE_TEXT))).toEqual([])
+  })
+
+  // Lens 1 m-5 (record §3.5 "The sweep's notice, once": shown where the user is in that start): Home read the status
+  // once, so a code 29 that the drive check found after Home opened never showed there. Home reads again while the answer
+  // says `sweeping`, as the import control does. The notice that then takes the reminder's place is news: the slot's
+  // region says it (F1a's region; nothing is said at the mount), and the focus stays where it was.
+  it('Home reads the status again while the drive check runs: the code 29 it finds replaces the reminder and is said', async () => {
+    const home = await newStart()
+    let current = updatesStatus({ buildDate: BUILD_DATE, drive: preparedDrive({ sweeping: true }) })
+    stubHomeApi({ updatesStatus: vi.fn(async () => current) })
+    home()
+    await waitFor(() => expect(noticeText()).toBe(AGE_TEXT))
+    const slot = document.querySelector('.update-notice-slot') as HTMLElement
+    const region = slot.querySelector('[role="status"].sr-only') as HTMLElement
+    expect(region).toBeEmptyDOMElement()
+
+    current = updatesStatus({ buildDate: BUILD_DATE, drive: preparedDrive({ notice: DAMAGED }) })
+    await waitFor(() => expect(noticeText()).toBe(DAMAGED_TEXT))
+    await waitFor(() => expect(region).toHaveTextContent(DAMAGED_TEXT))
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  // Lens 1 m-7 (5): code 29's help closed was held in Settings → Updates and on the unlock screen, not on Home.
+  it('code 29 on Home shows its help closed', async () => {
+    const home = await newStart()
+    stubHomeApi({ updatesStatus: vi.fn(async () => updatesStatus({ drive: preparedDrive({ notice: DAMAGED }) })) })
+    home()
+    await waitFor(() => expect(noticeText()).toBe(DAMAGED_TEXT))
+    const notice = document.querySelector('.update-notice-slot .banner') as HTMLElement
+    expect(within(notice).getByText('What you can do').closest('details')).not.toHaveAttribute('open')
+    expect(within(notice).getByText(/^If you no longer have the update file/)).not.toBeVisible()
   })
 })
 

@@ -13,6 +13,7 @@ import type {
   RuntimeStatus
 } from '@shared/types'
 import type { UpdatesStatus } from '@shared/updates/import-types'
+import { UPDATE_STATUS_POLL_MS } from './updates/ImportControl'
 import { UpdateNoticeSlot } from './updates/UpdateNotice'
 
 interface Props {
@@ -71,13 +72,32 @@ export function HomeScreen({ onNavigate }: Props): JSX.Element {
       ?.runPreflight()
       .then((p) => active && setPreflight(p))
       .catch(() => active && setPreflight(null))
-    // The update notice's status (app-update T6.4b): a read that fails means no notice, and Home as it was.
-    window.api
-      ?.updatesStatus()
-      .then((u) => active && setUpdatesStatus(u))
-      .catch(() => active && setUpdatesStatus(null))
     return () => {
       active = false
+    }
+  }, [])
+
+  // The update notice's status (app-update T6.4b): a read that fails means no notice, and Home as it was. While the
+  // answer says the drive check runs (`sweeping`), Home reads it again, as the import control does (UPDATE_STATUS_POLL_MS),
+  // so a code 29 the check finds after Home opened shows here, where the user is (T6.9b F1b, lens 1 m-5; record §3.5
+  // "The sweep's notice, once"). A read that fails ends the reads and keeps what Home shows.
+  useEffect(() => {
+    let active = true
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const read = (): void => {
+      window.api
+        ?.updatesStatus()
+        .then((u) => {
+          if (!active) return
+          setUpdatesStatus(u)
+          if (u.drive.kind === 'prepared' && u.drive.sweeping) timer = setTimeout(read, UPDATE_STATUS_POLL_MS)
+        })
+        .catch(() => undefined)
+    }
+    read()
+    return () => {
+      active = false
+      if (timer !== null) clearTimeout(timer)
     }
   }, [])
 

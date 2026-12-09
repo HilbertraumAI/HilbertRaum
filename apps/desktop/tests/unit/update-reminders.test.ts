@@ -158,4 +158,26 @@ describe('the dismissal: write (§8.4: every own entry kept, a foreign value rep
     expect(window.localStorage.getItem(DISMISSED_REMINDERS_KEY)).toBeNull()
     expect(readReminder(status)).toBeNull()
   })
+
+  // T6.9b F1b (lens 1 m-1; record §8.4: "The click hides the reminder at once"): a hide whose write failed is kept for
+  // this window; once its 6 months are over the reminder shows again, and a later hide whose write succeeds must hide
+  // it at once, not lose to the window's older date. Like the row above, its dates come after every other row's today,
+  // and after that row's hide has run out.
+  it('a later hide whose write succeeds hides at once, though an earlier write of this window failed', () => {
+    const status = updatesStatus({ buildDate: '2026-01-15T08:00:00Z' })
+    at('2032-01-02')
+    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota')
+    })
+    hideReminder('UPD-AGE-REMINDER', readReminder(status)!.today)
+    expect(readReminder(status)).toBeNull()
+    write.mockRestore()
+
+    at('2032-08-03')
+    const shown = readReminder(status)
+    expect(shown?.notice.code).toBe('UPD-AGE-REMINDER')
+    hideReminder('UPD-AGE-REMINDER', shown!.today)
+    expect(stored()).toEqual({ 'UPD-AGE-REMINDER': { year: 2032, month: 8, day: 3 } })
+    expect(readReminder(status)).toBeNull()
+  })
 })

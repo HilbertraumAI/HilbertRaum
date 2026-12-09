@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Banner, Button, type BannerTone } from '../../components'
 import { useT } from '../../i18n'
 import { RELEASES_ADDRESS, UPDATE_ADDRESS } from '@shared/update-address'
@@ -7,7 +7,7 @@ import { isSupportReferenceCode } from '@shared/updates/support-reference'
 import { StatusRegion, type Said } from './StatusRegion'
 import { SupportCopy, isKit } from './SupportCopy'
 import { damagedOnDriveMessage, policyUnreadableMessage, reminderMessage, type UpdateMessage } from './update-messages'
-import { claimDamagedNotice, hideReminder, readReminder } from './update-reminders'
+import { claimDamagedNotice, damagedNoticeOpen, hideReminder, localToday, readReminder } from './update-reminders'
 
 // The frame of every update notice (app-update T6.4b; copy deck §3.3; docs/app-updates.md §3.7, §5.8), on Home, in
 // Settings → Updates and on the unlock screen: the text, "What you can do" with the help and the "More help" line,
@@ -107,6 +107,12 @@ const FOCUSABLE = 'summary, a[href], button:not([disabled]), input:not([disabled
  * screen opens is page content). When a notice is closed (its ✕, "Hide for 6 months") and another takes its place, the
  * region says the new notice's text, and the focus goes to the new notice's first control; when none is left, to the
  * slot itself (`tabIndex={-1}`), so the place in the page is kept.
+ *
+ * T6.9b F1b (lens 1 m-3): the once-per-start claim of code 29 is decided before the browser paints: a render that may
+ * take it shows code 29 already (the claim is still open), and a layout effect takes it in the same commit, so the
+ * notice behind code 29 is never put into the page first. A notice that takes another's place, or comes into an empty
+ * slot, by a newer status (Home's next read while the drive check runs, lens 1 m-5) is news too: the region says it,
+ * and the focus stays where it is. What stands at the first status answer is said by nothing.
  */
 export function UpdateNoticeSlot({ place, status }: UpdateNoticeSlotProps): JSX.Element | null {
   const i18n = useT()
@@ -118,13 +124,18 @@ export function UpdateNoticeSlot({ place, status }: UpdateNoticeSlotProps): JSX.
   const [standing, setStanding] = useState(false)
   // Set by a close: the render after it says the next notice and moves the focus.
   const turned = useRef(false)
+  // The code shown at the last status answer; undefined before the first answer.
+  const lastCode = useRef<string | null | undefined>(undefined)
   const slotRef = useRef<HTMLDivElement>(null)
 
   const drive = status?.drive.kind === 'prepared' ? status.drive : null
   const damaged = drive?.notice != null
-  useEffect(() => {
-    if (place !== 'settings' && damaged && !damagedClaimed && claimDamagedNotice()) setDamagedClaimed(true)
-  }, [place, damaged, damagedClaimed])
+  // Home and the unlock screen's sheet claim code 29 (Settings → Updates shows it while the status carries it).
+  const claims = place !== 'settings' && damaged
+  useLayoutEffect(() => {
+    if (claims && !damagedClaimed && claimDamagedNotice()) setDamagedClaimed(true)
+  }, [claims, damagedClaimed])
+  const damagedShows = damaged && (place === 'settings' || damagedClaimed || damagedNoticeOpen())
 
   const reminder = useMemo(() => (status === null ? null : readReminder(status)), [status, hides])
 
@@ -137,7 +148,7 @@ export function UpdateNoticeSlot({ place, status }: UpdateNoticeSlotProps): JSX.
   let shown: UpdateNoticeProps | null = null
   if (status === null) {
     // No notice before the first answer, nor after a read that failed.
-  } else if (damaged && (place === 'settings' || damagedClaimed) && !closed.has('UPD-FILE-DAMAGED-ON-DRIVE')) {
+  } else if (damagedShows && !closed.has('UPD-FILE-DAMAGED-ON-DRIVE')) {
     shown = {
       message: damagedOnDriveMessage(i18n),
       helpOpen: false,
@@ -163,7 +174,8 @@ export function UpdateNoticeSlot({ place, status }: UpdateNoticeSlotProps): JSX.
         kind: 'reminder',
         onDismiss: () => {
           turned.current = true
-          hideReminder(reminder.notice.code, reminder.today)
+          // The local date of the click, not of the render that showed the reminder (T6.9b F1b, lens 1 m-2; record §8.4).
+          hideReminder(reminder.notice.code, localToday())
           setHides((n) => n + 1)
         }
       },
@@ -174,13 +186,21 @@ export function UpdateNoticeSlot({ place, status }: UpdateNoticeSlotProps): JSX.
   // The slot stands from its first notice on (a render-time update: React renders again at once).
   if (shown !== null && !standing) setStanding(true)
   const text = shown?.message.text ?? null
+  const code = shown?.message.code ?? null
   useLayoutEffect(() => {
-    if (!turned.current) return
-    turned.current = false
+    const before = lastCode.current
+    if (status !== null) lastCode.current = code
+    if (turned.current) {
+      turned.current = false
+      setSaid(text === null ? null : { lines: [text] })
+      const slot = slotRef.current
+      if (slot === null) return
+      ;(slot.querySelector<HTMLElement>(FOCUSABLE) ?? slot).focus()
+      return
+    }
+    // A newer status brought another notice (T6.9b F1b): said; the first status answer's notice is page content.
+    if (before === undefined || status === null || code === before) return
     setSaid(text === null ? null : { lines: [text] })
-    const slot = slotRef.current
-    if (slot === null) return
-    ;(slot.querySelector<HTMLElement>(FOCUSABLE) ?? slot).focus()
   })
 
   if (shown === null && !standing) return null

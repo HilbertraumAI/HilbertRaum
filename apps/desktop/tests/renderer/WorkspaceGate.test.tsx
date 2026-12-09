@@ -18,6 +18,7 @@ import {
   type ModelInfo,
   type ModelVerifyProgress
 } from '../../src/shared/types'
+import { UNLOCK_FAILURE_KEYS } from '../../src/shared/workspace-failure-keys'
 import { LOCKED_ENCRYPTED_WORKSPACE, UNLOCKED_ENCRYPTED_WORKSPACE, gateReadStubs } from '../helpers/app-shell'
 import { deferred } from '../helpers/deferred'
 import { catalogOf } from '../helpers/i18n-catalogs'
@@ -1457,6 +1458,159 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       await user.click(within(notice).getByRole('button', { name: 'Dismiss' }))
       expect(within(box).queryByText(NOT_GENUINE_TEXT)).not.toBeInTheDocument()
       expect(document.activeElement).toBe(button)
+    })
+  })
+
+  // App-update T6.9b F1b (the disposition's F1b rows: lens 4 m-6 and m-7, lens 1 m-7 (6); record §3.4 (i), §3.7).
+  describe('the banner’s import: a password sent again, the reasons that offer it, what it holds (T6.9b F1b)', () => {
+    const FACTS = { version: '0.2.0', issued: null, summary: null }
+    const CHOOSING = 'Choose the update file in the window that opened.'
+    const NOT_GENUINE_TEXT =
+      'This file’s signature is not valid, so HilbertRaum can’t confirm that it is a genuine HilbertRaum update. Nothing ' +
+      'was installed. Your workspace is unchanged.'
+    const OLD_FILE: ImportFileAnswer = {
+      kind: 'confirm',
+      token: 'token-1',
+      update: { version: '0.2.0', issued: '2025-01-02T00:00:00Z', summary: null },
+      notice: { code: 'UPD-OLD-FILE', params: { issued: '2025-01-02T00:00:00Z' } },
+      notices: []
+    }
+    const OLD_FILE_TEXT =
+      'This update file is from January 2, 2025. According to this computer’s date, that is more than a year ago, so a ' +
+      'newer update may exist.'
+    const IN_FUTURE_TEXT = 'This update file is dated May 3, 2027. According to this computer’s date, that is in the future.'
+
+    // Lens 4 m-6: sending the password again cleared the failure and with it the banner's control, while its run went on
+    // in main; a wrong password then offered none (record §3.4 (i)), so the run and its answer showed only in the sheet.
+    // While the gate's import state holds a run or an answer, the control stays on the card: the same control, through
+    // the submit and after the next failure.
+    it('a password sent again while the banner’s run goes: the run and then its answer stay on the card', async () => {
+      const user = userEvent.setup()
+      let current = OFFERED
+      const answer = deferred<ImportFileAnswer>()
+      const unlock = vi
+        .fn<PreloadApi['unlockWorkspace']>()
+        .mockResolvedValueOnce({ ok: false, reason: 'workspace_newer', message: 'main’s text' })
+        .mockResolvedValueOnce({ ok: false, reason: 'wrong_password', message: 'main’s text' })
+      stubGate(() => current, { unlockWorkspace: unlock, updatesImportFile: vi.fn(() => answer.promise) })
+      render(<WorkspaceGate state={{ ...LOCKED_ENCRYPTED_WORKSPACE, appVersion: APP_VERSION }} onUnlocked={vi.fn()} />)
+      await user.type(screen.getByPlaceholderText('Password'), 'nope')
+      await user.click(screen.getByRole('button', { name: /^unlock$/i }))
+      const button = await within(await findBannerBox()).findByRole('button', { name: IMPORT })
+      await user.click(button)
+      current = updatesStatus({ drive: preparedDrive(), import: { state: 'choosing' } })
+      expect(await screen.findByText(CHOOSING)).toBeVisible()
+
+      await user.type(screen.getByPlaceholderText('Password'), 'again')
+      await user.click(screen.getByRole('button', { name: /^unlock$/i }))
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(t('en', 'main.workspace.wrongPassword')))
+      const box = await findBannerBox()
+      expect(within(box).getByText(CHOOSING)).toBeVisible()
+      expect(within(box).getByRole('button', { name: 'Cancel' })).toBeVisible()
+      expect(within(box).getByRole('button', { name: IMPORT })).toBe(button)
+
+      current = OFFERED
+      answer.resolve({ kind: 'refused', refusal: { code: 'UPD-NOT-GENUINE', params: {} } })
+      expect(await within(box).findByText(NOT_GENUINE_TEXT)).toBeVisible()
+      expect(unlock).toHaveBeenCalledTimes(2)
+    })
+
+    // Lens 1 m-7 (6), record §3.4 (i): the banner offers the import for the failures an update can fix, and for no other
+    // reason an unlock can fail with (the closed list: the keys of UNLOCK_FAILURE_KEYS, typed by every reason).
+    const FIXABLE: readonly string[] = ['workspace_newer', 'vault_open_failed', 'workspace_schema_unreadable']
+    it.each(Object.keys(UNLOCK_FAILURE_KEYS) as Array<Failure['reason']>)(
+      'unlock refused with %s: the banner offers the import only if an update can fix it',
+      async (reason) => {
+        const user = userEvent.setup()
+        const { reads } = await refuse(user, 'unlock', reason, OFFERED)
+        await waitFor(() => expect(reads).toHaveBeenCalled())
+        await act(async () => {})
+        expect(within(await findBannerBox()).queryByRole('button', { name: IMPORT }) !== null).toBe(FIXABLE.includes(reason))
+      }
+    )
+
+    // Lens 4 m-7 (#436, record §3.7): a refused file, the old-file question and a warning in the banner's box carry no live
+    // role of their own: the box's live elements are its alert region, the import's region and the notice's copy line.
+    it.each<[string, ImportFileAnswer | null, UpdatesStatus, string]>([
+      ['a refused file', { kind: 'refused', refusal: { code: 'UPD-NOT-GENUINE', params: {} } }, OFFERED, NOT_GENUINE_TEXT],
+      ['the old-file question', OLD_FILE, OFFERED, OLD_FILE_TEXT],
+      [
+        'a warning while the update is copied',
+        null,
+        updatesStatus({
+          drive: preparedDrive(),
+          import: {
+            state: 'copying',
+            done: 1,
+            total: 4,
+            update: FACTS,
+            notices: [{ code: 'UPD-ISSUED-IN-FUTURE', params: { issued: '2027-05-03T00:00:00Z' } }]
+          }
+        }),
+        IN_FUTURE_TEXT
+      ]
+    ])('%s in the banner carries no live role of its own', async (_title, answer, during, text) => {
+      const user = userEvent.setup()
+      let current = OFFERED
+      await refuse(user, 'unlock', 'workspace_newer', OFFERED, {
+        updatesStatus: vi.fn(async () => current),
+        updatesImportFile: vi.fn(() => (answer === null ? new Promise<ImportFileAnswer>(() => {}) : Promise.resolve(answer)))
+      })
+      const box = await findBannerBox()
+      await user.click(within(box).getByRole('button', { name: IMPORT }))
+      current = during
+      expect(await within(box).findByText(text)).toBeVisible()
+      expect(liveIn(box)).toEqual(['alert', 'status', 'status'])
+    })
+
+    // Lens 4 m-7: one primary per view, and on the card it is the unlock: the banner's import button and the question's
+    // "Use this file anyway" are the default (secondary) buttons there.
+    it('the banner’s import button and the question’s “Use this file anyway” are secondary buttons', async () => {
+      const user = userEvent.setup()
+      await refuse(user, 'unlock', 'workspace_newer', OFFERED, { updatesImportFile: vi.fn(async () => OLD_FILE) })
+      const box = await findBannerBox()
+      const button = within(box).getByRole('button', { name: IMPORT })
+      expect(button.className).toBe('btn')
+      await user.click(button)
+      const useIt = await within(box).findByRole('button', { name: 'Use this file anyway' })
+      expect(useIt.className).toBe('btn')
+      expect(button).not.toHaveClass('primary')
+    })
+
+    // Lens 4 m-7, copy deck UX-10: "You can keep working while this runs." is Settings' line; the unlock screen's sheet
+    // never shows it.
+    it('a copying run in the sheet shows no “You can keep working while this runs.”', async () => {
+      const user = userEvent.setup()
+      stubGate(updatesStatus({ drive: preparedDrive(), import: { state: 'copying', done: 1, total: 4, update: FACTS, notices: [] } }))
+      render(<WorkspaceGate state={LOCKED_ENCRYPTED_WORKSPACE} onUnlocked={vi.fn()} />)
+      const sheet = await openSheet(user)
+      expect(await within(sheet).findByText('Copying the update to this drive and checking it… 25%')).toBeVisible()
+      expect(within(sheet).queryByText('You can keep working while this runs.')).not.toBeInTheDocument()
+    })
+
+    // Lens 4 (its "Also" line), rulings Q4: an update prepared from the banner shows the answer's facts on the sheet's
+    // card too, not only the version the status carries. The run reports no `copying`, so the answer alone has them.
+    it('an update prepared from the banner: the sheet’s card shows the answer’s date and summary', async () => {
+      const user = userEvent.setup()
+      let current = OFFERED
+      await refuse(user, 'unlock', 'workspace_newer', OFFERED, {
+        updatesStatus: vi.fn(async () => current),
+        updatesImportFile: vi.fn(async () => {
+          current = updatesStatus({ drive: preparedDrive({ staged: { version: '0.3.0' } }) })
+          return {
+            kind: 'staged' as const,
+            update: { version: '0.3.0', issued: '2027-05-03T00:00:00Z', summary: 'Faster answers from long documents.' },
+            notices: []
+          }
+        })
+      })
+      const box = await findBannerBox()
+      await user.click(within(box).getByRole('button', { name: IMPORT }))
+      expect(await within(box).findByText('Prepared update')).toBeVisible()
+      const sheet = await openSheet(user)
+      const card = (await within(sheet).findByRole('heading', { name: 'Prepared update' })).closest('section') as HTMLElement
+      expect(within(card).getByText('Date of this update: May 3, 2027')).toBeVisible()
+      expect(within(card).getByText('Faster answers from long documents.')).toBeVisible()
     })
   })
 })
