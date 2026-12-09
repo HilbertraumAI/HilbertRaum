@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Banner,
   BrandMark,
   Button,
-  ErrorBanner,
   Modal,
   PasswordField,
   PasswordStrengthMeter,
@@ -98,6 +97,34 @@ function failureText(
  * password, or any other refusal, shows none.
  */
 const UPDATE_CAN_FIX: readonly WorkspaceFailureReason[] = ['workspace_newer', 'vault_open_failed', 'workspace_schema_unreadable']
+
+/**
+ * The failure banner of the gate's cards (SH-2, #145; #1024; app-update T6.5; T6.9b F1a, review-4 D-1 point 4, ruling
+ * G2): `ErrorBanner`'s look and its always-mounted `role="alert"` region, which holds the failure's text alone. The update
+ * import stands after the region, inside the banner's box ("inside the failure banner", record §3.4 (i)), so a change of
+ * the import is no change inside the alert (T6.8's A3: each one re-read the whole failure) and the import says what is
+ * news in its own polite region. The alert element is the same node before and after a failure arrives: a region
+ * inserted already holding its text is missed (#436, M-U1). `components/ErrorBanner.tsx` stays as it is for its other
+ * users; nothing inside this alert region carries a live role either.
+ */
+function FailureBanner({ message, children }: { message: string | null; children?: ReactNode }): JSX.Element {
+  const show = message !== null && message !== ''
+  return (
+    <div className={show ? 'banner banner-error' : undefined}>
+      {show && (
+        <span className="banner-icon" aria-hidden="true">
+          ⚠
+        </span>
+      )}
+      <div className={show ? 'banner-text' : undefined}>
+        <div className="error-banner-region" role="alert" aria-live="assertive">
+          {show ? message : null}
+        </div>
+        {show && children}
+      </div>
+    </div>
+  )
+}
 
 /**
  * The sheet behind the card's "Updates and help…" link (T6.5; copy deck §3.2; record §3.4 (ii), §3.7): the unlock
@@ -230,6 +257,12 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
     else if (phase === 'starter') starterPrimaryRef.current?.focus()
     // 'welcome' keeps its CTA autoFocus (initial step).
   }, [phase, creating])
+  // App-update T6.9b F1a (lens 3 m7): the macOS notice is the whole screen and no live region says it, so its heading
+  // takes the focus when it shows; a heading, so an Enter press quits nothing (ruling Q8).
+  const macHeadingRef = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (macNotice) macHeadingRef.current?.focus()
+  }, [macNotice])
 
   const usingPassword = !creating || mode === 'encrypted'
   // The strength meter is advisory; only the floor + match (and the main process's own
@@ -398,10 +431,12 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
         <div className="gate-card card">
           {brand}
           <h1>{t('app.fatal.title')}</h1>
-          {/* SH-2 (#145): always mounted; the text arrives after the mount (the effect above). */}
-          <ErrorBanner message={startError} t={t}>
-            {offersUpdates && <ImportControl updates={updates} intro={null} keepWorking={false} inBanner />}
-          </ErrorBanner>
+          {/* SH-2 (#145): always mounted; the text arrives after the mount (the effect above). The import stands after
+              the alert region, inside the banner's box (T6.9b F1a); this card has no prepared update's card, so a
+              prepared update shows as one plain line under the button (L4 m-1). */}
+          <FailureBanner message={startError}>
+            {offersUpdates && <ImportControl updates={updates} intro={null} keepWorking={false} inBanner stagedLine />}
+          </FailureBanner>
           <p className="hint">{t('gate.startFailed.help')}</p>
           {code !== null && (
             <p className="hint">
@@ -426,14 +461,16 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
   // values"), in place of the unlock or the create screen, before either. Its help shows open and its "Details for
   // support" holds the reference line only (record §3.7). "Quit HilbertRaum" closes the window, and main quits on that
   // close while nothing is unlocked; "Use a workspace on this computer instead" closes the notice for this run and the
-  // screen the state calls for follows. No update link, no sheet. As on the start-failure card, no button takes the
-  // focus at mount, so an Enter press quits nothing.
+  // screen the state calls for follows. No update link, no sheet. No button takes the focus at mount, so an Enter press
+  // quits nothing; the card's heading takes it (T6.9b F1a, lens 3 m7: the effect above), where a screen reader starts.
   if (macNotice) {
     return (
       <div className="gate-shell">
         <div className="gate-card card">
           {brand}
-          <h1>{t('updates.import.macCacheCopy.title')}</h1>
+          <h1 ref={macHeadingRef} tabIndex={-1}>
+            {t('updates.import.macCacheCopy.title')}
+          </h1>
           <UpdateNotice message={macCacheCopyMessage(i18n)} helpOpen tone="warning" />
           <div className="gate-actions">
             <Button variant="primary" onClick={() => window.close()}>
@@ -620,14 +657,15 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
         )}
 
         {/* SH-2 (#145): always-mounted so the FIRST failure is announced, and kept across the switch above. For a
-            refusal an update can fix it holds the import (T6.5, record §3.4 (i)): no role of its own inside the alert
-            region (#436), and its buttons are plain buttons, never a submit of this form (B1). The drive check's text
-            stands here while the sheet is closed, in the sheet while it is open (rulings Q7). */}
-        <ErrorBanner message={error} t={t}>
+            refusal an update can fix it holds the import (T6.5, record §3.4 (i)), after the alert region and inside the
+            banner's box (T6.9b F1a, ruling G2), and its buttons are plain buttons, never a submit of this form (B1).
+            While the sheet is open, the sheet's import is in front: the drive check's text stands there (rulings Q7),
+            and only the sheet's region speaks (T6.9b F1a). */}
+        <FailureBanner message={error}>
           {failedReason !== null && UPDATE_CAN_FIX.includes(failedReason) && (
-            <ImportControl updates={updates} intro={null} keepWorking={false} inBanner showsSweeping={!sheetOpen} />
+            <ImportControl updates={updates} intro={null} keepWorking={false} inBanner stagedLine front={!sheetOpen} />
           )}
-        </ErrorBanner>
+        </FailureBanner>
 
         {creating ? (
           <div className="gate-actions">

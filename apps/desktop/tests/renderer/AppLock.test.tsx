@@ -417,9 +417,13 @@ describe('the gate at start (#875)', () => {
     render(<App />)
 
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(t('en', 'gate.startFailed.other')))
-    expect(
-      await within(screen.getByRole('alert')).findByRole('button', { name: t('en', 'updates.import.button') })
-    ).toBeEnabled()
+    // T6.9b F1a (ruling G2): in the banner's box, after its alert region, which keeps the failure's text alone.
+    const alert = screen.getByRole('alert')
+    const button = await within(alert.closest('.banner') as HTMLElement).findByRole('button', {
+      name: t('en', 'updates.import.button')
+    })
+    expect(button).toBeEnabled()
+    expect(alert).not.toContainElement(button)
     expect(screen.getByRole('button', { name: t('en', 'gate.startFailed.copyDetails') })).toBeInTheDocument()
     expect(() => assertNoUnexpectedApiCalls()).not.toThrow()
   })

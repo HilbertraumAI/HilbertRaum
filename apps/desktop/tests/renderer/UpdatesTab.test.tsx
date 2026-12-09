@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, configure, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent, { type UserEvent } from '@testing-library/user-event'
 import type { PreloadApi } from '../../src/preload'
 import { SettingsScreen } from '../../src/renderer/screens/SettingsScreen'
@@ -10,6 +10,7 @@ import { t, tCount, type UiLanguage } from '../../src/shared/i18n'
 import { ru } from '../../src/shared/i18n/ru'
 import { tr } from '../../src/shared/i18n/tr'
 import type {
+  DiscardStagedAnswer,
   ImportFileAnswer,
   ImportRefusal,
   ImportUpdateFacts,
@@ -28,6 +29,12 @@ import { preparedDrive, updatesStatus } from '../helpers/status'
 
 /** Noon UTC on 8 December 2026: the same local date wherever CI runs (UTC-11 to UTC+11). */
 const NOW = '2026-12-08T12:00:00Z'
+
+// T6.9b F1a: each update place has a visually hidden polite region that repeats a line two animation frames after it
+// shows (`StatusRegion.tsx`). The rows of this file find what is shown on screen, so text queries skip the region's
+// copies (its lines are the children of a `.sr-only` element); the region's own rows read it directly. This file runs in
+// a fork of its own (`isolate: true`), so the setting stays here.
+configure({ defaultIgnore: 'script, style, .sr-only *' })
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -225,7 +232,8 @@ describe('Settings → Updates — a run and its answers (record §3.5)', () => 
     expect(importFile).toHaveBeenCalledWith()
     expect(await screen.findByText('Checking whether an update can be installed here…')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeVisible()
-    expect(screen.queryByRole('button', { name: IMPORT })).not.toBeInTheDocument()
+    // T6.9b F1a (ruling G4): the import button stays during a run, marked disabled; it takes no press.
+    expect(screen.getByRole('button', { name: IMPORT })).toHaveAttribute('aria-disabled', 'true')
 
     current = { ...CALM, import: { state: 'choosing' } }
     expect(await screen.findByText('Choose the update file in the window that opened.')).toBeVisible()
@@ -254,7 +262,8 @@ describe('Settings → Updates — a run and its answers (record §3.5)', () => 
       { updatesCancel: cancel }
     )
     expect(await screen.findByText('Copying the update to this drive and checking it… 75%')).toBeVisible()
-    expect(screen.queryByRole('button', { name: IMPORT })).not.toBeInTheDocument()
+    // T6.9b F1a (ruling G4): the same button, never a fresh one: it stands marked disabled while the run goes.
+    expect(screen.getByRole('button', { name: IMPORT })).toHaveAttribute('aria-disabled', 'true')
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(cancel).toHaveBeenCalledTimes(1)
     expect(await screen.findByText('Stopping…')).toBeVisible()
@@ -283,7 +292,8 @@ describe('Settings → Updates — a run and its answers (record §3.5)', () => 
     expect(screen.getByText('Version 0.2.0 of HilbertRaum')).toBeVisible()
     expect(partOf(screen.getByText('What you can do'))).not.toHaveAttribute('open')
     expect(screen.getByText('Reference: UPD-OLD-FILE')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: IMPORT })).not.toBeInTheDocument()
+    // T6.9b F1a (ruling G4): the import button stays while the question stands, marked disabled.
+    expect(screen.getByRole('button', { name: IMPORT })).toHaveAttribute('aria-disabled', 'true')
 
     await user.click(screen.getByRole('button', { name: 'Use this file anyway' }))
     expect(importFile).toHaveBeenCalledTimes(2)
@@ -814,7 +824,10 @@ describe('Settings → Updates — Copy update details for support (app-update T
 
     expect(button).toBeDisabled()
     expect(discard).toBeDisabled()
-    for (const each of screen.getAllByRole('button', { name: COPY })) expect(each).toBeDisabled()
+    // T6.9b F1a (ruling G3): the pressed (foot) button keeps the focus, marked disabled; the reminder's is disabled.
+    const [reminderCopy, footCopy] = screen.getAllByRole('button', { name: COPY })
+    expect(reminderCopy).toBeDisabled()
+    expect(footCopy).toHaveAttribute('aria-disabled', 'true')
     const texts = screen.getAllByText(SWEEPING)
     expect(texts).toHaveLength(1)
     expect(sectionOf(texts[0]!)).toBe(sectionOf(button))
@@ -873,11 +886,12 @@ describe('Settings → Updates — Copy update details for support (app-update T
     const user = renderTab(updatesStatus({ drive: preparedDrive({ inProgress: true, ...STAGED }) }), copyStubs(() => held.promise))
     await screen.findByRole('heading', { name: 'Prepared update' })
     await user.click(footButton())
-    expect(footButton()).toBeDisabled()
+    // T6.9b F1a (ruling G3): the pressed button is marked disabled, not `disabled`, so it keeps the focus.
+    expect(footButton()).toHaveAttribute('aria-disabled', 'true')
     expect(screen.queryByText(SWEEPING)).not.toBeInTheDocument()
 
     held.resolve(DETAILS)
-    await waitFor(() => expect(footButton()).toBeEnabled())
+    await waitFor(() => expect(footButton()).not.toHaveAttribute('aria-disabled'))
     expect(await screen.findByText(COPIED)).toBeInTheDocument()
   })
 
@@ -890,7 +904,319 @@ describe('Settings → Updates — Copy update details for support (app-update T
     expect(screen.getByRole('button', { name: 'Don’t install this update' })).toBeDisabled()
 
     held.resolve(DETAILS)
-    await waitFor(() => expect(footButton()).toBeEnabled())
+    // T6.9b F1a (ruling G3): the pressed button is marked disabled until the call answers.
+    await waitFor(() => expect(footButton()).not.toHaveAttribute('aria-disabled'))
     expect(screen.getAllByText(SWEEPING)).toHaveLength(1)
+  })
+})
+
+// App-update T6.9b F1a (T6.8's A1, A2, A4; review-4 D-1, D-2; rulings G3, G4, G5; record §3.5, §3.7): each import place
+// has one polite region of its own, visually hidden and empty at rest; every state and answer of the import is written
+// into it as a text change (the region emptied first, the text set two animation frames later), with approved texts
+// only, and "prepared" in the card's two lines. The visible lines and notices carry no live role of their own. The
+// import button stays while a run or the old-file question stands, marked disabled (it keeps the focus and takes no
+// press), and a control that leaves by its own press hands the focus to it. The notice slot says the next notice when one
+// is closed, and hands the focus to its first control, or to the slot itself when none is left.
+describe('Settings → Updates — what a screen reader hears, and where the focus goes (T6.9b F1a)', () => {
+  afterEach(() => __resetSupportCopyForTests())
+
+  const CHECKING = 'Checking whether an update can be installed here…'
+  const CHOOSING = 'Choose the update file in the window that opened.'
+  const copying = (pct: number): string => `Copying the update to this drive and checking it… ${pct}%`
+  const PREPARED = ['Prepared update', 'Version 0.2.0 of HilbertRaum']
+  const NOT_GENUINE: ImportRefusal = { code: 'UPD-NOT-GENUINE', params: {} }
+  const NOT_GENUINE_TEXT =
+    'This file’s signature is not valid, so HilbertRaum can’t confirm that it is a genuine HilbertRaum update. Nothing ' +
+    'was installed. Your workspace is unchanged.'
+  const OLD_FILE: ImportFileAnswer = {
+    kind: 'confirm',
+    token: 'token-1',
+    update: { version: '0.2.0', issued: '2025-01-02T00:00:00Z', summary: null },
+    notice: { code: 'UPD-OLD-FILE', params: { issued: '2025-01-02T00:00:00Z' } },
+    notices: []
+  }
+  const OLD_FILE_TEXT =
+    'This update file is from January 2, 2025. According to this computer’s date, that is more than a year ago, so a ' +
+    'newer update may exist.'
+  const COPYING_ELSEWHERE = updatesStatus({
+    drive: preparedDrive(),
+    import: { state: 'copying', done: 1, total: 4, update: FACTS, notices: [] }
+  })
+
+  /** "Install an update": the section of the tab's import control. */
+  const installSection = (): HTMLElement =>
+    screen.getByRole('heading', { name: 'Install an update' }).closest('section') as HTMLElement
+  /** The one polite region of a place: the visually hidden status element inside `container`. */
+  function regionIn(container: HTMLElement): HTMLElement {
+    const regions = container.querySelectorAll<HTMLElement>('[role="status"].sr-only')
+    expect(regions).toHaveLength(1)
+    return regions[0]!
+  }
+  /** What a region says: one entry per element it holds (two for "prepared"). */
+  const saidIn = (region: HTMLElement): string[] => Array.from(region.children, (el) => el.textContent ?? '')
+  /** Records each change of what a region says, an emptied region as `[]`, a repeat of the same once. */
+  function listen(region: HTMLElement): { heard: string[][]; stop: () => void } {
+    const heard: string[][] = []
+    const record = (): void => {
+      const now = saidIn(region)
+      if (heard.at(-1)?.join('\n') !== now.join('\n')) heard.push(now)
+    }
+    record()
+    const observer = new MutationObserver(record)
+    observer.observe(region, { childList: true, subtree: true, characterData: true })
+    return { heard, stop: () => observer.disconnect() }
+  }
+  /** Every live role or attribute inside an element. */
+  const liveInside = (el: HTMLElement): Array<string | null> =>
+    Array.from(el.querySelectorAll('[role], [aria-live]'), (n) => n.getAttribute('role') ?? n.getAttribute('aria-live'))
+  const importButton = (): HTMLElement => screen.getByRole('button', { name: IMPORT })
+  /** Three animation frames: a region speaks two frames after a change, so after these it says what it will say. */
+  const threeFrames = (): Promise<void> =>
+    act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    })
+
+  it('the import’s region is empty at mount, then says each state of a run once, each in an emptied region, and “prepared” in the card’s two lines', async () => {
+    let current = CALM
+    const answer = deferred<ImportFileAnswer>()
+    const user = renderTab(() => current, { updatesImportFile: vi.fn(() => answer.promise) })
+    const button = await screen.findByRole('button', { name: IMPORT })
+    const region = regionIn(installSection())
+    expect(region).toBeEmptyDOMElement()
+    const { heard, stop } = listen(region)
+
+    await user.click(button)
+    await waitFor(() => expect(saidIn(region)).toEqual([CHECKING]))
+    current = { ...CALM, import: { state: 'choosing' } }
+    await waitFor(() => expect(saidIn(region)).toEqual([CHOOSING]))
+    current = { ...CALM, import: { state: 'copying', done: 25, total: 100, update: FACTS, notices: [] } }
+    await waitFor(() => expect(saidIn(region)).toEqual([copying(25)]))
+    // The percent moves on screen only: the region said the copying once.
+    current = { ...CALM, import: { state: 'copying', done: 75, total: 100, update: FACTS, notices: [] } }
+    expect(await screen.findByText(copying(75))).toBeVisible()
+    current = { ...CALM, import: { state: 'committing', update: FACTS, notices: [] } }
+    await waitFor(() => expect(saidIn(region)).toEqual(['Finishing…']))
+    // The visible line carries no live role of its own: the region is the one live element of the place (D-1 point 3).
+    expect(screen.getByText('Finishing…')).not.toHaveAttribute('role')
+    expect(liveInside(installSection())).toEqual(['status'])
+
+    current = updatesStatus({ drive: preparedDrive({ staged: { version: '0.2.0' } }) })
+    answer.resolve({ kind: 'staged', update: FACTS, notices: [] })
+    await waitFor(() => expect(saidIn(region)).toEqual(PREPARED))
+    stop()
+    expect(heard).toEqual([[], [CHECKING], [], [CHOOSING], [], [copying(25)], [], ['Finishing…'], [], PREPARED])
+    expect(regionIn(installSection())).toBe(region)
+  })
+
+  // Main ends the run (its status reads idle) a moment before the call's answer arrives; meanwhile the screen shows the
+  // call as checking again. That is no news: the region keeps "Finishing…" and says the answer next.
+  it('between the end of the run main reported and the call’s answer, the region says nothing new', async () => {
+    let current = CALM
+    const answer = deferred<ImportFileAnswer>()
+    const user = renderTab(() => current, { updatesImportFile: vi.fn(() => answer.promise) })
+    await user.click(await screen.findByRole('button', { name: IMPORT }))
+    const region = regionIn(installSection())
+    current = { ...CALM, import: { state: 'committing', update: FACTS, notices: [] } }
+    await waitFor(() => expect(saidIn(region)).toEqual(['Finishing…']))
+    const { heard, stop } = listen(region)
+
+    current = updatesStatus({ drive: preparedDrive({ staged: { version: '0.2.0' } }) })
+    expect(await screen.findByText(CHECKING)).toBeVisible()
+    await threeFrames()
+    expect(saidIn(region)).toEqual(['Finishing…'])
+    answer.resolve({ kind: 'staged', update: FACTS, notices: [] })
+    await waitFor(() => expect(saidIn(region)).toEqual(PREPARED))
+    stop()
+    expect(heard).toEqual([['Finishing…'], [], PREPARED])
+  })
+
+  it('a refusal: the region says its text, its notice carries no live role, and its ✕ hands the focus to the import button', async () => {
+    const user = renderTab(CALM, { updatesImportFile: vi.fn(async () => ({ kind: 'refused' as const, refusal: NOT_GENUINE })) })
+    await user.click(await screen.findByRole('button', { name: IMPORT }))
+    await waitFor(() => expect(saidIn(regionIn(installSection()))).toEqual([NOT_GENUINE_TEXT]))
+    const notice = screen.getByText(NOT_GENUINE_TEXT).closest('.banner') as HTMLElement
+    expect(notice).not.toHaveAttribute('role')
+
+    await user.click(within(notice).getByRole('button', { name: 'Dismiss' }))
+    expect(screen.queryByText(NOT_GENUINE_TEXT)).not.toBeInTheDocument()
+    expect(document.activeElement).toBe(importButton())
+  })
+
+  it.each(['Use this file anyway', 'Cancel'])(
+    'the old-file question: the region says its text; “%s” hands the focus to the import button',
+    async (pressed) => {
+      const importFile = vi
+        .fn<PreloadApi['updatesImportFile']>()
+        .mockResolvedValueOnce(OLD_FILE)
+        .mockResolvedValueOnce({ kind: 'closed' })
+      const user = renderTab(CALM, { updatesImportFile: importFile, updatesCancel: vi.fn(async () => ({ kind: 'idle' as const })) })
+      await user.click(await screen.findByRole('button', { name: IMPORT }))
+      await waitFor(() => expect(saidIn(regionIn(installSection()))).toEqual([OLD_FILE_TEXT]))
+
+      await user.click(screen.getByRole('button', { name: pressed }))
+      expect(screen.queryByText(OLD_FILE_TEXT)).not.toBeInTheDocument()
+      expect(document.activeElement).toBe(importButton())
+      await waitFor(() => expect(importButton()).not.toHaveAttribute('aria-disabled'))
+      expect(document.activeElement).toBe(importButton())
+    }
+  )
+
+  it.each<[string, ImportFileAnswer, string[]]>([
+    ['cancelled', { kind: 'cancelled' }, ['Cancelled. Nothing was installed.']],
+    ['busy', { kind: 'busy' }, ['HilbertRaum is still busy with the update files on this drive. Try again in a moment.']],
+    [
+      'expired',
+      { kind: 'expired' },
+      ['This confirmation is no longer valid, so nothing was installed. To start again, choose Install update from a file…']
+    ],
+    ['closed (the file window closed without a file)', { kind: 'closed' }, []]
+  ])('the answer %s: the region says its line, or nothing; the focus stays on the import button', async (_title, answer, said) => {
+    const user = renderTab(CALM, { updatesImportFile: vi.fn(async () => answer) })
+    const button = await screen.findByRole('button', { name: IMPORT })
+    await user.click(button)
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'))
+    await threeFrames()
+    expect(saidIn(regionIn(installSection()))).toEqual(said)
+    expect(document.activeElement).toBe(button)
+  })
+
+  it('a rejected call: the region says the generic failure', async () => {
+    const user = renderTab(CALM, { updatesImportFile: noHandler('importFile') })
+    const button = await screen.findByRole('button', { name: IMPORT })
+    const { heard, stop } = listen(regionIn(installSection()))
+    await user.click(button)
+    await waitFor(() => expect(heard.at(-1)).toEqual([FAILED]))
+    stop()
+    // The failure stays said once the call's state is over (main's status read may answer in a render of its own).
+    expect(saidIn(regionIn(installSection()))).toEqual([FAILED])
+  })
+
+  it('“Don’t install this update” hands the focus to the import button at the press; the region says the removal', async () => {
+    let current = updatesStatus({ drive: preparedDrive({ staged: { version: '0.3.0' } }) })
+    const answer = deferred<DiscardStagedAnswer>()
+    const user = renderTab(() => current, { updatesDiscardStaged: vi.fn(() => answer.promise) })
+    await user.click(await screen.findByRole('button', { name: 'Don’t install this update' }))
+    const button = importButton()
+    expect(document.activeElement).toBe(button)
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+
+    current = CALM
+    answer.resolve({ kind: 'discarded', version: '0.3.0' })
+    await waitFor(() => expect(saidIn(regionIn(installSection()))).toEqual(['The prepared update was removed from this drive.']))
+    expect(button).not.toHaveAttribute('aria-disabled')
+    expect(document.activeElement).toBe(button)
+  })
+
+  // Ruling G4: the same button, never pressable twice. A press (a click, or Enter on the focused button) during a run
+  // started elsewhere, or while the old-file question stands, calls no channel, and the button keeps the focus.
+  it('a press on the import button during a run started elsewhere reaches no channel; the button keeps the focus', async () => {
+    const importFile = vi.fn<PreloadApi['updatesImportFile']>()
+    const user = renderTab(COPYING_ELSEWHERE, { updatesImportFile: importFile })
+    await screen.findByText(copying(25))
+    const button = importButton()
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(button).not.toBeDisabled()
+    await user.click(button)
+    await user.keyboard('{Enter}')
+    expect(document.activeElement).toBe(button)
+    await act(async () => {})
+    expect(importFile).not.toHaveBeenCalled()
+  })
+
+  it('a press on the import button while the old-file question stands reaches no channel', async () => {
+    const importFile = vi.fn<PreloadApi['updatesImportFile']>().mockResolvedValue(OLD_FILE)
+    const user = renderTab(CALM, { updatesImportFile: importFile })
+    await user.click(await screen.findByRole('button', { name: IMPORT }))
+    await screen.findByText(OLD_FILE_TEXT)
+    await user.click(importButton())
+    await act(async () => {})
+    expect(importFile).toHaveBeenCalledTimes(1)
+    expect(screen.getByText(OLD_FILE_TEXT)).toBeVisible()
+  })
+
+  it('the pressed import button keeps the focus through the file window and the run, and when the answer comes', async () => {
+    let current = CALM
+    const answer = deferred<ImportFileAnswer>()
+    const user = renderTab(() => current, { updatesImportFile: vi.fn(() => answer.promise) })
+    const button = await screen.findByRole('button', { name: IMPORT })
+    await user.click(button)
+    expect(document.activeElement).toBe(button)
+    current = { ...CALM, import: { state: 'choosing' } }
+    await screen.findByText(CHOOSING)
+    expect(document.activeElement).toBe(button)
+    current = { ...CALM, import: { state: 'copying', done: 1, total: 4, update: FACTS, notices: [] } }
+    await screen.findByText(copying(25))
+    expect(document.activeElement).toBe(button)
+
+    current = updatesStatus({ drive: preparedDrive({ staged: { version: '0.2.0' } }) })
+    answer.resolve({ kind: 'staged', update: FACTS, notices: [] })
+    await screen.findByRole('heading', { name: 'Prepared update' })
+    expect(importButton()).toBe(button)
+    expect(document.activeElement).toBe(button)
+  })
+
+  it('the run’s Cancel hands the focus to the import button when it leaves at its own stop', async () => {
+    const user = renderTab(COPYING_ELSEWHERE, { updatesCancel: vi.fn(async () => ({ kind: 'stopping' as const })) })
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }))
+    expect(await screen.findByText('Stopping…')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
+    expect(document.activeElement).toBe(importButton())
+  })
+
+  it('the run’s Cancel, focused when the run moves on without it, hands the focus to the import button', async () => {
+    let current = COPYING_ELSEWHERE
+    renderTab(() => current)
+    const cancel = await screen.findByRole('button', { name: 'Cancel' })
+    act(() => cancel.focus())
+    current = { ...CALM, import: { state: 'committing', update: FACTS, notices: [] } }
+    await screen.findByText('Finishing…')
+    expect(cancel).not.toBeInTheDocument()
+    expect(document.activeElement).toBe(importButton())
+  })
+
+  it('closing a notice: the next starts closed with no copy line, is said in the slot’s region and takes the focus; after the last, the slot does', async () => {
+    const user = renderTab(
+      updatesStatus({
+        buildDate: '2026-01-15T08:00:00Z',
+        drive: preparedDrive({
+          notice: { code: 'UPD-FILE-DAMAGED-ON-DRIVE', params: {} },
+          policy: { install: 'allowed', maxVersion: null, file: 'unreadable' }
+        })
+      }),
+      {
+        updatesSupportDetails: vi.fn(async () => ({ kind: 'details' as const, text: 'HilbertRaum support details\n' })),
+        copyToClipboard: vi.fn(async () => true)
+      }
+    )
+    const damaged = (await screen.findByText(DAMAGED_TEXT)).closest('.banner') as HTMLElement
+    const slot = damaged.parentElement as HTMLElement
+    const region = regionIn(slot)
+    // Nothing is said at mount: a notice that stands when the screen opens is page content (D-1 point 5).
+    expect(region).toBeEmptyDOMElement()
+
+    // Code 29's two parts opened and its details copied (lens 1 m-4, lens 2 m-2).
+    for (const part of damaged.querySelectorAll('summary')) await user.click(part)
+    expect(Array.from(damaged.querySelectorAll('details'), (d) => d.hasAttribute('open'))).toEqual([true, true])
+    await user.click(within(damaged).getByRole('button', { name: 'Copy update details for support' }))
+    expect(await within(damaged).findByText('Copied to clipboard')).toBeInTheDocument()
+
+    await user.click(within(damaged).getByRole('button', { name: 'Dismiss' }))
+    const policy = (await screen.findByText(POLICY_UNREADABLE_TEXT)).closest('.banner') as HTMLElement
+    expect(Array.from(policy.querySelectorAll('details'), (d) => d.hasAttribute('open'))).toEqual([false, false])
+    expect(screen.queryByText('Copied to clipboard')).not.toBeInTheDocument()
+    await waitFor(() => expect(saidIn(region)).toEqual([POLICY_UNREADABLE_TEXT]))
+    expect(document.activeElement).toBe(within(policy).getByText('What you can do'))
+
+    await user.click(within(policy).getByRole('button', { name: 'Dismiss' }))
+    const reminder = (await screen.findByText(AGE_TEXT)).closest('.banner') as HTMLElement
+    await waitFor(() => expect(saidIn(region)).toEqual([AGE_TEXT]))
+    expect(document.activeElement).toBe(within(reminder).getByText('What you can do'))
+
+    await user.click(within(reminder).getByRole('button', { name: 'Hide for 6 months' }))
+    expect(screen.queryByText(AGE_TEXT)).not.toBeInTheDocument()
+    expect(slot).toBeInTheDocument()
+    expect(slot).toHaveAttribute('tabindex', '-1')
+    expect(document.activeElement).toBe(slot)
+    expect(region).toBeEmptyDOMElement()
   })
 })

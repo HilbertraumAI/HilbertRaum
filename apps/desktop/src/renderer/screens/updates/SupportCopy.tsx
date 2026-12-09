@@ -15,7 +15,9 @@ import type { SupportReferenceCode } from '@shared/updates/support-reference'
 // builds a block its write test counts as an import, so an import or a discard would answer `busy`. Each window has its
 // own renderer, so this module's state is exactly "this window": every copy button and every control that calls
 // `updates:importFile` or `updates:discardStaged` reads it and is disabled while a call has not answered, on the screen
-// that made the call and on any screen mounted meanwhile (Home → Settings, the gate → Home).
+// that made the call and on any screen mounted meanwhile (Home → Settings, the gate → Home). The pressed button itself
+// is marked disabled (`aria-disabled`) and takes no press, so it keeps the focus: Chromium drops the focus of a button
+// that becomes `disabled` (T6.9b F1a, ruling G3; T6.8's A2).
 
 let pending = false
 const listeners = new Set<() => void>()
@@ -48,6 +50,10 @@ export function __resetSupportCopyForTests(): void {
   setPending(false)
 }
 
+/** The class of a button marked disabled that keeps the focus (`aria-disabled`, presses ignored; T6.9b F1a, rulings G3
+ *  and G4): the pressed copy button, and the import button while a run or the old-file question stands (`styles.css`). */
+export const HELD_BUTTON_CLASS = 'update-held'
+
 /** A Kit: a prepared drive whose support end is a month, the contact line's rule (record §8.3, the announcement's). */
 export function isKit(status: UpdatesStatus | null): boolean {
   return status?.drive.kind === 'prepared' && status.drive.supportEnd.state === 'month'
@@ -76,7 +82,8 @@ export interface SupportCopyProps {
   readonly reference: SupportReferenceCode | null
   /** On a Kit the support contact line stands beside the button (record §8.3, the owner's answer F). */
   readonly kit: boolean
-  /** Inside the failure banner, an alert region already mounted (#436): the line carries no live role of its own. */
+  /** Inside a live region already mounted (#436): the line carries no live role of its own. Since T6.9b F1a no update
+   *  place puts the button there (the failure banner's import stands outside its alert region), so no screen sets it. */
   readonly inBanner?: boolean
   /** Lines between the button and the contact line (the feet's `updates.support.what`). */
   readonly children?: ReactNode
@@ -88,14 +95,17 @@ export function SupportCopy({ reference, kit, inBanner = false, children }: Supp
   const { t } = useT()
   const busy = useSupportCopyPending()
   const [line, setLine] = useState<string | null>(null)
+  // This button's own call has not answered: it is the pressed one (ruling G3).
+  const [pressed, setPressed] = useState(false)
 
   // #1024 CR-5: each press empties the line first and sets its text two animation frames later, so the empty region is
   // painted in between and the same text said again is heard again.
   async function copy(): Promise<void> {
+    setPressed(true)
     setLine(null)
     let copied = false
     try {
-      const text = await readDetails(reference)
+      const text = await readDetails(reference).finally(() => setPressed(false))
       copied = text !== null && (await window.api.copyToClipboard(text)) === true
     } catch {
       copied = false
@@ -104,10 +114,20 @@ export function SupportCopy({ reference, kit, inBanner = false, children }: Supp
     requestAnimationFrame(() => requestAnimationFrame(() => setLine(said)))
   }
 
+  // While a call goes, the pressed button is marked disabled and keeps the focus; every other copy button is disabled.
+  const held = busy && pressed
   return (
     <>
       <div className="actions">
-        <Button size="sm" onClick={() => void copy()} disabled={busy}>
+        <Button
+          size="sm"
+          onClick={() => {
+            if (!busy) void copy()
+          }}
+          disabled={busy && !pressed}
+          aria-disabled={held ? true : undefined}
+          className={held ? HELD_BUTTON_CLASS : undefined}
+        >
           {t('updates.support.copy')}
         </Button>
         <span className="hint" role={inBanner ? undefined : 'status'}>

@@ -95,6 +95,26 @@ describe('Home — the update notice slot (T6.4b)', () => {
     expect(screen.queryByText(DAMAGED_TEXT)).not.toBeInTheDocument()
   })
 
+  // T6.9b F1a (review-4 D-1 point 5, D-2 point 3; T6.8's A2, lens 1 m-6): the slot says nothing at mount (a notice that
+  // stands when Home opens is page content) and the notice itself is no live region; "Hide for 6 months" on the last
+  // notice hands the focus to the slot, which stays in its place (`tabIndex={-1}`), so the next Tab goes on from there.
+  it('the slot says nothing at mount; after “Hide for 6 months” on the last notice the slot takes the focus', async () => {
+    const user = userEvent.setup()
+    homeWith(updatesStatus({ buildDate: BUILD_DATE }))
+    const notice = (await screen.findByText(AGE_TEXT)).closest('.banner') as HTMLElement
+    expect(notice).not.toHaveAttribute('role')
+    const slot = notice.parentElement as HTMLElement
+    const region = slot.querySelector('[role="status"].sr-only')
+    expect(region).toBeEmptyDOMElement()
+
+    await user.click(screen.getByRole('button', { name: 'Hide for 6 months' }))
+    expect(screen.queryByText(AGE_TEXT)).not.toBeInTheDocument()
+    expect(slot).toBeInTheDocument()
+    expect(slot).toHaveAttribute('tabindex', '-1')
+    expect(document.activeElement).toBe(slot)
+    expect(region).toBeEmptyDOMElement()
+  })
+
   it('the policy file notice (code 33) never shows on Home: the reminder does', async () => {
     homeWith(
       updatesStatus({
@@ -205,11 +225,12 @@ describe('Home — Copy update details for support (app-update T6.10a)', () => {
     renderHome()
     const button = await screen.findByRole('button', { name: COPY })
     await user.click(button)
-    expect(button).toBeDisabled()
+    // T6.9b F1a (ruling G3): the pressed button keeps the focus: marked disabled, not `disabled`.
+    expect(button).toHaveAttribute('aria-disabled', 'true')
     expect(screen.queryByText(SWEEPING)).not.toBeInTheDocument()
 
     held.resolve(DETAILS)
-    await waitFor(() => expect(button).toBeEnabled())
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'))
     expect(await screen.findByText(COPIED)).toBeInTheDocument()
     expect(screen.queryByText(SWEEPING)).not.toBeInTheDocument()
   })

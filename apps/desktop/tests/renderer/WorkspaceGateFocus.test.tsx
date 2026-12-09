@@ -84,20 +84,25 @@ describe('WorkspaceGate — F20 phase-change focus management (WCAG 2.4.3)', () 
 })
 
 // App-update T6.12 (orchestrator's ruling Q8): the macOS cache-copy notice's main button quits the app, so focus never
-// lands on it by itself. As on the start-failure card (#1024), nothing takes the focus at mount, and an Enter press then
-// closes nothing; "Use a workspace on this computer instead" hands the focus to the next card's own target.
-describe('WorkspaceGate — the macOS cache-copy notice takes no focus (app-update T6.12)', () => {
-  it('nothing is focused at mount, Enter quits nothing, and the unlock card’s field takes the focus after the choice', async () => {
+// lands on it by itself, and an Enter press closes nothing; "Use a workspace on this computer instead" hands the focus to
+// the next card's own target. T6.9b F1a (lens 3 m7): the notice is the whole screen and no live region says it, so the
+// card's heading takes the focus at mount (a heading, `tabIndex={-1}`: Enter on it does nothing) and a screen reader
+// starts reading there. _Was:_ nothing took the focus at mount (the row asserted `<body>`).
+describe('WorkspaceGate — the macOS cache-copy notice: its heading takes the focus, no button does (app-update T6.12)', () => {
+  it('the heading takes the focus at mount, Enter quits nothing, and the unlock card’s field takes the focus after the choice', async () => {
     const user = userEvent.setup()
     stubApi(gateReadStubs())
     const close = vi.spyOn(window, 'close').mockImplementation(() => undefined)
     try {
       render(<WorkspaceGate state={{ ...LOCKED_ENCRYPTED_WORKSPACE, macCacheCopy: true }} onUnlocked={vi.fn()} />)
       const quit = screen.getByRole('button', { name: 'Quit HilbertRaum' })
-      expect(document.activeElement).toBe(document.body)
+      const heading = screen.getByRole('heading', { level: 1, name: 'Start HilbertRaum on the drive' })
+      expect(heading).toHaveAttribute('tabindex', '-1')
+      await waitFor(() => expect(document.activeElement).toBe(heading))
       await user.keyboard('{Enter}')
       expect(close).not.toHaveBeenCalled()
       expect(document.activeElement).not.toBe(quit)
+      expect(document.activeElement).toBe(heading)
 
       await user.click(screen.getByRole('button', { name: 'Use a workspace on this computer instead' }))
       const pw = await screen.findByPlaceholderText('Password')

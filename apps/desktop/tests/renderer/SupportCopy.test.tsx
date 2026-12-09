@@ -186,15 +186,40 @@ describe('SupportCopy — the pending call of this window (record §3.5 `busy` r
     )
     const [first, second] = screen.getAllByRole('button', { name: COPY })
     await user.click(first!)
-    expect(first).toBeDisabled()
+    // T6.9b F1a (ruling G3): the pressed button is marked disabled (it keeps the focus); every other one is disabled.
+    expect(first).toHaveAttribute('aria-disabled', 'true')
     expect(second).toBeDisabled()
     await user.click(second!)
     expect(details).toHaveBeenCalledTimes(1)
 
     held.resolve(DETAILS)
-    await waitFor(() => expect(first).toBeEnabled())
+    await waitFor(() => expect(first).not.toHaveAttribute('aria-disabled'))
     expect(second).toBeEnabled()
     await waitFor(() => expect(copyToClipboard).toHaveBeenCalledTimes(1))
+  })
+
+  // T6.9b F1a (ruling G3; T6.8's A2: Chromium drops the focus of a button that becomes `disabled`, so after every copy
+  // the focus fell to the page): the pressed button is marked disabled instead, keeps the focus through the call and
+  // after it, and a second press on it, by click or by key, starts nothing.
+  it('the pressed button keeps the focus, marked disabled, and a press on it while the call goes starts nothing', async () => {
+    const user = userEvent.setup()
+    const held = deferred<SupportDetailsAnswer>()
+    const { details, copyToClipboard } = stubCopy(() => held.promise)
+    render(<SupportCopy reference="UPD-OLD-FILE" kit={false} />)
+    const button = screen.getByRole('button', { name: COPY })
+    await user.click(button)
+    expect(document.activeElement).toBe(button)
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(button).not.toBeDisabled()
+    await user.click(button)
+    await user.keyboard('{Enter}')
+    expect(details).toHaveBeenCalledTimes(1)
+
+    held.resolve(DETAILS)
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(COPIED))
+    expect(button).not.toHaveAttribute('aria-disabled')
+    expect(document.activeElement).toBe(button)
+    expect(copyToClipboard).toHaveBeenCalledTimes(1)
   })
 
   // The store is the window's, not the screen's: a button mounted while a call of this window is pending is disabled

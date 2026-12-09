@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button, Progress } from '../../components'
 import { useT } from '../../i18n'
 import type {
@@ -11,7 +11,8 @@ import type {
   OldFileNotice,
   UpdatesStatus
 } from '@shared/updates/import-types'
-import { isKit, useSupportCopyPending } from './SupportCopy'
+import { HELD_BUTTON_CLASS, isKit, useSupportCopyPending } from './SupportCopy'
+import { StatusRegion, type Said } from './StatusRegion'
 import { UpdateNotice } from './UpdateNotice'
 import { buttonPlace, formatDay, oldFileMessage, refusalMessage, warningMessage, type UpdateMessage } from './update-messages'
 import { followStatus, rememberStagedFacts, stagedFactsFor } from './staged-facts'
@@ -27,10 +28,14 @@ import { followStatus, rememberStagedFacts, stagedFactsFor } from './staged-fact
 // update channel, whatever its text, shows the generic failure and never the error's message: on the start-failure card
 // the channels may be missing altogether (record §3.5 "The service and its start").
 //
-// On the unlock screen (T6.5) one state serves two places: the button inside the failure banner and the sheet behind
-// the footer link. The banner is the always-mounted alert region (M-U1, #436), so the control there carries no live
-// role of its own, keeps a copying run's percent out of the announcement, and offers no primary button (the unlock is
-// the card's one primary).
+// What a screen reader hears and where the focus goes (T6.9b F1a; T6.8's A1 to A4, review-4 D-1 and D-2, rulings G2 to
+// G5): each place has one polite region of its own (`StatusRegion`), empty at rest, and every state and answer of the
+// import is said there as a change, in approved texts only; the visible lines and notices carry no live role. The
+// import button stays on screen while a run or the old-file question stands, marked disabled (`aria-disabled`, presses
+// ignored), so it keeps the focus through the file window and the run (the same button, never a fresh one, ruling G4); a
+// control that leaves by its own press hands the focus to it. On the unlock screen (T6.5) one state serves two places:
+// the failure banner and the sheet behind the footer link. In the banner the control stands in the banner's box after
+// its alert region, never inside it (ruling G2), and offers no primary button (the unlock is the card's one primary).
 //
 // While a "Copy update details for support" call of this window has not answered (T6.10a, `SupportCopy.tsx`), main
 // answers an import or a discard `busy`: the import button, the old-file question's "Use this file anyway" and "Don't
@@ -54,6 +59,8 @@ type Outcome =
       readonly kind: 'line'
       readonly key: 'updates.run.cancelled' | 'updates.run.busy' | 'updates.run.expired' | 'updates.staged.discarded'
     }
+  /** The update this window's import prepared (T6.9b F1a: said, and shown in a failure banner, L4 m-1). */
+  | { readonly kind: 'staged'; readonly version: string }
 
 /** The import's state for one screen: what Settings → Updates renders from, and on the unlock screen the failure
  *  banner and the sheet both. */
@@ -69,6 +76,9 @@ export interface UpdateImport {
   /** True from a Cancel answered `stopping` until the run ends. */
   readonly stopping: boolean
   readonly outcome: Outcome | null
+  /** Counts the presses of "Don't install this update": each hands the focus to the import button of the place in front
+   *  (T6.9b F1a, D-2 point 3), since the pressed button is disabled at once and its card then leaves. */
+  readonly discards: number
   readonly startImport: (arg?: ImportFileArgument) => void
   readonly answerOldFile: (useIt: boolean) => void
   readonly cancel: () => void
@@ -90,6 +100,7 @@ export function useUpdateImport(enabled = true): UpdateImport {
   const [calling, setCalling] = useState<'import' | 'discard' | null>(null)
   const [stopping, setStopping] = useState(false)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
+  const [discards, setDiscards] = useState(0)
   // Every status answer, failed or not, bumps it, so the next poll is scheduled after the last read.
   const [reads, setReads] = useState(0)
   const mounted = useRef(true)
@@ -218,10 +229,14 @@ export function useUpdateImport(enabled = true): UpdateImport {
     calling,
     stopping,
     outcome,
+    discards,
     startImport: (arg) => void startImport(arg),
     answerOldFile,
     cancel: () => void cancel(),
-    discard: (version) => void discard(version),
+    discard: (version) => {
+      setDiscards((n) => n + 1)
+      void discard(version)
+    },
     closeOutcome: () => setOutcome(null)
   }
 }
@@ -232,6 +247,7 @@ const runOnScreen = (after: UpdatesStatus | null): boolean => after !== null && 
 function importOutcome(answer: ImportFileAnswer, wasStopping: boolean, after: UpdatesStatus | null): Outcome | null {
   switch (answer.kind) {
     case 'staged':
+      return { kind: 'staged', version: answer.update.version }
     case 'closed':
       return null
     case 'confirm':
@@ -264,15 +280,7 @@ function discardOutcome(answer: DiscardStagedAnswer, after: UpdatesStatus | null
 }
 
 /** A notice the user may close with its ✕ (a warning): closed for as long as this element lives. */
-function ClosableNotice({
-  message,
-  inBanner,
-  kit
-}: {
-  message: UpdateMessage
-  inBanner: boolean
-  kit: boolean
-}): JSX.Element | null {
+function ClosableNotice({ message, kit }: { message: UpdateMessage; kit: boolean }): JSX.Element | null {
   const [closed, setClosed] = useState(false)
   if (closed) return null
   return (
@@ -281,40 +289,27 @@ function ClosableNotice({
       helpOpen={false}
       tone="warning"
       dismiss={{ kind: 'notice', onDismiss: () => setClosed(true) }}
-      role={inBanner ? null : undefined}
       kit={kit}
     />
   )
 }
 
 /** The two warnings on an accepted file (codes 14 and 15), help closed. */
-function Warnings({
-  notices,
-  inBanner,
-  kit
-}: {
-  notices: readonly ImportWarning[]
-  inBanner: boolean
-  kit: boolean
-}): JSX.Element {
+function Warnings({ notices, kit }: { notices: readonly ImportWarning[]; kit: boolean }): JSX.Element {
   const i18n = useT()
   return (
     <>
       {notices.map((warning) => (
-        <ClosableNotice key={warning.code} message={warningMessage(warning, i18n)} inBanner={inBanner} kit={kit} />
+        <ClosableNotice key={warning.code} message={warningMessage(warning, i18n)} kit={kit} />
       ))}
     </>
   )
 }
 
-/** A plain line of the control (a state, an end without a code), announced politely; inside an alert region it carries
- *  no role and the region announces it (#436). */
-function Line({ text, inBanner }: { text: string; inBanner: boolean }): JSX.Element {
-  return (
-    <p className="hint" role={inBanner ? undefined : 'status'}>
-      {text}
-    </p>
-  )
+/** A plain line of the control (a state, an end without a code). It carries no live role: the place's region says it
+ *  (T6.9b F1a, D-1 point 3). */
+function Line({ text }: { text: string }): JSX.Element {
+  return <p className="hint">{text}</p>
 }
 
 export interface ImportControlProps {
@@ -324,15 +319,17 @@ export interface ImportControlProps {
   readonly intro: string | null
   /** "You can keep working while this runs.": in Settings only, not on the unlock screen (copy deck, UX-10). */
   readonly keepWorking: boolean
-  /**
-   * Inside the always-mounted alert region of a failure banner (T6.5, B3; M-U1, #436): no live role of its own, the
-   * copying percent marked `aria-live="off"` (read out at every status read otherwise), and no primary button.
-   */
+  /** In a failure banner (T6.5, B3): no primary button (the unlock, or the create, is the card's one primary). The
+   *  control stands in the banner's box after its alert region, never inside it (T6.9b F1a, ruling G2). */
   readonly inBanner?: boolean
-  /** False hides the drive check's text, shown once per screen beside the first import control (rulings Q7): in the
-   *  button's place while the drive check runs, and beside the import button or "Use this file anyway" while a copy
-   *  call of this window has not answered (T6.10a). */
-  readonly showsSweeping?: boolean
+  /** No prepared update's card stands beside this control (the failure banners, T6.9b F1a, L4 m-1): after a `staged`
+   *  answer the card's two lines show as one plain line under the button. */
+  readonly stagedLine?: boolean
+  /** False while another import control of the same state stands in front of this one (the unlock screen's sheet over
+   *  the failure banner): this one then shows no drive check's text (the text shows once per screen, beside the first
+   *  import control on screen: T6.5 rulings Q7, T6.10a), says nothing in its region and takes no focus a discard hands
+   *  back (T6.9b F1a), so each is shown, said and focused once. */
+  readonly front?: boolean
 }
 
 /** The import button, or the line in its place, a run, or the last answer (record §3.7's order of places). */
@@ -341,125 +338,219 @@ export function ImportControl({
   intro,
   keepWorking,
   inBanner = false,
-  showsSweeping = true
-}: ImportControlProps): JSX.Element | null {
+  stagedLine = false,
+  front = true
+}: ImportControlProps): JSX.Element {
   const i18n = useT()
   const { t } = i18n
   const copyPending = useSupportCopyPending()
   const { status, failed, calling, stopping, outcome } = updates
-  const noticeRole = inBanner ? null : undefined
-  const failedLine = failed ? <Line text={t('updates.run.failed')} inBanner={inBanner} /> : null
-  // Beside the import button or "Use this file anyway" while a copy call of this window has not answered (T6.10a).
-  const pendingLine = copyPending && showsSweeping ? <Line text={t('updates.drive.sweeping')} inBanner={inBanner} /> : null
-
-  if (status === null) return failedLine
   const kit = isKit(status)
+  const importRef = useRef<HTMLButtonElement>(null)
 
   // A run on screen: this window's call (until main reports its state) or one main reports, wherever it started.
-  if (stopping || calling === 'import' || runGoing(status)) {
-    const run = status.import
-    const cancelButton = <Button onClick={updates.cancel}>{t('common.cancel')}</Button>
-    let view: JSX.Element
-    if (stopping) view = <Line text={t('updates.run.stopping')} inBanner={inBanner} />
-    else if (run.state === 'committing') {
-      view = (
-        <>
-          <Line text={t('updates.run.committing')} inBanner={inBanner} />
-          <Warnings notices={run.notices} inBanner={inBanner} kit={kit} />
-        </>
-      )
-    } else if (run.state === 'copying') {
-      const pct = run.total > 0 ? Math.min(100, Math.floor((run.done / run.total) * 100)) : 0
-      const progress = <Progress label={t('updates.run.copying', { pct })} value={run.done} max={run.total} />
-      view = (
-        <>
-          {inBanner ? <div aria-live="off">{progress}</div> : progress}
-          {keepWorking && <p className="hint">{t('updates.run.keepWorking')}</p>}
-          <Warnings notices={run.notices} inBanner={inBanner} kit={kit} />
-          <div className="actions">{cancelButton}</div>
-        </>
-      )
-    } else {
-      view = (
-        <>
-          <Line text={t(run.state === 'choosing' ? 'updates.run.choosing' : 'updates.run.checking')} inBanner={inBanner} />
-          <div className="actions">{cancelButton}</div>
-        </>
-      )
+  const run = status !== null && (stopping || calling === 'import' || runGoing(status)) ? status.import : null
+  const place = status === null ? null : buttonPlace(status, i18n)
+  // The import button stands wherever no line stands in its place: calm, through a run, under the old-file question.
+  const offered = status !== null && place === null
+  // While a run, the question or a call of this window stands, the button takes no press and keeps the focus (G4).
+  const held = run !== null || outcome?.kind === 'confirm' || calling !== null
+  // The answer of the last call shows only when no run is on screen and no line stands in the button's place.
+  const answer = run === null && offered ? outcome : null
+
+  // ---- What the place's region says (T6.9b F1a, D-1 points 1 and 2; ruling G5) ----------------------------------------
+  // `mark` names what stands on screen; a change of it is news, said in approved texts: a run's state (the copying once,
+  // when it starts), an answer's line, a refusal's or the question's own text, and "prepared" in the card's two lines.
+  let mark: unknown = 'unread'
+  let lines: readonly string[] = []
+  // This window's call that main does not report: at the press it is the checking state; between the end of a run main
+  // reported and the call's answer (a status read can come first) it is nothing new.
+  let unreported = false
+  if (run !== null) {
+    if (stopping) [mark, lines] = ['stopping', [t('updates.run.stopping')]]
+    else if (run.state === 'committing') [mark, lines] = ['committing', [t('updates.run.committing')]]
+    else if (run.state === 'copying') [mark, lines] = ['copying', [t('updates.run.copying', { pct: percent(run) })]]
+    else if (run.state === 'choosing') [mark, lines] = ['choosing', [t('updates.run.choosing')]]
+    else [mark, lines, unreported] = ['checking', [t('updates.run.checking')], run.state === 'idle']
+  } else if (place !== null) mark = place.kind === 'sweeping' ? 'sweeping' : place.message.code
+  else if (answer !== null) [mark, lines] = [answer, answerLines(answer, i18n)]
+  else if (status !== null) mark = 'calm'
+
+  const [said, setSaid] = useState<Said | null>(null)
+  const seen = useRef<{ readonly mark: unknown; readonly failed: boolean; readonly loaded: boolean } | null>(null)
+  useEffect(() => {
+    const before = seen.current
+    seen.current = { mark, failed, loaded: updates.loaded }
+    // Nothing is said at mount, nor at the first status answer: what stands then is the page itself.
+    if (before === null || !before.loaded) return
+    const ended = unreported && (before.mark === 'choosing' || before.mark === 'copying' || before.mark === 'committing')
+    const moved = mark !== before.mark && !ended
+    const news = moved ? [...lines] : []
+    if (failed && !before.failed) news.push(t('updates.run.failed'))
+    if (!front) {
+      if (moved || news.length > 0) setSaid(null)
+      return
     }
-    return (
-      <>
-        {view}
-        {failedLine}
-      </>
-    )
-  }
+    if (news.length > 0) setSaid({ lines: news })
+    // A state with nothing to say empties the region, so no stale words stay in it; a failure stays said while it shows.
+    else if (moved && !failed) setSaid(null)
+  })
 
-  const place = buttonPlace(status, i18n)
-  if (place !== null) {
-    return (
-      <>
-        {place.kind === 'sweeping' ? (
-          showsSweeping && <Line text={t('updates.drive.sweeping')} inBanner={inBanner} />
-        ) : (
-          <UpdateNotice message={place.message} helpOpen tone="warning" role={noticeRole} kit={kit} />
-        )}
-        {failedLine}
-      </>
-    )
-  }
+  // ---- Where the focus goes (T6.9b F1a, D-2 point 3) -----------------------------------------------------------------
+  /** The focus goes to the import button before a control leaves by its own press. */
+  const focusImport = (): void => importRef.current?.focus()
+  // The run's Cancel, when it leaves the page while it has the focus (at a stop, at the run's end): the import button
+  // takes it. A stable callback ref sees the Cancel go while it is still in the page, before React removes it.
+  const cancelNode = useRef<HTMLButtonElement | null>(null)
+  const cancelLeft = useRef(false)
+  const cancelRef = useCallback((node: HTMLButtonElement | null) => {
+    if (node === null && cancelNode.current !== null && document.activeElement === cancelNode.current) {
+      cancelLeft.current = true
+    }
+    cancelNode.current = node
+  }, [])
+  // "Don't install this update" (its card is beside this control): the focus goes to this place's import button.
+  const discards = useRef(updates.discards)
+  useLayoutEffect(() => {
+    const discarded = updates.discards !== discards.current
+    discards.current = updates.discards
+    if (cancelLeft.current || (discarded && front)) focusImport()
+    cancelLeft.current = false
+  })
 
-  // One primary per view: on the unlock screen the card's primary is the unlock (or the create).
-  const primary = inBanner ? 'secondary' : 'primary'
+  const failedLine = failed ? <Line text={t('updates.run.failed')} /> : null
+  // Beside the import button or "Use this file anyway" while a copy call of this window has not answered (T6.10a).
+  const pendingLine =
+    copyPending && front && run === null && offered ? <Line text={t('updates.drive.sweeping')} /> : null
+  // One primary per view: on the unlock screen the card's primary is the unlock (or the create); under the old-file
+  // question its primary is "Use this file anyway".
+  const answerVariant = inBanner ? 'secondary' : 'primary'
+  const importVariant = inBanner || answer?.kind === 'confirm' ? 'secondary' : 'primary'
+  const marked = held && !copyPending
 
-  if (outcome?.kind === 'confirm') {
-    return (
-      <>
-        <UpdateNotice
-          message={oldFileMessage(outcome.notice, i18n)}
-          helpOpen={false}
-          tone="warning"
-          role={noticeRole}
-          kit={kit}
-        >
-          <p>{t('updates.staged.version', { version: outcome.update.version })}</p>
-        </UpdateNotice>
-        <Warnings notices={outcome.notices} inBanner={inBanner} kit={kit} />
-        <div className="actions">
-          <Button variant={primary} onClick={() => updates.answerOldFile(true)} disabled={copyPending}>
-            {t('updates.import.oldFile.confirm')}
-          </Button>
-          <Button onClick={() => updates.answerOldFile(false)}>{t('common.cancel')}</Button>
-        </div>
-        {pendingLine}
-        {failedLine}
-      </>
-    )
-  }
-
+  // One layout for every state, each part in a fixed place, so the import button and the run's Cancel stay the same
+  // elements (and keep the focus) while the state moves on.
   return (
     <>
-      {intro !== null && <p className="hint">{intro}</p>}
-      <div className="actions">
-        <Button variant={primary} onClick={() => updates.startImport()} disabled={calling !== null || copyPending}>
-          {t('updates.import.button')}
-        </Button>
-      </div>
+      <StatusRegion said={said} />
+      {offered && intro !== null && <p className="hint">{intro}</p>}
+      {offered && (
+        <div className="actions">
+          <Button
+            ref={importRef}
+            variant={importVariant}
+            onClick={() => {
+              if (!held) updates.startImport()
+            }}
+            disabled={copyPending}
+            aria-disabled={marked ? true : undefined}
+            className={marked ? HELD_BUTTON_CLASS : undefined}
+          >
+            {t('updates.import.button')}
+          </Button>
+        </div>
+      )}
+      {run === null && place !== null
+        ? place.kind === 'sweeping'
+          ? front && <Line text={t('updates.drive.sweeping')} />
+          : <UpdateNotice message={place.message} helpOpen tone="warning" kit={kit} />
+        : null}
+      {run !== null &&
+        (stopping ? (
+          <Line text={t('updates.run.stopping')} />
+        ) : run.state === 'committing' ? (
+          <Line text={t('updates.run.committing')} />
+        ) : run.state === 'copying' ? (
+          <Progress label={t('updates.run.copying', { pct: percent(run) })} value={run.done} max={run.total} />
+        ) : (
+          <Line text={t(run.state === 'choosing' ? 'updates.run.choosing' : 'updates.run.checking')} />
+        ))}
+      {run !== null && !stopping && run.state === 'copying' && keepWorking && (
+        <p className="hint">{t('updates.run.keepWorking')}</p>
+      )}
+      {run !== null && !stopping && (run.state === 'copying' || run.state === 'committing') && (
+        <Warnings notices={run.notices} kit={kit} />
+      )}
+      {run !== null && !stopping && run.state !== 'committing' && (
+        <div className="actions">
+          <Button ref={cancelRef} onClick={updates.cancel}>
+            {t('common.cancel')}
+          </Button>
+        </div>
+      )}
+      {answer?.kind === 'confirm' && (
+        <>
+          <UpdateNotice message={oldFileMessage(answer.notice, i18n)} helpOpen={false} tone="warning" kit={kit}>
+            <p>{t('updates.staged.version', { version: answer.update.version })}</p>
+          </UpdateNotice>
+          <Warnings notices={answer.notices} kit={kit} />
+          <div className="actions">
+            <Button
+              variant={answerVariant}
+              onClick={() => {
+                focusImport()
+                updates.answerOldFile(true)
+              }}
+              disabled={copyPending}
+            >
+              {t('updates.import.oldFile.confirm')}
+            </Button>
+            <Button
+              onClick={() => {
+                focusImport()
+                updates.answerOldFile(false)
+              }}
+            >
+              {t('common.cancel')}
+            </Button>
+          </div>
+        </>
+      )}
       {pendingLine}
       {failedLine}
-      {outcome?.kind === 'refused' && (
+      {answer?.kind === 'refused' && (
         <UpdateNotice
-          message={refusalMessage(outcome.refusal, i18n)}
+          message={refusalMessage(answer.refusal, i18n)}
           helpOpen
           tone="warning"
-          dismiss={{ kind: 'notice', onDismiss: updates.closeOutcome }}
-          role={noticeRole}
+          dismiss={{
+            kind: 'notice',
+            onDismiss: () => {
+              focusImport()
+              updates.closeOutcome()
+            }
+          }}
           kit={kit}
         />
       )}
-      {outcome?.kind === 'line' && <Line text={t(outcome.key)} inBanner={inBanner} />}
+      {answer?.kind === 'line' && <Line text={t(answer.key)} />}
+      {answer?.kind === 'staged' && stagedLine && (
+        <p className="hint">
+          <strong>{t('updates.staged.title')}</strong> {t('updates.staged.version', { version: answer.version })}
+        </p>
+      )}
     </>
   )
+}
+
+/** A copying run's percent, as its line shows it. */
+function percent(run: Extract<UpdatesStatus['import'], { state: 'copying' }>): number {
+  return run.total > 0 ? Math.min(100, Math.floor((run.done / run.total) * 100)) : 0
+}
+
+/** What the region says for an answer: its line, a refusal's or the question's own text, or the card's two lines. */
+function answerLines(answer: Outcome, i18n: ReturnType<typeof useT>): readonly string[] {
+  const { t } = i18n
+  switch (answer.kind) {
+    case 'line':
+      return [t(answer.key)]
+    case 'refused':
+      return [refusalMessage(answer.refusal, i18n).text]
+    case 'confirm':
+      return [oldFileMessage(answer.notice, i18n).text]
+    case 'staged':
+      return [t('updates.staged.title'), t('updates.staged.version', { version: answer.version })]
+  }
 }
 
 /**
@@ -489,11 +580,12 @@ export function StagedUpdateCard({ updates }: { updates: UpdateImport }): JSX.El
       {facts?.issued != null && <p className="hint">{t('updates.staged.issued', { date: formatDay(facts.issued, lang) })}</p>}
       {facts?.summary != null && (
         <>
-          <h3>{t('updates.staged.summaryTitle')}</h3>
+          {/* T6.9b F1a (T6.8's A10): a size at or below the card title's 15 px, as every other h3 of the app has. */}
+          <h3 className="staged-summary-title">{t('updates.staged.summaryTitle')}</h3>
           <p>{facts.summary}</p>
         </>
       )}
-      {facts !== null && <Warnings notices={facts.notices} inBanner={false} kit={kit} />}
+      {facts !== null && <Warnings notices={facts.notices} kit={kit} />}
       {/* PR-7b (T7.1): UPD-READY's text and "Restart and update" go here. Empty on purpose in PR-6b. */}
       {/* PR-7b (T7.9): the outcome of the last update goes here. Empty on purpose in PR-6b. */}
       {!drive.inProgress && (
@@ -504,7 +596,7 @@ export function StagedUpdateCard({ updates }: { updates: UpdateImport }): JSX.El
           <span className="hint">{t('updates.staged.discardHint')}</span>
         </div>
       )}
-      {pendingHere && <Line text={t('updates.drive.sweeping')} inBanner={false} />}
+      {pendingHere && <Line text={t('updates.drive.sweeping')} />}
     </section>
   )
 }

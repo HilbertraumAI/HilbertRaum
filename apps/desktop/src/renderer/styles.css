@@ -549,6 +549,19 @@ code, pre, kbd { font-family: var(--font-mono); }
 }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn:disabled:hover { border-color: var(--border-strong); }
+/* App-update T6.9b F1a (rulings G3, G4): a button marked disabled that keeps the focus (aria-disabled, not disabled, and
+   its press does nothing): the import button while a run or the old-file question stands, and the pressed "Copy update
+   details for support". Drawn as a disabled button, as .dictation-unavailable draws the mic it keeps focusable. */
+.btn.update-held { opacity: 0.5; cursor: not-allowed; }
+.btn.update-held:hover { border-color: var(--border-strong); }
+.btn.primary.update-held:hover,
+.btn.primary.update-held:active { background: var(--brand-teal); border-color: var(--brand-teal); }
+/* T6.9b F1a (T6.8's A11): an address in an update notice's two boxes breaks inside a long word rather than running out
+   of the box. Scoped to a notice's boxes: the other users of .tech-details-body (Models, Skills) are not in a banner. */
+.banner .tech-details-body p { overflow-wrap: anywhere; }
+/* T6.9b F1a (T6.8's A10): "About this update" in the prepared update's card, below the card title's 15 px, as every
+   other h3 of the app has a size of its own. */
+.staged-summary-title { font-size: 14px; margin: 0 0 4px; }
 
 .badges { display: flex; gap: 6px; flex-wrap: wrap; }
 .section-title { font-size: 13px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; margin: 24px 0 4px; }

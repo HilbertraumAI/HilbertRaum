@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Banner, Button, type BannerTone } from '../../components'
 import { useT } from '../../i18n'
 import { RELEASES_ADDRESS, UPDATE_ADDRESS } from '@shared/update-address'
 import type { UpdatesStatus } from '@shared/updates/import-types'
 import { isSupportReferenceCode } from '@shared/updates/support-reference'
+import { StatusRegion, type Said } from './StatusRegion'
 import { SupportCopy, isKit } from './SupportCopy'
 import { damagedOnDriveMessage, policyUnreadableMessage, reminderMessage, type UpdateMessage } from './update-messages'
 import { claimDamagedNotice, hideReminder, readReminder } from './update-reminders'
@@ -14,6 +15,11 @@ import { claimDamagedNotice, hideReminder, readReminder } from './update-reminde
 // A refusal shows its help open, so the address it names is on screen without a click; every other notice shows it
 // closed. A reminder closes with "Hide for 6 months", another notice with the ✕ of `common.dismiss`, and a line in the
 // import button's place not at all: it stays while its cause holds.
+//
+// T6.9b F1a (T6.8's A1 and A4; review-4 D-1 points 3 and 5): a notice is no live region of its own (its banner gets
+// `role={null}`): one inserted already holding its text is not announced (#436), and opening one of its parts re-read
+// the whole notice. What a place says goes into the place's own region: the import control's (`ImportControl.tsx`), and
+// the notice slot's below, which says the next notice when one is closed.
 
 /** How a notice closes: none (a line in the button's place, the old-file question), or one of the two buttons. */
 export type NoticeDismiss =
@@ -28,28 +34,19 @@ export interface UpdateNoticeProps {
   readonly dismiss?: NoticeDismiss
   /** Lines under the text, before "What you can do" (the old-file question's version line). */
   readonly children?: ReactNode
-  /** `null` inside an alert region that is already mounted (the unlock card's failure banner: #436); else the tone's. */
-  readonly role?: null
   /** On a Kit (`drive.supportEnd.state === 'month'`, record §8.3) the support contact line stands beside the copy
    *  button. */
   readonly kit?: boolean
 }
 
-export function UpdateNotice({
-  message,
-  helpOpen,
-  tone = 'info',
-  dismiss,
-  children,
-  role,
-  kit = false
-}: UpdateNoticeProps): JSX.Element {
+export function UpdateNotice({ message, helpOpen, tone = 'info', dismiss, children, kit = false }: UpdateNoticeProps): JSX.Element {
   const { t } = useT()
   return (
     <Banner
       tone={tone}
       t={t}
-      role={role}
+      // No live role of its own, wherever it stands (T6.9b F1a, D-1 point 3): the place's region says what is news.
+      role={null}
       onDismiss={dismiss?.kind === 'notice' ? dismiss.onDismiss : undefined}
       action={
         dismiss?.kind === 'reminder' ? (
@@ -62,23 +59,24 @@ export function UpdateNotice({
       <p>{message.text}</p>
       {message.detail !== null && <p>{message.detail}</p>}
       {children}
-      <details className="tech-details" open={helpOpen}>
+      {/* T6.9b F1a (lens 1 m-4, lens 2 m-2): the two parts and the copy line are keyed by the notice's code, so the next
+          notice in the same place starts with its parts as the record sets them and no copy line of the one before.
+          The banner itself is not keyed: it stays the same element. */}
+      <details key={`${message.code}:help`} className="tech-details" open={helpOpen}>
         <summary>{t('updates.notice.help')}</summary>
         <div className="tech-details-body">
           <p>{message.help}</p>
           <p>{t('updates.notice.moreHelp', { address: UPDATE_ADDRESS, releasesAddress: RELEASES_ADDRESS })}</p>
         </div>
       </details>
-      <details className="tech-details">
+      <details key={`${message.code}:details`} className="tech-details">
         <summary>{t('updates.notice.details')}</summary>
         <div className="tech-details-body">
           {/* T6.10a (record §3.7 "The notices that carry 'Copy details for support'"): "Copy update details for
               support" with the notice's own code as its reference and, on a Kit, the contact line, above the reference
-              line; only for a code of SUPPORT_REFERENCE_CODES, so never on the macOS notice (code 34). Inside an alert
-              region (`role` null) its line carries no live role. */}
-          {isSupportReferenceCode(message.code) && (
-            <SupportCopy reference={message.code} kit={kit} inBanner={role === null} />
-          )}
+              line; only for a code of SUPPORT_REFERENCE_CODES, so never on the macOS notice (code 34). No notice stands
+              inside a live region (T6.9b F1a), so its line is a status region of its own everywhere. */}
+          {isSupportReferenceCode(message.code) && <SupportCopy key={message.code} reference={message.code} kit={kit} />}
           <p className="hint">{t('updates.notice.reference', { code: message.code })}</p>
         </div>
       </details>
@@ -96,10 +94,19 @@ export interface UpdateNoticeSlotProps {
   readonly status: UpdatesStatus | null
 }
 
+/** What can take the focus inside the slot, in reading order: a notice's first control is its first part's summary. */
+const FOCUSABLE = 'summary, a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
 /**
  * One update notice at a time (record §5.7, per place): the first of code 29 (the sweep's notice; on Home and on the
- * unlock screen's sheet once per start, wherever it renders first), code 33 (Settings → Updates only) and a reminder (record §8.4). Closing one shows the next. The answer to an
- * import is not part of this order: it shows with the import.
+ * unlock screen's sheet once per start, wherever it renders first), code 33 (Settings → Updates only) and a reminder
+ * (record §8.4). Closing one shows the next. The answer to an import is not part of this order: it shows with the import.
+ *
+ * T6.9b F1a (review-4 D-1 point 5, D-2 point 3; T6.8's A2, lens 1 m-6): from its first notice on, the slot stands as an
+ * element of its own, with its own polite region, empty at rest: nothing is said at mount (a notice that stands when the
+ * screen opens is page content). When a notice is closed (its ✕, "Hide for 6 months") and another takes its place, the
+ * region says the new notice's text, and the focus goes to the new notice's first control; when none is left, to the
+ * slot itself (`tabIndex={-1}`), so the place in the page is kept.
  */
 export function UpdateNoticeSlot({ place, status }: UpdateNoticeSlotProps): JSX.Element | null {
   const i18n = useT()
@@ -107,6 +114,11 @@ export function UpdateNoticeSlot({ place, status }: UpdateNoticeSlotProps): JSX.
   // Bumped by "Hide for 6 months", so the reminder is read again from the stored dismissals.
   const [hides, setHides] = useState(0)
   const [damagedClaimed, setDamagedClaimed] = useState(false)
+  const [said, setSaid] = useState<Said | null>(null)
+  const [standing, setStanding] = useState(false)
+  // Set by a close: the render after it says the next notice and moves the focus.
+  const turned = useRef(false)
+  const slotRef = useRef<HTMLDivElement>(null)
 
   const drive = status?.drive.kind === 'prepared' ? status.drive : null
   const damaged = drive?.notice != null
@@ -116,49 +128,66 @@ export function UpdateNoticeSlot({ place, status }: UpdateNoticeSlotProps): JSX.
 
   const reminder = useMemo(() => (status === null ? null : readReminder(status)), [status, hides])
 
-  const close = (code: string) => (): void => setClosed((prev) => new Set(prev).add(code))
+  const close = (code: string) => (): void => {
+    turned.current = true
+    setClosed((prev) => new Set(prev).add(code))
+  }
   const kit = isKit(status)
 
-  if (status === null) return null
-  if (damaged && (place === 'settings' || damagedClaimed) && !closed.has('UPD-FILE-DAMAGED-ON-DRIVE')) {
-    return (
-      <UpdateNotice
-        message={damagedOnDriveMessage(i18n)}
-        helpOpen={false}
-        tone="warning"
-        dismiss={{ kind: 'notice', onDismiss: close('UPD-FILE-DAMAGED-ON-DRIVE') }}
-        kit={kit}
-      />
-    )
+  let shown: UpdateNoticeProps | null = null
+  if (status === null) {
+    // No notice before the first answer, nor after a read that failed.
+  } else if (damaged && (place === 'settings' || damagedClaimed) && !closed.has('UPD-FILE-DAMAGED-ON-DRIVE')) {
+    shown = {
+      message: damagedOnDriveMessage(i18n),
+      helpOpen: false,
+      tone: 'warning',
+      dismiss: { kind: 'notice', onDismiss: close('UPD-FILE-DAMAGED-ON-DRIVE') },
+      kit
+    }
+  } else if (place === 'gate') {
+    // The unlock screen's one notice in PR-6b is code 29 (record §5.7): no code 33, no reminder there.
+  } else if (place === 'settings' && drive?.policy.file === 'unreadable' && !closed.has('UPD-POLICY-UNREADABLE')) {
+    shown = {
+      message: policyUnreadableMessage(i18n),
+      helpOpen: false,
+      tone: 'warning',
+      dismiss: { kind: 'notice', onDismiss: close('UPD-POLICY-UNREADABLE') },
+      kit
+    }
+  } else if (reminder !== null) {
+    shown = {
+      message: reminderMessage(reminder.notice, reminder.today, status.runningVersion, i18n),
+      helpOpen: false,
+      dismiss: {
+        kind: 'reminder',
+        onDismiss: () => {
+          turned.current = true
+          hideReminder(reminder.notice.code, reminder.today)
+          setHides((n) => n + 1)
+        }
+      },
+      kit
+    }
   }
-  // The unlock screen's one notice in PR-6b is code 29 (record §5.7): no code 33, no reminder there.
-  if (place === 'gate') return null
-  if (place === 'settings' && drive?.policy.file === 'unreadable' && !closed.has('UPD-POLICY-UNREADABLE')) {
-    return (
-      <UpdateNotice
-        message={policyUnreadableMessage(i18n)}
-        helpOpen={false}
-        tone="warning"
-        dismiss={{ kind: 'notice', onDismiss: close('UPD-POLICY-UNREADABLE') }}
-        kit={kit}
-      />
-    )
-  }
-  if (reminder !== null) {
-    return (
-      <UpdateNotice
-        message={reminderMessage(reminder.notice, reminder.today, status.runningVersion, i18n)}
-        helpOpen={false}
-        dismiss={{
-          kind: 'reminder',
-          onDismiss: () => {
-            hideReminder(reminder.notice.code, reminder.today)
-            setHides((n) => n + 1)
-          }
-        }}
-        kit={kit}
-      />
-    )
-  }
-  return null
+
+  // The slot stands from its first notice on (a render-time update: React renders again at once).
+  if (shown !== null && !standing) setStanding(true)
+  const text = shown?.message.text ?? null
+  useLayoutEffect(() => {
+    if (!turned.current) return
+    turned.current = false
+    setSaid(text === null ? null : { lines: [text] })
+    const slot = slotRef.current
+    if (slot === null) return
+    ;(slot.querySelector<HTMLElement>(FOCUSABLE) ?? slot).focus()
+  })
+
+  if (shown === null && !standing) return null
+  return (
+    <div ref={slotRef} className="update-notice-slot" tabIndex={-1}>
+      <StatusRegion said={said} />
+      {shown !== null && <UpdateNotice {...shown} />}
+    </div>
+  )
 }
