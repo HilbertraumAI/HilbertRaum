@@ -3044,10 +3044,13 @@ worth naming so "everything stays on the drive" is not read as "nothing touches 
   `session.clearStorageData()`, so Electron's default session — its web storage and Chromium's
   own cache directories (GPU shader cache, code cache, and the like) — persists under
   `app.getPath('userData')` on the host computer, not on the drive (dev builds add a `-dev`
-  suffix). The renderer writes only UI-preference `localStorage` keys there — the active language
-  and a few collapsed/expanded panel states (`hilbertraum.uiLanguage`,
+  suffix). The renderer writes only UI-preference `localStorage` keys there — the active language,
+  a few collapsed/expanded panel states (`hilbertraum.uiLanguage`,
   `hilbertraum.chat.listCollapsed`, `hilbertraum.docs.railCollapsed`,
-  `hilbertraum.docs.locationsMoreOpen`; the set is pinned by `tests/unit/renderer-storage-keys.test.ts`)
+  `hilbertraum.docs.locationsMoreOpen`) and the update reminders' dismissals
+  (`hilbertraum.updates.dismissedReminders`: per reminder code, the local date of the last "Hide for
+  6 months"; a lost or unreadable value only means the reminder shows again; `docs/app-updates.md`
+  §8.4); the set is pinned by `tests/unit/renderer-storage-keys.test.ts`
   — never document or chat content. Web storage is per origin: since #560 these keys live under
   the renderer's `hilbertraum://app` origin, and the copies the old `file://` origin wrote stay in
   the profile, unread, until the profile is cleared. A PDF evidence-pack export leaves nothing

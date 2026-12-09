@@ -465,7 +465,8 @@ describe('the sweep’s notice across the unlock (app-update T6.5)', () => {
 // main adds the field to no state from then on (workspace-ipc.test.ts). These rows hold the first half across App: the
 // paths that hand the gate main's state again before an unlock (#955's switch after a refused create; #1002's re-read at
 // focus, which runs only while unlocked) bring a state that still carries `macCacheCopy: true`, and the notice stays
-// closed.
+// closed. A reload of the page before the first unlock is no such path: it mounts the gate again, and the notice shows
+// again (docs/app-updates.md §3.6, the row "Use a workspace on this computer instead").
 describe('the macOS cache-copy notice, once closed, stays closed before the first unlock (app-update T6.12)', () => {
   const NOTICE_TEXT =
     'This copy of HilbertRaum was started from this computer, not from your drive, so it can’t open the workspace on ' +

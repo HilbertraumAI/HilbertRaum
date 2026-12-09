@@ -126,7 +126,11 @@ describe('isMacCacheCopy: started from the Mac cache with no drive root (T6.12)'
     ['the home folder written with two trailing slashes, the executable without them', false, { home: '/Users/anna//' }],
     ['the home folder in NFC, the executable in NFD', false, { home: NFC_HOME, exePath: cachedUnder(NFD_HOME) }],
     ['the home folder in NFD, the executable in NFC', false, { home: NFD_HOME, exePath: cachedUnder(NFC_HOME) }],
-    ['an empty drive root', false, { driveRoot: '' }]
+    ['an empty drive root', false, { driveRoot: '' }],
+    // T6.9b lens 3 m3: the same form on both sides is recognized, whatever letters or blanks the home folder holds.
+    ['the home folder and the executable both in NFC (a letter outside ASCII)', true, { home: NFC_HOME, exePath: cachedUnder(NFC_HOME) }],
+    ['the home folder and the executable both in NFD (a letter outside ASCII)', true, { home: NFD_HOME, exePath: cachedUnder(NFD_HOME) }],
+    ['a home folder with a space in its name', true, { home: '/Users/anna smith', exePath: cachedUnder('/Users/anna smith') }]
   ])('%s → %s', (_case, expected, over) => {
     expect(isMacCacheCopy(facts(over))).toBe(expected)
   })
@@ -175,6 +179,7 @@ describe('isMacCacheCopy: started from the Mac cache with no drive root (T6.12)'
       // Both folders are made inside the `try`, and each is removed only when this row made it (T6.12 review m5).
       let madeCacheDir = false
       let own: string | undefined
+      let ran = false
       try {
         if (!existsSync(cacheDir)) {
           mkdirSync(cacheDir)
@@ -188,9 +193,22 @@ describe('isMacCacheCopy: started from the Mac cache with no drive root (T6.12)'
         const exePath = run.stdout.trim()
         expect(isMacCacheCopy({ platform: process.platform, driveRoot: undefined, exePath, home: homedir() }), exePath).toBe(true)
         expect(isMacCacheCopy({ platform: process.platform, driveRoot: '/Volumes/KIT', exePath, home: homedir() })).toBe(false)
+        ran = true
       } finally {
-        if (own !== undefined) rmSync(own, { recursive: true, force: true })
-        if (madeCacheDir && readdirSync(cacheDir).length === 0) rmdirSync(cacheDir)
+        // Each clean-up step in its own `try`, so a step that throws skips no other; a clean-up failure is reported only
+        // when the row itself passed, so it never replaces the row's own failure (T6.9b lens 3 m5).
+        const cleanup: unknown[] = []
+        try {
+          if (own !== undefined) rmSync(own, { recursive: true, force: true })
+        } catch (error) {
+          cleanup.push(error)
+        }
+        try {
+          if (madeCacheDir && readdirSync(cacheDir).length === 0) rmdirSync(cacheDir)
+        } catch (error) {
+          cleanup.push(error)
+        }
+        if (ran && cleanup.length > 0) throw cleanup[0]
       }
     }
   )

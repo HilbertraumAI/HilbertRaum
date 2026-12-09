@@ -174,7 +174,9 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
   const i18n = useT()
   const { t } = i18n
   // App-update T6.12: "Use a workspace on this computer instead" closes the macOS notice for this run, in this gate's
-  // memory only (the gate stays mounted until the first unlock, so a state handed in again does not bring it back).
+  // memory only (the gate stays mounted until the first unlock, so a state handed in again does not bring it back). A
+  // reload of the page before the first unlock mounts the gate again and shows the notice again (docs/app-updates.md
+  // §3.6, the row "Use a workspace on this computer instead").
   const [macNoticeClosed, setMacNoticeClosed] = useState(false)
 
   // F20 (audit postmerge): the CREATE flow swaps the entire card per `phase`, so focus must

@@ -454,6 +454,8 @@ interface HarnessOptions {
   drive?: Drive
   build?: BuildSpec | null
   dialog?: DialogAnswer[]
+  /** The reads the service is handed, made from the recorded real ones (T6.9b: a read that answers another type). */
+  reads?: (base: UpdateServiceDeps['reads']) => UpdateServiceDeps['reads']
 }
 
 interface Harness {
@@ -496,19 +498,20 @@ function harness(host: Host, items: ReadonlyArray<Record<string, unknown>> = [],
   const { dialog, chooseFile } = dialogStub(() => file)
   dialog.queue.push(...(options.dialog ?? []))
   const hostDeps: UpdateServiceDeps['host'] = { platform: host.os, osVersion: () => host.osVersion, glibc: () => host.glibc, uiLanguage: () => host.uiLanguage }
+  const readDeps: UpdateServiceDeps['reads'] = {
+    policy: (dir) => (reads.push('policy'), readUpdatePolicy(dir)),
+    driveRelease: (root) => (reads.push('driveRelease'), readDriveRelease(root)),
+    rootApps: (root) => (reads.push('rootApps'), rootApps(root)),
+    kitSupport: (root) => (reads.push('kitSupport'), readKitSupport(root)),
+    buildDate: () => BUILD_DATE
+  }
   const service = createUpdateService({
     paths: options.noLayout ? null : { rootPath: drive.root, configPath: drive.at('config'), isPreparedDrive: host.prepared !== false },
     keys: options.keys ?? (host.keys.length === 0 ? [] : TEST_KEYS),
     runningVersion: semver(host.runningVersion),
     host: options.host?.(hostDeps) ?? hostDeps,
     clock: { now: () => Date.now(), monotonic: () => mono.value },
-    reads: {
-      policy: (dir) => (reads.push('policy'), readUpdatePolicy(dir)),
-      driveRelease: (root) => (reads.push('driveRelease'), readDriveRelease(root)),
-      rootApps: (root) => (reads.push('rootApps'), rootApps(root)),
-      kitSupport: (root) => (reads.push('kitSupport'), readKitSupport(root)),
-      buildDate: () => BUILD_DATE
-    },
+    reads: options.reads?.(readDeps) ?? readDeps,
     chooseFile,
     appendLog: (paths, event, fields) => {
       appended.push(event)
@@ -2450,5 +2453,59 @@ describe('updates:supportDetails: the clock, the redaction roots and a drive tha
         'Drive writable: not checked (no updates folder)'
       ].join('\n') + '\n'
     )
+  })
+})
+
+// ---- T6.9b fix round (impl/p6/T6.9b/disposition.md, part F2): the method's edges no row held.
+describe('updates:supportDetails: a getter, a build that rejects, and updates/ tested again before the probe (record §3.5, §5.9 V7; T6.9b)', () => {
+  // Lens 2 m-5 (record §3.5 `updates:supportDetails`: "by its property descriptor: a getter is never called"): the row
+  // above holds a getter that throws; this one a getter that would answer a listed code, which a call would copy.
+  it('a `reference` getter that would answer a listed code is never called: Reference: none', async () => {
+    const h = harness(WIN32, [{ dir: 'updates' }])
+    let calls = 0
+    const getter = Object.defineProperty({}, 'reference', { enumerable: true, get: () => (calls++, 'UPD-DRIVE-FULL') })
+    expect((await detailsOf(h, getter)).split('\n')[1]).toBe('Reference: none')
+    expect(calls).toBe(0)
+  })
+
+  // Lens 2 m-4 (record §3.5 `updates:supportDetails`, "never rejects", and what it rests on): main's own reads answer
+  // their types, so no build rejects; a handed read that answers another type (here `rootApps` answering null) makes
+  // the build reject. The call then rejects (the channel's fixed error), no unhandled rejection is raised, and the
+  // build is not left behind: the next call builds again.
+  it('a build that rejects rejects its call, raises no unhandled rejection, and the next call builds again', async () => {
+    let broken = true
+    const h = harness(WIN32, [{ dir: 'updates' }], {
+      reads: (base) => ({ ...base, rootApps: (root) => (broken ? (null as never) : base.rootApps(root)) })
+    })
+    const unhandled: unknown[] = []
+    const heard = (reason: unknown): void => void unhandled.push(reason)
+    process.on('unhandledRejection', heard)
+    try {
+      await expect(h.service.supportDetails()).rejects.toThrow(TypeError)
+      await turns(5)
+      expect(unhandled).toEqual([])
+      broken = false
+      const text = await detailsOf(h)
+      expect({ first: text.split('\n')[0], listings: countOf(h, 'rootApps') }, 'a new block, its root listed once').toEqual({ first: FORM.firstLine, listings: 1 })
+    } finally {
+      process.off('unhandledRejection', heard)
+    }
+  })
+
+  // Lens 5 L-2 (record §5.9 V7, `Drive writable`): the block takes status's reads (younger than 250 ms here), and the
+  // probe tests updates/ again right before it writes. updates/ replaced by a link between the two (a junction on
+  // Windows, which Node's lstat reads as a link; a symbolic link on macOS and Linux, read the same): Drive writable reads
+  // not checked, and the folder the link reaches keeps every entry, a leftover at the probe's name included.
+  it('updates/ replaced by a link between the status read and the probe: Drive writable not checked, nothing written or removed there', async () => {
+    const h = harness(WIN32, [{ dir: 'updates' }])
+    expect(statusForm(await h.service.status())).toMatchObject({ updatesFolder: 'real' })
+    mkdirSync(h.drive.at('<outside>/moved'))
+    renameSync(h.drive.at('updates'), h.drive.at('<outside>/moved/updates'))
+    writeFileSync(h.drive.at('<outside>/moved/updates/.write-probe'), 'another program\u{2019}s file')
+    JUNCTION_OR_LINK(h.drive.at('<outside>/moved/updates'), h.drive.at('updates'))
+    const reached = snapshot(h.drive.at('<outside>/moved/updates'))
+    const writes = h.staging.writes.length
+    expect(fieldOf(await detailsOf(h), 'Drive writable')).toBe('not checked')
+    expect({ reached: snapshot(h.drive.at('<outside>/moved/updates')), writes: h.staging.writes.slice(writes), probes: probesOf(h) }).toEqual({ reached, writes: [], probes: 0 })
   })
 })

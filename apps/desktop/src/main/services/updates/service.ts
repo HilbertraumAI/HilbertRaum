@@ -65,6 +65,7 @@ import {
   requestedVersion,
   startDataPass,
   sweptLogFields,
+  testRealFolder,
   type RemovalFailure,
   type StagingContext,
   type StagingFileSystem,
@@ -818,9 +819,13 @@ class Service implements UpdateService {
       return fields
     })
     this.building = building
-    void building.finally(() => {
-      if (this.building === building) this.building = null
-    })
+    // A build that rejects reaches its callers through `building`; the promise `finally` makes is held by nobody, so its
+    // rejection is caught here and dropped, never left unhandled (T6.9b lens 2 m-4).
+    void building
+      .finally(() => {
+        if (this.building === building) this.building = null
+      })
+      .catch(() => undefined)
     return building
   }
 
@@ -874,11 +879,14 @@ class Service implements UpdateService {
   }
 
   /** Staging's probe for `Drive writable`, counted in `occupied()` while it goes (so an import or a discard answers
-   *  busy), never shown as a run: `busy` when a run, a discard or the sweep began since the block's start. */
-  private async supportProbe(ctx: StagingContext, updatesDir: string): Promise<StagingRefused | null | 'busy'> {
+   *  busy), never shown as a run: `busy` when a run, a discard or the sweep began since the block's start; `not-real`
+   *  when `updates/`, tested again right before the probe, is no real folder or the test proves nothing (the folder
+   *  read the block took may be up to 250 ms old; T6.9b lens 5 L-2). */
+  private async supportProbe(ctx: StagingContext, updatesDir: string): Promise<StagingRefused | null | 'busy' | 'not-real'> {
     if (this.occupied()) return 'busy'
     this.probing = true
     try {
+      if ((await testRealFolder(ctx, updatesDir)) !== 'real') return 'not-real'
       return await probeDrive(ctx, updatesDir)
     } finally {
       this.probing = false

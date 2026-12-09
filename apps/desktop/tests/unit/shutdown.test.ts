@@ -549,6 +549,10 @@ describe('a Mac start of the cached copy with no drive quits when its window clo
   it.each<[NodeJS.Platform, boolean, Facts['state'], string[]]>([
     ['darwin', true, 'locked', ['quit']],
     ['darwin', true, 'uninitialized', ['quit']],
+    // The rule's type admits every state name, so this row stays; but main never reads `start_failed` at the close: the
+    // workspace controller never answers it (docs/data-contracts.md), and in a failed start main reads `null` (no
+    // context) or, after a late throw, the controller's own state. The outcome is the same: the close quits (T6.9b lens 3
+    // m6 (c); docs/app-updates.md §3.6 "Quit HilbertRaum").
     ['darwin', true, 'start_failed', ['quit']],
     ['darwin', true, null, ['quit']],
     ['darwin', true, 'unlocked', ['createWindow']],

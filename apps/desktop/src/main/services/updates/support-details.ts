@@ -78,8 +78,9 @@ export interface SupportDriveInput {
   readonly apps: () => readonly RootApp[]
   /** `readDriveRelease(root)`. */
   readonly driveRelease: () => DriveReleaseRead
-  /** Staging's probe on `updates/`, counted as a run by the service: `busy` when a run, a discard or the sweep began. */
-  readonly probe: (updatesDir: string) => Promise<StagingRefused | null | 'busy'>
+  /** Staging's probe on `updates/`, counted as a run by the service: `busy` when a run, a discard or the sweep began;
+   *  `not-real` when `updates/`, tested again right before the probe, is no real folder (the probe then never runs). */
+  readonly probe: (updatesDir: string) => Promise<StagingRefused | null | 'busy' | 'not-real'>
   readonly keys: readonly UpdateKey[]
   /** The kept envelope verdicts, per SHA-256 (the service's, for the process). */
   readonly envelopes: Map<string, KeptEnvelope>
@@ -88,7 +89,8 @@ export interface SupportDriveInput {
 export interface SupportFieldsInput {
   /** The running version's text. */
   readonly appVersion: string
-  /** `process.platform`, `process.getSystemVersion()` (null when it cannot be read), `process.arch`. */
+  /** `process.platform`, `process.getSystemVersion()` (null when it cannot be read), `process.arch`; an empty one reads
+   *  `unknown` in the block. */
   readonly system: { readonly platform: string; readonly osVersion: string | null; readonly arch: string }
   /** The log redaction's roots (`logRedactionRoots()`, read at the call). */
   readonly roots: LogRedactionRoots
@@ -132,7 +134,10 @@ function trimmed(raw: Buffer): Buffer {
 }
 
 interface LogLine {
-  readonly text: string
+  /** The line after G0's trimming, not yet copied. */
+  readonly bytes: Buffer
+  /** Over 1,024 bytes, or a UTF-16 line: copied as its placeholder only, never passed through the redaction. */
+  readonly placeholder: boolean
   /** A whole `r1-app … startup` line (neither torn nor long), CF-40's candidate. */
   readonly r1Startup: boolean
 }
@@ -147,23 +152,23 @@ function zeroBetweenPrintable(b: Buffer): boolean {
   return false
 }
 
-/** One `update.log` line by F-11's reading (§5.1 G0, §5.3), as the block copies it, or null for a blank line. A line
- *  over 1,024 bytes and a UTF-16 line are its placeholder only, never passed through the redaction (§5.9). */
-function readLogLine(raw: Buffer, roots: LogRedactionRoots): LogLine | null {
+/** One `update.log` line by F-11's reading (§5.1 G0, §5.3), or null for a blank line. Nothing is copied here: the field
+ *  copies only the lines it shows (`copiedText`). */
+function readLogLine(raw: Buffer): LogLine | null {
   const b = trimmed(raw)
   if (b.length === 0) return null
-  if (b.length > LINE_MAX_BYTES || zeroBetweenPrintable(b)) return { text: `[line of ${b.length} bytes not shown]`, r1Startup: false }
+  if (b.length > LINE_MAX_BYTES || zeroBetweenPrintable(b)) return { bytes: b, placeholder: true, r1Startup: false }
   const opaque = b.indexOf(' d="')
   const head = opaque < 0 ? b : b.subarray(0, opaque)
   const torn = !head.every((byte) => byte === 0x09 || isPrintable(byte))
   const fields = head.toString('latin1').split(/[ \t]+/)
-  return { text: threePasses(b.toString('latin1'), roots), r1Startup: !torn && fields[0] === 'r1-app' && fields[2] === 'startup' }
+  return { bytes: b, placeholder: false, r1Startup: !torn && fields[0] === 'r1-app' && fields[2] === 'startup' }
 }
 
-/** A drive line as the block copies it (F-11's `copied`, through V8's three steps), or null for a blank line. */
-export function driveLineText(raw: Buffer, roots: LogRedactionRoots): string | null {
-  return readLogLine(raw, roots)?.text ?? null
-}
+/** A line as the block copies it (F-11's `copied`): a line over 1,024 bytes and a UTF-16 line their placeholder only,
+ *  never passed through the redaction (§5.9); any other through V8's three steps. */
+const copiedText = (line: LogLine, roots: LogRedactionRoots): string =>
+  line.placeholder ? `[line of ${line.bytes.length} bytes not shown]` : threePasses(line.bytes.toString('latin1'), roots)
 
 /** The lines of a window read (the first partial line dropped when the file is longer), split at LF. */
 function linesOf(bytes: Buffer, cut: boolean): Buffer[] {
@@ -294,13 +299,14 @@ async function lastResultsValue(ctx: StagingContext, updatesDir: string, roots: 
 }
 
 /** The last 40 non-empty lines of `update.log`, and CF-40's newest whole `r1-app … startup` line put first when it is
- *  not among them. */
+ *  not among them. Only those (at most 41) are copied: the window's other lines are read for CF-40's test alone, so the
+ *  redaction's cost is bounded by the lines shown, never by the window (T6.9b lens 2 m-1; record §5.9 V7). */
 async function updateLogValue(ctx: StagingContext, updatesDir: string, roots: LogRedactionRoots): Promise<FieldValue> {
   const read = await readCheckedFile(join(updatesDir, UPDATE_LOG_FILE), ctx.fs, ctx.platform, (handle, size) => readWindow(handle, size, 'end'))
   if (read.kind !== 'read') return NONE
   const lines: LogLine[] = []
   for (const raw of linesOf(read.value.bytes, read.value.cut)) {
-    const line = readLogLine(raw, roots)
+    const line = readLogLine(raw)
     if (line !== null) lines.push(line)
   }
   const shown = lines.slice(-LOG_LINES)
@@ -312,7 +318,7 @@ async function updateLogValue(ctx: StagingContext, updatesDir: string, roots: Lo
     }
   }
   if (startup >= 0 && startup < lines.length - LOG_LINES) shown.unshift(lines[startup]!)
-  return shown.length === 0 ? NONE : shown.map((line) => line.text)
+  return shown.length === 0 ? NONE : shown.map((line) => copiedText(line, roots))
 }
 
 async function freeSpaceValue(ctx: StagingContext): Promise<string> {
@@ -330,7 +336,7 @@ async function freeSpaceValue(ctx: StagingContext): Promise<string> {
 async function driveWritableValue(drive: SupportDriveInput, updatesDir: string): Promise<string> {
   if (drive.busy) return NOT_CHECKED
   const answer = await drive.probe(updatesDir)
-  if (answer === 'busy') return NOT_CHECKED
+  if (answer === 'busy' || answer === 'not-real') return NOT_CHECKED
   return answer === null ? 'yes' : `no code=${answer.refusal.code}`
 }
 
@@ -417,7 +423,8 @@ export async function buildSupportFields(input: SupportFieldsInput): Promise<str
   const { system } = input
   const head = [
     ...fieldLines('App version', input.appVersion),
-    ...fieldLines('System', `${system.platform || 'unknown'} ${system.osVersion ?? 'unknown'} ${system.arch || 'unknown'}`)
+    // An empty part is one that cannot be read, as null is (T6.9b lens 2 m-5: an empty system version left two blanks).
+    ...fieldLines('System', `${system.platform || 'unknown'} ${system.osVersion || 'unknown'} ${system.arch || 'unknown'}`)
   ]
   const drive = input.drive
   if (drive === null) {

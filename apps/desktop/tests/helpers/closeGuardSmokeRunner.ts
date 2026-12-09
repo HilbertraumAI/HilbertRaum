@@ -11,6 +11,7 @@ import {
 } from '../../src/main/close-guard'
 import { createAppLifecycleHandlers } from '../../src/main/shutdown'
 import { watchRunWindowGone } from '../../src/main/services/ocr/window-gone'
+import { SECURE_WINDOW_WEB_PREFERENCES } from '../../src/main/window-security'
 import { EVENTS, IPC } from '../../src/shared/ipc'
 import type { DocTaskStatus } from '../../src/shared/types'
 import { writeSmokeResult } from './electron-smoke-child'
@@ -56,10 +57,12 @@ import { writeSmokeResult } from './electron-smoke-child'
 //   quit-hold       #936: as quit-helper, with that OCR run and the waiting summary: the quit's belt
 //                   (`holdQueueOnQuit`) and the guard hold the queue, so the summary does not start during the save
 //   locked-close    app-update T6.12: the page itself calls `window.close()`, as the macOS cache-copy notice's "Quit
-//                   HilbertRaum" does on the locked gate (a click: `executeJavaScript` with a user gesture), and answers
-//                   saved after 300 ms; the guard as macOS builds it (`closeQuits: false`), and the production quit rule
-//                   with the facts of such a start (`platform: 'darwin'`, the cached copy, the state `locked`), so the
-//                   window's own close passes the guard, `closed` fires, and the quit the rule starts ends the app
+//                   HilbertRaum" does on the locked gate (a click: `executeJavaScript` with a user gesture), in a window
+//                   with the app's own settings (`SECURE_WINDOW_WEB_PREFERENCES`: sandboxed, context isolation, no Node;
+//                   T6.9b lens 3 m1), so the page has no IPC and answers no save; the guard as macOS builds it
+//                   (`closeQuits: false`), and the production quit rule with the facts of such a start (`platform:
+//                   'darwin'`, the cached copy, the state `locked`). Recorded: whether the guard's `close` fires, the
+//                   window's `closed`, and the quit the rule starts
 //
 // In stop-keep and quit-hold a stand-in queue models DocTaskManager: the OCR run ends when the watch fails its page,
 // and its end pumps the queue, which starts the summary unless a hold is set (`manager.ts` `pump`). `will-quit` records
@@ -145,7 +148,10 @@ function page(reply: string): string {
 app.whenReady().then(async () => {
   session.defaultSession.setSpellCheckerEnabled(false)
   const webPreferences = { nodeIntegration: true, contextIsolation: false, sandbox: false }
-  const win = new BrowserWindow({ show: false, webPreferences })
+  // locked-close: the main window's own settings (index.ts spreads the same constant after its preload). A sandboxed page
+  // takes another route for its `window.close()` than a page with Node (T6.9b lens 3 m1), so the scenario must use it.
+  const lockedClose = scenario === 'locked-close'
+  const win = new BrowserWindow({ show: false, webPreferences: lockedClose ? { ...SECURE_WINDOW_WEB_PREFERENCES } : webPreferences })
   const withHelper = scenario === 'helper' || scenario === 'quit-helper' || queued
   let helperAlive = (): boolean => false
   if (withHelper) {
@@ -174,7 +180,6 @@ app.whenReady().then(async () => {
   }
   // The production quit rule (#910). Only `onMainWindowClosed` is used; the runner's own `will-quit` above ends it.
   // locked-close: the rule of a Mac start of the cached copy with the workspace locked (app-update T6.12).
-  const lockedClose = scenario === 'locked-close'
   const lifecycle = createAppLifecycleHandlers({
     performShutdown: async () => undefined,
     emergencyLock: () => undefined,
@@ -199,8 +204,11 @@ app.whenReady().then(async () => {
     )
   }
   const answers = JSON.stringify([null, ...[1, 2, 3, 4].map(answerFor)])
+  // locked-close: a sandboxed page has no `require` (and no preload here), so it answers no save.
   await win.loadURL(
-    page(`const { ipcRenderer } = require('electron'); const answers = ${answers};
+    lockedClose
+      ? page('')
+      : page(`const { ipcRenderer } = require('electron'); const answers = ${answers};
       ipcRenderer.on(${JSON.stringify(EVENTS.saveBeforeClose)}, (_e, requestId) => {
         const a = answers[requestId];
         if (a === null) return;

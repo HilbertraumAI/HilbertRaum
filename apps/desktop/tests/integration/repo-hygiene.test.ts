@@ -923,6 +923,62 @@ describe('repo hygiene — the macOS cache-copy fact: decided once, read by the 
       'ipc/registerWorkspaceIpc.ts macCacheCopyNotice': 5,
       'shutdown.ts macCacheCopyClose': 2
     })
+
+    // The counts above see a name, not a value: a log line of `facts` in shutdown.ts's `macCacheCopyQuits`, of the state
+    // `forGate` answers in registerWorkspaceIpc.ts, or of the paths `isMacCacheCopy` compares in services/workspace.ts
+    // (a home folder, an executable's path) names none of them (T6.9b lens 3 m2). So these bodies make no call whose
+    // target starts with `log.`, `deps.log.` or `console.`: the three functions, and the two handlers whose answer is
+    // `forGate`'s, `getWorkspaceState` and `lockWorkspace`. A body not found is a red row too (null), so a rename cannot
+    // empty the check.
+    const logCallsIn = (file: string, pick: (node: ts.Node, tree: ts.SourceFile) => ts.Node | undefined): string[] | null => {
+      const path = join(DESKTOP_ROOT, 'src', 'main', ...file.split('/'))
+      const tree = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+      let body: ts.Node | undefined
+      const find = (node: ts.Node): void => {
+        body ??= pick(node, tree)
+        if (body === undefined) ts.forEachChild(node, find)
+      }
+      find(tree)
+      if (body === undefined) return null
+      const calls: string[] = []
+      const walk = (node: ts.Node): void => {
+        if (ts.isCallExpression(node) && /^(?:log|deps\.log|console)\./.test(node.expression.getText(tree))) calls.push(node.getText(tree))
+        ts.forEachChild(node, walk)
+      }
+      walk(body)
+      return calls
+    }
+    /** The body of the function named `name`: a declaration, or a variable whose value is an arrow or a function. */
+    const fn =
+      (name: string) =>
+      (node: ts.Node): ts.Node | undefined => {
+        if (ts.isFunctionDeclaration(node) && node.name?.text === name) return node.body
+        if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === name && node.initializer !== undefined) {
+          if (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer)) return node.initializer.body
+        }
+        return undefined
+      }
+    /** The handler `ipcHandle(IPC.<channel>, handler)` registers. */
+    const handlerOf =
+      (channel: string) =>
+      (node: ts.Node, tree: ts.SourceFile): ts.Node | undefined => {
+        if (!ts.isCallExpression(node) || node.expression.getText(tree) !== 'ipcHandle' || node.arguments[0]?.getText(tree) !== `IPC.${channel}`) return undefined
+        const handler = node.arguments[1]
+        return handler !== undefined && (ts.isArrowFunction(handler) || ts.isFunctionExpression(handler)) ? handler.body : undefined
+      }
+    expect({
+      'shutdown.ts macCacheCopyQuits': logCallsIn('shutdown.ts', fn('macCacheCopyQuits')),
+      'ipc/registerWorkspaceIpc.ts forGate': logCallsIn('ipc/registerWorkspaceIpc.ts', fn('forGate')),
+      'ipc/registerWorkspaceIpc.ts getWorkspaceState handler': logCallsIn('ipc/registerWorkspaceIpc.ts', handlerOf('getWorkspaceState')),
+      'ipc/registerWorkspaceIpc.ts lockWorkspace handler': logCallsIn('ipc/registerWorkspaceIpc.ts', handlerOf('lockWorkspace')),
+      'services/workspace.ts isMacCacheCopy': logCallsIn('services/workspace.ts', fn('isMacCacheCopy'))
+    }).toEqual({
+      'shutdown.ts macCacheCopyQuits': [],
+      'ipc/registerWorkspaceIpc.ts forGate': [],
+      'ipc/registerWorkspaceIpc.ts getWorkspaceState handler': [],
+      'ipc/registerWorkspaceIpc.ts lockWorkspace handler': [],
+      'services/workspace.ts isMacCacheCopy': []
+    })
   })
 
   it('the notice’s code stands in no file under src/main: no log line, no event, no field names it', () => {

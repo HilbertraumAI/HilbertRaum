@@ -9,7 +9,6 @@ import type { DriveReleaseRead, RootApp } from '../../src/main/services/updates/
 import { NODE_STAGING_FS, probeDrive, type StagingFileSystem } from '../../src/main/services/updates/staging'
 import {
   buildSupportFields,
-  driveLineText,
   supportBlockText,
   type KeptEnvelope,
   type SupportDriveInput,
@@ -54,10 +53,14 @@ const T = ' t=2026-12-08T10:00:00Z'
 
 // ---- G1, first (record §5.9 V8: "T6.10a measures the golden `copied` texts under the three passes, test-first")
 
-describe('G1: every accepted update.log line of the F-11 golden copies as its `copied` text under the three passes (readers/f11-update-log/vectors.json)', () => {
-  it.each(F11.accept.vectors)('$name', (v) => {
+// T6.9b lens 2 m-6: run through the block, one update.log line per vector, read in the block's log field (a blank line,
+// `copied` null, leaves the field `none`), so the builder exports no function for this row alone.
+describe('G1: every accepted update.log line of the F-11 golden copies as its `copied` text under the three passes, read in the block\u{2019}s log field (readers/f11-update-log/vectors.json)', () => {
+  it.each(F11.accept.vectors)('$name', async (v) => {
     const bytes = v.bytes_b64 !== undefined ? Buffer.from(v.bytes_b64, 'base64') : Buffer.from(v.line ?? '', 'utf8')
-    expect(driveLineText(bytes, ROOTS)).toBe(v.copied)
+    const root = scratchRoot()
+    write(root, 'updates/update.log', appendedBytes([bytes]))
+    expect(await blockOf(driveOf(root))).toBe(expected({ ...BASE, 'Update log (last 40 lines)': v.copied === null ? 'none' : [v.copied] }))
   })
 })
 
@@ -198,6 +201,12 @@ describe('the block\u{2019}s form (support-block-form.json; record §5.9, table 
   it('a part of the system that cannot be read is `unknown`', async () => {
     expect(await blockOf(driveOf(scratchRoot()), 'none', { system: { platform: 'linux', osVersion: null, arch: 'arm64' } })).toBe(expected({ ...BASE, System: 'linux unknown arm64' }))
   })
+
+  // T6.9b lens 2 m-5: an empty system version is a part that cannot be read, as an empty platform or architecture is
+  // (record §5.9 `App version`, `System`: "one space apart; a part that cannot be read is `unknown`").
+  it('an empty system version reads `unknown`, never an empty part between two spaces', async () => {
+    expect(await blockOf(driveOf(scratchRoot()), 'none', { system: { platform: 'win32', osVersion: '', arch: 'x64' } })).toBe(expected({ ...BASE, System: 'win32 unknown x64' }))
+  })
 })
 
 // ---- the privacy proof (record §5.9 V8; the sheet's (c))
@@ -337,6 +346,15 @@ describe('the drive\u{2019}s lines pass the three steps, and nothing else does (
         [Buffer.from('\u{00E9}Z\u{00E9}o\u{00E9}r\u{00E9}b\u{00E9}a\u{00E9}q', 'utf16le'), '??Z???o???r???b???a???q?'],
         [latin1([0x00], 'Z', [0x00, 0x0d, 0x00]), '?Z???']
       ]
+    ],
+    // T6.9b lens 2 m-5 (record §5.9's opening and V8: "a volume name of more than five words keeps its words after the
+    // first", `log-redact.ts`'s MORE_WORDS takes at most four further words): the two edges of that bound.
+    [
+      '(5) a volume name of exactly five words (hidden whole) and of exactly six (its words after the first stay)',
+      [
+        ['r1-app darwin note /Volumes/My Backup Two Three Four/x', 'r1-app darwin note /Volumes/<volume>/x'],
+        ['r1-app darwin note /Volumes/My Backup Two Three Four Five/x', 'r1-app darwin note /Volumes/<volume> Backup Two Three Four Five/x']
+      ]
     ]
   ])('the costs that stay: %s, copied as measured', async (_label, planted) => {
     const root = scratchRoot()
@@ -397,6 +415,14 @@ describe('each field\u{2019}s values (record §5.9)', () => {
       throw Object.assign(new Error('EIO'), { code: 'EIO' })
     }
     expect(await blockOf(driveOf(scratchRoot(), { apps: unlisted }))).toBe(expected({ ...BASE, 'Apps on the drive': 'not read' }))
+  })
+
+  // T6.9b lens 2 m-5 (record §5.9 `Apps on the drive`: "at most the first 16 entries …, then `, +<n> more` (`<n>` the
+  // entries left)"): exactly 16 leave none, so nothing follows them.
+  it('`Apps on the drive`: exactly 16 entries are all shown, with no `, +0 more`', async () => {
+    const sixteen = Array.from({ length: 16 }, (_, i) => app(`HilbertRaum-1.0.${i + 10}-portable.exe`, 'win32', `1.0.${i + 10}`))
+    const listed = Array.from({ length: 16 }, (_, i) => `win32=1.0.${i + 10}`).join(', ')
+    expect(await blockOf(driveOf(scratchRoot(), { apps: () => sixteen }))).toBe(expected({ ...BASE, 'Apps on the drive': listed }))
   })
 
   it.each<[string, DriveReleaseRead, string]>([
@@ -479,6 +505,15 @@ describe('each field\u{2019}s values (record §5.9)', () => {
     const other = scratchRoot()
     write(other, 'updates/applying', 'a file')
     expect(await blockOf(driveOf(other))).toBe(expected({ ...BASE, 'Update in progress': 'yes version=unknown launches=unknown hand-offs=unknown started=unknown' }))
+  })
+
+  // T6.9b lens 2 m-5 (record §5.9 `Update in progress`: "`launches` and `hand-offs` count `launch-1` to `launch-3` and
+  // `finish-1` to `finish-3`"): the third of each counts, a fourth never does.
+  it('`Update in progress`: launch-3 and finish-3 count, launch-4 does not', async () => {
+    const root = scratchRoot()
+    for (const name of ['launch-1', 'launch-2', 'launch-3', 'launch-4', 'finish-3']) write(root, `updates/applying/${name}`, '')
+    write(root, 'updates/applying/handoff.txt', 'version 1.1.0\n')
+    expect(await blockOf(driveOf(root))).toBe(expected({ ...BASE, 'Update in progress': 'yes version=1.1.0 launches=3 hand-offs=1 started=no' }))
   })
 
   // Review m1 (RB12, RB22; record §5.9 `Update in progress` V6): an lstat that fails other than with ENOENT. For
@@ -595,11 +630,44 @@ describe('each field\u{2019}s values (record §5.9)', () => {
       'a torn startup line (golden a9) after a whole one: the whole one is taken',
       [startup('0.1.65'), 'r1-app win32 startup version=0.1.6\u{0000}\u{0000}\u{0000}', ...unlocks(40)],
       [startup('0.1.65'), ...unlocks(40)]
+    ],
+    // T6.9b lens 2 m-5 (record §5.9 CF-40: "the newest line whose first field is `r1-app` and whose third is `startup`";
+    // a `long` line, over 1,024 bytes, "is never that line").
+    ['two whole startup lines both pushed out by 40 lines: the newest is taken', [startup('0.1.65'), startup('0.1.66'), ...unlocks(40)], [startup('0.1.66'), ...unlocks(40)]],
+    [
+      '`startup` in a field other than the third, after a whole startup line: the whole one is taken',
+      [startup('0.1.65'), `r1-app win32 noted startup version=0.1.66${T}`, `r1-app startup win32 version=0.1.66${T}`, ...unlocks(40)],
+      [startup('0.1.65'), ...unlocks(40)]
+    ],
+    [
+      'a line over 1,024 bytes that begins `r1-app win32 startup`, after a whole one: the whole one is taken',
+      [startup('0.1.65'), `r1-app win32 startup version=0.1.66 pad=${'x'.repeat(1_000)}${T}`, ...unlocks(40)],
+      [startup('0.1.65'), ...unlocks(40)]
     ]
   ])('`Update log`: %s', async (_label, written, shown) => {
     const root = scratchRoot()
     write(root, 'updates/update.log', appendedBytes(written))
     expect(await blockOf(driveOf(root))).toBe(expected({ ...BASE, 'Update log (last 40 lines)': shown }))
+  })
+
+  // T6.9b lens 2 m-1 (record §5.9 V7): the copied text is made for the lines the field shows only (the last 40 and
+  // CF-40's line); the window's other lines decide which lines those are and nothing else. A window (about 43,000 bytes,
+  // so no line of it is cut away) of 602 lines more than the 41 shown, among them lines the redaction changes and one
+  // longer than 1,024 bytes, gives the block of a log that holds the shown lines alone, and each shown line as the
+  // record's rules copy it.
+  it('`Update log`: a window of many more lines than shown gives the block of a log of the shown lines alone', async () => {
+    const hidden = Array.from({ length: 600 }, (_, i) =>
+      i % 2 === 0 ? `r1-app win32 noted p=C:${B}Users${B}Zorbaq${B}Documents${B}a${i}.txt${T}` : `r1-app win32 unlock n=${i}${T}`
+    )
+    const tail = Array.from({ length: 40 }, (_, i) => (i % 2 === 0 ? `r1-app win32 noted by Zorbaq n=${i}${T}` : `r1-app win32 unlock n=${i}${T}`))
+    const copiedTail = tail.map((line) => line.replace('by Zorbaq', 'by <user>'))
+    const many = scratchRoot()
+    write(many, 'updates/update.log', appendedBytes([startup('0.1.65'), startup('0.1.66'), `r1-app win32 noted pad=${'x'.repeat(1_100)}${T}`, ...hidden, ...tail]))
+    const alone = scratchRoot()
+    write(alone, 'updates/update.log', appendedBytes([startup('0.1.66'), ...tail]))
+    const block = await blockOf(driveOf(many))
+    expect(block).toBe(expected({ ...BASE, 'Update log (last 40 lines)': [startup('0.1.66'), ...copiedTail] }))
+    expect(block).toBe(await blockOf(driveOf(alone)))
   })
 
   // T6.10a fix round 1 (review M1 (a); record §5.9 `Update log (last 40 lines)`, V8): a line in which a zero byte stands
