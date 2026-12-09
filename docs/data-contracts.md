@@ -1507,7 +1507,8 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
   known; with a cap, a version above it in SemVer 2.0.0 order (pre-releases ordered, build metadata
   ignored), or one that does not parse, is `above-max`. `updates.allow_online_check` is reserved: no
   reader reads a value of it, and nothing ORs it into `resolveNetwork`, `networkAllowedByPolicy` or
-  the status line. In this build only the sell gate calls `readUpdatePolicy`. **Later writers** never
+  the status line. Its callers in this build: the update import (every import, and `updates:status`)
+  and the sell gate. **Later writers** never
   widen the `max_version` grammar and never change the types of `allow_user_install` or of `updates`
   (release 1 would read the new form as `invalid`). Golden: `tests/fixtures/readers/f8-policy/`.
 - **`resolveNetwork(policy, allowNetworkSetting)`** → `{ networkAllowedByPolicy, networkAllowed,
@@ -2045,14 +2046,20 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
 - **Types** (`shared/types.ts`): `WorkspaceStateName` (`uninitialized|locked|unlocked|start_failed`; the last, #1024,
   only from the start-failure state below, never from the controller),
   `WorkspaceStateInfo { state, mode, plaintextAllowed, encryptionRequired, lockNotice?, startFailure?,
-  appVersion? }`
+  appVersion?, macCacheCopy? }`
   (`lockNotice`: `working_copy_lost` | `session_not_closed` | `session_not_closed_full`, #892;
   `encrypted_file_missing`, #911; `startFailure`: `BackendStartFailure`, #1024; `appVersion`, app-update
   T2.6: the running version, which `getWorkspaceState` and the lock's answer carry so the gate can fill
   X01's and C01's `{version}` before any unlock; `workspaceFailureParams` gives main and the gate the
   same `{ min, address, version? }`, and `UPDATE_ADDRESS` (`shared/update-address.ts`) is the placeholder
   `https://update-address.invalid` until P11c types the real one, so a dev or test build shows that
-  address on the lock screen),
+  address on the lock screen; `macCacheCopy?: true`, app-update T6.12 (F-21, W-58; `app-updates.md`
+  §3.6 "The macOS notice's values"): a macOS copy started from the start file's cache folder with no
+  drive root, decided once per start in `initBackend` (`isMacCacheCopy`, `services/workspace.ts`) and
+  handed to `registerWorkspaceIpc` in its hooks beside `appVersion`; `getWorkspaceState` and the lock's
+  answer carry it only until this process's workspace is first `unlocked`, by any way, and never on a
+  `start_failed` state; absent otherwise (no own key), so the gate shows `UPD-MAC-CACHE-COPY` in place
+  of the unlock or the create screen),
   `WorkspaceActionResult`.
 ✅ **`AppContext.db` is now a getter** over `workspace.requireDb()` (throws while locked) +
   `AppContext.workspace: WorkspaceController`. `main/index.ts` builds the controller from
@@ -2084,15 +2091,16 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
     property of any other shape, or longer than 40 characters, reads as null). No message, no path.
   - `getLogTail` and `writeClipboard`: "Copy details for support", the same pair Diagnostics' Copy uses
     (`ipc/log-copy.ts`), with the same #975 redaction.
-  - The four update channels (app-update W-82, F-14; "The update import" below): `registerUpdatesIpc` on the narrow
+  - The five update channels (app-update W-82, F-14; "The update import" below): `registerUpdatesIpc` on the narrow
     context `{ trustedSenders, paths, isDev, appVersion }` built from this one, over `fctx.updates(fctx.paths)`: the
     service the start built, or one built now, start step included, when the start threw before that. Registered
     last, in a `try` of their own, all or none: a throw there is logged (`Backend start: the update channels could not
     be registered`, `safeFailureForLog`) and leaves none of them registered, so they then answer Electron's own
     refusal like the channels below.
   - Every other `handle` channel has no handler: Electron refuses the invoke ("No handler registered for '<channel>'",
-    the channel only). The renderer calls nothing else in this state (the engine-problems read takes the refusal; the
-    update import on the card is PR-6b's).
+    the channel only). The renderer calls nothing else in this state (the engine-problems read takes the refusal); the
+    card's update import, offered in its banner for the cause `other` only (PR-6b, T6.5), calls the update channels
+    above, and reads every rejection of them, Electron's refusal included, as the generic failure.
   The gate (`WorkspaceGate.tsx`) shows the card for `start_failed`: the cause's text from `START_FAILURE_KEYS`
   (`shared/workspace-failure-keys.ts`, own-property read; an unknown cause reads as `other`), "Error code: {code}" when
   there is one, and the copy button. `index.ts` installs the offline tripwire after a failed start, always offline.
@@ -2447,15 +2455,16 @@ below).
 
 ### The update import: channels, reader, staging, build date (app-update P6, PR-6a; `docs/app-updates.md` §3.5, §4, §5.10, §8.4)
 ✅ **`ipc/registerUpdatesIpc.ts` over `services/updates/service.ts`** — the update channels callable while the
-workspace is locked, also in a start that failed (W-4, W-82; F-14's PR-6a list, frozen: the channels, what each
-does to the drive and the codes it answers; golden `tests/fixtures/updates/import/f14-locked-channels.json`). The
+workspace is locked, also in a start that failed (W-4, W-82; F-14's PR-6a list and the one PR-6b adds, frozen: the
+channels, what each does to the drive and the codes it answers; golden
+`tests/fixtures/updates/import/f14-locked-channels.json`, `pr6a` then `pr6b`). The
 argument and answer shapes are this build's own contract between its main process and its renderer
 (`shared/updates/import-types.ts`, types only), which ship together. Record §3.5 is the exact rule; this entry is
 the shape.
 - **Registration:** `registerUpdatesIpc(uctx, service)`, `uctx: UpdatesIpcContext { trustedSenders, paths:
   ResolvedPaths | null, isDev, appVersion }`, never `AppContext`, so a channel cannot reach `workspace/` or the
-  database; `service` is `Pick<UpdateService, 'importFile' | 'status' | 'cancel' | 'discardStaged'>`, so the
-  registrar cannot reach the audit sink. Each channel goes through `guardedHandleFor({ trustedSenders })` (#252)
+  database; `service` is `Pick<UpdateService, 'importFile' | 'status' | 'cancel' | 'discardStaged' |
+  'supportDetails'>`, so the registrar cannot reach the audit sink. Each channel goes through `guardedHandleFor({ trustedSenders })` (#252)
   and calls no `requireUnlocked()`; `registerUpdatesIpc` stands in `ipc-lock-coverage.test.ts`'s
   `COVERED_ELSEWHERE`, its own rows in `updates-ipc.test.ts`. `initBackend` calls it right after the `Update keys`
   line on the process's one service (`oneUpdateService` in `backend-start.ts`, from `updateServiceDepsFor` in
@@ -2463,7 +2472,8 @@ the shape.
   service method that rejects reaches the renderer as `UpdateChannelError` with an empty message; `app.log` gets
   `Update channel: a call failed` with `{ channel, code }` (an errno-shaped code or null), never the message.
 - **Preload** (`window.api`): `updatesImportFile(argument?)`, `updatesStatus()`, `updatesCancel()`,
-  `updatesDiscardStaged(argument)`, each handing its argument on untouched; no renderer call until PR-6b.
+  `updatesDiscardStaged(argument)`, `updatesSupportDetails(argument?)` (PR-6b, T6.10a), each handing its argument on
+  untouched.
 
   | Channel | Argument | Answer |
   |---|---|---|
@@ -2471,6 +2481,7 @@ the shape.
   | `updates:status` | none (any is ignored) | `UpdatesStatus { runningVersion, available, import, buildDate, drive }`: `import` is `ImportRunStatus` (`{ state: 'idle' \| 'checking' \| 'choosing' }`, `{ state: 'copying', done, total, update, notices }` or `{ state: 'committing', update, notices }`), `buildDate` the build date or null, `drive` `{ kind: 'none' }` off a prepared drive, else `{ kind: 'prepared', updatesFolder: 'real' \| 'not-real', policy: { install: 'allowed' \| 'managed' \| 'invalid', maxVersion, file: 'read' \| 'none' \| 'unreadable' }, inProgress, staged: { version } \| null, notice, sweeping, supportEnd }`, `notice` the sweep's `UPD-FILE-DAMAGED-ON-DRIVE` or null, `supportEnd` `{ state: 'month', month }` or `{ state: 'absent' \| 'unreadable' }` |
   | `updates:cancel` | none | `CancelAnswer { kind: 'stopping' \| 'committing' \| 'idle' }`; every answer spends a live confirmation token |
   | `updates:discardStaged` | `DiscardStagedArgument { version: string }`: an own string, compared byte for byte with the staged version, never a path | `DiscardStagedAnswer`: `{ kind: 'not-staged' \| 'busy' }`, `{ kind: 'discarded', version }`, or `{ kind: 'refused', refusal }` with `UPD-NOT-A-DRIVE`, `UPD-IN-PROGRESS` or `UPD-CANT-WRITE-DRIVE` |
+  | `updates:supportDetails` (PR-6b) | `SupportDetailsArgument`: none, or `{ reference?: string }`; only an own data property `reference` equal byte for byte to one of `SUPPORT_REFERENCE_CODES` (`shared/updates/support-reference.ts`) is copied, anything else gives `none`; no argument carries a path | `SupportDetailsAnswer { kind: 'details', text }`, never a refusal: record §5.9's block (ASCII, every line ending in LF), built in main by `services/updates/support-details.ts`; one block at a time, its drive read at most once per 250 ms; its probe of `updates/` counts as a run while it goes (an import or a discard answers `busy`; `status`'s `import` stays `idle`) |
 
 - **The codes** (`import-types.ts`): `ImportRefusal` is P4's `UpdateRefusal` (`shared/updates/types.ts`,
   unchanged) or one of P6's twelve, `ImportOnlyRefusal`: `UPD-DOWNLOAD-INCOMPLETE`, `UPD-NO-HELPER`,
@@ -2524,7 +2535,10 @@ or `{ ok: false, failure }` with `check: 'build-date'` and its `reason` (`expect
 `import/f12-support-dates.json`): `SupportInput { buildDate, supportMonth, today: CalendarDate, dismissed }`, the
 answer `{ code: 'UPD-AGE-REMINDER', params: { ageMonths } }`, `{ code: 'UPD-SUPPORT-ENDED', params: { supportEnd } }`
 or `{ code: 'UPD-SUPPORT-ENDED-LONG-AGO', params: { supportEnd, ageMonths } }`. Pure, imports nothing, never throws;
-record §8.4's table is the exact rule. No caller yet (PR-6b's notices).
+record §8.4's table is the exact rule. Its one caller (PR-6b, T6.4b): the renderer's
+`screens/updates/update-reminders.ts` (`readReminder`), for Home's notice slot and Settings → Updates alike, with
+`updates:status`'s `buildDate` and support month, the local date and the dismissals kept under the `localStorage`
+key `hilbertraum.updates.dismissedReminders` (_Was:_ "No caller yet (PR-6b's notices)").
 
 ### The update scripts and the start files' update rules (app-update P7, PR-7a; `docs/app-updates.md` §5.2–§5.6, §5.8)
 What PR-7a writes and reads on the drive, by file. Record table B is the exact contract (B.1 names, B.2 grammars under
@@ -2747,6 +2761,19 @@ harness; `tests/integration/launcher-frozen-text.test.ts` holds record §5.6's f
   (the labels say "engine or tools"). An end that is still in the recorder's memory buffer (workspace
   locked) when the app quits is lost. The names are permanent: an in-app updater records the same types
   with its own `trigger`.
+✅ **The update import (app-update W-18; PR-6b, T6.10b; `docs/app-updates.md` §8.6):** `update_staged`,
+  label key `diag.audit.update_staged` ("Update prepared"), once per import that commits. Message: the fixed
+  English "An update was prepared on the drive". Metadata: `{ version }` only (the staged version), never a
+  path, the update file's name or anything the user typed. The update service hands it to its audit hook
+  (`UpdateAuditHook`, `services/updates/service.ts`) after the drive's `update.log` has its `import-staged`
+  line; `services/updates/audit-hook.ts`'s `updateAuditHook(record, admitsWork)` writes it through the
+  `AuditRecorder` only while `admitsWork()` answers true when the event fires: `initBackend` sets it, as its
+  last statement, with `() => workspaceAdmitsWork(workspace)` (the AUD-02 predicate), and the start-failure
+  state sets none. While the workspace is locked or a lock tears down, the event is dropped, never put in
+  the recorder's locked-vault buffer; the `import-staged` line stays the import's record. So the Activity
+  card shows "Update prepared: An update was prepared on the drive" for an import made while unlocked and
+  nothing for one made from the unlock screen; the version is shown in Diagnostics' "Prepared update" row,
+  not in the entry. `update_applied` and `update_rolled_back` are P7's.
 ✅ **`services/offlineGuard.ts` seam (additive):** `AssertOfflinePostureDeps.onViolation?(host)`.
 ✅ **IPC** `ipc/registerAuditIpc.ts` — `getAuditEvents`, `exportAuditLog` (JSON, save-dialog
   pattern). **Renderer:** Diagnostics Activity card (on-demand, type filter, paging, export).

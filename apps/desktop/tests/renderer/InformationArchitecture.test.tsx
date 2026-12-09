@@ -11,7 +11,7 @@ import { appShellStubs } from '../helpers/app-shell'
 import { chatScreenStubs } from '../helpers/chat-screen'
 import { ENGINE_INSTALLED, modelsScreenStubs } from '../helpers/model-fixtures'
 import { assertNoUnexpectedApiCalls, stubApi } from '../helpers/renderer'
-import { appStatus, driveStatus, makePolicyStatus, performanceSnapshot } from '../helpers/status'
+import { appStatus, driveStatus, makePolicyStatus, performanceSnapshot, updatesStatus } from '../helpers/status'
 
 // Information architecture (guidelines §2, rail rework 2026-09-05): three rail groups
 // (Chat · Documents · Translate · Images ‖ AI Model · Performance ‖ Settings), Home behind
@@ -281,14 +281,23 @@ describe('SettingsScreen — tabs (Phase 26)', () => {
       // The Diagnostics tab reads the engine's versions and re-reads its card when an engine
       // verdict lands: the engine in place, no verdict.
       getEngineStatus: vi.fn(async () => ENGINE_INSTALLED),
-      onEngineProblemsChanged: vi.fn(() => () => {})
+      onEngineProblemsChanged: vi.fn(() => () => {}),
+      // The Updates tab reads the update status (app-update T6.4b): calm, so it shows no notice.
+      updatesStatus: vi.fn(async () => updatesStatus())
     })
   }
 
-  it('opens on General and switches between the three tabs', async () => {
+  it('opens on General and switches between the five tabs', async () => {
     const user = userEvent.setup()
     stubSettings()
     render(<SettingsScreen />)
+
+    // The five tabs in their order: Updates (app-update T6.4b) stands before the advanced one.
+    expect(
+      within(screen.getByRole('radiogroup', { name: 'Settings sections' }))
+        .getAllByRole('radio')
+        .map((radio) => radio.textContent)
+    ).toEqual(['General', 'Privacy & data', 'Skills', 'Updates', 'Diagnostics (advanced)'])
 
     // General is the default: the Appearance card is there.
     expect(screen.getByRole('radio', { name: 'General' })).toHaveAttribute('aria-checked', 'true')
@@ -304,6 +313,12 @@ describe('SettingsScreen — tabs (Phase 26)', () => {
     expect(await screen.findByText(/local-only diagnostics/i)).toBeInTheDocument()
     expect(screen.getByText('Hardware benchmark')).toBeInTheDocument()
     expect(screen.queryByText('Where your data lives')).not.toBeInTheDocument()
+
+    // Updates (app-update T6.4b): this version and how updates arrive.
+    await user.click(screen.getByRole('radio', { name: 'Updates' }))
+    expect(await screen.findByRole('heading', { name: 'This version' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'How you get updates' })).toBeInTheDocument()
+    expect(screen.queryByText('Hardware benchmark')).not.toBeInTheDocument()
   })
 
   it('honors the controlled tab from App routing', async () => {

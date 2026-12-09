@@ -1121,9 +1121,11 @@ password recovery — are documented in
     forever with no in-app remedy (F-13, full-audit 2026-07-16). The downloader now verifies a
     complete `.part` in place instead: a matching hash renames it into place, a mismatch discards it
     and restarts clean (the same treatment as a wrong-offset 206).
-- **Drive updates are manual — signed offline update files (spec §12.3) cannot be imported yet;
-  there is no update mechanism.** No screen in this version imports an update file, so drives are
-  updated by hand, as [`drive-layout.md`](drive-layout.md) ("Updating a drive") describes. The
+- **Drive updates are still manual — a signed offline update file (spec §12.3) can be imported and
+  prepared on the drive, not installed.** **Install update from a file…** (Settings → Updates, the
+  unlock screen) checks the file and prepares the update under `updates/staging/`; nothing in this
+  version installs it, so drives are updated by hand, as [`drive-layout.md`](drive-layout.md)
+  ("Updating a drive") describes. The
   in-field update is being built on the integration branch `feat/app-updates` (BUILD_STATE §5
   item 3); its design record [`app-updates.md`](app-updates.md) settles the key-management
   questions this entry once listed as the blocker: who holds the signing keys and where they live,
@@ -1133,8 +1135,8 @@ password recovery — are documented in
   updates: support log, policy keys and drive record" below), and the check that decides whether
   an update file is genuine and applicable, against public keys built into the app ("App updates:
   the trust core" below), and the import that reads a picked update file and stages it under
-  `updates/staging/`, callable before an unlock, with no screen yet that offers it ("App updates: the
-  import and staging" below). This build's key set is empty
+  `updates/staging/`, callable before an unlock, with its screens ("App updates: the import and
+  staging" below). This build's key set is empty
   until the owner's key ceremony. `workspace/backups/` is not created. One constraint already
   understood from that discussion: a trust anchor cannot be retroactively strengthened, so no
   development or test key may ever anchor a build. Test keys are made at test time and never
@@ -4860,8 +4862,8 @@ reviews accepted as built is below, grouped by part.
 The update wave's fourth phase (P4) built the check an update file must pass before anything in it is
 used: its signed envelope, its payload and the version rule, the public keys each build embeds, and the
 release guard that checks those keys in every release build ([`security-model.md`](security-model.md)
-"Update trust"). Since P6's first half the update import hands it the file a user picks (no screen offers
-that yet: "App updates: the import and staging" below), so these limits apply to every import. What
+"Update trust"). Since P6 the update import hands it the file a user picks ("App updates: the import and
+staging" below), so these limits apply to every import. What
 P4's reviews accepted as built:
 
 **The verifier and the payload check**
@@ -4929,11 +4931,15 @@ P4's reviews accepted as built:
 
 ## App updates: the import and staging ([`app-updates.md`](app-updates.md) §3, §4)
 
-The update wave's sixth phase, in its first half (PR-6a), built the import that runs before any unlock: the
-update file's reader, staging under `updates/staging/`, the start-up sweep, the four update channels, the
-support computation and the build date ([`security-model.md`](security-model.md) "The update import").
-No screen offers the import yet (PR-6b), so for a user drives are still updated by hand (above). What its
-reviews and measurements accepted as built, each limit also stated in the record:
+The update wave's sixth phase built the import that runs before any unlock. Its first half (PR-6a): the
+update file's reader, staging under `updates/staging/`, the start-up sweep, the update channels callable
+while locked, the support computation and the build date. Its second half (PR-6b): the screens that
+offer the import (Settings → Updates, the unlock screen, the card "HilbertRaum could not start"), the
+age and end-of-support reminders, the macOS notice "Start HilbertRaum on the drive", and the fifth update
+channel, "Copy update details for support" ([`security-model.md`](security-model.md) "The update
+import"). The import prepares an update on the drive and installs nothing, so drives are still updated
+by hand (above). What its reviews and measurements accepted as built, each limit also stated in the
+record:
 
 - **A sweep can outlast the channels' 10 s wait on a cap-sized or hostile drive.** A start whose sweep
   must remove an `.incoming-<v>/` of thousands of members (an import of a file near the 4,096-member cap,
@@ -4966,6 +4972,56 @@ reviews and measurements accepted as built, each limit also stated in the record
 - **On Linux the system's glibc version is read once per run of the app.** A report that could not be
   read is kept too, so every update that names a Linux minimum is refused as "can't check" until the app
   is started again ([`app-updates.md`](app-updates.md) §3.5 "The service and its start").
+- **A drive that drops out while the support details are copied reads as a missing `updates/` folder.**
+  "Copy update details for support" then says `Staged update: none`, `Update log (last 40 lines): none`
+  and `Drive writable: not checked (no updates folder)`, and also `Update policy: allowed`, since a missing
+  policy file reads as "unreadable" only while the drive's `config/drive.json` is there. The other lines
+  show that the drive is gone (`Apps on the drive: not read`, `Free space: unknown`). The details are a
+  snapshot of the moment they were copied ([`app-updates.md`](app-updates.md) §5.9, the row "`updates/`
+  missing, or no real folder").
+- **The first import on a drive with no `updates/` folder yet** can give support details that read
+  `updates/` as missing: copied between the moment the update is prepared and the end of the import,
+  they show the drive as it was when the import began, and the same details are given for 250 ms; the
+  next copy reads the drive again ([`app-updates.md`](app-updates.md) §11.3).
+- **A late copy still writes the clipboard.** "Copy update details for support" keeps its call when you
+  leave the screen, and when the call answers the details are written to the clipboard, which replaces
+  whatever you copied in between. A call normally answers at once; it can come late by the wait for the
+  drive check at the app's start (at most 10 s) and, on Windows, the write check's retries when another
+  program holds its probe file (up to about 36 s; in one test walk a call answered 10 s after the press,
+  with the probe file held for 9 s), and a drive
+  read the system never returns keeps it waiting for as long. Until it answers, the copy, import and
+  "Don't install this update" buttons stay disabled, and no "Copied" is shown on another screen
+  ([`app-updates.md`](app-updates.md) §3.5, the `updates:supportDetails` row).
+- **The copied support details can still hold parts of a path or a name.** The lines copied from the
+  drive's logs pass the log redaction as a best effort: the rest of a path, a file name, this
+  computer's own name, a server or share name in some forms (a share named after the account keeps
+  its server), an account name inside a longer word, one shorter than three characters or a common
+  word such as "admin", and the later words of a user, folder or drive name of several words can
+  remain ([`app-updates.md`](app-updates.md) §5.9, §11.3).
+- **On the unlock screen, the update file window and an update's summary can be in another language.**
+  Before the first unlock of a run the app's background part uses this computer's system language,
+  while the unlock screen shows the language the app last used on this computer. So the file window's
+  title and file types, and the summary shown for a prepared update, can differ from the screen's
+  language. An import made after an unlock shows them in the screen's language; the summary of an
+  update prepared before the unlock stays as it was picked until the window is reloaded or HilbertRaum
+  is started again (the card then shows the version alone). The file window's own buttons always
+  follow the system's language ([`app-updates.md`](app-updates.md) §11.3).
+- **On the card "HilbertRaum could not start" a prepared update cannot be removed.** That card shows an
+  update prepared by an import made on it as one plain line, and nothing of an update prepared earlier;
+  **Don't install this update** is offered in Settings → Updates and in the unlock screen's sheet of a
+  later start ([`app-updates.md`](app-updates.md) §11.3).
+- **The macOS notice "Start HilbertRaum on the drive" is measured only in part.** It shows when a Mac
+  copy runs from the launcher's cache folder (`~/Library/Caches/HilbertRaum/`) without a drive, for
+  example after a start from the Dock. Measured on GitHub's macOS runner with a test copy: a copy run
+  directly and one opened the way Finder and the Dock open apps. Untested: a real click on a Dock icon,
+  the signed app from a release's zip, an app macOS reopens at login, and a copy macOS runs from another
+  place (App Translocation), as may happen when Gatekeeper stopped a copy unpacked from a downloaded zip
+  and it is then opened with right-click → **Open** ("Windows protected your PC" / "macOS cannot open the
+  app" in [`troubleshooting.md`](troubleshooting.md)). Where the path differs no notice shows, and the
+  app starts as before, on this Mac's own app-data folder (where it offers a workspace of its own).
+  A home folder whose path is itself a link, and a home folder and app path stored in different Unicode
+  forms, are not recognized either. The notice's **Quit HilbertRaum** was measured on Windows only
+  ([`app-updates.md`](app-updates.md) §3.6 "The macOS notice's values").
 
 ## App updates: the start files and the update scripts ([`app-updates.md`](app-updates.md) §5.5, §5.6)
 

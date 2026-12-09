@@ -1,8 +1,8 @@
 // The update service (app-update W-4, W-5, W-82; F-5, F-14's service half, F-21's refusal; docs/app-updates.md §3.5,
-// §3.6, §4.5): one object per process behind the four update channels callable while locked (T6.3 registers its four
-// methods as `updates:importFile`, `updates:status`, `updates:cancel` and `updates:discardStaged`), built with its start
-// step. It runs an update file's import in the record's order over the reader (bundle.ts) and the drive's functions
-// (staging.ts), holds the run's state, the one-time old-file token, the staged update and the sweep's notice, and writes
+// §3.6, §4.5): one object per process behind the five update channels callable while locked (T6.3 registers its first
+// four methods as `updates:importFile`, `updates:status`, `updates:cancel` and `updates:discardStaged`, T6.10a the fifth
+// as `updates:supportDetails`, §5.9's block), built with its start step. It runs an update file's import in the
+// record's order over the reader (bundle.ts) and the drive's functions (staging.ts), holds the run's state, the one-time old-file token, the staged update and the sweep's notice, and writes
 // every update.log line of the import from the facts each verdict carries. Every answer is a typed code with its
 // parameters (shared/updates/import-types.ts), never copy, never an address, never a path.
 //
@@ -39,6 +39,7 @@ import { open, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { bareSyscall } from '../failure-for-log'
 import { renameWithRetry } from '../fs-retry'
+import { logRedactionRoots } from '../log-redact'
 import { log } from '../logging'
 import type { UpdatePolicy } from '../policy'
 import type { ResolvedPaths } from '../workspace'
@@ -59,17 +60,21 @@ import {
   discardedLogFields,
   logVersion,
   planSweep,
+  probeDrive,
   removeStagingFolders,
   requestedVersion,
   startDataPass,
   sweptLogFields,
+  testRealFolder,
   type RemovalFailure,
   type StagingContext,
   type StagingFileSystem,
   type UpdatesDrive
 } from './staging'
+import { buildSupportFields, supportBlockText, type KeptEnvelope, type SupportDriveInput } from './support-details'
 import type { UpdateLogEvent, UpdateLogField, UpdateLogPaths } from './update-log'
 import type { Semver } from './version'
+import { isSupportReferenceCode } from '../../../shared/updates/support-reference'
 import type { AcceptedPayload, UpdateSystem } from '../../../shared/updates/types'
 import type {
   CancelAnswer,
@@ -83,6 +88,8 @@ import type {
   ImportUpdateFacts,
   ImportWarning,
   StagingLinkName,
+  StagingRefused,
+  SupportDetailsAnswer,
   SupportEndStatus,
   UpdatePolicyStatus,
   UpdatesDriveStatus,
@@ -181,12 +188,15 @@ export interface UpdateServiceDeps {
   readonly startHook?: (facts: { readonly updatesDir: string }) => void
 }
 
-/** The four channels' methods (record §3.5), and the audit sink the normal start sets and the failure state never sets. */
+/** The five channels' methods (record §3.5, §5.9), and the audit sink the normal start sets and the failure state never
+ *  sets. */
 export interface UpdateService {
   importFile(argument?: unknown, caller?: unknown): Promise<ImportFileAnswer>
   status(): Promise<UpdatesStatus>
   cancel(): Promise<CancelAnswer>
   discardStaged(argument?: unknown): Promise<DiscardStagedAnswer>
+  /** "Copy details for support" (record §5.9): the block, never a refusal. */
+  supportDetails(argument?: unknown): Promise<SupportDetailsAnswer>
   setAuditHook(hook: UpdateAuditHook | null): void
 }
 
@@ -298,6 +308,21 @@ function applyingPresent(fs: StartFileSystem, updatesDir: string): boolean {
 }
 
 const policyStatus = (policy: UpdatePolicy): UpdatePolicyStatus => ({ install: policy.install, maxVersion: policy.maxVersion?.text ?? null, file: policy.file })
+/** readUpdatePolicy's fail-safe answer (policy.ts), for a policy read that throws (a handed hook; main's own never throws). */
+const UNREADABLE_POLICY: UpdatePolicyStatus = Object.freeze({ install: 'allowed', maxVersion: null, file: 'unreadable' })
+
+/** The support block's `Reference` (record §5.9 V2): the argument's own data property `reference` when it is one of
+ *  SUPPORT_REFERENCE_CODES byte for byte, else `none`. A getter is never called; nothing else of the argument is read. */
+function referenceOf(argument: unknown): string {
+  try {
+    if (typeof argument !== 'object' || argument === null) return 'none'
+    const own = Object.getOwnPropertyDescriptor(argument, 'reference')
+    const value: unknown = own !== undefined && 'value' in own ? own.value : undefined
+    return isSupportReferenceCode(value) ? value : 'none'
+  } catch {
+    return 'none'
+  }
+}
 
 function supportEndOf(read: KitSupportRead): SupportEndStatus {
   if (read.kind === 'month') return { state: 'month', month: read.month }
@@ -360,6 +385,9 @@ interface Run {
 }
 
 interface DriveReads {
+  /** `findUpdates`' answer, taken by the same read (record §5.9 V7): the support block's folder row needs the missing
+   *  `updates/` that `updatesFolder` folds into `real`. */
+  readonly found: UpdatesFound
   readonly updatesFolder: 'real' | 'not-real'
   readonly inProgress: boolean
   readonly policy: UpdatePolicyStatus
@@ -376,6 +404,9 @@ class Service implements UpdateService {
   private discarding = false
   private sweeping = false
   private staged: { readonly version: string } | null = null
+  /** This start's sweep proved the staged state, and nothing has set `staged` to null since (record §5.9 `Staged
+   *  update`): set only where the sweep takes the plan's `staged`, cleared wherever `staged` goes to null. */
+  private stagedProven = false
   private notice: DamagedOnDriveNotice | null = null
   private token: Token | null = null
   /** The last import line this process wrote, for the repeated-refusal rule (N-7). */
@@ -385,6 +416,14 @@ class Service implements UpdateService {
    *  and nothing of the drive is read for status meanwhile (§3.5; T6.2p). Null between them. */
   private heldReads: DriveReads | null = null
   private audit: UpdateAuditHook | null = null
+  /** The support block's probe goes: counted in `occupied()` as a run is, never shown as one (record §5.9 V7). */
+  private probing = false
+  /** The last support block's fields and the monotonic time its drive reads began (V7: kept 250 ms). */
+  private kept: { readonly at: number; readonly fields: readonly string[] } | null = null
+  /** The support block being built: a call meanwhile waits for it (V7: one block at a time). */
+  private building: Promise<readonly string[]> | null = null
+  /** The applied envelope's verdict per SHA-256 of its bytes, for the process (`Start files`). */
+  private readonly envelopes = new Map<string, KeptEnvelope>()
   /** The channels' one wait: resolved at once, or when the sweep ends or 10 s after it started. */
   private wait: Promise<void> = Promise.resolve()
 
@@ -429,11 +468,13 @@ class Service implements UpdateService {
       const ctx = this.context(drive)
       const plan = await planSweep(ctx, updatesDir)
       this.staged = plan.staged
+      this.stagedProven = plan.stagedProven
       this.notice = plan.notice
       for (const failure of await carryOutSweep(ctx, plan)) reportCause('a removal the start-up sweep decided failed', failure.cause, { reason: failure.reason })
       for (const fields of sweptLogFields(plan)) this.appendLine('staging-swept', fields)
     } catch (error) {
       this.staged = null
+      this.stagedProven = false
       this.notice = null
       report('the start-up sweep failed', error)
     } finally {
@@ -691,6 +732,7 @@ class Service implements UpdateService {
   private readDrive(drive: PreparedPaths, run: Run | null): DriveReads {
     const found = findUpdates(this.deps.fs.start, drive.rootPath)
     return {
+      found,
       updatesFolder: found.kind === 'not-real' ? 'not-real' : 'real',
       inProgress: found.kind === 'real' && applyingPresent(this.deps.fs.start, found.dir),
       policy: policyStatus(run?.policy ?? this.deps.reads.policy(drive.configPath)),
@@ -731,23 +773,123 @@ class Service implements UpdateService {
       const end = await discardOnDrive(this.context(drive), staged, asked === null ? null : { version: asked })
       this.driveReads = null
       if (end.kind === 'discarded') {
-        this.staged = null
+        this.stagedMayBeGone()
         this.appendLine('staging-discarded', discardedLogFields(end.version))
         return { kind: 'discarded', version: end.version }
       }
       if (end.kind === 'not-staged') {
         // The staged version was asked for and the drive does not hold it (§3.5 `staged`).
-        if (staged !== null && asked === staged.version) this.staged = null
+        if (staged !== null && asked === staged.version) this.stagedMayBeGone()
         return { kind: 'not-staged' }
       }
       // Staging answers UPD-CANT-WRITE-DRIVE only once the staged version was asked for: its removal failed after taking
       // its staged.json first, or a name on its way proves nothing. It may be gone. UPD-IN-PROGRESS removes nothing.
-      if (end.refusal.code === 'UPD-CANT-WRITE-DRIVE') this.staged = null
+      if (end.refusal.code === 'UPD-CANT-WRITE-DRIVE') this.stagedMayBeGone()
       if (end.cause !== null) reportCause('a discard failed', end.cause)
       return { kind: 'refused', refusal: end.refusal }
     } finally {
       this.discarding = false
       this.heldReads = null
+    }
+  }
+
+  // ---- updates:supportDetails
+
+  /**
+   * The support block (record §5.9, V7): never a refusal. Its `Reference` is the argument's own data property
+   * `reference` when it equals one of SUPPORT_REFERENCE_CODES byte for byte, else `none` (V2); the rest is the kept
+   * block's fields while they are younger than DRIVE_READS_MS by the monotonic clock, the block being built when one
+   * is, else a new block's.
+   */
+  async supportDetails(argument?: unknown): Promise<SupportDetailsAnswer> {
+    await this.wait
+    const reference = referenceOf(argument)
+    return { kind: 'details', text: supportBlockText(reference, await this.supportFields()) }
+  }
+
+  /** One block at a time, its drive reads at most once per DRIVE_READS_MS. A clock that answers NaN or throws reads as
+   *  NaN, and a NaN time is never younger than anything, so no block is answered again (Q12: as `status` reads it). */
+  private supportFields(): Promise<readonly string[]> {
+    if (this.building !== null) return this.building
+    const now = quietly(Number.NaN, () => this.deps.clock.monotonic())
+    const kept = this.kept
+    if (kept !== null && now - kept.at < DRIVE_READS_MS) return Promise.resolve(kept.fields)
+    const building = this.buildFields().then((fields) => {
+      this.kept = { at: now, fields }
+      return fields
+    })
+    this.building = building
+    // A build that rejects reaches its callers through `building`; the promise `finally` makes is held by nobody, so its
+    // rejection is caught here and dropped, never left unhandled (T6.9b lens 2 m-4).
+    void building
+      .finally(() => {
+        if (this.building === building) this.building = null
+      })
+      .catch(() => undefined)
+    return building
+  }
+
+  /** The builder's input from what the service holds (V7): the reads `status` uses (the ones held for a run or a
+   *  discard while one goes) with `findUpdates`' answer, the staged update and the sweep's proof, whether a run, a
+   *  discard or the sweep goes, `process.arch` and the log redaction's roots read here, and the probe counted as a run. */
+  private buildFields(): Promise<string[]> {
+    const deps = this.deps
+    const platform = quietly<NodeJS.Platform | null>(null, () => deps.host.platform)
+    const osVersion = quietly<unknown>(null, () => deps.host.osVersion())
+    const system = { platform: platform ?? '', osVersion: typeof osVersion === 'string' ? osVersion : null, arch: process.arch }
+    const common = { appVersion: deps.runningVersion.text, system, roots: logRedactionRoots() }
+    const drive = this.drive
+    if (drive === null) return buildSupportFields({ ...common, drive: null })
+    const run = this.run
+    const reads = this.supportReads(drive, run)
+    const root = drive.rootPath
+    const ctx: StagingContext = { root, platform: platform ?? process.platform, fs: deps.fs.staging }
+    const input: SupportDriveInput = {
+      ctx,
+      updates: reads.found,
+      policy: run?.policy ? policyStatus(run.policy) : reads.policy,
+      supportEnd: reads.supportEnd,
+      staged: this.staged,
+      stagedProven: this.stagedProven,
+      busy: this.occupied(),
+      apps: () => deps.reads.rootApps(root),
+      driveRelease: () => deps.reads.driveRelease(root),
+      probe: (updatesDir) => this.supportProbe(ctx, updatesDir),
+      keys: deps.keys,
+      envelopes: this.envelopes
+    }
+    return buildSupportFields({ ...common, drive: input })
+  }
+
+  /** The drive reads the block uses: the ones held for a run or a discard, else `status`'s (250 ms); when those throw (a
+   *  clock that throws, a handed hook), fresh ones for this call, each read that throws giving its fail-safe value. */
+  private supportReads(drive: PreparedPaths, run: Run | null): DriveReads {
+    const held = this.heldReads
+    if (held !== null) return held
+    const last = quietly<DriveReads | null>(null, () => this.lastReads(drive, run))
+    if (last !== null) return last
+    const found = findUpdates(this.deps.fs.start, drive.rootPath)
+    return {
+      found,
+      updatesFolder: found.kind === 'not-real' ? 'not-real' : 'real',
+      inProgress: found.kind === 'real' && applyingPresent(this.deps.fs.start, found.dir),
+      policy: quietly(UNREADABLE_POLICY, () => policyStatus(run?.policy ?? this.deps.reads.policy(drive.configPath))),
+      supportEnd: quietly<SupportEndStatus>({ state: 'unreadable' }, () => supportEndOf(this.deps.reads.kitSupport(drive.rootPath)))
+    }
+  }
+
+  /** Staging's probe for `Drive writable`, counted in `occupied()` while it goes (so an import or a discard answers
+   *  busy), never shown as a run: `busy` when a run, a discard or the sweep began since the block's start; `not-real`
+   *  when `updates/`, tested again right before the probe, is no real folder or the test proves nothing (the folder
+   *  read the block took may be up to 250 ms old; T6.9b lens 5 L-2). */
+  private async supportProbe(ctx: StagingContext, updatesDir: string): Promise<StagingRefused | null | 'busy' | 'not-real'> {
+    if (this.occupied()) return 'busy'
+    this.probing = true
+    try {
+      if ((await testRealFolder(ctx, updatesDir)) !== 'real') return 'not-real'
+      return await probeDrive(ctx, updatesDir)
+    } finally {
+      this.probing = false
     }
   }
 
@@ -758,7 +900,7 @@ class Service implements UpdateService {
   // ---- the answers and their lines
 
   private occupied(): boolean {
-    return this.run !== null || this.discarding || this.sweeping
+    return this.run !== null || this.discarding || this.sweeping || this.probing
   }
 
   private notADrive(): Extract<ImportOnlyRefusal, { code: 'UPD-NOT-A-DRIVE' }> {
@@ -812,11 +954,13 @@ class Service implements UpdateService {
     }
   }
 
-  /** A run may have removed the staged update: none is claimed from here (null while the drive still holds it is the
-   *  safe direction; the next start reads again). It sets `staged` to null and nothing else; the run's drive reads end
-   *  where importFile ends the run, in its `finally`, and after a commit (§3.5). */
+  /** A run or a discard may have removed the staged update: none is claimed from here (null while the drive still holds
+   *  it is the safe direction; the next start reads again), and the support block's `Staged update` reads `not checked`
+   *  from here (§5.9). It sets `staged` to null and ends the sweep's proof, nothing else; the run's drive reads end where
+   *  importFile ends the run, in its `finally`, and after a commit (§3.5). */
   private stagedMayBeGone(): void {
     this.staged = null
+    this.stagedProven = false
   }
 
   private reportLeft(step: string, failure: RemovalFailure | null): void {

@@ -20,8 +20,17 @@ vi.mock('node:crypto', async (importOriginal) => {
 import { constants, linkSync, mkdirSync, mkdtempSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { LAST_RESULT_FILE, LAST_RESULT_SEEN_FILE, clearMarkOf, marksVersion, readLastValidLine, type LastResultFileSystem } from '../../src/main/services/updates/last-result'
+import {
+  LAST_RESULT_FILE,
+  LAST_RESULT_SEEN_FILE,
+  clearMarkOf,
+  marksVersion,
+  readLastValidLine,
+  readLastValidLines,
+  type LastResultFileSystem
+} from '../../src/main/services/updates/last-result'
 import { NODE_STAGING_FS } from '../../src/main/services/updates/staging'
+import { appendedBytes, scriptLastResultLines } from '../helpers/support-details'
 import { bytesOf, IMPORT_FIXTURES, type BytesSpec } from '../helpers/update-bundles'
 
 interface Vector {
@@ -130,6 +139,97 @@ describe('the last valid line of updates/last-result.txt, and whether it marks t
       expect(appended).toMatch(appendedForm(v.version))
       expect(appended).toBe(`\ncleared ${v.version} ${end.token}\n`)
     } else expect(appended).toBe('')
+  })
+})
+
+// App-update T6.10a (record §5.9 `Last update results`; Q3, Q4): `readLastValidLines` shares `readLastValidLine`'s line
+// rule, its window read and its file checks, and answers the last `count` valid lines, oldest first, each as G0's
+// trimming left it beside its three fields. The two readers never disagree about "valid".
+describe('the last valid lines of updates/last-result.txt, for the support block (record §5.9 `Last update results`; T6.10a)', () => {
+  const both = async (bytes: Buffer | null) => {
+    const file = join(updatesFolder(), LAST_RESULT_FILE)
+    if (bytes !== null) writeFileSync(file, bytes)
+    return { many: await readLastValidLines(file, NODE_STAGING_FS, PLATFORM, 3), one: await readLastValidLine(file, NODE_STAGING_FS, PLATFORM) }
+  }
+  const SCRIPT_LINES = scriptLastResultLines()
+
+  it('reads PR-7a\u{2019}s script lines: the twelve templates, filled as the scripts write them', () => {
+    expect(SCRIPT_LINES.length).toBe(12)
+    expect(SCRIPT_LINES.filter((l) => !l.valid).map((l) => l.line)).toEqual(['fallback 2026.11 4711'])
+  })
+
+  // Record §5.9 "One row holds that the two readers never disagree about 'valid'".
+  it.each([
+    ...GOLDEN.vectors.map((v) => [`last-result.json ${v.id}`, v.file === null ? null : bytesOf(v.file)] as const),
+    ...SCRIPT_LINES.map((l) => [`a script line: ${l.line}`, appendedBytes([l.line])] as const),
+    ...SCRIPT_LINES.map((l) => [`a script line after a valid one, CRLF: ${l.line}`, appendedBytes(['applied 1.0.0 99', l.line], '\r\n')] as const),
+    ['every script line in turn', appendedBytes(SCRIPT_LINES.map((l) => l.line))] as const
+  ])('%s: the last of the three is the line readLastValidLine gives; none exactly when it gives null', async (_label, bytes) => {
+    const { many, one } = await both(bytes)
+    expect(many.at(-1)?.line ?? null).toEqual(one)
+    expect(many.length === 0).toBe(one === null)
+    expect(many.length).toBeLessThanOrEqual(3)
+  })
+
+  it('a script line alone is valid exactly when its golden says so', async () => {
+    for (const { line, valid } of SCRIPT_LINES) expect((await both(appendedBytes([line]))).one !== null, line).toBe(valid)
+  })
+
+  it('the last `count` valid lines, oldest first, each as G0\u{2019}s trimming left it (the CR dropped, outer blanks trimmed, inner TABs kept)', async () => {
+    const file = join(updatesFolder(), LAST_RESULT_FILE)
+    writeFileSync(file, Buffer.from('  applied 1.0.0 111  \r\nnot a line\n\tfallback\t1.1.0 222 extra\t\n\nwent-back 1.2.0 333', 'latin1'))
+    const read = (count: number) => readLastValidLines(file, NODE_STAGING_FS, PLATFORM, count)
+    expect(await read(2)).toEqual([
+      { text: 'fallback\t1.1.0 222 extra', line: { code: 'fallback', version: '1.1.0', token: '222' } },
+      { text: 'went-back 1.2.0 333', line: { code: 'went-back', version: '1.2.0', token: '333' } }
+    ])
+    expect((await read(3)).map((l) => l.text)).toEqual(['applied 1.0.0 111', 'fallback\t1.1.0 222 extra', 'went-back 1.2.0 333'])
+    expect(await read(0)).toEqual([])
+  })
+
+  it('a file with a second name, or one replaced between the lstat and the open: no line, as readLastValidLine reads it (B01)', async () => {
+    const dir = updatesFolder()
+    const file = join(dir, LAST_RESULT_FILE)
+    writeFileSync(file, appendedBytes(['applied 1.0.0 111']))
+    linkSync(file, join(dir, 'second-name.txt'))
+    expect(await readLastValidLines(file, NODE_STAGING_FS, PLATFORM, 3)).toEqual([])
+    // The lstat's own test refuses the second name: the file is never opened (Q3: the one checked open).
+    const named = recording()
+    expect(await readLastValidLines(file, named.fs, PLATFORM, 3)).toEqual([])
+    expect(named.opens).toEqual([])
+    const other = updatesFolder()
+    const swapped = join(other, LAST_RESULT_FILE)
+    writeFileSync(swapped, appendedBytes(['applied 1.0.0 111']))
+    const swap = (path: string): void => {
+      renameSync(path, join(other, 'old.txt'))
+      writeFileSync(path, appendedBytes(['applied 1.0.0 111']))
+    }
+    expect(await readLastValidLines(swapped, recording({ beforeOpen: (path, n) => n === 1 && swap(path) }).fs, PLATFORM, 3)).toEqual([])
+  })
+
+  it('both readers make the same calls in the same order: lstat, open, the descriptor\u{2019}s stat, the reads, close (Q3)', async () => {
+    const file = join(updatesFolder(), LAST_RESULT_FILE)
+    writeFileSync(file, appendedBytes(['applied 1.0.0 111']))
+    const calls: string[] = []
+    const fs: LastResultFileSystem = {
+      lstat: (path) => (calls.push('lstat'), NODE_STAGING_FS.lstat(path)),
+      async open(path, flags) {
+        calls.push(`open ${flags}`)
+        const handle = await NODE_STAGING_FS.open(path, flags)
+        return {
+          stat: () => (calls.push('stat'), handle.stat()),
+          read: (buffer, offset, length, position) => (calls.push('read'), handle.read(buffer, offset, length, position)),
+          write: (buffer, offset, length) => handle.write(buffer, offset, length),
+          sync: () => handle.sync(),
+          close: () => (calls.push('close'), handle.close())
+        }
+      }
+    }
+    await readLastValidLine(file, fs, PLATFORM)
+    const one = calls.splice(0)
+    await readLastValidLines(file, fs, PLATFORM, 3)
+    expect(calls).toEqual(one)
+    expect(one).toEqual(['lstat', `open ${constants.O_RDONLY | (PLATFORM === 'win32' ? 0 : constants.O_NOFOLLOW | constants.O_NONBLOCK)}`, 'stat', 'read', 'close'])
   })
 })
 

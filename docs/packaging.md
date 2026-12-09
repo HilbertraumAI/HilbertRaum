@@ -2604,14 +2604,14 @@ both. Delete them too before that final check, or do not browse `workspace/` and
    literal against the committed `keys.json` and the build date against the checkout's HEAD only;
    whether the build trusts exactly the owner's keys is the key proof's ([`app-updates.md`](app-updates.md)
    §2.8).
-17. **A signed update file imported into the real artifact (app-update W-23; possible from PR-6b
-   on, not built yet).** On each sold system, with the release's own artifact (for a Windows Kit the
+17. **A signed update file imported into the real artifact (app-update W-23; possible since
+   PR-6b).** On each sold system, with the release's own artifact (for a Windows Kit the
    signed `.exe`) on a scratch drive: import a real, signed update file through the app. Before
    release 1 is published that file is each key-proof file ("The signing keys" above), which must
    answer "same or older"; before a fix release is offered, the first real signed fix file is
    imported into the real release-1 artifact ([`app-updates.md`](app-updates.md) §2.8, §9.6). P6's
-   second half builds the import screen; until then the release tools' read-back is the only reader
-   of a signed file.
+   second half built the import screen (Settings → Updates); a build made before the key ceremony
+   answers "not available" before it reads a file.
 18. **A hard unplug during an apply (app-update W-21; possible once P7's second half hands off: the
    apply scripts are built, the hand-off that starts them is not yet).** On a
    **scratch** exFAT Kit, never the one that ships: start an update, and pull the drive while the

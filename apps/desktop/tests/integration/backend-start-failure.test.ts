@@ -73,8 +73,10 @@ import { workspaceStandIn } from '../helpers/workspace-stand-in'
 const handlers = ipcState.handlers as unknown as IpcHandlers
 
 const UPDATES_FIXTURES = join(DESKTOP_ROOT, 'tests', 'fixtures', 'updates')
-/** F-14's update channels: PR-6a's four, the golden list T6.0b wrote from the record (updates-ipc.test.ts's R1). */
-const F14_CHANNELS = (JSON.parse(readFileSync(join(UPDATES_FIXTURES, 'import', 'f14-locked-channels.json'), 'utf8')) as { pr6a: string[] }).pr6a
+/** F-14's update channels: PR-6a's four and PR-6b's one, the golden list T6.0b and T6.10a wrote from the record
+ *  (updates-ipc.test.ts's R1). */
+const F14 = JSON.parse(readFileSync(join(UPDATES_FIXTURES, 'import', 'f14-locked-channels.json'), 'utf8')) as { pr6a: string[]; pr6b: string[] }
+const F14_CHANNELS = [...F14.pr6a, ...F14.pr6b]
 /** The gate's state and the "Copy details for support" pair. */
 const GATE_CHANNELS = [IPC.getLogTail, IPC.getWorkspaceState, IPC.writeClipboard]
 
@@ -88,6 +90,7 @@ const STAND_IN_SERVICE: UpdateService = {
   status: async () => ({ runningVersion: '0.1.66', available: false, import: { state: 'idle' }, buildDate: null, drive: { kind: 'none' } }),
   cancel: async () => ({ kind: 'idle' }),
   discardStaged: async () => ({ kind: 'not-staged' }),
+  supportDetails: async () => ({ kind: 'details', text: 'HilbertRaum support details\n' }),
   setAuditHook: () => undefined
 }
 
@@ -279,7 +282,7 @@ describe('a back-end start that throws answers the gate with the failure state (
   })
 })
 
-// App-update W-82 (F-14, frozen; T6.3): the four update channels answer in the failure state too, on the process's one
+// App-update W-82 (F-14, frozen; T6.3): the five update channels answer in the failure state too, on the process's one
 // update service: the one `initBackend` built when the start threw after it (the channels the partial start registered
 // are removed with the rest, then registered again), or built there, start step included, when the throw came before
 // it (record §3.5 "The service and its start"). The update part is registered last, in a `try` of its own, so nothing
@@ -371,7 +374,7 @@ describe('a back-end start that throws still answers the update channels, on the
     expect([...handlers.keys()].sort()).toEqual(FAILURE_CHANNELS)
     expect(build).toHaveBeenCalledTimes(1)
     const lines = await copiedLines()
-    expect(lines.some((l) => l.endsWith('Backend start: removed the channels the partial start had registered {"released":4}'))).toBe(true)
+    expect(lines.some((l) => l.endsWith('Backend start: removed the channels the partial start had registered {"released":5}'))).toBe(true)
     // Electron's second-handler refusal never met: nothing failed to register.
     expect(lines.filter((l) => l.includes('could not be registered'))).toEqual([])
     expect((await invoke(handlers, IPC.updatesStatus)).result).toMatchObject({
@@ -379,6 +382,32 @@ describe('a back-end start that throws still answers the update channels, on the
       available: true,
       drive: { kind: 'prepared', staged: null, sweeping: false }
     })
+  })
+
+  // App-update CF-59 (T6.10b; rulings Q2): `initBackend` sets the service's audit sink as its last statement, so a start
+  // that throws after the service exists never set it (that placement is backend-start-wiring.test.ts's pin); this row
+  // holds the runner's half: the failure state answers with that one service, and nothing in the runner sets a hook on
+  // it (none, nor `null`), so an import from the failure card calls no recorder of a back end whose channels were
+  // released. A spy service: the row is about the hook, not the import.
+  it('a throw after the update service exists: the failure state answers with that service, and sets no audit hook on it (CF-59)', async () => {
+    const layout = resolvePaths({ envRoot: tempRoot('backend-start-updates-hook'), fallbackRoot: tempRoot('backend-start-updates-hook-fallback') })
+    const answered = { runningVersion: '0.1.66-cf59', available: false, import: { state: 'idle' }, buildDate: null, drive: { kind: 'none' } } as const
+    const setAuditHook = vi.fn<UpdateService['setAuditHook']>()
+    const service: UpdateService = { ...STAND_IN_SERVICE, status: async () => answered, setAuditHook }
+    const build = vi.fn((_layout: ResolvedPaths | null) => service)
+    const updates = oneUpdateService(build)
+    const start = (): void => {
+      // initBackend's order: the service and its channels right after the Update keys line; a later step throws.
+      registerUpdatesIpc({ trustedSenders: ANY_SENDER, paths: layout, isDev: false, appVersion: '0.1.66' }, updates(layout))
+      throw new TypeError('a fault after the update service')
+    }
+    expect(runBackendStart(start, { ...deps, paths: () => layout, updates })).toEqual({ cause: 'other', code: null })
+    expect(build).toHaveBeenCalledTimes(1)
+    // The start's registration, then the failure state's, on the same service.
+    expect(registerUpdatesSpy).toHaveBeenCalledTimes(2)
+    expect(registerUpdatesSpy.mock.calls[1]![1]).toBe(service)
+    expect((await invoke(handlers, IPC.updatesStatus)).result).toEqual(answered)
+    expect(setAuditHook).not.toHaveBeenCalled()
   })
 
   it('an update service that cannot be built: the card keeps its state and Copy details, no update channel, one fixed line', async () => {

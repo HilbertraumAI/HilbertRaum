@@ -24,6 +24,7 @@ import type {
   RuntimeInstallInfo,
   RuntimeStatus
 } from '@shared/types'
+import type { UpdatesStatus } from '@shared/updates/import-types'
 
 // "Diagnostics (advanced)" tab of the Settings screen. The home of every technical
 // detail: the Activity panel, the log tail, the Acceleration line + "Try GPU again",
@@ -95,7 +96,9 @@ const AUDIT_TYPE_LABELS: Record<AuditEventType, MessageKey> = {
   evidence_pack_exported: 'diag.audit.evidence_pack_exported',
   knowledge_pack_added: 'diag.audit.knowledge_pack_added',
   knowledge_pack_removed: 'diag.audit.knowledge_pack_removed',
-  knowledge_pack_article_saved: 'diag.audit.knowledge_pack_article_saved'
+  knowledge_pack_article_saved: 'diag.audit.knowledge_pack_article_saved',
+  // App update (W-18; T6.10b): an import that prepared an update while the workspace was unlocked.
+  update_staged: 'diag.audit.update_staged'
 }
 
 function auditLabel(type: AuditEventType, t: I18n['t']): string {
@@ -169,6 +172,31 @@ function driveVersionLine(drive: DriveStatus | null, { t }: LanguageBinding): st
   return drive.driveAppVersion ?? t('diag.app.driveVersionNone')
 }
 
+/** W-16 (app-update T6.10b; docs/app-updates.md §8.3): the update prepared on the drive, from `updates:status`, shared
+ *  by the card row and the copy report as `driveVersionLine` is. The staged version as written (a technical value, never
+ *  translated) when the status names one; "unknown" while the drive check still runs and names none yet (`staged` is
+ *  null until its reads have ended, record §3.5: the drive may hold one the check has not read), and when the update
+ *  status could not be read, which says no fact; "none" when the status names no prepared update otherwise (the root is
+ *  no prepared drive, or its `staged` is null). §3.5's `staged` is null in a few more states in which the drive may still
+ *  hold one (a sweep that threw, a commit that ended refused, `updates/applying/` present): this row says "none" there,
+ *  while "Copy update details for support" says `Staged update: not checked` (a limit; PR-6b exit review L-1). */
+function stagedUpdateLine(updates: UpdatesStatus | null, { t }: LanguageBinding): string {
+  if (!updates) return t('diag.app.unknown')
+  const drive = updates.drive
+  if (drive.kind !== 'prepared') return t('diag.app.stagedUpdateNone')
+  if (drive.staged) return drive.staged.version
+  return drive.sweeping ? t('diag.app.unknown') : t('diag.app.stagedUpdateNone')
+}
+
+/** CF-11, CF-29 (record §8.3; the copy deck's code 33): the "policy file unreadable" line under the "Prepared update"
+ *  row, shared by the card and the copy report: code 33's text alone, only when `updates:status` says the prepared
+ *  drive's policy file does not read (`drive.policy.file`, never `PolicyStatus.policyFilePresent`); null otherwise, a
+ *  failed read included. */
+function policyUnreadableLine(updates: UpdatesStatus | null, { t }: LanguageBinding): string | null {
+  const drive = updates?.drive
+  return drive?.kind === 'prepared' && drive.policy.file === 'unreadable' ? t('updates.policy.unreadable.text') : null
+}
+
 /** The one-line local-API status, shared by the card row and the copy report. Counts
  *  only — the endpoint records nothing about who called or what was asked (D1). */
 function localApiStatusLine(api: LocalApiStatus | null | undefined, { t }: LanguageBinding): string {
@@ -232,6 +260,7 @@ function engineProblemLabel(problem: EngineProblem, { t }: LanguageBinding): str
 function buildAppRuntimeReport(
   app: AppStatus | null,
   drive: DriveStatus | null,
+  updates: UpdatesStatus | null,
   runtime: RuntimeStatus | null,
   currentGpu: PerformanceSnapshot['currentGpu'],
   install: RuntimeInstallInfo | null,
@@ -240,10 +269,13 @@ function buildAppRuntimeReport(
 ): string {
   const { t } = tr
   const versionLines = engineVersionLines(versions, tr)
+  const policyLine = policyUnreadableLine(updates, tr)
   return [
     t('diag.app.title'),
     `${t('diag.app.version')}: ${app ? `${app.appName} ${app.appVersion}` : t('diag.app.unknown')}`,
     `${t('diag.app.driveVersion')}: ${driveVersionLine(drive, tr)}`,
+    `${t('diag.app.stagedUpdate')}: ${stagedUpdateLine(updates, tr)}`,
+    ...(policyLine !== null ? [policyLine] : []),
     `${t('diag.app.selectedModel')}: ${app?.activeModelId ?? t('diag.app.noneSelected')}`,
     `${t('diag.app.profile')}: ${app?.hardwareProfile ?? t('diag.app.unknown')}`,
     `${t('diag.app.runtime')}: ${runtimeStatusLine(runtime, tr)}`,
@@ -351,6 +383,9 @@ export function DiagnosticsTab(): JSX.Element {
   const i18n = useT()
   const { t, tCount, lang } = i18n
   const [drive, setDrive] = useState<DriveStatus | null>(null)
+  // App-update T6.10b (W-16, CF-11; rulings Q3): the update status, for the "Prepared update" row and the policy line.
+  const [updates, setUpdates] = useState<UpdatesStatus | null>(null)
+  const policyLine = policyUnreadableLine(updates, i18n)
   const [bench, setBench] = useState<BenchmarkResult | null>(null)
   const [app, setApp] = useState<AppStatus | null>(null)
   const [runtime, setRuntime] = useState<RuntimeStatus | null>(null)
@@ -497,6 +532,8 @@ export function DiagnosticsTab(): JSX.Element {
   useEffect(() => {
     // Late IPC replies are dropped after unmount via the shared mountedRef (audit FE-4).
     window.api?.getDriveStatus().then((d) => mountedRef.current && setDrive(d)).catch(() => mountedRef.current && setDrive(null))
+    // T6.10b: a read that fails leaves the row on "unknown" and no policy line; its message is never shown.
+    window.api?.updatesStatus().then((u) => mountedRef.current && setUpdates(u)).catch(() => mountedRef.current && setUpdates(null))
     window.api?.getRuntimeInstall().then((i) => mountedRef.current && setInstall(i)).catch(() => mountedRef.current && setInstall(null))
     Promise.resolve(window.api?.getEngineStatus?.())
       .then((e) => mountedRef.current && setEngineVersions(e?.engineVersions))
@@ -547,6 +584,11 @@ export function DiagnosticsTab(): JSX.Element {
           <dd>{app ? `${app.appName} ${app.appVersion}` : t('diag.app.unknown')}</dd>
           <dt>{t('diag.app.driveVersion')}</dt>
           <dd>{driveVersionLine(drive, i18n)}</dd>
+          <dt>{t('diag.app.stagedUpdate')}</dt>
+          <dd>{stagedUpdateLine(updates, i18n)}</dd>
+          {/* Code 33's line under that row, in the value column whatever the grid's column count (the narrow layout
+              has one). */}
+          {policyLine !== null && <dd style={{ gridColumn: '-2 / -1' }}>{policyLine}</dd>}
           <dt>{t('diag.app.selectedModel')}</dt>
           <dd>{app?.activeModelId ?? t('diag.app.noneSelected')}</dd>
           <dt>{t('diag.app.profile')}</dt>
@@ -606,7 +648,9 @@ export function DiagnosticsTab(): JSX.Element {
             title={t('diag.copyTitle')}
             onClick={() =>
               copyReport(
-                withEnglishCopy(i18n, (tr) => buildAppRuntimeReport(app, drive, runtime, currentGpu, install, tr, engineVersions))
+                withEnglishCopy(i18n, (tr) =>
+                  buildAppRuntimeReport(app, drive, updates, runtime, currentGpu, install, tr, engineVersions)
+                )
               )
             }
           >

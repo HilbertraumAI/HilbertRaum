@@ -1507,6 +1507,7 @@ export const pl: UiCatalog<'pl'> = {
   'settings.tab.privacy': 'Prywatność i dane',
   'settings.tab.skills': 'Umiejętności',
   'settings.tab.diagnostics': 'Diagnostyka (zaawansowane)',
+  'settings.tab.updates': 'Aktualizacje',
   'settings.loading': 'Wczytywanie ustawień…',
   'settings.saved': 'Zapisano',
   'settings.saveFailed': 'Nie udało się zapisać tego ustawienia. Spróbuj ponownie.',
@@ -2089,6 +2090,7 @@ export const pl: UiCatalog<'pl'> = {
   'diag.audit.knowledge_pack_added': 'Dodano pakiet wiedzy',
   'diag.audit.knowledge_pack_removed': 'Usunięto pakiet wiedzy',
   'diag.audit.knowledge_pack_article_saved': 'Zapisano artykuł z pakietu wiedzy jako dokument',
+  'diag.audit.update_staged': 'Przygotowano aktualizację',
   'diag.accel.gpuFallbackName': 'Karta graficzna',
   'diag.accel.gpu': '{name} (GPU)',
   'diag.accel.mock': 'Wbudowany tryb demo',
@@ -2108,6 +2110,8 @@ export const pl: UiCatalog<'pl'> = {
   'diag.app.version': 'Wersja aplikacji',
   'diag.app.driveVersion': 'Wersja zapisana na dysku',
   'diag.app.driveVersionNone': 'nie zapisano',
+  'diag.app.stagedUpdate': 'Przygotowana aktualizacja',
+  'diag.app.stagedUpdateNone': 'brak',
   'diag.app.unknown': 'brak danych',
   'diag.app.selectedModel': 'Wybrany model',
   'diag.app.noneSelected': 'nie wybrano',
@@ -2569,6 +2573,339 @@ export const pl: UiCatalog<'pl'> = {
     'Jeśli problem się powtarza, zajrzyj do instrukcji rozwiązywania problemów w folderze docs na dysku.',
   'gate.startFailed.code': 'Kod błędu: {code}',
   'gate.startFailed.copyDetails': 'Kopiuj szczegóły dla pomocy technicznej',
+  'gate.updates.link': 'Aktualizacje i pomoc…',
+  'gate.updates.title': 'Aktualizacje i pomoc',
+  'gate.updates.intro': 'Tutaj możesz zainstalować aktualizację bez odblokowywania obszaru roboczego.',
+  'updates.version.title': 'Ta wersja',
+  'updates.version.number': 'Wersja',
+  'updates.version.date': 'Data tej wersji',
+  'updates.version.supportUntil':
+    'Aktualizacje zabezpieczeń co najmniej do końca miesiąca {supportEnd}.',
+  'updates.install.title': 'Instalacja aktualizacji',
+  'updates.install.hint': 'Ta wersja nie szuka aktualizacji w internecie. Instalujesz je z pliku.',
+  'updates.import.button': 'Zainstaluj aktualizację z pliku…',
+  'updates.run.checking': 'Sprawdzanie, czy można tu zainstalować aktualizację…',
+  'updates.run.choosing': 'Wybierz plik aktualizacji w oknie, które się otworzyło.',
+  'updates.run.copying': 'Kopiowanie aktualizacji na ten dysk i sprawdzanie… {pct}%',
+  'updates.run.keepWorking': 'Możesz w tym czasie dalej pracować.',
+  'updates.run.stopping': 'Zatrzymywanie…',
+  'updates.run.committing': 'Kończenie…',
+  'updates.run.cancelled': 'Anulowano. Niczego nie zainstalowano.',
+  'updates.run.busy':
+    'Aplikacja HilbertRaum jest jeszcze zajęta plikami aktualizacji na tym dysku. Spróbuj ponownie ' +
+    'za chwilę.',
+  'updates.run.expired':
+    'To potwierdzenie nie jest już ważne, więc niczego nie zainstalowano. Aby zacząć od nowa, ' +
+    'wybierz „Zainstaluj aktualizację z pliku…”.',
+  'updates.run.failed':
+    'Zainstalowanie aktualizacji z pliku nie jest teraz możliwe. Uruchom HilbertRaum ponownie, a ' +
+    'potem spróbuj jeszcze raz.',
+  'updates.drive.sweeping':
+    'HilbertRaum sprawdza pliki aktualizacji na tym dysku. Dopóki to się nie zakończy, nie można ' +
+    'zainstalować ani usunąć aktualizacji.',
+  'updates.drive.folderNotReal':
+    'Folder „updates” na tym dysku nie jest zwykłym folderem (jest to skrót lub plik), więc nie ' +
+    'można tu instalować aktualizacji. Aby to zmienić, nadaj mu inną nazwę w menedżerze plików.',
+  'updates.policy.maxVersion':
+    'Twoja organizacja zezwala na tym dysku na aktualizacje do wersji {maxVersion} włącznie.',
+  'updates.staged.title': 'Przygotowana aktualizacja',
+  'updates.staged.version': 'HilbertRaum w wersji {version}',
+  'updates.staged.issued': 'Data tej aktualizacji: {date}',
+  'updates.staged.summaryTitle': 'O tej aktualizacji',
+  'updates.staged.discard': 'Nie instaluj tej aktualizacji',
+  'updates.staged.discardHint':
+    'Spowoduje to usunięcie przygotowanej aktualizacji z tego dysku. Twój plik aktualizacji ' +
+    'pozostaje bez zmian.',
+  'updates.staged.discarded': 'Przygotowaną aktualizację usunięto z tego dysku.',
+  'updates.arrive.title': 'Jak otrzymywać aktualizacje',
+  'updates.arrive.listed':
+    'Nowe wersje są wymienione na stronie {address}. Jeśli ta strona jest niedostępna, użyj strony ' +
+    '{releasesAddress}.',
+  'updates.arrive.announce':
+    'Ważne aktualizacje ogłaszamy pocztą e-mail. Jeśli ten dysk nie został kupiony bezpośrednio u ' +
+    'nas, zarejestruj się na stronie {registration}, aby otrzymywać informacje o aktualizacjach ' +
+    'zabezpieczeń. Potrzebny jest tylko adres e-mail.',
+  'updates.notice.help': 'Co możesz zrobić',
+  'updates.notice.details': 'Szczegóły dla pomocy technicznej',
+  'updates.reminder.dismiss': 'Ukryj na 6 miesięcy',
+  'updates.import.notAvailable.text': 'Ta kopia HilbertRaum nie może instalować plików aktualizacji.',
+  'updates.import.notAvailable.help':
+    'Aby uzyskać nowszą wersję, pobierz ją tam, skąd masz tę kopię, i używaj nowo pobranej wersji ' +
+    'zamiast tej kopii.',
+  'updates.import.tooNew.text':
+    'Ten plik aktualizacji jest zbyt nowy dla aplikacji HilbertRaum w wersji {runningVersion}, więc ' +
+    'nie można go zainstalować bezpośrednio.',
+  'updates.import.tooNew.help':
+    'Najpierw zainstaluj aktualizację pośrednią. Właściwy plik aktualizacji dla twojej wersji ' +
+    'znajdziesz na stronie {address}/from/{runningVersion}.',
+  'updates.import.damaged.text':
+    'Ten plik aktualizacji jest uszkodzony albo nie został pobrany w całości, więc niczego nie ' +
+    'zainstalowano. Obszar roboczy pozostał bez zmian.',
+  'updates.import.damaged.help':
+    'Pobierz plik aktualizacji ponownie. Jeśli plik skopiowano z pamięci USB lub z folderu ' +
+    'sieciowego, skopiuj go ponownie. Następnie wybierz „Zainstaluj aktualizację z pliku…”.',
+  'updates.import.notGenuine.text':
+    'Podpis tego pliku nie jest prawidłowy, więc HilbertRaum nie może potwierdzić, że jest to ' +
+    'oryginalna aktualizacja HilbertRaum. Niczego nie zainstalowano. Obszar roboczy pozostał bez ' +
+    'zmian.',
+  'updates.import.notGenuine.help': 'Usuń ten plik i pobierz plik aktualizacji ze strony {address}.',
+  'updates.import.unknownSigner.text':
+    'HilbertRaum w wersji {runningVersion} nie rozpoznaje podpisu tego pliku aktualizacji, więc tego ' +
+    'pliku nie można zainstalować bezpośrednio. Możliwe, że plik został utworzony dla nowszej wersji ' +
+    'HilbertRaum.',
+  'updates.import.unknownSigner.help':
+    'Najpierw zainstaluj aktualizację pośrednią: pobierz właściwy plik aktualizacji dla twojej ' +
+    'wersji ze strony {address}/from/{runningVersion}. Jeśli nie wiesz na pewno, skąd pochodzi ten ' +
+    'plik, nie używaj go.',
+  'updates.import.forNewerHilbertRaum.text':
+    'To jest plik HilbertRaum, ale HilbertRaum w wersji {runningVersion} nie może go użyć. Być może ' +
+    'nowsza wersja będzie mogła go użyć.',
+  'updates.import.forNewerHilbertRaum.help':
+    'Aby uzyskać nowszą wersję, poszukaj właściwego pliku aktualizacji dla twojej wersji na stronie ' +
+    '{address}/from/{runningVersion}.',
+  'updates.import.notAnUpdate.text':
+    'Ten plik nie jest plikiem aktualizacji HilbertRaum, więc niczego nie zainstalowano.',
+  'updates.import.notAnUpdate.help':
+    'Wybierz plik aktualizacji HilbertRaum: jego nazwa zwykle zaczyna się od HilbertRaum_Update. Aby ' +
+    'spróbować ponownie, wybierz „Zainstaluj aktualizację z pliku…”.',
+  'updates.import.wrongChannel.text':
+    'Ten plik aktualizacji nie należy do zwykłych aktualizacji HilbertRaum (może to być wersja ' +
+    'testowa), więc nie można go tu zainstalować.',
+  'updates.import.wrongChannel.help':
+    'Pobierz zwykły plik aktualizacji ze strony {address} i zainstaluj pobrany plik.',
+  'updates.import.needsInBetween.text':
+    'Tej aktualizacji nie można zainstalować bezpośrednio w aplikacji HilbertRaum w wersji ' +
+    '{runningVersion}. Wymaga ona wersji {minUpgradeFrom} lub nowszej.',
+  'updates.import.needsInBetween.help':
+    'Najpierw zainstaluj aktualizację pośrednią, a potem tę. Właściwy plik aktualizacji dla twojej ' +
+    'wersji znajdziesz na stronie {address}/from/{runningVersion}.',
+  'updates.import.sameOrOlder.text':
+    'Ten plik aktualizacji zawiera HilbertRaum w wersji {version}. Nie jest ona nowsza niż to, co ' +
+    'już jest na tym dysku, więc nie ma czego instalować. Używasz wersji {runningVersion}.',
+  'updates.import.sameOrOlder.help':
+    'Jeśli szukasz wersji nowszej niż {runningVersion}, zajrzyj na stronę {address}.',
+  'updates.import.aboveMaxVersion.text':
+    'Twoja organizacja zezwala na tym dysku na aktualizacje tylko do wersji {maxVersion} włącznie. ' +
+    'Ten plik aktualizacji zawiera wersję {version}, więc nie można go zainstalować.',
+  'updates.import.aboveMaxVersion.help':
+    'Jeśli potrzebujesz wersji {version}, zwróć się do działu IT. W przeciwnym razie zainstaluj ' +
+    'aktualizację do wersji {maxVersion} włącznie.',
+  'updates.import.cantCheckLinuxFloor.text':
+    'Aplikacji HilbertRaum nie udało się sprawdzić, czego ta aktualizacja wymaga w systemie Linux, ' +
+    'więc niczego nie zainstalowano.',
+  'updates.import.cantCheckLinuxFloor.help':
+    'Uruchom HilbertRaum ponownie i spróbuj jeszcze raz. Jeśli to nie pomoże, poszukaj właściwego ' +
+    'pliku aktualizacji dla twojej wersji na stronie {address}/from/{runningVersion}.',
+  'updates.import.osTooOld.text':
+    'Ta aktualizacja wymaga systemu {required} lub nowszego. Na tym komputerze jest system ' +
+    '{installed}, więc nie można zainstalować aktualizacji na tym komputerze.',
+  'updates.import.osTooOld.help':
+    'Na tym komputerze możesz nadal używać HilbertRaum w wersji {runningVersion}. Aby zainstalować ' +
+    'aktualizację, trzeba najpierw zaktualizować system tego komputera. Więcej informacji na stronie ' +
+    '{address}/from/{runningVersion}.',
+  'updates.import.otherSystemFloor.text':
+    'Po tej aktualizacji HilbertRaum na tym dysku wymaga co najmniej: {systems}. Komputer ze ' +
+    'starszym systemem nie może uruchomić nowej wersji z tego dysku.',
+  'updates.import.otherSystemFloor.help':
+    'Jeśli używasz tego dysku także na komputerze ze starszym systemem, najpierw zaktualizuj system ' +
+    'tamtego komputera. Jeśli to niemożliwe, lepiej nie instalować tej aktualizacji.',
+  'updates.system.win32': 'Windows w wersji {version}',
+  'updates.system.darwin': 'macOS {version}',
+  'updates.system.linux': 'Linux z biblioteką glibc {version}',
+  'updates.import.issuedInFuture.text':
+    'Ten plik aktualizacji ma datę {date}. Według daty tego komputera jest to data z przyszłości.',
+  'updates.import.issuedInFuture.help':
+    'Sprawdź datę i godzinę na tym komputerze i popraw je w ustawieniach tego komputera, jeśli są ' +
+    'nieprawidłowe. Aktualizacja nie jest z tego powodu odrzucana.',
+  'updates.import.oldFile.text':
+    'Ten plik aktualizacji pochodzi z dnia {date}. Według daty tego komputera było to ponad rok ' +
+    'temu, więc może istnieć nowsza aktualizacja.',
+  'updates.import.oldFile.help':
+    'Najpierw poszukaj nowszego pliku aktualizacji na stronie {address}. Jeśli chcesz użyć właśnie ' +
+    'tego pliku, wybierz „Użyj tego pliku mimo to”. Jeśli data tego komputera jest nieprawidłowa, ' +
+    'popraw ją w ustawieniach tego komputera.',
+  'updates.import.oldFile.confirm': 'Użyj tego pliku mimo to',
+  'updates.import.downloadIncomplete.text':
+    'Ten plik aktualizacji jest niekompletny: pobieranie lub kopiowanie zostało przerwane przed ' +
+    'końcem. Niczego nie zainstalowano. Obszar roboczy pozostał bez zmian.',
+  'updates.import.downloadIncomplete.help':
+    'Pobierz plik aktualizacji ponownie i zaczekaj, aż pobieranie się zakończy. Jeśli plik ' +
+    'skopiowano z pamięci USB lub z folderu sieciowego, skopiuj go ponownie. Następnie wybierz ' +
+    '„Zainstaluj aktualizację z pliku…”.',
+  'updates.import.noHelper.text':
+    'Ten plik aktualizacji nie zawiera tego, co jest potrzebne do zainstalowania go w systemie tego ' +
+    'komputera, więc niczego nie zainstalowano. Możliwe, że jest to plik dla innego systemu.',
+  'updates.import.noHelper.help':
+    'Pobierz plik aktualizacji dla wszystkich systemów ze strony {address} i wybierz pobrany plik.',
+  'updates.import.pathTooLong.text':
+    'Folder HilbertRaum znajduje się na tym dysku zbyt głęboko w innych folderach, więc system ' +
+    'Windows nie może zainstalować tej aktualizacji. Niczego nie zainstalowano. Obszar roboczy ' +
+    'pozostał bez zmian.',
+  'updates.import.pathTooLong.help':
+    'Zamknij aplikację HilbertRaum. Przenieś cały folder HilbertRaum razem z całą zawartością bliżej ' +
+    'głównego folderu dysku (najlepiej bezpośrednio na dysk). Następnie uruchom HilbertRaum stamtąd ' +
+    'i spróbuj ponownie.',
+  'updates.drive.readOnly.text':
+    'HilbertRaum nie może zapisywać na tym dysku, więc nie można zainstalować aktualizacji. Obszar ' +
+    'roboczy pozostał bez zmian.',
+  'updates.drive.readOnly.help':
+    'Sprawdź, czy dysk nie jest zabezpieczony przed zapisem (niektóre pamięci USB i karty SD mają ' +
+    'mały przełącznik blokady) i czy możesz tworzyć na nim foldery, a potem spróbuj ponownie. Jeśli ' +
+    'ten komputer nie zezwala na zapis na dyskach USB, użyj innego komputera lub zwróć się do działu ' +
+    'IT.',
+  'updates.import.fileTooBigForDrive.text':
+    'Ten dysk nie może przechowywać tak dużego pliku, jaki zawiera ta aktualizacja, więc nie można ' +
+    'jej na nim zainstalować. Niczego nie zainstalowano. Obszar roboczy pozostał bez zmian.',
+  'updates.import.fileTooBigForDrive.help':
+    'Dzieje się tak na dyskach sformatowanych w systemie plików FAT32, który nie może przechowywać ' +
+    'pojedynczego pliku o rozmiarze 4\u00A0GB lub większym. HilbertRaum trzeba by skonfigurować na ' +
+    'dysku sformatowanym w systemie exFAT. Nie formatuj ponownie tego dysku bez kopii wszystkiego, ' +
+    'co się na nim znajduje: formatowanie wymazuje cały dysk.',
+  'updates.import.cantReadFile.text':
+    'Nie udało się odczytać pliku aktualizacji, więc niczego nie zainstalowano. Obszar roboczy ' +
+    'pozostał bez zmian.',
+  'updates.import.cantReadFile.help':
+    'Jeśli plik znajduje się w pamięci USB lub w folderze sieciowym, sprawdź, czy pamięć USB lub ' +
+    'folder sieciowy są nadal podłączone. Jeśli plik może być używany przez inny program, zamknij ' +
+    'ten program. Może pomóc skopiowanie najpierw pliku aktualizacji do folderu na tym komputerze. ' +
+    'Następnie wybierz „Zainstaluj aktualizację z pliku…”.',
+  'updates.import.cantWriteDrive.text':
+    'Aplikacji HilbertRaum nie udało się wprowadzić zmian w folderze „updates” na tym dysku. Obszar ' +
+    'roboczy pozostał bez zmian.',
+  'updates.import.cantWriteDrive.help':
+    'Sprawdź, czy dysk jest nadal podłączony i czy nie jest zabezpieczony przed zapisem, a potem ' +
+    'spróbuj ponownie. Jeśli problem się powtarza, być może program zabezpieczający na tym ' +
+    'komputerze (na przykład program antywirusowy) blokuje zmiany na dysku: spróbuj na innym ' +
+    'komputerze lub zwróć się do działu IT.',
+  'updates.import.inProgress.text':
+    'Aktualizacja tego dysku została rozpoczęta i nie jest jeszcze zakończona. Najpierw trzeba ją ' +
+    'zakończyć.',
+  'updates.import.inProgress.help':
+    'Wybierz „Kontynuuj aktualizację”. Możesz też zamknąć aplikację HilbertRaum i kliknąć dwukrotnie ' +
+    'plik „Start HilbertRaum” na dysku: to również kontynuuje aktualizację.',
+  'updates.policy.managed.text': 'Aktualizacjami tego dysku zarządza twoja organizacja.',
+  'updates.policy.managed.help': 'W sprawie aktualizacji na tym dysku zwróć się do działu IT.',
+  'updates.policy.invalid.text':
+    'Zasady tego dysku zawierają nieprawidłową wartość dla aktualizacji, więc nie można tu ' +
+    'instalować aktualizacji.',
+  'updates.policy.invalid.help':
+    'Poproś dział IT o poprawienie zasad. Jeśli to ty zarządzasz tym dyskiem, popraw wpis „updates” ' +
+    'w pliku config/policy.json na dysku.',
+  'updates.drive.full.text':
+    'Na tym dysku nie ma wystarczająco dużo wolnego miejsca na aktualizację. Obszar roboczy pozostał ' +
+    'bez zmian.',
+  'updates.drive.full.sizes':
+    'Aktualizacja wymaga co najmniej {required} wolnego miejsca. Na tym dysku jest {free} wolnego ' +
+    'miejsca.',
+  'updates.drive.full.help':
+    'Zwolnij trochę miejsca na tym dysku, a potem spróbuj ponownie. Nie usuwaj folderu „workspace”: ' +
+    'zawiera on twoje dokumenty i czaty.',
+  'updates.import.notADrive.text':
+    'Ta kopia HilbertRaum nie działa z dysku skonfigurowanego dla aplikacji HilbertRaum, więc nie ' +
+    'może instalować plików aktualizacji.',
+  'updates.import.notADrive.help':
+    'Jeśli masz taki dysk, zamknij tę kopię i kliknij dwukrotnie plik „Start HilbertRaum” na dysku, ' +
+    'a potem zainstaluj aktualizację tam. W przeciwnym razie pobierz nową wersję ze strony ' +
+    '{address}/from/{runningVersion} i używaj jej zamiast tej kopii.',
+  'updates.import.macCacheCopy.title': 'Uruchom HilbertRaum z dysku',
+  'updates.import.macCacheCopy.text':
+    'Tę kopię HilbertRaum uruchomiono z tego komputera, a nie z twojego dysku, więc nie może ona ' +
+    'otworzyć obszaru roboczego na twoim dysku. Dzieje się tak na przykład wtedy, gdy aplikację ' +
+    'HilbertRaum otwiera się z paska Dock zamiast z dysku.',
+  'updates.import.macCacheCopy.help':
+    'Zamknij aplikację HilbertRaum, a potem kliknij dwukrotnie plik „Start HilbertRaum” na dysku. ' +
+    'Jeśli zamiast tego wybierzesz obszar roboczy na tym komputerze, jest on oddzielny od obszaru ' +
+    'roboczego na twoim dysku, a na dysku nic nie zostanie zmienione.',
+  'updates.import.macCacheCopy.quit': 'Zamknij aplikację HilbertRaum',
+  'updates.import.macCacheCopy.useComputer': 'Zamiast tego użyj obszaru roboczego na tym komputerze',
+  'updates.restart.damagedOnDrive.text':
+    'Aktualizacja przygotowana na tym dysku jest uszkodzona lub niekompletna, więc nie można jej ' +
+    'zainstalować. Obszar roboczy pozostał bez zmian.',
+  'updates.restart.damagedOnDrive.help':
+    'Jeśli nie masz już pliku aktualizacji, możesz go pobrać ze strony {address}. Jeśli problem się ' +
+    'powtarza, być może program zabezpieczający na tym komputerze (na przykład program antywirusowy) ' +
+    'zmienia pliki na dysku: spróbuj na innym komputerze lub zwróć się do działu IT. Aby ' +
+    'zainstalować aktualizację, użyj pliku aktualizacji jeszcze raz: na karcie Ustawienia → ' +
+    'Aktualizacje wybierz „Zainstaluj aktualizację z pliku…”.',
+  'updates.reminder.age.text.one':
+    'Według daty tego komputera ta wersja HilbertRaum ma {count} miesiąc. Nowsze wersje, jeśli ' +
+    'istnieją, są wymienione na stronie {address}/from/{runningVersion}.',
+  'updates.reminder.age.text.few':
+    'Według daty tego komputera ta wersja HilbertRaum ma {count} miesiące. Nowsze wersje, jeśli ' +
+    'istnieją, są wymienione na stronie {address}/from/{runningVersion}.',
+  'updates.reminder.age.text.many':
+    'Według daty tego komputera ta wersja HilbertRaum ma {count} miesięcy. Nowsze wersje, jeśli ' +
+    'istnieją, są wymienione na stronie {address}/from/{runningVersion}.',
+  'updates.reminder.age.text.other':
+    'Według daty tego komputera ta wersja HilbertRaum ma {count} miesiąca. Nowsze wersje, jeśli ' +
+    'istnieją, są wymienione na stronie {address}/from/{runningVersion}.',
+  'updates.reminder.age.help':
+    'Otwórz ten adres w przeglądarce na dowolnym urządzeniu i poszukaj wersji nowszej niż twoja ' +
+    '({runningVersion}). Jeśli taka istnieje, wykonaj kroki opisane na tej stronie. Jeśli data tego ' +
+    'komputera jest nieprawidłowa, popraw ją w ustawieniach tego komputera.',
+  'updates.reminder.supportEnded.text':
+    'Według daty tego komputera okres pomocy technicznej podany przy zakupie już się zakończył: ' +
+    'trwał do końca miesiąca {supportEnd}. HilbertRaum nadal działa tak jak dotąd. Nowsze wersje, ' +
+    'jeśli istnieją, są wymienione na stronie {address}/from/{runningVersion}.',
+  'updates.reminder.supportEnded.help':
+    'Otwórz ten adres w przeglądarce na dowolnym urządzeniu i poszukaj wersji nowszej niż twoja ' +
+    '({runningVersion}). Jeśli data tego komputera jest nieprawidłowa, popraw ją w ustawieniach tego ' +
+    'komputera. Jeśli jest nowsza wersja, pobierz jej plik aktualizacji, a potem na karcie ' +
+    'Ustawienia → Aktualizacje wybierz „Zainstaluj aktualizację z pliku…”.',
+  'updates.reminder.supportEndedLongAgo.text.one':
+    'Według daty tego komputera ({today}) ta wersja HilbertRaum ma {count} rok, a okres pomocy ' +
+    'technicznej podany przy zakupie już się zakończył: trwał do końca miesiąca {supportEnd}. Jeśli ' +
+    'ta data jest nieprawidłowa, popraw ją w ustawieniach tego komputera. HilbertRaum nadal działa ' +
+    'tak jak dotąd. Nowsze wersje, jeśli istnieją, są wymienione na stronie ' +
+    '{address}/from/{runningVersion}.',
+  'updates.reminder.supportEndedLongAgo.text.few':
+    'Według daty tego komputera ({today}) ta wersja HilbertRaum ma {count} lata, a okres pomocy ' +
+    'technicznej podany przy zakupie już się zakończył: trwał do końca miesiąca {supportEnd}. Jeśli ' +
+    'ta data jest nieprawidłowa, popraw ją w ustawieniach tego komputera. HilbertRaum nadal działa ' +
+    'tak jak dotąd. Nowsze wersje, jeśli istnieją, są wymienione na stronie ' +
+    '{address}/from/{runningVersion}.',
+  'updates.reminder.supportEndedLongAgo.text.many':
+    'Według daty tego komputera ({today}) ta wersja HilbertRaum ma {count} lat, a okres pomocy ' +
+    'technicznej podany przy zakupie już się zakończył: trwał do końca miesiąca {supportEnd}. Jeśli ' +
+    'ta data jest nieprawidłowa, popraw ją w ustawieniach tego komputera. HilbertRaum nadal działa ' +
+    'tak jak dotąd. Nowsze wersje, jeśli istnieją, są wymienione na stronie ' +
+    '{address}/from/{runningVersion}.',
+  'updates.reminder.supportEndedLongAgo.text.other':
+    'Według daty tego komputera ({today}) ta wersja HilbertRaum ma {count} roku, a okres pomocy ' +
+    'technicznej podany przy zakupie już się zakończył: trwał do końca miesiąca {supportEnd}. Jeśli ' +
+    'ta data jest nieprawidłowa, popraw ją w ustawieniach tego komputera. HilbertRaum nadal działa ' +
+    'tak jak dotąd. Nowsze wersje, jeśli istnieją, są wymienione na stronie ' +
+    '{address}/from/{runningVersion}.',
+  'updates.reminder.supportEndedLongAgo.help':
+    'Otwórz ten adres w przeglądarce na dowolnym urządzeniu i poszukaj wersji nowszej niż twoja ' +
+    '({runningVersion}). Jeśli taka istnieje, pobierz jej plik aktualizacji. Następnie na karcie ' +
+    'Ustawienia → Aktualizacje wybierz „Zainstaluj aktualizację z pliku…”.',
+  'updates.policy.unreadable.text':
+    'Brakuje pliku zasad tego dysku (config/policy.json) albo nie da się go odczytać. Aktualizacje ' +
+    'nadal można instalować.',
+  'updates.policy.unreadable.help':
+    'Jeśli tym dyskiem zarządza twoja organizacja, powiadom dział IT: reguła ograniczająca ' +
+    'aktualizacje może już nie obowiązywać. Jeśli nikt nie zarządza tym dyskiem za ciebie, możesz ' +
+    'nadal używać go bez zmian.',
+  'updates.notice.reference': 'Kod referencyjny: {code}',
+  'updates.notice.moreHelp':
+    'Więcej pomocy: {address}. Jeśli ta strona jest niedostępna, użyj strony {releasesAddress}.',
+  'updates.support.copy': 'Kopiuj szczegóły aktualizacji dla pomocy technicznej',
+  'updates.support.what':
+    'Szczegóły to zwykły tekst w języku angielskim: kod referencyjny komunikatu, z którego je ' +
+    'kopiujesz, jeśli taki istnieje; wersje HilbertRaum i systemu tego komputera; wersje HilbertRaum ' +
+    'na tym dysku i stan jego plików „Start HilbertRaum”; koniec okresu pomocy technicznej tego ' +
+    'dysku i jego zasady dotyczące aktualizacji; informacja, czy aktualizacja jest przygotowana lub ' +
+    'niezakończona, i jak zakończyły się ostatnie próby aktualizacji; ilość wolnego miejsca na tym ' +
+    'dysku i informacja, czy można na nim zapisywać; oraz ostatnie wiersze dziennika aktualizacji ' +
+    '(uruchomienia, próby odblokowania i kroki aktualizacji wraz z ich godzinami). Wiersze dziennika ' +
+    'i wyniki pochodzą z plików na tym dysku. To, co zapisuje sama ta wersja HilbertRaum, zarówno ' +
+    'tam, jak i w pozostałej części szczegółów, nie zawiera ścieżek plików, nazwy użytkownika ani ' +
+    'nazwy komputera, ani żadnych twoich dokumentów, czatów czy haseł. W tych plikach może też ' +
+    'znajdować się tekst zapisany przez inny program lub przez osobę: HilbertRaum usuwa z takich ' +
+    'wierszy nazwy użytkowników i foldery tego komputera, które rozpoznaje, najlepiej jak potrafi, ' +
+    'ale części ścieżki, nazwa pliku lub nazwa mogą pozostać.',
+  'updates.support.contact': 'Wklej je do wiadomości do pomocy technicznej: {contact}',
   // ---- Main-process strings (Phase 41, i18n record §3.3 two-rule boundary) --------------
   'main.ingest.pdfScanDetected': 'Ten plik PDF wygląda na skan – nie ma jeszcze czytelnego tekstu.',
   'main.ingest.audioNeedsTranscriber':

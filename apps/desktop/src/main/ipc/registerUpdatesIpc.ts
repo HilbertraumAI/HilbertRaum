@@ -6,8 +6,9 @@ import type { ResolvedPaths } from '../services/workspace'
 
 // App-update F-14 (frozen; T6.3; docs/app-updates.md §3.5 "The channels' values"): the update channels callable while
 // the workspace is locked. PR-6a's four are `updates:importFile`, `updates:status`, `updates:cancel` and
-// `updates:discardStaged`, each the update service's method of that name (services/updates/service.ts, built once per
-// process in index.ts). PR-6b adds the "Copy details for support" channel here and P7 the hand-off channel: every F-14
+// `updates:discardStaged`, and PR-6b's one `updates:supportDetails` ("Copy details for support", T6.10a), each the update
+// service's method of that name (services/updates/service.ts, built once per process in index.ts). P7 adds the hand-off
+// channel here: every F-14
 // channel stays in this one registrar, which index.ts calls inside `initBackend` and `registerStartFailureIpc` calls
 // again in a start that failed (W-82). A channel registered before the start would survive that start's release and
 // then meet Electron's second-handler refusal in the failure state (CF-58).
@@ -19,7 +20,8 @@ import type { ResolvedPaths } from '../services/workspace'
 //   reach the workspace or the database; the service writes only under the drive's `updates/` and reads nothing under a
 //   root that is no prepared drive (F-21);
 // - it hands the renderer's argument on untouched (the service reads only an own `confirmToken` of importFile's
-//   argument and an own string `version` of discardStaged's, never as a path), and the calling event to importFile as
+//   argument, an own string `version` of discardStaged's and an own string `reference` of supportDetails', kept only
+//   when it is one of the closed support codes, never as a path), and the calling event to importFile as
 //   the caller main's file dialog is parented to; status and cancel take none;
 // - a rejection of a service method (only a handed read or hook that throws can cause one, its message possibly
 //   naming a path) reaches the renderer as `UpdateChannelError`, with no message, and app.log gets one fixed reason with
@@ -41,8 +43,8 @@ export interface UpdatesIpcContext {
   readonly appVersion: string
 }
 
-/** The service's four channel methods: the registrar cannot reach its audit sink (`setAuditHook`). */
-export type UpdateChannels = Pick<UpdateService, 'importFile' | 'status' | 'cancel' | 'discardStaged'>
+/** The service's five channel methods: the registrar cannot reach its audit sink (`setAuditHook`). */
+export type UpdateChannels = Pick<UpdateService, 'importFile' | 'status' | 'cancel' | 'discardStaged' | 'supportDetails'>
 
 /** What the renderer is answered when a service method rejected: no message, no code, no path (T6.3 sheet answer 8). */
 export class UpdateChannelError extends Error {
@@ -84,4 +86,5 @@ export function registerUpdatesIpc(uctx: UpdatesIpcContext, service: UpdateChann
   handle(IPC.updatesStatus, () => answer(IPC.updatesStatus, () => service.status()))
   handle(IPC.updatesCancel, () => answer(IPC.updatesCancel, () => service.cancel()))
   handle(IPC.updatesDiscardStaged, (_event, argument: unknown) => answer(IPC.updatesDiscardStaged, () => service.discardStaged(argument)))
+  handle(IPC.updatesSupportDetails, (_event, argument: unknown) => answer(IPC.updatesSupportDetails, () => service.supportDetails(argument)))
 }

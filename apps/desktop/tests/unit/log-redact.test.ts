@@ -206,6 +206,16 @@ describe('names with spaces, deeper profiles and look-alikes (#975)', () => {
     expect(redactLogText(line, NONE)).toBe(expected)
   })
 
+  // App-update T6.9b lens 2 m-5 (docs/app-updates.md §5.9 V8: "a volume name of more than five words keeps its words
+  // after the first"): a name takes its first word and at most four further words (MORE_WORDS), so five words before a
+  // separator are hidden whole and six keep their words after the first.
+  it.each<[string, string, string]>([
+    ['five words: hidden whole', 'open /Volumes/My Backup Two Three Four/x', 'open /Volumes/<volume>/x'],
+    ['six words: the words after the first stay', 'open /Volumes/My Backup Two Three Four Five/x', 'open /Volumes/<volume> Backup Two Three Four Five/x']
+  ])('a volume name of %s', (_what, line, expected) => {
+    expect(redactLogText(line, NONE)).toBe(expected)
+  })
+
   it.each<[string, string, string]>([
     ['under an admin share', '\\\\pc\\c$\\Users\\peter\\x', '\\\\<server>\\<share>\\Users\\<user>\\x'],
     ['in WSL', '\\\\wsl$\\Ubuntu\\home\\peter\\x', '\\\\<server>\\<share>\\home\\<user>\\x'],

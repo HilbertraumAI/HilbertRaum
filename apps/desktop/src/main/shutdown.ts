@@ -8,6 +8,7 @@ import { failureForLog } from './services/failure-for-log'
 import { detachVaultKey as realDetachVaultKey, log as realLog } from './services/logging'
 import { killRegisteredSidecarChildren } from './services/runtime/sidecar'
 import type { AppContext } from './services/context'
+import type { WorkspaceStateName } from '../shared/types'
 
 // Graceful QUIT teardown (Electron `will-quit`), extracted from `main/index.ts` so its ORDERING is
 // unit-testable with a fake ctx (the real `main/index.ts` registers app handlers at import time and
@@ -482,6 +483,13 @@ export interface AppLifecycleDeps {
    * Absent (or throwing): not locked, so no window, as before #1002.
    */
   workspaceLocked?: () => boolean
+  /**
+   * App-update T6.12 (F-21, W-58; docs/app-updates.md §3.6 "Quit HilbertRaum"): whether this start is a macOS copy
+   * run from the start file's cache folder with no drive root, and the workspace state at this close (`null` before a
+   * context exists). Read at each main-window close on macOS: with the fact, a close while the state is not `unlocked`
+   * quits, as on Windows and Linux; nothing is unlocked and no run can go. Absent (or throwing): the Mac convention.
+   */
+  macCacheCopyClose?: () => { macCacheCopy: boolean; state: WorkspaceStateName | null }
 }
 
 export interface AppLifecycleHandlers {
@@ -687,6 +695,16 @@ export function createAppLifecycleHandlers(deps: AppLifecycleDeps): AppLifecycle
       return false
     }
   }
+  /** App-update T6.12: a macOS cache-copy start whose workspace is not unlocked at this close
+   *  (`AppLifecycleDeps.macCacheCopyClose`); false on any doubt. */
+  const macCacheCopyQuits = (): boolean => {
+    try {
+      const facts = deps.macCacheCopyClose?.()
+      return facts?.macCacheCopy === true && facts.state !== 'unlocked'
+    } catch {
+      return false
+    }
+  }
   return {
     onWillQuit: (event) => {
       // #238: EVERY will-quit is prevented — the first one starts the teardown, any later one
@@ -759,6 +777,12 @@ export function createAppLifecycleHandlers(deps: AppLifecycleDeps): AppLifecycle
         // quit runs to `will-quit`. (The guard's answer for this close, never the app-level quit flag, which
         // only a guard's consume() clears: a stale one would block every later Dock click.)
         if (closedForQuit) quitAfterLastClose = true
+        // App-update T6.12: a cache-copy start quits on the close while no workspace is unlocked (the state at this
+        // close, not the run's history), as Windows and Linux do.
+        else if (macCacheCopyQuits()) {
+          quitAfterLastClose = true
+          deps.quit()
+        }
         return
       }
       quitAfterLastClose = true

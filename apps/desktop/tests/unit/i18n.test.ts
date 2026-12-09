@@ -1321,6 +1321,21 @@ describe('a quoted label is the real one — the update file dialog (app-update 
     const label = `${before}${catalog['main.dialog.importUpdate']}…${after}`
     expect(TEXTS.filter((key) => !catalog[key].includes(label)), `the texts that do not name ${label}`).toEqual([])
   })
+
+  // PR-6b's two labels (T6.4b, rulings Q9): the import button is the label C01 and X01 name, and the Updates tab is the
+  // place the shipped "needs a newer version" texts (models, skills; every plural form) send the user to, written as
+  // `settings.title` → `settings.tab.updates` in that language.
+  const NAMES_THE_TAB = ['models.newerApp.hint', 'skills.incompatible.title', 'main.skills.incompatible']
+  it.each(UI_LANGUAGE_CODES)('%s: the import button is the dialog title plus "…", and the Updates tab is the one shipped texts name', (code) => {
+    const catalog = catalogOf(code)
+    expect(catalog['updates.import.button']).toBe(`${catalog['main.dialog.importUpdate']}…`)
+    const place = `${catalog['settings.title']} → ${catalog['settings.tab.updates']}`
+    const naming = Object.keys(catalog).filter(
+      (key) => NAMES_THE_TAB.includes(key) || key.startsWith('skills.reconcile.needsNewerApp.')
+    )
+    expect(naming.length, 'the three texts and at least two plural forms').toBeGreaterThanOrEqual(NAMES_THE_TAB.length + 2)
+    expect(naming.filter((key) => !catalog[key].includes(place)), `the texts that do not name ${place}`).toEqual([])
+  })
 })
 
 describe('house dashes — knowledge-pack copy (#301 P6, plan §9.23 (c)4)', () => {
@@ -2114,7 +2129,9 @@ const NON_GRAMMATICAL: Readonly<Record<string, { reason: string; keys: readonly 
       'chat.sources.marker',
       'settings.localApi.status.port',
       'settings.localApi.error.portInUse',
-      'diag.app.onPort'
+      'diag.app.onPort',
+      // App-update T6.4b: "{required}" is a system's name and version (systemText, "Windows 10"), not a quantity.
+      'updates.import.osTooOld.text'
     ]
   },
   unitSymbol: {
@@ -2168,7 +2185,11 @@ const NON_GRAMMATICAL: Readonly<Record<string, { reason: string; keys: readonly 
       'packs.summary.size',
       'packs.tools.progress',
       'images.history.total',
-      'images.history.clear.body'
+      'images.history.clear.body',
+      // App-update T6.4b: the import's progress, "{pct}%", as models.download.progress writes it.
+      'updates.run.copying',
+      // App-update T6.4b: two formatted sizes (fmtDiskSize), each carrying its unit symbol.
+      'updates.drive.full.sizes'
     ]
   },
   amount: {

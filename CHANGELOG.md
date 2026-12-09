@@ -56,21 +56,37 @@ from its first public `1.0.0` release onward.
   remembers which build of the AI engine was running when it switched to the processor. When the drive's engine is
   another build (after an engine update, or when the drive moves between a Mac and a Windows or Linux computer), it
   tries the graphics card once more on its own, and switches back by itself if the trouble returns.
-- **Groundwork for updates from a file; nothing changes for you yet.** This version contains the check an update
-  file will have to pass: it accepts only a file signed with one of the public keys built into the app, checks it
-  entirely offline, and refuses anything else with a reason. Nothing in the app can import an update file yet, and
-  this version carries no update key, so it would accept none. Each start now notes in the app's diagnostics log
+- **The check every update file must pass.** This version contains the check an update file has to pass: it
+  accepts only a file signed with one of the public keys built into the app, checks it entirely offline, and
+  refuses anything else with a reason. This version carries no update key yet, so it accepts no update file
+  (importing one is described below). Each start now notes in the app's diagnostics log
   how many update keys the app carries (a number only, never a key), and the project's release builds for
   Windows, macOS and Linux check that the key list inside each package matches the one in the source code's key
   file.
-- **More groundwork for updates from a file; still nothing changes for you.** This version can also read an update
-  file and get it ready on the drive, entirely offline and before the workspace is unlocked: it uses nothing of the
-  file before its signature checks out, copies its parts into the drive's `updates/` folder while it checks each one,
-  and tidies away a half-copied update at the next start. No screen offers this yet, and the app still carries no
-  update key. The drive's support log notes each import and tidy-up, with codes and counts only. For maintainers:
+- **How an update file is read and prepared on the drive.** HilbertRaum reads an update file and gets it ready on
+  the drive entirely offline, also before the workspace is unlocked: it uses nothing of the file before its
+  signature checks out, copies its parts into the drive's `updates/` folder while it checks each one, and tidies
+  away a half-copied update at the next start (where you start an import: the entry below). The drive's support
+  log notes each import and tidy-up, with codes and counts only. For maintainers:
   each release build now records the date of the commit it was built from (the future age and end-of-support
   reminders count from it), the release workflow checks that date inside each package, and each build first lists
   any changed files, since a build from a changed tree records no date.
+- **An update file can now be imported and prepared on the drive; installing it comes with a later
+  version.** **Settings → Updates** is a new tab: this version and its date, **Install update from a
+  file…**, and the update prepared on the drive with **Don’t install this update** to remove it. The
+  import is also offered on the unlock screen without unlocking (**Updates and help…**, and in the
+  messages an update can fix) and, for some causes, on the screen shown when HilbertRaum could not
+  start. HilbertRaum checks the file entirely offline and copies it into the drive's `updates/` folder;
+  it does not install it, and this version still carries no update key: until it does, the button's
+  place shows "This copy of HilbertRaum can’t install update files." Home and Settings → Updates also
+  show a reminder once this version is 6 months old (**Hide for 6 months** hides it on this computer)
+  and, on a Kit, once its support period has ended. A Mac copy opened from its folder on the Mac
+  instead of from the drive now says so (**Start HilbertRaum on the drive**). **Copy update
+  details for support** puts plain text about the drive's update state on the clipboard for a support
+  request; the privacy notice says what it holds. Settings → Diagnostics (advanced) shows the prepared
+  update, and its Activity panel notes an update prepared while the workspace was unlocked. For
+  administrators: the drive's `config/policy.json` can block updates or allow them only up to a version
+  you approved (the user guide, "Managing updates (for administrators)").
 - **The start files now know what to do during an update, and the Linux AppImage no longer needs FUSE 2.** The
   start files on the drive (`Start HilbertRaum`, `Start HilbertRaum.command`, `start-hilbertraum.sh`) can now
   finish an update that was cut short, and bring back the previous version when a newly installed one has not

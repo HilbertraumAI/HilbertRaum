@@ -11,6 +11,7 @@ import type {
   RuntimeStatus,
   WorkspacePolicy
 } from '../../src/shared/types'
+import type { UpdatesDriveStatus, UpdatesStatus } from '../../src/shared/updates/import-types'
 
 // T-2 (frontend audit 2026-08-09, #147): shared TYPED fixtures for the status shapes the
 // renderer suites used to stub as partial `{} as never` bags — a field rename now reddens
@@ -185,6 +186,41 @@ export function makePolicyStatus(over: PolicyStatusOverrides = {}): PolicyStatus
     networkAllowed,
     offlineMode: over.offlineMode ?? !networkAllowed,
     telemetryAllowed: false
+  }
+}
+
+/**
+ * A complete `updates:status` answer (app-update T6.4b; docs/app-updates.md §3.5), calm by default: no run, no build
+ * date (so no reminder), a root that is no prepared drive, a build that embeds keys. Every screen that mounts Home reads
+ * it (`homeReadStubs`), so today's Home rows stand with no update notice. Override per test; a prepared drive is
+ * `preparedDrive(over)`.
+ */
+export function updatesStatus(over: Partial<UpdatesStatus> = {}): UpdatesStatus {
+  return {
+    runningVersion: '0.0.0-test',
+    available: true,
+    import: { state: 'idle' },
+    buildDate: null,
+    drive: { kind: 'none' },
+    ...over
+  }
+}
+
+/** The drive part of a prepared drive with nothing to say: a real `updates/`, the policy allows updates and its file
+ *  reads, nothing in progress or staged, no notice, the sweep over, no support month. */
+export function preparedDrive(
+  over: Partial<Extract<UpdatesDriveStatus, { kind: 'prepared' }>> = {}
+): Extract<UpdatesDriveStatus, { kind: 'prepared' }> {
+  return {
+    kind: 'prepared',
+    updatesFolder: 'real',
+    policy: { install: 'allowed', maxVersion: null, file: 'read' },
+    inProgress: false,
+    staged: null,
+    notice: null,
+    sweeping: false,
+    supportEnd: { state: 'absent' },
+    ...over
   }
 }
 

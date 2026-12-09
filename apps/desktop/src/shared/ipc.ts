@@ -495,7 +495,10 @@ export const IPC = {
   /** Stop the run at its next check point (no argument). */
   updatesCancel: 'updates:cancel',
   /** Remove a merely staged update: `{ version }`, compared byte for byte, never a path. */
-  updatesDiscardStaged: 'updates:discardStaged'
+  updatesDiscardStaged: 'updates:discardStaged',
+  /** "Copy details for support" (PR-6b, T6.10a; record §5.9): `{ reference }`, kept only when it is one of the closed
+   *  support codes; answers the block as text. Never a path. */
+  updatesSupportDetails: 'updates:supportDetails'
   // ---- end of F-14's block
 } as const
 

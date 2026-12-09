@@ -7,7 +7,7 @@ import { en, t } from '../../src/shared/i18n'
 import type { Message } from '../../src/shared/types'
 import { UNLOCKED_DEV_WORKSPACE } from '../helpers/app-shell'
 import { assertNoUnexpectedApiCalls, stubApi } from '../helpers/renderer'
-import { appStatus, makePolicyStatus, preflightResult } from '../helpers/status'
+import { appStatus, makePolicyStatus, preflightResult, updatesStatus } from '../helpers/status'
 import { makeDetail, stubReviewApi } from '../helpers/evidenceReview'
 import { assistantMsg, makeConversation, makeDocumentInfo, userMsg } from '../helpers/chat-fixtures'
 import {
@@ -86,7 +86,7 @@ describe('ChatScreen — back-to-originating-conversation handoff (P5)', () => {
 // ---- App-level handoff-slot lifecycle (review FIX-1) -----------------------------------
 
 /** The App shell's boot reads (an unlocked dev workspace, the offline policy, a healthy drive, no
- *  moved-drive notice, no engine or performance events) and the Documents screen's mount reads (no
+ *  moved-drive notice, no update notice, no engine or performance events) and the Documents screen's mount reads (no
  *  import or reindex job to resume): everything these rows reach beyond `chatScreenStubs`, whose
  *  running model the shared `appShellStubs` would replace with a stopped one. */
 const beyondChatStubs = () => ({
@@ -97,7 +97,9 @@ const beyondChatStubs = () => ({
   getReindexAllJob: vi.fn(async () => null),
   getWorkspaceState: vi.fn(async () => UNLOCKED_DEV_WORKSPACE),
   getPolicy: vi.fn(async () => makePolicyStatus({ policyFilePresent: false, driveFilePresent: false })),
-  runPreflight: vi.fn(async () => preflightResult())
+  runPreflight: vi.fn(async () => preflightResult()),
+  // Home's update-notice read (app-update T6.4b): calm, so Home shows no notice.
+  updatesStatus: vi.fn(async () => updatesStatus())
 })
 
 describe('App — the back-handoff slot is one-shot across EVERY chat mount path (FIX-1)', () => {

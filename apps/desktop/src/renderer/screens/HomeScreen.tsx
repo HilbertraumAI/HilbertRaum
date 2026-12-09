@@ -12,6 +12,9 @@ import type {
   PreflightResult,
   RuntimeStatus
 } from '@shared/types'
+import type { UpdatesStatus } from '@shared/updates/import-types'
+import { UPDATE_STATUS_POLL_MS } from './updates/ImportControl'
+import { UpdateNoticeSlot } from './updates/UpdateNotice'
 
 interface Props {
   onNavigate: (screen: string) => void
@@ -43,6 +46,7 @@ export function HomeScreen({ onNavigate }: Props): JSX.Element {
   const [preflight, setPreflight] = useState<PreflightResult | null>(null)
   /** §5 item 22 (a): what the moved-drive check did this session, or null when nothing to say. */
   const [moved, setMoved] = useState<MovedDriveNotice | null>(null)
+  const [updatesStatus, setUpdatesStatus] = useState<UpdatesStatus | null>(null)
   // #530: the chat engine is on the drive but the OS refused to start it — the top unmet
   // prerequisite, above the model itself (live: the startup check may land after this mounts).
   const chatEngineProblem = useEngineProblems()?.find((p) => p.family === 'llama_cpp') ?? null
@@ -70,6 +74,30 @@ export function HomeScreen({ onNavigate }: Props): JSX.Element {
       .catch(() => active && setPreflight(null))
     return () => {
       active = false
+    }
+  }, [])
+
+  // The update notice's status (app-update T6.4b): a read that fails means no notice, and Home as it was. While the
+  // answer says the drive check runs (`sweeping`), Home reads it again, as the import control does (UPDATE_STATUS_POLL_MS),
+  // so a code 29 the check finds after Home opened shows here, where the user is (T6.9b F1b, lens 1 m-5; record §3.5
+  // "The sweep's notice, once"). A read that fails ends the reads and keeps what Home shows.
+  useEffect(() => {
+    let active = true
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const read = (): void => {
+      window.api
+        ?.updatesStatus()
+        .then((u) => {
+          if (!active) return
+          setUpdatesStatus(u)
+          if (u.drive.kind === 'prepared' && u.drive.sweeping) timer = setTimeout(read, UPDATE_STATUS_POLL_MS)
+        })
+        .catch(() => undefined)
+    }
+    read()
+    return () => {
+      active = false
+      if (timer !== null) clearTimeout(timer)
     }
   }, [])
 
@@ -416,6 +444,10 @@ export function HomeScreen({ onNavigate }: Props): JSX.Element {
           <p>{movedNote.text}</p>
         </Banner>
       )}
+
+      {/* One update notice at a time (app-update T6.4b; copy deck §3.3; record §5.7): the reminders and, once per
+          start, the sweep's notice. A status read that failed shows none. */}
+      <UpdateNoticeSlot place="home" status={updatesStatus} />
 
       <div className="card readiness-card">
         <ReadinessRow {...workspaceRow} />

@@ -9,6 +9,7 @@ import {
   SHUTDOWN_OVERALL_DEADLINE_MS
 } from '../../src/main/shutdown'
 import type { AppContext } from '../../src/main/services/context'
+import type { WorkspaceStateName } from '../../src/shared/types'
 import { WorkspaceController, workspaceAdmitsWork, type LockOptions } from '../../src/main/services/workspace-vault'
 import { endedEarlyCause } from '../../src/main/services/chat/ended-early'
 import { createPlaintextOps } from '../../src/main/services/ingestion/plaintext-ops'
@@ -514,6 +515,86 @@ describe('the main window’s last close quits on Windows and Linux (#910)', () 
     expect(src).toMatch(
       /app\.on\('second-instance', \(\) => \{\n\s*if \(mainWindow\) \{[^}]*\} else if \(app\.isReady\(\)\) \{\n(?:\s*\/\/[^\n]*\n)*\s*lifecycle\.onActivate\(\)\n\s*\}\n\s*\}\)/
     )
+  })
+})
+
+// App-update T6.12 (F-21; docs/app-updates.md §3.6 "Quit HilbertRaum"): on a Mac start of the copy the start file keeps
+// in the cache, with no drive root, the notice's "Quit HilbertRaum" closes the window, and main quits when the main
+// window closes while the workspace state is not `unlocked` (the red button too). The facts are read at the close
+// (index.ts hands them in; repo-hygiene.test.ts holds the line): the start's fact and the state's name, null with no
+// context (a start that failed). Once unlocked, a close is any Mac close; and Windows and Linux quit as before (#910).
+describe('a Mac start of the cached copy with no drive quits when its window closes before an unlock (app-update T6.12)', () => {
+  type Facts = { macCacheCopy: boolean; state: WorkspaceStateName | null }
+  function closeHarness(platform: NodeJS.Platform, facts: () => Facts) {
+    const order: string[] = []
+    const handlers = createAppLifecycleHandlers({
+      performShutdown: async () => undefined,
+      emergencyLock: () => undefined,
+      exit: () => undefined,
+      createWindow: () => order.push('createWindow'),
+      mainWindowCount: () => 0,
+      platform,
+      // A Dock click that arrives inside the quit (before its `will-quit`) must find the quit begun.
+      quit: () => {
+        order.push('quit')
+        handlers.onActivate()
+      },
+      killSidecarChildren: () => undefined,
+      log: quietLog,
+      macCacheCopyClose: facts
+    })
+    return { order, handlers }
+  }
+
+  it.each<[NodeJS.Platform, boolean, Facts['state'], string[]]>([
+    ['darwin', true, 'locked', ['quit']],
+    ['darwin', true, 'uninitialized', ['quit']],
+    // The rule's type admits every state name, so this row stays; but main never reads `start_failed` at the close: the
+    // workspace controller never answers it (docs/data-contracts.md), and in a failed start main reads `null` (no
+    // context) or, after a late throw, the controller's own state. The outcome is the same: the close quits (T6.9b lens 3
+    // m6 (c); docs/app-updates.md §3.6 "Quit HilbertRaum").
+    ['darwin', true, 'start_failed', ['quit']],
+    ['darwin', true, null, ['quit']],
+    ['darwin', true, 'unlocked', ['createWindow']],
+    ['darwin', false, 'locked', ['createWindow']],
+    ['darwin', false, null, ['createWindow']],
+    ['win32', true, 'locked', ['quit']],
+    ['win32', false, 'unlocked', ['quit']],
+    ['linux', true, 'unlocked', ['quit']],
+    ['linux', false, null, ['quit']]
+  ])('on %s, the fact %s, the state %s at the close: %j, then a Dock click', (platform, macCacheCopy, state, expected) => {
+    const { order, handlers } = closeHarness(platform, () => ({ macCacheCopy, state }))
+    handlers.onMainWindowClosed(false)
+    handlers.onActivate()
+    expect(order).toEqual(expected)
+  })
+
+  it('the rule reads the state at each close, not the run’s history: unlocked keeps the app, a close after a lock quits', () => {
+    let state: Facts['state'] = 'unlocked'
+    const { order, handlers } = closeHarness('darwin', () => ({ macCacheCopy: true, state }))
+    handlers.onMainWindowClosed(false)
+    handlers.onActivate() // the window comes back
+    state = 'locked' // Lock now, then the red button
+    handlers.onMainWindowClosed(false)
+    handlers.onActivate()
+    expect(order).toEqual(['createWindow', 'quit'])
+  })
+
+  it('a close a quit already made (⌘Q, Dock Quit) quits nothing more, and a Dock click opens nothing into that quit', () => {
+    const { order, handlers } = closeHarness('darwin', () => ({ macCacheCopy: true, state: 'locked' }))
+    handlers.onMainWindowClosed(true)
+    handlers.onActivate()
+    expect(order).toEqual([])
+  })
+
+  // The dependency left out is the #910 rows' harness above (`darwin`, not closed for a quit: the window comes back).
+  it('a dependency that throws keeps the Mac app open as before', () => {
+    const { order, handlers } = closeHarness('darwin', () => {
+      throw new Error('the workspace state could not be read')
+    })
+    handlers.onMainWindowClosed(false)
+    handlers.onActivate()
+    expect(order).toEqual(['createWindow'])
   })
 })
 

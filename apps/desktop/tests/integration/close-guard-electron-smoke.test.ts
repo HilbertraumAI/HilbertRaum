@@ -278,6 +278,18 @@ describe.skipIf(!enabled)('close guard on real Electron (#888; skips where the E
     expect(all).not.toContain('summary:started')
   }, ROW_BUDGET_MS)
 
+  // App-update T6.12 (orchestrator's ruling Q5; docs/app-updates.md §3.6 "Quit HilbertRaum"): the macOS cache-copy
+  // notice's "Quit HilbertRaum" is the page's own `window.close()` on the locked gate. T6.9b lens 3 m1: the scenario runs
+  // in a window with the app's own settings (`SECURE_WINDOW_WEB_PREFERENCES`, sandboxed), where the page's close takes
+  // Chromium's own route, not the guard's. What the notice needs: the window is gone (`closed`), then the quit rule of
+  // such a start (the Mac branch, the state `locked`) ends the app (`before-quit`, `will-quit`). The list also records
+  // the route measured on this Electron: the guard's `close` does not fire, so no save is asked (nothing is unlocked);
+  // a change of that route turns this row red, and the record's sentence is then read again.
+  it('the page’s own window.close() on the locked gate, sandboxed as the app’s window: the window closes and the Mac rule quits', async () => {
+    const r = await runScenario('locked-close')
+    expect(names(r)).toEqual(['closed', 'before-quit', 'will-quit'])
+  }, ROW_BUDGET_MS)
+
   it('another window’s answer to the same request is ignored: the main window’s “unsaved” brings the dialog', async () => {
     const r = await runScenario('other-sender')
     expect(names(r)).toEqual([

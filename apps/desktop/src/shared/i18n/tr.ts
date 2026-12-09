@@ -1370,6 +1370,7 @@ export const tr: UiCatalog<'tr'> = {
   'settings.tab.privacy': 'Gizlilik ve veriler',
   'settings.tab.skills': 'Beceriler',
   'settings.tab.diagnostics': 'Tanılama (gelişmiş)',
+  'settings.tab.updates': 'Güncellemeler',
   'settings.loading': 'Ayarlar yükleniyor…',
   'settings.saved': 'Kaydedildi',
   'settings.saveFailed': 'Bu ayar kaydedilemedi. Yeniden deneyin.',
@@ -1929,6 +1930,7 @@ export const tr: UiCatalog<'tr'> = {
   'diag.audit.knowledge_pack_added': 'Bilgi paketi eklendi',
   'diag.audit.knowledge_pack_removed': 'Bilgi paketi kaldırıldı',
   'diag.audit.knowledge_pack_article_saved': 'Bilgi paketi makalesi belge olarak kaydedildi',
+  'diag.audit.update_staged': 'Güncelleme hazırlandı',
   'diag.accel.gpuFallbackName': 'Ekran kartı',
   'diag.accel.gpu': '{name} (GPU)',
   'diag.accel.mock': 'Yerleşik demo modu',
@@ -1948,6 +1950,8 @@ export const tr: UiCatalog<'tr'> = {
   'diag.app.version': 'Uygulama sürümü',
   'diag.app.driveVersion': 'Sürücüde kayıtlı sürüm',
   'diag.app.driveVersionNone': 'kayıtlı değil',
+  'diag.app.stagedUpdate': 'Hazırlanmış güncelleme',
+  'diag.app.stagedUpdateNone': 'yok',
   'diag.app.unknown': 'bilinmiyor',
   'diag.app.selectedModel': 'Seçili model',
   'diag.app.noneSelected': 'yok',
@@ -2383,6 +2387,312 @@ export const tr: UiCatalog<'tr'> = {
   'gate.startFailed.help': 'Bu durum devam ederse sürücüdeki docs klasöründe bulunan sorun giderme kılavuzuna bakın.',
   'gate.startFailed.code': 'Hata kodu: {code}',
   'gate.startFailed.copyDetails': 'Destek için ayrıntıları kopyala',
+  'gate.updates.link': 'Güncellemeler ve yardım…',
+  'gate.updates.title': 'Güncellemeler ve yardım',
+  'gate.updates.intro': 'Burada çalışma alanınızın kilidini açmadan bir güncelleme kurabilirsiniz.',
+  'updates.version.title': 'Bu sürüm',
+  'updates.version.number': 'Sürüm',
+  'updates.version.date': 'Bu sürümün tarihi',
+  'updates.version.supportUntil': 'Güvenlik güncellemeleri en az {supportEnd} sonuna kadar.',
+  'updates.install.title': 'Güncelleme kurulumu',
+  'updates.install.hint': 'Bu sürüm internette güncelleme aramaz. Güncellemeleri dosyadan kurarsınız.',
+  'updates.import.button': 'Dosyadan güncelleme kur…',
+  'updates.run.checking': 'Buraya güncelleme kurulup kurulamayacağı kontrol ediliyor…',
+  'updates.run.choosing': 'Açılan pencerede güncelleme dosyasını seçin.',
+  'updates.run.copying': 'Güncelleme bu sürücüye kopyalanıyor ve kontrol ediliyor… %{pct}',
+  'updates.run.keepWorking': 'Bu işlem sürerken çalışmaya devam edebilirsiniz.',
+  'updates.run.stopping': 'Durduruluyor…',
+  'updates.run.committing': 'Tamamlanıyor…',
+  'updates.run.cancelled': 'İptal edildi. Hiçbir şey kurulmadı.',
+  'updates.run.busy':
+    'HilbertRaum hâlâ bu sürücüdeki güncelleme dosyalarıyla meşgul. Biraz sonra yeniden deneyin.',
+  'updates.run.expired':
+    'Bu onay artık geçerli değil, bu yüzden hiçbir şey kurulmadı. Yeniden başlamak için “Dosyadan ' +
+    'güncelleme kur…” seçeneğini seçin.',
+  'updates.run.failed':
+    'Şu anda dosyadan güncelleme kurmak mümkün değil. HilbertRaum’u yeniden başlatın, ardından bir ' +
+    'kez daha deneyin.',
+  'updates.drive.sweeping':
+    'HilbertRaum bu sürücüdeki güncelleme dosyalarını kontrol ediyor. Bu işlem tamamlanana kadar ' +
+    'güncelleme kurulamaz veya kaldırılamaz.',
+  'updates.drive.folderNotReal':
+    'Bu sürücüdeki “updates” klasörü sıradan bir klasör değil (bir kısayol veya bir dosya), bu ' +
+    'yüzden buraya güncelleme kurulamaz. Bunu değiştirmek için klasörü dosya yöneticinizde yeniden ' +
+    'adlandırın.',
+  'updates.policy.maxVersion':
+    'Kuruluşunuz bu sürücüde {maxVersion} sürümüne kadar güncellemelere izin veriyor.',
+  'updates.staged.title': 'Hazırlanmış güncelleme',
+  'updates.staged.version': 'HilbertRaum {version} sürümü',
+  'updates.staged.issued': 'Bu güncellemenin tarihi: {date}',
+  'updates.staged.summaryTitle': 'Bu güncelleme hakkında',
+  'updates.staged.discard': 'Bu güncellemeyi kurma',
+  'updates.staged.discardHint':
+    'Bu işlem hazırlanmış güncellemeyi bu sürücüden kaldırır. Güncelleme dosyanız değiştirilmez.',
+  'updates.staged.discarded': 'Hazırlanmış güncelleme bu sürücüden kaldırıldı.',
+  'updates.arrive.title': 'Güncellemeleri nasıl alırsınız',
+  'updates.arrive.listed':
+    'Yeni sürümler {address} adresinde listelenir. Bu sayfaya ulaşılamıyorsa {releasesAddress} ' +
+    'adresini kullanın.',
+  'updates.arrive.announce':
+    'Önemli güncellemeleri e-posta ile duyuruyoruz. Bu sürücüyü doğrudan bizden satın almadıysanız ' +
+    'güvenlik güncellemelerinden haberdar olmak için {registration} adresinde kaydolun. Yalnızca bir ' +
+    'e-posta adresi gerekir.',
+  'updates.notice.help': 'Yapabilecekleriniz',
+  'updates.notice.details': 'Destek için ayrıntılar',
+  'updates.reminder.dismiss': '6 ay boyunca gizle',
+  'updates.import.notAvailable.text': 'Bu HilbertRaum kopyası güncelleme dosyalarını kuramaz.',
+  'updates.import.notAvailable.help':
+    'Daha yeni bir sürüm edinmek için onu bu kopyayı aldığınız yerden indirin ve yeni indirdiğinizi ' +
+    'bu kopyanın yerine kullanın.',
+  'updates.import.tooNew.text':
+    'Bu güncelleme dosyası HilbertRaum’un {runningVersion} sürümü için fazla yeni, bu yüzden ' +
+    'doğrudan kurulamaz.',
+  'updates.import.tooNew.help':
+    'Önce bir ara güncelleme kurun. Sürümünüz için doğru güncelleme dosyasını ' +
+    '{address}/from/{runningVersion} adresinde bulabilirsiniz.',
+  'updates.import.damaged.text':
+    'Bu güncelleme dosyası hasarlı veya tam olarak indirilmemiş, bu yüzden hiçbir şey kurulmadı. ' +
+    'Çalışma alanınız değişmedi.',
+  'updates.import.damaged.help':
+    'Güncelleme dosyasını yeniden indirin. Dosyayı bir USB bellekten veya bir ağ klasöründen ' +
+    'kopyaladıysanız yeniden kopyalayın. Ardından “Dosyadan güncelleme kur…” seçeneğini seçin.',
+  'updates.import.notGenuine.text':
+    'Bu dosyanın imzası geçerli değil, bu yüzden HilbertRaum dosyanın gerçek bir HilbertRaum ' +
+    'güncellemesi olduğunu teyit edemiyor. Hiçbir şey kurulmadı. Çalışma alanınız değişmedi.',
+  'updates.import.notGenuine.help':
+    'Bu dosyayı silin ve güncelleme dosyasını {address} adresinden indirin.',
+  'updates.import.unknownSigner.text':
+    'HilbertRaum’un {runningVersion} sürümü bu güncelleme dosyasının imzasını tanımıyor, bu yüzden ' +
+    'dosya doğrudan kurulamaz. Dosya HilbertRaum’un daha yeni bir sürümü için yapılmış olabilir.',
+  'updates.import.unknownSigner.help':
+    'Önce ara güncellemeyi kurun: sürümünüz için doğru güncelleme dosyasını ' +
+    '{address}/from/{runningVersion} adresinden indirin. Bu dosyanın nereden geldiğinden emin ' +
+    'değilseniz dosyayı kullanmayın.',
+  'updates.import.forNewerHilbertRaum.text':
+    'Bu bir HilbertRaum dosyası, ancak HilbertRaum’un {runningVersion} sürümü bu dosyayı kullanamaz. ' +
+    'Belki daha yeni bir sürüm bu dosyayı kullanabilir.',
+  'updates.import.forNewerHilbertRaum.help':
+    'Daha yeni bir sürüm edinmek için sürümünüze uygun güncelleme dosyasını ' +
+    '{address}/from/{runningVersion} adresinde arayın.',
+  'updates.import.notAnUpdate.text':
+    'Bu dosya bir HilbertRaum güncelleme dosyası değil, bu yüzden hiçbir şey kurulmadı.',
+  'updates.import.notAnUpdate.help':
+    'HilbertRaum güncelleme dosyasını seçin: bu dosyanın adı genellikle HilbertRaum_Update ile ' +
+    'başlar. Yeniden denemek için “Dosyadan güncelleme kur…” seçeneğini seçin.',
+  'updates.import.wrongChannel.text':
+    'Bu güncelleme dosyası olağan HilbertRaum güncellemelerinden biri değil (bir test sürümü ' +
+    'olabilir), bu yüzden buraya kurulamaz.',
+  'updates.import.wrongChannel.help':
+    'Olağan güncelleme dosyasını {address} adresinden indirin ve indirdiğiniz dosyayı kurun.',
+  'updates.import.needsInBetween.text':
+    'Bu güncelleme HilbertRaum’un {runningVersion} sürümüne doğrudan kurulamaz. Güncelleme, ' +
+    '{minUpgradeFrom} sürümünü veya daha yenisini gerektiriyor.',
+  'updates.import.needsInBetween.help':
+    'Önce ara güncellemeyi, ardından bu güncellemeyi kurun. Sürümünüz için doğru güncelleme ' +
+    'dosyasını {address}/from/{runningVersion} adresinde bulabilirsiniz.',
+  'updates.import.sameOrOlder.text':
+    'Bu güncelleme dosyası HilbertRaum’un {version} sürümünü içeriyor. Bu sürüm, bu sürücüde zaten ' +
+    'bulunandan daha yeni değil, bu yüzden kurulacak bir şey yok. {runningVersion} sürümünü ' +
+    'kullanıyorsunuz.',
+  'updates.import.sameOrOlder.help':
+    '{runningVersion} sürümünden daha yeni bir sürüm arıyorsanız {address} adresine bakın.',
+  'updates.import.aboveMaxVersion.text':
+    'Kuruluşunuz bu sürücüde yalnızca {maxVersion} sürümüne kadar güncellemelere izin veriyor. Bu ' +
+    'güncelleme dosyası {version} sürümünü içeriyor, bu yüzden kurulamaz.',
+  'updates.import.aboveMaxVersion.help':
+    '{version} sürümüne ihtiyacınız varsa BT ekibinize başvurun. Aksi hâlde {maxVersion} sürümüne ' +
+    'kadar bir güncelleme kurun.',
+  'updates.import.cantCheckLinuxFloor.text':
+    'HilbertRaum bu güncellemenin Linux’ta neye ihtiyaç duyduğunu kontrol edemedi, bu yüzden hiçbir ' +
+    'şey kurulmadı.',
+  'updates.import.cantCheckLinuxFloor.help':
+    'HilbertRaum’u yeniden başlatın ve bir kez daha deneyin. Bu işe yaramazsa sürümünüz için doğru ' +
+    'güncelleme dosyasını {address}/from/{runningVersion} adresinde arayın.',
+  'updates.import.osTooOld.text':
+    'Bu güncelleme {required} veya daha yenisini gerektiriyor. Bu bilgisayarda {installed} var, bu ' +
+    'yüzden güncelleme bu bilgisayara kurulamaz.',
+  'updates.import.osTooOld.help':
+    'Bu bilgisayarda HilbertRaum’un {runningVersion} sürümünü kullanmaya devam edebilirsiniz. ' +
+    'Güncellemeyi kurmak için önce bu bilgisayarın sisteminin güncellenmesi gerekir. Daha fazla ' +
+    'bilgi: {address}/from/{runningVersion}.',
+  'updates.import.otherSystemFloor.text':
+    'Bu güncellemeden sonra bu sürücüdeki HilbertRaum en az şunları gerektirir: {systems}. Daha eski ' +
+    'bir sisteme sahip bir bilgisayar yeni sürümü bu sürücüden başlatamaz.',
+  'updates.import.otherSystemFloor.help':
+    'Bu sürücüyü daha eski bir sisteme sahip bir bilgisayarda da kullanıyorsanız önce o bilgisayarın ' +
+    'sistemini güncelleyin. Bu mümkün değilse bu güncellemeyi kurmamanız daha iyi olur.',
+  'updates.system.win32': 'Windows {version} sürümü',
+  'updates.system.darwin': 'macOS {version}',
+  'updates.system.linux': 'Linux (glibc {version})',
+  'updates.import.issuedInFuture.text':
+    'Bu güncelleme dosyası {date} tarihli. Bu bilgisayarın tarihine göre bu, gelecekteki bir tarih.',
+  'updates.import.issuedInFuture.help':
+    'Bu bilgisayarın tarih ve saatini kontrol edin; yanlışsa bunları bu bilgisayarın ayarlarından ' +
+    'düzeltin. Güncelleme bu nedenle reddedilmez.',
+  'updates.import.oldFile.text':
+    'Bu güncelleme dosyası {date} tarihli. Bu bilgisayarın tarihine göre bu tarih bir yıldan daha ' +
+    'eski, bu yüzden daha yeni bir güncelleme olabilir.',
+  'updates.import.oldFile.help':
+    'Önce {address} adresinde daha yeni bir güncelleme dosyası arayın. İstediğiniz dosya buysa “Yine ' +
+    'de bu dosyayı kullan” seçeneğini seçin. Bu bilgisayarın tarihi yanlışsa tarihi bu bilgisayarın ' +
+    'ayarlarından düzeltin.',
+  'updates.import.oldFile.confirm': 'Yine de bu dosyayı kullan',
+  'updates.import.downloadIncomplete.text':
+    'Bu güncelleme dosyası eksik: indirme veya kopyalama sona ermeden durdu. Hiçbir şey kurulmadı. ' +
+    'Çalışma alanınız değişmedi.',
+  'updates.import.downloadIncomplete.help':
+    'Güncelleme dosyasını yeniden indirin ve indirme tamamlanana kadar bekleyin. Dosyayı bir USB ' +
+    'bellekten veya bir ağ klasöründen kopyaladıysanız yeniden kopyalayın. Ardından “Dosyadan ' +
+    'güncelleme kur…” seçeneğini seçin.',
+  'updates.import.noHelper.text':
+    'Bu güncelleme dosyası, güncellemeyi bu bilgisayarın sistemine kurmak için gerekenleri ' +
+    'içermiyor, bu yüzden hiçbir şey kurulmadı. Bu dosya başka bir sistem için olabilir.',
+  'updates.import.noHelper.help':
+    'Tüm sistemler için güncelleme dosyasını {address} adresinden indirin ve indirdiğiniz dosyayı ' +
+    'seçin.',
+  'updates.import.pathTooLong.text':
+    'HilbertRaum klasörü bu sürücüde diğer klasörlerin içinde çok derinde, bu yüzden Windows bu ' +
+    'güncellemeyi kuramaz. Hiçbir şey kurulmadı. Çalışma alanınız değişmedi.',
+  'updates.import.pathTooLong.help':
+    'HilbertRaum uygulamasını kapatın. HilbertRaum klasörünün tamamını, içindeki her şeyle birlikte ' +
+    'sürücünün en üst düzeyine daha yakın bir yere taşıyın (en iyisi doğrudan sürücüye). Ardından ' +
+    'HilbertRaum’u oradan başlatın ve yeniden deneyin.',
+  'updates.drive.readOnly.text':
+    'HilbertRaum bu sürücüye yazamıyor, bu yüzden güncelleme kurulamaz. Çalışma alanınız değişmedi.',
+  'updates.drive.readOnly.help':
+    'Sürücünün yazmaya karşı korumalı olmadığını (bazı USB bellekler ve SD kartlarda küçük bir kilit ' +
+    'düğmesi bulunur) ve üzerinde klasör oluşturabildiğinizi kontrol edin, ardından yeniden deneyin. ' +
+    'Bu bilgisayar USB sürücülere yazmaya izin vermiyorsa başka bir bilgisayar kullanın veya BT ' +
+    'ekibinize başvurun.',
+  'updates.import.fileTooBigForDrive.text':
+    'Bu sürücü, bu güncellemenin içerdiği kadar büyük bir dosyayı saklayamaz, bu yüzden güncelleme ' +
+    'bu sürücüye kurulamaz. Hiçbir şey kurulmadı. Çalışma alanınız değişmedi.',
+  'updates.import.fileTooBigForDrive.help':
+    'Bu durum, FAT32 olarak biçimlendirilmiş sürücülerde olur; FAT32, 4\u00A0GB veya daha büyük tek ' +
+    'bir dosyayı tutamaz. HilbertRaum’un exFAT olarak biçimlendirilmiş bir sürücüde yapılandırılması ' +
+    'gerekirdi. Bu sürücüyü, üzerindeki her şeyin bir kopyası olmadan yeniden biçimlendirmeyin: ' +
+    'biçimlendirme sürücüdeki her şeyi siler.',
+  'updates.import.cantReadFile.text':
+    'Güncelleme dosyası okunamadı, bu yüzden hiçbir şey kurulmadı. Çalışma alanınız değişmedi.',
+  'updates.import.cantReadFile.help':
+    'Dosya bir USB bellekteyse veya bir ağ klasöründeyse USB belleğin veya ağ klasörünün hâlâ bağlı ' +
+    'olduğunu kontrol edin. Dosyayı başka bir program kullanıyor olabilirse o programı kapatın. ' +
+    'Güncelleme dosyasını önce bu bilgisayardaki bir klasöre kopyalamak işe yarayabilir. Ardından ' +
+    '“Dosyadan güncelleme kur…” seçeneğini seçin.',
+  'updates.import.cantWriteDrive.text':
+    'HilbertRaum bu sürücüdeki “updates” klasöründe değişiklik yapamadı. Çalışma alanınız değişmedi.',
+  'updates.import.cantWriteDrive.help':
+    'Sürücünün hâlâ bağlı olduğunu ve yazmaya karşı korumalı olmadığını kontrol edin, ardından ' +
+    'yeniden deneyin. Bu durum devam ederse bu bilgisayardaki bir güvenlik programı (örneğin bir ' +
+    'virüsten koruma programı) sürücüdeki değişiklikleri engelliyor olabilir: başka bir bilgisayar ' +
+    'deneyin veya BT ekibinize başvurun.',
+  'updates.import.inProgress.text':
+    'Bu sürücüde bir güncelleme başlatıldı ve henüz tamamlanmadı. Önce bu güncellemenin tamamlanması ' +
+    'gerekir.',
+  'updates.import.inProgress.help':
+    '“Güncellemeye devam et” seçeneğini seçin. Ayrıca HilbertRaum uygulamasını kapatıp sürücüdeki ' +
+    '“Start HilbertRaum” dosyasına çift tıklayabilirsiniz: bu da güncellemeyi devam ettirir.',
+  'updates.policy.managed.text': 'Bu sürücünün güncellemeleri kuruluşunuz tarafından yönetiliyor.',
+  'updates.policy.managed.help': 'Bu sürücüdeki güncellemeler için BT ekibinize başvurun.',
+  'updates.policy.invalid.text':
+    'Bu sürücünün ilkesi güncellemeler için geçersiz bir değer içeriyor, bu yüzden buraya güncelleme ' +
+    'kurulamaz.',
+  'updates.policy.invalid.help':
+    'BT ekibinizden ilkeyi düzeltmesini isteyin. Bu sürücüyü kendiniz yönetiyorsanız sürücüdeki ' +
+    'config/policy.json dosyasında “updates” girdisini düzeltin.',
+  'updates.drive.full.text':
+    'Bu sürücüde güncelleme için yeterli boş alan yok. Çalışma alanınız değişmedi.',
+  'updates.drive.full.sizes':
+    'Güncelleme en az {required} boş alan gerektiriyor. Bu sürücüde {free} boş alan var.',
+  'updates.drive.full.help':
+    'Bu sürücüde biraz yer açın, ardından yeniden deneyin. “workspace” klasörünü silmeyin: bu klasör ' +
+    'belgelerinizi ve sohbetlerinizi içerir.',
+  'updates.import.notADrive.text':
+    'Bu HilbertRaum kopyası, HilbertRaum için yapılandırılmış bir sürücüden çalışmıyor, bu yüzden ' +
+    'güncelleme dosyalarını kuramaz.',
+  'updates.import.notADrive.help':
+    'Böyle bir sürücünüz varsa bu kopyayı kapatın ve sürücüdeki “Start HilbertRaum” dosyasına çift ' +
+    'tıklayın, ardından güncellemeyi orada kurun. Aksi hâlde yeni sürümü ' +
+    '{address}/from/{runningVersion} adresinden indirin ve bu kopyanın yerine onu kullanın.',
+  'updates.import.macCacheCopy.title': 'HilbertRaum’u sürücüden başlatın',
+  'updates.import.macCacheCopy.text':
+    'Bu HilbertRaum kopyası sürücünüzden değil, bu bilgisayardan başlatıldı, bu yüzden sürücünüzdeki ' +
+    'çalışma alanını açamaz. Bu durum örneğin HilbertRaum sürücü yerine Dock’tan açıldığında olur.',
+  'updates.import.macCacheCopy.help':
+    'HilbertRaum uygulamasını kapatın, ardından sürücüdeki “Start HilbertRaum” dosyasına çift ' +
+    'tıklayın. Bunun yerine bu bilgisayardaki bir çalışma alanını seçerseniz bu çalışma alanı ' +
+    'sürücünüzdekinden ayrıdır ve sürücüde hiçbir şey değiştirilmez.',
+  'updates.import.macCacheCopy.quit': 'HilbertRaum uygulamasını kapat',
+  'updates.import.macCacheCopy.useComputer':
+    'Bunun yerine bu bilgisayardaki bir çalışma alanını kullan',
+  'updates.restart.damagedOnDrive.text':
+    'Bu sürücüde hazırlanmış güncelleme hasarlı veya eksik, bu yüzden kurulamaz. Çalışma alanınız ' +
+    'değişmedi.',
+  'updates.restart.damagedOnDrive.help':
+    'Güncelleme dosyası artık sizde yoksa dosyayı {address} adresinden indirebilirsiniz. Bu durum ' +
+    'devam ederse bu bilgisayardaki bir güvenlik programı (örneğin bir virüsten koruma programı) ' +
+    'sürücüdeki dosyaları değiştiriyor olabilir: başka bir bilgisayar deneyin veya BT ekibinize ' +
+    'başvurun. Güncellemeyi kurmak için güncelleme dosyasını bir kez daha kullanın: Ayarlar → ' +
+    'Güncellemeler sekmesinde “Dosyadan güncelleme kur…” seçeneğini seçin.',
+  'updates.reminder.age.text.one':
+    'Bu bilgisayarın tarihine göre HilbertRaum’un bu sürümü {count} aylık. Daha yeni sürümler, ' +
+    'varsa, {address}/from/{runningVersion} adresinde listelenir.',
+  'updates.reminder.age.text.other':
+    'Bu bilgisayarın tarihine göre HilbertRaum’un bu sürümü {count} aylık. Daha yeni sürümler, ' +
+    'varsa, {address}/from/{runningVersion} adresinde listelenir.',
+  'updates.reminder.age.help':
+    'Bu adresi herhangi bir cihazda bir tarayıcıda açın ve sizinkinden ({runningVersion}) daha yeni ' +
+    'bir sürüm arayın. Varsa o sayfadaki adımları izleyin. Bu bilgisayarın tarihi yanlışsa tarihi bu ' +
+    'bilgisayarın ayarlarından düzeltin.',
+  'updates.reminder.supportEnded.text':
+    'Bu bilgisayarın tarihine göre satın alma sırasında belirtilen destek süresi sona erdi: bu süre ' +
+    '{supportEnd} sonuna kadardı. HilbertRaum olduğu gibi çalışmaya devam eder. Daha yeni sürümler, ' +
+    'varsa, {address}/from/{runningVersion} adresinde listelenir.',
+  'updates.reminder.supportEnded.help':
+    'Bu adresi herhangi bir cihazda bir tarayıcıda açın ve sizinkinden ({runningVersion}) daha yeni ' +
+    'bir sürüm arayın. Bu bilgisayarın tarihi yanlışsa tarihi bu bilgisayarın ayarlarından düzeltin. ' +
+    'Daha yeni bir sürüm varsa o sürümün güncelleme dosyasını indirin, ardından Ayarlar → ' +
+    'Güncellemeler sekmesinde “Dosyadan güncelleme kur…” seçeneğini seçin.',
+  'updates.reminder.supportEndedLongAgo.text.one':
+    'Bu bilgisayarın tarihine göre ({today}) HilbertRaum’un bu sürümü {count} yıllık ve satın alma ' +
+    'sırasında belirtilen destek süresi sona erdi: bu süre {supportEnd} sonuna kadardı. Tarih ' +
+    'yanlışsa tarihi bu bilgisayarın ayarlarından düzeltin. HilbertRaum olduğu gibi çalışmaya devam ' +
+    'eder. Daha yeni sürümler, varsa, {address}/from/{runningVersion} adresinde listelenir.',
+  'updates.reminder.supportEndedLongAgo.text.other':
+    'Bu bilgisayarın tarihine göre ({today}) HilbertRaum’un bu sürümü {count} yıllık ve satın alma ' +
+    'sırasında belirtilen destek süresi sona erdi: bu süre {supportEnd} sonuna kadardı. Tarih ' +
+    'yanlışsa tarihi bu bilgisayarın ayarlarından düzeltin. HilbertRaum olduğu gibi çalışmaya devam ' +
+    'eder. Daha yeni sürümler, varsa, {address}/from/{runningVersion} adresinde listelenir.',
+  'updates.reminder.supportEndedLongAgo.help':
+    'Bu adresi herhangi bir cihazda bir tarayıcıda açın ve sizinkinden ({runningVersion}) daha yeni ' +
+    'bir sürüm arayın. Varsa o sürümün güncelleme dosyasını indirin. Ardından Ayarlar → ' +
+    'Güncellemeler sekmesinde “Dosyadan güncelleme kur…” seçeneğini seçin.',
+  'updates.policy.unreadable.text':
+    'Bu sürücünün ilke dosyası (config/policy.json) eksik veya okunamıyor. Güncellemeler hâlâ ' +
+    'kurulabilir.',
+  'updates.policy.unreadable.help':
+    'Bu sürücüyü kuruluşunuz yönetiyorsa BT ekibinize bildirin: güncellemeleri sınırlayan bir kural ' +
+    'artık geçerli olmayabilir. Bu sürücüyü sizin için kimse yönetmiyorsa sürücüyü olduğu gibi ' +
+    'kullanmaya devam edebilirsiniz.',
+  'updates.notice.reference': 'Referans kodu: {code}',
+  'updates.notice.moreHelp':
+    'Daha fazla yardım: {address}. Bu sayfaya ulaşılamıyorsa {releasesAddress} adresini kullanın.',
+  'updates.support.copy': 'Destek için güncelleme ayrıntılarını kopyala',
+  'updates.support.what':
+    'Ayrıntılar İngilizce düz metindir: bunları kopyaladığınız mesajın referans kodu (varsa); ' +
+    'HilbertRaum’un ve bu bilgisayarın sisteminin sürümleri; bu sürücüdeki HilbertRaum sürümleri ve ' +
+    'sürücüdeki “Start HilbertRaum” dosyalarının durumu; bu sürücünün destek süresinin sonu ve ' +
+    'sürücünün güncelleme ilkesi; hazırlanmış veya tamamlanmamış bir güncelleme olup olmadığı ve son ' +
+    'güncelleme denemelerinin nasıl sonuçlandığı; bu sürücüdeki boş alan ve sürücüye yazılıp ' +
+    'yazılamadığı; ve güncelleme günlüğünün son satırları (başlatmalar, kilit açma denemeleri ve ' +
+    'güncelleme adımları, zamanlarıyla birlikte). Günlük satırları ve sonuçlar bu sürücüdeki ' +
+    'dosyalardan gelir. HilbertRaum’un bu sürümünün kendisinin yazdıkları, orada ve ayrıntıların ' +
+    'geri kalanında, hiçbir dosya yolu, kullanıcı adı veya bilgisayar adı içermez; belgelerinizin, ' +
+    'sohbetlerinizin veya parolalarınızın hiçbirini de içermez. Bu dosyalara başka bir program veya ' +
+    'bir kişi de yazmış olabilir: HilbertRaum bu satırlardan, bu bilgisayarın kullanıcı adları ve ' +
+    'klasörleri arasından tanıdıklarını elinden geldiğince kaldırır, ancak bir yolun parçaları, bir ' +
+    'dosya adı veya bir ad kalabilir.',
+  'updates.support.contact': 'Bunları desteğe göndereceğiniz bir mesaja yapıştırın: {contact}',
   // ---- Main-process strings (Phase 41, i18n record §3.3 two-rule boundary) --------------
   'main.ingest.pdfScanDetected': 'Bu PDF bir tarama gibi görünüyor; henüz okunabilir metni yok.',
   'main.ingest.audioNeedsTranscriber':

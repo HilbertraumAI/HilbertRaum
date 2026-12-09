@@ -294,15 +294,33 @@ export interface WorkspaceIpcHooks {
    *  start's paths, the startup line's; repo-hygiene.test.ts holds the call site). Left out (the test contexts), no line
    *  is written and none is counted as skipped. */
   updateLog?: UpdateLogPaths
+  /** App-update T6.12 (F-21, W-58): this start is a macOS copy run from the start file's cache folder with no drive root
+   *  (`index.ts` passes the value `initBackend` decided; repo-hygiene.test.ts holds the call site). It rides on the
+   *  states the gate is shown (`WorkspaceStateInfo.macCacheCopy`) until this process's workspace is first `unlocked`.
+   *  Left out or false (the test contexts, any other start), no state carries it. */
+  macCacheCopy?: boolean
 }
 
 export function registerWorkspaceIpc(ctx: AppContext, hooks: WorkspaceIpcHooks = {}): void {
   const ipcHandle = guardedHandleFor(ctx)
   // The parameters of every failure key, the gate's too (`shared/workspace-failure-keys.ts`).
   const failureParams = workspaceFailureParams(hooks.appVersion)
-  /** A state the gate is shown, with this version on it (T2.6). */
-  const forGate = (state: WorkspaceStateInfo): WorkspaceStateInfo =>
-    hooks.appVersion === undefined ? state : { ...state, appVersion: hooks.appVersion }
+  // App-update T6.12 (docs/app-updates.md §3.6 "How it reaches the screen"): the macOS notice's fact, cleared for good at
+  // the first `unlocked` state this registration sees: at the start (a workspace opened before the channels), after
+  // every unlock attempt and create (one that opened the workspace and then failed a step included), when a lock begins,
+  // and on any state handed to the gate. The state is read through `getState()`, a status read.
+  let macCacheCopyNotice = hooks.macCacheCopy === true
+  const noteUnlocked = (): void => {
+    if (macCacheCopyNotice && ctx.workspace.getState().state === 'unlocked') macCacheCopyNotice = false
+  }
+  noteUnlocked()
+  /** A state the gate is shown, with this version on it (T2.6), and the macOS notice's fact until the first unlock
+   *  (T6.12). */
+  const forGate = (state: WorkspaceStateInfo): WorkspaceStateInfo => {
+    if (state.state === 'unlocked') macCacheCopyNotice = false
+    const shown = hooks.appVersion === undefined ? state : { ...state, appVersion: hooks.appVersion }
+    return macCacheCopyNotice ? { ...shown, macCacheCopy: true } : shown
+  }
   ipcHandle(IPC.getWorkspaceState, (): WorkspaceStateInfo => forGate(ctx.workspace.getState()))
 
   // App-update T3.10 (the T3.10 sheet's (c)): a start that opened a plaintext workspace (dev builds only: it needs
@@ -340,6 +358,7 @@ export function registerWorkspaceIpc(ctx: AppContext, hooks: WorkspaceIpcHooks =
     const result = attemptUnlock(password, (err) => {
       thrown = err
     })
+    noteUnlocked() // T6.12: an unlock that opened the workspace, a step after the open failing included
     writeUnlockLine(hooks.updateLog, {
       result: result.ok ? 'ok' : result.reason,
       open: ctx.workspace.takeOpenFacts?.() ?? null,
@@ -706,6 +725,8 @@ export function registerWorkspaceIpc(ctx: AppContext, hooks: WorkspaceIpcHooks =
         // system call only; any other error keeps its message (#844's open failure adds what failed, its `failure`).
         log.error('Workspace create failed', failureForLog(err))
         return { ok: false, reason: 'error', message: tMain('main.workspace.createFailed') }
+      } finally {
+        noteUnlocked() // T6.12: a create that opened the workspace, a step after the open failing included
       }
     }
   )
@@ -816,6 +837,7 @@ export function registerWorkspaceIpc(ctx: AppContext, hooks: WorkspaceIpcHooks =
     // invoke RESOLVES, so the refusal is what the user's next click gets either way.
     ctx.workspace.beginLock()
     try {
+      noteUnlocked() // T6.12: the workspace this lock closes was unlocked (inside the try: the disarm below covers it)
       // The locked state is the one the gate shows next (T2.6: with this version on it).
       return forGate(await runLockTeardown(ctx))
     } catch (err) {

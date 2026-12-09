@@ -386,6 +386,14 @@ export interface WorkspaceStateInfo {
    * a create or a password change answers (the shell takes those, not the gate).
    */
   appVersion?: string
+  /**
+   * App-update T6.12 (F-21, W-58; docs/app-updates.md §3.6 "The macOS notice's values"): this start is a macOS copy run
+   * from the start file's cache folder with no drive root, so the gate shows `UPD-MAC-CACHE-COPY` in place of the
+   * unlock or the create screen. Present only on such a start, on the states the gate is shown (`getWorkspaceState`,
+   * `lockWorkspace`'s answer), and only until this process's workspace is first `unlocked` (by an unlock, a create or
+   * any other way): from then on no state carries it. Never on a failed start's state (`start_failed`).
+   */
+  macCacheCopy?: true
 }
 
 /** Result of an unlock/create action (a wrong password is a normal, non-throwing result).
@@ -3828,6 +3836,11 @@ export type AuditEventType =
   /** A pack article saved as a document (#340 Tier-2): ids + counts only — the pack id, the new
    *  document id, status, chunkCount. Never the entry path or either title. */
   | 'knowledge_pack_article_saved'
+  /** App update (W-18, docs/app-updates.md §8.6; T6.10b): an import that prepared an update on the drive while the
+   *  workspace admitted work (unlocked, no lock tearing down; one made otherwise is in the drive's `update.log` only).
+   *  Content-free: a fixed message and metadata `{ version }` only, the version as staged; never a path or the update
+   *  file's name. */
+  | 'update_staged'
 
 /** One audit-log entry (a `runtime_events` row), newest-first over the IPC surface. */
 export interface AuditEvent {

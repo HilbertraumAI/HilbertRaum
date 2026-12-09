@@ -17,6 +17,15 @@ this priority:
    this way; the drive's launcher covers it.
 3. **App-data fallback** — `app.getPath('userData')` for a normal install / dev run.
 
+On macOS the drive's launcher unpacks the app into `~/Library/Caches/HilbertRaum/` (a folder named after
+the drive's `.app.zip`) and starts it from there with `HILBERTRAUM_DRIVE_ROOT` set. A copy started from
+that cache folder in another way, from the Dock for example, has no drive root and would land on the
+app-data fallback: so it shows **"Start HilbertRaum on the drive"** in place of the unlock or the create
+screen, with **Quit HilbertRaum** and **Use a workspace on this computer instead**, which goes on with the
+fallback (app-update F-21, [`app-updates.md`](app-updates.md) §3.6 "The macOS notice's values"). The
+choice is kept for that run only; nothing is written for it. A translocated copy runs from elsewhere, is
+not recognized and starts as before.
+
 From the root, these paths are derived and created (idempotently) on first run:
 
 ```
@@ -69,15 +78,16 @@ From the root, these paths are derived and created (idempotently) on first run:
 │   ├── confirmed/         #   <v>_<os>, empty: version <v> opened on system <os> (the app writes it, P7's
 │   │                      #   second half; the start files and the update scripts read it)
 │   ├── staging/           # an imported update file, staged (app-updates.md §4.2, §4.5; made by an
-│   │   │                  #   import's data pass, never earlier; no screen offers the import yet)
+│   │   │                  #   import's data pass, never earlier; this version prepares, installs nothing)
 │   │   ├── <v>/           #   the staged update of version <v>, at most one: files/ (its members, each
 │   │   │                  #   under its member name), then hilbertraum-release.dsse.json (the verified
 │   │   │                  #   envelope), staged.txt (the member list the apply reads) and, last,
 │   │   │                  #   staged.json (the commit marker); each written as <name>.tmp + a rename
 │   │   └── .incoming-<v>/ #   the members of <v> while they are written and hashed; removed by the
 │   │                      #   commit, a refusal, a cancel or the next start's sweep
-│   ├── .write-probe       #   transient: an import's write check writes one byte here and deletes it
-│   │                      #   again (a file another program holds may stay until the next import)
+│   ├── .write-probe       #   transient: the write check of an import or of "Copy update details for
+│   │                      #   support" writes one byte here and deletes it again (a file another
+│   │                      #   program holds may stay until the next check)
 │   └── last-result.txt    #   the update attempts' outcome lines, append-only: the update scripts write
 │                          #   applied, went-back, fallback, incomplete, timeout, io-error or
 │                          #   synced-folder, a start file's launch counter fallback, and the app its own
@@ -181,9 +191,10 @@ HILBERTRAUM/
 │                                                #   app-updates.md §8.2); staging/ (an imported update: <v>/ with
 │                                                #   files/, hilbertraum-release.dsse.json, staged.txt and, last,
 │                                                #   staged.json, at most one; .incoming-<v>/ while its members are
-│                                                #   written and hashed; app-updates.md §4.2, §4.5); .write-probe (an
-│                                                #   import's one-byte check, deleted again unless another program
-│                                                #   holds it); last-result.txt (the update scripts', the start
+│                                                #   written and hashed; app-updates.md §4.2, §4.5); .write-probe (the
+│                                                #   one-byte write check of an import or of "Copy update details for
+│                                                #   support", deleted again unless another program holds it);
+│                                                #   last-result.txt (the update scripts', the start
 │                                                #   files' and the app's outcome lines; an import's commit
 │                                                #   appends its `cleared` line); since P7 also the update's
 │                                                #   own entries, as in the layout above: applying/ (an update
@@ -273,7 +284,9 @@ HILBERTRAUM/
 >   exists since app-update P7's first half: a forward update's script writes `<v>.json` there (one
 >   line: the version it installed and, per system, the version it replaced, `none` or `unknown`) and
 >   `<v>.dsse.json` (a copy of the update's signed envelope), for the new version to read; release 1
->   never reads them (`app-updates.md` §5.5 "J5's records"). No build hands an update to the scripts
+>   reads only `<its own version>.dsse.json`, for the "Start files" line of "Copy update details for
+>   support", and never reads `<v>.json` (`app-updates.md` §5.5 "J5's records", §5.9 `Start files`).
+>   No build hands an update to the scripts
 >   yet (see *Updating a drive* below). `incoming/` is not part of the update design and was never
 >   built: an import stages under `updates/staging/` (`app-updates.md` §4.2). The rest are **not shipped**: the workspace is a single flat dir whose DB is
 >   `hilbertraum.sqlite` or `hilbertraum.sqlite.enc` (mode is an attribute, not a directory), and the embeddings
@@ -284,9 +297,12 @@ HILBERTRAUM/
 
 ## Updating a drive (manual — spec §12.3)
 
-In-app updates from a signed update file, imported offline, are **planned** (design record:
-[`app-updates.md`](app-updates.md)). Until they ship there is **no in-app updater**, and the manual
-update below is the way. Updating a prepared
+This version can import a signed update file offline (**Settings → Updates**, or **Updates and help…**
+on the unlock screen) and **prepare** the update on the drive, under `updates/staging/`; it does not
+install it. A copy built without the project's update keys (a developer build) offers no import: the
+button's place shows "This copy of HilbertRaum can’t install update files."; the release builds carry
+the keys. Finishing an update comes with a later version (design record:
+[`app-updates.md`](app-updates.md)). Until then the manual update below is the way. Updating a prepared
 drive is the same flow as building it, run again from a machine with the repo:
 
 1. `prepare-drive --target <drive>` refreshes `model-manifests/` + the bundled skills, docs and
@@ -370,8 +386,8 @@ empty (see [`packaging.md`](packaging.md) + [`model-policy.md`](model-policy.md)
 version read these names this way; [`app-updates.md`](app-updates.md) §8.1). A DIY or developer
 drive has no `updates` key, its `policy.json` byte for byte what it was before the block existed; a
 Kit's has `"updates": {"allow_online_check": true}`. The update policy has its own reader
-(`readUpdatePolicy`, `services/policy.ts`), read from disk at each call; in this build only the sell
-gate calls it, since the in-app update it governs is not built yet.
+(`readUpdatePolicy`, `services/policy.ts`), read from disk at each call: by the update import (every
+import, and the update status the screens show) and by the sell gate.
 
 | Key | Written by | Meaning |
 |---|---|---|
@@ -386,7 +402,9 @@ error, over 1 MiB, saved as UTF-16), **leaves installing allowed** and is report
 junk *value* blocks: a blocked update is a management control, and a damaged policy must never block
 the signed repair ([`security-model.md`](security-model.md) "Policy precedence"). A later writer
 never widens the `max_version` grammar and never changes the types of `allow_user_install` or of
-`updates`: release 1 would read the new form as invalid and block every install.
+`updates`: release 1 would read the new form as invalid and block every install. How an administrator
+blocks or limits updates with these keys, what a user then sees, and the update files' names:
+[`user-guide.md`](user-guide.md) §14 "Managing updates (for administrators)".
 
 At its end `prepare-drive` writes **`config/drive-release.json`**, the record of what the drive was
 built with: the version of the apps at the root (only when exactly one app per system is there and all

@@ -8,7 +8,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 import * as ts from 'typescript'
 import { transformWithEsbuild } from 'vite'
 import { en, UI_LANGUAGE_CODES } from '../../src/shared/i18n'
-import { UPDATE_ADDRESS } from '../../src/shared/update-address'
+import { REGISTRATION_ADDRESS, RELEASES_ADDRESS, SUPPORT_CONTACT, UPDATE_ADDRESS } from '../../src/shared/update-address'
 import { guardChildStdio } from '../../src/main/services/runtime/sidecar'
 import { supportedExtensions } from '../../src/main/services/ingestion/parsers'
 import { ENCRYPTED_DOC_SUFFIX } from '../../src/main/services/workspace-vault'
@@ -801,6 +801,194 @@ describe('repo hygiene — the app passes the update log’s drive to the worksp
   })
 })
 
+// App-update T6.12 (F-21, W-58; docs/app-updates.md §3.6 "Where it is decided", "How it reaches the screen", "Quit
+// HilbertRaum"): the macOS cache-copy fact is decided once in `initBackend`, from `locateDriveRoot`'s answer, before
+// `resolvePaths` and anything it makes; the gate learns it through the workspace IPC's hooks, and the main window's close
+// reads it with the state at the close. Both readers are optional (a test context leaves them out), so a start that lost
+// either would pass every other suite and show no notice, or keep a Mac app open after "Quit HilbertRaum". Nothing is
+// written for it: the value is read nowhere else (no log field), and the notice's code is in no file under `src/main`.
+describe('repo hygiene — the macOS cache-copy fact: decided once, read by the gate and the close only (app-update T6.12)', () => {
+  it('main/index.ts decides it in initBackend between locateDriveRoot and resolvePaths, and hands it to the hooks and the lifecycle', () => {
+    const file = join(DESKTOP_ROOT, 'src', 'main', 'index.ts')
+    const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+    const calls = new Map<string, ts.CallExpression[]>()
+    const visit = (n: ts.Node): void => {
+      if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) {
+        calls.set(n.expression.text, [...(calls.get(n.expression.text) ?? []), n])
+      }
+      ts.forEachChild(n, visit)
+    }
+    visit(source)
+    const one = (name: string): ts.CallExpression => {
+      const found = calls.get(name) ?? []
+      expect(found, `exactly one ${name}(...) call in main/index.ts`).toHaveLength(1)
+      return found[0]!
+    }
+    const decide = one('isMacCacheCopy')
+    const locate = one('locateDriveRoot')
+    const resolvePathsCall = one('resolvePaths')
+    const initBackend = source.statements.find(
+      (s): s is ts.FunctionDeclaration => ts.isFunctionDeclaration(s) && s.name?.text === 'initBackend'
+    )
+    expect(initBackend, 'function initBackend').toBeDefined()
+    expect(decide.getStart() > initBackend!.getStart() && decide.getEnd() < initBackend!.getEnd(), 'inside initBackend').toBe(true)
+    expect(locate.getEnd() < decide.getStart() && decide.getEnd() < resolvePathsCall.getStart(), 'after locateDriveRoot, before resolvePaths').toBe(true)
+
+    // Its four facts, the record's: this platform, the drive root locateDriveRoot answered, Electron's exe, the home folder.
+    const located = locate.parent
+    expect(ts.isVariableDeclaration(located) && ts.isIdentifier(located.name), 'locateDriveRoot’s answer is kept by name').toBe(true)
+    const facts = decide.arguments[0]
+    expect(decide.arguments).toHaveLength(1)
+    expect(facts !== undefined && ts.isObjectLiteralExpression(facts)).toBe(true)
+    const factText = Object.fromEntries(
+      (facts as ts.ObjectLiteralExpression).properties.map((p) => [
+        p.name?.getText(source) ?? '',
+        ts.isPropertyAssignment(p) ? p.initializer.getText(source) : p.getText(source)
+      ])
+    )
+    expect(factText).toEqual({
+      platform: 'process.platform',
+      driveRoot: `${((located as ts.VariableDeclaration).name as ts.Identifier).text}.root`,
+      exePath: "app.getPath('exe')",
+      home: 'homedir()'
+    })
+
+    // The answer is kept in a module variable (the lifecycle's dependencies are built at module level), by assignment.
+    const assigned = decide.parent
+    expect(
+      ts.isBinaryExpression(assigned) && assigned.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(assigned.left),
+      'the answer is assigned to a variable'
+    ).toBe(true)
+    const kept = ((assigned as ts.BinaryExpression).left as ts.Identifier).text
+    const declaredAtModuleLevel = source.statements.some(
+      (s) => ts.isVariableStatement(s) && s.declarationList.declarations.some((d) => ts.isIdentifier(d.name) && d.name.text === kept)
+    )
+    expect(declaredAtModuleLevel, `${kept} is a module-level variable`).toBe(true)
+
+    // The gate's reader: the one registerWorkspaceIpc call's hooks object carries it, as a plain property.
+    const hooks = one('registerWorkspaceIpc').arguments[1]
+    const hook =
+      hooks !== undefined && ts.isObjectLiteralExpression(hooks)
+        ? hooks.properties.find(
+            (p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === 'macCacheCopy'
+          )
+        : undefined
+    expect(hook !== undefined && ts.isIdentifier(hook.initializer) && hook.initializer.text === kept, `macCacheCopy: ${kept}`).toBe(true)
+
+    // The close's reader: the lifecycle's own dependency, with the state at the close (null with no context), a line of
+    // its own beside #1002's narrower `workspaceLocked`.
+    const deps = one('createAppLifecycleHandlers').arguments[0]
+    const close =
+      deps !== undefined && ts.isObjectLiteralExpression(deps)
+        ? deps.properties.find(
+            (p): p is ts.PropertyAssignment =>
+              ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === 'macCacheCopyClose'
+          )
+        : undefined
+    expect(close?.initializer.getText(source)).toBe(
+      `() => ({ macCacheCopy: ${kept}, state: ctx?.workspace.getState().state ?? null })`
+    )
+
+    // Nothing else reads it: its declaration, the assignment, the hook and the lifecycle dependency (no log field).
+    let uses = 0
+    const count = (n: ts.Node): void => {
+      if (ts.isIdentifier(n) && n.text === kept) uses++
+      ts.forEachChild(n, count)
+    }
+    count(source)
+    expect(uses, `${kept} is named only where it is declared, decided, handed to the gate and read at the close`).toBe(4)
+
+    // Nor in the two files that carry it on (T6.12 review m4), counted the same way (names in the syntax tree, so a
+    // comment does not count): in ipc/registerWorkspaceIpc.ts the hook `macCacheCopy` (declared, read once at
+    // registration, put on a gate's state) and the latch `macCacheCopyNotice` (declared, read and cleared at an
+    // `unlocked` state, cleared in `forGate`, read there); in shutdown.ts the close's dependency `macCacheCopyClose`
+    // (declared, called once). A log call naming one of them turns this red.
+    const usesIn = (file: string, name: string): number => {
+      const path = join(DESKTOP_ROOT, 'src', 'main', ...file.split('/'))
+      const tree = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+      let n = 0
+      const countIn = (node: ts.Node): void => {
+        if (ts.isIdentifier(node) && node.text === name) n++
+        ts.forEachChild(node, countIn)
+      }
+      countIn(tree)
+      return n
+    }
+    expect({
+      'ipc/registerWorkspaceIpc.ts macCacheCopy': usesIn('ipc/registerWorkspaceIpc.ts', 'macCacheCopy'),
+      'ipc/registerWorkspaceIpc.ts macCacheCopyNotice': usesIn('ipc/registerWorkspaceIpc.ts', 'macCacheCopyNotice'),
+      'shutdown.ts macCacheCopyClose': usesIn('shutdown.ts', 'macCacheCopyClose')
+    }).toEqual({
+      'ipc/registerWorkspaceIpc.ts macCacheCopy': 3,
+      'ipc/registerWorkspaceIpc.ts macCacheCopyNotice': 5,
+      'shutdown.ts macCacheCopyClose': 2
+    })
+
+    // The counts above see a name, not a value: a log line of `facts` in shutdown.ts's `macCacheCopyQuits`, of the state
+    // `forGate` answers in registerWorkspaceIpc.ts, or of the paths `isMacCacheCopy` compares in services/workspace.ts
+    // (a home folder, an executable's path) names none of them (T6.9b lens 3 m2). So these bodies make no call whose
+    // target starts with `log.`, `deps.log.` or `console.`: the three functions, and the two handlers whose answer is
+    // `forGate`'s, `getWorkspaceState` and `lockWorkspace`. A body not found is a red row too (null), so a rename cannot
+    // empty the check.
+    const logCallsIn = (file: string, pick: (node: ts.Node, tree: ts.SourceFile) => ts.Node | undefined): string[] | null => {
+      const path = join(DESKTOP_ROOT, 'src', 'main', ...file.split('/'))
+      const tree = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+      let body: ts.Node | undefined
+      const find = (node: ts.Node): void => {
+        body ??= pick(node, tree)
+        if (body === undefined) ts.forEachChild(node, find)
+      }
+      find(tree)
+      if (body === undefined) return null
+      const calls: string[] = []
+      const walk = (node: ts.Node): void => {
+        if (ts.isCallExpression(node) && /^(?:log|deps\.log|console)\./.test(node.expression.getText(tree))) calls.push(node.getText(tree))
+        ts.forEachChild(node, walk)
+      }
+      walk(body)
+      return calls
+    }
+    /** The body of the function named `name`: a declaration, or a variable whose value is an arrow or a function. */
+    const fn =
+      (name: string) =>
+      (node: ts.Node): ts.Node | undefined => {
+        if (ts.isFunctionDeclaration(node) && node.name?.text === name) return node.body
+        if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === name && node.initializer !== undefined) {
+          if (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer)) return node.initializer.body
+        }
+        return undefined
+      }
+    /** The handler `ipcHandle(IPC.<channel>, handler)` registers. */
+    const handlerOf =
+      (channel: string) =>
+      (node: ts.Node, tree: ts.SourceFile): ts.Node | undefined => {
+        if (!ts.isCallExpression(node) || node.expression.getText(tree) !== 'ipcHandle' || node.arguments[0]?.getText(tree) !== `IPC.${channel}`) return undefined
+        const handler = node.arguments[1]
+        return handler !== undefined && (ts.isArrowFunction(handler) || ts.isFunctionExpression(handler)) ? handler.body : undefined
+      }
+    expect({
+      'shutdown.ts macCacheCopyQuits': logCallsIn('shutdown.ts', fn('macCacheCopyQuits')),
+      'ipc/registerWorkspaceIpc.ts forGate': logCallsIn('ipc/registerWorkspaceIpc.ts', fn('forGate')),
+      'ipc/registerWorkspaceIpc.ts getWorkspaceState handler': logCallsIn('ipc/registerWorkspaceIpc.ts', handlerOf('getWorkspaceState')),
+      'ipc/registerWorkspaceIpc.ts lockWorkspace handler': logCallsIn('ipc/registerWorkspaceIpc.ts', handlerOf('lockWorkspace')),
+      'services/workspace.ts isMacCacheCopy': logCallsIn('services/workspace.ts', fn('isMacCacheCopy'))
+    }).toEqual({
+      'shutdown.ts macCacheCopyQuits': [],
+      'ipc/registerWorkspaceIpc.ts forGate': [],
+      'ipc/registerWorkspaceIpc.ts getWorkspaceState handler': [],
+      'ipc/registerWorkspaceIpc.ts lockWorkspace handler': [],
+      'services/workspace.ts isMacCacheCopy': []
+    })
+  })
+
+  it('the notice’s code stands in no file under src/main: no log line, no event, no field names it', () => {
+    const named = filesUnder(join(DESKTOP_ROOT, 'src', 'main'), /\.(ts|tsx|mts|cts|js|json)$/).filter((f) =>
+      readFileSync(f, 'utf8').includes('UPD-MAC-CACHE-COPY')
+    )
+    expect(named).toEqual([])
+  })
+})
+
 // App-update W-65 (T2.14 S-2): a skill folder made for a newer version is not one that "could not be read". The Skills
 // tab counts the two apart (`reconcileStatus()`: `errorCount` and `needsNewerAppCount`), and so must the start's log
 // lines, which support reads after a "Go back": a count of unreadable folders that includes the newer ones blames the
@@ -877,12 +1065,18 @@ const placeholderAddressShips = (address: string, version: string): boolean =>
   new URL(address).hostname.endsWith('.invalid') && version !== VERSION_BEFORE_RELEASE_1
 
 describe('repo hygiene — the update address is one constant, and its placeholder never ships (app-update T2.6)', () => {
-  it('src/ writes the update address once, in shared/update-address.ts', () => {
+  // T6.4b (record §3.3): the releases page and O4's two values are constants of the same module, each written once.
+  it.each([
+    ['UPDATE_ADDRESS', UPDATE_ADDRESS],
+    ['RELEASES_ADDRESS', RELEASES_ADDRESS],
+    ['REGISTRATION_ADDRESS', REGISTRATION_ADDRESS],
+    ['SUPPORT_CONTACT', SUPPORT_CONTACT]
+  ])('src/ writes %s once, in shared/update-address.ts', (name, value) => {
     const writes = filesUnder(join(DESKTOP_ROOT, 'src'), /\.(ts|tsx)$/).flatMap((file) => {
-      const count = readFileSync(file, 'utf8').split(UPDATE_ADDRESS).length - 1
+      const count = readFileSync(file, 'utf8').split(value).length - 1
       return count === 0 ? [] : [`${relative(DESKTOP_ROOT, file).split('\\').join('/')}: ${count}`]
     })
-    expect(writes, 'import UPDATE_ADDRESS from shared/update-address.ts instead of writing the address').toEqual([
+    expect(writes, `import ${name} from shared/update-address.ts instead of writing it`).toEqual([
       'src/shared/update-address.ts: 1'
     ])
   })
@@ -892,6 +1086,19 @@ describe('repo hygiene — the update address is one constant, and its placehold
     expect(
       placeholderAddressShips(UPDATE_ADDRESS, version),
       `UPDATE_ADDRESS (${UPDATE_ADDRESS}) is still the placeholder at version ${version}: type the real address (P11c, O15)`
+    ).toBe(false)
+  })
+
+  // O4's two values (record §3.3 "O4's two values"): each compared with its own placeholder text, byte for byte, never by
+  // a URL test, since the owner may type the support contact as an email address or plain text.
+  it.each([
+    ['REGISTRATION_ADDRESS', REGISTRATION_ADDRESS, 'https://registration-address.invalid'],
+    ['SUPPORT_CONTACT', SUPPORT_CONTACT, 'https://support-contact.invalid']
+  ])('%s’s placeholder does not outlive version 0.1.66', (name, value, placeholder) => {
+    const version = JSON.parse(readFileSync(join(DESKTOP_ROOT, 'package.json'), 'utf8')).version as string
+    expect(
+      value === placeholder && version !== VERSION_BEFORE_RELEASE_1,
+      `${name} (${value}) is still the placeholder at version ${version}: type the owner's value (P11c, O4)`
     ).toBe(false)
   })
 })
@@ -2085,7 +2292,11 @@ describe('repo hygiene — the renderer keeps only listed UI preferences in loca
       'language this build has: those screens follow the OS language until the next unlock writes it again',
     'hilbertraum.chat.listCollapsed': "'1' when the conversation list is collapsed. Lost: the list opens expanded",
     'hilbertraum.docs.railCollapsed': "'1' when the Documents section rail is collapsed. Lost: the rail opens expanded",
-    'hilbertraum.docs.locationsMoreOpen': "'1' when the rail's \"More\" list is open. Lost: it starts closed"
+    'hilbertraum.docs.locationsMoreOpen': "'1' when the rail's \"More\" list is open. Lost: it starts closed",
+    // App-update T6.4b (docs/app-updates.md §8.4 "The dismissal's key and form", §8.7).
+    'hilbertraum.updates.dismissedReminders':
+      'the local date "Hide for 6 months" was last chosen on each update reminder (JSON, one entry per code; a write ' +
+      'keeps every entry it did not set). Lost, foreign or not readable: a reminder only shows again'
   }
 
   // The profile's other stores carry the same hazard as localStorage and hold nothing today, so each is refused by

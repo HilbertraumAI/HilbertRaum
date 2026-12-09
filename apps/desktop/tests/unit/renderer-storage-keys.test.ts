@@ -10,7 +10,9 @@ const PRODUCT_KEYS: Record<string, string> = {
   'hilbertraum.uiLanguage': 'i18n.tsx',
   'hilbertraum.chat.listCollapsed': 'screens/ChatScreen.tsx',
   'hilbertraum.docs.railCollapsed': 'screens/documents/types.ts',
-  'hilbertraum.docs.locationsMoreOpen': 'screens/documents/types.ts'
+  'hilbertraum.docs.locationsMoreOpen': 'screens/documents/types.ts',
+  // App-update T6.4b: per reminder code, the local date of the last "Hide for 6 months" (docs/app-updates.md §8.4).
+  'hilbertraum.updates.dismissedReminders': 'screens/updates/update-reminders.ts'
 }
 // Written only by the dev preview harness (never read by the app).
 const DEV_HARNESS_KEYS = ['hilbertraum.chat.listView']

@@ -88,8 +88,14 @@ function causeOf(error: unknown): ImportIoCause {
   return { code: field('code'), syscall: field('syscall') }
 }
 
+/** A valid line as G0's trimming left it (the CR dropped, outer blanks trimmed), beside its three fields (T6.10a). */
+export interface LastResultText {
+  readonly text: string
+  readonly line: LastResultLine
+}
+
 /** One line by G0's rules and §5.3's, or null: one CR at its end removed first, then the byte and length rules. */
-function parseLine(raw: Buffer): LastResultLine | null {
+function parseLine(raw: Buffer): LastResultText | null {
   const line = raw.length > 0 && raw[raw.length - 1] === 0x0d ? raw.subarray(0, raw.length - 1) : raw
   if (line.length > LINE_MAX_BYTES) return null
   for (const byte of line) if (byte !== 0x09 && (byte < 0x20 || byte > 0x7e)) return null
@@ -99,29 +105,30 @@ function parseLine(raw: Buffer): LastResultLine | null {
   if (fields.length < 3) return null
   const [code, version, token] = fields as [string, string, string]
   if (!CODE.test(code) || version.length > FIELD_MAX_BYTES || parseSemver(version) === null || token.length > FIELD_MAX_BYTES) return null
-  return { code, version, token }
+  return { text, line: { code, version, token } }
 }
 
 /**
- * The last valid line of the bytes a read took (`window`: the file's last 65,536 bytes; `cut`: the file is longer, so
- * everything up to and including the window's first LF is dropped), or null.
+ * The valid lines of the bytes a read took (`window`: the file's last 65,536 bytes; `cut`: the file is longer, so
+ * everything up to and including the window's first LF is dropped), in file order.
  */
-function lastValidLineOf(window: Buffer, cut: boolean): LastResultLine | null {
+function validLinesOf(window: Buffer, cut: boolean): LastResultText[] {
   let bytes = window
   if (cut) {
     const lf = bytes.indexOf(0x0a)
-    if (lf < 0) return null
+    if (lf < 0) return []
     bytes = bytes.subarray(lf + 1)
   }
-  let last: LastResultLine | null = null
+  const valid: LastResultText[] = []
   for (let start = 0; start <= bytes.length; ) {
     const lf = bytes.indexOf(0x0a, start)
     const end = lf < 0 ? bytes.length : lf
-    last = parseLine(bytes.subarray(start, end)) ?? last
+    const parsed = parseLine(bytes.subarray(start, end))
+    if (parsed !== null) valid.push(parsed)
     if (lf < 0) break
     start = lf + 1
   }
-  return last
+  return valid
 }
 
 /** The same file the lstat saw (device and file id), a regular file, still with one name. */
@@ -137,37 +144,91 @@ async function closeQuietly(handle: LastResultFileHandle): Promise<void> {
 }
 
 /**
+ * What a checked read of one file found (T6.10a; record §5.9 V7, "Every file the builder opens"): what `read` made of
+ * the open file; `absent` (the `lstat` answered ENOENT); `not-a-file` (a link, anything but a regular file, a file with a
+ * second name, or an open file that is not the one the `lstat` saw); `failed` (any other call that failed, `read`'s own
+ * throw included).
+ */
+export type CheckedRead<T> =
+  | { readonly kind: 'read'; readonly value: T }
+  | { readonly kind: 'absent' }
+  | { readonly kind: 'not-a-file' }
+  | { readonly kind: 'failed'; readonly cause: ImportIoCause }
+
+/**
+ * The one checked open of this module (Q3): `lstat` at `path`, never through a link (a regular file with one name, else
+ * `not-a-file`, never opened); the open read-only, with O_NOFOLLOW and O_NONBLOCK on macOS and Linux; the descriptor's
+ * `stat`, which must be the same file the `lstat` saw, still with one name; then `read` on the open file and its size;
+ * then the close, whatever came before. Never throws.
+ */
+export async function readCheckedFile<T>(
+  path: string,
+  fs: LastResultFileSystem,
+  platform: NodeJS.Platform,
+  read: (handle: LastResultFileHandle, size: number) => Promise<T>
+): Promise<CheckedRead<T>> {
+  let handle: LastResultFileHandle
+  let named: LastResultStats
+  try {
+    named = await fs.lstat(path)
+  } catch (error) {
+    const cause = causeOf(error)
+    return cause.code === 'ENOENT' ? { kind: 'absent' } : { kind: 'failed', cause }
+  }
+  if (named.isSymbolicLink() || !named.isFile() || named.nlink > 1n) return { kind: 'not-a-file' }
+  try {
+    handle = await fs.open(path, constants.O_RDONLY | posixFlags(platform))
+  } catch (error) {
+    return { kind: 'failed', cause: causeOf(error) }
+  }
+  try {
+    const opened = await handle.stat()
+    if (!sameFile(named, opened)) return { kind: 'not-a-file' }
+    return { kind: 'read', value: await read(handle, Number(opened.size)) }
+  } catch (error) {
+    return { kind: 'failed', cause: causeOf(error) }
+  } finally {
+    await closeQuietly(handle)
+  }
+}
+
+/** Up to `max` bytes of an open file of `size` bytes: its last ones (`end`, an append-only file, G0) or its first ones
+ *  (`start`, any other text file), with whether the file is longer than what was read. */
+export async function readWindow(handle: LastResultFileHandle, size: number, from: 'end' | 'start', max: number = LAST_RESULT_WINDOW_BYTES): Promise<{ bytes: Buffer; cut: boolean }> {
+  const window = Buffer.alloc(Math.min(max, size))
+  const first = from === 'end' ? size - window.length : 0
+  let got = 0
+  while (got < window.length) {
+    const { bytesRead } = await handle.read(window, got, window.length - got, first + got)
+    if (!(bytesRead > 0)) break
+    got += bytesRead
+  }
+  return { bytes: window.subarray(0, got), cut: size > max }
+}
+
+/** The valid lines of an append-only file's window read (the last 65,536 bytes, the first partial line dropped). */
+async function readValidLines(path: string, fs: LastResultFileSystem, platform: NodeJS.Platform): Promise<LastResultText[] | null> {
+  const read = await readCheckedFile(path, fs, platform, (handle, size) => readWindow(handle, size, 'end'))
+  return read.kind === 'read' ? validLinesOf(read.value.bytes, read.value.cut) : null
+}
+
+/**
  * The last valid line of the file at `path` (`last-result.txt`, or `last-result.seen` read by the same rules), or null:
  * no file, a link, a file with a second name or anything but a regular file at the name, no valid line, or a read that
  * failed. Never throws.
  */
 export async function readLastValidLine(path: string, fs: LastResultFileSystem, platform: NodeJS.Platform): Promise<LastResultLine | null> {
-  let handle: LastResultFileHandle
-  let named: LastResultStats
-  try {
-    named = await fs.lstat(path)
-    if (named.isSymbolicLink() || !named.isFile() || named.nlink > 1n) return null
-    handle = await fs.open(path, constants.O_RDONLY | posixFlags(platform))
-  } catch {
-    return null
-  }
-  try {
-    const opened = await handle.stat()
-    if (!sameFile(named, opened)) return null
-    const size = Number(opened.size)
-    const window = Buffer.alloc(Math.min(LAST_RESULT_WINDOW_BYTES, size))
-    let got = 0
-    while (got < window.length) {
-      const { bytesRead } = await handle.read(window, got, window.length - got, size - window.length + got)
-      if (!(bytesRead > 0)) break
-      got += bytesRead
-    }
-    return lastValidLineOf(window.subarray(0, got), size > LAST_RESULT_WINDOW_BYTES)
-  } catch {
-    return null
-  } finally {
-    await closeQuietly(handle)
-  }
+  return (await readValidLines(path, fs, platform))?.at(-1)?.line ?? null
+}
+
+/**
+ * The last `count` valid lines of the file at `path`, oldest first, each as G0's trimming left it beside its three
+ * fields (record §5.9 `Last update results`; T6.10a): the same line rule, window read and file checks as
+ * `readLastValidLine`, so the last of them is the line that reader gives. Empty where it gives null. Never throws.
+ */
+export async function readLastValidLines(path: string, fs: LastResultFileSystem, platform: NodeJS.Platform, count: number): Promise<LastResultText[]> {
+  if (!(count > 0)) return []
+  return (await readValidLines(path, fs, platform))?.slice(-count) ?? []
 }
 
 /** Whether `line` marks `version` (§4.5 "Marks <v>"): its version equals it byte for byte and its code is no success. */

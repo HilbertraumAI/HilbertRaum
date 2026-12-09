@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // The update service (app-update T6.2 part 2; F-5, F-14's service half, F-21's refusal; docs/app-updates.md §3.5, §3.6,
-// §4.5): the one object the four update channels register (T6.3) and the start step, on a real scratch file system
-// (record §10.1, the integration tier). The service's own API is driven: `importFile`, `status`, `cancel` and
-// `discardStaged`, with the file dialog a stub that answers a path, closed, or holds until the row lets it go. Every case of
+// §4.5): the one object the five update channels register (T6.3, T6.10a) and the start step, on a real scratch file
+// system (record §10.1, the integration tier). The service's own API is driven: `importFile`, `status`, `cancel`,
+// `discardStaged` and `supportDetails` (record §5.9, whose builder's own rows are updates-support-details.test.ts), with the file dialog a stub that answers a path, closed, or holds until the row lets it go. Every case of
 // tests/fixtures/updates/import/cases.json that case-owners.json gives the service runs here, through that API, against
 // its `expect` (T6.0b, written from the record before this code existed); the reader's and staging's own cases run in
 // updates-bundle.test.ts and updates-staging.test.ts. The rows of their own state their expected values from the fixtures
@@ -77,6 +77,7 @@ import { open as openFile, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, relative, sep } from 'node:path'
 import { renameWithRetry } from '../../src/main/services/fs-retry'
+import { logRedactionRoots, setLogRedactionRoots } from '../../src/main/services/log-redact'
 import { log } from '../../src/main/services/logging'
 import { readUpdatePolicy } from '../../src/main/services/policy'
 import type { BundleFileHandle, BundleFileSystem } from '../../src/main/services/updates/bundle'
@@ -87,6 +88,7 @@ import { createUpdateService, NODE_START_FS, type StartFileSystem, type UpdateSe
 import { NODE_STAGING_FS, type StagingFileHandle, type StagingFileSystem } from '../../src/main/services/updates/staging'
 import { appendUpdateLogLine } from '../../src/main/services/updates/update-log'
 import type { UpdatesStatus } from '../../src/shared/updates/import-types'
+import { SUPPORT_REFERENCE_CODES } from '../../src/shared/updates/support-reference'
 import { FOLDER_LINKS, type FolderLink } from '../helpers/folder-links'
 import { hangBudgetMs } from '../helpers/hang-budget'
 import { DESKTOP_ROOT } from '../helpers/repo-files'
@@ -111,6 +113,8 @@ const WIN32: Host = hostOf({ id: 'a row of its own', host: 'win32' })
 const BUILD_DATE = '2026-10-01T12:00:00Z'
 /** A payload's own text (cases.json `payloads`), read for the values it carries. */
 const payloadOf = (name: string): { version: string; issued: string; requires?: Record<string, string> } => JSON.parse(table.payloads[name] as string)
+/** The support block's form (record §5.9, table B.10; T6.10a's golden). */
+const FORM = JSON.parse(readFileSync(join(IMPORT_FIXTURES, 'support-block-form.json'), 'utf8')) as { firstLine: string; labels: string[]; notAPreparedDrive: string }
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -450,6 +454,8 @@ interface HarnessOptions {
   drive?: Drive
   build?: BuildSpec | null
   dialog?: DialogAnswer[]
+  /** The reads the service is handed, made from the recorded real ones (T6.9b: a read that answers another type). */
+  reads?: (base: UpdateServiceDeps['reads']) => UpdateServiceDeps['reads']
 }
 
 interface Harness {
@@ -492,19 +498,20 @@ function harness(host: Host, items: ReadonlyArray<Record<string, unknown>> = [],
   const { dialog, chooseFile } = dialogStub(() => file)
   dialog.queue.push(...(options.dialog ?? []))
   const hostDeps: UpdateServiceDeps['host'] = { platform: host.os, osVersion: () => host.osVersion, glibc: () => host.glibc, uiLanguage: () => host.uiLanguage }
+  const readDeps: UpdateServiceDeps['reads'] = {
+    policy: (dir) => (reads.push('policy'), readUpdatePolicy(dir)),
+    driveRelease: (root) => (reads.push('driveRelease'), readDriveRelease(root)),
+    rootApps: (root) => (reads.push('rootApps'), rootApps(root)),
+    kitSupport: (root) => (reads.push('kitSupport'), readKitSupport(root)),
+    buildDate: () => BUILD_DATE
+  }
   const service = createUpdateService({
     paths: options.noLayout ? null : { rootPath: drive.root, configPath: drive.at('config'), isPreparedDrive: host.prepared !== false },
     keys: options.keys ?? (host.keys.length === 0 ? [] : TEST_KEYS),
     runningVersion: semver(host.runningVersion),
     host: options.host?.(hostDeps) ?? hostDeps,
     clock: { now: () => Date.now(), monotonic: () => mono.value },
-    reads: {
-      policy: (dir) => (reads.push('policy'), readUpdatePolicy(dir)),
-      driveRelease: (root) => (reads.push('driveRelease'), readDriveRelease(root)),
-      rootApps: (root) => (reads.push('rootApps'), rootApps(root)),
-      kitSupport: (root) => (reads.push('kitSupport'), readKitSupport(root)),
-      buildDate: () => BUILD_DATE
-    },
+    reads: options.reads?.(readDeps) ?? readDeps,
     chooseFile,
     appendLog: (paths, event, fields) => {
       appended.push(event)
@@ -1420,12 +1427,17 @@ describe('the hooks handed to the reader never throw, and the checked file is st
 // ---- rows of their own (record §3.5)
 
 describe('the service\u{2019}s other answers (record §3.5 "The channels\u{2019} values")', () => {
-  it('a root that is no prepared drive, and a failure state with no layout: drive none, UPD-NOT-A-DRIVE, nothing read (F-21)', async () => {
+  it('a root that is no prepared drive, and a failure state with no layout: drive none, UPD-NOT-A-DRIVE, the support block V5\u{2019}s, nothing read (F-21)', async () => {
     for (const h of [harness({ ...WIN32, prepared: false }), harness(WIN32, [], { noLayout: true })]) {
       expect((await h.service.status()).drive).toEqual({ kind: 'none' })
       expect(await h.service.importFile()).toEqual({ kind: 'refused', refusal: { code: 'UPD-NOT-A-DRIVE', params: { runningVersion: '1.0.0' } } })
       expect(await h.service.discardStaged({ version: '1.1.0' })).toEqual({ kind: 'refused', refusal: { code: 'UPD-NOT-A-DRIVE', params: { runningVersion: '1.0.0' } } })
       expect(await h.service.cancel()).toEqual({ kind: 'idle' })
+      // Record §5.9 V5: Reference, App version and System as anywhere; the other twelve fields `not a prepared drive`.
+      expect(await h.service.supportDetails({ reference: 'UPD-NOT-A-DRIVE' })).toEqual({
+        kind: 'details',
+        text: [FORM.firstLine, 'Reference: UPD-NOT-A-DRIVE', 'App version: 1.0.0', `System: win32 10.0.26300 ${process.arch}`, ...FORM.labels.slice(3).map((label) => `${label}: ${FORM.notAPreparedDrive}`)].join('\n') + '\n'
+      })
       expect({ start: h.start.calls, staging: h.staging.calls, bundle: h.bundle.calls, reads: h.reads, appended: h.appended, dialog: h.dialog.opened }).toEqual({
         start: [],
         staging: [],
@@ -2047,5 +2059,457 @@ describe('two orders of answers no row held (record §3.5 updates:discardStaged,
     seams.refusalCause = { code: 'EIO', syscall: 'read' }
     expect(await h.service.importFile()).toEqual({ kind: 'refused', refusal: { code: 'UPD-FILE-DAMAGED', params: {} } })
     expect(h.lines()).toEqual([onThisSystem((c.expect as Expect).log!.line)])
+  })
+})
+
+// ---- updates:supportDetails (record §5.9 "Copy details for support": V2, V5, V7, the `Staged update` row; T6.10a): the
+// service's fifth method over the builder (support-details.ts, whose field rows are updates-support-details.test.ts).
+// Expected values from the record's rows and the form golden (support-block-form.json).
+
+const detailsOf = async (h: Harness, argument?: unknown): Promise<string> => {
+  const answer = await h.service.supportDetails(argument)
+  expect(answer.kind).toBe('details')
+  return answer.text
+}
+/** A field of one value, by its label. */
+const fieldOf = (text: string, label: string): string | undefined =>
+  text
+    .split('\n')
+    .find((line) => line.startsWith(`${label}: `))
+    ?.slice(label.length + 2)
+const probesOf = (h: Harness): number => h.staging.calls.filter((call) => call === 'open updates/.write-probe').length
+const countOf = (h: Harness, read: string): number => h.reads.filter((r) => r === read).length
+const blockReads = (h: Harness): Record<string, number> => ({ probes: probesOf(h), rootApps: countOf(h, 'rootApps'), driveRelease: countOf(h, 'driveRelease') })
+const NOT_CHECKED_WHILE_BUSY = ['Apps on the drive', 'Drive release record', 'Drive writable']
+const STAGED_ONE = [{ staged: '1.1.0', bundle: 'std' }]
+
+describe('updates:supportDetails: the Reference, and one block at a time, the drive read at most once per 250 ms (record §5.9 V2, V7; T6.10a (c), (d))', () => {
+  it('only an own data property `reference` equal to a listed code is copied: every other argument gives Reference: none, the blocks differ in that line only', async () => {
+    const h = harness(WIN32, [{ dir: 'updates' }])
+    const path = 'C:\\Users\\Zorbaq\\secret-folder\\a.txt'
+    const throwing = Object.defineProperty({}, 'reference', {
+      enumerable: true,
+      get: () => {
+        throw new Error('a getter that throws')
+      }
+    })
+    const cases: Array<[string, unknown, string]> = [
+      ['no argument', undefined, 'none'],
+      ['null', null, 'none'],
+      ['an empty object', {}, 'none'],
+      ['a bare string', 'UPD-DRIVE-FULL', 'none'],
+      ['a listed code', { reference: 'UPD-DRIVE-FULL' }, 'UPD-DRIVE-FULL'],
+      ['UPD-MAC-CACHE-COPY, never listed', { reference: 'UPD-MAC-CACHE-COPY' }, 'none'],
+      ['a path', { reference: path }, 'none'],
+      ['a listed code in another case', { reference: 'upd-drive-full' }, 'none'],
+      ['a listed code with a trailing space', { reference: 'UPD-DRIVE-FULL ' }, 'none'],
+      ['an array holding a code', ['UPD-DRIVE-FULL'], 'none'],
+      ['a reference that is an array holding a code', { reference: ['UPD-DRIVE-FULL'] }, 'none'],
+      ['an inherited reference', Object.create({ reference: 'UPD-DRIVE-FULL' }) as object, 'none'],
+      ['a getter that throws', throwing, 'none'],
+      ['a listed code with extra fields', { reference: 'UPD-OLD-FILE', other: path, confirmToken: path }, 'UPD-OLD-FILE']
+    ]
+    const rest = new Set<string>()
+    for (const [label, argument, reference] of cases) {
+      const lines = (await detailsOf(h, argument)).split('\n')
+      expect(lines[1], label).toBe(`Reference: ${reference}`)
+      expect(lines.join('\n'), label).not.toMatch(/Zorbaq|secret-folder/)
+      rest.add(lines.filter((_, at) => at !== 1).join('\n'))
+    }
+    expect(rest.size, 'every block equal but for its Reference line').toBe(1)
+  })
+
+  it('D1: twenty calls at one clock value read the drive for one block: one probe, one root listing, one release read; each answer has its own Reference', async () => {
+    const h = harness(WIN32, [{ dir: 'updates' }])
+    const codes = SUPPORT_REFERENCE_CODES.slice(0, 20)
+    const references: string[] = []
+    for (const code of codes) references.push((await detailsOf(h, { reference: code })).split('\n')[1]!)
+    expect(references).toEqual(codes.map((code) => `Reference: ${code}`))
+    expect(blockReads(h)).toEqual({ probes: 1, rootApps: 1, driveRelease: 1 })
+  })
+
+  it('D2: a block 249 ms old is answered again though the drive changed; at 250 ms the drive is read anew (two probes in all)', async () => {
+    const h = harness(WIN32, [{ dir: 'updates' }])
+    const first = await detailsOf(h)
+    expect(fieldOf(first, 'Unconfirmed')).toBe('none')
+    writeFileSync(h.drive.at('updates/unconfirmed.txt'), '1.1.0 0123456789abcdef\n')
+    h.mono.value += 249
+    expect(await detailsOf(h)).toBe(first)
+    h.mono.value += 1
+    expect(fieldOf(await detailsOf(h), 'Unconfirmed')).toBe('1.1.0')
+    expect(probesOf(h)).toBe(2)
+  })
+
+  // T6.10a fix round 1 (review m2 (a); record §5.9 V7 as built: "The block's fields are kept with the monotonic time
+  // their reads began"): a build held 200 ms by a slow read is kept from the time its reads began, not from its end.
+  it('D2: a clock that moves while a block is built: the next build is decided by the time the block\u{2019}s reads began', async () => {
+    let arm = false
+    const reading = gate()
+    const h = harness(WIN32, [{ dir: 'updates' }], { stagingRules: [{ call: 'lstat', when: (rel) => arm && rel === 'updates/unconfirmed.txt', hold: reading }] })
+    await h.service.status()
+    arm = true
+    const details = tracked(h.service.supportDetails())
+    await reading.reached
+    h.mono.value += 200
+    reading.release()
+    const first = (await details.promise).text
+    h.mono.value += 49
+    expect(await detailsOf(h), '249 ms after the reads began: the kept block').toBe(first)
+    expect(probesOf(h)).toBe(1)
+    h.mono.value += 1
+    await detailsOf(h)
+    expect(probesOf(h), '250 ms after the reads began, 50 ms after the build ended: a new block').toBe(2)
+  })
+
+  it('D3: three calls made together build one block and answer three, each with its own Reference', async () => {
+    const h = harness(WIN32, [{ dir: 'updates' }])
+    const answers = await Promise.all([h.service.supportDetails({ reference: 'UPD-DRIVE-FULL' }), h.service.supportDetails(), h.service.supportDetails({ reference: 'UPD-OLD-FILE' })])
+    expect(answers.map((answer) => answer.text.split('\n')[1])).toEqual(['Reference: UPD-DRIVE-FULL', 'Reference: none', 'Reference: UPD-OLD-FILE'])
+    expect(blockReads(h)).toEqual({ probes: 1, rootApps: 1, driveRelease: 1 })
+  })
+
+  it('D4: while its probe goes, importFile and discardStaged answer busy and status shows no run; a live confirmation token still redeems after it', async () => {
+    let arm = false
+    const probe = gate()
+    const h = harness(WIN32, [{ dir: 'updates' }], {
+      build: caseOf(OLD_CASE).build,
+      dialog: ['file'],
+      stagingRules: [{ call: 'open', when: (rel) => arm && rel === 'updates/.write-probe', hold: probe }]
+    })
+    const token = confirmTokenOf(await h.service.importFile())
+    arm = true
+    const details = tracked(h.service.supportDetails())
+    await probe.reached
+    expect(await h.service.importFile({ confirmToken: token })).toEqual({ kind: 'busy' })
+    expect(await h.service.discardStaged({ version: '1.1.0' })).toEqual({ kind: 'busy' })
+    expect((await h.service.status()).import).toEqual({ state: 'idle' })
+    expect(details.settled()).toBe(false)
+    probe.release()
+    expect(fieldOf((await details.promise).text, 'Drive writable')).toBe('yes')
+    expect(await h.service.importFile({ confirmToken: token })).toMatchObject({ kind: 'staged' })
+    expect({ dialog: h.dialog.opened, staged: stagedVersions(h.drive) }).toEqual({ dialog: 1, staged: ['1.1.0'] })
+  })
+
+  it.each([
+    ['a run (its dialog open)', 'run'],
+    ['a discard (its unlink of staged.json held)', 'discard']
+  ] as const)('D5: while %s goes, Apps on the drive, Drive release record and Drive writable read not checked, none of their reads is made, and the policy and support end are status\u{2019}s', async (_label, kind) => {
+    held = gate()
+    const h = harness(
+      WIN32,
+      [{ staged: '1.1.0', bundle: 'std' }],
+      kind === 'run' ? { dialog: ['hold'] } : { stagingRules: [{ call: 'unlink', when: (rel) => rel === 'updates/staging/1.1.0/staged.json', hold: held }] }
+    )
+    await h.service.status()
+    // The clock has not moved: status's reads are still young when the run or the discard takes them at its start; the run
+    // reads its own policy (record §3.5 updates:status, T6.2p).
+    setPolicy(h.drive, { install: 'allowed', maxVersion: '9.9.9' })
+    const task = kind === 'run' ? h.service.importFile() : h.service.discardStaged({ version: '1.1.0' })
+    await (kind === 'run' ? h.dialog.reached : held.reached)
+    writeFileSync(h.drive.at('config/kit-support.txt'), '2027-06\n')
+    h.mono.value += 1_000
+    const before = blockReads(h)
+    const text = await detailsOf(h)
+    expect(NOT_CHECKED_WHILE_BUSY.map((label) => fieldOf(text, label))).toEqual(['not checked', 'not checked', 'not checked'])
+    expect(blockReads(h)).toEqual(before)
+    expect({ policy: fieldOf(text, 'Update policy'), supportEnd: fieldOf(text, 'Support end') }, 'the reads held for it, the run\u{2019}s own policy').toEqual({
+      policy: kind === 'run' ? 'max 9.9.9' : 'unreadable',
+      supportEnd: 'absent'
+    })
+    if (kind === 'run') h.dialog.release(null)
+    else held.release()
+    expect(await task).toMatchObject(kind === 'run' ? { kind: 'closed' } : { kind: 'discarded', version: '1.1.0' })
+  })
+
+  it('D5: a discard that begins while the block reads the drive: the block\u{2019}s probe does not run, Drive writable reads not checked', async () => {
+    let arm = false
+    const reading = gate()
+    const discarding = gate()
+    const h = harness(WIN32, STAGED_ONE, {
+      stagingRules: [
+        { call: 'lstat', when: (rel) => arm && rel === 'updates/unconfirmed.txt', hold: reading },
+        { call: 'unlink', when: (rel) => rel === 'updates/staging/1.1.0/staged.json', hold: discarding }
+      ]
+    })
+    await h.service.status()
+    arm = true
+    const details = tracked(h.service.supportDetails())
+    await reading.reached
+    const discard = tracked(h.service.discardStaged({ version: '1.1.0' }))
+    await discarding.reached
+    reading.release()
+    expect(fieldOf((await details.promise).text, 'Drive writable')).toBe('not checked')
+    expect(probesOf(h)).toBe(0)
+    discarding.release()
+    expect(await discard.promise).toEqual({ kind: 'discarded', version: '1.1.0' })
+  })
+
+  it('D5: while the start step\u{2019}s sweep goes past the 10 s wait, the same three read not checked, none of their reads is made, and Staged update reads not checked', async () => {
+    vi.useRealTimers()
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    held = gate()
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }], { stagingRules: [{ call: 'readdir', when: (rel) => rel === 'updates/staging', hold: held }] })
+    await held.reached
+    const details = tracked(h.service.supportDetails())
+    await vi.advanceTimersByTimeAsync(10_000)
+    const text = (await details.promise).text
+    expect([...NOT_CHECKED_WHILE_BUSY, 'Staged update'].map((label) => fieldOf(text, label))).toEqual(['not checked', 'not checked', 'not checked', 'not checked'])
+    expect(blockReads(h)).toEqual({ probes: 0, rootApps: 0, driveRelease: 0 })
+    held.release()
+    vi.useRealTimers()
+    await vi.waitFor(async () => expect((await h.service.status()).drive).toMatchObject({ sweeping: false }), { timeout: hangBudgetMs(5_000) })
+  })
+
+  it('D6: a call writes no update.log line, tells the audit hook nothing, and leaves the drive as it found it (the probe file gone)', async () => {
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }])
+    writeFileSync(h.drive.at('updates/update.log'), 'r1-app win32 startup version=1.0.0 t=2026-11-27T09:00:00Z\n')
+    const heard: unknown[] = []
+    h.service.setAuditHook((event) => void heard.push(event))
+    await h.service.status()
+    const tree = snapshot(h.drive.root)
+    const [appended, writes] = [h.appended.length, h.staging.writes.length]
+    expect(fieldOf(await detailsOf(h), 'Drive writable')).toBe('yes')
+    expect({ appended: h.appended.slice(appended), heard, tree: snapshot(h.drive.root), writes: [...new Set(h.staging.writes.slice(writes))] }).toEqual({
+      appended: [],
+      heard: [],
+      tree,
+      writes: ['updates/.write-probe']
+    })
+  })
+})
+
+describe('updates:supportDetails: Staged update, `none` only when this start\u{2019}s sweep proved the staged state and nothing set staged to null since (record §5.9 `Staged update`)', () => {
+  const stagedField = async (h: Harness): Promise<string | undefined> => {
+    h.mono.value += 250
+    return fieldOf(await detailsOf(h), 'Staged update')
+  }
+  const STAGED = STAGED_ONE
+
+  it('a start that finds updates/applying/ beside a whole updates/staging/1.1.0/: not checked', async () => {
+    expect(await stagedField(harness(WIN32, [...STAGED, { dir: 'updates/applying' }]))).toBe('not checked')
+  })
+
+  it('a sweep that throws: not checked', async () => {
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined)
+    try {
+      let reads = 0
+      const h = harness(WIN32, STAGED, {
+        // The sweep's first step reads the host's system: a read that throws there ends the sweep.
+        host: (base) =>
+          Object.defineProperty({ ...base }, 'platform', {
+            enumerable: true,
+            get: () => {
+              if (reads++ === 0) throw Object.assign(new Error('the sweep\u{2019}s first read'), { code: 'EIO' })
+              return base.platform
+            }
+          })
+      })
+      expect(await stagedField(h)).toBe('not checked')
+      expect(warn).toHaveBeenCalledWith('Update service: the start-up sweep failed', { code: 'EIO', syscall: null })
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  const sweepRows: Array<{ label: string; items: ReadonlyArray<Record<string, unknown>>; rule: Rule | null; expected: string }> = [
+    {
+      label: 'a whole staged 1.1.0 whose staged.json open fails EIO at the start',
+      items: STAGED,
+      rule: { call: 'open', when: (rel) => rel === 'updates/staging/1.1.0/staged.json', error: injected('EIO', 'open'), times: 1 },
+      expected: 'not checked'
+    },
+    {
+      label: 'a listing of updates/staging/ that fails',
+      items: STAGED,
+      rule: { call: 'readdir', when: (rel) => rel === 'updates/staging', error: injected('EIO', 'scandir'), times: 1 },
+      expected: 'not checked'
+    },
+    { label: 'a missing updates/staging/ that a listing of updates/ that succeeded found missing', items: [{ dir: 'updates' }], rule: null, expected: 'none' },
+    {
+      label: 'a listing of updates/ that fails ENOENT in the sweep, updates/ a real folder at the call',
+      items: [{ dir: 'updates' }],
+      rule: { call: 'readdir', when: (rel) => rel === 'updates', error: injected('ENOENT', 'scandir'), times: 1 },
+      expected: 'not checked'
+    },
+    { label: 'a sweep that proved nothing staged (updates/staging/ a real, empty folder), no run or discard since', items: [{ dir: 'updates/staging' }], rule: null, expected: 'none' }
+  ]
+  it.each(sweepRows.map((row) => [`${row.label}: ${row.expected}`, row] as const))('%s', async (_title, { items, rule, expected }) => {
+    const h = harness(WIN32, items, { stagingRules: rule === null ? [] : [rule] })
+    expect(await stagedField(h)).toBe(expected)
+  })
+
+  it('a staged 1.1.0 and an import of another version whose commit ends refused (its listing fails): not checked', async () => {
+    let armed = false
+    const h = harness(WIN32, STAGED, {
+      build: otherCaseBuild('accept-case-only-version-replaces'),
+      dialog: ['file'],
+      stagingRules: [{ call: 'readdir', when: (rel) => armed && rel === 'updates/staging', error: injected('EIO', 'scandir') }]
+    })
+    expect(await stagedField(h)).toBe('1.1.0')
+    seams.beforeStage = async () => {
+      armed = true
+    }
+    expect(await h.service.importFile()).toEqual(CANT_WRITE_ANSWER)
+    armed = false
+    expect(await stagedField(h)).toBe('not checked')
+  })
+
+  it('a staged 1.1.0, an import of another version that answers staged (the field shows it), then a discard of it answered discarded: not checked', async () => {
+    const h = harness(WIN32, STAGED, { build: otherCaseBuild('accept-case-only-version-replaces'), dialog: ['file'] })
+    expect(await stagedField(h)).toBe('1.1.0')
+    expect(await h.service.importFile()).toMatchObject({ kind: 'staged', update: { version: '1.1.0-rc1' } })
+    expect(await stagedField(h)).toBe('1.1.0-rc1')
+    expect(await h.service.discardStaged({ version: '1.1.0-rc1' })).toEqual({ kind: 'discarded', version: '1.1.0-rc1' })
+    expect(await stagedField(h)).toBe('not checked')
+  })
+
+  // The other places where staged goes to null (record §3.5 updates:status `staged`), one row each.
+  it('a re-import of the staged version refused in its data pass: not checked', async () => {
+    const h = harness(WIN32, STAGED, {
+      build: STD_BUILD(),
+      dialog: ['file'],
+      bundleRules: [{ call: 'write', when: (rel) => rel.startsWith('updates/staging/.incoming-1.1.0/'), error: injected('EIO', 'write'), times: 1 }]
+    })
+    expect(await stagedField(h)).toBe('1.1.0')
+    expect(await h.service.importFile()).toEqual(CANT_WRITE_ANSWER)
+    expect(await stagedField(h)).toBe('not checked')
+  })
+
+  it('a discard of the staged version answered not-staged (its folder went meanwhile): not checked', async () => {
+    const h = harness(WIN32, STAGED)
+    expect(await stagedField(h)).toBe('1.1.0')
+    renameSync(h.drive.at('updates/staging/1.1.0'), h.drive.at('<outside>/gone'))
+    expect(await h.service.discardStaged({ version: '1.1.0' })).toEqual({ kind: 'not-staged' })
+    expect(await stagedField(h)).toBe('not checked')
+  })
+
+  it('a discard refused UPD-CANT-WRITE-DRIVE (a member\u{2019}s unlink fails EIO): not checked', async () => {
+    const h = harness(WIN32, STAGED, { stagingRules: [{ call: 'unlink', when: (rel) => rel === 'updates/staging/1.1.0/files/notes.txt', error: injected('EIO', 'unlink') }] })
+    expect(await stagedField(h)).toBe('1.1.0')
+    expect(await h.service.discardStaged({ version: '1.1.0' })).toEqual({ kind: 'refused', refusal: { code: 'UPD-CANT-WRITE-DRIVE', params: {} } })
+    expect(await stagedField(h)).toBe('not checked')
+  })
+})
+
+describe('updates:supportDetails: the clock, the redaction roots and a drive that drops out (record §5.9 V7, V8; T6.10a Q6, Q12, Q17)', () => {
+  it('a monotonic clock that answers NaN keeps no block (two calls, two probes); one that throws answers a block from fresh reads and keeps none (Q12)', async () => {
+    const h = harness(WIN32, [{ dir: 'updates' }])
+    h.mono.value = Number.NaN
+    await detailsOf(h)
+    await detailsOf(h)
+    expect(probesOf(h)).toBe(2)
+    const t = harness(WIN32, [{ dir: 'updates' }])
+    setPolicy(t.drive, { install: 'allowed', maxVersion: '9.9.9' })
+    Object.defineProperty(t.mono, 'value', {
+      get: () => {
+        throw new Error('a monotonic clock that throws')
+      }
+    })
+    const text = await detailsOf(t)
+    expect(text.startsWith(`${FORM.firstLine}\nReference: none\nApp version: 1.0.0\n`)).toBe(true)
+    expect(fieldOf(text, 'Update policy'), 'a fresh read for the call').toBe('max 9.9.9')
+    await detailsOf(t)
+    expect(probesOf(t)).toBe(2)
+  })
+
+  it('the drive\u{2019}s lines pass the redaction with the roots registered at the call (Q6): the drive root reads <drive>', async () => {
+    const previous = logRedactionRoots()
+    try {
+      const h = harness(WIN32, [{ dir: 'updates' }])
+      writeFileSync(h.drive.at('updates/update.log'), `r1-app win32 import-refused code=UPD-CANT-READ-FILE note=${h.drive.at('updates/x.txt')} t=2026-11-27T10:00:00Z\n`)
+      setLogRedactionRoots({ driveRoot: h.drive.root })
+      const text = await detailsOf(h)
+      expect(text).toContain(`\n  r1-app win32 import-refused code=UPD-CANT-READ-FILE note=<drive>${sep}updates${sep}x.txt t=2026-11-27T10:00:00Z\n`)
+      expect(text).not.toContain(h.drive.root)
+    } finally {
+      setLogRedactionRoots(previous)
+    }
+  })
+
+  // Q17: the block is a snapshot of the call, and findUpdates' three-way answer is the folder row's source: a root whose
+  // own listing answers ENOENT (a drive that dropped out) reads as updates/ missing; the other fields show it.
+  it('a drive that dropped out after the start (its root gone) reads as updates/ missing; every field as measured (Q17)', async () => {
+    const h = harness(WIN32, STAGED_ONE)
+    expect(fieldOf(await detailsOf(h), 'Staged update')).toBe('1.1.0')
+    renameSync(h.drive.root, join(h.drive.dir, 'pulled'))
+    h.mono.value += 250
+    expect(await detailsOf(h)).toBe(
+      [
+        FORM.firstLine,
+        'Reference: none',
+        'App version: 1.0.0',
+        `System: win32 10.0.26300 ${process.arch}`,
+        'Apps on the drive: not read',
+        'Start files: not checked',
+        'Drive release record: absent',
+        'Support end: absent',
+        'Update policy: allowed',
+        'Staged update: none',
+        'Update in progress: no',
+        'Unconfirmed: none',
+        'Last update results: none',
+        'Update log (last 40 lines): none',
+        'Free space: unknown',
+        'Drive writable: not checked (no updates folder)'
+      ].join('\n') + '\n'
+    )
+  })
+})
+
+// ---- T6.9b fix round (impl/p6/T6.9b/disposition.md, part F2): the method's edges no row held.
+describe('updates:supportDetails: a getter, a build that rejects, and updates/ tested again before the probe (record §3.5, §5.9 V7; T6.9b)', () => {
+  // Lens 2 m-5 (record §3.5 `updates:supportDetails`: "by its property descriptor: a getter is never called"): the row
+  // above holds a getter that throws; this one a getter that would answer a listed code, which a call would copy.
+  it('a `reference` getter that would answer a listed code is never called: Reference: none', async () => {
+    const h = harness(WIN32, [{ dir: 'updates' }])
+    let calls = 0
+    const getter = Object.defineProperty({}, 'reference', { enumerable: true, get: () => (calls++, 'UPD-DRIVE-FULL') })
+    expect((await detailsOf(h, getter)).split('\n')[1]).toBe('Reference: none')
+    expect(calls).toBe(0)
+  })
+
+  // Lens 2 m-4 (record §3.5 `updates:supportDetails`, "never rejects", and what it rests on): main's own reads answer
+  // their types, so no build rejects; a handed read that answers another type (here `rootApps` answering null) makes
+  // the build reject. The call then rejects (the channel's fixed error), no unhandled rejection is raised, and the
+  // build is not left behind: the next call builds again.
+  it('a build that rejects rejects its call, raises no unhandled rejection, and the next call builds again', async () => {
+    let broken = true
+    const h = harness(WIN32, [{ dir: 'updates' }], {
+      // A narrow named cast, not `as never` (the F-41 ratchet): the wrong type is the point of the row.
+      reads: (base) => ({
+        ...base,
+        rootApps: (root) => (broken ? (null as unknown as ReturnType<typeof base.rootApps>) : base.rootApps(root))
+      })
+    })
+    const unhandled: unknown[] = []
+    const heard = (reason: unknown): void => void unhandled.push(reason)
+    process.on('unhandledRejection', heard)
+    try {
+      await expect(h.service.supportDetails()).rejects.toThrow(TypeError)
+      await turns(5)
+      expect(unhandled).toEqual([])
+      broken = false
+      const text = await detailsOf(h)
+      expect({ first: text.split('\n')[0], listings: countOf(h, 'rootApps') }, 'a new block, its root listed once').toEqual({ first: FORM.firstLine, listings: 1 })
+    } finally {
+      process.off('unhandledRejection', heard)
+    }
+  })
+
+  // Lens 5 L-2 (record §5.9 V7, `Drive writable`): the block takes status's reads (younger than 250 ms here), and the
+  // probe tests updates/ again right before it writes. updates/ replaced by a link between the two (a junction on
+  // Windows, which Node's lstat reads as a link; a symbolic link on macOS and Linux, read the same): Drive writable reads
+  // not checked, and the folder the link reaches keeps every entry, a leftover at the probe's name included.
+  it('updates/ replaced by a link between the status read and the probe: Drive writable not checked, nothing written or removed there', async () => {
+    const h = harness(WIN32, [{ dir: 'updates' }])
+    expect(statusForm(await h.service.status())).toMatchObject({ updatesFolder: 'real' })
+    mkdirSync(h.drive.at('<outside>/moved'))
+    renameSync(h.drive.at('updates'), h.drive.at('<outside>/moved/updates'))
+    writeFileSync(h.drive.at('<outside>/moved/updates/.write-probe'), 'another program\u{2019}s file')
+    JUNCTION_OR_LINK(h.drive.at('<outside>/moved/updates'), h.drive.at('updates'))
+    const reached = snapshot(h.drive.at('<outside>/moved/updates'))
+    const writes = h.staging.writes.length
+    expect(fieldOf(await detailsOf(h), 'Drive writable')).toBe('not checked')
+    expect({ reached: snapshot(h.drive.at('<outside>/moved/updates')), writes: h.staging.writes.slice(writes), probes: probesOf(h) }).toEqual({ reached, writes: [], probes: 0 })
   })
 })

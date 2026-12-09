@@ -527,9 +527,10 @@ found and read, not that it parsed.)
   field, read from disk at every call (outside `loadPolicy`'s F-30 cache, so an edit that keeps the
   file's size and time still counts), answering tokens only (`install`: `allowed`, `managed` or
   `invalid`; the `max_version` cap; `file`: `read`, `none` or `unreadable`). A junk value, `null`
-  included, blocks as `invalid`; `false` blocks as `managed`, whatever else the block says. In this
-  build only the sell gate reads them (a Kit whose policy reads `invalid` is refused); the in-app
-  update they govern is not built yet.
+  included, blocks as `invalid`; `false` blocks as `managed`, whatever else the block says. The
+  update import reads them (at every import, and for the update status the screens show), and so
+  does the sell gate (a Kit whose policy reads `invalid` is refused); installing an update, which
+  they also govern, is not built yet.
 - **The damaged-file exception (G-14).** Where `loadPolicy` fails closed, `readUpdatePolicy` does
   the opposite on purpose: a missing `policy.json` on a prepared drive, or a damaged one (empty, not
   JSON, not an object, a folder, a read error, over 1 MiB), keeps installing **allowed** and answers
@@ -3044,10 +3045,13 @@ worth naming so "everything stays on the drive" is not read as "nothing touches 
   `session.clearStorageData()`, so Electron's default session — its web storage and Chromium's
   own cache directories (GPU shader cache, code cache, and the like) — persists under
   `app.getPath('userData')` on the host computer, not on the drive (dev builds add a `-dev`
-  suffix). The renderer writes only UI-preference `localStorage` keys there — the active language
-  and a few collapsed/expanded panel states (`hilbertraum.uiLanguage`,
+  suffix). The renderer writes only UI-preference `localStorage` keys there — the active language,
+  a few collapsed/expanded panel states (`hilbertraum.uiLanguage`,
   `hilbertraum.chat.listCollapsed`, `hilbertraum.docs.railCollapsed`,
-  `hilbertraum.docs.locationsMoreOpen`; the set is pinned by `tests/unit/renderer-storage-keys.test.ts`)
+  `hilbertraum.docs.locationsMoreOpen`) and the update reminders' dismissals
+  (`hilbertraum.updates.dismissedReminders`: per reminder code, the local date of the last "Hide for
+  6 months"; a lost or unreadable value only means the reminder shows again; `docs/app-updates.md`
+  §8.4); the set is pinned by `tests/unit/renderer-storage-keys.test.ts`
   — never document or chat content. Web storage is per origin: since #560 these keys live under
   the renderer's `hilbertraum://app` origin, and the copies the old `file://` origin wrote stay in
   the profile, unread, until the profile is cleared. A PDF evidence-pack export leaves nothing
@@ -4376,8 +4380,8 @@ The in-field update (BUILD_STATE §5 item 3) trusts an update file only when a p
 the app verifies its signature. P4 built that trust core, frozen with golden vectors (F-1–F-4): the
 check of a file's signed envelope and of its payload, the key set each build embeds, and the release
 guard that checks the embedded keys in every release build. Since P6's first half the update import
-hands the check the file a user picks, before any unlock ("The update import" below; no screen offers
-it yet). This section says what is checked and
+hands the check the file a user picks, also before any unlock ("The update import" below; its screens
+since P6's second half). This section says what is checked and
 what is not; every exact value (the caps, the grammars, the codes, the weak encodings, the guard's
 reasons) is in the design record's §2, and the recorded limits are in
 [`known-limitations.md`](known-limitations.md) "App updates: the trust core".
@@ -4508,18 +4512,25 @@ stages the update on the drive: the update file's reader (`services/updates/bund
 start-up sweep (`services/updates/staging.ts`), the update service behind the channels
 (`services/updates/service.ts`) and the channels (`ipc/registerUpdatesIpc.ts`). The import must work
 exactly when the app is broken: before an unlock, on the refusal screens and after a failed start, with
-no network. No screen offers it yet (PR-6b). The recorded limits are in
+no network. Its second half (PR-6b) built the screens that offer it and a fifth channel, "Copy details
+for support" (below). The import's button stands in **Settings → Updates**; on the unlock card, inside
+the failure banner for the refusals an update can fix (a workspace from a newer version, one that could
+not be opened, a database or vault format this version cannot read) and in the sheet behind the card's
+"Updates and help…" link (the create form has the same sheet); and on the card "HilbertRaum could not
+start", in its banner, for the cause `other` only (record §3.4). It prepares an update on the drive and
+installs nothing: finishing an update comes with P7's second half. The recorded limits are in
 [`known-limitations.md`](known-limitations.md) "App updates: the import and staging".
 
 **The channels callable before unlock** (F-14, frozen; record §3.5). `updates:importFile`,
-`updates:status`, `updates:cancel` and `updates:discardStaged` answer while the workspace is locked, and
-`registerStartFailureIpc` registers them again in a start that failed (W-82). They have **no lock gate**:
-none calls `requireUnlocked()` or asks the lock state. What keeps them narrow instead:
+`updates:status`, `updates:cancel`, `updates:discardStaged` and `updates:supportDetails` answer while the
+workspace is locked, and `registerStartFailureIpc` registers them again in a start that failed (W-82).
+They have **no lock gate**: none calls `requireUnlocked()` or asks the lock state. What keeps them narrow
+instead:
 - **Trusted senders only.** Each goes through `guardedHandle` (#252) with the main window's sender set,
   so an untrusted sender reaches no method.
 - **A narrow context, never `AppContext`.** The registrar takes `{ trustedSenders, paths, isDev,
-  appVersion }` and the service's four methods, so no channel can reach the workspace, the database, the
-  audit sink or any service of the unlocked app; in PR-6a the handlers use only the senders.
+  appVersion }` and the service's five channel methods, so no channel can reach the workspace, the
+  database, the audit sink or any service of the unlocked app; the handlers use only the senders.
   `ipc-lock-coverage.test.ts` lists `registerUpdatesIpc` in its `COVERED_ELSEWHERE` with that reason, and
   `updates-ipc.test.ts` holds the list as a golden row (`tests/fixtures/updates/import/f14-locked-channels.json`)
   and asserts, per channel, the narrow context and no `requireUnlocked()`.
@@ -4527,11 +4538,15 @@ none calls `requireUnlocked()` or asks the lock state. What keeps them narrow in
   (one file, no default folder), and the picked path never leaves main: it is never logged, shown or
   sent to the renderer. Of its argument only an own `confirmToken` is read (the one-time token of the
   old-file question, minted in main and bound to the picked file); of `updates:discardStaged`'s only an
-  own string `version`, compared byte for byte with the staged version and never used to build a path.
+  own string `version`, compared byte for byte with the staged version and never used to build a path;
+  of `updates:supportDetails`' only an own string `reference`, copied into the block only when it equals
+  one of a closed list of reference codes byte for byte, else `none`, so no renderer text reaches the
+  block.
 - **What each may read and write**, and only on a prepared drive (on any other root, and in a failure
   state with no layout, `status` answers "no drive", the discard refuses `UPD-NOT-A-DRIVE` and the
   import refuses `UPD-NOT-A-DRIVE` (in a build that embeds no key, `UPD-NOT-AVAILABLE` instead, which
-  it checks first), reading and writing nothing under the root or the user-data folder; F-21):
+  it checks first), and `supportDetails` answers its block with every drive field "not a prepared
+  drive", reading and writing nothing under the root or the user-data folder; F-21):
   - `updates:importFile` reads the picked file through one read-only descriptor, `config/policy.json`'s
     update keys, `config/drive-release.json` and the drive root's listing (for the version rule), what
     is under `updates/` (`staging/`, `applying/`, `last-result.txt`, `last-result.seen`) and the free
@@ -4547,12 +4562,31 @@ none calls `requireUnlocked()` or asks the lock state. What keeps them narrow in
   - `updates:discardStaged` reads at its start what `updates:status` reads, lists the root, `updates/`
     and `updates/staging/` and `lstat`s `updates/applying/`, then removes one `updates/staging/<v>/`
     (its `staged.json` first) and writes its `update.log` line;
+  - `updates:supportDetails` ("Copy details for support", record §5.9) reads what `updates:status`
+    reads, the drive root's listing, `config/drive-release.json`, the drive's free space, and under
+    `updates/` the bounded end of `update.log` and `last-result.txt`, `unconfirmed.txt`, `applying/`
+    with its `handoff.txt` and counters, and `applied/<running version>.dsse.json`, whose verified list
+    it compares the start files at the drive root against. Each file the block's builder opens itself
+    (the files under `updates/` and the start files at the drive root) is opened once, read-only, and
+    checked as a regular file at its name, never through a link (a damage limit, as for the import,
+    below). `config/policy.json` is read as every import reads it: a link at that name is followed
+    (record §8.1). Its one write is the import's probe at the one name `updates/.write-probe`: it
+    removes what stands at that name (a leftover of an earlier probe, a link by its own name, an empty
+    folder), writes one byte and removes the file again (it stays only while another program holds
+    it); right before it the service tests `updates/` again as a real folder and runs no probe unless
+    it is one. It makes no folder, writes no `update.log` line and calls no audit hook. It builds one
+    block at a time and reads the drive for a block at most once per 250 ms, and while its probe runs
+    an import or a discard answers "busy". The lines it copies from the drive's logs pass the log
+    redaction (`log-redact.ts`) as a best effort, which leaves parts of a path, a file name and some
+    names (record §5.9 V8, §11.3);
   - none reads or writes anything under `workspace/`, and nothing is written outside `updates/`. The
     start step's sweep, at every start of a prepared drive and so before any unlock, reads
     `updates/staging/` and removes what record §4.5 decides, by awaited calls that never hold the main
     process.
 - **Content-free answers.** Every answer is a typed reference code with its parameters (numbers, or
-  text the service computed or the update's verified payload signed), never copy, never a path. A method
+  text the service computed or the update's verified payload signed), never copy, never a path; the one
+  exception is `updates:supportDetails`' answer, the support block as text in a fixed English form, whose
+  own values hold no path and whose lines from the drive's logs pass the redaction above. A method
   that rejects (only a handed read or hook that throws can make one) reaches the renderer as an error
   with no message, and `app.log` gets a fixed reason with the channel and an errno-shaped code alone.
   When the failure state cannot register the update part (all or none), every update channel answers
@@ -4580,8 +4614,12 @@ program holds it; a refusal or a cancel from the data pass on removes what it wr
 above). The five import events are registered in `UPDATE_LOG_EVENTS` like the others, each key with
 one token rule or a closed list (the code, the version, yes or no, an error's code and bare system
 call, a count, which fixed name under `updates/` blocked it), so a line holds no path, no file or
-member name and no message. In PR-6a they go to `update.log` only; the audit log's `update_staged`
-event (W-18, record §8.6) is PR-6b's, after an unlock only. The `version` of a line
+member name and no message. They go to `update.log` before and after an unlock alike. An import that
+prepares an update also records the audit event `update_staged` (W-18, record §8.6; PR-6b): the fixed
+message "An update was prepared on the drive" and the version, nothing else, written only while the
+workspace admits work (`workspaceAdmitsWork`: unlocked, and no lock tearing down), else dropped, so an
+import from the unlock screen leaves only its `update.log` line. "Copy details for support" writes no
+line and no event. The `version` of a line
 about a staged update found at a start is read from a `staged.json` that is not verified again
 (data-fed, bounded by the version rule).
 
