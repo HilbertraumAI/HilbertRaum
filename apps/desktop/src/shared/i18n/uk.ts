@@ -2092,7 +2092,7 @@ export const uk: UiCatalog<'uk'> = {
   'diag.audit.knowledge_pack_added': 'Пакет знань додано',
   'diag.audit.knowledge_pack_removed': 'Пакет знань прибрано',
   'diag.audit.knowledge_pack_article_saved': 'Статтю з пакету знань збережено як документ',
-  'diag.audit.update_staged': 'Update prepared',
+  'diag.audit.update_staged': 'Оновлення підготовлено',
   'diag.accel.gpuFallbackName': 'Відеокарта',
   'diag.accel.gpu': '{name} (GPU)',
   'diag.accel.mock': 'Вбудований демонстраційний режим',
@@ -2112,8 +2112,8 @@ export const uk: UiCatalog<'uk'> = {
   'diag.app.version': 'Версія застосунку',
   'diag.app.driveVersion': 'Версія, зафіксована на диску',
   'diag.app.driveVersionNone': 'не зафіксовано',
-  'diag.app.stagedUpdate': 'Prepared update',
-  'diag.app.stagedUpdateNone': 'none',
+  'diag.app.stagedUpdate': 'Підготовлене оновлення',
+  'diag.app.stagedUpdateNone': 'немає',
   'diag.app.unknown': 'невідомо',
   'diag.app.selectedModel': 'Вибрана модель',
   'diag.app.noneSelected': 'не вибрано',
@@ -2569,311 +2569,327 @@ export const uk: UiCatalog<'uk'> = {
     'Якщо це повторюється, перегляньте посібник з усунення несправностей у папці docs на диску.',
   'gate.startFailed.code': 'Код помилки: {code}',
   'gate.startFailed.copyDetails': 'Скопіювати відомості для підтримки',
-  'gate.updates.link': 'Updates and help…',
-  'gate.updates.title': 'Updates and help',
-  'gate.updates.intro': 'You can install an update here without unlocking your workspace.',
-  'updates.version.title': 'This version',
-  'updates.version.number': 'Version',
-  'updates.version.date': 'Date of this version',
-  'updates.version.supportUntil': 'Security updates until at least the end of {supportEnd}.',
-  'updates.install.title': 'Install an update',
-  'updates.install.hint':
-    'This version does not look for updates on the internet. You install them from a file.',
+  'gate.updates.link': 'Оновлення та допомога…',
+  'gate.updates.title': 'Оновлення та допомога',
+  'gate.updates.intro': 'Тут ви можете встановити оновлення, не розблоковуючи свій робочий простір.',
+  'updates.version.title': 'Ця версія',
+  'updates.version.number': 'Версія',
+  'updates.version.date': 'Дата цієї версії',
+  'updates.version.supportUntil': 'Оновлення безпеки — щонайменше до кінця місяця ({supportEnd}).',
+  'updates.install.title': 'Встановлення оновлення',
+  'updates.install.hint': 'Ця версія не шукає оновлень в інтернеті. Ви встановлюєте їх з файлу.',
   'updates.import.button': 'Встановити оновлення з файлу…',
-  'updates.run.checking': 'Checking whether an update can be installed here…',
-  'updates.run.choosing': 'Choose the update file in the window that opened.',
-  'updates.run.copying': 'Copying the update to this drive and checking it… {pct}%',
-  'updates.run.keepWorking': 'You can keep working while this runs.',
-  'updates.run.stopping': 'Stopping…',
-  'updates.run.committing': 'Finishing…',
-  'updates.run.cancelled': 'Cancelled. Nothing was installed.',
+  'updates.run.checking': 'Перевіряється, чи можна встановити тут оновлення…',
+  'updates.run.choosing': 'Виберіть файл оновлення у вікні, що відкрилося.',
+  'updates.run.copying': 'Оновлення копіюється на цей диск і перевіряється… {pct}%',
+  'updates.run.keepWorking': 'Поки це триває, ви можете працювати далі.',
+  'updates.run.stopping': 'Зупинення…',
+  'updates.run.committing': 'Завершення…',
+  'updates.run.cancelled': 'Скасовано. Нічого не встановлено.',
   'updates.run.busy':
-    'HilbertRaum is still busy with the update files on this drive. Try again in a moment.',
+    'HilbertRaum ще зайнятий файлами оновлень на цьому диску. Спробуйте ще раз за мить.',
   'updates.run.expired':
-    'This confirmation is no longer valid, so nothing was installed. To start again, choose Install ' +
-    'update from a file…',
+    'Це підтвердження більше не дійсне, тому нічого не встановлено. Щоб почати знову, виберіть ' +
+    '«Встановити оновлення з файлу…».',
   'updates.run.failed':
-    'Installing an update from a file is not possible right now. Start HilbertRaum again, then try ' +
-    'once more.',
+    'Зараз неможливо встановити оновлення з файлу. Запустіть HilbertRaum знову, а потім спробуйте ще ' +
+    'раз.',
   'updates.drive.sweeping':
-    'HilbertRaum is checking the update files on this drive. Until that is finished, an update ' +
-    'cannot be installed or removed.',
+    'HilbertRaum перевіряє файли оновлень на цьому диску. Доки це не завершиться, оновлення не можна ' +
+    'ні встановити, ні видалити.',
   'updates.drive.folderNotReal':
-    'The updates folder on this drive is not a normal folder (it is a link or a file), so updates ' +
-    'cannot be installed here. To change that, rename it in your file manager.',
+    'Папка «updates» на цьому диску не є звичайною папкою (це ярлик або файл), тому встановити ' +
+    'оновлення тут не можна. Щоб це змінити, перейменуйте її у файловому менеджері.',
   'updates.policy.maxVersion':
-    'Your organization allows updates on this drive up to version {maxVersion}.',
-  'updates.staged.title': 'Prepared update',
-  'updates.staged.version': 'Version {version} of HilbertRaum',
-  'updates.staged.issued': 'Date of this update: {date}',
-  'updates.staged.summaryTitle': 'About this update',
-  'updates.staged.discard': 'Do not install this update',
+    'Ваша організація дозволяє на цьому диску оновлення до версії {maxVersion} включно.',
+  'updates.staged.title': 'Підготовлене оновлення',
+  'updates.staged.version': 'HilbertRaum версії {version}',
+  'updates.staged.issued': 'Дата цього оновлення: {date}',
+  'updates.staged.summaryTitle': 'Про це оновлення',
+  'updates.staged.discard': 'Не встановлювати це оновлення',
   'updates.staged.discardHint':
-    'This removes the prepared update from this drive. Your update file is not changed.',
-  'updates.staged.discarded': 'The prepared update was removed from this drive.',
-  'updates.arrive.title': 'How you get updates',
+    'Це видалить підготовлене оновлення з цього диска. Ваш файл оновлення не зміниться.',
+  'updates.staged.discarded': 'Підготовлене оновлення видалено з цього диска.',
+  'updates.arrive.title': 'Як отримувати оновлення',
   'updates.arrive.listed':
-    'New versions are listed at {address}. If that page cannot be reached, use {releasesAddress}.',
+    'Нові версії перелічено на сторінці {address}. Якщо ця сторінка недоступна, скористайтеся ' +
+    'сторінкою {releasesAddress}.',
   'updates.arrive.announce':
-    'We announce important updates by email. If you did not buy this drive directly from us, ' +
-    'register at {registration} to be told about security updates. Only an email address is needed.',
-  'updates.notice.help': 'What you can do',
-  'updates.notice.details': 'Details for support',
-  'updates.reminder.dismiss': 'Hide for 6 months',
-  'updates.import.notAvailable.text': 'This copy of HilbertRaum cannot install update files.',
+    'Про важливі оновлення ми повідомляємо електронною поштою. Якщо ви купили цей диск не ' +
+    'безпосередньо в нас, зареєструйтеся на сторінці {registration}, щоб отримувати повідомлення про ' +
+    'оновлення безпеки. Потрібна лише адреса електронної пошти.',
+  'updates.notice.help': 'Що можна зробити',
+  'updates.notice.details': 'Відомості для підтримки',
+  'updates.reminder.dismiss': 'Сховати на 6 місяців',
+  'updates.import.notAvailable.text': 'Ця копія HilbertRaum не може встановлювати файли оновлень.',
   'updates.import.notAvailable.help':
-    'To get a newer version, download it from where you got this copy, and use the new download in ' +
-    'place of this one.',
+    'Щоб отримати новішу версію, завантажте її там, де ви отримали цю копію, і використовуйте нову ' +
+    'завантажену копію замість цієї.',
   'updates.import.tooNew.text':
-    'This update file is too new for version {runningVersion} of HilbertRaum, so it cannot be ' +
-    'installed directly.',
+    'Цей файл оновлення занадто новий для HilbertRaum версії {runningVersion}, тому його не можна ' +
+    'встановити безпосередньо.',
   'updates.import.tooNew.help':
-    'Install an in-between update first. You can find the right update file for your version at ' +
-    '{address}/from/{runningVersion}.',
+    'Спершу встановіть проміжне оновлення. Відповідний файл оновлення для вашої версії можна знайти ' +
+    'за адресою {address}/from/{runningVersion}.',
   'updates.import.damaged.text':
-    'This update file is damaged or was not downloaded completely, so nothing was installed. Your ' +
-    'workspace is unchanged.',
+    'Цей файл оновлення пошкоджений або завантажений не повністю, тому нічого не встановлено. Ваш ' +
+    'робочий простір не змінено.',
   'updates.import.damaged.help':
-    'Download the update file again. If you copied it from a USB stick or a network folder, copy it ' +
-    'again. Then choose Install update from a file…',
+    'Завантажте файл оновлення ще раз. Якщо ви скопіювали його з USB-накопичувача або з мережевої ' +
+    'папки, скопіюйте його ще раз. Потім виберіть «Встановити оновлення з файлу…».',
   'updates.import.notGenuine.text':
-    'The signature of this file is not valid, so HilbertRaum cannot confirm that it is a genuine ' +
-    'HilbertRaum update. Nothing was installed. Your workspace is unchanged.',
-  'updates.import.notGenuine.help': 'Delete this file, and download the update file from {address}.',
+    'Підпис цього файлу недійсний, тому HilbertRaum не може підтвердити, що це справжнє оновлення ' +
+    'HilbertRaum. Нічого не встановлено. Ваш робочий простір не змінено.',
+  'updates.import.notGenuine.help':
+    'Видаліть цей файл і завантажте файл оновлення за адресою {address}.',
   'updates.import.unknownSigner.text':
-    'Version {runningVersion} of HilbertRaum does not recognize the signature of this update file, ' +
-    'so the file cannot be installed directly. It may be made for a newer version of HilbertRaum.',
+    'HilbertRaum версії {runningVersion} не розпізнає підпис цього файлу оновлення, тому файл не ' +
+    'можна встановити безпосередньо. Можливо, його створено для новішої версії HilbertRaum.',
   'updates.import.unknownSigner.help':
-    'Install the in-between update first: download the right update file for your version from ' +
-    '{address}/from/{runningVersion}. If you are not sure where this file came from, do not use it.',
+    'Спершу встановіть проміжне оновлення: завантажте відповідний файл оновлення для вашої версії за ' +
+    'адресою {address}/from/{runningVersion}. Якщо ви не впевнені, звідки цей файл, не ' +
+    'використовуйте його.',
   'updates.import.forNewerHilbertRaum.text':
-    'This is a HilbertRaum file, but version {runningVersion} of HilbertRaum cannot use it. A newer ' +
-    'version may be able to.',
+    'Це файл HilbertRaum, але HilbertRaum версії {runningVersion} не може його використати. Можливо, ' +
+    'новіша версія зможе його використати.',
   'updates.import.forNewerHilbertRaum.help':
-    'To get a newer version, look for the right update file for your version at ' +
+    'Щоб отримати новішу версію, пошукайте відповідний файл оновлення для вашої версії за адресою ' +
     '{address}/from/{runningVersion}.',
   'updates.import.notAnUpdate.text':
-    'This file is not a HilbertRaum update file, so nothing was installed.',
+    'Цей файл не є файлом оновлення HilbertRaum, тому нічого не встановлено.',
   'updates.import.notAnUpdate.help':
-    'Choose the HilbertRaum update file: its name normally starts with HilbertRaum_Update. To try ' +
-    'again, choose Install update from a file…',
+    'Виберіть файл оновлення HilbertRaum: його назва зазвичай починається з HilbertRaum_Update. Щоб ' +
+    'спробувати ще раз, виберіть «Встановити оновлення з файлу…».',
   'updates.import.wrongChannel.text':
-    'This update file is not one of the regular HilbertRaum updates (it may be a test version), so ' +
-    'it cannot be installed here.',
+    'Цей файл оновлення не належить до звичайних оновлень HilbertRaum (можливо, це тестова версія), ' +
+    'тому його не можна встановити тут.',
   'updates.import.wrongChannel.help':
-    'Download the regular update file from {address} and install that one.',
+    'Завантажте звичайний файл оновлення за адресою {address} і встановіть саме його.',
   'updates.import.needsInBetween.text':
-    'This update cannot be installed directly on version {runningVersion} of HilbertRaum. It needs ' +
-    'version {minUpgradeFrom} or newer.',
+    'Це оновлення не можна встановити безпосередньо на HilbertRaum версії {runningVersion}. Для ' +
+    'нього потрібна версія {minUpgradeFrom} або новіша.',
   'updates.import.needsInBetween.help':
-    'Install the in-between update first, then this one. You can find the right update file for your ' +
-    'version at {address}/from/{runningVersion}.',
+    'Спершу встановіть проміжне оновлення, а потім це. Відповідний файл оновлення для вашої версії ' +
+    'можна знайти за адресою {address}/from/{runningVersion}.',
   'updates.import.sameOrOlder.text':
-    'This update file contains version {version} of HilbertRaum. That is not newer than what this ' +
-    'drive already has, so there is nothing to install. You are using version {runningVersion}.',
+    'Цей файл оновлення містить HilbertRaum версії {version}. Ця версія не новіша за ту, що вже є на ' +
+    'цьому диску, тому встановлювати нічого. Ви використовуєте версію {runningVersion}.',
   'updates.import.sameOrOlder.help':
-    'If you are looking for a version newer than {runningVersion}, see {address}.',
+    'Якщо ви шукаєте версію, новішу за {runningVersion}, перегляньте сторінку {address}.',
   'updates.import.aboveMaxVersion.text':
-    'Your organization allows updates on this drive only up to version {maxVersion}. This update ' +
-    'file contains version {version}, so it cannot be installed.',
+    'Ваша організація дозволяє на цьому диску оновлення лише до версії {maxVersion} включно. Цей ' +
+    'файл оновлення містить версію {version}, тому його не можна встановити.',
   'updates.import.aboveMaxVersion.help':
-    'If you need version {version}, ask your IT administrator. Otherwise, install an update up to ' +
-    'version {maxVersion}.',
+    'Якщо вам потрібна версія {version}, зверніться до вашого ІТ-відділу. Інакше встановіть ' +
+    'оновлення до версії {maxVersion} включно.',
   'updates.import.cantCheckLinuxFloor.text':
-    'HilbertRaum could not check what this update needs on Linux, so nothing was installed.',
+    'HilbertRaum не вдалося перевірити, що потрібно цьому оновленню в Linux, тому нічого не ' +
+    'встановлено.',
   'updates.import.cantCheckLinuxFloor.help':
-    'Start HilbertRaum again and try once more. If that does not help, look for the right update ' +
-    'file for your version at {address}/from/{runningVersion}.',
+    'Запустіть HilbertRaum знову й спробуйте ще раз. Якщо це не допоможе, пошукайте відповідний файл ' +
+    'оновлення для вашої версії за адресою {address}/from/{runningVersion}.',
   'updates.import.osTooOld.text':
-    'This update needs {required} or newer. This computer has {installed}, so the update cannot be ' +
-    'installed on this computer.',
+    'Цьому оновленню потрібна система {required} або новіша. На цьому компʼютері встановлено систему ' +
+    '{installed}, тому оновлення не можна встановити на цей компʼютер.',
   'updates.import.osTooOld.help':
-    'You can keep using version {runningVersion} of HilbertRaum on this computer. To install the ' +
-    'update, the system of this computer has to be updated first. More at ' +
+    'Ви можете й далі використовувати HilbertRaum версії {runningVersion} на цьому компʼютері. Щоб ' +
+    'встановити оновлення, спершу потрібно оновити систему цього компʼютера. Докладніше — за адресою ' +
     '{address}/from/{runningVersion}.',
   'updates.import.otherSystemFloor.text':
-    'After this update, HilbertRaum on this drive needs at least: {systems}. A computer with an ' +
-    'older system cannot start the new version from this drive.',
+    'Після цього оновлення для HilbertRaum на цьому диску потрібно щонайменше: {systems}. Компʼютер ' +
+    'зі старішою системою не зможе запустити нову версію з цього диска.',
   'updates.import.otherSystemFloor.help':
-    'If you also use this drive on a computer with an older system, update the system of that ' +
-    'computer first. If that is not possible, it is better not to install this update.',
-  'updates.system.win32': 'Windows version {version}',
+    'Якщо ви також використовуєте цей диск на компʼютері зі старішою системою, спершу оновіть ' +
+    'систему того компʼютера. Якщо це неможливо, краще не встановлювати це оновлення.',
+  'updates.system.win32': 'Windows версії {version}',
   'updates.system.darwin': 'macOS {version}',
-  'updates.system.linux': 'Linux with glibc {version}',
+  'updates.system.linux': 'Linux із glibc {version}',
   'updates.import.issuedInFuture.text':
-    'This update file is dated {date}. According to the date of this computer, that is in the future.',
+    'Цей файл оновлення датовано {date}, а це, згідно з датою на цьому компʼютері, дата в ' +
+    'майбутньому.',
   'updates.import.issuedInFuture.help':
-    'Check the date of this computer and time, and correct them in the settings of this computer if ' +
-    'they are wrong. The update is not refused because of this.',
+    'Перевірте дату й час на цьому компʼютері та, якщо вони неправильні, виправте їх у параметрах ' +
+    'цього компʼютера. Оновлення через це не відхиляється.',
   'updates.import.oldFile.text':
-    'This update file is from {date}. According to the date of this computer, that is more than a ' +
-    'year ago, so a newer update may exist.',
+    'Цей файл оновлення датовано {date}, а це, згідно з датою на цьому компʼютері, було понад рік ' +
+    'тому, тож, можливо, існує новіше оновлення.',
   'updates.import.oldFile.help':
-    'Look for a newer update file at {address} first. If this is the file you want, choose Use this ' +
-    'file anyway. If the date of this computer is wrong, correct it in the settings of this computer.',
-  'updates.import.oldFile.confirm': 'Use this file anyway',
+    'Спершу пошукайте новіший файл оновлення за адресою {address}. Якщо вам потрібен саме цей файл, ' +
+    'виберіть «Усе одно використати цей файл». Якщо дата на цьому компʼютері неправильна, виправте ' +
+    'її в параметрах цього компʼютера.',
+  'updates.import.oldFile.confirm': 'Усе одно використати цей файл',
   'updates.import.downloadIncomplete.text':
-    'This update file is incomplete: the download or the copy stopped before the end. Nothing was ' +
-    'installed. Your workspace is unchanged.',
+    'Цей файл оновлення неповний: завантаження або копіювання зупинилося до завершення. Нічого не ' +
+    'встановлено. Ваш робочий простір не змінено.',
   'updates.import.downloadIncomplete.help':
-    'Download the update file again and wait until the download has finished. If you copied it from ' +
-    'a USB stick or a network folder, copy it again. Then choose Install update from a file…',
+    'Завантажте файл оновлення ще раз і дочекайтеся, доки завантаження завершиться. Якщо ви ' +
+    'скопіювали його з USB-накопичувача або з мережевої папки, скопіюйте його ще раз. Потім виберіть ' +
+    '«Встановити оновлення з файлу…».',
   'updates.import.noHelper.text':
-    'This update file does not contain what is needed to install it on the system of this computer, ' +
-    'so nothing was installed. It may be the file for another system.',
+    'Цей файл оновлення не містить того, що потрібно для його встановлення в системі цього ' +
+    'компʼютера, тому нічого не встановлено. Можливо, це файл для іншої системи.',
   'updates.import.noHelper.help':
-    'Download the update file for all systems from {address} and choose that one.',
+    'Завантажте файл оновлення для всіх систем за адресою {address} і виберіть саме його.',
   'updates.import.pathTooLong.text':
-    'The HilbertRaum folder is too deep inside other folders on this drive for Windows to install ' +
-    'this update. Nothing was installed. Your workspace is unchanged.',
+    'Папка HilbertRaum на цьому диску заглибоко вкладена в інші папки, тому Windows не може ' +
+    'встановити це оновлення. Нічого не встановлено. Ваш робочий простір не змінено.',
   'updates.import.pathTooLong.help':
-    'Quit HilbertRaum. Move the whole HilbertRaum folder, with everything in it, closer to the top ' +
-    'of the drive (directly onto the drive is best). Then start HilbertRaum from there and try again.',
+    'Закрийте застосунок HilbertRaum. Перемістіть усю папку HilbertRaum з усім її вмістом ближче до ' +
+    'кореня диска (найкраще — безпосередньо в корінь диска). Потім запустіть HilbertRaum звідти й ' +
+    'спробуйте ще раз.',
   'updates.drive.readOnly.text':
-    'HilbertRaum cannot write to this drive, so the update cannot be installed. Your workspace is ' +
-    'unchanged.',
+    'HilbertRaum не може записувати на цей диск, тому оновлення не можна встановити. Ваш робочий ' +
+    'простір не змінено.',
   'updates.drive.readOnly.help':
-    'Check that the drive is not write-protected (some USB sticks and SD cards have a small lock ' +
-    'switch) and that you are allowed to create folders on it, then try again. If this computer does ' +
-    'not allow writing to USB drives, use another computer or ask your IT administrator.',
+    'Перевірте, чи диск не захищений від запису (деякі USB-накопичувачі та SD-картки мають маленький ' +
+    'перемикач блокування) і чи можете ви створювати на ньому папки, а потім спробуйте ще раз. Якщо ' +
+    'цей компʼютер не дозволяє запис на USB-накопичувачі, скористайтеся іншим компʼютером або ' +
+    'зверніться до вашого ІТ-відділу.',
   'updates.import.fileTooBigForDrive.text':
-    'This drive cannot store a file as large as this update contains, so the update cannot be ' +
-    'installed on it. Nothing was installed. Your workspace is unchanged.',
+    'Цей диск не може зберігати такий великий файл, який містить це оновлення, тому оновлення не ' +
+    'можна встановити на нього. Нічого не встановлено. Ваш робочий простір не змінено.',
   'updates.import.fileTooBigForDrive.help':
-    'This happens on drives formatted as FAT32, which cannot hold a single file of 4\u00A0GB or ' +
-    'more. HilbertRaum would have to be set up on a drive formatted as exFAT. Do not reformat this ' +
-    'drive without a copy of everything on it: formatting erases the drive.',
+    'Так буває на дисках у форматі FAT32, який не дозволяє зберігати окремий файл розміром 4\u00A0GB ' +
+    'або більше. HilbertRaum довелося б налаштувати на диску у форматі exFAT. Не форматуйте цей диск ' +
+    'повторно без копії всього, що на ньому зберігається: форматування стирає диск.',
   'updates.import.cantReadFile.text':
-    'The update file could not be read, so nothing was installed. Your workspace is unchanged.',
+    'Не вдалося прочитати файл оновлення, тому нічого не встановлено. Ваш робочий простір не змінено.',
   'updates.import.cantReadFile.help':
-    'If the file is on a USB stick or in a network folder, check that it is still connected. If ' +
-    'another program may be using the file, close that program. Copying the update file to a folder ' +
-    'on this computer first can help. Then choose Install update from a file…',
+    'Якщо файл зберігається на USB-накопичувачі або в мережевій папці, перевірте, чи USB-накопичувач ' +
+    'або мережева папка досі підключені. Якщо інша програма, можливо, використовує цей файл, ' +
+    'закрийте цю програму. Може допомогти, якщо спершу скопіювати файл оновлення в папку на цьому ' +
+    'компʼютері. Потім виберіть «Встановити оновлення з файлу…».',
   'updates.import.cantWriteDrive.text':
-    'HilbertRaum could not make changes in the updates folder on this drive. Your workspace is ' +
-    'unchanged.',
+    'HilbertRaum не вдалося внести зміни в папці «updates» на цьому диску. Ваш робочий простір не ' +
+    'змінено.',
   'updates.import.cantWriteDrive.help':
-    'Check that the drive is still connected and is not write-protected, then try again. If this ' +
-    'keeps happening, a security program on this computer (an antivirus program, for example) may be ' +
-    'blocking changes on the drive: try another computer, or ask your IT administrator.',
+    'Перевірте, чи диск досі підключений і чи не захищений він від запису, а потім спробуйте ще раз. ' +
+    'Якщо це повторюється, можливо, програма захисту на цьому компʼютері (наприклад, антивірусна ' +
+    'програма) блокує зміни на диску: спробуйте на іншому компʼютері або зверніться до вашого ' +
+    'ІТ-відділу.',
   'updates.import.inProgress.text':
-    'An update of this drive was started and is not finished yet. It has to be finished first.',
+    'Оновлення цього диска було розпочато, і воно ще не завершене. Спершу його потрібно завершити.',
   'updates.import.inProgress.help':
-    'Choose Continue the update. You can also quit HilbertRaum and double-click Start HilbertRaum on ' +
-    'the drive: that continues the update too.',
-  'updates.policy.managed.text': 'Updates for this drive are managed by your organization.',
-  'updates.policy.managed.help': 'For updates on this drive, ask your IT administrator.',
+    'Виберіть «Продовжити оновлення». Ви також можете закрити застосунок HilbertRaum і двічі ' +
+    'клацнути файл «Start HilbertRaum» на диску: це теж продовжить оновлення.',
+  'updates.policy.managed.text': 'Оновленнями для цього диска керує ваша організація.',
+  'updates.policy.managed.help': 'Щодо оновлень на цьому диску зверніться до вашого ІТ-відділу.',
   'updates.policy.invalid.text':
-    'The policy of this drive has an invalid value for updates, so updates cannot be installed here.',
+    'Політика цього диска містить недійсне значення для оновлень, тому встановити оновлення тут не ' +
+    'можна.',
   'updates.policy.invalid.help':
-    'Ask your IT administrator to correct the policy. If you manage this drive yourself, correct the ' +
-    'updates entry in the file config/policy.json on the drive.',
+    'Попросіть ваш ІТ-відділ виправити політику. Якщо ви самі керуєте цим диском, виправте запис ' +
+    '«updates» у файлі config/policy.json на диску.',
   'updates.drive.full.text':
-    'There is not enough free space on this drive for the update. Your workspace is unchanged.',
+    'На цьому диску недостатньо вільного місця для оновлення. Ваш робочий простір не змінено.',
   'updates.drive.full.sizes':
-    'The update needs at least {required} of free space. This drive has {free} free.',
+    'Для оновлення потрібно щонайменше {required} вільного місця. На цьому диску вільно {free}.',
   'updates.drive.full.help':
-    'Free up some space on this drive, then try again. Do not delete the workspace folder: it holds ' +
-    'your documents and chats.',
+    'Звільніть трохи місця на цьому диску, а потім спробуйте ще раз. Не видаляйте папку «workspace»: ' +
+    'у ній зберігаються ваші документи й чати.',
   'updates.import.notADrive.text':
-    'This copy of HilbertRaum is not running from a drive that was set up for HilbertRaum, so it ' +
-    'cannot install update files.',
+    'Ця копія HilbertRaum працює не з диска, налаштованого для HilbertRaum, тому вона не може ' +
+    'встановлювати файли оновлень.',
   'updates.import.notADrive.help':
-    'If you have such a drive, quit this copy and double-click Start HilbertRaum on the drive, then ' +
-    'install the update there. Otherwise, download the new version from ' +
-    '{address}/from/{runningVersion} and use it in place of this copy.',
-  'updates.import.macCacheCopy.title': 'Start HilbertRaum on the drive',
+    'Якщо у вас є такий диск, закрийте цю копію та двічі клацніть файл «Start HilbertRaum» на диску, ' +
+    'а потім встановіть оновлення там. Інакше завантажте нову версію за адресою ' +
+    '{address}/from/{runningVersion} і використовуйте її замість цієї копії.',
+  'updates.import.macCacheCopy.title': 'Запустіть HilbertRaum з диска',
   'updates.import.macCacheCopy.text':
-    'This copy of HilbertRaum was started from this computer, not from your drive, so it cannot open ' +
-    'the workspace on your drive. This happens, for example, when HilbertRaum is opened from the ' +
-    'Dock instead of from the drive.',
+    'Цю копію HilbertRaum запущено з цього компʼютера, а не з вашого диска, тому вона не може ' +
+    'відкрити робочий простір на вашому диску. Так буває, наприклад, коли HilbertRaum відкривають із ' +
+    'Dock, а не з диска.',
   'updates.import.macCacheCopy.help':
-    'Quit HilbertRaum, then double-click Start HilbertRaum on the drive. If you choose a workspace ' +
-    'on this computer instead, it is separate from the one on your drive, and nothing on the drive ' +
-    'is changed.',
-  'updates.import.macCacheCopy.quit': 'Quit HilbertRaum',
-  'updates.import.macCacheCopy.useComputer': 'Use a workspace on this computer instead',
+    'Закрийте застосунок HilbertRaum, а потім двічі клацніть файл «Start HilbertRaum» на диску. Якщо ' +
+    'натомість ви виберете робочий простір на цьому компʼютері, він буде окремим від робочого ' +
+    'простору на вашому диску, і на диску нічого не зміниться.',
+  'updates.import.macCacheCopy.quit': 'Закрити застосунок HilbertRaum',
+  'updates.import.macCacheCopy.useComputer':
+    'Натомість використати робочий простір на цьому компʼютері',
   'updates.restart.damagedOnDrive.text':
-    'The update that was prepared on this drive is damaged or incomplete, so it cannot be installed. ' +
-    'Your workspace is unchanged.',
+    'Оновлення, підготовлене на цьому диску, пошкоджене або неповне, тому його не можна встановити. ' +
+    'Ваш робочий простір не змінено.',
   'updates.restart.damagedOnDrive.help':
-    'If you no longer have the update file, you can download it from {address}. If this keeps ' +
-    'happening, a security program on this computer (an antivirus program, for example) may be ' +
-    'changing files on the drive: try another computer, or ask your IT administrator. To install the ' +
-    'update, use the update file once more: in Settings → Updates, choose Install update from a file…',
+    'Якщо у вас більше немає файлу оновлення, ви можете завантажити його за адресою {address}. Якщо ' +
+    'це повторюється, можливо, програма захисту на цьому компʼютері (наприклад, антивірусна ' +
+    'програма) змінює файли на диску: спробуйте на іншому компʼютері або зверніться до вашого ' +
+    'ІТ-відділу. Щоб встановити оновлення, ще раз скористайтеся файлом оновлення: на вкладці ' +
+    'Параметри → Оновлення виберіть «Встановити оновлення з файлу…».',
   'updates.reminder.age.text.one':
-    'According to the date of this computer, this version of HilbertRaum is {count} month old. Newer ' +
-    'versions, if there are any, are listed at {address}/from/{runningVersion}.',
+    'Згідно з датою на цьому компʼютері, цій версії HilbertRaum {count} місяць. Новіші версії, якщо ' +
+    'вони є, перелічено на сторінці {address}/from/{runningVersion}.',
   'updates.reminder.age.text.few':
-    'According to the date of this computer, this version of HilbertRaum is {count} months old. ' +
-    'Newer versions, if there are any, are listed at {address}/from/{runningVersion}.',
+    'Згідно з датою на цьому компʼютері, цій версії HilbertRaum {count} місяці. Новіші версії, якщо ' +
+    'вони є, перелічено на сторінці {address}/from/{runningVersion}.',
   'updates.reminder.age.text.many':
-    'According to the date of this computer, this version of HilbertRaum is {count} months old. ' +
-    'Newer versions, if there are any, are listed at {address}/from/{runningVersion}.',
+    'Згідно з датою на цьому компʼютері, цій версії HilbertRaum {count} місяців. Новіші версії, якщо ' +
+    'вони є, перелічено на сторінці {address}/from/{runningVersion}.',
   'updates.reminder.age.text.other':
-    'According to the date of this computer, this version of HilbertRaum is {count} months old. ' +
-    'Newer versions, if there are any, are listed at {address}/from/{runningVersion}.',
+    'Згідно з датою на цьому компʼютері, цій версії HilbertRaum {count} місяця. Новіші версії, якщо ' +
+    'вони є, перелічено на сторінці {address}/from/{runningVersion}.',
   'updates.reminder.age.help':
-    'Open that address in a browser, on any device, and look for a version newer than yours ' +
-    '({runningVersion}). If there is one, follow the steps on that page. If the date of this ' +
-    'computer is wrong, correct it in the settings of this computer.',
+    'Відкрийте цю адресу в браузері на будь-якому пристрої та пошукайте версію, новішу за вашу ' +
+    '({runningVersion}). Якщо вона є, виконайте кроки, описані на цій сторінці. Якщо дата на цьому ' +
+    'компʼютері неправильна, виправте її в параметрах цього компʼютера.',
   'updates.reminder.supportEnded.text':
-    'According to the date of this computer, the support period stated at purchase has ended: it ran ' +
-    'until the end of {supportEnd}. HilbertRaum keeps working as it is. Newer versions, if there are ' +
-    'any, are listed at {address}/from/{runningVersion}.',
+    'Згідно з датою на цьому компʼютері, термін підтримки, зазначений під час покупки, закінчився: ' +
+    'він тривав до кінця місяця ({supportEnd}). HilbertRaum і далі працює як раніше. Новіші версії, ' +
+    'якщо вони є, перелічено на сторінці {address}/from/{runningVersion}.',
   'updates.reminder.supportEnded.help':
-    'Open that address in a browser, on any device, and look for a version newer than yours ' +
-    '({runningVersion}). If the date of this computer is wrong, correct it in the settings of this ' +
-    'computer. If there is a newer version, download its update file, then in Settings → Updates ' +
-    'choose Install update from a file…',
+    'Відкрийте цю адресу в браузері на будь-якому пристрої та пошукайте версію, новішу за вашу ' +
+    '({runningVersion}). Якщо дата на цьому компʼютері неправильна, виправте її в параметрах цього ' +
+    'компʼютера. Якщо новіша версія є, завантажте її файл оновлення, а потім на вкладці Параметри → ' +
+    'Оновлення виберіть «Встановити оновлення з файлу…».',
   'updates.reminder.supportEndedLongAgo.text.one':
-    'According to the date of this computer ({today}), this version of HilbertRaum is {count} year ' +
-    'old, and the support period stated at purchase has ended: it ran until the end of {supportEnd}. ' +
-    'If the date is wrong, correct it in the settings of this computer. HilbertRaum keeps working as ' +
-    'it is. Newer versions, if there are any, are listed at {address}/from/{runningVersion}.',
+    'Згідно з датою на цьому компʼютері ({today}), цій версії HilbertRaum {count} рік, а термін ' +
+    'підтримки, зазначений під час покупки, закінчився: він тривав до кінця місяця ({supportEnd}). ' +
+    'Якщо ця дата неправильна, виправте її в параметрах цього компʼютера. HilbertRaum і далі працює ' +
+    'як раніше. Новіші версії, якщо вони є, перелічено на сторінці {address}/from/{runningVersion}.',
   'updates.reminder.supportEndedLongAgo.text.few':
-    'According to the date of this computer ({today}), this version of HilbertRaum is {count} years ' +
-    'old, and the support period stated at purchase has ended: it ran until the end of {supportEnd}. ' +
-    'If the date is wrong, correct it in the settings of this computer. HilbertRaum keeps working as ' +
-    'it is. Newer versions, if there are any, are listed at {address}/from/{runningVersion}.',
+    'Згідно з датою на цьому компʼютері ({today}), цій версії HilbertRaum {count} роки, а термін ' +
+    'підтримки, зазначений під час покупки, закінчився: він тривав до кінця місяця ({supportEnd}). ' +
+    'Якщо ця дата неправильна, виправте її в параметрах цього компʼютера. HilbertRaum і далі працює ' +
+    'як раніше. Новіші версії, якщо вони є, перелічено на сторінці {address}/from/{runningVersion}.',
   'updates.reminder.supportEndedLongAgo.text.many':
-    'According to the date of this computer ({today}), this version of HilbertRaum is {count} years ' +
-    'old, and the support period stated at purchase has ended: it ran until the end of {supportEnd}. ' +
-    'If the date is wrong, correct it in the settings of this computer. HilbertRaum keeps working as ' +
-    'it is. Newer versions, if there are any, are listed at {address}/from/{runningVersion}.',
+    'Згідно з датою на цьому компʼютері ({today}), цій версії HilbertRaum {count} років, а термін ' +
+    'підтримки, зазначений під час покупки, закінчився: він тривав до кінця місяця ({supportEnd}). ' +
+    'Якщо ця дата неправильна, виправте її в параметрах цього компʼютера. HilbertRaum і далі працює ' +
+    'як раніше. Новіші версії, якщо вони є, перелічено на сторінці {address}/from/{runningVersion}.',
   'updates.reminder.supportEndedLongAgo.text.other':
-    'According to the date of this computer ({today}), this version of HilbertRaum is {count} years ' +
-    'old, and the support period stated at purchase has ended: it ran until the end of {supportEnd}. ' +
-    'If the date is wrong, correct it in the settings of this computer. HilbertRaum keeps working as ' +
-    'it is. Newer versions, if there are any, are listed at {address}/from/{runningVersion}.',
+    'Згідно з датою на цьому компʼютері ({today}), цій версії HilbertRaum {count} року, а термін ' +
+    'підтримки, зазначений під час покупки, закінчився: він тривав до кінця місяця ({supportEnd}). ' +
+    'Якщо ця дата неправильна, виправте її в параметрах цього компʼютера. HilbertRaum і далі працює ' +
+    'як раніше. Новіші версії, якщо вони є, перелічено на сторінці {address}/from/{runningVersion}.',
   'updates.reminder.supportEndedLongAgo.help':
-    'Open that address in a browser, on any device, and look for a version newer than yours ' +
-    '({runningVersion}). If there is one, download its update file. Then, in Settings → Updates, ' +
-    'choose Install update from a file…',
+    'Відкрийте цю адресу в браузері на будь-якому пристрої та пошукайте версію, новішу за вашу ' +
+    '({runningVersion}). Якщо вона є, завантажте її файл оновлення. Потім на вкладці Параметри → ' +
+    'Оновлення виберіть «Встановити оновлення з файлу…».',
   'updates.policy.unreadable.text':
-    'The policy of this drive file (config/policy.json) is missing or cannot be read. Updates can ' +
-    'still be installed.',
+    'Файл політики цього диска (config/policy.json) відсутній або його не вдається прочитати. ' +
+    'Оновлення й далі можна встановлювати.',
   'updates.policy.unreadable.help':
-    'If your organization manages this drive, tell your IT administrator: a rule that limits updates ' +
-    'may no longer apply. If nobody manages this drive for you, you can keep using it as it is.',
-  'updates.notice.reference': 'Reference: {code}',
+    'Якщо цим диском керує ваша організація, повідомте про це ваш ІТ-відділ: можливо, правило, яке ' +
+    'обмежує оновлення, більше не діє. Якщо ніхто не керує цим диском за вас, ви можете й далі ' +
+    'користуватися ним як є.',
+  'updates.notice.reference': 'Довідковий код: {code}',
   'updates.notice.moreHelp':
-    'More help: {address}. If that page cannot be reached, use {releasesAddress}.',
-  'updates.support.copy': 'Copy update details for support',
+    'Додаткова допомога: {address}. Якщо ця сторінка недоступна, скористайтеся сторінкою ' +
+    '{releasesAddress}.',
+  'updates.support.copy': 'Скопіювати відомості про оновлення для підтримки',
   'updates.support.what':
-    'The details are plain text in English: the reference of the message you copy them from, if any; ' +
-    'the versions of HilbertRaum and of the system of this computer; the HilbertRaum versions on ' +
-    'this drive and the state of its Start HilbertRaum files; the end of the support period of this ' +
-    'drive and its policy for updates; whether an update is prepared or unfinished, and how the last ' +
-    'update attempts ended; the free space of this drive and whether it can be written to; and the ' +
-    'last lines of the update log (starts, unlock attempts and update steps, with their times). The ' +
-    'log lines and the results come from files on this drive. What this version of HilbertRaum ' +
-    'itself writes, there and in the rest of the details, contains no file paths, no user or ' +
-    'computer name, and none of your documents, chats or passwords. Another program or a person may ' +
-    'have written into those files too: HilbertRaum removes the user names and folders of this ' +
-    'computer that it recognizes from their lines, as well as it can, but parts of a path, a file ' +
-    'name or a name can remain.',
-  'updates.support.contact': 'Paste them into a message to support: {contact}',
+    'Відомості — це звичайний текст англійською мовою: довідковий код повідомлення, з якого ви їх ' +
+    'копіюєте, якщо він є; версії HilbertRaum і системи цього компʼютера; версії HilbertRaum на ' +
+    'цьому диску та стан його файлів «Start HilbertRaum»; закінчення терміну підтримки цього диска ' +
+    'та його політика щодо оновлень; чи є підготовлене або незавершене оновлення та чим завершилися ' +
+    'останні спроби оновлення; вільне місце на цьому диску та чи можна на нього записувати; а також ' +
+    'останні рядки журналу оновлень (запуски, спроби розблокування та кроки оновлення із зазначенням ' +
+    'часу). Рядки журналу й результати беруться з файлів на цьому диску. Те, що сама ця версія ' +
+    'HilbertRaum записує туди та в решту відомостей, не містить ні шляхів до файлів, ні імені ' +
+    'користувача чи компʼютера, ні ваших документів, чатів або паролів. Можливо, у ці файли щось ' +
+    'записала й інша програма або людина: з їхніх рядків HilbertRaum у міру можливостей видаляє ' +
+    'імена користувачів і папки цього компʼютера, які він розпізнає, але частини шляху, імʼя файлу ' +
+    'або чиєсь імʼя можуть залишитися.',
+  'updates.support.contact': 'Вставте їх у звернення до служби підтримки: {contact}',
   // ---- Main-process strings (Phase 41, i18n record §3.3 two-rule boundary) --------------
   'main.ingest.pdfScanDetected':
     'Цей PDF-файл схожий на скан — у ньому ще немає придатного для читання тексту.',
