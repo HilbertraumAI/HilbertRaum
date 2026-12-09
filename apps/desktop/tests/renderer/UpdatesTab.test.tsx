@@ -5,6 +5,10 @@ import userEvent, { type UserEvent } from '@testing-library/user-event'
 import type { PreloadApi } from '../../src/preload'
 import { SettingsScreen } from '../../src/renderer/screens/SettingsScreen'
 import { __resetSupportCopyForTests } from '../../src/renderer/screens/updates/SupportCopy'
+import { warningMessage, type Translate } from '../../src/renderer/screens/updates/update-messages'
+import { t, tCount, type UiLanguage } from '../../src/shared/i18n'
+import { ru } from '../../src/shared/i18n/ru'
+import { tr } from '../../src/shared/i18n/tr'
 import type {
   ImportFileAnswer,
   ImportRefusal,
@@ -12,6 +16,7 @@ import type {
   SupportDetailsAnswer,
   UpdatesStatus
 } from '../../src/shared/updates/import-types'
+import type { SystemFloor } from '../../src/shared/updates/types'
 import { deferred } from '../helpers/deferred'
 import { stubApi } from '../helpers/renderer'
 import { preparedDrive, updatesStatus } from '../helpers/status'
@@ -519,6 +524,62 @@ describe('Settings → Updates — the prepared update (rulings Q4: what this wi
     const card = (await screen.findByRole('heading', { name: 'Prepared update' })).closest('section') as HTMLElement
     expect(within(card).getByText('Version 0.5.0 of HilbertRaum')).toBeVisible()
     expect(within(card).queryByRole('button', { name: 'Don’t install this update' })).not.toBeInTheDocument()
+  })
+})
+
+// App-update T6.6 step L (Δ-106; copy deck code 14: `{systems}` is a list in the user's language, Windows, Mac, Linux):
+// English keeps the deck's comma list, with no "and"; where CLDR's list joins the systems with a bare space (tr and ru
+// in CLDR 48), the list carries separators. This file renders English only, so these rows ask `warningMessage` in each
+// language. CLDR's list data differs between Node versions (CI runs Node 22 and 24), so the tr and ru rows hold what the
+// fix guarantees on any of them (step L rulings, S-L2): code 14's own text around the list, each system's own text in
+// order, and between two systems a separator that is more than whitespace. Every text comes from the language's own
+// catalog, so the ru row holds when ru's English placeholders are translated.
+describe('Settings → Updates — code 14 lists the systems with separators in every language (Δ-106)', () => {
+  const WINDOWS: SystemFloor = { system: 'win32', floor: '10.0.19045' }
+  const MAC: SystemFloor = { system: 'darwin', floor: '13.0' }
+  const LINUX: SystemFloor = { system: 'linux', floor: '2.31' }
+
+  /** `lang`'s binding, as the renderer's `I18nProvider` makes it (`renderer/i18n.tsx`, `bind`). */
+  const inLanguage = (lang: UiLanguage): Translate => ({
+    lang,
+    t: (key, params) => t(lang, key, params),
+    tCount: (keyBase, count, params) => tCount(lang, keyBase, count, params)
+  })
+
+  /** Code 14's text for these floors in `lang`. */
+  const listed = (lang: UiLanguage, floors: readonly SystemFloor[]): string =>
+    warningMessage({ code: 'UPD-OTHER-SYSTEM-FLOOR', params: { floors } }, inLanguage(lang)).text
+
+  it.each<[string, UiLanguage, typeof tr | typeof ru, SystemFloor[]]>([
+    ['tr, two systems (the form the app shows: never this computer’s own system)', 'tr', tr, [WINDOWS, MAC]],
+    ['tr, three systems', 'tr', tr, [WINDOWS, MAC, LINUX]],
+    ['ru, two systems', 'ru', ru, [WINDOWS, MAC]]
+  ])('%s: code 14’s own text, each system in order, separated by more than whitespace', (_title, lang, catalog, floors) => {
+    const text = listed(lang, floors)
+    const frame = catalog['updates.import.otherSystemFloor.text'].split('{systems}')
+    expect(frame).toHaveLength(2)
+    const [before = '', after = ''] = frame
+    expect(text.startsWith(before), text).toBe(true)
+    expect(text.endsWith(after), text).toBe(true)
+    const systems = text.slice(before.length, text.length - after.length)
+
+    const separators: string[] = []
+    let from = 0
+    for (const [index, { system, floor }] of floors.entries()) {
+      const item = catalog[`updates.system.${system}`].replace('{version}', floor)
+      const at = systems.indexOf(item, from)
+      expect(at, `«${item}» in order in «${systems}»`).toBeGreaterThanOrEqual(0)
+      if (index > 0) separators.push(systems.slice(from, at))
+      from = at + item.length
+    }
+    expect(separators.filter((separator) => !/\S/.test(separator)), `separators in «${systems}»`).toEqual([])
+  })
+
+  it('en, three systems: the comma list, with no “and”', () => {
+    expect(listed('en', [WINDOWS, MAC, LINUX])).toBe(
+      'After this update, HilbertRaum on this drive needs at least: Windows version 10.0.19045, macOS 13.0, Linux with ' +
+        'glibc 2.31. A computer with an older system can’t start the new version from this drive.'
+    )
   })
 })
 

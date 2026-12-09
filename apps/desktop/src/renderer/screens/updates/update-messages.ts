@@ -187,12 +187,19 @@ export function refusalMessage(refusal: ImportRefusal, i18n: Translate): UpdateM
   return paired(refusal.code, refusalParams(refusal, i18n), i18n)
 }
 
-/** The systems of code 14, each with its floor, as a list in the user's language, Windows first. */
+/**
+ * The systems of code 14, each with its floor, as a list in the user's language, Windows first: the `unit` list (the
+ * copy deck's comma list), or the `conjunction` list where the `unit` list separates its items with whitespace alone.
+ */
 function systemsList(floors: readonly SystemFloor[], i18n: Translate): string {
   const named = [...floors]
     .sort((a, b) => SYSTEM_ORDER.indexOf(a.system) - SYSTEM_ORDER.indexOf(b.system))
     .map((entry) => systemText(entry.system, entry.floor, i18n))
-  return new Intl.ListFormat(i18n.lang, { style: 'long', type: 'unit' }).format(named)
+  const unit = new Intl.ListFormat(i18n.lang, { style: 'long', type: 'unit' })
+  // CLDR 48's `unit` list for tr and ru has no separator, only a space (Δ-106). Decided from the formatter's own
+  // output, not from a list of languages; `trim` removes every Unicode space, U+00A0 included.
+  const bare = unit.formatToParts(named).some((part) => part.type === 'literal' && part.value.trim() === '')
+  return (bare ? new Intl.ListFormat(i18n.lang, { style: 'long', type: 'conjunction' }) : unit).format(named)
 }
 
 /** A warning on an accepted file (codes 14 and 15): while it is copied, and on the prepared update's card. */
