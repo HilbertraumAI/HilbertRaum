@@ -147,6 +147,28 @@ refuses to write unless the three sets partition the table's ids exactly as the 
 in `cases.json`'s order. The two files then read their lists from it (their counts stay pinned), and the service's file
 runs the 33. A case moves between files only with an edit here and the guard rows; no case's `expect` was changed.
 
+## `f14-locked-channels.json`'s `pr7b` key (T7.0g, 2026-12-11): a recorded golden change
+
+F-14's final list is seven channels: `pr6a`, `pr6b` and the two PR-7b adds, the hand-off channel `updates:handoff` and
+the notice channel `updates:notice` (record 3.5 "The list (PR-6a)": "the golden gains both under a new `pr7b` key,
+written from this record by T7.0g, test-first, a recorded golden change"; owner 2026-12-10, Q4). The key was added by
+the wave's golden writer (Fable 5.2, task T7.0g) from the record alone at commit `2fc75dba`
+(branch `feat/updates-apply`), before either channel existed. `pr7b` is a list of two entries, in the list's order;
+each holds its `channel`, its IPC key, preload name and service method (record 5.4 "The hand-off channel", 5.7 "The
+notice channel"), its closed lists (the hand-off's actions, answers and refusal codes; the notice channel's events,
+answers and 21 codes) and what it does to the drive (5.4 "Order before the lock", "`applying/` write order", "After a
+failed spawn", "Start acknowledgement"; 5.7 "The notice channel", "When a shown notice is logged"). The channels
+`registerUpdatesIpc` registers are then exactly `pr6a`, `pr6b` and the `channel` of each `pr7b` entry, in that order.
+No other key of the file was changed: `contract` and `later` still read as T6.0b and T6.10a wrote them, and `each`
+holds for the two new channels too (record 3.5: none calls `requireUnlocked()`, each goes through `guardedHandle`, and
+none reads or writes `workspace/`). The record keeps this shape in words (3.5 "The list (PR-6a)", at `112b892d`:
+"`pr7b` is a list of two objects, one per channel with its values, where the earlier keys list bare channel names, and
+that shape is kept"). The one line of `pr7b` the first writing marked as resting on an open point (the cap's
+`helper-blocked` line) is settled by the same commit (5.4 "`finish-<n>` cap" (b): it appends that line unless the last
+valid line already is this version's): the key's bytes did not change. The cases behind the two entries are
+`../handoff/` and `../notices/channel.json`; the file's sha256 line in `../../golden-fixtures.sha256` changed with the
+key, and so did this file's.
+
 ## No key
 
 `update-bundles.ts` makes its key pairs in memory at test time; no file here holds a key, a signature or a seed. The

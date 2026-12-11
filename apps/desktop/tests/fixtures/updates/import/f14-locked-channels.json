@@ -9,6 +9,98 @@
   "pr6b": [
     "updates:supportDetails"
   ],
+  "pr7b": [
+    {
+      "channel": "updates:handoff",
+      "why": "record 3.5 (the hand-off channel `updates:handoff` behind \"Restart and update\" and \"Continue the update\"), \"The list (PR-6a)\" (P7 two: the hand-off channel and the notice channel, so F-14's final list is these seven); 5.4 \"The hand-off channel\", \"Its answers\", \"Order before the lock\" (what a refusal or an abort before the lock writes), \"`applying/` write order\", \"After a failed spawn\", \"Start acknowledgement\". Written by T7.0g from the record alone at 2fc75dba; its cases: ../handoff/",
+      "ipcKey": "updatesHandoff",
+      "preload": "window.api.updatesHandoff",
+      "method": "handoff",
+      "actions": ["restart","continue","confirm","abort"],
+      "answers": ["none","busy","refused","confirm","aborted","expired","quitting"],
+      "refusalCodes": [
+        "UPD-NOT-A-DRIVE",
+        "UPD-OLDER-THAN-DRIVE",
+        "UPD-NOT-DRIVE-APP",
+        "UPD-NOT-AVAILABLE",
+        "UPD-IN-PROGRESS",
+        "UPD-SYNCED-FOLDER",
+        "UPD-HELPER-BLOCKED",
+        "UPD-CANT-WRITE-DRIVE",
+        "UPD-DRIVE-READ-ONLY",
+        "UPD-DRIVE-FULL",
+        "UPD-POLICY-MANAGED",
+        "UPD-POLICY-INVALID",
+        "UPD-FILE-DAMAGED-ON-DRIVE",
+        "UPD-OS-TOO-OLD",
+        "UPD-CANT-CHECK-LINUX-FLOOR",
+        "UPD-ABOVE-MAX-VERSION",
+        "UPD-SAME-OR-OLDER",
+        "UPD-UNKNOWN-SIGNER",
+        "UPD-NEEDS-IN-BETWEEN",
+        "UPD-TOO-NEW",
+        "UPD-FOR-NEWER-HILBERTRAUM",
+        "UPD-WRONG-CHANNEL",
+        "UPD-NO-HELPER"
+      ],
+      "drive": {
+        "beforeTheLock": [
+          "updates/update.log: its own lines (handoff-refused, handoff-aborted, handoff-failed class=finish-cap, applying-removed)",
+          "updates/.write-probe: the probe's own name, which the probe removes",
+          "updates/applying/finish-<n> and launch-<n>: the cap's deletion of markers (5.4 (a))",
+          "updates/last-result.txt: the cap's helper-blocked line (5.4 (b))",
+          "updates/staging/<v>/: removed for kind 1 of the verification and for a re-hash mismatch",
+          "updates/applying/: removed by `continue`'s finished-or-dead test"
+        ],
+        "afterAConfirmWithALiveToken": [
+          "the quit, which the service is handed as a function: the lock, the teardown",
+          "updates/applying/ with handoff.txt, apply.cmd, apply.sh and finish-<n>",
+          "updates/applying/started: deleted before the spawn of a \"Continue the update\"",
+          "updates/update.log: handoff-spawned, handoff-started, handoff-no-ack, handoff-failed, handoff-refused (lock-failed, working-copy-lost)",
+          "updates/last-result.txt: a helper-blocked line after a failed spawn or a missing acknowledgement",
+          "updates/applying/: removed after a failed spawn when this hand-off created it and `started` is absent"
+        ],
+        "writesNothingFor": ["none","busy","expired","UPD-NOT-A-DRIVE","UPD-OLDER-THAN-DRIVE"]
+      }
+    },
+    {
+      "channel": "updates:notice",
+      "why": "record 3.5 (the notice channel `updates:notice`: the window reports a notice it shows or closes; it writes one content-free `notice` line and, for a closed outcome, last-result.seen, and never takes a path); 5.7 \"The notice channel\", \"When a shown notice is logged\". Written by T7.0g from the record alone at 2fc75dba; its cases: ../notices/channel.json",
+      "ipcKey": "updatesNotice",
+      "preload": "window.api.updatesNotice",
+      "method": "notice",
+      "events": ["shown","closed"],
+      "answers": ["noted","ignored"],
+      "codes": [
+        "UPD-FILE-DAMAGED-ON-DRIVE",
+        "UPD-POLICY-UNREADABLE",
+        "UPD-AGE-REMINDER",
+        "UPD-SUPPORT-ENDED",
+        "UPD-SUPPORT-ENDED-LONG-AGO",
+        "UPD-MAC-CACHE-COPY",
+        "UPD-READY",
+        "UPD-CONTINUE",
+        "UPD-OLDER-THAN-DRIVE",
+        "UPD-UPDATED",
+        "UPD-FALLBACK",
+        "UPD-FALLBACK-AGAIN",
+        "UPD-WENT-BACK",
+        "UPD-INCOMPLETE",
+        "UPD-TIMEOUT",
+        "UPD-IO-ERROR",
+        "UPD-HELPER-BLOCKED",
+        "UPD-BLOCKED",
+        "UPD-RESTORED",
+        "UPD-UNKNOWN-RESULT",
+        "UPD-SYNCED-FOLDER"
+      ],
+      "drive": {
+        "shown": ["updates/update.log: one `notice` line per code and process"],
+        "closed": ["updates/last-result.seen, for a closed outcome only: the line that outcome was read from after G0's trimming, then LF"],
+        "writesNothingFor": ["`closed` of any other code","an `ignored` answer","a root that is no prepared drive","a run that answers older than the drive"]
+      }
+    }
+  ],
   "later": {
     "P7": "the hand-off channel (record 5.4)"
   },

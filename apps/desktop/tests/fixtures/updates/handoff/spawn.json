@@ -1,0 +1,231 @@
+{
+  "contract": "F-6, how release 1's app starts the apply script (app-update task T7.0g; record docs/app-updates.md 5.4 \"Windows spawn\", \"`cwd` (both systems)\", \"Environment\", \"macOS and Linux spawn\", \"Failed spawn, classes\", \"Precondition: the running app is the drive's app\"). Written from the record alone at 2fc75dba, before the hand-off existed; the cwd-too-long class on macOS and Linux filled at 112b892d, which rules it. `{pid}` is String(process.pid); `{root}` the drive root release 1 resolved",
+  "schema": "schema.md",
+  "spawn": {
+    "win32": {
+      "why": "5.4 \"Windows spawn\": spawn(<SystemRoot>\\System32\\cmd.exe, ['/d', '/c', '.\\\\apply.cmd', String(process.pid)], { cwd, detached: true, stdio: 'ignore', windowsHide: true, env }); no `shell`, no `windowsVerbatimArguments`; no path on the command line",
+      "file": "{SystemRoot}\\System32\\cmd.exe",
+      "args": ["/d","/c",".\\apply.cmd","{pid}"],
+      "options": {"cwd":"{cwd}","detached":true,"stdio":"ignore","windowsHide":true,"env":"{env}"},
+      "optionsNeverSet": ["shell","windowsVerbatimArguments"],
+      "commandLine": "C:\\WINDOWS\\System32\\cmd.exe /d /c .\\apply.cmd <pid>",
+      "commandLineNote": "what Node builds for a SystemRoot of C:\\WINDOWS (spike 10: `spawnargs`)"
+    },
+    "darwin": {
+      "why": "5.4 \"macOS and Linux spawn\": spawn(<sh>, ['./apply.sh', String(process.pid)], { cwd, detached: true, stdio: 'ignore', env })",
+      "file": "{sh}",
+      "args": ["./apply.sh","{pid}"],
+      "options": {"cwd":"{cwd}","detached":true,"stdio":"ignore","env":"{env}"}
+    },
+    "linux": {
+      "why": "5.4 \"macOS and Linux spawn\"",
+      "file": "{sh}",
+      "args": ["./apply.sh","{pid}"],
+      "options": {"cwd":"{cwd}","detached":true,"stdio":"ignore","env":"{env}"}
+    }
+  },
+  "systemRoot": {
+    "why": "5.4 \"Windows spawn\": <SystemRoot> = process.env.SystemRoot; unset, empty or not an absolute path is a failed spawn of class no-shell, no spawn tried",
+    "vectors": [
+      {"id":"sr-set","SystemRoot":"C:\\WINDOWS","file":"C:\\WINDOWS\\System32\\cmd.exe","ComSpec":"C:\\WINDOWS\\System32\\cmd.exe"},
+      {"id":"sr-other-drive","SystemRoot":"D:\\Win11","file":"D:\\Win11\\System32\\cmd.exe","ComSpec":"D:\\Win11\\System32\\cmd.exe"},
+      {"id":"sr-unset","SystemRoot":null,"class":"no-shell","spawnTried":false},
+      {"id":"sr-empty","SystemRoot":"","class":"no-shell","spawnTried":false},
+      {"id":"sr-relative","SystemRoot":"WINDOWS","class":"no-shell","spawnTried":false}
+    ]
+  },
+  "shell": {
+    "why": "5.4 \"macOS and Linux spawn\": <sh> = the first of /bin/bash, /usr/bin/bash, /bin/sh that is a regular file with execute permission; none is a failed spawn of class no-shell",
+    "how": "`at` says what stands at each of the three paths: `x` a regular file with execute permission, `no-x` a regular file without it, `dir` a folder, null nothing",
+    "vectors": [
+      {"id":"sh-bin-bash","at":{"/bin/bash":"x","/usr/bin/bash":"x","/bin/sh":"x"},"sh":"/bin/bash"},
+      {"id":"sh-usr-bin-bash","at":{"/bin/bash":null,"/usr/bin/bash":"x","/bin/sh":"x"},"sh":"/usr/bin/bash"},
+      {"id":"sh-only-sh","at":{"/bin/bash":null,"/usr/bin/bash":null,"/bin/sh":"x"},"sh":"/bin/sh"},
+      {"id":"sh-bash-without-execute-bit","at":{"/bin/bash":"no-x","/usr/bin/bash":null,"/bin/sh":"x"},"sh":"/bin/sh"},
+      {"id":"sh-bash-is-a-folder","at":{"/bin/bash":"dir","/usr/bin/bash":"x","/bin/sh":"x"},"sh":"/usr/bin/bash"},
+      {"id":"sh-none","at":{"/bin/bash":null,"/usr/bin/bash":null,"/bin/sh":null},"class":"no-shell","spawnTried":false},
+      {"id":"sh-none-usable","at":{"/bin/bash":"no-x","/usr/bin/bash":"dir","/bin/sh":"no-x"},"class":"no-shell","spawnTried":false}
+    ]
+  },
+  "cwd": {
+    "why": "5.4 \"`cwd` (both systems)\": path.join(<the drive root R1 resolved with locateDriveRoot and wrote applying/ under>, 'updates', 'applying'); never dirname(PORTABLE_EXECUTABLE_FILE)",
+    "vectors": [
+      {"id":"cwd-win32-drive-root","os":"win32","root":"E:\\","cwd":"E:\\updates\\applying"},
+      {"id":"cwd-win32-folder","os":"win32","root":"E:\\Kit","cwd":"E:\\Kit\\updates\\applying"},
+      {"id":"cwd-win32-root-with-trailing-backslash","os":"win32","root":"E:\\Kit\\","cwd":"E:\\Kit\\updates\\applying"},
+      {"id":"cwd-linux","os":"linux","root":"/media/user/KIT","cwd":"/media/user/KIT/updates/applying"},
+      {"id":"cwd-darwin","os":"darwin","root":"/Volumes/KIT","cwd":"/Volumes/KIT/updates/applying"},
+      {"id":"cwd-linux-override-root","os":"linux","why":"on macOS and Linux a root given by HILBERTRAUM_DRIVE_ROOT always passes the precondition; the working folder lies under that root, never beside the AppImage","root":"/media/user/KIT","env":{"HILBERTRAUM_DRIVE_ROOT":"/media/user/KIT","APPIMAGE":"/home/user/Downloads/HilbertRaum-1.0.0.AppImage"},"cwd":"/media/user/KIT/updates/applying"}
+    ]
+  },
+  "driveApp": {
+    "why": "5.4 \"Precondition: the running app is the drive's app\": Windows, dirname(PORTABLE_EXECUTABLE_FILE) is the root R1 resolved; macOS, HILBERTRAUM_DRIVE_ROOT names that root or the running bundle is a root *.app; Linux, dirname(APPIMAGE) is that root or HILBERTRAUM_DRIVE_ROOT names it. Two paths are the same after path.resolve (no realpath), compared without case on win32 and byte for byte elsewhere. On macOS and Linux a root given by HILBERTRAUM_DRIVE_ROOT always passes. When it fails, \"Restart and update\" and \"Continue the update\" are refused before the lock with UPD-NOT-DRIVE-APP (order.json)",
+    "vectors": [
+      {"id":"da-win32-exe-at-root","os":"win32","root":"E:\\Kit","PORTABLE_EXECUTABLE_FILE":"E:\\Kit\\HilbertRaum-1.0.0-portable.exe","driveApp":true},
+      {"id":"da-win32-root-trailing-backslash","os":"win32","why":"the start file's %~dp0 has a trailing backslash, dirname none (L1-18)","root":"E:\\Kit\\","PORTABLE_EXECUTABLE_FILE":"E:\\Kit\\HilbertRaum-1.0.0-portable.exe","driveApp":true},
+      {"id":"da-win32-other-letter-case","os":"win32","root":"e:\\kit","PORTABLE_EXECUTABLE_FILE":"E:\\KIT\\HilbertRaum-1.0.0-portable.exe","driveApp":true},
+      {"id":"da-win32-exe-one-folder-below","os":"win32","why":"a bare exe one folder below the root","root":"E:\\Kit","PORTABLE_EXECUTABLE_FILE":"E:\\Kit\\bin\\HilbertRaum-1.0.0-portable.exe","driveApp":false},
+      {"id":"da-win32-override-names-another-folder","os":"win32","why":"on Windows an override that names a folder other than the exe's","root":"E:\\Other","env":{"HILBERTRAUM_DRIVE_ROOT":"E:\\Other"},"PORTABLE_EXECUTABLE_FILE":"E:\\Kit\\HilbertRaum-1.0.0-portable.exe","driveApp":false},
+      {"id":"da-linux-appimage-at-root","os":"linux","root":"/media/user/KIT","APPIMAGE":"/media/user/KIT/HilbertRaum-1.0.0.AppImage","driveApp":true},
+      {"id":"da-linux-appimage-elsewhere-no-override","os":"linux","root":"/media/user/KIT","APPIMAGE":"/opt/apps/HilbertRaum-1.0.0.AppImage","driveApp":false},
+      {"id":"da-linux-override-names-root","os":"linux","root":"/media/user/KIT","env":{"HILBERTRAUM_DRIVE_ROOT":"/media/user/KIT"},"APPIMAGE":"/opt/apps/HilbertRaum-1.0.0.AppImage","driveApp":true},
+      {"id":"da-linux-other-letter-case","os":"linux","why":"byte for byte elsewhere","root":"/media/user/KIT","APPIMAGE":"/media/user/kit/HilbertRaum-1.0.0.AppImage","driveApp":false},
+      {"id":"da-darwin-override-names-root","os":"darwin","root":"/Volumes/KIT","env":{"HILBERTRAUM_DRIVE_ROOT":"/Volumes/KIT"},"bundle":"/Users/user/Library/Caches/HilbertRaum/HilbertRaum.app","driveApp":true},
+      {"id":"da-darwin-root-app","os":"darwin","root":"/Volumes/KIT","bundle":"/Volumes/KIT/HilbertRaum.app","driveApp":true},
+      {"id":"da-darwin-bundle-elsewhere-no-override","os":"darwin","root":"/Volumes/KIT","bundle":"/Applications/HilbertRaum.app","driveApp":false}
+    ]
+  },
+  "env": {
+    "why": "5.4 \"Environment\": env = process.env minus every name below, then NoDefaultCurrentDirectoryInExePath=1 and ComSpec=<SystemRoot>\\System32\\cmd.exe added (Windows only); the stored spelling of a kept name stays. Dropped, on Windows matched case-insensitively, on macOS and Linux case-sensitively: names starting HILBERTRAUM_, PORTABLE_EXECUTABLE_, ELECTRON_, NODE_, BASH_FUNC_, LD_, DYLD_; the names BASH_ENV, ENV, SHELLOPTS, BASHOPTS, IFS, CDPATH, GLOBIGNORE, TAR_OPTIONS, POSIXLY_CORRECT, PS4, COPYCMD, DIRCMD; on Windows also every spelling of NoDefaultCurrentDirectoryInExePath and ComSpec before they are set",
+    "dropPrefixes": ["HILBERTRAUM_","PORTABLE_EXECUTABLE_","ELECTRON_","NODE_","BASH_FUNC_","LD_","DYLD_"],
+    "dropNames": ["BASH_ENV","ENV","SHELLOPTS","BASHOPTS","IFS","CDPATH","GLOBIGNORE","TAR_OPTIONS","POSIXLY_CORRECT","PS4","COPYCMD","DIRCMD"],
+    "win32Sets": {"NoDefaultCurrentDirectoryInExePath":"1","ComSpec":"{SystemRoot}\\System32\\cmd.exe"},
+    "how": "`in` is process.env as stored; `out` is the child's environment, compared as a map of exact names and values: nothing more, nothing less",
+    "vectors": [
+      {
+        "id": "env-win32",
+        "os": "win32",
+        "in": {
+          "Path": "C:\\WINDOWS\\system32;C:\\WINDOWS",
+          "SystemRoot": "C:\\WINDOWS",
+          "TEMP": "C:\\Users\\user\\AppData\\Local\\Temp",
+          "USERNAME": "user",
+          "HILBERTRAUM_DRIVE_ROOT": "E:\\",
+          "hilbertraum_manifests_dir": "E:\\model-manifests",
+          "PORTABLE_EXECUTABLE_FILE": "E:\\HilbertRaum-1.0.0-portable.exe",
+          "PORTABLE_EXECUTABLE_DIR": "E:\\",
+          "PORTABLE_EXECUTABLE_APP_FILENAME": "HilbertRaum",
+          "ELECTRON_NO_ATTACH_CONSOLE": "1",
+          "NODE_OPTIONS": "--inspect",
+          "Node_Extra_Ca_Certs": "C:\\certs.pem",
+          "NODEJS_HOME": "C:\\nodejs",
+          "BASH_FUNC_mv%%": "() { :; }",
+          "LD_PRELOAD": "x.so",
+          "LDAP_SERVER": "ldap.example",
+          "DYLD_INSERT_LIBRARIES": "x.dylib",
+          "BASH_ENV": "C:\\x.sh",
+          "Env": "C:\\y.sh",
+          "ENVIRONMENT": "prod",
+          "SHELLOPTS": "xtrace",
+          "BASHOPTS": "extglob",
+          "IFS": ",",
+          "CDPATH": "C:\\",
+          "GLOBIGNORE": "*",
+          "TAR_OPTIONS": "--overwrite",
+          "POSIXLY_CORRECT": "1",
+          "PS4": "+ ",
+          "PS1": "$ ",
+          "CopyCmd": "/Y",
+          "DIRCMD": "/O",
+          "COMSPEC": "C:\\tools\\other-cmd.exe",
+          "nodefaultcurrentdirectoryinexepath": "0"
+        },
+        "out": {
+          "Path": "C:\\WINDOWS\\system32;C:\\WINDOWS",
+          "SystemRoot": "C:\\WINDOWS",
+          "TEMP": "C:\\Users\\user\\AppData\\Local\\Temp",
+          "USERNAME": "user",
+          "NODEJS_HOME": "C:\\nodejs",
+          "LDAP_SERVER": "ldap.example",
+          "ENVIRONMENT": "prod",
+          "PS1": "$ ",
+          "NoDefaultCurrentDirectoryInExePath": "1",
+          "ComSpec": "C:\\WINDOWS\\System32\\cmd.exe"
+        }
+      },
+      {
+        "id": "env-linux",
+        "os": "linux",
+        "in": {
+          "PATH": "/usr/local/bin:/usr/bin:/bin",
+          "HOME": "/home/user",
+          "LANG": "de_DE.UTF-8",
+          "APPIMAGE": "/media/user/KIT/HilbertRaum-1.0.0.AppImage",
+          "APPDIR": "/tmp/.mount_Hilberabc",
+          "HILBERTRAUM_DRIVE_ROOT": "/media/user/KIT",
+          "hilbertraum_note": "kept",
+          "PORTABLE_EXECUTABLE_FILE": "x",
+          "ELECTRON_RUN_AS_NODE": "1",
+          "NODE_OPTIONS": "--inspect",
+          "node_options": "kept",
+          "BASH_FUNC_rm%%": "() { :; }",
+          "LD_LIBRARY_PATH": "/x",
+          "ld_preload": "kept",
+          "DYLD_LIBRARY_PATH": "/x",
+          "BASH_ENV": "/x.sh",
+          "ENV": "/y.sh",
+          "env": "kept",
+          "SHELLOPTS": "xtrace",
+          "BASHOPTS": "extglob",
+          "IFS": ",",
+          "CDPATH": "/",
+          "GLOBIGNORE": "*",
+          "TAR_OPTIONS": "--overwrite",
+          "POSIXLY_CORRECT": "1",
+          "PS4": "+ ",
+          "COPYCMD": "/Y",
+          "DIRCMD": "/O",
+          "ComSpec": "kept",
+          "NoDefaultCurrentDirectoryInExePath": "kept"
+        },
+        "out": {
+          "PATH": "/usr/local/bin:/usr/bin:/bin",
+          "HOME": "/home/user",
+          "LANG": "de_DE.UTF-8",
+          "APPIMAGE": "/media/user/KIT/HilbertRaum-1.0.0.AppImage",
+          "APPDIR": "/tmp/.mount_Hilberabc",
+          "hilbertraum_note": "kept",
+          "node_options": "kept",
+          "ld_preload": "kept",
+          "env": "kept",
+          "ComSpec": "kept",
+          "NoDefaultCurrentDirectoryInExePath": "kept"
+        }
+      },
+      {
+        "id": "env-darwin",
+        "os": "darwin",
+        "in": {
+          "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+          "HOME": "/Users/user",
+          "HILBERTRAUM_MANIFESTS_DIR": "/Volumes/KIT/model-manifests",
+          "ELECTRON_ENABLE_LOGGING": "1",
+          "NODE_ENV": "production",
+          "DYLD_INSERT_LIBRARIES": "/x.dylib",
+          "dyld_note": "kept",
+          "LD_LIBRARY_PATH": "/x",
+          "BASH_ENV": "/x.sh",
+          "ENV": "/y.sh",
+          "IFS": ",",
+          "TMPDIR": "/var/folders/ab/T/"
+        },
+        "out": {
+          "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+          "HOME": "/Users/user",
+          "dyld_note": "kept",
+          "TMPDIR": "/var/folders/ab/T/"
+        }
+      }
+    ]
+  },
+  "classes": {
+    "why": "5.4 \"Failed spawn, classes\": on Windows only, cwd.length > 258 is cwd-too-long (no spawn tried; the limit is cmd.exe's, so on macOS and Linux there is no cwd-too-long class); child.pid === undefined right after spawn(), or an `error` event, with code ENOENT while the shell exists is cwd-missing-or-too-long; EPERM or EACCES is blocked; the shell missing is no-shell; any other code is spawn-failed; plus finish-cap and write-failed (a write after the teardown failed). 5.4 \"`applying/` write order\" (a script over 1 MiB is read again and hashed while it is written, and a hash other than its verified entry's is a write failure of class write-failed). 5.4 \"The hand-off's `update.log` events\" (`class`, a closed list)",
+    "list": ["cwd-too-long","cwd-missing-or-too-long","blocked","no-shell","spawn-failed","finish-cap","write-failed"],
+    "vectors": [
+      {"id":"cl-cwd-258","os":"win32","cwdLength":258,"spawnTried":true,"note":"258 characters is not over the limit"},
+      {"id":"cl-cwd-259","os":"win32","cwdLength":259,"class":"cwd-too-long","spawnTried":false},
+      {"id":"cl-cwd-259-linux","os":"linux","cwdLength":259,"spawnTried":true,"note":"on macOS and Linux there is no cwd-too-long class: the spawn is tried"},
+      {"id":"cl-cwd-1000-darwin","os":"darwin","cwdLength":1000,"spawnTried":true,"note":"no length of the working folder's path is refused before the spawn on macOS"},
+      {"id":"cl-pid-undefined-enoent-shell-exists","given":"right after spawn() child.pid is undefined; the error's code is ENOENT; the shell file exists","class":"cwd-missing-or-too-long","spawnTried":true},
+      {"id":"cl-error-event-enoent-shell-exists","given":"an `error` event with code ENOENT; the shell file exists","class":"cwd-missing-or-too-long","spawnTried":true},
+      {"id":"cl-enoent-shell-missing","given":"an `error` event with code ENOENT; the shell file does not exist","class":"no-shell","spawnTried":true},
+      {"id":"cl-eperm","given":"an `error` event with code EPERM","class":"blocked","spawnTried":true},
+      {"id":"cl-eacces","given":"an `error` event with code EACCES","class":"blocked","spawnTried":true},
+      {"id":"cl-other-code","given":"an `error` event with code EMFILE","class":"spawn-failed","spawnTried":true},
+      {"id":"cl-unknown-code","given":"an `error` event with code UNKNOWN","class":"spawn-failed","spawnTried":true},
+      {"id":"cl-write-after-teardown","given":"the lock and the teardown ran; a write of `applying/` fails (the rename of handoff.txt.tmp answers EIO)","class":"write-failed","spawnTried":false},
+      {"id":"cl-big-script-hash-differs","given":"apply.sh is over 1 MiB; read again and hashed while it is written, its hash is not its verified entry's","class":"write-failed","spawnTried":false},
+      {"id":"cl-no-free-marker","given":"finish-1, finish-2 and finish-3 all exist (cap.json)","class":"finish-cap","spawnTried":false}
+    ]
+  }
+}

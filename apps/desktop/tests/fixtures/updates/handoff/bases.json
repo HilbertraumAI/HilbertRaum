@@ -1,0 +1,67 @@
+{
+  "contract": "The drive states PR-7b's app-side cases build on (app-update task T7.0g; record docs/app-updates.md 5.2 table B.1, 5.3, 5.4 \"`applying/` write order\", 4.5 \"The commit\", 4.6). Written from the record alone at 2fc75dba, before any of PR-7b's code existed. schema.md says how to read every field. The folders ../step1-removal, ../offers, ../notices and ../confirm use these bases too",
+  "schema": "schema.md",
+  "members": [
+    "apply.cmd",
+    "apply.sh",
+    "HilbertRaum-1.1.0-portable.exe",
+    "HilbertRaum-1.1.0-mac-arm64.app.zip",
+    "HilbertRaum-1.1.0.AppImage",
+    "start-hilbertraum.cmd",
+    "start-hilbertraum.command",
+    "start-hilbertraum.sh",
+    "read-me-first.txt"
+  ],
+  "scriptOf": {
+    "why": "5.2 `updates/applying/apply.cmd`, `updates/applying/apply.sh`; 5.4 \"Windows spawn\", \"macOS and Linux spawn\": this system's apply script",
+    "win32": "apply.cmd",
+    "darwin": "apply.sh",
+    "linux": "apply.sh"
+  },
+  "artifact": {
+    "why": "5.7 \"Which systems 'have a root artifact'\" (release 1's root globs)",
+    "win32": "HilbertRaum-<v>-portable.exe",
+    "darwin": "HilbertRaum-<v>-mac-arm64.app.zip",
+    "linux": "HilbertRaum-<v>.AppImage"
+  },
+  "bases": {
+    "kit": {
+      "note": "a prepared drive with the three systems' apps at 1.0.0, started before: updates/ is there with its log",
+      "entries": {
+        "config/drive.json": {"text":"{}"},
+        "HilbertRaum-1.0.0-portable.exe": {"file":"app-win32-1.0.0"},
+        "HilbertRaum-1.0.0-mac-arm64.app.zip": {"file":"app-darwin-1.0.0"},
+        "HilbertRaum-1.0.0.AppImage": {"file":"app-linux-1.0.0"},
+        "Start HilbertRaum.cmd": {"file":"start-cmd"},
+        "Start HilbertRaum.command": {"file":"start-command"},
+        "start-hilbertraum.sh": {"file":"start-sh"},
+        "READ ME FIRST.txt": {"file":"readme"},
+        "updates/update.log": {"text":"\nr1-app {os} unlock result=wrong_password t=2026-12-01T09:59:00Z\n"}
+      }
+    },
+    "staged": {
+      "note": "kit with version 1.1.0 staged whole by release 1's import, and nothing in progress",
+      "extends": "kit",
+      "entries": {
+        "updates/staging/1.1.0": {"stagedUpdate":{"version":"1.1.0","signer":"embedded"}}
+      }
+    },
+    "applying": {
+      "note": "staged, handed off earlier on this computer and boot by an app that has ended: J0 as release 1's hand-off writes it (5.4 \"`applying/` write order\"; 5.5 table B.5 \"J0 handed off\"). No script has started",
+      "extends": "staged",
+      "entries": {
+        "updates/applying/handoff.txt": {"lines":["pid {pid.dead}","version 1.1.0","budget 30","os {os}","boot {boot}"],"eol":"lf"},
+        "updates/applying/apply.cmd": {"script":"apply.cmd"},
+        "updates/applying/apply.sh": {"script":"apply.sh"},
+        "updates/applying/finish-1": {"empty":true}
+      }
+    },
+    "applying-started": {
+      "note": "applying with the start acknowledgement: J1 (5.5 table B.5 \"J1 acknowledged\")",
+      "extends": "applying",
+      "entries": {
+        "updates/applying/started": {"empty":true}
+      }
+    }
+  }
+}

@@ -1,0 +1,201 @@
+{
+  "contract": "F-11, the updates/update.log lines of PR-7b's app events (app-update task T7.0g; record docs/app-updates.md 5.4 \"The hand-off's `update.log` events\" and \"`update.log` events of the hand-off\", 5.7 \"When a shown notice is logged\" and \"The notice channel\", 5.3 \"The app's lines\"): the ten events PR-7b registers in UPDATE_LOG_EVENTS, each key in a fixed order with one token rule or a closed list. The frame, the time and the token rules V, I, E and C are vectors.json's; this file adds the ten events and their vectors, in the form of vectors-import.json. Written from the record alone at 2fc75dba, before the events were registered; the reason `no-version` of applying-removed added at 112b892d, its rule's words at a0a9e6e1; the code UPD-SYNCED-FOLDER that PR-7b adds to import-refused's list (PR-6a's event) added at a865d9a1, with two lines. The scripts' and the start files' lines never pass this registry",
+  "events": {
+    "handoff-refused": {
+      "order": ["version","reason","code","err","syscall"],
+      "rules": {
+        "version": "V, with the sentinel `unknown` (a version of 25 to 64 bytes, or none); data-fed before a verification has passed: staged.json's, or for \"Continue the update\" handoff.txt's",
+        "reason": "closed: read-only, full, cant-write, cant-read, policy-managed, policy-invalid, damaged, recheck, synced-folder, not-available, in-progress, lock-failed, working-copy-lost, not-drive-app",
+        "code": "closed: UPD-DRIVE-READ-ONLY, UPD-DRIVE-FULL, UPD-CANT-WRITE-DRIVE, UPD-POLICY-MANAGED, UPD-POLICY-INVALID, UPD-FILE-DAMAGED-ON-DRIVE, UPD-OS-TOO-OLD, UPD-CANT-CHECK-LINUX-FLOOR, UPD-ABOVE-MAX-VERSION, UPD-SAME-OR-OLDER, UPD-UNKNOWN-SIGNER, UPD-NEEDS-IN-BETWEEN, UPD-TOO-NEW, UPD-FOR-NEWER-HILBERTRAUM, UPD-WRONG-CHANNEL, UPD-NO-HELPER, UPD-SYNCED-FOLDER, UPD-NOT-AVAILABLE, UPD-IN-PROGRESS, UPD-NOT-DRIVE-APP; none with lock-failed and working-copy-lost, whose window is closed",
+        "err": "E: the thrown error's code, with read-only, full, cant-write and cant-read, as at the import; left out when none was thrown or it fails E",
+        "syscall": "C: the thrown error's bare system call, with the same four reasons; left out when none was thrown or it fails C"
+      },
+      "notWritten": "UPD-OLDER-THAN-DRIVE, UPD-NOT-A-DRIVE, `busy`, `none`, `expired`"
+    },
+    "handoff-aborted": {
+      "order": ["version"],
+      "rules": {"version": "as handoff-refused"}
+    },
+    "handoff-spawned": {
+      "order": ["version"],
+      "rules": {"version": "as handoff-refused"}
+    },
+    "handoff-started": {
+      "order": ["version","ms","ack"],
+      "rules": {
+        "version": "as handoff-refused",
+        "ms": "I: the whole milliseconds from the spawn to the poll that found `started`, 0 to 10,000, by the monotonic clock; or `ack` in its place, never both",
+        "ack": "closed: stale"
+      }
+    },
+    "handoff-no-ack": {
+      "order": ["version","code"],
+      "rules": {"version": "as handoff-refused", "code": "closed: UPD-HELPER-BLOCKED"}
+    },
+    "handoff-failed": {
+      "order": ["version","class","code"],
+      "rules": {
+        "version": "as handoff-refused",
+        "class": "closed: cwd-too-long, cwd-missing-or-too-long, blocked, no-shell, spawn-failed, finish-cap, write-failed",
+        "code": "closed: UPD-HELPER-BLOCKED"
+      }
+    },
+    "applying-removed": {
+      "order": ["version","reason"],
+      "rules": {
+        "version": "V, with the sentinel `unknown`; data-fed: handoff.txt's",
+        "reason": "closed: done, no-script, no-version, stuck, not-a-folder; no-version for a folder dead because its version is none while this system's apply script stands, logged with version=unknown; a folder that holds no apply script for this system logs no-script, whatever its version"
+      }
+    },
+    "confirmed": {
+      "order": ["version"],
+      "rules": {"version": "V, with the sentinel `unknown` (a version of 25 to 64 bytes)"}
+    },
+    "unconfirmed-stale": {
+      "order": ["version","reason"],
+      "rules": {
+        "version": "V, with the sentinel `unknown`: the file's first field when its first line is valid, else `unknown`; data-fed: unconfirmed.txt's",
+        "reason": "closed: stale, damaged"
+      }
+    },
+    "notice": {
+      "order": ["code"],
+      "rules": {
+        "code": "closed, the notice channel's list: UPD-FILE-DAMAGED-ON-DRIVE, UPD-POLICY-UNREADABLE, UPD-AGE-REMINDER, UPD-SUPPORT-ENDED, UPD-SUPPORT-ENDED-LONG-AGO, UPD-MAC-CACHE-COPY, UPD-READY, UPD-CONTINUE, UPD-OLDER-THAN-DRIVE, UPD-UPDATED, UPD-FALLBACK, UPD-FALLBACK-AGAIN, UPD-WENT-BACK, UPD-INCOMPLETE, UPD-TIMEOUT, UPD-IO-ERROR, UPD-HELPER-BLOCKED, UPD-BLOCKED, UPD-RESTORED, UPD-UNKNOWN-RESULT, UPD-SYNCED-FOLDER"
+      }
+    },
+    "import-refused": {
+      "registered": "PR-6a's event: vectors-import.json holds its key order, its rules and its other lines, and none of that changes. PR-7b adds one word to its `code` list: record 5.4 \"The app's synced-folder check\" (the import's refusal UPD-SYNCED-FOLDER writes import-refused code=UPD-SYNCED-FOLDER; the code joins IMPORT_REFUSED_CODES and ImportRefusalCode). A new word in a closed list is a golden change (5.3 \"Registered events only\", CF-41); this entry records it",
+      "order": ["code","version","stale_drive_version","err","syscall","link"],
+      "rules": {
+        "code": "closed: UPD-SYNCED-FOLDER; the one code PR-7b adds to the 26 codes of vectors-import.json's list, which stay",
+        "version": "V: as vectors-import.json states it; left out for this refusal (a check before the dialog: the run knows no version)",
+        "stale_drive_version": "as vectors-import.json states it (yes or no); left out for this refusal (the run did not reach checkPayload)",
+        "err": "E: as vectors-import.json states it; left out for this refusal (no error is thrown)",
+        "syscall": "C: as vectors-import.json states it; left out for this refusal (no error is thrown)",
+        "link": "as vectors-import.json states it (with UPD-CANT-WRITE-DRIVE only); left out for this refusal"
+      }
+    }
+  },
+  "size": "5.4 \"The hand-off's `update.log` events\": counted with an 8-byte OS token and every key of handoff-refused at its cap at once (working-copy-lost, a 26-byte code, a 40-byte `err`, a 16-byte `syscall`), a line is 214 bytes (vector h28); the keys that can stand together give at most 201 (vector h27); both fit 256",
+  "formatter": "5.3 \"Registered events only\" and 4.5 \"What the formatter writes\": the appender writes only registered events, each with its keys in the fixed order; it takes each key's first value that the key's rule or list admits, drops every other value, and checks each key alone, never one key against another (the pairing of a reason with its code is the service's duty); a key the event does not name never reaches the file; a line is not written only for an unregistered event or a line over 256 bytes",
+  "dedupe": "5.4 \"One rule for every hand-off line\": a hand-off line (`handoff-*`) is written only when the last hand-off line this process wrote was not the same event with the same reason, class and code. That rule is the service's, held by the cases of ../../updates/handoff/; this file holds the formatter's lines",
+  "emit": {
+    "how": "`line` is the exact line the writer emits for the event and `fields` (platform and time are inputs; platform win32 unless given). `fields` holds what the formatter is handed for the event's keys, before the token rules: a count as its decimal text, a version as text. Where a vector has `run`, it is what the run knew and the caller turned into the field beside it: `run.version` is a valid version of 25 to 64 bytes, for which the caller passes `unknown`. A value its key's rule refuses, and a key the event does not name, never reaches the file; the frame drops that field and still writes the line",
+    "base": {
+      "platform": "win32",
+      "now": "2026-12-11T10:00:00.999Z"
+    },
+    "vectors": [
+      {"name":"h1","why":"reason read-only with its code and the thrown error","event":"handoff-refused","fields":{"version":"1.1.0","reason":"read-only","code":"UPD-DRIVE-READ-ONLY","err":"EROFS","syscall":"open"},"line":"r1-app win32 handoff-refused version=1.1.0 reason=read-only code=UPD-DRIVE-READ-ONLY err=EROFS syscall=open t=2026-12-11T10:00:00Z"},
+      {"name":"h2","why":"reason full after an ENOSPC","event":"handoff-refused","fields":{"version":"1.1.0","reason":"full","code":"UPD-DRIVE-FULL","err":"ENOSPC","syscall":"write"},"line":"r1-app win32 handoff-refused version=1.1.0 reason=full code=UPD-DRIVE-FULL err=ENOSPC syscall=write t=2026-12-11T10:00:00Z"},
+      {"name":"h3","why":"reason full by the 64 MiB margin: no error was thrown, so no `err` and no `syscall`","event":"handoff-refused","fields":{"version":"1.1.0","reason":"full","code":"UPD-DRIVE-FULL"},"line":"r1-app win32 handoff-refused version=1.1.0 reason=full code=UPD-DRIVE-FULL t=2026-12-11T10:00:00Z"},
+      {"name":"h4","why":"reason cant-write (the pre-check: the probe's name still occupied)","event":"handoff-refused","fields":{"version":"1.1.0","reason":"cant-write","code":"UPD-CANT-WRITE-DRIVE","err":"ENOTEMPTY","syscall":"rmdir"},"line":"r1-app win32 handoff-refused version=1.1.0 reason=cant-write code=UPD-CANT-WRITE-DRIVE err=ENOTEMPTY syscall=rmdir t=2026-12-11T10:00:00Z"},
+      {"name":"h5","why":"reason cant-read (a read in the verification or the re-hash that failed), with UPD-CANT-WRITE-DRIVE","event":"handoff-refused","fields":{"version":"1.1.0","reason":"cant-read","code":"UPD-CANT-WRITE-DRIVE","err":"EIO","syscall":"read"},"line":"r1-app win32 handoff-refused version=1.1.0 reason=cant-read code=UPD-CANT-WRITE-DRIVE err=EIO syscall=read t=2026-12-11T10:00:00Z"},
+      {"name":"h6","why":"reason policy-managed","event":"handoff-refused","fields":{"version":"1.1.0","reason":"policy-managed","code":"UPD-POLICY-MANAGED"},"line":"r1-app win32 handoff-refused version=1.1.0 reason=policy-managed code=UPD-POLICY-MANAGED t=2026-12-11T10:00:00Z"},
+      {"name":"h7","why":"reason policy-invalid","event":"handoff-refused","fields":{"version":"1.1.0","reason":"policy-invalid","code":"UPD-POLICY-INVALID"},"line":"r1-app win32 handoff-refused version=1.1.0 reason=policy-invalid code=UPD-POLICY-INVALID t=2026-12-11T10:00:00Z"},
+      {"name":"h8","why":"reason damaged: kind 1 and the re-hash","event":"handoff-refused","fields":{"version":"1.1.0","reason":"damaged","code":"UPD-FILE-DAMAGED-ON-DRIVE"},"line":"r1-app win32 handoff-refused version=1.1.0 reason=damaged code=UPD-FILE-DAMAGED-ON-DRIVE t=2026-12-11T10:00:00Z"},
+      {"name":"h9","why":"reason recheck, kind 2: UPD-OS-TOO-OLD","event":"handoff-refused","fields":{"version":"1.1.0","reason":"recheck","code":"UPD-OS-TOO-OLD"},"line":"r1-app win32 handoff-refused version=1.1.0 reason=recheck code=UPD-OS-TOO-OLD t=2026-12-11T10:00:00Z"},
+      {"name":"h10","why":"reason recheck, kind 2: UPD-CANT-CHECK-LINUX-FLOOR","event":"handoff-refused","platform":"linux","fields":{"version":"1.1.0","reason":"recheck","code":"UPD-CANT-CHECK-LINUX-FLOOR"},"line":"r1-app linux handoff-refused version=1.1.0 reason=recheck code=UPD-CANT-CHECK-LINUX-FLOOR t=2026-12-11T10:00:00Z"},
+      {"name":"h11","why":"reason recheck, kind 2: UPD-ABOVE-MAX-VERSION","event":"handoff-refused","fields":{"version":"1.1.0","reason":"recheck","code":"UPD-ABOVE-MAX-VERSION"},"line":"r1-app win32 handoff-refused version=1.1.0 reason=recheck code=UPD-ABOVE-MAX-VERSION t=2026-12-11T10:00:00Z"},
+      {"name":"h12","why":"reason recheck, kind 2: UPD-SAME-OR-OLDER","event":"handoff-refused","fields":{"version":"1.1.0","reason":"recheck","code":"UPD-SAME-OR-OLDER"},"line":"r1-app win32 handoff-refused version=1.1.0 reason=recheck code=UPD-SAME-OR-OLDER t=2026-12-11T10:00:00Z"},
+      {"name":"h13","why":"reason recheck, kind 2: UPD-UNKNOWN-SIGNER","event":"handoff-refused","fields":{"version":"1.1.0","reason":"recheck","code":"UPD-UNKNOWN-SIGNER"},"line":"r1-app win32 handoff-refused version=1.1.0 reason=recheck code=UPD-UNKNOWN-SIGNER t=2026-12-11T10:00:00Z"},
+      {"name":"h14","why":"reason recheck, kind 2: UPD-NEEDS-IN-BETWEEN","event":"handoff-refused","fields":{"version":"1.1.0","reason":"recheck","code":"UPD-NEEDS-IN-BETWEEN"},"line":"r1-app win32 handoff-refused version=1.1.0 reason=recheck code=UPD-NEEDS-IN-BETWEEN t=2026-12-11T10:00:00Z"},
+      {"name":"h15","why":"reason recheck, kind 2: UPD-TOO-NEW","event":"handoff-refused","fields":{"version":"1.1.0","reason":"recheck","code":"UPD-TOO-NEW"},"line":"r1-app win32 handoff-refused version=1.1.0 reason=recheck code=UPD-TOO-NEW t=2026-12-11T10:00:00Z"},
+      {"name":"h16","why":"reason recheck, kind 2: UPD-FOR-NEWER-HILBERTRAUM","event":"handoff-refused","fields":{"version":"1.1.0","reason":"recheck","code":"UPD-FOR-NEWER-HILBERTRAUM"},"line":"r1-app win32 handoff-refused version=1.1.0 reason=recheck code=UPD-FOR-NEWER-HILBERTRAUM t=2026-12-11T10:00:00Z"},
+      {"name":"h17","why":"reason recheck, kind 2: UPD-WRONG-CHANNEL","event":"handoff-refused","fields":{"version":"1.1.0","reason":"recheck","code":"UPD-WRONG-CHANNEL"},"line":"r1-app win32 handoff-refused version=1.1.0 reason=recheck code=UPD-WRONG-CHANNEL t=2026-12-11T10:00:00Z"},
+      {"name":"h18","why":"reason recheck, kind 2: UPD-NO-HELPER (this system's apply script not listed)","event":"handoff-refused","platform":"darwin","fields":{"version":"1.1.0","reason":"recheck","code":"UPD-NO-HELPER"},"line":"r1-app darwin handoff-refused version=1.1.0 reason=recheck code=UPD-NO-HELPER t=2026-12-11T10:00:00Z"},
+      {"name":"h19","why":"reason synced-folder","event":"handoff-refused","fields":{"version":"1.1.0","reason":"synced-folder","code":"UPD-SYNCED-FOLDER"},"line":"r1-app win32 handoff-refused version=1.1.0 reason=synced-folder code=UPD-SYNCED-FOLDER t=2026-12-11T10:00:00Z"},
+      {"name":"h20","why":"reason not-available","event":"handoff-refused","fields":{"version":"1.1.0","reason":"not-available","code":"UPD-NOT-AVAILABLE"},"line":"r1-app win32 handoff-refused version=1.1.0 reason=not-available code=UPD-NOT-AVAILABLE t=2026-12-11T10:00:00Z"},
+      {"name":"h21","why":"reason in-progress","event":"handoff-refused","fields":{"version":"1.1.0","reason":"in-progress","code":"UPD-IN-PROGRESS"},"line":"r1-app win32 handoff-refused version=1.1.0 reason=in-progress code=UPD-IN-PROGRESS t=2026-12-11T10:00:00Z"},
+      {"name":"h22","why":"reason lock-failed carries no code: its window is closed","event":"handoff-refused","fields":{"version":"1.1.0","reason":"lock-failed"},"line":"r1-app win32 handoff-refused version=1.1.0 reason=lock-failed t=2026-12-11T10:00:00Z"},
+      {"name":"h23","why":"reason working-copy-lost carries no code: its window is closed","event":"handoff-refused","fields":{"version":"1.1.0","reason":"working-copy-lost"},"line":"r1-app win32 handoff-refused version=1.1.0 reason=working-copy-lost t=2026-12-11T10:00:00Z"},
+      {"name":"h24","why":"reason not-drive-app","event":"handoff-refused","fields":{"version":"1.1.0","reason":"not-drive-app","code":"UPD-NOT-DRIVE-APP"},"line":"r1-app win32 handoff-refused version=1.1.0 reason=not-drive-app code=UPD-NOT-DRIVE-APP t=2026-12-11T10:00:00Z"},
+      {"name":"h25","why":"a staged version of 25 to 64 bytes, which V cannot hold: the caller passes the sentinel `unknown`","event":"handoff-refused","run":{"version":"1.1.0-rc.1+build.20261211"},"fields":{"version":"unknown","reason":"policy-managed","code":"UPD-POLICY-MANAGED"},"line":"r1-app win32 handoff-refused version=unknown reason=policy-managed code=UPD-POLICY-MANAGED t=2026-12-11T10:00:00Z"},
+      {"name":"h26","why":"a \"Continue the update\" whose handoff.txt names no usable version: `unknown` (none)","event":"handoff-refused","fields":{"version":"unknown","reason":"read-only","code":"UPD-DRIVE-READ-ONLY","err":"EROFS","syscall":"open"},"line":"r1-app win32 handoff-refused version=unknown reason=read-only code=UPD-DRIVE-READ-ONLY err=EROFS syscall=open t=2026-12-11T10:00:00Z"},
+      {"name":"h27","why":"the longest line whose keys can stand together: an 8-byte OS token, a 24-byte version, cant-write with UPD-CANT-WRITE-DRIVE, a 40-byte `err` and a 16-byte `syscall`: 201 bytes","event":"handoff-refused","platform":"abcdefgh","fields":{"version":"10.20.30-rc.1+build.1234","reason":"cant-write","code":"UPD-CANT-WRITE-DRIVE","err":"ERR_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789","syscall":"abcdefghijklmnop"},"line":"r1-app abcdefgh handoff-refused version=10.20.30-rc.1+build.1234 reason=cant-write code=UPD-CANT-WRITE-DRIVE err=ERR_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 syscall=abcdefghijklmnop t=2026-12-11T10:00:00Z","bytes":201},
+      {"name":"h28","why":"every key at its cap at once (the longest reason, the 26-byte code, a 40-byte `err`, a 16-byte `syscall`): 214 bytes. The service never pairs these (working-copy-lost carries no code); the formatter checks each key alone and writes the line as given: a formatter golden only","event":"handoff-refused","platform":"abcdefgh","fields":{"version":"10.20.30-rc.1+build.1234","reason":"working-copy-lost","code":"UPD-CANT-CHECK-LINUX-FLOOR","err":"ERR_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789","syscall":"abcdefghijklmnop"},"line":"r1-app abcdefgh handoff-refused version=10.20.30-rc.1+build.1234 reason=working-copy-lost code=UPD-CANT-CHECK-LINUX-FLOOR err=ERR_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 syscall=abcdefghijklmnop t=2026-12-11T10:00:00Z","bytes":214},
+      {"name":"h29","why":"a reason outside the closed list is dropped; the line is written without it","event":"handoff-refused","fields":{"version":"1.1.0","reason":"drive-gone","code":"UPD-DRIVE-FULL"},"line":"r1-app win32 handoff-refused version=1.1.0 code=UPD-DRIVE-FULL t=2026-12-11T10:00:00Z"},
+      {"name":"h30","why":"a code outside this event's closed list is dropped: UPD-OLDER-THAN-DRIVE is never written (Q6)","event":"handoff-refused","fields":{"version":"1.1.0","reason":"damaged","code":"UPD-OLDER-THAN-DRIVE"},"line":"r1-app win32 handoff-refused version=1.1.0 reason=damaged t=2026-12-11T10:00:00Z"},
+      {"name":"h31","why":"a code outside this event's closed list is dropped: UPD-HELPER-BLOCKED is handoff-failed's and handoff-no-ack's, UPD-NOT-A-DRIVE is never written","event":"handoff-refused","fields":{"version":"1.1.0","reason":"in-progress","code":"UPD-HELPER-BLOCKED"},"line":"r1-app win32 handoff-refused version=1.1.0 reason=in-progress t=2026-12-11T10:00:00Z"},
+      {"name":"h32","why":"a version that is no SemVer fails V and is dropped","event":"handoff-refused","fields":{"version":"latest","reason":"policy-invalid","code":"UPD-POLICY-INVALID"},"line":"r1-app win32 handoff-refused reason=policy-invalid code=UPD-POLICY-INVALID t=2026-12-11T10:00:00Z"},
+      {"name":"h33","why":"keys the event does not name never reach the file (a path, the import's `link`); an `err` that fails E and a `syscall` that fails C are dropped","event":"handoff-refused","fields":{"version":"1.1.0","reason":"cant-read","code":"UPD-CANT-WRITE-DRIVE","err":"not found","syscall":"Open","link":"staging","path":"E:\\updates\\staging"},"line":"r1-app win32 handoff-refused version=1.1.0 reason=cant-read code=UPD-CANT-WRITE-DRIVE t=2026-12-11T10:00:00Z"},
+
+      {"name":"a1","why":"the user's abort choice (a second one in a row is not logged: the service's one rule for every hand-off line, and that is meant)","event":"handoff-aborted","fields":{"version":"1.1.0"},"line":"r1-app win32 handoff-aborted version=1.1.0 t=2026-12-11T10:00:00Z"},
+      {"name":"a2","why":"a continue with no usable version","event":"handoff-aborted","fields":{"version":"unknown"},"line":"r1-app win32 handoff-aborted version=unknown t=2026-12-11T10:00:00Z"},
+      {"name":"a3","why":"a key the event does not name never reaches the file","event":"handoff-aborted","fields":{"version":"1.1.0","reason":"not-now","code":"UPD-RESTART"},"line":"r1-app win32 handoff-aborted version=1.1.0 t=2026-12-11T10:00:00Z"},
+
+      {"name":"s1","why":"logged after a spawn that succeeded (a failed spawn logs handoff-failed only)","event":"handoff-spawned","fields":{"version":"1.1.0"},"line":"r1-app win32 handoff-spawned version=1.1.0 t=2026-12-11T10:00:00Z"},
+      {"name":"s2","why":"on Linux","event":"handoff-spawned","platform":"linux","fields":{"version":"1.1.0"},"line":"r1-app linux handoff-spawned version=1.1.0 t=2026-12-11T10:00:00Z"},
+      {"name":"s3","why":"a continue with no usable version","event":"handoff-spawned","fields":{"version":"unknown"},"line":"r1-app win32 handoff-spawned version=unknown t=2026-12-11T10:00:00Z"},
+
+      {"name":"k1","why":"`started` found 16 ms after the spawn","event":"handoff-started","fields":{"version":"1.1.0","ms":"16"},"line":"r1-app win32 handoff-started version=1.1.0 ms=16 t=2026-12-11T10:00:00Z"},
+      {"name":"k2","why":"the least value: 0","event":"handoff-started","fields":{"version":"1.1.0","ms":"0"},"line":"r1-app win32 handoff-started version=1.1.0 ms=0 t=2026-12-11T10:00:00Z"},
+      {"name":"k3","why":"the largest value: 10,000","event":"handoff-started","fields":{"version":"1.1.0","ms":"10000"},"line":"r1-app win32 handoff-started version=1.1.0 ms=10000 t=2026-12-11T10:00:00Z"},
+      {"name":"k4","why":"a \"Continue the update\" whose `started` could not be deleted: no wait, ack=stale","event":"handoff-started","fields":{"version":"1.1.0","ack":"stale"},"line":"r1-app win32 handoff-started version=1.1.0 ack=stale t=2026-12-11T10:00:00Z"},
+      {"name":"k5","why":"an `ms` that fails I (a sign) is dropped","event":"handoff-started","fields":{"version":"1.1.0","ms":"-1"},"line":"r1-app win32 handoff-started version=1.1.0 t=2026-12-11T10:00:00Z"},
+      {"name":"k6","why":"an `ms` that fails I (a fraction) is dropped","event":"handoff-started","fields":{"version":"1.1.0","ms":"16.5"},"line":"r1-app win32 handoff-started version=1.1.0 t=2026-12-11T10:00:00Z"},
+      {"name":"k7","why":"an `ack` outside its closed list is dropped","event":"handoff-started","fields":{"version":"1.1.0","ack":"fresh"},"line":"r1-app win32 handoff-started version=1.1.0 t=2026-12-11T10:00:00Z"},
+
+      {"name":"n1","why":"no `started` after 10 s","event":"handoff-no-ack","fields":{"version":"1.1.0","code":"UPD-HELPER-BLOCKED"},"line":"r1-app win32 handoff-no-ack version=1.1.0 code=UPD-HELPER-BLOCKED t=2026-12-11T10:00:00Z"},
+      {"name":"n2","why":"on macOS","event":"handoff-no-ack","platform":"darwin","fields":{"version":"1.1.0","code":"UPD-HELPER-BLOCKED"},"line":"r1-app darwin handoff-no-ack version=1.1.0 code=UPD-HELPER-BLOCKED t=2026-12-11T10:00:00Z"},
+      {"name":"n3","why":"a code outside this event's closed list is dropped","event":"handoff-no-ack","fields":{"version":"1.1.0","code":"UPD-TIMEOUT"},"line":"r1-app win32 handoff-no-ack version=1.1.0 t=2026-12-11T10:00:00Z"},
+
+      {"name":"f1","why":"class cwd-too-long","event":"handoff-failed","fields":{"version":"1.1.0","class":"cwd-too-long","code":"UPD-HELPER-BLOCKED"},"line":"r1-app win32 handoff-failed version=1.1.0 class=cwd-too-long code=UPD-HELPER-BLOCKED t=2026-12-11T10:00:00Z"},
+      {"name":"f2","why":"class cwd-missing-or-too-long","event":"handoff-failed","fields":{"version":"1.1.0","class":"cwd-missing-or-too-long","code":"UPD-HELPER-BLOCKED"},"line":"r1-app win32 handoff-failed version=1.1.0 class=cwd-missing-or-too-long code=UPD-HELPER-BLOCKED t=2026-12-11T10:00:00Z"},
+      {"name":"f3","why":"class blocked","event":"handoff-failed","fields":{"version":"1.1.0","class":"blocked","code":"UPD-HELPER-BLOCKED"},"line":"r1-app win32 handoff-failed version=1.1.0 class=blocked code=UPD-HELPER-BLOCKED t=2026-12-11T10:00:00Z"},
+      {"name":"f4","why":"class no-shell","event":"handoff-failed","platform":"linux","fields":{"version":"1.1.0","class":"no-shell","code":"UPD-HELPER-BLOCKED"},"line":"r1-app linux handoff-failed version=1.1.0 class=no-shell code=UPD-HELPER-BLOCKED t=2026-12-11T10:00:00Z"},
+      {"name":"f5","why":"class spawn-failed","event":"handoff-failed","fields":{"version":"1.1.0","class":"spawn-failed","code":"UPD-HELPER-BLOCKED"},"line":"r1-app win32 handoff-failed version=1.1.0 class=spawn-failed code=UPD-HELPER-BLOCKED t=2026-12-11T10:00:00Z"},
+      {"name":"f6","why":"class finish-cap: the cap's refusal, with no spawn","event":"handoff-failed","fields":{"version":"1.1.0","class":"finish-cap","code":"UPD-HELPER-BLOCKED"},"line":"r1-app win32 handoff-failed version=1.1.0 class=finish-cap code=UPD-HELPER-BLOCKED t=2026-12-11T10:00:00Z"},
+      {"name":"f7","why":"class write-failed: a write after the teardown failed","event":"handoff-failed","fields":{"version":"1.1.0","class":"write-failed","code":"UPD-HELPER-BLOCKED"},"line":"r1-app win32 handoff-failed version=1.1.0 class=write-failed code=UPD-HELPER-BLOCKED t=2026-12-11T10:00:00Z"},
+      {"name":"f8","why":"a class outside the closed list is dropped","event":"handoff-failed","fields":{"version":"1.1.0","class":"antivirus","code":"UPD-HELPER-BLOCKED"},"line":"r1-app win32 handoff-failed version=1.1.0 code=UPD-HELPER-BLOCKED t=2026-12-11T10:00:00Z"},
+      {"name":"f9","why":"a version of 25 to 64 bytes: the caller passes `unknown`","event":"handoff-failed","run":{"version":"1.1.0-rc.1+build.20261211"},"fields":{"version":"unknown","class":"blocked","code":"UPD-HELPER-BLOCKED"},"line":"r1-app win32 handoff-failed version=unknown class=blocked code=UPD-HELPER-BLOCKED t=2026-12-11T10:00:00Z"},
+
+      {"name":"r1","why":"a finished folder removed","event":"applying-removed","fields":{"version":"1.1.0","reason":"done"},"line":"r1-app win32 applying-removed version=1.1.0 reason=done t=2026-12-11T10:00:00Z"},
+      {"name":"r2","why":"a dead folder removed","event":"applying-removed","fields":{"version":"1.1.0","reason":"no-script"},"line":"r1-app win32 applying-removed version=1.1.0 reason=no-script t=2026-12-11T10:00:00Z"},
+      {"name":"r3","why":"a stuck folder removed (A3 (b))","event":"applying-removed","platform":"darwin","fields":{"version":"1.1.0","reason":"stuck"},"line":"r1-app darwin applying-removed version=1.1.0 reason=stuck t=2026-12-11T10:00:00Z"},
+      {"name":"r4","why":"an entry at the name that is no real folder (A3 (a)): version=unknown","event":"applying-removed","fields":{"version":"unknown","reason":"not-a-folder"},"line":"r1-app win32 applying-removed version=unknown reason=not-a-folder t=2026-12-11T10:00:00Z"},
+      {"name":"r5","why":"a stuck folder whose handoff.txt names a version of 25 to 64 bytes, which V cannot hold: the caller passes `unknown`","event":"applying-removed","run":{"version":"1.1.0-rc.1+build.20261211"},"fields":{"version":"unknown","reason":"stuck"},"line":"r1-app win32 applying-removed version=unknown reason=stuck t=2026-12-11T10:00:00Z"},
+      {"name":"r7","why":"a folder dead because it gives no usable version while this system's apply script stands: reason no-version, logged with version=unknown","event":"applying-removed","fields":{"version":"unknown","reason":"no-version"},"line":"r1-app win32 applying-removed version=unknown reason=no-version t=2026-12-11T10:00:00Z"},
+      {"name":"r8","why":"the same on Linux","event":"applying-removed","platform":"linux","fields":{"version":"unknown","reason":"no-version"},"line":"r1-app linux applying-removed version=unknown reason=no-version t=2026-12-11T10:00:00Z"},
+      {"name":"r9","why":"a dead folder that holds no apply script for this system and gives no usable version (only the other system's script stands, or none): reason no-script, whatever its version; version=unknown (none)","event":"applying-removed","fields":{"version":"unknown","reason":"no-script"},"line":"r1-app win32 applying-removed version=unknown reason=no-script t=2026-12-11T10:00:00Z"},
+      {"name":"r6","why":"a reason outside the closed list is dropped","event":"applying-removed","fields":{"version":"1.1.0","reason":"cut-short"},"line":"r1-app win32 applying-removed version=1.1.0 t=2026-12-11T10:00:00Z"},
+
+      {"name":"c1","why":"a confirmed start","event":"confirmed","fields":{"version":"1.1.0"},"line":"r1-app win32 confirmed version=1.1.0 t=2026-12-11T10:00:00Z"},
+      {"name":"c2","why":"a version of exactly 24 bytes passes V","event":"confirmed","platform":"linux","fields":{"version":"10.20.30-rc.1+build.1234"},"line":"r1-app linux confirmed version=10.20.30-rc.1+build.1234 t=2026-12-11T10:00:00Z"},
+      {"name":"c3","why":"a version of 25 bytes: the caller passes `unknown`","event":"confirmed","run":{"version":"10.20.30-rc.1+build.12345"},"fields":{"version":"unknown"},"line":"r1-app win32 confirmed version=unknown t=2026-12-11T10:00:00Z"},
+
+      {"name":"u1","why":"a stale unconfirmed.txt: the file's first field","event":"unconfirmed-stale","fields":{"version":"0.9.0","reason":"stale"},"line":"r1-app win32 unconfirmed-stale version=0.9.0 reason=stale t=2026-12-11T10:00:00Z"},
+      {"name":"u2","why":"a damaged unconfirmed.txt: its first line is not valid, so `unknown`","event":"unconfirmed-stale","fields":{"version":"unknown","reason":"damaged"},"line":"r1-app win32 unconfirmed-stale version=unknown reason=damaged t=2026-12-11T10:00:00Z"},
+      {"name":"u3","why":"a reason outside the closed list is dropped","event":"unconfirmed-stale","fields":{"version":"0.9.0","reason":"removed"},"line":"r1-app win32 unconfirmed-stale version=0.9.0 t=2026-12-11T10:00:00Z"},
+
+      {"name":"t1","why":"a shown notice: the sweep's","event":"notice","fields":{"code":"UPD-FILE-DAMAGED-ON-DRIVE"},"line":"r1-app win32 notice code=UPD-FILE-DAMAGED-ON-DRIVE t=2026-12-11T10:00:00Z"},
+      {"name":"t2","why":"a shown notice","event":"notice","fields":{"code":"UPD-POLICY-UNREADABLE"},"line":"r1-app win32 notice code=UPD-POLICY-UNREADABLE t=2026-12-11T10:00:00Z"},
+      {"name":"t3","why":"a shown notice: a reminder","event":"notice","fields":{"code":"UPD-AGE-REMINDER"},"line":"r1-app win32 notice code=UPD-AGE-REMINDER t=2026-12-11T10:00:00Z"},
+      {"name":"t4","why":"a shown notice: a reminder","event":"notice","fields":{"code":"UPD-SUPPORT-ENDED"},"line":"r1-app win32 notice code=UPD-SUPPORT-ENDED t=2026-12-11T10:00:00Z"},
+      {"name":"t5","why":"a shown notice: the longest code of the list, 26 bytes","event":"notice","fields":{"code":"UPD-SUPPORT-ENDED-LONG-AGO"},"line":"r1-app win32 notice code=UPD-SUPPORT-ENDED-LONG-AGO t=2026-12-11T10:00:00Z"},
+      {"name":"t6","why":"UPD-MAC-CACHE-COPY stands in the list though no file receives it (on its root, no prepared drive, the appender writes nothing): a formatter golden only","event":"notice","platform":"darwin","fields":{"code":"UPD-MAC-CACHE-COPY"},"line":"r1-app darwin notice code=UPD-MAC-CACHE-COPY t=2026-12-11T10:00:00Z"},
+      {"name":"t7","why":"a shown notice: the offer","event":"notice","fields":{"code":"UPD-READY"},"line":"r1-app win32 notice code=UPD-READY t=2026-12-11T10:00:00Z"},
+      {"name":"t8","why":"a shown notice: the offer","event":"notice","fields":{"code":"UPD-CONTINUE"},"line":"r1-app win32 notice code=UPD-CONTINUE t=2026-12-11T10:00:00Z"},
+      {"name":"t9","why":"UPD-OLDER-THAN-DRIVE stands in the list though no file receives it (in a run that answers older than the drive nothing is written): a formatter golden only","event":"notice","fields":{"code":"UPD-OLDER-THAN-DRIVE"},"line":"r1-app win32 notice code=UPD-OLDER-THAN-DRIVE t=2026-12-11T10:00:00Z"},
+      {"name":"t10","why":"a shown notice","event":"notice","fields":{"code":"UPD-UPDATED"},"line":"r1-app win32 notice code=UPD-UPDATED t=2026-12-11T10:00:00Z"},
+      {"name":"t11","why":"a shown notice: an outcome","event":"notice","fields":{"code":"UPD-FALLBACK"},"line":"r1-app win32 notice code=UPD-FALLBACK t=2026-12-11T10:00:00Z"},
+      {"name":"t12","why":"a shown notice: an outcome","event":"notice","fields":{"code":"UPD-FALLBACK-AGAIN"},"line":"r1-app win32 notice code=UPD-FALLBACK-AGAIN t=2026-12-11T10:00:00Z"},
+      {"name":"t13","why":"a shown notice: an outcome","event":"notice","fields":{"code":"UPD-WENT-BACK"},"line":"r1-app win32 notice code=UPD-WENT-BACK t=2026-12-11T10:00:00Z"},
+      {"name":"t14","why":"a shown notice: an outcome","event":"notice","fields":{"code":"UPD-INCOMPLETE"},"line":"r1-app win32 notice code=UPD-INCOMPLETE t=2026-12-11T10:00:00Z"},
+      {"name":"t15","why":"a shown notice: an outcome","event":"notice","fields":{"code":"UPD-TIMEOUT"},"line":"r1-app win32 notice code=UPD-TIMEOUT t=2026-12-11T10:00:00Z"},
+      {"name":"t16","why":"a shown notice: an outcome","event":"notice","fields":{"code":"UPD-IO-ERROR"},"line":"r1-app win32 notice code=UPD-IO-ERROR t=2026-12-11T10:00:00Z"},
+      {"name":"t17","why":"a shown notice: an outcome","event":"notice","fields":{"code":"UPD-HELPER-BLOCKED"},"line":"r1-app win32 notice code=UPD-HELPER-BLOCKED t=2026-12-11T10:00:00Z"},
+      {"name":"t18","why":"a shown notice: an outcome","event":"notice","fields":{"code":"UPD-BLOCKED"},"line":"r1-app win32 notice code=UPD-BLOCKED t=2026-12-11T10:00:00Z"},
+      {"name":"t19","why":"a shown notice: an outcome","event":"notice","fields":{"code":"UPD-RESTORED"},"line":"r1-app win32 notice code=UPD-RESTORED t=2026-12-11T10:00:00Z"},
+      {"name":"t20","why":"a shown notice: an outcome","event":"notice","fields":{"code":"UPD-UNKNOWN-RESULT"},"line":"r1-app win32 notice code=UPD-UNKNOWN-RESULT t=2026-12-11T10:00:00Z"},
+      {"name":"t21","why":"a shown notice: an outcome","event":"notice","platform":"linux","fields":{"code":"UPD-SYNCED-FOLDER"},"line":"r1-app linux notice code=UPD-SYNCED-FOLDER t=2026-12-11T10:00:00Z"},
+      {"name":"t22","why":"a code outside the notice channel's list is dropped (the restart dialog is not reported; the channel answers `ignored` before any line): a formatter golden only","event":"notice","fields":{"code":"UPD-RESTART"},"line":"r1-app win32 notice t=2026-12-11T10:00:00Z"},
+      {"name":"t23","why":"a run's own refusal code is outside the list and dropped (its own line carries it): a formatter golden only","event":"notice","fields":{"code":"UPD-NOT-GENUINE"},"line":"r1-app win32 notice t=2026-12-11T10:00:00Z"},
+      {"name":"t24","why":"a key the event does not name never reaches the file","event":"notice","fields":{"code":"UPD-FALLBACK","version":"1.1.0","event":"shown"},"line":"r1-app win32 notice code=UPD-FALLBACK t=2026-12-11T10:00:00Z"},
+
+      {"name":"q1","why":"the import's synced-folder refusal: the code alone (a check before the dialog: no version, no flag, no error)","event":"import-refused","fields":{"code":"UPD-SYNCED-FOLDER"},"line":"r1-app win32 import-refused code=UPD-SYNCED-FOLDER t=2026-12-11T10:00:00Z"},
+      {"name":"q2","why":"the same refusal on macOS","event":"import-refused","platform":"darwin","fields":{"code":"UPD-SYNCED-FOLDER"},"line":"r1-app darwin import-refused code=UPD-SYNCED-FOLDER t=2026-12-11T10:00:00Z"}
+    ]
+  }
+}
