@@ -468,7 +468,12 @@ order (§2.4).
   bundle. A walk copy's `keys.json` holds a test key and carries the skip-worktree mark (§10.4), so `git
   status` shows no change there, the copy's build is dated, and the key and date checks pass inside the
   copy: this check alone refuses a build made in one. `release.yml` is unchanged: its steps run the same
-  row. _Was:_ the bullet ended at "the exact rule is §5.10's row "The guard's build-date check"."
+  row. The row's three checks (the `keys.json` blob, then the key set and the build date in the bundle) are
+  one function of the test file, `checkPackedBuild`, which the packed row calls with this checkout; two rows
+  that run on every leg call it with throw-away trees, so every leg holds each check: a walk copy's build (a
+  keyed `keys.json` with the mark, the build dated) is refused on the `keys.json` check alone, and a clean
+  tree's build passes (T7.7a fix round 1, review M1; _Was:_ "`release.yml` is unchanged: its steps run the
+  same row."). _Was:_ the bullet ended at "the exact rule is §5.10's row "The guard's build-date check"."
 - **No test entrance in the product** (G-4 (d)): tests that need a test-signed update build throw-away
   copies with a one-time test key written into their `keys.json` (§10.4). Test key pairs are generated
   at test time; committed test vectors hold public keys, envelopes and verdicts only, never a private
@@ -6516,20 +6521,51 @@ re-imports and a second update. It is kept with the wave's working papers, outsi
   npm's hidden lockfile is left out and the app's workspace link is made again under the walk's package
   name); its `keys.json` holds the test key and its `apps/desktop/package.json` names the walk's package,
   and both files carry the skip-worktree mark, so `git status` shows no change and the copy's build is
-  dated with HEAD's date (CF-70). `build` then runs that copy's electron-vite once and its
-  electron-builder once per version (`--win portable --publish never`, the copy's build config plus the
-  cached Electron zip's checksum, every proxy pointed at a port where nothing listens, and without
-  `NODE_ENV`, `NODE_OPTIONS` or a test runner's `VITEST` variables, under which electron-builder logs
-  nothing), so the old and the new version come from one copy; it checks that each built `app.asar`
-  names the walk's package with the `<version>-e2e` version and no `productName`, and that every output is
-  inside the copy's `apps/desktop/release`, else it deletes that folder; it returns only once no process
-  names a path in the copy. The stub is built the same way from the same copy, last: its main file ends
+  dated with HEAD's date (CF-70). `build` first refuses a copy whose skip-worktree marks are not exactly
+  its `keys.json` and `apps/desktop/package.json` (a marked file hides its change from `git status` and so
+  from the build-date step). It then runs that copy's electron-vite once and its electron-builder once per
+  version (`--win portable --publish never`, the copy's build config with Windows signing off,
+  `win.signExecutable: false`, plus the cached Electron zip's checksum; every proxy pointed at a port
+  where nothing listens; without `NODE_ENV`, `NODE_OPTIONS` or a test runner's `VITEST` variables, under
+  which electron-builder logs nothing; and without any signing or publishing variable, electron-builder's
+  certificate names `CSC_*`, `WIN_CSC_*` and any `*_CSC_*`, `APPLE_*`, `GH_TOKEN`, `GITHUB_TOKEN`, so no
+  walk exe is ever signed), so the old and the new version come from one copy. Each step has a time limit
+  (30 minutes unless the caller gives another, 1 second to 4 hours); a step past it is ended with every
+  process it started and the build refused. It checks that each built `app.asar` names the walk's package
+  with the `<version>-e2e` version and no `productName`, and that every output is inside the copy's
+  `apps/desktop/release`; on any failure it waits for the copy's processes (at most 60 seconds, best
+  effort), deletes that folder and refuses. After a good build it returns only once no process runs a
+  program inside the copy: one whose executable, program or script (the first argument that is no option)
+  is a path inside it, compared as resolved folders (T7.7a fix round 1, review M2, m1, m3, m5; _Was:_
+  "`build` then runs that copy's electron-vite once and its electron-builder once per version (`--win
+  portable --publish never`, the copy's build config plus the cached Electron zip's checksum, every proxy
+  pointed at a port where nothing listens, and without `NODE_ENV`, `NODE_OPTIONS` or a test runner's
+  `VITEST` variables, under which electron-builder logs nothing), so the old and the new version come from
+  one copy; it checks that each built `app.asar` names the walk's package with the `<version>-e2e` version
+  and no `productName`, and that every output is inside the copy's `apps/desktop/release`, else it deletes
+  that folder; it returns only once no process names a path in the copy."). The stub is built the same way from the same copy, last: its main file ends
   the app at once, writes nothing and never confirms ("no third build", W-35, means no third build of the
   real app). The "one process" is the walk's test process: it makes the key pair, calls
   `walk-build.mjs`, writes and signs the payload with `tests/helpers/` and drops the private key;
   `walk-build.mjs` holds no private key and no signing code, and the release tools refuse a keyed copy
   (its skip-worktree mark). _Was:_ the bullet ended at "A new version that never confirms is a stub app
   that exits at once."
+- **What the walk builds do not show, as built (T7.7a fix round 1).** (a) A `make` copy keeps the real
+  package name: it is for dev-app walks, which always start with the launch guard's own scratch profile
+  switch. An app packaged by hand in a `make` copy and started with no argument would open the user's
+  real profile; only `make-build` copies start through a start file, and `build` refuses any other copy.
+  (b) A walk app's packages are listed by electron-builder, which asks the host's `npm` for the renamed
+  package and takes the whole tree without a word when it does not find it; the walk does not compare
+  that list with a release build's (P11a's walk compares a walk build with the release build's file
+  list). (c) What depends on the host, each failing closed unless said: the build is for Windows on x64
+  (the `win32-x64` Electron zip; another system or architecture fails in electron-builder); the longest
+  path in a copy was 220 characters under a 33-character temp folder (MAX_PATH is 260); the output check
+  reads electron-builder 26.18's log lines, so a release that changes their wording makes every real
+  build refuse; "nothing listens on port 9" is assumed (with Windows' Simple TCP/IP Services a fetch
+  hangs until the step's time limit, and still downloads nothing); outside Windows the process list
+  splits `ps` arguments at blanks, so a path with a blank is not seen there. A build also starts host
+  programs: the host's `npm` (through `powershell.exe` on Windows) and `powershell.exe` or `ps` for the
+  process list.
 - Kill points are **parked**: on Windows an exclusive handle on step k's file, so the script's own retry
   parks there; in bash a harness-side `BASH_ENV` DEBUG trap or a `PATH` stub for `mv`. Every row asserts
   the state in the middle before recovery.
@@ -6552,8 +6588,10 @@ re-imports and a second update. It is kept with the wave's working papers, outsi
   function sets the name. As built (T7.7a): the name comes from the copy's `apps/desktop/package.json`,
   rewritten in the copy only (`make-build`), never from electron-builder's command line, which sets
   `-c.extraMetadata.version` alone (§8.7 (ii) and its pin hold unchanged); the build function checks each
-  built `app.asar`'s `package.json` before it returns. The row (`walk-build` tests, box only,
-  `HILBERTRAUM_WALK_BUILD=1`) starts the walk's old version bare with the walk profile's switch and a
+  built `app.asar`'s `package.json` before it returns. The row (`walk-build-box.test.ts`, box only,
+  `HILBERTRAUM_WALK_BUILD=1`; _Was:_ "`walk-build` tests"; T7.7a's rows live in `walk-build-copy`,
+  `-apps`, `-checks`, `-wait` and `-box` `.test.ts`, their fixtures in `tests/helpers/walk-build-fixtures.ts`,
+  and `walk-build.test.ts` holds T6.11's rows) starts the walk's old version bare with the walk profile's switch and a
   DevTools port, then once through a scratch root's start file with no argument: each time the profile's
   `lockfile` stands under `%APPDATA%\@hilbertraum\desktop-walk`, the app's child processes name that
   profile, the start-file start's main process names none, and the times and entry count of

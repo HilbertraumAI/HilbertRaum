@@ -58,43 +58,59 @@
 // it checks that the revision holds the source's working package-lock.json (as `git add` would store it) and walks the
 // source's package folders (a link that leads out of the checkout is refused); after the checkout it checks that the
 // copy's package-lock.json is the source's byte for byte, then copies the package folders file by file (no network, no
-// npm) and makes each link again inside the copy. Two things differ from the source on purpose: npm's hidden lockfile (`node_modules/.package-lock.json`) is
-// left out, and the workspace link to apps/desktop is made under the walk's package name, so npm and electron-builder
-// find the renamed package where its name says. And its apps/desktop/package.json names the walk's package,
-// `@hilbertraum/desktop-walk` (record §10.4): the revision's file must be npm's form of a JSON object with a name (two
-// spaces, an LF at the end), and only the name changes, in the copy only. Electron names the profile after that name,
-// so a walk app started with no argument (by a start file or the apply) opens `<app data>/@hilbertraum/desktop-walk`,
-// never the user's real profile. The only package field set on electron-builder's command line is
-// `-c.extraMetadata.version` (W-15, record §8.7 (ii)).
+// npm) and makes each link again inside the copy. Two things differ from the source on purpose: npm's hidden lockfile
+// (`node_modules/.package-lock.json`) is left out, and the workspace link to apps/desktop is made under the walk's
+// package name, so npm and electron-builder find the renamed package where its name says. And its
+// apps/desktop/package.json names the walk's package, `@hilbertraum/desktop-walk` (record §10.4): the revision's file
+// must be npm's form of a JSON object with a name (two spaces, an LF at the end), and only the name changes, in the copy
+// only. Electron names the profile after that name, so a walk app started with no argument (by a start file or the
+// apply) opens `<app data>/@hilbertraum/desktop-walk`, never the user's real profile. The only package field set on
+// electron-builder's command line is `-c.extraMetadata.version` (W-15, record §8.7 (ii)). A `make` copy keeps the real
+// package name: it is for dev-app walks, which always start with the launch guard's scratch profile switch; an app packaged
+// in a `make` copy by hand and started with no argument would open the user's real profile (only `make-build` copies
+// may start through a start file, and `build` refuses any other copy).
 //
 // The builds (`build`, `buildWalkApps`; T7.7a, Q6, Q8, Q12; CF-60 duties 2, 3, 5): walk apps of one build copy, each
 // `{ version, stub }` with a MAJOR.MINOR.PATCH version to which the function adds `-e2e` itself (1 to 8 apps, none
-// twice). Before anything is written or run it refuses: a folder that is no walk copy of the source (listed, detached,
-// both markers); a copy holding a link that leads out of it (a copy `make` linked); a copy in which git shows a tracked
-// change (its build would have no release date); a package file that does not name the walk's package; an existing
-// apps/desktop/release; a build config whose output is not `release` or whose portable artifact name does not hold the
-// version once, or that sets `electronDownload`; a copy whose electron package has no checksum for the Electron zip the
-// config names; a copy without electron-vite or electron-builder. Then it writes `.walk-build/builder.json` in the copy
-// (the copy's electron-builder.yml as parsed, plus `electronDownload.checksums` from the copy's electron package:
-// CF-49's offline recipe, so the cached zip is checked and no checksum file is fetched), runs the copy's electron-vite
-// `build` once (never `npm run build`, so no gate tool is built in a keyed copy) and the copy's electron-builder once per
-// app (`--win portable --publish never --config <that file> -c.extraMetadata.version=<v>-e2e`), stubs last: for them
-// the app's main file in out/ is replaced by one that ends the app at once (it writes nothing and never confirms).
-// Every step runs from the copy's apps/desktop with node, without a shell, without ELECTRON_RUN_AS_NODE, NODE_ENV,
-// NODE_OPTIONS, a test runner's VITEST variables (electron-builder logs nothing under VITEST) and the proxy exceptions,
-// every proxy variable pointed at a port where nothing listens (any download fails at once), electron-builder's update
-// check off and signing discovery off; its output goes to `.walk-build/<n>-<step>.txt`. After each electron-builder
-// run it checks that every output the run named (`file=` of a `building` line, `appOutDir=` of a `packaging` line) is
-// inside the copy's apps/desktop/release and that the portable exe and win-unpacked are among them (a run that names
-// none passes nothing), that the portable exe and win-unpacked's app.asar are regular files there, and that the
-// app.asar's package.json names the walk's package with exactly the `<v>-e2e` version and has no productName (which
-// would name the profile instead); on any failure it deletes apps/desktop/release and refuses. Each build's exe and
-// win-unpacked move to `release/walk/<app|stub>-<v>-e2e/`. It returns only once no process names a path inside the
-// copy (`processesInside`; at most 60 s, else it refuses). It never runs a git command that writes.
+// twice); each build step has a time limit (`stepLimitMs`, 30 min unless given, 1 s to 4 h). Before anything is written
+// or run it refuses: a folder that is no walk copy of the source (listed, detached, both markers); a copy holding a link
+// that leads out of it (a copy `make` linked); a copy in which git shows a tracked change (its build would have no
+// release date); a copy whose skip-worktree marks are not exactly its keys.json and apps/desktop/package.json (a marked
+// file hides its change from git status and the build-date step); a package file that does not name the walk's
+// package, or whose main file is not inside out/; an existing apps/desktop/release; a build config whose output is not
+// `release`, whose portable artifact name does not hold the version once or does not restore on exFAT, whose
+// `electronVersion` is no version, or that sets `electronDownload`; a copy whose electron package has no checksum for
+// the Electron zip the config names; a copy without electron-vite or electron-builder; a `.walk-build` that is a link.
+// Then it writes `.walk-build/builder.json` in the copy (the copy's electron-builder.yml as parsed, with
+// `win.signExecutable: false`, so that no file of a walk build is signed while the exe's resources are still written,
+// and `electronDownload.checksums` from the copy's electron package: CF-49's offline recipe, so the cached zip is
+// checked and no checksum file is fetched), runs the copy's electron-vite `build` once (never `npm run build`, so no
+// gate tool is built in a keyed copy) and the copy's electron-builder once per app (`--win portable --publish never
+// --config <that file> -c.extraMetadata.version=<v>-e2e`), stubs last: for them the app's main file in out/ is replaced
+// by one that ends the app at once (it writes nothing and never confirms). Every step runs from the copy's
+// apps/desktop with node, without a shell, without ELECTRON_RUN_AS_NODE, NODE_ENV, NODE_OPTIONS, a test runner's VITEST
+// variables (electron-builder logs nothing under VITEST), any signing or publishing variable (electron-builder's
+// certificate names `CSC_*`, `WIN_CSC_*` and any `*_CSC_*`, `APPLE_*`, `GH_TOKEN`, `GITHUB_TOKEN`) and the proxy
+// exceptions, with every proxy variable pointed at a port where nothing listens (any download fails at once) and
+// electron-builder's update check off; its output goes to `.walk-build/<n>-<step>.txt`. A step that runs past its time
+// limit is ended with every process it started (`taskkill /T /F` on Windows; elsewhere every process below it by the
+// parent ids `ps` lists, then its process group) and refused.
+// After each electron-builder run it checks that every output the run named (`file=` of a `building` line,
+// `appOutDir=` of a `packaging` line) is inside the copy's apps/desktop/release and that the portable exe and
+// win-unpacked are among them (a run that names none passes nothing), that the portable exe and win-unpacked's app.asar
+// are regular files there, and that the app.asar's package.json names the walk's package with exactly the `<v>-e2e`
+// version and has no productName (which would name the profile instead); on any failure it waits for the copy's
+// processes (at most 60 s, best effort), deletes apps/desktop/release and refuses. Each build's exe and win-unpacked
+// move to `release/walk/<app|stub>-<v>-e2e/`. After a good build it returns only once no process of the copy runs
+// (`processesInside`; at most 60 s, else it refuses and keeps the builds). It never runs a git command that writes.
+// Besides the copy's own tools, a build starts host programs: electron-builder asks the host's `npm` for the app's
+// packages (through `powershell.exe` on Windows), and the process list runs `powershell.exe` or `ps`.
 //
-// `processesInside(dir)`: the processes, other than this one, whose executable path or command line names a path
-// inside `dir` (Win32_Process through PowerShell on Windows, `ps` elsewhere), compared as text, letter case folded on
-// Windows. The harness lists them before `remove()`.
+// `processesInside(dir)`: the processes, other than this one, that run a program inside `dir`: whose executable
+// (Windows), program, or script (the first argument that is no option) is a path inside it (Win32_Process through
+// PowerShell on Windows, `ps` elsewhere), compared as resolved folders: either separator, links and short names
+// resolved, letter case folded on Windows. A process that only works in the folder, or only names a path inside it in a
+// later argument, is not one. The harness lists them before `remove()`.
 //
 // The removal (`remove()`, `removeScratchCopy`, `remove`) acts only on a copy the walk made, strictly inside the OS
 // temp folder, and never on the given path when it is itself a link. A copy git still keeps (it lists it, or a private
@@ -128,7 +144,19 @@
 // checked above (they are the copy's own packages, run as they are); that the build tools fetch nothing (the dead proxy
 // makes a fetch fail, it does not stop a tool from trying); a scratch root that the OS temp folder's own setting points
 // somewhere unusual (the temp folder is what the OS reports); that nothing uses the copy while it is removed (end every
-// process of the copy first, `processesInside`: a removal it stops is finished by the next one).
+// process of the copy first, `processesInside`: a removal it stops is finished by the next one). That a walk app holds
+// the packages a release build of the same commit holds: electron-builder lists them by asking the host's npm for the
+// renamed package, and takes the whole tree without a word when it does not find it; the walk does not compare the
+// two lists (P11a's walk does). What the host decides (fix round 1, review m9; each fails closed unless said): the
+// build is for Windows on x64 (the `win32-x64` Electron zip, `--win portable` on any system, no architecture given), so
+// another system or architecture fails in electron-builder; the longest path in a copy was 220 characters under a
+// 33-character temp folder (MAX_PATH is 260; a longer temp folder breaks the build tools); the output check reads
+// electron-builder 26.18's two log lines (a release that changes their wording makes every real build refuse, while the
+// rows with stand-in tools stay green; a path with a space is cut at the space and so refused); a step's log is the
+// text of its output, so a character split between two chunks is damaged there only; and "nothing listens on port 9"
+// is assumed (with Windows' Simple TCP/IP Services something does: a fetch then hangs until the step's time limit, and
+// still downloads nothing). `processesInside` reads `ps` arguments split at blanks outside Windows, so a path with a
+// blank is not seen there.
 //
 // Exit codes: 0 done · 1 refused or failed (one line) · 2 usage.
 
@@ -211,6 +239,13 @@ const MAX_APPS = 8
 /** How long the build waits for processes its steps left in the copy, and how often it looks. */
 const PROCESS_WAIT_MS = 60_000
 const PROCESS_POLL_MS = 500
+/** A build step's time limit unless the caller gives another (`stepLimitMs`), and the limits a caller may give. */
+const STEP_LIMIT_MS = 30 * 60_000
+const STEP_LIMIT_MIN_MS = 1000
+const STEP_LIMIT_MAX_MS = 4 * 60 * 60_000
+/** The names of the caller's environment a build step never sees (review M2): electron-builder's certificate and its
+ *  password in each spelling (`CSC_*`, `WIN_CSC_*`, any `*_CSC_*`), Apple's notarization names, the publish tokens. */
+const SIGNING_NAME = /^(?:[A-Z0-9_]*_)?CSC_|^APPLE_|^(?:GH|GITHUB)_TOKEN$/
 /** A name that restores on Windows and on exFAT (archive-toolchain's `--walk-build`): no space, no dot at the end. */
 const PLAIN_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*[A-Za-z0-9]$/
 const IS_WINDOWS = process.platform === 'win32'
@@ -274,6 +309,10 @@ const NOT_NAMED = 'electron-builder did not name its portable app and win-unpack
 const NO_ARTIFACT = 'electron-builder wrote no portable app and app.asar into the release folder; the build output was deleted'
 const NOT_WALK_BUILD = "the built app.asar does not carry the walk's name and its -e2e version; the build output was deleted"
 const STILL_RUNNING = `processes of the copy still run ${PROCESS_WAIT_MS / 1000} s after the build; end them before the copy is removed`
+const NOT_BUILD_MARKS = "the copy's skip-worktree marks are not exactly its keys.json and apps/desktop/package.json; nothing built"
+const MAIN_OUTSIDE = "the copy's apps/desktop/package.json names no main file inside out/; nothing built"
+const STEP_LIMIT = `stepLimitMs must be a whole number of milliseconds from ${STEP_LIMIT_MIN_MS} to ${STEP_LIMIT_MAX_MS}`
+const stepTimedOut = (step, ms) => `${step} ran past its time limit (${Math.round(ms / 1000)} s) and was ended with its processes; the build output was deleted`
 const noProcessList = (code) => `the process list could not be read (${code})`
 
 // ---- git, paths
@@ -826,8 +865,29 @@ export function versionOverride(version) {
 
 // ---- the processes of a copy (T7.7a, duty 5)
 
-/** Every process but this one: its id, and its executable path and command line as one text. */
+/** A command line's arguments: split at blanks outside double quotes, the quotes taken out. (Windows' rule for a
+ *  backslash before a quote is not followed; a path holds no quote.) */
+function argumentsOf(commandLine) {
+  const args = []
+  let current = null
+  let quoted = false
+  for (const ch of commandLine) {
+    if (ch === '"') {
+      quoted = !quoted
+      current ??= ''
+    } else if (!quoted && /\s/.test(ch)) {
+      if (current !== null) args.push(current)
+      current = null
+    } else current = (current ?? '') + ch
+  }
+  if (current !== null) args.push(current)
+  return args
+}
+
+/** Every process but this one: its id, its command line, and the paths it runs: its executable (Windows) or its
+ *  program, and the first argument that is no option (the script an interpreter runs). */
 function listProcesses() {
+  const program = (args) => args.slice(1).find((arg) => !arg.startsWith('-') && !(IS_WINDOWS && arg.startsWith('/')))
   if (IS_WINDOWS) {
     const script =
       '[Console]::OutputEncoding = [Text.Encoding]::UTF8; ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Process | ForEach-Object { [pscustomobject]@{ pid = [int]$_.ProcessId; path = [string]$_.ExecutablePath; command = [string]$_.CommandLine } })'
@@ -839,29 +899,46 @@ function listProcesses() {
     } catch {
       refuse(noProcessList('unreadable'))
     }
-    return listed.map((p) => ({ pid: p.pid, command: p.command !== '' ? p.command : p.path, text: `${p.path}\n${p.command}` }))
+    return listed.map((p) => {
+      const args = argumentsOf(p.command)
+      return { pid: p.pid, command: p.command !== '' ? p.command : p.path, runs: [p.path, args[0], program(args)] }
+    })
   }
-  // POSIX ps: every process, its whole command line (-ww), in the C locale.
+  // POSIX ps: every process, its whole command line (-ww), in the C locale; the arguments split at blanks.
   const r = spawnSync('ps', ['-A', '-ww', '-o', 'pid=', '-o', 'args='], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' }, maxBuffer: 64 * 1024 * 1024 })
   if (r.error || r.status !== 0) refuse(noProcessList(r.error?.code ?? `exit ${r.status}`))
   return r.stdout
     .split('\n')
     .map((line) => /^\s*([0-9]+)\s+(.*)$/.exec(line))
     .filter((m) => m !== null)
-    .map((m) => ({ pid: Number(m[1]), command: m[2], text: m[2] }))
+    .map((m) => {
+      const args = m[2].split(/\s+/).filter((arg) => arg !== '')
+      return { pid: Number(m[1]), command: m[2], runs: [args[0], program(args)] }
+    })
+}
+
+/** `path`, a path as a process names it, as compared: absolute or nothing, either separator on Windows, the real path
+ *  where it exists (links and short names resolved), letter case folded on Windows. */
+function resolvedPath(path) {
+  if (typeof path !== 'string' || path === '') return null
+  const spelled = IS_WINDOWS ? path.split('/').join('\\') : path
+  if (!isAbsolute(spelled) || (IS_WINDOWS && !/^[A-Za-z]:\\/.test(spelled))) return null
+  return comparable(realAsFarAsItExists(spelled))
 }
 
 /**
- * The processes, other than this one, whose executable path or command line names a path inside `dir` (the folder as
- * given and as its real path, with either separator; letter case folded on Windows): `{ pid, command }`. A process that
- * only works in the folder (its current folder) is not seen.
+ * The processes, other than this one, that run a program inside `dir`: whose executable (Windows), program or script
+ * (the first argument that is no option) is a path inside it, compared as resolved folders (either separator, links and
+ * short names resolved, letter case folded on Windows): `{ pid, command }`. A process that only works in the folder (its
+ * current folder), or only names a path inside it in a later argument (a runner given it as an operand), is not one.
  */
 export function processesInside(dir) {
-  const fold = (text) => (IS_WINDOWS ? text.toLowerCase() : text)
-  const spellings = [resolve(dir), realFolder(dir) ?? resolve(dir)]
-  const needles = [...new Set(spellings.flatMap((p) => [`${p}\\`, `${p}/`, `${p.split('\\').join('/')}/`]))].map(fold)
+  const folders = [...new Set([resolve(dir), realFolder(dir) ?? resolve(dir)].map(comparable))]
   return listProcesses()
-    .filter((p) => p.pid !== process.pid && needles.some((needle) => fold(p.text).includes(needle)))
+    .filter((p) => p.pid !== process.pid && p.runs.some((path) => {
+      const resolved = resolvedPath(path)
+      return resolved !== null && folders.some((folder) => inside(folder, resolved))
+    }))
     .map(({ pid, command }) => ({ pid, command }))
 }
 
@@ -953,13 +1030,17 @@ function builderConfig(dir) {
 }
 
 /** A build step's environment: the caller's without ELECTRON_RUN_AS_NODE, NODE_ENV, NODE_OPTIONS, a test runner's
- *  VITEST and VITEST_* (electron-builder logs nothing under VITEST; a release build runs without them), and any proxy
- *  variable or proxy exception (any letter case); then every proxy pointed at DEAD_PROXY, electron-builder's update
- *  check and signing discovery off. */
+ *  VITEST and VITEST_* (electron-builder logs nothing under VITEST; a release build runs without them), any signing or
+ *  publishing name (`SIGNING_NAME`: a certificate or a token never reaches a walk build), and any proxy variable or proxy
+ *  exception (any letter case); then every proxy pointed at DEAD_PROXY, electron-builder's update check off, and macOS's
+ *  certificate search off (Windows signing is off by the config, `win.signExecutable`). */
 function buildEnv() {
   const env = { ...process.env }
   const dropped = ['ELECTRON_RUN_AS_NODE', 'NODE_ENV', 'NODE_OPTIONS', 'VITEST', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY', 'GLOBAL_AGENT_HTTP_PROXY', 'GLOBAL_AGENT_HTTPS_PROXY', 'GLOBAL_AGENT_NO_PROXY']
-  for (const name of Object.keys(env)) if (dropped.includes(name.toUpperCase()) || name.toUpperCase().startsWith('VITEST_')) delete env[name]
+  for (const name of Object.keys(env)) {
+    const upper = name.toUpperCase()
+    if (dropped.includes(upper) || upper.startsWith('VITEST_') || SIGNING_NAME.test(upper)) delete env[name]
+  }
   Object.assign(env, {
     HTTP_PROXY: DEAD_PROXY,
     HTTPS_PROXY: DEAD_PROXY,
@@ -974,18 +1055,59 @@ function buildEnv() {
   return env
 }
 
+/** Ends `child` and every process it started: `taskkill /T /F` on Windows (by parent ids); elsewhere every process
+ *  below it by the parent ids `ps` lists, then its process group (the step was started as a group of its own). */
+function endTree(child) {
+  if (IS_WINDOWS) {
+    spawnSync(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe'), ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+    return
+  }
+  const listed = spawnSync('ps', ['-A', '-o', 'pid=', '-o', 'ppid='], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } })
+  const pairs = String(listed.stdout ?? '')
+    .split('\n')
+    .map((line) => line.trim().split(/\s+/).map(Number))
+    .filter((pair) => pair.length === 2 && pair.every((n) => Number.isInteger(n) && n > 0))
+  const tree = [child.pid]
+  for (let i = 0; i < tree.length; i++) for (const [pid, parent] of pairs) if (parent === tree[i] && !tree.includes(pid)) tree.push(pid)
+  for (const pid of tree.reverse()) {
+    try {
+      process.kill(pid, 'SIGKILL')
+    } catch {
+      // gone already
+    }
+  }
+  try {
+    process.kill(-child.pid, 'SIGKILL')
+  } catch {
+    // the group is gone already
+  }
+}
+
 /** One build step: `node <script> <args>` in `cwd`, no shell, its output (stdout, then stderr) to `log`; resolves to
- *  its exit code and stdout once it ended. */
-function runStep(script, args, cwd, log) {
+ *  its exit code, whether it ran past `limitMs` (then it and every process it started are ended) and its stdout, once
+ *  it ended. */
+function runStep(script, args, cwd, log, limitMs) {
   return new Promise((done, failed) => {
     const out = createWriteStream(log, { flags: 'wx' })
-    const child = spawn(process.execPath, [script, ...args], { cwd, env: buildEnv(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+    // A group of its own outside Windows, so that a time limit ends every process the step started.
+    const child = spawn(process.execPath, [script, ...args], { cwd, env: buildEnv(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: !IS_WINDOWS })
     let stdout = ''
     let stderr = ''
+    let timedOut = false
+    const timer = setTimeout(() => {
+      timedOut = true
+      endTree(child)
+    }, limitMs)
     child.stdout.on('data', (chunk) => (stdout += chunk))
     child.stderr.on('data', (chunk) => (stderr += chunk))
-    child.once('error', failed)
-    child.once('close', (code) => out.end(`${stdout}${stderr}`, () => done({ code: code ?? 'signal', stdout })))
+    child.once('error', (err) => {
+      clearTimeout(timer)
+      failed(err)
+    })
+    child.once('close', (code) => {
+      clearTimeout(timer)
+      out.end(`${stdout}${stderr}`, () => done({ code: code ?? 'signal', timedOut, stdout }))
+    })
   })
 }
 
@@ -1035,16 +1157,19 @@ function stubMain(file) {
 }
 
 /**
- * Builds the walk apps `apps` (`[{ version, stub }]`) of the build copy `dir` of `repo` (see the header): resolves to
+ * Builds the walk apps `apps` (`[{ version, stub }]`) of the build copy `dir` of `repo` (see the header), each build
+ * step ended with its processes when it runs past `stepLimitMs` (30 min unless given): resolves to
  * `{ builds: [{ kind, version, dir, exe, asar }] }`, apps first, stubs last, each in
  * `<copy>/apps/desktop/release/walk/<kind>-<version>/`.
  */
-export async function buildWalkApps({ repo, dir, apps } = {}) {
+export async function buildWalkApps({ repo, dir, apps, stepLimitMs = STEP_LIMIT_MS } = {}) {
   const wanted = walkApps(apps)
+  if (!Number.isInteger(stepLimitMs) || stepLimitMs < STEP_LIMIT_MIN_MS || stepLimitMs > STEP_LIMIT_MAX_MS) refuse(STEP_LIMIT)
   const source = checkoutTop(repo)
   const copy = listedCopy(source, dir)
-  // Before anything is written or run: no link out of the copy, no tracked change, the walk's name, no release folder,
-  // a config that builds the portable app into release, the zip's checksum, the tools.
+  // Before anything is written or run: no link out of the copy, no tracked change, the walk's two marks and no other,
+  // the walk's name, no release folder, a config that builds the portable app into release, the zip's checksum, the
+  // tools.
   for (const link of linksUnder(copy)) {
     let target = null
     try {
@@ -1056,6 +1181,11 @@ export async function buildWalkApps({ repo, dir, apps } = {}) {
   }
   const changes = git(copy, ['-c', 'core.fsmonitor=false', '--no-optional-locks', 'status', '--porcelain', '--untracked-files=no'])
   if (changes.status !== 0 || changes.stdout !== '') refuse(COPY_CHANGED)
+  // A file marked skip-worktree hides its change from git status (and so from the build-date step): only the two files
+  // make-build rewrote may carry the mark (review m5).
+  const listed = git(copy, ['ls-files', '-v', '-z'])
+  const marked = listed.status === 0 ? listed.stdout.split('\0').filter((e) => e.startsWith('S ')).map((e) => e.slice(2)).sort() : null
+  if (marked === null || marked.join('\0') !== [KEYS_JSON, PACKAGE_JSON].sort().join('\0')) refuse(NOT_BUILD_MARKS)
   const desktop = join(copy, 'apps', 'desktop')
   const pkg = readJsonObject(join(copy, ...PACKAGE_JSON.split('/')))
   if (pkg?.name !== WALK_PACKAGE_NAME) refuse(NOT_WALK_NAME)
@@ -1064,7 +1194,7 @@ export async function buildWalkApps({ repo, dir, apps } = {}) {
   const config = builderConfig(copy)
   const mainFile = typeof pkg.main === 'string' ? resolve(desktop, pkg.main) : null
   const out = join(desktop, 'out')
-  if (mainFile === null || !inside(out, mainFile)) refuse(BAD_BUILD_CONFIG)
+  if (mainFile === null || !inside(out, mainFile)) refuse(MAIN_OUTSIDE)
   const exeName = (version) => config.portable.artifactName.replace('${version}', version)
   if (wanted.some((app) => !PLAIN_NAME.test(exeName(app.version)) || !PLAIN_NAME.test(app.label))) refuse(BAD_BUILD_CONFIG)
   const zip = `electron-v${config.electronVersion}-win32-x64.zip`
@@ -1081,17 +1211,24 @@ export async function buildWalkApps({ repo, dir, apps } = {}) {
   if (existing !== null) removeTree(folder)
   mkdirSync(folder)
   const configFile = join(folder, 'builder.json')
-  writeFileSync(configFile, `${JSON.stringify({ ...config, electronDownload: { checksums: { [zip]: sha } } }, null, 2)}\n`, { flag: 'wx' })
+  // The copy's config as it stands, the cached zip's checksum (CF-49), and Windows signing off: no file of a walk build
+  // is signed, while the exe's resources (version, icon, the asar's integrity) are still written (review M2).
+  const written = { ...config, win: { ...config.win, signExecutable: false }, electronDownload: { checksums: { [zip]: sha } } }
+  writeFileSync(configFile, `${JSON.stringify(written, null, 2)}\n`, { flag: 'wx' })
   const dropRelease = () => {
     if (lstatOrNull(release) !== null) removeTree(release)
   }
   const builds = []
   let step = 0
+  /** One step run with the time limit; refused when it ran past it or failed. */
+  const runChecked = async (name, script, args, log) => {
+    const ran = await runStep(script, args, desktop, join(folder, log), stepLimitMs)
+    if (ran.timedOut) refuse(stepTimedOut(name, stepLimitMs))
+    if (ran.code !== 0) refuse(stepFailed(name, ran.code))
+    return ran
+  }
   try {
-    if (vite !== null) {
-      const ran = await runStep(vite, ['build'], desktop, join(folder, `${++step}-electron-vite.txt`))
-      if (ran.code !== 0) refuse(stepFailed('electron-vite', ran.code))
-    }
+    if (vite !== null) await runChecked('electron-vite', vite, ['build'], `${++step}-electron-vite.txt`)
     let stubbed = false
     for (const app of wanted) {
       if (app.kind === 'stub' && !stubbed) {
@@ -1102,8 +1239,7 @@ export async function buildWalkApps({ repo, dir, apps } = {}) {
         stubbed = true
       }
       const args = ['--win', 'portable', '--publish', 'never', '--config', configFile, app.arg]
-      const ran = await runStep(builder, args, desktop, join(folder, `${++step}-electron-builder-${app.label}.txt`))
-      if (ran.code !== 0) refuse(stepFailed('electron-builder', ran.code))
+      const ran = await runChecked('electron-builder', builder, args, `${++step}-electron-builder-${app.label}.txt`)
       const releaseReal = realAsFarAsItExists(release)
       const named = namedOutputs(ran.stdout, desktop)
       if (named.some((path) => !inside(releaseReal, realAsFarAsItExists(path)))) refuse(OUTPUT_OUTSIDE)
@@ -1123,6 +1259,13 @@ export async function buildWalkApps({ repo, dir, apps } = {}) {
       builds.push({ kind: app.kind, version: app.version, dir: own, exe: join(own, basename(exe)), asar: join(own, 'win-unpacked', 'resources', 'app.asar') })
     }
   } catch (err) {
+    // A failed build waits for the processes it left in the copy too (best effort, bounded) before its output goes: a
+    // file still in use would stop the delete (review m1).
+    try {
+      await processesEnded(copy)
+    } catch {
+      // still running after the wait: the delete below says so if it cannot finish
+    }
     try {
       dropRelease()
     } catch (cleanup) {
