@@ -461,7 +461,14 @@ order (§2.4).
   As built in P6 (T6.4a, `6bee706c` and its fix rounds to `db68687f`): the same packed row also checks
   that the embedded build date equals the release commit's committer date (`checkBundleBuildDate`; the
   build-date file, §5.10, §8.4), and each build leg prints its tracked changes directly before its first
-  build; the exact rule is §5.10's row "The guard's build-date check".
+  build; the exact rule is §5.10's row "The guard's build-date check". As built in PR-7b (T7.7a; CF-60
+  duty 1): the same packed row also requires `keys.json` in the tree the build was made from to be HEAD's
+  committed blob, byte for byte, read by content (`git cat-file blob
+  HEAD:apps/desktop/src/main/services/updates/keys.json`, with `--no-replace-objects`), before it reads the
+  bundle. A walk copy's `keys.json` holds a test key and carries the skip-worktree mark (§10.4), so `git
+  status` shows no change there, the copy's build is dated, and the key and date checks pass inside the
+  copy: this check alone refuses a build made in one. `release.yml` is unchanged: its steps run the same
+  row. _Was:_ the bullet ended at "the exact rule is §5.10's row "The guard's build-date check"."
 - **No test entrance in the product** (G-4 (d)): tests that need a test-signed update build throw-away
   copies with a one-time test key written into their `keys.json` (§10.4). Test key pairs are generated
   at test time; committed test vectors hold public keys, envelopes and verdicts only, never a private
@@ -6497,7 +6504,26 @@ re-imports and a second update. It is kept with the wave's working papers, outsi
   lockfile), with a per-run test public key written into `keys.json` and the version set by
   `-c.extraMetadata.version=<version>-e2e`. One process generates the key pair, builds, signs the new
   version's payload and discards the private key; nothing is uploaded. A new version that never
-  confirms is a stub app that exits at once.
+  confirms is a stub app that exits at once. As built in PR-7b (T7.7a, `scripts/release/walk-build.mjs`):
+  `make-build` makes one copy of HEAD whose package folders are real folders, copied file by file from the
+  source after the revision is shown to hold the source's `package-lock.json` (no network, no `npm ci`;
+  npm's hidden lockfile is left out and the app's workspace link is made again under the walk's package
+  name); its `keys.json` holds the test key and its `apps/desktop/package.json` names the walk's package,
+  and both files carry the skip-worktree mark, so `git status` shows no change and the copy's build is
+  dated with HEAD's date (CF-70). `build` then runs that copy's electron-vite once and its
+  electron-builder once per version (`--win portable --publish never`, the copy's build config plus the
+  cached Electron zip's checksum, every proxy pointed at a port where nothing listens, and without
+  `NODE_ENV`, `NODE_OPTIONS` or a test runner's `VITEST` variables, under which electron-builder logs
+  nothing), so the old and the new version come from one copy; it checks that each built `app.asar`
+  names the walk's package with the `<version>-e2e` version and no `productName`, and that every output is
+  inside the copy's `apps/desktop/release`, else it deletes that folder; it returns only once no process
+  names a path in the copy. The stub is built the same way from the same copy, last: its main file ends
+  the app at once, writes nothing and never confirms ("no third build", W-35, means no third build of the
+  real app). The "one process" is the walk's test process: it makes the key pair, calls
+  `walk-build.mjs`, writes and signs the payload with `tests/helpers/` and drops the private key;
+  `walk-build.mjs` holds no private key and no signing code, and the release tools refuse a keyed copy
+  (its skip-worktree mark). _Was:_ the bullet ended at "A new version that never confirms is a stub app
+  that exits at once."
 - Kill points are **parked**: on Windows an exclusive handle on step k's file, so the script's own retry
   parks there; in bash a harness-side `BASH_ENV` DEBUG trap or a `PATH` stub for `mv`. Every row asserts
   the state in the middle before recovery.
@@ -6517,8 +6543,19 @@ re-imports and a second update. It is kept with the wave's working papers, outsi
   spike 8, §10.6), so its profile is `%APPDATA%\@hilbertraum\desktop-walk` on Windows (and the same
   name under the system's app-data folder elsewhere), never `@hilbertraum\desktop`. Release builds keep
   every pin of §8.7 (`packaging.test.ts`'s "the user-data folder's name never moves"); only the walk
-  function sets the name. A T7.7a row proves the walk build's profile path before the first start
-  through a start file.
+  function sets the name. As built (T7.7a): the name comes from the copy's `apps/desktop/package.json`,
+  rewritten in the copy only (`make-build`), never from electron-builder's command line, which sets
+  `-c.extraMetadata.version` alone (§8.7 (ii) and its pin hold unchanged); the build function checks each
+  built `app.asar`'s `package.json` before it returns. The row (`walk-build` tests, box only,
+  `HILBERTRAUM_WALK_BUILD=1`) starts the walk's old version bare with the walk profile's switch and a
+  DevTools port, then once through a scratch root's start file with no argument: each time the profile's
+  `lockfile` stands under `%APPDATA%\@hilbertraum\desktop-walk`, the app's child processes name that
+  profile, the start-file start's main process names none, and the times and entry count of
+  `%APPDATA%\@hilbertraum\desktop` (read as a folder, never a file in it) are as before. With no switch,
+  Electron joins the package name as it is, so the children spell the profile
+  `%APPDATA%\@hilbertraum/desktop-walk` (a `/` inside): a check of command lines compares folders, not
+  text. _Was:_ "A T7.7a row proves the walk build's profile path before the first start through a start
+  file."
 
 ### 10.5 Real media and real people
 

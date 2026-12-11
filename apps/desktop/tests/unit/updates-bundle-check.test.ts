@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash, generateKeyPairSync } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -557,15 +557,73 @@ describe("the packed row's release commit date is the commit's own (record §5.1
   })
 })
 
+/** keys.json's path from the repository's top folder, as git names it in a tree. */
+const KEYS_JSON_IN_TREE = 'apps/desktop/src/main/services/updates/keys.json'
+
+/**
+ * The bytes of keys.json as HEAD's commit holds them in `dir`'s repository (git's own blob, whatever a replace ref says),
+ * for the packed row's check that the build tree's keys.json is that blob (CF-60 duty 1; T7.7a, Q2). Read by content: a
+ * walk copy marks its rewritten keys.json skip-worktree, so `git status` shows no change there (record §10.4).
+ */
+function headKeysJson(dir: string, env: NodeJS.ProcessEnv = process.env): Buffer {
+  return execFileSync('git', ['--no-replace-objects', '-C', dir, 'cat-file', 'blob', `HEAD:${KEYS_JSON_IN_TREE}`], { env, stdio: ['ignore', 'pipe', 'pipe'] })
+}
+
+// The packed row's keys.json check runs only on a release leg, so its git call is held here on throw-away repositories,
+// as releaseCommitDate is above: a walk copy's keys.json (another key set, marked skip-worktree, so git shows no change)
+// is not HEAD's blob; a clean tree's is.
+describe("the packed row's keys.json is HEAD's committed blob, read by content (CF-60 duty 1; T7.7a)", () => {
+  const scratch = mkdtempSync(join(tmpdir(), 'hilbertraum-bundle-check-keys-'))
+  writeFileSync(join(scratch, 'gitconfig'), '')
+  const env: NodeJS.ProcessEnv = { ...process.env, GIT_CONFIG_GLOBAL: join(scratch, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1' }
+  for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) delete env[name]
+  const gitIn = (cwd: string, args: string[]): string =>
+    execFileSync('git', ['-c', 'user.name=bundle-check-test', '-c', 'user.email=bundle-check-test@example.invalid', '-c', 'core.autocrlf=false', ...args], {
+      cwd,
+      env,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe']
+    })
+  /** A repository whose one commit holds keys.json with the empty set, and its working keys.json path. */
+  const tree = (label: string): { dir: string; keys: string } => {
+    const dir = mkdtempSync(join(scratch, `${label}-`))
+    const keys = join(dir, ...KEYS_JSON_IN_TREE.split('/'))
+    mkdirSync(join(keys, '..'), { recursive: true })
+    writeFileSync(keys, keysJson(MARKER))
+    gitIn(dir, ['init', '-q'])
+    gitIn(dir, ['add', '-A'])
+    gitIn(dir, ['commit', '-q', '-m', 'one'])
+    return { dir, keys }
+  }
+
+  it("a walk copy's keyed keys.json, marked skip-worktree: git shows no change, and the file is not HEAD's blob", () => {
+    const { dir, keys } = tree('keyed')
+    writeFileSync(keys, keysJson(setOf([A])))
+    gitIn(dir, ['update-index', '--skip-worktree', '--', KEYS_JSON_IN_TREE])
+    expect(gitIn(dir, ['status', '--porcelain', '--untracked-files=no'])).toBe('')
+    expect(headKeysJson(dir, env)).toEqual(keysJson(MARKER))
+    expect(readFileSync(keys).equals(headKeysJson(dir, env))).toBe(false)
+  })
+
+  it("a clean tree: keys.json is HEAD's blob, byte for byte", () => {
+    const { dir, keys } = tree('clean')
+    expect(readFileSync(keys).equals(headKeysJson(dir, env))).toBe(true)
+  })
+})
+
 // release.yml's build-win, build-mac and build-linux each name the app.asar they just packaged (packaging.test.ts reads the
 // three steps). A named file that is missing fails here, never skips. T6.4a: the same row checks the build date against
 // this checkout's release commit (record §5.10, "The guard's build-date check"): git's %cI of HEAD, read here
 // (releaseCommitDate, above), apart from the build step's own reading (%ct). A leg whose tree a step changed before the
 // build embeds null and fails here with date-not-found; the leg's git status line before its build shows why.
+// T7.7a (CF-60 duty 1, Q2; record §2.7): the row also requires keys.json in the tree the build was made from to be
+// HEAD's committed blob, byte for byte (headKeysJson, above). A walk copy's keys.json holds a test key and is marked
+// skip-worktree, so its build is dated and the key and date checks pass inside the copy; this check alone refuses it.
 const packed = packedArtifact().asar
 describe('the packed app.asar a release build leg names', () => {
   it.skipIf(packed === undefined)(`its out/main embeds this checkout's keys.json once, byte for byte, and its release commit's date once (${PACKED_ENV.asar})`, () => {
     expect(packedPathExists(packed), `${PACKED_ENV.asar} names ${packed}`).toBe(true)
+    expect(readFileSync(KEYS_JSON).equals(headKeysJson(DESKTOP_ROOT)), "keys.json in the tree the build was made from is HEAD\u{2019}s committed blob").toBe(true)
     const files = asarFilesUnder(packed!, 'out/main')
     expect(files.map((f) => f.path)).toContain('index.mjs')
     const committed = releaseCommitDate(DESKTOP_ROOT)

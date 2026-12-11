@@ -1,17 +1,23 @@
 #!/usr/bin/env node
 // The update walk's builds (app-update plan W-35, G-4 (d); docs/app-updates.md §2.7 "No test entrance in the product"
-// and "keys.json and the embedded key set", §10.4): the scratch-copy half (T6.11; T7.7a adds the builds). A test that
+// and "keys.json and the embedded key set", §10.4): the scratch-copy half (T6.11) and the builds (T7.7a). A test that
 // needs the app to trust a test-signed update builds or runs a throw-away copy of the source whose keys.json holds a
 // per-run test PUBLIC key, so the product has no test entrance and no real checkout ever trusts a test key.
 //
 //   node scripts/release/walk-build.mjs make --rev <revision> --root <scratch root> --key <public key> [--key ...]
 //                                           [--name <folder>] [--repo <checkout>]
+//   node scripts/release/walk-build.mjs make-build --rev <revision> --root <scratch root> --key <public key> [--key ...]
+//                                                 [--name <folder>] [--repo <checkout>]
+//   node scripts/release/walk-build.mjs build --dir <build copy> [--app <MAJOR.MINOR.PATCH> ...]
+//                                            [--stub <MAJOR.MINOR.PATCH> ...] [--repo <checkout>]
 //   node scripts/release/walk-build.mjs remove --dir <copy> [--repo <checkout>]
 //   node scripts/release/walk-build.mjs version-arg <MAJOR.MINOR.PATCH>
 //
-// `make` prints the copy as one JSON line (id, dir, desktopDir, keysJson, commit, keyIds, links); `--repo` defaults to
-// the checkout this script lives in. The module exports the same: `makeScratchCopy`, `removeScratchCopy` and
-// `versionOverride` (the build version `<v>-e2e` and its electron-builder argument, `-c.extraMetadata.version=<v>-e2e`).
+// `make` prints the copy as one JSON line (id, dir, desktopDir, keysJson, commit, keyIds, links); `make-build` prints a
+// build copy the same way, with packageJson; `build` prints `{ builds }`; `--repo` defaults to the checkout this script
+// lives in. The module exports the same: `makeScratchCopy`, `makeBuildCopy`, `buildWalkApps`, `removeScratchCopy`,
+// `processesInside` and `versionOverride` (the build version `<v>-e2e` and its electron-builder argument,
+// `-c.extraMetadata.version=<v>-e2e`).
 // The command line runs when node's program is this file, compared as real paths (node reaches a script through a
 // link by its real path, and on macOS every path under /tmp and /var is one); a program node names as its entry that
 // the comparison does not match exits 1 with one line, never 0 with nothing done.
@@ -39,6 +45,57 @@
 // or with another lockfile. After the checkout it refuses a keys.json path that holds a link (git makes none from a tree
 // whose keys.json is a regular file; a second check, no test reaches it) and removes the copy again on any failure.
 //
+// The mark (T7.7a; CF-70, the phase rulings Q3): `make` and `make-build` mark every file they rewrite skip-worktree in
+// the copy's own index (`git update-index --skip-worktree`; keys.json, and for a build copy apps/desktop/package.json),
+// then check that exactly those files carry the mark and that git shows no tracked change. So the build-date step
+// dates the copy's build with HEAD's date as for a release tree, and `git add -A` or `commit -a` in the copy leaves the
+// test key out. The mark also hides the key set from `git status`: the release guard's packed row therefore compares
+// keys.json with HEAD's committed blob by content (CF-60 duty 1, record §2.7), and the release tools refuse a checkout
+// with a skip-worktree entry (make-payload, sign-release).
+//
+// The build copy (`make-build`, `makeBuildCopy`; T7.7a, Q1, Q4; CF-60 duty 4): as `make`, with two differences. Its
+// package folders (node_modules, and apps/desktop's when the source has one) are real folders: before anything is written
+// it checks that the revision holds the source's working package-lock.json (as `git add` would store it) and walks the
+// source's package folders (a link that leads out of the checkout is refused); after the checkout it checks that the
+// copy's package-lock.json is the source's byte for byte, then copies the package folders file by file (no network, no
+// npm) and makes each link again inside the copy. Two things differ from the source on purpose: npm's hidden lockfile (`node_modules/.package-lock.json`) is
+// left out, and the workspace link to apps/desktop is made under the walk's package name, so npm and electron-builder
+// find the renamed package where its name says. And its apps/desktop/package.json names the walk's package,
+// `@hilbertraum/desktop-walk` (record §10.4): the revision's file must be npm's form of a JSON object with a name (two
+// spaces, an LF at the end), and only the name changes, in the copy only. Electron names the profile after that name,
+// so a walk app started with no argument (by a start file or the apply) opens `<app data>/@hilbertraum/desktop-walk`,
+// never the user's real profile. The only package field set on electron-builder's command line is
+// `-c.extraMetadata.version` (W-15, record §8.7 (ii)).
+//
+// The builds (`build`, `buildWalkApps`; T7.7a, Q6, Q8, Q12; CF-60 duties 2, 3, 5): walk apps of one build copy, each
+// `{ version, stub }` with a MAJOR.MINOR.PATCH version to which the function adds `-e2e` itself (1 to 8 apps, none
+// twice). Before anything is written or run it refuses: a folder that is no walk copy of the source (listed, detached,
+// both markers); a copy holding a link that leads out of it (a copy `make` linked); a copy in which git shows a tracked
+// change (its build would have no release date); a package file that does not name the walk's package; an existing
+// apps/desktop/release; a build config whose output is not `release` or whose portable artifact name does not hold the
+// version once, or that sets `electronDownload`; a copy whose electron package has no checksum for the Electron zip the
+// config names; a copy without electron-vite or electron-builder. Then it writes `.walk-build/builder.json` in the copy
+// (the copy's electron-builder.yml as parsed, plus `electronDownload.checksums` from the copy's electron package:
+// CF-49's offline recipe, so the cached zip is checked and no checksum file is fetched), runs the copy's electron-vite
+// `build` once (never `npm run build`, so no gate tool is built in a keyed copy) and the copy's electron-builder once per
+// app (`--win portable --publish never --config <that file> -c.extraMetadata.version=<v>-e2e`), stubs last: for them
+// the app's main file in out/ is replaced by one that ends the app at once (it writes nothing and never confirms).
+// Every step runs from the copy's apps/desktop with node, without a shell, without ELECTRON_RUN_AS_NODE, NODE_ENV,
+// NODE_OPTIONS, a test runner's VITEST variables (electron-builder logs nothing under VITEST) and the proxy exceptions,
+// every proxy variable pointed at a port where nothing listens (any download fails at once), electron-builder's update
+// check off and signing discovery off; its output goes to `.walk-build/<n>-<step>.txt`. After each electron-builder
+// run it checks that every output the run named (`file=` of a `building` line, `appOutDir=` of a `packaging` line) is
+// inside the copy's apps/desktop/release and that the portable exe and win-unpacked are among them (a run that names
+// none passes nothing), that the portable exe and win-unpacked's app.asar are regular files there, and that the
+// app.asar's package.json names the walk's package with exactly the `<v>-e2e` version and has no productName (which
+// would name the profile instead); on any failure it deletes apps/desktop/release and refuses. Each build's exe and
+// win-unpacked move to `release/walk/<app|stub>-<v>-e2e/`. It returns only once no process names a path inside the
+// copy (`processesInside`; at most 60 s, else it refuses). It never runs a git command that writes.
+//
+// `processesInside(dir)`: the processes, other than this one, whose executable path or command line names a path
+// inside `dir` (Win32_Process through PowerShell on Windows, `ps` elsewhere), compared as text, letter case folded on
+// Windows. The harness lists them before `remove()`.
+//
 // The removal (`remove()`, `removeScratchCopy`, `remove`) acts only on a copy the walk made, strictly inside the OS
 // temp folder, and never on the given path when it is itself a link. A copy git still keeps (it lists it, or a private
 // folder of the source names it) must be listed, detached and carry the private marker (another worktree, the main one
@@ -65,18 +122,40 @@
 // before it runs in another one, the two that steer discovery, GIT_CEILING_DIRECTORIES and
 // GIT_DISCOVERY_ACROSS_FILESYSTEM, and GIT_NAMESPACE; any letter case on Windows), with its messages in English.
 //
-// What it does not check: what the build or a later step does with the copy; that the revision's tree is the code a
-// release was made from (T7.7a checks a tag's lockfile); a scratch root that the OS temp folder's own setting points
+// What it does not check: what a later step does with the copy or its builds; that the revision's tree is the code a
+// release was made from; that the source's node_modules was installed from its lockfile (the lockfile check compares
+// the files, not the packages); what the build tools in the copy's packages do beyond the paths they name and the files
+// checked above (they are the copy's own packages, run as they are); that the build tools fetch nothing (the dead proxy
+// makes a fetch fail, it does not stop a tool from trying); a scratch root that the OS temp folder's own setting points
 // somewhere unusual (the temp folder is what the OS reports); that nothing uses the copy while it is removed (end every
-// process of the copy first: a removal it stops is finished by the next one).
+// process of the copy first, `processesInside`: a removal it stops is finished by the next one).
 //
 // Exit codes: 0 done · 1 refused or failed (one line) · 2 usage.
 
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { lstatSync, readFileSync, readdirSync, realpathSync, rmdirSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import {
+  closeSync,
+  constants,
+  copyFileSync,
+  createWriteStream,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmdirSync,
+  statSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync
+} from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { registerTsSiblingImports } from '../lib/ts-sibling-imports.mjs'
 
@@ -114,8 +193,30 @@ export const GIT_ENV_DROPPED = [
   'GIT_DISCOVERY_ACROSS_FILESYSTEM',
   'GIT_NAMESPACE'
 ]
+/** The package name of every walk build (record §10.4): Electron names the profile after it, so a walk app's profile
+ *  is `<app data>/@hilbertraum/desktop-walk`, never the user's `@hilbertraum/desktop`. */
+export const WALK_PACKAGE_NAME = '@hilbertraum/desktop-walk'
+/** The app's package file in a tree, '/'-separated. */
+export const PACKAGE_JSON = 'apps/desktop/package.json'
+/** The build config in a tree, '/'-separated. */
+const BUILDER_YML = 'apps/desktop/electron-builder.yml'
+/** The folder at a copy's top that holds the config electron-builder reads and each build step's output. */
+export const BUILD_FOLDER = '.walk-build'
+/** npm's hidden lockfile, which a build copy's packages leave out (npm reads the copied folders instead). */
+const HIDDEN_LOCKFILE = '.package-lock.json'
+/** The proxy every build step is given: nothing listens there, so a download the caches lack fails at once (CF-49). */
+const DEAD_PROXY = 'http://127.0.0.1:9'
+/** The most walk apps one build makes. */
+const MAX_APPS = 8
+/** How long the build waits for processes its steps left in the copy, and how often it looks. */
+const PROCESS_WAIT_MS = 60_000
+const PROCESS_POLL_MS = 500
+/** A name that restores on Windows and on exFAT (archive-toolchain's `--walk-build`): no space, no dot at the end. */
+const PLAIN_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*[A-Za-z0-9]$/
 const IS_WINDOWS = process.platform === 'win32'
 const USAGE = `walk-build: usage: node scripts/release/walk-build.mjs make --rev <revision> --root <scratch root> --key <public key> [--key ...] [--name <folder>] [--repo <checkout>]
+       node scripts/release/walk-build.mjs make-build --rev <revision> --root <scratch root> --key <public key> [--key ...] [--name <folder>] [--repo <checkout>]
+       node scripts/release/walk-build.mjs build --dir <build copy> [--app <MAJOR.MINOR.PATCH> ...] [--stub <MAJOR.MINOR.PATCH> ...] [--repo <checkout>]
        node scripts/release/walk-build.mjs remove --dir <copy> [--repo <checkout>]
        node scripts/release/walk-build.mjs version-arg <MAJOR.MINOR.PATCH>`
 
@@ -152,6 +253,28 @@ const notCleared = (code) => `the copy could not be removed completely (${code})
 const LEFT_BEHIND = 'the copy folder is still there after the removal'
 const ENTRY_DROPPED = "the worktree list after the removal lacks an entry other than the copy's"
 const BAD_VERSION = 'the version is not MAJOR.MINOR.PATCH'
+const COPY_LOCKFILE = "the copy's package-lock.json is not the source's byte for byte"
+const NO_PACKAGES_TO_COPY = 'the source has no node_modules to copy'
+const SOURCE_LINK_OUT = "the source's node_modules holds a link out of the checkout"
+const PACKAGE_NOT_NPM = "the revision's apps/desktop/package.json is no package file in npm's form with a name"
+const PACKAGE_NOT_WRITTEN = "the copy's apps/desktop/package.json did not read back as written"
+const NOT_MARKED = 'the rewritten files did not all take the skip-worktree mark, or git still shows a tracked change in the copy'
+const APPS_LIST = `apps must list 1 to ${MAX_APPS} walk apps, each { version, stub } once`
+const LINKED_BUILD = 'the copy builds through a link out of it (a copy made by make, not make-build); nothing built'
+const COPY_CHANGED = 'the copy has a tracked change git shows, so its build would have no release date; nothing built'
+const NOT_WALK_NAME = "the copy's apps/desktop/package.json does not name the walk's package; nothing built"
+const RELEASE_EXISTS = 'the copy already holds apps/desktop/release; nothing built'
+const BAD_BUILD_CONFIG = "the copy's electron-builder.yml does not build the portable app into release; nothing built"
+const NO_CHECKSUM = "the copy's electron package has no checksum for the Electron zip the build config names; nothing built"
+const noTool = (tool) => `the copy has no ${tool} to build with; nothing built`
+const BUILD_FOLDER_LINK = `the copy's ${BUILD_FOLDER} is a link; nothing built`
+const stepFailed = (step, code) => `${step} failed (exit ${code}); its output is in the copy's ${BUILD_FOLDER} folder; the build output was deleted`
+const OUTPUT_OUTSIDE = "electron-builder named an output outside the copy's release folder; the build output was deleted"
+const NOT_NAMED = 'electron-builder did not name its portable app and win-unpacked in the release folder; the build output was deleted'
+const NO_ARTIFACT = 'electron-builder wrote no portable app and app.asar into the release folder; the build output was deleted'
+const NOT_WALK_BUILD = "the built app.asar does not carry the walk's name and its -e2e version; the build output was deleted"
+const STILL_RUNNING = `processes of the copy still run ${PROCESS_WAIT_MS / 1000} s after the build; end them before the copy is removed`
+const noProcessList = (code) => `the process list could not be read (${code})`
 
 // ---- git, paths
 
@@ -327,15 +450,20 @@ function commitOf(source, rev) {
   return commit
 }
 
-/** The bytes of keys.json in the commit's tree: its entry must be a regular file (mode 100644 or 100755). */
-function committedKeysJson(source, commit) {
-  const listed = git(source, ['ls-tree', '-z', commit, '--', KEYS_JSON])
+/** The bytes of the file at `path` ('/'-separated) in the commit's tree, or null when its entry is no regular file
+ *  (mode 100644 or 100755: missing, a link, a folder, or a file under a linked folder). */
+function committedFile(source, commit, path) {
+  const listed = git(source, ['ls-tree', '-z', commit, '--', path])
   const entries = listed.status === 0 ? listed.stdout.split('\0').filter((e) => e !== '') : []
   const entry = entries.length === 1 ? /^(100644|100755) blob ([0-9a-f]+)\t(.*)$/s.exec(entries[0]) : null
-  if (entry === null || entry[3] !== KEYS_JSON) refuse(KEYS_NOT_REGULAR)
+  if (entry === null || entry[3] !== path) return null
   const blob = git(source, ['cat-file', 'blob', entry[2]], true)
-  if (blob.status !== 0) refuse(KEYS_NOT_REGULAR)
-  return blob.stdout
+  return blob.status === 0 ? blob.stdout : null
+}
+
+/** The bytes of keys.json in the commit's tree: its entry must be a regular file. */
+function committedKeysJson(source, commit) {
+  return committedFile(source, commit, KEYS_JSON) ?? refuse(KEYS_NOT_REGULAR)
 }
 
 /** Whether the commit's top folder tracks an entry named like the copy marker, letter case ignored (a folder that
@@ -365,12 +493,125 @@ function assertNoLinkOnPath(dir, rel) {
   if (!lstatSync(path).isFile()) refuse(KEYS_PATH_LINK)
 }
 
+/** The source's package-lock.json bytes, when the commit holds that file as `git add` would store it (so the copy's
+ *  checkout of it is checked against these bytes after the checkout); refused otherwise (a build copy, Q4). */
+function sameLockfileBytes(source, commit) {
+  const file = join(source, 'package-lock.json')
+  if (!lstatOrNull(file)?.isFile() || !sameLockfile(source, commit)) refuse(OTHER_LOCKFILE)
+  return readFileSync(file)
+}
+
+/** The revision's apps/desktop/package.json: its original name and the text a build copy writes (only the name the
+ *  walk's). The file must be npm's form of a JSON object with a name: JSON.stringify's two-space text and an LF. */
+function walkPackageFile(source, commit) {
+  const bytes = committedFile(source, commit, PACKAGE_JSON)
+  if (bytes === null) refuse(PACKAGE_NOT_NPM)
+  const text = bytes.toString('utf8')
+  let value = null
+  try {
+    value = JSON.parse(text)
+  } catch {
+    refuse(PACKAGE_NOT_NPM)
+  }
+  if (value === null || typeof value !== 'object' || Array.isArray(value) || typeof value.name !== 'string' || value.name === '') refuse(PACKAGE_NOT_NPM)
+  if (`${JSON.stringify(value, null, 2)}\n` !== text) refuse(PACKAGE_NOT_NPM)
+  return { original: value.name, text: `${JSON.stringify({ ...value, name: WALK_PACKAGE_NAME }, null, 2)}\n` }
+}
+
+/**
+ * The source's package folders as a build copy takes them, read before anything is written: every folder and file
+ * ('/'-separated paths from the source's top; npm's hidden lockfile at a package folder's top left out) and every link,
+ * each with its target inside the source (a link out of the checkout is refused) and its place in the copy (the
+ * workspace link to apps/desktop under the walk's package name, so npm finds the renamed package there).
+ */
+function packagePlan(source, packageName) {
+  const top = lstatOrNull(join(source, 'node_modules'))
+  if (top === null) refuse(NO_PACKAGES_TO_COPY)
+  if (!top.isDirectory()) refuse(top.isSymbolicLink() ? SOURCE_LINK_OUT : NO_PACKAGES_TO_COPY)
+  const desktop = join(source, 'apps', 'desktop')
+  const plan = []
+  for (const rel of LINKED_PACKAGES) {
+    const found = lstatOrNull(join(source, ...rel.split('/')))
+    if (found === null) continue
+    if (!found.isDirectory()) refuse(SOURCE_LINK_OUT)
+    plan.push({ kind: 'dir', rel })
+    const folders = [rel]
+    while (folders.length > 0) {
+      const folder = folders.pop()
+      for (const entry of readdirSync(join(source, ...folder.split('/')), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+        const path = `${folder}/${entry.name}`
+        if (folder === rel && entry.name === HIDDEN_LOCKFILE) continue
+        const st = lstatSync(join(source, ...path.split('/')))
+        if (st.isSymbolicLink()) {
+          let target = null
+          try {
+            target = realpathSync.native(join(source, ...path.split('/')))
+          } catch {
+            target = null
+          }
+          if (target === null || !inside(source, target)) refuse(SOURCE_LINK_OUT)
+          const isApp = comparable(target) === comparable(desktop)
+          const at = isApp ? `${rel}/${WALK_PACKAGE_NAME}` : path
+          if (isApp && path !== `${rel}/${packageName}`) refuse(SOURCE_LINK_OUT)
+          plan.push({ kind: 'link', rel: at, target: relative(source, target), folder: statSync(target).isDirectory() })
+        } else if (st.isDirectory()) {
+          plan.push({ kind: 'dir', rel: path })
+          folders.push(path)
+        } else if (st.isFile()) plan.push({ kind: 'file', rel: path })
+      }
+    }
+  }
+  return plan
+}
+
+/** The plan carried out from `source` into the copy `dir`: folders made, files copied (never over a file), links made
+ *  again to the same place inside the copy. */
+function copyPackages(source, dir, plan) {
+  const links = []
+  for (const item of plan) {
+    const to = join(dir, ...item.rel.split('/'))
+    if (item.kind === 'dir') mkdirSync(to)
+    else if (item.kind === 'file') copyFileSync(join(source, ...item.rel.split('/')), to, constants.COPYFILE_EXCL)
+    else links.push({ to, target: join(dir, item.target), folder: item.folder })
+  }
+  // Links last: every folder they may sit in is there by then.
+  for (const link of links) {
+    mkdirSync(dirname(link.to), { recursive: true })
+    symlinkSync(link.target, link.to, link.folder ? 'junction' : 'file')
+  }
+}
+
+/** Marks `paths` skip-worktree in the copy's own index, then checks that exactly they carry the mark and that git shows
+ *  no tracked change in the copy. */
+function markRewritten(dir, paths) {
+  const marked = git(dir, ['update-index', '--skip-worktree', '--', ...paths])
+  if (marked.status !== 0) refuse(NOT_MARKED)
+  const listed = git(dir, ['ls-files', '-v', '-z'])
+  const tagged = listed.status === 0 ? listed.stdout.split('\0').filter((e) => e.startsWith('S ')).map((e) => e.slice(2)) : []
+  const changes = git(dir, ['-c', 'core.fsmonitor=false', '--no-optional-locks', 'status', '--porcelain', '--untracked-files=no'])
+  if (listed.status !== 0 || tagged.sort().join('\0') !== [...paths].sort().join('\0') || changes.status !== 0 || changes.stdout !== '') refuse(NOT_MARKED)
+}
+
 /**
  * A scratch copy of `repo` at `rev` in `<root>/<name>` (name `walk-<12 hex of the commit>` by default) whose keys.json
- * holds exactly `publicKeys` (see the header). Resolves to its id (the markers' text), its paths, the commit, the keys'
- * ids (lower-case hex SHA-256 of their SPKI bytes), its links ({ path, target }) and `remove()`.
+ * holds exactly `publicKeys` and carries the skip-worktree mark (see the header). Resolves to its id (the markers'
+ * text), its paths, the commit, the keys' ids (lower-case hex SHA-256 of their SPKI bytes), its links ({ path, target })
+ * and `remove()`.
  */
-export async function makeScratchCopy({ repo, rev, root, publicKeys, name } = {}) {
+export async function makeScratchCopy(options = {}) {
+  return makeCopy(options, false)
+}
+
+/**
+ * A build copy (T7.7a; see the header): as `makeScratchCopy`, with real package folders copied from the source and
+ * apps/desktop/package.json naming the walk's package, both rewritten files marked. Resolves to the same fields
+ * (`links` empty) and `packageJson`, the copy's package file.
+ */
+export async function makeBuildCopy(options = {}) {
+  return makeCopy(options, true)
+}
+
+async function makeCopy({ repo, rev, root, publicKeys, name } = {}, build) {
   const { readKeysFile, maxKeys } = await keyReaders()
   if (!Array.isArray(publicKeys) || publicKeys.length < 1 || publicKeys.length > maxKeys) refuse(KEYS_COUNT)
   if (publicKeys.some((key) => typeof key !== 'string')) refuse(keysFault('not-a-string'))
@@ -394,7 +635,16 @@ export async function makeScratchCopy({ repo, rev, root, publicKeys, name } = {}
 
   const head = git(source, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'])
   const packages = []
-  if (head.status === 0 && head.stdout.trim() === commit) {
+  let lockfile = null
+  let packageFile = null
+  let plan = null
+  if (build) {
+    // A build copy (Q4): the revision's lockfile is the source's, byte for byte; its package file takes the walk's
+    // name; the source's package folders are read now, copied after the checkout.
+    lockfile = sameLockfileBytes(source, commit)
+    packageFile = walkPackageFile(source, commit)
+    plan = packagePlan(source, packageFile.original)
+  } else if (head.status === 0 && head.stdout.trim() === commit) {
     if (realFolder(join(source, 'node_modules')) === null) refuse(NO_PACKAGES)
     if (!sameLockfile(source, commit)) refuse(OTHER_LOCKFILE)
     for (const rel of LINKED_PACKAGES) {
@@ -418,12 +668,25 @@ export async function makeScratchCopy({ repo, rev, root, publicKeys, name } = {}
       symlinkSync(link.target, link.path, 'junction')
       links.push(link)
     }
+    if (build) {
+      if (!readFileSync(join(dir, 'package-lock.json')).equals(lockfile)) refuse(COPY_LOCKFILE)
+      copyPackages(source, dir, plan)
+    }
     const keysJson = join(dir, ...KEYS_JSON.split('/'))
     assertNoLinkOnPath(dir, KEYS_JSON)
     writeFileSync(keysJson, text)
     const back = readKeysFile(readFileSync(keysJson))
     if (!back.valid || back.value !== value || back.keys.map((key) => key.id).join() !== keyIds.join()) refuse(NOT_READ_BACK)
-    return { id, dir, desktopDir: join(dir, 'apps', 'desktop'), keysJson, commit, keyIds, links, remove: () => removeScratchCopy({ repo: source, dir }) }
+    const copy = { id, dir, desktopDir: join(dir, 'apps', 'desktop'), keysJson, commit, keyIds, links }
+    if (build) {
+      const packageJson = join(dir, ...PACKAGE_JSON.split('/'))
+      assertNoLinkOnPath(dir, PACKAGE_JSON)
+      writeFileSync(packageJson, packageFile.text)
+      if (readFileSync(packageJson, 'utf8') !== packageFile.text) refuse(PACKAGE_NOT_WRITTEN)
+      copy.packageJson = packageJson
+    }
+    markRewritten(dir, build ? [KEYS_JSON, PACKAGE_JSON] : [KEYS_JSON])
+    return { ...copy, remove: () => removeScratchCopy({ repo: source, dir }) }
   } catch (err) {
     try {
       removeScratchCopy({ repo: source, dir })
@@ -561,25 +824,339 @@ export function versionOverride(version) {
   return { version: e2e, arg: `-c.extraMetadata.version=${e2e}` }
 }
 
+// ---- the processes of a copy (T7.7a, duty 5)
+
+/** Every process but this one: its id, and its executable path and command line as one text. */
+function listProcesses() {
+  if (IS_WINDOWS) {
+    const script =
+      '[Console]::OutputEncoding = [Text.Encoding]::UTF8; ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Process | ForEach-Object { [pscustomobject]@{ pid = [int]$_.ProcessId; path = [string]$_.ExecutablePath; command = [string]$_.CommandLine } })'
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true })
+    if (r.error || r.status !== 0) refuse(noProcessList(r.error?.code ?? `exit ${r.status}`))
+    let listed = null
+    try {
+      listed = JSON.parse(r.stdout)
+    } catch {
+      refuse(noProcessList('unreadable'))
+    }
+    return listed.map((p) => ({ pid: p.pid, command: p.command !== '' ? p.command : p.path, text: `${p.path}\n${p.command}` }))
+  }
+  // POSIX ps: every process, its whole command line (-ww), in the C locale.
+  const r = spawnSync('ps', ['-A', '-ww', '-o', 'pid=', '-o', 'args='], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' }, maxBuffer: 64 * 1024 * 1024 })
+  if (r.error || r.status !== 0) refuse(noProcessList(r.error?.code ?? `exit ${r.status}`))
+  return r.stdout
+    .split('\n')
+    .map((line) => /^\s*([0-9]+)\s+(.*)$/.exec(line))
+    .filter((m) => m !== null)
+    .map((m) => ({ pid: Number(m[1]), command: m[2], text: m[2] }))
+}
+
+/**
+ * The processes, other than this one, whose executable path or command line names a path inside `dir` (the folder as
+ * given and as its real path, with either separator; letter case folded on Windows): `{ pid, command }`. A process that
+ * only works in the folder (its current folder) is not seen.
+ */
+export function processesInside(dir) {
+  const fold = (text) => (IS_WINDOWS ? text.toLowerCase() : text)
+  const spellings = [resolve(dir), realFolder(dir) ?? resolve(dir)]
+  const needles = [...new Set(spellings.flatMap((p) => [`${p}\\`, `${p}/`, `${p.split('\\').join('/')}/`]))].map(fold)
+  return listProcesses()
+    .filter((p) => p.pid !== process.pid && needles.some((needle) => fold(p.text).includes(needle)))
+    .map(({ pid, command }) => ({ pid, command }))
+}
+
+/** Waits until no process names a path inside `dir`, at most PROCESS_WAIT_MS. */
+async function processesEnded(dir) {
+  const until = Date.now() + PROCESS_WAIT_MS
+  while (processesInside(dir).length > 0) {
+    if (Date.now() > until) refuse(STILL_RUNNING)
+    await new Promise((done) => setTimeout(done, PROCESS_POLL_MS))
+  }
+}
+
+// ---- the builds (T7.7a)
+
+/** The walk apps asked for, checked: `[{ version, stub }]`, each version `<v>-e2e`, apps first, stubs last. */
+function walkApps(apps) {
+  if (!Array.isArray(apps) || apps.length < 1 || apps.length > MAX_APPS) refuse(APPS_LIST)
+  const seen = new Set()
+  const checked = apps.map((app) => {
+    if (app === null || typeof app !== 'object' || Array.isArray(app) || Object.keys(app).some((key) => key !== 'version' && key !== 'stub')) refuse(APPS_LIST)
+    if (app.stub !== undefined && typeof app.stub !== 'boolean') refuse(APPS_LIST)
+    const { version, arg } = versionOverride(app.version)
+    const kind = app.stub === true ? 'stub' : 'app'
+    if (seen.has(`${kind}-${version}`)) refuse(APPS_LIST)
+    seen.add(`${kind}-${version}`)
+    return { kind, version, arg, label: `${kind}-${version}` }
+  })
+  return [...checked.filter((a) => a.kind === 'app'), ...checked.filter((a) => a.kind === 'stub')]
+}
+
+/** The build copy `dir` of `source` (listed, detached, both markers), as its real path. */
+function listedCopy(source, dir) {
+  const given = typeof dir === 'string' && isAbsolute(dir) ? lstatOrNull(dir) : null
+  const path = given === null || given.isSymbolicLink() ? null : realFolder(dir)
+  if (path === null || !inside(realTemp(), path)) refuse(NOT_A_COPY)
+  const mine = worktrees(source).find((w) => comparable(realFolder(w.path) ?? w.path) === comparable(path))
+  if (mine === undefined || !mine.lines.includes('detached')) refuse(NOT_A_COPY)
+  const ownFolder = privateFolderOf(source, path)
+  if (ownFolder === null || markerId(join(ownFolder, PRIVATE_MARKER)) === null || markerId(join(path, COPY_MARKER)) === null) refuse(NOT_A_COPY)
+  return path
+}
+
+/** A JSON object read from a regular file, or null. */
+function readJsonObject(path) {
+  try {
+    if (!lstatOrNull(path)?.isFile()) return null
+    const value = JSON.parse(readFileSync(path, 'utf8'))
+    return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : null
+  } catch {
+    return null
+  }
+}
+
+/** The program of a build tool in the copy's packages: `<copy>/node_modules/<package>`'s `bin`, a regular file inside it. */
+function toolScript(dir, pkg, bin) {
+  const folder = join(dir, 'node_modules', ...pkg.split('/'))
+  const meta = readJsonObject(join(folder, 'package.json'))
+  const rel = typeof meta?.bin === 'string' ? meta.bin : meta?.bin?.[bin]
+  const script = typeof rel === 'string' ? resolve(folder, rel) : null
+  if (script === null || !inside(folder, script) || !lstatOrNull(script)?.isFile()) refuse(noTool(pkg))
+  return script
+}
+
+/** The copy's electron-builder.yml, read with this checkout's yaml parser; refused when it does not build the portable
+ *  app into release (output `release`, an artifact name holding `${version}` once, no `electronDownload` of its own). */
+function builderConfig(dir) {
+  const desktopRequire = createRequire(join(REPO_ROOT, 'apps', 'desktop', 'package.json'))
+  let config = null
+  try {
+    config = desktopRequire('yaml').parse(readFileSync(join(dir, ...BUILDER_YML.split('/')), 'utf8'))
+  } catch {
+    refuse(BAD_BUILD_CONFIG)
+  }
+  const artifact = config?.portable?.artifactName
+  if (
+    config === null ||
+    typeof config !== 'object' ||
+    config.directories?.output !== 'release' ||
+    config.electronDownload !== undefined ||
+    typeof config.electronVersion !== 'string' ||
+    !/^[0-9]+\.[0-9]+\.[0-9]+$/.test(config.electronVersion) ||
+    typeof artifact !== 'string' ||
+    artifact.split('${version}').length !== 2 ||
+    artifact.replace('${version}', '').includes('${')
+  ) {
+    refuse(BAD_BUILD_CONFIG)
+  }
+  return config
+}
+
+/** A build step's environment: the caller's without ELECTRON_RUN_AS_NODE, NODE_ENV, NODE_OPTIONS, a test runner's
+ *  VITEST and VITEST_* (electron-builder logs nothing under VITEST; a release build runs without them), and any proxy
+ *  variable or proxy exception (any letter case); then every proxy pointed at DEAD_PROXY, electron-builder's update
+ *  check and signing discovery off. */
+function buildEnv() {
+  const env = { ...process.env }
+  const dropped = ['ELECTRON_RUN_AS_NODE', 'NODE_ENV', 'NODE_OPTIONS', 'VITEST', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY', 'GLOBAL_AGENT_HTTP_PROXY', 'GLOBAL_AGENT_HTTPS_PROXY', 'GLOBAL_AGENT_NO_PROXY']
+  for (const name of Object.keys(env)) if (dropped.includes(name.toUpperCase()) || name.toUpperCase().startsWith('VITEST_')) delete env[name]
+  Object.assign(env, {
+    HTTP_PROXY: DEAD_PROXY,
+    HTTPS_PROXY: DEAD_PROXY,
+    GLOBAL_AGENT_HTTP_PROXY: DEAD_PROXY,
+    GLOBAL_AGENT_HTTPS_PROXY: DEAD_PROXY,
+    ELECTRON_GET_USE_PROXY: '1',
+    NO_UPDATE_NOTIFIER: '1',
+    CSC_IDENTITY_AUTO_DISCOVERY: 'false',
+    npm_config_update_notifier: 'false'
+  })
+  if (!IS_WINDOWS) Object.assign(env, { http_proxy: DEAD_PROXY, https_proxy: DEAD_PROXY })
+  return env
+}
+
+/** One build step: `node <script> <args>` in `cwd`, no shell, its output (stdout, then stderr) to `log`; resolves to
+ *  its exit code and stdout once it ended. */
+function runStep(script, args, cwd, log) {
+  return new Promise((done, failed) => {
+    const out = createWriteStream(log, { flags: 'wx' })
+    const child = spawn(process.execPath, [script, ...args], { cwd, env: buildEnv(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+    let stdout = ''
+    let stderr = ''
+    child.stdout.on('data', (chunk) => (stdout += chunk))
+    child.stderr.on('data', (chunk) => (stderr += chunk))
+    child.once('error', failed)
+    child.once('close', (code) => out.end(`${stdout}${stderr}`, () => done({ code: code ?? 'signal', stdout })))
+  })
+}
+
+/** The package.json inside an `app.asar` (the archive: a pickled header size, a pickled JSON header whose `files` give
+ *  each file's offset after the header and its size), parsed; null when it is no plain packed file or does not read. */
+function asarPackageJson(asar) {
+  let fd = null
+  try {
+    fd = openSync(asar, 'r')
+    const head = Buffer.alloc(16)
+    if (readSync(fd, head, 0, 16, 0) !== 16) return null
+    const headerSize = head.readUInt32LE(4)
+    const jsonSize = head.readUInt32LE(12)
+    if (head.readUInt32LE(0) !== 4 || jsonSize > headerSize - 8 || jsonSize > 64 * 1024 * 1024) return null
+    const json = Buffer.alloc(jsonSize)
+    if (readSync(fd, json, 0, jsonSize, 16) !== jsonSize) return null
+    const files = JSON.parse(json.toString('utf8'))?.files
+    const entry = files !== null && typeof files === 'object' && Object.hasOwn(files, 'package.json') ? files['package.json'] : null
+    if (entry === null || typeof entry !== 'object' || 'files' in entry || 'link' in entry || entry.unpacked === true) return null
+    if (typeof entry.offset !== 'string' || !/^[0-9]+$/.test(entry.offset) || !Number.isSafeInteger(entry.size) || entry.size < 0 || entry.size > 1024 * 1024) return null
+    const bytes = Buffer.alloc(entry.size)
+    if (readSync(fd, bytes, 0, entry.size, 8 + headerSize + Number(entry.offset)) !== entry.size) return null
+    const pkg = JSON.parse(bytes.toString('utf8'))
+    return pkg !== null && typeof pkg === 'object' && !Array.isArray(pkg) ? pkg : null
+  } catch {
+    return null
+  } finally {
+    if (fd !== null) closeSync(fd)
+  }
+}
+
+/** The outputs an electron-builder run named, resolved from `cwd`: `file=` of each `building ... target=` line (an
+ *  artifact) and `appOutDir=` of each `packaging` line (the unpacked app). */
+function namedOutputs(stdout, cwd) {
+  const named = []
+  for (const line of stdout.replace(/\x1b\[[0-9;]*m/g, '').split(/\r?\n/)) {
+    const value = /\bbuilding\b.*\btarget=/.test(line) ? /\bfile=(\S+)/.exec(line) : /\bpackaging\b/.test(line) ? /\bappOutDir=(\S+)/.exec(line) : null
+    if (value !== null) named.push(resolve(cwd, value[1]))
+  }
+  return named
+}
+
+/** The stub's main file: the app ends at once; it writes nothing and never confirms a start (Q6). */
+function stubMain(file) {
+  const note = "// The update walk's stub (scripts/release/walk-build.mjs; record §10.4): it ends at once, writes nothing\n// and never confirms a start.\n"
+  return extname(file) === '.mjs' ? `${note}import { app } from 'electron'\napp.exit(0)\n` : `${note}require('electron').app.exit(0)\n`
+}
+
+/**
+ * Builds the walk apps `apps` (`[{ version, stub }]`) of the build copy `dir` of `repo` (see the header): resolves to
+ * `{ builds: [{ kind, version, dir, exe, asar }] }`, apps first, stubs last, each in
+ * `<copy>/apps/desktop/release/walk/<kind>-<version>/`.
+ */
+export async function buildWalkApps({ repo, dir, apps } = {}) {
+  const wanted = walkApps(apps)
+  const source = checkoutTop(repo)
+  const copy = listedCopy(source, dir)
+  // Before anything is written or run: no link out of the copy, no tracked change, the walk's name, no release folder,
+  // a config that builds the portable app into release, the zip's checksum, the tools.
+  for (const link of linksUnder(copy)) {
+    let target = null
+    try {
+      target = realpathSync.native(link)
+    } catch {
+      target = null
+    }
+    if (target === null || !inside(copy, target)) refuse(LINKED_BUILD)
+  }
+  const changes = git(copy, ['-c', 'core.fsmonitor=false', '--no-optional-locks', 'status', '--porcelain', '--untracked-files=no'])
+  if (changes.status !== 0 || changes.stdout !== '') refuse(COPY_CHANGED)
+  const desktop = join(copy, 'apps', 'desktop')
+  const pkg = readJsonObject(join(copy, ...PACKAGE_JSON.split('/')))
+  if (pkg?.name !== WALK_PACKAGE_NAME) refuse(NOT_WALK_NAME)
+  const release = join(desktop, 'release')
+  if (lstatOrNull(release) !== null) refuse(RELEASE_EXISTS)
+  const config = builderConfig(copy)
+  const mainFile = typeof pkg.main === 'string' ? resolve(desktop, pkg.main) : null
+  const out = join(desktop, 'out')
+  if (mainFile === null || !inside(out, mainFile)) refuse(BAD_BUILD_CONFIG)
+  const exeName = (version) => config.portable.artifactName.replace('${version}', version)
+  if (wanted.some((app) => !PLAIN_NAME.test(exeName(app.version)) || !PLAIN_NAME.test(app.label))) refuse(BAD_BUILD_CONFIG)
+  const zip = `electron-v${config.electronVersion}-win32-x64.zip`
+  const checksums = readJsonObject(join(copy, 'node_modules', 'electron', 'checksums.json'))
+  const sha = checksums !== null && Object.hasOwn(checksums, zip) ? checksums[zip] : null
+  if (typeof sha !== 'string' || !/^[0-9a-f]{64}$/.test(sha)) refuse(NO_CHECKSUM)
+  const vite = wanted.some((app) => app.kind === 'app') ? toolScript(copy, 'electron-vite', 'electron-vite') : null
+  const builder = toolScript(copy, 'electron-builder', 'electron-builder')
+  const folder = join(copy, BUILD_FOLDER)
+  const existing = lstatOrNull(folder)
+  if (existing?.isSymbolicLink()) refuse(BUILD_FOLDER_LINK)
+
+  // Everything below writes inside the copy only; the build output only inside its release folder.
+  if (existing !== null) removeTree(folder)
+  mkdirSync(folder)
+  const configFile = join(folder, 'builder.json')
+  writeFileSync(configFile, `${JSON.stringify({ ...config, electronDownload: { checksums: { [zip]: sha } } }, null, 2)}\n`, { flag: 'wx' })
+  const dropRelease = () => {
+    if (lstatOrNull(release) !== null) removeTree(release)
+  }
+  const builds = []
+  let step = 0
+  try {
+    if (vite !== null) {
+      const ran = await runStep(vite, ['build'], desktop, join(folder, `${++step}-electron-vite.txt`))
+      if (ran.code !== 0) refuse(stepFailed('electron-vite', ran.code))
+    }
+    let stubbed = false
+    for (const app of wanted) {
+      if (app.kind === 'stub' && !stubbed) {
+        // The stub's out/: only the app's main file, which ends the app at once.
+        if (lstatOrNull(out) !== null) removeTree(out)
+        mkdirSync(dirname(mainFile), { recursive: true })
+        writeFileSync(mainFile, stubMain(mainFile))
+        stubbed = true
+      }
+      const args = ['--win', 'portable', '--publish', 'never', '--config', configFile, app.arg]
+      const ran = await runStep(builder, args, desktop, join(folder, `${++step}-electron-builder-${app.label}.txt`))
+      if (ran.code !== 0) refuse(stepFailed('electron-builder', ran.code))
+      const releaseReal = realAsFarAsItExists(release)
+      const named = namedOutputs(ran.stdout, desktop)
+      if (named.some((path) => !inside(releaseReal, realAsFarAsItExists(path)))) refuse(OUTPUT_OUTSIDE)
+      const exe = join(release, exeName(app.version))
+      const unpacked = join(release, 'win-unpacked')
+      if (![exe, unpacked].every((path) => named.some((said) => comparable(said) === comparable(path)))) refuse(NOT_NAMED)
+      const asar = join(unpacked, 'resources', 'app.asar')
+      if (!lstatOrNull(exe)?.isFile() || !lstatOrNull(asar)?.isFile() || !inside(releaseReal, realpathSync.native(exe)) || !inside(releaseReal, realpathSync.native(asar))) {
+        refuse(NO_ARTIFACT)
+      }
+      const packed = asarPackageJson(asar)
+      if (packed?.name !== WALK_PACKAGE_NAME || packed.version !== app.version || Object.hasOwn(packed, 'productName')) refuse(NOT_WALK_BUILD)
+      const own = join(release, 'walk', app.label)
+      mkdirSync(own, { recursive: true })
+      renameSync(exe, join(own, basename(exe)))
+      renameSync(unpacked, join(own, 'win-unpacked'))
+      builds.push({ kind: app.kind, version: app.version, dir: own, exe: join(own, basename(exe)), asar: join(own, 'win-unpacked', 'resources', 'app.asar') })
+    }
+  } catch (err) {
+    try {
+      dropRelease()
+    } catch (cleanup) {
+      throw new WalkBuildError(`${err?.message ?? err}; and the release folder could not be deleted: ${cleanup?.message ?? cleanup}`)
+    }
+    throw err
+  }
+  await processesEnded(copy)
+  return { builds }
+}
+
 // ---- the command line
 
-const FLAGS = { make: ['--rev', '--root', '--key', '--name', '--repo'], remove: ['--dir', '--repo'] }
+const MAKE_FLAGS = ['--rev', '--root', '--key', '--name', '--repo']
+const FLAGS = { make: MAKE_FLAGS, 'make-build': MAKE_FLAGS, build: ['--dir', '--app', '--stub', '--repo'], remove: ['--dir', '--repo'] }
+/** The flags that may stand more than once, and the list each fills. */
+const LISTS = { key: 'keys', app: 'apps', stub: 'stubs' }
 
 /** `{ command, ... }`, or null for a usage error. */
 function parseArgs(argv) {
   const [command, ...rest] = argv
   if (command === 'version-arg') return rest.length === 1 ? { command, version: rest[0] } : null
   if (!Object.hasOwn(FLAGS, command)) return null
-  const args = { command, keys: [] }
+  const args = { command, keys: [], apps: [], stubs: [] }
   for (let i = 0; i < rest.length; i += 2) {
     const [flag, value] = [rest[i], rest[i + 1]]
     if (!FLAGS[command].includes(flag) || typeof value !== 'string' || value === '' || value.startsWith('--')) return null
     const key = flag.slice(2)
-    if (key === 'key') args.keys.push(value)
+    if (Object.hasOwn(LISTS, key)) args[LISTS[key]].push(value)
     else if (Object.hasOwn(args, key)) return null
     else args[key] = value
   }
-  if (command === 'make' && (args.rev === undefined || args.root === undefined || args.keys.length === 0)) return null
+  if ((command === 'make' || command === 'make-build') && (args.rev === undefined || args.root === undefined || args.keys.length === 0)) return null
+  if (command === 'build' && (args.dir === undefined || args.apps.length + args.stubs.length === 0)) return null
   if (command === 'remove' && args.dir === undefined) return null
   return args
 }
@@ -594,8 +1171,12 @@ async function main(argv) {
     const repo = resolve(args.repo ?? REPO_ROOT)
     if (args.command === 'version-arg') console.log(versionOverride(args.version).arg)
     else if (args.command === 'remove') removeScratchCopy({ repo, dir: resolve(args.dir) })
-    else {
-      const copy = await makeScratchCopy({ repo, rev: args.rev, root: resolve(args.root), publicKeys: args.keys, name: args.name })
+    else if (args.command === 'build') {
+      const apps = [...args.apps.map((version) => ({ version })), ...args.stubs.map((version) => ({ version, stub: true }))]
+      console.log(JSON.stringify(await buildWalkApps({ repo, dir: resolve(args.dir), apps })))
+    } else {
+      const make = args.command === 'make-build' ? makeBuildCopy : makeScratchCopy
+      const copy = await make({ repo, rev: args.rev, root: resolve(args.root), publicKeys: args.keys, name: args.name })
       const { remove: _remove, ...paths } = copy
       console.log(JSON.stringify(paths))
     }
