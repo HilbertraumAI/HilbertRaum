@@ -2607,6 +2607,14 @@ export const tr: UiCatalog<'tr'> = {
   'updates.drive.full.help':
     'Bu sürücüde biraz yer açın, ardından yeniden deneyin. “workspace” klasörünü silmeyin: bu klasör ' +
     'belgelerinizi ve sohbetlerinizi içerir.',
+  'updates.drive.syncedFolder.text':
+    'The HilbertRaum folder is kept in sync with an online storage service (OneDrive, iCloud or ' +
+    'Dropbox, for example), so updates cannot be installed here. Nothing was installed. Your ' +
+    'workspace is unchanged.',
+  'updates.drive.syncedFolder.help':
+    'Quit HilbertRaum. Move the whole HilbertRaum folder, with everything in it, to a USB drive or ' +
+    'to a folder on this computer that is not synced. Then start HilbertRaum from there and try ' +
+    'again.',
   'updates.import.notADrive.text':
     'Bu HilbertRaum kopyası, HilbertRaum için yapılandırılmış bir sürücüden çalışmıyor, bu yüzden ' +
     'güncelleme dosyalarını kuramaz.',

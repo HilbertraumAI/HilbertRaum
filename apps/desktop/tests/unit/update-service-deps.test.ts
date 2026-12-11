@@ -13,8 +13,11 @@ import type { BrowserWindow, OpenDialogOptions, OpenDialogReturnValue, WebConten
 // - the clock, the drive's own readers, the update.log appender and node:fs, by identity; the build date, the
 //   build-date reader's value (T6.4a; record §5.10);
 // - the version this app runs as, and the keys: fail closed when the version does not parse (T6.3 sheet answer 4);
-// - nothing else: no P7 start hook, no audit sink.
-// That the service then uses these as recorded is updates-service.test.ts's and updates-ipc.test.ts's.
+// - step (1) as the start hook and what `updates:handoff` is handed (T7.1 part A1): the question and the save answer
+//   `aborted` until part B, the older-than-drive check answers none until T7.9;
+// - nothing else: no audit sink, no hand-off quit.
+// That the service then uses these as recorded is updates-service.test.ts's and updates-ipc.test.ts's (step (1) and the
+// hand-off themselves: updates-step1.test.ts, updates-handoff.test.ts).
 
 // The module takes Electron's parts as arguments and loads no Electron itself: a module of its graph that did would meet
 // this mock and fail the file's load.
@@ -235,17 +238,61 @@ describe('update-service-deps: the clock, the drive\u{2019}s readers, the append
     expect(deps.fs.start).toBe(NODE_START_FS)
   })
 
-  it('the service is handed these fields and the layout it names, nothing else: no P7 start hook, no audit sink', () => {
+  it('the service is handed these fields and the layout it names, nothing else: step (1) and the hand-off\u{2019}s parts, no audit sink', () => {
     const depsFor = updateServiceDepsFor(envOf().env)
     const layout = layoutAt('update-service-deps-layout')
     const deps = depsFor(layout)
     expect(deps.paths).toBe(layout)
     expect(depsFor(null).paths).toBeNull()
-    expect(Object.keys(deps).sort()).toEqual(['appendLog', 'chooseFile', 'clock', 'fs', 'host', 'keys', 'paths', 'reads', 'runningVersion'])
+    expect(Object.keys(deps).sort()).toEqual([
+      'appendLog',
+      'chooseFile',
+      'clock',
+      'fs',
+      'handoff',
+      'host',
+      'keys',
+      'paths',
+      'reads',
+      'runningVersion',
+      'startHook'
+    ])
     expect(Object.keys(deps.host).sort()).toEqual(['glibc', 'osVersion', 'platform', 'uiLanguage'])
     expect(Object.keys(deps.clock).sort()).toEqual(['monotonic', 'now'])
     expect(Object.keys(deps.reads).sort()).toEqual(['buildDate', 'driveRelease', 'kitSupport', 'policy', 'rootApps'])
     expect(Object.keys(deps.fs).sort()).toEqual(['bundle', 'staging', 'start'])
+  })
+
+  // T7.1 rulings Q9, Q13: after part A1 no production path reaches the lock. #935's question and #888's save answer
+  // `aborted` and the confirm re-test finds a task until part B wires the real ones; the older-than-drive check answers
+  // none until T7.9 builds it. Step (1) is one object, the start hook and the hand-off's re-run of it.
+  it('the hand-off\u{2019}s parts: step (1) once for both, the question and the save abort, a task counts as running, never older', async () => {
+    const layout = layoutAt('update-service-deps-handoff')
+    const deps = depsFor(layout)
+    expect(Object.keys(deps.handoff).sort()).toEqual([
+      'askTasks',
+      'computer',
+      'driveApp',
+      'olderThanDrive',
+      'saveChanges',
+      'step1',
+      'syncedFolder',
+      'tasksRunning'
+    ])
+    expect(deps.handoff.step1).toBe(deps.startHook)
+    expect(await deps.handoff.askTasks()).toBe('aborted')
+    expect(await deps.handoff.saveChanges()).toBe('aborted')
+    expect(deps.handoff.tasksRunning()).toBe(true)
+    expect(deps.handoff.olderThanDrive()).toBeNull()
+    expect(deps.handoff.computer()).toEqual({ os: 'win32', boot: expect.any(Number) })
+    // A scratch folder under the temp folder is no drive app and no synced folder.
+    expect(deps.handoff.driveApp()).toBe(false)
+    expect(await deps.handoff.syncedFolder(layout.rootPath)).toBe(false)
+    expect(depsFor(null).handoff.driveApp()).toBe(false)
+
+    function depsFor(at: ReturnType<typeof layoutAt> | null) {
+      return updateServiceDepsFor(envOf().env)(at)
+    }
   })
 })
 

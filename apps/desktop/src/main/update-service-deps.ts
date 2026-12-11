@@ -1,11 +1,18 @@
 import type { App, BrowserWindow, Dialog, OpenDialogOptions, WebContents } from 'electron'
+import { realpathSync } from 'node:fs'
+import { open } from 'node:fs/promises'
+import { homedir, uptime, userInfo } from 'node:os'
+import { dirname } from 'node:path'
 import { mainUiLanguage, tMain } from './services/i18n'
 import { log } from './services/logging'
 import { readUpdatePolicy } from './services/policy'
 import { embeddedBuildDate } from './services/updates/build-date'
 import { readDriveRelease, rootApps } from './services/updates/drive-release'
 import { embeddedKeySet } from './services/updates/keys'
+import { createStep1, isDriveApp, NODE_APPLYING_IO, NODE_APPLYING_SYNC_IO } from './services/updates/handoff'
 import { readKitSupport } from './services/updates/kit-support'
+import type { ThisComputer } from './services/updates/last-result'
+import { isSyncedFolder, SYNC_INFO_MAX_BYTES } from './services/updates/synced-folder'
 import { NODE_BUNDLE_FS, NODE_START_FS, type UpdateServiceDeps } from './services/updates/service'
 import { NODE_STAGING_FS } from './services/updates/staging'
 import { appendUpdateLogLine } from './services/updates/update-log'
@@ -44,8 +51,10 @@ type GlibcUnread = 'no-report' | 'no-get-report' | 'report-threw' | 'no-glibc-fi
  * the glibc hook it holds reads once per process. For each layout: the embedded key set and this app's version (a
  * version that does not parse fails closed: no key, so every update file answers UPD-NOT-AVAILABLE, and one fixed
  * app.log line; T6.3 sheet answer 4), the computer (CF-50), the clock, the drive's own readers, the build date this
- * build embeds (build-date.ts, record §5.10; `updates:status` answers it), main's dialog, the update.log appender and
- * node:fs. Not handed: P7's start hook, and an audit sink (PR-6b's T6.10b sets that on the service). Never throws.
+ * build embeds (build-date.ts, record §5.10; `updates:status` answers it), main's dialog, the update.log appender,
+ * node:fs, step (1) as the start hook (T7.1, record §5.4 "Step (1)'s place in the start step") and what
+ * `updates:handoff` is handed. Not handed: an audit sink (PR-6b's T6.10b sets that on the service) and the hand-off's
+ * quit (set where the quit lives). Never throws.
  */
 export function updateServiceDepsFor(env: UpdateServiceEnv): (layout: ResolvedPaths | null) => UpdateServiceDeps {
   const glibc = runtimeGlibcHook(env.process, glibcUnread)
@@ -72,7 +81,106 @@ export function updateServiceDepsFor(env: UpdateServiceEnv): (layout: ResolvedPa
       reads: { policy: readUpdatePolicy, driveRelease: readDriveRelease, rootApps, kitSupport: readKitSupport, buildDate: () => embeddedBuildDate },
       chooseFile: (caller) => chooseUpdateFile(env, caller),
       appendLog: appendUpdateLogLine,
-      fs: { bundle: NODE_BUNDLE_FS, staging: NODE_STAGING_FS, start: NODE_START_FS }
+      fs: { bundle: NODE_BUNDLE_FS, staging: NODE_STAGING_FS, start: NODE_START_FS },
+      ...handoffDepsFor(env, layout)
+    }
+  }
+}
+
+/** This computer as release 1 names it (record §5.3 `boot`): the system token and the boot time in epoch seconds. */
+function thisComputer(platform: NodeJS.Platform): ThisComputer {
+  return { os: platform, boot: Math.max(0, Math.round(Date.now() / 1000 - uptime())) }
+}
+
+/** `process.kill(pid, 0)`: `dead` only for ESRCH (a process that exists and may not be signalled lives). */
+function signal(pid: number): 'dead' | 'live' {
+  try {
+    process.kill(pid, 0)
+    return 'live'
+  } catch (error) {
+    return (error as { code?: unknown }).code === 'ESRCH' ? 'dead' : 'live'
+  }
+}
+
+/** The running `.app` bundle on macOS (process.execPath is `<bundle>/Contents/MacOS/<name>`), else null. */
+function runningBundle(platform: NodeJS.Platform): string | null {
+  if (platform !== 'darwin') return null
+  const bundle = dirname(dirname(dirname(process.execPath)))
+  return bundle.endsWith('.app') ? bundle : null
+}
+
+/** The home folders the synced-folder check reads (`os.homedir()` and the account's own), each that answers. */
+function homes(): string[] {
+  const out: string[] = []
+  for (const read of [() => homedir(), () => userInfo().homedir]) {
+    try {
+      const home = read()
+      if (typeof home === 'string' && home !== '' && !out.includes(home)) out.push(home)
+    } catch {
+      /* a home that cannot be read adds none */
+    }
+  }
+  return out
+}
+
+/** A regular file's first SYNC_INFO_MAX_BYTES + 1 bytes, or null (not a regular file, or a call failed). */
+async function readBounded(path: string): Promise<Uint8Array | null> {
+  try {
+    const handle = await open(path, 'r')
+    try {
+      if (!(await handle.stat()).isFile()) return null
+      const buffer = Buffer.alloc(SYNC_INFO_MAX_BYTES + 1)
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
+      return buffer.subarray(0, bytesRead)
+    } finally {
+      await handle.close()
+    }
+  } catch {
+    return null
+  }
+}
+
+/** Step (1) for the layout's drive, and what `updates:handoff` is handed (T7.1 part A1). #935's question and #888's save
+ *  are part B's: until it lands, both answer `aborted` (no hand-off is confirmed) and the `confirm` re-test finds a task.
+ *  The older-than-drive check is T7.9's: until it lands, none. */
+function handoffDepsFor(env: UpdateServiceEnv, layout: ResolvedPaths | null): Pick<UpdateServiceDeps, 'startHook' | 'handoff'> {
+  const platform = env.process.platform
+  const driveApp = (): boolean => layout !== null && isDriveApp({ platform, root: layout.rootPath, env: process.env, bundle: runningBundle(platform) })
+  const step1 = createStep1({
+    platform,
+    computer: () => thisComputer(platform),
+    pids: { own: process.pid, parent: process.ppid },
+    driveApp,
+    signal,
+    delay: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    sync: NODE_APPLYING_SYNC_IO,
+    io: NODE_APPLYING_IO
+  })
+  return {
+    startHook: step1,
+    handoff: {
+      step1,
+      olderThanDrive: () => null, // T7.9
+      driveApp,
+      syncedFolder: (root) =>
+        isSyncedFolder({
+          platform,
+          root,
+          env: process.env,
+          home: homes(),
+          readFile: readBounded,
+          realpath: (path) => {
+            try {
+              return realpathSync.native(path)
+            } catch {
+              return null
+            }
+          }
+        }),
+      computer: () => thisComputer(platform),
+      askTasks: async () => 'aborted', // part B (#935)
+      saveChanges: async () => 'aborted', // part B (#888)
+      tasksRunning: () => true // part B (#935's re-test at confirm)
     }
   }
 }

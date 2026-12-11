@@ -202,12 +202,13 @@ export function updatesStatus(over: Partial<UpdatesStatus> = {}): UpdatesStatus 
     import: { state: 'idle' },
     buildDate: null,
     drive: { kind: 'none' },
+    handoff: null,
     ...over
   }
 }
 
 /** The drive part of a prepared drive with nothing to say: a real `updates/`, the policy allows updates and its file
- *  reads, nothing in progress or staged, no notice, the sweep over, no support month. */
+ *  reads, nothing in progress or staged, no notice, the sweep over, no support month, no offer. */
 export function preparedDrive(
   over: Partial<Extract<UpdatesDriveStatus, { kind: 'prepared' }>> = {}
 ): Extract<UpdatesDriveStatus, { kind: 'prepared' }> {
@@ -220,6 +221,7 @@ export function preparedDrive(
     notice: null,
     sweeping: false,
     supportEnd: { state: 'absent' },
+    offer: null,
     ...over
   }
 }

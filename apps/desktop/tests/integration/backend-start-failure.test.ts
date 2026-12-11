@@ -54,6 +54,7 @@ import { registerWorkspaceIpc } from '../../src/main/ipc/registerWorkspaceIpc'
 import { initLogging, log, readLogTail } from '../../src/main/services/logging'
 import { DEFAULT_POLICY, readUpdatePolicy } from '../../src/main/services/policy'
 import { readDriveRelease, rootApps } from '../../src/main/services/updates/drive-release'
+import { createStep1, NODE_APPLYING_IO, NODE_APPLYING_SYNC_IO } from '../../src/main/services/updates/handoff'
 import { readKitSupport } from '../../src/main/services/updates/kit-support'
 import { createUpdateService, NODE_BUNDLE_FS, NODE_START_FS, type UpdateService } from '../../src/main/services/updates/service'
 import { NODE_STAGING_FS } from '../../src/main/services/updates/staging'
@@ -73,10 +74,15 @@ import { workspaceStandIn } from '../helpers/workspace-stand-in'
 const handlers = ipcState.handlers as unknown as IpcHandlers
 
 const UPDATES_FIXTURES = join(DESKTOP_ROOT, 'tests', 'fixtures', 'updates')
-/** F-14's update channels: PR-6a's four and PR-6b's one, the golden list T6.0b and T6.10a wrote from the record
- *  (updates-ipc.test.ts's R1). */
-const F14 = JSON.parse(readFileSync(join(UPDATES_FIXTURES, 'import', 'f14-locked-channels.json'), 'utf8')) as { pr6a: string[]; pr6b: string[] }
-const F14_CHANNELS = [...F14.pr6a, ...F14.pr6b]
+/** F-14's update channels: PR-6a's four, PR-6b's one and PR-7b's hand-off channel (taken from `pr7b` by name; its
+ *  notice channel is T7.9's), the golden list T6.0b, T6.10a and T7.0g wrote from the record (updates-ipc.test.ts's R1). */
+const F14 = JSON.parse(readFileSync(join(UPDATES_FIXTURES, 'import', 'f14-locked-channels.json'), 'utf8')) as {
+  pr6a: string[]
+  pr6b: string[]
+  pr7b: Array<{ channel: string }>
+}
+const F14_HANDOFF = F14.pr7b.filter((entry) => entry.channel === 'updates:handoff').map((entry) => entry.channel)
+const F14_CHANNELS = [...F14.pr6a, ...F14.pr6b, ...F14_HANDOFF]
 /** The gate's state and the "Copy details for support" pair. */
 const GATE_CHANNELS = [IPC.getLogTail, IPC.getWorkspaceState, IPC.writeClipboard]
 
@@ -87,11 +93,20 @@ const FAILURE_CHANNELS = [...GATE_CHANNELS, ...F14_CHANNELS].sort()
 /** The update service where a row is not about it: fixed answers, no drive read. */
 const STAND_IN_SERVICE: UpdateService = {
   importFile: async () => ({ kind: 'closed' }),
-  status: async () => ({ runningVersion: '0.1.66', available: false, import: { state: 'idle' }, buildDate: null, drive: { kind: 'none' } }),
+  status: async () => ({
+    runningVersion: '0.1.66',
+    available: false,
+    import: { state: 'idle' },
+    buildDate: null,
+    drive: { kind: 'none' },
+    handoff: null
+  }),
   cancel: async () => ({ kind: 'idle' }),
   discardStaged: async () => ({ kind: 'not-staged' }),
   supportDetails: async () => ({ kind: 'details', text: 'HilbertRaum support details\n' }),
-  setAuditHook: () => undefined
+  handoff: async () => ({ kind: 'none' }),
+  setAuditHook: () => undefined,
+  setHandoffQuit: () => undefined
 }
 
 /** The runner's dependencies as `index.ts` hands them over (the paths are the seam for the update plan's P6; the
@@ -297,10 +312,23 @@ const GOLDEN_VERSION = (
 const WIN32 = hostOf({ id: 'the failure state\u{2019}s update channels', host: 'win32' })
 
 /** The update service as index.ts builds it, with the win32 host and its clock and a dialog that answers `file`; `build`
- *  counts the builds, and `updates` is the one-service getter the runner is handed (backend-start.ts). */
+ *  counts the builds, and `updates` is the one-service getter the runner is handed (backend-start.ts). Step (1) is the
+ *  real one on node:fs (T7.1); the hand-off's questions answer `aborted` as production's stand-ins do until part B, and
+ *  this app is no drive app (the hand-off's own rows are updates-handoff.test.ts's). */
 function realUpdates(file: string | null) {
-  const build = vi.fn((layout: ResolvedPaths | null) =>
-    createUpdateService({
+  const build = vi.fn((layout: ResolvedPaths | null) => {
+    const computer = () => ({ os: WIN32.os, boot: 1_700_000_000 })
+    const step1 = createStep1({
+      platform: WIN32.os,
+      computer,
+      pids: { own: process.pid, parent: process.ppid },
+      driveApp: () => false,
+      signal: () => 'live',
+      delay: async () => undefined,
+      sync: NODE_APPLYING_SYNC_IO,
+      io: NODE_APPLYING_IO
+    })
+    return createUpdateService({
       paths: layout,
       keys: GOLDEN_KEYS,
       runningVersion: semver(WIN32.runningVersion),
@@ -309,9 +337,20 @@ function realUpdates(file: string | null) {
       reads: { policy: readUpdatePolicy, driveRelease: readDriveRelease, rootApps, kitSupport: readKitSupport, buildDate: () => null },
       chooseFile: async () => file,
       appendLog: appendUpdateLogLine,
-      fs: { bundle: NODE_BUNDLE_FS, staging: NODE_STAGING_FS, start: NODE_START_FS }
+      fs: { bundle: NODE_BUNDLE_FS, staging: NODE_STAGING_FS, start: NODE_START_FS },
+      startHook: step1,
+      handoff: {
+        step1,
+        olderThanDrive: () => null,
+        driveApp: () => false,
+        syncedFolder: async () => false,
+        computer,
+        askTasks: async () => 'aborted',
+        saveChanges: async () => 'aborted',
+        tasksRunning: () => true
+      }
     })
-  )
+  })
   return { build, updates: oneUpdateService(build) }
 }
 
@@ -350,6 +389,8 @@ describe('a back-end start that throws still answers the update channels, on the
     writeFileSync(join(root, 'workspace'), 'not a folder')
     const { build, updates } = realUpdates(goldenCopy())
     expect(runBackendStart(startOver(root), { ...deps, paths: () => layout, updates })).toEqual({ cause: 'other', code: 'EEXIST' })
+    // T7.1 rulings Q1: PR-7b's hand-off channel is in the list by name; `pr7b` holds it and the notice channel (T7.9's).
+    expect(F14.pr7b.map((entry) => entry.channel)).toEqual(['updates:handoff', 'updates:notice'])
     expect([...handlers.keys()].sort()).toEqual(FAILURE_CHANNELS)
     expect(build).toHaveBeenCalledTimes(1)
     expect(build.mock.calls[0]![0]).toBe(layout)
@@ -374,14 +415,18 @@ describe('a back-end start that throws still answers the update channels, on the
     expect([...handlers.keys()].sort()).toEqual(FAILURE_CHANNELS)
     expect(build).toHaveBeenCalledTimes(1)
     const lines = await copiedLines()
-    expect(lines.some((l) => l.endsWith('Backend start: removed the channels the partial start had registered {"released":5}'))).toBe(true)
+    // The update part's six channels (T7.1 adds `updates:handoff`).
+    expect(lines.some((l) => l.endsWith('Backend start: removed the channels the partial start had registered {"released":6}'))).toBe(true)
     // Electron's second-handler refusal never met: nothing failed to register.
     expect(lines.filter((l) => l.includes('could not be registered'))).toEqual([])
     expect((await invoke(handlers, IPC.updatesStatus)).result).toMatchObject({
       runningVersion: WIN32.runningVersion,
       available: true,
-      drive: { kind: 'prepared', staged: null, sweeping: false }
+      drive: { kind: 'prepared', staged: null, sweeping: false },
+      handoff: null
     })
+    // The hand-off channel answers in the failure state, from the same service: nothing to continue on this drive.
+    expect((await invoke(handlers, IPC.updatesHandoff, { action: 'continue' })).result).toEqual({ kind: 'none' })
   })
 
   // App-update CF-59 (T6.10b; rulings Q2): `initBackend` sets the service's audit sink as its last statement, so a start
@@ -391,7 +436,14 @@ describe('a back-end start that throws still answers the update channels, on the
   // released. A spy service: the row is about the hook, not the import.
   it('a throw after the update service exists: the failure state answers with that service, and sets no audit hook on it (CF-59)', async () => {
     const layout = resolvePaths({ envRoot: tempRoot('backend-start-updates-hook'), fallbackRoot: tempRoot('backend-start-updates-hook-fallback') })
-    const answered = { runningVersion: '0.1.66-cf59', available: false, import: { state: 'idle' }, buildDate: null, drive: { kind: 'none' } } as const
+    const answered = {
+      runningVersion: '0.1.66-cf59',
+      available: false,
+      import: { state: 'idle' },
+      buildDate: null,
+      drive: { kind: 'none' },
+      handoff: null
+    } as const
     const setAuditHook = vi.fn<UpdateService['setAuditHook']>()
     const service: UpdateService = { ...STAND_IN_SERVICE, status: async () => answered, setAuditHook }
     const build = vi.fn((_layout: ResolvedPaths | null) => service)

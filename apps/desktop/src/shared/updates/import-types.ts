@@ -11,9 +11,10 @@
 import type { AcceptedFile, AcceptedPayload, EnvelopeRefusal, NoParams, PayloadRefusal, UpdateNotice, UpdateRefusal } from './types'
 
 /**
- * P6's twelve refusal codes (§3.5 "The types"; table B.9). `UPD-DRIVE-FULL` carries the bytes the free-space check
- * needed and the free bytes it counted (integers from 0 to 2^53 - 1), both null after an ENOSPC; `UPD-NOT-A-DRIVE` the
- * running version, for the address. The other ten have none.
+ * P6's twelve refusal codes (§3.5 "The types"; table B.9), and P7's `UPD-SYNCED-FOLDER` (T7.1: §5.4 "The app's
+ * synced-folder check", the import's refusal by it). `UPD-DRIVE-FULL` carries the bytes the free-space check needed and
+ * the free bytes it counted (integers from 0 to 2^53 - 1), both null after an ENOSPC; `UPD-NOT-A-DRIVE` the running
+ * version, for the address. The other eleven have none.
  */
 export type ImportOnlyRefusal =
   | { readonly code: 'UPD-DOWNLOAD-INCOMPLETE'; readonly params: NoParams }
@@ -28,10 +29,11 @@ export type ImportOnlyRefusal =
   | { readonly code: 'UPD-POLICY-INVALID'; readonly params: NoParams }
   | { readonly code: 'UPD-DRIVE-FULL'; readonly params: { readonly requiredBytes: number | null; readonly freeBytes: number | null } }
   | { readonly code: 'UPD-NOT-A-DRIVE'; readonly params: { readonly runningVersion: string } }
+  | { readonly code: 'UPD-SYNCED-FOLDER'; readonly params: NoParams }
 
 export type ImportOnlyRefusalCode = ImportOnlyRefusal['code']
 
-/** Every refusal an import answers: P4's of the envelope, the payload and the version rule, and P6's twelve. */
+/** Every refusal an import answers: P4's of the envelope, the payload and the version rule, P6's twelve and P7's one. */
 export type ImportRefusal = UpdateRefusal | ImportOnlyRefusal
 
 export type ImportRefusalCode = ImportRefusal['code']
@@ -228,7 +230,8 @@ export type SupportEndStatus = { readonly state: 'month'; readonly month: string
 /**
  * The drive part of `updates:status` (§3.5): on a prepared drive what `updates/` holds, else `none` (nothing under the
  * root is read). `updatesFolder`, `policy`, `inProgress` and `supportEnd` are read from the drive at most once per 250 ms;
- * `staged`, `notice` and `sweeping` are the service's own state, current in every answer.
+ * `staged`, `notice` and `sweeping` are the service's own state, current in every answer. `offer` (P7, T7.1: §5.7
+ * `offer`) is computed when asked, from reads under the same 250 ms rule, held while a run, a discard or a hand-off goes.
  */
 export type UpdatesDriveStatus =
   | { readonly kind: 'none' }
@@ -241,16 +244,96 @@ export type UpdatesDriveStatus =
       readonly notice: DamagedOnDriveNotice | null
       readonly sweeping: boolean
       readonly supportEnd: SupportEndStatus
+      readonly offer: UpdateOffer | null
     }
 
-/** `updates:status`'s answer (§3.5): no argument. `available` is false when the build embeds no key. */
+/** `updates:status`'s answer (§3.5): no argument. `available` is false when the build embeds no key. `handoff` (P7,
+ *  T7.1: §5.4 "Progress and cancel") is the hand-off call's state; `import` stays `idle` during a hand-off. */
 export interface UpdatesStatus {
   readonly runningVersion: string
   readonly available: boolean
   readonly import: ImportRunStatus
   readonly buildDate: string | null
   readonly drive: UpdatesDriveStatus
+  readonly handoff: HandoffRunStatus
 }
+
+// ---- P7's hand-off (T7.1; record §5.4 "PR-7b's hand-off values": the channel `updates:handoff`, its answers, its
+// progress; §5.7 `offer`). Codes and parameters only, never a text main picked (#1095), never a path.
+
+/**
+ * The offer (§5.7 `offer`): "Continue the update" while `updates/applying/` exists after step (1) (`version`: handoff.txt's
+ * usable version as the apply reads it, or null), or "Restart and update" for the staged version "'Restart and update'
+ * offered" allows. Null when neither applies.
+ */
+export type UpdateOffer = { readonly kind: 'continue'; readonly version: string | null } | { readonly kind: 'ready'; readonly version: string }
+
+/** A hand-off call's state (§5.4 "Progress and cancel"): its checks (`done` and `total` the re-hash's bytes read and to
+ *  read, 0 and 0 before the re-hash and for `continue`), or #935's question or #888's save up; null when none goes. */
+export type HandoffRunStatus = { readonly state: 'checking'; readonly done: number; readonly total: number } | { readonly state: 'asking' } | null
+
+/** `updates:handoff`'s argument (§5.4 "The hand-off channel"): only own data properties are read; anything else answers
+ *  `none`. No argument can carry a path. */
+export type HandoffArgument =
+  | { readonly action: 'restart'; readonly version: string }
+  | { readonly action: 'continue' }
+  | { readonly action: 'confirm' | 'abort'; readonly confirmToken: string }
+
+/** The verification's kind 2 (§5.4 "When it fails"): exactly these ten verdicts, each the import's code and parameters,
+ *  shown under the lead line `updates.restart.recheckLead`. */
+export type RecheckRefusal = Extract<
+  ImportRefusal,
+  {
+    code:
+      | 'UPD-OS-TOO-OLD'
+      | 'UPD-CANT-CHECK-LINUX-FLOOR'
+      | 'UPD-ABOVE-MAX-VERSION'
+      | 'UPD-SAME-OR-OLDER'
+      | 'UPD-UNKNOWN-SIGNER'
+      | 'UPD-NEEDS-IN-BETWEEN'
+      | 'UPD-TOO-NEW'
+      | 'UPD-FOR-NEWER-HILBERTRAUM'
+      | 'UPD-WRONG-CHANNEL'
+      | 'UPD-NO-HELPER'
+  }
+>
+
+/** `updates:handoff`'s refusals (§5.4 "Its answers"): a closed list of 23 codes (F-14), each with its parameters. */
+export type HandoffRefusal =
+  | Extract<
+      ImportRefusal,
+      {
+        code:
+          | 'UPD-NOT-A-DRIVE'
+          | 'UPD-NOT-AVAILABLE'
+          | 'UPD-IN-PROGRESS'
+          | 'UPD-SYNCED-FOLDER'
+          | 'UPD-CANT-WRITE-DRIVE'
+          | 'UPD-DRIVE-READ-ONLY'
+          | 'UPD-DRIVE-FULL'
+          | 'UPD-POLICY-MANAGED'
+          | 'UPD-POLICY-INVALID'
+      }
+    >
+  | { readonly code: 'UPD-OLDER-THAN-DRIVE'; readonly params: { readonly version: string } }
+  | { readonly code: 'UPD-NOT-DRIVE-APP'; readonly params: NoParams }
+  | { readonly code: 'UPD-HELPER-BLOCKED'; readonly params: NoParams }
+  | { readonly code: 'UPD-FILE-DAMAGED-ON-DRIVE'; readonly params: NoParams }
+  | RecheckRefusal
+
+export type HandoffRefusalCode = HandoffRefusal['code']
+
+/**
+ * `updates:handoff`'s answer (§5.4 "Its answers"), one per call: `none` (nothing to hand off, or no argument of the four
+ * forms), `busy`, `refused` (`recheck` true only for kind 2), `confirm` (every check passed and #935's question and #888's
+ * save were answered to go on; `version` null for a `continue` that names none with nothing staged), `aborted`,
+ * `expired` (a token that is not live, or a `confirm` whose new test of #935's case finds it applies now), `quitting`
+ * (the quit starts at once).
+ */
+export type HandoffAnswer =
+  | { readonly kind: 'none' | 'busy' | 'aborted' | 'expired' | 'quitting' }
+  | { readonly kind: 'refused'; readonly refusal: HandoffRefusal; readonly recheck: boolean }
+  | { readonly kind: 'confirm'; readonly token: string; readonly version: string | null }
 
 /** `updates:cancel`'s answer (§3.5): `stopping` (the run stops at its next check point), `committing` (the commit
  *  finishes), `idle` (no run; a live confirmation token is spent). */

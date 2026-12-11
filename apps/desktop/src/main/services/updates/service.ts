@@ -1,7 +1,8 @@
 // The update service (app-update W-4, W-5, W-82; F-5, F-14's service half, F-21's refusal; docs/app-updates.md §3.5,
 // §3.6, §4.5): one object per process behind the five update channels callable while locked (T6.3 registers its first
 // four methods as `updates:importFile`, `updates:status`, `updates:cancel` and `updates:discardStaged`, T6.10a the fifth
-// as `updates:supportDetails`, §5.9's block), built with its start step. It runs an update file's import in the
+// as `updates:supportDetails`, §5.9's block, and T7.1 the sixth as `updates:handoff`, §5.4's checks before the lock),
+// built with its start step. It runs an update file's import in the
 // record's order over the reader (bundle.ts) and the drive's functions (staging.ts), holds the run's state, the one-time old-file token, the staged update and the sweep's notice, and writes
 // every update.log line of the import from the facts each verdict carries. Every answer is a typed code with its
 // parameters (shared/updates/import-types.ts), never copy, never an address, never a path.
@@ -21,10 +22,11 @@
 //
 // The start step (record §4.5 "The start step", CF-54): on a prepared drive only, never throwing. Its synchronous part
 // lists the root and lstats `updates/` (the links row: a real folder by lstat and workspace-vault.ts's
-// folderContainment), runs P7's place (step (1), the removal of a finished or dead `updates/applying/`, empty in
-// PR-6a), and lstats `updates/applying/` (step (2): present, or a stat that fails other than with ENOENT, means no sweep
-// for this process). Its asynchronous part, the sweep (staging.ts's planSweep and carryOutSweep, awaited calls that
-// yield between entries), starts on a later turn of the event loop, so after initBackend has returned or thrown; every
+// folderContainment), runs step (1)'s decision (handoff.ts: a finished or dead `updates/applying/`, or one A3 names), and
+// lstats `updates/applying/` (step (2): present, or a stat that fails other than with ENOENT, means no sweep for this
+// process). Its asynchronous part (a removal step (1) decided, its final lstat, then the sweep: staging.ts's planSweep
+// and carryOutSweep, awaited calls that yield between entries) starts on a later turn of the event loop, so after
+// initBackend has returned or thrown; every
 // method waits for it until it ends or 10 s after it started, whichever comes first, and a call after that never waits.
 //
 // What it does not do: open the file dialog (main hands its own in), register a channel or check a sender (T6.3), read
@@ -47,7 +49,23 @@ import { folderContainment } from '../workspace-vault'
 import { readUpdateFile, type BundleFileSystem, type CheckedUpdateFile } from './bundle'
 import { driveAppVersion, type DriveReleaseRead, type RootApp } from './drive-release'
 import type { UpdateKey } from './envelope'
+import {
+  checkDriveForContinue,
+  checkStaged,
+  continueOfferOf,
+  finishMarkersSpent,
+  handoffRequestOf,
+  HANDOFF_TRIES,
+  oneStagedVersion,
+  readHandoffFile,
+  resetMarkersOnAnotherComputer,
+  type Step1,
+  type Step1End,
+  type Step1Facts,
+  type Step1Plan
+} from './handoff'
 import type { KitSupportRead } from './kit-support'
+import { appendHelperBlocked, failedHandoffCount, lastLineHoldsBack, readLastResultLines, type LastResultText, type ThisComputer } from './last-result'
 import { foldMemberName } from './member-name'
 import type { PayloadInput } from './payload'
 import {
@@ -73,13 +91,16 @@ import {
 } from './staging'
 import { buildSupportFields, supportBlockText, type KeptEnvelope, type SupportDriveInput } from './support-details'
 import type { UpdateLogEvent, UpdateLogField, UpdateLogPaths } from './update-log'
-import type { Semver } from './version'
+import { compareSemver, parseSemver, type Semver } from './version'
 import { isSupportReferenceCode } from '../../../shared/updates/support-reference'
 import type { AcceptedPayload, UpdateSystem } from '../../../shared/updates/types'
 import type {
   CancelAnswer,
   DamagedOnDriveNotice,
   DiscardStagedAnswer,
+  HandoffAnswer,
+  HandoffRefusal,
+  HandoffRunStatus,
   ImportFileAnswer,
   ImportIoCause,
   ImportOnlyRefusal,
@@ -92,6 +113,7 @@ import type {
   SupportDetailsAnswer,
   SupportEndStatus,
   UpdatePolicyStatus,
+  UpdateOffer,
   UpdatesDriveStatus,
   UpdatesStatus
 } from '../../../shared/updates/import-types'
@@ -183,13 +205,54 @@ export interface UpdateServiceDeps {
   /** update-log.ts's appendUpdateLogLine: true when the line was written. */
   readonly appendLog: (paths: UpdateLogPaths, event: UpdateLogEvent, fields: readonly UpdateLogField[]) => boolean
   readonly fs: { readonly bundle: BundleFileSystem; readonly staging: StagingFileSystem; readonly start: StartFileSystem }
-  /** P7's place in the start step (CF-54): runs once `updates/` is found a real folder, before step (2) and the sweep,
-   *  so before any channel answers. Empty in PR-6a. */
-  readonly startHook?: (facts: { readonly updatesDir: string }) => void
+  /** Step (1) in the start step (CF-54; record §5.4 "Step (1)'s place in the start step"): its decision runs once
+   *  `updates/` is found a real folder, before step (2) and the sweep, so before any channel answers; a removal it
+   *  decides runs in the asynchronous part, before step (2)'s final lstat and the sweep. handoff.ts's createStep1. */
+  readonly startHook?: Pick<Step1, 'decide' | 'remove'>
+  /** What `updates:handoff` and the offer are handed (T7.1). */
+  readonly handoff: HandoffDeps
 }
 
-/** The five channels' methods (record §3.5, §5.9), and the audit sink the normal start sets and the failure state never
- *  sets. */
+/** #935's question and #888's save as `updates:handoff` awaits them: go on, or the hand-off is aborted. */
+export type HandoffGoOn = 'go-on' | 'aborted'
+
+/** What "Restart and update" and "Continue the update" are handed (record §5.4 "Order before the lock"). */
+export interface HandoffDeps {
+  /** Step (1) inside "Continue the update" (its finished-or-dead test) and its removal (handoff.ts's createStep1). */
+  readonly step1: Pick<Step1, 'decideNow' | 'remove'>
+  /** The older-than-drive check (T7.9): the newer version the drive holds, or null. */
+  olderThanDrive(): { readonly version: string } | null
+  /** The precondition (handoff.ts's isDriveApp): the running app is the drive's app. */
+  driveApp(): boolean
+  /** The app's synced-folder check of the drive root (synced-folder.ts). */
+  syncedFolder(root: string): Promise<boolean>
+  /** This computer's system token and boot time (record §5.3 `boot`). */
+  computer(): ThisComputer
+  /** #935's question (part B): asked when a text recognition or a translation runs or waits. */
+  askTasks(): Promise<HandoffGoOn>
+  /** #888's save of the workspace's changes (part B). */
+  saveChanges(): Promise<HandoffGoOn>
+  /** #935's case tested again at `confirm`: true when a text recognition or a translation runs or waits now. */
+  tasksRunning(): boolean
+}
+
+/** A hand-off a `confirm` redeemed: what the quit hands off (T7.1 part A2 takes it on from here). `calledOff` ends it
+ *  before the lock (the quit stopped): `handoff-aborted`, and the service is no longer occupied by it. */
+export interface ArmedHandoff {
+  readonly action: 'restart' | 'continue'
+  readonly version: string | null
+  /** The version as its update.log lines name it (V, or `unknown`). */
+  readonly logVersion: string
+  /** The apply scripts' bytes as the verification read them (restart), by member name; null for `continue`. */
+  readonly scripts: ReadonlyMap<string, Buffer> | null
+  calledOff(): void
+}
+
+/** The quit a redeemed `confirm` starts (set where the app's quit lives; none set means none can start). */
+export type HandoffQuit = (armed: ArmedHandoff) => void
+
+/** The six channels' methods (record §3.5, §5.4, §5.9), the audit sink the normal start sets and the failure state
+ *  never sets, and the hand-off's quit. */
 export interface UpdateService {
   importFile(argument?: unknown, caller?: unknown): Promise<ImportFileAnswer>
   status(): Promise<UpdatesStatus>
@@ -197,7 +260,10 @@ export interface UpdateService {
   discardStaged(argument?: unknown): Promise<DiscardStagedAnswer>
   /** "Copy details for support" (record §5.9): the block, never a refusal. */
   supportDetails(argument?: unknown): Promise<SupportDetailsAnswer>
+  /** "Restart and update", "Continue the update" and their confirmation (record §5.4 "The channel"). */
+  handoff(argument?: unknown): Promise<HandoffAnswer>
   setAuditHook(hook: UpdateAuditHook | null): void
+  setHandoffQuit(quit: HandoffQuit | null): void
 }
 
 // ---- small helpers
@@ -384,6 +450,47 @@ interface Run {
   policy: UpdatePolicy | null
 }
 
+/** A `restart` or `continue` call making its checks: `status.handoff` while it goes, and a cancel's flag. */
+interface HandoffCall {
+  status: NonNullable<HandoffRunStatus>
+  cancel: boolean
+}
+
+/** The live hand-off token (§5.4 "The token"): a `crypto.randomUUID()` text and what its `confirm` hands off. */
+interface HandoffToken {
+  readonly value: string
+  readonly action: 'restart' | 'continue'
+  readonly version: string | null
+  readonly logVersion: string
+  readonly scripts: ReadonlyMap<string, Buffer> | null
+}
+
+/** `handoff-refused`'s reasons before the lock (update-log.ts lists them all). */
+type HandoffRefusedReason =
+  | 'read-only'
+  | 'full'
+  | 'cant-write'
+  | 'cant-read'
+  | 'policy-managed'
+  | 'policy-invalid'
+  | 'damaged'
+  | 'recheck'
+  | 'synced-folder'
+  | 'not-available'
+  | 'in-progress'
+  | 'not-drive-app'
+
+/** The reasons whose line carries the failed call's `err` and `syscall` (§5.4 "The hand-off's `update.log` events"). */
+const IO_REASONS: ReadonlySet<HandoffRefusedReason> = new Set(['read-only', 'full', 'cant-write', 'cant-read'])
+
+const NONE_HANDOFF: HandoffAnswer = Object.freeze({ kind: 'none' })
+const ABORTED: HandoffAnswer = Object.freeze({ kind: 'aborted' })
+const QUITTING: HandoffAnswer = Object.freeze({ kind: 'quitting' })
+const CHECKING_HANDOFF = (): NonNullable<HandoffRunStatus> => ({ state: 'checking', done: 0, total: 0 })
+const ASKING: NonNullable<HandoffRunStatus> = Object.freeze({ state: 'asking' })
+
+const refusedAnswer = (refusal: HandoffRefusal, recheck: boolean): HandoffAnswer => ({ kind: 'refused', refusal, recheck })
+
 interface DriveReads {
   /** `findUpdates`' answer, taken by the same read (record §5.9 V7): the support block's folder row needs the missing
    *  `updates/` that `updatesFolder` folds into `real`. */
@@ -426,6 +533,20 @@ class Service implements UpdateService {
   private readonly envelopes = new Map<string, KeptEnvelope>()
   /** The channels' one wait: resolved at once, or when the sweep ends or 10 s after it started. */
   private wait: Promise<void> = Promise.resolve()
+  /** A `restart` or `continue` call making its checks (record §5.4 "The token": counted in `occupied()`). */
+  private handoffCall: HandoffCall | null = null
+  /** The live hand-off token (one at a time, never kept past the process). */
+  private handoffToken: HandoffToken | null = null
+  /** The hand-off a `confirm` redeemed, until the process ends or the quit calls it off. */
+  private armed: ArmedHandoff | null = null
+  private quit: HandoffQuit | null = null
+  /** `updates/applying/` stays for this process: a step (1) that left it for a live lock or a read that failed, or a
+   *  removal that did not end with it gone (no offer, `continue` answers `none`). */
+  private applyingHeld = false
+  /** The last hand-off line this process wrote: its event, reason, class and code (one line per repeated refusal). */
+  private lastHandoffLine: string | null = null
+  /** The last offer, by the monotonic time it was read and the state it was read in (the 250 ms rule). */
+  private offerRead: { readonly at: number; readonly key: string; readonly offer: UpdateOffer | null } | null = null
 
   constructor(deps: UpdateServiceDeps) {
     this.deps = deps
@@ -441,25 +562,78 @@ class Service implements UpdateService {
       if (drive === null) return
       const found = findUpdates(this.deps.fs.start, drive.rootPath)
       if (found.kind !== 'real') return
-      // (1) P7's place: a finished or dead updates/applying/ is removed here, before step (2) and the sweep (CF-54).
-      this.deps.startHook?.({ updatesDir: found.dir })
+      // (1) step (1) (CF-54, §5.4): its decision here; a removal it decides runs first in the asynchronous part, and
+      // step (2)'s lstat after it decides whether the sweep runs. A folder it leaves (a live lock, a read that failed)
+      // stays for the process.
+      const hook = this.deps.startHook
+      const decision = hook?.decide({ root: drive.rootPath, updatesDir: found.dir, mode: 'start' }) ?? null
+      if (hook !== undefined && decision?.kind === 'remove') {
+        this.sweeping = true
+        this.wait = this.later(async () => {
+          if (await this.removeApplying(hook, decision.plan)) await this.sweep(drive, found.dir)
+        })
+        return
+      }
+      if (decision?.kind === 'held') {
+        this.applyingHeld = true
+        if (decision.why === 'read-failed') reportCause('step (1) could not read updates/applying/', decision.cause)
+        return
+      }
       // (2) never a sweep while updates/applying/ exists (or its stat proves nothing): staged stays null for the process.
       if (applyingPresent(this.deps.fs.start, found.dir)) return
       this.sweeping = true
-      this.wait = new Promise<void>((resolve) => {
-        setImmediate(() => {
-          const timer = setTimeout(resolve, START_WAIT_MS)
-          ;(timer as { unref?: () => void }).unref?.()
-          void this.sweep(drive, found.dir).finally(() => {
-            clearTimeout(timer)
-            resolve()
-          })
-        })
-      })
+      this.wait = this.later(() => this.sweep(drive, found.dir))
     } catch (error) {
       this.sweeping = false
       report('the start step failed', error)
     }
+  }
+
+  /** The start step's asynchronous part, on a later turn of the event loop: the channels wait for it until it ends or
+   *  10 s after it started. `sweeping` ends with it. */
+  private later(work: () => Promise<void>): Promise<void> {
+    return new Promise<void>((resolve) => {
+      setImmediate(() => {
+        const timer = setTimeout(resolve, START_WAIT_MS)
+        ;(timer as { unref?: () => void }).unref?.()
+        void work()
+          .catch((error: unknown) => report('the start step failed', error))
+          .finally(() => {
+            this.sweeping = false
+            clearTimeout(timer)
+            resolve()
+          })
+      })
+    })
+  }
+
+  /** A removal step (1) decided, then the final lstat of `updates/applying` (§5.4 "Step (1)'s place in the start
+   *  step"): true when it answers ENOENT, with the `applying-removed` line; otherwise the folder stays for this process,
+   *  and a removal cut short goes to app.log (its code and system call, or the live lock; never a path). */
+  private async removeApplying(step1: Pick<Step1, 'remove'>, plan: Step1Plan): Promise<boolean> {
+    let end: Step1End
+    try {
+      end = await step1.remove(plan)
+    } catch (error) {
+      end = { kind: 'cut-short', cause: { code: codeOf(error), syscall: syscallOf(error) } }
+    }
+    let gone = false
+    try {
+      this.deps.fs.start.lstatSync(plan.applyingDir)
+    } catch (error) {
+      gone = codeOf(error) === 'ENOENT'
+    }
+    if (gone) {
+      this.appendLine('applying-removed', [
+        ['version', plan.version === null ? 'unknown' : logVersion(plan.version)],
+        ['reason', plan.reason]
+      ])
+      return true
+    }
+    this.applyingHeld = true
+    if (end.kind === 'cut-short' && end.cause === 'live-lock') reportCause('the removal of updates/applying/ stopped at a live lock', null)
+    else if (end.kind === 'cut-short') reportCause('the removal of updates/applying/ was cut short', end.cause)
+    return false
   }
 
   /** (3) the sweep's reads and decisions, (4) the staged update and the notice, (5) its removals, then its lines. */
@@ -487,6 +661,8 @@ class Service implements UpdateService {
   async importFile(argument?: unknown, caller?: unknown): Promise<ImportFileAnswer> {
     await this.wait
     if (this.occupied()) return BUSY
+    // An import past busy spends the live hand-off token (§5.4 "The token").
+    this.handoffToken = null
     const redeem = this.takeToken(argument)
     if (redeem === 'expired') return EXPIRED
     const run: Run = { status: CHECKING, cancel: false, policy: null }
@@ -528,6 +704,13 @@ class Service implements UpdateService {
     this.heldReads = this.startReads(drive, run)
     if (policy.install === 'managed') return this.refuseBeforeDialog({ code: 'UPD-POLICY-MANAGED', params: {} })
     if (policy.install === 'invalid') return this.refuseBeforeDialog({ code: 'UPD-POLICY-INVALID', params: {} })
+    // The app's synced-folder check (§5.4 "The app's synced-folder check"), before `updates/` is made: its line only
+    // where `updates/` is already a real folder (the appender writes nowhere else, and none is made for it).
+    if (await this.syncedFolder(drive.rootPath)) {
+      const synced: ImportRefusal = { code: 'UPD-SYNCED-FOLDER', params: {} }
+      if (findUpdates(this.deps.fs.start, drive.rootPath).kind === 'real') return this.refuseBeforeDialog(synced)
+      return { kind: 'refused', refusal: synced }
+    }
     const ctx = this.context(drive)
     const pre = await checkDriveBeforeDialog(ctx)
     if (pre.kind === 'refused') return this.refuseBeforeDialog(pre.refusal, { cause: pre.cause, link: pre.link })
@@ -682,12 +865,15 @@ class Service implements UpdateService {
   async status(): Promise<UpdatesStatus> {
     await this.wait
     const run = this.run
+    const call = this.handoffCall
+    const drive = this.driveStatus(run)
     return {
       runningVersion: this.deps.runningVersion.text,
       available: this.deps.keys.length > 0,
       import: run?.status ?? IDLE,
       buildDate: quietly(null, () => this.deps.reads.buildDate()),
-      drive: this.driveStatus(run)
+      drive: drive.kind === 'prepared' ? { ...drive, offer: await this.offer(drive) } : drive,
+      handoff: call === null ? null : call.status
     }
   }
 
@@ -704,8 +890,58 @@ class Service implements UpdateService {
       staged: updatesFolder === 'real' ? this.staged : null,
       notice: this.notice,
       sweeping: this.sweeping,
-      supportEnd
+      supportEnd,
+      offer: null
     }
+  }
+
+  /**
+   * `status`'s `offer` (§5.7 `offer`): none while the start step's asynchronous part goes or `updates/` is no real
+   * folder; "Continue the update" for an `updates/applying/` this process does not hold, whose `handoff.txt` reads and
+   * whose cap and failed-hand-off count leave a try; else "Restart and update" for a staged version above the running
+   * one that the last `last-result.txt` line does not hold back and the count allows. Read at most once per 250 ms of
+   * the monotonic clock, and never while a run, a discard or a hand-off goes (the last offer stands). Never throws.
+   */
+  private async offer(status: Extract<UpdatesDriveStatus, { kind: 'prepared' }>): Promise<UpdateOffer | null> {
+    const drive = this.drive
+    if (drive === null || this.sweeping || status.updatesFolder !== 'real') return null
+    if (this.run !== null || this.discarding || this.handoffCall !== null || this.armed !== null) return this.offerRead?.offer ?? null
+    const key = `${status.inProgress}|${this.applyingHeld}|${this.staged?.version ?? ''}`
+    const now = this.deps.clock.monotonic()
+    const last = this.offerRead
+    if (last !== null && last.key === key && now - last.at < DRIVE_READS_MS) return last.offer
+    let offer: UpdateOffer | null = null
+    try {
+      offer = await this.readOffer(drive, status.inProgress)
+    } catch {
+      offer = null
+    }
+    this.offerRead = { at: now, key, offer }
+    return offer
+  }
+
+  private async readOffer(drive: PreparedPaths, inProgress: boolean): Promise<UpdateOffer | null> {
+    const found = findUpdates(this.deps.fs.start, drive.rootPath)
+    if (found.kind !== 'real') return null
+    const ctx = this.context(drive)
+    const computer = this.deps.handoff.computer()
+    // last-result.txt is read only when an offer can stand on it: a status with nothing to offer reads nothing more.
+    if (inProgress) {
+      if (this.applyingHeld) return null
+      const applyingDir = join(found.dir, APPLYING_FOLDER)
+      if ((await testRealFolder(ctx, applyingDir)) !== 'real') return null
+      const read = await readHandoffFile(ctx, applyingDir)
+      const lines = await readLastResultLines(found.dir, ctx.fs, ctx.platform)
+      const offer = continueOfferOf(read, await finishMarkersSpent(ctx, applyingDir), (v) => failedHandoffCount(lines, v, computer), computer)
+      return offer === false ? null : { kind: 'continue', version: offer.version }
+    }
+    const staged = this.staged
+    const parsed = staged === null ? null : parseSemver(staged.version)
+    if (staged === null || parsed === null || compareSemver(parsed, this.deps.runningVersion) <= 0) return null
+    const lines = await readLastResultLines(found.dir, ctx.fs, ctx.platform)
+    if (lastLineHoldsBack(lines, staged.version)) return null
+    if (failedHandoffCount(lines, staged.version, computer) >= HANDOFF_TRIES) return null
+    return { kind: 'ready', version: staged.version }
   }
 
   /** The last drive reads while they are younger than DRIVE_READS_MS by the monotonic clock and not ended, else new ones
@@ -748,6 +984,15 @@ class Service implements UpdateService {
     // m-2): a run cancelled before its dialog leaves no earlier one to redeem, and a run past its last check point that
     // answers confirm after a `stopping` hands on a spent one.
     this.token = null
+    // ... and the live hand-off token (§5.4 "The token"). A hand-off call stops at its next check point, but not while
+    // #935's question or #888's save is up: the window's own answer ends that.
+    this.handoffToken = null
+    const call = this.handoffCall
+    if (call !== null) {
+      if (call.status.state === 'asking') return { kind: 'idle' }
+      call.cancel = true
+      return { kind: 'stopping' }
+    }
     const run = this.run
     if (run === null) return { kind: 'idle' }
     if (run.status.state === 'committing') return { kind: 'committing' }
@@ -762,6 +1007,8 @@ class Service implements UpdateService {
     const drive = this.drive
     if (drive === null) return { kind: 'refused', refusal: this.notADrive() }
     if (this.occupied()) return BUSY
+    // A discard past busy spends the live hand-off token (§5.4 "The token").
+    this.handoffToken = null
     // P7's place: a start that answers UPD-OLDER-THAN-DRIVE refuses here and writes no line (no such check in PR-6a).
     this.discarding = true
     try {
@@ -897,10 +1144,277 @@ class Service implements UpdateService {
     this.audit = hook
   }
 
+  setHandoffQuit(quit: HandoffQuit | null): void {
+    this.quit = quit
+  }
+
+  // ---- updates:handoff (record §5.4 "The channel", "Order before the lock"; the lock and what follows are part A2's)
+
+  /**
+   * One call: an argument of none of the four forms answers `none`; `confirm` and `abort` redeem the live token; a
+   * `restart` or `continue` while anything else goes answers `busy`, and past busy spends the live token and runs its
+   * checks in the record's order, the first that applies deciding. Never throws.
+   */
+  async handoff(argument?: unknown): Promise<HandoffAnswer> {
+    await this.wait
+    const request = handoffRequestOf(argument)
+    if (request === null) return NONE_HANDOFF
+    if (request.action === 'confirm' || request.action === 'abort') return this.redeemHandoff(request.action, request.token)
+    if (this.occupied()) return BUSY
+    this.handoffToken = null
+    const call: HandoffCall = { status: CHECKING_HANDOFF(), cancel: false }
+    this.handoffCall = call
+    try {
+      return request.action === 'restart' ? await this.restart(call, request.version) : await this.continueUpdate(call)
+    } catch (error) {
+      report('a hand-off call failed', error)
+      return NONE_HANDOFF
+    } finally {
+      this.handoffCall = null
+      this.driveReads = null
+      this.offerRead = null
+    }
+  }
+
+  /** "Restart and update": busy, not-a-drive, older-than-drive, none, not-drive-app, not-available, in-progress,
+   *  synced-folder, cap, pre-check, policy, verification, re-hash, #935's question, #888's save, confirm. */
+  private async restart(call: HandoffCall, version: string): Promise<HandoffAnswer> {
+    const drive = this.drive
+    if (drive === null) return refusedAnswer(this.notADrive(), false)
+    const older = this.olderThanDrive()
+    if (older !== null) return refusedAnswer(older, false)
+    const found = findUpdates(this.deps.fs.start, drive.rootPath)
+    const staged = this.staged
+    const parsed = parseSemver(version)
+    if (found.kind !== 'real' || staged === null || staged.version !== version || parsed === null) return NONE_HANDOFF
+    if (compareSemver(parsed, this.deps.runningVersion) <= 0) return NONE_HANDOFF
+    const ctx = this.context(drive)
+    const computer = this.deps.handoff.computer()
+    const lines = await readLastResultLines(found.dir, ctx.fs, ctx.platform)
+    if (lastLineHoldsBack(lines, version)) return NONE_HANDOFF
+    const logV = logVersion(version)
+    if (!quietly(false, () => this.deps.handoff.driveApp())) return this.handoffRefused(logV, 'not-drive-app', { code: 'UPD-NOT-DRIVE-APP', params: {} })
+    if (this.deps.keys.length === 0) return this.handoffRefused(logV, 'not-available', { code: 'UPD-NOT-AVAILABLE', params: {} })
+    if (applyingPresent(this.deps.fs.start, found.dir)) return this.handoffRefused(logV, 'in-progress', { code: 'UPD-IN-PROGRESS', params: {} })
+    if (await this.syncedFolder(drive.rootPath)) return this.handoffRefused(logV, 'synced-folder', { code: 'UPD-SYNCED-FOLDER', params: {} })
+    if (failedHandoffCount(lines, version, computer) >= HANDOFF_TRIES) return this.capRefused(logV)
+    if (call.cancel) return this.handoffAborted(logV)
+    const pre = await checkDriveBeforeDialog(ctx)
+    if (pre.kind === 'refused') return this.preCheckRefused(logV, pre)
+    if (call.cancel) return this.handoffAborted(logV)
+    const policy = this.deps.reads.policy(drive.configPath)
+    if (policy.install === 'managed') return this.handoffRefused(logV, 'policy-managed', { code: 'UPD-POLICY-MANAGED', params: {} })
+    if (policy.install === 'invalid') return this.handoffRefused(logV, 'policy-invalid', { code: 'UPD-POLICY-INVALID', params: {} })
+    if (call.cancel) return this.handoffAborted(logV)
+    const check = await checkStaged({
+      ctx,
+      versionDir: join(found.dir, 'staging', version),
+      version,
+      keys: this.deps.keys,
+      input: this.payloadInput(policy, drive.rootPath),
+      progress: (done, total) => {
+        call.status = { state: 'checking', done, total }
+      },
+      cancelled: () => call.cancel
+    })
+    if (check.kind === 'cancelled') return this.handoffAborted(logV)
+    if (check.kind === 'recheck') return this.handoffRefused(logV, 'recheck', check.refusal, true)
+    if (check.kind === 'cant-read') return this.handoffRefused(logV, 'cant-read', { code: 'UPD-CANT-WRITE-DRIVE', params: {} }, false, check.cause)
+    if (check.kind === 'damaged') {
+      // Kind 1 and the re-hash: the staged folder is removed as a discard removes it; a removal that fails goes to
+      // app.log, and the answer stays.
+      const end = await discardOnDrive(ctx, staged, { version })
+      this.stagedMayBeGone()
+      if (end.kind === 'refused' && end.cause !== null) reportCause('a damaged staged update could not be removed', end.cause)
+      return this.handoffRefused(logV, 'damaged', { code: 'UPD-FILE-DAMAGED-ON-DRIVE', params: {} })
+    }
+    if (call.cancel) return this.handoffAborted(logV)
+    if (!(await this.askBeforeConfirm(call))) return this.handoffAborted(logV)
+    return this.mintHandoffToken({ action: 'restart', version, logVersion: logV, scripts: check.scripts })
+  }
+
+  /** "Continue the update": busy, not-a-drive, older-than-drive, none, finished-or-dead (step (1)), not-drive-app, cap,
+   *  pre-check, #935's question, #888's save, confirm. */
+  private async continueUpdate(call: HandoffCall): Promise<HandoffAnswer> {
+    const drive = this.drive
+    if (drive === null) return refusedAnswer(this.notADrive(), false)
+    const older = this.olderThanDrive()
+    if (older !== null) return refusedAnswer(older, false)
+    const found = findUpdates(this.deps.fs.start, drive.rootPath)
+    if (found.kind !== 'real' || this.applyingHeld) return NONE_HANDOFF
+    const step1 = this.deps.handoff.step1
+    const decision = await step1.decideNow({ root: drive.rootPath, updatesDir: found.dir, mode: 'continue' } satisfies Step1Facts)
+    if (decision.kind === 'remove') {
+      // A finished or dead folder is removed here as at a start; no sweep follows in this process.
+      await this.removeApplying(step1, decision.plan)
+      return NONE_HANDOFF
+    }
+    if (decision.kind === 'held') {
+      if (decision.why === 'live-lock') this.applyingHeld = true
+      else reportCause('step (1) could not read updates/applying/', decision.cause)
+      return NONE_HANDOFF
+    }
+    if (decision.kind !== 'in-progress') return NONE_HANDOFF
+    const ctx = this.context(drive)
+    const applyingDir = join(found.dir, APPLYING_FOLDER)
+    const read = await readHandoffFile(ctx, applyingDir)
+    if (read.kind === 'failed') return NONE_HANDOFF
+    const usable = read.kind === 'read' ? read.facts.version : null
+    const logV = usable === null ? 'unknown' : logVersion(usable)
+    const version = usable ?? (await oneStagedVersion(ctx, found.dir))
+    if (!quietly(false, () => this.deps.handoff.driveApp())) return this.handoffRefused(logV, 'not-drive-app', { code: 'UPD-NOT-DRIVE-APP', params: {} })
+    const computer = this.deps.handoff.computer()
+    // Cap (a): another computer or boot (or no readable hand-off file) gets three new tries.
+    for (const failure of await resetMarkersOnAnotherComputer(ctx, applyingDir, read, computer)) reportCause('a finish marker could not be removed', failure)
+    // Cap (b): the three tries are spent.
+    if (await finishMarkersSpent(ctx, applyingDir)) {
+      this.handoffLine('handoff-failed', [['version', logV], ['class', 'finish-cap'], ['code', 'UPD-HELPER-BLOCKED']])
+      if (version !== null && parseSemver(version) !== null) {
+        const end = await appendHelperBlocked(found.dir, version, computer, ctx.fs, ctx.platform)
+        if (end.kind === 'failed') reportCause('the helper-blocked line could not be written', end.cause)
+      }
+      return refusedAnswer({ code: 'UPD-HELPER-BLOCKED', params: {} }, false)
+    }
+    // Cap (d): the failed-hand-off count of this version on this computer and boot.
+    if (version !== null && failedHandoffCount(await this.lastResultLines(ctx, found.dir), version, computer) >= HANDOFF_TRIES) return this.capRefused(logV)
+    if (call.cancel) return this.handoffAborted(logV)
+    const pre = await checkDriveForContinue(ctx, found.dir)
+    if (pre !== null) return this.preCheckRefused(logV, pre)
+    if (call.cancel) return this.handoffAborted(logV)
+    if (!(await this.askBeforeConfirm(call))) return this.handoffAborted(logV)
+    return this.mintHandoffToken({ action: 'continue', version, logVersion: logV, scripts: null })
+  }
+
+  private lastResultLines(ctx: StagingContext, updatesDir: string): Promise<LastResultText[]> {
+    return readLastResultLines(updatesDir, ctx.fs, ctx.platform)
+  }
+
+  /** #935's question, then #888's save (part B hands both in): `status.handoff` is `asking` while either is up. */
+  private async askBeforeConfirm(call: HandoffCall): Promise<boolean> {
+    const deps = this.deps.handoff
+    for (const ask of [() => deps.askTasks(), () => deps.saveChanges()]) {
+      const before = call.status
+      call.status = ASKING
+      let answer: HandoffGoOn
+      try {
+        answer = await ask()
+      } catch (error) {
+        report('a question before the hand-off failed', error)
+        answer = 'aborted'
+      }
+      call.status = before
+      if (answer !== 'go-on' || call.cancel) return false
+    }
+    return true
+  }
+
+  private mintHandoffToken(token: Omit<HandoffToken, 'value'>): HandoffAnswer {
+    const value = randomUUID()
+    this.handoffToken = { ...token, value }
+    return { kind: 'confirm', token: value, version: token.version }
+  }
+
+  /** `confirm` or `abort` with a token: one that is not live answers `expired`; a live one is spent. `abort` ends the
+   *  hand-off; `confirm` tests #935's case again (a task now: `expired`) and starts the quit (`quitting`). */
+  private redeemHandoff(action: 'confirm' | 'abort', asked: string): HandoffAnswer {
+    const live = this.handoffToken
+    if (live === null || asked !== live.value) return EXPIRED
+    this.handoffToken = null
+    if (action === 'abort') return this.handoffAborted(live.logVersion)
+    if (quietly(true, () => this.deps.handoff.tasksRunning())) return EXPIRED
+    const quit = this.quit
+    if (quit === null) return EXPIRED
+    const armed: ArmedHandoff = {
+      action: live.action,
+      version: live.version,
+      logVersion: live.logVersion,
+      scripts: live.scripts,
+      calledOff: () => {
+        if (this.armed !== armed) return
+        this.armed = null
+        this.handoffAborted(armed.logVersion)
+      }
+    }
+    this.armed = armed
+    try {
+      quit(armed)
+    } catch (error) {
+      this.armed = null
+      report('the hand-off quit could not start', error)
+      return EXPIRED
+    }
+    return QUITTING
+  }
+
+  private olderThanDrive(): HandoffRefusal | null {
+    const older = quietly(null, () => this.deps.handoff.olderThanDrive())
+    return older === null ? null : { code: 'UPD-OLDER-THAN-DRIVE', params: { version: older.version } }
+  }
+
+  /** The app's synced-folder check; one that throws counts as no (it is handed in never throwing). */
+  private async syncedFolder(root: string): Promise<boolean> {
+    try {
+      return (await this.deps.handoff.syncedFolder(root)) === true
+    } catch (error) {
+      report('the synced-folder check failed', error)
+      return false
+    }
+  }
+
+  /** The pre-check's refusal by its reason: the codes an import gives (UPD-DRIVE-READ-ONLY, UPD-DRIVE-FULL,
+   *  UPD-CANT-WRITE-DRIVE), with the failed call's `err` and `syscall`. */
+  private preCheckRefused(logV: string, pre: StagingRefused): HandoffAnswer {
+    const refusal = pre.refusal
+    if (refusal.code === 'UPD-IN-PROGRESS') return this.handoffRefused(logV, 'in-progress', refusal)
+    if (refusal.code === 'UPD-DRIVE-READ-ONLY') return this.handoffRefused(logV, 'read-only', refusal, false, pre.cause)
+    if (refusal.code === 'UPD-DRIVE-FULL') return this.handoffRefused(logV, 'full', refusal, false, pre.cause)
+    return this.handoffRefused(logV, 'cant-write', { code: 'UPD-CANT-WRITE-DRIVE', params: {} }, false, pre.cause)
+  }
+
+  private handoffRefused(logV: string, reason: HandoffRefusedReason, refusal: HandoffRefusal, recheck = false, cause: ImportIoCause | null = null): HandoffAnswer {
+    const fields: UpdateLogField[] = [
+      ['version', logV],
+      ['reason', reason],
+      ['code', refusal.code]
+    ]
+    if (cause !== null && IO_REASONS.has(reason)) {
+      const err = codeOf(cause)
+      if (err !== null) fields.push(['err', err])
+      const call = bareSyscall(cause.syscall)
+      if (call !== null) fields.push(['syscall', call])
+    }
+    this.handoffLine('handoff-refused', fields)
+    return refusedAnswer(refusal, recheck)
+  }
+
+  /** Cap (d) (§5.4): the line, and nothing appended to `last-result.txt`. */
+  private capRefused(logV: string): HandoffAnswer {
+    this.handoffLine('handoff-failed', [
+      ['version', logV],
+      ['class', 'finish-cap'],
+      ['code', 'UPD-HELPER-BLOCKED']
+    ])
+    return refusedAnswer({ code: 'UPD-HELPER-BLOCKED', params: {} }, false)
+  }
+
+  private handoffAborted(logV: string): HandoffAnswer {
+    this.handoffLine('handoff-aborted', [['version', logV]])
+    return ABORTED
+  }
+
+  /** One hand-off line, unless the last hand-off line this process wrote had the same event, reason, class and code
+   *  (a refusal repeated by the window adds one line). Remembered only when the appender wrote it. */
+  private handoffLine(event: UpdateLogEvent, fields: readonly UpdateLogField[]): void {
+    const value = (key: string): string => fields.find(([k]) => k === key)?.[1] ?? ''
+    const key = [event, value('reason'), value('class'), value('code')].join(' ')
+    if (this.lastHandoffLine === key) return
+    if (this.appendLine(event, fields)) this.lastHandoffLine = key
+  }
+
   // ---- the answers and their lines
 
   private occupied(): boolean {
-    return this.run !== null || this.discarding || this.sweeping || this.probing
+    return this.run !== null || this.discarding || this.sweeping || this.probing || this.handoffCall !== null || this.armed !== null
   }
 
   private notADrive(): Extract<ImportOnlyRefusal, { code: 'UPD-NOT-A-DRIVE' }> {

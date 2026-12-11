@@ -483,6 +483,25 @@ function writeBuild(drive: Drive, build: BuildSpec, name = 'update.hrupdate'): s
   return path
 }
 
+/** What `updates:handoff` is handed where a row is not about it (T7.1: the hand-off's own rows are
+ *  updates-handoff.test.ts's): no folder is synced, so the import's synced-folder check passes; this computer is the
+ *  host's; step (1) and the questions are never reached from these rows. */
+function handoffStandIn(host: Host): UpdateServiceDeps['handoff'] {
+  const never = (): never => {
+    throw new Error('the hand-off is not this file\u{2019}s')
+  }
+  return {
+    step1: { decideNow: never, remove: never },
+    olderThanDrive: () => null,
+    driveApp: () => false,
+    syncedFolder: async () => false,
+    computer: () => ({ os: host.os, boot: 1_700_000_000 }),
+    askTasks: never,
+    saveChanges: never,
+    tasksRunning: () => true
+  }
+}
+
 function harness(host: Host, items: ReadonlyArray<Record<string, unknown>> = [], options: HarnessOptions = {}): Harness {
   vi.setSystemTime(new Date(host.now))
   const drive = options.drive ?? makeDrive(host)
@@ -519,7 +538,8 @@ function harness(host: Host, items: ReadonlyArray<Record<string, unknown>> = [],
       return appendUpdateLogLine(paths, event, fields)
     },
     fs: { bundle: bundle.fs, staging: staging.fs, start: start.fs },
-    startHook: options.startHook
+    startHook: options.startHook,
+    handoff: handoffStandIn(host)
   })
   const lines = (): string[] => {
     const log = drive.at('updates/update.log')
@@ -1139,23 +1159,63 @@ describe('the start step: a synchronous part of lstats, then the sweep on a late
     expect(h.staging.calls.length).toBeGreaterThan(0)
   })
 
+  // T7.1 (rulings Q5; record §5.4 "Step (1)'s place in the start step"): the hook is step (1), a decision in the
+  // synchronous part and a removal awaited first in the later part; step (2)'s lstat then decides the sweep.
   it('P7\u{2019}s place runs after the test of updates/ and before step (2) and the sweep: a hook that removes updates/applying/ lets the sweep run (CF-54)', async () => {
     const startCalls: string[] = []
     const order: string[] = []
     const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }, { dir: 'updates/applying' }], {
       startCalls,
-      startHook: ({ updatesDir }) => {
-        order.push(...startCalls, 'hook')
-        rmdirSync(join(updatesDir, 'applying'))
+      startHook: {
+        decide: ({ root, updatesDir }) => {
+          order.push(...startCalls, 'decide')
+          const plan = { decides: 'finished', reason: 'done', version: '1.1.0', root, updatesDir, applyingDir: join(updatesDir, 'applying'), started: { kind: 'absent' } } as const
+          return { kind: 'remove', plan }
+        },
+        remove: async (plan) => {
+          order.push('remove')
+          rmdirSync(plan.applyingDir)
+          return { kind: 'removed' }
+        }
       }
     })
-    expect(order).toEqual(['readdirSync .', 'lstatSync updates', 'hook'])
-    expect(h.start.calls).toEqual(['readdirSync .', 'lstatSync updates', 'lstatSync updates/applying'])
+    expect(order).toEqual(['readdirSync .', 'lstatSync updates', 'decide'])
+    expect(h.start.calls, 'the removal and step (2) wait for the later part').toEqual(['readdirSync .', 'lstatSync updates'])
     expect(statusForm(await h.service.status())).toMatchObject({ staged: { version: '1.1.0' }, inProgress: false })
+    expect(order).toEqual(['readdirSync .', 'lstatSync updates', 'decide', 'remove'])
+    expect(h.start.calls.slice(0, 3)).toEqual(['readdirSync .', 'lstatSync updates', 'lstatSync updates/applying'])
+    expect(h.appended).toEqual(['applying-removed'])
+    expect(h.lines()).toHaveLength(1)
+    expect(h.lines()[0]).toMatch(/ applying-removed version=1\.1\.0 reason=done t=\S+$/)
     const none: string[] = []
-    const missing = harness(WIN32, [], { startHook: () => void none.push('hook') })
+    const missing = harness(WIN32, [], {
+      startHook: {
+        decide: () => (none.push('decide'), { kind: 'absent' }),
+        remove: async () => (none.push('remove'), { kind: 'removed' })
+      }
+    })
     await missing.service.status()
     expect(none, 'no updates/: nothing more of the start step runs').toEqual([])
+  })
+
+  // Record §5.4 "Step (1)'s place in the start step": after the removal, step (2)'s own lstat decides, not what the
+  // removal answered (a script may take the folder meanwhile, or a name may stay).
+  it('after step (1)\u{2019}s removal its own lstat decides: a folder left is held with no line and no sweep, a folder gone is logged and swept', async () => {
+    const remove = (what: (applyingDir: string) => 'removed' | 'stayed'): UpdateServiceDeps['startHook'] => ({
+      decide: ({ root, updatesDir }) => ({
+        kind: 'remove',
+        plan: { decides: 'finished', reason: 'done', version: '1.1.0', root, updatesDir, applyingDir: join(updatesDir, 'applying'), started: { kind: 'absent' } }
+      }),
+      remove: async (plan) => ({ kind: what(plan.applyingDir) })
+    })
+    const kept = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }, { dir: 'updates/applying' }], { startHook: remove(() => 'removed') })
+    expect(statusForm(await kept.service.status())).toMatchObject({ staged: null, inProgress: true, sweeping: false })
+    expect(kept.appended).toEqual([])
+    const gone = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }, { dir: 'updates/applying' }], {
+      startHook: remove((applyingDir) => (rmdirSync(applyingDir), 'stayed'))
+    })
+    expect(statusForm(await gone.service.status())).toMatchObject({ staged: { version: '1.1.0' }, inProgress: false, sweeping: false })
+    expect(gone.appended).toEqual(['applying-removed'])
   })
 
   it('a call made while the sweep goes on waits for its end when it comes before 10 s, then answers current', async () => {
@@ -1872,8 +1932,11 @@ describe('the start step\u{2019}s branches without a row before (record §4.5 "T
     const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined)
     try {
       const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }, { dir: 'updates/staging/.incoming-1.2.0' }], {
-        startHook: () => {
-          throw Object.assign(new Error('C:\\Users\\someone\\a secret path'), { code: 'EIO' })
+        startHook: {
+          decide: () => {
+            throw Object.assign(new Error('C:\\Users\\someone\\a secret path'), { code: 'EIO' })
+          },
+          remove: async () => ({ kind: 'removed' })
         }
       })
       expect(h.start.calls, 'step (2) never ran').toEqual(['readdirSync .', 'lstatSync updates'])

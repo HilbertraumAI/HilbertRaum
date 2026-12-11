@@ -81,6 +81,7 @@ const KEYS = {
   'UPD-POLICY-INVALID': { text: 'updates.policy.invalid.text', help: 'updates.policy.invalid.help' },
   'UPD-DRIVE-FULL': { text: 'updates.drive.full.text', help: 'updates.drive.full.help' },
   'UPD-NOT-A-DRIVE': { text: 'updates.import.notADrive.text', help: 'updates.import.notADrive.help' },
+  'UPD-SYNCED-FOLDER': { text: 'updates.drive.syncedFolder.text', help: 'updates.drive.syncedFolder.help' },
   'UPD-FILE-DAMAGED-ON-DRIVE': {
     text: 'updates.restart.damagedOnDrive.text',
     help: 'updates.restart.damagedOnDrive.help'

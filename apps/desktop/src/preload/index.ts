@@ -101,6 +101,8 @@ import type {
   CancelAnswer,
   DiscardStagedAnswer,
   DiscardStagedArgument,
+  HandoffAnswer,
+  HandoffArgument,
   ImportFileAnswer,
   ImportFileArgument,
   SupportDetailsAnswer,
@@ -193,6 +195,10 @@ const api = {
    *  argument, or a `reference` that is not one of the support codes, the block's `Reference` is `none`. */
   updatesSupportDetails: (argument?: SupportDetailsArgument): Promise<SupportDetailsAnswer> =>
     ipcRenderer.invoke(IPC.updatesSupportDetails, argument),
+  /** "Restart and update" and "Continue the update" (T7.1; docs/app-updates.md §5.4 "The hand-off channel"):
+   *  `{ action: 'restart', version }`, `{ action: 'continue' }`, and `{ action, confirmToken }` for `confirm` and
+   *  `abort`. One answer per call, codes and parameters only. */
+  updatesHandoff: (argument: HandoffArgument): Promise<HandoffAnswer> => ipcRenderer.invoke(IPC.updatesHandoff, argument),
 
   // ---- Models + runtime ----
   // `lazyVerify` (RT-3): every routine caller passes true so only the active model is hashed

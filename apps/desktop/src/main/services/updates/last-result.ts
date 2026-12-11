@@ -288,3 +288,102 @@ export async function clearMarkOf(updatesDir: string, version: string, fs: LastR
     return { kind: 'failed', cause: error === NOTHING_THROWN ? null : causeOf(error) }
   }
 }
+
+// ---- P7's reads and its one line (app-update T7.1 part A; record §5.4 (b), (d); §5.7 "'Restart and update' offered")
+//
+// The hand-off (handoff.ts) and `status`'s `offer` read the file through these, one function each, so the channel and
+// the offer can never disagree: the failed-hand-off count, the offered test's reading of the last valid line (by the
+// record's words, never `marksVersion`, which the import's `cleared` step keeps using), and cap (b)'s line.
+
+/** This computer and boot (record §5.3 `os`, `boot`): the system token and the boot time in epoch seconds. */
+export interface ThisComputer {
+  readonly os: string
+  readonly boot: number
+}
+
+/** Two boots are the same boot when they lie at most this many seconds apart (§5.4 (a): exactly 300 counts). */
+export const SAME_BOOT_SECONDS = 300
+const HELPER_BLOCKED = 'helper-blocked'
+const BOOT_FIELD = /^[0-9]{1,12}$/
+
+/**
+ * Whether a valid line names this computer and boot (O-4's test): its first `os=` field is this system's token and its
+ * first `boot=` field (1 to 12 decimal digits) lies within SAME_BOOT_SECONDS of this boot. A line with no `os` or no
+ * `boot` field names no computer.
+ */
+export function namesThisComputer(line: LastResultText, computer: ThisComputer): boolean {
+  const fields = line.text.split(/[ \t]+/).slice(3)
+  const os = fields.find((field) => field.startsWith('os='))?.slice('os='.length)
+  const boot = fields.find((field) => field.startsWith('boot='))?.slice('boot='.length)
+  if (os === undefined || boot === undefined || !BOOT_FIELD.test(boot)) return false
+  return os === computer.os && Math.abs(Number(boot) - computer.boot) <= SAME_BOOT_SECONDS
+}
+
+/** A `helper-blocked` line of `version`, of this computer and boot. */
+const blocksHere = (line: LastResultText, version: string, computer: ThisComputer): boolean =>
+  line.line.code === HELPER_BLOCKED && line.line.version === version && namesThisComputer(line, computer)
+
+/**
+ * Every valid line of `updates/last-result.txt` in `updatesDir`, oldest first, from the window G0 reads (the same read
+ * as readLastValidLine); empty when there is no file or the read failed (absent for that read). Never throws.
+ */
+export async function readLastResultLines(updatesDir: string, fs: LastResultFileSystem, platform: NodeJS.Platform): Promise<LastResultText[]> {
+  return (await readValidLines(join(updatesDir, LAST_RESULT_FILE), fs, platform)) ?? []
+}
+
+/**
+ * The failed-hand-off count (§5.4 (d)): going back from the last valid line, the number of consecutive valid lines
+ * that are `helper-blocked`, name `version` and this computer and boot; the first valid line that is anything else
+ * (another code, version, computer or boot, a `cleared`, a line that names no computer) stops it.
+ */
+export function failedHandoffCount(lines: readonly LastResultText[], version: string, computer: ThisComputer): number {
+  let count = 0
+  for (let i = lines.length - 1; i >= 0 && blocksHere(lines[i]!, version, computer); i--) count++
+  return count
+}
+
+/**
+ * "'Restart and update' offered"'s reading of the last valid line (§5.7, by its words): whether that line holds
+ * `version` back. It names the version with a code outside `applied` and `cleared`, and is neither a `synced-folder`
+ * line nor a `helper-blocked` one: a `helper-blocked` line of another computer or boot, or one that names no computer,
+ * does not count as naming it, and one of this computer and boot is the failed-hand-off count's (1 or 2 still offer,
+ * 3 offers nothing), never this test's.
+ */
+export function lastLineHoldsBack(lines: readonly LastResultText[], version: string): boolean {
+  const last = lines.at(-1)
+  if (last === undefined || last.line.version !== version) return false
+  const code = last.line.code
+  return !SUCCESS_CODES.has(code) && code !== 'synced-folder' && code !== HELPER_BLOCKED
+}
+
+/** Cap (b)'s step's answer: the line appended, not needed (the last valid line already is it), or the append failed. */
+export type HelperBlockedEnd = { readonly kind: 'appended' | 'not-needed' } | { readonly kind: 'failed'; readonly cause: ImportIoCause | null }
+
+/**
+ * Cap (b)'s line (§5.4 (b)): appends `helper-blocked <version> <token> os=<os> boot=<boot>` to `updates/last-result.txt`
+ * unless the last valid line already is this version's `helper-blocked` of this computer and boot; a line of this
+ * version from another computer or an earlier boot does not stop it. The token as the `cleared` line's is drawn. The
+ * file opened as update.log is, one write of LF, the line, LF, then an fsync. Never throws.
+ */
+export async function appendHelperBlocked(
+  updatesDir: string,
+  version: string,
+  computer: ThisComputer,
+  fs: LastResultFileSystem,
+  platform: NodeJS.Platform
+): Promise<HelperBlockedEnd> {
+  const file = join(updatesDir, LAST_RESULT_FILE)
+  const lines = (await readValidLines(file, fs, platform)) ?? []
+  const last = lines.at(-1)
+  if (last !== undefined && blocksHere(last, version, computer)) return { kind: 'not-needed' }
+  const seen = await readLastValidLine(join(updatesDir, LAST_RESULT_SEEN_FILE), fs, platform)
+  const avoid = new Set([...(last === undefined ? [] : [last.line.token]), ...(seen === null ? [] : [seen.token])])
+  let token = randomBytes(TOKEN_BYTES).toString('hex')
+  while (avoid.has(token)) token = randomBytes(TOKEN_BYTES).toString('hex')
+  try {
+    await appendOnce(file, Buffer.from(`\n${HELPER_BLOCKED} ${version} ${token} os=${computer.os} boot=${computer.boot}\n`, 'latin1'), fs, platform)
+    return { kind: 'appended' }
+  } catch (error) {
+    return { kind: 'failed', cause: error === NOTHING_THROWN ? null : causeOf(error) }
+  }
+}

@@ -2793,6 +2793,14 @@ export const de: Record<keyof typeof en, string> = {
   'updates.drive.full.help':
     'Gib auf diesem Laufwerk Speicherplatz frei und versuch es dann noch einmal. Lösche dabei nicht ' +
     'den Ordner „workspace“: Er enthält deine Dokumente und Chats.',
+  'updates.drive.syncedFolder.text':
+    'Der HilbertRaum-Ordner wird mit einem Online-Speicherdienst synchronisiert (zum Beispiel ' +
+    'OneDrive, iCloud oder Dropbox), deshalb lassen sich hier keine Updates installieren. Es wurde ' +
+    'nichts installiert. Dein Arbeitsbereich ist unverändert.',
+  'updates.drive.syncedFolder.help':
+    'Beende HilbertRaum. Verschiebe den ganzen HilbertRaum-Ordner mit allem darin auf ein ' +
+    'USB-Laufwerk oder in einen Ordner auf diesem Computer, der nicht synchronisiert wird. Starte ' +
+    'HilbertRaum dann von dort und versuch es noch einmal.',
   'updates.import.notADrive.text':
     'Diese Kopie von HilbertRaum läuft nicht von einem Laufwerk, das für HilbertRaum eingerichtet ' +
     'wurde. Deshalb kann sie keine Update-Dateien installieren.',

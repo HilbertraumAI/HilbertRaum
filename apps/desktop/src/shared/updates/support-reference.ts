@@ -34,7 +34,8 @@ const IMPORT_REFUSAL_CODES: Readonly<Record<ImportRefusalCode, true>> = {
   'UPD-POLICY-MANAGED': true,
   'UPD-POLICY-INVALID': true,
   'UPD-DRIVE-FULL': true,
-  'UPD-NOT-A-DRIVE': true
+  'UPD-NOT-A-DRIVE': true,
+  'UPD-SYNCED-FOLDER': true
 }
 
 /** The record's eight other codes whose notices carry the button: the warnings, the old-file question, the sweep's

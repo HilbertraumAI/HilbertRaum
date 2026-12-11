@@ -30,7 +30,10 @@ import { parseSemver } from './version'
 // (I), from config/drive.json; `unlock`'s `writer` (V) and `applied` (A), from the workspace file's last_writer stamp,
 // and `user_version` (N) and `found` (I), from its header or a newer-format refusal; (P6, T6.2) `staging-discarded`'s
 // `version` (V), and the `version` of any line about a staged update found at a start, from a staged.json under
-// updates/staging/ (release 1's or a later version's), which release 1 does not verify again. Every other key is filled
+// updates/staging/ (release 1's or a later version's), which release 1 does not verify again; (P7, T7.1)
+// `applying-removed`'s `version` (V), from `updates/applying/handoff.txt`, and the hand-off events' `version` before a
+// verification has passed (V), from the staged update's staged.json or, for "Continue the update", from handoff.txt
+// (record §5.4 "The hand-off's `update.log` events"). Every other key is filled
 // from the app's own source: its version, its bundled runtime-sources.yaml (the pins, P), `process.versions.sqlite`, a
 // thrown error's code (E) and system call (C), a run's own verified payload (an import line's `version`), counts (I), and
 // closed lists.
@@ -128,7 +131,8 @@ const VAULT_FORMAT_WORDS = ['descriptor', 'kdf', 'frame', 'journal'] as const
 const NEWER_WORDS = ['database', ...VAULT_FORMAT_WORDS] as const
 
 /** The codes an import answers (record 4.5's events, table B.9), and `UPD-OLD-FILE` for a run that ends by asking;
- *  `UPD-NOT-A-DRIVE` stands in the list though no file receives it (off a prepared drive nothing is written). */
+ *  `UPD-NOT-A-DRIVE` stands in the list though no file receives it (off a prepared drive nothing is written);
+ *  `UPD-SYNCED-FOLDER` (P7, T7.1: record §5.4 "The app's synced-folder check"), the import's refusal by that check. */
 const IMPORT_REFUSED_CODES = [
   'UPD-NOT-AVAILABLE',
   'UPD-NOT-A-DRIVE',
@@ -155,13 +159,62 @@ const IMPORT_REFUSED_CODES = [
   'UPD-FILE-TOO-BIG-FOR-DRIVE',
   'UPD-CANT-READ-FILE',
   'UPD-CANT-WRITE-DRIVE',
-  'UPD-OLD-FILE'
+  'UPD-OLD-FILE',
+  'UPD-SYNCED-FOLDER'
 ] as const
 /** Which name blocked an import (`link`, with UPD-CANT-WRITE-DRIVE only; the pairing is the service's duty). */
 const IMPORT_LINK_WORDS = ['updates', 'staging', 'version', 'incoming', 'probe'] as const
 /** The start-up sweep's reasons (record 4.5 "The start-up sweep"). */
 const SWEEP_REASON_WORDS = ['incoming', 'no-marker', 'invalid-marker', 'member-missing', 'not-a-folder', 'link'] as const
 const YES_NO = ['yes', 'no'] as const
+
+// ---- the hand-off's events (P7, T7.1; record §5.4 "The hand-off's `update.log` events"): closed lists, never patterns
+
+/** `handoff-refused`'s reasons: one per refusal before the lock, and the two a lock that ran gives. */
+const HANDOFF_REFUSED_REASONS = [
+  'read-only',
+  'full',
+  'cant-write',
+  'cant-read',
+  'policy-managed',
+  'policy-invalid',
+  'damaged',
+  'recheck',
+  'synced-folder',
+  'not-available',
+  'in-progress',
+  'lock-failed',
+  'working-copy-lost',
+  'not-drive-app'
+] as const
+/** `handoff-refused`'s codes: the pre-check's three, the policy's two, kind 1 and the re-hash, kind 2's ten, and the
+ *  order's four checks (no code with `lock-failed` and `working-copy-lost`, whose window is closed). */
+const HANDOFF_REFUSED_CODES = [
+  'UPD-DRIVE-READ-ONLY',
+  'UPD-DRIVE-FULL',
+  'UPD-CANT-WRITE-DRIVE',
+  'UPD-POLICY-MANAGED',
+  'UPD-POLICY-INVALID',
+  'UPD-FILE-DAMAGED-ON-DRIVE',
+  'UPD-OS-TOO-OLD',
+  'UPD-CANT-CHECK-LINUX-FLOOR',
+  'UPD-ABOVE-MAX-VERSION',
+  'UPD-SAME-OR-OLDER',
+  'UPD-UNKNOWN-SIGNER',
+  'UPD-NEEDS-IN-BETWEEN',
+  'UPD-TOO-NEW',
+  'UPD-FOR-NEWER-HILBERTRAUM',
+  'UPD-WRONG-CHANNEL',
+  'UPD-NO-HELPER',
+  'UPD-SYNCED-FOLDER',
+  'UPD-NOT-AVAILABLE',
+  'UPD-IN-PROGRESS',
+  'UPD-NOT-DRIVE-APP'
+] as const
+/** `handoff-failed`'s classes: a failed spawn's (§5.4 "Failed spawn, classes"), the cap's and a write after the teardown. */
+const HANDOFF_FAILED_CLASSES = ['cwd-too-long', 'cwd-missing-or-too-long', 'blocked', 'no-shell', 'spawn-failed', 'finish-cap', 'write-failed'] as const
+/** `applying-removed`'s reasons (§5.4 "A finished or dead `applying/`", "A3"). */
+const APPLYING_REMOVED_REASONS = ['done', 'no-script', 'no-version', 'stuck', 'not-a-folder'] as const
 
 /** The engine families whose pins the startup line carries, with their keys (`ocr` is no engine). */
 const PIN_FIELDS: ReadonlyArray<readonly [RuntimeFamily, string]> = [
@@ -414,7 +467,34 @@ const EVENTS = {
     { key: 'code', oneOf: ['UPD-FILE-DAMAGED-ON-DRIVE'] }
   ],
   /** P6: "Don't install this update". Data-fed: `version`, the discarded folder's staged.json's. */
-  'staging-discarded': [{ key: 'version', rule: 'V', sentinels: ['unknown'] }]
+  'staging-discarded': [{ key: 'version', rule: 'V', sentinels: ['unknown'] }],
+  /** P7 (T7.1): a hand-off refused before the lock, or by a lock that ran (`lock-failed`, `working-copy-lost`, no code);
+   *  `err` and `syscall` the thrown error's, with `read-only`, `full`, `cant-write` and `cant-read` (the pairing of a
+   *  reason with its code and its error is the service's duty). Data-fed `version` before a verification has passed. */
+  'handoff-refused': [
+    { key: 'version', rule: 'V', sentinels: ['unknown'] },
+    { key: 'reason', oneOf: HANDOFF_REFUSED_REASONS },
+    { key: 'code', oneOf: HANDOFF_REFUSED_CODES },
+    { key: 'err', rule: 'E' },
+    { key: 'syscall', rule: 'C' }
+  ],
+  /** P7: an abort answer before the lock ("Let it finish first", "Cancel the update", "Not now", a cancel). */
+  'handoff-aborted': [{ key: 'version', rule: 'V', sentinels: ['unknown'] }],
+  /** P7: a spawn that succeeded (`child.pid` defined, no `error` event). */
+  'handoff-spawned': [{ key: 'version', rule: 'V', sentinels: ['unknown'] }],
+  /** P7: the start acknowledgement found: `ms` from the spawn to the poll that found `started` (I), or `ack=stale`. */
+  'handoff-started': [{ key: 'version', rule: 'V', sentinels: ['unknown'] }, { key: 'ms', rule: 'I' }, { key: 'ack', oneOf: ['stale'] }],
+  /** P7: no acknowledgement within its wait. */
+  'handoff-no-ack': [{ key: 'version', rule: 'V', sentinels: ['unknown'] }, { key: 'code', oneOf: ['UPD-HELPER-BLOCKED'] }],
+  /** P7: a failed spawn by its class, the cap's refusal (`finish-cap`) and a write after the teardown that failed. */
+  'handoff-failed': [
+    { key: 'version', rule: 'V', sentinels: ['unknown'] },
+    { key: 'class', oneOf: HANDOFF_FAILED_CLASSES },
+    { key: 'code', oneOf: ['UPD-HELPER-BLOCKED'] }
+  ],
+  /** P7: step (1)'s removal of `updates/applying/`, logged once the folder is gone. Data-fed: `version`, handoff.txt's
+   *  (`unknown` for `not-a-folder`, `no-version`, and a `no-script` folder that gives none). */
+  'applying-removed': [{ key: 'version', rule: 'V', sentinels: ['unknown'] }, { key: 'reason', oneOf: APPLYING_REMOVED_REASONS }]
 } as const satisfies Readonly<Record<string, readonly UpdateLogFieldSpec[]>>
 
 /** A registered event's name: the only events the appender writes. */

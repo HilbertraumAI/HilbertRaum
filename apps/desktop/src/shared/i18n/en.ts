@@ -2790,6 +2790,13 @@ export const en = {
   'updates.drive.full.help':
     'Free up some space on this drive, then try again. Don’t delete the workspace folder: it holds ' +
     'your documents and chats.',
+  'updates.drive.syncedFolder.text':
+    'The HilbertRaum folder is kept in sync with an online storage service (OneDrive, iCloud or ' +
+    'Dropbox, for example), so updates can’t be installed here. Nothing was installed. Your ' +
+    'workspace is unchanged.',
+  'updates.drive.syncedFolder.help':
+    'Quit HilbertRaum. Move the whole HilbertRaum folder, with everything in it, to a USB drive or ' +
+    'to a folder on this computer that isn’t synced. Then start HilbertRaum from there and try again.',
   'updates.import.notADrive.text':
     'This copy of HilbertRaum isn’t running from a drive that was set up for HilbertRaum, so it ' +
     'can’t install update files.',

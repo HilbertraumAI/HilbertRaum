@@ -19,7 +19,7 @@ import { join } from 'node:path'
 //
 // App-update T6.3 (F-14, W-82; docs/app-updates.md §3.5 "The service and its start", "Who picks the file"): the update
 // service is built once per process, by one factory, inside `initBackend` right after the `Update keys` line and before
-// the policy and the workspace's start, and its five channels are registered right after it on a narrow context written
+// the policy and the workspace's start, and its six channels are registered right after it on a narrow context written
 // as an object literal, never `ctx`; the runner is handed the same factory for the failure state; and (fix round 1, F2)
 // the service's dependencies are update-service-deps.ts's, handed Electron's `app`, `dialog`, `BrowserWindow` and
 // `process`, and nothing else: index.ts adds no dependency of its own. What each dependency is (main's dialog, the host,
@@ -149,8 +149,9 @@ function runnerHandedTheFactory(src: string): boolean {
 /** T6.3 fix round 1 (F2, review m-2): the service's dependencies are update-service-deps.ts's, made once at module scope
  *  from Electron's `app`, `dialog`, `BrowserWindow` and `process` and above the factory, which hands the service exactly
  *  what they build for the layout; index.ts names no dependency of its own (no dialog, no report, no reader, no
- *  appender, no node:fs object, no start hook). The audit sink is T6.10b's: {@link auditSinkSetLast} (_Was:_ "and sets
- *  no audit sink (answer 3; T6.10b's, PR-6b)"). */
+ *  appender, no node:fs object, no start hook: P7's start hook and the hand-off's dependencies are the deps module's,
+ *  T7.1). The audit sink is T6.10b's: {@link auditSinkSetLast} (_Was:_ "and sets no audit sink (answer 3; T6.10b's,
+ *  PR-6b)"). */
 function serviceBuiltThroughTheDepsModule(src: string): boolean {
   const made = src.match(/\nconst updateServiceDeps = updateServiceDepsFor\(\{ app, dialog, BrowserWindow, process \}\)\n/)
   const factory = src.match(/\nconst updateServiceFor = oneUpdateService\(\(layout\) => createUpdateService\(updateServiceDeps\(layout\)\)\)\n/)
@@ -200,7 +201,7 @@ describe('wiring pin: index.ts builds the update service once and registers its 
     expect(oneServiceInItsPlace(second)).toBe(false)
   })
 
-  it('the five channels registered right after it, on an object literal of the narrow context, never ctx', () => {
+  it('the six channels registered right after it, on an object literal of the narrow context, never ctx', () => {
     expect(channelsOnTheNarrowContext(indexSrc)).toBe(true)
     const full = indexSrc.replace(/registerUpdatesIpc\(\{[^}]*\}/, 'registerUpdatesIpc(ctx')
     expect(full).not.toBe(indexSrc)

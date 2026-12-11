@@ -498,7 +498,11 @@ export const IPC = {
   updatesDiscardStaged: 'updates:discardStaged',
   /** "Copy details for support" (PR-6b, T6.10a; record §5.9): `{ reference }`, kept only when it is one of the closed
    *  support codes; answers the block as text. Never a path. */
-  updatesSupportDetails: 'updates:supportDetails'
+  updatesSupportDetails: 'updates:supportDetails',
+  /** "Restart and update" and "Continue the update" (PR-7b, T7.1; record §5.4 "The hand-off channel"): `{ action }` with
+   *  `restart` (and the staged `version`), `continue`, `confirm` or `abort` (each with the dialog's `confirmToken`);
+   *  answers codes and parameters only. Never a path. */
+  updatesHandoff: 'updates:handoff'
   // ---- end of F-14's block
 } as const
 

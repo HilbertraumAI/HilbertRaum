@@ -2701,6 +2701,14 @@ export const nl: UiCatalog<'nl'> = {
   'updates.drive.full.help':
     'Maak ruimte vrij op deze schijf en probeer het dan opnieuw. Verwijder de map “workspace” niet: ' +
     'daarin staan je documenten en chats.',
+  'updates.drive.syncedFolder.text':
+    'The HilbertRaum folder is kept in sync with an online storage service (OneDrive, iCloud or ' +
+    'Dropbox, for example), so updates cannot be installed here. Nothing was installed. Your ' +
+    'workspace is unchanged.',
+  'updates.drive.syncedFolder.help':
+    'Quit HilbertRaum. Move the whole HilbertRaum folder, with everything in it, to a USB drive or ' +
+    'to a folder on this computer that is not synced. Then start HilbertRaum from there and try ' +
+    'again.',
   'updates.import.notADrive.text':
     'Deze kopie van HilbertRaum draait niet vanaf een schijf die voor HilbertRaum is ingesteld, dus ' +
     'deze kopie kan geen updatebestanden installeren.',

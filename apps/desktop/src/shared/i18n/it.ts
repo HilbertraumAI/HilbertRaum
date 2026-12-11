@@ -2808,6 +2808,14 @@ export const it: UiCatalog<'it'> = {
   'updates.drive.full.help':
     'Libera spazio su questa unità, poi riprova. Non eliminare la cartella «workspace»: contiene i ' +
     'tuoi documenti e le tue chat.',
+  'updates.drive.syncedFolder.text':
+    'The HilbertRaum folder is kept in sync with an online storage service (OneDrive, iCloud or ' +
+    'Dropbox, for example), so updates cannot be installed here. Nothing was installed. Your ' +
+    'workspace is unchanged.',
+  'updates.drive.syncedFolder.help':
+    'Quit HilbertRaum. Move the whole HilbertRaum folder, with everything in it, to a USB drive or ' +
+    'to a folder on this computer that is not synced. Then start HilbertRaum from there and try ' +
+    'again.',
   'updates.import.notADrive.text':
     'Questa copia di HilbertRaum non è in esecuzione da un’unità configurata per HilbertRaum, quindi ' +
     'non può installare file di aggiornamento.',
