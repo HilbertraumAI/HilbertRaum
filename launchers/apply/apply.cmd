@@ -116,18 +116,24 @@ if defined HRA_JEX if not defined HRA_JOK call :spread journal.txt
 if defined HRA_JEX if not defined HRA_JOK call :jread
 if defined HRA_JEX if not defined HRA_JOK call :spread journal.txt
 if defined HRA_JEX if not defined HRA_JOK call :jread
+set "HRA_SHX="
+if exist "%HRA_A%handoff.txt" set "HRA_SHX=1"
 call :hread
 if not defined HRA_JEX if not defined HRA_HV if exist "%HRA_A%handoff.txt" call :spread handoff.txt
 if not defined HRA_JEX if not defined HRA_HV if exist "%HRA_A%handoff.txt" call :hread
 if not defined HRA_JEX if not defined HRA_HV if exist "%HRA_A%handoff.txt" call :spread handoff.txt
 if not defined HRA_JEX if not defined HRA_HV if exist "%HRA_A%handoff.txt" call :hread
+rem The hand-off the start read, kept apart from the re-read after the lock (5.5, the
+rem duty row "Every later apply script, for A3 and every step-(1) removal"): whether
+rem handoff.txt stood, and its version, pid, os and boot as read.
+set "HRA_SHV=%HRA_HV%"
+set "HRA_SHP=%HRA_HP%"
+set "HRA_SHO=%HRA_HO%"
+set "HRA_SHT=%HRA_HT%"
 set "HRA_V="
 if defined HRA_JEX if defined HRA_JOK set "HRA_V=%HRA_JV%"
 if not defined HRA_JEX set "HRA_V=%HRA_HV%"
-rem CF-43: apply-VERSION when that fits 32 bytes, else apply.
-set "HRA_W=apply"
-set "HRA_X=-%HRA_V%"
-if defined HRA_V if "%HRA_X:~27%"=="" set "HRA_W=apply-%HRA_V%"
+call :writer
 call :log started by=%HRA_BY%
 
 rem 5.5 "Lock, cmd": a second instance finds the lock file held; the whole run is
@@ -145,20 +151,9 @@ if not defined HRA_ART goto :finalnone
 (goto) 2>nul & cd /d "%HRA_R%" & rmdir /s /q "%HRA_R%updates\applying"
 
 rem 5.5 "Markers on the lock": a live holder was found. Delete the one marker this
-rem start caused (resume: the highest launch marker; a PID: the highest finish
-rem marker), log it and end, writing nothing else.
+rem start caused (:ownmark), log it and end, writing nothing else.
 :busy
-set "HRA_MK=none"
-if "%HRA_BY%"=="start-file" (
-  if exist "%HRA_A%launch-1" set "HRA_MK=launch-1"
-  if exist "%HRA_A%launch-2" set "HRA_MK=launch-2"
-  if exist "%HRA_A%launch-3" set "HRA_MK=launch-3"
-) else (
-  if exist "%HRA_A%finish-1" set "HRA_MK=finish-1"
-  if exist "%HRA_A%finish-2" set "HRA_MK=finish-2"
-  if exist "%HRA_A%finish-3" set "HRA_MK=finish-3"
-)
-if not "%HRA_MK%"=="none" if not exist "%HRA_A%%HRA_MK%\*" >nul 2>nul del /f /q "%HRA_A%%HRA_MK%"
+call :ownmark
 call :log lock-busy marker=%HRA_MK%
 exit /b 0
 
@@ -167,10 +162,56 @@ rem  The run inside the lock (table B.5).
 rem ============================================================================
 :main
 set "HRA_IN=1"
-rem The instance that takes the lock deletes every launch and finish marker.
-for %%q in ("%HRA_A%") do for %%m in (launch-1 launch-2 launch-3 finish-1 finish-2 finish-3) do if exist "%%~q%%m" if not exist "%%~q%%m\*" >nul 2>nul del /f /q "%%~q%%m"
-rem An instance that finds done skips the wait and finishes the terminal removals.
-if exist "%HRA_A%done" goto :m_done
+rem 5.5, the duty row "Every later apply script, for A3 and every step-(1) removal":
+rem right after the lock, before any move or journal write, in this order. First a
+rem done that stands, whatever the rest gives: the instance that takes the lock
+rem deletes every marker, skips the wait and finishes the terminal removals.
+if not exist "%HRA_A%done" goto :m_reread
+call :marks
+goto :m_done
+rem Then the re-read (a cmd whose apply.cmd is gone needs no test of its own script:
+rem it reads this file line by line and ends at its next line, writing nothing
+rem more). A journal the start read decides, as today.
+:m_reread
+if defined HRA_JEX goto :m_go
+rem A journal that appeared since the start is read as the start reads one, the run
+rem goes on by it, and its version sets the writer token (5.5 "The apply's own
+rem version").
+if not exist "%HRA_A%journal.txt" goto :m_hreread
+set "HRA_JEX=1"
+call :jread
+if not defined HRA_JOK call :spread journal.txt
+if not defined HRA_JOK call :jread
+if not defined HRA_JOK call :spread journal.txt
+if not defined HRA_JOK call :jread
+set "HRA_V="
+if defined HRA_JOK set "HRA_V=%HRA_JV%"
+call :writer
+goto :m_go
+rem No journal: handoff.txt must still stand and name the hand-off the start read,
+rem the same version, pid, os and boot; the run then goes on by the re-read's
+rem values, mode and to included. One that stands but cannot be read gets the three
+rem spread reads first. Gone: an end at once; one where none stood at the start, or
+rem another hand-off: a yield. None at the start and none now: on to J1, as today.
+:m_hreread
+if not defined HRA_SHX if not exist "%HRA_A%handoff.txt" goto :m_go
+if not defined HRA_SHX goto :m_yield
+if not exist "%HRA_A%handoff.txt" goto :m_gone
+call :hread
+if not defined HRA_HV if exist "%HRA_A%handoff.txt" call :spread handoff.txt
+if not defined HRA_HV if exist "%HRA_A%handoff.txt" call :hread
+if not defined HRA_HV if exist "%HRA_A%handoff.txt" call :spread handoff.txt
+if not defined HRA_HV if exist "%HRA_A%handoff.txt" call :hread
+if not exist "%HRA_A%handoff.txt" goto :m_gone
+if not "%HRA_HV%"=="%HRA_SHV%" goto :m_yield
+if not "%HRA_HP%"=="%HRA_SHP%" goto :m_yield
+if not "%HRA_HO%"=="%HRA_SHO%" goto :m_yield
+if not "%HRA_HT%"=="%HRA_SHT%" goto :m_yield
+set "HRA_V=%HRA_HV%"
+rem Going on: the instance that takes the lock deletes every launch and finish
+rem marker, only after the re-read.
+:m_go
+call :marks
 rem Below B.5: every run that holds the lock waits before its first move or start.
 call :wait
 if not defined HRA_FREE goto :m_timeout
@@ -288,6 +329,20 @@ call :log timeout attempts=%HRA_N%
 if defined HRA_V call :lr timeout
 exit /b 0
 
+rem 5.5, the duty row: handoff.txt gone with no journal ends at once; another
+rem hand-off, or one where none stood at the start, yields. Neither is terminal or
+rem waits: no move, no done, no start, no last-result.txt line; only the one marker
+rem this start caused goes (:ownmark); one line with the writer token the run started
+rem with; the lock given back as at a timeout (HRA_FINAL stays unset).
+:m_gone
+call :ownmark
+call :log result code=nothing-to-resume
+exit /b 0
+:m_yield
+call :ownmark
+call :log result code=yielded
+exit /b 0
+
 rem T-nothing (5.5 "Nothing to resume").
 :m_nothing
 call :log result code=nothing-to-resume
@@ -346,6 +401,39 @@ set "HRA_FINAL=1"
 exit /b 0
 
 rem ============================================================================
+rem  5.5 "Markers on the lock" and the writer token.
+rem ============================================================================
+rem The instance that takes the lock and goes on deletes every launch and finish
+rem marker (progress, W-7); a folder at such a name stays.
+:marks
+for %%q in ("%HRA_A%") do for %%m in (launch-1 launch-2 launch-3 finish-1 finish-2 finish-3) do if exist "%%~q%%m" if not exist "%%~q%%m\*" >nul 2>nul del /f /q "%%~q%%m"
+exit /b 0
+
+rem The one marker this start caused, deleted by an instance that finds a live holder,
+rem yields or ends at once: resume, the highest launch marker; a PID, the highest
+rem finish marker; none when no such marker exists. HRA_MK names it.
+:ownmark
+set "HRA_MK=none"
+if "%HRA_BY%"=="start-file" (
+  if exist "%HRA_A%launch-1" set "HRA_MK=launch-1"
+  if exist "%HRA_A%launch-2" set "HRA_MK=launch-2"
+  if exist "%HRA_A%launch-3" set "HRA_MK=launch-3"
+) else (
+  if exist "%HRA_A%finish-1" set "HRA_MK=finish-1"
+  if exist "%HRA_A%finish-2" set "HRA_MK=finish-2"
+  if exist "%HRA_A%finish-3" set "HRA_MK=finish-3"
+)
+if not "%HRA_MK%"=="none" if not exist "%HRA_A%%HRA_MK%\*" >nul 2>nul del /f /q "%HRA_A%%HRA_MK%"
+exit /b 0
+
+rem CF-43: the writer token of HRA_V, apply-VERSION when that fits 32 bytes, else apply.
+:writer
+set "HRA_W=apply"
+set "HRA_X=-%HRA_V%"
+if defined HRA_V if "%HRA_X:~27%"=="" set "HRA_W=apply-%HRA_V%"
+exit /b 0
+
+rem ============================================================================
 rem  Reading handoff.txt and journal.txt (5.3, 5.5 "Reading handoff.txt"): each file
 rem  read whole; the first line of a known key decides; a value is tested as a for
 rem  variable (the two-token form, after it is seen non-empty) before it is assigned.
@@ -355,10 +443,16 @@ set "HRA_HV="
 set "HRA_HB="
 set "HRA_HM="
 set "HRA_HTO="
+set "HRA_HP="
+set "HRA_HO="
+set "HRA_HT="
 set "HRA_K1="
 set "HRA_K2="
 set "HRA_K3="
 set "HRA_K4="
+set "HRA_K5="
+set "HRA_K6="
+set "HRA_K7="
 2>nul (for /f "usebackq tokens=1,2,3 eol= " %%a in ("%HRA_A%handoff.txt") do (
   if "%%a"=="version" if not defined HRA_K1 (
     set "HRA_K1=1"
@@ -379,6 +473,18 @@ set "HRA_K4="
     set "HRA_K4=1"
     if "%%c"=="" if not "%%b"=="" for /f "tokens=1,2 delims=0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.+-" %%x in ("%%b?") do if "%%x"=="?" if "%%y"=="" set "HRA_HTO=%%b"
   )
+  if "%%a"=="pid" if not defined HRA_K5 (
+    set "HRA_K5=1"
+    if "%%c"=="" if not "%%b"=="" for /f "tokens=1,2 delims=0123456789" %%x in ("%%b?") do if "%%x"=="?" if "%%y"=="" set "HRA_HP=%%b"
+  )
+  if "%%a"=="os" if not defined HRA_K6 (
+    set "HRA_K6=1"
+    if "%%c"=="" if not "%%b"=="" for /f "tokens=1,2 delims=abcdefghijklmnopqrstuvwxyz0123456789" %%x in ("%%b?") do if "%%x"=="?" if "%%y"=="" set "HRA_HO=%%b"
+  )
+  if "%%a"=="boot" if not defined HRA_K7 (
+    set "HRA_K7=1"
+    if "%%c"=="" if not "%%b"=="" for /f "tokens=1,2 delims=0123456789" %%x in ("%%b?") do if "%%x"=="?" if "%%y"=="" set "HRA_HT=%%b"
+  )
 ))
 set "HRA_T=%HRA_HV%"
 call :usable
@@ -386,6 +492,23 @@ set "HRA_HV=%HRA_T%"
 set "HRA_T=%HRA_HTO%"
 call :usable
 set "HRA_HTO=%HRA_T%"
+rem pid: 1 to 10 digits read as a decimal number (leading zeros dropped, never
+rem octal), 0 reading as absent; os: 1 to 16 characters; boot: 1 to 12 digits,
+rem leading zeros dropped. An unusable one reads as absent. Only the duty row's
+rem re-read compares them with the start's.
+set "HRA_X=-%HRA_HP%"
+if not "%HRA_X:~11%"=="" set "HRA_HP="
+set "HRA_T=%HRA_HP%"
+call :lead0
+set "HRA_HP=%HRA_T%"
+if "%HRA_HP%"=="0" set "HRA_HP="
+set "HRA_X=-%HRA_HO%"
+if not "%HRA_X:~17%"=="" set "HRA_HO="
+set "HRA_X=-%HRA_HT%"
+if not "%HRA_X:~13%"=="" set "HRA_HT="
+set "HRA_T=%HRA_HT%"
+call :lead0
+set "HRA_HT=%HRA_T%"
 rem budget: 1 to 5 digits, no leading zero, at most 86400; else 30. set /a and the
 rem numeric if see only a value so tested.
 set "HRA_X=-%HRA_HB%"
@@ -491,6 +614,14 @@ if not "%HRA_T:..=%"=="%HRA_T%" set "HRA_T="
 if not defined HRA_T exit /b 0
 if "%HRA_T:~-1%"=="." set "HRA_T="
 exit /b 0
+
+rem Digits in HRA_T (or nothing) with their leading zeros dropped; all zeros leave 0.
+:lead0
+if not defined HRA_T exit /b 0
+if "%HRA_T%"=="0" exit /b 0
+if not "%HRA_T:~0,1%"=="0" exit /b 0
+set "HRA_T=%HRA_T:~1%"
+goto :lead0
 
 rem The spread between two reads of a file that exists: 250 attempts of the delay,
 rem ended early when the file is gone.

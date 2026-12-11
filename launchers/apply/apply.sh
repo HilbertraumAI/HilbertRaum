@@ -577,9 +577,11 @@ hr_unlock() {
   command rm -rf "${hr_a:?}/apply.lock.d"
 }
 
-# A live holder found (record 5.5 "Markers on the lock"): delete the one marker
-# this start caused, log it, start nothing.
-hr_lock_busy() {
+# The one marker this start caused (record 5.5 "Markers on the lock"), deleted by
+# an instance that finds a live holder, yields or ends at once: started with
+# `resume`, the highest launch-<n>; with a PID, the highest finish-<n>; none when
+# no such marker exists. hr_mark names it.
+hr_own_marker() {
   local hr_p=launch hr_n
   if [ "$hr_by" = app ]; then hr_p=finish; fi
   hr_mark=none
@@ -590,7 +592,31 @@ hr_lock_busy() {
       break
     fi
   done
+}
+
+# The instance that takes the lock and goes on deletes every launch-<n> and
+# finish-<n> (progress, W-7).
+hr_all_markers() {
+  command rm -f "$hr_a/launch-1" "$hr_a/launch-2" "$hr_a/launch-3" "$hr_a/finish-1" "$hr_a/finish-2" "$hr_a/finish-3" 2>/dev/null
+}
+
+# A live holder found: delete the one marker this start caused, log it, start
+# nothing.
+hr_lock_busy() {
+  hr_own_marker
   hr_log lock-busy "marker=$hr_mark"
+  exit 0
+}
+
+# The duty row's two ends at once and its yield (record 5.5 "Every later apply
+# script, for A3 and every step-(1) removal"), none terminal: no wait, no move, no
+# `done`, no start and no last-result.txt line; only the one marker this start
+# caused goes, one line with the writer token the run started with
+# (`result code=$1`), the lock given back.
+hr_end_now() {
+  hr_own_marker
+  hr_log result "code=$1"
+  hr_unlock
   exit 0
 }
 
@@ -1330,13 +1356,22 @@ hr_main() {
   if [ -e "$hr_a/journal.txt" ] || [ -L "$hr_a/journal.txt" ]; then
     if hr_read3 "$hr_a/journal.txt" j; then hr_jstate=usable; hr_v=$hr_jv; else hr_jstate=unusable; fi
   fi
-  if [ "$hr_jstate" = none ] && { [ -e "$hr_a/handoff.txt" ] || [ -L "$hr_a/handoff.txt" ]; }; then
+  hr_s_hx=0
+  if [ -e "$hr_a/handoff.txt" ] || [ -L "$hr_a/handoff.txt" ]; then hr_s_hx=1; fi
+  if [ "$hr_jstate" = none ] && [ "$hr_s_hx" = 1 ]; then
     hr_read3 "$hr_a/handoff.txt" h
     hr_v=$hr_hv
   else
     hr_kv_read "$hr_a/handoff.txt"
     hr_handoff_values
   fi
+  # The hand-off the start read, kept apart from the re-read after the lock (record
+  # 5.5, the duty row "Every later apply script, for A3 and every step-(1)
+  # removal"): whether handoff.txt stood (hr_s_hx), its version, pid, os and boot.
+  hr_s_hv=$hr_hv
+  hr_s_hpid=$hr_hpid
+  hr_s_hos=$hr_hos
+  hr_s_hboot=$hr_hboot
   hr_set_writer
   hr_log started "by=$hr_by"
 
@@ -1346,16 +1381,50 @@ hr_main() {
     1) hr_lock_busy ;;
     2) exit 0 ;;
   esac
-  command rm -f "$hr_a/launch-1" "$hr_a/launch-2" "$hr_a/launch-3" "$hr_a/finish-1" "$hr_a/finish-2" "$hr_a/finish-3" 2>/dev/null
 
-  # A finished apply whose removal was cut short: no wait, the removals `done`
-  # precedes, the final step (record 5.5 "The new app's start").
+  # Right after the lock, before any move or journal write, in the order of the
+  # duty row. First a finished apply whose removal was cut short, whatever the
+  # rest gives: the instance that takes the lock deletes every marker; no wait, the
+  # removals `done` precedes, the final step (record 5.5 "The new app's start").
   if [ -e "$hr_a/done" ]; then
+    hr_all_markers
     if [ "$hr_jstate" = usable ] && [ "$hr_jmode" = forward ] && [ -e "$hr_a/step-result" ] && [ ! -L "$hr_u/staging" ]; then
       command rm -rf "${hr_u:?}/staging/${hr_jto:?}"
     fi
     hr_final
   fi
+
+  # Then its own apply.sh no longer in applying/ (a step-(1) removal's (iii) has
+  # removed it): it moves nothing and ends at once.
+  if [ ! -e "$hr_a/apply.sh" ] && [ ! -L "$hr_a/apply.sh" ]; then hr_end_now nothing-to-resume; fi
+
+  # Then the re-read. A journal the start read decides, as today; one that
+  # appeared since is read as the start reads one, the run goes on by it, and its
+  # version sets the writer token (record 5.5 "The apply's own version").
+  # With no journal, handoff.txt must still stand and name the hand-off the start
+  # read, the same version, pid, os and boot (one that stands but cannot be read
+  # gets the three spread reads first); the run then goes on by the re-read's
+  # values, mode and to included. Gone: an end at once; one where none stood at
+  # the start, or another hand-off: a yield. None at the start and none now: on
+  # to J1, as today.
+  if [ "$hr_jstate" = none ]; then
+    if [ -e "$hr_a/journal.txt" ] || [ -L "$hr_a/journal.txt" ]; then
+      if hr_read3 "$hr_a/journal.txt" j; then hr_jstate=usable; hr_v=$hr_jv; else hr_jstate=unusable; hr_v=''; fi
+      hr_set_writer
+    elif [ -e "$hr_a/handoff.txt" ] || [ -L "$hr_a/handoff.txt" ]; then
+      if [ "$hr_s_hx" = 0 ]; then hr_end_now yielded; fi
+      hr_read3 "$hr_a/handoff.txt" h
+      if [ ! -e "$hr_a/handoff.txt" ] && [ ! -L "$hr_a/handoff.txt" ]; then hr_end_now nothing-to-resume; fi
+      if [ "$hr_hv" != "$hr_s_hv" ] || [ "$hr_hpid" != "$hr_s_hpid" ] || [ "$hr_hos" != "$hr_s_hos" ] || [ "$hr_hboot" != "$hr_s_hboot" ]; then hr_end_now yielded; fi
+      hr_v=$hr_hv
+    elif [ "$hr_s_hx" = 1 ]; then
+      hr_end_now nothing-to-resume
+    fi
+  fi
+
+  # Going on: the instance that takes the lock deletes every marker, only after
+  # the re-read (record 5.5 "Markers on the lock").
+  hr_all_markers
 
   # J1's wait, before any move or start, whatever state the run finds.
   if hr_wait; then
@@ -1367,11 +1436,6 @@ hr_main() {
     exit 0
   fi
 
-  # A journal that appeared while this run waited for the lock is read now.
-  if [ "$hr_jstate" = none ] && { [ -e "$hr_a/journal.txt" ] || [ -L "$hr_a/journal.txt" ]; }; then
-    if hr_read3 "$hr_a/journal.txt" j; then hr_jstate=usable; hr_v=$hr_jv; else hr_jstate=unusable; hr_v=''; fi
-    hr_set_writer
-  fi
   if [ "$hr_jstate" = unusable ]; then hr_aborted journal; fi
   if [ "$hr_jstate" = usable ]; then
     hr_mode=$hr_jmode

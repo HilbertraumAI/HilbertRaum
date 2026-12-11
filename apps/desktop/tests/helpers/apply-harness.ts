@@ -67,6 +67,31 @@
 // on a path its start file made that no key of the case names (judgeNewPaths), and on anything new in the folder the
 // start file was started from (judgeStartFolder); start-file-cases/schema.md "The expected end" says which keys name a
 // path. The journal rows keep their `only` lists.
+// T7.15 (journal-states/duties.json, duties-schema.md; record 5.5, the duty row "Every later apply script, for A3 and
+// every step-(1) removal"): an event's `beforeLock` holds the apply after its start's reads of handoff.txt and
+// journal.txt (their spread reads included) and before it takes its lock, changes the drive while it is held, then lets
+// it go. That is the point the duty row is about: every read the run made at its start lies behind it, and its lock and
+// everything the row asks "right after it takes its lock" (the `done` test, the own-script test, the re-read) ahead.
+// Each twin is held by a means of the file system or of PATH, never by a variable a script reads:
+// - apply.sh (sh, command): a stub of `mkdir` first on PATH (writeBashStub's `lockGate`, the stub `event.sync` uses
+//   too) holds the first `mkdir` of `updates/applying/apply.lock.d`, the lock's step (1) ("Lock, bash"), which apply.sh
+//   runs as `command mkdir`, found through PATH: it writes `<gate>.asked`, waits for `<gate>.go`, and then hands the
+//   call to the real mkdir. The `started` line and both reads come before that call, and nothing of the lock before it.
+// - apply.cmd (cmd): a batch oplock (FSCTL_REQUEST_BATCH_OPLOCK, OPLOCK_CS) on `updates/applying/apply.lock`, which
+//   the holder creates empty before the spawn. The lock test `2>nul (9>>"%~dp0apply.lock" (call ))` ("Lock, cmd") opens
+//   that file for writing, which breaks the oplock, and Windows holds that open until the holder closes its handle. The
+//   row changes the drive only once the oplock broke and the run's `started` line stands in update.log: both reads lie
+//   before that line, the lock test right after it. The holder's file is the one entry the means adds: the lock test
+//   itself creates it, empty, when it is missing (`>>`), and the record gives its presence no meaning (B.1); the cases
+//   name it in `mayExist` where the folder stays, and the snapshots taken while the oplock stands leave it aside (an
+//   open of it would wait on the harness's own oplock).
+// `unchanged` and `rest: unchanged` are judged against a snapshot of the drive as `beforeLock` left it, taken while the
+// script is held; `log` and `lastResult` against the drive before the start. `unreadable` begins as the script is let
+// go (cmd: a hold that shares nothing, taken while it is held; bash: the file's mode 000) and ends after `until`. A
+// `set` that removes the running apply.cmd needs `cmd-file-removable`: LockBatchFilesWhenInUse is read, never set, and
+// a removal the host refuses all the same skips the row, counted. The three ends duties-schema.md adds (`yielded`,
+// `ended-at-once`, `ended-at-next-line`) are held as that file defines them whatever the case's paths name
+// (judgeDutyEnd).
 //
 // How printed output is compared (today-lines.json, "printing"): byte for byte. cmd's output is read as the bytes cmd
 // wrote at its console's code page; every expected line is ASCII (table B.7 and today's templates), and a filled-in
@@ -290,6 +315,14 @@ export interface CaseEvent {
    * recorded; the start file must have ended before it ends.
    */
   applyLives?: string
+  /** The drive changed while the apply is held after its start's reads and before its lock (T7.15, duties-schema.md). */
+  beforeLock?: BeforeLock
+}
+/** duties-schema.md's `beforeLock` (T7.15): `set` (paths added, replaced or removed), `becomes` (exactly that drive), `unreadable`. */
+export interface BeforeLock {
+  set?: Record<string, Entry | null>
+  becomes?: { base?: string | null; set?: Record<string, Entry | null> }
+  unreadable?: { path: string; until: string }[]
 }
 /** A log line; `{text, time: 'empty'}` (T7.0e S8, sh and command) is the text, one space and `t=` with nothing after it. */
 export type LogEntry = string | { byTwin: Record<string, string>; nAtLeast?: number } | { anyOrder: string[] } | { text: string; time: 'empty' }
@@ -358,6 +391,8 @@ export interface Case {
   event?: CaseEvent
   expect?: Expect
   sameAs?: string
+  /** With `sameAs` (duties-schema.md, T7.15): the named case's `expect` with these entries replaced; `log` by index from 0. */
+  but?: { log?: Record<string, string> }
   steps?: { event: CaseEvent; expect: Expect }[]
   tokenIs?: string
 }
@@ -449,16 +484,33 @@ function caseOf(suite: Suite, id: string): Case {
   return c
 }
 
-/** The case's expected end: its own `expect`, or the `expect` its `sameAs` chain ends at. */
+/**
+ * The case's expected end: its own `expect`, or the `expect` its `sameAs` chain ends at, with every `but` on the way
+ * applied, the one nearest that `expect` first (duties-schema.md: `but.log` maps an index of the named case's `log`,
+ * from 0, to the line that stands there instead).
+ */
 export function expectOf(suite: Suite, c: Case): Expect {
   const seen = new Set<string>()
+  const buts: NonNullable<Case['but']>[] = []
   let at: Case = c
   while (!at.expect) {
     if (!at.sameAs || seen.has(at.id)) throw new Error(`${suite.name}: ${c.id} has no expect`)
     seen.add(at.id)
+    if (at.but) buts.unshift(at.but)
     at = caseOf(suite, at.sameAs)
   }
-  return at.expect
+  let x = at.expect
+  for (const but of buts) {
+    if (!but.log) continue
+    if (!Array.isArray(x.log)) throw new Error(`${suite.name}: ${c.id}: but.log on a log that is no list of lines`)
+    const log = [...x.log]
+    for (const [k, line] of Object.entries(but.log)) {
+      if (!/^\d+$/.test(k) || Number(k) >= log.length) throw new Error(`${suite.name}: ${c.id}: but.log names line ${k}, outside the ${log.length} lines of the log`)
+      log[Number(k)] = line
+    }
+    x = { ...x, log }
+  }
+  return x
 }
 
 /** The drive before: the case's own `before`, or the named case's (`before.sameAs`, start-file cases). */
@@ -1080,7 +1132,7 @@ function basesOf(suite: Suite, base: string | null): { extends?: string; entries
 
 /** A bash row whose fault is a file mode (write, append, create, unreadable): root ignores modes, so it cannot run as root. */
 const modeFaults = (ev: CaseEvent, twin: CaseTwin): boolean =>
-  twin !== 'cmd' && ([...(ev.faults ?? []), ...(ev.bash?.faults ?? [])].some((f) => f.op === 'write' || f.op === 'append' || f.op === 'create' || f.op === 'unreadable') || (ev.unreadable ?? []).length > 0)
+  twin !== 'cmd' && ([...(ev.faults ?? []), ...(ev.bash?.faults ?? [])].some((f) => f.op === 'write' || f.op === 'append' || f.op === 'create' || f.op === 'unreadable') || (ev.unreadable ?? []).length > 0 || (ev.beforeLock?.unreadable ?? []).length > 0)
 
 /**
  * Why this host cannot make a means one bash step's event names (T7.10b round 13; hostMeans), else null: the start
@@ -1093,7 +1145,8 @@ function meansSkip(ev: CaseEvent, twin: CaseTwin): string | null {
   if (twin === 'cmd') return null
   const out = ev.bash?.stdout
   const faults = [...(ev.faults ?? []), ...(ev.bash?.faults ?? [])]
-  const unreadable = faults.some((f) => f.op === 'unreadable')
+  // T7.15: a `beforeLock` file that cannot be read is a file mode on bash too.
+  const unreadable = faults.some((f) => f.op === 'unreadable') || (ev.beforeLock?.unreadable ?? []).length > 0
   const create = process.platform === 'win32' && faults.some((f) => f.op === 'create')
   const leader = ev.bash?.sessionLeader === true
   if (out === undefined && !unreadable && !create && !leader) return null
@@ -1115,6 +1168,25 @@ function meansSkip(ev: CaseEvent, twin: CaseTwin): string | null {
   // PR-7a CI round 1 (W1): Git Bash's create fault (Windows), measured once per process.
   if (create) return gitBashCreateMeans()
   return null
+}
+
+let cmdLockRead: string | null | undefined
+/**
+ * `needs: cmd-file-removable` (T7.15, duties-schema.md): why this host cannot remove the file of a running apply.cmd,
+ * else null. With `LockBatchFilesWhenInUse` not 0 under `Software\Microsoft\Command Processor` (HKLM, or HKCU), cmd holds
+ * a running batch file (record 5.5 "The new app's start"). Read once per process with reg.exe, never set; an absent
+ * value reads as 0. A removal the host refuses all the same skips the run, counted (CaseRun.beforeLockChange).
+ */
+function cmdFileRemovable(): string | null {
+  if (cmdLockRead !== undefined) return cmdLockRead
+  cmdLockRead = null
+  if (process.platform !== 'win32') return (cmdLockRead = 'the cmd twin runs on Windows only')
+  for (const hive of ['HKLM', 'HKCU']) {
+    const r = spawnSync(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'reg.exe'), ['query', `${hive}\\Software\\Microsoft\\Command Processor`, '/v', 'LockBatchFilesWhenInUse'], { encoding: 'utf8', stdio: NO_STDIN, windowsHide: true })
+    const m = /LockBatchFilesWhenInUse\s+REG_DWORD\s+0x([0-9a-f]+)/i.exec(r.stdout ?? '')
+    if (m && Number.parseInt(m[1], 16) !== 0) return (cmdLockRead = `LockBatchFilesWhenInUse is 0x${m[1]} under ${hive}: cmd holds a running apply.cmd, which the harness then cannot remove (needs cmd-file-removable; no harness changes the value)`)
+  }
+  return cmdLockRead
 }
 
 /** The host and box conditions of one case and twin (and of a root's own `needs`). */
@@ -1155,6 +1227,8 @@ function conditions(suite: Suite, c: Case, twin: CaseTwin, h: Host, extraNeeds: 
     // T7.10b round 15 (T7.0e round 5, m-2): a mode kept as set where the drives are made (hostMeans: measured; a bash
     // twin's need, asked only of a row that can otherwise run).
     else if (need === 'fs-keeps-modes') skip ??= twin === 'cmd' ? "fs-keeps-modes is a bash twin's need" : hostMeans().modesKept
+    // T7.15 (duties-schema.md): the host lets the harness remove the file of a running apply.cmd (read, never set).
+    else if (need === 'cmd-file-removable') skip ??= twin === 'cmd' ? cmdFileRemovable() : "cmd-file-removable is the cmd twin's need"
     else throw new Error(`${c.id}: unknown need ${need}`)
   }
   if (usesLink(beforeOf(suite, c), suite) && !h.symlinks) skip ??= 'this host cannot make a symbolic link'
@@ -1399,9 +1473,11 @@ function nameFits(name: string): boolean {
   }
 }
 
-const KNOWN_WORDS = new Set(['script', 'start', 'apply', 'other.apply', 'os', 'other.os', 'pid', 'pid.dead', 'pid.pad10', 'pid.pad11', 'host.os', 'host.boot', 'host.boot+3600', 'host.boot.pad13', 'live.pid', 'live.lstart', 'live.lstart.wide', 'host.path', 'appdir', 'wait', 'wait0', 'outside'])
-/** Every need a case may name (both schema.md files; T7.0c added dir-link, file-symlink, write-refusal, volume; T7.0d cloud-files; T7.0e round 5 fs-keeps-modes). */
-export const KNOWN_NEEDS = ['slow', 'no-bash', 'sh-is-not-bash', 'bash-only-on-path', 'fs-folds-case', 'fs-case-exact', 'dir-link', 'file-symlink', 'write-refusal', 'volume', 'cloud-files', 'bash-drops-nul', 'bash-keeps-nul', 'bash-func-env', 'fs-keeps-modes'] as const
+const KNOWN_WORDS = new Set(['script', 'start', 'apply', 'other.apply', 'os', 'other.os', 'pid', 'pid.dead', 'pid.other', 'pid.pad10', 'pid.pad11', 'host.os', 'host.boot', 'host.boot+3600', 'host.boot.pad13', 'live.pid', 'live.lstart', 'live.lstart.wide', 'host.path', 'appdir', 'wait', 'wait0', 'outside'])
+/** Every need a case may name (both schema.md files; T7.0c added dir-link, file-symlink, write-refusal, volume; T7.0d cloud-files; T7.0e round 5 fs-keeps-modes; T7.0g's duties-schema.md cmd-file-removable). */
+export const KNOWN_NEEDS = ['slow', 'no-bash', 'sh-is-not-bash', 'bash-only-on-path', 'fs-folds-case', 'fs-case-exact', 'dir-link', 'file-symlink', 'write-refusal', 'volume', 'cloud-files', 'bash-drops-nul', 'bash-keeps-nul', 'bash-func-env', 'fs-keeps-modes', 'cmd-file-removable'] as const
+/** Every end a case may name (journal-states/schema.md "The expected end"; duties-schema.md's three, T7.15). */
+export const KNOWN_STATES = ['T-done', 'T-refused', 'T-io-error', 'T-aborted', 'T-nothing', 'timeout', 'lock-busy', 'refused-to-run', 'no-bash', 'cut-script', 'waiting', 'parked', 'lock-not-made', 'yielded', 'ended-at-once', 'ended-at-next-line'] as const
 const KNOWN_FNS = new Set(['artifact', 'app', 'app.lower', 'other.app'])
 /** The fault ops the harness makes (both schema.md files; `mode` and `no-program`: T7.0e S6, S7, bash stubs; `unreadable`: T7.0e round 3, a file mode). */
 export const KNOWN_FAULT_OPS = ['move', 'copy', 'write', 'append', 'delete', 'create', 'mode', 'no-program', 'unreadable'] as const
@@ -1414,14 +1490,17 @@ const ENTRY_KEYS =['text', 'lines', 'hex', 'empty', 'dir', 'script', 'stand', 's
  * byTwin's twins, noEntryUnder, kept, cloud) are not places; their values are, where they are objects.
  */
 export const KEYS_BY_PLACE: Record<string, readonly string[]> = {
-  case: ['id', 'why', 'twins', 'needs', 'before', 'event', 'expect', 'sameAs', 'steps', 'tokenIs'],
+  case: ['id', 'why', 'twins', 'needs', 'before', 'event', 'expect', 'sameAs', 'but', 'steps', 'tokenIs'],
+  but: ['log'],
   before: ['base', 'set', 'sameAs', 'outside', 'spell', 'cloud', 'home', 'through', 'root'],
   'home{}': ['at', 'through', 'given'],
   'through{}': ['kind'],
   entry: ['text', 'lines', 'eol', 'hex', 'empty', 'dir', 'script', 'cut', 'stand', 'staged', 'sizes', 'link', 'x'],
   'link{}': ['kind', 'to', 'holds'],
   step: ['event', 'expect'],
-  event: ['start', 'run', 'argv', 'cwd', 'shell', 'cmd', 'bash', 'held', 'attributes', 'running', 'faults', 'lockHolder', 'env', 'unsetEnv', 'exportedFunctions', 'endAfter', 'park', 'unreadable', 'note', 'instances', 'sync', 'applyLives'],
+  event: ['start', 'run', 'argv', 'cwd', 'shell', 'cmd', 'bash', 'held', 'attributes', 'running', 'faults', 'lockHolder', 'env', 'unsetEnv', 'exportedFunctions', 'endAfter', 'park', 'unreadable', 'note', 'instances', 'sync', 'applyLives', 'beforeLock'],
+  beforeLock: ['set', 'becomes', 'unreadable'],
+  becomes: ['base', 'set'],
   'event.cmd': ['held', 'replaceAtPause', 'delayedExpansion'],
   'event.bash': ['faults', 'pid', 'app', 'live', 'stdout', 'byRelativePath', 'sessionLeader'],
   'event.bash.app': ['comm', 'lives'],
@@ -1480,6 +1559,17 @@ export function keysOfCase(suite: Suite, c: Case, visit: (place: string, key: st
     at('park', e.park)
     at('sync', e.sync)
     each('unreadable', e.unreadable)
+    // T7.15: `beforeLock`, its entries and the drive it `becomes` (its base's entries too).
+    const bl = at('beforeLock', e.beforeLock)
+    if (bl) {
+      entries(bl.set)
+      const to = at('becomes', bl.becomes)
+      if (to) {
+        entries(to.set)
+        if (typeof to.base === 'string' && suite.drive.bases[to.base]) for (const b of basesOf(suite, to.base)) entries(b.entries)
+      }
+      each('unreadable', bl.unreadable)
+    }
   }
   const started = (v: unknown): void => {
     const s = at('started', v)
@@ -1504,6 +1594,7 @@ export function keysOfCase(suite: Suite, c: Case, visit: (place: string, key: st
     at('pick', x.pick)
   }
   at('case', c)
+  at('but', c.but)
   const before = at('before', c.before)
   if (before) {
     entries(before.set)
@@ -1601,7 +1692,21 @@ export function lintCase(suite: Suite, c: Case, twin: CaseTwin): string[] {
       if (dx !== true) say(`cmd.delayedExpansion is true or absent, not ${JSON.stringify(dx)}`)
       if (suite.name !== 'start-file-cases' || twin !== 'cmd') say("cmd.delayedExpansion is a cmd start file's")
     }
+    // T7.15 (duties-schema.md): `beforeLock` holds an apply before its lock, one way at a time; the end a case names is
+    // one the schemas define.
+    const bl = s.event.beforeLock
+    if (bl !== undefined) {
+      if (suite.name !== 'journal-states') say("beforeLock outside journal-states (an apply script's lock)")
+      if (bl.set === undefined && bl.becomes === undefined && bl.unreadable === undefined) say('beforeLock that changes nothing')
+      if (bl.set !== undefined && bl.becomes !== undefined) say('beforeLock with both set and becomes')
+      if (bl.becomes !== undefined && bl.becomes.base === undefined && bl.becomes.set === undefined) say('beforeLock.becomes names no drive')
+      if (s.event.park || s.event.sync || s.event.instances || s.event.lockHolder || s.event.endAfter || s.event.run) say('beforeLock with park, sync, instances, lockHolder, endAfter or a start file: the apply is held one way')
+      for (const u of bl.unreadable ?? []) if (typeof u.path !== 'string' || !(u.until === 'end' || /^[1-9]\d*s$/.test(u.until))) say(`a beforeLock unreadable the harness cannot make: ${JSON.stringify(u)}`)
+    }
+    if (s.expect.state !== undefined && !(KNOWN_STATES as readonly string[]).includes(s.expect.state)) say(`an end the schemas do not name: ${s.expect.state}`)
   }
+  if (c.but !== undefined && (c.expect !== undefined || c.sameAs === undefined)) say("but without sameAs, or beside the case's own expect")
+  if ((c.needs ?? []).includes('cmd-file-removable') && twin !== 'cmd') say("need cmd-file-removable on a bash twin (the cmd twin's)")
   for (const n of c.needs ?? []) if ((n === 'bash-drops-nul' || n === 'bash-keeps-nul' || n === 'bash-func-env') && twin === 'cmd') say(`need ${n} on cmd (a bash start file's)`)
   // T7.10b round 15 (T7.0e round 5): `before.root`, a root of roots-env.json made by its name; `fs-keeps-modes`, a bash
   // twin's need, which a start-file case with an artifact planted without its execute bit names.
@@ -1612,7 +1717,17 @@ export function lintCase(suite: Suite, c: Case, twin: CaseTwin): string[] {
     if (before.home || before.through) say('before.root with before.home or before.through: the root is placed one way')
   }
   if ((c.needs ?? []).includes('fs-keeps-modes') && twin === 'cmd') say("need fs-keeps-modes on cmd (a bash twin's)")
-  const entries = [...basesOf(suite, before.base ?? null).flatMap((b) => Object.values(b.entries)), ...Object.values(before.set ?? {}), ...Object.values(before.outside ?? {})]
+  const lockEntries = (bl: BeforeLock | undefined): (Entry | null)[] => {
+    if (!bl) return []
+    let based: (Entry | null)[] = []
+    try {
+      based = basesOf(suite, bl.becomes?.base ?? null).flatMap((b) => Object.values(b.entries))
+    } catch (e) {
+      say(`beforeLock.becomes: ${(e as Error).message}`)
+    }
+    return [...Object.values(bl.set ?? {}), ...Object.values(bl.becomes?.set ?? {}), ...based]
+  }
+  const entries = [...basesOf(suite, before.base ?? null).flatMap((b) => Object.values(b.entries)), ...Object.values(before.set ?? {}), ...Object.values(before.outside ?? {}), ...steps.flatMap((s) => lockEntries(s.event.beforeLock))]
   if (suite.name === 'start-file-cases' && twin !== 'cmd' && entries.some((e) => e?.x === false) && !(c.needs ?? []).includes('fs-keeps-modes')) say('an entry planted without its execute bit (x: false) without needs fs-keeps-modes')
   for (const e of entries) {
     if (e === null) continue
@@ -1744,6 +1859,8 @@ export function fillPath(suite: SuiteName, p: string, n: Names): string {
 export interface TextValues {
   pid: string
   deadPid: string
+  /** `{pid.other}` (duties-schema.md, T7.15): a dead process id that is not `{pid}` (another hand-off's app). */
+  otherPid?: string
   hostOs: string
   otherOs: string
   boot: number
@@ -1762,12 +1879,15 @@ export interface TextValues {
 export const wideLstart = (lstart: string): string => ` ${lstart.replace(/ +/g, (b) => b + b)} `
 
 export function fillText(t: string, v: TextValues): string {
-  return t.replace(/\{(pid|pid\.dead|pid\.pad10|pid\.pad11|host\.os|other\.os|host\.boot|host\.boot\+3600|host\.boot\.pad13|live\.pid|live\.lstart|live\.lstart\.wide|host\.path|appdir|outside|os)\}/g, (m, k: string) => {
+  return t.replace(/\{(pid|pid\.dead|pid\.other|pid\.pad10|pid\.pad11|host\.os|other\.os|host\.boot|host\.boot\+3600|host\.boot\.pad13|live\.pid|live\.lstart|live\.lstart\.wide|host\.path|appdir|outside|os)\}/g, (m, k: string) => {
     switch (k) {
       case 'pid':
         return v.pid
       case 'pid.dead':
         return v.deadPid
+      case 'pid.other':
+        if (v.otherPid === undefined) throw new Error('{pid.other} unset')
+        return v.otherPid
       case 'pid.pad10':
         return v.pid.padStart(10, '0')
       case 'pid.pad11':
@@ -1980,6 +2100,78 @@ const WATCHHOLD_PS1 = [
   '[Console]::Out.Flush()',
   '$null = [Console]::In.ReadLine()',
   '$fs.Dispose()',
+  ''
+].join('\r\n')
+
+/**
+ * The batch oplock of a `beforeLock` hold (T7.15, cmd): the file opened (created when missing) with every sharing and
+ * a batch oplock requested on that handle. An open by another process that is no attribute-only open breaks it, and
+ * Windows holds that open until this handle closes: the opener waits for the holder's word.
+ */
+const OPLOCK_CS = [
+  '// T7.15: a batch oplock on one file (FSCTL_REQUEST_BATCH_OPLOCK on an overlapped handle). Take answers 0 when it is',
+  '// held (the request pends), else the Win32 error; Broken whether an open broke it; Close ends the hold.',
+  'using System;',
+  'using System.Runtime.InteropServices;',
+  'using System.Threading;',
+  'using Microsoft.Win32.SafeHandles;',
+  'public static class HrhOplock {',
+  '  [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]',
+  '  static extern SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);',
+  '  [DllImport("kernel32.dll", SetLastError = true)]',
+  '  static extern bool DeviceIoControl(SafeFileHandle device, uint code, IntPtr inBuffer, uint inSize, IntPtr outBuffer, uint outSize, IntPtr returned, IntPtr overlapped);',
+  '  static SafeFileHandle handle;',
+  '  static ManualResetEvent broke;',
+  '  static IntPtr overlapped = IntPtr.Zero;',
+  '  static bool pending;',
+  '  public static int Take(string path) {',
+  '    Close();',
+  '    // GENERIC_READ, FILE_SHARE_READ | WRITE | DELETE, OPEN_ALWAYS, FILE_FLAG_OVERLAPPED',
+  '    handle = CreateFileW(path, 0x80000000, 7, IntPtr.Zero, 4, 0x40000000, IntPtr.Zero);',
+  '    if (handle.IsInvalid) { int e = Marshal.GetLastWin32Error(); handle = null; return e; }',
+  '    broke = new ManualResetEvent(false);',
+  '    overlapped = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(NativeOverlapped)));',
+  '    NativeOverlapped o = new NativeOverlapped();',
+  '    o.EventHandle = broke.SafeWaitHandle.DangerousGetHandle();',
+  '    Marshal.StructureToPtr(o, overlapped, false);',
+  '    // FSCTL_REQUEST_BATCH_OPLOCK; ERROR_IO_PENDING (997): granted',
+  '    if (DeviceIoControl(handle, 0x00090008, IntPtr.Zero, 0, IntPtr.Zero, 0, IntPtr.Zero, overlapped)) { Close(); return -1; }',
+  '    int err = Marshal.GetLastWin32Error();',
+  '    if (err == 997) { pending = true; return 0; }',
+  '    Close();',
+  '    return err;',
+  '  }',
+  '  public static bool Broken(int ms) { return pending && broke.WaitOne(ms); }',
+  '  public static void Close() {',
+  '    if (handle != null) { handle.Dispose(); handle = null; }',
+  '    // A pending request completes when its handle closes: its OVERLAPPED is freed only then.',
+  '    if (overlapped != IntPtr.Zero) { if (pending) broke.WaitOne(5000); Marshal.FreeHGlobal(overlapped); overlapped = IntPtr.Zero; }',
+  '    pending = false;',
+  '  }',
+  '}',
+  ''
+].join('\r\n')
+
+const OPLOCK_PS1 = [
+  '# T7.15 oplock holder: READY once the batch oplock on the file is held (the file made when missing), BROKE <epoch ms>',
+  '# when an open broke it (that open now waits), CLOSED once the stop file exists and the handle is closed (the open',
+  '# goes on); FAILED <error> when no oplock could be had within about 5 s. The class is compiled once per harness.',
+  'param([string]$Source, [string]$Dll, [string]$Path, [string]$StopPath)',
+  "$ErrorActionPreference = 'Stop'",
+  'if (-not (Test-Path -LiteralPath $Dll)) { Add-Type -Path $Source -OutputAssembly $Dll -OutputType Library }',
+  'Add-Type -Path $Dll',
+  '$e = -2',
+  'for ($n = 0; $n -lt 100; $n++) { $e = [HrhOplock]::Take($Path); if ($e -eq 0) { break }; Start-Sleep -Milliseconds 50 }',
+  "if ($e -ne 0) { [Console]::Out.WriteLine('FAILED ' + $e); [Console]::Out.Flush(); exit 1 }",
+  "[Console]::Out.WriteLine('READY')",
+  '[Console]::Out.Flush()',
+  'while (-not [HrhOplock]::Broken(20)) { if (Test-Path -LiteralPath $StopPath) { [HrhOplock]::Close(); exit 0 } }',
+  "[Console]::Out.WriteLine('BROKE ' + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())",
+  '[Console]::Out.Flush()',
+  'while (-not (Test-Path -LiteralPath $StopPath)) { Start-Sleep -Milliseconds 20 }',
+  '[HrhOplock]::Close()',
+  "[Console]::Out.WriteLine('CLOSED')",
+  '[Console]::Out.Flush()',
   ''
 ].join('\r\n')
 
@@ -2427,7 +2619,7 @@ export function writeChmodStub(bash: string, dir: string, places: string[]): voi
  * into updates/previous waits at the gate `$HRH_GATE` until the row ends it (CF-20): it creates `$HRH_GATE.started`, then
  * waits for `$HRH_GATE.go`, which no row writes.
  */
-export function writeBashStub(bash: string, dir: string, name: 'mv' | 'rm' | 'rmdir' | 'cp' | 'mkdir', opts: { fail: StubFault[]; park?: boolean | StubPark; sync?: string }): void {
+export function writeBashStub(bash: string, dir: string, name: 'mv' | 'rm' | 'rmdir' | 'cp' | 'mkdir', opts: { fail: StubFault[]; park?: boolean | StubPark; sync?: string; lockGate?: string }): void {
   const real = (spawnSync(bash, ['-c', `command -v ${name}`], { encoding: 'utf8', stdio: NO_STDIN, windowsHide: true }).stdout ?? '').trim()
   if (!real) throw new Error(`no ${name} for the stub to hand on to`)
   // rm and rmdir name only sources; mkdir names only the folders it makes (the sync's place, never a fault's).
@@ -2573,6 +2765,24 @@ export function writeBashStub(bash: string, dir: string, name: 'mv' | 'rm' | 'rm
           '    hrh_w=$SECONDS',
           '    while { [ ! -e "$HRH_SYNC.1.asked" ] || [ ! -e "$HRH_SYNC.2.asked" ]; } && [ "$((SECONDS - hrh_w))" -lt 5 ]; do sleep 0.02; done',
           '    if [ ! -e "$HRH_SYNC.1.asked" ] || [ ! -e "$HRH_SYNC.2.asked" ]; then : > "$HRH_SYNC.nomeet"; fi',
+          '  fi',
+          '  hrh_i=$((hrh_i + 1))',
+          'done'
+        ]
+      : []),
+    ...(opts.lockGate !== undefined
+      ? [
+          // T7.15 `beforeLock`: the first mkdir of the lock folder (the lock's step (1)) writes $HRH_LOCKGATE.asked and
+          // waits until the row has changed the drive ($HRH_LOCKGATE.go), at most 600 s by the clock, then goes on.
+          `hrh_lockgate=${shq(opts.lockGate)}`,
+          'hrh_i=0',
+          'while [ "$hrh_i" -lt "$hrh_nsrc" ]; do',
+          '  hrh_s="${hrh_ops[$hrh_i]%/}"',
+          '  hrh_sp=$(hrh_place "$hrh_s") || hrh_sp=""',
+          '  if [ -n "$hrh_sp" ] && [ "$hrh_sp" = "$hrh_root/$hrh_lockgate" ] && [ ! -e "$HRH_LOCKGATE.asked" ]; then',
+          '    : > "$HRH_LOCKGATE.asked"',
+          '    hrh_w=$SECONDS',
+          '    while [ ! -e "$HRH_LOCKGATE.go" ] && [ "$((SECONDS - hrh_w))" -lt 600 ]; do sleep 0.02; done',
           '  fi',
           '  hrh_i=$((hrh_i + 1))',
           'done'
@@ -2875,6 +3085,8 @@ export interface ScanOptions {
   skipAtRoot?: ReadonlySet<string>
   /** `before.spell`: a folder path of the case and its other spelling; either spelling is recorded as the case's. */
   spell?: Record<string, string>
+  /** Paths the snapshot neither opens nor records (T7.15: the file a `beforeLock` oplock stands on). */
+  skipPaths?: ReadonlySet<string>
 }
 
 /**
@@ -2896,6 +3108,7 @@ export function scan(root: string, linkless = false, opts: ScanOptions = {}): Sn
       if (rel === '' && opts.skipAtRoot?.has(name)) continue
       const a = join(abs, name)
       const r = rel ? `${rel}/${name}` : name
+      if (opts.skipPaths?.has(r)) continue
       let st: fs.BigIntStats
       try {
         st = fs.lstatSync(a, { bigint: true })
@@ -3243,6 +3456,43 @@ export class Harness {
   }
 
   private watchCount = 0
+
+  /**
+   * A batch oplock on `path` (Windows; T7.15 `beforeLock`, cmd): a PowerShell process that makes the file when missing,
+   * takes the oplock and prints READY before the script starts (OPLOCK_PS1). `broke()` says whether an open broke it
+   * (that open then waits); release() closes the handle, which lets the open go on, and ends the holder.
+   */
+  async oplock(path: string): Promise<{ broke: () => boolean; release: () => Promise<void> }> {
+    if (process.platform !== 'win32') throw new Error('oplock() is a Windows means')
+    if (!fs.existsSync(join(this.support, 'oplock.cs'))) {
+      fs.writeFileSync(join(this.support, 'oplock.cs'), OPLOCK_CS)
+      fs.writeFileSync(join(this.support, 'oplock.ps1'), OPLOCK_PS1)
+    }
+    const stopPath = join(this.support, `oplockstop-${++this.oplockCount}`)
+    const ps = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    const s = this.spawnTracked(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', join(this.support, 'oplock.ps1'), join(this.support, 'oplock.cs'), join(this.support, 'oplock-holder.dll'), path, stopPath], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }, 'oplock holder')
+    let out = ''
+    let err = ''
+    s.child.stdout?.setEncoding('utf8').on('data', (d: string) => (out += d))
+    s.child.stderr?.setEncoding('utf8').on('data', (d: string) => (err += d))
+    // The first holder of a harness compiles the class (a second or two); the ready line comes before the spawn.
+    const ready = await pollUntil(() => /READY|FAILED/.test(out) || s.code !== undefined, Math.max(this.opts.waitMs, 30_000))
+    if (!ready || !out.includes('READY')) {
+      endChild(s)
+      throw new Error(`the oplock holder did not hold ${path}: ${err.trim() || out.trim() || 'no ready line'}`)
+    }
+    let released = false
+    const release = async (): Promise<void> => {
+      if (released) return
+      released = true
+      fs.writeFileSync(stopPath, '')
+      await waitExit(s, this.opts.waitMs)
+    }
+    this.cleanups.push(release)
+    return { broke: () => /BROKE \d+/.test(out), release }
+  }
+
+  private oplockCount = 0
 
   private icacls(args: string[]): void {
     const r = spawnSync(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'icacls.exe'), args, { encoding: 'utf8', windowsHide: true })
@@ -3659,6 +3909,9 @@ function envSet(env: Record<string, string>, key: string, value: string | undefi
   if (value !== undefined) env[key] = value
 }
 
+/** A `beforeLock` hold's means (T7.15): bash the mkdir stub's gate files; cmd the batch oplock on apply.lock. */
+type LockHold = { kind: 'gate'; gate: string } | { kind: 'oplock'; oplock: { broke: () => boolean; release: () => Promise<void> } }
+
 class CaseRun {
   readonly hn: Harness
   readonly suite: Suite
@@ -4004,7 +4257,11 @@ class CaseRun {
    * `staged.txt` can list a member a later base or the case removes "with the size its stand-in would have" (schema.md).
    */
   private entries(): { final: Map<string, Entry>; based: Map<string, Entry> } {
-    const before = beforeOf(this.suite, this.c)
+    return this.entriesOf(beforeOf(this.suite, this.c))
+  }
+
+  /** entries() of any drive named as `before` names one (`base` and `set`; T7.15: a `beforeLock.becomes`). */
+  private entriesOf(before: { base?: string | null; set?: Record<string, Entry | null> }): { final: Map<string, Entry>; based: Map<string, Entry> } {
     const final = new Map<string, Entry>()
     const ever = new Map<string, Entry>()
     const apply = (entries: Record<string, Entry | null>): void => {
@@ -4052,6 +4309,13 @@ class CaseRun {
       appdir: undefined
     }
     this.values.pid = this.values.deadPid
+    // `{pid.other}` (T7.15): another dead process id, never `{pid}`'s.
+    if (JSON.stringify([beforeOf(this.suite, this.c), this.steps()]).includes('{pid.other}')) {
+      let other = deadPid()
+      for (let i = 0; i < 20 && String(other) === this.values.pid; i++) other = deadPid()
+      if (String(other) === this.values.pid) throw new Error('no second dead process id found for {pid.other}')
+      this.values.otherPid = String(other)
+    }
     if (this.twin !== 'cmd') {
       this.stubsForm = this.bashPwd(this.stubs)
       // {host.path}: the PATH the script inherits from the harness, as its shell spells it, the stub folder first.
@@ -4153,9 +4417,9 @@ class CaseRun {
   }
 
   /** A snapshot of the drive: a volume root's own entries left aside, a spelled folder under the case's spelling. */
-  private snap(): Snapshot {
+  private snap(skipPaths?: ReadonlySet<string>): Snapshot {
     const skipAtRoot = this.volumeHeld ? new Set([...this.volumeHeld, 'System Volume Information', '$RECYCLE.BIN']) : undefined
-    return scan(this.root, this.linkless, { skipAtRoot, spell: beforeOf(this.suite, this.c).spell })
+    return scan(this.root, this.linkless, { skipAtRoot, spell: beforeOf(this.suite, this.c).spell, skipPaths })
   }
 
   /** What the outside folder held as planted (T7.0c `after.outside: "unchanged"`). */
@@ -4391,6 +4655,9 @@ class CaseRun {
     this.holdNotes = []
     this.paused = this.replacesAtPause(ev) ? { decoy: null } : null
     await this.applyEvent(ev, env)
+    // T7.15 `beforeLock`: the hold's means, set up before the spawn (after applyEvent, which clears the bash stubs).
+    this.lockSnap = null
+    const lockHold = ev.beforeLock ? await this.prepareBeforeLock(env) : null
     // T7.10b round 16 (T7.8a review M-2): a start-file row's start folder as it stands right before the start; what it
     // holds afterwards that it did not hold here fails the row (judgeStartFolder).
     const startFolder = this.journal ? null : this.startFolderNow(ev)
@@ -4409,6 +4676,7 @@ class CaseRun {
     this.scriptPid = s.pid
     this.script = s
     for (const f of this.afterSpawn.splice(0)) f()
+    if (lockHold && ev.beforeLock) await this.holdBeforeLock(s, ev.beforeLock, lockHold, before)
     const state = x.state
     let exit: number | null | 'timeout' | 'running' = 'running'
     let parked: { after: Snapshot; records: StartRecord[] } | null = null
@@ -4489,7 +4757,8 @@ class CaseRun {
       // part of rule 1 (start-file-cases r1-first-resume): nothing printed, exit 0.
       await this.judge({ ...x, exit: undefined }, before, after, records, exit, elapsed)
       this.judgeJointStart(exit)
-    } else await this.judge(x, before, after, parked?.records ?? records, exit, elapsed)
+    } else await this.judge(x, before, after, parked?.records ?? records, exit, elapsed, false, this.lockSnap)
+    this.judgeDutyEnd(x, ev, this.lockSnap ?? before, before, after, parked?.records ?? records)
     this.judgeMeans(parked?.records ?? records)
     this.judgeFaultCounts()
     this.judgeDecoy(after)
@@ -5180,6 +5449,195 @@ class CaseRun {
   }
 
   private createdHolds: { rel: string; target: string | null; took: Promise<number | null>; seen: Promise<boolean>; stop: () => Promise<void> }[] = []
+
+  // --- the hold before the lock (T7.15, duties-schema.md `beforeLock`; the file header says why there) ---------------
+
+  /** The drive as a `beforeLock` left it, taken while the script is held (null: no such hold this step). */
+  private lockSnap: Snapshot | null = null
+
+  /** The hold's means, before the spawn: bash the mkdir stub's gate; cmd the batch oplock on apply.lock. */
+  private async prepareBeforeLock(env: Record<string, string>): Promise<LockHold> {
+    if (this.twin === 'cmd') {
+      const oplock = await this.hn.oplock(this.abs('updates/applying/apply.lock'))
+      this.note('beforeLock: a batch oplock on updates/applying/apply.lock (the holder made the file, empty), held before the spawn')
+      return { kind: 'oplock', oplock }
+    }
+    const gate = join(this.dir, 'lockgate')
+    for (const f of ['asked', 'go']) fs.rmSync(`${gate}.${f}`, { force: true })
+    writeBashStub(this.bash, this.stubs, 'mkdir', { fail: [], lockGate: 'updates/applying/apply.lock.d' })
+    envSet(env, 'HRH_LOCKGATE', gate)
+    this.note('beforeLock: the mkdir stub holds the first mkdir of updates/applying/apply.lock.d')
+    return { kind: 'gate', gate }
+  }
+
+  /**
+   * Waits until the script is held before its lock (bash: its first mkdir of the lock folder asked; cmd: the oplock broke
+   * and its `started` line stands), changes the drive as `beforeLock` says, takes the snapshot the end's `unchanged` and
+   * `rest` compare with, makes a file unreadable, and lets the script go; an `unreadable` ends `until` after that. A
+   * script that ends, or is not held, first fails the row: the drive was not changed.
+   */
+  private async holdBeforeLock(s: Spawned, bl: BeforeLock, hold: LockHold, before: Snapshot): Promise<void> {
+    const t0 = Date.now()
+    const logRel = 'updates/update.log'
+    const startedLine = (): boolean => {
+      try {
+        return fs.readFileSync(this.abs(logRel)).subarray(before.bytes.get(logRel)?.length ?? 0).toString('latin1').includes(' started by=')
+      } catch {
+        return false
+      }
+    }
+    const reached = (): boolean => (hold.kind === 'gate' ? fs.existsSync(`${hold.gate}.asked`) : hold.oplock.broke() && startedLine())
+    const letGo = async (): Promise<void> => {
+      if (hold.kind === 'gate') fs.writeFileSync(`${hold.gate}.go`, '')
+      else await hold.oplock.release()
+    }
+    await pollUntil(() => reached() || s.code !== undefined, this.hn.opts.childMs)
+    if (!reached()) {
+      const means = hold.kind === 'gate' ? 'its mkdir of the lock folder never came' : `the oplock ${hold.oplock.broke() ? 'broke' : 'never broke'}, the started line ${startedLine() ? 'stands' : 'does not stand'}`
+      this.problems.push(`beforeLock: the script ${s.code !== undefined ? `ended (exit ${String(s.code)})` : `was not held within ${this.hn.opts.childMs} ms`} before its lock (${means}): the drive was not changed`)
+      await letGo()
+      return
+    }
+    this.note(`beforeLock: held ${Date.now() - t0} ms after the spawn, ${hold.kind === 'gate' ? 'at its first mkdir of the lock folder' : 'at its lock test (the oplock broken, the started line written)'}`)
+    const ends: { ms: number | null; end: () => void }[] = []
+    try {
+      const refused = this.beforeLockChange(bl)
+      if (refused !== null) {
+        this.skipped ??= refused
+        endChild(s)
+        return
+      }
+      // cmd: the oplocked file left aside (an open of it would wait on the harness's own oplock).
+      this.lockSnap = this.snap(hold.kind === 'oplock' ? new Set(['updates/applying/apply.lock']) : undefined)
+      for (const u of bl.unreadable ?? []) {
+        const ms = u.until === 'end' ? null : Number(/^(\d+)s$/.exec(u.until)?.[1] ?? 'NaN') * 1000
+        const abs = this.abs(this.p(u.path))
+        if (this.twin === 'cmd') {
+          const holder = await this.hn.hold([{ path: abs, mode: 'Open', access: 'Read', share: 'None' }])
+          ends.push({ ms, end: () => void holder.release() })
+        } else {
+          const mode = fs.statSync(abs).mode & 0o7777
+          this.hn._chmodFor(abs, 0o000, mode)
+          let read = true
+          try {
+            fs.readFileSync(abs)
+          } catch {
+            read = false
+          }
+          if (read) throw new Error(`beforeLock unreadable: ${u.path} can still be read after its mode change to 000: the means did not take`)
+          ends.push({ ms, end: () => void (fs.existsSync(abs) && fs.chmodSync(abs, mode)) })
+        }
+        this.note(`beforeLock: ${u.path} cannot be read from the release ${ms === null ? "to the run's end" : `for ${ms} ms`}`)
+      }
+    } finally {
+      await letGo()
+    }
+    for (const e of ends) {
+      if (e.ms === null) continue
+      const t = realSetTimeout(e.end, e.ms)
+      this.hn._onCleanup(() => realClearTimeout(t))
+    }
+  }
+
+  /**
+   * Changes the drive as `beforeLock` says while the script is held: `set` on the drive as it stands (a path given null
+   * removed, any other planted anew); `becomes` by the difference between the case's drive before and the one named (a
+   * path the named drive lacks removed, with the folders that leaves empty and the named drive does not hold; a path it
+   * holds otherwise planted). What the run itself made (its `started`, its update.log line) is no path of the case's
+   * drive and stays as it stands unless the named drive holds that path. Answers why the run proves nothing (the host
+   * keeps the running apply.cmd: `needs: cmd-file-removable`), else null.
+   */
+  private beforeLockChange(bl: BeforeLock): string | null {
+    const now = this.entries()
+    const target = bl.becomes ? this.entriesOf(bl.becomes) : null
+    const changes = new Map<string, Entry | null>()
+    const final = target ? target.final : new Map(now.final)
+    const based = new Map([...now.based, ...(target?.based ?? [])])
+    if (target) {
+      for (const p of now.final.keys()) if (!target.final.has(p)) changes.set(p, null)
+      for (const [p, e] of target.final) if (JSON.stringify(now.final.get(p)) !== JSON.stringify(e)) changes.set(p, e)
+    } else {
+      for (const [p0, e] of Object.entries(bl.set ?? {})) {
+        const p = this.p(p0)
+        changes.set(p, e)
+        if (e === null) final.delete(p)
+        else {
+          final.set(p, e)
+          based.set(p, e)
+        }
+      }
+    }
+    const kept = (p: string, err: string): string | null => (this.twin === 'cmd' && p === 'updates/applying/apply.cmd' ? `the host keeps the running apply.cmd (${err}): it cannot be removed while the script runs (needs cmd-file-removable: LockBatchFilesWhenInUse)` : null)
+    const removed: string[] = []
+    for (const [p, e] of changes) {
+      if (e !== null) continue
+      const abs = this.abs(p)
+      try {
+        fs.rmSync(abs, { recursive: true, force: true })
+      } catch (err) {
+        const why = kept(p, (err as Error).message)
+        if (why !== null) return why
+        throw err
+      }
+      if (fs.existsSync(abs)) {
+        const why = kept(p, 'it still stands after its removal')
+        if (why !== null) return why
+        throw new Error(`beforeLock: ${p} still stands after its removal`)
+      }
+      removed.push(p)
+      for (let d = posix.dirname(p); target && d !== '.' && d !== ''; d = posix.dirname(d)) {
+        const absd = this.abs(d)
+        if (!fs.existsSync(absd) || fs.readdirSync(absd).length > 0 || target.final.has(d) || [...target.final.keys()].some((k) => k.startsWith(`${d}/`))) break
+        fs.rmdirSync(absd)
+      }
+    }
+    const planted: string[] = []
+    for (const p of [...changes.keys()].sort()) {
+      const e = changes.get(p)
+      if (!e) continue
+      if (typeof e.link === 'object') throw new Error(`beforeLock: ${p} is a link object, which a beforeLock cannot plant`)
+      const abs = this.abs(p)
+      if (e.dir) fs.mkdirSync(abs, { recursive: true })
+      else {
+        fs.rmSync(abs, { recursive: true, force: true })
+        this.plant(e, abs, p, final, based)
+      }
+      planted.push(p)
+    }
+    this.note(`beforeLock: ${target ? `became ${bl.becomes?.base ?? 'an empty root'}${bl.becomes?.set ? ' and its set' : ''}` : 'set'}: removed ${removed.length > 0 ? removed.join(', ') : 'nothing'}; planted ${planted.length > 0 ? planted.join(', ') : 'nothing'}`)
+    return null
+  }
+
+  /**
+   * duties-schema.md's three ends (T7.15), held as that file defines them whatever the case's paths name: `yielded` and
+   * `ended-at-once` wait for nothing (no `waited` or `timeout` line), leave no `done`, write no last-result.txt line,
+   * start nothing, give their lock back (bash: no apply.lock.d) and delete exactly the one marker their own start caused
+   * (the highest-numbered `launch-<n>` for `resume`, `finish-<n>` for a pid, none when there is none), every other kept;
+   * `ended-at-next-line` (cmd) writes no line after its `started` line, touches no marker, leaves no `done` and starts
+   * nothing. `held` is the drive the script was let go on.
+   */
+  private judgeDutyEnd(x: Expect, ev: CaseEvent, held: Snapshot, before: Snapshot, after: Snapshot, records: StartRecord[]): void {
+    const st = x.state
+    if (st !== 'yielded' && st !== 'ended-at-once' && st !== 'ended-at-next-line') return
+    const say = (m: string): void => void this.problems.push(`state ${st}: ${m}`)
+    const events = (this.appended('updates/update.log', before, after).lines ?? []).map((l) => l.split(' ')[2] ?? '')
+    if (st === 'ended-at-next-line') {
+      if (events.length !== 1 || events[0] !== 'started') say(`the run wrote ${events.length} line(s) (${events.join(', ')}), its started line alone expected`)
+    } else if (events.some((e) => e === 'waited' || e === 'timeout')) say(`the run waited (${events.join(', ')})`)
+    if (after.nodes.has('updates/applying/done')) say('done stands')
+    const lr = this.appended('updates/last-result.txt', before, after).lines ?? []
+    if (lr.length > 0) say(`last-result.txt took ${lr.length} line(s)`)
+    if (records.length > 0) say(`it started ${records.length} program(s)`)
+    if (this.twin !== 'cmd' && after.nodes.has('updates/applying/apply.lock.d')) say('apply.lock.d stands: the lock was not given back')
+    const marks = (snap: Snapshot): string[] => ['launch', 'finish'].flatMap((k) => [1, 2, 3].map((n) => `${k}-${n}`)).filter((m) => snap.nodes.get(`updates/applying/${m}`)?.kind === 'file')
+    const had = marks(held)
+    const has = marks(after)
+    const gone = had.filter((m) => !has.includes(m))
+    const made = has.filter((m) => !had.includes(m))
+    const own = st === 'ended-at-next-line' ? undefined : had.filter((m) => m.startsWith(ev.start === 'rule1' ? 'launch-' : 'finish-')).sort().pop()
+    const want = own === undefined ? [] : [own]
+    if (gone.join() !== want.join() || made.length > 0) say(`markers: ${gone.length > 0 ? `${gone.join(', ')} deleted` : 'none deleted'}${made.length > 0 ? `, ${made.join(', ')} made` : ''}; expected ${want.length > 0 ? `${want[0]} deleted` : 'none deleted'}, every other kept`)
+  }
 
   // --- spawning -------------------------------------------------------------------------------------------------------
 
@@ -6347,7 +6805,8 @@ class CaseRun {
 
   // --- the whole judgment -------------------------------------------------------------------------------------------------
 
-  async judge(x: Expect, before: Snapshot, after: Snapshot, records: StartRecord[], exit: number | null | 'timeout' | 'running', elapsed: number, probing = false): Promise<void> {
+  /** `held` (T7.15): the drive as a `beforeLock` left it, which `unchanged` and `rest: unchanged` compare with. */
+  async judge(x: Expect, before: Snapshot, after: Snapshot, records: StartRecord[], exit: number | null | 'timeout' | 'running', elapsed: number, probing = false, held: Snapshot | null = null): Promise<void> {
     if (x.log) {
       if (Array.isArray(x.log)) this.judgeLog(x.log, before, after, 'updates/update.log')
       else this.judgeLogInstances(x.log, before, after, 'updates/update.log')
@@ -6355,7 +6814,7 @@ class CaseRun {
     if (x.lastResult) this.judgeLastResult(x.lastResult, before, after)
     const pickedRel = x.pick ? this.judgePick(x.pick, before, after) : null
     const pickedFrom = x.pick && pickedRel ? (x.pick.oneOf.map((p) => this.p(p)).find((p) => basename(p) === pickedRel) ?? null) : null
-    this.judgeAfter(x.after, before, after, pickedFrom)
+    this.judgeAfter(x.after, held ?? before, after, pickedFrom)
     if (probing) return
     // T7.10b round 16 (T7.8a review M-2): a start file makes no path the case does not name.
     if (!this.journal) this.judgeNewPaths(x, before, after, pickedRel, pickedFrom)

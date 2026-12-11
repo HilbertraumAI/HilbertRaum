@@ -62,7 +62,13 @@
 //     command rows, three roots' names being ones Windows, where it was made, cannot hold);
 //   launcher-recovery.cmd (that file's header; T7.10b round 12's measure, the rules again in round 13): rules 26 + 25
 //     (28 and 25 s), counter in 8 parts of 10 to 11 rows (11 to 23 s each), env 9 (11 s), roots 12 + 12 (14 and 13 s):
-//     167 rows since T7.0e's round 3 (166 after its round 2, 162 after its batch 2, 144 before), about 227 s on the box.
+//     167 rows since T7.0e's round 3 (166 after its round 2, 162 after its batch 2, 144 before), about 227 s on the box;
+//   T7.15's duties addendum (duties.json, record 5.5's duty row; each file timed by vitest alone, the box under other
+//     programs' load): apply-script.cmd.duties in 6 parts of 3 or 4 rows (9 to 19 s each on the box, about 22 to 43 s
+//     on CI), apply-script.sh.duties 1 file of 46 rows, 23 a system (swept in WSL: the sh rows in 7 s, the command rows
+//     in 9 s). The re-read after the lock gives a handoff.txt that stands without a usable version the three spread reads
+//     again, so each such existing case (about 20 rows of handoff.json and ends.json) takes about 6.5 s more a cmd row on
+//     the box and 2 s more a bash row.
 // The seven shared files themselves run on every windows leg (ungated): one harness and one process watch per file
 // (T7.10 re-check N-4). T7.10b split this file four ways by concern (the orchestrator's Q2, round 2's item 4 and round
 // 6's ruling): this file (the coverage rows, the args-word proofs, the slow-start row), apply-script.proofs.test.ts (the
@@ -134,9 +140,10 @@ describe('the journal goldens, as the harness reads them', () => {
     // PROVENANCE.md's 209 cases, T7.0c's addendum of 116 (5c582a14), T7.0d's synced-folder cases, 46 (130bf7a3), the
     // bash lock's six-turn case (4ad4f2d3) and T7.0d addendum 2's four entries (the rule-1 resumes through a link and
     // the other-case HOME pair), T7.0e round 4's one (an inherited keyword handed to a rule-1 resume, T7.10b round 14) and
-    // PR-7a's exit fix round's seven (four J2 resumes of a drive with no start file, M-1; three file links, L-1),
-    // repeated on purpose: the count fails a loader that drops a case file, which the lint above would pass.
-    expect(suite.cases.size).toBe(384)
+    // PR-7a's exit fix round's seven (four J2 resumes of a drive with no start file, M-1; three file links, L-1) and
+    // T7.0g's duties addendum's 26 (duties.json, d0f1968f), repeated on purpose: the count fails a loader that drops a
+    // case file, which the lint above would pass.
+    expect(suite.cases.size).toBe(410)
   })
 
   it('gives every case of every twin exactly one row file, and every row file registers its own rows', () => {
@@ -153,9 +160,10 @@ describe('the journal goldens, as the harness reads them', () => {
     expect(new Set(titles).size).toBe(titles.length)
     expect(titles).toHaveLength([...suite.cases.values()].reduce((n, c) => n + c.twins.length, 0))
     // PROVENANCE.md's 575 case-and-twin runs, T7.0c's addendum's 272 (5c582a14), T7.0d's 84 (130bf7a3), the six-turn
-    // case's 2 (4ad4f2d3), T7.0d addendum 2's 6, T7.0e round 4's 2 (sh, command) and the exit fix round's 21 (seven
-    // cases, each for cmd, sh and command), repeated on purpose: it fails a loader that drops a case file.
-    expect(titles).toHaveLength(962)
+    // case's 2 (4ad4f2d3), T7.0d addendum 2's 6, T7.0e round 4's 2 (sh, command), the exit fix round's 21 (seven
+    // cases, each for cmd, sh and command) and the duties addendum's 68 (22 cmd, 23 sh, 23 command), repeated on purpose:
+    // it fails a loader that drops a case file.
+    expect(titles).toHaveLength(1030)
   })
 
   it("skips every cmd row file on Windows under a Node older than 24, with the owner's reason, and nothing else (Q1)", () => {

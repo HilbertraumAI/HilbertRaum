@@ -41,7 +41,8 @@ export interface RowFileSpec {
  * each row's own time, about 1.5 s of file start): rules 2 parts, the counter 8 (its three-start cases wait between
  * their starts), the environment 1, the roots 2; the bash ones 1 each (both twins' CI rows: T7.10b round 13 ran each
  * file as registerRows runs it, CI's options, in WSL: 13.5, 14.4, 2.2 and 4.4 s, so at most about 33 s on CI). Their
- * headers state their part.
+ * headers state their part. T7.15's duties (duties.json): the cmd concern 6 parts (at most 19 s on the box), the bash
+ * one 1 file (23 rows a system, 7 to 9 s swept in WSL).
  */
 export const ROW_FILES = {
   'apply-script.cmd.test.ts': { suite: 'journal-states', script: 'cmd', files: ['states.json'], part: [1, 10] },
@@ -133,6 +134,12 @@ export const ROW_FILES = {
   'apply-script.cmd.roots-5.test.ts': { suite: 'journal-states', script: 'cmd', files: 'roots', part: [5, 7] },
   'apply-script.cmd.roots-6.test.ts': { suite: 'journal-states', script: 'cmd', files: 'roots', part: [6, 7] },
   'apply-script.cmd.roots-7.test.ts': { suite: 'journal-states', script: 'cmd', files: 'roots', part: [7, 7] },
+  'apply-script.cmd.duties.test.ts': { suite: 'journal-states', script: 'cmd', files: ['duties.json'], part: [1, 6] },
+  'apply-script.cmd.duties-2.test.ts': { suite: 'journal-states', script: 'cmd', files: ['duties.json'], part: [2, 6] },
+  'apply-script.cmd.duties-3.test.ts': { suite: 'journal-states', script: 'cmd', files: ['duties.json'], part: [3, 6] },
+  'apply-script.cmd.duties-4.test.ts': { suite: 'journal-states', script: 'cmd', files: ['duties.json'], part: [4, 6] },
+  'apply-script.cmd.duties-5.test.ts': { suite: 'journal-states', script: 'cmd', files: ['duties.json'], part: [5, 6] },
+  'apply-script.cmd.duties-6.test.ts': { suite: 'journal-states', script: 'cmd', files: ['duties.json'], part: [6, 6] },
   'apply-script.sh.test.ts': { suite: 'journal-states', script: 'sh', files: ['states.json', 'cross-os.json'], part: [1, 2] },
   'apply-script.sh.states-2.test.ts': { suite: 'journal-states', script: 'sh', files: ['states.json', 'cross-os.json'], part: [2, 2] },
   'apply-script.sh.ends.test.ts': { suite: 'journal-states', script: 'sh', files: ['ends.json'], part: [1, 2] },
@@ -149,6 +156,7 @@ export const ROW_FILES = {
   'apply-script.sh.apply-4.test.ts': { suite: 'journal-states', script: 'sh', files: ['apply.json'], part: [4, 4] },
   'apply-script.sh.lock-args.test.ts': { suite: 'journal-states', script: 'sh', files: ['lock-args.json'] },
   'apply-script.sh.roots.test.ts': { suite: 'journal-states', script: 'sh', files: 'roots' },
+  'apply-script.sh.duties.test.ts': { suite: 'journal-states', script: 'sh', files: ['duties.json'] },
   'launcher-recovery.cmd.test.ts': { suite: 'start-file-cases', script: 'cmd', files: ['rule1.json', 'rule2.json', 'rule3-check.json'], part: [1, 2] },
   'launcher-recovery.cmd.rules-2.test.ts': { suite: 'start-file-cases', script: 'cmd', files: ['rule1.json', 'rule2.json', 'rule3-check.json'], part: [2, 2] },
   'launcher-recovery.cmd.counter.test.ts': { suite: 'start-file-cases', script: 'cmd', files: ['counter.json'], part: [1, 8] },
