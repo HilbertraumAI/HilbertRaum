@@ -493,6 +493,47 @@
         "started": null,
         "after": {"paths":{"updates/applying/handoff.txt":{"unchanged":true},"updates/applying/apply.cmd":{"unchanged":true},"updates/applying/apply.sh":{"unchanged":true},"updates/applying/finish-1":{"absent":true},"updates/applying/journal.txt":{"absent":true},"updates/applying/done":{"absent":true},"updates/applying/apply.lock.d":{"absent":true},"updates/unconfirmed.txt":{"absent":true}},"mayExist":["updates/applying/apply.lock"],"rest":"unchanged"}
       }
+    },
+    {
+      "id": "duty-yield-handoff-appears-unreadable",
+      "why": "5.5 the duty row: when handoff.txt stands but names another hand-off (another `version`, `pid`, `os` or `boot`, or one stands where none stood at its start: Rm1 (c)) and no journal stands, it yields; a handoff.txt that stands but cannot be read gets the three spread reads of 5.3 \"An open journal\" before it counts as another hand-off (Rm1 (b)); G0 (a read error deletes nothing). As duty-yield-handoff-appears, but the handoff.txt that appears cannot be read for the rest of the run. It stands where none stood at the start, and after the spread reads it counts as another hand-off: either way the run yields, with no J1 wait and no `waited` line (table B.5 \"J1 acknowledged\": the duty row's checks, a yield among them, come before the wait, so the run never reaches the T-nothing of \"Nothing to resume\": the folder stays and nothing starts). Its own marker, the highest launch-<n>, goes; the hand-off's finish-1 and its handoff.txt stay; both lines carry the writer token it started with, `apply` (no version then)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"kit","set":{"updates/applying/apply.cmd":{"script":"apply.cmd"},"updates/applying/apply.sh":{"script":"apply.sh"},"updates/applying/launch-1":{"empty":true}}},
+      "event": {"start":"rule1","beforeLock":{"set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"},"updates/applying/finish-1":{"empty":true}},"unreadable":[{"path":"updates/applying/handoff.txt","until":"end"}]}},
+      "sameAs": "duty-yield-handoff-appears"
+    },
+    {
+      "id": "duty-yield-handoff-appears-empty",
+      "why": "5.5 the duty row: when handoff.txt stands but names another hand-off (another `version`, `pid`, `os` or `boot`, or one stands where none stood at its start: Rm1 (c)) and no journal stands, it yields: it writes nothing, removes nothing, deletes only the one marker its own start caused, logs result code=yielded, gives its lock back and ends, starting nothing. As duty-yield-handoff-appears, but the handoff.txt that appears is a file of no bytes: it can be read and gives no usable value (5.5 \"Reading `handoff.txt`\": a handoff.txt that exists is read three times, spread over the start-file replacement's bound, before the apply concludes that it holds no usable value). It stands where none stood at the start, and that names another hand-off whatever the file holds: the run yields. It is not the end at once of the duty row (handoff.txt is not gone), and not the T-nothing of \"Nothing to resume\" (a handoff.txt with no usable `version` line; in J1, after the wait): table B.5 \"J1 acknowledged\" puts the duty row's checks, a yield among them, before the wait, each at once, with no wait, no start and no `done`. The empty file stays as it is; the highest launch-<n> goes and finish-1 stays; both lines carry the writer token it started with, `apply`",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"kit","set":{"updates/applying/apply.cmd":{"script":"apply.cmd"},"updates/applying/apply.sh":{"script":"apply.sh"},"updates/applying/launch-1":{"empty":true}}},
+      "event": {"start":"rule1","beforeLock":{"set":{"updates/applying/handoff.txt":{"empty":true},"updates/applying/finish-1":{"empty":true}}}},
+      "expect": {
+        "state": "yielded",
+        "log": [
+          "apply {os} started by=start-file",
+          "apply {os} result code=yielded"
+        ],
+        "lastResult": [],
+        "started": null,
+        "after": {"paths":{"updates/applying/handoff.txt":{"empty":true},"updates/applying/apply.cmd":{"unchanged":true},"updates/applying/apply.sh":{"unchanged":true},"updates/applying/started":{"empty":true},"updates/applying/launch-1":{"absent":true},"updates/applying/finish-1":{"empty":true},"updates/applying/journal.txt":{"absent":true},"updates/applying/done":{"absent":true},"updates/applying/apply.lock.d":{"absent":true}},"mayExist":["updates/applying/apply.lock"],"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "duty-same-handoff-pid-leading-zeros",
+      "why": "5.5 the duty row: otherwise it goes on only when handoff.txt still stands and names the same hand-off it read at its start, the same `version` and the same `pid`, `os` and `boot` lines, and then by what the re-read gave. 5.5 \"Reading `handoff.txt`\": `pid` (bash's wait, and both scripts' re-read after the lock): 1 to 10 digits, read as a decimal number (leading zeros dropped, never octal: `cmd` drops them as text and never gives the value to `set /a`). The file was written again with the same five lines, but its `pid` line carries the same number with zeros in front, 10 digits in all, the limit. Read as a decimal number it is the `pid` the start read, so the re-read names the same hand-off: the run goes on (no yield) and installs the update; the bash twins find no live process under that number and do not wait (s=0). The end is j0-app's",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0"},
+      "event": {"start":"handoff","beforeLock":{"set":{"updates/applying/handoff.txt":{"lines":["pid {pid.pad10}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}}},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "duty-same-handoff-pid-11-digits",
+      "why": "5.5 \"Reading `handoff.txt`\": `pid` (bash's wait, and both scripts' re-read after the lock): 1 to 10 digits; the first line of a key decides: when its value fails its test, that key is unusable; an unusable `pid`, `os` or `boot` reads as absent. 5.5 the duty row: otherwise it goes on only when handoff.txt still stands and names the same hand-off it read at its start, the same `version` and the same `pid`, `os` and `boot` lines. The `pid` line has 11 digits (the number of the script's own argument with zeros in front), one too many: `pid` reads as absent at the start, and again after the lock, when the file has been written anew with the same five lines. Nothing differs between the two reads, neither a value as read (`version`, `os` and `boot` the same, `pid` absent both times) nor a byte of a line: the same hand-off, and the run goes on (no yield, no end at once). Its `version` line is usable, so the run has its own version (5.5 \"The apply's own version\") and writes as apply-1.1.0; the bash twins have no process to wait for (the `waited` event: s=0). The end is j0-app's",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid.pad11}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {"start":"handoff","beforeLock":{"set":{"updates/applying/handoff.txt":{"lines":["pid {pid.pad11}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}}},
+      "sameAs": "j0-app"
     }
   ]
 }

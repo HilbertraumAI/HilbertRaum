@@ -85,6 +85,52 @@ folder left.
 - A script that passes its gate after `handoff.txt` went (no `handoff.txt` at its start's reads): it keeps "Nothing to
   resume", the wait and the T-nothing end, which `ends.json` already holds (`nothing-staged-but-no-handoff`).
 
+## Four more cases, from T7.15's review (2026-12-11)
+
+Appended to `duties.json` on 2026-12-11 by the wave's golden writer (Fable 5.2), **written from the record alone at
+`24a37305`** (`docs/app-updates.md`, branch `feat/updates-apply`): four orders of events that T7.15's review found
+no case pinning. Every expected value is stated from the record rows the table names; none comes from a script, a
+probe, a harness or a test, and the writer opened neither script, no helper, no test file and no paper of T7.15's
+review or of the protocol model. No existing case was changed: `duties.json` holds 30 cases now, and the sections
+above stand as T7.0g wrote them for the first 26.
+
+What the writer read for them: the record at `24a37305`, its 5.1 (G0), 5.3 ("`handoff.txt`", "`journal.txt`", "An
+open journal") and 5.5 (the rows the table names, the events table, table B.5 and the paragraphs below it), with the
+record's other sentences on the re-read (5.4 "Step (1)'s place" and "A3", the PR-7b bullet of 11.3); and one
+sentence of the record at `112b892d` (how "Reading `handoff.txt`" read `pid` then, below). For the form only:
+`schema.md`, `duties-schema.md`, `drive.json`, this file, the 26 cases, `j0-app` and `timeout-j1-app`
+(`states.json`) and the `wait-gate-*` cases of `handoff.json` (the words `{pid.pad10}` and `{pid.pad11}`). And the
+orchestrator's two sheets of rulings on T7.0g, which are no source of a value.
+
+| Case | Record rows | The reading, and the end | Written |
+|---|---|---|---|
+| `duty-yield-handoff-appears-unreadable` | 5.5 the duty row ("or one stands where none stood at its start: Rm1 (c)"; "A `handoff.txt` that stands but cannot be read gets the three spread reads of 5.3 "An open journal" before it counts as another hand-off (Rm1 (b))"; the yield and its writer token); 5.3 "An open journal"; 5.5 "Markers on the lock", the `result` event, table B.5 "J1 acknowledged" and "yielded"; 5.1 G0 | The start read no `handoff.txt` and no journal; the file that appears cannot be read to the end of the run. By the row's words it gets the spread reads (it stands and cannot be read), and the end does not hang on them: a `handoff.txt` stands where none stood. **The run yields**, value for value as `duty-yield-handoff-appears` (`sameAs`): `started` and `result code=yielded` with the writer `apply`, no `waited` line, the highest `launch-<n>` gone, nothing else touched, nothing started. It never reaches the T-nothing of "Nothing to resume": B.5 "J1 acknowledged" puts the duty row's checks before the wait | from the record alone at `24a37305` |
+| `duty-yield-handoff-appears-empty` | 5.5 the duty row (the same clause; the yield); 5.5 "Reading `handoff.txt`" ("A `handoff.txt` or `journal.txt` that exists is read three times ... before the apply concludes that it holds no usable value"); "Nothing to resume"; "Markers on the lock"; the `result` event; table B.5 "J1 acknowledged", "yielded", "T-nothing" | A file of no bytes can be read and gives no usable value. It stands where none stood at the start, which names another hand-off whatever the file holds: **the run yields**, with the same lines and the same folder as the case above, the empty file left as it is. Not the row's end at once (`handoff.txt` is not gone). Not T-nothing ("a `handoff.txt` with no usable `version` line" is "Nothing to resume"'s, "in J1, after the wait"): the yield comes before the wait | from the record alone at `24a37305` |
+| `duty-same-handoff-pid-leading-zeros` | 5.5 the duty row ("it goes on only when `handoff.txt` still stands and names the same hand-off it read at its start, the same `version` and the same `pid`, `os` and `boot` lines, and then by what the re-read gave"; "What names the hand-off"); 5.5 "Reading `handoff.txt`" ("`pid` (bash's wait, and both scripts' re-read after the lock ...): 1 to 10 digits, read as a decimal number (leading zeros dropped, never octal: `cmd` drops them as text ...)") | The re-read reads `pid` as a decimal number, so the line with zeros in front (`{pid.pad10}`: 10 digits, inside the limit) gives the `pid` the start read: the same hand-off. **The run goes on**, with no yield and no spread reads (the file reads at once), and ends as `j0-app` (`sameAs`): the update installed, the new app started | from the record alone at `24a37305` |
+| `duty-same-handoff-pid-11-digits` | 5.5 "Reading `handoff.txt`" ("1 to 10 digits"; "The first line of a key decides: when its value ... fails its test, that key is **unusable**"; "an unusable `pid`, `os` or `boot` reads as absent"); 5.5 the duty row (the same clause as above); "The apply's own version"; the `waited` event | A `pid` line of 11 digits (`{pid.pad11}`) is unusable and reads as absent, at the start and again in the file written anew with the same five lines. The two reads give the same values (`version`, `os`, `boot`; `pid` absent both times) and the same bytes: the same hand-off. **The run goes on**, with no yield and no end at once, writes as `apply-1.1.0` (its `version` line is usable) and ends as `j0-app` (`sameAs`) | from the record alone at `24a37305` |
+
+Readings these four rest on (the writer's, each from the record's words; a reviewer may ask for a ruling):
+
+- **"The same `pid`, `os` and `boot` lines" means the same values as read.** "Reading `handoff.txt`" says how "both
+  scripts' re-read after the lock" reads `pid`: as a decimal number, leading zeros dropped, cmd dropping them as
+  text. cmd waits by its probe and uses `pid` for nothing else, so that sentence has a use only if the number is what
+  the re-read compares; the duty row's "What names the hand-off" and 11.3 name the hand-off by its `version`, `pid`,
+  `os` and `boot`. At `112b892d` the same row said "`pid` (bash's wait; cmd does not read it)", and T7.0g left a
+  `pid` with zeros in front unpinned (the first point of "Not pinned here" above): the record at `24a37305` settles
+  that half of the point. A `handoff.txt` rewritten with CR LF line ends stays unpinned.
+- **A `handoff.txt` "stands" when its name is there**, whatever it holds and whether or not it can be read: the duty
+  row itself tells "stands" from "can be read", and 5.3 says the same of the journal's name ("exists ..., whatever
+  it holds"). So an empty file that appears where none stood is the row's "one stands where none stood at its start".
+- **Two reads that give no usable `pid` give the same `pid`** (absent both times). `handoff.json`'s `wait-gate-*`
+  cases already hold that on the bash twins for a file nobody rewrote (an unusable `pid`, `os` or `boot`, and the
+  update installed).
+- **The spread reads of the first two cases are not asserted** (a case asserts outcomes, never durations): each
+  yields with them and without them.
+
+Not pinned by these four: a `pid`, `os` or `boot` that is usable at one read and unusable at the other (a `pid` of
+11 digits after one of 10); a `boot` with zeros in front at the re-read (the record reads it "as a decimal number
+too, leading zeros dropped"); two unusable `pid` lines of different bytes.
+
 ## No key
 
 No file here holds a key, a signature or a seed.
