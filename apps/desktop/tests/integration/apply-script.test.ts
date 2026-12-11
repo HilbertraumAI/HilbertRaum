@@ -53,22 +53,26 @@
 // about 58 s on CI; PR-7a's exit fix round (the orchestrator's follow-up, 2026-12-05) to about 25 s a file on the box,
 // about 54 s on CI: every row swept again on the box (apply.cmd dcab7838, apply.sh 7c9f2ad6; impl/p7/exit/fix/rebalance),
 // parts only added (a concern keeps its count when every part fits), each changed file then timed by vitest alone:
-//   apply-script.cmd: states 10 parts, cross-os 1, ends 10, handoff 19, journal-file 12, apply 28, lock-args 2, roots 7
-//     (89 files; the box runs 288 rows, 254 of the case files and 34 of the roots, about 20 minutes swept; a CI leg that
-//     can make a file link runs the 7 rows that need one too; the cloud rows, the slow budget rows and the roots' full
-//     product are box-only);
+//   apply-script.cmd: states 10 parts, cross-os 1, ends 12, handoff 20, journal-file 12, apply 28, lock-args 3, roots 10
+//     (96 files; 89 before T7.15's fix round raised ends from 10, handoff from 19, lock-args from 2 and the roots from 7;
+//     the box runs 288 rows, 254 of the case files and 34 of the roots, about 20 minutes swept; a CI leg that can make a
+//     file link runs the 7 rows that need one too; the cloud rows, the slow budget rows and the roots' full product are
+//     box-only);
 //   apply-script.sh: states and cross-os 2, ends 2, handoff 3, journal-file 3, apply 4, lock-args 1, roots 1 (16 files;
 //     353 sh rows swept in WSL in 220 s, 350 command rows in 248 s; T7.10b's per-file table counted 339 and 337 sh and
 //     command rows, three roots' names being ones Windows, where it was made, cannot hold);
 //   launcher-recovery.cmd (that file's header; T7.10b round 12's measure, the rules again in round 13): rules 26 + 25
 //     (28 and 25 s), counter in 8 parts of 10 to 11 rows (11 to 23 s each), env 9 (11 s), roots 12 + 12 (14 and 13 s):
 //     167 rows since T7.0e's round 3 (166 after its round 2, 162 after its batch 2, 144 before), about 227 s on the box;
-//   T7.15's duties addendum (duties.json, record 5.5's duty row; each file timed by vitest alone, the box under other
-//     programs' load): apply-script.cmd.duties in 6 parts of 3 or 4 rows (9 to 19 s each on the box, about 22 to 43 s
-//     on CI), apply-script.sh.duties 1 file of 46 rows, 23 a system (swept in WSL: the sh rows in 7 s, the command rows
-//     in 9 s). The re-read after the lock gives a handoff.txt that stands without a usable version the three spread reads
-//     again, so each such existing case (about 20 rows of handoff.json and ends.json) takes about 6.5 s more a cmd row on
-//     the box and 2 s more a bash row.
+//   T7.15's duties addendum (duties.json, record 5.5's duty row, 30 cases since fb021182; each file timed by vitest
+//     alone, the box's CPU load noted per file): apply-script.cmd.duties in 6 parts of 4 or 5 rows (13 to 20 s each on
+//     the box, about 30 to 45 s on CI), apply-script.sh.duties 1 file of 54 rows, 27 a system (swept in WSL: the sh rows
+//     in 9 s, the command rows in 11 s). The re-read after the lock gives a handoff.txt that stands without a usable
+//     version the three spread reads again, so each such existing case (about 20 rows of handoff.json and ends.json)
+//     takes about 6.5 s more a cmd row on the box and 2 s more a bash row: such a cmd row alone takes 15 to 20 s on the
+//     quiet box, and T7.15's fix round split ends, handoff, lock-args and the roots into more parts for it (above; every
+//     part of those four 9 to 25 s on the quiet box). cmd's delays count loop turns, so a box busy with other programs
+//     stretches them: one such row took up to 29 s alone there.
 // The seven shared files themselves run on every windows leg (ungated): one harness and one process watch per file
 // (T7.10 re-check N-4). T7.10b split this file four ways by concern (the orchestrator's Q2, round 2's item 4 and round
 // 6's ruling): this file (the coverage rows, the args-word proofs, the slow-start row), apply-script.proofs.test.ts (the
@@ -141,9 +145,9 @@ describe('the journal goldens, as the harness reads them', () => {
     // bash lock's six-turn case (4ad4f2d3) and T7.0d addendum 2's four entries (the rule-1 resumes through a link and
     // the other-case HOME pair), T7.0e round 4's one (an inherited keyword handed to a rule-1 resume, T7.10b round 14) and
     // PR-7a's exit fix round's seven (four J2 resumes of a drive with no start file, M-1; three file links, L-1) and
-    // T7.0g's duties addendum's 26 (duties.json, d0f1968f), repeated on purpose: the count fails a loader that drops a
-    // case file, which the lint above would pass.
-    expect(suite.cases.size).toBe(410)
+    // T7.0g's duties addendum's 26 (duties.json, d0f1968f) and the four its file took from T7.15's review (fb021182),
+    // repeated on purpose: the count fails a loader that drops a case file, which the lint above would pass.
+    expect(suite.cases.size).toBe(414)
   })
 
   it('gives every case of every twin exactly one row file, and every row file registers its own rows', () => {
@@ -161,9 +165,9 @@ describe('the journal goldens, as the harness reads them', () => {
     expect(titles).toHaveLength([...suite.cases.values()].reduce((n, c) => n + c.twins.length, 0))
     // PROVENANCE.md's 575 case-and-twin runs, T7.0c's addendum's 272 (5c582a14), T7.0d's 84 (130bf7a3), the six-turn
     // case's 2 (4ad4f2d3), T7.0d addendum 2's 6, T7.0e round 4's 2 (sh, command), the exit fix round's 21 (seven
-    // cases, each for cmd, sh and command) and the duties addendum's 68 (22 cmd, 23 sh, 23 command), repeated on purpose:
-    // it fails a loader that drops a case file.
-    expect(titles).toHaveLength(1030)
+    // cases, each for cmd, sh and command) and the duties addendum's 80 (26 cmd, 27 sh, 27 command; 68 before its four
+    // cases of fb021182), repeated on purpose: it fails a loader that drops a case file.
+    expect(titles).toHaveLength(1042)
   })
 
   it("skips every cmd row file on Windows under a Node older than 24, with the owner's reason, and nothing else (Q1)", () => {

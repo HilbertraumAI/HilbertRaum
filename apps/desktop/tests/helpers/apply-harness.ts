@@ -82,16 +82,17 @@
 //   that file for writing, which breaks the oplock, and Windows holds that open until the holder closes its handle. The
 //   row changes the drive only once the oplock broke and the run's `started` line stands in update.log: both reads lie
 //   before that line, the lock test right after it. The holder's file is the one entry the means adds: the lock test
-//   itself creates it, empty, when it is missing (`>>`), and the record gives its presence no meaning (B.1); the cases
-//   name it in `mayExist` where the folder stays, and the snapshots taken while the oplock stands leave it aside (an
-//   open of it would wait on the harness's own oplock).
+//   itself creates it, empty, when it is missing (`>>`), no line of apply.cmd before that test reads the name, and the
+//   record gives its presence no meaning (B.1; T7.15's disposition, Q1); the cases name it in `mayExist` where the
+//   folder stays, and the snapshots taken while the oplock stands leave it aside (an open of it would wait on the
+//   harness's own oplock).
 // `unchanged` and `rest: unchanged` are judged against a snapshot of the drive as `beforeLock` left it, taken while the
 // script is held; `log` and `lastResult` against the drive before the start. `unreadable` begins as the script is let
 // go (cmd: a hold that shares nothing, taken while it is held; bash: the file's mode 000) and ends after `until`. A
 // `set` that removes the running apply.cmd needs `cmd-file-removable`: LockBatchFilesWhenInUse is read, never set, and
 // a removal the host refuses all the same skips the row, counted. The three ends duties-schema.md adds (`yielded`,
 // `ended-at-once`, `ended-at-next-line`) are held as that file defines them whatever the case's paths name
-// (judgeDutyEnd).
+// (judgeDutyEnd), a new name anywhere on the drive (but update.log) included: one no key of the case names fails the row.
 //
 // How printed output is compared (today-lines.json, "printing"): byte for byte. cmd's output is read as the bytes cmd
 // wrote at its console's code page; every expected line is ASCII (table B.7 and today's templates), and a filled-in
@@ -5637,6 +5638,15 @@ class CaseRun {
     const own = st === 'ended-at-next-line' ? undefined : had.filter((m) => m.startsWith(ev.start === 'rule1' ? 'launch-' : 'finish-')).sort().pop()
     const want = own === undefined ? [] : [own]
     if (gone.join() !== want.join() || made.length > 0) say(`markers: ${gone.length > 0 ? `${gone.join(', ')} deleted` : 'none deleted'}${made.length > 0 ? `, ${made.join(', ')} made` : ''}; expected ${want.length > 0 ? `${want[0]} deleted` : 'none deleted'}, every other kept`)
+    // T7.15 fix round 1 (review m1): these ends leave the folder as they found it, so a name of the whole drive that the
+    // held drive lacks is a problem unless a key of the case names it: a `paths` key (and the folders it lies in), or a
+    // `mayExist` or `unstated` entry (and what lies below it). `updates/update.log` is the log's, judged line by line.
+    const a = x.after ?? {}
+    const named = new Set<string>()
+    for (const p of Object.keys(a.paths ?? {})) for (let r = this.p(p); r !== '' && r !== '.'; r = posix.dirname(r)) named.add(r)
+    const aside = [...(a.mayExist ?? []), ...(a.unstated ?? [])].map((p) => this.p(p))
+    const fresh = [...after.nodes.keys()].filter((rel) => rel !== 'updates/update.log' && !held.nodes.has(rel) && !named.has(rel) && !aside.some((p) => rel === p || rel.startsWith(`${p}/`)))
+    if (fresh.length > 0) say(`new: ${fresh.join(', ')} not on the drive the script was let go on, and no key of the case names ${fresh.length === 1 ? 'it' : 'them'}`)
   }
 
   // --- spawning -------------------------------------------------------------------------------------------------------

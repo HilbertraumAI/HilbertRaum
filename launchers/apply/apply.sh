@@ -1436,6 +1436,13 @@ hr_main() {
     exit 0
   fi
 
+  # A journal that appeared while this run waited is read now too: where two
+  # instances both hold the lock (the residual of "Lock, bash"), the later one
+  # goes on by the first one's journal and never writes its own over it.
+  if [ "$hr_jstate" = none ] && { [ -e "$hr_a/journal.txt" ] || [ -L "$hr_a/journal.txt" ]; }; then
+    if hr_read3 "$hr_a/journal.txt" j; then hr_jstate=usable; hr_v=$hr_jv; else hr_jstate=unusable; hr_v=''; fi
+    hr_set_writer
+  fi
   if [ "$hr_jstate" = unusable ]; then hr_aborted journal; fi
   if [ "$hr_jstate" = usable ]; then
     hr_mode=$hr_jmode
