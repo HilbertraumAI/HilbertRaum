@@ -13,8 +13,10 @@ import { DESKTOP_ROOT } from '../helpers/repo-files'
 // support field folds together: a read that failed from no file (a failed read deletes nothing, §5.3), and anything that
 // is no regular file from a damaged file (never read or deleted, §5.7 "`unconfirmed.txt` is stale"). The byte rules the
 // field prints stay tests/unit/updates-support-details.test.ts's `Unconfirmed` rows, unchanged. Here: each of the five
-// answers on a scratch drive, then every case of the golden tests/fixtures/updates/confirm/cases.json that writes the
-// file, read from the golden's bytes. The block only reads: no row writes `confirmed/`, a count file or a log line.
+// answers on a scratch drive, with G0's and the fields' bounds at their edges (from part A2 on, a wrong answer there is a
+// deletion or a missed one), then every case of the golden tests/fixtures/updates/confirm/cases.json that writes the
+// file, read from the golden's bytes, with the answer the golden decides. The block only reads: no row writes
+// `confirmed/`, a count file or a log line.
 
 const UNCONFIRMED = 'unconfirmed.txt'
 
@@ -158,10 +160,28 @@ describe('readUnconfirmed: the five answers', () => {
     expect(swapped).toBe(true)
   })
 
-  it('damaged: no line is left once G0 has skipped the empty lines, a line of blanks and a line with a NUL byte', async () => {
+  // Empty lines, a line of blanks and a line with a NUL byte: no line is valid, so the reader's last answer decides.
+  it('damaged: a file with no valid line', async () => {
     const { root, updates } = scratchDrive()
     writeFileSync(join(updates, UNCONFIRMED), latin1('\n \t \r\n\u{0000}1.2.0 abc123\n\n'))
     expect(await readAt(root)).toEqual({ kind: 'damaged' })
+  })
+
+  // G0's two bounds and §5.1's field bounds, each at its edge (record §5.1 G0; §5.9 `Unconfirmed`): a line over 1,024
+  // bytes after the trimming is skipped, so a later line decides; a field over 64 bytes leaves the first line not valid;
+  // only the file's first 65,536 bytes are read. The 64-byte version and token are the version row below.
+  const padded = (bytes: number): string => `1.2.0 abc123 ${'x'.repeat(bytes - 13)}`
+  it.each<[string, string, UnconfirmedRead]>([
+    ['a line of 1,025 bytes after the trimming is skipped, and the valid line after it decides', `${padded(1_025)}\n1.3.0 def456\n`, { kind: 'version', version: '1.3.0', token: 'def456' }],
+    ['a line of 1,029 bytes before the trimming and 1,024 after it decides', ` \t ${padded(1_024)}\t \n1.3.0 def456\n`, { kind: 'version', version: '1.2.0', token: 'abc123' }],
+    ['a version of 65 bytes: damaged, the later valid line deciding nothing', `1.2.0-${'a'.repeat(59)} abc123\n1.3.0 def456\n`, { kind: 'damaged' }],
+    ['a token of 65 bytes: damaged, the later valid line deciding nothing', `1.2.0 ${'T'.repeat(65)}\n1.3.0 def456\n`, { kind: 'damaged' }],
+    ['the only valid line begins after the first 65,536 bytes: damaged', `${'\n'.repeat(65_536)}1.2.0 abc123\n`, { kind: 'damaged' }],
+    ['a valid first line followed by 70,000 bytes: its version', `1.2.0 abc123\n${'x'.repeat(70_000)}`, { kind: 'version', version: '1.2.0', token: 'abc123' }]
+  ])('at the bounds: %s', async (_label, text, answer) => {
+    const { root, updates } = scratchDrive()
+    writeFileSync(join(updates, UNCONFIRMED), latin1(text))
+    expect(await readAt(root)).toEqual(answer)
   })
 
   it.each<[string, string, string, string]>([
@@ -203,63 +223,76 @@ function bytesOf(entry: Entry): Buffer | null {
   return null
 }
 
-/** The file's bytes in a case: its own `set`, else its base's (this file's bases only). */
-function fileOf(c: ConfirmCase): Buffer {
+/** The file's bytes in a case: its own `set`, else its base's (this file's bases only); null where the golden gives none
+ *  (a case on ../handoff's bases that does not set the file). */
+function fileBytesOf(c: ConfirmCase): Buffer | null {
   const own = c.drive.set?.[FILE]
   const entry = own !== undefined ? own : c.drive.from === undefined ? GOLDEN.bases[c.drive.base]?.entries[FILE] : undefined
-  const bytes = entry === undefined || entry === null ? null : bytesOf(entry)
+  return entry === undefined || entry === null ? null : bytesOf(entry)
+}
+
+function fileOf(c: ConfirmCase): Buffer {
+  const bytes = fileBytesOf(c)
   if (bytes === null) throw new Error(`${c.id}: no bytes at ${FILE}`)
   return bytes
 }
 
-type Implied = { readonly kind: 'version'; readonly version: string } | { readonly kind: 'damaged' } | { readonly kind: 'read-failed' }
-const version = (v: string): Implied => ({ kind: 'version', version: v })
-const DAMAGED: Implied = { kind: 'damaged' }
+/** The version answer for `v`, its token read from the golden's own bytes, never typed here: the second field of the
+ *  one line of `bytes` whose first field is `v` (lines split at LF, a CR at the end removed, blanks trimmed, fields split
+ *  at runs of blanks and TABs). */
+function versionIn(bytes: Buffer, v: string): UnconfirmedRead {
+  const tokens = new Set(
+    bytes
+      .toString('latin1')
+      .split('\n')
+      .map((line) => line.replace(/\r$/, '').replace(/^[ \t]+|[ \t]+$/g, '').split(/[ \t]+/))
+      .filter((fields) => fields.length >= 2 && fields[0] === v)
+      .map((fields) => fields[1]!)
+  )
+  if (tokens.size !== 1) throw new Error(`${tokens.size} tokens on the lines that begin with ${v}`)
+  return { kind: 'version', version: v, token: [...tokens][0]! }
+}
 
 /** The cases whose drive writes the file (its `set`, in any form that holds bytes) or whose faults name it. */
 const WRITERS = GOLDEN.cases.filter((c) => (c.drive.set?.[FILE] ?? null) !== null || faultsOn(c).length > 0)
 
-/** The answer each case implies for the reader, by its expected end or, where that does not decide, by its `why`. */
-const IMPLIED: Record<string, Implied> = {
-  // it confirms: the reader gave this app's version
-  'cf-unconfirmed-with-more-fields': version('1.1.0'),
-  'cf-unconfirmed-written-by-cmd': version('1.1.0'),
-  'cf-damaged-first-line-then-a-valid-one': version('1.1.0'),
-  // it logs `unconfirmed-stale ... reason=stale`: the reader gave the version that line names
-  'cf-stale': version('0.9.0'),
-  'cf-stale-names-a-prerelease-of-this-version': version('1.1.0-rc.1'),
-  'cf-stale-previous-linux-name-in-another-case': version('1.2.0'),
-  // it logs `unconfirmed-stale version=unknown reason=damaged`
-  'cf-damaged-empty-file': DAMAGED,
-  'cf-damaged-version-alone': DAMAGED,
-  'cf-damaged-first-field-no-version': DAMAGED,
-  'cf-damaged-first-line-later-line-valid': DAMAGED,
-  // its fault fails the read of the file: nothing is deleted (§5.3)
-  'cf-read-fails-nothing-deleted': { kind: 'read-failed' },
-  // its `why`: not stale, since a root artifact, a root *.app or previous/ carries "its version", the file's 1.2.0
-  'cf-not-stale-a-root-artifact-carries-it': version('1.2.0'),
-  'cf-not-stale-a-root-app-folder-exists': version('1.2.0'),
-  'cf-not-stale-previous-holds-it': version('1.2.0'),
-  'cf-not-stale-previous-holds-it-win32-other-case': version('1.2.0'),
-  // its `why`: `applying/` stands, so nothing is recorded or removed, "stale or not": the apply's own file (1.1.0, the
-  // journal's version), a stale one (0.9.0), and "a damaged file" (an empty one)
-  'cf-applying-exists': version('1.1.0'),
-  'cf-applying-exists-stale-file-stays': version('0.9.0'),
-  'cf-applying-exists-damaged-file-stays': DAMAGED
-}
-
-/** The answer a case's expected end decides, or null where only its `why` does: a start that confirms read this app's
- *  version; a `reason=stale` line names the version read; a `reason=damaged` line, a damaged file; a fault on the file, a
- *  read that failed. */
-function decidedBy(c: ConfirmCase): Implied | null {
+/** The answer a case's expected end decides, or null where it decides none: a fault on the file, a read that failed; a
+ *  start that confirms, this app's version; a `reason=stale` line, the version it names; a `reason=damaged` line, a
+ *  damaged file. */
+function decidedBy(c: ConfirmCase): UnconfirmedRead | null {
   if (faultsOn(c).length > 0) return { kind: 'read-failed' }
-  if (c.expect.confirms) return version(runningOf(c))
+  if (c.expect.confirms) return versionIn(fileOf(c), runningOf(c))
   for (const line of c.expect.log) {
     const stale = / unconfirmed-stale version=(\S+) reason=stale$/.exec(line)
-    if (stale !== null) return version(stale[1]!)
-    if (/ unconfirmed-stale version=\S+ reason=damaged$/.test(line)) return DAMAGED
+    if (stale !== null) return versionIn(fileOf(c), stale[1]!)
+    if (/ unconfirmed-stale version=\S+ reason=damaged$/.test(line)) return { kind: 'damaged' }
   }
   return null
+}
+
+/** Every case whose file the golden gives as bytes (its own `set` or its base's), with no fault on the file. */
+const READERS = GOLDEN.cases.filter((c) => fileBytesOf(c) !== null && faultsOn(c).length === 0)
+
+/** The other cases that hold `c`'s bytes at the name and whose expected end decides an answer, with that answer. */
+function twinsOf(c: ConfirmCase): Array<{ id: string; answer: UnconfirmedRead }> {
+  const bytes = fileOf(c)
+  return READERS.filter((t) => t.id !== c.id && fileOf(t).equals(bytes)).flatMap((t) => {
+    const answer = decidedBy(t)
+    return answer === null ? [] : [{ id: t.id, answer }]
+  })
+}
+
+/** The answers of `c`'s twins, each once (as JSON). */
+const answersOfTwins = (c: ConfirmCase): string[] => [...new Set(twinsOf(c).map(({ answer }) => JSON.stringify(answer)))]
+
+/** The answer the golden implies for a case: the one its expected end decides, else the one answer of its twins (a case
+ *  that is not stale for another reason, or one that `applying/` stops: its end records and removes nothing). */
+function impliedBy(c: ConfirmCase): UnconfirmedRead {
+  const decided = decidedBy(c)
+  if (decided !== null) return decided
+  const answers = answersOfTwins(c)
+  if (answers.length !== 1) throw new Error(`${c.id}: ${answers.length} answers among the cases with its bytes`)
+  return JSON.parse(answers[0]!) as UnconfirmedRead
 }
 
 /** The reader's answer on a scratch drive holding `bytes` at the name, with the case's faults on the file. */
@@ -273,22 +306,19 @@ async function answerOn(bytes: Buffer, faults: NonNullable<ConfirmCase['faults']
   return answer
 }
 
-const asImplied = (answer: UnconfirmedRead): Implied => (answer.kind === 'version' ? version(answer.version) : (answer as Implied))
-
 describe('readUnconfirmed: the golden cases that write updates/unconfirmed.txt (tests/fixtures/updates/confirm/cases.json)', () => {
-  it('every such case has its answer named here, and only those', () => {
-    expect(Object.keys(IMPLIED).sort()).toEqual(WRITERS.map((c) => c.id).sort())
-  })
-
-  it('each answer named here is the one the case\u{2019}s expected end decides, wherever it decides one', () => {
-    for (const c of WRITERS) {
-      const decided = decidedBy(c)
-      if (decided !== null) expect(IMPLIED[c.id], c.id).toEqual(decided)
+  // No answer is typed here (fix round 1, lens A N-3): a case whose own end decides none holds the bytes of cases whose
+  // end does, and takes their one answer.
+  it('each case whose expected end decides nothing holds the bytes of a case whose end decides, all with one answer', () => {
+    for (const c of WRITERS.filter((w) => decidedBy(w) === null)) {
+      expect(twinsOf(c).length, `${c.id}: a case with its bytes whose end decides`).toBeGreaterThan(0)
+      expect(answersOfTwins(c), `${c.id}: one answer among them`).toHaveLength(1)
     }
   })
 
-  it.each(WRITERS.map((c) => [c.id, c] as const))('%s', async (id, c) => {
-    expect(asImplied(await answerOn(fileOf(c), faultsOn(c)))).toEqual(IMPLIED[id])
+  // The answer in full: a version's token too, read from the golden's bytes.
+  it.each(WRITERS.map((c) => [c.id, c] as const))('%s', async (_id, c) => {
+    expect(await answerOn(fileOf(c), faultsOn(c))).toEqual(impliedBy(c))
   })
 
   // The two bases of this file hold the file too; each reads as the version its cases that confirm imply.
@@ -297,29 +327,56 @@ describe('readUnconfirmed: the golden cases that write updates/unconfirmed.txt (
     expect(confirming.length, base).toBeGreaterThan(0)
     const running = [...new Set(confirming.map(runningOf))]
     expect(running, base).toHaveLength(1)
-    expect(asImplied(await answerOn(bytesOf(GOLDEN.bases[base]!.entries[FILE]!)!))).toEqual(version(running[0]!))
+    const bytes = bytesOf(GOLDEN.bases[base]!.entries[FILE]!)!
+    expect(await answerOn(bytes)).toEqual(versionIn(bytes, running[0]!))
   })
 })
 
-// ---- the module's own imports (record §5.9 V7 for every reader of `updates/`: no Electron; every file read through the
-// calls it is handed); and no import cycle with the support builder that calls it
+// ---- the module's own reach (record §5.9 V7 for every reader of `updates/`: no Electron; every file read through the
+// calls it is handed); and no import cycle with the support builder that calls it. The walk covers the whole tree, not
+// only the top statements (fix round 1, lens B B-2): a dynamic import or a `require` in a function body counts too.
+
+interface Walked {
+  literals: Array<{ text: string; typeOnly: boolean; line: number }>
+  identifiers: Array<{ text: string; line: number }>
+  importEquals: number[]
+}
+
+/** What a walk of confirm.ts's whole tree finds: every string literal (with whether it stands in a type-only import or
+ *  export), every identifier, and the line of every `import x = ...` declaration. Comments are no nodes. */
+function walkConfirm(): Walked {
+  const file = join(DESKTOP_ROOT, 'src', 'main', 'services', 'updates', 'confirm.ts')
+  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true)
+  const found: Walked = { literals: [], identifiers: [], importEquals: [] }
+  const lineOf = (node: ts.Node): number => source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1
+  const visit = (node: ts.Node, typeOnly: boolean): void => {
+    const inTypeOnly = typeOnly || (ts.isImportDeclaration(node) && node.importClause?.isTypeOnly === true) || (ts.isExportDeclaration(node) && node.isTypeOnly)
+    if (ts.isImportEqualsDeclaration(node)) found.importEquals.push(lineOf(node))
+    if (ts.isStringLiteralLike(node)) found.literals.push({ text: node.text, typeOnly: inTypeOnly, line: lineOf(node) })
+    if (ts.isIdentifier(node)) found.identifiers.push({ text: node.text, line: lineOf(node) })
+    ts.forEachChild(node, (child) => visit(child, inTypeOnly))
+  }
+  visit(source, false)
+  return found
+}
+
+const where = ({ text, line }: { text: string; line: number }): string => `confirm.ts:${line} ${text}`
 
 describe('the confirmation module', () => {
-  it('imports no electron, takes no value from node:fs, and never imports support-details.ts', () => {
-    const file = join(DESKTOP_ROOT, 'src', 'main', 'services', 'updates', 'confirm.ts')
-    const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true)
-    const values: string[] = []
-    const every: string[] = []
-    for (const statement of source.statements) {
-      if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) continue
-      const specifier = statement.moduleSpecifier
-      if (specifier === undefined || !ts.isStringLiteral(specifier)) continue
-      every.push(specifier.text)
-      const typeOnly = ts.isImportDeclaration(statement) ? statement.importClause?.isTypeOnly === true : statement.isTypeOnly
-      if (!typeOnly) values.push(specifier.text)
-    }
-    expect(values.length).toBeGreaterThan(0)
-    expect(values.filter((name) => /^(node:)?fs(\/|$)|^electron$/.test(name))).toEqual([])
-    expect(every.filter((name) => /(^|\/)support-details$/.test(name))).toEqual([])
+  it('names node:fs, original-fs or electron nowhere in its tree but in a type-only import or export', () => {
+    const { literals } = walkConfirm()
+    expect(literals.length).toBeGreaterThan(0)
+    expect(literals.filter((l) => !l.typeOnly && /^(node:)?fs(\/|$)|^original-fs$|^electron(\/|$)/.test(l.text)).map(where)).toEqual([])
+  })
+
+  it('reaches the file system by no other road: no require, getBuiltinModule or NODE_STAGING_FS, and no import = declaration', () => {
+    const { identifiers, importEquals } = walkConfirm()
+    expect(identifiers.map(({ text }) => text)).toContain('readUnconfirmed')
+    expect(identifiers.filter(({ text }) => ['require', 'getBuiltinModule', 'NODE_STAGING_FS'].includes(text)).map(where)).toEqual([])
+    expect(importEquals, 'the lines of an import = declaration').toEqual([])
+  })
+
+  it('never names support-details, with or without an extension, so never imports the builder that calls it', () => {
+    expect(walkConfirm().literals.filter((l) => /(^|\/)support-details(\.[cm]?[jt]s)?$/.test(l.text)).map(where)).toEqual([])
   })
 })

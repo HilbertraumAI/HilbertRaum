@@ -13,11 +13,16 @@
 // at runs of spaces and TABs), the first a SemVer 2.0.0 version of at most 64 bytes, the second a token of at most 64
 // bytes; the rest of the line is ignored.
 //
-// The answer has five kinds, so a caller can tell apart what the support field prints alike: `absent` (no entry at the
-// name); `read-failed` (a call that failed other than with ENOENT: G0 counts it absent for that read, and nothing may be
-// deleted because of it, §5.3); `not-a-file` (anything `readCheckedFile` refuses as no regular file: a folder, a link, a
-// file with a second name, a file replaced between the lstat and the open: never read, never deleted, §5.7); `damaged`
-// (the first line left is not valid, or no line is left, an empty file included); `version` (the first two fields).
+// The answer has five kinds, so a caller can tell apart what the support field prints alike: `absent` (only when the
+// `lstat` answers ENOENT: no entry at the name); `read-failed` (any other call that failed: an `lstat` that failed
+// otherwise, the open, the descriptor's `stat` or a read, an open that finds the file gone included; G0 counts it absent
+// for that read, and nothing may be deleted because of it, §5.3); `not-a-file` (anything `readCheckedFile` refuses as no
+// regular file: a folder or a link by the `lstat`, a regular file with a second name, and a file that is not the one the
+// `lstat` saw, as when it was replaced between the `lstat` and the open: never read, never deleted, confirms nothing,
+// §5.7 "`unconfirmed.txt` is stale" and §5.9 V7); `damaged` (the first line left is not valid, or no line is left, an
+// empty file included); `version` (the first two fields). A link swapped in between the `lstat` and the open answers by
+// system: on macOS and Linux O_NOFOLLOW fails the open with ELOOP, so `read-failed`; on Windows the open follows a
+// junction to its folder, and the descriptor is not the file the `lstat` saw, so `not-a-file`.
 //
 // It imports no Electron and takes nothing from node:fs: every call is the `StagingContext`'s it is handed. It writes
 // nothing, holds no path in its answer, logs nothing and never throws.
