@@ -38,8 +38,10 @@ const IMPORT_REFUSAL_CODES: Readonly<Record<ImportRefusalCode, true>> = {
   'UPD-SYNCED-FOLDER': true
 }
 
-/** The record's eight other codes whose notices carry the button: the warnings, the old-file question, the sweep's
- *  notice, the unreadable policy and the three support notices. */
+/** The record's ten other codes whose notices carry the button: the warnings, the old-file question, the sweep's
+ *  notice (also the hand-off's kind 1), the unreadable policy, the three support notices, and the hand-off's two
+ *  refusals of its own that carry it (P7, T7.1 part C, rulings Q1: `UPD-NOT-DRIVE-APP`, `UPD-HELPER-BLOCKED`). The
+ *  offers' `UPD-READY` carries no button, and `UPD-OLDER-THAN-DRIVE` is T7.9's. */
 const OTHER_CODES = [
   'UPD-ISSUED-IN-FUTURE',
   'UPD-OTHER-SYSTEM-FLOOR',
@@ -48,12 +50,14 @@ const OTHER_CODES = [
   'UPD-POLICY-UNREADABLE',
   'UPD-AGE-REMINDER',
   'UPD-SUPPORT-ENDED',
-  'UPD-SUPPORT-ENDED-LONG-AGO'
+  'UPD-SUPPORT-ENDED-LONG-AGO',
+  'UPD-NOT-DRIVE-APP',
+  'UPD-HELPER-BLOCKED'
 ] as const
 
 export type SupportReferenceCode = ImportRefusalCode | (typeof OTHER_CODES)[number]
 
-/** The closed list (record §5.9 `Reference`): every `ImportRefusalCode`, then the eight others. */
+/** The closed list (record §5.9 `Reference`): every `ImportRefusalCode`, then the ten others. */
 export const SUPPORT_REFERENCE_CODES: readonly SupportReferenceCode[] = Object.freeze([
   ...(Object.keys(IMPORT_REFUSAL_CODES) as ImportRefusalCode[]),
   ...OTHER_CODES

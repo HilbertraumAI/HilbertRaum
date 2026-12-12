@@ -1,4 +1,5 @@
 import type {
+  HandoffRefusal,
   ImportRefusal,
   ImportUpdateFacts,
   ImportWarning,
@@ -67,6 +68,25 @@ export type ImportOutcome =
     }
   /** The update this window's import prepared (T6.9b F1a: said, and shown in a failure banner, L4 m-1). */
   | { readonly kind: 'staged'; readonly version: string }
+  // The hand-off's answers (P7, T7.1 part C; docs/app-updates.md §5.4 "Its answers", §3.7): they show in the import
+  // place, as the import's do.
+  /** A refusal (`recheck`: kind 2, shown under the lead line `updates.restart.recheckLead`). */
+  | { readonly kind: 'handoffRefused'; readonly refusal: HandoffRefusal; readonly recheck: boolean }
+  /** An end without a code: `busy` with nothing on screen, `aborted` after this window's Cancel answered `stopping`,
+   *  `expired`, and the generic failure of a call the channel rejected or answered with no answer of the list. */
+  | {
+      readonly kind: 'handoffLine'
+      readonly key: 'updates.run.busy' | 'updates.run.cancelled' | 'updates.restart.expired' | 'updates.restart.failed'
+    }
+  /** `confirm`: the restart dialog's question, with its token, `mac`, and the label of the button pressed (rulings Q3;
+   *  "Continue the update"'s labels are T7.9's). */
+  | {
+      readonly kind: 'restart'
+      readonly token: string
+      readonly version: string | null
+      readonly mac: boolean
+      readonly label: 'updates.offer.ready.button'
+    }
 
 // This window's last answer that no screen held (T6.9b F1b, lens 4 M-4; docs/app-updates.md §3.7): main's run goes on
 // when the screen that called unmounts (a tab left, as "You can keep working while this runs." invites, or a lock), so

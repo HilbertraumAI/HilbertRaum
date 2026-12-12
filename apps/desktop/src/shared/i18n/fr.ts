@@ -2719,6 +2719,18 @@ export const fr: UiCatalog<'fr'> = {
     'Cette action retire la mise à jour préparée de ce disque. Votre fichier de mise à jour n’est ' +
     'pas modifié.',
   'updates.staged.discarded': 'La mise à jour préparée a été retirée de ce disque.',
+  'updates.offer.ready.text':
+    'Version {version} of HilbertRaum is prepared on this drive. To install it, choose Restart and ' +
+    'update.',
+  'updates.offer.ready.help':
+    'Before anything is installed, HilbertRaum checks the prepared update and tells you what happens ' +
+    'next. If you do not want this update, choose Do not install this update\u00A0: the prepared ' +
+    'update is then removed from this drive, and your update file is not changed.',
+  'updates.offer.ready.helpNoDiscard':
+    'Before anything is installed, HilbertRaum checks the prepared update and tells you what happens ' +
+    'next. If you do not want this update, you can remove it in Settings → Updates (or, before you ' +
+    'unlock, under Updates and help)\u00A0: choose Do not install this update there.',
+  'updates.offer.ready.button': 'Restart and update',
   'updates.arrive.title': 'Comment obtenir les mises à jour',
   'updates.arrive.listed':
     'Les nouvelles versions sont répertoriées à l’adresse {address}. Si cette page n’est pas ' +
@@ -2972,6 +2984,41 @@ export const fr: UiCatalog<'fr'> = {
     'the update again later.',
   'updates.restart.unsaved.cancel': 'Cancel the update',
   'updates.restart.unsaved.proceed': 'Update anyway',
+  'updates.restart.checking': 'Checking the prepared update… {pct}\u00A0%',
+  'updates.restart.expired':
+    'This confirmation is no longer valid, so nothing was changed. Start the update again.',
+  'updates.restart.failed':
+    'The update cannot be started right now. Start HilbertRaum again, then try once more.',
+  'updates.restart.recheckLead':
+    'The prepared update cannot be installed on this computer right now. It stays prepared on this ' +
+    'drive.',
+  'updates.restart.dialog.title': 'Restart HilbertRaum now\u00A0?',
+  'updates.restart.dialog.text':
+    'HilbertRaum closes now to install the update, and then opens again by itself. This can take a ' +
+    'few minutes. During that time no HilbertRaum window is open, and nothing on the screen shows ' +
+    'that the update is running\u00A0; that is normal. Do not unplug the drive until HilbertRaum is ' +
+    'open again.',
+  'updates.restart.dialog.help':
+    'If HilbertRaum has not opened again after that time, double-click Start HilbertRaum on the ' +
+    'drive.',
+  'updates.restart.dialog.mac':
+    'On a Mac, a Terminal window opens the first time the new version starts, and unpacks it. Leave ' +
+    'that window open.',
+  'updates.restart.dialog.notNow': 'Not now',
+  'updates.restart.notDriveApp.text':
+    'This copy of HilbertRaum is not the one that Start HilbertRaum on this drive opens, so it ' +
+    'cannot install the update. Nothing was changed.',
+  'updates.restart.notDriveApp.help':
+    'Quit this copy, then double-click Start HilbertRaum on the drive and install the update there.',
+  'updates.outcome.helperBlocked.text':
+    'The update could not start on this computer. A security program on this computer (an antivirus ' +
+    'program, for example) may be blocking it. Your workspace is unchanged.',
+  'updates.outcome.helperBlocked.help':
+    'You can try again on this computer, up to three times in all. After that, restart this computer ' +
+    'and start HilbertRaum from the drive to try once more. If the update still cannot start, use ' +
+    'this drive on another computer\u00A0: start HilbertRaum from the drive there and finish the ' +
+    'update. Or ask your IT administrator to allow HilbertRaum to install its updates on this ' +
+    'computer.',
   'updates.reminder.age.text.one':
     'Selon la date de cet ordinateur, cette version de HilbertRaum a {count} mois. Les versions plus ' +
     'récentes, s’il y en a, sont répertoriées à l’adresse {address}/from/{runningVersion}.',

@@ -328,12 +328,14 @@ export type HandoffRefusalCode = HandoffRefusal['code']
  * forms), `busy`, `refused` (`recheck` true only for kind 2), `confirm` (every check passed and #935's question and #888's
  * save were answered to go on; `version` null for a `continue` that names none with nothing staged), `aborted`,
  * `expired` (a token that is not live, or a `confirm` whose new test of #935's case finds it applies now), `quitting`
- * (the quit starts at once).
+ * (the quit starts at once). `confirm`'s `mac` (T7.1 part C, rulings Q3): true when the call's own listing of the drive's
+ * root holds a root artifact of `darwin` (§5.7 "Which systems 'have a root artifact'"), or when that listing cannot be
+ * read; the restart dialog's Mac sentence follows it.
  */
 export type HandoffAnswer =
   | { readonly kind: 'none' | 'busy' | 'aborted' | 'expired' | 'quitting' }
   | { readonly kind: 'refused'; readonly refusal: HandoffRefusal; readonly recheck: boolean }
-  | { readonly kind: 'confirm'; readonly token: string; readonly version: string | null }
+  | { readonly kind: 'confirm'; readonly token: string; readonly version: string | null; readonly mac: boolean }
 
 /** `updates:cancel`'s answer (§3.5): `stopping` (the run stops at its next check point), `committing` (the commit
  *  finishes), `idle` (no run; a live confirmation token is spent). */

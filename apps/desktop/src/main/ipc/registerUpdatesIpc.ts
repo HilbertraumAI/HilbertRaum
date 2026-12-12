@@ -43,8 +43,8 @@ export interface UpdatesIpcContext {
   readonly appVersion: string
 }
 
-/** The service's six channel methods: the registrar cannot reach its audit sink (`setAuditHook`) nor the hand-off's
- *  quit (`setHandoffQuit`). */
+/** The service's six channel methods: the registrar cannot reach its audit sink (`setAuditHook`), the hand-off's quit
+ *  (`setHandoffQuit`) nor its questions (`setHandoffQuestions`). */
 export type UpdateChannels = Pick<UpdateService, 'importFile' | 'status' | 'cancel' | 'discardStaged' | 'supportDetails' | 'handoff'>
 
 /** What the renderer is answered when a service method rejected: no message, no code, no path (T6.3 sheet answer 8). */

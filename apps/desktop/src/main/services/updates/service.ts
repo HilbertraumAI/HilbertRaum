@@ -525,6 +525,11 @@ const ASKING: NonNullable<HandoffRunStatus> = Object.freeze({ state: 'asking' })
 
 const refusedAnswer = (refusal: HandoffRefusal, recheck: boolean): HandoffAnswer => ({ kind: 'refused', refusal, recheck })
 
+/** `confirm`'s `mac` (record §5.4 "Its answers"; T7.1 part C, rulings Q3): the root holds a root artifact of `darwin` (a
+ *  HilbertRaum-*-mac-arm64.app.zip, or a root *.app folder: §5.7 "Which systems 'have a root artifact'"), or its listing
+ *  could not be read (null): the Mac sentence is then shown rather than lost. */
+const carriesMacApp = (apps: readonly RootApp[] | null): boolean => apps === null || apps.some((app) => app.system === 'darwin')
+
 interface DriveReads {
   /** `findUpdates`' answer, taken by the same read (record §5.9 V7): the support block's folder row needs the missing
    *  `updates/` that `updatesFolder` folds into `real`. */
@@ -867,12 +872,7 @@ class Service implements UpdateService {
    *  listed), the clock now. */
   private payloadInput(policy: UpdatePolicy, root: string): PayloadInput {
     const release = this.deps.reads.driveRelease(root)
-    let apps: readonly RootApp[] | null
-    try {
-      apps = this.deps.reads.rootApps(root)
-    } catch {
-      apps = null
-    }
+    const apps = this.rootListing(root)
     const common = {
       runningVersion: this.deps.runningVersion,
       driveAppVersion: driveAppVersion(release),
@@ -1241,6 +1241,10 @@ class Service implements UpdateService {
   private async restart(call: HandoffCall, version: string): Promise<HandoffAnswer> {
     const drive = this.drive
     if (drive === null) return refusedAnswer(this.notADrive(), false)
+    // The call's one listing of the drive's root (T7.1 part C, rulings Q3): `confirm`'s `mac` reads it (record §5.4 "Its
+    // answers"). The seam for T7.9: its older-than-drive check, the next step, is "made at this call from one listing of
+    // the root" (record §5.4 "Order before the lock"): it takes `apps` here, in place of a listing of its own.
+    const apps = this.rootListing(drive.rootPath)
     const older = this.olderThanDrive()
     if (older !== null) return refusedAnswer(older, false)
     const found = findUpdates(this.deps.fs.start, drive.rootPath)
@@ -1297,7 +1301,7 @@ class Service implements UpdateService {
     }
     const agreed = await this.askBeforeConfirm(call)
     if (agreed === null) return this.handoffAborted(logV)
-    return this.mintHandoffToken({ action: 'restart', version, logVersion: logV, scripts: check.scripts, agreed })
+    return this.mintHandoffToken({ action: 'restart', version, logVersion: logV, scripts: check.scripts, agreed }, carriesMacApp(apps))
   }
 
   /** "Continue the update": busy, not-a-drive, older-than-drive, none, finished-or-dead (step (1)), not-drive-app, cap,
@@ -1305,6 +1309,8 @@ class Service implements UpdateService {
   private async continueUpdate(call: HandoffCall): Promise<HandoffAnswer> {
     const drive = this.drive
     if (drive === null) return refusedAnswer(this.notADrive(), false)
+    // The call's one listing of the root, as `restart`'s (T7.1 part C): `mac`, and T7.9's older-than-drive check's seam.
+    const apps = this.rootListing(drive.rootPath)
     const older = this.olderThanDrive()
     if (older !== null) return refusedAnswer(older, false)
     const found = findUpdates(this.deps.fs.start, drive.rootPath)
@@ -1359,7 +1365,7 @@ class Service implements UpdateService {
     if (pre !== null) return this.preCheckRefused(logV, pre)
     const agreed = await this.askBeforeConfirm(call)
     if (agreed === null) return this.handoffAborted(logV)
-    return this.mintHandoffToken({ action: 'continue', version, logVersion: logV, scripts: null, agreed })
+    return this.mintHandoffToken({ action: 'continue', version, logVersion: logV, scripts: null, agreed }, carriesMacApp(apps))
   }
 
   /** #935's question, then #888's save (part B: main's own, set by setHandoffQuestions), each asking only when it
@@ -1393,10 +1399,20 @@ class Service implements UpdateService {
     }
   }
 
-  private mintHandoffToken(token: Omit<HandoffToken, 'value'>): HandoffAnswer {
+  /** `mac`: the restart dialog's Mac sentence (record §5.4 "Its answers", "The restart dialog"; T7.1 part C). */
+  private mintHandoffToken(token: Omit<HandoffToken, 'value'>, mac: boolean): HandoffAnswer {
     const value = randomUUID()
     this.handoffToken = { ...token, value }
-    return { kind: 'confirm', token: value, version: token.version }
+    return { kind: 'confirm', token: value, version: token.version, mac }
+  }
+
+  /** The drive root's apps from one `reads.rootApps` listing, or null when the root cannot be listed. */
+  private rootListing(root: string): readonly RootApp[] | null {
+    try {
+      return this.deps.reads.rootApps(root)
+    } catch {
+      return null
+    }
   }
 
   /** `confirm` or `abort` with a token: one that is not live answers `expired`; a live one is spent. `abort` ends the

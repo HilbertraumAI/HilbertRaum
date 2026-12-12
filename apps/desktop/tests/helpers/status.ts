@@ -226,6 +226,15 @@ export function preparedDrive(
   }
 }
 
+/** A prepared drive that offers "Restart and update" (app-update T7.1 part C; docs/app-updates.md §5.7 `offer`): `version`
+ *  staged and the offer `ready` for it; override the rest as `preparedDrive`'s. */
+export function readyDrive(
+  version: string,
+  over: Partial<Extract<UpdatesDriveStatus, { kind: 'prepared' }>> = {}
+): Extract<UpdatesDriveStatus, { kind: 'prepared' }> {
+  return preparedDrive({ staged: { version }, offer: { kind: 'ready', version }, ...over })
+}
+
 export interface PolicyStatusOverrides {
   network?: Partial<NetworkPolicy>
   workspace?: Partial<WorkspacePolicy>

@@ -2603,6 +2603,20 @@ export const de: Record<keyof typeof en, string> = {
     'Damit wird das vorbereitete Update von diesem Laufwerk entfernt. Deine Update-Datei bleibt ' +
     'unverändert.',
   'updates.staged.discarded': 'Das vorbereitete Update wurde von diesem Laufwerk entfernt.',
+  'updates.offer.ready.text':
+    'Version {version} von HilbertRaum ist auf diesem Laufwerk vorbereitet. Um sie zu installieren, ' +
+    'wähle „Neu starten und aktualisieren“.',
+  'updates.offer.ready.help':
+    'Bevor etwas installiert wird, prüft HilbertRaum das vorbereitete Update und sagt dir, was als ' +
+    'Nächstes passiert. Wenn du dieses Update nicht möchtest, wähle „Dieses Update nicht ' +
+    'installieren“: Das vorbereitete Update wird dann von diesem Laufwerk entfernt, und deine ' +
+    'Update-Datei bleibt unverändert.',
+  'updates.offer.ready.helpNoDiscard':
+    'Bevor etwas installiert wird, prüft HilbertRaum das vorbereitete Update und sagt dir, was als ' +
+    'Nächstes passiert. Wenn du dieses Update nicht möchtest, kannst du es unter Einstellungen → ' +
+    'Updates (oder vor dem Entsperren unter „Updates und Hilfe“) entfernen: Wähle dort „Dieses ' +
+    'Update nicht installieren“.',
+  'updates.offer.ready.button': 'Neu starten und aktualisieren',
   'updates.arrive.title': 'So bekommst du Updates',
   'updates.arrive.listed':
     'Neue Versionen findest du unter {address}. Falls diese Seite nicht erreichbar ist: ' +
@@ -2850,6 +2864,44 @@ export const de: Record<keyof typeof en, string> = {
     'nichts geändert; du kannst das Update später noch einmal starten.',
   'updates.restart.unsaved.cancel': 'Update abbrechen',
   'updates.restart.unsaved.proceed': 'Trotzdem aktualisieren',
+  'updates.restart.checking': 'Das vorbereitete Update wird geprüft… {pct}\u00A0%',
+  'updates.restart.expired':
+    'Diese Bestätigung gilt nicht mehr, deshalb wurde nichts geändert. Starte das Update noch einmal.',
+  'updates.restart.failed':
+    'Das Update lässt sich gerade nicht starten. Starte HilbertRaum neu und versuch es dann noch ' +
+    'einmal.',
+  'updates.restart.recheckLead':
+    'Das vorbereitete Update lässt sich auf diesem Computer gerade nicht installieren. Es bleibt auf ' +
+    'diesem Laufwerk vorbereitet.',
+  'updates.restart.dialog.title': 'HilbertRaum jetzt neu starten?',
+  'updates.restart.dialog.text':
+    'HilbertRaum schließt sich jetzt, um das Update zu installieren, und öffnet sich danach von ' +
+    'selbst wieder. Das kann einige Minuten dauern. In dieser Zeit ist kein HilbertRaum-Fenster ' +
+    'geöffnet, und nichts auf dem Bildschirm zeigt an, dass das Update läuft; das ist normal. Trenne ' +
+    'das Laufwerk nicht vom Computer, bis HilbertRaum wieder geöffnet ist.',
+  'updates.restart.dialog.help':
+    'Wenn sich HilbertRaum nach dieser Zeit nicht wieder geöffnet hat, doppelklicke auf dem Laufwerk ' +
+    'auf „Start HilbertRaum“.',
+  'updates.restart.dialog.mac':
+    'Auf einem Mac öffnet sich beim ersten Start der neuen Version ein Terminal-Fenster und entpackt ' +
+    'sie. Lass dieses Fenster geöffnet.',
+  'updates.restart.dialog.notNow': 'Nicht jetzt',
+  'updates.restart.notDriveApp.text':
+    'Diese Kopie von HilbertRaum ist nicht die, die „Start HilbertRaum“ auf diesem Laufwerk öffnet. ' +
+    'Deshalb kann sie das Update nicht installieren. Es wurde nichts geändert.',
+  'updates.restart.notDriveApp.help':
+    'Beende diese Kopie und doppelklicke dann auf dem Laufwerk auf „Start HilbertRaum“. Installiere ' +
+    'das Update dann dort.',
+  'updates.outcome.helperBlocked.text':
+    'Das Update konnte auf diesem Computer nicht gestartet werden. Vielleicht wird es von einem ' +
+    'Sicherheitsprogramm auf diesem Computer (zum Beispiel einem Virenscanner) blockiert. Dein ' +
+    'Arbeitsbereich ist unverändert.',
+  'updates.outcome.helperBlocked.help':
+    'Du kannst es auf diesem Computer noch einmal versuchen, insgesamt bis zu dreimal. Starte danach ' +
+    'diesen Computer neu und starte HilbertRaum vom Laufwerk, um es ein weiteres Mal zu versuchen. ' +
+    'Wenn das Update weiterhin nicht startet, verwende dieses Laufwerk an einem anderen Computer: ' +
+    'Starte HilbertRaum dort vom Laufwerk und schließe das Update ab. Oder wende dich an deine ' +
+    'IT-Betreuung, damit sie HilbertRaum erlaubt, seine Updates auf diesem Computer zu installieren.',
   'updates.reminder.age.text.one':
     'Laut dem Datum dieses Computers ist diese Version von HilbertRaum {count} Monat alt. Neuere ' +
     'Versionen, falls es welche gibt, findest du unter {address}/from/{runningVersion}.',

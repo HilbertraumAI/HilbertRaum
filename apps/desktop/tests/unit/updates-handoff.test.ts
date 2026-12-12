@@ -14,15 +14,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 // part B: #935's question and #888's save the service is handed (setHandoffQuestions; in words by id, or through a real
 // close guard over a fake window in the part B rows), the re-test at `confirm` that counts only tasks started since, and
 // the quit after `confirm` through the guard and the real lifecycle (busy-quit-cancelled-before-the-lock); the guard's own
-// rows are close-guard.test.ts's. The windows' keys and the dialog (part C) and the older-than-drive check itself (T7.9)
-// are later owners: the last row names each case it leaves, by id.
+// rows are close-guard.test.ts's. T7.1 part C: the answer `confirm`'s `mac` from the call's own listing of the root
+// (token.json `dialog.macSentence`). The windows' keys and the dialog (part C: UpdatesTab.test.tsx,
+// WorkspaceGate.test.tsx) and the older-than-drive check itself (T7.9) are other owners: the last row names each case it
+// leaves, by id.
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import { log } from '../../src/main/services/logging'
 import { readUpdatePolicy, type UpdatePolicy } from '../../src/main/services/policy'
-import { readDriveRelease, rootApps } from '../../src/main/services/updates/drive-release'
+import { readDriveRelease, rootApps, type RootApp } from '../../src/main/services/updates/drive-release'
 import { createStep1, handoffRequestOf, isDriveApp, NODE_APPLYING_IO, NODE_APPLYING_SYNC_IO, type ApplyingIo, type ApplyingSyncIo } from '../../src/main/services/updates/handoff'
 import type { AfterLockParts, HandoffControl, LockOutcome, SpawnedChild } from '../../src/main/services/updates/handoff-spawn'
 import { readKitSupport } from '../../src/main/services/updates/kit-support'
@@ -309,6 +311,9 @@ interface Options {
   policyRef?: { value: Options['policy'] }
   /** How many times the policy was read (status's held reads). */
   count?: { policy: number }
+  /** The listing of the drive's root the service is handed (`reads.rootApps`), in place of drive-release.ts's (a root
+   *  that cannot be listed: T7.1 part C's `mac`). */
+  rootApps?: (rootPath: string) => readonly RootApp[]
 }
 
 interface Harness {
@@ -448,7 +453,7 @@ function startService(drive: Drive, o: Options = {}): Harness {
         return policyOf(readUpdatePolicy(dir), o.policyRef?.value ?? policy)
       },
       driveRelease: readDriveRelease,
-      rootApps,
+      rootApps: o.rootApps ?? rootApps,
       kitSupport: readKitSupport,
       buildDate: () => null
     },
@@ -859,7 +864,7 @@ describe('the cases this file leaves, each to its owner, by id', () => {
     'handoff/recheck.json': { contract: 'words', schema: 'words', steps: 'words (its places are the *-comes-first and *-comes-before-* cases)', kind1: HERE, kind2: HERE, notAsked: HERE, readFails: HERE, reHash: HERE, passes: HERE },
     'handoff/spawn.json': { contract: 'words', schema: 'words', spawn: AFTER, systemRoot: AFTER, shell: AFTER, cwd: AFTER, driveApp: HERE, env: AFTER, classes: AFTER },
     'handoff/synced-folder.json': { contract: 'words', schema: 'words', how: 'words', win32: 'updates-synced-folder.test.ts (A1)', posix: 'updates-synced-folder.test.ts (A1)', import: HERE },
-    'handoff/token.json': { contract: 'words', schema: 'words', how: 'words', token: HERE, busy: HERE, progress: HERE, cancel: HERE, dialog: C },
+    'handoff/token.json': { contract: 'words', schema: 'words', how: 'words', token: HERE, busy: HERE, progress: HERE, cancel: HERE, dialog: `${C}; its macSentence here too (confirm\u{2019}s mac, T7.1 part C)` },
     'offers/offers.json': { contract: 'words', schema: 'words', offers: HERE, places: C, matrix: HERE, importWhileInProgress: HERE },
     'offers/older-than-drive.json': { contract: 'words', schema: 'words', check: 'T7.9', atAStart: 'T7.9', laterInARun: 'T7.9', notice: 'T7.9' }
   }
@@ -1187,6 +1192,54 @@ describe('the token (token.json `sequences`)', () => {
     expect((await h.service.handoff({ action: 'continue' })).kind).toBe('none')
     expect((await h.service.handoff({ action: 'confirm', confirmToken: minted.token })).kind).toBe('expired')
     expect(h.quits).toEqual([])
+  })
+})
+
+// T7.1 part C (record §5.4 "Its answers": `confirm`'s `mac`; "The restart dialog"; the orchestrator's ruling Q3): the
+// answer `confirm` says whether the drive carries the Mac app, from the call's own listing of the drive's root: true when
+// that listing holds a root artifact of darwin (§5.7 "Which systems 'have a root artifact'": a
+// HilbertRaum-*-mac-arm64.app.zip, or a root *.app folder), or when the root cannot be listed. The answer reads no system
+// of its own, so every case runs on every leg (the golden's `os` is all three). The window's dialog is
+// UpdatesTab.test.tsx's.
+describe('confirm\u{2019}s mac, the restart dialog\u{2019}s Mac sentence (token.json `dialog.macSentence`, T7.1 part C)', () => {
+  const MAC = read<{ dialog: { macSentence: Array<{ id: string; rootHolds: string; os: Os[]; shown: boolean }> } }>('handoff/token.json').dialog.macSentence
+  /** Each case's `rootHolds` in the drive's words, from the kit base (its root holds HilbertRaum-1.0.0-mac-arm64.app.zip
+   *  beside the Windows and Linux apps). */
+  const ROOT: Record<string, Json> = {
+    'dlg-mac-drive-carries-mac-app': {},
+    'dlg-mac-drive-carries-a-root-app-folder': { 'HilbertRaum-1.0.0-mac-arm64.app.zip': null, 'HilbertRaum.app': { dir: true } },
+    'dlg-mac-no-mac-app': { 'HilbertRaum-1.0.0-mac-arm64.app.zip': null }
+  }
+  const BASE = { restart: 'staged', continue: 'applying' } as const
+  const ARG = { restart: { action: 'restart', version: '1.1.0' }, continue: { action: 'continue' } } as const
+
+  it('every golden case has its root here, and each is for every system', () => {
+    expect(Object.keys(ROOT).sort()).toEqual(MAC.map((c) => c.id).sort())
+    for (const c of MAC) expect([...c.os].sort(), c.id).toEqual(['darwin', 'linux', 'win32'])
+  })
+
+  it.each(MAC.flatMap((c) => (['restart', 'continue'] as const).map((action) => [c.id, action, c.shown] as const)))(
+    '%s, %s: confirm, with mac %s',
+    async (id, action, shown) => {
+      const h = await setUp({ id, drive: { base: BASE[action], set: ROOT[id] } } as Case)
+      const answer = await callChannel(h, 'updates:handoff', ARG[action])
+      expect(answer.kind, `${id}: the answer`).toBe('confirm')
+      expect(answer.mac, `${id}: mac`).toBe(shown)
+    }
+  )
+
+  it.each(['restart', 'continue'] as const)('%s on a root that cannot be listed: confirm, with mac true (the sentence is not lost)', async (action) => {
+    const listings: string[] = []
+    const h = await setUp({ id: 'mac-listing-fails', drive: { base: BASE[action], set: ROOT['dlg-mac-no-mac-app'] } } as Case, {
+      rootApps: (root) => {
+        listings.push(root)
+        throw failure('EIO', 'scandir')
+      }
+    })
+    const answer = await callChannel(h, 'updates:handoff', ARG[action])
+    expect(answer.kind).toBe('confirm')
+    expect(answer.mac).toBe(true)
+    expect(listings.length, 'the call listed the root').toBeGreaterThan(0)
   })
 })
 

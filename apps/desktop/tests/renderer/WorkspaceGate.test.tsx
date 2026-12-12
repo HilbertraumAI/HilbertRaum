@@ -10,7 +10,7 @@ import { __resetSupportCopyForTests } from '../../src/renderer/screens/updates/S
 import { passwordStrength } from '../../src/renderer/components'
 import { t, UI_LANGUAGE_CODES, type MessageKey, type UiLanguage } from '../../src/shared/i18n'
 import { RELEASES_ADDRESS, UPDATE_ADDRESS } from '../../src/shared/update-address'
-import type { ImportFileAnswer, SupportDetailsAnswer, UpdatesStatus } from '../../src/shared/updates/import-types'
+import type { HandoffAnswer, ImportFileAnswer, SupportDetailsAnswer, UpdatesStatus } from '../../src/shared/updates/import-types'
 import {
   MIN_PASSWORD_LENGTH,
   type StartFailureCause,
@@ -26,7 +26,7 @@ import { catalogOf } from '../helpers/i18n-catalogs'
 import { modelInfo } from '../helpers/model-fixtures'
 import { renderInLanguage } from '../helpers/render-language'
 import { assertNoUnexpectedApiCalls, stubApi } from '../helpers/renderer'
-import { preparedDrive, updatesStatus } from '../helpers/status'
+import { preparedDrive, readyDrive, updatesStatus } from '../helpers/status'
 import type { PreloadApi } from '../../src/preload'
 
 // Renderer test (jsdom + RTL) for the pre-app gate. Phase 27 turned the CREATE path
@@ -1612,6 +1612,213 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       const card = (await within(sheet).findByRole('heading', { name: 'Prepared update' })).closest('section') as HTMLElement
       expect(within(card).getByText('Date of this update: May 3, 2027')).toBeVisible()
       expect(within(card).getByText('Faster answers from long documents.')).toBeVisible()
+    })
+  })
+
+  // App-update T7.1 part C (docs/app-updates.md §5.7 "Where the offers show", the gate's rows; §11.3 the start-failure
+  // card's limit; offers/offers.json `places` rows 2, 3 and 6; rulings Q10, Q12): "Restart and update" in the prepared
+  // update's card of the unlock screen's sheet (the create form's sheet too), on the start-failure card under the
+  // import's plain line with the help that names Settings → Updates, never in the unlock or create card's banner; the
+  // call's progress and answer where the button was pressed, said by the front place only.
+  describe('“Restart and update” at the gate (T7.1 part C)', () => {
+    afterEach(() => __resetSupportCopyForTests())
+
+    const READY = updatesStatus({ drive: readyDrive('0.2.0') })
+    const RESTART = 'Restart and update'
+    const READY_TEXT = 'Version 0.2.0 of HilbertRaum is prepared on this drive. To install it, choose Restart and update.'
+    const READY_HELP =
+      'Before anything is installed, HilbertRaum checks the prepared update and tells you what happens next. If you ' +
+      'don’t want this update, choose Don’t install this update: the prepared update is then removed from this drive, ' +
+      'and your update file isn’t changed.'
+    const READY_HELP_NO_DISCARD =
+      'Before anything is installed, HilbertRaum checks the prepared update and tells you what happens next. If you ' +
+      'don’t want this update, you can remove it in Settings → Updates (or, before you unlock, under Updates and help): ' +
+      'choose Don’t install this update there.'
+    const DISCARD = 'Don’t install this update'
+    const RESTART_FAILED = 'The update can’t be started right now. Start HilbertRaum again, then try once more.'
+    const NOT_DRIVE_APP_TEXT =
+      'This copy of HilbertRaum isn’t the one that Start HilbertRaum on this drive opens, so it can’t install the update. ' +
+      'Nothing was changed.'
+    const rehash = (pct: number): string => `Checking the prepared update… ${pct}%`
+    const CHECKS = updatesStatus({ drive: readyDrive('0.2.0'), handoff: { state: 'checking', done: 500, total: 1000 } })
+
+    function regionIn(container: HTMLElement): HTMLElement {
+      const regions = container.querySelectorAll<HTMLElement>('[role="status"].sr-only')
+      expect(regions).toHaveLength(1)
+      return regions[0]!
+    }
+    const saidIn = (region: HTMLElement): string[] => Array.from(region.children, (el) => el.textContent ?? '')
+    const threeFrames = (): Promise<void> =>
+      act(async () => {
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      })
+    const startFailureCard = (): void => {
+      render(<WorkspaceGate state={failedStart('other')} onUnlocked={vi.fn()} />)
+    }
+
+    it('the unlock screen’s sheet: the prepared update’s card holds the offer, with the card’s help, beside “Don’t install this update”', async () => {
+      const user = userEvent.setup()
+      stubGate(READY)
+      render(<WorkspaceGate state={LOCKED_ENCRYPTED_WORKSPACE} onUnlocked={vi.fn()} />)
+      await act(async () => {})
+      const sheet = await openSheet(user)
+      const card = (await within(sheet).findByRole('heading', { name: 'Prepared update' })).closest('section') as HTMLElement
+      expect(within(card).getByText(READY_TEXT)).toBeVisible()
+      expect(within(card).getByText(READY_HELP).closest('details')).not.toHaveAttribute('open')
+      expect(within(card).queryByText(READY_HELP_NO_DISCARD)).not.toBeInTheDocument()
+      expect(within(card).getByText('Reference: UPD-READY')).toBeInTheDocument()
+      expect(within(card).getByRole('button', { name: RESTART })).toHaveAccessibleDescription(READY_TEXT)
+      expect(within(card).getByRole('button', { name: DISCARD })).toBeEnabled()
+    })
+
+    it('the start-failure card: “Restart and update” in the banner’s box after the import, the help that names Settings, the reference; no “Don’t install this update”', async () => {
+      stubGate(READY)
+      startFailureCard()
+      const box = await findBannerBox()
+      const restart = await within(box).findByRole('button', { name: RESTART })
+      const importButton = within(box).getByRole('button', { name: IMPORT })
+      expect(importButton.compareDocumentPosition(restart) & FOLLOWS).toBeTruthy()
+      expect(within(box).getByText(READY_TEXT)).toBeVisible()
+      expect(within(box).getByText(READY_HELP_NO_DISCARD).closest('details')).not.toHaveAttribute('open')
+      expect(within(box).queryByText(READY_HELP)).not.toBeInTheDocument()
+      expect(within(box).getByText('Reference: UPD-READY')).toBeInTheDocument()
+      expect(restart).toHaveAccessibleDescription(READY_TEXT)
+      expect(restart).not.toHaveClass('primary')
+      expect(screen.getByRole('alert')).not.toContainElement(restart)
+      expect(screen.queryByRole('button', { name: DISCARD })).not.toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: 'Prepared update' })).not.toBeInTheDocument()
+      // No live element of its own: the box keeps its alert region and the import's polite region.
+      expect(liveIn(box)).toEqual(['alert', 'status'])
+    })
+
+    it('the start-failure card: after this window’s import prepared an update, the offer stands under the plain line', async () => {
+      const user = userEvent.setup()
+      let current = OFFERED
+      stubGate(() => current, {
+        updatesImportFile: vi.fn(async (): Promise<ImportFileAnswer> => {
+          current = READY
+          return { kind: 'staged', update: { version: '0.2.0', issued: null, summary: null }, notices: [] }
+        })
+      })
+      startFailureCard()
+      const box = await findBannerBox()
+      expect(within(box).queryByRole('button', { name: RESTART })).not.toBeInTheDocument()
+      await user.click(await within(box).findByRole('button', { name: IMPORT }))
+      const line = (await within(box).findByText('Prepared update')).closest('p') as HTMLElement
+      const restart = await within(box).findByRole('button', { name: RESTART })
+      expect(line.compareDocumentPosition(restart) & FOLLOWS).toBeTruthy()
+      expect(screen.getAllByText(READY_TEXT)).toHaveLength(1)
+    })
+
+    it.each(['unlock', 'create'] as const)('the %s card’s banner holds the import and no offer; its sheet’s card holds the one offer', async (form) => {
+      const user = userEvent.setup()
+      await refuse(user, form, 'workspace_newer', READY)
+      const box = await findBannerBox()
+      expect(await within(box).findByRole('button', { name: IMPORT })).toBeEnabled()
+      expect(within(box).queryByRole('button', { name: RESTART })).not.toBeInTheDocument()
+      expect(screen.queryByText(READY_TEXT)).not.toBeInTheDocument()
+      const sheet = await openSheet(user)
+      expect(await within(sheet).findByRole('button', { name: RESTART })).toBeVisible()
+      expect(screen.getAllByText(READY_TEXT)).toHaveLength(1)
+    })
+
+    it('a press on the start-failure card: the check and its answer stand in the banner’s box; kind 1 hands the focus to the import button', async () => {
+      const user = userEvent.setup()
+      let current = READY
+      const answer = deferred<HandoffAnswer>()
+      const handoff = vi.fn<PreloadApi['updatesHandoff']>(() => answer.promise)
+      stubGate(() => current, { updatesHandoff: handoff })
+      startFailureCard()
+      const box = await findBannerBox()
+      await user.click(await within(box).findByRole('button', { name: RESTART }))
+      expect(handoff.mock.calls).toEqual([[{ action: 'restart', version: '0.2.0' }]])
+      current = CHECKS
+      expect(await within(box).findByText(rehash(50))).toBeVisible()
+      expect(within(box).getByRole('button', { name: 'Cancel' })).toBeVisible()
+      expect(screen.getByRole('alert')).not.toContainElement(within(box).getByText(rehash(50)))
+
+      current = OFFERED
+      answer.resolve({ kind: 'refused', refusal: { code: 'UPD-FILE-DAMAGED-ON-DRIVE', params: {} }, recheck: false })
+      expect(await within(box).findByText(DAMAGED_TEXT)).toBeVisible()
+      await waitFor(() => expect(within(box).queryByRole('button', { name: RESTART })).not.toBeInTheDocument())
+      expect(document.activeElement).toBe(within(box).getByRole('button', { name: IMPORT }))
+    })
+
+    it('the hand-off channel refused (no handler, B7’s twin): updates.restart.failed in the banner’s box, never the message', async () => {
+      const user = userEvent.setup()
+      stubGate(READY, { updatesHandoff: noHandler('handoff') })
+      startFailureCard()
+      const box = await findBannerBox()
+      await user.click(await within(box).findByRole('button', { name: RESTART }))
+      expect(await within(box).findByText(RESTART_FAILED)).toBeVisible()
+      expect(within(box).queryByText(FAILED)).not.toBeInTheDocument()
+      expect(document.body.textContent).not.toContain('No handler registered')
+    })
+
+    it('the start-failure card, a copy call pending, a line in the import button’s place: “Restart and update” is disabled, the drive check’s text shows once, after it', async () => {
+      const user = userEvent.setup()
+      const held = deferred<SupportDetailsAnswer>()
+      stubGate(updatesStatus({ drive: readyDrive('0.2.0', { policy: { install: 'managed', maxVersion: null, file: 'read' } }) }), {
+        updatesSupportDetails: vi.fn(() => held.promise),
+        copyToClipboard: vi.fn(async () => true)
+      })
+      startFailureCard()
+      const box = await findBannerBox()
+      const restart = await within(box).findByRole('button', { name: RESTART })
+      await user.click(within(box).getByRole('button', { name: 'Copy update details for support' }))
+      expect(restart).toBeDisabled()
+      const texts = screen.getAllByText(SWEEPING)
+      expect(texts).toHaveLength(1)
+      expect(restart.compareDocumentPosition(texts[0]!) & FOLLOWS).toBeTruthy()
+
+      held.resolve({ kind: 'details', text: 'HilbertRaum support details\n' })
+      await waitFor(() => expect(restart).toBeEnabled())
+      expect(screen.queryByText(SWEEPING)).not.toBeInTheDocument()
+    })
+
+    it('a press in the sheet: the sheet’s region says the check and its answer, and the banner’s control behind it says nothing', async () => {
+      const user = userEvent.setup()
+      let current = READY
+      const answer = deferred<HandoffAnswer>()
+      await refuse(user, 'unlock', 'workspace_newer', READY, {
+        updatesStatus: vi.fn(async () => current),
+        updatesHandoff: vi.fn(() => answer.promise)
+      })
+      const bannerRegion = regionIn(await findBannerBox())
+      const sheet = await openSheet(user)
+      await user.click(await within(sheet).findByRole('button', { name: RESTART }))
+      current = CHECKS
+      await waitFor(() => expect(saidIn(regionIn(sheet))).toEqual([rehash(50)]))
+      expect(bannerRegion).toBeEmptyDOMElement()
+
+      current = READY
+      answer.resolve({ kind: 'refused', refusal: { code: 'UPD-NOT-DRIVE-APP', params: {} }, recheck: false })
+      await waitFor(() => expect(saidIn(regionIn(sheet))).toEqual([NOT_DRIVE_APP_TEXT]))
+      const sheetPlace = sheet.querySelector('.update-import-place') as HTMLElement
+      expect(within(sheetPlace).getByText(NOT_DRIVE_APP_TEXT)).toBeVisible()
+      await threeFrames()
+      expect(bannerRegion).toBeEmptyDOMElement()
+    })
+
+    it('a password sent again while main reports a hand-off: the banner’s import stays on the card', async () => {
+      const user = userEvent.setup()
+      const unlock = vi
+        .fn<PreloadApi['unlockWorkspace']>()
+        .mockResolvedValueOnce({ ok: false, reason: 'workspace_newer', message: 'main’s text' })
+        .mockResolvedValueOnce({ ok: false, reason: 'wrong_password', message: 'main’s text' })
+      stubGate(CHECKS, { unlockWorkspace: unlock })
+      render(<WorkspaceGate state={{ ...LOCKED_ENCRYPTED_WORKSPACE, appVersion: APP_VERSION }} onUnlocked={vi.fn()} />)
+      await user.type(screen.getByPlaceholderText('Password'), 'nope')
+      await user.click(screen.getByRole('button', { name: /^unlock$/i }))
+      expect(await within(await findBannerBox()).findByText(rehash(50))).toBeVisible()
+
+      await user.type(screen.getByPlaceholderText('Password'), 'again')
+      await user.click(screen.getByRole('button', { name: /^unlock$/i }))
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(t('en', 'main.workspace.wrongPassword')))
+      const box = await findBannerBox()
+      expect(within(box).getByText(rehash(50))).toBeVisible()
+      expect(within(box).getByRole('button', { name: IMPORT })).toHaveAttribute('aria-disabled', 'true')
+      expect(unlock).toHaveBeenCalledTimes(2)
     })
   })
 

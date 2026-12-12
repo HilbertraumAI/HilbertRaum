@@ -139,13 +139,14 @@ function FailureBanner({
   )
 }
 
-/** True while the gate's import state holds a run (this window's call, or one main reports) or an answer on screen. */
+/** True while the gate's import state holds a run (this window's call, or one main reports), a hand-off main reports
+ *  (T7.1 part C), or an answer on screen. */
 function importHolds(updates: UpdateImport): boolean {
   return (
     updates.calling !== null ||
     updates.stopping ||
     updates.outcome !== null ||
-    (updates.status !== null && updates.status.import.state !== 'idle')
+    (updates.status !== null && (updates.status.import.state !== 'idle' || updates.status.handoff !== null))
   )
 }
 
@@ -171,9 +172,9 @@ function UpdatesSheet({
       <UpdateNoticeSlot place="gate" status={updates.status} />
       {/* The create form's sheet opens with the button: no workspace exists yet to stay locked (record §3.7). */}
       <ImportControl updates={updates} intro={creating ? null : t('gate.updates.intro')} keepWorking={false} />
+      {/* T7.1 part C: "Restart and update" stands in the prepared update's card (offers.json `places` row 1). */}
       <StagedUpdateCard updates={updates} />
-      {/* PR-7b (T7.1): "Restart and update", and "Continue the update" for an update left unfinished, go here. Empty on
-          purpose in PR-6b. */}
+      {/* PR-7b (T7.9): "Continue the update", for an update left unfinished, goes here. Empty on purpose in part C. */}
       {/* PR-7b (T7.9): "Last update attempt", the outcome of the last update, goes here. Empty on purpose in PR-6b. */}
       {/* T6.10a (record §3.7): "Copy update details for support" with no reference, its line on what the details hold,
           and on a Kit the contact line, at the sheet's foot. */}
@@ -463,9 +464,12 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
           <h1>{t('app.fatal.title')}</h1>
           {/* SH-2 (#145): always mounted; the text arrives after the mount (the effect above). The import stands after
               the alert region, inside the banner's box (T6.9b F1a); this card has no prepared update's card, so a
-              prepared update shows as one plain line under the button (L4 m-1). */}
+              prepared update shows as one plain line under the button (L4 m-1), and "Restart and update" under that
+              line, with the help that names Settings (T7.1 part C; offers.json `places` row 2). */}
           <FailureBanner message={startError}>
-            {offersUpdates && <ImportControl updates={updates} intro={null} keepWorking={false} inBanner stagedLine />}
+            {offersUpdates && (
+              <ImportControl updates={updates} intro={null} keepWorking={false} inBanner stagedLine offer />
+            )}
           </FailureBanner>
           <p className="hint">{t('gate.startFailed.help')}</p>
           {code !== null && (

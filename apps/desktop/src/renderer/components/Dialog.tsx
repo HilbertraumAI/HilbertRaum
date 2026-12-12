@@ -107,6 +107,18 @@ export interface ConfirmDialogProps {
   onDismiss?: () => void
   /** Bound translate fn for the built-in Cancel label (i18n record §5 ⑤); English default. */
   t?: Translator
+  /**
+   * The dialog's role (app-update T7.1 part C, rulings Q15): `alertdialog` for a question
+   * that interrupts (the restart dialog, docs/app-updates.md §5.4). Omitted (the default)
+   * keeps Radix's own `dialog`, as every other consumer has it.
+   */
+  role?: 'dialog' | 'alertdialog'
+  /**
+   * Id of the one element inside `children` that describes the dialog, where the whole body
+   * would say too much (the restart dialog: its text, not its help). Omitted (the default)
+   * keeps the whole body as the description (audit L12).
+   */
+  describedBy?: string
 }
 
 /**
@@ -123,7 +135,9 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
   onDismiss,
-  t = englishTranslator
+  t = englishTranslator,
+  role,
+  describedBy
 }: ConfirmDialogProps): JSX.Element {
   const onCloseAutoFocus = useReturnFocus(open)
   // Associate the body via aria-describedby (audit L12): without it a screen reader
@@ -137,7 +151,10 @@ export function ConfirmDialog({
         <RadixDialog.Overlay className="dialog-overlay" />
         <RadixDialog.Content
           className="dialog dialog-confirm"
-          aria-describedby={hasBody ? bodyId : undefined}
+          // Radix spreads these after its own `role="dialog"`: passed only when given, so
+          // the default stays Radix's.
+          {...(role === undefined ? {} : { role })}
+          aria-describedby={describedBy ?? (hasBody ? bodyId : undefined)}
           onCloseAutoFocus={onCloseAutoFocus}
         >
           <RadixDialog.Title className="modal-title">{title}</RadixDialog.Title>

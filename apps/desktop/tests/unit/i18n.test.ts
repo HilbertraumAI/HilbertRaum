@@ -2188,6 +2188,8 @@ const NON_GRAMMATICAL: Readonly<Record<string, { reason: string; keys: readonly 
       'images.history.clear.body',
       // App-update T6.4b: the import's progress, "{pct}%", as models.download.progress writes it.
       'updates.run.copying',
+      // App-update T7.1 part C: the hand-off's re-hash progress, "{pct}%", as updates.run.copying writes it.
+      'updates.restart.checking',
       // App-update T6.4b: two formatted sizes (fmtDiskSize), each carrying its unit symbol.
       'updates.drive.full.sizes'
     ]

@@ -3,15 +3,27 @@ import { Button, Progress } from '../../components'
 import { useT } from '../../i18n'
 import type {
   DiscardStagedAnswer,
+  HandoffAnswer,
+  HandoffRunStatus,
   ImportFileAnswer,
   ImportFileArgument,
   ImportWarning,
   UpdatesStatus
 } from '@shared/updates/import-types'
+import { ReadyOffer, readyOfferVersion } from './ReadyOffer'
+import { RestartDialog } from './RestartDialog'
 import { HELD_BUTTON_CLASS, isKit, useSupportCopyPending } from './SupportCopy'
 import { StatusRegion, type Said } from './StatusRegion'
 import { UpdateNotice } from './UpdateNotice'
-import { buttonPlace, formatDay, oldFileMessage, refusalMessage, warningMessage, type UpdateMessage } from './update-messages'
+import {
+  buttonPlace,
+  formatDay,
+  handoffRefusalMessage,
+  oldFileMessage,
+  refusalMessage,
+  warningMessage,
+  type UpdateMessage
+} from './update-messages'
 import {
   followStatus,
   keepUnheldOutcome,
@@ -52,6 +64,15 @@ import {
 // answers an import or a discard `busy`: the import button, the old-file question's "Use this file anyway" and "Don't
 // install this update" are disabled, and the drive check's text says why, once, beside the first of them on screen
 // (record §3.5 "A second `importFile` while one runs", §3.7; T6.5 rulings Q7).
+//
+// "Restart and update" (app-update T7.1 part C; docs/app-updates.md §5.4 "PR-7b's hand-off values", §5.7 "Where the
+// offers show", §3.7): the offer (`ReadyOffer.tsx`) stands in the prepared update's card, and on the start-failure card
+// under this control's plain line (`offer`). Its hand-off call is this state's, as an import is: the call's checks with
+// their progress and Cancel (`status.handoff`; "Checking whether…" at the press, before main reports them), its answer
+// and the restart dialog (`RestartDialog.tsx`) show in this place, "in the same box as an import's answer", and the
+// region says them by the same rules. A hand-off's answer shows below a line in the import button's place too, where an
+// import's answer never stands (rulings Q12). The offer follows the import button's rule (rulings Q13): marked disabled
+// while a run, a question, a call of this window or a hand-off stands.
 
 /** At most four status reads a second while something goes (record §3.5 "Progress"). */
 export const UPDATE_STATUS_POLL_MS = 250
@@ -71,8 +92,9 @@ export interface UpdateImport {
   /** True after an update channel rejected (the generic failure shows); the next action clears it, and a status read
    *  that answers clears a failure that a status read raised (T6.9b F1b, lens 4 m-4). */
   readonly failed: boolean
-  /** The call of this window that has not answered yet. */
-  readonly calling: 'import' | 'discard' | null
+  /** The call of this window that has not answered yet: an import, a discard, a hand-off call (T7.1 part C), or the
+   *  restart dialog's answer (`redeem`: `confirm` or `abort` with the answer's token). */
+  readonly calling: Calling | null
   /** True from a Cancel answered `stopping` until the run ends. */
   readonly stopping: boolean
   readonly outcome: Outcome | null
@@ -82,6 +104,9 @@ export interface UpdateImport {
   /** Counts the discards that removed the prepared update while the old-file question stayed open (T6.9b F1b, lens 4
    *  m-5): the question keeps the place, so the place's region says the removal. */
   readonly removedBesideQuestion: number
+  /** Counts the times "Restart and update" left the page while it had the focus (kind 1 removed the prepared update, so
+   *  the offer goes, T7.1 part C): each hands the focus to the import button of the place in front (record §3.7). */
+  readonly offerLeaves: number
   /** An import place drew this outcome (T6.9b F3, re-check m-3): a late answer drawn is not given back at the unmount. */
   readonly drawn: (outcome: Outcome) => void
   readonly startImport: (arg?: ImportFileArgument) => void
@@ -89,10 +114,52 @@ export interface UpdateImport {
   readonly cancel: () => void
   readonly discard: (version: string) => void
   readonly closeOutcome: () => void
+  /** "Restart and update": the hand-off call `{ action: 'restart', version }` (record §5.4, T7.1 part C). */
+  readonly restart: (version: string) => void
+  /** The restart dialog's answer: `confirm` (true) or `abort` (false) with the answer's token, never `updates:cancel`. */
+  readonly answerRestart: (go: boolean) => void
+  /** Called by "Restart and update" when it leaves the page with the focus; one function for the state's life. */
+  readonly noteOfferLeft: () => void
 }
+
+/** The calls of this window (`UpdateImport.calling`). */
+type Calling = 'import' | 'discard' | 'handoff' | 'redeem'
 
 /** True while main runs an import. */
 const runGoing = (status: UpdatesStatus): boolean => status.import.state !== 'idle'
+
+/** The hand-off's checks at the press, until main reports their state: "Checking whether…" (token.json `progress`). */
+const AT_PRESS: HandoffRunStatus = { state: 'checking', done: 0, total: 0 }
+
+/** The hand-off's state on screen: main's, or this window's call before main reports it (`AT_PRESS`); null when none. */
+function handoffShown(updates: Pick<UpdateImport, 'calling'>, status: UpdatesStatus): HandoffRunStatus {
+  return status.handoff ?? (updates.calling === 'handoff' ? AT_PRESS : null)
+}
+
+/** An import run on screen: this window's call (until main reports its state) or one main reports, wherever it started;
+ *  a Cancel's "Stopping…" stays with it, except while it belongs to a hand-off on screen. */
+function runOnScreenNow(updates: Pick<UpdateImport, 'calling' | 'stopping'>, status: UpdatesStatus): boolean {
+  return (updates.stopping && handoffShown(updates, status) === null) || updates.calling === 'import' || runGoing(status)
+}
+
+/**
+ * The import button's rule (record §3.7), which "Restart and update" follows (T7.1 part C, rulings Q13): it takes no
+ * press and keeps the focus while a run, the old-file question, a call of this window, the restart dialog's question or a
+ * hand-off main reports stands.
+ */
+export function importHeld(updates: UpdateImport): boolean {
+  const { status, outcome } = updates
+  return (
+    updates.calling !== null ||
+    outcome?.kind === 'confirm' ||
+    outcome?.kind === 'restart' ||
+    (status !== null && (runOnScreenNow(updates, status) || status.handoff !== null))
+  )
+}
+
+/** The hand-off's answers, which show where an import's answer shows, and below a line in its place (rulings Q12). */
+const isHandoffOutcome = (outcome: Outcome): boolean =>
+  outcome.kind === 'handoffRefused' || outcome.kind === 'handoffLine' || outcome.kind === 'restart'
 
 /**
  * The import's state for one screen. `enabled` false reads nothing and polls nothing: the start-failure card offers the
@@ -108,15 +175,17 @@ export function useUpdateImport(enabled = true): UpdateImport {
   const failed = readFailed || callFailed
   // Mirrors `readFailed` for the reads, so a read that answers clears it only when one stands (no update otherwise).
   const readFailedNow = useRef(false)
-  const [calling, setCalling] = useState<'import' | 'discard' | null>(null)
+  const [calling, setCalling] = useState<Calling | null>(null)
   const [stopping, setStopping] = useState(false)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [discards, setDiscards] = useState(0)
   const [removedBesideQuestion, setRemovedBesideQuestion] = useState(0)
+  const [offerLeaves, setOfferLeaves] = useState(0)
+  const noteOfferLeft = useCallback(() => setOfferLeaves((n) => n + 1), [])
   // Every status answer, failed or not, bumps it, so the next poll is scheduled after the last read.
   const [reads, setReads] = useState(0)
   const mounted = useRef(true)
-  const callingRef = useRef<'import' | 'discard' | null>(null)
+  const callingRef = useRef<Calling | null>(null)
   const stoppingRef = useRef(false)
   // The outcome on screen, for a discard's answer that comes after the render that made the call.
   const shown = useRef<Outcome | null>(outcome)
@@ -150,14 +219,16 @@ export function useUpdateImport(enabled = true): UpdateImport {
           readFailedNow.current = false
           setReadFailed(false)
         }
-        if (!runGoing(answer) && callingRef.current === null) {
-          // A run that ended without a call of this window (one started elsewhere): its Cancel is over.
+        if (!runGoing(answer) && answer.handoff === null && callingRef.current === null) {
+          // A run or a hand-off that ended without a call of this window (one started elsewhere): its Cancel is over.
           stoppingRef.current = false
           setStopping(false)
           // An answer whose screen was gone (T6.9b F1b, lens 4 M-4): this place shows it, in the same render as the
-          // status at a mount (page content: nothing is said), or as news to a place that stands.
+          // status at a mount (page content: nothing is said), or as news to a place that stands. A late `confirm` opens
+          // the restart dialog only while main still offers its version; else it is dropped, with no dialog and no call
+          // (T7.1 part C, rulings Q8).
           const late = takeUnheldOutcome()
-          if (late !== null) {
+          if (late !== null && (late.kind !== 'restart' || readyOfferVersion(answer) === late.version)) {
             undrawn.current = late
             setOutcome(late)
           }
@@ -189,7 +260,8 @@ export function useUpdateImport(enabled = true): UpdateImport {
 
   const polling =
     calling !== null ||
-    (status !== null && (runGoing(status) || (status.drive.kind === 'prepared' && status.drive.sweeping)))
+    (status !== null &&
+      (runGoing(status) || status.handoff !== null || (status.drive.kind === 'prepared' && status.drive.sweeping)))
   useEffect(() => {
     if (!polling) return
     const timer = setTimeout(() => void read(), UPDATE_STATUS_POLL_MS)
@@ -198,7 +270,7 @@ export function useUpdateImport(enabled = true): UpdateImport {
 
   /** The call is this window's: its answer comes back here, whatever the screen shows meanwhile. A discard keeps an open
    *  old-file question (T6.9b F1b, lens 4 m-5): its token stays live in main, which a discard does not spend. */
-  function begin(kind: 'import' | 'discard'): boolean {
+  function begin(kind: Calling): boolean {
     if (callingRef.current !== null) return false
     callingRef.current = kind
     // A new call of this state comes after the late answer it may hold: that answer is not given back any more.
@@ -289,6 +361,49 @@ export function useUpdateImport(enabled = true): UpdateImport {
     void cancel()
   }
 
+  /** "Restart and update" (T7.1 part C; record §5.4): one hand-off call; its checks show from `status.handoff`, its
+   *  Cancel is the run's (`updates:cancel`), and its answer comes back here, whatever the screen shows meanwhile. */
+  async function restart(version: string): Promise<void> {
+    if (!begin('handoff')) return
+    stoppingRef.current = false
+    setStopping(false)
+    let answer: HandoffAnswer | null = null
+    try {
+      answer = await window.api.updatesHandoff({ action: 'restart', version })
+    } catch {
+      // A rejection (on the start-failure card the channel may be missing, B7's twin) shows the window's own line,
+      // `updates.restart.failed` (token.json `token.window.noAnswer`), never the error's message.
+    }
+    const wasStopping = stoppingRef.current
+    callingRef.current = null
+    stoppingRef.current = false
+    const after = await read()
+    const next = handoffOutcome(answer, wasStopping, after, 'updates.offer.ready.button')
+    if (keepIfGone(next)) return
+    setCalling(null)
+    setStopping(false)
+    setOutcome(next)
+  }
+
+  /** The restart dialog's answer (record §5.4 "The restart dialog"): `confirm` or `abort` with the answer's token. */
+  async function answerRestart(go: boolean): Promise<void> {
+    const question = shown.current
+    if (question?.kind !== 'restart') return
+    if (!begin('redeem')) return
+    let answer: HandoffAnswer | null = null
+    try {
+      answer = await window.api.updatesHandoff({ action: go ? 'confirm' : 'abort', confirmToken: question.token })
+    } catch {
+      // As a rejected hand-off call: `updates.restart.failed`, never the error's message.
+    }
+    callingRef.current = null
+    const after = await read()
+    const next = handoffOutcome(answer, false, after, question.label)
+    if (keepIfGone(next)) return
+    setCalling(null)
+    setOutcome(next)
+  }
+
   return {
     status,
     loaded,
@@ -298,6 +413,7 @@ export function useUpdateImport(enabled = true): UpdateImport {
     outcome,
     discards,
     removedBesideQuestion,
+    offerLeaves,
     drawn: (drawnOutcome) => {
       if (undrawn.current === drawnOutcome) undrawn.current = null
     },
@@ -308,12 +424,52 @@ export function useUpdateImport(enabled = true): UpdateImport {
       setDiscards((n) => n + 1)
       void discard(version)
     },
-    closeOutcome: () => setOutcome(null)
+    closeOutcome: () => setOutcome(null),
+    restart: (version) => void restart(version),
+    answerRestart: (go) => void answerRestart(go),
+    noteOfferLeft
   }
 }
 
 /** True when the status shows a run, so a `busy` answer needs no words of its own (copy deck, `updates.run.busy`). */
 const runOnScreen = (after: UpdatesStatus | null): boolean => after !== null && runGoing(after)
+
+/**
+ * A hand-off answer as this place shows it (T7.1 part C; record §5.4 "Its answers"; token.json `token.window`):
+ * `none` and `quitting` show nothing; `busy` its line unless the status shows a run or a hand-off; `aborted` "Cancelled."
+ * only after this window's Cancel answered `stopping` (rulings Q5), else nothing (the restart dialog's "Not now", main's
+ * question answered so); `expired` its line; a refusal its notice; `confirm` the restart dialog. A call that rejected
+ * or answered nothing of the list shows `updates.restart.failed`.
+ */
+function handoffOutcome(
+  answer: HandoffAnswer | null,
+  wasStopping: boolean,
+  after: UpdatesStatus | null,
+  label: 'updates.offer.ready.button'
+): Outcome | null {
+  const noAnswer: Outcome = { kind: 'handoffLine', key: 'updates.restart.failed' }
+  // A call that resolves with nothing (a stub, a channel that answers so) is no answer of the list.
+  if (typeof answer !== 'object' || answer === null) return noAnswer
+  switch (answer.kind) {
+    case 'none':
+    case 'quitting':
+      return null
+    case 'busy':
+      return runOnScreen(after) || (after !== null && after.handoff !== null)
+        ? null
+        : { kind: 'handoffLine', key: 'updates.run.busy' }
+    case 'aborted':
+      return wasStopping ? { kind: 'handoffLine', key: 'updates.run.cancelled' } : null
+    case 'expired':
+      return { kind: 'handoffLine', key: 'updates.restart.expired' }
+    case 'refused':
+      return { kind: 'handoffRefused', refusal: answer.refusal, recheck: answer.recheck === true }
+    case 'confirm':
+      return { kind: 'restart', token: answer.token, version: answer.version, mac: answer.mac === true, label }
+    default:
+      return noAnswer
+  }
+}
 
 function importOutcome(answer: ImportFileAnswer, wasStopping: boolean, after: UpdatesStatus | null): Outcome | null {
   switch (answer.kind) {
@@ -401,6 +557,9 @@ export interface ImportControlProps {
    *  import control on screen: T6.5 rulings Q7, T6.10a), says nothing in its region and takes no focus a discard hands
    *  back (T6.9b F1a), so each is shown, said and focused once. */
   readonly front?: boolean
+  /** "Restart and update" under this control, while main offers it (T7.1 part C): on the start-failure card, which has
+   *  no prepared update's card (offers.json `places` row 2), with the help that names Settings. */
+  readonly offer?: boolean
 }
 
 /** The import button, or the line in its place, a run, or the last answer (record §3.7's order of places). */
@@ -410,7 +569,8 @@ export function ImportControl({
   keepWorking,
   inBanner = false,
   stagedLine = false,
-  front = true
+  front = true,
+  offer = false
 }: ImportControlProps): JSX.Element {
   const i18n = useT()
   const { t } = i18n
@@ -420,14 +580,22 @@ export function ImportControl({
   const importRef = useRef<HTMLButtonElement>(null)
 
   // A run on screen: this window's call (until main reports its state) or one main reports, wherever it started.
-  const run = status !== null && (stopping || calling === 'import' || runGoing(status)) ? status.import : null
+  const run = status !== null && runOnScreenNow(updates, status) ? status.import : null
+  // A hand-off's checks or main's question on screen (T7.1 part C), when no run is.
+  const handoff = status !== null && run === null ? handoffShown(updates, status) : null
   const place = status === null ? null : buttonPlace(status, i18n)
   // The import button stands wherever no line stands in its place: calm, through a run, under the old-file question.
   const offered = status !== null && place === null
-  // While a run, the question or a call of this window stands, the button takes no press and keeps the focus (G4).
-  const held = run !== null || outcome?.kind === 'confirm' || calling !== null
-  // The answer of the last call shows only when no run is on screen and no line stands in the button's place.
-  const answer = run === null && offered ? outcome : null
+  // While a run, a question, a call of this window or a hand-off stands, the button takes no press and keeps the focus
+  // (G4); "Restart and update" follows the same rule (rulings Q13).
+  const held = importHeld(updates)
+  // The answer of the last call shows only when no run and no hand-off is on screen, and, for an import's answer, no
+  // line stands in the button's place; a hand-off's answer shows below that line (rulings Q12).
+  const answer =
+    run === null && handoff === null && outcome !== null && (offered || isHandoffOutcome(outcome)) ? outcome : null
+  const handoffMessage =
+    answer?.kind === 'handoffRefused' ? handoffRefusalMessage(answer.refusal, answer.recheck, i18n) : null
+  const offerVersion = offer ? readyOfferVersion(status) : null
 
   // ---- What the place's region says (T6.9b F1a, D-1 points 1 and 2; ruling G5) ----------------------------------------
   // `mark` names what stands on screen; a change of it is news, said in approved texts: a run's state (the copying once,
@@ -443,8 +611,20 @@ export function ImportControl({
     else if (run.state === 'copying') [mark, lines] = ['copying', [t('updates.run.copying', { pct: percent(run) })]]
     else if (run.state === 'choosing') [mark, lines] = ['choosing', [t('updates.run.choosing')]]
     else [mark, lines, unreported] = ['checking', [t('updates.run.checking')], run.state === 'idle']
-  } else if (place !== null) mark = place.kind === 'sweeping' ? 'sweeping' : place.message.code
+  } else if (handoff !== null) {
+    // The hand-off's checks (T7.1 part C; token.json `progress`): "Checking whether…" before the re-hash has read a
+    // file (at the press, before main reports them, it is this window's call), then the re-hash's percent, said once
+    // when it starts; main's question says nothing (main asks it in a dialog of its own).
+    if (stopping) [mark, lines] = ['stopping', [t('updates.run.stopping')]]
+    else if (handoff.state === 'asking') mark = 'handoff-asking'
+    else if (handoff.done === 0 || handoff.total === 0) {
+      ;[mark, lines, unreported] = ['handoff-checking', [t('updates.run.checking')], status?.handoff === null]
+    } else [mark, lines] = ['handoff-rehash', [t('updates.restart.checking', { pct: handoffPercent(handoff) })]]
+  } else if (calling === 'redeem') mark = 'redeem'
+  // An answer before the line in the button's place: an import's answer stands only where no line stands, a hand-off's
+  // below it (rulings Q12), and it is said.
   else if (answer !== null) [mark, lines] = [answer, answerLines(answer, i18n)]
+  else if (place !== null) mark = place.kind === 'sweeping' ? 'sweeping' : place.message.code
   else if (status !== null) mark = 'calm'
 
   const [said, setSaid] = useState<Said | null>(null)
@@ -468,7 +648,15 @@ export function ImportControl({
     seen.current = { mark, failed, loaded: updates.loaded, removed: updates.removedBesideQuestion }
     // Nothing is said at mount, nor at the first status answer: what stands then is the page itself.
     if (before === null || !before.loaded) return
-    const ended = unreported && (before.mark === 'choosing' || before.mark === 'copying' || before.mark === 'committing')
+    // This window's call that main no longer reports, after a state main reported: nothing new (an import's run, or a
+    // hand-off's re-hash or main's question, T7.1 part C).
+    const ended =
+      unreported &&
+      (before.mark === 'choosing' ||
+        before.mark === 'copying' ||
+        before.mark === 'committing' ||
+        before.mark === 'handoff-rehash' ||
+        before.mark === 'handoff-asking')
     const moved = mark !== before.mark && !ended
     const news = moved ? [...lines] : []
     // A removal beside the old-file question, which keeps the place on screen (T6.9b F1b, lens 4 m-5).
@@ -492,8 +680,8 @@ export function ImportControl({
     }
     if (news.length > 0) {
       const next: Said = { lines: news }
-      // A run's state passes; an answer, a removal and a failure are results, said at once.
-      if (run !== null && !failedNow) {
+      // A run's or a hand-off's state passes; an answer, a removal and a failure are results, said at once.
+      if ((run !== null || handoff !== null) && !failedNow) {
         waiting.current = setTimeout(() => {
           waiting.current = null
           setSaid(next)
@@ -531,12 +719,16 @@ export function ImportControl({
     }
     cancelNode.current = node
   }, [])
-  // "Don't install this update" (its card is beside this control): the focus goes to this place's import button.
+  // "Don't install this update" (its card is beside this control): the focus goes to this place's import button. So
+  // does it when "Restart and update" leaves with the focus (T7.1 part C: kind 1 removed the prepared update).
   const discards = useRef(updates.discards)
+  const offerLeaves = useRef(updates.offerLeaves)
   useLayoutEffect(() => {
     const discarded = updates.discards !== discards.current
+    const offerLeft = updates.offerLeaves !== offerLeaves.current
     discards.current = updates.discards
-    if (cancelLeft.current || (discarded && front)) focusImport()
+    offerLeaves.current = updates.offerLeaves
+    if (cancelLeft.current || ((discarded || offerLeft) && front)) focusImport()
     cancelLeft.current = false
   })
 
@@ -544,6 +736,15 @@ export function ImportControl({
   // Beside the import button or "Use this file anyway" while a copy call of this window has not answered (T6.10a).
   const pendingLine =
     copyPending && front && run === null && offered ? <Line text={t('updates.drive.sweeping')} /> : null
+  // "Restart and update" under this control (`offer`): the drive check's text under it while a copy call is pending,
+  // where no control above shows that text (a line in the import button's place, T7.1 part C).
+  const offerPendingLine =
+    status !== null &&
+    copyPending &&
+    front &&
+    status.drive.kind === 'prepared' &&
+    !status.drive.inProgress &&
+    !sweepingTextAbove(updates, status, i18n)
   // One primary per view: on the unlock screen the card's primary is the unlock (or the create); under the old-file
   // question its primary is "Use this file anyway".
   const answerVariant = inBanner ? 'secondary' : 'primary'
@@ -600,6 +801,27 @@ export function ImportControl({
           </Button>
         </div>
       )}
+      {/* The hand-off's checks and their Cancel (T7.1 part C; record §5.4 "Progress and cancel"): no line and no Cancel
+          while main's question is up; the Cancel is the run's (`updates:cancel`), never the hand-off channel. */}
+      {handoff !== null &&
+        (stopping ? (
+          <Line text={t('updates.run.stopping')} />
+        ) : handoff.state === 'asking' ? null : handoff.done === 0 || handoff.total === 0 ? (
+          <Line text={t('updates.run.checking')} />
+        ) : (
+          <Progress
+            label={t('updates.restart.checking', { pct: handoffPercent(handoff) })}
+            value={handoff.done}
+            max={handoff.total}
+          />
+        ))}
+      {handoff !== null && !stopping && handoff.state === 'checking' && (
+        <div className="actions">
+          <Button ref={cancelRef} onClick={updates.cancel}>
+            {t('common.cancel')}
+          </Button>
+        </div>
+      )}
       {answer?.kind === 'confirm' && (
         <>
           <UpdateNotice message={oldFileMessage(answer.notice, i18n)} helpOpen={false} tone="warning" kit={kit}>
@@ -647,12 +869,43 @@ export function ImportControl({
           kit={kit}
         />
       )}
+      {handoffMessage !== null && (
+        <UpdateNotice
+          message={handoffMessage}
+          helpOpen
+          tone="warning"
+          dismiss={{
+            kind: 'notice',
+            onDismiss: () => {
+              focusImport()
+              updates.closeOutcome()
+            }
+          }}
+          kit={kit}
+        />
+      )}
       {answer?.kind === 'line' && <Line text={t(answer.key)} />}
+      {answer?.kind === 'handoffLine' && <Line text={t(answer.key)} />}
       {answer?.kind === 'staged' && stagedLine && (
         <p className="hint">
           <strong>{t('updates.staged.title')}</strong> {t('updates.staged.version', { version: answer.version })}
         </p>
       )}
+      {offerVersion !== null && (
+        <ReadyOffer
+          updates={updates}
+          version={offerVersion}
+          help="noDiscard"
+          held={held}
+          pendingLine={offerPendingLine}
+        />
+      )}
+      {/* The restart dialog after the answer `confirm` (T7.1 part C), from the place in front only. Always mounted, so
+          the focus goes back to where it was when it closes. */}
+      <RestartDialog
+        question={front && answer?.kind === 'restart' ? { mac: answer.mac, label: answer.label } : null}
+        onAnswer={updates.answerRestart}
+      />
     </div>
   )
 }
@@ -660,6 +913,11 @@ export function ImportControl({
 /** A copying run's percent, as its line shows it. */
 function percent(run: Extract<UpdatesStatus['import'], { state: 'copying' }>): number {
   return run.total > 0 ? Math.min(100, Math.floor((run.done / run.total) * 100)) : 0
+}
+
+/** The re-hash's whole percent of `done` in `total` (token.json `progress`), from whole numbers of bytes. */
+function handoffPercent(handoff: Extract<HandoffRunStatus, { state: 'checking' }>): number {
+  return handoff.total > 0 ? Math.min(100, Math.floor((handoff.done * 100) / handoff.total)) : 0
 }
 
 /** What the region says for an answer: its line, a refusal's or the question's own text, or the card's two lines. */
@@ -674,6 +932,17 @@ function answerLines(answer: Outcome, i18n: ReturnType<typeof useT>): readonly s
       return [oldFileMessage(answer.notice, i18n).text]
     case 'staged':
       return [t('updates.staged.title'), t('updates.staged.version', { version: answer.version })]
+    // The hand-off's (T7.1 part C): a refusal's text, kind 2's lead line and then its verdict's text, each a line of its
+    // own (ruling G5); a code part C does not show says nothing; the restart dialog speaks for itself.
+    case 'handoffRefused': {
+      const message = handoffRefusalMessage(answer.refusal, answer.recheck, i18n)
+      if (message === null) return []
+      return answer.recheck && message.detail !== null ? [message.text, message.detail] : [message.text]
+    }
+    case 'handoffLine':
+      return [t(answer.key)]
+    case 'restart':
+      return []
   }
 }
 
@@ -692,7 +961,8 @@ export function StagedUpdateCard({ updates }: { updates: UpdateImport }): JSX.El
   if (drive.kind !== 'prepared' || drive.staged === null) return null
   const version = drive.staged.version
   const facts = stagedFactsFor(version)
-  const busy = updates.calling !== null || runGoing(status) || drive.sweeping || copyPending
+  // Main would answer a discard `busy` while a hand-off goes (token.json `busy`, T7.1 part C).
+  const busy = updates.calling !== null || runGoing(status) || status.handoff !== null || drive.sweeping || copyPending
   const kit = isKit(status)
   // While a copy call of this window has not answered (T6.10a), the drive check's text stands here only when the import
   // control above, which every place renders first, shows it nowhere: none of its own controls is on screen.
@@ -710,7 +980,11 @@ export function StagedUpdateCard({ updates }: { updates: UpdateImport }): JSX.El
         </>
       )}
       {facts !== null && <Warnings notices={facts.notices} kit={kit} />}
-      {/* PR-7b (T7.1): UPD-READY's text and "Restart and update" go here. Empty on purpose in PR-6b. */}
+      {/* T7.1 part C: UPD-READY's text and "Restart and update", while main offers it for this version (offers.json
+          `places` row 1), beside "Don't install this update", so the card's help names it. */}
+      {readyOfferVersion(status) === version && (
+        <ReadyOffer updates={updates} version={version} help="help" held={importHeld(updates)} pendingLine={false} />
+      )}
       {/* PR-7b (T7.9): the outcome of the last update goes here. Empty on purpose in PR-6b. */}
       {!drive.inProgress && (
         <div className="actions">
@@ -732,7 +1006,7 @@ export function StagedUpdateCard({ updates }: { updates: UpdateImport }): JSX.El
  * rulings Q7; record §3.7).
  */
 function sweepingTextAbove(updates: UpdateImport, status: UpdatesStatus, i18n: ReturnType<typeof useT>): boolean {
-  if (updates.stopping || updates.calling === 'import' || runGoing(status)) return false
+  if (runOnScreenNow(updates, status)) return false
   const place = buttonPlace(status, i18n)
   return place === null || place.kind === 'sweeping'
 }
