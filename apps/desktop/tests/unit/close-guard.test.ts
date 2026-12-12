@@ -10,9 +10,12 @@ import {
   createStopWorkConfirm,
   createUnsavedCloseConfirm,
   createWindowSaveRequest,
+  guardFirstQuit,
+  handoffQuestionsFor,
   holdQueueOnQuit,
   stoppingWorkFrom,
   trackQuitRequests,
+  type CloseGuard,
   type ConfirmWindow,
   type StopWorkChoice,
   type StoppingWork,
@@ -22,7 +25,7 @@ import { createAppLifecycleHandlers } from '../../src/main/shutdown'
 import { REVIEW_LOCK_FLUSH_BOUND_MS } from '../../src/renderer/lib/reviewSession'
 import { BEFORE_CLOSE_SAVE_BOUND_MS } from '../../src/renderer/lib/beforeClose'
 import { EVENTS, IPC } from '../../src/shared/ipc'
-import { t, UI_LANGUAGE_CODES, type MessageKey } from '../../src/shared/i18n'
+import { t, UI_LANGUAGE_CODES, type MessageKey, type UiLanguage } from '../../src/shared/i18n'
 import type { DocTaskKind, DocTaskState, DocTaskStatus, SaveBeforeCloseResult } from '../../src/shared/types'
 import { deferred, type Deferred } from '../helpers/deferred'
 
@@ -1071,5 +1074,558 @@ describe('close guard — the main window wiring (#888)', () => {
     expect(src).toMatch(/win\.on\('closed', \(\) => \{\s*trustedSenders\.delete\(senderId\)\s*if \(mainWindow === win\) mainWindow = null/)
     // #910 code review: the lifecycle hears this guard's own answer for the close.
     expect(src).toContain('lifecycle.onMainWindowClosed(closeGuard.closedForQuit())')
+  })
+})
+
+// App-update T7.1 part B (docs/app-updates.md §5.4 "`busy` and the token": "Main's questions at `confirm`", the quit after
+// `confirm`; "Order before the lock"; §5.8 UPD-RESTART-TASK-RUNNING, UPD-RESTART-UNSAVED): #935's question and #888's save
+// as "Restart and update" asks them, through the guard's own closures with the update's labels, and the quit a redeemed
+// `confirm` starts, run through the guard as a quit-started close. Driven through index.ts's composition
+// (`createMainWindowCloseGuard`, `handoffQuestionsFor`, `guardFirstQuit`) over fakes of the app, the window, `ipcMain` and
+// the dialog, as the wiring rows above; the update service's side of the answers is updates-handoff.test.ts's.
+describe('close guard — the update\u{2019}s questions and the quit after confirm (app-update T7.1 part B)', () => {
+  const STOP_TEXT: Readonly<Record<StoppingWork, MessageKey>> = {
+    ocr: 'updates.restart.taskRunning.text.ocr',
+    translation: 'updates.restart.taskRunning.text.translation',
+    several: 'updates.restart.taskRunning.text.several'
+  }
+  /** The update's #935 dialog in `lang` (record §5.8 UPD-RESTART-TASK-RUNNING; the deck's layout: the text, a blank line,
+   *  the help, in one detail). */
+  const updateStopOptions = (lang: UiLanguage, work: StoppingWork): MessageBoxOptions => ({
+    type: 'warning',
+    title: t(lang, 'main.dialog.taskRunning.title'),
+    message: t(lang, 'main.dialog.taskRunning.message'),
+    detail: `${t(lang, STOP_TEXT[work])}\n\n${t(lang, 'updates.restart.taskRunning.help')}`,
+    buttons: [t(lang, 'updates.restart.taskRunning.wait'), t(lang, 'updates.restart.taskRunning.proceed')],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true
+  })
+  /** The update's #888 dialog in `lang` (UPD-RESTART-UNSAVED). */
+  const updateUnsavedOptions = (lang: UiLanguage): MessageBoxOptions => ({
+    type: 'warning',
+    title: t(lang, 'main.dialog.unsavedReview.title'),
+    message: t(lang, 'main.dialog.unsavedReview.message'),
+    detail: `${t(lang, 'updates.restart.unsaved.text')}\n\n${t(lang, 'updates.restart.unsaved.help')}`,
+    buttons: [t(lang, 'main.dialog.unsavedReview.tryAgain'), t(lang, 'updates.restart.unsaved.cancel'), t(lang, 'updates.restart.unsaved.proceed')],
+    defaultId: 0,
+    cancelId: 1,
+    noLink: true
+  })
+  /** The close's own #888 dialog in `lang` (the quit after `confirm` saves with it). */
+  const closeUnsavedOptions = (lang: UiLanguage): MessageBoxOptions => ({
+    type: 'warning',
+    title: t(lang, 'main.dialog.unsavedReview.title'),
+    message: t(lang, 'main.dialog.unsavedReview.message'),
+    detail: t(lang, 'main.dialog.unsavedReview.detail'),
+    buttons: [t(lang, 'main.dialog.unsavedReview.tryAgain'), t(lang, 'main.dialog.unsavedReview.keepOpen'), t(lang, 'main.dialog.unsavedReview.closeAnyway')],
+    defaultId: 0,
+    cancelId: 1,
+    noLink: true
+  })
+
+  /** Both dialog factories over one window, in the language `lang.value` holds at each call. */
+  function dialogs(opts: { lang?: { value: UiLanguage }; response?: number; reject?: boolean } = {}) {
+    const lang = opts.lang ?? { value: 'en' as UiLanguage }
+    const shown: Array<{ parent: BaseWindow | null; options: MessageBoxOptions }> = []
+    const window: ConfirmWindow = { isDestroyed: () => false, isMinimized: () => false, restore: () => undefined, show: () => undefined, focus: () => undefined }
+    const dialog: Pick<Dialog, 'showMessageBox'> = {
+      async showMessageBox(a: BaseWindow | MessageBoxOptions, b?: MessageBoxOptions): Promise<MessageBoxReturnValue> {
+        shown.push(b ? { parent: a as BaseWindow, options: b } : { parent: null, options: a as MessageBoxOptions })
+        if (opts.reject) throw new Error('dialog failed')
+        return { response: opts.response ?? 0, checkboxChecked: false }
+      }
+    }
+    const deps = { dialog, window, t: (key: MessageKey) => t(lang.value, key), log: quiet }
+    return { stop: createStopWorkConfirm(deps), unsaved: createUnsavedCloseConfirm(deps), shown, window, lang }
+  }
+
+  interface UpdateHarnessOptions {
+    platform?: string
+    tasks?: DocTaskStatus[]
+    /** The manager's task list throws. */
+    tasksThrow?: boolean
+    /** The dialog's answers, in order; once spent, a dialog waits for `respond` (or its signal: then `cancelId`). */
+    responses?: number[]
+    dialogFails?: boolean
+    window?: FakeWindowState
+  }
+  /** One main window's guard as index.ts makes it (`createMainWindowCloseGuard`), in English, with a lock flag the row
+   *  sets; `app.quit()` fires `before-quit` and then closes the window, as Electron does. */
+  function updateHarness(more: UpdateHarnessOptions = {}) {
+    const steps: string[] = []
+    const queue: string[] = []
+    const shown: MessageBoxOptions[] = []
+    const logged: string[] = []
+    const waiting: Array<(response: number) => void> = []
+    let shuttingDown = false
+    const w = fakeWindow(more.window)
+    const app = Object.assign(new EventEmitter(), {
+      quit: () => {
+        steps.push('app.quit')
+        app.emit('before-quit')
+        close()
+      }
+    })
+    const window = {
+      webContents: w.webContents,
+      isDestroyed: () => false,
+      isMinimized: () => false,
+      restore: () => undefined,
+      show: () => undefined,
+      focus: () => undefined,
+      close: () => {
+        steps.push('win.close')
+        close()
+      }
+    }
+    const dialog: Pick<Dialog, 'showMessageBox'> = {
+      async showMessageBox(a: BaseWindow | MessageBoxOptions, b?: MessageBoxOptions): Promise<MessageBoxReturnValue> {
+        const options = b ?? (a as MessageBoxOptions)
+        shown.push(options)
+        steps.push('dialog')
+        if (more.dialogFails) throw new Error('dialog failed')
+        const next = more.responses?.shift()
+        if (next !== undefined) return { response: next, checkboxChecked: false }
+        const response = await new Promise<number>((resolve) => {
+          waiting.push(resolve)
+          options.signal?.addEventListener('abort', () => {
+            steps.push('dialog:aborted')
+            resolve(options.cancelId ?? 0)
+          })
+        })
+        return { response, checkboxChecked: false }
+      }
+    }
+    const log = { info: (message: string) => void logged.push(message), warn: (message: string) => void logged.push(message) }
+    const guard = createMainWindowCloseGuard({
+      window,
+      app,
+      ipc: w.ipc,
+      dialog,
+      t: (key, params) => t('en', key, params),
+      quitRequests: trackQuitRequests(app),
+      isShuttingDown: () => shuttingDown,
+      platform: more.platform ?? 'win32',
+      listActiveDocTasks: () => {
+        if (more.tasksThrow) throw new Error('the task list is gone')
+        return more.tasks ?? []
+      },
+      holdWork: () => void queue.push('hold'),
+      releaseWork: () => void queue.push('release'),
+      log
+    })
+    function close(): void {
+      let held = false
+      guard.onClose({ preventDefault: () => (held = true) })
+      steps.push(held ? 'close:held' : 'close:through')
+    }
+    return {
+      steps,
+      queue,
+      shown,
+      logged,
+      app,
+      guard,
+      close,
+      /** The window answers its save request `requestId`. */
+      answer: (requestId: number, unsaved: boolean): void => w.reply({ requestId, unsaved }),
+      /** The ids of the save requests the window got, in order. */
+      requests: (): unknown[] => w.webContents.sent.map(([, id]) => id),
+      /** Answers the oldest dialog that waits. */
+      respond: (response: number): void => waiting.shift()!(response),
+      /** A session end locks the workspace (`lifecycle.isShuttingDown()` turns true). */
+      lockBegins: (): void => void (shuttingDown = true)
+    }
+  }
+
+  describe('the update\u{2019}s labels (the deck\u{2019}s UPD-RESTART-TASK-RUNNING and UPD-RESTART-UNSAVED)', () => {
+    it.each<[UiLanguage, StoppingWork]>([
+      ['en', 'ocr'],
+      ['en', 'translation'],
+      ['en', 'several'],
+      ['de', 'ocr'],
+      ['de', 'translation'],
+      ['de', 'several']
+    ])('%s, %s: #935 keeps the close\u{2019}s title and message; the update\u{2019}s text, a blank line and its help; Let it finish first in Keep open\u{2019}s place (the default and Esc), Update anyway in Close anyway\u{2019}s; modal', async (lang, work) => {
+      const d = dialogs({ lang: { value: lang } })
+      await d.stop(work, undefined, 'update')
+      expect(d.shown).toHaveLength(1)
+      expect(d.shown[0]!.parent).toBe(d.window)
+      expect(d.shown[0]!.options).toEqual(updateStopOptions(lang, work))
+    })
+
+    it.each<UiLanguage>(['en', 'de'])('%s: #888 keeps the close\u{2019}s title and message; the update\u{2019}s text, a blank line and its help; Try again (the default), Cancel the update in Keep open\u{2019}s place (Esc), Update anyway in Close anyway\u{2019}s; modal', async (lang) => {
+      const d = dialogs({ lang: { value: lang } })
+      await d.unsaved('update')
+      expect(d.shown).toHaveLength(1)
+      expect(d.shown[0]!.parent).toBe(d.window)
+      expect(d.shown[0]!.options).toEqual(updateUnsavedOptions(lang))
+    })
+
+    // The labels differ from the close's in the deck's two languages, so a label of one set in the other's dialog shows.
+    it.each<UiLanguage>(['en', 'de'])('%s: the update\u{2019}s buttons and texts are not the close\u{2019}s', (lang) => {
+      expect(updateStopOptions(lang, 'ocr').buttons).not.toEqual([t(lang, 'main.dialog.taskRunning.keepOpen'), t(lang, 'main.dialog.taskRunning.closeAnyway')])
+      expect(updateStopOptions(lang, 'ocr').detail).not.toBe(t(lang, 'main.dialog.taskRunning.detailOcr'))
+      expect(updateUnsavedOptions(lang).buttons).not.toEqual(closeUnsavedOptions(lang).buttons)
+      expect(updateUnsavedOptions(lang).detail).not.toBe(closeUnsavedOptions(lang).detail)
+    })
+
+    it('the language is main\u{2019}s at the call, not at the dialog\u{2019}s making (tMain)', async () => {
+      const d = dialogs()
+      d.lang.value = 'de'
+      await d.stop('translation', undefined, 'update')
+      await d.unsaved('update')
+      expect(d.shown.map((s) => s.options)).toEqual([updateStopOptions('de', 'translation'), updateUnsavedOptions('de')])
+    })
+
+    it.each<[number, StopWorkChoice]>([
+      [0, 'keep'],
+      [1, 'close']
+    ])('#935: button %i answers %s', async (response, choice) => {
+      expect(await dialogs({ response }).stop('ocr', undefined, 'update')).toBe(choice)
+    })
+
+    it.each<[number, UnsavedCloseChoice]>([
+      [0, 'retry'],
+      [1, 'keep'],
+      [2, 'close']
+    ])('#888: button %i answers %s', async (response, choice) => {
+      expect(await dialogs({ response }).unsaved('update')).toBe(choice)
+    })
+
+    // A dialog that fails: main cannot ask, so the update does not go on (an abort writes nothing: record "Order"), while
+    // the close still falls back to the close (#888's rule, unchanged).
+    it('a dialog that fails keeps everything for the update, and still closes for a close', async () => {
+      const d = dialogs({ reject: true })
+      expect(await d.stop('ocr', undefined, 'update')).toBe('keep')
+      expect(await d.unsaved('update')).toBe('keep')
+      expect(await d.stop('ocr')).toBe('close')
+      expect(await d.unsaved()).toBe('close')
+    })
+  })
+
+  describe('#935 for the update (askTasksBeforeUpdate)', () => {
+    it.each<[string, DocTaskStatus[]]>([
+      ['nothing runs', []],
+      ['only a deep index, an extract pass and a summary run or wait', [task('tree'), task('extract', 'queued'), task('summary')]],
+      ['only finished, failed and cancelled ones are listed', [task('ocr', 'done'), task('translation', 'failed'), task('ocr', 'cancelled')]]
+    ])('when %s: go on at once, nothing asked, nothing named, the queue untouched', async (_what, tasks) => {
+      const h = updateHarness({ tasks })
+      expect(await h.guard.askTasksBeforeUpdate()).toEqual({ kind: 'go-on', agreed: [] })
+      expect(h.shown).toEqual([])
+      expect(h.queue).toEqual([])
+      expect(h.steps).toEqual([])
+    })
+
+    // The update ends the app on every system (the macOS red button's exemption is the close's alone).
+    it.each<[string, string]>([
+      ['Windows', 'win32'],
+      ['macOS', 'darwin'],
+      ['Linux', 'linux']
+    ])('on %s, an OCR run and a waiting translation: asked with the update\u{2019}s labels; Let it finish first aborts; the queue untouched', async (_os, platform) => {
+      const h = updateHarness({ platform, tasks: [task('tree'), task('ocr'), task('translation', 'queued')], responses: [0] })
+      expect(await h.guard.askTasksBeforeUpdate()).toEqual({ kind: 'aborted' })
+      expect(h.shown).toEqual([{ ...updateStopOptions('en', 'several'), signal: expect.any(AbortSignal) }])
+      expect(h.queue).toEqual([])
+      expect(h.steps).toEqual(['dialog'])
+    })
+
+    it('one text recognition: its own text; Update anyway goes on, naming that task, and the queue stays untouched after it too', async () => {
+      const h = updateHarness({ tasks: [task('summary'), task('ocr', 'queued')], responses: [1] })
+      expect(await h.guard.askTasksBeforeUpdate()).toEqual({ kind: 'go-on', agreed: ['ocr-queued'] })
+      expect(h.shown).toEqual([{ ...updateStopOptions('en', 'ocr'), signal: expect.any(AbortSignal) }])
+      expect(h.queue).toEqual([])
+    })
+
+    it('Update anyway names every text recognition and translation it would stop, not the deep index', async () => {
+      const h = updateHarness({ tasks: [task('tree'), task('ocr'), task('translation', 'queued')], responses: [1] })
+      expect(await h.guard.askTasksBeforeUpdate()).toEqual({ kind: 'go-on', agreed: ['ocr-running', 'translation-queued'] })
+    })
+
+    it('a lock that begins while the question stands aborts, whatever the answer', async () => {
+      const h = updateHarness({ tasks: [task('translation')] })
+      const asked = h.guard.askTasksBeforeUpdate()
+      await settle()
+      expect(h.shown).toHaveLength(1)
+      h.lockBegins()
+      h.respond(1) // Update anyway
+      expect(await asked).toEqual({ kind: 'aborted' })
+      expect(h.queue).toEqual([])
+    })
+
+    // Review SF-1's signal: an explicit quit never waits on a question; the update then does not go on.
+    it('a quit asked while the question stands closes it and aborts', async () => {
+      const h = updateHarness({ tasks: [task('ocr')] })
+      const asked = h.guard.askTasksBeforeUpdate()
+      await settle()
+      h.app.emit('before-quit')
+      expect(await asked).toEqual({ kind: 'aborted' })
+      expect(h.steps).toEqual(['dialog', 'dialog:aborted'])
+    })
+
+    it.each<[string, UpdateHarnessOptions]>([
+      ['the task list cannot be read', { tasks: [task('ocr')], tasksThrow: true }],
+      ['the dialog fails', { tasks: [task('ocr')], dialogFails: true }]
+    ])('%s: aborted (main cannot ask)', async (_what, options) => {
+      const h = updateHarness(options)
+      expect(await h.guard.askTasksBeforeUpdate()).toEqual({ kind: 'aborted' })
+      expect(h.queue).toEqual([])
+    })
+  })
+
+  describe('#888 for the update (saveBeforeUpdate)', () => {
+    it('the window saved everything: go on, one save asked, no dialog, the queue untouched', async () => {
+      const h = updateHarness()
+      const saved = h.guard.saveBeforeUpdate()
+      expect(h.requests()).toEqual([1])
+      h.answer(1, false)
+      expect(await saved).toBe('go-on')
+      expect(h.shown).toEqual([])
+      expect(h.queue).toEqual([])
+      expect(h.steps).toEqual([])
+    })
+
+    it.each<[string, FakeWindowState]>([
+      ['gone', { destroyed: true }],
+      ['crashed', { crashed: true }],
+      ['still loading', { loading: true }]
+    ])('a window that is %s gives no answer: go on, as the close reads it, with no dialog', async (_what, state) => {
+      const h = updateHarness({ window: state })
+      expect(await h.guard.saveBeforeUpdate()).toBe('go-on')
+      expect(h.shown).toEqual([])
+    })
+
+    it('a window that does not answer within the bound: go on, no dialog', async () => {
+      vi.useFakeTimers()
+      const h = updateHarness()
+      const saved = h.guard.saveBeforeUpdate()
+      await vi.advanceTimersByTimeAsync(CLOSE_SAVE_BOUND_MS)
+      expect(await saved).toBe('go-on')
+      expect(h.shown).toEqual([])
+    })
+
+    it.each<[string, number, 'go-on' | 'aborted']>([
+      ['Cancel the update', 1, 'aborted'],
+      ['Update anyway', 2, 'go-on']
+    ])('a change the window could not save asks with the update\u{2019}s labels; %s: %s', async (_button, response, want) => {
+      const h = updateHarness({ responses: [response] })
+      const saved = h.guard.saveBeforeUpdate()
+      h.answer(1, true)
+      expect(await saved).toBe(want)
+      expect(h.shown).toEqual([updateUnsavedOptions('en')])
+      expect(h.requests()).toEqual([1])
+      expect(h.queue).toEqual([])
+      expect(h.steps).toEqual(['dialog'])
+    })
+
+    it('Try again asks the window to save again; once it saved, go on', async () => {
+      const h = updateHarness({ responses: [0] })
+      const saved = h.guard.saveBeforeUpdate()
+      h.answer(1, true)
+      await settle()
+      expect(h.requests()).toEqual([1, 2])
+      h.answer(2, false)
+      expect(await saved).toBe('go-on')
+      expect(h.shown).toHaveLength(1)
+    })
+
+    it('a lock that begins while the save runs aborts, even when the window then says it saved', async () => {
+      const h = updateHarness()
+      const saved = h.guard.saveBeforeUpdate()
+      h.lockBegins()
+      h.answer(1, false)
+      expect(await saved).toBe('aborted')
+      expect(h.shown).toEqual([])
+    })
+
+    it('a lock that begins while the dialog stands aborts, whatever the answer', async () => {
+      const h = updateHarness()
+      const saved = h.guard.saveBeforeUpdate()
+      h.answer(1, true)
+      await settle()
+      expect(h.shown).toHaveLength(1)
+      h.lockBegins()
+      h.respond(2) // Update anyway
+      expect(await saved).toBe('aborted')
+    })
+
+    // The orchestrator's reading of "a lock that begins": a session-end lock the app survived (its unlock screen) is no
+    // lock that begins during the call; the window answers its save request there too (nothing to save).
+    it('after a session-end lock the app survived (the flag already set at the call): the save is asked as usual', async () => {
+      const h = updateHarness()
+      h.lockBegins()
+      const saved = h.guard.saveBeforeUpdate()
+      h.answer(1, false)
+      expect(await saved).toBe('go-on')
+    })
+
+    it('a dialog that fails: aborted (main cannot ask)', async () => {
+      const h = updateHarness({ dialogFails: true })
+      const saved = h.guard.saveBeforeUpdate()
+      h.answer(1, true)
+      expect(await saved).toBe('aborted')
+    })
+  })
+
+  describe('the quit after confirm (quitForUpdate, guardFirstQuit)', () => {
+    it('a quit-started close: no #935 question though an OCR run goes, the queue held, the close\u{2019}s save; saved, it quits on and calls nothing off', async () => {
+      const h = updateHarness({ tasks: [task('ocr')] })
+      const calledOff = vi.fn()
+      h.guard.quitForUpdate(calledOff)
+      h.answer(1, false)
+      await settle()
+      expect(h.steps).toEqual(['app.quit', 'close:held', 'app.quit', 'close:through'])
+      expect(h.shown).toEqual([])
+      expect(h.queue).toEqual(['hold'])
+      expect(calledOff).not.toHaveBeenCalled()
+      expect(h.guard.closedForQuit()).toBe(true)
+    })
+
+    it('a change it could not save asks with the close\u{2019}s own labels; Keep open keeps the window, releases the queue and calls the hand-off off once', async () => {
+      const h = updateHarness({ tasks: [task('ocr')], responses: [1] })
+      const calledOff = vi.fn()
+      h.guard.quitForUpdate(calledOff)
+      h.answer(1, true)
+      await settle()
+      expect(h.shown).toEqual([closeUnsavedOptions('en')])
+      expect(h.steps).toEqual(['app.quit', 'close:held', 'dialog'])
+      expect(h.queue).toEqual(['hold', 'release'])
+      expect(calledOff).toHaveBeenCalledTimes(1)
+    })
+
+    it('after that Keep open, a later quit kept open again calls nothing more off, and one that goes through quits', async () => {
+      const h = updateHarness({ responses: [1, 1] })
+      const calledOff = vi.fn()
+      h.guard.quitForUpdate(calledOff)
+      h.answer(1, true)
+      await settle()
+      expect(calledOff).toHaveBeenCalledTimes(1)
+      h.app.quit() // Ctrl+Q, a change it could not save, Keep open
+      h.answer(2, true)
+      await settle()
+      expect(calledOff).toHaveBeenCalledTimes(1)
+      h.app.quit() // Ctrl+Q, saved
+      h.answer(3, false)
+      await settle()
+      expect(calledOff).toHaveBeenCalledTimes(1)
+      expect(h.steps.slice(-2)).toEqual(['app.quit', 'close:through'])
+    })
+
+    it('a second quit while its save runs closes nothing twice: the save decides, and the quit goes on once', async () => {
+      const h = updateHarness()
+      const calledOff = vi.fn()
+      h.guard.quitForUpdate(calledOff)
+      h.app.quit() // Ctrl+Q while the window saves
+      h.answer(1, false)
+      await settle()
+      expect(h.steps).toEqual(['app.quit', 'close:held', 'app.quit', 'close:held', 'app.quit', 'close:through'])
+      expect(h.requests()).toEqual([1])
+      expect(calledOff).not.toHaveBeenCalled()
+    })
+
+    it('guardFirstQuit: with the current window\u{2019}s guard, its quit (the app\u{2019}s quit unused); its Keep open calls the held hand-off off once', async () => {
+      const h = updateHarness({ responses: [1] })
+      const quit = vi.fn()
+      const held = { calledOff: vi.fn() }
+      guardFirstQuit({ guard: () => h.guard, quit })(held)
+      expect(h.steps).toEqual(['app.quit', 'close:held'])
+      h.answer(1, true)
+      await settle()
+      expect(held.calledOff).toHaveBeenCalledTimes(1)
+      expect(quit).not.toHaveBeenCalled()
+    })
+
+    it('guardFirstQuit: no window open: straight to the app\u{2019}s quit, nothing called off', () => {
+      const quit = vi.fn()
+      const held = { calledOff: vi.fn() }
+      guardFirstQuit({ guard: () => null, quit })(held)
+      expect(quit).toHaveBeenCalledTimes(1)
+      expect(held.calledOff).not.toHaveBeenCalled()
+    })
+
+    // A2's handoffQuitFor drops the lifecycle's hold when the start throws, and the `confirm` rejects: no quit began, so
+    // a later Keep open (a plain quit's) has nothing of the update's to call off.
+    it('a quit that cannot start throws on, and a later quit\u{2019}s Keep open calls nothing off', async () => {
+      const h = updateHarness({ responses: [1] })
+      const quit = h.app.quit
+      h.app.quit = () => {
+        throw new Error('the quit cannot start')
+      }
+      const calledOff = vi.fn()
+      expect(() => h.guard.quitForUpdate(calledOff)).toThrow('the quit cannot start')
+      h.app.quit = quit
+      h.app.quit() // Ctrl+Q, a change it could not save, Keep open
+      h.answer(1, true)
+      await settle()
+      expect(h.queue).toEqual(['hold', 'release'])
+      expect(calledOff).not.toHaveBeenCalled()
+    })
+  })
+
+  // createMainWindowCloseGuard's dialog never throws (it catches, above); the guard's own reading of a question that
+  // throws or rejects, with its own deps as the close rows drive it (the close's reading, Close anyway, is theirs).
+  it('#935 for the update: a question that throws or rejects aborts, with its line', async () => {
+    const logged: string[] = []
+    const guard = createCloseGuard({
+      askWindowToSave: async () => ({ unsaved: false }),
+      confirmUnsaved: async () => 'keep',
+      closeWindow: () => undefined,
+      quit: () => undefined,
+      consumeQuitRequest: () => false,
+      isShuttingDown: () => false,
+      activeTasks: () => [task('ocr')],
+      confirmStopWork: () => Promise.reject(new Error('dialog failed')),
+      log: { info: () => undefined, warn: (message) => void logged.push(message) }
+    })
+    expect(await guard.askTasksBeforeUpdate()).toEqual({ kind: 'aborted' })
+    expect(logged).toEqual(['update: the running-task question failed; not updating'])
+  })
+
+  describe('the questions the update service is handed (handoffQuestionsFor)', () => {
+    it('no window to ask (none open, or its guard not found): both abort, each with an app.log line, and nothing is shown', async () => {
+      const logged: string[] = []
+      const questions = handoffQuestionsFor({ guard: () => null, listActiveDocTasks: () => [task('ocr')], log: { info: () => undefined, warn: (message) => void logged.push(message) } })
+      expect(await questions.askTasks()).toEqual({ kind: 'aborted' })
+      expect(await questions.saveChanges()).toBe('aborted')
+      expect(logged).toHaveLength(2)
+    })
+
+    it('they ask through the current window\u{2019}s guard, found at each call', async () => {
+      const first = updateHarness({ tasks: [task('ocr')], responses: [0] })
+      const second = updateHarness({ tasks: [task('ocr')], responses: [1] })
+      let current: CloseGuard | null = first.guard
+      const questions = handoffQuestionsFor({ guard: () => current, listActiveDocTasks: () => [], log: quiet })
+      expect(await questions.askTasks()).toEqual({ kind: 'aborted' })
+      current = second.guard
+      expect(await questions.askTasks()).toEqual({ kind: 'go-on', agreed: ['ocr-running'] })
+      const saved = questions.saveChanges()
+      second.answer(1, false)
+      expect(await saved).toBe('go-on')
+      expect([first.shown.length, second.shown.length, first.requests().length, second.requests().length]).toEqual([1, 1, 0, 1])
+    })
+
+    // Record §5.4 "Main's questions at `confirm`" (owner 2026-12-12): the tasks the call's question named and the user
+    // agreed to stop do not count; one started or queued since does; with no question asked, any does.
+    it.each<[string, DocTaskStatus[], string[], boolean]>([
+      ['nothing runs', [], [], false],
+      ['only a deep index and a summary run', [task('tree'), task('summary')], [], false],
+      ['no question was asked, and a text recognition runs now', [task('ocr')], [], true],
+      ['no question was asked, and a translation waits now', [task('translation', 'queued')], [], true],
+      ['the task the question named runs on', [task('ocr')], ['ocr-running'], false],
+      ['the tasks it named run on, and a deep index started since', [task('ocr'), task('translation', 'queued'), task('tree')], ['ocr-running', 'translation-queued'], false],
+      ['a translation was queued since the question named a text recognition', [task('ocr'), task('translation', 'queued')], ['ocr-running'], true]
+    ])('the re-test at confirm: %s: %s', (_what, tasks, agreed, running) => {
+      const questions = handoffQuestionsFor({ guard: () => null, listActiveDocTasks: () => tasks, log: quiet })
+      expect(questions.tasksRunning(agreed)).toBe(running)
+    })
+  })
+
+  it('index.ts keeps each main window\u{2019}s guard and finds the current window\u{2019}s at the call', () => {
+    // Source-text pin (index.ts cannot be imported under vitest): the guard made in createWindow is kept for its window,
+    // and the update's questions and quit read `mainWindow` when they are called, not when they are made.
+    const src = readFileSync(join(__dirname, '../../src/main/index.ts'), 'utf8')
+    expect(src).toMatch(/const closeGuard = createMainWindowCloseGuard\(\{[^}]*\}\)\n\s*closeGuards\.set\(win, closeGuard\)\n/)
+    expect(src).toContain('const currentCloseGuard = (): CloseGuard | null => (mainWindow === null ? null : (closeGuards.get(mainWindow) ?? null))')
   })
 })

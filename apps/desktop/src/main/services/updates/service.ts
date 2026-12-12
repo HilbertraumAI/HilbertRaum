@@ -219,6 +219,26 @@ export interface UpdateServiceDeps {
 /** #935's question and #888's save as `updates:handoff` awaits them: go on, or the hand-off is aborted. */
 export type HandoffGoOn = 'go-on' | 'aborted'
 
+/** #935's answer (part B): aborted, or go on with the ids (`DocTaskStatus.jobId`) of the tasks the question named and the
+ *  user agreed to stop ("Update anyway"; none when nothing was asked), which the re-test at `confirm` does not count. */
+export type HandoffTasksAnswer = { readonly kind: 'aborted' } | { readonly kind: 'go-on'; readonly agreed: readonly string[] }
+
+/**
+ * Main's questions at `confirm` (T7.1 part B; record §5.4 "`busy` and the token", "Order before the lock"): #935's
+ * question and #888's save, main's own dialogs with the update's labels (close-guard.ts's handoffQuestionsFor), set on
+ * the service where the quit is set (backend-start.ts's oneUpdateService); none set means none can be asked, and the call
+ * aborts.
+ */
+export interface HandoffQuestions {
+  /** #935's question, asked when a text recognition or a translation runs or waits. */
+  askTasks(): Promise<HandoffTasksAnswer>
+  /** #888's save of the window's changes. */
+  saveChanges(): Promise<HandoffGoOn>
+  /** #935's case tested again at `confirm`: true when a text recognition or a translation runs or waits now that is not
+   *  one of the `agreed` ids (started or queued since the question). */
+  tasksRunning(agreed: readonly string[]): boolean
+}
+
 /** What "Restart and update" and "Continue the update" are handed (record §5.4 "Order before the lock"). */
 export interface HandoffDeps {
   /** Step (1) inside "Continue the update" (its finished-or-dead test) and its removal (handoff.ts's createStep1). */
@@ -231,12 +251,6 @@ export interface HandoffDeps {
   syncedFolder(root: string): Promise<boolean>
   /** This computer's system token and boot time (record §5.3 `boot`). */
   computer(): ThisComputer
-  /** #935's question (part B): asked when a text recognition or a translation runs or waits. */
-  askTasks(): Promise<HandoffGoOn>
-  /** #888's save of the workspace's changes (part B). */
-  saveChanges(): Promise<HandoffGoOn>
-  /** #935's case tested again at `confirm`: true when a text recognition or a translation runs or waits now. */
-  tasksRunning(): boolean
   /** What the hand-off after the lock is handed (T7.1 part A2: the spawn's facts, the helper-blocked box). A service
    *  built without it cannot hand off: its `confirm` rejects, as one with no quit does. */
   readonly afterLock?: AfterLockParts
@@ -262,7 +276,7 @@ export interface ArmedHandoff {
 export type HandoffQuit = (armed: ArmedHandoff) => void
 
 /** The six channels' methods (record §3.5, §5.4, §5.9), the audit sink the normal start sets and the failure state
- *  never sets, and the hand-off's quit. */
+ *  never sets, and the hand-off's quit and questions. */
 export interface UpdateService {
   importFile(argument?: unknown, caller?: unknown): Promise<ImportFileAnswer>
   status(): Promise<UpdatesStatus>
@@ -274,6 +288,7 @@ export interface UpdateService {
   handoff(argument?: unknown): Promise<HandoffAnswer>
   setAuditHook(hook: UpdateAuditHook | null): void
   setHandoffQuit(quit: HandoffQuit | null): void
+  setHandoffQuestions(questions: HandoffQuestions | null): void
 }
 
 // ---- small helpers
@@ -480,6 +495,8 @@ interface HandoffToken {
   readonly version: string | null
   readonly logVersion: string
   readonly scripts: ReadonlyMap<string, VerifiedScript> | null
+  /** The tasks the call's #935 question named and the user agreed to stop (part B): the re-test does not count them. */
+  readonly agreed: readonly string[]
 }
 
 /** `handoff-refused`'s reasons before the lock (update-log.ts lists them all). */
@@ -557,6 +574,8 @@ class Service implements UpdateService {
   /** The hand-off a `confirm` redeemed, until the process ends or the quit calls it off. */
   private armed: ArmedHandoff | null = null
   private quit: HandoffQuit | null = null
+  /** #935's question, #888's save and the re-test at `confirm` (part B), set where the quit is set. */
+  private questions: HandoffQuestions | null = null
   /** `updates/applying/` stays for this process: a step (1) that left it for a live lock or a read that failed, or a
    *  removal that did not end with it gone (no offer, `continue` answers `none`). */
   private applyingHeld = false
@@ -1183,6 +1202,10 @@ class Service implements UpdateService {
     this.quit = quit
   }
 
+  setHandoffQuestions(questions: HandoffQuestions | null): void {
+    this.questions = questions
+  }
+
   // ---- updates:handoff (record §5.4 "The channel", "Order before the lock"; the lock and what follows are part A2's)
 
   /**
@@ -1272,8 +1295,9 @@ class Service implements UpdateService {
       if (end.kind === 'refused' && end.cause !== null) reportCause('a damaged staged update could not be removed', end.cause)
       return this.handoffRefused(logV, 'damaged', { code: 'UPD-FILE-DAMAGED-ON-DRIVE', params: {} })
     }
-    if (!(await this.askBeforeConfirm(call))) return this.handoffAborted(logV)
-    return this.mintHandoffToken({ action: 'restart', version, logVersion: logV, scripts: check.scripts })
+    const agreed = await this.askBeforeConfirm(call)
+    if (agreed === null) return this.handoffAborted(logV)
+    return this.mintHandoffToken({ action: 'restart', version, logVersion: logV, scripts: check.scripts, agreed })
   }
 
   /** "Continue the update": busy, not-a-drive, older-than-drive, none, finished-or-dead (step (1)), not-drive-app, cap,
@@ -1333,27 +1357,39 @@ class Service implements UpdateService {
     const pre = await checkDriveForContinue(ctx, found.dir)
     if (call.cancel) return this.handoffAborted(logV)
     if (pre !== null) return this.preCheckRefused(logV, pre)
-    if (!(await this.askBeforeConfirm(call))) return this.handoffAborted(logV)
-    return this.mintHandoffToken({ action: 'continue', version, logVersion: logV, scripts: null })
+    const agreed = await this.askBeforeConfirm(call)
+    if (agreed === null) return this.handoffAborted(logV)
+    return this.mintHandoffToken({ action: 'continue', version, logVersion: logV, scripts: null, agreed })
   }
 
-  /** #935's question, then #888's save (part B hands both in): `status.handoff` is `asking` while either is up. */
-  private async askBeforeConfirm(call: HandoffCall): Promise<boolean> {
-    const deps = this.deps.handoff
-    for (const ask of [() => deps.askTasks(), () => deps.saveChanges()]) {
-      const before = call.status
-      call.status = ASKING
-      let answer: HandoffGoOn
-      try {
-        answer = await ask()
-      } catch (error) {
-        report('a question before the hand-off failed', error)
-        answer = 'aborted'
-      }
-      call.status = before
-      if (answer !== 'go-on' || call.cancel) return false
+  /** #935's question, then #888's save (part B: main's own, set by setHandoffQuestions), each asking only when it
+   *  applies: `status.handoff` is `asking` while either is up. The ids of the tasks the question named and the user
+   *  agreed to stop, or null when the call is aborted (an abort answer, a cancel, a question that throws, or none set). */
+  private async askBeforeConfirm(call: HandoffCall): Promise<readonly string[] | null> {
+    const questions = this.questions
+    if (questions === null) {
+      report('the hand-off has no questions to ask', null)
+      return null
     }
-    return true
+    const tasks = await this.asking(call, () => questions.askTasks())
+    if (tasks === null || tasks.kind !== 'go-on' || call.cancel) return null
+    const saved = await this.asking(call, () => questions.saveChanges())
+    if (saved !== 'go-on' || call.cancel) return null
+    return tasks.agreed
+  }
+
+  /** One question with `status.handoff` `asking` while it is up; one that throws answers null (aborted). */
+  private async asking<T>(call: HandoffCall, ask: () => Promise<T>): Promise<T | null> {
+    const before = call.status
+    call.status = ASKING
+    try {
+      return await ask()
+    } catch (error) {
+      report('a question before the hand-off failed', error)
+      return null
+    } finally {
+      call.status = before
+    }
   }
 
   private mintHandoffToken(token: Omit<HandoffToken, 'value'>): HandoffAnswer {
@@ -1363,13 +1399,15 @@ class Service implements UpdateService {
   }
 
   /** `confirm` or `abort` with a token: one that is not live answers `expired`; a live one is spent. `abort` ends the
-   *  hand-off; `confirm` tests #935's case again (a task now: `expired`) and starts the quit (`quitting`). */
+   *  hand-off; `confirm` tests #935's case again (a task now that the call's question did not name, or no questions to
+   *  test with: `expired`) and starts the quit (`quitting`). */
   private redeemHandoff(action: 'confirm' | 'abort', asked: string): HandoffAnswer {
     const live = this.handoffToken
     if (live === null || asked !== live.value) return EXPIRED
     this.handoffToken = null
     if (action === 'abort') return this.handoffAborted(live.logVersion)
-    if (quietly(true, () => this.deps.handoff.tasksRunning())) return EXPIRED
+    const questions = this.questions
+    if (quietly(true, () => questions === null || questions.tasksRunning(live.agreed))) return EXPIRED
     const quit = this.quit
     const parts = this.deps.handoff.afterLock
     // T7.1 part A2 (A1 review R2): a `confirm` whose quit cannot start rejects, so the window shows the channel's fixed

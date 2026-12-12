@@ -198,9 +198,9 @@ async function readBounded(path: string): Promise<Uint8Array | null> {
 }
 
 /** Step (1) for the layout's drive, and what `updates:handoff` is handed (T7.1 parts A1 and A2: the checks, then what the
- *  hand-off after the lock is handed). #935's question and #888's save
- *  are part B's: until it lands, both answer `aborted` (no hand-off is confirmed) and the `confirm` re-test finds a task.
- *  The older-than-drive check is T7.9's: until it lands, none. */
+ *  hand-off after the lock is handed). #935's question, #888's save and the `confirm` re-test are not built here: they
+ *  are the main window's (part B; index.ts sets them on the service as it is built: backend-start.ts's oneUpdateService,
+ *  close-guard.ts's handoffQuestionsFor). The older-than-drive check is T7.9's: until it lands, none. */
 function handoffDepsFor(env: UpdateServiceEnv, layout: ResolvedPaths | null): Pick<UpdateServiceDeps, 'startHook' | 'handoff'> {
   const platform = env.process.platform
   const driveApp = (): boolean => layout !== null && isDriveApp({ platform, root: layout.rootPath, env: process.env, bundle: runningBundle(platform) })
@@ -236,9 +236,6 @@ function handoffDepsFor(env: UpdateServiceEnv, layout: ResolvedPaths | null): Pi
           }
         }),
       computer: () => thisComputer(platform),
-      askTasks: async () => 'aborted', // part B (#935)
-      saveChanges: async () => 'aborted', // part B (#888)
-      tasksRunning: () => true, // part B (#935's re-test at confirm)
       // T7.1 part A2: after the lock (record §5.4): the spawn's facts (node:child_process's spawn is handoff-spawn.ts's
       // own) and the helper-blocked box.
       afterLock: { pid: process.pid, env: () => process.env, stat: (path) => stat(path), delay, box: (signal) => helperBlockedBox(env, signal) }

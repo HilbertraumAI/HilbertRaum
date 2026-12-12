@@ -2823,6 +2823,25 @@ export const uk: UiCatalog<'uk'> = {
     'програма) змінює файли на диску: спробуйте на іншому компʼютері або зверніться до вашого ' +
     'ІТ-відділу. Щоб встановити оновлення, ще раз скористайтеся файлом оновлення: на вкладці ' +
     'Параметри → Оновлення виберіть «Встановити оновлення з файлу…».',
+  'updates.restart.taskRunning.text.ocr':
+    'If you update now, reading the scan stops, and the pages read so far are lost.',
+  'updates.restart.taskRunning.text.translation':
+    'If you update now, the translation stops, and the part translated so far is lost.',
+  'updates.restart.taskRunning.text.several':
+    'If you update now, the document tasks that are running or waiting stop, and their work so far ' +
+    'is lost.',
+  'updates.restart.taskRunning.help':
+    'To keep that work, choose Let it finish first. Nothing is changed, and you can start the update ' +
+    'again when the task is done.',
+  'updates.restart.taskRunning.wait': 'Let it finish first',
+  'updates.restart.taskRunning.proceed': 'Update anyway',
+  'updates.restart.unsaved.text': 'If you update now, these changes are lost.',
+  'updates.restart.unsaved.help':
+    'Check that the drive is still connected and has free space, then choose Try again. If you ' +
+    'choose Cancel the update, HilbertRaum stays open and nothing is changed; you can start the ' +
+    'update again later.',
+  'updates.restart.unsaved.cancel': 'Cancel the update',
+  'updates.restart.unsaved.proceed': 'Update anyway',
   'updates.reminder.age.text.one':
     'Згідно з датою на цьому компʼютері, цій версії HilbertRaum {count} місяць. Новіші версії, якщо ' +
     'вони є, перелічено на сторінці {address}/from/{runningVersion}.',

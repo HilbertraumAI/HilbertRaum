@@ -10,9 +10,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 // `clean` only), `afterSpawn` (what the redeemed `confirm` writes and adds once the scripts are written, through a spawn
 // handed in that "runs the script" at once), a `confirm` whose quit cannot start (it rejects), the quit called off, and
 // status's reads held from a redeemed `confirm`. The rest of after-lock.json, spawn.json and handoff-file.json is
-// updates-after-lock.test.ts's (boot: update-service-deps.test.ts's; the lock per workspace: shutdown.test.ts's). The
-// windows' keys and the dialog (part C), #935's and #888's own functions (part B) and the older-than-drive check itself
-// (T7.9) are later owners: the last row names each case it leaves, by id.
+// updates-after-lock.test.ts's (boot: update-service-deps.test.ts's; the lock per workspace: shutdown.test.ts's). T7.1
+// part B: #935's question and #888's save the service is handed (setHandoffQuestions; in words by id, or through a real
+// close guard over a fake window in the part B rows), the re-test at `confirm` that counts only tasks started since, and
+// the quit after `confirm` through the guard and the real lifecycle (busy-quit-cancelled-before-the-lock); the guard's own
+// rows are close-guard.test.ts's. The windows' keys and the dialog (part C) and the older-than-drive check itself (T7.9)
+// are later owners: the last row names each case it leaves, by id.
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -24,10 +27,14 @@ import { createStep1, handoffRequestOf, isDriveApp, NODE_APPLYING_IO, NODE_APPLY
 import type { AfterLockParts, HandoffControl, LockOutcome, SpawnedChild } from '../../src/main/services/updates/handoff-spawn'
 import { readKitSupport } from '../../src/main/services/updates/kit-support'
 import { failedHandoffCount, readLastResultForCount } from '../../src/main/services/updates/last-result'
-import { createUpdateService, NODE_BUNDLE_FS, NODE_START_FS, type ArmedHandoff, type HandoffDeps, type UpdateService } from '../../src/main/services/updates/service'
+import { createUpdateService, NODE_BUNDLE_FS, NODE_START_FS, type ArmedHandoff, type HandoffDeps, type HandoffQuestions, type HandoffTasksAnswer, type UpdateService } from '../../src/main/services/updates/service'
 import { NODE_STAGING_FS, type StagingFileSystem } from '../../src/main/services/updates/staging'
 import { appendUpdateLogLine } from '../../src/main/services/updates/update-log'
 import { createAppLifecycleHandlers, handoffQuitFor, type AppLifecycleHandlers } from '../../src/main/shutdown'
+import { createMainWindowCloseGuard, guardFirstQuit, handoffQuestionsFor, trackQuitRequests, type CloseGuard } from '../../src/main/close-guard'
+import { IPC } from '../../src/shared/ipc'
+import type { DocTaskStatus } from '../../src/shared/types'
+import type { MessageBoxOptions } from 'electron'
 import { tempRoot } from '../helpers/db-fixtures'
 import { until } from '../helpers/hang-budget'
 import { DESKTOP_ROOT } from '../helpers/repo-files'
@@ -286,6 +293,9 @@ interface Options {
   /** Holds the first matching staging call until released. */
   hold?: { when: (call: string, rel: string) => boolean; gate: Gate }
   deps?: Partial<HandoffDeps>
+  /** #935's question, #888's save and the re-test at `confirm` (part B's setHandoffQuestions) over the defaults: nothing
+   *  to ask, nothing unsaved, no task running. Null: none set. */
+  questions?: Partial<HandoffQuestions> | null
   chooseFile?: () => Promise<string | null>
   policy?: { install: string; maxVersion: string | null }
   host?: Case['host']
@@ -452,16 +462,19 @@ function startService(drive: Drive, o: Options = {}): Harness {
       driveApp: () => driveApp,
       syncedFolder: async () => false,
       computer: () => COMPUTER,
-      askTasks: async () => 'go-on',
-      saveChanges: async () => 'go-on',
-      tasksRunning: () => false,
       afterLock: afterLockParts(spawns),
       ...o.deps
     }
   })
   service.setHandoffQuit((armed) => void quits.push(armed))
+  if (o.questions !== null) service.setHandoffQuestions({ askTasks: async () => NOTHING_TO_ASK, saveChanges: async () => 'go-on', tasksRunning: () => false, ...o.questions })
   return { drive, service, quits, mono, spawns }
 }
+
+/** #935's answers as the service takes them: nothing running to ask about (go on, no task named), and "Let it finish
+ *  first". */
+const NOTHING_TO_ASK: HandoffTasksAnswer = Object.freeze({ kind: 'go-on', agreed: Object.freeze([]) })
+const LET_IT_FINISH: HandoffTasksAnswer = Object.freeze({ kind: 'aborted' })
 
 /** The case's drive in place when the start step has ended (both parts), as `atStart` says. */
 async function setUp(c: Case, o: Options = {}, change?: StagedChange): Promise<Harness> {
@@ -585,11 +598,11 @@ const WORDS: Record<string, Options> = {
   'ord-continue-synced-folder-goes-on': { deps: SYNCED_YES },
   'ord-not-available-comes-before-synced-folder': { deps: SYNCED_YES },
   'ord-synced-folder-comes-before-pre-check': { deps: SYNCED_YES, faults: [{ op: 'open', path: 'updates/.write-probe', code: 'EROFS', syscall: 'open' }] },
-  'ord-restart-question-935-let-it-finish': { deps: { askTasks: async () => 'aborted' } },
-  'ord-restart-save-888-cancel-the-update': { deps: { saveChanges: async () => 'aborted' } },
-  'ord-restart-question-935-go-on': {},
+  'ord-restart-question-935-let-it-finish': { questions: { askTasks: async () => LET_IT_FINISH } },
+  'ord-restart-save-888-cancel-the-update': { questions: { saveChanges: async () => 'aborted' } },
+  'ord-restart-question-935-go-on': { questions: { askTasks: async () => ({ kind: 'go-on', agreed: ['translation-queued'] }) } },
   'ord-other-refusal-between-writes-again': { policy: { install: 'managed', maxVersion: null } },
-  'ord-abort-twice-one-line': { deps: { askTasks: async () => 'aborted' } },
+  'ord-abort-twice-one-line': { questions: { askTasks: async () => LET_IT_FINISH } },
   'rc2-cant-check-linux-floor': { glibc: null },
   'rcr-enoent-not-confirmed-drive-gone': {
     fail: (() => {
@@ -737,14 +750,15 @@ async function runCase(c: Case, o: Options = {}, expectAll: Expect = {}): Promis
   const whileUp = (c.expect as { while?: { status?: { handoff?: unknown } } } | undefined)?.while?.status
   const ref: { h?: Harness } = {}
   const seen: unknown[] = []
-  const asking = (ask: (() => Promise<'go-on' | 'aborted'>) | undefined) => async (): Promise<'go-on' | 'aborted'> => {
+  const asking = <T,>(ask: (() => Promise<T>) | undefined, otherwise: T) => async (): Promise<T> => {
     seen.push((await ref.h!.service.status()).handoff)
-    return ask === undefined ? 'go-on' : ask()
+    return ask === undefined ? otherwise : ask()
   }
-  // The row's own deps over the case's words, and the question read from inside whichever is handed.
-  const given: Partial<HandoffDeps> = { ...words.deps, ...o.deps }
-  const deps = whileUp === undefined ? given : { ...given, askTasks: asking(given.askTasks), saveChanges: asking(given.saveChanges) }
-  const h = await setUp(c, { ...words, ...o, deps, free, policyRef, faults: [...(c.faults ?? []), ...(words.faults ?? []), ...(o.faults ?? [])] }, CHANGES[c.id])
+  // The row's own deps and questions over the case's words, and the question read from inside whichever is handed.
+  const deps: Partial<HandoffDeps> = { ...words.deps, ...o.deps }
+  const given: Partial<HandoffQuestions> = { ...words.questions, ...o.questions }
+  const questions = whileUp === undefined ? given : { ...given, askTasks: asking(given.askTasks, NOTHING_TO_ASK), saveChanges: asking(given.saveChanges, 'go-on' as const) }
+  const h = await setUp(c, { ...words, ...o, deps, questions, free, policyRef, faults: [...(c.faults ?? []), ...(words.faults ?? []), ...(o.faults ?? [])] }, CHANGES[c.id])
   ref.h = h
   // "the same `continue` call a second time in this process": the first time, before the case's call.
   if (c.id === 'cap-b-same-refusal-twice-one-line') await h.service.handoff({ action: 'continue' })
@@ -821,8 +835,7 @@ afterEach(() => {
 describe('the cases this file leaves, each to its owner, by id', () => {
   it('every id named here is a golden case', () => {
     const later: Record<string, string[]> = {
-      'T7.9': ['tok-older-than-drive-yes-then-confirm', 'tok-older-than-drive-yes-then-abort', 'tok-older-than-drive-continue-token', 'of-null-older-than-drive'],
-      'part B': ['busy-quit-cancelled-before-the-lock']
+      'T7.9': ['tok-older-than-drive-yes-then-confirm', 'tok-older-than-drive-yes-then-abort', 'tok-older-than-drive-continue-token', 'of-null-older-than-drive']
     }
     const ids = new Set([...TOKEN.token.sequences, ...TOKEN.busy.cases, ...OFFERS.matrix].map((c) => c.id))
     for (const [owner, list] of Object.entries(later)) for (const id of list) expect(ids.has(id), `${owner}: ${id}`).toBe(true)
@@ -911,10 +924,10 @@ describe('the cases this file leaves, each to its owner, by id', () => {
       afterSpawn: HERE,
       handsOff: HERE
     },
-    then: { ...Object.fromEntries(['handoffAnswer', 'log', 'lastResult', 'after', 'shutdown', 'status'].map((k) => [k, HERE])), call: 'part B (the quit\u{2019}s own save)', answer: 'part B (the quit\u{2019}s own save)', windowKeys: C },
+    then: { ...Object.fromEntries(['handoffAnswer', 'log', 'lastResult', 'after', 'shutdown', 'status', 'call', 'answer'].map((k) => [k, HERE])), windowKeys: C },
     step: { ...Object.fromEntries(['restart', 'continue', 'action', 'confirm', 'abort', 'channel', 'arg', 'as', 'expect'].map((k) => [k, HERE])), given: 'words', set: 'T7.9 (only its three sequences hold it)' },
     stepExpect: Object.fromEntries(['after', 'answer', 'code', 'lastResult', 'log', 'shutdown', 'status', 'version'].map((k) => [k, HERE])),
-    host: { ...Object.fromEntries(['os', 'running', 'keys', 'prepared', 'driveApp', 'policy', 'free'].map((k) => [k, HERE])), workspace: 'part B (#935\u{2019}s question and #888\u{2019}s save: injected here by id); after-lock.json `lock`: shutdown.test.ts (A2: the lock per workspace)' },
+    host: { ...Object.fromEntries(['os', 'running', 'keys', 'prepared', 'driveApp', 'policy', 'free'].map((k) => [k, HERE])), workspace: 'words (#935\u{2019}s question and #888\u{2019}s save: injected here by id, or asked through a close guard in the part B rows); after-lock.json `lock`: shutdown.test.ts (A2: the lock per workspace)' },
     atStart: { folder: HERE, set: HERE, reason: 'words' },
     event: { call: HERE, calls: HERE },
     afterSpawn: { created: HERE, written: HERE, notWritten: HERE }
@@ -1022,14 +1035,14 @@ describe('the order before the lock (order.json)', () => {
   // first, so an answer "Let it finish first" never reaches #888's save.
   it('#935\u{2019}s question comes before #888\u{2019}s save, and an abort at the question asks no save', async () => {
     const asked: string[] = []
-    const deps = (question: 'go-on' | 'aborted') => ({
+    const questions = (question: HandoffTasksAnswer): Partial<HandoffQuestions> => ({
       askTasks: async () => (asked.push('question'), question),
       saveChanges: async () => (asked.push('save'), 'go-on' as const)
     })
-    await runCase(ORDER.cases.find((x) => x.id === 'ord-restart-all-checks-pass')!, { deps: deps('go-on') })
+    await runCase(ORDER.cases.find((x) => x.id === 'ord-restart-all-checks-pass')!, { questions: questions(NOTHING_TO_ASK) })
     expect(asked).toEqual(['question', 'save'])
     asked.length = 0
-    await runCase(ORDER.cases.find((x) => x.id === 'ord-restart-question-935-let-it-finish')!, { deps: deps('aborted') })
+    await runCase(ORDER.cases.find((x) => x.id === 'ord-restart-question-935-let-it-finish')!, { questions: questions(LET_IT_FINISH) })
     expect(asked).toEqual(['question'])
   })
 })
@@ -1122,16 +1135,22 @@ describe('the token (token.json `sequences`)', () => {
   const Q9 = 'the older-than-drive yes (T7.9, Q9)'
   rowsOf(TOKEN.token.sequences, async (c) => {
     if (c.id === 'tok-confirm-task-started-meanwhile') {
-      // #935's case tested again at `confirm`: a task started after the question was answered.
-      let running = false
-      const h = await setUp(c, { deps: { tasksRunning: () => running } })
-      const minted = (await h.service.handoff({ action: 'restart', version: '1.1.0' })) as unknown as { token: string }
-      running = true
-      const b = before(h)
-      const answer = (await h.service.handoff({ action: 'confirm', confirmToken: minted.token })) as unknown as Json
-      const last = c.calls!.at(-1)!.expect as Expect
-      expectAnswer(answer, last, c.id)
-      return expectEnd(h, b, last, c.id)
+      // #935's case tested again at `confirm`, through the window's guard (part B): no task at the call, so nothing is
+      // asked and nothing named; a text recognition started since counts, and the token is spent.
+      const t = await composed()
+      const [first, ...confirms] = c.calls!
+      const minted = (await t.h.service.handoff({ action: 'restart', version: '1.1.0' })) as unknown as Json
+      expectAnswer(minted, first!.expect!, `${c.id} call 1`)
+      expect(t.shown, `${c.id}: nothing asked`).toEqual([])
+      t.tasks.push(docTask('ocr'))
+      for (const [i, step] of confirms.entries()) {
+        const b = before(t.h)
+        const answer = (await t.h.service.handoff({ action: 'confirm', confirmToken: minted.token })) as unknown as Json
+        expectAnswer(answer, step.expect!, `${c.id} call ${i + 2}`)
+        await expectEnd(t.h, b, step.expect!, `${c.id} call ${i + 2}`)
+      }
+      expect(t.calls, `${c.id}: no quit started`).toEqual([])
+      return
     }
     if (c.id === 'tok-busy-call-does-not-spend-it') {
       // A call that answers `busy` (the probe of a support block goes) does not spend the live token.
@@ -1184,7 +1203,7 @@ describe('busy, the progress field and cancel while a hand-off call checks (toke
 
   for (const c of TOKEN.busy.cases) {
     if (c.id === 'busy-quit-cancelled-before-the-lock') {
-      it.skip(`${c.id}: part B (the quit\u{2019}s own save)`, () => undefined)
+      it(`${c.id}: through the window\u{2019}s guard and the lifecycle; a later plain quit hands nothing off`, () => quitCancelledBeforeTheLock(c))
       continue
     }
     it(c.id, async () => {
@@ -1225,14 +1244,14 @@ describe('busy, the progress field and cancel while a hand-off call checks (toke
     const want = new Map(TOKEN.progress.states.map((s) => [s.id, s.handoff]))
     const drive = makeDrive()
     buildDrive(drive, entriesOf('staged'))
-    let ask!: (a: 'go-on' | 'aborted') => void
+    let ask!: (a: HandoffTasksAnswer) => void
     const asked = gate()
-    const h = startService(drive, { deps: { askTasks: () => new Promise((r) => ((ask = r), void asked.hit())) } })
+    const h = startService(drive, { questions: { askTasks: () => new Promise((r) => ((ask = r), void asked.hit())) } })
     expect((await h.service.status()).handoff).toEqual(want.get('prog-idle'))
     const call = h.service.handoff({ action: 'restart', version: '1.1.0' })
     await asked.reached
     expect((await h.service.status()).handoff).toEqual(want.get('prog-asking'))
-    ask('go-on')
+    ask(NOTHING_TO_ASK)
     const answer = (await call) as unknown as { token: string }
     expect((await h.service.status()).handoff).toEqual(want.get('prog-after-confirm-answer'))
     expect((await h.service.handoff({ action: 'confirm', confirmToken: answer.token })).kind).toBe('quitting')
@@ -1308,9 +1327,9 @@ describe('busy, the progress field and cancel while a hand-off call checks (toke
       if (c.id === 'can-while-asking') {
         const drive = makeDrive()
         buildDrive(drive, caseEntries(c))
-        let ask!: (a: 'go-on' | 'aborted') => void
+        let ask!: (a: HandoffTasksAnswer) => void
         const asked = gate()
-        const h = startService(drive, { deps: { askTasks: () => new Promise((r) => ((ask = r), void asked.hit())) } })
+        const h = startService(drive, { questions: { askTasks: () => new Promise((r) => ((ask = r), void asked.hit())) } })
         const call = h.service.handoff({ action: 'restart', version: '1.1.0' })
         await asked.reached
         const b = before(h)
@@ -1318,7 +1337,7 @@ describe('busy, the progress field and cancel while a hand-off call checks (toke
         // The rest of the golden's end and the record's "the question stays" (T7.1 A1 review m8): the call still asks,
         // no line, and an answer to go on after the cancel still reaches `confirm`.
         await expectEnd(h, b, { log: c.expect!.log as Expect['log'], status: c.expect!.status }, c.id)
-        ask('go-on')
+        ask(NOTHING_TO_ASK)
         expect((await call).kind, 'the question stays: go on still confirms').toBe('confirm')
         return
       }
@@ -1982,5 +2001,271 @@ describe('fix round 1: a session-end, signal or quit lock while a hand-off is ar
     await new Promise<void>((resolve) => setImmediate(resolve))
     await expectCalledOff(t, b, 'mid-teardown')
     expect(t.exits).toEqual([0])
+  })
+})
+
+// ---- T7.1 part B: #935's question, #888's save and the quit after `confirm`, through the window's guard (record §5.4
+// "`busy` and the token": "Main's questions at `confirm`", the quit after `confirm`; "Order before the lock")
+
+/** A document task as the manager lists it (`listActiveDocTasks()`), its id made of its kind and state. */
+function docTask(kind: DocTaskStatus['kind'], state: DocTaskStatus['state'] = 'running'): DocTaskStatus {
+  return { jobId: `${kind}-${state}`, kind, documentIds: ['doc'], state, progress: { stepsDone: 0, stepsTotal: 0 } }
+}
+
+/** One dialog main showed: its title and buttons, as keys (the guard's `t` is the identity here). */
+interface Shown {
+  title: string
+  buttons: string[]
+}
+const UPDATE_935: Shown = { title: 'main.dialog.taskRunning.title', buttons: ['updates.restart.taskRunning.wait', 'updates.restart.taskRunning.proceed'] }
+const UPDATE_888: Shown = { title: 'main.dialog.unsavedReview.title', buttons: ['main.dialog.unsavedReview.tryAgain', 'updates.restart.unsaved.cancel', 'updates.restart.unsaved.proceed'] }
+const CLOSE_888: Shown = { title: 'main.dialog.unsavedReview.title', buttons: ['main.dialog.unsavedReview.tryAgain', 'main.dialog.unsavedReview.keepOpen', 'main.dialog.unsavedReview.closeAnyway'] }
+const QUIET = { info: (): void => undefined, warn: (): void => undefined }
+const ABORTED_LINE = 'r1-app {os} handoff-aborted version=1.1.0'
+
+interface WindowSideOptions {
+  /** The manager's running and waiting document tasks at the start (a row may add more later). */
+  tasks?: DocTaskStatus[]
+  /** The window's answer to each save request, in order (`unsaved`); saved once they are spent. */
+  unsaved?: boolean[]
+  /** The dialog's answers, in order; its cancel button once they are spent. */
+  responses?: number[]
+}
+interface WindowSide {
+  guard: CloseGuard
+  /** What index.ts sets on the service: handoffQuestionsFor over the current window's guard. */
+  questions: HandoffQuestions
+  /** The guard as index.ts finds it at a call: none once the window is closed. */
+  current(): CloseGuard | null
+  app: EventEmitter & { quit(): void }
+  shown: Shown[]
+  /** The document-task queue's hold and release, in order. */
+  queue: string[]
+  /** The app's quits and the window's closes (and, in `composed`, the lifecycle's teardown and exit), in order. */
+  calls: string[]
+  tasks: DocTaskStatus[]
+  window: { open: boolean }
+}
+
+/**
+ * The main window's side as index.ts composes it: its close guard (close-guard.ts's createMainWindowCloseGuard over a
+ * fake window, ipcMain and dialog; the window answers each save request a turn later), the questions handoffQuestionsFor
+ * asks through it, and an app whose quit fires before-quit and closes the window; when no window is open or its close
+ * goes through, the lifecycle's will-quit follows, as Electron's quit does.
+ */
+function windowSide(o: WindowSideOptions = {}, lifecycle: () => AppLifecycleHandlers | null = () => null): WindowSide {
+  const shown: Shown[] = []
+  const queue: string[] = []
+  const calls: string[] = []
+  const tasks = [...(o.tasks ?? [])]
+  const unsaved = [...(o.unsaved ?? [])]
+  const responses = [...(o.responses ?? [])]
+  const window = { open: true }
+  const ipc = new EventEmitter()
+  const webContents = Object.assign(new EventEmitter(), {
+    send: (_channel: string, requestId: unknown) => {
+      const answer = unsaved.shift() ?? false
+      setImmediate(() => ipc.emit(IPC.saveBeforeCloseDone, { sender: webContents }, { requestId, unsaved: answer }))
+    },
+    isDestroyed: () => false,
+    isCrashed: () => false,
+    isLoading: () => false
+  })
+  let guard: CloseGuard | null = null
+  const closeWindow = (): boolean => {
+    let held = false
+    guard!.onClose({ preventDefault: () => (held = true) })
+    calls.push(held ? 'close:held' : 'close:through')
+    if (!held) window.open = false
+    return !held
+  }
+  const app = Object.assign(new EventEmitter(), {
+    quit: (): void => {
+      calls.push('app.quit')
+      app.emit('before-quit')
+      if (!window.open || closeWindow()) lifecycle()?.onWillQuit({ preventDefault: () => undefined })
+    }
+  })
+  const made = createMainWindowCloseGuard({
+    window: { webContents, isDestroyed: () => !window.open, isMinimized: () => false, restore: () => undefined, show: () => undefined, focus: () => undefined, close: () => void closeWindow() },
+    app,
+    ipc,
+    dialog: {
+      showMessageBox: async (a: unknown, b?: MessageBoxOptions) => {
+        const options = (b ?? a) as MessageBoxOptions
+        shown.push({ title: String(options.title), buttons: [...(options.buttons ?? [])] })
+        return { response: responses.shift() ?? options.cancelId ?? 0, checkboxChecked: false }
+      }
+    } as unknown as Parameters<typeof createMainWindowCloseGuard>[0]['dialog'],
+    t: (key) => key,
+    quitRequests: trackQuitRequests(app),
+    isShuttingDown: () => lifecycle()?.isShuttingDown() ?? false,
+    platform: OS,
+    listActiveDocTasks: () => tasks,
+    holdWork: () => void queue.push('hold'),
+    releaseWork: () => void queue.push('release'),
+    log: QUIET
+  })
+  guard = made
+  const current = (): CloseGuard | null => (window.open ? made : null)
+  const questions = handoffQuestionsFor({ guard: current, listActiveDocTasks: () => tasks, log: QUIET })
+  return { guard: made, questions, current, app, shown, queue, calls, tasks, window }
+}
+
+interface Composed extends WindowSide {
+  h: Harness
+  lifecycle: AppLifecycleHandlers
+  exits: number[]
+}
+
+/** The staged drive's service with part B set as index.ts sets it: the window side's questions, and the quit
+ *  handoffQuitFor hands the real lifecycle (shutdown.ts), started by guardFirstQuit; the lifecycle's teardown answers
+ *  `clean`, and its exit is recorded. */
+async function composed(o: WindowSideOptions = {}): Promise<Composed> {
+  const h = await setUp({ id: 'part-b', drive: { base: 'staged' } } as Case)
+  const exits: number[] = []
+  let lifecycle: AppLifecycleHandlers | null = null
+  const side = windowSide(o, () => lifecycle)
+  const made = createAppLifecycleHandlers({
+    performShutdown: async (tell) => {
+      side.calls.push('teardown')
+      tell?.('clean')
+    },
+    emergencyLock: () => {
+      side.calls.push('lock')
+      return 'clean'
+    },
+    exit: (code) => {
+      side.calls.push('exit')
+      exits.push(code)
+    },
+    createWindow: () => undefined,
+    mainWindowCount: () => (side.window.open ? 1 : 0),
+    platform: OS,
+    quit: () => undefined,
+    killSidecarChildren: () => undefined,
+    log: { error: () => undefined, info: () => undefined }
+  })
+  lifecycle = made
+  h.service.setHandoffQuestions(side.questions)
+  h.service.setHandoffQuit(handoffQuitFor(() => made, guardFirstQuit({ guard: side.current, quit: () => side.app.quit() })))
+  return { ...side, h, lifecycle: made, exits }
+}
+
+/** token.json busy-quit-cancelled-before-the-lock: a `confirm` redeemed a live token (nothing to ask, the window saved at
+ *  the question); the quit's own save fails (the window could not save) and the user keeps the window (the close's Keep
+ *  open). The golden's end and its `then` call; then (lens B, brief-notes part B) a later plain quit, the window saved,
+ *  hands nothing off and exits once. */
+async function quitCancelledBeforeTheLock(c: Case): Promise<void> {
+  const t = await composed({ unsaved: [false, true], responses: [1] })
+  const minted = (await t.h.service.handoff({ action: 'restart', version: '1.1.0' })) as unknown as Json
+  expect(minted.kind).toBe('confirm')
+  const b = before(t.h)
+  expect((await t.h.service.handoff({ action: 'confirm', confirmToken: minted.token })).kind).toBe('quitting')
+  await until(() => t.queue.includes('release'), 'the Keep open')
+  expect(t.shown, `${c.id}: the quit\u{2019}s save asks with the close\u{2019}s own labels`).toEqual([CLOSE_888])
+  expect(t.calls, `${c.id}: the quit held at the window`).toEqual(['app.quit', 'close:held'])
+  const e = c.expect!
+  await expectEnd(t.h, b, e, c.id)
+  const then = e.then as unknown as { call: { channel: string; arg?: unknown }; answer: string }
+  expect((await callChannel(t.h, then.call.channel, then.call.arg)).kind, `${c.id}: then`).toBe(then.answer)
+  t.app.quit()
+  await until(() => t.exits.length > 0, 'the exit')
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  expect(t.calls).toEqual(['app.quit', 'close:held', 'app.quit', 'close:held', 'app.quit', 'close:through', 'teardown', 'exit'])
+  expect(t.h.spawns, `${c.id}: nothing handed off`).toEqual([])
+  expect(t.exits).toEqual([0])
+  expect(textLines(t.h.drive.at('updates/update.log')).filter((l) => l.includes(' handoff-aborted ')), `${c.id}: one call-off line`).toHaveLength(1)
+}
+
+describe('part B: #935\u{2019}s question, #888\u{2019}s save and the quit after confirm through the window\u{2019}s guard', () => {
+  // The order goldens of the two questions, asked by the real guard over the case's words (order.json `given`): the
+  // update's labels, the answers the record names, the queue never held.
+  const GIVEN: Record<string, WindowSideOptions & { shown: Shown[] }> = {
+    'ord-restart-all-checks-pass': { shown: [] },
+    'ord-restart-question-935-let-it-finish': { tasks: [docTask('ocr')], responses: [0], shown: [UPDATE_935] },
+    'ord-restart-question-935-go-on': { tasks: [docTask('translation', 'queued')], responses: [1], shown: [UPDATE_935] },
+    'ord-restart-save-888-cancel-the-update': { unsaved: [true], responses: [1], shown: [UPDATE_888] }
+  }
+  for (const [id, given] of Object.entries(GIVEN))
+    it(`${id}, asked through the window\u{2019}s guard`, async () => {
+      const side = windowSide(given)
+      await runCase(ORDER.cases.find((x) => x.id === id)!, { questions: side.questions })
+      expect(side.shown).toEqual(given.shown)
+      expect(side.queue, 'the queue is not held').toEqual([])
+      expect(side.calls, 'no close, no quit').toEqual([])
+    })
+
+  it('Update anyway, then confirm: the text recognition the question named runs on, the quit starts; its close asks no question of its own, holds the queue, saves, and the hand-off runs after the lock', async () => {
+    const t = await composed({ tasks: [docTask('ocr')], responses: [1] })
+    const minted = (await t.h.service.handoff({ action: 'restart', version: '1.1.0' })) as unknown as Json
+    expect(minted.kind).toBe('confirm')
+    expect((await t.h.service.handoff({ action: 'confirm', confirmToken: minted.token })).kind).toBe('quitting')
+    await until(() => t.exits.length > 0, 'the exit')
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(t.shown, 'one question: the call\u{2019}s').toEqual([UPDATE_935])
+    expect(t.queue).toEqual(['hold'])
+    expect(t.calls).toEqual(['app.quit', 'close:held', 'app.quit', 'close:through', 'teardown', 'exit'])
+    expect(t.h.spawns, 'handed off').toHaveLength(1)
+    expect(t.exits).toEqual([0])
+    expect(textLines(t.h.drive.at('updates/update.log')).filter((l) => l.includes(' handoff-aborted ')), 'no call-off').toEqual([])
+  })
+
+  it('Update anyway, then a translation queued before confirm: the token is spent, expired, no line, no quit', async () => {
+    const t = await composed({ tasks: [docTask('ocr')], responses: [1] })
+    const minted = (await t.h.service.handoff({ action: 'restart', version: '1.1.0' })) as unknown as Json
+    expect(minted.kind).toBe('confirm')
+    t.tasks.push(docTask('translation', 'queued'))
+    const b = before(t.h)
+    expect((await t.h.service.handoff({ action: 'confirm', confirmToken: minted.token })).kind).toBe('expired')
+    await expectEnd(t.h, b, { log: [], lastResult: [], after: { rest: 'unchanged' } }, 'queued since')
+    expect((await t.h.service.handoff({ action: 'confirm', confirmToken: minted.token })).kind, 'spent').toBe('expired')
+    expect(t.calls).toEqual([])
+  })
+
+  it('no window open at the quit: straight to the app\u{2019}s quit, no save asked, and the hand-off runs after the lock', async () => {
+    const t = await composed()
+    const minted = (await t.h.service.handoff({ action: 'restart', version: '1.1.0' })) as unknown as Json
+    expect(minted.kind).toBe('confirm')
+    t.window.open = false
+    expect((await t.h.service.handoff({ action: 'confirm', confirmToken: minted.token })).kind).toBe('quitting')
+    await until(() => t.exits.length > 0, 'the exit')
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(t.calls).toEqual(['app.quit', 'teardown', 'exit'])
+    expect(t.h.spawns).toHaveLength(1)
+  })
+
+  it('no window to ask (none open): restart aborts with its one line and changes nothing else', async () => {
+    const t = await composed({ tasks: [docTask('ocr')] })
+    t.window.open = false
+    const b = before(t.h)
+    expect((await t.h.service.handoff({ action: 'restart', version: '1.1.0' })).kind).toBe('aborted')
+    await expectEnd(t.h, b, { log: [ABORTED_LINE], lastResult: [], after: { rest: 'unchanged' }, status: { handoff: null } }, 'no window')
+    expect(t.shown).toEqual([])
+  })
+
+  // No stand-in is left: a service handed no questions cannot ask, so no `confirm` is minted (A1's rule: a question that
+  // cannot be asked aborts).
+  it('a service handed no questions: restart aborts with its one line, no token', async () => {
+    const drive = makeDrive()
+    buildDrive(drive, entriesOf('staged'))
+    const h = startService(drive, { questions: null })
+    const b = before(h)
+    expect((await h.service.handoff({ action: 'restart', version: '1.1.0' })).kind).toBe('aborted')
+    await expectEnd(h, b, { log: [ABORTED_LINE], lastResult: [], after: { rest: 'unchanged' } }, 'no questions')
+  })
+
+  // The re-test cannot be made with no questions to make it with: the token is spent and nothing is handed off.
+  it('questions taken away after the token: confirm answers expired, no quit, no line', async () => {
+    const drive = makeDrive()
+    buildDrive(drive, entriesOf('staged'))
+    const h = startService(drive)
+    const minted = (await h.service.handoff({ action: 'restart', version: '1.1.0' })) as unknown as Json
+    expect(minted.kind).toBe('confirm')
+    h.service.setHandoffQuestions(null)
+    const b = before(h)
+    expect((await h.service.handoff({ action: 'confirm', confirmToken: minted.token })).kind).toBe('expired')
+    await expectEnd(h, b, { log: [], lastResult: [], after: { rest: 'unchanged' } }, 'no questions at confirm')
+    expect(h.quits).toEqual([])
   })
 })

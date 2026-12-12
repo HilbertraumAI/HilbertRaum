@@ -495,10 +495,7 @@ function handoffStandIn(host: Host): UpdateServiceDeps['handoff'] {
     olderThanDrive: () => null,
     driveApp: () => false,
     syncedFolder: async () => false,
-    computer: () => ({ os: host.os, boot: 1_700_000_000 }),
-    askTasks: never,
-    saveChanges: never,
-    tasksRunning: () => true
+    computer: () => ({ os: host.os, boot: 1_700_000_000 })
   }
 }
 

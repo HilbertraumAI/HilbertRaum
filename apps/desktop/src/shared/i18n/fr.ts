@@ -2953,6 +2953,25 @@ export const fr: UiCatalog<'fr'> = {
     'adressez-vous à votre service informatique. Pour installer la mise à jour, utilisez à nouveau ' +
     'le fichier de mise à jour\u00A0: dans Paramètres → Mises à jour, choisissez «\u00A0Installer ' +
     'une mise à jour depuis un fichier…\u00A0».',
+  'updates.restart.taskRunning.text.ocr':
+    'If you update now, reading the scan stops, and the pages read so far are lost.',
+  'updates.restart.taskRunning.text.translation':
+    'If you update now, the translation stops, and the part translated so far is lost.',
+  'updates.restart.taskRunning.text.several':
+    'If you update now, the document tasks that are running or waiting stop, and their work so far ' +
+    'is lost.',
+  'updates.restart.taskRunning.help':
+    'To keep that work, choose Let it finish first. Nothing is changed, and you can start the update ' +
+    'again when the task is done.',
+  'updates.restart.taskRunning.wait': 'Let it finish first',
+  'updates.restart.taskRunning.proceed': 'Update anyway',
+  'updates.restart.unsaved.text': 'If you update now, these changes are lost.',
+  'updates.restart.unsaved.help':
+    'Check that the drive is still connected and has free space, then choose Try again. If you ' +
+    'choose Cancel the update, HilbertRaum stays open and nothing is changed\u00A0; you can start ' +
+    'the update again later.',
+  'updates.restart.unsaved.cancel': 'Cancel the update',
+  'updates.restart.unsaved.proceed': 'Update anyway',
   'updates.reminder.age.text.one':
     'Selon la date de cet ordinateur, cette version de HilbertRaum a {count} mois. Les versions plus ' +
     'récentes, s’il y en a, sont répertoriées à l’adresse {address}/from/{runningVersion}.',

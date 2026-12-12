@@ -155,10 +155,12 @@ function runnerHandedTheFactory(src: string): boolean {
 function serviceBuiltThroughTheDepsModule(src: string): boolean {
   const made = src.match(/\nconst updateServiceDeps = updateServiceDepsFor\(\{ app, dialog, BrowserWindow, process \}\)\n/)
   // T7.1 part A2 (rulings Q2, Q13): the factory's second argument is the hand-off's quit, the lifecycle's arm and then
-  // the app's ordinary quit until part B (_Was:_ the factory's one argument, `oneUpdateService((layout) => …)`). The
-  // source is read with its comments stripped, so the line's part B comment leaves trailing blanks.
+  // its start. Part B (rulings Q2, Q8): that start is the guard-first quit over the current main window's guard (the
+  // app's quit when no window is open), and the third argument is the hand-off's questions, asked through that guard and
+  // re-tested on the doc-task manager's list; nothing of index.ts's own goes into the deps above. _Was:_ (part A2) the
+  // second argument `handoffQuitFor(() => lifecycle, () => app.quit())` and no third; (T6.3) the factory's one argument.
   const factory = src.match(
-    /\nconst updateServiceFor = oneUpdateService\(\n {2}\(layout\) => createUpdateService\(updateServiceDeps\(layout\)\),\n {2}handoffQuitFor\(\(\) => lifecycle, \(\) => app\.quit\(\)\)[ \t]*\n\)\n/
+    /\nconst updateServiceFor = oneUpdateService\(\n {2}\(layout\) => createUpdateService\(updateServiceDeps\(layout\)\),\n {2}handoffQuitFor\(\(\) => lifecycle, guardFirstQuit\(\{ guard: currentCloseGuard, quit: \(\) => app\.quit\(\) \}\)\),\n {2}handoffQuestionsFor\(\{ guard: currentCloseGuard, listActiveDocTasks: \(\) => ctx\?\.docTasks\?\.listActiveDocTasks\(\) \?\? \[\], log \}\)\n\)\n/
   )
   return (
     /\nimport \{ updateServiceDepsFor \} from '\.\/update-service-deps'\n/.test(src) &&

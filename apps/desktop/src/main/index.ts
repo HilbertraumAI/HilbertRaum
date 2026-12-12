@@ -12,7 +12,7 @@ import { healEngineLoadState, startEngineCheck } from './services/engine-health'
 import { recoverEngineSwaps } from './services/runtime-download'
 import { onEngineProblemsChanged } from './services/runtime/engine-load'
 import { createExternalOpener } from './external-open'
-import { createMainWindowCloseGuard, holdQueueOnQuit, trackQuitRequests } from './close-guard'
+import { createMainWindowCloseGuard, guardFirstQuit, handoffQuestionsFor, holdQueueOnQuit, trackQuitRequests, type CloseGuard } from './close-guard'
 import { installPermissionRequestHandler, installPermissionCheckHandler } from './services/permissions'
 import { installNavigationGuard } from './services/navigation-guard'
 import { appPageUrl, createMainWindowNavigationPredicate, devRendererUrl } from './app-protocol'
@@ -231,15 +231,23 @@ let macCacheCopyStart = false
 // here: no start hook (P7). The audit sink is set on the service itself, as initBackend's last statement (T6.10b).
 const updateServiceDeps = updateServiceDepsFor({ app, dialog, BrowserWindow, process })
 
+// App-update T7.1 part B (rulings Q2): each main window's close guard (made in createWindow), so the update's questions
+// and its quit find the current window's guard when they are called.
+const closeGuards = new WeakMap<BrowserWindow, CloseGuard>()
+const currentCloseGuard = (): CloseGuard | null => (mainWindow === null ? null : (closeGuards.get(mainWindow) ?? null))
+
 // App-update W-82 (record §3.5 "The service and its start"): the process's one update service. initBackend builds it,
 // start step included, right after the Update keys line; the failure state gets that one, or builds it when the start
 // threw before that (backend-start.ts's oneUpdateService). App-update T7.1 part A2 (rulings Q2, Q13): the hand-off's quit
 // is set on it as it is built, so both start states hold it; it hands the armed hand-off to the lifecycle (made below,
-// resolved at the call), then starts the app's ordinary quit. Part B replaces that start with the guard-first quit (its
-// Keep open calls the held hand-off's calledOff); until then no path reaches it (#935's and #888's stand-ins abort).
+// resolved at the call), then starts the quit. Part B (rulings Q2, Q8): that start is the guard-first quit (the current
+// window's close through its guard as a quit-started close, whose Keep open calls the held hand-off off; no window: the
+// app's quit), and #935's question, #888's save and the re-test at confirm are set with it (close-guard.ts's
+// handoffQuestionsFor: through the current window's guard, none: aborted; the re-test on the doc-task manager's list).
 const updateServiceFor = oneUpdateService(
   (layout) => createUpdateService(updateServiceDeps(layout)),
-  handoffQuitFor(() => lifecycle, () => app.quit()) // part B: the guard-first quit
+  handoffQuitFor(() => lifecycle, guardFirstQuit({ guard: currentCloseGuard, quit: () => app.quit() })),
+  handoffQuestionsFor({ guard: currentCloseGuard, listActiveDocTasks: () => ctx?.docTasks?.listActiveDocTasks() ?? [], log })
 )
 
 // The three model resolvers + the four availability-driven service selectors that used to
@@ -1205,6 +1213,8 @@ function createWindow(): void {
   // #935: on Windows and Linux (where this close quits) a close no quit started first asks while an
   // OCR run or a document translation is running or waiting. #936: a close that quits holds the
   // document-task queue (nothing new starts while the window saves); Keep open releases it.
+  // App-update T7.1 part B: kept for this window (`closeGuards`), so "Restart and update" asks its two
+  // questions and runs its quit through this guard.
   const closeGuard = createMainWindowCloseGuard({
     window: win,
     app,
@@ -1219,6 +1229,7 @@ function createWindow(): void {
     releaseWork: () => ctx?.docTasks?.releaseQueueHold(),
     log
   })
+  closeGuards.set(win, closeGuard)
   win.on('close', closeGuard.onClose)
   // The window is gone: its sender id is no longer trusted, and `mainWindow` no longer points at a
   // destroyed window, which `second-instance` would call: on macOS the app stays open, and on every

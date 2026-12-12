@@ -2,6 +2,7 @@ import type { BrowserWindow, Dialog, MessageBoxOptions } from 'electron'
 import { EVENTS, IPC } from '../shared/ipc'
 import type { MessageKey, MessageParams } from '../shared/i18n'
 import type { DocTaskStatus, SaveBeforeCloseResult } from '../shared/types'
+import type { HandoffGoOn, HandoffQuestions, HandoffTasksAnswer } from './services/updates/service'
 
 // #888: closing or quitting the app saves the window's pending edits first. The review screen
 // saves a decision or a note 600 ms after the last edit, and an edit whose save failed waits on
@@ -39,6 +40,15 @@ import type { DocTaskStatus, SaveBeforeCloseResult } from '../shared/types'
 // macOS, #964, #977), Linux `quit` (#964) and `uncaughtException` paths stay synchronous
 // (`shutdown.ts`): the process ends, nothing can wait there.
 //
+// App-update T7.1 part B (docs/app-updates.md §5.4 "`busy` and the token", "Order before the lock"; §5.8
+// UPD-RESTART-TASK-RUNNING, UPD-RESTART-UNSAVED): "Restart and update" asks the same two questions before it mints its
+// `confirm` token, through this guard's own closures with the update's labels (`askTasksBeforeUpdate`,
+// `saveBeforeUpdate`, handed to the update service by `handoffQuestionsFor`): "Let it finish first" and "Cancel the
+// update" abort, and so does anything that keeps main from asking (a lock that begins meanwhile, a quit asked during the
+// question, a dialog that fails). The update's question holds no queue. The quit a redeemed `confirm` starts runs through
+// the guard as a quit-started close (`quitForUpdate`, started by `guardFirstQuit`): no question of its own, the queue
+// held, the close's own save; its Keep open calls the hand-off off (rulings Q8).
+//
 // Electron-free like `createAppLifecycleHandlers` (`index.ts` cannot be imported under vitest):
 // the window, `ipcMain`, the dialog and the copy are injected, and `tests/unit/close-guard.test.ts`
 // drives all three factories with fakes.
@@ -62,17 +72,27 @@ export type StoppingWork = 'ocr' | 'translation' | 'several'
 /** The user's answer to "A document task is not finished yet." */
 export type StopWorkChoice = 'keep' | 'close'
 
+/** Whose labels a dialog shows: the close's own, or the update's (app-update T7.1 part B: "Restart and update"). The
+ *  buttons keep their places and their answers: the update's "Let it finish first" and "Cancel the update" stand where
+ *  Keep open stands, its "Update anyway" where Close anyway stands. */
+export type DialogLabels = 'close' | 'update'
+
 /** A belt: `listActiveDocTasks()` already lists only running and queued tasks (review N-1). */
 const NOT_ACTIVE: ReadonlySet<DocTaskStatus['state']> = new Set(['done', 'failed', 'cancelled'])
 
 /**
- * #935: the document work a quit would stop that the close asks about, from `listActiveDocTasks()`: the OCR runs and
- * document translations that are running or waiting. They are user-started, run for minutes and keep nothing when
- * stopped. A deep index, an extract pass, a summary, a comparison or a categorization alone is not asked about (a deep
- * index often starts by itself after an import, and it resumes from its cache). Null when there is nothing to ask.
+ * #935: the tasks a quit would stop that the close asks about, from `listActiveDocTasks()`: the OCR runs and document
+ * translations that are running or waiting. They are user-started, run for minutes and keep nothing when stopped. A deep
+ * index, an extract pass, a summary, a comparison or a categorization is not asked about (a deep index often starts by
+ * itself after an import, and it resumes from its cache). The update names them by id (part B).
  */
+export function stoppingTasksFrom(tasks: readonly DocTaskStatus[]): DocTaskStatus[] {
+  return tasks.filter((task) => (task.kind === 'ocr' || task.kind === 'translation') && !NOT_ACTIVE.has(task.state))
+}
+
+/** #935: what those tasks are, for the question's text (`stoppingTasksFrom`). Null when there is nothing to ask. */
 export function stoppingWorkFrom(tasks: readonly DocTaskStatus[]): StoppingWork | null {
-  const asked = tasks.filter((task) => (task.kind === 'ocr' || task.kind === 'translation') && !NOT_ACTIVE.has(task.state))
+  const asked = stoppingTasksFrom(tasks)
   if (asked.length === 0) return null
   if (asked.length > 1) return 'several'
   return asked[0]!.kind === 'ocr' ? 'ocr' : 'translation'
@@ -92,8 +112,9 @@ export interface CloseGuardLog {
 export interface CloseGuardDeps {
   /** Ask the window to save; its answer, or null when it gave none (bound, crash, still loading). */
   askWindowToSave(): Promise<SaveBeforeCloseResult | null>
-  /** The native "could not be saved" dialog (`createUnsavedCloseConfirm`). */
-  confirmUnsaved(): Promise<UnsavedCloseChoice>
+  /** The native "could not be saved" dialog (`createUnsavedCloseConfirm`): the close asks with its own labels (no
+   *  argument), the update's save with `'update'` (part B). */
+  confirmUnsaved(labels?: DialogLabels): Promise<UnsavedCloseChoice>
   /** `win.close()`: Electron emits `close` again, and the guard lets that one through. */
   closeWindow(): void
   /** `app.quit()`. */
@@ -113,9 +134,13 @@ export interface CloseGuardDeps {
   stoppingWork?(): StoppingWork | null
   /**
    * #935: the native "A document task is not finished yet." dialog (`createStopWorkConfirm`). `signal` closes it (review
-   * SF-1: a quit asked while it is up); the guard then reads the answer as Close anyway, whatever the dialog says.
+   * SF-1: a quit asked while it is up); the guard then reads the answer as Close anyway, whatever the dialog says (the
+   * update's question, `labels` `'update'`, as aborted).
    */
-  confirmStopWork?(work: StoppingWork, signal: AbortSignal): Promise<StopWorkChoice>
+  confirmStopWork?(work: StoppingWork, signal: AbortSignal, labels?: DialogLabels): Promise<StopWorkChoice>
+  /** Part B: the document tasks running or waiting now (`listActiveDocTasks()`), which the update's question names by
+   *  id. Default: none. */
+  activeTasks?(): readonly DocTaskStatus[]
   /**
    * #935 review SF-1: call `listener` on every quit asked from now on (`before-quit`), and at once when one is already
    * pending; returns the unsubscribe. `QuitRequests.onRequest`. Default: no quit is ever seen.
@@ -135,6 +160,28 @@ export interface CloseGuard {
    * before or during the save, which the guard then re-ran)? Read at the window's `closed`; false for a plain close.
    */
   closedForQuit(): boolean
+  /**
+   * App-update T7.1 part B: #935's question as "Restart and update" asks it (record §5.4 "Order before the lock"): on
+   * every system (the update ends the app), only while an OCR run or a document translation runs or waits, with the
+   * update's labels. "Update anyway": go on, naming the tasks it would stop (their ids); nothing to ask: go on, naming
+   * none. "Let it finish first", a quit asked meanwhile (review SF-1), a lock that begins meanwhile, or a question that
+   * cannot be asked (the task list or the dialog fails): aborted. The document-task queue is never held.
+   */
+  askTasksBeforeUpdate(): Promise<HandoffTasksAnswer>
+  /**
+   * Part B: #888's save as "Restart and update" asks it: the window is asked to save as a close asks it; nothing unsaved,
+   * or no answer from the window, goes on with no dialog; a change it could not save asks with the update's labels (Try
+   * again saves again, "Cancel the update" aborts, "Update anyway" goes on). A lock that begins meanwhile, or a dialog
+   * that fails, aborts.
+   */
+  saveBeforeUpdate(): Promise<HandoffGoOn>
+  /**
+   * Part B (rulings Q8; record §5.4 "The quit after `confirm` asks no question of its own; its close saves as every
+   * close does (#888)"): the quit a redeemed `confirm` starts, run through this guard as a quit-started close
+   * (`app.quit()`: no #935 question, the queue held, the close's own save). Keep open cancels that quit: `calledOff` is
+   * called once, and the queue is released as for every kept quit. A close that goes through goes on to `will-quit`.
+   */
+  quitForUpdate(calledOff: () => void): void
 }
 
 /** Resolves in a later macrotask (after the current event and every microtask it queued). */
@@ -163,29 +210,52 @@ export function createCloseGuard(deps: CloseGuardDeps): CloseGuard {
       return Promise.resolve(null)
     }
   }
+  /** Part B: the update's quit is under way (`quitForUpdate`): what its Keep open calls, once. */
+  let updateQuitOff: (() => void) | null = null
   /**
-   * #935: the user's answer; a question that throws or rejects closes (as #888's dialog does), the save still runs.
-   * Review SF-1: an explicit quit never asks (owner call G-1), so a quit asked while the question is up (Ctrl+Q on
-   * Linux, ⌘Q on macOS) closes the dialog and counts as Close anyway: that quit has already closed the OCR window, and
-   * swallowing it would leave the quit waiting on someone to answer. (A POSIX signal, on Linux or macOS, never gets
-   * here: it locks the workspace and ends the app at once, #964, #977.)
+   * #935: the user's answer, or why there is none: `quit` for a quit asked while the question was up (or already
+   * pending: then nothing is asked), `failed` for a question that throws or rejects. Review SF-1: an explicit quit never
+   * asks (owner call G-1), so a quit asked while the question is up (Ctrl+Q on Linux, ⌘Q on macOS) closes the dialog:
+   * that quit has already closed the OCR window, and swallowing it would leave the quit waiting on someone to answer. (A
+   * POSIX signal, on Linux or macOS, never gets here: it locks the workspace and ends the app at once, #964, #977.)
    */
-  const askStopSafely = async (work: StoppingWork): Promise<StopWorkChoice> => {
+  const askStop = async (work: StoppingWork, labels: DialogLabels): Promise<StopWorkChoice | 'quit' | 'failed'> => {
     const quitAsked = new AbortController()
     let unsubscribe: () => void = () => undefined
     try {
       unsubscribe = deps.onQuitRequest?.(() => quitAsked.abort()) ?? unsubscribe
       const answer = quitAsked.signal.aborted
         ? 'close' // a quit was already pending: nothing to ask
-        : ((await deps.confirmStopWork?.(work, quitAsked.signal)) ?? 'close')
-      if (!quitAsked.signal.aborted) return answer
-      deps.log.info('close: a quit was asked during the running-task question; closing')
-      return 'close'
+        : ((await deps.confirmStopWork?.(work, quitAsked.signal, labels)) ?? 'close')
+      return quitAsked.signal.aborted ? 'quit' : answer
     } catch (err) {
-      deps.log.warn('close: the running-task question failed; closing', { error: String(err) })
-      return 'close'
+      deps.log.warn(labels === 'update' ? 'update: the running-task question failed; not updating' : 'close: the running-task question failed; closing', {
+        error: String(err)
+      })
+      return 'failed'
     } finally {
       unsubscribe()
+    }
+  }
+  /** #935 for the close: a quit asked meanwhile counts as Close anyway, and a question that fails closes (as #888's
+   *  dialog does); the save still runs. */
+  const askStopSafely = async (work: StoppingWork): Promise<StopWorkChoice> => {
+    const answer = await askStop(work, 'close')
+    if (answer === 'quit') {
+      deps.log.info('close: a quit was asked during the running-task question; closing')
+      return 'close'
+    }
+    return answer === 'failed' ? 'close' : answer
+  }
+  /** Part B: a Keep open cancelled the update's quit: the hand-off is called off, once. */
+  const callUpdateQuitOff = (): void => {
+    const off = updateQuitOff
+    updateQuitOff = null
+    if (off === null) return
+    try {
+      off()
+    } catch (err) {
+      deps.log.warn('close: calling the update off failed', { error: String(err) })
     }
   }
   /** #935: the work this close would stop and that it asks about; never for a close a quit started. */
@@ -230,6 +300,55 @@ export function createCloseGuard(deps: CloseGuardDeps): CloseGuard {
       deps.log.info('close: a change could not be saved', { choice: asked })
       if (deps.isShuttingDown()) return 'close' // the lock began while the dialog was up: close
       if (asked !== 'retry') return asked
+    }
+  }
+  /**
+   * Part B: #935's question for the update (`CloseGuard.askTasksBeforeUpdate`). A lock "begins" when the lock flag turns
+   * true during the call: a session-end lock the app survived (the flag already true, its unlock screen) is none.
+   */
+  const askTasksBeforeUpdate = async (): Promise<HandoffTasksAnswer> => {
+    const lockBefore = deps.isShuttingDown()
+    let tasks: DocTaskStatus[]
+    try {
+      tasks = stoppingTasksFrom(deps.activeTasks?.() ?? [])
+    } catch (err) {
+      deps.log.warn('update: could not read the running document tasks; not updating', { error: String(err) })
+      return UPDATE_ABORTED
+    }
+    const work = stoppingWorkFrom(tasks)
+    if (work === null) return NOTHING_NAMED
+    const asked = await askStop(work, 'update')
+    deps.log.info('update: document work would stop', { work, choice: asked })
+    if (!lockBefore && deps.isShuttingDown()) {
+      deps.log.info('update: a lock began during the running-task question; not updating')
+      return UPDATE_ABORTED
+    }
+    if (asked === 'quit') deps.log.info('update: a quit was asked during the running-task question; not updating')
+    return asked === 'close' ? { kind: 'go-on', agreed: tasks.map((task) => task.jobId) } : UPDATE_ABORTED
+  }
+  /** Part B: #888's save for the update (`CloseGuard.saveBeforeUpdate`), the close's request and dialog. */
+  const saveBeforeUpdate = async (): Promise<HandoffGoOn> => {
+    const lockBefore = deps.isShuttingDown()
+    const lockBegan = (): boolean => !lockBefore && deps.isShuttingDown()
+    for (;;) {
+      const answer = await askSafely()
+      if (lockBegan()) {
+        deps.log.info('update: a lock began during the save; not updating')
+        return 'aborted'
+      }
+      if (answer === null) {
+        deps.log.warn('update: the window gave no answer to the save request; going on')
+        return 'go-on'
+      }
+      if (!answer.unsaved) return 'go-on'
+      const asked = await deps.confirmUnsaved('update')
+      deps.log.info('update: a change could not be saved', { choice: asked })
+      if (lockBegan()) {
+        deps.log.info('update: a lock began while the unsaved-changes question was up; not updating')
+        return 'aborted'
+      }
+      if (asked === 'keep') return 'aborted'
+      if (asked === 'close') return 'go-on'
     }
   }
   return {
@@ -282,6 +401,8 @@ export function createCloseGuard(deps: CloseGuardDeps): CloseGuard {
           phase = 'open' // the window stays, and so does the quit's cancellation
           // #936: the quit is off (this close's own, or one asked meanwhile): the queue goes on.
           if (holding || fromQuit) queueHook(deps.releaseWork, 'release')
+          // Part B (rulings Q8): that quit was the update's: the hand-off is called off.
+          callUpdateQuitOff()
           return
         }
         phase = 'closing'
@@ -294,9 +415,24 @@ export function createCloseGuard(deps: CloseGuardDeps): CloseGuard {
         }
       })()
     },
-    closedForQuit: () => closingForQuit
+    closedForQuit: () => closingForQuit,
+    askTasksBeforeUpdate,
+    saveBeforeUpdate,
+    quitForUpdate(calledOff: () => void): void {
+      updateQuitOff = calledOff
+      try {
+        deps.quit()
+      } catch (err) {
+        updateQuitOff = null // no quit began: nothing for a Keep open to call off
+        throw err
+      }
+    }
   }
 }
+
+/** #935's answers for the update: nothing to ask (nothing named), and aborted. */
+const NOTHING_NAMED: HandoffTasksAnswer = Object.freeze({ kind: 'go-on', agreed: Object.freeze([]) })
+const UPDATE_ABORTED: HandoffTasksAnswer = Object.freeze({ kind: 'aborted' })
 
 /** The `ipcMain` surface the save request uses (the reply is a one-way `send`, like `perf:mark`). */
 export interface SaveReplyIpc {
@@ -410,25 +546,40 @@ async function askModal(deps: UnsavedCloseConfirmDeps, options: MessageBoxOption
   return response
 }
 
+/** What a dialog says beyond its title and message, by label set: the detail's texts (one paragraph each, a blank line
+ *  between: the deck's layout for the update) and its Keep open and Close anyway buttons. */
+interface DialogWords {
+  readonly detail: readonly MessageKey[]
+  readonly keep: MessageKey
+  readonly go: MessageKey
+}
+
+/** The unsaved question's words (part B: the update's are record §5.8 UPD-RESTART-UNSAVED's). */
+const UNSAVED_WORDS: Readonly<Record<DialogLabels, DialogWords>> = {
+  close: { detail: ['main.dialog.unsavedReview.detail'], keep: 'main.dialog.unsavedReview.keepOpen', go: 'main.dialog.unsavedReview.closeAnyway' },
+  update: { detail: ['updates.restart.unsaved.text', 'updates.restart.unsaved.help'], keep: 'updates.restart.unsaved.cancel', go: 'updates.restart.unsaved.proceed' }
+}
+
+const detailOf = (deps: UnsavedCloseConfirmDeps, keys: readonly MessageKey[]): string => keys.map((key) => deps.t(key)).join('\n\n')
+
 /**
  * The native "Some review changes could not be saved." dialog (`askModal`): Try again is the
  * default (Enter), Keep open is the Esc button (`cancelId`, also what closing the dialog answers),
  * Close anyway is never the default; plain buttons (`noLink`). A dialog that fails closes, as a
  * window that gives no answer does: main cannot ask, so it falls back to the close.
+ * Part B: with the update's labels (`'update'`), the same title, message, Try again and places, the update's text and
+ * help, "Cancel the update" and "Update anyway"; a dialog that fails then keeps everything (the update does not go on).
  */
-export function createUnsavedCloseConfirm(deps: UnsavedCloseConfirmDeps): () => Promise<UnsavedCloseChoice> {
-  return async () => {
+export function createUnsavedCloseConfirm(deps: UnsavedCloseConfirmDeps): (labels?: DialogLabels) => Promise<UnsavedCloseChoice> {
+  return async (labels = 'close') => {
+    const words = UNSAVED_WORDS[labels]
     try {
       const response = await askModal(deps, {
         type: 'warning',
         title: deps.t('main.dialog.unsavedReview.title'),
         message: deps.t('main.dialog.unsavedReview.message'),
-        detail: deps.t('main.dialog.unsavedReview.detail'),
-        buttons: [
-          deps.t('main.dialog.unsavedReview.tryAgain'),
-          deps.t('main.dialog.unsavedReview.keepOpen'),
-          deps.t('main.dialog.unsavedReview.closeAnyway')
-        ],
+        detail: detailOf(deps, words.detail),
+        buttons: [deps.t('main.dialog.unsavedReview.tryAgain'), deps.t(words.keep), deps.t(words.go)],
         defaultId: TRY_AGAIN,
         cancelId: KEEP_OPEN,
         noLink: true
@@ -437,6 +588,10 @@ export function createUnsavedCloseConfirm(deps: UnsavedCloseConfirmDeps): () => 
       if (response === CLOSE_ANYWAY) return 'close'
       return 'keep'
     } catch (err) {
+      if (labels === 'update') {
+        deps.log.warn('update: the unsaved-changes dialog failed; not updating', { error: String(err) })
+        return 'keep'
+      }
       deps.log.warn('close: the unsaved-changes dialog failed; closing', { error: String(err) })
       return 'close'
     }
@@ -447,11 +602,19 @@ export function createUnsavedCloseConfirm(deps: UnsavedCloseConfirmDeps): () => 
 const STOP_KEEP_OPEN = 0
 const STOP_CLOSE_ANYWAY = 1
 
-/** #935: what the dialog says each kind of work loses. */
-const STOP_WORK_DETAIL: Readonly<Record<StoppingWork, MessageKey>> = {
-  ocr: 'main.dialog.taskRunning.detailOcr',
-  translation: 'main.dialog.taskRunning.detailTranslation',
-  several: 'main.dialog.taskRunning.detailSeveral'
+/** #935: what the dialog says each kind of work loses, and its buttons, by label set (part B: the update's are record
+ *  §5.8 UPD-RESTART-TASK-RUNNING's: the text for the work, then the help). */
+const STOP_WORK_WORDS: Readonly<Record<DialogLabels, Readonly<Record<StoppingWork, DialogWords>>>> = {
+  close: {
+    ocr: { detail: ['main.dialog.taskRunning.detailOcr'], keep: 'main.dialog.taskRunning.keepOpen', go: 'main.dialog.taskRunning.closeAnyway' },
+    translation: { detail: ['main.dialog.taskRunning.detailTranslation'], keep: 'main.dialog.taskRunning.keepOpen', go: 'main.dialog.taskRunning.closeAnyway' },
+    several: { detail: ['main.dialog.taskRunning.detailSeveral'], keep: 'main.dialog.taskRunning.keepOpen', go: 'main.dialog.taskRunning.closeAnyway' }
+  },
+  update: {
+    ocr: { detail: ['updates.restart.taskRunning.text.ocr', 'updates.restart.taskRunning.help'], keep: 'updates.restart.taskRunning.wait', go: 'updates.restart.taskRunning.proceed' },
+    translation: { detail: ['updates.restart.taskRunning.text.translation', 'updates.restart.taskRunning.help'], keep: 'updates.restart.taskRunning.wait', go: 'updates.restart.taskRunning.proceed' },
+    several: { detail: ['updates.restart.taskRunning.text.several', 'updates.restart.taskRunning.help'], keep: 'updates.restart.taskRunning.wait', go: 'updates.restart.taskRunning.proceed' }
+  }
 }
 
 /**
@@ -460,18 +623,21 @@ const STOP_WORK_DETAIL: Readonly<Record<StoppingWork, MessageKey>> = {
  * closing the dialog answers), Close anyway is never the default; plain buttons (`noLink`); the
  * detail says what the work loses, with no count (no plural forms). A dialog that fails closes
  * (#888's rule: main cannot ask, so it falls back to the close).
+ * Part B: with the update's labels (`'update'`), the same title, message and places, the update's text and help, "Let it
+ * finish first" and "Update anyway"; a dialog that fails then keeps everything (the update does not go on).
  */
 export function createStopWorkConfirm(
   deps: UnsavedCloseConfirmDeps
-): (work: StoppingWork, signal?: AbortSignal) => Promise<StopWorkChoice> {
-  return async (work, signal) => {
+): (work: StoppingWork, signal?: AbortSignal, labels?: DialogLabels) => Promise<StopWorkChoice> {
+  return async (work, signal, labels = 'close') => {
+    const words = STOP_WORK_WORDS[labels][work]
     try {
       const response = await askModal(deps, {
         type: 'warning',
         title: deps.t('main.dialog.taskRunning.title'),
         message: deps.t('main.dialog.taskRunning.message'),
-        detail: deps.t(STOP_WORK_DETAIL[work]),
-        buttons: [deps.t('main.dialog.taskRunning.keepOpen'), deps.t('main.dialog.taskRunning.closeAnyway')],
+        detail: detailOf(deps, words.detail),
+        buttons: [deps.t(words.keep), deps.t(words.go)],
         defaultId: STOP_KEEP_OPEN,
         cancelId: STOP_KEEP_OPEN,
         noLink: true,
@@ -480,6 +646,10 @@ export function createStopWorkConfirm(
       })
       return response === STOP_CLOSE_ANYWAY ? 'close' : 'keep'
     } catch (err) {
+      if (labels === 'update') {
+        deps.log.warn('update: the running-task dialog failed; not updating', { error: String(err) })
+        return 'keep'
+      }
       deps.log.warn('close: the running-task dialog failed; closing', { error: String(err) })
       return 'close'
     }
@@ -598,8 +768,62 @@ export function createMainWindowCloseGuard(deps: MainWindowCloseGuardDeps): Clos
     closeQuits: deps.platform !== 'darwin',
     stoppingWork: () => stoppingWorkFrom(deps.listActiveDocTasks()),
     confirmStopWork: createStopWorkConfirm(dialogDeps),
+    activeTasks: () => deps.listActiveDocTasks(),
     holdWork: () => deps.holdWork(),
     releaseWork: () => deps.releaseWork(),
     log: deps.log
   })
+}
+
+/** What `handoffQuestionsFor` is handed (index.ts). */
+export interface HandoffQuestionsDeps {
+  /** The current main window's guard, found at each call: null when no window is open or its guard is not found. */
+  guard(): CloseGuard | null
+  /** `DocTaskManager.listActiveDocTasks()` (none while the backend is not up), for the re-test at `confirm`. */
+  listActiveDocTasks(): readonly DocTaskStatus[]
+  log: CloseGuardLog
+}
+
+/**
+ * App-update T7.1 part B (record §5.4 "`busy` and the token", "Order before the lock"; rulings Q2): the questions the
+ * update service asks before it mints a `confirm` token, each through the current main window's guard (found at the
+ * call): #935's question and #888's save with the update's labels. No window to ask: aborted, with an app.log line (the
+ * orchestrator's ruling; an abort writes nothing). The re-test at `confirm` counts a text recognition or a translation
+ * running or waiting now that the call's question did not name: the tasks the user agreed to stop ("Update anyway") run
+ * on until the quit's teardown stops them (the owner's answer of 2026-12-12); with no question asked, any counts.
+ */
+export function handoffQuestionsFor(deps: HandoffQuestionsDeps): HandoffQuestions {
+  return {
+    askTasks: async () => {
+      const guard = deps.guard()
+      if (guard !== null) return guard.askTasksBeforeUpdate()
+      deps.log.warn('update: no window to ask about the running document tasks; not updating')
+      return UPDATE_ABORTED
+    },
+    saveChanges: async () => {
+      const guard = deps.guard()
+      if (guard !== null) return guard.saveBeforeUpdate()
+      deps.log.warn('update: no window to ask to save its changes; not updating')
+      return 'aborted'
+    },
+    tasksRunning: (agreed) => {
+      const named = new Set(agreed)
+      return stoppingTasksFrom(deps.listActiveDocTasks()).some((task) => !named.has(task.jobId))
+    }
+  }
+}
+
+/**
+ * App-update T7.1 part B (rulings Q8; record §5.4: "The quit after `confirm` asks no question of its own; its close saves
+ * as every close does (#888)"): how the quit a redeemed `confirm` hands the lifecycle starts (shutdown.ts's
+ * `handoffQuitFor`): the current main window's close, through its guard, as a quit-started close (`quitForUpdate`), whose
+ * Keep open calls the held hand-off off (both holds: the lifecycle's and the service's); no window open: the app's quit
+ * at once. A close that goes through goes on to `will-quit`, where the hand-off runs after the lock.
+ */
+export function guardFirstQuit(deps: { guard(): CloseGuard | null; quit(): void }): (held: { calledOff(): void }) => void {
+  return (held) => {
+    const guard = deps.guard()
+    if (guard === null) deps.quit()
+    else guard.quitForUpdate(() => held.calledOff())
+  }
 }

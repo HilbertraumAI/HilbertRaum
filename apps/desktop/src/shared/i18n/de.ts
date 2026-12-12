@@ -2829,6 +2829,27 @@ export const de: Record<keyof typeof en, string> = {
     'Beispiel ein Virenscanner) Dateien auf dem Laufwerk: Versuch es an einem anderen Computer oder ' +
     'wende dich an deine IT-Betreuung. Um das Update zu installieren, brauchst du noch einmal die ' +
     'Update-Datei: Wähle unter Einstellungen → Updates „Update aus Datei installieren…“.',
+  'updates.restart.taskRunning.text.ocr':
+    'Wenn du jetzt aktualisierst, wird das Lesen des Scans abgebrochen, und die bisher gelesenen ' +
+    'Seiten gehen verloren.',
+  'updates.restart.taskRunning.text.translation':
+    'Wenn du jetzt aktualisierst, wird die Übersetzung abgebrochen, und der bisher übersetzte Teil ' +
+    'geht verloren.',
+  'updates.restart.taskRunning.text.several':
+    'Wenn du jetzt aktualisierst, werden die laufenden und wartenden Dokumentaufgaben abgebrochen, ' +
+    'und ihre bisherige Arbeit geht verloren.',
+  'updates.restart.taskRunning.help':
+    'Um diese Arbeit zu behalten, wähle „Erst fertig werden lassen“. Dabei wird nichts geändert, und ' +
+    'du kannst das Update noch einmal starten, wenn die Aufgabe fertig ist.',
+  'updates.restart.taskRunning.wait': 'Erst fertig werden lassen',
+  'updates.restart.taskRunning.proceed': 'Trotzdem aktualisieren',
+  'updates.restart.unsaved.text': 'Wenn du jetzt aktualisierst, gehen diese Änderungen verloren.',
+  'updates.restart.unsaved.help':
+    'Prüf, ob das Laufwerk noch angeschlossen ist und freien Speicherplatz hat, und wähle dann ' +
+    '„Erneut versuchen“. Wenn du „Update abbrechen“ wählst, bleibt HilbertRaum geöffnet, und es wird ' +
+    'nichts geändert; du kannst das Update später noch einmal starten.',
+  'updates.restart.unsaved.cancel': 'Update abbrechen',
+  'updates.restart.unsaved.proceed': 'Trotzdem aktualisieren',
   'updates.reminder.age.text.one':
     'Laut dem Datum dieses Computers ist diese Version von HilbertRaum {count} Monat alt. Neuere ' +
     'Versionen, falls es welche gibt, findest du unter {address}/from/{runningVersion}.',

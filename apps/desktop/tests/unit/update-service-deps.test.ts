@@ -325,27 +325,16 @@ describe('update-service-deps: the clock, the drive\u{2019}s readers, the append
     expect(Object.keys(deps.fs).sort()).toEqual(['bundle', 'staging', 'start'])
   })
 
-  // T7.1 rulings Q9, Q13: after part A1 no production path reaches the lock. #935's question and #888's save answer
-  // `aborted` and the confirm re-test finds a task until part B wires the real ones; the older-than-drive check answers
-  // none until T7.9 builds it. Step (1) is one object, the start hook and the hand-off's re-run of it.
-  it('the hand-off\u{2019}s parts: step (1) once for both, the question and the save abort, a task counts as running, never older', async () => {
+  // T7.1 rulings Q9, Q13: the older-than-drive check answers none until T7.9 builds it. Step (1) is one object, the start
+  // hook and the hand-off's re-run of it. Part B (rulings Q2): #935's question, #888's save and the confirm re-test are
+  // not these deps' (no stand-in is left here); index.ts sets the window's own on the service as it is built
+  // (backend-start.ts's oneUpdateService, close-guard.ts's handoffQuestionsFor). _Was:_ the question and the save answered
+  // `aborted` and the re-test found a task (part A's stand-ins).
+  it('the hand-off\u{2019}s parts: step (1) once for both, no question, save or re-test of their own, never older', async () => {
     const layout = layoutAt('update-service-deps-handoff')
     const deps = depsFor(layout)
-    expect(Object.keys(deps.handoff).sort()).toEqual([
-      'afterLock',
-      'askTasks',
-      'computer',
-      'driveApp',
-      'olderThanDrive',
-      'saveChanges',
-      'step1',
-      'syncedFolder',
-      'tasksRunning'
-    ])
+    expect(Object.keys(deps.handoff).sort()).toEqual(['afterLock', 'computer', 'driveApp', 'olderThanDrive', 'step1', 'syncedFolder'])
     expect(deps.handoff.step1).toBe(deps.startHook)
-    expect(await deps.handoff.askTasks()).toBe('aborted')
-    expect(await deps.handoff.saveChanges()).toBe('aborted')
-    expect(deps.handoff.tasksRunning()).toBe(true)
     expect(deps.handoff.olderThanDrive()).toBeNull()
     expect(deps.handoff.computer()).toEqual({ os: 'win32', boot: expect.any(Number) })
     // A scratch folder under the temp folder is no drive app and no synced folder.

@@ -336,8 +336,9 @@ interface Seen {
 }
 
 /** The service's dependencies as index.ts builds them, over recorders: the win32 host and clock of the case table, the
- *  real readers and node:fs, the real appender, a dialog that answers `file`, and step (1) over node:fs with #935's
- *  question answered `aborted` (part B's stand-in). */
+ *  real readers and node:fs, the real appender, a dialog that answers `file`, and step (1) over node:fs. #935's question
+ *  and #888's save are not these deps' (T7.1 part B: index.ts sets the window's own on the service as it is built), and
+ *  none is set here, so a hand-off call aborts where they would be asked. */
 function serviceDeps(layout: ResolvedPaths | null, keys: readonly UpdateKey[], file: string | null, seen: Seen): UpdateServiceDeps {
   const computer = { os: WIN32.os, boot: 1_700_000_000 }
   const step1 = createStep1({
@@ -373,10 +374,7 @@ function serviceDeps(layout: ResolvedPaths | null, keys: readonly UpdateKey[], f
       olderThanDrive: () => null,
       driveApp: () => true,
       syncedFolder: async (root) => (seen.paths.push(root), false),
-      computer: () => computer,
-      askTasks: async () => 'aborted',
-      saveChanges: async () => 'aborted',
-      tasksRunning: () => false
+      computer: () => computer
     }
   }
 }
@@ -414,7 +412,7 @@ describe('the channels over the real service: nothing under workspace/, nothing 
     expect(await call(IPC.updatesImportFile)).toMatchObject({ kind: 'staged', update: { version: GOLDEN_VERSION } })
     expect(await call(IPC.updatesStatus)).toMatchObject({ drive: { kind: 'prepared', staged: { version: GOLDEN_VERSION } } })
     // The hand-off's checks before the lock, all of them (the staged update verified and re-hashed), up to #935's
-    // question, which the stand-in answers `aborted`; then a `continue` with nothing in progress.
+    // question, where a service with no questions set aborts; then a `continue` with nothing in progress.
     expect(await call(IPC.updatesHandoff, makeEvent(), { action: 'restart', version: GOLDEN_VERSION })).toEqual({ kind: 'aborted' })
     expect(await call(IPC.updatesHandoff, makeEvent(), { action: 'continue' })).toEqual({ kind: 'none' })
     expect(await call(IPC.updatesCancel)).toEqual({ kind: 'idle' })

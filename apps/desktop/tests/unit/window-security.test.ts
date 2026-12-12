@@ -235,11 +235,38 @@ describe('call-site wiring (the flags cannot be re-inlined)', () => {
     join(__dirname, '../../src/main/services/evidence-pack/print-pdf.ts'),
     'utf8'
   )
+  // App-update T7.1 part A2: the macOS helper-blocked box's blank parent window is the FOURTH call site (part B adds it
+  // here: brief-notes, A2 fix round question 2).
+  const updateDepsSrc = readFileSync(join(__dirname, '../../src/main/update-service-deps.ts'), 'utf8')
+  /** Every file under src/main that makes a window, by its path there. */
+  const CALL_SITES: Readonly<Record<string, string>> = {
+    'index.ts': indexSrc,
+    'services/ocr/rasterizer.ts': rasterizerSrc,
+    'services/evidence-pack/print-pdf.ts': printPdfSrc,
+    'update-service-deps.ts': updateDepsSrc
+  }
 
-  it('all three windows spread SECURE_WINDOW_WEB_PREFERENCES', () => {
+  it('all four windows spread SECURE_WINDOW_WEB_PREFERENCES', () => {
     expect(indexSrc).toContain('...SECURE_WINDOW_WEB_PREFERENCES')
     expect(rasterizerSrc).toContain('...SECURE_WINDOW_WEB_PREFERENCES')
     expect(printPdfSrc).toContain('...SECURE_WINDOW_WEB_PREFERENCES')
+    expect(updateDepsSrc).toContain('...SECURE_WINDOW_WEB_PREFERENCES')
+  })
+
+  // A fifth window maker added anywhere under src/main would otherwise go unpinned by the two rows around it.
+  it('every file under src/main that makes a BrowserWindow is one of the call sites pinned here', () => {
+    const mainDir = join(__dirname, '../../src/main')
+    const makers: string[] = []
+    const walk = (dir: string, rel: string): void => {
+      for (const name of readdirSync(dir)) {
+        const full = join(dir, name)
+        const path = rel === '' ? name : `${rel}/${name}`
+        if (statSync(full).isDirectory()) walk(full, path)
+        else if (/\.ts$/.test(name) && /\bnew\s+(?:[\w$]+\s*\.\s*)*BrowserWindow\s*\(/.test(readFileSync(full, 'utf8'))) makers.push(path)
+      }
+    }
+    walk(mainDir, '')
+    expect(makers.sort()).toEqual(Object.keys(CALL_SITES).sort())
   })
 
   it('index.ts takes the CSP from buildCsp and the window-open handler from createWindowOpenPolicy', () => {
@@ -248,7 +275,7 @@ describe('call-site wiring (the flags cannot be re-inlined)', () => {
   })
 
   it('no security literal survives inline at any call site', () => {
-    for (const src of [indexSrc, rasterizerSrc, printPdfSrc]) {
+    for (const src of Object.values(CALL_SITES)) {
       expect(src).not.toMatch(/contextIsolation\s*:/)
       expect(src).not.toMatch(/nodeIntegration\s*:/)
       expect(src).not.toMatch(/\bsandbox\s*:/)

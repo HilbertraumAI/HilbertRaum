@@ -2812,6 +2812,25 @@ export const ru: UiCatalog<'ru'> = {
     'на диске: попробуйте на другом компьютере или обратитесь в ваш ИТ-отдел. Чтобы установить ' +
     'обновление, снова используйте файл обновления: на вкладке Настройки → Обновления выберите ' +
     '«Установить обновление из файла…».',
+  'updates.restart.taskRunning.text.ocr':
+    'If you update now, reading the scan stops, and the pages read so far are lost.',
+  'updates.restart.taskRunning.text.translation':
+    'If you update now, the translation stops, and the part translated so far is lost.',
+  'updates.restart.taskRunning.text.several':
+    'If you update now, the document tasks that are running or waiting stop, and their work so far ' +
+    'is lost.',
+  'updates.restart.taskRunning.help':
+    'To keep that work, choose Let it finish first. Nothing is changed, and you can start the update ' +
+    'again when the task is done.',
+  'updates.restart.taskRunning.wait': 'Let it finish first',
+  'updates.restart.taskRunning.proceed': 'Update anyway',
+  'updates.restart.unsaved.text': 'If you update now, these changes are lost.',
+  'updates.restart.unsaved.help':
+    'Check that the drive is still connected and has free space, then choose Try again. If you ' +
+    'choose Cancel the update, HilbertRaum stays open and nothing is changed; you can start the ' +
+    'update again later.',
+  'updates.restart.unsaved.cancel': 'Cancel the update',
+  'updates.restart.unsaved.proceed': 'Update anyway',
   'updates.reminder.age.text.one':
     'Согласно дате на этом компьютере, этой версии HilbertRaum {count} месяц. Более новые версии, ' +
     'если они есть, перечислены на странице {address}/from/{runningVersion}.',

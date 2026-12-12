@@ -4,7 +4,7 @@ import { safeFailureForLog } from './services/failure-for-log'
 import { tMain } from './services/i18n'
 import { log } from './services/logging'
 import { startFailureFrom } from './services/start-failure'
-import type { HandoffQuit, UpdateService } from './services/updates/service'
+import type { HandoffQuestions, HandoffQuit, UpdateService } from './services/updates/service'
 import { writeStartFailedLine } from './services/updates/update-log'
 import type { ResolvedPaths } from './services/workspace'
 import type { BackendStartFailure } from '../shared/types'
@@ -47,14 +47,17 @@ export type UpdateServiceGetter = (layout: ResolvedPaths | null) => UpdateServic
  * step included, when the start threw before that. A `build` that throws builds nothing: the next call tries again.
  * App-update T7.1 part A2 (record §5.4 "The hand-off channel"; rulings Q2): the hand-off's `quit` is set on the service
  * right after it is built, before anything that can throw, so the service of both start states holds it (the failure
- * card's "Continue the update" too), while the audit sink stays `initBackend`'s last statement (CF-59).
+ * card's "Continue the update" too), while the audit sink stays `initBackend`'s last statement (CF-59). Part B: so are
+ * its `questions` (#935's question, #888's save and the re-test at `confirm`, asked through the main window's guard), the
+ * same way and for the same reason.
  */
-export function oneUpdateService(build: UpdateServiceGetter, quit: HandoffQuit): UpdateServiceGetter {
+export function oneUpdateService(build: UpdateServiceGetter, quit: HandoffQuit, questions: HandoffQuestions): UpdateServiceGetter {
   let built: UpdateService | null = null
   return (layout) => {
     if (built === null) {
       const service = build(layout)
       service.setHandoffQuit(quit)
+      service.setHandoffQuestions(questions)
       built = service
     }
     return built

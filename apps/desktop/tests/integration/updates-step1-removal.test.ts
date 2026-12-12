@@ -254,7 +254,7 @@ async function runCase(c: Case): Promise<void> {
     appendLog: appendUpdateLogLine,
     fs: { bundle: NODE_BUNDLE_FS, staging: NODE_STAGING_FS, start: NODE_START_FS },
     startHook,
-    handoff: { step1, olderThanDrive: () => null, driveApp: () => c.host?.driveApp !== false, syncedFolder: async () => false, computer: () => ({ os: OS, boot: BOOT }), askTasks: async () => 'go-on', saveChanges: async () => 'go-on', tasksRunning: () => false }
+    handoff: { step1, olderThanDrive: () => null, driveApp: () => c.host?.driveApp !== false, syncedFolder: async () => false, computer: () => ({ os: OS, boot: BOOT }) }
   })
   const first = await service.status()
   // A call case: its drive in place once the start step has ended (both parts).
