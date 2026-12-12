@@ -16,6 +16,7 @@ import {
   stoppingWorkFrom,
   trackQuitRequests,
   type CloseGuard,
+  type CloseGuardDeps,
   type ConfirmWindow,
   type StopWorkChoice,
   type StoppingWork,
@@ -1239,6 +1240,24 @@ describe('close guard — the update\u{2019}s questions and the quit after confi
     }
   }
 
+  /** A guard over createCloseGuard's own deps (the row hands its own makers, as the close rows do): the window saves
+   *  everything, the unsaved dialog keeps; each save request, dialog, close and quit recorded as a step. */
+  function bareGuard(more: Partial<CloseGuardDeps> = {}) {
+    const steps: string[] = []
+    const logged: string[] = []
+    const guard = createCloseGuard({
+      askWindowToSave: async () => (steps.push('ask'), { unsaved: false }),
+      confirmUnsaved: async () => (steps.push('dialog'), 'keep'),
+      closeWindow: () => void steps.push('closeWindow'),
+      quit: () => void steps.push('quit'),
+      consumeQuitRequest: () => false,
+      isShuttingDown: () => false,
+      log: { info: (message) => void logged.push(message), warn: (message) => void logged.push(message) },
+      ...more
+    })
+    return { guard, steps, logged }
+  }
+
   describe('the update\u{2019}s labels (the deck\u{2019}s UPD-RESTART-TASK-RUNNING and UPD-RESTART-UNSAVED)', () => {
     it.each<[UiLanguage, StoppingWork]>([
       ['en', 'ocr'],
@@ -1372,6 +1391,41 @@ describe('close guard — the update\u{2019}s questions and the quit after confi
       expect(await h.guard.askTasksBeforeUpdate()).toEqual({ kind: 'aborted' })
       expect(h.queue).toEqual([])
     })
+
+    // Record §5.4 "Order before the lock", "What else aborts": a quit already pending when the question would open. The
+    // close reads the same state as Close anyway (its rows above); the update does not go on.
+    it('a quit already asked (no close has read it yet): aborted, no dialog shown, its line', async () => {
+      const h = updateHarness({ tasks: [task('ocr')] })
+      h.app.emit('before-quit')
+      expect(await h.guard.askTasksBeforeUpdate()).toEqual({ kind: 'aborted' })
+      expect(h.shown).toEqual([])
+      expect(h.logged).toContain('update: a quit was asked during the running-task question; not updating')
+    })
+
+    // Record §5.4 "`busy` and the token": the tasks agreed to are those running or waiting when the question was put; one
+    // queued while it stood is not among them, so the re-test at confirm counts it.
+    it('Update anyway names the tasks listed when the question was put: a translation queued while it stood is not named, and the re-test counts it', async () => {
+      const tasks = [task('ocr')]
+      const h = updateHarness({ tasks })
+      const asked = h.guard.askTasksBeforeUpdate()
+      await settle()
+      expect(h.shown).toHaveLength(1)
+      tasks.push(task('translation', 'queued'))
+      h.respond(1) // Update anyway
+      const answer = await asked
+      expect(answer).toEqual({ kind: 'go-on', agreed: ['ocr-running'] })
+      const questions = handoffQuestionsFor({ guard: () => h.guard, listActiveDocTasks: () => tasks, log: quiet })
+      expect(questions.tasksRunning(answer.kind === 'go-on' ? answer.agreed : [])).toBe(true)
+    })
+
+    // The twin of #888's row below: a session-end lock the app survived (the flag already set at the call) is no lock
+    // that begins.
+    it('after a session-end lock the app survived (the flag already set at the call): asked as usual; Update anyway goes on, naming the task', async () => {
+      const h = updateHarness({ tasks: [task('ocr')], responses: [1] })
+      h.lockBegins()
+      expect(await h.guard.askTasksBeforeUpdate()).toEqual({ kind: 'go-on', agreed: ['ocr-running'] })
+      expect(h.shown).toHaveLength(1)
+    })
   })
 
   describe('#888 for the update (saveBeforeUpdate)', () => {
@@ -1465,6 +1519,22 @@ describe('close guard — the update\u{2019}s questions and the quit after confi
       const saved = h.guard.saveBeforeUpdate()
       h.answer(1, true)
       expect(await saved).toBe('aborted')
+    })
+
+    // Only Try again saves again: any other answer that is neither Cancel the update nor Update anyway aborts. Bounded
+    // without a timeout: the window answers its first save only, so a guard that asked again would park on the second
+    // request, not spin, and the count after two turns shows it.
+    it('a dialog answer it does not know: aborted, with its line, the save asked once', async () => {
+      let asks = 0
+      const { guard, logged } = bareGuard({
+        askWindowToSave: () => (++asks === 1 ? Promise.resolve({ unsaved: true }) : new Promise<never>(() => undefined)),
+        confirmUnsaved: async () => 'maybe' as unknown as UnsavedCloseChoice
+      })
+      const saved = guard.saveBeforeUpdate()
+      await settle()
+      expect(asks).toBe(1)
+      expect(await saved).toBe('aborted')
+      expect(logged).toContain('update: the unsaved-changes question gave no known answer; not updating')
     })
   })
 
@@ -1561,6 +1631,84 @@ describe('close guard — the update\u{2019}s questions and the quit after confi
       expect(h.queue).toEqual(['hold', 'release'])
       expect(calledOff).not.toHaveBeenCalled()
     })
+
+    // Record §5.4 "`busy` and the token": a quit that meets a close or a quit already saving joins it, and that save
+    // decides; its Keep open cancels the update's quit too (lens B minor 2, three orders).
+    it('Windows: the X already saving when the update\u{2019}s quit starts; a change it could not save, Keep open: the hand-off called off once, the queue released', async () => {
+      const h = updateHarness({ responses: [1] })
+      h.close() // the X: nothing to ask, the queue held (this close quits), the save at once
+      const calledOff = vi.fn()
+      h.guard.quitForUpdate(calledOff)
+      h.answer(1, true)
+      await settle()
+      expect(h.steps).toEqual(['close:held', 'app.quit', 'close:held', 'dialog'])
+      expect(h.requests()).toEqual([1])
+      expect(h.shown).toEqual([closeUnsavedOptions('en')])
+      expect(h.queue).toEqual(['hold', 'release'])
+      expect(calledOff).toHaveBeenCalledTimes(1)
+    })
+
+    it('macOS: the red button already saving when the update\u{2019}s quit starts; saved: the app quits (not the window\u{2019}s close), closed for the quit, nothing called off', async () => {
+      const h = updateHarness({ platform: 'darwin' })
+      h.close() // the red button: this close does not quit; the save at once
+      const calledOff = vi.fn()
+      h.guard.quitForUpdate(calledOff)
+      h.answer(1, false)
+      await settle()
+      expect(h.steps).toEqual(['close:held', 'app.quit', 'close:held', 'app.quit', 'close:through'])
+      expect(h.requests()).toEqual([1])
+      expect(h.guard.closedForQuit()).toBe(true)
+      expect(calledOff).not.toHaveBeenCalled()
+    })
+
+    it('the close\u{2019}s own #935 question up when the update\u{2019}s quit starts: it closes as Close anyway, the close saves and quits on, nothing called off', async () => {
+      const h = updateHarness({ tasks: [task('ocr')] })
+      h.close() // the X with a text recognition running: the close's own question
+      await settle()
+      expect(h.shown.map((options) => options.buttons)).toEqual([[t('en', 'main.dialog.taskRunning.keepOpen'), t('en', 'main.dialog.taskRunning.closeAnyway')]])
+      const calledOff = vi.fn()
+      h.guard.quitForUpdate(calledOff)
+      await settle()
+      expect(h.requests()).toEqual([1])
+      h.answer(1, false)
+      await settle()
+      expect(h.steps).toEqual(['close:held', 'dialog', 'app.quit', 'dialog:aborted', 'close:held', 'app.quit', 'close:through'])
+      expect(h.queue).toEqual(['hold'])
+      expect(h.guard.closedForQuit()).toBe(true)
+      expect(calledOff).not.toHaveBeenCalled()
+    })
+
+    // Record §5.4: after a lock already ran (a session-end lock the app survived) the close passes with no save.
+    it('after a lock already ran: the window\u{2019}s close passes with no save asked, nothing called off', () => {
+      const h = updateHarness()
+      h.lockBegins()
+      const calledOff = vi.fn()
+      h.guard.quitForUpdate(calledOff)
+      expect(h.steps).toEqual(['app.quit', 'close:through'])
+      expect(h.requests()).toEqual([])
+      expect(calledOff).not.toHaveBeenCalled()
+    })
+  })
+
+  // Record §5.4 "What else aborts": a dialog that cannot be made. createMainWindowCloseGuard always hands its maker; a
+  // guard made without one, or with one that answers nothing, cannot ask, so the update does not go on, while the close
+  // still falls back to closing (blast row B1, pinned here).
+  it.each<[string, Partial<CloseGuardDeps>]>([
+    ['no #935 dialog maker', {}],
+    ['a #935 dialog maker that answers nothing', { confirmStopWork: async () => undefined as unknown as StopWorkChoice }]
+  ])('#935 for the update with %s: aborted, nothing named, no save asked', async (_what, more) => {
+    const { guard, steps } = bareGuard({ activeTasks: () => [task('ocr')], ...more })
+    expect(await guard.askTasksBeforeUpdate()).toEqual({ kind: 'aborted' })
+    expect(steps).toEqual([])
+  })
+
+  it('the close with no #935 dialog maker closes, as before: the save, then the close', async () => {
+    const { guard, steps } = bareGuard({ closeQuits: true, stoppingWork: () => 'ocr' })
+    let held = false
+    guard.onClose({ preventDefault: () => (held = true) })
+    expect(held).toBe(true)
+    await settle()
+    expect(steps).toEqual(['ask', 'closeWindow'])
   })
 
   // createMainWindowCloseGuard's dialog never throws (it catches, above); the guard's own reading of a question that

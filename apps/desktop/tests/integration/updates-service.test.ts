@@ -84,7 +84,7 @@ import type { BundleFileHandle, BundleFileSystem } from '../../src/main/services
 import { readDriveRelease, rootApps } from '../../src/main/services/updates/drive-release'
 import type { UpdateKey } from '../../src/main/services/updates/envelope'
 import { readKitSupport } from '../../src/main/services/updates/kit-support'
-import { createUpdateService, NODE_START_FS, type StartFileSystem, type UpdateService, type UpdateServiceDeps } from '../../src/main/services/updates/service'
+import { createUpdateService, NODE_START_FS, type HandoffQuestions, type StartFileSystem, type UpdateService, type UpdateServiceDeps } from '../../src/main/services/updates/service'
 import { NODE_STAGING_FS, type StagingFileHandle, type StagingFileSystem } from '../../src/main/services/updates/staging'
 import { appendUpdateLogLine } from '../../src/main/services/updates/update-log'
 import type { UpdatesStatus } from '../../src/shared/updates/import-types'
@@ -499,6 +499,21 @@ function handoffStandIn(host: Host): UpdateServiceDeps['handoff'] {
   }
 }
 
+/** Each hand-off question a row reached (none may: the afterEach below checks). The service catches a question that
+ *  throws and answers `aborted`, as it does with no questions set, so the trap notes the reach as well as throwing. */
+const questionsReached: string[] = []
+const questionsTrap: HandoffQuestions = {
+  askTasks: () => (questionsReached.push('askTasks'), Promise.reject(new Error('the hand-off is not this file\u{2019}s'))),
+  saveChanges: () => (questionsReached.push('saveChanges'), Promise.reject(new Error('the hand-off is not this file\u{2019}s'))),
+  tasksRunning: () => {
+    questionsReached.push('tasksRunning')
+    throw new Error('the hand-off is not this file\u{2019}s')
+  }
+}
+afterEach(() => {
+  expect(questionsReached.splice(0), 'a hand-off question reached from this file').toEqual([])
+})
+
 function harness(host: Host, items: ReadonlyArray<Record<string, unknown>> = [], options: HarnessOptions = {}): Harness {
   vi.setSystemTime(new Date(host.now))
   const drive = options.drive ?? makeDrive(host)
@@ -538,6 +553,7 @@ function harness(host: Host, items: ReadonlyArray<Record<string, unknown>> = [],
     startHook: options.startHook,
     handoff: handoffStandIn(host)
   })
+  service.setHandoffQuestions(questionsTrap)
   const lines = (): string[] => {
     const log = drive.at('updates/update.log')
     return isAbsent(log) ? [] : readFileSync(log, 'latin1').split('\n').filter((line) => line !== '')

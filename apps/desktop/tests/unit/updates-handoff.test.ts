@@ -2045,6 +2045,8 @@ interface WindowSide {
   calls: string[]
   tasks: DocTaskStatus[]
   window: { open: boolean }
+  /** One `close` event of the window (the X; the red button on macOS): true when the guard let it through. */
+  close(): boolean
 }
 
 /**
@@ -2109,7 +2111,7 @@ function windowSide(o: WindowSideOptions = {}, lifecycle: () => AppLifecycleHand
   guard = made
   const current = (): CloseGuard | null => (window.open ? made : null)
   const questions = handoffQuestionsFor({ guard: current, listActiveDocTasks: () => tasks, log: QUIET })
-  return { guard: made, questions, current, app, shown, queue, calls, tasks, window }
+  return { guard: made, questions, current, app, shown, queue, calls, tasks, window, close: closeWindow }
 }
 
 interface Composed extends WindowSide {
@@ -2118,11 +2120,11 @@ interface Composed extends WindowSide {
   exits: number[]
 }
 
-/** The staged drive's service with part B set as index.ts sets it: the window side's questions, and the quit
- *  handoffQuitFor hands the real lifecycle (shutdown.ts), started by guardFirstQuit; the lifecycle's teardown answers
- *  `clean`, and its exit is recorded. */
-async function composed(o: WindowSideOptions = {}): Promise<Composed> {
-  const h = await setUp({ id: 'part-b', drive: { base: 'staged' } } as Case)
+/** The staged drive's service (or `base`'s: `applying` for a drive that continues) with part B set as index.ts sets it:
+ *  the window side's questions, and the quit handoffQuitFor hands the real lifecycle (shutdown.ts), started by
+ *  guardFirstQuit; the lifecycle's teardown answers `clean`, and its exit is recorded. */
+async function composed(o: WindowSideOptions & { base?: string } = {}): Promise<Composed> {
+  const h = await setUp({ id: 'part-b', drive: { base: o.base ?? 'staged' } } as Case)
   const exits: number[] = []
   let lifecycle: AppLifecycleHandlers | null = null
   const side = windowSide(o, () => lifecycle)
@@ -2209,6 +2211,40 @@ describe('part B: #935\u{2019}s question, #888\u{2019}s save and the quit after 
     expect(t.h.spawns, 'handed off').toHaveLength(1)
     expect(t.exits).toEqual([0])
     expect(textLines(t.h.drive.at('updates/update.log')).filter((l) => l.includes(' handoff-aborted ')), 'no call-off').toEqual([])
+  })
+
+  // Lens B minor 1: the tasks agreed to travel with a token a `continue` call minted too.
+  it('Continue the update with a text recognition running: Update anyway, then confirm: quitting, and the hand-off runs after the lock', async () => {
+    const t = await composed({ base: 'applying', tasks: [docTask('ocr')], responses: [1] })
+    const minted = (await t.h.service.handoff({ action: 'continue' })) as unknown as Json
+    expect(minted.kind).toBe('confirm')
+    expect(t.shown).toEqual([UPDATE_935])
+    expect((await t.h.service.handoff({ action: 'confirm', confirmToken: minted.token })).kind).toBe('quitting')
+    await until(() => t.exits.length > 0, 'the exit')
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(t.calls).toEqual(['app.quit', 'close:held', 'app.quit', 'close:through', 'teardown', 'exit'])
+    expect(t.h.spawns, 'handed off').toHaveLength(1)
+    expect(t.exits).toEqual([0])
+  })
+
+  // Lens B minor 2, through the real lifecycle: a plain close already saving when `confirm` starts the update's quit.
+  it('a plain close already saving when confirm starts the quit: that save decides; its Keep open calls the hand-off off, and a later plain quit hands nothing off', async () => {
+    const t = await composed({ unsaved: [false, true], responses: [1] })
+    const minted = (await t.h.service.handoff({ action: 'restart', version: '1.1.0' })) as unknown as Json
+    expect(minted.kind).toBe('confirm')
+    expect(t.close(), 'the X (the red button on macOS): the guard saves').toBe(false)
+    expect((await t.h.service.handoff({ action: 'confirm', confirmToken: minted.token })).kind).toBe('quitting')
+    await until(() => t.queue.includes('release'), 'the Keep open')
+    expect(t.shown, 'the close\u{2019}s own words').toEqual([CLOSE_888])
+    expect(t.calls).toEqual(['close:held', 'app.quit', 'close:held'])
+    expect(t.queue, 'a close that quits holds the queue; macOS\u{2019}s red button does not').toEqual(OS === 'darwin' ? ['release'] : ['hold', 'release'])
+    expect(textLines(t.h.drive.at('updates/update.log')).filter((l) => l.includes(' handoff-aborted ')), 'one call-off line').toHaveLength(1)
+    t.app.quit()
+    await until(() => t.exits.length > 0, 'the exit')
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(t.calls.slice(3)).toEqual(['app.quit', 'close:held', 'app.quit', 'close:through', 'teardown', 'exit'])
+    expect(t.h.spawns, 'nothing handed off').toEqual([])
+    expect(t.exits).toEqual([0])
   })
 
   it('Update anyway, then a translation queued before confirm: the token is spent, expired, no line, no quit', async () => {

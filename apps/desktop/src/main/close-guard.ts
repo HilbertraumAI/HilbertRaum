@@ -214,10 +214,12 @@ export function createCloseGuard(deps: CloseGuardDeps): CloseGuard {
   let updateQuitOff: (() => void) | null = null
   /**
    * #935: the user's answer, or why there is none: `quit` for a quit asked while the question was up (or already
-   * pending: then nothing is asked), `failed` for a question that throws or rejects. Review SF-1: an explicit quit never
-   * asks (owner call G-1), so a quit asked while the question is up (Ctrl+Q on Linux, ⌘Q on macOS) closes the dialog:
-   * that quit has already closed the OCR window, and swallowing it would leave the quit waiting on someone to answer. (A
-   * POSIX signal, on Linux or macOS, never gets here: it locks the workspace and ends the app at once, #964, #977.)
+   * pending: then nothing is asked), `failed` for a question that throws or rejects. A guard with no dialog maker, or
+   * one that answers nothing, closes for the close and keeps for the update (part B: main cannot ask, so the update does
+   * not go on; record §5.4 "What else aborts"). Review SF-1: an explicit quit never asks (owner call G-1), so a quit
+   * asked while the question is up (Ctrl+Q on Linux, ⌘Q on macOS) closes the dialog: that quit has already closed the
+   * OCR window, and swallowing it would leave the quit waiting on someone to answer. (A POSIX signal, on Linux or macOS,
+   * never gets here: it locks the workspace and ends the app at once, #964, #977.)
    */
   const askStop = async (work: StoppingWork, labels: DialogLabels): Promise<StopWorkChoice | 'quit' | 'failed'> => {
     const quitAsked = new AbortController()
@@ -226,7 +228,7 @@ export function createCloseGuard(deps: CloseGuardDeps): CloseGuard {
       unsubscribe = deps.onQuitRequest?.(() => quitAsked.abort()) ?? unsubscribe
       const answer = quitAsked.signal.aborted
         ? 'close' // a quit was already pending: nothing to ask
-        : ((await deps.confirmStopWork?.(work, quitAsked.signal, labels)) ?? 'close')
+        : ((await deps.confirmStopWork?.(work, quitAsked.signal, labels)) ?? (labels === 'update' ? 'keep' : 'close'))
       return quitAsked.signal.aborted ? 'quit' : answer
     } catch (err) {
       deps.log.warn(labels === 'update' ? 'update: the running-task question failed; not updating' : 'close: the running-task question failed; closing', {
@@ -349,6 +351,10 @@ export function createCloseGuard(deps: CloseGuardDeps): CloseGuard {
       }
       if (asked === 'keep') return 'aborted'
       if (asked === 'close') return 'go-on'
+      if (asked !== 'retry') {
+        deps.log.warn('update: the unsaved-changes question gave no known answer; not updating', { choice: String(asked) })
+        return 'aborted'
+      }
     }
   }
   return {

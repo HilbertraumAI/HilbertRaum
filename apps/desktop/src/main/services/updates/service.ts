@@ -1364,11 +1364,12 @@ class Service implements UpdateService {
 
   /** #935's question, then #888's save (part B: main's own, set by setHandoffQuestions), each asking only when it
    *  applies: `status.handoff` is `asking` while either is up. The ids of the tasks the question named and the user
-   *  agreed to stop, or null when the call is aborted (an abort answer, a cancel, a question that throws, or none set). */
+   *  agreed to stop, or null when the call is aborted (an abort answer, a question that throws, or none set). The two
+   *  `call.cancel` checks are a belt: `cancel` changes nothing while a question is up, and no order reaches them. */
   private async askBeforeConfirm(call: HandoffCall): Promise<readonly string[] | null> {
     const questions = this.questions
     if (questions === null) {
-      report('the hand-off has no questions to ask', null)
+      report('the hand-off\'s questions are not set; not updating', null)
       return null
     }
     const tasks = await this.asking(call, () => questions.askTasks())
