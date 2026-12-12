@@ -1,10 +1,26 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import { spawn, type ChildProcess } from 'node:child_process'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+// Fix round 1 of part A2 (lens A notes, the test gap "production's default spawn path"): the hand-off is handed no spawn
+// here, as production hands none (update-service-deps.ts), so it calls node:child_process's own; this seam passes every
+// call through to it and keeps each child, so a row can wait for its end (and end it when it hangs).
+const seams = vi.hoisted(() => ({ children: [] as import('node:child_process').ChildProcess[] }))
+vi.mock('node:child_process', async (importOriginal) => {
+  const orig = await importOriginal<typeof import('node:child_process')>()
+  const spawn = ((...args: Parameters<typeof orig.spawn>) => {
+    const child = orig.spawn(...args)
+    seams.children.push(child)
+    return child
+  }) as typeof orig.spawn
+  const mocked = { ...orig, spawn }
+  return { ...mocked, default: mocked }
+})
+
+import type { ChildProcess } from 'node:child_process'
 import { constants, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, relative, sep } from 'node:path'
-import { handOff, type AfterLockParts, type HandOffPlan, type SpawnedChild } from '../../src/main/services/updates/handoff-spawn'
+import { handOff, type AfterLockParts, type HandOffPlan } from '../../src/main/services/updates/handoff-spawn'
 import { NODE_STAGING_FS, type StagingFileSystem } from '../../src/main/services/updates/staging'
 import type { UpdateLogEvent, UpdateLogField } from '../../src/main/services/updates/update-log'
 import { until } from '../helpers/hang-budget'
@@ -27,10 +43,9 @@ const APPLY_CMD = ['@echo off', '>started.tmp echo %1', 'if defined ELECTRON_RUN
 const APPLY_SH = ['#!/bin/sh', 'printf \'%s\\n\' "$1" > started.tmp', 'if [ -n "${ELECTRON_RUN_AS_NODE+x}" ]; then printf \'leaked\\n\' >> started.tmp; fi', 'mv started.tmp started', 'exit 0', ''].join('\n')
 
 const roots: string[] = []
-const children: ChildProcess[] = []
 
 afterEach(async () => {
-  for (const child of children.splice(0)) {
+  for (const child of seams.children.splice(0)) {
     if (child.exitCode === null && child.signalCode === null) child.kill()
   }
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
@@ -86,20 +101,15 @@ async function restartHere(drive: Drive, env: Record<string, string | undefined>
       ['apply.sh', { kind: 'bytes', bytes: Buffer.from(APPLY_SH, 'latin1') }]
     ])
   }
+  // No `spawn`: the hand-off calls node:child_process's own (production's default path), through the seam above.
   const parts: AfterLockParts = {
     pid: process.pid,
     env: () => env,
     stat: (path) => stat(path),
     delay: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-    box: async () => void run.boxes++,
-    // node:child_process's own spawn, the child kept so the test can wait for its end (and end it when it hangs).
-    spawn: (file, args, options) => {
-      const child = spawn(file, [...args], { ...options })
-      run.spawned.push(child)
-      children.push(child)
-      return child as unknown as SpawnedChild
-    }
+    box: async () => void run.boxes++
   }
+  const spawnedBefore = seams.children.length
   await handOff({
     ctx: { root: drive.root, platform: process.platform, fs: recordingFolderOpens(drive, run.folderOpens) },
     updatesDir: drive.at('updates'),
@@ -111,6 +121,7 @@ async function restartHere(drive: Drive, env: Record<string, string | undefined>
     report: (reason) => void run.reports.push(reason),
     control: { endAsked: () => false, spawned: () => undefined, exited: () => false }
   })
+  run.spawned.push(...seams.children.slice(spawnedBefore))
   return run
 }
 

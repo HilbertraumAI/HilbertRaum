@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { uptime } from 'node:os'
 import { join } from 'node:path'
-import type { BrowserWindow, MessageBoxReturnValue, OpenDialogOptions, OpenDialogReturnValue, WebContents } from 'electron'
+import type { BrowserWindow, BrowserWindowConstructorOptions, MessageBoxReturnValue, OpenDialogOptions, OpenDialogReturnValue, WebContents } from 'electron'
 
 // What main hands the update service (app-update T6.3 fix round 1, F1 + F2; T6.3 review M-1, m-2, m-4):
 // src/main/update-service-deps.ts builds `UpdateServiceDeps` from the parts of Electron and Node that index.ts hands it
@@ -18,8 +17,9 @@ import type { BrowserWindow, MessageBoxReturnValue, OpenDialogOptions, OpenDialo
 // - step (1) as the start hook and what `updates:handoff` is handed (T7.1 part A1): the question and the save answer
 //   `aborted` until part B, the older-than-drive check answers none until T7.9;
 // - what the hand-off after the lock is handed (T7.1 part A2): the process id, the environment, node:fs's stat, the
-//   timers' wait and main's helper-blocked box (no parent window, main's words at the call, closed by its signal), and
-//   the boot time's formula (record §5.3 `boot`, handoff-file.json `boot`);
+//   timers' wait and main's helper-blocked box (main's words at the call, closed by its signal; no parent window on
+//   Windows and Linux, and on macOS a small blank window of main's own, destroyed once the box closed: fix round 1),
+//   and the boot time's formula (record §5.3 `boot`, handoff-file.json `boot`);
 // - nothing else: no audit sink, no hand-off quit (the quit is set on the service after its build: backend-start).
 // That the service then uses these as recorded is updates-service.test.ts's and updates-ipc.test.ts's (step (1) and the
 // hand-off themselves: updates-step1.test.ts, updates-handoff.test.ts).
@@ -48,7 +48,18 @@ vi.mock('../../src/main/services/updates/keys', async () => {
 const BUILD_DATE = '2027-03-15T09:30:00Z'
 vi.mock('../../src/main/services/updates/build-date', () => ({ embeddedBuildDate: '2027-03-15T09:30:00Z' }))
 
+// The computer's uptime, pinned by a row (T7.1 A2 fix round 1, B-6: the boot time's rounding, exactly); node:os's own
+// when unpinned.
+const osSeam = vi.hoisted(() => ({ uptime: null as number | null }))
+vi.mock('node:os', async (importOriginal) => {
+  const orig = await importOriginal<typeof import('node:os')>()
+  const uptime = (() => osSeam.uptime ?? orig.uptime()) as typeof orig.uptime
+  const mocked = { ...orig, uptime }
+  return { ...mocked, default: mocked }
+})
+
 import { bootSeconds, updateServiceDepsFor, type UpdateServiceEnv } from '../../src/main/update-service-deps'
+import { SECURE_WINDOW_WEB_PREFERENCES } from '../../src/main/window-security'
 import { applyUiLanguageSetting, initMainI18n } from '../../src/main/services/i18n'
 import { initLogging, log, readLogTail } from '../../src/main/services/logging'
 import { readUpdatePolicy } from '../../src/main/services/policy'
@@ -79,19 +90,61 @@ type Dialog = (...args: unknown[]) => Promise<OpenDialogReturnValue>
 type WindowOf = (sender: WebContents) => BrowserWindow | null
 type Box = (...args: unknown[]) => Promise<MessageBoxReturnValue>
 
+/** A window main makes (T7.1 A2 fix round 1, A-M2: the macOS box's parent): its options, and what was done to it, in
+ *  order, into the shared `events`. */
+interface MadeWindow {
+  options: BrowserWindowConstructorOptions
+  excludedFromShownWindowsMenu: boolean
+  destroyed: number
+}
+
 /** Electron's parts as index.ts hands them, each a recording stand-in: the app's version, the dialog (by default it
- *  answers one picked path), the window of a sender, and a Windows process. */
+ *  answers one picked path), the window of a sender, the window class (each window it makes recorded), and a Windows
+ *  process. `events` holds the box's and the made windows' steps in order. */
 function envOf(parts: { version?: string; process?: UpdateServiceEnv['process']; dialog?: Dialog; windowOf?: WindowOf; box?: Box } = {}) {
+  const events: string[] = []
+  const made: MadeWindow[] = []
   const showOpenDialog = vi.fn<Dialog>(parts.dialog ?? (async () => ({ canceled: false, filePaths: [PICKED] })))
   const fromWebContents = vi.fn<WindowOf>(parts.windowOf ?? (() => WINDOW))
-  const showMessageBox = vi.fn<Box>(parts.box ?? (async () => ({ response: 0, checkboxChecked: false })))
+  const box = parts.box ?? (async () => ({ response: 0, checkboxChecked: false }))
+  const showMessageBox = vi.fn<Box>(async (...args) => {
+    events.push(`box (${args.length} argument${args.length === 1 ? '' : 's'})`)
+    try {
+      return await box(...args)
+    } finally {
+      events.push('box closed')
+    }
+  })
+  /** Electron's BrowserWindow as far as main uses it: the constructor, `fromWebContents`, the menu flag, `destroy()`. */
+  class Window implements MadeWindow {
+    static fromWebContents = fromWebContents
+    readonly options: BrowserWindowConstructorOptions
+    destroyed = 0
+    private excluded = false
+    constructor(options: BrowserWindowConstructorOptions) {
+      this.options = options
+      made.push(this)
+      events.push(`window ${made.length} made`)
+    }
+    get excludedFromShownWindowsMenu(): boolean {
+      return this.excluded
+    }
+    set excludedFromShownWindowsMenu(value: boolean) {
+      events.push(`window ${made.indexOf(this) + 1} excludedFromShownWindowsMenu=${value}`)
+      this.excluded = value
+    }
+    destroy(): void {
+      this.destroyed++
+      events.push(`window ${made.indexOf(this) + 1} destroyed`)
+    }
+  }
   const env: UpdateServiceEnv = {
     app: { getVersion: () => parts.version ?? '0.1.66' },
     dialog: { showOpenDialog, showMessageBox },
-    BrowserWindow: { fromWebContents },
+    BrowserWindow: Window as unknown as UpdateServiceEnv['BrowserWindow'],
     process: parts.process ?? { platform: 'win32', getSystemVersion: () => '10.0.26300' }
   }
-  return { env, showOpenDialog, fromWebContents, showMessageBox }
+  return { env, showOpenDialog, fromWebContents, showMessageBox, made, events }
 }
 
 /** The options main's dialog is opened with, in one catalog's words. */
@@ -126,6 +179,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  osSeam.uptime = null
 })
 
 describe('update-service-deps: main\u{2019}s own dialog for an update file (record §3.5 "Who picks the file")', () => {
@@ -331,11 +385,18 @@ describe('update-service-deps: what the hand-off after the lock is handed (T7.1 
     expect(String(bootSeconds(nowMs, uptimeSeconds))).toBe(boot)
   })
 
-  it('the computer\u{2019}s boot time is that formula over the wall clock and the uptime', () => {
-    vi.spyOn(Date, 'now').mockReturnValue(1_781_000_000_000)
-    const { boot } = updateServiceDepsFor(envOf().env)(layoutAt('update-service-deps-boot')).handoff.computer()
-    // The uptime runs on between the two reads: at most a second apart.
-    expect(Math.abs(boot - bootSeconds(1_781_000_000_000, uptime()))).toBeLessThanOrEqual(1)
+  // Fix round 1 (B-6): the wall clock and the uptime pinned, so the rounding is exact: the two uptimes tell Math.round
+  // from a floor (or a truncation) and from a ceiling, and a clock behind the uptime gives 0.
+  it.each<[number, number, number]>([
+    [1_781_000_000_000, 12_345.3, 1_780_987_655],
+    [1_781_000_000_000, 12_345.7, 1_780_987_654],
+    [1_000_000, 5_000, 0]
+  ])('the computer\u{2019}s boot time is that formula over the wall clock and the uptime, exactly (now %d ms, uptime %d s: boot %d)', (nowMs, up, boot) => {
+    vi.spyOn(Date, 'now').mockReturnValue(nowMs)
+    osSeam.uptime = up
+    const deps = updateServiceDepsFor(envOf().env)(layoutAt('update-service-deps-boot'))
+    expect(deps.handoff.computer()).toEqual({ os: 'win32', boot })
+    expect(bootSeconds(nowMs, up)).toBe(boot)
   })
 
   it('the parts: this process\u{2019}s id, its environment as it is at each call, node:fs\u{2019}s stat and the timers\u{2019} wait', async () => {
@@ -351,24 +412,93 @@ describe('update-service-deps: what the hand-off after the lock is handed (T7.1 
     await expect(afterLock.delay(1)).resolves.toBeUndefined()
   })
 
-  it('the box: no parent window, its title, text and one button in main\u{2019}s language at the call, closed by the signal it is handed', async () => {
-    const { env, showMessageBox } = envOf()
+  const words = (catalog: typeof en | typeof de, signal: AbortSignal) => ({
+    title: catalog[BOX.keys.title as keyof typeof en],
+    message: catalog[BOX.keys.text as keyof typeof en],
+    buttons: BOX.buttons.map((key) => catalog[key as keyof typeof en]),
+    signal
+  })
+  const processOf = (platform: NodeJS.Platform): UpdateServiceEnv['process'] => ({ platform, getSystemVersion: () => (platform === 'darwin' ? '15.1' : '10.0.26300') })
+
+  // after-lock.json `box` `parentWindow: null` holds on Windows and Linux (record :1558 since fix round 1: "on Windows and
+  // Linux with no parent window"); macOS is the next row's.
+  it.each<NodeJS.Platform>(['win32', 'linux'])('the box on %s: no parent window, its title, text and one button in main\u{2019}s language at the call, closed by the signal it is handed', async (platform) => {
+    const { env, showMessageBox, made } = envOf({ process: processOf(platform) })
     const { box } = afterLockOf(env, 'update-service-deps-box')
     const first = new AbortController()
     await box(first.signal)
     initMainI18n('de-DE') // main's language changes after the service was built: the next box speaks it
     const second = new AbortController()
     await box(second.signal)
-    const words = (catalog: typeof en | typeof de, signal: AbortSignal) => ({
-      title: catalog[BOX.keys.title as keyof typeof en],
-      message: catalog[BOX.keys.text as keyof typeof en],
-      buttons: BOX.buttons.map((key) => catalog[key as keyof typeof en]),
-      signal
-    })
     // toStrictEqual: one argument (`parentWindow: null`: no window first), no other option.
     expect(BOX.parentWindow).toBeNull()
     expect(showMessageBox.mock.calls).toStrictEqual([[words(en, first.signal)], [words(de, second.signal)]])
+    expect(made, 'no window made').toEqual([])
     expect(en[BOX.keys.ok as keyof typeof en]).not.toBe('')
+  })
+
+  // Fix round 1 (lens A major 2; owner 2026-12-12 "Small parent window"; record :1558): on macOS Electron's signal does
+  // not close a message box with no parent window (electron.d.ts), so the box is attached to a small blank window of
+  // main's own, made for it (no URL loaded, no preload, the secure web preferences, not closable, not resizable, shown,
+  // out of the Window menu) and destroyed once the box closed, whatever closed it.
+  it('the box on macOS: attached to a small blank window main makes for it, the same words and signal, the window destroyed once the box closed', async () => {
+    const { env, showMessageBox, made, events } = envOf({ process: processOf('darwin') })
+    const { box } = afterLockOf(env, 'update-service-deps-box-mac')
+    const first = new AbortController()
+    await box(first.signal)
+    initMainI18n('de-DE')
+    const second = new AbortController()
+    await box(second.signal)
+    expect(made).toHaveLength(2)
+    expect(showMessageBox.mock.calls).toStrictEqual([
+      [made[0], words(en, first.signal)],
+      [made[1], words(de, second.signal)]
+    ])
+    expect(events).toEqual([
+      'window 1 made',
+      'window 1 excludedFromShownWindowsMenu=true',
+      'box (2 arguments)',
+      'box closed',
+      'window 1 destroyed',
+      'window 2 made',
+      'window 2 excludedFromShownWindowsMenu=true',
+      'box (2 arguments)',
+      'box closed',
+      'window 2 destroyed'
+    ])
+    for (const w of made) {
+      const { webPreferences, ...rest } = w.options
+      expect(rest).toStrictEqual({ width: 400, height: 200, show: true, resizable: false, closable: false, minimizable: false, maximizable: false, fullscreenable: false })
+      // The shared secure preferences and nothing else: no preload, sandboxed, isolated, no Node in the page.
+      expect(webPreferences).toStrictEqual({ ...SECURE_WINDOW_WEB_PREFERENCES })
+      expect(w.destroyed).toBe(1)
+    }
+  })
+
+  it.each<[string, Box]>([
+    [
+      'throws',
+      async () => {
+        throw new Error('injected: the box could not open')
+      }
+    ],
+    // A box that stands until its signal (Electron's, with a parent window, closes then).
+    ['is closed by its signal', (...args) => new Promise((resolve) => (args[1] as { signal: AbortSignal }).signal.addEventListener('abort', () => resolve({ response: 0, checkboxChecked: false })))]
+  ])('the box on macOS that %s: its window destroyed all the same, once, after the box', async (what, answer) => {
+    const stop = new AbortController()
+    const { env, made, events } = envOf({ process: processOf('darwin'), box: answer })
+    const { box } = afterLockOf(env, 'update-service-deps-box-mac-end')
+    const shown = box(stop.signal)
+    if (what === 'throws') await expect(shown).rejects.toThrow('injected: the box could not open')
+    else {
+      await Promise.resolve()
+      expect(made[0]!.destroyed, 'not before the box closed').toBe(0)
+      stop.abort()
+      await shown
+    }
+    expect(made).toHaveLength(1)
+    expect(made[0]!.destroyed).toBe(1)
+    expect(events.at(-1)).toBe('window 1 destroyed')
   })
 })
 

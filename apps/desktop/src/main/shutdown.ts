@@ -747,18 +747,50 @@ export function createAppLifecycleHandlers(deps: AppLifecycleDeps): AppLifecycle
     exited = true
     deps.exit(0)
   }
-  const control: HandoffControl = { endAsked: () => endAsked, spawned: () => void (pastSpawn = true), exited: () => exited }
+  const control: HandoffControl = {
+    endAsked: () => endAsked,
+    // T7.1 A2 review B-3: an end asked while the spawn waited for its `spawn` event exits the app as the spawn succeeds
+    // (record §5.4 "Who hands off": "after the spawn ... it ends at once").
+    spawned: () => {
+      pastSpawn = true
+      if (endAsked) exitOnce()
+    },
+    exited: () => exited
+  }
   /** T7.1 part A2 (record §5.4 "Order", "End of the app"): the hand-off after the lock, then `app.exit(0)` once; never
-   *  a graceful quit. A second `will-quit` meanwhile is ignored (it finds `shuttingDown`). */
+   *  a graceful quit. A second `will-quit` meanwhile is ignored (it finds `shuttingDown`). The exit is in a `finally`
+   *  (T7.1 A2 review B-4): a log line that throws for a hand-off that rejected still ends the app, and leaves no
+   *  unhandled rejection. */
   const handOffThenExit = (handoff: LifecycleHandoff, outcome: LockOutcome): void => {
     void (async () => {
       try {
         await handoff.afterLock(outcome, control)
       } catch (err) {
         deps.log.error('quit: the hand-off failed', failureForLog(err))
+      } finally {
+        exitOnce()
       }
-      exitOnce()
-    })()
+    })().catch(() => undefined)
+  }
+  /**
+   * T7.1 A2 review B-1 (record §5.4 "Who hands off", owner 2026-12-12 "Call it off"): a session-end, signal or `quit`
+   * lock of this closure's own (never the quit teardown's) that runs while a hand-off is armed calls it off first: both
+   * holds dropped, and the service writes its one `handoff-aborted` line before the lock; nothing is written under
+   * `updates/applying/` and the update stays staged. A call-off that throws never keeps the lock from running.
+   */
+  const callOffArmed = (): void => {
+    const handoff = armed
+    if (handoff === null) return
+    armed = null
+    try {
+      handoff.calledOff()
+    } catch (err) {
+      try {
+        deps.log.error('quit: the armed hand-off could not be called off', failureForLog(err))
+      } catch {
+        /* the lock runs regardless */
+      }
+    }
   }
   /** T7.1 part A2 (rulings Q11): a signal or a session end while a `will-quit` runs asks its hand-off to end; after the
    *  spawn the app exits at once (true: nothing more to do here). */
@@ -921,6 +953,7 @@ export function createAppLifecycleHandlers(deps: AppLifecycleDeps): AppLifecycle
         if (!lockRan) {
           deps.log.info('session-end: a quit teardown is already running — it owns the lock')
         } else if (!appEnding) {
+          callOffArmed()
           lockAgain(
             () =>
               deps.log.info('session-end: after a session-end lock — locking workspace again', {
@@ -934,6 +967,7 @@ export function createAppLifecycleHandlers(deps: AppLifecycleDeps): AppLifecycle
       shuttingDown = true
       sessionEndLocked = true
       lockRan = true
+      callOffArmed()
       try {
         // Logged BEFORE the lock so the line lands in the encrypted log (the lock flushes it).
         logBeforeLock(() => deps.log.info('session-end: locking workspace', { reasons: event?.reasons ?? [] }))
@@ -954,6 +988,7 @@ export function createAppLifecycleHandlers(deps: AppLifecycleDeps): AppLifecycle
           // unlocked again since. Lock again (`lockAgain`; it also reaps a child started since), then end the app as
           // the signal asked, once.
           appEnding = true
+          callOffArmed()
           lockAgain(
             () => deps.log.info('signal: after a session-end lock — locking workspace again', { signal }),
             'signal: lock failed'
@@ -967,6 +1002,7 @@ export function createAppLifecycleHandlers(deps: AppLifecycleDeps): AppLifecycle
       shuttingDown = true
       sessionEndLocked = true
       lockRan = true
+      callOffArmed()
       try {
         // Logged BEFORE the lock so the line lands in the encrypted log (the lock flushes it).
         logBeforeLock(() => deps.log.info('signal: locking workspace', { signal }))
@@ -991,6 +1027,7 @@ export function createAppLifecycleHandlers(deps: AppLifecycleDeps): AppLifecycle
       shuttingDown = true
       sessionEndLocked = true
       lockRan = true
+      callOffArmed()
       try {
         // Logged BEFORE the lock so the line lands in the encrypted log (the lock flushes it).
         logBeforeLock(() =>

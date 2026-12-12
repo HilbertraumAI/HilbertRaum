@@ -23,6 +23,7 @@ import { join } from 'node:path'
 import {
   LAST_RESULT_FILE,
   LAST_RESULT_SEEN_FILE,
+  appendFailedHandoffLine,
   appendHelperBlocked,
   clearMarkOf,
   failedHandoffCount,
@@ -441,5 +442,43 @@ describe('cap (b)\u{2019}s helper-blocked line (record §5.4 (b): appended unles
     seams.tokens = [Buffer.from('0123456789abcdef', 'hex'), Buffer.from('fedcba9876543210', 'hex')]
     expect(await appendHelperBlocked(dir, '1.1.0', COMPUTER, NODE_STAGING_FS, process.platform)).toEqual({ kind: 'appended' })
     expect(readFileSync(join(dir, LAST_RESULT_FILE), 'latin1')).toMatch(/\nhelper-blocked 1\.1\.0 fedcba9876543210 os=win32 boot=1765400000\n$/)
+  })
+})
+
+// T7.1 A2 fix round 1 (lens A major 1; record :1529 (d) "Every failed spawn and every missing acknowledgement appends one
+// such line, with no 'unless' (that test is (b)'s alone)"): the hand-off's line after the lock, the same line form and
+// token rule as cap (b)'s, appended every time.
+describe('the failed-hand-off line after the lock (record §5.4 (d): appended every time, no "unless")', () => {
+  const FORM = /^\nhelper-blocked 1\.1\.0 [0-9a-f]{16} os=win32 boot=1765400000\n$/
+
+  it('appends LF, `helper-blocked <v> <token16> os=<os> boot=<boot>`, LF each time: after its own line a second, then a third; the count 1, 2, 3', async () => {
+    const dir = updatesFolder()
+    const counts: number[] = []
+    for (let n = 0; n < 3; n++) {
+      expect(await appendFailedHandoffLine(dir, '1.1.0', COMPUTER, NODE_STAGING_FS, process.platform)).toEqual({ kind: 'appended' })
+      counts.push(failedHandoffCount(await readLastResultLines(dir, NODE_STAGING_FS, process.platform), '1.1.0', COMPUTER))
+    }
+    expect(counts).toEqual([1, 2, 3])
+    const text = readFileSync(join(dir, LAST_RESULT_FILE), 'latin1')
+    const lines = text.split('\n').filter((l) => l !== '')
+    expect(lines).toHaveLength(3)
+    for (const line of lines) expect(`\n${line}\n`).toMatch(FORM)
+    expect(new Set(lines.map((l) => l.split(' ')[2])).size, 'each line its own token').toBe(3)
+  })
+
+  it('the token is drawn again while it equals the last valid line\u{2019}s or last-result.seen\u{2019}s token', async () => {
+    const dir = updatesFolder()
+    writeFileSync(join(dir, LAST_RESULT_FILE), `\n${filled('helper-blocked 1.1.0 0123456789abcdef os={os} boot={boot}')}\n`)
+    writeFileSync(join(dir, LAST_RESULT_SEEN_FILE), '\nhelper-blocked 1.1.0 fedcba9876543210\n')
+    seams.tokens = [Buffer.from('0123456789abcdef', 'hex'), Buffer.from('fedcba9876543210', 'hex'), Buffer.from('00112233445566ff', 'hex')]
+    expect(await appendFailedHandoffLine(dir, '1.1.0', COMPUTER, NODE_STAGING_FS, process.platform)).toEqual({ kind: 'appended' })
+    expect(seams.draws).toBe(3)
+    expect(readFileSync(join(dir, LAST_RESULT_FILE), 'latin1')).toMatch(/\nhelper-blocked 1\.1\.0 00112233445566ff os=win32 boot=1765400000\n$/)
+  })
+
+  it('a file that cannot be appended to (a folder at its name): `failed`, nothing written', async () => {
+    const dir = updatesFolder()
+    mkdirSync(join(dir, LAST_RESULT_FILE))
+    expect((await appendFailedHandoffLine(dir, '1.1.0', COMPUTER, NODE_STAGING_FS, process.platform)).kind).toBe('failed')
   })
 })

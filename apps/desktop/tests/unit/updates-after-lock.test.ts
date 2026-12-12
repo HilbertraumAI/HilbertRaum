@@ -27,9 +27,10 @@ vi.mock('node:crypto', async (importOriginal) => {
 
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, sep } from 'node:path'
+import type { ImportIoCause } from '../../src/shared/updates/import-types'
 import type { VerifiedScript } from '../../src/main/services/updates/handoff'
 import {
   handOff,
@@ -408,6 +409,8 @@ interface Quit {
   spawns: SpawnCall[]
   lines: string[]
   reports: string[]
+  /** Each report's cause, in step with `reports` (fix round 1, A-m3: the real cause, never a bare symbol). */
+  causes: Array<ImportIoCause | null>
   boxes: Box[]
   atSpawn: Map<string, Buffer | 'dir'> | null
   clock: { now: number }
@@ -453,6 +456,7 @@ async function quitWith(drive: Drive, k: Knobs): Promise<Quit> {
     spawns: [] as SpawnCall[],
     lines: [] as string[],
     reports: [] as string[],
+    causes: [] as Array<ImportIoCause | null>,
     boxes: [] as Box[],
     atSpawn: null as Map<string, Buffer | 'dir'> | null,
     clock,
@@ -469,6 +473,8 @@ async function quitWith(drive: Drive, k: Knobs): Promise<Quit> {
     pid: k.pid ?? PID,
     env: () => k.env ?? DEFAULT_ENV[k.os],
     stat: async (path) => {
+      // Told to the case (fix round 1, B-3: an end from the shell's lookup), not added to `calls`.
+      k.onCall?.(`stat ${path}`, q)
       const at: ShellAt = shellGone ? null : k.os === 'win32' ? 'x' : ((k.shells ?? ALL_SHELLS)[path] ?? null)
       if (at === null) throw failure('ENOENT', 'stat')
       return { isFile: () => at !== 'dir', mode: at === 'x' ? 0o100755 : at === 'no-x' ? 0o100644 : 0o040755 }
@@ -552,7 +558,10 @@ async function quitWith(drive: Drive, k: Knobs): Promise<Quit> {
         parts,
         monotonic: () => clock.now,
         line: (event, fields) => void q.lines.push(lineOf(event, fields, k.os)),
-        report: (reason) => void q.reports.push(reason),
+        report: (reason, cause) => {
+          q.reports.push(reason)
+          q.causes.push(cause)
+        },
         control
       })
       return running
@@ -1163,18 +1172,25 @@ describe('the quit legs with an armed hand-off', () => {
   it.each<[string, Os]>([
     ['leg 5, Windows session-end', 'win32'],
     ['leg 6, macOS powerMonitor shutdown', 'darwin']
-  ])('%s with a hand-off armed and no will-quit: the session-end lock alone, never a hand-off', async (_label, os) => {
+  ])('%s with a hand-off armed and no will-quit: the hand-off called off first (fix round 1, B-1), then the session-end lock, never a hand-off', async (_label, os) => {
     const q = await armedOnly(os, (lifecycle) => lifecycle.onSessionEnd({ reasons: ['shutdown'] }))
-    expect(q.calls).toEqual(['emergency-lock'])
+    expect(q.calls).toEqual(['calledOff', 'emergency-lock'])
     expect(q.outcomes).toEqual([])
     expect(q.exits).toEqual([])
   })
 
-  it('leg 7, a signal with a hand-off armed and no will-quit: the lock and one exit, never a hand-off', async () => {
+  it('leg 7, a signal with a hand-off armed and no will-quit: the hand-off called off first (fix round 1, B-1), then the lock and one exit, never a hand-off', async () => {
     const q = await armedOnly('linux', (lifecycle) => lifecycle.onTerminationSignal('SIGTERM'))
-    expect(q.calls).toEqual(['emergency-lock', 'exit'])
+    expect(q.calls).toEqual(['calledOff', 'emergency-lock', 'exit'])
     expect(q.outcomes).toEqual([])
     expect(q.exits).toEqual([0])
+  })
+
+  it('Electron\u{2019}s quit of a lost session with a hand-off armed and no will-quit: called off first (fix round 1, B-1), then its budgeted lock', async () => {
+    const q = await armedOnly('linux', (lifecycle) => lifecycle.onQuitEvent())
+    expect(q.calls).toEqual(['calledOff', 'emergency-lock'])
+    expect(q.outcomes).toEqual([])
+    expect(q.exits).toEqual([])
   })
 
   const END: Array<[string, (q: Quit) => void]> = [
@@ -1190,6 +1206,9 @@ describe('the quit legs with an armed hand-off', () => {
     expect(q.spawns).toEqual([])
     expect(q.lines).toEqual([])
     expect(q.calls.filter((c) => c === 'emergency-lock')).toEqual(_label.startsWith('Electron') ? ['emergency-lock'] : [])
+    // Fix round 1 (B-1): only Electron's quit runs a lock of its own here, and it calls the hand-off off before it;
+    // a session end or a signal leaves the lock to the teardown and calls nothing off (the end request does the rest).
+    expect(q.calls.filter((c) => c === 'calledOff' || c === 'emergency-lock')).toEqual(_label.startsWith('Electron') ? ['calledOff', 'emergency-lock'] : [])
     expect(q.exits).toEqual([0])
   })
 
@@ -1379,6 +1398,380 @@ const NODE_STAGING_FS_WITHOUT_FOLDER_SYNC: StagingFileSystem = {
     return NODE_STAGING_FS.open(path, flags)
   }
 }
+
+// ---- fix round 1 of part A2 (the review's lens A probes 1-3 and minors 1-5, lens B probes 2-3; record "Who hands off"
+// :1524, the cap :1529 (d), "Continue the update" :1540, §5.3's rewrite)
+
+/** Every path under the real folder `dir` by lstat: a folder, a link, or its file's SHA-256 (a link is never entered). */
+function filesOf(dir: string): Map<string, string> {
+  const out = new Map<string, string>()
+  const walk = (at: string, rel: string): void => {
+    for (const name of readdirSync(at).sort()) {
+      const path = join(at, name)
+      const key = rel === '' ? name : `${rel}/${name}`
+      const info = lstatSync(path)
+      if (info.isSymbolicLink()) out.set(key, 'link')
+      else if (info.isDirectory()) {
+        out.set(key, 'dir')
+        walk(path, key)
+      } else out.set(key, sha(readFileSync(path)))
+    }
+  }
+  walk(dir, '')
+  return out
+}
+const OWN_SCRIPT = (os: Os): string => BASES.scriptOf[os]
+const OTHER_SCRIPT = (os: Os): string => (BASES.scriptOf[os] === 'apply.cmd' ? 'apply.sh' : 'apply.cmd')
+const WRITE_FAILED_LINE = (os: Os): string => `r1-app ${os} handoff-failed version=1.1.0 class=write-failed code=UPD-HELPER-BLOCKED`
+const NOT_RE_COPIED = 'an apply script could not be re-copied from updates/staging/'
+const OWN_SCRIPT_MISSING = 'the apply script of this system is not a regular file with one name in updates/applying/'
+
+describe('fix round 1: the failed-hand-off line after every failed spawn and missing acknowledgement (lens A major 1; record :1529 (d))', () => {
+  // Record :1529 (d): "Every failed spawn and every missing acknowledgement appends one such line, with no 'unless'
+  // (that test is (b)'s alone)". After a line of this version, computer and boot one more is appended.
+  const LAST = { 'updates/last-result.txt': { lines: ['helper-blocked 1.1.0 aaaaaaaaaaaaaaa1 os={os} boot={boot}'], eol: 'lf' } }
+  it.each(OSES)('a failed spawn after a helper-blocked line of this version, computer and boot appends one more (%s)', async (os) => {
+    const drive = makeDrive()
+    buildDrive(drive, os, 'staged', LAST)
+    const before = lastResultText(drive)
+    await quitWith(drive, { os, plan: RESTART(), spawn: { error: 'EPERM' } })
+    const appended = appendedLastResult(drive, before)
+    expect(appended).toHaveLength(1)
+    expect(appended[0]).toMatch(shape(fill('helper-blocked 1.1.0 <token16> os={os} boot={boot}', os)))
+    expect(appended[0]).not.toContain('aaaaaaaaaaaaaaa1')
+  })
+  it.each(OSES)('a missing acknowledgement after a helper-blocked line of this version, computer and boot appends one more (%s)', async (os) => {
+    const drive = makeDrive()
+    buildDrive(drive, os, 'staged', LAST)
+    const before = lastResultText(drive)
+    await quitWith(drive, { os, plan: RESTART(), startedAfter: null })
+    const appended = appendedLastResult(drive, before)
+    expect(appended).toHaveLength(1)
+    expect(appended[0]).toMatch(shape(fill('helper-blocked 1.1.0 <token16> os={os} boot={boot}', os)))
+  })
+})
+
+describe('fix round 1: an end request at the box or before the spawn (lens B B-2, B-3; lens A probe 3, minor 2)', () => {
+  const END: Array<[string, (q: Quit) => void]> = [
+    ['a session end', (q) => q.lifecycle.onSessionEnd({ reasons: ['shutdown'] })],
+    ['a signal', (q) => q.lifecycle.onTerminationSignal('SIGTERM')],
+    ['Electron\u{2019}s quit (a lost session)', (q) => q.lifecycle.onQuitEvent()]
+  ]
+  /** `end` sent once, at the first call named `at`. */
+  const endAt = (at: string, end: (q: Quit) => void): Knobs['onCall'] => {
+    let sent = false
+    return (call, quit) => {
+      if (!sent && call === at) {
+        sent = true
+        end(quit)
+      }
+    }
+  }
+
+  // B-2: before the spawn "the process ends" (record :1524); the box of a failed spawn or a failed write stands no longer.
+  it.each(END)('B-2: %s while the box of a failed spawn stands: app.exit(0) at once, the box closed with it, no line more', async (_label, end) => {
+    const drive = makeDrive()
+    buildDrive(drive, 'linux', 'staged')
+    const q = await quitWith(drive, { os: 'linux', plan: RESTART(), spawn: { error: 'EPERM' }, onCall: endAt('box', end) })
+    expect(q.lines).toEqual(['r1-app linux handoff-failed version=1.1.0 class=blocked code=UPD-HELPER-BLOCKED'])
+    expect(q.boxes.map((b) => [b.by, b.closed! - b.shown])).toEqual([['signal', 0]])
+    expect(q.exits).toEqual([0])
+    expect(q.exitAt[0]).toBe(q.boxes[0]!.shown)
+  })
+  it('B-2: a signal while the box of a failed write stands: app.exit(0) at once, the box closed with it', async () => {
+    const drive = makeDrive()
+    buildDrive(drive, 'darwin', 'staged')
+    const q = await quitWith(drive, {
+      os: 'darwin',
+      plan: RESTART(),
+      faults: [{ op: 'rename', path: 'updates/applying/apply.cmd.tmp', code: 'EIO', syscall: 'rename' }],
+      onCall: endAt('box', (quit) => quit.lifecycle.onTerminationSignal('SIGTERM'))
+    })
+    expect(q.lines).toEqual([WRITE_FAILED_LINE('darwin')])
+    expect(q.boxes.map((b) => [b.by, b.closed! - b.shown])).toEqual([['signal', 0]])
+    expect(q.exits).toEqual([0])
+    expect(q.exitAt[0]).toBe(q.boxes[0]!.shown)
+  })
+
+  // B-3: "after the lock and before the spawn, the process ends with applying/ absent or complete but not spawned".
+  it.each(END)('B-3: %s during the shell\u{2019}s lookup (the first stat, Linux): nothing spawned, updates/applying/ complete, one exit', async (_label, end) => {
+    const drive = makeDrive()
+    buildDrive(drive, 'linux', 'staged')
+    const q = await quitWith(drive, { os: 'linux', plan: RESTART(), onCall: endAt('stat /bin/bash', end) })
+    expect(q.spawns).toEqual([])
+    expect([...(folderAt(drive.at('updates/applying'))?.keys() ?? [])]).toEqual(['apply.cmd', 'apply.sh', 'finish-1', 'handoff.txt'])
+    expect(q.lines).toEqual([])
+    expect(q.boxes).toEqual([])
+    expect(q.exits).toEqual([0])
+  })
+  // "After the spawn ... it ends at once (app.exit(0)) and writes nothing more": an end asked while the spawn waits for
+  // its `spawn` event exits as the event comes, before the handoff-spawned line (the builder's reading: that line is
+  // "more" once the exit ran).
+  it.each(END)('B-3: %s while the spawn waits for its `spawn` event: app.exit(0) at once after it, nothing more written', async (_label, end) => {
+    const drive = makeDrive()
+    buildDrive(drive, 'linux', 'staged')
+    const q = await quitWith(drive, { os: 'linux', plan: RESTART(), startedAfter: null, onCall: endAt('spawn', end) })
+    expect(q.spawns).toHaveLength(1)
+    expect(q.lines).toEqual([])
+    expect(lastResultText(drive)).toBe('')
+    expect(q.boxes).toEqual([])
+    expect(q.exits).toEqual([0])
+    expect(q.exitAt[0]).toBe(q.spawns[0]!.at)
+    // The folder stays for the script, which runs on and waits for this process by its pid.
+    expect([...(folderAt(drive.at('updates/applying'))?.keys() ?? [])]).toEqual(['apply.cmd', 'apply.sh', 'finish-1', 'handoff.txt'])
+  })
+  // Rulings Q11: an end asked during the writes ends the hand-off there, before the shell's lookup, so a lookup that
+  // would find no shell writes no failed-hand-off line and no handoff-failed, and removes nothing.
+  it.each(END)('Q11: %s during the writes, no shell on this computer (Linux): no line, no last-result line, updates/applying/ complete, no box, one exit', async (_label, end) => {
+    const drive = makeDrive()
+    buildDrive(drive, 'linux', 'staged')
+    const q = await quitWith(drive, { os: 'linux', plan: RESTART(), shells: {}, onCall: endAt('mkdir updates/applying', end) })
+    expect(q.spawns).toEqual([])
+    expect([...(folderAt(drive.at('updates/applying'))?.keys() ?? [])]).toEqual(['apply.cmd', 'apply.sh', 'finish-1', 'handoff.txt'])
+    expect(q.lines).toEqual([])
+    expect(lastResultText(drive)).toBe('')
+    expect(q.boxes).toEqual([])
+    expect(q.exits).toEqual([0])
+  })
+})
+
+describe('fix round 1: links under updates/ after the lock (lens A minor 1, probe 2 A and B, the test gaps; record :1540, §4.5)', () => {
+  /** `rel` moved out of the drive to `<base>/<name>` and a link of `type` left at its name (a junction is a symbolic link
+   *  on macOS and Linux). Null when this host may not make it (EPERM: a Windows account without the right). */
+  function linkOut(drive: Drive, rel: string, name: string, type: 'junction' | 'dir'): string | null {
+    const outside = join(dirname(drive.root), name)
+    renameSync(drive.at(rel), outside)
+    try {
+      symlinkSync(outside, drive.at(rel), type)
+    } catch (error) {
+      if (HOST_IS_WIN32 && (error as { code?: unknown }).code === 'EPERM') return null
+      throw error
+    }
+    return outside
+  }
+  /** A continue through a link at updates/applying/: write-failed, nothing written into the folder, nothing removed. */
+  async function continueThroughLink(os: Os, outside: string, drive: Drive, before: Map<string, string>): Promise<void> {
+    const lastBefore = lastResultText(drive)
+    const q = await quitWith(drive, { os, plan: CONTINUE() })
+    expect(q.spawns).toEqual([])
+    expect(q.lines).toEqual([WRITE_FAILED_LINE(os)])
+    expect(filesOf(outside), 'nothing written into the folder').toEqual(before)
+    expect(lstatSync(drive.at('updates/applying')).isSymbolicLink(), 'nothing removed').toBe(true)
+    expect(q.reports).toEqual(['updates/applying/ is not a real folder after the lock'])
+    // updates/ itself is real: the failed spawn's helper-blocked line goes to its last-result.txt (record :1529 (d)).
+    expect(appendedLastResult(drive, lastBefore)).toHaveLength(1)
+    expect(q.boxes).toHaveLength(1)
+    expect(q.exits).toEqual([0])
+  }
+
+  it('continue, updates/applying/ a junction to a folder outside the drive (Windows; a symbolic link elsewhere): write-failed, nothing written through it, nothing removed', async () => {
+    const drive = makeDrive()
+    buildDrive(drive, 'win32', 'applying')
+    const outside = linkOut(drive, 'updates/applying', 'outside', 'junction')!
+    await continueThroughLink('win32', outside, drive, filesOf(outside))
+  })
+  it('continue, updates/applying/ a symbolic link to a folder (macOS, Linux; on Windows where the account may make one): write-failed, nothing written through it, nothing removed', async (ctx) => {
+    const drive = makeDrive()
+    buildDrive(drive, 'linux', 'applying')
+    const outside = linkOut(drive, 'updates/applying', 'outside', 'dir')
+    if (outside === null) {
+      // The one counted skip of this host: a Windows account without the right to make a symbolic link.
+      ctx.skip()
+      return
+    }
+    await continueThroughLink('linux', outside, drive, filesOf(outside))
+  })
+  it('continue, the real-folder test of updates/applying/ proves nothing (its lstat fails, EIO): write-failed, nothing written into it, nothing removed', async () => {
+    const drive = makeDrive()
+    buildDrive(drive, 'win32', 'applying')
+    const before = filesOf(drive.at('updates/applying'))
+    const q = await quitWith(drive, { os: 'win32', plan: CONTINUE(), faults: [{ op: 'lstat', path: 'updates/applying', code: 'EIO', syscall: 'lstat' }] })
+    expect(q.spawns).toEqual([])
+    expect(q.lines).toEqual([WRITE_FAILED_LINE('win32')])
+    expect(filesOf(drive.at('updates/applying')), 'nothing written into it, nothing removed').toEqual(before)
+    expect(q.reports).toEqual(['updates/applying/ could not be tested as a real folder after the lock'])
+    expect(q.exits).toEqual([0])
+  })
+
+  // The test gap (lens A notes): updates/ not a real folder after the lock (writeApplying's first test), and the
+  // helper-blocked line never written through it (the updatesReal test).
+  it.each<['restart' | 'continue']>([['restart'], ['continue']])('%s, updates/ a junction after the lock (probe 2 B): write-failed, nothing written through it, no last-result line, no spawn', async (action) => {
+    const drive = makeDrive()
+    buildDrive(drive, 'win32', action === 'restart' ? 'staged' : 'applying')
+    const outside = linkOut(drive, 'updates', 'outside-updates', 'junction')!
+    const before = filesOf(outside)
+    const q = await quitWith(drive, { os: 'win32', plan: action === 'restart' ? RESTART() : CONTINUE() })
+    expect(q.spawns).toEqual([])
+    expect(q.lines).toEqual([WRITE_FAILED_LINE('win32')])
+    expect(filesOf(outside), 'nothing written through the link, last-result.txt included').toEqual(before)
+    expect(lstatSync(drive.at('updates')).isSymbolicLink()).toBe(true)
+    expect(q.boxes).toHaveLength(1)
+    expect(q.exits).toEqual([0])
+  })
+})
+
+describe('fix round 1: what "Continue the update" re-copies, and this system\u{2019}s script (lens A minors 3 and 4, probe 2 E, F, G; record :1540)', () => {
+  // A source that cannot be read or copied counts as one that cannot be re-copied: its .tmp removed, the cause in
+  // app.log, the call goes on; this system's script must then stand as a regular file with one name.
+  it.each(OSES)('the other system\u{2019}s script missing, its files/ copy with two names (probe 2 E), %s: not re-copied, no .tmp, the call goes on', async (os) => {
+    const drive = makeDrive()
+    const other = OTHER_SCRIPT(os)
+    buildDrive(drive, os, 'applying', { [`updates/applying/${other}`]: null })
+    linkSync(drive.at(`updates/staging/1.1.0/files/${other}`), join(dirname(drive.root), 'second-name'))
+    const q = await quitWith(drive, { os, plan: CONTINUE() })
+    expect(q.spawns).toHaveLength(1)
+    expect([...(q.atSpawn?.keys() ?? [])].filter((name) => name.startsWith(other))).toEqual([])
+    expect(q.reports).toEqual([])
+    expect(q.calls.filter((c) => c.startsWith(`open updates/applying/${other}.tmp`))).toEqual([])
+  })
+  it.each(OSES)('the other system\u{2019}s script missing, its files/ copy cannot be read (EIO), %s: its .tmp removed, the cause in app.log, the call goes on', async (os) => {
+    const drive = makeDrive()
+    const other = OTHER_SCRIPT(os)
+    buildDrive(drive, os, 'applying', { [`updates/applying/${other}`]: null })
+    const q = await quitWith(drive, { os, plan: CONTINUE(), faults: [{ op: 'read', path: `updates/staging/1.1.0/files/${other}`, code: 'EIO', syscall: 'read' }] })
+    expect(q.spawns).toHaveLength(1)
+    expect([...(q.atSpawn?.keys() ?? [])].filter((name) => name.startsWith(other))).toEqual([])
+    expect(q.calls).toContain(`unlink updates/applying/${other}.tmp`)
+    expect(q.reports).toEqual([NOT_RE_COPIED])
+    expect(q.causes).toEqual([{ code: 'EIO', syscall: 'read' }])
+  })
+  it.each(OSES)('this system\u{2019}s script missing, its files/ copy cannot be read (EIO), %s: its .tmp removed, the cause in app.log, then write-failed with no spawn, nothing removed', async (os) => {
+    const drive = makeDrive()
+    const own = OWN_SCRIPT(os)
+    buildDrive(drive, os, 'applying', { [`updates/applying/${own}`]: null })
+    const q = await quitWith(drive, { os, plan: CONTINUE(), faults: [{ op: 'read', path: `updates/staging/1.1.0/files/${own}`, code: 'EIO', syscall: 'read' }] })
+    expect(q.spawns).toEqual([])
+    expect(q.lines).toEqual([WRITE_FAILED_LINE(os)])
+    expect(existsSync(drive.at(`updates/applying/${own}.tmp`))).toBe(false)
+    expect(q.reports).toEqual([NOT_RE_COPIED, OWN_SCRIPT_MISSING])
+    expect(q.causes).toEqual([{ code: 'EIO', syscall: 'read' }, null])
+    // Ended before the finish marker: no try spent, and the folder kept.
+    expect([...(folderAt(drive.at('updates/applying'))?.keys() ?? [])].sort()).toEqual([OTHER_SCRIPT(os), 'finish-1', 'handoff.txt'].sort())
+  })
+
+  // A target that cannot be written is a write of updates/applying/ that failed (never "cannot be re-copied"), its cause
+  // in app.log; a source that cannot be read at restart's big-script write keeps its own cause too.
+  it.each(OSES)('the other system\u{2019}s script missing, its .tmp cannot be written (EIO, a target failure), %s: write-failed with that cause, no spawn', async (os) => {
+    const drive = makeDrive()
+    const other = OTHER_SCRIPT(os)
+    buildDrive(drive, os, 'applying', { [`updates/applying/${other}`]: null })
+    const q = await quitWith(drive, { os, plan: CONTINUE(), faults: [{ op: 'write', path: `updates/applying/${other}.tmp`, code: 'EIO', syscall: 'write' }] })
+    expect(q.spawns).toEqual([])
+    expect(q.lines).toEqual([WRITE_FAILED_LINE(os)])
+    expect(q.reports).toEqual(['a write of updates/applying/ after the lock failed'])
+    expect(q.causes).toEqual([{ code: 'EIO', syscall: 'write' }])
+  })
+  it('restart, an apply.sh over 1 MiB whose files/ copy cannot be read at the write (EIO): write-failed, the read\u{2019}s cause in app.log', async () => {
+    const drive = makeDrive()
+    buildDrive(drive, 'linux', 'staged')
+    const big = Buffer.alloc(1_048_577, 0x23)
+    writeFileSync(drive.at('updates/staging/1.1.0/files/apply.sh'), big)
+    const scripts = restartScripts()
+    scripts.set('apply.sh', { kind: 'big', size: big.length, sha256: sha(big) })
+    const q = await quitWith(drive, { os: 'linux', plan: { ...RESTART(), scripts }, faults: [{ op: 'read', path: 'updates/staging/1.1.0/files/apply.sh', code: 'EIO', syscall: 'read' }] })
+    expect(q.spawns).toEqual([])
+    expect(q.lines).toEqual([WRITE_FAILED_LINE('linux')])
+    expect(q.reports).toEqual(['a write of updates/applying/ after the lock failed'])
+    expect(q.causes).toEqual([{ code: 'EIO', syscall: 'read' }])
+  })
+
+  it.each<[string, (drive: Drive) => void]>([
+    ['no staged.json (probe 2 F)',(drive) => rmSync(drive.at('updates/staging/1.1.0/staged.json'))],
+    ['a staged.json that does not parse', (drive) => writeFileSync(drive.at('updates/staging/1.1.0/staged.json'), '{"format":')]
+  ])('this system\u{2019}s script missing, files/ holding it, %s: re-copied, then spawned', async (_label, change) => {
+    for (const os of OSES) {
+      const drive = makeDrive()
+      const own = OWN_SCRIPT(os)
+      buildDrive(drive, os, 'applying', { [`updates/applying/${own}`]: null })
+      change(drive)
+      const q = await quitWith(drive, { os, plan: CONTINUE() })
+      expect(q.spawns, os).toHaveLength(1)
+      expect(q.atSpawn?.get(own), os).toEqual(readFileSync(drive.at(`updates/staging/1.1.0/files/${own}`)))
+    }
+  })
+  // Probe 2 G: "the copy is not checked against the entry, as no re-hash runs at a continue" (record :1540).
+  it('this system\u{2019}s script missing, its files/ copy not the bytes staged.json lists (probe 2 G): copied as it is, then spawned', async () => {
+    const drive = makeDrive()
+    buildDrive(drive, 'win32', 'applying', { 'updates/applying/apply.cmd': null })
+    const changed = Buffer.from('changed after the import\r\n', 'latin1')
+    writeFileSync(drive.at('updates/staging/1.1.0/files/apply.cmd'), changed)
+    const q = await quitWith(drive, { os: 'win32', plan: CONTINUE() })
+    expect(q.spawns).toHaveLength(1)
+    expect(q.atSpawn?.get('apply.cmd')).toEqual(changed)
+  })
+
+  it.each<[string, (path: string) => void]>([
+    ['a folder', (path) => {
+      rmSync(path)
+      mkdirSync(path)
+    }],
+    ['a file with two names', (path) => linkSync(path, join(dirname(dirname(dirname(dirname(dirname(dirname(path)))))), 'second-name'))]
+  ])('this system\u{2019}s script missing and %s at its files/ name: not re-copied, write-failed with no spawn, no .tmp, nothing removed', async (_label, make) => {
+    for (const os of OSES) {
+      const drive = makeDrive()
+      const own = OWN_SCRIPT(os)
+      buildDrive(drive, os, 'applying', { [`updates/applying/${own}`]: null })
+      make(drive.at(`updates/staging/1.1.0/files/${own}`))
+      const q = await quitWith(drive, { os, plan: CONTINUE() })
+      expect(q.spawns, os).toEqual([])
+      expect(q.lines, os).toEqual([WRITE_FAILED_LINE(os)])
+      expect(q.reports, os).toEqual([OWN_SCRIPT_MISSING])
+      expect([...(folderAt(drive.at('updates/applying'))?.keys() ?? [])].sort(), os).toEqual([OTHER_SCRIPT(os), 'finish-1', 'handoff.txt'].sort())
+    }
+  })
+  it('this system\u{2019}s script missing and a symbolic link at its files/ name (where the account may make one): not re-copied, write-failed with no spawn', async (ctx) => {
+    const drive = makeDrive()
+    buildDrive(drive, 'linux', 'applying', { 'updates/applying/apply.sh': null })
+    const at = drive.at('updates/staging/1.1.0/files/apply.sh')
+    const target = join(dirname(drive.root), 'apply.sh')
+    renameSync(at, target)
+    try {
+      symlinkSync(target, at, 'file')
+    } catch (error) {
+      if (HOST_IS_WIN32 && (error as { code?: unknown }).code === 'EPERM') {
+        // A counted skip of this host: a Windows account without the right to make a symbolic link.
+        ctx.skip()
+        return
+      }
+      throw error
+    }
+    const q = await quitWith(drive, { os: 'linux', plan: CONTINUE() })
+    expect(q.spawns).toEqual([])
+    expect(q.lines).toEqual([WRITE_FAILED_LINE('linux')])
+  })
+})
+
+describe('fix round 1: a handoff.txt longer than 65,536 bytes is not rewritten (lens A minor 5; record §5.3)', () => {
+  /** A handoff.txt of exactly `total` bytes: a version line and one long kept line. */
+  const sized = (total: number): Buffer => {
+    const head = 'pid 111\nversion 1.1.0\nnote '
+    return Buffer.from(`${head}${'x'.repeat(total - head.length - 1)}\n`, 'latin1')
+  }
+  it('65,537 bytes: write-failed, the file as it was, nothing opened in its place, no spawn, nothing removed', async () => {
+    const drive = makeDrive()
+    buildDrive(drive, 'win32', 'applying')
+    const big = sized(65_537)
+    expect(big.length).toBe(65_537)
+    writeFileSync(drive.at('updates/applying/handoff.txt'), big)
+    const q = await quitWith(drive, { os: 'win32', plan: CONTINUE() })
+    expect(q.spawns).toEqual([])
+    expect(q.lines).toEqual([WRITE_FAILED_LINE('win32')])
+    expect(readFileSync(drive.at('updates/applying/handoff.txt')).equals(big)).toBe(true)
+    expect(q.calls.filter((c) => c.startsWith('open updates/applying/handoff.txt.tmp'))).toEqual([])
+    expect(q.reports).toEqual(['handoff.txt is longer than the 65,536 bytes step (1) reads: not rewritten'])
+    expect([...(folderAt(drive.at('updates/applying'))?.keys() ?? [])]).toEqual(['apply.cmd', 'apply.sh', 'finish-1', 'handoff.txt'])
+  })
+  it('65,536 bytes exactly: rewritten whole (the bound is read)', async () => {
+    const drive = makeDrive()
+    buildDrive(drive, 'win32', 'applying')
+    const at = sized(65_536)
+    writeFileSync(drive.at('updates/applying/handoff.txt'), at)
+    const q = await quitWith(drive, { os: 'win32', plan: CONTINUE(), pid: CONTINUE_PID })
+    expect(q.spawns).toHaveLength(1)
+    const note = at.toString('latin1').split('\n')[2]!
+    expect((q.atSpawn?.get('handoff.txt') as Buffer).toString('latin1')).toBe(lf(['pid {pid}', 'version 1.1.0', 'budget 30', 'os {os}', 'boot {boot}', note], 'win32', CONTINUE_PID))
+  })
+})
 
 // ---- the sections this file runs, both ways
 

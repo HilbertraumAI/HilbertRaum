@@ -293,7 +293,8 @@ export async function clearMarkOf(updatesDir: string, version: string, fs: LastR
 //
 // The hand-off (handoff.ts) and `status`'s `offer` read the file through these, one function each, so the channel and
 // the offer can never disagree: the failed-hand-off count, the offered test's reading of the last valid line (by the
-// record's words, never `marksVersion`, which the import's `cleared` step keeps using), and cap (b)'s line.
+// record's words, never `marksVersion`, which the import's `cleared` step keeps using), and the helper-blocked line
+// (cap (b)'s, and the hand-off's after a failed spawn or a missing acknowledgement: T7.1 part A2).
 
 /** This computer and boot (record §5.3 `os`, `boot`): the system token and the boot time in epoch seconds. */
 export interface ThisComputer {
@@ -372,7 +373,8 @@ export function lastLineHoldsBack(lines: readonly LastResultText[], version: str
   return !SUCCESS_CODES.has(code) && code !== 'synced-folder' && code !== HELPER_BLOCKED
 }
 
-/** Cap (b)'s step's answer: the line appended, not needed (the last valid line already is it), or the append failed. */
+/** A `helper-blocked` line's append: appended, not needed (cap (b)'s only: the last valid line already is it), or the
+ *  append failed. */
 export type HelperBlockedEnd = { readonly kind: 'appended' | 'not-needed' } | { readonly kind: 'failed'; readonly cause: ImportIoCause | null }
 
 /**
@@ -381,17 +383,32 @@ export type HelperBlockedEnd = { readonly kind: 'appended' | 'not-needed' } | { 
  * version from another computer or an earlier boot does not stop it. The token as the `cleared` line's is drawn. The
  * file opened as update.log is, one write of LF, the line, LF, then an fsync. Never throws.
  */
-export async function appendHelperBlocked(
+export function appendHelperBlocked(updatesDir: string, version: string, computer: ThisComputer, fs: LastResultFileSystem, platform: NodeJS.Platform): Promise<HelperBlockedEnd> {
+  return appendBlockedLine(updatesDir, version, computer, fs, platform, true)
+}
+
+/**
+ * The hand-off's line after a failed spawn or a missing acknowledgement (§5.4 (d): "every failed spawn and every missing
+ * acknowledgement appends one such line, with no 'unless'", that test being (b)'s alone; T7.1 A2 review, major 1): the
+ * same line, token and write as appendHelperBlocked's, appended every time, so the failed-hand-off count passes 1.
+ * Never throws; never answers `not-needed`.
+ */
+export function appendFailedHandoffLine(updatesDir: string, version: string, computer: ThisComputer, fs: LastResultFileSystem, platform: NodeJS.Platform): Promise<HelperBlockedEnd> {
+  return appendBlockedLine(updatesDir, version, computer, fs, platform, false)
+}
+
+async function appendBlockedLine(
   updatesDir: string,
   version: string,
   computer: ThisComputer,
   fs: LastResultFileSystem,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  unlessLastIsIt: boolean
 ): Promise<HelperBlockedEnd> {
   const file = join(updatesDir, LAST_RESULT_FILE)
   const lines = (await readValidLines(file, fs, platform)) ?? []
   const last = lines.at(-1)
-  if (last !== undefined && blocksHere(last, version, computer)) return { kind: 'not-needed' }
+  if (unlessLastIsIt && last !== undefined && blocksHere(last, version, computer)) return { kind: 'not-needed' }
   const seen = await readLastValidLine(join(updatesDir, LAST_RESULT_SEEN_FILE), fs, platform)
   const avoid = new Set([...(last === undefined ? [] : [last.line.token]), ...(seen === null ? [] : [seen.token])])
   let token = randomBytes(TOKEN_BYTES).toString('hex')

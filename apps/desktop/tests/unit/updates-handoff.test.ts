@@ -23,10 +23,13 @@ import { readDriveRelease, rootApps } from '../../src/main/services/updates/driv
 import { createStep1, handoffRequestOf, isDriveApp, NODE_APPLYING_IO, NODE_APPLYING_SYNC_IO, type ApplyingIo, type ApplyingSyncIo } from '../../src/main/services/updates/handoff'
 import type { AfterLockParts, HandoffControl, LockOutcome, SpawnedChild } from '../../src/main/services/updates/handoff-spawn'
 import { readKitSupport } from '../../src/main/services/updates/kit-support'
+import { failedHandoffCount, readLastResultForCount } from '../../src/main/services/updates/last-result'
 import { createUpdateService, NODE_BUNDLE_FS, NODE_START_FS, type ArmedHandoff, type HandoffDeps, type UpdateService } from '../../src/main/services/updates/service'
 import { NODE_STAGING_FS, type StagingFileSystem } from '../../src/main/services/updates/staging'
 import { appendUpdateLogLine } from '../../src/main/services/updates/update-log'
+import { createAppLifecycleHandlers, handoffQuitFor, type AppLifecycleHandlers } from '../../src/main/shutdown'
 import { tempRoot } from '../helpers/db-fixtures'
+import { until } from '../helpers/hang-budget'
 import { DESKTOP_ROOT } from '../helpers/repo-files'
 import { envelopeBytes, makeBundleSigners, type EnvelopeSpec } from '../helpers/update-bundles'
 import { keySet, semver } from '../helpers/update-inputs'
@@ -1750,5 +1753,234 @@ describe('after the quit\u{2019}s lock: the hand-off a redeemed confirm armed (a
     await h.quits[0]!.afterLock('clean', RUNNING)
     await expectEnd(h, b, { log: [], lastResult: [] }, 'late call-off')
     expect(h.spawns).toHaveLength(1)
+  })
+})
+
+// Fix round 1 of part A2 (lens A major 1, probe 1; record :1529 (d) "Every failed spawn and every missing acknowledgement
+// appends one such line, with no 'unless'"): the failed-hand-off count over several processes on one drive, each try a
+// service of its own (a new process, the same computer and boot) whose redeemed `confirm` is handed off after a `clean`
+// lock with after-lock parts that fail the spawn or never acknowledge.
+describe('fix round 1: the failed-hand-off count passes 1 (lens A major 1, probe 1; cap.json byCount)', () => {
+  type Ending = 'fails' | 'no-ack'
+  const HELPER = 'helper-blocked 1.1.0 <token16> os={os} boot={boot}'
+  /** One process's try: `arg` asked; a `confirm` redeemed and handed off with a spawn that fails (EPERM) or starts and
+   *  never acknowledges (the waits move the service's clock); the box closes at once. The call's answer. */
+  async function tryOnce(drive: Drive, arg: Json, ending: Ending): Promise<{ h: Harness; answer: Json }> {
+    const clock: { mono: { value: number } | null } = { mono: null }
+    const spawns: string[] = []
+    const parts: AfterLockParts = {
+      ...afterLockParts(spawns),
+      delay: async (ms) => void (clock.mono!.value += ms),
+      spawn: (file) => {
+        spawns.push(file)
+        const child = new EventEmitter() as EventEmitter & { pid?: number }
+        if (ending === 'fails') process.nextTick(() => child.emit('error', Object.assign(new Error('spawn EPERM'), { code: 'EPERM', syscall: 'spawn' })))
+        else {
+          child.pid = 7_005
+          process.nextTick(() => child.emit('spawn'))
+        }
+        return child as unknown as SpawnedChild
+      }
+    }
+    const h = startService(drive, { deps: { afterLock: parts } })
+    clock.mono = h.mono
+    await h.service.status()
+    h.mono.value += 1_000
+    const answer = (await h.service.handoff(arg)) as unknown as Json
+    if (answer.kind !== 'confirm') return { h, answer }
+    expect((await h.service.handoff({ action: 'confirm', confirmToken: answer.token as string })).kind).toBe('quitting')
+    await h.quits[0]!.afterLock('clean', RUNNING)
+    expect(spawns, 'one spawn tried').toHaveLength(1)
+    return { h, answer }
+  }
+  const RESTART_ARG = { action: 'restart', version: '1.1.0' }
+  const CONTINUE_ARG = { action: 'continue' }
+  async function countOn(drive: Drive): Promise<number> {
+    const read = await readLastResultForCount(drive.at('updates'), NODE_STAGING_FS, OS)
+    return read.kind === 'lines' ? failedHandoffCount(read.lines, '1.1.0', COMPUTER) : -1
+  }
+  const helperLines = (drive: Drive): string[] => textLines(drive.at('updates/last-result.txt'))
+
+  it('three failed spawns in a row: three lines, counts 1, 2 and 3; the fourth call is refused by (d) with no line', async () => {
+    const drive = makeDrive()
+    buildDrive(drive, caseEntries({ id: 'probe-1-fails', drive: { base: 'staged' } } as Case))
+    const counts: number[] = []
+    for (let n = 1; n <= 3; n++) {
+      await tryOnce(drive, RESTART_ARG, 'fails')
+      expect(snapshot(drive.at('updates/applying')), `try ${n}: restart removed the folder it made`).toBe('absent')
+      counts.push(await countOn(drive))
+    }
+    expect(counts).toEqual([1, 2, 3])
+    expect(helperLines(drive)).toHaveLength(3)
+    helperLines(drive).forEach((line) => expect(line).toMatch(shape(fill(HELPER))))
+    const h = startService(drive)
+    await h.service.status()
+    h.mono.value += 1_000
+    const b = before(h)
+    expectAnswer(await callChannel(h, 'updates:handoff', RESTART_ARG), { answer: 'refused', code: 'UPD-HELPER-BLOCKED', recheck: false }, 'the fourth')
+    await expectEnd(h, b, { log: ['r1-app {os} handoff-failed version=1.1.0 class=finish-cap code=UPD-HELPER-BLOCKED'], lastResult: [], shutdown: 'none', after: { rest: 'unchanged' } }, 'the fourth')
+  })
+
+  it('a restart, then two continues, none acknowledged: three lines (the markers finish-1 to finish-3 beside them)', async () => {
+    const drive = makeDrive()
+    buildDrive(drive, caseEntries({ id: 'probe-1-no-ack', drive: { base: 'staged' } } as Case))
+    const counts: number[] = []
+    for (const arg of [RESTART_ARG, CONTINUE_ARG, CONTINUE_ARG]) {
+      await tryOnce(drive, arg, 'no-ack')
+      counts.push(await countOn(drive))
+    }
+    expect(counts).toEqual([1, 2, 3])
+    expect(helperLines(drive)).toHaveLength(3)
+    expect(readdirSync(drive.at('updates/applying')).filter((n) => n.startsWith('finish-')).sort()).toEqual(['finish-1', 'finish-2', 'finish-3'])
+  })
+
+  // cap.json byCount `cnt-continue-at-three`, played end to end: "a failed spawn removed the folder (one line), then a
+  // hand-off wrote it again and two acknowledgements were missed (two more lines, two markers): the count is 3 while a
+  // marker is still free, and the fourth hand-off is refused; no file is created, no line is appended, nothing shuts down".
+  it('cnt-continue-at-three played end to end: a failed restart, a restart and a continue unacknowledged, then the fourth (a continue) refused', async () => {
+    const golden = CAP.byCount.cases.find((c) => c.id === 'cnt-continue-at-three')!
+    const drive = makeDrive()
+    buildDrive(drive, caseEntries({ id: 'probe-1-mixed', drive: { base: 'staged' } } as Case))
+    await tryOnce(drive, RESTART_ARG, 'fails')
+    expect(snapshot(drive.at('updates/applying'))).toBe('absent')
+    await tryOnce(drive, RESTART_ARG, 'no-ack')
+    await tryOnce(drive, CONTINUE_ARG, 'no-ack')
+    expect(await countOn(drive)).toBe(3)
+    expect(readdirSync(drive.at('updates/applying')).filter((n) => n.startsWith('finish-')).sort(), 'a marker still free').toEqual(['finish-1', 'finish-2'])
+    const h = startService(drive)
+    await h.service.status()
+    h.mono.value += 1_000
+    const b = before(h)
+    expectAnswer(await callChannel(h, 'updates:handoff', CONTINUE_ARG), golden.expect!, golden.id)
+    await expectEnd(h, b, golden.expect!, golden.id)
+  })
+
+  it('from an existing helper-blocked last line of this computer and boot: a failed spawn appends a second line (count 2)', async () => {
+    const drive = makeDrive()
+    buildDrive(drive, caseEntries({ id: 'probe-1-from-one', drive: { base: 'staged' }, lines: ['helper-blocked 1.1.0 aaaaaaaaaaaaaaa1 os={os} boot={boot}'] } as Case))
+    expect(await countOn(drive)).toBe(1)
+    await tryOnce(drive, RESTART_ARG, 'fails')
+    expect(await countOn(drive)).toBe(2)
+    expect(helperLines(drive)).toHaveLength(2)
+  })
+})
+
+// Fix round 1 of part A2 (lens B B-1, probe 1; record :1524, owner 2026-12-12 "Call it off"): a session-end, signal or
+// `quit` lock of the lifecycle's own while a hand-off is armed (after a redeemed confirm, before the quit's own lock) calls
+// it off first, through the real lifecycle (shutdown.ts), handoffQuitFor and the real service: one handoff-aborted line
+// written before that lock, nothing written under updates/applying/, the update still staged; a later will-quit hands
+// nothing off and exits once.
+describe('fix round 1: a session-end, signal or quit lock while a hand-off is armed calls it off first (lens B B-1)', () => {
+  type After = 'a will-quit follows' | 'it exits' | 'Electron ends the process'
+  const LEGS: Array<[string, (l: AppLifecycleHandlers) => void, After]> = [
+    ['the session-end handler (Windows session-end, the macOS shutdown event)', (l) => l.onSessionEnd({ reasons: ['shutdown'] }), 'a will-quit follows'],
+    ['the signal handler', (l) => l.onTerminationSignal('SIGTERM'), 'it exits'],
+    ['Electron\u{2019}s quit of a lost session', (l) => l.onQuitEvent(), 'Electron ends the process']
+  ]
+  const ABORTED = 'r1-app {os} handoff-aborted version=1.1.0'
+  interface Through {
+    h: Harness
+    lifecycle: AppLifecycleHandlers
+    calls: string[]
+    exits: number[]
+  }
+  /** The staged drive's service, its quit made by handoffQuitFor over the real lifecycle (whose start, app.quit() in
+   *  index.ts, is recorded); each lock records how many handoff-aborted lines update.log held when it ran. */
+  async function throughTheLifecycle(lock: LockOutcome, teardown: Promise<void> = Promise.resolve()): Promise<Through> {
+    const h = await setUp({ id: 'b1', drive: { base: 'staged' } } as Case)
+    const calls: string[] = []
+    const exits: number[] = []
+    const aborted = (): number => textLines(h.drive.at('updates/update.log')).filter((l) => l.includes(' handoff-aborted ')).length
+    const lifecycle = createAppLifecycleHandlers({
+      performShutdown: async (tell) => {
+        calls.push('teardown')
+        await teardown
+        tell?.('clean')
+      },
+      emergencyLock: () => {
+        calls.push(`lock (${aborted()} handoff-aborted before it)`)
+        return lock
+      },
+      exit: (code) => {
+        calls.push('exit')
+        exits.push(code)
+      },
+      createWindow: () => undefined,
+      mainWindowCount: () => 0,
+      platform: OS,
+      quit: () => undefined,
+      killSidecarChildren: () => undefined,
+      log: { error: () => undefined, info: () => undefined }
+    })
+    h.service.setHandoffQuit(handoffQuitFor(() => lifecycle, () => void calls.push('quit started')))
+    return { h, lifecycle, calls, exits }
+  }
+  /** A restart's token redeemed: the hand-off armed in the service and held by the lifecycle, the quit started. */
+  async function confirmIn(t: Through): Promise<void> {
+    const minted = (await t.h.service.handoff({ action: 'restart', version: '1.1.0' })) as unknown as { kind: string; token: string }
+    expect(minted.kind).toBe('confirm')
+    expect((await t.h.service.handoff({ action: 'confirm', confirmToken: minted.token })).kind).toBe('quitting')
+    expect(t.calls).toEqual(['quit started'])
+  }
+  /** What the call-off leaves: one handoff-aborted line, nothing else written, nothing handed off, nothing armed. */
+  async function expectCalledOff(t: Through, b: Before, label: string): Promise<void> {
+    await expectEnd(t.h, b, { log: [ABORTED], lastResult: [], after: { paths: { 'updates/applying': { absent: true } }, rest: 'unchanged' } }, label)
+    expect(t.h.spawns, `${label}: nothing handed off`).toEqual([])
+    expect((await t.h.service.status()).handoff, `${label}: nothing armed`).toBeNull()
+  }
+
+  for (const [name, act, after] of LEGS)
+    for (const lock of ['clean', 'working_copy_lost', 'failed'] as const)
+      it(`${name}, its lock answering ${lock}: called off first (one handoff-aborted line before the lock), nothing under updates/applying/, then ${after === 'a will-quit follows' ? 'the will-quit hands nothing off and exits once' : after === 'it exits' ? 'one exit (a will-quit after it adds nothing)' : 'no exit of its own'}`, async () => {
+        const t = await throughTheLifecycle(lock)
+        await confirmIn(t)
+        const b = before(t.h)
+        act(t.lifecycle)
+        expect(t.calls[1], 'the lock ran after the call-off').toBe('lock (1 handoff-aborted before it)')
+        if (after !== 'Electron ends the process') {
+          t.lifecycle.onWillQuit({ preventDefault: () => undefined })
+          await until(() => t.exits.length > 0, 'the exit')
+          await new Promise<void>((resolve) => setImmediate(resolve))
+        }
+        await expectCalledOff(t, b, `${name} ${lock}`)
+        expect(t.calls.filter((c) => c === 'teardown'), 'no teardown: the session-end lock was the lock').toEqual([])
+        expect(t.exits).toEqual(after === 'Electron ends the process' ? [] : [0])
+      })
+
+  // The lockAgain legs (rulings Q4's order, then an end event before the will-quit): a session end the app survived (its
+  // unlock screen), the confirm from there, then a second session end or a signal; and Electron's quit in the middle of
+  // the quit's own teardown (its lock is the `quit` leg's, the teardown never reaches its own).
+  it.each<[string, (l: AppLifecycleHandlers) => void]>([
+    ['a second session end', (l) => l.onSessionEnd({ reasons: ['shutdown'] })],
+    ['a signal', (l) => l.onTerminationSignal('SIGTERM')]
+  ])('after a session-end lock the app survived and a confirm from its unlock screen, %s locks again: called off first, then one exit and no hand-off', async (_label, act) => {
+    const t = await throughTheLifecycle('clean')
+    t.lifecycle.onSessionEnd({ reasons: ['logoff'] })
+    t.calls.length = 0
+    await confirmIn(t)
+    const b = before(t.h)
+    act(t.lifecycle)
+    expect(t.calls[1], 'the lock ran after the call-off').toBe('lock (1 handoff-aborted before it)')
+    t.lifecycle.onWillQuit({ preventDefault: () => undefined })
+    await until(() => t.exits.length > 0, 'the exit')
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    await expectCalledOff(t, b, _label)
+    expect(t.exits).toEqual([0])
+  })
+
+  it('Electron\u{2019}s quit in the middle of the quit\u{2019}s own teardown: called off before its lock, then the teardown\u{2019}s end exits once with no hand-off', async () => {
+    let release = (): void => undefined
+    const t = await throughTheLifecycle('clean', new Promise<void>((resolve) => (release = resolve)))
+    await confirmIn(t)
+    const b = before(t.h)
+    t.lifecycle.onWillQuit({ preventDefault: () => undefined })
+    expect(t.calls).toEqual(['quit started', 'teardown'])
+    t.lifecycle.onQuitEvent()
+    expect(t.calls[2], 'the lock ran after the call-off').toBe('lock (1 handoff-aborted before it)')
+    release()
+    await until(() => t.exits.length > 0, 'the exit')
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    await expectCalledOff(t, b, 'mid-teardown')
+    expect(t.exits).toEqual([0])
   })
 })

@@ -1,4 +1,4 @@
-import type { App, BrowserWindow, Dialog, OpenDialogOptions, WebContents } from 'electron'
+import type { App, BrowserWindow, BrowserWindowConstructorOptions, Dialog, MessageBoxOptions, OpenDialogOptions, WebContents } from 'electron'
 import { realpathSync } from 'node:fs'
 import { open, stat } from 'node:fs/promises'
 import { homedir, uptime, userInfo } from 'node:os'
@@ -18,6 +18,7 @@ import { NODE_STAGING_FS } from './services/updates/staging'
 import { appendUpdateLogLine } from './services/updates/update-log'
 import { parseSemver, type Semver } from './services/updates/version'
 import type { ResolvedPaths } from './services/workspace'
+import { SECURE_WINDOW_WEB_PREFERENCES } from './window-security'
 
 // App-update W-4 (F-14; docs/app-updates.md §3.5 "The service and its start", "Who picks the file"; T6.2's notes-2 "What
 // T6.3 hands in"): what main hands the process's one update service. Kept out of index.ts (which pulls in the whole
@@ -32,11 +33,12 @@ export interface GlibcProcess {
   readonly report?: unknown
 }
 
-/** What index.ts hands in: Electron's `app`, `dialog`, `BrowserWindow` and `process`, as far as the service needs them. */
+/** What index.ts hands in: Electron's `app`, `dialog`, `BrowserWindow` and `process`, as far as the service needs them
+ *  (the window class also made: the macOS helper-blocked box's parent, T7.1 A2 review, major 2). */
 export interface UpdateServiceEnv {
   readonly app: Pick<App, 'getVersion'>
   readonly dialog: Pick<Dialog, 'showOpenDialog' | 'showMessageBox'>
-  readonly BrowserWindow: Pick<typeof BrowserWindow, 'fromWebContents'>
+  readonly BrowserWindow: Pick<typeof BrowserWindow, 'fromWebContents'> & (new (options: BrowserWindowConstructorOptions) => BrowserWindow)
   readonly process: GlibcProcess & { getSystemVersion(): string }
 }
 
@@ -101,18 +103,50 @@ function thisComputer(platform: NodeJS.Platform): ThisComputer {
 /** A wait of `ms` milliseconds on the event loop's timers. */
 const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
+/** The macOS box's parent (record :1558, owner 2026-12-12): small, blank (no URL loaded, no preload), the shared secure
+ *  web preferences, shown, and not closable, resizable, minimizable, zoomable or full-screen by the user. */
+const BOX_PARENT_OPTIONS: BrowserWindowConstructorOptions = {
+  width: 400,
+  height: 200,
+  show: true,
+  resizable: false,
+  closable: false,
+  minimizable: false,
+  maximizable: false,
+  fullscreenable: false
+}
+
 /**
  * Main's helper-blocked box (record §5.4 "The `helper-blocked` notice after the teardown", CF-83): the window is closed by
- * then, so a native message box with no parent window, its title, text and one button from main's catalogs in main's
- * language at the call; `signal` closes it (the hand-off's 60 s, or a `started` that appeared). Resolves once it closed.
+ * then, so a native message box of main, its title, text and one button from main's catalogs in main's language at the
+ * call; `signal` closes it (the hand-off's 60 s, or a `started` that appeared). Resolves once it closed. On Windows and
+ * Linux it has no parent window. On macOS Electron's signal does not close a message box with no parent window
+ * (electron.d.ts, `showMessageBox`'s `signal`), so there it is attached to a small blank window made for it and
+ * destroyed once the box closed, whatever closed it (T7.1 A2 review, major 2; owner 2026-12-12). That window's close
+ * starts nothing: index.ts's `window-all-closed` does nothing on macOS, and no other handler watches every window.
  */
 async function helperBlockedBox(env: UpdateServiceEnv, signal: AbortSignal): Promise<void> {
-  await env.dialog.showMessageBox({
+  const options: MessageBoxOptions = {
     title: tMain('main.dialog.helperBlocked.title'),
     message: tMain('main.dialog.helperBlocked.text'),
     buttons: [tMain('main.dialog.helperBlocked.ok')],
     signal
-  })
+  }
+  if (env.process.platform !== 'darwin') {
+    await env.dialog.showMessageBox(options)
+    return
+  }
+  const parent = new env.BrowserWindow({ ...BOX_PARENT_OPTIONS, webPreferences: { ...SECURE_WINDOW_WEB_PREFERENCES } })
+  try {
+    parent.excludedFromShownWindowsMenu = true
+    await env.dialog.showMessageBox(parent, options)
+  } finally {
+    try {
+      parent.destroy()
+    } catch {
+      /* a window already gone */
+    }
+  }
 }
 
 /** `process.kill(pid, 0)`: `dead` only for ESRCH (a process that exists and may not be signalled lives). */

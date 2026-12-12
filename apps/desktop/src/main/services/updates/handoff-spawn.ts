@@ -14,7 +14,7 @@ import { constants } from 'node:fs'
 import { join, posix, win32 } from 'node:path'
 import type { ImportIoCause } from '../../../shared/updates/import-types'
 import { APPLYING_FOLDER, HANDOFF_FILE, KEY_FILE_MAX_BYTES, REHASH_SLICE_BYTES, handoffFactsOf, validStagedJson, type StagedEntry, type VerifiedScript } from './handoff'
-import { appendHelperBlocked, readCheckedFile, readWindow, type LastResultFileHandle, type ThisComputer } from './last-result'
+import { appendFailedHandoffLine, readCheckedFile, readWindow, type LastResultFileHandle, type ThisComputer } from './last-result'
 import { STAGED_JSON_MAX_BYTES, UPDATES_FOLDER, testRealFolder, type StagingContext } from './staging'
 import type { UpdateLogEvent, UpdateLogField } from './update-log'
 import { parseSemver } from './version'
@@ -61,7 +61,8 @@ export interface AfterLockParts {
   readonly stat: (path: string) => Promise<{ isFile(): boolean; readonly mode: number }>
   /** A wait of `ms` milliseconds (the acknowledgement's and the box's 100 ms polls). */
   readonly delay: (ms: number) => Promise<void>
-  /** Main's helper-blocked box, with no parent window; the signal closes it; resolves once it is closed. */
+  /** Main's helper-blocked box (no parent window on Windows and Linux; on macOS a small blank window of main's own); the
+   *  signal closes it; resolves once it is closed. */
   readonly box: (signal: AbortSignal) => Promise<void>
   /** node:child_process's `spawn` unless handed in. */
   readonly spawn?: SpawnCall
@@ -129,6 +130,18 @@ type FailedClass = 'cwd-too-long' | 'cwd-missing-or-too-long' | 'blocked' | 'no-
 const FINISH_CAP = Symbol('finish-cap')
 /** A script over 1 MiB whose hash at the write is not its verified entry's, or a short write: `write-failed`. */
 const WRITE_FAILED = Symbol('write-failed')
+/** A key file longer than the 65,536 bytes step (1) reads (§5.3: such a handoff.txt is not rewritten). */
+const TOO_LONG = Symbol('too-long')
+
+/** The file a copy reads from could not be read or copied (no regular file with one name at the read, a read that
+ *  failed, a file that ended early): the failed call's code and system call, or null when nothing was thrown. A target
+ *  that could not be written throws its own error instead. */
+class SourceFailure {
+  readonly cause: ImportIoCause | null
+  constructor(cause: ImportIoCause | null) {
+    this.cause = cause
+  }
+}
 
 const fold = (name: string): string => name.replace(/[a-z]/g, (c) => c.toUpperCase())
 
@@ -212,22 +225,34 @@ async function writeAll(handle: LastResultFileHandle, bytes: Buffer): Promise<vo
 /** A file's bytes as the write takes them: whole in memory, or read from `from` (and, with an entry, hashed against it). */
 type Source = { readonly bytes: Buffer } | { readonly from: string; readonly entry: { readonly size: number; readonly sha256: string } | null }
 
-/** `from` copied into `out` in 1 MiB slices; with an entry, its size and SHA-256 must be the entry's (else WRITE_FAILED). */
+/** `from` copied into `out` in 1 MiB slices; with an entry, its size and SHA-256 must be the entry's (else WRITE_FAILED).
+ *  A source that cannot be read or copied throws a SourceFailure with its cause (T7.1 A2 review, minor 3); a write to
+ *  `out` that fails throws its own error. */
 async function copyInto(ctx: StagingContext, out: LastResultFileHandle, from: string, entry: { readonly size: number; readonly sha256: string } | null): Promise<void> {
-  const read = await readCheckedFile(from, ctx.fs, ctx.platform, async (handle, size) => {
-    if (entry !== null && size !== entry.size) return false
+  const target: { failed: boolean; error: unknown } = { failed: false, error: null }
+  const read = await readCheckedFile(from, ctx.fs, ctx.platform, async (handle, size): Promise<'copied' | 'short' | 'other-bytes'> => {
+    if (entry !== null && size !== entry.size) return 'other-bytes'
     const hash = createHash('sha256')
     const slice = Buffer.allocUnsafe(Math.min(REHASH_SLICE_BYTES, Math.max(size, 1)))
     for (let got = 0; got < size; ) {
       const { bytesRead } = await handle.read(slice, 0, Math.min(slice.length, size - got), got)
-      if (!(bytesRead > 0)) return false
+      if (!(bytesRead > 0)) return 'short'
       hash.update(slice.subarray(0, bytesRead))
-      await writeAll(out, slice.subarray(0, bytesRead))
+      try {
+        await writeAll(out, slice.subarray(0, bytesRead))
+      } catch (error) {
+        target.failed = true
+        target.error = error
+        return 'short'
+      }
       got += bytesRead
     }
-    return entry === null || hash.digest('hex') === entry.sha256
+    return entry === null || hash.digest('hex') === entry.sha256 ? 'copied' : 'other-bytes'
   })
-  if (read.kind !== 'read' || !read.value) throw WRITE_FAILED
+  if (target.failed) throw target.error
+  if (read.kind === 'read' && read.value === 'copied') return
+  if (read.kind === 'read' && read.value === 'other-bytes') throw WRITE_FAILED
+  throw new SourceFailure(read.kind === 'failed' ? read.cause : null)
 }
 
 /** One file of `applying/` (§5.4 "`applying/` write order"): to `<name>.tmp` (whatever stands there removed by its name
@@ -251,10 +276,13 @@ async function writeThroughTemp(ctx: StagingContext, dir: string, name: string, 
   await ctx.fs.rename(tmp, join(dir, name))
 }
 
-/** A key file's first 65,536 bytes (as step (1) reads it), or null when it is missing or no regular file; a read that
- *  fails throws (it proves nothing, so nothing is rewritten from it). */
-async function readKeyFile(ctx: StagingContext, path: string): Promise<Buffer | null> {
-  const read = await readCheckedFile(path, ctx.fs, ctx.platform, async (handle, size) => (await readWindow(handle, size, 'start', KEY_FILE_MAX_BYTES)).bytes)
+/** A key file's bytes (as step (1) reads it), null when it is missing or no regular file, or TOO_LONG when it is longer
+ *  than the 65,536 bytes step (1) reads (§5.3: not rewritten; T7.1 A2 review, minor 5); a read that fails throws (it
+ *  proves nothing, so nothing is rewritten from it). */
+async function readKeyFile(ctx: StagingContext, path: string): Promise<Buffer | null | typeof TOO_LONG> {
+  const read = await readCheckedFile(path, ctx.fs, ctx.platform, async (handle, size) =>
+    size > KEY_FILE_MAX_BYTES ? TOO_LONG : (await readWindow(handle, size, 'start', KEY_FILE_MAX_BYTES)).bytes
+  )
   if (read.kind === 'read') return read.value
   if (read.kind === 'failed') throw Object.assign(new Error('handoff.txt could not be read'), read.cause)
   return null
@@ -294,9 +322,9 @@ function rewrittenHandoffFile(before: Buffer | null, pid: number, computer: This
   return Buffer.concat([...lines, ...kept].flatMap((line) => [line, Buffer.from('\n', 'latin1')]))
 }
 
-/** staged.json's entries of `version` (a real `staging/<version>/` and `files/`), or null when there are none to use. */
+/** staged.json's entries of `version` in `versionDir` (its folders tested real by the caller), or null when there are
+ *  none to use. */
 async function stagedEntries(ctx: StagingContext, versionDir: string, version: string): Promise<readonly StagedEntry[] | null> {
-  if ((await testRealFolder(ctx, versionDir)) !== 'real' || (await testRealFolder(ctx, join(versionDir, FILES_FOLDER))) !== 'real') return null
   const read = await readCheckedFile(join(versionDir, STAGED_JSON), ctx.fs, ctx.platform, async (handle, size) =>
     size > STAGED_JSON_MAX_BYTES ? null : (await readWindow(handle, size, 'start', STAGED_JSON_MAX_BYTES)).bytes
   )
@@ -320,11 +348,11 @@ async function matchesEntry(ctx: StagingContext, path: string, entry: StagedEntr
   return read.kind === 'read' && read.value
 }
 
-/** A regular file with one name at `path` (lstat; a link is none). */
+/** A regular file with one name at `path` (lstat; a link, or a file with a second name, is none). */
 async function regularFileAt(ctx: StagingContext, path: string): Promise<boolean> {
   try {
     const info = await ctx.fs.lstat(path)
-    return info.isFile() && !info.isSymbolicLink()
+    return info.isFile() && !info.isSymbolicLink() && info.nlink <= 1n
   } catch {
     return false
   }
@@ -340,21 +368,59 @@ async function standsAt(ctx: StagingContext, path: string): Promise<boolean> {
   }
 }
 
-/** §5.4 "Continue the update": an apply script that is missing, or whose size or SHA-256 differs from its staged.json
- *  entry, re-copied from `updates/staging/<version>/files/` when that folder holds it; one that cannot be re-copied is
- *  left as it is. The copy takes the staged bytes as they are (the record names no check of them here). */
-async function recopyScripts(input: HandOffInput, applyingDir: string): Promise<void> {
-  const { ctx, plan } = input
-  if (plan.version === null) return
-  const versionDir = join(input.updatesDir, STAGING_FOLDER, plan.version)
-  const entries = await stagedEntries(ctx, versionDir, plan.version)
-  if (entries === null) return
-  for (const name of SCRIPTS) {
-    const entry = entries.find((e) => e.name === name)
-    if (entry === undefined || (await matchesEntry(ctx, join(applyingDir, name), entry))) continue
-    const from = join(versionDir, FILES_FOLDER, name)
-    if (await regularFileAt(ctx, from)) await writeThroughTemp(ctx, applyingDir, name, { from, entry: null })
+/** Nothing stands at `path`: its lstat answers ENOENT (one that fails otherwise proves nothing: not missing). */
+async function missingAt(ctx: StagingContext, path: string): Promise<boolean> {
+  try {
+    await ctx.fs.lstat(path)
+    return false
+  } catch (error) {
+    return codeOf(error) === 'ENOENT'
   }
+}
+
+/** The apply script of the system the hand-off runs on (§5.4 "Windows spawn", "macOS and Linux spawn"). */
+const ownScript = (platform: NodeJS.Platform): (typeof SCRIPTS)[number] => (platform === 'win32' ? 'apply.cmd' : 'apply.sh')
+
+/** This system's apply script is no regular file with one name in `applying/` after the re-copy: `write-failed`. */
+const OWN_SCRIPT_MISSING = Symbol('own-script-missing')
+
+/**
+ * §5.4 "Continue the update" (T7.1 A2 review, minors 3 and 4, record :1540): an apply script that is missing, or whose
+ * size or SHA-256 differs from its staged.json entry, re-copied from `updates/staging/<version>/files/` when that folder
+ * holds it. A missing script: a regular file with one name at its name there, `staging/<version>/` and `files/` real
+ * folders, with or without a usable staged.json; only the "differs" test needs the entry. The copy takes the staged bytes
+ * as they are (no re-hash runs at a continue). A source that cannot be read or copied counts as one that cannot be
+ * re-copied: its `.tmp` removed by its name and the cause in app.log, and the call goes on. Then this system's script
+ * must stand in `applying/` as a regular file with one name (else OWN_SCRIPT_MISSING); the other system's need not.
+ */
+async function recopyScripts(input: HandOffInput, applyingDir: string): Promise<void> {
+  const { ctx } = input
+  const version = input.plan.version
+  const versionDir = version === null ? null : join(input.updatesDir, STAGING_FOLDER, version)
+  const held = versionDir !== null && (await testRealFolder(ctx, versionDir)) === 'real' && (await testRealFolder(ctx, join(versionDir, FILES_FOLDER))) === 'real'
+  if (held && version !== null && versionDir !== null) {
+    const entries = await stagedEntries(ctx, versionDir, version)
+    for (const name of SCRIPTS) {
+      const target = join(applyingDir, name)
+      const entry = entries?.find((e) => e.name === name)
+      const wanted = (await missingAt(ctx, target)) || (entry !== undefined && !(await matchesEntry(ctx, target, entry)))
+      if (!wanted) continue
+      const from = join(versionDir, FILES_FOLDER, name)
+      if (!(await regularFileAt(ctx, from))) continue
+      try {
+        await writeThroughTemp(ctx, applyingDir, name, { from, entry: null })
+      } catch (error) {
+        if (!(error instanceof SourceFailure)) throw error
+        input.report('an apply script could not be re-copied from updates/staging/', error.cause)
+        try {
+          await ctx.fs.unlink(join(applyingDir, `${name}.tmp`))
+        } catch (unlinkError) {
+          input.report('the temp file of an apply script that could not be re-copied could not be removed', causeOf(unlinkError))
+        }
+      }
+    }
+  }
+  if (!(await regularFileAt(ctx, join(applyingDir, ownScript(ctx.platform))))) throw OWN_SCRIPT_MISSING
 }
 
 /** Cap (c): the lowest free of `finish-1` to `finish-3`, created empty; none free throws FINISH_CAP; an lstat that fails
@@ -414,7 +480,18 @@ async function writeApplying(input: HandOffInput, applyingDir: string, state: Ha
         await writeThroughTemp(ctx, applyingDir, name, script.kind === 'bytes' ? { bytes: script.bytes } : { from, entry: script })
       }
     } else {
+      // Record :1540 (T7.1 A2 review, minor 1): after the lock and before its first write a continue tests
+      // updates/applying/ again as a real folder; not one, or a test that proves nothing: nothing written, nothing removed.
+      const applying = await testRealFolder(ctx, applyingDir)
+      if (applying !== 'real') {
+        input.report(applying === 'not-real' ? 'updates/applying/ is not a real folder after the lock' : 'updates/applying/ could not be tested as a real folder after the lock', null)
+        return { kind: 'failed', cls: 'write-failed' }
+      }
       const before = await readKeyFile(ctx, join(applyingDir, HANDOFF_FILE))
+      if (before === TOO_LONG) {
+        input.report('handoff.txt is longer than the 65,536 bytes step (1) reads: not rewritten', null)
+        return { kind: 'failed', cls: 'write-failed' }
+      }
       await writeThroughTemp(ctx, applyingDir, HANDOFF_FILE, { bytes: rewrittenHandoffFile(before, input.parts.pid, input.computer, plan.version) })
       await recopyScripts(input, applyingDir)
     }
@@ -432,7 +509,8 @@ async function writeApplying(input: HandOffInput, applyingDir: string, state: Ha
     }
   } catch (error) {
     if (error === FINISH_CAP) return { kind: 'failed', cls: 'finish-cap' }
-    input.report('a write of updates/applying/ after the lock failed', causeOf(error))
+    if (error === OWN_SCRIPT_MISSING) input.report('the apply script of this system is not a regular file with one name in updates/applying/', null)
+    else input.report('a write of updates/applying/ after the lock failed', error instanceof SourceFailure ? error.cause : causeOf(error))
     return { kind: 'failed', cls: 'write-failed' }
   }
 }
@@ -482,11 +560,12 @@ async function classOf(input: HandOffInput, code: string, shell: string): Promis
 }
 
 /** `helper-blocked <v> <token> os=<os> boot=<boot>` (§5.3), only for a version (none: no line, §5.3) and on a real
- *  `updates/`; a failed append goes to app.log. */
+ *  `updates/`, appended every time (§5.4 (d): no "unless", that test is cap (b)'s alone; T7.1 A2 review, major 1); a
+ *  failed append goes to app.log. */
 async function helperBlocked(input: HandOffInput, state: HandOffState): Promise<void> {
   const version = input.plan.version
   if (!state.updatesReal || version === null || parseSemver(version) === null) return
-  const end = await appendHelperBlocked(input.updatesDir, version, input.computer, input.ctx.fs, input.ctx.platform)
+  const end = await appendFailedHandoffLine(input.updatesDir, version, input.computer, input.ctx.fs, input.ctx.platform)
   if (end.kind === 'failed') input.report('the helper-blocked line could not be written', end.cause)
 }
 
@@ -513,7 +592,8 @@ async function removeCreated(input: HandOffInput, dir: string): Promise<void> {
 }
 
 /** Main's helper-blocked box: until it is closed, at most 60 s; after a missing acknowledgement it closes as soon as
- *  `started` appears (O-5). Ends at once when the app exited. */
+ *  `started` appears (O-5). Ends at once when the app exited, or (a failed spawn's box: no spawn ran) when a signal or a
+ *  session end asked the app to end (record :1524, T7.1 A2 review B-2): within one poll. */
 async function showBox(input: HandOffInput, dir: string, watchStarted: boolean): Promise<void> {
   const stop = new AbortController()
   let closed = false
@@ -527,7 +607,7 @@ async function showBox(input: HandOffInput, dir: string, watchStarted: boolean):
     closed = true
   })()
   const started = join(dir, STARTED_FILE)
-  while (!closed && !input.control.exited() && input.monotonic() < end) {
+  while (!closed && !input.control.exited() && !input.control.endAsked() && input.monotonic() < end) {
     if (watchStarted && (await standsAt(input.ctx, started))) break
     await input.parts.delay(POLL_MS)
   }
@@ -559,6 +639,10 @@ async function handOffOnce(input: HandOffInput): Promise<void> {
   if (control.endAsked()) return
   const start = await startFor(input)
   if (start.kind === 'failed') return afterFailedSpawn(input, dir, start.cls, state)
+  // An end asked during the shell's lookup (its stat calls on macOS and Linux): nothing is spawned (T7.1 A2 review B-3).
+  // From here to start.run() nothing is awaited; an end asked while the spawn waits for its `spawn` event exits the app
+  // as it comes (the lifecycle's control.spawned()), before the handoff-spawned line.
+  if (control.endAsked()) return
   const at = input.monotonic()
   const code = await spawnOnce(start)
   if (code !== null) return afterFailedSpawn(input, dir, await classOf(input, code, start.shell), state)

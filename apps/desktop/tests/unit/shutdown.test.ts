@@ -1990,4 +1990,87 @@ describe('the hand-off\u{2019}s quit and the lifecycle\u{2019}s hold (app-update
     await h.willQuit()
     expect(h.calls).toEqual(['first called off', 'teardown', 'second clean', 'exit'])
   })
+
+  // Fix round 1 (lens B B-4, probe 4): the hand-off's exit in a `finally`: a hand-off that rejects while the log line for
+  // it throws too still ends in one exit (and leaves no unhandled rejection behind).
+  it('a hand-off that rejects while its log line throws: one exit all the same', async () => {
+    const calls: string[] = []
+    const exits: number[] = []
+    const handlers = createAppLifecycleHandlers({
+      performShutdown: async (outcome) => {
+        calls.push('teardown')
+        outcome?.('clean')
+      },
+      emergencyLock: () => 'clean',
+      exit: (code) => {
+        calls.push('exit')
+        exits.push(code)
+      },
+      createWindow: () => undefined,
+      mainWindowCount: () => 1,
+      platform: 'win32',
+      quit: () => undefined,
+      killSidecarChildren: () => undefined,
+      log: {
+        info: () => undefined,
+        error: () => {
+          calls.push('log.error threw')
+          throw new Error('injected: the log line failed')
+        }
+      }
+    })
+    handlers.armHandoff({
+      afterLock: async () => {
+        calls.push('hand-off rejected')
+        throw new Error('injected: the hand-off failed')
+      },
+      calledOff: () => undefined
+    })
+    handlers.onWillQuit(quitEvent())
+    await until(() => exits.length > 0, 'the exit')
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(calls).toEqual(['teardown', 'hand-off rejected', 'log.error threw', 'exit'])
+    expect(exits).toEqual([0])
+  })
+
+  // Fix round 1 (lens B B-1): a session end while a hand-off is armed calls it off first; a call-off that throws is
+  // logged and never keeps the lock from running, and the hold is dropped all the same.
+  it('a session end while armed whose call-off throws: the throw logged, then the lock; a later will-quit hands nothing off', async () => {
+    const calls: string[] = []
+    const exits: number[] = []
+    const handlers = createAppLifecycleHandlers({
+      performShutdown: async (outcome) => {
+        calls.push('teardown')
+        outcome?.('clean')
+      },
+      emergencyLock: () => {
+        calls.push('lock')
+        return 'clean'
+      },
+      exit: (code) => {
+        calls.push('exit')
+        exits.push(code)
+      },
+      createWindow: () => undefined,
+      mainWindowCount: () => 1,
+      platform: 'win32',
+      quit: () => undefined,
+      killSidecarChildren: () => undefined,
+      log: { info: () => undefined, error: (message: string) => void calls.push(`log.error ${message}`) }
+    })
+    handlers.armHandoff({
+      afterLock: async () => void calls.push('handed off'),
+      calledOff: () => {
+        calls.push('called off (throws)')
+        throw new Error('injected: the call-off failed')
+      }
+    })
+    handlers.onSessionEnd({ reasons: ['shutdown'] })
+    expect(calls).toEqual(['called off (throws)', 'log.error quit: the armed hand-off could not be called off', 'lock'])
+    handlers.onWillQuit(quitEvent())
+    await until(() => exits.length > 0, 'the exit')
+    expect(calls).not.toContain('handed off')
+    expect(calls.filter((c) => c.startsWith('called off'))).toHaveLength(1)
+    expect(exits).toEqual([0])
+  })
 })
