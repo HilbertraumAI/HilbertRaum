@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import * as ts from 'typescript'
-import { constants, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { constants, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { readUnconfirmed, type UnconfirmedRead } from '../../src/main/services/updates/confirm'
 import { NODE_STAGING_FS, type StagingContext, type StagingFileSystem } from '../../src/main/services/updates/staging'
 import { DESKTOP_ROOT } from '../helpers/repo-files'
@@ -14,9 +14,10 @@ import { DESKTOP_ROOT } from '../helpers/repo-files'
 // is no regular file from a damaged file (never read or deleted, §5.7 "`unconfirmed.txt` is stale"). The byte rules the
 // field prints stay tests/unit/updates-support-details.test.ts's `Unconfirmed` rows, unchanged. Here: each of the five
 // answers on a scratch drive, with G0's and the fields' bounds at their edges (from part A2 on, a wrong answer there is a
-// deletion or a missed one), then every case of the golden tests/fixtures/updates/confirm/cases.json that writes the
-// file, read from the golden's bytes, with the answer the golden decides. The block only reads: no row writes
-// `confirmed/`, a count file or a log line.
+// deletion or a missed one), then every case of the golden tests/fixtures/updates/confirm/cases.json whose own event
+// touches the file, built in its form, with the answer the golden decides (a case this box cannot build, and part A2's
+// short reads, are skipped rows that name their condition). The block only reads: no row writes `confirmed/`, a count
+// file or a log line.
 
 const UNCONFIRMED = 'unconfirmed.txt'
 
@@ -34,7 +35,8 @@ const latin1 = (text: string): Buffer => Buffer.from(text, 'latin1')
 /** A failure other than ENOENT, as a file-system call throws it. */
 const failure = (code: string, syscall: string): Error => Object.assign(new Error(code), { code, syscall })
 
-/** node:fs's calls with one call on `unconfirmed.txt` failing: its `lstat`, its `open`, or a `read` of the open file. */
+/** node:fs's calls with one call on `unconfirmed.txt` failing: its `lstat`, its `open`, the open file's `stat` (`fstat`),
+ *  or a `read` of the open file. */
 function failingOn(op: string, code: string, syscall: string): Partial<StagingFileSystem> {
   const mine = (path: string): boolean => basename(path) === UNCONFIRMED
   switch (op) {
@@ -42,6 +44,13 @@ function failingOn(op: string, code: string, syscall: string): Partial<StagingFi
       return { lstat: (path) => (mine(path) ? Promise.reject(failure(code, syscall)) : NODE_STAGING_FS.lstat(path)) }
     case 'open':
       return { open: (path, flags) => (mine(path) ? Promise.reject(failure(code, syscall)) : NODE_STAGING_FS.open(path, flags)) }
+    case 'fstat':
+      return {
+        open: async (path, flags) => {
+          const handle = await NODE_STAGING_FS.open(path, flags)
+          return mine(path) ? { ...handle, stat: () => Promise.reject(failure(code, syscall)) } : handle
+        }
+      }
     case 'read':
       return {
         open: async (path, flags) => {
@@ -169,7 +178,8 @@ describe('readUnconfirmed: the five answers', () => {
 
   // G0's two bounds and §5.1's field bounds, each at its edge (record §5.1 G0; §5.9 `Unconfirmed`): a line over 1,024
   // bytes after the trimming is skipped, so a later line decides; a field over 64 bytes leaves the first line not valid;
-  // only the file's first 65,536 bytes are read. The 64-byte version and token are the version row below.
+  // only the file's first 65,536 bytes are read; one CR at a line's end is removed, never two. The 64-byte version and
+  // token are the version row below.
   const padded = (bytes: number): string => `1.2.0 abc123 ${'x'.repeat(bytes - 13)}`
   it.each<[string, string, UnconfirmedRead]>([
     ['a line of 1,025 bytes after the trimming is skipped, and the valid line after it decides', `${padded(1_025)}\n1.3.0 def456\n`, { kind: 'version', version: '1.3.0', token: 'def456' }],
@@ -177,7 +187,8 @@ describe('readUnconfirmed: the five answers', () => {
     ['a version of 65 bytes: damaged, the later valid line deciding nothing', `1.2.0-${'a'.repeat(59)} abc123\n1.3.0 def456\n`, { kind: 'damaged' }],
     ['a token of 65 bytes: damaged, the later valid line deciding nothing', `1.2.0 ${'T'.repeat(65)}\n1.3.0 def456\n`, { kind: 'damaged' }],
     ['the only valid line begins after the first 65,536 bytes: damaged', `${'\n'.repeat(65_536)}1.2.0 abc123\n`, { kind: 'damaged' }],
-    ['a valid first line followed by 70,000 bytes: its version', `1.2.0 abc123\n${'x'.repeat(70_000)}`, { kind: 'version', version: '1.2.0', token: 'abc123' }]
+    ['a valid first line followed by 70,000 bytes: its version', `1.2.0 abc123\n${'x'.repeat(70_000)}`, { kind: 'version', version: '1.2.0', token: 'abc123' }],
+    ['a line ending in two CRs keeps one after the removal, fails the byte rule and is skipped', '1.3.0 abc123\r\r\n1.2.0 abc123\n', { kind: 'version', version: '1.2.0', token: 'abc123' }]
   ])('at the bounds: %s', async (_label, text, answer) => {
     const { root, updates } = scratchDrive()
     writeFileSync(join(updates, UNCONFIRMED), latin1(text))
@@ -194,15 +205,33 @@ describe('readUnconfirmed: the five answers', () => {
   })
 })
 
-// ---- the golden (T7.0g, written from the record alone): every case of confirm/cases.json that writes the file
+// ---- the golden (T7.0g, written from the record alone, and its addendum): every case of confirm/cases.json whose own
+// event touches the file, built on a scratch drive in the case's form (bytes, a folder, a link, a junction, a second
+// name, a replacement after the lstat), with its faults on the file's read calls. A case this box cannot build, and the
+// cases part A2 owns, are skipped by a named condition, each listed in the run's output as a skipped row.
 
-/** One drive entry by ../handoff/schema.md's forms (only those that hold bytes are read here). */
-type Entry = { text?: string; hex?: string; empty?: boolean; lines?: string[]; eol?: 'lf' | 'crlf' } & Record<string, unknown>
+/** One drive entry by ../handoff/schema.md's and confirm/schema.md's forms: bytes (text, hex, empty, lines), a folder
+ *  (`dir`), a symbolic link (`link`), a junction (`junction`), and bytes with a second name (`secondName`). */
+type Entry = {
+  text?: string
+  hex?: string
+  empty?: boolean
+  lines?: string[]
+  eol?: 'lf' | 'crlf'
+  dir?: boolean
+  link?: string
+  junction?: string
+  secondName?: string
+} & Record<string, unknown>
+/** A fault (confirm/schema.md "faults"): a call that fails with `code`, a read that answers only its first `short`
+ *  bytes, or (`write`) every call that would change the entry. */
+type Fault = { op: string; path: string; code?: string; syscall?: string; short?: number }
 interface ConfirmCase {
   id: string
-  host?: { running?: string }
+  host?: { running?: string; os?: string }
   drive: { base: string; from?: string; set?: Record<string, Entry | null> }
-  faults?: Array<{ op: string; path: string; code: string; syscall: string }>
+  faults?: Fault[]
+  during?: Array<{ after: string; set: Record<string, Entry | null> }>
   expect: { confirms: boolean; log: string[] }
 }
 const GOLDEN = JSON.parse(readFileSync(join(DESKTOP_ROOT, 'tests', 'fixtures', 'updates', 'confirm', 'cases.json'), 'utf8')) as {
@@ -212,7 +241,79 @@ const GOLDEN = JSON.parse(readFileSync(join(DESKTOP_ROOT, 'tests', 'fixtures', '
 const FILE = 'updates/unconfirmed.txt'
 /** confirm/schema.md: "the app that starts is version `1.1.0` unless `host.running` says otherwise". */
 const runningOf = (c: ConfirmCase): string => c.host?.running ?? '1.1.0'
-const faultsOn = (c: ConfirmCase): NonNullable<ConfirmCase['faults']> => (c.faults ?? []).filter((f) => f.path === FILE)
+/** Every fault of a case on the file, of any form. */
+const faultsOn = (c: ConfirmCase): Fault[] => (c.faults ?? []).filter((f) => f.path === FILE)
+
+/** The calls of one read of the file (`readCheckedFile`): its `lstat`, its open, the open file's `stat` and a read. A
+ *  fault on one of them fails the read. The close is not one: the answer is settled before it, and its failure is
+ *  swallowed (last-result.ts `closeQuietly`). */
+const READ_OPS = ['lstat', 'open', 'fstat', 'read']
+
+/** A fault's form for the reader: `read` (a read call fails with a code), `short` (a read answers fewer bytes than the
+ *  file's size), `write` (the deletion fails: not the reader's, whose read answers), or null (no form this block knows). */
+function faultFormOf(f: Fault): 'read' | 'short' | 'write' | null {
+  if (f.op === 'write') return 'write'
+  if (READ_OPS.includes(f.op) && typeof f.short === 'number') return 'short'
+  if (READ_OPS.includes(f.op) && typeof f.code === 'string') return 'read'
+  return null
+}
+
+/** The faults that fail the reader's read of the file. */
+const readFaultsOn = (c: ConfirmCase): Fault[] => faultsOn(c).filter((f) => faultFormOf(f) === 'read')
+
+/** What the reader answers for the forms that are no plain file at the name, stated once: record §5.7 "The confirmation
+ *  module" as built (docs/app-updates.md:2724 at 3c24b811) answers `not-a-file` for "a folder, a link, a regular file
+ *  with a second name, a file replaced between the `lstat` and the open". Each form of confirm/schema.md, with the words
+ *  of that row it stands for. */
+const NOT_A_FILE = {
+  dir: 'a folder',
+  link: 'a link',
+  junction: 'a link (a junction, win32)',
+  secondName: 'a regular file with a second name',
+  during: 'a file replaced between the lstat and the open'
+} as const
+type Form = keyof typeof NOT_A_FILE
+
+/** The case's form at the name that is no plain file, or null where the name holds bytes alone. */
+function formOf(c: ConfirmCase): Form | null {
+  if ((c.during ?? []).some((d) => d.after === 'lstat' && d.set[FILE] !== undefined)) return 'during'
+  const own = c.drive.set?.[FILE]
+  if (own === undefined || own === null) return null
+  if (own.dir === true) return 'dir'
+  if (typeof own.link === 'string') return 'link'
+  if (typeof own.junction === 'string') return 'junction'
+  if (typeof own.secondName === 'string') return 'secondName'
+  return null
+}
+
+/** The cases part A2 owns, out of this pass (S2, record §5.7 "`unconfirmed.txt` is stale", docs/app-updates.md:2696 at
+ *  3c24b811): a read that answers fewer bytes than the file's size counts as a read that failed for the confirmation,
+ *  the support field printing as before. A1's reader does not tell a short read apart, and nothing of it is asserted. */
+const S2_PART_A2 = ['cf-short-read-looks-damaged', 'cf-short-read-looks-valid']
+
+/** Whether this account may make a symbolic link: one try in the temp folder (win32 needs the privilege or Developer
+ *  Mode for it; macOS and Linux need neither). Only a refusal (EPERM) answers no. */
+function canMakeSymlinks(): boolean {
+  const dir = mkdtempSync(join(tmpdir(), 'hr-confirm-symlink-probe-'))
+  try {
+    symlinkSync(join(dir, 'target.txt'), join(dir, 'link.txt'), 'file')
+    return true
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EPERM') return false
+    throw error
+  }
+}
+const SYMLINKS = canMakeSymlinks()
+
+/** Why a case is not run on this box, or null: part A2's (S2); a host of another system; a link this account cannot
+ *  make; a junction off win32. */
+function skipReason(c: ConfirmCase): string | null {
+  if (S2_PART_A2.includes(c.id)) return 'S2, part A2: a short read counts as a read that failed for the confirmation'
+  if (c.host?.os !== undefined && c.host.os !== process.platform) return `the case\u{2019}s host is ${c.host.os}`
+  if (formOf(c) === 'junction' && process.platform !== 'win32') return 'a junction is win32\u{2019}s form'
+  if (formOf(c) === 'link' && !SYMLINKS) return 'no symbolic link on this account (the probe in the temp folder was refused: win32 needs the privilege or Developer Mode)'
+  return null
+}
 
 /** An entry's exact bytes (text: ASCII with LF; hex; an empty file; lines with their line end), or null. */
 function bytesOf(entry: Entry): Buffer | null {
@@ -253,14 +354,15 @@ function versionIn(bytes: Buffer, v: string): UnconfirmedRead {
   return { kind: 'version', version: v, token: [...tokens][0]! }
 }
 
-/** The cases whose drive writes the file (its `set`, in any form that holds bytes) or whose faults name it. */
-const WRITERS = GOLDEN.cases.filter((c) => (c.drive.set?.[FILE] ?? null) !== null || faultsOn(c).length > 0)
+/** The cases whose own event touches the file: their drive sets it (in any form), their faults name it, or a `during`
+ *  entry replaces it. */
+const WRITERS = GOLDEN.cases.filter((c) => (c.drive.set?.[FILE] ?? null) !== null || faultsOn(c).length > 0 || formOf(c) === 'during')
 
-/** The answer a case's expected end decides, or null where it decides none: a fault on the file, a read that failed; a
- *  start that confirms, this app's version; a `reason=stale` line, the version it names; a `reason=damaged` line, a
- *  damaged file. */
+/** The answer a case's expected end decides, or null where it decides none: a fault on a read call of the file, a read
+ *  that failed; a start that confirms, this app's version; a `reason=stale` line, the version it names; a
+ *  `reason=damaged` line, a damaged file. */
 function decidedBy(c: ConfirmCase): UnconfirmedRead | null {
-  if (faultsOn(c).length > 0) return { kind: 'read-failed' }
+  if (readFaultsOn(c).length > 0) return { kind: 'read-failed' }
   if (c.expect.confirms) return versionIn(fileOf(c), runningOf(c))
   for (const line of c.expect.log) {
     const stale = / unconfirmed-stale version=(\S+) reason=stale$/.exec(line)
@@ -270,8 +372,13 @@ function decidedBy(c: ConfirmCase): UnconfirmedRead | null {
   return null
 }
 
-/** Every case whose file the golden gives as bytes (its own `set` or its base's), with no fault on the file. */
-const READERS = GOLDEN.cases.filter((c) => fileBytesOf(c) !== null && faultsOn(c).length === 0)
+/** The cases whose answer the bytes at the name decide: bytes alone (no form of `NOT_A_FILE`), no fault on a read call
+ *  of the file and no short read (a `write` fault leaves the read as it is). */
+const holdsBytes = (c: ConfirmCase): boolean =>
+  fileBytesOf(c) !== null && formOf(c) === null && faultsOn(c).every((f) => faultFormOf(f) === 'write')
+
+/** Every case whose answer its bytes decide (its own `set` or its base's). */
+const READERS = GOLDEN.cases.filter(holdsBytes)
 
 /** The other cases that hold `c`'s bytes at the name and whose expected end decides an answer, with that answer. */
 function twinsOf(c: ConfirmCase): Array<{ id: string; answer: UnconfirmedRead }> {
@@ -286,7 +393,8 @@ function twinsOf(c: ConfirmCase): Array<{ id: string; answer: UnconfirmedRead }>
 const answersOfTwins = (c: ConfirmCase): string[] => [...new Set(twinsOf(c).map(({ answer }) => JSON.stringify(answer)))]
 
 /** The answer the golden implies for a case: the one its expected end decides, else the one answer of its twins (a case
- *  that is not stale for another reason, or one that `applying/` stops: its end records and removes nothing). */
+ *  whose end records and removes nothing for a reason that is not the file's: an artifact that carries its version,
+ *  `applying/`, a failed back end, another copy of the app, a listing or a deletion that fails). */
 function impliedBy(c: ConfirmCase): UnconfirmedRead {
   const decided = decidedBy(c)
   if (decided !== null) return decided
@@ -295,31 +403,141 @@ function impliedBy(c: ConfirmCase): UnconfirmedRead {
   return JSON.parse(answers[0]!) as UnconfirmedRead
 }
 
-/** The reader's answer on a scratch drive holding `bytes` at the name, with the case's faults on the file. */
-async function answerOn(bytes: Buffer, faults: NonNullable<ConfirmCase['faults']> = []): Promise<UnconfirmedRead> {
+/** The reader's answer on a scratch drive holding `bytes` at the name (a base's file). */
+async function answerOn(bytes: Buffer): Promise<UnconfirmedRead> {
   const { root, updates } = scratchDrive()
   writeFileSync(join(updates, UNCONFIRMED), bytes)
-  const over = faults.reduce<Partial<StagingFileSystem>>((calls, f) => ({ ...calls, ...failingOn(f.op, f.code, f.syscall) }), {})
-  const answer = await readAt(root, over)
+  const answer = await readAt(root)
   expect(readdirSync(updates), 'nothing made beside the file').toEqual([UNCONFIRMED])
   expect(readFileSync(join(updates, UNCONFIRMED)).equals(bytes), 'the file unchanged').toBe(true)
   return answer
+}
+
+/** The entries a case's drive holds (its base's, unless it takes the base from ../handoff, then its own `set`). */
+function entriesOf(c: ConfirmCase): Record<string, Entry | null> {
+  return { ...(c.drive.from === undefined ? GOLDEN.bases[c.drive.base]?.entries : {}), ...c.drive.set }
+}
+
+/** The case built on a scratch drive in its form, the read calls it hands the reader in front of node:fs's (the
+ *  `during` swap; the faults on the file's read calls), and a check, after the read, that the entry at the name and the
+ *  names in `updates/` are as the case left them. */
+function buildCase(c: ConfirmCase): { root: string; over: Partial<StagingFileSystem>; unchanged: () => void } {
+  const { root, updates } = scratchDrive()
+  const at = join(updates, UNCONFIRMED)
+  const entries = entriesOf(c)
+  const own = c.drive.set?.[FILE] ?? null
+  let over: Partial<StagingFileSystem> = {}
+  let left: { bytes: Buffer } | { kind: 'folder' | 'link' }
+  switch (formOf(c)) {
+    case 'dir':
+      mkdirSync(at)
+      left = { kind: 'folder' }
+      break
+    case 'link': {
+      // A link to the file the case holds at its target, else a dangling one.
+      const target = join(root, own!.link!)
+      const held = entries[own!.link!]
+      const bytes = held === undefined || held === null ? null : bytesOf(held)
+      if (bytes !== null) {
+        mkdirSync(dirname(target), { recursive: true })
+        writeFileSync(target, bytes)
+      }
+      symlinkSync(target, at, 'file')
+      left = { kind: 'link' }
+      break
+    }
+    case 'junction': {
+      // A junction to the folder the case holds (an entry below it), else a dangling one: made to a folder, which then goes.
+      const target = join(root, own!.junction!)
+      const held = Object.keys(entries).some((name) => name.startsWith(`${own!.junction!}/`) && entries[name] !== null)
+      mkdirSync(target, { recursive: true })
+      symlinkSync(target, at, 'junction')
+      if (!held) rmdirSync(target)
+      left = { kind: 'link' }
+      break
+    }
+    case 'secondName':
+      writeFileSync(at, fileOf(c))
+      mkdirSync(dirname(join(root, own!.secondName!)), { recursive: true })
+      linkSync(at, join(root, own!.secondName!))
+      left = { bytes: fileOf(c) }
+      break
+    case 'during': {
+      // After the reader's first lstat of the file has answered, before its open: the old file moves by a rename out
+      // of the drive root on the same file system, so no file system gives its number to the new one (schema "during").
+      writeFileSync(at, fileOf(c))
+      const next = bytesOf(c.during!.find((d) => d.after === 'lstat')!.set[FILE]!)!
+      let swapped = false
+      over = {
+        lstat: async (path) => {
+          const stats = await NODE_STAGING_FS.lstat(path)
+          if (!swapped && path === at) {
+            swapped = true
+            renameSync(at, join(dirname(root), 'replaced-unconfirmed.txt'))
+            writeFileSync(at, next)
+          }
+          return stats
+        }
+      }
+      left = { bytes: next }
+      break
+    }
+    default:
+      writeFileSync(at, fileOf(c))
+      left = { bytes: fileOf(c) }
+  }
+  for (const f of readFaultsOn(c)) over = { ...over, ...failingOn(f.op, f.code!, f.syscall ?? f.op) }
+  const names = readdirSync(updates).sort()
+  const unchanged = (): void => {
+    expect(readdirSync(updates).sort(), 'the names in updates/ as the case left them').toEqual(names)
+    const entry = lstatSync(at)
+    if ('bytes' in left) {
+      expect(entry.isFile() && readFileSync(at).equals(left.bytes), 'the file at the name unchanged').toBe(true)
+      if (formOf(c) === 'secondName') expect(entry.nlink, 'its second name still there').toBe(2)
+    } else expect(left.kind === 'folder' ? entry.isDirectory() : entry.isSymbolicLink(), `the ${left.kind} at the name unchanged`).toBe(true)
+  }
+  return { root, over, unchanged }
 }
 
 describe('readUnconfirmed: the golden cases that write updates/unconfirmed.txt (tests/fixtures/updates/confirm/cases.json)', () => {
   // No answer is typed here (fix round 1, lens A N-3): a case whose own end decides none holds the bytes of cases whose
   // end does, and takes their one answer.
   it('each case whose expected end decides nothing holds the bytes of a case whose end decides, all with one answer', () => {
-    for (const c of WRITERS.filter((w) => decidedBy(w) === null)) {
+    for (const c of WRITERS.filter((w) => holdsBytes(w) && decidedBy(w) === null)) {
       expect(twinsOf(c).length, `${c.id}: a case with its bytes whose end decides`).toBeGreaterThan(0)
       expect(answersOfTwins(c), `${c.id}: one answer among them`).toHaveLength(1)
     }
   })
 
-  // The answer in full: a version's token too, read from the golden's bytes.
-  it.each(WRITERS.map((c) => [c.id, c] as const))('%s', async (_id, c) => {
-    expect(await answerOn(fileOf(c), faultsOn(c))).toEqual(impliedBy(c))
+  // A case of a form this block does not build, or a fault of one, would otherwise be read as plain bytes; and the S2
+  // list holds exactly the cases whose read is short.
+  it('every such case uses a form this block builds, and the S2 list names exactly the short reads', () => {
+    for (const c of WRITERS) {
+      for (const f of faultsOn(c)) expect(faultFormOf(f), `${c.id}: the fault ${JSON.stringify(f)}`).not.toBeNull()
+      for (const d of c.during ?? []) expect(d.after, `${c.id}: a during step`).toBe('lstat')
+      const own = c.drive.set?.[FILE] ?? null
+      if (own !== null) expect(formOf(c) !== null || bytesOf(own) !== null, `${c.id}: an entry of a known form`).toBe(true)
+    }
+    expect(WRITERS.filter((c) => faultsOn(c).some((f) => faultFormOf(f) === 'short')).map((c) => c.id).sort()).toEqual([...S2_PART_A2].sort())
   })
+
+  // The answer in full: a version's token too, read from the golden's bytes; `not-a-file` for every form of
+  // `NOT_A_FILE`, whose case must then decide nothing by its end (such an entry is never read or deleted and confirms
+  // nothing). A case not run here is a skipped row whose title names its condition.
+  for (const c of WRITERS) {
+    const skip = skipReason(c)
+    if (skip !== null) {
+      it.skip(`${c.id} (skipped: ${skip})`, () => {})
+      continue
+    }
+    it(c.id, async () => {
+      const form = formOf(c)
+      if (form !== null) expect(decidedBy(c), `${c.id}: its end decides nothing for ${NOT_A_FILE[form]}`).toBeNull()
+      const { root, over, unchanged } = buildCase(c)
+      expect(await readAt(root, over)).toEqual(form !== null ? { kind: 'not-a-file' } : impliedBy(c))
+      unchanged()
+    })
+  }
 
   // The two bases of this file hold the file too; each reads as the version its cases that confirm imply.
   it.each(Object.keys(GOLDEN.bases).filter((base) => GOLDEN.bases[base]!.entries[FILE] !== undefined))('the base %s', async (base) => {
