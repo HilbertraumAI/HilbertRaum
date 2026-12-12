@@ -43,7 +43,8 @@ type PairedCode =
   | 'UPD-NOT-DRIVE-APP'
   | 'UPD-HELPER-BLOCKED'
 
-/** The code-to-key table (copy deck §3.4, codes 1 to 28; §3.5, codes 29 and 33; §3.6, the hand-off's refusals). */
+/** The code-to-key table (copy deck §3.4, codes 1 to 28; §3.5, codes 29 and 33; P7 copy deck §3.3, §3.5, §3.8, the
+ *  hand-off's refusals). */
 const KEYS = {
   'UPD-NOT-AVAILABLE': { text: 'updates.import.notAvailable.text', help: 'updates.import.notAvailable.help' },
   'UPD-TOO-NEW': { text: 'updates.import.tooNew.text', help: 'updates.import.tooNew.help' },
@@ -196,11 +197,11 @@ export function refusalMessage(refusal: ImportRefusal, i18n: Translate): UpdateM
 }
 
 /**
- * A hand-off refusal's message (P7, T7.1 part C; copy deck §3.6; docs/app-updates.md §5.4 "When it fails", §3.7), or null
- * for a code this part does not show. The import's codes show as the import shows them; kind 1 (code 29) as the
- * sweep's notice; kind 2 (`recheck`) under the lead line `updates.restart.recheckLead`, the verdict's own text as the
- * second line and its help under "What you can do" (the frame prints `text`, then `detail`). The code stays the
- * verdict's own on the reference line.
+ * A hand-off refusal's message (P7, T7.1 part C; P7 copy deck §3.3, §3.5, §3.8; docs/app-updates.md §5.4 "When it
+ * fails", §3.7), or null for a code this part does not show. The import's codes show as the import shows them; kind 1
+ * (code 29) as the sweep's notice; kind 2 (`recheck`) under the lead line `updates.restart.recheckLead`, the verdict's own
+ * text as the second line and its help under "What you can do" (the frame prints `text`, then `detail`). The code stays
+ * the verdict's own on the reference line.
  */
 export function handoffRefusalMessage(refusal: HandoffRefusal, recheck: boolean, i18n: Translate): UpdateMessage | null {
   let message: UpdateMessage

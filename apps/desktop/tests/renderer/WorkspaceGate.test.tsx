@@ -7,6 +7,7 @@ import { WorkspaceGate } from '../../src/renderer/screens/WorkspaceGate'
 import { SettingsScreen } from '../../src/renderer/screens/SettingsScreen'
 import { claimDamagedNotice } from '../../src/renderer/screens/updates/update-reminders'
 import { __resetSupportCopyForTests } from '../../src/renderer/screens/updates/SupportCopy'
+import { takeUnheldOutcome } from '../../src/renderer/screens/updates/staged-facts'
 import { passwordStrength } from '../../src/renderer/components'
 import { t, UI_LANGUAGE_CODES, type MessageKey, type UiLanguage } from '../../src/shared/i18n'
 import { RELEASES_ADDRESS, UPDATE_ADDRESS } from '../../src/shared/update-address'
@@ -1819,6 +1820,255 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       expect(within(box).getByText(rehash(50))).toBeVisible()
       expect(within(box).getByRole('button', { name: IMPORT })).toHaveAttribute('aria-disabled', 'true')
       expect(unlock).toHaveBeenCalledTimes(2)
+    })
+
+    // T7.1 part C, fix round 1 (disposition-1.md; record §3.7 "Where the focus goes", §5.7 "Where the offers show"): lens
+    // A's probe rows at the gate. R2: the restart dialog from the sheet with the banner's import behind it, and from the
+    // start-failure card; F3: the focus after "Not now" when the dialog opened with the sheet; F2: the gate's own answer
+    // that no place drew, given back at the unlock; F4: the start-failure card's offer leaving with the focus inside it;
+    // F5: UPD-OLDER-THAN-DRIVE holds nothing.
+    describe('the review’s rows at the gate (fix round 1)', () => {
+      // A row that leaves an answer in this window's keeping would hand it to the next row's first read.
+      afterEach(() => {
+        takeUnheldOutcome()
+      })
+
+      const DIALOG_TITLE = 'Restart HilbertRaum now?'
+      const NOT_NOW = 'Not now'
+      const CONFIRM: HandoffAnswer = { kind: 'confirm', token: 'token-7', version: '0.2.0', mac: false }
+      const KIND1: HandoffAnswer = { kind: 'refused', refusal: { code: 'UPD-FILE-DAMAGED-ON-DRIVE', params: {} }, recheck: false }
+      const pause = (ms: number): Promise<void> =>
+        act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, ms))
+        })
+      const openDialogs = (): NodeListOf<Element> => document.querySelectorAll('[role="alertdialog"]')
+
+      /** The unlock screen (no failure yet) over `status`; resolves once the gate has read it. */
+      async function unlockScreen(status: () => UpdatesStatus, over: Partial<PreloadApi>): Promise<User> {
+        const user = userEvent.setup()
+        stubGate(status, over)
+        render(<WorkspaceGate state={LOCKED_ENCRYPTED_WORKSPACE} onUnlocked={vi.fn()} />)
+        await act(async () => {})
+        return user
+      }
+
+      /** Presses the sheet's "Restart and update", lets main report the re-hash, and closes the sheet while the call checks. */
+      async function pressInSheetAndClose(user: User, main: { status: UpdatesStatus }): Promise<void> {
+        const sheet = await openSheet(user)
+        await user.click(await within(sheet).findByRole('button', { name: RESTART }))
+        main.status = CHECKS
+        await within(sheet).findByText(rehash(50))
+        await closeSheet(user, sheet)
+        // Nothing of the check shows on the unlock card while the sheet is closed.
+        expect(screen.queryByText(rehash(50))).not.toBeInTheDocument()
+      }
+
+      it('R2: the sheet, with the banner’s import behind it: one restart dialog, “Not now” has the focus; Escape sends abort, the sheet stays, the focus is back on the sheet’s offer', async () => {
+        const user = userEvent.setup()
+        const handoff = vi.fn<PreloadApi['updatesHandoff']>().mockResolvedValueOnce(CONFIRM).mockResolvedValueOnce({ kind: 'aborted' })
+        const cancel = vi.fn(async () => ({ kind: 'idle' as const }))
+        await refuse(user, 'unlock', 'workspace_newer', READY, { updatesHandoff: handoff, updatesCancel: cancel })
+        expect(await within(await findBannerBox()).findByRole('button', { name: IMPORT })).toBeEnabled()
+        const sheet = await openSheet(user)
+        const offer = await within(sheet).findByRole('button', { name: RESTART })
+        await user.click(offer)
+        const dialog = await screen.findByRole('alertdialog', { name: DIALOG_TITLE })
+        expect(openDialogs()).toHaveLength(1)
+        await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: NOT_NOW })))
+
+        await user.keyboard('{Escape}')
+        await waitFor(() => expect(openDialogs()).toHaveLength(0))
+        expect(handoff.mock.calls).toEqual([[{ action: 'restart', version: '0.2.0' }], [{ action: 'abort', confirmToken: 'token-7' }]])
+        expect(cancel).not.toHaveBeenCalled()
+        // The sheet did not close with the dialog's Escape.
+        expect(await screen.findByRole('dialog', { name: TITLE })).toBe(sheet)
+        await waitFor(() => expect(document.activeElement).toBe(offer))
+        await waitFor(() => expect(offer).not.toHaveAttribute('aria-disabled'))
+      })
+
+      it('R2: the start-failure card: the restart dialog comes; its confirm sends the token; “quitting” closes it and shows nothing; the focus is back on the offer', async () => {
+        const user = userEvent.setup()
+        const handoff = vi.fn<PreloadApi['updatesHandoff']>().mockResolvedValueOnce(CONFIRM).mockResolvedValueOnce({ kind: 'quitting' })
+        stubGate(READY, { updatesHandoff: handoff })
+        startFailureCard()
+        const box = await findBannerBox()
+        const offer = await within(box).findByRole('button', { name: RESTART })
+        await user.click(offer)
+        const dialog = await screen.findByRole('alertdialog', { name: DIALOG_TITLE })
+        await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: NOT_NOW })))
+        await user.click(within(dialog).getByRole('button', { name: RESTART }))
+        await waitFor(() => expect(openDialogs()).toHaveLength(0))
+        expect(handoff.mock.calls[1]).toEqual([{ action: 'confirm', confirmToken: 'token-7' }])
+        await waitFor(() => expect(offer).not.toHaveAttribute('aria-disabled'))
+        await threeFrames()
+        expect(saidIn(regionIn(box))).toEqual([])
+        expect(within(box).queryByText('Cancelled. Nothing was installed.')).not.toBeInTheDocument()
+        expect(document.activeElement).toBe(offer)
+      })
+
+      it('F3: the sheet closed during the checks, `confirm` comes, the sheet opened again: the dialog opens with it, and after “Not now” the focus is on the sheet’s offer, not on the link behind the sheet', async () => {
+        const answer = deferred<HandoffAnswer>()
+        const handoff = vi.fn<PreloadApi['updatesHandoff']>().mockReturnValueOnce(answer.promise).mockResolvedValueOnce({ kind: 'aborted' })
+        const main = { status: READY }
+        const user = await unlockScreen(() => main.status, { updatesHandoff: handoff })
+        await pressInSheetAndClose(user, main)
+        main.status = READY
+        answer.resolve(CONFIRM)
+        await pause(300)
+        expect(openDialogs()).toHaveLength(0)
+
+        await user.click(screen.getByRole('button', { name: LINK }))
+        const dialog = await screen.findByRole('alertdialog', { name: DIALOG_TITLE })
+        await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: NOT_NOW })))
+        await user.click(within(dialog).getByRole('button', { name: NOT_NOW }))
+        await waitFor(() => expect(openDialogs()).toHaveLength(0))
+        expect(handoff.mock.calls[1]).toEqual([{ action: 'abort', confirmToken: 'token-7' }])
+        const sheet = await screen.findByRole('dialog', { name: TITLE })
+        await waitFor(() => expect(document.activeElement).toBe(within(sheet).getByRole('button', { name: RESTART })))
+      })
+
+      it('F2: the sheet closed during the checks, kind 1 comes while the gate stands, then the unlock: Settings → Updates shows the refusal, once', async () => {
+        const answer = deferred<HandoffAnswer>()
+        const main = { status: READY }
+        const user = await unlockScreen(() => main.status, { updatesHandoff: vi.fn(() => answer.promise) })
+        await pressInSheetAndClose(user, main)
+        main.status = OFFERED // kind 1 removed the prepared update
+        answer.resolve(KIND1)
+        await pause(300)
+        expect(screen.queryByText(DAMAGED_TEXT)).not.toBeInTheDocument()
+        cleanup() // the unlock unmounts the gate
+
+        render(<SettingsScreen tab="updates" />)
+        expect(await screen.findByText(DAMAGED_TEXT)).toBeVisible()
+        expect(screen.getAllByText(DAMAGED_TEXT)).toHaveLength(1)
+        expect(screen.getByText('Reference: UPD-FILE-DAMAGED-ON-DRIVE')).toBeInTheDocument()
+        expect(screen.queryByRole('heading', { name: 'Prepared update' })).not.toBeInTheDocument()
+        cleanup()
+
+        render(<SettingsScreen tab="updates" />)
+        await screen.findByRole('button', { name: IMPORT })
+        await act(async () => {})
+        expect(screen.queryByText(DAMAGED_TEXT)).not.toBeInTheDocument()
+      })
+
+      it('F2’s contrast: the same walk with the unlock before the answer: Settings → Updates shows the refusal', async () => {
+        const answer = deferred<HandoffAnswer>()
+        const main = { status: READY }
+        const user = await unlockScreen(() => main.status, { updatesHandoff: vi.fn(() => answer.promise) })
+        await pressInSheetAndClose(user, main)
+        cleanup() // the unlock unmounts the gate
+
+        render(<SettingsScreen tab="updates" />)
+        await screen.findByText(rehash(50))
+        main.status = OFFERED
+        answer.resolve(KIND1)
+        expect(await screen.findByText(DAMAGED_TEXT)).toBeVisible()
+        expect(screen.getAllByText(DAMAGED_TEXT)).toHaveLength(1)
+      })
+
+      it('F2, the restart dialog’s answer: `expired` comes after the sheet was closed, then the unlock: Settings → Updates shows its line, once', async () => {
+        const EXPIRED = 'This confirmation is no longer valid, so nothing was changed. Start the update again.'
+        const redeem = deferred<HandoffAnswer>()
+        const handoff = vi.fn<PreloadApi['updatesHandoff']>().mockResolvedValueOnce(CONFIRM).mockReturnValueOnce(redeem.promise)
+        const user = await unlockScreen(() => READY, { updatesHandoff: handoff })
+        const sheet = await openSheet(user)
+        await user.click(await within(sheet).findByRole('button', { name: RESTART }))
+        const dialog = await screen.findByRole('alertdialog', { name: DIALOG_TITLE })
+        await user.click(within(dialog).getByRole('button', { name: RESTART }))
+        expect(handoff.mock.calls[1]).toEqual([{ action: 'confirm', confirmToken: 'token-7' }])
+        await waitFor(() => expect(openDialogs()).toHaveLength(0))
+        await closeSheet(user, sheet)
+        redeem.resolve({ kind: 'expired' })
+        await pause(300)
+        expect(screen.queryByText(EXPIRED)).not.toBeInTheDocument()
+        cleanup() // the unlock unmounts the gate
+
+        render(<SettingsScreen tab="updates" />)
+        expect(await screen.findByText(EXPIRED)).toBeVisible()
+        expect(screen.getAllByText(EXPIRED)).toHaveLength(1)
+        cleanup()
+
+        render(<SettingsScreen tab="updates" />)
+        await screen.findByRole('button', { name: IMPORT })
+        await act(async () => {})
+        expect(screen.queryByText(EXPIRED)).not.toBeInTheDocument()
+      })
+
+      it('F4: on the start-failure card, kind 1 removes the offer while its “What you can do” has the focus: the import button takes it', async () => {
+        const user = userEvent.setup()
+        const answer = deferred<HandoffAnswer>()
+        let current = READY
+        stubGate(() => current, { updatesHandoff: vi.fn(() => answer.promise) })
+        startFailureCard()
+        const box = await findBannerBox()
+        await user.click(await within(box).findByRole('button', { name: RESTART }))
+        const help = within(box).getByText(READY_HELP_NO_DISCARD).closest('details')!.querySelector('summary')!
+        act(() => help.focus())
+        expect(document.activeElement).toBe(help)
+
+        current = OFFERED
+        answer.resolve(KIND1)
+        expect(await within(box).findByText(DAMAGED_TEXT)).toBeVisible()
+        await waitFor(() => expect(within(box).queryByRole('button', { name: RESTART })).not.toBeInTheDocument())
+        expect(document.activeElement).toBe(within(box).getByRole('button', { name: IMPORT }))
+      })
+
+      // F4's limit: a card that goes with its screen is no card that leaves while the screen stays. The sheet closed with
+      // Escape gives the focus back to its link (Modal's rule); the banner's import behind it never takes it on the way.
+      it.each<[string, (card: HTMLElement) => HTMLElement]>([
+        ['“Restart and update”', (card) => within(card).getByRole('button', { name: RESTART })],
+        ['the offer’s “What you can do”', (card) => within(card).getByText(READY_HELP).closest('details')!.querySelector('summary')!]
+      ])('F4’s limit: the sheet closed with Escape while %s in its card has the focus: the focus goes back to the link, never through the banner’s import', async (_title, control) => {
+        const user = userEvent.setup()
+        await refuse(user, 'unlock', 'workspace_newer', READY)
+        const bannerImport = await within(await findBannerBox()).findByRole('button', { name: IMPORT })
+        let bannerFocused = 0
+        bannerImport.addEventListener('focus', () => {
+          bannerFocused += 1
+        })
+        const sheet = await openSheet(user)
+        const card = (await within(sheet).findByRole('heading', { name: 'Prepared update' })).closest('section') as HTMLElement
+        const focused = control(card)
+        act(() => focused.focus())
+        expect(document.activeElement).toBe(focused)
+
+        await user.keyboard('{Escape}')
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: LINK })))
+        expect(bannerFocused).toBe(0)
+      })
+
+      it('F5: UPD-OLDER-THAN-DRIVE answered in the sheet holds nothing: nothing shows or is said; a password sent again and refused for a reason an update can’t fix leaves no import on the card', async () => {
+        const user = userEvent.setup()
+        const unlock = vi
+          .fn<PreloadApi['unlockWorkspace']>()
+          .mockResolvedValueOnce({ ok: false, reason: 'workspace_newer', message: 'main’s text' })
+          .mockResolvedValueOnce({ ok: false, reason: 'wrong_password', message: 'main’s text' })
+        const older: HandoffAnswer = { kind: 'refused', refusal: { code: 'UPD-OLDER-THAN-DRIVE', params: { version: '0.3.0' } }, recheck: false }
+        stubGate(READY, { unlockWorkspace: unlock, updatesHandoff: vi.fn(async () => older) })
+        render(<WorkspaceGate state={{ ...LOCKED_ENCRYPTED_WORKSPACE, appVersion: APP_VERSION }} onUnlocked={vi.fn()} />)
+        await user.type(screen.getByPlaceholderText('Password'), 'nope')
+        await user.click(screen.getByRole('button', { name: /^unlock$/i }))
+        expect(await within(await findBannerBox()).findByRole('button', { name: IMPORT })).toBeEnabled()
+        const sheet = await openSheet(user)
+        const offer = await within(sheet).findByRole('button', { name: RESTART })
+        await user.click(offer)
+        await waitFor(() => expect(offer).not.toHaveAttribute('aria-disabled'))
+        await threeFrames()
+        const sheetPlace = sheet.querySelector('.update-import-place') as HTMLElement
+        expect(sheetPlace.querySelector('.banner')).toBeNull()
+        expect(screen.queryByText(/UPD-OLDER-THAN-DRIVE/)).not.toBeInTheDocument()
+        expect(saidIn(regionIn(sheet))).toEqual([])
+        expect(within(sheetPlace).getByRole('button', { name: IMPORT })).not.toHaveAttribute('aria-disabled')
+        await closeSheet(user, sheet)
+
+        await user.type(screen.getByPlaceholderText('Password'), 'again')
+        await user.click(screen.getByRole('button', { name: /^unlock$/i }))
+        await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(t('en', 'main.workspace.wrongPassword')))
+        await act(async () => {})
+        expect(within(await findBannerBox()).queryByRole('button', { name: IMPORT })).not.toBeInTheDocument()
+        expect(unlock).toHaveBeenCalledTimes(2)
+      })
     })
   })
 

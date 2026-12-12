@@ -7,6 +7,7 @@ import userEvent, { type UserEvent } from '@testing-library/user-event'
 import type { PreloadApi } from '../../src/preload'
 import { SettingsScreen } from '../../src/renderer/screens/SettingsScreen'
 import { __resetSupportCopyForTests } from '../../src/renderer/screens/updates/SupportCopy'
+import { takeUnheldOutcome } from '../../src/renderer/screens/updates/staged-facts'
 import { warningMessage, type Translate } from '../../src/renderer/screens/updates/update-messages'
 import { t, tCount, type MessageKey, type UiLanguage } from '../../src/shared/i18n'
 import { ru } from '../../src/shared/i18n/ru'
@@ -27,6 +28,7 @@ import type {
 import type { SystemFloor } from '../../src/shared/updates/types'
 import { deferred, type Deferred } from '../helpers/deferred'
 import { renderHome, stubHomeApi } from '../helpers/home-screen'
+import { renderInLanguage } from '../helpers/render-language'
 import { stubApi } from '../helpers/renderer'
 import { DESKTOP_ROOT } from '../helpers/repo-files'
 import { preparedDrive, readyDrive, updatesStatus } from '../helpers/status'
@@ -2419,6 +2421,26 @@ describe('Settings → Updates — a hand-off answer that comes back after the t
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(redeem).not.toHaveBeenCalled()
   })
+
+  // Fix round 1, F6 (lens B m4): a `confirm` that names no version (main answers so only for T7.9's `continue` with
+  // nothing staged; the channel's type allows it for every call) is dropped, never matched against "no offer".
+  it.each<[string, UpdatesStatus]>([
+    ['main offers nothing', updatesStatus({ drive: preparedDrive({ staged: { version: '0.2.0' } }) })],
+    ['main offers “Continue the update” with no version (T7.9’s)', updatesStatus({ drive: preparedDrive({ staged: { version: '0.2.0' }, offer: { kind: 'continue', version: null } }) })]
+  ])('a late `confirm` with no version when %s: dropped, with no dialog and no call', async (_title, after) => {
+    const tab = tabOverMain()
+    await pressAndLeave(tab)
+    await answerTheGoneScreen(tab, after, { kind: 'confirm', token: 'token-7', version: null, mac: false })
+
+    const redeem = vi.fn(async (): Promise<HandoffAnswer> => ({ kind: 'aborted' }))
+    tab.open({ updatesHandoff: redeem })
+    // The card's version line (a text query, which a dialog over the page does not hide), then the dialog's absence.
+    await screen.findByText('Version 0.2.0 of HilbertRaum')
+    await act(async () => {})
+    await threeFrames()
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(redeem).not.toHaveBeenCalled()
+  })
 })
 
 describe('Settings → Updates — the offer and “Copy update details for support” (T7.1 part C)', () => {
@@ -2455,5 +2477,248 @@ describe('Settings → Updates — the offer and “Copy update details for supp
     const reference = within(notice).getByText(`Reference: ${code}`)
     await user.click(within(partOf(reference)).getByRole('button', { name: COPY }))
     expect(details.mock.calls).toEqual([[{ reference: code }]])
+  })
+})
+
+// T7.1 part C, fix round 1 (disposition-1.md; record §3.7 "What a screen reader hears, and where the focus goes", §5.7
+// "Where the offers show"): lens A's probe rows on Settings → Updates, as rows of this file. F1: "Cancelled." after a
+// Cancel of this window on a screen opened again; F4: the focus when the prepared update's card leaves with the focus
+// inside it; F5: UPD-OLDER-THAN-DRIVE holds nothing; R1, R3, R4, R5: behaviours no row held; R6: the texts in German.
+describe('Settings → Updates — the review’s rows (T7.1 part C, fix round 1)', () => {
+  afterEach(() => {
+    __resetSupportCopyForTests()
+    // A row that leaves an answer in this window's keeping would hand it to the next row's first read.
+    takeUnheldOutcome()
+  })
+
+  const CHECKS = updatesStatus({ drive: readyDrive('0.2.0'), handoff: { state: 'checking', done: 500, total: 1000 } })
+  const MANAGED = updatesStatus({ drive: readyDrive('0.2.0', { policy: { install: 'managed', maxVersion: null, file: 'read' } }) })
+  const MANAGED_TEXT = en('updates.policy.managed.text')
+  const COPY = 'Copy update details for support'
+  const KIND1: HandoffAnswer = refusedAnswer({ code: 'UPD-FILE-DAMAGED-ON-DRIVE', params: {} })
+  const pause = (ms: number): Promise<void> =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, ms))
+    })
+
+  /** The tab over the status main reports (`main.status`, changed by the row); `api` stays for every opening. */
+  function tabOverMain(api: Partial<PreloadApi>): { main: { status: UpdatesStatus }; open: () => UserEvent } {
+    const main = { status: READY }
+    return { main, open: () => renderTab(() => main.status, api) }
+  }
+
+  /** Presses "Restart and update", lets main report the re-hash, leaves the tab while the call checks, and opens it again;
+   *  resolves with the section of the screen that stands, once it shows the check. */
+  async function pressLeaveAndOpenAgain(tab: ReturnType<typeof tabOverMain>): Promise<{ user: UserEvent; section: HTMLElement }> {
+    await pressRestart(tab.open())
+    tab.main.status = CHECKS
+    await screen.findByText(restartChecking(50))
+    cleanup()
+    const user = tab.open()
+    const section = await waitFor(() => installSection())
+    expect(await within(section).findByText(restartChecking(50))).toBeVisible()
+    return { user, section }
+  }
+
+  it('F1: a Cancel pressed on a screen opened again while the call checks: “Stopping…”, then “Cancelled.”, shown and said by the screen that stands', async () => {
+    const answer = deferred<HandoffAnswer>()
+    const handoff = vi.fn<PreloadApi['updatesHandoff']>(() => answer.promise)
+    const cancel = vi.fn(async () => ({ kind: 'stopping' as const }))
+    const tab = tabOverMain({ updatesHandoff: handoff, updatesCancel: cancel })
+    const { user, section } = await pressLeaveAndOpenAgain(tab)
+    await user.click(within(section).getByRole('button', { name: 'Cancel' }))
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(await within(section).findByText(STOPPING_TEXT)).toBeVisible()
+
+    tab.main.status = READY
+    answer.resolve({ kind: 'aborted' })
+    expect(await within(section).findByText(CANCELLED_TEXT)).toBeVisible()
+    expect(within(section).queryByText(STOPPING_TEXT)).not.toBeInTheDocument()
+    await waitFor(() => expect(saidIn(regionIn(section))).toEqual([CANCELLED_TEXT]))
+    // The offer and the import button take presses again; the one call was the gone screen's.
+    expect(within(await findCard()).getByRole('button', { name: RESTART })).not.toHaveAttribute('aria-disabled')
+    expect(importButton()).not.toHaveAttribute('aria-disabled')
+    expect(handoff).toHaveBeenCalledTimes(1)
+  })
+
+  it('R4: on a screen opened again, its “Stopping…” stays while main still reports the hand-off, with no Cancel', async () => {
+    const answer = deferred<HandoffAnswer>()
+    const tab = tabOverMain({
+      updatesHandoff: vi.fn(() => answer.promise),
+      updatesCancel: vi.fn(async () => ({ kind: 'stopping' as const }))
+    })
+    const { user, section } = await pressLeaveAndOpenAgain(tab)
+    await user.click(within(section).getByRole('button', { name: 'Cancel' }))
+    expect(await within(section).findByText(STOPPING_TEXT)).toBeVisible()
+    await pause(700) // three more status reads, main still stopping
+    expect(within(section).getByText(STOPPING_TEXT)).toBeVisible()
+    expect(within(section).queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
+
+    tab.main.status = READY
+    answer.resolve({ kind: 'aborted' })
+    await waitFor(() => expect(within(section).queryByText(STOPPING_TEXT)).not.toBeInTheDocument())
+    await pause(100)
+  })
+
+  // Lens A probe 3 row 4, turned around. A disabled button takes no focus, so "Don't install this update" has it before
+  // the press, which leaves the focus where it is (a click that does not focus), and keeps it while it is disabled.
+  it.each<[string, (card: HTMLElement) => HTMLElement, boolean]>([
+    ['the offer’s “What you can do”', (card) => within(card).getAllByText('What you can do')[0]!, false],
+    ['“Don’t install this update”', (card) => within(card).getByRole('button', { name: 'Don’t install this update' }), true]
+  ])('F4: kind 1 removes the card while %s has the focus: the import button takes it', async (_title, control, before) => {
+    let current = READY
+    const answer = deferred<HandoffAnswer>()
+    const user = renderTab(() => current, { updatesHandoff: vi.fn(() => answer.promise) })
+    const card = await findCard()
+    const offer = within(card).getByRole('button', { name: RESTART })
+    const focused = control(card)
+    if (before) {
+      act(() => focused.focus())
+      act(() => offer.click())
+    } else {
+      await user.click(offer)
+      act(() => focused.focus())
+    }
+    expect(offer).toHaveAttribute('aria-disabled', 'true')
+    expect(document.activeElement).toBe(focused)
+
+    current = CALM
+    answer.resolve(KIND1)
+    expect(await within(installSection()).findByText(DAMAGED_TEXT)).toBeVisible()
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Prepared update' })).not.toBeInTheDocument())
+    expect(document.activeElement).toBe(importButton())
+  })
+
+  it('F5: refused UPD-OLDER-THAN-DRIVE (T7.9’s notice): nothing shows and nothing is said; the offer and the import button are free', async () => {
+    const user = renderTab(READY, {
+      updatesHandoff: vi.fn(async () => refusedAnswer({ code: 'UPD-OLDER-THAN-DRIVE', params: { version: '0.3.0' } }))
+    })
+    const offer = await pressRestart(user)
+    await waitFor(() => expect(offer).not.toHaveAttribute('aria-disabled'))
+    await threeFrames()
+    const section = installSection()
+    expect(saidIn(regionIn(section))).toEqual([])
+    expect(section.textContent).toBe(`Install an update${HINT}${IMPORT}`)
+    expect(screen.queryByText(/UPD-OLDER-THAN-DRIVE/)).not.toBeInTheDocument()
+    expect(importButton()).not.toHaveAttribute('aria-disabled')
+    expect(document.activeElement).toBe(offer)
+  })
+
+  it('R1 (rulings Q12): with a line in the import button’s place, the hand-off’s refusal shows below it, is said, and its ✕ hands the focus to the place', async () => {
+    const user = renderTab(MANAGED, {
+      updatesHandoff: vi.fn(async () => refusedAnswer({ code: 'UPD-POLICY-MANAGED', params: {} }))
+    })
+    const card = await findCard()
+    const section = installSection()
+    expect(within(section).queryByRole('button', { name: IMPORT })).not.toBeInTheDocument()
+    expect(within(section).getAllByText(MANAGED_TEXT)).toHaveLength(1)
+    await user.click(within(card).getByRole('button', { name: RESTART }))
+    await waitFor(() => expect(within(section).getAllByText(MANAGED_TEXT)).toHaveLength(2))
+    // Below the line: the second text is the refusal's notice, the one with a ✕.
+    const [line, refusal] = within(section).getAllByText(MANAGED_TEXT)
+    const dismiss = within(section).getByRole('button', { name: 'Dismiss' })
+    expect(refusal!.closest('.banner')).toContainElement(dismiss)
+    expect(line!.closest('.banner')).not.toContainElement(dismiss)
+    expect(within(section).getAllByText('Reference: UPD-POLICY-MANAGED')).toHaveLength(2)
+    await waitFor(() => expect(saidIn(regionIn(section))).toEqual([MANAGED_TEXT]))
+    await user.click(dismiss)
+    expect(within(section).getAllByText(MANAGED_TEXT)).toHaveLength(1)
+    expect(document.activeElement).toBe(section.querySelector('.update-import-place'))
+  })
+
+  it('R3 (O-1): the dialog’s confirm is disabled while a copy call of this window has not answered, and takes one press after it answers', async () => {
+    const answer = deferred<HandoffAnswer>()
+    const copy = deferred<SupportDetailsAnswer>()
+    const handoff = vi.fn<PreloadApi['updatesHandoff']>().mockReturnValueOnce(answer.promise).mockResolvedValueOnce({ kind: 'quitting' })
+    const user = renderTab(READY, {
+      updatesHandoff: handoff,
+      updatesSupportDetails: vi.fn(() => copy.promise),
+      copyToClipboard: vi.fn(async () => true)
+    })
+    await pressRestart(user)
+    // A copy started while the call checks is still pending when the dialog opens.
+    await user.click(screen.getAllByRole('button', { name: COPY }).at(-1)!)
+    answer.resolve(confirmAnswer())
+    const dialog = await screen.findByRole('alertdialog', { name: DIALOG_TITLE })
+    const confirm = within(dialog).getByRole('button', { name: RESTART })
+    expect(confirm).toBeDisabled()
+    expect(within(dialog).getByRole('button', { name: NOT_NOW })).toBeEnabled()
+    await user.click(confirm)
+    expect(handoff).toHaveBeenCalledTimes(1)
+
+    copy.resolve({ kind: 'details', text: 'HilbertRaum support details\n' })
+    await waitFor(() => expect(confirm).toBeEnabled())
+    await user.click(confirm)
+    expect(handoff.mock.calls).toEqual([[{ action: 'restart', version: '0.2.0' }], [{ action: 'confirm', confirmToken: 'token-7' }]])
+  })
+
+  it('R5: a click outside the dialog is “Not now” (abort, never updates:cancel); two presses of the confirm in one tick send one confirm', async () => {
+    const handoff = vi
+      .fn<PreloadApi['updatesHandoff']>()
+      .mockResolvedValueOnce(confirmAnswer())
+      .mockResolvedValueOnce({ kind: 'aborted' })
+      .mockResolvedValueOnce(confirmAnswer())
+      .mockReturnValue(new Promise<HandoffAnswer>(() => {}))
+    const cancel = vi.fn(async () => ({ kind: 'idle' as const }))
+    const user = renderTab(READY, { updatesHandoff: handoff, updatesCancel: cancel })
+    const offer = await pressRestart(user)
+    await screen.findByRole('alertdialog', { name: DIALOG_TITLE })
+    await user.click(document.querySelector('.dialog-overlay') as HTMLElement)
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(handoff.mock.calls[1]).toEqual([{ action: 'abort', confirmToken: 'token-7' }])
+    expect(cancel).not.toHaveBeenCalled()
+    await waitFor(() => expect(offer).not.toHaveAttribute('aria-disabled'))
+
+    await user.click(offer)
+    const dialog = await screen.findByRole('alertdialog', { name: DIALOG_TITLE })
+    const confirm = within(dialog).getByRole('button', { name: RESTART })
+    act(() => {
+      confirm.click()
+      confirm.click()
+    })
+    await pause(50)
+    expect(handoff.mock.calls.filter(([arg]) => arg.action === 'confirm')).toHaveLength(1)
+  })
+
+  it('R6: in German, kind 2’s lead line and verdict, and the restart dialog, are the `de` catalog’s texts', async () => {
+    const de = (key: MessageKey, params: Record<string, string> = {}): string => t('de', key, { address: UPDATE_ADDRESS, ...params })
+    const keys: MessageKey[] = [
+      'updates.offer.ready.button',
+      'updates.restart.recheckLead',
+      'updates.import.wrongChannel.text',
+      'updates.import.wrongChannel.help',
+      'updates.restart.dialog.title',
+      'updates.restart.dialog.text',
+      'updates.restart.dialog.help',
+      'updates.restart.dialog.mac',
+      'updates.restart.dialog.notNow'
+    ]
+    // Each text the row reads differs from the English one, so an English text written into the code fails it.
+    for (const key of keys) expect(de(key)).not.toBe(en(key))
+    const user = userEvent.setup()
+    const handoff = vi
+      .fn<PreloadApi['updatesHandoff']>()
+      .mockResolvedValueOnce(refusedAnswer({ code: 'UPD-WRONG-CHANNEL', params: {} }, true))
+      .mockResolvedValueOnce(confirmAnswer(true))
+    stubApi({ updatesStatus: vi.fn(async () => READY), updatesHandoff: handoff })
+    renderInLanguage(<SettingsScreen tab="updates" />, 'de')
+    const offer = await screen.findByRole('button', { name: de('updates.offer.ready.button') })
+    await user.click(offer)
+    const place = document.querySelector('.update-import-place') as HTMLElement
+    const lead = await within(place).findByText(de('updates.restart.recheckLead'))
+    expect(lead.nextElementSibling?.textContent).toBe(de('updates.import.wrongChannel.text'))
+    expect(within(place).getByText(de('updates.import.wrongChannel.help'))).toBeInTheDocument()
+    await waitFor(() => expect(saidIn(regionIn(place))).toEqual([de('updates.restart.recheckLead'), de('updates.import.wrongChannel.text')]))
+
+    await waitFor(() => expect(offer).not.toHaveAttribute('aria-disabled'))
+    await user.click(offer)
+    const dialog = await screen.findByRole('alertdialog', { name: de('updates.restart.dialog.title') })
+    expect(dialog).toHaveAccessibleDescription(de('updates.restart.dialog.text'))
+    expect(within(dialog).getByText(de('updates.restart.dialog.help'))).toBeVisible()
+    expect(within(dialog).getByText(de('updates.restart.dialog.mac'))).toBeVisible()
+    expect(within(dialog).getAllByRole('button').map((b) => b.textContent)).toEqual([
+      de('updates.restart.dialog.notNow'),
+      de('updates.offer.ready.button')
+    ])
   })
 })

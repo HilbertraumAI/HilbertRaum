@@ -39,28 +39,30 @@ export interface ReadyOfferProps {
   /** The drive check's text under the button while a copy call of this window has not answered, where no control above
    *  it shows that text (the start-failure card with a line in the import button's place). */
   readonly pendingLine: boolean
+  /** A callback ref for the offer's own element, which watches it leave the page (the start-failure card's offer, fix
+   *  round 1, F4); none in the prepared update's card, which watches itself. */
+  readonly rootRef?: (node: HTMLDivElement | null) => void
 }
 
-export function ReadyOffer({ updates, version, help, held, pendingLine }: ReadyOfferProps): JSX.Element {
+export function ReadyOffer({ updates, version, help, held, pendingLine, rootRef }: ReadyOfferProps): JSX.Element {
   const { t } = useT()
   // While a "Copy update details for support" call of this window has not answered, main answers a hand-off `busy`.
   const copyPending = useSupportCopyPending()
   const textId = useId()
-  // The button, when it leaves the page while it has the focus (kind 1 removed the prepared update, so the card goes):
-  // the import place in front is told, and its import button takes the focus (record §3.7). A stable callback ref sees
-  // the button go while it is still in the page, before React removes it.
-  const { noteOfferLeft } = updates
-  const node = useRef<HTMLButtonElement | null>(null)
+  // The button, for the focus after the restart dialog when the element the dialog came from is gone (fix round 1, F3).
+  const { offerButtons } = updates
+  const button = useRef<HTMLButtonElement | null>(null)
   const buttonRef = useCallback(
     (next: HTMLButtonElement | null) => {
-      if (next === null && node.current !== null && document.activeElement === node.current) noteOfferLeft()
-      node.current = next
+      if (button.current !== null) offerButtons.delete(button.current)
+      if (next !== null) offerButtons.add(next)
+      button.current = next
     },
-    [noteOfferLeft]
+    [offerButtons]
   )
   const marked = held && !copyPending
   return (
-    <div>
+    <div ref={rootRef}>
       <p id={textId}>{t('updates.offer.ready.text', { version })}</p>
       <details className="tech-details">
         <summary>{t('updates.notice.help')}</summary>

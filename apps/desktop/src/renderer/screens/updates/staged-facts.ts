@@ -118,3 +118,22 @@ export function onUnheldOutcome(listener: () => void): () => void {
     unheldListeners.delete(listener)
   }
 }
+
+// This window's Cancel of the hand-off that goes (T7.1 part C, fix round 1, F1; docs/app-updates.md §3.7, rulings Q5):
+// the hand-off's answer `aborted` shows "Cancelled." only after a Cancel of this window that answered `stopping`, on
+// whichever screen of the window it was pressed. The screen that made the call may be gone by then (a tab left and opened
+// again), so the mark is the window's, beside the kept answer. One mark serves: main answers a second hand-off `busy`.
+
+let handoffStopping = false
+
+/** Marks that a Cancel of this window answered `stopping` while a hand-off stood on screen. */
+export function markHandoffStopping(): void {
+  handoffStopping = true
+}
+
+/** Whether such a Cancel came since the last take; taking it clears it (the hand-off call does, as it starts and ends). */
+export function takeHandoffStopping(): boolean {
+  const was = handoffStopping
+  handoffStopping = false
+  return was
+}

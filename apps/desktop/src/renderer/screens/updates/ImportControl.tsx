@@ -11,7 +11,7 @@ import type {
   UpdatesStatus
 } from '@shared/updates/import-types'
 import { ReadyOffer, readyOfferVersion } from './ReadyOffer'
-import { RestartDialog } from './RestartDialog'
+import { RestartDialog, shownInPage } from './RestartDialog'
 import { HELD_BUTTON_CLASS, isKit, useSupportCopyPending } from './SupportCopy'
 import { StatusRegion, type Said } from './StatusRegion'
 import { UpdateNotice } from './UpdateNotice'
@@ -27,9 +27,11 @@ import {
 import {
   followStatus,
   keepUnheldOutcome,
+  markHandoffStopping,
   onUnheldOutcome,
   rememberStagedFacts,
   stagedFactsFor,
+  takeHandoffStopping,
   takeUnheldOutcome,
   type ImportOutcome as Outcome
 } from './staged-facts'
@@ -104,8 +106,9 @@ export interface UpdateImport {
   /** Counts the discards that removed the prepared update while the old-file question stayed open (T6.9b F1b, lens 4
    *  m-5): the question keeps the place, so the place's region says the removal. */
   readonly removedBesideQuestion: number
-  /** Counts the times "Restart and update" left the page while it had the focus (kind 1 removed the prepared update, so
-   *  the offer goes, T7.1 part C): each hands the focus to the import button of the place in front (record §3.7). */
+  /** Counts the times the prepared update's card, or an offer, left the page with the focus on a control inside it while
+   *  the screen stayed (kind 1 removed the prepared update; T7.1 part C and its fix round 1, F4, `useLeaveWatch`): each
+   *  hands the focus to the import button of the place in front (record §3.7). */
   readonly offerLeaves: number
   /** An import place drew this outcome (T6.9b F3, re-check m-3): a late answer drawn is not given back at the unmount. */
   readonly drawn: (outcome: Outcome) => void
@@ -118,8 +121,12 @@ export interface UpdateImport {
   readonly restart: (version: string) => void
   /** The restart dialog's answer: `confirm` (true) or `abort` (false) with the answer's token, never `updates:cancel`. */
   readonly answerRestart: (go: boolean) => void
-  /** Called by "Restart and update" when it leaves the page with the focus; one function for the state's life. */
+  /** Called when the prepared update's card, or an offer, leaves the page with the focus inside it while the screen
+   *  stays; one function for the state's life. */
   readonly noteOfferLeft: () => void
+  /** The "Restart and update" buttons in the page (`ReadyOffer` adds and removes its own), for the focus after the
+   *  restart dialog (fix round 1, F3); one set for the state's life. */
+  readonly offerButtons: Set<HTMLButtonElement>
 }
 
 /** The calls of this window (`UpdateImport.calling`). */
@@ -182,6 +189,7 @@ export function useUpdateImport(enabled = true): UpdateImport {
   const [removedBesideQuestion, setRemovedBesideQuestion] = useState(0)
   const [offerLeaves, setOfferLeaves] = useState(0)
   const noteOfferLeft = useCallback(() => setOfferLeaves((n) => n + 1), [])
+  const [offerButtons] = useState(() => new Set<HTMLButtonElement>())
   // Every status answer, failed or not, bumps it, so the next poll is scheduled after the last read.
   const [reads, setReads] = useState(0)
   const mounted = useRef(true)
@@ -226,9 +234,13 @@ export function useUpdateImport(enabled = true): UpdateImport {
           // An answer whose screen was gone (T6.9b F1b, lens 4 M-4): this place shows it, in the same render as the
           // status at a mount (page content: nothing is said), or as news to a place that stands. A late `confirm` opens
           // the restart dialog only while main still offers its version; else it is dropped, with no dialog and no call
-          // (T7.1 part C, rulings Q8).
+          // (T7.1 part C, rulings Q8). A `confirm` that names no version (main answers so for T7.9's `continue` only) is
+          // dropped too: "no offer" is never its match (fix round 1, F6).
           const late = takeUnheldOutcome()
-          if (late !== null && (late.kind !== 'restart' || readyOfferVersion(answer) === late.version)) {
+          if (
+            late !== null &&
+            (late.kind !== 'restart' || (late.version !== null && readyOfferVersion(answer) === late.version))
+          ) {
             undrawn.current = late
             setOutcome(late)
           }
@@ -339,10 +351,14 @@ export function useUpdateImport(enabled = true): UpdateImport {
   }
 
   async function cancel(): Promise<void> {
+    // A hand-off on screen at the press (this window's call, or one main reports to a screen opened again): its
+    // "Cancelled." is the window's to show, wherever the call's answer comes back (fix round 1, F1).
+    const handoffOnScreen = status !== null && handoffShown({ calling }, status) !== null
     try {
       const answer = await window.api.updatesCancel()
       if (answer.kind === 'stopping') {
         stoppingRef.current = true
+        if (handoffOnScreen) markHandoffStopping()
         if (mounted.current) setStopping(true)
       }
     } catch {
@@ -367,6 +383,8 @@ export function useUpdateImport(enabled = true): UpdateImport {
     if (!begin('handoff')) return
     stoppingRef.current = false
     setStopping(false)
+    // A mark an earlier Cancel left (one whose hand-off answered otherwise) belongs to no call of this one.
+    takeHandoffStopping()
     let answer: HandoffAnswer | null = null
     try {
       answer = await window.api.updatesHandoff({ action: 'restart', version })
@@ -374,7 +392,8 @@ export function useUpdateImport(enabled = true): UpdateImport {
       // A rejection (on the start-failure card the channel may be missing, B7's twin) shows the window's own line,
       // `updates.restart.failed` (token.json `token.window.noAnswer`), never the error's message.
     }
-    const wasStopping = stoppingRef.current
+    // This window's Cancel, pressed on this screen or on one opened since this one went (fix round 1, F1).
+    const wasStopping = takeHandoffStopping() || stoppingRef.current
     callingRef.current = null
     stoppingRef.current = false
     const after = await read()
@@ -382,6 +401,10 @@ export function useUpdateImport(enabled = true): UpdateImport {
     if (keepIfGone(next)) return
     setCalling(null)
     setStopping(false)
+    // The answer of this state's own call, set while the state stands, is given back at the unmount until a place draws
+    // it (fix round 1, F2; record §5.7): on the unlock screen no place may show it (the sheet closed, no failure banner
+    // with the import). The import's own answers stay as PR-6b built them (CF-87).
+    if (next !== null) undrawn.current = next
     setOutcome(next)
   }
 
@@ -401,6 +424,8 @@ export function useUpdateImport(enabled = true): UpdateImport {
     const next = handoffOutcome(answer, false, after, question.label)
     if (keepIfGone(next)) return
     setCalling(null)
+    // Given back at the unmount until a place draws it, as `restart`'s answer (fix round 1, F2).
+    if (next !== null) undrawn.current = next
     setOutcome(next)
   }
 
@@ -427,7 +452,8 @@ export function useUpdateImport(enabled = true): UpdateImport {
     closeOutcome: () => setOutcome(null),
     restart: (version) => void restart(version),
     answerRestart: (go) => void answerRestart(go),
-    noteOfferLeft
+    noteOfferLeft,
+    offerButtons
   }
 }
 
@@ -438,8 +464,8 @@ const runOnScreen = (after: UpdatesStatus | null): boolean => after !== null && 
  * A hand-off answer as this place shows it (T7.1 part C; record §5.4 "Its answers"; token.json `token.window`):
  * `none` and `quitting` show nothing; `busy` its line unless the status shows a run or a hand-off; `aborted` "Cancelled."
  * only after this window's Cancel answered `stopping` (rulings Q5), else nothing (the restart dialog's "Not now", main's
- * question answered so); `expired` its line; a refusal its notice; `confirm` the restart dialog. A call that rejected
- * or answered nothing of the list shows `updates.restart.failed`.
+ * question answered so); `expired` its line; a refusal its notice, but `UPD-OLDER-THAN-DRIVE` nothing (below); `confirm`
+ * the restart dialog. A call that rejected or answered nothing of the list shows `updates.restart.failed`.
  */
 function handoffOutcome(
   answer: HandoffAnswer | null,
@@ -463,6 +489,10 @@ function handoffOutcome(
     case 'expired':
       return { kind: 'handoffLine', key: 'updates.restart.expired' }
     case 'refused':
+      // UPD-OLDER-THAN-DRIVE's notice is T7.9's (rulings Q2; `handoffRefusalMessage` gives it no text): until then the
+      // answer holds nothing either, so no outcome stands unseen, holds the gate's import (`importHolds`) or is kept for
+      // a later screen (fix round 1, F5). T7.9 turns it back into a notice.
+      if (answer.refusal.code === 'UPD-OLDER-THAN-DRIVE') return null
       return { kind: 'handoffRefused', refusal: answer.refusal, recheck: answer.recheck === true }
     case 'confirm':
       return { kind: 'restart', token: answer.token, version: answer.version, mac: answer.mac === true, label }
@@ -720,7 +750,11 @@ export function ImportControl({
     cancelNode.current = node
   }, [])
   // "Don't install this update" (its card is beside this control): the focus goes to this place's import button. So
-  // does it when "Restart and update" leaves with the focus (T7.1 part C: kind 1 removed the prepared update).
+  // does it when the prepared update's card, or an offer, leaves with the focus on a control inside it while the screen
+  // stays (T7.1 part C and its fix round 1, F4: kind 1 removed the prepared update; `useLeaveWatch`). A discard moves the
+  // focus at its press, so the card it removes leaves without it: one move, never two. The start-failure card's offer
+  // (`offer`) is watched here, the card's in `StagedUpdateCard`.
+  const offerRootRef = useLeaveWatch<HTMLDivElement>(offerVersion !== null, updates.noteOfferLeft)
   const discards = useRef(updates.discards)
   const offerLeaves = useRef(updates.offerLeaves)
   useLayoutEffect(() => {
@@ -731,6 +765,14 @@ export function ImportControl({
     if (cancelLeft.current || ((discarded || offerLeft) && front)) focusImport()
     cancelLeft.current = false
   })
+  /** Where the focus goes when the restart dialog closes and the element it came from is gone or hidden (fix round 1,
+   *  F3; record §3.7): to the place, that is its offer while one stands in the page (not hidden behind an open sheet and
+   *  not `disabled`), else the import button by its rule, else the place itself. */
+  const focusPlace = (): void => {
+    const offer = [...updates.offerButtons].find((node) => shownInPage(node) && !node.disabled)
+    if (offer !== undefined) offer.focus()
+    else focusImport()
+  }
 
   const failedLine = failed ? <Line text={t('updates.run.failed')} /> : null
   // Beside the import button or "Use this file anyway" while a copy call of this window has not answered (T6.10a).
@@ -898,15 +940,38 @@ export function ImportControl({
           help="noDiscard"
           held={held}
           pendingLine={offerPendingLine}
+          rootRef={offerRootRef}
         />
       )}
       {/* The restart dialog after the answer `confirm` (T7.1 part C), from the place in front only. Always mounted, so
-          the focus goes back to where it was when it closes. */}
+          the focus goes back to where it was when it closes, or to this place when that element is gone or hidden. */}
       <RestartDialog
         question={front && answer?.kind === 'restart' ? { mac: answer.mac, label: answer.label } : null}
         onAnswer={updates.answerRestart}
+        focusPlace={focusPlace}
       />
     </div>
+  )
+}
+
+/**
+ * A callback ref for a part of the import that can leave while its screen stays: the prepared update's card, and the
+ * offer in it or on the start-failure card (fix round 1, F4; record §3.7). When the part goes with the focus on a control
+ * inside it, and the render that removes it no longer shows it, `onLeave` is told, and the import place in front gives
+ * the focus to its import button. A part that goes with its whole screen (a lock, the unlock screen's sheet closed) has
+ * no such render: the screen's own focus rule follows (the sheet's gives the focus back to its link). React detaches the
+ * ref while the part is still in the page, so the focus is still inside it then.
+ */
+function useLeaveWatch<T extends HTMLElement>(shown: boolean, onLeave: () => void): (node: T | null) => void {
+  const shownNow = useRef(shown)
+  shownNow.current = shown
+  const part = useRef<T | null>(null)
+  return useCallback(
+    (node: T | null) => {
+      if (node === null && !shownNow.current && part.current?.contains(document.activeElement) === true) onLeave()
+      part.current = node
+    },
+    [onLeave]
   )
 }
 
@@ -955,6 +1020,16 @@ export function StagedUpdateCard({ updates }: { updates: UpdateImport }): JSX.El
   const i18n = useT()
   const { t, lang } = i18n
   const copyPending = useSupportCopyPending()
+  // The card, and its offer, each when it leaves with the focus on a control inside it ("What you can do", "Don't install
+  // this update", which keeps the focus while it is disabled) while the screen stays: kind 1 removed the prepared update,
+  // or main no longer offers it (fix round 1, F4).
+  const shownDrive = updates.status?.drive
+  const shownStaged = shownDrive?.kind === 'prepared' ? shownDrive.staged : null
+  const cardRef = useLeaveWatch<HTMLElement>(shownStaged !== null, updates.noteOfferLeft)
+  const offerRef = useLeaveWatch<HTMLDivElement>(
+    shownStaged !== null && readyOfferVersion(updates.status) === shownStaged.version,
+    updates.noteOfferLeft
+  )
   const status = updates.status
   if (status === null) return null
   const drive = status.drive
@@ -968,7 +1043,7 @@ export function StagedUpdateCard({ updates }: { updates: UpdateImport }): JSX.El
   // control above, which every place renders first, shows it nowhere: none of its own controls is on screen.
   const pendingHere = copyPending && !drive.inProgress && !sweepingTextAbove(updates, status, i18n)
   return (
-    <section className="card">
+    <section ref={cardRef} className="card">
       <h2>{t('updates.staged.title')}</h2>
       <p>{t('updates.staged.version', { version })}</p>
       {facts?.issued != null && <p className="hint">{t('updates.staged.issued', { date: formatDay(facts.issued, lang) })}</p>}
@@ -983,7 +1058,14 @@ export function StagedUpdateCard({ updates }: { updates: UpdateImport }): JSX.El
       {/* T7.1 part C: UPD-READY's text and "Restart and update", while main offers it for this version (offers.json
           `places` row 1), beside "Don't install this update", so the card's help names it. */}
       {readyOfferVersion(status) === version && (
-        <ReadyOffer updates={updates} version={version} help="help" held={importHeld(updates)} pendingLine={false} />
+        <ReadyOffer
+          updates={updates}
+          version={version}
+          help="help"
+          held={importHeld(updates)}
+          pendingLine={false}
+          rootRef={offerRef}
+        />
       )}
       {/* PR-7b (T7.9): the outcome of the last update goes here. Empty on purpose in PR-6b. */}
       {!drive.inProgress && (

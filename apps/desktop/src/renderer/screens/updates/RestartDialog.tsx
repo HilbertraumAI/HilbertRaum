@@ -11,6 +11,10 @@ import { useSupportCopyPending } from './SupportCopy'
 // line and no copy button. Its two buttons: "Not now", which takes the focus at open (it stands first) and answers
 // Escape and a click outside (rulings Q14), and the confirm, which repeats the label of the button pressed. The answers
 // are the import state's (`answerRestart`): `confirm` or `abort` with the token, never `updates:cancel`.
+//
+// When it closes, the focus goes back to the element it came from, or to the place (`focusPlace`) when that element is
+// gone or hidden (fix round 1, F3; record §3.7): the dialog can open in the same step as the unlock screen's sheet, and
+// then the element it came from is the link behind the sheet.
 
 /** What the dialog asks about: the answer `confirm`'s `mac`, and the label of the button whose call it answers. */
 export interface RestartQuestion {
@@ -22,9 +26,16 @@ export interface RestartDialogProps {
   /** The question on screen; null keeps the dialog closed (it stays mounted, so the focus goes back where it was). */
   readonly question: RestartQuestion | null
   readonly onAnswer: (go: boolean) => void
+  /** Gives the focus to the place the dialog belongs to: when it closes, the element it came from is gone or hidden. */
+  readonly focusPlace: () => void
 }
 
-export function RestartDialog({ question, onAnswer }: RestartDialogProps): JSX.Element {
+/** True for an element in the page and under no `aria-hidden` ancestor (an open modal sheet hides the page behind it). */
+export function shownInPage(node: HTMLElement): boolean {
+  return node.isConnected && node.closest('[aria-hidden="true"]') === null
+}
+
+export function RestartDialog({ question, onAnswer, focusPlace }: RestartDialogProps): JSX.Element {
   const { t } = useT()
   // The confirm makes a hand-off call, which main answers `busy` while a copy call of this window has not answered;
   // "Not now" only stops (reading 19).
@@ -41,6 +52,10 @@ export function RestartDialog({ question, onAnswer }: RestartDialogProps): JSX.E
       confirmDisabled={copyPending}
       onConfirm={() => onAnswer(true)}
       onCancel={() => onAnswer(false)}
+      returnFocus={(cameFrom) => {
+        if (cameFrom !== null && shownInPage(cameFrom)) cameFrom.focus()
+        else focusPlace()
+      }}
       t={t}
     >
       <p id={textId}>{t('updates.restart.dialog.text')}</p>

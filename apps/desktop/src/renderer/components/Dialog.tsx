@@ -12,20 +12,27 @@ import { englishTranslator, type Translator } from './translator'
  * Focus return for CONTROLLED dialogs: Radix's default close-focus targets its
  * Dialog.Trigger, which controlled dialogs don't render — without this, focus would
  * fall to <body> on close. Captures the focused element when `open` flips true and
- * restores it via onCloseAutoFocus.
+ * restores it via onCloseAutoFocus — or hands it to `returnFocus` when one is given.
  */
-function useReturnFocus(open: boolean): (event: Event) => void {
+function useReturnFocus(
+  open: boolean,
+  returnFocus?: (cameFrom: HTMLElement | null) => void
+): (event: Event) => void {
   const returnTo = useRef<HTMLElement | null>(null)
   useEffect(() => {
     if (open && document.activeElement instanceof HTMLElement) {
       returnTo.current = document.activeElement
     }
   }, [open])
-  return useCallback((event: Event) => {
-    event.preventDefault()
-    returnTo.current?.focus()
-    returnTo.current = null
-  }, [])
+  return useCallback(
+    (event: Event) => {
+      event.preventDefault()
+      if (returnFocus === undefined) returnTo.current?.focus()
+      else returnFocus(returnTo.current)
+      returnTo.current = null
+    },
+    [returnFocus]
+  )
 }
 
 export interface ModalProps {
@@ -119,6 +126,13 @@ export interface ConfirmDialogProps {
    * keeps the whole body as the description (audit L12).
    */
   describedBy?: string
+  /**
+   * Where the focus goes when the dialog closes, given the element it came from (null when none had the focus): for a
+   * dialog whose element may be gone or hidden by then (app-update T7.1 part C fix round 1, F3: the restart dialog,
+   * which can open with the unlock screen's sheet). Omitted (the default), the focus goes back to that element, as for
+   * every other consumer.
+   */
+  returnFocus?: (cameFrom: HTMLElement | null) => void
 }
 
 /**
@@ -137,9 +151,10 @@ export function ConfirmDialog({
   onDismiss,
   t = englishTranslator,
   role,
-  describedBy
+  describedBy,
+  returnFocus
 }: ConfirmDialogProps): JSX.Element {
-  const onCloseAutoFocus = useReturnFocus(open)
+  const onCloseAutoFocus = useReturnFocus(open, returnFocus)
   // Associate the body via aria-describedby (audit L12): without it a screen reader
   // announces only the title, not the "this permanently deletes…" sentence. When there is
   // no body we keep aria-describedby undefined (the prior value silenced Radix's warning).
