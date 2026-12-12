@@ -33,7 +33,8 @@ import { parseSemver } from './version'
 // updates/staging/ (release 1's or a later version's), which release 1 does not verify again; (P7, T7.1)
 // `applying-removed`'s `version` (V), from `updates/applying/handoff.txt`, and the hand-off events' `version` before a
 // verification has passed (V), from the staged update's staged.json or, for "Continue the update", from handoff.txt
-// (record §5.4 "The hand-off's `update.log` events"). Every other key is filled
+// (record §5.4 "The hand-off's `update.log` events"); (P7, T7.5a) `unconfirmed-stale`'s `version` (V), the first field of
+// `updates/unconfirmed.txt` (the same row). Every other key is filled
 // from the app's own source: its version, its bundled runtime-sources.yaml (the pins, P), `process.versions.sqlite`, a
 // thrown error's code (E) and system call (C), a run's own verified payload (an import line's `version`), counts (I), and
 // closed lists.
@@ -500,7 +501,14 @@ const EVENTS = {
   ],
   /** P7: step (1)'s removal of `updates/applying/`, logged once the folder is gone. Data-fed: `version`, handoff.txt's
    *  (`unknown` for `not-a-folder`, `no-version`, and a `no-script` folder that gives none). */
-  'applying-removed': [{ key: 'version', rule: 'V', sentinels: ['unknown'] }, { key: 'reason', oneOf: APPLYING_REMOVED_REASONS }]
+  'applying-removed': [{ key: 'version', rule: 'V', sentinels: ['unknown'] }, { key: 'reason', oneOf: APPLYING_REMOVED_REASONS }],
+  /** P7 (T7.5a; record §5.7 "`unconfirmed.txt` names this app's version `V`"): the start confirmation newly made
+   *  `updates/confirmed/<V>_<os>`; never for a marker already there, nor for a write that failed. `version` the running
+   *  app's own (`unknown` for 25 to 64 bytes). */
+  confirmed: [{ key: 'version', rule: 'V', sentinels: ['unknown'] }],
+  /** P7 (T7.5a; record §5.7 "`unconfirmed.txt` is stale"): the confirmation deleted `updates/unconfirmed.txt` as stale or
+   *  damaged. Data-fed: `version`, the file's first field when its first line is valid, else `unknown`. */
+  'unconfirmed-stale': [{ key: 'version', rule: 'V', sentinels: ['unknown'] }, { key: 'reason', oneOf: ['stale', 'damaged'] }]
 } as const satisfies Readonly<Record<string, readonly UpdateLogFieldSpec[]>>
 
 /** A registered event's name: the only events the appender writes. */

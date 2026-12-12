@@ -273,7 +273,11 @@ describe('F-11 typed events (Δ-66): only registered events are lines, and a fie
       'handoff-started.version': ['1.0.0-peter'],
       'handoff-no-ack.version': ['1.0.0-peter'],
       'handoff-failed.version': ['1.0.0-peter'],
-      'applying-removed.version': ['1.0.0-peter']
+      'applying-removed.version': ['1.0.0-peter'],
+      // P7's confirmation events (T7.5a): `confirmed`'s version is the running app's own (own source); unconfirmed-stale's
+      // is unconfirmed.txt's first field (data-fed: update-log.ts's header names it)
+      'confirmed.version': ['1.0.0-peter'],
+      'unconfirmed-stale.version': ['1.0.0-peter']
     }
     const admitted: Record<string, string[]> = {}
     for (const [event, schema] of Object.entries(UPDATE_LOG_EVENTS) as Array<[UpdateLogEvent, ReadonlyArray<{ key: string }>]>) {
@@ -489,16 +493,21 @@ describe('F-11 golden: the import events (vectors-import.json; record §4.5 "upd
 
 // P7's hand-off events (app-update T7.1 part A; record §5.4 "The hand-off's `update.log` events"; T7.0g's golden
 // tests/fixtures/readers/f11-update-log/vectors-handoff.json, written from the record before the events were
-// registered). T7.1 registers the seven hand-off events and the import's new code; `confirmed` and `unconfirmed-stale`
-// are T7.5a's to register, `notice` T7.9's: their vectors are named below, so none can hide.
+// registered). T7.1 registers the seven hand-off events and the import's new code; T7.5a part A1 registers `confirmed`
+// and `unconfirmed-stale` (record §5.7, the confirmation's rows); `notice` is T7.9's to register: its vectors are named
+// below, so none can hide.
 const HANDOFF = JSON.parse(readFileSync(join(DESKTOP_ROOT, 'tests', 'fixtures', 'readers', 'f11-update-log', 'vectors-handoff.json'), 'utf8')) as {
   events: Record<string, { order: string[]; rules: Record<string, string> }>
   emit: { base: { platform: string; now: string }; vectors: ImportVector[] }
 }
 const HANDOFF_EVENTS = ['handoff-refused', 'handoff-aborted', 'handoff-spawned', 'handoff-started', 'handoff-no-ack', 'handoff-failed', 'applying-removed'] as const
+/** T7.5a part A1's two events (the start confirmation's lines). */
+const CONFIRM_EVENTS = ['confirmed', 'unconfirmed-stale'] as const
+/** Every event of this golden registered so far: T7.1's seven and T7.5a's two. */
+const REGISTERED_EVENTS: readonly string[] = [...HANDOFF_EVENTS, ...CONFIRM_EVENTS]
 /** The golden's events that later tasks register, each with its owner. */
-const LATER_EVENTS: Record<string, string> = { confirmed: 'T7.5a', 'unconfirmed-stale': 'T7.5a', notice: 'T7.9' }
-const ownVectors = HANDOFF.emit.vectors.filter((v) => (HANDOFF_EVENTS as readonly string[]).includes(v.event) || v.event === 'import-refused')
+const LATER_EVENTS: Record<string, string> = { notice: 'T7.9' }
+const ownVectors = HANDOFF.emit.vectors.filter((v) => REGISTERED_EVENTS.includes(v.event) || v.event === 'import-refused')
 
 describe('F-11 golden: the hand-off events (vectors-handoff.json; record §5.4 "The hand-off\u{2019}s update.log events")', () => {
   it.each(ownVectors.map((v) => [v.name, v] as const))('%s', (_name, v) => {
@@ -509,7 +518,7 @@ describe('F-11 golden: the hand-off events (vectors-handoff.json; record §5.4 "
     if (v.run !== undefined) expect(logVersion(v.run.version)).toBe(v.fields.version)
   })
 
-  it('every vector is run above or belongs to a later task\u{2019}s event (T7.5a: confirmed, unconfirmed-stale; T7.9: notice)', () => {
+  it('every vector is run above or belongs to a later task\u{2019}s event (T7.9: notice)', () => {
     const later = HANDOFF.emit.vectors.filter((v) => !ownVectors.includes(v))
     expect(new Set(later.map((v) => v.event))).toEqual(new Set(Object.keys(LATER_EVENTS)))
     expect(ownVectors.length + later.length).toBe(HANDOFF.emit.vectors.length)
@@ -517,9 +526,12 @@ describe('F-11 golden: the hand-off events (vectors-handoff.json; record §5.4 "
     for (const event of Object.keys(LATER_EVENTS)) expect(Object.hasOwn(UPDATE_LOG_EVENTS, event), event).toBe(false)
   })
 
-  it('the seven registered schemas are the golden\u{2019}s: keys in order, each closed list and each token rule', () => {
+  // T7.5a part A1 (a recorded changed assertion): seven schemas become nine, `confirmed` and `unconfirmed-stale` beside
+  // T7.1's seven; every golden event but `import-refused` (checked with the import's) and the later ones is one of them.
+  it('the nine registered schemas are the golden\u{2019}s: keys in order, each closed list and each token rule', () => {
     const closedList = (rule: string): string[] => rule.slice('closed: '.length).split(';')[0]!.split(', ')
-    for (const event of HANDOFF_EVENTS) {
+    expect(Object.keys(HANDOFF.events).filter((event) => event !== 'import-refused' && !Object.hasOwn(LATER_EVENTS, event)).sort()).toEqual([...REGISTERED_EVENTS].sort())
+    for (const event of REGISTERED_EVENTS) {
       const { order, rules } = HANDOFF.events[event]!
       const schema = UPDATE_LOG_EVENTS[event as UpdateLogEvent]
       expect(schema, event).toBeDefined()
