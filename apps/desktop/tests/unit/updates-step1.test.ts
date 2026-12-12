@@ -8,8 +8,9 @@ import { describe, expect, it } from 'vitest'
 // are placed by wrappers around the node:fs calls the module is handed (the module reads no test-only seam). The lines
 // of update.log, the offer, the import's answer and "Continue the update"'s answer are the service's, held on this
 // host's system in tests/integration/updates-step1-removal.test.ts.
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, symlinkSync, utimesSync, writeFileSync, writeSync, closeSync, rmSync } from 'node:fs'
+import { linkSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, symlinkSync, utimesSync, writeFileSync, writeSync, closeSync, rmSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import {
   createStep1,
@@ -57,6 +58,9 @@ interface Case {
   pids?: Record<string, string>
   expect: {
     decides?: string
+    /** This file's own rows: the decision's kind (`held:<why>` for a held one) and how the removal ended. */
+    decision?: string
+    end?: Step1End['kind']
     removed?: boolean
     cutShort?: boolean
     appLog?: 'code-and-syscall' | 'live-lock'
@@ -145,7 +149,13 @@ function outsideFolder(drive: Drive, name: string): string {
 function writeEntry(drive: Drive, rawPath: string, spec: Json): void {
   const path = drive.at(fill(rawPath, drive.os))
   mkdirSync(dirname(path), { recursive: true })
-  if (spec.dir === true) mkdirSync(path, { recursive: true })
+  if (typeof spec.hardLink === 'string' || typeof spec.fileLink === 'string') {
+    // This file's own rows (T-2): a second name of a file outside the drive, or a link to it; the file holds `text`.
+    const target = join(drive.outside, (spec.hardLink ?? spec.fileLink) as string)
+    writeFileSync(target, Buffer.from(fill(String(spec.text ?? ''), drive.os), 'latin1'))
+    if (typeof spec.hardLink === 'string') linkSync(target, path)
+    else symlinkSync(target, path, 'file')
+  } else if (spec.dir === true) mkdirSync(path, { recursive: true })
   else if (typeof spec.text === 'string') writeFileSync(path, Buffer.from(fill(spec.text, drive.os), 'latin1'))
   else if (Array.isArray(spec.lines)) {
     const eol = spec.eol === 'crlf' ? '\r\n' : '\n'
@@ -160,6 +170,7 @@ function writeEntry(drive: Drive, rawPath: string, spec: Json): void {
     mkdirSync(target, { recursive: true })
     symlinkSync(target, path, process.platform === 'win32' ? 'junction' : 'dir')
   } else if (typeof spec.stagedUpdate === 'object' && spec.stagedUpdate !== null) stagedUpdate(drive, rawPath, (spec.stagedUpdate as { version: string }).version)
+  else if (spec.pipe === true) execFileSync('mkfifo', [path])
   else throw new Error(`an entry this harness does not build: ${JSON.stringify(spec)}`)
 }
 
@@ -177,6 +188,7 @@ function snapshot(path: string): unknown {
   }
   if (info.isSymbolicLink()) return { link: readlinkSync(path) }
   if (info.isDirectory()) return { dir: readdirSync(path).sort().map((name) => [name, snapshot(join(path, name))]) }
+  if (!info.isFile()) return { other: String(info.ino) } // a pipe (T-2's rows): never opened
   return { file: createHash('sha256').update(readFileSync(path)).digest('hex') }
 }
 
@@ -256,7 +268,7 @@ function wrap(run: Run, c: Case): { sync: ApplyingSyncIo; io: ApplyingIo } {
       if (e) throw e
       return NODE_APPLYING_SYNC_IO.lstat(path)
     },
-    readdir: (path) => NODE_APPLYING_SYNC_IO.readdir(path),
+    readdir: (path, max) => NODE_APPLYING_SYNC_IO.readdir(path, max),
     realFolder: (root, path) => NODE_APPLYING_SYNC_IO.realFolder(root, path),
     readText: (path) => {
       const e = fault('read', path) as (Error & { code: string; syscall: string }) | null
@@ -273,9 +285,9 @@ function wrap(run: Run, c: Case): { sync: ApplyingSyncIo; io: ApplyingIo } {
       if (e) throw e
       return NODE_APPLYING_IO.lstat(path)
     },
-    readdir: async (path) => {
+    readdir: async (path, max) => {
       beforeListing(path)
-      const names = await NODE_APPLYING_IO.readdir(path)
+      const names = await NODE_APPLYING_IO.readdir(path, max)
       afterListing(path)
       return names
     },
@@ -308,11 +320,14 @@ function wrap(run: Run, c: Case): { sync: ApplyingSyncIo; io: ApplyingIo } {
       await NODE_APPLYING_IO.rmdir(path)
     },
     rename: async (from, to) => {
-      if (run.drive.rel(from) === 'updates/applying/apply.lock.d/owner') applyDuring(run, 'iii-judged')
+      const owner = run.drive.rel(from) === 'updates/applying/apply.lock.d/owner'
+      if (owner) applyDuring(run, 'iii-judged')
       run.events.push(`rename ${run.drive.rel(from)} to ${to.split(/[\\/]/).at(-1)}`)
       const e = fault('rename', from)
       if (e) throw e
       await NODE_APPLYING_IO.rename(from, to)
+      // This file's own point (no golden case names it): right after the app's rename took the owner.
+      if (owner) applyDuring(run, 'iii-taken')
     }
   }
   // (iii)'s script removals count even when a script is already gone (ENOENT from the real unlink).
@@ -377,6 +392,8 @@ async function runCase(c: Case, os: Os): Promise<void> {
   const e = c.expect
   const gone = snapshot(drive.at('updates/applying')) === 'absent'
   if (e.decides !== undefined) expect(decidesOf(decision, end), 'decides').toBe(e.decides)
+  if (e.decision !== undefined) expect(decision.kind === 'held' ? `held:${decision.why}` : decision.kind, 'the decision').toBe(e.decision)
+  if (e.end !== undefined) expect(end?.kind ?? null, 'how the removal ended').toBe(e.end)
   if (e.removed !== undefined) expect(gone, 'removed').toBe(e.removed)
   // The line the service writes names the plan's version and reason (the service's own test holds the line itself).
   const removedLine = (e.log ?? []).map((l) => (typeof l === 'string' ? l : l.line)).find((l) => l.includes(' applying-removed '))
@@ -390,6 +407,7 @@ async function runCase(c: Case, os: Os): Promise<void> {
     const cause = end?.kind === 'cut-short' ? end.cause : decision.kind === 'held' && decision.why === 'read-failed' ? decision.cause : null
     expect(cause, 'a cause with a code and a system call').toMatchObject({ code: expect.any(String), syscall: expect.any(String) })
   }
+  if (e.secondLookAfterAtLeastSeconds !== undefined) expect(run.delays.length, 'a second look waited').toBeGreaterThan(0)
   if (e.secondLookAfterAtLeastSeconds !== undefined) expect(Math.min(...run.delays)).toBeGreaterThanOrEqual(e.secondLookAfterAtLeastSeconds * 1000)
   if (e.secondLookAfterAtLeastSeconds !== undefined) expect(SECOND_LOOK_MS).toBeGreaterThanOrEqual(e.secondLookAfterAtLeastSeconds * 1000)
   for (const [earlier, later] of e.order ?? []) {
@@ -443,4 +461,282 @@ describe('step (1)\u{2019}s decision on each system (decision.json)', () => {
 describe('step (1)\u{2019}s staged removal on each system (removal.json)', () => {
   const rows = REMOVAL.cases.flatMap((c) => hostsOf(c).map((os) => [`${c.id} (${os})`, c, os] as const))
   it.each(rows)('%s', async (_label, c, os) => runCase(c, os))
+})
+
+// ---- this file's own rows (T7.1 part A1, fix round 1: the class-A review's A-1, A-2, A-6, A-7, A-9 and T-2; no golden
+// case holds these inputs, so each row names the record's words it holds)
+
+const POSIX: Os[] = ['darwin', 'linux']
+const LOCK = 'updates/applying/apply.lock.d'
+const OWNER_OF = (pid: string): Json => ({ lines: [`pid ${pid}`, 'os {os}', 'boot {boot}'], eol: 'lf' })
+const KEPT = (...names: string[]): Record<string, Json> => Object.fromEntries(names.map((name) => [`updates/applying/${name}`, { unchanged: true }]))
+const GONE = (...names: string[]): Record<string, Json> => Object.fromEntries(names.map((name) => [`updates/applying/${name}`, { absent: true }]))
+/** "dead" (§5.4 "A finished or dead `applying/`"): no script for this system and none to re-copy (nothing staged), a
+ *  journal that names the version. */
+const DEAD_SET: Json = { 'updates/applying/apply.cmd': null, 'updates/applying/apply.sh': null, 'updates/staging': null, 'updates/applying/journal.txt': { lines: ['journal 1', 'version 1.1.0'], eol: 'lf' }, 'updates/applying/step-saved': { empty: true } }
+const STAYED = { decides: 'left-to-its-script', end: 'stayed' as const, removed: false, log: [] }
+
+/** A-1 (record §5.4 "Step (1)'s place in the start step" (ii), (iv); A3 (3)): a lock folder with no readable `owner` counts
+ *  as live at a look, and only (0) makes a second look; so one that appears after (i) ends the step at (ii), one that
+ *  appears after (iii) ends it at (iv), and one (0) judged dead that changes after (i) is live again at (ii). The review's
+ *  probe 1, as rows. */
+const A1_ROWS: Case[] = [
+  { id: 'a1-finished-owner-less-lock-after-i', host: { os: POSIX }, drive: { base: 'finished' }, event: { start: true, during: [{ after: 'i', set: { [LOCK]: { dir: true } } }] }, expect: { ...STAYED, after: { paths: { ...GONE('handoff.txt'), ...KEPT('apply.cmd', 'apply.sh', 'journal.txt', 'done') }, rest: 'unchanged' } } },
+  { id: 'a1-finished-owner-less-lock-after-iii', host: { os: POSIX }, drive: { base: 'finished' }, event: { start: true, during: [{ after: 'iii', set: { [LOCK]: { dir: true } } }] }, expect: { ...STAYED, after: { paths: { ...GONE('handoff.txt', 'apply.cmd', 'apply.sh'), ...KEPT('journal.txt', 'done', 'started') }, rest: 'unchanged' } } },
+  { id: 'a1-dead-owner-less-lock-after-i', host: { os: POSIX }, drive: { base: 'applying', set: DEAD_SET }, event: { start: true, during: [{ after: 'i', set: { [LOCK]: { dir: true } } }] }, expect: { ...STAYED, after: { paths: { ...GONE('handoff.txt'), ...KEPT('journal.txt', 'step-saved', 'finish-1') }, rest: 'unchanged' } } },
+  { id: 'a1-stuck-owner-less-lock-after-i', host: { os: POSIX }, drive: { base: 'stuck' }, event: { start: true, during: [{ after: 'i', set: { [LOCK]: { dir: true } } }] }, expect: { ...STAYED, after: { paths: { ...GONE('handoff.txt'), ...KEPT('apply.cmd', 'apply.sh', 'finish-1', 'finish-2', 'finish-3') }, rest: 'unchanged' } } },
+  { id: 'a1-stuck-owner-less-lock-after-iii', host: { os: POSIX }, drive: { base: 'stuck' }, event: { start: true, during: [{ after: 'iii', set: { [LOCK]: { dir: true } } }] }, expect: { ...STAYED, after: { paths: { ...GONE('handoff.txt', 'apply.cmd', 'apply.sh'), ...KEPT('finish-1', 'finish-2', 'finish-3') }, rest: 'unchanged' } } },
+  {
+    id: 'a1-finished-lock-judged-dead-at-0-gains-seen-after-i',
+    host: { os: POSIX },
+    drive: { base: 'finished', set: { [LOCK]: { dir: true } } },
+    event: { start: true, during: [{ after: 'i', set: { [`${LOCK}/seen.31337`]: { empty: true } } }] },
+    expect: { ...STAYED, secondLookAfterAtLeastSeconds: 2, after: { paths: { ...GONE('handoff.txt'), ...KEPT('apply.cmd', 'apply.sh', 'journal.txt', 'done') }, rest: 'unchanged' } }
+  }
+]
+
+/** A-2 (A3 (3), RM3: "dead whatever their `owner` says or lacks" on Windows; on macOS and Linux an `owner` that is no
+ *  readable key file is the same when its `lstat` gives the same type, identity, size and times): an `owner` that is a
+ *  folder is taken, and `owner.<pid>` goes by its own name, a folder by one `rmdir`. The review's probe 3, as rows. */
+const A2_ROWS: Case[] = OSES.map((os) => ({
+  id: `a2-finished-owner-is-a-folder-${os}`,
+  host: { os },
+  drive: { base: 'finished', set: { [`${LOCK}/owner`]: { dir: true } } },
+  event: { start: true },
+  expect: {
+    decides: 'finished',
+    end: 'removed',
+    removed: true,
+    log: ['r1-app {os} applying-removed version=1.1.0 reason=done'],
+    order: [['rename updates/applying/apply.lock.d/owner to owner.41001', 'rmdir updates/applying/apply.lock.d/owner.41001']],
+    ...(os === 'win32' ? {} : { secondLookAfterAtLeastSeconds: 2 }),
+    after: { paths: { 'updates/applying': { absent: true } } }
+  }
+}))
+
+/** A-2's other half (macOS and Linux): an `owner` folder swapped for another right after the take's rename is not "the
+ *  same" (its identity differs), so the take puts the name back and the step ends; nothing in the lock folder goes. */
+const A2_SWAP_ROWS: Case[] = [
+  {
+    id: 'a2-finished-owner-folder-swapped-after-the-rename',
+    host: { os: POSIX },
+    drive: { base: 'finished', set: { [`${LOCK}/owner`]: { dir: true } } },
+    event: { start: true, during: [{ after: 'iii-taken', set: { [`${LOCK}/owner.41001`]: null } }, { after: 'iii-taken', set: { [`${LOCK}/owner.41001`]: { dir: true } } }] },
+    expect: { ...STAYED, secondLookAfterAtLeastSeconds: 2, after: { paths: { [`${LOCK}/owner.41001`]: { absent: true }, ...KEPT('journal.txt', 'done') }, only: { [LOCK]: ['owner'] } } }
+  }
+]
+
+/** A-9 ("Lock, bash" step (4); the staged removal's (iii)): a dead lock folder goes by the names the look that judged it
+ *  listed and `owner.<pid>`; a name that came after that look stays, so the `rmdir` is refused and the step ends ("a
+ *  holder wrote into it meanwhile"); an `owner` that came after the rename makes the folder live before any name goes. */
+const A9_ROWS: Case[] = OSES.flatMap((os): Case[] => [
+  {
+    id: `a9-a-name-after-the-judging-look-stays-${os}`,
+    host: { os },
+    drive: { base: 'finished', set: { [`${LOCK}/owner`]: OWNER_OF('{pid.dead}') } },
+    event: { start: true, during: [{ after: 'iii-judged', set: { [`${LOCK}/seen.4242`]: { empty: true } } }] },
+    expect: { cutShort: true, removed: false, log: [], after: { paths: { [`${LOCK}/seen.4242`]: { unchanged: true }, [`${LOCK}/owner.41001`]: { absent: true }, [`${LOCK}/owner`]: { absent: true } } } }
+  },
+  {
+    id: `a9-an-owner-after-the-rename-makes-it-live-${os}`,
+    host: { os },
+    drive: { base: 'finished', set: { [`${LOCK}/owner`]: OWNER_OF('{pid.dead}') } },
+    event: { start: true, during: [{ after: 'iii-taken', set: { [`${LOCK}/owner`]: OWNER_OF('{pid.live}') } }] },
+    expect: { ...STAYED, after: { paths: { [`${LOCK}/owner`]: { unchanged: true }, ...KEPT('journal.txt', 'done') } } }
+  }
+])
+
+/** A-6 (the row "Step (1)'s place in the start step": "its listing (at most 64 entries; a folder that holds more decides
+ *  nothing, as a failed read of `handoff.txt` does"): a finished folder of more than 64 entries is left. */
+const A6_ROWS: Case[] = OSES.map((os) => ({
+  id: `a6-finished-more-than-64-entries-${os}`,
+  host: { os },
+  drive: { base: 'finished', set: Object.fromEntries(Array.from({ length: 64 }, (_x, i) => [`updates/applying/x-${String(i + 1).padStart(2, '0')}`, { empty: true }])) },
+  event: { start: true },
+  expect: { decides: 'none', decision: 'held:too-many', removed: false, log: [], after: { rest: 'unchanged' } }
+}))
+
+/** Whether this host makes a symbolic link to a file (Windows: only with the right, or in Developer Mode). */
+const FILE_LINKS = ((): boolean => {
+  if (process.platform !== 'win32') return true
+  const dir = tempRoot('updates-step1-link-probe')
+  try {
+    writeFileSync(join(dir, 'f'), '')
+    symlinkSync(join(dir, 'f'), join(dir, 'l'), 'file')
+    return true
+  } catch {
+    return false
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})()
+const PIPES = process.platform !== 'win32'
+
+/** T-2 (the decision's reads: each key file "opened as `update.log` is (a regular file with one name, never through a
+ *  link ...)", "so a pipe or a link at any of these names holds nothing"): a second name of a file elsewhere, a link to
+ *  it, a pipe, at `handoff.txt`, `journal.txt` and `owner`; the file elsewhere would decide otherwise if it were read. */
+type KeyForm = 'hardLink' | 'fileLink' | 'pipe'
+function keyFileRows(form: KeyForm): Case[] {
+  const at = (name: string, text: string): Json => (form === 'pipe' ? { pipe: true } : { [form]: `${name}-elsewhere`, text })
+  return OSES.flatMap((os): Case[] => [
+    {
+      // handoff.txt names 1.1.0 if read: the line would name it; held, the version is unknown.
+      id: `t2-${form}-at-handoff-txt-${os}`,
+      host: { os },
+      drive: { base: 'finished', set: { 'updates/applying/handoff.txt': at('handoff', 'pid {pid.dead}\nversion 1.1.0\nbudget 30\nos {os}\nboot {boot}\n') } },
+      event: { start: true },
+      expect: { decides: 'finished', removed: true, log: ['r1-app {os} applying-removed version=unknown reason=done'], never: ['the file elsewhere changes'] }
+    },
+    {
+      // journal.txt names 1.1.0 if read: the script could be re-copied and the folder would be in progress.
+      id: `t2-${form}-at-journal-txt-${os}`,
+      host: { os },
+      drive: { base: 'applying-started', set: { 'updates/applying/handoff.txt': { lines: ['pid {pid.dead}', 'budget 30', 'os {os}', 'boot {boot}'], eol: 'lf' }, 'updates/applying/apply.cmd': null, 'updates/applying/apply.sh': null, 'updates/applying/journal.txt': at('journal', 'journal 1\nversion 1.1.0\n') } },
+      event: { start: true },
+      expect: { decides: 'dead', removed: true, log: ['r1-app {os} applying-removed version=unknown reason=no-script'], never: ['the file elsewhere changes'] }
+    },
+    {
+      // owner names a live pid if read: the folder would be left to its script.
+      id: `t2-${form}-at-owner-${os}`,
+      host: { os },
+      drive: { base: 'finished', set: { [`${LOCK}/owner`]: at('owner', 'pid {pid.live}\nos {os}\nboot {boot}\n') } },
+      event: { start: true },
+      expect: { decides: 'finished', removed: true, log: ['r1-app {os} applying-removed version=1.1.0 reason=done'], ...(os === 'win32' ? {} : { secondLookAfterAtLeastSeconds: 2 }), never: ['the file elsewhere changes'] }
+    }
+  ])
+}
+
+describe('this file\u{2019}s own rows: a lock that appears at (ii) or (iv), an owner that is no file, the names a take removes (A-1, A-2, A-9)', () => {
+  const rows = [...A1_ROWS, ...A2_ROWS, ...A2_SWAP_ROWS, ...A9_ROWS].flatMap((c) => hostsOf(c).map((os) => [`${c.id} (${os})`, c, os] as const))
+  it.each(rows)('%s', async (_label, c, os) => runCase(c, os))
+})
+
+describe('this file\u{2019}s own rows: a key file that is a second name, a link or a pipe (T-2)', () => {
+  const rows = (['hardLink', 'fileLink', 'pipe'] as const).flatMap((form) => keyFileRows(form).flatMap((c) => hostsOf(c).map((os) => [`${c.id} (${os})`, c, os, form] as const)))
+  const runs = (form: KeyForm): boolean => (form === 'fileLink' ? FILE_LINKS : form === 'pipe' ? PIPES : true)
+  it.each(rows.filter(([, , , form]) => runs(form)))('%s', async (_label, c, os) => runCase(c, os))
+  // A symbolic link to a file needs the right on Windows (Developer Mode); a pipe is made by mkfifo on macOS and Linux.
+  for (const [label, , , form] of rows.filter(([, , , f]) => !runs(f))) it.skip(`${label}: ${form === 'pipe' ? 'a pipe is made on the macOS and Linux legs' : 'this host makes no symbolic link to a file'}`, () => undefined)
+  it('the rows this host skips are counted by their one reason each', () => {
+    const skipped = rows.filter(([, , , form]) => !runs(form)).map(([, , , form]) => form)
+    expect(skipped.length).toBe((PIPES ? 0 : 9) + (FILE_LINKS ? 0 : 9))
+  })
+})
+
+// ---- A-6 and A-7: the decision's reads, bounded, and (0)'s one lock test
+
+/** A scratch drive of one base, and step (1) over node:fs with the calls a row wraps. */
+function scratch(os: Os, base: string, set: Json = {}): Drive {
+  const drive = makeDrive(os)
+  const entries = entriesOf(base)
+  for (const [path, value] of Object.entries(set)) setPath(entries, fill(path, os), value as Json | null)
+  buildDrive(drive, entries)
+  return drive
+}
+function step1Over(drive: Drive, over: { sync?: Partial<ApplyingSyncIo>; io?: Partial<ApplyingIo>; signal?: (pid: number) => 'dead' | 'live' } = {}): ReturnType<typeof createStep1> {
+  return createStep1({
+    platform: drive.os,
+    computer: () => ({ os: drive.os, boot: BOOT }),
+    pids: { own: PIDS.own, parent: PIDS.parent },
+    driveApp: () => true,
+    signal: over.signal ?? ((pid) => (pid === PIDS.live ? 'live' : 'dead')),
+    delay: async () => undefined,
+    sync: { ...NODE_APPLYING_SYNC_IO, ...over.sync },
+    io: { ...NODE_APPLYING_IO, ...over.io }
+  })
+}
+const factsOf = (drive: Drive): { root: string; updatesDir: string; mode: 'start' } => ({ root: drive.root, updatesDir: drive.at('updates'), mode: 'start' })
+
+describe('the decision\u{2019}s reads: a bounded listing, no lock folder listed, nothing read inside one on Windows (A-6)', () => {
+  it.each(A6_ROWS.map((c) => [c.id, c, c.host!.os as Os] as const))('%s', async (_label, c, os) => runCase(c, os))
+
+  it('node:fs\u{2019}s listings stop at the names asked for (65 of 200), and list all without a bound', async () => {
+    const dir = tempRoot('updates-step1-listing')
+    for (let i = 0; i < 200; i++) writeFileSync(join(dir, `n${i}`), '')
+    expect(NODE_APPLYING_SYNC_IO.readdir(dir, 65)).toHaveLength(65)
+    expect(await NODE_APPLYING_IO.readdir(dir, 65)).toHaveLength(65)
+    expect(NODE_APPLYING_SYNC_IO.readdir(dir)).toHaveLength(200)
+    expect(await NODE_APPLYING_IO.readdir(dir)).toHaveLength(200)
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it.each(OSES)('the synchronous decision lists updates/applying/ once, at most 65 names, and no lock folder (%s)', (os) => {
+    const drive = scratch(os, 'finished', { [LOCK]: { dir: true }, 'updates/applying/apply.lock.d.4242': { dir: true } })
+    const listed: string[] = []
+    const step1 = step1Over(drive, { sync: { readdir: (path, max) => (listed.push(`${drive.rel(path)} ${max}`), NODE_APPLYING_SYNC_IO.readdir(path, max)) } })
+    const decision = step1.decide(factsOf(drive))
+    expect(decision.kind).toBe('remove') // the owner-less folder waits for (0)'s second look; pid 4242 answers ESRCH here
+    expect(listed).toEqual(['updates/applying 65'])
+  })
+
+  it('on Windows the decision reads nothing inside a lock folder (dead whatever its owner says)', () => {
+    const drive = scratch('win32', 'finished', { [`${LOCK}/owner`]: OWNER_OF('{pid.live}'), 'updates/applying/apply.lock.d.4242/owner': OWNER_OF('{pid.live}') })
+    const touched: string[] = []
+    const note = (call: string, path: string): void => void touched.push(`${call} ${drive.rel(path)}`)
+    const step1 = step1Over(drive, {
+      sync: {
+        lstat: (path) => (note('lstat', path), NODE_APPLYING_SYNC_IO.lstat(path)),
+        readdir: (path, max) => (note('readdir', path), NODE_APPLYING_SYNC_IO.readdir(path, max)),
+        readText: (path) => (note('read', path), NODE_APPLYING_SYNC_IO.readText(path))
+      },
+      signal: () => expect.unreachable('a pid is tested on Windows')
+    })
+    expect(step1.decide(factsOf(drive))).toMatchObject({ kind: 'remove', plan: { decides: 'finished' } })
+    expect(touched.filter((t) => /apply\.lock\.d[^ ]*\//.test(t))).toEqual([])
+  })
+
+  it('on Windows the staged removal reads nothing inside a lock folder either: it lists it and takes it (A-2, RM3)', async () => {
+    const drive = scratch('win32', 'finished', { [`${LOCK}/owner`]: OWNER_OF('{pid.live}') })
+    const reads: string[] = []
+    const step1 = step1Over(drive, {
+      sync: { readText: (path) => (reads.push(drive.rel(path)), NODE_APPLYING_SYNC_IO.readText(path)) },
+      io: { readText: async (path) => (reads.push(drive.rel(path)), NODE_APPLYING_IO.readText(path)) },
+      signal: () => expect.unreachable('a pid is tested on Windows')
+    })
+    const decision = step1.decide(factsOf(drive))
+    expect(decision.kind).toBe('remove')
+    if (decision.kind === 'remove') expect(await step1.remove(decision.plan)).toEqual({ kind: 'removed' })
+    expect(reads.filter((path) => /apply\.lock\.d[^/]*\//.test(path))).toEqual([])
+  })
+})
+
+describe('(0): the kind\u{2019}s decision again without the lock test, then the looks of (ii) (A-7)', () => {
+  it('Windows: one open of apply.lock from the removal\u{2019}s start to (i)', async () => {
+    const drive = scratch('win32', 'finished', { 'updates/applying/apply.lock': { empty: true } })
+    let opens = 0
+    let atI = -1
+    const step1 = step1Over(drive, {
+      io: {
+        openForAppend: async (path) => (opens++, NODE_APPLYING_IO.openForAppend(path)),
+        unlink: async (path) => {
+          if (drive.rel(path) === 'updates/applying/handoff.txt') atI = opens
+          return NODE_APPLYING_IO.unlink(path)
+        }
+      }
+    })
+    const decision = step1.decide(factsOf(drive))
+    expect(decision.kind).toBe('remove')
+    if (decision.kind === 'remove') expect(await step1.remove(decision.plan)).toEqual({ kind: 'removed' })
+    expect(atI, 'the opens before (i)').toBe(1)
+  })
+
+  it.each(POSIX)('%s: one test of the owner\u{2019}s pid from the removal\u{2019}s start to (i)', async (os) => {
+    const drive = scratch(os, 'finished', { [`${LOCK}/owner`]: OWNER_OF('{pid.dead}') })
+    let signals = 0
+    let atI = -1
+    const step1 = step1Over(drive, {
+      signal: (pid) => (signals++, pid === PIDS.live ? 'live' : 'dead'),
+      io: {
+        unlink: async (path) => {
+          if (drive.rel(path) === 'updates/applying/handoff.txt') atI = signals
+          return NODE_APPLYING_IO.unlink(path)
+        }
+      }
+    })
+    const decision = step1.decide(factsOf(drive))
+    expect(decision.kind).toBe('remove')
+    const before = signals
+    if (decision.kind === 'remove') expect(await step1.remove(decision.plan)).toEqual({ kind: 'removed' })
+    expect(atI - before, 'the pid tests before (i)').toBe(1)
+  })
 })

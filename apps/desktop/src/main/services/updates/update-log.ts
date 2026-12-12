@@ -376,6 +376,12 @@ function isLogVersion(value: unknown): value is string {
   return typeof value === 'string' && value.length <= VERSION_MAX_BYTES && parseSemver(value) !== null
 }
 
+/** A hand-off line's and step (1)'s `version` (record §5.4 "PR-7b's hand-off values", the events row): V, or the sentinel
+ *  `unknown` for none, a version of 25 to 64 bytes, or a usable version that is no V (`1.1`, `1.1.0.0`). */
+export function handoffLogVersion(version: string | null): string {
+  return version !== null && isLogVersion(version) ? version : 'unknown'
+}
+
 // ---- the registered events (F-11, Δ-66: content-free by each event's typed fields)
 
 /** The token rules of F-11 a registered key may name: version, pin, integer, SQLite version, error code, system call;

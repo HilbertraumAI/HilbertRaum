@@ -17,12 +17,23 @@
 // that fails is an answer, never an exception.
 
 import { createHash } from 'node:crypto'
-import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs'
-import { lstat, open, readdir, rename, rmdir, unlink } from 'node:fs/promises'
+import { closeSync, constants, fstatSync, lstatSync, opendirSync, openSync, readdirSync, readSync } from 'node:fs'
+import { lstat, open, opendir, readdir, rename, rmdir, unlink } from 'node:fs/promises'
 import { join, posix, win32 } from 'node:path'
 import { folderContainment } from '../workspace-vault'
 import { ENVELOPE_MAX_BYTES, readJsonObject, verifyEnvelope, type UpdateKey } from './envelope'
-import { readCheckedFile, readWindow, SAME_BOOT_SECONDS, type CheckedRead, type LastResultFileHandle, type ThisComputer } from './last-result'
+import {
+  failedHandoffCount,
+  lastLineHoldsBack,
+  readCheckedFile,
+  readLastResultForCount,
+  readWindow,
+  SAME_BOOT_SECONDS,
+  type CheckedRead,
+  type LastResultCountRead,
+  type LastResultFileHandle,
+  type ThisComputer
+} from './last-result'
 import { ENVELOPE_MEMBER_NAME, hasFoldedDuplicate, isMemberName } from './member-name'
 import { checkPayload, type PayloadInput, type VerifiedEnvelope } from './payload'
 import { MARGIN_BYTES, NODE_STAGING_FS, STAGED_JSON_MAX_BYTES, probeDrive, testRealFolder, type StagingContext } from './staging'
@@ -50,7 +61,8 @@ const MARKER_NAME = /^(finish|launch)-[0-9]+$/
 
 /** The key files (`handoff.txt`, `journal.txt`, `apply.lock.d/owner`) are read to at most this many bytes (§4.5, G0). */
 export const KEY_FILE_MAX_BYTES = 65_536
-/** A3 (b) (1): a folder of more entries than this is left as it is. */
+/** Step (1)'s listing (the row "Step (1)'s place in the start step"; A3 (b) (1)): a folder of more entries than this
+ *  decides nothing, and the listing stops one name after it. */
 export const STEP1_LIST_MAX = 64
 /** The second look at a lock folder that cannot be judged at the first comes at least this long after it (A3 (3)). */
 export const SECOND_LOOK_MS = 2_000
@@ -265,7 +277,8 @@ export type KeyFileRead =
  *  but `realFolder` and `readText`, which answer. */
 export interface ApplyingSyncIo {
   lstat(path: string): Step1Stats
-  readdir(path: string): string[]
+  /** A folder's names: at most `max` of them when it is given (the listing stops there), else all. */
+  readdir(path: string, max?: number): string[]
   /** §4.5's real-folder test (an lstat, then folderContainment against the root). */
   realFolder(root: string, path: string): 'real' | 'not-real' | 'unknown'
   readText(path: string): KeyFileRead
@@ -276,7 +289,7 @@ export interface ApplyingSyncIo {
 /** The same reads awaited, and the removals (no retry: a held name is the sign of a live script). */
 export interface ApplyingIo {
   lstat(path: string): Promise<Step1Stats>
-  readdir(path: string): Promise<string[]>
+  readdir(path: string, max?: number): Promise<string[]>
   realFolder(root: string, path: string): Promise<'real' | 'not-real' | 'unknown'>
   readText(path: string): Promise<KeyFileRead>
   openForAppend(path: string): Promise<void>
@@ -319,7 +332,8 @@ export interface Step1Plan {
 /**
  * Step (1)'s decision: no `updates/applying` (`absent`); a test that proves nothing (`unknown`: the folder counts as
  * present); an entry that is no real folder at a `continue` (`not-real`: A3 never runs there); a real folder left as an
- * update in progress (`in-progress`); one left for a read that failed or a live lock (`held`); or a removal (`remove`).
+ * update in progress (`in-progress`); one left for a read that failed, a live lock or more than 64 entries (`held`: its
+ * listing stops at 65 names, and more decides nothing, as a failed read does); or a removal (`remove`).
  */
 export type Step1Decision =
   | { readonly kind: 'absent' }
@@ -328,6 +342,7 @@ export type Step1Decision =
   | { readonly kind: 'in-progress' }
   | { readonly kind: 'held'; readonly why: 'read-failed'; readonly cause: Step1Failure }
   | { readonly kind: 'held'; readonly why: 'live-lock' }
+  | { readonly kind: 'held'; readonly why: 'too-many' }
   | { readonly kind: 'remove'; readonly plan: Step1Plan }
 
 /** How a staged removal ended: the steps ran to the end; a look or a lock left the folder (nothing logged); or a
@@ -362,7 +377,7 @@ type Try<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; r
 
 type Op =
   | { readonly op: 'lstat'; readonly path: string }
-  | { readonly op: 'readdir'; readonly path: string }
+  | { readonly op: 'readdir'; readonly path: string; readonly max?: number }
   | { readonly op: 'realFolder'; readonly root: string; readonly path: string }
   | { readonly op: 'readText'; readonly path: string }
   | { readonly op: 'openForAppend'; readonly path: string }
@@ -372,8 +387,8 @@ type Gen<T> = Generator<Op, T, unknown>
 function* lstatOf(path: string): Gen<Try<Step1Stats>> {
   return (yield { op: 'lstat', path }) as Try<Step1Stats>
 }
-function* listingOf(path: string): Gen<Try<string[]>> {
-  return (yield { op: 'readdir', path }) as Try<string[]>
+function* listingOf(path: string, max?: number): Gen<Try<string[]>> {
+  return (yield { op: 'readdir', path, ...(max === undefined ? {} : { max }) }) as Try<string[]>
 }
 function* realFolderOf(root: string, path: string): Gen<'real' | 'not-real' | 'unknown'> {
   return (yield { op: 'realFolder', root, path }) as 'real' | 'not-real' | 'unknown'
@@ -407,7 +422,7 @@ function runSync<T>(gen: Gen<T>, io: ApplyingSyncIo): T {
       if (op.op === 'realFolder') answer = io.realFolder(op.root, op.path)
       else if (op.op === 'readText') answer = io.readText(op.path)
       else if (op.op === 'lstat') answer = { ok: true, value: io.lstat(op.path) }
-      else if (op.op === 'readdir') answer = { ok: true, value: io.readdir(op.path) }
+      else if (op.op === 'readdir') answer = { ok: true, value: op.max === undefined ? io.readdir(op.path) : io.readdir(op.path, op.max) }
       else {
         io.openForAppend(op.path)
         answer = { ok: true, value: undefined }
@@ -429,7 +444,7 @@ async function runAsync<T>(gen: Gen<T>, io: ApplyingIo): Promise<T> {
       if (op.op === 'realFolder') answer = await io.realFolder(op.root, op.path)
       else if (op.op === 'readText') answer = await io.readText(op.path)
       else if (op.op === 'lstat') answer = { ok: true, value: await io.lstat(op.path) }
-      else if (op.op === 'readdir') answer = { ok: true, value: await io.readdir(op.path) }
+      else if (op.op === 'readdir') answer = { ok: true, value: op.max === undefined ? await io.readdir(op.path) : await io.readdir(op.path, op.max) }
       else {
         await io.openForAppend(op.path)
         answer = { ok: true, value: undefined }
@@ -479,40 +494,86 @@ function signalled(env: Step1Env, pid: number): 'dead' | 'live' {
   }
 }
 
-/** A lock folder as A3 (3) sees it now: its verdict, its `owner`'s bytes (null: none could be read), and its entries
- *  with that owner, which the second look compares. */
+/** An `owner` that is no readable key file (a folder, a link, a pipe, a file with a second name) as its lstat gives it:
+ *  its type, identity, size and times (A3 (3): such an `owner` is "the same" when its lstat gives the same). */
+interface OwnerStat {
+  readonly type: 'file' | 'folder' | 'link' | 'other'
+  readonly dev: bigint
+  readonly ino: bigint
+  readonly size: bigint
+  readonly mtimeNs: bigint
+  readonly ctimeNs: bigint
+}
+
+const ownerStatOf = (at: Step1Stats): OwnerStat => ({
+  type: at.isSymbolicLink() ? 'link' : at.isDirectory() ? 'folder' : at.isFile() ? 'file' : 'other',
+  dev: at.dev,
+  ino: at.ino,
+  size: at.size,
+  mtimeNs: at.mtimeNs,
+  ctimeNs: at.ctimeNs
+})
+
+/** The same `owner` after the take's rename: its type, identity, size and modification time (the rename itself
+ *  changes its status-change time). */
+const sameOwnerStat = (a: OwnerStat, b: OwnerStat): boolean => a.type === b.type && a.dev === b.dev && a.ino === b.ino && a.size === b.size && a.mtimeNs === b.mtimeNs
+
+/** A lock folder as A3 (3) sees it now: its verdict; its listing (null: not listed, as in the decision); its `owner`'s
+ *  bytes (null: none could be read) or, for an `owner` that is no readable key file, its lstat; and what the second
+ *  look compares. */
 interface LockLook {
   readonly verdict: LockVerdict
+  readonly listing: Try<string[]> | null
   readonly owner: Buffer | null
+  readonly ownerStat: OwnerStat | null
   readonly seen: string
 }
 
-/** One look at the lock folder `name` in `applyingDir` (a real folder): its verdict, and what the second look compares. */
-function* lookAtLockFolder(applyingDir: string, name: string, env: Step1Env): Gen<LockLook> {
+/** One look at the lock folder `name` in `applyingDir` (a real folder): its verdict, and what the second look and the
+ *  take compare. `listed`: its entries are listed too (the staged removal's looks; the decision lists none). On Windows
+ *  a lock folder is dead whatever its `owner` says or lacks (RM3), and nothing in it is read but its listing. */
+function* lookAtLockFolder(applyingDir: string, name: string, env: Step1Env, listed: boolean): Gen<LockLook> {
   const dir = join(applyingDir, name)
-  const listing = yield* listingOf(dir)
+  const listing = listed ? yield* listingOf(dir) : null
+  const names = listing === null ? null : listing.ok ? [...listing.value].sort() : 'failed'
+  if (env.platform === 'win32') return { verdict: 'dead', listing, owner: null, ownerStat: null, seen: JSON.stringify([names]) }
   const read = yield* textOf(join(dir, OWNER))
   const owner = read.kind === 'read' ? read.bytes : null
-  const seen = JSON.stringify([listing.ok ? [...listing.value].sort() : null, read.kind, owner === null ? null : owner.toString('hex')])
-  if (env.platform === 'win32') return { verdict: 'dead', owner, seen }
-  if (name === LOCK_FOLDER) return { verdict: ownerVerdict(read, env), owner, seen }
+  let ownerStat: OwnerStat | null = null
+  if (read.kind === 'not-a-file') {
+    const at = yield* lstatOf(join(dir, OWNER))
+    if (at.ok) ownerStat = ownerStatOf(at.value)
+  }
+  const stat = ownerStat === null ? null : [ownerStat.type, ...[ownerStat.dev, ownerStat.ino, ownerStat.size, ownerStat.mtimeNs, ownerStat.ctimeNs].map(String)]
+  const seen = JSON.stringify([names, read.kind, owner === null ? null : owner.toString('hex'), stat])
+  const look = { listing, owner, ownerStat, seen }
+  if (name === LOCK_FOLDER) return { verdict: ownerVerdict(read, env), ...look }
   // apply.lock.d.<pid>: dead only when the pid of its name answers ESRCH and its owner, when one can be read, is dead.
   const suffix = name.slice(LOCK_FOLDER_PREFIX.length)
   const pid = /^[1-9][0-9]{0,9}$/.test(suffix) ? Number(suffix) : 0
-  if (pid === 0 || pid > PID_MAX || signalled(env, pid) !== 'dead') return { verdict: 'live', owner, seen }
-  return { verdict: owner !== null && ownerVerdict(read, env) !== 'dead' ? 'live' : 'dead', owner, seen }
+  if (pid === 0 || pid > PID_MAX || signalled(env, pid) !== 'dead') return { verdict: 'live', ...look }
+  return { verdict: owner !== null && ownerVerdict(read, env) !== 'dead' ? 'live' : 'dead', ...look }
 }
 
 /** The lock test of A3 (3) over a listing: `live` when one lock stands live, `unjudged` (with the folders) when one
- *  cannot be judged yet, else `none`. `dead` holds the names judged dead by an earlier second look. */
-function* lockTest(applyingDir: string, root: string, names: readonly string[], env: Step1Env, dead: ReadonlyMap<string, string>): Gen<{ readonly kind: 'live' } | { readonly kind: 'none'; readonly unjudged: readonly string[] }> {
+ *  cannot be judged yet, else `none`. `dead` holds the names judged dead by an earlier second look; `listed`, whether
+ *  each lock folder's entries are listed (lookAtLockFolder). On Windows no lock folder is looked into (RM3). */
+function* lockTest(
+  applyingDir: string,
+  root: string,
+  names: readonly string[],
+  env: Step1Env,
+  dead: ReadonlyMap<string, string>,
+  listed: boolean
+): Gen<{ readonly kind: 'live' } | { readonly kind: 'none'; readonly unjudged: readonly string[] }> {
   const unjudged: string[] = []
   for (const name of names) {
     if (!isLockFolderName(name)) continue
     const real = yield* realFolderOf(root, join(applyingDir, name))
     if (real === 'not-real') continue // no lock: removed by its own name at (iii)
     if (real === 'unknown') return { kind: 'live' }
-    const look = yield* lookAtLockFolder(applyingDir, name, env)
+    if (env.platform === 'win32') continue // dead whatever it holds: it goes at (iii)
+    const look = yield* lookAtLockFolder(applyingDir, name, env, listed)
     if (look.verdict === 'live') return { kind: 'live' }
     if (look.verdict === 'unjudged' && dead.get(name) !== look.seen) unjudged.push(name)
   }
@@ -530,8 +591,10 @@ function* windowsLockHeld(path: string): Gen<boolean> {
   return !(yield* appendOpens(path))
 }
 
-/** The decision's reads (the row "Step (1)'s place in the start step"), for a start or for "Continue the update". */
-function* decision(facts: Step1Facts, env: Step1Env): Gen<Step1Decision> {
+/** The decision's reads (the row "Step (1)'s place in the start step"), for a start or for "Continue the update".
+ *  `lockTestToo`: A3 (3)'s lock test is made (not by (0), which decides the kind again and leaves the locks to the
+ *  looks of (ii)). */
+function* decision(facts: Step1Facts, env: Step1Env, lockTestToo = true): Gen<Step1Decision> {
   const applyingDir = join(facts.updatesDir, APPLYING_FOLDER)
   const at = yield* lstatOf(applyingDir)
   if (!at.ok) return isNoEntry(at.error) ? { kind: 'absent' } : { kind: 'unknown' }
@@ -544,9 +607,11 @@ function* decision(facts: Step1Facts, env: Step1Env): Gen<Step1Decision> {
     if (facts.mode === 'continue') return { kind: 'not-real' }
     return { kind: 'remove', plan: { ...base, decides: 'not-a-folder', reason: 'not-a-folder', version: null, started: { kind: 'absent' } } }
   }
-  const listing = yield* listingOf(applyingDir)
+  // Its listing stops at 65 names: a folder of more than 64 entries decides nothing, as a failed read does.
+  const listing = yield* listingOf(applyingDir, STEP1_LIST_MAX + 1)
   if (!listing.ok) return { kind: 'unknown' }
   const names = listing.value
+  if (names.length > STEP1_LIST_MAX) return { kind: 'held', why: 'too-many' }
   const handoff = yield* textOf(join(applyingDir, HANDOFF_FILE))
   if (handoff.kind === 'failed') return { kind: 'held', why: 'read-failed', cause: handoff.cause }
   const journal = yield* textOf(join(applyingDir, JOURNAL_FILE))
@@ -568,22 +633,21 @@ function* decision(facts: Step1Facts, env: Step1Env): Gen<Step1Decision> {
     noScript = !scriptStands && !recopy
   }
   if (finished || noScript || version === null) {
-    const locks = yield* lockTest(applyingDir, facts.root, names, env, new Map())
-    if (locks.kind === 'live') return { kind: 'held', why: 'live-lock' }
+    if (lockTestToo && (yield* lockTest(applyingDir, facts.root, names, env, new Map(), false)).kind === 'live') return { kind: 'held', why: 'live-lock' }
     const reason: ApplyingRemovedReason = finished ? 'done' : noScript ? 'no-script' : 'no-version'
     return { kind: 'remove', plan: { ...base, decides: finished ? 'finished' : 'dead', reason, version: handoffVersion, started } }
   }
   if (facts.mode === 'continue') return { kind: 'in-progress' }
   // A3 (b), only when the running app is the drive's app: (1), (2), (4), (3), the first that fails leaving the folder.
   if (!quietlyTrue(() => env.driveApp())) return { kind: 'in-progress' }
-  if (names.length > STEP1_LIST_MAX || !names.every(onA3List)) return { kind: 'in-progress' }
+  // (1): at most 64 entries (the listing's own bound above), each a name of the list.
+  if (!names.every(onA3List)) return { kind: 'in-progress' }
   if (started.kind !== 'absent') return { kind: 'in-progress' }
   const computer = env.computer()
   const capReached = handoffNamesThisComputer(handoffFacts, computer) && ['finish-1', 'finish-2', 'finish-3'].every((n) => names.includes(n))
   const launchesUsed = ['launch-1', 'launch-2', 'launch-3'].every((n) => names.includes(n))
   if (!capReached && !launchesUsed) return { kind: 'in-progress' }
-  const locks = yield* lockTest(applyingDir, facts.root, names, env, new Map())
-  if (locks.kind === 'live') return { kind: 'in-progress' }
+  if (lockTestToo && (yield* lockTest(applyingDir, facts.root, names, env, new Map(), false)).kind === 'live') return { kind: 'in-progress' }
   return { kind: 'remove', plan: { ...base, decides: 'stuck', reason: 'stuck', version: handoffVersion, started } }
 }
 
@@ -610,8 +674,15 @@ function* look(plan: Step1Plan, env: Step1Env, dead: ReadonlyMap<string, string>
   if (!listing.ok) return { holds: false, unjudged: [] }
   if (!sameStarted(plan.started, yield* lstatOf(join(plan.applyingDir, STARTED)))) return { holds: false, unjudged: [] }
   if (plan.decides === 'stuck' && (listing.value.length > STEP1_LIST_MAX || !listing.value.every(onA3List))) return { holds: false, unjudged: [] }
-  const locks = yield* lockTest(plan.applyingDir, plan.root, listing.value, env, dead)
+  const locks = yield* lockTest(plan.applyingDir, plan.root, listing.value, env, dead, true)
   return locks.kind === 'live' ? { holds: false, unjudged: [] } : { holds: true, unjudged: locks.unjudged }
+}
+
+/** The look of (ii) and of (iv): it holds only with no lock live and none that cannot be judged (only (0) makes a
+ *  second look; a lock folder that appeared or changed since is live). */
+function* lookAgain(plan: Step1Plan, env: Step1Env, dead: ReadonlyMap<string, string>): Gen<boolean> {
+  const now = yield* look(plan, env, dead)
+  return now.holds && now.unjudged.length === 0
 }
 
 /** The staged removal (the row "Step (1)'s place in the start step": (0) to (v)), by awaited calls with no retry. */
@@ -629,18 +700,19 @@ async function stagedRemoval(plan: Step1Plan, env: Step1Env): Promise<Step1End> 
     }
   }
   if (plan.decides === 'not-a-folder') return removeEntry(io, plan.applyingDir)
-  // (0) the kind's decision again, then the looks of (ii); a lock folder (0) cannot judge gets its second look.
-  const again = await run(decision({ root: plan.root, updatesDir: plan.updatesDir, mode: 'start' }, env))
+  // (0) the kind's decision again (without the lock test), then the looks of (ii); a lock folder (0) cannot judge gets
+  // its second look.
+  const again = await run(decision({ root: plan.root, updatesDir: plan.updatesDir, mode: 'start' }, env, false))
   if (again.kind !== 'remove' || again.plan.decides !== plan.decides) return { kind: 'stayed' }
   const first = await run(look(plan, env, new Map()))
   if (!first.holds) return { kind: 'stayed' }
   const dead = new Map<string, string>()
   if (first.unjudged.length > 0) {
     const before = new Map<string, string>()
-    for (const name of first.unjudged) before.set(name, (await run(lookAtLockFolder(plan.applyingDir, name, env))).seen)
+    for (const name of first.unjudged) before.set(name, (await run(lookAtLockFolder(plan.applyingDir, name, env, true))).seen)
     await env.delay(SECOND_LOOK_MS)
     for (const name of first.unjudged) {
-      const second = await run(lookAtLockFolder(plan.applyingDir, name, env))
+      const second = await run(lookAtLockFolder(plan.applyingDir, name, env, true))
       if (second.verdict !== 'dead' && !(second.verdict === 'unjudged' && second.seen === before.get(name))) return { kind: 'stayed' }
       dead.set(name, second.seen)
     }
@@ -649,7 +721,7 @@ async function stagedRemoval(plan: Step1Plan, env: Step1Env): Promise<Step1End> 
   const i = await removeName(join(plan.applyingDir, HANDOFF_FILE), 'unlink')
   if (i !== null) return i
   // (ii) look again.
-  if (!(await run(look(plan, env, dead))).holds) return { kind: 'stayed' }
+  if (!(await run(lookAgain(plan, env, dead)))) return { kind: 'stayed' }
   // (iii) the two scripts by their names, then the lock forms.
   for (const name of ['apply.cmd', 'apply.sh']) {
     const end = await removeName(join(plan.applyingDir, name), 'unlink')
@@ -658,7 +730,7 @@ async function stagedRemoval(plan: Step1Plan, env: Step1Env): Promise<Step1End> 
   const locks = await removeLockForms(plan, env, dead)
   if (locks !== null) return locks
   // (iv) look a last time.
-  if (!(await run(look(plan, env, dead))).holds) return { kind: 'stayed' }
+  if (!(await run(lookAgain(plan, env, dead)))) return { kind: 'stayed' }
   // (v) the rest, by name.
   return plan.decides === 'stuck' ? removeStuckRest(plan, env) : removeFinishedRest(plan, env)
 }
@@ -696,7 +768,7 @@ async function removeLockForms(plan: Step1Plan, env: Step1Env, dead: ReadonlyMap
       if (end.kind !== 'removed') return end
       continue
     }
-    const now = await runAsync(lookAtLockFolder(plan.applyingDir, name, env), io)
+    const now = await runAsync(lookAtLockFolder(plan.applyingDir, name, env, true), io)
     const bySecondLook = now.verdict === 'unjudged' && dead.get(name) === now.seen
     if (now.verdict !== 'dead' && !bySecondLook) continue
     const end = await takeLockFolder(path, now, env, bySecondLook)
@@ -705,29 +777,27 @@ async function removeLockForms(plan: Step1Plan, env: Step1Env, dead: ReadonlyMap
   return null
 }
 
-/** A dead lock folder taken the exclusive way ("Lock, bash" step (4)): its `owner` renamed to `owner.<pid>`, read there
- *  and judged dead again (one (0)'s second look judged dead stays so while its bytes are the same), then its listed
- *  names by their own names and one `rmdir`. Never unlinks a file named `owner`. null: the folder is gone. */
+/**
+ * A dead lock folder taken the exclusive way ("Lock, bash" step (4)) by the look that judged it (`judged`): its
+ * `owner` renamed to `owner.<pid>` and, on macOS and Linux, judged dead again there (stillDead); on Windows dead
+ * whatever it is (RM3). Then an `owner` that came meanwhile leaves the folder (live); else the names that look listed go
+ * by their own names (`owner` as `owner.<pid>`, a folder by one `rmdir`) and the folder by one `rmdir`, which a name
+ * that came later refuses. Never unlinks a file named `owner`. null: the folder is gone.
+ */
 async function takeLockFolder(dir: string, judged: LockLook, env: Step1Env, bySecondLook: boolean): Promise<Step1End | null> {
   const io = env.io
   const mine = `${OWNER}.${env.pids.own}`
-  let names: string[]
-  try {
-    names = await io.readdir(dir)
-  } catch (error) {
-    return { kind: 'cut-short', cause: failureOf(error) }
-  }
+  const listing = judged.listing
+  if (listing === null) return { kind: 'stayed' } // a look that listed nothing judges no take (never at (iii))
+  if (!listing.ok) return { kind: 'cut-short', cause: listing.error }
+  const names = listing.value
   if (names.includes(OWNER)) {
     try {
       await io.rename(join(dir, OWNER), join(dir, mine))
     } catch {
       return { kind: 'stayed' } // another instance is taking the lock
     }
-    const taken = await io.readText(join(dir, mine)).catch((error: unknown): KeyFileRead => ({ kind: 'failed', cause: failureOf(error) }))
-    const same = taken.kind === 'read' && judged.owner !== null && taken.bytes.equals(judged.owner)
-    const verdict = taken.kind === 'read' ? ownerVerdict(taken, env) : 'live'
-    const stillDead = env.platform === 'win32' || verdict === 'dead' || (bySecondLook && verdict === 'unjudged')
-    if (!same || !stillDead) {
+    if (env.platform !== 'win32' && !(await stillDead(join(dir, mine), judged, env, bySecondLook))) {
       try {
         await io.rename(join(dir, mine), join(dir, OWNER))
       } catch (error) {
@@ -736,14 +806,15 @@ async function takeLockFolder(dir: string, judged: LockLook, env: Step1Env, bySe
       return { kind: 'stayed' }
     }
   }
+  // Another `owner` came: the folder counts as live, and nothing in it goes.
   try {
-    names = await io.readdir(dir)
+    await io.lstat(join(dir, OWNER))
+    return { kind: 'stayed' }
   } catch (error) {
-    return { kind: 'cut-short', cause: failureOf(error) }
+    if (failureOf(error).code !== 'ENOENT') return { kind: 'stayed' }
   }
   for (const name of names) {
-    if (name === OWNER) return { kind: 'stayed' } // another owner came: the folder counts as live
-    const path = join(dir, name)
+    const path = join(dir, name === OWNER ? mine : name)
     try {
       const at = await io.lstat(path)
       if (at.isDirectory() && !at.isSymbolicLink()) await io.rmdir(path)
@@ -758,6 +829,27 @@ async function takeLockFolder(dir: string, judged: LockLook, env: Step1Env, bySe
     if (failureOf(error).code !== 'ENOENT') return { kind: 'cut-short', cause: failureOf(error) }
   }
   return null
+}
+
+/**
+ * macOS and Linux: the renamed `owner` (at `path`) judged again. An `owner` the look read is the same while its bytes
+ * are, and stays dead (or unjudged, for one (0)'s second look judged dead); an `owner` that is no readable key file is
+ * never judged, so it is dead only by (0)'s second look, while its lstat is the same (sameOwnerStat).
+ */
+async function stillDead(path: string, judged: LockLook, env: Step1Env, bySecondLook: boolean): Promise<boolean> {
+  const io = env.io
+  if (judged.owner !== null) {
+    const taken = await io.readText(path).catch((error: unknown): KeyFileRead => ({ kind: 'failed', cause: failureOf(error) }))
+    if (taken.kind !== 'read' || !taken.bytes.equals(judged.owner)) return false
+    const verdict = ownerVerdict(taken, env)
+    return verdict === 'dead' || (bySecondLook && verdict === 'unjudged')
+  }
+  if (judged.ownerStat === null || !bySecondLook) return false
+  try {
+    return sameOwnerStat(judged.ownerStat, ownerStatOf(await io.lstat(path)))
+  } catch {
+    return false
+  }
 }
 
 /** Whether a listing at (v) holds a lock: a lock folder name, or on Windows an `apply.lock` the lock test finds held. */
@@ -936,10 +1028,46 @@ function realFolderSync(root: string, path: string): 'real' | 'not-real' | 'unkn
   return containment === 'inside' ? 'real' : containment === 'outside' ? 'not-real' : 'unknown'
 }
 
+/** A folder's names, the listing stopped after `max` of them (no more are read). */
+function readdirUpToSync(path: string, max: number): string[] {
+  const dir = opendirSync(path)
+  try {
+    const names: string[] = []
+    while (names.length < max) {
+      const entry = dir.readSync()
+      if (entry === null) break
+      names.push(entry.name)
+    }
+    return names
+  } finally {
+    try {
+      dir.closeSync()
+    } catch {
+      // The names are already read.
+    }
+  }
+}
+
+/** The same, awaited. */
+async function readdirUpTo(path: string, max: number): Promise<string[]> {
+  const dir = await opendir(path)
+  try {
+    const names: string[] = []
+    while (names.length < max) {
+      const entry = await dir.read()
+      if (entry === null) break
+      names.push(entry.name)
+    }
+    return names
+  } finally {
+    await dir.close().catch(() => undefined)
+  }
+}
+
 /** Step (1)'s synchronous reads over node:fs (the start step's decision). */
 export const NODE_APPLYING_SYNC_IO: ApplyingSyncIo = {
   lstat: (path) => lstatSync(path, { bigint: true }),
-  readdir: (path) => readdirSync(path),
+  readdir: (path, max) => (max === undefined ? readdirSync(path) : readdirUpToSync(path, max)),
   realFolder: realFolderSync,
   readText: readKeyFileSync,
   openForAppend: (path) => closeSync(openSync(path, constants.O_WRONLY | constants.O_APPEND))
@@ -948,7 +1076,7 @@ export const NODE_APPLYING_SYNC_IO: ApplyingSyncIo = {
 /** Step (1)'s awaited reads and its removals over node:fs/promises, with no retry. */
 export const NODE_APPLYING_IO: ApplyingIo = {
   lstat: (path) => lstat(path, { bigint: true }),
-  readdir: (path) => readdir(path),
+  readdir: (path, max) => (max === undefined ? readdir(path) : readdirUpTo(path, max)),
   realFolder: (root, path) => testRealFolder({ root, platform: process.platform, fs: NODE_STAGING_FS }, path),
   readText: readKeyFile,
   openForAppend: async (path) => {
@@ -1080,8 +1208,32 @@ export async function checkStaged(input: StagedCheckInput): Promise<StagedCheck>
   }
 }
 
+/** §4.5's real-folder test (staging's testRealFolder), with the first failed call's cause for a test that proves
+ *  nothing (a missing entry included). Never throws. */
+async function realFolderWithCause(ctx: StagingContext, path: string): Promise<{ readonly kind: 'real' | 'not-real' } | { readonly kind: 'unknown'; readonly cause: ImportIoCause | null }> {
+  const first: { cause: ImportIoCause | null } = { cause: null }
+  const noted = async <T>(call: () => Promise<T>): Promise<T> => {
+    try {
+      return await call()
+    } catch (error) {
+      first.cause ??= failureOf(error)
+      throw error
+    }
+  }
+  const fs: StagingContext['fs'] = { ...ctx.fs, lstat: (p) => noted(() => ctx.fs.lstat(p)), realpath: (p) => noted(() => ctx.fs.realpath(p)) }
+  const kind = await testRealFolder({ ...ctx, fs }, path)
+  return kind === 'unknown' ? { kind, cause: first.cause } : { kind }
+}
+
 async function verifyStaged(input: StagedCheckInput): Promise<Stop | { readonly kind: 'go'; readonly entries: readonly StagedEntry[] }> {
   const dir = input.versionDir
+  // The links row ("The verification"): `<v>/` and `<v>/files/` are real folders before the first read. A link at either
+  // (release 1 never follows one under updates/, §4.5), or a test that proves nothing, answers cant-read: nothing is
+  // read through it and nothing is removed.
+  for (const folder of [dir, join(dir, FILES_FOLDER)]) {
+    const test = await realFolderWithCause(input.ctx, folder)
+    if (test.kind !== 'real') return { kind: 'cant-read', cause: test.kind === 'unknown' ? test.cause : null }
+  }
   // (1) staged.txt present, a regular file.
   const stagedTxt = await readWhole(input, join(dir, STAGED_TXT), STAGED_JSON_MAX_BYTES)
   if (stagedTxt.kind === 'absent') return missing(input, ENOENT_LSTAT)
@@ -1191,14 +1343,15 @@ export async function oneStagedVersion(ctx: StagingContext, updatesDir: string):
 
 /**
  * The pre-check where `updates/applying/` stands (staging's checkDriveBeforeDialog refuses UPD-IN-PROGRESS there):
- * `updates/` a real folder (else UPD-CANT-WRITE-DRIVE, `link=updates`), the import's probe (staging.ts's probeDrive),
- * then free bytes of at least 64 MiB (a bsize of 0 counts as 1 MiB clusters; a statfs that fails passes). null: the
- * drive takes the hand-off. Never throws.
+ * `updates/` a real folder (else UPD-CANT-WRITE-DRIVE, `link=updates`; a test that proves nothing, with its failed
+ * call), the import's probe (staging.ts's probeDrive), then free bytes of at least 64 MiB (a bsize of 0 counts as 1 MiB
+ * clusters; a statfs that fails passes). null: the drive takes the hand-off. Never throws.
  */
 export async function checkDriveForContinue(ctx: StagingContext, updatesDir: string): Promise<StagingRefused | null> {
   try {
-    const test = await testRealFolder(ctx, updatesDir)
-    if (test !== 'real') return { kind: 'refused', refusal: { code: 'UPD-CANT-WRITE-DRIVE', params: {} }, cause: null, link: 'updates' }
+    const test = await realFolderWithCause(ctx, updatesDir)
+    if (test.kind === 'not-real') return { kind: 'refused', refusal: { code: 'UPD-CANT-WRITE-DRIVE', params: {} }, cause: null, link: 'updates' }
+    if (test.kind === 'unknown') return { kind: 'refused', refusal: { code: 'UPD-CANT-WRITE-DRIVE', params: {} }, cause: test.cause, link: null }
     const probe = await probeDrive(ctx, updatesDir)
     if (probe !== null) return probe
     let info: { bsize: number; bavail: number }
@@ -1228,16 +1381,19 @@ export async function readHandoffFile(ctx: StagingContext, applyingDir: string):
   return { kind: 'none' }
 }
 
-/** Whether `finish-1`, `finish-2` and `finish-3` all stand (an lstat that answers; one that fails otherwise counts). */
-export async function finishMarkersSpent(ctx: StagingContext, applyingDir: string): Promise<boolean> {
+/** Cap (b)'s markers: `spent` when `finish-1`, `finish-2` and `finish-3` all stand (an lstat that answers), `free` at
+ *  the first that answers ENOENT, `failed` at the first lstat that fails otherwise (it proves nothing, so it never
+ *  counts as a marker: the owner's answer of 2026-12-11). Never throws. */
+export async function finishMarkers(ctx: StagingContext, applyingDir: string): Promise<{ readonly kind: 'spent' | 'free' } | { readonly kind: 'failed'; readonly cause: ImportIoCause }> {
   for (const n of [1, 2, 3]) {
     try {
       await ctx.fs.lstat(join(applyingDir, `finish-${n}`))
     } catch (error) {
-      if (failureOf(error).code === 'ENOENT') return false
+      const cause = failureOf(error)
+      return cause.code === 'ENOENT' ? { kind: 'free' } : { kind: 'failed', cause }
     }
   }
-  return true
+  return { kind: 'spent' }
 }
 
 /**
@@ -1266,16 +1422,39 @@ export async function resetMarkersOnAnotherComputer(ctx: StagingContext, applyin
   return failures
 }
 
-// ---- the offer (§5.7 `offer`, "'Restart and update' offered")
+// ---- the count's steps, one function per action for the call and for `status`'s offer (§5.4 (b), (d); §5.7 `offer`,
+// "'Restart and update' offered"), so the two never disagree
 
-/** Whether `updates/applying/` lets "Continue the update" be offered: its `handoff.txt` read (a failed read offers
- *  nothing), the cap not reached on this computer and boot, the failed-hand-off count below three. The version, or
- *  `null` for an offer that names none; `false`: no offer. */
-export function continueOfferOf(read: HandoffRead, markersSpent: boolean, count: (version: string) => number, computer: ThisComputer): { readonly version: string | null } | false {
-  if (read.kind === 'failed') return false
-  const facts = read.kind === 'read' ? read.facts : null
-  if (handoffNamesThisComputer(facts, computer) && markersSpent) return false
-  const version = facts?.version ?? null
-  if (version !== null && count(version) >= HANDOFF_TRIES) return false
-  return { version }
+/**
+ * "Restart and update" on `last-result.txt`'s read (§5.4 (d); §5.7): `held-back` when its last valid line holds the
+ * version back (the call answers `none`, nothing is offered); at the count's step `cant-read` when the read failed
+ * (it proves nothing: UPD-CANT-WRITE-DRIVE, `reason=cant-read`; the owner's answer of 2026-12-11) and `cap` at three
+ * failed hand-offs of this version on this computer and boot; else `go`.
+ */
+export type RestartCount = { readonly kind: 'held-back' | 'cap' | 'go' } | { readonly kind: 'cant-read'; readonly cause: ImportIoCause }
+
+export function restartByLastResult(read: LastResultCountRead, version: string, computer: ThisComputer): RestartCount {
+  if (read.kind === 'failed') return { kind: 'cant-read', cause: read.cause }
+  if (lastLineHoldsBack(read.lines, version)) return { kind: 'held-back' }
+  return failedHandoffCount(read.lines, version, computer) >= HANDOFF_TRIES ? { kind: 'cap' } : { kind: 'go' }
+}
+
+/**
+ * "Continue the update"'s cap after (a) (§5.4 (b), (d)): `markers-spent` when `finish-1` to `finish-3` stand (counted
+ * only when `countMarkers`: the call counts them after (a)'s reset, the offer only for a `handoff.txt` of this computer
+ * and boot, whose markers (a) keeps); `cap` at three failed hand-offs of `version` on this computer and boot (no
+ * version, no count); `cant-read` for a marker's lstat or a read of `last-result.txt` that failed; else `go`.
+ */
+export type ContinueCap = { readonly kind: 'markers-spent' | 'cap' | 'go' } | { readonly kind: 'cant-read'; readonly cause: ImportIoCause }
+
+export async function continueCap(ctx: StagingContext, updatesDir: string, version: string | null, computer: ThisComputer, countMarkers: boolean): Promise<ContinueCap> {
+  if (countMarkers) {
+    const markers = await finishMarkers(ctx, join(updatesDir, APPLYING_FOLDER))
+    if (markers.kind === 'failed') return { kind: 'cant-read', cause: markers.cause }
+    if (markers.kind === 'spent') return { kind: 'markers-spent' }
+  }
+  if (version === null) return { kind: 'go' }
+  const read = await readLastResultForCount(updatesDir, ctx.fs, ctx.platform)
+  if (read.kind === 'failed') return { kind: 'cant-read', cause: read.cause }
+  return failedHandoffCount(read.lines, version, computer) >= HANDOFF_TRIES ? { kind: 'cap' } : { kind: 'go' }
 }

@@ -1183,7 +1183,10 @@ describe('the start step: a synchronous part of lstats, then the sweep on a late
     expect(h.start.calls, 'the removal and step (2) wait for the later part').toEqual(['readdirSync .', 'lstatSync updates'])
     expect(statusForm(await h.service.status())).toMatchObject({ staged: { version: '1.1.0' }, inProgress: false })
     expect(order).toEqual(['readdirSync .', 'lstatSync updates', 'decide', 'remove'])
-    expect(h.start.calls.slice(0, 3)).toEqual(['readdirSync .', 'lstatSync updates', 'lstatSync updates/applying'])
+    // The final lstat after the removal is awaited, through staging's file system (T7.1 A1 review A-8): the start
+    // recorder's next calls are status's own.
+    expect(h.start.calls.slice(0, 3)).toEqual(['readdirSync .', 'lstatSync updates', 'readdirSync .'])
+    expect(h.staging.calls[0], 'the final lstat, awaited').toBe('lstat updates/applying')
     expect(h.appended).toEqual(['applying-removed'])
     expect(h.lines()).toHaveLength(1)
     expect(h.lines()[0]).toMatch(/ applying-removed version=1\.1\.0 reason=done t=\S+$/)
@@ -1704,6 +1707,100 @@ describe('staged is null from the moment a run or a discard may have removed it 
     expect((await h.service.status()).drive, 'the clock has not moved: read again after the discard').toMatchObject({ staged: { version: '1.1.0' }, inProgress: true })
     expect(stagedVersions(h.drive)).toEqual(['1.1.0'])
     expect(h.lines()).toEqual([])
+  })
+})
+
+// The record's `offer` row (§5.7): "computed when asked, from reads under §3.5's 250 ms rule, and the reads are held
+// while a run, a discard or a hand-off goes"; `staged` is the service's own state, current in every answer (T7.1 A1
+// review m3, m4).
+describe('status.offer: held only while it agrees with the service\u{2019}s own state, and read again where the drive reads end (T7.1 A1 review m3, m4)', () => {
+  const offerOf = async (h: Harness): Promise<unknown> => {
+    const drive = (await h.service.status()).drive
+    return drive.kind === 'prepared' ? drive.offer : 'none'
+  }
+  const lastResultReads = (h: Harness): number => h.staging.calls.filter((call) => call === 'lstat updates/last-result.txt').length
+
+  it('m3: a re-import of the staged version held in its data pass: staged null, and offer null with it', async () => {
+    held = gate()
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }], {
+      build: STD_BUILD(),
+      dialog: ['file'],
+      stagingRules: [{ call: 'mkdir', when: (rel) => rel.startsWith('updates/staging/.incoming-'), hold: held }]
+    })
+    expect(await offerOf(h)).toEqual({ kind: 'ready', version: '1.1.0' })
+    const run = tracked(h.service.importFile())
+    await held.reached
+    const drive = (await h.service.status()).drive
+    expect(drive).toMatchObject({ staged: null, offer: null })
+    held.release()
+    expect(await run.promise).toMatchObject({ kind: 'staged' })
+  })
+
+  it('m3: a continue offer, then updates/applying/ gone before an import that is held: offer null while the run\u{2019}s reads show no folder', async () => {
+    held = gate()
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }], {
+      build: STD_BUILD(),
+      dialog: ['file'],
+      stagingRules: [{ call: 'mkdir', when: (rel) => rel.startsWith('updates/staging/.incoming-'), hold: held }]
+    })
+    await h.service.status()
+    mkdirSync(h.drive.at('updates/applying'))
+    h.mono.value += 250
+    expect(await offerOf(h), 'no handoff.txt: an offer that names no version').toEqual({ kind: 'continue', version: null })
+    rmSync(h.drive.at('updates/applying'), { recursive: true })
+    h.mono.value += 250
+    const run = tracked(h.service.importFile())
+    await held.reached
+    expect((await h.service.status()).drive).toMatchObject({ inProgress: false, offer: null })
+    held.release()
+    expect(await run.promise).toMatchObject({ kind: 'staged' })
+  })
+
+  it('m4: two status calls inside 250 ms read last-result.txt once; one 250 ms later reads it again', async () => {
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }])
+    expect(await offerOf(h)).toEqual({ kind: 'ready', version: '1.1.0' })
+    expect(lastResultReads(h)).toBe(1)
+    h.mono.value += 249
+    expect(await offerOf(h)).toEqual({ kind: 'ready', version: '1.1.0' })
+    expect(lastResultReads(h), 'inside 250 ms: the last offer').toBe(1)
+    h.mono.value += 1
+    expect(await offerOf(h)).toEqual({ kind: 'ready', version: '1.1.0' })
+    expect(lastResultReads(h), '250 ms later: read again').toBe(2)
+  })
+
+  it('m4: a commit inside 250 ms is followed by a new read (a re-import clears the mark: the offer is back at once)', async () => {
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }], { build: STD_BUILD(), dialog: ['file'] })
+    writeFileSync(h.drive.at('updates/last-result.txt'), '\nfallback 1.1.0 271828182845\n')
+    expect(await offerOf(h), 'the last line holds 1.1.0 back').toBeNull()
+    expect(await h.service.importFile()).toMatchObject({ kind: 'staged' })
+    expect(readFileSync(h.drive.at('updates/last-result.txt'), 'latin1')).toMatch(/\ncleared 1\.1\.0 [0-9a-f]{16}\n$/)
+    const reads = lastResultReads(h)
+    expect(await offerOf(h), 'the clock has not moved: read again after the commit').toEqual({ kind: 'ready', version: '1.1.0' })
+    expect(lastResultReads(h)).toBeGreaterThan(reads)
+  })
+
+  it('m4: a run that ends with its dialog closed is followed by a new read (a hold-back written meanwhile ends the offer at once)', async () => {
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }], { dialog: ['closed'] })
+    expect(await offerOf(h)).toEqual({ kind: 'ready', version: '1.1.0' })
+    writeFileSync(h.drive.at('updates/last-result.txt'), '\nfallback 1.1.0 271828182845\n')
+    expect((await h.service.importFile()).kind).not.toBe('staged')
+    expect(await offerOf(h), 'the clock has not moved: read again after the run').toBeNull()
+  })
+
+  it('m4: a discard of a version not staged is followed by a new read (a hold-back written meanwhile ends the offer at once)', async () => {
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }])
+    expect(await offerOf(h)).toEqual({ kind: 'ready', version: '1.1.0' })
+    writeFileSync(h.drive.at('updates/last-result.txt'), '\nfallback 1.1.0 271828182845\n')
+    expect(await h.service.discardStaged({ version: '1.2.0' })).toEqual({ kind: 'not-staged' })
+    expect(await offerOf(h), 'the clock has not moved: read again after the discard').toBeNull()
+  })
+
+  it('m4: a hand-off call is followed by a new read (a hold-back written meanwhile: the call answers none, the offer ends at once)', async () => {
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }])
+    expect(await offerOf(h)).toEqual({ kind: 'ready', version: '1.1.0' })
+    writeFileSync(h.drive.at('updates/last-result.txt'), '\nfallback 1.1.0 271828182845\n')
+    expect(await h.service.handoff({ action: 'restart', version: '1.1.0' })).toEqual({ kind: 'none' })
+    expect(await offerOf(h), 'the clock has not moved: read again after the call').toBeNull()
   })
 })
 

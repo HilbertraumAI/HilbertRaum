@@ -52,20 +52,21 @@ import type { UpdateKey } from './envelope'
 import {
   checkDriveForContinue,
   checkStaged,
-  continueOfferOf,
-  finishMarkersSpent,
+  continueCap,
+  handoffNamesThisComputer,
   handoffRequestOf,
-  HANDOFF_TRIES,
   oneStagedVersion,
   readHandoffFile,
   resetMarkersOnAnotherComputer,
+  restartByLastResult,
   type Step1,
+  type Step1Decision,
   type Step1End,
   type Step1Facts,
   type Step1Plan
 } from './handoff'
 import type { KitSupportRead } from './kit-support'
-import { appendHelperBlocked, failedHandoffCount, lastLineHoldsBack, readLastResultLines, type LastResultText, type ThisComputer } from './last-result'
+import { appendHelperBlocked, readLastResultForCount, type ThisComputer } from './last-result'
 import { foldMemberName } from './member-name'
 import type { PayloadInput } from './payload'
 import {
@@ -90,7 +91,7 @@ import {
   type UpdatesDrive
 } from './staging'
 import { buildSupportFields, supportBlockText, type KeptEnvelope, type SupportDriveInput } from './support-details'
-import type { UpdateLogEvent, UpdateLogField, UpdateLogPaths } from './update-log'
+import { handoffLogVersion, type UpdateLogEvent, type UpdateLogField, type UpdateLogPaths } from './update-log'
 import { compareSemver, parseSemver, type Semver } from './version'
 import { isSupportReferenceCode } from '../../../shared/updates/support-reference'
 import type { AcceptedPayload, UpdateSystem } from '../../../shared/updates/types'
@@ -309,6 +310,13 @@ function reportCause(reason: string, cause: ImportIoCause | null, extra: Record<
   } catch {
     /* the log is best-effort */
   }
+}
+
+/** Why step (1) left `updates/applying/`, for app.log: a read that failed, or more than 64 entries (a live lock says
+ *  nothing there). */
+function reportHeld(decision: Extract<Step1Decision, { kind: 'held' }>): void {
+  if (decision.why === 'read-failed') reportCause('step (1) could not read updates/applying/', decision.cause)
+  else if (decision.why === 'too-many') reportCause('step (1) found more than 64 entries in updates/applying/', null)
 }
 
 function quietly<T>(fallback: T, read: () => T): T {
@@ -576,7 +584,7 @@ class Service implements UpdateService {
       }
       if (decision?.kind === 'held') {
         this.applyingHeld = true
-        if (decision.why === 'read-failed') reportCause('step (1) could not read updates/applying/', decision.cause)
+        reportHeld(decision)
         return
       }
       // (2) never a sweep while updates/applying/ exists (or its stat proves nothing): staged stays null for the process.
@@ -619,13 +627,13 @@ class Service implements UpdateService {
     }
     let gone = false
     try {
-      this.deps.fs.start.lstatSync(plan.applyingDir)
+      await this.deps.fs.staging.lstat(plan.applyingDir)
     } catch (error) {
       gone = codeOf(error) === 'ENOENT'
     }
     if (gone) {
       this.appendLine('applying-removed', [
-        ['version', plan.version === null ? 'unknown' : logVersion(plan.version)],
+        ['version', handoffLogVersion(plan.version)],
         ['reason', plan.reason]
       ])
       return true
@@ -672,8 +680,10 @@ class Service implements UpdateService {
     } finally {
       this.run = null
       this.heldReads = null
-      // The reads it took at its start show the run's own policy: the next answer reads again (§3.5's 250 ms rule).
+      // The reads it took at its start show the run's own policy: the next answer reads again (§3.5's 250 ms rule), the
+      // offer's with them.
       this.driveReads = null
+      this.offerRead = null
     }
   }
 
@@ -806,6 +816,7 @@ class Service implements UpdateService {
     this.staged = { version }
     this.notice = null
     this.driveReads = null
+    this.offerRead = null
     this.importLine(
       'import-staged',
       [
@@ -900,12 +911,13 @@ class Service implements UpdateService {
    * folder; "Continue the update" for an `updates/applying/` this process does not hold, whose `handoff.txt` reads and
    * whose cap and failed-hand-off count leave a try; else "Restart and update" for a staged version above the running
    * one that the last `last-result.txt` line does not hold back and the count allows. Read at most once per 250 ms of
-   * the monotonic clock, and never while a run, a discard or a hand-off goes (the last offer stands). Never throws.
+   * the monotonic clock, ended where the drive reads end; never read while a run, a discard or a hand-off goes, when
+   * the last offer stands only while it agrees with the service's own state (heldOffer). Never throws.
    */
   private async offer(status: Extract<UpdatesDriveStatus, { kind: 'prepared' }>): Promise<UpdateOffer | null> {
     const drive = this.drive
     if (drive === null || this.sweeping || status.updatesFolder !== 'real') return null
-    if (this.run !== null || this.discarding || this.handoffCall !== null || this.armed !== null) return this.offerRead?.offer ?? null
+    if (this.run !== null || this.discarding || this.handoffCall !== null || this.armed !== null) return this.heldOffer(status)
     const key = `${status.inProgress}|${this.applyingHeld}|${this.staged?.version ?? ''}`
     const now = this.deps.clock.monotonic()
     const last = this.offerRead
@@ -920,28 +932,41 @@ class Service implements UpdateService {
     return offer
   }
 
+  /** The last offer while a run, a discard or a hand-off goes, only while it agrees with the service's own state:
+   *  `ready` while `staged` names its version, `continue` while `updates/applying/` stands and this process does not
+   *  hold it; else none. */
+  private heldOffer(status: Extract<UpdatesDriveStatus, { kind: 'prepared' }>): UpdateOffer | null {
+    const last = this.offerRead?.offer ?? null
+    if (last === null) return null
+    if (last.kind === 'ready') return this.staged !== null && this.staged.version === last.version ? last : null
+    return status.inProgress && !this.applyingHeld ? last : null
+  }
+
   private async readOffer(drive: PreparedPaths, inProgress: boolean): Promise<UpdateOffer | null> {
     const found = findUpdates(this.deps.fs.start, drive.rootPath)
     if (found.kind !== 'real') return null
     const ctx = this.context(drive)
     const computer = this.deps.handoff.computer()
     // last-result.txt is read only when an offer can stand on it: a status with nothing to offer reads nothing more.
+    // The count's steps are the call's own functions (continueCap, restartByLastResult), so the two never disagree.
     if (inProgress) {
       if (this.applyingHeld) return null
       const applyingDir = join(found.dir, APPLYING_FOLDER)
       if ((await testRealFolder(ctx, applyingDir)) !== 'real') return null
       const read = await readHandoffFile(ctx, applyingDir)
-      const lines = await readLastResultLines(found.dir, ctx.fs, ctx.platform)
-      const offer = continueOfferOf(read, await finishMarkersSpent(ctx, applyingDir), (v) => failedHandoffCount(lines, v, computer), computer)
-      return offer === false ? null : { kind: 'continue', version: offer.version }
+      if (read.kind === 'failed') return null
+      const facts = read.kind === 'read' ? read.facts : null
+      // The count is the call's: for handoff.txt's usable version, else the one staged version; the offer names the
+      // usable one (none: an offer that names no version).
+      const counted = facts?.version ?? (await oneStagedVersion(ctx, found.dir))
+      const cap = await continueCap(ctx, found.dir, counted, computer, handoffNamesThisComputer(facts, computer))
+      return cap.kind === 'go' ? { kind: 'continue', version: facts?.version ?? null } : null
     }
     const staged = this.staged
     const parsed = staged === null ? null : parseSemver(staged.version)
     if (staged === null || parsed === null || compareSemver(parsed, this.deps.runningVersion) <= 0) return null
-    const lines = await readLastResultLines(found.dir, ctx.fs, ctx.platform)
-    if (lastLineHoldsBack(lines, staged.version)) return null
-    if (failedHandoffCount(lines, staged.version, computer) >= HANDOFF_TRIES) return null
-    return { kind: 'ready', version: staged.version }
+    const count = restartByLastResult(await readLastResultForCount(found.dir, ctx.fs, ctx.platform), staged.version, computer)
+    return count.kind === 'go' ? { kind: 'ready', version: staged.version } : null
   }
 
   /** The last drive reads while they are younger than DRIVE_READS_MS by the monotonic clock and not ended, else new ones
@@ -1019,6 +1044,7 @@ class Service implements UpdateService {
       const staged = this.staged
       const end = await discardOnDrive(this.context(drive), staged, asked === null ? null : { version: asked })
       this.driveReads = null
+      this.offerRead = null
       if (end.kind === 'discarded') {
         this.stagedMayBeGone()
         this.appendLine('staging-discarded', discardedLogFields(end.version))
@@ -1153,7 +1179,8 @@ class Service implements UpdateService {
   /**
    * One call: an argument of none of the four forms answers `none`; `confirm` and `abort` redeem the live token; a
    * `restart` or `continue` while anything else goes answers `busy`, and past busy spends the live token and runs its
-   * checks in the record's order, the first that applies deciding. Never throws.
+   * checks in the record's order, the first that applies deciding. A handed dependency that throws rejects the call
+   * (the channel's fixed error, `updates.restart.failed`: "a call that answers nothing"), never an answer of its own.
    */
   async handoff(argument?: unknown): Promise<HandoffAnswer> {
     await this.wait
@@ -1165,12 +1192,13 @@ class Service implements UpdateService {
     const call: HandoffCall = { status: CHECKING_HANDOFF(), cancel: false }
     this.handoffCall = call
     try {
+      // Status's drive reads, taken once here and held while the call goes, as during a run or a discard (§5.7 `offer`:
+      // "the reads are held while a run, a discard or a hand-off goes, as `status`'s other drive reads are").
+      if (this.drive !== null) this.heldReads = this.startReads(this.drive, null)
       return request.action === 'restart' ? await this.restart(call, request.version) : await this.continueUpdate(call)
-    } catch (error) {
-      report('a hand-off call failed', error)
-      return NONE_HANDOFF
     } finally {
       this.handoffCall = null
+      this.heldReads = null
       this.driveReads = null
       this.offerRead = null
     }
@@ -1190,22 +1218,28 @@ class Service implements UpdateService {
     if (compareSemver(parsed, this.deps.runningVersion) <= 0) return NONE_HANDOFF
     const ctx = this.context(drive)
     const computer = this.deps.handoff.computer()
-    const lines = await readLastResultLines(found.dir, ctx.fs, ctx.platform)
-    if (lastLineHoldsBack(lines, version)) return NONE_HANDOFF
+    // last-result.txt's one read: its last line's hold-back here, the count at its own step (restartByLastResult, the
+    // offer's function too).
+    const count = restartByLastResult(await readLastResultForCount(found.dir, ctx.fs, ctx.platform), version, computer)
+    if (count.kind === 'held-back') return NONE_HANDOFF
     const logV = logVersion(version)
+    // A cancel answered `stopping` stops the call at its next check point (§5.4 "Progress and cancel"): after each awaited
+    // step that comes before a line or a removal.
+    if (call.cancel) return this.handoffAborted(logV)
     if (!quietly(false, () => this.deps.handoff.driveApp())) return this.handoffRefused(logV, 'not-drive-app', { code: 'UPD-NOT-DRIVE-APP', params: {} })
     if (this.deps.keys.length === 0) return this.handoffRefused(logV, 'not-available', { code: 'UPD-NOT-AVAILABLE', params: {} })
     if (applyingPresent(this.deps.fs.start, found.dir)) return this.handoffRefused(logV, 'in-progress', { code: 'UPD-IN-PROGRESS', params: {} })
-    if (await this.syncedFolder(drive.rootPath)) return this.handoffRefused(logV, 'synced-folder', { code: 'UPD-SYNCED-FOLDER', params: {} })
-    if (failedHandoffCount(lines, version, computer) >= HANDOFF_TRIES) return this.capRefused(logV)
+    const synced = await this.syncedFolder(drive.rootPath)
     if (call.cancel) return this.handoffAborted(logV)
+    if (synced) return this.handoffRefused(logV, 'synced-folder', { code: 'UPD-SYNCED-FOLDER', params: {} })
+    if (count.kind === 'cant-read') return this.handoffRefused(logV, 'cant-read', { code: 'UPD-CANT-WRITE-DRIVE', params: {} }, false, count.cause)
+    if (count.kind === 'cap') return this.capRefused(logV)
     const pre = await checkDriveBeforeDialog(ctx)
-    if (pre.kind === 'refused') return this.preCheckRefused(logV, pre)
     if (call.cancel) return this.handoffAborted(logV)
+    if (pre.kind === 'refused') return this.preCheckRefused(logV, pre)
     const policy = this.deps.reads.policy(drive.configPath)
     if (policy.install === 'managed') return this.handoffRefused(logV, 'policy-managed', { code: 'UPD-POLICY-MANAGED', params: {} })
     if (policy.install === 'invalid') return this.handoffRefused(logV, 'policy-invalid', { code: 'UPD-POLICY-INVALID', params: {} })
-    if (call.cancel) return this.handoffAborted(logV)
     const check = await checkStaged({
       ctx,
       versionDir: join(found.dir, 'staging', version),
@@ -1217,7 +1251,8 @@ class Service implements UpdateService {
       },
       cancelled: () => call.cancel
     })
-    if (check.kind === 'cancelled') return this.handoffAborted(logV)
+    // Before kind 1's removal and every line of the verification's end too.
+    if (check.kind === 'cancelled' || call.cancel) return this.handoffAborted(logV)
     if (check.kind === 'recheck') return this.handoffRefused(logV, 'recheck', check.refusal, true)
     if (check.kind === 'cant-read') return this.handoffRefused(logV, 'cant-read', { code: 'UPD-CANT-WRITE-DRIVE', params: {} }, false, check.cause)
     if (check.kind === 'damaged') {
@@ -1228,7 +1263,6 @@ class Service implements UpdateService {
       if (end.kind === 'refused' && end.cause !== null) reportCause('a damaged staged update could not be removed', end.cause)
       return this.handoffRefused(logV, 'damaged', { code: 'UPD-FILE-DAMAGED-ON-DRIVE', params: {} })
     }
-    if (call.cancel) return this.handoffAborted(logV)
     if (!(await this.askBeforeConfirm(call))) return this.handoffAborted(logV)
     return this.mintHandoffToken({ action: 'restart', version, logVersion: logV, scripts: check.scripts })
   }
@@ -1245,13 +1279,17 @@ class Service implements UpdateService {
     const step1 = this.deps.handoff.step1
     const decision = await step1.decideNow({ root: drive.rootPath, updatesDir: found.dir, mode: 'continue' } satisfies Step1Facts)
     if (decision.kind === 'remove') {
-      // A finished or dead folder is removed here as at a start; no sweep follows in this process.
+      // A finished or dead folder is removed here as at a start; no sweep follows in this process. A cancel answered
+      // `stopping` during the decision stops the call before the removal (§5.4 "Progress and cancel").
+      if (call.cancel) return this.handoffAborted(handoffLogVersion(decision.plan.version))
       await this.removeApplying(step1, decision.plan)
       return NONE_HANDOFF
     }
     if (decision.kind === 'held') {
-      if (decision.why === 'live-lock') this.applyingHeld = true
-      else reportCause('step (1) could not read updates/applying/', decision.cause)
+      // A live lock or more than 64 entries holds the folder for the process (no offer); a read that failed goes to
+      // app.log only.
+      if (decision.why !== 'read-failed') this.applyingHeld = true
+      reportHeld(decision)
       return NONE_HANDOFF
     }
     if (decision.kind !== 'in-progress') return NONE_HANDOFF
@@ -1259,15 +1297,22 @@ class Service implements UpdateService {
     const applyingDir = join(found.dir, APPLYING_FOLDER)
     const read = await readHandoffFile(ctx, applyingDir)
     if (read.kind === 'failed') return NONE_HANDOFF
+    // The version the call names: handoff.txt's usable one, else the one staged version (§5.3); the lines name it too,
+    // `unknown` when it is none or fails V.
     const usable = read.kind === 'read' ? read.facts.version : null
-    const logV = usable === null ? 'unknown' : logVersion(usable)
     const version = usable ?? (await oneStagedVersion(ctx, found.dir))
+    const logV = handoffLogVersion(version)
+    if (call.cancel) return this.handoffAborted(logV)
     if (!quietly(false, () => this.deps.handoff.driveApp())) return this.handoffRefused(logV, 'not-drive-app', { code: 'UPD-NOT-DRIVE-APP', params: {} })
     const computer = this.deps.handoff.computer()
     // Cap (a): another computer or boot (or no readable hand-off file) gets three new tries.
     for (const failure of await resetMarkersOnAnotherComputer(ctx, applyingDir, read, computer)) reportCause('a finish marker could not be removed', failure)
-    // Cap (b): the three tries are spent.
-    if (await finishMarkersSpent(ctx, applyingDir)) {
+    // Cap (b) and (d): the three tries spent, a marker or last-result.txt that could not be read, the failed-hand-off count
+    // of this version on this computer and boot (continueCap, the offer's function too).
+    const cap = await continueCap(ctx, found.dir, version, computer, true)
+    if (call.cancel) return this.handoffAborted(logV)
+    if (cap.kind === 'cant-read') return this.handoffRefused(logV, 'cant-read', { code: 'UPD-CANT-WRITE-DRIVE', params: {} }, false, cap.cause)
+    if (cap.kind === 'markers-spent') {
       this.handoffLine('handoff-failed', [['version', logV], ['class', 'finish-cap'], ['code', 'UPD-HELPER-BLOCKED']])
       if (version !== null && parseSemver(version) !== null) {
         const end = await appendHelperBlocked(found.dir, version, computer, ctx.fs, ctx.platform)
@@ -1275,18 +1320,12 @@ class Service implements UpdateService {
       }
       return refusedAnswer({ code: 'UPD-HELPER-BLOCKED', params: {} }, false)
     }
-    // Cap (d): the failed-hand-off count of this version on this computer and boot.
-    if (version !== null && failedHandoffCount(await this.lastResultLines(ctx, found.dir), version, computer) >= HANDOFF_TRIES) return this.capRefused(logV)
-    if (call.cancel) return this.handoffAborted(logV)
+    if (cap.kind === 'cap') return this.capRefused(logV)
     const pre = await checkDriveForContinue(ctx, found.dir)
-    if (pre !== null) return this.preCheckRefused(logV, pre)
     if (call.cancel) return this.handoffAborted(logV)
+    if (pre !== null) return this.preCheckRefused(logV, pre)
     if (!(await this.askBeforeConfirm(call))) return this.handoffAborted(logV)
     return this.mintHandoffToken({ action: 'continue', version, logVersion: logV, scripts: null })
-  }
-
-  private lastResultLines(ctx: StagingContext, updatesDir: string): Promise<LastResultText[]> {
-    return readLastResultLines(updatesDir, ctx.fs, ctx.platform)
   }
 
   /** #935's question, then #888's save (part B hands both in): `status.handoff` is `asking` while either is up. */

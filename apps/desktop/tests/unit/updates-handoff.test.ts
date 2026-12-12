@@ -10,8 +10,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 // (part C), #935's and #888's own functions (part B) and the older-than-drive check itself (T7.9) are later owners: the
 // last row names each case it leaves, by id.
 import { createHash } from 'node:crypto'
-import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
+import { log } from '../../src/main/services/logging'
 import { readUpdatePolicy, type UpdatePolicy } from '../../src/main/services/policy'
 import { readDriveRelease, rootApps } from '../../src/main/services/updates/drive-release'
 import { createStep1, handoffRequestOf, isDriveApp, NODE_APPLYING_IO, NODE_APPLYING_SYNC_IO, type ApplyingIo, type ApplyingSyncIo } from '../../src/main/services/updates/handoff'
@@ -268,6 +269,12 @@ interface Options {
   glibc?: string | null
   /** The drive's free bytes (`host.free`). */
   free?: number
+  /** Every staging call, `<call> <drive-relative path>`, in order (fix round 1's rows). */
+  record?: string[]
+  /** The policy a row changes between two calls (ord-other-refusal-between-writes-again). */
+  policyRef?: { value: Options['policy'] }
+  /** How many times the policy was read (status's held reads). */
+  count?: { policy: number }
 }
 
 interface Harness {
@@ -282,6 +289,7 @@ function stagingFs(drive: Drive, o: Options): StagingFileSystem {
   const held = new Set<Gate>()
   const check = async (call: string, path: string): Promise<void> => {
     const rel = drive.rel(path)
+    o.record?.push(`${call} ${rel}`)
     const f = (o.faults ?? []).find((x) => x.op === call && (x.path === '' || x.path === rel))
     if (f) throw failure(f.code, f.syscall)
     const e = o.fail?.(call, rel)
@@ -306,7 +314,8 @@ function stagingFs(drive: Drive, o: Options): StagingFileSystem {
       return {
         ...h,
         read: async (b, off, len, pos) => (await check('read', p), h.read(b, off, len, pos)),
-        write: async (b, off, len) => (await check('write', p), h.write(b, off, len))
+        write: async (b, off, len) => (await check('write', p), h.write(b, off, len)),
+        close: async () => (await check('close', p), h.close())
       }
     }
   }
@@ -339,7 +348,10 @@ function step1Io(drive: Drive, o: Options): { sync: ApplyingSyncIo; io: Applying
     },
     io: {
       ...NODE_APPLYING_IO,
-      readText: async (p) => asRead(f('read', p)) ?? NODE_APPLYING_IO.readText(p),
+      readText: async (p) => {
+        await holdAt('step1-read', p)
+        return asRead(f('read', p)) ?? NODE_APPLYING_IO.readText(p)
+      },
       unlink: async (p) => {
         const e = f('unlink', p)
         if (e) throw e
@@ -369,7 +381,16 @@ function startService(drive: Drive, o: Options = {}): Harness {
     runningVersion: semver(host.running ?? '1.0.0'),
     host: { platform: OS, osVersion: () => (o.osVersion === undefined ? OS_VERSION[OS] : o.osVersion), glibc: () => (o.glibc === undefined ? (OS === 'linux' ? '2.39' : null) : o.glibc), uiLanguage: () => 'en' },
     clock: { now: () => NOW, monotonic: () => mono.value },
-    reads: { policy: (dir) => policyOf(readUpdatePolicy(dir), policy), driveRelease: readDriveRelease, rootApps, kitSupport: readKitSupport, buildDate: () => null },
+    reads: {
+      policy: (dir) => {
+        if (o.count !== undefined) o.count.policy++
+        return policyOf(readUpdatePolicy(dir), o.policyRef?.value ?? policy)
+      },
+      driveRelease: readDriveRelease,
+      rootApps,
+      kitSupport: readKitSupport,
+      buildDate: () => null
+    },
     chooseFile: o.chooseFile ?? (async () => null),
     appendLog: appendUpdateLogLine,
     fs: { bundle: NODE_BUNDLE_FS, staging: stagingFs(drive, o), start: NODE_START_FS },
@@ -452,6 +473,7 @@ function expectAnswer(answer: Json, e: Expect, label: string): void {
   }
   if (e.answer === 'confirm') {
     expect(answer.token, `${label}: a uuid token`).toMatch(UUID)
+    if (e.token !== undefined) expect(answer.token, `${label}: the token`).toMatch(shape(e.token))
     if (e.version !== undefined) expect(answer.version, `${label}: the version`).toBe(e.version)
   }
 }
@@ -645,19 +667,45 @@ async function callChannel(h: Harness, channel: string, arg: unknown): Promise<J
   return answer as unknown as Json
 }
 
+/** A case's calls that each read the policy anew, by id (its `given` words: "the policy reads managed", ...). */
+const POLICY_PER_CALL: Record<string, Array<Options['policy']>> = {
+  'ord-other-refusal-between-writes-again': [
+    { install: 'managed', maxVersion: null },
+    { install: 'invalid', maxVersion: null },
+    { install: 'managed', maxVersion: null }
+  ]
+}
+
 async function runCase(c: Case, o: Options = {}, expectAll: Expect = {}): Promise<void> {
   const words = WORDS[c.id] ?? {}
   const free = (c.host as { free?: number } | undefined)?.free
-  const h = await setUp(c, { ...words, ...o, free, faults: [...(c.faults ?? []), ...(words.faults ?? []), ...(o.faults ?? [])] }, CHANGES[c.id])
+  const perCall = POLICY_PER_CALL[c.id]
+  const policyRef = { value: perCall?.[0] }
+  // `expect.while`: `status.handoff` while #935's question or #888's save is up, read from inside the question.
+  const whileUp = (c.expect as { while?: { status?: { handoff?: unknown } } } | undefined)?.while?.status
+  const ref: { h?: Harness } = {}
+  const seen: unknown[] = []
+  const asking = (ask: (() => Promise<'go-on' | 'aborted'>) | undefined) => async (): Promise<'go-on' | 'aborted'> => {
+    seen.push((await ref.h!.service.status()).handoff)
+    return ask === undefined ? 'go-on' : ask()
+  }
+  // The row's own deps over the case's words, and the question read from inside whichever is handed.
+  const given: Partial<HandoffDeps> = { ...words.deps, ...o.deps }
+  const deps = whileUp === undefined ? given : { ...given, askTasks: asking(given.askTasks), saveChanges: asking(given.saveChanges) }
+  const h = await setUp(c, { ...words, ...o, deps, free, policyRef, faults: [...(c.faults ?? []), ...(words.faults ?? []), ...(o.faults ?? [])] }, CHANGES[c.id])
+  ref.h = h
   // "the same `continue` call a second time in this process": the first time, before the case's call.
   if (c.id === 'cap-b-same-refusal-twice-one-line') await h.service.handoff({ action: 'continue' })
-  const calls = c.calls ?? [{ expect: { ...expectAll, ...c.expect } }]
+  // A sequence of calls stands in `calls` or in `event.calls` (order.json's three, cap.json's one).
+  const steps = c.calls ?? (c.event as { calls?: Case['calls'] } | undefined)?.calls
+  const calls = steps ?? [{ expect: { ...expectAll, ...c.expect } }]
   const tokens = new Map<string, string>()
   for (const [i, step] of calls.entries()) {
     const b = before(h)
     let channel = channelOf(c)
     let arg = argOf(c)
-    if (c.calls !== undefined) {
+    if (perCall !== undefined) policyRef.value = perCall[i]
+    if (steps !== undefined) {
       channel = 'updates:handoff'
       if (step.restart === true || step.action === 'restart') arg = { action: 'restart', version: '1.1.0' }
       else if (step.continue === true || step.action === 'continue') arg = { action: 'continue' }
@@ -677,6 +725,10 @@ async function runCase(c: Case, o: Options = {}, expectAll: Expect = {}): Promis
     const e = { ...expectAll, ...(step.expect ?? {}) } as Expect
     expectAnswer(answer, e, `${c.id} call ${i + 1}`)
     await expectEnd(h, b, e, `${c.id} call ${i + 1}`)
+  }
+  if (whileUp !== undefined) {
+    expect(seen.length, `${c.id}: a question was up`).toBeGreaterThan(0)
+    for (const s of seen) expect(s, `${c.id}: status.handoff while a question is up`).toEqual(whileUp.handoff)
   }
 }
 
@@ -704,20 +756,154 @@ describe('the cases this file leaves, each to its owner, by id', () => {
     // Part A2 owns handoff/after-lock.json whole; part C the windows' keys (token.json `dialog`, `window`, `card`).
     expect(read<Json>('handoff/after-lock.json')).toBeTypeOf('object')
   })
+
+  // T7.1 A1 review M4, the other direction: every top-level section of every golden file under handoff/ and offers/,
+  // every key inside a section run here, and every key a case of those sections holds, is run here, or is words, or
+  // is named with the file or the later owner that runs it. A section or a key added to a golden later turns a row red.
+  const HERE = 'here'
+  const A2 = 'part A2 (the lock and after: the writes, the spawn, the ack, the box)'
+  const C = 'part C (the windows: their keys, buttons, places)'
+  const SECTIONS: Record<string, Record<string, string>> = {
+    'handoff/after-lock.json': { contract: 'words', schema: 'words', lock: A2, writeOrder: A2, acknowledged: A2, noAck: A2, failedSpawn: A2, box: A2 },
+    'handoff/bases.json': { contract: 'words', schema: 'words', members: HERE, scriptOf: HERE, artifact: HERE, bases: HERE },
+    'handoff/cap.json': { contract: 'words', schema: 'words', markers: HERE, count: 'updates-last-result.test.ts (A1)', byCount: HERE },
+    'handoff/handoff-file.json': { contract: 'words', schema: 'words', written: A2, restart: A2, boot: A2, continue: A2 },
+    'handoff/order.json': { contract: 'words', schema: 'words', order: 'words (its places are the ord-*-comes-before-* cases)', arguments: HERE, cases: HERE },
+    'handoff/recheck.json': { contract: 'words', schema: 'words', steps: 'words (its places are the *-comes-first and *-comes-before-* cases)', kind1: HERE, kind2: HERE, notAsked: HERE, readFails: HERE, reHash: HERE, passes: HERE },
+    'handoff/spawn.json': { contract: 'words', schema: 'words', spawn: A2, systemRoot: A2, shell: A2, cwd: A2, driveApp: HERE, env: A2, classes: A2 },
+    'handoff/synced-folder.json': { contract: 'words', schema: 'words', how: 'words', win32: 'updates-synced-folder.test.ts (A1)', posix: 'updates-synced-folder.test.ts (A1)', import: HERE },
+    'handoff/token.json': { contract: 'words', schema: 'words', how: 'words', token: HERE, busy: HERE, progress: HERE, cancel: HERE, dialog: C },
+    'offers/offers.json': { contract: 'words', schema: 'words', offers: HERE, places: C, matrix: HERE, importWhileInProgress: HERE },
+    'offers/older-than-drive.json': { contract: 'words', schema: 'words', check: 'T7.9', atAStart: 'T7.9', laterInARun: 'T7.9', notice: 'T7.9' }
+  }
+  const INSIDE: Record<string, Record<string, string>> = {
+    'handoff/bases.json scriptOf': { why: 'words', win32: HERE, darwin: HERE, linux: HERE },
+    'handoff/bases.json artifact': { why: 'words', win32: HERE, darwin: HERE, linux: HERE },
+    'handoff/bases.json bases': { kit: HERE, staged: HERE, applying: HERE, 'applying-started': HERE },
+    'handoff/cap.json markers': { why: 'words', how: 'words', cases: HERE },
+    'handoff/cap.json byCount': { why: 'words', how: 'words', cases: HERE },
+    'handoff/order.json arguments': { why: 'words', how: HERE, vectors: HERE },
+    'handoff/recheck.json kind1': { why: 'words', expect: HERE, how: 'words', cases: HERE },
+    'handoff/recheck.json kind2': { why: 'words', ten: HERE, expect: HERE, how: 'words', cases: HERE },
+    'handoff/recheck.json notAsked': { why: 'words', cases: HERE },
+    'handoff/recheck.json readFails': { why: 'words', cases: HERE },
+    'handoff/recheck.json reHash': { why: 'words', cases: HERE },
+    'handoff/recheck.json passes': { why: 'words', cases: HERE },
+    'handoff/spawn.json driveApp': { why: 'words', vectors: HERE },
+    'handoff/synced-folder.json import': { why: 'words', how: 'words', cases: HERE },
+    'handoff/token.json token': { why: 'words', sequences: HERE, window: C },
+    'handoff/token.json busy': { why: 'words', cases: HERE },
+    'handoff/token.json progress': { why: 'words', states: HERE, notPinned: C },
+    'handoff/token.json cancel': { why: 'words', cases: HERE },
+    'offers/offers.json offers': { why: 'words', ready: `${HERE} (its call), ${C}`, continue: `${HERE} (its call), ${C}` },
+    'offers/offers.json importWhileInProgress': { why: 'words', cases: HERE }
+  }
+  it('every top-level section of the files under handoff/ and offers/ is run here, words, or named with its owner', () => {
+    for (const folder of ['handoff', 'offers']) {
+      const files = readdirSync(join(FIXTURES, folder)).filter((n) => n.endsWith('.json')).map((n) => `${folder}/${n}`)
+      expect(files.filter((f) => SECTIONS[f] === undefined), `${folder}: a file no row names`).toEqual([])
+    }
+    for (const [file, sections] of Object.entries(SECTIONS)) expect(Object.keys(read<Json>(file)).sort(), file).toEqual(Object.keys(sections).sort())
+  })
+  it('every key inside a section run here is run here, words, or named with its owner', () => {
+    for (const [file, sections] of Object.entries(SECTIONS))
+      for (const [section, owner] of Object.entries(sections)) {
+        const value = read<Json>(file)[section]
+        if (owner !== HERE || typeof value !== 'object' || value === null || Array.isArray(value)) continue
+        expect(Object.keys(value).sort(), `${file} ${section}`).toEqual(Object.keys(INSIDE[`${file} ${section}`] ?? {}).sort())
+      }
+  })
+  // The keys the runners of this file read, at each level of a case; the rest are words or an owner's.
+  const CASE_KEYS: Record<string, Record<string, string>> = {
+    case: {
+      ...Object.fromEntries(['id', 'host', 'drive', 'action', 'event', 'call', 'calls', 'atStart', 'faults', 'change', 'lines', 'lastResult', 'offer', 'staged', 'inProgress', 'code', 'params', 'expect', 'arg', 'handoff', 'os', 'root', 'PORTABLE_EXECUTABLE_FILE', 'APPIMAGE', 'env', 'bundle', 'driveApp'].map((k) => [k, HERE])),
+      argWords: `${HERE}, by id (BUILT)`,
+      changeWords: `${HERE}, by id (CHANGES; rc2-same-or-older and rc2-above-max-version by their drive and host)`,
+      given: `${HERE}, by id (WORDS, POLICY_PER_CALL, the busy and held rows); else words`,
+      why: 'words',
+      note: 'words',
+      windowKey: C,
+      pct: C,
+      card: C
+    },
+    expect: {
+      ...Object.fromEntries(['answer', 'code', 'recheck', 'params', 'version', 'token', 'log', 'lastResult', 'after', 'afterCall', 'shutdown', 'status', 'then', 'blockLine', 'while'].map((k) => [k, HERE])),
+      fileDialog: `${HERE} (the import rows\u{2019} file dialog fails the row when it opens)`,
+      window: C,
+      afterSpawn: A2
+    },
+    then: { ...Object.fromEntries(['handoffAnswer', 'log', 'lastResult', 'after', 'shutdown', 'status'].map((k) => [k, HERE])), call: 'part B (the quit\u{2019}s own save)', answer: 'part B (the quit\u{2019}s own save)', windowKeys: C },
+    step: { ...Object.fromEntries(['restart', 'continue', 'action', 'confirm', 'abort', 'channel', 'arg', 'as', 'expect'].map((k) => [k, HERE])), given: 'words', set: 'T7.9 (only its three sequences hold it)' },
+    stepExpect: Object.fromEntries(['after', 'answer', 'code', 'lastResult', 'log', 'shutdown', 'status', 'version'].map((k) => [k, HERE])),
+    host: { ...Object.fromEntries(['os', 'running', 'keys', 'prepared', 'driveApp', 'policy', 'free'].map((k) => [k, HERE])), workspace: 'part B (#935\u{2019}s question and #888\u{2019}s save: injected here by id)' },
+    atStart: { folder: HERE, set: HERE, reason: 'words' },
+    event: { call: HERE, calls: HERE }
+  }
+  it('every key a case of the sections run here holds is read by this file\u{2019}s runners, words, or named with its owner', () => {
+    const lists: Json[][] = [ORDER.cases, ORDER.arguments.vectors, CAP.markers.cases, CAP.byCount.cases, ...['kind1', 'kind2', 'notAsked', 'readFails', 'reHash', 'passes'].map((k) => RECHECK[k]!.cases), TOKEN.token.sequences, TOKEN.busy.cases, TOKEN.cancel.cases, TOKEN.progress.states, SYNCED.import.cases, SPAWN.driveApp.vectors, OFFERS.matrix, OFFERS.importWhileInProgress.cases] as unknown as Json[][]
+    const found: Record<string, Set<string>> = Object.fromEntries(Object.keys(CASE_KEYS).map((k) => [k, new Set<string>()]))
+    const add = (level: string, o: unknown): void => {
+      if (typeof o === 'object' && o !== null) for (const k of Object.keys(o)) found[level]!.add(k)
+    }
+    for (const c of lists.flat()) {
+      add('case', c)
+      add('expect', c.expect)
+      add('then', (c.expect as Json | undefined)?.then)
+      add('host', c.host)
+      add('atStart', c.atStart)
+      add('event', c.event)
+      for (const s of ((c.calls ?? (c.event as Json | undefined)?.calls ?? []) as Json[])) {
+        add('step', s)
+        add('stepExpect', s.expect)
+      }
+    }
+    for (const [level, keys] of Object.entries(CASE_KEYS)) expect([...found[level]!].sort(), level).toEqual(Object.keys(keys).sort())
+    // changeWords stands for a change this file builds: by id, or by the case's own drive and host.
+    const changed = ['kind1', 'kind2', 'notAsked', 'readFails', 'reHash', 'passes'].flatMap((k) => RECHECK[k]!.cases).filter((c) => (c as unknown as Json).changeWords !== undefined && CHANGES[c.id] === undefined && c.change === undefined).map((c) => c.id)
+    expect(changed.sort()).toEqual(['rc2-above-max-version', 'rc2-same-or-older'])
+  })
+  it('bases.json `scriptOf` is this file\u{2019}s script names; kind 2\u{2019}s `ten` are its cases\u{2019} codes; the progress states without `handoff` are the window\u{2019}s', () => {
+    expect((BASES as unknown as { scriptOf: Json }).scriptOf).toMatchObject(SCRIPT)
+    const k2 = RECHECK.kind2 as unknown as { ten: string[]; cases: Case[] }
+    expect(new Set(k2.cases.map((c) => c.code))).toEqual(new Set(k2.ten))
+    expect((TOKEN.progress.states as unknown as Json[]).filter((s) => !('handoff' in s)).map((s) => s.id)).toEqual(['prog-restart-re-hash-nothing-read-yet'])
+  })
+  it('offers.json `offers`: each offer\u{2019}s call is a request the channel takes', () => {
+    const offers = (read<Json>('offers/offers.json').offers as Record<string, { call: { channel: string; arg: Json } }>)
+    for (const kind of ['ready', 'continue']) {
+      const { channel, arg } = offers[kind]!.call
+      expect(channel, kind).toBe('updates:handoff')
+      const filled = typeof arg.version === 'string' ? { ...arg, version: '1.1.0' } : arg
+      expect(handoffRequestOf(filled), kind).toEqual(filled)
+    }
+  })
 })
 
 // ---- the rows
 
 describe('the argument (order.json `arguments`): own data properties only, never a getter', () => {
   const vectors = ORDER.arguments.vectors
-  it.each(vectors.map((v, i) => [v.id ?? `vector ${i + 1}`, v] as const))('%s', async (_id, v) => {
-    const drive = makeDrive()
-    buildDrive(drive, entriesOf('staged'))
-    const h = startService(drive)
-    const arg = v.arg ?? v.argument
-    const answer = await h.service.handoff(arg)
-    const want = v.answer ?? (v.expect?.answer as string | undefined)
-    if (want !== undefined) expect(answer.kind).toBe(want)
+  // The section's `how`: "Each answers `none`, writes no line and changes nothing" (T7.1 A1 review M1: the vectors carry
+  // no `answer` of their own). The three `argWords` arguments, built: no argument at all, an `action` getter that counts
+  // its calls, an inherited `action`.
+  const getterCalls = { n: 0 }
+  const BUILT: Record<string, () => unknown[]> = {
+    'arg-none': () => [],
+    'arg-action-is-a-getter': () => [Object.defineProperty({}, 'action', { get: () => (getterCalls.n++, 'continue'), enumerable: true })],
+    'arg-action-inherited': () => [Object.create({ action: 'continue' }) as object]
+  }
+  it('every vector is JSON or one of the three built here', () => {
+    expect(vectors.filter((v) => !('arg' in v) && !('argument' in v)).map((v) => v.id)).toEqual(Object.keys(BUILT))
+  })
+  it.each(vectors.map((v, i) => [v.id ?? `vector ${i + 1}`, v] as const))('%s: none, no line, nothing changed', async (id, v) => {
+    const h = await setUp({ id, drive: { base: 'staged' } } as Case)
+    const b = before(h)
+    getterCalls.n = 0
+    const args = 'arg' in v ? [v.arg] : 'argument' in v ? [v.argument] : BUILT[id]!()
+    expect(await h.service.handoff(...(args as [unknown?])), id).toEqual({ kind: 'none' })
+    expect(getterCalls.n, 'the getter is never called').toBe(0)
+    await expectEnd(h, b, { log: [], lastResult: [], shutdown: 'none', after: { rest: 'unchanged' } }, id)
+    expect((await h.service.status()).handoff, 'no call goes on').toBeNull()
   })
 
   it('a getter is never called', () => {
@@ -793,7 +979,11 @@ async function busyWhileSweeping(c: Case): Promise<void> {
   const h = startService(drive, { hold: { when: (call) => call === 'readdir', gate: g } })
   await g.reached
   await vi.advanceTimersByTimeAsync(10_000)
-  expect((await h.service.handoff(argOf(c))).kind).toBe('busy')
+  // The golden's whole end (T7.1 A1 review m8): `busy`, no line, nothing appended, no quit, nothing changed.
+  const b = before(h)
+  const answer = (await h.service.handoff(argOf(c))) as unknown as Json
+  expectAnswer(answer, c.expect ?? {}, c.id)
+  await expectEnd(h, b, { ...c.expect, after: { rest: 'unchanged' }, status: undefined }, c.id)
   g.release()
   await h.service.status()
 }
@@ -819,12 +1009,18 @@ describe('the staged update verified again (recheck.json)', () => {
     const drive = c.id === 'rc2-same-or-older' ? { base: 'staged', set: DRIVE_RELEASE_120 } : c.drive
     await runCase({ ...c, drive, action: 'restart' }, {}, e)
   })
-  it('kind 2\u{2019}s answers carry the verdict\u{2019}s parameter keys', async () => {
-    const c = k2.cases.find((x) => x.id === 'rc2-needs-in-between')!
-    const h = await setUp({ ...c, action: 'restart' }, {}, CHANGES[c.id])
-    const answer = (await h.service.handoff({ action: 'restart', version: '1.1.0' })) as unknown as { refusal: { params: Json } }
-    expect(Object.keys(answer.refusal.params).sort()).toEqual([...c.params!].sort())
-  })
+  // Every case's keys (T7.1 A1 review m8: one case of twelve before), on the legs that run it.
+  rowsOf(
+    k2.cases.map((c) => ({ ...c, id: `${c.id}: its parameter keys` })),
+    async (c) => {
+      const id = c.id.slice(0, -': its parameter keys'.length)
+      const drive = id === 'rc2-same-or-older' ? { base: 'staged', set: DRIVE_RELEASE_120 } : c.drive
+      const h = await setUp({ ...c, id, drive, action: 'restart' }, WORDS[id] ?? {}, CHANGES[id])
+      const answer = (await h.service.handoff({ action: 'restart', version: '1.1.0' })) as unknown as { kind: string; refusal: { code: string; params: Json } }
+      expect(answer.refusal.code).toBe(c.code)
+      expect(Object.keys(answer.refusal.params).sort()).toEqual([...(c.params ?? [])].sort())
+    }
+  )
   for (const section of ['notAsked', 'readFails', 'reHash', 'passes']) rowsOf(RECHECK[section]!.cases, (c) => runCase({ ...c, action: 'restart' }, {}, (RECHECK[section]!.expect ?? (section === 'reHash' ? k1.expect : {})) as Expect))
 
   // N4's other outcome (readFails' why: "an ENOENT that would make kind 1 is first confirmed by one more real-folder
@@ -896,10 +1092,10 @@ describe('the token (token.json `sequences`)', () => {
 
 describe('busy, the progress field and cancel while a hand-off call checks (token.json)', () => {
   /** A `restart` held at the re-hash's first member read (its checks before have run). */
-  async function held(c: Case, action: 'restart' | 'continue' = 'restart'): Promise<{ h: Harness; g: Gate; call: Promise<Json> }> {
+  async function held(c: Case, action: 'restart' | 'continue' = 'restart', o: Options = {}): Promise<{ h: Harness; g: Gate; call: Promise<Json> }> {
     const g = gate()
     const when = action === 'restart' ? (call: string, rel: string) => call === 'open' && rel.startsWith('updates/staging/1.1.0/files/') : (call: string, rel: string) => call === 'open' && rel.startsWith('updates/.write-probe')
-    const h = await setUp({ ...c, drive: c.drive ?? { base: action === 'restart' ? 'staged' : 'applying' } }, { hold: { when, gate: g } })
+    const h = await setUp({ ...c, drive: c.drive ?? { base: action === 'restart' ? 'staged' : 'applying' } }, { ...o, hold: { when, gate: g } })
     const call = h.service.handoff(action === 'restart' ? { action: 'restart', version: '1.1.0' } : { action: 'continue' }) as unknown as Promise<Json>
     await g.reached
     return { h, g, call }
@@ -919,11 +1115,20 @@ describe('busy, the progress field and cancel while a hand-off call checks (toke
         expectAnswer(answer, c.expect ?? {}, c.id)
         return
       }
-      const { h, g, call } = await held(c, c.given?.includes('`continue`') ? 'continue' : 'restart')
+      const record: string[] = []
+      const { h, g, call } = await held(c, c.given?.includes('`continue`') ? 'continue' : 'restart', { record })
+      const blockLine = (c.expect as { blockLine?: string } | undefined)?.blockLine
       if (c.id === 'busy-status-import-stays-idle') {
         const s = await h.service.status()
         expect(s.import).toEqual({ state: 'idle' })
         expect(s.handoff).toMatchObject({ state: 'checking' })
+      } else if (blockLine !== undefined) {
+        // "Copy details for support" while the call checks: the block's line, and no probe meanwhile (T7.1 A1 review M2).
+        const from = record.length
+        const answer = (await h.service.supportDetails()) as unknown as { kind: string; text: string }
+        expect(answer.kind).toBe('details')
+        expect(answer.text.split('\n'), c.id).toContain(blockLine)
+        expect(record.slice(from).filter((x) => x.includes('.write-probe')), 'no probe while the call checks').toEqual([])
       } else {
         const b = before(h)
         const answer = (await callChannel(h, channelOf(c), argOf(c))) as Json
@@ -958,6 +1163,65 @@ describe('busy, the progress field and cancel while a hand-off call checks (toke
     await before.call
   })
 
+  // T7.1 A1 review M3: the golden's numbers. A staged update of 1,000 bytes to re-hash, its first member (apply.cmd)
+  // 500 of them: held at a check before the re-hash, at the second member's open, at the last member's close; and a
+  // `continue` held at its probe.
+  it('status.handoff\u{2019}s numbers: 0 of 0 before the re-hash, 500 of 1000, 1000 of 1000, and 0 of 0 for continue (M3)', async () => {
+    const want = new Map(TOKEN.progress.states.map((s) => [s.id, s.handoff]))
+    const sized = (s: Staged): void => {
+      ;[...s.members.keys()].forEach((name, i) => s.members.set(name, Buffer.alloc(i === 0 ? 500 : 62 + (i <= 4 ? 1 : 0), 0x41 + i)))
+      s.payload.files = [...s.members].map(([name, bytes]) => {
+        const group = groupOf(name)
+        return { name, size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), ...(group === undefined ? {} : { group }) }
+      })
+    }
+    const at = async (action: 'restart' | 'continue', when: (call: string, rel: string) => boolean): Promise<unknown> => {
+      const g = gate()
+      const h = await setUp({ id: `prog-${action}`, drive: { base: action === 'restart' ? 'staged' : 'applying' } } as Case, { hold: { when, gate: g } }, action === 'restart' ? sized : undefined)
+      const call = h.service.handoff(action === 'restart' ? { action, version: '1.1.0' } : { action })
+      await g.reached
+      const handoff = (await h.service.status()).handoff
+      g.release()
+      expect((await call).kind, `${action} goes on to confirm`).toBe('confirm')
+      return handoff
+    }
+    const members = BASES.members.map((m) => `updates/staging/1.1.0/files/${m}`)
+    expect(await at('restart', (call, rel) => call === 'open' && rel.startsWith('updates/.write-probe')), 'before the re-hash').toEqual(want.get('prog-restart-before-re-hash'))
+    expect(await at('restart', (call, rel) => call === 'open' && rel === members[1]), 'half').toEqual(want.get('prog-restart-re-hash-half'))
+    expect(await at('restart', (call, rel) => call === 'close' && rel === members.at(-1)), 'all').toEqual(want.get('prog-restart-re-hash-all'))
+    expect(await at('continue', (call, rel) => call === 'open' && rel.startsWith('updates/.write-probe')), 'continue').toEqual(want.get('prog-continue'))
+  })
+
+  // T7.1 A1 review M2, the flag's other window: after a redeemed `confirm` the hand-off counts as going.
+  it('busy-support-details after a redeemed confirm: Drive writable: not checked, and no probe (M2)', async () => {
+    const record: string[] = []
+    const h = await setUp({ id: 'support-after-confirm', drive: { base: 'staged' } } as Case, { record })
+    const minted = (await h.service.handoff({ action: 'restart', version: '1.1.0' })) as unknown as { token: string }
+    expect((await h.service.handoff({ action: 'confirm', confirmToken: minted.token })).kind).toBe('quitting')
+    const from = record.length
+    const answer = (await h.service.supportDetails()) as unknown as { text: string }
+    expect(answer.text.split('\n')).toContain('Drive writable: not checked')
+    expect(record.slice(from).filter((x) => x.includes('.write-probe'))).toEqual([])
+  })
+
+  // The record's `offer` row: "the reads are held while a run, a discard or a hand-off goes, as `status`'s other drive
+  // reads are" (T7.1 A1 review, lens B): a status asked while a call checks reads nothing of the drive for its reads.
+  it('status while a hand-off call checks: the drive reads are held (no policy read, the same folder answers)', async () => {
+    const count = { policy: 0 }
+    const { h, g, call } = await held({ id: 'held-reads', drive: { base: 'staged' } }, 'restart', { count })
+    const first = await h.service.status()
+    const reads = count.policy
+    h.mono.value += 1_000
+    const second = await h.service.status()
+    expect(count.policy, 'no policy read for status while the call goes').toBe(reads)
+    expect(second.drive).toEqual(first.drive)
+    g.release()
+    await call
+    h.mono.value += 1_000
+    await h.service.status()
+    expect(count.policy, 'read again once the call has answered').toBe(reads + 1)
+  })
+
   for (const c of TOKEN.cancel.cases)
     it(c.id, async () => {
       if (c.id === 'can-while-asking') {
@@ -968,9 +1232,13 @@ describe('busy, the progress field and cancel while a hand-off call checks (toke
         const h = startService(drive, { deps: { askTasks: () => new Promise((r) => ((ask = r), void asked.hit())) } })
         const call = h.service.handoff({ action: 'restart', version: '1.1.0' })
         await asked.reached
+        const b = before(h)
         expect((await h.service.cancel()).kind).toBe(c.expect!.answer)
-        ask('aborted')
-        await call
+        // The rest of the golden's end and the record's "the question stays" (T7.1 A1 review m8): the call still asks,
+        // no line, and an answer to go on after the cancel still reaches `confirm`.
+        await expectEnd(h, b, { log: c.expect!.log as Expect['log'], status: c.expect!.status }, c.id)
+        ask('go-on')
+        expect((await call).kind, 'the question stays: go on still confirms').toBe('confirm')
         return
       }
       const { h, g, call } = await held(c, c.id === 'can-while-continue-checks' ? 'continue' : 'restart')
@@ -1025,6 +1293,255 @@ describe('status.offer (offers.json `matrix`) and the import while an update is 
     await vi.advanceTimersByTimeAsync(10_000)
     expect((await h.service.status()).drive).toMatchObject({ sweeping: true, inProgress: true, offer: null })
     g.release()
+  })
+})
+
+// ---- fix round 1's own rows (T7.1 A1 reviews: lens A's A-3, A-4, A-5, A-6, A-10; lens B's m1, m2, m5, m6, m7). No
+// golden case holds these states; each row is this file's, from the record's sentence it names.
+
+const HANDOFF_NO_VERSION = { lines: ['pid {pid.dead}', 'budget 30', 'os {os}', 'boot {boot}'], eol: 'lf' }
+const HANDOFF_VERSION_1_1 = { lines: ['pid {pid.dead}', 'version 1.1', 'budget 30', 'os {os}', 'boot {boot}'], eol: 'lf' }
+const JOURNAL_110 = { lines: ['journal 1', 'version 1.1.0', 'mode forward', 'to 1.1.0', 'from-win32 1.0.0', 'from-darwin 1.0.0', 'from-linux 1.0.0'], eol: 'lf' }
+const CANT_READ = 'r1-app {os} handoff-refused version=1.1.0 reason=cant-read code=UPD-CANT-WRITE-DRIVE'
+const STEP1_TOO_MANY = 'Update service: step (1) found more than 64 entries in updates/applying/'
+
+/** A failure or a hold armed once the start step has ended (the start's own reads are not the row's). */
+function armed(): { on: boolean } {
+  return { on: false }
+}
+
+describe('fix round 1: the verification tests the staged folders first (A-3; record "The verification")', () => {
+  // "the links row's real-folder test of `<v>/` and `<v>/files/` before the first read; no real folder, or a test that
+  // proves nothing: UPD-CANT-WRITE-DRIVE, `reason=cant-read`, nothing removed".
+  it.each([
+    ['updates/staging/1.1.0', 'a link at the staged version\u{2019}s folder'],
+    ['updates/staging/1.1.0/files', 'a link at its files/']
+  ])('%s: %s to a whole copy outside: refused, cant-read, the link and the copy kept', async (rel) => {
+    const h = await setUp({ id: 'a3-link', drive: { base: 'staged' } } as Case)
+    const at = h.drive.at(rel)
+    const copy = join(h.drive.outside, 'copy')
+    renameSync(at, copy)
+    symlinkSync(copy, at, OS === 'win32' ? 'junction' : 'dir')
+    const outside = snapshot(copy)
+    const b = before(h)
+    const answer = await callChannel(h, 'updates:handoff', { action: 'restart', version: '1.1.0' })
+    expectAnswer(answer, { answer: 'refused', code: 'UPD-CANT-WRITE-DRIVE', recheck: false }, rel)
+    await expectEnd(h, b, { log: [CANT_READ], lastResult: [], shutdown: 'none', after: { rest: 'unchanged' } }, rel)
+    expect(lstatSync(at).isSymbolicLink(), 'the link stays').toBe(true)
+    expect(snapshot(copy), 'the copy outside is unchanged').toEqual(outside)
+  })
+
+  it('a test of the staged version\u{2019}s folder that proves nothing (its lstat fails EIO): refused, cant-read, with err and syscall', async () => {
+    const on = armed()
+    const h = await setUp({ id: 'a3-eio', drive: { base: 'staged' } } as Case, { fail: (call, rel) => (on.on && call === 'lstat' && rel === 'updates/staging/1.1.0' ? failure('EIO', 'lstat') : null) })
+    on.on = true
+    const b = before(h)
+    const answer = await callChannel(h, 'updates:handoff', { action: 'restart', version: '1.1.0' })
+    expectAnswer(answer, { answer: 'refused', code: 'UPD-CANT-WRITE-DRIVE', recheck: false }, 'a3-eio')
+    await expectEnd(h, b, { log: [`${CANT_READ} err=EIO syscall=lstat`], lastResult: [], shutdown: 'none', after: { rest: 'unchanged' } }, 'a3-eio')
+  })
+})
+
+describe('fix round 1: a cancel stops the call before its next write (A-4 = m2; record "Progress and cancel")', () => {
+  /** The call held at its first matching staging call (armed after the start), cancelled there, then let go. */
+  async function cancelledAt(c: Case, action: 'restart' | 'continue', when: (call: string, rel: string) => boolean, o: Options = {}): Promise<{ h: Harness; b: Before; answer: Json }> {
+    const on = armed()
+    const g = gate()
+    const h = await setUp(c, { ...o, hold: { when: (call, rel) => on.on && when(call, rel), gate: g } }, CHANGES[c.id])
+    on.on = true
+    const b = before(h)
+    const call = h.service.handoff(action === 'restart' ? { action, version: '1.1.0' } : { action })
+    await g.reached
+    expect((await h.service.cancel()).kind, 'the cancel').toBe('stopping')
+    g.release()
+    return { h, b, answer: (await call) as unknown as Json }
+  }
+  const ABORTED_END: Expect = { log: ['r1-app {os} handoff-aborted version=1.1.0'], lastResult: [], shutdown: 'none', after: { rest: 'unchanged' } }
+
+  // Run E (lens A): cap-a-other-system's drive, the call held at the read of handoff.txt; the markers stay.
+  it('continue, cancelled at the read of handoff.txt on cap-a-other-system\u{2019}s drive: aborted, every marker kept (Run E)', async () => {
+    const c = CAP.markers.cases.find((x) => x.id === 'cap-a-other-system')!
+    const { h, b, answer } = await cancelledAt({ ...c, action: 'continue' }, 'continue', (call, rel) => call === 'lstat' && rel === 'updates/applying/handoff.txt')
+    expect(answer.kind).toBe('aborted')
+    await expectEnd(h, b, ABORTED_END, 'run-e')
+  })
+  // Step (1)'s awaited decision reads handoff.txt through its own io (the `step1-read` hold): the folder is finished,
+  // and the cancel comes before its removal.
+  it('continue, cancelled while step (1) reads a finished folder: aborted, the folder stays', async () => {
+    const c = { id: 'a4-finished', action: 'continue', atStart: { folder: 'absent' }, drive: { base: 'applying-started', set: { 'updates/applying/done': { empty: true } } } } as Case
+    const { h, b, answer } = await cancelledAt(c, 'continue', (call, rel) => call === 'step1-read' && rel === 'updates/applying/handoff.txt')
+    expect(answer.kind).toBe('aborted')
+    await expectEnd(h, b, ABORTED_END, 'a4-finished')
+  })
+  it('continue, cancelled at the lstat of finish-3 with all three markers there: aborted, no handoff-failed line, no helper-blocked line', async () => {
+    const set = { 'updates/applying/finish-2': { empty: true }, 'updates/applying/finish-3': { empty: true } }
+    const c = { id: 'a4-markers', action: 'continue', drive: { base: 'applying-started', set } } as Case
+    const { h, b, answer } = await cancelledAt(c, 'continue', (call, rel) => call === 'lstat' && rel === 'updates/applying/finish-3')
+    expect(answer.kind).toBe('aborted')
+    await expectEnd(h, b, ABORTED_END, 'a4-markers')
+  })
+  it('continue on a full drive, cancelled at the pre-check\u{2019}s statfs: aborted, no drive-full line', async () => {
+    const { h, b, answer } = await cancelledAt({ id: 'a4-pre-check', action: 'continue', drive: { base: 'applying' } } as Case, 'continue', (call, rel) => call === 'statfs' && rel === 'updates', { free: 0 })
+    expect(answer.kind).toBe('aborted')
+    await expectEnd(h, b, ABORTED_END, 'a4-pre-check')
+  })
+  it('restart, cancelled at the read of last-result.txt with the count at three: aborted, no handoff-failed line', async () => {
+    const lines = [1, 2, 3].map((i) => `helper-blocked 1.1.0 aaaaaaaaaaaaaaa${i} os={os} boot={boot}`)
+    const { h, b, answer } = await cancelledAt({ id: 'a4-count', drive: { base: 'staged' }, lines } as Case, 'restart', (call, rel) => call === 'lstat' && rel === 'updates/last-result.txt')
+    expect(answer.kind).toBe('aborted')
+    await expectEnd(h, b, ABORTED_END, 'a4-count')
+  })
+  it('restart by an app that is not the drive\u{2019}s, cancelled at the read of last-result.txt: aborted, no not-drive-app line', async () => {
+    const { h, b, answer } = await cancelledAt({ id: 'a4-not-drive-app', host: { driveApp: false }, drive: { base: 'staged' } } as Case, 'restart', (call, rel) => call === 'lstat' && rel === 'updates/last-result.txt')
+    expect(answer.kind).toBe('aborted')
+    await expectEnd(h, b, ABORTED_END, 'a4-not-drive-app')
+  })
+  it('restart on a full drive, cancelled at the pre-check\u{2019}s statfs: aborted, no drive-full line', async () => {
+    const { h, b, answer } = await cancelledAt({ id: 'a4-restart-pre-check', drive: { base: 'staged' } } as Case, 'restart', (call, rel) => call === 'statfs' && rel === 'updates', { free: 0 })
+    expect(answer.kind).toBe('aborted')
+    await expectEnd(h, b, ABORTED_END, 'a4-restart-pre-check')
+  })
+  it('restart in a synced folder, cancelled while the synced-folder test goes: aborted, no synced-folder line', async () => {
+    const g = gate()
+    const h = await setUp({ id: 'a4-synced', drive: { base: 'staged' } } as Case, {
+      deps: {
+        syncedFolder: async () => {
+          await g.hit()
+          return true
+        }
+      }
+    })
+    const b = before(h)
+    const call = h.service.handoff({ action: 'restart', version: '1.1.0' })
+    await g.reached
+    expect((await h.service.cancel()).kind, 'the cancel').toBe('stopping')
+    g.release()
+    expect(((await call) as unknown as Json).kind).toBe('aborted')
+    await expectEnd(h, b, ABORTED_END, 'a4-synced')
+  })
+  it('restart, cancelled at the open of a kind-1 envelope (rc1-envelope-not-genuine): aborted, the staged folder kept', async () => {
+    const c = RECHECK.kind1!.cases.find((x) => x.id === 'rc1-envelope-not-genuine')!
+    const { h, b, answer } = await cancelledAt(c, 'restart', (call, rel) => call === 'open' && rel === 'updates/staging/1.1.0/hilbertraum-release.dsse.json')
+    expect(answer.kind).toBe('aborted')
+    await expectEnd(h, b, ABORTED_END, 'a4-kind1')
+  })
+})
+
+describe('fix round 1: continue\u{2019}s pre-check keeps the failed call (A-5; record "Pre-check")', () => {
+  it('updates/ tested with an lstat that fails EIO: refused UPD-CANT-WRITE-DRIVE, the line with err and syscall', async () => {
+    const on = armed()
+    const h = await setUp({ id: 'a5', drive: { base: 'applying' } } as Case, { fail: (call, rel) => (on.on && call === 'lstat' && rel === 'updates' ? failure('EIO', 'lstat') : null) })
+    on.on = true
+    const b = before(h)
+    const answer = await callChannel(h, 'updates:handoff', { action: 'continue' })
+    expectAnswer(answer, { answer: 'refused', code: 'UPD-CANT-WRITE-DRIVE', recheck: false }, 'a5')
+    await expectEnd(h, b, { log: ['r1-app {os} handoff-refused version=1.1.0 reason=cant-write code=UPD-CANT-WRITE-DRIVE err=EIO syscall=lstat'], lastResult: [], shutdown: 'none', after: { rest: 'unchanged' } }, 'a5')
+  })
+})
+
+describe('fix round 1: more than 64 entries in updates/applying/ decide nothing for continue (A-6; record "Step (1)\u{2019}s place")', () => {
+  it('64 more names after the start: continue answers none, removes and writes nothing, and app.log says why', async () => {
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined)
+    try {
+      const h = await setUp({ id: 'a6', drive: { base: 'applying' } } as Case)
+      for (let i = 1; i <= 64; i++) writeFileSync(h.drive.at(`updates/applying/x-${String(i).padStart(2, '0')}`), '')
+      const b = before(h)
+      expect(await h.service.handoff({ action: 'continue' })).toEqual({ kind: 'none' })
+      await expectEnd(h, b, { log: [], lastResult: [], shutdown: 'none', after: { rest: 'unchanged' }, status: { offer: null } }, 'a6')
+      expect(warn.mock.calls.filter(([text]) => text === STEP1_TOO_MANY)).toHaveLength(1)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+})
+
+describe('fix round 1: a failed read at the count refuses, cant-read (A-10, the owner\u{2019}s answer of 2026-12-11; record (b), (d))', () => {
+  const REFUSED = { answer: 'refused', code: 'UPD-CANT-WRITE-DRIVE', recheck: false }
+  it('continue, the lstat of finish-2 fails EIO with all three markers there: cant-read with err and syscall, no last-result line, offer null', async () => {
+    const on = armed()
+    const h = await setUp({ id: 'a10-marker', drive: { base: 'applying' } } as Case, { fail: (call, rel) => (on.on && call === 'lstat' && rel === 'updates/applying/finish-2' ? failure('EIO', 'lstat') : null) })
+    // Written after the start step: with all three there and nothing started, A3 (b) removes the folder at a start.
+    for (const n of ['finish-2', 'finish-3']) writeFileSync(h.drive.at(`updates/applying/${n}`), '')
+    on.on = true
+    const b = before(h)
+    expectAnswer(await callChannel(h, 'updates:handoff', { action: 'continue' }), REFUSED, 'a10-marker')
+    await expectEnd(h, b, { log: [`${CANT_READ} err=EIO syscall=lstat`], lastResult: [], shutdown: 'none', after: { rest: 'unchanged' }, status: { offer: null } }, 'a10-marker')
+  })
+  it.each(['continue', 'restart'] as const)('%s, the open of last-result.txt fails EIO: cant-read with err and syscall at the count\u{2019}s step, no line appended, offer null', async (action) => {
+    const on = armed()
+    const lines = ['cleared 1.0.0 aaaaaaaaaaaaaaa1']
+    const h = await setUp({ id: `a10-last-result-${action}`, drive: { base: action === 'restart' ? 'staged' : 'applying' }, lines } as Case, { fail: (call, rel) => (on.on && call === 'open' && rel === 'updates/last-result.txt' ? failure('EIO', 'open') : null) })
+    on.on = true
+    const b = before(h)
+    expectAnswer(await callChannel(h, 'updates:handoff', action === 'restart' ? { action, version: '1.1.0' } : { action }), REFUSED, action)
+    await expectEnd(h, b, { log: [`${CANT_READ} err=EIO syscall=open`], lastResult: [], shutdown: 'none', after: { rest: 'unchanged' }, status: { offer: null } }, action)
+  })
+  it.each(['continue', 'restart'] as const)('%s on a full drive, the open of last-result.txt fails EIO: the count\u{2019}s step comes before the pre-check', async (action) => {
+    const on = armed()
+    const lines = ['cleared 1.0.0 aaaaaaaaaaaaaaa1']
+    const h = await setUp({ id: `a10-before-pre-check-${action}`, drive: { base: action === 'restart' ? 'staged' : 'applying' }, lines } as Case, { free: 0, fail: (call, rel) => (on.on && call === 'open' && rel === 'updates/last-result.txt' ? failure('EIO', 'open') : null) })
+    on.on = true
+    const b = before(h)
+    expectAnswer(await callChannel(h, 'updates:handoff', action === 'restart' ? { action, version: '1.1.0' } : { action }), REFUSED, action)
+    await expectEnd(h, b, { log: [`${CANT_READ} err=EIO syscall=open`], lastResult: [], shutdown: 'none', after: { rest: 'unchanged' } }, action)
+  })
+})
+
+describe('fix round 1: the call\u{2019}s own failures and versions (m1, m5, m6, m7)', () => {
+  it('m1: a handed dependency that throws rejects the call, writes nothing, and leaves the service free', async () => {
+    const on = armed()
+    const h = await setUp({ id: 'm1', drive: { base: 'staged' } } as Case, {
+      deps: {
+        computer: () => {
+          if (on.on) throw new Error('injected: computer')
+          return COMPUTER
+        }
+      }
+    })
+    on.on = true
+    const b = before(h)
+    await expect(h.service.handoff({ action: 'restart', version: '1.1.0' })).rejects.toThrow('injected: computer')
+    await expectEnd(h, b, { log: [], lastResult: [], shutdown: 'none', after: { rest: 'unchanged' } }, 'm1')
+    expect((await h.service.status()).handoff, 'no call goes on').toBeNull()
+    on.on = false
+    expect((await h.service.handoff({ action: 'restart', version: '1.1.0' })).kind, 'the next call is not busy').toBe('confirm')
+  })
+
+  // §5.3 (fix round 1's record): with one staged version, each line of a `continue` names it.
+  it('m5: continue, no version in handoff.txt, one staged version, the three markers spent: update.log and last-result.txt name 1.1.0', async () => {
+    const set = { 'updates/applying/handoff.txt': HANDOFF_NO_VERSION, 'updates/applying/started': { empty: true }, 'updates/applying/journal.txt': JOURNAL_110, 'updates/applying/finish-2': { empty: true }, 'updates/applying/finish-3': { empty: true } }
+    const h = await setUp({ id: 'm5', drive: { base: 'applying', set } } as Case)
+    const b = before(h)
+    expectAnswer(await callChannel(h, 'updates:handoff', { action: 'continue' }), { answer: 'refused', code: 'UPD-HELPER-BLOCKED', recheck: false }, 'm5')
+    await expectEnd(h, b, { log: ['r1-app {os} handoff-failed version=1.1.0 class=finish-cap code=UPD-HELPER-BLOCKED'], lastResult: ['helper-blocked 1.1.0 <token16> os={os} boot={boot}'], shutdown: 'none' }, 'm5')
+  })
+
+  it('m6: no version in handoff.txt, one staged version, its count at three: status offers nothing, as the call refuses', async () => {
+    const set = { 'updates/applying/handoff.txt': HANDOFF_NO_VERSION, 'updates/applying/started': { empty: true }, 'updates/applying/journal.txt': JOURNAL_110 }
+    const lines = [1, 2, 3].map((i) => `helper-blocked 1.1.0 aaaaaaaaaaaaaaa${i} os={os} boot={boot}`)
+    const h = await setUp({ id: 'm6', drive: { base: 'applying', set }, lines } as Case)
+    expect(((await h.service.status()).drive as unknown as Json).offer, 'the offer').toBeNull()
+    expectAnswer(await callChannel(h, 'updates:handoff', { action: 'continue' }), { answer: 'refused', code: 'UPD-HELPER-BLOCKED', recheck: false }, 'm6')
+  })
+
+  // `:1562` (fix round 1's record): `version` is V or `unknown` (a usable version that is no V included).
+  it('m7: a usable version that is no V (handoff.txt `version 1.1`) is logged version=unknown (continue, not the drive\u{2019}s app)', async () => {
+    const h = await setUp({ id: 'm7-refused', host: { driveApp: false }, drive: { base: 'applying', set: { 'updates/applying/handoff.txt': HANDOFF_VERSION_1_1 } } } as Case)
+    const b = before(h)
+    expectAnswer(await callChannel(h, 'updates:handoff', { action: 'continue' }), { answer: 'refused', code: 'UPD-NOT-DRIVE-APP', recheck: false }, 'm7')
+    await expectEnd(h, b, { log: ['r1-app {os} handoff-refused version=unknown reason=not-drive-app code=UPD-NOT-DRIVE-APP'], lastResult: [], shutdown: 'none' }, 'm7')
+  })
+  it('m7: a finished folder whose handoff.txt names `version 1.1` is removed at the start with version=unknown', async () => {
+    const drive = makeDrive()
+    const entries = entriesOf('applying-started')
+    setPath(entries, 'updates/applying/handoff.txt', HANDOFF_VERSION_1_1)
+    setPath(entries, 'updates/applying/done', { empty: true })
+    buildDrive(drive, entries)
+    const h = startService(drive)
+    await h.service.status()
+    expect(snapshot(drive.at('updates/applying')), 'removed').toBe('absent')
+    const removed = textLines(drive.at('updates/update.log')).filter((l) => l.includes(' applying-removed ')).map((l) => l.replace(/ t=\S+$/, ''))
+    expect(removed).toEqual([fill('r1-app {os} applying-removed version=unknown reason=done')])
   })
 })
 

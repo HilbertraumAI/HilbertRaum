@@ -1,15 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 // Step (1) in the start step and in "Continue the update", through the update service of this process (app-update
 // T7.1 part A1; record docs/app-updates.md §5.4 "Step (1)'s place in the start step", "A finished or dead `applying/`",
 // "A3"): a scratch drive, node:fs, the real appender, on this host's system (the appender writes process.platform; a
 // case of another system is counted and skipped). The goldens are the oracle: tests/fixtures/updates/step1-removal/
 // (decision.json, removal.json): the update.log lines, `removed`, the next status's `offer`, `staged`, `inProgress` and
 // `sweeping`, the import's code before its dialog and what `continue` answers. A case whose `during` interleaves
-// another process with the removal's steps is held at step (1)'s own boundary (tests/unit/updates-step1.test.ts, which
-// places each change between two steps); here it is counted and skipped by that one reason.
+// another process with the removal's steps runs here too, each change placed between the same two steps as at step
+// (1)'s own boundary (tests/unit/updates-step1.test.ts; T7.1 A1 review T-1).
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, lstatSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync, lstatSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { log } from '../../src/main/services/logging'
 import { readUpdatePolicy } from '../../src/main/services/policy'
 import { readDriveRelease, rootApps } from '../../src/main/services/updates/drive-release'
 import { createStep1, NODE_APPLYING_IO, NODE_APPLYING_SYNC_IO } from '../../src/main/services/updates/handoff'
@@ -35,12 +36,18 @@ const SCRIPT: Record<Os, string> = { win32: 'apply.cmd', darwin: 'apply.sh', lin
 const PIDS = { own: 41_001, parent: 41_000, dead: 41_999, live: 41_555 }
 const BOOT = 1_764_000_000
 
+interface During {
+  after: string
+  set?: Record<string, Json | null>
+  touch?: string
+  held?: string[]
+}
 interface Case {
   id: string
   host?: { os?: Os | Os[]; driveApp?: boolean }
   drive: { base: string; set?: Json }
   atStart?: { folder: string; set?: Json }
-  event?: { action?: string; during?: unknown[]; held?: string[] }
+  event?: { action?: string; during?: During[]; held?: string[] }
   faults?: Array<{ op: string; path: string; code: string; syscall: string }>
   pids?: Record<string, string>
   expect: { removed?: boolean; log?: string[]; status?: Json; import?: string | null; continueAnswers?: string; answer?: string; code?: string }
@@ -130,13 +137,37 @@ async function runCase(c: Case): Promise<void> {
   const held = new Set(c.event?.held ?? [])
   const live = new Set([PIDS.live, ...Object.entries(c.pids ?? {}).filter(([, v]) => v !== 'ESRCH').map(([k]) => Number(k))])
   const asRead = (e: Error | null): { kind: 'failed'; cause: { code: string; syscall: string } } | null => (e ? { kind: 'failed', cause: { code: (e as Error & { code: string }).code, syscall: (e as Error & { syscall: string }).syscall } } : null)
+  // What another process does meanwhile (`during`, T7.1 A1 review T-1): placed between the removal's steps as
+  // tests/unit/updates-step1.test.ts places it, here through the service: after the decision (the start step's
+  // synchronous part), at the first look's wait, after (i), before (iv)'s and (v)'s listings, after journal.txt and
+  // (v)'s listing, and right before the rename of an `owner`.
+  const during = (c.event?.during ?? []) as During[]
+  const applyDuring = (step: string): void => {
+    for (const d of during.filter((x) => x.after === step)) {
+      for (const [path, value] of Object.entries(d.set ?? {})) {
+        rmSync(join(root, ...fill(path).split('/')), { recursive: true, force: true })
+        if (value !== null) writeEntry(root, outside, path, value)
+      }
+      if (d.touch !== undefined) {
+        const at = join(root, ...d.touch.split('/'))
+        writeFileSync(at, readFileSync(at))
+        const later = new Date(Date.now() + 60_000)
+        utimesSync(at, later, later)
+      }
+      for (const path of d.held ?? []) held.add(path)
+    }
+  }
+  const applying = join(root, 'updates', 'applying')
+  let scriptsGone = 0
+  let journalGone = false
+  let listingsAfter = 0
   const step1 = createStep1({
     platform: OS,
     computer: () => ({ os: OS, boot: BOOT }),
     pids: { own: PIDS.own, parent: PIDS.parent },
     driveApp: () => c.host?.driveApp !== false,
     signal: (pid) => (live.has(pid) ? 'live' : 'dead'),
-    delay: async () => undefined,
+    delay: async () => applyDuring('first-look'),
     sync: {
       ...NODE_APPLYING_SYNC_IO,
       lstat: (p) => {
@@ -152,15 +183,41 @@ async function runCase(c: Case): Promise<void> {
     },
     io: {
       ...NODE_APPLYING_IO,
+      readdir: async (p, max) => {
+        if (p === applying && scriptsGone >= 2) {
+          listingsAfter++
+          if (listingsAfter === 2) applyDuring('iii')
+          if (listingsAfter === 3) applyDuring('iv')
+        }
+        const names = await NODE_APPLYING_IO.readdir(p, max)
+        if (p === applying && journalGone) {
+          journalGone = false
+          applyDuring('v-listing')
+        }
+        return names
+      },
       readText: async (p) => asRead(fault('read', p)) ?? NODE_APPLYING_IO.readText(p),
       openForAppend: async (p) => {
         if (held.has(rel(p))) throw injected('EBUSY', 'open')
         return NODE_APPLYING_IO.openForAppend(p)
       },
       unlink: async (p) => {
-        const e = fault('unlink', p) ?? (held.has(rel(p)) ? injected('EBUSY', 'unlink') : null)
+        const name = rel(p)
+        const script = name === 'updates/applying/apply.cmd' || name === 'updates/applying/apply.sh'
+        const e = fault('unlink', p) ?? (held.has(name) ? injected('EBUSY', 'unlink') : null)
         if (e) throw e
-        return NODE_APPLYING_IO.unlink(p)
+        try {
+          await NODE_APPLYING_IO.unlink(p)
+        } catch (error) {
+          if (script && (error as { code?: string }).code === 'ENOENT') scriptsGone++
+          throw error
+        }
+        if (name === 'updates/applying/handoff.txt') applyDuring('i')
+        if (name === 'updates/applying/journal.txt') {
+          journalGone = true
+          applyDuring('v-journal')
+        }
+        if (script) scriptsGone++
       },
       rmdir: async (p) => {
         const e = fault('rmdir', p)
@@ -168,12 +225,21 @@ async function runCase(c: Case): Promise<void> {
         return NODE_APPLYING_IO.rmdir(p)
       },
       rename: async (a, b) => {
+        if (rel(a) === 'updates/applying/apply.lock.d/owner') applyDuring('iii-judged')
         const e = fault('rename', a)
         if (e) throw e
         return NODE_APPLYING_IO.rename(a, b)
       }
     }
   })
+  const startHook: typeof step1 = {
+    ...step1,
+    decide: (facts) => {
+      const decision = step1.decide(facts)
+      if (decision.kind === 'remove') applyDuring('decision')
+      return decision
+    }
+  }
   const log = join(root, 'updates', 'update.log')
   const before = lines(log).length
   const mono = { value: 1_000 }
@@ -187,7 +253,7 @@ async function runCase(c: Case): Promise<void> {
     chooseFile: async () => null,
     appendLog: appendUpdateLogLine,
     fs: { bundle: NODE_BUNDLE_FS, staging: NODE_STAGING_FS, start: NODE_START_FS },
-    startHook: step1,
+    startHook,
     handoff: { step1, olderThanDrive: () => null, driveApp: () => c.host?.driveApp !== false, syncedFolder: async () => false, computer: () => ({ os: OS, boot: BOOT }), askTasks: async () => 'go-on', saveChanges: async () => 'go-on', tasksRunning: () => false }
   })
   const first = await service.status()
@@ -237,7 +303,22 @@ for (const [file, cases] of [
     for (const c of cases) {
       if (LATER[c.id] !== undefined) it.skip(`${c.id}: ${LATER[c.id]}`, () => undefined)
       else if (!hostsOf(c).includes(OS)) it.skip(`${c.id}: runs on the ${hostsOf(c).join(' and ')} legs`, () => undefined)
-      else if ((c.event?.during ?? []).length > 0) it.skip(`${c.id}: its interleaving is held at step (1)\u{2019}s boundary`, () => undefined)
       else it(c.id, () => runCase(c))
     }
   })
+
+// This file's own row (T7.1 A1 review A-6; the row "Step (1)'s place in the start step": "its listing (at most 64
+// entries; a folder that holds more decides nothing, as a failed read of `handoff.txt` does"): no removal, no sweep, no
+// confirmation, `offer` null, and `app.log` says why.
+describe('step (1) through the service: an updates/applying/ of more than 64 entries', () => {
+  it('a finished folder of 64 more names decides nothing: it stays, offer null, import UPD-IN-PROGRESS, continue none, an app.log line', async () => {
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined)
+    try {
+      const more = Object.fromEntries(Array.from({ length: 64 }, (_x, i) => [`updates/applying/x-${String(i + 1).padStart(2, '0')}`, { empty: true }]))
+      await runCase({ id: 'more-than-64', drive: { base: 'finished', set: more }, expect: { removed: false, log: [], status: { offer: null, inProgress: true, staged: null }, import: 'UPD-IN-PROGRESS', continueAnswers: 'none' } })
+      expect(warn.mock.calls.filter(([text]) => text === 'Update service: step (1) found more than 64 entries in updates/applying/')).toHaveLength(1)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+})

@@ -331,6 +331,22 @@ export async function readLastResultLines(updatesDir: string, fs: LastResultFile
   return (await readValidLines(join(updatesDir, LAST_RESULT_FILE), fs, platform)) ?? []
 }
 
+/** The hand-off's read of `last-result.txt` for its count: the valid lines, or the read that failed. */
+export type LastResultCountRead = { readonly kind: 'lines'; readonly lines: readonly LastResultText[] } | { readonly kind: 'failed'; readonly cause: ImportIoCause }
+
+/**
+ * `updates/last-result.txt` in `updatesDir` as the hand-off's count and the offer read it (§5.4 (d), §5.7 "'Restart and
+ * update' offered"): its valid lines by the same read as readLastResultLines; no file, or anything at the name but a
+ * regular file with one name, is no line (G0); a read that fails otherwise proves nothing (`failed`: the owner's answer
+ * of 2026-12-11, the call refuses UPD-CANT-WRITE-DRIVE at the count's step and nothing is offered). Never throws.
+ */
+export async function readLastResultForCount(updatesDir: string, fs: LastResultFileSystem, platform: NodeJS.Platform): Promise<LastResultCountRead> {
+  const read = await readCheckedFile(join(updatesDir, LAST_RESULT_FILE), fs, platform, (handle, size) => readWindow(handle, size, 'end'))
+  if (read.kind === 'read') return { kind: 'lines', lines: validLinesOf(read.value.bytes, read.value.cut) }
+  if (read.kind === 'failed' && read.cause.code !== 'ENOENT') return { kind: 'failed', cause: read.cause }
+  return { kind: 'lines', lines: [] }
+}
+
 /**
  * The failed-hand-off count (§5.4 (d)): going back from the last valid line, the number of consecutive valid lines
  * that are `helper-blocked`, name `version` and this computer and boot; the first valid line that is anything else
