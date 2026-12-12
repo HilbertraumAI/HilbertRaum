@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { uptime } from 'node:os'
 import { join } from 'node:path'
-import type { BrowserWindow, OpenDialogOptions, OpenDialogReturnValue, WebContents } from 'electron'
+import type { BrowserWindow, MessageBoxReturnValue, OpenDialogOptions, OpenDialogReturnValue, WebContents } from 'electron'
 
 // What main hands the update service (app-update T6.3 fix round 1, F1 + F2; T6.3 review M-1, m-2, m-4):
 // src/main/update-service-deps.ts builds `UpdateServiceDeps` from the parts of Electron and Node that index.ts hands it
@@ -15,7 +17,10 @@ import type { BrowserWindow, OpenDialogOptions, OpenDialogReturnValue, WebConten
 // - the version this app runs as, and the keys: fail closed when the version does not parse (T6.3 sheet answer 4);
 // - step (1) as the start hook and what `updates:handoff` is handed (T7.1 part A1): the question and the save answer
 //   `aborted` until part B, the older-than-drive check answers none until T7.9;
-// - nothing else: no audit sink, no hand-off quit.
+// - what the hand-off after the lock is handed (T7.1 part A2): the process id, the environment, node:fs's stat, the
+//   timers' wait and main's helper-blocked box (no parent window, main's words at the call, closed by its signal), and
+//   the boot time's formula (record §5.3 `boot`, handoff-file.json `boot`);
+// - nothing else: no audit sink, no hand-off quit (the quit is set on the service after its build: backend-start).
 // That the service then uses these as recorded is updates-service.test.ts's and updates-ipc.test.ts's (step (1) and the
 // hand-off themselves: updates-step1.test.ts, updates-handoff.test.ts).
 
@@ -43,7 +48,7 @@ vi.mock('../../src/main/services/updates/keys', async () => {
 const BUILD_DATE = '2027-03-15T09:30:00Z'
 vi.mock('../../src/main/services/updates/build-date', () => ({ embeddedBuildDate: '2027-03-15T09:30:00Z' }))
 
-import { updateServiceDepsFor, type UpdateServiceEnv } from '../../src/main/update-service-deps'
+import { bootSeconds, updateServiceDepsFor, type UpdateServiceEnv } from '../../src/main/update-service-deps'
 import { applyUiLanguageSetting, initMainI18n } from '../../src/main/services/i18n'
 import { initLogging, log, readLogTail } from '../../src/main/services/logging'
 import { readUpdatePolicy } from '../../src/main/services/policy'
@@ -57,6 +62,7 @@ import { parseSemver } from '../../src/main/services/updates/version'
 import { resolvePaths } from '../../src/main/services/workspace'
 import { de, en, UI_LANGUAGE_CODES } from '../../src/shared/i18n'
 import { tempRoot } from '../helpers/db-fixtures'
+import { DESKTOP_ROOT } from '../helpers/repo-files'
 
 /** The window the calling renderer lives in, and its sender (the invoke event's `sender`). */
 const WINDOW = { stands: 'for the window that called' } as unknown as BrowserWindow
@@ -71,19 +77,21 @@ const GLIBC_LINE = 'Update service: the runtime glibc could not be read'
 
 type Dialog = (...args: unknown[]) => Promise<OpenDialogReturnValue>
 type WindowOf = (sender: WebContents) => BrowserWindow | null
+type Box = (...args: unknown[]) => Promise<MessageBoxReturnValue>
 
 /** Electron's parts as index.ts hands them, each a recording stand-in: the app's version, the dialog (by default it
  *  answers one picked path), the window of a sender, and a Windows process. */
-function envOf(parts: { version?: string; process?: UpdateServiceEnv['process']; dialog?: Dialog; windowOf?: WindowOf } = {}) {
+function envOf(parts: { version?: string; process?: UpdateServiceEnv['process']; dialog?: Dialog; windowOf?: WindowOf; box?: Box } = {}) {
   const showOpenDialog = vi.fn<Dialog>(parts.dialog ?? (async () => ({ canceled: false, filePaths: [PICKED] })))
   const fromWebContents = vi.fn<WindowOf>(parts.windowOf ?? (() => WINDOW))
+  const showMessageBox = vi.fn<Box>(parts.box ?? (async () => ({ response: 0, checkboxChecked: false })))
   const env: UpdateServiceEnv = {
     app: { getVersion: () => parts.version ?? '0.1.66' },
-    dialog: { showOpenDialog },
+    dialog: { showOpenDialog, showMessageBox },
     BrowserWindow: { fromWebContents },
     process: parts.process ?? { platform: 'win32', getSystemVersion: () => '10.0.26300' }
   }
-  return { env, showOpenDialog, fromWebContents }
+  return { env, showOpenDialog, fromWebContents, showMessageBox }
 }
 
 /** The options main's dialog is opened with, in one catalog's words. */
@@ -270,6 +278,7 @@ describe('update-service-deps: the clock, the drive\u{2019}s readers, the append
     const layout = layoutAt('update-service-deps-handoff')
     const deps = depsFor(layout)
     expect(Object.keys(deps.handoff).sort()).toEqual([
+      'afterLock',
       'askTasks',
       'computer',
       'driveApp',
@@ -293,6 +302,73 @@ describe('update-service-deps: the clock, the drive\u{2019}s readers, the append
     function depsFor(at: ReturnType<typeof layoutAt> | null) {
       return updateServiceDepsFor(envOf().env)(at)
     }
+  })
+})
+
+// T7.1 part A2 (record §5.4 "Who hands off" … "End of the app"; "The `helper-blocked` notice after the teardown", CF-83;
+// §5.3 `boot`): what the hand-off after the lock is handed. What the hand-off does with each part is
+// updates-after-lock.test.ts's; the box's words and its missing parent window are here, from after-lock.json `box`.
+describe('update-service-deps: what the hand-off after the lock is handed (T7.1 part A2)', () => {
+  const HANDOFF = join(DESKTOP_ROOT, 'tests', 'fixtures', 'updates', 'handoff')
+  const BOX = (
+    JSON.parse(readFileSync(join(HANDOFF, 'after-lock.json'), 'utf8')) as {
+      box: { keys: { title: string; text: string; ok: string }; buttons: string[]; parentWindow: null }
+    }
+  ).box
+  const BOOT = (
+    JSON.parse(readFileSync(join(HANDOFF, 'handoff-file.json'), 'utf8')) as {
+      boot: { vectors: Array<{ id: string; nowMs: number; uptimeSeconds: number; boot: string }> }
+    }
+  ).boot.vectors
+  /** The after-lock parts a service built from `env` is handed (production always hands them). */
+  const afterLockOf = (env: UpdateServiceEnv, label: string) => {
+    const parts = updateServiceDepsFor(env)(layoutAt(label)).handoff.afterLock
+    if (parts === undefined) throw new Error('no after-lock parts')
+    return parts
+  }
+
+  it.each(BOOT)('$id: boot $boot', ({ nowMs, uptimeSeconds, boot }) => {
+    expect(String(bootSeconds(nowMs, uptimeSeconds))).toBe(boot)
+  })
+
+  it('the computer\u{2019}s boot time is that formula over the wall clock and the uptime', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_781_000_000_000)
+    const { boot } = updateServiceDepsFor(envOf().env)(layoutAt('update-service-deps-boot')).handoff.computer()
+    // The uptime runs on between the two reads: at most a second apart.
+    expect(Math.abs(boot - bootSeconds(1_781_000_000_000, uptime()))).toBeLessThanOrEqual(1)
+  })
+
+  it('the parts: this process\u{2019}s id, its environment as it is at each call, node:fs\u{2019}s stat and the timers\u{2019} wait', async () => {
+    const afterLock = afterLockOf(envOf().env, 'update-service-deps-after-lock')
+    expect(Object.keys(afterLock).sort()).toEqual(['box', 'delay', 'env', 'pid', 'stat'])
+    expect(afterLock.pid).toBe(process.pid)
+    expect(afterLock.env()).toBe(process.env)
+    const file = join(tempRoot('update-service-deps-stat'), 'shell')
+    writeFileSync(file, '')
+    const st = await afterLock.stat(file)
+    expect([st.isFile(), typeof st.mode]).toEqual([true, 'number'])
+    await expect(afterLock.stat(join(file, 'none'))).rejects.toMatchObject({ code: expect.stringMatching(/^(ENOENT|ENOTDIR)$/) })
+    await expect(afterLock.delay(1)).resolves.toBeUndefined()
+  })
+
+  it('the box: no parent window, its title, text and one button in main\u{2019}s language at the call, closed by the signal it is handed', async () => {
+    const { env, showMessageBox } = envOf()
+    const { box } = afterLockOf(env, 'update-service-deps-box')
+    const first = new AbortController()
+    await box(first.signal)
+    initMainI18n('de-DE') // main's language changes after the service was built: the next box speaks it
+    const second = new AbortController()
+    await box(second.signal)
+    const words = (catalog: typeof en | typeof de, signal: AbortSignal) => ({
+      title: catalog[BOX.keys.title as keyof typeof en],
+      message: catalog[BOX.keys.text as keyof typeof en],
+      buttons: BOX.buttons.map((key) => catalog[key as keyof typeof en]),
+      signal
+    })
+    // toStrictEqual: one argument (`parentWindow: null`: no window first), no other option.
+    expect(BOX.parentWindow).toBeNull()
+    expect(showMessageBox.mock.calls).toStrictEqual([[words(en, first.signal)], [words(de, second.signal)]])
+    expect(en[BOX.keys.ok as keyof typeof en]).not.toBe('')
   })
 })
 

@@ -6,16 +6,22 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 // system's leg). The goldens are the oracle: tests/fixtures/updates/handoff/ (order, cap, recheck, token, synced-folder,
 // spawn's precondition) and ../offers/offers.json. What a case says in words (an import going, #935's answer, a check
 // that answers yes) is the deps handed to the service or a gate in the node:fs calls it is handed; nothing is a seam of
-// the service's own. The lock and what follows (after-lock.json, `afterSpawn`), the windows' keys and the dialog
-// (part C), #935's and #888's own functions (part B) and the older-than-drive check itself (T7.9) are later owners: the
-// last row names each case it leaves, by id.
+// the service's own. T7.1 part A2: the service's side of the quit's lock (after-lock.json `lock`: a hand-off after
+// `clean` only), `afterSpawn` (what the redeemed `confirm` writes and adds once the scripts are written, through a spawn
+// handed in that "runs the script" at once), a `confirm` whose quit cannot start (it rejects), the quit called off, and
+// status's reads held from a redeemed `confirm`. The rest of after-lock.json, spawn.json and handoff-file.json is
+// updates-after-lock.test.ts's (boot: update-service-deps.test.ts's; the lock per workspace: shutdown.test.ts's). The
+// windows' keys and the dialog (part C), #935's and #888's own functions (part B) and the older-than-drive check itself
+// (T7.9) are later owners: the last row names each case it leaves, by id.
 import { createHash } from 'node:crypto'
+import { EventEmitter } from 'node:events'
 import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import { log } from '../../src/main/services/logging'
 import { readUpdatePolicy, type UpdatePolicy } from '../../src/main/services/policy'
 import { readDriveRelease, rootApps } from '../../src/main/services/updates/drive-release'
 import { createStep1, handoffRequestOf, isDriveApp, NODE_APPLYING_IO, NODE_APPLYING_SYNC_IO, type ApplyingIo, type ApplyingSyncIo } from '../../src/main/services/updates/handoff'
+import type { AfterLockParts, HandoffControl, LockOutcome, SpawnedChild } from '../../src/main/services/updates/handoff-spawn'
 import { readKitSupport } from '../../src/main/services/updates/kit-support'
 import { createUpdateService, NODE_BUNDLE_FS, NODE_START_FS, type ArmedHandoff, type HandoffDeps, type UpdateService } from '../../src/main/services/updates/service'
 import { NODE_STAGING_FS, type StagingFileSystem } from '../../src/main/services/updates/staging'
@@ -37,6 +43,7 @@ const TOKEN = read<{ token: { sequences: Case[] }; busy: { cases: Case[] }; prog
 const SYNCED = read<{ import: { cases: Case[] } }>('handoff/synced-folder.json')
 const SPAWN = read<{ driveApp: { vectors: Array<Json & { id: string; answer?: boolean; expect?: boolean }> } }>('handoff/spawn.json')
 const OFFERS = read<{ matrix: Case[]; importWhileInProgress: { cases: Case[] } }>('offers/offers.json')
+const AFTER_LOCK = read<{ lock: { cases: LockCase[] } }>('handoff/after-lock.json')
 const SIGNERS = makeBundleSigners()
 const KEYS = keySet([SIGNERS.test.spki.toString('base64')])
 const OS = process.platform as Os
@@ -88,6 +95,20 @@ interface Expect {
   shutdown?: string
   status?: Json
   then?: Json
+  /** cap.json, recheck.json: what the redeemed `confirm` writes (the staged bytes), leaves unwritten, and adds (an empty
+   *  marker) once the scripts are written. */
+  afterSpawn?: { created?: string; written?: string[]; notWritten?: string[] }
+}
+/** after-lock.json `lock`: the lock's result and what follows it (the workspace, `lockRuns` and `teardownRuns` are the
+ *  lock side, shutdown.test.ts's). */
+interface LockCase {
+  id: string
+  host: { workspace: string }
+  given?: string
+  lockResult: LockOutcome
+  lockRuns?: boolean
+  teardownRuns?: boolean
+  expect: Expect & { handsOff: boolean }
 }
 
 // ---- the drive (the shared schema's words), the same builder as updates-step1.test.ts's (no shared helper: Q15)
@@ -282,6 +303,8 @@ interface Harness {
   service: UpdateService
   quits: ArmedHandoff[]
   mono: { value: number }
+  /** The hand-off's spawns after the lock, by the file each started. */
+  spawns: string[]
 }
 
 function stagingFs(drive: Drive, o: Options): StagingFileSystem {
@@ -367,10 +390,35 @@ function policyOf(base: UpdatePolicy, p: Options['policy']): UpdatePolicy {
   return { ...base, install: p.install as UpdatePolicy['install'], maxVersion: p.maxVersion == null ? null : semver(p.maxVersion) }
 }
 
+/** What the hand-off after the lock is handed here (T7.1 part A2): a spawn that "runs the script" at once (it creates
+ *  `started` in its working folder, then the child starts), the shells as regular files with an execute bit, a
+ *  `SystemRoot`, no wait, a box that closes at once. The real parts are update-service-deps.test.ts's; the hand-off's
+ *  own cases are updates-after-lock.test.ts's. */
+function afterLockParts(spawns: string[]): AfterLockParts {
+  return {
+    pid: PIDS.own,
+    env: () => ({ SystemRoot: 'C:\\Windows', PATH: '/usr/bin:/bin' }),
+    stat: async () => ({ isFile: () => true, mode: 0o100755 }),
+    delay: async () => undefined,
+    box: async () => undefined,
+    spawn: (file, _args, options) => {
+      spawns.push(file)
+      writeFileSync(join(options.cwd, 'started'), '')
+      const child = new EventEmitter() as EventEmitter & { pid?: number }
+      child.pid = 7_003
+      process.nextTick(() => child.emit('spawn'))
+      return child as unknown as SpawnedChild
+    }
+  }
+}
+/** The quit's lifecycle as the hand-off reads it when nothing ends the app meanwhile. */
+const RUNNING: HandoffControl = { endAsked: () => false, spawned: () => undefined, exited: () => false }
+
 function startService(drive: Drive, o: Options = {}): Harness {
   const host = o.host ?? {}
   const mono = { value: 1_000 }
   const quits: ArmedHandoff[] = []
+  const spawns: string[] = []
   const { sync, io } = step1Io(drive, o)
   const driveApp = host.driveApp !== false
   const step1 = createStep1({ platform: OS, computer: () => COMPUTER, pids: { own: PIDS.own, parent: PIDS.parent }, driveApp: () => driveApp, signal: (pid) => (pid === PIDS.live ? 'live' : 'dead'), delay: async () => undefined, sync, io })
@@ -404,11 +452,12 @@ function startService(drive: Drive, o: Options = {}): Harness {
       askTasks: async () => 'go-on',
       saveChanges: async () => 'go-on',
       tasksRunning: () => false,
+      afterLock: afterLockParts(spawns),
       ...o.deps
     }
   })
   service.setHandoffQuit((armed) => void quits.push(armed))
-  return { drive, service, quits, mono }
+  return { drive, service, quits, mono, spawns }
 }
 
 /** The case's drive in place when the start step has ended (both parts), as `atStart` says. */
@@ -725,11 +774,32 @@ async function runCase(c: Case, o: Options = {}, expectAll: Expect = {}): Promis
     const e = { ...expectAll, ...(step.expect ?? {}) } as Expect
     expectAnswer(answer, e, `${c.id} call ${i + 1}`)
     await expectEnd(h, b, e, `${c.id} call ${i + 1}`)
+    if (e.afterSpawn !== undefined) await expectAfterSpawn(h, answer, e.afterSpawn, `${c.id} call ${i + 1}`)
   }
   if (whileUp !== undefined) {
     expect(seen.length, `${c.id}: a question was up`).toBeGreaterThan(0)
     for (const s of seen) expect(s, `${c.id}: status.handoff while a question is up`).toEqual(whileUp.handoff)
   }
+}
+
+/** `afterSpawn` (cap.json, recheck.json): the `confirm` that redeems the case's token, the quit's lock answering
+ *  `clean`, then the hand-off: one spawn, and by then the marker `created` new and empty, each `written` script the
+ *  staged update's bytes (updates/staging/1.1.0/files/), each `notWritten` one absent. */
+async function expectAfterSpawn(h: Harness, answer: Json, want: NonNullable<Expect['afterSpawn']>, label: string): Promise<void> {
+  expect(answer.kind, `${label}: a token to confirm`).toBe('confirm')
+  expect((await h.service.handoff({ action: 'confirm', confirmToken: answer.token })).kind, `${label}: confirm`).toBe('quitting')
+  expect(h.quits, `${label}: the quit`).toHaveLength(1)
+  const path = want.created === undefined ? null : fill(want.created)
+  if (path !== null) expect(snapshot(h.drive.at(path)), `${label}: ${path} before the spawn`).toBe('absent')
+  await h.quits[0]!.afterLock('clean', RUNNING)
+  expect(h.spawns, `${label}: one spawn`).toHaveLength(1)
+  if (path !== null) expect(snapshot(h.drive.at(path)), `${label}: ${path}`).toEqual({ file: createHash('sha256').update('').digest('hex') })
+  for (const raw of want.written ?? []) {
+    const at = fill(raw)
+    const staged = `updates/staging/1.1.0/files/${at.split('/').at(-1)!}`
+    expect(snapshot(h.drive.at(at)), `${label}: ${at} written`).toEqual(snapshot(h.drive.at(staged)))
+  }
+  for (const raw of want.notWritten ?? []) expect(snapshot(h.drive.at(fill(raw))), `${label}: ${fill(raw)} not written`).toBe('absent')
 }
 
 /** The rows of one golden section: this host's cases run, the others are counted and skipped by one named reason. */
@@ -753,7 +823,8 @@ describe('the cases this file leaves, each to its owner, by id', () => {
     }
     const ids = new Set([...TOKEN.token.sequences, ...TOKEN.busy.cases, ...OFFERS.matrix].map((c) => c.id))
     for (const [owner, list] of Object.entries(later)) for (const id of list) expect(ids.has(id), `${owner}: ${id}`).toBe(true)
-    // Part A2 owns handoff/after-lock.json whole; part C the windows' keys (token.json `dialog`, `window`, `card`).
+    // after-lock.json's sections are named with their owners below; part C the windows' keys (token.json `dialog`,
+    // `window`, `card`).
     expect(read<Json>('handoff/after-lock.json')).toBeTypeOf('object')
   })
 
@@ -761,22 +832,23 @@ describe('the cases this file leaves, each to its owner, by id', () => {
   // every key inside a section run here, and every key a case of those sections holds, is run here, or is words, or
   // is named with the file or the later owner that runs it. A section or a key added to a golden later turns a row red.
   const HERE = 'here'
-  const A2 = 'part A2 (the lock and after: the writes, the spawn, the ack, the box)'
+  const AFTER = 'updates-after-lock.test.ts (A2)'
   const C = 'part C (the windows: their keys, buttons, places)'
   const SECTIONS: Record<string, Record<string, string>> = {
-    'handoff/after-lock.json': { contract: 'words', schema: 'words', lock: A2, writeOrder: A2, acknowledged: A2, noAck: A2, failedSpawn: A2, box: A2 },
+    'handoff/after-lock.json': { contract: 'words', schema: 'words', lock: HERE, writeOrder: AFTER, acknowledged: AFTER, noAck: AFTER, failedSpawn: AFTER, box: `${AFTER} (its cases); update-service-deps.test.ts (A2: its keys, buttons, parent window)` },
     'handoff/bases.json': { contract: 'words', schema: 'words', members: HERE, scriptOf: HERE, artifact: HERE, bases: HERE },
     'handoff/cap.json': { contract: 'words', schema: 'words', markers: HERE, count: 'updates-last-result.test.ts (A1)', byCount: HERE },
-    'handoff/handoff-file.json': { contract: 'words', schema: 'words', written: A2, restart: A2, boot: A2, continue: A2 },
+    'handoff/handoff-file.json': { contract: 'words', schema: 'words', written: AFTER, restart: AFTER, boot: 'update-service-deps.test.ts (A2)', continue: AFTER },
     'handoff/order.json': { contract: 'words', schema: 'words', order: 'words (its places are the ord-*-comes-before-* cases)', arguments: HERE, cases: HERE },
     'handoff/recheck.json': { contract: 'words', schema: 'words', steps: 'words (its places are the *-comes-first and *-comes-before-* cases)', kind1: HERE, kind2: HERE, notAsked: HERE, readFails: HERE, reHash: HERE, passes: HERE },
-    'handoff/spawn.json': { contract: 'words', schema: 'words', spawn: A2, systemRoot: A2, shell: A2, cwd: A2, driveApp: HERE, env: A2, classes: A2 },
+    'handoff/spawn.json': { contract: 'words', schema: 'words', spawn: AFTER, systemRoot: AFTER, shell: AFTER, cwd: AFTER, driveApp: HERE, env: AFTER, classes: AFTER },
     'handoff/synced-folder.json': { contract: 'words', schema: 'words', how: 'words', win32: 'updates-synced-folder.test.ts (A1)', posix: 'updates-synced-folder.test.ts (A1)', import: HERE },
     'handoff/token.json': { contract: 'words', schema: 'words', how: 'words', token: HERE, busy: HERE, progress: HERE, cancel: HERE, dialog: C },
     'offers/offers.json': { contract: 'words', schema: 'words', offers: HERE, places: C, matrix: HERE, importWhileInProgress: HERE },
     'offers/older-than-drive.json': { contract: 'words', schema: 'words', check: 'T7.9', atAStart: 'T7.9', laterInARun: 'T7.9', notice: 'T7.9' }
   }
   const INSIDE: Record<string, Record<string, string>> = {
+    'handoff/after-lock.json lock': { why: 'words', cases: HERE },
     'handoff/bases.json scriptOf': { why: 'words', win32: HERE, darwin: HERE, linux: HERE },
     'handoff/bases.json artifact': { why: 'words', win32: HERE, darwin: HERE, linux: HERE },
     'handoff/bases.json bases': { kit: HERE, staged: HERE, applying: HERE, 'applying-started': HERE },
@@ -820,6 +892,9 @@ describe('the cases this file leaves, each to its owner, by id', () => {
       argWords: `${HERE}, by id (BUILT)`,
       changeWords: `${HERE}, by id (CHANGES; rc2-same-or-older and rc2-above-max-version by their drive and host)`,
       given: `${HERE}, by id (WORDS, POLICY_PER_CALL, the busy and held rows); else words`,
+      lockResult: HERE,
+      lockRuns: 'shutdown.test.ts (A2: the lock per workspace)',
+      teardownRuns: 'shutdown.test.ts (A2: the lock per workspace)',
       why: 'words',
       note: 'words',
       windowKey: C,
@@ -830,17 +905,19 @@ describe('the cases this file leaves, each to its owner, by id', () => {
       ...Object.fromEntries(['answer', 'code', 'recheck', 'params', 'version', 'token', 'log', 'lastResult', 'after', 'afterCall', 'shutdown', 'status', 'then', 'blockLine', 'while'].map((k) => [k, HERE])),
       fileDialog: `${HERE} (the import rows\u{2019} file dialog fails the row when it opens)`,
       window: C,
-      afterSpawn: A2
+      afterSpawn: HERE,
+      handsOff: HERE
     },
     then: { ...Object.fromEntries(['handoffAnswer', 'log', 'lastResult', 'after', 'shutdown', 'status'].map((k) => [k, HERE])), call: 'part B (the quit\u{2019}s own save)', answer: 'part B (the quit\u{2019}s own save)', windowKeys: C },
     step: { ...Object.fromEntries(['restart', 'continue', 'action', 'confirm', 'abort', 'channel', 'arg', 'as', 'expect'].map((k) => [k, HERE])), given: 'words', set: 'T7.9 (only its three sequences hold it)' },
     stepExpect: Object.fromEntries(['after', 'answer', 'code', 'lastResult', 'log', 'shutdown', 'status', 'version'].map((k) => [k, HERE])),
-    host: { ...Object.fromEntries(['os', 'running', 'keys', 'prepared', 'driveApp', 'policy', 'free'].map((k) => [k, HERE])), workspace: 'part B (#935\u{2019}s question and #888\u{2019}s save: injected here by id)' },
+    host: { ...Object.fromEntries(['os', 'running', 'keys', 'prepared', 'driveApp', 'policy', 'free'].map((k) => [k, HERE])), workspace: 'part B (#935\u{2019}s question and #888\u{2019}s save: injected here by id); after-lock.json `lock`: shutdown.test.ts (A2: the lock per workspace)' },
     atStart: { folder: HERE, set: HERE, reason: 'words' },
-    event: { call: HERE, calls: HERE }
+    event: { call: HERE, calls: HERE },
+    afterSpawn: { created: HERE, written: HERE, notWritten: HERE }
   }
   it('every key a case of the sections run here holds is read by this file\u{2019}s runners, words, or named with its owner', () => {
-    const lists: Json[][] = [ORDER.cases, ORDER.arguments.vectors, CAP.markers.cases, CAP.byCount.cases, ...['kind1', 'kind2', 'notAsked', 'readFails', 'reHash', 'passes'].map((k) => RECHECK[k]!.cases), TOKEN.token.sequences, TOKEN.busy.cases, TOKEN.cancel.cases, TOKEN.progress.states, SYNCED.import.cases, SPAWN.driveApp.vectors, OFFERS.matrix, OFFERS.importWhileInProgress.cases] as unknown as Json[][]
+    const lists: Json[][] = [ORDER.cases, ORDER.arguments.vectors, CAP.markers.cases, CAP.byCount.cases, ...['kind1', 'kind2', 'notAsked', 'readFails', 'reHash', 'passes'].map((k) => RECHECK[k]!.cases), TOKEN.token.sequences, TOKEN.busy.cases, TOKEN.cancel.cases, TOKEN.progress.states, SYNCED.import.cases, SPAWN.driveApp.vectors, OFFERS.matrix, OFFERS.importWhileInProgress.cases, AFTER_LOCK.lock.cases] as unknown as Json[][]
     const found: Record<string, Set<string>> = Object.fromEntries(Object.keys(CASE_KEYS).map((k) => [k, new Set<string>()]))
     const add = (level: string, o: unknown): void => {
       if (typeof o === 'object' && o !== null) for (const k of Object.keys(o)) found[level]!.add(k)
@@ -849,6 +926,7 @@ describe('the cases this file leaves, each to its owner, by id', () => {
       add('case', c)
       add('expect', c.expect)
       add('then', (c.expect as Json | undefined)?.then)
+      add('afterSpawn', (c.expect as Json | undefined)?.afterSpawn)
       add('host', c.host)
       add('atStart', c.atStart)
       add('event', c.event)
@@ -1550,5 +1628,127 @@ describe('the precondition (spawn.json `driveApp`)', () => {
     const env = (v.env ?? Object.fromEntries(Object.entries(v).filter(([k, x]) => /^[A-Z_]+$/.test(k) && typeof x === 'string'))) as Record<string, string>
     const bundle = typeof v.bundle === 'string' ? v.bundle : null
     expect(isDriveApp({ platform: v.os as NodeJS.Platform, root: v.root as string, env, bundle })).toBe(v.driveApp)
+  })
+})
+
+// T7.1 part A2 (record §5.4 "Who hands off"; after-lock.json `lock`, its service side): the hand-off a redeemed `confirm`
+// armed, once the quit's lock answered. After `clean` it hands off (here: the spawn and its acknowledgement; the writes
+// before it and every case after it are updates-after-lock.test.ts's); after `working_copy_lost` or `failed` one
+// `handoff-refused` line, no `code` (the window is closed), nothing written, the update still staged.
+describe('after the quit\u{2019}s lock: the hand-off a redeemed confirm armed (after-lock.json `lock`, T7.1 part A2)', () => {
+  /** A `restart` on the staged drive, its token redeemed: the armed hand-off the quit holds. */
+  async function confirmed(o: Options = {}): Promise<Harness> {
+    const h = await setUp({ id: 'after-lock', drive: { base: 'staged' } } as Case, o)
+    const minted = (await h.service.handoff({ action: 'restart', version: '1.1.0' })) as unknown as { kind: string; token: string }
+    expect(minted.kind).toBe('confirm')
+    expect((await h.service.handoff({ action: 'confirm', confirmToken: minted.token })).kind).toBe('quitting')
+    expect(h.quits).toHaveLength(1)
+    return h
+  }
+  const STAGED = 'updates/staging/1.1.0'
+  const staged = (h: Harness): string[] => [...flat(h.drive.at(STAGED), '')].map(([k, v]) => `${k} ${v}`)
+
+  for (const c of AFTER_LOCK.lock.cases)
+    it(`${c.id}: \`${c.lockResult}\` ${c.expect.handsOff ? 'hands off' : 'hands nothing off'}`, async () => {
+      const h = await confirmed()
+      const b = before(h)
+      const stagedBefore = staged(h)
+      await h.quits[0]!.afterLock(c.lockResult, RUNNING)
+      expect(h.spawns.length, 'the spawn').toBe(c.expect.handsOff ? 1 : 0)
+      if (c.expect.handsOff) {
+        await expectEnd(h, b, { log: ['r1-app {os} handoff-spawned version=1.1.0', { line: 'r1-app {os} handoff-started version=1.1.0 ms=<n>' }], lastResult: [] }, c.id)
+        return
+      }
+      await expectEnd(h, b, c.expect, c.id)
+      expect(staged(h), `${c.id}: the staged update, file by file`).toEqual(stagedBefore)
+    })
+
+  // A1's review R2: a `confirm` whose quit cannot start rejects (the channel's fixed error, `updates.restart.failed`),
+  // never `expired`: the token was live, and nothing changed. Nothing stays armed and status's reads are released.
+  it.each<[string, Options, (h: Harness) => void]>([
+    ['no quit set', {}, (h) => h.service.setHandoffQuit(null)],
+    [
+      'a quit that throws',
+      {},
+      (h) =>
+        h.service.setHandoffQuit(() => {
+          throw new Error('injected: the quit could not start')
+        })
+    ],
+    ['a service built without the after-lock parts', { deps: { afterLock: undefined } }, () => undefined]
+  ])('confirm with %s rejects, never `expired`: nothing written, nothing armed, the reads released', async (_what, o, set) => {
+    const count = { policy: 0 }
+    const h = await setUp({ id: 'no-quit', drive: { base: 'staged' } } as Case, { ...o, count })
+    const minted = (await h.service.handoff({ action: 'restart', version: '1.1.0' })) as unknown as { token: string }
+    set(h)
+    const b = before(h)
+    await expect(h.service.handoff({ action: 'confirm', confirmToken: minted.token })).rejects.toThrow()
+    await expectEnd(h, b, { log: [], lastResult: [], after: { rest: 'unchanged' } }, 'no quit')
+    expect((await h.service.status()).handoff).toBeNull()
+    const reads = count.policy
+    h.mono.value += 1_000
+    await h.service.status()
+    expect(count.policy, 'status reads the drive again').toBe(reads + 1)
+    h.service.setHandoffQuit((armed) => void h.quits.push(armed))
+    expect((await h.service.handoff({ action: 'restart', version: '1.1.0' })).kind, 'the service is free').toBe('confirm')
+  })
+
+  // The record gives `confirm` no `busy`: a support copy's probe going does not stop it.
+  it('confirm is not gated by occupied(): a support copy\u{2019}s probe going, it still answers quitting', async () => {
+    const g = gate()
+    let probing = false
+    const h = await setUp({ id: 'not-gated', drive: { base: 'staged' } } as Case, { hold: { when: (call, rel) => probing && call === 'open' && rel.startsWith('updates/.write-probe'), gate: g } })
+    const minted = (await h.service.handoff({ action: 'restart', version: '1.1.0' })) as unknown as { token: string }
+    probing = true
+    const probe = h.service.supportDetails()
+    await g.reached
+    expect((await h.service.handoff({ action: 'continue' })).kind, 'the service is occupied').toBe('busy')
+    expect((await h.service.handoff({ action: 'confirm', confirmToken: minted.token })).kind).toBe('quitting')
+    expect(h.quits).toHaveLength(1)
+    g.release()
+    await probe
+  })
+
+  // Record :2710 (§5.7 `offer`): the reads are held while a hand-off goes, which a redeemed `confirm` does until the
+  // process ends.
+  it('status\u{2019}s drive reads are held from the redeemed confirm to the end, through the hand-off after the lock', async () => {
+    const count = { policy: 0 }
+    const h = await confirmed({ count })
+    const reads = count.policy
+    const first = await h.service.status()
+    h.mono.value += 1_000
+    await h.quits[0]!.afterLock('clean', RUNNING)
+    h.mono.value += 1_000
+    const second = await h.service.status()
+    expect(count.policy, 'no policy read for status').toBe(reads)
+    expect(second.drive).toEqual(first.drive)
+  })
+
+  // Rulings Q8: Keep open cancelled the quit before the lock; part B's guard calls this (here: called directly).
+  it('the quit called off: every armed state dropped, handoff-aborted once, status.handoff null, the reads released, and a later lock hands nothing off', async () => {
+    const count = { policy: 0 }
+    const h = await confirmed({ count })
+    const b = before(h)
+    h.quits[0]!.calledOff()
+    h.quits[0]!.calledOff()
+    await expectEnd(h, b, { log: ['r1-app {os} handoff-aborted version=1.1.0'], lastResult: [], after: { rest: 'unchanged' } }, 'called off')
+    const reads = count.policy
+    h.mono.value += 1_000
+    expect((await h.service.status()).handoff).toBeNull()
+    expect(count.policy, 'status reads the drive again').toBe(reads + 1)
+    await h.quits[0]!.afterLock('clean', RUNNING)
+    expect(h.spawns).toEqual([])
+    expect(snapshot(h.drive.at('updates/applying'))).toBe('absent')
+    expect((await h.service.handoff({ action: 'restart', version: '1.1.0' })).kind, 'the service is free').toBe('confirm')
+  })
+
+  it('a call-off once the hand-off after the lock began changes nothing: no line', async () => {
+    const h = await confirmed()
+    await h.quits[0]!.afterLock('clean', RUNNING)
+    const b = before(h)
+    h.quits[0]!.calledOff()
+    await h.quits[0]!.afterLock('clean', RUNNING)
+    await expectEnd(h, b, { log: [], lastResult: [] }, 'late call-off')
+    expect(h.spawns).toHaveLength(1)
   })
 })

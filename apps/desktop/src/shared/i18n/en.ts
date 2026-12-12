@@ -3493,6 +3493,13 @@ export const en = {
   'main.dialog.filterAll': 'All files',
   'main.dialog.importUpdate': 'Install update from a file',
   'main.dialog.filterUpdate': 'Update file',
+  'main.dialog.helperBlocked.title': 'The update couldn’t start.',
+  'main.dialog.helperBlocked.text':
+    'The update couldn’t start on this computer. A security program on this computer (an antivirus ' +
+    'program, for example) may be blocking it. Your workspace is unchanged. HilbertRaum closes now. ' +
+    'When you start it again from the drive, it shows what you can do. If the update does start ' +
+    'after all, this message closes by itself.',
+  'main.dialog.helperBlocked.ok': 'OK',
   'main.zim.unavailable': 'Knowledge packs are not available in this session.',
   // #340 Tier-2: the save-as-document path's two friendly failures.
   'main.zim.articleUnavailable': 'This article is not available right now, so it could not be saved. The pack may be disabled, removed, or its drive unplugged.',

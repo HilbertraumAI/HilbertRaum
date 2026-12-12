@@ -1,21 +1,26 @@
 import { describe, it, expect, vi } from 'vitest'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import {
   performShutdown,
   createAppLifecycleHandlers,
   emergencyLock,
+  handoffQuitFor,
   QUIT_LOCK_BUDGET_MS,
-  SHUTDOWN_OVERALL_DEADLINE_MS
+  SHUTDOWN_OVERALL_DEADLINE_MS,
+  type AppLifecycleHandlers,
+  type LifecycleHandoff
 } from '../../src/main/shutdown'
 import type { AppContext } from '../../src/main/services/context'
+import type { LockOutcome } from '../../src/main/services/updates/handoff-spawn'
 import type { WorkspaceStateName } from '../../src/shared/types'
-import { WorkspaceController, workspaceAdmitsWork, type LockOptions } from '../../src/main/services/workspace-vault'
+import { WorkspaceController, encryptFile, workspaceAdmitsWork, type LockOptions } from '../../src/main/services/workspace-vault'
 import { endedEarlyCause } from '../../src/main/services/chat/ended-early'
 import { createPlaintextOps } from '../../src/main/services/ingestion/plaintext-ops'
 import { tempRoot } from '../helpers/db-fixtures'
 import { until } from '../helpers/hang-budget'
-import { ENCRYPTION_REQUIRED, lockedVault } from '../helpers/vault-fixtures'
+import { DESKTOP_ROOT } from '../helpers/repo-files'
+import { ENCRYPTION_REQUIRED, freshVaultPaths, lockedVault, unlockedController, type FreshVaultPaths } from '../helpers/vault-fixtures'
 import { workspaceStandIn } from '../helpers/workspace-stand-in'
 
 // REL-4 (full-audit-2026-06-29 follow-up): the QUIT teardown must abort in-flight chat/RAG streams
@@ -375,7 +380,7 @@ describe('will-quit re-entry during a parked teardown (#238, B1 inverted)', () =
           detachVaultKey: () => order.push('detach'),
           log: quietLog
         }),
-      emergencyLock: () => order.push('emergency-lock'),
+      emergencyLock: () => void order.push('emergency-lock'),
       exit: (code) => {
         order.push('exit')
         exits.push(code)
@@ -1543,7 +1548,7 @@ describe('a quit failure line names no path (#956)', () => {
     return { root: vp.root, workspace }
   }
 
-  it.each<[string, (ctx: AppContext, log: QuitLog) => Promise<void> | void]>([
+  it.each<[string, (ctx: AppContext, log: QuitLog) => unknown]>([
     ['the lock at quit', (ctx, log) => performShutdown(ctx, { inFlightStreams: new Map(), detachVaultKey: () => {}, log })],
     ['the emergency lock', (ctx, log) => emergencyLock(ctx, { detachVaultKey: () => {}, killSidecarChildren: () => {}, log })]
   ])('%s logs a failed lock by its cause’s code, not its path', async (_arm, run) => {
@@ -1564,5 +1569,425 @@ describe('a quit failure line names no path (#956)', () => {
     const text = JSON.stringify(lines)
     expect(text).not.toContain('hilbertraum.sqlite')
     expect(text).not.toContain(basename(root))
+  })
+})
+
+// App-update T7.1 part A2 (docs/app-updates.md §5.4 "Who hands off", "The typed lock result with no workspace to lock";
+// rulings Q3, Q4): the quit's lock answers a typed result, `clean`, `working_copy_lost` or `failed`, which a hand-off
+// armed by a redeemed `confirm` reads after it (what follows each is updates-after-lock.test.ts's, on the lifecycle, and
+// updates-handoff.test.ts's, on the service). The result is this call's own (the controller tells it through
+// `shutdown({ outcome })`, never a `lockNotice` read afterwards), and "a workspace is open" is read once the lock latch is
+// set and before the lock: none open answers `clean`. The real controller's rows are
+// tests/fixtures/updates/handoff/after-lock.json `lock`, its lock side (the workspace, `lockResult`, `lockRuns`,
+// `teardownRuns`); the same cases' service side (`handsOff`, the log) is updates-handoff.test.ts's.
+describe('the quit lock\u{2019}s typed result (app-update T7.1 part A2)', () => {
+  type Answer = 'clean' | 'working_copy_lost' | 'throws' | 'silent'
+  type Open = boolean | 'throws'
+
+  /** fakeCtx with a workspace whose lock answers `answer` (`silent`: a lock that tells nothing) and whose open read
+   *  answers `open`; the latch, the read and the lock are recorded. */
+  function answeringCtx(order: string[], answer: Answer, open: Open = true): AppContext {
+    const workspace = workspaceStandIn(
+      {},
+      {
+        beginLock: () => void order.push('latch'),
+        isUnlocked: () => {
+          order.push('open?')
+          if (open === 'throws') throw new Error('the read failed')
+          return open
+        },
+        shutdown: (opts) => {
+          order.push('lock')
+          if (answer === 'throws') throw new Error('the lock failed')
+          if (answer !== 'silent') opts?.outcome?.(answer)
+        }
+      }
+    )
+    return { ...fakeCtx(order), workspace } as unknown as AppContext
+  }
+
+  /** The quit teardown, telling its result through `outcome` (each told result recorded in `order` too). */
+  async function quitLock(ctx: AppContext | null, order: string[]): Promise<LockOutcome[]> {
+    const told: LockOutcome[] = []
+    await performShutdown(ctx, {
+      inFlightStreams: new Map(),
+      detachVaultKey: () => order.push('detach'),
+      log: quietLog,
+      outcome: (outcome) => {
+        order.push(`told ${outcome}`)
+        told.push(outcome)
+      }
+    })
+    return told
+  }
+
+  const ARMS: Array<[string, (ctx: AppContext | null, order: string[]) => Promise<LockOutcome[]>]> = [
+    ['the quit teardown', quitLock],
+    [
+      'the emergency lock',
+      async (ctx, order) => [
+        emergencyLock(ctx, { detachVaultKey: () => order.push('detach'), killSidecarChildren: () => order.push('reap'), log: quietLog })
+      ]
+    ]
+  ]
+  /** [what, the result, the lock's answer, the open read's answer] */
+  const ROWS: Array<[string, LockOutcome, Answer, Open]> = [
+    ['an open workspace whose lock ran', 'clean', 'clean', true],
+    ['an open workspace whose lock finished at the last good .enc (#855)', 'working_copy_lost', 'working_copy_lost', true],
+    ['an open workspace whose lock threw', 'failed', 'throws', true],
+    ['an open workspace whose lock told nothing', 'failed', 'silent', true],
+    ['no workspace open (the unlock or create screen), whatever its lock tells', 'clean', 'working_copy_lost', false],
+    ['an open read that throws (open: the lock decides)', 'working_copy_lost', 'working_copy_lost', 'throws']
+  ]
+
+  describe.each(ARMS)('%s', (_arm, run) => {
+    it.each(ROWS)('%s: `%s`', async (_what, want, answer, open) => {
+      const order: string[] = []
+      expect(await run(answeringCtx(order, answer, open), order)).toEqual([want])
+      expect(order.filter((l) => l === 'lock')).toEqual(['lock']) // the lock is called in every case
+    })
+
+    it('a null context (the failure state): `clean`', async () => {
+      expect(await run(null, [])).toEqual(['clean'])
+    })
+
+    it('reads whether a workspace is open once, after the lock latch is set and before the lock', async () => {
+      const order: string[] = []
+      await run(answeringCtx(order, 'clean'), order)
+      expect(order.filter((l) => l === 'open?')).toEqual(['open?'])
+      expect(order.indexOf('latch')).toBeGreaterThanOrEqual(0)
+      expect(order.indexOf('latch')).toBeLessThan(order.indexOf('open?'))
+      expect(order.indexOf('open?')).toBeLessThan(order.indexOf('lock'))
+    })
+  })
+
+  it.each<Answer>(['working_copy_lost', 'throws', 'silent'])(
+    'the quit teardown tells its result once, as its last step, and runs the same whole teardown whatever the lock answers (%s)',
+    async (answer) => {
+      const clean: string[] = []
+      await quitLock(answeringCtx(clean, 'clean'), clean)
+      const order: string[] = []
+      await quitLock(answeringCtx(order, answer), order)
+      expect(order.filter((l) => l.startsWith('told '))).toHaveLength(1)
+      expect(order.at(-1)).toMatch(/^told /)
+      expect(order.at(-2)).toBe('lock')
+      expect(order.slice(0, -1)).toEqual(clean.slice(0, -1))
+      expect(clean.slice(0, -1)).toEqual(expect.arrayContaining(['runtime.latch', 'runtime.stop', 'embedder.stop', 'detach']))
+    }
+  )
+
+  // ---- after-lock.json `lock`, the lock side, over a real controller ----
+
+  interface LockCase {
+    id: string
+    host: { workspace: 'unlocked' | 'locked' | 'create' | 'start-failed' }
+    given?: string
+    lockResult: LockOutcome
+    lockRuns?: boolean
+    teardownRuns?: boolean
+  }
+  const LOCK_CASES = (
+    JSON.parse(readFileSync(join(DESKTOP_ROOT, 'tests', 'fixtures', 'updates', 'handoff', 'after-lock.json'), 'utf8')) as {
+      lock: { cases: LockCase[] }
+    }
+  ).lock.cases
+  /** The golden's workspace words as the controller's state (`start-failed`: the failure state's null context). */
+  const STATE: Record<LockCase['host']['workspace'], WorkspaceStateName | null> = {
+    unlocked: 'unlocked',
+    locked: 'locked',
+    create: 'uninitialized',
+    'start-failed': null
+  }
+  const PW = 'pw'
+  /** An encrypt that fails as a full drive does from its `from`-th call on (1: every call). */
+  const fullDriveFrom = (from: number): typeof encryptFile => {
+    let calls = 0
+    return (src, dest, key) => {
+      if (++calls < from) return encryptFile(src, dest, key)
+      throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC', syscall: 'write' })
+    }
+  }
+  const openController = (vp: FreshVaultPaths, encrypt: typeof encryptFile = encryptFile): WorkspaceController => {
+    const ctl = new WorkspaceController(vp, ENCRYPTION_REQUIRED, false, encrypt)
+    ctl.init()
+    ctl.unlock(PW)
+    return ctl
+  }
+  /** Each case's workspace at the quit, by id; the session-end case runs through the lifecycle, below. */
+  const HOSTS: Record<string, () => { vp: FreshVaultPaths | null; workspace: WorkspaceController | null }> = {
+    'lock-clean': () => {
+      const vp = lockedVault('shutdown-a2', PW)
+      return { vp, workspace: unlockedController(vp, PW) }
+    },
+    'lock-working-copy-lost': () => {
+      // #855's "removed": the handle closed first (Windows refuses the unlink of an open file), then the file gone.
+      const vp = lockedVault('shutdown-a2', PW)
+      const workspace = unlockedController(vp, PW)
+      workspace.requireDb().close()
+      rmSync(vp.dbPath)
+      return { vp, workspace }
+    },
+    'lock-failed': () => {
+      const vp = lockedVault('shutdown-a2', PW)
+      return { vp, workspace: openController(vp, fullDriveFrom(1)) }
+    },
+    'lock-none-on-the-unlock-screen': () => {
+      const vp = lockedVault('shutdown-a2', PW)
+      const workspace = new WorkspaceController(vp, ENCRYPTION_REQUIRED, false)
+      workspace.init()
+      return { vp, workspace }
+    },
+    'lock-none-on-the-create-screen': () => {
+      const vp = freshVaultPaths('shutdown-a2')
+      const workspace = new WorkspaceController(vp, ENCRYPTION_REQUIRED, false)
+      workspace.init()
+      return { vp, workspace }
+    },
+    'lock-none-on-the-start-failure-card': () => ({ vp: null, workspace: null })
+  }
+  const SESSION_END_CASE = 'lock-none-after-a-session-end-lock'
+  const lockCase = (id: string): LockCase => LOCK_CASES.find((c) => c.id === id)!
+
+  it('every after-lock.json `lock` case has its workspace here', () => {
+    expect(LOCK_CASES.map((c) => c.id).sort()).toEqual([...Object.keys(HOSTS), SESSION_END_CASE].sort())
+  })
+
+  it.each(Object.keys(HOSTS))('%s: the quit teardown\u{2019}s lock answers the case\u{2019}s result, and the teardown runs', async (id) => {
+    const c = lockCase(id)
+    const { vp, workspace } = HOSTS[id]!()
+    expect(workspace?.getState().state ?? null).toBe(STATE[c.host.workspace])
+    const encBefore = vp !== null && existsSync(vp.encPath) ? readFileSync(vp.encPath) : null
+    const order: string[] = []
+    const ctx = workspace === null ? null : ({ ...fakeCtx(order), workspace } as unknown as AppContext)
+    expect(await quitLock(ctx, order)).toEqual([c.lockResult])
+    if (c.lockRuns === false) {
+      // No lock: the drive holds what it held (an `.enc` byte for byte, or none), and no working file appeared.
+      if (vp !== null) {
+        const encNow = existsSync(vp.encPath) ? readFileSync(vp.encPath) : null
+        expect(encNow === null || encBefore === null ? encNow === encBefore : encNow.equals(encBefore)).toBe(true)
+        expect(existsSync(vp.dbPath)).toBe(false)
+      }
+    } else {
+      expect(workspace?.isUnlocked()).toBe(false) // the lock ran and closed the workspace
+    }
+    // `teardownRuns` (the golden's "the teardown runs in every case"): the log flush, and every sidecar stop with a context.
+    if (c.teardownRuns !== false) {
+      expect(order).toContain('detach')
+      if (ctx !== null) expect(order).toEqual(expect.arrayContaining(['runtime.latch', 'runtime.stop', 'embedder.stop']))
+    }
+  })
+
+  /** The real legs over one real controller (darwin: a shutdown another app cancels leaves the app running), with the
+   *  emergency lock recorded and an armed hand-off that records the result it is handed. */
+  function sessionEndLifecycle(workspace: WorkspaceController) {
+    const order: string[] = []
+    const exits: number[] = []
+    const told: LockOutcome[] = []
+    const ctx = { ...fakeCtx(order), workspace } as unknown as AppContext
+    const handlers = createAppLifecycleHandlers({
+      performShutdown: (outcome) =>
+        performShutdown(ctx, { inFlightStreams: new Map(), detachVaultKey: () => order.push('detach'), log: quietLog, outcome }),
+      emergencyLock: () => {
+        order.push('emergency-lock')
+        return emergencyLock(ctx, { detachVaultKey: () => order.push('detach'), killSidecarChildren: () => order.push('reap'), log: quietLog })
+      },
+      exit: (code) => {
+        order.push('exit')
+        exits.push(code)
+      },
+      createWindow: () => undefined,
+      mainWindowCount: () => 1,
+      platform: 'darwin',
+      quit: () => undefined,
+      killSidecarChildren: () => order.push('reap'),
+      log: quietLog
+    })
+    /** The `confirm` arms the hand-off, its quit begins and reaches `will-quit`; resolves at the exit. */
+    const quit = async (): Promise<string[]> => {
+      handlers.armHandoff({
+        afterLock: async (outcome) => {
+          order.push(`hand-off ${outcome}`)
+          told.push(outcome)
+        },
+        calledOff: () => void order.push('called off')
+      })
+      const since = order.length
+      handlers.onBeforeQuit()
+      handlers.onWillQuit(quitEvent())
+      await until(() => exits.length > 0, 'the exit')
+      return order.slice(since)
+    }
+    return { order, exits, told, handlers, quit }
+  }
+
+  it(`${SESSION_END_CASE}: no lock again and no teardown of its own beyond lockAgain\u{2019}s reap; the hand-off gets \`clean\`, then one exit`, async () => {
+    const c = lockCase(SESSION_END_CASE)
+    const vp = lockedVault('shutdown-a2', PW)
+    const workspace = unlockedController(vp, PW)
+    const q = sessionEndLifecycle(workspace)
+    q.handlers.onSessionEnd()
+    expect(workspace.getState().state).toBe(STATE[c.host.workspace]) // the unlock screen the survived app shows
+    const enc = readFileSync(vp.encPath)
+    const after = await q.quit()
+    expect(q.told).toEqual([c.lockResult])
+    // `lockRuns: false`: the `.enc` the session-end lock wrote is the one at rest, and no working file appeared.
+    expect(readFileSync(vp.encPath).equals(enc)).toBe(true)
+    expect(existsSync(vp.dbPath)).toBe(false)
+    // `teardownRuns` (rulings Q4): the branch's teardown is lockAgain and its reap; no performShutdown (its first step,
+    // the runtime latch, never ran).
+    expect(after).not.toContain('runtime.latch')
+    expect(after.filter((l) => l === 'emergency-lock')).toEqual(['emergency-lock'])
+    expect(after.indexOf('reap')).toBeGreaterThan(after.indexOf('emergency-lock'))
+    expect(after.indexOf('reap')).toBeLessThan(after.indexOf('hand-off clean'))
+    expect(after.at(-1)).toBe('exit')
+    expect(q.exits).toEqual([0])
+  })
+
+  // Rulings Q4's general rule: a workspace open again at that will-quit (one the closure was not reset for) is locked by
+  // lockAgain, and the lock that ran decides.
+  it.each<[string, LockOutcome]>([
+    ['its lock runs', 'clean'],
+    ['its lock meets a full drive', 'failed']
+  ])('after a session-end lock, a workspace unlocked again since: %s, and the hand-off gets `%s`', async (_what, want) => {
+    const vp = lockedVault('shutdown-a2', PW)
+    // The first encrypt is the session-end lock's; a full drive fails the second, the will-quit's.
+    const workspace = openController(vp, want === 'failed' ? fullDriveFrom(2) : encryptFile)
+    const q = sessionEndLifecycle(workspace)
+    q.handlers.onSessionEnd()
+    expect(workspace.getState().state).toBe('locked')
+    workspace.unlock(PW)
+    const enc = readFileSync(vp.encPath)
+    const after = await q.quit()
+    expect(q.told).toEqual([want])
+    expect(after.filter((l) => l === 'emergency-lock')).toEqual(['emergency-lock'])
+    expect(after).not.toContain('runtime.latch')
+    expect(workspace.isUnlocked()).toBe(false)
+    // A lock that ran wrote a new `.enc`; one that failed left the old one and the working file beside it.
+    expect(readFileSync(vp.encPath).equals(enc)).toBe(want === 'failed')
+    expect(existsSync(vp.dbPath)).toBe(want === 'failed')
+    expect(q.exits).toEqual([0])
+  })
+
+  it.each<[string, LockOutcome, () => LockOutcome | void]>([
+    ['clean', 'clean', () => 'clean'],
+    ['working_copy_lost', 'working_copy_lost', () => 'working_copy_lost'],
+    ['failed', 'failed', () => 'failed'],
+    [
+      'a throw',
+      'failed',
+      () => {
+        throw new Error('the lock threw')
+      }
+    ],
+    ['no result', 'failed', () => undefined]
+  ])('after a session-end lock, the will-quit hands off lockAgain\u{2019}s result: %s gives `%s`', async (_what, want, second) => {
+    let locks = 0
+    const told: LockOutcome[] = []
+    const exits: number[] = []
+    const handlers = createAppLifecycleHandlers({
+      performShutdown: async () => undefined,
+      emergencyLock: () => (++locks === 1 ? 'clean' : second()),
+      exit: (code) => void exits.push(code),
+      createWindow: () => undefined,
+      mainWindowCount: () => 1,
+      platform: 'darwin',
+      quit: () => undefined,
+      killSidecarChildren: () => undefined,
+      log: quietLog
+    })
+    handlers.onSessionEnd()
+    handlers.armHandoff({ afterLock: async (outcome) => void told.push(outcome), calledOff: () => undefined })
+    handlers.onWillQuit(quitEvent())
+    await until(() => exits.length > 0, 'the exit')
+    expect(locks).toBe(2)
+    expect(told).toEqual([want])
+    expect(exits).toEqual([0])
+  })
+})
+
+// App-update T7.1 part A2 (docs/app-updates.md §5.4 "The hand-off channel"; rulings Q2, Q8): the quit the update service
+// is handed (index.ts makes it with handoffQuitFor; the service holds it from its build, backend-start-failure.test.ts),
+// and the lifecycle's hold of the armed hand-off: what a `will-quit` hands off, until a "quit called off" drops it.
+describe('the hand-off\u{2019}s quit and the lifecycle\u{2019}s hold (app-update T7.1 part A2)', () => {
+  function lifecycle() {
+    const calls: string[] = []
+    const exits: number[] = []
+    const handlers = createAppLifecycleHandlers({
+      performShutdown: async (outcome) => {
+        calls.push('teardown')
+        outcome?.('clean')
+      },
+      emergencyLock: () => 'clean',
+      exit: (code) => {
+        calls.push('exit')
+        exits.push(code)
+      },
+      createWindow: () => undefined,
+      mainWindowCount: () => 1,
+      platform: 'win32',
+      quit: () => undefined,
+      killSidecarChildren: () => undefined,
+      log: quietLog
+    })
+    /** A `will-quit`, resolved at its exit. */
+    const willQuit = async (): Promise<void> => {
+      handlers.onWillQuit(quitEvent())
+      await until(() => exits.length > 0, 'the exit')
+    }
+    return { calls, exits, handlers, willQuit }
+  }
+  const handoffOf = (calls: string[], name = 'hand-off'): LifecycleHandoff => ({
+    afterLock: async (outcome) => void calls.push(`${name} ${outcome}`),
+    calledOff: () => void calls.push(`${name} called off`)
+  })
+
+  it('resolves the lifecycle when it is called, hands it the hand-off, then starts the quit: the will-quit hands it off after its lock', async () => {
+    let made: AppLifecycleHandlers | null = null
+    const started: LifecycleHandoff[] = []
+    const h = lifecycle()
+    const quit = handoffQuitFor(
+      () => made!,
+      (held) => {
+        h.calls.push('start')
+        started.push(held)
+      }
+    )
+    made = h.handlers // made after the quit, as index.ts makes the lifecycle after the backend
+    quit(handoffOf(h.calls))
+    expect(started).toHaveLength(1)
+    await h.willQuit()
+    expect(h.calls).toEqual(['start', 'teardown', 'hand-off clean', 'exit'])
+    expect(h.exits).toEqual([0])
+  })
+
+  it('the hold the quit starts with: its calledOff drops the lifecycle\u{2019}s hold and calls the service\u{2019}s once; a later quit hands nothing off (row B3)', async () => {
+    const h = lifecycle()
+    const started: LifecycleHandoff[] = []
+    handoffQuitFor(() => h.handlers, (held) => void started.push(held))(handoffOf(h.calls))
+    started[0]!.calledOff()
+    await h.willQuit()
+    expect(h.calls).toEqual(['hand-off called off', 'teardown', 'exit'])
+  })
+
+  it('a start that throws drops the hold and throws on: a later quit hands nothing off', async () => {
+    const h = lifecycle()
+    const quit = handoffQuitFor(
+      () => h.handlers,
+      () => {
+        throw new Error('no quit')
+      }
+    )
+    expect(() => quit(handoffOf(h.calls))).toThrow('no quit')
+    await h.willQuit()
+    expect(h.calls).toEqual(['teardown', 'exit'])
+  })
+
+  it('a hold called off after a newer hand-off was armed leaves the newer one armed', async () => {
+    const h = lifecycle()
+    const first = h.handlers.armHandoff(handoffOf(h.calls, 'first'))
+    h.handlers.armHandoff(handoffOf(h.calls, 'second'))
+    first.calledOff()
+    await h.willQuit()
+    expect(h.calls).toEqual(['first called off', 'teardown', 'second clean', 'exit'])
   })
 })

@@ -56,7 +56,7 @@ import { DEFAULT_POLICY, readUpdatePolicy } from '../../src/main/services/policy
 import { readDriveRelease, rootApps } from '../../src/main/services/updates/drive-release'
 import { createStep1, NODE_APPLYING_IO, NODE_APPLYING_SYNC_IO } from '../../src/main/services/updates/handoff'
 import { readKitSupport } from '../../src/main/services/updates/kit-support'
-import { createUpdateService, NODE_BUNDLE_FS, NODE_START_FS, type UpdateService } from '../../src/main/services/updates/service'
+import { createUpdateService, NODE_BUNDLE_FS, NODE_START_FS, type HandoffQuit, type UpdateService } from '../../src/main/services/updates/service'
 import { NODE_STAGING_FS } from '../../src/main/services/updates/staging'
 import { appendUpdateLogLine } from '../../src/main/services/updates/update-log'
 import { ensureWorkspaceDirs, resolvePaths, type ResolvedPaths } from '../../src/main/services/workspace'
@@ -351,7 +351,7 @@ function realUpdates(file: string | null) {
       }
     })
   })
-  return { build, updates: oneUpdateService(build) }
+  return { build, updates: oneUpdateService(build, vi.fn<HandoffQuit>()) }
 }
 
 /** A prepared drive as the win32 host has it (its drive-release record and its root app). */
@@ -445,9 +445,11 @@ describe('a back-end start that throws still answers the update channels, on the
       handoff: null
     } as const
     const setAuditHook = vi.fn<UpdateService['setAuditHook']>()
-    const service: UpdateService = { ...STAND_IN_SERVICE, status: async () => answered, setAuditHook }
+    const setHandoffQuit = vi.fn<UpdateService['setHandoffQuit']>()
+    const service: UpdateService = { ...STAND_IN_SERVICE, status: async () => answered, setAuditHook, setHandoffQuit }
     const build = vi.fn((_layout: ResolvedPaths | null) => service)
-    const updates = oneUpdateService(build)
+    const quit = vi.fn<HandoffQuit>()
+    const updates = oneUpdateService(build, quit)
     const start = (): void => {
       // initBackend's order: the service and its channels right after the Update keys line; a later step throws.
       registerUpdatesIpc({ trustedSenders: ANY_SENDER, paths: layout, isDev: false, appVersion: '0.1.66' }, updates(layout))
@@ -459,6 +461,29 @@ describe('a back-end start that throws still answers the update channels, on the
     expect(registerUpdatesSpy).toHaveBeenCalledTimes(2)
     expect(registerUpdatesSpy.mock.calls[1]![1]).toBe(service)
     expect((await invoke(handlers, IPC.updatesStatus)).result).toEqual(answered)
+    expect(setAuditHook).not.toHaveBeenCalled()
+    // T7.1 part A2 (rulings Q2): the hand-off's quit, unlike the audit sink, was set when the service was built.
+    expect(setHandoffQuit.mock.calls).toEqual([[quit]])
+  })
+
+  // T7.1 part A2 (record §5.4 "The hand-off channel"; rulings Q2): a start that throws before the update service exists
+  // leaves the failure state to build it, and that service holds the hand-off's quit too, so the failure card's "Continue
+  // the update" can quit; still no audit sink on it (CF-59). A spy service: the row is about what is set on it.
+  it('a throw before the update service: the service the failure state builds holds the hand-off\u{2019}s quit, and no audit hook', () => {
+    const layout = resolvePaths({ envRoot: tempRoot('backend-start-updates-quit'), fallbackRoot: tempRoot('backend-start-updates-quit-fallback') })
+    const setAuditHook = vi.fn<UpdateService['setAuditHook']>()
+    const setHandoffQuit = vi.fn<UpdateService['setHandoffQuit']>()
+    const service: UpdateService = { ...STAND_IN_SERVICE, setAuditHook, setHandoffQuit }
+    const build = vi.fn((_layout: ResolvedPaths | null) => service)
+    const quit = vi.fn<HandoffQuit>()
+    const start = (): void => {
+      throw new TypeError('a fault before the update service')
+    }
+    expect(runBackendStart(start, { ...deps, paths: () => layout, updates: oneUpdateService(build, quit) })).toEqual({ cause: 'other', code: null })
+    expect(build).toHaveBeenCalledTimes(1)
+    expect(registerUpdatesSpy.mock.calls.map(([, registered]) => registered === service)).toEqual([true])
+    expect(setHandoffQuit.mock.calls).toEqual([[quit]])
+    expect(quit).not.toHaveBeenCalled()
     expect(setAuditHook).not.toHaveBeenCalled()
   })
 
@@ -541,34 +566,50 @@ describe('a back-end start that throws still answers the update channels, on the
 // T6.3 review m-6 (fix round 1, F4): the two rules of the one-service getter (backend-start.ts's oneUpdateService), which
 // index.ts's updateServiceFor is. Both starts name the same layout in production, so neither rule is met there today:
 // these rows hold them for the day a caller names another.
+// T7.1 part A2 (rulings Q2): the getter sets the hand-off's quit on the service it builds, once, right after the build.
 describe('oneUpdateService: one update service per process (W-82)', () => {
-  /** A build that makes a new service at every call, so a second build shows as a second object. */
-  const freshBuild = () => vi.fn((_layout: ResolvedPaths | null): UpdateService => ({ ...STAND_IN_SERVICE }))
+  /** A build that makes a new service at every call, so a second build shows as a second object; `quitSets` records
+   *  each `setHandoffQuit` call with the service it was made on. */
+  function freshBuild() {
+    const quitSets: Array<[UpdateService, HandoffQuit | null]> = []
+    const build = vi.fn((_layout: ResolvedPaths | null): UpdateService => {
+      const service: UpdateService = { ...STAND_IN_SERVICE, setHandoffQuit: (quit) => void quitSets.push([service, quit]) }
+      return service
+    })
+    return { build, quitSets }
+  }
 
   it.each<[string, () => Array<ResolvedPaths | null>]>([
     ['no layout first', () => [null, null, preparedLayout(tempRoot('one-service-a')), null]],
     ['a layout first', () => [preparedLayout(tempRoot('one-service-b')), null, preparedLayout(tempRoot('one-service-c'))]]
   ])('%s: every later call answers the service the first call built, whatever layout it names', (_label, layouts) => {
     const named = layouts()
-    const build = freshBuild()
-    const updates = oneUpdateService(build)
+    const { build, quitSets } = freshBuild()
+    const quit = vi.fn<HandoffQuit>()
+    const updates = oneUpdateService(build, quit)
     const services = named.map((layout) => updates(layout))
     expect(services.every((service) => service === services[0])).toBe(true)
     expect(build).toHaveBeenCalledTimes(1)
     expect(build.mock.calls[0]![0]).toBe(named[0])
+    expect(quitSets).toEqual([[services[0], quit]])
+    expect(quit).not.toHaveBeenCalled()
   })
 
   it('a build that throws builds nothing: the next call tries again, and the service it builds is kept', () => {
     const layout = preparedLayout(tempRoot('one-service-throw'))
-    const build = freshBuild().mockImplementationOnce(() => {
+    const { build, quitSets } = freshBuild()
+    build.mockImplementationOnce(() => {
       throw Object.assign(new Error('EIO: i/o error, scandir'), { code: 'EIO' })
     })
-    const updates = oneUpdateService(build)
+    const quit = vi.fn<HandoffQuit>()
+    const updates = oneUpdateService(build, quit)
     expect(() => updates(layout)).toThrow('EIO')
+    expect(quitSets).toEqual([])
     const service = updates(layout)
     expect(updates(null)).toBe(service)
     expect(build).toHaveBeenCalledTimes(2)
     expect(build.mock.calls.map(([named]) => named === layout)).toEqual([true, true])
+    expect(quitSets).toEqual([[service, quit]])
   })
 })
 

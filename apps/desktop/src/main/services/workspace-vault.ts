@@ -1104,6 +1104,19 @@ export interface LockOptions {
   budget?: LockBudget
 }
 
+/** The typed result of the quit's lock (app-update T7.1 part A2; docs/app-updates.md §5.4 "Who hands off"):
+ *  `working_copy_lost` when the lock that ran in this call ended at the last good `.enc` (#855), else `clean` (nothing
+ *  open to lock counts as clean). A lock that failed throws, as before. */
+export type ShutdownLockOutcome = 'clean' | 'working_copy_lost'
+
+/** What {@link WorkspaceController.shutdown} may be given: the lock's own options, and where it hands its typed result
+ *  (T7.1 part A2, rulings Q3). The result is this call's own, never read off `lockNotice` afterwards (a locked
+ *  workspace keeps an old one). */
+export interface ShutdownOptions extends LockOptions {
+  /** Called once, synchronously, before `shutdown()` returns; never after a lock that threw. */
+  outcome?: (outcome: ShutdownLockOutcome) => void
+}
+
 /** #982: a chunk of the budgeted overwrite starts only while this many times the last chunk's time still fits. */
 const SHRED_CHUNK_MARGIN = 1.5
 
@@ -5095,6 +5108,13 @@ export class WorkspaceController {
    * passed by the Linux `quit` leg only ({@link shutdown}); Lock now passes none.
    */
   lock(opts: LockOptions = {}): WorkspaceStateInfo {
+    this.lockOnce(opts)
+    return this.getState()
+  }
+
+  /** {@link lock}'s work, answering this call's own result (T7.1 part A2): `working_copy_lost` from #855's branch, else
+   *  `clean`; a refused re-encrypt throws as `lock` does. */
+  private lockOnce(opts: LockOptions): ShutdownLockOutcome {
     if (this._db && this.key && this.descriptor?.mode === 'encrypted') {
       // #1027: a staged database a password change of this session could not retire leaves the journal before `.enc`
       // is written below, so no start finds it listed beside a newer `.enc`. Before, never after (review F4): the lock
@@ -5175,7 +5195,7 @@ export class WorkspaceController {
           // the next unlock.
           this.markWorkingCopyLost('lock')
           this.dropKeyAndHandle()
-          return this.getState()
+          return 'working_copy_lost'
         }
         // Not judged lost, but a main file that is gone still leaves its `-wal`/`-shm` behind
         // (#853): plaintext pages no main file can replay, shredded now rather than left on the
@@ -5207,7 +5227,7 @@ export class WorkspaceController {
     // refuse every content surface for good: only an unlock clears the latch, and a plaintext
     // workspace never unlocks again.
     if (this._db !== null) this._locking = false
-    return this.getState()
+    return 'clean'
   }
 
   /**
@@ -5274,11 +5294,14 @@ export class WorkspaceController {
    * never closed cleanly, and they make the next hard unplug likelier to corrupt. ONLY
    * for callers that are about to exit the process — a closed plaintext DB has no reopen
    * path short of relaunch (`requireDb` throws afterwards). `opts` goes to {@link lock} (#982: the Linux `quit` leg's
-   * overwrite deadline; the quit teardown passes none).
+   * overwrite deadline; the quit teardown passes none). App-update T7.1 part A2 (rulings Q3): `opts.outcome` gets this
+   * call's typed result once the work below is done (`working_copy_lost` from #855's branch, else `clean`), the result
+   * the hand-off after a quit decides on; a lock that throws hands none. Nothing else in what it does changed.
    */
-  shutdown(opts: LockOptions = {}): void {
+  shutdown(opts: ShutdownOptions = {}): void {
+    let outcome: ShutdownLockOutcome
     try {
-      this.lock(opts)
+      outcome = this.lockOnce(opts)
     } catch (err) {
       // full-audit 2026-07-11 CODE-1 — the failed lock re-opened the plaintext DB so an
       // INTERACTIVE session stays usable, but this caller is exiting the process. Close
@@ -5323,5 +5346,6 @@ export class WorkspaceController {
       this._db.close()
       this._db = null
     }
+    opts.outcome?.(outcome)
   }
 }

@@ -1,6 +1,6 @@
 import type { App, BrowserWindow, Dialog, OpenDialogOptions, WebContents } from 'electron'
 import { realpathSync } from 'node:fs'
-import { open } from 'node:fs/promises'
+import { open, stat } from 'node:fs/promises'
 import { homedir, uptime, userInfo } from 'node:os'
 import { dirname } from 'node:path'
 import { mainUiLanguage, tMain } from './services/i18n'
@@ -35,7 +35,7 @@ export interface GlibcProcess {
 /** What index.ts hands in: Electron's `app`, `dialog`, `BrowserWindow` and `process`, as far as the service needs them. */
 export interface UpdateServiceEnv {
   readonly app: Pick<App, 'getVersion'>
-  readonly dialog: Pick<Dialog, 'showOpenDialog'>
+  readonly dialog: Pick<Dialog, 'showOpenDialog' | 'showMessageBox'>
   readonly BrowserWindow: Pick<typeof BrowserWindow, 'fromWebContents'>
   readonly process: GlibcProcess & { getSystemVersion(): string }
 }
@@ -87,9 +87,32 @@ export function updateServiceDepsFor(env: UpdateServiceEnv): (layout: ResolvedPa
   }
 }
 
+/** Record §5.3 `boot`: a computer's boot time in epoch seconds from the wall clock and its uptime,
+ *  `max(0, Math.round(nowMs / 1000 - uptimeSeconds))` (a dead clock battery can make the difference negative; L2-24). */
+export function bootSeconds(nowMs: number, uptimeSeconds: number): number {
+  return Math.max(0, Math.round(nowMs / 1000 - uptimeSeconds))
+}
+
 /** This computer as release 1 names it (record §5.3 `boot`): the system token and the boot time in epoch seconds. */
 function thisComputer(platform: NodeJS.Platform): ThisComputer {
-  return { os: platform, boot: Math.max(0, Math.round(Date.now() / 1000 - uptime())) }
+  return { os: platform, boot: bootSeconds(Date.now(), uptime()) }
+}
+
+/** A wait of `ms` milliseconds on the event loop's timers. */
+const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * Main's helper-blocked box (record §5.4 "The `helper-blocked` notice after the teardown", CF-83): the window is closed by
+ * then, so a native message box with no parent window, its title, text and one button from main's catalogs in main's
+ * language at the call; `signal` closes it (the hand-off's 60 s, or a `started` that appeared). Resolves once it closed.
+ */
+async function helperBlockedBox(env: UpdateServiceEnv, signal: AbortSignal): Promise<void> {
+  await env.dialog.showMessageBox({
+    title: tMain('main.dialog.helperBlocked.title'),
+    message: tMain('main.dialog.helperBlocked.text'),
+    buttons: [tMain('main.dialog.helperBlocked.ok')],
+    signal
+  })
 }
 
 /** `process.kill(pid, 0)`: `dead` only for ESRCH (a process that exists and may not be signalled lives). */
@@ -140,7 +163,8 @@ async function readBounded(path: string): Promise<Uint8Array | null> {
   }
 }
 
-/** Step (1) for the layout's drive, and what `updates:handoff` is handed (T7.1 part A1). #935's question and #888's save
+/** Step (1) for the layout's drive, and what `updates:handoff` is handed (T7.1 parts A1 and A2: the checks, then what the
+ *  hand-off after the lock is handed). #935's question and #888's save
  *  are part B's: until it lands, both answer `aborted` (no hand-off is confirmed) and the `confirm` re-test finds a task.
  *  The older-than-drive check is T7.9's: until it lands, none. */
 function handoffDepsFor(env: UpdateServiceEnv, layout: ResolvedPaths | null): Pick<UpdateServiceDeps, 'startHook' | 'handoff'> {
@@ -152,7 +176,7 @@ function handoffDepsFor(env: UpdateServiceEnv, layout: ResolvedPaths | null): Pi
     pids: { own: process.pid, parent: process.ppid },
     driveApp,
     signal,
-    delay: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    delay,
     sync: NODE_APPLYING_SYNC_IO,
     io: NODE_APPLYING_IO
   })
@@ -180,7 +204,10 @@ function handoffDepsFor(env: UpdateServiceEnv, layout: ResolvedPaths | null): Pi
       computer: () => thisComputer(platform),
       askTasks: async () => 'aborted', // part B (#935)
       saveChanges: async () => 'aborted', // part B (#888)
-      tasksRunning: () => true // part B (#935's re-test at confirm)
+      tasksRunning: () => true, // part B (#935's re-test at confirm)
+      // T7.1 part A2: after the lock (record §5.4): the spawn's facts (node:child_process's spawn is handoff-spawn.ts's
+      // own) and the helper-blocked box.
+      afterLock: { pid: process.pid, env: () => process.env, stat: (path) => stat(path), delay, box: (signal) => helperBlockedBox(env, signal) }
     }
   }
 }

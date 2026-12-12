@@ -3469,6 +3469,13 @@ export const pl: UiCatalog<'pl'> = {
   'main.dialog.filterAll': 'Wszystkie pliki',
   'main.dialog.importUpdate': 'Zainstaluj aktualizację z pliku',
   'main.dialog.filterUpdate': 'Plik aktualizacji',
+  'main.dialog.helperBlocked.title': 'The update could not start.',
+  'main.dialog.helperBlocked.text':
+    'The update could not start on this computer. A security program on this computer (an antivirus ' +
+    'program, for example) may be blocking it. Your workspace is unchanged. HilbertRaum closes now. ' +
+    'When you start it again from the drive, it shows what you can do. If the update does start ' +
+    'after all, this message closes by itself.',
+  'main.dialog.helperBlocked.ok': 'OK',
   'main.zim.unavailable': 'Pakiety wiedzy nie są dostępne w tej sesji.',
   'main.zim.articleUnavailable':
     'Ten artykuł jest teraz niedostępny, więc nie udało się go zapisać. Pakiet mógł zostać ' +

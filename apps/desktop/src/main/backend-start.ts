@@ -4,7 +4,7 @@ import { safeFailureForLog } from './services/failure-for-log'
 import { tMain } from './services/i18n'
 import { log } from './services/logging'
 import { startFailureFrom } from './services/start-failure'
-import type { UpdateService } from './services/updates/service'
+import type { HandoffQuit, UpdateService } from './services/updates/service'
 import { writeStartFailedLine } from './services/updates/update-log'
 import type { ResolvedPaths } from './services/workspace'
 import type { BackendStartFailure } from '../shared/types'
@@ -45,10 +45,20 @@ export type UpdateServiceGetter = (layout: ResolvedPaths | null) => UpdateServic
  * answers that service, whatever layout it names. `initBackend` calls it right after the `Update keys` line with the
  * layout it resolved; the failure state calls it again with the same layout, and gets the one built, or builds it, start
  * step included, when the start threw before that. A `build` that throws builds nothing: the next call tries again.
+ * App-update T7.1 part A2 (record §5.4 "The hand-off channel"; rulings Q2): the hand-off's `quit` is set on the service
+ * right after it is built, before anything that can throw, so the service of both start states holds it (the failure
+ * card's "Continue the update" too), while the audit sink stays `initBackend`'s last statement (CF-59).
  */
-export function oneUpdateService(build: UpdateServiceGetter): UpdateServiceGetter {
+export function oneUpdateService(build: UpdateServiceGetter, quit: HandoffQuit): UpdateServiceGetter {
   let built: UpdateService | null = null
-  return (layout) => (built ??= build(layout))
+  return (layout) => {
+    if (built === null) {
+      const service = build(layout)
+      service.setHandoffQuit(quit)
+      built = service
+    }
+    return built
+  }
 }
 
 /** What the gate is told when even the thrown value cannot be read (a getter that throws on `code`). */

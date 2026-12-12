@@ -3404,6 +3404,13 @@ export const nl: UiCatalog<'nl'> = {
   'main.dialog.filterAll': 'Alle bestanden',
   'main.dialog.importUpdate': 'Update installeren vanuit bestand',
   'main.dialog.filterUpdate': 'Updatebestand',
+  'main.dialog.helperBlocked.title': 'The update could not start.',
+  'main.dialog.helperBlocked.text':
+    'The update could not start on this computer. A security program on this computer (an antivirus ' +
+    'program, for example) may be blocking it. Your workspace is unchanged. HilbertRaum closes now. ' +
+    'When you start it again from the drive, it shows what you can do. If the update does start ' +
+    'after all, this message closes by itself.',
+  'main.dialog.helperBlocked.ok': 'OK',
   'main.zim.unavailable': 'Kennispakketten zijn in deze sessie niet beschikbaar.',
   'main.zim.articleUnavailable':
     'Dit artikel is nu niet beschikbaar, dus het kon niet worden opgeslagen. Mogelijk is het ' +

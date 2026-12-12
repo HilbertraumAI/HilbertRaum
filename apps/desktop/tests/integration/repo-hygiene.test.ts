@@ -490,7 +490,11 @@ describe('repo hygiene — bare workspace.isUnlocked() call sites stay allowlist
     // landing mid-teardown cannot disarm the latch or advance the session epoch.
     'src/main/services/workspace-vault.ts :: if (this.isUnlocked()) return this.getState()',
     // `create()`'s refusal to re-create over an open workspace.
-    "src/main/services/workspace-vault.ts :: if (this.isUnlocked()) throw new Error('Workspace is already initialized.')"
+    "src/main/services/workspace-vault.ts :: if (this.isUnlocked()) throw new Error('Workspace is already initialized.')",
+    // App-update T7.1 part A2 (docs/app-updates.md §5.4, R-4): the quit lock's "is a workspace open", read after the lock
+    // latch is set and before the lock, to type the lock's result (none open is `clean`). It starts no work; the latch
+    // makes `workspaceAdmitsWork` false here, so it would read every open workspace as none.
+    'src/main/shutdown.ts :: return ctx.workspace.isUnlocked()'
   ].sort()
 
   it('every bare isUnlocked() call site under src/main is a known status/lifecycle read', () => {
@@ -566,6 +570,7 @@ describe('repo hygiene — every piped stdio stream of a spawned child has an er
       'src/main/services/runtime/gpu.ts',
       'src/main/services/runtime/sidecar.ts',
       'src/main/services/transcriber/cli.ts',
+      'src/main/services/updates/handoff-spawn.ts', // app-update T7.1 part A2: the hand-off's one spawn, stdio 'ignore'
       'src/main/services/zim/index.ts',
       'src/main/services/zim/serve.ts'
     ])

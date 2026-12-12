@@ -3520,6 +3520,14 @@ export const de: Record<keyof typeof en, string> = {
   'main.dialog.filterAll': 'Alle Dateien',
   'main.dialog.importUpdate': 'Update aus Datei installieren',
   'main.dialog.filterUpdate': 'Update-Datei',
+  'main.dialog.helperBlocked.title': 'Das Update konnte nicht gestartet werden.',
+  'main.dialog.helperBlocked.text':
+    'Das Update konnte auf diesem Computer nicht gestartet werden. Vielleicht wird es von einem ' +
+    'Sicherheitsprogramm auf diesem Computer (zum Beispiel einem Virenscanner) blockiert. Dein ' +
+    'Arbeitsbereich ist unverändert. HilbertRaum schließt sich jetzt. Wenn du es wieder vom Laufwerk ' +
+    'startest, zeigt es dir, was du tun kannst. Wenn das Update doch noch startet, schließt sich ' +
+    'diese Meldung von selbst.',
+  'main.dialog.helperBlocked.ok': 'OK',
   'main.zim.unavailable': 'Wissenspakete sind in dieser Sitzung nicht verfügbar.',
   // #340 Tier-2: die beiden freundlichen Fehler des Speicherpfads.
   'main.zim.articleUnavailable': 'Dieser Artikel ist gerade nicht verfügbar und konnte deshalb nicht gespeichert werden. Das Paket ist womöglich deaktiviert, entfernt oder sein Laufwerk abgezogen.',

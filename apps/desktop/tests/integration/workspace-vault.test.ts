@@ -874,6 +874,58 @@ describe('WorkspaceController', () => {
     again.lock()
   })
 
+  // App-update T7.1 part A2 (docs/app-updates.md §5.4 "Who hands off"; rulings Q3): shutdown() tells the quit its lock's
+  // typed result, once and before it returns, as this call's own result, never read off `lockNotice` (a locked
+  // workspace keeps an old one); a lock that throws tells nothing. What the quit makes of it is shutdown.test.ts's.
+  describe('shutdown() tells its lock\u{2019}s typed result (app-update T7.1 part A2)', () => {
+    /** shutdown() with a recorder; `told` holds what it was told by the time it returned (or threw). */
+    const shutdownTold = (ctl: WorkspaceController): string[] => {
+      const told: string[] = []
+      try {
+        ctl.shutdown({ outcome: (outcome) => void told.push(outcome) })
+      } finally {
+        told.push('returned')
+      }
+      return told
+    }
+
+    it('`clean` for a lock that ran, for a vault already locked, and for plaintext_dev\u{2019}s close', () => {
+      const vp = lockedVault('vault-a2', 'pw')
+      const ctl = unlockedController(vp, 'pw')
+      expect(shutdownTold(ctl)).toEqual(['clean', 'returned'])
+      expect(ctl.getState().state).toBe('locked')
+      expect(shutdownTold(ctl)).toEqual(['clean', 'returned'])
+      const dev = new WorkspaceController(freshVaultPaths('vault-a2'), DEFAULT_POLICY, true)
+      dev.init()
+      expect(shutdownTold(dev)).toEqual(['clean', 'returned'])
+      expect(() => dev.requireDb()).toThrow() // its close ran
+    })
+
+    it('`working_copy_lost` when the lock finished at the last good .enc (#855); a later call on the locked vault is `clean`, whatever lockNotice still says', () => {
+      const vp = lockedVault('vault-a2', 'pw')
+      const ctl = unlockedController(vp, 'pw')
+      // #855's "removed": the handle closed first (Windows refuses the unlink of an open file), then the file gone.
+      ctl.requireDb().close()
+      rmSync(vp.dbPath)
+      expect(shutdownTold(ctl)).toEqual(['working_copy_lost', 'returned'])
+      expect(ctl.getState()).toMatchObject({ state: 'locked', lockNotice: 'working_copy_lost' })
+      expect(shutdownTold(ctl)).toEqual(['clean', 'returned'])
+    })
+
+    it('a lock that throws tells nothing and throws on', () => {
+      const vp = lockedVault('vault-a2', 'pw')
+      const fullDrive = (): void => {
+        throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC', syscall: 'write' })
+      }
+      const ctl = new WorkspaceController(vp, ENCRYPTION_REQUIRED, false, fullDrive)
+      ctl.init()
+      ctl.unlock('pw')
+      const told: string[] = []
+      expect(() => ctl.shutdown({ outcome: (outcome) => void told.push(outcome) })).toThrow()
+      expect(told).toEqual([])
+    })
+  })
+
   it('unlock re-stamps workspaceMode, so a wrong stored mode heals at the next unlock (#858)', () => {
     const vp = freshVaultPaths('vault-mode')
     const ctrl = new WorkspaceController(vp, ENCRYPTION_REQUIRED, false)

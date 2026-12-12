@@ -3448,6 +3448,13 @@ export const uk: UiCatalog<'uk'> = {
   'main.dialog.filterAll': 'Усі файли',
   'main.dialog.importUpdate': 'Встановити оновлення з файлу',
   'main.dialog.filterUpdate': 'Файл оновлення',
+  'main.dialog.helperBlocked.title': 'The update could not start.',
+  'main.dialog.helperBlocked.text':
+    'The update could not start on this computer. A security program on this computer (an antivirus ' +
+    'program, for example) may be blocking it. Your workspace is unchanged. HilbertRaum closes now. ' +
+    'When you start it again from the drive, it shows what you can do. If the update does start ' +
+    'after all, this message closes by itself.',
+  'main.dialog.helperBlocked.ok': 'OK',
   'main.zim.unavailable': 'Пакети знань недоступні в цьому сеансі.',
   'main.zim.articleUnavailable':
     'Ця стаття зараз недоступна, тому її не вдалося зберегти. Можливо, пакет вимкнено, прибрано ' +

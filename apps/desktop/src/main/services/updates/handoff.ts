@@ -1141,10 +1141,14 @@ const KIND2_CODES: ReadonlySet<string> = new Set([
 ])
 const isKind2 = (refusal: { readonly code: string }): refusal is RecheckRefusal => KIND2_CODES.has(refusal.code)
 
-/** What the verification and the re-hash found: passed (with the apply scripts' verified bytes, for the writes after
- *  the lock), kind 1 (the folder is damaged: removed), kind 2, a read that failed (proves nothing), or a cancel. */
+/** An apply script the re-hash verified, for the writes after the lock (§5.4 "`applying/` write order"): its bytes as the
+ *  re-hash read them, or, over 1 MiB, its verified size and SHA-256 (the write reads it again and hashes it; T7.1 A2). */
+export type VerifiedScript = { readonly kind: 'bytes'; readonly bytes: Buffer } | { readonly kind: 'big'; readonly size: number; readonly sha256: string }
+
+/** What the verification and the re-hash found: passed (with the apply scripts as verified, for the writes after the
+ *  lock), kind 1 (the folder is damaged: removed), kind 2, a read that failed (proves nothing), or a cancel. */
 export type StagedCheck =
-  | { readonly kind: 'passed'; readonly scripts: ReadonlyMap<string, Buffer> }
+  | { readonly kind: 'passed'; readonly scripts: ReadonlyMap<string, VerifiedScript> }
   | { readonly kind: 'damaged' }
   | { readonly kind: 'recheck'; readonly refusal: RecheckRefusal }
   | { readonly kind: 'cant-read'; readonly cause: ImportIoCause | null }
@@ -1276,14 +1280,16 @@ async function verifyStaged(input: StagedCheckInput): Promise<Stop | { readonly 
 }
 
 /** (8) the re-hash of every listed file against staged.json, in 1 MiB slices, each read whole, the apply scripts'
- *  bytes kept. */
+ *  bytes kept (over 1 MiB, their verified entry: the write reads them again, §5.4 "`applying/` write order"). */
 async function reHash(input: StagedCheckInput, entries: readonly StagedEntry[]): Promise<StagedCheck> {
   const total = entries.reduce((sum, entry) => sum + entry.size, 0)
   let done = 0
   input.progress(0, total)
-  const scripts = new Map<string, Buffer>()
+  const scripts = new Map<string, VerifiedScript>()
   for (const entry of entries) {
-    const keep = entry.name === 'apply.cmd' || entry.name === 'apply.sh'
+    const script = entry.name === 'apply.cmd' || entry.name === 'apply.sh'
+    if (script && entry.size > REHASH_SLICE_BYTES) scripts.set(entry.name, { kind: 'big', size: entry.size, sha256: entry.sha256 })
+    const keep = script && entry.size <= REHASH_SLICE_BYTES
     const read = await readCheckedFile(join(input.versionDir, FILES_FOLDER, entry.name), input.ctx.fs, input.ctx.platform, async (handle: LastResultFileHandle, size: number) => {
       if (size !== entry.size) return 'mismatch' as const
       const hash = createHash('sha256')
@@ -1307,7 +1313,7 @@ async function reHash(input: StagedCheckInput, entries: readonly StagedEntry[]):
     if (read.kind === 'failed') return failedRead(input, read.cause)
     if (read.value === 'cancelled') return { kind: 'cancelled' }
     if (read.value === 'mismatch' || read.value.sha256 !== entry.sha256) return { kind: 'damaged' }
-    if (read.value.bytes !== null) scripts.set(entry.name, read.value.bytes)
+    if (read.value.bytes !== null) scripts.set(entry.name, { kind: 'bytes', bytes: read.value.bytes })
     if (input.cancelled()) return { kind: 'cancelled' }
   }
   return { kind: 'passed', scripts }

@@ -63,8 +63,10 @@ import {
   type Step1Decision,
   type Step1End,
   type Step1Facts,
-  type Step1Plan
+  type Step1Plan,
+  type VerifiedScript
 } from './handoff'
+import { handOff, type AfterLockParts, type HandoffControl, type LockOutcome } from './handoff-spawn'
 import type { KitSupportRead } from './kit-support'
 import { appendHelperBlocked, readLastResultForCount, type ThisComputer } from './last-result'
 import { foldMemberName } from './member-name'
@@ -235,18 +237,25 @@ export interface HandoffDeps {
   saveChanges(): Promise<HandoffGoOn>
   /** #935's case tested again at `confirm`: true when a text recognition or a translation runs or waits now. */
   tasksRunning(): boolean
+  /** What the hand-off after the lock is handed (T7.1 part A2: the spawn's facts, the helper-blocked box). A service
+   *  built without it cannot hand off: its `confirm` rejects, as one with no quit does. */
+  readonly afterLock?: AfterLockParts
 }
 
-/** A hand-off a `confirm` redeemed: what the quit hands off (T7.1 part A2 takes it on from here). `calledOff` ends it
- *  before the lock (the quit stopped): `handoff-aborted`, and the service is no longer occupied by it. */
+/** A hand-off a `confirm` redeemed: what the quit hands off. `calledOff` ends it before the lock (the quit stopped:
+ *  rulings Q8): `handoff-aborted` once, status's held reads released, and the service is no longer occupied by it.
+ *  `afterLock` is the rest, once the quit's lock answered (T7.1 part A2): after `clean` the writes of `applying/`, the
+ *  spawn, the wait and the box (handoff-spawn.ts); after `working_copy_lost` or `failed` one `handoff-refused` line and
+ *  nothing written. It never throws; the quit's lifecycle exits once it resolves. */
 export interface ArmedHandoff {
   readonly action: 'restart' | 'continue'
   readonly version: string | null
   /** The version as its update.log lines name it (V, or `unknown`). */
   readonly logVersion: string
-  /** The apply scripts' bytes as the verification read them (restart), by member name; null for `continue`. */
-  readonly scripts: ReadonlyMap<string, Buffer> | null
+  /** The apply scripts as the verification read them (restart), by member name; null for `continue`. */
+  readonly scripts: ReadonlyMap<string, VerifiedScript> | null
   calledOff(): void
+  afterLock(outcome: LockOutcome, control: HandoffControl): Promise<void>
 }
 
 /** The quit a redeemed `confirm` starts (set where the app's quit lives; none set means none can start). */
@@ -470,7 +479,7 @@ interface HandoffToken {
   readonly action: 'restart' | 'continue'
   readonly version: string | null
   readonly logVersion: string
-  readonly scripts: ReadonlyMap<string, Buffer> | null
+  readonly scripts: ReadonlyMap<string, VerifiedScript> | null
 }
 
 /** `handoff-refused`'s reasons before the lock (update-log.ts lists them all). */
@@ -1362,27 +1371,80 @@ class Service implements UpdateService {
     if (action === 'abort') return this.handoffAborted(live.logVersion)
     if (quietly(true, () => this.deps.handoff.tasksRunning())) return EXPIRED
     const quit = this.quit
-    if (quit === null) return EXPIRED
+    const parts = this.deps.handoff.afterLock
+    // T7.1 part A2 (A1 review R2): a `confirm` whose quit cannot start rejects, so the window shows the channel's fixed
+    // error (`updates.restart.failed`), never `expired`: the token was live, and nothing changed on the drive.
+    if (quit === null || parts === undefined) throw new Error('Update service: the hand-off has no quit to start')
+    // Taken by the quit once its lock answered; a call-off after that changes nothing.
+    let begun = false
     const armed: ArmedHandoff = {
       action: live.action,
       version: live.version,
       logVersion: live.logVersion,
       scripts: live.scripts,
       calledOff: () => {
-        if (this.armed !== armed) return
+        if (this.armed !== armed || begun) return
         this.armed = null
+        this.releaseHeldReads()
         this.handoffAborted(armed.logVersion)
+      },
+      afterLock: async (outcome, control) => {
+        if (this.armed !== armed || begun) return
+        begun = true
+        await this.afterLock(armed, parts, outcome, control)
       }
     }
     this.armed = armed
+    // Status's drive reads, taken once here and held from the redeemed `confirm` to the end of the process (the hand-off
+    // goes until then: record §5.7 `offer`, "the reads are held while a run, a discard or a hand-off goes").
+    if (this.drive !== null) this.heldReads = this.startReads(this.drive, null)
     try {
       quit(armed)
     } catch (error) {
       this.armed = null
+      this.releaseHeldReads()
       report('the hand-off quit could not start', error)
-      return EXPIRED
+      throw error
     }
     return QUITTING
+  }
+
+  /** The drive reads a redeemed `confirm` held, released by its call-off (or by a quit that could not start). */
+  private releaseHeldReads(): void {
+    this.heldReads = null
+    this.driveReads = null
+    this.offerRead = null
+  }
+
+  /** After the quit's lock (T7.1 part A2; record §5.4 "Who hands off"): `clean` hands off (handoff-spawn.ts); a lock
+   *  that lost the working copy or failed refuses with one line (no code: the window is closed) and writes nothing, the
+   *  update still staged. Never throws. */
+  private async afterLock(armed: ArmedHandoff, parts: AfterLockParts, outcome: LockOutcome, control: HandoffControl): Promise<void> {
+    try {
+      if (outcome !== 'clean') {
+        this.handoffLine('handoff-refused', [
+          ['version', armed.logVersion],
+          ['reason', outcome === 'working_copy_lost' ? 'working-copy-lost' : 'lock-failed']
+        ])
+        return
+      }
+      const drive = this.drive
+      if (drive === null) return
+      const found = findUpdates(this.deps.fs.start, drive.rootPath)
+      await handOff({
+        ctx: this.context(drive),
+        updatesDir: found.kind === 'real' ? found.dir : join(drive.rootPath, UPDATES_FOLDER),
+        plan: { action: armed.action, version: armed.version, logVersion: armed.logVersion, scripts: armed.scripts },
+        computer: this.deps.handoff.computer(),
+        parts,
+        monotonic: () => this.deps.clock.monotonic(),
+        line: (event, fields) => this.handoffLine(event, fields),
+        report: (reason, cause) => reportCause(reason, cause),
+        control
+      })
+    } catch (error) {
+      report('the hand-off after the lock failed', error)
+    }
   }
 
   private olderThanDrive(): HandoffRefusal | null {

@@ -154,7 +154,12 @@ function runnerHandedTheFactory(src: string): boolean {
  *  PR-6b)"). */
 function serviceBuiltThroughTheDepsModule(src: string): boolean {
   const made = src.match(/\nconst updateServiceDeps = updateServiceDepsFor\(\{ app, dialog, BrowserWindow, process \}\)\n/)
-  const factory = src.match(/\nconst updateServiceFor = oneUpdateService\(\(layout\) => createUpdateService\(updateServiceDeps\(layout\)\)\)\n/)
+  // T7.1 part A2 (rulings Q2, Q13): the factory's second argument is the hand-off's quit, the lifecycle's arm and then
+  // the app's ordinary quit until part B (_Was:_ the factory's one argument, `oneUpdateService((layout) => …)`). The
+  // source is read with its comments stripped, so the line's part B comment leaves trailing blanks.
+  const factory = src.match(
+    /\nconst updateServiceFor = oneUpdateService\(\n {2}\(layout\) => createUpdateService\(updateServiceDeps\(layout\)\),\n {2}handoffQuitFor\(\(\) => lifecycle, \(\) => app\.quit\(\)\)[ \t]*\n\)\n/
+  )
   return (
     /\nimport \{ updateServiceDepsFor \} from '\.\/update-service-deps'\n/.test(src) &&
     made?.index !== undefined &&

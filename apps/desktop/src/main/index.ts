@@ -124,7 +124,7 @@ import {
   setBinaryVerificationPosture,
   REFUSE_HASHLESS_MARKERS_ON_COMMERCIAL_DRIVES
 } from './services/binary-verifier'
-import { createAppLifecycleHandlers, emergencyLock, performShutdown } from './shutdown'
+import { createAppLifecycleHandlers, emergencyLock, handoffQuitFor, performShutdown } from './shutdown'
 import { limitCoreDumps, reportCoreDumpLimit } from './services/core-dump-filter'
 import type { AppContext } from './services/context'
 
@@ -233,8 +233,14 @@ const updateServiceDeps = updateServiceDepsFor({ app, dialog, BrowserWindow, pro
 
 // App-update W-82 (record §3.5 "The service and its start"): the process's one update service. initBackend builds it,
 // start step included, right after the Update keys line; the failure state gets that one, or builds it when the start
-// threw before that (backend-start.ts's oneUpdateService).
-const updateServiceFor = oneUpdateService((layout) => createUpdateService(updateServiceDeps(layout)))
+// threw before that (backend-start.ts's oneUpdateService). App-update T7.1 part A2 (rulings Q2, Q13): the hand-off's quit
+// is set on it as it is built, so both start states hold it; it hands the armed hand-off to the lifecycle (made below,
+// resolved at the call), then starts the app's ordinary quit. Part B replaces that start with the guard-first quit (its
+// Keep open calls the held hand-off's calledOff); until then no path reaches it (#935's and #888's stand-ins abort).
+const updateServiceFor = oneUpdateService(
+  (layout) => createUpdateService(updateServiceDeps(layout)),
+  handoffQuitFor(() => lifecycle, () => app.quit()) // part B: the guard-first quit
+)
 
 // The three model resolvers + the four availability-driven service selectors that used to
 // live inline here were extracted (M-A3): `resolveModelByRole` (services/resolve-model.ts)
@@ -1258,7 +1264,8 @@ function createWindow(): void {
 // unit-testable there (REL-4: abort in-flight streams BEFORE runtime.stop so a partial reply
 // persists, mirroring the lock path). `ctx` is read at call time, not here.
 const lifecycle = createAppLifecycleHandlers({
-  performShutdown: () => performShutdown(ctx),
+  // App-update T7.1 part A2: the lock's typed result goes to the lifecycle (an armed hand-off reads it).
+  performShutdown: (outcome) => performShutdown(ctx, { outcome }),
   // #982: the closure passes a budget on the Linux `quit` leg only.
   emergencyLock: (options) => emergencyLock(ctx, {}, options),
   exit: (code) => app.exit(code),
