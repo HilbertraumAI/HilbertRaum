@@ -3011,7 +3011,7 @@ export const it: UiCatalog<'it'> = {
     '«Aggiornamenti e aiuto»), scegli «Installa aggiornamento da file…».',
   'updates.outcome.updated.text': 'HilbertRaum è stato aggiornato alla versione {version}.',
   'updates.outcome.updated.help':
-    'Non devi fare nulla. L’aggiornamento vale per l’intera unità: ogni sistema presente (Windows, ' +
+    'Non serve fare nulla. L’aggiornamento vale per l’intera unità: ogni sistema presente (Windows, ' +
     'Mac, Linux) ha ora la versione {version}. Il primo avvio su un computer può richiedere un po’ ' +
     'più di tempo del solito.',
   'updates.lastAttempt.label': 'Ultimo tentativo di aggiornamento',
