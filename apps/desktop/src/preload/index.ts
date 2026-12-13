@@ -137,6 +137,9 @@ const api = {
     ipcRenderer.on(EVENTS.saveBeforeClose, handler)
     return () => ipcRenderer.removeListener(EVENTS.saveBeforeClose, handler)
   },
+  /** App-update T7.9 part C: "Quit HilbertRaum" in an unlocked workspace's notice slot, main's normal quit (no argument;
+   *  refused while the workspace is locked). */
+  quitApp: (): Promise<void> => ipcRenderer.invoke(IPC.quitApp),
   getDriveStatus: (): Promise<DriveStatus> => ipcRenderer.invoke(IPC.getDriveStatus),
   getSettings: (): Promise<AppSettings> => ipcRenderer.invoke(IPC.getSettings),
   /** Renderer-owned keys only (#868): main drops any other key from the patch, and this type makes a

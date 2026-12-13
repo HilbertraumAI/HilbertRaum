@@ -1261,11 +1261,21 @@ describe('older than the drive, later in a run (older-than-drive.json `laterInAR
     const keys = (list: Array<object | undefined>): string[] => [...new Set(list.flatMap((o) => (o === undefined ? [] : Object.keys(o))))].sort()
     const cases = OTD.laterInARun.cases
     expect(keys(cases)).toEqual(['expect', 'first', 'given', 'host', 'id', 'why'])
-    // Read here: answer, code, log, after, status, then, fileDialog (the file dialog fails the row when it opens). The
-    // owners of the rest: unlockAttemptMade, workspace-ipc.test.ts (the unlock handler asks first); window,
-    // WorkspaceGate.test.tsx (in place of the unlock screen) and part C (an unlocked workspace's slot); workspaceStays,
-    // part C (the service never locks); `host.workspace` is words for those owners.
+    // Read here: answer, code, log, after, status, then, fileDialog (the file dialog fails the row when it opens), and
+    // workspaceStays (T7.9 part C: the service never ends the workspace; its one way would be a quit, and the row below
+    // holds that none is armed). The owners of the rest: unlockAttemptMade, workspace-ipc.test.ts (the unlock handler
+    // asks first); window, WorkspaceGate.test.tsx's older-than-drive rows (in place of the unlock screen) and, for an
+    // unlocked workspace's slot, HomeUpdateNotice.test.tsx and UpdatesTab.test.tsx, which read the case's `window` and
+    // `host.workspace` from this golden. T7.9 part C (a recorded changed assertion, the comment and the loop below):
+    // _Was:_ "window, WorkspaceGate.test.tsx (in place of the unlock screen) and part C (an unlocked workspace's slot);
+    // workspaceStays, part C (the service never locks); `host.workspace` is words for those owners."
     expect(keys(cases.map((c) => c.expect))).toEqual(['after', 'answer', 'code', 'fileDialog', 'log', 'shutdown', 'status', 'then', 'unlockAttemptMade', 'window', 'workspaceStays'])
+    for (const c of cases) {
+      // A window's place depends on the workspace: each case with a `window` names its host's workspace, and a
+      // workspace that stays is the one the host had.
+      if (c.expect.window !== undefined) expect(['locked', 'unlocked'], `${c.id}: host.workspace`).toContain(c.host?.workspace)
+      if (c.expect.workspaceStays !== undefined) expect(c.expect.workspaceStays, `${c.id}: workspaceStays`).toBe(c.host?.workspace)
+    }
     expect(keys(cases.flatMap((c) => c.expect.then?.calls ?? []))).toEqual(['arg', 'channel', 'expect'])
     expect(keys(cases.flatMap((c) => (c.expect.then?.calls ?? []).map((s) => s.expect)))).toEqual(['after', 'answer', 'code', 'log', 'shutdown', 'status'])
     const words = cases.flatMap((c) => (typeof c.first === 'string' ? [c.first] : []))
@@ -1316,7 +1326,8 @@ describe('older than the drive, later in a run (older-than-drive.json `laterInAR
       if (step.channel === 'updates:notice') expect(answer, label).toEqual({ kind: 'noted' })
       await expectEnd(h, bb, step.expect, label)
     }
-    expect(h.quits, `${c.id}: no quit`).toEqual([])
+    // `workspaceStays` (T7.9 part C): no quit armed, so the service ends no workspace, the answers above included.
+    expect(h.quits, c.expect.workspaceStays === undefined ? `${c.id}: no quit` : `${c.id}: the workspace stays ${c.expect.workspaceStays}`).toEqual([])
     expect(dialogs, `${c.id}: the file dialog never opens`).toEqual([])
   })
 
@@ -1731,8 +1742,15 @@ describe('busy, the progress field and cancel while a hand-off call checks (toke
     })
 })
 
+// T7.9 part C (a recorded changed assertion, as part B's M11 in its own row): the file dialog's opens are counted, and
+// none may open. _Was:_ `chooseFile: async () => (expect.unreachable('the file dialog opens'), null)`, whose throw the
+// service swallows (it counts a dialog that cannot open as closed), so a dialog that opened left the row green.
 describe('the import refused by the synced-folder check, in its place (synced-folder.json `import`)', () => {
-  rowsOf(SYNCED.import.cases, (c) => runCase({ ...c, call: { channel: 'updates:importFile' } }, { deps: SYNCED_YES, chooseFile: async () => (expect.unreachable('the file dialog opens'), null) }))
+  rowsOf(SYNCED.import.cases, async (c) => {
+    const dialogs: string[] = []
+    await runCase({ ...c, call: { channel: 'updates:importFile' } }, { deps: SYNCED_YES, chooseFile: async () => (dialogs.push(c.id), null) })
+    expect(dialogs, `${c.id}: the file dialog never opens`).toEqual([])
+  })
 })
 
 describe('status.offer (offers.json `matrix`) and the import while an update is in progress', () => {

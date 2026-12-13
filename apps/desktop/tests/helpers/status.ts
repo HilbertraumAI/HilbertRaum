@@ -11,7 +11,7 @@ import type {
   RuntimeStatus,
   WorkspacePolicy
 } from '../../src/shared/types'
-import type { UpdatesDriveStatus, UpdatesStatus } from '../../src/shared/updates/import-types'
+import type { UpdateOutcome, UpdatesDriveStatus, UpdatesStatus } from '../../src/shared/updates/import-types'
 
 // T-2 (frontend audit 2026-08-09, #147): shared TYPED fixtures for the status shapes the
 // renderer suites used to stub as partial `{} as never` bags — a field rename now reddens
@@ -239,6 +239,65 @@ export function readyDrive(
   over: Partial<Extract<UpdatesDriveStatus, { kind: 'prepared' }>> = {}
 ): Extract<UpdatesDriveStatus, { kind: 'prepared' }> {
   return preparedDrive({ staged: { version }, offer: { kind: 'ready', version }, ...over })
+}
+
+/** An outcome notice of `status.drive.outcome` for `code` (T7.9 part C): `{ retry }` for `UPD-HELPER-BLOCKED`, the line's
+ *  own code for `UPD-UNKNOWN-RESULT`, else no parameters. */
+export function outcomeOf(code: UpdateOutcome['code'], version = '0.2.0', retry = false): UpdateOutcome {
+  if (code === 'UPD-HELPER-BLOCKED') return { code, version, params: { retry } }
+  if (code === 'UPD-UNKNOWN-RESULT') return { code, version, params: { code: 'a-later-code' } }
+  return { code, version, params: {} }
+}
+
+/**
+ * What stands, by notice code, as the golden `tests/fixtures/updates/notices/places.json` names it in a case's `standing`
+ * (T7.9 part C): an outcome of `last-result.txt`, an offer (`UPD-READY` for 0.2.0 staged, `UPD-CONTINUE` while an update
+ * is in progress), "Updated to version" 0.2.0, the sweep's notice, the policy notice, a reminder (due on 8 December 2026,
+ * the rows' clock), the older-than-drive notice (the drive holds 0.3.0; no offer, nothing staged, as main answers then).
+ */
+export interface NoticeStanding {
+  readonly outcome?: string
+  readonly offer?: string
+  readonly updated?: string
+  readonly sweep?: string
+  readonly policy?: string
+  readonly reminder?: string
+  readonly olderThanDrive?: string
+}
+
+/** places.json `mayShow`'s items, each as one thing standing alone, and the code a place that may show it shows. */
+export const MAY_SHOW_STANDING: Readonly<Record<string, readonly [NoticeStanding, string]>> = {
+  'an outcome of last-result.txt': [{ outcome: 'UPD-FALLBACK' }, 'UPD-FALLBACK'],
+  "the sweep's UPD-FILE-DAMAGED-ON-DRIVE": [{ sweep: 'UPD-FILE-DAMAGED-ON-DRIVE' }, 'UPD-FILE-DAMAGED-ON-DRIVE'],
+  'UPD-UPDATED': [{ updated: 'UPD-UPDATED' }, 'UPD-UPDATED'],
+  'UPD-CONTINUE': [{ offer: 'UPD-CONTINUE' }, 'UPD-CONTINUE'],
+  'UPD-READY': [{ offer: 'UPD-READY' }, 'UPD-READY'],
+  'UPD-OLDER-THAN-DRIVE': [{ olderThanDrive: 'UPD-OLDER-THAN-DRIVE' }, 'UPD-OLDER-THAN-DRIVE'],
+  'UPD-POLICY-UNREADABLE': [{ policy: 'UPD-POLICY-UNREADABLE' }, 'UPD-POLICY-UNREADABLE'],
+  'a reminder': [{ reminder: 'UPD-AGE-REMINDER' }, 'UPD-AGE-REMINDER']
+}
+
+/** The `updates:status` answer for a `standing` of places.json (`NoticeStanding`): an empty one is a calm prepared drive. */
+export function standingStatus(standing: NoticeStanding): UpdatesStatus {
+  const reminder: Record<string, Pick<UpdatesStatus, 'buildDate'> & { month?: string }> = {
+    'UPD-AGE-REMINDER': { buildDate: '2026-01-15T08:00:00Z' },
+    'UPD-SUPPORT-ENDED': { buildDate: '2024-01-15T08:00:00Z', month: '2025-06' },
+    'UPD-SUPPORT-ENDED-LONG-AGO': { buildDate: '2020-01-15T08:00:00Z', month: '2021-06' }
+  }
+  const due = standing.reminder === undefined ? undefined : reminder[standing.reminder]
+  if (standing.reminder !== undefined && due === undefined) throw new Error(`no reminder ${standing.reminder}`)
+  let drive = preparedDrive({
+    ...(due?.month !== undefined ? { supportEnd: { state: 'month', month: due.month } } : {}),
+    ...(standing.outcome !== undefined ? { outcome: outcomeOf(standing.outcome as UpdateOutcome['code']) } : {}),
+    ...(standing.updated !== undefined ? { updated: { version: '0.2.0', summary: null } } : {}),
+    ...(standing.sweep !== undefined ? { notice: { code: 'UPD-FILE-DAMAGED-ON-DRIVE', params: {} } } : {}),
+    ...(standing.policy !== undefined ? { policy: { install: 'allowed', maxVersion: null, file: 'unreadable' } } : {}),
+    ...(standing.olderThanDrive !== undefined ? { olderThanDrive: { version: '0.3.0' } } : {})
+  })
+  if (standing.offer === 'UPD-READY') drive = { ...drive, staged: { version: '0.2.0' }, offer: { kind: 'ready', version: '0.2.0' } }
+  else if (standing.offer === 'UPD-CONTINUE') drive = { ...drive, inProgress: true, offer: { kind: 'continue', version: null } }
+  else if (standing.offer !== undefined) throw new Error(`no offer ${standing.offer}`)
+  return updatesStatus({ buildDate: due?.buildDate ?? null, drive })
 }
 
 export interface PolicyStatusOverrides {

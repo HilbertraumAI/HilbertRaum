@@ -31,7 +31,7 @@ import {
 import { ImportControl, StagedUpdateCard, useUpdateImport, type UpdateImport } from './updates/ImportControl'
 import { SupportCopy, isKit } from './updates/SupportCopy'
 import { UpdateNotice, UpdateNoticeSlot } from './updates/UpdateNotice'
-import { macCacheCopyMessage, refusalMessage } from './updates/update-messages'
+import { lastAttemptText, macCacheCopyMessage, refusalMessage } from './updates/update-messages'
 
 // The pre-app gate (spec §7.1 "show onboarding if first run" + unlock). Rendered before
 // the normal sidebar whenever the workspace is `uninitialized` or `locked`.
@@ -167,16 +167,23 @@ function UpdatesSheet({
   updates: UpdateImport
   creating: boolean
 }): JSX.Element {
-  const { t } = useT()
+  const i18n = useT()
+  const { t } = i18n
   return (
     <Modal open={open} onClose={onClose} title={t('gate.updates.title')} t={t}>
       <UpdateNoticeSlot place="gate" status={updates.status} />
       {/* The create form's sheet opens with the button: no workspace exists yet to stay locked (record §3.7). */}
       <ImportControl updates={updates} intro={creating ? null : t('gate.updates.intro')} keepWorking={false} />
-      {/* T7.1 part C: "Restart and update" stands in the prepared update's card (offers.json `places` row 1). */}
+      {/* T7.1 part C: "Restart and update" stands in the prepared update's card (offers.json `places` row 1). T7.9 part
+          C: "Continue the update" stands beside the line `UPD-IN-PROGRESS` in the place of the import control, above. */}
       <StagedUpdateCard updates={updates} />
-      {/* PR-7b (T7.9): "Continue the update", for an update left unfinished, goes here. Empty on purpose in part C. */}
-      {/* PR-7b (T7.9): "Last update attempt", the outcome of the last update, goes here. Empty on purpose in PR-6b. */}
+      {/* T7.9 part C (record §5.7 "'Last update attempt'"): one plain line, no live role, no copy button. */}
+      {updates.status?.drive.kind === 'prepared' && (
+        <dl className="kv update-last-attempt">
+          <dt>{t('updates.lastAttempt.label')}</dt>
+          <dd>{lastAttemptText(updates.status.drive.lastAttempt, i18n)}</dd>
+        </dl>
+      )}
       {/* T6.10a (record §3.7): "Copy update details for support" with no reference, its line on what the details hold,
           and on a Kit the contact line, at the sheet's foot. */}
       <SupportCopy reference={null} kit={isKit(updates.status)}>
@@ -737,6 +744,23 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
             // the start swept the session the app left when it ended without a lock, in words of
             // its own (and with the free-space advice when the drive was too full to lock).
             noticeKey !== null && <Banner tone="warning">{t(noticeKey)}</Banner>}
+
+        {/* T7.9 part C (record §5.7 "The unlock card", rulings Q7): the card's one notice place, above the password field:
+            the first of an outcome and an offer, with their buttons; the create form has no such place. Its hand-off box
+            stands back while the sheet or the failure banner's import is in front, so a call's answer shows once.
+            "Try again" (UPD-FALLBACK) opens the sheet and starts the import there (rulings Q13). */}
+        {!creating && (
+          <UpdateNoticeSlot
+            place="card"
+            status={updates.status}
+            updates={updates}
+            onTryAgain={() => {
+              setSheetOpen(true)
+              updates.startImport()
+            }}
+            front={!sheetOpen && !bannerImport}
+          />
+        )}
 
         {creating ? (
           usingPassword && (

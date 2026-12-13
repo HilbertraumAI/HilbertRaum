@@ -1,21 +1,23 @@
 import { useCallback, useId, useRef } from 'react'
 import { Button } from '../../components'
 import { useT } from '../../i18n'
-import { RELEASES_ADDRESS, UPDATE_ADDRESS } from '@shared/update-address'
-import type { UpdatesStatus } from '@shared/updates/import-types'
+import type { UpdateOffer, UpdatesStatus } from '@shared/updates/import-types'
 import type { UpdateImport } from './ImportControl'
 import { HELD_BUTTON_CLASS, useSupportCopyPending } from './SupportCopy'
+import { NoticeParts } from './UpdateNotice'
+import { readyOfferMessage } from './update-messages'
 
 // "Restart and update" (app-update T7.1 part C; copy deck §3.1 UPD-READY; docs/app-updates.md §5.7 `offer`, "Where the
 // offers show"; the golden offers/offers.json `offers.ready`, `places`): the offer's text, "What you can do" with the
 // place's help and the "More help" line, "Details for support" with the reference line alone (the offers carry no copy
 // button), and the button, which makes the hand-off call `{ action: 'restart', version }` (`useUpdateImport().restart`).
-// It stands with the import, never in a notice slot: in the prepared update's card (Settings → Updates, the unlock
+// Where an import is offered it stands with the import: in the prepared update's card (Settings → Updates, the unlock
 // screen's sheet), and on the start-failure card under the import's plain line (`ImportControl`'s `offer`). No frame of
 // its own and no live role: the import place's region says the call's states and its answer, which show in that place.
+// On Home and on the unlock card the offer is a notice of the slot instead (`UpdateNotice.tsx`, T7.9 part C).
 //
-// The two `<details>` parts are written here as UpdateNotice writes them (rulings Q16: UpdateNotice is not changed); T7.9,
-// which adds "Continue the update", may fold them into one shared part.
+// T7.9 part C (blast-radius D40): the two `<details>` parts are the notice frame's own (`NoticeParts`), no longer a copy,
+// and the button is `OfferButton`, which "Continue the update" uses too (P7 copy deck §3.4).
 
 /**
  * The version "Restart and update" is offered for: main's offer `ready` (§5.7 `offer`), for the update staged on the
@@ -25,6 +27,68 @@ export function readyOfferVersion(status: UpdatesStatus | null): string | null {
   const drive = status?.drive
   if (drive === undefined || drive.kind !== 'prepared' || drive.offer === null || drive.offer.kind !== 'ready') return null
   return drive.staged !== null && drive.staged.version === drive.offer.version ? drive.offer.version : null
+}
+
+/** Main's offer `continue` (§5.7 `offer`), or null: "Continue the update" stands while it holds (T7.9 part C). */
+export function continueOffer(status: UpdatesStatus | null): Extract<UpdateOffer, { kind: 'continue' }> | null {
+  const drive = status?.drive
+  if (drive === undefined || drive.kind !== 'prepared' || drive.offer === null || drive.offer.kind !== 'continue') return null
+  return drive.offer
+}
+
+export interface OfferButtonProps {
+  readonly updates: UpdateImport
+  /** Which call the button makes: `restart` with the staged `version`, or `continue` (record §5.4). */
+  readonly offer: { readonly kind: 'ready'; readonly version: string } | { readonly kind: 'continue' }
+  /** The label: the offer's own ("Restart and update", "Continue the update"), or the `UPD-HELPER-BLOCKED` notice's
+   *  "Try again on this computer", which makes the offer's call (record §5.7 "The outcome notices' buttons"). */
+  readonly label: string
+  /** The button takes no press and keeps the focus (`aria-disabled`, record §3.7) while the import's rule holds it. */
+  readonly held: boolean
+  /** The text the button is described by (rulings Q18). */
+  readonly describedBy?: string
+  readonly variant?: 'primary' | 'secondary'
+  /** Told of each press that makes a call: a notice slot shows the hand-off's parts only for a call pressed in it. */
+  readonly onPress?: () => void
+}
+
+/**
+ * An offer's button (T7.1 part C; T7.9 part C): one hand-off call per press, through the place's import state, so its
+ * checks, its answer and the restart dialog show where it was pressed. It adds itself to the state's offer buttons, for
+ * the focus after the restart dialog (fix round 1, F3). While a "Copy update details for support" call of this window has
+ * not answered, main answers a hand-off `busy`: the button is disabled then.
+ */
+export function OfferButton({ updates, offer, label, held, describedBy, variant, onPress }: OfferButtonProps): JSX.Element {
+  const copyPending = useSupportCopyPending()
+  const { offerButtons } = updates
+  const button = useRef<HTMLButtonElement | null>(null)
+  const buttonRef = useCallback(
+    (next: HTMLButtonElement | null) => {
+      if (button.current !== null) offerButtons.delete(button.current)
+      if (next !== null) offerButtons.add(next)
+      button.current = next
+    },
+    [offerButtons]
+  )
+  const marked = held && !copyPending
+  return (
+    <Button
+      ref={buttonRef}
+      variant={variant}
+      aria-describedby={describedBy}
+      onClick={() => {
+        if (held) return
+        onPress?.()
+        if (offer.kind === 'ready') updates.restart(offer.version)
+        else updates.continueUpdate()
+      }}
+      disabled={copyPending}
+      aria-disabled={marked ? true : undefined}
+      className={marked ? HELD_BUTTON_CLASS : undefined}
+    >
+      {label}
+    </Button>
+  )
 }
 
 export interface ReadyOfferProps {
@@ -45,53 +109,24 @@ export interface ReadyOfferProps {
 }
 
 export function ReadyOffer({ updates, version, help, held, pendingLine, rootRef }: ReadyOfferProps): JSX.Element {
-  const { t } = useT()
-  // While a "Copy update details for support" call of this window has not answered, main answers a hand-off `busy`.
-  const copyPending = useSupportCopyPending()
+  const i18n = useT()
+  const { t } = i18n
   const textId = useId()
-  // The button, for the focus after the restart dialog when the element the dialog came from is gone (fix round 1, F3).
-  const { offerButtons } = updates
-  const button = useRef<HTMLButtonElement | null>(null)
-  const buttonRef = useCallback(
-    (next: HTMLButtonElement | null) => {
-      if (button.current !== null) offerButtons.delete(button.current)
-      if (next !== null) offerButtons.add(next)
-      button.current = next
-    },
-    [offerButtons]
-  )
-  const marked = held && !copyPending
+  const message = readyOfferMessage(version, help, i18n)
   return (
     <div ref={rootRef}>
-      <p id={textId}>{t('updates.offer.ready.text', { version })}</p>
-      <details className="tech-details">
-        <summary>{t('updates.notice.help')}</summary>
-        <div className="tech-details-body">
-          <p>{t(help === 'help' ? 'updates.offer.ready.help' : 'updates.offer.ready.helpNoDiscard')}</p>
-          <p>{t('updates.notice.moreHelp', { address: UPDATE_ADDRESS, releasesAddress: RELEASES_ADDRESS })}</p>
-        </div>
-      </details>
-      <details className="tech-details">
-        <summary>{t('updates.notice.details')}</summary>
-        <div className="tech-details-body">
-          <p className="hint">{t('updates.notice.reference', { code: 'UPD-READY' })}</p>
-        </div>
-      </details>
+      <p id={textId}>{message.text}</p>
+      <NoticeParts message={message} helpOpen={false} kit={false} />
       <div className="actions">
         {/* One primary per view (rulings Q11): the import, or the unlock, is the view's primary. Described by the
             offer's text (rulings Q18). */}
-        <Button
-          ref={buttonRef}
-          aria-describedby={textId}
-          onClick={() => {
-            if (!held) updates.restart(version)
-          }}
-          disabled={copyPending}
-          aria-disabled={marked ? true : undefined}
-          className={marked ? HELD_BUTTON_CLASS : undefined}
-        >
-          {t('updates.offer.ready.button')}
-        </Button>
+        <OfferButton
+          updates={updates}
+          offer={{ kind: 'ready', version }}
+          label={t('updates.offer.ready.button')}
+          held={held}
+          describedBy={textId}
+        />
       </div>
       {pendingLine && <p className="hint">{t('updates.drive.sweeping')}</p>}
     </div>

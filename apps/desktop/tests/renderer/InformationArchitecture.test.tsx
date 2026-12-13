@@ -1,17 +1,19 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup, within, waitFor } from '@testing-library/react'
+import { act, render, screen, cleanup, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { App } from '../../src/renderer/App'
 import { SettingsScreen } from '../../src/renderer/screens/SettingsScreen'
 import { resolveNavTarget } from '../../src/renderer/navigation'
 import type { PreloadApi } from '../../src/preload'
 import { DEFAULT_SETTINGS } from '../../src/shared/types'
+import { t } from '../../src/shared/i18n'
+import type { ImportFileAnswer } from '../../src/shared/updates/import-types'
 import { appShellStubs } from '../helpers/app-shell'
 import { chatScreenStubs } from '../helpers/chat-screen'
 import { ENGINE_INSTALLED, modelsScreenStubs } from '../helpers/model-fixtures'
 import { assertNoUnexpectedApiCalls, stubApi } from '../helpers/renderer'
-import { appStatus, driveStatus, makePolicyStatus, performanceSnapshot, updatesStatus } from '../helpers/status'
+import { appStatus, driveStatus, makePolicyStatus, outcomeOf, performanceSnapshot, preparedDrive, updatesStatus } from '../helpers/status'
 
 // Information architecture (guidelines §2, rail rework 2026-09-05): three rail groups
 // (Chat · Documents · Translate · Images ‖ AI Model · Performance ‖ Settings), Home behind
@@ -59,6 +61,10 @@ describe('resolveNavTarget — virtual targets + legacy aliases', () => {
     // entry points of both eras (the chat composer uses 'skills') land on the tab.
     expect(resolveNavTarget('settings:skills')).toEqual({ screen: 'settings', settingsTab: 'skills' })
     expect(resolveNavTarget('skills')).toEqual({ screen: 'settings', settingsTab: 'skills' })
+  })
+
+  it('routes `updates` to the Settings “Updates” tab (app-update T7.9 part C, rulings Q13: Home’s “Try again”)', () => {
+    expect(resolveNavTarget('updates')).toEqual({ screen: 'settings', settingsTab: 'updates' })
   })
 
   it('keeps the legacy privacy/diagnostics targets working as aliases', () => {
@@ -257,6 +263,41 @@ describe('App shell: three rail groups, Home behind the brand mark (rail rework 
     // stubAppShell has no active model → Home renders the "Almost set up." headline.
     expect(await screen.findByRole('heading', { name: 'Almost set up.' })).toBeInTheDocument()
     expect(brand).toHaveAttribute('aria-current', 'page')
+  })
+})
+
+// App-update T7.9 part C (docs/app-updates.md §5.7 "The outcome notices' buttons", rulings Q13): Home's "Try again" on
+// `UPD-FALLBACK` opens Settings → Updates and starts the import there, once; App hands the tab one request, taken once,
+// and a request the tab never took does not wait for a later visit.
+describe('App: Home’s “Try again” on UPD-FALLBACK opens Settings → Updates and starts the import there once', () => {
+  const FALLBACK = updatesStatus({ drive: preparedDrive({ outcome: outcomeOf('UPD-FALLBACK') }) })
+
+  it('the Updates tab opens and the import starts once; visiting the tab again starts nothing', async () => {
+    const user = userEvent.setup()
+    const importFile = vi.fn<PreloadApi['updatesImportFile']>(() => new Promise<ImportFileAnswer>(() => {}))
+    stubAppShell({ updatesStatus: vi.fn(async () => FALLBACK), updatesImportFile: importFile })
+    render(<App />)
+    const slot = await waitFor(() => {
+      const found = document.querySelector('.update-notice-slot .banner')
+      expect(found?.textContent).toContain('UPD-FALLBACK')
+      return found as HTMLElement
+    })
+    await user.click(within(slot).getByRole('button', { name: t('en', 'updates.outcome.fallback.retry') }))
+    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Updates' })).toHaveAttribute('aria-checked', 'true')
+    await waitFor(() => expect(importFile).toHaveBeenCalledTimes(1))
+    // Another tab and back, then another screen and back: the request was taken, nothing starts again.
+    await user.click(screen.getByRole('radio', { name: 'General' }))
+    await user.click(screen.getByRole('radio', { name: 'Updates' }))
+    await screen.findByRole('heading', { name: 'This version' })
+    const nav = screen.getByRole('navigation')
+    await user.click(within(nav).getByRole('button', { name: /AI Model/ }))
+    await screen.findByRole('heading', { name: 'AI Model' })
+    await user.click(within(nav).getByRole('button', { name: 'Settings' }))
+    await user.click(await screen.findByRole('radio', { name: 'Updates' }))
+    await screen.findByRole('heading', { name: 'This version' })
+    await act(async () => {})
+    expect(importFile).toHaveBeenCalledTimes(1)
   })
 })
 

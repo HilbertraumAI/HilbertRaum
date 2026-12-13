@@ -78,15 +78,19 @@ export type ImportOutcome =
       readonly kind: 'handoffLine'
       readonly key: 'updates.run.busy' | 'updates.run.cancelled' | 'updates.restart.expired' | 'updates.restart.failed'
     }
-  /** `confirm`: the restart dialog's question, with its token, `mac`, and the label of the button pressed (rulings Q3;
-   *  "Continue the update"'s labels are T7.9's). */
+  /** `confirm`: the restart dialog's question, with its token, `mac`, and the label of the button pressed (rulings Q3):
+   *  "Restart and update" or, since T7.9 part C, "Continue the update" (after the `UPD-HELPER-BLOCKED` notice's "Try again
+   *  on this computer", the label of the offer whose call it makes: record §5.4 "The restart dialog"). */
   | {
       readonly kind: 'restart'
       readonly token: string
       readonly version: string | null
       readonly mac: boolean
-      readonly label: 'updates.offer.ready.button'
+      readonly label: OfferLabel
     }
+
+/** The label of an offer's own button (record §5.7 `offer`: it always reads so). */
+export type OfferLabel = 'updates.offer.ready.button' | 'updates.offer.continue.button'
 
 // This window's last answer that no screen held (T6.9b F1b, lens 4 M-4; docs/app-updates.md §3.7): main's run goes on
 // when the screen that called unmounts (a tab left, as "You can keep working while this runs." invites, or a lock), so

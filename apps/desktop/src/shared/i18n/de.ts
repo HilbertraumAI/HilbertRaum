@@ -2109,6 +2109,8 @@ export const de: Record<keyof typeof en, string> = {
   'diag.app.driveVersionNone': 'nicht vermerkt',
   'diag.app.stagedUpdate': 'Vorbereitetes Update',
   'diag.app.stagedUpdateNone': 'keines',
+  'diag.app.stagedUpdateInProgress': 'Update noch nicht abgeschlossen',
+  'diag.app.lastUpdate': 'Letzter Update-Versuch',
   'diag.app.unknown': 'unbekannt',
   'diag.app.selectedModel': 'Ausgewähltes Modell',
   'diag.app.noneSelected': 'keins ausgewählt',
@@ -2625,6 +2627,14 @@ export const de: Record<keyof typeof en, string> = {
     'Version {runningVersion} und sollte deshalb nicht mit diesem Laufwerk verwendet werden.',
   'updates.offer.olderThanDrive.help':
     'Beende HilbertRaum und doppelklicke dann auf dem Laufwerk auf „Start HilbertRaum“.',
+  'updates.offer.continue.text':
+    'Auf diesem Laufwerk wurde ein Update begonnen, das noch nicht abgeschlossen ist. Um es ' +
+    'abzuschließen, wähle „Update fortsetzen“.',
+  'updates.offer.continue.help':
+    'HilbertRaum schließt sich dann, um das Update abzuschließen, und öffnet sich von selbst wieder. ' +
+    'Du kannst auch HilbertRaum beenden und auf dem Laufwerk auf „Start HilbertRaum“ doppelklicken: ' +
+    'Auch das setzt das Update fort.',
+  'updates.offer.continue.button': 'Update fortsetzen',
   'updates.arrive.title': 'So bekommst du Updates',
   'updates.arrive.listed':
     'Neue Versionen findest du unter {address}. Falls diese Seite nicht erreichbar ist: ' +
@@ -2910,6 +2920,111 @@ export const de: Record<keyof typeof en, string> = {
     'Wenn das Update weiterhin nicht startet, verwende dieses Laufwerk an einem anderen Computer: ' +
     'Starte HilbertRaum dort vom Laufwerk und schließe das Update ab. Oder wende dich an deine ' +
     'IT-Betreuung, damit sie HilbertRaum erlaubt, seine Updates auf diesem Computer zu installieren.',
+  'updates.outcome.helperBlocked.retry': 'Auf diesem Computer erneut versuchen',
+  'updates.outcome.ioError.text':
+    'Das Update konnte nicht abgeschlossen werden, weil sich Dateien auf diesem Laufwerk während des ' +
+    'Updates nicht ändern ließen. Du verwendest Version {runningVersion}. Dein Arbeitsbereich ist ' +
+    'unverändert.',
+  'updates.outcome.ioError.help':
+    'Prüf, ob das Laufwerk noch angeschlossen ist, nicht schreibgeschützt ist und freien ' +
+    'Speicherplatz hat. Wenn das immer wieder passiert, blockiert vielleicht ein Sicherheitsprogramm ' +
+    'auf diesem Computer (zum Beispiel ein Virenscanner) Änderungen auf dem Laufwerk: Versuch es an ' +
+    'einem anderen Computer oder wende dich an deine IT-Betreuung. Um es noch einmal zu versuchen, ' +
+    'brauchst du noch einmal die Update-Datei: Wähle unter Einstellungen → Updates (oder vor dem ' +
+    'Entsperren unter „Updates und Hilfe“) „Update aus Datei installieren…“.',
+  'updates.outcome.timeout.text':
+    'Das Update ist noch nicht abgeschlossen, weil sich HilbertRaum nicht rechtzeitig geschlossen ' +
+    'hat. Dein Arbeitsbereich ist unverändert.',
+  'updates.outcome.timeout.help':
+    'Um das Update abzuschließen, wähle „Update fortsetzen“. Wenn du diese Schaltfläche nicht ' +
+    'siehst, schließe zuerst diese Meldung. Wenn das nicht hilft, starte diesen Computer neu und ' +
+    'doppelklicke dann auf dem Laufwerk auf „Start HilbertRaum“: Auch das setzt das Update fort.',
+  'updates.outcome.fallback.text':
+    'Version {version} von HilbertRaum ist nicht richtig gestartet, deshalb läuft HilbertRaum wieder ' +
+    'mit Version {runningVersion}. Dein Arbeitsbereich ist unverändert.',
+  'updates.outcome.fallback.help':
+    'Du kannst es noch einmal versuchen: Wähle „Erneut versuchen“ und nimm dann noch einmal die ' +
+    'Update-Datei. Wenn die neue Version auch dann nicht startet, verhindern das vielleicht die ' +
+    'Sicherheitseinstellungen des Computers: Versuch es an einem anderen Computer oder wende dich an ' +
+    'deine IT-Betreuung.',
+  'updates.outcome.fallback.retry': 'Erneut versuchen',
+  'updates.outcome.fallbackAgain.text':
+    'Version {version} von HilbertRaum ist erneut nicht richtig gestartet, deshalb läuft HilbertRaum ' +
+    'wieder mit Version {runningVersion}. Dein Arbeitsbereich ist unverändert.',
+  'updates.outcome.fallbackAgain.help':
+    'Vielleicht verhindern die Sicherheitseinstellungen des Computers, dass die neue Version ' +
+    'startet. Wende dich an deine IT-Betreuung, damit sie HilbertRaum auf dem Computer zulässt, oder ' +
+    'installiere das Update an einem anderen Computer aus seiner Update-Datei. Beachte: Nach dem ' +
+    'Update startet HilbertRaum von diesem Laufwerk nur an Computern, die die neue Version zulassen.',
+  'updates.outcome.blocked.text':
+    'Die Sicherheitseinstellungen des Computers haben verhindert, dass Version {version} von ' +
+    'HilbertRaum startet. Du verwendest Version {runningVersion}. Dein Arbeitsbereich ist ' +
+    'unverändert.',
+  'updates.outcome.blocked.help':
+    'Wende dich an deine IT-Betreuung, damit sie HilbertRaum auf dem Computer zulässt, oder ' +
+    'installiere das Update an einem anderen Computer aus seiner Update-Datei. Beachte: Nach dem ' +
+    'Update startet HilbertRaum von diesem Laufwerk nur an Computern, die die neue Version zulassen.',
+  'updates.outcome.restored.text':
+    'Die Dateien von Version {version} von HilbertRaum fehlten auf diesem Laufwerk, deshalb wurde ' +
+    'stattdessen Version {runningVersion} gestartet.',
+  'updates.outcome.restored.help':
+    'Vielleicht hat ein Sicherheitsprogramm auf einem Computer (zum Beispiel ein Virenscanner) die ' +
+    'Dateien entfernt. Wenn du die Update-Datei nicht mehr hast, kannst du sie unter {address} ' +
+    'herunterladen. Um Version {version} wieder zu installieren, brauchst du noch einmal die ' +
+    'Update-Datei: Wähle unter Einstellungen → Updates (oder vor dem Entsperren unter „Updates und ' +
+    'Hilfe“) „Update aus Datei installieren…“.',
+  'updates.outcome.incomplete.text':
+    'Version {version} von HilbertRaum wurde nicht installiert, weil das vorbereitete Update ' +
+    'unvollständig war: Es enthielt HilbertRaum nicht für jedes System auf diesem Laufwerk (Windows, ' +
+    'Mac, Linux), oder eine seiner Dateien fehlte auf dem Laufwerk oder war beschädigt. Dein ' +
+    'Arbeitsbereich ist unverändert.',
+  'updates.outcome.incomplete.help':
+    'Installiere das Update noch einmal aus seiner Update-Datei. Nimm die Update-Datei für alle ' +
+    'Systeme: Wenn deine nur für ein System ist, lade zuerst die passende unter {address} herunter. ' +
+    'Wähle dann unter Einstellungen → Updates (oder vor dem Entsperren unter „Updates und Hilfe“) ' +
+    '„Update aus Datei installieren…“.',
+  'updates.outcome.wentBack.text':
+    'HilbertRaum läuft wieder mit Version {runningVersion}, wie du es gewählt hast.',
+  'updates.outcome.wentBack.help':
+    'Um Version {version} später wieder zu installieren, nimm ihre Update-Datei: Wähle unter ' +
+    'Einstellungen → Updates (oder vor dem Entsperren unter „Updates und Hilfe“) „Update aus Datei ' +
+    'installieren…“.',
+  'updates.outcome.unknownResult.text':
+    'Der letzte Update-Versuch auf diesem Laufwerk endete auf eine Weise, die diese Version von ' +
+    'HilbertRaum nicht kennt ({code}).',
+  'updates.outcome.unknownResult.help':
+    'Dieses Ergebnis hat wahrscheinlich eine neuere Version von HilbertRaum geschrieben, und Version ' +
+    '{runningVersion} kann es nicht erklären. Um eine neuere Version zu installieren, nimm ihre ' +
+    'Update-Datei: Wähle unter Einstellungen → Updates (oder vor dem Entsperren unter „Updates und ' +
+    'Hilfe“) „Update aus Datei installieren…“.',
+  'updates.outcome.updated.text': 'HilbertRaum wurde auf Version {version} aktualisiert.',
+  'updates.outcome.updated.help':
+    'Du musst nichts weiter tun. Das Update gilt für das ganze Laufwerk: Jedes System darauf ' +
+    '(Windows, Mac, Linux) hat jetzt Version {version}. Der erste Start an einem Computer kann etwas ' +
+    'länger dauern als sonst.',
+  'updates.lastAttempt.label': 'Letzter Update-Versuch',
+  'updates.lastAttempt.applied': 'Version {version} wurde installiert.',
+  'updates.lastAttempt.fallback': 'Version {version} ist nicht richtig gestartet.',
+  'updates.lastAttempt.wentBack':
+    'HilbertRaum ist von Version {version} zur vorherigen Version zurückgekehrt.',
+  'updates.lastAttempt.incomplete':
+    'Version {version} wurde nicht installiert: Das vorbereitete Update war unvollständig.',
+  'updates.lastAttempt.timeout': 'Das Update (Version {version}) ist noch nicht abgeschlossen.',
+  'updates.lastAttempt.ioError':
+    'Das Update (Version {version}) konnte nicht abgeschlossen werden: Dateien auf dem Laufwerk ' +
+    'ließen sich nicht ändern.',
+  'updates.lastAttempt.syncedFolder':
+    'Version {version} wurde nicht installiert: Der HilbertRaum-Ordner wurde mit einem ' +
+    'Online-Speicherdienst synchronisiert.',
+  'updates.lastAttempt.helperBlocked': 'Das Update (Version {version}) konnte nicht gestartet werden.',
+  'updates.lastAttempt.blocked':
+    'Die Sicherheitseinstellungen eines Computers haben verhindert, dass Version {version} startet.',
+  'updates.lastAttempt.restored':
+    'Die Dateien von Version {version} fehlten auf dem Laufwerk, und die vorherige Version wurde ' +
+    'gestartet.',
+  'updates.lastAttempt.unknown':
+    'Version {version}: ein Ergebnis, das diese Version von HilbertRaum nicht kennt ({code}).',
+  'updates.lastAttempt.none': 'Keiner',
   'updates.reminder.age.text.one':
     'Laut dem Datum dieses Computers ist diese Version von HilbertRaum {count} Monat alt. Neuere ' +
     'Versionen, falls es welche gibt, findest du unter {address}/from/{runningVersion}.',

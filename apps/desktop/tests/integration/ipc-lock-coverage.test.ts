@@ -27,14 +27,20 @@ import { join } from 'node:path'
 // NOTE: this also SUBSUMES Phase-5 item T3 (rag:ask lock-rejection) — registerRagIpc is
 // driven here against a locked ctx, so T3 needs no separate test.
 
-const ipcState = vi.hoisted(() => ({ handlers: new Map<string, unknown>(), dialogOpens: 0 }))
+const ipcState = vi.hoisted(() => ({ handlers: new Map<string, unknown>(), dialogOpens: 0, quits: 0 }))
 vi.mock('electron', () => ({
   ipcMain: {
     handle: (channel: string, fn: unknown) => ipcState.handlers.set(channel, fn),
     removeHandler: (channel: string) => ipcState.handlers.delete(channel)
   },
-  // registerCoreIpc imports `app`/`clipboard`; only referenced inside handlers we don't drive.
-  app: { getVersion: () => '0.0.0-test' },
+  // registerCoreIpc imports `app`/`clipboard`; only referenced inside handlers we don't drive. `quit` is counted: the
+  // unlocked notice slot's quit channel (T7.9 part C) must never reach it while locked.
+  app: {
+    getVersion: () => '0.0.0-test',
+    quit: () => {
+      ipcState.quits += 1
+    }
+  },
   clipboard: { writeText: () => {}, readText: () => '', clear: () => {} },
   // A picker or a save dialog that skips its lock gate, or runs it only after the dialog, reaches the OS
   // dialog: count it, and answer it (cancelled) so an ungated one reports "resolved instead of rejecting" (#681).
@@ -301,6 +307,21 @@ describe('IPC lock-guard coverage across modules (F16 / TEST-N8 generalized)', (
       })
     }
   }
+
+  // App-update T7.9 part C (docs/app-updates.md §5.7 "The older-than-drive notice"): "Quit HilbertRaum" in an unlocked
+  // workspace's notice slot is a channel of the unlocked surface only. registerCoreIpc registers it, so the loop above
+  // drives it too; this row says it by name and holds that the app never quits through it while locked or mid-lock. (In
+  // place of the unlock screen the page closes its own window; the locked surfaces' exact channel sets are
+  // backend-start-failure.test.ts's.)
+  it.each(POSTURES)('app:quit (T7.9 part C) is registerCoreIpc\u{2019}s, refused %s, and the app never quits', async (_posture, makeWorkspace) => {
+    ipcState.handlers.clear()
+    ipcState.quits = 0
+    registerCoreIpc(lockedCtx(tmp, makeWorkspace()))
+    expect(handlers.has(IPC.quitApp)).toBe(true)
+    expect(IPC.quitApp).toBe('app:quit')
+    await expect(invoke(handlers, IPC.quitApp)).rejects.toThrow(/Workspace is locked\./)
+    expect(ipcState.quits).toBe(0)
+  })
 
   it('read-only / in-memory channels still resolve when locked (getLogTail, getRuntimeStatus, the chat stream registry)', async () => {
     ipcState.handlers.clear()

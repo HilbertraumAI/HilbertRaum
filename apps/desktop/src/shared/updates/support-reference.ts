@@ -58,12 +58,31 @@ const OTHER_CODES = [
   'UPD-HELPER-BLOCKED'
 ] as const
 
-export type SupportReferenceCode = ImportRefusalCode | (typeof OTHER_CODES)[number]
+/** P7 (T7.9 part C; record §5.7 "The notices that carry 'Copy details for support'", CF-67): the outcome notices not
+ *  listed above (`UPD-HELPER-BLOCKED` is, and `UPD-SYNCED-FOLDER` is an `ImportRefusalCode`), appended after every code
+ *  before them, so each code before them keeps its place. */
+const OUTCOME_CODES = [
+  'UPD-FALLBACK',
+  'UPD-FALLBACK-AGAIN',
+  'UPD-WENT-BACK',
+  'UPD-INCOMPLETE',
+  'UPD-TIMEOUT',
+  'UPD-IO-ERROR',
+  'UPD-BLOCKED',
+  'UPD-RESTORED',
+  'UPD-UNKNOWN-RESULT'
+] as const
 
-/** The closed list (record §5.9 `Reference`): every `ImportRefusalCode`, then the ten others. */
+export type SupportReferenceCode =
+  | ImportRefusalCode
+  | (typeof OTHER_CODES)[number]
+  | (typeof OUTCOME_CODES)[number]
+
+/** The closed list (record §5.9 `Reference`): every `ImportRefusalCode`, then the ten others, then the nine outcomes. */
 export const SUPPORT_REFERENCE_CODES: readonly SupportReferenceCode[] = Object.freeze([
   ...(Object.keys(IMPORT_REFUSAL_CODES) as ImportRefusalCode[]),
-  ...OTHER_CODES
+  ...OTHER_CODES,
+  ...OUTCOME_CODES
 ])
 
 /** Whether `value` is one of the list's codes, byte for byte (a string in another case or with a space is not). */

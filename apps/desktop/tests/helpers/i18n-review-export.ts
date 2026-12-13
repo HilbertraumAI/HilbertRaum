@@ -249,6 +249,11 @@ export const SECURITY_TEXT: readonly string[] = [
   // App-update T7.9 part B: the older-than-drive notice (`UPD-OLDER-THAN-DRIVE`; legal-sensitive in the approved deck,
   // T7.14 keys-en-de.json): its title, text and help.
   'updates.offer.olderThanDrive',
+  // App-update T7.9 part C (blast-radius D44): the outcome notices and "Updated to version" (`UPD-UPDATED`), "Continue the
+  // update" and the "Last update attempt" line: what happened to an update, and what the user can do.
+  'updates.outcome',
+  'updates.offer.continue',
+  'updates.lastAttempt',
   // "Copy update details for support": what the copied text holds, and the support contact line beside the button.
   'updates.support.what',
   'updates.support.contact'

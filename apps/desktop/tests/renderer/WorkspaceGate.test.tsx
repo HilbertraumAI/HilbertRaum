@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, it, expect, vi, afterEach, type Mock } from 'vitest'
 import { useState } from 'react'
 import { render, screen, cleanup, waitFor, act, getDefaultNormalizer, within, configure } from '@testing-library/react'
@@ -27,7 +29,8 @@ import { catalogOf } from '../helpers/i18n-catalogs'
 import { modelInfo } from '../helpers/model-fixtures'
 import { renderInLanguage } from '../helpers/render-language'
 import { assertNoUnexpectedApiCalls, stubApi } from '../helpers/renderer'
-import { preparedDrive, readyDrive, updatesStatus } from '../helpers/status'
+import { DESKTOP_ROOT } from '../helpers/repo-files'
+import { MAY_SHOW_STANDING, preparedDrive, readyDrive, standingStatus, updatesStatus, type NoticeStanding } from '../helpers/status'
 import type { PreloadApi } from '../../src/preload'
 
 // Renderer test (jsdom + RTL) for the pre-app gate. Phase 27 turned the CREATE path
@@ -781,7 +784,9 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
   /** The bridge with the update status stubbed (a function is asked at every read); returns the status stub. */
   function stubGate(status: UpdatesStatus | (() => UpdatesStatus), over: Partial<PreloadApi> = {}): Mock {
     const reads = vi.fn(async () => (typeof status === 'function' ? status() : status))
-    stubApi({ updatesStatus: reads, ...over })
+    // App-update T7.9 part C (record §5.7 "When a shown notice is logged"): the card's place and the sheet's slot report a
+    // notice they show; the default takes it.
+    stubApi({ updatesStatus: reads, updatesNotice: vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' })), ...over })
     return reads
   }
 
@@ -1719,10 +1724,15 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       const box = await findBannerBox()
       expect(await within(box).findByRole('button', { name: IMPORT })).toBeEnabled()
       expect(within(box).queryByRole('button', { name: RESTART })).not.toBeInTheDocument()
-      expect(screen.queryByText(READY_TEXT)).not.toBeInTheDocument()
+      // T7.9 part C (record §5.7 "The unlock card", offers.json `places`): the unlock card's notice place holds the offer,
+      // outside the banner; the create form has no such place. _Was:_ no READY_TEXT on the card, and one in the page
+      // with the sheet open (T7.1 part C, when the card had no notice place).
+      const card = screen.getByRole('alert').closest('form') as HTMLElement
+      expect(within(card).queryAllByText(READY_TEXT)).toHaveLength(form === 'unlock' ? 1 : 0)
+      expect(within(box).queryByText(READY_TEXT)).not.toBeInTheDocument()
       const sheet = await openSheet(user)
       expect(await within(sheet).findByRole('button', { name: RESTART })).toBeVisible()
-      expect(screen.getAllByText(READY_TEXT)).toHaveLength(1)
+      expect(within(sheet).getAllByText(READY_TEXT)).toHaveLength(1)
     })
 
     it('a press on the start-failure card: the check and its answer stand in the banner’s box; kind 1 hands the focus to the import button', async () => {
@@ -2170,6 +2180,234 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       await screen.findByRole('button', { name: IMPORT })
       await act(async () => {})
       expect(screen.queryByText(NOT_GENUINE_TEXT)).not.toBeInTheDocument()
+    })
+  })
+
+  // App-update T7.9 part C (record §5.7 "The unlock card", "Where the offers show", "The outcome notices' buttons",
+  // "'Last update attempt'"; rulings Q7, Q8, Q9 (a), Q13): the unlock card's one notice place, above the password field,
+  // shows the first of an outcome and an offer; never "Updated to version", a reminder, code 33 or the sweep's notice,
+  // which stays in the sheet's slot; the create form has no such place. The goldens are read by id. Each row is a new
+  // start of the renderer where a ✕ or code 29's claim could carry over (their modules hold them).
+  describe('the unlock card’s notice place (T7.9 part C)', () => {
+    afterEach(() => {
+      __resetSupportCopyForTests()
+      takeUnheldOutcome()
+    })
+
+    interface PlacesGolden {
+      mayShow: { rows: Array<{ place: string; shows: string[]; never: string[] }> }
+      cases: Array<{
+        id: string
+        standing: NoticeStanding
+        shows: Record<string, string | null>
+        afterTheOutcomeIsClosed?: Record<string, string | null>
+      }>
+      spoken: { liveRoleOnTheNotice: boolean; saidWhenThePlaceOpens: boolean }
+    }
+    const golden = <T,>(...rel: string[]): T =>
+      JSON.parse(readFileSync(join(DESKTOP_ROOT, 'tests', 'fixtures', 'updates', ...rel), 'utf8')) as T
+    const PLACES = golden<PlacesGolden>('notices', 'places.json')
+    const CARD = 'the unlock card'
+    const SHEET_SLOT = 'the unlock screen’s sheet, its slot'
+    const READY_TEXT = 'Version 0.2.0 of HilbertRaum is prepared on this drive. To install it, choose Restart and update.'
+    const FALLBACK_TEXT =
+      'Version 0.2.0 of HilbertRaum didn’t start properly, so HilbertRaum is back on version 0.0.0-test. Your workspace is unchanged.'
+
+    /** The codes the notices of a slot inside `within` show, read from each notice's reference line. */
+    const codesIn = (container: ParentNode): string[] =>
+      Array.from(container.querySelectorAll('.update-notice-slot > .banner'), (banner) => {
+        const line = Array.from(banner.querySelectorAll('p'), (p) => p.textContent ?? '').find((text) => text.startsWith('Reference: '))
+        return line === undefined ? '?' : line.slice('Reference: '.length)
+      })
+    const card = (): HTMLElement => screen.getByRole('heading', { name: 'Unlock your workspace' }).closest('form') as HTMLElement
+    const cardNotice = (): HTMLElement | null => card().querySelector<HTMLElement>('.update-notice-slot > .banner')
+
+    /** A new start of the renderer, the unlock screen over `status`; resolves once the gate has read it. */
+    async function unlockStart(status: UpdatesStatus | (() => UpdatesStatus), over: Partial<PreloadApi> = {}): Promise<User> {
+      vi.resetModules()
+      const { WorkspaceGate: FreshGate } = await import('../../src/renderer/screens/WorkspaceGate')
+      const user = userEvent.setup()
+      stubGate(status, over)
+      render(<FreshGate state={LOCKED_ENCRYPTED_WORKSPACE} onUnlocked={vi.fn()} />)
+      await waitFor(() => expect(window.api.updatesStatus).toHaveBeenCalled())
+      await act(async () => {})
+      await act(async () => {})
+      return user
+    }
+
+    const row = PLACES.mayShow.rows.find((r) => r.place === CARD)!
+    it.each(row.shows)('mayShow, the card shows %s, standing alone', async (item) => {
+      const [standing, code] = MAY_SHOW_STANDING[item]!
+      await unlockStart(standingStatus(standing))
+      expect(codesIn(card())).toEqual([code])
+    })
+
+    it.each(row.never)('mayShow, the card never shows %s', async (item) => {
+      const [standing] = MAY_SHOW_STANDING[item]!
+      await unlockStart(standingStatus(standing))
+      expect(codesIn(card())).toEqual([])
+    })
+
+    it('mayShow, the create form: no notice place, whatever stands', async () => {
+      stubGate(standingStatus({ outcome: 'UPD-FALLBACK', offer: 'UPD-READY', updated: 'UPD-UPDATED', reminder: 'UPD-AGE-REMINDER' }))
+      const user = userEvent.setup()
+      render(<WorkspaceGate state={UNINITIALIZED} onUnlocked={vi.fn()} />)
+      await toPasswordStep(user)
+      await act(async () => {})
+      expect(document.querySelector('.update-notice-slot')).toBeNull()
+    })
+
+    it.each(
+      PLACES.cases.filter((c) => CARD in c.shows && (c.shows[CARD] === null || c.shows[CARD]!.startsWith('UPD-'))).map((c) => [c.id, c] as const)
+    )('%s', async (_id, golden) => {
+      const user = await unlockStart(standingStatus(golden.standing))
+      expect(codesIn(card())).toEqual(golden.shows[CARD] === null ? [] : [golden.shows[CARD]])
+      if (SHEET_SLOT in golden.shows || "the unlock screen's sheet, its slot" in golden.shows) {
+        const want = golden.shows[SHEET_SLOT] ?? golden.shows["the unlock screen's sheet, its slot"]
+        const sheet = await openSheet(user)
+        await waitFor(() => expect(codesIn(sheet)).toEqual(want === null ? [] : [want]))
+        await closeSheet(user, sheet)
+      }
+      const after = golden.afterTheOutcomeIsClosed
+      if (after === undefined || !(CARD in after)) return
+      await user.click(within(cardNotice()!).getByRole('button', { name: 'Dismiss' }))
+      expect(codesIn(card())).toEqual(after[CARD] === null ? [] : [after[CARD]])
+    })
+
+    // Rulings Q9 (a): the sheet's own slot shows no outcome and no offer (they stand on the card's place, the offer also
+    // with the sheet's import); it keeps PR-6b's sweep notice.
+    it('the sheet’s slot shows no outcome and no offer; the offer stands in the sheet’s prepared update’s card', async () => {
+      const user = await unlockStart(standingStatus({ outcome: 'UPD-INCOMPLETE', offer: 'UPD-READY' }))
+      expect(codesIn(card())).toEqual(['UPD-INCOMPLETE'])
+      const sheet = await openSheet(user)
+      expect(codesIn(sheet)).toEqual([])
+      const prepared = (await within(sheet).findByRole('heading', { name: 'Prepared update' })).closest('section') as HTMLElement
+      expect(within(prepared).getByText(READY_TEXT)).toBeVisible()
+    })
+
+    it('spoken (places.json): no live role on the card’s notice, nothing said at mount; the offer behind a closed outcome is said', async () => {
+      expect(PLACES.spoken).toMatchObject({ liveRoleOnTheNotice: false, saidWhenThePlaceOpens: false })
+      const user = await unlockStart(standingStatus({ outcome: 'UPD-FALLBACK', offer: 'UPD-READY' }))
+      const notice = cardNotice()!
+      expect(notice).not.toHaveAttribute('role')
+      // The copy button's own status line, inside "Details for support", is its result's region (T6.10a), not the notice's.
+      expect(Array.from(notice.querySelectorAll('[role], [aria-live]')).filter((n) => n.closest('details') === null)).toEqual([])
+      const region = card().querySelector('.update-notice-slot > [role="status"].sr-only') as HTMLElement
+      await act(async () => {
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      })
+      expect(region).toBeEmptyDOMElement()
+      await user.click(within(notice).getByRole('button', { name: 'Dismiss' }))
+      await waitFor(() => expect(region).toHaveTextContent(READY_TEXT))
+    })
+
+    it('the card’s place stands above the password field, and reports `shown` (rulings Q8)', async () => {
+      const notice = vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' }))
+      await unlockStart(standingStatus({ offer: 'UPD-READY' }), { updatesNotice: notice })
+      const place = card().querySelector('.update-notice-slot') as HTMLElement
+      expect(place.compareDocumentPosition(screen.getByPlaceholderText('Password')) & FOLLOWS).toBeTruthy()
+      await waitFor(() => expect(notice.mock.calls).toEqual([[{ event: 'shown', code: 'UPD-READY' }]]))
+    })
+
+    it('UPD-FALLBACK’s “Try again” opens the sheet and starts the import there (rulings Q13)', async () => {
+      const importFile = vi.fn<PreloadApi['updatesImportFile']>(() => new Promise<ImportFileAnswer>(() => {}))
+      const user = await unlockStart(standingStatus({ outcome: 'UPD-FALLBACK' }), { updatesImportFile: importFile })
+      await user.click(within(cardNotice()!).getByRole('button', { name: 'Try again' }))
+      const sheet = await screen.findByRole('dialog', { name: TITLE })
+      expect(importFile).toHaveBeenCalledTimes(1)
+      expect(await within(sheet).findByText(CHECKING)).toBeVisible()
+    })
+
+    it('UPD-HELPER-BLOCKED with `retry`: “Try again on this computer” makes the offer’s call; its answer shows in the card’s place', async () => {
+      const handoff = vi.fn<PreloadApi['updatesHandoff']>(async () => ({ kind: 'refused', refusal: { code: 'UPD-NOT-DRIVE-APP', params: {} }, recheck: false }))
+      const user = await unlockStart(
+        updatesStatus({ drive: readyDrive('0.2.0', { outcome: { code: 'UPD-HELPER-BLOCKED', version: '0.2.0', params: { retry: true } } }) }),
+        { updatesHandoff: handoff }
+      )
+      await user.click(within(cardNotice()!).getByRole('button', { name: 'Try again on this computer' }))
+      expect(handoff.mock.calls).toEqual([[{ action: 'restart', version: '0.2.0' }]])
+      const place = card().querySelector('.update-notice-slot') as HTMLElement
+      expect(
+        await within(place).findByText(
+          'This copy of HilbertRaum isn’t the one that Start HilbertRaum on this drive opens, so it can’t install the update. ' +
+            'Nothing was changed.'
+        )
+      ).toBeVisible()
+      expect(place.querySelectorAll('.banner')).toHaveLength(1)
+    })
+
+    it('cf-first-system-confirms (confirm/cases.json `window.never`): “Updated to version” never on the unlock card', async () => {
+      const confirm = golden<{ cases: Array<{ id: string; expect: { window?: { never?: string[] } | null } }> }>('confirm', 'cases.json')
+      expect(confirm.cases.find((c) => c.id === 'cf-first-system-confirms')!.expect.window?.never).toContain(CARD)
+      await unlockStart(standingStatus({ updated: 'UPD-UPDATED' }))
+      expect(codesIn(card())).toEqual([])
+      expect(screen.queryByText('HilbertRaum was updated to version 0.2.0.')).not.toBeInTheDocument()
+    })
+
+    it('“Last update attempt” in the sheet: a plain line, no live role, no copy button', async () => {
+      const user = await unlockStart(updatesStatus({ drive: preparedDrive({ lastAttempt: { code: 'went-back', version: '0.2.0' } }) }))
+      const sheet = await openSheet(user)
+      const line = sheet.querySelector('.update-last-attempt') as HTMLElement
+      expect(line.querySelector('dt')?.textContent).toBe('Last update attempt')
+      expect(line.querySelector('dd')?.textContent).toBe('HilbertRaum went back from version 0.2.0 to the previous version.')
+      // No live role on the line itself or inside it.
+      expect([line.getAttribute('role'), line.getAttribute('aria-live')]).toEqual([null, null])
+      expect(liveIn(line)).toEqual([])
+      expect(within(line).queryByRole('button')).not.toBeInTheDocument()
+    })
+
+    // offers.json `places`: "Continue the update" beside the line UPD-IN-PROGRESS in the sheet and on the start-failure
+    // card; on the unlock card, in its notice place (never beside the banner's line, so the card shows it once).
+    it.each<[string, () => Promise<HTMLElement>]>([
+      [
+        'the sheet',
+        async () => {
+          const user = await unlockStart(standingStatus({ offer: 'UPD-CONTINUE' }))
+          return openSheet(user)
+        }
+      ],
+      [
+        'the start-failure card, cause other',
+        async () => {
+          stubGate(standingStatus({ offer: 'UPD-CONTINUE' }))
+          render(<WorkspaceGate state={failedStart('other')} onUnlocked={vi.fn()} />)
+          return findBannerBox()
+        }
+      ]
+    ])('“Continue the update” beside the line UPD-IN-PROGRESS: %s', async (_title, place) => {
+      const container = await place()
+      const line = (await within(container).findByText('Reference: UPD-IN-PROGRESS')).closest('.banner') as HTMLElement
+      expect(within(line).getByRole('button', { name: 'Continue the update' })).toBeVisible()
+      expect(within(container).getAllByRole('button', { name: 'Continue the update' })).toHaveLength(1)
+    })
+
+    it('the unlock card: “Continue the update” in the notice place, never beside the banner’s line UPD-IN-PROGRESS', async () => {
+      const user = userEvent.setup()
+      await refuse(user, 'unlock', 'workspace_newer', standingStatus({ offer: 'UPD-CONTINUE' }))
+      const box = await findBannerBox()
+      expect(await within(box).findByText('Reference: UPD-IN-PROGRESS')).toBeInTheDocument()
+      expect(within(box).queryByRole('button', { name: 'Continue the update' })).not.toBeInTheDocument()
+      expect(within(card()).getAllByRole('button', { name: 'Continue the update' })).toHaveLength(1)
+      expect(codesIn(card())).toEqual(['UPD-CONTINUE'])
+    })
+
+    it('a press in the sheet never shows in the card’s place after the sheet closes (the card’s box holds its own calls only)', async () => {
+      const answer = deferred<HandoffAnswer>()
+      const main = { status: standingStatus({ offer: 'UPD-READY' }) }
+      const user = await unlockStart(() => main.status, { updatesHandoff: vi.fn(() => answer.promise) })
+      const sheet = await openSheet(user)
+      const prepared = (await within(sheet).findByRole('heading', { name: 'Prepared update' })).closest('section') as HTMLElement
+      await user.click(within(prepared).getByRole('button', { name: 'Restart and update' }))
+      main.status = updatesStatus({ drive: readyDrive('0.2.0'), handoff: { state: 'checking', done: 500, total: 1000 } })
+      await within(sheet).findByText('Checking the prepared update… 50%')
+      await closeSheet(user, sheet)
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 300))
+      })
+      expect(within(card()).queryByText('Checking the prepared update… 50%')).not.toBeInTheDocument()
+      expect(codesIn(card())).toEqual(['UPD-READY'])
+      main.status = standingStatus({ offer: 'UPD-READY' })
+      answer.resolve({ kind: 'aborted' })
     })
   })
 })

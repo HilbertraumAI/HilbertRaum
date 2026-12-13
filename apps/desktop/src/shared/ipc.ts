@@ -14,6 +14,14 @@ export const IPC = {
    * itself, and it must answer while the workspace is locked too.
    */
   saveBeforeCloseDone: 'app:saveBeforeCloseDone',
+  /**
+   * App-update T7.9 part C (docs/app-updates.md §5.7 "The older-than-drive notice"; part B review S-1): "Quit
+   * HilbertRaum" in an unlocked workspace's notice slot asks main for the app's normal quit (`app.quit()`: the close
+   * guard saves first, as at every quit). No argument, no answer. Registered only on the unlocked surface
+   * (`registerCoreIpc`, behind its `requireUnlocked()`): no channel of F-14's locked list, so F-14 stays seven. In place
+   * of the unlock screen the gate keeps the page's own `window.close()`.
+   */
+  quitApp: 'app:quit',
   getDriveStatus: 'app:getDriveStatus',
   getSettings: 'settings:get',
   updateSettings: 'settings:update',

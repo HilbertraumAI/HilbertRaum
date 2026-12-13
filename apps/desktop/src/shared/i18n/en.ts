@@ -2090,6 +2090,8 @@ export const en = {
   'diag.app.driveVersionNone': 'not recorded',
   'diag.app.stagedUpdate': 'Prepared update',
   'diag.app.stagedUpdateNone': 'none',
+  'diag.app.stagedUpdateInProgress': 'update in progress',
+  'diag.app.lastUpdate': 'Last update attempt',
   'diag.app.unknown': 'unknown',
   'diag.app.selectedModel': 'Selected model',
   'diag.app.noneSelected': 'none selected',
@@ -2647,6 +2649,13 @@ export const en = {
     '{runningVersion}, so it shouldn’t be used with this drive.',
   'updates.offer.olderThanDrive.help':
     'Quit HilbertRaum, then double-click Start HilbertRaum on the drive.',
+  'updates.offer.continue.text':
+    'An update of this drive was started and isn’t finished yet. To finish it, choose Continue the ' +
+    'update.',
+  'updates.offer.continue.help':
+    'HilbertRaum then closes to finish the update, and opens again by itself. You can also quit ' +
+    'HilbertRaum and double-click Start HilbertRaum on the drive: that continues the update too.',
+  'updates.offer.continue.button': 'Continue the update',
   'updates.arrive.title': 'How you get updates',
   'updates.arrive.listed':
     'New versions are listed at {address}. If that page can’t be reached, use {releasesAddress}.',
@@ -2895,6 +2904,100 @@ export const en = {
     'and start HilbertRaum from the drive to try once more. If the update still can’t start, use ' +
     'this drive on another computer: start HilbertRaum from the drive there and finish the update. ' +
     'Or ask your IT administrator to allow HilbertRaum to install its updates on this computer.',
+  'updates.outcome.helperBlocked.retry': 'Try again on this computer',
+  'updates.outcome.ioError.text':
+    'The update couldn’t be finished, because files on this drive couldn’t be changed during the ' +
+    'update. You are using version {runningVersion}. Your workspace is unchanged.',
+  'updates.outcome.ioError.help':
+    'Check that the drive is still connected, isn’t write-protected and has free space. If this ' +
+    'keeps happening, a security program on this computer (an antivirus program, for example) may be ' +
+    'blocking changes on the drive: try another computer, or ask your IT administrator. To try ' +
+    'again, use the update file once more: in Settings → Updates (or, before you unlock, under ' +
+    'Updates and help), choose Install update from a file…',
+  'updates.outcome.timeout.text':
+    'The update isn’t finished yet, because HilbertRaum didn’t close in time. Your workspace is ' +
+    'unchanged.',
+  'updates.outcome.timeout.help':
+    'To finish the update, choose Continue the update. If you can’t see that button, close this ' +
+    'message first. If that doesn’t help, restart this computer, then double-click Start HilbertRaum ' +
+    'on the drive: that continues the update too.',
+  'updates.outcome.fallback.text':
+    'Version {version} of HilbertRaum didn’t start properly, so HilbertRaum is back on version ' +
+    '{runningVersion}. Your workspace is unchanged.',
+  'updates.outcome.fallback.help':
+    'You can try again: choose Try again and pick the update file once more. If the new version ' +
+    'doesn’t start then either, the computer’s security settings may be stopping it: try another ' +
+    'computer, or ask your IT administrator.',
+  'updates.outcome.fallback.retry': 'Try again',
+  'updates.outcome.fallbackAgain.text':
+    'Once more, version {version} of HilbertRaum didn’t start properly, so HilbertRaum is back on ' +
+    'version {runningVersion}. Your workspace is unchanged.',
+  'updates.outcome.fallbackAgain.help':
+    'The computer’s security settings may be stopping the new version. Ask your IT administrator to ' +
+    'allow HilbertRaum on the computer, or install the update from its update file on another ' +
+    'computer. Keep in mind: after the update, HilbertRaum starts from this drive only on computers ' +
+    'that allow the new version.',
+  'updates.outcome.blocked.text':
+    'The security settings of the computer stopped version {version} of HilbertRaum from starting. ' +
+    'You are using version {runningVersion}. Your workspace is unchanged.',
+  'updates.outcome.blocked.help':
+    'Ask your IT administrator to allow HilbertRaum on the computer, or install the update from its ' +
+    'update file on another computer. Keep in mind: after the update, HilbertRaum starts from this ' +
+    'drive only on computers that allow the new version.',
+  'updates.outcome.restored.text':
+    'The files of version {version} of HilbertRaum were missing from this drive, so version ' +
+    '{runningVersion} was started instead.',
+  'updates.outcome.restored.help':
+    'A security program on a computer (an antivirus program, for example) may have removed the ' +
+    'files. If you no longer have the update file, you can download it from {address}. To install ' +
+    'version {version} again, use the update file once more: in Settings → Updates (or, before you ' +
+    'unlock, under Updates and help), choose Install update from a file…',
+  'updates.outcome.incomplete.text':
+    'Version {version} of HilbertRaum wasn’t installed, because the prepared update was incomplete: ' +
+    'it didn’t contain HilbertRaum for every system on this drive (Windows, Mac, Linux), or one of ' +
+    'its files was missing or damaged on the drive. Your workspace is unchanged.',
+  'updates.outcome.incomplete.help':
+    'Install the update from its update file once more. Use the update file for all systems: if ' +
+    'yours is for one system only, download the right one from {address} first. Then, in Settings → ' +
+    'Updates (or, before you unlock, under Updates and help), choose Install update from a file…',
+  'updates.outcome.wentBack.text': 'HilbertRaum is back on version {runningVersion}, as you chose.',
+  'updates.outcome.wentBack.help':
+    'To install version {version} again later, use its update file: in Settings → Updates (or, ' +
+    'before you unlock, under Updates and help), choose Install update from a file…',
+  'updates.outcome.unknownResult.text':
+    'The last update attempt on this drive ended in a way this version of HilbertRaum doesn’t know ' +
+    '({code}).',
+  'updates.outcome.unknownResult.help':
+    'This result was probably written by a newer version of HilbertRaum, and version ' +
+    '{runningVersion} can’t explain it. To install a newer version, use its update file: in Settings ' +
+    '→ Updates (or, before you unlock, under Updates and help), choose Install update from a file…',
+  'updates.outcome.updated.text': 'HilbertRaum was updated to version {version}.',
+  'updates.outcome.updated.help':
+    'You don’t need to do anything. The update applies to the whole drive: every system on it ' +
+    '(Windows, Mac, Linux) now has version {version}. The first start on a computer can take a ' +
+    'little longer than usual.',
+  'updates.lastAttempt.label': 'Last update attempt',
+  'updates.lastAttempt.applied': 'Version {version} was installed.',
+  'updates.lastAttempt.fallback': 'Version {version} didn’t start properly.',
+  'updates.lastAttempt.wentBack':
+    'HilbertRaum went back from version {version} to the previous version.',
+  'updates.lastAttempt.incomplete':
+    'Version {version} wasn’t installed: the prepared update was incomplete.',
+  'updates.lastAttempt.timeout': 'The update (version {version}) isn’t finished yet.',
+  'updates.lastAttempt.ioError':
+    'The update (version {version}) couldn’t be finished: files on the drive couldn’t be changed.',
+  'updates.lastAttempt.syncedFolder':
+    'Version {version} wasn’t installed: the HilbertRaum folder was kept in sync with an online ' +
+    'storage service.',
+  'updates.lastAttempt.helperBlocked': 'The update (version {version}) couldn’t start.',
+  'updates.lastAttempt.blocked':
+    'A computer’s security settings stopped version {version} from starting.',
+  'updates.lastAttempt.restored':
+    'The files of version {version} were missing from the drive, and the previous version was ' +
+    'started.',
+  'updates.lastAttempt.unknown':
+    'Version {version}: a result this version of HilbertRaum doesn’t know ({code}).',
+  'updates.lastAttempt.none': 'None',
   'updates.reminder.age.text.one':
     'According to this computer’s date, this version of HilbertRaum is {count} month old. Newer ' +
     'versions, if there are any, are listed at {address}/from/{runningVersion}.',

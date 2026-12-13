@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent, { type UserEvent } from '@testing-library/user-event'
 import type { PreloadApi } from '../../src/preload'
+import { UpdatesImportRequestContext } from '../../src/renderer/navigation'
 import { SettingsScreen } from '../../src/renderer/screens/SettingsScreen'
 import { __resetSupportCopyForTests } from '../../src/renderer/screens/updates/SupportCopy'
 import { takeUnheldOutcome } from '../../src/renderer/screens/updates/staged-facts'
@@ -31,7 +32,7 @@ import { renderHome, stubHomeApi } from '../helpers/home-screen'
 import { renderInLanguage } from '../helpers/render-language'
 import { stubApi } from '../helpers/renderer'
 import { DESKTOP_ROOT } from '../helpers/repo-files'
-import { preparedDrive, readyDrive, updatesStatus } from '../helpers/status'
+import { MAY_SHOW_STANDING, outcomeOf, preparedDrive, readyDrive, standingStatus, updatesStatus, type NoticeStanding } from '../helpers/status'
 
 // Settings → Updates (app-update T6.4b; copy deck §3.1, §3.3–§3.5; docs/app-updates.md §3.5, §3.7, §5.7, §8.4): the
 // version card, the import with the line that stands in its button's place, a run's states and answers, the prepared
@@ -81,6 +82,8 @@ function renderTab(status: UpdatesStatus | (() => UpdatesStatus), over: Partial<
   const user = userEvent.setup()
   stubApi({
     updatesStatus: vi.fn(async () => (typeof status === 'function' ? status() : status)),
+    // App-update T7.9 part C (record §5.7 "When a shown notice is logged"): the slot reports a notice it shows.
+    updatesNotice: vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' })),
     ...over
   })
   render(<SettingsScreen tab="updates" />)
@@ -2602,25 +2605,36 @@ describe('Settings → Updates — the review’s rows (T7.1 part C, fix round 1
   })
 
   // App-update T7.9 part B turns F5 back into a notice, as `handoffOutcome` said it would (rulings Q2): the code has its
-  // text now (rulings Q14, its parameters `{version}` and `{runningVersion}`). _Was:_ "nothing shows and nothing is
-  // said; the offer and the import button are free", with the parameters `{ version: '0.3.0' }` (T7.1 part C, fix round
-  // 1, F5), while the code had no text.
-  it('F5: refused UPD-OLDER-THAN-DRIVE shows its notice as every refusal does: the deck’s text, its help open, its reference, said; the import button is free', async () => {
+  // text now (rulings Q14, its parameters `{version}` and `{runningVersion}`). T7.9 part C (rulings Q15): main's status
+  // after the refusal carries the kept "yes" (older-than-drive.json `otd-later-hand-off-call`, `otd-later-status-read`:
+  // `olderThanDrive` set, `offer` and `staged` null), so the slot shows UPD-OLDER-THAN-DRIVE and the import place draws no
+  // second frame: the slot's heading takes the focus. _Was:_ the status stayed READY, and the notice showed in the
+  // import place, said there ("F5: refused UPD-OLDER-THAN-DRIVE shows its notice as every refusal does: the deck’s text,
+  // its help open, its reference, said; the import button is free"; part B); before it, "nothing shows and nothing is
+  // said; the offer and the import button are free" (T7.1 part C, fix round 1, F5), while the code had no text.
+  it('F5 (rulings Q15): refused UPD-OLDER-THAN-DRIVE, the slot already showing it: one frame, the slot’s, its help open; its heading takes the focus; the import place draws and says nothing', async () => {
     const text =
       'This drive already has version 0.3.0 of HilbertRaum. This copy is the older version 0.0.0-test, so it shouldn’t ' +
       'be used with this drive.'
-    const user = renderTab(READY, {
-      updatesHandoff: vi.fn(async () =>
-        refusedAnswer({ code: 'UPD-OLDER-THAN-DRIVE', params: { version: '0.3.0', runningVersion: '0.0.0-test' } })
-      )
+    let current = READY
+    const user = renderTab(() => current, {
+      updatesHandoff: vi.fn(async () => {
+        current = updatesStatus({ drive: preparedDrive({ olderThanDrive: { version: '0.3.0' } }) })
+        return refusedAnswer({ code: 'UPD-OLDER-THAN-DRIVE', params: { version: '0.3.0', runningVersion: '0.0.0-test' } })
+      })
     })
-    const offer = await pressRestart(user)
-    await waitFor(() => expect(offer).not.toHaveAttribute('aria-disabled'))
-    const section = installSection()
-    const notice = (await within(section).findByText(text)).closest('.banner') as HTMLElement
+    await pressRestart(user)
+    const heading = await screen.findByRole('heading', { name: 'This drive has a newer version of HilbertRaum' })
+    await waitFor(() => expect(document.activeElement).toBe(heading))
+    expect(screen.getAllByText(text)).toHaveLength(1)
+    const notice = screen.getByText(text).closest('.banner') as HTMLElement
+    expect(notice.parentElement).toHaveClass('update-notice-slot')
     expect(partOf(within(notice).getByText('Quit HilbertRaum, then double-click Start HilbertRaum on the drive.'))).toHaveAttribute('open')
     expect(within(notice).getByText('Reference: UPD-OLDER-THAN-DRIVE')).toBeInTheDocument()
-    await waitFor(() => expect(saidIn(regionIn(section))).toEqual([text]))
+    const section = installSection()
+    expect(within(section).queryByText(text)).not.toBeInTheDocument()
+    await threeFrames()
+    expect(saidIn(regionIn(section))).toEqual([])
     expect(importButton()).not.toHaveAttribute('aria-disabled')
   })
 
@@ -2740,5 +2754,343 @@ describe('Settings → Updates — the review’s rows (T7.1 part C, fix round 1
       de('updates.restart.dialog.notNow'),
       de('updates.offer.ready.button')
     ])
+  })
+})
+
+// ---- App-update T7.9 part C ------------------------------------------------------------------------------------------
+//
+// Settings → Updates' slot shows the outcomes, "Updated to version" and the older-than-drive notice too, never an offer
+// (record §5.7 "One notice at a time", "Where the offers show"); "Continue the update" stands beside the line
+// UPD-IN-PROGRESS; "Last update attempt" stands under the card "This version"; Home's "Try again" hands the tab one
+// request to start the import (rulings Q13). The goldens are read by id.
+
+/** A golden of tests/fixtures/updates, read as the file stands. */
+const goldenOf = <T,>(...rel: string[]): T =>
+  JSON.parse(readFileSync(join(DESKTOP_ROOT, 'tests', 'fixtures', 'updates', ...rel), 'utf8')) as T
+/** The codes the notices of the slot show, read from each notice's reference line. */
+const slotCodes = (): string[] =>
+  Array.from(document.querySelectorAll('.update-notice-slot > .banner'), (banner) => {
+    const line = Array.from(banner.querySelectorAll('p'), (p) => p.textContent ?? '').find((text) => text.startsWith('Reference: '))
+    return line === undefined ? '?' : line.slice('Reference: '.length)
+  })
+const slotNotice = (): HTMLElement | null => document.querySelector<HTMLElement>('.update-notice-slot > .banner')
+/** Once the tab's import state has read. */
+async function tabSettled(): Promise<void> {
+  await screen.findByRole('heading', { name: 'Install an update' })
+  await act(async () => {})
+}
+const SETTINGS = 'Settings > Updates'
+
+describe('Settings → Updates — one notice at a time, by rank (T7.9 part C; places.json)', () => {
+  interface PlacesGolden {
+    mayShow: { rows: Array<{ place: string; shows: string[]; never: string[] }> }
+    cases: Array<{
+      id: string
+      standing: NoticeStanding
+      shows: Record<string, string | null>
+      afterTheOutcomeIsClosed?: Record<string, string | null>
+      afterUpdatedIsClosed?: Record<string, string | null>
+    }>
+  }
+  const PLACES = goldenOf<PlacesGolden>('notices', 'places.json')
+  const row = PLACES.mayShow.rows.find((r) => r.place === 'Settings > Updates, the notice slot')!
+  // Code 29's claim and a ✕ that closes a notice for the run live as long as their modules: each row of this block
+  // stands on its own versions and its own claim.
+  afterEach(() => takeUnheldOutcome())
+
+  it.each(row.shows)('mayShow, the slot shows %s, standing alone', async (item) => {
+    const [standing, code] = MAY_SHOW_STANDING[item]!
+    renderTab(standingStatus(standing))
+    await tabSettled()
+    expect(slotCodes()).toEqual([code])
+  })
+
+  it.each(row.never)('mayShow, the slot never shows %s (it stands with the import)', async (item) => {
+    const [standing] = MAY_SHOW_STANDING[item]!
+    renderTab(standingStatus(standing))
+    await tabSettled()
+    expect(slotCodes()).toEqual([])
+  })
+
+  it.each(PLACES.cases.filter((c) => SETTINGS in c.shows).map((c) => [c.id, c] as const))('%s', async (_id, golden) => {
+    vi.resetModules()
+    const { SettingsScreen: FreshSettings } = await import('../../src/renderer/screens/SettingsScreen')
+    const user = userEvent.setup()
+    stubApi({
+      updatesStatus: vi.fn(async () => standingStatus(golden.standing)),
+      updatesNotice: vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' }))
+    })
+    render(<FreshSettings tab="updates" />)
+    await tabSettled()
+    expect(slotCodes()).toEqual(golden.shows[SETTINGS] === null ? [] : [golden.shows[SETTINGS]])
+    const after = golden.afterTheOutcomeIsClosed ?? golden.afterUpdatedIsClosed
+    if (after === undefined || !(SETTINGS in after)) return
+    await user.click(within(slotNotice()!).getByRole('button', { name: 'Dismiss' }))
+    expect(slotCodes()).toEqual(after[SETTINGS] === null ? [] : [after[SETTINGS]])
+  })
+
+  it('the slot reports `shown` once for the notice it shows, and `closed` for an outcome’s ✕; the reminder behind it is reported shown', async () => {
+    vi.resetModules()
+    const { SettingsScreen: FreshSettings } = await import('../../src/renderer/screens/SettingsScreen')
+    const user = userEvent.setup()
+    const notice = vi.fn<PreloadApi['updatesNotice']>(() => new Promise(() => {}))
+    stubApi({ updatesStatus: vi.fn(async () => standingStatus({ outcome: 'UPD-FALLBACK', reminder: 'UPD-AGE-REMINDER' })), updatesNotice: notice })
+    render(<FreshSettings tab="updates" />)
+    await tabSettled()
+    await waitFor(() => expect(notice.mock.calls).toEqual([[{ event: 'shown', code: 'UPD-FALLBACK' }]]))
+    await user.click(within(slotNotice()!).getByRole('button', { name: 'Dismiss' }))
+    await waitFor(() =>
+      expect(notice.mock.calls.slice(1)).toEqual([[{ event: 'closed', code: 'UPD-FALLBACK' }], [{ event: 'shown', code: 'UPD-AGE-REMINDER' }]])
+    )
+  })
+})
+
+describe('Settings → Updates — the outcome notices’ buttons (T7.9 part C; codes.json `buttons`)', () => {
+  afterEach(() => takeUnheldOutcome())
+
+  it('UPD-FALLBACK: “Try again” starts the import here, as the import button does; the run shows in the import place', async () => {
+    const answer = deferred<ImportFileAnswer>()
+    const importFile = vi.fn<PreloadApi['updatesImportFile']>(() => answer.promise)
+    const user = renderTab(updatesStatus({ drive: preparedDrive({ outcome: outcomeOf('UPD-FALLBACK', '0.2.7') }) }), {
+      updatesImportFile: importFile
+    })
+    await tabSettled()
+    await user.click(within(slotNotice()!).getByRole('button', { name: 'Try again' }))
+    expect(importFile).toHaveBeenCalledTimes(1)
+    expect(importButton()).toHaveAttribute('aria-disabled', 'true')
+    // A second press while the call goes starts nothing.
+    await user.click(within(slotNotice()!).getByRole('button', { name: 'Try again' }))
+    expect(importFile).toHaveBeenCalledTimes(1)
+    answer.resolve({ kind: 'cancelled' })
+    await waitFor(() => expect(importButton()).not.toHaveAttribute('aria-disabled'))
+  })
+
+  // codes.json `buttons`, UPD-HELPER-BLOCKED `where`: beside a prepared update's card (Settings → Updates) it does not
+  // stand: the offer stands in the card.
+  it('UPD-HELPER-BLOCKED with `retry`: no “Try again on this computer” here; the card’s “Restart and update” stands', async () => {
+    renderTab(updatesStatus({ drive: readyDrive('0.2.0', { outcome: outcomeOf('UPD-HELPER-BLOCKED', '0.2.0', true) }) }))
+    await tabSettled()
+    expect(slotCodes()).toEqual(['UPD-HELPER-BLOCKED'])
+    expect(screen.queryByRole('button', { name: 'Try again on this computer' })).not.toBeInTheDocument()
+    expect(within(await findCard()).getByRole('button', { name: RESTART })).toBeVisible()
+  })
+})
+
+describe('Settings → Updates — “Continue the update” beside the line UPD-IN-PROGRESS (T7.9 part C; offers.json)', () => {
+  afterEach(() => takeUnheldOutcome())
+
+  const IN_PROGRESS = updatesStatus({ drive: preparedDrive({ inProgress: true, offer: { kind: 'continue', version: null } }) })
+  const CONTINUE = 'Continue the update'
+
+  it('of-import-in-progress: an import refused UPD-IN-PROGRESS: the line UPD-IN-PROGRESS with the golden’s one button; no second frame', async () => {
+    interface OffersGolden {
+      importWhileInProgress: { cases: Array<{ id: string; expect: { code: string; window: { code: string; buttons: MessageKey[] } } }> }
+      places: { rows: Array<{ place: string; continue: string; inTheNoticeSlot: boolean }> }
+    }
+    const golden = goldenOf<OffersGolden>('offers', 'offers.json').importWhileInProgress.cases.find((c) => c.id === 'of-import-in-progress')!
+    let current = CALM
+    const user = renderTab(() => current, {
+      updatesImportFile: vi.fn(async (): Promise<ImportFileAnswer> => {
+        current = IN_PROGRESS
+        return { kind: 'refused', refusal: { code: 'UPD-IN-PROGRESS', params: {} } }
+      })
+    })
+    await user.click(await screen.findByRole('button', { name: IMPORT }))
+    const section = installSection()
+    const line = await within(section).findByText(`Reference: ${golden.expect.window.code}`)
+    const frame = line.closest('.banner') as HTMLElement
+    expect(within(section).getAllByText(`Reference: ${golden.expect.window.code}`)).toHaveLength(1)
+    expect(within(frame).getAllByRole('button').filter((b) => b.closest('details') === null && b.getAttribute('aria-label') === null).map((b) => b.textContent)).toEqual(
+      golden.expect.window.buttons.map((key) => t('en', key))
+    )
+    expect(slotCodes()).toEqual([])
+  })
+
+  it('a press sends `continue`; the button is marked disabled while the call goes, with the focus', async () => {
+    const handoff = vi.fn<PreloadApi['updatesHandoff']>(() => new Promise<HandoffAnswer>(() => {}))
+    const user = renderTab(IN_PROGRESS, { updatesHandoff: handoff })
+    await tabSettled()
+    const button = await within(installSection()).findByRole('button', { name: CONTINUE })
+    await user.click(button)
+    expect(handoff.mock.calls).toEqual([[{ action: 'continue' }]])
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(document.activeElement).toBe(button)
+  })
+
+  it('a `confirm` opens the restart dialog whose confirm repeats “Continue the update”, and sends the token', async () => {
+    const handoff = vi
+      .fn<PreloadApi['updatesHandoff']>()
+      .mockResolvedValueOnce({ kind: 'confirm', token: 'token-9', version: null, mac: false })
+      .mockReturnValueOnce(new Promise<HandoffAnswer>(() => {}))
+    const user = renderTab(IN_PROGRESS, { updatesHandoff: handoff })
+    await tabSettled()
+    await user.click(await within(installSection()).findByRole('button', { name: CONTINUE }))
+    const dialog = await screen.findByRole('alertdialog', { name: DIALOG_TITLE })
+    expect(within(dialog).getAllByRole('button').map((b) => b.textContent)).toEqual([NOT_NOW, CONTINUE])
+    await user.click(within(dialog).getByRole('button', { name: CONTINUE }))
+    expect(handoff.mock.calls[1]).toEqual([{ action: 'confirm', confirmToken: 'token-9' }])
+  })
+
+  // F6's rule (T7.1 part C fix round 1) for `continue` (blast-radius D41): a late `confirm` of "Continue the update"
+  // names no version, and is compared with the `continue` offer: it opens the dialog while main still offers `continue`.
+  it.each<[string, UpdatesStatus, boolean]>([
+    ['main still offers `continue`: the dialog opens once at the next import place', IN_PROGRESS, true],
+    ['the offer is gone: dropped, no dialog', updatesStatus({ drive: preparedDrive() }), false]
+  ])('a late `confirm` of “Continue the update”, %s', async (_title, after, opens) => {
+    const main = { status: IN_PROGRESS, reads: 0 }
+    const answer = deferred<HandoffAnswer>()
+    const read = (): UpdatesStatus => {
+      main.reads += 1
+      return main.status
+    }
+    const user = renderTab(read, { updatesHandoff: vi.fn(() => answer.promise) })
+    await tabSettled()
+    await user.click(await within(installSection()).findByRole('button', { name: CONTINUE }))
+    main.status = updatesStatus({ drive: IN_PROGRESS.drive, handoff: { state: 'checking', done: 0, total: 0 } })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+    })
+    cleanup()
+    main.status = after
+    const before = main.reads
+    answer.resolve({ kind: 'confirm', token: 'token-9', version: null, mac: false })
+    await waitFor(() => expect(main.reads).toBeGreaterThan(before))
+    await act(async () => {})
+
+    const redeem = vi.fn(async (): Promise<HandoffAnswer> => ({ kind: 'aborted' }))
+    renderTab(read, { updatesHandoff: redeem })
+    // The dialog, when it opens, hides the page behind it: wait for the tab's own import place to have read first.
+    await waitFor(() => expect(document.querySelector('.update-import-place')).not.toBeNull())
+    await act(async () => {})
+    if (!opens) {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+      expect(redeem).not.toHaveBeenCalled()
+      return
+    }
+    const dialog = await screen.findByRole('alertdialog', { name: DIALOG_TITLE })
+    expect(within(dialog).getByRole('button', { name: CONTINUE })).toBeVisible()
+  })
+})
+
+describe('Settings → Updates — “Last update attempt” (T7.9 part C; codes.json `lastAttempt`)', () => {
+  interface LastAttemptGolden {
+    lastAttempt: { label: MessageKey; none: MessageKey; unknown: { key: MessageKey }; byCode: Record<string, MessageKey> }
+  }
+  const LAST = goldenOf<LastAttemptGolden>('notices', 'codes.json').lastAttempt
+  /** The line under the card "This version": its label and its text. */
+  const lastLine = (): { label: string; text: string; el: HTMLElement } => {
+    const el = document.querySelector<HTMLElement>('.update-last-attempt')!
+    return { label: el.querySelector('dt')?.textContent ?? '', text: el.querySelector('dd')?.textContent ?? '', el }
+  }
+
+  it.each([
+    ...Object.entries(LAST.byCode).map(([code, key]) => [code, { code, version: '0.2.0' }, t('en', key, { version: '0.2.0' })] as const),
+    ['a code this version does not know', { code: 'a-later-code', version: '0.2.0' }, t('en', LAST.unknown.key, { version: '0.2.0', code: 'a-later-code' })] as const,
+    ['none', null, t('en', LAST.none)] as const
+  ])('%s: the line’s text, under the card “This version”; no live role, no copy button', async (_title, lastAttempt, text) => {
+    renderTab(updatesStatus({ drive: preparedDrive({ lastAttempt }) }))
+    await tabSettled()
+    const line = lastLine()
+    expect(line.label).toBe(t('en', LAST.label))
+    expect(line.text).toBe(text)
+    const card = screen.getByRole('heading', { name: 'This version' }).closest('section') as HTMLElement
+    expect(card.compareDocumentPosition(line.el) & FOLLOWS).toBeTruthy()
+    expect(line.el.closest('section')).toBeNull()
+    // No live role on the line itself or inside it.
+    expect([line.el.getAttribute('role'), line.el.getAttribute('aria-live')]).toEqual([null, null])
+    expect(liveRolesIn(line.el)).toEqual([])
+    expect(within(line.el).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('the line stays when the outcome notice is closed', async () => {
+    const user = renderTab(updatesStatus({ drive: preparedDrive({ outcome: outcomeOf('UPD-BLOCKED', '0.2.8'), lastAttempt: { code: 'blocked', version: '0.2.8' } }) }))
+    await tabSettled()
+    await user.click(within(slotNotice()!).getByRole('button', { name: 'Dismiss' }))
+    expect(lastLine().text).toBe('A computer’s security settings stopped version 0.2.8 from starting.')
+  })
+})
+
+describe('Settings → Updates — Home’s “Try again” request (T7.9 part C; rulings Q13)', () => {
+  it('a pending request starts the import once the tab has read, and is taken once', async () => {
+    const importFile = vi.fn<PreloadApi['updatesImportFile']>(() => new Promise<ImportFileAnswer>(() => {}))
+    stubApi({ updatesStatus: vi.fn(async () => CALM), updatesImportFile: importFile })
+    let pending = true
+    const take = vi.fn(() => {
+      const was = pending
+      pending = false
+      return was
+    })
+    const request = { get pending() { return pending }, take }
+    const { rerender } = render(
+      <UpdatesImportRequestContext.Provider value={request}>
+        <SettingsScreen tab="updates" />
+      </UpdatesImportRequestContext.Provider>
+    )
+    await waitFor(() => expect(importFile).toHaveBeenCalledTimes(1))
+    rerender(
+      <UpdatesImportRequestContext.Provider value={{ ...request, pending: true }}>
+        <SettingsScreen tab="updates" />
+      </UpdatesImportRequestContext.Provider>
+    )
+    await act(async () => {})
+    expect(take).toHaveBeenCalledTimes(1)
+    expect(importFile).toHaveBeenCalledTimes(1)
+  })
+
+  it('no request: the tab starts nothing', async () => {
+    stubApi({ updatesStatus: vi.fn(async () => CALM) })
+    render(<SettingsScreen tab="updates" />)
+    await tabSettled()
+    await act(async () => {})
+    // The tab stubs no import channel: a call would fail the row (tests/setup.ts, #832).
+  })
+})
+
+describe('Settings → Updates — “Updated to version” (T7.5a part B; confirm/cases.json `window`)', () => {
+  interface ConfirmGolden {
+    cases: Array<{ id: string; expect?: { status?: { updated?: { version: string } | null }; window?: { code: string } | null } }>
+  }
+  const CASES = goldenOf<ConfirmGolden>('confirm', 'cases.json').cases.filter((c) => c.expect !== undefined && 'window' in c.expect)
+
+  it.each(CASES.map((c) => [c.id, c] as const))('%s: the slot as the case’s `window` says', async (_id, golden) => {
+    vi.resetModules()
+    const { SettingsScreen: FreshSettings } = await import('../../src/renderer/screens/SettingsScreen')
+    const updated = golden.expect!.status?.updated ?? null
+    stubApi({
+      updatesStatus: vi.fn(async () => updatesStatus({ drive: preparedDrive({ updated: updated === null ? null : { version: updated.version, summary: null } }) })),
+      updatesNotice: vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' }))
+    })
+    render(<FreshSettings tab="updates" />)
+    await tabSettled()
+    expect(slotCodes()).toEqual(golden.expect!.window === null ? [] : [golden.expect!.window!.code])
+  })
+})
+
+// T7.9 part C (older-than-drive.json `otd-later-unlocked-workspace`; record §5.7 "The older-than-drive notice"): a "yes"
+// found later in a run, the workspace unlocked, shows in the tab's slot in the offer rank, its heading takes the focus, and
+// "Quit HilbertRaum" asks main for its normal quit, never the page's own close. The workspace stays as it is: the tab
+// locks nothing (the golden's `workspaceStays`).
+describe('Settings → Updates — the older-than-drive notice in an unlocked workspace (T7.9 part C)', () => {
+  interface OlderGolden {
+    laterInARun: { cases: Array<{ id: string; host?: { workspace: string }; expect: { workspaceStays?: string; window?: { places?: string[]; slot?: string; code: string } } }> }
+  }
+  const CASE = goldenOf<OlderGolden>('offers', 'older-than-drive.json').laterInARun.cases.find((c) => c.id === 'otd-later-unlocked-workspace')!
+
+  it('otd-later-unlocked-workspace: the slot shows it, its heading takes the focus; “Quit HilbertRaum” calls main’s quit, never window.close()', async () => {
+    expect(CASE.host?.workspace).toBe('unlocked')
+    expect(CASE.expect.workspaceStays).toBe('unlocked')
+    expect(CASE.expect.window?.places).toContain(SETTINGS)
+    const quitApp = vi.fn<PreloadApi['quitApp']>(async () => undefined)
+    const close = vi.spyOn(window, 'close').mockImplementation(() => {})
+    const user = renderTab(standingStatus({ olderThanDrive: 'UPD-OLDER-THAN-DRIVE' }), { quitApp })
+    await tabSettled()
+    expect(slotCodes()).toEqual([CASE.expect.window!.code])
+    const heading = within(slotNotice()!).getByRole('heading', { name: 'This drive has a newer version of HilbertRaum' })
+    await waitFor(() => expect(document.activeElement).toBe(heading))
+    await user.click(within(slotNotice()!).getByRole('button', { name: 'Quit HilbertRaum' }))
+    expect(quitApp).toHaveBeenCalledTimes(1)
+    expect(quitApp.mock.calls[0]).toEqual([])
+    expect(close).not.toHaveBeenCalled()
+    close.mockRestore()
   })
 })

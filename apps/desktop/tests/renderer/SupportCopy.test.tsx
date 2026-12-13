@@ -257,7 +257,9 @@ describe('SupportCopy — the pending call of this window (record §3.5 `busy` r
     stubApi({
       updatesStatus: vi.fn(async () => updatesStatus({ buildDate: BUILD_DATE, drive: preparedDrive({ staged: { version: '0.4.0' } }) })),
       updatesSupportDetails: details as unknown as PreloadApi['updatesSupportDetails'],
-      copyToClipboard: vi.fn(async () => true)
+      copyToClipboard: vi.fn(async () => true),
+      // App-update T7.9 part C (record §5.7 "When a shown notice is logged"): the slot reports the reminder it shows.
+      updatesNotice: vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' }))
     })
     render(<SettingsScreen tab="updates" />)
     const importButton = await screen.findByRole('button', { name: IMPORT })

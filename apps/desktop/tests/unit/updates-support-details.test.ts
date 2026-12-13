@@ -67,7 +67,7 @@ describe('G1: every accepted update.log line of the F-11 golden copies as its `c
 // ---- the reference list (record §5.9 `Reference` V2, §3.7)
 
 describe('SUPPORT_REFERENCE_CODES: the codes a notice with the button passes (record §5.9 `Reference`)', () => {
-  it('every ImportRefusalCode and the record\u{2019}s ten others; never the Mac notice\u{2019}s UPD-MAC-CACHE-COPY', () => {
+  it('every ImportRefusalCode, the record\u{2019}s ten others and the nine outcome codes, those last; never the Mac notice\u{2019}s UPD-MAC-CACHE-COPY', () => {
     const P4 = ['UPD-NOT-AVAILABLE', 'UPD-TOO-NEW', 'UPD-FILE-DAMAGED', 'UPD-NOT-GENUINE', 'UPD-UNKNOWN-SIGNER', 'UPD-FOR-NEWER-HILBERTRAUM', 'UPD-NOT-AN-UPDATE', 'UPD-WRONG-CHANNEL', 'UPD-NEEDS-IN-BETWEEN', 'UPD-SAME-OR-OLDER', 'UPD-ABOVE-MAX-VERSION', 'UPD-CANT-CHECK-LINUX-FLOOR', 'UPD-OS-TOO-OLD']
     const P6 = ['UPD-DOWNLOAD-INCOMPLETE', 'UPD-NO-HELPER', 'UPD-PATH-TOO-LONG', 'UPD-DRIVE-READ-ONLY', 'UPD-FILE-TOO-BIG-FOR-DRIVE', 'UPD-CANT-READ-FILE', 'UPD-CANT-WRITE-DRIVE', 'UPD-IN-PROGRESS', 'UPD-POLICY-MANAGED', 'UPD-POLICY-INVALID', 'UPD-DRIVE-FULL', 'UPD-NOT-A-DRIVE']
     // P7 (T7.1 rulings Q6): the synced-folder check's refusal joins ImportRefusalCode.
@@ -77,7 +77,12 @@ describe('SUPPORT_REFERENCE_CODES: the codes a notice with the button passes (re
     // T7.1 part C (record §3.7 the copy button's codes; rulings Q1/Q17): the hand-off's two refusals with the button,
     // the not-the-drive's-app box and the helper-blocked box.
     const OTHERS = ['UPD-ISSUED-IN-FUTURE', 'UPD-OTHER-SYSTEM-FLOOR', 'UPD-OLD-FILE', 'UPD-FILE-DAMAGED-ON-DRIVE', 'UPD-POLICY-UNREADABLE', 'UPD-AGE-REMINDER', 'UPD-SUPPORT-ENDED', 'UPD-SUPPORT-ENDED-LONG-AGO', 'UPD-NOT-DRIVE-APP', 'UPD-HELPER-BLOCKED']
-    expect([...SUPPORT_REFERENCE_CODES].sort()).toEqual([...P4, ...P6, ...P7, ...OTHERS].sort())
+    // T7.9 part C (record "The notices that carry 'Copy details for support'", CF-67): the outcome notices with the
+    // button, appended at the list's end, so every code before them keeps its place. UPD-UPDATED and UPD-CONTINUE have
+    // none. _Was:_ the title "every ImportRefusalCode and the record's ten others", and the list without OUTCOMES.
+    const OUTCOMES = ['UPD-FALLBACK', 'UPD-FALLBACK-AGAIN', 'UPD-WENT-BACK', 'UPD-INCOMPLETE', 'UPD-TIMEOUT', 'UPD-IO-ERROR', 'UPD-BLOCKED', 'UPD-RESTORED', 'UPD-UNKNOWN-RESULT']
+    expect([...SUPPORT_REFERENCE_CODES].sort()).toEqual([...P4, ...P6, ...P7, ...OTHERS, ...OUTCOMES].sort())
+    expect(SUPPORT_REFERENCE_CODES.slice(-OUTCOMES.length)).toEqual(OUTCOMES)
     expect(SUPPORT_REFERENCE_CODES).not.toContain('UPD-MAC-CACHE-COPY')
     expect(Object.isFrozen(SUPPORT_REFERENCE_CODES)).toBe(true)
   })
