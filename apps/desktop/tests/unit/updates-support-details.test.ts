@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as ts from 'typescript'
 import { createHash, sign } from 'node:crypto'
-import { linkSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { linkSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { redactLogText, type LogRedactionRoots } from '../../src/main/services/log-redact'
@@ -889,6 +889,53 @@ describe('`Start files`: against the applied envelope, verified once per SHA-256
     write(root, 'updates/applied/1.1.0.dsse.json', envelope('1.1.0', [[START[0]!, content('a')], [START[0]!, content('z')]]))
     write(root, START[0]!, content('a'))
     expect(await blockOf(driveOf(root, { keys: KEYS }))).toBe(expected({ ...BASE, 'Start files': firstOnly('same') }))
+  })
+
+  // CF-90 (Δ-123; the update walk's S-4, owner 2026-12-13; record §5.9 `Start files`, §2.4 `install_as`): a start file is
+  // found by its entry's root name, its `install_as` when that is a string, else its `name`. make-payload gives
+  // `start-hilbertraum.sh`, whose root name is itself a member name, no `install_as`; `envelope()` above gives every
+  // start file one, so no row above saw that shape.
+  it('an entry with no install_as whose name is the root name (start-hilbertraum.sh, as make-payload writes it) is that file\u{2019}s entry: same, then different, then missing (CF-90)', async () => {
+    const root = scratchRoot()
+    write(root, 'updates/applied/1.1.0.dsse.json', signedEnvelope('1.1.0', [{ name: START[2], size: content('c').length, sha256: sha(content('c')) }]))
+    const shOnly = (state: string): string => `${START[0]}=not listed, ${START[1]}=not listed, ${START[2]}=${state}, ${START[3]}=not listed`
+    const drive = driveOf(root, { keys: KEYS })
+    write(root, START[2]!, content('c'))
+    expect(await blockOf(drive)).toBe(expected({ ...BASE, 'Start files': shOnly('same') }))
+    write(root, START[2]!, content('d'))
+    expect(await blockOf(drive)).toBe(expected({ ...BASE, 'Start files': shOnly('different') }))
+    rmSync(join(root, START[2]!))
+    expect(await blockOf(drive)).toBe(expected({ ...BASE, 'Start files': shOnly('missing') }))
+  })
+
+  it.each<[string, unknown[], string]>([
+    [
+      'an entry named start-hilbertraum.sh whose install_as is another root name is that name\u{2019}s entry, never the .sh\u{2019}s: the .sh stays `not listed`',
+      [{ name: 'start-hilbertraum.sh', size: 1, sha256: '0'.repeat(64), install_as: 'Start HilbertRaum.command' }],
+      'Start HilbertRaum.cmd=not listed, Start HilbertRaum.command=different, start-hilbertraum.sh=not listed, READ ME FIRST.txt=not listed'
+    ],
+    [
+      'of an install_as entry and a name entry with one root name, the first in files[]\u{2019}s order decides (the install_as one first)',
+      [
+        { name: 'member-0.txt', size: content('c').length, sha256: sha(content('c')), install_as: 'start-hilbertraum.sh' },
+        { name: 'start-hilbertraum.sh', size: content('z').length, sha256: sha(content('z')) }
+      ],
+      'Start HilbertRaum.cmd=not listed, Start HilbertRaum.command=not listed, start-hilbertraum.sh=same, READ ME FIRST.txt=not listed'
+    ],
+    [
+      'of an install_as entry and a name entry with one root name, the first in files[]\u{2019}s order decides (the name one first)',
+      [
+        { name: 'start-hilbertraum.sh', size: content('c').length, sha256: sha(content('c')) },
+        { name: 'member-1.txt', size: content('z').length, sha256: sha(content('z')), install_as: 'start-hilbertraum.sh' }
+      ],
+      'Start HilbertRaum.cmd=not listed, Start HilbertRaum.command=not listed, start-hilbertraum.sh=same, READ ME FIRST.txt=not listed'
+    ]
+  ])('%s (CF-90)', async (_label, files, line) => {
+    const root = scratchRoot()
+    write(root, 'updates/applied/1.1.0.dsse.json', signedEnvelope('1.1.0', files))
+    // Every start file stands at the root, so a wrong match gives `same` or `different`, never `not listed`.
+    for (const name of START) write(root, name, content('c'))
+    expect(await blockOf(driveOf(root, { keys: KEYS }))).toBe(expected({ ...BASE, 'Start files': line }))
   })
 
   it('a verified envelope whose files[] do not read (an entry\u{2019}s size below 0): the whole line `not checked`', async () => {

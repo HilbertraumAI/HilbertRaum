@@ -333,10 +333,15 @@ async function driveWritableValue(drive: SupportDriveInput, updatesDir: string):
   return answer === null ? 'yes' : `no code=${answer.refusal.code}`
 }
 
-/** One start file against its entry: `same`, `different` (a size that differs, a link or a folder at the name, a hash
- *  that differs), `missing`, or null for a read that failed. */
-async function startFileState(ctx: StagingContext, entry: AcceptedFile): Promise<string | null> {
-  const read = await readCheckedFile(join(ctx.root, entry.installAs!), ctx.fs, ctx.platform, async (handle, size) => {
+/** A payload entry's root name (record §2.4 `install_as`): its `install_as` when a string, else its member name. A copy
+ *  of the Kit builder's `rootNameOf` (`commercial-drive.ts`): a shared one would change a third module, and the homes
+ *  that fit are `shared/updates/types.ts`, which holds types only, and the frozen `payload.ts` (CF-90). */
+const rootNameOf = (file: AcceptedFile): string => file.installAs ?? file.name
+
+/** One start file, at its root name `name`, against its entry: `same`, `different` (a size that differs, a link or a
+ *  folder at the name, a hash that differs), `missing`, or null for a read that failed. */
+async function startFileState(ctx: StagingContext, name: string, entry: AcceptedFile): Promise<string | null> {
+  const read = await readCheckedFile(join(ctx.root, name), ctx.fs, ctx.platform, async (handle, size) => {
     if (size !== entry.size) return 'different'
     const hash = createHash('sha256')
     const chunk = Buffer.alloc(Math.max(1, Math.min(HASH_CHUNK_BYTES, size)))
@@ -360,12 +365,13 @@ async function startFilesValue(drive: SupportDriveInput, updatesDir: string, run
   if (kept === null || kept.files === null || kept.version !== runningVersion) return NOT_CHECKED
   const parts: string[] = []
   for (const name of START_FILE_NAMES) {
-    const entry = kept.files.find((file) => file.installAs === name)
+    // By the entry's root name, byte for byte; of two entries with one root name, the first in `files[]` decides (CF-90).
+    const entry = kept.files.find((file) => rootNameOf(file) === name)
     if (entry === undefined) {
       parts.push(`${name}=not listed`)
       continue
     }
-    const state = await startFileState(ctx, entry)
+    const state = await startFileState(ctx, name, entry)
     if (state === null) return NOT_CHECKED
     parts.push(`${name}=${state}`)
   }
