@@ -2163,8 +2163,8 @@ export const fr: UiCatalog<'fr'> = {
   'diag.audit.knowledge_pack_article_saved':
     'Article d’un pack de connaissances enregistré comme document',
   'diag.audit.update_staged': 'Mise à jour préparée',
-  'diag.audit.update_applied': 'Update installed',
-  'diag.audit.update_rolled_back': 'Previous version restored',
+  'diag.audit.update_applied': 'Mise à jour installée',
+  'diag.audit.update_rolled_back': 'Version précédente restaurée',
   'diag.accel.gpuFallbackName': 'Carte graphique',
   'diag.accel.gpu': '{name} (GPU)',
   'diag.accel.mock': 'Mode démo intégré',
@@ -2186,8 +2186,8 @@ export const fr: UiCatalog<'fr'> = {
   'diag.app.driveVersionNone': 'non enregistrée',
   'diag.app.stagedUpdate': 'Mise à jour préparée',
   'diag.app.stagedUpdateNone': 'aucune',
-  'diag.app.stagedUpdateInProgress': 'update in progress',
-  'diag.app.lastUpdate': 'Last update attempt',
+  'diag.app.stagedUpdateInProgress': 'mise à jour pas encore terminée',
+  'diag.app.lastUpdate': 'Dernière tentative de mise à jour',
   'diag.app.unknown': 'non disponible',
   'diag.app.selectedModel': 'Modèle sélectionné',
   'diag.app.noneSelected': 'aucun',
@@ -2724,31 +2724,33 @@ export const fr: UiCatalog<'fr'> = {
     'pas modifié.',
   'updates.staged.discarded': 'La mise à jour préparée a été retirée de ce disque.',
   'updates.offer.ready.text':
-    'Version {version} of HilbertRaum is prepared on this drive. To install it, choose Restart and ' +
-    'update.',
+    'La version {version} de HilbertRaum est préparée sur ce disque. Pour l’installer, choisissez ' +
+    '«\u00A0Redémarrer et mettre à jour\u00A0».',
   'updates.offer.ready.help':
-    'Before anything is installed, HilbertRaum checks the prepared update and tells you what happens ' +
-    'next. If you do not want this update, choose Do not install this update\u00A0: the prepared ' +
-    'update is then removed from this drive, and your update file is not changed.',
+    'Avant toute installation, HilbertRaum vérifie la mise à jour préparée et vous indique ce qui se ' +
+    'passe ensuite. Si vous ne voulez pas de cette mise à jour, choisissez «\u00A0Ne pas installer ' +
+    'cette mise à jour\u00A0»\u00A0: la mise à jour préparée est alors retirée de ce disque, et ' +
+    'votre fichier de mise à jour n’est pas modifié.',
   'updates.offer.ready.helpNoDiscard':
-    'Before anything is installed, HilbertRaum checks the prepared update and tells you what happens ' +
-    'next. If you do not want this update, you can remove it in Settings → Updates (or, before you ' +
-    'unlock, under Updates and help)\u00A0: choose Do not install this update there.',
-  'updates.offer.ready.button': 'Restart and update',
-  'updates.offer.olderThanDrive.title': 'This drive has a newer version of HilbertRaum',
+    'Avant toute installation, HilbertRaum vérifie la mise à jour préparée et vous indique ce qui se ' +
+    'passe ensuite. Si vous ne voulez pas de cette mise à jour, vous pouvez la retirer dans ' +
+    'Paramètres → Mises à jour (ou, avant de déverrouiller, dans «\u00A0Mises à jour et ' +
+    'aide\u00A0»)\u00A0: choisissez-y «\u00A0Ne pas installer cette mise à jour\u00A0».',
+  'updates.offer.ready.button': 'Redémarrer et mettre à jour',
+  'updates.offer.olderThanDrive.title': 'Ce disque contient une version plus récente de HilbertRaum',
   'updates.offer.olderThanDrive.text':
-    'This drive already has version {version} of HilbertRaum. This copy is the older version ' +
-    '{runningVersion}, so it should not be used with this drive.',
+    'Ce disque contient déjà la version {version} de HilbertRaum. Cette copie est la version plus ' +
+    'ancienne {runningVersion}, elle ne devrait donc pas être utilisée avec ce disque.',
   'updates.offer.olderThanDrive.help':
-    'Quit HilbertRaum, then double-click Start HilbertRaum on the drive.',
+    'Quittez HilbertRaum, puis double-cliquez sur «\u00A0Start HilbertRaum\u00A0» sur le disque.',
   'updates.offer.continue.text':
-    'An update of this drive was started and is not finished yet. To finish it, choose Continue the ' +
-    'update.',
+    'Une mise à jour de ce disque a été lancée et n’est pas encore terminée. Pour la terminer, ' +
+    'choisissez «\u00A0Poursuivre la mise à jour\u00A0».',
   'updates.offer.continue.help':
-    'HilbertRaum then closes to finish the update, and opens again by itself. You can also quit ' +
-    'HilbertRaum and double-click Start HilbertRaum on the drive\u00A0: that continues the update ' +
-    'too.',
-  'updates.offer.continue.button': 'Continue the update',
+    'HilbertRaum se ferme alors pour terminer la mise à jour, puis se rouvre automatiquement. Vous ' +
+    'pouvez aussi quitter HilbertRaum et double-cliquer sur «\u00A0Start HilbertRaum\u00A0» sur le ' +
+    'disque\u00A0: la mise à jour se poursuit aussi de cette façon.',
+  'updates.offer.continue.button': 'Poursuivre la mise à jour',
   'updates.arrive.title': 'Comment obtenir les mises à jour',
   'updates.arrive.listed':
     'Les nouvelles versions sont répertoriées à l’adresse {address}. Si cette page n’est pas ' +
@@ -2947,13 +2949,13 @@ export const fr: UiCatalog<'fr'> = {
     'Libérez de l’espace sur ce disque, puis réessayez. Ne supprimez pas le dossier ' +
     '«\u00A0workspace\u00A0»\u00A0: il contient vos documents et vos conversations.',
   'updates.drive.syncedFolder.text':
-    'The HilbertRaum folder is kept in sync with an online storage service (OneDrive, iCloud or ' +
-    'Dropbox, for example), so updates cannot be installed here. Nothing was installed. Your ' +
-    'workspace is unchanged.',
+    'Le dossier HilbertRaum est synchronisé avec un service de stockage en ligne (OneDrive, iCloud ' +
+    'ou Dropbox, par exemple), les mises à jour ne peuvent donc pas être installées ici. Rien n’a ' +
+    'été installé. Votre espace de travail n’a pas été modifié.',
   'updates.drive.syncedFolder.help':
-    'Quit HilbertRaum. Move the whole HilbertRaum folder, with everything in it, to a USB drive or ' +
-    'to a folder on this computer that is not synced. Then start HilbertRaum from there and try ' +
-    'again.',
+    'Quittez HilbertRaum. Déplacez tout le dossier HilbertRaum, avec tout son contenu, vers un ' +
+    'disque USB ou vers un dossier de cet ordinateur qui n’est pas synchronisé. Démarrez ensuite ' +
+    'HilbertRaum depuis cet emplacement et réessayez.',
   'updates.import.notADrive.text':
     'Cette copie de HilbertRaum ne s’exécute pas depuis un disque configuré pour HilbertRaum, elle ' +
     'ne peut donc pas installer de fichiers de mise à jour.',
@@ -2984,155 +2986,176 @@ export const fr: UiCatalog<'fr'> = {
     'le fichier de mise à jour\u00A0: dans Paramètres → Mises à jour, choisissez «\u00A0Installer ' +
     'une mise à jour depuis un fichier…\u00A0».',
   'updates.restart.taskRunning.text.ocr':
-    'If you update now, reading the scan stops, and the pages read so far are lost.',
+    'Si vous lancez la mise à jour maintenant, la lecture du document numérisé s’arrête et les pages ' +
+    'déjà lues sont perdues.',
   'updates.restart.taskRunning.text.translation':
-    'If you update now, the translation stops, and the part translated so far is lost.',
+    'Si vous lancez la mise à jour maintenant, la traduction s’arrête et la partie déjà traduite est ' +
+    'perdue.',
   'updates.restart.taskRunning.text.several':
-    'If you update now, the document tasks that are running or waiting stop, and their work so far ' +
-    'is lost.',
+    'Si vous lancez la mise à jour maintenant, les tâches sur les documents en cours ou en attente ' +
+    's’arrêtent et le travail déjà fait est perdu.',
   'updates.restart.taskRunning.help':
-    'To keep that work, choose Let it finish first. Nothing is changed, and you can start the update ' +
-    'again when the task is done.',
-  'updates.restart.taskRunning.wait': 'Let it finish first',
-  'updates.restart.taskRunning.proceed': 'Update anyway',
-  'updates.restart.unsaved.text': 'If you update now, these changes are lost.',
+    'Pour conserver ce travail, choisissez «\u00A0Laisser terminer d’abord\u00A0». Rien n’est ' +
+    'modifié, et vous pouvez relancer la mise à jour quand la tâche est terminée.',
+  'updates.restart.taskRunning.wait': 'Laisser terminer d’abord',
+  'updates.restart.taskRunning.proceed': 'Mettre à jour quand même',
+  'updates.restart.unsaved.text':
+    'Si vous lancez la mise à jour maintenant, ces modifications sont perdues.',
   'updates.restart.unsaved.help':
-    'Check that the drive is still connected and has free space, then choose Try again. If you ' +
-    'choose Cancel the update, HilbertRaum stays open and nothing is changed\u00A0; you can start ' +
-    'the update again later.',
-  'updates.restart.unsaved.cancel': 'Cancel the update',
-  'updates.restart.unsaved.proceed': 'Update anyway',
-  'updates.restart.checking': 'Checking the prepared update… {pct}\u00A0%',
+    'Vérifiez que le disque est toujours connecté et qu’il reste de l’espace libre, puis choisissez ' +
+    '«\u00A0Réessayer\u00A0». Si vous choisissez «\u00A0Annuler la mise à jour\u00A0», HilbertRaum ' +
+    'reste ouvert et rien n’est modifié\u00A0; vous pouvez relancer la mise à jour plus tard.',
+  'updates.restart.unsaved.cancel': 'Annuler la mise à jour',
+  'updates.restart.unsaved.proceed': 'Mettre à jour quand même',
+  'updates.restart.checking': 'Vérification de la mise à jour préparée… {pct}\u00A0%',
   'updates.restart.expired':
-    'This confirmation is no longer valid, so nothing was changed. Start the update again.',
+    'Cette confirmation n’est plus valable, rien n’a donc été modifié. Relancez la mise à jour.',
   'updates.restart.failed':
-    'The update cannot be started right now. Start HilbertRaum again, then try once more.',
+    'La mise à jour ne peut pas être lancée pour le moment. Redémarrez HilbertRaum, puis réessayez.',
   'updates.restart.recheckLead':
-    'The prepared update cannot be installed on this computer right now. It stays prepared on this ' +
-    'drive.',
-  'updates.restart.dialog.title': 'Restart HilbertRaum now\u00A0?',
+    'La mise à jour préparée ne peut pas être installée sur cet ordinateur pour le moment. Elle ' +
+    'reste préparée sur ce disque.',
+  'updates.restart.dialog.title': 'Redémarrer HilbertRaum maintenant\u00A0?',
   'updates.restart.dialog.text':
-    'HilbertRaum closes now to install the update, and then opens again by itself. This can take a ' +
-    'few minutes. During that time no HilbertRaum window is open, and nothing on the screen shows ' +
-    'that the update is running\u00A0; that is normal. Do not unplug the drive until HilbertRaum is ' +
-    'open again.',
+    'HilbertRaum se ferme maintenant pour installer la mise à jour, puis se rouvre automatiquement. ' +
+    'Cela peut prendre quelques minutes. Pendant ce temps, aucune fenêtre de HilbertRaum n’est ' +
+    'ouverte et rien à l’écran n’indique que la mise à jour est en cours\u00A0; c’est normal. Ne ' +
+    'débranchez pas le disque avant que HilbertRaum soit de nouveau ouvert.',
   'updates.restart.dialog.help':
-    'If HilbertRaum has not opened again after that time, double-click Start HilbertRaum on the ' +
-    'drive.',
+    'Si HilbertRaum ne s’est pas rouvert après ce délai, double-cliquez sur «\u00A0Start ' +
+    'HilbertRaum\u00A0» sur le disque.',
   'updates.restart.dialog.mac':
-    'On a Mac, a Terminal window opens the first time the new version starts, and unpacks it. Leave ' +
-    'that window open.',
-  'updates.restart.dialog.notNow': 'Not now',
+    'Sur un Mac, une fenêtre de Terminal s’ouvre au premier démarrage de la nouvelle version et la ' +
+    'décompresse. Laissez cette fenêtre ouverte.',
+  'updates.restart.dialog.notNow': 'Pas maintenant',
   'updates.restart.notDriveApp.text':
-    'This copy of HilbertRaum is not the one that Start HilbertRaum on this drive opens, so it ' +
-    'cannot install the update. Nothing was changed.',
+    'Cette copie de HilbertRaum n’est pas celle qu’ouvre «\u00A0Start HilbertRaum\u00A0» sur ce ' +
+    'disque, elle ne peut donc pas installer la mise à jour. Rien n’a été modifié.',
   'updates.restart.notDriveApp.help':
-    'Quit this copy, then double-click Start HilbertRaum on the drive and install the update there.',
+    'Quittez cette copie, puis double-cliquez sur «\u00A0Start HilbertRaum\u00A0» sur le disque et ' +
+    'installez-y la mise à jour.',
   'updates.outcome.helperBlocked.text':
-    'The update could not start on this computer. A security program on this computer (an antivirus ' +
-    'program, for example) may be blocking it. Your workspace is unchanged.',
+    'La mise à jour n’a pas pu démarrer sur cet ordinateur. Un programme de sécurité sur cet ' +
+    'ordinateur (un antivirus, par exemple) la bloque peut-être. Votre espace de travail n’a pas été ' +
+    'modifié.',
   'updates.outcome.helperBlocked.help':
-    'You can try again on this computer, up to three times in all. After that, restart this computer ' +
-    'and start HilbertRaum from the drive to try once more. If the update still cannot start, use ' +
-    'this drive on another computer\u00A0: start HilbertRaum from the drive there and finish the ' +
-    'update. Or ask your IT administrator to allow HilbertRaum to install its updates on this ' +
-    'computer.',
-  'updates.outcome.helperBlocked.retry': 'Try again on this computer',
+    'Vous pouvez réessayer sur cet ordinateur, jusqu’à trois fois en tout. Ensuite, redémarrez cet ' +
+    'ordinateur et démarrez HilbertRaum depuis le disque pour réessayer une fois de plus. Si la mise ' +
+    'à jour ne peut toujours pas démarrer, utilisez ce disque sur un autre ordinateur\u00A0: ' +
+    'démarrez HilbertRaum depuis le disque sur cet autre ordinateur et terminez la mise à jour. Ou ' +
+    'demandez à votre service informatique d’autoriser HilbertRaum à installer ses mises à jour sur ' +
+    'cet ordinateur.',
+  'updates.outcome.helperBlocked.retry': 'Réessayer sur cet ordinateur',
   'updates.outcome.ioError.text':
-    'The update could not be finished, because files on this drive could not be changed during the ' +
-    'update. You are using version {runningVersion}. Your workspace is unchanged.',
+    'La mise à jour n’a pas pu être terminée, car des fichiers de ce disque n’ont pas pu être ' +
+    'modifiés pendant la mise à jour. Vous utilisez la version {runningVersion}. Votre espace de ' +
+    'travail n’a pas été modifié.',
   'updates.outcome.ioError.help':
-    'Check that the drive is still connected, is not write-protected and has free space. If this ' +
-    'keeps happening, a security program on this computer (an antivirus program, for example) may be ' +
-    'blocking changes on the drive\u00A0: try another computer, or ask your IT administrator. To try ' +
-    'again, use the update file once more\u00A0: in Settings → Updates (or, before you unlock, under ' +
-    'Updates and help), choose Install update from a file…',
+    'Vérifiez que le disque est toujours connecté, qu’il n’est pas protégé en écriture et qu’il ' +
+    'reste de l’espace libre. Si le problème persiste, un programme de sécurité sur cet ordinateur ' +
+    '(un antivirus, par exemple) bloque peut-être les modifications sur le disque\u00A0: essayez un ' +
+    'autre ordinateur ou adressez-vous à votre service informatique. Pour réessayer, utilisez à ' +
+    'nouveau le fichier de mise à jour\u00A0: dans Paramètres → Mises à jour (ou, avant de ' +
+    'déverrouiller, dans «\u00A0Mises à jour et aide\u00A0»), choisissez «\u00A0Installer une mise à ' +
+    'jour depuis un fichier…\u00A0».',
   'updates.outcome.timeout.text':
-    'The update is not finished yet, because HilbertRaum did not close in time. Your workspace is ' +
-    'unchanged.',
+    'La mise à jour n’est pas encore terminée, car HilbertRaum ne s’est pas fermé à temps. Votre ' +
+    'espace de travail n’a pas été modifié.',
   'updates.outcome.timeout.help':
-    'To finish the update, choose Continue the update. If you cannot see that button, close this ' +
-    'message first. If that does not help, restart this computer, then double-click Start ' +
-    'HilbertRaum on the drive\u00A0: that continues the update too.',
+    'Pour terminer la mise à jour, choisissez «\u00A0Poursuivre la mise à jour\u00A0». Si vous ne ' +
+    'voyez pas ce bouton, fermez d’abord ce message. Si cela ne résout pas le problème, redémarrez ' +
+    'cet ordinateur, puis double-cliquez sur «\u00A0Start HilbertRaum\u00A0» sur le disque\u00A0: la ' +
+    'mise à jour se poursuit aussi de cette façon.',
   'updates.outcome.fallback.text':
-    'Version {version} of HilbertRaum did not start properly, so HilbertRaum is back on version ' +
-    '{runningVersion}. Your workspace is unchanged.',
+    'La version {version} de HilbertRaum n’a pas démarré correctement, HilbertRaum est donc revenu à ' +
+    'la version {runningVersion}. Votre espace de travail n’a pas été modifié.',
   'updates.outcome.fallback.help':
-    'You can try again\u00A0: choose Try again and pick the update file once more. If the new ' +
-    'version does not start then either, the security settings of the computer may be stopping ' +
-    'it\u00A0: try another computer, or ask your IT administrator.',
-  'updates.outcome.fallback.retry': 'Try again',
+    'Vous pouvez réessayer\u00A0: choisissez «\u00A0Réessayer\u00A0» et sélectionnez à nouveau le ' +
+    'fichier de mise à jour. Si, cette fois encore, la nouvelle version ne démarre pas, les ' +
+    'paramètres de sécurité de l’ordinateur l’en empêchent peut-être\u00A0: essayez un autre ' +
+    'ordinateur ou adressez-vous à votre service informatique.',
+  'updates.outcome.fallback.retry': 'Réessayer',
   'updates.outcome.fallbackAgain.text':
-    'Once more, version {version} of HilbertRaum did not start properly, so HilbertRaum is back on ' +
-    'version {runningVersion}. Your workspace is unchanged.',
+    'La version {version} de HilbertRaum n’a de nouveau pas démarré correctement, HilbertRaum est ' +
+    'donc revenu à la version {runningVersion}. Votre espace de travail n’a pas été modifié.',
   'updates.outcome.fallbackAgain.help':
-    'The security settings of the computer may be stopping the new version. Ask your IT ' +
-    'administrator to allow HilbertRaum on the computer, or install the update from its update file ' +
-    'on another computer. Keep in mind\u00A0: after the update, HilbertRaum starts from this drive ' +
-    'only on computers that allow the new version.',
+    'Les paramètres de sécurité de l’ordinateur empêchent peut-être la nouvelle version de démarrer. ' +
+    'Demandez à votre service informatique d’autoriser HilbertRaum sur l’ordinateur, ou installez la ' +
+    'mise à jour depuis son fichier de mise à jour sur un autre ordinateur. À noter\u00A0: après la ' +
+    'mise à jour, HilbertRaum ne démarre depuis ce disque que sur les ordinateurs qui autorisent la ' +
+    'nouvelle version.',
   'updates.outcome.blocked.text':
-    'The security settings of the computer stopped version {version} of HilbertRaum from starting. ' +
-    'You are using version {runningVersion}. Your workspace is unchanged.',
+    'Les paramètres de sécurité de l’ordinateur ont empêché la version {version} de HilbertRaum de ' +
+    'démarrer. Vous utilisez la version {runningVersion}. Votre espace de travail n’a pas été ' +
+    'modifié.',
   'updates.outcome.blocked.help':
-    'Ask your IT administrator to allow HilbertRaum on the computer, or install the update from its ' +
-    'update file on another computer. Keep in mind\u00A0: after the update, HilbertRaum starts from ' +
-    'this drive only on computers that allow the new version.',
+    'Demandez à votre service informatique d’autoriser HilbertRaum sur l’ordinateur, ou installez la ' +
+    'mise à jour depuis son fichier de mise à jour sur un autre ordinateur. À noter\u00A0: après la ' +
+    'mise à jour, HilbertRaum ne démarre depuis ce disque que sur les ordinateurs qui autorisent la ' +
+    'nouvelle version.',
   'updates.outcome.restored.text':
-    'The files of version {version} of HilbertRaum were missing from this drive, so version ' +
-    '{runningVersion} was started instead.',
+    'Les fichiers de la version {version} de HilbertRaum étaient absents de ce disque, c’est donc la ' +
+    'version {runningVersion} qui a été démarrée à la place.',
   'updates.outcome.restored.help':
-    'A security program on a computer (an antivirus program, for example) may have removed the ' +
-    'files. If you no longer have the update file, you can download it from {address}. To install ' +
-    'version {version} again, use the update file once more\u00A0: in Settings → Updates (or, before ' +
-    'you unlock, under Updates and help), choose Install update from a file…',
+    'Un programme de sécurité sur un ordinateur (un antivirus, par exemple) a peut-être supprimé les ' +
+    'fichiers. Si vous n’avez plus le fichier de mise à jour, vous pouvez le télécharger à l’adresse ' +
+    '{address}. Pour réinstaller la version {version}, utilisez à nouveau le fichier de mise à ' +
+    'jour\u00A0: dans Paramètres → Mises à jour (ou, avant de déverrouiller, dans «\u00A0Mises à ' +
+    'jour et aide\u00A0»), choisissez «\u00A0Installer une mise à jour depuis un fichier…\u00A0».',
   'updates.outcome.incomplete.text':
-    'Version {version} of HilbertRaum was not installed, because the prepared update was ' +
-    'incomplete\u00A0: it did not contain HilbertRaum for every system on this drive (Windows, Mac, ' +
-    'Linux), or one of its files was missing or damaged on the drive. Your workspace is unchanged.',
+    'La version {version} de HilbertRaum n’a pas été installée, car la mise à jour préparée était ' +
+    'incomplète\u00A0: elle ne contenait pas HilbertRaum pour chaque système présent sur ce disque ' +
+    '(Windows, Mac, Linux), ou l’un de ses fichiers était absent du disque ou endommagé. Votre ' +
+    'espace de travail n’a pas été modifié.',
   'updates.outcome.incomplete.help':
-    'Install the update from its update file once more. Use the update file for all systems\u00A0: ' +
-    'if yours is for one system only, download the right one from {address} first. Then, in Settings ' +
-    '→ Updates (or, before you unlock, under Updates and help), choose Install update from a file…',
-  'updates.outcome.wentBack.text': 'HilbertRaum is back on version {runningVersion}, as you chose.',
+    'Installez à nouveau la mise à jour depuis son fichier de mise à jour. Utilisez le fichier de ' +
+    'mise à jour pour tous les systèmes\u00A0: si le vôtre n’est destiné qu’à un seul système, ' +
+    'téléchargez d’abord le bon fichier à l’adresse {address}. Ensuite, dans Paramètres → Mises à ' +
+    'jour (ou, avant de déverrouiller, dans «\u00A0Mises à jour et aide\u00A0»), choisissez ' +
+    '«\u00A0Installer une mise à jour depuis un fichier…\u00A0».',
+  'updates.outcome.wentBack.text':
+    'HilbertRaum est revenu à la version {runningVersion}, comme vous l’avez choisi.',
   'updates.outcome.wentBack.help':
-    'To install version {version} again later, use its update file\u00A0: in Settings → Updates (or, ' +
-    'before you unlock, under Updates and help), choose Install update from a file…',
+    'Pour réinstaller plus tard la version {version}, utilisez son fichier de mise à jour\u00A0: ' +
+    'dans Paramètres → Mises à jour (ou, avant de déverrouiller, dans «\u00A0Mises à jour et ' +
+    'aide\u00A0»), choisissez «\u00A0Installer une mise à jour depuis un fichier…\u00A0».',
   'updates.outcome.unknownResult.text':
-    'The last update attempt on this drive ended in a way this version of HilbertRaum does not know ' +
-    '({code}).',
+    'La dernière tentative de mise à jour sur ce disque s’est terminée d’une façon que cette version ' +
+    'de HilbertRaum ne connaît pas ({code}).',
   'updates.outcome.unknownResult.help':
-    'This result was probably written by a newer version of HilbertRaum, and version ' +
-    '{runningVersion} cannot explain it. To install a newer version, use its update file\u00A0: in ' +
-    'Settings → Updates (or, before you unlock, under Updates and help), choose Install update from ' +
-    'a file…',
-  'updates.outcome.updated.text': 'HilbertRaum was updated to version {version}.',
+    'Ce résultat a probablement été écrit par une version plus récente de HilbertRaum, et la version ' +
+    '{runningVersion} ne peut pas l’expliquer. Pour installer une version plus récente, utilisez son ' +
+    'fichier de mise à jour\u00A0: dans Paramètres → Mises à jour (ou, avant de déverrouiller, dans ' +
+    '«\u00A0Mises à jour et aide\u00A0»), choisissez «\u00A0Installer une mise à jour depuis un ' +
+    'fichier…\u00A0».',
+  'updates.outcome.updated.text': 'HilbertRaum a été mis à jour vers la version {version}.',
   'updates.outcome.updated.help':
-    'You do not need to do anything. The update applies to the whole drive\u00A0: every system on it ' +
-    '(Windows, Mac, Linux) now has version {version}. The first start on a computer can take a ' +
-    'little longer than usual.',
-  'updates.lastAttempt.label': 'Last update attempt',
-  'updates.lastAttempt.applied': 'Version {version} was installed.',
-  'updates.lastAttempt.fallback': 'Version {version} did not start properly.',
+    'Vous n’avez rien à faire. La mise à jour s’applique à tout le disque\u00A0: chaque système ' +
+    'qu’il contient (Windows, Mac, Linux) dispose maintenant de la version {version}. Le premier ' +
+    'démarrage sur un ordinateur peut prendre un peu plus de temps que d’habitude.',
+  'updates.lastAttempt.label': 'Dernière tentative de mise à jour',
+  'updates.lastAttempt.applied': 'La version {version} a été installée.',
+  'updates.lastAttempt.fallback': 'La version {version} n’a pas démarré correctement.',
   'updates.lastAttempt.wentBack':
-    'HilbertRaum went back from version {version} to the previous version.',
+    'HilbertRaum est revenu de la version {version} à la version précédente.',
   'updates.lastAttempt.incomplete':
-    'Version {version} was not installed\u00A0: the prepared update was incomplete.',
-  'updates.lastAttempt.timeout': 'The update (version {version}) is not finished yet.',
+    'La version {version} n’a pas été installée\u00A0: la mise à jour préparée était incomplète.',
+  'updates.lastAttempt.timeout': 'La mise à jour (version {version}) n’est pas encore terminée.',
   'updates.lastAttempt.ioError':
-    'The update (version {version}) could not be finished\u00A0: files on the drive could not be ' +
-    'changed.',
+    'La mise à jour (version {version}) n’a pas pu être terminée\u00A0: des fichiers du disque n’ont ' +
+    'pas pu être modifiés.',
   'updates.lastAttempt.syncedFolder':
-    'Version {version} was not installed\u00A0: the HilbertRaum folder was kept in sync with an ' +
-    'online storage service.',
-  'updates.lastAttempt.helperBlocked': 'The update (version {version}) could not start.',
+    'La version {version} n’a pas été installée\u00A0: le dossier HilbertRaum était synchronisé avec ' +
+    'un service de stockage en ligne.',
+  'updates.lastAttempt.helperBlocked': 'La mise à jour (version {version}) n’a pas pu démarrer.',
   'updates.lastAttempt.blocked':
-    'The security settings of a computer stopped version {version} from starting.',
+    'Les paramètres de sécurité d’un ordinateur ont empêché la version {version} de démarrer.',
   'updates.lastAttempt.restored':
-    'The files of version {version} were missing from the drive, and the previous version was ' +
-    'started.',
+    'Les fichiers de la version {version} étaient absents du disque, et la version précédente a été ' +
+    'démarrée.',
   'updates.lastAttempt.unknown':
-    'Version {version}\u00A0: a result this version of HilbertRaum does not know ({code}).',
-  'updates.lastAttempt.none': 'None',
+    'Version {version}\u00A0: un résultat que cette version de HilbertRaum ne connaît pas ({code}).',
+  'updates.lastAttempt.none': 'Aucune',
   'updates.reminder.age.text.one':
     'Selon la date de cet ordinateur, cette version de HilbertRaum a {count} mois. Les versions plus ' +
     'récentes, s’il y en a, sont répertoriées à l’adresse {address}/from/{runningVersion}.',
@@ -3829,12 +3852,13 @@ export const fr: UiCatalog<'fr'> = {
   'main.dialog.filterAll': 'Tous les fichiers',
   'main.dialog.importUpdate': 'Installer une mise à jour depuis un fichier',
   'main.dialog.filterUpdate': 'Fichier de mise à jour',
-  'main.dialog.helperBlocked.title': 'The update could not start.',
+  'main.dialog.helperBlocked.title': 'La mise à jour n’a pas pu démarrer.',
   'main.dialog.helperBlocked.text':
-    'The update could not start on this computer. A security program on this computer (an antivirus ' +
-    'program, for example) may be blocking it. Your workspace is unchanged. HilbertRaum closes now. ' +
-    'When you start it again from the drive, it shows what you can do. If the update does start ' +
-    'after all, this message closes by itself.',
+    'La mise à jour n’a pas pu démarrer sur cet ordinateur. Un programme de sécurité sur cet ' +
+    'ordinateur (un antivirus, par exemple) la bloque peut-être. Votre espace de travail n’a pas été ' +
+    'modifié. HilbertRaum se ferme maintenant. Quand vous le redémarrerez depuis le disque, il vous ' +
+    'indiquera ce que vous pouvez faire. Si la mise à jour démarre malgré tout, ce message se ferme ' +
+    'automatiquement.',
   'main.dialog.helperBlocked.ok': 'OK',
   'main.zim.unavailable': 'Les packs de connaissances ne sont pas disponibles dans cette session.',
   'main.zim.articleUnavailable':

@@ -2004,8 +2004,8 @@ export const nl: UiCatalog<'nl'> = {
   'diag.audit.knowledge_pack_removed': 'Kennispakket verwijderd',
   'diag.audit.knowledge_pack_article_saved': 'Artikel uit een kennispakket als document opgeslagen',
   'diag.audit.update_staged': 'Update voorbereid',
-  'diag.audit.update_applied': 'Update installed',
-  'diag.audit.update_rolled_back': 'Previous version restored',
+  'diag.audit.update_applied': 'Update geïnstalleerd',
+  'diag.audit.update_rolled_back': 'Vorige versie hersteld',
   'diag.accel.gpuFallbackName': 'Grafische kaart',
   'diag.accel.gpu': '{name} (GPU)',
   'diag.accel.mock': 'Ingebouwde demomodus',
@@ -2027,8 +2027,8 @@ export const nl: UiCatalog<'nl'> = {
   'diag.app.driveVersionNone': 'niet vastgelegd',
   'diag.app.stagedUpdate': 'Voorbereide update',
   'diag.app.stagedUpdateNone': 'geen',
-  'diag.app.stagedUpdateInProgress': 'update in progress',
-  'diag.app.lastUpdate': 'Last update attempt',
+  'diag.app.stagedUpdateInProgress': 'update nog niet afgerond',
+  'diag.app.lastUpdate': 'Laatste updatepoging',
   'diag.app.unknown': 'onbekend',
   'diag.app.selectedModel': 'Geselecteerd model',
   'diag.app.noneSelected': 'geen model geselecteerd',
@@ -2524,30 +2524,33 @@ export const nl: UiCatalog<'nl'> = {
     'gewijzigd.',
   'updates.staged.discarded': 'De voorbereide update is van deze schijf verwijderd.',
   'updates.offer.ready.text':
-    'Version {version} of HilbertRaum is prepared on this drive. To install it, choose Restart and ' +
-    'update.',
+    'Versie {version} van HilbertRaum is op deze schijf voorbereid. Kies “Opnieuw starten en ' +
+    'bijwerken” om deze versie te installeren.',
   'updates.offer.ready.help':
-    'Before anything is installed, HilbertRaum checks the prepared update and tells you what happens ' +
-    'next. If you do not want this update, choose Do not install this update: the prepared update is ' +
-    'then removed from this drive, and your update file is not changed.',
+    'HilbertRaum controleert de voorbereide update voordat er iets wordt geïnstalleerd, en vertelt ' +
+    'je wat er daarna gebeurt. Wil je deze update niet, kies dan “Deze update niet installeren”: de ' +
+    'voorbereide update wordt dan van deze schijf verwijderd, en je updatebestand wordt niet ' +
+    'gewijzigd.',
   'updates.offer.ready.helpNoDiscard':
-    'Before anything is installed, HilbertRaum checks the prepared update and tells you what happens ' +
-    'next. If you do not want this update, you can remove it in Settings → Updates (or, before you ' +
-    'unlock, under Updates and help): choose Do not install this update there.',
-  'updates.offer.ready.button': 'Restart and update',
-  'updates.offer.olderThanDrive.title': 'This drive has a newer version of HilbertRaum',
+    'HilbertRaum controleert de voorbereide update voordat er iets wordt geïnstalleerd, en vertelt ' +
+    'je wat er daarna gebeurt. Wil je deze update niet, dan kun je de update verwijderen in ' +
+    'Instellingen → Updates (of, voordat je ontgrendelt, onder “Updates en hulp”): kies daar “Deze ' +
+    'update niet installeren”.',
+  'updates.offer.ready.button': 'Opnieuw starten en bijwerken',
+  'updates.offer.olderThanDrive.title': 'Op deze schijf staat een nieuwere versie van HilbertRaum',
   'updates.offer.olderThanDrive.text':
-    'This drive already has version {version} of HilbertRaum. This copy is the older version ' +
-    '{runningVersion}, so it should not be used with this drive.',
+    'Op deze schijf staat al versie {version} van HilbertRaum. Deze kopie is de oudere versie ' +
+    '{runningVersion}, dus deze kopie zou niet met deze schijf moeten worden gebruikt.',
   'updates.offer.olderThanDrive.help':
-    'Quit HilbertRaum, then double-click Start HilbertRaum on the drive.',
+    'Sluit HilbertRaum af en dubbelklik daarna op de schijf op “Start HilbertRaum”.',
   'updates.offer.continue.text':
-    'An update of this drive was started and is not finished yet. To finish it, choose Continue the ' +
-    'update.',
+    'Er is een update van deze schijf gestart die nog niet is afgerond. Kies “Update voortzetten” om ' +
+    'de update af te ronden.',
   'updates.offer.continue.help':
-    'HilbertRaum then closes to finish the update, and opens again by itself. You can also quit ' +
-    'HilbertRaum and double-click Start HilbertRaum on the drive: that continues the update too.',
-  'updates.offer.continue.button': 'Continue the update',
+    'HilbertRaum sluit dan af om de update af te ronden en gaat daarna vanzelf weer open. Je kunt ' +
+    'ook HilbertRaum afsluiten en op de schijf dubbelklikken op “Start HilbertRaum”: ook dan wordt ' +
+    'de update voortgezet.',
+  'updates.offer.continue.button': 'Update voortzetten',
   'updates.arrive.title': 'Zo krijg je updates',
   'updates.arrive.listed':
     'Nieuwe versies worden vermeld op {address}. Is die pagina niet bereikbaar, gebruik dan ' +
@@ -2731,13 +2734,13 @@ export const nl: UiCatalog<'nl'> = {
     'Maak ruimte vrij op deze schijf en probeer het dan opnieuw. Verwijder de map “workspace” niet: ' +
     'daarin staan je documenten en chats.',
   'updates.drive.syncedFolder.text':
-    'The HilbertRaum folder is kept in sync with an online storage service (OneDrive, iCloud or ' +
-    'Dropbox, for example), so updates cannot be installed here. Nothing was installed. Your ' +
-    'workspace is unchanged.',
+    'De map HilbertRaum wordt gesynchroniseerd met een online opslagdienst (bijvoorbeeld OneDrive, ' +
+    'iCloud of Dropbox), dus updates kunnen hier niet worden geïnstalleerd. Er is niets ' +
+    'geïnstalleerd. Je werkruimte is ongewijzigd.',
   'updates.drive.syncedFolder.help':
-    'Quit HilbertRaum. Move the whole HilbertRaum folder, with everything in it, to a USB drive or ' +
-    'to a folder on this computer that is not synced. Then start HilbertRaum from there and try ' +
-    'again.',
+    'Sluit HilbertRaum af. Verplaats de hele map HilbertRaum, met alles erin, naar een USB-schijf of ' +
+    'naar een map op deze computer die niet wordt gesynchroniseerd. Start HilbertRaum daarna vanaf ' +
+    'die plek en probeer het opnieuw.',
   'updates.import.notADrive.text':
     'Deze kopie van HilbertRaum draait niet vanaf een schijf die voor HilbertRaum is ingesteld, dus ' +
     'deze kopie kan geen updatebestanden installeren.',
@@ -2767,153 +2770,163 @@ export const nl: UiCatalog<'nl'> = {
     'je IT-afdeling. Gebruik het updatebestand nog een keer om de update te installeren: kies in ' +
     'Instellingen → Updates “Update installeren vanuit bestand…”.',
   'updates.restart.taskRunning.text.ocr':
-    'If you update now, reading the scan stops, and the pages read so far are lost.',
+    'Als je nu bijwerkt, stopt het lezen van de scan en gaan de al gelezen pagina’s verloren.',
   'updates.restart.taskRunning.text.translation':
-    'If you update now, the translation stops, and the part translated so far is lost.',
+    'Als je nu bijwerkt, stopt de vertaling en gaat het al vertaalde deel verloren.',
   'updates.restart.taskRunning.text.several':
-    'If you update now, the document tasks that are running or waiting stop, and their work so far ' +
-    'is lost.',
+    'Als je nu bijwerkt, stoppen de documenttaken die bezig zijn of wachten, en gaat het werk tot nu ' +
+    'toe verloren.',
   'updates.restart.taskRunning.help':
-    'To keep that work, choose Let it finish first. Nothing is changed, and you can start the update ' +
-    'again when the task is done.',
-  'updates.restart.taskRunning.wait': 'Let it finish first',
-  'updates.restart.taskRunning.proceed': 'Update anyway',
-  'updates.restart.unsaved.text': 'If you update now, these changes are lost.',
+    'Kies “Eerst laten afronden” om dat werk te behouden. Er wordt niets gewijzigd, en je kunt de ' +
+    'update opnieuw starten als de taak klaar is.',
+  'updates.restart.taskRunning.wait': 'Eerst laten afronden',
+  'updates.restart.taskRunning.proceed': 'Toch bijwerken',
+  'updates.restart.unsaved.text': 'Als je nu bijwerkt, gaan deze wijzigingen verloren.',
   'updates.restart.unsaved.help':
-    'Check that the drive is still connected and has free space, then choose Try again. If you ' +
-    'choose Cancel the update, HilbertRaum stays open and nothing is changed; you can start the ' +
-    'update again later.',
-  'updates.restart.unsaved.cancel': 'Cancel the update',
-  'updates.restart.unsaved.proceed': 'Update anyway',
-  'updates.restart.checking': 'Checking the prepared update… {pct}%',
+    'Controleer of de schijf nog is aangesloten en vrije ruimte heeft, en kies dan “Opnieuw ' +
+    'proberen”. Kies je “Update annuleren”, dan blijft HilbertRaum open en wordt er niets gewijzigd; ' +
+    'je kunt de update later opnieuw starten.',
+  'updates.restart.unsaved.cancel': 'Update annuleren',
+  'updates.restart.unsaved.proceed': 'Toch bijwerken',
+  'updates.restart.checking': 'De voorbereide update controleren… {pct}%',
   'updates.restart.expired':
-    'This confirmation is no longer valid, so nothing was changed. Start the update again.',
+    'Deze bevestiging is niet meer geldig, dus er is niets gewijzigd. Start de update opnieuw.',
   'updates.restart.failed':
-    'The update cannot be started right now. Start HilbertRaum again, then try once more.',
+    'De update kan op dit moment niet worden gestart. Start HilbertRaum opnieuw en probeer het ' +
+    'daarna nog een keer.',
   'updates.restart.recheckLead':
-    'The prepared update cannot be installed on this computer right now. It stays prepared on this ' +
-    'drive.',
-  'updates.restart.dialog.title': 'Restart HilbertRaum now?',
+    'De voorbereide update kan op dit moment niet op deze computer worden geïnstalleerd. De update ' +
+    'blijft op deze schijf voorbereid.',
+  'updates.restart.dialog.title': 'HilbertRaum nu opnieuw starten?',
   'updates.restart.dialog.text':
-    'HilbertRaum closes now to install the update, and then opens again by itself. This can take a ' +
-    'few minutes. During that time no HilbertRaum window is open, and nothing on the screen shows ' +
-    'that the update is running; that is normal. Do not unplug the drive until HilbertRaum is open ' +
-    'again.',
+    'HilbertRaum sluit nu af om de update te installeren en gaat daarna vanzelf weer open. Dit kan ' +
+    'een paar minuten duren. In die tijd is er geen venster van HilbertRaum open en laat niets op ' +
+    'het scherm zien dat de update bezig is; dat is normaal. Koppel de schijf niet los voordat ' +
+    'HilbertRaum weer open is.',
   'updates.restart.dialog.help':
-    'If HilbertRaum has not opened again after that time, double-click Start HilbertRaum on the ' +
-    'drive.',
+    'Is HilbertRaum na die tijd niet weer opengegaan, dubbelklik dan op de schijf op “Start ' +
+    'HilbertRaum”.',
   'updates.restart.dialog.mac':
-    'On a Mac, a Terminal window opens the first time the new version starts, and unpacks it. Leave ' +
-    'that window open.',
-  'updates.restart.dialog.notNow': 'Not now',
+    'Op een Mac gaat er een Terminal-venster open wanneer de nieuwe versie voor het eerst start, en ' +
+    'dat venster pakt de nieuwe versie uit. Laat dat venster open.',
+  'updates.restart.dialog.notNow': 'Niet nu',
   'updates.restart.notDriveApp.text':
-    'This copy of HilbertRaum is not the one that Start HilbertRaum on this drive opens, so it ' +
-    'cannot install the update. Nothing was changed.',
+    'Deze kopie van HilbertRaum is niet de kopie die “Start HilbertRaum” op deze schijf opent, dus ' +
+    'deze kopie kan de update niet installeren. Er is niets gewijzigd.',
   'updates.restart.notDriveApp.help':
-    'Quit this copy, then double-click Start HilbertRaum on the drive and install the update there.',
+    'Sluit deze kopie af en dubbelklik daarna op de schijf op “Start HilbertRaum”. Installeer de ' +
+    'update dan daar.',
   'updates.outcome.helperBlocked.text':
-    'The update could not start on this computer. A security program on this computer (an antivirus ' +
-    'program, for example) may be blocking it. Your workspace is unchanged.',
+    'De update kon niet starten op deze computer. Misschien blokkeert een beveiligingsprogramma op ' +
+    'deze computer (bijvoorbeeld een antivirusprogramma) de update. Je werkruimte is ongewijzigd.',
   'updates.outcome.helperBlocked.help':
-    'You can try again on this computer, up to three times in all. After that, restart this computer ' +
-    'and start HilbertRaum from the drive to try once more. If the update still cannot start, use ' +
-    'this drive on another computer: start HilbertRaum from the drive there and finish the update. ' +
-    'Or ask your IT administrator to allow HilbertRaum to install its updates on this computer.',
-  'updates.outcome.helperBlocked.retry': 'Try again on this computer',
+    'Je kunt het op deze computer opnieuw proberen, tot drie keer in totaal. Start daarna deze ' +
+    'computer opnieuw en start HilbertRaum vanaf de schijf om het nog een keer te proberen. Kan de ' +
+    'update nog steeds niet starten, gebruik deze schijf dan op een andere computer: start ' +
+    'HilbertRaum daar vanaf de schijf en rond de update af. Of vraag je IT-afdeling om toe te staan ' +
+    'dat HilbertRaum op deze computer de eigen updates installeert.',
+  'updates.outcome.helperBlocked.retry': 'Op deze computer opnieuw proberen',
   'updates.outcome.ioError.text':
-    'The update could not be finished, because files on this drive could not be changed during the ' +
-    'update. You are using version {runningVersion}. Your workspace is unchanged.',
+    'De update kon niet worden afgerond, omdat bestanden op deze schijf tijdens de update niet ' +
+    'konden worden gewijzigd. Je gebruikt versie {runningVersion}. Je werkruimte is ongewijzigd.',
   'updates.outcome.ioError.help':
-    'Check that the drive is still connected, is not write-protected and has free space. If this ' +
-    'keeps happening, a security program on this computer (an antivirus program, for example) may be ' +
-    'blocking changes on the drive: try another computer, or ask your IT administrator. To try ' +
-    'again, use the update file once more: in Settings → Updates (or, before you unlock, under ' +
-    'Updates and help), choose Install update from a file…',
+    'Controleer of de schijf nog is aangesloten, niet tegen schrijven is beveiligd en vrije ruimte ' +
+    'heeft. Blijft dit gebeuren, dan blokkeert misschien een beveiligingsprogramma op deze computer ' +
+    '(bijvoorbeeld een antivirusprogramma) wijzigingen op de schijf: probeer een andere computer of ' +
+    'neem contact op met je IT-afdeling. Gebruik het updatebestand nog een keer om het opnieuw te ' +
+    'proberen: kies in Instellingen → Updates (of, voordat je ontgrendelt, onder “Updates en hulp”) ' +
+    '“Update installeren vanuit bestand…”.',
   'updates.outcome.timeout.text':
-    'The update is not finished yet, because HilbertRaum did not close in time. Your workspace is ' +
-    'unchanged.',
+    'De update is nog niet afgerond, omdat HilbertRaum niet op tijd is afgesloten. Je werkruimte is ' +
+    'ongewijzigd.',
   'updates.outcome.timeout.help':
-    'To finish the update, choose Continue the update. If you cannot see that button, close this ' +
-    'message first. If that does not help, restart this computer, then double-click Start ' +
-    'HilbertRaum on the drive: that continues the update too.',
+    'Kies “Update voortzetten” om de update af te ronden. Zie je die knop niet, sluit dan eerst deze ' +
+    'melding. Helpt dat niet, start dan deze computer opnieuw en dubbelklik daarna op de schijf op ' +
+    '“Start HilbertRaum”: ook dan wordt de update voortgezet.',
   'updates.outcome.fallback.text':
-    'Version {version} of HilbertRaum did not start properly, so HilbertRaum is back on version ' +
-    '{runningVersion}. Your workspace is unchanged.',
+    'Versie {version} van HilbertRaum is niet goed gestart, dus HilbertRaum draait weer op versie ' +
+    '{runningVersion}. Je werkruimte is ongewijzigd.',
   'updates.outcome.fallback.help':
-    'You can try again: choose Try again and pick the update file once more. If the new version does ' +
-    'not start then either, the security settings of the computer may be stopping it: try another ' +
-    'computer, or ask your IT administrator.',
-  'updates.outcome.fallback.retry': 'Try again',
+    'Je kunt het opnieuw proberen: kies “Opnieuw proberen” en selecteer dan nog een keer het ' +
+    'updatebestand. Start de nieuwe versie dan ook niet, dan houden de beveiligingsinstellingen van ' +
+    'de computer de nieuwe versie misschien tegen: probeer een andere computer of neem contact op ' +
+    'met je IT-afdeling.',
+  'updates.outcome.fallback.retry': 'Opnieuw proberen',
   'updates.outcome.fallbackAgain.text':
-    'Once more, version {version} of HilbertRaum did not start properly, so HilbertRaum is back on ' +
-    'version {runningVersion}. Your workspace is unchanged.',
+    'Versie {version} van HilbertRaum is opnieuw niet goed gestart, dus HilbertRaum draait weer op ' +
+    'versie {runningVersion}. Je werkruimte is ongewijzigd.',
   'updates.outcome.fallbackAgain.help':
-    'The security settings of the computer may be stopping the new version. Ask your IT ' +
-    'administrator to allow HilbertRaum on the computer, or install the update from its update file ' +
-    'on another computer. Keep in mind: after the update, HilbertRaum starts from this drive only on ' +
-    'computers that allow the new version.',
+    'Misschien houden de beveiligingsinstellingen van de computer de nieuwe versie tegen. Vraag je ' +
+    'IT-afdeling om HilbertRaum op de computer toe te staan, of installeer de update op een andere ' +
+    'computer vanuit het bijbehorende updatebestand. Let op: na de update start HilbertRaum vanaf ' +
+    'deze schijf alleen op computers die de nieuwe versie toestaan.',
   'updates.outcome.blocked.text':
-    'The security settings of the computer stopped version {version} of HilbertRaum from starting. ' +
-    'You are using version {runningVersion}. Your workspace is unchanged.',
+    'De beveiligingsinstellingen van de computer hebben verhinderd dat versie {version} van ' +
+    'HilbertRaum start. Je gebruikt versie {runningVersion}. Je werkruimte is ongewijzigd.',
   'updates.outcome.blocked.help':
-    'Ask your IT administrator to allow HilbertRaum on the computer, or install the update from its ' +
-    'update file on another computer. Keep in mind: after the update, HilbertRaum starts from this ' +
-    'drive only on computers that allow the new version.',
+    'Vraag je IT-afdeling om HilbertRaum op de computer toe te staan, of installeer de update op een ' +
+    'andere computer vanuit het bijbehorende updatebestand. Let op: na de update start HilbertRaum ' +
+    'vanaf deze schijf alleen op computers die de nieuwe versie toestaan.',
   'updates.outcome.restored.text':
-    'The files of version {version} of HilbertRaum were missing from this drive, so version ' +
-    '{runningVersion} was started instead.',
+    'De bestanden van versie {version} van HilbertRaum ontbraken op deze schijf, dus er is in plaats ' +
+    'daarvan versie {runningVersion} gestart.',
   'updates.outcome.restored.help':
-    'A security program on a computer (an antivirus program, for example) may have removed the ' +
-    'files. If you no longer have the update file, you can download it from {address}. To install ' +
-    'version {version} again, use the update file once more: in Settings → Updates (or, before you ' +
-    'unlock, under Updates and help), choose Install update from a file…',
+    'Misschien heeft een beveiligingsprogramma op een computer (bijvoorbeeld een antivirusprogramma) ' +
+    'de bestanden verwijderd. Heb je het updatebestand niet meer, dan kun je het downloaden via ' +
+    '{address}. Gebruik het updatebestand nog een keer om versie {version} opnieuw te installeren: ' +
+    'kies in Instellingen → Updates (of, voordat je ontgrendelt, onder “Updates en hulp”) “Update ' +
+    'installeren vanuit bestand…”.',
   'updates.outcome.incomplete.text':
-    'Version {version} of HilbertRaum was not installed, because the prepared update was incomplete: ' +
-    'it did not contain HilbertRaum for every system on this drive (Windows, Mac, Linux), or one of ' +
-    'its files was missing or damaged on the drive. Your workspace is unchanged.',
+    'Versie {version} van HilbertRaum is niet geïnstalleerd, omdat de voorbereide update onvolledig ' +
+    'was: de update bevatte HilbertRaum niet voor elk systeem op deze schijf (Windows, Mac, Linux), ' +
+    'of een van de bestanden van de update ontbrak op de schijf of was beschadigd. Je werkruimte is ' +
+    'ongewijzigd.',
   'updates.outcome.incomplete.help':
-    'Install the update from its update file once more. Use the update file for all systems: if ' +
-    'yours is for one system only, download the right one from {address} first. Then, in Settings → ' +
-    'Updates (or, before you unlock, under Updates and help), choose Install update from a file…',
-  'updates.outcome.wentBack.text': 'HilbertRaum is back on version {runningVersion}, as you chose.',
+    'Installeer de update nog een keer vanuit het bijbehorende updatebestand. Gebruik het ' +
+    'updatebestand voor alle systemen: is jouw updatebestand maar voor één systeem, download dan ' +
+    'eerst het juiste updatebestand via {address}. Kies daarna in Instellingen → Updates (of, ' +
+    'voordat je ontgrendelt, onder “Updates en hulp”) “Update installeren vanuit bestand…”.',
+  'updates.outcome.wentBack.text':
+    'HilbertRaum draait weer op versie {runningVersion}, zoals je hebt gekozen.',
   'updates.outcome.wentBack.help':
-    'To install version {version} again later, use its update file: in Settings → Updates (or, ' +
-    'before you unlock, under Updates and help), choose Install update from a file…',
+    'Wil je versie {version} later opnieuw installeren, gebruik dan het updatebestand van die ' +
+    'versie: kies in Instellingen → Updates (of, voordat je ontgrendelt, onder “Updates en hulp”) ' +
+    '“Update installeren vanuit bestand…”.',
   'updates.outcome.unknownResult.text':
-    'The last update attempt on this drive ended in a way this version of HilbertRaum does not know ' +
-    '({code}).',
+    'De laatste updatepoging op deze schijf is geëindigd op een manier die deze versie van ' +
+    'HilbertRaum niet kent ({code}).',
   'updates.outcome.unknownResult.help':
-    'This result was probably written by a newer version of HilbertRaum, and version ' +
-    '{runningVersion} cannot explain it. To install a newer version, use its update file: in ' +
-    'Settings → Updates (or, before you unlock, under Updates and help), choose Install update from ' +
-    'a file…',
-  'updates.outcome.updated.text': 'HilbertRaum was updated to version {version}.',
+    'Dit resultaat is waarschijnlijk geschreven door een nieuwere versie van HilbertRaum, en versie ' +
+    '{runningVersion} kan het niet verklaren. Wil je een nieuwere versie installeren, gebruik dan ' +
+    'het updatebestand van die versie: kies in Instellingen → Updates (of, voordat je ontgrendelt, ' +
+    'onder “Updates en hulp”) “Update installeren vanuit bestand…”.',
+  'updates.outcome.updated.text': 'HilbertRaum is bijgewerkt naar versie {version}.',
   'updates.outcome.updated.help':
-    'You do not need to do anything. The update applies to the whole drive: every system on it ' +
-    '(Windows, Mac, Linux) now has version {version}. The first start on a computer can take a ' +
-    'little longer than usual.',
-  'updates.lastAttempt.label': 'Last update attempt',
-  'updates.lastAttempt.applied': 'Version {version} was installed.',
-  'updates.lastAttempt.fallback': 'Version {version} did not start properly.',
+    'Je hoeft niets te doen. De update geldt voor de hele schijf: elk systeem op de schijf (Windows, ' +
+    'Mac, Linux) heeft nu versie {version}. De eerste start op een computer kan wat langer duren dan ' +
+    'normaal.',
+  'updates.lastAttempt.label': 'Laatste updatepoging',
+  'updates.lastAttempt.applied': 'Versie {version} is geïnstalleerd.',
+  'updates.lastAttempt.fallback': 'Versie {version} is niet goed gestart.',
   'updates.lastAttempt.wentBack':
-    'HilbertRaum went back from version {version} to the previous version.',
+    'HilbertRaum is van versie {version} teruggegaan naar de vorige versie.',
   'updates.lastAttempt.incomplete':
-    'Version {version} was not installed: the prepared update was incomplete.',
-  'updates.lastAttempt.timeout': 'The update (version {version}) is not finished yet.',
+    'Versie {version} is niet geïnstalleerd: de voorbereide update was onvolledig.',
+  'updates.lastAttempt.timeout': 'De update (versie {version}) is nog niet afgerond.',
   'updates.lastAttempt.ioError':
-    'The update (version {version}) could not be finished: files on the drive could not be changed.',
+    'De update (versie {version}) kon niet worden afgerond: bestanden op de schijf konden niet ' +
+    'worden gewijzigd.',
   'updates.lastAttempt.syncedFolder':
-    'Version {version} was not installed: the HilbertRaum folder was kept in sync with an online ' +
-    'storage service.',
-  'updates.lastAttempt.helperBlocked': 'The update (version {version}) could not start.',
+    'Versie {version} is niet geïnstalleerd: de map HilbertRaum werd gesynchroniseerd met een online ' +
+    'opslagdienst.',
+  'updates.lastAttempt.helperBlocked': 'De update (versie {version}) kon niet starten.',
   'updates.lastAttempt.blocked':
-    'The security settings of a computer stopped version {version} from starting.',
+    'De beveiligingsinstellingen van een computer hebben verhinderd dat versie {version} start.',
   'updates.lastAttempt.restored':
-    'The files of version {version} were missing from the drive, and the previous version was ' +
-    'started.',
+    'De bestanden van versie {version} ontbraken op de schijf, en de vorige versie is gestart.',
   'updates.lastAttempt.unknown':
-    'Version {version}: a result this version of HilbertRaum does not know ({code}).',
-  'updates.lastAttempt.none': 'None',
+    'Versie {version}: een resultaat dat deze versie van HilbertRaum niet kent ({code}).',
+  'updates.lastAttempt.none': 'Geen',
   'updates.reminder.age.text.one':
     'Volgens de datum van deze computer is deze versie van HilbertRaum {count} maand oud. Nieuwere ' +
     'versies, als die er zijn, worden vermeld op {address}/from/{runningVersion}.',
@@ -3581,12 +3594,12 @@ export const nl: UiCatalog<'nl'> = {
   'main.dialog.filterAll': 'Alle bestanden',
   'main.dialog.importUpdate': 'Update installeren vanuit bestand',
   'main.dialog.filterUpdate': 'Updatebestand',
-  'main.dialog.helperBlocked.title': 'The update could not start.',
+  'main.dialog.helperBlocked.title': 'De update kon niet starten.',
   'main.dialog.helperBlocked.text':
-    'The update could not start on this computer. A security program on this computer (an antivirus ' +
-    'program, for example) may be blocking it. Your workspace is unchanged. HilbertRaum closes now. ' +
-    'When you start it again from the drive, it shows what you can do. If the update does start ' +
-    'after all, this message closes by itself.',
+    'De update kon niet starten op deze computer. Misschien blokkeert een beveiligingsprogramma op ' +
+    'deze computer (bijvoorbeeld een antivirusprogramma) de update. Je werkruimte is ongewijzigd. ' +
+    'HilbertRaum sluit nu af. Start je HilbertRaum weer vanaf de schijf, dan laat HilbertRaum zien ' +
+    'wat je kunt doen. Start de update toch nog, dan wordt deze melding vanzelf gesloten.',
   'main.dialog.helperBlocked.ok': 'OK',
   'main.zim.unavailable': 'Kennispakketten zijn in deze sessie niet beschikbaar.',
   'main.zim.articleUnavailable':

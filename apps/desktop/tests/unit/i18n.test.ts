@@ -1351,7 +1351,7 @@ describe('a quoted label is the real one — PR-7b’s update texts (app-update 
   // languages when it translates.
   const START_FILE = 'Start HilbertRaum'
   type Label = MessageKey | typeof START_FILE
-  const NAMES_ITS_LABELS: readonly UiLanguage[] = ['en', 'de', 'es', 'it']
+  const NAMES_ITS_LABELS: readonly UiLanguage[] = ['en', 'de', 'es', 'it', 'fr', 'nl']
   const TO_THE_IMPORT: readonly Label[] = ['gate.updates.title', 'updates.import.button']
   const TEXTS: ReadonlyArray<readonly [text: MessageKey, labels: readonly Label[]]> = [
     ['updates.offer.ready.text', ['updates.offer.ready.button']],
