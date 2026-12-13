@@ -23,6 +23,7 @@ import {
   oldFileMessage,
   refusalMessage,
   warningMessage,
+  type Translate,
   type UpdateMessage
 } from './update-messages'
 import {
@@ -168,6 +169,17 @@ export function importHeld(updates: UpdateImport): boolean {
   )
 }
 
+/**
+ * True exactly when the import button stands and takes a press (T7.9 part C fix round 1, U-1): a status, nothing in the
+ * button's place (the drive check's text included) and nothing that holds it. The import button and every "Try again"
+ * (the Settings slot's, the unlock card's, the tab's taking of Home's request) start an import only then, so they never
+ * part.
+ */
+export function importOffered(updates: UpdateImport, i18n: Translate): boolean {
+  const { status } = updates
+  return status !== null && buttonPlace(status, i18n) === null && !importHeld(updates)
+}
+
 /** The hand-off's answers, which show where an import's answer shows, and below a line in its place (rulings Q12). */
 const isHandoffOutcome = (outcome: Outcome): boolean =>
   outcome.kind === 'handoffRefused' || outcome.kind === 'handoffLine' || outcome.kind === 'restart'
@@ -187,8 +199,9 @@ function offerStands(late: Extract<Outcome, { kind: 'restart' }>, answer: Update
 }
 
 /** Which place a state serves: an import place (`import`), or Home's notice slot (`notice`, T7.9 part C), which has no
- *  import and so never takes an import's late answer, and reads again only for its own calls and while the drive check
- *  runs (Home's reads as T6.9b F1b built them, blast-radius D35). */
+ *  import and so never takes an import's late answer. Home's slot reads at its mount; then every 250 ms while the status
+ *  it last read shows the drive check, a run or a hand-off, and while its own call goes; a read that fails ends the
+ *  repeated reads (blast-radius D35, as T7.9 part C fix round 1 U-3 rules it). */
 export type UpdateImportPlace = 'import' | 'notice'
 
 /**
@@ -292,15 +305,13 @@ export function useUpdateImport(enabled = true, servedPlace: UpdateImportPlace =
     []
   )
 
-  // A hand-off call this state made: Home's slot reads while main reports it, and no longer once it has ended.
-  const [ownHandoff, setOwnHandoff] = useState(false)
   const sweeping = status !== null && status.drive.kind === 'prepared' && status.drive.sweeping
-  // Home's slot (`notice`): a read that fails ends its reads while the drive check runs, as Home's own reads did.
-  const polling =
-    calling !== null ||
-    (sweeping && (servedPlace === 'import' || !readFailed)) ||
-    (status !== null &&
-      (servedPlace === 'import' ? runGoing(status) || status.handoff !== null : ownHandoff && status.handoff !== null))
+  // What goes on main's side, whoever started it: the drive check, a run, a hand-off. Every place reads while the status
+  // it last read shows one, so a button it holds comes free when that ends (T7.9 part C fix round 1, U-3). Home's slot
+  // (`notice`): a read that fails ends these reads, as Home's own reads did during the drive check (T6.9b); the reads of
+  // its own call stay.
+  const going = status !== null && (sweeping || runGoing(status) || status.handoff !== null)
+  const polling = calling !== null || (going && (servedPlace === 'import' || !readFailed))
   useEffect(() => {
     if (!polling) return
     const timer = setTimeout(() => void read(), UPDATE_STATUS_POLL_MS)
@@ -408,7 +419,6 @@ export function useUpdateImport(enabled = true, servedPlace: UpdateImportPlace =
    *  Cancel is the run's (`updates:cancel`), and its answer comes back here, whatever the screen shows meanwhile. */
   async function handoffCall(argument: HandoffArgument, label: OfferLabel): Promise<void> {
     if (!begin('handoff')) return
-    setOwnHandoff(true)
     stoppingRef.current = false
     setStopping(false)
     // A mark an earlier Cancel left (one whose hand-off answered otherwise) belongs to no call of this one.
@@ -629,16 +639,29 @@ export interface ImportControlProps {
 
 /**
  * What the notice slot of a screen shows, for the import place below it (T7.9 part C, rulings Q15): the slot writes the
- * code it shows and its heading when it renders, before the import place renders in the same pass. An answer refused
- * `UPD-OLDER-THAN-DRIVE` while the slot shows that notice draws no second frame: the slot's heading takes the focus.
+ * code it shows and what takes the focus when it renders, before the import place renders in the same pass. An answer
+ * refused with a code of `HELD_BY_SLOT` while the slot shows that code draws no second frame: the slot's `focus` takes
+ * the focus. T7.9 part C fix round 1 (U-5): the unlock card's slot links the failure banner's import place for `box`
+ * only (it writes no code there); while the slot's hand-off box shows a press made in the slot, that place draws none
+ * of the hand-off's checks and answers.
  */
 export interface SlotLink {
   code: string | null
-  heading: HTMLElement | null
+  /** What takes the focus when this place leaves an answer to the slot: the older-than-drive notice's heading; the slot
+   *  itself for `UPD-SYNCED-FOLDER` and `UPD-HELPER-BLOCKED`, whose notices have no heading (fix round 1, U-4); else
+   *  null. _Was:_ `heading`, the older-than-drive notice's only. */
+  focus: HTMLElement | null
+  /** True while the slot's hand-off box shows the state's hand-off (a press made in the slot, in front). */
+  box: boolean
 }
 
-/** The codes whose answer the slot's notice stands for (rulings Q15). */
-const HELD_BY_SLOT = new Set<string>(['UPD-OLDER-THAN-DRIVE'])
+/** The codes whose answer the slot's notice stands for (rulings Q15; T7.9 part C fix round 1, U-4: the two outcome
+ *  codes an import or a hand-off can be refused with too). */
+export const HELD_BY_SLOT: ReadonlySet<string> = new Set<string>([
+  'UPD-OLDER-THAN-DRIVE',
+  'UPD-SYNCED-FOLDER',
+  'UPD-HELPER-BLOCKED'
+])
 
 /** True when the answer is a refusal of a code the slot above shows (rulings Q15). */
 function heldBySlot(answer: Outcome | null, slot: SlotLink | undefined): boolean {
@@ -671,8 +694,12 @@ export function ImportControl({
   // A run on screen: this window's call (until main reports its state) or one main reports, wherever it started. A
   // notice slot's hand-off box shows none (it has no import).
   const run = !handoffOnly && status !== null && runOnScreenNow(updates, status) ? status.import : null
-  // A hand-off's checks or main's question on screen (T7.1 part C), when no run is.
-  const handoff = status !== null && run === null ? handoffShown(updates, status) : null
+  // A hand-off's checks or main's question (T7.1 part C), when no run is on screen.
+  const handoffNow = status !== null && run === null ? handoffShown(updates, status) : null
+  // The notice slot linked to this place shows the hand-off in its own box (a press made there, the unlock card's, T7.9
+  // part C fix round 1, U-5): this place draws none of its checks and answers, and keeps its own line.
+  const slotBox = slot?.box === true
+  const handoff = slotBox ? null : handoffNow
   const place = status === null || handoffOnly ? null : buttonPlace(status, i18n)
   // The import button stands wherever no line stands in its place: calm, through a run, under the old-file question.
   const offered = !handoffOnly && status !== null && place === null
@@ -680,10 +707,12 @@ export function ImportControl({
   // (G4); "Restart and update" follows the same rule (rulings Q13).
   const held = importHeld(updates)
   // The answer of the last call shows only when no run and no hand-off is on screen, and, for an import's answer, no
-  // line stands in the button's place; a hand-off's answer shows below that line (rulings Q12). A refusal the notice
-  // slot above already shows draws no second frame (T7.9 part C, rulings Q15).
+  // line stands in the button's place; a hand-off's answer shows below that line (rulings Q12), unless the linked slot's
+  // box shows it (U-5). A refusal the notice slot above already shows draws no second frame (T7.9 part C, rulings Q15).
   const shownAnswer =
-    run === null && handoff === null && outcome !== null && (offered || isHandoffOutcome(outcome)) ? outcome : null
+    run === null && handoffNow === null && outcome !== null && (isHandoffOutcome(outcome) ? !slotBox : offered)
+      ? outcome
+      : null
   const slotHolds = heldBySlot(shownAnswer, slot)
   const answer = slotHolds ? null : shownAnswer
   const handoffMessage =
@@ -798,12 +827,14 @@ export function ImportControl({
 
   // Rulings Q15 (T7.9 part C): a refusal the notice slot above already shows is drawn by that notice: it is not given
   // back, it is closed, and the slot's heading takes the focus (record §5.7 "The older-than-drive notice": its heading
-  // takes the focus when it shows), from the place in front only. Nothing is said: the region's mark never names it.
+  // takes the focus when it shows), from the place in front only; for `UPD-SYNCED-FOLDER` and `UPD-HELPER-BLOCKED`,
+  // whose notices have no heading, the slot itself does (fix round 1, U-4). Nothing is said: the region's mark never
+  // names it.
   useEffect(() => {
     if (!slotHolds || shownAnswer === null) return
     updates.drawn(shownAnswer)
     updates.closeOutcome()
-    if (front) slot?.heading?.focus()
+    if (front) slot?.focus?.focus()
   }, [slotHolds, shownAnswer])
 
   // ---- Where the focus goes (T6.9b F1a, D-2 point 3) -----------------------------------------------------------------
@@ -884,7 +915,7 @@ export function ImportControl({
             ref={importRef}
             variant={importVariant}
             onClick={() => {
-              if (!held) updates.startImport()
+              if (importOffered(updates, i18n)) updates.startImport()
             }}
             disabled={copyPending}
             aria-disabled={marked ? true : undefined}

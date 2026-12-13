@@ -2189,6 +2189,9 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
   // which stays in the sheet's slot; the create form has no such place. The goldens are read by id. Each row is a new
   // start of the renderer where a ✕ or code 29's claim could carry over (their modules hold them).
   describe('the unlock card’s notice place (T7.9 part C)', () => {
+    // T7.9 part C fix round 1 (lens B T-10): these reset the statically imported modules, which the rows that render the
+    // gate through `refuse` or `stubGate` use (a copy call left pending, an answer kept for the next import place). The
+    // `unlockStart` rows load fresh modules after `vi.resetModules()`; for them the reset is a no-op, and harmless.
     afterEach(() => {
       __resetSupportCopyForTests()
       takeUnheldOutcome()
@@ -2212,6 +2215,9 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
     const READY_TEXT = 'Version 0.2.0 of HilbertRaum is prepared on this drive. To install it, choose Restart and update.'
     const FALLBACK_TEXT =
       'Version 0.2.0 of HilbertRaum didn’t start properly, so HilbertRaum is back on version 0.0.0-test. Your workspace is unchanged.'
+    const NOT_DRIVE_APP_TEXT =
+      'This copy of HilbertRaum isn’t the one that Start HilbertRaum on this drive opens, so it can’t install the update. ' +
+      'Nothing was changed.'
 
     /** The codes the notices of a slot inside `within` show, read from each notice's reference line. */
     const codesIn = (container: ParentNode): string[] =>
@@ -2391,6 +2397,161 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       expect(codesIn(card())).toEqual(['UPD-CONTINUE'])
     })
 
+    // ---- T7.9 part C fix round 1 (impl\p7\T7.9\C\review\disposition.md) ----
+    //
+    // U-1 (lens A F1 to F3 and its PROBE-A B, B2, C; lens B B-2; verify-1's V-1): the card's "Try again" opens the sheet
+    // and starts the import only where the import button stands and takes a press (`importOffered`); while a copy call of
+    // this window goes it is `disabled`. A press always opens the sheet, so it carries no held marks where the import is
+    // not offered (the orchestrator's ruling on fix round 1's reading: the marks go only where a press does nothing).
+
+    /** The reference lines of every update frame inside `el`, in page order (lens A's `probeRefs`). */
+    const refsIn = (el: ParentNode): string[] =>
+      Array.from(el.querySelectorAll('p'), (p) => p.textContent ?? '')
+        .filter((text) => text.startsWith('Reference: '))
+        .map((text) => text.slice('Reference: '.length))
+
+    it('UPD-FALLBACK’s “Try again” under the banner’s old-file question: no held marks; a press opens the sheet, starts nothing, and the question stays', async () => {
+      const OLD_FILE: ImportFileAnswer = {
+        kind: 'confirm',
+        token: 'token-1',
+        update: { version: '0.2.0', issued: '2025-01-02T00:00:00Z', summary: null },
+        notice: { code: 'UPD-OLD-FILE', params: { issued: '2025-01-02T00:00:00Z' } },
+        notices: []
+      }
+      const importFile = vi
+        .fn<PreloadApi['updatesImportFile']>()
+        .mockResolvedValueOnce(OLD_FILE)
+        .mockImplementation(() => new Promise<ImportFileAnswer>(() => {}))
+      const user = userEvent.setup()
+      await refuse(user, 'unlock', 'workspace_newer', standingStatus({ outcome: 'UPD-FALLBACK' }), { updatesImportFile: importFile })
+      const box = await findBannerBox()
+      await user.click(await within(box).findByRole('button', { name: IMPORT }))
+      expect(await within(box).findByRole('button', { name: 'Use this file anyway' })).toBeEnabled()
+      const tryAgain = within(cardNotice()!).getByRole('button', { name: 'Try again' })
+      expect(tryAgain).toBeEnabled()
+      expect(tryAgain).not.toHaveAttribute('aria-disabled')
+      expect(tryAgain).not.toHaveClass('update-held')
+      await user.click(tryAgain)
+      const sheet = await screen.findByRole('dialog', { name: TITLE })
+      await act(async () => {})
+      expect(importFile).toHaveBeenCalledTimes(1)
+      expect(within(sheet).getByRole('button', { name: 'Use this file anyway' })).toBeEnabled()
+    })
+
+    it('UPD-FALLBACK’s “Try again” while main reports a run: no held marks; a press opens the sheet and starts nothing', async () => {
+      const importFile = vi.fn<PreloadApi['updatesImportFile']>(() => new Promise<ImportFileAnswer>(() => {}))
+      const copying = updatesStatus({
+        drive: preparedDrive({ outcome: { code: 'UPD-FALLBACK', version: '0.2.0', params: {} } }),
+        import: { state: 'copying', done: 1, total: 4, update: { version: '0.3.0', issued: null, summary: null }, notices: [] }
+      })
+      const user = await unlockStart(copying, { updatesImportFile: importFile })
+      const tryAgain = within(cardNotice()!).getByRole('button', { name: 'Try again' })
+      expect(tryAgain).toBeEnabled()
+      expect(tryAgain).not.toHaveAttribute('aria-disabled')
+      expect(tryAgain).not.toHaveClass('update-held')
+      await user.click(tryAgain)
+      expect(await screen.findByRole('dialog', { name: TITLE })).toBeInTheDocument()
+      await act(async () => {})
+      expect(importFile).not.toHaveBeenCalled()
+    })
+
+    it('UPD-FALLBACK’s “Try again” while this window’s copy call has not answered: disabled; a press does nothing', async () => {
+      const importFile = vi.fn<PreloadApi['updatesImportFile']>(() => new Promise<ImportFileAnswer>(() => {}))
+      const support = vi.fn<PreloadApi['updatesSupportDetails']>(() => new Promise<SupportDetailsAnswer>(() => {}))
+      const user = await unlockStart(standingStatus({ outcome: 'UPD-FALLBACK' }), { updatesImportFile: importFile, updatesSupportDetails: support })
+      const notice = cardNotice()!
+      const tryAgain = within(notice).getByRole('button', { name: 'Try again' })
+      expect(tryAgain).toBeEnabled()
+      expect(tryAgain).not.toHaveAttribute('aria-disabled')
+      await user.click(within(notice).getByRole('button', { name: 'Copy update details for support' }))
+      await waitFor(() => expect(support).toHaveBeenCalled())
+      expect(tryAgain).toBeDisabled()
+      await user.click(tryAgain)
+      await act(async () => {})
+      expect(importFile).not.toHaveBeenCalled()
+      expect(screen.queryByRole('dialog', { name: TITLE })).not.toBeInTheDocument()
+    })
+
+    // U-5 (lens A F6 and its PROBE-A D, F, F2; lens B B-4; verify-1's R5): the card's place shows the checks and the answer
+    // of a press made there while the sheet is closed, its refusal in place of the notice; the banner's import never
+    // draws them, and keeps its own line. With the sheet open the card's box stands back.
+    it('a press in the card’s place with the banner’s import standing: the refusal stands in the card’s place, the banner keeps its own line and draws nothing of it', async () => {
+      const user = userEvent.setup()
+      const handoff = vi.fn<PreloadApi['updatesHandoff']>(async () => ({ kind: 'refused', refusal: { code: 'UPD-NOT-DRIVE-APP', params: {} }, recheck: false }))
+      await refuse(user, 'unlock', 'workspace_newer', standingStatus({ offer: 'UPD-CONTINUE' }), { updatesHandoff: handoff })
+      const box = await findBannerBox()
+      await within(box).findByText('Reference: UPD-IN-PROGRESS')
+      expect(refsIn(card())).toEqual(['UPD-CONTINUE', 'UPD-IN-PROGRESS'])
+      await user.click(within(cardNotice()!).getByRole('button', { name: 'Continue the update' }))
+      expect(handoff.mock.calls).toEqual([[{ action: 'continue' }]])
+      const place = card().querySelector('.update-notice-slot') as HTMLElement
+      expect(await within(place).findByText(NOT_DRIVE_APP_TEXT)).toBeVisible()
+      await act(async () => {
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      })
+      // Two frames on the card: the refusal in the card's place (in place of its notice), the banner's own line.
+      expect(refsIn(place)).toEqual(['UPD-NOT-DRIVE-APP'])
+      expect(refsIn(box)).toEqual(['UPD-IN-PROGRESS'])
+      expect(refsIn(card())).toEqual(['UPD-NOT-DRIVE-APP', 'UPD-IN-PROGRESS'])
+      // The card's place says it; the banner's region says nothing of it.
+      const said = (el: HTMLElement): string => Array.from(el.querySelectorAll('[role="status"].sr-only'), (r) => r.textContent ?? '').join('')
+      expect(said(place)).toContain(NOT_DRIVE_APP_TEXT)
+      expect(said(box)).toBe('')
+    })
+
+    it('the card’s notice stays under the open sheet, hidden with the card: one offer to hear, the sheet’s', async () => {
+      const user = await unlockStart(standingStatus({ offer: 'UPD-READY' }))
+      const form = card()
+      const sheet = await openSheet(user)
+      const prepared = (await within(sheet).findByRole('heading', { name: 'Prepared update' })).closest('section') as HTMLElement
+      expect(codesIn(form)).toEqual(['UPD-READY'])
+      // The dialog hides what lies outside it; the form keeps its live region, so the hiding marks its children, the
+      // notice place among them (lens A's PROBE-A F output: "the card’s slot under aria-hidden=true").
+      expect((form.querySelector('.update-notice-slot') as HTMLElement).closest('[aria-hidden="true"]')).not.toBeNull()
+      expect(screen.getAllByRole('button', { name: 'Restart and update' })).toEqual([within(prepared).getByRole('button', { name: 'Restart and update' })])
+    })
+
+    it('the banner holds the import and an outcome stands beside the offer: the card’s place shows the outcome, the card’s one frame', async () => {
+      const user = userEvent.setup()
+      await refuse(user, 'unlock', 'workspace_newer', standingStatus({ outcome: 'UPD-FALLBACK', offer: 'UPD-READY' }))
+      const box = await findBannerBox()
+      expect(await within(box).findByRole('button', { name: IMPORT })).toBeEnabled()
+      expect(codesIn(card())).toEqual(['UPD-FALLBACK'])
+      expect(refsIn(card())).toEqual(['UPD-FALLBACK'])
+    })
+
+    it('R5: a press in the card’s place, then the sheet opens: the card’s box stands back, and the sheet shows the call’s answer once', async () => {
+      const answer = deferred<HandoffAnswer>()
+      const user = await unlockStart(standingStatus({ offer: 'UPD-READY' }), { updatesHandoff: vi.fn(() => answer.promise) })
+      const form = card()
+      const place = form.querySelector('.update-notice-slot') as HTMLElement
+      await user.click(within(cardNotice()!).getByRole('button', { name: 'Restart and update' }))
+      expect(await within(place).findByText(CHECKING)).toBeVisible()
+      const sheet = await openSheet(user)
+      expect(place.querySelector('.update-import-place')).toBeNull()
+      answer.resolve({ kind: 'refused', refusal: { code: 'UPD-NOT-DRIVE-APP', params: {} }, recheck: false })
+      expect(await within(sheet).findByText(NOT_DRIVE_APP_TEXT)).toBeVisible()
+      expect(screen.getAllByText(NOT_DRIVE_APP_TEXT)).toHaveLength(1)
+      expect(place.querySelector('.update-import-place')).toBeNull()
+      expect(codesIn(form)).toEqual(['UPD-READY'])
+      // The press was forgotten when the sheet opened (U-5: it cannot stay set across a change): with the sheet closed
+      // again, the card's place shows its notice and nothing of the call.
+      await closeSheet(user, sheet)
+      await act(async () => {})
+      expect(place.querySelector('.update-import-place')).toBeNull()
+      expect(within(form).queryByText(NOT_DRIVE_APP_TEXT)).not.toBeInTheDocument()
+      expect(codesIn(form)).toEqual(['UPD-READY'])
+    })
+
+    // U-7 (lens A F9 `s3` and its PROBE-A G): the sheet's slot reports the notice it shows, once.
+    it('the sheet’s slot reports `shown` for the sweep’s notice, once', async () => {
+      const notice = vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' }))
+      const user = await unlockStart(standingStatus({ sweep: 'UPD-FILE-DAMAGED-ON-DRIVE' }), { updatesNotice: notice })
+      const sheet = await openSheet(user)
+      await waitFor(() => expect(codesIn(sheet)).toEqual(['UPD-FILE-DAMAGED-ON-DRIVE']))
+      await waitFor(() => expect(notice.mock.calls).toEqual([[{ event: 'shown', code: 'UPD-FILE-DAMAGED-ON-DRIVE' }]]))
+    })
+
     it('a press in the sheet never shows in the card’s place after the sheet closes (the card’s box holds its own calls only)', async () => {
       const answer = deferred<HandoffAnswer>()
       const main = { status: standingStatus({ offer: 'UPD-READY' }) }
@@ -2401,9 +2562,12 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       main.status = updatesStatus({ drive: readyDrive('0.2.0'), handoff: { state: 'checking', done: 500, total: 1000 } })
       await within(sheet).findByText('Checking the prepared update… 50%')
       await closeSheet(user, sheet)
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 300))
-      })
+      // T7.9 part C fix round 1 (lens B T-5): two of the gate's reads with the sheet closed. _Was:_ a fixed 300 ms sleep,
+      // which under load saw fewer reads and passed for that reason.
+      const reads = (): number => (window.api.updatesStatus as Mock).mock.calls.length
+      const closedAt = reads()
+      await waitFor(() => expect(reads()).toBeGreaterThanOrEqual(closedAt + 2))
+      await act(async () => {})
       expect(within(card()).queryByText('Checking the prepared update… 50%')).not.toBeInTheDocument()
       expect(codesIn(card())).toEqual(['UPD-READY'])
       main.status = standingStatus({ offer: 'UPD-READY' })
@@ -2434,12 +2598,31 @@ describe('WorkspaceGate — the macOS cache-copy notice (app-update T6.12)', () 
   const LOCKED_ON_MAC_CACHE: WorkspaceStateInfo = { ...LOCKED_ENCRYPTED_WORKSPACE, macCacheCopy: true }
   const NEW_ON_MAC_CACHE: WorkspaceStateInfo = { ...UNINITIALIZED, macCacheCopy: true }
 
-  /** The bridge: the update status (counted; the notice must not read it) and nothing else. */
+  /** The bridge: the update status (counted; the notice must not read it) and the notice channel, which the notice
+   *  reports `shown` on (T7.9 part C fix round 1, U-8; its own row below holds the calls). */
   function stubNotice(): Mock {
     const reads = vi.fn(async () => updatesStatus({ drive: preparedDrive() }))
-    stubApi({ updatesStatus: reads })
+    stubApi({ updatesStatus: reads, updatesNotice: vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' })) })
     return reads
   }
+
+  // T7.9 part C fix round 1 (disposition U-8; lens A F10 and its PROBE-A M; record §5.7 "When a shown notice is logged":
+  // "`UPD-MAC-CACHE-COPY` is reported like the others"; rulings Q8): `shown` once per mount, when the notice stands,
+  // never awaited (the call here never answers), as the older-than-drive notice's.
+  it('reports `shown` once per mount, never awaited; a state handed in again reports nothing more', async () => {
+    const notice = vi.fn<PreloadApi['updatesNotice']>(() => new Promise<never>(() => {}))
+    stubApi({ updatesStatus: vi.fn(async () => updatesStatus({ drive: preparedDrive() })), updatesNotice: notice })
+    const { rerender, unmount } = render(<WorkspaceGate state={LOCKED_ON_MAC_CACHE} onUnlocked={vi.fn()} />)
+    expect(screen.getByRole('button', { name: QUIT })).toBeInTheDocument()
+    await waitFor(() => expect(notice.mock.calls).toEqual([[{ event: 'shown', code: 'UPD-MAC-CACHE-COPY' }]]))
+    rerender(<WorkspaceGate state={{ ...LOCKED_ON_MAC_CACHE }} onUnlocked={vi.fn()} />)
+    await act(async () => {})
+    expect(notice).toHaveBeenCalledTimes(1)
+    unmount()
+    render(<WorkspaceGate state={NEW_ON_MAC_CACHE} onUnlocked={vi.fn()} />)
+    await waitFor(() => expect(notice).toHaveBeenCalledTimes(2))
+    expect(notice.mock.calls[1]).toEqual([{ event: 'shown', code: 'UPD-MAC-CACHE-COPY' }])
+  })
 
   afterEach(() => {
     vi.restoreAllMocks()

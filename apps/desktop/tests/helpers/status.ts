@@ -11,7 +11,7 @@ import type {
   RuntimeStatus,
   WorkspacePolicy
 } from '../../src/shared/types'
-import type { UpdateOutcome, UpdatesDriveStatus, UpdatesStatus } from '../../src/shared/updates/import-types'
+import type { UpdateOffer, UpdateOutcome, UpdatesDriveStatus, UpdatesStatus } from '../../src/shared/updates/import-types'
 
 // T-2 (frontend audit 2026-08-09, #147): shared TYPED fixtures for the status shapes the
 // renderer suites used to stub as partial `{} as never` bags — a field rename now reddens
@@ -210,7 +210,9 @@ export function updatesStatus(over: Partial<UpdatesStatus> = {}): UpdatesStatus 
 /** The drive part of a prepared drive with nothing to say: a real `updates/`, the policy allows updates and its file
  *  reads, nothing in progress or staged, no notice, the sweep over, no support month, no offer, no update confirmed in
  *  this process (T7.5a part A2's `updated`), no outcome notice and no last attempt (T7.9 part A's `outcome` and
- *  `lastAttempt`), and a run that is not older than the drive (`olderThanDrive`, null until T7.9 part B). */
+ *  `lastAttempt`), and a run that is not older than the drive (`olderThanDrive`, null until T7.9 part B). An outcome
+ *  `UPD-TIMEOUT` comes with an update in progress, as main gives it only then (T7.9 part C fix round 1, lens B T-12;
+ *  `outcome.ts`); `inProgress` given wins. */
 export function preparedDrive(
   over: Partial<Extract<UpdatesDriveStatus, { kind: 'prepared' }>> = {}
 ): Extract<UpdatesDriveStatus, { kind: 'prepared' }> {
@@ -218,7 +220,7 @@ export function preparedDrive(
     kind: 'prepared',
     updatesFolder: 'real',
     policy: { install: 'allowed', maxVersion: null, file: 'read' },
-    inProgress: false,
+    inProgress: over.outcome?.code === 'UPD-TIMEOUT',
     staged: null,
     notice: null,
     sweeping: false,
@@ -251,9 +253,15 @@ export function outcomeOf(code: UpdateOutcome['code'], version = '0.2.0', retry 
 
 /**
  * What stands, by notice code, as the golden `tests/fixtures/updates/notices/places.json` names it in a case's `standing`
- * (T7.9 part C): an outcome of `last-result.txt`, an offer (`UPD-READY` for 0.2.0 staged, `UPD-CONTINUE` while an update
- * is in progress), "Updated to version" 0.2.0, the sweep's notice, the policy notice, a reminder (due on 8 December 2026,
- * the rows' clock), the older-than-drive notice (the drive holds 0.3.0; no offer, nothing staged, as main answers then).
+ * (T7.9 part C): an outcome of `last-result.txt` (for 0.2.0), an offer (`UPD-READY` for a staged version one above the
+ * running one, `UPD-CONTINUE` while an update is in progress), "Updated to version" 0.2.0, the sweep's notice, the policy
+ * notice, a reminder (due on 8 December 2026, the rows' clock), the older-than-drive notice (the drive holds 0.3.0; no
+ * offer, nothing staged, as main answers then).
+ *
+ * States main sends (T7.9 part C fix round 1, lens B T-12): "Updated to version" names the running version, so with it
+ * the running version is 0.2.0 (else 0.0.0-test) and `UPD-READY` offers 0.2.1 (else 0.2.0); `UPD-HELPER-BLOCKED`'s `retry`
+ * follows R-13 (true only beside an offer of the line's version, or a `continue`); `UPD-TIMEOUT` comes with an update in
+ * progress (`preparedDrive`).
  */
 export interface NoticeStanding {
   readonly outcome?: string
@@ -286,18 +294,25 @@ export function standingStatus(standing: NoticeStanding): UpdatesStatus {
   }
   const due = standing.reminder === undefined ? undefined : reminder[standing.reminder]
   if (standing.reminder !== undefined && due === undefined) throw new Error(`no reminder ${standing.reminder}`)
+  const running = standing.updated !== undefined ? '0.2.0' : '0.0.0-test'
+  const lineVersion = '0.2.0'
+  let offer: UpdateOffer | null = null
+  if (standing.offer === 'UPD-READY') offer = { kind: 'ready', version: standing.updated !== undefined ? '0.2.1' : '0.2.0' }
+  else if (standing.offer === 'UPD-CONTINUE') offer = { kind: 'continue', version: null }
+  else if (standing.offer !== undefined) throw new Error(`no offer ${standing.offer}`)
+  // R-13 (outcome.ts `retryOf`): the offer names the line's version, or is a `continue` that names none.
+  const retry = offer !== null && (offer.version === lineVersion || (offer.kind === 'continue' && offer.version === null))
   let drive = preparedDrive({
     ...(due?.month !== undefined ? { supportEnd: { state: 'month', month: due.month } } : {}),
-    ...(standing.outcome !== undefined ? { outcome: outcomeOf(standing.outcome as UpdateOutcome['code']) } : {}),
-    ...(standing.updated !== undefined ? { updated: { version: '0.2.0', summary: null } } : {}),
+    ...(standing.outcome !== undefined ? { outcome: outcomeOf(standing.outcome as UpdateOutcome['code'], lineVersion, retry) } : {}),
+    ...(standing.updated !== undefined ? { updated: { version: running, summary: null } } : {}),
     ...(standing.sweep !== undefined ? { notice: { code: 'UPD-FILE-DAMAGED-ON-DRIVE', params: {} } } : {}),
     ...(standing.policy !== undefined ? { policy: { install: 'allowed', maxVersion: null, file: 'unreadable' } } : {}),
     ...(standing.olderThanDrive !== undefined ? { olderThanDrive: { version: '0.3.0' } } : {})
   })
-  if (standing.offer === 'UPD-READY') drive = { ...drive, staged: { version: '0.2.0' }, offer: { kind: 'ready', version: '0.2.0' } }
-  else if (standing.offer === 'UPD-CONTINUE') drive = { ...drive, inProgress: true, offer: { kind: 'continue', version: null } }
-  else if (standing.offer !== undefined) throw new Error(`no offer ${standing.offer}`)
-  return updatesStatus({ buildDate: due?.buildDate ?? null, drive })
+  if (offer?.kind === 'ready') drive = { ...drive, staged: { version: offer.version }, offer }
+  else if (offer?.kind === 'continue') drive = { ...drive, inProgress: true, offer }
+  return updatesStatus({ runningVersion: running, buildDate: due?.buildDate ?? null, drive })
 }
 
 export interface PolicyStatusOverrides {

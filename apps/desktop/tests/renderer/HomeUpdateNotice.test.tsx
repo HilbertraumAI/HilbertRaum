@@ -6,9 +6,11 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event'
 import type { PreloadApi } from '../../src/preload'
 import { __resetSupportCopyForTests } from '../../src/renderer/screens/updates/SupportCopy'
+import { takeUnheldOutcome } from '../../src/renderer/screens/updates/staged-facts'
 import { DISMISSED_REMINDERS_KEY } from '../../src/renderer/screens/updates/update-reminders'
 import { t, type MessageKey, type UiLanguage } from '../../src/shared/i18n'
-import type { HandoffAnswer, SupportDetailsAnswer, UpdateOutcome, UpdatesStatus } from '../../src/shared/updates/import-types'
+import { UPDATE_ADDRESS } from '../../src/shared/update-address'
+import type { HandoffAnswer, ImportFileAnswer, SupportDetailsAnswer, UpdateOutcome, UpdatesStatus } from '../../src/shared/updates/import-types'
 import { deferred } from '../helpers/deferred'
 import { renderHome, stubHomeApi } from '../helpers/home-screen'
 import { DESKTOP_ROOT } from '../helpers/repo-files'
@@ -266,6 +268,139 @@ describe('Home — the slot at its first status, and the status reads (T6.9b F3)
       second.resolve(CHECKING_DRIVE)
       await step(2000)
       expect(reads).toHaveBeenCalledTimes(underWay ? 2 : 1)
+    })
+
+    // T7.9 part C, fix round 1 (disposition U-3; lens B B-1 and B-6; verify-1 R3 turned round, R6; record D35 as
+    // rewritten): Home reads every 250 ms while the status it last read shows the drive check, a run or a hand-off,
+    // whoever started it, so a button it holds comes free when that ends, and while its own call goes; a read that fails
+    // ends the repeated reads. It never takes an answer kept for an import place.
+    describe('the reads while something goes (fix round 1, U-3)', () => {
+      // A call whose screen is gone keeps its answer in this window (the static modules here): no later row meets it.
+      afterEach(() => {
+        takeUnheldOutcome()
+      })
+
+      const READY = updatesStatus({ drive: readyDrive('0.2.0') })
+      const CHECKS = updatesStatus({ drive: readyDrive('0.2.0'), handoff: { state: 'checking', done: 500, total: 1000 } })
+      const RESTART = 'Restart and update'
+      const REHASH = 'Checking the prepared update… 50%'
+      const COPYING = updatesStatus({
+        buildDate: BUILD_DATE,
+        drive: preparedDrive(),
+        import: { state: 'copying', done: 1, total: 4, update: { version: '0.3.0', issued: null, summary: null }, notices: [] }
+      })
+      const NO_HANDLER = new Error("No handler registered for 'updates:status'")
+
+      it('a hand-off pressed elsewhere (Settings → Updates): Home reads every 250 ms while main reports it, its offer held; when it ends the offer comes free and the reads stop', async () => {
+        let current = CHECKS
+        const reads = vi.fn(async () => current)
+        stubHomeApi({ updatesStatus: reads })
+        renderHome()
+        await step(0)
+        const offer = screen.getByRole('button', { name: RESTART })
+        expect(offer).toHaveAttribute('aria-disabled', 'true')
+        // Home draws no check of a press made elsewhere: its slot's box holds its own calls only.
+        expect(screen.queryByText(REHASH)).not.toBeInTheDocument()
+        expect(reads).toHaveBeenCalledTimes(1)
+        await step(250)
+        expect(reads).toHaveBeenCalledTimes(2)
+        await step(250)
+        expect(reads).toHaveBeenCalledTimes(3)
+        current = READY
+        await step(250)
+        expect(reads).toHaveBeenCalledTimes(4)
+        expect(offer).not.toHaveAttribute('aria-disabled')
+        await step(2000)
+        expect(reads).toHaveBeenCalledTimes(4)
+      })
+
+      it('lens B’s B-1 state: a press on Home, Home left during the checks and opened again; it reads while main reports them, its offer comes free when they end, and the `confirm` kept for an import place opens nothing here', async () => {
+        const answer = deferred<HandoffAnswer>()
+        const handoff = vi.fn<PreloadApi['updatesHandoff']>(() => answer.promise)
+        let current = READY
+        const reads = vi.fn(async () => current)
+        stubHomeApi({ updatesStatus: reads, updatesHandoff: handoff })
+        renderHome()
+        await step(0)
+        await act(async () => {
+          screen.getByRole('button', { name: RESTART }).click()
+        })
+        expect(handoff.mock.calls).toEqual([[{ action: 'restart', version: '0.2.0' }]])
+        current = CHECKS
+        await step(250)
+        // Home left during the checks (another screen), then opened again: its new mount reads main's checks.
+        cleanup()
+        renderHome()
+        await step(0)
+        const offer = screen.getByRole('button', { name: RESTART })
+        expect(offer).toHaveAttribute('aria-disabled', 'true')
+        const before = reads.mock.calls.length
+        await step(250)
+        expect(reads).toHaveBeenCalledTimes(before + 1)
+        // Main ends its checks and answers `confirm` to the call whose screen is gone: kept for an import place.
+        current = READY
+        answer.resolve({ kind: 'confirm', token: 'token-1', version: '0.2.0', mac: false })
+        await step(250)
+        expect(offer).not.toHaveAttribute('aria-disabled')
+        const after = reads.mock.calls.length
+        await step(2000)
+        expect(reads).toHaveBeenCalledTimes(after)
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+      })
+
+      it.each<[string, UpdatesStatus]>([
+        ['the drive check runs', CHECKING_DRIVE],
+        ['a run goes', COPYING]
+      ])('a read that fails ends the reads while %s', async (_title, going) => {
+        const reads = vi
+          .fn<() => Promise<UpdatesStatus>>()
+          .mockResolvedValueOnce(going)
+          .mockResolvedValueOnce(going)
+          .mockRejectedValue(NO_HANDLER)
+        stubHomeApi({ updatesStatus: reads })
+        renderHome()
+        await step(0)
+        expect(reads).toHaveBeenCalledTimes(1)
+        await step(250)
+        expect(reads).toHaveBeenCalledTimes(2)
+        await step(250)
+        expect(reads).toHaveBeenCalledTimes(3)
+        await step(2000)
+        expect(reads).toHaveBeenCalledTimes(3)
+      })
+
+      it.each<[string, UpdatesStatus]>([
+        ['main had reported its checks', CHECKS],
+        ['main had not reported them yet', READY]
+      ])('a read that fails during Home’s own hand-off (%s): the call’s reads go on until it answers, then the reads end', async (_title, during) => {
+        const answer = deferred<HandoffAnswer>()
+        let failing = false
+        let current = READY
+        const reads = vi.fn(async () => {
+          if (failing) throw NO_HANDLER
+          return current
+        })
+        stubHomeApi({ updatesStatus: reads, updatesHandoff: vi.fn<PreloadApi['updatesHandoff']>(() => answer.promise) })
+        renderHome()
+        await step(0)
+        await act(async () => {
+          screen.getByRole('button', { name: RESTART }).click()
+        })
+        current = during
+        await step(250)
+        expect(reads).toHaveBeenCalledTimes(2)
+        failing = true
+        await step(250)
+        const failedAt = reads.mock.calls.length
+        await step(250)
+        // The call still goes: its reads go on after a failed one.
+        expect(reads.mock.calls.length).toBeGreaterThan(failedAt)
+        answer.resolve({ kind: 'refused', refusal: { code: 'UPD-NOT-DRIVE-APP', params: {} }, recheck: false })
+        await step(0)
+        const after = reads.mock.calls.length
+        await step(2000)
+        expect(reads).toHaveBeenCalledTimes(after)
+      })
     })
   })
 })
@@ -589,8 +724,12 @@ describe('Home — the outcome notices’ buttons and copy button (T7.9 part C; 
     expect(handoff.mock.calls).toEqual([[call]])
   })
 
-  it('UPD-HELPER-BLOCKED without `retry` (another computer, another boot, the cap): no “Try again on this computer”', async () => {
-    await homeStart(updatesStatus({ drive: readyDrive('0.2.0', { outcome: outcomeOf('UPD-HELPER-BLOCKED', '0.2.0', false) }) }))
+  // T7.9 part C fix round 1 (lens B T-4): a state main sends. R-13 gives `retry: false` beside an offer of another version
+  // (a `helper-blocked 0.2.0` line, `ready 0.3.0`); the offer then stands where offers stand. _Was:_ `ready 0.2.0` beside
+  // `retry: false` (main sends `retry: true` there), titled "another computer, another boot, the cap" (the first two give
+  // no outcome at all).
+  it('UPD-HELPER-BLOCKED without `retry` (an offer of another version, R-13): no “Try again on this computer”', async () => {
+    await homeStart(updatesStatus({ drive: readyDrive('0.3.0', { outcome: outcomeOf('UPD-HELPER-BLOCKED', '0.2.0', false) }) }))
     await settled()
     expect(slotCodes()).toEqual(['UPD-HELPER-BLOCKED'])
     expect(ownButtons(slotNotice()!)).toEqual([])
@@ -674,11 +813,14 @@ describe('Home — `shown` and `closed` (T7.9 part C; record §5.7 "When a shown
     const { mount } = await homeStart(() => current, { updatesNotice: notice })
     expect(await screen.findByText(FALLBACK_TEXT)).toBeVisible()
     // Home reads again while the drive check runs: renders follow, and no second report.
-    await waitFor(() => expect((window.api.updatesStatus as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThanOrEqual(3))
+    const reads = (): number => (window.api.updatesStatus as ReturnType<typeof vi.fn>).mock.calls.length
+    await waitFor(() => expect(reads()).toBeGreaterThanOrEqual(3))
     current = updatesStatus({ drive: preparedDrive({ outcome: outcomeOf('UPD-FALLBACK') }) })
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 300))
-    })
+    // T7.9 part C fix round 1 (lens B T-5): the read that answers the ended check has come and drawn. _Was:_ a fixed
+    // 300 ms sleep, which under load saw fewer reads and passed for that reason.
+    const before = reads()
+    await waitFor(() => expect(reads()).toBeGreaterThan(before))
+    await act(async () => {})
     expect(notice.mock.calls).toEqual([[{ event: 'shown', code: 'UPD-FALLBACK' }]])
     expect(textStood).toEqual([true])
 
@@ -759,17 +901,34 @@ describe('Home — “Updated to version” (T7.5a part B; confirm/cases.json `w
     return title === null ? null : (title.nextElementSibling?.textContent ?? null)
   }
 
+  // T7.9 part C fix round 1 (lens B T-2): the summary line each case shows, written out per language (the window's
+  // language, else `en`, else none). _Was:_ computed by the rule under test (`summary[lang] ?? summary.en ?? null`).
+  const SUMMARY_LINES: Record<string, Record<'en' | 'de' | 'fr', string | null>> = {
+    'cf-summary-from-the-kept-envelope': {
+      en: "<the payload's en text>",
+      de: "<the payload's de text>",
+      fr: "<the payload's en text>"
+    },
+    'cf-summary-envelope-missing': { en: null, de: null, fr: null },
+    'cf-summary-envelope-does-not-verify': { en: null, de: null, fr: null },
+    'cf-summary-envelope-of-another-version': { en: null, de: null, fr: null },
+    'cf-summary-payload-has-none': { en: null, de: null, fr: null },
+    'cf-summary-envelope-over-4-mib': { en: null, de: null, fr: null }
+  }
+
+  it('every `updated` case of confirm/cases.json has its lines written out here', () => {
+    expect(CONFIRM.updated.cases.map((c) => c.id).sort()).toEqual(Object.keys(SUMMARY_LINES).sort())
+  })
+
   it.each(CONFIRM.updated.cases.map((c) => [c.id, c.expect.updated] as const))(
     '%s: the summary line in the window’s language, else `en`, else none',
-    async (_id, updated) => {
+    async (id, updated) => {
       for (const lang of ['en', 'de', 'fr'] as const) {
         await homeStart(updatesStatus({ drive: preparedDrive({ updated }) }), {}, lang)
         await settled()
         expect(document.querySelectorAll('.update-notice-slot > .banner')).toHaveLength(1)
         expect(slotNotice()?.textContent).toContain('UPD-UPDATED')
-        const summary = updated.summary
-        const want = summary === null ? null : (summary[lang] ?? summary.en ?? null)
-        expect(summaryLine()).toBe(want)
+        expect(summaryLine(), `${id}, ${lang}`).toBe(SUMMARY_LINES[id]![lang])
         cleanup()
       }
     }
@@ -807,5 +966,228 @@ describe('Home — the older-than-drive notice in an unlocked workspace (T7.9 pa
     expect(quitApp).toHaveBeenCalledTimes(1)
     expect(close).not.toHaveBeenCalled()
     close.mockRestore()
+  })
+})
+
+// ---- App-update T7.9 part C, fix round 1 -----------------------------------------------------------------------------
+//
+// The rows of the review's disposition (impl\p7\T7.9\C\review\disposition.md) on Home: code 29's claim only when code 29
+// is the notice shown (U-6; lens A's PROBE-A A, A2), the outcome notices' texts and ranks (U-7; lens A's K, J, S2, S2b and
+// a row that reads codes.json `ranks`), "Try again" while a copy call goes (U-1), and an import's late answer, which Home
+// never takes (U-3; verify-1's R1). Each row is a new start of the renderer, as the rows above.
+
+describe('Home — code 29’s claim only when code 29 is the notice shown (T7.9 part C fix round 1, U-6)', () => {
+  const FAILURE_OVER_DAMAGED = standingStatus({ outcome: 'UPD-IO-ERROR', sweep: 'UPD-FILE-DAMAGED-ON-DRIVE' })
+
+  // Lens A's A: the failure stands above code 29 at two mounts; closed at the second, code 29 shows then (its claim was
+  // never taken while it did not show), and at a third mount no more (taken by the second).
+  it('code 29 behind a failure, Home left and opened again before the failure is closed: code 29 shows when it is closed, once', async () => {
+    const user = userEvent.setup()
+    const { mount } = await homeStart(FAILURE_OVER_DAMAGED)
+    await settled()
+    expect(slotCodes()).toEqual(['UPD-IO-ERROR'])
+    cleanup()
+    mount()
+    await settled()
+    expect(slotCodes()).toEqual(['UPD-IO-ERROR'])
+    await user.click(within(slotNotice()!).getByRole('button', { name: 'Dismiss' }))
+    expect(slotCodes()).toEqual(['UPD-FILE-DAMAGED-ON-DRIVE'])
+    cleanup()
+    mount()
+    await settled()
+    expect(slotCodes()).toEqual([])
+  })
+
+  // Lens A's A2 (places.json `pl-failure-over-the-sweeps-notice` within one mount): the contrast.
+  it('code 29 behind a failure closed in the same mount: code 29 shows', async () => {
+    const user = userEvent.setup()
+    await homeStart(FAILURE_OVER_DAMAGED)
+    await settled()
+    await user.click(within(slotNotice()!).getByRole('button', { name: 'Dismiss' }))
+    expect(slotCodes()).toEqual(['UPD-FILE-DAMAGED-ON-DRIVE'])
+  })
+})
+
+describe('Home — the outcome notices’ texts and their ranks (T7.9 part C fix round 1, U-7; codes.json `codes`, `ranks`)', () => {
+  interface CodesGolden {
+    codes: { rows: Array<{ code: string; notice: string | null; prefix?: string }> }
+    ranks: { order: Array<{ rank: string; codes?: string[]; inThisOrder?: string[][] }> }
+  }
+  const CODES = golden<CodesGolden>('notices', 'codes.json')
+  const WITH_PREFIX = CODES.codes.rows.filter((r) => r.notice !== null && r.prefix !== undefined).map((r) => [r.notice!, r.prefix!] as const)
+
+  it('ten outcome notices carry a prefix of their own', () => {
+    expect(WITH_PREFIX).toHaveLength(10)
+  })
+
+  // Lens A's K: each outcome notice shows its own text and help (codes.json `codes.rows[*].prefix`), with the line's
+  // version as {version} and the running one as {runningVersion}.
+  it.each(WITH_PREFIX)('%s shows the text and the help of %s', async (notice, prefix) => {
+    await homeStart(updatesStatus({ drive: preparedDrive({ outcome: outcomeOf(notice as UpdateOutcome['code']) }) }))
+    await settled()
+    const params = { version: '0.2.0', runningVersion: '0.0.0-test', code: 'a-later-code', address: UPDATE_ADDRESS }
+    const shown = slotNotice()!
+    expect(slotCodes()).toEqual([notice])
+    expect(within(shown).getByText(t('en', `${prefix}.text` as MessageKey, params))).toBeInTheDocument()
+    expect(within(shown).getByText(t('en', `${prefix}.help` as MessageKey, params))).toBeInTheDocument()
+  })
+
+  // Lens A's J: a summary in neither the window's language nor `en` shows no summary line, and no heading over it.
+  it('“Updated to version” with a summary in neither the window’s language nor `en`: no summary line', async () => {
+    await homeStart(updatesStatus({ drive: preparedDrive({ updated: { version: '0.2.0', summary: { de: 'Nur deutsch.' } } }) }), {}, 'fr')
+    await settled()
+    expect(slotNotice()?.textContent).toContain('UPD-UPDATED')
+    expect(document.querySelector('.update-notice-slot > .banner h3')).toBeNull()
+    expect(document.body.textContent).not.toContain('Nur deutsch.')
+  })
+
+  // Lens A's S2 and S2b (record §5.7 "One notice at a time", R-6: inside the outcome rank "Updated to version" before an
+  // outcome of last-result.txt; a failure before both).
+  it('“Updated to version” before an outcome of last-result.txt; its ✕ shows the outcome', async () => {
+    const user = userEvent.setup()
+    await homeStart(standingStatus({ updated: 'UPD-UPDATED', outcome: 'UPD-INCOMPLETE' }))
+    await settled()
+    expect(slotCodes()).toEqual(['UPD-UPDATED'])
+    await user.click(within(slotNotice()!).getByRole('button', { name: 'Dismiss' }))
+    expect(slotCodes()).toEqual(['UPD-INCOMPLETE'])
+  })
+
+  it('a failure before “Updated to version”', async () => {
+    await homeStart(standingStatus({ updated: 'UPD-UPDATED', outcome: 'UPD-HELPER-BLOCKED' }))
+    await settled()
+    expect(slotCodes()).toEqual(['UPD-HELPER-BLOCKED'])
+  })
+
+  // codes.json `ranks`, read: inside the outcome rank "Updated to version" (its second group) comes before every outcome
+  // of last-result.txt (its third), and every code of the failure rank before it. The outcome names another version than
+  // the running one, which `updated` names (N-3: a `fallback` line naming the running version gives none).
+  it('codes.json `ranks`: “Updated to version” before each outcome of its third group; each failure before it', async () => {
+    const failures = CODES.ranks.order.find((r) => r.rank === 'failure')!.codes!
+    const outcomeRank = CODES.ranks.order.find((r) => r.rank === 'outcome')!.inThisOrder!
+    expect(outcomeRank[1]).toEqual(['UPD-UPDATED'])
+    const shownBeside = async (code: string): Promise<string[]> => {
+      await homeStart(
+        updatesStatus({
+          runningVersion: '0.2.0',
+          drive: preparedDrive({ updated: { version: '0.2.0', summary: null }, outcome: outcomeOf(code as UpdateOutcome['code'], '0.3.0') })
+        })
+      )
+      await settled()
+      const codes = slotCodes()
+      cleanup()
+      return codes
+    }
+    for (const code of outcomeRank[2]!) expect(await shownBeside(code), code).toEqual(['UPD-UPDATED'])
+    for (const code of failures) expect(await shownBeside(code), code).toEqual([code])
+  })
+})
+
+describe('Home — UPD-FALLBACK’s “Try again” follows the import button’s rule (T7.9 part C fix round 1, U-1)', () => {
+  // Lens A's F2 on Home (brief-common.md:45): while this window's "Copy update details for support" call has not
+  // answered, "Try again" is `disabled`, as the import button and the offers are.
+  it('while the copy call has not answered, “Try again” is disabled; it takes presses again once the call answers', async () => {
+    const user = userEvent.setup()
+    const held = deferred<SupportDetailsAnswer>()
+    const { onTryImport } = await homeStart(updatesStatus({ drive: preparedDrive({ outcome: outcomeOf('UPD-FALLBACK') }) }), {
+      updatesSupportDetails: vi.fn(() => held.promise),
+      copyToClipboard: vi.fn(async () => true)
+    })
+    const notice = (await screen.findByText(FALLBACK_TEXT)).closest('.banner') as HTMLElement
+    const tryAgain = within(notice).getByRole('button', { name: 'Try again' })
+    expect(tryAgain).toBeEnabled()
+    await user.click(within(notice).getByRole('button', { name: 'Copy update details for support' }))
+    expect(tryAgain).toBeDisabled()
+    expect(tryAgain).not.toHaveAttribute('aria-disabled')
+    await user.click(tryAgain)
+    expect(onTryImport).not.toHaveBeenCalled()
+
+    held.resolve({ kind: 'details', text: 'HilbertRaum support details\n' })
+    await waitFor(() => expect(tryAgain).toBeEnabled())
+    await user.click(tryAgain)
+    expect(onTryImport).toHaveBeenCalledTimes(1)
+  })
+
+  // The held marks go only where a press does nothing (Settings → Updates). On Home a press always acts: it opens
+  // Settings → Updates, whose tab then drops the request where no import is offered. So with a line in the import
+  // button's place, Home's "Try again" carries no held marks and still opens the tab (the orchestrator's ruling on fix
+  // round 1's reading).
+  it('a line in the import button’s place (UPD-POLICY-MANAGED): “Try again” carries no held marks and opens Settings → Updates', async () => {
+    const user = userEvent.setup()
+    const { onTryImport } = await homeStart(
+      updatesStatus({
+        drive: preparedDrive({ outcome: outcomeOf('UPD-FALLBACK'), policy: { install: 'managed', maxVersion: null, file: 'read' } })
+      })
+    )
+    await settled()
+    const tryAgain = within(slotNotice()!).getByRole('button', { name: 'Try again' })
+    expect(tryAgain).not.toHaveAttribute('aria-disabled')
+    expect(tryAgain).not.toHaveClass('update-held')
+    expect(tryAgain).toBeEnabled()
+    await user.click(tryAgain)
+    expect(onTryImport).toHaveBeenCalledTimes(1)
+  })
+})
+
+// Verify-1's R1 (disposition U-3: "Home never takes an answer kept for an import place"): an import's answer that comes
+// back after Settings → Updates is gone is kept for the next import place. Home is none: a mount of Home in between takes
+// nothing of it (an old-file question it took would hold its offer, with no question on screen), and Settings → Updates
+// shows it when it opens.
+describe('Home never takes an import’s late answer (T7.9 part C fix round 1, U-3; verify-1 R1)', () => {
+  it('an import in Settings → Updates, Home while its answer comes, another screen and Home again: Home takes nothing of it; Settings → Updates then shows it', async () => {
+    vi.resetModules()
+    const { I18nProvider } = await import('../../src/renderer/i18n')
+    const { HomeScreen } = await import('../../src/renderer/screens/HomeScreen')
+    const { SettingsScreen } = await import('../../src/renderer/screens/SettingsScreen')
+    const OLD_FILE: ImportFileAnswer = {
+      kind: 'confirm',
+      token: 'token-1',
+      update: { version: '0.3.0', issued: '2025-01-02T00:00:00Z', summary: null },
+      notice: { code: 'UPD-OLD-FILE', params: { issued: '2025-01-02T00:00:00Z' } },
+      notices: []
+    }
+    const USE_IT = 'Use this file anyway'
+    const user = userEvent.setup()
+    const answer = deferred<ImportFileAnswer>()
+    const importFile = vi.fn<PreloadApi['updatesImportFile']>(() => answer.promise)
+    const reads = vi.fn(async () => updatesStatus({ drive: readyDrive('0.2.0') }))
+    stubHomeApi({ updatesStatus: reads, updatesImportFile: importFile })
+    const settings = (): void => {
+      render(
+        <I18nProvider>
+          <SettingsScreen tab="updates" />
+        </I18nProvider>
+      )
+    }
+    const home = (): void => {
+      render(
+        <I18nProvider>
+          <HomeScreen onNavigate={vi.fn()} />
+        </I18nProvider>
+      )
+    }
+
+    settings()
+    await user.click(await screen.findByRole('button', { name: 'Install update from a file…' }))
+    expect(importFile).toHaveBeenCalledTimes(1)
+    cleanup()
+    home()
+    await screen.findByRole('button', { name: 'Restart and update' })
+    const before = reads.mock.calls.length
+    answer.resolve(OLD_FILE)
+    // The gone call reads once more, then keeps its answer for the next import place.
+    await waitFor(() => expect(reads.mock.calls.length).toBeGreaterThan(before))
+    await act(async () => {})
+
+    // Another screen, then Home again: its mount read takes nothing.
+    cleanup()
+    home()
+    const offer = await screen.findByRole('button', { name: 'Restart and update' })
+    await act(async () => {})
+    expect(offer).not.toHaveAttribute('aria-disabled')
+    expect(screen.queryByRole('button', { name: USE_IT })).not.toBeInTheDocument()
+
+    cleanup()
+    settings()
+    expect(await screen.findByRole('button', { name: USE_IT })).toBeVisible()
   })
 })

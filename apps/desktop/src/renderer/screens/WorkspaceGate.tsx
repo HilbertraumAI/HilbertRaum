@@ -28,7 +28,14 @@ import {
   workspaceFailureParams,
   type WorkspaceFailureReason
 } from '@shared/workspace-failure-keys'
-import { ImportControl, StagedUpdateCard, useUpdateImport, type UpdateImport } from './updates/ImportControl'
+import {
+  ImportControl,
+  StagedUpdateCard,
+  importOffered,
+  useUpdateImport,
+  type SlotLink,
+  type UpdateImport
+} from './updates/ImportControl'
 import { SupportCopy, isKit } from './updates/SupportCopy'
 import { UpdateNotice, UpdateNoticeSlot } from './updates/UpdateNotice'
 import { lastAttemptText, macCacheCopyMessage, refusalMessage } from './updates/update-messages'
@@ -268,6 +275,10 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
   // shows, nothing reads the update status; the screen after it reads it once.
   const macNotice = !startFailed && state.macCacheCopy === true && !macNoticeClosed
   const updates = useUpdateImport(offersUpdates && !macNotice)
+  // The unlock card's notice place, for the failure banner's import place (T7.9 part C fix round 1, U-5): while the
+  // card's box shows a press made there, the banner draws none of that hand-off. The card writes no code into it (U-4's
+  // one frame is Settings → Updates').
+  const [cardLink] = useState<SlotLink>(() => ({ code: null, focus: null, box: false }))
   // App-update T7.9 part B (record §5.7 "The older-than-drive notice"; rulings Q14): main's state carries the newer
   // version the drive holds (the third start mode, or a "yes" main kept later in the run), and the notice stands in place
   // of the unlock or the create screen, never on the start-failure card. Its text waits for the running version: the
@@ -330,6 +341,18 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
       // A bridge without the channel, or one that throws: nothing to report.
     }
   }, [olderMessage])
+  // The macOS notice reports `shown` the same way, once per mount of the gate, never awaited (T7.9 part C fix round 1,
+  // U-8; record §5.7 "When a shown notice is logged", Q8): a state handed in again reports nothing more.
+  const macShown = useRef(false)
+  useEffect(() => {
+    if (!macNotice || macShown.current) return
+    macShown.current = true
+    try {
+      void window.api.updatesNotice?.({ event: 'shown', code: 'UPD-MAC-CACHE-COPY' })?.catch(() => undefined)
+    } catch {
+      // A bridge without the channel, or one that throws: nothing to report.
+    }
+  }, [macNotice])
   // No channel pushes a "yes" main found later in the run (`second-instance`, `activate`): a status answer that carries
   // one, on a state without it, reads main's state again and hands it up (#955 item 3's path), once per answer.
   const olderStatusRead = useRef<UpdatesStatus | null>(null)
@@ -746,9 +769,11 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
             noticeKey !== null && <Banner tone="warning">{t(noticeKey)}</Banner>}
 
         {/* T7.9 part C (record §5.7 "The unlock card", rulings Q7): the card's one notice place, above the password field:
-            the first of an outcome and an offer, with their buttons; the create form has no such place. Its hand-off box
-            stands back while the sheet or the failure banner's import is in front, so a call's answer shows once.
-            "Try again" (UPD-FALLBACK) opens the sheet and starts the import there (rulings Q13). */}
+            the first of an outcome and an offer, with their buttons; the create form has no such place. A press made in
+            it shows its checks and its answer there while the sheet is closed, its refusal in place of the notice; the
+            failure banner's import draws none of it (`cardLink`) and keeps its own line. Its hand-off box stands back
+            while the sheet is open, so a call's answer shows once (fix round 1, U-5). "Try again" (UPD-FALLBACK) opens
+            the sheet, and starts the import there only where the import button takes a press (rulings Q13; U-1). */}
         {!creating && (
           <UpdateNoticeSlot
             place="card"
@@ -756,9 +781,10 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
             updates={updates}
             onTryAgain={() => {
               setSheetOpen(true)
-              updates.startImport()
+              if (importOffered(updates, i18n)) updates.startImport()
             }}
-            front={!sheetOpen && !bannerImport}
+            front={!sheetOpen}
+            link={cardLink}
           />
         )}
 
@@ -819,7 +845,15 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
             lens 4 m-6). */}
         <FailureBanner message={error} keep={importKept}>
           {bannerImport && (
-            <ImportControl updates={updates} intro={null} keepWorking={false} inBanner stagedLine front={!sheetOpen} />
+            <ImportControl
+              updates={updates}
+              intro={null}
+              keepWorking={false}
+              inBanner
+              stagedLine
+              front={!sheetOpen}
+              slot={creating ? undefined : cardLink}
+            />
           )}
         </FailureBanner>
 

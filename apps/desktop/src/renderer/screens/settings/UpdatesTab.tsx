@@ -2,7 +2,7 @@ import { useContext, useEffect, useRef, useState } from 'react'
 import { useT } from '../../i18n'
 import { UpdatesImportRequestContext } from '../../navigation'
 import { REGISTRATION_ADDRESS, RELEASES_ADDRESS, UPDATE_ADDRESS } from '@shared/update-address'
-import { ImportControl, StagedUpdateCard, importHeld, useUpdateImport, type SlotLink } from '../updates/ImportControl'
+import { ImportControl, StagedUpdateCard, importOffered, useUpdateImport, type SlotLink } from '../updates/ImportControl'
 import { SupportCopy, isKit } from '../updates/SupportCopy'
 import { UpdateNoticeSlot } from '../updates/UpdateNotice'
 import { buttonPlace, formatDay, formatSupportMonth, lastAttemptText } from '../updates/update-messages'
@@ -22,14 +22,16 @@ export function UpdatesTab(): JSX.Element {
   const updates = useUpdateImport()
   const { status } = updates
   // What the notice slot shows, for the import place below it (rulings Q15).
-  const [slotLink] = useState<SlotLink>(() => ({ code: null, heading: null }))
+  const [slotLink] = useState<SlotLink>(() => ({ code: null, focus: null, box: false }))
   const request = useContext(UpdatesImportRequestContext)
   const requestTaken = useRef(false)
   useEffect(() => {
     if (!request.pending || !updates.loaded || requestTaken.current) return
     requestTaken.current = true
-    // The import button's own rule: a run, a question or a call that stands takes no press (record §3.7).
-    if (request.take() && !importHeld(updates)) updates.startImport()
+    // Taken once, at the tab's first read, and dropped where the import button would take no press then: a line in its
+    // place (the drive check's text included), a run, a question or a call that stands (record §3.7; T7.9 part C fix
+    // round 1, U-1). It does not wait for the drive check to end: nothing starts unasked.
+    if (request.take() && importOffered(updates, i18n)) updates.startImport()
   }, [request, updates.loaded])
 
   if (!updates.loaded) return <p className="hint">{t('settings.loading')}</p>
@@ -47,9 +49,12 @@ export function UpdatesTab(): JSX.Element {
       <UpdateNoticeSlot
         place="settings"
         status={status}
-        // `UPD-FALLBACK`'s "Try again" starts the import here, as the import button does (record §5.7).
+        // `UPD-FALLBACK`'s "Try again" starts the import here, by the import button's rule (record §5.7; T7.9 part C fix
+        // round 1, U-1): where the button takes no press, nothing happens, and the line in its place says why. The import
+        // state gives the button the held marks then.
+        updates={updates}
         onTryAgain={() => {
-          if (!importHeld(updates)) updates.startImport()
+          if (importOffered(updates, i18n)) updates.startImport()
         }}
         link={slotLink}
       />

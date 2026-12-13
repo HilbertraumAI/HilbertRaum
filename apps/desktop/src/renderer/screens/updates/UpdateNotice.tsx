@@ -4,10 +4,10 @@ import { useT } from '../../i18n'
 import { RELEASES_ADDRESS, UPDATE_ADDRESS } from '@shared/update-address'
 import type { UpdateNoticeCode, UpdateOutcome, UpdatesStatus } from '@shared/updates/import-types'
 import { isSupportReferenceCode } from '@shared/updates/support-reference'
-import { ImportControl, importHeld, type SlotLink, type UpdateImport } from './ImportControl'
+import { HELD_BY_SLOT, ImportControl, importHeld, importOffered, type SlotLink, type UpdateImport } from './ImportControl'
 import { OfferButton, readyOfferVersion } from './ReadyOffer'
 import { StatusRegion, type Said } from './StatusRegion'
-import { SupportCopy, isKit } from './SupportCopy'
+import { HELD_BUTTON_CLASS, SupportCopy, isKit, useSupportCopyPending } from './SupportCopy'
 import {
   continueOfferMessage,
   damagedOnDriveMessage,
@@ -180,13 +180,16 @@ export interface UpdateNoticeSlotProps {
   /** The last `updates:status` answer; null while unread or after a read that failed (then no notice). */
   readonly status: UpdatesStatus | null
   /** The place's import state, for the calls of the offers and of "Try again on this computer" (Home, the unlock card):
-   *  their checks, answers and restart dialog show in the slot, where the button was pressed (record §5.7). */
+   *  their checks, answers and restart dialog show in the slot, where the button was pressed (record §5.7). In every
+   *  place it gives "Try again" the import button's held marks where the import is not offered (T7.9 part C fix round
+   *  1, U-1). */
   readonly updates?: UpdateImport
   /** `UPD-FALLBACK`'s "Try again" (record §5.7 "The outcome notices' buttons", rulings Q13): starts an import in the
    *  place's import, opening that place first from Home and the unlock card. */
   readonly onTryAgain?: () => void
-  /** False while another place of the same state stands in front (the unlock card under the sheet, or beside the failure
-   *  banner's import): the slot's hand-off box is then not shown, so a call's answer shows once. */
+  /** False while another place of the same state stands in front (the unlock card under the open sheet): the slot's
+   *  hand-off box is then not shown, so a call's answer shows once (T7.9 part C fix round 1, U-5: the failure banner's
+   *  import no longer counts; the slot's link tells it when the box holds the hand-off). */
   readonly front?: boolean
   /** What the slot shows, written for the import place below it on the same screen (rulings Q15). */
   readonly link?: SlotLink
@@ -246,21 +249,19 @@ export function UpdateNoticeSlot({
   const reported = useRef(new Set<string>())
   // A hand-off call pressed in this slot (record §5.7 "Where the offers show": its checks and answer show where the
   // button was pressed). The unlock card shares the gate's one import state with the sheet: a call pressed in the sheet
-  // never shows here, so the press is forgotten whenever another place stands in front.
+  // never shows here, so the press is forgotten whenever another place stands in front. A render-time update (React
+  // renders again at once, before the commit), so it never outlives a render out of front, however brief the change;
+  // a press out of front is not taken (T7.9 part C fix round 1, U-5).
   const [pressedHere, setPressedHere] = useState(false)
-  useEffect(() => {
-    if (!front) setPressedHere(false)
-  }, [front])
-  const pressed = (): void => setPressedHere(true)
+  if (!front && pressedHere) setPressedHere(false)
+  const pressed = (): void => {
+    if (front) setPressedHere(true)
+  }
+  // "Copy update details for support" of this window not answered yet: "Try again" is `disabled`, as the import button.
+  const copyPending = useSupportCopyPending()
 
   const drive = status?.drive.kind === 'prepared' ? status.drive : null
   const damaged = drive?.notice != null
-  // Home and the unlock screen's sheet claim code 29 (Settings → Updates shows it while the status carries it). The
-  // unlock card never shows it: it stays in the sheet's slot (record §5.7 "The unlock card").
-  const claims = (place === 'home' || place === 'gate') && damaged
-  useLayoutEffect(() => {
-    if (claims && !damagedClaimed && claimDamagedNotice()) setDamagedClaimed(true)
-  }, [claims, damagedClaimed])
   const damagedShows =
     damaged && place !== 'card' && (place === 'settings' || damagedClaimed || damagedNoticeOpen())
 
@@ -316,7 +317,21 @@ export function UpdateNoticeSlot({
   const boxRefusal = updates !== undefined && front && pressedHere && updates.outcome?.kind === 'handoffRefused'
   if (boxRefusal) choice = null
 
+  // Home and the unlock screen's sheet claim code 29 (Settings → Updates shows it while the status carries it), only in
+  // a render whose notice is code 29 (T7.9 part C fix round 1, U-6): a notice above it in the order leaves the claim
+  // open, so code 29 shows once that notice is closed. The unlock card never shows it: it stays in the sheet's slot
+  // (record §5.7 "The unlock card").
+  const claims = (place === 'home' || place === 'gate') && choice?.kind === 'damaged'
+  useLayoutEffect(() => {
+    if (claims && !damagedClaimed && claimDamagedNotice()) setDamagedClaimed(true)
+  }, [claims, damagedClaimed])
+
   const offerHeld = updates !== undefined && importHeld(updates)
+  // `UPD-FALLBACK`'s "Try again" follows the import button's rule (T7.9 part C fix round 1, U-1): `disabled` while a
+  // copy call of this window is pending, and, in Settings → Updates only, the button's held marks where the import is
+  // not offered: there a press then does nothing. On Home (it opens Settings → Updates) and on the unlock card (it opens
+  // the sheet) a press always acts, so it carries no held marks (the orchestrator's ruling on fix round 1's reading).
+  const tryAgainMarked = place === 'settings' && updates !== undefined && !copyPending && !importOffered(updates, i18n)
   let shown: UpdateNoticeProps | null = null
   if (status !== null && choice !== null) {
     switch (choice.kind) {
@@ -356,7 +371,14 @@ export function UpdateNoticeSlot({
                 onPress={pressed}
               />
             ) : outcome.code === 'UPD-FALLBACK' && onTryAgain !== undefined ? (
-              <Button onClick={onTryAgain}>{t('updates.outcome.fallback.retry')}</Button>
+              <Button
+                onClick={onTryAgain}
+                disabled={copyPending}
+                aria-disabled={tryAgainMarked ? true : undefined}
+                className={tryAgainMarked ? HELD_BUTTON_CLASS : undefined}
+              >
+                {t('updates.outcome.fallback.retry')}
+              </Button>
             ) : undefined
         }
         break
@@ -471,13 +493,27 @@ export function UpdateNoticeSlot({
   if ((shown !== null || boxRefusal) && !standing) setStanding(true)
   const text = shown?.message.text ?? null
   const code = shown?.message.code ?? null
-  // What this slot shows, for the import place below it, written before that place renders (rulings Q15).
+  // What this slot shows, for the import place below it, written before that place renders (rulings Q15), and again
+  // after the commit, when the elements stand. Settings → Updates only: the unlock card's link tells the failure banner
+  // whether the card's box holds the hand-off and nothing more (fix round 1, U-5), so the banner never closes an answer
+  // the open sheet shows. What takes the focus: the older-than-drive notice's heading; the slot itself for an outcome
+  // whose notice has no heading and whose answer the import place leaves to the slot (fix round 1, U-4).
+  const linksCode = place === 'settings'
+  const focusTarget = (): HTMLElement | null =>
+    !linksCode
+      ? null
+      : choice?.kind === 'older'
+        ? headingRef.current
+        : choice?.kind === 'outcome' && HELD_BY_SLOT.has(choice.outcome.code)
+          ? slotRef.current
+          : null
   if (link !== undefined) {
-    link.code = code
-    link.heading = choice?.kind === 'older' ? headingRef.current : null
+    link.code = linksCode ? code : null
+    link.focus = focusTarget()
+    link.box = box
   }
   useLayoutEffect(() => {
-    if (link !== undefined) link.heading = choice?.kind === 'older' ? headingRef.current : null
+    if (link !== undefined) link.focus = focusTarget()
     const before = lastCode.current
     if (status !== null) lastCode.current = code
     if (turned.current) {

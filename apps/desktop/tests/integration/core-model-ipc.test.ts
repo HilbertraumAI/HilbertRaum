@@ -350,9 +350,11 @@ describe('registerCoreIpc', () => {
   })
 
   // App-update T7.9 part C (docs/app-updates.md §5.7 "The older-than-drive notice"): "Quit HilbertRaum" in an unlocked
-  // workspace's notice slot starts main's normal quit, once per press, so the close guard saves first as at every quit
-  // (`before-quit`, close-guard.ts). It takes no argument (one sent is ignored) and answers nothing. The refusal while
-  // locked or mid-lock is ipc-lock-coverage.test.ts's.
+  // workspace's notice slot starts main's normal quit, once per press. It takes no argument (one sent is ignored) and
+  // answers nothing. The refusal while locked or mid-lock is ipc-lock-coverage.test.ts's. This row proves the call only
+  // (`app.quit()`, counted by the stand-in); that the close guard then saves first, as at every quit (`before-quit`), is
+  // close-guard.test.ts's, and T7.7b walks it in the real app (T7.9 part C fix round 1, lens B T-9: _was_ "so the close
+  // guard saves first", which this row does not show).
   it('quitApp starts the app\u{2019}s normal quit while the workspace is unlocked', async () => {
     const ctx = { trustedSenders: ANY_SENDER, paths: {}, workspace: workspaceStandIn() } as unknown as AppContext
     registerCoreIpc(ctx)

@@ -48,13 +48,14 @@ export function HomeScreen({ onNavigate, onTryImport }: Props): JSX.Element {
   const [preflight, setPreflight] = useState<PreflightResult | null>(null)
   /** §5 item 22 (a): what the moved-drive check did this session, or null when nothing to say. */
   const [moved, setMoved] = useState<MovedDriveNotice | null>(null)
-  // The update notice's status (app-update T6.4b): a read that fails means no notice, and Home as it was. While the
-  // answer says the drive check runs (`sweeping`), Home reads it again, as the import control does (UPDATE_STATUS_POLL_MS),
-  // so a code 29 the check finds after Home opened shows here, where the user is (T6.9b F1b, lens 1 m-5; record §3.5
-  // "The sweep's notice, once"). A read that fails ends the reads and keeps what Home shows. T7.9 part C: the state of
-  // Home's own hand-off calls too (the offers' buttons and "Try again on this computer" in its slot, record §5.7 "Where
-  // the offers show"): from such a press on it reads as an import place does, for the call's checks and answer, and
-  // never takes an import's late answer (`notice`; blast-radius D35: no read beyond these).
+  // The update notice's status (app-update T6.4b): a read that fails means no notice, and Home as it was. T7.9 part C:
+  // the state of Home's own hand-off calls too (the offers' buttons and "Try again on this computer" in its slot, record
+  // §5.7 "Where the offers show"). Home reads at its mount; then every 250 ms (UPDATE_STATUS_POLL_MS) while the status it
+  // last read shows the drive check, a run or a hand-off, and while its own call goes; a read that fails ends the
+  // repeated reads and keeps what Home shows (blast-radius D35, as fix round 1 U-3 rules it). So a code 29 the check
+  // finds after Home opened shows here, where the user is (T6.9b F1b, lens 1 m-5; record §3.5 "The sweep's notice,
+  // once"), and an offer a run or a hand-off holds comes free when it ends, whoever started it. It never takes an
+  // answer kept for an import place (`notice`), and adds no read for `updated` (Q11).
   const updates = useUpdateImport(true, 'notice')
   const updatesStatus = updates.status
   // #530: the chat engine is on the drive but the OS refused to start it — the top unmet

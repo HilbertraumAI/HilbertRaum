@@ -299,6 +299,53 @@ describe('App: Home’s “Try again” on UPD-FALLBACK opens Settings → Updat
     await act(async () => {})
     expect(importFile).toHaveBeenCalledTimes(1)
   })
+
+  // T7.9 part C fix round 1 (disposition U-2; lens A F4 and its PROBE-A T; lens B B-3 and T-8): a request the tab never
+  // took does not wait for a later visit. The tab takes it once its first status read has answered; held back here, the
+  // user leaves the tab first: for another Settings tab (`onTabChange` clears it), or for another screen (`navigate()`
+  // does). The read answers meanwhile, and the Updates tab opened again later starts nothing.
+  it.each(['another Settings tab', 'another screen'])(
+    'a request the tab never took: %s before its first status read answers, then the Updates tab again: no import',
+    async (away) => {
+      const user = userEvent.setup()
+      const importFile = vi.fn<PreloadApi['updatesImportFile']>(() => new Promise<ImportFileAnswer>(() => {}))
+      let slow = false
+      const waiting: Array<() => void> = []
+      const reads = vi.fn(async () => {
+        if (slow) await new Promise<void>((resolve) => waiting.push(resolve))
+        return FALLBACK
+      })
+      stubAppShell({ updatesStatus: reads, updatesImportFile: importFile })
+      render(<App />)
+      const slot = await waitFor(() => {
+        const found = document.querySelector('.update-notice-slot .banner')
+        expect(found?.textContent).toContain('UPD-FALLBACK')
+        return found as HTMLElement
+      })
+      slow = true
+      await user.click(within(slot).getByRole('button', { name: t('en', 'updates.outcome.fallback.retry') }))
+      expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
+      expect(screen.getByRole('radio', { name: 'Updates' })).toHaveAttribute('aria-checked', 'true')
+      // The Updates tab waits for its first read.
+      await waitFor(() => expect(waiting).toHaveLength(1))
+      const nav = screen.getByRole('navigation')
+      if (away === 'another Settings tab') {
+        await user.click(screen.getByRole('radio', { name: 'General' }))
+      } else {
+        await user.click(within(nav).getByRole('button', { name: /AI Model/ }))
+        await screen.findByRole('heading', { name: 'AI Model' })
+      }
+      slow = false
+      for (const go of waiting.splice(0)) go()
+      await act(async () => {})
+      if (away === 'another screen') await user.click(within(nav).getByRole('button', { name: 'Settings' }))
+      await user.click(await screen.findByRole('radio', { name: 'Updates' }))
+      await screen.findByRole('heading', { name: 'This version' })
+      await act(async () => {})
+      await act(async () => {})
+      expect(importFile).not.toHaveBeenCalled()
+    }
+  )
 })
 
 describe('SettingsScreen — tabs (Phase 26)', () => {

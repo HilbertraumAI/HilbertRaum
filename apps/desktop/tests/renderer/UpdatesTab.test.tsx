@@ -2638,6 +2638,51 @@ describe('Settings → Updates — the review’s rows (T7.1 part C, fix round 1
     expect(importButton()).not.toHaveAttribute('aria-disabled')
   })
 
+  // T7.9 part C fix round 1 (disposition U-4, as the orchestrator ruled lens A's F5 after the STOP; its PROBE-A W1, W2):
+  // a refusal of UPD-SYNCED-FOLDER or UPD-HELPER-BLOCKED while the slot shows that outcome draws no second frame either.
+  // Their notices have no heading, so the slot itself takes the focus (F5 above keeps the heading for UPD-OLDER-THAN-DRIVE).
+  it('W1 (U-4): an import refused UPD-SYNCED-FOLDER, the slot showing that outcome: one frame, the slot’s; the slot takes the focus; the import place draws and says nothing', async () => {
+    const importFile = vi.fn(async (): Promise<ImportFileAnswer> => ({ kind: 'refused', refusal: { code: 'UPD-SYNCED-FOLDER', params: {} } }))
+    const user = renderTab(updatesStatus({ drive: preparedDrive({ outcome: outcomeOf('UPD-SYNCED-FOLDER', '0.2.1') }) }), {
+      updatesImportFile: importFile
+    })
+    await tabSettled()
+    expect(slotCodes()).toEqual(['UPD-SYNCED-FOLDER'])
+    await user.click(importButton())
+    const slot = document.querySelector('.update-notice-slot') as HTMLElement
+    await waitFor(() => expect(document.activeElement).toBe(slot))
+    expect(importFile).toHaveBeenCalledTimes(1)
+    expect(screen.getAllByText('Reference: UPD-SYNCED-FOLDER')).toHaveLength(1)
+    expect(slotCodes()).toEqual(['UPD-SYNCED-FOLDER'])
+    const section = installSection()
+    expect(within(section).queryByText('Reference: UPD-SYNCED-FOLDER')).not.toBeInTheDocument()
+    await threeFrames()
+    expect(saidIn(regionIn(section))).toEqual([])
+    expect(document.activeElement).toBe(slot)
+    expect(importButton()).not.toHaveAttribute('aria-disabled')
+  })
+
+  it('W2 (U-4): a hand-off refused UPD-HELPER-BLOCKED in the prepared update’s card, main then showing that outcome: one frame, the slot’s; the slot takes the focus; the import place draws and says nothing', async () => {
+    let current = updatesStatus({ drive: readyDrive('0.2.2') })
+    const user = renderTab(() => current, {
+      updatesHandoff: vi.fn(async () => {
+        current = updatesStatus({ drive: readyDrive('0.2.2', { outcome: outcomeOf('UPD-HELPER-BLOCKED', '0.2.2', true) }) })
+        return refusedAnswer({ code: 'UPD-HELPER-BLOCKED', params: {} })
+      })
+    })
+    await pressRestart(user)
+    await waitFor(() => expect(slotCodes()).toEqual(['UPD-HELPER-BLOCKED']))
+    const slot = document.querySelector('.update-notice-slot') as HTMLElement
+    await waitFor(() => expect(document.activeElement).toBe(slot))
+    expect(screen.getAllByText('Reference: UPD-HELPER-BLOCKED')).toHaveLength(1)
+    const section = installSection()
+    expect(within(section).queryByText('Reference: UPD-HELPER-BLOCKED')).not.toBeInTheDocument()
+    expect(within(section).queryByText(HELPER_BLOCKED_TEXT)).not.toBeInTheDocument()
+    await threeFrames()
+    expect(saidIn(regionIn(section))).toEqual([])
+    expect(document.activeElement).toBe(slot)
+  })
+
   it('R1 (rulings Q12): with a line in the import button’s place, the hand-off’s refusal shows below it, is said, and its ✕ hands the focus to the place', async () => {
     const user = renderTab(MANAGED, {
       updatesHandoff: vi.fn(async () => refusedAnswer({ code: 'UPD-POLICY-MANAGED', params: {} }))
@@ -2865,6 +2910,47 @@ describe('Settings → Updates — the outcome notices’ buttons (T7.9 part C; 
     await waitFor(() => expect(importButton()).not.toHaveAttribute('aria-disabled'))
   })
 
+  // T7.9 part C fix round 1 (disposition U-1; lens A F3 and its PROBE-A W3; lens B B-2 state 3): "Try again" starts an
+  // import only where the import button stands and takes a press (`importOffered`). With a line in the button's place it
+  // starts nothing (the line says why) and carries the button's held marks.
+  it.each<[string, Parameters<typeof preparedDrive>[0]]>([
+    ['the policy line UPD-POLICY-MANAGED', { policy: { install: 'managed', maxVersion: null, file: 'read' } }],
+    ['the drive check’s text', { sweeping: true }]
+  ])('UPD-FALLBACK: with %s in the import button’s place, “Try again” is held and starts nothing', async (_title, over) => {
+    const importFile = vi.fn<PreloadApi['updatesImportFile']>(() => new Promise<ImportFileAnswer>(() => {}))
+    const user = renderTab(updatesStatus({ drive: preparedDrive({ outcome: outcomeOf('UPD-FALLBACK', '0.2.3'), ...over }) }), {
+      updatesImportFile: importFile
+    })
+    await tabSettled()
+    expect(screen.queryByRole('button', { name: IMPORT })).not.toBeInTheDocument()
+    const tryAgain = within(slotNotice()!).getByRole('button', { name: 'Try again' })
+    expect(tryAgain).toHaveAttribute('aria-disabled', 'true')
+    expect(tryAgain).toHaveClass('update-held')
+    await user.click(tryAgain)
+    await act(async () => {})
+    expect(importFile).not.toHaveBeenCalled()
+  })
+
+  // Lens B T-7 (B-2 state 4): the slot's guard under the old-file question. A second "Try again" while the import's call
+  // goes is stopped by the call itself (`begin()`), so the row above does not hold the guard; under the question no call
+  // goes, and only the guard keeps the question (its token) from being dropped by a new file window.
+  it('UPD-FALLBACK under the old-file question: “Try again” is held, starts nothing, and the question stays', async () => {
+    const importFile = vi.fn<PreloadApi['updatesImportFile']>().mockResolvedValueOnce(OLD_FILE_QUESTION).mockImplementation(() => new Promise<ImportFileAnswer>(() => {}))
+    const user = renderTab(updatesStatus({ drive: preparedDrive({ outcome: outcomeOf('UPD-FALLBACK', '0.2.4') }) }), {
+      updatesImportFile: importFile
+    })
+    await tabSettled()
+    await user.click(importButton())
+    expect(await screen.findByText(OLD_FILE_QUESTION_TEXT)).toBeVisible()
+    const tryAgain = within(slotNotice()!).getByRole('button', { name: 'Try again' })
+    expect(tryAgain).toHaveAttribute('aria-disabled', 'true')
+    await user.click(tryAgain)
+    await act(async () => {})
+    expect(importFile).toHaveBeenCalledTimes(1)
+    expect(screen.getByText(OLD_FILE_QUESTION_TEXT)).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Use this file anyway' })).toBeEnabled()
+  })
+
   // codes.json `buttons`, UPD-HELPER-BLOCKED `where`: beside a prepared update's card (Settings → Updates) it does not
   // stand: the offer stands in the card.
   it('UPD-HELPER-BLOCKED with `retry`: no “Try again on this computer” here; the card’s “Restart and update” stands', async () => {
@@ -3043,6 +3129,46 @@ describe('Settings → Updates — Home’s “Try again” request (T7.9 part C
     await tabSettled()
     await act(async () => {})
     // The tab stubs no import channel: a call would fail the row (tests/setup.ts, #832).
+  })
+
+  // T7.9 part C fix round 1 (disposition U-1; lens B T-6; verify-1's R2): the tab takes the request once its first status
+  // read has answered (not at its mount), and drops it when the import is not offered then: a hold the status carries
+  // (a run main reports), or the drive check's text in the button's place. It does not wait for the check to end:
+  // nothing starts unasked.
+  it.each<[string, UpdatesStatus, UpdatesStatus]>([
+    ['main reports a run', COPYING, COPYING],
+    ['the drive check runs (and then ends)', updatesStatus({ drive: preparedDrive({ sweeping: true }) }), CALM]
+  ])('a pending request while %s: taken once the tab has read, and dropped', async (_title, first, later) => {
+    const importFile = vi.fn<PreloadApi['updatesImportFile']>(() => new Promise<ImportFileAnswer>(() => {}))
+    const firstRead = deferred<UpdatesStatus>()
+    let current = first
+    const reads = vi.fn<() => Promise<UpdatesStatus>>().mockReturnValueOnce(firstRead.promise).mockImplementation(async () => current)
+    stubApi({ updatesStatus: reads, updatesImportFile: importFile })
+    let pending = true
+    const take = vi.fn(() => {
+      const was = pending
+      pending = false
+      return was
+    })
+    const request = { get pending() { return pending }, take }
+    render(
+      <UpdatesImportRequestContext.Provider value={request}>
+        <SettingsScreen tab="updates" />
+      </UpdatesImportRequestContext.Provider>
+    )
+    await act(async () => {})
+    // The first read has not answered: the request waits for it.
+    expect(reads).toHaveBeenCalledTimes(1)
+    expect(take).not.toHaveBeenCalled()
+    firstRead.resolve(first)
+    await tabSettled()
+    await waitFor(() => expect(take).toHaveBeenCalledTimes(1))
+    current = later
+    const before = reads.mock.calls.length
+    await waitFor(() => expect(reads.mock.calls.length).toBeGreaterThan(before))
+    await act(async () => {})
+    expect(take).toHaveBeenCalledTimes(1)
+    expect(importFile).not.toHaveBeenCalled()
   })
 })
 

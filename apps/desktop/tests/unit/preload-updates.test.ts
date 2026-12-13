@@ -91,14 +91,17 @@ describe('preload: the update channels callable while locked (F-14, T6.3)', () =
 // App-update T7.9 part C (docs/app-updates.md §5.7 "The older-than-drive notice"): "Quit HilbertRaum" in an unlocked
 // workspace's notice slot asks main for its normal quit on a channel of its own, with no argument. It is no channel of
 // F-14's locked list, which stays seven (main registers it behind its lock guard: ipc-lock-coverage.test.ts).
+//
+// T7.9 part C fix round 1 (lens B T-1): the row no longer reads F-14's golden and asserts on the golden (no code could
+// turn that half red). What main registers on the locked surface is pinned where code is under test:
+// updates-ipc.test.ts:139 (`registerUpdatesIpc` registers exactly F-14's seven) and backend-start-failure.test.ts (the
+// failure state answers on F-14's channels and nothing more). _Was:_ `locked` built from the golden, with
+// `toHaveLength(7)` and `not.toContain('app:quit')`.
 describe('preload: the quit of the unlocked notice slot (T7.9 part C)', () => {
-  it('quitApp invokes app:quit with no argument; F-14\u{2019}s list stays seven, without it', async () => {
+  it('quitApp invokes app:quit with no argument', async () => {
     const api = await loadApi()
     await api.quitApp()
     expect(ipc.invoke).toHaveBeenCalledTimes(1)
     expect(ipc.invoke.mock.calls[0]).toEqual(['app:quit'])
-    const locked = [...F14.pr6a, ...F14.pr6b, ...F14.pr7b.map((entry) => entry.channel)]
-    expect(locked).toHaveLength(7)
-    expect(locked).not.toContain('app:quit')
   })
 })

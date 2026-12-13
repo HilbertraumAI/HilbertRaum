@@ -415,6 +415,13 @@ function AppShell(): JSX.Element {
     setUpdatesImportAsked(true)
   }
 
+  // A change of the Settings tab clears that request too (T7.9 part C fix round 1, U-2): one the Updates tab never took
+  // does not wait for a later visit to it. A press of the tab already open changes nothing.
+  function changeSettingsTab(next: SettingsTab): void {
+    if (next !== settingsTab) setUpdatesImportAsked(false)
+    setSettingsTab(next)
+  }
+
   // Chat → Documents from a failed attachment's pointer (#573): navigate() runs FIRST (it clears
   // the slot), then the slot is set — one React batch, so Documents mounts with it in place.
   function openDocumentsFromChat(conversationId: string): void {
@@ -445,6 +452,8 @@ function AppShell(): JSX.Element {
     setWorkspace(next)
     setScreen('home')
     setDocumentsReturn(null)
+    // Home's request to start the update import does not outlive the lock (app-update T7.9 part C fix round 1, U-2).
+    setUpdatesImportAsked(false)
     // The locked gate cannot read settings — back to following the OS theme.
     // (The LANGUAGE deliberately stays: the gate follows the localStorage mirror.)
     setThemeSetting('system')
@@ -660,7 +669,7 @@ function AppShell(): JSX.Element {
             {screen === 'performance' && <PerformanceScreen onNavigate={navigate} />}
             {screen === 'settings' && (
               <UpdatesImportRequestContext.Provider value={updatesImportRequest}>
-                <SettingsScreen tab={settingsTab} onTabChange={setSettingsTab} />
+                <SettingsScreen tab={settingsTab} onTabChange={changeSettingsTab} />
               </UpdatesImportRequestContext.Provider>
             )}
           </Suspense>

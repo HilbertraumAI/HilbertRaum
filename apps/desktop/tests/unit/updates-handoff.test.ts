@@ -873,6 +873,16 @@ describe('the cases this file leaves, each to its owner, by id', () => {
   // T7.1 A1 review M4, the other direction: every top-level section of every golden file under handoff/ and offers/,
   // every key inside a section run here, and every key a case of those sections holds, is run here, or is words, or
   // is named with the file or the later owner that runs it. A section or a key added to a golden later turns a row red.
+  //
+  // Beside it, by name (T7.9 part C fix round 1, lens A F13): confirm/cases.json is no file of these rows; its `window`
+  // fields, which the window's rows do not all read, and their owners. `expect.window.code`: Home
+  // (HomeUpdateNotice.test.tsx), Settings → Updates (UpdatesTab.test.tsx) and main's confirm rows
+  // (updates-confirm.test.ts, `checkStatus`). `expect.window.keys` (cf-first-system-confirms): Home only.
+  // `expect.window.places` (the same case): read by no row, words; both places run every case. `expect.window.never`:
+  // the unlock card's row (WorkspaceGate.test.tsx). `expect.then[*].expect.window` (null in
+  // cf-failed-run-not-tried-again-in-the-process, cf-count-file-not-deleted-run-ends-there,
+  // cf-unconfirmed-not-deleted-run-ends-there and cf-log-append-fails-only-the-line-is-lost): main's confirm rows only
+  // (`checkStatus` at every `then` step, updates-confirm.test.ts); no window row runs a `then` step.
   const HERE = 'here'
   const AFTER = 'updates-after-lock.test.ts (A2)'
   const C = 'part C (the windows: their keys, buttons, places)'
