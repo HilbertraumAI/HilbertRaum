@@ -2848,7 +2848,7 @@ export const nl: UiCatalog<'nl'> = {
     '{runningVersion}. Je werkruimte is ongewijzigd.',
   'updates.outcome.fallback.help':
     'Je kunt het opnieuw proberen: kies “Opnieuw proberen” en selecteer dan nog een keer het ' +
-    'updatebestand. Start de nieuwe versie dan ook niet, dan houden de beveiligingsinstellingen van ' +
+    'updatebestand. Als de nieuwe versie dan ook niet start, houden de beveiligingsinstellingen van ' +
     'de computer de nieuwe versie misschien tegen: probeer een andere computer of neem contact op ' +
     'met je IT-afdeling.',
   'updates.outcome.fallback.retry': 'Opnieuw proberen',
@@ -3599,7 +3599,7 @@ export const nl: UiCatalog<'nl'> = {
     'De update kon niet starten op deze computer. Misschien blokkeert een beveiligingsprogramma op ' +
     'deze computer (bijvoorbeeld een antivirusprogramma) de update. Je werkruimte is ongewijzigd. ' +
     'HilbertRaum sluit nu af. Start je HilbertRaum weer vanaf de schijf, dan laat HilbertRaum zien ' +
-    'wat je kunt doen. Start de update toch nog, dan wordt deze melding vanzelf gesloten.',
+    'wat je kunt doen. Als de update toch nog start, wordt deze melding vanzelf gesloten.',
   'main.dialog.helperBlocked.ok': 'OK',
   'main.zim.unavailable': 'Kennispakketten zijn in deze sessie niet beschikbaar.',
   'main.zim.articleUnavailable':
