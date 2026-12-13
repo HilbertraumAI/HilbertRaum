@@ -421,6 +421,7 @@ is in [`docs/knowledge-packs.md`](docs/knowledge-packs.md); the step-by-step wal
 | [`docs/drive-layout.md`](docs/drive-layout.md) | On-drive directory layout and how the app finds its data |
 | [`docs/packaging.md`](docs/packaging.md) | Preparing a drive, fetch scripts, portable builds |
 | [`docs/app-updates.md`](docs/app-updates.md) | In-app updates (being built; in no release yet): signed update files imported offline, the signing keys, the release side, the fork rule, what the first Kit release freezes |
+| [`docs/update-support-runbook.md`](docs/update-support-runbook.md) | For support (internal, not on a drive): each state of an app update, its `update.log` lines and support details, and the reply in English and German |
 | [`docs/troubleshooting.md`](docs/troubleshooting.md) | Common problems and fixes |
 | [`docs/known-limitations.md`](docs/known-limitations.md) | Consciously accepted gaps |
 | [`docs/data-contracts.md`](docs/data-contracts.md) | Shared cross-module data contracts (IPC surface, DB schema, streaming, …) |

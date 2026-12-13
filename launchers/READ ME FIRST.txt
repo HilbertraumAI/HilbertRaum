@@ -109,10 +109,8 @@ drive.":
 
   "If this appeared after an update, do not delete anything yet."
   (after "More than one HilbertRaum app was found on this drive")
-     If the update was started on a computer with another system, start
-     the drive there once: it can finish the update. Otherwise ask for
-     support before you delete anything ("Two app versions on the drive"
-     in docs/troubleshooting.md).
+     Ask for support before you delete anything ("Two app versions on
+     the drive" in docs/troubleshooting.md).
 
 Your workspace is unchanged in all of these cases. More help: "Update
 messages and their reference codes" in docs/troubleshooting.md.
@@ -122,9 +120,9 @@ UPDATES (DEUTSCH)
 ------------------------------------------------------------------------------
 
 Installiere Updates nur in HilbertRaum selbst: Öffne Einstellungen, dann
-Updates, wähle "Update aus Datei installieren...", nimm die Update-Datei
+Updates, wähle "Update aus Datei installieren…", nimm die Update-Datei
 und wähle dann "Neu starten und aktualisieren". Vor dem Entsperren findest
-du das unter "Updates und Hilfe...". HilbertRaum prüft, ob die Datei ein
+du das unter "Updates und Hilfe…". HilbertRaum prüft, ob die Datei ein
 echtes HilbertRaum-Update ist, bevor es daraus etwas installiert.
 
 Wir schicken nie Programme oder Update-Dateien per E-Mail. Neue Versionen
@@ -172,15 +170,14 @@ Die Startdatei meldet sich auf Englisch. Ihre Meldungen bedeuten:
 
   "This version of HilbertRaum did not open properly after three tries,
    but it has opened before. Use the computer where it opened."
-     Diese Version hat sich dreimal nicht richtig geöffnet, aber schon
-     einmal an einem anderen Computer. Nutze das Laufwerk dort.
+     Diese Version hat sich dreimal nicht richtig geöffnet, hat sich aber
+     schon einmal geöffnet (meist an einem anderen Computer). Nutze das
+     Laufwerk an einem Computer, an dem sie sich geöffnet hat.
 
   "If this appeared after an update, do not delete anything yet."
   (nach "More than one HilbertRaum app was found on this drive")
-     Lösch noch nichts. Wurde das Update an einem Computer mit einem
-     anderen System begonnen, starte das Laufwerk dort einmal: Dort kann
-     das Update fertig werden. Sonst frag den Support, bevor du etwas
-     löschst ("Two app versions on the drive" in docs/troubleshooting.md).
+     Lösch noch nichts, sondern frag zuerst den Support ("Two app
+     versions on the drive" in docs/troubleshooting.md).
 
 In all diesen Fällen ist dein Arbeitsbereich unverändert. Mehr Hilfe:
 "Update messages and their reference codes" in docs/troubleshooting.md

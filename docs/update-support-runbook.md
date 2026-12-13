@@ -29,12 +29,15 @@ Paths and account names are removed from the copied log lines as a best effort; 
 send anything else from the drive.
 
 **The launcher's check** (`"Start HilbertRaum.cmd" /check` on Windows, `--check` on macOS and Linux)
-prints the drive root, the app it would start and the support log's place, and starts nothing.
+prints the drive root, the model-descriptions folder, the app it would start and the support log's
+lines (or "none on this drive"), and starts nothing; when it finds two apps it prints only that refusal
+and the files' names.
 
 **`updates/update.log` lines** have the form `<writer> <os> <event> <key>=<value>… <time>`: writer
 `r1-app` (the first sold version's app), `r1-launcher` (its start files), `apply-<version>` or `apply`
 (an update script); a later version's app writes its own writer name. Times are UTC (`t=`), except the
-Windows start file's `d="…"` in the computer's own date format.
+lines of the Windows start file and of `apply.cmd`, which carry `d="…"` in the computer's own date and
+time format.
 
 **`updates/last-result.txt` lines** have the form `<code> <version> <token> [<field>…]`; the last valid
 line decides what the app shows. Codes: `applied`, `cleared`, `fallback`, `went-back`, `incomplete`,
@@ -152,19 +155,27 @@ then German) and what to do by hand. "The update file" is the file the user inst
 - **By hand:** if the update was started on another kind of computer, starting the drive there once
   finishes it too.
 
-### S6x: interrupted while moving, the script missing, two apps at the top
+### S6x: two apps at the top after an update
 
-- **Log:** as S6, then `launcher-fallthrough reason=no-script`; the launcher refuses to start because
-  it finds more than one app.
-- **Details:** `Apps on the drive` lists two versions for one system; `Update in progress: yes …`.
-- **Reply:** "Please don't delete anything yet. If the update was started on another kind of computer
-  (Windows, Mac or Linux), start the drive there once. Otherwise send us what the launcher prints with
-  /check." / "Bitte lösche noch nichts. Wenn das Update auf einem anderen Computertyp (Windows, Mac oder
-  Linux) begonnen wurde, starte das Laufwerk einmal dort. Sonst schick uns, was der Start mit /check
-  ausgibt."
-- **By hand:** the three steps of `troubleshooting.md` "After an interrupted update"; as a last resort
-  keep the newer app file and delete the older one at the top level. Never ask the user to delete
-  `updates/` or `workspace/`.
+- **Log:** the update script's `moved os=<os> dir=out version=<old>`, then, before its `moved os=<os>
+  dir=in version=<v>`, a start file's `r1-launcher <os> launcher-fallthrough reason=markers-used
+  code=UPD-LAUNCH-FALLTHROUGH` and `launcher-restore pick=<…>`, near the update script's `started
+  by=start-file` and `lock-busy marker=launch-<n>` lines of the starts just before it, all within a
+  second; from then on `r1-launcher <os> launcher-two-apps count=2` at each start. The launcher was
+  started several times within a split second while the update moved the apps: the one way to two apps
+  during an update that the record names ([`app-updates.md`](app-updates.md) §5.6 "Recorded limits of
+  the start files' text"). In this state `/check` (`--check`) prints only the refusal and the files'
+  names, not the log.
+- **Details:** only from a HilbertRaum that is still open, since the launcher starts neither app: `Apps
+  on the drive` lists two versions for one system; `Update in progress: no` once the update has ended.
+- **Reply:** "Please don't delete anything yet. Send us the file updates/update.log from the drive, and
+  what the launcher prints with /check (on a Mac or Linux: --check)." / "Bitte lösche noch nichts.
+  Schick uns die Datei updates/update.log vom Laufwerk und das, was die Startdatei mit /check (am Mac
+  und unter Linux: --check) ausgibt."
+- **By hand:** none yet: ask the user not to delete either app file and to wait for your answer. In
+  this state `updates/previous/` no longer holds the older app (the start file moved it back to the top
+  level), so the older app file is the only version left to go back to if the new one does not open.
+  Never ask the user to delete `updates/` or `workspace/`.
 
 ### S7: the new version in place, its first start not yet confirmed
 

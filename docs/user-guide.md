@@ -1553,8 +1553,9 @@ what is needed to install it on this computer’s system …"); the Mac file imp
 Linux file on a Mac, is not refused at the import, since both carry the same update script for those
 two systems.
 
-**Updating drives that you block.** For each drive: approve the version (set `max_version` to it, or
-set `allow_user_install` to `true`), import the update file and choose **Restart and update**, wait
+**Updating drives that you block.** For each drive: approve the version (on a drive blocked with
+`"allow_user_install": false`, set it to `true`; on a drive limited by `max_version`, raise
+`max_version` to that version), import the update file and choose **Restart and update**, wait
 until HilbertRaum has opened again and says "HilbertRaum was updated to version …", then set the block
 again. Each drive reads only its own `config/policy.json`, so a drive you did not open this way stays
 blocked. To keep users from installing an update they prepared themselves before the block, remove it

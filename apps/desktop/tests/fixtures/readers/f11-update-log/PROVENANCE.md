@@ -67,5 +67,5 @@ reader in `update-log.test.ts` gained the placeholder rule after `a11` was writt
 Prose correction (PR-7b, T7.D; CF-85), applied by the orchestrator 2026-12-13: `vectors-handoff.json`'s
 `events.handoff-refused.rules.version` brought to the record's words at `562fd891` (5.4 "The hand-off's `update.log`
 events": "a usable version that is no V"; 5.3 "`handoff.txt`", the continue's rewrite: the one staged version, else
-`version=unknown`). The six `handoff-*` events that say "as handoff-refused" follow it. No vector, line or expected value
+`version=unknown`). The five other `handoff-*` events, whose `version` rule says "as handoff-refused", follow it. No vector, line or expected value
 changed; no reader reads the string.

@@ -4674,8 +4674,10 @@ this system's apply script must be listed, and `staged.txt` must match `staged.j
 file is hashed again against that list. A staged folder that is not what the import checked answers
 `UPD-FILE-DAMAGED-ON-DRIVE` and is removed; an update that no longer fits this computer answers its
 import code under one lead line and stays; a read that fails removes nothing (`UPD-CANT-WRITE-DRIVE`).
-The two apply scripts are written into `updates/applying/` from the bytes this hash read, so no second
-read of the staged folder decides what runs. Only after that do the task question (#935), the save of
+The two apply scripts are written into `updates/applying/` from the bytes this hash read (a script over
+1 MiB is read again and must give the same size and SHA-256, else the hand-off ends as `write-failed`),
+so no unchecked second read of the staged folder decides what runs. Only after that do the task
+question (#935), the save of
 unsaved review changes (#888) and the restart dialog come; its confirm travels back as a one-time token
 minted in main, spent by any import, discard, cancel or new hand-off call in between. Then the window
 closes through its close guard, the workspace locks and the services stop, and only then does main write

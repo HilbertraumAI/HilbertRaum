@@ -1197,18 +1197,16 @@ The refusal ends with two more lines: "If this appeared after an update, do not 
 yet. See READ ME FIRST.txt on the drive." After copying a new version onto the drive by hand
 ([`drive-layout.md`](drive-layout.md), "Updating a drive"), do as described above.
 
-**After an interrupted update.** An update installed from inside HilbertRaum moves the previous app
-into `updates/previous/` and the new one to the drive's top level, and the next start finishes an
-update that was cut short. Two versions
-can be left side by side only when the update was cut short while it moved the apps (the drive pulled,
-the computer switched off) and the update's script for this kind of computer is no longer on the drive
-(for example, an antivirus program removed it). Then do not delete anything yet:
+**After an update.** An update installed from inside HilbertRaum moves the previous app into
+`updates/previous/` and the new one to the drive's top level, and the next start finishes an update
+that was cut short. Two versions can be left side by side only in a rare case: the launcher was
+started several times within a split second while the update was moving the apps. Then do not delete
+anything yet:
 
-1. If the update was started on another kind of computer (Windows, Mac or Linux), start the drive
-   there once: its start file can finish the update.
-2. Otherwise run the launcher with `/check` (Windows) or `--check` (Mac, Linux) as below, copy what it
-   prints, and ask for support. Keep `updates/` on the drive as it is: support needs it.
-3. If you cannot reach support, keep the newest version (the higher version number in the file name)
+1. Run the launcher with `/check` (Windows) or `--check` (Mac, Linux) as below, copy what it prints,
+   and ask for support; attach the file `updates/update.log` from the drive. Keep `updates/` on the
+   drive as it is: support needs it.
+2. If you cannot reach support, keep the newest version (the higher version number in the file name)
    and delete the older app file at the drive's top level, as described above, then start again. Your
    workspace is not changed by this.
 
@@ -1285,9 +1283,10 @@ or the update page cannot be reached. The three questions HilbertRaum may ask be
 (`UPD-RESTART`, `UPD-RESTART-TASK-RUNNING`, `UPD-RESTART-UNSAVED`) show no reference; their codes
 appear only in a support conversation. Messages that carry **Copy update details for
 support** put plain text about the drive's update state on the clipboard for a support request
-([`PRIVACY.md`](../PRIVACY.md) says what it holds); the same button stands in **Settings → Updates** and
-on the unlock screen under **Updates and help…**. "Your workspace is unchanged" in a message means just
-that: nothing in an update touches the workspace.
+([`PRIVACY.md`](../PRIVACY.md), on a drive in its `docs` folder, says what it holds); the same button
+stands in **Settings → Updates** and on the unlock screen under **Updates and help…**. "Your workspace
+is unchanged" in a message means just that: the update did not change the workspace (the new version
+changes it only when it first opens it).
 
 ### Installing an update from a file
 
@@ -1325,9 +1324,10 @@ that: nothing in an update touches the workspace.
 | `UPD-ISSUED-IN-FUTURE` | A warning: by this computer's date, the update file is dated in the future. | Check the computer's date and time. The update isn't refused because of this. |
 | `UPD-OLD-FILE` | A question: by this computer's date, the file is more than a year old, so a newer update may exist. | Look for a newer update file first; to use this one, choose **Use this file anyway**. If the computer's date is wrong, correct it. |
 
-"The update page" is the address the message names under **What you can do** (with your version at
-its end), also shown in **Settings → Updates** under **How you get updates**; if it can't be reached,
-new versions are also listed at `github.com/HilbertraumAI/HilbertRaum/releases`.
+"The update page" is the address the message names under **What you can do** (often with
+`/from/<your version>` at its end), also shown in **Settings → Updates** under **How you get
+updates**; if it can't be reached, new versions are also listed at
+`github.com/HilbertraumAI/HilbertRaum/releases`.
 
 ### Installing a prepared update: Restart and update
 
@@ -1385,7 +1385,7 @@ screen's **Updates and help…** also show the **Last update attempt**.
 |---|---|---|
 | `UPD-AGE-REMINDER` | By this computer's date, this version is six months old or more. | Look at the update page for a newer version; if there is one, follow the steps there. If the computer's date is wrong, correct it. |
 | `UPD-SUPPORT-ENDED` | By this computer's date, the support period stated at purchase has ended. HilbertRaum keeps working as it is. | Look at the update page for a newer version; if there is one, download its update file and choose **Install update from a file…**. If the computer's date is wrong, correct it. |
-| `UPD-SUPPORT-ENDED-LONG-AGO` | As `UPD-SUPPORT-ENDED`, when more than three years have passed since the support period ended; the message names this computer's date. | As for `UPD-SUPPORT-ENDED`. |
+| `UPD-SUPPORT-ENDED-LONG-AGO` | As `UPD-SUPPORT-ENDED`, when more than three years have passed since the support period ended (or since this version was built, if that was later); the message names this computer's date. | As for `UPD-SUPPORT-ENDED`. |
 | `UPD-POLICY-UNREADABLE` | The drive's policy file (`config/policy.json`) is missing or can't be read. Updates can still be installed. | If your organization manages the drive, tell your IT administrator: a rule that limits updates may no longer apply. Otherwise you can keep using the drive as it is. |
 
 **Hide for 6 months** hides a reminder for six months.
