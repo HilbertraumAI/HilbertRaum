@@ -169,6 +169,15 @@ valid line already is this version's): the key's bytes did not change. The cases
 `../handoff/` and `../notices/channel.json`; the file's sha256 line in `../../golden-fixtures.sha256` changed with the
 key, and so did this file's.
 
+## `f14-locked-channels.json`'s `contract` and `later` (T7.9 sheet Q1, 2026-12-13): a recorded golden change
+
+The orchestrator of P7 retired `later` (it named the hand-off channel as P7's, and `pr7b` now holds it) and rewrote
+the `contract` sentence to name the seven channels: `pr6a`, then `pr6b`, then the `channel` of each `pr7b` entry, in
+that order (the sentence keeps its old words as `_Was:_`). T7.1 rulings Q1 gave the change to T7.9; T7.5a rulings
+Q13 (CF-85) make a golden edit the orchestrator's, so it was made before T7.9 part A, whose readers need it. No
+reader read either key (grep at `190a1966`). No other key changed. The file's sha256 line in
+`../../golden-fixtures.sha256` changed with it, and so did this file's.
+
 ## No key
 
 `update-bundles.ts` makes its key pairs in memory at test time; no file here holds a key, a signature or a seed. The

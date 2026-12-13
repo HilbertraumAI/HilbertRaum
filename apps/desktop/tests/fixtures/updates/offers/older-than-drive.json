@@ -78,10 +78,10 @@
     ]
   },
   "notice": {
-    "why": "\"The older-than-drive notice\": UPD-OLDER-THAN-DRIVE (updates.offer.olderThanDrive, {n} the drive's version): its title, its text and its help open (its help holds the action), one button \"Quit HilbertRaum\" (updates.import.macCacheCopy.quit's text), no second button; its heading takes the focus when it shows (a heading with tabIndex -1), and no button does, so Enter quits nothing. Quit: in place of the unlock screen, window.close(), and main quits when the main window closes while the workspace state is not `unlocked`; in an unlocked workspace's slot, a normal quit (the close guard asks and saves as at every quit). The copy button: yes: its \"Details for support\" carries \"Copy update details for support\" with Reference: UPD-OLDER-THAN-DRIVE; the block's probe does not run. 5.7 \"One notice at a time\" (an offer: older than the drive); 5.8 (prefix updates.offer.olderThanDrive)",
+    "why": "\"The older-than-drive notice\": UPD-OLDER-THAN-DRIVE (updates.offer.olderThanDrive, {version} the drive's version and {runningVersion} the running one, the approved deck's names; T7.9 sheet Q14, was {n}): its title, its text and its help open (its help holds the action), one button \"Quit HilbertRaum\" (updates.import.macCacheCopy.quit's text), no second button; its heading takes the focus when it shows (a heading with tabIndex -1), and no button does, so Enter quits nothing. Quit: in place of the unlock screen, window.close(), and main quits when the main window closes while the workspace state is not `unlocked`; in an unlocked workspace's slot, a normal quit (the close guard asks and saves as at every quit). The copy button: yes: its \"Details for support\" carries \"Copy update details for support\" with Reference: UPD-OLDER-THAN-DRIVE; the block's probe does not run. 5.7 \"One notice at a time\" (an offer: older than the drive); 5.8 (prefix updates.offer.olderThanDrive)",
     "code": "UPD-OLDER-THAN-DRIVE",
     "keys": {"title":"updates.offer.olderThanDrive.title","text":"updates.offer.olderThanDrive.text","help":"updates.offer.olderThanDrive.help","quit":"updates.import.macCacheCopy.quit"},
-    "params": {"n":"the drive's version (`olderThanDrive.version`)"},
+    "params": {"version":"the drive's version (`olderThanDrive.version`)","runningVersion":"the running app's version"},
     "helpOpen": true,
     "buttons": ["updates.import.macCacheCopy.quit"],
     "focusOnShow": "the heading",

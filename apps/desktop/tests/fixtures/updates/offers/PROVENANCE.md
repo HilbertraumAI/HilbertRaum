@@ -64,6 +64,14 @@ two rulings in the record (T7.0f fix round 6) that this folder holds:
 - **F-4's order is taken as the plain order of release versions** (1.10.0 above 1.9.0; 1.1.0 not above itself). No case
   rests on how a pre-release or build metadata orders: record 2.5 was outside the writer's list.
 
+## `older-than-drive.json`'s `notice.params` (T7.9 sheet Q14, 2026-12-13): a recorded golden change
+
+The orchestrator of P7 renamed the notice's parameters to the approved deck's `{version}` (the drive's version) and
+`{runningVersion}` (the running app's), in `params` and in the `why` that quotes the record, which changed the same
+day (_Was:_ `{n}`, the drive's version alone). As T7.5a rulings Q10: approved text is not changed to fit a golden.
+No case changed. The two points below on a run that answers older than the drive are ruled in the record (T7.9
+sheet Q9 (d), (f)), still with no case here. The file's sha256 line and this file's changed with it.
+
 ## Not pinned here
 
 - A staged version with a pre-release or build part beside the running version.

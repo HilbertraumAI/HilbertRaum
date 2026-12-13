@@ -1,5 +1,5 @@
 {
-  "contract": "F-14, the update channels callable while the workspace is locked (app-update task T6.0b; record docs/app-updates.md 3.5, rows \"The list (PR-6a)\" and \"The service and its start\"): the channels registerUpdatesIpc registers are exactly `pr6a` followed by `pr6b` (T6.10a). F-14 is final in P7",
+  "contract": "F-14, the update channels callable while the workspace is locked (app-update task T6.0b; record docs/app-updates.md 3.5, rows \"The list (PR-6a)\" and \"The service and its start\"): the channels registerUpdatesIpc registers are exactly `pr6a`, then `pr6b` (T6.10a), then the `channel` of each `pr7b` entry in its order (T7.0g): seven. F-14 is final in P7 (T7.9 sheet Q1, 2026-12-13; _Was:_ \"exactly `pr6a` followed by `pr6b` (T6.10a)\", and a `later` key naming the hand-off channel)",
   "pr6a": [
     "updates:importFile",
     "updates:status",
@@ -101,9 +101,6 @@
       }
     }
   ],
-  "later": {
-    "P7": "the hand-off channel (record 5.4)"
-  },
   "each": [
     "goes through guardedHandle",
     "never calls requireUnlocked()",
