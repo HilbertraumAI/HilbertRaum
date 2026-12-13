@@ -1338,6 +1338,59 @@ describe('a quoted label is the real one — the update file dialog (app-update 
   })
 })
 
+describe('a quoted label is the real one — PR-7b’s update texts (app-update T7.6; T7.1 part B review, lens A)', () => {
+  // A PR-7b help or text that tells the user to choose a button names that button's own label (copy deck T7.14 §2 and
+  // its §4 check "The glossary’s labels exactly"): the offers' "Restart and update" and "Continue the update", the
+  // restart questions' "Let it finish first", "Try again" (`main.dialog.unsavedReview.tryAgain`, the question's own
+  // button) and "Cancel the update", the fallback notice's "Try again", PR-6b's "Don’t install this update" and
+  // "Install update from a file…", and the unlock screen's sheet "Updates and help" (`gate.updates.title`). The start
+  // file "Start HilbertRaum" is named too and is never translated. English names a label unquoted; every other
+  // language quotes it in its own marks. Whatever a text quotes must be, byte for byte, one of the labels it names in
+  // the same catalog: that holds in all ten, the catalogs that still hold English placeholders included (they quote
+  // nothing). A language in NAMES_ITS_LABELS must also name each of its labels: each part of T7.6 adds its two
+  // languages when it translates.
+  const START_FILE = 'Start HilbertRaum'
+  type Label = MessageKey | typeof START_FILE
+  const NAMES_ITS_LABELS: readonly UiLanguage[] = ['en', 'de', 'es', 'it']
+  const TO_THE_IMPORT: readonly Label[] = ['gate.updates.title', 'updates.import.button']
+  const TEXTS: ReadonlyArray<readonly [text: MessageKey, labels: readonly Label[]]> = [
+    ['updates.offer.ready.text', ['updates.offer.ready.button']],
+    ['updates.offer.ready.help', ['updates.staged.discard']],
+    ['updates.offer.ready.helpNoDiscard', ['gate.updates.title', 'updates.staged.discard']],
+    ['updates.restart.dialog.help', [START_FILE]],
+    ['updates.restart.taskRunning.help', ['updates.restart.taskRunning.wait']],
+    ['updates.restart.unsaved.help', ['main.dialog.unsavedReview.tryAgain', 'updates.restart.unsaved.cancel']],
+    ['updates.restart.notDriveApp.text', [START_FILE]],
+    ['updates.restart.notDriveApp.help', [START_FILE]],
+    ['updates.offer.continue.text', ['updates.offer.continue.button']],
+    ['updates.offer.continue.help', [START_FILE]],
+    ['updates.outcome.timeout.help', ['updates.offer.continue.button', START_FILE]],
+    ['updates.outcome.fallback.help', ['updates.outcome.fallback.retry']],
+    ['updates.outcome.ioError.help', TO_THE_IMPORT],
+    ['updates.outcome.restored.help', TO_THE_IMPORT],
+    ['updates.outcome.incomplete.help', TO_THE_IMPORT],
+    ['updates.outcome.wentBack.help', TO_THE_IMPORT],
+    ['updates.outcome.unknownResult.help', TO_THE_IMPORT],
+    ['updates.offer.olderThanDrive.help', [START_FILE]]
+  ]
+  /** The text inside each pair of quotation marks, any house style ("…", “…”, „…“, «…», French «\u{A0}…\u{A0}»). */
+  const quoted = (value: string): string[] =>
+    [...value.matchAll(/["“„«]([^"“”„«»]+)["”“»]/g)].map((match) => match[1].trim())
+
+  it.each(UI_LANGUAGE_CODES)('%s: each text quotes only the labels it names, as the catalog holds them', (code) => {
+    const catalog = catalogOf(code)
+    const labelOf = (label: Label): string => (label === START_FILE ? START_FILE : catalog[label])
+    for (const [text, labels] of TEXTS) {
+      const own = labels.map(labelOf)
+      const spans = quoted(catalog[text])
+      expect(spans.filter((span) => !own.includes(span)), `${text}: a quote that is none of "${own.join('", "')}"`).toEqual([])
+      if (!NAMES_ITS_LABELS.includes(code)) continue
+      const named = own.filter((label) => (code === 'en' ? catalog[text].includes(label) : spans.includes(label)))
+      expect(named, `${text} names each of its labels`).toEqual(own)
+    }
+  })
+})
+
 describe('house dashes — knowledge-pack copy (#301 P6, plan §9.23 (c)4)', () => {
   // A sentence-level break uses a real dash: English the em dash "—", German the em dash or
   // the en dash "–"; a bare ASCII hyphen standing in for one (space-hyphen-space) is a typo,

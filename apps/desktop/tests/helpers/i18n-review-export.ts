@@ -249,11 +249,72 @@ export const SECURITY_TEXT: readonly string[] = [
   // App-update T7.9 part B: the older-than-drive notice (`UPD-OLDER-THAN-DRIVE`; legal-sensitive in the approved deck,
   // T7.14 keys-en-de.json): its title, text and help.
   'updates.offer.olderThanDrive',
-  // App-update T7.9 part C (blast-radius D44): the outcome notices and "Updated to version" (`UPD-UPDATED`), "Continue the
-  // update" and the "Last update attempt" line: what happened to an update, and what the user can do.
-  'updates.outcome',
-  'updates.offer.continue',
-  'updates.lastAttempt',
+  // App-update T7.6 part A, PR-7b's other legal-sensitive texts by exact key (buttons, label and "none" stay out):
+  // the ready notice's help when it has no discard button (`UPD-READY`);
+  'updates.offer.ready.helpNoDiscard',
+  // the restart step's lines (no deck code): confirmation no longer valid, can't be started, can't be installed now;
+  'updates.restart.expired',
+  'updates.restart.failed',
+  'updates.restart.recheckLead',
+  // the restart question (`UPD-RESTART`): its text, help and Mac line;
+  'updates.restart.dialog.text',
+  'updates.restart.dialog.help',
+  'updates.restart.dialog.mac',
+  // a task still running (`UPD-RESTART-TASK-RUNNING`): the OCR, translation and several-tasks texts, and the help;
+  'updates.restart.taskRunning.text.ocr',
+  'updates.restart.taskRunning.text.translation',
+  'updates.restart.taskRunning.text.several',
+  'updates.restart.taskRunning.help',
+  // unsaved work (`UPD-RESTART-UNSAVED`): text and help;
+  'updates.restart.unsaved.text',
+  'updates.restart.unsaved.help',
+  // not the copy Start HilbertRaum opens (`UPD-NOT-DRIVE-APP`): text and help;
+  'updates.restart.notDriveApp.text',
+  'updates.restart.notDriveApp.help',
+  // the HilbertRaum folder kept in sync online (`UPD-SYNCED-FOLDER`): text and help;
+  'updates.drive.syncedFolder.text',
+  'updates.drive.syncedFolder.help',
+  // "Continue the update" (`UPD-CONTINUE`): text and help;
+  'updates.offer.continue.text',
+  'updates.offer.continue.help',
+  // the helper blocked (`UPD-HELPER-BLOCKED`): the notice's text and help, the main-process dialog's title and text;
+  'updates.outcome.helperBlocked.text',
+  'updates.outcome.helperBlocked.help',
+  'main.dialog.helperBlocked.title',
+  'main.dialog.helperBlocked.text',
+  // the outcome notices and "Updated to version" (T7.9 part C, blast-radius D44; `UPD-UPDATED`): text and help of each;
+  'updates.outcome.ioError.text',
+  'updates.outcome.ioError.help',
+  'updates.outcome.timeout.text',
+  'updates.outcome.timeout.help',
+  'updates.outcome.fallback.text',
+  'updates.outcome.fallback.help',
+  'updates.outcome.fallbackAgain.text',
+  'updates.outcome.fallbackAgain.help',
+  'updates.outcome.blocked.text',
+  'updates.outcome.blocked.help',
+  'updates.outcome.restored.text',
+  'updates.outcome.restored.help',
+  'updates.outcome.incomplete.text',
+  'updates.outcome.incomplete.help',
+  'updates.outcome.wentBack.text',
+  'updates.outcome.wentBack.help',
+  'updates.outcome.unknownResult.text',
+  'updates.outcome.unknownResult.help',
+  'updates.outcome.updated.text',
+  'updates.outcome.updated.help',
+  // the "Last update attempt" line's eleven outcome values.
+  'updates.lastAttempt.applied',
+  'updates.lastAttempt.fallback',
+  'updates.lastAttempt.wentBack',
+  'updates.lastAttempt.incomplete',
+  'updates.lastAttempt.timeout',
+  'updates.lastAttempt.ioError',
+  'updates.lastAttempt.syncedFolder',
+  'updates.lastAttempt.helperBlocked',
+  'updates.lastAttempt.blocked',
+  'updates.lastAttempt.restored',
+  'updates.lastAttempt.unknown',
   // "Copy update details for support": what the copied text holds, and the support contact line beside the button.
   'updates.support.what',
   'updates.support.contact'
