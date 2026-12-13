@@ -12,6 +12,7 @@ import { embeddedKeySet } from './services/updates/keys'
 import { createStep1, isDriveApp, NODE_APPLYING_IO, NODE_APPLYING_SYNC_IO } from './services/updates/handoff'
 import { readKitSupport } from './services/updates/kit-support'
 import type { ThisComputer } from './services/updates/last-result'
+import { olderThanDrive, type OlderThanDrive } from './services/updates/older-than-drive'
 import { isSyncedFolder, SYNC_INFO_MAX_BYTES } from './services/updates/synced-folder'
 import { NODE_BUNDLE_FS, NODE_START_FS, type UpdateServiceDeps } from './services/updates/service'
 import { NODE_STAGING_FS } from './services/updates/staging'
@@ -86,6 +87,46 @@ export function updateServiceDepsFor(env: UpdateServiceEnv): (layout: ResolvedPa
       fs: { bundle: NODE_BUNDLE_FS, staging: NODE_STAGING_FS, start: NODE_START_FS },
       ...handoffDepsFor(env, layout)
     }
+  }
+}
+
+/** The start's one read of the root for the older-than-drive check, per layout: the answer, or the listing failed. */
+type StartRead = { readonly answer: OlderThanDrive | null } | { readonly failed: unknown }
+
+/** Kept per layout object for the process: index.ts resolves the layout once and hands the same object to the start's
+ *  answer and to the service's deps, so both take this one read. */
+const startReads = new WeakMap<ResolvedPaths, StartRead>()
+
+/** The start's read for a prepared layout: made at the first ask (the start's, or step (0)'s), kept from then on. */
+function startReadOf(env: Pick<UpdateServiceEnv, 'app' | 'process'>, layout: ResolvedPaths): StartRead {
+  let read = startReads.get(layout)
+  if (read === undefined) {
+    try {
+      const running = parseSemver(env.app.getVersion()) ?? UNPARSED_VERSION
+      read = { answer: olderThanDrive({ platform: env.process.platform, runningVersion: running, rootApps: rootApps(layout.rootPath) }) }
+    } catch (error) {
+      read = { failed: error }
+    }
+    startReads.set(layout, read)
+  }
+  return read
+}
+
+/**
+ * App-update T7.9 part B (docs/app-updates.md §5.7 "Older than the drive"; rulings Q3): the start's older-than-drive
+ * answer, which `initBackend` asks right after the layout is resolved: the drive's newer version, or null (no layout, a
+ * root that is no prepared drive, a drive not newer, or a listing of the root that failed: the start then goes on as an
+ * ordinary start). The start's answer and the service's step (0) are one read (the record: "so a listing that fails once
+ * cannot give a start that writes nothing and a service that sweeps"): the deps' `handoff.olderThanDrive` takes the same
+ * kept read, and throws where that listing failed, so the start step decides nothing. Never throws.
+ */
+export function olderThanDriveAtStart(env: Pick<UpdateServiceEnv, 'app' | 'process'>, layout: ResolvedPaths | null): OlderThanDrive | null {
+  try {
+    if (layout === null || !layout.isPreparedDrive) return null
+    const read = startReadOf(env, layout)
+    return 'answer' in read ? read.answer : null
+  } catch {
+    return null
   }
 }
 
@@ -200,7 +241,8 @@ async function readBounded(path: string): Promise<Uint8Array | null> {
 /** Step (1) for the layout's drive, and what `updates:handoff` is handed (T7.1 parts A1 and A2: the checks, then what the
  *  hand-off after the lock is handed). #935's question, #888's save and the `confirm` re-test are not built here: they
  *  are the main window's (part B; index.ts sets them on the service as it is built: backend-start.ts's oneUpdateService,
- *  close-guard.ts's handoffQuestionsFor). The older-than-drive check is T7.9's: until it lands, none. */
+ *  close-guard.ts's handoffQuestionsFor). The older-than-drive check (T7.9 part B) is the start's one read
+ *  (`olderThanDriveAtStart`): null off a prepared drive, the kept answer, or a throw where that listing failed. */
 function handoffDepsFor(env: UpdateServiceEnv, layout: ResolvedPaths | null): Pick<UpdateServiceDeps, 'startHook' | 'handoff'> {
   const platform = env.process.platform
   const driveApp = (): boolean => layout !== null && isDriveApp({ platform, root: layout.rootPath, env: process.env, bundle: runningBundle(platform) })
@@ -218,7 +260,12 @@ function handoffDepsFor(env: UpdateServiceEnv, layout: ResolvedPaths | null): Pi
     startHook: step1,
     handoff: {
       step1,
-      olderThanDrive: () => null, // T7.9
+      olderThanDrive: () => {
+        if (layout === null || !layout.isPreparedDrive) return null
+        const read = startReadOf(env, layout)
+        if ('failed' in read) throw read.failed
+        return read.answer
+      },
       driveApp,
       syncedFolder: (root) =>
         isSyncedFolder({

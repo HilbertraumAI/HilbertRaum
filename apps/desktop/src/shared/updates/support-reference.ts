@@ -35,13 +35,16 @@ const IMPORT_REFUSAL_CODES: Readonly<Record<ImportRefusalCode, true>> = {
   'UPD-POLICY-INVALID': true,
   'UPD-DRIVE-FULL': true,
   'UPD-NOT-A-DRIVE': true,
-  'UPD-SYNCED-FOLDER': true
+  'UPD-SYNCED-FOLDER': true,
+  // P7 (T7.9 part B; record §5.7 "The older-than-drive notice": the copy button), appended: the codes before it keep
+  // their places.
+  'UPD-OLDER-THAN-DRIVE': true
 }
 
 /** The record's ten other codes whose notices carry the button: the warnings, the old-file question, the sweep's
  *  notice (also the hand-off's kind 1), the unreadable policy, the three support notices, and the hand-off's two
  *  refusals of its own that carry it (P7, T7.1 part C, rulings Q1: `UPD-NOT-DRIVE-APP`, `UPD-HELPER-BLOCKED`). The
- *  offers' `UPD-READY` carries no button, and `UPD-OLDER-THAN-DRIVE` is T7.9's. */
+ *  offers' `UPD-READY` carries no button; `UPD-OLDER-THAN-DRIVE` joins by `ImportRefusalCode` (T7.9 part B). */
 const OTHER_CODES = [
   'UPD-ISSUED-IN-FUTURE',
   'UPD-OTHER-SYSTEM-FLOOR',

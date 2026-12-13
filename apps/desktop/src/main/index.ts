@@ -4,8 +4,8 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { resolvePaths, ensureWorkspaceDirs, locateDriveRoot, isMacCacheCopy, type ResolvedPaths } from './services/workspace'
-import { oneUpdateService, runBackendStart, runWindowStart } from './backend-start'
-import { updateServiceDepsFor } from './update-service-deps'
+import { oneUpdateService, runBackendStart, runWindowStart, type OlderThanDriveStart } from './backend-start'
+import { olderThanDriveAtStart, updateServiceDepsFor } from './update-service-deps'
 import { safeFailureForLog } from './services/failure-for-log'
 import { applyUiLanguageSetting, initMainI18n, tMain } from './services/i18n'
 import { healEngineLoadState, startEngineCheck } from './services/engine-health'
@@ -262,7 +262,7 @@ const updateServiceFor = oneUpdateService(
 
 // Resolve the workspace/drive layout, open the database, and register IPC.
 // Runs once at startup, before the window loads.
-function initBackend(): void {
+function initBackend(): OlderThanDriveStart | void {
   // A buyer who double-clicks the portable .exe / .app DIRECTLY (bypassing the
   // launcher) gets no HILBERTRAUM_DRIVE_ROOT — detect the drive from the app's own location so
   // they still land on the drive's (possibly encrypted) workspace, not a silent fresh
@@ -291,6 +291,12 @@ function initBackend(): void {
   backendPaths = paths
   // #975: the drive root joins the roots registered at the top of this module, before anything here touches the drive.
   addLogRedactionRoots({ driveRoot: paths.rootPath })
+  // App-update T7.9 part B (docs/app-updates.md §5.7 "Older than the drive"): the start's older-than-drive answer, the
+  // deps module's one listing of a prepared drive's root (the service's step (0) takes the same answer). On a "yes" the
+  // start writes nothing: the third start mode returns at once, and the runner registers the failure state's channels
+  // with the mode's state (backend-start.ts).
+  const older = olderThanDriveAtStart({ app, process }, paths)
+  if (older !== null) return { olderThanDrive: older }
   ensureWorkspaceDirs(paths)
   initLogging(paths.logsPath)
   // #982: the core dump filter ran before logging existed (`initLogging` starts an empty buffer); a refusal is
@@ -1041,6 +1047,8 @@ function initBackend(): void {
   // App-update T7.5a part A2 (docs/app-updates.md §8.6; Q1, Q4): after the quit closure, the update service hands over the
   // audit events its hook dropped (the start confirmation's `update_applied`, the notice channel's `update_rolled_back`:
   // T7.9), on a start whose back end started.
+  // App-update T7.9 part B (rulings Q7): the update service checks the drive before each unlock attempt; a kept
+  // older-than-drive "yes" answers the attempt and rides on the gate's states.
   registerWorkspaceIpc(ctx, {
     onUnlocked: () => {
       lifecycle.onWorkspaceUnlocked()
@@ -1048,7 +1056,8 @@ function initBackend(): void {
     },
     appVersion: app.getVersion(),
     updateLog: paths,
-    macCacheCopy: macCacheCopyStart
+    macCacheCopy: macCacheCopyStart,
+    olderThanDrive: updates
   })
   registerModelIpc(ctx)
   registerChatIpc(ctx)
@@ -1323,6 +1332,18 @@ function handOverUpdateAuditAtUnlock(): void {
   }
 }
 
+/** App-update T7.9 part B (docs/app-updates.md §5.7 "Older than the drive", "Later in a run"): main's `second-instance`
+ *  and `activate` moments ask the update service to check the drive; a "yes" is kept for the run, and the gate learns it
+ *  at its next call (no channel pushes it). No layout yet: no service to ask. Nothing it throws leaves this function: a
+ *  listener's throw would end the process (the service's check never throws). */
+function checkOlderThanDriveNow(): void {
+  try {
+    if (backendPaths !== null) updateServiceFor(backendPaths).checkOlderThanDrive()
+  } catch (error) {
+    log.warn('The older-than-drive check could not run', safeFailureForLog(error))
+  }
+}
+
 // The `will-quit` / `activate` handlers live in `./shutdown` over ONE shared `isShuttingDown`
 // closure (#238): a second quit during the teardown is prevented
 // (the exit comes only from the teardown's finally), a Dock click during it opens no window, and
@@ -1345,6 +1366,12 @@ const lifecycle = createAppLifecycleHandlers({
   // App-update T6.12: on a macOS cache-copy start, the main window's close quits while no workspace is unlocked; the
   // state is read at the close (null before the context exists).
   macCacheCopyClose: () => ({ macCacheCopy: macCacheCopyStart, state: ctx?.workspace.getState().state ?? null }),
+  // App-update T7.9 part B (rulings Q6): so does a run whose update service keeps an older-than-drive "yes" (the third
+  // start mode, or a later "yes"), read at the close; no layout yet, no service to ask.
+  olderThanDriveClose: () => ({
+    olderThanDrive: backendPaths !== null && updateServiceFor(backendPaths).keptOlderThanDrive() !== null,
+    state: ctx?.workspace.getState().state ?? null
+  }),
   // #1002: a Dock click after a session-end lock opens the window only onto an encrypted workspace's unlock screen.
   workspaceLocked: () => ctx?.workspace.getState().state === 'locked'
 })
@@ -1449,6 +1476,10 @@ app.whenReady().then(() => {
     }
   )
 
+  // App-update T7.9 part B: the older-than-drive check at main's two event moments, `activate` before the lifecycle's own
+  // (the check comes before a window the Dock click may open).
+  app.on('second-instance', checkOlderThanDriveNow)
+  app.on('activate', checkOlderThanDriveNow)
   app.on('activate', lifecycle.onActivate)
 })
 

@@ -2733,6 +2733,12 @@ export const fr: UiCatalog<'fr'> = {
     'next. If you do not want this update, you can remove it in Settings → Updates (or, before you ' +
     'unlock, under Updates and help)\u00A0: choose Do not install this update there.',
   'updates.offer.ready.button': 'Restart and update',
+  'updates.offer.olderThanDrive.title': 'This drive has a newer version of HilbertRaum',
+  'updates.offer.olderThanDrive.text':
+    'This drive already has version {version} of HilbertRaum. This copy is the older version ' +
+    '{runningVersion}, so it should not be used with this drive.',
+  'updates.offer.olderThanDrive.help':
+    'Quit HilbertRaum, then double-click Start HilbertRaum on the drive.',
   'updates.arrive.title': 'Comment obtenir les mises à jour',
   'updates.arrive.listed':
     'Les nouvelles versions sont répertoriées à l’adresse {address}. Si cette page n’est pas ' +

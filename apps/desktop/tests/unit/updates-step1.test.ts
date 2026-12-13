@@ -22,9 +22,12 @@ import {
   type Step1Decision,
   type Step1End
 } from '../../src/main/services/updates/handoff'
+import { rootApps } from '../../src/main/services/updates/drive-release'
+import { olderThanDrive } from '../../src/main/services/updates/older-than-drive'
 import { tempRoot } from '../helpers/db-fixtures'
 import { DESKTOP_ROOT } from '../helpers/repo-files'
 import { envelopeBytes, makeBundleSigners } from '../helpers/update-bundles'
+import { semver } from '../helpers/update-inputs'
 
 type Os = 'win32' | 'darwin' | 'linux'
 type Json = Record<string, unknown>
@@ -446,15 +449,36 @@ async function runCase(c: Case, os: Os): Promise<void> {
 
 // ---- the rows
 
-/** The case the older-than-drive check owns (T7.9: the start step's (0) runs before step (1)). */
-const LATER_OWNERS: Record<string, string> = { 's1-older-than-drive-start-removes-nothing': 'T7.9' }
+/** The case the start step's (0) decides before step (1) is asked (T7.9 part B; record §4.5 "The start step" (0)): run
+ *  by the describe after this one. _Was:_ `LATER_OWNERS`, which left it to T7.9. */
+const STEP_ZERO = 's1-older-than-drive-start-removes-nothing'
 
 describe('step (1)\u{2019}s decision on each system (decision.json)', () => {
-  const rows = DECISION.cases.filter((c) => LATER_OWNERS[c.id] === undefined).flatMap((c) => hostsOf(c).map((os) => [`${c.id} (${os})`, c, os] as const))
+  const rows = DECISION.cases.filter((c) => c.id !== STEP_ZERO).flatMap((c) => hostsOf(c).map((os) => [`${c.id} (${os})`, c, os] as const))
   it.each(rows)('%s', async (_label, c, os) => runCase(c, os))
 
-  it('the one case it leaves is a later owner\u{2019}s, by its id', () => {
-    expect(DECISION.cases.filter((c) => LATER_OWNERS[c.id] !== undefined).map((c) => c.id)).toEqual(Object.keys(LATER_OWNERS))
+  it('the one case it leaves is step (0)\u{2019}s, by its id', () => {
+    expect(DECISION.cases.filter((c) => c.id === STEP_ZERO).map((c) => c.id)).toEqual([STEP_ZERO])
+  })
+})
+
+// T7.9 part B: the case's drive on each system, read by the start step's (0) (`olderThanDrive` over `rootApps`, as the
+// deps module reads it): a root artifact of this system's app at 1.2.0 above the running 1.0.0 answers older than the
+// drive, so step (1) is never asked (it would remove the stray `updates/applying` file: `s1-not-a-folder-…`) and nothing
+// on the drive changes. The service's own order (step (0), then step (1)) and its status are the integration file's
+// (tests/integration/updates-step1-removal.test.ts), on this host's system.
+describe('step (0) before step (1): a start older than the drive (T7.9 part B)', () => {
+  const c = DECISION.cases.find((x) => x.id === STEP_ZERO)!
+  it.each(OSES)(`${STEP_ZERO} (%s): step (0) answers older than the drive; step (1) is never asked; nothing changes`, (os) => {
+    const drive = makeDrive(os)
+    const entries = entriesOf(c.drive.base)
+    for (const [path, value] of Object.entries(c.drive.set ?? {})) setPath(entries, fill(path, os), value as Json | null)
+    buildDrive(drive, entries)
+    const before = flat(drive.root, '', new Map())
+    const status = (c.expect as { status?: { olderThanDrive?: unknown } }).status
+    expect(olderThanDrive({ platform: os, runningVersion: semver('1.0.0'), rootApps: rootApps(drive.root) })).toEqual(status?.olderThanDrive)
+    expect([c.expect.decides, c.expect.removed]).toEqual(['none', false])
+    expect(flat(drive.root, '', new Map())).toEqual(before)
   })
 })
 

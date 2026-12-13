@@ -29,6 +29,7 @@ import { createStep1, handoffRequestOf, isDriveApp, NODE_APPLYING_IO, NODE_APPLY
 import type { AfterLockParts, HandoffControl, LockOutcome, SpawnedChild } from '../../src/main/services/updates/handoff-spawn'
 import { readKitSupport } from '../../src/main/services/updates/kit-support'
 import { failedHandoffCount, readLastResultForCount } from '../../src/main/services/updates/last-result'
+import { olderThanDrive } from '../../src/main/services/updates/older-than-drive'
 import { createUpdateService, NODE_BUNDLE_FS, NODE_START_FS, type ArmedHandoff, type HandoffDeps, type HandoffQuestions, type HandoffTasksAnswer, type UpdateService } from '../../src/main/services/updates/service'
 import { NODE_STAGING_FS, type StagingFileSystem } from '../../src/main/services/updates/staging'
 import { appendUpdateLogLine } from '../../src/main/services/updates/update-log'
@@ -227,6 +228,14 @@ function writeEntry(drive: Drive, rawPath: string, spec: Json, change?: StagedCh
     symlinkSync(target, path, process.platform === 'win32' ? 'junction' : 'dir')
   } else if (typeof spec.stagedUpdate === 'object' && spec.stagedUpdate !== null) stagedUpdate(drive, rawPath, (spec.stagedUpdate as { version: string }).version, change)
   else throw new Error(`an entry this harness does not build: ${JSON.stringify(spec)}`)
+}
+
+/** A change of the drive while the app runs (a null value takes the entry off). */
+function setRoot(drive: Drive, set: Json): void {
+  for (const [raw, value] of Object.entries(set)) {
+    rmSync(drive.at(fill(raw)), { recursive: true, force: true })
+    if (value !== null) writeEntry(drive, raw, value as Json)
+  }
 }
 
 function buildDrive(drive: Drive, entries: Map<string, Json | null>, change?: StagedChange): void {
@@ -441,6 +450,7 @@ function startService(drive: Drive, o: Options = {}): Harness {
   const driveApp = host.driveApp !== false
   const step1 = createStep1({ platform: OS, computer: () => COMPUTER, pids: { own: PIDS.own, parent: PIDS.parent }, driveApp: () => driveApp, signal: (pid) => (pid === PIDS.live ? 'live' : 'dead'), delay: async () => undefined, sync, io })
   const policy = o.policy ?? host.policy
+  const startAnswer = olderThanDrive({ platform: OS, runningVersion: semver(host.running ?? '1.0.0'), rootApps: rootApps(drive.root) })
   const service = createUpdateService({
     paths: { rootPath: drive.root, configPath: drive.at('config'), isPreparedDrive: host.prepared !== false },
     keys: host.keys === 'empty' ? [] : KEYS,
@@ -463,7 +473,10 @@ function startService(drive: Drive, o: Options = {}): Harness {
     startHook: step1,
     handoff: {
       step1,
-      olderThanDrive: () => null,
+      // T7.9 part B: the start's own check (the deps module's one answer for the start and step (0)), from the drive's
+      // root as the start finds it; drive-release.ts's listing, never the row's `rootApps` (a later call's listing). One
+      // answer for the process, made before the service is built, as the deps module's.
+      olderThanDrive: () => startAnswer,
       driveApp: () => driveApp,
       syncedFolder: async () => false,
       computer: () => COMPUTER,
@@ -587,8 +600,8 @@ async function expectStatus(h: Harness, want: Json, label: string): Promise<void
   const drive = s.drive as Json
   for (const [key, value] of Object.entries(want)) {
     // T7.9 part A (a recorded changed assertion): `outcome` and `lastAttempt` are built now, so a case that names them is
-    // held to them; `olderThanDrive` (T7.9 part B) and `updated` (the confirmation's rows) stay with their owners.
-    if (key === 'olderThanDrive' || key === 'updated') continue
+    // held to them; part B (recorded): `olderThanDrive` too. `updated` stays with the confirmation's rows.
+    if (key === 'updated') continue
     const got = key === 'handoff' ? s.handoff : drive[key]
     expect(got, `${label}: status ${key}`).toEqual(value)
   }
@@ -596,11 +609,8 @@ async function expectStatus(h: Harness, want: Json, label: string): Promise<void
 
 // ---- what a case says in words, by id
 
-const OLDER = { olderThanDrive: () => ({ version: '1.2.0' }) }
 const SYNCED_YES = { syncedFolder: async () => true }
 const WORDS: Record<string, Options> = {
-  'ord-restart-older-than-drive': { deps: OLDER },
-  'ord-continue-older-than-drive': { deps: OLDER },
   'ord-restart-synced-folder': { deps: SYNCED_YES },
   'ord-continue-synced-folder-goes-on': { deps: SYNCED_YES },
   'ord-not-available-comes-before-synced-folder': { deps: SYNCED_YES },
@@ -733,6 +743,7 @@ async function callChannel(h: Harness, channel: string, arg: unknown): Promise<J
     : channel === 'updates:cancel' ? await s.cancel()
     : channel === 'updates:status' ? await s.status()
     : channel === 'updates:supportDetails' ? await s.supportDetails(arg)
+    : channel === 'updates:notice' ? await s.notice(arg)
     : null
   if (answer === null) throw new Error(`a channel this file does not call: ${channel}`)
   h.mono.value += 1_000
@@ -774,6 +785,12 @@ async function runCase(c: Case, o: Options = {}, expectAll: Expect = {}): Promis
   const calls = steps ?? [{ expect: { ...expectAll, ...c.expect } }]
   const tokens = new Map<string, string>()
   for (const [i, step] of calls.entries()) {
+    // T7.9 part B: a step that changes the drive while the app runs (token.json's three older-than-drive sequences:
+    // the newer artifact comes to the root), and calls nothing.
+    if (step.set !== undefined) {
+      setRoot(h.drive, step.set as Json)
+      continue
+    }
     const b = before(h)
     let channel = channelOf(c)
     let arg = argOf(c)
@@ -841,8 +858,10 @@ afterEach(() => {
 
 describe('the cases this file leaves, each to its owner, by id', () => {
   it('every id named here is a golden case', () => {
+    // T7.9 part B (recorded): the four cases T7.9 owned run here now, with the real check; named still, so an id that
+    // drifts in the golden is red here and never a row that silently stops running.
     const later: Record<string, string[]> = {
-      'T7.9': ['tok-older-than-drive-yes-then-confirm', 'tok-older-than-drive-yes-then-abort', 'tok-older-than-drive-continue-token', 'of-null-older-than-drive']
+      'here since T7.9 part B': ['tok-older-than-drive-yes-then-confirm', 'tok-older-than-drive-yes-then-abort', 'tok-older-than-drive-continue-token', 'of-null-older-than-drive']
     }
     const ids = new Set([...TOKEN.token.sequences, ...TOKEN.busy.cases, ...OFFERS.matrix].map((c) => c.id))
     for (const [owner, list] of Object.entries(later)) for (const id of list) expect(ids.has(id), `${owner}: ${id}`).toBe(true)
@@ -868,7 +887,15 @@ describe('the cases this file leaves, each to its owner, by id', () => {
     'handoff/synced-folder.json': { contract: 'words', schema: 'words', how: 'words', win32: 'updates-synced-folder.test.ts (A1)', posix: 'updates-synced-folder.test.ts (A1)', import: HERE },
     'handoff/token.json': { contract: 'words', schema: 'words', how: 'words', token: HERE, busy: HERE, progress: HERE, cancel: HERE, dialog: `${C}; its macSentence here too (confirm\u{2019}s mac, T7.1 part C)` },
     'offers/offers.json': { contract: 'words', schema: 'words', offers: HERE, places: C, matrix: HERE, importWhileInProgress: HERE },
-    'offers/older-than-drive.json': { contract: 'words', schema: 'words', check: 'T7.9', atAStart: 'T7.9', laterInARun: 'T7.9', notice: 'T7.9' }
+    // T7.9 part B (recorded; was 'T7.9' for each section).
+    'offers/older-than-drive.json': {
+      contract: 'words',
+      schema: 'words',
+      check: 'updates-older-than-drive.test.ts (T7.9 part B)',
+      atAStart: 'backend-start-failure.test.ts (T7.9 part B: the start and its channels); here: the start\u{2019}s own check in every harness start',
+      laterInARun: `${HERE}: its own describe, which names each case\u{2019}s keys and their owners (T7.9 part B)`,
+      notice: 'WorkspaceGate.test.tsx (T7.9 part B: in place of the unlock screen); part C (the slot)'
+    }
   }
   const INSIDE: Record<string, Record<string, string>> = {
     'handoff/after-lock.json lock': { why: 'words', cases: HERE },
@@ -932,7 +959,7 @@ describe('the cases this file leaves, each to its owner, by id', () => {
       handsOff: HERE
     },
     then: { ...Object.fromEntries(['handoffAnswer', 'log', 'lastResult', 'after', 'shutdown', 'status', 'call', 'answer'].map((k) => [k, HERE])), windowKeys: C },
-    step: { ...Object.fromEntries(['restart', 'continue', 'action', 'confirm', 'abort', 'channel', 'arg', 'as', 'expect'].map((k) => [k, HERE])), given: 'words', set: 'T7.9 (only its three sequences hold it)' },
+    step: { ...Object.fromEntries(['restart', 'continue', 'action', 'confirm', 'abort', 'channel', 'arg', 'as', 'expect'].map((k) => [k, HERE])), given: 'words', set: `${HERE} (T7.9 part B; was T7.9\u{2019}s: only its three sequences hold it)` },
     stepExpect: Object.fromEntries(['after', 'answer', 'code', 'lastResult', 'log', 'shutdown', 'status', 'version'].map((k) => [k, HERE])),
     host: { ...Object.fromEntries(['os', 'running', 'keys', 'prepared', 'driveApp', 'policy', 'free'].map((k) => [k, HERE])), workspace: 'words (#935\u{2019}s question and #888\u{2019}s save: injected here by id, or asked through a close guard in the part B rows); after-lock.json `lock`: shutdown.test.ts (A2: the lock per workspace)' },
     atStart: { folder: HERE, set: HERE, reason: 'words' },
@@ -1021,6 +1048,9 @@ describe('the order before the lock (order.json)', () => {
     if (c.id === 'ord-restart-busy-import-running') return busyWhile(c, 'import')
     if (c.id === 'ord-continue-busy-copy-probe') return busyWhile(c, 'probe')
     if (c.id === 'ord-restart-busy-start-step-still-going') return busyWhileSweeping(c)
+    // T7.9 part B (recorded; was the stub `olderThanDrive: () => ({ version: '1.2.0' })` by id): the real check, with the
+    // artifact "put at the root after the start" (the case's `given`), so the call's own check answers it.
+    if (c.id.endsWith('-older-than-drive')) return runCase({ ...c, atStart: { folder: 'left', set: { '{artifact:1.2.0}': null } } })
     return runCase(c)
   })
 
@@ -1139,7 +1169,6 @@ describe('the staged update verified again (recheck.json)', () => {
 })
 
 describe('the token (token.json `sequences`)', () => {
-  const Q9 = 'the older-than-drive yes (T7.9, Q9)'
   rowsOf(TOKEN.token.sequences, async (c) => {
     if (c.id === 'tok-confirm-task-started-meanwhile') {
       // #935's case tested again at `confirm`, through the window's guard (part B): no task at the call, so nothing is
@@ -1175,12 +1204,10 @@ describe('the token (token.json `sequences`)', () => {
       return
     }
     return runCase(c)
-  }, {
-    'tok-older-than-drive-yes-then-confirm': Q9,
-    'tok-older-than-drive-yes-then-abort': Q9,
-    'tok-older-than-drive-continue-token': Q9
   })
-  it('exactly the three older-than-drive sequences are left, by one reason', () => {
+  // T7.9 part B (recorded): the three ran skipped by one reason (Q9) until part B; they run above now, with the real
+  // check and the `set` step. The title was "exactly the three older-than-drive sequences are left, by one reason".
+  it('exactly three older-than-drive sequences, each run above with the real check', () => {
     expect(TOKEN.token.sequences.filter((c) => c.id.startsWith('tok-older-than-drive-')).map((c) => c.id)).toEqual(['tok-older-than-drive-yes-then-confirm', 'tok-older-than-drive-yes-then-abort', 'tok-older-than-drive-continue-token'])
   })
 
@@ -1194,6 +1221,237 @@ describe('the token (token.json `sequences`)', () => {
     expect((await h.service.handoff({ action: 'continue' })).kind).toBe('none')
     expect((await h.service.handoff({ action: 'confirm', confirmToken: minted.token })).kind).toBe('expired')
     expect(h.quits).toEqual([])
+  })
+})
+
+// ---- T7.9 part B: older than the drive, later in a run (record §5.7 "Older than the drive", "Later in a run"; the
+// goldens' offers/older-than-drive.json `laterInARun`). Each case starts from an ordinary start on the base `staged`;
+// then this system's artifact with version 1.2.0 comes to the root; `first` is the first thing after it. main's three
+// moments (`second-instance`, `activate`, before an unlock attempt) are one service call, `checkOlderThanDrive()`, which
+// main makes there (backend-start-wiring.test.ts pins the two events; workspace-ipc.test.ts the unlock handler's call).
+
+interface OtdStep {
+  channel: string
+  arg?: Json
+  expect: Expect & { fileDialog?: boolean }
+}
+interface OtdCase {
+  id: string
+  why?: string
+  given?: string
+  host?: { workspace?: string }
+  first: string | { channel: string; arg?: Json }
+  expect: Expect & { fileDialog?: boolean; unlockAttemptMade?: boolean; window?: Json; workspaceStays?: string; then?: { calls: OtdStep[] } }
+}
+const OTD = read<{ laterInARun: { how: string; cases: OtdCase[] } }>('offers/older-than-drive.json')
+const NEWER: Json = { '{artifact:1.2.0}': { file: 'app-own-1.2.0' } }
+/** The case's `given` that names T1: a `restart` call answered `confirm` before the artifact came. */
+const MINTS_T1 = 'a `restart` call answered `confirm` with the token T1'
+const MOMENTS: Record<string, string> = {
+  'a `second-instance` event': 'second-instance',
+  'an `activate` event': 'activate',
+  'an unlock attempt': 'before an unlock attempt'
+}
+
+describe('older than the drive, later in a run (older-than-drive.json `laterInARun`, T7.9 part B)', () => {
+  const withT1 = (arg: Json | undefined, t1: string | null): Json | undefined =>
+    arg !== undefined && arg.confirmToken === 'T1' ? { ...arg, confirmToken: t1 ?? 'T1' } : arg
+
+  it('every key a case holds is read here or named with its owner; every `first` is a call or one of main\u{2019}s three moments', () => {
+    const keys = (list: Array<object | undefined>): string[] => [...new Set(list.flatMap((o) => (o === undefined ? [] : Object.keys(o))))].sort()
+    const cases = OTD.laterInARun.cases
+    expect(keys(cases)).toEqual(['expect', 'first', 'given', 'host', 'id', 'why'])
+    // Read here: answer, code, log, after, status, then, fileDialog (the file dialog fails the row when it opens). The
+    // owners of the rest: unlockAttemptMade, workspace-ipc.test.ts (the unlock handler asks first); window,
+    // WorkspaceGate.test.tsx (in place of the unlock screen) and part C (an unlocked workspace's slot); workspaceStays,
+    // part C (the service never locks); `host.workspace` is words for those owners.
+    expect(keys(cases.map((c) => c.expect))).toEqual(['after', 'answer', 'code', 'fileDialog', 'log', 'shutdown', 'status', 'then', 'unlockAttemptMade', 'window', 'workspaceStays'])
+    expect(keys(cases.flatMap((c) => c.expect.then?.calls ?? []))).toEqual(['arg', 'channel', 'expect'])
+    expect(keys(cases.flatMap((c) => (c.expect.then?.calls ?? []).map((s) => s.expect)))).toEqual(['after', 'answer', 'code', 'log', 'shutdown', 'status'])
+    const words = cases.flatMap((c) => (typeof c.first === 'string' ? [c.first] : []))
+    expect(words.sort()).toEqual(Object.keys(MOMENTS).sort())
+    expect(cases.filter((c) => c.given?.includes('T1')).every((c) => c.given!.includes(MINTS_T1))).toBe(true)
+  })
+
+  it.each(OTD.laterInARun.cases.map((c) => [c.id, c] as const))('%s', async (_id, c) => {
+    const outcome = c.id === 'otd-later-closing-an-outcome-writes-nothing'
+    // The file dialog's opens, counted (a throw out of the dialog would be swallowed: the service counts a dialog that
+    // cannot open as closed), and none may open in any case (`fileDialog: false`).
+    const dialogs: string[] = []
+    const h = await setUp(
+      { id: c.id, drive: { base: 'staged', set: outcome ? { 'updates/last-result.txt': { text: '\nfallback 1.1.0 314159265358\n' } } : {} } },
+      { chooseFile: async () => (dialogs.push(c.id), null) }
+    )
+    let t1: string | null = null
+    if (c.given?.includes(MINTS_T1)) {
+      const minted = await callChannel(h, 'updates:handoff', { action: 'restart', version: '1.1.0' })
+      expect(minted.kind, `${c.id}: T1`).toBe('confirm')
+      t1 = minted.token as string
+    }
+    if (outcome) {
+      // "the window had reported UPD-FALLBACK shown before the newer artifact came": a normal run's answer.
+      expect(((await callChannel(h, 'updates:status', undefined)).drive as Json).outcome, `${c.id}: the outcome before`).toMatchObject({ code: 'UPD-FALLBACK' })
+      expect(await callChannel(h, 'updates:notice', { event: 'shown', code: 'UPD-FALLBACK' })).toEqual({ kind: 'noted' })
+    }
+    setRoot(h.drive, NEWER)
+    const b = before(h)
+    if (typeof c.first === 'string') {
+      // main's moment: the check's answer is kept; the artifact taken off again before `status`, so the status below
+      // reads the kept "yes", never a check of its own.
+      expect(MOMENTS[c.first], `${c.id}: a moment this file knows`).toBeDefined()
+      expect(h.service.checkOlderThanDrive(), `${c.id}: ${MOMENTS[c.first]}`).toEqual({ version: '1.2.0' })
+      setRoot(h.drive, { '{artifact:1.2.0}': null })
+    } else {
+      const answer = await callChannel(h, c.first.channel, withT1(c.first.arg, t1))
+      expectAnswer(answer, c.expect, c.id)
+    }
+    if (c.given?.includes('taken off the root again')) setRoot(h.drive, { '{artifact:1.2.0}': null })
+    await expectEnd(h, b, c.expect, c.id)
+    for (const [i, step] of (c.expect.then?.calls ?? []).entries()) {
+      const label = `${c.id} then ${i + 1}`
+      const bb = before(h)
+      const answer = await callChannel(h, step.channel, withT1(step.arg, t1))
+      expectAnswer(answer, step.expect, label)
+      // Q9 (d): the notice channel answers as in a normal run in an older-than-drive run; only its writes are left out.
+      if (step.channel === 'updates:notice') expect(answer, label).toEqual({ kind: 'noted' })
+      await expectEnd(h, bb, step.expect, label)
+    }
+    expect(h.quits, `${c.id}: no quit`).toEqual([])
+    expect(dialogs, `${c.id}: the file dialog never opens`).toEqual([])
+  })
+
+  // The record's "the first 'yes' ... is kept for the rest of the run" from main's moments, held against a check that
+  // fails there: `checkOlderThanDrive()` never throws (main calls it bare at `second-instance` and `activate`).
+  it('main\u{2019}s moments: a check whose listing fails answers null, never throws, and keeps nothing', async () => {
+    const failing = { on: false }
+    const h = await setUp({ id: 'otd-moment-listing-fails', drive: { base: 'staged' } } as Case, {
+      rootApps: (root) => {
+        if (failing.on) throw failure('EIO', 'scandir')
+        return rootApps(root)
+      }
+    })
+    setRoot(h.drive, NEWER)
+    failing.on = true
+    expect(h.service.checkOlderThanDrive()).toBeNull()
+    expect(h.service.keptOlderThanDrive()).toBeNull()
+    failing.on = false
+    expect(h.service.checkOlderThanDrive()).toEqual({ version: '1.2.0' })
+    expect(h.service.keptOlderThanDrive()).toEqual({ version: '1.2.0' })
+  })
+
+  // The first "yes" ends the offer's cache (part A's review, lens B section 7: it clears the cached notice reads): a
+  // `status` right after it, inside the 250 ms the cache would hold (the monotonic clock does not move here), reads the
+  // drive again, so its `outcome` is the drive's line now (`outcome` stays in an older-than-drive run, Q9 (d)). The
+  // control: the same `status` before the "yes" answers from the cache.
+  it('the first yes ends the offer\u{2019}s cache: a status inside the 250 ms after it reads the drive again', async () => {
+    const h = await setUp({ id: 'otd-yes-ends-the-cache', drive: { base: 'staged', set: { 'updates/last-result.txt': { text: '\nfallback 1.1.0 314159265358\n' } } } } as Case)
+    const outcome = async (): Promise<unknown> => ((await h.service.status()).drive as unknown as Json).outcome
+    expect(await outcome(), 'the reads cached').toMatchObject({ code: 'UPD-FALLBACK' })
+    setRoot(h.drive, { 'updates/last-result.txt': null })
+    expect(await outcome(), 'the control: the cache answers').toMatchObject({ code: 'UPD-FALLBACK' })
+    setRoot(h.drive, NEWER)
+    expect(h.service.checkOlderThanDrive()).toEqual({ version: '1.2.0' })
+    expect(await outcome(), 'after the yes: read again').toBeNull()
+  })
+})
+
+// ---- T7.9 part B: one root listing per hand-off call (D20), and a check that fails, per caller (each a question in
+// part B's report; the record's own direction where it has one: the start step "never throwing ... built with `staged`
+// null and no notice", §4.5; the confirmation "decides nothing" on a root that cannot be listed, §5.7).
+
+describe('older than the drive: one listing per call, and a check that fails (T7.9 part B)', () => {
+  const counting = (): { listings: number; fail: boolean; rootApps: (root: string) => readonly RootApp[] } => {
+    const c = {
+      listings: 0,
+      fail: false,
+      rootApps: (root: string): readonly RootApp[] => {
+        c.listings++
+        if (c.fail) throw failure('EIO', 'scandir')
+        return rootApps(root)
+      }
+    }
+    return c
+  }
+
+  // D20: the call's one listing feeds the check, `mac` and the payload check's input (restart's verification reads it).
+  it.each([
+    ['restart', 'staged', { action: 'restart', version: '1.1.0' }],
+    ['continue', 'applying', { action: 'continue' }]
+  ] as const)('%s: one listing of the root in the call, and it answers confirm', async (_action, base, arg) => {
+    const count = counting()
+    const h = await setUp({ id: 'one-listing', drive: { base } } as Case, { rootApps: count.rootApps })
+    count.listings = 0
+    const answer = await h.service.handoff(arg)
+    expect(answer.kind).toBe('confirm')
+    expect(count.listings).toBe(1)
+  })
+
+  // The start's check throws (the deps module's listing failed): step (0) is the start step's, which never throws to its
+  // caller and is then "built with `staged` null and no notice" (§4.5): nothing more of the start step runs, so a staged
+  // update on the drive is not found, and nothing is kept.
+  it('the start\u{2019}s check throws: the start step decides nothing (staged null, nothing swept), nothing is kept', async () => {
+    const h = await setUp({ id: 'otd-start-check-throws', drive: { base: 'staged', set: { 'updates/staging/.incoming-1.2.0': { dir: true } } } } as Case, {
+      deps: {
+        olderThanDrive: () => {
+          throw failure('EIO', 'scandir')
+        }
+      }
+    })
+    const drive = (await callChannel(h, 'updates:status', undefined)).drive as Json
+    expect({ staged: drive.staged, offer: drive.offer, olderThanDrive: drive.olderThanDrive }).toEqual({ staged: null, offer: null, olderThanDrive: null })
+    expect(snapshot(h.drive.at('updates/staging/.incoming-1.2.0')), 'the sweep did not run').toEqual({ dir: [] })
+    expect(h.service.keptOlderThanDrive()).toBeNull()
+  })
+
+  // The notice channel makes no check of its own (ruled): it reads the kept "yes" and whether the last check failed.
+  // On a failed check it writes nothing (no `notice` line, no last-result.seen), its answers as in a normal run, and a
+  // `shown` of UPD-OLDER-THAN-DRIVE answers `ignored` (part A's review, lens B section 7).
+  it.each([
+    ['the start\u{2019}s check throws', 'start'],
+    ['a later status call\u{2019}s listing fails', 'status']
+  ] as const)('the notice channel on a failed check (%s): its answers as in a normal run, nothing written', async (_label, where) => {
+    const count = counting()
+    const h = await setUp(
+      { id: 'otd-notice-failed-check', drive: { base: 'staged', set: { 'updates/last-result.txt': { text: '\nfallback 1.1.0 314159265358\n' } } } } as Case,
+      {
+        rootApps: count.rootApps,
+        deps:
+          where === 'start'
+            ? {
+                olderThanDrive: () => {
+                  throw failure('EIO', 'scandir')
+                }
+              }
+            : {}
+      }
+    )
+    if (where === 'status') count.fail = true
+    expect(((await callChannel(h, 'updates:status', undefined)).drive as Json).outcome).toMatchObject({ code: 'UPD-FALLBACK' })
+    const b = before(h)
+    expect(await callChannel(h, 'updates:notice', { event: 'shown', code: 'UPD-FALLBACK' })).toEqual({ kind: 'noted' })
+    expect(await callChannel(h, 'updates:notice', { event: 'shown', code: 'UPD-OLDER-THAN-DRIVE' })).toEqual({ kind: 'ignored' })
+    expect(await callChannel(h, 'updates:notice', { event: 'closed', code: 'UPD-FALLBACK' })).toEqual({ kind: 'noted' })
+    await expectEnd(h, b, { log: [], after: { paths: { 'updates/last-result.seen': { absent: true } }, rest: 'unchanged' } }, 'nothing written')
+  })
+
+  // A call whose own listing fails: the check decides nothing for that call, which goes on as in a run that is not
+  // older (the import opens its dialog; restart's `mac` is true then, the T7.1 part C row above), and nothing is kept:
+  // the next check that lists the root answers it.
+  it('a call whose listing fails: the call goes on, nothing is kept; the next check that lists answers the yes', async () => {
+    const count = counting()
+    let dialogs = 0
+    const h = await setUp({ id: 'otd-call-listing-fails', drive: { base: 'staged' } } as Case, {
+      rootApps: count.rootApps,
+      chooseFile: async () => (dialogs++, null)
+    })
+    setRoot(h.drive, NEWER)
+    count.fail = true
+    expect((await callChannel(h, 'updates:importFile', undefined)).kind).toBe('closed')
+    expect(dialogs, 'the file dialog opened').toBe(1)
+    expect(((await callChannel(h, 'updates:status', undefined)).drive as Json).olderThanDrive).toBeNull()
+    expect(h.service.keptOlderThanDrive()).toBeNull()
+    count.fail = false
+    expect(((await callChannel(h, 'updates:status', undefined)).drive as Json).olderThanDrive).toEqual({ version: '1.2.0' })
   })
 })
 
@@ -1220,7 +1478,9 @@ describe('confirm\u{2019}s mac, the restart dialog\u{2019}s Mac sentence (token.
     for (const c of MAC) expect([...c.os].sort(), c.id).toEqual(['darwin', 'linux', 'win32'])
   })
 
-  it.each(MAC.flatMap((c) => (['restart', 'continue'] as const).map((action) => [c.id, action, c.shown] as const)))(
+  // T7.9 part B (rulings Q10; recorded, was `c.shown` for both actions): for `continue`, `mac` is true whatever the
+  // listing holds (a stop in the middle of the Mac app's swap can leave its artifact out); `restart` keeps the listing's.
+  it.each(MAC.flatMap((c) => (['restart', 'continue'] as const).map((action) => [c.id, action, action === 'continue' ? true : c.shown] as const)))(
     '%s, %s: confirm, with mac %s',
     async (id, action, shown) => {
       const h = await setUp({ id, drive: { base: BASE[action], set: ROOT[id] } } as Case)
@@ -1430,7 +1690,9 @@ describe('status.offer (offers.json `matrix`) and the import while an update is 
     expect(drive.offer, 'offer').toEqual(c.offer)
     if (c.staged !== undefined) expect(drive.staged, 'staged').toEqual(c.staged)
     if (c.inProgress !== undefined) expect(drive.inProgress, 'inProgress').toBe(c.inProgress)
-  }, { 'of-null-older-than-drive': 'T7.9 (the older-than-drive check)' })
+    // T7.9 part B (recorded; was skipped, 'T7.9 (the older-than-drive check)'): the run answers older than the drive.
+    if (c.id === 'of-null-older-than-drive') expect(drive.olderThanDrive, 'olderThanDrive').toEqual({ version: '1.2.0' })
+  })
   rowsOf(OFFERS.importWhileInProgress.cases, (c) => runCase(c))
 
   // of-null-while-sweeping's staged update is not found before the sweep, so its null stands with or without the rule;

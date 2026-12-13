@@ -87,6 +87,9 @@ const KEYS = {
   'UPD-DRIVE-FULL': { text: 'updates.drive.full.text', help: 'updates.drive.full.help' },
   'UPD-NOT-A-DRIVE': { text: 'updates.import.notADrive.text', help: 'updates.import.notADrive.help' },
   'UPD-SYNCED-FOLDER': { text: 'updates.drive.syncedFolder.text', help: 'updates.drive.syncedFolder.help' },
+  // P7 copy deck, code 41 (T7.9 part B; record §5.7 "The older-than-drive notice"): the import's, the discard's and the
+  // hand-off's refusal, and the notice in place of the unlock screen (whose title is the gate's own).
+  'UPD-OLDER-THAN-DRIVE': { text: 'updates.offer.olderThanDrive.text', help: 'updates.offer.olderThanDrive.help' },
   'UPD-FILE-DAMAGED-ON-DRIVE': {
     text: 'updates.restart.damagedOnDrive.text',
     help: 'updates.restart.damagedOnDrive.help'
@@ -163,6 +166,7 @@ function refusalParams(refusal: ImportRefusal, i18n: Translate): MessageParams {
     case 'UPD-NEEDS-IN-BETWEEN':
       return { runningVersion: refusal.params.runningVersion, minUpgradeFrom: refusal.params.minUpgradeFrom }
     case 'UPD-SAME-OR-OLDER':
+    case 'UPD-OLDER-THAN-DRIVE':
       return { version: refusal.params.version, runningVersion: refusal.params.runningVersion }
     case 'UPD-ABOVE-MAX-VERSION':
       return { version: refusal.params.version, maxVersion: refusal.params.maxVersion }
@@ -198,17 +202,14 @@ export function refusalMessage(refusal: ImportRefusal, i18n: Translate): UpdateM
 
 /**
  * A hand-off refusal's message (P7, T7.1 part C; P7 copy deck §3.3, §3.5, §3.8; docs/app-updates.md §5.4 "When it
- * fails", §3.7), or null for a code this part does not show. The import's codes show as the import shows them; kind 1
- * (code 29) as the sweep's notice; kind 2 (`recheck`) under the lead line `updates.restart.recheckLead`, the verdict's own
- * text as the second line and its help under "What you can do" (the frame prints `text`, then `detail`). The code stays
- * the verdict's own on the reference line.
+ * fails", §3.7). The import's codes show as the import shows them, `UPD-OLDER-THAN-DRIVE` among them (T7.9 part B: its
+ * notice text, T7.1 part C's F5); kind 1 (code 29) as the sweep's notice; kind 2 (`recheck`) under the lead line
+ * `updates.restart.recheckLead`, the verdict's own text as the second line and its help under "What you can do" (the
+ * frame prints `text`, then `detail`). The code stays the verdict's own on the reference line.
  */
-export function handoffRefusalMessage(refusal: HandoffRefusal, recheck: boolean, i18n: Translate): UpdateMessage | null {
+export function handoffRefusalMessage(refusal: HandoffRefusal, recheck: boolean, i18n: Translate): UpdateMessage {
   let message: UpdateMessage
   switch (refusal.code) {
-    case 'UPD-OLDER-THAN-DRIVE':
-      // T7.9 part C shows code 41 (rulings Q2): its copy and its "Continue the update" belong there, not here.
-      return null
     case 'UPD-NOT-DRIVE-APP':
     case 'UPD-HELPER-BLOCKED':
     case 'UPD-FILE-DAMAGED-ON-DRIVE':

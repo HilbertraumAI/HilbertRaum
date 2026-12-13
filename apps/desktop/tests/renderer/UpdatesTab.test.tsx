@@ -415,6 +415,17 @@ describe('Settings → Updates — a run and its answers (record §3.5)', () => 
         'there is nothing to install. You are using version 0.1.66.',
       null,
       'If you’re looking for a version newer than 0.1.66, see https://update-address.invalid.'
+    ],
+    // App-update T7.9 part B (record §5.7 "Older than the drive", "The older-than-drive notice"; rulings Q14): an import
+    // refused because the drive has a newer version of HilbertRaum shows the deck's text in the import box, `{version}`
+    // the drive's and `{runningVersion}` the running one, and its help.
+    [
+      'UPD-OLDER-THAN-DRIVE',
+      { code: 'UPD-OLDER-THAN-DRIVE', params: { version: '0.2.0', runningVersion: '0.1.66' } },
+      'This drive already has version 0.2.0 of HilbertRaum. This copy is the older version 0.1.66, so it shouldn’t be ' +
+        'used with this drive.',
+      null,
+      'Quit HilbertRaum, then double-click Start HilbertRaum on the drive.'
     ]
   ])('a refusal (%s) shows its text with its help open, and closes with its ✕', async (_title, refusal, text, sizes, help) => {
     const user = renderTab(CALM, { updatesImportFile: vi.fn(async () => ({ kind: 'refused' as const, refusal })) })
@@ -2076,7 +2087,8 @@ describe('Settings → Updates — the hand-off’s answers, where the button wa
     expect(screen.queryByText(BUSY_TEXT)).not.toBeInTheDocument()
   })
 
-  // Every refusal of the closed list but kind 2's ten (below) and UPD-OLDER-THAN-DRIVE (T7.9's notice, rulings Q2).
+  // Every refusal of the closed list but kind 2's ten (below) and UPD-OLDER-THAN-DRIVE (T7.9 part B's notice: its row is
+  // F5's, in the review's describe below).
   it.each<[string, HandoffRefusal, string, string]>([
     ['UPD-NOT-A-DRIVE', { code: 'UPD-NOT-A-DRIVE', params: { runningVersion: '0.0.0-test' } }, en('updates.import.notADrive.text', { runningVersion: '0.0.0-test' }), en('updates.import.notADrive.help', { runningVersion: '0.0.0-test' })],
     ['UPD-NOT-AVAILABLE', { code: 'UPD-NOT-AVAILABLE', params: {} }, en('updates.import.notAvailable.text'), en('updates.import.notAvailable.help')],
@@ -2589,19 +2601,27 @@ describe('Settings → Updates — the review’s rows (T7.1 part C, fix round 1
     expect(document.activeElement).toBe(importButton())
   })
 
-  it('F5: refused UPD-OLDER-THAN-DRIVE (T7.9’s notice): nothing shows and nothing is said; the offer and the import button are free', async () => {
+  // App-update T7.9 part B turns F5 back into a notice, as `handoffOutcome` said it would (rulings Q2): the code has its
+  // text now (rulings Q14, its parameters `{version}` and `{runningVersion}`). _Was:_ "nothing shows and nothing is
+  // said; the offer and the import button are free", with the parameters `{ version: '0.3.0' }` (T7.1 part C, fix round
+  // 1, F5), while the code had no text.
+  it('F5: refused UPD-OLDER-THAN-DRIVE shows its notice as every refusal does: the deck’s text, its help open, its reference, said; the import button is free', async () => {
+    const text =
+      'This drive already has version 0.3.0 of HilbertRaum. This copy is the older version 0.0.0-test, so it shouldn’t ' +
+      'be used with this drive.'
     const user = renderTab(READY, {
-      updatesHandoff: vi.fn(async () => refusedAnswer({ code: 'UPD-OLDER-THAN-DRIVE', params: { version: '0.3.0' } }))
+      updatesHandoff: vi.fn(async () =>
+        refusedAnswer({ code: 'UPD-OLDER-THAN-DRIVE', params: { version: '0.3.0', runningVersion: '0.0.0-test' } })
+      )
     })
     const offer = await pressRestart(user)
     await waitFor(() => expect(offer).not.toHaveAttribute('aria-disabled'))
-    await threeFrames()
     const section = installSection()
-    expect(saidIn(regionIn(section))).toEqual([])
-    expect(section.textContent).toBe(`Install an update${HINT}${IMPORT}`)
-    expect(screen.queryByText(/UPD-OLDER-THAN-DRIVE/)).not.toBeInTheDocument()
+    const notice = (await within(section).findByText(text)).closest('.banner') as HTMLElement
+    expect(partOf(within(notice).getByText('Quit HilbertRaum, then double-click Start HilbertRaum on the drive.'))).toHaveAttribute('open')
+    expect(within(notice).getByText('Reference: UPD-OLDER-THAN-DRIVE')).toBeInTheDocument()
+    await waitFor(() => expect(saidIn(regionIn(section))).toEqual([text]))
     expect(importButton()).not.toHaveAttribute('aria-disabled')
-    expect(document.activeElement).toBe(offer)
   })
 
   it('R1 (rulings Q12): with a line in the import button’s place, the hand-off’s refusal shows below it, is said, and its ✕ hands the focus to the place', async () => {

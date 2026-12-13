@@ -56,8 +56,39 @@ export interface StartFailureContext {
  * read (`getAppStatus`), already takes a refusal. P7's hand-off channel joins `registerUpdatesIpc`.
  */
 export function registerStartFailureIpc(fctx: StartFailureContext): void {
+  registerLockedSurface(fctx, (): WorkspaceStateInfo => startFailedState(fctx.failure))
+}
+
+/** App-update T7.9 part B: what the third start mode is handed: the failure state's context, with the drive's newer
+ *  version in place of a failure. */
+export interface OlderThanDriveStateContext extends Omit<StartFailureContext, 'failure'> {
+  olderThanDrive: { readonly version: string }
+}
+
+/**
+ * App-update T7.9 part B (docs/app-updates.md §5.7 "Older than the drive", "The third start mode"; rulings Q3-Q5): the
+ * IPC of a start that answered older than the drive. What the failure state registers (no workspace exists to open), on
+ * the same narrow context and the process's one update service, except that the workspace state it answers is
+ * `{ state: 'locked', mode: null, plaintextAllowed: false, encryptionRequired: true, olderThanDrive: { version } }`
+ * (`startFailedState`'s other values; never `start_failed`: no start failed), so the gate shows the notice in place of
+ * the unlock screen. No unlock and no create channel. A throw here is the caller's to log (`backend-start.ts`).
+ */
+export function registerOlderThanDriveState(octx: OlderThanDriveStateContext): void {
+  const version = octx.olderThanDrive.version
+  registerLockedSurface(octx, (): WorkspaceStateInfo => ({
+    state: 'locked',
+    mode: null,
+    plaintextAllowed: false,
+    encryptionRequired: true,
+    olderThanDrive: { version }
+  }))
+}
+
+/** The failure state's channels (above), the workspace state given: the state, the log copy pair and the update
+ *  channels, these last in a `try` of their own, all or none. */
+function registerLockedSurface(fctx: Omit<StartFailureContext, 'failure'>, state: () => WorkspaceStateInfo): void {
   const handle = guardedHandleFor(fctx)
-  handle(IPC.getWorkspaceState, (): WorkspaceStateInfo => startFailedState(fctx.failure))
+  handle(IPC.getWorkspaceState, state)
   registerLogCopyHandlers(handle)
   const beforeUpdates = guardedChannels()
   try {

@@ -71,7 +71,9 @@ describe('SUPPORT_REFERENCE_CODES: the codes a notice with the button passes (re
     const P4 = ['UPD-NOT-AVAILABLE', 'UPD-TOO-NEW', 'UPD-FILE-DAMAGED', 'UPD-NOT-GENUINE', 'UPD-UNKNOWN-SIGNER', 'UPD-FOR-NEWER-HILBERTRAUM', 'UPD-NOT-AN-UPDATE', 'UPD-WRONG-CHANNEL', 'UPD-NEEDS-IN-BETWEEN', 'UPD-SAME-OR-OLDER', 'UPD-ABOVE-MAX-VERSION', 'UPD-CANT-CHECK-LINUX-FLOOR', 'UPD-OS-TOO-OLD']
     const P6 = ['UPD-DOWNLOAD-INCOMPLETE', 'UPD-NO-HELPER', 'UPD-PATH-TOO-LONG', 'UPD-DRIVE-READ-ONLY', 'UPD-FILE-TOO-BIG-FOR-DRIVE', 'UPD-CANT-READ-FILE', 'UPD-CANT-WRITE-DRIVE', 'UPD-IN-PROGRESS', 'UPD-POLICY-MANAGED', 'UPD-POLICY-INVALID', 'UPD-DRIVE-FULL', 'UPD-NOT-A-DRIVE']
     // P7 (T7.1 rulings Q6): the synced-folder check's refusal joins ImportRefusalCode.
-    const P7 = ['UPD-SYNCED-FOLDER']
+    // T7.9 part B (record "The older-than-drive notice", the copy button: yes; rulings Q14): UPD-OLDER-THAN-DRIVE joins
+    // ImportRefusalCode (an import's refusal now), appended. _Was:_ `['UPD-SYNCED-FOLDER']` alone.
+    const P7 = ['UPD-SYNCED-FOLDER', 'UPD-OLDER-THAN-DRIVE']
     // T7.1 part C (record §3.7 the copy button's codes; rulings Q1/Q17): the hand-off's two refusals with the button,
     // the not-the-drive's-app box and the helper-blocked box.
     const OTHERS = ['UPD-ISSUED-IN-FUTURE', 'UPD-OTHER-SYSTEM-FLOOR', 'UPD-OLD-FILE', 'UPD-FILE-DAMAGED-ON-DRIVE', 'UPD-POLICY-UNREADABLE', 'UPD-AGE-REMINDER', 'UPD-SUPPORT-ENDED', 'UPD-SUPPORT-ENDED-LONG-AGO', 'UPD-NOT-DRIVE-APP', 'UPD-HELPER-BLOCKED']

@@ -394,6 +394,15 @@ export interface WorkspaceStateInfo {
    * any other way): from then on no state carries it. Never on a failed start's state (`start_failed`).
    */
   macCacheCopy?: true
+  /**
+   * App-update T7.9 part B (docs/app-updates.md §5.7 "Older than the drive", "The older-than-drive notice"): the drive
+   * holds a newer version of HilbertRaum than this one (`version`, the drive's), so the gate shows `UPD-OLDER-THAN-DRIVE`
+   * in place of the unlock or the create screen. Present in the third start mode (a "yes" at the start: the state is
+   * `{ state: 'locked', mode: null, plaintextAllowed: false, encryptionRequired: true, olderThanDrive }`) and, after a
+   * "yes" the update service kept later in the run, on the states the gate is shown (`getWorkspaceState`,
+   * `lockWorkspace`'s answer), as `macCacheCopy` rides. Never on a failed start's state (`start_failed`).
+   */
+  olderThanDrive?: { version: string }
 }
 
 /** Result of an unlock/create action (a wrong password is a normal, non-throwing result).
@@ -439,7 +448,11 @@ export interface WorkspaceStateInfo {
  *  `plaintext_not_allowed` (#807): a create without a password, which the policy or the build
  *  does not allow. `refused`: create's password under `MIN_PASSWORD_LENGTH` (or not a string);
  *  for a password change also the workspace locked or a lock under way, or document work in
- *  progress. */
+ *  progress.
+ *  `older_than_drive` (app-update T7.9 part B; rulings Q7): unlock only. The update service's older-than-drive check,
+ *  made before the attempt, answered that the drive holds a newer version of HilbertRaum: no attempt was made and no
+ *  `unlock` line written. Its `message` is a main text the gate never shows: the gate reads the workspace state again
+ *  and shows the notice in place of the card. */
 export type WorkspaceActionResult =
   | { ok: true; state: WorkspaceStateInfo }
   | {
@@ -458,6 +471,7 @@ export type WorkspaceActionResult =
         | 'plaintext_not_allowed'
         | 'refused'
         | 'error'
+        | 'older_than_drive'
       message: string
     }
 

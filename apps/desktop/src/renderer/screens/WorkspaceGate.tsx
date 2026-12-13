@@ -13,6 +13,7 @@ import {
 } from '../components'
 import { useT } from '../i18n'
 import type { MessageKey, MessageParams } from '@shared/i18n'
+import type { UpdatesStatus } from '@shared/updates/import-types'
 import {
   MIN_PASSWORD_LENGTH,
   type ModelVerifyProgress,
@@ -30,7 +31,7 @@ import {
 import { ImportControl, StagedUpdateCard, useUpdateImport, type UpdateImport } from './updates/ImportControl'
 import { SupportCopy, isKit } from './updates/SupportCopy'
 import { UpdateNotice, UpdateNoticeSlot } from './updates/UpdateNotice'
-import { macCacheCopyMessage } from './updates/update-messages'
+import { macCacheCopyMessage, refusalMessage } from './updates/update-messages'
 
 // The pre-app gate (spec §7.1 "show onboarding if first run" + unlock). Rendered before
 // the normal sidebar whenever the workspace is `uninitialized` or `locked`.
@@ -260,6 +261,16 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
   // shows, nothing reads the update status; the screen after it reads it once.
   const macNotice = !startFailed && state.macCacheCopy === true && !macNoticeClosed
   const updates = useUpdateImport(offersUpdates && !macNotice)
+  // App-update T7.9 part B (record §5.7 "The older-than-drive notice"; rulings Q14): main's state carries the newer
+  // version the drive holds (the third start mode, or a "yes" main kept later in the run), and the notice stands in place
+  // of the unlock or the create screen, never on the start-failure card. Its text waits for the running version: the
+  // update status's, else the state's `appVersion` (the third mode's state has none).
+  const olderNotice = !startFailed && state.olderThanDrive !== undefined
+  const olderRunning = updates.status?.runningVersion ?? state.appVersion ?? null
+  const olderMessage =
+    olderNotice && olderRunning !== null
+      ? refusalMessage({ code: 'UPD-OLDER-THAN-DRIVE', params: { version: state.olderThanDrive!.version, runningVersion: olderRunning } }, i18n)
+      : null
   // The password card's banner holds the import for a refusal an update can fix, and keeps it there after a password
   // sent again while the import holds a run or an answer (T6.9b F1b).
   const bannerImport = (failedReason !== null && UPDATE_CAN_FIX.includes(failedReason)) || importKept
@@ -293,6 +304,35 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
   useEffect(() => {
     if (macNotice) macHeadingRef.current?.focus()
   }, [macNotice])
+  // App-update T7.9 part B: the older-than-drive notice is the whole screen too; its heading takes the focus as the
+  // macOS notice's does, so no button holds it and an Enter press quits nothing.
+  const olderHeadingRef = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (olderNotice) olderHeadingRef.current?.focus()
+  }, [olderNotice])
+  // The notice channel's `shown` (record §5.7 "When a shown notice is logged"), once per mount, when its text first
+  // stands. The card never waits for the answer, and a call that fails changes nothing.
+  const olderShown = useRef(false)
+  useEffect(() => {
+    if (olderMessage === null || olderShown.current) return
+    olderShown.current = true
+    try {
+      void window.api.updatesNotice?.({ event: 'shown', code: 'UPD-OLDER-THAN-DRIVE' })?.catch(() => undefined)
+    } catch {
+      // A bridge without the channel, or one that throws: nothing to report.
+    }
+  }, [olderMessage])
+  // No channel pushes a "yes" main found later in the run (`second-instance`, `activate`): a status answer that carries
+  // one, on a state without it, reads main's state again and hands it up (#955 item 3's path), once per answer.
+  const olderStatusRead = useRef<UpdatesStatus | null>(null)
+  useEffect(() => {
+    const status = updates.status
+    if (status === null || olderStatusRead.current === status || state.olderThanDrive !== undefined || startFailed) return
+    if (status.drive.kind !== 'prepared' || status.drive.olderThanDrive === null) return
+    olderStatusRead.current = status
+    // The read is this render's own (`readStateForOlder` is not a dependency): it runs once per answer.
+    void readStateForOlder()
+  }, [updates.status, state.olderThanDrive, startFailed])
 
   const usingPassword = !creating || mode === 'encrypted'
   // The strength meter is advisory; only the floor + match (and the main process's own
@@ -372,6 +412,22 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
     return true
   }
 
+  /**
+   * App-update T7.9 part B (rulings Q7): main kept an older-than-drive "yes" (an unlock answered `older_than_drive`, or a
+   * status answer carries it): read main's state again and hand it up, so the notice stands in place of this card
+   * (#955 item 3's path). A read that fails shows the generic failure on the card; main's own text never shows.
+   */
+  async function readStateForOlder(): Promise<void> {
+    let next: WorkspaceStateInfo
+    try {
+      next = await window.api.getWorkspaceState()
+    } catch {
+      showFailure(t('gate.error.generic'), null)
+      return
+    }
+    onStateChange?.(next)
+  }
+
   /** The failure banner's text, and the refusal's reason beside it (null for none, or for a failure with no reason). */
   function showFailure(text: string | null, reason: WorkspaceFailureReason | null): void {
     setError(text)
@@ -401,6 +457,10 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
         const result = await window.api.unlockWorkspace(password)
         if (result.ok) {
           onUnlocked(result.state)
+        } else if (result.reason === 'older_than_drive') {
+          // Rulings Q7: main answered before any attempt; its text is never shown, the notice is (read again).
+          setPassword('')
+          await readStateForOlder()
         } else {
           showFailure(failureText(UNLOCK_FAILURE_KEYS, result, t, state.appVersion), result.reason)
           setPassword('')
@@ -511,6 +571,34 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
               {t('updates.import.macCacheCopy.quit')}
             </Button>
             <Button onClick={() => setMacNoticeClosed(true)}>{t('updates.import.macCacheCopy.useComputer')}</Button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // ---- App-update T7.9 part B: the older-than-drive notice (code 41) -----------------
+  //
+  // This copy is older than an app the drive holds (record §5.7 "Older than the drive", "The older-than-drive notice"):
+  // in place of the unlock or the create screen, never beneath it. Its help shows open, and its "Details for support"
+  // carries the copy button with its reference (record §3.7). One button, "Quit HilbertRaum", closes the window, and main
+  // quits on that close while nothing is unlocked (shutdown.ts). No form, no link, no import. The heading takes the focus
+  // (the effect above). The text waits for the running version (the third mode's first status answer).
+  if (olderNotice) {
+    return (
+      <div className="gate-shell">
+        <div className="gate-card card">
+          {brand}
+          <h1 ref={olderHeadingRef} tabIndex={-1}>
+            {t('updates.offer.olderThanDrive.title')}
+          </h1>
+          {olderMessage !== null && (
+            <UpdateNotice message={olderMessage} helpOpen tone="warning" kit={isKit(updates.status)} />
+          )}
+          <div className="gate-actions">
+            <Button variant="primary" onClick={() => window.close()}>
+              {t('updates.import.macCacheCopy.quit')}
+            </Button>
           </div>
         </div>
       </div>

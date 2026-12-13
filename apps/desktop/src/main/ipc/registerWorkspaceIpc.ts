@@ -30,6 +30,7 @@ import { getSettings } from '../services/settings'
 import { purgeResidentVectors } from '../services/embeddings'
 import { log, attachVaultKey, detachVaultKey, usesPlaintextLog, rekeyVaultLog } from '../services/logging'
 import { failureForLog } from '../services/failure-for-log'
+import type { UpdateService } from '../services/updates/service'
 import { writeUnlockLine, type UpdateLogPaths } from '../services/updates/update-log'
 import { workspaceFailureParams } from '../../shared/workspace-failure-keys'
 import { perfMark, perfMs } from '../services/perf'
@@ -299,6 +300,11 @@ export interface WorkspaceIpcHooks {
    *  states the gate is shown (`WorkspaceStateInfo.macCacheCopy`) until this process's workspace is first `unlocked`.
    *  Left out or false (the test contexts, any other start), no state carries it. */
   macCacheCopy?: boolean
+  /** App-update T7.9 part B (docs/app-updates.md §5.7 "Older than the drive"; rulings Q7): the process's one update
+   *  service (`index.ts` passes it). Its check runs before each unlock attempt (one of main's three moments), and its
+   *  kept "yes" rides on the states the gate is shown (`WorkspaceStateInfo.olderThanDrive`). Left out (the test
+   *  contexts), nothing is checked and no state carries it. */
+  olderThanDrive?: Pick<UpdateService, 'checkOlderThanDrive' | 'keptOlderThanDrive'>
 }
 
 export function registerWorkspaceIpc(ctx: AppContext, hooks: WorkspaceIpcHooks = {}): void {
@@ -314,11 +320,23 @@ export function registerWorkspaceIpc(ctx: AppContext, hooks: WorkspaceIpcHooks =
     if (macCacheCopyNotice && ctx.workspace.getState().state === 'unlocked') macCacheCopyNotice = false
   }
   noteUnlocked()
-  /** A state the gate is shown, with this version on it (T2.6), and the macOS notice's fact until the first unlock
-   *  (T6.12). */
+  /** App-update T7.9 part B: the update service's kept older-than-drive "yes", or null (none kept, no service, or a read
+   *  that throws: the service's never does). A status read, no check of its own. */
+  const keptOlderThanDrive = (): { version: string } | null => {
+    try {
+      const kept = hooks.olderThanDrive?.keptOlderThanDrive() ?? null
+      return kept === null ? null : { version: kept.version }
+    } catch {
+      return null
+    }
+  }
+  /** A state the gate is shown, with this version on it (T2.6), the macOS notice's fact until the first unlock (T6.12),
+   *  and the update service's kept older-than-drive "yes" while the workspace is not unlocked (T7.9 part B). */
   const forGate = (state: WorkspaceStateInfo): WorkspaceStateInfo => {
     if (state.state === 'unlocked') macCacheCopyNotice = false
-    const shown = hooks.appVersion === undefined ? state : { ...state, appVersion: hooks.appVersion }
+    const versioned = hooks.appVersion === undefined ? state : { ...state, appVersion: hooks.appVersion }
+    const older = state.state === 'unlocked' ? null : keptOlderThanDrive()
+    const shown = older === null ? versioned : { ...versioned, olderThanDrive: older }
     return macCacheCopyNotice ? { ...shown, macCacheCopy: true } : shown
   }
   ipcHandle(IPC.getWorkspaceState, (): WorkspaceStateInfo => forGate(ctx.workspace.getState()))
@@ -350,10 +368,16 @@ export function registerWorkspaceIpc(ctx: AppContext, hooks: WorkspaceIpcHooks =
     // diagnostics log into a buffer that already holds it (duplicating it), and restart the model,
     // the local API and the knowledge-pack session.
     if (ctx.workspace.isUnlocked()) return { ok: true, state: ctx.workspace.getState() }
+    // App-update T7.9 part B (docs/app-updates.md §5.7 "Older than the drive", "Later in a run"; rulings Q7): the update
+    // service's older-than-drive check, one of main's three moments, answers before the attempt counts: on a "yes" (this
+    // check's, or one kept earlier in the run) no attempt is made and no `unlock` line is written, and the answer's main
+    // text is one the gate never shows (it reads the state again and shows the notice in place of the card). A check
+    // that throws (the service's never does) is no "yes": the attempt goes on.
+    if (olderThanDriveBeforeAttempt()) return { ok: false, reason: 'older_than_drive', message: tMain('main.workspace.openFailed') }
     // App-update T3.10 (W-14, F-11; CF-23): one `unlock` line in the drive's update.log per attempt, written once the
     // answer is decided and from the answer itself, so no arm can forget it or write it twice (a step after the open
-    // that throws answers `error`, one line). The two answers above checked nothing and write none (a malformed call
-    // would let a renderer flush the log at no key derivation's cost). Nothing new runs before the password check.
+    // that throws answers `error`, one line). The answers above checked no password and write none (a malformed call
+    // would let a renderer flush the log at no key derivation's cost). Nothing else new runs before the password check.
     let thrown: unknown
     const result = attemptUnlock(password, (err) => {
       thrown = err
@@ -366,6 +390,16 @@ export function registerWorkspaceIpc(ctx: AppContext, hooks: WorkspaceIpcHooks =
     })
     return result
   })
+
+  /** T7.9 part B: the update service's check before an unlock attempt: true on a "yes"; false without a service, on no
+   *  "yes", or when the check throws. */
+  function olderThanDriveBeforeAttempt(): boolean {
+    try {
+      return (hooks.olderThanDrive?.checkOlderThanDrive() ?? null) !== null
+    } catch {
+      return false
+    }
+  }
 
   /** The unlock attempt behind the handler above: the unlock, its post-unlock steps and the mapping of every refusal to
    *  its answer. `keep` hears what a refused or failed attempt threw (for the update.log line's content-free fields). */

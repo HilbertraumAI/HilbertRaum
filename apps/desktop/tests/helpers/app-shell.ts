@@ -50,7 +50,11 @@ export function homeReadStubs(): Partial<PreloadApi> {
  * The rows about the import stub a status of their own.
  */
 export function gateReadStubs(): Partial<PreloadApi> {
-  return { updatesStatus: vi.fn(() => new Promise<UpdatesStatus>(() => {})) }
+  // App-update T7.9 part B (#960's rule): the gate reports a notice it shows (`updates:notice`); the default takes it.
+  return {
+    updatesStatus: vi.fn(() => new Promise<UpdatesStatus>(() => {})),
+    updatesNotice: vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' }))
+  }
 }
 
 /** The App shell's boot reads plus Home's, for `stubApi`: an unlocked dev workspace, offline, default settings. */

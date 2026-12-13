@@ -1107,8 +1107,10 @@ describe('main’s unlock/create failure copy is the copy the gate’s tables pi
   }
   /** The call never answers this reason: nothing to drive (the gate's table holds `null`). */
   const NEVER_SENT = 'never sent'
-  /** Typecheck makes every reason either driven (at least once) or declared never sent. */
-  type Provocations = Record<WorkspaceFailureReason, readonly [Provocation, ...Provocation[]] | typeof NEVER_SENT>
+  /** Sent, with no copy of the gate's: the gate reads the workspace state again instead (app-update T7.9 Q7). */
+  const GATE_READS_STATE = 'the gate reads the state again'
+  /** Typecheck makes every reason either driven (at least once) or declared never sent, or read again by the gate. */
+  type Provocations = Record<WorkspaceFailureReason, readonly [Provocation, ...Provocation[]] | typeof NEVER_SENT | typeof GATE_READS_STATE>
 
   const UNLOCK: Provocations = {
     wrong_password: [
@@ -1232,7 +1234,11 @@ describe('main’s unlock/create failure copy is the copy the gate’s tables pi
     workspace_exists: NEVER_SENT,
     plaintext_not_allowed: NEVER_SENT,
     refused: NEVER_SENT,
-    error: [{ how: 'no vault to unlock', arrange: () => ({ workspace: startedOn(freshVaultPaths('wsipc')), args: [PW] }) }]
+    error: [{ how: 'no vault to unlock', arrange: () => ({ workspace: startedOn(freshVaultPaths('wsipc')), args: [PW] }) }],
+    // App-update T7.9 part B (rulings Q7): sent, but the gate shows no text for it: it reads the state again and shows
+    // the older-than-drive notice in place of the unlock screen (the describe "an unlock attempt the older-than-drive
+    // check stops" below; WorkspaceGate.test.tsx).
+    older_than_drive: GATE_READS_STATE
   }
 
   const CREATE: Provocations = {
@@ -1336,13 +1342,15 @@ describe('main’s unlock/create failure copy is the copy the gate’s tables pi
         how: 'a workspace already open',
         arrange: () => ({ workspace: startedOn(freshVaultPaths('wsipc'), DEFAULT_POLICY, true), args: ['', 'plaintext_dev'] })
       }
-    ]
+    ],
+    // App-update T7.9 part B: the check comes before an unlock attempt only (record §5.7 "Later in a run").
+    older_than_drive: NEVER_SENT
   }
 
   type Row = [Call, WorkspaceFailureReason, string, Provocation]
   const rows = (call: Call, provocations: Provocations): Row[] =>
     Object.entries(provocations).flatMap(([reason, list]) =>
-      list === NEVER_SENT ? [] : list.map((p): Row => [call, reason as WorkspaceFailureReason, p.how, p])
+      list === NEVER_SENT || list === GATE_READS_STATE ? [] : list.map((p): Row => [call, reason as WorkspaceFailureReason, p.how, p])
     )
   const TABLES: Record<Call, Record<WorkspaceFailureReason, MessageKey | null>> = {
     unlock: UNLOCK_FAILURE_KEYS,
@@ -1826,6 +1834,135 @@ describe('the update.log unlock line (app-update T3.10)', () => {
     const newer = startedOn(newerPlaintext(freshVaultPaths('wsipc')), DEFAULT_POLICY, true)
     registerWorkspaceIpc(workspaceIpcCtx(newer), { updateLog: newerDrive })
     expect(unlockLines(newerDrive)).toEqual([unlockLine(`result=workspace_newer user_version=${SCHEMA_VERSION + 1} what=database`)])
+  })
+})
+
+// App-update T7.9 part B (docs/app-updates.md §5.7 "Older than the drive", "Later in a run": "The check before an unlock
+// attempt answers before the attempt counts: the attempt is not made and no `unlock` line is written"; rulings Q7; the
+// golden's otd-later-before-an-unlock-attempt). index.ts hands the workspace IPC the one update service
+// (backend-start-wiring.test.ts holds the line); here a stand-in of its two methods, whose answers are the service's own
+// rows' (updates-handoff.test.ts). The states the gate is shown carry a kept "yes" as the macOS notice's fact rides
+// (§3.6's model): `olderThanDrive: { version }`, from the service, at every such state.
+describe('an unlock attempt the older-than-drive check stops, and the states the gate is shown (app-update T7.9 part B)', () => {
+  const read = async (): Promise<WorkspaceStateInfo> => (await invoke(handlers, IPC.getWorkspaceState)).result as WorkspaceStateInfo
+  /** The service's two methods the workspace IPC calls: the check (main's moment before an unlock) and the kept answer. */
+  function serviceOf(answer: { version: string } | null) {
+    const calls: string[] = []
+    let kept: { version: string } | null = null
+    return {
+      calls,
+      service: {
+        checkOlderThanDrive: () => {
+          calls.push('check')
+          if (answer !== null) kept = answer
+          return kept
+        },
+        keptOlderThanDrive: () => kept
+      }
+    }
+  }
+
+  it('a yes before the attempt: older_than_drive, no attempt (the right password opens nothing), no unlock line; the state carries it', async () => {
+    const drive = lineDrive()
+    const ctrl = startedOn(lockedVault('wsipc', PW))
+    const { calls, service } = serviceOf({ version: '1.2.0' })
+    registerWorkspaceIpc(workspaceIpcCtx(ctrl), { appVersion: APP_VERSION, updateLog: drive, olderThanDrive: service })
+    try {
+      expect(Object.hasOwn(await read(), 'olderThanDrive'), 'no yes kept before the attempt').toBe(false)
+      const answer = (await invoke(handlers, IPC.unlockWorkspace, PW)).result as WorkspaceActionResult
+      // Q7's `message`: an existing main text the gate never shows (part B's question names the one chosen).
+      expect(answer).toEqual({ ok: false, reason: 'older_than_drive', message: tMain('main.workspace.openFailed') })
+      expect(calls).toEqual(['check'])
+      expect(ctrl.getState().state).toBe('locked')
+      expect(unlockLines(drive)).toEqual([])
+      expect(await read()).toStrictEqual({ ...ctrl.getState(), appVersion: APP_VERSION, olderThanDrive: { version: '1.2.0' } })
+      // Every later attempt answers the same, with no attempt and no line.
+      expect(((await invoke(handlers, IPC.unlockWorkspace, PW)).result as WorkspaceActionResult).ok).toBe(false)
+      expect(ctrl.getState().state).toBe('locked')
+      expect(unlockLines(drive)).toEqual([])
+    } finally {
+      ctrl.shutdown()
+    }
+  })
+
+  it('no yes: the check comes first, then the attempt as before (its line written)', async () => {
+    const drive = lineDrive()
+    const ctrl = startedOn(lockedVault('wsipc', PW))
+    const { calls, service } = serviceOf(null)
+    const seen: string[] = []
+    registerWorkspaceIpc(workspaceIpcCtx(ctrl), {
+      updateLog: drive,
+      olderThanDrive: {
+        checkOlderThanDrive: () => {
+          seen.push(ctrl.getState().state)
+          return service.checkOlderThanDrive()
+        },
+        keptOlderThanDrive: service.keptOlderThanDrive
+      }
+    })
+    try {
+      expect((await invoke(handlers, IPC.unlockWorkspace, PW)).result).toMatchObject({ ok: true })
+      expect(calls).toEqual(['check'])
+      expect(seen, 'asked before the attempt').toEqual(['locked'])
+      expect(unlockLines(drive)).toEqual([unlockLine(`result=ok user_version=${SCHEMA_VERSION} writer=none`)])
+      expect(Object.hasOwn(await read(), 'olderThanDrive')).toBe(false)
+    } finally {
+      ctrl.lock()
+    }
+  })
+
+  it('a call that attempts nothing asks nothing: a password that is not a string, an unlock of an open workspace', async () => {
+    const ctrl = startedOn(lockedVault('wsipc', PW))
+    const { calls, service } = serviceOf({ version: '1.2.0' })
+    registerWorkspaceIpc(workspaceIpcCtx(ctrl), { olderThanDrive: service })
+    try {
+      expect((await invoke(handlers, IPC.unlockWorkspace, { evil: true })).result).toMatchObject({ ok: false, reason: 'wrong_password' })
+      expect(calls).toEqual([])
+      ctrl.unlock(PW)
+      expect((await invoke(handlers, IPC.unlockWorkspace, PW)).result).toMatchObject({ ok: true })
+      expect(calls).toEqual([])
+    } finally {
+      ctrl.lock()
+    }
+  })
+
+  it('a yes kept elsewhere (a status call, second-instance, activate) rides on getWorkspaceState and on the lock\u{2019}s answer', async () => {
+    const ctrl = startedOn(lockedVault('wsipc', PW))
+    const { service } = serviceOf({ version: '1.2.0' })
+    registerWorkspaceIpc(workspaceIpcCtx(ctrl), { appVersion: APP_VERSION, olderThanDrive: service })
+    try {
+      expect(Object.hasOwn(await read(), 'olderThanDrive')).toBe(false)
+      service.checkOlderThanDrive()
+      expect(await read()).toStrictEqual({ ...ctrl.getState(), appVersion: APP_VERSION, olderThanDrive: { version: '1.2.0' } })
+      // The lock's answer: a lock of an open workspace (the stand-in kept its "yes" across the unlock made here).
+      ctrl.unlock(PW)
+      // An unlocked state carries no kept "yes" (the gate is not shown; part C's slot reads `status.drive.olderThanDrive`).
+      expect(Object.hasOwn(await read(), 'olderThanDrive'), 'an unlocked state carries none').toBe(false)
+      const locked = (await invoke(handlers, IPC.lockWorkspace)).result as WorkspaceStateInfo
+      expect(locked).toMatchObject({ state: 'locked', olderThanDrive: { version: '1.2.0' } })
+    } finally {
+      ctrl.shutdown()
+    }
+  })
+
+  it('a kept answer that cannot be read: the state carries nothing, the unlock goes on (the check never throws; its stand-in here does)', async () => {
+    const ctrl = startedOn(lockedVault('wsipc', PW))
+    registerWorkspaceIpc(workspaceIpcCtx(ctrl), {
+      olderThanDrive: {
+        checkOlderThanDrive: () => {
+          throw new Error('a fault')
+        },
+        keptOlderThanDrive: () => {
+          throw new Error('a fault')
+        }
+      }
+    })
+    try {
+      expect(Object.hasOwn(await read(), 'olderThanDrive')).toBe(false)
+      expect((await invoke(handlers, IPC.unlockWorkspace, PW)).result).toMatchObject({ ok: true })
+    } finally {
+      ctrl.lock()
+    }
   })
 })
 

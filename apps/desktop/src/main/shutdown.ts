@@ -530,6 +530,14 @@ export interface AppLifecycleDeps {
    * quits, as on Windows and Linux; nothing is unlocked and no run can go. Absent (or throwing): the Mac convention.
    */
   macCacheCopyClose?: () => { macCacheCopy: boolean; state: WorkspaceStateName | null }
+  /**
+   * App-update T7.9 part B (docs/app-updates.md §5.7 "The older-than-drive notice"; rulings Q6): whether the update
+   * service keeps an older-than-drive "yes" (the third start mode, or a later "yes"), and the workspace state at this
+   * close (`null` before a context exists: the third mode has none). Read at each main-window close on macOS: with a
+   * kept "yes", a close while the state is not `unlocked` quits, as the cache copy's does. Absent (or throwing): the Mac
+   * convention.
+   */
+  olderThanDriveClose?: () => { olderThanDrive: boolean; state: WorkspaceStateName | null }
 }
 
 /**
@@ -835,6 +843,16 @@ export function createAppLifecycleHandlers(deps: AppLifecycleDeps): AppLifecycle
       return false
     }
   }
+  /** App-update T7.9 part B: a run that keeps an older-than-drive "yes" and whose workspace is not unlocked at this close
+   *  (`AppLifecycleDeps.olderThanDriveClose`); false on any doubt. */
+  const olderThanDriveQuits = (): boolean => {
+    try {
+      const facts = deps.olderThanDriveClose?.()
+      return facts?.olderThanDrive === true && facts.state !== 'unlocked'
+    } catch {
+      return false
+    }
+  }
   return {
     onWillQuit: (event) => {
       // #238: EVERY will-quit is prevented — the first one starts the teardown, any later one
@@ -934,8 +952,9 @@ export function createAppLifecycleHandlers(deps: AppLifecycleDeps): AppLifecycle
         // only a guard's consume() clears: a stale one would block every later Dock click.)
         if (closedForQuit) quitAfterLastClose = true
         // App-update T6.12: a cache-copy start quits on the close while no workspace is unlocked (the state at this
-        // close, not the run's history), as Windows and Linux do.
-        else if (macCacheCopyQuits()) {
+        // close, not the run's history), as Windows and Linux do. T7.9 part B: so does a run that keeps an
+        // older-than-drive "yes" (rulings Q6).
+        else if (macCacheCopyQuits() || olderThanDriveQuits()) {
           quitAfterLastClose = true
           deps.quit()
         }

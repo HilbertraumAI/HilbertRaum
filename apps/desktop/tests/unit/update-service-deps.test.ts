@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { BrowserWindow, BrowserWindowConstructorOptions, MessageBoxReturnValue, OpenDialogOptions, OpenDialogReturnValue, WebContents } from 'electron'
 
@@ -58,7 +58,7 @@ vi.mock('node:os', async (importOriginal) => {
   return { ...mocked, default: mocked }
 })
 
-import { bootSeconds, updateServiceDepsFor, type UpdateServiceEnv } from '../../src/main/update-service-deps'
+import { bootSeconds, olderThanDriveAtStart, updateServiceDepsFor, type UpdateServiceEnv } from '../../src/main/update-service-deps'
 import { SECURE_WINDOW_WEB_PREFERENCES } from '../../src/main/window-security'
 import { applyUiLanguageSetting, initMainI18n } from '../../src/main/services/i18n'
 import { initLogging, log, readLogTail } from '../../src/main/services/logging'
@@ -325,12 +325,14 @@ describe('update-service-deps: the clock, the drive\u{2019}s readers, the append
     expect(Object.keys(deps.fs).sort()).toEqual(['bundle', 'staging', 'start'])
   })
 
-  // T7.1 rulings Q9, Q13: the older-than-drive check answers none until T7.9 builds it. Step (1) is one object, the start
-  // hook and the hand-off's re-run of it. Part B (rulings Q2): #935's question, #888's save and the confirm re-test are
-  // not these deps' (no stand-in is left here); index.ts sets the window's own on the service as it is built
-  // (backend-start.ts's oneUpdateService, close-guard.ts's handoffQuestionsFor). _Was:_ the question and the save answered
-  // `aborted` and the re-test found a task (part A's stand-ins).
-  it('the hand-off\u{2019}s parts: step (1) once for both, no question, save or re-test of their own, never older', async () => {
+  // T7.1 rulings Q9, Q13: the older-than-drive check answered none until T7.9 built it; since T7.9 part B (recorded: the
+  // title said "never older", the `toBeNull` below stood for every layout) it is the start's one answer, null on a root
+  // that is no prepared drive (this scratch folder; the answer's own rows are the describe after this one). Step (1) is
+  // one object, the start hook and the hand-off's re-run of it. Part B (rulings Q2): #935's question, #888's save and the
+  // confirm re-test are not these deps' (no stand-in is left here); index.ts sets the window's own on the service as it
+  // is built (backend-start.ts's oneUpdateService, close-guard.ts's handoffQuestionsFor). _Was:_ the question and the
+  // save answered `aborted` and the re-test found a task (part A's stand-ins).
+  it('the hand-off\u{2019}s parts: step (1) once for both, no question, save or re-test of their own, not older off a prepared drive', async () => {
     const layout = layoutAt('update-service-deps-handoff')
     const deps = depsFor(layout)
     expect(Object.keys(deps.handoff).sort()).toEqual(['afterLock', 'computer', 'driveApp', 'olderThanDrive', 'step1', 'syncedFolder'])
@@ -345,6 +347,73 @@ describe('update-service-deps: the clock, the drive\u{2019}s readers, the append
     function depsFor(at: ReturnType<typeof layoutAt> | null) {
       return updateServiceDepsFor(envOf().env)(at)
     }
+  })
+})
+
+// T7.9 part B (record §5.7 "Older than the drive": "the start's answer and the service's are one read: the deps module
+// makes the start's listing of the root once, and the start and the service's step (0) both take that one answer, so a
+// listing that fails once cannot give a start that writes nothing and a service that sweeps"; rulings Q3). The start
+// asks `olderThanDriveAtStart` (index.ts, one more name in its one import); step (0) asks the deps' `olderThanDrive`.
+// The check's own vectors are updates-older-than-drive.test.ts's; the start's mode and the service's step (0) their
+// owners' (backend-start-failure.test.ts, updates-handoff.test.ts).
+describe('update-service-deps: the start\u{2019}s older-than-drive answer, one read for the start and step (0) (T7.9 part B)', () => {
+  const NEWER_WIN = 'HilbertRaum-1.2.0-portable.exe'
+  const env = (): UpdateServiceEnv => envOf({ version: '1.1.0' }).env
+  /** A prepared drive (config/drive.json) whose root holds `names`, resolved as index.ts resolves it. */
+  const preparedAt = (label: string, names: string[]) => {
+    const root = tempRoot(label)
+    mkdirSync(join(root, 'config'))
+    writeFileSync(join(root, 'config', 'drive.json'), '{}')
+    for (const name of names) writeFileSync(join(root, name), 'app')
+    const layout = resolvePaths({ envRoot: root, fallbackRoot: root })
+    expect(layout.isPreparedDrive, `${label}: a prepared drive`).toBe(true)
+    return layout
+  }
+
+  it('a newer artifact of this system: the start and step (0) answer it, from the start\u{2019}s one listing', () => {
+    const layout = preparedAt('otd-deps-newer', [NEWER_WIN, 'HilbertRaum-1.1.0-portable.exe'])
+    expect(olderThanDriveAtStart(env(), layout)).toEqual({ version: '1.2.0' })
+    // The artifact taken off after the start's listing: both still answer what that one listing held.
+    rmSync(join(layout.rootPath, NEWER_WIN))
+    expect(olderThanDriveAtStart(env(), layout)).toEqual({ version: '1.2.0' })
+    expect(updateServiceDepsFor(env())(layout).handoff.olderThanDrive()).toEqual({ version: '1.2.0' })
+  })
+
+  it('step (0) asked first makes the one listing, and the start takes its answer', () => {
+    const layout = preparedAt('otd-deps-step0-first', [])
+    expect(updateServiceDepsFor(env())(layout).handoff.olderThanDrive()).toBeNull()
+    writeFileSync(join(layout.rootPath, NEWER_WIN), 'app')
+    expect(olderThanDriveAtStart(env(), layout)).toBeNull()
+  })
+
+  // The failed check, as each caller takes it (part B's questions): the start goes on as an ordinary start (null; it
+  // cannot name a version), and step (0) throws, so the start step, which never throws to its caller, decides nothing
+  // (record §4.5 "The start step": "the service is then built with `staged` null and no notice"). Both from the one
+  // listing that failed: a root that lists again later changes neither answer.
+  it('the start\u{2019}s listing fails: the start answers null, step (0) throws, and both stay so for the process', () => {
+    const layout = preparedAt('otd-deps-listing-fails', [NEWER_WIN])
+    const moved = `${layout.rootPath}-away`
+    renameSync(layout.rootPath, moved)
+    expect(olderThanDriveAtStart(env(), layout)).toBeNull()
+    renameSync(moved, layout.rootPath)
+    expect(olderThanDriveAtStart(env(), layout)).toBeNull()
+    expect(() => updateServiceDepsFor(env())(layout).handoff.olderThanDrive()).toThrow()
+  })
+
+  it.each([
+    ['no prepared drive', () => layoutAt('otd-deps-not-prepared'), [NEWER_WIN]],
+    ['the same version', () => preparedAt('otd-deps-same', []), ['HilbertRaum-1.1.0-portable.exe']],
+    ['another system\u{2019}s newer artifact', () => preparedAt('otd-deps-other', []), ['HilbertRaum-1.2.0.AppImage']]
+  ] as const)('%s: null for the start and for step (0)', (_label, layoutOf, names) => {
+    const layout = layoutOf()
+    for (const name of names) writeFileSync(join(layout.rootPath, name), 'app')
+    expect(olderThanDriveAtStart(env(), layout)).toBeNull()
+    expect(updateServiceDepsFor(env())(layout).handoff.olderThanDrive()).toBeNull()
+  })
+
+  it('no layout: null', () => {
+    expect(olderThanDriveAtStart(env(), null)).toBeNull()
+    expect(updateServiceDepsFor(env())(null).handoff.olderThanDrive()).toBeNull()
   })
 })
 

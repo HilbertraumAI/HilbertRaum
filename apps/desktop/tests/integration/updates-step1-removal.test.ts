@@ -15,6 +15,7 @@ import { readUpdatePolicy } from '../../src/main/services/policy'
 import { readDriveRelease, rootApps } from '../../src/main/services/updates/drive-release'
 import { createStep1, NODE_APPLYING_IO, NODE_APPLYING_SYNC_IO } from '../../src/main/services/updates/handoff'
 import { readKitSupport } from '../../src/main/services/updates/kit-support'
+import { olderThanDrive } from '../../src/main/services/updates/older-than-drive'
 import { createUpdateService, NODE_BUNDLE_FS, NODE_START_FS } from '../../src/main/services/updates/service'
 import { NODE_STAGING_FS } from '../../src/main/services/updates/staging'
 import { appendUpdateLogLine } from '../../src/main/services/updates/update-log'
@@ -243,6 +244,10 @@ async function runCase(c: Case): Promise<void> {
   const log = join(root, 'updates', 'update.log')
   const before = lines(log).length
   const mono = { value: 1_000 }
+  // T7.9 part B (record row "Older than the drive": "the start's answer and the service's are one read"): the start's
+  // older-than-drive answer, from one listing of the root made before the service is built, as the deps module makes it
+  // (`update-service-deps.ts`); the service's step (0) takes it. _Was:_ `olderThanDrive: () => null`.
+  const startAnswer = olderThanDrive({ platform: OS, runningVersion: semver('1.0.0'), rootApps: rootApps(root) })
   const service = createUpdateService({
     paths: { rootPath: root, configPath: join(root, 'config'), isPreparedDrive: true },
     keys: KEYS,
@@ -254,7 +259,7 @@ async function runCase(c: Case): Promise<void> {
     appendLog: appendUpdateLogLine,
     fs: { bundle: NODE_BUNDLE_FS, staging: NODE_STAGING_FS, start: NODE_START_FS },
     startHook,
-    handoff: { step1, olderThanDrive: () => null, driveApp: () => c.host?.driveApp !== false, syncedFolder: async () => false, computer: () => ({ os: OS, boot: BOOT }) }
+    handoff: { step1, olderThanDrive: () => startAnswer, driveApp: () => c.host?.driveApp !== false, syncedFolder: async () => false, computer: () => ({ os: OS, boot: BOOT }) }
   })
   const first = await service.status()
   // A call case: its drive in place once the start step has ended (both parts).
@@ -283,7 +288,8 @@ async function runCase(c: Case): Promise<void> {
   if (e.code !== undefined) expect((answer?.refusal as { code?: string } | undefined)?.code).toBe(e.code)
   mono.value += 1_000
   const status = (await service.status()).drive as unknown as Json
-  for (const [key, value] of Object.entries(e.status ?? {})) if (key !== 'olderThanDrive') expect(status[key], `status ${key}`).toEqual(value)
+  // T7.9 part B builds `olderThanDrive`: every status key of the case is compared. _Was:_ `olderThanDrive` skipped.
+  for (const [key, value] of Object.entries(e.status ?? {})) expect(status[key], `status ${key}`).toEqual(value)
   if (e.continueAnswers !== undefined) expect((await service.handoff({ action: 'continue' })).kind, 'continue').toBe(e.continueAnswers)
   if (e.import !== undefined) {
     const imported = (await service.importFile()) as unknown as { kind: string; refusal?: { code: string } }
@@ -293,16 +299,15 @@ async function runCase(c: Case): Promise<void> {
 }
 
 const hostsOf = (c: Case): Os[] => (c.host?.os === undefined ? ['win32', 'darwin', 'linux'] : Array.isArray(c.host.os) ? c.host.os : [c.host.os])
-const LATER: Record<string, string> = { 's1-older-than-drive-start-removes-nothing': 'T7.9 (the start step\u{2019}s (0))' }
-
+// T7.9 part B: `s1-older-than-drive-start-removes-nothing` runs (the start step's (0) is built). _Was:_ a `LATER` map
+// that skipped it as T7.9's.
 for (const [file, cases] of [
   ['decision.json', read<{ cases: Case[] }>('step1-removal/decision.json').cases],
   ['removal.json', read<{ cases: Case[] }>('step1-removal/removal.json').cases]
 ] as const)
   describe(`step (1) through the service (${file})`, () => {
     for (const c of cases) {
-      if (LATER[c.id] !== undefined) it.skip(`${c.id}: ${LATER[c.id]}`, () => undefined)
-      else if (!hostsOf(c).includes(OS)) it.skip(`${c.id}: runs on the ${hostsOf(c).join(' and ')} legs`, () => undefined)
+      if (!hostsOf(c).includes(OS)) it.skip(`${c.id}: runs on the ${hostsOf(c).join(' and ')} legs`, () => undefined)
       else it(c.id, () => runCase(c))
     }
   })

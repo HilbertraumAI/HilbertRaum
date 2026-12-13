@@ -1518,9 +1518,11 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
     })
 
     // Lens 1 m-7 (6), record §3.4 (i): the banner offers the import for the failures an update can fix, and for no other
-    // reason an unlock can fail with (the closed list: the keys of UNLOCK_FAILURE_KEYS, typed by every reason).
+    // reason an unlock can fail with (the closed list: the keys of UNLOCK_FAILURE_KEYS, typed by every reason). T7.9 part B:
+    // `older_than_drive` shows no banner at all (the gate reads the state again and shows the notice in place of the card;
+    // its own rows in "the older-than-drive notice"), so it is the one key this row leaves out.
     const FIXABLE: readonly string[] = ['workspace_newer', 'vault_open_failed', 'workspace_schema_unreadable']
-    it.each(Object.keys(UNLOCK_FAILURE_KEYS) as Array<Failure['reason']>)(
+    it.each((Object.keys(UNLOCK_FAILURE_KEYS) as Array<Failure['reason']>).filter((reason) => reason !== 'older_than_drive'))(
       'unlock refused with %s: the banner offers the import only if an update can fix it',
       async (reason) => {
         const user = userEvent.setup()
@@ -1826,7 +1828,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
     // A's probe rows at the gate. R2: the restart dialog from the sheet with the banner's import behind it, and from the
     // start-failure card; F3: the focus after "Not now" when the dialog opened with the sheet; F2: the gate's own answer
     // that no place drew, given back at the unlock; F4: the start-failure card's offer leaving with the focus inside it;
-    // F5: UPD-OLDER-THAN-DRIVE holds nothing.
+    // F5: UPD-OLDER-THAN-DRIVE held nothing until T7.9 part B gave it its notice (the row says so).
     describe('the review’s rows at the gate (fix round 1)', () => {
       // A row that leaves an answer in this window's keeping would hand it to the next row's first read.
       afterEach(() => {
@@ -2038,13 +2040,26 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
         expect(bannerFocused).toBe(0)
       })
 
-      it('F5: UPD-OLDER-THAN-DRIVE answered in the sheet holds nothing: nothing shows or is said; a password sent again and refused for a reason an update can’t fix leaves no import on the card', async () => {
+      // App-update T7.9 part B turns F5 back into a notice (rulings Q2; Q14, its parameters `{version}` and
+      // `{runningVersion}`): the answer shows in the sheet's import place as every refusal does, and, held there, it keeps
+      // the import on the card after a password sent again (T6.9b F1b). _Was:_ "UPD-OLDER-THAN-DRIVE answered in the sheet
+      // holds nothing: nothing shows or is said; a password sent again and refused for a reason an update can’t fix leaves
+      // no import on the card", with the parameters `{ version: '0.3.0' }` (fix round 1, F5). The status here carries no
+      // `olderThanDrive`, so the gate reads no state again (the notice in place of the card is the next describe's).
+      it('F5: UPD-OLDER-THAN-DRIVE answered in the sheet shows its notice there and is said; a password sent again and refused for a reason an update can’t fix keeps the import, which holds that answer, on the card', async () => {
         const user = userEvent.setup()
+        const text =
+          'This drive already has version 0.3.0 of HilbertRaum. This copy is the older version 0.0.0-test, so it ' +
+          'shouldn’t be used with this drive.'
         const unlock = vi
           .fn<PreloadApi['unlockWorkspace']>()
           .mockResolvedValueOnce({ ok: false, reason: 'workspace_newer', message: 'main’s text' })
           .mockResolvedValueOnce({ ok: false, reason: 'wrong_password', message: 'main’s text' })
-        const older: HandoffAnswer = { kind: 'refused', refusal: { code: 'UPD-OLDER-THAN-DRIVE', params: { version: '0.3.0' } }, recheck: false }
+        const older: HandoffAnswer = {
+          kind: 'refused',
+          refusal: { code: 'UPD-OLDER-THAN-DRIVE', params: { version: '0.3.0', runningVersion: '0.0.0-test' } },
+          recheck: false
+        }
         stubGate(READY, { unlockWorkspace: unlock, updatesHandoff: vi.fn(async () => older) })
         render(<WorkspaceGate state={{ ...LOCKED_ENCRYPTED_WORKSPACE, appVersion: APP_VERSION }} onUnlocked={vi.fn()} />)
         await user.type(screen.getByPlaceholderText('Password'), 'nope')
@@ -2054,11 +2069,10 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
         const offer = await within(sheet).findByRole('button', { name: RESTART })
         await user.click(offer)
         await waitFor(() => expect(offer).not.toHaveAttribute('aria-disabled'))
-        await threeFrames()
         const sheetPlace = sheet.querySelector('.update-import-place') as HTMLElement
-        expect(sheetPlace.querySelector('.banner')).toBeNull()
-        expect(screen.queryByText(/UPD-OLDER-THAN-DRIVE/)).not.toBeInTheDocument()
-        expect(saidIn(regionIn(sheet))).toEqual([])
+        expect(await within(sheetPlace).findByText(text)).toBeVisible()
+        expect(within(sheetPlace).getByText('Reference: UPD-OLDER-THAN-DRIVE')).toBeInTheDocument()
+        await waitFor(() => expect(saidIn(regionIn(sheet))).toEqual([text]))
         expect(within(sheetPlace).getByRole('button', { name: IMPORT })).not.toHaveAttribute('aria-disabled')
         await closeSheet(user, sheet)
 
@@ -2066,7 +2080,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
         await user.click(screen.getByRole('button', { name: /^unlock$/i }))
         await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(t('en', 'main.workspace.wrongPassword')))
         await act(async () => {})
-        expect(within(await findBannerBox()).queryByRole('button', { name: IMPORT })).not.toBeInTheDocument()
+        expect(within(await findBannerBox()).getByRole('button', { name: IMPORT })).toBeInTheDocument()
         expect(unlock).toHaveBeenCalledTimes(2)
       })
     })
@@ -2263,6 +2277,217 @@ describe('WorkspaceGate — the macOS cache-copy notice (app-update T6.12)', () 
     )
     expect(screen.getByRole('heading', { name: t('en', 'app.fatal.title') })).toBeInTheDocument()
     expect(screen.queryByText(TEXT)).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(t('en', 'gate.startFailed.full')))
+  })
+})
+
+// App-update T7.9 part B (docs/app-updates.md §5.7 "Older than the drive", "The older-than-drive notice"; notices/
+// places.json `pl-older-than-drive-on-the-unlock-screen`; the orchestrator's rulings Q7, Q14): when main's state carries
+// `olderThanDrive` (the third start mode, or a "yes" main kept later in the run) the gate shows the notice in place of
+// the unlock or the create screen, never a form beneath it: the title as the card's heading, the text, "What you can do"
+// open, "Details for support" with "Copy update details for support" and the reference line, and one button, "Quit
+// HilbertRaum" (the window closes; main quits on that close while nothing is unlocked). It reports `shown` once per
+// mount. An unlock refused `older_than_drive`, or a status answer whose `olderThanDrive` is set, makes the gate read
+// main's state again and hand it up (#955 item 3's path). The texts are the approved deck's (T7.14), written out here.
+describe('WorkspaceGate — the older-than-drive notice (app-update T7.9 part B)', () => {
+  const TITLE = 'This drive has a newer version of HilbertRaum'
+  const textOf = (version: string, runningVersion: string): string =>
+    `This drive already has version ${version} of HilbertRaum. This copy is the older version ${runningVersion}, so it ` +
+    'shouldn’t be used with this drive.'
+  const HELP = 'Quit HilbertRaum, then double-click Start HilbertRaum on the drive.'
+  const QUIT = 'Quit HilbertRaum'
+  const REFERENCE = 'Reference: UPD-OLDER-THAN-DRIVE'
+  const OLDER = { version: '1.2.0' }
+  /** The third start mode's state: `startFailedState`'s other values, no `appVersion` (record row "Older than the
+   *  drive", Q3-Q5). */
+  const THIRD_MODE: WorkspaceStateInfo = { state: 'locked', mode: null, plaintextAllowed: false, encryptionRequired: true, olderThanDrive: OLDER }
+  /** A normal start's states, with a "yes" main kept later in the run. */
+  const LOCKED: WorkspaceStateInfo = { ...LOCKED_ENCRYPTED_WORKSPACE, appVersion: '1.0.0' }
+  const LOCKED_LATER: WorkspaceStateInfo = { ...LOCKED, olderThanDrive: OLDER }
+  const NEW_LATER: WorkspaceStateInfo = { ...UNINITIALIZED, appVersion: '1.0.0', olderThanDrive: OLDER }
+  const OLDER_STATUS = (): UpdatesStatus => updatesStatus({ runningVersion: '1.0.0', drive: preparedDrive({ olderThanDrive: OLDER }) })
+  const CALM_STATUS = (): UpdatesStatus => updatesStatus({ runningVersion: '1.0.0', drive: preparedDrive() })
+
+  /** The bridge: the update status (counted) and the notice channel (counted), and whatever the row adds. */
+  function stubOlder(over: Partial<PreloadApi> = {}, status = OLDER_STATUS): { reads: Mock; notice: Mock } {
+    const reads = vi.fn(async () => status())
+    const notice = vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' }))
+    stubApi({ updatesStatus: reads, updatesNotice: notice, ...over })
+    return { reads, notice }
+  }
+
+  /** The gate in a parent that keeps its state as App does. */
+  function Parent({ initial, onUnlocked }: { initial: WorkspaceStateInfo; onUnlocked: () => void }): JSX.Element {
+    const [state, setState] = useState<WorkspaceStateInfo>(initial)
+    return <WorkspaceGate state={state} onUnlocked={onUnlocked} onStateChange={setState} />
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it.each<[string, WorkspaceStateInfo]>([
+    ['the third start mode’s state', THIRD_MODE],
+    ['the unlock screen’s state with a later “yes”', LOCKED_LATER],
+    ['the create screen’s state with a later “yes”', NEW_LATER]
+  ])('pl-older-than-drive-on-the-unlock-screen (%s): the deck’s card in place of the whole card, its help open, the copy button and the reference, one button; no form, no link, no import', async (_state, state) => {
+    stubOlder()
+    render(<WorkspaceGate state={state} onUnlocked={vi.fn()} />)
+
+    expect(screen.getByRole('heading', { level: 1, name: TITLE })).toBeInTheDocument()
+    // `{version}` the drive's, `{runningVersion}` the running one (the status's, or the state's `appVersion`).
+    expect(await screen.findByText(textOf('1.2.0', '1.0.0'))).toBeVisible()
+    const help = screen.getByText(HELP)
+    expect(help.closest('details')).toHaveAttribute('open')
+    expect(within(help.closest('details')!).getByText('What you can do')).toBeInTheDocument()
+    // "Details for support": the copy button (a code of SUPPORT_REFERENCE_CODES) and the reference line.
+    const support = screen.getByText('Details for support').closest('details')!
+    expect(within(support).getByText(REFERENCE)).toBeInTheDocument()
+    expect(within(support).getByRole('button', { name: t('en', 'updates.support.copy') })).toBeInTheDocument()
+    // One button outside it: "Quit HilbertRaum", the main one; no second button, no form, no link, no import.
+    const quit = screen.getByRole('button', { name: QUIT })
+    expect(quit).toHaveClass('primary')
+    expect([...document.querySelectorAll('button')].filter((button) => !support.contains(button))).toEqual([quit])
+    expect(screen.queryByPlaceholderText(t('en', 'gate.passwordPlaceholder'))).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: t('en', 'gate.welcome.start') })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: t('en', 'gate.updates.link') })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: t('en', 'updates.import.button') })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: t('en', 'updates.import.macCacheCopy.useComputer') })).not.toBeInTheDocument()
+    // No live role of its own (T6.9b F1a, D-1 point 3): the heading takes the focus instead (WorkspaceGateFocus.test.tsx).
+    expect(screen.getByText(textOf('1.2.0', '1.0.0')).closest('.banner')).not.toHaveAttribute('role')
+  })
+
+  it('in the third start mode (no `appVersion`) the text waits for the status’s running version; the heading and the button stand from the first render', async () => {
+    const status = deferred<UpdatesStatus>()
+    stubOlder({ updatesStatus: vi.fn(() => status.promise) })
+    render(<WorkspaceGate state={THIRD_MODE} onUnlocked={vi.fn()} />)
+    expect(screen.getByRole('heading', { level: 1, name: TITLE })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: QUIT })).toBeInTheDocument()
+    expect(screen.queryByText(/This drive already has version/)).not.toBeInTheDocument()
+    await act(async () => status.resolve(OLDER_STATUS()))
+    expect(await screen.findByText(textOf('1.2.0', '1.0.0'))).toBeVisible()
+  })
+
+  it('“Quit HilbertRaum” closes the window, once, and makes no update call', async () => {
+    const user = userEvent.setup()
+    const { notice } = stubOlder()
+    const close = vi.spyOn(window, 'close').mockImplementation(() => undefined)
+    render(<WorkspaceGate state={LOCKED_LATER} onUnlocked={vi.fn()} />)
+    await screen.findByText(textOf('1.2.0', '1.0.0'))
+    await user.click(screen.getByRole('button', { name: QUIT }))
+    expect(close).toHaveBeenCalledTimes(1)
+    await act(async () => {})
+    // The one notice call is the `shown` report (the next row); the click adds none.
+    expect(notice).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports `shown` once per mount, whatever renders follow; a mount again reports it again; never waits for the answer', async () => {
+    const answer = deferred<{ kind: 'noted' | 'ignored' }>()
+    const notice = vi.fn<PreloadApi['updatesNotice']>(() => answer.promise)
+    stubOlder({ updatesNotice: notice })
+    const { rerender, unmount } = render(<WorkspaceGate state={LOCKED_LATER} onUnlocked={vi.fn()} />)
+    // The card stands while the answer is unread.
+    expect(await screen.findByText(textOf('1.2.0', '1.0.0'))).toBeVisible()
+    await waitFor(() => expect(notice).toHaveBeenCalledTimes(1))
+    expect(notice).toHaveBeenCalledWith({ event: 'shown', code: 'UPD-OLDER-THAN-DRIVE' })
+    rerender(<WorkspaceGate state={{ ...LOCKED_LATER }} onUnlocked={vi.fn()} />)
+    await act(async () => answer.resolve({ kind: 'noted' }))
+    expect(notice).toHaveBeenCalledTimes(1)
+    unmount()
+
+    render(<WorkspaceGate state={LOCKED_LATER} onUnlocked={vi.fn()} />)
+    await waitFor(() => expect(notice).toHaveBeenCalledTimes(2))
+  })
+
+  it('a `shown` report that fails changes nothing on the card', async () => {
+    stubOlder({ updatesNotice: vi.fn<PreloadApi['updatesNotice']>(async () => Promise.reject(new Error('no handler'))) })
+    render(<WorkspaceGate state={THIRD_MODE} onUnlocked={vi.fn()} />)
+    expect(await screen.findByText(textOf('1.2.0', '1.0.0'))).toBeVisible()
+    await act(async () => {})
+    expect(screen.getByRole('heading', { level: 1, name: TITLE })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  // Rulings Q7: main's check before the attempt answers `{ ok: false, reason: 'older_than_drive' }` with a main text
+  // the gate never shows; the gate reads the state again and shows the notice in place of the card (#955 item 3's path).
+  it('an unlock answered `older_than_drive` reads main’s state again and hands it up: the notice stands in place of the card; main’s text never shows', async () => {
+    const user = userEvent.setup()
+    const unlockWorkspace = vi.fn(
+      async (): Promise<WorkspaceActionResult> => ({ ok: false, reason: 'older_than_drive', message: 'main’s text' } as WorkspaceActionResult)
+    )
+    const getWorkspaceState = vi.fn(async (): Promise<WorkspaceStateInfo> => LOCKED_LATER)
+    stubOlder({ unlockWorkspace, getWorkspaceState }, CALM_STATUS)
+    const onUnlocked = vi.fn()
+    render(<Parent initial={LOCKED} onUnlocked={onUnlocked} />)
+    await user.type(screen.getByPlaceholderText('Password'), 'longenough')
+    await user.click(screen.getByRole('button', { name: /^unlock$/i }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: TITLE })).toBeInTheDocument()
+    expect(await screen.findByText(textOf('1.2.0', '1.0.0'))).toBeVisible()
+    expect(screen.queryByText('main’s text')).not.toBeInTheDocument()
+    expect(screen.queryByPlaceholderText('Password')).not.toBeInTheDocument()
+    expect(getWorkspaceState).toHaveBeenCalledTimes(1)
+    expect(onUnlocked).not.toHaveBeenCalled()
+  })
+
+  // The record: no channel pushes a "yes" found at `second-instance` or `activate`; the gate learns it at its next call,
+  // and a `status` answer whose `olderThanDrive` is set makes it read the state again.
+  it('a status answer whose `olderThanDrive` is set, on a state without it, reads main’s state again once and shows the notice', async () => {
+    const getWorkspaceState = vi.fn(async (): Promise<WorkspaceStateInfo> => LOCKED_LATER)
+    stubOlder({ getWorkspaceState })
+    render(<Parent initial={LOCKED} onUnlocked={vi.fn()} />)
+    expect(await screen.findByRole('heading', { level: 1, name: TITLE })).toBeInTheDocument()
+    expect(await screen.findByText(textOf('1.2.0', '1.0.0'))).toBeVisible()
+    await act(async () => {})
+    expect(getWorkspaceState).toHaveBeenCalledTimes(1)
+  })
+
+  it('a status answer without `olderThanDrive` reads no state', async () => {
+    const getWorkspaceState = vi.fn(async (): Promise<WorkspaceStateInfo> => LOCKED_LATER)
+    const { reads } = stubOlder({ getWorkspaceState }, CALM_STATUS)
+    render(<Parent initial={LOCKED} onUnlocked={vi.fn()} />)
+    await waitFor(() => expect(reads).toHaveBeenCalled())
+    await act(async () => {})
+    expect(getWorkspaceState).not.toHaveBeenCalled()
+    expect(screen.getByPlaceholderText('Password')).toBeInTheDocument()
+  })
+
+  it.each<[string, Partial<PreloadApi>, () => UpdatesStatus]>([
+    [
+      'an unlock answered `older_than_drive`',
+      {
+        unlockWorkspace: vi.fn(
+          async (): Promise<WorkspaceActionResult> => ({ ok: false, reason: 'older_than_drive', message: 'main’s text' } as WorkspaceActionResult)
+        )
+      },
+      CALM_STATUS
+    ],
+    ['a status answer whose `olderThanDrive` is set', {}, OLDER_STATUS]
+  ])('after %s, a state read that fails shows `gate.error.generic` on the unlock card', async (_after, over, status) => {
+    const user = userEvent.setup()
+    stubOlder({ ...over, getWorkspaceState: vi.fn(async () => Promise.reject(new Error('no handler'))) }, status)
+    render(<Parent initial={LOCKED} onUnlocked={vi.fn()} />)
+    if (over.unlockWorkspace !== undefined) {
+      await user.type(screen.getByPlaceholderText('Password'), 'longenough')
+      await user.click(screen.getByRole('button', { name: /^unlock$/i }))
+    }
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(t('en', 'gate.error.generic')))
+    expect(screen.queryByRole('heading', { level: 1, name: TITLE })).not.toBeInTheDocument()
+    expect(screen.queryByText('main’s text')).not.toBeInTheDocument()
+  })
+
+  // The branch order, as the macOS notice's: main puts the field on no `start_failed` state; a gate that met one would
+  // still show the failure.
+  it('a failed start shows the start-failure card, never the notice', async () => {
+    stubApi(gateReadStubs())
+    render(
+      <WorkspaceGate
+        state={{ ...UNINITIALIZED, state: 'start_failed', startFailure: { cause: 'drive_full', code: null }, olderThanDrive: OLDER }}
+        onUnlocked={vi.fn()}
+      />
+    )
+    expect(screen.getByRole('heading', { name: t('en', 'app.fatal.title') })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: TITLE })).not.toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(t('en', 'gate.startFailed.full')))
   })
 })

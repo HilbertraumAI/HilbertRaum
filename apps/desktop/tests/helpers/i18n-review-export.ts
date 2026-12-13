@@ -246,6 +246,9 @@ export const SECURITY_TEXT: readonly string[] = [
   'updates.import.macCacheCopy.title',
   'updates.import.macCacheCopy.text',
   'updates.import.macCacheCopy.help',
+  // App-update T7.9 part B: the older-than-drive notice (`UPD-OLDER-THAN-DRIVE`; legal-sensitive in the approved deck,
+  // T7.14 keys-en-de.json): its title, text and help.
+  'updates.offer.olderThanDrive',
   // "Copy update details for support": what the copied text holds, and the support contact line beside the button.
   'updates.support.what',
   'updates.support.contact'

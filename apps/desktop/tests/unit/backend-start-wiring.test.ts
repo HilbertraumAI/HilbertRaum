@@ -162,7 +162,9 @@ function confirmsAtWindowUp(src: string): boolean {
   const ready = /mainWindow\.once\('ready-to-show', \(\) => \{\n\s*perfMark\('window_ready_to_show'\)\n\s*mainWindow\?\.show\(\)\n\s*if \(backendStarted\) confirmUpdateAtWindowUp\(\)\n\s*\}\)/
   const body = whenReady(src)
   const run = body.match(/const\s+(\w+)\s*=\s*runBackendStart\(/)
-  const set = run === null || run.index === undefined ? -1 : body.indexOf(`backendStarted = ${run[1]} === null`, run.index)
+  // T7.9 part B (recorded; _Was:_ the statement without its line end): the whole statement, so the third start mode
+  // (the runner's `{ olderThanDrive }` answer) can never count as a start whose back end started.
+  const set = run === null || run.index === undefined ? -1 : body.indexOf(`\n  backendStarted = ${run[1]} === null\n`, run.index)
   return (
     src.split('.confirmAtWindowUp(').length - 1 === 1 &&
     fn.test(src) &&
@@ -237,8 +239,10 @@ function serviceBuiltThroughTheDepsModule(src: string): boolean {
   const factory = src.match(
     /\nconst updateServiceFor = oneUpdateService\(\n {2}\(layout\) => createUpdateService\(updateServiceDeps\(layout\)\),\n {2}handoffQuitFor\(\(\) => lifecycle, guardFirstQuit\(\{ guard: currentCloseGuard, quit: \(\) => app\.quit\(\) \}\)\),\n {2}handoffQuestionsFor\(\{ guard: currentCloseGuard, listActiveDocTasks: \(\) => ctx\?\.docTasks\?\.listActiveDocTasks\(\) \?\? \[\], log \}\)\n\)\n/
   )
+  // T7.9 part B (rulings Q3; a recorded changed assertion): the one import from the deps module carries one more name,
+  // the start's older-than-drive answer. _Was:_ /\nimport \{ updateServiceDepsFor \} from '\.\/update-service-deps'\n/
   return (
-    /\nimport \{ updateServiceDepsFor \} from '\.\/update-service-deps'\n/.test(src) &&
+    /\nimport \{ olderThanDriveAtStart, updateServiceDepsFor \} from '\.\/update-service-deps'\n/.test(src) &&
     made?.index !== undefined &&
     factory?.index !== undefined &&
     made.index < factory.index &&
@@ -426,5 +430,108 @@ describe('wiring pin: index.ts starts the back end through the failure-state run
     const twice = indexSrc.replace(/ && !offlineGuardInstalled\(\)/, '')
     expect(twice).not.toBe(indexSrc)
     expect(failureInstallsTripwire(twice)).toBe(false)
+  })
+})
+
+// ---- T7.9 part B (docs/app-updates.md §5.7 "Older than the drive"; T7.9 rulings Q3-Q7): the third start mode and the
+// check's moments of main. What the runner does with the mode (the state, the channels, nothing written, an answer the
+// tripwire's statement above takes and that leaves `backendStarted` false) is backend-start-failure.test.ts's; the
+// service's check is updates-handoff.test.ts's; the unlock handler's call is workspace-ipc.test.ts's; the close's rule
+// is shutdown.test.ts's.
+
+/** The start's answer right after the drive is resolved and its root registered for redaction, before anything is made
+ *  on the drive or the log file opens: one call of the deps module's `olderThanDriveAtStart` on Electron's `app` and
+ *  `process` and the resolved layout, and on a "yes" initBackend returns the mode at once (record: "the start writes
+ *  nothing: no ensureWorkspaceDirs, no workspace.init(), no startup or start-failed line, no app.log file, no probe";
+ *  step (0) is the service's own, built by the runner from the same one answer). */
+function thirdModeInItsPlace(src: string): boolean {
+  if (src.split('olderThanDriveAtStart(').length - 1 !== 1) return false
+  const body = initBackendBody(src)
+  const check = body.match(/\n {2}const (\w+) = olderThanDriveAtStart\(\{ app, process \}, paths\)\n {2}if \(\1 !== null\) return \{ olderThanDrive: \1 \}\n/)
+  if (check === null || check.index === undefined) return false
+  const at = check.index
+  const before = ['locateDriveRoot(', 'isMacCacheCopy(', 'resolvePaths(', 'backendPaths = paths', 'addLogRedactionRoots(']
+  const after = ['ensureWorkspaceDirs(', 'initLogging(', 'reportCoreDumpLimit(', 'initPerf(', 'writeStartupLine(', 'updateServiceFor(', 'loadPolicy(', 'workspace.init()']
+  return before.every((s) => body.indexOf(s) !== -1 && body.indexOf(s) < at) && after.every((s) => body.indexOf(s) > at)
+}
+
+/** main's two event moments (record "Later in a run": `second-instance` and `activate`): one function whose whole body
+ *  is a `try` around the service's never-throwing check (a listener's throw would end the process), registered for
+ *  both events in the whenReady callback, the `activate` one before the lifecycle's (the check comes before a window
+ *  the click may open). No layout yet: no service to ask. */
+function momentsCheckTheDrive(src: string): boolean {
+  const fn = /\nfunction checkOlderThanDriveNow\(\): void \{\n\s*try \{\n\s*if \(backendPaths !== null\) updateServiceFor\(backendPaths\)\.checkOlderThanDrive\(\)\n\s*\} catch \((\w+)\) \{\n\s*log\.warn\('[^'\n]+', safeFailureForLog\(\1\)\)\n\s*\}\n\}\n/
+  const ready = src.indexOf('app.whenReady().then(')
+  const second = src.indexOf("\n  app.on('second-instance', checkOlderThanDriveNow)\n", ready)
+  const activate = src.indexOf("\n  app.on('activate', checkOlderThanDriveNow)\n", ready)
+  const lifecycleActivate = src.indexOf("\n  app.on('activate', lifecycle.onActivate)\n", ready)
+  return fn.test(src) && ready !== -1 && second !== -1 && activate !== -1 && activate < lifecycleActivate && src.split('checkOlderThanDriveNow').length - 1 === 3
+}
+
+/** Q6: the close's reader of a kept "yes", the lifecycle's own dependency beside the cache copy's, with the state at
+ *  the close (null with no context); the service is asked through the one factory, only once a layout exists. */
+function closeReadsTheKeptYes(src: string): boolean {
+  const deps = callArgs(src, 'createAppLifecycleHandlers')
+  return (
+    deps !== null &&
+    deps.args.includes(
+      '\n  olderThanDriveClose: () => ({\n    olderThanDrive: backendPaths !== null && updateServiceFor(backendPaths).keptOlderThanDrive() !== null,\n    state: ctx?.workspace.getState().state ?? null\n  }),\n'
+    )
+  )
+}
+
+/** Q7: the unlock handler's check is the one service's, handed to the workspace IPC with its other hooks. */
+function unlockAsksTheService(src: string): boolean {
+  const register = callArgs(src, 'registerWorkspaceIpc')
+  return register !== null && /\n\s*olderThanDrive: updates\n\s*\}$/.test(register.args.trim())
+}
+
+describe('wiring pin: the older-than-drive answer at the start and main\u{2019}s moments (T7.9 part B)', () => {
+  it('the start\u{2019}s answer comes right after the drive is resolved and registered for redaction, and a yes returns before anything is made', () => {
+    expect(thirdModeInItsPlace(indexSrc)).toBe(true)
+    const check = /\n {2}const (\w+) = olderThanDriveAtStart\(\{ app, process \}, paths\)\n {2}if \(\1 !== null\) return \{ olderThanDrive: \1 \}\n/
+    // Controls: the answer after the workspace folders are made (the third mode would write them) ...
+    const late = indexSrc
+      .replace(check, '\n')
+      .replace(/\n {2}ensureWorkspaceDirs\(paths\)\n/, '\n  ensureWorkspaceDirs(paths)\n  const older = olderThanDriveAtStart({ app, process }, paths)\n  if (older !== null) return { olderThanDrive: older }\n')
+    expect(late).not.toBe(indexSrc)
+    expect(thirdModeInItsPlace(late)).toBe(false)
+    // ... a yes that goes on with the start ...
+    const goesOn = indexSrc.replace(/\n {2}if \((\w+) !== null\) return \{ olderThanDrive: \1 \}\n/, '\n  void $1\n')
+    expect(goesOn).not.toBe(indexSrc)
+    expect(thirdModeInItsPlace(goesOn)).toBe(false)
+    // ... and a second listing of the start's own (the start and step (0) would read the root apart).
+    const twice = indexSrc.replace(/(\n {2}ensureWorkspaceDirs\(paths\)\n)/, '\n  void olderThanDriveAtStart({ app, process }, paths)$1')
+    expect(twice).not.toBe(indexSrc)
+    expect(thirdModeInItsPlace(twice)).toBe(false)
+  })
+
+  it('second-instance and activate ask the service to check the drive, before the Dock click\u{2019}s window, and can never throw out', () => {
+    expect(momentsCheckTheDrive(indexSrc)).toBe(true)
+    // Controls: the check after the lifecycle's activate (the click's window would open first) ...
+    const late = indexSrc
+      .replace("\n  app.on('activate', checkOlderThanDriveNow)\n", '\n')
+      .replace("\n  app.on('activate', lifecycle.onActivate)\n", "\n  app.on('activate', lifecycle.onActivate)\n  app.on('activate', checkOlderThanDriveNow)\n")
+    expect(late).not.toBe(indexSrc)
+    expect(momentsCheckTheDrive(late)).toBe(false)
+    // ... no check at second-instance ...
+    const none = indexSrc.replace("\n  app.on('second-instance', checkOlderThanDriveNow)\n", '\n')
+    expect(none).not.toBe(indexSrc)
+    expect(momentsCheckTheDrive(none)).toBe(false)
+    // ... and the call outside a try.
+    const bare = indexSrc.replace(/(\nfunction checkOlderThanDriveNow\(\): void \{\n)[\s\S]*?\n\}\n/, '$1  if (backendPaths !== null) updateServiceFor(backendPaths).checkOlderThanDrive()\n}\n')
+    expect(bare).not.toBe(indexSrc)
+    expect(momentsCheckTheDrive(bare)).toBe(false)
+  })
+
+  it('the main window\u{2019}s close reads the kept yes with the state at the close (Q6), and the unlock handler asks the one service (Q7)', () => {
+    expect(closeReadsTheKeptYes(indexSrc)).toBe(true)
+    const stale = indexSrc.replace('updateServiceFor(backendPaths).keptOlderThanDrive() !== null', 'false')
+    expect(stale).not.toBe(indexSrc)
+    expect(closeReadsTheKeptYes(stale)).toBe(false)
+    expect(unlockAsksTheService(indexSrc)).toBe(true)
+    const none = indexSrc.replace(/,\n\s*olderThanDrive: updates\n/, '\n')
+    expect(none).not.toBe(indexSrc)
+    expect(unlockAsksTheService(none)).toBe(false)
   })
 })

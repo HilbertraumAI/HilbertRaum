@@ -114,6 +114,35 @@ describe('WorkspaceGate — the macOS cache-copy notice: its heading takes the f
   })
 })
 
+// App-update T7.9 part B (record "The older-than-drive notice"; T6.12 ruling Q8): the macOS notice's twin. The notice's
+// one button quits the app, so focus never lands on it by itself and an Enter press closes nothing; its heading takes the
+// focus at mount (`tabIndex={-1}`), where a screen reader starts reading.
+describe('WorkspaceGate — the older-than-drive notice: its heading takes the focus, no button does (app-update T7.9 part B)', () => {
+  it('the heading takes the focus at mount, and Enter quits nothing', async () => {
+    const user = userEvent.setup()
+    stubApi(gateReadStubs())
+    const close = vi.spyOn(window, 'close').mockImplementation(() => undefined)
+    try {
+      render(
+        <WorkspaceGate
+          state={{ ...LOCKED_ENCRYPTED_WORKSPACE, appVersion: '1.0.0', olderThanDrive: { version: '1.2.0' } }}
+          onUnlocked={vi.fn()}
+        />
+      )
+      const quit = screen.getByRole('button', { name: 'Quit HilbertRaum' })
+      const heading = screen.getByRole('heading', { level: 1, name: 'This drive has a newer version of HilbertRaum' })
+      expect(heading).toHaveAttribute('tabindex', '-1')
+      await waitFor(() => expect(document.activeElement).toBe(heading))
+      await user.keyboard('{Enter}')
+      expect(close).not.toHaveBeenCalled()
+      expect(document.activeElement).not.toBe(quit)
+      expect(document.activeElement).toBe(heading)
+    } finally {
+      close.mockRestore()
+    }
+  })
+})
+
 // SH-12 + SH-2 (frontend audit 2026-08-09, #145): a WRONG password empties the field and
 // disables the submit button focus was sitting on — the retry path must steer focus back to
 // the field, and the error must live in an ALWAYS-mounted alert region so the FIRST failure

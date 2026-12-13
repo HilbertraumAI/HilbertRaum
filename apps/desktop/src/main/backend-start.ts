@@ -1,5 +1,5 @@
 import { guardedChannels, releaseGuardedHandlers, type TrustedSenders } from './ipc/guarded-handle'
-import { registerStartFailureIpc } from './ipc/registerStartFailureIpc'
+import { registerOlderThanDriveState, registerStartFailureIpc } from './ipc/registerStartFailureIpc'
 import { safeFailureForLog } from './services/failure-for-log'
 import { tMain } from './services/i18n'
 import { log } from './services/logging'
@@ -67,6 +67,12 @@ export function oneUpdateService(build: UpdateServiceGetter, quit: HandoffQuit, 
 /** What the gate is told when even the thrown value cannot be read (a getter that throws on `code`). */
 const UNREADABLE_FAILURE: BackendStartFailure = { cause: 'other', code: null }
 
+/** App-update T7.9 part B (docs/app-updates.md §5.7 "Older than the drive"): the third start mode, which `initBackend`
+ *  returns at once when the start's older-than-drive check answers "yes": the drive's newer version. */
+export interface OlderThanDriveStart {
+  readonly olderThanDrive: { readonly version: string }
+}
+
 /**
  * Run `start` (production passes `initBackend`). On a throw:
  * - one log line with `safeFailureForLog` (#956: a file error logs its code and system call, never its message, which
@@ -79,12 +85,22 @@ const UNREADABLE_FAILURE: BackendStartFailure = { cause: 'other', code: null }
  * Returns the failure, or null when the start went through. Never throws: nothing in the catch may throw out of it
  * (review L-1), and a failure state that cannot be registered is logged too, and the window still opens onto the
  * renderer's fatal screen.
+ *
+ * App-update T7.9 part B (docs/app-updates.md §5.7 "Older than the drive", "The third start mode"): a start that returns
+ * the older-than-drive mode (it wrote nothing) gets what the failure state registers, with the mode's workspace state
+ * (`registerOlderThanDriveState`), and the runner returns the mode: never null, so index.ts's tripwire statement for a
+ * start that did not go through installs the offline tripwire, and `backendStarted` stays false (no confirmation at
+ * window up). No `start-failed` line and no "Backend initialization failed" line: no start failed. A registration that
+ * throws is logged by a fixed reason, and the mode stands.
  */
-export function runBackendStart(start: () => void, deps: BackendStartDeps): BackendStartFailure | null {
+export function runBackendStart(
+  start: () => OlderThanDriveStart | void,
+  deps: BackendStartDeps
+): BackendStartFailure | OlderThanDriveStart | null {
   const registeredBefore = guardedChannels()
+  let mode: OlderThanDriveStart | void
   try {
-    start()
-    return null
+    mode = start()
   } catch (err) {
     let failure: BackendStartFailure
     try {
@@ -118,6 +134,27 @@ export function runBackendStart(start: () => void, deps: BackendStartDeps): Back
     }
     return failure
   }
+  if (typeof mode !== 'object' || mode === null) return null
+  // The third start mode: what the failure state registers, all or none, with the mode's state.
+  const registeredByMode = guardedChannels()
+  try {
+    registerOlderThanDriveState({
+      trustedSenders: deps.trustedSenders,
+      olderThanDrive: { version: mode.olderThanDrive.version },
+      paths: deps.paths(),
+      isDev: deps.isDev,
+      appVersion: deps.appVersion,
+      updates: deps.updates
+    })
+  } catch (registerErr) {
+    try {
+      releaseGuardedHandlers(registeredByMode)
+    } catch {
+      /* the release is best-effort; the line below still says why */
+    }
+    log.error('Backend start: the older-than-drive state could not be registered', safeFailureForLog(registerErr))
+  }
+  return mode
 }
 
 export interface WindowStartDeps {

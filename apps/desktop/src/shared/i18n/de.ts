@@ -2619,6 +2619,12 @@ export const de: Record<keyof typeof en, string> = {
     'Updates (oder vor dem Entsperren unter „Updates und Hilfe“) entfernen: Wähle dort „Dieses ' +
     'Update nicht installieren“.',
   'updates.offer.ready.button': 'Neu starten und aktualisieren',
+  'updates.offer.olderThanDrive.title': 'Auf diesem Laufwerk liegt eine neuere Version von HilbertRaum',
+  'updates.offer.olderThanDrive.text':
+    'Auf diesem Laufwerk liegt bereits Version {version} von HilbertRaum. Diese Kopie ist die ältere ' +
+    'Version {runningVersion} und sollte deshalb nicht mit diesem Laufwerk verwendet werden.',
+  'updates.offer.olderThanDrive.help':
+    'Beende HilbertRaum und doppelklicke dann auf dem Laufwerk auf „Start HilbertRaum“.',
   'updates.arrive.title': 'So bekommst du Updates',
   'updates.arrive.listed':
     'Neue Versionen findest du unter {address}. Falls diese Seite nicht erreichbar ist: ' +

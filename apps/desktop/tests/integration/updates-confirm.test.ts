@@ -27,6 +27,7 @@ import { readDriveRelease, rootApps, type RootApp } from '../../src/main/service
 import { ENVELOPE_MAX_BYTES } from '../../src/main/services/updates/envelope'
 import { createStep1, NODE_APPLYING_IO, NODE_APPLYING_SYNC_IO, type ApplyingIo } from '../../src/main/services/updates/handoff'
 import { readKitSupport } from '../../src/main/services/updates/kit-support'
+import { olderThanDrive } from '../../src/main/services/updates/older-than-drive'
 import {
   createUpdateService,
   NODE_BUNDLE_FS,
@@ -724,7 +725,10 @@ const SIGNERS = makeBundleSigners()
 const KEYS = keySet([SIGNERS.test.spki.toString('base64')])
 const PIDS = { own: 41_001, parent: 41_000, dead: 41_999, live: 41_555 }
 const BOOT = 1_764_000_000
-const sha256 = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
+/** T7.9 part B: the start's listing of the root (the deps module's one read) fails for the next `startProcess`: one
+ *  row sets it, in a `try` that clears it. */
+const START_CHECK = { fails: false }
+const sha256 =(bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
 /** A regular file with one name, by its bytes, as `snapshot` writes it. */
 const fileKey = (bytes: Buffer): string => `file 1 ${sha256(bytes)}`
 const EMPTY_FILE = fileKey(Buffer.alloc(0))
@@ -1090,6 +1094,17 @@ function startProcess(w: World, c: A2Case, variant: Variant, own: boolean): Proc
   const driveApp = (): boolean => c.host?.driveApp !== false
   // confirm/schema.md: "its `given` says that the service's own check answers that version for this start".
   const older = /older-than-the-drive check answers version (\S+) for/.exec(c.given ?? '')?.[1]
+  // T7.9 part B (record row "Older than the drive": "the start's answer and the service's are one read"): the start's
+  // answer, from one listing of the root made before the service is built, as the deps module makes it
+  // (`update-service-deps.ts`), with the real check; step (0) takes it, and a listing that failed makes step (0) throw
+  // (`START_CHECK.fails`, one row's). A `given` that names a version is held against the real check's answer. The
+  // case's own faults are the service's calls' (`reads.rootApps` below), never this read. _Was:_ a stub answering the
+  // `given`'s version.
+  const startCheck = ((): { readonly answer: { version: string } | null } | { readonly failed: Error } => {
+    if (START_CHECK.fails) return { failed: failure('EIO', 'scandir') }
+    return { answer: olderThanDrive({ platform: OS, runningVersion: semver(running), rootApps: rootApps(root) }) }
+  })()
+  if (older !== undefined) expect(startCheck, 'the case\u{2019}s given: the check answers its version').toEqual({ answer: { version: older } })
   const step1 = createStep1({
     platform: OS,
     computer: () => ({ os: OS, boot: BOOT }),
@@ -1124,7 +1139,16 @@ function startProcess(w: World, c: A2Case, variant: Variant, own: boolean): Proc
     appendLog,
     fs: { bundle: NODE_BUNDLE_FS, staging, start },
     startHook: step1,
-    handoff: { step1, olderThanDrive: () => (older === undefined ? null : { version: older }), driveApp, syncedFolder: async () => false, computer: () => ({ os: OS, boot: BOOT }) }
+    handoff: {
+      step1,
+      olderThanDrive: () => {
+        if ('failed' in startCheck) throw startCheck.failed
+        return startCheck.answer
+      },
+      driveApp,
+      syncedFolder: async () => false,
+      computer: () => ({ os: OS, boot: BOOT })
+    }
   })
   const audit: AuditRow[] = []
   const admits = { value: variant === 'unlocked' }
@@ -1497,6 +1521,35 @@ describe('the start confirmation beside the golden', () => {
     expect(status.drive.updated).toBeNull()
   })
 
+  // T7.9 part B (the orchestrator's rulings, "Notes for later briefs": the confirmation must never run on a check that
+  // fails; record §4.5 "The start step": the step is caught and decides nothing): the start's one listing of the root
+  // fails, so step (0) throws and the start step decides nothing; the window-up call then reads and writes none of the
+  // confirmation's files (cf-one-system-drive's drive, which an ordinary start confirms), and `updated` stays null.
+  it('a start whose older-than-drive check failed: the window-up call reads and writes none of the confirmation\u{2019}s files', async () => {
+    const c: A2Case = { id: 'check-failed', drive: { base: 'one-system' }, event: { start: true }, expect: { confirms: false, log: [] } }
+    const w = makeWorld()
+    writeDrive(w.root, caseEntries(c))
+    const before = snapshot(w.root)
+    START_CHECK.fails = true
+    let p: Proc
+    try {
+      p = startProcess(w, c, 'unlocked', true)
+    } finally {
+      START_CHECK.fails = false
+    }
+    await within(p.service.status(), 'the start step')
+    p.probe.counting = true
+    await within(p.service.confirmAtWindowUp(), 'the window-up call')
+    p.probe.counting = false
+    expect(p.probe.calls, 'the calls on the drive at window up').toEqual([])
+    expect(snapshot(w.root), 'the drive as it was: no marker, no count reset, no line').toEqual(before)
+    expect(p.audit).toEqual([])
+    p.mono.value += 1_000
+    const status = await p.service.status()
+    if (status.drive.kind !== 'prepared') throw new Error('no prepared drive')
+    expect(status.drive.updated).toBeNull()
+  })
+
   it.each([
     ['cf-short-read-looks-damaged', 'damaged'],
     ['cf-short-read-looks-valid', '1.1.0']
@@ -1520,7 +1573,10 @@ describe('the start confirmation beside the golden', () => {
       {
         id: `running-${n}-bytes`,
         host: { running: version },
-        drive: { base: 'updated', set: { [FILE]: { text: `${version} 271828182845\n` } } },
+        // T7.9 part B (recorded; _Was:_ the base's root, this system's app at 1.1.0): the real older-than-drive check
+        // puts 1.1.0 above the running pre-release (F-4), so that start is older than the drive and confirms nothing;
+        // this row's subject is V's cap, so this system's app at the root carries the running version.
+        drive: { base: 'updated', set: { [FILE]: { text: `${version} 271828182845\n` }, '{artifact:1.1.0}': null, [`{artifact:${version}}`]: { file: 'app-own-1.2.0' } } },
         event: { start: true },
         expect: {
           confirms: true,

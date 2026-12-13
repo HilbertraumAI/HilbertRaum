@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
 // #1024: a back-end start that throws. `initBackend` (main/index.ts) builds everything and registers the IPC handlers at
@@ -62,6 +63,7 @@ import { appendUpdateLogLine } from '../../src/main/services/updates/update-log'
 import { ensureWorkspaceDirs, resolvePaths, type ResolvedPaths } from '../../src/main/services/workspace'
 import { WorkspaceController, vaultPathsFrom } from '../../src/main/services/workspace-vault'
 import type { AppContext } from '../../src/main/services/context'
+import { olderThanDriveAtStart, updateServiceDepsFor, type UpdateServiceEnv } from '../../src/main/update-service-deps'
 import { IPC } from '../../src/shared/ipc'
 import type { WorkspaceStateInfo } from '../../src/shared/types'
 import { tempRoot } from '../helpers/db-fixtures'
@@ -111,7 +113,10 @@ const STAND_IN_SERVICE: UpdateService = {
   setHandoffQuestions: () => undefined,
   expectConfirmationAtWindowUp: () => undefined,
   confirmAtWindowUp: async () => undefined,
-  workspaceUnlocked: () => undefined
+  workspaceUnlocked: () => undefined,
+  // T7.9 part B: never older here.
+  checkOlderThanDrive: () => null,
+  keptOlderThanDrive: () => null
 }
 
 /** The hand-off's questions where a row is not about them (part B): never asked here. */
@@ -748,5 +753,184 @@ describe('a back-end start that throws on a prepared drive leaves its failed-sta
       throw new Error('no layout')
     }
     expect(runBackendStart(start, { ...deps, paths: throwingPaths })).toEqual({ cause: 'other', code: null })
+  })
+})
+
+// ---- T7.9 part B (docs/app-updates.md §5.7 "Older than the drive", "The third start mode", "The channels in that mode";
+// rulings Q3-Q5; the golden offers/older-than-drive.json `atAStart`). index.ts's initBackend asks the deps module for the
+// start's answer right after the drive is resolved (its place: backend-start-wiring.test.ts) and on a "yes" returns the
+// mode; the runner then registers the third mode's channels, on the one update service built from the same deps module
+// (whose step (0) takes the same one answer). These rows run the runner over a start that makes initBackend's calls up
+// to and after that answer, on a scratch prepared drive, with the deps module's real service (Electron's parts stand-ins:
+// a dialog that fails the row when it opens). What the service answers later in a run is updates-handoff.test.ts's.
+
+const OTD = JSON.parse(readFileSync(join(UPDATES_FIXTURES, 'offers', 'older-than-drive.json'), 'utf8')) as {
+  atAStart: { cases: Array<{ id: string; drive?: { base: string; set?: Record<string, Record<string, string>> }; host?: { prepared?: boolean }; expect: Record<string, unknown> & { calls?: Array<{ channel: string; arg?: unknown; expect: Record<string, unknown> }> } }> }
+}
+const OTD_ARTIFACT: Record<string, string> = { win32: 'HilbertRaum-<v>-portable.exe', darwin: 'HilbertRaum-<v>-mac-arm64.app.zip', linux: 'HilbertRaum-<v>.AppImage' }
+const artifactOf = (version: string): string => (OTD_ARTIFACT[process.platform] ?? OTD_ARTIFACT.linux!).replace('<v>', version)
+const OTD_CHANNEL_OF: Record<string, string> = {
+  'updates:status': IPC.updatesStatus,
+  'updates:importFile': IPC.updatesImportFile,
+  'updates:discardStaged': IPC.updatesDiscardStaged,
+  'updates:handoff': IPC.updatesHandoff,
+  'updates:cancel': IPC.updatesCancel,
+  'updates:supportDetails': IPC.updatesSupportDetails,
+  'updates:notice': IPC.updatesNotice
+}
+
+/** The golden's drive in this file's words: handoff/bases.json's `kit` (the three apps at 1.0.0, the start files, the
+ *  log with one line), a staged folder at 1.1.0 (its files only: no sweep may run in this mode, so a stand-in shows a
+ *  removal as well as a real one), then the case's `set` ({artifact:<v>} this system's name). */
+function otdDrive(label: string, set: Record<string, Record<string, string>> = {}, prepared = true): string {
+  const root = tempRoot(label)
+  const entries: Record<string, Record<string, string>> = {
+    ...(prepared ? { 'config/drive.json': { text: '{}' } } : {}),
+    'HilbertRaum-1.0.0-portable.exe': { file: 'app-win32-1.0.0' },
+    'HilbertRaum-1.0.0-mac-arm64.app.zip': { file: 'app-darwin-1.0.0' },
+    'HilbertRaum-1.0.0.AppImage': { file: 'app-linux-1.0.0' },
+    'Start HilbertRaum.cmd': { file: 'start-cmd' },
+    'start-hilbertraum.sh': { file: 'start-sh' },
+    'updates/update.log': { text: `\nr1-app ${process.platform} unlock result=wrong_password t=2026-12-01T09:59:00Z\n` },
+    'updates/staging/1.1.0/staged.json': { text: '{"format":1,"version":"1.1.0","files":[]}' },
+    ...Object.fromEntries(Object.entries(set).map(([k, v]) => [k.replace(/\{artifact:([^}]+)\}/, (_m, v2: string) => artifactOf(v2)), v]))
+  }
+  for (const [rel, spec] of Object.entries(entries)) {
+    const path = join(root, ...rel.split('/'))
+    mkdirSync(join(path, '..'), { recursive: true })
+    writeFileSync(path, spec.text ?? `file ${spec.file}\n`, 'latin1')
+  }
+  return root
+}
+
+/** Every entry under `root`: a folder as `dir`, a file by its bytes' hash. */
+function driveTree(root: string, rel = '', out = new Map<string, string>()): Map<string, string> {
+  for (const name of readdirSync(join(root, rel)).sort()) {
+    const at = rel === '' ? name : `${rel}/${name}`
+    const path = join(root, ...at.split('/'))
+    if (lstatSync(path).isDirectory()) {
+      out.set(at, 'dir')
+      driveTree(root, at, out)
+    } else out.set(at, createHash('sha256').update(readFileSync(path)).digest('hex'))
+  }
+  return out
+}
+
+/** Electron's parts as index.ts hands them to the deps module: version 1.0.0 on this system, and a dialog that fails
+ *  the row when it opens (the golden's `fileDialog: false`). */
+function otdEnv(): { env: UpdateServiceEnv; dialogs: number[] } {
+  const dialogs: number[] = []
+  const env: UpdateServiceEnv = {
+    app: { getVersion: () => '1.0.0' },
+    dialog: {
+      showOpenDialog: async () => {
+        dialogs.push(1)
+        return { canceled: true, filePaths: [] }
+      },
+      showMessageBox: async () => ({ response: 0, checkboxChecked: false })
+    },
+    BrowserWindow: Object.assign(function Window() {}, { fromWebContents: () => null }) as unknown as UpdateServiceEnv['BrowserWindow'],
+    process: { platform: process.platform, getSystemVersion: () => '10.0.26300' }
+  }
+  return { env, dialogs }
+}
+
+/** initBackend's steps around the answer, in its order (index.ts): the layout resolved and kept for the runner, the
+ *  start's answer, and on a "yes" the mode at once; else the workspace folders, the log file and the gate's channels
+ *  on a workspace that waits for its password. */
+function otdStart(root: string, env: UpdateServiceEnv) {
+  const kept: { layout: ResolvedPaths | null } = { layout: null }
+  const updates = oneUpdateService((layout) => createUpdateService(updateServiceDepsFor(env)(layout)), vi.fn<HandoffQuit>(), QUESTIONS)
+  const ctx = {
+    trustedSenders: ANY_SENDER,
+    workspace: { ...workspaceStandIn({ unlocked: false }), getState: () => ({ state: 'locked', mode: 'encrypted', plaintextAllowed: false, encryptionRequired: true }) }
+  } as unknown as AppContext
+  const start = () => {
+    const paths = resolvePaths({ envRoot: root, fallbackRoot: root })
+    kept.layout = paths
+    const older = olderThanDriveAtStart(env, paths)
+    if (older !== null) return { olderThanDrive: older }
+    ensureWorkspaceDirs(paths)
+    initLogging(paths.logsPath)
+    registerWorkspaceIpc(ctx, { olderThanDrive: updates(paths) })
+  }
+  return { start, updates, runnerDeps: { ...deps, paths: () => kept.layout, updates } }
+}
+
+describe('older than the drive at the start: the third start mode (older-than-drive.json `atAStart`, T7.9 part B)', () => {
+  const cases = Object.fromEntries(OTD.atAStart.cases.map((c) => [c.id, c]))
+
+  it('every case is run here, by id', () => {
+    expect(Object.keys(cases).sort()).toEqual(['otd-start', 'otd-start-not-a-prepared-drive', 'otd-start-same-version'])
+  })
+
+  it('otd-start: the state in place of the unlock screen, the failure state\u{2019}s channels and no other, every call as the golden says, nothing written', async () => {
+    const c = cases['otd-start']!
+    const root = otdDrive('otd-start', c.drive!.set)
+    const before = driveTree(root)
+    const { env, dialogs } = otdEnv()
+    const { start, runnerDeps } = otdStart(root, env)
+    const answer = runBackendStart(start, runnerDeps)
+    // The runner's answer: the mode, never null, so index.ts's tripwire statement (`if (startFailure && …)`) installs the
+    // offline tripwire and `backendStarted` stays false: no confirmation at window up, and no signal that one comes.
+    expect(answer).toEqual({ olderThanDrive: { version: '1.2.0' } })
+    expect(await gateState()).toEqual({ state: 'locked', mode: null, plaintextAllowed: false, encryptionRequired: true, olderThanDrive: { version: '1.2.0' } })
+    // The failure state's channels and no other: no unlock, no create (the golden's notRegistered).
+    expect([...handlers.keys()].sort()).toEqual(FAILURE_CHANNELS)
+    expect(handlers.has(IPC.unlockWorkspace)).toBe(false)
+    expect(handlers.has(IPC.createWorkspace)).toBe(false)
+    expect(registerSpy).not.toHaveBeenCalled()
+    for (const [i, call] of c.expect.calls!.entries()) {
+      const label = `otd-start call ${i + 1} (${call.channel})`
+      const got = (await invoke(handlers, OTD_CHANNEL_OF[call.channel]!, ...(call.arg === undefined ? [] : [call.arg]))).result as Record<string, unknown>
+      const e = call.expect
+      if (e.answer !== undefined) expect(got.kind, label).toBe(e.answer)
+      if (e.code !== undefined) expect((got.refusal as { code: string }).code, label).toBe(e.code)
+      if (e.status !== undefined) expect(got.drive, label).toMatchObject(e.status as object)
+      if (typeof e.blockLine === 'string') expect((got.text as string).split('\n'), label).toContain(e.blockLine)
+      expect(driveTree(root), `${label}: nothing written`).toEqual(before)
+    }
+    expect(dialogs, 'the file dialog never opened').toEqual([])
+    // The golden's notWritten, one by one (the drive's tree above holds them all): no `startup` or `start-failed` line
+    // (update.log as it was), no app.log file (no logs folder), no probe, no workspace folders, no confirmed/, no
+    // last-result.seen.
+    const layout = resolvePaths({ envRoot: root, fallbackRoot: root })
+    expect(readFileSync(join(root, 'updates', 'update.log'), 'latin1')).toBe(`\nr1-app ${process.platform} unlock result=wrong_password t=2026-12-01T09:59:00Z\n`)
+    for (const path of [layout.logsPath, layout.workspacePath, layout.modelsPath, join(root, 'updates', '.write-probe'), join(root, 'updates', 'confirmed'), join(root, 'updates', 'last-result.seen')])
+      expect(existsSync(path), path).toBe(false)
+    expect(c.expect.notWritten).toHaveLength(7)
+  })
+
+  it('a throw after the yes writes no start-failed line: the mode stands, its fixed app.log line in memory only (D26)', async () => {
+    const root = otdDrive('otd-start-throw-after', { '{artifact:1.2.0}': { file: 'app-own-1.2.0' } })
+    const before = driveTree(root)
+    const { env } = otdEnv()
+    const { start, runnerDeps } = otdStart(root, env)
+    // The state's channel taken before the start: the mode's registration refuses its second handler.
+    guardedHandle(IPC.getWorkspaceState, () => 'taken', { trustedSenders: ANY_SENDER })
+    expect(runBackendStart(start, runnerDeps)).toEqual({ olderThanDrive: { version: '1.2.0' } })
+    expect(driveTree(root)).toEqual(before)
+    // The mode's channels went with the refused registration (the log copy's too): the tail is read directly.
+    expect(handlers.has(IPC.getLogTail)).toBe(false)
+    const lines = readLogTail()
+    expect(lines.some((l) => l.includes('Backend initialization failed'))).toBe(false)
+    expect(lines.some((l) => l.includes('[ERROR] Backend start: the older-than-drive state could not be registered'))).toBe(true)
+  })
+
+  it.each(['otd-start-not-a-prepared-drive', 'otd-start-same-version'])('%s: an ordinary start, no olderThanDrive on the state', async (id) => {
+    const c = cases[id]!
+    const set: Record<string, Record<string, string>> = id === 'otd-start-same-version' ? {} : { '{artifact:1.2.0}': { file: 'app-own-1.2.0' } }
+    const root = otdDrive(id, set, c.host?.prepared !== false)
+    const { env } = otdEnv()
+    const { start, runnerDeps, updates } = otdStart(root, env)
+    expect(runBackendStart(start, runnerDeps)).toBeNull()
+    const state = await gateState()
+    expect(state.state).toBe('locked')
+    expect('olderThanDrive' in state, 'olderThanDrive absent').toBe(false)
+    // The service's own answer agrees (otd-start-same-version's `status.olderThanDrive`; its `staged` is
+    // updates-handoff.test.ts's, whose every ordinary start finds the kit's staged 1.1.0).
+    const drive = (await updates(resolvePaths({ envRoot: root, fallbackRoot: root })).status()).drive
+    if (drive.kind === 'prepared') expect(drive.olderThanDrive).toBeNull()
+    else expect(id).toBe('otd-start-not-a-prepared-drive')
   })
 })

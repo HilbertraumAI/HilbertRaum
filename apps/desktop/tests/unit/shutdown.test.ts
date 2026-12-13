@@ -603,6 +603,72 @@ describe('a Mac start of the cached copy with no drive quits when its window clo
   })
 })
 
+// App-update T7.9 part B (docs/app-updates.md §5.7 "The older-than-drive notice": "Quit: in place of the unlock screen,
+// window.close(), and main quits when the main window closes while the workspace state is not `unlocked`"; rulings Q6):
+// the cache copy's rule, twinned for a kept older-than-drive "yes" (the third start mode, or a later "yes"). The facts are
+// read at the close (index.ts hands them in: backend-start-wiring.test.ts holds the line): whether the update service
+// keeps a "yes", and the state's name, null with no context (the third mode has none). In an unlocked workspace the
+// notice's Quit is a normal quit (the close guard asks and saves first: part C's slot), so a close there is any Mac close.
+describe('a Mac run that answers older than the drive quits when its window closes while not unlocked (app-update T7.9 part B)', () => {
+  type Facts = { olderThanDrive: boolean; state: WorkspaceStateName | null }
+  function closeHarness(platform: NodeJS.Platform, facts: () => Facts) {
+    const order: string[] = []
+    const handlers = createAppLifecycleHandlers({
+      performShutdown: async () => undefined,
+      emergencyLock: () => undefined,
+      exit: () => undefined,
+      createWindow: () => order.push('createWindow'),
+      mainWindowCount: () => 0,
+      platform,
+      quit: () => {
+        order.push('quit')
+        handlers.onActivate()
+      },
+      killSidecarChildren: () => undefined,
+      log: quietLog,
+      macCacheCopyClose: () => ({ macCacheCopy: false, state: facts().state }),
+      olderThanDriveClose: facts
+    })
+    return { order, handlers }
+  }
+
+  it.each<[NodeJS.Platform, boolean, Facts['state'], string[]]>([
+    ['darwin', true, null, ['quit']],
+    ['darwin', true, 'locked', ['quit']],
+    ['darwin', true, 'uninitialized', ['quit']],
+    ['darwin', true, 'unlocked', ['createWindow']],
+    ['darwin', false, null, ['createWindow']],
+    ['darwin', false, 'locked', ['createWindow']],
+    ['win32', true, 'locked', ['quit']],
+    ['linux', false, 'unlocked', ['quit']]
+  ])('on %s, a kept yes %s, the state %s at the close: %j, then a Dock click', (platform, olderThanDrive, state, expected) => {
+    const { order, handlers } = closeHarness(platform, () => ({ olderThanDrive, state }))
+    handlers.onMainWindowClosed(false)
+    handlers.onActivate()
+    expect(order).toEqual(expected)
+  })
+
+  it('a later yes counts from the close after it: a close before it keeps the app, a close after it quits', () => {
+    let olderThanDrive = false
+    const { order, handlers } = closeHarness('darwin', () => ({ olderThanDrive, state: 'locked' }))
+    handlers.onMainWindowClosed(false)
+    handlers.onActivate() // the window comes back
+    olderThanDrive = true // a `second-instance` check kept a "yes"
+    handlers.onMainWindowClosed(false)
+    handlers.onActivate()
+    expect(order).toEqual(['createWindow', 'quit'])
+  })
+
+  it('a dependency that throws keeps the Mac app open as before', () => {
+    const { order, handlers } = closeHarness('darwin', () => {
+      throw new Error('the kept answer could not be read')
+    })
+    handlers.onMainWindowClosed(false)
+    handlers.onActivate()
+    expect(order).toEqual(['createWindow'])
+  })
+})
+
 // #248: an OS session end (Windows `session-end` on the main window; macOS `powerMonitor`
 // `shutdown`, unverified on a Mac — #226) never passes through `will-quit`, so before this
 // handler the process was killed with the working DB still plaintext on the drive and the next

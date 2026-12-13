@@ -9,7 +9,8 @@
 //
 // The order of a call to importFile (record §4.5, its first row): a run already going, a discard, or the start step's
 // sweep still going when the channels' wait ends: `busy`; a call that hands back a token: not live, `expired`, live,
-// spent now; (0) P7's place; an empty key set: UPD-NOT-AVAILABLE; a root that is no prepared drive: UPD-NOT-A-DRIVE
+// spent now; (0) older than the drive (T7.9 part B: the call's one listing of the root; no line); an empty key set:
+// UPD-NOT-AVAILABLE; a root that is no prepared drive: UPD-NOT-A-DRIVE
 // (nothing read or written under it, F-21); the policy, read from disk once for the run (managed, invalid; its cap is
 // the payload check's); the drive's checks before the dialog (staging.ts); the dialog (main's own, handed in); the
 // reader's checks (bundle.ts); the checks before the data pass (staging.ts); the old-file stop (a new token, nothing
@@ -90,6 +91,7 @@ import { readKeptEnvelope, type KeptEnvelope } from './kept-envelope'
 import type { KitSupportRead } from './kit-support'
 import { appendHelperBlocked, readLastResultForCount, type LastResultCountRead, type ThisComputer } from './last-result'
 import { foldMemberName } from './member-name'
+import { olderThanDrive as olderThanDriveOf } from './older-than-drive'
 import { isOutcomeCode, lastAttemptOf, noticeRequestOf, outcomeOf, readSeenLine, withOffer, writeSeenLine, type OutcomeRead } from './outcome'
 import type { PayloadInput } from './payload'
 import {
@@ -275,7 +277,10 @@ export interface HandoffQuestions {
 export interface HandoffDeps {
   /** Step (1) inside "Continue the update" (its finished-or-dead test) and its removal (handoff.ts's createStep1). */
   readonly step1: Pick<Step1, 'decideNow' | 'remove'>
-  /** The older-than-drive check (T7.9): the newer version the drive holds, or null. */
+  /** The start's older-than-drive answer (T7.9 part B; record §4.5 "The start step" (0)): the deps module's one read of
+   *  the root, the one the start took (update-service-deps.ts's olderThanDriveAtStart): the newer version the drive
+   *  holds, or null; it throws when that read failed. Asked once, by the start step. The later checks are the service's
+   *  own, over `reads.rootApps`. */
   olderThanDrive(): { readonly version: string } | null
   /** The precondition (handoff.ts's isDriveApp): the running app is the drive's app. */
   driveApp(): boolean
@@ -334,6 +339,13 @@ export interface UpdateService {
   /** The workspace was unlocked or created (index.ts's `onUnlocked`): an audit event the hook dropped is handed over
    *  again, once (record §8.6). Never throws. */
   workspaceUnlocked(): void
+  /** The older-than-drive check at main's three moments (T7.9 part B; record §5.7 "Later in a run": `second-instance`,
+   *  `activate`, before each unlock attempt): one listing of the drive's root; the first "yes" is kept for the run. The
+   *  kept "yes", or null (off a prepared drive, a drive not newer, or a listing that failed: nothing kept then). Writes
+   *  nothing, never throws. */
+  checkOlderThanDrive(): { readonly version: string } | null
+  /** The kept older-than-drive "yes" (the start's or a later one), or null. Reads nothing, never throws. */
+  keptOlderThanDrive(): { readonly version: string } | null
 }
 
 // ---- small helpers
@@ -684,6 +696,16 @@ class Service implements UpdateService {
   private readonly loggedCodes = new Set<UpdateNoticeCode>()
   /** The notice calls, one at a time: a `closed` and its write never overlap another call. */
   private noticeTail: Promise<unknown> = Promise.resolve()
+  /** The older-than-drive "yes" kept for the process (T7.9 part B; record §5.7 "Older than the drive", "Later in a
+   *  run"): the start's (`atStart`: the third start mode, where every hand-off action answers the refusal) or the first
+   *  later one. While it is set `staged` and `offer` answer null and every update action is refused. */
+  private older: { readonly version: string; readonly atStart: boolean } | null = null
+  /** The latest older-than-drive check failed (its listing of the root): the notice channel writes nothing while it
+   *  holds; the next check whose listing reads ends it. */
+  private olderUnknown = false
+  /** The start's older-than-drive read failed: the start step decided nothing, and for the process the start
+   *  confirmation never runs and the notice channel writes nothing (T7.9 part B, each a ruling asked in its report). */
+  private startCheckFailed = false
 
   constructor(deps: UpdateServiceDeps) {
     this.deps = deps
@@ -697,6 +719,23 @@ class Service implements UpdateService {
     try {
       const drive = this.drive
       if (drive === null) return
+      // (0) older than the drive (record §4.5 "The start step" (0), §5.7 "Older than the drive"; T7.9 part B): the start's
+      // own answer, the deps module's one read of the root. A "yes" ends the start step here: nothing more of it runs (the
+      // third start mode). A read that failed decides nothing either: the step stops, `staged` null and no notice, as on
+      // any throw out of it.
+      let atStart: { readonly version: string } | null
+      try {
+        atStart = this.deps.handoff.olderThanDrive()
+      } catch (error) {
+        this.startCheckFailed = true
+        this.olderUnknown = true
+        report('the start step failed', error)
+        return
+      }
+      if (atStart !== null) {
+        this.older = { version: atStart.version, atStart: true }
+        return
+      }
       const found = findUpdates(this.deps.fs.start, drive.rootPath)
       if (found.kind !== 'real') return
       // (1) step (1) (CF-54, §5.4): its decision here; a removal it decides runs first in the asynchronous part, and
@@ -845,7 +884,11 @@ class Service implements UpdateService {
   }
 
   private async runImport(run: Run, redeem: Token | null, caller: unknown): Promise<ImportFileAnswer> {
-    // (0) P7's place: a start that answers UPD-OLDER-THAN-DRIVE refuses here and writes no line (no such check in PR-6a).
+    // (0) older than the drive (T7.9 part B; record §5.7 "Later in a run"): the call's one listing of the root, which the
+    // payload check's input takes too (D20). A "yes", kept or new, refuses here with no line, before the dialog.
+    const apps = this.drive === null ? null : this.rootListing(this.drive.rootPath)
+    const older = this.checkOlder(apps)
+    if (older !== null) return { kind: 'refused', refusal: this.olderThanDriveRefusal(older) }
     if (this.deps.keys.length === 0) return this.refuseBeforeDialog({ code: 'UPD-NOT-AVAILABLE', params: {} })
     const drive = this.drive
     if (drive === null) return { kind: 'refused', refusal: this.notADrive() }
@@ -882,7 +925,7 @@ class Service implements UpdateService {
     }
     const read = await readUpdateFile(path, {
       keys: this.deps.keys,
-      input: this.payloadInput(policy, drive.rootPath),
+      input: this.payloadInput(policy, apps, drive.rootPath),
       fs: this.deps.fs.bundle,
       cancelled: () => run.cancel === true
     })
@@ -983,11 +1026,10 @@ class Service implements UpdateService {
   }
 
   /** The payload check's input, built once per run (CF-50): the host's system and its version (Windows, macOS) or its
-   *  glibc (Linux), the policy's cap, the drive record's app_version and the root's apps (null when the root cannot be
-   *  listed), the clock now. */
-  private payloadInput(policy: UpdatePolicy, root: string): PayloadInput {
+   *  glibc (Linux), the policy's cap, the drive record's app_version and the root's apps (the call's one listing, null
+   *  when the root could not be listed: T7.9 part B, D20), the clock now. */
+  private payloadInput(policy: UpdatePolicy, apps: readonly RootApp[] | null, root: string): PayloadInput {
     const release = this.deps.reads.driveRelease(root)
-    const apps = this.rootListing(root)
     const common = {
       runningVersion: this.deps.runningVersion,
       driveAppVersion: driveAppVersion(release),
@@ -1025,6 +1067,9 @@ class Service implements UpdateService {
     await confirmation
     const run = this.run
     const call = this.handoffCall
+    // T7.9 part B (record §5.7 "Later in a run"): whenever this call reads the drive (the 250 ms rule; never while a run,
+    // a discard or a hand-off holds its reads), the older-than-drive check comes first, so no cache outlives a "yes".
+    if (this.drive !== null && this.heldReads === null && this.driveReadsDue()) this.checkOlderThanDrive()
     const drive = this.driveStatus(run)
     return {
       runningVersion: this.deps.runningVersion.text,
@@ -1057,7 +1102,7 @@ class Service implements UpdateService {
   /** The prepared drive part with the offer's reads: the offer, the outcome (null once a `closed` of it counted) and the
    *  last attempt. An answer that carries an outcome is the one a later `closed` names. */
   private async withNotices(drive: Extract<UpdatesDriveStatus, { kind: 'prepared' }>): Promise<UpdatesDriveStatus> {
-    const reads = await this.noticeReads(drive)
+    const reads = await this.answeredNoticeReads(drive)
     const outcome = this.outcomeClosed ? null : reads.outcome
     if (outcome !== null) this.carried = outcome
     return { ...drive, offer: reads.offer, outcome: outcome?.outcome ?? null, lastAttempt: reads.lastAttempt }
@@ -1073,7 +1118,8 @@ class Service implements UpdateService {
       updatesFolder,
       policy: run?.policy ? policyStatus(run.policy) : policy,
       inProgress,
-      staged: updatesFolder === 'real' ? this.staged : null,
+      // T7.9 part B (Q9 (d)): a run older than the drive answers no staged update (and no offer: withNotices).
+      staged: updatesFolder === 'real' && this.older === null ? this.staged : null,
       notice: this.sweepNotice,
       sweeping: this.sweeping,
       supportEnd,
@@ -1081,9 +1127,24 @@ class Service implements UpdateService {
       offer: null,
       outcome: null,
       lastAttempt: null,
-      // T7.9 part B's field: null until then.
-      olderThanDrive: null
+      olderThanDrive: this.keptOlderThanDrive()
     }
+  }
+
+  /** Whether `status` reads the drive now (§3.5's 250 ms rule, as `lastReads` decides it): no reads kept, or the kept
+   *  ones 250 ms old or ended. A clock that throws reads as NaN, never younger than anything. */
+  private driveReadsDue(): boolean {
+    const cached = this.driveReads
+    return cached === null || !(quietly(Number.NaN, () => this.deps.clock.monotonic()) - cached.at < DRIVE_READS_MS)
+  }
+
+  /** The notice reads as `status` answers them and the notice channel holds them: in a run older than the drive the
+   *  offer goes (and the outcome is taken for that offer: UPD-HELPER-BLOCKED's `retry`); the outcome and the last attempt
+   *  stay (T7.9 part B; Q9 (d)). The kept "yes" is asked after the reads, so a cache taken before it never answers. */
+  private async answeredNoticeReads(drive: Extract<UpdatesDriveStatus, { kind: 'prepared' }>): Promise<NoticeReads> {
+    const reads = await this.noticeReads(drive)
+    if (this.older === null) return reads
+    return { ...reads, offer: null, outcome: withOffer(reads.outcome, null) }
   }
 
   /**
@@ -1268,7 +1329,10 @@ class Service implements UpdateService {
     if (this.occupied()) return BUSY
     // A discard past busy spends the live hand-off token (§5.4 "The token").
     this.handoffToken = null
-    // P7's place: a start that answers UPD-OLDER-THAN-DRIVE refuses here and writes no line (no such check in PR-6a).
+    // Older than the drive (T7.9 part B; record §5.7 "Later in a run"): the call's one listing of the root; a "yes", kept
+    // or new, refuses here with no line, and nothing is removed.
+    const older = this.checkOlder(this.rootListing(drive.rootPath))
+    if (older !== null) return { kind: 'refused', refusal: this.olderThanDriveRefusal(older) }
     this.discarding = true
     try {
       // Status's drive reads, taken once here: every answer while the discard goes carries them (§3.5; T6.2p). The notice
@@ -1393,7 +1457,9 @@ class Service implements UpdateService {
    *  when `updates/`, tested again right before the probe, is no real folder or the test proves nothing (the folder
    *  read the block took may be up to 250 ms old; T6.9b lens 5 L-2). */
   private async supportProbe(ctx: StagingContext, updatesDir: string): Promise<StagingRefused | null | 'busy' | 'not-real'> {
-    if (this.occupied()) return 'busy'
+    // T7.9 part B (record §5.9; §5.7 "Older than the drive"): a run older than the drive writes nothing, the probe's
+    // file included: `Drive writable: not checked`.
+    if (this.occupied() || this.older !== null) return 'busy'
     this.probing = true
     try {
       if ((await testRealFolder(ctx, updatesDir)) !== 'real') return 'not-real'
@@ -1433,7 +1499,8 @@ class Service implements UpdateService {
 
   /**
    * The one run of this process, never rejecting. Only on a prepared drive, by the drive's own app (`isDriveApp`, the
-   * hand-off's precondition), never in a start older than the drive (the service's own check, asked first): such a start
+   * hand-off's precondition), never in a run older than the drive (a "yes" kept, at the start or since) and never after
+   * a start whose older-than-drive read failed (T7.9 part B: the confirmation never runs on a failed check): such a run
    * reads and writes none of the confirmation's files. Then the wait for step (1)'s removal alone (at most 10 s, never
    * the sweep); nothing while this process holds `updates/applying/`; then `findUpdates` and, on its `real` answer,
    * confirm.ts's run. It is no run: `occupied()` never counts it (Q12).
@@ -1442,7 +1509,7 @@ class Service implements UpdateService {
     try {
       const drive = this.drive
       if (drive === null) return
-      if (this.olderThanDrive() !== null) return
+      if (this.older !== null || this.startCheckFailed) return
       if (!quietly(false, () => this.deps.handoff.driveApp())) return
       await this.removal
       if (this.applyingHeld) return
@@ -1527,13 +1594,14 @@ class Service implements UpdateService {
    *  rule and held as it is. */
   private async noticeHolds(code: UpdateNoticeCode): Promise<boolean> {
     if (UNCHECKED_NOTICES.has(code)) return true
-    if (code === 'UPD-OLDER-THAN-DRIVE') return this.olderThanDrive() !== null
+    // The kept "yes" only: the notice channel makes no check of its own (T7.9 part B, ruled).
+    if (code === 'UPD-OLDER-THAN-DRIVE') return this.older !== null
     if (code === 'UPD-UPDATED') return this.updated !== null
     const drive = this.driveStatus(this.run)
     if (drive.kind !== 'prepared') return false
     if (code === 'UPD-FILE-DAMAGED-ON-DRIVE') return drive.notice !== null
     if (code === 'UPD-POLICY-UNREADABLE') return drive.policy.file === 'unreadable'
-    const reads = await this.noticeReads(drive)
+    const reads = await this.answeredNoticeReads(drive)
     if (code === 'UPD-READY') return reads.offer?.kind === 'ready'
     if (code === 'UPD-CONTINUE') return reads.offer?.kind === 'continue'
     return !this.outcomeClosed && reads.outcome?.outcome.code === code
@@ -1567,9 +1635,10 @@ class Service implements UpdateService {
     return NOTED
   }
 
-  /** The notice channel writes only on a prepared drive, and nothing in a run that answers older than the drive. */
+  /** The notice channel writes only on a prepared drive, and nothing in a run that answers older than the drive, while
+   *  the latest older-than-drive check failed, or after a start whose older-than-drive read failed (T7.9 part B). */
   private mayWriteNotices(): boolean {
-    return this.drive !== null && this.olderThanDrive() === null
+    return this.drive !== null && this.older === null && !this.olderUnknown && !this.startCheckFailed
   }
 
   // ---- updates:handoff (record §5.4 "The channel", "Order before the lock"; the lock and what follows are part A2's)
@@ -1584,7 +1653,14 @@ class Service implements UpdateService {
     await this.wait
     const request = handoffRequestOf(argument)
     if (request === null) return NONE_HANDOFF
-    if (request.action === 'confirm' || request.action === 'abort') return this.redeemHandoff(request.action, request.token)
+    if (request.action === 'confirm' || request.action === 'abort') {
+      // T7.9 part B (record §5.7 "Later in a run"; at a865d9a1): the call's own check first, from one listing of the
+      // root. A first "yes" spends the live token, so the redeem below answers `expired` (nothing done, no line); in the
+      // third start mode every action answers the refusal.
+      if (this.drive !== null) this.checkOlder(this.rootListing(this.drive.rootPath))
+      if (this.older?.atStart === true) return refusedAnswer(this.olderThanDriveRefusal(this.older), false)
+      return this.redeemHandoff(request.action, request.token)
+    }
     if (this.occupied()) return BUSY
     this.handoffToken = null
     const call: HandoffCall = { status: CHECKING_HANDOFF(), cancel: false }
@@ -1613,12 +1689,12 @@ class Service implements UpdateService {
   private async restart(call: HandoffCall, version: string): Promise<HandoffAnswer> {
     const drive = this.drive
     if (drive === null) return refusedAnswer(this.notADrive(), false)
-    // The call's one listing of the drive's root (T7.1 part C, rulings Q3): `confirm`'s `mac` reads it (record §5.4 "Its
-    // answers"). The seam for T7.9: its older-than-drive check, the next step, is "made at this call from one listing of
-    // the root" (record §5.4 "Order before the lock"): it takes `apps` here, in place of a listing of its own.
+    // The call's one listing of the drive's root (T7.1 part C, rulings Q3; T7.9 part B, D20): the older-than-drive check,
+    // "made at this call from one listing of the root" (record §5.4 "Order before the lock"), `confirm`'s `mac` (record
+    // §5.4 "Its answers") and the payload check's input read it.
     const apps = this.rootListing(drive.rootPath)
-    const older = this.olderThanDrive()
-    if (older !== null) return refusedAnswer(older, false)
+    const older = this.checkOlder(apps)
+    if (older !== null) return refusedAnswer(this.olderThanDriveRefusal(older), false)
     const found = findUpdates(this.deps.fs.start, drive.rootPath)
     const staged = this.staged
     const parsed = parseSemver(version)
@@ -1653,7 +1729,7 @@ class Service implements UpdateService {
       versionDir: join(found.dir, 'staging', version),
       version,
       keys: this.deps.keys,
-      input: this.payloadInput(policy, drive.rootPath),
+      input: this.payloadInput(policy, apps, drive.rootPath),
       progress: (done, total) => {
         call.status = { state: 'checking', done, total }
       },
@@ -1681,10 +1757,9 @@ class Service implements UpdateService {
   private async continueUpdate(call: HandoffCall): Promise<HandoffAnswer> {
     const drive = this.drive
     if (drive === null) return refusedAnswer(this.notADrive(), false)
-    // The call's one listing of the root, as `restart`'s (T7.1 part C): `mac`, and T7.9's older-than-drive check's seam.
-    const apps = this.rootListing(drive.rootPath)
-    const older = this.olderThanDrive()
-    if (older !== null) return refusedAnswer(older, false)
+    // The call's one listing of the root, as `restart`'s: the older-than-drive check reads it (T7.9 part B, D20).
+    const older = this.checkOlder(this.rootListing(drive.rootPath))
+    if (older !== null) return refusedAnswer(this.olderThanDriveRefusal(older), false)
     const found = findUpdates(this.deps.fs.start, drive.rootPath)
     if (found.kind !== 'real' || this.applyingHeld) return NONE_HANDOFF
     const step1 = this.deps.handoff.step1
@@ -1737,7 +1812,9 @@ class Service implements UpdateService {
     if (pre !== null) return this.preCheckRefused(logV, pre)
     const agreed = await this.askBeforeConfirm(call)
     if (agreed === null) return this.handoffAborted(logV)
-    return this.mintHandoffToken({ action: 'continue', version, logVersion: logV, scripts: null, agreed }, carriesMacApp(apps))
+    // `mac` is true for `continue` whatever the listing holds (T7.9 part B, rulings Q10): a stop in the middle of the Mac
+    // app's swap can leave its artifact out of the root.
+    return this.mintHandoffToken({ action: 'continue', version, logVersion: logV, scripts: null, agreed }, true)
   }
 
   /** #935's question, then #888's save (part B: main's own, set by setHandoffQuestions), each asking only when it
@@ -1880,9 +1957,55 @@ class Service implements UpdateService {
     }
   }
 
-  private olderThanDrive(): HandoffRefusal | null {
-    const older = quietly(null, () => this.deps.handoff.olderThanDrive())
-    return older === null ? null : { code: 'UPD-OLDER-THAN-DRIVE', params: { version: older.version } }
+  // ---- older than the drive, later in a run (T7.9 part B; record §5.7 "Older than the drive", "Later in a run")
+
+  checkOlderThanDrive(): { readonly version: string } | null {
+    try {
+      const drive = this.drive
+      if (drive === null) return null
+      return this.checkOlder(this.rootListing(drive.rootPath))
+    } catch (error) {
+      report('the older-than-drive check failed', error)
+      return this.keptOlderThanDrive()
+    }
+  }
+
+  keptOlderThanDrive(): { readonly version: string } | null {
+    const older = this.older
+    return older === null ? null : { version: older.version }
+  }
+
+  /**
+   * One check over a call's listing of the root (null: the listing failed): the kept "yes", or the check (older-than-
+   * drive.ts) over that listing with this system and the running version. The first "yes" is kept for the run: it spends
+   * the live hand-off token and ends the offer's cache and the notice reads a held state started (`carried` stays: Q9
+   * (d)). A listing that failed decides nothing and keeps nothing; until a later check reads the root, the notice channel
+   * writes nothing. Writes nothing on the drive, no line.
+   */
+  private checkOlder(apps: readonly RootApp[] | null): { readonly version: string } | null {
+    if (this.drive === null) return null
+    let answer: { readonly version: string } | null = null
+    try {
+      if (apps === null) throw new Error('the root could not be listed')
+      if (this.older === null) answer = olderThanDriveOf({ platform: this.deps.host.platform, runningVersion: this.deps.runningVersion, rootApps: apps })
+      this.olderUnknown = false
+    } catch {
+      this.olderUnknown = true
+      return this.keptOlderThanDrive()
+    }
+    if (answer !== null && this.older === null) {
+      this.older = { version: answer.version, atStart: false }
+      this.handoffToken = null
+      this.offerRead = null
+      this.noticeStart = null
+    }
+    return this.keptOlderThanDrive()
+  }
+
+  /** The refusal (rulings Q14): the drive's version and the running one. The import, the discard and the hand-off give
+   *  it with no line. */
+  private olderThanDriveRefusal(older: { readonly version: string }): Extract<ImportOnlyRefusal, { code: 'UPD-OLDER-THAN-DRIVE' }> {
+    return { code: 'UPD-OLDER-THAN-DRIVE', params: { version: older.version, runningVersion: this.deps.runningVersion.text } }
   }
 
   /** The app's synced-folder check; one that throws counts as no (it is handed in never throwing). */

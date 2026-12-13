@@ -14,9 +14,11 @@ import type { AcceptedFile, AcceptedPayload, EnvelopeRefusal, NoParams, PayloadR
 
 /**
  * P6's twelve refusal codes (§3.5 "The types"; table B.9), and P7's `UPD-SYNCED-FOLDER` (T7.1: §5.4 "The app's
- * synced-folder check", the import's refusal by it). `UPD-DRIVE-FULL` carries the bytes the free-space check needed and
- * the free bytes it counted (integers from 0 to 2^53 - 1), both null after an ENOSPC; `UPD-NOT-A-DRIVE` the running
- * version, for the address. The other eleven have none.
+ * synced-folder check", the import's refusal by it) and `UPD-OLDER-THAN-DRIVE` (T7.9 part B: §5.7 "Older than the
+ * drive"; the import, the discard and the hand-off refuse by it, with no line). `UPD-DRIVE-FULL` carries the bytes the
+ * free-space check needed and the free bytes it counted (integers from 0 to 2^53 - 1), both null after an ENOSPC;
+ * `UPD-NOT-A-DRIVE` the running version, for the address; `UPD-OLDER-THAN-DRIVE` the newer version the drive holds and
+ * the running version (rulings Q14). The other eleven have none.
  */
 export type ImportOnlyRefusal =
   | { readonly code: 'UPD-DOWNLOAD-INCOMPLETE'; readonly params: NoParams }
@@ -32,10 +34,11 @@ export type ImportOnlyRefusal =
   | { readonly code: 'UPD-DRIVE-FULL'; readonly params: { readonly requiredBytes: number | null; readonly freeBytes: number | null } }
   | { readonly code: 'UPD-NOT-A-DRIVE'; readonly params: { readonly runningVersion: string } }
   | { readonly code: 'UPD-SYNCED-FOLDER'; readonly params: NoParams }
+  | { readonly code: 'UPD-OLDER-THAN-DRIVE'; readonly params: { readonly version: string; readonly runningVersion: string } }
 
 export type ImportOnlyRefusalCode = ImportOnlyRefusal['code']
 
-/** Every refusal an import answers: P4's of the envelope, the payload and the version rule, P6's twelve and P7's one. */
+/** Every refusal an import answers: P4's of the envelope, the payload and the version rule, P6's twelve and P7's two. */
 export type ImportRefusal = UpdateRefusal | ImportOnlyRefusal
 
 export type ImportRefusalCode = ImportRefusal['code']
@@ -239,7 +242,8 @@ export type SupportEndStatus = { readonly state: 'month'; readonly month: string
  * A); no file records it. `outcome` and `lastAttempt` (P7, T7.9 part A: §5.7 "`updates:status`'s PR-7b fields",
  * "'Last update attempt'") come from the offer's one read of `last-result.txt`, under the same 250 ms rule, held as the
  * offer is; `outcome` is null for the rest of the process once the window's `closed` of it counted. `olderThanDrive`
- * (§5.7 "Older than the drive") answers null until T7.9 part B.
+ * (§5.7 "Older than the drive"; T7.9 part B) is the service's own state: the newer version the drive holds, from the
+ * start's answer or the first later "yes", kept for the process; while it is set `staged` and `offer` are null.
  */
 export type UpdatesDriveStatus =
   | { readonly kind: 'none' }
@@ -376,9 +380,9 @@ export type HandoffRefusal =
           | 'UPD-DRIVE-FULL'
           | 'UPD-POLICY-MANAGED'
           | 'UPD-POLICY-INVALID'
+          | 'UPD-OLDER-THAN-DRIVE'
       }
     >
-  | { readonly code: 'UPD-OLDER-THAN-DRIVE'; readonly params: { readonly version: string } }
   | { readonly code: 'UPD-NOT-DRIVE-APP'; readonly params: NoParams }
   | { readonly code: 'UPD-HELPER-BLOCKED'; readonly params: NoParams }
   | { readonly code: 'UPD-FILE-DAMAGED-ON-DRIVE'; readonly params: NoParams }
@@ -412,15 +416,15 @@ export interface DiscardStagedArgument {
 }
 
 /**
- * `updates:discardStaged`'s answer (§3.5): `refused` (`UPD-NOT-A-DRIVE`, `UPD-IN-PROGRESS`, `UPD-CANT-WRITE-DRIVE`),
- * `busy`, `not-staged` or `discarded`.
+ * `updates:discardStaged`'s answer (§3.5): `refused` (`UPD-NOT-A-DRIVE`, `UPD-IN-PROGRESS`, `UPD-CANT-WRITE-DRIVE`, and
+ * P7's `UPD-OLDER-THAN-DRIVE`, T7.9 part B), `busy`, `not-staged` or `discarded`.
  */
 export type DiscardStagedAnswer =
   | { readonly kind: 'not-staged' | 'busy' }
   | { readonly kind: 'discarded'; readonly version: string }
   | {
       readonly kind: 'refused'
-      readonly refusal: Extract<ImportOnlyRefusal, { code: 'UPD-NOT-A-DRIVE' | 'UPD-IN-PROGRESS' | 'UPD-CANT-WRITE-DRIVE' }>
+      readonly refusal: Extract<ImportOnlyRefusal, { code: 'UPD-NOT-A-DRIVE' | 'UPD-IN-PROGRESS' | 'UPD-CANT-WRITE-DRIVE' | 'UPD-OLDER-THAN-DRIVE' }>
     }
 
 /** `updates:supportDetails`'s argument (PR-6b, T6.10a; §3.5, §5.9): none, or an object of which only an own string

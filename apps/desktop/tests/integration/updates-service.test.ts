@@ -1082,8 +1082,12 @@ describe('the payload check\u{2019}s input: the host, the policy\u{2019}s cap an
       'r1-app win32 import-refused code=UPD-ABOVE-MAX-VERSION version=1.2.0 stale_drive_version=no t=2026-11-27T10:00:00Z'
     ],
     [
+      // T7.9 part B (recorded; _Was:_ `HilbertRaum-1.3.0-portable.exe`, this system's app): this system's app above the
+      // running version makes the run older than the drive, refused at step (0) before the payload check
+      // (updates-handoff.test.ts `otd-later-import-call`); the version rule counts a root app of any system, so the
+      // drive's version is carried here by another system's app.
       'the drive\u{2019}s app_version ahead, carried by a root app: UPD-SAME-OR-OLDER with the drive\u{2019}s version',
-      { ...WIN32, driveAppVersion: '1.3.0', rootApps: ['HilbertRaum-1.3.0-portable.exe'] },
+      { ...WIN32, driveAppVersion: '1.3.0', rootApps: ['HilbertRaum-1.3.0.AppImage'] },
       { kind: 'refused', refusal: { code: 'UPD-SAME-OR-OLDER', params: { version: '1.2.0', runningVersion: '1.0.0', driveVersion: '1.3.0' } } },
       'r1-app win32 import-refused code=UPD-SAME-OR-OLDER version=1.2.0 stale_drive_version=no t=2026-11-27T10:00:00Z'
     ],
@@ -1110,7 +1114,10 @@ describe('the payload check\u{2019}s input: the host, the policy\u{2019}s cap an
     const h = goldenHarness(host)
     expect(await h.service.importFile()).toMatchObject(answer)
     expect(h.lines()).toEqual([onThisSystem(line, host.os)])
-    expect(h.reads.filter((r) => r !== 'kitSupport')).toEqual(['policy', 'driveRelease', 'rootApps'])
+    // T7.9 part B (recorded; _Was:_ `['policy', 'driveRelease', 'rootApps']`): still one read each, but the root's one
+    // listing is the call's step (0) (record §4.5 "Order of an import": the service's own check at this call, before the
+    // key set), and the payload check takes that listing.
+    expect(h.reads.filter((r) => r !== 'kitSupport')).toEqual(['rootApps', 'policy', 'driveRelease'])
   })
 })
 
@@ -1123,7 +1130,10 @@ describe('the order of an import (record §4.5 "Order of an import", §3.6; cont
     expect(h.lines()).toEqual([])
     expect(await h.service.importFile()).toEqual({ kind: 'refused', refusal: { code: 'UPD-NOT-AVAILABLE', params: {} } })
     expect(h.lines()).toEqual([onThisSystem(vector('i1'))])
-    expect({ reads: h.reads, dialog: h.dialog.opened }).toEqual({ reads: [], dialog: 0 })
+    // T7.9 part B (recorded; _Was:_ `reads: []`): the second call's step (0) lists the root before the key set (record
+    // §4.5 "Order of an import": (0), the service's own check at this call, then the empty key set); the expired call
+    // read nothing. Nothing else is read and no dialog opens.
+    expect({ reads: h.reads, dialog: h.dialog.opened }).toEqual({ reads: ['rootApps'], dialog: 0 })
   })
 
   it('a sweep that outlasts the wait answers busy before anything, an empty key set included', async () => {

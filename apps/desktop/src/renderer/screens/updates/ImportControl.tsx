@@ -464,8 +464,8 @@ const runOnScreen = (after: UpdatesStatus | null): boolean => after !== null && 
  * A hand-off answer as this place shows it (T7.1 part C; record §5.4 "Its answers"; token.json `token.window`):
  * `none` and `quitting` show nothing; `busy` its line unless the status shows a run or a hand-off; `aborted` "Cancelled."
  * only after this window's Cancel answered `stopping` (rulings Q5), else nothing (the restart dialog's "Not now", main's
- * question answered so); `expired` its line; a refusal its notice, but `UPD-OLDER-THAN-DRIVE` nothing (below); `confirm`
- * the restart dialog. A call that rejected or answered nothing of the list shows `updates.restart.failed`.
+ * question answered so); `expired` its line; a refusal its notice (`UPD-OLDER-THAN-DRIVE` too since T7.9 part B);
+ * `confirm` the restart dialog. A call that rejected or answered nothing of the list shows `updates.restart.failed`.
  */
 function handoffOutcome(
   answer: HandoffAnswer | null,
@@ -489,10 +489,7 @@ function handoffOutcome(
     case 'expired':
       return { kind: 'handoffLine', key: 'updates.restart.expired' }
     case 'refused':
-      // UPD-OLDER-THAN-DRIVE's notice is T7.9's (rulings Q2; `handoffRefusalMessage` gives it no text): until then the
-      // answer holds nothing either, so no outcome stands unseen, holds the gate's import (`importHolds`) or is kept for
-      // a later screen (fix round 1, F5). T7.9 turns it back into a notice.
-      if (answer.refusal.code === 'UPD-OLDER-THAN-DRIVE') return null
+      // UPD-OLDER-THAN-DRIVE too (T7.9 part B; fix round 1's F5 turned back): its notice text, as every refusal's.
       return { kind: 'handoffRefused', refusal: answer.refusal, recheck: answer.recheck === true }
     case 'confirm':
       return { kind: 'restart', token: answer.token, version: answer.version, mac: answer.mac === true, label }
@@ -998,10 +995,9 @@ function answerLines(answer: Outcome, i18n: ReturnType<typeof useT>): readonly s
     case 'staged':
       return [t('updates.staged.title'), t('updates.staged.version', { version: answer.version })]
     // The hand-off's (T7.1 part C): a refusal's text, kind 2's lead line and then its verdict's text, each a line of its
-    // own (ruling G5); a code part C does not show says nothing; the restart dialog speaks for itself.
+    // own (ruling G5); the restart dialog speaks for itself.
     case 'handoffRefused': {
       const message = handoffRefusalMessage(answer.refusal, answer.recheck, i18n)
-      if (message === null) return []
       return answer.recheck && message.detail !== null ? [message.text, message.detail] : [message.text]
     }
     case 'handoffLine':
