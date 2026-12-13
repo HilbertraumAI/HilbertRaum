@@ -105,6 +105,8 @@ import type {
   HandoffArgument,
   ImportFileAnswer,
   ImportFileArgument,
+  NoticeAnswer,
+  NoticeArgument,
   SupportDetailsAnswer,
   SupportDetailsArgument,
   UpdatesStatus
@@ -199,6 +201,9 @@ const api = {
    *  `{ action: 'restart', version }`, `{ action: 'continue' }`, and `{ action, confirmToken }` for `confirm` and
    *  `abort`. One answer per call, codes and parameters only. */
   updatesHandoff: (argument: HandoffArgument): Promise<HandoffAnswer> => ipcRenderer.invoke(IPC.updatesHandoff, argument),
+  /** A notice of the channel's list became visible in a place (`shown`) or its close button was pressed (`closed`) (T7.9;
+   *  docs/app-updates.md §5.7 "The notice channel"): `{ event, code }`. Answers `noted` or `ignored`, never a refusal. */
+  updatesNotice: (argument: NoticeArgument): Promise<NoticeAnswer> => ipcRenderer.invoke(IPC.updatesNotice, argument),
 
   // ---- Models + runtime ----
   // `lazyVerify` (RT-3): every routine caller passes true so only the active model is hashed

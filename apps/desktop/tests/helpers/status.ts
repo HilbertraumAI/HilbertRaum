@@ -209,7 +209,8 @@ export function updatesStatus(over: Partial<UpdatesStatus> = {}): UpdatesStatus 
 
 /** The drive part of a prepared drive with nothing to say: a real `updates/`, the policy allows updates and its file
  *  reads, nothing in progress or staged, no notice, the sweep over, no support month, no offer, no update confirmed in
- *  this process (T7.5a part A2's `updated`). */
+ *  this process (T7.5a part A2's `updated`), no outcome notice and no last attempt (T7.9 part A's `outcome` and
+ *  `lastAttempt`), and a run that is not older than the drive (`olderThanDrive`, null until T7.9 part B). */
 export function preparedDrive(
   over: Partial<Extract<UpdatesDriveStatus, { kind: 'prepared' }>> = {}
 ): Extract<UpdatesDriveStatus, { kind: 'prepared' }> {
@@ -224,6 +225,9 @@ export function preparedDrive(
     supportEnd: { state: 'absent' },
     offer: null,
     updated: null,
+    outcome: null,
+    lastAttempt: null,
+    olderThanDrive: null,
     ...over
   }
 }

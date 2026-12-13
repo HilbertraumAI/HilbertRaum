@@ -2087,6 +2087,7 @@ export const de: Record<keyof typeof en, string> = {
   'diag.audit.knowledge_pack_article_saved': 'Wissenspaket-Artikel als Dokument gespeichert',
   'diag.audit.update_staged': 'Update vorbereitet',
   'diag.audit.update_applied': 'Update installiert',
+  'diag.audit.update_rolled_back': 'Vorherige Version wiederhergestellt',
   'diag.accel.gpuFallbackName': 'Grafikkarte',
   'diag.accel.gpu': '{name} (GPU)',
   'diag.accel.mock': 'Eingebauter Demo-Modus',

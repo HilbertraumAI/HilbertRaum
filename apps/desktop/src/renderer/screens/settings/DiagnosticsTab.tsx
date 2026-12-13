@@ -100,7 +100,9 @@ const AUDIT_TYPE_LABELS: Record<AuditEventType, MessageKey> = {
   // App update (W-18; T6.10b): an import that prepared an update while the workspace was unlocked.
   update_staged: 'diag.audit.update_staged',
   // App update (W-18; T7.5a part A2): the start confirmation newly confirmed an update on the drive.
-  update_applied: 'diag.audit.update_applied'
+  update_applied: 'diag.audit.update_applied',
+  // App update (W-18; T7.9 part A): an update did not start, and the previous version was used again.
+  update_rolled_back: 'diag.audit.update_rolled_back'
 }
 
 function auditLabel(type: AuditEventType, t: I18n['t']): string {

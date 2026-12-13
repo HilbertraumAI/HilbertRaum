@@ -74,15 +74,15 @@ import { workspaceStandIn } from '../helpers/workspace-stand-in'
 const handlers = ipcState.handlers as unknown as IpcHandlers
 
 const UPDATES_FIXTURES = join(DESKTOP_ROOT, 'tests', 'fixtures', 'updates')
-/** F-14's update channels: PR-6a's four, PR-6b's one and PR-7b's hand-off channel (taken from `pr7b` by name; its
- *  notice channel is T7.9's), the golden list T6.0b, T6.10a and T7.0g wrote from the record (updates-ipc.test.ts's R1). */
+/** F-14's update channels: PR-6a's four, PR-6b's one and PR-7b's two (the hand-off and the notice channel), the golden
+ *  list T6.0b, T6.10a and T7.0g wrote from the record (updates-ipc.test.ts's R1). T7.9 part A (a recorded changed
+ *  assertion): the whole `pr7b`, where T7.1 took its hand-off entry alone. */
 const F14 = JSON.parse(readFileSync(join(UPDATES_FIXTURES, 'import', 'f14-locked-channels.json'), 'utf8')) as {
   pr6a: string[]
   pr6b: string[]
   pr7b: Array<{ channel: string }>
 }
-const F14_HANDOFF = F14.pr7b.filter((entry) => entry.channel === 'updates:handoff').map((entry) => entry.channel)
-const F14_CHANNELS = [...F14.pr6a, ...F14.pr6b, ...F14_HANDOFF]
+const F14_CHANNELS = [...F14.pr6a, ...F14.pr6b, ...F14.pr7b.map((entry) => entry.channel)]
 /** The gate's state and the "Copy details for support" pair. */
 const GATE_CHANNELS = [IPC.getLogTail, IPC.getWorkspaceState, IPC.writeClipboard]
 
@@ -105,6 +105,7 @@ const STAND_IN_SERVICE: UpdateService = {
   discardStaged: async () => ({ kind: 'not-staged' }),
   supportDetails: async () => ({ kind: 'details', text: 'HilbertRaum support details\n' }),
   handoff: async () => ({ kind: 'none' }),
+  notice: async () => ({ kind: 'ignored' }),
   setAuditHook: () => undefined,
   setHandoffQuit: () => undefined,
   setHandoffQuestions: () => undefined,
@@ -396,8 +397,9 @@ describe('a back-end start that throws still answers the update channels, on the
     writeFileSync(join(root, 'workspace'), 'not a folder')
     const { build, updates } = realUpdates(goldenCopy())
     expect(runBackendStart(startOver(root), { ...deps, paths: () => layout, updates })).toEqual({ cause: 'other', code: 'EEXIST' })
-    // T7.1 rulings Q1: PR-7b's hand-off channel is in the list by name; `pr7b` holds it and the notice channel (T7.9's).
+    // T7.1 rulings Q1: `pr7b` holds the hand-off and the notice channel; T7.9 part A registers both, F-14's final seven.
     expect(F14.pr7b.map((entry) => entry.channel)).toEqual(['updates:handoff', 'updates:notice'])
+    expect(F14_CHANNELS).toHaveLength(7)
     expect([...handlers.keys()].sort()).toEqual(FAILURE_CHANNELS)
     expect(build).toHaveBeenCalledTimes(1)
     expect(build.mock.calls[0]![0]).toBe(layout)
@@ -422,8 +424,9 @@ describe('a back-end start that throws still answers the update channels, on the
     expect([...handlers.keys()].sort()).toEqual(FAILURE_CHANNELS)
     expect(build).toHaveBeenCalledTimes(1)
     const lines = await copiedLines()
-    // The update part's six channels (T7.1 adds `updates:handoff`).
-    expect(lines.some((l) => l.endsWith('Backend start: removed the channels the partial start had registered {"released":6}'))).toBe(true)
+    // The update part's seven channels (T7.1 adds `updates:handoff`; T7.9 part A `updates:notice`, a recorded changed
+    // assertion: 6 → 7).
+    expect(lines.some((l) => l.endsWith('Backend start: removed the channels the partial start had registered {"released":7}'))).toBe(true)
     // Electron's second-handler refusal never met: nothing failed to register.
     expect(lines.filter((l) => l.includes('could not be registered'))).toEqual([])
     expect((await invoke(handlers, IPC.updatesStatus)).result).toMatchObject({

@@ -2094,6 +2094,7 @@ export const uk: UiCatalog<'uk'> = {
   'diag.audit.knowledge_pack_article_saved': 'Статтю з пакету знань збережено як документ',
   'diag.audit.update_staged': 'Оновлення підготовлено',
   'diag.audit.update_applied': 'Update installed',
+  'diag.audit.update_rolled_back': 'Previous version restored',
   'diag.accel.gpuFallbackName': 'Відеокарта',
   'diag.accel.gpu': '{name} (GPU)',
   'diag.accel.mock': 'Вбудований демонстраційний режим',

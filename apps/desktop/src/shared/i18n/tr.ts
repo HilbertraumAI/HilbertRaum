@@ -1932,6 +1932,7 @@ export const tr: UiCatalog<'tr'> = {
   'diag.audit.knowledge_pack_article_saved': 'Bilgi paketi makalesi belge olarak kaydedildi',
   'diag.audit.update_staged': 'Güncelleme hazırlandı',
   'diag.audit.update_applied': 'Update installed',
+  'diag.audit.update_rolled_back': 'Previous version restored',
   'diag.accel.gpuFallbackName': 'Ekran kartı',
   'diag.accel.gpu': '{name} (GPU)',
   'diag.accel.mock': 'Yerleşik demo modu',

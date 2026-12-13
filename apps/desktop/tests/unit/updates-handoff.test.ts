@@ -586,7 +586,9 @@ async function expectStatus(h: Harness, want: Json, label: string): Promise<void
   const s = await h.service.status()
   const drive = s.drive as Json
   for (const [key, value] of Object.entries(want)) {
-    if (key === 'olderThanDrive' || key === 'outcome' || key === 'lastAttempt' || key === 'updated') continue // T7.9 / later owners
+    // T7.9 part A (a recorded changed assertion): `outcome` and `lastAttempt` are built now, so a case that names them is
+    // held to them; `olderThanDrive` (T7.9 part B) and `updated` (the confirmation's rows) stay with their owners.
+    if (key === 'olderThanDrive' || key === 'updated') continue
     const got = key === 'handoff' ? s.handoff : drive[key]
     expect(got, `${label}: status ${key}`).toEqual(value)
   }

@@ -502,7 +502,10 @@ export const IPC = {
   /** "Restart and update" and "Continue the update" (PR-7b, T7.1; record §5.4 "The hand-off channel"): `{ action }` with
    *  `restart` (and the staged `version`), `continue`, `confirm` or `abort` (each with the dialog's `confirmToken`);
    *  answers codes and parameters only. Never a path. */
-  updatesHandoff: 'updates:handoff'
+  updatesHandoff: 'updates:handoff',
+  /** A notice the window showed or closed (PR-7b, T7.9; record §5.7 "The notice channel"): `{ event, code }`, `event`
+   *  `shown` or `closed`, `code` one of the channel's closed list; answers `noted` or `ignored`. Never a path. */
+  updatesNotice: 'updates:notice'
   // ---- end of F-14's block
 } as const
 

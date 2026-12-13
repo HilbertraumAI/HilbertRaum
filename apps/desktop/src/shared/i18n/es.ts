@@ -2047,6 +2047,7 @@ export const es: UiCatalog<'es'> = {
     'Artículo de un paquete de conocimiento guardado como documento',
   'diag.audit.update_staged': 'Actualización preparada',
   'diag.audit.update_applied': 'Update installed',
+  'diag.audit.update_rolled_back': 'Previous version restored',
   'diag.accel.gpuFallbackName': 'Tarjeta gráfica',
   'diag.accel.gpu': '{name} (GPU)',
   'diag.accel.mock': 'Modo de demostración integrado',

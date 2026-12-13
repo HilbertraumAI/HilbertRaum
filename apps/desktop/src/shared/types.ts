@@ -3846,6 +3846,11 @@ export type AuditEventType =
    *  at the process's first unlock or create (a process that never admits work drops it; its `confirmed` line in the
    *  drive's `update.log` is the record). Content-free: a fixed message and metadata `{ version }` only. */
   | 'update_applied'
+  /** App update (W-18, docs/app-updates.md §8.6; T7.9 part A): the window closed the outcome `UPD-FALLBACK`,
+   *  `UPD-FALLBACK-AGAIN` or `UPD-BLOCKED` and `updates/last-result.seen` was written for its line; written at once while
+   *  the workspace admits work, else kept in memory (one) and written at the process's first unlock or create. At most
+   *  once per line. Content-free: a fixed message and metadata `{ version }` only, the version that did not start. */
+  | 'update_rolled_back'
 
 /** One audit-log entry (a `runtime_events` row), newest-first over the IPC surface. */
 export interface AuditEvent {

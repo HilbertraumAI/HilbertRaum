@@ -2082,6 +2082,7 @@ export const ru: UiCatalog<'ru'> = {
   'diag.audit.knowledge_pack_article_saved': 'Статья из пакета знаний сохранена как документ',
   'diag.audit.update_staged': 'Обновление подготовлено',
   'diag.audit.update_applied': 'Update installed',
+  'diag.audit.update_rolled_back': 'Previous version restored',
   'diag.accel.gpuFallbackName': 'название неизвестно',
   'diag.accel.gpu': 'Видеокарта — {name}',
   'diag.accel.mock': 'Встроенный демо-режим',

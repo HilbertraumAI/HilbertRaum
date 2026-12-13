@@ -72,7 +72,7 @@ vi.mock('../../src/main/services/updates/bundle', async (importOriginal) => {
 })
 
 import { createHash } from 'node:crypto'
-import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { open as openFile, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, relative, sep } from 'node:path'
@@ -87,6 +87,7 @@ import { readKitSupport } from '../../src/main/services/updates/kit-support'
 import {
   createUpdateService,
   NODE_START_FS,
+  START_WAIT_MS,
   type HandoffQuestions,
   type StartFileSystem,
   type UpdateAuditEvent,
@@ -1828,6 +1829,85 @@ describe('status.offer: held only while it agrees with the service\u{2019}s own 
   })
 })
 
+// T7.9 part A (record §5.7 "`updates:status`'s PR-7b fields": `outcome` and `lastAttempt` "computed when asked, from reads
+// under §3.5's 250 ms rule, and the reads are held while a run, a discard or a hand-off goes"; brief item 2: from the
+// offer's one read of last-result.txt). The values themselves are tests/fixtures/updates/notices/outcome.json's
+// (updates-outcome.test.ts); these rows hold how they are read.
+describe('status.outcome and status.lastAttempt: the offer\u{2019}s one read, held while a run goes, null after a counted close (T7.9 part A)', () => {
+  const lastResultReads = (h: Harness): number => h.staging.calls.filter((call) => call === 'lstat updates/last-result.txt').length
+  const notices = async (h: Harness): Promise<Record<string, unknown>> => {
+    const drive = (await h.service.status()).drive
+    if (drive.kind !== 'prepared') return { drive: 'none' }
+    return { offer: drive.offer, outcome: drive.outcome, lastAttempt: drive.lastAttempt }
+  }
+  /** A helper-blocked line of the stand-in's computer and boot (handoffStandIn: win32's host, boot 1,700,000,000). */
+  const HELPER_BLOCKED = { file: 'updates/last-result.txt', data: { text: '\nhelper-blocked 1.1.0 aaaaaaaaaaaaaaa1 os=win32 boot=1700000000\n' } }
+
+  it('ready: the offer, the outcome and the last attempt from one lstat of last-result.txt per status call, and none more inside 250 ms', async () => {
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }, HELPER_BLOCKED])
+    expect(await notices(h)).toEqual({
+      offer: { kind: 'ready', version: '1.1.0' },
+      outcome: { code: 'UPD-HELPER-BLOCKED', version: '1.1.0', params: { retry: true } },
+      lastAttempt: { code: 'helper-blocked', version: '1.1.0' }
+    })
+    expect(lastResultReads(h)).toBe(1)
+    h.mono.value += 249
+    await notices(h)
+    expect(lastResultReads(h), 'inside 250 ms: the last reads').toBe(1)
+    h.mono.value += 1
+    await notices(h)
+    expect(lastResultReads(h), '250 ms later: one read again').toBe(2)
+  })
+
+  it('continue: the offer\u{2019}s count and the outcome from the same one read of last-result.txt', async () => {
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }])
+    await h.service.status()
+    mkdirSync(h.drive.at('updates/applying'))
+    writeFileSync(h.drive.at('updates/last-result.txt'), '\ntimeout 1.1.0 271828182845\n')
+    h.mono.value += 250
+    const reads = lastResultReads(h)
+    expect(await notices(h)).toEqual({
+      offer: { kind: 'continue', version: null },
+      outcome: { code: 'UPD-TIMEOUT', version: '1.1.0', params: {} },
+      lastAttempt: { code: 'timeout', version: '1.1.0' }
+    })
+    expect(lastResultReads(h) - reads).toBe(1)
+  })
+
+  it('held while a run goes: the reads its start found, none of the drive meanwhile; read again once it ended', async () => {
+    held = gate()
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }, { file: 'updates/last-result.txt', data: { text: '\nincomplete 1.0.5 161803398874\n' } }], {
+      build: STD_BUILD(),
+      dialog: ['file'],
+      stagingRules: [{ call: 'mkdir', when: (rel) => rel.startsWith('updates/staging/.incoming-'), hold: held }]
+    })
+    const before = { outcome: { code: 'UPD-INCOMPLETE', version: '1.0.5', params: {} }, lastAttempt: { code: 'incomplete', version: '1.0.5' } }
+    expect(await notices(h)).toMatchObject(before)
+    const run = tracked(h.service.importFile())
+    await held.reached
+    appendFileSync(h.drive.at('updates/last-result.txt'), '\nio-error 1.1.0 271828182845\n')
+    h.mono.value += 1_000
+    const reads = lastResultReads(h)
+    expect(await notices(h), 'held: the last reads').toMatchObject(before)
+    expect(lastResultReads(h), 'nothing read while the run goes').toBe(reads)
+    held.release()
+    expect(await run.promise).toMatchObject({ kind: 'staged' })
+    // The commit cleared the mark the io-error line set (record §4.5 "The cleared line"): no outcome, the attempt stays.
+    expect(await notices(h)).toMatchObject({ outcome: null, lastAttempt: { code: 'io-error', version: '1.1.0' } })
+  })
+
+  it('null for the rest of the process once a closed of it counted, whatever the file holds later; the last attempt stays', async () => {
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }, { file: 'updates/last-result.txt', data: { text: '\nfallback 1.1.0 271828182845\n' } }])
+    expect(await notices(h)).toMatchObject({ outcome: { code: 'UPD-FALLBACK', version: '1.1.0', params: {} } })
+    expect(await h.service.notice({ event: 'shown', code: 'UPD-FALLBACK' })).toEqual({ kind: 'noted' })
+    expect(await h.service.notice({ event: 'closed', code: 'UPD-FALLBACK' })).toEqual({ kind: 'noted' })
+    expect(await notices(h)).toMatchObject({ outcome: null, lastAttempt: { code: 'fallback', version: '1.1.0' } })
+    appendFileSync(h.drive.at('updates/last-result.txt'), '\nio-error 1.1.0 314159265358\n')
+    h.mono.value += 1_000
+    expect(await notices(h)).toMatchObject({ outcome: null, lastAttempt: { code: 'io-error', version: '1.1.0' } })
+  })
+})
+
 describe('a cancel after the data pass, and the reads after a run (record §3.5 updates:cancel, updates:status; T6.2 review B M-2, m-5)', () => {
   it('a cancel answered stopping while the last member is moved is honoured: cancelled, nothing staged, import-cancelled (review B P1)', async () => {
     held = gate()
@@ -2062,7 +2142,9 @@ describe('the start step\u{2019}s branches without a row before (record §4.5 "T
       })
       expect(h.start.calls, 'step (2) never ran').toEqual(['readdirSync .', 'lstatSync updates'])
       expect(statusForm(await h.service.status())).toMatchObject({ staged: null, notice: null, sweeping: false })
-      expect(h.staging.calls).toEqual([])
+      // No sweep: no staging call but status's own read of last-result.txt for `outcome` and `lastAttempt` (T7.9 part A,
+      // a recorded changed assertion: `[]` before, when status read the file only for an offer of a staged version).
+      expect(h.staging.calls).toEqual(['lstat updates/last-result.txt'])
       expect(isAbsent(h.drive.at('updates/staging/.incoming-1.2.0'))).toBe(false)
       expect(warn).toHaveBeenCalledWith('Update service: the start step failed', { code: 'EIO', syscall: null })
       expect(JSON.stringify(warn.mock.calls)).not.toContain('secret')
@@ -2847,5 +2929,40 @@ describe('the start confirmation in the service: status.drive.updated, the latch
     held.release()
     await confirmation
     expect(isAbsent(h.drive.at(MARKER)), 'the marker made').toBe(false)
+  })
+
+  // T7.9 part A, rulings Q11 (record §5.7 "`updates:status`'s PR-7b fields", its ruling clause): a status call made while
+  // the confirmation runs answers once it has ended, so a window that reads once at mount sees `updated`; but it waits at
+  // most START_WAIT_MS from the call (the confirmation's own file calls have no bound: A2 review lens B, B-3). Both rows
+  // hold the confirmation where the Q12 row does, at `mkdir updates/confirmed`.
+  it('a status call made while the confirmation runs answers once it has ended, with updated set (Q11)', async () => {
+    held = gate()
+    const h = harness(WIN32, [NAMES_RUNNING], { ...DRIVE_APP, stagingRules: [{ call: 'mkdir', when: (rel) => rel === 'updates/confirmed', hold: held }] })
+    const confirmation = h.service.confirmAtWindowUp()
+    await held.reached
+    const answer = tracked(h.service.status())
+    await turns(3)
+    expect(answer.settled(), 'status waits for the confirmation').toBe(false)
+    held.release()
+    await confirmation
+    expect(updatedOf(await answer.promise)).toEqual({ version: '1.0.0', summary: null })
+  })
+
+  it('a confirmation that does not end holds a status call START_WAIT_MS from the call, no longer: it answers then, updated null (Q11)', async () => {
+    vi.useRealTimers()
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    held = gate()
+    const h = harness(WIN32, [NAMES_RUNNING], { ...DRIVE_APP, stagingRules: [{ call: 'mkdir', when: (rel) => rel === 'updates/confirmed', hold: held }] })
+    const confirmation = h.service.confirmAtWindowUp()
+    await held.reached
+    const answer = tracked(h.service.status())
+    await vi.advanceTimersByTimeAsync(START_WAIT_MS - 1)
+    expect(answer.settled(), 'status waits while the confirmation goes').toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(updatedOf(await answer.promise)).toBeNull()
+    held.release()
+    vi.useRealTimers()
+    await confirmation
+    expect(updatedOf(await h.service.status()), 'the confirmation ended: updated from then on').toEqual({ version: '1.0.0', summary: null })
   })
 })

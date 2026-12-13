@@ -8,6 +8,7 @@ import { log } from '../logging'
 import type { ResolvedPaths } from '../workspace'
 import { folderContainment, openWriteTemp, sameShreddableFile, type OpenFacts } from '../workspace-vault'
 import { readDriveRelease, type DriveReleaseRead } from './drive-release'
+import { UPDATE_NOTICE_CODES } from './outcome'
 import { parseSemver } from './version'
 
 // `<drive>/updates/update.log`: the plaintext support log on the drive (app-update plan W-14, W-68; F-11, frozen;
@@ -508,7 +509,10 @@ const EVENTS = {
   confirmed: [{ key: 'version', rule: 'V', sentinels: ['unknown'] }],
   /** P7 (T7.5a; record §5.7 "`unconfirmed.txt` is stale"): the confirmation deleted `updates/unconfirmed.txt` as stale or
    *  damaged. Data-fed: `version`, the file's first field when its first line is valid, else `unknown`. */
-  'unconfirmed-stale': [{ key: 'version', rule: 'V', sentinels: ['unknown'] }, { key: 'reason', oneOf: ['stale', 'damaged'] }]
+  'unconfirmed-stale': [{ key: 'version', rule: 'V', sentinels: ['unknown'] }, { key: 'reason', oneOf: ['stale', 'damaged'] }],
+  /** P7 (T7.9 part A; record §5.7 "When a shown notice is logged", §5.4's events): the first `shown` of a code in this
+   *  process, written only when that notice holds by main's own reads; `code` the notice channel's closed list. */
+  notice: [{ key: 'code', oneOf: UPDATE_NOTICE_CODES }]
 } as const satisfies Readonly<Record<string, readonly UpdateLogFieldSpec[]>>
 
 /** A registered event's name: the only events the appender writes. */

@@ -1,8 +1,8 @@
 // The update service (app-update W-4, W-5, W-82; F-5, F-14's service half, F-21's refusal; docs/app-updates.md §3.5,
-// §3.6, §4.5): one object per process behind the five update channels callable while locked (T6.3 registers its first
+// §3.6, §4.5): one object per process behind the update channels callable while locked (T6.3 registers its first
 // four methods as `updates:importFile`, `updates:status`, `updates:cancel` and `updates:discardStaged`, T6.10a the fifth
-// as `updates:supportDetails`, §5.9's block, and T7.1 the sixth as `updates:handoff`, §5.4's checks before the lock),
-// built with its start step. It runs an update file's import in the
+// as `updates:supportDetails`, §5.9's block, T7.1 the sixth as `updates:handoff`, §5.4's checks before the lock, and
+// T7.9 the seventh as `updates:notice`, §5.7's notice channel), built with its start step. It runs an update file's import in the
 // record's order over the reader (bundle.ts) and the drive's functions (staging.ts), holds the run's state, the one-time old-file token, the staged update and the sweep's notice, and writes
 // every update.log line of the import from the facts each verdict carries. Every answer is a typed code with its
 // parameters (shared/updates/import-types.ts), never copy, never an address, never a path.
@@ -33,12 +33,20 @@
 // `confirmAtWindowUp`, which main calls when its first window shows on the backend start's success path, runs
 // confirm.ts's confirmation once per process, after step (1)'s removal alone (at most 10 s, never the sweep). A newly
 // made marker sets `status.drive.updated` for the process and tells the audit hook `update_applied`; one the hook drops
-// is kept and handed over again at the next `workspaceUnlocked` (record §8.6). It is no run (Q12).
+// is kept and handed over again at the next `workspaceUnlocked` (record §8.6). It is no run (Q12). A `status` call made
+// while it runs answers once it has ended, but waits at most START_WAIT_MS from the call (T7.9 rulings Q11).
+//
+// The outcome notices and the notice channel (record §5.7 "`updates:status`'s PR-7b fields", "The notice channel",
+// "When a shown notice is logged"; T7.9 part A): `status.drive.outcome` and `lastAttempt` come from the offer's one read
+// of `last-result.txt` (outcome.ts computes them), under the same 250 ms rule and held as the offer is. `notice` answers
+// the window's `shown` and `closed`: one `notice` line per code and process, only for a notice that holds by these
+// reads; a counted `closed` of an outcome ends `outcome` for the process and writes `last-result.seen` (outcome.ts's
+// writeSeenLine), and for a rolled-back version tells the audit hook `update_rolled_back`, kept as `update_applied` is.
 //
 // What it does not do: open the file dialog (main hands its own in), register a channel or check a sender (T6.3), read
 // or write anything under `workspace/`, or read anything under a root that is no prepared drive. It writes on the drive
 // only through staging.ts, the reader's data pass into the folders staging made, confirm.ts (through the staging
-// calls) and the update.log appender. It takes
+// calls), outcome.ts's write of `last-result.seen` and the update.log appender. It takes
 // every host value from its caller (the paths, the key set, the running version, the system and its version, the
 // clock, the reads, the dialog, the appender and the file-system calls), so it runs in Node without Electron.
 
@@ -58,6 +66,7 @@ import { confirmStart } from './confirm'
 import { driveAppVersion, type DriveReleaseRead, type RootApp } from './drive-release'
 import type { UpdateKey } from './envelope'
 import {
+  HANDOFF_TRIES,
   checkDriveForContinue,
   checkStaged,
   continueCap,
@@ -77,8 +86,9 @@ import {
 import { handOff, type AfterLockParts, type HandoffControl, type LockOutcome } from './handoff-spawn'
 import { readKeptEnvelope, type KeptEnvelope } from './kept-envelope'
 import type { KitSupportRead } from './kit-support'
-import { appendHelperBlocked, readLastResultForCount, type ThisComputer } from './last-result'
+import { appendHelperBlocked, failedHandoffCount, readLastResultForCount, type LastResultCountRead, type ThisComputer } from './last-result'
 import { foldMemberName } from './member-name'
+import { isOutcomeCode, lastAttemptOf, noticeRequestOf, outcomeOf, readSeenLine, writeSeenLine, type OutcomeRead } from './outcome'
 import type { PayloadInput } from './payload'
 import {
   UPDATES_FOLDER,
@@ -120,10 +130,13 @@ import type {
   ImportRunStatus,
   ImportUpdateFacts,
   ImportWarning,
+  NoticeAnswer,
   StagingLinkName,
   StagingRefused,
   SupportDetailsAnswer,
   SupportEndStatus,
+  UpdateLastAttempt,
+  UpdateNoticeCode,
   UpdatePolicyStatus,
   UpdateOffer,
   UpdateSummaryMap,
@@ -197,9 +210,11 @@ export interface UpdateReads {
 }
 
 /** A content-free event for the workspace's audit log (record §8.6, W-18): what the audit sink is told. `update_applied`
- *  (T7.5a part A2): the start confirmation newly made `confirmed/<V>_<os>`. */
+ *  (T7.5a part A2): the start confirmation newly made `confirmed/<V>_<os>`. `update_rolled_back` (T7.9 part A): a counted
+ *  `closed` of UPD-FALLBACK, UPD-FALLBACK-AGAIN or UPD-BLOCKED whose write of `last-result.seen` succeeded; `version`
+ *  the line's, the one that did not start. */
 export interface UpdateAuditEvent {
-  readonly event: 'update_staged' | 'update_applied'
+  readonly event: 'update_staged' | 'update_applied' | 'update_rolled_back'
   readonly version: string
 }
 /** Whether the sink wrote the event, or dropped it because the workspace admits no work (record §5.7 "The confirmation
@@ -290,8 +305,8 @@ export interface ArmedHandoff {
 /** The quit a redeemed `confirm` starts (set where the app's quit lives; none set means none can start). */
 export type HandoffQuit = (armed: ArmedHandoff) => void
 
-/** The six channels' methods (record §3.5, §5.4, §5.9), the audit sink the normal start sets and the failure state
- *  never sets, and the hand-off's quit and questions. */
+/** The seven channels' methods (record §3.5, §5.4, §5.7, §5.9), the audit sink the normal start sets and the failure
+ *  state never sets, and the hand-off's quit and questions. */
 export interface UpdateService {
   importFile(argument?: unknown, caller?: unknown): Promise<ImportFileAnswer>
   status(): Promise<UpdatesStatus>
@@ -301,6 +316,8 @@ export interface UpdateService {
   supportDetails(argument?: unknown): Promise<SupportDetailsAnswer>
   /** "Restart and update", "Continue the update" and their confirmation (record §5.4 "The channel"). */
   handoff(argument?: unknown): Promise<HandoffAnswer>
+  /** A notice the window showed or closed (record §5.7 "The notice channel"): `noted` or `ignored`, never a refusal. */
+  notice(argument?: unknown): Promise<NoticeAnswer>
   setAuditHook(hook: UpdateAuditHook | null): void
   setHandoffQuit(quit: HandoffQuit | null): void
   setHandoffQuestions(questions: HandoffQuestions | null): void
@@ -562,6 +579,22 @@ interface DriveReads {
   readonly supportEnd: SupportEndStatus
 }
 
+/** What the offer's reads found (record §5.7 `offer`, `outcome`, "'Last update attempt'"): the offer and, from the same
+ *  one read of `last-result.txt`, the outcome with the line it was read from, and the last attempt. */
+interface NoticeReads {
+  readonly offer: UpdateOffer | null
+  readonly outcome: OutcomeRead | null
+  readonly lastAttempt: UpdateLastAttempt | null
+}
+const NO_NOTICE_READS: NoticeReads = Object.freeze({ offer: null, outcome: null, lastAttempt: null })
+
+const NOTED: NoticeAnswer = Object.freeze({ kind: 'noted' })
+const IGNORED: NoticeAnswer = Object.freeze({ kind: 'ignored' })
+/** The notices main cannot check (record §5.7 "When a shown notice is logged"): the reminders and the Mac notice. */
+const UNCHECKED_NOTICES: ReadonlySet<UpdateNoticeCode> = new Set<UpdateNoticeCode>(['UPD-AGE-REMINDER', 'UPD-SUPPORT-ENDED', 'UPD-SUPPORT-ENDED-LONG-AGO', 'UPD-MAC-CACHE-COPY'])
+/** The outcomes whose counted `closed` is `update_rolled_back` (record §8.6). */
+const ROLLED_BACK_NOTICES: ReadonlySet<UpdateNoticeCode> = new Set<UpdateNoticeCode>(['UPD-FALLBACK', 'UPD-FALLBACK-AGAIN', 'UPD-BLOCKED'])
+
 type PreparedPaths = NonNullable<UpdateServiceDeps['paths']>
 
 class Service implements UpdateService {
@@ -575,7 +608,8 @@ class Service implements UpdateService {
   /** This start's sweep proved the staged state, and nothing has set `staged` to null since (record §5.9 `Staged
    *  update`): set only where the sweep takes the plan's `staged`, cleared wherever `staged` goes to null. */
   private stagedProven = false
-  private notice: DamagedOnDriveNotice | null = null
+  /** The sweep's notice, UPD-FILE-DAMAGED-ON-DRIVE (`status.drive.notice`). */
+  private sweepNotice: DamagedOnDriveNotice | null = null
   private token: Token | null = null
   /** The last import line this process wrote, for the repeated-refusal rule (N-7). */
   private lastImportLine: { readonly code: string | null; readonly beforeDialog: boolean } | null = null
@@ -599,6 +633,8 @@ class Service implements UpdateService {
   private removal: Promise<void> = Promise.resolve()
   /** The start confirmation's run, once per process (the latch). */
   private confirmation: Promise<void> | null = null
+  /** That run has ended: a `status` call no longer waits for it (T7.9 rulings Q11). */
+  private confirmationEnded = false
   /** `UPD-UPDATED` (record §5.7): set when this start newly made `confirmed/<V>_<os>`, for the process. */
   private updated: UpdatesUpdated | null = null
   /** The audit events the hook dropped, one per kind, handed over again at the next `workspaceUnlocked` (record §8.6). */
@@ -617,8 +653,20 @@ class Service implements UpdateService {
   private applyingHeld = false
   /** The last hand-off line this process wrote: its event, reason, class and code (one line per repeated refusal). */
   private lastHandoffLine: string | null = null
-  /** The last offer, by the monotonic time it was read and the state it was read in (the 250 ms rule). */
-  private offerRead: { readonly at: number; readonly key: string; readonly offer: UpdateOffer | null } | null = null
+  /** The offer's last reads (the offer, the outcome, the last attempt), by the monotonic time they were taken and the
+   *  state they were taken in (the 250 ms rule). */
+  private offerRead: { readonly at: number; readonly key: string; readonly reads: NoticeReads } | null = null
+  /** The outcome and its line of the last `status` answer that carried one (record §5.7 "The notice channel": a `closed`
+   *  of an outcome counts only for that line, while it is still the last valid line). */
+  private carried: OutcomeRead | null = null
+  /** A `closed` of the outcome counted: `outcome` is null for the rest of the process (one try per process, Q9 (c)). */
+  private outcomeClosed = false
+  /** The codes the window reported `shown` in this process while their notice held, whether or not the line could be
+   *  written (a `closed` counts only for these), and the codes whose `notice` line was written. */
+  private readonly shownCodes = new Set<UpdateNoticeCode>()
+  private readonly loggedCodes = new Set<UpdateNoticeCode>()
+  /** The notice calls, one at a time: a `closed` and its write never overlap another call. */
+  private noticeTail: Promise<unknown> = Promise.resolve()
 
   constructor(deps: UpdateServiceDeps) {
     this.deps = deps
@@ -727,13 +775,13 @@ class Service implements UpdateService {
       const plan = await planSweep(ctx, updatesDir)
       this.staged = plan.staged
       this.stagedProven = plan.stagedProven
-      this.notice = plan.notice
+      this.sweepNotice = plan.notice
       for (const failure of await carryOutSweep(ctx, plan)) reportCause('a removal the start-up sweep decided failed', failure.cause, { reason: failure.reason })
       for (const fields of sweptLogFields(plan)) this.appendLine('staging-swept', fields)
     } catch (error) {
       this.staged = null
       this.stagedProven = false
-      this.notice = null
+      this.sweepNotice = null
       report('the start-up sweep failed', error)
     } finally {
       this.sweeping = false
@@ -890,7 +938,7 @@ class Service implements UpdateService {
     }
     this.reportLeft('the commit', commit.incomingLeft)
     this.staged = { version }
-    this.notice = null
+    this.sweepNotice = null
     this.driveReads = null
     this.offerRead = null
     this.importLine(
@@ -945,7 +993,11 @@ class Service implements UpdateService {
   // ---- updates:status
 
   async status(): Promise<UpdatesStatus> {
+    // Q11: the confirmation at window up changes the drive too, so a call made while it runs waits for it, but at most
+    // START_WAIT_MS from the call (its own file calls have no bound).
+    const confirmation = this.confirmationWait()
     await this.wait
+    await confirmation
     const run = this.run
     const call = this.handoffCall
     const drive = this.driveStatus(run)
@@ -954,9 +1006,34 @@ class Service implements UpdateService {
       available: this.deps.keys.length > 0,
       import: run?.status ?? IDLE,
       buildDate: quietly(null, () => this.deps.reads.buildDate()),
-      drive: drive.kind === 'prepared' ? { ...drive, offer: await this.offer(drive) } : drive,
+      drive: drive.kind === 'prepared' ? await this.withNotices(drive) : drive,
       handoff: call === null ? null : call.status
     }
+  }
+
+  /** Resolved once the confirmation at window up has ended, or START_WAIT_MS after this call, whichever comes first; at
+   *  once when it never ran or has ended (T7.9 rulings Q11). */
+  private confirmationWait(): Promise<void> {
+    const confirmation = this.confirmation
+    if (confirmation === null || this.confirmationEnded) return Promise.resolve()
+    return new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, START_WAIT_MS)
+      ;(timer as { unref?: () => void }).unref?.()
+      const done = (): void => {
+        clearTimeout(timer)
+        resolve()
+      }
+      confirmation.then(done, done)
+    })
+  }
+
+  /** The prepared drive part with the offer's reads: the offer, the outcome (null once a `closed` of it counted) and the
+   *  last attempt. An answer that carries an outcome is the one a later `closed` names. */
+  private async withNotices(drive: Extract<UpdatesDriveStatus, { kind: 'prepared' }>): Promise<UpdatesDriveStatus> {
+    const reads = await this.noticeReads(drive)
+    const outcome = this.outcomeClosed ? null : reads.outcome
+    if (outcome !== null) this.carried = outcome
+    return { ...drive, offer: reads.offer, outcome: outcome?.outcome ?? null, lastAttempt: reads.lastAttempt }
   }
 
   private driveStatus(run: Run | null): UpdatesDriveStatus {
@@ -970,74 +1047,100 @@ class Service implements UpdateService {
       policy: run?.policy ? policyStatus(run.policy) : policy,
       inProgress,
       staged: updatesFolder === 'real' ? this.staged : null,
-      notice: this.notice,
+      notice: this.sweepNotice,
       sweeping: this.sweeping,
       supportEnd,
       updated: this.updated,
-      offer: null
+      offer: null,
+      outcome: null,
+      lastAttempt: null,
+      // T7.9 part B's field: null until then.
+      olderThanDrive: null
     }
   }
 
   /**
-   * `status`'s `offer` (§5.7 `offer`): none while the start step's asynchronous part goes or `updates/` is no real
-   * folder; "Continue the update" for an `updates/applying/` this process does not hold, whose `handoff.txt` reads and
-   * whose cap and failed-hand-off count leave a try; else "Restart and update" for a staged version above the running
-   * one that the last `last-result.txt` line does not hold back and the count allows. Read at most once per 250 ms of
-   * the monotonic clock, ended where the drive reads end; never read while a run, a discard or a hand-off goes, when
-   * the last offer stands only while it agrees with the service's own state (heldOffer). Never throws.
+   * `status`'s `offer`, `outcome` and `lastAttempt` (§5.7): nothing while `updates/` is no real folder. Else one read
+   * of `last-result.txt` for the three, and `last-result.seen`'s line when it holds a valid line. The offer: none while
+   * the start step's asynchronous part goes; "Continue the update" for an `updates/applying/` this process does not
+   * hold, whose `handoff.txt` reads and whose cap and failed-hand-off count leave a try; else "Restart and update" for
+   * a staged version above the running one that the last `last-result.txt` line does not hold back and the count
+   * allows. Read at most once per 250 ms of the monotonic clock, ended where the drive reads end; never read while a
+   * run, a discard or a hand-off goes, when the last reads stand, the offer only while it agrees with the service's
+   * own state (heldOffer). Never throws.
    */
-  private async offer(status: Extract<UpdatesDriveStatus, { kind: 'prepared' }>): Promise<UpdateOffer | null> {
+  private async noticeReads(status: Extract<UpdatesDriveStatus, { kind: 'prepared' }>): Promise<NoticeReads> {
     const drive = this.drive
-    if (drive === null || this.sweeping || status.updatesFolder !== 'real') return null
-    if (this.run !== null || this.discarding || this.handoffCall !== null || this.armed !== null) return this.heldOffer(status)
-    const key = `${status.inProgress}|${this.applyingHeld}|${this.staged?.version ?? ''}`
+    if (drive === null || status.updatesFolder !== 'real') return NO_NOTICE_READS
+    if (this.run !== null || this.discarding || this.handoffCall !== null || this.armed !== null) {
+      const last = this.offerRead?.reads ?? NO_NOTICE_READS
+      return { ...last, offer: this.heldOffer(status) }
+    }
+    const key = `${status.inProgress}|${this.applyingHeld}|${this.staged?.version ?? ''}|${this.sweeping}`
     const now = this.deps.clock.monotonic()
     const last = this.offerRead
-    if (last !== null && last.key === key && now - last.at < DRIVE_READS_MS) return last.offer
-    let offer: UpdateOffer | null = null
+    if (last !== null && last.key === key && now - last.at < DRIVE_READS_MS) return last.reads
+    let reads = NO_NOTICE_READS
     try {
-      offer = await this.readOffer(drive, status.inProgress)
+      reads = await this.readNotices(drive, status.inProgress)
     } catch {
-      offer = null
+      reads = NO_NOTICE_READS
     }
-    this.offerRead = { at: now, key, offer }
-    return offer
+    this.offerRead = { at: now, key, reads }
+    return reads
   }
 
   /** The last offer while a run, a discard or a hand-off goes, only while it agrees with the service's own state:
    *  `ready` while `staged` names its version, `continue` while `updates/applying/` stands and this process does not
    *  hold it; else none. */
   private heldOffer(status: Extract<UpdatesDriveStatus, { kind: 'prepared' }>): UpdateOffer | null {
-    const last = this.offerRead?.offer ?? null
+    const last = this.offerRead?.reads.offer ?? null
     if (last === null) return null
     if (last.kind === 'ready') return this.staged !== null && this.staged.version === last.version ? last : null
     return status.inProgress && !this.applyingHeld ? last : null
   }
 
-  private async readOffer(drive: PreparedPaths, inProgress: boolean): Promise<UpdateOffer | null> {
+  /** The offer's one read of `last-result.txt` (readLastResultForCount, the hand-off's own), and from it the offer, the
+   *  outcome (outcome.ts) and the last attempt. */
+  private async readNotices(drive: PreparedPaths, inProgress: boolean): Promise<NoticeReads> {
     const found = findUpdates(this.deps.fs.start, drive.rootPath)
-    if (found.kind !== 'real') return null
+    if (found.kind !== 'real') return NO_NOTICE_READS
     const ctx = this.context(drive)
     const computer = this.deps.handoff.computer()
-    // last-result.txt is read only when an offer can stand on it: a status with nothing to offer reads nothing more.
-    // The count's steps are the call's own functions (continueCap, restartByLastResult), so the two never disagree.
+    const read = await readLastResultForCount(found.dir, ctx.fs, ctx.platform)
+    const lines = read.kind === 'lines' ? read.lines : []
+    const seen = lines.length > 0 ? await readSeenLine(found.dir, ctx.fs, ctx.platform) : null
+    const offer = this.sweeping ? null : await this.readOffer(ctx, found.dir, inProgress, read, computer)
+    return {
+      offer,
+      outcome: outcomeOf({ lines, seen, running: this.deps.runningVersion.text, inProgress, computer, offer }),
+      lastAttempt: lastAttemptOf(lines)
+    }
+  }
+
+  /** The offer on the one read of `last-result.txt`. The count's steps are the call's own functions (continueCap's
+   *  markers, failedHandoffCount, restartByLastResult), so the two never disagree. */
+  private async readOffer(ctx: StagingContext, updatesDir: string, inProgress: boolean, read: LastResultCountRead, computer: ThisComputer): Promise<UpdateOffer | null> {
     if (inProgress) {
       if (this.applyingHeld) return null
-      const applyingDir = join(found.dir, APPLYING_FOLDER)
+      const applyingDir = join(updatesDir, APPLYING_FOLDER)
       if ((await testRealFolder(ctx, applyingDir)) !== 'real') return null
-      const read = await readHandoffFile(ctx, applyingDir)
-      if (read.kind === 'failed') return null
-      const facts = read.kind === 'read' ? read.facts : null
+      const handoff = await readHandoffFile(ctx, applyingDir)
+      if (handoff.kind === 'failed') return null
+      const facts = handoff.kind === 'read' ? handoff.facts : null
       // The count is the call's: for handoff.txt's usable version, else the one staged version; the offer names the
       // usable one (none: an offer that names no version).
-      const counted = facts?.version ?? (await oneStagedVersion(ctx, found.dir))
-      const cap = await continueCap(ctx, found.dir, counted, computer, handoffNamesThisComputer(facts, computer))
-      return cap.kind === 'go' ? { kind: 'continue', version: facts?.version ?? null } : null
+      const counted = facts?.version ?? (await oneStagedVersion(ctx, updatesDir))
+      // continueCap's markers step (with no version it reads no last-result.txt), then its count over this one read.
+      const markers = await continueCap(ctx, updatesDir, null, computer, handoffNamesThisComputer(facts, computer))
+      if (markers.kind !== 'go') return null
+      if (counted !== null && (read.kind === 'failed' || failedHandoffCount(read.lines, counted, computer) >= HANDOFF_TRIES)) return null
+      return { kind: 'continue', version: facts?.version ?? null }
     }
     const staged = this.staged
     const parsed = staged === null ? null : parseSemver(staged.version)
     if (staged === null || parsed === null || compareSemver(parsed, this.deps.runningVersion) <= 0) return null
-    const count = restartByLastResult(await readLastResultForCount(found.dir, ctx.fs, ctx.platform), staged.version, computer)
+    const count = restartByLastResult(read, staged.version, computer)
     return count.kind === 'go' ? { kind: 'ready', version: staged.version } : null
   }
 
@@ -1253,7 +1356,9 @@ class Service implements UpdateService {
   // ---- the start confirmation (record §5.7 "When an app confirms", "The confirmation module"; T7.5a part A2, T7.11)
 
   confirmAtWindowUp(): Promise<void> {
-    this.confirmation ??= this.confirm()
+    this.confirmation ??= this.confirm().finally(() => {
+      this.confirmationEnded = true
+    })
     return this.confirmation
   }
 
@@ -1311,6 +1416,91 @@ class Service implements UpdateService {
     const events = [...this.keptEvents.values()]
     this.keptEvents.clear()
     for (const event of events) this.tellAudit(event)
+  }
+
+  // ---- updates:notice (record §5.7 "The notice channel", "When a shown notice is logged"; T7.9 part A)
+
+  /**
+   * One call, after the calls before it: an argument outside the forms answers `ignored` (noticeRequestOf); `shown` and
+   * `closed` by their rules below. It never refuses: anything that throws inside answers `ignored`. Off a prepared drive
+   * and in a run that answers older than the drive every answer is a normal run's, and nothing is written (Q9 (d)).
+   */
+  notice(argument?: unknown): Promise<NoticeAnswer> {
+    const answer = this.noticeTail.then(() => this.noticeNow(argument))
+    this.noticeTail = answer.catch(() => undefined)
+    return answer
+  }
+
+  private async noticeNow(argument: unknown): Promise<NoticeAnswer> {
+    await this.wait
+    try {
+      const request = noticeRequestOf(argument)
+      if (request === null) return IGNORED
+      return request.event === 'shown' ? await this.noticeShown(request.code) : await this.noticeClosed(request.code)
+    } catch (error) {
+      report('a notice call failed', error)
+      return IGNORED
+    }
+  }
+
+  /** `shown` (record §5.7 "When a shown notice is logged"): `noted` when the notice holds now by main's own reads (the
+   *  four main cannot check always do), else `ignored`; one `notice` line per code and process, the first time it holds
+   *  (a line that could not be written is tried again at a later `shown`). A second `shown` answers as the first would
+   *  and writes no second line (Q9 (e)). */
+  private async noticeShown(code: UpdateNoticeCode): Promise<NoticeAnswer> {
+    if (!(await this.noticeHolds(code))) return IGNORED
+    this.shownCodes.add(code)
+    if (!this.loggedCodes.has(code) && this.mayWriteNotices() && this.appendLine('notice', [['code', code]])) this.loggedCodes.add(code)
+    return NOTED
+  }
+
+  /** Whether the notice of `code` holds now by main's own reads: the drive part `status` answers, under the same 250 ms
+   *  rule and held as it is. */
+  private async noticeHolds(code: UpdateNoticeCode): Promise<boolean> {
+    if (UNCHECKED_NOTICES.has(code)) return true
+    if (code === 'UPD-OLDER-THAN-DRIVE') return this.olderThanDrive() !== null
+    if (code === 'UPD-UPDATED') return this.updated !== null
+    const drive = this.driveStatus(this.run)
+    if (drive.kind !== 'prepared') return false
+    if (code === 'UPD-FILE-DAMAGED-ON-DRIVE') return drive.notice !== null
+    if (code === 'UPD-POLICY-UNREADABLE') return drive.policy.file === 'unreadable'
+    const reads = await this.noticeReads(drive)
+    if (code === 'UPD-READY') return reads.offer?.kind === 'ready'
+    if (code === 'UPD-CONTINUE') return reads.offer?.kind === 'continue'
+    return !this.outcomeClosed && reads.outcome?.outcome.code === code
+  }
+
+  /**
+   * `closed` (record §5.7 "The notice channel"): counts only for a code reported `shown` in this process; for an outcome
+   * only when it is the outcome of the last `status` answer that carried one and that line is still the last valid
+   * line (a new read); anything else answers `ignored` and changes nothing. A counted `closed` of an outcome ends
+   * `outcome` for the process and writes `last-result.seen` (a write that fails is ignored, one try per process: Q9
+   * (c)); after a write that succeeded, a rolled-back version is told as `update_rolled_back` (record §8.6). `closed` of
+   * UPD-UPDATED clears `updated` for the process; of any other code it writes nothing. No `update.log` line.
+   */
+  private async noticeClosed(code: UpdateNoticeCode): Promise<NoticeAnswer> {
+    if (!this.shownCodes.has(code)) return IGNORED
+    if (!isOutcomeCode(code)) {
+      if (code === 'UPD-UPDATED') this.updated = null
+      return NOTED
+    }
+    const carried = this.carried
+    const drive = this.drive
+    if (this.outcomeClosed || carried === null || carried.outcome.code !== code || drive === null) return IGNORED
+    const found = findUpdates(this.deps.fs.start, drive.rootPath)
+    if (found.kind !== 'real') return IGNORED
+    const read = await readLastResultForCount(found.dir, this.deps.fs.staging, this.deps.host.platform)
+    if (read.kind !== 'lines' || read.lines.at(-1)?.text !== carried.line) return IGNORED
+    this.outcomeClosed = true
+    if (this.mayWriteNotices() && writeSeenLine(found.dir, carried.line) && ROLLED_BACK_NOTICES.has(code)) {
+      this.tellOrKeep({ event: 'update_rolled_back', version: carried.outcome.version })
+    }
+    return NOTED
+  }
+
+  /** The notice channel writes only on a prepared drive, and nothing in a run that answers older than the drive. */
+  private mayWriteNotices(): boolean {
+    return this.drive !== null && this.olderThanDrive() === null
   }
 
   // ---- updates:handoff (record §5.4 "The channel", "Order before the lock"; the lock and what follows are part A2's)

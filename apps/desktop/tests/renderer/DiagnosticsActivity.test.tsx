@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { SettingsScreen } from '../../src/renderer/screens/SettingsScreen'
 import { ToastProvider } from '../../src/renderer/components'
 import { DEFAULT_SETTINGS, type AuditEvent, type RuntimeStatus } from '../../src/shared/types'
-import { t } from '../../src/shared/i18n'
+import { t, UI_LANGUAGE_CODES } from '../../src/shared/i18n'
 import { renderInLanguage } from '../helpers/render-language'
 import { stubApi, assertNoUnexpectedApiCalls } from '../helpers/renderer'
 import { diagnosticsEngineStubs } from '../helpers/settings-diagnostics'
@@ -174,5 +174,35 @@ describe('Settings → Diagnostics (advanced) — Activity panel (Phase 19)', ()
   it('the update_applied label is the deck\u{2019}s English and German text', () => {
     expect(t('en', 'diag.audit.update_applied')).toBe('Update installed')
     expect(t('de', 'diag.audit.update_applied')).toBe('Update installiert')
+  })
+
+  // App-update T7.9 part A (docs/app-updates.md §8.6 `update_rolled_back`; T7.14's approved deck): a closed fallback or
+  // blocked notice leaves an `update_rolled_back` entry, named by its label as `update_applied` is, never by its type.
+  it.each(['en', 'de'] as const)('in %s: an update_rolled_back entry and its filter option show their label', async (lang) => {
+    stubDiagnostics({
+      getAuditEvents: vi.fn(async () => [event(1, 'update_rolled_back', 'An update did not start, and the previous version was used again')])
+    })
+    try {
+      const { container } = renderInLanguage(<SettingsScreen tab="diagnostics" />, lang)
+      await userEvent.click(await screen.findByRole('button', { name: t(lang, 'diag.activity.show') }))
+      const label = t(lang, 'diag.audit.update_rolled_back')
+      await waitFor(() => expect(container.querySelector('.activity-list strong')?.textContent).toBe(label))
+      expect(screen.getByRole('option', { name: label })).toHaveValue('update_rolled_back')
+      expect(container.querySelector('.activity-list')?.textContent).not.toContain('update_rolled_back')
+    } finally {
+      window.localStorage.clear() // renderInLanguage's mirror outlives the row
+    }
+  })
+
+  // English and German are the deck's exact text; the other eight hold a text of their own (the English placeholder
+  // until a translation comes: CF-68, T7.9 rulings Q17), so only their frame is pinned.
+  it('the update_rolled_back label is the deck\u{2019}s English and German text, and a text in every other language', () => {
+    expect(t('en', 'diag.audit.update_rolled_back')).toBe('Previous version restored')
+    expect(t('de', 'diag.audit.update_rolled_back')).toBe('Vorherige Version wiederhergestellt')
+    for (const lang of UI_LANGUAGE_CODES.filter((code) => code !== 'en' && code !== 'de')) {
+      const text = t(lang, 'diag.audit.update_rolled_back')
+      expect(text.trim().length, lang).toBeGreaterThan(0)
+      expect(text, lang).not.toBe('diag.audit.update_rolled_back')
+    }
   })
 })

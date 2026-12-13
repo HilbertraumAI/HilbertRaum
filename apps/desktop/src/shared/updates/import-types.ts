@@ -1,7 +1,8 @@
 // The codes of an update import that P6 adds, and the verdicts of the update file container (app-update P6; F-16's
 // reader side, F-5; docs/app-updates.md §3.5 "The types", §4.5, §4.7, §5.8): a reference code of §5.8 with its
 // parameters, never copy and never an address, beside P4's union in ./types, which stays as it is. The five channels'
-// argument and answer shapes are here too (T6.2, T6.10a; T6.3 and T6.10a register the channels). Types only: the reader
+// argument and answer shapes are here too (T6.2, T6.10a; T6.3 and T6.10a register the channels; P7 adds the hand-off's
+// and the notice channel's, T7.1 and T7.9). Types only: the reader
 // (main/services/updates/bundle.ts) is loaded by the release tools through Node's own type stripping, which erases a
 // type-only use of this file and could not resolve a value taken from it.
 //
@@ -234,7 +235,11 @@ export type SupportEndStatus = { readonly state: 'month'; readonly month: string
  * `staged`, `notice` and `sweeping` are the service's own state, current in every answer. `offer` (P7, T7.1: §5.7
  * `offer`) is computed when asked, from reads under the same 250 ms rule, held while a run, a discard or a hand-off goes.
  * `updated` (P7, T7.5a part A2: §5.7 "`UPD-UPDATED`") is the service's own state too: set in the start that newly made
- * `updates/confirmed/<V>_<os>`, from that moment on in the process; no file records it.
+ * `updates/confirmed/<V>_<os>`, from that moment on in the process, until the window reports it `closed` (T7.9 part
+ * A); no file records it. `outcome` and `lastAttempt` (P7, T7.9 part A: §5.7 "`updates:status`'s PR-7b fields",
+ * "'Last update attempt'") come from the offer's one read of `last-result.txt`, under the same 250 ms rule, held as the
+ * offer is; `outcome` is null for the rest of the process once the window's `closed` of it counted. `olderThanDrive`
+ * (§5.7 "Older than the drive") answers null until T7.9 part B.
  */
 export type UpdatesDriveStatus =
   | { readonly kind: 'none' }
@@ -249,7 +254,44 @@ export type UpdatesDriveStatus =
       readonly supportEnd: SupportEndStatus
       readonly offer: UpdateOffer | null
       readonly updated: UpdatesUpdated | null
+      readonly outcome: UpdateOutcome | null
+      readonly lastAttempt: UpdateLastAttempt | null
+      readonly olderThanDrive: { readonly version: string } | null
     }
+
+/** The eleven outcome notices (§5.8 table B.9): one per `last-result.txt` code that shows a notice, `UPD-FALLBACK-AGAIN`
+ *  in place of `UPD-FALLBACK` at two or more, and `UPD-UNKNOWN-RESULT` for a code release 1 does not know. */
+export type UpdateOutcomeCode =
+  | 'UPD-FALLBACK'
+  | 'UPD-FALLBACK-AGAIN'
+  | 'UPD-WENT-BACK'
+  | 'UPD-INCOMPLETE'
+  | 'UPD-TIMEOUT'
+  | 'UPD-IO-ERROR'
+  | 'UPD-HELPER-BLOCKED'
+  | 'UPD-BLOCKED'
+  | 'UPD-RESTORED'
+  | 'UPD-UNKNOWN-RESULT'
+  | 'UPD-SYNCED-FOLDER'
+
+/**
+ * `status.drive.outcome` (§5.7 "`updates:status`'s PR-7b fields"): the notice of the last valid `last-result.txt` line
+ * while that line is new, with the line's version. `params`: `{ code }` (the line's code) for `UPD-UNKNOWN-RESULT`,
+ * `{ retry }` for `UPD-HELPER-BLOCKED` (true when "Try again on this computer" stands: the line names this computer and
+ * boot and the offer is not null), else none.
+ */
+export type UpdateOutcome =
+  | { readonly code: 'UPD-UNKNOWN-RESULT'; readonly version: string; readonly params: { readonly code: string } }
+  | { readonly code: 'UPD-HELPER-BLOCKED'; readonly version: string; readonly params: { readonly retry: boolean } }
+  | { readonly code: Exclude<UpdateOutcomeCode, 'UPD-UNKNOWN-RESULT' | 'UPD-HELPER-BLOCKED'>; readonly version: string; readonly params: NoParams }
+
+/** `status.drive.lastAttempt` (§5.7 "'Last update attempt'"): the code and version of the newest valid `last-result.txt`
+ *  line that is not `cleared`, whatever `last-result.seen` holds. The code is the line's own (any code §5.3's rule
+ *  admits), never a notice code. */
+export interface UpdateLastAttempt {
+  readonly code: string
+  readonly version: string
+}
 
 /**
  * A payload's `summary` as main hands it to the window (§2.4, W-75; #1095): only the ten UI languages' keys whose value
@@ -390,4 +432,34 @@ export type SupportDetailsArgument = { readonly reference?: string } | undefined
 export interface SupportDetailsAnswer {
   readonly kind: 'details'
   readonly text: string
+}
+
+// ---- P7's notice channel (T7.9 part A; record §5.7 "The notice channel", "When a shown notice is logged")
+
+/** The notice channel's codes (§5.7 "The notice channel"), a closed list: PR-6b's notices, the two offers,
+ *  `UPD-OLDER-THAN-DRIVE`, `UPD-UPDATED` and the eleven outcome codes. The list itself is main's (outcome.ts). */
+export type UpdateNoticeCode =
+  | 'UPD-FILE-DAMAGED-ON-DRIVE'
+  | 'UPD-POLICY-UNREADABLE'
+  | 'UPD-AGE-REMINDER'
+  | 'UPD-SUPPORT-ENDED'
+  | 'UPD-SUPPORT-ENDED-LONG-AGO'
+  | 'UPD-MAC-CACHE-COPY'
+  | 'UPD-READY'
+  | 'UPD-CONTINUE'
+  | 'UPD-OLDER-THAN-DRIVE'
+  | 'UPD-UPDATED'
+  | UpdateOutcomeCode
+
+/** `updates:notice`'s argument (§5.7 "The notice channel"): only own data string properties `event` and `code` are
+ *  read; anything else answers `ignored`. Never a path. */
+export interface NoticeArgument {
+  readonly event: 'shown' | 'closed'
+  readonly code: UpdateNoticeCode
+}
+
+/** `updates:notice`'s answer: `noted`, or `ignored` (an argument outside the forms, a notice main's reads say does not
+ *  hold, a `closed` that does not count). It never refuses. */
+export interface NoticeAnswer {
+  readonly kind: 'noted' | 'ignored'
 }
