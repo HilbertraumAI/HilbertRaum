@@ -182,7 +182,8 @@ function UpdatesSheet({
       {/* The create form's sheet opens with the button: no workspace exists yet to stay locked (record §3.7). */}
       <ImportControl updates={updates} intro={creating ? null : t('gate.updates.intro')} keepWorking={false} />
       {/* T7.1 part C: "Restart and update" stands in the prepared update's card (offers.json `places` row 1). T7.9 part
-          C: "Continue the update" stands beside the line `UPD-IN-PROGRESS` in the place of the import control, above. */}
+          C: "Continue the update" stands beside the line in the import button's place, in the import control above
+          (S-9: a policy line's too). */}
       <StagedUpdateCard updates={updates} />
       {/* T7.9 part C (record §5.7 "'Last update attempt'"): one plain line, no live role, no copy button. */}
       {updates.status?.drive.kind === 'prepared' && (

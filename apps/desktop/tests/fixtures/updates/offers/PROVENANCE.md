@@ -72,6 +72,19 @@ day (_Was:_ `{n}`, the drive's version alone). As T7.5a rulings Q10: approved te
 No case changed. The two points below on a run that answers older than the drive are ruled in the record (T7.9
 sheet Q9 (d), (f)), still with no case here. The file's sha256 line and this file's changed with it.
 
+## `offers.json`'s `places` (S-9, 2026-12-13): a recorded golden change
+
+The update walk's K2 found that under a drive policy with `allow_user_install: false` and `updates/applying/` there,
+main offers `continue` but no import place showed "Continue the update": the policy's line stands in the import
+button's place before `UPD-IN-PROGRESS` (record 3.7, the row "A refusal's notice"), and the button stood beside
+`UPD-IN-PROGRESS` only. The owner ruled on 2026-12-13 ("Show Continue there"): the button stands beside whatever line
+stands in the import button's place, the policy's line included, which still shows. The record's 5.7 row "Where the
+offers show" changed the same day, in line with 8.1 ("Continue the update" is not gated) and 5.4 "Order before the
+lock" (`continue` reads no key and no policy). Changed here: `places.why`, which quotes that row, and the `continue`
+of the rows Settings > Updates, the unlock screen's sheet and the start-failure card (_Was:_ "beside the line
+UPD-IN-PROGRESS stands in"). No case changed, and no row reads these words. The file's sha256 line and this file's
+changed with it.
+
 ## Not pinned here
 
 - A staged version with a pre-release or build part beside the running version.

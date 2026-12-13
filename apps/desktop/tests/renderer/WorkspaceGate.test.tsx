@@ -2397,6 +2397,65 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       expect(codesIn(card())).toEqual(['UPD-CONTINUE'])
     })
 
+    // S-9 (the update walk's K2; the owner's ruling 2026-12-13, "Show Continue there"; record §5.7 "Where the offers
+    // show"): with `allow_user_install: false` and `updates/applying/` there, main offers `continue` (the call reads no
+    // policy, §5.4 "Order before the lock"), and the import button's place holds the policy line UPD-POLICY-MANAGED,
+    // which still shows. "Continue the update" stands beside that line in the sheets and on the start-failure card; on
+    // the unlock card it stays in the card's notice place, never beside the banner's line, so the card shows it once.
+    const MANAGED_CONTINUE = updatesStatus({
+      drive: preparedDrive({
+        policy: { install: 'managed', maxVersion: null, file: 'read' },
+        inProgress: true,
+        offer: { kind: 'continue', version: null }
+      })
+    })
+    it.each<[string, (over: Partial<PreloadApi>) => Promise<[HTMLElement, User]>]>([
+      [
+        'the unlock screen’s sheet',
+        async (over) => {
+          const user = await unlockStart(MANAGED_CONTINUE, over)
+          return [await openSheet(user), user]
+        }
+      ],
+      [
+        'the create form’s sheet',
+        async (over) => {
+          const user = userEvent.setup()
+          stubGate(MANAGED_CONTINUE, over)
+          render(<WorkspaceGate state={UNINITIALIZED} onUnlocked={vi.fn()} />)
+          await toPasswordStep(user)
+          return [await openSheet(user), user]
+        }
+      ],
+      [
+        'the start-failure card, cause other',
+        async (over) => {
+          const user = userEvent.setup()
+          stubGate(MANAGED_CONTINUE, over)
+          render(<WorkspaceGate state={failedStart('other')} onUnlocked={vi.fn()} />)
+          return [await findBannerBox(), user]
+        }
+      ]
+    ])('allow_user_install false, `applying/` there, `continue` offered: “Continue the update” beside the policy line UPD-POLICY-MANAGED: %s; a press sends `continue`', async (_title, place) => {
+      const handoff = vi.fn<PreloadApi['updatesHandoff']>(() => new Promise<HandoffAnswer>(() => {}))
+      const [container, user] = await place({ updatesHandoff: handoff })
+      const line = (await within(container).findByText('Reference: UPD-POLICY-MANAGED')).closest('.banner') as HTMLElement
+      const button = within(line).getByRole('button', { name: 'Continue the update' })
+      expect(within(container).getAllByRole('button', { name: 'Continue the update' })).toEqual([button])
+      await user.click(button)
+      expect(handoff.mock.calls).toEqual([[{ action: 'continue' }]])
+    })
+
+    it('the unlock card under allow_user_install false: “Continue the update” in the notice place, never beside the banner’s policy line', async () => {
+      const user = userEvent.setup()
+      await refuse(user, 'unlock', 'workspace_newer', MANAGED_CONTINUE)
+      const box = await findBannerBox()
+      expect(await within(box).findByText('Reference: UPD-POLICY-MANAGED')).toBeInTheDocument()
+      expect(within(box).queryByRole('button', { name: 'Continue the update' })).not.toBeInTheDocument()
+      expect(within(card()).getAllByRole('button', { name: 'Continue the update' })).toHaveLength(1)
+      expect(codesIn(card())).toEqual(['UPD-CONTINUE'])
+    })
+
     // ---- T7.9 part C fix round 1 (impl\p7\T7.9\C\review\disposition.md) ----
     //
     // U-1 (lens A F1 to F3 and its PROBE-A B, B2, C; lens B B-2; verify-1's V-1): the card's "Try again" opens the sheet

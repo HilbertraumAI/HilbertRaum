@@ -3058,6 +3058,58 @@ describe('Settings → Updates — “Continue the update” beside the line UPD
   })
 })
 
+// S-9 (the update walk's K2; the owner's ruling 2026-12-13, "Show Continue there"; record §5.7 "Where the offers show",
+// §8's policy section: once `updates/applying/` exists the policy no longer stops it): while main offers `continue`,
+// "Continue the update" stands beside whatever line stands in the import button's place, also a line the import's order
+// puts before UPD-IN-PROGRESS, and that line still shows. Main's `continue` call reads no key and no policy (record §5.4
+// "Order before the lock"), so the button stands beside those lines; main offers no `continue` while UPD-NOT-A-DRIVE or
+// the `not-real` UPD-CANT-WRITE-DRIVE stands.
+describe('Settings → Updates — “Continue the update” beside a line before UPD-IN-PROGRESS (S-9, the update walk’s K2)', () => {
+  afterEach(() => takeUnheldOutcome())
+
+  const CONTINUE = 'Continue the update'
+  const MANAGED = { install: 'managed', maxVersion: null, file: 'read' } as const
+  const INVALID = { install: 'invalid', maxVersion: null, file: 'read' } as const
+  const CONTINUE_OFFER = { kind: 'continue', version: null } as const
+
+  it.each<[string, UpdatesStatus, string]>([
+    [
+      'allow_user_install false: the policy line UPD-POLICY-MANAGED',
+      updatesStatus({ drive: preparedDrive({ policy: MANAGED, inProgress: true, offer: CONTINUE_OFFER }) }),
+      'UPD-POLICY-MANAGED'
+    ],
+    [
+      'an invalid updates value: the policy line UPD-POLICY-INVALID',
+      updatesStatus({ drive: preparedDrive({ policy: INVALID, inProgress: true, offer: CONTINUE_OFFER }) }),
+      'UPD-POLICY-INVALID'
+    ],
+    [
+      'a build without keys: UPD-NOT-AVAILABLE',
+      updatesStatus({ available: false, drive: preparedDrive({ inProgress: true, offer: CONTINUE_OFFER }) }),
+      'UPD-NOT-AVAILABLE'
+    ]
+  ])('%s, `applying/` there and `continue` offered: the line with the one “Continue the update” beside it; a press sends `continue`', async (_title, status, code) => {
+    const handoff = vi.fn<PreloadApi['updatesHandoff']>(() => new Promise<HandoffAnswer>(() => {}))
+    const user = renderTab(status, { updatesHandoff: handoff })
+    await tabSettled()
+    const section = installSection()
+    expect(within(section).getAllByText(/^Reference: /).map((line) => line.textContent)).toEqual([`Reference: ${code}`])
+    const line = within(section).getByText(`Reference: ${code}`).closest('.banner') as HTMLElement
+    const button = within(line).getByRole('button', { name: CONTINUE })
+    expect(screen.getAllByRole('button', { name: CONTINUE })).toEqual([button])
+    expect(slotCodes()).toEqual([])
+    await user.click(button)
+    expect(handoff.mock.calls).toEqual([[{ action: 'continue' }]])
+  })
+
+  it('allow_user_install false, `applying/` there, main offers no `continue` (its cap reached): the policy line alone, no button', async () => {
+    renderTab(updatesStatus({ drive: preparedDrive({ policy: MANAGED, inProgress: true, offer: null }) }))
+    await tabSettled()
+    expect(within(installSection()).getByText('Reference: UPD-POLICY-MANAGED')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: CONTINUE })).not.toBeInTheDocument()
+  })
+})
+
 describe('Settings → Updates — “Last update attempt” (T7.9 part C; codes.json `lastAttempt`)', () => {
   interface LastAttemptGolden {
     lastAttempt: { label: MessageKey; none: MessageKey; unknown: { key: MessageKey }; byCode: Record<string, MessageKey> }

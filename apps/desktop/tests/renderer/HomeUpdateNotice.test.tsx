@@ -777,10 +777,24 @@ describe('Home — the offers in the notice place (T7.9 part C; offers.json `pla
     expect(handoff.mock.calls).toEqual([[{ action: 'restart', version: '0.2.0' }]])
   })
 
-  it('“Continue the update”: the offer’s text and button; a press sends `continue`', async () => {
+  // S-9 (the update walk's K2; owner 2026-12-13): the offer shows by its rank whatever the policy says, since main's
+  // `continue` reads no policy (record §5.4 "Order before the lock"; §8: "Continue the update" is not gated).
+  it.each<[string, UpdatesStatus]>([
+    ['the policy allows updates', standingStatus({ offer: 'UPD-CONTINUE' })],
+    [
+      'allow_user_install false (S-9)',
+      updatesStatus({
+        drive: preparedDrive({
+          policy: { install: 'managed', maxVersion: null, file: 'read' },
+          inProgress: true,
+          offer: { kind: 'continue', version: null }
+        })
+      })
+    ]
+  ])('“Continue the update”, %s: the offer’s text and button; a press sends `continue`', async (_title, status) => {
     const user = userEvent.setup()
     const handoff = vi.fn<PreloadApi['updatesHandoff']>(() => new Promise<HandoffAnswer>(() => {}))
-    await homeStart(standingStatus({ offer: 'UPD-CONTINUE' }), { updatesHandoff: handoff })
+    await homeStart(status, { updatesHandoff: handoff })
     const notice = (await screen.findByText(CONTINUE_TEXT)).closest('.banner') as HTMLElement
     await user.click(within(notice).getByRole('button', { name: 'Continue the update' }))
     expect(handoff.mock.calls).toEqual([[{ action: 'continue' }]])

@@ -718,12 +718,16 @@ export function ImportControl({
   const handoffMessage =
     answer?.kind === 'handoffRefused' ? handoffRefusalMessage(answer.refusal, answer.recheck, i18n) : null
   const offerVersion = offer ? readyOfferVersion(status) : null
-  // "Continue the update" beside the line `UPD-IN-PROGRESS` in the import button's place (T7.9 part C; record §5.7
-  // "Where the offers show"; offers.json `importWhileInProgress`), while main offers `continue`: in Settings → Updates,
-  // the unlock screen's sheet and the start-failure card. The password card's failure banner shows none: the card's
-  // notice place holds the offer there, so the card never shows it twice.
-  const continueHere =
-    place?.kind === 'notice' && place.message.code === 'UPD-IN-PROGRESS' && (!inBanner || offer) && continueOffer(status) !== null
+  // "Continue the update" beside the line in the import button's place, whichever it is, while main offers `continue`
+  // (T7.9 part C; record §5.7 "Where the offers show"; offers.json `places`, `importWhileInProgress`): in Settings →
+  // Updates, the unlock screen's sheet (the create form's too) and the start-failure card. While main offers it
+  // (`updates/applying/` exists) that line is `UPD-IN-PROGRESS`, or one the import's order puts before it under which
+  // main does not refuse the call (`continue` reads no key and no policy, record §5.4 "Order before the lock"):
+  // `UPD-NOT-AVAILABLE`, `UPD-POLICY-MANAGED`, `UPD-POLICY-INVALID`, which still shows; main offers none while
+  // `UPD-NOT-A-DRIVE` or the `not-real` `UPD-CANT-WRITE-DRIVE` stands (S-9, the update walk's K2, owner 2026-12-13;
+  // _Was:_ beside `UPD-IN-PROGRESS` only, so a policy line hid the offer there). The password card's failure banner shows
+  // none: the card's notice place holds the offer there, so the card never shows it twice.
+  const continueHere = place?.kind === 'notice' && (!inBanner || offer) && continueOffer(status) !== null
 
   // ---- What the place's region says (T6.9b F1a, D-1 points 1 and 2; ruling G5) ----------------------------------------
   // `mark` names what stands on screen; a change of it is news, said in approved texts: a run's state (the copying once,
@@ -935,7 +939,7 @@ export function ImportControl({
                 tone="warning"
                 kit={kit}
                 actions={
-                  // "Continue the update" beside the line `UPD-IN-PROGRESS`, in the frame's place for its buttons.
+                  // "Continue the update" beside the line in the button's place, in the frame's place for its buttons.
                   continueHere ? (
                     <OfferButton
                       updates={updates}
