@@ -3841,6 +3841,11 @@ export type AuditEventType =
    *  Content-free: a fixed message and metadata `{ version }` only, the version as staged; never a path or the update
    *  file's name. */
   | 'update_staged'
+  /** App update (W-18, docs/app-updates.md §8.6; T7.5a part A2): the start confirmation newly made
+   *  `updates/confirmed/<V>_<os>`; written at once while the workspace admits work, else kept in memory (one) and written
+   *  at the process's first unlock or create (a process that never admits work drops it; its `confirmed` line in the
+   *  drive's `update.log` is the record). Content-free: a fixed message and metadata `{ version }` only. */
+  | 'update_applied'
 
 /** One audit-log entry (a `runtime_events` row), newest-first over the IPC surface. */
 export interface AuditEvent {

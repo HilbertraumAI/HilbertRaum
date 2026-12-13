@@ -93,3 +93,30 @@ describe('the update audit hook (W-18, T6.10b)', () => {
     expect(open.rows().map((r) => r.type)).toEqual(['workspace_unlocked'])
   })
 })
+
+// T7.5a part A2 (record §8.6 `update_applied`; the row "The confirmation module": `UpdateAuditHook` answers whether it
+// wrote): the hook writes `update_applied` as it writes `update_staged` (one row, a fixed English message, the version
+// its only metadata), and answers `written` when it wrote, `dropped` when the workspace admits no work. The hook keeps
+// nothing: the service keeps a dropped `update_applied` (updates-service.test.ts's rows).
+describe('the update audit hook: update_applied and its answer (T7.5a part A2)', () => {
+  it('admitted: update_applied writes one row, its metadata exactly { version }, its message fixed; the hook answers written', () => {
+    const w = world(false)
+    const hook = updateAuditHook(w.record, w.admitsWork)
+    expect(hook({ event: 'update_applied', version: '1.1.0' })).toBe('written')
+    const [row, ...rest] = w.rows()
+    expect(rest).toEqual([])
+    expect(row).toMatchObject({ type: 'update_applied', message: 'An update was installed on the drive' })
+    expect(row!.metadata).toStrictEqual({ version: '1.1.0' })
+  })
+
+  it('not admitted: update_applied and update_staged leave no row and the hook answers dropped; admitted again, it answers written', () => {
+    const w = world(true)
+    const hook = updateAuditHook(w.record, w.admitsWork)
+    expect(hook({ event: 'update_applied', version: '1.1.0' })).toBe('dropped')
+    expect(hook({ event: 'update_staged', version: '1.2.0' })).toBe('dropped')
+    w.unlock()
+    w.record('workspace_unlocked', 'Workspace unlocked')
+    expect(w.rows().map((r) => r.type)).toEqual(['workspace_unlocked'])
+    expect(hook({ event: 'update_staged', version: '1.2.0' })).toBe('written')
+  })
+})

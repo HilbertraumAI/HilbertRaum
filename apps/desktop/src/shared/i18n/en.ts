@@ -2067,6 +2067,7 @@ export const en = {
   'diag.audit.knowledge_pack_removed': 'Knowledge pack removed',
   'diag.audit.knowledge_pack_article_saved': 'Knowledge-pack article saved as a document',
   'diag.audit.update_staged': 'Update prepared',
+  'diag.audit.update_applied': 'Update installed',
   'diag.accel.gpuFallbackName': 'Graphics card',
   'diag.accel.gpu': '{name} (GPU)',
   'diag.accel.mock': 'Built-in demo mode',

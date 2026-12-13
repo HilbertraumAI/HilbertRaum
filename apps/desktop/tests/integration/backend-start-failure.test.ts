@@ -107,7 +107,9 @@ const STAND_IN_SERVICE: UpdateService = {
   handoff: async () => ({ kind: 'none' }),
   setAuditHook: () => undefined,
   setHandoffQuit: () => undefined,
-  setHandoffQuestions: () => undefined
+  setHandoffQuestions: () => undefined,
+  confirmAtWindowUp: async () => undefined,
+  workspaceUnlocked: () => undefined
 }
 
 /** The hand-off's questions where a row is not about them (part B): never asked here. */

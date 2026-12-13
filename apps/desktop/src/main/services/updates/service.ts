@@ -29,9 +29,16 @@
 // initBackend has returned or thrown; every
 // method waits for it until it ends or 10 s after it started, whichever comes first, and a call after that never waits.
 //
+// The start confirmation (record §5.7 "When an app confirms", "The confirmation module"; T7.5a part A2, T7.11):
+// `confirmAtWindowUp`, which main calls when its first window shows on the backend start's success path, runs
+// confirm.ts's confirmation once per process, after step (1)'s removal alone (at most 10 s, never the sweep). A newly
+// made marker sets `status.drive.updated` for the process and tells the audit hook `update_applied`; one the hook drops
+// is kept and handed over again at the next `workspaceUnlocked` (record §8.6). It is no run (Q12).
+//
 // What it does not do: open the file dialog (main hands its own in), register a channel or check a sender (T6.3), read
 // or write anything under `workspace/`, or read anything under a root that is no prepared drive. It writes on the drive
-// only through staging.ts, the reader's data pass into the folders staging made, and the update.log appender. It takes
+// only through staging.ts, the reader's data pass into the folders staging made, confirm.ts (through the staging
+// calls) and the update.log appender. It takes
 // every host value from its caller (the paths, the key set, the running version, the system and its version, the
 // clock, the reads, the dialog, the appender and the file-system calls), so it runs in Node without Electron.
 
@@ -47,6 +54,7 @@ import type { UpdatePolicy } from '../policy'
 import type { ResolvedPaths } from '../workspace'
 import { folderContainment } from '../workspace-vault'
 import { readUpdateFile, type BundleFileSystem, type CheckedUpdateFile } from './bundle'
+import { confirmStart } from './confirm'
 import { driveAppVersion, type DriveReleaseRead, type RootApp } from './drive-release'
 import type { UpdateKey } from './envelope'
 import {
@@ -67,6 +75,7 @@ import {
   type VerifiedScript
 } from './handoff'
 import { handOff, type AfterLockParts, type HandoffControl, type LockOutcome } from './handoff-spawn'
+import { readKeptEnvelope } from './kept-envelope'
 import type { KitSupportRead } from './kit-support'
 import { appendHelperBlocked, readLastResultForCount, type ThisComputer } from './last-result'
 import { foldMemberName } from './member-name'
@@ -117,7 +126,9 @@ import type {
   SupportEndStatus,
   UpdatePolicyStatus,
   UpdateOffer,
+  UpdateSummaryMap,
   UpdatesDriveStatus,
+  UpdatesUpdated,
   UpdatesStatus
 } from '../../../shared/updates/import-types'
 
@@ -185,12 +196,16 @@ export interface UpdateReads {
   buildDate(): string | null
 }
 
-/** A content-free event for the workspace's audit log (record §8.6, W-18): what the audit sink is told. */
+/** A content-free event for the workspace's audit log (record §8.6, W-18): what the audit sink is told. `update_applied`
+ *  (T7.5a part A2): the start confirmation newly made `confirmed/<V>_<os>`. */
 export interface UpdateAuditEvent {
-  readonly event: 'update_staged'
+  readonly event: 'update_staged' | 'update_applied'
   readonly version: string
 }
-export type UpdateAuditHook = (event: UpdateAuditEvent) => void
+/** Whether the sink wrote the event, or dropped it because the workspace admits no work (record §5.7 "The confirmation
+ *  module": the hook answers whether it wrote). */
+export type UpdateAuditAnswer = 'written' | 'dropped'
+export type UpdateAuditHook = (event: UpdateAuditEvent) => UpdateAuditAnswer
 
 export interface UpdateServiceDeps {
   /** The layout (resolvePaths), or null in a failure state that has none: answered as a root that is no prepared drive. */
@@ -289,6 +304,13 @@ export interface UpdateService {
   setAuditHook(hook: UpdateAuditHook | null): void
   setHandoffQuit(quit: HandoffQuit | null): void
   setHandoffQuestions(questions: HandoffQuestions | null): void
+  /** The start confirmation (record §5.7 "When an app confirms"; T7.5a part A2), which main calls when its first window
+   *  shows, on the backend start's success path only: once per process (a later call answers the first call's run),
+   *  never rejecting. */
+  confirmAtWindowUp(): Promise<void>
+  /** The workspace was unlocked or created (index.ts's `onUnlocked`): an audit event the hook dropped is handed over
+   *  again, once (record §8.6). Never throws. */
+  workspaceUnlocked(): void
 }
 
 // ---- small helpers
@@ -572,6 +594,15 @@ class Service implements UpdateService {
   private readonly envelopes = new Map<string, KeptEnvelope>()
   /** The channels' one wait: resolved at once, or when the sweep ends or 10 s after it started. */
   private wait: Promise<void> = Promise.resolve()
+  /** The start confirmation's one wait (record §5.7 "The confirmation module", Q3): resolved at once, or when step (1)'s
+   *  removal and its final lstat end or 10 s after the asynchronous part started, never by the sweep. */
+  private removal: Promise<void> = Promise.resolve()
+  /** The start confirmation's run, once per process (the latch). */
+  private confirmation: Promise<void> | null = null
+  /** `UPD-UPDATED` (record §5.7): set when this start newly made `confirmed/<V>_<os>`, for the process. */
+  private updated: UpdatesUpdated | null = null
+  /** The audit events the hook dropped, one per kind, handed over again at the next `workspaceUnlocked` (record §8.6). */
+  private readonly keptEvents = new Map<UpdateAuditEvent['event'], UpdateAuditEvent>()
   /** A `restart` or `continue` call making its checks (record §5.4 "The token": counted in `occupied()`). */
   private handoffCall: HandoffCall | null = null
   /** The live hand-off token (one at a time, never kept past the process). */
@@ -610,9 +641,17 @@ class Service implements UpdateService {
       const decision = hook?.decide({ root: drive.rootPath, updatesDir: found.dir, mode: 'start' }) ?? null
       if (hook !== undefined && decision?.kind === 'remove') {
         this.sweeping = true
+        let removed = (): void => undefined
+        this.removal = new Promise<void>((resolve) => (removed = resolve))
         this.wait = this.later(async () => {
-          if (await this.removeApplying(hook, decision.plan)) await this.sweep(drive, found.dir)
-        })
+          let gone = false
+          try {
+            gone = await this.removeApplying(hook, decision.plan)
+          } finally {
+            removed()
+          }
+          if (gone) await this.sweep(drive, found.dir)
+        }, () => removed())
         return
       }
       if (decision?.kind === 'held') {
@@ -631,11 +670,14 @@ class Service implements UpdateService {
   }
 
   /** The start step's asynchronous part, on a later turn of the event loop: the channels wait for it until it ends or
-   *  10 s after it started. `sweeping` ends with it. */
-  private later(work: () => Promise<void>): Promise<void> {
+   *  10 s after it started. `sweeping` ends with it. `bounded` is called with the 10 s too, and when the part ends. */
+  private later(work: () => Promise<void>, bounded: () => void = () => undefined): Promise<void> {
     return new Promise<void>((resolve) => {
       setImmediate(() => {
-        const timer = setTimeout(resolve, START_WAIT_MS)
+        const timer = setTimeout(() => {
+          resolve()
+          bounded()
+        }, START_WAIT_MS)
         ;(timer as { unref?: () => void }).unref?.()
         void work()
           .catch((error: unknown) => report('the start step failed', error))
@@ -643,6 +685,7 @@ class Service implements UpdateService {
             this.sweeping = false
             clearTimeout(timer)
             resolve()
+            bounded()
           })
       })
     })
@@ -930,6 +973,7 @@ class Service implements UpdateService {
       notice: this.notice,
       sweeping: this.sweeping,
       supportEnd,
+      updated: this.updated,
       offer: null
     }
   }
@@ -1204,6 +1248,66 @@ class Service implements UpdateService {
 
   setHandoffQuestions(questions: HandoffQuestions | null): void {
     this.questions = questions
+  }
+
+  // ---- the start confirmation (record §5.7 "When an app confirms", "The confirmation module"; T7.5a part A2, T7.11)
+
+  confirmAtWindowUp(): Promise<void> {
+    this.confirmation ??= this.confirm()
+    return this.confirmation
+  }
+
+  /**
+   * The one run of this process, never rejecting. Only on a prepared drive, by the drive's own app (`isDriveApp`, the
+   * hand-off's precondition), never in a start older than the drive (the service's own check, asked first): such a start
+   * reads and writes none of the confirmation's files. Then the wait for step (1)'s removal alone (at most 10 s, never
+   * the sweep); nothing while this process holds `updates/applying/`; then `findUpdates` and, on its `real` answer,
+   * confirm.ts's run. It is no run: `occupied()` never counts it (Q12).
+   */
+  private async confirm(): Promise<void> {
+    try {
+      const drive = this.drive
+      if (drive === null) return
+      if (this.olderThanDrive() !== null) return
+      if (!quietly(false, () => this.deps.handoff.driveApp())) return
+      await this.removal
+      if (this.applyingHeld) return
+      const found = findUpdates(this.deps.fs.start, drive.rootPath)
+      if (found.kind !== 'real') return
+      const ctx = this.context(drive)
+      const running = this.deps.runningVersion.text
+      await confirmStart({
+        ctx,
+        updatesDir: found.dir,
+        running,
+        system: systemOf(this.deps.host.platform),
+        apps: () => this.deps.reads.rootApps(drive.rootPath),
+        append: (event, fields) => this.appendLine(event, fields),
+        newlyConfirmed: () => this.newlyConfirmed(ctx, found.dir, running)
+      })
+    } catch (error) {
+      report('the start confirmation failed', error)
+    }
+  }
+
+  /** A newly made `confirmed/<V>_<os>`, right after its line: `UPD-UPDATED` with the kept envelope's summary (null when
+   *  the envelope does not read, does not verify or names another version), then `update_applied`. Never rejects. */
+  private async newlyConfirmed(ctx: StagingContext, updatesDir: string, version: string): Promise<void> {
+    let summary: UpdateSummaryMap | null = null
+    try {
+      const kept = await readKeptEnvelope(ctx, updatesDir, version, this.deps.keys, this.envelopes)
+      if (kept !== null && kept.version === version) summary = kept.summary ?? null
+    } catch (error) {
+      report('the kept envelope could not be read', error)
+    }
+    this.updated = { version, summary }
+    this.tellOrKeep({ event: 'update_applied', version })
+  }
+
+  workspaceUnlocked(): void {
+    const events = [...this.keptEvents.values()]
+    this.keptEvents.clear()
+    for (const event of events) this.tellAudit(event)
   }
 
   // ---- updates:handoff (record §5.4 "The channel", "Order before the lock"; the lock and what follows are part A2's)
@@ -1637,14 +1741,22 @@ class Service implements UpdateService {
     if (failure !== null) reportCause('a staging folder was left after a failed removal', failure.cause, { step, link: failure.link })
   }
 
-  private tellAudit(event: UpdateAuditEvent): void {
+  /** The hook's answer: `dropped` when none is set; null when it threw (reported, and never kept). */
+  private tellAudit(event: UpdateAuditEvent): UpdateAuditAnswer | null {
     const hook = this.audit
-    if (hook === null) return
+    if (hook === null) return 'dropped'
     try {
-      hook(event)
+      return hook(event)
     } catch (error) {
       report('the audit hook threw', error)
+      return null
     }
+  }
+
+  /** An event the hook drops is kept, one per kind, until the next `workspaceUnlocked` (record §8.6; `update_staged`
+   *  never comes here: it stays dropped, Δ-105). */
+  private tellOrKeep(event: UpdateAuditEvent): void {
+    if (this.tellAudit(event) === 'dropped') this.keptEvents.set(event.event, event)
   }
 }
 

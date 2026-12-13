@@ -2163,6 +2163,7 @@ export const fr: UiCatalog<'fr'> = {
   'diag.audit.knowledge_pack_article_saved':
     'Article d’un pack de connaissances enregistré comme document',
   'diag.audit.update_staged': 'Mise à jour préparée',
+  'diag.audit.update_applied': 'Update installed',
   'diag.accel.gpuFallbackName': 'Carte graphique',
   'diag.accel.gpu': '{name} (GPU)',
   'diag.accel.mock': 'Mode démo intégré',

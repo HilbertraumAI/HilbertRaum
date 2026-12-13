@@ -152,4 +152,26 @@ describe('Settings → Diagnostics (advanced) — Activity panel (Phase 19)', ()
       window.localStorage.clear() // renderInLanguage's mirror outlives the row
     }
   })
+
+  // App-update T7.5a part A2 (docs/app-updates.md §8.6 `update_applied`; T7.14's approved deck): the start that newly
+  // confirmed an update leaves an `update_applied` entry, named by its label as `update_staged` is, never by its type.
+  it.each(['en', 'de'] as const)('in %s: an update_applied entry and its filter option show their label', async (lang) => {
+    stubDiagnostics({
+      getAuditEvents: vi.fn(async () => [event(1, 'update_applied', 'An update was installed on the drive')])
+    })
+    try {
+      const { container } = renderInLanguage(<SettingsScreen tab="diagnostics" />, lang)
+      await userEvent.click(await screen.findByRole('button', { name: t(lang, 'diag.activity.show') }))
+      const label = t(lang, 'diag.audit.update_applied')
+      await waitFor(() => expect(container.querySelector('.activity-list strong')?.textContent).toBe(label))
+      expect(screen.getByRole('option', { name: label })).toHaveValue('update_applied')
+      expect(container.querySelector('.activity-list')?.textContent).not.toContain('update_applied')
+    } finally {
+      window.localStorage.clear() // renderInLanguage's mirror outlives the row
+    }
+  })
+
+  it('the update_applied label is the deck\u{2019}s English text', () => {
+    expect(t('en', 'diag.audit.update_applied')).toBe('Update installed')
+  })
 })

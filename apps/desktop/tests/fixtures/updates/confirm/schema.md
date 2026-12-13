@@ -72,7 +72,10 @@ names no `workspace`, says how every case of the folder is read.
   step (1)'s removal) does not end while the event runs; the first window shows meanwhile. How a harness holds the
   sweep is its own.
 - `faults`, three more forms. `op: "list"`: every listing of that folder fails so while the event runs; the `lstat` of
-  the folder and of each name in it still answers. `path: "."` is the drive root itself. `op: "write"`: every call
+  the folder and of each name in it still answers. `path: "."` is the drive root itself; there the fault holds for
+  the listings of the root's artifacts (the record's row "Which systems 'have a root artifact'"), while the start
+  step's own listing, by which `updates/` is found, answers (orchestrator 2026-12-13, T7.5a part A2's reading R1).
+  `op: "write"`: every call
   that would change an entry at or below that path fails with `code` (a create, a write, an append, a rename, a
   removal: each has its own system call, so `syscall` is left out); every read still answers. `op: "read"` with
   `short: <n>` in place of `code` and `syscall`: the read gives no error and answers the file's first `<n>` bytes

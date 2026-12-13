@@ -8,6 +8,7 @@
 // Every parameter is a number or text the reader or the service computed or the payload wrote, never a path and never
 // user text.
 
+import type { UiLanguage } from '../i18n/languages'
 import type { AcceptedFile, AcceptedPayload, EnvelopeRefusal, NoParams, PayloadRefusal, UpdateNotice, UpdateRefusal } from './types'
 
 /**
@@ -232,6 +233,8 @@ export type SupportEndStatus = { readonly state: 'month'; readonly month: string
  * root is read). `updatesFolder`, `policy`, `inProgress` and `supportEnd` are read from the drive at most once per 250 ms;
  * `staged`, `notice` and `sweeping` are the service's own state, current in every answer. `offer` (P7, T7.1: §5.7
  * `offer`) is computed when asked, from reads under the same 250 ms rule, held while a run, a discard or a hand-off goes.
+ * `updated` (P7, T7.5a part A2: §5.7 "`UPD-UPDATED`") is the service's own state too: set in the start that newly made
+ * `updates/confirmed/<V>_<os>`, from that moment on in the process; no file records it.
  */
 export type UpdatesDriveStatus =
   | { readonly kind: 'none' }
@@ -245,7 +248,25 @@ export type UpdatesDriveStatus =
       readonly sweeping: boolean
       readonly supportEnd: SupportEndStatus
       readonly offer: UpdateOffer | null
+      readonly updated: UpdatesUpdated | null
     }
+
+/**
+ * A payload's `summary` as main hands it to the window (§2.4, W-75; #1095): only the ten UI languages' keys whose value
+ * counts (1 to 400 code points, no lone surrogate). The window picks its own language's text, else `en`'s, else shows
+ * no line: main never picks the language.
+ */
+export type UpdateSummaryMap = Readonly<Partial<Record<UiLanguage, string>>>
+
+/**
+ * `UPD-UPDATED`'s values (§5.7 "`UPD-UPDATED`"): the version this start confirmed (`V`, the running app's), and the
+ * `summary` of the kept envelope `updates/applied/<V>.dsse.json` read and verified as §5.9's `Start files` reads it,
+ * or null when it is absent, does not verify, is of another version or holds no such value.
+ */
+export interface UpdatesUpdated {
+  readonly version: string
+  readonly summary: UpdateSummaryMap | null
+}
 
 /** `updates:status`'s answer (§3.5): no argument. `available` is false when the build embeds no key. `handoff` (P7,
  *  T7.1: §5.4 "Progress and cancel") is the hand-off call's state; `import` stays `idle` during a hand-off. */

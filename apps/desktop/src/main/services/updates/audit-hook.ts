@@ -13,16 +13,21 @@ import type { UpdateAuditEvent, UpdateAuditHook } from './service'
 // database still open) the hook drops the event, with no call and no queue, so the recorder's buffer for locked events
 // (which keeps every other event for the next unlock) never holds it. The import is still on record for support: the
 // service hands its `import-staged` line to the drive's update.log before it tells this hook, whatever the hook does.
+// The hook answers whether it wrote (`written`) or dropped (`dropped`) the event (T7.5a part A2; record §5.7 "The
+// confirmation module"): the service keeps a dropped `update_applied` for the next unlock or create (record §8.6), and
+// `update_staged` stays dropped whatever the answer (Δ-105).
 
 /** The activity entry's message per event: fixed text; the version rides in the metadata only. */
 const MESSAGES: Readonly<Record<UpdateAuditEvent['event'], string>> = {
-  update_staged: 'An update was prepared on the drive'
+  update_staged: 'An update was prepared on the drive',
+  update_applied: 'An update was installed on the drive'
 }
 
 /** The hook that writes the service's events through `record` while `admitsWork()` answers true when they fire. */
 export function updateAuditHook(record: AuditRecorder, admitsWork: () => boolean): UpdateAuditHook {
   return (event) => {
-    if (!admitsWork()) return
+    if (!admitsWork()) return 'dropped'
     record(event.event, MESSAGES[event.event], { version: event.version })
+    return 'written'
   }
 }

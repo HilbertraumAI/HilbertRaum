@@ -24,9 +24,9 @@ import { join } from 'node:path'
 import { redactLogText, type LogRedactionRoots } from '../log-redact'
 import { readUnconfirmed } from './confirm'
 import { START_FILE_NAMES, type DriveReleaseRead, type RootApp } from './drive-release'
-import { ENVELOPE_MAX_BYTES, readJsonObject, verifyEnvelope, type UpdateKey } from './envelope'
+import type { UpdateKey } from './envelope'
+import { readKeptEnvelope, type KeptEnvelope } from './kept-envelope'
 import { LAST_RESULT_FILE, readCheckedFile, readLastValidLines, readWindow } from './last-result'
-import { readPayloadFiles } from './payload'
 import { testRealFolder, type StagingContext } from './staging'
 import type { AcceptedFile } from '../../../shared/updates/types'
 import type { StagingRefused, SupportEndStatus, UpdatePolicyStatus } from '../../../shared/updates/import-types'
@@ -48,16 +48,14 @@ const ZERO_BSIZE_CLUSTER_BYTES = 1_048_576
 
 const UPDATE_LOG_FILE = 'update.log'
 const APPLYING_FOLDER = 'applying'
-const APPLIED_FOLDER = 'applied'
 const HANDOFF_FILE = 'handoff.txt'
 const IN_PROGRESS_UNKNOWN = 'yes version=unknown launches=unknown hand-offs=unknown started=unknown'
 
 /** `updates/` as the service found it (`findUpdates`' three-way answer, V7): missing, a real folder, or no real folder. */
 export type UpdatesFolderRead = { readonly kind: 'absent' } | { readonly kind: 'not-real' } | { readonly kind: 'real'; readonly dir: string }
 
-/** The applied envelope's verdict, kept by the service per SHA-256 of its bytes: null when it did not verify; else the
- *  payload's own `version` (null when it has none) and `readPayloadFiles`' list (null when it does not read). */
-export type KeptEnvelope = { readonly version: string | null; readonly files: readonly AcceptedFile[] | null } | null
+/** The applied envelope's verdict (kept-envelope.ts, the one reader `Start files` shares with the start confirmation). */
+export type { KeptEnvelope }
 
 /** What the service hands the builder on a prepared drive. */
 export interface SupportDriveInput {
@@ -337,16 +335,6 @@ async function driveWritableValue(drive: SupportDriveInput, updatesDir: string):
   return answer === null ? 'yes' : `no code=${answer.refusal.code}`
 }
 
-/** The applied envelope's verdict, verified now (`readPayloadFiles` takes this verification's own result, CF-51). */
-function verdictOf(bytes: Buffer, keys: readonly UpdateKey[], runningVersion: string): KeptEnvelope {
-  const verified = verifyEnvelope(bytes, keys, runningVersion)
-  if (!verified.verified) return null
-  const files = readPayloadFiles(verified)
-  const payload = readJsonObject(verified.payload)
-  const version = payload !== null && Object.hasOwn(payload, 'version') && typeof payload.version === 'string' ? payload.version : null
-  return { version, files }
-}
-
 /** One start file against its entry: `same`, `different` (a size that differs, a link or a folder at the name, a hash
  *  that differs), `missing`, or null for a read that failed. */
 async function startFileState(ctx: StagingContext, entry: AcceptedFile): Promise<string | null> {
@@ -370,19 +358,7 @@ async function startFileState(ctx: StagingContext, entry: AcceptedFile): Promise
 
 async function startFilesValue(drive: SupportDriveInput, updatesDir: string, runningVersion: string): Promise<string> {
   const { ctx } = drive
-  if (drive.keys.length === 0) return NOT_CHECKED
-  const applied = join(updatesDir, APPLIED_FOLDER)
-  if ((await testRealFolder(ctx, applied)) !== 'real') return NOT_CHECKED
-  const read = await readCheckedFile(join(applied, `${runningVersion}.dsse.json`), ctx.fs, ctx.platform, async (handle, size) =>
-    size > ENVELOPE_MAX_BYTES ? null : (await readWindow(handle, size, 'start', ENVELOPE_MAX_BYTES)).bytes
-  )
-  if (read.kind !== 'read' || read.value === null) return NOT_CHECKED
-  const sha = createHash('sha256').update(read.value).digest('hex')
-  let kept = drive.envelopes.get(sha)
-  if (kept === undefined) {
-    kept = verdictOf(read.value, drive.keys, runningVersion)
-    drive.envelopes.set(sha, kept)
-  }
+  const kept = await readKeptEnvelope(ctx, updatesDir, runningVersion, drive.keys, drive.envelopes)
   if (kept === null || kept.files === null || kept.version !== runningVersion) return NOT_CHECKED
   const parts: string[] = []
   for (const name of START_FILE_NAMES) {

@@ -2091,6 +2091,7 @@ export const pl: UiCatalog<'pl'> = {
   'diag.audit.knowledge_pack_removed': 'Usunięto pakiet wiedzy',
   'diag.audit.knowledge_pack_article_saved': 'Zapisano artykuł z pakietu wiedzy jako dokument',
   'diag.audit.update_staged': 'Przygotowano aktualizację',
+  'diag.audit.update_applied': 'Update installed',
   'diag.accel.gpuFallbackName': 'Karta graficzna',
   'diag.accel.gpu': '{name} (GPU)',
   'diag.accel.mock': 'Wbudowany tryb demo',

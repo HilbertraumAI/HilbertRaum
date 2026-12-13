@@ -365,6 +365,15 @@ The fourth pass leaves no reading of its own: the three it wrote are worded now 
   the stale and damaged rule, and a file replaced after it is the next start's" (review m-4 (c), m-6). The review
   found that the `-stale-file-stays` case held only on such a read; no pass had listed it.
 
+## Corrections to the first writing
+
+- `cf-root-app-folder-counts-for-darwin` and `cf-other-letter-case-artifact` (orchestrator 2026-12-13, T7.5a part
+  A2's STOP 2): both confirm on the `one-system` base, which holds `updates/launch-count.txt`, and their `after`
+  did not name it, so `rest: "unchanged"` said the count file stays. The row "`unconfirmed.txt` names this app's
+  version `V`" deletes `launch-count.txt` at every start that runs it, as every other confirming case of that base
+  states. Each case's `after` now holds `"updates/launch-count.txt": {"absent": true}`; nothing else changed. The
+  record was right; the two cases were not.
+
 ## Not pinned here
 
 - Whether `UPD-UPDATED` shows again in a second window of the same process: its row says "once in that run" and keeps

@@ -2004,6 +2004,7 @@ export const nl: UiCatalog<'nl'> = {
   'diag.audit.knowledge_pack_removed': 'Kennispakket verwijderd',
   'diag.audit.knowledge_pack_article_saved': 'Artikel uit een kennispakket als document opgeslagen',
   'diag.audit.update_staged': 'Update voorbereid',
+  'diag.audit.update_applied': 'Update installed',
   'diag.accel.gpuFallbackName': 'Grafische kaart',
   'diag.accel.gpu': '{name} (GPU)',
   'diag.accel.mock': 'Ingebouwde demomodus',

@@ -31,6 +31,13 @@ import { join } from 'node:path'
 // `updateAuditHook(<the recorder>, () => workspaceAdmitsWork(workspace))` (services/updates/audit-hook.ts, whose rows are
 // tests/unit/updates-audit-hook.test.ts): a start that throws never reaches it, so the failure state takes the service
 // with no hook (the runner never sets one: backend-start-failure.test.ts). _Was:_ "sets no audit sink" (PR-6a).
+//
+// App-update T7.5a part A2 (docs/app-updates.md §5.7 "When an app confirms"; the owner's Q4; W5): the start
+// confirmation's one call, at the main window's `ready-to-show`, after `show()`, on a start whose back end started, and
+// inside a `try` (what the confirmation does is tests/integration/updates-confirm.test.ts). And (docs/app-updates.md
+// §8.6; the orchestrator's Q1 and Q4) the hand-over of what the audit hook dropped, from the workspace IPC's `onUnlocked`
+// after the quit closure's call (that order: tests/unit/shutdown.test.ts's #1002 row), under the same flag and inside a
+// `try` (what the hand-over does is tests/integration/updates-service.test.ts).
 
 function stripComments(src: string): string {
   return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
@@ -138,6 +145,47 @@ function channelsOnTheNarrowContext(src: string): boolean {
   const register = callArgs(body, 'registerUpdatesIpc', made.index)
   const literal = /^\{\s*trustedSenders,\s*paths,\s*isDev,\s*appVersion:\s*app\.getVersion\(\)\s*\},\s*(\w+)$/
   return register !== null && literal.exec(register.args.trim())?.[1] === made[1]
+}
+
+/** T7.5a part A2 (docs/app-updates.md §5.7 "When an app confirms"; the owner's Q4; W5): the start confirmation runs at
+ *  window up, from the main window's `ready-to-show` right after `show()`, only when this start's back end started (a
+ *  module flag set once, in the whenReady callback, from the runner's answer), through one function whose whole body
+ *  is a `try` around the call, never awaited: a throw out of the handler would end the process at every start (the
+ *  uncaughtException handler exits), and the call must never delay the show. */
+function confirmsAtWindowUp(src: string): boolean {
+  const fn = /\nfunction confirmUpdateAtWindowUp\(\): void \{\n\s*try \{\n\s*void updateServiceFor\(backendPaths\)\.confirmAtWindowUp\(\)\n\s*\} catch \((\w+)\) \{\n\s*log\.warn\('[^'\n]+', safeFailureForLog\(\1\)\)\n\s*\}\n\}\n/
+  const ready = /mainWindow\.once\('ready-to-show', \(\) => \{\n\s*perfMark\('window_ready_to_show'\)\n\s*mainWindow\?\.show\(\)\n\s*if \(backendStarted\) confirmUpdateAtWindowUp\(\)\n\s*\}\)/
+  const body = whenReady(src)
+  const run = body.match(/const\s+(\w+)\s*=\s*runBackendStart\(/)
+  const set = run === null || run.index === undefined ? -1 : body.indexOf(`backendStarted = ${run[1]} === null`, run.index)
+  return (
+    src.split('.confirmAtWindowUp(').length - 1 === 1 &&
+    fn.test(src) &&
+    ready.test(src) &&
+    [...src.matchAll(/\bconfirmUpdateAtWindowUp\(\)(?!:)/g)].length === 1 &&
+    /\nlet backendStarted = false\n/.test(src) &&
+    set !== -1 &&
+    set < body.indexOf('runWindowStart(') &&
+    [...src.matchAll(/\bbackendStarted\s*=(?!=)/g)].length === 2
+  )
+}
+
+/** T7.5a part A2 (docs/app-updates.md §8.6; the orchestrator's Q1, Q4): the one registration's `onUnlocked` hands the
+ *  update service's kept audit events over (`workspaceUnlocked`) only on a start whose back end started (the window-up
+ *  call's flag, {@link confirmsAtWindowUp}), through one function whose whole body is a `try` around the call: the hook
+ *  runs inside the unlock's own `try` (registerWorkspaceIpc.ts), where a throw would turn an unlock that went through
+ *  into a failed one. */
+function handsOverAtUnlock(src: string): boolean {
+  const fn = /\nfunction handOverUpdateAuditAtUnlock\(\): void \{\n\s*try \{\n\s*updateServiceFor\(backendPaths\)\.workspaceUnlocked\(\)\n\s*\} catch \((\w+)\) \{\n\s*log\.warn\('[^'\n]+', safeFailureForLog\(\1\)\)\n\s*\}\n\}\n/
+  const register = callArgs(src, 'registerWorkspaceIpc')
+  const hook = /\bonUnlocked: \(\) => \{\n\s*lifecycle\.onWorkspaceUnlocked\(\)\n\s*if \(backendStarted\) handOverUpdateAuditAtUnlock\(\)\n\s*\},/
+  return (
+    src.split('.workspaceUnlocked(').length - 1 === 1 &&
+    fn.test(src) &&
+    register !== null &&
+    hook.test(register.args) &&
+    [...src.matchAll(/\bhandOverUpdateAuditAtUnlock\(\)(?!:)/g)].length === 1
+  )
 }
 
 /** T6.3 (W-82): the runner is handed the same factory, so a failed start gets the one service or builds it there. */
@@ -277,6 +325,38 @@ describe('wiring pin: index.ts starts the back end through the failure-state run
     const mutated = indexSrc.replace(/(\n\s*)createWindow\(\)\n/, '$1void 0\n') + '\ncreateWindow()\n'
     expect(mutated).not.toBe(indexSrc)
     expect(windowStepsGuarded(mutated)).toBe(false)
+  })
+
+  it('the start confirmation runs at window up, after show(), only on a start whose back end started, and can never throw out of the handler (T7.5a part A2, Q4, W5)', () => {
+    expect(confirmsAtWindowUp(indexSrc)).toBe(true)
+    // Controls: the call before show() (the show waits on it) ...
+    const early = indexSrc.replace(/(\n\s*)(mainWindow\?\.show\(\))(\n\s*)(if \(backendStarted\) confirmUpdateAtWindowUp\(\))/, '$1$4$3$2')
+    expect(early).not.toBe(indexSrc)
+    expect(confirmsAtWindowUp(early)).toBe(false)
+    // ... at every window up, a failed back end's included (Q4: such a start confirms nothing) ...
+    const always = indexSrc.replace('if (backendStarted) confirmUpdateAtWindowUp()', 'confirmUpdateAtWindowUp()')
+    expect(always).not.toBe(indexSrc)
+    expect(confirmsAtWindowUp(always)).toBe(false)
+    // ... a flag that does not read the runner's answer ...
+    const unread = indexSrc.replace(/backendStarted = (\w+) === null/, 'backendStarted = true')
+    expect(unread).not.toBe(indexSrc)
+    expect(confirmsAtWindowUp(unread)).toBe(false)
+    // ... and the call outside a try (a throw would end the process at every start).
+    const bare = indexSrc.replace(/(\nfunction confirmUpdateAtWindowUp\(\): void \{\n)[\s\S]*?\n\}\n/, '$1  void updateServiceFor(backendPaths).confirmAtWindowUp()\n}\n')
+    expect(bare).not.toBe(indexSrc)
+    expect(confirmsAtWindowUp(bare)).toBe(false)
+  })
+
+  it('the unlock hook hands the kept audit events over only on a start whose back end started, and can never throw into the unlock (T7.5a part A2, Q1, Q4)', () => {
+    expect(handsOverAtUnlock(indexSrc)).toBe(true)
+    // Controls: the hand-over at every unlock, a failed back end's included (Q4: no service call then) ...
+    const always = indexSrc.replace('if (backendStarted) handOverUpdateAuditAtUnlock()', 'handOverUpdateAuditAtUnlock()')
+    expect(always).not.toBe(indexSrc)
+    expect(handsOverAtUnlock(always)).toBe(false)
+    // ... and the call outside a try (a throw would fail an unlock that went through).
+    const bare = indexSrc.replace(/(\nfunction handOverUpdateAuditAtUnlock\(\): void \{\n)[\s\S]*?\n\}\n/, '$1  updateServiceFor(backendPaths).workspaceUnlocked()\n}\n')
+    expect(bare).not.toBe(indexSrc)
+    expect(handsOverAtUnlock(bare)).toBe(false)
   })
 
   it('the crash and rejection lines log safeFailureForLog, never String(…) (review L-3)', () => {

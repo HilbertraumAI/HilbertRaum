@@ -1344,8 +1344,9 @@ describe('OS session end (#248) — a best-effort synchronous lock, exactly once
     expect(indexSrc.indexOf(beforeQuit), 'at module scope').toBeGreaterThan(
       indexSrc.indexOf('const lifecycle = createAppLifecycleHandlers(')
     )
-    // The unlock hook in the one registration's hooks object, beside its other hooks (`appVersion`: repo-hygiene's T2.6 row).
-    expect(indexSrc).toMatch(/registerWorkspaceIpc\(ctx, \{[^}]*\bonUnlocked: lifecycle\.onWorkspaceUnlocked\b[^}]*\}\)/)
+    // The unlock hook in the one registration's hooks object, beside its other hooks (`appVersion`: repo-hygiene's T2.6 row):
+    // the closure first, then the update service's hand-over (T7.5a part A2; its guard and try: backend-start-wiring.test.ts).
+    expect(indexSrc).toMatch(/registerWorkspaceIpc\(ctx, \{[^}]*\bonUnlocked: \(\) => \{\n\s*lifecycle\.onWorkspaceUnlocked\(\)\n[^\n}]*\bhandOverUpdateAuditAtUnlock\(\)\n\s*\},[^}]*\}\)/)
     // The Dock click's window only onto an encrypted workspace's unlock screen.
     expect(indexSrc).toContain("workspaceLocked: () => ctx?.workspace.getState().state === 'locked'")
     expect(indexSrc.split('registerWorkspaceIpc(').length - 1, 'one registration').toBe(1)

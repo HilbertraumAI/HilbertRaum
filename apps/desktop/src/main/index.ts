@@ -219,6 +219,11 @@ let ctx: AppContext | null = null
 // #1024: the drive layout `initBackend` resolved, kept for a start that throws after it: the failure state's context
 // carries it (`backend-start.ts`), for the update plan's channels to find the drive.
 let backendPaths: ResolvedPaths | null = null
+// App-update T7.5a part A2 (docs/app-updates.md §5.7 "When an app confirms"; the owner's Q4): this start's back end
+// started (the runner answered no failure). Set once in the whenReady callback from the runner's answer; read at the
+// main window's `ready-to-show` and by the workspace IPC's unlock hook: a start whose back end failed confirms nothing
+// and hands no kept audit event over.
+let backendStarted = false
 // App-update T6.12 (F-21, W-58; docs/app-updates.md §3.6 "The macOS notice's values"): this start is a Mac copy run from
 // the start file's cache folder with no drive root. Decided once in `initBackend`; read by the gate's states (the
 // workspace IPC's hooks) and by the main window's close (the lifecycle below). Nothing is written for it.
@@ -1033,8 +1038,13 @@ function initBackend(): void {
   // App-update T2.6: the version fills the newer-workspace copy and rides on the states the gate is shown.
   // App-update T3.10 (W-14, F-11): the drive of the startup line above gets an unlock line after every unlock attempt.
   // App-update T6.12: the macOS cache-copy fact rides on the gate's states until the first unlock.
+  // App-update T7.5a part A2 (docs/app-updates.md §8.6; Q1, Q4): after the quit closure, the update service hands over the
+  // audit events its hook dropped (the start confirmation's `update_applied`), on a start whose back end started.
   registerWorkspaceIpc(ctx, {
-    onUnlocked: lifecycle.onWorkspaceUnlocked,
+    onUnlocked: () => {
+      lifecycle.onWorkspaceUnlocked()
+      if (backendStarted) handOverUpdateAuditAtUnlock()
+    },
     appVersion: app.getVersion(),
     updateLog: paths,
     macCacheCopy: macCacheCopyStart
@@ -1193,6 +1203,7 @@ function createWindow(): void {
   mainWindow.once('ready-to-show', () => {
     perfMark('window_ready_to_show')
     mainWindow?.show()
+    if (backendStarted) confirmUpdateAtWindowUp()
   })
 
   // #248: a Windows shutdown, restart or log-off with the app open never emits `will-quit`
@@ -1266,6 +1277,30 @@ function createWindow(): void {
   installNavigationGuard(mainWindow.webContents, createMainWindowNavigationPredicate(devServerUrl))
 
   void mainWindow.loadURL(devServerUrl ?? appPageUrl('index'))
+}
+
+/** App-update T7.5a part A2 (docs/app-updates.md §5.7 "When an app confirms"): the start confirmation at window up, on a
+ *  start whose back end started. The update service runs it once per process (a later window answers the first run)
+ *  and never rejects; it is not awaited, so the show never waits for it, and nothing it throws leaves this function: a
+ *  throw out of `ready-to-show` would end the process at every start (W5). */
+function confirmUpdateAtWindowUp(): void {
+  try {
+    void updateServiceFor(backendPaths).confirmAtWindowUp()
+  } catch (error) {
+    log.warn('The update confirmation could not start', safeFailureForLog(error))
+  }
+}
+
+/** App-update T7.5a part A2 (docs/app-updates.md §8.6 `update_applied`; Q1, Q4): at each unlock or create that opened the
+ *  workspace, after the quit closure heard of it, the update service hands its audit hook the events it kept and empties
+ *  the slot. On a start whose back end started only. Nothing it throws leaves this function: the hook runs inside the
+ *  unlock's own `try` (registerWorkspaceIpc.ts), where a throw would turn an unlock that went through into a failed one. */
+function handOverUpdateAuditAtUnlock(): void {
+  try {
+    updateServiceFor(backendPaths).workspaceUnlocked()
+  } catch (error) {
+    log.warn('The kept update audit events could not be handed over', safeFailureForLog(error))
+  }
 }
 
 // The `will-quit` / `activate` handlers live in `./shutdown` over ONE shared `isShuttingDown`
@@ -1344,6 +1379,7 @@ app.whenReady().then(() => {
     paths: () => backendPaths,
     updates: updateServiceFor
   })
+  backendStarted = startFailure === null
   // #1024 review M-2: everything after the back end runs inside `runWindowStart`. A throw here (the app's own renderer
   // files, the menu, the window) used to open no window at all while this process held the single-instance lock, so
   // every later launch only "focused" a window that did not exist. Now: a native error box with fixed text in main's

@@ -84,7 +84,16 @@ import type { BundleFileHandle, BundleFileSystem } from '../../src/main/services
 import { readDriveRelease, rootApps } from '../../src/main/services/updates/drive-release'
 import type { UpdateKey } from '../../src/main/services/updates/envelope'
 import { readKitSupport } from '../../src/main/services/updates/kit-support'
-import { createUpdateService, NODE_START_FS, type HandoffQuestions, type StartFileSystem, type UpdateService, type UpdateServiceDeps } from '../../src/main/services/updates/service'
+import {
+  createUpdateService,
+  NODE_START_FS,
+  type HandoffQuestions,
+  type StartFileSystem,
+  type UpdateAuditEvent,
+  type UpdateAuditHook,
+  type UpdateService,
+  type UpdateServiceDeps
+} from '../../src/main/services/updates/service'
 import { NODE_STAGING_FS, type StagingFileHandle, type StagingFileSystem } from '../../src/main/services/updates/staging'
 import { appendUpdateLogLine } from '../../src/main/services/updates/update-log'
 import type { UpdatesStatus } from '../../src/shared/updates/import-types'
@@ -92,7 +101,7 @@ import { SUPPORT_REFERENCE_CODES } from '../../src/shared/updates/support-refere
 import { FOLDER_LINKS, type FolderLink } from '../helpers/folder-links'
 import { hangBudgetMs } from '../helpers/hang-budget'
 import { DESKTOP_ROOT } from '../helpers/repo-files'
-import { buildCaseFile, bytesOf, IMPORT_FIXTURES, loadImportCases, makeBundleSigners, type BuildSpec, type BytesSpec, type ImportCase } from '../helpers/update-bundles'
+import { buildCaseFile, bytesOf, envelopeBytes, IMPORT_FIXTURES, loadImportCases, makeBundleSigners, type BuildSpec, type BytesSpec, type ImportCase } from '../helpers/update-bundles'
 import { hostOf, keySet, semver, type Host } from '../helpers/update-inputs'
 
 const UPDATES_FIXTURES = join(DESKTOP_ROOT, 'tests', 'fixtures', 'updates')
@@ -456,6 +465,8 @@ interface HarnessOptions {
   dialog?: DialogAnswer[]
   /** The reads the service is handed, made from the recorded real ones (T6.9b: a read that answers another type). */
   reads?: (base: UpdateServiceDeps['reads']) => UpdateServiceDeps['reads']
+  /** What `updates:handoff` and the confirmation are handed, made from the stand-in (T7.5a part A2: the drive's app). */
+  handoff?: (base: UpdateServiceDeps['handoff']) => UpdateServiceDeps['handoff']
 }
 
 interface Harness {
@@ -551,7 +562,7 @@ function harness(host: Host, items: ReadonlyArray<Record<string, unknown>> = [],
     },
     fs: { bundle: bundle.fs, staging: staging.fs, start: start.fs },
     startHook: options.startHook,
-    handoff: handoffStandIn(host)
+    handoff: options.handoff?.(handoffStandIn(host)) ?? handoffStandIn(host)
   })
   service.setHandoffQuestions(questionsTrap)
   const lines = (): string[] => {
@@ -1563,7 +1574,7 @@ describe('the service\u{2019}s other answers (record §3.5 "The channels\u{2019}
     const heard: unknown[] = []
     const h = harness(WIN32, [], { build: STD_BUILD(), dialog: ['file', 'file'] })
     await h.service.importFile() // no hook yet: the failure state's case
-    h.service.setAuditHook((event) => void heard.push(event))
+    h.service.setAuditHook((event) => (heard.push(event), 'written'))
     expect(await h.service.importFile()).toMatchObject({ kind: 'staged' })
     expect(heard).toEqual([{ event: 'update_staged', version: '1.1.0' }])
     setPolicy(h.drive, { install: 'managed', maxVersion: null })
@@ -2437,7 +2448,7 @@ describe('updates:supportDetails: the Reference, and one block at a time, the dr
     const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }])
     writeFileSync(h.drive.at('updates/update.log'), 'r1-app win32 startup version=1.0.0 t=2026-11-27T09:00:00Z\n')
     const heard: unknown[] = []
-    h.service.setAuditHook((event) => void heard.push(event))
+    h.service.setAuditHook((event) => (heard.push(event), 'written'))
     await h.service.status()
     const tree = snapshot(h.drive.root)
     const [appended, writes] = [h.appended.length, h.staging.writes.length]
@@ -2684,5 +2695,140 @@ describe('updates:supportDetails: a getter, a build that rejects, and updates/ t
     const writes = h.staging.writes.length
     expect(fieldOf(await detailsOf(h), 'Drive writable')).toBe('not checked')
     expect({ reached: snapshot(h.drive.at('<outside>/moved/updates')), writes: h.staging.writes.slice(writes), probes: probesOf(h) }).toEqual({ reached, writes: [], probes: 0 })
+  })
+})
+
+// ---- the start confirmation's part in the service (T7.5a part A2; record §5.7 "`UPD-UPDATED`", "The confirmation
+// module", §8.6 `update_applied`): `status.drive.updated`, the once-per-process latch, `update_applied` written or kept
+// and handed over once at the first onUnlocked (`workspaceUnlocked`), `update_staged` never kept, and the confirmation
+// counted in no `occupied()`. The confirmation's drive rows are tests/integration/updates-confirm.test.ts's (the golden).
+
+/** The drive's own app (the stand-in answers no, and the confirmation runs only for the drive's app, Q6). */
+const DRIVE_APP: HarnessOptions = { handoff: (base) => ({ ...base, driveApp: () => true }) }
+/** `unconfirmed.txt` naming the running 1.0.0 (WIN32's host); the drive's one root app is win32's 1.0.0. */
+const NAMES_RUNNING = { file: 'updates/unconfirmed.txt', data: { text: '1.0.0 271828182845\n' } }
+const MARKER = 'updates/confirmed/1.0.0_win32'
+const updatedOf = (status: UpdatesStatus): unknown => (status.drive.kind === 'prepared' ? status.drive.updated : 'no prepared drive')
+/** A sink that writes only while `admits.value` holds, answering as updateAuditHook does. */
+function auditSink(admits: { value: boolean }): { heard: UpdateAuditEvent[]; hook: UpdateAuditHook } {
+  const heard: UpdateAuditEvent[] = []
+  return { heard, hook: (event) => (admits.value ? (heard.push(event), 'written') : 'dropped') }
+}
+/** `updates/applied/1.0.0.dsse.json` (the apply's copy, J5) over a payload with these fields, signed by `sign`. */
+const appliedItem = (fields: Record<string, unknown>, sign: 'test' | 'other' = 'test'): Record<string, unknown> => {
+  const payload = { format: 1, product: 'hilbertraum', kind: 'release', channel: 'stable', issued: '2026-11-20T08:00:00Z', files: [], ...fields }
+  return { file: 'updates/applied/1.0.0.dsse.json', data: { hex: envelopeBytes(Buffer.from(JSON.stringify(payload)), { sign }, signers).toString('hex') } }
+}
+
+describe('the start confirmation in the service: status.drive.updated, the latch, update_applied (T7.5a part A2)', () => {
+  it('status.drive.updated: null before the window-up call; { version, summary } once this start newly made the marker, and from then on in the process', async () => {
+    const h = harness(WIN32, [NAMES_RUNNING], DRIVE_APP)
+    expect(updatedOf(await h.service.status())).toBeNull()
+    await h.service.confirmAtWindowUp()
+    expect(isAbsent(h.drive.at(MARKER)), 'the marker made').toBe(false)
+    expect(updatedOf(await h.service.status())).toEqual({ version: '1.0.0', summary: null })
+    h.mono.value += 1_000
+    expect(updatedOf(await h.service.status())).toEqual({ version: '1.0.0', summary: null })
+  })
+
+  it('status.drive.updated stays null in a start that found the marker there: it confirms (the counts reset), and shows nothing new', async () => {
+    const h = harness(WIN32, [NAMES_RUNNING, { file: MARKER, data: { text: '' } }, { file: 'updates/launch-count.txt', data: { text: '1 1.0.0\n' } }], DRIVE_APP)
+    await h.service.confirmAtWindowUp()
+    expect(isAbsent(h.drive.at('updates/launch-count.txt')), 'the counts reset').toBe(true)
+    expect(updatedOf(await h.service.status())).toBeNull()
+  })
+
+  it('the summary: the kept envelope\u{2019}s `summary` map, only the ten UI languages with a valid value; null for an envelope no embedded key verifies', async () => {
+    const summary = {
+      en: 'Faster start.',
+      de: 'Schnellerer Start.',
+      es: 'Inicio m\u{E1}s r\u{E1}pido.',
+      fr: '',
+      it: 42,
+      nl: 'Snellere start.',
+      pl: 'x'.repeat(401),
+      tr: 'Daha h\u{131}zl\u{131} ba\u{15F}lang\u{131}\u{E7}.',
+      ru: '\u{411}\u{44B}\u{441}\u{442}\u{440}\u{435}\u{435}.',
+      uk: '\u{428}\u{432}\u{438}\u{434}\u{448}\u{435}.',
+      pt: 'In\u{ED}cio mais r\u{E1}pido.',
+      EN: 'Shouted.'
+    }
+    const h = harness(WIN32, [NAMES_RUNNING, appliedItem({ version: '1.0.0', summary })], DRIVE_APP)
+    await h.service.confirmAtWindowUp()
+    expect(updatedOf(await h.service.status())).toEqual({
+      version: '1.0.0',
+      summary: { en: summary.en, de: summary.de, es: summary.es, nl: summary.nl, tr: summary.tr, ru: summary.ru, uk: summary.uk }
+    })
+    const other = harness(WIN32, [NAMES_RUNNING, appliedItem({ version: '1.0.0', summary }, 'other')], DRIVE_APP)
+    await other.service.confirmAtWindowUp()
+    expect(updatedOf(await other.service.status())).toEqual({ version: '1.0.0', summary: null })
+  })
+
+  it('once per process: a second window-up call is the first one\u{2019}s run, and reads nothing of a drive changed since', async () => {
+    const h = harness(WIN32, [NAMES_RUNNING], DRIVE_APP)
+    const first = h.service.confirmAtWindowUp()
+    expect(h.service.confirmAtWindowUp()).toBe(first)
+    await first
+    rmSync(h.drive.at(MARKER))
+    writeFileSync(h.drive.at('updates/unconfirmed.txt'), '1.0.0 271828182845\n')
+    const calls = h.staging.calls.length
+    await h.service.confirmAtWindowUp()
+    expect({ calls: h.staging.calls.slice(calls), marker: isAbsent(h.drive.at(MARKER)) }).toEqual({ calls: [], marker: true })
+  })
+
+  it('update_applied: written at the confirmation when the workspace admits work; else kept, one, and handed over once at the first onUnlocked', async () => {
+    const open = harness(WIN32, [NAMES_RUNNING], DRIVE_APP)
+    const written = auditSink({ value: true })
+    open.service.setAuditHook(written.hook)
+    await open.service.confirmAtWindowUp()
+    expect(written.heard).toEqual([{ event: 'update_applied', version: '1.0.0' }])
+    open.service.workspaceUnlocked()
+    expect(written.heard, 'nothing kept once it was written').toHaveLength(1)
+
+    const admits = { value: false }
+    const h = harness(WIN32, [NAMES_RUNNING], DRIVE_APP)
+    const kept = auditSink(admits)
+    h.service.setAuditHook(kept.hook)
+    await h.service.confirmAtWindowUp()
+    expect(kept.heard).toEqual([])
+    admits.value = true
+    h.service.workspaceUnlocked()
+    expect(kept.heard).toEqual([{ event: 'update_applied', version: '1.0.0' }])
+    h.service.workspaceUnlocked()
+    expect(kept.heard, 'handed over once').toHaveLength(1)
+  })
+
+  it('a kept update_applied is handed over at the first onUnlocked alone: dropped again there, it is gone, and a later onUnlocked hands nothing over', async () => {
+    const admits = { value: false }
+    const h = harness(WIN32, [NAMES_RUNNING], DRIVE_APP)
+    const sink = auditSink(admits)
+    h.service.setAuditHook(sink.hook)
+    await h.service.confirmAtWindowUp()
+    h.service.workspaceUnlocked()
+    admits.value = true
+    h.service.workspaceUnlocked()
+    expect(sink.heard).toEqual([])
+  })
+
+  it('update_staged is never kept: dropped while the workspace admits no work, and the first onUnlocked hands nothing over (\u{394}-105)', async () => {
+    const admits = { value: false }
+    const h = harness(WIN32, [], { build: STD_BUILD(), dialog: ['file'] })
+    const sink = auditSink(admits)
+    h.service.setAuditHook(sink.hook)
+    expect(await h.service.importFile()).toMatchObject({ kind: 'staged' })
+    admits.value = true
+    h.service.workspaceUnlocked()
+    expect(sink.heard).toEqual([])
+  })
+
+  it('the confirmation is no run: while it goes, an import is not refused busy (Q12)', async () => {
+    held = gate()
+    const h = harness(WIN32, [NAMES_RUNNING], { ...DRIVE_APP, stagingRules: [{ call: 'mkdir', when: (rel) => rel === 'updates/confirmed', hold: held }] })
+    const confirmation = h.service.confirmAtWindowUp()
+    await held.reached
+    expect(await h.service.importFile()).toEqual({ kind: 'closed' })
+    held.release()
+    await confirmation
+    expect(isAbsent(h.drive.at(MARKER)), 'the marker made').toBe(false)
   })
 })
