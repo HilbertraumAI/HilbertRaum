@@ -391,8 +391,8 @@ export function registerWorkspaceIpc(ctx: AppContext, hooks: WorkspaceIpcHooks =
     return result
   })
 
-  /** T7.9 part B: the update service's check before an unlock attempt: true on a "yes"; false without a service, on no
-   *  "yes", or when the check throws. */
+  /** T7.9 part B: the update service's check before an unlock attempt (and, since fix round 1, a create attempt): true on
+   *  a "yes"; false without a service, on no "yes", or when the check throws. */
   function olderThanDriveBeforeAttempt(): boolean {
     try {
       return (hooks.olderThanDrive?.checkOlderThanDrive() ?? null) !== null
@@ -680,6 +680,10 @@ export function registerWorkspaceIpc(ctx: AppContext, hooks: WorkspaceIpcHooks =
           message: tMain('main.workspace.passwordTooShort', { min: MIN_PASSWORD_LENGTH })
         }
       }
+      // App-update T7.9 part B, fix round 1 (S-3): a create attempt is checked as an unlock attempt is, after the answers
+      // above, which attempt nothing: on a "yes" no workspace is made, and the answer's main text is one the gate never
+      // shows (it reads the state again and shows the notice in place of the form).
+      if (olderThanDriveBeforeAttempt()) return { ok: false, reason: 'older_than_drive', message: tMain('main.workspace.createFailed') }
       try {
         const state = ctx.workspace.create(password, mode)
         // #936 review SF-2, #955 item 4: like an unlock, a create is no moment of a quit (the close guard holds the

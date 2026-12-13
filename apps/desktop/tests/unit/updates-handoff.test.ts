@@ -1453,6 +1453,71 @@ describe('older than the drive: one listing per call, and a check that fails (T7
     count.fail = false
     expect(((await callChannel(h, 'updates:status', undefined)).drive as Json).olderThanDrive).toEqual({ version: '1.2.0' })
   })
+
+  // Fix round 1 (A-6): a failed listing stops the notice channel's writes only until a later check lists the root. The
+  // `shown` while the listing fails writes nothing; once a call's listing answers (no newer artifact on the root), the
+  // next `shown` of the same code writes its one line (a line not written is tried again at a later `shown`).
+  it('a failed listing, then a call whose listing answers: the next shown writes its line', async () => {
+    const count = counting()
+    const h = await setUp({ id: 'otd-notice-after-a-failed-check', drive: { base: 'staged', set: { 'updates/last-result.txt': { text: '\nfallback 1.1.0 314159265358\n' } } } } as Case, {
+      rootApps: count.rootApps
+    })
+    count.fail = true
+    expect(((await callChannel(h, 'updates:status', undefined)).drive as Json).outcome, 'the status whose listing fails').toMatchObject({ code: 'UPD-FALLBACK' })
+    const b = before(h)
+    expect(await callChannel(h, 'updates:notice', { event: 'shown', code: 'UPD-FALLBACK' })).toEqual({ kind: 'noted' })
+    await expectEnd(h, b, { log: [], after: { rest: 'unchanged' } }, 'the listing failed: nothing written')
+    count.fail = false
+    expect(((await callChannel(h, 'updates:status', undefined)).drive as Json).olderThanDrive, 'the status whose listing answers').toBeNull()
+    const bb = before(h)
+    expect(await callChannel(h, 'updates:notice', { event: 'shown', code: 'UPD-FALLBACK' })).toEqual({ kind: 'noted' })
+    await expectEnd(h, bb, { log: ['r1-app {os} notice code=UPD-FALLBACK'], after: { rest: 'unchanged' } }, 'the listing answers: the line')
+  })
+})
+
+// ---- T7.9 part B, fix round 1 (A-1; lens A's probe rows r1 and r1c): a hand-off token is never minted or redeemed
+// after a "yes". A "yes" one of main's moments keeps while a `restart` or `continue` call waits on #935's question: the
+// call answers the refusal when the question returns (no token), and a token that went out anyway is `expired` at
+// `confirm`. The control: the "yes" kept before the call, refused at the call's own check.
+
+describe('older than the drive: a yes kept while a hand-off call asks its question (T7.9 part B, fix round 1)', () => {
+  const REFUSED = { kind: 'refused', refusal: { code: 'UPD-OLDER-THAN-DRIVE', params: { version: '1.2.0', runningVersion: '1.0.0' } }, recheck: false }
+  const CALLS = [
+    ['restart', 'staged', { action: 'restart', version: '1.1.0' }],
+    ['continue', 'applying', { action: 'continue' }]
+  ] as const
+
+  it.each(CALLS)('%s: the yes comes while #935\u{2019}s question is up: refused, no token, no quit, no spawn, nothing written', async (action, base, arg) => {
+    let ask!: (a: HandoffTasksAnswer) => void
+    const asked = gate()
+    const h = await setUp({ id: `otd-yes-while-asking-${action}`, drive: { base } } as Case, {
+      questions: { askTasks: () => new Promise<HandoffTasksAnswer>((r) => ((ask = r), void asked.hit())) }
+    })
+    const call = h.service.handoff(arg)
+    await asked.reached
+    setRoot(h.drive, NEWER)
+    const b = before(h)
+    expect(h.service.checkOlderThanDrive(), 'the moment\u{2019}s check').toEqual({ version: '1.2.0' })
+    ask(NOTHING_TO_ASK)
+    const answer = (await call) as unknown as Json
+    // A token that went out is driven to `confirm`, and a quit that started to its lock, so the one comparison below
+    // shows each half of the fix: the refusal at the call, and `expired` at `confirm`.
+    const confirm = typeof answer.token === 'string' ? ((await h.service.handoff({ action: 'confirm', confirmToken: answer.token })) as unknown as Json) : null
+    for (const armed of h.quits) await armed.afterLock('clean', RUNNING)
+    expect({ answer, confirm, quits: h.quits.length, spawns: h.spawns }).toEqual({ answer: REFUSED, confirm: null, quits: 0, spawns: [] })
+    await expectEnd(h, b, { log: [], after: { rest: 'unchanged' } }, `${action}: nothing written (no handoff.txt, no line)`)
+  })
+
+  it.each(CALLS)('%s, the control: the yes kept before the call is refused at the call\u{2019}s own check', async (action, base, arg) => {
+    let asks = 0
+    const h = await setUp({ id: `otd-yes-before-the-call-${action}`, drive: { base } } as Case, { questions: { askTasks: async () => (asks++, NOTHING_TO_ASK) } })
+    setRoot(h.drive, NEWER)
+    expect(h.service.checkOlderThanDrive()).toEqual({ version: '1.2.0' })
+    const b = before(h)
+    expect(await h.service.handoff(arg)).toEqual(REFUSED)
+    expect({ asks, quits: h.quits.length }).toEqual({ asks: 0, quits: 0 })
+    await expectEnd(h, b, { log: [], after: { rest: 'unchanged' } }, `${action}: nothing written`)
+  })
 })
 
 // T7.1 part C (record §5.4 "Its answers": `confirm`'s `mac`; "The restart dialog"; the orchestrator's ruling Q3): the

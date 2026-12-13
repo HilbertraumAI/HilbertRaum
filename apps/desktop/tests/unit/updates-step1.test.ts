@@ -462,23 +462,23 @@ describe('step (1)\u{2019}s decision on each system (decision.json)', () => {
   })
 })
 
-// T7.9 part B: the case's drive on each system, read by the start step's (0) (`olderThanDrive` over `rootApps`, as the
-// deps module reads it): a root artifact of this system's app at 1.2.0 above the running 1.0.0 answers older than the
-// drive, so step (1) is never asked (it would remove the stray `updates/applying` file: `s1-not-a-folder-…`) and nothing
-// on the drive changes. The service's own order (step (0), then step (1)) and its status are the integration file's
-// (tests/integration/updates-step1-removal.test.ts), on this host's system.
+// T7.9 part B: the case's drive on each system, read by the check step (0) asks (`olderThanDrive` over `rootApps`, as the
+// deps module reads it): a root artifact of this system's app at 1.2.0 above the running 1.0.0 answers the golden's
+// version. That step (1) is then never asked (it would remove the stray `updates/applying` file: `s1-not-a-folder-…`) and
+// that nothing on the drive changes are the service's, run by the integration file on this host's system
+// (tests/integration/updates-step1-removal.test.ts): this row calls only the check, which writes nothing.
 describe('step (0) before step (1): a start older than the drive (T7.9 part B)', () => {
   const c = DECISION.cases.find((x) => x.id === STEP_ZERO)!
-  it.each(OSES)(`${STEP_ZERO} (%s): step (0) answers older than the drive; step (1) is never asked; nothing changes`, (os) => {
+  it.each(OSES)(`${STEP_ZERO} (%s): the check answers the golden\u{2019}s version on each system`, (os) => {
     const drive = makeDrive(os)
     const entries = entriesOf(c.drive.base)
     for (const [path, value] of Object.entries(c.drive.set ?? {})) setPath(entries, fill(path, os), value as Json | null)
     buildDrive(drive, entries)
-    const before = flat(drive.root, '', new Map())
     const status = (c.expect as { status?: { olderThanDrive?: unknown } }).status
-    expect(olderThanDrive({ platform: os, runningVersion: semver('1.0.0'), rootApps: rootApps(drive.root) })).toEqual(status?.olderThanDrive)
+    // The golden's words this row reads as its premise (step (1) decides nothing, nothing removed): a guard against a
+    // golden edit that would leave the row's oracle stale, not a check of the code.
     expect([c.expect.decides, c.expect.removed]).toEqual(['none', false])
-    expect(flat(drive.root, '', new Map())).toEqual(before)
+    expect(olderThanDrive({ platform: os, runningVersion: semver('1.0.0'), rootApps: rootApps(drive.root) })).toEqual(status?.olderThanDrive)
   })
 })
 

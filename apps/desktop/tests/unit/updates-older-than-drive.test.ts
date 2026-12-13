@@ -60,6 +60,17 @@ describe('older than the drive: the check (older-than-drive.json `check`)', () =
     expect(check('1.1.0', [win('1.2.0-rc.2'), win('1.2.0-rc.10')])).toEqual({ version: '1.2.0-rc.10' })
   })
 
+  // Fix round 1 (A-5): the highest version wins whatever the listing's order. Here the higher is listed first, so a
+  // check that took the last artifact listed would answer null; and 1.10.0 is above 1.9.0 by number, not by text.
+  it('the higher version listed first: 1.10.0 before 1.9.0, running 1.9.0, answers 1.10.0', () => {
+    const rootApps = ['HilbertRaum-1.10.0-portable.exe', 'HilbertRaum-1.9.0-portable.exe'].map((name) => artifactOf(name))
+    expect(rootApps).toEqual([
+      { system: 'win32', version: '1.10.0' },
+      { system: 'win32', version: '1.9.0' }
+    ])
+    expect(olderThanDrive({ platform: 'win32', runningVersion: semver('1.9.0'), rootApps: rootApps as RootArtifact[] })).toEqual({ version: '1.10.0' })
+  })
+
   it('a system that is neither win32 nor darwin reads as linux', () => {
     const apps: RootArtifact[] = [{ system: 'linux', version: '2.0.0' }, { system: 'win32', version: '3.0.0' }]
     expect(olderThanDrive({ platform: 'freebsd', runningVersion: semver('1.0.0'), rootApps: apps })).toEqual({ version: '2.0.0' })

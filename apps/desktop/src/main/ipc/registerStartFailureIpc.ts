@@ -69,17 +69,22 @@ export interface OlderThanDriveStateContext extends Omit<StartFailureContext, 'f
  * App-update T7.9 part B (docs/app-updates.md §5.7 "Older than the drive", "The third start mode"; rulings Q3-Q5): the
  * IPC of a start that answered older than the drive. What the failure state registers (no workspace exists to open), on
  * the same narrow context and the process's one update service, except that the workspace state it answers is
- * `{ state: 'locked', mode: null, plaintextAllowed: false, encryptionRequired: true, olderThanDrive: { version } }`
- * (`startFailedState`'s other values; never `start_failed`: no start failed), so the gate shows the notice in place of
- * the unlock screen. No unlock and no create channel. A throw here is the caller's to log (`backend-start.ts`).
+ * `{ state: 'locked', mode: null, plaintextAllowed: false, encryptionRequired: true, appVersion, olderThanDrive:
+ * { version } }` (`startFailedState`'s other values; never `start_failed`: no start failed), so the gate shows the notice
+ * in place of the unlock screen. `appVersion` is this app's version (fix round 1, B-3), so the notice's text, help and
+ * support copy stand at the first render, before any `updates:status` answer. No unlock and no create channel. A throw
+ * here is the caller's to log (`backend-start.ts`). Named `register…Ipc` (fix round 1, B-7) so ipc-lock-coverage's drift
+ * guard finds it; _was:_ `registerOlderThanDriveState`.
  */
-export function registerOlderThanDriveState(octx: OlderThanDriveStateContext): void {
+export function registerOlderThanDriveIpc(octx: OlderThanDriveStateContext): void {
   const version = octx.olderThanDrive.version
+  const appVersion = octx.appVersion
   registerLockedSurface(octx, (): WorkspaceStateInfo => ({
     state: 'locked',
     mode: null,
     plaintextAllowed: false,
     encryptionRequired: true,
+    appVersion,
     olderThanDrive: { version }
   }))
 }

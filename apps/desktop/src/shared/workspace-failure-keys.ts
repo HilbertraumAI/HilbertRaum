@@ -86,8 +86,10 @@ export const CREATE_FAILURE_KEYS = {
   workspace_newer: 'main.workspace.newer',
   // W-68: unlock only (copy deck C01: "never on the create form").
   workspace_schema_unreadable: null,
-  // App-update T7.9 part B: unlock only (the check comes before an unlock attempt, record §5.7 "Later in a run").
-  older_than_drive: null,
+  // App-update T7.9 part B, fix round 1 (S-3): main's check before a create attempt found a newer app on the drive, as
+  // before an unlock (record §5.7 "Later in a run"). The gate never shows a text for it: it reads the state again and
+  // shows the notice in place of the form. The key is main's own (`main.workspace.createFailed`), as unlock's is.
+  older_than_drive: 'main.workspace.createFailed',
   workspace_exists: 'main.workspace.exists',
   plaintext_not_allowed: 'main.workspace.plaintextNotAllowed',
   // A password under MIN_PASSWORD_LENGTH, or not a string (A2, #807): rendered with `{ min }`.

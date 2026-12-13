@@ -1,5 +1,5 @@
 import { guardedChannels, releaseGuardedHandlers, type TrustedSenders } from './ipc/guarded-handle'
-import { registerOlderThanDriveState, registerStartFailureIpc } from './ipc/registerStartFailureIpc'
+import { registerOlderThanDriveIpc, registerStartFailureIpc } from './ipc/registerStartFailureIpc'
 import { safeFailureForLog } from './services/failure-for-log'
 import { tMain } from './services/i18n'
 import { log } from './services/logging'
@@ -88,7 +88,7 @@ export interface OlderThanDriveStart {
  *
  * App-update T7.9 part B (docs/app-updates.md §5.7 "Older than the drive", "The third start mode"): a start that returns
  * the older-than-drive mode (it wrote nothing) gets what the failure state registers, with the mode's workspace state
- * (`registerOlderThanDriveState`), and the runner returns the mode: never null, so index.ts's tripwire statement for a
+ * (`registerOlderThanDriveIpc`), and the runner returns the mode: never null, so index.ts's tripwire statement for a
  * start that did not go through installs the offline tripwire, and `backendStarted` stays false (no confirmation at
  * window up). No `start-failed` line and no "Backend initialization failed" line: no start failed. A registration that
  * throws is logged by a fixed reason, and the mode stands.
@@ -138,7 +138,7 @@ export function runBackendStart(
   // The third start mode: what the failure state registers, all or none, with the mode's state.
   const registeredByMode = guardedChannels()
   try {
-    registerOlderThanDriveState({
+    registerOlderThanDriveIpc({
       trustedSenders: deps.trustedSenders,
       olderThanDrive: { version: mode.olderThanDrive.version },
       paths: deps.paths(),

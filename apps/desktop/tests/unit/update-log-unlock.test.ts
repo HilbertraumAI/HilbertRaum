@@ -123,7 +123,11 @@ describe('F-11 golden: the unlock line (T3.10; W-14, CF-23)', () => {
   // B2 (the sheet's 1B): the line's `result` is `ok` or the answer's reason, so every reason the unlock sends becomes a
   // log token for ever. Each has its own token (never `error`) and a golden line.
   it('every reason the unlock sends, and ok, is its own result token with a golden line', () => {
-    const sent = Object.entries(UNLOCK_FAILURE_KEYS).flatMap(([reason, key]) => (key === null ? [] : [reason]))
+    // App-update T7.9 part B (rulings Q7): `older_than_drive` is answered before any attempt and writes no `unlock` line
+    // (workspace-ipc.test.ts, "a yes before the attempt"), so it is no result token: the one reason with a key left out.
+    const sent = Object.entries(UNLOCK_FAILURE_KEYS).flatMap(([reason, key]) =>
+      key === null || reason === 'older_than_drive' ? [] : [reason]
+    )
     for (const result of ['ok', ...sent]) {
       expect(lineOf({ result, open: null, thrown: undefined }), result).toMatch(new RegExp(`^r1-app win32 unlock result=${result} `))
       expect(vectors.some((v) => v.result === result && v.line.includes(` result=${result} `)), result).toBe(true)

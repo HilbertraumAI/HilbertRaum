@@ -264,7 +264,8 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
   // App-update T7.9 part B (record §5.7 "The older-than-drive notice"; rulings Q14): main's state carries the newer
   // version the drive holds (the third start mode, or a "yes" main kept later in the run), and the notice stands in place
   // of the unlock or the create screen, never on the start-failure card. Its text waits for the running version: the
-  // update status's, else the state's `appVersion` (the third mode's state has none).
+  // update status's, else the state's `appVersion` (the third mode's state carries it since fix round 1, B-3; _was:_ it
+  // had none, so the text waited for the status there).
   const olderNotice = !startFailed && state.olderThanDrive !== undefined
   const olderRunning = updates.status?.runningVersion ?? state.appVersion ?? null
   const olderMessage =
@@ -413,9 +414,10 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
   }
 
   /**
-   * App-update T7.9 part B (rulings Q7): main kept an older-than-drive "yes" (an unlock answered `older_than_drive`, or a
-   * status answer carries it): read main's state again and hand it up, so the notice stands in place of this card
-   * (#955 item 3's path). A read that fails shows the generic failure on the card; main's own text never shows.
+   * App-update T7.9 part B (rulings Q7): main kept an older-than-drive "yes" (an unlock or a create answered
+   * `older_than_drive`, or a status answer carries it): read main's state again and hand it up, so the notice stands in
+   * place of this card (#955 item 3's path). A read that fails shows the generic failure on the card; main's own text
+   * never shows.
    */
   async function readStateForOlder(): Promise<void> {
     let next: WorkspaceStateInfo
@@ -445,6 +447,12 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
         const result = await window.api.createWorkspace(password, mode)
         if (result.ok) {
           await completeCreate(result.state)
+        } else if (result.reason === 'older_than_drive') {
+          // App-update T7.9 part B, fix round 1 (S-3): main checks a create attempt as it checks an unlock attempt; its
+          // text is never shown, the notice is (read again).
+          setPassword('')
+          setConfirm('')
+          await readStateForOlder()
         } else {
           const refusal = failureText(CREATE_FAILURE_KEYS, result, t, state.appVersion)
           setPassword('')

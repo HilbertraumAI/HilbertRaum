@@ -415,6 +415,19 @@ describe('update-service-deps: the start\u{2019}s older-than-drive answer, one r
     expect(olderThanDriveAtStart(env(), null)).toBeNull()
     expect(updateServiceDepsFor(env())(null).handoff.olderThanDrive()).toBeNull()
   })
+
+  // Fix round 1 (A-5): a real root holding 1.10.0 and 1.9.0, listed by `rootApps` in the file system's own order (NTFS
+  // lists by name, so 1.10.0 comes first there and a check that took the last listed would answer null). The answer is
+  // the higher by number, whatever the order; the pure check's own row lists the higher first on every system
+  // (updates-older-than-drive.test.ts).
+  it('a root holding 1.10.0 and 1.9.0, running 1.9.0: the start and step (0) answer 1.10.0, whatever the listing order', () => {
+    const names = ['HilbertRaum-1.10.0-portable.exe', 'HilbertRaum-1.9.0-portable.exe']
+    const layout = preparedAt('otd-deps-two-versions', names)
+    expect(rootApps(layout.rootPath).map((app) => app.name).sort(), 'the listing holds both').toEqual(names)
+    const at19 = envOf({ version: '1.9.0' }).env
+    expect(olderThanDriveAtStart(at19, layout)).toEqual({ version: '1.10.0' })
+    expect(updateServiceDepsFor(at19)(layout).handoff.olderThanDrive()).toEqual({ version: '1.10.0' })
+  })
 })
 
 // T7.1 part A2 (record §5.4 "Who hands off" … "End of the app"; "The `helper-blocked` notice after the teardown", CF-83;

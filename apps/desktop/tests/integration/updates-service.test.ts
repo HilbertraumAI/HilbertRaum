@@ -1974,6 +1974,21 @@ describe('status.outcome and status.lastAttempt: the offer\u{2019}s one read, he
     expect(await task.promise).toMatchObject(state.answer)
   })
 
+  // T7.9 part B fix round 1, the orchestrator's row (its mutant: `holdsReads()` without the hand-off call passed every
+  // file): the reads stay held to the state's end even when `last-result.txt` changes while it goes, so a status in
+  // between answers the start's outcome, never a fresh read.
+  it.each(heldStates)('%s: a line written to last-result.txt while it goes changes no answer before it ends (R-3)', async (_label, state) => {
+    held = gate()
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }, INCOMPLETE_105], state.options())
+    const task = tracked(state.go(h))
+    await held.reached
+    writeFileSync(h.drive.at('updates/last-result.txt'), '\nincomplete 1.0.5 161803398874\nincomplete 1.0.6 271828182845\n')
+    h.mono.value += 250 // past the 250 ms rule: a status that reads the drive would read it now
+    expect(await notices(h)).toMatchObject({ outcome: { code: 'UPD-INCOMPLETE', version: '1.0.5', params: {} }, lastAttempt: { code: 'incomplete', version: '1.0.5' } })
+    held.release()
+    expect(await task.promise).toMatchObject(state.answer)
+  })
+
   // R-3's commit: the run still goes after it (the checked file's close); the kept reads stay, the outcome null when the
   // commit appended a `cleared` line (record §4.5 "The cleared line"; `lastAttempt` skips it).
   it.each([
@@ -3129,5 +3144,137 @@ describe('the start confirmation in the service: status.drive.updated, the latch
     held.release()
     vi.useRealTimers()
     await confirmation
+  })
+})
+
+// ---- T7.9 part B, fix round 1 (S-2, A-4; impl/p7/T7.9/B/review/disposition.md; lens A's probe rows r2, r2c, r3, r4): a
+// call in flight asks the kept "yes" again, in memory only (no new listing): an import when its file dialog answers and
+// right before its commit, a discard right before its first removal. Each answers UPD-OLDER-THAN-DRIVE with no update.log
+// line, as step (0)'s refusal (record §5.7 "Later in a run"). The "yes" comes from one of main's moments
+// (`checkOlderThanDrive()`) once a newer win32 artifact is on the root.
+
+describe('older than the drive: a yes kept while an import or a discard goes (T7.9 part B, fix round 1)', () => {
+  const NEWER_APP = 'HilbertRaum-9.9.0-portable.exe'
+  const REFUSED = { kind: 'refused', refusal: { code: 'UPD-OLDER-THAN-DRIVE', params: { version: '9.9.0', runningVersion: '1.0.0' } } }
+  const yes = (h: Harness): void => {
+    writeFileSync(h.drive.at(NEWER_APP), 'app')
+    expect(h.service.checkOlderThanDrive(), 'the moment\u{2019}s check').toEqual({ version: '9.9.0' })
+  }
+  const staging = (h: Harness): string[] => (isAbsent(h.drive.at('updates/staging')) ? [] : readdirSync(h.drive.at('updates/staging')).sort())
+  const notices = async (h: Harness): Promise<Record<string, unknown>> => {
+    const drive = (await h.service.status()).drive
+    if (drive.kind !== 'prepared') return { drive: 'none' }
+    return { offer: drive.offer, outcome: drive.outcome, lastAttempt: drive.lastAttempt, olderThanDrive: drive.olderThanDrive }
+  }
+  const INCOMPLETE_105 = { file: 'updates/last-result.txt', data: { text: '\nincomplete 1.0.5 161803398874\n' } }
+  const KEPT = { outcome: { code: 'UPD-INCOMPLETE', version: '1.0.5', params: {} }, lastAttempt: { code: 'incomplete', version: '1.0.5' } }
+  const holdAtIncoming = (): HarnessOptions => ({
+    build: STD_BUILD(),
+    dialog: ['file'],
+    stagingRules: [{ call: 'mkdir', when: (rel) => rel.startsWith('updates/staging/.incoming-'), hold: held }]
+  })
+
+  // r2: the check when the file dialog answers. The file is never read and nothing is written: the commit point's own
+  // check (the row after the next) would refuse too, but only after the read and the data pass.
+  it('an import whose file dialog is open: refused when the dialog answers; the file is not read, nothing written, no line (r2)', async () => {
+    const h = harness(WIN32, [], { build: STD_BUILD(), dialog: ['hold'] })
+    const run = tracked(h.service.importFile())
+    await h.dialog.reached
+    yes(h)
+    const at = { reads: seams.reads.length, writes: h.staging.writes.length, lines: h.lines().length }
+    h.dialog.release(h.file)
+    expect(await run.promise).toEqual(REFUSED)
+    expect({ reads: seams.reads.length - at.reads, writes: h.staging.writes.slice(at.writes), lines: h.lines().slice(at.lines), staged: stagedVersions(h.drive) }).toEqual({
+      reads: 0,
+      writes: [],
+      lines: [],
+      staged: []
+    })
+  })
+
+  // r2c, the control: the "yes" kept before the call refuses at step (0), before the dialog.
+  it('the control: a yes kept before the import call is refused at step (0); no dialog opens, no line (r2c)', async () => {
+    const h = harness(WIN32, [], { build: STD_BUILD(), dialog: ['file'] })
+    yes(h)
+    expect(await h.service.importFile()).toEqual(REFUSED)
+    expect({ dialogs: h.dialog.opened, lines: h.lines(), staged: stagedVersions(h.drive) }).toEqual({ dialogs: 0, lines: [], staged: [] })
+  })
+
+  // The check right before the commit: the run is held at its `.incoming-` folder, the "yes" comes, the data pass ends,
+  // and the run's ordinary refusal path removes its own `.incoming-` folder.
+  it('an import held at its .incoming- folder: refused before the commit; nothing staged, no line, the .incoming- folder gone', async () => {
+    held = gate()
+    const h = harness(WIN32, [], holdAtIncoming())
+    const run = tracked(h.service.importFile())
+    await held.reached
+    yes(h)
+    const lines = h.lines().length
+    held.release()
+    expect(await run.promise).toEqual(REFUSED)
+    expect(seams.files.at(-1)?.stage, 'the data pass ran').toBe(1)
+    const made = h.staging.calls.filter((call) => /^mkdir updates\/staging\/\.incoming-[^/]+$/.test(call))
+    expect({ made: made.length, lines: h.lines().slice(lines), staged: stagedVersions(h.drive), staging: staging(h) }).toEqual({ made: 1, lines: [], staged: [], staging: [] })
+  })
+
+  // r3 (A-4): the first "yes" while a run holds its reads ends the offer's cache only once no held state goes; the
+  // answers meanwhile keep `outcome` and `lastAttempt` (Q9 (d)), the offer goes.
+  it('a yes while a run holds its reads: the answers meanwhile keep the outcome and the last attempt; the offer goes (r3)', async () => {
+    held = gate()
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }, INCOMPLETE_105], holdAtIncoming())
+    expect(await notices(h)).toEqual({ offer: { kind: 'ready', version: '1.1.0' }, ...KEPT, olderThanDrive: null })
+    const run = tracked(h.service.importFile())
+    await held.reached
+    yes(h)
+    expect(await notices(h), 'the yes kept, the run still held').toEqual({ offer: null, ...KEPT, olderThanDrive: { version: '9.9.0' } })
+    held.release()
+    expect(await run.promise).toEqual(REFUSED)
+    h.mono.value += 1_000
+    expect(await notices(h), 'after the run: read again').toEqual({ offer: null, ...KEPT, olderThanDrive: { version: '9.9.0' } })
+  })
+
+  // r4, its hold moved: the check is made in the discard's first removal call, before the call reaches the drive, so the
+  // row holds the discard at its last read before that removal (the lstat of the folder's staged.json); a hold inside
+  // the removal call (lens A's r4) comes after the check. The rule is armed only once the start step has ended.
+  it('a discard held at its last read before its first removal: refused, nothing removed, no line (r4)', async () => {
+    held = gate()
+    const at = { armed: false }
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }], {
+      stagingRules: [{ call: 'lstat', when: (rel) => at.armed && rel === 'updates/staging/1.1.0/staged.json', hold: held }]
+    })
+    await h.service.status()
+    at.armed = true
+    const tree = snapshot(h.drive.at('updates/staging'))
+    const run = tracked(h.service.discardStaged({ version: '1.1.0' }))
+    await held.reached
+    yes(h)
+    const lines = h.lines().length
+    const calls = h.staging.calls.length
+    held.release()
+    expect(await run.promise).toEqual(REFUSED)
+    expect({
+      lines: h.lines().slice(lines),
+      removals: h.staging.calls.slice(calls).filter((call) => /^(unlink|rmdir|rename) /.test(call)),
+      staging: snapshot(h.drive.at('updates/staging')),
+      staged: stagedVersions(h.drive)
+    }).toEqual({ lines: [], removals: [], staging: tree, staged: ['1.1.0'] })
+  })
+
+  // The control for r4: the same hold with no "yes" discards as in any run.
+  it('the control: the same discard with no yes removes the staged update', async () => {
+    held = gate()
+    const at = { armed: false }
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }], {
+      stagingRules: [{ call: 'lstat', when: (rel) => at.armed && rel === 'updates/staging/1.1.0/staged.json', hold: held }]
+    })
+    await h.service.status()
+    at.armed = true
+    const run = tracked(h.service.discardStaged({ version: '1.1.0' }))
+    await held.reached
+    held.release()
+    expect(await run.promise).toEqual({ kind: 'discarded', version: '1.1.0' })
+    expect({ lines: h.lines().map((line) => line.replace(/ t=\S+$/, '')).slice(-1), staged: stagedVersions(h.drive) }).toEqual({
+      lines: [`r1-app ${process.platform} staging-discarded version=1.1.0`],
+      staged: []
+    })
   })
 })

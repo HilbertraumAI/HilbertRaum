@@ -918,6 +918,10 @@ class Service implements UpdateService {
       run.status = CHOOSING
       this.token = null // a call that opens the dialog spends the live token
       const picked = await this.choose(caller)
+      // T7.9 part B, fix round 1 (S-2): the kept "yes" asked again when the dialog answers, in memory (no new listing):
+      // one of main's moments may have kept it while the dialog was open. Refused as step (0) refuses, with no line,
+      // before the file is read; first, so a cancel or a closed dialog meanwhile answers the refusal too.
+      if (this.older !== null) return { kind: 'refused', refusal: this.olderThanDriveRefusal(this.older) }
       if (run.cancel) return this.cancelledBeforeRead()
       if (picked === null) return CLOSED
       path = picked
@@ -984,6 +988,15 @@ class Service implements UpdateService {
       this.reportLeft('the data pass', await removeStagingFolders(ctx, start.folders))
       if (end.kind === 'cancelled') return this.cancelled(version)
       return this.refuseRead(end.refusal, { version, stale, cause: end.cause })
+    }
+    // T7.9 part B, fix round 1 (S-2): the kept "yes" asked again right before the commit, in memory (no new listing):
+    // one of main's moments may have kept it while the run read and copied. The run ends through its ordinary refusal
+    // path, which removes only its own folders (the `.incoming-` one it made), so nothing is staged; no line, as step
+    // (0)'s refusal. No await between this check and `committing` either, unless it refuses.
+    const older = this.older
+    if (older !== null) {
+      this.reportLeft('the data pass', await removeStagingFolders(ctx, start.folders))
+      return { kind: 'refused', refusal: this.olderThanDriveRefusal(older) }
     }
     // The last check point (§3.5 updates:cancel): a cancel answered `stopping` while the last member was closed and moved.
     // No await between this check and `committing`, so a cancel never answers `stopping` after it.
@@ -1161,7 +1174,7 @@ class Service implements UpdateService {
   private async noticeReads(status: Extract<UpdatesDriveStatus, { kind: 'prepared' }>): Promise<NoticeReads> {
     const drive = this.drive
     if (drive === null || status.updatesFolder !== 'real') return NO_NOTICE_READS
-    if (this.run !== null || this.discarding || this.handoffCall !== null || this.armed !== null) {
+    if (this.holdsReads()) {
       const taking = this.noticeStart
       const last = this.offerRead?.reads ?? (taking === null ? NO_NOTICE_READS : await taking)
       const offer = this.heldOffer(status, last.offer)
@@ -1179,6 +1192,12 @@ class Service implements UpdateService {
     }
     this.offerRead = { at: now, key, reads }
     return reads
+  }
+
+  /** Whether a held state goes: a run, a discard, a hand-off call or a redeemed `confirm`, each of which holds the notice
+   *  reads it took at its start (or the ones kept then) until its end, which clears them. */
+  private holdsReads(): boolean {
+    return this.run !== null || this.discarding || this.handoffCall !== null || this.armed !== null
   }
 
   /** The state the notice reads were taken in (the 250 ms rule reads again when it changed). */
@@ -1343,9 +1362,13 @@ class Service implements UpdateService {
       // The request's own string version, read once: the drive half and the answer below see the same one.
       const asked = requestedVersion(argument)
       const staged = this.staged
-      const end = await discardOnDrive(this.context(drive), staged, asked === null ? null : { version: asked })
-      this.driveReads = null
-      this.offerRead = null
+      // T7.9 part B, fix round 1 (S-2): the kept "yes" asked again right before the discard's first removal, in memory
+      // (no new listing): the drive half is staging.ts's, so the check sits in the removal calls it is handed. A "yes"
+      // there removes nothing and refuses as the call's own check does, with no line.
+      const guard = this.firstRemovalGuard(this.context(drive))
+      const end = await discardOnDrive(guard.ctx, staged, asked === null ? null : { version: asked })
+      const stoppedBy = guard.stopped()
+      if (stoppedBy !== null) return { kind: 'refused', refusal: this.olderThanDriveRefusal(stoppedBy) }
       if (end.kind === 'discarded') {
         this.stagedMayBeGone()
         this.appendLine('staging-discarded', discardedLogFields(end.version))
@@ -1364,6 +1387,49 @@ class Service implements UpdateService {
     } finally {
       this.discarding = false
       this.heldReads = null
+      // The reads it took at its start: the next answer reads again, the offer's and the notice reads with them, as at the
+      // end of an import and of a hand-off call (fix round 1, A-4: a first "yes" while the discard went leaves them to this
+      // end). _Was:_ `driveReads` and `offerRead` cleared after the drive half, `noticeStart` not here.
+      this.driveReads = null
+      this.offerRead = null
+      this.noticeStart = null
+    }
+  }
+
+  /**
+   * T7.9 part B, fix round 1 (S-2): `ctx` with the kept "yes" asked right before the first removal call (`unlink` or
+   * `rmdir`) made through it, in memory. On a "yes" that call throws before it reaches the drive (staging takes it as a
+   * removal that failed, with nothing removed) and `stopped` answers the "yes"; the calls after the first go through as
+   * they are. The discard's drive half is staging.ts's, so its check sits in the calls it is handed.
+   */
+  private firstRemovalGuard(ctx: StagingContext): { ctx: StagingContext; stopped: () => { readonly version: string } | null } {
+    let asked = false
+    let stopped: { readonly version: string } | null = null
+    const first = (): void => {
+      if (asked) return
+      asked = true
+      const older = this.older
+      if (older === null) return
+      stopped = older
+      throw new Error('older than the drive: nothing is removed')
+    }
+    const fs = ctx.fs
+    return {
+      ctx: {
+        ...ctx,
+        fs: {
+          ...fs,
+          unlink: async (path) => {
+            first()
+            return fs.unlink(path)
+          },
+          rmdir: async (path) => {
+            first()
+            return fs.rmdir(path)
+          }
+        }
+      },
+      stopped: () => stopped
     }
   }
 
@@ -1749,6 +1815,9 @@ class Service implements UpdateService {
     }
     const agreed = await this.askBeforeConfirm(call)
     if (agreed === null) return this.handoffAborted(logV)
+    // T7.9 part B, fix round 1 (A-1): a "yes" one of main's moments kept while the questions were up (a check made
+    // meanwhile) refuses here, with no line, as the call's own check does: no token is minted after a "yes".
+    if (this.older !== null) return refusedAnswer(this.olderThanDriveRefusal(this.older), false)
     return this.mintHandoffToken({ action: 'restart', version, logVersion: logV, scripts: check.scripts, agreed }, carriesMacApp(apps))
   }
 
@@ -1812,6 +1881,8 @@ class Service implements UpdateService {
     if (pre !== null) return this.preCheckRefused(logV, pre)
     const agreed = await this.askBeforeConfirm(call)
     if (agreed === null) return this.handoffAborted(logV)
+    // As `restart`'s (fix round 1, A-1): no token after a "yes" kept while the questions were up.
+    if (this.older !== null) return refusedAnswer(this.olderThanDriveRefusal(this.older), false)
     // `mac` is true for `continue` whatever the listing holds (T7.9 part B, rulings Q10): a stop in the middle of the Mac
     // app's swap can leave its artifact out of the root.
     return this.mintHandoffToken({ action: 'continue', version, logVersion: logV, scripts: null, agreed }, true)
@@ -1868,6 +1939,12 @@ class Service implements UpdateService {
    *  hand-off; `confirm` tests #935's case again (a task now that the call's question did not name, or no questions to
    *  test with: `expired`) and starts the quit (`quitting`). */
   private redeemHandoff(action: 'confirm' | 'abort', asked: string): HandoffAnswer {
+    // T7.9 part B, fix round 1 (A-1): no token is redeemed after a "yes" (the first "yes" spends the live one, and none
+    // is minted after it; this holds even so): the token is spent, nothing done, no line.
+    if (this.older !== null) {
+      this.handoffToken = null
+      return EXPIRED
+    }
     const live = this.handoffToken
     if (live === null || asked !== live.value) return EXPIRED
     this.handoffToken = null
@@ -1978,9 +2055,9 @@ class Service implements UpdateService {
   /**
    * One check over a call's listing of the root (null: the listing failed): the kept "yes", or the check (older-than-
    * drive.ts) over that listing with this system and the running version. The first "yes" is kept for the run: it spends
-   * the live hand-off token and ends the offer's cache and the notice reads a held state started (`carried` stays: Q9
-   * (d)). A listing that failed decides nothing and keeps nothing; until a later check reads the root, the notice channel
-   * writes nothing. Writes nothing on the drive, no line.
+   * the live hand-off token and ends the offer's cache, unless a held state goes, whose end clears the reads it holds
+   * (`carried` stays: Q9 (d)). A listing that failed decides nothing and keeps nothing; until a later check reads the
+   * root, the notice channel writes nothing. Writes nothing on the drive, no line.
    */
   private checkOlder(apps: readonly RootApp[] | null): { readonly version: string } | null {
     if (this.drive === null) return null
@@ -1996,8 +2073,13 @@ class Service implements UpdateService {
     if (answer !== null && this.older === null) {
       this.older = { version: answer.version, atStart: false }
       this.handoffToken = null
-      this.offerRead = null
-      this.noticeStart = null
+      // Fix round 1 (A-4): the cache ends only while no held state goes. A run, a discard, a hand-off call or a redeemed
+      // `confirm` keeps its reads to its end, which clears them, so the answers meanwhile keep `outcome` and `lastAttempt`
+      // (Q9 (d)); the offer goes with the kept "yes" (answeredNoticeReads). _Was:_ both cleared in every state.
+      if (!this.holdsReads()) {
+        this.offerRead = null
+        this.noticeStart = null
+      }
     }
     return this.keptOlderThanDrive()
   }

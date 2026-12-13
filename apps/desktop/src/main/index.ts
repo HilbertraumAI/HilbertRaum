@@ -228,6 +228,11 @@ let backendStarted = false
 // the start file's cache folder with no drive root. Decided once in `initBackend`; read by the gate's states (the
 // workspace IPC's hooks) and by the main window's close (the lifecycle below). Nothing is written for it.
 let macCacheCopyStart = false
+// App-update T7.9 part B, fix round 1 (B-4; docs/app-updates.md §5.7 "The third start mode"): this start answered older
+// than the drive (the runner's answer carried the mode). Set once in the whenReady callback from that answer, as
+// `backendStarted` is; read by the main window's close (the lifecycle below) before the update service is asked, so the
+// close quits on that fact even when the service cannot be built.
+let olderThanDriveStart = false
 
 // App-update W-4 (F-14; docs/app-updates.md §3.5 "Who picks the file", "The service and its start"): what the update
 // service is handed (update-service-deps.ts: main's own dialog, this computer and its runtime glibc, the clock, the
@@ -1366,10 +1371,12 @@ const lifecycle = createAppLifecycleHandlers({
   // App-update T6.12: on a macOS cache-copy start, the main window's close quits while no workspace is unlocked; the
   // state is read at the close (null before the context exists).
   macCacheCopyClose: () => ({ macCacheCopy: macCacheCopyStart, state: ctx?.workspace.getState().state ?? null }),
-  // App-update T7.9 part B (rulings Q6): so does a run whose update service keeps an older-than-drive "yes" (the third
-  // start mode, or a later "yes"), read at the close; no layout yet, no service to ask.
+  // App-update T7.9 part B (rulings Q6): so does a run older than the drive, read at the close: the third start mode by
+  // its flag (fix round 1, B-4: no service is asked then), else an older-than-drive "yes" the update service keeps (a
+  // later "yes"); no layout yet, no service to ask.
   olderThanDriveClose: () => ({
-    olderThanDrive: backendPaths !== null && updateServiceFor(backendPaths).keptOlderThanDrive() !== null,
+    olderThanDrive:
+      olderThanDriveStart || (backendPaths !== null && updateServiceFor(backendPaths).keptOlderThanDrive() !== null),
     state: ctx?.workspace.getState().state ?? null
   }),
   // #1002: a Dock click after a session-end lock opens the window only onto an encrypted workspace's unlock screen.
@@ -1427,6 +1434,7 @@ app.whenReady().then(() => {
     updates: updateServiceFor
   })
   backendStarted = startFailure === null
+  olderThanDriveStart = startFailure !== null && 'olderThanDrive' in startFailure
   // #1024 review M-2: everything after the back end runs inside `runWindowStart`. A throw here (the app's own renderer
   // files, the menu, the window) used to open no window at all while this process held the single-instance lock, so
   // every later launch only "focused" a window that did not exist. Now: a native error box with fixed text in main's
@@ -1476,8 +1484,10 @@ app.whenReady().then(() => {
     }
   )
 
-  // App-update T7.9 part B: the older-than-drive check at main's two event moments, `activate` before the lifecycle's own
-  // (the check comes before a window the Dock click may open).
+  // App-update T7.9 part B: the older-than-drive check at main's two event moments. For `activate` it comes before the
+  // lifecycle's own listener, so before a window the Dock click may open. For `second-instance` the module-scope
+  // listener (focus the main window, or open one) was registered first and runs first (fix round 1, A-8 / B-11): no
+  // harm, since the gate learns a "yes" only at its next call, never from the event.
   app.on('second-instance', checkOlderThanDriveNow)
   app.on('activate', checkOlderThanDriveNow)
   app.on('activate', lifecycle.onActivate)

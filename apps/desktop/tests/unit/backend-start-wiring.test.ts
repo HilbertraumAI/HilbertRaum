@@ -469,14 +469,26 @@ function momentsCheckTheDrive(src: string): boolean {
 }
 
 /** Q6: the close's reader of a kept "yes", the lifecycle's own dependency beside the cache copy's, with the state at
- *  the close (null with no context); the service is asked through the one factory, only once a layout exists. */
+ *  the close (null with no context); the third start mode's flag first (fix round 1, B-4: no service is asked then),
+ *  else the service through the one factory, only once a layout exists. _Was:_ the service only. */
 function closeReadsTheKeptYes(src: string): boolean {
   const deps = callArgs(src, 'createAppLifecycleHandlers')
   return (
     deps !== null &&
     deps.args.includes(
-      '\n  olderThanDriveClose: () => ({\n    olderThanDrive: backendPaths !== null && updateServiceFor(backendPaths).keptOlderThanDrive() !== null,\n    state: ctx?.workspace.getState().state ?? null\n  }),\n'
+      '\n  olderThanDriveClose: () => ({\n    olderThanDrive:\n      olderThanDriveStart || (backendPaths !== null && updateServiceFor(backendPaths).keptOlderThanDrive() !== null),\n    state: ctx?.workspace.getState().state ?? null\n  }),\n'
     )
+  )
+}
+
+/** Fix round 1 (B-4): the third start mode kept as a module flag from the runner's answer, as the cache copy's start is:
+ *  declared false, set once right after `backendStarted` from the same answer (the mode's object, never a failure), and
+ *  read only by the close above. */
+function thirdModeFlagged(src: string): boolean {
+  return (
+    src.includes('\nlet olderThanDriveStart = false\n') &&
+    src.includes("\n  backendStarted = startFailure === null\n  olderThanDriveStart = startFailure !== null && 'olderThanDrive' in startFailure\n") &&
+    src.split('olderThanDriveStart').length - 1 === 3
   )
 }
 
@@ -533,5 +545,24 @@ describe('wiring pin: the older-than-drive answer at the start and main\u{2019}s
     const none = indexSrc.replace(/,\n\s*olderThanDrive: updates\n/, '\n')
     expect(none).not.toBe(indexSrc)
     expect(unlockAsksTheService(none)).toBe(false)
+  })
+
+  // Fix round 1 (B-4; disposition B-4): in the third start mode main knows the run is older than the drive from the
+  // runner's answer, so the close answers it with no service to ask (one that cannot be built would answer "no").
+  it('the third start mode is a module flag from the runner\u{2019}s answer, and the close answers it before it asks the service (B-4)', () => {
+    expect(thirdModeFlagged(indexSrc)).toBe(true)
+    // Controls: the close that asks the service only ...
+    const serviceOnly = indexSrc.replace('olderThanDriveStart || (backendPaths !== null && updateServiceFor(backendPaths).keptOlderThanDrive() !== null)', '(backendPaths !== null && updateServiceFor(backendPaths).keptOlderThanDrive() !== null)')
+    expect(serviceOnly).not.toBe(indexSrc)
+    expect(closeReadsTheKeptYes(serviceOnly)).toBe(false)
+    expect(thirdModeFlagged(serviceOnly)).toBe(false)
+    // ... a flag never set from the runner's answer ...
+    const unset = indexSrc.replace("\n  olderThanDriveStart = startFailure !== null && 'olderThanDrive' in startFailure\n", '\n')
+    expect(unset).not.toBe(indexSrc)
+    expect(thirdModeFlagged(unset)).toBe(false)
+    // ... and one set on any answer that is not null (a failed start would quit at the close as an older run does).
+    const anyAnswer = indexSrc.replace("olderThanDriveStart = startFailure !== null && 'olderThanDrive' in startFailure", 'olderThanDriveStart = startFailure !== null')
+    expect(anyAnswer).not.toBe(indexSrc)
+    expect(thirdModeFlagged(anyAnswer)).toBe(false)
   })
 })

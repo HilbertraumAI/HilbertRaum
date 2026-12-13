@@ -728,7 +728,7 @@ const BOOT = 1_764_000_000
 /** T7.9 part B: the start's listing of the root (the deps module's one read) fails for the next `startProcess`: one
  *  row sets it, in a `try` that clears it. */
 const START_CHECK = { fails: false }
-const sha256 =(bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
+const sha256 = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
 /** A regular file with one name, by its bytes, as `snapshot` writes it. */
 const fileKey = (bytes: Buffer): string => `file 1 ${sha256(bytes)}`
 const EMPTY_FILE = fileKey(Buffer.alloc(0))

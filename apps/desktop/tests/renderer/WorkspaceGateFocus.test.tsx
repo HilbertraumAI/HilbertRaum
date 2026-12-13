@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, afterEach, type Mock } from 'vitest'
 import { render, screen, cleanup, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { WorkspaceGate } from '../../src/renderer/screens/WorkspaceGate'
 import type { WorkspaceStateInfo, WorkspaceActionResult, ModelInfo } from '../../src/shared/types'
 import { t } from '../../src/shared/i18n'
@@ -137,6 +138,38 @@ describe('WorkspaceGate — the older-than-drive notice: its heading takes the f
       expect(close).not.toHaveBeenCalled()
       expect(document.activeElement).not.toBe(quit)
       expect(document.activeElement).toBe(heading)
+    } finally {
+      close.mockRestore()
+    }
+  })
+
+  // Fix round 1 (B-6): the notice that comes in place of the unlock card after an unlock answered `older_than_drive`
+  // (the gate reads main's state again and its parent hands it back) takes the focus the same way: the password field
+  // held it when the unlock was sent, and the field is gone.
+  it('after an unlock answered `older_than_drive`: the heading takes the focus, and Enter quits nothing', async () => {
+    const user = userEvent.setup()
+    const locked: WorkspaceStateInfo = { ...LOCKED_ENCRYPTED_WORKSPACE, appVersion: '1.0.0' }
+    const getWorkspaceState = vi.fn(async (): Promise<WorkspaceStateInfo> => ({ ...locked, olderThanDrive: { version: '1.2.0' } }))
+    const unlockWorkspace = vi.fn(
+      async (): Promise<WorkspaceActionResult> => ({ ok: false, reason: 'older_than_drive', message: 'main’s text' } as WorkspaceActionResult)
+    )
+    stubApi({ ...gateReadStubs(), unlockWorkspace, getWorkspaceState })
+    const close = vi.spyOn(window, 'close').mockImplementation(() => undefined)
+    function Parent(): JSX.Element {
+      const [state, setState] = useState<WorkspaceStateInfo>(locked)
+      return <WorkspaceGate state={state} onUnlocked={vi.fn()} onStateChange={setState} />
+    }
+    try {
+      render(<Parent />)
+      await user.type(screen.getByPlaceholderText('Password'), 'longenough')
+      await user.keyboard('{Enter}')
+      const heading = await screen.findByRole('heading', { level: 1, name: 'This drive has a newer version of HilbertRaum' })
+      await waitFor(() => expect(document.activeElement).toBe(heading))
+      await user.keyboard('{Enter}')
+      expect(close).not.toHaveBeenCalled()
+      expect(document.activeElement).toBe(heading)
+      expect(unlockWorkspace).toHaveBeenCalledTimes(1)
+      expect(getWorkspaceState).toHaveBeenCalledTimes(1)
     } finally {
       close.mockRestore()
     }

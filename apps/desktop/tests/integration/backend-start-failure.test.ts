@@ -874,7 +874,16 @@ describe('older than the drive at the start: the third start mode (older-than-dr
     // The runner's answer: the mode, never null, so index.ts's tripwire statement (`if (startFailure && …)`) installs the
     // offline tripwire and `backendStarted` stays false: no confirmation at window up, and no signal that one comes.
     expect(answer).toEqual({ olderThanDrive: { version: '1.2.0' } })
-    expect(await gateState()).toEqual({ state: 'locked', mode: null, plaintextAllowed: false, encryptionRequired: true, olderThanDrive: { version: '1.2.0' } })
+    // Fix round 1 (B-3): the state carries this app's version (the runner's `appVersion`, `app.getVersion()` in index.ts),
+    // so the notice's text, help and support copy stand at the first render. _Was:_ no `appVersion`.
+    expect(await gateState()).toEqual({
+      state: 'locked',
+      mode: null,
+      plaintextAllowed: false,
+      encryptionRequired: true,
+      appVersion: '0.1.66',
+      olderThanDrive: { version: '1.2.0' }
+    })
     // The failure state's channels and no other: no unlock, no create (the golden's notRegistered).
     expect([...handlers.keys()].sort()).toEqual(FAILURE_CHANNELS)
     expect(handlers.has(IPC.unlockWorkspace)).toBe(false)
