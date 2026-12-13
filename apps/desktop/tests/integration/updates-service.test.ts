@@ -2810,6 +2810,23 @@ describe('the start confirmation in the service: status.drive.updated, the latch
     expect(sink.heard).toEqual([])
   })
 
+  it('a hook that throws at the confirmation: reported, nothing kept, and the next onUnlocked calls it no second time (A2 review lens B, B-2)', async () => {
+    const h = harness(WIN32, [NAMES_RUNNING], DRIVE_APP)
+    const heard: UpdateAuditEvent[] = []
+    let calls = 0
+    h.service.setAuditHook((event) => {
+      calls += 1
+      if (calls === 1) throw new Error('the audit log is gone')
+      heard.push(event)
+      return 'written'
+    })
+    await h.service.confirmAtWindowUp()
+    expect(isAbsent(h.drive.at(MARKER)), 'the marker made').toBe(false)
+    expect(updatedOf(await h.service.status())).toEqual({ version: '1.0.0', summary: null })
+    h.service.workspaceUnlocked()
+    expect({ calls, heard }).toEqual({ calls: 1, heard: [] })
+  })
+
   it('update_staged is never kept: dropped while the workspace admits no work, and the first onUnlocked hands nothing over (\u{394}-105)', async () => {
     const admits = { value: false }
     const h = harness(WIN32, [], { build: STD_BUILD(), dialog: ['file'] })

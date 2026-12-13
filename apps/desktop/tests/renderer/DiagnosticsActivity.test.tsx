@@ -171,7 +171,8 @@ describe('Settings → Diagnostics (advanced) — Activity panel (Phase 19)', ()
     }
   })
 
-  it('the update_applied label is the deck\u{2019}s English text', () => {
+  it('the update_applied label is the deck\u{2019}s English and German text', () => {
     expect(t('en', 'diag.audit.update_applied')).toBe('Update installed')
+    expect(t('de', 'diag.audit.update_applied')).toBe('Update installiert')
   })
 })

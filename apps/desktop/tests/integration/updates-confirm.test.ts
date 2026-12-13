@@ -894,6 +894,8 @@ interface Probe {
   throwing: boolean
   /** The root's listing through the start step's calls fails (EIO, scandir): the literal reading of `list .`. */
   rootListFails: boolean
+  /** The `lstat` of this one path (from the root) fails (EIO) while every other call answers: a row sets it. */
+  lstatFails: string | null
   sweepReached: boolean
   readonly releaseSweep: () => void
   readonly hangReached: Promise<void>
@@ -927,7 +929,7 @@ function startProcess(w: World, c: A2Case, variant: Variant, own: boolean): Proc
   const hangReached = new Promise<void>((resolve) => (reached = resolve))
   const hangHeld = new Promise<void>((resolve) => (releaseHang = resolve))
   const sweepHeld = new Promise<void>((resolve) => (releaseSweep = resolve))
-  const probe: Probe = { calls: [], counting: false, throwing: false, rootListFails: false, sweepReached: false, releaseSweep, hangReached, releaseHang }
+  const probe: Probe = { calls: [], counting: false, throwing: false, rootListFails: false, lstatFails: null, sweepReached: false, releaseSweep, hangReached, releaseHang }
   const note = (call: string, path: string): void => {
     if (probe.counting) probe.calls.push(`${call} ${rel(path)}`)
   }
@@ -965,6 +967,7 @@ function startProcess(w: World, c: A2Case, variant: Variant, own: boolean): Proc
     },
     lstat: async (path) => {
       note('lstat', path)
+      if (probe.lstatFails !== null && rel(path) === probe.lstatFails) throw failure('EIO', 'lstat')
       // The sweep's own call (planSweep's lstat of a `staging` its listing did not name): held while the case says so.
       if (holdSweep && path === stagingDir) {
         probe.sweepReached = true
@@ -1162,7 +1165,7 @@ function checkPath(label: string, path: string, want: Json, before: Map<string, 
   if (want.absent === true) expect(subtree(now, path), `${at} absent`).toEqual([])
   else if (want.unchanged === true) expect(subtree(now, path), `${at} unchanged`).toEqual(subtree(before, path))
   else if (want.empty === true) expect(now.get(path), `${at} an empty file with one name`).toBe(EMPTY_FILE)
-  else if (want.dir === true) expect(now.get(path), `${at} a folder`).toBe('dir')
+  else if (want.dir === true) expect(subtree(now, path), `${at} an empty folder`).toEqual([`${path} dir`])
   else if (typeof want.text === 'string') expect(now.get(path), `${at} its bytes`).toBe(fileKey(latin1(fill(want.text))))
   else throw new Error(`${at}: a form this harness does not check: ${JSON.stringify(want)}`)
 }
@@ -1317,6 +1320,9 @@ function a2SkipReason(c: A2Case): string | null {
   if (c.host?.caseSensitive === true && !CASE_SENSITIVE) return OS === 'win32' ? 'needs a case-sensitive folder, and fsutil set none here' : 'needs a case-sensitive file system, and the temp folder is none'
   return null
 }
+/** Each case runs with the workspace unlocked, locked and at a create. In this block `locked` and `create` run the same
+ *  steps on the same drive (only `unlocked` admits work at the confirmation); the create's hand-over is proven in the audit
+ *  block. The third variant is kept so a later change that tells them apart is met by every case. */
 const variantsOf = (c: A2Case): Variant[] => {
   const workspace = c.host?.workspace
   if (workspace === undefined) return ['unlocked', 'locked', 'create']
@@ -1560,6 +1566,84 @@ describe('the start confirmation beside the golden', () => {
     expect(p.service.confirmAtWindowUp(), 'the same run').toBe(run)
     await turns()
     expect(p.probe.calls, 'nothing read again').toEqual([])
+    expect(snapshot(w.root), 'the drive as it was').toEqual(before)
+    expect(p.audit).toEqual([])
+  })
+
+  // A2 review lens A, A-1 (T7.11): a folder step (1) held for this start counts as there for the whole start, even when
+  // it goes from outside before window up (record §5.4 "Step (1)'s place": "counts as present for this start"; the
+  // live-lock row: "left to its script for this start").
+  it('a removal cut short holds applying/ for this start: the folder then goes from outside before window up, and the start still confirms nothing', async () => {
+    const c = A2.cases.find((x) => x.id === 'cf-removal-cut-short-no-confirmation')!
+    const w = makeWorld()
+    writeDrive(w.root, caseEntries(c))
+    const p = startProcess(w, c, 'unlocked', true)
+    await within(p.service.status(), 'the start step')
+    expect(snapshot(w.root).has('updates/applying'), 'the removal was cut short: the folder stands').toBe(true)
+    rmSync(join(w.root, 'updates', 'applying'), { recursive: true, force: true })
+    const before = snapshot(w.root)
+    await within(p.service.confirmAtWindowUp(), 'the window-up call')
+    expect(snapshot(w.root), 'the drive as it was: nothing confirmed in this start').toEqual(before)
+    expect(p.audit).toEqual([])
+  })
+
+  it('a folder of more than 64 entries step (1) leaves for the start: it then goes from outside before window up, and the start confirms nothing', async () => {
+    const c: A2Case = { id: 'held-65-entries', drive: { base: 'updated' }, event: { start: true }, expect: { confirms: false, log: [] } }
+    const w = makeWorld()
+    writeDrive(w.root, caseEntries(c))
+    mkdirSync(join(w.root, 'updates', 'applying'))
+    for (let i = 0; i < 65; i++) writeFileSync(join(w.root, 'updates', 'applying', `n${i}`), '')
+    const p = startProcess(w, c, 'unlocked', true)
+    await within(p.service.status(), 'the start step')
+    rmSync(join(w.root, 'updates', 'applying'), { recursive: true, force: true })
+    const before = snapshot(w.root)
+    await within(p.service.confirmAtWindowUp(), 'the window-up call')
+    expect(snapshot(w.root), 'the drive as it was: nothing confirmed in this start').toEqual(before)
+  })
+
+  // A2 review lens A, A-3: the kind tests of the stale rule and of applying/ (record :2696, :2697, :1011, :795).
+  it('a link (a junction on win32) at updates/previous keeps a stale file: a previous/ that is no real folder decides nothing', async () => {
+    const c: A2Case = {
+      id: 'previous-is-a-link',
+      drive: { base: 'updated', set: { [FILE]: { text: '0.9.0 271828182845\n' }, 'updates/previous': null } },
+      event: { start: true },
+      expect: { confirms: false, log: [] }
+    }
+    const w = makeWorld()
+    writeDrive(w.root, caseEntries(c))
+    mkdirSync(join(w.dir, 'elsewhere'))
+    symlinkSync(join(w.dir, 'elsewhere'), join(w.root, 'updates', 'previous'), 'junction')
+    const before = snapshot(w.root)
+    const p = startProcess(w, c, 'locked', true)
+    await within(p.service.confirmAtWindowUp(), 'the window-up call')
+    await within(p.service.status(), 'the start step')
+    expect(snapshot(w.root), 'the drive as it was').toEqual(before)
+  })
+
+  it('a folder at an artifact\u{2019}s name in updates/previous is no artifact: the stale file goes', async () => {
+    const c: A2Case = {
+      id: 'previous-holds-a-folder-at-the-name',
+      drive: { base: 'updated', set: { [FILE]: { text: '1.2.0 271828182845\n' }, 'updates/previous/HilbertRaum-1.2.0.AppImage': { dir: true } } },
+      event: { start: true },
+      expect: { confirms: false, log: [] }
+    }
+    const w = makeWorld()
+    writeDrive(w.root, caseEntries(c))
+    const p = startProcess(w, c, 'locked', true)
+    await within(p.service.confirmAtWindowUp(), 'the window-up call')
+    await within(p.service.status(), 'the start step')
+    expect(snapshot(w.root).has(FILE), 'a folder at the name carries no version: the file is stale and goes').toBe(false)
+  })
+
+  it('the lstat of updates/applying alone fails at window up: it counts as there (record §4.5), so nothing is confirmed and nothing removed', async () => {
+    const c = A2.cases.find((x) => x.id === 'cf-first-system-confirms')!
+    const w = makeWorld()
+    writeDrive(w.root, caseEntries(c))
+    const p = startProcess(w, c, 'unlocked', true)
+    await within(p.service.status(), 'the start step')
+    const before = snapshot(w.root)
+    p.probe.lstatFails = 'updates/applying'
+    await within(p.service.confirmAtWindowUp(), 'the window-up call')
     expect(snapshot(w.root), 'the drive as it was').toEqual(before)
     expect(p.audit).toEqual([])
   })

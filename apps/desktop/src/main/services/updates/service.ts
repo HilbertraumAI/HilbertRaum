@@ -75,7 +75,7 @@ import {
   type VerifiedScript
 } from './handoff'
 import { handOff, type AfterLockParts, type HandoffControl, type LockOutcome } from './handoff-spawn'
-import { readKeptEnvelope } from './kept-envelope'
+import { readKeptEnvelope, type KeptEnvelope } from './kept-envelope'
 import type { KitSupportRead } from './kit-support'
 import { appendHelperBlocked, readLastResultForCount, type ThisComputer } from './last-result'
 import { foldMemberName } from './member-name'
@@ -101,7 +101,7 @@ import {
   type StagingFileSystem,
   type UpdatesDrive
 } from './staging'
-import { buildSupportFields, supportBlockText, type KeptEnvelope, type SupportDriveInput } from './support-details'
+import { buildSupportFields, supportBlockText, type SupportDriveInput } from './support-details'
 import { handoffLogVersion, type UpdateLogEvent, type UpdateLogField, type UpdateLogPaths } from './update-log'
 import { compareSemver, parseSemver, type Semver } from './version'
 import { isSupportReferenceCode } from '../../../shared/updates/support-reference'
@@ -1298,6 +1298,9 @@ class Service implements UpdateService {
       const kept = await readKeptEnvelope(ctx, updatesDir, version, this.deps.keys, this.envelopes)
       if (kept !== null && kept.version === version) summary = kept.summary ?? null
     } catch (error) {
+      // A failed read answers null (testRealFolder and readCheckedFile answer every failed call); only a throw out of
+      // verifyEnvelope, readPayloadFiles or summaryMap comes here, which no row reaches without a test-only seam. Without
+      // this the throw would lose the notice and the event of a marker that is never newly made again.
       report('the kept envelope could not be read', error)
     }
     this.updated = { version, summary }

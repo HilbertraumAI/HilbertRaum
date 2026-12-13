@@ -54,8 +54,6 @@ const IN_PROGRESS_UNKNOWN = 'yes version=unknown launches=unknown hand-offs=unkn
 /** `updates/` as the service found it (`findUpdates`' three-way answer, V7): missing, a real folder, or no real folder. */
 export type UpdatesFolderRead = { readonly kind: 'absent' } | { readonly kind: 'not-real' } | { readonly kind: 'real'; readonly dir: string }
 
-/** The applied envelope's verdict (kept-envelope.ts, the one reader `Start files` shares with the start confirmation). */
-export type { KeptEnvelope }
 
 /** What the service hands the builder on a prepared drive. */
 export interface SupportDriveInput {

@@ -1129,9 +1129,10 @@ function initBackend(): void {
   })
   // App-update W-18 (docs/app-updates.md §8.6; T6.10b, CF-59, rulings Q1 as amended and Q2): the update service's audit
   // sink, set as this function's last statement, after every step that can throw, so a start that throws never leaves a
-  // hook on the service the failure state takes. The hook writes `update_staged` with the version only. Writing it is a
-  // workspace write, so it is admitted as every other one is (AUD-02): while the workspace is locked or a lock tears
-  // down, the event is dropped (the drive's update.log has its line): services/updates/audit-hook.ts.
+  // hook on the service the failure state takes. The hook writes the service's events (`update_staged`, `update_applied`)
+  // with the version only and answers whether it wrote. Writing is a workspace write, so it is admitted as every other one
+  // is (AUD-02): while the workspace is locked or a lock tears down, an event is dropped (the drive's update.log has its
+  // line), and the service keeps a dropped `update_applied` for the next onUnlocked: services/updates/audit-hook.ts.
   updates.setAuditHook(updateAuditHook(audit, () => workspaceAdmitsWork(workspace)))
 }
 

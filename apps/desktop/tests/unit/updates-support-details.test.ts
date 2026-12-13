@@ -7,10 +7,10 @@ import { basename, join } from 'node:path'
 import { redactLogText, type LogRedactionRoots } from '../../src/main/services/log-redact'
 import type { DriveReleaseRead, RootApp } from '../../src/main/services/updates/drive-release'
 import { NODE_STAGING_FS, probeDrive, type StagingFileSystem } from '../../src/main/services/updates/staging'
+import type { KeptEnvelope } from '../../src/main/services/updates/kept-envelope'
 import {
   buildSupportFields,
   supportBlockText,
-  type KeptEnvelope,
   type SupportDriveInput,
   type SupportFieldsInput
 } from '../../src/main/services/updates/support-details'
