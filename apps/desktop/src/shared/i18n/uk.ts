@@ -2093,8 +2093,8 @@ export const uk: UiCatalog<'uk'> = {
   'diag.audit.knowledge_pack_removed': 'Пакет знань прибрано',
   'diag.audit.knowledge_pack_article_saved': 'Статтю з пакету знань збережено як документ',
   'diag.audit.update_staged': 'Оновлення підготовлено',
-  'diag.audit.update_applied': 'Update installed',
-  'diag.audit.update_rolled_back': 'Previous version restored',
+  'diag.audit.update_applied': 'Оновлення встановлено',
+  'diag.audit.update_rolled_back': 'Попередню версію відновлено',
   'diag.accel.gpuFallbackName': 'Відеокарта',
   'diag.accel.gpu': '{name} (GPU)',
   'diag.accel.mock': 'Вбудований демонстраційний режим',
@@ -2116,8 +2116,8 @@ export const uk: UiCatalog<'uk'> = {
   'diag.app.driveVersionNone': 'не зафіксовано',
   'diag.app.stagedUpdate': 'Підготовлене оновлення',
   'diag.app.stagedUpdateNone': 'немає',
-  'diag.app.stagedUpdateInProgress': 'update in progress',
-  'diag.app.lastUpdate': 'Last update attempt',
+  'diag.app.stagedUpdateInProgress': 'незавершене оновлення',
+  'diag.app.lastUpdate': 'Остання спроба оновлення',
   'diag.app.unknown': 'невідомо',
   'diag.app.selectedModel': 'Вибрана модель',
   'diag.app.noneSelected': 'не вибрано',
@@ -2615,30 +2615,33 @@ export const uk: UiCatalog<'uk'> = {
     'Це видалить підготовлене оновлення з цього диска. Ваш файл оновлення не зміниться.',
   'updates.staged.discarded': 'Підготовлене оновлення видалено з цього диска.',
   'updates.offer.ready.text':
-    'Version {version} of HilbertRaum is prepared on this drive. To install it, choose Restart and ' +
-    'update.',
+    'HilbertRaum версії {version} підготовлено на цьому диску. Щоб встановити його, виберіть ' +
+    '«Перезапустити й оновити».',
   'updates.offer.ready.help':
-    'Before anything is installed, HilbertRaum checks the prepared update and tells you what happens ' +
-    'next. If you do not want this update, choose Do not install this update: the prepared update is ' +
-    'then removed from this drive, and your update file is not changed.',
+    'Перш ніж щось буде встановлено, HilbertRaum перевіряє підготовлене оновлення й повідомляє вам, ' +
+    'що відбудеться далі. Якщо ви не хочете встановлювати це оновлення, виберіть «Не встановлювати ' +
+    'це оновлення»: тоді підготовлене оновлення буде видалено з цього диска, а ваш файл оновлення не ' +
+    'зміниться.',
   'updates.offer.ready.helpNoDiscard':
-    'Before anything is installed, HilbertRaum checks the prepared update and tells you what happens ' +
-    'next. If you do not want this update, you can remove it in Settings → Updates (or, before you ' +
-    'unlock, under Updates and help): choose Do not install this update there.',
-  'updates.offer.ready.button': 'Restart and update',
-  'updates.offer.olderThanDrive.title': 'This drive has a newer version of HilbertRaum',
+    'Перш ніж щось буде встановлено, HilbertRaum перевіряє підготовлене оновлення й повідомляє вам, ' +
+    'що відбудеться далі. Якщо ви не хочете встановлювати це оновлення, ви можете видалити його на ' +
+    'вкладці Параметри → Оновлення (або, до розблокування, у розділі «Оновлення та допомога»): ' +
+    'виберіть там «Не встановлювати це оновлення».',
+  'updates.offer.ready.button': 'Перезапустити й оновити',
+  'updates.offer.olderThanDrive.title': 'На цьому диску є новіша версія HilbertRaum',
   'updates.offer.olderThanDrive.text':
-    'This drive already has version {version} of HilbertRaum. This copy is the older version ' +
-    '{runningVersion}, so it should not be used with this drive.',
+    'На цьому диску вже є HilbertRaum версії {version}. Ця копія — старіша версія {runningVersion}, ' +
+    'тому її не слід використовувати з цим диском.',
   'updates.offer.olderThanDrive.help':
-    'Quit HilbertRaum, then double-click Start HilbertRaum on the drive.',
+    'Закрийте застосунок HilbertRaum, а потім двічі клацніть файл «Start HilbertRaum» на диску.',
   'updates.offer.continue.text':
-    'An update of this drive was started and is not finished yet. To finish it, choose Continue the ' +
-    'update.',
+    'Оновлення цього диска було розпочато, і воно ще не завершене. Щоб завершити його, виберіть ' +
+    '«Продовжити оновлення».',
   'updates.offer.continue.help':
-    'HilbertRaum then closes to finish the update, and opens again by itself. You can also quit ' +
-    'HilbertRaum and double-click Start HilbertRaum on the drive: that continues the update too.',
-  'updates.offer.continue.button': 'Continue the update',
+    'Після цього HilbertRaum закриється, щоб завершити оновлення, і знову відкриється сам. Ви також ' +
+    'можете закрити застосунок HilbertRaum і двічі клацнути файл «Start HilbertRaum» на диску: це ' +
+    'теж продовжить оновлення.',
+  'updates.offer.continue.button': 'Продовжити оновлення',
   'updates.arrive.title': 'Як отримувати оновлення',
   'updates.arrive.listed':
     'Нові версії перелічено на сторінці {address}. Якщо ця сторінка недоступна, скористайтеся ' +
@@ -2817,13 +2820,13 @@ export const uk: UiCatalog<'uk'> = {
     'Звільніть трохи місця на цьому диску, а потім спробуйте ще раз. Не видаляйте папку «workspace»: ' +
     'у ній зберігаються ваші документи й чати.',
   'updates.drive.syncedFolder.text':
-    'The HilbertRaum folder is kept in sync with an online storage service (OneDrive, iCloud or ' +
-    'Dropbox, for example), so updates cannot be installed here. Nothing was installed. Your ' +
-    'workspace is unchanged.',
+    'Папка HilbertRaum синхронізується з онлайн-сервісом зберігання даних (наприклад, OneDrive, ' +
+    'iCloud або Dropbox), тому встановити оновлення тут не можна. Нічого не встановлено. Ваш робочий ' +
+    'простір не змінено.',
   'updates.drive.syncedFolder.help':
-    'Quit HilbertRaum. Move the whole HilbertRaum folder, with everything in it, to a USB drive or ' +
-    'to a folder on this computer that is not synced. Then start HilbertRaum from there and try ' +
-    'again.',
+    'Закрийте застосунок HilbertRaum. Перемістіть усю папку HilbertRaum з усім її вмістом на ' +
+    'USB-накопичувач або в папку на цьому компʼютері, яка не синхронізується. Потім запустіть ' +
+    'HilbertRaum звідти й спробуйте ще раз.',
   'updates.import.notADrive.text':
     'Ця копія HilbertRaum працює не з диска, налаштованого для HilbertRaum, тому вона не може ' +
     'встановлювати файли оновлень.',
@@ -2853,153 +2856,158 @@ export const uk: UiCatalog<'uk'> = {
     'ІТ-відділу. Щоб встановити оновлення, ще раз скористайтеся файлом оновлення: на вкладці ' +
     'Параметри → Оновлення виберіть «Встановити оновлення з файлу…».',
   'updates.restart.taskRunning.text.ocr':
-    'If you update now, reading the scan stops, and the pages read so far are lost.',
+    'Якщо оновити зараз, розпізнавання тексту скану буде перервано, а вже розпізнані сторінки буде ' +
+    'втрачено.',
   'updates.restart.taskRunning.text.translation':
-    'If you update now, the translation stops, and the part translated so far is lost.',
+    'Якщо оновити зараз, переклад буде перервано, а вже перекладену частину буде втрачено.',
   'updates.restart.taskRunning.text.several':
-    'If you update now, the document tasks that are running or waiting stop, and their work so far ' +
-    'is lost.',
+    'Якщо оновити зараз, завдання з документами, що виконуються або чекають у черзі, буде перервано, ' +
+    'а вже виконану роботу буде втрачено.',
   'updates.restart.taskRunning.help':
-    'To keep that work, choose Let it finish first. Nothing is changed, and you can start the update ' +
-    'again when the task is done.',
-  'updates.restart.taskRunning.wait': 'Let it finish first',
-  'updates.restart.taskRunning.proceed': 'Update anyway',
-  'updates.restart.unsaved.text': 'If you update now, these changes are lost.',
+    'Щоб зберегти цю роботу, виберіть «Спершу дочекатися завершення». Нічого не зміниться, і ви ' +
+    'зможете знову розпочати оновлення, коли завдання буде завершено.',
+  'updates.restart.taskRunning.wait': 'Спершу дочекатися завершення',
+  'updates.restart.taskRunning.proceed': 'Усе одно оновити',
+  'updates.restart.unsaved.text': 'Якщо оновити зараз, ці зміни буде втрачено.',
   'updates.restart.unsaved.help':
-    'Check that the drive is still connected and has free space, then choose Try again. If you ' +
-    'choose Cancel the update, HilbertRaum stays open and nothing is changed; you can start the ' +
-    'update again later.',
-  'updates.restart.unsaved.cancel': 'Cancel the update',
-  'updates.restart.unsaved.proceed': 'Update anyway',
-  'updates.restart.checking': 'Checking the prepared update… {pct}%',
+    'Переконайтеся, що диск досі підключено й на ньому є вільне місце, а потім виберіть «Спробувати ' +
+    'ще раз». Якщо ви виберете «Скасувати оновлення», HilbertRaum залишиться відкритим і нічого не ' +
+    'зміниться; пізніше ви зможете знову розпочати оновлення.',
+  'updates.restart.unsaved.cancel': 'Скасувати оновлення',
+  'updates.restart.unsaved.proceed': 'Усе одно оновити',
+  'updates.restart.checking': 'Підготовлене оновлення перевіряється… {pct}%',
   'updates.restart.expired':
-    'This confirmation is no longer valid, so nothing was changed. Start the update again.',
+    'Це підтвердження більше не дійсне, тому нічого не змінено. Розпочніть оновлення знову.',
   'updates.restart.failed':
-    'The update cannot be started right now. Start HilbertRaum again, then try once more.',
+    'Зараз неможливо розпочати оновлення. Запустіть HilbertRaum знову, а потім спробуйте ще раз.',
   'updates.restart.recheckLead':
-    'The prepared update cannot be installed on this computer right now. It stays prepared on this ' +
-    'drive.',
-  'updates.restart.dialog.title': 'Restart HilbertRaum now?',
+    'Зараз підготовлене оновлення не можна встановити на цей компʼютер. Воно залишається ' +
+    'підготовленим на цьому диску.',
+  'updates.restart.dialog.title': 'Перезапустити HilbertRaum зараз?',
   'updates.restart.dialog.text':
-    'HilbertRaum closes now to install the update, and then opens again by itself. This can take a ' +
-    'few minutes. During that time no HilbertRaum window is open, and nothing on the screen shows ' +
-    'that the update is running; that is normal. Do not unplug the drive until HilbertRaum is open ' +
-    'again.',
+    'HilbertRaum зараз закриється, щоб встановити оновлення, а потім знову відкриється сам. Це може ' +
+    'тривати кілька хвилин. У цей час не буде відкрито жодного вікна HilbertRaum, і ніщо на екрані ' +
+    'не показуватиме, що триває оновлення; це нормально. Не відʼєднуйте диск, доки HilbertRaum знову ' +
+    'не відкриється.',
   'updates.restart.dialog.help':
-    'If HilbertRaum has not opened again after that time, double-click Start HilbertRaum on the ' +
-    'drive.',
+    'Якщо після цього часу HilbertRaum не відкрився знову, двічі клацніть файл «Start HilbertRaum» ' +
+    'на диску.',
   'updates.restart.dialog.mac':
-    'On a Mac, a Terminal window opens the first time the new version starts, and unpacks it. Leave ' +
-    'that window open.',
-  'updates.restart.dialog.notNow': 'Not now',
+    'На компʼютері Mac під час першого запуску нової версії відкривається вікно терміналу, яке ' +
+    'розпаковує її. Залиште це вікно відкритим.',
+  'updates.restart.dialog.notNow': 'Не зараз',
   'updates.restart.notDriveApp.text':
-    'This copy of HilbertRaum is not the one that Start HilbertRaum on this drive opens, so it ' +
-    'cannot install the update. Nothing was changed.',
+    'Ця копія HilbertRaum — не та, яку відкриває файл «Start HilbertRaum» на цьому диску, тому вона ' +
+    'не може встановити оновлення. Нічого не змінено.',
   'updates.restart.notDriveApp.help':
-    'Quit this copy, then double-click Start HilbertRaum on the drive and install the update there.',
+    'Закрийте цю копію, потім двічі клацніть файл «Start HilbertRaum» на диску та встановіть ' +
+    'оновлення там.',
   'updates.outcome.helperBlocked.text':
-    'The update could not start on this computer. A security program on this computer (an antivirus ' +
-    'program, for example) may be blocking it. Your workspace is unchanged.',
+    'Оновлення не вдалося запустити на цьому компʼютері. Можливо, його блокує програма захисту на ' +
+    'цьому компʼютері (наприклад, антивірусна програма). Ваш робочий простір не змінено.',
   'updates.outcome.helperBlocked.help':
-    'You can try again on this computer, up to three times in all. After that, restart this computer ' +
-    'and start HilbertRaum from the drive to try once more. If the update still cannot start, use ' +
-    'this drive on another computer: start HilbertRaum from the drive there and finish the update. ' +
-    'Or ask your IT administrator to allow HilbertRaum to install its updates on this computer.',
-  'updates.outcome.helperBlocked.retry': 'Try again on this computer',
+    'Ви можете спробувати ще раз на цьому компʼютері, загалом до трьох разів. Після цього ' +
+    'перезавантажте цей компʼютер і запустіть HilbertRaum з диска, щоб спробувати ще раз. Якщо ' +
+    'оновлення й далі не вдається запустити, скористайтеся цим диском на іншому компʼютері: ' +
+    'запустіть там HilbertRaum з диска й завершіть оновлення. Або попросіть ваш ІТ-відділ дозволити ' +
+    'HilbertRaum встановлювати свої оновлення на цьому компʼютері.',
+  'updates.outcome.helperBlocked.retry': 'Спробувати ще раз на цьому компʼютері',
   'updates.outcome.ioError.text':
-    'The update could not be finished, because files on this drive could not be changed during the ' +
-    'update. You are using version {runningVersion}. Your workspace is unchanged.',
+    'Оновлення не вдалося завершити, тому що під час оновлення не вдалося змінити файли на цьому ' +
+    'диску. Ви використовуєте версію {runningVersion}. Ваш робочий простір не змінено.',
   'updates.outcome.ioError.help':
-    'Check that the drive is still connected, is not write-protected and has free space. If this ' +
-    'keeps happening, a security program on this computer (an antivirus program, for example) may be ' +
-    'blocking changes on the drive: try another computer, or ask your IT administrator. To try ' +
-    'again, use the update file once more: in Settings → Updates (or, before you unlock, under ' +
-    'Updates and help), choose Install update from a file…',
+    'Перевірте, чи диск досі підключений, чи не захищений він від запису та чи є на ньому вільне ' +
+    'місце. Якщо це повторюється, можливо, програма захисту на цьому компʼютері (наприклад, ' +
+    'антивірусна програма) блокує зміни на диску: спробуйте на іншому компʼютері або зверніться до ' +
+    'вашого ІТ-відділу. Щоб спробувати знову, ще раз скористайтеся файлом оновлення: на вкладці ' +
+    'Параметри → Оновлення (або, до розблокування, у розділі «Оновлення та допомога») виберіть ' +
+    '«Встановити оновлення з файлу…».',
   'updates.outcome.timeout.text':
-    'The update is not finished yet, because HilbertRaum did not close in time. Your workspace is ' +
-    'unchanged.',
+    'Оновлення ще не завершено, тому що HilbertRaum не закрився вчасно. Ваш робочий простір не ' +
+    'змінено.',
   'updates.outcome.timeout.help':
-    'To finish the update, choose Continue the update. If you cannot see that button, close this ' +
-    'message first. If that does not help, restart this computer, then double-click Start ' +
-    'HilbertRaum on the drive: that continues the update too.',
+    'Щоб завершити оновлення, виберіть «Продовжити оновлення». Якщо ви не бачите цієї кнопки, спершу ' +
+    'закрийте це повідомлення. Якщо це не допоможе, перезавантажте цей компʼютер, а потім двічі ' +
+    'клацніть файл «Start HilbertRaum» на диску: це теж продовжить оновлення.',
   'updates.outcome.fallback.text':
-    'Version {version} of HilbertRaum did not start properly, so HilbertRaum is back on version ' +
-    '{runningVersion}. Your workspace is unchanged.',
+    'HilbertRaum версії {version} не запустився належним чином, тому HilbertRaum знову працює у ' +
+    'версії {runningVersion}. Ваш робочий простір не змінено.',
   'updates.outcome.fallback.help':
-    'You can try again: choose Try again and pick the update file once more. If the new version does ' +
-    'not start then either, the security settings of the computer may be stopping it: try another ' +
-    'computer, or ask your IT administrator.',
-  'updates.outcome.fallback.retry': 'Try again',
+    'Ви можете повторити спробу: виберіть «Спробувати ще раз» і знову вкажіть файл оновлення. Якщо ' +
+    'нова версія не запуститься й тоді, можливо, параметри безпеки компʼютера не дозволяють її ' +
+    'запустити: спробуйте на іншому компʼютері або зверніться до вашого ІТ-відділу.',
+  'updates.outcome.fallback.retry': 'Спробувати ще раз',
   'updates.outcome.fallbackAgain.text':
-    'Once more, version {version} of HilbertRaum did not start properly, so HilbertRaum is back on ' +
-    'version {runningVersion}. Your workspace is unchanged.',
+    'HilbertRaum версії {version} і цього разу не запустився належним чином, тому HilbertRaum знову ' +
+    'працює у версії {runningVersion}. Ваш робочий простір не змінено.',
   'updates.outcome.fallbackAgain.help':
-    'The security settings of the computer may be stopping the new version. Ask your IT ' +
-    'administrator to allow HilbertRaum on the computer, or install the update from its update file ' +
-    'on another computer. Keep in mind: after the update, HilbertRaum starts from this drive only on ' +
-    'computers that allow the new version.',
+    'Можливо, параметри безпеки компʼютера не дозволяють запустити нову версію. Попросіть ваш ' +
+    'ІТ-відділ дозволити запуск HilbertRaum на компʼютері або встановіть оновлення з його файлу ' +
+    'оновлення на іншому компʼютері. Майте на увазі: після оновлення HilbertRaum запускається з ' +
+    'цього диска лише на компʼютерах, які дозволяють запуск нової версії.',
   'updates.outcome.blocked.text':
-    'The security settings of the computer stopped version {version} of HilbertRaum from starting. ' +
-    'You are using version {runningVersion}. Your workspace is unchanged.',
+    'Параметри безпеки компʼютера не дозволили запустити HilbertRaum версії {version}. Ви ' +
+    'використовуєте версію {runningVersion}. Ваш робочий простір не змінено.',
   'updates.outcome.blocked.help':
-    'Ask your IT administrator to allow HilbertRaum on the computer, or install the update from its ' +
-    'update file on another computer. Keep in mind: after the update, HilbertRaum starts from this ' +
-    'drive only on computers that allow the new version.',
+    'Попросіть ваш ІТ-відділ дозволити запуск HilbertRaum на компʼютері або встановіть оновлення з ' +
+    'його файлу оновлення на іншому компʼютері. Майте на увазі: після оновлення HilbertRaum ' +
+    'запускається з цього диска лише на компʼютерах, які дозволяють запуск нової версії.',
   'updates.outcome.restored.text':
-    'The files of version {version} of HilbertRaum were missing from this drive, so version ' +
-    '{runningVersion} was started instead.',
+    'Файлів HilbertRaum версії {version} не було на цьому диску, тому натомість запущено версію ' +
+    '{runningVersion}.',
   'updates.outcome.restored.help':
-    'A security program on a computer (an antivirus program, for example) may have removed the ' +
-    'files. If you no longer have the update file, you can download it from {address}. To install ' +
-    'version {version} again, use the update file once more: in Settings → Updates (or, before you ' +
-    'unlock, under Updates and help), choose Install update from a file…',
+    'Можливо, ці файли видалила програма захисту на одному з компʼютерів (наприклад, антивірусна ' +
+    'програма). Якщо у вас більше немає файлу оновлення, ви можете завантажити його за адресою ' +
+    '{address}. Щоб знову встановити версію {version}, ще раз скористайтеся файлом оновлення: на ' +
+    'вкладці Параметри → Оновлення (або, до розблокування, у розділі «Оновлення та допомога») ' +
+    'виберіть «Встановити оновлення з файлу…».',
   'updates.outcome.incomplete.text':
-    'Version {version} of HilbertRaum was not installed, because the prepared update was incomplete: ' +
-    'it did not contain HilbertRaum for every system on this drive (Windows, Mac, Linux), or one of ' +
-    'its files was missing or damaged on the drive. Your workspace is unchanged.',
+    'HilbertRaum версії {version} не встановлено, тому що підготовлене оновлення було неповним: воно ' +
+    'не містило HilbertRaum для кожної системи на цьому диску (Windows, Mac, Linux) або один із його ' +
+    'файлів був відсутній на диску чи пошкоджений. Ваш робочий простір не змінено.',
   'updates.outcome.incomplete.help':
-    'Install the update from its update file once more. Use the update file for all systems: if ' +
-    'yours is for one system only, download the right one from {address} first. Then, in Settings → ' +
-    'Updates (or, before you unlock, under Updates and help), choose Install update from a file…',
-  'updates.outcome.wentBack.text': 'HilbertRaum is back on version {runningVersion}, as you chose.',
+    'Встановіть оновлення ще раз з його файлу оновлення. Використовуйте файл оновлення для всіх ' +
+    'систем: якщо ваш файл призначений лише для однієї системи, спершу завантажте відповідний за ' +
+    'адресою {address}. Потім на вкладці Параметри → Оновлення (або, до розблокування, у розділі ' +
+    '«Оновлення та допомога») виберіть «Встановити оновлення з файлу…».',
+  'updates.outcome.wentBack.text': 'HilbertRaum знову працює у версії {runningVersion}, як ви вибрали.',
   'updates.outcome.wentBack.help':
-    'To install version {version} again later, use its update file: in Settings → Updates (or, ' +
-    'before you unlock, under Updates and help), choose Install update from a file…',
+    'Щоб пізніше знову встановити версію {version}, скористайтеся її файлом оновлення: на вкладці ' +
+    'Параметри → Оновлення (або, до розблокування, у розділі «Оновлення та допомога») виберіть ' +
+    '«Встановити оновлення з файлу…».',
   'updates.outcome.unknownResult.text':
-    'The last update attempt on this drive ended in a way this version of HilbertRaum does not know ' +
-    '({code}).',
+    'Остання спроба оновлення на цьому диску завершилася результатом, який невідомий цій версії ' +
+    'HilbertRaum ({code}).',
   'updates.outcome.unknownResult.help':
-    'This result was probably written by a newer version of HilbertRaum, and version ' +
-    '{runningVersion} cannot explain it. To install a newer version, use its update file: in ' +
-    'Settings → Updates (or, before you unlock, under Updates and help), choose Install update from ' +
-    'a file…',
-  'updates.outcome.updated.text': 'HilbertRaum was updated to version {version}.',
+    'Цей результат, імовірно, записала новіша версія HilbertRaum, і версія {runningVersion} не може ' +
+    'його пояснити. Щоб встановити новішу версію, скористайтеся її файлом оновлення: на вкладці ' +
+    'Параметри → Оновлення (або, до розблокування, у розділі «Оновлення та допомога») виберіть ' +
+    '«Встановити оновлення з файлу…».',
+  'updates.outcome.updated.text': 'HilbertRaum оновлено до версії {version}.',
   'updates.outcome.updated.help':
-    'You do not need to do anything. The update applies to the whole drive: every system on it ' +
-    '(Windows, Mac, Linux) now has version {version}. The first start on a computer can take a ' +
-    'little longer than usual.',
-  'updates.lastAttempt.label': 'Last update attempt',
-  'updates.lastAttempt.applied': 'Version {version} was installed.',
-  'updates.lastAttempt.fallback': 'Version {version} did not start properly.',
-  'updates.lastAttempt.wentBack':
-    'HilbertRaum went back from version {version} to the previous version.',
+    'Вам нічого не потрібно робити. Оновлення поширюється на весь диск: для кожної системи на ньому ' +
+    '(Windows, Mac, Linux) тепер є версія {version}. Перший запуск на компʼютері може тривати трохи ' +
+    'довше, ніж зазвичай.',
+  'updates.lastAttempt.label': 'Остання спроба оновлення',
+  'updates.lastAttempt.applied': 'Версію {version} встановлено.',
+  'updates.lastAttempt.fallback': 'Версія {version} не запустилася належним чином.',
+  'updates.lastAttempt.wentBack': 'HilbertRaum повернувся з версії {version} до попередньої версії.',
   'updates.lastAttempt.incomplete':
-    'Version {version} was not installed: the prepared update was incomplete.',
-  'updates.lastAttempt.timeout': 'The update (version {version}) is not finished yet.',
+    'Версію {version} не встановлено: підготовлене оновлення було неповним.',
+  'updates.lastAttempt.timeout': 'Оновлення (версія {version}) ще не завершено.',
   'updates.lastAttempt.ioError':
-    'The update (version {version}) could not be finished: files on the drive could not be changed.',
+    'Оновлення (версія {version}) не вдалося завершити: не вдалося змінити файли на диску.',
   'updates.lastAttempt.syncedFolder':
-    'Version {version} was not installed: the HilbertRaum folder was kept in sync with an online ' +
-    'storage service.',
-  'updates.lastAttempt.helperBlocked': 'The update (version {version}) could not start.',
+    'Версію {version} не встановлено: папка HilbertRaum синхронізувалася з онлайн-сервісом ' +
+    'зберігання даних.',
+  'updates.lastAttempt.helperBlocked': 'Оновлення (версія {version}) не вдалося запустити.',
   'updates.lastAttempt.blocked':
-    'The security settings of a computer stopped version {version} from starting.',
+    'Параметри безпеки одного з компʼютерів не дозволили запустити версію {version}.',
   'updates.lastAttempt.restored':
-    'The files of version {version} were missing from the drive, and the previous version was ' +
-    'started.',
+    'Файлів версії {version} не було на диску, і було запущено попередню версію.',
   'updates.lastAttempt.unknown':
-    'Version {version}: a result this version of HilbertRaum does not know ({code}).',
-  'updates.lastAttempt.none': 'None',
+    'Версія {version}: результат, який невідомий цій версії HilbertRaum ({code}).',
+  'updates.lastAttempt.none': 'Немає',
   'updates.reminder.age.text.one':
     'Згідно з датою на цьому компʼютері, цій версії HilbertRaum {count} місяць. Новіші версії, якщо ' +
     'вони є, перелічено на сторінці {address}/from/{runningVersion}.',
@@ -3625,13 +3633,13 @@ export const uk: UiCatalog<'uk'> = {
   'main.dialog.filterAll': 'Усі файли',
   'main.dialog.importUpdate': 'Встановити оновлення з файлу',
   'main.dialog.filterUpdate': 'Файл оновлення',
-  'main.dialog.helperBlocked.title': 'The update could not start.',
+  'main.dialog.helperBlocked.title': 'Не вдалося запустити оновлення.',
   'main.dialog.helperBlocked.text':
-    'The update could not start on this computer. A security program on this computer (an antivirus ' +
-    'program, for example) may be blocking it. Your workspace is unchanged. HilbertRaum closes now. ' +
-    'When you start it again from the drive, it shows what you can do. If the update does start ' +
-    'after all, this message closes by itself.',
-  'main.dialog.helperBlocked.ok': 'OK',
+    'Оновлення не вдалося запустити на цьому компʼютері. Можливо, його блокує програма захисту на ' +
+    'цьому компʼютері (наприклад, антивірусна програма). Ваш робочий простір не змінено. HilbertRaum ' +
+    'зараз закриється. Коли ви знову запустите його з диска, він покаже, що можна зробити. Якщо ' +
+    'оновлення все ж запуститься, це повідомлення закриється само.',
+  'main.dialog.helperBlocked.ok': 'ОК',
   'main.zim.unavailable': 'Пакети знань недоступні в цьому сеансі.',
   'main.zim.articleUnavailable':
     'Ця стаття зараз недоступна, тому її не вдалося зберегти. Можливо, пакет вимкнено, прибрано ' +
