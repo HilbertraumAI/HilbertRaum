@@ -4,7 +4,7 @@
     "handoff-refused": {
       "order": ["version","reason","code","err","syscall"],
       "rules": {
-        "version": "V, with the sentinel `unknown` (a version of 25 to 64 bytes, or none); data-fed before a verification has passed: staged.json's, or for \"Continue the update\" handoff.txt's",
+        "version": "V, with the sentinel `unknown` (a version of 25 to 64 bytes, a usable version that is no V, or none); data-fed before a verification has passed: staged.json's, or for \"Continue the update\" handoff.txt's usable version, else the one staged version (staged.json's), else `unknown` (nothing staged, or more than one valid staged version)",
         "reason": "closed: read-only, full, cant-write, cant-read, policy-managed, policy-invalid, damaged, recheck, synced-folder, not-available, in-progress, lock-failed, working-copy-lost, not-drive-app",
         "code": "closed: UPD-DRIVE-READ-ONLY, UPD-DRIVE-FULL, UPD-CANT-WRITE-DRIVE, UPD-POLICY-MANAGED, UPD-POLICY-INVALID, UPD-FILE-DAMAGED-ON-DRIVE, UPD-OS-TOO-OLD, UPD-CANT-CHECK-LINUX-FLOOR, UPD-ABOVE-MAX-VERSION, UPD-SAME-OR-OLDER, UPD-UNKNOWN-SIGNER, UPD-NEEDS-IN-BETWEEN, UPD-TOO-NEW, UPD-FOR-NEWER-HILBERTRAUM, UPD-WRONG-CHANNEL, UPD-NO-HELPER, UPD-SYNCED-FOLDER, UPD-NOT-AVAILABLE, UPD-IN-PROGRESS, UPD-NOT-DRIVE-APP; none with lock-failed and working-copy-lost, whose window is closed",
         "err": "E: the thrown error's code, with read-only, full, cant-write and cant-read, as at the import; left out when none was thrown or it fails E",

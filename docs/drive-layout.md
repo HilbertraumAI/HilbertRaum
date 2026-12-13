@@ -55,14 +55,17 @@ From the root, these paths are derived and created (idempotently) on first run:
 ├── updates/               # on a prepared drive only (config/drive.json there), made by the first line
 │   │                      #   (or by an update import that finds it missing):
 │   ├── update.log         #   the plaintext, content-free support log, readable before unlock: one line
-│   │                      #   per start, failed start and unlock attempt, and per update import and
-│   │                      #   start-up sweep (app-updates.md §8.2, §4.5); over 64 KiB the app keeps the
+│   │                      #   per start, failed start and unlock attempt, per update import and
+│   │                      #   start-up sweep, per step of a hand-off, per first start of a new version
+│   │                      #   and per update notice first shown (app-updates.md §8.2, §4.5, §5.4, §5.7);
+│   │                      #   over 64 KiB the app keeps the
 │   │                      #   newest 32 KiB through update.log.tmp + a rename. Since P7 the start files
 │   │                      #   (`r1-launcher`) and the update scripts (`apply-<version>` or `apply`) append
 │   │                      #   their own lines (app-updates.md §5.5, §5.6); a start file's --check prints it
-│   ├── applying/          # an update in progress (app-updates.md §5.2, §5.5): made by the app's hand-off
-│   │                      #   (P7's second half; no build writes it yet) with handoff.txt and the update
-│   │                      #   scripts apply.cmd and apply.sh copied from the staged update. The script adds
+│   ├── applying/          # an update in progress (app-updates.md §5.2, §5.4, §5.5): made by the app's
+│   │                      #   hand-off ("Restart and update"; "Continue the update" rewrites handoff.txt)
+│   │                      #   with handoff.txt, finish-1..3 and the update scripts apply.cmd and apply.sh
+│   │                      #   copied from the staged update. The script adds
 │   │                      #   started (its first action), its lock (apply.lock, held open by cmd;
 │   │                      #   apply.lock.d/ with owner, bash), journal.txt (journal.tmp while written),
 │   │                      #   step-saved, step-launchers, step-result and, last, done; launch-1..3 (one
@@ -75,10 +78,10 @@ From the root, these paths are derived and created (idempotently) on first run:
 │   ├── unconfirmed.txt    #   `<version> <token>`: the version an update installed (the script writes it
 │   │                      #   through unconfirmed.tmp), until that version opens
 │   ├── launch-count.txt   #   `<count> <version>`: the start files' launch counter for that version
-│   ├── confirmed/         #   <v>_<os>, empty: version <v> opened on system <os> (the app writes it, P7's
-│   │                      #   second half; the start files and the update scripts read it)
+│   ├── confirmed/         #   <v>_<os>, empty: version <v> opened on system <os> (the app writes it when
+│   │                      #   its first window shows; the start files and the update scripts read it)
 │   ├── staging/           # an imported update file, staged (app-updates.md §4.2, §4.5; made by an
-│   │   │                  #   import's data pass, never earlier; this version prepares, installs nothing)
+│   │   │                  #   import's data pass, never earlier; "Restart and update" installs it)
 │   │   ├── <v>/           #   the staged update of version <v>, at most one: files/ (its members, each
 │   │   │                  #   under its member name), then hilbertraum-release.dsse.json (the verified
 │   │   │                  #   envelope), staged.txt (the member list the apply reads) and, last,
@@ -88,10 +91,13 @@ From the root, these paths are derived and created (idempotently) on first run:
 │   ├── .write-probe       #   transient: the write check of an import or of "Copy update details for
 │   │                      #   support" writes one byte here and deletes it again (a file another
 │   │                      #   program holds may stay until the next check)
+│   ├── last-result.seen   #   one line: the outcome line whose notice the app showed and the user
+│   │                      #   closed; a newer line in last-result.txt shows its notice (§5.3, §5.7)
 │   └── last-result.txt    #   the update attempts' outcome lines, append-only: the update scripts write
 │                          #   applied, went-back, fallback, incomplete, timeout, io-error or
-│                          #   synced-folder, a start file's launch counter fallback, and the app its own
-│                          #   (P7's second half); an import's commit appends `cleared <v> <token>` when
+│                          #   synced-folder, a start file's launch counter fallback, and the app
+│                          #   helper-blocked when a hand-off could not start the script; an import's
+│                          #   commit appends `cleared <v> <token>` when
 │                          #   the file still marks <v> (app-updates.md §4.5, §5.3, §5.8)
 └── config/                # drive.json / policy.json / checksums.json / workspace.json (vault descriptor)
                            #   drive-release.json: what the drive was built with (apps, start files,
@@ -285,9 +291,10 @@ HILBERTRAUM/
 >   line: the version it installed and, per system, the version it replaced, `none` or `unknown`) and
 >   `<v>.dsse.json` (a copy of the update's signed envelope), for the new version to read; release 1
 >   reads only `<its own version>.dsse.json`, for the "Start files" line of "Copy update details for
->   support", and never reads `<v>.json` (`app-updates.md` §5.5 "J5's records", §5.9 `Start files`).
->   No build hands an update to the scripts
->   yet (see *Updating a drive* below). `incoming/` is not part of the update design and was never
+>   support", and for `UPD-UPDATED`'s summary at the first start of `<v>`, and never reads `<v>.json`
+>   (`app-updates.md` §5.5 "J5's records", §5.7 "`UPD-UPDATED`", §5.9 `Start files`). Since app-update
+>   P7's second half the app hands an update to the scripts ("Restart and update", see *Updating a
+>   drive* below). `incoming/` is not part of the update design and was never
 >   built: an import stages under `updates/staging/` (`app-updates.md` §4.2). The rest are **not shipped**: the workspace is a single flat dir whose DB is
 >   `hilbertraum.sqlite` or `hilbertraum.sqlite.enc` (mode is an attribute, not a directory), and the embeddings
 >   sidecar reuses the same `runtime/llama.cpp/<os>/` binary.
@@ -298,12 +305,15 @@ HILBERTRAUM/
 ## Updating a drive (manual — spec §12.3)
 
 This version can import a signed update file offline (**Settings → Updates**, or **Updates and help…**
-on the unlock screen) and **prepare** the update on the drive, under `updates/staging/`; it does not
-install it. A copy built without the project's update keys (a developer build) offers no import: the
-button's place shows "This copy of HilbertRaum can’t install update files."; the release builds carry
-the keys. Finishing an update comes with a later version (design record:
-[`app-updates.md`](app-updates.md)). Until then the manual update below is the way. Updating a prepared
-drive is the same flow as building it, run again from a machine with the repo:
+on the unlock screen) and **prepare** the update on the drive, under `updates/staging/`; **Restart and
+update** then installs it: the app closes, and the update scripts it hands the update to (`updates/applying/`)
+replace the apps and the start files at the drive's top level and start the new version (design record:
+[`app-updates.md`](app-updates.md) §5; the user's steps: [`user-guide.md`](user-guide.md) §14). A copy built
+without the project's update keys (a developer build) offers no import: the button's place shows "This
+copy of HilbertRaum can’t install update files."; the release builds carry the keys, and no version
+published so far does. For a drive whose app offers no import, the manual update below is the way.
+Updating a prepared drive by hand is the same flow as building it, run again from a machine with the
+repo:
 
 1. `prepare-drive --target <drive>` refreshes `model-manifests/` + the bundled skills, docs and
    notices (the workspace and weights are untouched). Run it **without** `--force`: an existing
@@ -387,7 +397,8 @@ version read these names this way; [`app-updates.md`](app-updates.md) §8.1). A 
 drive has no `updates` key, its `policy.json` byte for byte what it was before the block existed; a
 Kit's has `"updates": {"allow_online_check": true}`. The update policy has its own reader
 (`readUpdatePolicy`, `services/policy.ts`), read from disk at each call: by the update import (every
-import, and the update status the screens show) and by the sell gate.
+import, and the update status the screens show), by **Restart and update** (never by **Continue the
+update**: once `updates/applying/` exists the policy no longer stops an update) and by the sell gate.
 
 | Key | Written by | Meaning |
 |---|---|---|
@@ -573,7 +584,10 @@ survives** a rollback; you never get a torn mix — so the exposure is the chang
 lock, the same window a mid-session crash already carries (see
 [`security-model.md`](security-model.md) "Lock failure & durability"). The practical
 mitigation is the ordinary one: quit the app and eject the drive safely before unplugging
-(see [`troubleshooting.md`](troubleshooting.md) "Windows asks to scan and fix the drive").
+(see [`troubleshooting.md`](troubleshooting.md) "Windows asks to scan and fix the drive"), and never
+unplug during an update. An update cut short is built to be finished, or undone to the previous
+version, at the next start from the drive ([`app-updates.md`](app-updates.md) §5.5); its manual
+crash-cut on exFAT is [`packaging.md`](packaging.md) "Manual pre-ship checklist" item 18.
 Owner decision #223 (2026-09-03) ruled this caveat **documented, not engineered around** — no
 directory flush or write-through is added — with **one manual crash-cut on an exFAT kit before
 the first kit ships** (a hard unplug during a lock on a scratch kit; after re-plug the

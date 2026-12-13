@@ -2612,8 +2612,8 @@ both. Delete them too before that final check, or do not browse `workspace/` and
    imported into the real release-1 artifact ([`app-updates.md`](app-updates.md) §2.8, §9.6). P6's
    second half built the import screen (Settings → Updates); a build made before the key ceremony
    answers "not available" before it reads a file.
-18. **A hard unplug during an apply (app-update W-21; possible once P7's second half hands off: the
-   apply scripts are built, the hand-off that starts them is not yet).** On a
+18. **A hard unplug during an apply (app-update W-21; possible since P7's second half: "Restart and
+   update" hands the update to the apply scripts).** On a
    **scratch** exFAT Kit, never the one that ships: start an update, and pull the drive while the
    apply runs (no safe eject). P7 builds the apply and states the pass rule with it; the design's
    rule is that the next start either finishes the update or returns to the old version, and the app

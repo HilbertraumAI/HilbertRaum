@@ -238,7 +238,11 @@ number and the app version that last opened it, and, when an error stopped the a
 code and the name of the system call that failed), and one when an update file is imported (prepared,
 refused or cancelled), when a prepared update is removed and when a start tidies away an unfinished
 or damaged one (the outcome and the reference code as fixed words, the versions and counts, and, when an error
-stopped it, the error code and the name of the system call that failed). Each of these lines carries
+stopped it, the error code and the name of the system call that failed), one at each step of handing
+an update over to the scripts that install it (refused, cancelled, started, or why it could not
+start, with the time the start took) and when it removes the folder of a finished or stuck update,
+one when a newly installed version first opens on a system (or finds that record stale or damaged),
+and one when an update message is first shown (its reference code). Each of these lines carries
 its time, to the second. The start files on the drive (`Start HilbertRaum` and its Mac and Linux
 twins) and the scripts that install an update add short lines of their own: what they did at a start
 or during an update (for example that they counted a start of a newly installed version, brought

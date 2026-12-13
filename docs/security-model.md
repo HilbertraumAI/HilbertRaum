@@ -852,8 +852,11 @@ exception to the rule that no log line reaches the drive before the unlock: it i
 plaintext on a prepared drive, before the password, and anyone holding the drive can read it. It is
 therefore content-free **by each event's typed fields**, not by its callers' care. `services/updates/update-log.ts` writes
 only the events registered in its frozen `UPDATE_LOG_EVENTS` table (in this build `startup`,
-`start-failed` and `unlock`, and since app-update P6 the update import's `import-refused`,
-`import-staged`, `import-cancelled`, `staging-swept` and `staging-discarded`), and each field only
+`start-failed` and `unlock`; since app-update P6 the update import's `import-refused`,
+`import-staged`, `import-cancelled`, `staging-swept` and `staging-discarded`; and since P7's second half
+the hand-off's `handoff-refused`, `handoff-aborted`, `handoff-spawned`, `handoff-started`,
+`handoff-no-ack`, `handoff-failed` and `applying-removed`, the confirmation's `confirmed` and
+`unconfirmed-stale`, and the notice channel's `notice`), and each field only
 when its key is in the event's schema and its value passes the one rule the key names: a version, an engine pin, an integer, the SQLite version,
 an error code, a bare system call, a signed integer, the `last_writer` stamp's applied-through token,
 or a closed list of words. A line is ASCII, at most 256 bytes, written as one append; an error appears
@@ -872,7 +875,12 @@ a path, a file name, a host or user name, free text or an error's text ([`app-up
   (P6) when an update import ran and how it ended: the version it named, its refusal as a reference
   code (with an error's code and bare system call, or which name under `updates/` blocked it), how
   many members it staged and whether its warnings showed, and the start-up sweep's counts by reason.
-  Never the update file's path or name, the folder it came from, or a member's name.
+  Never the update file's path or name, the folder it came from, or a member's name. Since P7's second
+  half also: each hand-off step (refused with its reason word and code, aborted, spawned, started with
+  the milliseconds it took, no acknowledgement, failed with its class word), a removed `applying/`
+  folder's version and reason word, the first start of a newly installed version, a stale or damaged
+  `unconfirmed.txt`, and which update notices were shown (one `notice` line per reference code and
+  process).
 - **What the start files' and the update scripts' lines reveal (P7):** what the update rules did at a
   start: a fall-through and its reason, a launch count and the version it counts, why a count stopped, a
   counter fallback, a restore from `updates/previous/` (which pick), a two-app refusal's count; and an
@@ -883,15 +891,19 @@ a path, a file name, a host or user name, free text or an error's text ([`app-up
   `d="%date% %time%"` with every `"` removed: the date and time as this computer's locale writes them,
   or the value of an environment variable named `date` or `time` where one is set; no reader parses it,
   it can hold bytes outside ASCII, and with a long locale format a line can pass 256 bytes (the
-  support copy of this log, which P6's second half builds, is to show each byte outside 0x20–0x7E as
-  `?`, `app-updates.md` §5.3; no copy of `update.log` exists yet). The versions these lines name are
+  support copy of this log, "Copy update details for support", built in P6's second half, shows each
+  byte outside 0x20–0x7E as `?`, `app-updates.md` §5.3; _Was:_ "which P6's second half builds, is to
+  show … no copy of `update.log` exists yet"). The versions these lines name are
   data-fed too: read from `unconfirmed.txt`, `handoff.txt`, `journal.txt` or an app's file name on the
   drive, each 1 to 64 characters of `[0-9A-Za-z.+-]`, so the word-shaped caveat below applies to them.
 - **Data-fed keys:** some values come from a file another program or build wrote: the drive record's
   `release` and `release_format`, `drive.json`'s `drive_format`, the stamp's `writer` and `applied`,
   the header's `user_version` and a newer database's `found`; since P6, `staging-discarded`'s
   `version` and that of any line about a staged update found at a start, read from a `staged.json` on
-  the drive that is not verified again (an import's own lines carry its verified payload's version).
+  the drive that is not verified again (an import's own lines carry its verified payload's version);
+  since P7's second half, a hand-off line's `version` before its verification has passed
+  (`staged.json`'s, or for "Continue the update" `handoff.txt`'s), `applying-removed`'s (`handoff.txt`'s)
+  and `unconfirmed-stale`'s (the file's first field).
   Each is bounded by its rule, but a
   word-shaped rule can carry a word someone wrote there: a version in SemVer's shape
   (`1.0.0-peter`), the 16-byte `applied` token. Only someone holding the workspace key writes the
@@ -4517,20 +4529,23 @@ for support" (below). The import's button stands in **Settings → Updates**; on
 the failure banner for the refusals an update can fix (a workspace from a newer version, one that could
 not be opened, a database or vault format this version cannot read) and in the sheet behind the card's
 "Updates and help…" link (the create form has the same sheet); and on the card "HilbertRaum could not
-start", in its banner, for the cause `other` only (record §3.4). It prepares an update on the drive and
-installs nothing: finishing an update comes with P7's second half. The recorded limits are in
+start", in its banner, for the cause `other` only (record §3.4). It prepares an update on the drive; P7's
+second half (PR-7b) built **Restart and update**, which checks a prepared update again and hands it to
+the drive's apply scripts ("The hand-off", below), and two more channels. The recorded limits are in
 [`known-limitations.md`](known-limitations.md) "App updates: the import and staging".
 
 **The channels callable before unlock** (F-14, frozen; record §3.5). `updates:importFile`,
-`updates:status`, `updates:cancel`, `updates:discardStaged` and `updates:supportDetails` answer while the
+`updates:status`, `updates:cancel`, `updates:discardStaged`, `updates:supportDetails` and P7's
+`updates:handoff` and `updates:notice` answer while the
 workspace is locked, and `registerStartFailureIpc` registers them again in a start that failed (W-82).
 They have **no lock gate**: none calls `requireUnlocked()` or asks the lock state. What keeps them narrow
 instead:
 - **Trusted senders only.** Each goes through `guardedHandle` (#252) with the main window's sender set,
   so an untrusted sender reaches no method.
 - **A narrow context, never `AppContext`.** The registrar takes `{ trustedSenders, paths, isDev,
-  appVersion }` and the service's five channel methods, so no channel can reach the workspace, the
-  database, the audit sink or any service of the unlocked app; the handlers use only the senders.
+  appVersion }` and the service's seven channel methods, so no channel can reach the workspace, the
+  database, the audit sink, the hand-off's quit or any service of the unlocked app; the handlers use
+  only the senders.
   `ipc-lock-coverage.test.ts` lists `registerUpdatesIpc` in its `COVERED_ELSEWHERE` with that reason, and
   `updates-ipc.test.ts` holds the list as a golden row (`tests/fixtures/updates/import/f14-locked-channels.json`)
   and asserts, per channel, the narrow context and no `requireUnlocked()`.
@@ -4541,7 +4556,10 @@ instead:
   own string `version`, compared byte for byte with the staged version and never used to build a path;
   of `updates:supportDetails`' only an own string `reference`, copied into the block only when it equals
   one of a closed list of reference codes byte for byte, else `none`, so no renderer text reaches the
-  block.
+  block; of `updates:handoff`'s only own data properties `action`, a string `version` (compared byte
+  for byte with the staged version) and a string `confirmToken` (the restart dialog's one-time token,
+  minted in main); of `updates:notice`'s only own data strings `event` (`shown` or `closed`) and
+  `code` (a closed list). A getter is never called.
 - **What each may read and write**, and only on a prepared drive (on any other root, and in a failure
   state with no layout, `status` answers "no drive", the discard refuses `UPD-NOT-A-DRIVE` and the
   import refuses `UPD-NOT-A-DRIVE` (in a build that embeds no key, `UPD-NOT-AVAILABLE` instead, which
@@ -4579,6 +4597,17 @@ instead:
     an import or a discard answers "busy". The lines it copies from the drive's logs pass the log
     redaction (`log-redact.ts`) as a best effort, which leaves parts of a path, a file name and some
     names (record §5.9 V8, §11.3);
+  - `updates:handoff` ("Restart and update", "Continue the update"; record §5.4) reads the drive
+    root's listing, `config/policy.json`'s update keys (at "Restart and update" only),
+    `config/drive-release.json`, and under `updates/` the staged folder, `applying/` with its
+    `handoff.txt` and markers, and `last-result.txt`; before the lock it writes only the probe, the
+    `finish-<n>` and `launch-<n>` markers it may delete (a new computer or boot), a `helper-blocked`
+    line of `last-result.txt` when the cap is reached, the removal of a staged folder that failed the
+    check, the removal of a finished or dead `applying/`, and its `update.log` lines; after its
+    confirm, the lock and the teardown, it writes `updates/applying/` and starts the apply script
+    ("The hand-off", below);
+  - `updates:notice` (record §5.7 "The notice channel") reads what `updates:status` reads and
+    `last-result.txt`, and writes only its `notice` line of `update.log` and `last-result.seen`;
   - none reads or writes anything under `workspace/`, and nothing is written outside `updates/`. The
     start step's sweep, at every start of a prepared drive and so before any unlock, reads
     `updates/staging/` and removes what record §4.5 decides, by awaited calls that never hold the main
@@ -4621,14 +4650,57 @@ workspace admits work (`workspaceAdmitsWork`: unlocked, and no lock tearing down
 import from the unlock screen leaves only its `update.log` line. "Copy details for support" writes no
 line and no event. The `version` of a line
 about a staged update found at a start is read from a `staged.json` that is not verified again
-(data-fed, bounded by the version rule).
+(data-fed, bounded by the version rule). P7 adds two audit events of the same shape (record §8.6):
+`update_applied` ("An update was installed on the drive"), when the first window of a new version
+newly confirms its start, and `update_rolled_back` ("An update did not start, and the previous version
+was used again"), when the user closes such an outcome notice and `last-result.seen` was written. These
+two are not dropped while the workspace is locked: the service keeps the last of each until the next
+unlock or create, then records it.
 
-**A staged update found at a start** (record §11.3, §4.6 "Who wrote it"; owner question CF-56 at P7's
-entry). `status` names a staged update by its valid `staged.json` alone, with no signature check: only
-an import of the running process has verified it, and the kept envelope is not verified again at a
-start. So whoever can write the drive can have one offered, which gives them no more than writing the
-root app, which runs with no click at all. What P7's hand-off verifies before it runs one is the
-owner's call CF-56; until then the limit stands as recorded.
+**A staged update found at a start** (record §11.3, §4.6 "Who wrote it"; owner call CF-56, decided
+2026-11-30, A1). `status` names a staged update by its valid `staged.json` alone, with no signature
+check: only an import of the running process has verified it, and the kept envelope is not verified
+again at a start. So whoever can write the drive can have one **offered**; the hand-off below checks
+it before anything runs. _Was:_ "What P7's hand-off verifies before it runs one is the owner's call
+CF-56; until then the limit stands as recorded."
+
+**The hand-off: "Restart and update"** (record §5.4 "Order", "PR-7b's hand-off values"; P7, PR-7b).
+After the click, and before anything is locked or written, main checks the staged update again, the
+first failure deciding: the running app must be the drive's own app (`UPD-NOT-DRIVE-APP`); the drive's
+policy is read again (`UPD-POLICY-MANAGED`, `UPD-POLICY-INVALID`); the kept envelope must verify again
+under the embedded keys, its payload must pass the same checks as at an import with this computer's
+inputs, its version must be the staged one, every `staged.json` entry must equal the signed file list,
+this system's apply script must be listed, and `staged.txt` must match `staged.json`; then every staged
+file is hashed again against that list. A staged folder that is not what the import checked answers
+`UPD-FILE-DAMAGED-ON-DRIVE` and is removed; an update that no longer fits this computer answers its
+import code under one lead line and stays; a read that fails removes nothing (`UPD-CANT-WRITE-DRIVE`).
+The two apply scripts are written into `updates/applying/` from the bytes this hash read, so no second
+read of the staged folder decides what runs. Only after that do the task question (#935), the save of
+unsaved review changes (#888) and the restart dialog come; its confirm travels back as a one-time token
+minted in main, spent by any import, discard, cancel or new hand-off call in between. Then the window
+closes through its close guard, the workspace locks and the services stop, and only then does main write
+`applying/` and start the script: `cmd.exe` by its full path under the system folder on Windows, a
+system `bash` or `sh` on macOS and Linux, from `updates/applying/` as its working folder, with no path on
+its command line and an environment without the app's own, Electron's, Node's, the dynamic loader's and
+the shells' start-up variables. Main then waits at most 10 s for the script's `started` file and exits.
+
+**What the hand-off does not check** (record §11.3, C12). Between the hash and the apply's moves the
+staged app members are not read again, and the apply compares their sizes only: a program that can
+write the drive in that time is outside the check. "Continue the update" verifies nothing (no hash, no
+policy): it only re-copies a missing apply script, or one whose size or SHA-256 differs from
+`staged.json`, from the staged folder. The start file's rule 1 resumes an existing `updates/applying/`
+with no click and no check. Whoever can write the drive can therefore have a script run through
+`updates/applying/`, which gives them no more than writing the root app, which runs with no click at
+all. A Windows "kill on close" job around the app ends the apply with it (an accepted residual: Kit
+starts run in no such job; the next start resumes). The recorded limits are in
+[`known-limitations.md`](known-limitations.md) "App updates: the hand-off".
+
+**A page may ask main to quit** (`app:quit`, P7, PR-7b; record §5.7 "The older-than-drive notice").
+"Quit HilbertRaum" in an unlocked workspace's update notice calls `window.api.quitApp`, registered by the
+core registrar through `guardedHandle` (the main window's senders only) and behind `requireUnlocked()`:
+it starts the app's normal quit, the one File → Exit starts, so the close guard saves first. It takes no
+argument and answers nothing. Locked, the page closes its own window instead, and main quits on that
+close.
 
 ## Residual egress channels
 

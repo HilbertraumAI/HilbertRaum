@@ -57,11 +57,143 @@ Open the "docs" folder on this drive and read "troubleshooting.md", or the
 friendly walkthrough in "user-guide.md".
 
 
+UPDATES
+------------------------------------------------------------------------------
+
+Install updates only from inside HilbertRaum: open Settings, then Updates,
+choose "Install update from a file...", pick the update file, then choose
+"Restart and update". Before you unlock, the same is under "Updates and
+help...". HilbertRaum checks that the file is a genuine HilbertRaum update
+before it installs anything from it.
+
+We never send programs or update files by email. New versions are listed on
+the page HilbertRaum names in Settings, then Updates, under "How you get
+updates". If that page can't be reached, they are listed at
+github.com/HilbertraumAI/HilbertRaum/releases
+
+During an update, HilbertRaum closes, installs the update and opens again by
+itself. This can take a few minutes, with no HilbertRaum window open: that
+is normal. Do not unplug the drive or switch the computer off until
+HilbertRaum is open again. If it has not opened again after that time,
+start it from the drive as usual.
+
+  Windows :  While an update finishes, a black window may show on the
+             taskbar. Leave it alone: it closes by itself.
+  Mac     :  The start file opens a Terminal window. The first time a new
+             version starts, that window unpacks it: leave it open.
+
+On a HilbertRaum AI Kit, the end of its support period (how long it gets
+security updates) is printed on the packaging and shown in HilbertRaum
+under Settings, then Updates.
+
+Messages of the start file, each ending "See READ ME FIRST.txt on the
+drive.":
+
+  "The update in progress could not continue from here."
+     HilbertRaum then starts as it is. If it offers "Continue the update",
+     choose it. If the drive is write-protected (a lock switch on a USB
+     stick or SD card), make it writable and start again. If the update
+     was started on a computer with another system (Windows, Mac, Linux),
+     you can also start the drive there once.
+
+  "HilbertRaum did not open properly after three tries, and no earlier
+   version on this drive can be started instead."
+     Something on this computer stops the new version: a security warning
+     (see above), a security program such as an antivirus program, or a
+     rule of your organization. Allow HilbertRaum, or ask your IT
+     administrator.
+
+  "This version of HilbertRaum did not open properly after three tries,
+   but it has opened before. Use the computer where it opened."
+     Use the drive on a computer where the new version opened.
+
+  "If this appeared after an update, do not delete anything yet."
+  (after "More than one HilbertRaum app was found on this drive")
+     If the update was started on a computer with another system, start
+     the drive there once: it can finish the update. Otherwise ask for
+     support before you delete anything ("Two app versions on the drive"
+     in docs/troubleshooting.md).
+
+Your workspace is unchanged in all of these cases. More help: "Update
+messages and their reference codes" in docs/troubleshooting.md.
+
+
+UPDATES (DEUTSCH)
+------------------------------------------------------------------------------
+
+Installiere Updates nur in HilbertRaum selbst: Öffne Einstellungen, dann
+Updates, wähle "Update aus Datei installieren...", nimm die Update-Datei
+und wähle dann "Neu starten und aktualisieren". Vor dem Entsperren findest
+du das unter "Updates und Hilfe...". HilbertRaum prüft, ob die Datei ein
+echtes HilbertRaum-Update ist, bevor es daraus etwas installiert.
+
+Wir schicken nie Programme oder Update-Dateien per E-Mail. Neue Versionen
+findest du auf der Seite, die HilbertRaum unter Einstellungen, dann
+Updates, bei "So bekommst du Updates" nennt. Falls diese Seite nicht
+erreichbar ist: github.com/HilbertraumAI/HilbertRaum/releases
+
+Bei einem Update schließt sich HilbertRaum, installiert das Update und
+öffnet sich danach von selbst wieder. Das kann einige Minuten dauern, und
+in dieser Zeit ist kein HilbertRaum-Fenster geöffnet: Das ist normal.
+Trenne das Laufwerk nicht vom Computer und schalte den Computer nicht aus,
+bis HilbertRaum wieder geöffnet ist. Hat es sich nach dieser Zeit nicht
+wieder geöffnet, starte es wie gewohnt vom Laufwerk.
+
+  Windows :  Während ein Update fertig wird, kann in der Taskleiste ein
+             schwarzes Fenster erscheinen. Lass es offen: Es schließt
+             sich von selbst.
+  Mac     :  Die Startdatei öffnet ein Terminal-Fenster. Beim ersten Start
+             einer neuen Version entpackt dieses Fenster sie: Lass es
+             geöffnet.
+
+Bei einem HilbertRaum AI Kit steht das Ende des Supportzeitraums (wie lange
+es Sicherheitsupdates bekommt) auf der Verpackung; HilbertRaum zeigt es
+unter Einstellungen, dann Updates.
+
+Die Startdatei meldet sich auf Englisch. Ihre Meldungen bedeuten:
+
+  "The update in progress could not continue from here."
+     Das begonnene Update konnte hier nicht weiterlaufen. HilbertRaum
+     startet dann so, wie es ist. Bietet es "Update fortsetzen" an, wähle
+     das. Ist das Laufwerk schreibgeschützt (ein Schalter an einem
+     USB-Stick oder einer SD-Karte), heb den Schutz auf und starte neu.
+     Wurde das Update an einem Computer mit einem anderen System begonnen
+     (Windows, Mac, Linux), kannst du das Laufwerk auch dort einmal
+     starten.
+
+  "HilbertRaum did not open properly after three tries, and no earlier
+   version on this drive can be started instead."
+     Die neue Version hat sich dreimal nicht richtig geöffnet, und keine
+     frühere Version kann stattdessen starten. Etwas auf diesem Computer
+     hält sie auf: eine Sicherheitswarnung (siehe oben), ein
+     Sicherheitsprogramm wie ein Virenschutz oder eine Regel deiner
+     Organisation. Erlaube HilbertRaum oder wende dich an deine
+     IT-Betreuung.
+
+  "This version of HilbertRaum did not open properly after three tries,
+   but it has opened before. Use the computer where it opened."
+     Diese Version hat sich dreimal nicht richtig geöffnet, aber schon
+     einmal an einem anderen Computer. Nutze das Laufwerk dort.
+
+  "If this appeared after an update, do not delete anything yet."
+  (nach "More than one HilbertRaum app was found on this drive")
+     Lösch noch nichts. Wurde das Update an einem Computer mit einem
+     anderen System begonnen, starte das Laufwerk dort einmal: Dort kann
+     das Update fertig werden. Sonst frag den Support, bevor du etwas
+     löschst ("Two app versions on the drive" in docs/troubleshooting.md).
+
+In all diesen Fällen ist dein Arbeitsbereich unverändert. Mehr Hilfe:
+"Update messages and their reference codes" in docs/troubleshooting.md
+(auf Englisch).
+
+
 YOUR PRIVACY
 ------------------------------------------------------------------------------
 
 Nothing on this drive is ever sent anywhere. See "docs/PRIVACY.md" for the full
-statement. You can unplug the drive and move it to another computer at any time
-- your encrypted workspace travels with it.
+statement. You can move the drive to another computer - your encrypted
+workspace travels with it. Before you unplug it, quit HilbertRaum, wait
+until its window has closed, then eject the drive safely. Never unplug it
+during an update.
 
 ==============================================================================

@@ -1402,11 +1402,12 @@ is unlocked. Enter your current password, then the new one twice — the same st
 
 ## 13. Move between laptops
 
-Because everything lives on the drive, you can unplug it and plug it into another laptop —
-your models, documents, and chat history come with you.
+Because everything lives on the drive, you can move it to another laptop — your models,
+documents, and chat history come with you.
 
 **Before unplugging:** quit the app, wait for its window to close, then **eject the drive
-safely** ("Safely Remove Hardware" on Windows, Eject in the Finder / your file manager). The
+safely** ("Safely Remove Hardware" on Windows, Eject in the Finder / your file manager). Never
+unplug the drive during an update (§14): wait until HilbertRaum has opened again. The
 app keeps its database on the drive while it runs — quitting lets it finish writing and close
 cleanly, and the safe eject flushes everything else. Skipping the eject is what makes Windows
 show the *"scan and fix this drive?"* prompt on the next plug-in (harmless, but see
@@ -1454,12 +1455,26 @@ until it succeeds, so you don't need to visit Performance yourself to keep it cu
 **Settings → Updates** shows this version and its date, and on a Kit until when it gets security
 updates. This version doesn't look for updates on the internet: you install them from a file.
 **Install update from a file…** checks an update file you downloaded (its signature, and that it
-fits this drive) and **prepares** it on the drive; this version does not install it yet (finishing an
-update comes with a later version). A prepared update shows its version and, until HilbertRaum is
-started again, its date and (when the file says) what it changes; after a new start it shows the
-version alone. **Don’t install this update** removes it from the drive again; your
-update file isn't changed. You can also start an import on the unlock screen, without unlocking
-(**Updates and help…**). **Copy update details for support** puts plain text about the drive's update
+fits this drive) and **prepares** it on the drive. A prepared update shows its version and, until
+HilbertRaum is started again, its date and (when the file says) what it changes; after a new start it
+shows the version alone. **Don’t install this update** removes it from the drive again; your
+update file isn't changed.
+
+**Restart and update** installs a prepared update. HilbertRaum first checks it again on this
+computer; it asks before it stops a document task that is running (**Let it finish first** or
+**Update anyway**) or loses changes it could not save, and then asks **Restart HilbertRaum now?**
+Confirmed, it locks your workspace and closes, and the update replaces HilbertRaum on the drive for
+every system on it (Windows, Mac, Linux). HilbertRaum then opens again by itself and says
+"HilbertRaum was updated to version …". This can take a few minutes, with no HilbertRaum window open
+meanwhile; on a Mac a Terminal window unpacks the new version at its first start: leave it open. Don't
+unplug the drive until HilbertRaum is open again. If it hasn't opened again after that time,
+double-click **Start HilbertRaum** on the drive. An update that was cut short (the drive pulled, the
+computer switched off) goes on at the next start from the drive, or when you choose **Continue the
+update**. If the new version doesn't open properly in three starts from the drive, the launcher goes
+back to the version before it, which then says so. Every message about an update, with what to do,
+is listed in [`troubleshooting.md`](troubleshooting.md), "Update messages and their reference codes".
+
+You can also install an update on the unlock screen, without unlocking (**Updates and help…**). **Copy update details for support** puts plain text about the drive's update
 state on the clipboard for a support request; [`PRIVACY.md`](../PRIVACY.md) says what it holds. Home
 and Settings → Updates show a reminder once this version is six months old, and on a Kit once its
 support period has ended; **Hide for 6 months** hides it on this computer.
@@ -1469,8 +1484,8 @@ support period has ended; **Hide for 6 months** hides it on this computer.
 This section is for administrators who hand out HilbertRaum drives. The app takes an update only as
 a signed update file (`.hrupdate`) that a user imports with **Install update from a file…**: in
 **Settings → Updates**, on the unlock screen (**Updates and help…**) or in a message an update can
-fix. This version checks the file and **prepares** the update on the drive; it does not install it
-yet (finishing an update comes with a later version).
+fix. This version checks the file and **prepares** the update on the drive; **Restart and update**
+then installs it (above).
 
 A copy built without the project's update keys (a developer build, or any build made before the
 owner's key ceremony) offers no import: in the button's place it shows "This copy of HilbertRaum
@@ -1478,7 +1493,9 @@ can’t install update files." (`UPD-NOT-AVAILABLE`), whatever the policy says; 
 carry the keys. The lines below show only where the import could otherwise run.
 
 **Where you set it.** The `updates` entry of the drive's own `config/policy.json`. HilbertRaum reads
-it at every import, so a change counts without a restart, and it applies to that drive only.
+it at every import and at every **Restart and update**, so a change counts without a restart, and it
+applies to that drive only. An update file never contains `config/policy.json`, so an update leaves
+your setting as it is.
 
 - **Block updates:** set `"allow_user_install": false`. On a Kit, keep `"allow_online_check": true`
   beside it (a reserved name: this version reads no value of it and makes no online check):
@@ -1507,9 +1524,20 @@ language), with the catalog key of each:
 **Copy update details for support** names the policy as `Update policy: managed`, `max <version>`,
 `invalid value`, `unreadable` or `allowed`.
 
-**What a block does not do.** It stops new imports only: an update that was prepared on the drive
-before stays there until someone chooses **Don’t install this update** (in **Settings → Updates** or
-the unlock screen's sheet), which the policy does not block. A damaged or missing `policy.json` lifts
+**Restart and update** reads the policy too. Set after an update was prepared, a block refuses it
+with `UPD-POLICY-MANAGED` and a value that is not valid with `UPD-POLICY-INVALID`; a `max_version`
+below the prepared update's version refuses it with `UPD-ABOVE-MAX-VERSION`, after the line "The
+prepared update can’t be installed on this computer right now. It stays prepared on this drive."
+(`updates.restart.recheckLead`).
+
+**What a block does not do.** It stops new imports and **Restart and update**, but it does not remove
+an update that was prepared on the drive before: that one stays until someone chooses **Don’t install
+this update** (in **Settings → Updates** or the unlock screen's sheet), which the policy does not
+block. And it does not stop an update that has already started: once **Restart and update** has handed
+the update to the update scripts (the drive's `updates/applying/` folder exists), the launcher and
+**Continue the update** finish it whatever the policy says, because a half-done update must finish.
+So set the block before anyone chooses **Restart and update**, or remove the prepared update. A
+damaged or missing `policy.json` lifts
 the block, on purpose, so that a damaged file can never stop a signed repair; the notice and the
 Diagnostics line make that visible. And a block is a management setting, not a security boundary:
 whoever can write to the drive can also change the file.
@@ -1524,6 +1552,35 @@ Windows, are refused before anything is copied (`UPD-NO-HELPER`: "This update fi
 what is needed to install it on this computer’s system …"); the Mac file imported on Linux, or the
 Linux file on a Mac, is not refused at the import, since both carry the same update script for those
 two systems.
+
+**Updating drives that you block.** For each drive: approve the version (set `max_version` to it, or
+set `allow_user_install` to `true`), import the update file and choose **Restart and update**, wait
+until HilbertRaum has opened again and says "HilbertRaum was updated to version …", then set the block
+again. Each drive reads only its own `config/policy.json`, so a drive you did not open this way stays
+blocked. To keep users from installing an update they prepared themselves before the block, remove it
+with **Don’t install this update**.
+
+**Computers that control what may run.** The update runs on the computer where **Restart and update**
+is chosen (or where the drive is next started, for an update that was cut short). There it needs two
+things: the system's own command interpreter must be allowed to run the update script from the drive's
+`updates/applying/` folder (`apply.cmd` run by `cmd.exe` on Windows; `apply.sh` run by `bash`, or `sh`
+where there is no `bash`, on a Mac and on Linux), and the new version's app must be allowed to start
+from the drive's top level. When the script cannot start (an application-control rule or an antivirus
+program blocks it), the user sees `UPD-HELPER-BLOCKED`: the drive keeps the version it has, and the
+update can be tried again or finished on another computer. When the new app cannot start, the
+launcher goes back to the previous version after three starts and the user sees `UPD-FALLBACK`.
+
+**The files' hashes, per Kit release.** Each release made for Kits publishes
+`hilbertraum-release-payload.json` on its release page. Its `files` list gives the name, size and
+sha256 of each file an update installs: the apps, the start files, `READ ME FIRST.txt` and the two
+update scripts `apply.cmd` and `apply.sh`, under the names they have in the update file
+(`start-hilbertraum.cmd` is installed as `Start HilbertRaum.cmd`, `start-hilbertraum.command` as
+`Start HilbertRaum.command` and `read-me-first.txt` as `READ ME FIRST.txt`; the others keep their
+names). The update script that runs from `updates/applying/` is a byte-for-byte copy of the listed one,
+so a rule by hash allows exactly that release's script; it has to follow each release. **Copy update
+details for support** says for each start file on the drive whether it is the same as the release that
+installed the running version lists (`same`, `different` or `missing`; `not checked` before the drive's
+first update).
 
 ---
 

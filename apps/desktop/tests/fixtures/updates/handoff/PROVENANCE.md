@@ -138,6 +138,13 @@ folder's (the third is `../notices/`'s):
 The same ruling confirmed four readings of the fourth pass as written (the first `version` line only; a failed read
 beside `done`; a `confirm` whose own check gives the first "yes"; only `apply.cmd` on macOS and Linux).
 
+## A prose correction (PR-7b, T7.D; CF-86), applied by the orchestrator 2026-12-13
+
+`after-lock.json`'s `box.why` brought to the record's 5.4 row "The `helper-blocked` notice after the teardown" at
+`817deffc` (owner 2026-12-12, T7.1 A2 review, major 2): on macOS the box is attached to a small blank window of main's
+own; `box.parentWindow` stays `null` and pins Windows and Linux. The code (`ea7efad3`) and `update-service-deps.test.ts`
+already follow the record. No case or expected value changed.
+
 ## Readings that stand (the writer's, each from the record's words; a reviewer may ask for a ruling)
 
 - **A second `handoff-aborted` in a row is not written** (`order.json` `ord-abort-twice-one-line`): the record now says

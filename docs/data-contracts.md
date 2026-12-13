@@ -602,7 +602,9 @@ unencrypted `config/workspace.json` vault descriptor is the only pre-unlock arti
 
 ### Core IPC (Phase 1 live)
 ✅ `getAppStatus`, `getDriveStatus`, `getSettings`, `updateSettings` registered in
-`src/main/ipc/registerCoreIpc.ts`, invoked from `initBackend()` in `main/index.ts`.
+`src/main/ipc/registerCoreIpc.ts`, invoked from `initBackend()` in `main/index.ts`; app-update P7 (T7.9 part C)
+adds `quitApp` (`app:quit`, behind `requireUnlocked()`: "The app's hand-off, confirmation and outcome notices"
+below).
 
 **#888 — save before the window closes** ([`security-model.md`](security-model.md) "App-shell gate &
 lifecycle"): the main→renderer event `EVENTS.saveBeforeClose` (`app:saveBeforeClose`, payload
@@ -1930,8 +1932,11 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
   **`WorkspaceActionResult`** (`{ok:true,state}` | `{ok:false, reason:'wrong_password'|
   'vault_damaged'|'vault_missing'|'vault_descriptor_missing'|'vault_descriptor_unreadable'|'vault_open_failed'|
   'vault_recovery_blocked'|'workspace_newer'|'workspace_schema_unreadable'|
-  'workspace_exists'|'plaintext_not_allowed'|'refused'|'error', message}` — a
-  wrong password / policy refusal is a normal result, not a throw; `vault_damaged` (#208) is the
+  'workspace_exists'|'plaintext_not_allowed'|'refused'|'error'|'older_than_drive', message}` — a
+  wrong password / policy refusal is a normal result, not a throw; `older_than_drive` (app-update P7, T7.9
+  part B) is unlock's only: the update service's older-than-drive check, made before the attempt, found a newer
+  version of HilbertRaum on the drive, so no attempt was made and no `unlock` line written (its `message` is a
+  main text the gate never shows: the gate reads the state again and shows the notice); `vault_damaged` (#208) is the
   password-verified-but-undecryptable-to-a-database unlock failure, deliberately distinct from
   `wrong_password`, and since #844 only what SQLite itself calls not a database or corrupt, plus
   (#860 V5b) a `.enc` that fails its GCM tag after the password verified;
@@ -2046,7 +2051,7 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
 - **Types** (`shared/types.ts`): `WorkspaceStateName` (`uninitialized|locked|unlocked|start_failed`; the last, #1024,
   only from the start-failure state below, never from the controller),
   `WorkspaceStateInfo { state, mode, plaintextAllowed, encryptionRequired, lockNotice?, startFailure?,
-  appVersion?, macCacheCopy? }`
+  appVersion?, macCacheCopy?, olderThanDrive? }`
   (`lockNotice`: `working_copy_lost` | `session_not_closed` | `session_not_closed_full`, #892;
   `encrypted_file_missing`, #911; `startFailure`: `BackendStartFailure`, #1024; `appVersion`, app-update
   T2.6: the running version, which `getWorkspaceState` and the lock's answer carry so the gate can fill
@@ -2059,7 +2064,13 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
   handed to `registerWorkspaceIpc` in its hooks beside `appVersion`; `getWorkspaceState` and the lock's
   answer carry it only until this process's workspace is first `unlocked`, by any way, and never on a
   `start_failed` state; absent otherwise (no own key), so the gate shows `UPD-MAC-CACHE-COPY` in place
-  of the unlock or the create screen),
+  of the unlock or the create screen; `olderThanDrive?: { version }`, app-update P7, T7.9 part B
+  (`app-updates.md` §5.7 "Older than the drive"): the drive holds a newer version of HilbertRaum than this one
+  (`version`, the drive's), so the gate shows `UPD-OLDER-THAN-DRIVE` in place of the unlock or the create
+  screen; present in the start mode that a "yes" at the start gives (`{ state: 'locked', mode: null,
+  plaintextAllowed: false, encryptionRequired: true, olderThanDrive }`, nothing written) and, after a "yes" the
+  update service kept later in the run, on the states the gate is shown (`getWorkspaceState`, the lock's
+  answer), as `macCacheCopy` rides; never on a `start_failed` state),
   `WorkspaceActionResult`.
 ✅ **`AppContext.db` is now a getter** over `workspace.requireDb()` (throws while locked) +
   `AppContext.workspace: WorkspaceController`. `main/index.ts` builds the controller from
@@ -2224,11 +2235,21 @@ support reads it before any unlock). Golden: `tests/fixtures/readers/f11-update-
   | `startup` | `version` (V; `unknown`), `llama`, `whisper`, `kiwix` (P; `absent`, `unreadable`), `release` (V; `absent`, `unreadable`), `release_format` (I), `drive_format` (I; `absent`, `unreadable`), `sqlite` (S; `unknown`) | once per start, `writeStartupLine` in `initBackend`, after logging exists and before the policy and the workspace's start (perf mark `update_log_startup`) |
   | `start-failed` | `version` (V; `unknown`), `cause` (`drive_not_writable`, `drive_full`, `other`), `err` (E), `syscall` (C) | `writeStartFailedLine`, in `runBackendStart`'s catch ("Start failure (#1024)" above) |
   | `unlock` | `result` (`ok`, `wrong_password`, `vault_damaged`, `workspace_schema_unreadable`, `vault_open_failed`, `vault_missing`, `vault_descriptor_missing`, `vault_descriptor_unreadable`, `vault_recovery_blocked`, `workspace_newer`, else `error`), `user_version` (N), `writer` (V; `none`, `unreadable`), `applied` (A), `damage` (`failed-authentication`, `not-a-database`), `what` (`database`, `descriptor`, `kdf`, `frame`, `journal`), `found` (I), `err` (E), `syscall` (C) | `writeUnlockLine`, after every unlock attempt the handler answers (`ipc/registerWorkspaceIpc.ts`, whose `updateLog` option is the startup line's drive), and at the start's plaintext open (developer builds only) |
-  | `import-refused` (P6) | `code` (the 26 codes an import answers: `UPD-NOT-AVAILABLE`, `UPD-NOT-A-DRIVE`, `UPD-POLICY-MANAGED`, `UPD-POLICY-INVALID`, `UPD-IN-PROGRESS`, `UPD-DRIVE-READ-ONLY`, `UPD-DRIVE-FULL`, `UPD-TOO-NEW`, `UPD-FILE-DAMAGED`, `UPD-NOT-GENUINE`, `UPD-UNKNOWN-SIGNER`, `UPD-FOR-NEWER-HILBERTRAUM`, `UPD-NOT-AN-UPDATE`, `UPD-WRONG-CHANNEL`, `UPD-NEEDS-IN-BETWEEN`, `UPD-SAME-OR-OLDER`, `UPD-ABOVE-MAX-VERSION`, `UPD-CANT-CHECK-LINUX-FLOOR`, `UPD-OS-TOO-OLD`, `UPD-DOWNLOAD-INCOMPLETE`, `UPD-NO-HELPER`, `UPD-PATH-TOO-LONG`, `UPD-FILE-TOO-BIG-FOR-DRIVE`, `UPD-CANT-READ-FILE`, `UPD-CANT-WRITE-DRIVE`, `UPD-OLD-FILE`), `version` (V; `unknown`), `stale_drive_version` (`yes`, `no`), `err` (E), `syscall` (C), `link` (`updates`, `staging`, `version`, `incoming`, `probe`) | by the update service (`services/updates/service.ts`): one line for a run that read the file and ended refused, or by asking (`UPD-OLD-FILE`), and for a run a check before the file dialog refused, except while the last import line this process wrote was the same code from such a check; none for `closed`, `busy`, `expired`, a cancel before the file was read, P7's `UPD-OLDER-THAN-DRIVE`, or any answer off a prepared drive (so none for `UPD-NOT-A-DRIVE`, which stands in the closed list only) |
+  | `import-refused` (P6) | `code` (the 27 codes an import answers: `UPD-NOT-AVAILABLE`, `UPD-NOT-A-DRIVE`, `UPD-POLICY-MANAGED`, `UPD-POLICY-INVALID`, `UPD-IN-PROGRESS`, `UPD-DRIVE-READ-ONLY`, `UPD-DRIVE-FULL`, `UPD-TOO-NEW`, `UPD-FILE-DAMAGED`, `UPD-NOT-GENUINE`, `UPD-UNKNOWN-SIGNER`, `UPD-FOR-NEWER-HILBERTRAUM`, `UPD-NOT-AN-UPDATE`, `UPD-WRONG-CHANNEL`, `UPD-NEEDS-IN-BETWEEN`, `UPD-SAME-OR-OLDER`, `UPD-ABOVE-MAX-VERSION`, `UPD-CANT-CHECK-LINUX-FLOOR`, `UPD-OS-TOO-OLD`, `UPD-DOWNLOAD-INCOMPLETE`, `UPD-NO-HELPER`, `UPD-PATH-TOO-LONG`, `UPD-FILE-TOO-BIG-FOR-DRIVE`, `UPD-CANT-READ-FILE`, `UPD-CANT-WRITE-DRIVE`, `UPD-OLD-FILE`, and P7's `UPD-SYNCED-FOLDER`, the import's refusal by the app's synced-folder check), `version` (V; `unknown`), `stale_drive_version` (`yes`, `no`), `err` (E), `syscall` (C), `link` (`updates`, `staging`, `version`, `incoming`, `probe`) | by the update service (`services/updates/service.ts`): one line for a run that read the file and ended refused, or by asking (`UPD-OLD-FILE`), and for a run a check before the file dialog refused, except while the last import line this process wrote was the same code from such a check; none for `closed`, `busy`, `expired`, a cancel before the file was read, P7's `UPD-OLDER-THAN-DRIVE`, or any answer off a prepared drive (so none for `UPD-NOT-A-DRIVE`, which stands in the closed list only) |
   | `import-staged` (P6) | `version` (V; `unknown`), `stale_drive_version` (`yes`, `no`), `files` (I: the `files[]` members staged, member 0 not counted), `old_file` (`confirmed`, `no`), `issued_in_future` (`yes`, `no`), `other_floors` (`yes`, `no`) | by the update service, once for a run that staged its update |
   | `import-cancelled` (P6) | `version` (V; `unknown`) | by the update service, once for a run the user cancelled after the file was read (`version` when the payload was accepted before the cancel) |
   | `staging-swept` (P6) | `n` (I), `reason` (`incoming`, `no-marker`, `invalid-marker`, `member-missing`, `not-a-folder`, `link`), `code` (`UPD-FILE-DAMAGED-ON-DRIVE`, with `member-missing` only) | by the start step's sweep (`services/updates/staging.ts`'s `sweptLogFields`), after its removals: one line per reason that counted an entry, in that order |
   | `staging-discarded` (P6) | `version` (V; `unknown`) | by the update service, after "Don't install this update" (`updates:discardStaged`) removed the staged update |
+  | `handoff-refused` (P7) | `version` (V; `unknown`), `reason` (`read-only`, `full`, `cant-write`, `cant-read`, `policy-managed`, `policy-invalid`, `damaged`, `recheck`, `synced-folder`, `not-available`, `in-progress`, `lock-failed`, `working-copy-lost`, `not-drive-app`), `code` (the 20 codes a hand-off refuses with before the lock: `UPD-DRIVE-READ-ONLY`, `UPD-DRIVE-FULL`, `UPD-CANT-WRITE-DRIVE`, `UPD-POLICY-MANAGED`, `UPD-POLICY-INVALID`, `UPD-FILE-DAMAGED-ON-DRIVE`, the ten of `RecheckRefusal`, `UPD-SYNCED-FOLDER`, `UPD-NOT-AVAILABLE`, `UPD-IN-PROGRESS`, `UPD-NOT-DRIVE-APP`; none with `lock-failed` and `working-copy-lost`), `err` (E), `syscall` (C) | by the update service, for "Restart and update" or "Continue the update" (`updates:handoff`) refused before the lock, or by a lock that ran; `err` and `syscall` only with `read-only`, `full`, `cant-write` and `cant-read` |
+  | `handoff-aborted` (P7) | `version` (V; `unknown`) | by the update service, for an answer that stops the hand-off before the lock ("Let it finish first", "Cancel the update", "Not now", a cancel) |
+  | `handoff-spawned` (P7) | `version` (V; `unknown`) | by the update service, after a spawn of the update script that succeeded |
+  | `handoff-started` (P7) | `version` (V; `unknown`), `ms` (I: from the spawn to the poll that found `applying/started`), `ack` (`stale`) | by the update service, when the script's start acknowledgement is found |
+  | `handoff-no-ack` (P7) | `version` (V; `unknown`), `code` (`UPD-HELPER-BLOCKED`) | by the update service, when no acknowledgement came within its wait |
+  | `handoff-failed` (P7) | `version` (V; `unknown`), `class` (`cwd-too-long`, `cwd-missing-or-too-long`, `blocked`, `no-shell`, `spawn-failed`, `finish-cap`, `write-failed`), `code` (`UPD-HELPER-BLOCKED`) | by the update service: a spawn that failed, by its class; the three-hand-offs cap (`finish-cap`); a write after the teardown that failed (`write-failed`) |
+  | `applying-removed` (P7) | `version` (V; `unknown`), `reason` (`done`, `no-script`, `no-version`, `stuck`, `not-a-folder`) | by the update service's step (1) (at a start, or at "Continue the update"), once a finished or dead `updates/applying/` is gone |
+  | `confirmed` (P7) | `version` (V; `unknown`) | by the confirmation at window up (`services/updates/confirm.ts`), only when it newly made `updates/confirmed/<version>_<os>` |
+  | `unconfirmed-stale` (P7) | `version` (V; `unknown`), `reason` (`stale`, `damaged`) | by the confirmation, after it deleted a stale or damaged `updates/unconfirmed.txt` |
+  | `notice` (P7) | `code` (the notice channel's 21 codes, `UPDATE_NOTICE_CODES` in `services/updates/outcome.ts`) | by the update service, at the first `updates:notice` `shown` of a code in a process, only when that notice holds by main's own reads (a code main cannot check, the reminders and `UPD-MAC-CACHE-COPY`, is written as reported) |
 
 - **`startup`'s sources:** `version` from `app.getVersion()`; the pins from the app's own bundled
   `runtime-sources.yaml` (`absent`: no file or no block; `unreadable`: a read error, text that does not
@@ -2254,7 +2275,12 @@ support reads it before any unlock). Golden: `tests/fixtures/readers/f11-update-
   fields: `startup` (longest 252 bytes, golden `s46`) and `start-failed` by their whole schema, `unlock`
   per result (all nine keys at their caps would not fit; the longest real line is 210 bytes, golden `u61`), and
   P6's import events by their whole schema (the longest, `import-refused` with every key at its cap and an 8-byte
-  OS token, is 226 bytes: golden `i54` of `vectors-import.json`).
+  OS token, is 226 bytes: golden `i54` of `vectors-import.json`), and P7's ten by their whole schema too (golden
+  `vectors-handoff.json`: `handoff-refused` with every key at its cap is 214 bytes, vector `h28`).
+- **P7's events** (record §5.4 "The hand-off's `update.log` events", §5.7 "When a shown notice is logged"; golden
+  `tests/fixtures/readers/f11-update-log/vectors-handoff.json`): one more rule, the service's, held by the cases of
+  `tests/fixtures/updates/handoff/`: a `handoff-*` line is written only when the last hand-off line this process wrote
+  was not the same event with the same reason, class and code; and a `notice` line once per code and process.
 - **P6's import events** (record §4.5 "`update.log` events of the import"; golden
   `tests/fixtures/readers/f11-update-log/vectors-import.json`, 108 vectors): the service passes `unknown` itself
   for a valid version of 25 to 64 bytes, which V cannot hold; the formatter checks each key alone and writes a
@@ -2269,7 +2295,9 @@ support reads it before any unlock). Golden: `tests/fixtures/readers/f11-update-
   `unlock`'s `writer` and `applied` (the stamp) and `user_version` and `found` (the header, a
   newer-format refusal); P6's `staging-discarded` `version`, and the `version` of any line about a staged update
   found at a start, from a `staged.json` under `updates/staging/` that release 1 does not verify again (a run's own
-  lines carry its verified payload's version). The word-shaped rules: P (`Steuer_2026.xlsx` passes it) and C (`peter`) are fed
+  lines carry its verified payload's version); P7's hand-off `version` before a verification has passed
+  (`staged.json`'s, or for "Continue the update" `handoff.txt`'s), `applying-removed`'s `version` (`handoff.txt`'s)
+  and `unconfirmed-stale`'s `version` (the file's first field). The word-shaped rules: P (`Steuer_2026.xlsx` passes it) and C (`peter`) are fed
   only from their own source (the bundled yaml's pins, an error's `syscall`); V (`1.0.0-peter`) and E
   (`EMMA`) admit a word in their own shapes; A is word-shaped outright. `applied` is the one data-fed key
   whose rule is neither numeric nor a closed list (release 1's exception to CF-41): release 1 writes
@@ -2288,9 +2316,9 @@ support reads it before any unlock). Golden: `tests/fixtures/readers/f11-update-
   removed by its name first) and a rename; a failed trim is tried again at the next append. Start files
   and apply scripts only append; readers accept any size. No quit line and no line for the
   unavailable-model notice.
-- **Later events** (P7, as P6's five were; CF-41): registered in `UPDATE_LOG_EVENTS`, in this module, as data, each key
-  with one token rule or a closed list (an `UPD-*` code as the closed list of table B.9); a data-fed key
-  is named in the module's header; a new token rule is numeric-shaped or a closed list, and a golden
+- **Later events** (as P6's five and P7's ten were; CF-41): registered in `UPDATE_LOG_EVENTS`, in this module, as
+  data, each key with one token rule or a closed list (an `UPD-*` code as the closed list of table B.9); a data-fed
+  key is named in the module's header; a new token rule is numeric-shaped or a closed list, and a golden
   change. A later app writes its own writer token.
 
 ✅ **`services/updates/drive-release.ts`** — `readDriveRelease(rootPath) → DriveReleaseRead`, the
@@ -2455,16 +2483,18 @@ below).
 
 ### The update import: channels, reader, staging, build date (app-update P6, PR-6a; `docs/app-updates.md` §3.5, §4, §5.10, §8.4)
 ✅ **`ipc/registerUpdatesIpc.ts` over `services/updates/service.ts`** — the update channels callable while the
-workspace is locked, also in a start that failed (W-4, W-82; F-14's PR-6a list and the one PR-6b adds, frozen: the
-channels, what each does to the drive and the codes it answers; golden
-`tests/fixtures/updates/import/f14-locked-channels.json`, `pr6a` then `pr6b`). The
+workspace is locked, also in a start that failed (W-4, W-82; F-14's PR-6a list, the one PR-6b adds and P7's two,
+seven in all, frozen: the channels, what each does to the drive and the codes it answers; golden
+`tests/fixtures/updates/import/f14-locked-channels.json`, `pr6a`, then `pr6b`, then `pr7b`; P7's two channels are
+the next entry's). The
 argument and answer shapes are this build's own contract between its main process and its renderer
 (`shared/updates/import-types.ts`, types only), which ship together. Record §3.5 is the exact rule; this entry is
 the shape.
 - **Registration:** `registerUpdatesIpc(uctx, service)`, `uctx: UpdatesIpcContext { trustedSenders, paths:
   ResolvedPaths | null, isDev, appVersion }`, never `AppContext`, so a channel cannot reach `workspace/` or the
-  database; `service` is `Pick<UpdateService, 'importFile' | 'status' | 'cancel' | 'discardStaged' |
-  'supportDetails'>`, so the registrar cannot reach the audit sink. Each channel goes through `guardedHandleFor({ trustedSenders })` (#252)
+  database; `service` is `UpdateChannels`, `Pick<UpdateService, 'importFile' | 'status' | 'cancel' | 'discardStaged' |
+  'supportDetails' | 'handoff' | 'notice'>` (P7 added the last two), so the registrar cannot reach the audit sink,
+  the hand-off's quit or its questions. Each channel goes through `guardedHandleFor({ trustedSenders })` (#252)
   and calls no `requireUnlocked()`; `registerUpdatesIpc` stands in `ipc-lock-coverage.test.ts`'s
   `COVERED_ELSEWHERE`, its own rows in `updates-ipc.test.ts`. `initBackend` calls it right after the `Update keys`
   line on the process's one service (`oneUpdateService` in `backend-start.ts`, from `updateServiceDepsFor` in
@@ -2472,15 +2502,15 @@ the shape.
   service method that rejects reaches the renderer as `UpdateChannelError` with an empty message; `app.log` gets
   `Update channel: a call failed` with `{ channel, code }` (an errno-shaped code or null), never the message.
 - **Preload** (`window.api`): `updatesImportFile(argument?)`, `updatesStatus()`, `updatesCancel()`,
-  `updatesDiscardStaged(argument)`, `updatesSupportDetails(argument?)` (PR-6b, T6.10a), each handing its argument on
-  untouched.
+  `updatesDiscardStaged(argument)`, `updatesSupportDetails(argument?)` (PR-6b, T6.10a), and P7's
+  `updatesHandoff(argument)` and `updatesNotice(argument)` (the next entry), each handing its argument on untouched.
 
   | Channel | Argument | Answer |
   |---|---|---|
   | `updates:importFile` | `ImportFileArgument`: none, or `{ confirmToken: string }`; only an own `confirmToken` is read, any other value opens main's file dialog (one file, the `hrupdate` filter and "All files", no default folder); no argument carries a path | `ImportFileAnswer`, one per call when its run ends: `{ kind: 'staged', update, notices }`; `{ kind: 'confirm', token, update, notice, notices }` (`notice` the old-file question `UPD-OLD-FILE`, `token` one-time, minted in main); `{ kind: 'refused', refusal: ImportRefusal }`; `{ kind: 'cancelled' \| 'closed' \| 'busy' \| 'expired' }`. `update` is `ImportUpdateFacts { version, issued \| null, summary \| null }`, `notices` the warnings `UPD-ISSUED-IN-FUTURE` and `UPD-OTHER-SYSTEM-FLOOR` with their parameters |
-  | `updates:status` | none (any is ignored) | `UpdatesStatus { runningVersion, available, import, buildDate, drive }`: `import` is `ImportRunStatus` (`{ state: 'idle' \| 'checking' \| 'choosing' }`, `{ state: 'copying', done, total, update, notices }` or `{ state: 'committing', update, notices }`), `buildDate` the build date or null, `drive` `{ kind: 'none' }` off a prepared drive, else `{ kind: 'prepared', updatesFolder: 'real' \| 'not-real', policy: { install: 'allowed' \| 'managed' \| 'invalid', maxVersion, file: 'read' \| 'none' \| 'unreadable' }, inProgress, staged: { version } \| null, notice, sweeping, supportEnd }`, `notice` the sweep's `UPD-FILE-DAMAGED-ON-DRIVE` or null, `supportEnd` `{ state: 'month', month }` or `{ state: 'absent' \| 'unreadable' }` |
+  | `updates:status` | none (any is ignored) | `UpdatesStatus { runningVersion, available, import, buildDate, drive, handoff }`: `import` is `ImportRunStatus` (`{ state: 'idle' \| 'checking' \| 'choosing' }`, `{ state: 'copying', done, total, update, notices }` or `{ state: 'committing', update, notices }`), `buildDate` the build date or null, `handoff` P7's `HandoffRunStatus` (next entry), `drive` `{ kind: 'none' }` off a prepared drive, else `{ kind: 'prepared', updatesFolder: 'real' \| 'not-real', policy: { install: 'allowed' \| 'managed' \| 'invalid', maxVersion, file: 'read' \| 'none' \| 'unreadable' }, inProgress, staged: { version } \| null, notice, sweeping, supportEnd, offer, updated, outcome, lastAttempt, olderThanDrive }`, `notice` the sweep's `UPD-FILE-DAMAGED-ON-DRIVE` or null, `supportEnd` `{ state: 'month', month }` or `{ state: 'absent' \| 'unreadable' }`; P7's five drive fields are the next entry's |
   | `updates:cancel` | none | `CancelAnswer { kind: 'stopping' \| 'committing' \| 'idle' }`; every answer spends a live confirmation token |
-  | `updates:discardStaged` | `DiscardStagedArgument { version: string }`: an own string, compared byte for byte with the staged version, never a path | `DiscardStagedAnswer`: `{ kind: 'not-staged' \| 'busy' }`, `{ kind: 'discarded', version }`, or `{ kind: 'refused', refusal }` with `UPD-NOT-A-DRIVE`, `UPD-IN-PROGRESS` or `UPD-CANT-WRITE-DRIVE` |
+  | `updates:discardStaged` | `DiscardStagedArgument { version: string }`: an own string, compared byte for byte with the staged version, never a path | `DiscardStagedAnswer`: `{ kind: 'not-staged' \| 'busy' }`, `{ kind: 'discarded', version }`, or `{ kind: 'refused', refusal }` with `UPD-NOT-A-DRIVE`, `UPD-IN-PROGRESS`, `UPD-CANT-WRITE-DRIVE` or P7's `UPD-OLDER-THAN-DRIVE` |
   | `updates:supportDetails` (PR-6b) | `SupportDetailsArgument`: none, or `{ reference?: string }`; only an own data property `reference` equal byte for byte to one of `SUPPORT_REFERENCE_CODES` (`shared/updates/support-reference.ts`) is copied, anything else gives `none`; no argument carries a path | `SupportDetailsAnswer { kind: 'details', text }`, never a refusal: record §5.9's block (ASCII, every line ending in LF), built in main by `services/updates/support-details.ts`; one block at a time, its drive read at most once per 250 ms; its probe of `updates/` counts as a run while it goes (an import or a discard answers `busy`; `status`'s `import` stays `idle`) |
 
 - **The codes** (`import-types.ts`): `ImportRefusal` is P4's `UpdateRefusal` (`shared/updates/types.ts`,
@@ -2488,7 +2518,9 @@ the shape.
   `UPD-PATH-TOO-LONG`, `UPD-DRIVE-READ-ONLY`, `UPD-FILE-TOO-BIG-FOR-DRIVE`, `UPD-CANT-READ-FILE`,
   `UPD-CANT-WRITE-DRIVE`, `UPD-IN-PROGRESS`, `UPD-POLICY-MANAGED` and `UPD-POLICY-INVALID` with no parameters;
   `UPD-DRIVE-FULL { requiredBytes, freeBytes }`, integers from 0 to 2^53 − 1, both null after an `ENOSPC`;
-  `UPD-NOT-A-DRIVE { runningVersion }`. The sweep's notice `UPD-FILE-DAMAGED-ON-DRIVE` has none. Every parameter
+  `UPD-NOT-A-DRIVE { runningVersion }`; and P7's two, `UPD-SYNCED-FOLDER` with no parameters and
+  `UPD-OLDER-THAN-DRIVE { version, runningVersion }` (the newer version the drive holds and the running one; the
+  import, the discard and the hand-off refuse by it and write no line). The sweep's notice `UPD-FILE-DAMAGED-ON-DRIVE` has none. Every parameter
   is a number or text the reader or the service computed or the payload signed, never a path and never user text;
   the renderer turns a code into copy. The file also holds the reader's and staging's own verdict shapes
   (`ContainerEnd`, `StagingEnd`, `StagingRefused`, `SweepFacts`, `DiscardEnd`), main's alone.
@@ -2544,7 +2576,7 @@ key `hilbertraum.updates.dismissedReminders` (_Was:_ "No caller yet (PR-6b's not
 What PR-7a writes and reads on the drive, by file. Record table B is the exact contract (B.1 names, B.2 grammars under
 §5.1's G0 text rules, B.4–B.7); this entry is the shape. The app's side (the hand-off that writes `updates/applying/`,
 `handoff.txt` and `finish-<n>`, the confirmation that writes `confirmed/<v>_<os>`, the notices that read
-`last-result.txt`) is PR-7b's; no build hands off yet.
+`last-result.txt`) is PR-7b's: the next entry.
 ✅ **`launchers/apply/apply.cmd`, `launchers/apply/apply.sh`** — the update scripts every update file carries
 (replaceable, record §5.5; release 1's frozen side counts on the `R1` and `R1 (the duty)` rows only). Golden
 `tests/fixtures/updates/journal-states/`, run by `tests/helpers/apply-harness.ts`.
@@ -2590,6 +2622,93 @@ harness; `tests/integration/launcher-frozen-text.test.ts` holds record §5.6's f
   `/check`, none on a plain start.
 - **Printed:** table B.7's English lines (the three `UPD-LAUNCH-*` messages, rule 3's two added lines, `/check`'s
   `Update log :` block); the `.cmd` pauses after the counter's two messages, the bash files never wait.
+
+### The app's hand-off, confirmation and outcome notices (app-update P7, PR-7b; `docs/app-updates.md` §5.3, §5.4, §5.7, §5.8)
+What PR-7b's app adds to the update service and writes on the drive. Record §5.4 ("PR-7b's hand-off values") and §5.7
+(table B.8, "PR-7b's offer and notice values") are the exact rules, table B.2 (§5.3) the grammars; this entry is the
+shape. The types are `shared/updates/import-types.ts`'s, the channels' list the `pr7b` key of
+`tests/fixtures/updates/import/f14-locked-channels.json` (F-14, final at seven channels).
+✅ **`updates:handoff`** (`IPC.updatesHandoff`, `window.api.updatesHandoff`, the service's `handoff`; behind "Restart and
+update" and "Continue the update"; `services/updates/handoff.ts`, `handoff-spawn.ts`, `kept-envelope.ts`). Registered
+with the other update channels (no `requireUnlocked()`, `guardedHandle`, both start states).
+- **Argument** `HandoffArgument`: `{ action: 'restart', version }` (the staged version), `{ action: 'continue' }`, or
+  `{ action: 'confirm' \| 'abort', confirmToken }`; only own data properties are read, anything else answers `none`;
+  no argument carries a path.
+- **Answer** `HandoffAnswer`, one per call: `{ kind: 'none' \| 'busy' \| 'aborted' \| 'expired' \| 'quitting' }`,
+  `{ kind: 'refused', refusal: HandoffRefusal, recheck }` (`recheck` true only for the verification's kind 2, shown
+  under `updates.restart.recheckLead`), or `{ kind: 'confirm', token, version, mac }` (every check passed and the
+  questions were answered to go on; `token` one-time, minted in main; `version` null for a `continue` that names none;
+  `mac` true when the call's listing of the root holds a macOS app, or could not be read, so the restart dialog adds
+  its Mac sentence). A `confirm` call with a live token answers `quitting`: the quit starts at once.
+- **`HandoffRefusal`**, 23 codes: `UPD-NOT-A-DRIVE`, `UPD-NOT-AVAILABLE`, `UPD-IN-PROGRESS`, `UPD-SYNCED-FOLDER`,
+  `UPD-CANT-WRITE-DRIVE`, `UPD-DRIVE-READ-ONLY`, `UPD-DRIVE-FULL`, `UPD-POLICY-MANAGED`, `UPD-POLICY-INVALID`,
+  `UPD-OLDER-THAN-DRIVE` (with the import's parameters), `UPD-NOT-DRIVE-APP`, `UPD-HELPER-BLOCKED`,
+  `UPD-FILE-DAMAGED-ON-DRIVE` (no parameters), and `RecheckRefusal`'s ten import codes with their parameters
+  (`UPD-OS-TOO-OLD`, `UPD-CANT-CHECK-LINUX-FLOOR`, `UPD-ABOVE-MAX-VERSION`, `UPD-SAME-OR-OLDER`, `UPD-UNKNOWN-SIGNER`,
+  `UPD-NEEDS-IN-BETWEEN`, `UPD-TOO-NEW`, `UPD-FOR-NEWER-HILBERTRAUM`, `UPD-WRONG-CHANNEL`, `UPD-NO-HELPER`).
+- **Progress:** `UpdatesStatus.handoff` is `HandoffRunStatus`: `{ state: 'checking', done, total }` while the prepared
+  update is checked again, `{ state: 'asking' }` while #935's task question or #888's unsaved question is up, else
+  null; `import` stays `idle` meanwhile. `updates:cancel` stops a hand-off call at its next check point.
+- **On the drive** (golden key `drive`): before the lock, only its own `update.log` lines, the write probe, the cap's
+  markers and `helper-blocked` line, a damaged `updates/staging/<v>/` (removed), and a finished or dead
+  `updates/applying/` (removed); after a `confirm` with a live token, the lock and the teardown, then
+  `updates/applying/` with `handoff.txt`, `apply.cmd`, `apply.sh` (byte copies of the staged members `staged.json`
+  lists, written from the bytes the re-hash read) and `finish-<n>`, the deletion of `applying/started` before a
+  "Continue the update" spawn, the spawn of this system's script, and on a failure a `helper-blocked` line (and the
+  removal of an `applying/` this hand-off created that holds no `started`). Nothing for `none`, `busy`, `expired`,
+  `UPD-NOT-A-DRIVE` or `UPD-OLDER-THAN-DRIVE`.
+✅ **`updates:notice`** (`IPC.updatesNotice`, `window.api.updatesNotice`, the service's `notice`; `services/updates/outcome.ts`):
+the window reports a notice it shows or closes. **Argument** `NoticeArgument { event: 'shown' \| 'closed', code }`, only
+own data string properties read, `code` one of `UpdateNoticeCode`'s 21 (`UPD-FILE-DAMAGED-ON-DRIVE`,
+`UPD-POLICY-UNREADABLE`, the three reminders, `UPD-MAC-CACHE-COPY`, `UPD-READY`, `UPD-CONTINUE`,
+`UPD-OLDER-THAN-DRIVE`, `UPD-UPDATED` and the eleven `UpdateOutcomeCode`s); **answer** `NoticeAnswer { kind: 'noted' \|
+'ignored' }`, never a refusal. `shown` writes one `notice` line per code and process; `closed` of an outcome the last
+`status` answer carried writes `updates/last-result.seen` (that line after G0's trimming, then LF), and `closed` of
+`UPD-UPDATED` clears `drive.updated`; nothing else is written.
+✅ **`app:quit`** (`IPC.quitApp`, `window.api.quitApp()`; `ipc/registerCoreIpc.ts`): no argument, no answer. Registered
+on the unlocked surface only, behind `requireUnlocked()`, through the main window's guarded handler: "Quit HilbertRaum"
+in an unlocked workspace's older-than-drive notice starts the app's normal quit (`app.quit()`, so the close guard saves
+first). It is no F-14 channel; in place of the unlock screen the page closes its own window instead.
+✅ **`UpdatesStatus.drive` on a prepared drive, P7's five fields** (record §5.7 "`updates:status`'s PR-7b fields"):
+- `offer: UpdateOffer \| null`: `{ kind: 'continue', version }` while `updates/applying/` exists after step (1)
+  (`version` `handoff.txt`'s usable one, or null), `{ kind: 'ready', version }` for a staged version "Restart and
+  update" may be offered for, else null.
+- `updated: UpdatesUpdated \| null`: `{ version, summary }` in the start that newly made `updates/confirmed/<V>_<os>`,
+  until the process ends or the window reports `UPD-UPDATED` closed; `summary` (`UpdateSummaryMap`, the ten UI
+  languages' texts) from the kept envelope `updates/applied/<V>.dsse.json`, verified again, or null. No file records it.
+- `outcome: UpdateOutcome \| null`: the notice of the last valid `last-result.txt` line while that line is new (differs
+  from `last-result.seen`), `{ code, version, params }` with `code` an `UpdateOutcomeCode` (`UPD-FALLBACK`,
+  `UPD-FALLBACK-AGAIN`, `UPD-WENT-BACK`, `UPD-INCOMPLETE`, `UPD-TIMEOUT`, `UPD-IO-ERROR`, `UPD-HELPER-BLOCKED`,
+  `UPD-BLOCKED`, `UPD-RESTORED`, `UPD-UNKNOWN-RESULT`, `UPD-SYNCED-FOLDER`), `params` `{ code }` for
+  `UPD-UNKNOWN-RESULT` (the line's own code), `{ retry }` for `UPD-HELPER-BLOCKED`, else `{}`.
+- `lastAttempt: UpdateLastAttempt \| null`: `{ code, version }` of the newest valid `last-result.txt` line that is not
+  `cleared`, whatever `last-result.seen` holds ("Last update attempt").
+- `olderThanDrive: { version } \| null`: the newer version a root app of this system carries; while it is set,
+  `staged` and `offer` are null.
+✅ **The files the app writes or deletes** (record table B.1, B.2):
+- **`updates/applying/handoff.txt`**: `key value` lines, LF, through `handoff.txt.tmp`, fsync, rename; the app writes
+  `pid` (decimal), `version` (the staged version), `budget` (`30`), `os` (the system token), `boot` (decimal epoch
+  seconds), in that order, no host name, user name or path. "Continue the update" rewrites it with a new `pid`,
+  `budget 30`, `os` and `boot`, the kept `version` line in its place and every other line kept in its order; the
+  `mode` and `to` keys are later writers'.
+- **`updates/applying/finish-1` … `finish-3`**: empty, one per hand-off of a version; a fourth finds no free marker and
+  is refused (`handoff-failed class=finish-cap`).
+- **`updates/last-result.txt`**: the app appends `helper-blocked <v> <token> os=<os> boot=<boot>` after a failed spawn,
+  a missing acknowledgement or the cap (P6's `cleared <v> <token>` at a re-import stays); a valid line is
+  `<code> <version> <token> [<field>…]`, the last valid line wins, nothing ever shortens the file.
+- **`updates/last-result.seen`**: one line, the last valid `last-result.txt` line the app showed, then LF; written when
+  that outcome notice is closed, never on render. A write that fails is not retried in that process, so on a drive
+  that cannot be written the notice shows again at the next start.
+- **`updates/confirmed/<v>_<os>`**: empty, made by the confirmation at window up when `updates/unconfirmed.txt` names
+  the running version (`<os>` the system token); the confirmation then deletes `updates/launch-count.txt` and every
+  `updates/launch-count-*.txt`, and `updates/unconfirmed.txt` once every system with a root app has its marker. A
+  stale or damaged `unconfirmed.txt` (`<version> <token> [<field>…]`, only the first non-empty line counts) is deleted,
+  with `launch-count.txt`, only while `updates/applying/` is absent. Nothing is read or written while
+  `updates/applying/` exists, in a start whose back end failed, or by an app that is not the drive's own.
+- **`updates/staging/<v>/staged.txt`** is P6's (record §4.6): one `<size> <name>` line per staged member, in
+  `files[]` order, `<size>` decimal with no sign or leading zero, LF from the app; the apply checks each member's size
+  against it as text and never hashes. The hand-off's verification compares its lines with `staged.json` and writes
+  nothing there.
 
 ### Provisioning / asset loader (Phase 12 live)
 ✅ **Schema** — `shared/manifest.ts` `DownloadSpec` + optional `ModelManifest.download` (validated only
@@ -2773,7 +2892,18 @@ harness; `tests/integration/launcher-frozen-text.test.ts` holds record §5.6's f
   the recorder's locked-vault buffer; the `import-staged` line stays the import's record. So the Activity
   card shows "Update prepared: An update was prepared on the drive" for an import made while unlocked and
   nothing for one made from the unlock screen; the version is shown in Diagnostics' "Prepared update" row,
-  not in the entry. `update_applied` and `update_rolled_back` are P7's.
+  not in the entry.
+✅ **The hand-off's outcomes (app-update P7, PR-7b, T7.5a part A2 and T7.9 part A; `docs/app-updates.md` §8.6):**
+  `update_applied`, label key `diag.audit.update_applied` ("Update installed"), message "An update was installed
+  on the drive", when the start confirmation newly made `updates/confirmed/<V>_<os>` (after its `confirmed`
+  line); and `update_rolled_back`, label key `diag.audit.update_rolled_back` ("Previous version restored"),
+  message "An update did not start, and the previous version was used again", when the window's counted
+  `closed` of `UPD-FALLBACK`, `UPD-FALLBACK-AGAIN` or `UPD-BLOCKED` wrote `updates/last-result.seen`. Metadata:
+  `{ version }` only (the installed version; for `update_rolled_back` the one that did not start). The same hook
+  and the same `admitsWork()` rule as `update_staged`, which answers whether it wrote: a dropped
+  `update_applied` or `update_rolled_back` (the workspace locked when it fired) is kept in memory, the last one
+  of each event, and handed to the hook again once at the process's first unlock or create; `update_staged`
+  stays dropped.
 ✅ **`services/offlineGuard.ts` seam (additive):** `AssertOfflinePostureDeps.onViolation?(host)`.
 ✅ **IPC** `ipc/registerAuditIpc.ts` — `getAuditEvents`, `exportAuditLog` (JSON, save-dialog
   pattern). **Renderer:** Diagnostics Activity card (on-demand, type filter, paging, export).

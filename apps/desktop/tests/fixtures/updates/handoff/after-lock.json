@@ -62,7 +62,7 @@
     ]
   },
   "box": {
-    "why": "\"The `helper-blocked` notice after the teardown\" (CF-83): after a failed spawn or a missing acknowledgement the window is already closed, so the notice is a native message box of main (dialog.showMessageBox with no parent window), with a title, a text and one button \"OK\" from main's catalogs (main.dialog.helperBlocked.title, .text, .ok, in all ten catalogs); it stays until it is closed, at most 60 s (an AbortSignal closes it), then the app exits (app.exit(0)); it has no \"Try again on this computer\" button; it speaks main's language. \"Its answers\": the box is no answer of the hand-off channel",
+    "why": "\"The `helper-blocked` notice after the teardown\" (CF-83): after a failed spawn or a missing acknowledgement the window is already closed, so the notice is a native message box of main (dialog.showMessageBox; on Windows and Linux with no parent window, which parentWindow pins; on macOS attached to a small blank window of main's own, made for it and destroyed once it closed, since there Electron's AbortSignal does not close a message box that has no parent window), with a title, a text and one button \"OK\" from main's catalogs (main.dialog.helperBlocked.title, .text, .ok, in all ten catalogs); it stays until it is closed, at most 60 s (an AbortSignal closes it), then the app exits (app.exit(0)); it has no \"Try again on this computer\" button; it speaks main's language. \"Its answers\": the box is no answer of the hand-off channel",
     "code": "UPD-HELPER-BLOCKED",
     "keys": {"title":"main.dialog.helperBlocked.title","text":"main.dialog.helperBlocked.text","ok":"main.dialog.helperBlocked.ok"},
     "buttons": ["main.dialog.helperBlocked.ok"],
