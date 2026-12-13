@@ -11,8 +11,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 //
 // What a case says in words (a `given`, an earlier start, a fault) is the drive or the deps handed to the service, or the
 // one seam below: `node:fs`, mocked as itself, with the calls on a descriptor of `updates/last-result.seen` opened for
-// writing recorded, and a row's fault or swap caused there (the writer opens that file as update.log is, by node:fs; its
-// reads go through the staging calls the service is handed). Nothing is a seam of the service's own. A case whose host
+// writing recorded, and a row's fault, short write or swap caused there or at an lstat of that name (the writer opens
+// that file as update.log is, by node:fs; its reads go through the staging calls the service is handed). Nothing is a
+// seam of the service's own. A case whose host
 // is another system is counted and skipped here (`SKIPPED_HERE`); `nt-shown-mac-cache-copy` runs on every system, its
 // darwin host handed to the service as its platform, since nothing on its path reads the system and nothing is written.
 const seenIo = vi.hoisted(() => ({
@@ -24,7 +25,13 @@ const seenIo = vi.hoisted(() => ({
   /** A row's failure for one of those calls, or null. */
   fail: null as ((call: string) => Error | null) | null,
   /** Run right before a write open of it (a name swapped between the writer's lstat and its open). */
-  beforeOpen: null as (() => void) | null
+  beforeOpen: null as (() => void) | null,
+  /** Run right after a write open of it (a name swapped between the open and the writer's second lstat). */
+  afterOpen: null as (() => void) | null,
+  /** A row's failure for an lstat of it (the writer's, the reads go through the staging calls), or null. */
+  lstatFail: null as (() => Error | null) | null,
+  /** A row's short write: the number of bytes a write on its descriptor writes, or null for all of them. */
+  shortWrite: null as number | null
 }))
 vi.mock('node:fs', async (importOriginal) => {
   const orig = await importOriginal<typeof import('node:fs')>()
@@ -43,7 +50,13 @@ vi.mock('node:fs', async (importOriginal) => {
     check('open')
     const fd = orig.openSync(path as string, flags as number, mode as number)
     fds.add(fd)
+    seenIo.afterOpen?.()
     return fd
+  }
+  const lstatSync = (path: unknown, ...rest: unknown[]): unknown => {
+    const error = isSeen(path) ? (seenIo.lstatFail?.() ?? null) : null
+    if (error) throw error
+    return (orig.lstatSync as (...args: unknown[]) => unknown)(path, ...rest)
   }
   const ftruncateSync = (fd: number, len?: number | null): void => {
     if (fds.has(fd)) {
@@ -56,6 +69,7 @@ vi.mock('node:fs', async (importOriginal) => {
     if (fds.has(fd)) {
       seenIo.calls.push('write')
       check('write')
+      if (seenIo.shortWrite !== null) return (orig.writeSync as (...args: unknown[]) => number)(fd, rest[0], rest[1], seenIo.shortWrite, rest[3])
     }
     return (orig.writeSync as (...args: unknown[]) => number)(fd, ...rest)
   }
@@ -73,12 +87,12 @@ vi.mock('node:fs', async (importOriginal) => {
     }
     orig.closeSync(fd)
   }
-  const wrapped = { openSync, ftruncateSync, writeSync, fsyncSync, closeSync }
+  const wrapped = { openSync, lstatSync, ftruncateSync, writeSync, fsyncSync, closeSync }
   return { ...orig, ...wrapped, default: { ...orig, ...wrapped } }
 })
 
 import { createHash } from 'node:crypto'
-import { appendFileSync, constants, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, constants, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import { readUpdatePolicy } from '../../src/main/services/policy'
 import { readDriveRelease, rootApps } from '../../src/main/services/updates/drive-release'
@@ -163,6 +177,8 @@ const PIDS = { own: 41_001, parent: 41_000, dead: 41_999 }
 const BOOT = 1_764_000_000
 const COMPUTER = { os: OS, boot: BOOT }
 const NOW = Date.parse('2026-12-11T10:00:00Z')
+/** The monotonic clock every service here is handed: still unless a row moves it past the 250 ms of status's reads. */
+const MONO = { value: 1_000 }
 
 /** Whether this host makes a symbolic link to a file (Windows: only with the right, or in Developer Mode): A1's probe
  *  (updates-step1.test.ts). */
@@ -185,6 +201,10 @@ afterEach(() => {
   seenIo.flags = []
   seenIo.fail = null
   seenIo.beforeOpen = null
+  seenIo.afterOpen = null
+  seenIo.lstatFail = null
+  seenIo.shortWrite = null
+  MONO.value = 1_000
 })
 
 // ---- the drive (the shared schema's words), the builder of updates-handoff.test.ts cut to what these cases use (no
@@ -315,6 +335,8 @@ interface Options {
   appendLog?: UpdateServiceDeps['appendLog']
   /** Whether the workspace admits work (the audit hook writes, or drops: audit-hook.ts's answer). */
   admits?: { value: boolean }
+  /** Reads in place of the real ones (a handed read that throws). */
+  reads?: Partial<UpdateServiceDeps['reads']>
 }
 interface Harness {
   drive: Drive
@@ -357,8 +379,8 @@ function startService(drive: Drive, o: Options = {}): Harness {
     keys: KEYS,
     runningVersion: semver('1.0.0'),
     host: { platform, osVersion: () => null, glibc: () => (platform === 'linux' ? '2.39' : null), uiLanguage: () => 'en' },
-    clock: { now: () => NOW, monotonic: () => 1_000 },
-    reads: { policy: readUpdatePolicy, driveRelease: readDriveRelease, rootApps, kitSupport: readKitSupport, buildDate: () => null },
+    clock: { now: () => NOW, monotonic: () => MONO.value },
+    reads: { policy: readUpdatePolicy, driveRelease: readDriveRelease, rootApps, kitSupport: readKitSupport, buildDate: () => null, ...o.reads },
     chooseFile: async () => null,
     appendLog: o.appendLog ?? appendUpdateLogLine,
     fs: { bundle: NODE_BUNDLE_FS, staging: stagingFs(drive, o), start: NODE_START_FS },
@@ -511,12 +533,15 @@ async function runSequence(c: Case): Promise<void> {
 // ---- the golden
 
 describe('F-14 golden: the notice channel\u{2019}s values (channel.json `channel`, codes.json `channelCodes`)', () => {
-  it('channel.json names the channel this service answers: its method, its two events and its two answers', async () => {
-    expect(CHANNEL.channel).toMatchObject({ ipcKey: 'updatesNotice', channel: 'updates:notice', preload: 'window.api.updatesNotice', method: 'notice' })
-    expect(CHANNEL.channel.events).toEqual(['shown', 'closed'])
-    expect(CHANNEL.channel.answers).toEqual(['noted', 'ignored'])
-    const h = startService(driveOf('kit'))
-    expect(typeof (h.service as unknown as Record<string, unknown>)[CHANNEL.channel.method]).toBe('function')
+  // T7.9 part A fix round (R-20, lens B N-5): the channel's key, name and binding are held by updates-ipc.test.ts and
+  // preload-updates.test.ts from F-14's golden; this row holds the two goldens to one another, so they cannot drift.
+  it('channel.json\u{2019}s `channel` is F-14\u{2019}s `pr7b` entry of the notice channel, value for value', () => {
+    const f14 = read<{ pr7b: Array<Record<string, unknown>> }>('import/f14-locked-channels.json')
+    const values = Object.fromEntries(Object.entries(CHANNEL.channel).filter(([key]) => key !== 'why'))
+    expect(Object.keys(values).sort()).toEqual(['answers', 'channel', 'events', 'ipcKey', 'method', 'preload'])
+    const entries = f14.pr7b.filter((entry) => entry.channel === values.channel)
+    expect(entries).toHaveLength(1)
+    expect(Object.fromEntries(Object.keys(values).map((key) => [key, entries[0]![key]]))).toEqual(values)
   })
 
   it('the 21 codes: the four main cannot check are noted wherever they are reported, one line each; the others answer ignored where none holds, nothing written', async () => {
@@ -802,6 +827,135 @@ describe('the notice channel beside the golden (T7.9 rulings Q9; record §5.7 "T
     expect(await h.service.notice({ event: 'closed', code: 'UPD-UPDATED' })).toEqual({ kind: 'ignored' })
     expect(await updated()).toMatchObject({ version: '1.0.0' })
   })
+
+  // ---- T7.9 part A fix round 1 (impl/p7/T7.9/A/review/disposition.md; lens A's probe rows r1, r5-r7, r11)
+
+  const codeOf = async (h: Harness): Promise<unknown> => ((await outcomeOf(h)) as { code?: string } | null)?.code ?? null
+  const notices = async (h: Harness): Promise<Json> => {
+    const drive = (await h.service.status()).drive
+    return drive.kind === 'prepared' ? { outcome: drive.outcome, lastAttempt: drive.lastAttempt } : { drive: 'none' }
+  }
+  const shown = (h: Harness, code: string): Promise<unknown> => h.service.notice({ event: 'shown', code })
+  const closed = (h: Harness, code: string): Promise<unknown> => h.service.notice({ event: 'closed', code })
+
+  // R-1 (the orchestrator's F-O3): `outcome` is "new" by last-result.seen's line (record §5.7 `outcome`; §5.3), so a
+  // notice closed in an earlier start stays closed at the next one.
+  it('a start on a drive whose last-result.seen holds the last line answers no outcome and the last attempt; so does the start after a counted closed (R-1)', async () => {
+    const seen = driveOf('staged', { 'updates/last-result.seen': { text: `${FALLBACK[0]}\n` } }, FALLBACK)
+    expect(await notices(startService(seen))).toEqual({ outcome: null, lastAttempt: { code: 'fallback', version: '1.1.0' } })
+    const drive = driveOf('staged', {}, FALLBACK)
+    const h = startService(drive)
+    expect(await codeOf(h)).toBe('UPD-FALLBACK')
+    expect(await shown(h, 'UPD-FALLBACK')).toEqual({ kind: 'noted' })
+    expect(await closed(h, 'UPD-FALLBACK')).toEqual({ kind: 'noted' })
+    expect(await notices(startService(drive)), 'the next start').toEqual({ outcome: null, lastAttempt: { code: 'fallback', version: '1.1.0' } })
+  })
+
+  it('last-result.seen is read by last-result.txt\u{2019}s rules: a second name or no valid line is nothing shown; CR LF, blanks and an older line before it compare by the last valid line; a read that fails is nothing shown until a read 250 ms later (R-1, r11)', async () => {
+    const line = FALLBACK[0]!
+    const twin = driveOf('staged', {}, FALLBACK)
+    writeFileSync(join(twin.outside, 'seen-twin.txt'), `${line}\n`)
+    linkSync(join(twin.outside, 'seen-twin.txt'), twin.at('updates/last-result.seen'))
+    expect(await codeOf(startService(twin)), 'a second name').toBe('UPD-FALLBACK')
+    const noValidLine = driveOf('staged', { 'updates/last-result.seen': { text: 'fallback 1.1.0\n' } }, FALLBACK)
+    expect(await codeOf(startService(noValidLine)), 'no valid line').toBe('UPD-FALLBACK')
+    const crlf = driveOf('staged', { 'updates/last-result.seen': { text: `incomplete 1.0.5 161803398874\r\n \t${line} \r\n` } }, FALLBACK)
+    expect(await codeOf(startService(crlf)), 'the last valid line, trimmed').toBeNull()
+    let failing = true
+    const failed = driveOf('staged', { 'updates/last-result.seen': { text: `${line}\n` } }, FALLBACK)
+    const h = startService(failed, { fail: (call, rel) => (failing && call === 'open' && rel === 'updates/last-result.seen' ? failure('EIO', 'open') : null) })
+    expect(await codeOf(h), 'a read that fails').toBe('UPD-FALLBACK')
+    failing = false
+    MONO.value += 250
+    expect(await codeOf(h), 'read again 250 ms later').toBeNull()
+  })
+
+  // R-7 (lens A F5): `closed` names the outcome of the last `status` answer that carried one (record §5.7 "The notice
+  // channel"); a code shown earlier whose outcome a newer line replaced is not it.
+  it('a closed of an outcome shown earlier, after status carried another outcome, answers ignored and writes nothing; the current outcome stands (R-7, r1)', async () => {
+    const h = startService(driveOf('staged', {}, ['incomplete 1.1.0 271828182845']))
+    expect(await codeOf(h)).toBe('UPD-INCOMPLETE')
+    expect(await shown(h, 'UPD-INCOMPLETE')).toEqual({ kind: 'noted' })
+    appendFileSync(h.drive.at('updates/last-result.txt'), '\nio-error 1.1.0 314159265358\n')
+    MONO.value += 1_000
+    expect(await codeOf(h)).toBe('UPD-IO-ERROR')
+    expect(await shown(h, 'UPD-IO-ERROR')).toEqual({ kind: 'noted' })
+    const b = before(h)
+    expect(await closed(h, 'UPD-INCOMPLETE'), 'the code no status answer carries now').toEqual({ kind: 'ignored' })
+    expect({ seen: seenBytes(h.drive), calls: seenIo.calls, tree: flat(h.drive.root), heard: h.heard }).toEqual({ seen: null, calls: [], tree: b.tree, heard: [] })
+    expect(await codeOf(h), 'the current outcome stands').toBe('UPD-IO-ERROR')
+  })
+
+  // R-10 (lens A F8, lens B B-4; record §5.7 "The notice channel", Q9 (c); readings 4 and 7).
+  it('a shown of the outcome after its counted closed answers ignored and writes no line, even one that failed before (R-10, r7)', async () => {
+    let fails = true
+    const appendLog: UpdateServiceDeps['appendLog'] = (paths, event, fields) => {
+      if (fails) throw new Error('the appender failed')
+      return appendUpdateLogLine(paths, event, fields)
+    }
+    const h = startService(driveOf('staged', {}, FALLBACK), { appendLog })
+    expect(await codeOf(h)).toBe('UPD-FALLBACK')
+    expect(await shown(h, 'UPD-FALLBACK')).toEqual({ kind: 'noted' })
+    expect(await closed(h, 'UPD-FALLBACK')).toEqual({ kind: 'noted' })
+    fails = false
+    const b = before(h)
+    expect(await shown(h, 'UPD-FALLBACK'), 'after its counted close the outcome no longer holds').toEqual({ kind: 'ignored' })
+    expect(logLines(h.drive).length).toBe(b.log)
+  })
+
+  it('calls sent together run one at a time: of two closed one counts (one write, one event), and a call that fails inside breaks nothing (R-10, r5)', async () => {
+    const h = startService(driveOf('staged', {}, FALLBACK))
+    expect(await codeOf(h)).toBe('UPD-FALLBACK')
+    expect(await shown(h, 'UPD-FALLBACK')).toEqual({ kind: 'noted' })
+    // An argument whose every read throws: noticeRequestOf answers it ignored, inside the call.
+    const throwing = new Proxy(
+      {},
+      {
+        getOwnPropertyDescriptor: () => {
+          throw new Error('a trap that throws')
+        }
+      }
+    )
+    const answers = await Promise.all([h.service.notice(throwing), closed(h, 'UPD-FALLBACK'), closed(h, 'UPD-FALLBACK')])
+    expect(answers).toEqual([{ kind: 'ignored' }, { kind: 'noted' }, { kind: 'ignored' }])
+    expect(seenIo.calls).toEqual(['open', 'ftruncate 0', 'write', 'fsync', 'close'])
+    expect(h.heard).toEqual([{ event: 'update_rolled_back', version: '1.1.0' }])
+    expect(await shown(h, 'UPD-AGE-REMINDER'), 'the next call answers as usual').toEqual({ kind: 'noted' })
+  })
+
+  it('a shown answered ignored does not count as shown: UPD-UPDATED before the confirmation, then its closed is ignored and updated stays (R-10, r6)', async () => {
+    const h = startService(driveOf('staged', { 'updates/unconfirmed.txt': { text: '1.0.0 271828182845\n' } }))
+    expect(await shown(h, 'UPD-UPDATED'), 'before the confirmation it does not hold').toEqual({ kind: 'ignored' })
+    await h.service.confirmAtWindowUp()
+    const updated = async (): Promise<unknown> => {
+      const s = (await h.service.status()).drive
+      return s.kind === 'prepared' ? s.updated : 'no drive'
+    }
+    expect(await updated()).toMatchObject({ version: '1.0.0' })
+    expect(await closed(h, 'UPD-UPDATED')).toEqual({ kind: 'ignored' })
+    expect(await updated()).toMatchObject({ version: '1.0.0' })
+  })
+
+  // R-11 (lens B B-3): "it never refuses" (record §5.7 "The notice channel") rests on the call's own catch for what no
+  // lower layer catches: here the policy read, which status's drive part makes and nothing below it wraps.
+  it('a handed read that throws where no lower layer catches: shown answers ignored and writes nothing; the next call answers as usual (R-11)', async () => {
+    let throwing = true
+    const policy: UpdateServiceDeps['reads']['policy'] = (configPath) => {
+      if (throwing) throw new Error('a policy read that throws')
+      return readUpdatePolicy(configPath)
+    }
+    const h = startService(driveOf('staged'), { reads: { policy } })
+    // The start step's sweep ends first (cancel waits for it and reads no policy).
+    expect(await h.service.cancel()).toEqual({ kind: 'idle' })
+    await expect(h.service.status(), 'status itself does not catch it').rejects.toThrow('a policy read that throws')
+    const b = before(h)
+    expect(await shown(h, 'UPD-READY')).toEqual({ kind: 'ignored' })
+    expect({ log: logLines(h.drive).length, tree: flat(h.drive.root) }).toEqual({ log: b.log, tree: b.tree })
+    throwing = false
+    MONO.value += 250
+    expect(await shown(h, 'UPD-READY')).toEqual({ kind: 'noted' })
+    expect(logLines(h.drive).slice(b.log).map(withoutTime)).toEqual([`r1-app ${OS} notice code=UPD-READY`])
+  })
 })
 
 // The write of last-result.seen (record §5.7 "The notice channel"): "opened as `update.log` is (absent or a regular file
@@ -855,7 +1009,81 @@ describe('last-result.seen: opened without truncating, checked on its descriptor
     expect(h.heard).toEqual([])
   })
 
-  it.runIf(OS === 'win32' && FILE_LINKS)('a symbolic link at the name is never written through on this system too (the twin of nt-closed-seen-is-a-link)', async () => {
+  // ---- T7.9 part A fix round 1 (impl/p7/T7.9/A/review/disposition.md R-8, R-9, R-12; lens A's probe rows r2, r4)
+
+  it('a name of one file swapped for another file of one name between the lstat and the open: that file is never cut or written (R-8, r4)', async () => {
+    const drive = driveOf('staged', { 'updates/last-result.seen': { text: 'incomplete 1.0.5 161803398874\n' } }, FALLBACK)
+    const other = join(drive.outside, 'other.txt')
+    writeFileSync(other, 'another file, one name\n')
+    const name = drive.at('updates/last-result.seen')
+    seenIo.beforeOpen = () => {
+      unlinkSync(name)
+      renameSync(other, name)
+    }
+    const h = startService(drive)
+    expect(await closeFallback(h)).toEqual({ kind: 'noted' })
+    expect(readFileSync(name, 'latin1'), 'the file the lstat did not see is never cut').toBe('another file, one name\n')
+    expect(seenIo.calls).toEqual(['open', 'close'])
+    expect(h.heard).toEqual([])
+  })
+
+  it('an lstat of the name that fails other than absent: never opened, the outcome ends, no event (R-8)', async () => {
+    const h = startService(driveOf('staged', {}, FALLBACK))
+    await h.service.status()
+    expect(await h.service.notice({ event: 'shown', code: 'UPD-FALLBACK' })).toEqual({ kind: 'noted' })
+    seenIo.lstatFail = () => failure('EACCES', 'lstat')
+    const answer = await h.service.notice({ event: 'closed', code: 'UPD-FALLBACK' })
+    seenIo.lstatFail = null
+    expect(answer).toEqual({ kind: 'noted' })
+    expect({ calls: seenIo.calls, seen: seenBytes(h.drive), heard: h.heard }).toEqual({ calls: [], seen: null, heard: [] })
+  })
+
+  it('a write that writes fewer bytes than the line: no fsync, no event, and the next start shows the notice again (R-8)', async () => {
+    const drive = driveOf('staged', {}, FALLBACK)
+    const h = startService(drive)
+    seenIo.shortWrite = 4
+    expect(await closeFallback(h)).toEqual({ kind: 'noted' })
+    seenIo.shortWrite = null
+    expect(seenIo.calls).toEqual(['open', 'ftruncate 0', 'write', 'close'])
+    expect(h.heard).toEqual([])
+    const next = (await startService(drive).service.status()).drive
+    expect(next.kind === 'prepared' ? next.outcome?.code : 'no drive', 'the next start').toBe('UPD-FALLBACK')
+  })
+
+  it('a name swapped for another file after the open: the second lstat sees another file than the descriptor, refused before the cut (R-9)', async () => {
+    const drive = driveOf('staged', { 'updates/last-result.seen': { text: 'incomplete 1.0.5 161803398874\n' } }, FALLBACK)
+    const name = drive.at('updates/last-result.seen')
+    const moved = join(drive.outside, 'moved.txt')
+    seenIo.afterOpen = () => {
+      renameSync(name, moved)
+      writeFileSync(name, 'another file at the name\n')
+    }
+    const h = startService(drive)
+    expect(await closeFallback(h)).toEqual({ kind: 'noted' })
+    expect(seenIo.calls).toEqual(['open', 'close'])
+    expect(readFileSync(moved, 'latin1'), 'the file the descriptor holds is never cut').toBe('incomplete 1.0.5 161803398874\n')
+    expect(readFileSync(name, 'latin1'), 'nor the file now at the name').toBe('another file at the name\n')
+    expect(h.heard).toEqual([])
+  })
+
+  it.runIf(OS === 'win32')('on Windows: a junction at the name (no right needed) reads as nothing shown and is never opened for the write (R-12, r2)', async () => {
+    const drive = driveOf('staged', {}, FALLBACK)
+    const target = join(drive.outside, 'elsewhere-dir')
+    mkdirSync(target)
+    writeFileSync(join(target, 'keep.txt'), 'kept\n')
+    symlinkSync(target, drive.at('updates/last-result.seen'), 'junction')
+    const h = startService(drive)
+    const status = (await h.service.status()).drive
+    expect(status.kind === 'prepared' ? status.outcome?.code : 'no drive', 'the junction reads as nothing shown').toBe('UPD-FALLBACK')
+    expect(await h.service.notice({ event: 'shown', code: 'UPD-FALLBACK' })).toEqual({ kind: 'noted' })
+    const b = { tree: flat(h.drive.root), outside: flat(h.drive.outside) }
+    expect(await h.service.notice({ event: 'closed', code: 'UPD-FALLBACK' })).toEqual({ kind: 'noted' })
+    expect(seenIo.calls, 'never opened').toEqual([])
+    expect({ tree: flat(h.drive.root), outside: flat(h.drive.outside), heard: h.heard }).toEqual({ ...b, heard: [] })
+    expect(lstatSync(drive.at('updates/last-result.seen')).isSymbolicLink()).toBe(true)
+  })
+
+  it.runIf(OS === 'win32' && FILE_LINKS)('on Windows where this host may make a file symbolic link (the right, or Developer Mode; else skipped): a symbolic link at the name is never written through (the twin of nt-closed-seen-is-a-link)', async () => {
     const drive = driveOf('staged', { 'updates/last-result.seen': { link: 'elsewhere.txt', outside: true } }, FALLBACK)
     const h = startService(drive)
     expect(await closeFallback(h)).toEqual({ kind: 'noted' })

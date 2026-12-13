@@ -100,7 +100,7 @@ import { appendUpdateLogLine } from '../../src/main/services/updates/update-log'
 import type { UpdatesStatus } from '../../src/shared/updates/import-types'
 import { SUPPORT_REFERENCE_CODES } from '../../src/shared/updates/support-reference'
 import { FOLDER_LINKS, type FolderLink } from '../helpers/folder-links'
-import { hangBudgetMs } from '../helpers/hang-budget'
+import { hangBudgetMs, until, within } from '../helpers/hang-budget'
 import { DESKTOP_ROOT } from '../helpers/repo-files'
 import { buildCaseFile, bytesOf, envelopeBytes, IMPORT_FIXTURES, loadImportCases, makeBundleSigners, type BuildSpec, type BytesSpec, type ImportCase } from '../helpers/update-bundles'
 import { hostOf, keySet, semver, type Host } from '../helpers/update-inputs'
@@ -1906,6 +1906,86 @@ describe('status.outcome and status.lastAttempt: the offer\u{2019}s one read, he
     h.mono.value += 1_000
     expect(await notices(h)).toMatchObject({ outcome: null, lastAttempt: { code: 'io-error', version: '1.1.0' } })
   })
+
+  // ---- T7.9 part A fix round 1 (impl/p7/T7.9/A/review/disposition.md R-2, R-3; lens A's probe rows s1, s2)
+
+  const INCOMPLETE_105 = { file: 'updates/last-result.txt', data: { text: '\nincomplete 1.0.5 161803398874\n' } }
+  const holdAtIncoming = (): HarnessOptions => ({
+    build: STD_BUILD(),
+    dialog: ['file'],
+    stagingRules: [{ call: 'mkdir', when: (rel) => rel.startsWith('updates/staging/.incoming-'), hold: held }]
+  })
+
+  // R-2 (lens A F1; record §5.7 "The outcome notices' buttons"): `retry` stands for the offer the same answer carries.
+  it('while a re-import of the staged version goes, UPD-HELPER-BLOCKED\u{2019}s retry follows the offer of the same answer: none, so no button (R-2, s1)', async () => {
+    held = gate()
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }, HELPER_BLOCKED], holdAtIncoming())
+    expect(await notices(h)).toMatchObject({ offer: { kind: 'ready', version: '1.1.0' }, outcome: { code: 'UPD-HELPER-BLOCKED', params: { retry: true } } })
+    const run = tracked(h.service.importFile())
+    await held.reached
+    expect(await notices(h), 'the re-import may have removed the staged update: no offer').toEqual({
+      offer: null,
+      outcome: { code: 'UPD-HELPER-BLOCKED', version: '1.1.0', params: { retry: false } },
+      lastAttempt: { code: 'helper-blocked', version: '1.1.0' }
+    })
+    held.release()
+    expect(await run.promise).toMatchObject({ kind: 'staged' })
+  })
+
+  // R-3 (lens A F2, lens B B-1): the notice reads are taken at the start of each held state when none is kept, where its
+  // other drive reads are taken (a redeemed `confirm` is updates-handoff.test.ts's ground: this file's questions refuse
+  // it).
+  const heldStates: Array<[string, { options: () => HarnessOptions; go: (h: Harness) => Promise<unknown>; answer: Record<string, unknown> }]> = [
+    ['a run (held at its .incoming- folder)', { options: holdAtIncoming, go: (h) => h.service.importFile(), answer: { kind: 'staged' } }],
+    [
+      'a discard (held at its unlink of staged.json)',
+      {
+        options: () => ({ stagingRules: [{ call: 'unlink', when: (rel) => rel === 'updates/staging/1.1.0/staged.json', hold: held }] }),
+        go: (h) => h.service.discardStaged({ version: '1.1.0' }),
+        answer: { kind: 'discarded', version: '1.1.0' }
+      }
+    ],
+    [
+      'a hand-off call (held at its synced-folder check)',
+      {
+        options: () => ({ handoff: (base) => ({ ...base, driveApp: () => true, syncedFolder: () => held.hit().then(() => true) }) }),
+        go: (h) => h.service.handoff({ action: 'restart', version: '1.1.0' }),
+        answer: { kind: 'refused', refusal: { code: 'UPD-SYNCED-FOLDER', params: {} } }
+      }
+    ]
+  ]
+  it.each(heldStates)('%s that starts before any status call: every answer while it goes carries the notice reads of its start (R-3, s2)', async (_label, state) => {
+    held = gate()
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }, INCOMPLETE_105], state.options())
+    const task = tracked(state.go(h))
+    await held.reached
+    expect(await notices(h)).toMatchObject({ outcome: { code: 'UPD-INCOMPLETE', version: '1.0.5', params: {} }, lastAttempt: { code: 'incomplete', version: '1.0.5' } })
+    held.release()
+    expect(await task.promise).toMatchObject(state.answer)
+  })
+
+  // R-3's commit: the run still goes after it (the checked file's close); the kept reads stay, the outcome null when the
+  // commit appended a `cleared` line (record §4.5 "The cleared line"; `lastAttempt` skips it).
+  it.each([
+    ['a commit that appended a cleared line: no outcome, the last attempt stays', 'incomplete 1.1.0 161803398874', { outcome: null, lastAttempt: { code: 'incomplete', version: '1.1.0' } }],
+    [
+      'a commit that appended none: the outcome and the last attempt stay',
+      'incomplete 1.0.5 161803398874',
+      { outcome: { code: 'UPD-INCOMPLETE', version: '1.0.5', params: {} }, lastAttempt: { code: 'incomplete', version: '1.0.5' } }
+    ]
+  ] as const)('after the commit, while the run still goes: %s (R-3)', async (_label, line, during) => {
+    const closing = gate()
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }, { file: 'updates/last-result.txt', data: { text: `\n${line}\n` } }], { build: STD_BUILD(), dialog: ['file'] })
+    await h.service.status()
+    seams.beforeClose = () => closing.hit()
+    const run = tracked(h.service.importFile())
+    await closing.reached
+    expect(readFileSync(h.drive.at('updates/last-result.txt'), 'latin1').includes('\ncleared 1.1.0 '), 'the commit\u{2019}s cleared line').toBe(during.outcome === null)
+    const { outcome, lastAttempt } = await notices(h)
+    expect({ outcome, lastAttempt }).toEqual(during)
+    closing.release()
+    expect(await run.promise).toMatchObject({ kind: 'staged' })
+  })
 })
 
 describe('a cancel after the data pass, and the reads after a run (record §3.5 updates:cancel, updates:status; T6.2 review B M-2, m-5)', () => {
@@ -2964,5 +3044,80 @@ describe('the start confirmation in the service: status.drive.updated, the latch
     vi.useRealTimers()
     await confirmation
     expect(updatedOf(await h.service.status()), 'the confirmation ended: updated from then on').toEqual({ version: '1.0.0', summary: null })
+  })
+
+  // ---- T7.9 part A fix round 1 (impl/p7/T7.9/A/review/disposition.md R-4, R-5, R-6; lens A's probe rows s3, s4). Main
+  // tells the service that a confirmation comes at window up before the window's page loads (index.ts, pinned in
+  // backend-start-wiring.test.ts); a status call made after that waits for it as for one that runs.
+  const confirmationHeld = (at: Gate): Rule => ({ call: 'mkdir', when: (rel) => rel === 'updates/confirmed', hold: at })
+  const sweepHeld = (at: Gate): Rule => ({ call: 'readdir', when: (rel) => rel === 'updates/staging', hold: at })
+
+  it('told that a confirmation comes, a status call made during the start step, before window up, answers once the confirmation has ended, with updated set (R-4, s4)', async () => {
+    held = gate()
+    const sweep = gate()
+    const h = harness(WIN32, [NAMES_RUNNING, { staged: '1.1.0', bundle: 'std' }], { ...DRIVE_APP, stagingRules: [confirmationHeld(held), sweepHeld(sweep)] })
+    h.service.expectConfirmationAtWindowUp()
+    const early = tracked(h.service.status())
+    await sweep.reached
+    const confirmation = h.service.confirmAtWindowUp()
+    await held.reached
+    sweep.release()
+    expect(await h.service.cancel(), 'the start step has ended').toEqual({ kind: 'idle' })
+    await turns(3)
+    expect(early.settled(), 'it waits for the confirmation').toBe(false)
+    held.release()
+    await confirmation
+    expect(updatedOf(await early.promise)).toEqual({ version: '1.0.0', summary: null })
+  })
+
+  it('a service never told that a confirmation comes (a failed start, a test) answers a status call at once while none runs (R-4)', async () => {
+    vi.useRealTimers()
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    const h = harness(WIN32, [NAMES_RUNNING], DRIVE_APP)
+    const answer = tracked(h.service.status())
+    await until(() => answer.settled(), 'a status answer with no fake time passing')
+    expect(updatedOf(await answer.promise)).toBeNull()
+  })
+
+  it('once a status call waited its full START_WAIT_MS with the confirmation still going, a later call does not wait; updated comes once it ends (R-5, s3)', async () => {
+    vi.useRealTimers()
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    held = gate()
+    const h = harness(WIN32, [NAMES_RUNNING], { ...DRIVE_APP, stagingRules: [confirmationHeld(held)] })
+    const confirmation = h.service.confirmAtWindowUp()
+    await held.reached
+    const first = tracked(h.service.status())
+    const second = tracked(h.service.status())
+    await vi.advanceTimersByTimeAsync(START_WAIT_MS - 1)
+    expect([first.settled(), second.settled()]).toEqual([false, false])
+    await vi.advanceTimersByTimeAsync(1)
+    expect([updatedOf(await within(first.promise, 'the first answer')), updatedOf(await within(second.promise, 'the second answer'))]).toEqual([null, null])
+    const third = tracked(h.service.status())
+    await until(() => third.settled(), 'a later answer with no fake time passing')
+    expect(updatedOf(await third.promise)).toBeNull()
+    held.release()
+    vi.useRealTimers()
+    await confirmation
+    expect(updatedOf(await h.service.status()), 'the confirmation ended: updated from then on').toEqual({ version: '1.0.0', summary: null })
+  })
+
+  it('a status call made while the start step and the confirmation both go waits START_WAIT_MS from the call for the two together, no longer (R-6)', async () => {
+    vi.useRealTimers()
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    held = gate()
+    const sweep = gate()
+    const h = harness(WIN32, [NAMES_RUNNING, { staged: '1.1.0', bundle: 'std' }], { ...DRIVE_APP, stagingRules: [confirmationHeld(held), sweepHeld(sweep)] })
+    await sweep.reached
+    const confirmation = h.service.confirmAtWindowUp()
+    await held.reached
+    const answer = tracked(h.service.status())
+    await vi.advanceTimersByTimeAsync(START_WAIT_MS - 1)
+    expect(answer.settled(), 'both still go').toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(updatedOf(await within(answer.promise, 'the answer START_WAIT_MS after the call'))).toBeNull()
+    sweep.release()
+    held.release()
+    vi.useRealTimers()
+    await confirmation
   })
 })

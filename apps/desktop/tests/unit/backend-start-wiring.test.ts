@@ -38,6 +38,11 @@ import { join } from 'node:path'
 // §8.6; the orchestrator's Q1 and Q4) the hand-over of what the audit hook dropped, from the workspace IPC's `onUnlocked`
 // after the quit closure's call (that order: tests/unit/shutdown.test.ts's #1002 row), under the same flag and inside a
 // `try` (what the hand-over does is tests/integration/updates-service.test.ts).
+//
+// App-update T7.9 part A fix round (impl/p7/T7.9/A/review/disposition.md R-4; docs/app-updates.md §5.7 "`updates:status`'s
+// PR-7b fields", rulings Q11): before the main window's page loads, on the same flag as the window-up call, main tells
+// the update service that a confirmation comes, inside a `try` (what a status call then waits for is
+// tests/integration/updates-service.test.ts's R-4 rows).
 
 function stripComments(src: string): string {
   return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
@@ -167,6 +172,28 @@ function confirmsAtWindowUp(src: string): boolean {
     set !== -1 &&
     set < body.indexOf('runWindowStart(') &&
     [...src.matchAll(/\bbackendStarted\s*=(?!=)/g)].length === 2
+  )
+}
+
+/** T7.9 part A fix round (R-4; docs/app-updates.md §5.7, rulings Q11): in `createWindow`, before its one
+ *  `mainWindow.loadURL(`, a statement of the function's own (not inside a handler) tells the update service that a
+ *  confirmation comes at window up, under the window-up call's flag ({@link confirmsAtWindowUp}), so the window's first
+ *  status call, made once the page has loaded, waits for it. Through one function whose whole body is a `try` around the
+ *  call: a throw there would stop the window from loading. */
+function announcesConfirmationBeforeLoad(src: string): boolean {
+  const fn = /\nfunction expectUpdateConfirmationAtWindowUp\(\): void \{\n\s*try \{\n\s*updateServiceFor\(backendPaths\)\.expectConfirmationAtWindowUp\(\)\n\s*\} catch \((\w+)\) \{\n\s*log\.warn\('[^'\n]+', safeFailureForLog\(\1\)\)\n\s*\}\n\}\n/
+  const at = src.indexOf('\nfunction createWindow(')
+  const end = src.indexOf('\nfunction ', at + 1)
+  const body = at === -1 ? '' : src.slice(at, end === -1 ? undefined : end)
+  const signal = body.indexOf('\n  if (backendStarted) expectUpdateConfirmationAtWindowUp()\n')
+  const load = body.indexOf('mainWindow.loadURL(')
+  return (
+    src.split('.expectConfirmationAtWindowUp(').length - 1 === 1 &&
+    fn.test(src) &&
+    [...src.matchAll(/\bexpectUpdateConfirmationAtWindowUp\(\)(?!:)/g)].length === 1 &&
+    body.split('mainWindow.loadURL(').length - 1 === 1 &&
+    signal !== -1 &&
+    signal < load
   )
 }
 
@@ -345,6 +372,23 @@ describe('wiring pin: index.ts starts the back end through the failure-state run
     const bare = indexSrc.replace(/(\nfunction confirmUpdateAtWindowUp\(\): void \{\n)[\s\S]*?\n\}\n/, '$1  void updateServiceFor(backendPaths).confirmAtWindowUp()\n}\n')
     expect(bare).not.toBe(indexSrc)
     expect(confirmsAtWindowUp(bare)).toBe(false)
+  })
+
+  it('before the page loads, on the window-up call\u{2019}s flag, the update service hears that a confirmation comes, and that can never throw out (T7.9 part A fix round, R-4)', () => {
+    expect(announcesConfirmationBeforeLoad(indexSrc)).toBe(true)
+    const line = /\n {2}if \(backendStarted\) expectUpdateConfirmationAtWindowUp\(\)\n/
+    // Controls: the signal after the page load starts (the page may ask before it) ...
+    const late = indexSrc.replace(line, '\n').replace(/(\n {2}void mainWindow\.loadURL\([^\n]*\n)/, '$1  if (backendStarted) expectUpdateConfirmationAtWindowUp()\n')
+    expect(late).not.toBe(indexSrc)
+    expect(announcesConfirmationBeforeLoad(late)).toBe(false)
+    // ... at every window, a failed back end's included (nothing would confirm, so every status call would wait) ...
+    const always = indexSrc.replace('if (backendStarted) expectUpdateConfirmationAtWindowUp()', 'expectUpdateConfirmationAtWindowUp()')
+    expect(always).not.toBe(indexSrc)
+    expect(announcesConfirmationBeforeLoad(always)).toBe(false)
+    // ... and the call outside a try (a throw would stop the window from loading).
+    const bare = indexSrc.replace(/(\nfunction expectUpdateConfirmationAtWindowUp\(\): void \{\n)[\s\S]*?\n\}\n/, '$1  updateServiceFor(backendPaths).expectConfirmationAtWindowUp()\n}\n')
+    expect(bare).not.toBe(indexSrc)
+    expect(announcesConfirmationBeforeLoad(bare)).toBe(false)
   })
 
   it('the unlock hook hands the kept audit events over only on a start whose back end started, and can never throw into the unlock (T7.5a part A2, Q1, Q4)', () => {

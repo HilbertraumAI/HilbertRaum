@@ -16,6 +16,7 @@ import { readDriveRelease, rootApps } from '../../src/main/services/updates/driv
 import { createStep1, NODE_APPLYING_IO, NODE_APPLYING_SYNC_IO } from '../../src/main/services/updates/handoff'
 import { readKitSupport } from '../../src/main/services/updates/kit-support'
 import { createUpdateService, NODE_BUNDLE_FS, NODE_START_FS, type UpdateService } from '../../src/main/services/updates/service'
+import { withOffer } from '../../src/main/services/updates/outcome'
 import { NODE_STAGING_FS } from '../../src/main/services/updates/staging'
 import { appendUpdateLogLine } from '../../src/main/services/updates/update-log'
 import { tempRoot } from '../helpers/db-fixtures'
@@ -177,5 +178,38 @@ describe('F-20 golden: status.outcome and status.lastAttempt (outcome.json)', ()
       outcome: { code: 'UPD-FALLBACK-AGAIN', version: '1.1.0', params: {} },
       lastAttempt: { code: 'fallback', version: '1.1.0' }
     })
+  })
+})
+
+// T7.9 part A fix round 1 (impl/p7/T7.9/A/review/disposition.md R-13; record §5.7 "The outcome notices' buttons"): a
+// reading the golden leaves open, ruled in the safe direction from the record's own examples and reported to the owner as
+// one they may overrule. Not golden: `retry` is true only when the offer of the same answer names the line's version (or
+// is a `continue` that names none); an offer of another version stays where offers show, and the notice has no button.
+describe('UPD-HELPER-BLOCKED\u{2019}s retry: only for an offer of the line\u{2019}s version (T7.9 part A fix round, R-13)', () => {
+  const LINE = 'helper-blocked 1.2.0 aaaaaaaaaaaaaaa1 os={os} boot={boot}'
+  it.each([
+    ['an offer of another version: the notice, no button', '1.3.0', false],
+    ['an offer of the line\u{2019}s version: the button', '1.2.0', true]
+  ] as const)('%s', async (_label, staged, retry) => {
+    const drive = { base: 'staged', set: { 'updates/staging/1.1.0': null, [`updates/staging/${staged}`]: { stagedUpdate: { version: staged } } } }
+    const status = (await startService(vectorDrive({ drive, lines: [LINE], seen: null })).status()).drive
+    expect(status.kind === 'prepared' ? { offer: status.offer, outcome: status.outcome } : 'no prepared drive').toEqual({
+      offer: { kind: 'ready', version: staged },
+      outcome: { code: 'UPD-HELPER-BLOCKED', version: '1.2.0', params: { retry } }
+    })
+  })
+
+  // The rule itself, over each kind of offer (withOffer takes it again for the offer a held answer carries, R-2): a
+  // `continue` that names no version resumes the interrupted try, so it keeps the button.
+  it.each([
+    ['ready, the line’s version', { kind: 'ready', version: '1.2.0' }, true],
+    ['ready, another version', { kind: 'ready', version: '1.3.0' }, false],
+    ['continue, the line’s version', { kind: 'continue', version: '1.2.0' }, true],
+    ['continue, another version', { kind: 'continue', version: '1.3.0' }, false],
+    ['continue, no version', { kind: 'continue', version: null }, true],
+    ['no offer', null, false]
+  ] as const)('withOffer: %s', (_label, offer, retry) => {
+    const read = { line: 'helper-blocked 1.2.0 aaaaaaaaaaaaaaa1', outcome: { code: 'UPD-HELPER-BLOCKED', version: '1.2.0', params: { retry: !retry } } } as const
+    expect(withOffer(read, offer)?.outcome.params).toEqual({ retry })
   })
 })

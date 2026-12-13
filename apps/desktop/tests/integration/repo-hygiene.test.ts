@@ -992,7 +992,7 @@ describe('repo hygiene — the macOS cache-copy fact: decided once, read by the 
   // is logged", service.ts `UNCHECKED_NOTICES`). The decision still writes nothing: a cache-copy start has no prepared
   // drive, so the window's `shown` of it writes no line (updates-notice `nt-shown-mac-cache-copy`). Each place is
   // the declaration its string literal stands in; a mention outside a string literal (a comment, a template) is red too.
-  it('the notice’s code stands under src/main only in the notice channel’s two lists: no log line, no event, no field names it', () => {
+  it('the notice’s code stands under src/main only in the notice channel’s two lists; the decision itself writes nothing', () => {
     const mainDir = join(DESKTOP_ROOT, 'src', 'main')
     const named = filesUnder(mainDir, /\.(ts|tsx|mts|cts|js|json)$/).flatMap((f) => {
       const text = readFileSync(f, 'utf8')

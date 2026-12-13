@@ -109,6 +109,7 @@ const STAND_IN_SERVICE: UpdateService = {
   setAuditHook: () => undefined,
   setHandoffQuit: () => undefined,
   setHandoffQuestions: () => undefined,
+  expectConfirmationAtWindowUp: () => undefined,
   confirmAtWindowUp: async () => undefined,
   workspaceUnlocked: () => undefined
 }

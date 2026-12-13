@@ -1039,7 +1039,8 @@ function initBackend(): void {
   // App-update T3.10 (W-14, F-11): the drive of the startup line above gets an unlock line after every unlock attempt.
   // App-update T6.12: the macOS cache-copy fact rides on the gate's states until the first unlock.
   // App-update T7.5a part A2 (docs/app-updates.md §8.6; Q1, Q4): after the quit closure, the update service hands over the
-  // audit events its hook dropped (the start confirmation's `update_applied`), on a start whose back end started.
+  // audit events its hook dropped (the start confirmation's `update_applied`, the notice channel's `update_rolled_back`:
+  // T7.9), on a start whose back end started.
   registerWorkspaceIpc(ctx, {
     onUnlocked: () => {
       lifecycle.onWorkspaceUnlocked()
@@ -1129,10 +1130,11 @@ function initBackend(): void {
   })
   // App-update W-18 (docs/app-updates.md §8.6; T6.10b, CF-59, rulings Q1 as amended and Q2): the update service's audit
   // sink, set as this function's last statement, after every step that can throw, so a start that throws never leaves a
-  // hook on the service the failure state takes. The hook writes the service's events (`update_staged`, `update_applied`)
-  // with the version only and answers whether it wrote. Writing is a workspace write, so it is admitted as every other one
-  // is (AUD-02): while the workspace is locked or a lock tears down, an event is dropped (the drive's update.log has its
-  // line), and the service keeps a dropped `update_applied` for the next onUnlocked: services/updates/audit-hook.ts.
+  // hook on the service the failure state takes. The hook writes the service's events (`update_staged`, `update_applied`,
+  // `update_rolled_back`) with the version only and answers whether it wrote. Writing is a workspace write, so it is
+  // admitted as every other one is (AUD-02): while the workspace is locked or a lock tears down, an event is dropped (the
+  // drive's update.log has its line, or last-result.seen for `update_rolled_back`), and the service keeps a dropped
+  // `update_applied` or `update_rolled_back` for the next onUnlocked: services/updates/audit-hook.ts.
   updates.setAuditHook(updateAuditHook(audit, () => workspaceAdmitsWork(workspace)))
 }
 
@@ -1277,7 +1279,23 @@ function createWindow(): void {
   const devServerUrl = devRendererUrl(app.isPackaged)
   installNavigationGuard(mainWindow.webContents, createMainWindowNavigationPredicate(devServerUrl))
 
+  // App-update T7.9 part A fix round (R-4; docs/app-updates.md §5.7 "`updates:status`'s PR-7b fields", Q11): on the start
+  // path whose `ready-to-show` confirms (the same flag), the update service hears before the page loads that the
+  // confirmation comes, so the window's first status call waits for it (at most 10 s from the call) and a window that
+  // reads once at mount still sees `updated`.
+  if (backendStarted) expectUpdateConfirmationAtWindowUp()
   void mainWindow.loadURL(devServerUrl ?? appPageUrl('index'))
+}
+
+/** App-update T7.9 part A fix round (R-4): tells the update service, before the main window's page loads, that the start
+ *  confirmation comes at that window's `ready-to-show` ({@link confirmUpdateAtWindowUp}), on a start whose back end
+ *  started. It sets a flag and starts nothing; nothing it throws leaves this function, so the page always loads. */
+function expectUpdateConfirmationAtWindowUp(): void {
+  try {
+    updateServiceFor(backendPaths).expectConfirmationAtWindowUp()
+  } catch (error) {
+    log.warn('The update confirmation could not be announced', safeFailureForLog(error))
+  }
 }
 
 /** App-update T7.5a part A2 (docs/app-updates.md §5.7 "When an app confirms"): the start confirmation at window up, on a
@@ -1292,10 +1310,11 @@ function confirmUpdateAtWindowUp(): void {
   }
 }
 
-/** App-update T7.5a part A2 (docs/app-updates.md §8.6 `update_applied`; Q1, Q4): at each unlock or create that opened the
- *  workspace, after the quit closure heard of it, the update service hands its audit hook the events it kept and empties
- *  the slot. On a start whose back end started only. Nothing it throws leaves this function: the hook runs inside the
- *  unlock's own `try` (registerWorkspaceIpc.ts), where a throw would turn an unlock that went through into a failed one. */
+/** App-update T7.5a part A2 (docs/app-updates.md §8.6 `update_applied`, and T7.9's `update_rolled_back`; Q1, Q4): at each
+ *  unlock or create that opened the workspace, after the quit closure heard of it, the update service hands its audit
+ *  hook the events it kept and empties the slot. On a start whose back end started only. Nothing it throws leaves this
+ *  function: the hook runs inside the unlock's own `try` (registerWorkspaceIpc.ts), where a throw would turn an unlock
+ *  that went through into a failed one. */
 function handOverUpdateAuditAtUnlock(): void {
   try {
     updateServiceFor(backendPaths).workspaceUnlocked()

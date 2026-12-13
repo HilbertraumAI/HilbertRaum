@@ -12,8 +12,14 @@
 // update.log is (absent, or a regular file with one name; never through a link; O_NOFOLLOW and O_NONBLOCK on macOS and
 // Linux) without truncating, checked on its descriptor, cut to 0 bytes, written in one write, then fsynced, so an open
 // never cuts a file it has not checked. Through node:fs, as update-log.ts writes update.log: the staging calls the
-// service is handed have no truncate. On Windows, which has no O_NOFOLLOW, a name swapped between the lstat and the
-// open is opened, and the descriptor check refuses it before any byte is cut or written.
+// service is handed have no truncate. What is checked before the cut, on every system: an lstat of the name (absent, or
+// a regular file with one name), the descriptor's stat (the file that lstat saw, still with one name; or, where the open
+// created the file, a regular file with one name), and a second lstat of the name after the open (the same file as the
+// descriptor). So the cut needs the name, before and after the open, and the descriptor to agree on one regular file
+// with one name. On Windows, which has no O_NOFOLLOW, the open itself can follow a link that appeared at the name after
+// the first lstat; the second lstat then finds the link, not the file opened, and the write is refused before any byte
+// is cut or written. Not checked: a change of the name after the second lstat (the cut and the write then go to the file
+// the descriptor holds, the one the name named at that lstat).
 //
 // It holds no path in any answer and logs nothing.
 
@@ -60,7 +66,7 @@ const NOTICE_CODES: Readonly<Record<UpdateNoticeCode, true>> = {
 export const UPDATE_NOTICE_CODES: readonly UpdateNoticeCode[] = Object.freeze(Object.keys(NOTICE_CODES) as UpdateNoticeCode[])
 
 /** Whether `value` is one of the channel's codes, byte for byte (the table's own keys only). */
-export const isNoticeCode = (value: unknown): value is UpdateNoticeCode => typeof value === 'string' && Object.hasOwn(NOTICE_CODES, value)
+const isNoticeCode = (value: unknown): value is UpdateNoticeCode => typeof value === 'string' && Object.hasOwn(NOTICE_CODES, value)
 
 /** §5.8 table B.9: each `last-result.txt` code release 1 knows and its notice (`applied` and `cleared` show none). Any
  *  other code gives UPD-UNKNOWN-RESULT. */
@@ -126,7 +132,7 @@ export interface OutcomeRead {
  * UPD-FALLBACK when the `fallback` and `blocked` lines naming that version number two or more among `lines` (a `cleared`
  * line between them resets nothing: T7.9 rulings Q9 (b)); none for a `fallback` line naming the running version (N-3),
  * for a `timeout` line while nothing is in progress, or for a `helper-blocked` line that does not name this computer
- * and boot (one with no `os` or no `boot` names none). Null otherwise.
+ * and boot (one with no `os` or no `boot` names none). Null otherwise. UPD-HELPER-BLOCKED's `retry` is retryOf's.
  */
 export function outcomeOf(facts: OutcomeFacts): OutcomeRead | null {
   const last = facts.lines.at(-1)
@@ -140,13 +146,28 @@ export function outcomeOf(facts: OutcomeFacts): OutcomeRead | null {
   if (notice === 'UPD-TIMEOUT' && !facts.inProgress) return null
   if (notice === 'UPD-HELPER-BLOCKED') {
     if (!namesThisComputer(last, facts.computer)) return null
-    return { line, outcome: { code: notice, version, params: { retry: facts.offer !== null } } }
+    return { line, outcome: { code: notice, version, params: { retry: retryOf(version, facts.offer) } } }
   }
   if (notice === 'UPD-FALLBACK') {
     const count = facts.lines.filter((l) => ROLLED_BACK_LINES.has(l.line.code) && l.line.version === version).length
     if (count >= AGAIN_AT) return { line, outcome: { code: 'UPD-FALLBACK-AGAIN', version, params: {} } }
   }
   return { line, outcome: { code: notice, version, params: {} } }
+}
+
+/** UPD-HELPER-BLOCKED's `params.retry` (record §5.7 "The outcome notices' buttons"; T7.9 part A fix round, R-13): true
+ *  only when the offer the same answer carries names the line's version, or is a `continue` that names no version. An
+ *  offer of another version shows where offers show, and the notice then has no button. */
+function retryOf(version: string, offer: UpdateOffer | null): boolean {
+  return offer !== null && (offer.version === version || (offer.kind === 'continue' && offer.version === null))
+}
+
+/** `read` with UPD-HELPER-BLOCKED's `retry` taken again for `offer`, the offer of the answer that carries it (a held state
+ *  answers another offer than the reads it keeps: T7.9 part A fix round, R-2); any other outcome as it is. */
+export function withOffer(read: OutcomeRead | null, offer: UpdateOffer | null): OutcomeRead | null {
+  if (read === null || read.outcome.code !== 'UPD-HELPER-BLOCKED') return read
+  const retry = retryOf(read.outcome.version, offer)
+  return read.outcome.params.retry === retry ? read : { line: read.line, outcome: { ...read.outcome, params: { retry } } }
 }
 
 /** `status.drive.lastAttempt` (record §5.7 "'Last update attempt'"): the code and version of the newest valid line that
@@ -194,7 +215,8 @@ const isNoEntry = (error: unknown): boolean => typeof error === 'object' && erro
  * Writes `line` and LF as the whole of `updates/last-result.seen` in `updatesDir` (record §5.7 "The notice channel",
  * G-13): an lstat (absent, or a regular file with one name; anything else is never opened), the open without truncating,
  * the descriptor's stat (the same file the lstat saw, still with one name; or, for a file the open created, a regular
- * file with one name), the cut to 0 bytes, one write at position 0, the fsync, then the close whatever came before. True
+ * file with one name), a second lstat of the name (the same file as the descriptor; one that fails refuses too), the cut
+ * to 0 bytes, one write at position 0 (every byte, or it failed), the fsync, then the close whatever came before. True
  * only when every step passed; a write that fails is ignored by its caller. Never throws.
  */
 export function writeSeenLine(updatesDir: string, line: string): boolean {
@@ -217,6 +239,8 @@ export function writeSeenLine(updatesDir: string, line: string): boolean {
   try {
     const opened = fstatSync(fd, { bigint: true })
     if (named !== null ? !sameShreddableFile(named, opened) : !opened.isFile() || opened.nlink > 1n) return false
+    // The name again, after the open and before the cut (T7.9 part A fix round, R-9): it still names the descriptor's file.
+    if (!sameShreddableFile(lstatSync(path, { bigint: true }), opened)) return false
     ftruncateSync(fd, 0)
     if (writeSync(fd, bytes, 0, bytes.length, 0) !== bytes.length) return false
     fsyncSync(fd)

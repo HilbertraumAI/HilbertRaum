@@ -1801,6 +1801,20 @@ describe('after the quit\u{2019}s lock: the hand-off a redeemed confirm armed (a
     expect(second.drive).toEqual(first.drive)
   })
 
+  // T7.9 part A fix round 1 (R-3; record §5.7 `offer`): the restart call that minted the token released its reads at its
+  // end, so with no status call between, the redeemed confirm takes the notice reads; a status call after it carries the
+  // outcome and the last attempt of the drive's last line (a redeem that took none would answer both null).
+  it('the redeemed confirm takes the notice reads: status after it carries the outcome and the last attempt', async () => {
+    const h = await setUp({ id: 'after-lock-notices', drive: { base: 'staged', set: { 'updates/last-result.txt': { text: '\nincomplete 1.0.5 161803398874\n' } } } } as Case)
+    const minted = (await h.service.handoff({ action: 'restart', version: '1.1.0' })) as unknown as { kind: string; token: string }
+    expect(minted.kind).toBe('confirm')
+    expect((await h.service.handoff({ action: 'confirm', confirmToken: minted.token })).kind).toBe('quitting')
+    expect((await h.service.status()).drive).toMatchObject({
+      outcome: { code: 'UPD-INCOMPLETE', version: '1.0.5', params: {} },
+      lastAttempt: { code: 'incomplete', version: '1.0.5' }
+    })
+  })
+
   // Rulings Q8: Keep open cancelled the quit before the lock; part B's guard calls this (here: called directly).
   it('the quit called off: every armed state dropped, handoff-aborted once, status.handoff null, the reads released, and a later lock hands nothing off', async () => {
     const count = { policy: 0 }

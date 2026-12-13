@@ -34,7 +34,9 @@
 // confirm.ts's confirmation once per process, after step (1)'s removal alone (at most 10 s, never the sweep). A newly
 // made marker sets `status.drive.updated` for the process and tells the audit hook `update_applied`; one the hook drops
 // is kept and handed over again at the next `workspaceUnlocked` (record §8.6). It is no run (Q12). A `status` call made
-// while it runs answers once it has ended, but waits at most START_WAIT_MS from the call (T7.9 rulings Q11).
+// while it runs answers once it has ended, but waits at most START_WAIT_MS from the call (T7.9 rulings Q11); so does one
+// made after main said that it comes (`expectConfirmationAtWindowUp`, before the window's page loads: T7.9 part A fix
+// round, R-4). Once one call has waited its whole bound with the confirmation still going, later calls do not wait (R-5).
 //
 // The outcome notices and the notice channel (record §5.7 "`updates:status`'s PR-7b fields", "The notice channel",
 // "When a shown notice is logged"; T7.9 part A): `status.drive.outcome` and `lastAttempt` come from the offer's one read
@@ -66,9 +68,9 @@ import { confirmStart } from './confirm'
 import { driveAppVersion, type DriveReleaseRead, type RootApp } from './drive-release'
 import type { UpdateKey } from './envelope'
 import {
-  HANDOFF_TRIES,
   checkDriveForContinue,
   checkStaged,
+  continueByLastResult,
   continueCap,
   handoffNamesThisComputer,
   handoffRequestOf,
@@ -86,9 +88,9 @@ import {
 import { handOff, type AfterLockParts, type HandoffControl, type LockOutcome } from './handoff-spawn'
 import { readKeptEnvelope, type KeptEnvelope } from './kept-envelope'
 import type { KitSupportRead } from './kit-support'
-import { appendHelperBlocked, failedHandoffCount, readLastResultForCount, type LastResultCountRead, type ThisComputer } from './last-result'
+import { appendHelperBlocked, readLastResultForCount, type LastResultCountRead, type ThisComputer } from './last-result'
 import { foldMemberName } from './member-name'
-import { isOutcomeCode, lastAttemptOf, noticeRequestOf, outcomeOf, readSeenLine, writeSeenLine, type OutcomeRead } from './outcome'
+import { isOutcomeCode, lastAttemptOf, noticeRequestOf, outcomeOf, readSeenLine, withOffer, writeSeenLine, type OutcomeRead } from './outcome'
 import type { PayloadInput } from './payload'
 import {
   UPDATES_FOLDER,
@@ -321,6 +323,10 @@ export interface UpdateService {
   setAuditHook(hook: UpdateAuditHook | null): void
   setHandoffQuit(quit: HandoffQuit | null): void
   setHandoffQuestions(questions: HandoffQuestions | null): void
+  /** The start confirmation comes at window up (T7.9 part A fix round, R-4): main says so before the window's page
+   *  loads, on the start path that calls `confirmAtWindowUp`; a `status` call made after this and before the
+   *  confirmation ends waits for it, as for one that runs (Q11). It starts nothing, reads nothing, never throws. */
+  expectConfirmationAtWindowUp(): void
   /** The start confirmation (record §5.7 "When an app confirms"; T7.5a part A2), which main calls when its first window
    *  shows, on the backend start's success path only: once per process (a later call answers the first call's run),
    *  never rejecting. */
@@ -635,6 +641,14 @@ class Service implements UpdateService {
   private confirmation: Promise<void> | null = null
   /** That run has ended: a `status` call no longer waits for it (T7.9 rulings Q11). */
   private confirmationEnded = false
+  /** Main said the confirmation comes at window up (`expectConfirmationAtWindowUp`; T7.9 part A fix round, R-4): a
+   *  `status` call waits for it from then on, though it has not started yet. */
+  private confirmationComes = false
+  /** One `status` call waited its whole START_WAIT_MS with the confirmation still going: later calls do not wait (R-5). */
+  private confirmationWaitSpent = false
+  /** Resolved when the confirmation ends, made before it starts (a call told it comes waits on this). */
+  private endConfirmation: () => void = () => undefined
+  private readonly confirmationOver = new Promise<void>((resolve) => (this.endConfirmation = resolve))
   /** `UPD-UPDATED` (record §5.7): set when this start newly made `confirmed/<V>_<os>`, for the process. */
   private updated: UpdatesUpdated | null = null
   /** The audit events the hook dropped, one per kind, handed over again at the next `workspaceUnlocked` (record §8.6). */
@@ -656,6 +670,9 @@ class Service implements UpdateService {
   /** The offer's last reads (the offer, the outcome, the last attempt), by the monotonic time they were taken and the
    *  state they were taken in (the 250 ms rule). */
   private offerRead: { readonly at: number; readonly key: string; readonly reads: NoticeReads } | null = null
+  /** The notice reads a held state started taking at its start, because none was kept (T7.9 part A fix round, R-3):
+   *  `status` waits for them while the state holds; null once they are kept, or when no held state is taking any. */
+  private noticeStart: Promise<NoticeReads> | null = null
   /** The outcome and its line of the last `status` answer that carried one (record §5.7 "The notice channel": a `closed`
    *  of an outcome counts only for that line, while it is still the last valid line). */
   private carried: OutcomeRead | null = null
@@ -808,6 +825,7 @@ class Service implements UpdateService {
       // offer's with them.
       this.driveReads = null
       this.offerRead = null
+      this.noticeStart = null
     }
   }
 
@@ -834,8 +852,10 @@ class Service implements UpdateService {
     const policy = this.deps.reads.policy(drive.configPath)
     run.policy = policy
     // Status's drive reads, taken once here with the run's own policy, before its first check of the drive and its first
-    // write: every answer while the run goes carries them (§3.5; T6.2p).
+    // write: every answer while the run goes carries them (§3.5; T6.2p). The notice reads with them, when none is kept.
     this.heldReads = this.startReads(drive, run)
+    const notices = this.holdNoticeReads(drive)
+    if (notices !== null) await notices
     if (policy.install === 'managed') return this.refuseBeforeDialog({ code: 'UPD-POLICY-MANAGED', params: {} })
     if (policy.install === 'invalid') return this.refuseBeforeDialog({ code: 'UPD-POLICY-INVALID', params: {} })
     // The app's synced-folder check (§5.4 "The app's synced-folder check"), before `updates/` is made: its line only
@@ -940,7 +960,11 @@ class Service implements UpdateService {
     this.staged = { version }
     this.sweepNotice = null
     this.driveReads = null
-    this.offerRead = null
+    // The notice reads the run holds stay until it ends (T7.9 part A fix round, R-3); a `cleared` line the commit
+    // appended is now the last line, which shows no notice: the outcome ends with it (`lastAttempt` skips that line, and
+    // the offer is heldOffer's). The run's end reads them again.
+    const kept = this.offerRead
+    if (commit.cleared && kept !== null) this.offerRead = { ...kept, reads: { ...kept.reads, outcome: null } }
     this.importLine(
       'import-staged',
       [
@@ -993,8 +1017,9 @@ class Service implements UpdateService {
   // ---- updates:status
 
   async status(): Promise<UpdatesStatus> {
-    // Q11: the confirmation at window up changes the drive too, so a call made while it runs waits for it, but at most
-    // START_WAIT_MS from the call (its own file calls have no bound).
+    // Q11: the confirmation at window up changes the drive too, so a call made while it runs, or after main said it comes
+    // (R-4), waits for it, but at most START_WAIT_MS from the call (its own file calls have no bound). Both waits run
+    // from the call, side by side.
     const confirmation = this.confirmationWait()
     await this.wait
     await confirmation
@@ -1011,19 +1036,21 @@ class Service implements UpdateService {
     }
   }
 
-  /** Resolved once the confirmation at window up has ended, or START_WAIT_MS after this call, whichever comes first; at
-   *  once when it never ran or has ended (T7.9 rulings Q11). */
+  /** Resolved once the confirmation at window up has ended, or START_WAIT_MS after this call, whichever comes first (T7.9
+   *  rulings Q11); at once when it has ended, when it neither runs nor was said to come (R-4: a failed start, a test), or
+   *  once an earlier call waited its whole bound with it still going (R-5). */
   private confirmationWait(): Promise<void> {
-    const confirmation = this.confirmation
-    if (confirmation === null || this.confirmationEnded) return Promise.resolve()
+    if (this.confirmationEnded || this.confirmationWaitSpent || (this.confirmation === null && !this.confirmationComes)) return Promise.resolve()
     return new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, START_WAIT_MS)
+      const timer = setTimeout(() => {
+        if (!this.confirmationEnded) this.confirmationWaitSpent = true
+        resolve()
+      }, START_WAIT_MS)
       ;(timer as { unref?: () => void }).unref?.()
-      const done = (): void => {
+      void this.confirmationOver.then(() => {
         clearTimeout(timer)
         resolve()
-      }
-      confirmation.then(done, done)
+      })
     })
   }
 
@@ -1066,17 +1093,20 @@ class Service implements UpdateService {
    * hold, whose `handoff.txt` reads and whose cap and failed-hand-off count leave a try; else "Restart and update" for
    * a staged version above the running one that the last `last-result.txt` line does not hold back and the count
    * allows. Read at most once per 250 ms of the monotonic clock, ended where the drive reads end; never read while a
-   * run, a discard or a hand-off goes, when the last reads stand, the offer only while it agrees with the service's
-   * own state (heldOffer). Never throws.
+   * run, a discard or a hand-off goes: then the reads it kept or took at its start (holdNoticeReads), the offer only
+   * while it agrees with the service's own state (heldOffer), and UPD-HELPER-BLOCKED's `retry` for that offer (T7.9
+   * part A fix round, R-2, R-3). Never throws.
    */
   private async noticeReads(status: Extract<UpdatesDriveStatus, { kind: 'prepared' }>): Promise<NoticeReads> {
     const drive = this.drive
     if (drive === null || status.updatesFolder !== 'real') return NO_NOTICE_READS
     if (this.run !== null || this.discarding || this.handoffCall !== null || this.armed !== null) {
-      const last = this.offerRead?.reads ?? NO_NOTICE_READS
-      return { ...last, offer: this.heldOffer(status) }
+      const taking = this.noticeStart
+      const last = this.offerRead?.reads ?? (taking === null ? NO_NOTICE_READS : await taking)
+      const offer = this.heldOffer(status, last.offer)
+      return { ...last, offer, outcome: withOffer(last.outcome, offer) }
     }
-    const key = `${status.inProgress}|${this.applyingHeld}|${this.staged?.version ?? ''}|${this.sweeping}`
+    const key = this.noticeKey(status.inProgress)
     const now = this.deps.clock.monotonic()
     const last = this.offerRead
     if (last !== null && last.key === key && now - last.at < DRIVE_READS_MS) return last.reads
@@ -1090,11 +1120,40 @@ class Service implements UpdateService {
     return reads
   }
 
+  /** The state the notice reads were taken in (the 250 ms rule reads again when it changed). */
+  private noticeKey(inProgress: boolean): string {
+    return `${inProgress}|${this.applyingHeld}|${this.staged?.version ?? ''}|${this.sweeping}`
+  }
+
+  /**
+   * The notice reads a run, a discard, a hand-off call or a redeemed `confirm` takes at its start when none is kept
+   * (T7.9 part A fix round, R-3; §5.7 `offer`: the reads are held while one goes, as `status`'s other drive reads are),
+   * on the drive reads it took there (`heldReads`); none while `updates/` is no real folder or no drive reads were
+   * taken. Kept once they end, unless the state ended first (its end reads again); a `status` call while the state
+   * goes waits for them. Null when none are taken. Never throws; the promise never rejects.
+   */
+  private holdNoticeReads(drive: PreparedPaths): Promise<NoticeReads> | null {
+    const held = this.heldReads
+    if (this.offerRead !== null || held === null || held.updatesFolder !== 'real') return null
+    const key = this.noticeKey(held.inProgress)
+    const at = quietly(Number.NaN, () => this.deps.clock.monotonic())
+    const taking: Promise<NoticeReads> = this.readNotices(drive, held.inProgress)
+      .catch(() => NO_NOTICE_READS)
+      .then((reads) => {
+        if (this.noticeStart === taking) {
+          this.noticeStart = null
+          this.offerRead = { at, key, reads }
+        }
+        return reads
+      })
+    this.noticeStart = taking
+    return taking
+  }
+
   /** The last offer while a run, a discard or a hand-off goes, only while it agrees with the service's own state:
    *  `ready` while `staged` names its version, `continue` while `updates/applying/` stands and this process does not
    *  hold it; else none. */
-  private heldOffer(status: Extract<UpdatesDriveStatus, { kind: 'prepared' }>): UpdateOffer | null {
-    const last = this.offerRead?.reads.offer ?? null
+  private heldOffer(status: Extract<UpdatesDriveStatus, { kind: 'prepared' }>, last: UpdateOffer | null): UpdateOffer | null {
     if (last === null) return null
     if (last.kind === 'ready') return this.staged !== null && this.staged.version === last.version ? last : null
     return status.inProgress && !this.applyingHeld ? last : null
@@ -1119,7 +1178,7 @@ class Service implements UpdateService {
   }
 
   /** The offer on the one read of `last-result.txt`. The count's steps are the call's own functions (continueCap's
-   *  markers, failedHandoffCount, restartByLastResult), so the two never disagree. */
+   *  markers, continueByLastResult, restartByLastResult), so the two never disagree. */
   private async readOffer(ctx: StagingContext, updatesDir: string, inProgress: boolean, read: LastResultCountRead, computer: ThisComputer): Promise<UpdateOffer | null> {
     if (inProgress) {
       if (this.applyingHeld) return null
@@ -1134,7 +1193,7 @@ class Service implements UpdateService {
       // continueCap's markers step (with no version it reads no last-result.txt), then its count over this one read.
       const markers = await continueCap(ctx, updatesDir, null, computer, handoffNamesThisComputer(facts, computer))
       if (markers.kind !== 'go') return null
-      if (counted !== null && (read.kind === 'failed' || failedHandoffCount(read.lines, counted, computer) >= HANDOFF_TRIES)) return null
+      if (continueByLastResult(read, counted, computer).kind !== 'go') return null
       return { kind: 'continue', version: facts?.version ?? null }
     }
     const staged = this.staged
@@ -1212,8 +1271,11 @@ class Service implements UpdateService {
     // P7's place: a start that answers UPD-OLDER-THAN-DRIVE refuses here and writes no line (no such check in PR-6a).
     this.discarding = true
     try {
-      // Status's drive reads, taken once here: every answer while the discard goes carries them (§3.5; T6.2p).
+      // Status's drive reads, taken once here: every answer while the discard goes carries them (§3.5; T6.2p). The notice
+      // reads with them, when none is kept.
       this.heldReads = this.startReads(drive, null)
+      const notices = this.holdNoticeReads(drive)
+      if (notices !== null) await notices
       // The request's own string version, read once: the drive half and the answer below see the same one.
       const asked = requestedVersion(argument)
       const staged = this.staged
@@ -1355,9 +1417,16 @@ class Service implements UpdateService {
 
   // ---- the start confirmation (record §5.7 "When an app confirms", "The confirmation module"; T7.5a part A2, T7.11)
 
+  /** T7.9 part A fix round (R-4): main says the confirmation comes, before the window's page loads; from then on a
+   *  `status` call waits for it as for one that runs. A flag only: nothing starts, nothing is read. */
+  expectConfirmationAtWindowUp(): void {
+    this.confirmationComes = true
+  }
+
   confirmAtWindowUp(): Promise<void> {
     this.confirmation ??= this.confirm().finally(() => {
       this.confirmationEnded = true
+      this.endConfirmation()
     })
     return this.confirmation
   }
@@ -1522,14 +1591,20 @@ class Service implements UpdateService {
     this.handoffCall = call
     try {
       // Status's drive reads, taken once here and held while the call goes, as during a run or a discard (§5.7 `offer`:
-      // "the reads are held while a run, a discard or a hand-off goes, as `status`'s other drive reads are").
-      if (this.drive !== null) this.heldReads = this.startReads(this.drive, null)
+      // "the reads are held while a run, a discard or a hand-off goes, as `status`'s other drive reads are"). The notice
+      // reads with them, when none is kept.
+      if (this.drive !== null) {
+        this.heldReads = this.startReads(this.drive, null)
+        const notices = this.holdNoticeReads(this.drive)
+        if (notices !== null) await notices
+      }
       return request.action === 'restart' ? await this.restart(call, request.version) : await this.continueUpdate(call)
     } finally {
       this.handoffCall = null
       this.heldReads = null
       this.driveReads = null
       this.offerRead = null
+      this.noticeStart = null
     }
   }
 
@@ -1748,8 +1823,13 @@ class Service implements UpdateService {
     }
     this.armed = armed
     // Status's drive reads, taken once here and held from the redeemed `confirm` to the end of the process (the hand-off
-    // goes until then: record §5.7 `offer`, "the reads are held while a run, a discard or a hand-off goes").
-    if (this.drive !== null) this.heldReads = this.startReads(this.drive, null)
+    // goes until then: record §5.7 `offer`, "the reads are held while a run, a discard or a hand-off goes"). The notice
+    // reads with them, when none is kept: started here and not awaited, so nothing comes between #935's test above and
+    // the quit (a status call meanwhile waits for them).
+    if (this.drive !== null) {
+      this.heldReads = this.startReads(this.drive, null)
+      void this.holdNoticeReads(this.drive)
+    }
     try {
       quit(armed)
     } catch (error) {
@@ -1766,6 +1846,7 @@ class Service implements UpdateService {
     this.heldReads = null
     this.driveReads = null
     this.offerRead = null
+    this.noticeStart = null
   }
 
   /** After the quit's lock (T7.1 part A2; record §5.4 "Who hands off"): `clean` hands off (handoff-spawn.ts); a lock

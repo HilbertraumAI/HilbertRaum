@@ -1460,7 +1460,20 @@ export async function continueCap(ctx: StagingContext, updatesDir: string, versi
     if (markers.kind === 'spent') return { kind: 'markers-spent' }
   }
   if (version === null) return { kind: 'go' }
-  const read = await readLastResultForCount(updatesDir, ctx.fs, ctx.platform)
+  return continueByLastResult(await readLastResultForCount(updatesDir, ctx.fs, ctx.platform), version, computer)
+}
+
+/** continueByLastResult's answer. */
+export type ContinueCount = { readonly kind: 'cap' | 'go' } | { readonly kind: 'cant-read'; readonly cause: ImportIoCause }
+
+/**
+ * "Continue the update"'s count on `last-result.txt`'s read (§5.4 (b), (d); §5.7 `offer`), the twin of
+ * restartByLastResult: `go` when there is no version to count (continueCap then reads nothing), `cant-read` when the
+ * read failed, `cap` at three failed hand-offs of `version` on this computer and boot; else `go`. The call (through
+ * continueCap) and `status`'s offer count through it, so the two never disagree.
+ */
+export function continueByLastResult(read: LastResultCountRead, version: string | null, computer: ThisComputer): ContinueCount {
+  if (version === null) return { kind: 'go' }
   if (read.kind === 'failed') return { kind: 'cant-read', cause: read.cause }
   return failedHandoffCount(read.lines, version, computer) >= HANDOFF_TRIES ? { kind: 'cap' } : { kind: 'go' }
 }
