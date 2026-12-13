@@ -2462,6 +2462,8 @@ export const tr: UiCatalog<'tr'> = {
     'Ayrıca HilbertRaum uygulamasını kapatıp sürücüdeki “Start HilbertRaum” dosyasına çift ' +
     'tıklayabilirsiniz: bu da güncellemeyi devam ettirir.',
   'updates.offer.continue.button': 'Güncellemeye devam et',
+  'updates.offer.continue.stillFinish':
+    'Bu sürücüde zaten bir güncelleme başlatıldı. Güncellemeyi yine de tamamlayabilirsiniz.',
   'updates.arrive.title': 'Güncellemeleri nasıl alırsınız',
   'updates.arrive.listed':
     'Yeni sürümler {address} adresinde listelenir. Bu sayfaya ulaşılamıyorsa {releasesAddress} ' +

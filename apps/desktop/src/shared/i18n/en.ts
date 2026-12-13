@@ -2656,6 +2656,8 @@ export const en = {
     'HilbertRaum then closes to finish the update, and opens again by itself. You can also quit ' +
     'HilbertRaum and double-click Start HilbertRaum on the drive: that continues the update too.',
   'updates.offer.continue.button': 'Continue the update',
+  'updates.offer.continue.stillFinish':
+    'An update was already started on this drive. You can still finish it.',
   'updates.arrive.title': 'How you get updates',
   'updates.arrive.listed':
     'New versions are listed at {address}. If that page can’t be reached, use {releasesAddress}.',

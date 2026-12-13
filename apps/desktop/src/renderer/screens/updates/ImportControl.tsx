@@ -728,6 +728,13 @@ export function ImportControl({
   // _Was:_ beside `UPD-IN-PROGRESS` only, so a policy line hid the offer there). The password card's failure banner shows
   // none: the card's notice place holds the offer there, so the card never shows it twice.
   const continueHere = place?.kind === 'notice' && (!inBanner || offer) && continueOffer(status) !== null
+  // Beside a line other than `UPD-IN-PROGRESS` (whose own help names the button), the button would read as a
+  // contradiction of its line ("...so updates can't be installed here."): one approved sentence stands in the line's
+  // frame, under its text and before the button, `updates.offer.continue.stillFinish` (S-9, owner 2026-12-13; record
+  // §5.7 "Where the offers show"). Like the line it has no live role, and the place's region never says it: the line in
+  // the button's place is none of the texts the region says (record §3.7 "What a screen reader hears, and where the
+  // focus goes"), so the sentence beside it is none either.
+  const stillFinish = continueHere && place?.kind === 'notice' && place.message.code !== 'UPD-IN-PROGRESS'
 
   // ---- What the place's region says (T6.9b F1a, D-1 points 1 and 2; ruling G5) ----------------------------------------
   // `mark` names what stands on screen; a change of it is news, said in approved texts: a run's state (the copying once,
@@ -949,7 +956,10 @@ export function ImportControl({
                     />
                   ) : undefined
                 }
-              />
+              >
+                {/* S-9's follow-up: the sentence under the line's text, before the button (`stillFinish`). */}
+                {stillFinish && <p>{t('updates.offer.continue.stillFinish')}</p>}
+              </UpdateNotice>
             )
         : null}
       {run !== null &&

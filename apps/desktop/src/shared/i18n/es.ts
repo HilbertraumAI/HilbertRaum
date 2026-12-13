@@ -2606,6 +2606,8 @@ export const es: UiCatalog<'es'> = {
     'También puedes cerrar HilbertRaum y hacer doble clic en «Start HilbertRaum» en la unidad: así ' +
     'también se continúa la actualización.',
   'updates.offer.continue.button': 'Continuar la actualización',
+  'updates.offer.continue.stillFinish':
+    'Ya se empezó una actualización en esta unidad. Todavía puedes terminarla.',
   'updates.arrive.title': 'Cómo recibes las actualizaciones',
   'updates.arrive.listed':
     'Las versiones nuevas aparecen en {address}. Si no se puede acceder a esa página, usa ' +

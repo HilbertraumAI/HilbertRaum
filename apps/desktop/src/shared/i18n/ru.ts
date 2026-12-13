@@ -2631,6 +2631,8 @@ export const ru: UiCatalog<'ru'> = {
     'можете закрыть приложение HilbertRaum и дважды щелкнуть файл «Start HilbertRaum» на диске: это ' +
     'тоже продолжит обновление.',
   'updates.offer.continue.button': 'Продолжить обновление',
+  'updates.offer.continue.stillFinish':
+    'На этом диске уже было начато обновление. Вы еще можете его завершить.',
   'updates.arrive.title': 'Как получать обновления',
   'updates.arrive.listed':
     'Новые версии перечислены на странице {address}. Если эта страница недоступна, используйте ' +

@@ -277,6 +277,8 @@ export const SECURITY_TEXT: readonly string[] = [
   // "Continue the update" (`UPD-CONTINUE`): text and help;
   'updates.offer.continue.text',
   'updates.offer.continue.help',
+  // the sentence before "Continue the update" beside a line other than UPD-IN-PROGRESS (S-9, owner 2026-12-13);
+  'updates.offer.continue.stillFinish',
   // the helper blocked (`UPD-HELPER-BLOCKED`): the notice's text and help, the main-process dialog's title and text;
   'updates.outcome.helperBlocked.text',
   'updates.outcome.helperBlocked.help',

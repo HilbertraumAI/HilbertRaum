@@ -3108,6 +3108,62 @@ describe('Settings → Updates — “Continue the update” beside a line befor
     expect(within(installSection()).getByText('Reference: UPD-POLICY-MANAGED')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: CONTINUE })).not.toBeInTheDocument()
   })
+
+  // S-9's follow-up (owner 2026-12-13; record §5.7 "Where the offers show"): beside a line other than UPD-IN-PROGRESS,
+  // whose own help names the button, the button would read as a contradiction of its line, so one approved sentence
+  // stands in the line's frame before it, with no live role. Beside UPD-IN-PROGRESS, and where no button stands, none.
+  const STILL_FINISH = 'An update was already started on this drive. You can still finish it.'
+  it.each<[string, UpdatesStatus, string, boolean, boolean]>([
+    [
+      'beside UPD-POLICY-MANAGED: shown',
+      updatesStatus({ drive: preparedDrive({ policy: MANAGED, inProgress: true, offer: CONTINUE_OFFER }) }),
+      'UPD-POLICY-MANAGED',
+      true,
+      true
+    ],
+    [
+      'beside UPD-POLICY-INVALID: shown',
+      updatesStatus({ drive: preparedDrive({ policy: INVALID, inProgress: true, offer: CONTINUE_OFFER }) }),
+      'UPD-POLICY-INVALID',
+      true,
+      true
+    ],
+    [
+      'beside UPD-NOT-AVAILABLE (no keys): shown',
+      updatesStatus({ available: false, drive: preparedDrive({ inProgress: true, offer: CONTINUE_OFFER }) }),
+      'UPD-NOT-AVAILABLE',
+      true,
+      true
+    ],
+    [
+      'beside UPD-IN-PROGRESS, whose help names the button: absent',
+      updatesStatus({ drive: preparedDrive({ inProgress: true, offer: CONTINUE_OFFER }) }),
+      'UPD-IN-PROGRESS',
+      true,
+      false
+    ],
+    [
+      'beside UPD-POLICY-MANAGED with no `continue` offered (no button): absent',
+      updatesStatus({ drive: preparedDrive({ policy: MANAGED, inProgress: true, offer: null }) }),
+      'UPD-POLICY-MANAGED',
+      false,
+      false
+    ]
+  ])('the sentence before “Continue the update” (S-9’s follow-up), %s', async (_title, status, code, withButton, shown) => {
+    renderTab(status)
+    await tabSettled()
+    const line = within(installSection()).getByText(`Reference: ${code}`).closest('.banner') as HTMLElement
+    const button = within(line).queryByRole('button', { name: CONTINUE })
+    expect(button !== null).toBe(withButton)
+    if (!shown) {
+      expect(screen.queryByText(STILL_FINISH)).not.toBeInTheDocument()
+      return
+    }
+    const sentence = within(line).getByText(STILL_FINISH)
+    expect(screen.getAllByText(STILL_FINISH)).toEqual([sentence])
+    expect(sentence.compareDocumentPosition(button!) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
+    expect(sentence.closest('[role="status"], [role="alert"], [role="log"], [aria-live]')).toBeNull()
+  })
 })
 
 describe('Settings → Updates — “Last update attempt” (T7.9 part C; codes.json `lastAttempt`)', () => {

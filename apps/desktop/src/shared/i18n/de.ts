@@ -2635,6 +2635,8 @@ export const de: Record<keyof typeof en, string> = {
     'Du kannst auch HilbertRaum beenden und auf dem Laufwerk auf „Start HilbertRaum“ doppelklicken: ' +
     'Auch das setzt das Update fort.',
   'updates.offer.continue.button': 'Update fortsetzen',
+  'updates.offer.continue.stillFinish':
+    'Auf diesem Laufwerk wurde bereits ein Update begonnen. Du kannst es noch abschließen.',
   'updates.arrive.title': 'So bekommst du Updates',
   'updates.arrive.listed':
     'Neue Versionen findest du unter {address}. Falls diese Seite nicht erreichbar ist: ' +

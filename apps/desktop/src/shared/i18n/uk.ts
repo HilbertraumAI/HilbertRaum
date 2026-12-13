@@ -2642,6 +2642,8 @@ export const uk: UiCatalog<'uk'> = {
     'можете закрити застосунок HilbertRaum і двічі клацнути файл «Start HilbertRaum» на диску: це ' +
     'теж продовжить оновлення.',
   'updates.offer.continue.button': 'Продовжити оновлення',
+  'updates.offer.continue.stillFinish':
+    'На цьому диску вже було розпочато оновлення. Ви ще можете його завершити.',
   'updates.arrive.title': 'Як отримувати оновлення',
   'updates.arrive.listed':
     'Нові версії перелічено на сторінці {address}. Якщо ця сторінка недоступна, скористайтеся ' +

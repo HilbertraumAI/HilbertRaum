@@ -2649,6 +2649,8 @@ export const pl: UiCatalog<'pl'> = {
     'ponownie. Możesz też zamknąć aplikację HilbertRaum i kliknąć dwukrotnie plik „Start ' +
     'HilbertRaum” na dysku: to również kontynuuje aktualizację.',
   'updates.offer.continue.button': 'Kontynuuj aktualizację',
+  'updates.offer.continue.stillFinish':
+    'Na tym dysku rozpoczęto już aktualizację. Nadal możesz ją zakończyć.',
   'updates.arrive.title': 'Jak otrzymywać aktualizacje',
   'updates.arrive.listed':
     'Nowe wersje są wymienione na stronie {address}. Jeśli ta strona jest niedostępna, użyj strony ' +

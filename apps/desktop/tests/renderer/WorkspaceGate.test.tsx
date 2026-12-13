@@ -2409,6 +2409,9 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
         offer: { kind: 'continue', version: null }
       })
     })
+    // S-9's follow-up (owner 2026-12-13; record §5.7 "Where the offers show"): beside a line other than UPD-IN-PROGRESS
+    // (whose own help names the button) the button carries one approved sentence in the line's frame, before it.
+    const STILL_FINISH = 'An update was already started on this drive. You can still finish it.'
     it.each<[string, (over: Partial<PreloadApi>) => Promise<[HTMLElement, User]>]>([
       [
         'the unlock screen’s sheet',
@@ -2442,6 +2445,10 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       const line = (await within(container).findByText('Reference: UPD-POLICY-MANAGED')).closest('.banner') as HTMLElement
       const button = within(line).getByRole('button', { name: 'Continue the update' })
       expect(within(container).getAllByRole('button', { name: 'Continue the update' })).toEqual([button])
+      // S-9's follow-up: the sentence in the line's frame, once on screen, before the button.
+      const sentence = within(line).getByText(STILL_FINISH)
+      expect(screen.getAllByText(STILL_FINISH)).toEqual([sentence])
+      expect(sentence.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
       await user.click(button)
       expect(handoff.mock.calls).toEqual([[{ action: 'continue' }]])
     })
@@ -2454,6 +2461,30 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       expect(within(box).queryByRole('button', { name: 'Continue the update' })).not.toBeInTheDocument()
       expect(within(card()).getAllByRole('button', { name: 'Continue the update' })).toHaveLength(1)
       expect(codesIn(card())).toEqual(['UPD-CONTINUE'])
+      // S-9's follow-up: no button beside the banner's line, so no sentence; the notice place has the offer's own text.
+      expect(screen.queryByText(STILL_FINISH)).not.toBeInTheDocument()
+    })
+
+    // S-9's follow-up: no sentence beside UPD-IN-PROGRESS, whose own help names the button, nor beside a policy line
+    // with no button (main offers no `continue`): on the start-failure card, the place whose `offer` lets a banner show
+    // the button.
+    it.each<[string, UpdatesStatus, string, boolean]>([
+      ['beside UPD-IN-PROGRESS with the button', standingStatus({ offer: 'UPD-CONTINUE' }), 'UPD-IN-PROGRESS', true],
+      [
+        'beside UPD-POLICY-MANAGED with no `continue` offered (no button)',
+        updatesStatus({
+          drive: preparedDrive({ policy: { install: 'managed', maxVersion: null, file: 'read' }, inProgress: true, offer: null })
+        }),
+        'UPD-POLICY-MANAGED',
+        false
+      ]
+    ])('the start-failure card, cause other: no sentence before “Continue the update” %s', async (_title, status, code, withButton) => {
+      stubGate(status)
+      render(<WorkspaceGate state={failedStart('other')} onUnlocked={vi.fn()} />)
+      const box = await findBannerBox()
+      const line = (await within(box).findByText(`Reference: ${code}`)).closest('.banner') as HTMLElement
+      expect(within(line).queryByRole('button', { name: 'Continue the update' }) !== null).toBe(withButton)
+      expect(screen.queryByText(STILL_FINISH)).not.toBeInTheDocument()
     })
 
     // ---- T7.9 part C fix round 1 (impl\p7\T7.9\C\review\disposition.md) ----

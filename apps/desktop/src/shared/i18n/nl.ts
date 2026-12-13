@@ -2551,6 +2551,8 @@ export const nl: UiCatalog<'nl'> = {
     'ook HilbertRaum afsluiten en op de schijf dubbelklikken op “Start HilbertRaum”: ook dan wordt ' +
     'de update voortgezet.',
   'updates.offer.continue.button': 'Update voortzetten',
+  'updates.offer.continue.stillFinish':
+    'Er is op deze schijf al een update gestart. Je kunt de update nog afronden.',
   'updates.arrive.title': 'Zo krijg je updates',
   'updates.arrive.listed':
     'Nieuwe versies worden vermeld op {address}. Is die pagina niet bereikbaar, gebruik dan ' +

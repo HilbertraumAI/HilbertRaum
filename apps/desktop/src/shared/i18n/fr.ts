@@ -2751,6 +2751,8 @@ export const fr: UiCatalog<'fr'> = {
     'pouvez aussi quitter HilbertRaum et double-cliquer sur «\u00A0Start HilbertRaum\u00A0» sur le ' +
     'disque\u00A0: la mise à jour se poursuit aussi de cette façon.',
   'updates.offer.continue.button': 'Poursuivre la mise à jour',
+  'updates.offer.continue.stillFinish':
+    'Une mise à jour a déjà été lancée sur ce disque. Vous pouvez encore la terminer.',
   'updates.arrive.title': 'Comment obtenir les mises à jour',
   'updates.arrive.listed':
     'Les nouvelles versions sont répertoriées à l’adresse {address}. Si cette page n’est pas ' +
