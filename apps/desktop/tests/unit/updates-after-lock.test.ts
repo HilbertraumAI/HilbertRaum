@@ -1036,10 +1036,15 @@ describe('the failed-spawn classes (spawn.json `classes`)', () => {
   it('the closed list is the events row\u{2019}s', () => {
     expect(SPAWN.classes.list).toEqual(['cwd-too-long', 'cwd-missing-or-too-long', 'blocked', 'no-shell', 'spawn-failed', 'finish-cap', 'write-failed'])
   })
+  // A macOS host refuses a path of 1,024 bytes or more, counted after `/var` → `/private/var`: under a working folder of
+  // 1,000 characters the drive this row builds (the release file at the root, the staged update) cannot be written
+  // there (ENAMETOOLONG; PR-7b's second CI run). The spawn is the same fake on every host, so the row's darwin flavour
+  // runs on the Linux and Windows hosts. _Was:_ run on every host.
+  const hostCannotBuild = (v: { cwdLength?: number }): boolean => process.platform === 'darwin' && (v.cwdLength ?? 0) >= 1000
   for (const v of SPAWN.classes.vectors) {
     if (v.id === 'cl-big-script-hash-differs') continue // the write order's own row (an apply.sh over 1 MiB)
     for (const os of v.os === undefined ? OSES : [v.os])
-      it(`${v.id} (${os})`, async () => {
+      it.skipIf(hostCannotBuild(v))(`${v.id} (${os})`, async () => {
         const drive = makeDrive(KNOBS[v.id]?.cwdLength)
         if (v.cwdLength !== undefined) expect(handoffCwd(os, drive.root)).toHaveLength(v.cwdLength)
         const noFreeMarker = v.id === 'cl-no-free-marker'
