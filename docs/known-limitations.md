@@ -254,7 +254,11 @@ password recovery — are documented in
   and the archive), and the unpacked app itself at most once per build, because the next start of
   that build emptied and reused its one folder. HilbertRaum does not remove such folders, and
   whether Windows' own clean-up of temporary files does was not measured. Such a folder holds
-  `app\HilbertRaum.exe`; deleting it while no HilbertRaum is running frees the space.
+  `app\HilbertRaum.exe`; deleting it while no HilbertRaum is running frees the space. Three everyday
+  cases were not measured and may also leave such a folder: signing out or shutting Windows down
+  while HilbertRaum is open, and pulling the drive while it runs. Each such folder is about 1.1 GB,
+  and since every start has its own folder, they add up
+  ([`app-updates.md`](app-updates.md) §5.11 "Both stub builds").
 - **A pre-envelope build cannot open a v2 (envelope) vault.** New vaults — and any vault after
   its first password change — use the descriptor-v2 envelope (`security-model.md`). An older
   app version derives the correct KEK and even passes the verifier, but then tries to decrypt
@@ -5162,7 +5166,17 @@ limits its reviews accepted, beside those the record lists (its §11.3):
   script then compares the app files' sizes only, so a program that can write the drive in between is
   outside the check. **Continue the update** and a start through the start file finish an update in
   progress without checking it again. Whoever can write the drive can already replace the app itself
-  ([`app-updates.md`](app-updates.md) §5.4 "Order", §11.3).
+  ([`app-updates.md`](app-updates.md) §5.4 "Order", §11.3). That holds on the Kit's own format,
+  exFAT, which has no rights per folder. On a drive whose folders carry different rights (an NTFS
+  drive, or a folder on a computer's own disk), write access to the `updates` folder alone is enough
+  to have a script run, even for someone who cannot write the app itself.
+- **The three tries of an update come back after a Restart, not after a Shut down.** HilbertRaum
+  tries to start the update script at most three times per computer and boot. On Windows a boot is
+  the start of the system's kernel: **Restart** starts it again, but **Shut down** with Fast Startup
+  on (Windows' default on most computers) keeps it, so after switching the computer off and on the
+  tries are still used up. Choose Restart, or use another computer. This is Windows' documented
+  behaviour, not measured here; it gives fewer tries, never more
+  ([`app-updates.md`](app-updates.md) §5.3 `boot`, §5.4 "`finish-<n>` cap").
 - **On Windows, an update cannot be handed on from a drive opened through a network path**
   (`\\server\share\…`). The update script runs in Windows' command interpreter, which does not take
   such a path as its working folder (as for the start file above), so the script does not start:

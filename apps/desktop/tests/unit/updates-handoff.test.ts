@@ -137,6 +137,7 @@ const fill = (text: string, os: Os = OS): string =>
     .replaceAll('{pid.live}', String(PIDS.live))
     .replaceAll('{ppid}', String(PIDS.parent))
     .replaceAll('{pid}', String(PIDS.own))
+    .replace(/\{boot:(\d+)\}/g, (_m, width: string) => String(BOOT).padStart(Number(width), '0'))
     .replace(/\{boot([+-]\d+)?\}/g, (_m, d: string | undefined) => String(BOOT + Number(d ?? 0)))
 
 function entriesOf(base: string): Map<string, Json | null> {

@@ -4693,8 +4693,12 @@ policy): it only re-copies a missing apply script, or one whose size or SHA-256 
 `staged.json`, from the staged folder. The start file's rule 1 resumes an existing `updates/applying/`
 with no click and no check. Whoever can write the drive can therefore have a script run through
 `updates/applying/`, which gives them no more than writing the root app, which runs with no click at
-all. A Windows "kill on close" job around the app ends the apply with it (an accepted residual: Kit
-starts run in no such job; the next start resumes). The recorded limits are in
+all. That holds where the whole drive can be written, as on the Kit's exFAT, which has no rights per
+folder. On a drive whose folders carry different rights (NTFS, or a folder on a computer's own disk),
+write access to `updates/` alone is enough to have a script run in the user's session, which is more
+than such a writer could do through the root app (T7.8 security review N1). A Windows "kill on close"
+job around the app ends the apply with it (an accepted residual: Kit starts run in no such job; the
+next start resumes). The recorded limits are in
 [`known-limitations.md`](known-limitations.md) "App updates: the hand-off".
 
 **A page may ask main to quit** (`app:quit`, P7, PR-7b; record §5.7 "The older-than-drive notice").

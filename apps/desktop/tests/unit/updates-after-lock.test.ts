@@ -387,6 +387,9 @@ interface Knobs {
   startedAfter?: number | null
   /** Milliseconds after the box is shown at which `started` appears. */
   startedAfterBox?: number
+  /** `started` stands from the spawn on, whatever the spawn does (a start file's resume that began in the new folder once
+   *  the scripts were written; T7.8 review 1 F1). */
+  startedAtSpawn?: boolean
   /** Milliseconds after the box is shown at which the user presses OK. */
   boxClosedAfter?: number
   faults?: Fault[]
@@ -504,6 +507,7 @@ async function quitWith(drive: Drive, k: Knobs): Promise<Quit> {
       q.spawns.push({ file, args: [...args], options, at: clock.now })
       q.atSpawn = folderAt(applying)
       note('spawn')
+      if (k.startedAtSpawn === true) createStarted()
       if (k.shellGoneAtSpawn) shellGone = true
       const as = k.spawn ?? { ok: true }
       if ('throws' in as) throw Object.assign(new Error(`spawn ${as.throws}`), { code: as.throws, syscall: 'spawn' })
@@ -727,6 +731,9 @@ describe('the write order of updates/applying/ (after-lock.json `writeOrder`)', 
         const pid = c.justBeforeTheSpawn?.handoffFile !== undefined ? CONTINUE_PID : PID
         const q = await quitWith(drive, { os, plan: CONTINUE(), pid })
         if (c.expect?.spawns === true) expect(q.spawns).toHaveLength(1)
+        // `only` (T7.8): the folder holds exactly these names at the spawn, no `<name>.tmp` left.
+        const only = c.justBeforeTheSpawn?.only?.['updates/applying']
+        if (only !== undefined) expect([...(q.atSpawn?.keys() ?? [])], `${c.id}: the names at the spawn`).toEqual(only)
         expectAtSpawn(drive, before, q, c.justBeforeTheSpawn?.paths ?? {}, os, c.id)
         const file = c.justBeforeTheSpawn?.handoffFile
         if (file !== undefined) {
@@ -865,13 +872,15 @@ describe('a failed spawn (after-lock.json `failedSpawn`)', () => {
     'fs-restart-no-shell-posix': () => ({ plan: RESTART(), shells: { '/bin/bash': null, '/usr/bin/bash': null, '/bin/sh': null } }),
     'fs-restart-cwd-too-long': () => ({ plan: RESTART(), cwdLength: 259 }),
     'fs-restart-write-failed': () => ({ plan: RESTART(), faults: [{ op: 'rename', path: 'updates/applying/apply.cmd.tmp', code: 'EIO', syscall: 'rename' }] }),
-    'fs-continue-blocked-folder-stays': () => ({ plan: CONTINUE(), spawn: { error: 'EACCES' } })
+    'fs-continue-blocked-folder-stays': () => ({ plan: CONTINUE(), spawn: { error: 'EACCES' } }),
+    'fs-restart-started-stands-folder-kept': () => ({ plan: RESTART(), spawn: { error: 'EPERM' }, startedAtSpawn: true })
   }
   const TRIED: Record<string, boolean> = {
     'fs-restart-blocked': true,
     'fs-restart-spawn-failed': true,
     'fs-restart-cwd-missing-or-too-long': true,
-    'fs-continue-blocked-folder-stays': true
+    'fs-continue-blocked-folder-stays': true,
+    'fs-restart-started-stands-folder-kept': true
   }
   for (const c of AFTER.failedSpawn.cases)
     for (const os of hostsOf(c))

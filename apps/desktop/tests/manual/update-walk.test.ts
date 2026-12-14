@@ -25,7 +25,8 @@
 //
 // Known limits (the T7.7b review's, recorded, not fixed):
 // - F6: the "notice shown" checks read main's state (`updatesStatus()`), not the rendered notice; the renderer tests pin that.
-// - F9: the apps' TEMP and the A and N roots lie in the run folder the owner's antivirus excludes (Δ-124): AV on unpack and start only on E:.
+// - F9: the apps' TEMP and the A and N roots lie in the run folder, which the security program must leave alone (Δ-124): the
+//   security program sees an unpack and a start only on E:.
 // - F11: CE-2's "no resume console" is one read about 11 s after the start; a console shown later is not seen.
 // - F11: W1's no-console watch samples every 0.5 to 1 s; a console shown and gone between two samples is not seen.
 // - F15: G0's decoy probes run before any press, so the Q2 rule's parent and time conditions are never probed by a decoy.

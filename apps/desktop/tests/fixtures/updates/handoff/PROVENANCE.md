@@ -7,7 +7,8 @@ at `112b892d`, the commit that rules in the record the points the first writing 
 below), **before any
 of PR-7b's code existed**: the hand-off, the start step's removal, the confirmation, the offers and the notices are
 written afterwards, by another model, against these files. Every expected value is stated from a row of the record,
-which the case's `why` names by section and row; none comes from code, a script, a probe or a test. Release 1 gives
+which the case's `why` names by section and row; none comes from code, a script, a probe or a test. (T7.8's eight
+cases came later, after the code existed: "T7.8's cases" below.) Release 1 gives
 these answers for ever (F-6 and F-14 freeze here). A new case is a new row; a changed row after release 1 is an owner
 call (record 1.5). Locked by `../../golden-fixtures.sha256`.
 
@@ -54,10 +55,10 @@ by their codes, and not as bytes that give them).
 | `handoff-file.json` | `handoff.txt`'s bytes at "Restart and update" (record 5.3 "`handoff.txt`": the five lines, LF, `budget 30`), the `boot` value, the rewrite of "Continue the update" with its whole bytes | 18 |
 | `spawn.json` | the spawn's program, arguments and options per system (5.4 "Windows spawn", "macOS and Linux spawn"), `SystemRoot`, the shell lookup, the working folder (5.4 "`cwd`"), the precondition's compare (5.4 "Precondition"), the environment and its deny list (5.4 "Environment"), the failed-spawn classes (5.4 "Failed spawn, classes") | 47 |
 | `order.json` | the checks before the lock in their order, each refusal with its code and line (5.4 "Order before the lock", "Its answers", the events row), the argument forms that answer `none` (5.4 "The hand-off channel"), one line for a repeated refusal (the events row, "One rule for every hand-off line") | 65 |
-| `cap.json` | the `finish-<n>` markers (5.4 "`finish-<n>` cap" (a) to (c)) with the line (b) appends, the failed-hand-off count as lines and a number ((d)), and what a `restart` and a `continue` answer at each count | 48 |
+| `cap.json` | the `finish-<n>` markers (5.4 "`finish-<n>` cap" (a) to (c)) with the line (b) appends, the failed-hand-off count as lines and a number ((d)), and what a `restart` and a `continue` answer at each count | 54 |
 | `recheck.json` | the staged update verified again (5.4 "Order": "The verification", "When it fails", "A read that fails proves nothing"; 4.5 "The re-hash refusal"): kind 1, kind 2 with each verdict's parameters (2.10), the flags it does not ask again, a failing read, the re-hash | 44 |
 | `token.json` | the token, `busy` and `expired` (5.4 "`busy` and the token"), the progress field and cancel (5.4 "Progress and cancel"), the restart dialog (5.4 "The restart dialog") | 36 |
-| `after-lock.json` | the lock's typed result (5.4 "Who hands off", "The typed lock result with no workspace to lock"), the write order (5.4 "`applying/` write order", "Continue the update"), the acknowledgement (5.4 "Start acknowledgement"), a failed spawn with its lines (5.4 "After a failed spawn"), the box (5.4 "The `helper-blocked` notice after the teardown") | 30 |
+| `after-lock.json` | the lock's typed result (5.4 "Who hands off", "The typed lock result with no workspace to lock"), the write order (5.4 "`applying/` write order", "Continue the update"), the acknowledgement (5.4 "Start acknowledgement"), a failed spawn with its lines (5.4 "After a failed spawn"), the box (5.4 "The `helper-blocked` notice after the teardown") | 32 |
 | `synced-folder.json` | the app's synced-folder check as inputs and answers (5.4 "The app's synced-folder check", which names this file), and the import's refusal by it in its place in the import's order (4.5 "Order of an import") | 43 |
 | `../../readers/f11-update-log/vectors-handoff.json` | the ten PR-7b app events with their key order, rules and closed lists, and 97 lines (5.4 "The hand-off's `update.log` events"; 5.7 "The notice channel"; 5.3 "The app's lines"), in the form of `vectors-import.json` beside it; and the one code PR-7b adds to `import-refused`'s list, `UPD-SYNCED-FOLDER`, with 2 lines; `vectors.json`, `vectors-unlock.json` and `vectors-import.json` were not touched | 99 |
 
@@ -145,6 +146,34 @@ beside `done`; a `confirm` whose own check gives the first "yes"; only `apply.cm
 own; `box.parentWindow` stays `null` and pins Windows and Linux. The code (`ea7efad3`) and `update-service-deps.test.ts`
 already follow the record. No case or expected value changed.
 
+## T7.8's cases (2026-12-14, after the code existed)
+
+PR-7b's three reviews (T7.8) found rules that no case held. The fix round (an Opus agent) added eight cases on
+2026-12-14, each from a record row of that day, which its `why` (or `note`) names. Unlike the cases above, these were
+written **after the code existed**, and the writer had read the code. So each case was also shown to hold its rule:
+the rule's code was changed on a copy outside the tree (served to the test by a load hook in a vitest config of the
+writer's own; no file of the tree changed), and the case went red for the stated reason, while the unchanged code
+stays green. No case or expected value above changed.
+
+| Case | The record's row | The change on the copy | Red |
+|---|---|---|---|
+| `after-lock.json` `wo-continue-over-left-over-temp-files` | 5.4 "`applying/` write order": a left-over `<name>.tmp` is removed by its name before the `wx` open | `handoff-spawn.ts`: the removal left out (review 1 F1's mutant A) | no spawn, 3 of 3 systems |
+| `after-lock.json` `fs-restart-started-stands-folder-kept` | 5.4 "After a failed spawn": `applying/` is removed only when this hand-off created it and `started` is absent | `handoff-spawn.ts`: the `started` test left out (mutant B) | the folder removed, 3 of 3 |
+| `cap.json` `cap-a-reset-takes-every-marker-name` | 5.4 "`finish-<n>` cap" (a): every name `finish-<digits>` and `launch-<digits>` (owner 2026-12-14, O-2) | `handoff.ts`: the marker names `[1-3]` only | `finish-4` stays |
+| `cap.json` `cap-a-keeps-every-marker-name-on-this-computer` | the same row: where (a) does not apply, (a) deletes none of them | `handoff.ts`: (a) deletes on this computer and boot too | `finish-1` gone (28 older rows red too) |
+| `cap.json` `cap-a-boot-13-digits-names-no-computer` | the same row (a): `os` and `boot` read as the apply reads them (5.5 "Reading `handoff.txt`") | `handoff.ts`: `boot` up to 13 digits | refused, not `confirm` |
+| `cap.json` `cap-b-boot-12-digits-is-this-boot` | the same row (a) and (b) | `handoff.ts`: `boot` up to 11 digits | `confirm`, not refused |
+| `cap.json` `count` `cnt-boot-12-digits-counts` | 5.3 "`helper-blocked` lines": `boot` 1 to 12 digits, read as a number | `last-result.ts`: `boot` up to 11 digits | count 0, not 1 |
+| `cap.json` `count` `cnt-boot-13-digits-stops` | the same row: a longer `boot` names no computer | `last-result.ts`: `boot` up to 13 digits | count 2, not 0 |
+
+`{boot:12}` and `{boot:13}` are new placeholders (`schema.md`). The readers took one key each:
+`updates-after-lock.test.ts` now reads a `continue` case's `justBeforeTheSpawn.only`, and its failed-spawn cases may
+let `started` stand from the spawn on (the knob `startedAtSpawn`).
+
+`after-lock.json`'s `writeOrder.why` still quotes the record's "Order" as it stood at the first writing ("lock,
+teardown, write applying/ ..."). The record now gives the order as the code runs it: the teardown, the lock, the
+child processes ended, then the writes (T7.8 review 1 N7). The `why` is words, and no value rests on that order here.
+
 ## Readings that stand (the writer's, each from the record's words; a reviewer may ask for a ruling)
 
 - **A second `handoff-aborted` in a row is not written** (`order.json` `ord-abort-twice-one-line`): the record now says
@@ -186,6 +215,10 @@ already follow the record. No case or expected value changed.
   `handoff.txt` it rewrites; and what it does with the other lines of a file it rewrites "with all five keys".
 - A `continue` call in which the first reads of `handoff.txt` succeed and a later read of it, at the cap's (a), fails
   (the record keeps the markers then; the cases' fault makes every read of the file fail, so the call ends `none`).
+- The app's bound for `os` (1 to 16 of `[a-z0-9]`) in `handoff.txt` and in a `helper-blocked` line: no case can show
+  it there, since no value outside the bound equals a system token (a copy of `handoff.ts` that takes 17 characters
+  left every case of `updates-handoff.test.ts` green; T7.8). The bound shows only where another system's `os` decides,
+  in `apply.lock.d/owner` (A3 (3), `../step1-removal/`).
 
 ## No key
 

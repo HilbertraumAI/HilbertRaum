@@ -382,7 +382,8 @@ describe('the cleared line: its token, its file and its failure (record §4.5 "T
 // failed-hand-off count against T7.0g's golden (tests/fixtures/updates/handoff/cap.json `count.vectors`, written from the
 // record before the code), each vector's lines written to a scratch drive and read back through the module's own read;
 // and cap (b)'s `helper-blocked` line, appended unless the last valid line already is this version's of this computer
-// and boot. `{os}` is this computer's system token, `{boot}` its boot time; both are inputs of the count, never read here.
+// and boot. `{os}` is this computer's system token, `{boot}` its boot time (`{boot:<n>}`: written with leading zeros to n
+// digits, T7.8); both are inputs of the count, never read here.
 const CAP = JSON.parse(readFileSync(join(DESKTOP_ROOT, 'tests', 'fixtures', 'updates', 'handoff', 'cap.json'), 'utf8')) as {
   count: { vectors: Array<{ id: string; lines: string[] | null; count: number }> }
 }
@@ -392,6 +393,7 @@ const filled = (line: string): string =>
   line
     .replaceAll('{other.os}', 'darwin')
     .replaceAll('{os}', COMPUTER.os)
+    .replace(/\{boot:([0-9]+)\}/g, (_all, width: string) => String(COMPUTER.boot).padStart(Number(width), '0'))
     .replace(/\{boot([+-][0-9]+)?\}/g, (_all, delta: string | undefined) => String(COMPUTER.boot + Number(delta ?? 0)))
 
 describe('the failed-hand-off count (cap.json count.vectors; record §5.4 (d))', () => {

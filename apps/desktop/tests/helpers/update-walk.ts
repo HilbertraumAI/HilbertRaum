@@ -744,10 +744,10 @@ export function newRun(part: string): Run {
   return new Run(id, dir)
 }
 
-/** Part 0 in the run folder RUN_VARIABLE names, its id and path kept (the owner's antivirus exclusion covers that one
- *  folder, T7.7b step 2): an existing folder's marker must name the same run; a folder of that name that is gone (part
- *  3's final teardown removed it) is made again with a fresh marker. Null when RUN_VARIABLE is unset: part 0 makes a
- *  new run. */
+/** Part 0 in the run folder RUN_VARIABLE names, its id and path kept (the walk needs one run folder that the security
+ *  program on its computer leaves alone, T7.7b step 2): an existing folder's marker must name the same run; a folder
+ *  of that name that is gone (part 3's final teardown removed it) is made again with a fresh marker. Null when
+ *  RUN_VARIABLE is unset: part 0 makes a new run. */
 export function reuseRun(): Run | null {
   const named = process.env[RUN_VARIABLE]
   if (named === undefined || named === '') return null
@@ -1703,11 +1703,12 @@ export class Walk {
   /** The per-start folders (`<run>\t\ns*.tmp`) the walk recorded as a walk build's: the kill rules' and CLEAN's. Only
    *  walk starts get `<run>\t` as TEMP, so the sweep also finds a killed stub's folder that no process path names. */
   readonly unpack = new Set<string>()
-  /** TEMP and TMP of every start that can start an app (`appEnv`): `<run>\t`. Norton removes the unpacked HilbertRaum.exe
-   *  of the walk's vB under %TEMP% (T7.7b step 2, S-2; ledger Δ-124); the owner excludes the run folder for the walk.
-   *  Each start's stub unpacks there into a folder of its own (`ns*.tmp\app\`, #1043's fix), and the apply the app hands
-   *  off to inherits it (§5.4 "Environment" keeps TEMP and TMP). The walk's own processes (vitest, the PowerShell
-   *  server, the holders, the decoys) keep the real %TEMP%. */
+  /** TEMP and TMP of every start that can start an app (`appEnv`): `<run>\t`. A security program can remove the
+   *  unpacked HilbertRaum.exe of the walk's vB under %TEMP% (T7.7b step 2, S-2; ledger Δ-124), so the walk needs a run
+   *  folder that the security program on its computer leaves alone. Each start's stub unpacks there into a folder of
+   *  its own (`ns*.tmp\app\`, #1043's fix), and the apply the app hands off to inherits it (§5.4 "Environment" keeps
+   *  TEMP and TMP). The walk's own processes (vitest, the PowerShell server, the holders, the decoys) keep the real
+   *  %TEMP%. */
   readonly appTemp: string
   /** F8: the builds against HEAD in BUILD_PATHS, read at the part's open (parts 1 to 3): G0 fails on a line here. */
   buildsDrift: string | null = null
@@ -1790,7 +1791,10 @@ export class Walk {
     this.decoyDir = join(realTemp(), `hr-walk-decoy-${this.run.id}`)
     fs.mkdirSync(this.decoyDir, { recursive: true })
     const exe = join(this.decoyDir, 'HilbertRaum.exe')
-    if (!fs.existsSync(exe)) fs.copyFileSync(process.execPath, exe)
+    // Only a file this call copied itself is started (T7.8 security review N4): whatever stands at the name (left by a
+    // part ended before its close(), or put there by another program) is removed first, and the copy never overwrites.
+    fs.rmSync(exe, { force: true })
+    fs.copyFileSync(process.execPath, exe, fs.constants.COPYFILE_EXCL)
     const decoy = spawn(exe, ['-e', 'setInterval(() => {}, 3600000)'], { stdio: 'ignore', windowsHide: true, env: scrubbedEnv() })
     this.decoyPid = decoy.pid ?? 0
     this.spawned.set(this.decoyPid, decoy)

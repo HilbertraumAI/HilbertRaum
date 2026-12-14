@@ -269,7 +269,13 @@ then German) and what to do by hand. "The update file" is the file the user inst
   vielleicht das Update. Wähle „Auf diesem Computer erneut versuchen“; wenn das nicht hilft, schließe
   das Update an einem anderen Computer ab, oder bitte deine IT-Betreuung, HilbertRaum das Installieren
   seiner Updates zu erlauben."
-- **By hand:** for the IT administrator, `user-guide.md` §14 "Computers that control what may run";
+- **By hand:** HilbertRaum tries at most three times per computer and boot (the `finish-<n>` markers,
+  or the `helper-blocked` lines of this `os=` and `boot=`). The tries come back after a **Restart** of
+  the computer, on another computer, and (for the count of `helper-blocked` lines) after the update is
+  imported again (its `cleared` line). On Windows ask for Restart, not Shut down: with Fast Startup on,
+  Windows' default on most computers, a shut-down keeps the same boot, so the tries stay used up
+  ([`app-updates.md`](app-updates.md) §5.3 `boot`, §5.4 "`finish-<n>` cap"). For the IT administrator,
+  `user-guide.md` §14 "Computers that control what may run";
   `class=cwd-too-long` means the HilbertRaum folder is too deep on Windows (move it closer to the top of
   the drive). On a drive opened through a network path the update cannot start either
   ([`known-limitations.md`](known-limitations.md) "App updates: the hand-off").

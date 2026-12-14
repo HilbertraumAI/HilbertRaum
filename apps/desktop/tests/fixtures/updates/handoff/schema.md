@@ -38,7 +38,8 @@ In a file's text, a log line, a result line or an answer:
 - `{pid}`: the app's own `process.pid`. `{ppid}`: its parent's. `{pid.dead}`: a number no live process has.
   `{pid.live}`: a live process that is neither the app nor its parent.
 - `{boot}`: this computer's boot time in epoch seconds, as release 1 computes it (record 5.3 `boot`). `{boot+300}`,
-  `{boot+301}`, `{boot-301}`: that number plus or minus so many seconds.
+  `{boot+301}`, `{boot-301}`: that number plus or minus so many seconds. `{boot:12}`, `{boot:13}`: that number written
+  with leading zeros to 12 or 13 digits (T7.8).
 - `{root}`: the drive root as release 1 resolved it.
 - `<token16>`: 16 lower-case hex characters (record 5.1 "A token": release 1's app). `<uuid>`: a `crypto.randomUUID()`
   text. `<n>`: one or more decimal digits. Each is matched by its shape.
