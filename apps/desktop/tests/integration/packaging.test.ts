@@ -514,6 +514,35 @@ describe("electron-builder.yml's AppImage runtime is the static one (app-update 
   })
 })
 
+// #1043 (the update walk's S-14): with `portable.unpackDirName` unset, electron-builder names one `%TEMP%\<id>` per
+// build, so every start of one build unpacked into the same folder, and a second start emptied it under the running
+// app (its renderer never started; the walk's K3 failed about half the time). `true` gives each start its own
+// `$PLUGINSDIR\app`: electron-builder 26.18.0 defines UNPACK_DIR_NAME for a string and for any falsy value
+// (`NsisTarget.js`), so the documented `false` still gives the per-build folder and a string one fixed folder. Only
+// `npm run package:win` reads the value, so the green gate pins it.
+describe('the Windows portable stub unpacks each start into a folder of its own (#1043)', () => {
+  it('pins portable.unpackDirName to the boolean true: unset, false or a string share one unpack folder between starts', () => {
+    expect(builderConfig().portable?.unpackDirName).toBe(true)
+  })
+
+  // What `true` does is read from the installed electron-builder, as the fuse rows read theirs: a bump that changed
+  // the mapping would bring the shared folder back with the setting unchanged. Whitespace and quotes are free; the
+  // condition and the `!ifdef` are not.
+  it("the installed electron-builder still maps true to the per-start folder: UNPACK_DIR_NAME only for a string or a falsy value, $PLUGINSDIR\\app unless it is defined", () => {
+    const recheck = "electron-builder's portable unpack folder changed: re-check #1043's portable.unpackDirName: true after this bump"
+    const target = builderFile('out', 'targets', 'nsis', 'NsisTarget.js')
+    expect(target.match(/\bUNPACK_DIR_NAME\b/g), `${recheck} (NsisTarget.js names UNPACK_DIR_NAME once)`).toHaveLength(1)
+    expect(target, `${recheck} (NsisTarget.js defines it only for a string or a falsy value)`).toMatch(
+      /\bif\s*\(\s*typeof\s+unpackDirName\s*===\s*(["'])string\1\s*\|\|\s*!\s*unpackDirName\s*\)\s*\{?\s*defines\.UNPACK_DIR_NAME\s*=/
+    )
+    const nsi = builderFile('templates', 'nsis', 'portable.nsi')
+    expect(nsi.match(/\bStrCpy\s+\$INSTDIR\b/g), `${recheck} (portable.nsi sets $INSTDIR twice)`).toHaveLength(2)
+    expect(nsi, `${recheck} (portable.nsi leaves $PLUGINSDIR\\app only under !ifdef UNPACK_DIR_NAME)`).toMatch(
+      /\bStrCpy\s+\$INSTDIR\s+"\$PLUGINSDIR\\app"\s+!ifdef\s+UNPACK_DIR_NAME\s+StrCpy\s+\$INSTDIR\s+"\$TEMP\\\$\{UNPACK_DIR_NAME\}"\s+!endif\b/
+    )
+  })
+})
+
 // #769: release.yml's build-win runs this file, third-party-notices.test.ts and asar-unpack-closure.test.ts against the
 // build it just packaged, naming it through HILBERTRAUM_PACKED_ASAR / _EXE. Unset, every real-archive row skips, so the
 // step also sets HILBERTRAUM_PACKED_REQUIRED=1: a renamed variable or a moved build then fails here instead.

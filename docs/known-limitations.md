@@ -203,7 +203,17 @@ password recovery — are documented in
 - **The single-instance guard is `userData`-scoped, not workspace-scoped (#208).**
   `app.requestSingleInstanceLock()` refuses a second app instance on the same `userData` —
   which covers the incident class (two portable release builds, or two runs of the same
-  build), and dev builds keep their own `-dev` suffix. It does NOT cover two processes with
+  build), and dev builds keep their own `-dev` suffix. On Windows, two runs of the same build are
+  covered only since #1043's fix (`portable.unpackDirName: true`; #1043 fixed in PR-7b, owner
+  2026-12-14; the update walk's S-14): before it, every start of one portable build unpacked into the
+  same temporary folder, and a second start emptied that folder under the running app (233 of its
+  242 unpacked files gone within about 1 s, among them the OCR worker, the model list and the
+  language files) before it reached the lock about 25 s later; a first start still opening could then
+  stay without a window. Now each start unpacks into a folder of its own: the second start unpacks
+  its own copy, loses the lock, brings the running app's window forward and exits, and the running
+  app keeps all its files (measured once on a scratch build with the setting, app-update spike 1:
+  242 of 242 kept; the update walk checks it again). Its cost is the next entry. It does NOT cover
+  two processes with
   *different* `userData` pointed at one drive workspace: **two user accounts on one computer**
   (fast user switching), each starting the app from the same drive, since `userData` lives in
   each account's own profile (found in #876's analysis; the one case an ordinary user can
@@ -235,6 +245,16 @@ password recovery — are documented in
   instead of opening it — but every build up to 0.1.59 ignores the stamp, so an old artifact
   from that line still opens a newer workspace silently; delete old artifacts as the update
   procedure says.
+- **On Windows, a start that is killed leaves its unpacked copy of the app in the temporary
+  folder (#1043's fix; accepted).** Each start of the portable exe unpacks the app into a folder of
+  its own, `%TEMP%\ns*.tmp\app`, and removes it after the app quits. A start whose small launcher
+  process (the stub) is ended from outside (Task Manager, a crash, a power loss) leaves its
+  `%TEMP%\ns*.tmp` folder behind: about 0.6 GB each time, program files only (the workspace stays
+  on the drive). Before the fix the unpacked copy was left at most once per build, because the next
+  start of that build emptied and reused its one folder. HilbertRaum does not remove such folders,
+  and whether Windows' own clean-up of temporary files does was not measured. Such a folder holds
+  `app\HilbertRaum.exe`; deleting it while no HilbertRaum is running frees the space
+  ([`app-updates.md`](app-updates.md) §5.11).
 - **A pre-envelope build cannot open a v2 (envelope) vault.** New vaults — and any vault after
   its first password change — use the descriptor-v2 envelope (`security-model.md`). An older
   app version derives the correct KEK and even passes the verifier, but then tries to decrypt
