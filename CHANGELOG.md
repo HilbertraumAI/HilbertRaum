@@ -108,6 +108,11 @@ from its first public `1.0.0` release onward.
   the processor alone, to these questions only. English questions about German documents work as before (#1003).
 - On Windows, an engine install or reinstall that starts right after the app checked the same engine no longer
   fails now and then with "files in use": the check could still be holding one of the engine's files (#1033).
+- Starting the Windows portable app a second time while the first start was still opening no longer leaves the
+  first window hidden. Every start unpacked the app into the same temporary folder, and the second start could
+  empty it under the first. Each start now unpacks into a folder of its own. A start that is killed (in Task
+  Manager, for example) leaves its folder in the temporary folder (`%TEMP%`), about 1.1 GB once the app had
+  started; you can delete it while HilbertRaum is not running (#1043).
 
 ### Security
 
