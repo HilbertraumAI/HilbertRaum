@@ -249,9 +249,12 @@ password recovery — are documented in
   folder (#1043's fix; accepted).** Each start of the portable exe unpacks the app into a folder of
   its own, `%TEMP%\ns*.tmp\app`, and removes it after the app quits. A start whose small launcher
   process (the stub) is ended from outside (Task Manager, a crash, a power loss) leaves its
-  `%TEMP%\ns*.tmp` folder behind: about 0.6 GB each time, program files only (the workspace stays
-  on the drive). Before the fix the unpacked copy was left at most once per build, because the next
-  start of that build emptied and reused its one folder. HilbertRaum does not remove such folders,
+  `%TEMP%\ns*.tmp` folder behind, program files only (the workspace stays on the drive): about
+  1.1 GB when the app had already started (the unpacked app, a second unpacked copy the launcher keeps
+  beside it, and the archive), about 0.15 GB when it was ended before that (measured by the update
+  walk, T7.7b). Before the fix a killed launcher already left about 0.6 GB there (the second copy and
+  the archive), and the unpacked app itself at most once per build, because the next start of that
+  build emptied and reused its one folder. HilbertRaum does not remove such folders,
   and whether Windows' own clean-up of temporary files does was not measured. Such a folder holds
   `app\HilbertRaum.exe`; deleting it while no HilbertRaum is running frees the space
   ([`app-updates.md`](app-updates.md) §5.11).

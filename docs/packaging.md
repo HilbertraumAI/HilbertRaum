@@ -193,7 +193,7 @@ Key config points:
   `templates/nsis/portable.nsi` unpacks into the per-start `$PLUGINSDIR\app` (`%TEMP%\ns*.tmp\app`).
   `packaging.test.ts` pins the boolean `true` and re-reads both installed files, so an electron-builder
   bump that changes this mapping goes red. The cost: a stub that is killed leaves its
-  `%TEMP%\ns*.tmp` behind, about 0.6 GB each time (`known-limitations.md` "Security & privacy";
+  `%TEMP%\ns*.tmp` behind, about 1.1 GB once its app has started (`known-limitations.md` "Security & privacy";
   [`app-updates.md`](app-updates.md) §5.11).
 - **The Linux AppImage uses electron-builder's static runtime** (`toolsets.appimage: "1.0.3"` in
   `electron-builder.yml`, app-update T7.12, G-6 (a); [`app-updates.md`](app-updates.md) §3.6, F-21).

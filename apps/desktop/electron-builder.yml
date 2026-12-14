@@ -233,8 +233,8 @@ portable:
   # "string" || !unpackDirName` (a generated per-build id for `false`, a fixed folder for a string), and
   # templates/nsis/portable.nsi unpacks into the per-start "$PLUGINSDIR\app" only when UNPACK_DIR_NAME is not defined.
   # tests/integration/packaging.test.ts pins the boolean and re-reads both installed files, so an electron-builder bump
-  # that changes this mapping goes red. The cost: a stub that is killed leaves its %TEMP%\ns*.tmp behind, about 0.6 GB
-  # each time (docs/known-limitations.md, docs/app-updates.md §5.11).
+  # that changes this mapping goes red. The cost: a stub that is killed leaves its %TEMP%\ns*.tmp behind, about 1.1 GB
+  # once its app has started (docs/known-limitations.md, docs/app-updates.md §5.11).
   unpackDirName: true
 
 mac:
