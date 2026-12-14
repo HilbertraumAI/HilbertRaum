@@ -2472,6 +2472,14 @@ export interface RunRef {
   recorder?: string
   /** A fault for the harness's own rows (T7.10b round 4, N-4): every environment read fails with it. No case row sets it. */
   envFault?: string
+  /**
+   * A process of the run may still start a stand-in after the script has ended (a joint row: the apply's last `start`,
+   * T7.13). `images` is then not read while the script runs or a process of the run lives, within the wait: its
+   * write-open of a stand-in makes a start that lands during it fail (Windows maps no image a handle holds open for
+   * writing: a sharing violation), so that stand-in never runs and never records (PR-7b CI rounds 1 and 3: "0 starts").
+   * The run's tree keeps the wait going meanwhile; once it is empty no start can follow, and `images` is read as before.
+   */
+  lateStarts?: boolean
 }
 
 /**
@@ -3654,13 +3662,17 @@ export class Harness {
    * bound (round 4, nit b), so the caller fails the run for any that never recorded (T7.10b round 3, N-1). Past `waitMs` only a stand-in that may still be starting (its
    * environment carries the recorder, or could not be read: round 4, N-4) is waited for, up to `imagesMs`: the
    * antivirus may hold its start (review M-3); one run without the recorder never records, and a file the antivirus
-   * holds with no process is no start (round 2).
+   * holds with no process is no start (round 2). With `run.lateStarts` the stand-in images are not read while the
+   * script runs or `_descendants` lists a process, within `waitMs` (a start may still come, and the read's write-open
+   * would refuse it), and are read again at the bound.
    */
   async _settleRun(run: RunRef, waitMs: number, imagesMs = waitMs): Promise<Settled> {
     const t0 = Date.now()
-    const look = async (): Promise<{ running: boolean; tree: Proc[]; images: string[] }> => {
+    const look = async (): Promise<{ running: boolean; tree: Proc[]; images: string[]; unread: boolean }> => {
       const end = run.endMs()
-      return { running: end === null, tree: await this._descendants(run.pid, run.startMs, end), images: run.images?.() ?? [] }
+      const tree = await this._descendants(run.pid, run.startMs, end)
+      const unread = run.lateStarts === true && (end === null || tree.length > 0) && Date.now() - t0 < waitMs
+      return { running: end === null, tree, images: unread ? [] : run.images?.() ?? [], unread }
     }
     const seen = new Map<string, SeenStandIn>()
     let lastSeenAt = 0
@@ -3704,6 +3716,9 @@ export class Harness {
     const waitedMs = Date.now() - t0
     const notes: string[] = []
     const killed: number[] = []
+    // A last look that left the images unread (`lateStarts`, the bound reached while a process of the run lived): the
+    // bound judges and ends the stand-ins as they stand now.
+    if (now.unread) now = { ...now, images: run.images?.() ?? [], unread: false }
     // The stand-ins still running at the bound are seen before any kill, so none escapes the judgement; only these were
     // running at the bound (round 4, nit b).
     for (const s of await watchStandIns(now.images, true)) s.atBound = true
@@ -4737,8 +4752,9 @@ class CaseRun {
     if (this.jointStart(ev)) {
       // A joint row (T7.13): the start file has handed over and ended; the resume it started runs on. The run's processes
       // (the resume and what it starts) are waited for before anything the event set up ends, so a cross-os row's live
-      // process lives through the whole apply, and must still live now.
-      records = await this.collectStarts()
+      // process lives through the whole apply, and must still live now. The apply starts the app after the start file
+      // has ended: no write-open of a stand-in while a process of the run lives (RunRef `lateStarts`).
+      records = await this.collectStarts(true)
       if (this.jointLivePid !== null && !isAlive(this.jointLivePid)) this.problems.push(`harness: the cross-os row's live process ${this.jointLivePid} (handoff.txt's pid) had ended before the run did: the row proves nothing about a live pid`)
       await this.hn.cleanup()
     } else {
@@ -6035,9 +6051,10 @@ class CaseRun {
    * Windows: `Harness._settleRun` (the script's tracked child, its children made before it ended and theirs, stand-in
    * images held), and for a bash twin (Git Bash) then the MSYS processes that carry this run's HRH_REC (T7.10b round 6:
    * an orphaned background start no process tree shows). POSIX: the processes that carry this run's HRH_REC, each checked
-   * again just before its kill, which ends that process alone.
+   * again just before its kill, which ends that process alone. `lateStarts`: a joint row's, whose apply starts the app
+   * after the start file has ended (RunRef `lateStarts`).
    */
-  private async collectStarts(): Promise<StartRecord[]> {
+  private async collectStarts(lateStarts = false): Promise<StartRecord[]> {
     if (process.platform === 'win32') {
       // A stand-in still starting (its image in use, no record yet) gets the rest of the child budget, counted from the
       // spawn, never less than waitMs: row files 45 s after the spawn on the box, 195 s on CI (T7.10b review M-3).
@@ -6047,7 +6064,7 @@ class CaseRun {
       // its recorder, so one that never recorded was still starting; one without it ran unrecorded (the script's).
       const recorder = join(this.hn._support(), 'recorder.cjs').split(sep).join('/')
       const envFault = this.hn._envFault()
-      const r = await this.hn._settleRun({ pid: this.scriptPid, startMs: this.runStart, endMs: () => this.scriptEnd(), images: () => (this.twin === 'cmd' ? this.busyImages() : []), recorder, ...(envFault === undefined ? {} : { envFault }) }, settleMs, rest)
+      const r = await this.hn._settleRun({ pid: this.scriptPid, startMs: this.runStart, endMs: () => this.scriptEnd(), images: () => (this.twin === 'cmd' ? this.busyImages() : []), recorder, ...(envFault === undefined ? {} : { envFault }), ...(lateStarts ? { lateStarts } : {}) }, settleMs, rest)
       for (const n of r.notes) this.note(n)
       // T7.10b round 3 (N-1, the orchestrator's ruling): every stand-in process seen that never recorded fails the run,
       // whatever else was recorded; the label says whose it is (N-2: from the process's own environment). Round 4: an
