@@ -514,12 +514,12 @@ describe("electron-builder.yml's AppImage runtime is the static one (app-update 
   })
 })
 
-// #1043 (the update walk's S-14): with `portable.unpackDirName` unset, electron-builder names one `%TEMP%\<id>` per
-// build, so every start of one build unpacked into the same folder, and a second start emptied it under the running
-// app (its renderer never started; the walk's K3 failed about half the time). `true` gives each start its own
-// `$PLUGINSDIR\app`: electron-builder 26.18.0 defines UNPACK_DIR_NAME for a string and for any falsy value
-// (`NsisTarget.js`), so the documented `false` still gives the per-build folder and a string one fixed folder. Only
-// `npm run package:win` reads the value, so the green gate pins it.
+// #1043: with `portable.unpackDirName` unset, electron-builder names one `%TEMP%\<id>` per build, so every start of
+// one build unpacked into the same folder, and a second start emptied it under the running app (a first start still
+// opening then never showed its window). `true` gives each start its own `$PLUGINSDIR\app`: electron-builder 26.18.0
+// defines UNPACK_DIR_NAME for a string and for any falsy value (`NsisTarget.js`), so the documented `false` still
+// gives the per-build folder and a string one fixed folder. Only `npm run package:win` reads the value, so the green
+// gate pins it.
 describe('the Windows portable stub unpacks each start into a folder of its own (#1043)', () => {
   it('pins portable.unpackDirName to the boolean true: unset, false or a string share one unpack folder between starts', () => {
     expect(builderConfig().portable?.unpackDirName).toBe(true)
