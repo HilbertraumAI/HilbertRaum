@@ -3304,6 +3304,11 @@ export const it: UiCatalog<'it'> = {
     'aprirla, installa la versione più recente: scegli «Installa aggiornamento da file…». Se non hai ' +
     'un file di aggiornamento per la versione più recente, puoi scaricarne uno da ' +
     '{address}/from/{version}.',
+  'main.workspace.newerInProgress':
+    'Questa area di lavoro è stata usata l’ultima volta con una versione più recente di HilbertRaum, ' +
+    'quindi questa versione non può aprirla. La tua area di lavoro non è stata modificata. Per ' +
+    'aprirla, completa prima l’aggiornamento avviato su questa unità: scegli «Continua ' +
+    'l’aggiornamento».',
   'main.workspace.createFailed': 'Non è stato possibile creare l’area di lavoro.',
   'main.workspace.passwordTooShort': 'La password deve avere almeno {min} caratteri.',
   'main.workspace.exists':

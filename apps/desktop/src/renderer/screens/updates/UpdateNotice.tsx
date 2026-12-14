@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Banner, Button, type BannerTone } from '../../components'
 import { useT } from '../../i18n'
 import { RELEASES_ADDRESS, UPDATE_ADDRESS } from '@shared/update-address'
@@ -58,6 +58,8 @@ export interface UpdateNoticeProps {
   readonly heading?: ReactNode
   /** The notice's own buttons, in the frame's place for them, after its two parts (T7.9 part C; R-6). */
   readonly actions?: ReactNode
+  /** The id of the notice's text, which a notice slot's offer button is described by (T7.8 A6, as `ReadyOffer`'s). */
+  readonly textId?: string
 }
 
 /**
@@ -98,7 +100,8 @@ export function UpdateNotice({
   children,
   kit = false,
   heading,
-  actions
+  actions,
+  textId
 }: UpdateNoticeProps): JSX.Element {
   const { t } = useT()
   return (
@@ -117,7 +120,7 @@ export function UpdateNotice({
       }
     >
       {heading}
-      <p>{message.text}</p>
+      <p id={textId}>{message.text}</p>
       {message.detail !== null && <p>{message.detail}</p>}
       {children}
       {/* The banner itself is not keyed: it stays the same element. */}
@@ -259,6 +262,8 @@ export function UpdateNoticeSlot({
   }
   // "Copy update details for support" of this window not answered yet: "Try again" is `disabled`, as the import button.
   const copyPending = useSupportCopyPending()
+  // The notice's text, which the slot's offer buttons are described by, as `ReadyOffer`'s is (T7.8 A6; rulings Q18).
+  const textId = useId()
 
   const drive = status?.drive.kind === 'prepared' ? status.drive : null
   const damaged = drive?.notice != null
@@ -368,6 +373,7 @@ export function UpdateNoticeSlot({
                 offer={offer.kind === 'ready' ? { kind: 'ready', version: offer.version } : { kind: 'continue' }}
                 label={t('updates.outcome.helperBlocked.retry')}
                 held={offerHeld}
+                describedBy={textId}
                 onPress={pressed}
               />
             ) : outcome.code === 'UPD-FALLBACK' && onTryAgain !== undefined ? (
@@ -395,7 +401,9 @@ export function UpdateNoticeSlot({
           children:
             summary !== null ? (
               <>
-                <h3 className="staged-summary-title">{t('updates.staged.summaryTitle')}</h3>
+                {/* T7.8 A10: an h2, under the page's h1 on Home and in Settings (the notice has no heading above it);
+                    _was:_ an h3, the prepared update's card's level, with no h2 above it here. */}
+                <h2 className="staged-summary-title">{t('updates.staged.summaryTitle')}</h2>
                 <p>{summary}</p>
               </>
             ) : undefined
@@ -414,6 +422,7 @@ export function UpdateNoticeSlot({
                 offer={{ kind: 'continue' }}
                 label={t('updates.offer.continue.button')}
                 held={offerHeld}
+                describedBy={textId}
                 onPress={pressed}
               />
             ) : undefined
@@ -431,6 +440,7 @@ export function UpdateNoticeSlot({
                 offer={{ kind: 'ready', version: choice.version }}
                 label={t('updates.offer.ready.button')}
                 held={offerHeld}
+                describedBy={textId}
                 onPress={pressed}
               />
             ) : undefined
@@ -529,6 +539,23 @@ export function UpdateNoticeSlot({
     setSaid(text === null ? null : { lines: [text] })
   })
 
+  // T7.8 A1, A2 (record §3.7 "What a screen reader hears, and where the focus goes"): the refusal of the slot's own
+  // hand-off call takes the notice's place, so the pressed button ("Restart and update", "Continue the update", "Try
+  // again on this computer") leaves the page; the focus goes to the refusal's first control. Its ✕ brings the notice
+  // back; the focus goes to that notice's first control. Both by the slot's FOCUSABLE rule, else to the slot itself, and
+  // only while the focus is in the slot or has fallen to the page; the box's own place never takes it (its ✕ hands it
+  // here). _Was:_ the focus fell to the page at the refusal, and the ✕ gave it to the box's unnamed place.
+  const boxRefusalWas = useRef(false)
+  useLayoutEffect(() => {
+    const turnedNow = boxRefusal !== boxRefusalWas.current
+    boxRefusalWas.current = boxRefusal
+    const slot = slotRef.current
+    if (!turnedNow || !front || slot === null) return
+    const active = document.activeElement
+    if (active !== null && active !== document.body && active.isConnected && !slot.contains(active)) return
+    ;(slot.querySelector<HTMLElement>(FOCUSABLE) ?? slot).focus()
+  })
+
   // `shown`, once per mount for each code, after the commit that put its text into the page; never awaited (N-9).
   useEffect(() => {
     if (code === null || reported.current.has(code)) return
@@ -546,7 +573,7 @@ export function UpdateNoticeSlot({
   return (
     <div ref={slotRef} className="update-notice-slot" tabIndex={-1}>
       <StatusRegion said={said} />
-      {shown !== null && <UpdateNotice {...shown} />}
+      {shown !== null && <UpdateNotice {...shown} textId={textId} />}
       {box && updates !== undefined && (
         <ImportControl updates={updates} intro={null} keepWorking={false} handoffOnly front={front} />
       )}

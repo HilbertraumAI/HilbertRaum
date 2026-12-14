@@ -3064,6 +3064,10 @@ export const tr: UiCatalog<'tr'> = {
     'onu açamıyor. Çalışma alanınız değişmedi. Açmak için daha yeni sürümü kurun: “Dosyadan ' +
     'güncelleme kur…” seçeneğini seçin. Daha yeni sürüm için bir güncelleme dosyanız yoksa ' +
     '{address}/from/{version} adresinden indirebilirsiniz.',
+  'main.workspace.newerInProgress':
+    'Bu çalışma alanı en son HilbertRaum’un daha yeni bir sürümüyle kullanıldı, bu yüzden bu sürüm ' +
+    'onu açamıyor. Çalışma alanınız değişmedi. Açmak için önce bu sürücüde başlatılan güncellemeyi ' +
+    'tamamlayın: “Güncellemeye devam et” seçeneğini seçin.',
   'main.workspace.createFailed': 'Çalışma alanı oluşturulamadı.',
   'main.workspace.passwordTooShort': 'Parola en az {min} karakter olmalıdır.',
   'main.workspace.exists':

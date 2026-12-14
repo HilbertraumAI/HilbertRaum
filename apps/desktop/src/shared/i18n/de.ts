@@ -3298,6 +3298,11 @@ export const de: Record<keyof typeof en, string> = {
     'kann diese Version ihn nicht öffnen. Dein Arbeitsbereich ist unverändert. Um ihn zu öffnen, ' +
     'installiere die neuere Version: Wähle „Update aus Datei installieren…“. Wenn du keine ' +
     'Update-Datei dafür hast, kannst du eine unter {address}/from/{version} herunterladen.',
+  'main.workspace.newerInProgress':
+    'Dieser Arbeitsbereich wurde zuletzt mit einer neueren Version von HilbertRaum benutzt, deshalb ' +
+    'kann diese Version ihn nicht öffnen. Dein Arbeitsbereich ist unverändert. Um ihn zu öffnen, ' +
+    'schließe zuerst das Update ab, das auf diesem Laufwerk begonnen wurde: Wähle „Update ' +
+    'fortsetzen“.',
   'main.workspace.createFailed': 'Der Arbeitsbereich konnte nicht erstellt werden.',
   'main.workspace.passwordTooShort': 'Das Passwort muss mindestens {min} Zeichen lang sein.',
   'main.workspace.exists':

@@ -635,6 +635,14 @@ export interface ImportControlProps {
   readonly handoffOnly?: boolean
   /** The notice slot above this control on the same screen (Settings → Updates, T7.9 part C, rulings Q15). */
   readonly slot?: SlotLink
+  /** Where this control writes how it gives the focus to its import button by its rule (else the place), for Settings →
+   *  Updates to call when it takes Home's "Try again" request, before the file window opens (T7.8 A3). */
+  readonly focusHandle?: ImportFocusHandle
+}
+
+/** How an import place gives the focus to its import button, else to itself (`focusImport`); null until it renders. */
+export interface ImportFocusHandle {
+  focus: (() => void) | null
 }
 
 /**
@@ -679,7 +687,8 @@ export function ImportControl({
   front = true,
   offer = false,
   handoffOnly = false,
-  slot
+  slot,
+  focusHandle
 }: ImportControlProps): JSX.Element {
   const i18n = useT()
   const { t } = i18n
@@ -735,6 +744,11 @@ export function ImportControl({
   // the button's place is none of the texts the region says (record §3.7 "What a screen reader hears, and where the
   // focus goes"), so the sentence beside it is none either.
   const stillFinish = continueHere && place?.kind === 'notice' && place.message.code !== 'UPD-IN-PROGRESS'
+  // T7.8 A8 (owner 2026-12-14, "Reuse Continue's help"): in that frame "What you can do" holds Continue's own help,
+  // `updates.offer.continue.help`, in place of the line's (`updates.policy.managed.help`'s "ask your IT administrator"
+  // contradicted the button beside it); no new text. _Was:_ the line's own help there too.
+  const lineMessage =
+    place?.kind === 'notice' && stillFinish ? { ...place.message, help: t('updates.offer.continue.help') } : null
 
   // ---- What the place's region says (T6.9b F1a, D-1 points 1 and 2; ruling G5) ----------------------------------------
   // `mark` names what stands on screen; a change of it is news, said in approved texts: a run's state (the copying once,
@@ -860,6 +874,8 @@ export function ImportControl({
     const button = importRef.current
     ;(button !== null && !button.disabled ? button : placeRef.current)?.focus()
   }
+  // Written at each render, as the slot writes its link (T7.8 A3): the refs it reads are this control's own.
+  if (focusHandle !== undefined) focusHandle.focus = focusImport
   // The run's Cancel, when it leaves the page while it has the focus (at a stop, at the run's end): the import button
   // takes it. A stable callback ref sees the Cancel go while it is still in the page, before React removes it.
   const cancelNode = useRef<HTMLButtonElement | null>(null)
@@ -886,6 +902,15 @@ export function ImportControl({
     if (cancelLeft.current || ((discarded || offerLeft) && front)) focusImport()
     cancelLeft.current = false
   })
+  // T7.8 A5: a hand-off's refusal drawn in this place stands above the prepared update's card (Settings → Updates, the
+  // unlock screen's sheet) and pushes it down; the offer button that keeps the focus there is scrolled back into view,
+  // as little as it takes. _Was:_ it could end up below the window, the focus out of sight.
+  const refusalDrawn = handoffMessage !== null
+  useLayoutEffect(() => {
+    if (!refusalDrawn || !front) return
+    const active = document.activeElement
+    if (active instanceof HTMLButtonElement && updates.offerButtons.has(active)) active.scrollIntoView({ block: 'nearest' })
+  }, [refusalDrawn])
   /** Where the focus goes when the restart dialog closes and the element it came from is gone or hidden (fix round 1,
    *  F3; record §3.7): to the place, that is its offer while one stands in the page (not hidden behind an open sheet and
    *  not `disabled`), else the import button by its rule, else the place itself. */
@@ -941,7 +966,7 @@ export function ImportControl({
           ? front && <Line text={t('updates.drive.sweeping')} />
           : (
               <UpdateNotice
-                message={place.message}
+                message={lineMessage ?? place.message}
                 helpOpen
                 tone="warning"
                 kit={kit}
@@ -1061,7 +1086,9 @@ export function ImportControl({
           dismiss={{
             kind: 'notice',
             onDismiss: () => {
-              focusImport()
+              // A notice slot's box has no import button: its slot gives the focus to the notice that comes back (T7.8
+              // A2). _Was:_ `focusImport()` there too, which gave it to the box's unnamed place.
+              if (!handoffOnly) focusImport()
               updates.closeOutcome()
             }
           }}

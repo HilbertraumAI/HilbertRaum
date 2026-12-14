@@ -3437,6 +3437,11 @@ export const fr: UiCatalog<'fr'> = {
     '«\u00A0Installer une mise à jour depuis un fichier…\u00A0». Si vous n’avez pas de fichier de ' +
     'mise à jour pour la version plus récente, vous pouvez en télécharger un à l’adresse ' +
     '{address}/from/{version}.',
+  'main.workspace.newerInProgress':
+    'Cet espace de travail a été utilisé pour la dernière fois avec une version plus récente de ' +
+    'HilbertRaum, c’est pourquoi cette version ne peut pas l’ouvrir. Votre espace de travail n’a pas ' +
+    'été modifié. Pour l’ouvrir, terminez d’abord la mise à jour lancée sur ce disque\u00A0: ' +
+    'choisissez «\u00A0Poursuivre la mise à jour\u00A0».',
   'main.workspace.createFailed': 'L’espace de travail n’a pas pu être créé.',
   'main.workspace.passwordTooShort': 'Le mot de passe doit comporter au moins {min} caractères.',
   'main.workspace.exists':

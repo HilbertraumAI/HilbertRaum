@@ -3293,6 +3293,10 @@ export const pl: UiCatalog<'pl'> = {
     'może go otworzyć. Obszar roboczy pozostał bez zmian. Aby go otworzyć, zainstaluj nowszą wersję: ' +
     'wybierz „Zainstaluj aktualizację z pliku…”. Jeśli nie masz pliku aktualizacji do nowszej ' +
     'wersji, możesz go pobrać ze strony {address}/from/{version}.',
+  'main.workspace.newerInProgress':
+    'Ten obszar roboczy był ostatnio używany w nowszej wersji HilbertRaum, dlatego ta wersja nie ' +
+    'może go otworzyć. Obszar roboczy pozostał bez zmian. Aby go otworzyć, najpierw zakończ ' +
+    'aktualizację rozpoczętą na tym dysku: wybierz „Kontynuuj aktualizację”.',
   'main.workspace.createFailed': 'Nie udało się utworzyć obszaru roboczego.',
   'main.workspace.passwordTooShort': 'Hasło musi mieć co najmniej {min} znaków.',
   'main.workspace.exists':

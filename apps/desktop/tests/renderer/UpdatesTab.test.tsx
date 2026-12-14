@@ -2246,6 +2246,26 @@ describe('Settings → Updates — the hand-off’s answers, where the button wa
     expect(screen.queryByText(NOT_DRIVE_APP_TEXT)).not.toBeInTheDocument()
     expect(document.activeElement).toBe(importButton())
   })
+
+  // T7.8 A5 (record §3.7 "Where the focus goes"): the refusal stands in the import place, above the prepared update's
+  // card, and pushes the card down; the offer button that keeps the focus is scrolled back into view, as little as it
+  // takes. jsdom has no layout, so the row records the calls (the setup's no-op stands in for the browser's).
+  it('a refusal drawn above the card scrolls the focused “Restart and update” into view, `block: nearest` (T7.8 A5)', async () => {
+    const scrolled: Array<[Element, unknown]> = []
+    const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element, arg?: unknown) {
+      scrolled.push([this, arg])
+    })
+    try {
+      const user = renderTab(READY, { updatesHandoff: vi.fn(async () => refusedAnswer({ code: 'UPD-NOT-DRIVE-APP', params: {} })) })
+      const button = await pressRestart(user)
+      const shown = await within(installSection()).findByText(NOT_DRIVE_APP_TEXT)
+      expect(shown.compareDocumentPosition(button) & FOLLOWS).toBeTruthy()
+      expect(document.activeElement).toBe(button)
+      expect(scrolled).toEqual([[button, { block: 'nearest' }]])
+    } finally {
+      spy.mockRestore()
+    }
+  })
 })
 
 describe('Settings → Updates — the restart dialog (T7.1 part C; token.json `dialog`)', () => {
@@ -2308,6 +2328,34 @@ describe('Settings → Updates — the restart dialog (T7.1 part C; token.json `
     expect(saidIn(regionIn(installSection()))).toEqual([])
     expect(screen.queryByText(CANCELLED_TEXT)).not.toBeInTheDocument()
     expect(document.activeElement).toBe(button)
+  })
+
+  // T7.8 A9 (record §5.4 "The restart dialog"; §3.7): "Not now" gives the focus back to the offer while the call that
+  // sends its answer still stands. The offer takes it unmarked (no `aria-disabled` when the focus lands: never a focus on
+  // a disabled button), and a press is ignored until that call has ended. _Was:_ marked then, freed with no event.
+  it('“Not now” while its call stands: the focus comes back to an unmarked offer, which ignores a press until the call ends (T7.8 A9)', async () => {
+    const redeem = deferred<HandoffAnswer>()
+    const handoff = vi.fn<PreloadApi['updatesHandoff']>().mockResolvedValueOnce(confirmAnswer()).mockReturnValueOnce(redeem.promise)
+    const user = renderTab(READY, { updatesHandoff: handoff })
+    const button = await pressRestart(user)
+    const dialog = await screen.findByRole('alertdialog', { name: DIALOG_TITLE })
+    const markedAtFocus: Array<string | null> = []
+    button.addEventListener('focus', () => markedAtFocus.push(button.getAttribute('aria-disabled')))
+    await user.click(within(dialog).getByRole('button', { name: NOT_NOW }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    await waitFor(() => expect(document.activeElement).toBe(button))
+    expect(handoff.mock.calls).toEqual([[{ action: 'restart', version: '0.2.0' }], [{ action: 'abort', confirmToken: 'token-7' }]])
+    expect(markedAtFocus).toEqual([null])
+    expect(button).not.toHaveAttribute('aria-disabled')
+    await user.click(button)
+    expect(handoff).toHaveBeenCalledTimes(2)
+
+    redeem.resolve({ kind: 'aborted' })
+    await act(async () => {})
+    await act(async () => {})
+    expect(document.activeElement).toBe(button)
+    expect(button).not.toHaveAttribute('aria-disabled')
+    expect(markedAtFocus).toEqual([null])
   })
 
   it.each<[string, HandoffAnswer, string | null]>([
@@ -3164,6 +3212,48 @@ describe('Settings → Updates — “Continue the update” beside a line befor
     expect(sentence.compareDocumentPosition(button!) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
     expect(sentence.closest('[role="status"], [role="alert"], [role="log"], [aria-live]')).toBeNull()
   })
+
+  // T7.8 A8 (owner 2026-12-14 "Reuse Continue's help"; record §5.7 "Where the offers show"): in that frame, "What you can
+  // do" holds Continue's help, not the line's own, which tells the person to ask their administrator or to get another
+  // copy while the button beside it finishes the update. Where no button stands, the line keeps its own help.
+  it.each<[string, UpdatesStatus, string, MessageKey, MessageKey]>([
+    [
+      'beside UPD-POLICY-MANAGED',
+      updatesStatus({ drive: preparedDrive({ policy: MANAGED, inProgress: true, offer: CONTINUE_OFFER }) }),
+      'UPD-POLICY-MANAGED',
+      'updates.offer.continue.help',
+      'updates.policy.managed.help'
+    ],
+    [
+      'beside UPD-POLICY-INVALID',
+      updatesStatus({ drive: preparedDrive({ policy: INVALID, inProgress: true, offer: CONTINUE_OFFER }) }),
+      'UPD-POLICY-INVALID',
+      'updates.offer.continue.help',
+      'updates.policy.invalid.help'
+    ],
+    [
+      'beside UPD-NOT-AVAILABLE (no keys)',
+      updatesStatus({ available: false, drive: preparedDrive({ inProgress: true, offer: CONTINUE_OFFER }) }),
+      'UPD-NOT-AVAILABLE',
+      'updates.offer.continue.help',
+      'updates.import.notAvailable.help'
+    ],
+    [
+      'UPD-POLICY-MANAGED with no `continue` offered (no button): its own help',
+      updatesStatus({ drive: preparedDrive({ policy: MANAGED, inProgress: true, offer: null }) }),
+      'UPD-POLICY-MANAGED',
+      'updates.policy.managed.help',
+      'updates.offer.continue.help'
+    ]
+  ])('“What you can do” in the line’s frame (T7.8 A8), %s', async (_title, status, code, shownKey, absentKey) => {
+    renderTab(status)
+    await tabSettled()
+    const line = within(installSection()).getByText(`Reference: ${code}`).closest('.banner') as HTMLElement
+    const help = within(line).getByText(en(shownKey))
+    expect(partOf(help).querySelector('summary')?.textContent).toBe('What you can do')
+    expect(within(line).queryByText(en(absentKey))).not.toBeInTheDocument()
+    expect(within(line).getByText(`Reference: ${code}`)).toBeInTheDocument()
+  })
 })
 
 describe('Settings → Updates — “Last update attempt” (T7.9 part C; codes.json `lastAttempt`)', () => {
@@ -3278,6 +3368,49 @@ describe('Settings → Updates — Home’s “Try again” request (T7.9 part C
     expect(take).toHaveBeenCalledTimes(1)
     expect(importFile).not.toHaveBeenCalled()
   })
+
+  // T7.8 A3 (record §3.7 "Where the focus goes"): the request arrives with the focus where a press of the import button
+  // leaves it, on that button, before the file window opens, so a window closed with no file leaves the person on it.
+  // Where a line stands in the button's place, the place takes it. _Was:_ the focus stayed on the page.
+  it.each<[string, UpdatesStatus, boolean]>([
+    ['the import offered', CALM, true],
+    ['a line in the button’s place (allow_user_install false)', updatesStatus({ drive: preparedDrive({ policy: { install: 'managed', maxVersion: null, file: 'read' } }) }), false]
+  ])('a pending request, %s: the import button, or its place, has the focus before the file window opens (T7.8 A3)', async (_title, status, opens) => {
+    const answer = deferred<ImportFileAnswer>()
+    const focusedAtCall: Array<Element | null> = []
+    const importFile = vi.fn<PreloadApi['updatesImportFile']>(() => {
+      focusedAtCall.push(document.activeElement)
+      return answer.promise
+    })
+    stubApi({ updatesStatus: vi.fn(async () => status), updatesImportFile: importFile })
+    let pending = true
+    const take = vi.fn(() => {
+      const was = pending
+      pending = false
+      return was
+    })
+    render(
+      <UpdatesImportRequestContext.Provider value={{ get pending() { return pending }, take }}>
+        <SettingsScreen tab="updates" />
+      </UpdatesImportRequestContext.Provider>
+    )
+    await tabSettled()
+    await waitFor(() => expect(take).toHaveBeenCalledTimes(1))
+    if (!opens) {
+      await act(async () => {})
+      expect(importFile).not.toHaveBeenCalled()
+      expect(screen.queryByRole('button', { name: IMPORT })).not.toBeInTheDocument()
+      expect(document.activeElement).toBe(installSection().querySelector('.update-import-place'))
+      return
+    }
+    await waitFor(() => expect(importFile).toHaveBeenCalledTimes(1))
+    const button = importButton()
+    expect(focusedAtCall).toEqual([button])
+    answer.resolve({ kind: 'closed' })
+    await act(async () => {})
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'))
+    expect(document.activeElement).toBe(button)
+  })
 })
 
 describe('Settings → Updates — “Updated to version” (T7.5a part B; confirm/cases.json `window`)', () => {
@@ -3297,6 +3430,17 @@ describe('Settings → Updates — “Updated to version” (T7.5a part B; confi
     render(<FreshSettings tab="updates" />)
     await tabSettled()
     expect(slotCodes()).toEqual(golden.expect!.window === null ? [] : [golden.expect!.window!.code])
+  })
+
+  // T7.8 A10 (record §5.7 "`UPD-UPDATED`"): the notice's "About this update" is an h2 here as on Home, a level under
+  // the screen's h1 "Settings", beside the tab's own h2 sections; _was:_ an h3 with no h2 above it in the slot.
+  it('with a summary: “About this update” is an h2 under the screen’s h1 (T7.8 A10)', async () => {
+    renderTab(updatesStatus({ drive: preparedDrive({ updated: { version: '0.2.0', summary: { en: 'What is new.' } } }) }))
+    await tabSettled()
+    expect(slotCodes()).toEqual(['UPD-UPDATED'])
+    const title = within(slotNotice()!).getByRole('heading', { name: 'About this update' })
+    expect(title.tagName).toBe('H2')
+    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Settings'])
   })
 })
 

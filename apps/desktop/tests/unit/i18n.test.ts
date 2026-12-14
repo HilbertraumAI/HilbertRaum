@@ -1371,7 +1371,9 @@ describe('a quoted label is the real one — PR-7b’s update texts (app-update 
     ['updates.outcome.wentBack.help', TO_THE_IMPORT],
     ['updates.outcome.unknownResult.help', TO_THE_IMPORT],
     ['updates.offer.olderThanDrive.help', [START_FILE]],
-    ['updates.import.inProgress.help', ['updates.offer.continue.button', START_FILE]]
+    ['updates.import.inProgress.help', ['updates.offer.continue.button', START_FILE]],
+    // T7.8 A4: X01's twin, while an update started on the drive is to be finished, names "Continue the update" alone.
+    ['main.workspace.newerInProgress', ['updates.offer.continue.button']]
   ]
   /** The text inside each pair of quotation marks, any house style ("…", “…”, „…“, «…», French «\u{A0}…\u{A0}»). */
   const quoted = (value: string): string[] =>
@@ -1388,6 +1390,20 @@ describe('a quoted label is the real one — PR-7b’s update texts (app-update 
       const named = own.filter((label) => (code === 'en' ? catalog[text].includes(label) : spans.includes(label)))
       expect(named, `${text} names each of its labels`).toEqual(own)
     }
+  })
+
+  // T7.8 A4 (owner 2026-12-14 "New sentence"): X01's twin keeps X01's first two sentences word for word and ends with one
+  // sentence, which names "Continue the update" (the TEXTS row above) in place of X01's sentences on the import and
+  // the download address: no `{address}`, no import label.
+  it.each(UI_LANGUAGE_CODES)('%s: X01’s twin is X01’s first two sentences and one more, with no address (T7.8 A4)', (code) => {
+    const catalog = catalogOf(code)
+    const sentences = (value: string): string[] => value.split(/(?<=\.) /)
+    const firstTwo = sentences(catalog['main.workspace.newer']).slice(0, 2).join(' ')
+    const twin = catalog['main.workspace.newerInProgress']
+    expect(twin.startsWith(`${firstTwo} `), twin).toBe(true)
+    expect(sentences(twin.slice(firstTwo.length + 1))).toHaveLength(1)
+    expect(twin).not.toContain('{')
+    expect(twin).not.toContain(catalog['main.dialog.importUpdate'])
   })
 })
 

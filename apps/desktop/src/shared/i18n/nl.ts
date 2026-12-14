@@ -3190,6 +3190,10 @@ export const nl: UiCatalog<'nl'> = {
     'kan de werkruimte niet openen. Je werkruimte is ongewijzigd. Installeer de nieuwere versie om ' +
     'de werkruimte te openen: kies “Update installeren vanuit bestand…”. Heb je geen updatebestand ' +
     'voor de nieuwere versie, dan kun je er een downloaden via {address}/from/{version}.',
+  'main.workspace.newerInProgress':
+    'Deze werkruimte is het laatst gebruikt met een nieuwere versie van HilbertRaum, dus deze versie ' +
+    'kan de werkruimte niet openen. Je werkruimte is ongewijzigd. Om de werkruimte te openen, rond ' +
+    'je eerst de update af die op deze schijf is gestart: kies “Update voortzetten”.',
   'main.workspace.createFailed': 'De werkruimte kon niet worden aangemaakt.',
   'main.workspace.passwordTooShort': 'Het wachtwoord moet minstens {min} tekens lang zijn.',
   'main.workspace.exists':

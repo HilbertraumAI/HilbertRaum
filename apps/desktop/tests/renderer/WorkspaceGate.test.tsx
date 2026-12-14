@@ -2487,6 +2487,43 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       expect(screen.queryByText(STILL_FINISH)).not.toBeInTheDocument()
     })
 
+    // T7.8 A4 (owner 2026-12-14 "New sentence"; record §5.7 "The unlock card"): while main offers "Continue the update"
+    // (`updates/applying/` there), a workspace refused as newer is told with X01's twin, whose last sentence names that
+    // button. X01's last sentence names the import button, which the unlock card does not show then (the banner holds
+    // the line, the card's place the offer). With no `continue` offered, X01 stands.
+    it.each<[string, MessageKey, 'unlock' | 'create', UpdatesStatus]>([
+      ['unlock, `continue` offered', 'main.workspace.newerInProgress', 'unlock', standingStatus({ offer: 'UPD-CONTINUE' })],
+      ['unlock, `continue` offered under allow_user_install false', 'main.workspace.newerInProgress', 'unlock', MANAGED_CONTINUE],
+      ['create, `continue` offered', 'main.workspace.newerInProgress', 'create', standingStatus({ offer: 'UPD-CONTINUE' })],
+      ['unlock, no `continue` offered', 'main.workspace.newer', 'unlock', OFFERED],
+      ['create, no `continue` offered', 'main.workspace.newer', 'create', OFFERED]
+    ])('%s: a workspace refused as newer shows %s (T7.8 A4)', async (_title, key, form, status) => {
+      const user = userEvent.setup()
+      await refuse(user, form, 'workspace_newer', status)
+      expect(screen.getByRole('alert').textContent).toBe(t('en', key, { version: APP_VERSION, address: UPDATE_ADDRESS }))
+    })
+
+    // T7.8 A1, A2 (record §3.7 "Where the focus goes"; §5.7 "The unlock card"): a press in the card's place that is
+    // refused draws the refusal in place of the notice; the focus moves to the refusal's first control, never to the page.
+    // Its ✕ gives the focus to the notice that comes back, never to the box's unnamed place.
+    it.each<[string, UpdatesStatus, string]>([
+      ['Continue the update', standingStatus({ offer: 'UPD-CONTINUE' }), 'UPD-CONTINUE'],
+      ['Restart and update', standingStatus({ offer: 'UPD-READY' }), 'UPD-READY']
+    ])('the card’s “%s” refused: the refusal’s first control takes the focus; its ✕ gives it to the notice (T7.8 A1, A2)', async (label, status, code) => {
+      const handoff = vi.fn<PreloadApi['updatesHandoff']>(async () => ({ kind: 'refused', refusal: { code: 'UPD-NOT-DRIVE-APP', params: {} }, recheck: false }))
+      const user = await unlockStart(status, { updatesHandoff: handoff })
+      const place = card().querySelector('.update-notice-slot') as HTMLElement
+      await user.click(within(cardNotice()!).getByRole('button', { name: label }))
+      const refusal = (await within(place).findByText(NOT_DRIVE_APP_TEXT)).closest('.banner') as HTMLElement
+      expect(document.activeElement).toBe(within(refusal).getByText('What you can do'))
+      let placeFocused = 0
+      place.querySelector('.update-import-place')!.addEventListener('focus', () => (placeFocused += 1))
+      await user.click(within(refusal).getByRole('button', { name: 'Dismiss' }))
+      await waitFor(() => expect(codesIn(card())).toEqual([code]))
+      expect(document.activeElement).toBe(within(cardNotice()!).getByText('What you can do'))
+      expect(placeFocused).toBe(0)
+    })
+
     // ---- T7.9 part C fix round 1 (impl\p7\T7.9\C\review\disposition.md) ----
     //
     // U-1 (lens A F1 to F3 and its PROBE-A B, B2, C; lens B B-2; verify-1's V-1): the card's "Try again" opens the sheet

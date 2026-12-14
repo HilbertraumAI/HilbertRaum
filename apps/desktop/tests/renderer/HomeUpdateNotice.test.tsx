@@ -815,6 +815,53 @@ describe('Home — the offers in the notice place (T7.9 part C; offers.json `pla
   })
 })
 
+// T7.8 A1, A2, A6 (record §3.7 "What a screen reader hears, and where the focus goes"; §5.7 "Where the offers show"): a
+// slot's offer button is described by its notice's text, as `ReadyOffer`'s is. A refusal of a call pressed in the slot
+// takes the notice's place, so the pressed button leaves the page: the focus goes to the refusal's first control, never
+// to the page; the refusal's ✕ gives it to the first control of the notice that comes back, never to the box's place.
+describe('Home — the slot’s offers for the keyboard and the screen reader (T7.8 A1, A2, A6)', () => {
+  const HELPER_BLOCKED_TEXT =
+    'The update couldn’t start on this computer. A security program on this computer (an antivirus program, for ' +
+    'example) may be blocking it. Your workspace is unchanged.'
+  const NOT_DRIVE_APP_TEXT =
+    'This copy of HilbertRaum isn’t the one that Start HilbertRaum on this drive opens, so it can’t install the update. ' +
+    'Nothing was changed.'
+  /** A notice's first control: its "What you can do" (the slot's FOCUSABLE rule: a notice's first part's summary). */
+  const firstControl = (notice: HTMLElement): HTMLElement => within(notice).getByText('What you can do')
+
+  it.each<[string, UpdatesStatus, string, string]>([
+    ['“Restart and update”', updatesStatus({ drive: readyDrive('0.2.0') }), 'Restart and update', READY_TEXT],
+    ['“Continue the update”', standingStatus({ offer: 'UPD-CONTINUE' }), 'Continue the update', CONTINUE_TEXT],
+    [
+      '“Try again on this computer”',
+      updatesStatus({ drive: readyDrive('0.2.0', { outcome: outcomeOf('UPD-HELPER-BLOCKED', '0.2.0', true) }) }),
+      'Try again on this computer',
+      HELPER_BLOCKED_TEXT
+    ]
+  ])('%s: described by its notice’s text; refused, the focus goes to the refusal, and its ✕ gives it to the notice', async (_title, status, name, text) => {
+    const user = userEvent.setup()
+    const refused: HandoffAnswer = { kind: 'refused', refusal: { code: 'UPD-NOT-DRIVE-APP', params: {} }, recheck: false }
+    await homeStart(status, { updatesHandoff: vi.fn(async () => refused) })
+    const button = await screen.findByRole('button', { name })
+    expect(button).toHaveAccessibleDescription(text)
+
+    await user.click(button)
+    const refusal = (await screen.findByText(NOT_DRIVE_APP_TEXT)).closest('.banner') as HTMLElement
+    expect(button).not.toBeInTheDocument()
+    expect(document.activeElement).toBe(firstControl(refusal))
+
+    const place = document.querySelector('.update-notice-slot .update-import-place') as HTMLElement
+    let placeFocused = 0
+    place.addEventListener('focus', () => {
+      placeFocused += 1
+    })
+    await user.click(within(refusal).getByRole('button', { name: 'Dismiss' }))
+    const notice = (await screen.findByText(text)).closest('.banner') as HTMLElement
+    expect(document.activeElement).toBe(firstControl(notice))
+    expect(placeFocused).toBe(0)
+  })
+})
+
 describe('Home — `shown` and `closed` (T7.9 part C; record §5.7 "When a shown notice is logged", "The notice channel")', () => {
   it('`shown` once per mount, after the text stands, never awaited; a second mount reports it again', async () => {
     const held = deferred<{ kind: 'noted' }>()
@@ -909,9 +956,10 @@ describe('Home — “Updated to version” (T7.5a part B; confirm/cases.json `w
     expect(within(slotNotice()!).queryByRole('button', { name: 'Copy update details for support' })).not.toBeInTheDocument()
   })
 
-  /** The summary line under the notice's text, or null. */
+  /** The summary line under the notice's text, or null. T7.8 A10: found by the title's class, since the title is an h2
+   *  in the slot now. _Was:_ `.banner h3`. */
   const summaryLine = (): string | null => {
-    const title = document.querySelector('.update-notice-slot > .banner h3')
+    const title = document.querySelector('.update-notice-slot > .banner .staged-summary-title')
     return title === null ? null : (title.nextElementSibling?.textContent ?? null)
   }
 
@@ -1051,8 +1099,21 @@ describe('Home — the outcome notices’ texts and their ranks (T7.9 part C fix
     await homeStart(updatesStatus({ drive: preparedDrive({ updated: { version: '0.2.0', summary: { de: 'Nur deutsch.' } } }) }), {}, 'fr')
     await settled()
     expect(slotNotice()?.textContent).toContain('UPD-UPDATED')
-    expect(document.querySelector('.update-notice-slot > .banner h3')).toBeNull()
+    // T7.8 A10: the title by its class (an h2 now). _Was:_ `.banner h3`, which an h2 would pass for the wrong reason.
+    expect(document.querySelector('.update-notice-slot > .banner .staged-summary-title')).toBeNull()
     expect(document.body.textContent).not.toContain('Nur deutsch.')
+  })
+
+  // T7.8 A10 (record §5.7 "`UPD-UPDATED`"): "About this update" is a heading of the level its place gives it: an h2,
+  // under Home's h1, with no other heading between them. _Was:_ an h3 with no h2 above it.
+  it('“Updated to version” with a summary: “About this update” is an h2, the first heading under Home’s h1 (T7.8 A10)', async () => {
+    await homeStart(updatesStatus({ drive: preparedDrive({ updated: { version: '0.2.0', summary: { en: 'What is new.' } } }) }))
+    await settled()
+    const title = within(slotNotice()!).getByRole('heading', { name: 'About this update' })
+    expect(title.tagName).toBe('H2')
+    const headings = screen.getAllByRole('heading')
+    expect(headings[0]?.tagName).toBe('H1')
+    expect(headings[1]).toBe(title)
   })
 
   // Lens A's S2 and S2b (record §5.7 "One notice at a time", R-6: inside the outcome rank "Updated to version" before an

@@ -2,7 +2,14 @@ import { useContext, useEffect, useRef, useState } from 'react'
 import { useT } from '../../i18n'
 import { UpdatesImportRequestContext } from '../../navigation'
 import { REGISTRATION_ADDRESS, RELEASES_ADDRESS, UPDATE_ADDRESS } from '@shared/update-address'
-import { ImportControl, StagedUpdateCard, importOffered, useUpdateImport, type SlotLink } from '../updates/ImportControl'
+import {
+  ImportControl,
+  StagedUpdateCard,
+  importOffered,
+  useUpdateImport,
+  type ImportFocusHandle,
+  type SlotLink
+} from '../updates/ImportControl'
 import { SupportCopy, isKit } from '../updates/SupportCopy'
 import { UpdateNoticeSlot } from '../updates/UpdateNotice'
 import { buttonPlace, formatDay, formatSupportMonth, lastAttemptText } from '../updates/update-messages'
@@ -25,13 +32,19 @@ export function UpdatesTab(): JSX.Element {
   const [slotLink] = useState<SlotLink>(() => ({ code: null, focus: null, box: false }))
   const request = useContext(UpdatesImportRequestContext)
   const requestTaken = useRef(false)
+  // How the import place gives the focus to its import button, else to itself (T7.8 A3).
+  const [importFocus] = useState<ImportFocusHandle>(() => ({ focus: null }))
   useEffect(() => {
     if (!request.pending || !updates.loaded || requestTaken.current) return
     requestTaken.current = true
     // Taken once, at the tab's first read, and dropped where the import button would take no press then: a line in its
     // place (the drive check's text included), a run, a question or a call that stands (record §3.7; T7.9 part C fix
     // round 1, U-1). It does not wait for the drive check to end: nothing starts unasked.
-    if (request.take() && importOffered(updates, i18n)) updates.startImport()
+    if (!request.take()) return
+    // T7.8 A3: Home's "Try again" arrives here with the focus: the import button takes it (else its place) before the
+    // file window opens, so it is there while the window stands and after its Cancel. _Was:_ it stayed on the page.
+    importFocus.focus?.()
+    if (importOffered(updates, i18n)) updates.startImport()
   }, [request, updates.loaded])
 
   if (!updates.loaded) return <p className="hint">{t('settings.loading')}</p>
@@ -89,7 +102,13 @@ export function UpdatesTab(): JSX.Element {
 
       <section className="card">
         <h2>{t('updates.install.title')}</h2>
-        <ImportControl updates={updates} intro={t('updates.install.hint')} keepWorking slot={slotLink} />
+        <ImportControl
+          updates={updates}
+          intro={t('updates.install.hint')}
+          keepWorking
+          slot={slotLink}
+          focusHandle={importFocus}
+        />
         {maxVersion !== null && <p className="hint">{t('updates.policy.maxVersion', { maxVersion })}</p>}
         {/* A later version's online check for updates mounts here (plan review 2). This version makes no network call:
             nothing is shown. */}

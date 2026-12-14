@@ -70,7 +70,11 @@ export function OfferButton({ updates, offer, label, held, describedBy, variant,
     },
     [offerButtons]
   )
-  const marked = held && !copyPending
+  // T7.8 A9: while the restart dialog's answer is sent (`redeem`), the button the dialog gives the focus back to is not
+  // marked disabled: it takes the focus as a button that can be pressed, and a press is ignored (`held`) until the call
+  // has ended. _Was:_ marked (`aria-disabled`) then too, so the focus came back to a disabled button, freed a moment
+  // later with no event.
+  const marked = held && !copyPending && updates.calling !== 'redeem'
   return (
     <Button
       ref={buttonRef}

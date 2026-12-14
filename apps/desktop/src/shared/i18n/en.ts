@@ -3283,6 +3283,10 @@ export const en = {
     'it. Your workspace is unchanged. To open it, install the newer version: choose Install update ' +
     'from a file… If you don’t have an update file for it, you can download one from ' +
     '{address}/from/{version}.',
+  'main.workspace.newerInProgress':
+    'This workspace was last used with a newer version of HilbertRaum, so this version can’t open ' +
+    'it. Your workspace is unchanged. To open it, first finish the update that was started on this ' +
+    'drive: choose Continue the update.',
   'main.workspace.createFailed': 'Could not create the workspace.',
   'main.workspace.passwordTooShort': 'Password must be at least {min} characters.',
   // #807: create's two refusals, each its own `reason`. A workspace appeared on the drive after the lock screen read it

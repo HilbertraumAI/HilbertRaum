@@ -36,6 +36,7 @@ import {
   type SlotLink,
   type UpdateImport
 } from './updates/ImportControl'
+import { continueOffer } from './updates/ReadyOffer'
 import { SupportCopy, isKit } from './updates/SupportCopy'
 import { UpdateNotice, UpdateNoticeSlot } from './updates/UpdateNotice'
 import { lastAttemptText, macCacheCopyMessage, refusalMessage } from './updates/update-messages'
@@ -87,11 +88,17 @@ function failureText(
   keys: Record<WorkspaceFailureReason, MessageKey | null>,
   failure: Failure,
   t: (key: MessageKey, params?: MessageParams) => string,
-  appVersion: string | undefined
+  appVersion: string | undefined,
+  updateStarted = false
 ): string {
   // An own-property read: `reason` comes over IPC, and one naming an inherited member
   // (`toString`, `constructor`) would otherwise resolve to a function and garble the banner.
-  const key = Object.hasOwn(keys, failure.reason) ? keys[failure.reason] : null
+  const found = Object.hasOwn(keys, failure.reason) ? keys[failure.reason] : null
+  // App-update T7.8 A4 (owner 2026-12-14, "New sentence"): a workspace refused as newer while an update started on this
+  // drive is still to be finished (main offers "Continue the update") has its own text: X01's first two sentences, then
+  // the one that names that button, which stands where the import button X01 names cannot (its place holds a line).
+  // _Was:_ X01 in this state too, which named "Install update from a file…", a button not on screen then.
+  const key = found === 'main.workspace.newer' && updateStarted ? 'main.workspace.newerInProgress' : found
   // The parameters main fills its own message with: `{ min }` for create's too-short refusal (#807 A2), the floor main
   // refused with, and (app-update T2.6) this version's number from main's state and the update address for the
   // newer-workspace copy. Other keys ignore them.
@@ -473,6 +480,8 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
     setBusy(true)
     setImportKept(bannerImport && importHolds(updates))
     showFailure(null, null)
+    // T7.8 A4: main offers "Continue the update" (`updates/applying/` stands), so a newer workspace's text names it.
+    const updateStarted = continueOffer(updates.status) !== null
     try {
       if (creating) {
         const result = await window.api.createWorkspace(password, mode)
@@ -485,7 +494,7 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
           setConfirm('')
           await readStateForOlder()
         } else {
-          const refusal = failureText(CREATE_FAILURE_KEYS, result, t, state.appVersion)
+          const refusal = failureText(CREATE_FAILURE_KEYS, result, t, state.appVersion, updateStarted)
           setPassword('')
           setConfirm('')
           if (result.reason === 'workspace_exists' && (await switchedToUnlock(refusal))) return
@@ -501,7 +510,7 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
           setPassword('')
           await readStateForOlder()
         } else {
-          showFailure(failureText(UNLOCK_FAILURE_KEYS, result, t, state.appVersion), result.reason)
+          showFailure(failureText(UNLOCK_FAILURE_KEYS, result, t, state.appVersion, updateStarted), result.reason)
           setPassword('')
           // SH-12 (#145): without this, focus stays on the now-disabled submit button —
           // combined with a missed announcement the failure was entirely non-obvious to AT.
