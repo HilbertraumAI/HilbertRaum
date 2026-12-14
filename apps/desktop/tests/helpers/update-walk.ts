@@ -1,0 +1,2744 @@
+// The packaged update walk's harness (app-update T7.7b; plan W-35 and §5 P7 "the packaged walk"; docs/app-updates.md
+// §10.4, §5.3 to §5.7): what tests/manual/update-walk.test.ts runs its rows with. The walk starts real walk builds of
+// this checkout (T7.7a's scripts/release/walk-build.mjs: `@hilbertraum/desktop-walk`, a per-run test public key) on
+// scratch roots, hands an update over to the real apply script and reads what it did. It runs on Windows x64 only.
+//
+// What it holds:
+// - the run folder `%TEMP%\hr-walk-<12 hex>\` (its marker `hr-walk-run.json`) with `builds\`, part 0's output: vA
+//   0.1.66-e2e, vB 0.1.67-e2e and the stub 0.1.67-e2e, their app.asar files, the start files and apply scripts they were
+//   made with, the mutants' apply.cmd, and the seven signed update files (U-B, U-S, U-N, U-M1 to U-M4). The private key
+//   is made in part 0's process, signs the seven files there and is never written: parts 1 to 3 use the files only;
+// - the guards (B5, B6, B10): a root is a new, empty folder inside a marked run folder under the OS temp folder or the
+//   stick's walk folder; D: and F: are refused; a `subst` letter is checked against its folder before it is used and
+//   removed at the row's end; a delete resolves its path to a marked run folder first; a kill is by process id only, of
+//   a process the walk started, one running from the row's root or a recorded per-start unpack folder of a walk build
+//   (`<run>\t\ns*.tmp\`, #1043's fix: each start of the portable stub unpacks into a folder of its own), or the
+//   apply's cmd.exe by the Q2 rule (its command line, its parent and its creation time); the walk profile
+//   `%APPDATA%\@hilbertraum\desktop-walk` is the only profile the walk names, removed by its full name when nothing holds
+//   it. The user's own profile folder is never opened;
+// - the means: a PowerShell server (one process per part: the process list, Win32 windows and native dialogs, UI
+//   Automation, the clipboard), file holders (a PowerShell process that holds one file with the sharing a row names and
+//   prints READY), DevTools over loopback for a bare start's window, and the update.log reader;
+// - the named checks of the row plan (H, J1, J2, J3, J4s, T, CONF-AP, CONF-BX): each answers the list of its problems,
+//   empty when it holds, so the control row can require every one of them to fail on a root no update ever touched.
+//
+// Importing this file starts nothing, reads no file and runs no PowerShell: a part's hooks do that.
+
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { createHash, randomBytes } from 'node:crypto'
+import * as fs from 'node:fs'
+import { createServer } from 'node:net'
+import { release, tmpdir } from 'node:os'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { de } from '../../src/shared/i18n/de'
+import { en } from '../../src/shared/i18n/en'
+import { fileIdOrNull, substFree, substRemove } from './apply-harness'
+import { makeUstarFile, ustarMember } from './archives'
+import { envelopeBytes, makeBundleSigners, type BundleSigner } from './update-bundles'
+import { REPO_ROOT } from './repo-files'
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Names
+
+export const WALK_VARIABLE = 'HILBERTRAUM_UPDATE_WALK'
+export const PART_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_PART'
+/** Parts 1 to 3: the run whose builds they use (12 hex); unset, the one run folder under the temp folder with builds. */
+export const RUN_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_RUN'
+/** Debugging one row: `<row>:<step>` ends that row after the step, with its clean-up (the row then passes, noted). */
+export const UNTIL_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_UNTIL'
+/** Part 3: the stick's walk folder (`<letter>:\HR-P7\T7.7b`); never D: or F:. */
+export const STICK_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_STICK'
+
+export const VA = '0.1.66-e2e'
+export const VB = '0.1.67-e2e'
+export const exeName = (version: string): string => `HilbertRaum-${version}-portable.exe`
+export const WALK_PACKAGE = '@hilbertraum/desktop-walk'
+/** The update file's name in its builds folder. */
+export const UPDATE_FILE = 'HilbertRaum_Update_0.1.67-e2e.hrupdate'
+/** The update files part 0 makes (rows.md §2). */
+export const UPDATES = ['U-B', 'U-S', 'U-N', 'U-M1', 'U-M2', 'U-M3', 'U-M4'] as const
+export type UpdateId = (typeof UPDATES)[number]
+/** The non-ASCII root's name (rulings Q8): a space, Latin-1, Cyrillic, CJK, `&`, parentheses. */
+export const NON_ASCII_NAME = 'HR \u{C4} \u{416} \u{65E5}\u{672C} & (1)'
+/** The start files of a root (drive-release.ts's START_FILE_NAMES, in its order). */
+export const START_FILES = ['Start HilbertRaum.cmd', 'Start HilbertRaum.command', 'start-hilbertraum.sh', 'READ ME FIRST.txt'] as const
+const RUN_MARKER = 'hr-walk-run.json'
+const ROW_NAME = /^[A-Za-z0-9-]{1,16}$/
+
+export const IS_WALK_HOST = process.platform === 'win32' && process.arch === 'x64'
+
+/** A guard's refusal: the walk stops (rows.md §4 "Stop rule"). */
+export class GuardRefusal extends Error {}
+const refuse = (what: string): never => {
+  throw new GuardRefusal(`guard: ${what}`)
+}
+/** The debugging stop of UNTIL_VARIABLE. */
+export class StopAfter extends Error {}
+
+export const sha256 = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
+export const fileSha = (path: string): string | null => {
+  try {
+    return sha256(fs.readFileSync(path))
+  } catch {
+    return null
+  }
+}
+export const nap = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+export const comparable = (path: string): string => resolve(path).toLowerCase()
+export function inside(parent: string, child: string, orSame = false): boolean {
+  const rel = relative(comparable(parent), comparable(child))
+  if (rel === '') return orSame
+  return !isAbsolute(rel) && rel.split(sep)[0] !== '..'
+}
+export const realTemp = (): string => fs.realpathSync.native(tmpdir())
+/** The folder one start of the Windows portable stub unpacks into (#1043's fix, `portable.unpackDirName: true`): its NSIS
+ *  plugins folder `%TEMP%\ns<chars>.tmp\`, which holds `app-64.7z`, `7z-out\` and the app in `app\` (portable.nsi's
+ *  `$PLUGINSDIR\app`). The stub removes `app\` after its app exits and NSIS the whole folder as the stub ends; a killed
+ *  stub leaves it. */
+const NS_TEMP = /^ns[0-9A-Za-z]{3,6}\.tmp$/i
+/** The per-start folders directly in `dir` (names only; none when it cannot be read). */
+export function nsFolders(dir: string): string[] {
+  try {
+    return fs
+      .readdirSync(dir, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && NS_TEMP.test(e.name))
+      .map((e) => e.name)
+  } catch {
+    return []
+  }
+}
+/** The per-start folder of a main process's exe `<temp>\ns*.tmp\app\HilbertRaum.exe`, or null for any other shape. */
+export function nsOf(temp: string, exe: string): string | null {
+  const app = dirname(exe)
+  const ns = dirname(app)
+  if (basename(app).toLowerCase() !== 'app' || !NS_TEMP.test(basename(ns)) || comparable(dirname(ns)) !== comparable(temp)) return null
+  return ns
+}
+/** The folder directly in `temp` that holds `path`, or null when `path` is not below `temp`. */
+export function topUnder(temp: string, path: string): string | null {
+  if (!inside(temp, path)) return null
+  return join(temp, relative(temp, path).split(sep)[0]!)
+}
+/** Every file below `dir`, by count and bytes (0 and 0 when it cannot be read). */
+export function filesIn(dir: string): { files: number; bytes: number } {
+  let files = 0
+  let bytes = 0
+  const walkDir = (d: string): void => {
+    let entries: fs.Dirent[]
+    try {
+      entries = fs.readdirSync(d, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const e of entries) {
+      const p = join(d, e.name)
+      if (e.isDirectory()) walkDir(p)
+      else {
+        files++
+        try {
+          bytes += fs.statSync(p).size
+        } catch {
+          // gone meanwhile
+        }
+      }
+    }
+  }
+  walkDir(dir)
+  return { files, bytes }
+}
+export const SYSTEM32 = (): string => join(process.env.SystemRoot ?? 'C:\\Windows', 'System32')
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The labels the walk presses, from the app's own catalogs (never spelled here)
+
+export const L = {
+  getStarted: en['gate.welcome.start'],
+  create: en['gate.create.submit'],
+  unlock: en['gate.unlock.submit'],
+  skipFinishing: en['gate.finishing.skip'],
+  skipStarter: en['gate.starter.skip'],
+  lockNow: en['app.lockNow'],
+  restart: en['updates.offer.ready.button'],
+  continueUpdate: en['updates.offer.continue.button'],
+  notNow: en['updates.restart.dialog.notNow'],
+  restartTitle: en['updates.restart.dialog.title'],
+  importButton: en['updates.import.button'],
+  supportCopy: en['updates.support.copy'],
+  copied: en['diag.copied'],
+  copyFailed: en['diag.copyFailed'],
+  settings: en['nav.settings'],
+  updatesTab: en['settings.tab.updates'],
+  diagnosticsTab: en['settings.tab.diagnostics'],
+  stagedRow: en['diag.app.stagedUpdate'],
+  lastRow: en['diag.app.lastUpdate'],
+  helperRetry: en['updates.outcome.helperBlocked.retry'],
+  fallbackRetry: en['updates.outcome.fallback.retry'],
+  gateUpdates: en['gate.updates.link'],
+  home: en['nav.home'],
+  stagedInProgress: en['diag.app.stagedUpdateInProgress'],
+  auditApplied: en['diag.audit.update_applied'],
+  auditRolledBack: en['diag.audit.update_rolled_back'],
+  /** Diagnostics' Activity panel loads its list only on this button (DiagnosticsTab.tsx). */
+  showActivity: en['diag.activity.show'],
+  quitApp: en['updates.import.macCacheCopy.quit'],
+  dismiss: en['common.dismiss'],
+  close: en['common.close'],
+  /** "HilbertRaum was updated to version {version}." up to its parameter. */
+  updatedLead: en['updates.outcome.updated.text'].split('{version}')[0]!
+} as const
+export const L_DE = {
+  settings: de['nav.settings'],
+  diagnosticsTab: de['settings.tab.diagnostics'],
+  stagedRow: de['diag.app.stagedUpdate'],
+  lastRow: de['diag.app.lastUpdate'],
+  copy: de['diag.copy'],
+  copied: de['diag.copied']
+} as const
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The walk profile (B10, CF-82)
+
+export function appData(): string {
+  const value = process.env.APPDATA ?? ''
+  if (value === '' || !/^[A-Za-z]:\\/.test(value)) refuse('APPDATA is empty or not an absolute path')
+  return value
+}
+/** `%APPDATA%\@hilbertraum\desktop-walk`, built from constants: the only profile any walk start names. */
+export const walkProfile = (): string => join(appData(), '@hilbertraum', 'desktop-walk')
+/** A profile path as compared: children spell it with a `/` (T7.7a S2); case folded. */
+export const asFolder = (path: string): string => path.split('/').join('\\').replace(/\\+$/, '').toLowerCase()
+export const profileSwitches = (command: string): string[] =>
+  [...command.matchAll(/--user-data-dir=("[^"]*"|\S+)/g)].map((m) => asFolder(m[1]!.replace(/^"|"$/g, '')))
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The PowerShell server: one powershell.exe per part, one script per line in over stdin (printable ASCII, plain text),
+// its output out as one JSON string per line, one at a time. Never base64 in: on this box a PowerShell that turns
+// base64 into script blocks is ended after about 8 s (exit 0), the antivirus's script control (T7.7b step 2, S-1).
+
+const PS_SERVER = String.raw`
+$ErrorActionPreference = 'Stop'
+$enc = New-Object System.Text.UTF8Encoding $false
+[Console]::OutputEncoding = $enc
+$reader = [Console]::In
+while ($true) {
+  $line = $reader.ReadLine()
+  if ($null -eq $line) { break }
+  try {
+    $out = (& ([ScriptBlock]::Create($line)) | Out-String -Width 8192)
+    [Console]::Out.WriteLine('OK ' + (ConvertTo-Json -Compress -InputObject ([string]$out)))
+  } catch {
+    [Console]::Out.WriteLine('ER ' + (ConvertTo-Json -Compress -InputObject ([string]$_)))
+  }
+  [Console]::Out.Flush()
+}
+`
+
+/** Win32 windows and dialogs (compiled once per server). Only windows of a given process id are read or touched. */
+const WIN_CS = String.raw`
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+public static class HrWalkWin {
+  delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr h);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, StringBuilder l);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, string l);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  static string Cls(IntPtr h) { var sb = new StringBuilder(256); GetClassName(h, sb, 256); return sb.ToString(); }
+  static string Title(IntPtr h) { var sb = new StringBuilder(1024); GetWindowText(h, sb, 1024); return sb.ToString(); }
+  static string Text(IntPtr h) { var sb = new StringBuilder(4096); SendMessage(h, 0x000D, (IntPtr)4096, sb); return sb.ToString(); }
+  static string Flat(string s) { return s.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' '); }
+  public static string[] Windows(int[] pids) {
+    var want = new HashSet<uint>();
+    foreach (var p in pids) want.Add((uint)p);
+    var list = new List<string>();
+    EnumWindows((h, l) => {
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      if (want.Contains(pid)) list.Add(pid + "\t" + h.ToInt64() + "\t" + Flat(Cls(h)) + "\t" + (IsWindowVisible(h) ? 1 : 0) + "\t" + (IsIconic(h) ? 1 : 0) + "\t" + Flat(Title(h)));
+      return true;
+    }, IntPtr.Zero);
+    return list.ToArray();
+  }
+  public static string[] AllWindows() {
+    var list = new List<string>();
+    EnumWindows((h, l) => {
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      list.Add(pid + "\t" + h.ToInt64() + "\t" + Flat(Cls(h)) + "\t" + (IsWindowVisible(h) ? 1 : 0) + "\t" + (IsIconic(h) ? 1 : 0) + "\t" + Flat(Title(h)));
+      return true;
+    }, IntPtr.Zero);
+    return list.ToArray();
+  }
+  [StructLayout(LayoutKind.Sequential)] struct Box { public int L, T, R, B; }
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Box r);
+  /** A window's show state (S-14): IsWindowVisible, IsIconic and its rect (left, top, right, bottom), or "gone". */
+  public static string Shape(long hwnd) {
+    var h = new IntPtr(hwnd);
+    if (!IsWindow(h)) return "gone";
+    Box r;
+    var got = GetWindowRect(h, out r);
+    return "visible=" + (IsWindowVisible(h) ? 1 : 0) + " iconic=" + (IsIconic(h) ? 1 : 0) + " rect=" + (got ? r.L + "," + r.T + "," + r.R + "," + r.B : "none");
+  }
+  static List<IntPtr> Dialogs(uint want) {
+    var list = new List<IntPtr>();
+    EnumWindows((h, l) => { uint pid; GetWindowThreadProcessId(h, out pid); if (pid == want && IsWindowVisible(h) && Cls(h) == "#32770") list.Add(h); return true; }, IntPtr.Zero);
+    return list;
+  }
+  static List<IntPtr> Children(IntPtr p) { var list = new List<IntPtr>(); EnumChildWindows(p, (h, l) => { list.Add(h); return true; }, IntPtr.Zero); return list; }
+  public static string OpenDialog(int pid, string path, int waitMs) {
+    var t0 = Environment.TickCount;
+    IntPtr dlg = IntPtr.Zero;
+    while (Environment.TickCount - t0 < waitMs) { var d = Dialogs((uint)pid); if (d.Count > 0) { dlg = d[0]; break; } Thread.Sleep(200); }
+    if (dlg == IntPtr.Zero) return "no-dialog";
+    Thread.Sleep(1500);
+    IntPtr edit = IntPtr.Zero;
+    foreach (var c in Children(dlg)) {
+      if (Cls(c) != "Edit") continue;
+      var p1 = GetParent(c); var p2 = GetParent(p1);
+      if (GetDlgCtrlID(c) == 1148 || GetDlgCtrlID(p1) == 1148 || GetDlgCtrlID(p2) == 1148) { edit = c; break; }
+      if (GetDlgCtrlID(c) == 1001 && Cls(p1) == "ComboBox") { edit = c; break; }
+    }
+    if (edit == IntPtr.Zero) return "no-file-name-box";
+    SendMessage(edit, 0x000C, IntPtr.Zero, path);
+    Thread.Sleep(300);
+    if (Text(edit) != path) return "typed-differs";
+    PostMessage(edit, 0x0100, (IntPtr)0x0D, (IntPtr)0x001C0001);
+    PostMessage(edit, 0x0101, (IntPtr)0x0D, (IntPtr)unchecked((int)0xC01C0001));
+    var t1 = Environment.TickCount;
+    while (Environment.TickCount - t1 < 5000) { if (!IsWindow(dlg) || !IsWindowVisible(dlg)) return "closed-by-enter"; Thread.Sleep(100); }
+    PostMessage(dlg, 0x0111, (IntPtr)1, IntPtr.Zero);
+    var t2 = Environment.TickCount;
+    while (Environment.TickCount - t2 < 5000) { if (!IsWindow(dlg) || !IsWindowVisible(dlg)) return "closed-by-idok"; Thread.Sleep(100); }
+    return "still-open";
+  }
+  public static string PostClose(long hwnd) { return PostMessage((IntPtr)hwnd, 0x0010, IntPtr.Zero, IntPtr.Zero) ? "posted" : "failed"; }
+  static bool Gone(IntPtr d, int ms) {
+    var t = Environment.TickCount;
+    while (Environment.TickCount - t < ms) { if (!IsWindow(d) || !IsWindowVisible(d)) return true; Thread.Sleep(50); }
+    return false;
+  }
+  /** A native box's push button (a TaskDialog's CCPushButton, which UI Automation shows as a pane with no Invoke) by its
+   *  caption, accelerator marks left out: BM_CLICK, posted; a box not active may drop it (BM_CLICK's documented limit),
+   *  so when the box still stands after 1.5 s the TaskDialog's own TDM_CLICK_BUTTON (WM_USER + 102) is posted with the
+   *  button's control id. "clicked" only when the box is gone. */
+  public static string ClickButton(long dialog, string text) {
+    var d = (IntPtr)dialog;
+    foreach (var c in Children(d)) {
+      var cls = Cls(c);
+      if ((cls == "CCPushButton" || cls == "Button") && Title(c).Replace("&", "") == text) {
+        var id = GetDlgCtrlID(c);
+        PostMessage(c, 0x00F5, IntPtr.Zero, IntPtr.Zero);
+        if (Gone(d, 1500)) return "clicked";
+        PostMessage(d, 0x0466, (IntPtr)id, IntPtr.Zero);
+        if (Gone(d, 3000)) return "clicked (TDM_CLICK_BUTTON " + id + ")";
+        return "still-open " + id;
+      }
+    }
+    return "no-button";
+  }
+  /** The taskbar's "Close window": WM_SYSCOMMAND SC_CLOSE, posted. */
+  public static string PostSysClose(long hwnd) { return PostMessage((IntPtr)hwnd, 0x0112, (IntPtr)0xF060, IntPtr.Zero) ? "posted" : "failed"; }
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
+  [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool attach);
+  [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+  /** A real key chord (modifier, key) to process pid: its window hwnd is brought to the front first (this thread's
+   *  input attached to the foreground's for the call, so no key goes anywhere else); the keys are sent only when the
+   *  foreground window then belongs to pid, and the answer names that window. */
+  public static string Chord(int pid, long hwnd, byte modifier, byte key) {
+    var h = (IntPtr)hwnd;
+    uint fgPid;
+    var fg = GetForegroundWindow();
+    var fgThread = GetWindowThreadProcessId(fg, out fgPid);
+    if (fgPid != (uint)pid) {
+      var me = GetCurrentThreadId();
+      AttachThreadInput(me, fgThread, true);
+      BringWindowToTop(h);
+      SetForegroundWindow(h);
+      AttachThreadInput(me, fgThread, false);
+      Thread.Sleep(400);
+    }
+    fg = GetForegroundWindow();
+    GetWindowThreadProcessId(fg, out fgPid);
+    if (fgPid != (uint)pid) return "not-foreground " + fgPid;
+    keybd_event(modifier, 0, 0, UIntPtr.Zero);
+    keybd_event(key, 0, 0, UIntPtr.Zero);
+    Thread.Sleep(60);
+    keybd_event(key, 0, 2, UIntPtr.Zero);
+    keybd_event(modifier, 0, 2, UIntPtr.Zero);
+    return "sent to " + fg.ToInt64() + " " + Flat(Cls(fg)) + " " + Flat(Title(fg));
+  }
+}
+`
+
+/** Text as a PowerShell expression, printable ASCII on one line: a single-quoted JSON string literal (every character
+ *  outside 0x20-0x7E escaped as \uXXXX) read back by ConvertFrom-Json. Data only: nothing decoded is ever run. */
+export const psText = (text: string): string => {
+  const json = JSON.stringify(text).replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
+  return `('${json.split("'").join("''")}' | ConvertFrom-Json)`
+}
+
+export class PsServer {
+  private readonly child: ChildProcess
+  private out = ''
+  /** The server's stderr, its last 2000 characters (named when it ends). */
+  private err = ''
+  private readonly waiting: Array<(line: string | null) => void> = []
+  private chain: Promise<unknown> = Promise.resolve()
+  private compiled = false
+  private readonly started = Date.now()
+  /** Why the server ended, once it has; every later call fails at once with it. */
+  ended: string | null = null
+
+  /** `scratch`: a folder of the run where the window helper's source is written for Add-Type -Path. */
+  constructor(private readonly scratch: string) {
+    const encoded = Buffer.from(PS_SERVER, 'utf16le').toString('base64')
+    this.child = spawn(join(SYSTEM32(), 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], {
+      stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true
+    })
+    this.child.stdout?.setEncoding('utf8').on('data', (d: string) => {
+      this.out += d
+      for (;;) {
+        const at = this.out.indexOf('\n')
+        if (at < 0) break
+        const line = this.out.slice(0, at).replace(/\r$/, '')
+        this.out = this.out.slice(at + 1)
+        this.waiting.shift()?.(line)
+      }
+    })
+    this.child.stderr?.setEncoding('utf8').on('data', (d: string) => {
+      this.err = (this.err + d).slice(-2000)
+    })
+    this.child.stdin?.on('error', () => undefined)
+    // A server that ends answers every waiting call at once (no 120 s wait per call on a dead pipe).
+    this.child.once('exit', (code, signal) => {
+      const tail = this.err.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(-300)
+      this.ended = `the PowerShell server ${String(this.child.pid)} ended (code ${String(code)}, signal ${String(signal)}) after ${Date.now() - this.started} ms${tail === '' ? '' : `; stderr: ${tail}`}`
+      for (const w of this.waiting.splice(0)) w(null)
+    })
+  }
+
+  get pid(): number {
+    return this.child.pid ?? -1
+  }
+
+  /** Runs one script (one line of printable ASCII); answers its output as text (Out-String). One at a time, in order. */
+  run(script: string, ms = 120_000): Promise<string> {
+    if (/[^\x20-\x7e]/.test(script)) return Promise.reject(new Error('a server script is one line of printable ASCII (psText for data)'))
+    const go = async (): Promise<string> => {
+      if (this.ended !== null) throw new Error(this.ended)
+      const answer = new Promise<string | null>((done, failed) => {
+        const timer = setTimeout(() => failed(new Error(`the PowerShell server did not answer in ${ms} ms`)), ms)
+        this.waiting.push((line) => {
+          clearTimeout(timer)
+          done(line)
+        })
+      })
+      this.child.stdin?.write(`${script}\n`)
+      const line = await answer
+      if (line === null) throw new Error(this.ended ?? 'the PowerShell server ended')
+      const text = JSON.parse(line.slice(3)) as string
+      if (line.startsWith('OK ')) return text
+      throw new Error(`PowerShell: ${text.trim()}`)
+    }
+    const next = this.chain.then(go, go)
+    this.chain = next.catch(() => undefined)
+    return next
+  }
+
+  async json<T>(script: string, ms?: number): Promise<T> {
+    const text = (await this.run(script, ms)).trim()
+    return (text === '' ? null : JSON.parse(text)) as T
+  }
+
+  /** The Win32 helper type, compiled once in this server from a file in the run folder (never from decoded text). */
+  async win(): Promise<void> {
+    if (this.compiled) return
+    const file = join(this.scratch, 'hr-walk-win.cs')
+    if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== WIN_CS) fs.writeFileSync(file, WIN_CS)
+    await this.run(`if (-not ('HrWalkWin' -as [type])) { Add-Type -Path ${psText(file)} }`)
+    this.compiled = true
+  }
+
+  stop(): void {
+    this.child.stdin?.end()
+    if (this.child.exitCode === null) spawnSync(join(SYSTEM32(), 'taskkill.exe'), ['/PID', String(this.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Processes, windows, dialogs, the clipboard
+
+export interface WinProc {
+  pid: number
+  parent: number
+  name: string
+  path: string
+  command: string
+  /** Its creation time, epoch ms (0 when Windows gives none). */
+  created: number
+}
+
+export async function processes(ps: PsServer): Promise<WinProc[]> {
+  return (
+    (await ps.json<WinProc[]>(
+      "ConvertTo-Json -Compress -Depth 2 -InputObject @(Get-CimInstance Win32_Process | ForEach-Object { $c = 0; if ($_.CreationDate) { $c = ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() }; [pscustomobject]@{ pid = [int]$_.ProcessId; parent = [int]$_.ParentProcessId; name = [string]$_.Name; path = [string]$_.ExecutablePath; command = [string]$_.CommandLine; created = [int64]$c } })"
+    )) ?? []
+  )
+}
+/** `root` and every process below it, by parent ids. */
+export function treeOf(root: number, all: readonly WinProc[]): WinProc[] {
+  const found = all.filter((p) => p.pid === root)
+  for (let i = 0; i < found.length; i++) for (const p of all) if (p.parent === found[i]!.pid && p.created >= found[i]!.created && !found.includes(p)) found.push(p)
+  return found
+}
+/** A walk process seen while a start was followed (S-14): its facts as first read, when the walk first and last saw it. */
+export interface Watched {
+  p: WinProc
+  first: number
+  last: number
+}
+/** Records each process whose exe lies in one of `places` (the root as the app sees it, its real folder, the walk's
+ *  TEMP): the stubs of every start on the root, the HilbertRaum.exe processes they unpack, and their children. */
+export function noteWalkProcesses(watched: Map<number, Watched>, all: readonly WinProc[], places: readonly string[]): void {
+  const now = Date.now()
+  const where = places.map((x) => `${comparable(x).replace(/\\+$/, '')}\\`)
+  for (const p of all) {
+    if (!p.path || !where.some((w) => comparable(p.path).startsWith(w))) continue
+    const seen = watched.get(p.pid)
+    if (seen && seen.p.created === p.created) seen.last = now
+    else watched.set(p.pid, { p, first: now, last: now })
+  }
+}
+/** An Electron child's role (`--type=`), or `none` (a stub or a main process). */
+export const childType = (command: string): string => /\s--type=([A-Za-z-]+)/.exec(command)?.[1] ?? 'none'
+
+export const alive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export interface WinWindow {
+  pid: number
+  hwnd: number
+  cls: string
+  visible: boolean
+  iconic: boolean
+  title: string
+}
+export async function windowsOf(ps: PsServer, pids: readonly number[]): Promise<WinWindow[]> {
+  if (pids.length === 0) return []
+  await ps.win()
+  const lines = await ps.json<string[]>(`ConvertTo-Json -Compress -InputObject @([HrWalkWin]::Windows([int[]]@(${pids.join(',')})))`)
+  return (lines ?? []).map((line) => {
+    const [pid, hwnd, cls, visible, iconic, ...title] = line.split('\t')
+    return { pid: Number(pid), hwnd: Number(hwnd), cls: cls ?? '', visible: visible === '1', iconic: iconic === '1', title: title.join('\t') }
+  })
+}
+/** Answers the native open dialog of process `pid` with `path` (T6.7's dialog-open.ps1 way, Win32 only). */
+export async function answerOpenDialog(ps: PsServer, pid: number, path: string, waitMs = 30_000): Promise<string> {
+  await ps.win()
+  return (await ps.run(`[HrWalkWin]::OpenDialog(${pid}, ${psText(path)}, ${waitMs})`, waitMs + 30_000)).trim()
+}
+/** Every UI Automation element name under the top-level windows of `pid` (a native box: its text and buttons). */
+export async function uiaNames(ps: PsServer, pid: number): Promise<Array<{ type: string; name: string }>> {
+  return (
+    (await ps.json<Array<{ type: string; name: string }>>(
+      `Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $A = [System.Windows.Automation.AutomationElement]; $cond = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, ${pid}); $out = @(); foreach ($w in $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $cond)) { $out += [pscustomobject]@{ type = 'window'; name = [string]$w.Current.Name }; foreach ($e in $w.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) { if ($e.Current.Name) { $out += [pscustomobject]@{ type = [string]$e.Current.ControlType.ProgrammaticName; name = [string]$e.Current.Name } } } }; ConvertTo-Json -Compress -InputObject @($out)`
+    )) ?? []
+  )
+}
+/** Presses the UI Automation button named `name` in a top-level window of `pid`; answers whether one was invoked. */
+export async function uiaPress(ps: PsServer, pid: number, name: string): Promise<boolean> {
+  const said = await ps.run(
+    `Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $A = [System.Windows.Automation.AutomationElement]; $cond = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, ${pid}); $want = ${psText(name)}; $done = 'no'; foreach ($w in $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $cond)) { foreach ($e in $w.FindAll([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)))) { if ($done -eq 'no' -and $e.Current.Name -eq $want) { $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); $done = 'yes' } } }; $done`
+  )
+  return said.trim() === 'yes'
+}
+/** A native box of `pid` (a visible top-level `#32770`, as Electron's message box is): its title, its texts and its
+ *  buttons, by UI Automation from the box's own handle (UI Automation puts an owned box under its owner, so a search
+ *  of the desktop's children misses it). The main window's page is never walked. */
+export interface NativeBox {
+  hwnd: number
+  title: string
+  texts: string[]
+  buttons: string[]
+  /** Every named element (type|class|name, at most 30), only for a box where no button was found. */
+  all?: string[]
+}
+async function boxHandles(ps: PsServer, pid: number): Promise<number[]> {
+  return (await windowsOf(ps, [pid])).filter((x) => x.visible && x.cls === '#32770').map((x) => x.hwnd)
+}
+export async function uiaBoxes(ps: PsServer, pid: number): Promise<NativeBox[]> {
+  const hwnds = await boxHandles(ps, pid)
+  if (hwnds.length === 0) return []
+  return (
+    (await ps.json<NativeBox[]>(
+      `Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $A = [System.Windows.Automation.AutomationElement]; $out = @(); foreach ($h in @(${hwnds.join(',')})) { $w = $A::FromHandle([IntPtr][int64]$h); $texts = @(); $buttons = @(); $all = @(); foreach ($e in $w.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) { $n = [string]$e.Current.Name; if (-not $n) { continue }; $all += ([string]$e.Current.ControlType.ProgrammaticName + '|' + [string]$e.Current.ClassName + '|' + $n); if ([bool]$e.GetCurrentPropertyValue($A::IsInvokePatternAvailableProperty) -or $e.Current.ClassName -eq 'CCPushButton' -or $e.Current.ClassName -eq 'Button') { $buttons += $n } elseif ($e.Current.ControlType -eq [System.Windows.Automation.ControlType]::Text) { $texts += $n } }; $o = [pscustomobject]@{ hwnd = [int64]$h; title = [string]$w.Current.Name; texts = @($texts); buttons = @($buttons) }; if ($buttons.Count -eq 0) { $o | Add-Member -NotePropertyName all -NotePropertyValue @($all | Select-Object -First 30) }; $out += $o }; ConvertTo-Json -Compress -Depth 3 -InputObject @($out)`
+    )) ?? []
+  )
+}
+/** The last native press's Win32 answer ("clicked", "clicked (TDM_CLICK_BUTTON <id>)", "still-open <id>"), for the notes. */
+export let lastBoxPress = ''
+/** Presses the button named `name` in a native box (`#32770`) of `pid`: its push button by Win32 (BM_CLICK, then the
+ *  TaskDialog's TDM_CLICK_BUTTON when the box still stands), else by UI Automation's Invoke; answers whether one was
+ *  pressed (by Win32: whether the box then closed). */
+export async function uiaBoxPress(ps: PsServer, pid: number, name: string): Promise<boolean> {
+  const hwnds = await boxHandles(ps, pid)
+  if (hwnds.length === 0) return false
+  await ps.win()
+  for (const h of hwnds) {
+    const said = (await ps.run(`[HrWalkWin]::ClickButton(${h}, ${psText(name)})`, 30_000)).trim()
+    if (said === 'no-button') continue
+    lastBoxPress = said
+    return said.startsWith('clicked')
+  }
+  const said = await ps.run(
+    `Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $A = [System.Windows.Automation.AutomationElement]; $want = ${psText(name)}; $done = 'no'; foreach ($h in @(${hwnds.join(',')})) { $w = $A::FromHandle([IntPtr][int64]$h); foreach ($e in $w.FindAll([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::IsInvokePatternAvailableProperty, $true)))) { if ($done -eq 'no' -and $e.Current.Name -eq $want) { $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); $done = 'yes' } } }; $done`
+  )
+  return said.trim() === 'yes'
+}
+/** The two posted closes and the real key chords of the D1 tries (UI Automation and keys only to the walk's own app). */
+export async function postClose(ps: PsServer, hwnd: number, how: 'close' | 'sysclose'): Promise<string> {
+  await ps.win()
+  return (await ps.run(`[HrWalkWin]::${how === 'close' ? 'PostClose' : 'PostSysClose'}(${hwnd})`)).trim()
+}
+export async function keyChord(ps: PsServer, pid: number, hwnd: number, chord: 'alt-f4' | 'ctrl-q'): Promise<string> {
+  await ps.win()
+  const [modifier, key] = chord === 'alt-f4' ? [0x12, 0x73] : [0x11, 0x51]
+  return (await ps.run(`[HrWalkWin]::Chord(${pid}, ${hwnd}, ${modifier}, ${key})`)).trim()
+}
+export async function clipboardText(ps: PsServer): Promise<string | null> {
+  const text = (await ps.run("Add-Type -AssemblyName System.Windows.Forms; if ([System.Windows.Forms.Clipboard]::ContainsText()) { 'T' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([System.Windows.Forms.Clipboard]::GetText())) } else { 'N' }")).trim()
+  return text.startsWith('T') ? Buffer.from(text.slice(1), 'base64').toString('utf8') : null
+}
+export async function setClipboardText(ps: PsServer, text: string | null): Promise<void> {
+  await ps.run(text === null ? 'Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Clipboard]::Clear()' : `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Clipboard]::SetText(${psText(text)})`)
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The run folder and its builds
+
+export interface BuildFacts {
+  exe: string
+  sha256: string
+  asar: string
+}
+export interface UpdateFacts {
+  file: string
+  sha256: string
+  size: number
+  /** Each member's sha256 by member name. */
+  members: Record<string, string>
+}
+export interface BuildsManifest {
+  run: string
+  commit: string
+  /** The test public key the walk builds embed (base64 of its SPKI bytes); its private half died with part 0. */
+  publicKey: string
+  vA: BuildFacts
+  vB: BuildFacts
+  stub: BuildFacts
+  updates: Record<UpdateId, UpdateFacts>
+  /** The four start files and the two apply scripts the update files carry, as copied at part 0. */
+  launchers: string
+  apply: string
+  manifests: string
+}
+
+export class Run {
+  readonly builds: string
+  /** `%TEMP%\hr-walk-<run>-logs\`, beside the run folder: the walk log and the timing table outlive part 3's final
+   *  teardown, which removes the run folder only. */
+  readonly logDir: string
+  readonly logFile: string
+  readonly timingFile: string
+  constructor(
+    readonly id: string,
+    readonly dir: string
+  ) {
+    this.builds = join(dir, 'builds')
+    this.logDir = join(dirname(dir), `hr-walk-${id}-logs`)
+    fs.mkdirSync(this.logDir, { recursive: true })
+    this.logFile = join(this.logDir, 'walk-log.txt')
+    this.timingFile = join(this.logDir, 'timing.tsv')
+  }
+  /** A line for the run's log (and the console), the user's folders named by their variables. */
+  log(line: string): void {
+    const text = `${new Date().toISOString()} ${redact(line)}`
+    fs.appendFileSync(this.logFile, `${text}\n`)
+    console.log(`update-walk: ${text}`)
+  }
+  time(label: string, ms: number, leg = '-'): void {
+    fs.appendFileSync(this.timingFile, `${new Date().toISOString()}\t${leg}\t${label}\t${Math.round(ms)}\n`)
+    this.log(`time ${leg} ${label}: ${Math.round(ms)} ms`)
+  }
+  manifest(): BuildsManifest {
+    return JSON.parse(fs.readFileSync(join(this.builds, 'builds.json'), 'utf8')) as BuildsManifest
+  }
+  /** Each row's last result in this run, by part (the run marker's `results`; part 0 empties it with new builds). */
+  rowResults(): Record<string, Record<string, RowResult>> {
+    const marker = JSON.parse(fs.readFileSync(join(this.dir, RUN_MARKER), 'utf8')) as { results?: Record<string, Record<string, RowResult>> }
+    return marker.results ?? {}
+  }
+  /** Records a row's result in the run marker (F10): the final teardown reads every part's rows there. */
+  recordRow(part: string, row: string, result: RowResult['result']): void {
+    const path = join(this.dir, RUN_MARKER)
+    const marker = JSON.parse(fs.readFileSync(path, 'utf8')) as Record<string, unknown>
+    const results = (marker.results ?? {}) as Record<string, Record<string, RowResult>>
+    results[part] = { ...(results[part] ?? {}), [row]: { result, at: new Date().toISOString() } }
+    fs.writeFileSync(path, `${JSON.stringify({ ...marker, results })}\n`)
+  }
+}
+
+/** A row's result: `stopped` is a row HILBERTRAUM_UPDATE_WALK_UNTIL cut short, never a pass (F7). */
+export interface RowResult {
+  result: 'passed' | 'failed' | 'stopped'
+  at: string
+}
+
+export function redact(text: string): string {
+  const pairs: Array<[string, string]> = []
+  try {
+    pairs.push([realTemp(), '%TEMP%'])
+  } catch {
+    // no temp folder: nothing to name
+  }
+  for (const [name, label] of [
+    ['TEMP', '%TEMP%'],
+    ['APPDATA', '%APPDATA%'],
+    ['USERPROFILE', '%USERPROFILE%']
+  ] as const) {
+    const value = process.env[name]
+    if (value) pairs.push([value, label])
+  }
+  let out = text
+  for (const [from, to] of pairs) out = out.split(from).join(to).split(from.toLowerCase()).join(to)
+  return out
+}
+
+/** A new run folder `%TEMP%\hr-walk-<12 hex>\` with its marker (part 0). */
+export function newRun(part: string): Run {
+  const id = randomBytes(6).toString('hex')
+  const dir = join(realTemp(), `hr-walk-${id}`)
+  fs.mkdirSync(dir)
+  fs.writeFileSync(join(dir, RUN_MARKER), `${JSON.stringify({ run: id, created: new Date().toISOString(), part })}\n`, { flag: 'wx' })
+  return new Run(id, dir)
+}
+
+/** Part 0 in the run folder RUN_VARIABLE names, its id and path kept (the owner's antivirus exclusion covers that one
+ *  folder, T7.7b step 2): an existing folder's marker must name the same run; a folder of that name that is gone (part
+ *  3's final teardown removed it) is made again with a fresh marker. Null when RUN_VARIABLE is unset: part 0 makes a
+ *  new run. */
+export function reuseRun(): Run | null {
+  const named = process.env[RUN_VARIABLE]
+  if (named === undefined || named === '') return null
+  if (!/^[0-9a-f]{12}$/.test(named)) refuse(`${RUN_VARIABLE} is no run id`)
+  const dir = join(realTemp(), `hr-walk-${named}`)
+  const marker = join(dir, RUN_MARKER)
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir)
+    fs.writeFileSync(marker, `${JSON.stringify({ run: named, created: new Date().toISOString(), part: '0' })}\n`, { flag: 'wx' })
+    return new Run(named, dir)
+  }
+  if (!fs.existsSync(marker)) refuse(`no marked run folder for ${RUN_VARIABLE}=${named}`)
+  if ((JSON.parse(fs.readFileSync(marker, 'utf8')) as { run?: unknown }).run !== named) refuse('the run folder\u{2019}s marker names another run')
+  return new Run(named, dir)
+}
+
+/** Where part 0 builds in a run folder that already holds builds: beside them, until they pass part 0's checks. */
+const BUILDS_NEXT = 'builds-next'
+const BUILDS_OLD = 'builds-old'
+
+/** A rename that a scanner's open handle can refuse for a moment: retried for up to 10 s. */
+function renameRetried(from: string, to: string): void {
+  const until = Date.now() + 10_000
+  for (;;) {
+    try {
+      fs.renameSync(from, to)
+      return
+    } catch (err) {
+      if (Date.now() > until) throw err
+      const wait = Date.now() + 500
+      while (Date.now() < wait) {
+        // a short synchronous wait between tries
+      }
+    }
+  }
+}
+
+/**
+ * Part 0 in a reused run folder: the new builds, which passed part 0's checks in `builds-next\`, take `builds\`'s place.
+ * The old builds move aside first (and back if the swap fails); builds.json is written again with the paths the files now
+ * have, each file's sha256 checked there; then the old builds go and the marker records the commit (the rows' results
+ * emptied: they were the old builds'). A manifest made in
+ * `builds\` itself (a new run) comes back as it is.
+ */
+export function adoptBuilds(run: Run, m: BuildsManifest): BuildsManifest {
+  const next = join(run.dir, BUILDS_NEXT)
+  if (!inside(next, m.vA.exe)) return m
+  const old = join(run.dir, BUILDS_OLD)
+  if (fs.existsSync(old)) fs.rmSync(old, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+  renameRetried(run.builds, old)
+  try {
+    renameRetried(next, run.builds)
+  } catch (err) {
+    renameRetried(old, run.builds)
+    throw err
+  }
+  const moved = (path: string): string => join(run.builds, relative(next, path))
+  const build = (b: BuildFacts): BuildFacts => ({ ...b, exe: moved(b.exe), asar: moved(b.asar) })
+  const out: BuildsManifest = {
+    ...m,
+    vA: build(m.vA),
+    vB: build(m.vB),
+    stub: build(m.stub),
+    updates: Object.fromEntries(Object.entries(m.updates).map(([id, u]) => [id, { ...u, file: moved(u.file) }])) as Record<UpdateId, UpdateFacts>,
+    launchers: moved(m.launchers),
+    apply: moved(m.apply),
+    manifests: moved(m.manifests)
+  }
+  for (const b of [out.vA, out.vB, out.stub]) if (fileSha(b.exe) !== b.sha256) throw new Error(`the adopted build ${redact(b.exe)} is not the one part 0 made`)
+  for (const [id, u] of Object.entries(out.updates)) if (fileSha(u.file) !== u.sha256) throw new Error(`the adopted ${id} is not the one part 0 made`)
+  fs.writeFileSync(join(run.builds, 'builds.json'), `${JSON.stringify(out, null, 2)}\n`)
+  fs.rmSync(old, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+  const markerPath = join(run.dir, RUN_MARKER)
+  const marker = JSON.parse(fs.readFileSync(markerPath, 'utf8')) as Record<string, unknown>
+  // The rows' results belong to the old builds: none stands for the new ones (F10).
+  fs.writeFileSync(markerPath, `${JSON.stringify({ ...marker, part: '0', commit: out.commit, rebuilt: new Date().toISOString(), results: {} })}\n`)
+  run.log(`part 0: the new builds took builds\\'s place in run ${run.id} (commit ${out.commit}); the old builds removed`)
+  return out
+}
+
+/** The run of parts 1 to 3: RUN_VARIABLE's, or the one marked run folder under the temp folder that holds builds. */
+export function findRun(): Run {
+  const named = process.env[RUN_VARIABLE]
+  const temp = realTemp()
+  const candidates = fs
+    .readdirSync(temp)
+    .filter((name) => /^hr-walk-[0-9a-f]{12}$/.test(name))
+    .filter((name) => (named === undefined ? true : name === `hr-walk-${named}`))
+    .filter((name) => fs.existsSync(join(temp, name, RUN_MARKER)) && fs.existsSync(join(temp, name, 'builds', 'builds.json')))
+  if (candidates.length !== 1) refuse(`expected one run folder with builds, found ${candidates.length}${named ? ` for ${RUN_VARIABLE}=${named}` : ''}`)
+  const name = candidates[0]!
+  return new Run(name.slice('hr-walk-'.length), join(temp, name))
+}
+
+/** The paths whose change since the builds' commit makes the builds stale (F8): what the walk builds and runs, and what
+ *  the builds depend on (the packaging config, the app's package.json and the lockfile). */
+export const BUILD_PATHS = ['apps/desktop/src', 'launchers', 'scripts/release', 'apps/desktop/electron-builder.yml', 'apps/desktop/package.json', 'package-lock.json'] as const
+
+/**
+ * F8, at a part's open (parts 1 to 3): the builds' commit (builds.json) against this checkout's HEAD, by read-only git.
+ * Answers the blocking line when BUILD_PATHS changed (G0 fails with it), else null; a change elsewhere only logs a line.
+ */
+export function buildsDrift(run: Run): string | null {
+  const commit = run.manifest().commit
+  const git = (gitArgs: string[]): { status: number | null; out: string } => {
+    const res = spawnSync('git', ['-C', REPO_ROOT, ...gitArgs], { encoding: 'utf8', windowsHide: true })
+    return { status: res.status, out: `${String(res.stdout ?? '')}${String(res.stderr ?? '')}`.trim() }
+  }
+  const head = git(['rev-parse', 'HEAD']).out
+  if (!/^[0-9a-f]{40}$/.test(commit)) return `the builds name no commit (${commit}); HEAD ${head}`
+  const quiet = git(['diff', '--quiet', commit, 'HEAD', '--', ...BUILD_PATHS])
+  const names = git(['diff', '--name-only', commit, 'HEAD']).out.split(/\r?\n/).filter((n) => n !== '')
+  const inBuild = names.filter((n) => BUILD_PATHS.some((p) => n === p || n.startsWith(`${p}/`)))
+  const elsewhere = names.filter((n) => !inBuild.includes(n))
+  run.log(`F8: the builds' commit ${commit}, HEAD ${head}; changed since in ${BUILD_PATHS.join(', ')}: ${inBuild.length === 0 ? 'nothing' : inBuild.join(', ')}; elsewhere: ${elsewhere.length === 0 ? 'nothing' : elsewhere.join(', ')}`)
+  if (quiet.status === 0) return null
+  if (quiet.status === 1) return `the builds (commit ${commit}) are stale: ${inBuild.join(', ')} changed by HEAD ${head}; part 0 again`
+  return `git could not compare the builds' commit ${commit} with HEAD (status ${String(quiet.status)}): ${quiet.out.slice(0, 300)}`
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Part 0: the builds and the seven update files
+
+interface Member {
+  name: string
+  data: Buffer
+  group: string | null
+  role: string
+  installAs: string | null
+}
+
+/** The payload's text: release 1's fields in the record's order (§2.4), `files[]` sorted by name. */
+export function payloadText(version: string, issued: string, members: readonly Member[]): Buffer {
+  const files = [...members]
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .map((m) => ({ name: m.name, size: m.data.length, sha256: sha256(m.data), ...(m.group === null ? {} : { group: m.group }), role: m.role, ...(m.installAs === null ? {} : { install_as: m.installAs }) }))
+  return Buffer.from(
+    JSON.stringify({
+      format: 1,
+      product: 'hilbertraum',
+      kind: 'release',
+      channel: 'stable',
+      version,
+      issued,
+      requires: { win32: '10.0.19045' },
+      summary: { en: 'A test update of the update walk.', de: 'Ein Test-Update des Update-Rundgangs.' },
+      files
+    }),
+    'utf8'
+  )
+}
+
+/** One update file: member 0 the envelope signed by `signers.test`, then the members. */
+export function updateFileBytes(signers: { test: BundleSigner; other: BundleSigner }, version: string, issued: string, members: readonly Member[]): { bytes: Buffer; envelope: Buffer } {
+  const envelope = envelopeBytes(payloadText(version, issued, members), { sign: 'test' }, signers)
+  const bytes = makeUstarFile({ members: [ustarMember({ name: 'hilbertraum-release.dsse.json' }, envelope), ...members.map((m) => ustarMember({ name: m.name }, m.data))] })
+  return { bytes, envelope }
+}
+
+/** The members of an update to `version`: its win32 app, the two apply scripts, the start files and the read-me
+ *  (make-payload.mjs's START_MEMBERS names and groups). */
+function updateMembers(appExe: string, version: string, applyCmd: Buffer, launchers: string, apply: string): Member[] {
+  const start = (file: string): Buffer => fs.readFileSync(join(launchers, file))
+  return [
+    { name: exeName(version), data: fs.readFileSync(appExe), group: 'win32', role: 'app', installAs: null },
+    { name: 'apply.cmd', data: applyCmd, group: 'win32', role: 'apply', installAs: null },
+    { name: 'apply.sh', data: fs.readFileSync(join(apply, 'apply.sh')), group: 'posix', role: 'apply', installAs: null },
+    { name: 'start-hilbertraum.cmd', data: start('Start HilbertRaum.cmd'), group: 'win32', role: 'start', installAs: 'Start HilbertRaum.cmd' },
+    { name: 'start-hilbertraum.command', data: start('Start HilbertRaum.command'), group: 'darwin', role: 'start', installAs: 'Start HilbertRaum.command' },
+    { name: 'start-hilbertraum.sh', data: start('start-hilbertraum.sh'), group: 'linux', role: 'start', installAs: null },
+    { name: 'read-me-first.txt', data: start('READ ME FIRST.txt'), group: null, role: 'doc', installAs: 'READ ME FIRST.txt' }
+  ]
+}
+
+/** One line of apply.cmd replaced (a mutant, made from a copy in the run folder, never in the tree; B14). */
+function mutate(text: string, from: string, to: string, what: string): string {
+  const parts = text.split(from)
+  if (parts.length !== 2) throw new Error(`the mutant ${what}: the line to replace occurs ${parts.length - 1} times`)
+  return parts.join(to)
+}
+/** The mutants' apply.cmd (rows.md §1 M1–M4, CE3's U-N), each one change in a copy. */
+export function mutants(applyCmd: string): Record<'U-N' | 'U-M1' | 'U-M2' | 'U-M3' | 'U-M4', string> {
+  return {
+    // U-N: the script exits before its first action, so `started` never appears (CE-3).
+    'U-N': mutate(applyCmd, '\r\ncall :touch started\r\n', '\r\nexit /b 0\r\n', 'U-N'),
+    // M1: J1's wait answers "free" at once (no probe, no attempt), so the apply runs on past the hold (F2): a waited
+    // line, the journal and unconfirmed.txt while the old exe is still held. (A bare `exit /b 0` left HRA_FREE unset
+    // and ended through :m_timeout, which tested J1's timeout problem, not the one M1 is for.)
+    'U-M1': mutate(applyCmd, '\r\n:wait\r\n', '\r\n:wait\r\nset "HRA_N=0"\r\nset "HRA_FREE=1"\r\nexit /b 0\r\n', 'U-M1'),
+    // M2: the first out-move retries 500 attempts, not budget x 250.
+    'U-M2': mutate(applyCmd, '\r\nif not defined HRA_MV1 if "%HRA_OS%"=="win32" set "HRA_MO=%HRA_B%"\r\n', '\r\nrem M2: the first out-move keeps HRA_MO=2\r\n', 'U-M2'),
+    // M3: the in-move gets no attempt.
+    'U-M3': mutate(applyCmd, '\r\n:movein3\r\nset "HRA_MO=2"\r\n', '\r\n:movein3\r\nset "HRA_MO=0"\r\n', 'U-M3'),
+    // M4: a start file's rename gets no attempt.
+    'U-M4': mutate(applyCmd, '\r\nset "HRA_MT=%HRA_R%%HRA_SN%"\r\nset "HRA_MO=2"\r\n', '\r\nset "HRA_MT=%HRA_R%%HRA_SN%"\r\nset "HRA_MO=0"\r\n', 'U-M4')
+  }
+}
+
+/** The package.json name inside an app.asar (its pickled header, then the file), or null. */
+export function asarPackageName(asar: string): string | null {
+  let fd: number | null = null
+  try {
+    fd = fs.openSync(asar, 'r')
+    const head = Buffer.alloc(16)
+    fs.readSync(fd, head, 0, 16, 0)
+    const headerSize = head.readUInt32LE(4)
+    const jsonSize = head.readUInt32LE(12)
+    if (jsonSize > 64 * 1024 * 1024) return null
+    const json = Buffer.alloc(jsonSize)
+    fs.readSync(fd, json, 0, jsonSize, 16)
+    const entry = (JSON.parse(json.toString('utf8')) as { files?: Record<string, { offset?: string; size?: number }> }).files?.['package.json']
+    if (!entry || typeof entry.offset !== 'string' || typeof entry.size !== 'number' || entry.size > 1024 * 1024) return null
+    const bytes = Buffer.alloc(entry.size)
+    fs.readSync(fd, bytes, 0, entry.size, 8 + headerSize + Number(entry.offset))
+    const name = (JSON.parse(bytes.toString('utf8')) as { name?: unknown }).name
+    return typeof name === 'string' ? name : null
+  } catch {
+    return null
+  } finally {
+    if (fd !== null) fs.closeSync(fd)
+  }
+}
+
+interface WalkBuildModule {
+  makeBuildCopy(o: { repo: string; rev: string; root: string; publicKeys: string[]; name?: string }): Promise<{ dir: string; commit: string; remove(): void }>
+  buildWalkApps(o: { repo: string; dir: string; apps: Array<{ version: string; stub?: boolean }> }): Promise<{ builds: Array<{ kind: string; version: string; dir: string; exe: string; asar: string }> }>
+  processesInside(dir: string): Array<{ pid: number; command: string }>
+}
+
+/**
+ * Part 0 (rows.md §2): a build copy of HEAD keyed with a fresh test public key, vA, vB and the stub built offline, the
+ * builds and the seven update files kept in `<run>\builds\`, the copy removed. The private key lives in this function's
+ * memory only. Each update file is read back by release 1's own trust core before it is kept.
+ */
+export async function makeBuilds(run: Run): Promise<BuildsManifest> {
+  const walkBuild = (await import(pathToFileURL(join(REPO_ROOT, 'scripts', 'release', 'walk-build.mjs')).href)) as WalkBuildModule
+  const signers = makeBundleSigners()
+  const publicKey = signers.test.spki.toString('base64')
+  // A run folder that already holds builds (part 0 again, `reuseRun`) gets the new ones beside them; `adoptBuilds` swaps
+  // them in once part 0's checks pass. A `builds-next\` left by a part 0 that failed goes first.
+  let target = run.builds
+  if (fs.existsSync(run.builds)) {
+    target = join(run.dir, BUILDS_NEXT)
+    if (fs.existsSync(target)) {
+      run.log(`part 0: removing the ${BUILDS_NEXT} folder an earlier part 0 left`)
+      fs.rmSync(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+    }
+  }
+  fs.mkdirSync(target)
+  const t0 = Date.now()
+  const copy = await walkBuild.makeBuildCopy({ repo: REPO_ROOT, rev: 'HEAD', root: run.dir, publicKeys: [publicKey], name: 'copy' })
+  run.time('make-build', Date.now() - t0)
+  const t1 = Date.now()
+  const built = (await walkBuild.buildWalkApps({ repo: REPO_ROOT, dir: copy.dir, apps: [{ version: '0.1.66' }, { version: '0.1.67' }, { version: '0.1.67', stub: true }] })).builds
+  run.time('build vA, vB and the stub', Date.now() - t1)
+  const keep = (label: 'vA' | 'vB' | 'stub', kind: string, version: string): BuildFacts => {
+    const b = built.find((x) => x.kind === kind && x.version === version)
+    if (!b) throw new Error(`walk-build made no ${kind} ${version}`)
+    const dir = join(target, label)
+    fs.mkdirSync(dir)
+    const exe = join(dir, exeName(version))
+    fs.copyFileSync(b.exe, exe, fs.constants.COPYFILE_EXCL)
+    const asar = join(dir, 'app.asar')
+    fs.copyFileSync(b.asar, asar, fs.constants.COPYFILE_EXCL)
+    return { exe, sha256: fileSha(exe)!, asar }
+  }
+  const vA = keep('vA', 'app', VA)
+  const vB = keep('vB', 'app', VB)
+  const stub = keep('stub', 'stub', VB)
+  // The start files, the apply scripts and the model manifests as this checkout holds them (B2: byte copies).
+  const launchers = join(target, 'launchers')
+  const apply = join(target, 'apply')
+  const manifests = join(target, 'model-manifests')
+  fs.mkdirSync(launchers)
+  fs.mkdirSync(apply)
+  for (const name of START_FILES) fs.copyFileSync(join(REPO_ROOT, 'launchers', name), join(launchers, name), fs.constants.COPYFILE_EXCL)
+  for (const name of ['apply.cmd', 'apply.sh']) fs.copyFileSync(join(REPO_ROOT, 'launchers', 'apply', name), join(apply, name), fs.constants.COPYFILE_EXCL)
+  fs.cpSync(join(REPO_ROOT, 'model-manifests'), manifests, { recursive: true, errorOnExist: true })
+  const applyCmd = fs.readFileSync(join(apply, 'apply.cmd'))
+  const mutantText = mutants(applyCmd.toString('latin1'))
+  for (const [id, text] of Object.entries(mutantText)) {
+    fs.mkdirSync(join(target, 'mutants', id), { recursive: true })
+    fs.writeFileSync(join(target, 'mutants', id, 'apply.cmd'), Buffer.from(text, 'latin1'), { flag: 'wx' })
+  }
+  // The seven update files, each checked by the trust core the apps run (envelope, then payload) before it is kept.
+  const t2 = Date.now()
+  const updatesDir = join(REPO_ROOT, 'apps', 'desktop', 'src', 'main', 'services', 'updates')
+  const envelope = (await import(pathToFileURL(join(updatesDir, 'envelope.ts')).href)) as {
+    parseKeySet(text: string): { valid: boolean; keys: unknown[] }
+    verifyEnvelope(bytes: Buffer, keys: unknown[], running: string): { verified: boolean }
+  }
+  const payload = (await import(pathToFileURL(join(updatesDir, 'payload.ts')).href)) as {
+    checkPayload(verified: unknown, input: Record<string, unknown>): { accepted: boolean; refusal?: unknown }
+  }
+  const version = (await import(pathToFileURL(join(updatesDir, 'version.ts')).href)) as { parseSemver(text: string): unknown }
+  const marker = (JSON.parse(fs.readFileSync(join(updatesDir, 'keys.json'), 'utf8')) as { key_set: string }).key_set.split(':')[0]
+  const keySet = envelope.parseKeySet(`${marker}:${publicKey}`)
+  if (!keySet.valid) throw new Error('the test public key does not read as a key set')
+  const issued = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z')
+  const updates = {} as Record<UpdateId, UpdateFacts>
+  for (const id of UPDATES) {
+    const appExe = id === 'U-S' ? stub.exe : vB.exe
+    const script = id === 'U-B' || id === 'U-S' ? applyCmd : Buffer.from(mutantText[id], 'latin1')
+    const members = updateMembers(appExe, VB, script, launchers, apply)
+    const { bytes, envelope: member0 } = updateFileBytes(signers, VB, issued, members)
+    const verified = envelope.verifyEnvelope(member0, keySet.keys, VA)
+    if (verified.verified !== true) throw new Error(`${id}: the trust core does not verify its envelope`)
+    const accepted = payload.checkPayload(verified, {
+      runningVersion: version.parseSemver(VA),
+      driveAppVersion: null,
+      rootApps: [],
+      maxVersion: null,
+      now: Date.now(),
+      uiLanguage: 'en',
+      os: 'win32',
+      osVersion: release(),
+      glibc: null
+    })
+    if (accepted.accepted !== true) throw new Error(`${id}: the trust core refuses its payload: ${JSON.stringify(accepted.refusal)}`)
+    fs.mkdirSync(join(target, id))
+    const file = join(target, id, UPDATE_FILE)
+    fs.writeFileSync(file, bytes, { flag: 'wx' })
+    updates[id] = { file, sha256: sha256(bytes), size: bytes.length, members: Object.fromEntries(members.map((m) => [m.name, sha256(m.data)])) }
+    run.log(`part 0: ${id} written, ${bytes.length} bytes, sha256 ${sha256(bytes)}`)
+  }
+  run.time('the seven update files', Date.now() - t2)
+  // The copy goes once no process of it runs (walk-build's own wait already ran; this is the harness's check).
+  const t3 = Date.now()
+  const until = Date.now() + 60_000
+  while (walkBuild.processesInside(copy.dir).length > 0) {
+    if (Date.now() > until) throw new Error('processes of the build copy still run')
+    await nap(500)
+  }
+  copy.remove()
+  run.time('copy removal', Date.now() - t3)
+  const manifest: BuildsManifest = { run: run.id, commit: copy.commit, publicKey, vA, vB, stub, updates, launchers, apply, manifests }
+  fs.writeFileSync(join(target, 'builds.json'), `${JSON.stringify(manifest, null, 2)}\n`, { flag: 'wx' })
+  return manifest
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Roots (B5)
+
+export type Leg = 'A' | 'N' | 'E'
+export interface Root {
+  row: string
+  leg: Leg
+  /** The real folder. */
+  dir: string
+  /** The `subst` letter over it (legs A and E), or null. */
+  letter: string | null
+  /** The root as the app sees it, with one trailing backslash: `X:\`, or the folder (leg N). */
+  path: string
+  /** The marked run folder it lies in. */
+  runDir: string
+}
+/** A file or folder under the root, as the app sees it. */
+export const at = (root: Root, ...rel: string[]): string => join(root.path, ...rel)
+
+/** The allowed parents (B5): the OS temp folder's real path, and the stick's walk folder when given. */
+export function allowedParents(): string[] {
+  const parents = [realTemp()]
+  const stick = process.env[STICK_VARIABLE]
+  if (stick !== undefined && stick !== '') parents.push(stickParent(stick))
+  return parents
+}
+export function stickParent(stick: string): string {
+  if (!/^[A-Za-z]:\\HR-P7\\T7\.7b$/.test(stick)) refuse(`${STICK_VARIABLE} is not <letter>:\\HR-P7\\T7.7b`)
+  const letter = stick[0]!.toUpperCase()
+  if (letter === 'C' || letter === 'D' || letter === 'F') refuse(`the stick may not be ${letter}: (D: is a real Kit, F: is refused, C: is no stick)`)
+  return stick
+}
+
+/** The guard on a path the walk would make a root, write or delete (B5); throws GuardRefusal. */
+export function checkPlace(path: string, kind: 'new-root' | 'delete'): void {
+  if (!isAbsolute(path) || !/^[A-Za-z]:\\/.test(path)) refuse(`not an absolute drive path: ${redact(path)}`)
+  const letter = path[0]!.toUpperCase()
+  if (letter === 'D') refuse('D: is a real Kit and is never touched')
+  if (letter === 'F') refuse('F: is refused (no F: leg)')
+  if (/^[A-Za-z]:\\?$/.test(path)) refuse('a drive root is never a walk path')
+  const parents = allowedParents()
+  const parent = parents.find((p) => inside(p, path))
+  if (parent === undefined) refuse(`outside the allowed parents: ${redact(path)}`)
+  // The marked run folder: the first folder below the parent, holding the marker.
+  const first = relative(parent!, resolve(path)).split(sep)[0]!
+  const runDir = join(parent!, first)
+  if (!/^(hr-walk-)?[0-9a-f]{12}$/.test(first) || !fs.existsSync(join(runDir, RUN_MARKER))) refuse(`not inside a marked run folder: ${redact(path)}`)
+  if (comparable(runDir) === comparable(path)) refuse('a run folder itself is never a root and never deleted here')
+  if (kind === 'new-root' && fs.existsSync(path) && fs.readdirSync(path).length > 0) refuse(`a root must be a new, empty folder: ${redact(path)}`)
+}
+
+/** `subst`'s listing: letter → target. */
+export function substListing(): Map<string, string> {
+  const r = spawnSync(join(SYSTEM32(), 'subst.exe'), [], { encoding: 'latin1', windowsHide: true })
+  const map = new Map<string, string>()
+  for (const line of String(r.stdout ?? '').split(/\r?\n/)) {
+    const m = /^([A-Z]):\\: => (.+)$/.exec(line.trim())
+    if (m) map.set(m[1]!, m[2]!)
+  }
+  return map
+}
+/** The guard before a letter is used: `subst` must map it to exactly `dir`. */
+export function checkSubst(letter: string, dir: string): void {
+  const target = substListing().get(letter.toUpperCase())
+  if (target === undefined || comparable(target) !== comparable(dir)) refuse(`the subst letter ${letter}: does not map to the row's folder (${target === undefined ? 'unmapped' : redact(target)})`)
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// update.log, last-result.txt, the applying/ folder
+
+export function logLines(root: Root): string[] {
+  try {
+    return fs.readFileSync(at(root, 'updates', 'update.log'), 'latin1').split('\n').map((l) => l.replace(/\r$/, '')).filter((l) => l !== '')
+  } catch {
+    return []
+  }
+}
+/** A log line of `writer` and `event` (its fields after the event start with `rest`, when given). */
+export const isLine = (line: string, writer: string, event: string, rest = ''): boolean => line.startsWith(`${writer} win32 ${event}${rest === '' ? '' : ` ${rest}`}`) && /^\S+ win32 \S+( |$)/.test(line)
+export const appWriter = 'r1-app'
+export const applyWriter = (version: string): string => (`apply-${version}`.length <= 32 ? `apply-${version}` : 'apply')
+export function lastResultLines(root: Root): string[] {
+  try {
+    return fs
+      .readFileSync(at(root, 'updates', 'last-result.txt'), 'latin1')
+      .split('\n')
+      .map((l) => l.replace(/\r$/, '').trim())
+      .filter((l) => l !== '' && /^[a-z][a-z0-9-]{0,31}\s+\S+\s+\S+/.test(l))
+  } catch {
+    return []
+  }
+}
+export const keyValues = (text: string): Map<string, string> => {
+  const map = new Map<string, string>()
+  for (const line of text.split(/\r?\n/)) {
+    const m = /^(\S+)[ \t]+(.*)$/.exec(line)
+    if (m && !map.has(m[1]!)) map.set(m[1]!, m[2]!)
+  }
+  return map
+}
+
+/** What `updates/applying/` held while it stood, polled every 50 ms from a press until it goes or `stop()`. */
+export interface ApplyingSnapshot {
+  seenAt: number | null
+  handoff: string | null
+  applyCmd: string | null
+  applySh: string | null
+  /** Every name seen in the folder made or written after the press (watchApplying's three signals), in that order. */
+  names: string[]
+  /** Names seen first as files from before the press (a Continue finds the killed apply's), for the notes; a name
+   *  made again after the press is in `names` as well. */
+  stale: string[]
+  goneAt: number | null
+}
+/**
+ * F3: only what was made or written at or after `freshAfter` (the press) counts. A Continue finds the killed apply's
+ * files in `applying/` (`started` and `finish-<n>` are made again after the press). A name counts once any of three
+ * holds, each read after the press (every poll is): it was absent at an earlier poll (or the folder was), its file id
+ * differs from the one first seen, or its mtime is the press's or later. The mtime alone is not enough: a file made
+ * again under a deleted one's name within 15 s gets the old one's creation time on NTFS, and on exFAT (the stick) its
+ * write time as well (T7.7b step 2, S-15: K-E's `started`). handoff.txt and the apply scripts are read last-wins
+ * (handoff.txt is rewritten with the new pid; checkH compares the pid, and the scripts' content against the staged
+ * members).
+ */
+export function watchApplying(root: Root, freshAfter: number): { snap: ApplyingSnapshot; stop: () => void } {
+  const snap: ApplyingSnapshot = { seenAt: null, handoff: null, applyCmd: null, applySh: null, names: [], stale: [], goneAt: null }
+  const dir = at(root, 'updates', 'applying')
+  const firstId = new Map<string, bigint>()
+  let previous: Set<string> | null = null
+  const timer = setInterval(() => {
+    let names: string[]
+    try {
+      names = fs.readdirSync(dir)
+    } catch {
+      if (snap.seenAt !== null && snap.goneAt === null) snap.goneAt = Date.now()
+      previous = new Set()
+      return
+    }
+    snap.seenAt ??= Date.now()
+    const before = previous
+    previous = new Set(names)
+    for (const n of names) {
+      if (snap.names.includes(n)) continue
+      let id: bigint
+      let mtime: number
+      try {
+        const st = fs.statSync(join(dir, n), { bigint: true })
+        id = st.ino
+        mtime = Number(st.mtimeMs)
+      } catch {
+        continue
+      }
+      const first = firstId.get(n)
+      if (first === undefined) firstId.set(n, id)
+      const made = (before !== null && !before.has(n)) || (first !== undefined && first !== id) || mtime >= freshAfter
+      if (made) snap.names.push(n)
+      else if (!snap.stale.includes(n)) snap.stale.push(n)
+    }
+    try {
+      // The last read wins: "Continue the update" rewrites the file the first hand-off left (record §5.3, new pid).
+      snap.handoff = fs.readFileSync(join(dir, 'handoff.txt'), 'latin1')
+    } catch {
+      // not written yet, or gone
+    }
+    snap.applyCmd = fileSha(join(dir, 'apply.cmd')) ?? snap.applyCmd
+    snap.applySh = fileSha(join(dir, 'apply.sh')) ?? snap.applySh
+  }, 50)
+  return { snap, stop: () => clearInterval(timer) }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The page helper injected into a bare start's window over DevTools (pressed by the English labels above)
+
+export function pageScript(): string {
+  return `window.__walk = (() => {
+  const L = ${JSON.stringify(L)};
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const text = (el) => (el.textContent || '').trim();
+  const shown = (el) => el.getClientRects().length > 0 && !el.closest('[aria-hidden="true"]');
+  const w = {
+    L, sleep,
+    buttons(label, scope = document) { return [...scope.querySelectorAll('button')].filter((b) => (text(b) === label || b.getAttribute('aria-label') === label) && shown(b)) },
+    dialog() { return document.querySelector('[role="alertdialog"]') || document.querySelector('[role="dialog"]') },
+    /** An offer's buttons, not the restart dialog's same-named confirm (an alertdialog); the gate's "Updates and help"
+     *  sheet is a plain dialog, and its offers count. */
+    outside(label) { return w.buttons(label).filter((b) => !b.closest('[role="alertdialog"]')) },
+    click(label, scope = document, index = 0) {
+      const all = w.buttons(label, scope)
+      const b = index < 0 ? all[all.length + index] : all[index]
+      if (!b) return 'no button ' + label
+      if (b.disabled) return 'disabled ' + label
+      b.click()
+      return 'clicked ' + label + ' (' + all.length + ')'
+    },
+    /** S-16: tells the walk (a DevTools binding, Page.signals) what a press would answer, right before its final click:
+     *  a page that closes after it ended as the press meant (the app quit). */
+    signal(name, data) {
+      try { if (typeof window.__walkSignal === 'function') window.__walkSignal(JSON.stringify({ name, data })) } catch (e) { /* no binding */ }
+    },
+    /** A click that may end the app: the button found, the final-click signal (its answer and \`data\`), then the click. */
+    finalClick(label, scope = document, index = 0, data = {}) {
+      const all = w.buttons(label, scope)
+      const b = index < 0 ? all[all.length + index] : all[index]
+      if (!b) return 'no button ' + label
+      if (b.disabled) return 'disabled ' + label
+      const said = 'clicked ' + label + ' (' + all.length + ')'
+      w.signal('final-click', Object.assign({ answered: said }, data))
+      b.click()
+      return said
+    },
+    async until(find, what, ms = 20000) {
+      const end = Date.now() + ms
+      for (;;) { const v = find(); if (v) return v; if (Date.now() > end) throw new Error('not found: ' + what); await sleep(100) }
+    },
+    setValue(input, value) {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+      setter.call(input, value)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    },
+    /** A text field of any kind (a textarea too): its own prototype's value setter, then the input event React reads. */
+    type(el, value) {
+      const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set
+      setter.call(el, value)
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+      return 'typed'
+    },
+    /** One step of the gate towards the app shell: the welcome, the create form, the unlock card, the finishing and starter steps. */
+    gateStep(pass) {
+      if (document.querySelector('nav.sidebar')) return 'shell'
+      const fields = [...document.querySelectorAll('.gate-card input[type="password"]')]
+      if (fields.length >= 2 && w.buttons(L.create).length) { for (const f of fields) w.setValue(f, pass); return w.click(L.create) }
+      if (fields.length === 1 && w.buttons(L.unlock).length) { w.setValue(fields[0], pass); return w.click(L.unlock) }
+      for (const label of [L.getStarted, L.skipFinishing, L.skipStarter]) if (w.buttons(label).length) return w.click(label)
+      return 'waiting'
+    },
+    async toShell(pass, ms = 120000) {
+      const end = Date.now() + ms
+      const said = []
+      for (;;) {
+        const s = w.gateStep(pass)
+        if (said[said.length - 1] !== s) said.push(s)
+        if (s === 'shell') return said
+        if (Date.now() > end) throw new Error('the gate did not reach the app: ' + said.join(' / '))
+        await sleep(400)
+      }
+    },
+    async nav(label) {
+      const b = await w.until(() => [...document.querySelectorAll('nav.sidebar button')].find((x) => x.querySelector('.nav-label')?.textContent === label), label)
+      b.click(); await sleep(500); return 'nav ' + label
+    },
+    async home() { const b = await w.until(() => document.querySelector('nav.sidebar button.brand'), 'Home'); b.click(); await sleep(600); return 'home' },
+    async settingsTab(settings, name) {
+      await w.nav(settings)
+      const r = await w.until(() => [...document.querySelectorAll('[role="radio"]')].find((x) => text(x) === name), name)
+      r.click(); await sleep(700); return 'tab ' + name
+    },
+    async status() { return await window.api.updatesStatus() },
+    async idle(ms = 120000) {
+      const end = Date.now() + ms
+      for (;;) {
+        const s = await window.api.updatesStatus()
+        if (s.import.state === 'idle' && !(s.drive.kind === 'prepared' && s.drive.sweeping) && s.handoff === null) return s
+        if (Date.now() > end) throw new Error('the update run did not end: ' + JSON.stringify(s.import))
+        await sleep(250)
+      }
+    },
+    bodyText() { return document.body.innerText },
+    restartDialog() { const d = document.querySelector('[role="alertdialog"]'); return d && (d.textContent || '').includes(L.restartTitle) ? d : null },
+    /** Press an offer's button (outside the restart dialog) once it is there and enabled (at most waitMs; foundAt is when
+     *  it was), then answer the restart dialog: 'notNow' or 'confirm', the confirm found by its label: the pressed
+     *  button's, or \`confirmLabel\` (after "Try again on this computer", the label of the offer whose call it makes:
+     *  record §5.4 "The restart dialog"). A button that never comes answers the visible ones. */
+    async restart(label, answer, ms = 180000, waitMs = 30000, confirmLabel = label) {
+      const t0 = Date.now()
+      let b = null
+      for (;;) {
+        b = w.outside(label)[0] || null
+        if ((b && !b.disabled) || Date.now() - t0 > waitMs) break
+        await sleep(100)
+      }
+      const foundAt = Date.now()
+      if (!b || b.disabled) {
+        const visible = [...document.querySelectorAll('button')].filter(shown).map((x) => text(x) || x.getAttribute('aria-label') || '?')
+        return { pressed: (b ? 'disabled ' : 'no button ') + label, waitedMs: foundAt - t0, visible, text: (document.body.innerText || '').replace(/\\s+/g, ' ').slice(0, 700) }
+      }
+      b.click()
+      const said = 'clicked ' + label + ' (' + w.outside(label).length + ')'
+      const d = await w.until(() => w.restartDialog(), 'the restart dialog', ms)
+      const buttons = [...d.querySelectorAll('button')].map((x) => text(x))
+      const chosen = answer === 'notNow' ? L.notNow : confirmLabel
+      const pressedAt = Date.now()
+      const r = answer === 'notNow' ? w.click(chosen, d, -1) : w.finalClick(chosen, d, -1, { pressed: said, dialogButtons: buttons, pressedAt, waitedMs: foundAt - t0, foundAt })
+      return { pressed: said, dialogButtons: buttons, answered: r, pressedAt, waitedMs: foundAt - t0, foundAt }
+    },
+    async copySupport(index = 0) {
+      const all = w.buttons(L.supportCopy)
+      const b = index < 0 ? all[all.length + index] : all[index]
+      if (!b) return { said: 'no copy button' }
+      const line = b.closest('.actions')?.querySelector('span.hint')
+      b.click()
+      const said = await w.until(() => (line && (line.textContent.includes(L.copied) || line.textContent.includes(L.copyFailed)) ? line.textContent : null) || null, 'the copy line', 30000)
+      return { said }
+    },
+    offers() { return [L.restart, L.continueUpdate, L.helperRetry, L.fallbackRetry].map((l) => [l, w.outside(l).length]) },
+    /** Diagnostics' Activity list, opened by "Show activity" (loaded on demand): its text once it holds \`want\`, or
+     *  whatever it holds after ms. */
+    async activity(want, ms = 30000) {
+      await w.until(() => w.buttons(L.showActivity).length > 0 || document.querySelector('ul.activity-list'), 'Show activity', ms)
+      if (!document.querySelector('ul.activity-list')) w.click(L.showActivity)
+      const end = Date.now() + ms
+      for (;;) {
+        const list = document.querySelector('ul.activity-list')
+        const t = list ? list.textContent || '' : ''
+        if (t.includes(want) || Date.now() > end) return t
+        await sleep(200)
+      }
+    }
+  };
+  return w;
+})(); 'ready'`
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// DevTools over loopback
+
+interface CdpAnswer {
+  id?: number
+  method?: string
+  params?: { name?: string; payload?: string }
+  error?: { message?: string }
+  result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } }
+}
+/** The page helper's binding (its `signal`): the name pageScript calls as `window.__walkSignal`. */
+const SIGNAL_BINDING = '__walkSignal'
+/** What the page helper's `signal` sent over the binding (S-16), and when it came (this process's clock). */
+export interface PageSignal {
+  name: string
+  data: unknown
+  at: number
+}
+/** S-16: the DevTools socket closed or failed; every call still out rejects with this at once, as does any later one. */
+export class PageClosed extends Error {
+  constructor(
+    readonly why: string,
+    readonly at: number,
+    readonly signals: readonly PageSignal[]
+  ) {
+    super(`the page closed with the call still out: ${why}`)
+  }
+  /** The last `name` signal that came at or after `since` and before the close. */
+  signal(name: string, since: number): PageSignal | undefined {
+    return [...this.signals].reverse().find((s) => s.name === name && s.at >= since && s.at <= this.at)
+  }
+}
+export class Page {
+  private next = 0
+  private readonly pending = new Map<number, { answer: (data: CdpAnswer) => void; fail: (err: Error) => void }>()
+  private closed: PageClosed | null = null
+  /** The page helper's signals (S-16), in the order they came. */
+  readonly signals: PageSignal[] = []
+  private constructor(private readonly ws: WebSocket) {
+    ws.onmessage = (m: MessageEvent) => {
+      const data = JSON.parse(String(m.data)) as CdpAnswer
+      if (data.id !== undefined) {
+        const call = this.pending.get(data.id)
+        this.pending.delete(data.id)
+        call?.answer(data)
+      } else if (data.method === 'Runtime.bindingCalled' && data.params?.name === SIGNAL_BINDING) {
+        try {
+          const s = JSON.parse(data.params.payload ?? '') as { name?: unknown; data?: unknown }
+          this.signals.push({ name: String(s.name), data: s.data, at: Date.now() })
+        } catch {
+          // not the helper's
+        }
+      }
+    }
+    // S-16: a socket that closes (the app quit) or fails ends every call still out at once, the close named.
+    ws.onclose = (e: CloseEvent) => this.end(`the DevTools socket closed (code ${e.code}${e.reason ? `, ${e.reason}` : ''})`)
+    ws.onerror = () => this.end('the DevTools socket failed')
+  }
+  private end(why: string): void {
+    this.closed ??= new PageClosed(why, Date.now(), this.signals)
+    const calls = [...this.pending.values()]
+    this.pending.clear()
+    for (const call of calls) call.fail(this.closed)
+  }
+  static async connect(port: number, ms: number): Promise<Page> {
+    const until = Date.now() + ms
+    for (;;) {
+      let page: Page | null = null
+      try {
+        const list = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as Array<{ type: string; url: string; webSocketDebuggerUrl: string }>
+        const target = list.find((t) => t.type === 'page' && !t.url.startsWith('devtools://'))
+        if (target) {
+          const ws = new WebSocket(target.webSocketDebuggerUrl)
+          await new Promise((ok, no) => {
+            ws.onopen = ok
+            ws.onerror = no
+          })
+          page = new Page(ws)
+        }
+      } catch {
+        // not up yet
+      }
+      if (page !== null) {
+        // The signal binding (S-16): Runtime enabled, so its bindingCalled events come.
+        await page.command('Runtime.enable', {}, 10_000)
+        await page.command('Runtime.addBinding', { name: SIGNAL_BINDING }, 10_000)
+        return page
+      }
+      if (Date.now() > until) throw new Error(`no DevTools page on port ${port}`)
+      await nap(500)
+    }
+  }
+  /** One DevTools command; answers its result, or throws its error, the close (PageClosed), or the timeout. */
+  private command(method: string, params: Record<string, unknown>, ms: number): Promise<CdpAnswer> {
+    return new Promise((done, failed) => {
+      if (this.closed !== null) {
+        failed(this.closed)
+        return
+      }
+      const id = ++this.next
+      const timer = setTimeout(() => {
+        this.pending.delete(id)
+        failed(new Error(`the page did not answer in ${ms} ms`))
+      }, ms)
+      this.pending.set(id, {
+        answer: (data) => {
+          clearTimeout(timer)
+          if (data.error) failed(new Error(`DevTools ${method}: ${data.error.message ?? 'error'}`))
+          else done(data)
+        },
+        fail: (err) => {
+          clearTimeout(timer)
+          failed(err)
+        }
+      })
+      try {
+        this.ws.send(JSON.stringify({ id, method, params }))
+      } catch (err) {
+        clearTimeout(timer)
+        this.pending.delete(id)
+        failed(err instanceof Error ? err : new Error(String(err)))
+      }
+    })
+  }
+  /** Evaluates `expression` in the page (awaited); answers its value, or throws the page's exception. */
+  async eval<T>(expression: string, ms = 300_000): Promise<T> {
+    const data = await this.command('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, ms)
+    const exception = data.result?.exceptionDetails
+    if (exception) throw new Error(`page: ${exception.exception?.description ?? exception.text ?? 'exception'}`)
+    return data.result?.result?.value as T
+  }
+  /** Runs `body` (an async function body that may use `w`, the page helper) with the helper injected when missing. */
+  run<T>(body: string, ms?: number): Promise<T> {
+    return this.eval<T>(`(async () => { if (!window.__walk) { ${pageScript()} } const w = window.__walk; ${body} })()`, ms)
+  }
+  close(): void {
+    try {
+      this.ws.close()
+    } catch {
+      // closed already
+    }
+  }
+}
+
+/** A loopback port nothing listens on now. */
+export async function freePort(): Promise<number> {
+  for (let i = 0; i < 50; i++) {
+    const port = 9400 + Math.floor(Math.random() * 500)
+    const free = await new Promise<boolean>((done) => {
+      const server = createServer()
+      server.once('error', () => done(false))
+      server.listen(port, '127.0.0.1', () => server.close(() => done(true)))
+    })
+    if (free) return port
+  }
+  throw new Error('no free loopback port')
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The environment a walk start gets (S)
+
+export function scrubbedEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {}
+  for (const [k, v] of Object.entries(process.env)) {
+    const u = k.toUpperCase()
+    if (u.startsWith('HILBERTRAUM_') || u.startsWith('VITEST') || u === 'ELECTRON_RUN_AS_NODE' || u === 'NODE_ENV' || u === 'NODE_OPTIONS') continue
+    env[k] = v
+  }
+  for (const [k, v] of Object.entries(extra)) {
+    for (const key of Object.keys(env)) if (key.toUpperCase() === k.toUpperCase()) delete env[key]
+    env[k] = v
+  }
+  return env
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Holders (B7): a PowerShell process holding one file open with the sharing a row names, READY once held
+
+export interface Hold {
+  path: string
+  release(): Promise<void>
+}
+export async function holdFile(path: string, access: 'Read' | 'ReadWrite', share: 'Read' | 'ReadWrite' | 'None', onSpawn: (child: ChildProcess) => void): Promise<Hold> {
+  const script = "$fs = [System.IO.File]::Open($env:HRW_HOLD, 'Open', $env:HRW_ACCESS, $env:HRW_SHARE); [Console]::Out.WriteLine('READY'); [Console]::Out.Flush(); [void][Console]::In.ReadLine(); $fs.Close()"
+  const child = spawn(join(SYSTEM32(), 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', script], {
+    env: { ...process.env, HRW_HOLD: path, HRW_ACCESS: access, HRW_SHARE: share },
+    stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true
+  })
+  onSpawn(child)
+  let out = ''
+  let err = ''
+  child.stdout?.setEncoding('utf8').on('data', (d: string) => (out += d))
+  child.stderr?.setEncoding('utf8').on('data', (d: string) => (err += d))
+  child.stdin?.on('error', () => undefined)
+  const until = Date.now() + 30_000
+  while (!out.includes('READY')) {
+    if (child.exitCode !== null || Date.now() > until) throw new Error(`the holder did not hold ${redact(path)}: ${err.trim() || out.trim() || 'no ready line'}`)
+    await nap(50)
+  }
+  let released = false
+  return {
+    path,
+    release: async () => {
+      if (released) return
+      released = true
+      child.stdin?.end()
+      const end = Date.now() + 15_000
+      while (child.exitCode === null && Date.now() < end) await nap(50)
+      if (child.exitCode === null && child.pid) spawnSync(join(SYSTEM32(), 'taskkill.exe'), ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+    }
+  }
+}
+
+/** The #888 save fault (rulings Q4): a PowerShell process opens `path` (ReadWrite, sharing ReadWrite, as SQLite's own
+ *  handle allows) and takes LockFile on `length` bytes at `offset`, trying every 50 ms for at most `tryMs`; READY with
+ *  its try count once held, FAILED when the bytes could not be taken. Released by the row (Unlock, then the close). */
+export async function holdLock(path: string, offset: number, length: number, tryMs: number, onSpawn: (child: ChildProcess) => void): Promise<Hold & { tries: number }> {
+  const script =
+    "$fs = [System.IO.File]::Open($env:HRW_HOLD, 'Open', 'ReadWrite', 'ReadWrite'); $o = [int64]$env:HRW_OFS; $n = [int64]$env:HRW_LEN; $tries = 0; $end = [DateTime]::UtcNow.AddMilliseconds([int]$env:HRW_TRY); while ($true) { $tries++; try { $fs.Lock($o, $n); break } catch { if ([DateTime]::UtcNow -gt $end) { [Console]::Out.WriteLine('FAILED ' + $tries + ' ' + $_.Exception.Message); [Console]::Out.Flush(); $fs.Close(); exit 3 }; Start-Sleep -Milliseconds 50 } }; [Console]::Out.WriteLine('READY ' + $tries); [Console]::Out.Flush(); [void][Console]::In.ReadLine(); $fs.Unlock($o, $n); $fs.Close()"
+  const child = spawn(join(SYSTEM32(), 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', script], {
+    env: { ...process.env, HRW_HOLD: path, HRW_OFS: String(offset), HRW_LEN: String(length), HRW_TRY: String(tryMs) },
+    stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true
+  })
+  onSpawn(child)
+  let out = ''
+  let err = ''
+  child.stdout?.setEncoding('utf8').on('data', (d: string) => (out += d))
+  child.stderr?.setEncoding('utf8').on('data', (d: string) => (err += d))
+  child.stdin?.on('error', () => undefined)
+  const until = Date.now() + tryMs + 30_000
+  while (!/READY \d+/.test(out)) {
+    if (/FAILED/.test(out) || child.exitCode !== null || Date.now() > until) throw new Error(`the lock on ${redact(path)} at ${offset} (${length} bytes) was not taken: ${out.trim() || err.trim() || 'no ready line'}`)
+    await nap(50)
+  }
+  const tries = Number(/READY (\d+)/.exec(out)![1])
+  let released = false
+  return {
+    path,
+    tries,
+    release: async () => {
+      if (released) return
+      released = true
+      child.stdin?.end()
+      const end = Date.now() + 15_000
+      while (child.exitCode === null && Date.now() < end) await nap(50)
+      if (child.exitCode === null && child.pid) spawnSync(join(SYSTEM32(), 'taskkill.exe'), ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The part (one vitest file run): the run, the PowerShell server, the walk profile, the decoys, what every row records
+
+export interface AppRun {
+  kind: 'BX' | 'SF' | 'AP' | 'RS'
+  /** The exe as started (through the root's letter on legs A and E). */
+  exe: string
+  stubPid: number
+  mainPid: number
+  /** The app's tree when it was found (the stub, main and its children). */
+  tree: number[]
+  unpack: string
+  port: number | null
+  page: Page | null
+  /** Milliseconds from the start to the window. */
+  windowMs: number
+  /** When the window was found (epoch ms, this machine's clock, as the page's Date.now()). */
+  windowAt: number
+  title: string
+}
+
+/** One sample of Row.watchStarts: the stubs alive, each per-start folder's `app\` and `7z-out\` file counts (null:
+ *  absent). */
+export interface StartsSample {
+  at: number
+  stubs: number[]
+  folders: Record<string, { app: number | null; z: number | null }>
+}
+/** What Row.watchStarts saw: each stub and main process by pid (first and last seen, epoch ms; a main's per-start folder
+ *  by name), and the samples. */
+export interface StartsWatch {
+  apStub: number
+  stubs: Map<number, { created: number; first: number; last: number }>
+  mains: Map<number, { parent: number; created: number; ns: string; first: number; last: number }>
+  samples: StartsSample[]
+}
+
+export class Walk {
+  /** The per-start folders (`<run>\t\ns*.tmp`) the walk recorded as a walk build's: the kill rules' and CLEAN's. Only
+   *  walk starts get `<run>\t` as TEMP, so the sweep also finds a killed stub's folder that no process path names. */
+  readonly unpack = new Set<string>()
+  /** TEMP and TMP of every start that can start an app (`appEnv`): `<run>\t`. Norton removes the unpacked HilbertRaum.exe
+   *  of the walk's vB under %TEMP% (T7.7b step 2, S-2; ledger Δ-124); the owner excludes the run folder for the walk.
+   *  Each start's stub unpacks there into a folder of its own (`ns*.tmp\app\`, #1043's fix), and the apply the app hands
+   *  off to inherits it (§5.4 "Environment" keeps TEMP and TMP). The walk's own processes (vitest, the PowerShell
+   *  server, the holders, the decoys) keep the real %TEMP%. */
+  readonly appTemp: string
+  /** F8: the builds against HEAD in BUILD_PATHS, read at the part's open (parts 1 to 3): G0 fails on a line here. */
+  buildsDrift: string | null = null
+  /** Every child this process spawned, by id: killed only while Node still holds it as running (exitCode null). */
+  readonly spawned = new Map<number, ChildProcess>()
+  readonly holds: Hold[] = []
+  readonly firstStarts = new Set<string>()
+  decoyPid = 0
+  decoyCmdPid = 0
+  decoyDir = ''
+  stopped: string | null = null
+  freeAtStart = 0
+  private server: PsServer
+  private constructor(
+    readonly part: string,
+    readonly run: Run
+  ) {
+    this.server = new PsServer(run.dir)
+    this.appTemp = join(run.dir, 't')
+  }
+
+  /** The environment of a start that can start an app: the scrubbed one with TEMP and TMP at `appTemp`. */
+  appEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+    return scrubbedEnv({ ...extra, TEMP: this.appTemp, TMP: this.appTemp })
+  }
+
+  /** The PowerShell server; one that ended is replaced (logged), so a row's clean-up still runs. */
+  get ps(): PsServer {
+    if (this.server.ended !== null) {
+      const why = this.server.ended
+      this.server = new PsServer(this.run.dir)
+      this.run.log(`${why}: a new PowerShell server ${this.server.pid}`)
+    }
+    return this.server
+  }
+
+  /** The part's setup: the run, the server, APPDATA checked, the walk profile removed when nothing holds it, the decoys. */
+  static async open(part: string): Promise<Walk> {
+    if (!IS_WALK_HOST) refuse('the walk runs on Windows x64 only')
+    appData()
+    const run = part === '0' ? (reuseRun() ?? newRun('0')) : findRun()
+    const walk = new Walk(part, run)
+    fs.mkdirSync(walk.appTemp, { recursive: true })
+    // Retired with the per-build unpack folder (#1043's fix): the list of its ids an earlier walk kept.
+    for (const ids of [join(walk.appTemp, 'unpack-ids.txt'), join(run.dir, 'unpack-ids.txt')]) {
+      if (!fs.existsSync(ids)) continue
+      fs.unlinkSync(ids)
+      run.log(`the per-build unpack ids file ${redact(ids)} is retired: removed`)
+    }
+    run.log(`part ${part} opens (run ${run.id}); PowerShell server ${walk.ps.pid}; the apps' TEMP ${redact(walk.appTemp)}; the walk log and timing in ${redact(run.logDir)}`)
+    if (part !== '0') walk.buildsDrift = buildsDrift(run)
+    walk.freeAtStart = freeBytes('C:\\')
+    await walk.removeProfile('before the part')
+    if (part !== '0') await walk.startDecoys()
+    return walk
+  }
+
+  get manifest(): BuildsManifest {
+    return this.run.manifest()
+  }
+
+  /** The walk profile removed by its full name, only when no lockfile and no process names it (B10). */
+  async removeProfile(when: string): Promise<void> {
+    const profile = walkProfile()
+    if (!fs.existsSync(profile)) return
+    if (fs.existsSync(join(profile, 'lockfile'))) {
+      // Chromium removes its lockfile at exit; a lockfile with no process naming the profile is a leftover of a forced end.
+      const naming = (await processes(this.ps)).filter((p) => profileSwitches(p.command).includes(asFolder(profile)))
+      if (naming.length > 0) refuse(`the walk profile is held by ${naming.map((p) => p.pid).join(', ')} (${when})`)
+    }
+    const naming = (await processes(this.ps)).filter((p) => profileSwitches(p.command).includes(asFolder(profile)))
+    if (naming.length > 0) refuse(`processes name the walk profile (${when})`)
+    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+    this.run.log(`the walk profile was removed (${when})`)
+  }
+
+  /** G0's decoys: node copied as HilbertRaum.exe outside every root, and a cmd.exe whose command line names
+   *  `.\apply.cmd`, started by the walk; both must survive every row (rows.md G0, rulings Q2). */
+  async startDecoys(): Promise<void> {
+    this.decoyDir = join(realTemp(), `hr-walk-decoy-${this.run.id}`)
+    fs.mkdirSync(this.decoyDir, { recursive: true })
+    const exe = join(this.decoyDir, 'HilbertRaum.exe')
+    if (!fs.existsSync(exe)) fs.copyFileSync(process.execPath, exe)
+    const decoy = spawn(exe, ['-e', 'setInterval(() => {}, 3600000)'], { stdio: 'ignore', windowsHide: true, env: scrubbedEnv() })
+    this.decoyPid = decoy.pid ?? 0
+    this.spawned.set(this.decoyPid, decoy)
+    const cmd = spawn(join(SYSTEM32(), 'cmd.exe'), ['/d', '/k', 'rem', '.\\apply.cmd', String(this.decoyPid)], { cwd: this.decoyDir, stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true, env: scrubbedEnv() })
+    cmd.stdin?.on('error', () => undefined)
+    this.decoyCmdPid = cmd.pid ?? 0
+    this.spawned.set(this.decoyCmdPid, cmd)
+    this.run.log(`decoys: HilbertRaum.exe (node) ${this.decoyPid}, cmd.exe ${this.decoyCmdPid}`)
+  }
+
+  decoysAlive(): boolean {
+    const held = (pid: number): boolean => pid > 0 && this.spawned.get(pid)?.exitCode === null && alive(pid)
+    return held(this.decoyPid) && held(this.decoyCmdPid)
+  }
+
+  /** The part's end: holders released, every walk process ended, the per-start folders and the walk profile removed, the
+   *  decoys ended last by their own ids, the server stopped. Answers what it could not do. */
+  async close(): Promise<string[]> {
+    const problems: string[] = []
+    for (const h of this.holds.splice(0)) await h.release()
+    try {
+      await this.sweepUnpack(problems)
+      await this.removeProfile('after the part')
+    } catch (err) {
+      problems.push(String(err))
+    }
+    for (const pid of [this.decoyCmdPid, this.decoyPid]) {
+      const child = this.spawned.get(pid)
+      if (child && child.exitCode === null) spawnSync(join(SYSTEM32(), 'taskkill.exe'), ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+    }
+    if (this.decoyDir !== '') {
+      const until = Date.now() + 10_000
+      while (alive(this.decoyPid) && Date.now() < until) await nap(100)
+      fs.rmSync(this.decoyDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+    }
+    const free = freeBytes('C:\\')
+    this.run.log(`part ${this.part} closes: C: free ${(free / 1e9).toFixed(2)} GB (at the start ${(this.freeAtStart / 1e9).toFixed(2)} GB)`)
+    this.server.stop()
+    return problems
+  }
+
+  /** Records a start's folder directly in `appTemp` as a walk build's (the kill rules' and CLEAN's): `ns*.tmp`, or
+   *  another shape a follow() refuses next (an old build's per-build folder, which the sweep leaves in place). */
+  record(dir: string): void {
+    this.unpack.add(dir)
+  }
+
+  /** What a stub leaves in `appTemp` when it is ended by force (B9; #1043's cost): its per-start folder `ns*.tmp\` with
+   *  the archive and the app unpacked from it. Only walk starts get this TEMP, so every `ns*.tmp` there is a walk start's;
+   *  an app.asar in it that reads as another package's keeps it in place. A folder goes only while no process runs from
+   *  it and no HilbertRaum process but the decoy runs (a live stub runs from the root and may own a folder its app has
+   *  not reached yet). Nothing else in `appTemp` is ever removed. Called once the row's processes are gone. */
+  async sweepUnpack(problems: string[]): Promise<void> {
+    const temp = this.appTemp
+    for (const name of nsFolders(temp)) this.unpack.add(join(temp, name))
+    if (this.unpack.size === 0) return
+    const procs = await processes(this.ps)
+    const stubs = procs.filter((p) => /^hilbertraum/i.test(p.name) && p.pid !== this.decoyPid)
+    for (const dir of [...this.unpack]) {
+      if (!fs.existsSync(dir)) {
+        this.unpack.delete(dir)
+        continue
+      }
+      const foreign = [join(dir, 'app', 'resources', 'app.asar'), join(dir, '7z-out', 'resources', 'app.asar')].some((a) => {
+        const name = fs.existsSync(a) ? asarPackageName(a) : null
+        return name !== null && name !== WALK_PACKAGE
+      })
+      if (comparable(dirname(dir)) !== comparable(temp) || !NS_TEMP.test(basename(dir)) || foreign) {
+        problems.push(`a start's folder that is not a walk build's per-start folder in the walk's TEMP (left in place): ${redact(dir)}`)
+        continue
+      }
+      if (procs.some((p) => p.path !== '' && inside(dir, p.path)) || stubs.length > 0) {
+        problems.push(`a per-start folder is still in use: ${redact(dir)}`)
+        continue
+      }
+      const size = filesIn(dir)
+      try {
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 })
+        this.unpack.delete(dir)
+        this.run.log(`removed the per-start folder ${redact(dir)} (${size.files} files, ${size.bytes} bytes)`)
+      } catch (err) {
+        problems.push(`the per-start folder ${redact(dir)} could not be removed: ${String(err)}`)
+      }
+    }
+  }
+}
+
+export function freeBytes(path: string): number {
+  const s = fs.statfsSync(path)
+  return Number(s.bavail) * Number(s.bsize)
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The row
+
+export class Row {
+  readonly started = Date.now()
+  readonly roots: Root[] = []
+  readonly apps: AppRun[] = []
+  /** The start files' cmd.exe the row started (the Q2 rule's parents of a resume). */
+  readonly sfCmds: number[] = []
+  /** Every app main process id the row recorded (the Q2 rule's parents and arguments). */
+  readonly mainPids: number[] = []
+  /** The first press of a hand-off in the row (the Q2 rule's creation-time floor). */
+  pressedAt: number | null = null
+  readonly notes: string[] = []
+  /** Per-start folders a row left on purpose (a killed stub's, K5): CLEAN must remove each, else it reports a problem. */
+  readonly mustGo: string[] = []
+  private readonly until: number | null
+  /** The real %TEMP%'s per-start folders when the row began (the guard of `escapedTemp`). */
+  private readonly realTempBefore: Set<string>
+
+  constructor(
+    readonly walk: Walk,
+    readonly name: string
+  ) {
+    if (!ROW_NAME.test(name)) throw new Error(`a row name is ${ROW_NAME}`)
+    const until = process.env[UNTIL_VARIABLE]
+    const m = until === undefined ? null : /^([A-Za-z0-9-]+):(\d+)$/.exec(until)
+    this.until = m !== null && m[1] === name ? Number(m[2]) : null
+    this.realTempBefore = new Set(nsFolders(realTemp()))
+    walk.run.log(`row ${name} begins`)
+  }
+
+  /** The guard on the walk's TEMP: a per-start folder (`ns*.tmp\`) new in the real %TEMP% since the row began means a
+   *  start escaped `appTemp` (or another NSIS program ran): one line each, nothing removed. */
+  escapedTemp(): void {
+    const temp = realTemp()
+    for (const name of nsFolders(temp)) {
+      if (this.realTempBefore.has(name)) continue
+      let made = '?'
+      try {
+        made = fs.statSync(join(temp, name)).birthtime.toISOString()
+      } catch {
+        made = 'gone'
+      }
+      this.note(`TEMP guard: a new folder in the real %TEMP%: ${name} (made ${made}); a start may have escaped the walk's TEMP`)
+    }
+  }
+
+  get run(): Run {
+    return this.walk.run
+  }
+  get ps(): PsServer {
+    return this.walk.ps
+  }
+  note(text: string): void {
+    this.notes.push(text)
+    this.run.log(`${this.name}: ${text}`)
+  }
+  /** The end of a numbered step: the debugging stop (UNTIL_VARIABLE) ends the row here. */
+  step(n: number): void {
+    this.note(`step ${n} done (${Math.round((Date.now() - this.started) / 1000)} s into the row)`)
+    if (this.until !== null && n >= this.until) throw new StopAfter(`${this.name} stopped after step ${n} (${UNTIL_VARIABLE})`)
+  }
+
+  // ---- roots
+
+  /** A new root (B5): an empty, marked folder, its layout, and a `subst` letter on legs A and E. */
+  root(leg: Leg, opts: { gate?: boolean; suffix?: string; exe?: 'vA' | 'none' } = {}): Root {
+    const m = this.walk.manifest
+    let runDir: string
+    let dir: string
+    if (leg === 'E') {
+      const stick = process.env[STICK_VARIABLE]
+      if (stick === undefined || stick === '') refuse(`leg E needs ${STICK_VARIABLE}`)
+      const parent = stickParent(stick!)
+      if (!fs.existsSync(parent)) fs.mkdirSync(parent, { recursive: true })
+      runDir = join(parent, this.run.id)
+      if (!fs.existsSync(runDir)) {
+        fs.mkdirSync(runDir)
+        fs.writeFileSync(join(runDir, RUN_MARKER), `${JSON.stringify({ run: this.run.id, created: new Date().toISOString(), part: this.walk.part })}\n`, { flag: 'wx' })
+      }
+      dir = join(runDir, `${this.name}${opts.suffix ?? ''}`)
+    } else {
+      runDir = this.run.dir
+      dir = join(runDir, leg === 'N' ? NON_ASCII_NAME : `${this.name}${opts.suffix ?? ''}`)
+    }
+    checkPlace(dir, 'new-root')
+    fs.mkdirSync(dir)
+    const letter = leg === 'N' ? null : substFree(dir)
+    if (letter !== null) checkSubst(letter, dir)
+    const root: Root = { row: this.name, leg, dir, letter, path: letter === null ? `${dir}\\` : `${letter}:\\`, runDir }
+    this.roots.push(root)
+    const t0 = Date.now()
+    if (opts.exe !== 'none') fs.copyFileSync(m.vA.exe, at(root, exeName(VA)), fs.constants.COPYFILE_EXCL)
+    for (const name of START_FILES) fs.copyFileSync(join(m.launchers, name), at(root, name), fs.constants.COPYFILE_EXCL)
+    fs.mkdirSync(at(root, 'config'))
+    fs.writeFileSync(at(root, 'config', 'drive.json'), '{}')
+    if (opts.gate !== false) fs.writeFileSync(at(root, 'config', 'policy.json'), '{"workspace":{"encryption_required":true}}')
+    fs.cpSync(m.manifests, at(root, 'model-manifests'), { recursive: true, errorOnExist: true })
+    fs.mkdirSync(at(root, 'models'))
+    this.run.time('root made (copies)', Date.now() - t0, leg)
+    this.note(`root ${leg}${letter === null ? '' : ` on ${letter}:`} made`)
+    return root
+  }
+
+  // ---- starts
+
+  /** A bare start (BX): the root's exe with the walk profile's switch and a DevTools port; no HILBERTRAUM_DRIVE_ROOT. */
+  async bare(root: Root, exe: string, opts: { env?: Record<string, string>; budgetMs?: number } = {}): Promise<AppRun> {
+    if (root.letter !== null) checkSubst(root.letter, root.dir)
+    const port = await freePort()
+    const t0 = Date.now()
+    const child = spawn(exe, [`--user-data-dir=${walkProfile()}`, `--remote-debugging-port=${port}`], { cwd: dirname(exe), env: this.walk.appEnv(opts.env), stdio: 'ignore', windowsHide: false })
+    if (child.pid === undefined) throw new Error(`the bare start of ${redact(exe)} did not spawn`)
+    this.walk.spawned.set(child.pid, child)
+    return this.follow('BX', root, exe, child.pid, t0, port, opts.budgetMs)
+  }
+
+  /** A second start of the root's `exe` beside a running one (Q16: observed and recorded, never failed on): the walk
+   *  profile's switch and no DevTools port, so its main finds the first instance's lock and hands it `second-instance`.
+   *  Its own process tree is watched until it ends (at most `ms`); a native box one of its processes shows is recorded
+   *  and closed (WM_CLOSE); a tree still there at the bound is ended by its stub's pid. */
+  async secondStart(root: Root, exe: string, ms = 60_000): Promise<{ code: number | null | 'killed'; ms: number; boxes: string[] }> {
+    if (root.letter !== null) checkSubst(root.letter, root.dir)
+    const t0 = Date.now()
+    const child = spawn(exe, [`--user-data-dir=${walkProfile()}`], { cwd: dirname(exe), env: this.walk.appEnv(), stdio: 'ignore', windowsHide: false })
+    const pid = child.pid
+    if (pid === undefined) throw new Error(`the second start of ${redact(exe)} did not spawn`)
+    this.walk.spawned.set(pid, child)
+    let code: number | null | 'killed' | undefined
+    child.once('exit', (c) => {
+      code = c
+    })
+    const boxes: string[] = []
+    const closed = new Set<number>()
+    while (code === undefined && Date.now() - t0 < ms) {
+      const tree = treeOf(pid, await processes(this.ps)).map((x) => x.pid)
+      for (const w of (await windowsOf(this.ps, tree)).filter((x) => x.visible && x.cls === '#32770' && !closed.has(x.hwnd))) {
+        closed.add(w.hwnd)
+        boxes.push(`+${Date.now() - t0} ms ${w.title}`)
+        await postClose(this.ps, w.hwnd, 'close')
+      }
+      await nap(250)
+    }
+    if (code === undefined) {
+      spawnSync(join(SYSTEM32(), 'taskkill.exe'), ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+      code = 'killed'
+    }
+    this.note(`second start of ${redact(exe)}: ended (${String(code)}) after ${Date.now() - t0} ms; boxes ${JSON.stringify(boxes)}`)
+    return { code, ms: Date.now() - t0, boxes }
+  }
+
+  /** A start-file start (SF), as a double-click runs it: `cmd.exe /d /c ""<root>\Start HilbertRaum.cmd""`, stdin
+   *  ignored, NoDefaultCurrentDirectoryInExePath=1, the scrubbed environment. Answers once the cmd has ended. */
+  async startFile(root: Root, ms = 120_000): Promise<{ code: number | null; ms: number; cmdPid: number; at: number }> {
+    if (root.letter !== null) checkSubst(root.letter, root.dir)
+    const t0 = Date.now()
+    const child = spawn(join(SYSTEM32(), 'cmd.exe'), ['/d', '/c', `""${at(root, 'Start HilbertRaum.cmd')}""`], {
+      cwd: root.path,
+      env: this.walk.appEnv({ NoDefaultCurrentDirectoryInExePath: '1' }),
+      stdio: ['ignore', 'ignore', 'ignore'],
+      windowsVerbatimArguments: true,
+      windowsHide: true
+    })
+    const pid = child.pid ?? -1
+    this.walk.spawned.set(pid, child)
+    this.sfCmds.push(pid)
+    const code = await new Promise<number | null>((done) => {
+      const timer = setTimeout(() => done(-1), ms)
+      child.once('exit', (c) => {
+        clearTimeout(timer)
+        done(c)
+      })
+    })
+    this.note(`start file ended with ${code} after ${Date.now() - t0} ms (cmd ${pid})`)
+    return { code, ms: Date.now() - t0, cmdPid: pid, at: t0 }
+  }
+
+  /** The app a start file, the apply or a resume started from the root's exe (`name`), created at or after `since`. */
+  async appFrom(root: Root, name: string, since: number, kind: AppRun['kind'], budgetMs?: number): Promise<AppRun> {
+    const stub = await this.stubFrom(root, name, since, budgetMs ?? 300_000)
+    return this.follow(kind, root, at(root, name), stub.pid, Math.max(stub.created, since), null, budgetMs)
+  }
+  /** The first process from the root's `name` created at or after `since` (100 ms polls): a start's stub. */
+  async stubFrom(root: Root, name: string, since: number, budgetMs = 300_000): Promise<WinProc> {
+    const exe = at(root, name)
+    const real = join(root.dir, name)
+    const until = Date.now() + budgetMs
+    for (;;) {
+      const p = (await processes(this.ps)).find((x) => (comparable(x.path) === comparable(exe) || comparable(x.path) === comparable(real)) && x.created >= since - 2000)
+      if (p) return p
+      if (Date.now() > until) throw new Error(`${this.name}: no process from ${name} on the root within ${budgetMs} ms`)
+      await nap(100)
+    }
+  }
+
+  /** Follows a start to its window (B10's launch guard on the way): main found, the walk profile's lockfile, the asar's
+   *  name, the profile every process of the app names, its per-start folder recorded, a visible titled window. */
+  async follow(kind: AppRun['kind'], root: Root, exe: string, stubPid: number, since: number, port: number | null, budgetMs?: number): Promise<AppRun> {
+    const key = `${comparable(exe).split('\\').pop()}|${root.leg}`
+    const first = !this.walk.firstStarts.has(key)
+    const budget = budgetMs ?? (first ? 180_000 : 60_000)
+    const until = since + budget
+    const profile = walkProfile()
+    // S-14: every walk process seen while this start is followed (the root's exes, the walk's TEMP), for a stall's capture.
+    const watched = new Map<number, Watched>()
+    const sample = async (): Promise<WinProc[]> => {
+      const all = await processes(this.ps)
+      noteWalkProcesses(watched, all, [root.path, root.dir, this.walk.appTemp])
+      return all
+    }
+    let main: WinProc | undefined
+    let tree: WinProc[] = []
+    for (;;) {
+      tree = treeOf(stubPid, await sample())
+      main = tree.find((p) => p.name.toLowerCase() === 'hilbertraum.exe' && p.pid !== stubPid && !/\s--type=/.test(p.command))
+      const renderer = tree.some((p) => /\s--type=renderer/.test(p.command))
+      if (main && renderer && fs.existsSync(join(profile, 'lockfile'))) break
+      if (tree.length === 0) {
+        await this.stallCapture(kind, exe, stubPid, root, since, watched)
+        throw new Error(`${this.name}: the ${kind} start of ${basename(exe)} ended before its window (${Date.now() - since} ms)`)
+      }
+      if (Date.now() > until) {
+        await this.stallCapture(kind, exe, stubPid, root, since, watched)
+        await this.watchPast(kind, stubPid, since, watched, sample)
+        throw new Error(`${this.name}: the ${kind} start of ${basename(exe)} reached no window within ${budget} ms`)
+      }
+      await nap(400)
+    }
+    // The launch guard (B10, CF-82): the main process names the walk profile only on a bare start, every child names it.
+    const mainSwitch = profileSwitches(main.command)
+    if (JSON.stringify(mainSwitch) !== JSON.stringify(kind === 'BX' ? [asFolder(profile)] : [])) refuse(`${kind} main process names the profile ${JSON.stringify(mainSwitch)}`)
+    const named = tree.filter((p) => /\s--type=/.test(p.command)).flatMap((p) => profileSwitches(p.command))
+    if (named.length === 0 || named.some((p) => p !== asFolder(profile))) refuse(`${kind} children name another profile: ${JSON.stringify([...new Set(named)])}`)
+    const unpack = dirname(main.path)
+    const name = asarPackageName(join(unpack, 'resources', 'app.asar'))
+    if (name !== WALK_PACKAGE) refuse(`${kind} runs an app.asar named ${String(name)}`)
+    // #1043's fix: each start unpacks into a folder of its own in the walk's TEMP, `<run>\t\ns*.tmp\app\`; the folder
+    // is recorded (the kill rules, CLEAN) before any other shape fails the row (an old build's per-build folder, or a
+    // start that escaped the walk's TEMP).
+    const top = topUnder(this.walk.appTemp, main.path)
+    if (top !== null) this.walk.record(top)
+    this.mainPids.push(main.pid)
+    if (nsOf(this.walk.appTemp, main.path) === null) {
+      throw new Error(`${this.name}: the ${kind} start of ${basename(exe)} runs from ${redact(unpack)}, not a per-start folder <run>\\t\\ns*.tmp\\app (${top === null ? 'outside the walk\u{2019}s TEMP' : 'the builds predate #1043\u{2019}s fix: part 0 again'})`)
+    }
+    let window: WinWindow | undefined
+    for (;;) {
+      window = (await windowsOf(this.ps, tree.map((p) => p.pid))).find((w) => w.visible && w.title !== '')
+      if (window) break
+      if (Date.now() > until) {
+        await this.stallCapture(kind, exe, stubPid, root, since, watched)
+        await this.watchPast(kind, stubPid, since, watched, sample)
+        throw new Error(`${this.name}: the ${kind} start of ${basename(exe)} showed no window within ${budget} ms`)
+      }
+      await nap(400)
+      tree = treeOf(stubPid, await sample())
+    }
+    const windowAt = Date.now()
+    const windowMs = windowAt - since
+    this.walk.firstStarts.add(key)
+    this.run.time(`${kind} ${basename(exe)} to its window${first ? ' (first start)' : ''}`, windowMs, root.leg)
+    const page = port === null ? null : await Page.connect(port, 60_000)
+    const app: AppRun = { kind, exe, stubPid, mainPid: main.pid, tree: tree.map((p) => p.pid), unpack, port, page, windowMs, windowAt, title: window.title }
+    this.apps.push(app)
+    this.note(`${kind} ${basename(exe)}: stub ${stubPid}, main ${main.pid}, window "${window.title}" after ${windowMs} ms; unpacked in ${redact(unpack)}`)
+    return app
+  }
+
+  /** A start that reached no window or ended before it (S-2), read only and written into the row's log before CLEAN:
+   *  every top-level window by process name and pid (visible ones, plus every window of the start's tree and of the
+   *  security programs; a title only for the start's and the security programs' windows, another program's title by its
+   *  length only), each thread's state and wait reason in the start's tree, and what the walk's TEMP holds (each
+   *  per-start folder's `app\` and `7z-out\`). S-14 adds the tree's command lines (each child's `--type=`), its windows'
+   *  show state, every walk process seen while the start was followed (the root's other starts with them), and the
+   *  newest lines of the app's own logs: the walk profile's text logs, the root's `logs\` and `update.log`. */
+  private async stallCapture(kind: string, exe: string, stubPid: number, root: Root, since: number, watched: Map<number, Watched>): Promise<void> {
+    await this.stallDetails(stubPid, root, since, watched)
+    try {
+      await this.ps.win()
+      const procs = await processes(this.ps)
+      const tree = treeOf(stubPid, procs)
+      const inTree = new Set(tree.map((p) => p.pid))
+      const names = new Map(procs.map((p) => [p.pid, p.name]))
+      // A security program's windows are listed even when hidden; Windows Error Reporting's too (it may hold the start's
+      // crash box), but its title is another program's name: its length only, as for every other program's.
+      const security = (name: string): boolean => /^(norton|ns[a-z]*\.exe$|securityhealth|smartscreen|consent|msmpeng|mpdefender)/i.test(name)
+      const titled = (pid: number, name: string): boolean => inTree.has(pid) || security(name)
+      const listed = (pid: number, name: string): boolean => titled(pid, name) || /^werfault/i.test(name)
+      const all = (await this.ps.json<string[]>('ConvertTo-Json -Compress -InputObject @([HrWalkWin]::AllWindows())')) ?? []
+      const shown: string[] = []
+      for (const line of all) {
+        const [pid, hwnd, cls, visible, iconic, ...rest] = line.split('\t')
+        const n = Number(pid)
+        const name = names.get(n) ?? '?'
+        if (visible !== '1' && !listed(n, name)) continue
+        const title = rest.join(' ')
+        shown.push(`${name} pid ${n} hwnd ${hwnd} class ${cls} visible=${visible} iconic=${iconic} ${titled(n, name) ? `title "${title}"` : `title not recorded (${title.length} chars)`}`)
+      }
+      this.note(`stall capture, ${kind} ${basename(exe)}: ${shown.length} top-level windows (visible, or of the start or a security program)`)
+      for (const s of shown) this.note(`  window: ${s}`)
+      if (tree.length === 0) this.note(`  the start ${stubPid} has no process left`)
+      const temp = this.walk.appTemp
+      const dirs = fs.existsSync(temp) ? fs.readdirSync(temp, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name) : []
+      if (dirs.length === 0) this.note(`  the walk's TEMP holds no folder`)
+      const listing = (d: string, pre: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? listing(join(d, e.name), `${pre}${e.name}\\`) : [`${pre}${e.name}`]))
+      for (const name of dirs) {
+        const dir = join(temp, name)
+        if (!NS_TEMP.test(name)) {
+          // Not a per-start folder: an old build's per-build folder, or something an app made in its TEMP.
+          this.note(`  walk TEMP folder ${name} (not a per-start folder): ${filesIn(dir).files} files, HilbertRaum.exe ${fs.existsSync(join(dir, 'HilbertRaum.exe'))}`)
+          continue
+        }
+        const app = filesIn(join(dir, 'app'))
+        const z = filesIn(join(dir, '7z-out'))
+        const all7 = filesIn(dir)
+        this.note(`  walk TEMP folder ${name}: ${all7.files} files (${all7.bytes} bytes); app\\ ${fs.existsSync(join(dir, 'app')) ? `${app.files} files` : 'absent'}, HilbertRaum.exe ${fs.existsSync(join(dir, 'app', 'HilbertRaum.exe'))}, app.asar ${fs.existsSync(join(dir, 'app', 'resources', 'app.asar'))}; 7z-out\\ ${fs.existsSync(join(dir, '7z-out')) ? `${z.files} files` : 'absent'}`)
+        // S-14: an app folder with few files left is named file by file (what something left of it).
+        if (fs.existsSync(join(dir, 'app')) && app.files < 60) this.note(`  walk TEMP folder ${name}\\app holds: ${listing(join(dir, 'app'), '').join(', ') || 'nothing'}`)
+      }
+      this.escapedTemp()
+      for (const p of tree) {
+        const threads = await this.ps.json<string[]>(
+          `ConvertTo-Json -Compress -InputObject @(Get-Process -Id ${p.pid} -ErrorAction SilentlyContinue | ForEach-Object { $_.Threads | ForEach-Object { if ($_.ThreadState -eq 'Wait') { '' + $_.Id + ' Wait ' + $_.WaitReason } else { '' + $_.Id + ' ' + $_.ThreadState } } })`
+        )
+        const cpu = (await this.ps.run(`$q = Get-Process -Id ${p.pid} -ErrorAction SilentlyContinue; if ($q) { '{0:N2}' -f $q.CPU }`)).trim()
+        this.note(`  process ${p.name} ${p.pid} parent ${p.parent} cpu ${cpu || '?'} s ${redact(p.path)}: threads ${(threads ?? []).join('; ') || 'none read'}`)
+      }
+    } catch (err) {
+      this.note(`stall capture failed: ${String(err)}`)
+    }
+  }
+
+  /** S-14's part of a stall capture (read only, before CLEAN). Times are ms from the start (`+N`). */
+  private async stallDetails(stubPid: number, root: Root, since: number, watched: Map<number, Watched>): Promise<void> {
+    const rel = (ms: number): string => (ms > 0 ? `${ms - since >= 0 ? '+' : ''}${ms - since}` : '?')
+    try {
+      const procs = await processes(this.ps)
+      noteWalkProcesses(watched, procs, [root.path, root.dir, this.walk.appTemp])
+      const tree = treeOf(stubPid, procs)
+      this.note(`stall details: the start at ${new Date(since).toISOString()}; times below are ms from it`)
+      for (const p of tree) {
+        const type = p.pid === stubPid ? 'stub' : childType(p.command) === 'none' ? 'main' : childType(p.command)
+        this.note(`  tree: ${p.name} ${p.pid} parent ${p.parent} type=${type} created ${rel(p.created)}: ${redact(p.command).slice(0, 700)}`)
+      }
+      const types = tree.filter((p) => p.pid !== stubPid).map((p) => childType(p.command))
+      this.note(`  tree's children by --type: ${types.join(', ') || 'none'}; a renderer ${types.includes('renderer') ? 'runs' : 'is missing'}; the walk profile's lockfile ${fs.existsSync(join(walkProfile(), 'lockfile')) ? 'exists' : 'is missing'}`)
+      if (tree.length > 0) {
+        for (const w of await windowsOf(this.ps, tree.map((p) => p.pid))) {
+          const shape = (await this.ps.run(`[HrWalkWin]::Shape(${w.hwnd})`)).trim()
+          this.note(`  tree window: pid ${w.pid} hwnd ${w.hwnd} class ${w.cls} title "${w.title}" ${shape}`)
+        }
+      }
+      const now = Date.now()
+      for (const w of [...watched.values()].sort((a, b) => a.p.created - b.p.created || a.p.pid - b.p.pid)) {
+        const live = procs.some((x) => x.pid === w.p.pid && x.created === w.p.created)
+        const type = childType(w.p.command) === 'none' ? (/-portable\.exe$/i.test(w.p.path) ? 'stub' : 'main') : childType(w.p.command)
+        this.note(`  walk process: ${w.p.name} ${w.p.pid} parent ${w.p.parent} type=${type} created ${rel(w.p.created)}, seen ${rel(w.first)} to ${rel(w.last)}, ${live ? 'alive' : `gone (by ${rel(now)})`}${tree.some((t) => t.pid === w.p.pid) ? ', in the tree' : ''}: ${redact(w.p.path)}`)
+      }
+      this.appLogs(root, since)
+    } catch (err) {
+      this.note(`stall details failed: ${String(err)}`)
+    }
+  }
+
+  /** The newest lines of the app's own logs (read only): text logs under the walk profile (never the owner's profile),
+   *  the root's `logs\` (app.log.enc is encrypted: listed, not read) and the root's `updates\update.log`. */
+  private appLogs(root: Root, since: number): void {
+    const profile = walkProfile()
+    const tail = (file: string, n: number): string[] => {
+      const data = fs.readFileSync(file)
+      const end = data.subarray(Math.max(0, data.length - 16_384))
+      if (end.includes(0)) return ['(binary)']
+      return end.toString('utf8').split(/\r?\n/).filter((l) => l.trim() !== '').slice(-n)
+    }
+    const files = (dir: string, depth: number): string[] => {
+      if (!fs.existsSync(dir)) return []
+      const out: string[] = []
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = join(dir, e.name)
+        if (e.isDirectory() && depth > 0) out.push(...files(p, depth - 1))
+        else if (e.isFile()) out.push(p)
+      }
+      return out
+    }
+    const listed = (file: string): string => {
+      const s = fs.statSync(file)
+      return `${redact(file)} ${s.size} bytes, written ${s.mtimeMs >= since ? '+' : ''}${Math.round(s.mtimeMs - since)}`
+    }
+    // Only the walk profile, by its constant name: never the owner's `%APPDATA%\@hilbertraum\desktop`.
+    if (basename(profile) !== 'desktop-walk') return
+    const profileLogs = files(profile, 2).filter((f) => /\.(log|txt)$/i.test(f) && inside(profile, f) && fs.statSync(f).size < 4_000_000)
+    this.note(`  the walk profile's text logs: ${profileLogs.length === 0 ? 'none' : profileLogs.length}`)
+    for (const f of profileLogs) {
+      this.note(`  log ${listed(f)}`)
+      for (const l of tail(f, 12)) this.note(`    ${redact(l).slice(0, 400)}`)
+    }
+    const rootLogs = files(join(root.dir, 'logs'), 1)
+    this.note(`  the root's logs\\: ${rootLogs.length === 0 ? 'none' : rootLogs.length}`)
+    for (const f of rootLogs) {
+      this.note(`  log ${listed(f)}`)
+      if (!/\.enc$/i.test(f) && fs.statSync(f).size < 4_000_000) for (const l of tail(f, 20)) this.note(`    ${redact(l).slice(0, 400)}`)
+    }
+    const update = join(root.dir, 'updates', 'update.log')
+    if (fs.existsSync(update)) {
+      this.note(`  update.log, its last lines:`)
+      for (const l of tail(update, 25)) this.note(`    ${l.slice(0, 400)}`)
+    }
+  }
+
+  /** After a stall's bound (S-14): the start watched on for up to 180 s from its start; the moments its renderer, the
+   *  walk profile's lockfile and a visible titled window appear are logged, and the walk processes that came meanwhile.
+   *  Read only; the row still fails at its bound. */
+  private async watchPast(kind: string, stubPid: number, since: number, watched: Map<number, Watched>, sample: () => Promise<WinProc[]>): Promise<void> {
+    const end = since + 180_000
+    const known = new Set(watched.keys())
+    let renderer = false
+    let lockfile = false
+    let shown = false
+    try {
+      while (Date.now() < end) {
+        const tree = treeOf(stubPid, await sample())
+        if (tree.length === 0) {
+          this.note(`watch past the bound: the ${kind} start's tree ended at +${Date.now() - since}`)
+          break
+        }
+        if (!renderer && tree.some((p) => /\s--type=renderer/.test(p.command))) {
+          renderer = true
+          this.note(`watch past the bound: a renderer at +${Date.now() - since}`)
+        }
+        if (!lockfile && fs.existsSync(join(walkProfile(), 'lockfile'))) {
+          lockfile = true
+          this.note(`watch past the bound: the walk profile's lockfile at +${Date.now() - since}`)
+        }
+        const w = (await windowsOf(this.ps, tree.map((p) => p.pid))).find((x) => x.visible && x.title !== '')
+        if (w) {
+          shown = true
+          this.note(`watch past the bound: the window "${w.title}" visible at +${Date.now() - since} (${(await this.ps.run(`[HrWalkWin]::Shape(${w.hwnd})`)).trim()})`)
+          break
+        }
+        await nap(500)
+      }
+      if (!shown) this.note(`watch past the bound: no visible window by +${Date.now() - since}`)
+      for (const [pid, w] of watched) if (!known.has(pid)) this.note(`watch past the bound: a new walk process ${w.p.name} ${pid} parent ${w.p.parent} type=${childType(w.p.command)} created +${w.p.created - since}`)
+    } catch (err) {
+      this.note(`watch past the bound failed: ${String(err)}`)
+    }
+  }
+
+  /** Ends an app gracefully (`close`: window.close() over DevTools; `taskkill`: taskkill /PID main, no /F), waits for its
+   *  tree and the lockfile to go; forces the tree by id when it does not within 60 s (noted). */
+  async quit(app: AppRun, how: 'close' | 'taskkill' = 'taskkill'): Promise<void> {
+    const t0 = Date.now()
+    const pids = treeOf(app.stubPid, await processes(this.ps)).map((p) => p.pid)
+    if (pids.length === 0) return
+    if (how === 'close' && app.page) {
+      app.page.eval('window.close()', 5000).catch(() => undefined)
+    } else {
+      await this.kill(app.mainPid, 'graceful quit', true)
+    }
+    const until = Date.now() + 60_000
+    while (pids.some(alive) && Date.now() < until) await nap(250)
+    if (pids.some(alive)) {
+      this.note(`${app.kind} ${basename(app.exe)} did not end within 60 s of its quit: forced`)
+      for (const pid of pids.filter(alive)) await this.kill(pid, 'quit did not end the app')
+    }
+    const lock = join(walkProfile(), 'lockfile')
+    const lockUntil = Date.now() + 30_000
+    while (fs.existsSync(lock) && Date.now() < lockUntil) await nap(200)
+    app.page?.close()
+    app.page = null
+    this.run.time(`${app.kind} ${basename(app.exe)} quit`, Date.now() - t0)
+  }
+
+  /** The Q2 rule: the apply's cmd.exe by its command line, its parent and its creation time. */
+  isApplyCmd(p: WinProc): boolean {
+    if (p.name.toLowerCase() !== 'cmd.exe' || comparable(p.path) !== comparable(join(SYSTEM32(), 'cmd.exe'))) return false
+    const m = /^"?(?:[^"]*\\)?cmd(?:\.exe)?"?\s+\/d\s+\/c\s+\.\\apply\.cmd\s+(\S+)\s*$/i.exec(p.command.trim())
+    if (!m || this.pressedAt === null || p.created < this.pressedAt - 1000) return false
+    if (m[1] === 'resume') return this.sfCmds.includes(p.parent)
+    return this.mainPids.includes(Number(m[1])) && this.mainPids.includes(p.parent)
+  }
+  async applyCmds(): Promise<WinProc[]> {
+    return (await processes(this.ps)).filter((p) => this.isApplyCmd(p))
+  }
+
+  /** A kill by process id (B6), refused unless the walk started the process and Node still holds it, or it runs from the
+   *  row's root or a recorded per-start folder and began after the row did, or it is the apply's cmd.exe (Q2). Logged. */
+  async kill(pid: number, reason: string, graceful = false): Promise<'killed' | 'gone'> {
+    const p = (await processes(this.ps)).find((x) => x.pid === pid)
+    if (!p) return 'gone'
+    const child = this.walk.spawned.get(pid)
+    const ours = child !== undefined && child.exitCode === null && pid !== this.walk.decoyPid && pid !== this.walk.decoyCmdPid
+    const inRoot = p.path !== '' && p.created >= this.started - 1000 && (this.roots.some((r) => inside(r.dir, p.path) || inside(r.path, p.path)) || [...this.walk.unpack].some((u) => inside(u, p.path)))
+    const apply = this.isApplyCmd(p)
+    if (!ours && !inRoot && !apply) refuse(`a kill of ${pid} (${redact(p.path)}) is outside the kill rules`)
+    const args = graceful ? ['/PID', String(pid)] : ['/PID', String(pid), '/T', '/F']
+    spawnSync(join(SYSTEM32(), 'taskkill.exe'), args, { stdio: 'ignore', windowsHide: true })
+    this.run.log(`${graceful ? 'close' : 'kill'} ${pid} parent ${p.parent} ${redact(p.path)} "${redact(p.command)}": ${reason}`)
+    return 'killed'
+  }
+
+  async hold(path: string, share: 'Read' | 'ReadWrite'): Promise<Hold> {
+    const h = await holdFile(path, 'Read', share, (child) => {
+      if (child.pid) this.walk.spawned.set(child.pid, child)
+    })
+    this.walk.holds.push(h)
+    this.note(`holding ${redact(path.replace(this.roots[0]?.path ?? '\0', '<root>\\'))} with FileShare.${share}`)
+    return h
+  }
+
+  /** The #888 fault (Q4): lock bytes of the row's scratch DB, held by a walk process until the row releases them. */
+  async lockBytes(path: string, offset: number, length: number, tryMs = 10_000): Promise<Hold & { tries: number }> {
+    if (!this.roots.some((root) => comparable(path).startsWith(comparable(root.path)) || comparable(path).startsWith(comparable(`${root.dir}\\`)))) refuse(`the #888 fault holds lock bytes only on a scratch root's DB: ${redact(path)}`)
+    const h = await holdLock(path, offset, length, tryMs, (child) => {
+      if (child.pid) this.walk.spawned.set(child.pid, child)
+    })
+    this.walk.holds.push(h)
+    this.note(`locked ${length} byte(s) at 0x${offset.toString(16)} of ${redact(path.replace(this.roots[0]?.path ?? '\0', '<root>\\'))} after ${h.tries} tries`)
+    return h
+  }
+
+  // ---- what a row reads
+
+  logCount(root: Root): number {
+    return logLines(root).length
+  }
+  since(root: Root, offset: number): string[] {
+    return logLines(root).slice(offset)
+  }
+  /** Waits until a line since `offset` matches; answers it, or null after `ms`. */
+  async waitLine(root: Root, offset: number, match: (line: string) => boolean, ms: number): Promise<string | null> {
+    const until = Date.now() + ms
+    for (;;) {
+      const found = this.since(root, offset).find(match)
+      if (found) return found
+      if (Date.now() > until) return null
+      await nap(50)
+    }
+  }
+  /** The root's start files' file ids (T's "the start files were replaced", J4s's "not yet"). */
+  startFileIds(root: Root): Map<string, bigint | null> {
+    return new Map(START_FILES.map((n) => [n, fileIdOrNull(at(root, n))]))
+  }
+  rootApps(root: Root): string[] {
+    return fs.readdirSync(root.path).filter((n) => /^HilbertRaum-.*-portable\.exe$/i.test(n))
+  }
+
+  /** "Copy update details for support" pressed in a bare start's window, the clipboard read; the clipboard's text is saved
+   *  before and put back after (rulings Q10). */
+  async supportRead(app: AppRun, index = 0): Promise<string> {
+    if (!app.page) throw new Error('a support read needs a bare start')
+    const saved = await clipboardText(this.ps)
+    try {
+      const said = await app.page.run<{ said: string }>(`return await w.copySupport(${index})`)
+      if (!said.said.includes(L.copied)) throw new Error(`the support copy said: ${said.said}`)
+      return (await clipboardText(this.ps)) ?? ''
+    } finally {
+      await setClipboardText(this.ps, saved)
+    }
+  }
+
+  // ---- CLEAN
+
+  /** The row's end (rows.md "CLEAN"): holders released, the row's processes ended (gracefully first), the roots and
+   *  their letters removed, the per-start folders swept; the decoys must still run. Answers what failed. */
+  async clean(): Promise<string[]> {
+    const problems: string[] = []
+    for (const app of this.apps) app.page?.close()
+    try {
+      await this.noteUnpack()
+      // Gracefully first: every app main process of the row still running.
+      const procs = await processes(this.ps)
+      for (const app of this.apps) if (procs.some((p) => p.pid === app.mainPid)) await this.kill(app.mainPid, 'CLEAN (graceful)', true).catch(() => undefined)
+      // A parked apply ends before its holders go (Q2): released first, it resumes and starts an app no row followed (K1).
+      for (const p of await this.applyCmds()) await this.kill(p.pid, 'CLEAN: the apply, before the holders').catch((err: unknown) => problems.push(String(err)))
+      const applyUntil = Date.now() + 10_000
+      while (Date.now() < applyUntil && (await this.applyCmds()).length > 0) await nap(200)
+    } catch (err) {
+      problems.push(String(err))
+    }
+    for (const h of this.walk.holds.splice(0)) await h.release()
+    try {
+      const until = Date.now() + 20_000
+      while (Date.now() < until && (await this.rowProcesses()).length > 0) await nap(500)
+      await this.noteUnpack()
+      for (const p of await this.rowProcesses()) await this.kill(p.pid, 'CLEAN').catch((err: unknown) => problems.push(String(err)))
+      const end = Date.now() + 30_000
+      while (Date.now() < end && (await this.rowProcesses()).length > 0) await nap(500)
+      const left = await this.rowProcesses()
+      if (left.length > 0) problems.push(`processes left: ${left.map((p) => `${p.pid} ${redact(p.path)}`).join('; ')}`)
+    } catch (err) {
+      problems.push(String(err))
+    }
+    const lockUntil = Date.now() + 30_000
+    while (fs.existsSync(join(walkProfile(), 'lockfile')) && Date.now() < lockUntil) await nap(200)
+    for (const root of this.roots.splice(0)) {
+      try {
+        if (root.letter !== null) {
+          checkSubst(root.letter, root.dir)
+          if (!substRemove(root.letter)) problems.push(`the letter ${root.letter}: could not be removed`)
+        }
+        checkPlace(root.dir, 'delete')
+        fs.rmSync(root.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
+      } catch (err) {
+        problems.push(`the root ${redact(root.dir)}: ${String(err)}`)
+      }
+    }
+    this.escapedTemp()
+    await this.walk.sweepUnpack(problems)
+    // A killed stub's folder the row left on purpose (K5, #1043's cost): CLEAN's sweep must have removed it.
+    for (const dir of this.mustGo.splice(0)) {
+      if (fs.existsSync(dir)) problems.push(`CLEAN left the killed stub\u{2019}s folder ${redact(dir)}`)
+      else this.run.log(`CLEAN: the killed stub\u{2019}s folder ${redact(dir)} is gone`)
+    }
+    if (this.walk.part !== '0' && !this.walk.decoysAlive()) problems.push('a decoy did not survive the row')
+    this.run.log(`row ${this.name} CLEAN: ${problems.length === 0 ? 'clean' : problems.join(' | ')}`)
+    return problems
+  }
+
+  /** The row's processes: from its roots or a recorded per-start folder (created after the row began), and the apply's cmd. */
+  async rowProcesses(): Promise<WinProc[]> {
+    return (await processes(this.ps)).filter(
+      (p) =>
+        p.pid !== this.walk.decoyPid &&
+        (this.isApplyCmd(p) ||
+          (p.path !== '' && p.created >= this.started - 1000 && (this.roots.some((r) => inside(r.dir, p.path) || inside(r.path, p.path)) || [...this.walk.unpack].some((u) => inside(u, p.path)))))
+    )
+  }
+
+  /** Records the per-start folder (`<run>\t\ns*.tmp`) of every walk build's main running from it under a stub from the
+   *  row's roots, so a start no row followed (a stub CLEAN forces) is ended and swept too; a folder whose app.asar is not
+   *  the walk's is never recorded. */
+  private async noteUnpack(): Promise<void> {
+    const procs = await processes(this.ps)
+    const temp = this.walk.appTemp
+    for (const p of procs) {
+      if (p.path === '' || p.created < this.started - 1000 || p.name.toLowerCase() !== 'hilbertraum.exe') continue
+      const ns = nsOf(temp, p.path)
+      if (ns === null || this.walk.unpack.has(ns)) continue
+      const parent = procs.find((x) => x.pid === p.parent)
+      if (!parent || !this.roots.some((r) => inside(r.dir, parent.path) || inside(r.path, parent.path))) continue
+      if (asarPackageName(join(dirname(p.path), 'resources', 'app.asar')) !== WALK_PACKAGE) continue
+      this.walk.record(ns)
+      this.run.log(`CLEAN: recorded the per-start folder ${redact(ns)} of ${p.pid} (stub ${parent.pid})`)
+    }
+  }
+
+  /**
+   * #1043's proof (K3), read only: from just before a start's other starts until `stop()`, every 150 ms or so, the stubs
+   * from the root's `name` created since `since`, the walk builds' main processes in the walk's TEMP and the per-start
+   * folder each runs from, and each per-start folder's `app\` and `7z-out\` file counts. `stop()` waits until the stubs
+   * other than `apStub` have all ended, then takes one more sample (at most `ms` after the stop was asked).
+   */
+  watchStarts(root: Root, name: string, apStub: WinProc): { stop(ms?: number): Promise<StartsWatch> } {
+    const exe = comparable(at(root, name))
+    const real = comparable(join(root.dir, name))
+    const temp = this.walk.appTemp
+    const seen: StartsWatch = { apStub: apStub.pid, stubs: new Map(), mains: new Map(), samples: [] }
+    let stopAsked = false
+    let lastAfterHeld = false
+    let ended = false
+    const sampleOnce = async (): Promise<void> => {
+      const procs = await processes(this.ps)
+      const at0 = Date.now()
+      const stubsNow = procs.filter((p) => (comparable(p.path) === exe || comparable(p.path) === real) && p.created >= apStub.created)
+      for (const s of stubsNow) {
+        const known = seen.stubs.get(s.pid)
+        if (known && known.created === s.created) known.last = at0
+        else seen.stubs.set(s.pid, { created: s.created, first: at0, last: at0 })
+      }
+      for (const p of procs) {
+        if (p.path === '' || p.name.toLowerCase() !== 'hilbertraum.exe' || /\s--type=/.test(p.command) || p.created < apStub.created - 1000) continue
+        const ns = nsOf(temp, p.path)
+        const known = seen.mains.get(p.pid)
+        if (known && known.created === p.created) known.last = at0
+        else seen.mains.set(p.pid, { parent: p.parent, created: p.created, ns: ns === null ? `not per-start: ${redact(dirname(p.path))}` : basename(ns), first: at0, last: at0 })
+      }
+      const folders: StartsSample['folders'] = {}
+      for (const n of nsFolders(temp)) {
+        const app = join(temp, n, 'app')
+        const z = join(temp, n, '7z-out')
+        folders[n] = { app: fs.existsSync(app) ? filesIn(app).files : null, z: fs.existsSync(z) ? filesIn(z).files : null }
+      }
+      seen.samples.push({ at: at0, stubs: stubsNow.map((s) => s.pid), folders })
+    }
+    const loop = (async () => {
+      while (!ended) {
+        try {
+          await sampleOnce()
+        } catch (err) {
+          this.note(`the starts' watch: a sample failed: ${String(err)}`)
+        }
+        const last = seen.samples[seen.samples.length - 1]
+        const heldLeft = last === undefined ? true : last.stubs.some((pid) => pid !== apStub.pid)
+        if (stopAsked && !heldLeft) {
+          if (lastAfterHeld) return
+          lastAfterHeld = true
+        }
+        await nap(150)
+      }
+    })()
+    return {
+      stop: async (ms = 120_000) => {
+        stopAsked = true
+        await Promise.race([loop, nap(ms)])
+        ended = true
+        await loop
+        return seen
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The named checks (rows.md §0): each answers its problems, empty when it holds
+
+export interface Facts {
+  root: Root
+  /** The log's line count before the press. */
+  offset: number
+  from: string
+  to: string
+  /** The main process id of the app that handed off (handoff.txt's pid). */
+  mainPid: number
+  /** finish-<n> of this hand-off. */
+  n: number
+  /** applying/ as watched from the press. */
+  snap: ApplyingSnapshot | null
+  /** The update file whose members were staged. */
+  update: UpdateFacts
+  /** sha256 of the from and to apps. */
+  fromSha: string
+  toSha: string
+  /** The root's start files' ids before the press. */
+  startIds: Map<string, bigint | null>
+  /** The launchers' bytes the update carries (the builds folder's copies). */
+  launchers: string
+}
+
+const has = (lines: string[], writer: string, event: string, rest = ''): number => lines.filter((l) => isLine(l, writer, event, rest)).length
+
+export function checkH(f: Facts, lines: string[]): string[] {
+  const p: string[] = []
+  const spawned = lines.findIndex((l) => isLine(l, appWriter, 'handoff-spawned', `version=${f.to}`))
+  const started = lines.findIndex((l) => isLine(l, appWriter, 'handoff-started', `version=${f.to} ms=`))
+  if (has(lines, appWriter, 'handoff-spawned', `version=${f.to}`) !== 1) p.push(`H: ${has(lines, appWriter, 'handoff-spawned', `version=${f.to}`)} handoff-spawned lines`)
+  if (has(lines, appWriter, 'handoff-started', `version=${f.to} ms=`) !== 1) p.push(`H: ${has(lines, appWriter, 'handoff-started', `version=${f.to} ms=`)} handoff-started lines`)
+  if (spawned >= 0 && started >= 0 && started < spawned) p.push('H: handoff-started before handoff-spawned')
+  const bad = lines.filter((l) => /^r1-app win32 handoff-(refused|aborted|no-ack|failed)( |$)/.test(l))
+  if (bad.length > 0) p.push(`H: ${bad.join(' / ')}`)
+  const s = f.snap
+  if (s === null || s.handoff === null) p.push('H: handoff.txt was never seen in updates/applying')
+  else {
+    const kv = keyValues(s.handoff)
+    if (kv.get('version') !== f.to) p.push(`H: handoff.txt version ${String(kv.get('version'))}`)
+    if (kv.get('pid') !== String(f.mainPid)) p.push(`H: handoff.txt pid ${String(kv.get('pid'))}, the app's main ${f.mainPid}`)
+    if (kv.get('budget') !== '30' || kv.get('os') !== 'win32' || !/^\d+$/.test(kv.get('boot') ?? '')) p.push(`H: handoff.txt budget/os/boot ${kv.get('budget')}/${kv.get('os')}/${kv.get('boot')}`)
+    if (s.applyCmd !== f.update.members['apply.cmd']) p.push('H: applying/apply.cmd is not the staged member')
+    if (s.applySh !== f.update.members['apply.sh']) p.push('H: applying/apply.sh is not the staged member')
+    for (const name of ['started', `finish-${f.n}`]) if (!s.names.includes(name)) p.push(`H: applying/${name} was never seen (seen: ${s.names.join(', ')})`)
+  }
+  return p
+}
+
+const exists = (path: string): boolean => fs.existsSync(path)
+const lastResult = (root: Root): string | null => lastResultLines(root).pop() ?? null
+
+export function checkJ1(f: Facts, lines: string[]): string[] {
+  const p: string[] = []
+  if (exists(at(f.root, 'updates', 'applying', 'journal.txt'))) p.push('J1: applying/journal.txt exists')
+  if (exists(at(f.root, 'updates', 'unconfirmed.txt'))) p.push('J1: unconfirmed.txt exists')
+  if (!exists(at(f.root, 'updates', 'applying', 'started'))) p.push('J1: applying/started is missing')
+  for (const event of ['waited', 'journal', 'moved', 'timeout']) if (has(lines, applyWriter(f.to), event) > 0) p.push(`J1: a ${event} line`)
+  if (fileSha(at(f.root, exeName(f.from))) !== f.fromSha) p.push('J1: the root vA exe is not vA')
+  return p
+}
+export function checkJ2(f: Facts, lines: string[]): string[] {
+  const p: string[] = []
+  if (has(lines, applyWriter(f.to), 'waited', 'attempts=') !== 1) p.push('J2: no waited line')
+  if (has(lines, applyWriter(f.to), 'journal', `mode=forward to=${f.to}`) !== 1) p.push('J2: no journal mode=forward line')
+  if (!exists(at(f.root, 'updates', 'applying', 'journal.txt'))) p.push('J2: no applying/journal.txt')
+  let unconfirmed = ''
+  try {
+    unconfirmed = fs.readFileSync(at(f.root, 'updates', 'unconfirmed.txt'), 'latin1')
+  } catch {
+    p.push('J2: no unconfirmed.txt')
+  }
+  if (unconfirmed !== '' && unconfirmed.trim().split(/\s+/)[0] !== f.to) p.push('J2: unconfirmed.txt does not name vB')
+  if (has(lines, applyWriter(f.to), 'moved') > 0) p.push('J2: a moved line')
+  if (fileSha(at(f.root, exeName(f.from))) !== f.fromSha) p.push('J2: the root vA exe is not vA')
+  return p
+}
+export function checkJ3(f: Facts, lines: string[]): string[] {
+  const p: string[] = []
+  if (has(lines, applyWriter(f.to), 'moved', `os=win32 dir=out version=${f.from}`) !== 1) p.push('J3: no moved dir=out line')
+  if (lines.some((l) => isLine(l, applyWriter(f.to), 'moved') && l.includes(' dir=in '))) p.push('J3: a moved dir=in line')
+  if (lines.some((l) => / io-error( |$)|^\S+ win32 io-error/.test(l))) p.push('J3: an io-error line')
+  if (fs.existsSync(f.root.path) && fs.readdirSync(f.root.path).some((n) => /^HilbertRaum-.*-portable\.exe$/i.test(n))) p.push('J3: the root holds an app')
+  if (fileSha(at(f.root, 'updates', 'previous', exeName(f.from))) !== f.fromSha) p.push('J3: previous/ holds no vA')
+  if (!exists(at(f.root, 'updates', 'staging', f.to, 'files', exeName(f.to)))) p.push('J3: the staged member is gone')
+  return p
+}
+export function checkJ4s(f: Facts, lines: string[]): string[] {
+  const p: string[] = []
+  if (!lines.some((l) => isLine(l, applyWriter(f.to), 'moved') && l.includes(` dir=in version=${f.to}`))) p.push('J4s: no moved dir=in line')
+  if (fileSha(at(f.root, exeName(f.to))) !== f.toSha) p.push('J4s: the root vB exe is not the payload\u{2019}s')
+  if (!exists(at(f.root, 'updates', 'applying', 'step-saved'))) p.push('J4s: no applying/step-saved')
+  for (const n of START_FILES) if (!exists(at(f.root, 'updates', 'previous', n))) p.push(`J4s: previous/ lacks ${n}`)
+  if (fileSha(at(f.root, 'Start HilbertRaum.cmd.new')) !== fileSha(join(f.launchers, 'Start HilbertRaum.cmd'))) p.push('J4s: Start HilbertRaum.cmd.new is not the launcher')
+  if (fileIdOrNull(at(f.root, 'Start HilbertRaum.cmd')) !== f.startIds.get('Start HilbertRaum.cmd')) p.push('J4s: the root start file was replaced already')
+  if (has(lines, applyWriter(f.to), 'launchers') > 0) p.push('J4s: a launchers line')
+  return p
+}
+export function checkT(f: Facts, lines: string[]): string[] {
+  const p: string[] = []
+  const w = applyWriter(f.to)
+  if (exists(at(f.root, 'updates', 'applying'))) p.push('T: applying/ is still there')
+  const result = lines.findIndex((l) => isLine(l, w, 'result', 'code=applied'))
+  const start = lines.findIndex((l) => isLine(l, w, 'start', `os=win32 version=${f.to}`))
+  if (result < 0) p.push('T: no result code=applied line')
+  if (start < 0 || start < result) p.push('T: no start line after the result')
+  if (has(lines, w, 'launchers', 'replaced=4 deferred=0 unsaved=0') !== 1) p.push('T: no launchers replaced=4 deferred=0 unsaved=0 line')
+  const last = lastResult(f.root)
+  // handoff.txt carries no token (record §5.3: pid, version, budget, os, boot): the apply draws the line's own token.
+  if (last === null || !/^applied \S+ [0-9A-Za-z]+( |$)/.test(last) || last.split(/\s+/)[1] !== f.to) p.push(`T: the last result is ${String(last)}`)
+  try {
+    const applied = JSON.parse(fs.readFileSync(at(f.root, 'updates', 'applied', `${f.to}.json`), 'utf8')) as { from?: { win32?: string } }
+    if (applied.from?.win32 !== f.from) p.push(`T: applied/${f.to}.json from.win32 is ${String(applied.from?.win32)}`)
+  } catch {
+    p.push(`T: no updates/applied/${f.to}.json`)
+  }
+  if (exists(at(f.root, 'updates', 'staging', f.to))) p.push('T: staging/<vB> is still there')
+  const apps = exists(f.root.path) ? fs.readdirSync(f.root.path).filter((n) => /^HilbertRaum-.*-portable\.exe$/i.test(n)) : []
+  if (apps.length !== 1 || apps[0] !== exeName(f.to)) p.push(`T: the root apps are ${apps.join(', ') || 'none'}`)
+  else if (fileSha(at(f.root, exeName(f.to))) !== f.toSha) p.push('T: the root vB exe is not the payload\u{2019}s')
+  if (fileSha(at(f.root, 'updates', 'previous', exeName(f.from))) !== f.fromSha) p.push('T: previous/ holds no vA')
+  for (const n of START_FILES) {
+    if (!exists(at(f.root, 'updates', 'previous', n))) p.push(`T: previous/ lacks ${n}`)
+    if (fileIdOrNull(at(f.root, n)) === f.startIds.get(n)) p.push(`T: ${n} was not replaced (same file id)`)
+    if (fileSha(at(f.root, n)) !== fileSha(join(f.launchers, n))) p.push(`T: ${n} is not the launcher`)
+  }
+  return p
+}
+export function checkConf(f: Facts, lines: string[]): string[] {
+  const p: string[] = []
+  const confirmed = at(f.root, 'updates', 'confirmed', `${f.to}_win32`)
+  try {
+    if (fs.statSync(confirmed).size !== 0) p.push('CONF: confirmed/<vB>_win32 is not empty')
+  } catch {
+    p.push('CONF: no confirmed/<vB>_win32')
+  }
+  if (has(lines, appWriter, 'confirmed', `version=${f.to}`) !== 1) p.push(`CONF: ${has(lines, appWriter, 'confirmed', `version=${f.to}`)} confirmed lines`)
+  if (exists(at(f.root, 'updates', 'unconfirmed.txt'))) p.push('CONF: unconfirmed.txt is still there')
+  if (exists(at(f.root, 'updates')) && fs.readdirSync(at(f.root, 'updates')).some((n) => /^launch-count/.test(n))) p.push('CONF: a launch-count file is left')
+  return p
+}
+
+export { fileIdOrNull, substFree, substRemove }
