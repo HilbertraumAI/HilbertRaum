@@ -48,7 +48,7 @@ interface Case {
   host?: { os?: Os | Os[]; driveApp?: boolean }
   drive: { base: string; set?: Json }
   atStart?: { folder: string; set?: Json }
-  event?: { action?: string; during?: During[]; held?: string[] }
+  event?: { action?: string; during?: During[]; held?: string[]; pids?: Record<string, string> }
   faults?: Array<{ op: string; path: string; code: string; syscall: string }>
   pids?: Record<string, string>
   expect: { removed?: boolean; log?: string[]; status?: Json; import?: string | null; continueAnswers?: string; answer?: string; code?: string }
@@ -136,7 +136,11 @@ async function runCase(c: Case): Promise<void> {
     return f ? injected(f.code, f.syscall) : null
   }
   const held = new Set(c.event?.held ?? [])
-  const live = new Set([PIDS.live, ...Object.entries(c.pids ?? {}).filter(([, v]) => v !== 'ESRCH').map(([k]) => Number(k))])
+  // The schema puts a case's `pids` under its event (`s1-finished-bash-lock-eperm`); read both places, as
+  // tests/unit/updates-step1.test.ts does. _Was:_ `c.pids` alone, so on Linux and macOS that case's EPERM pid read as
+  // dead and the folder was removed (PR-7b's first CI run).
+  const pids = { ...(c.pids ?? {}), ...(c.event?.pids ?? {}) }
+  const live = new Set([PIDS.live, ...Object.entries(pids).filter(([, v]) => v !== 'ESRCH').map(([k]) => Number(fill(k)))])
   const asRead = (e: Error | null): { kind: 'failed'; cause: { code: string; syscall: string } } | null => (e ? { kind: 'failed', cause: { code: (e as Error & { code: string }).code, syscall: (e as Error & { syscall: string }).syscall } } : null)
   // What another process does meanwhile (`during`, T7.1 A1 review T-1): placed between the removal's steps as
   // tests/unit/updates-step1.test.ts places it, here through the service: after the decision (the start step's
