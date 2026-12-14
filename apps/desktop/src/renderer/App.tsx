@@ -2,6 +2,7 @@ import {
   Suspense,
   lazy,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ComponentType,
@@ -79,7 +80,14 @@ import { useEngineProblems } from './lib/useEngineProblems'
 import { purgeSessionStores } from './lib/lockPurge'
 import { flushReviewSessionBeforeLock, type ReviewHandoffTarget } from './lib/reviewSession'
 import { I18nProvider, useT, type I18n } from './i18n'
-import { resolveNavTarget, type ModelsFocus, type ScreenId, type SettingsTab } from './navigation'
+import {
+  UpdatesImportRequestContext,
+  resolveNavTarget,
+  type ModelsFocus,
+  type ScreenId,
+  type SettingsTab,
+  type UpdatesImportRequest
+} from './navigation'
 import type { MessageKey } from '@shared/i18n'
 import type { WorkspaceStateInfo } from '@shared/types'
 
@@ -162,6 +170,20 @@ function AppShell(): JSX.Element {
   // message, for a first review) the review screen opens. The screen is meaningless
   // without it, which is why plain navigate('review') resolves to home (navigation.ts).
   const [reviewHandoff, setReviewHandoff] = useState<ReviewHandoffTarget | null>(null)
+  // App-update T7.9 part C (rulings Q13): Home's "Try again" on `UPD-FALLBACK` hands Settings → Updates one request to
+  // start the import, taken once by the tab (`UpdatesImportRequestContext`, navigation.ts), as the review's hand-off is.
+  const [updatesImportAsked, setUpdatesImportAsked] = useState(false)
+  const updatesImportRequest = useMemo<UpdatesImportRequest>(
+    () => ({
+      pending: updatesImportAsked,
+      take: () => {
+        if (!updatesImportAsked) return false
+        setUpdatesImportAsked(false)
+        return true
+      }
+    }),
+    [updatesImportAsked]
+  )
   // The workspace lifecycle gate. Null = still loading; not 'unlocked' = show
   // the create-password / unlock gate before the normal app shell.
   const [workspace, setWorkspace] = useState<WorkspaceStateInfo | null>(null)
@@ -329,6 +351,7 @@ function AppShell(): JSX.Element {
   function navigate(target: string): void {
     const next = resolveNavTarget(target)
     setDocumentsReturn(null)
+    setUpdatesImportAsked(false)
     if (next.chatMode) {
       setChatMode(next.chatMode)
       setChatScope(null)
@@ -384,6 +407,21 @@ function AppShell(): JSX.Element {
     setChatConversation(conversationId)
   }
 
+  // Home → Settings → Updates (app-update T7.9 part C, rulings Q13): `UPD-FALLBACK`'s "Try again" opens the tab by the
+  // target `updates` and hands it one request to start the import. navigate() runs FIRST (it clears the slot), then the
+  // request is set: one React batch, so the tab mounts with it in place.
+  function openUpdatesImport(): void {
+    navigate('updates')
+    setUpdatesImportAsked(true)
+  }
+
+  // A change of the Settings tab clears that request too (T7.9 part C fix round 1, U-2): one the Updates tab never took
+  // does not wait for a later visit to it. A press of the tab already open changes nothing.
+  function changeSettingsTab(next: SettingsTab): void {
+    if (next !== settingsTab) setUpdatesImportAsked(false)
+    setSettingsTab(next)
+  }
+
   // Chat → Documents from a failed attachment's pointer (#573): navigate() runs FIRST (it clears
   // the slot), then the slot is set — one React batch, so Documents mounts with it in place.
   function openDocumentsFromChat(conversationId: string): void {
@@ -414,6 +452,8 @@ function AppShell(): JSX.Element {
     setWorkspace(next)
     setScreen('home')
     setDocumentsReturn(null)
+    // Home's request to start the update import does not outlive the lock (app-update T7.9 part C fix round 1, U-2).
+    setUpdatesImportAsked(false)
     // The locked gate cannot read settings — back to following the OS theme.
     // (The LANGUAGE deliberately stays: the gate follows the localStorage mirror.)
     setThemeSetting('system')
@@ -591,7 +631,7 @@ function AppShell(): JSX.Element {
               </div>
             }
           >
-            {screen === 'home' && <HomeScreen onNavigate={navigate} />}
+            {screen === 'home' && <HomeScreen onNavigate={navigate} onTryImport={openUpdatesImport} />}
             {screen === 'chat' && (
               <ChatScreen
                 onNavigate={navigate}
@@ -628,7 +668,9 @@ function AppShell(): JSX.Element {
             {screen === 'models' && <ModelsScreen focus={modelsFocus} onNavigate={navigate} />}
             {screen === 'performance' && <PerformanceScreen onNavigate={navigate} />}
             {screen === 'settings' && (
-              <SettingsScreen tab={settingsTab} onTabChange={setSettingsTab} />
+              <UpdatesImportRequestContext.Provider value={updatesImportRequest}>
+                <SettingsScreen tab={settingsTab} onTabChange={changeSettingsTab} />
+              </UpdatesImportRequestContext.Provider>
             )}
           </Suspense>
         </ErrorBoundary>

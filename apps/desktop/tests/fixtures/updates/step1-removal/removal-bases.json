@@ -1,0 +1,25 @@
+{
+  "contract": "The drive states the step-(1) removal cases add to ../handoff/bases.json (app-update task T7.0g; record docs/app-updates.md 5.2 table B.1, 5.4 \"A finished or dead `applying/`\", \"A3\", 5.5 table B.5). Written from the record alone at 2fc75dba",
+  "schema": "schema.md",
+  "bases": {
+    "finished": {
+      "note": "an apply ended (its rollback done, its line written) and created `done`; its removal of the folder was cut short. The update is still staged. No lock stands",
+      "extends": "applying-started",
+      "entries": {
+        "updates/applying/finish-1": null,
+        "updates/applying/journal.txt": {"lines":["journal 1","version 1.1.0","mode forward","to 1.1.0","from-win32 1.0.0","from-darwin 1.0.0","from-linux 1.0.0"],"eol":"lf"},
+        "updates/applying/step-launchers": {"empty":true},
+        "updates/applying/done": {"empty":true},
+        "updates/last-result.txt": {"text":"\nio-error 1.1.0 271828182845\n"}
+      }
+    },
+    "stuck": {
+      "note": "three hand-offs on this computer and boot, no script ever passed its gate: handoff.txt, the two scripts and finish-1 to finish-3; no `started`, no journal name, no lock (5.4 A3 (b), all four conditions)",
+      "extends": "applying",
+      "entries": {
+        "updates/applying/finish-2": {"empty":true},
+        "updates/applying/finish-3": {"empty":true}
+      }
+    }
+  }
+}

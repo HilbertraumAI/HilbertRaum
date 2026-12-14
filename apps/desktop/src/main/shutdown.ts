@@ -8,6 +8,8 @@ import { failureForLog } from './services/failure-for-log'
 import { detachVaultKey as realDetachVaultKey, log as realLog } from './services/logging'
 import { killRegisteredSidecarChildren } from './services/runtime/sidecar'
 import type { AppContext } from './services/context'
+import type { HandoffControl, LockOutcome } from './services/updates/handoff-spawn'
+import type { ShutdownLockOutcome } from './services/workspace-vault'
 import type { WorkspaceStateName } from '../shared/types'
 
 // Graceful QUIT teardown (Electron `will-quit`), extracted from `main/index.ts` so its ORDERING is
@@ -30,6 +32,11 @@ export interface ShutdownDeps {
   /** Logger (`error`, plus `info` for the two quit-progress lines. (#238) `warn` is OPTIONAL —
    *  only the #301 ZIM "cleanup NOT confirmed" line uses it, and it falls back to `info`. */
   log?: Pick<typeof realLog, 'error' | 'info'> & Partial<Pick<typeof realLog, 'warn'>>
+  /**
+   * App-update T7.1 part A2 (docs/app-updates.md §5.4 "Who hands off"): told the lock's typed result once, as the last
+   * act: `clean`, `working_copy_lost` or `failed` (the promise stays `Promise<void>`; its callers type it so).
+   */
+  outcome?: (outcome: LockOutcome) => void
 }
 
 /**
@@ -97,6 +104,10 @@ export async function performShutdown(ctx: AppContext | null, deps: ShutdownDeps
   } catch {
     /* best-effort */
   }
+  // App-update T7.1 part A2 (docs/app-updates.md §5.4 "The typed lock result with no workspace to lock"): whether a
+  // workspace is open, read once the latch is set and before the lock (unlock and create are synchronous, so none can
+  // be half-way here). None open (the failure state's null context, the unlock or create screen) answers `clean`.
+  const open = workspaceOpen(ctx)
   // CODE-3 (full-audit 2026-07-11): arm the runtime manager's PERMANENT shutdown latch before
   // anything else runtime-related. `maybeAutoStartActiveModel` hashes a multi-GB weight before it
   // ever touches the manager; if that hash completes during this teardown's awaited windows, the
@@ -244,11 +255,31 @@ export async function performShutdown(ctx: AppContext | null, deps: ShutdownDeps
   // lock() is a no-op — checkpoint + close so no -wal/-shm sidecars remain on the drive at
   // rest (issue #51: at-rest WAL sidecars on a non-journaling exFAT stick read as "the last
   // session never closed cleanly" and worsen hard-unplug outcomes).
+  // T7.1 part A2: the lock's typed result, this call's own (never a `lockNotice` read afterwards). A lock that throws
+  // tells nothing, so its result is `failed`.
+  let answer: ShutdownLockOutcome | null = null
   try {
-    ctx?.workspace.shutdown()
+    ctx?.workspace.shutdown({ outcome: (outcome) => void (answer = outcome) })
   } catch (err) {
     log.error('Failed to lock workspace on quit', failureForLog(err))
   }
+  deps.outcome?.(!open ? 'clean' : lockOutcomeOf(answer))
+}
+
+/** T7.1 part A2: a workspace is open (an unlocked one, the `plaintext_dev` one included). A read that throws counts as
+ *  open: then only the lock's own answer can say `clean`. */
+function workspaceOpen(ctx: AppContext | null): boolean {
+  if (ctx === null) return false
+  try {
+    return ctx.workspace.isUnlocked()
+  } catch {
+    return true
+  }
+}
+
+/** The lock's own answer as the hand-off reads it: anything but the two a lock that ran gives is `failed`. */
+function lockOutcomeOf(answer: unknown): LockOutcome {
+  return answer === 'clean' || answer === 'working_copy_lost' ? answer : 'failed'
 }
 
 /**
@@ -340,7 +371,7 @@ export function emergencyLock(
   ctx: AppContext | null,
   deps: EmergencyLockDeps = {},
   options: EmergencyLockOptions = {}
-): void {
+): LockOutcome {
   const detachVaultKey = deps.detachVaultKey ?? realDetachVaultKey
   const killSidecarChildren = deps.killSidecarChildren ?? killRegisteredSidecarChildren
   const log = deps.log ?? realLog
@@ -390,6 +421,9 @@ export function emergencyLock(
     /* a log line must never stop the lock */
   }
   let lockFailed = false
+  // T7.1 part A2: whether a workspace is open, read after the latch and before the lock, and the lock's own answer.
+  const open = workspaceOpen(ctx)
+  let answer: ShutdownLockOutcome | null = null
   // #982: the budget as an absolute deadline on this lock's own clock; the lock reports a cut overwrite back.
   let shredCut = false
   const budget =
@@ -398,7 +432,7 @@ export function emergencyLock(
       : { deadline: startedAt + options.budgetMs, now, onShredCut: () => void (shredCut = true) }
   try {
     detachVaultKey()
-    ctx?.workspace.shutdown({ budget })
+    ctx?.workspace.shutdown({ budget, outcome: (outcome) => void (answer = outcome) })
   } catch (err) {
     lockFailed = true
     log.error('emergency lock failed — the next launch recovers the working copy', failureForLog(err))
@@ -427,6 +461,10 @@ export function emergencyLock(
   } catch {
     /* best-effort */
   }
+  // T7.1 part A2 (rulings Q4): the typed result a hand-off from a session-end lock the app survived reads. A workspace
+  // still locked (the unlock screen) is `clean` with nothing locked again; one unlocked since is what this lock gave.
+  if (!open) return 'clean'
+  return lockOutcomeOf(answer)
 }
 
 // ---- The Electron app-lifecycle handlers (#238) -------------------
@@ -446,14 +484,16 @@ export interface SessionEndEventLike {
 
 /** The Electron surface the handlers touch — injected so `tests/unit/shutdown.test.ts` drives them. */
 export interface AppLifecycleDeps {
-  /** The graceful teardown; the real caller binds `performShutdown(ctx)`. Never expected to reject. */
-  performShutdown: () => Promise<void>
+  /** The graceful teardown; the real caller binds `performShutdown(ctx, { outcome })`. Never expected to reject. T7.1
+   *  part A2: it tells `outcome` the lock's typed result, which an armed hand-off reads (none told hands nothing off). */
+  performShutdown: (outcome?: (outcome: LockOutcome) => void) => Promise<void>
   /**
    * The synchronous best-effort lock for a process that is about to be killed without a quit
    * (#248); the real caller binds `emergencyLock(ctx, {}, options)`. Never expected to throw. #982: only the Linux
-   * `quit` leg passes `{ budgetMs: QUIT_LOCK_BUDGET_MS }`.
+   * `quit` leg passes `{ budgetMs: QUIT_LOCK_BUDGET_MS }`. T7.1 part A2: its typed result is what a hand-off from a
+   * session-end lock the app survived reads (rulings Q4).
    */
-  emergencyLock: (options?: EmergencyLockOptions) => void
+  emergencyLock: (options?: EmergencyLockOptions) => LockOutcome | void
   /** `app.exit` — the ONLY way the process leaves once a quit has begun. */
   exit: (code: number) => void
   /** `createWindow` (a macOS Dock click fires `activate` with no window open). */
@@ -490,10 +530,36 @@ export interface AppLifecycleDeps {
    * quits, as on Windows and Linux; nothing is unlocked and no run can go. Absent (or throwing): the Mac convention.
    */
   macCacheCopyClose?: () => { macCacheCopy: boolean; state: WorkspaceStateName | null }
+  /**
+   * App-update T7.9 part B (docs/app-updates.md §5.7 "The older-than-drive notice"; rulings Q6): whether the update
+   * service keeps an older-than-drive "yes" (the third start mode, or a later "yes"), and the workspace state at this
+   * close (`null` before a context exists: the third mode has none). Read at each main-window close on macOS: with a
+   * kept "yes", a close while the state is not `unlocked` quits, as the cache copy's does. Absent (or throwing): the Mac
+   * convention.
+   */
+  olderThanDriveClose?: () => { olderThanDrive: boolean; state: WorkspaceStateName | null }
+}
+
+/**
+ * App-update T7.1 part A2: a hand-off a redeemed `confirm` armed, as the quit's lifecycle holds it (the update service's
+ * `ArmedHandoff`). `afterLock` runs once the quit's lock answered and resolves when the app may exit; `calledOff` ends it
+ * before the lock (rulings Q8).
+ */
+export interface LifecycleHandoff {
+  afterLock(outcome: LockOutcome, control: HandoffControl): Promise<void>
+  calledOff(): void
 }
 
 export interface AppLifecycleHandlers {
   onWillQuit: (event: WillQuitEventLike) => void
+  /**
+   * App-update T7.1 part A2: the quit a redeemed `confirm` starts hands its hand-off here first, so its `will-quit` hands
+   * off after a `clean` lock (record §5.4 "Who hands off"). Answers the hand-off as held here: its `calledOff` drops this
+   * closure's hold and the service's armed state (rulings Q8), so a later plain quit hands nothing off.
+   */
+  armHandoff: (handoff: LifecycleHandoff) => LifecycleHandoff
+  /** T7.1 part A2: drops this closure's hold on `handoff` alone (a quit that could not start; the service drops its own). */
+  dropHandoff: (handoff: LifecycleHandoff) => void
   /**
    * #1002: Electron's `before-quit`, the first event of every quit (⌘Q, the menu, the Dock, the system's own quit at a
    * shutdown). Records only that a quit began after a session-end lock that left the app running; from then on a Dock
@@ -662,14 +728,86 @@ export function createAppLifecycleHandlers(deps: AppLifecycleDeps): AppLifecycle
    * flush has no key and writes no file, the operation registries are empty, and what is left is the lock latch, the
    * local API's stop, one log line and the reap of any child started since.
    */
-  const lockAgain = (line: () => void, failed: string): void => {
+  const lockAgain = (line: () => void, failed: string): LockOutcome => {
     try {
       // Logged BEFORE the lock so the line lands in the encrypted log when the workspace was unlocked again.
       logBeforeLock(line)
-      deps.emergencyLock()
+      // T7.1 part A2 (rulings Q4): its typed result, for a hand-off from the state a session-end lock left.
+      return lockOutcomeOf(deps.emergencyLock())
     } catch (err) {
       deps.log.error(failed, failureForLog(err))
+      return 'failed'
     }
+  }
+  /** App-update T7.1 part A2: the hand-off a redeemed `confirm` armed (`armHandoff`), until it is called off or a
+   *  `will-quit` takes it after its lock. */
+  let armed: LifecycleHandoff | null = null
+  /** A `will-quit` runs its teardown or its hand-off: a signal or a session end now asks the hand-off to end (Q11). */
+  let quitRunning = false
+  /** Such an end was asked: the hand-off spawns nothing (`applying/` absent or complete). */
+  let endAsked = false
+  /** The hand-off's spawn succeeded: an end asked from now on exits at once and nothing more is written. */
+  let pastSpawn = false
+  /** The hand-off's `exit` ran: one exit, whichever leg comes first. */
+  let exited = false
+  const exitOnce = (): void => {
+    if (exited) return
+    exited = true
+    deps.exit(0)
+  }
+  const control: HandoffControl = {
+    endAsked: () => endAsked,
+    // T7.1 A2 review B-3: an end asked while the spawn waited for its `spawn` event exits the app as the spawn succeeds
+    // (record §5.4 "Who hands off": "after the spawn ... it ends at once").
+    spawned: () => {
+      pastSpawn = true
+      if (endAsked) exitOnce()
+    },
+    exited: () => exited
+  }
+  /** T7.1 part A2 (record §5.4 "Order", "End of the app"): the hand-off after the lock, then `app.exit(0)` once; never
+   *  a graceful quit. A second `will-quit` meanwhile is ignored (it finds `shuttingDown`). The exit is in a `finally`
+   *  (T7.1 A2 review B-4): a log line that throws for a hand-off that rejected still ends the app, and leaves no
+   *  unhandled rejection. */
+  const handOffThenExit = (handoff: LifecycleHandoff, outcome: LockOutcome): void => {
+    void (async () => {
+      try {
+        await handoff.afterLock(outcome, control)
+      } catch (err) {
+        deps.log.error('quit: the hand-off failed', failureForLog(err))
+      } finally {
+        exitOnce()
+      }
+    })().catch(() => undefined)
+  }
+  /**
+   * T7.1 A2 review B-1 (record §5.4 "Who hands off", owner 2026-12-12 "Call it off"): a session-end, signal or `quit`
+   * lock of this closure's own (never the quit teardown's) that runs while a hand-off is armed calls it off first: both
+   * holds dropped, and the service writes its one `handoff-aborted` line before the lock; nothing is written under
+   * `updates/applying/` and the update stays staged. A call-off that throws never keeps the lock from running.
+   */
+  const callOffArmed = (): void => {
+    const handoff = armed
+    if (handoff === null) return
+    armed = null
+    try {
+      handoff.calledOff()
+    } catch (err) {
+      try {
+        deps.log.error('quit: the armed hand-off could not be called off', failureForLog(err))
+      } catch {
+        /* the lock runs regardless */
+      }
+    }
+  }
+  /** T7.1 part A2 (rulings Q11): a signal or a session end while a `will-quit` runs asks its hand-off to end; after the
+   *  spawn the app exits at once (true: nothing more to do here). */
+  const endDuringQuit = (): boolean => {
+    if (!quitRunning) return false
+    endAsked = true
+    if (!pastSpawn) return false
+    exitOnce()
+    return true
   }
   /**
    * #910: the main window's last close started the quit (Windows, Linux), or closed through one (macOS ⌘Q or
@@ -705,6 +843,16 @@ export function createAppLifecycleHandlers(deps: AppLifecycleDeps): AppLifecycle
       return false
     }
   }
+  /** App-update T7.9 part B: a run that keeps an older-than-drive "yes" and whose workspace is not unlocked at this close
+   *  (`AppLifecycleDeps.olderThanDriveClose`); false on any doubt. */
+  const olderThanDriveQuits = (): boolean => {
+    try {
+      const facts = deps.olderThanDriveClose?.()
+      return facts?.olderThanDrive === true && facts.state !== 'unlocked'
+    } catch {
+      return false
+    }
+  }
   return {
     onWillQuit: (event) => {
       // #238: EVERY will-quit is prevented — the first one starts the teardown, any later one
@@ -720,24 +868,50 @@ export function createAppLifecycleHandlers(deps: AppLifecycleDeps): AppLifecycle
           // cancelled it is a later ⌘Q, perhaps after a fresh unlock. A background model auto-start could also have
           // spawned a child since (`emergencyLock` arms the workspace latch, not the runtime latch). After a lock whose
           // exit is already under way (a signal's, Electron's `quit`), nothing: one exit.
-          lockAgain(
+          quitRunning = true
+          const outcome = lockAgain(
             () => deps.log.info('quit: after a session-end lock — locking workspace again'),
             'quit: lock failed'
           )
-          deps.exit(0)
+          // T7.1 part A2 (rulings Q4): an armed hand-off runs from here, with no teardown of its own: this lock (none
+          // when the workspace is still locked, `clean`) and its reap were it.
+          const handoff = armed
+          armed = null
+          if (handoff === null) exitOnce()
+          else handOffThenExit(handoff, outcome)
         }
         return
       }
       shuttingDown = true
+      quitRunning = true
+      let outcome: LockOutcome = 'failed'
       void deps
-        .performShutdown()
+        .performShutdown((answer) => void (outcome = lockOutcomeOf(answer)))
         .catch((err) => deps.log.error('quit: teardown failed', failureForLog(err)))
         .finally(() => {
           lockRan = true
           appEnding = true
           reap()
-          deps.exit(0)
+          // T7.1 part A2 (record §5.4 "Who hands off"): an armed hand-off runs between the lock and the exit; `lockRan`
+          // is set first, so the Linux `quit` its exit emits locks nothing again.
+          const handoff = armed
+          armed = null
+          if (handoff === null) exitOnce()
+          else handOffThenExit(handoff, outcome)
         })
+    },
+    armHandoff: (handoff) => {
+      armed = handoff
+      return {
+        afterLock: (outcome, given) => handoff.afterLock(outcome, given),
+        calledOff: () => {
+          if (armed === handoff) armed = null
+          handoff.calledOff()
+        }
+      }
+    },
+    dropHandoff: (handoff) => {
+      if (armed === handoff) armed = null
     },
     onBeforeQuit: () => {
       // #1002: scoped to the session-end state, so a quit the close guard's Keep open cancels leaves no flag behind (in
@@ -778,8 +952,9 @@ export function createAppLifecycleHandlers(deps: AppLifecycleDeps): AppLifecycle
         // only a guard's consume() clears: a stale one would block every later Dock click.)
         if (closedForQuit) quitAfterLastClose = true
         // App-update T6.12: a cache-copy start quits on the close while no workspace is unlocked (the state at this
-        // close, not the run's history), as Windows and Linux do.
-        else if (macCacheCopyQuits()) {
+        // close, not the run's history), as Windows and Linux do. T7.9 part B: so does a run that keeps an
+        // older-than-drive "yes" (rulings Q6).
+        else if (macCacheCopyQuits() || olderThanDriveQuits()) {
           quitAfterLastClose = true
           deps.quit()
         }
@@ -793,9 +968,11 @@ export function createAppLifecycleHandlers(deps: AppLifecycleDeps): AppLifecycle
       // session-end lock that left the app running (a shutdown another app cancelled) locks again, since the user may
       // have unlocked since; after a lock whose exit is under way, nothing.
       if (shuttingDown) {
+        if (endDuringQuit()) return
         if (!lockRan) {
           deps.log.info('session-end: a quit teardown is already running — it owns the lock')
         } else if (!appEnding) {
+          callOffArmed()
           lockAgain(
             () =>
               deps.log.info('session-end: after a session-end lock — locking workspace again', {
@@ -809,6 +986,7 @@ export function createAppLifecycleHandlers(deps: AppLifecycleDeps): AppLifecycle
       shuttingDown = true
       sessionEndLocked = true
       lockRan = true
+      callOffArmed()
       try {
         // Logged BEFORE the lock so the line lands in the encrypted log (the lock flushes it).
         logBeforeLock(() => deps.log.info('session-end: locking workspace', { reasons: event?.reasons ?? [] }))
@@ -823,11 +1001,13 @@ export function createAppLifecycleHandlers(deps: AppLifecycleDeps): AppLifecycle
       // quit's, or the `quit` leg's, while Electron exits) nothing is left to do. The listener itself stays
       // registered (`index.ts`): without it the next signal would kill the app at once.
       if (shuttingDown) {
+        if (endDuringQuit()) return
         if (lockRan && !appEnding) {
           // #977: a session-end lock left the app running (a shutdown another app cancelled), and the user may have
           // unlocked again since. Lock again (`lockAgain`; it also reaps a child started since), then end the app as
           // the signal asked, once.
           appEnding = true
+          callOffArmed()
           lockAgain(
             () => deps.log.info('signal: after a session-end lock — locking workspace again', { signal }),
             'signal: lock failed'
@@ -841,6 +1021,7 @@ export function createAppLifecycleHandlers(deps: AppLifecycleDeps): AppLifecycle
       shuttingDown = true
       sessionEndLocked = true
       lockRan = true
+      callOffArmed()
       try {
         // Logged BEFORE the lock so the line lands in the encrypted log (the lock flushes it).
         logBeforeLock(() => deps.log.info('signal: locking workspace', { signal }))
@@ -859,11 +1040,13 @@ export function createAppLifecycleHandlers(deps: AppLifecycleDeps): AppLifecycle
       // teardown that has not finished, the session was lost mid-quit: Electron ends the process as this returns,
       // so the teardown never reaches its lock, and the lock runs here. Either way the process is ending.
       appEnding = true
+      if (quitRunning) endAsked = true // T7.1 part A2: a hand-off not yet spawned spawns nothing
       if (lockRan) return
       const midTeardown = shuttingDown
       shuttingDown = true
       sessionEndLocked = true
       lockRan = true
+      callOffArmed()
       try {
         // Logged BEFORE the lock so the line lands in the encrypted log (the lock flushes it).
         logBeforeLock(() =>
@@ -876,6 +1059,29 @@ export function createAppLifecycleHandlers(deps: AppLifecycleDeps): AppLifecycle
       }
     },
     isShuttingDown: () => shuttingDown
+  }
+}
+
+/**
+ * App-update T7.1 part A2 (docs/app-updates.md §5.4 "The hand-off channel"; rulings Q2): the quit the update service is
+ * handed, made where the quit lives (index.ts) and set on the service right after it is built (backend-start.ts's
+ * oneUpdateService). It resolves the lifecycle at call time (made later), hands it the armed hand-off, then starts the
+ * quit through `startQuit`, which gets the hand-off as the lifecycle holds it (its `calledOff` drops both holds). A start
+ * that throws drops the lifecycle's hold and throws on: the service then drops its own and the `confirm` rejects.
+ */
+export function handoffQuitFor(
+  lifecycle: () => Pick<AppLifecycleHandlers, 'armHandoff' | 'dropHandoff'>,
+  startQuit: (held: LifecycleHandoff) => void
+): (armed: LifecycleHandoff) => void {
+  return (armed) => {
+    const handlers = lifecycle()
+    const held = handlers.armHandoff(armed)
+    try {
+      startQuit(held)
+    } catch (err) {
+      handlers.dropHandoff(armed)
+      throw err
+    }
   }
 }
 

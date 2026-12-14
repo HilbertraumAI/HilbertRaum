@@ -288,8 +288,8 @@ Run tests / type-check: `npm test`, `npm run typecheck`.
   (`HilbertRaum_Update_<version>.hrupdate`), the app checks its signature offline against keys built
   into the app, and installs it on the drive. **This is not available yet.** The app in this
   repository checks the signature, and its screens (**Settings → Updates**, the unlock screen) can
-  import such a file and prepare it on the drive, but nothing installs it yet, and no published
-  version carries an update key (a copy without one shows "This copy of HilbertRaum can’t install
+  import such a file, prepare it on the drive and install it (**Restart and update**), but no
+  published version carries an update key (a copy without one shows "This copy of HilbertRaum can’t install
   update files." in place of the button). The first release with the updater will be the
   version every Kit starts from.
 - **The app never looks for updates by itself.** It makes no update check over the internet.
@@ -421,6 +421,7 @@ is in [`docs/knowledge-packs.md`](docs/knowledge-packs.md); the step-by-step wal
 | [`docs/drive-layout.md`](docs/drive-layout.md) | On-drive directory layout and how the app finds its data |
 | [`docs/packaging.md`](docs/packaging.md) | Preparing a drive, fetch scripts, portable builds |
 | [`docs/app-updates.md`](docs/app-updates.md) | In-app updates (being built; in no release yet): signed update files imported offline, the signing keys, the release side, the fork rule, what the first Kit release freezes |
+| [`docs/update-support-runbook.md`](docs/update-support-runbook.md) | For support (internal, not on a drive): each state of an app update, its `update.log` lines and support details, and the reply in English and German |
 | [`docs/troubleshooting.md`](docs/troubleshooting.md) | Common problems and fixes |
 | [`docs/known-limitations.md`](docs/known-limitations.md) | Consciously accepted gaps |
 | [`docs/data-contracts.md`](docs/data-contracts.md) | Shared cross-module data contracts (IPC surface, DB schema, streaming, …) |

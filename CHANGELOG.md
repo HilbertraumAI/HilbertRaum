@@ -71,14 +71,14 @@ from its first public `1.0.0` release onward.
   each release build now records the date of the commit it was built from (the future age and end-of-support
   reminders count from it), the release workflow checks that date inside each package, and each build first lists
   any changed files, since a build from a changed tree records no date.
-- **An update file can now be imported and prepared on the drive; installing it comes with a later
-  version.** **Settings → Updates** is a new tab: this version and its date, **Install update from a
-  file…**, and the update prepared on the drive with **Don’t install this update** to remove it. The
-  import is also offered on the unlock screen without unlocking (**Updates and help…**, and in the
-  messages an update can fix) and, for some causes, on the screen shown when HilbertRaum could not
-  start. HilbertRaum checks the file entirely offline and copies it into the drive's `updates/` folder;
-  it does not install it, and this version still carries no update key: until it does, the button's
-  place shows "This copy of HilbertRaum can’t install update files." Home and Settings → Updates also
+- **An update file can now be imported and prepared on the drive** (installing it: the entry
+  "Restart and update" below). **Settings → Updates** is a new tab: this version and its date, **Install
+  update from a file…**, and the update prepared on the drive with **Don’t install this update** to
+  remove it. The import is also offered on the unlock screen without unlocking (**Updates and help…**,
+  and in the messages an update can fix) and, for some causes, on the screen shown when HilbertRaum
+  could not start. HilbertRaum checks the file entirely offline and copies it into the drive's
+  `updates/` folder, and this version still carries no update key: until it does, the button's place
+  shows "This copy of HilbertRaum can’t install update files." Home and Settings → Updates also
   show a reminder once this version is 6 months old (**Hide for 6 months** hides it on this computer)
   and, on a Kit, once its support period has ended. A Mac copy opened from its folder on the Mac
   instead of from the drive now says so (**Start HilbertRaum on the drive**). **Copy update
@@ -90,7 +90,7 @@ from its first public `1.0.0` release onward.
 - **The start files now know what to do during an update, and the Linux AppImage no longer needs FUSE 2.** The
   start files on the drive (`Start HilbertRaum`, `Start HilbertRaum.command`, `start-hilbertraum.sh`) can now
   finish an update that was cut short, and bring back the previous version when a newly installed one has not
-  opened after three starts. Nothing in the app installs an update yet, so for you only three small things change:
+  opened after three starts. Three smaller things change too:
   when a start file refuses to start because it finds two app versions on the drive, it adds "If this appeared
   after an update, do not delete anything yet."; its `--check` (`/check` on Windows) also shows the drive's support
   log; and it adds a line to that log when it refuses two apps or acts on an update. On Linux the AppImage now
@@ -100,6 +100,26 @@ from its first public `1.0.0` release onward.
   system allows it. For maintainers: the two update scripts each update file will carry are in `launchers/apply/`,
   the release workflow puts them into the update's file list, and the Windows test jobs on Node 24 run in four
   parts instead of two.
+- **Restart and update: a prepared update is now installed from inside HilbertRaum.** **Restart and update** (in
+  Settings → Updates, on the unlock screen and on Home) checks the prepared update again, asks before it stops a
+  running document task or loses changes it could not save, and asks **Restart HilbertRaum now?** HilbertRaum then
+  locks the workspace, closes, replaces itself on the drive for every system on it and opens again by itself; this
+  can take a few minutes with no HilbertRaum window open. It then says "HilbertRaum was updated to version …", with
+  what the update changes when the file says so. An update that was cut short goes on at the next start from the
+  drive, or with **Continue the update**. When an update can't start or finish, HilbertRaum says what happened and
+  what to do, with a reference code, and your workspace is unchanged; Settings → Updates and **Updates and help…**
+  show the **Last update attempt**. A copy older than the version on the drive now says so and offers only **Quit
+  HilbertRaum**, so it never opens the drive's workspace. The troubleshooting guide on the drive lists every update
+  message with what to do, and `READ ME FIRST.txt` explains updates in English and German. The Activity panel notes
+  an installed update and a return to the previous version, and the drive's support log notes each step of an
+  update. For administrators: the user guide's "Managing updates" now covers updating drives you block, computers
+  that control which programs may run, and the files' hashes per Kit release. Where your organization manages
+  updates, **Continue the update** is still offered for an update that was already started, with "An update was
+  already started on this drive. You can still finish it." **Copy update details for support** finds the Linux
+  start file on the drive after an update. For maintainers: a manual test,
+  `apps/desktop/tests/manual/update-walk.test.ts`, builds two test versions of the Windows app, updates the
+  older to the newer on scratch drive roots, also when the update is cut short, and checks what each step left
+  on the drive; it runs only with `HILBERTRAUM_UPDATE_WALK=1`, so `npm test` skips it.
 - **For Kit builders:** `build-commercial-drive` needs the Kit's support end, `-SupportEnd YYYY-MM`
   (`--support-end`), on every run but `-VerifyOnly`, writes it once to `config/kit-support.txt`, and writes the
   drive's release record as its last write before the final check; that check also refuses a Kit without these,
@@ -211,6 +231,11 @@ from its first public `1.0.0` release onward.
   the processor alone, to these questions only. English questions about German documents work as before (#1003).
 - On Windows, an engine install or reinstall that starts right after the app checked the same engine no longer
   fails now and then with "files in use": the check could still be holding one of the engine's files (#1033).
+- Starting the Windows portable app a second time while the first start was still opening no longer leaves the
+  first window hidden. Every start unpacked the app into the same temporary folder, and the second start could
+  empty it under the first. Each start now unpacks into a folder of its own. A start that is killed (in Task
+  Manager, for example) leaves its folder in the temporary folder (`%TEMP%`), about 1.1 GB once the app had
+  started; you can delete it while HilbertRaum is not running (#1043).
 
 ### Security
 

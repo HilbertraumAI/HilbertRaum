@@ -490,7 +490,11 @@ describe('repo hygiene — bare workspace.isUnlocked() call sites stay allowlist
     // landing mid-teardown cannot disarm the latch or advance the session epoch.
     'src/main/services/workspace-vault.ts :: if (this.isUnlocked()) return this.getState()',
     // `create()`'s refusal to re-create over an open workspace.
-    "src/main/services/workspace-vault.ts :: if (this.isUnlocked()) throw new Error('Workspace is already initialized.')"
+    "src/main/services/workspace-vault.ts :: if (this.isUnlocked()) throw new Error('Workspace is already initialized.')",
+    // App-update T7.1 part A2 (docs/app-updates.md §5.4, R-4): the quit lock's "is a workspace open", read after the lock
+    // latch is set and before the lock, to type the lock's result (none open is `clean`). It starts no work; the latch
+    // makes `workspaceAdmitsWork` false here, so it would read every open workspace as none.
+    'src/main/shutdown.ts :: return ctx.workspace.isUnlocked()'
   ].sort()
 
   it('every bare isUnlocked() call site under src/main is a known status/lifecycle read', () => {
@@ -566,6 +570,7 @@ describe('repo hygiene — every piped stdio stream of a spawned child has an er
       'src/main/services/runtime/gpu.ts',
       'src/main/services/runtime/sidecar.ts',
       'src/main/services/transcriber/cli.ts',
+      'src/main/services/updates/handoff-spawn.ts', // app-update T7.1 part A2: the hand-off's one spawn, stdio 'ignore'
       'src/main/services/zim/index.ts',
       'src/main/services/zim/serve.ts'
     ])
@@ -806,7 +811,8 @@ describe('repo hygiene — the app passes the update log’s drive to the worksp
 // `resolvePaths` and anything it makes; the gate learns it through the workspace IPC's hooks, and the main window's close
 // reads it with the state at the close. Both readers are optional (a test context leaves them out), so a start that lost
 // either would pass every other suite and show no notice, or keep a Mac app open after "Quit HilbertRaum". Nothing is
-// written for it: the value is read nowhere else (no log field), and the notice's code is in no file under `src/main`.
+// written for it: the value is read nowhere else (no log field), and the notice's code is in no file under `src/main`
+// but the notice channel's two lists (T7.9, Δ-118; the last row below).
 describe('repo hygiene — the macOS cache-copy fact: decided once, read by the gate and the close only (app-update T6.12)', () => {
   it('main/index.ts decides it in initBackend between locateDriveRoot and resolvePaths, and hands it to the hooks and the lifecycle', () => {
     const file = join(DESKTOP_ROOT, 'src', 'main', 'index.ts')
@@ -981,11 +987,32 @@ describe('repo hygiene — the macOS cache-copy fact: decided once, read by the 
     })
   })
 
-  it('the notice’s code stands in no file under src/main: no log line, no event, no field names it', () => {
-    const named = filesUnder(join(DESKTOP_ROOT, 'src', 'main'), /\.(ts|tsx|mts|cts|js|json)$/).filter((f) =>
-      readFileSync(f, 'utf8').includes('UPD-MAC-CACHE-COPY')
-    )
-    expect(named).toEqual([])
+  // Since T7.9 (Δ-118) main names the code in two lists and nowhere else: the notice channel's closed list of codes
+  // (record §5.7 "The notice channel", outcome.ts `NOTICE_CODES`) and the codes main cannot check ("When a shown notice
+  // is logged", service.ts `UNCHECKED_NOTICES`). The decision still writes nothing: a cache-copy start has no prepared
+  // drive, so the window's `shown` of it writes no line (updates-notice `nt-shown-mac-cache-copy`). Each place is
+  // the declaration its string literal stands in; a mention outside a string literal (a comment, a template) is red too.
+  it('the notice’s code stands under src/main only in the notice channel’s two lists; the decision itself writes nothing', () => {
+    const mainDir = join(DESKTOP_ROOT, 'src', 'main')
+    const named = filesUnder(mainDir, /\.(ts|tsx|mts|cts|js|json)$/).flatMap((f) => {
+      const text = readFileSync(f, 'utf8')
+      if (!text.includes('UPD-MAC-CACHE-COPY')) return []
+      const file = relative(mainDir, f).split(sep).join('/')
+      const tree = ts.createSourceFile(f, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+      const where: string[] = []
+      const visit = (node: ts.Node): void => {
+        if (ts.isStringLiteralLike(node) && node.text === 'UPD-MAC-CACHE-COPY') {
+          let up: ts.Node | undefined = node.parent
+          while (up !== undefined && !ts.isVariableDeclaration(up)) up = up.parent
+          where.push(`${file} ${up !== undefined && ts.isIdentifier(up.name) ? up.name.text : '(no declaration)'}`)
+        }
+        ts.forEachChild(node, visit)
+      }
+      visit(tree)
+      const mentions = text.split('UPD-MAC-CACHE-COPY').length - 1
+      return mentions === where.length ? where : [...where, `${file} ${mentions - where.length} mention(s) outside a string literal`]
+    })
+    expect(named.sort()).toEqual(['services/updates/outcome.ts NOTICE_CODES', 'services/updates/service.ts UNCHECKED_NOTICES'])
   })
 })
 

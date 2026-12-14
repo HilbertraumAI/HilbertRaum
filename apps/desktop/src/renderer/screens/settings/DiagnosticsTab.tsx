@@ -98,7 +98,11 @@ const AUDIT_TYPE_LABELS: Record<AuditEventType, MessageKey> = {
   knowledge_pack_removed: 'diag.audit.knowledge_pack_removed',
   knowledge_pack_article_saved: 'diag.audit.knowledge_pack_article_saved',
   // App update (W-18; T6.10b): an import that prepared an update while the workspace was unlocked.
-  update_staged: 'diag.audit.update_staged'
+  update_staged: 'diag.audit.update_staged',
+  // App update (W-18; T7.5a part A2): the start confirmation newly confirmed an update on the drive.
+  update_applied: 'diag.audit.update_applied',
+  // App update (W-18; T7.9 part A): an update did not start, and the previous version was used again.
+  update_rolled_back: 'diag.audit.update_rolled_back'
 }
 
 function auditLabel(type: AuditEventType, t: I18n['t']): string {
@@ -185,7 +189,21 @@ function stagedUpdateLine(updates: UpdatesStatus | null, { t }: LanguageBinding)
   const drive = updates.drive
   if (drive.kind !== 'prepared') return t('diag.app.stagedUpdateNone')
   if (drive.staged) return drive.staged.version
+  // CF-71 (record §5.7 "'Last update attempt'"): while an update is half applied (`updates/applying/` stands), "update in
+  // progress" in place of "none", on the card and in the report.
+  if (drive.inProgress) return t('diag.app.stagedUpdateInProgress')
   return drive.sweeping ? t('diag.app.unknown') : t('diag.app.stagedUpdateNone')
+}
+
+/** T7.9 part C (record §5.7 "'Last update attempt'", #812): the row "Last update attempt" right under "Prepared update".
+ *  In the copy report `<code> <version>` of `status.drive.lastAttempt`, or `none`, technical words never translated, in
+ *  the English half too; on the card the same code and version, and the catalog's "None" for none. "unknown" when the
+ *  update status could not be read, which says no fact. */
+function lastUpdateLine(updates: UpdatesStatus | null, { t }: LanguageBinding, report: boolean): string {
+  if (!updates) return t('diag.app.unknown')
+  const last = updates.drive.kind === 'prepared' ? updates.drive.lastAttempt : null
+  if (last !== null) return `${last.code} ${last.version}`
+  return report ? 'none' : t('updates.lastAttempt.none')
 }
 
 /** CF-11, CF-29 (record §8.3; the copy deck's code 33): the "policy file unreadable" line under the "Prepared update"
@@ -276,6 +294,8 @@ function buildAppRuntimeReport(
     `${t('diag.app.driveVersion')}: ${driveVersionLine(drive, tr)}`,
     `${t('diag.app.stagedUpdate')}: ${stagedUpdateLine(updates, tr)}`,
     ...(policyLine !== null ? [policyLine] : []),
+    // After the "Prepared update" row and its code-33 line, as on the card.
+    `${t('diag.app.lastUpdate')}: ${lastUpdateLine(updates, tr, true)}`,
     `${t('diag.app.selectedModel')}: ${app?.activeModelId ?? t('diag.app.noneSelected')}`,
     `${t('diag.app.profile')}: ${app?.hardwareProfile ?? t('diag.app.unknown')}`,
     `${t('diag.app.runtime')}: ${runtimeStatusLine(runtime, tr)}`,
@@ -589,6 +609,8 @@ export function DiagnosticsTab(): JSX.Element {
           {/* Code 33's line under that row, in the value column whatever the grid's column count (the narrow layout
               has one). */}
           {policyLine !== null && <dd style={{ gridColumn: '-2 / -1' }}>{policyLine}</dd>}
+          <dt>{t('diag.app.lastUpdate')}</dt>
+          <dd>{lastUpdateLine(updates, i18n, false)}</dd>
           <dt>{t('diag.app.selectedModel')}</dt>
           <dd>{app?.activeModelId ?? t('diag.app.noneSelected')}</dd>
           <dt>{t('diag.app.profile')}</dt>

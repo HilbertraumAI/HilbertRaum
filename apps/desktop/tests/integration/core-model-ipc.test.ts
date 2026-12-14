@@ -14,7 +14,8 @@ import { stringify } from 'yaml'
 const ipcState = vi.hoisted(() => ({
   handlers: new Map<string, unknown>(),
   clipboardText: null as string | null,
-  clipboardThrows: false
+  clipboardThrows: false,
+  quits: 0
 }))
 const saveDialog = await vi.hoisted(async () => (await import('../helpers/save-dialog')).saveDialogFake())
 vi.mock('electron', () => ({
@@ -22,7 +23,12 @@ vi.mock('electron', () => ({
     handle: (channel: string, fn: unknown) => ipcState.handlers.set(channel, fn),
     removeHandler: (channel: string) => ipcState.handlers.delete(channel)
   },
-  app: { getVersion: () => '0.0.0-test' },
+  app: {
+    getVersion: () => '0.0.0-test',
+    quit: () => {
+      ipcState.quits += 1
+    }
+  },
   BrowserWindow: { getFocusedWindow: () => null },
   dialog: { showSaveDialog: saveDialog.showSaveDialog },
   clipboard: {
@@ -106,6 +112,7 @@ beforeEach(() => {
   ipcState.handlers.clear()
   ipcState.clipboardText = null
   ipcState.clipboardThrows = false
+  ipcState.quits = 0
   saveDialog.reset()
 })
 
@@ -340,6 +347,21 @@ describe('registerCoreIpc', () => {
     const { result } = await invoke(handlers, IPC.writeClipboard, 'copy me')
     expect(result).toBe(true)
     expect(ipcState.clipboardText).toBe('copy me')
+  })
+
+  // App-update T7.9 part C (docs/app-updates.md §5.7 "The older-than-drive notice"): "Quit HilbertRaum" in an unlocked
+  // workspace's notice slot starts main's normal quit, once per press. It takes no argument (one sent is ignored) and
+  // answers nothing. The refusal while locked or mid-lock is ipc-lock-coverage.test.ts's. This row proves the call only
+  // (`app.quit()`, counted by the stand-in); that the close guard then saves first, as at every quit (`before-quit`), is
+  // close-guard.test.ts's, and T7.7b walks it in the real app (T7.9 part C fix round 1, lens B T-9: _was_ "so the close
+  // guard saves first", which this row does not show).
+  it('quitApp starts the app\u{2019}s normal quit while the workspace is unlocked', async () => {
+    const ctx = { trustedSenders: ANY_SENDER, paths: {}, workspace: workspaceStandIn() } as unknown as AppContext
+    registerCoreIpc(ctx)
+    expect((await invoke(handlers, IPC.quitApp)).result).toBeUndefined()
+    expect(ipcState.quits).toBe(1)
+    await invoke(handlers, IPC.quitApp, { reason: 'ignored' })
+    expect(ipcState.quits).toBe(2)
   })
 
   it('writeClipboard returns false (never throws) when the clipboard write fails', async () => {

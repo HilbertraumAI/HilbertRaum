@@ -19,7 +19,7 @@ import { join } from 'node:path'
 //
 // App-update T6.3 (F-14, W-82; docs/app-updates.md §3.5 "The service and its start", "Who picks the file"): the update
 // service is built once per process, by one factory, inside `initBackend` right after the `Update keys` line and before
-// the policy and the workspace's start, and its five channels are registered right after it on a narrow context written
+// the policy and the workspace's start, and its six channels are registered right after it on a narrow context written
 // as an object literal, never `ctx`; the runner is handed the same factory for the failure state; and (fix round 1, F2)
 // the service's dependencies are update-service-deps.ts's, handed Electron's `app`, `dialog`, `BrowserWindow` and
 // `process`, and nothing else: index.ts adds no dependency of its own. What each dependency is (main's dialog, the host,
@@ -31,6 +31,18 @@ import { join } from 'node:path'
 // `updateAuditHook(<the recorder>, () => workspaceAdmitsWork(workspace))` (services/updates/audit-hook.ts, whose rows are
 // tests/unit/updates-audit-hook.test.ts): a start that throws never reaches it, so the failure state takes the service
 // with no hook (the runner never sets one: backend-start-failure.test.ts). _Was:_ "sets no audit sink" (PR-6a).
+//
+// App-update T7.5a part A2 (docs/app-updates.md §5.7 "When an app confirms"; the owner's Q4; W5): the start
+// confirmation's one call, at the main window's `ready-to-show`, after `show()`, on a start whose back end started, and
+// inside a `try` (what the confirmation does is tests/integration/updates-confirm.test.ts). And (docs/app-updates.md
+// §8.6; the orchestrator's Q1 and Q4) the hand-over of what the audit hook dropped, from the workspace IPC's `onUnlocked`
+// after the quit closure's call (that order: tests/unit/shutdown.test.ts's #1002 row), under the same flag and inside a
+// `try` (what the hand-over does is tests/integration/updates-service.test.ts).
+//
+// App-update T7.9 part A fix round (impl/p7/T7.9/A/review/disposition.md R-4; docs/app-updates.md §5.7 "`updates:status`'s
+// PR-7b fields", rulings Q11): before the main window's page loads, on the same flag as the window-up call, main tells
+// the update service that a confirmation comes, inside a `try` (what a status call then waits for is
+// tests/integration/updates-service.test.ts's R-4 rows).
 
 function stripComments(src: string): string {
   return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
@@ -140,6 +152,71 @@ function channelsOnTheNarrowContext(src: string): boolean {
   return register !== null && literal.exec(register.args.trim())?.[1] === made[1]
 }
 
+/** T7.5a part A2 (docs/app-updates.md §5.7 "When an app confirms"; the owner's Q4; W5): the start confirmation runs at
+ *  window up, from the main window's `ready-to-show` right after `show()`, only when this start's back end started (a
+ *  module flag set once, in the whenReady callback, from the runner's answer), through one function whose whole body
+ *  is a `try` around the call, never awaited: a throw out of the handler would end the process at every start (the
+ *  uncaughtException handler exits), and the call must never delay the show. */
+function confirmsAtWindowUp(src: string): boolean {
+  const fn = /\nfunction confirmUpdateAtWindowUp\(\): void \{\n\s*try \{\n\s*void updateServiceFor\(backendPaths\)\.confirmAtWindowUp\(\)\n\s*\} catch \((\w+)\) \{\n\s*log\.warn\('[^'\n]+', safeFailureForLog\(\1\)\)\n\s*\}\n\}\n/
+  const ready = /mainWindow\.once\('ready-to-show', \(\) => \{\n\s*perfMark\('window_ready_to_show'\)\n\s*mainWindow\?\.show\(\)\n\s*if \(backendStarted\) confirmUpdateAtWindowUp\(\)\n\s*\}\)/
+  const body = whenReady(src)
+  const run = body.match(/const\s+(\w+)\s*=\s*runBackendStart\(/)
+  // T7.9 part B (recorded; _Was:_ the statement without its line end): the whole statement, so the third start mode
+  // (the runner's `{ olderThanDrive }` answer) can never count as a start whose back end started.
+  const set = run === null || run.index === undefined ? -1 : body.indexOf(`\n  backendStarted = ${run[1]} === null\n`, run.index)
+  return (
+    src.split('.confirmAtWindowUp(').length - 1 === 1 &&
+    fn.test(src) &&
+    ready.test(src) &&
+    [...src.matchAll(/\bconfirmUpdateAtWindowUp\(\)(?!:)/g)].length === 1 &&
+    /\nlet backendStarted = false\n/.test(src) &&
+    set !== -1 &&
+    set < body.indexOf('runWindowStart(') &&
+    [...src.matchAll(/\bbackendStarted\s*=(?!=)/g)].length === 2
+  )
+}
+
+/** T7.9 part A fix round (R-4; docs/app-updates.md §5.7, rulings Q11): in `createWindow`, before its one
+ *  `mainWindow.loadURL(`, a statement of the function's own (not inside a handler) tells the update service that a
+ *  confirmation comes at window up, under the window-up call's flag ({@link confirmsAtWindowUp}), so the window's first
+ *  status call, made once the page has loaded, waits for it. Through one function whose whole body is a `try` around the
+ *  call: a throw there would stop the window from loading. */
+function announcesConfirmationBeforeLoad(src: string): boolean {
+  const fn = /\nfunction expectUpdateConfirmationAtWindowUp\(\): void \{\n\s*try \{\n\s*updateServiceFor\(backendPaths\)\.expectConfirmationAtWindowUp\(\)\n\s*\} catch \((\w+)\) \{\n\s*log\.warn\('[^'\n]+', safeFailureForLog\(\1\)\)\n\s*\}\n\}\n/
+  const at = src.indexOf('\nfunction createWindow(')
+  const end = src.indexOf('\nfunction ', at + 1)
+  const body = at === -1 ? '' : src.slice(at, end === -1 ? undefined : end)
+  const signal = body.indexOf('\n  if (backendStarted) expectUpdateConfirmationAtWindowUp()\n')
+  const load = body.indexOf('mainWindow.loadURL(')
+  return (
+    src.split('.expectConfirmationAtWindowUp(').length - 1 === 1 &&
+    fn.test(src) &&
+    [...src.matchAll(/\bexpectUpdateConfirmationAtWindowUp\(\)(?!:)/g)].length === 1 &&
+    body.split('mainWindow.loadURL(').length - 1 === 1 &&
+    signal !== -1 &&
+    signal < load
+  )
+}
+
+/** T7.5a part A2 (docs/app-updates.md §8.6; the orchestrator's Q1, Q4): the one registration's `onUnlocked` hands the
+ *  update service's kept audit events over (`workspaceUnlocked`) only on a start whose back end started (the window-up
+ *  call's flag, {@link confirmsAtWindowUp}), through one function whose whole body is a `try` around the call: the hook
+ *  runs inside the unlock's own `try` (registerWorkspaceIpc.ts), where a throw would turn an unlock that went through
+ *  into a failed one. */
+function handsOverAtUnlock(src: string): boolean {
+  const fn = /\nfunction handOverUpdateAuditAtUnlock\(\): void \{\n\s*try \{\n\s*updateServiceFor\(backendPaths\)\.workspaceUnlocked\(\)\n\s*\} catch \((\w+)\) \{\n\s*log\.warn\('[^'\n]+', safeFailureForLog\(\1\)\)\n\s*\}\n\}\n/
+  const register = callArgs(src, 'registerWorkspaceIpc')
+  const hook = /\bonUnlocked: \(\) => \{\n\s*lifecycle\.onWorkspaceUnlocked\(\)\n\s*if \(backendStarted\) handOverUpdateAuditAtUnlock\(\)\n\s*\},/
+  return (
+    src.split('.workspaceUnlocked(').length - 1 === 1 &&
+    fn.test(src) &&
+    register !== null &&
+    hook.test(register.args) &&
+    [...src.matchAll(/\bhandOverUpdateAuditAtUnlock\(\)(?!:)/g)].length === 1
+  )
+}
+
 /** T6.3 (W-82): the runner is handed the same factory, so a failed start gets the one service or builds it there. */
 function runnerHandedTheFactory(src: string): boolean {
   const run = callArgs(whenReady(src), 'runBackendStart')
@@ -149,13 +226,23 @@ function runnerHandedTheFactory(src: string): boolean {
 /** T6.3 fix round 1 (F2, review m-2): the service's dependencies are update-service-deps.ts's, made once at module scope
  *  from Electron's `app`, `dialog`, `BrowserWindow` and `process` and above the factory, which hands the service exactly
  *  what they build for the layout; index.ts names no dependency of its own (no dialog, no report, no reader, no
- *  appender, no node:fs object, no start hook). The audit sink is T6.10b's: {@link auditSinkSetLast} (_Was:_ "and sets
- *  no audit sink (answer 3; T6.10b's, PR-6b)"). */
+ *  appender, no node:fs object, no start hook: P7's start hook and the hand-off's dependencies are the deps module's,
+ *  T7.1). The audit sink is T6.10b's: {@link auditSinkSetLast} (_Was:_ "and sets no audit sink (answer 3; T6.10b's,
+ *  PR-6b)"). */
 function serviceBuiltThroughTheDepsModule(src: string): boolean {
   const made = src.match(/\nconst updateServiceDeps = updateServiceDepsFor\(\{ app, dialog, BrowserWindow, process \}\)\n/)
-  const factory = src.match(/\nconst updateServiceFor = oneUpdateService\(\(layout\) => createUpdateService\(updateServiceDeps\(layout\)\)\)\n/)
+  // T7.1 part A2 (rulings Q2, Q13): the factory's second argument is the hand-off's quit, the lifecycle's arm and then
+  // its start. Part B (rulings Q2, Q8): that start is the guard-first quit over the current main window's guard (the
+  // app's quit when no window is open), and the third argument is the hand-off's questions, asked through that guard and
+  // re-tested on the doc-task manager's list; nothing of index.ts's own goes into the deps above. _Was:_ (part A2) the
+  // second argument `handoffQuitFor(() => lifecycle, () => app.quit())` and no third; (T6.3) the factory's one argument.
+  const factory = src.match(
+    /\nconst updateServiceFor = oneUpdateService\(\n {2}\(layout\) => createUpdateService\(updateServiceDeps\(layout\)\),\n {2}handoffQuitFor\(\(\) => lifecycle, guardFirstQuit\(\{ guard: currentCloseGuard, quit: \(\) => app\.quit\(\) \}\)\),\n {2}handoffQuestionsFor\(\{ guard: currentCloseGuard, listActiveDocTasks: \(\) => ctx\?\.docTasks\?\.listActiveDocTasks\(\) \?\? \[\], log \}\)\n\)\n/
+  )
+  // T7.9 part B (rulings Q3; a recorded changed assertion): the one import from the deps module carries one more name,
+  // the start's older-than-drive answer. _Was:_ /\nimport \{ updateServiceDepsFor \} from '\.\/update-service-deps'\n/
   return (
-    /\nimport \{ updateServiceDepsFor \} from '\.\/update-service-deps'\n/.test(src) &&
+    /\nimport \{ olderThanDriveAtStart, updateServiceDepsFor \} from '\.\/update-service-deps'\n/.test(src) &&
     made?.index !== undefined &&
     factory?.index !== undefined &&
     made.index < factory.index &&
@@ -200,7 +287,7 @@ describe('wiring pin: index.ts builds the update service once and registers its 
     expect(oneServiceInItsPlace(second)).toBe(false)
   })
 
-  it('the five channels registered right after it, on an object literal of the narrow context, never ctx', () => {
+  it('the six channels registered right after it, on an object literal of the narrow context, never ctx', () => {
     expect(channelsOnTheNarrowContext(indexSrc)).toBe(true)
     const full = indexSrc.replace(/registerUpdatesIpc\(\{[^}]*\}/, 'registerUpdatesIpc(ctx')
     expect(full).not.toBe(indexSrc)
@@ -271,6 +358,55 @@ describe('wiring pin: index.ts starts the back end through the failure-state run
     expect(windowStepsGuarded(mutated)).toBe(false)
   })
 
+  it('the start confirmation runs at window up, after show(), only on a start whose back end started, and can never throw out of the handler (T7.5a part A2, Q4, W5)', () => {
+    expect(confirmsAtWindowUp(indexSrc)).toBe(true)
+    // Controls: the call before show() (the show waits on it) ...
+    const early = indexSrc.replace(/(\n\s*)(mainWindow\?\.show\(\))(\n\s*)(if \(backendStarted\) confirmUpdateAtWindowUp\(\))/, '$1$4$3$2')
+    expect(early).not.toBe(indexSrc)
+    expect(confirmsAtWindowUp(early)).toBe(false)
+    // ... at every window up, a failed back end's included (Q4: such a start confirms nothing) ...
+    const always = indexSrc.replace('if (backendStarted) confirmUpdateAtWindowUp()', 'confirmUpdateAtWindowUp()')
+    expect(always).not.toBe(indexSrc)
+    expect(confirmsAtWindowUp(always)).toBe(false)
+    // ... a flag that does not read the runner's answer ...
+    const unread = indexSrc.replace(/backendStarted = (\w+) === null/, 'backendStarted = true')
+    expect(unread).not.toBe(indexSrc)
+    expect(confirmsAtWindowUp(unread)).toBe(false)
+    // ... and the call outside a try (a throw would end the process at every start).
+    const bare = indexSrc.replace(/(\nfunction confirmUpdateAtWindowUp\(\): void \{\n)[\s\S]*?\n\}\n/, '$1  void updateServiceFor(backendPaths).confirmAtWindowUp()\n}\n')
+    expect(bare).not.toBe(indexSrc)
+    expect(confirmsAtWindowUp(bare)).toBe(false)
+  })
+
+  it('before the page loads, on the window-up call\u{2019}s flag, the update service hears that a confirmation comes, and that can never throw out (T7.9 part A fix round, R-4)', () => {
+    expect(announcesConfirmationBeforeLoad(indexSrc)).toBe(true)
+    const line = /\n {2}if \(backendStarted\) expectUpdateConfirmationAtWindowUp\(\)\n/
+    // Controls: the signal after the page load starts (the page may ask before it) ...
+    const late = indexSrc.replace(line, '\n').replace(/(\n {2}void mainWindow\.loadURL\([^\n]*\n)/, '$1  if (backendStarted) expectUpdateConfirmationAtWindowUp()\n')
+    expect(late).not.toBe(indexSrc)
+    expect(announcesConfirmationBeforeLoad(late)).toBe(false)
+    // ... at every window, a failed back end's included (nothing would confirm, so every status call would wait) ...
+    const always = indexSrc.replace('if (backendStarted) expectUpdateConfirmationAtWindowUp()', 'expectUpdateConfirmationAtWindowUp()')
+    expect(always).not.toBe(indexSrc)
+    expect(announcesConfirmationBeforeLoad(always)).toBe(false)
+    // ... and the call outside a try (a throw would stop the window from loading).
+    const bare = indexSrc.replace(/(\nfunction expectUpdateConfirmationAtWindowUp\(\): void \{\n)[\s\S]*?\n\}\n/, '$1  updateServiceFor(backendPaths).expectConfirmationAtWindowUp()\n}\n')
+    expect(bare).not.toBe(indexSrc)
+    expect(announcesConfirmationBeforeLoad(bare)).toBe(false)
+  })
+
+  it('the unlock hook hands the kept audit events over only on a start whose back end started, and can never throw into the unlock (T7.5a part A2, Q1, Q4)', () => {
+    expect(handsOverAtUnlock(indexSrc)).toBe(true)
+    // Controls: the hand-over at every unlock, a failed back end's included (Q4: no service call then) ...
+    const always = indexSrc.replace('if (backendStarted) handOverUpdateAuditAtUnlock()', 'handOverUpdateAuditAtUnlock()')
+    expect(always).not.toBe(indexSrc)
+    expect(handsOverAtUnlock(always)).toBe(false)
+    // ... and the call outside a try (a throw would fail an unlock that went through).
+    const bare = indexSrc.replace(/(\nfunction handOverUpdateAuditAtUnlock\(\): void \{\n)[\s\S]*?\n\}\n/, '$1  updateServiceFor(backendPaths).workspaceUnlocked()\n}\n')
+    expect(bare).not.toBe(indexSrc)
+    expect(handsOverAtUnlock(bare)).toBe(false)
+  })
+
   it('the crash and rejection lines log safeFailureForLog, never String(…) (review L-3)', () => {
     expect(crashLinesContentFree(indexSrc)).toBe(true)
     const mutated = indexSrc.replace(/safeFailureForLog\(err\)/, 'String(err)')
@@ -294,5 +430,139 @@ describe('wiring pin: index.ts starts the back end through the failure-state run
     const twice = indexSrc.replace(/ && !offlineGuardInstalled\(\)/, '')
     expect(twice).not.toBe(indexSrc)
     expect(failureInstallsTripwire(twice)).toBe(false)
+  })
+})
+
+// ---- T7.9 part B (docs/app-updates.md §5.7 "Older than the drive"; T7.9 rulings Q3-Q7): the third start mode and the
+// check's moments of main. What the runner does with the mode (the state, the channels, nothing written, an answer the
+// tripwire's statement above takes and that leaves `backendStarted` false) is backend-start-failure.test.ts's; the
+// service's check is updates-handoff.test.ts's; the unlock handler's call is workspace-ipc.test.ts's; the close's rule
+// is shutdown.test.ts's.
+
+/** The start's answer right after the drive is resolved and its root registered for redaction, before anything is made
+ *  on the drive or the log file opens: one call of the deps module's `olderThanDriveAtStart` on Electron's `app` and
+ *  `process` and the resolved layout, and on a "yes" initBackend returns the mode at once (record: "the start writes
+ *  nothing: no ensureWorkspaceDirs, no workspace.init(), no startup or start-failed line, no app.log file, no probe";
+ *  step (0) is the service's own, built by the runner from the same one answer). */
+function thirdModeInItsPlace(src: string): boolean {
+  if (src.split('olderThanDriveAtStart(').length - 1 !== 1) return false
+  const body = initBackendBody(src)
+  const check = body.match(/\n {2}const (\w+) = olderThanDriveAtStart\(\{ app, process \}, paths\)\n {2}if \(\1 !== null\) return \{ olderThanDrive: \1 \}\n/)
+  if (check === null || check.index === undefined) return false
+  const at = check.index
+  const before = ['locateDriveRoot(', 'isMacCacheCopy(', 'resolvePaths(', 'backendPaths = paths', 'addLogRedactionRoots(']
+  const after = ['ensureWorkspaceDirs(', 'initLogging(', 'reportCoreDumpLimit(', 'initPerf(', 'writeStartupLine(', 'updateServiceFor(', 'loadPolicy(', 'workspace.init()']
+  return before.every((s) => body.indexOf(s) !== -1 && body.indexOf(s) < at) && after.every((s) => body.indexOf(s) > at)
+}
+
+/** main's two event moments (record "Later in a run": `second-instance` and `activate`): one function whose whole body
+ *  is a `try` around the service's never-throwing check (a listener's throw would end the process), registered for
+ *  both events in the whenReady callback, the `activate` one before the lifecycle's (the check comes before a window
+ *  the click may open). No layout yet: no service to ask. */
+function momentsCheckTheDrive(src: string): boolean {
+  const fn = /\nfunction checkOlderThanDriveNow\(\): void \{\n\s*try \{\n\s*if \(backendPaths !== null\) updateServiceFor\(backendPaths\)\.checkOlderThanDrive\(\)\n\s*\} catch \((\w+)\) \{\n\s*log\.warn\('[^'\n]+', safeFailureForLog\(\1\)\)\n\s*\}\n\}\n/
+  const ready = src.indexOf('app.whenReady().then(')
+  const second = src.indexOf("\n  app.on('second-instance', checkOlderThanDriveNow)\n", ready)
+  const activate = src.indexOf("\n  app.on('activate', checkOlderThanDriveNow)\n", ready)
+  const lifecycleActivate = src.indexOf("\n  app.on('activate', lifecycle.onActivate)\n", ready)
+  return fn.test(src) && ready !== -1 && second !== -1 && activate !== -1 && activate < lifecycleActivate && src.split('checkOlderThanDriveNow').length - 1 === 3
+}
+
+/** Q6: the close's reader of a kept "yes", the lifecycle's own dependency beside the cache copy's, with the state at
+ *  the close (null with no context); the third start mode's flag first (fix round 1, B-4: no service is asked then),
+ *  else the service through the one factory, only once a layout exists. _Was:_ the service only. */
+function closeReadsTheKeptYes(src: string): boolean {
+  const deps = callArgs(src, 'createAppLifecycleHandlers')
+  return (
+    deps !== null &&
+    deps.args.includes(
+      '\n  olderThanDriveClose: () => ({\n    olderThanDrive:\n      olderThanDriveStart || (backendPaths !== null && updateServiceFor(backendPaths).keptOlderThanDrive() !== null),\n    state: ctx?.workspace.getState().state ?? null\n  }),\n'
+    )
+  )
+}
+
+/** Fix round 1 (B-4): the third start mode kept as a module flag from the runner's answer, as the cache copy's start is:
+ *  declared false, set once right after `backendStarted` from the same answer (the mode's object, never a failure), and
+ *  read only by the close above. */
+function thirdModeFlagged(src: string): boolean {
+  return (
+    src.includes('\nlet olderThanDriveStart = false\n') &&
+    src.includes("\n  backendStarted = startFailure === null\n  olderThanDriveStart = startFailure !== null && 'olderThanDrive' in startFailure\n") &&
+    src.split('olderThanDriveStart').length - 1 === 3
+  )
+}
+
+/** Q7: the unlock handler's check is the one service's, handed to the workspace IPC with its other hooks. */
+function unlockAsksTheService(src: string): boolean {
+  const register = callArgs(src, 'registerWorkspaceIpc')
+  return register !== null && /\n\s*olderThanDrive: updates\n\s*\}$/.test(register.args.trim())
+}
+
+describe('wiring pin: the older-than-drive answer at the start and main\u{2019}s moments (T7.9 part B)', () => {
+  it('the start\u{2019}s answer comes right after the drive is resolved and registered for redaction, and a yes returns before anything is made', () => {
+    expect(thirdModeInItsPlace(indexSrc)).toBe(true)
+    const check = /\n {2}const (\w+) = olderThanDriveAtStart\(\{ app, process \}, paths\)\n {2}if \(\1 !== null\) return \{ olderThanDrive: \1 \}\n/
+    // Controls: the answer after the workspace folders are made (the third mode would write them) ...
+    const late = indexSrc
+      .replace(check, '\n')
+      .replace(/\n {2}ensureWorkspaceDirs\(paths\)\n/, '\n  ensureWorkspaceDirs(paths)\n  const older = olderThanDriveAtStart({ app, process }, paths)\n  if (older !== null) return { olderThanDrive: older }\n')
+    expect(late).not.toBe(indexSrc)
+    expect(thirdModeInItsPlace(late)).toBe(false)
+    // ... a yes that goes on with the start ...
+    const goesOn = indexSrc.replace(/\n {2}if \((\w+) !== null\) return \{ olderThanDrive: \1 \}\n/, '\n  void $1\n')
+    expect(goesOn).not.toBe(indexSrc)
+    expect(thirdModeInItsPlace(goesOn)).toBe(false)
+    // ... and a second listing of the start's own (the start and step (0) would read the root apart).
+    const twice = indexSrc.replace(/(\n {2}ensureWorkspaceDirs\(paths\)\n)/, '\n  void olderThanDriveAtStart({ app, process }, paths)$1')
+    expect(twice).not.toBe(indexSrc)
+    expect(thirdModeInItsPlace(twice)).toBe(false)
+  })
+
+  it('second-instance and activate ask the service to check the drive, before the Dock click\u{2019}s window, and can never throw out', () => {
+    expect(momentsCheckTheDrive(indexSrc)).toBe(true)
+    // Controls: the check after the lifecycle's activate (the click's window would open first) ...
+    const late = indexSrc
+      .replace("\n  app.on('activate', checkOlderThanDriveNow)\n", '\n')
+      .replace("\n  app.on('activate', lifecycle.onActivate)\n", "\n  app.on('activate', lifecycle.onActivate)\n  app.on('activate', checkOlderThanDriveNow)\n")
+    expect(late).not.toBe(indexSrc)
+    expect(momentsCheckTheDrive(late)).toBe(false)
+    // ... no check at second-instance ...
+    const none = indexSrc.replace("\n  app.on('second-instance', checkOlderThanDriveNow)\n", '\n')
+    expect(none).not.toBe(indexSrc)
+    expect(momentsCheckTheDrive(none)).toBe(false)
+    // ... and the call outside a try.
+    const bare = indexSrc.replace(/(\nfunction checkOlderThanDriveNow\(\): void \{\n)[\s\S]*?\n\}\n/, '$1  if (backendPaths !== null) updateServiceFor(backendPaths).checkOlderThanDrive()\n}\n')
+    expect(bare).not.toBe(indexSrc)
+    expect(momentsCheckTheDrive(bare)).toBe(false)
+  })
+
+  it('the main window\u{2019}s close reads the kept yes with the state at the close (Q6), and the unlock handler asks the one service (Q7)', () => {
+    expect(closeReadsTheKeptYes(indexSrc)).toBe(true)
+    const stale = indexSrc.replace('updateServiceFor(backendPaths).keptOlderThanDrive() !== null', 'false')
+    expect(stale).not.toBe(indexSrc)
+    expect(closeReadsTheKeptYes(stale)).toBe(false)
+    expect(unlockAsksTheService(indexSrc)).toBe(true)
+    const none = indexSrc.replace(/,\n\s*olderThanDrive: updates\n/, '\n')
+    expect(none).not.toBe(indexSrc)
+    expect(unlockAsksTheService(none)).toBe(false)
+  })
+
+  // Fix round 1 (B-4; disposition B-4): in the third start mode main knows the run is older than the drive from the
+  // runner's answer, so the close answers it with no service to ask (one that cannot be built would answer "no").
+  it('the third start mode is a module flag from the runner\u{2019}s answer, and the close answers it before it asks the service (B-4)', () => {
+    expect(thirdModeFlagged(indexSrc)).toBe(true)
+    // Controls: the close that asks the service only ...
+    const serviceOnly = indexSrc.replace('olderThanDriveStart || (backendPaths !== null && updateServiceFor(backendPaths).keptOlderThanDrive() !== null)', '(backendPaths !== null && updateServiceFor(backendPaths).keptOlderThanDrive() !== null)')
+    expect(serviceOnly).not.toBe(indexSrc)
+    expect(closeReadsTheKeptYes(serviceOnly)).toBe(false)
+    expect(thirdModeFlagged(serviceOnly)).toBe(false)
+    // ... a flag never set from the runner's answer ...
+    const unset = indexSrc.replace("\n  olderThanDriveStart = startFailure !== null && 'olderThanDrive' in startFailure\n", '\n')
+    expect(unset).not.toBe(indexSrc)
+    expect(thirdModeFlagged(unset)).toBe(false)
+    // ... and one set on any answer that is not null (a failed start would quit at the close as an older run does).
+    const anyAnswer = indexSrc.replace("olderThanDriveStart = startFailure !== null && 'olderThanDrive' in startFailure", 'olderThanDriveStart = startFailure !== null')
+    expect(anyAnswer).not.toBe(indexSrc)
+    expect(thirdModeFlagged(anyAnswer)).toBe(false)
   })
 })

@@ -186,6 +186,15 @@ export function registerCoreIpc(ctx: AppContext): void {
     return getSettings(ctx.db)
   })
 
+  // App-update T7.9 part C (docs/app-updates.md §5.7 "The older-than-drive notice"; part B review S-1): "Quit
+  // HilbertRaum" in an unlocked workspace's notice slot starts the app's normal quit, the one File → Exit starts: the
+  // close guard saves before the window closes (`before-quit`, close-guard.ts). Only while the workspace admits work:
+  // in place of the unlock screen the page closes its own window, and main quits on that close.
+  ipcHandle(IPC.quitApp, () => {
+    requireUnlocked()
+    app.quit()
+  })
+
   ipcHandle(IPC.updateSettings, (_e, raw: unknown) => {
     requireUnlocked()
     // BE-1 (full-audit 2026-07-10): shape-check the patch BEFORE touching it —

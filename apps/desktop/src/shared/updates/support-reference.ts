@@ -34,11 +34,17 @@ const IMPORT_REFUSAL_CODES: Readonly<Record<ImportRefusalCode, true>> = {
   'UPD-POLICY-MANAGED': true,
   'UPD-POLICY-INVALID': true,
   'UPD-DRIVE-FULL': true,
-  'UPD-NOT-A-DRIVE': true
+  'UPD-NOT-A-DRIVE': true,
+  'UPD-SYNCED-FOLDER': true,
+  // P7 (T7.9 part B; record §5.7 "The older-than-drive notice": the copy button), appended: the codes before it keep
+  // their places.
+  'UPD-OLDER-THAN-DRIVE': true
 }
 
-/** The record's eight other codes whose notices carry the button: the warnings, the old-file question, the sweep's
- *  notice, the unreadable policy and the three support notices. */
+/** The record's ten other codes whose notices carry the button: the warnings, the old-file question, the sweep's
+ *  notice (also the hand-off's kind 1), the unreadable policy, the three support notices, and the hand-off's two
+ *  refusals of its own that carry it (P7, T7.1 part C, rulings Q1: `UPD-NOT-DRIVE-APP`, `UPD-HELPER-BLOCKED`). The
+ *  offers' `UPD-READY` carries no button; `UPD-OLDER-THAN-DRIVE` joins by `ImportRefusalCode` (T7.9 part B). */
 const OTHER_CODES = [
   'UPD-ISSUED-IN-FUTURE',
   'UPD-OTHER-SYSTEM-FLOOR',
@@ -47,15 +53,36 @@ const OTHER_CODES = [
   'UPD-POLICY-UNREADABLE',
   'UPD-AGE-REMINDER',
   'UPD-SUPPORT-ENDED',
-  'UPD-SUPPORT-ENDED-LONG-AGO'
+  'UPD-SUPPORT-ENDED-LONG-AGO',
+  'UPD-NOT-DRIVE-APP',
+  'UPD-HELPER-BLOCKED'
 ] as const
 
-export type SupportReferenceCode = ImportRefusalCode | (typeof OTHER_CODES)[number]
+/** P7 (T7.9 part C; record §5.7 "The notices that carry 'Copy details for support'", CF-67): the outcome notices not
+ *  listed above (`UPD-HELPER-BLOCKED` is, and `UPD-SYNCED-FOLDER` is an `ImportRefusalCode`), appended after every code
+ *  before them, so each code before them keeps its place. */
+const OUTCOME_CODES = [
+  'UPD-FALLBACK',
+  'UPD-FALLBACK-AGAIN',
+  'UPD-WENT-BACK',
+  'UPD-INCOMPLETE',
+  'UPD-TIMEOUT',
+  'UPD-IO-ERROR',
+  'UPD-BLOCKED',
+  'UPD-RESTORED',
+  'UPD-UNKNOWN-RESULT'
+] as const
 
-/** The closed list (record §5.9 `Reference`): every `ImportRefusalCode`, then the eight others. */
+export type SupportReferenceCode =
+  | ImportRefusalCode
+  | (typeof OTHER_CODES)[number]
+  | (typeof OUTCOME_CODES)[number]
+
+/** The closed list (record §5.9 `Reference`): every `ImportRefusalCode`, then the ten others, then the nine outcomes. */
 export const SUPPORT_REFERENCE_CODES: readonly SupportReferenceCode[] = Object.freeze([
   ...(Object.keys(IMPORT_REFUSAL_CODES) as ImportRefusalCode[]),
-  ...OTHER_CODES
+  ...OTHER_CODES,
+  ...OUTCOME_CODES
 ])
 
 /** Whether `value` is one of the list's codes, byte for byte (a string in another case or with a space is not). */

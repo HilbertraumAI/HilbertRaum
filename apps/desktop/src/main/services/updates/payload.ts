@@ -27,6 +27,8 @@ import { checkVersionRule, compareSemver, meetsFloor, parseFloor, parseSemver } 
 import type { Semver } from './version'
 import { hasFoldedDuplicate, isMemberName } from './member-name'
 import type { AcceptedFile, AcceptedPayload, PayloadRefusal, SystemFloor, UpdateSystem } from '../../../shared/updates/types'
+import type { UpdateSummaryMap } from '../../../shared/updates/import-types'
+import type { UiLanguage } from '../../../shared/i18n/languages'
 
 /** `format`: release 1 reads 1; a later writer writes 2 only for a payload release 1 must refuse (§2.4). */
 export const PAYLOAD_FORMAT = 1
@@ -150,6 +152,26 @@ function summaryValue(value: unknown): string | null {
 export function summaryText(summary: unknown, uiLanguage: string): string | null {
   if (!isObject(summary)) return null
   return summaryValue(own(summary, uiLanguage)) ?? summaryValue(own(summary, 'en'))
+}
+
+/**
+ * The `summary` map handed to the window (§5.7 "`UPD-UPDATED`", T7.5a part A2; #1095): only the keys of `languages`
+ * whose own value counts (`summaryText`'s rule: 1 to 400 code points, no lone surrogate), or null when none does or
+ * `summary` is no object. `languages` is §2.4's keys, release 1's UI language codes as `shared/i18n/languages.ts`
+ * spells them, handed in by the caller (this file imports no value but its siblings'). The window picks its own
+ * language's text, else `en`'s, so main never picks the language. Never throws.
+ */
+export function summaryMap(summary: unknown, languages: readonly UiLanguage[]): UpdateSummaryMap | null {
+  if (!isObject(summary)) return null
+  const map: Partial<Record<UiLanguage, string>> = {}
+  let any = false
+  for (const language of languages) {
+    const value = summaryValue(own(summary, language))
+    if (value === null) continue
+    map[language] = value
+    any = true
+  }
+  return any ? map : null
 }
 
 // ---- files[] (§2.4, §4.3, §4.4)

@@ -63,3 +63,9 @@ corrected, no line changed: `accept.reading` (the `long` reading, the placeholde
 `accept.left_out` (none left out). The byte lengths were counted with a scratch script over the hand-written lines,
 which also checked that every earlier vector is unchanged; no expected value was taken from a reader's output (the
 reader in `update-log.test.ts` gained the placeholder rule after `a11` was written, and was red on it before).
+
+Prose correction (PR-7b, T7.D; CF-85), applied by the orchestrator 2026-12-13: `vectors-handoff.json`'s
+`events.handoff-refused.rules.version` brought to the record's words at `562fd891` (5.4 "The hand-off's `update.log`
+events": "a usable version that is no V"; 5.3 "`handoff.txt`", the continue's rewrite: the one staged version, else
+`version=unknown`). The five other `handoff-*` events, whose `version` rule says "as handoff-refused", follow it. No vector, line or expected value
+changed; no reader reads the string.

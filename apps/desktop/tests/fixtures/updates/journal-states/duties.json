@@ -1,0 +1,539 @@
+{
+  "contract": "The duties of every later apply script, which release 1's own scripts carry too: right after the lock, `done` first; then, for the bash twins, the own script gone (the end at once); then the re-read of handoff.txt and journal.txt (a journal: by the journal; the same hand-off: on with the re-read's values; handoff.txt gone: the end at once; another hand-off: the yield); and a cmd whose apply.cmd is gone, which ends at its next line. Written by app-update task T7.0g from docs/app-updates.md alone, at 2fc75dba and then at 112b892d, the commit that rules the points the first writing left open (5.5 \"Every later apply script, for A3 and every step-(1) removal\", \"The apply's own version\", \"Markers on the lock\", \"Nothing to resume\", the `result` event, table B.5 \"J1 acknowledged\", \"yielded\" and \"T-nothing\" and the paragraph below it, \"The new app's start\"; 5.3 \"An open journal\"; 5.4 \"Step (1)'s place in the start step\"), before the scripts carried the duties. An addendum: drive.json, schema.md and every other file of this folder are unchanged; duties-schema.md says what is new",
+  "schema": "duties-schema.md",
+  "cases": [
+    {
+      "id": "duty-done-first-handoff-gone",
+      "why": "5.5 \"Every later apply script, for A3 and every step-(1) removal\": right after it takes its lock, in this order: a `done` that stands is tested first and sends it to its final step whatever the rest gives, as today. The folder holds `done`, handoff.txt and the scripts; while the script is held before its lock, handoff.txt goes. The end is the one of a `done` folder: no wait, no result line, the folder removed, the root's app started, its lines written as apply-1.1.0 (the version its start read)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"kit11","set":{"updates/applying/apply.cmd":{"script":"apply.cmd"},"updates/applying/apply.sh":{"script":"apply.sh"},"updates/applying/done":{"empty":true},"updates/applying/launch-1":{"empty":true},"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {"start":"rule1","beforeLock":{"set":{"updates/applying/handoff.txt":null}}},
+      "sameAs": "done-final-step-cut-handoff-left-resume"
+    },
+    {
+      "id": "duty-done-first-another-handoff",
+      "why": "5.5 the duty row: `done` is tested first, whatever the rest gives: a handoff.txt that names another hand-off does not make it yield",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"kit11","set":{"updates/applying/apply.cmd":{"script":"apply.cmd"},"updates/applying/apply.sh":{"script":"apply.sh"},"updates/applying/done":{"empty":true},"updates/applying/launch-1":{"empty":true},"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {"start":"rule1","beforeLock":{"set":{"updates/applying/handoff.txt":{"lines":["pid {pid.other}","version 1.2.0","budget 30","os {host.os}","boot {host.boot+3600}"],"eol":"lf"}}}},
+      "sameAs": "done-final-step-cut-handoff-left-resume"
+    },
+    {
+      "id": "duty-done-first-journal-appeared",
+      "why": "5.5 the duty row: `done` is tested first, whatever the rest gives: a journal.txt that appeared is not resumed; 5.5 \"The new app's start\" (an instance that finds `done` finishes by existence the terminal removals and goes to the final line)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"kit11","set":{"updates/applying/apply.cmd":{"script":"apply.cmd"},"updates/applying/apply.sh":{"script":"apply.sh"},"updates/applying/done":{"empty":true},"updates/applying/launch-1":{"empty":true},"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {"start":"rule1","beforeLock":{"set":{"updates/applying/journal.txt":{"lines":["journal 1","version 1.1.0","mode back","to 1.0.0","from-win32 1.1.0","from-darwin 1.1.0","from-linux 1.1.0"],"eol":"own"}}}},
+      "sameAs": "done-final-step-cut-handoff-left-resume"
+    },
+    {
+      "id": "duty-done-first-own-script-gone",
+      "why": "5.5 the duty row: `done` is tested first; then, for the bash twins only, the own script: with `done` standing the first test decides, and the run goes to its final step",
+      "twins": ["sh","command"],
+      "before": {"base":"kit11","set":{"updates/applying/apply.cmd":{"script":"apply.cmd"},"updates/applying/apply.sh":{"script":"apply.sh"},"updates/applying/done":{"empty":true},"updates/applying/launch-1":{"empty":true},"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {"start":"rule1","beforeLock":{"set":{"updates/applying/{script}":null}}},
+      "sameAs": "done-final-step-cut-handoff-left-resume"
+    },
+    {
+      "id": "duty-own-script-gone-resume",
+      "why": "5.5 the duty row: then, for the bash twins only (apply.sh, run on macOS and Linux), when its own script apply.sh no longer stands in applying/, it moves nothing and ends at once: no J1 wait, no move, no `done`, no app start and no last-result.txt line; it deletes only the one marker its own start caused and writes only result code=nothing-to-resume, with the writer token it started with, then gives its lock back and ends (a step-(1) removal's (iii) has removed it). 5.5 \"Markers on the lock\" (the highest-numbered of its kind: started with `resume`, the highest launch-<n>); the `result` event (once, as nothing-to-resume, at each of the duty row's two ends at once, which are not terminal: no `done`); table B.5 \"T-nothing\" (not the end of a bash run that finds its own apply.sh gone after its lock: the folder staying as it found it less the one marker its own start caused). handoff.txt still stands and names a staged, whole update: nothing of it is installed",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true},"updates/applying/launch-2":{"empty":true}}},
+      "event": {"start":"rule1","beforeLock":{"set":{"updates/applying/{script}":null}}},
+      "expect": {
+        "state": "ended-at-once",
+        "log": [
+          "apply-1.1.0 {os} started by=start-file",
+          "apply-1.1.0 {os} result code=nothing-to-resume"
+        ],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/apply.sh": {"absent":true},
+            "updates/applying/apply.cmd": {"unchanged":true},
+            "updates/applying/handoff.txt": {"unchanged":true},
+            "updates/applying/started": {"empty":true},
+            "updates/applying/launch-1": {"empty":true},
+            "updates/applying/launch-2": {"absent":true},
+            "updates/applying/finish-1": {"empty":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/done": {"absent":true},
+            "updates/applying/apply.lock.d": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true}
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "duty-own-script-gone-app",
+      "why": "as duty-own-script-gone-resume, started by the hand-off's spawn: the one marker its own start caused is the highest finish-<n>",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true}}},
+      "event": {"start":"handoff","beforeLock":{"set":{"updates/applying/{script}":null}}},
+      "expect": {
+        "state": "ended-at-once",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} result code=nothing-to-resume"
+        ],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/apply.sh": {"absent":true},
+            "updates/applying/apply.cmd": {"unchanged":true},
+            "updates/applying/handoff.txt": {"unchanged":true},
+            "updates/applying/started": {"empty":true},
+            "updates/applying/finish-1": {"absent":true},
+            "updates/applying/launch-1": {"empty":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/done": {"absent":true},
+            "updates/applying/apply.lock.d": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true}
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "duty-own-script-gone-journal-stands",
+      "why": "5.4 \"Step (1)'s place\", \"A lock taken in the middle of (v)\": a bash script, right after its lock, finds its own script gone, since (iii) removed both, and by 5.5's duty moves nothing and ends at once, whatever journal or handoff.txt stands: no wait, no start, its own start's marker deleted, only result code=nothing-to-resume written, its lock given back; so no script moves after (iii). The swap is half done (J3): the journal, the root and updates/previous/ are left as they are (a late script removes nothing; a later start removes the folder as dead, and rules 2 and 3 repair the root)",
+      "twins": ["sh","command"],
+      "before": {"base":"j3","set":{"updates/applying/launch-1":{"empty":true}}},
+      "event": {"start":"rule1","beforeLock":{"set":{"updates/applying/{script}":null}}},
+      "expect": {
+        "state": "ended-at-once",
+        "log": [
+          "apply-1.1.0 {os} started by=start-file",
+          "apply-1.1.0 {os} result code=nothing-to-resume"
+        ],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/apply.sh": {"absent":true},
+            "updates/applying/journal.txt": {"unchanged":true},
+            "updates/applying/handoff.txt": {"unchanged":true},
+            "updates/applying/launch-1": {"absent":true},
+            "updates/applying/done": {"absent":true},
+            "updates/applying/apply.lock.d": {"absent":true},
+            "updates/unconfirmed.txt": {"unchanged":true},
+            "HilbertRaum-1.1.0-portable.exe": {"is":"app-win32-1.1.0"},
+            "HilbertRaum-1.0.0.AppImage": {"is":"app-linux-1.0.0","x":true},
+            "HilbertRaum-1.0.0-mac-arm64.app.zip": {"absent":true},
+            "HilbertRaum-1.1.0-mac-arm64.app.zip": {"absent":true},
+            "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": {"is":"app-darwin-1.0.0"},
+            "updates/staging/1.1.0/files/HilbertRaum-1.1.0-mac-arm64.app.zip": {"is":"app-darwin-1.1.0"}
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "duty-cmd-own-script-gone-resume",
+      "why": "5.5 the duty row: a `cmd` whose apply.cmd is gone needs no such check: it reads its file line by line and ends at its next line, writing nothing more (no T-nothing, no final line); 5.4 \"A finished or dead `applying/`\" (Windows: cmd reads its file line by line and ends at its next line once apply.cmd is gone). Its `started` line was written before it was held; nothing follows: no result line, no `done`, no start, no marker touched",
+      "twins": ["cmd"],
+      "needs": ["cmd-file-removable"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true}}},
+      "event": {"start":"rule1","beforeLock":{"set":{"updates/applying/apply.cmd":null}}},
+      "expect": {
+        "state": "ended-at-next-line",
+        "log": [
+          "apply-1.1.0 {os} started by=start-file"
+        ],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/apply.cmd": {"absent":true},
+            "updates/applying/apply.sh": {"unchanged":true},
+            "updates/applying/handoff.txt": {"unchanged":true},
+            "updates/applying/started": {"empty":true},
+            "updates/applying/launch-1": {"empty":true},
+            "updates/applying/finish-1": {"empty":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/done": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true}
+          },
+          "mayExist": ["updates/applying/apply.lock"],
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "duty-cmd-own-script-gone-app",
+      "why": "as duty-cmd-own-script-gone-resume, started by the hand-off's spawn",
+      "twins": ["cmd"],
+      "needs": ["cmd-file-removable"],
+      "before": {"base":"j0"},
+      "event": {"start":"handoff","beforeLock":{"set":{"updates/applying/apply.cmd":null}}},
+      "expect": {
+        "state": "ended-at-next-line",
+        "log": [
+          "apply-1.1.0 {os} started by=app"
+        ],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/apply.cmd": {"absent":true},
+            "updates/applying/apply.sh": {"unchanged":true},
+            "updates/applying/handoff.txt": {"unchanged":true},
+            "updates/applying/started": {"empty":true},
+            "updates/applying/finish-1": {"empty":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/done": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true}
+          },
+          "mayExist": ["updates/applying/apply.lock"],
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "duty-cmd-own-script-gone-journal-stands",
+      "why": "5.4 \"Step (1)'s place\": any script that takes its lock after (iii) finds its own script gone and moves nothing (a bash script by 5.5's duty, ending at once; a `cmd` by ending at its next line, writing nothing more). The swap is half done (J3): nothing more is moved, and the journal stays",
+      "twins": ["cmd"],
+      "needs": ["cmd-file-removable"],
+      "before": {"base":"j3","set":{"updates/applying/launch-1":{"empty":true}}},
+      "event": {"start":"rule1","beforeLock":{"set":{"updates/applying/apply.cmd":null}}},
+      "expect": {
+        "state": "ended-at-next-line",
+        "log": [
+          "apply-1.1.0 {os} started by=start-file"
+        ],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/apply.cmd": {"absent":true},
+            "updates/applying/journal.txt": {"unchanged":true},
+            "updates/applying/handoff.txt": {"unchanged":true},
+            "updates/applying/launch-1": {"empty":true},
+            "updates/applying/done": {"absent":true},
+            "updates/unconfirmed.txt": {"unchanged":true},
+            "HilbertRaum-1.1.0-portable.exe": {"is":"app-win32-1.1.0"},
+            "HilbertRaum-1.0.0.AppImage": {"is":"app-linux-1.0.0"},
+            "HilbertRaum-1.1.0-mac-arm64.app.zip": {"absent":true},
+            "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": {"is":"app-darwin-1.0.0"}
+          },
+          "mayExist": ["updates/applying/apply.lock"],
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "duty-journal-appeared",
+      "why": "5.5 the duty row: then it reads handoff.txt and journal.txt again: when a journal.txt stands (the one it read at its start, or one that appeared since), it goes on by that journal, as today, and never writes one over it. New for the cmd twin (the `cmd` twin's re-read of a journal that appeared). The start read no journal; while the script is held, another run opens the journal and moves win32 and half of darwin (J3), then ends without a terminal state. A second journal written from the root as it stands mid-swap would read from-darwin none and never move darwin in (5.3 \"An open journal\"): the end is the J3 resume's, by the journal that appeared",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true}}},
+      "event": {"start":"rule1","beforeLock":{"becomes":{"base":"j3","set":{"updates/applying/launch-1":{"empty":true}}}}},
+      "sameAs": "j3-resume"
+    },
+    {
+      "id": "duty-journal-appeared-sets-the-writer-token",
+      "why": "5.5 the duty row and \"The apply's own version\": a journal.txt that appeared since its start sets the token from that journal's `version`, as apply.sh does today, and the `cmd` twin's new re-read of such a journal does the same. The start found the scripts and no handoff.txt, so its `started` line carries the writer `apply`; the journal that appeared names 1.1.0, so every later line carries apply-1.1.0. The end is the J3 resume's but for that first line",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":null,"updates/applying/finish-1":null,"updates/applying/launch-1":{"empty":true}}},
+      "event": {"start":"rule1","beforeLock":{"becomes":{"base":"j3","set":{"updates/applying/handoff.txt":null,"updates/applying/launch-1":{"empty":true}}}}},
+      "sameAs": "j3-resume",
+      "but": {"log":{"0":"apply {os} started by=start-file"}}
+    },
+    {
+      "id": "duty-journal-stands-another-handoff",
+      "why": "5.5 the duty row: when a journal.txt stands, it goes on by that journal; a yield needs \"no journal stands\"; 5.4 A3 \"What stays\" (with a journal standing there, it goes on by that journal instead, as any resume does). handoff.txt is replaced by another hand-off's while the script is held",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j3","set":{"updates/applying/launch-1":{"empty":true}}},
+      "event": {"start":"rule1","beforeLock":{"set":{"updates/applying/handoff.txt":{"lines":["pid {pid.other}","version 9.9.9","budget 30","os {host.os}","boot {host.boot+3600}","mode back","to 0.9.0"],"eol":"lf"}}}},
+      "sameAs": "j3-resume"
+    },
+    {
+      "id": "duty-same-handoff-goes-on",
+      "why": "5.5 the duty row: otherwise it goes on only when handoff.txt still stands and names the same hand-off it read at its start, the same `version` and the same `pid`, `os` and `boot` lines. The file was written again with the same five lines and one key the scripts do not know",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0"},
+      "event": {"start":"handoff","beforeLock":{"set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}","note written-again"],"eol":"lf"}}}},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "duty-same-handoff-reread-gives-mode-and-to",
+      "why": "5.5 the duty row: and then by what the re-read gave, its `mode` and `to` included (Rm1 (a)). At its start the script read a hand-off with no `mode` line (forward); the re-read finds the same `version`, `pid`, `os` and `boot` with `mode back` and `to 1.0.0`: it goes back",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"back0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {"start":"handoff","beforeLock":{"set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}","mode back","to 1.0.0"],"eol":"lf"}}}},
+      "sameAs": "back-app"
+    },
+    {
+      "id": "duty-handoff-unreadable-for-a-second-then-the-same",
+      "why": "5.5 the duty row: a handoff.txt that stands but cannot be read gets the three spread reads of 5.3 \"An open journal\" before it counts as another hand-off (Rm1 (b)); a usable read ends the waiting at once. The file cannot be read for the first second after the lock, then it reads as the same hand-off",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0"},
+      "event": {"start":"handoff","beforeLock":{"unreadable":[{"path":"updates/applying/handoff.txt","until":"1s"}]}},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "duty-handoff-gone-app",
+      "why": "5.5 the duty row: when handoff.txt is gone and no journal stands (a running app's step-(1) removal has begun, or an antivirus removed the file), it ends at once after the re-read: no J1 wait (no `waited` or `timeout` line), no move, no `done`, no app start and no last-result.txt line; it deletes only the one marker its own start caused, as a yield does; it writes only result code=nothing-to-resume to update.log, with the writer token it started with, gives its lock back as a yield does and ends; neither end at once of this row is a T-nothing, and neither waits. 5.5 \"Nothing to resume\" (not this row: a run that read a usable own version at its start and whose re-read after the lock finds handoff.txt gone and no journal); table B.5 \"T-nothing\" (the folder staying as it found it less the one marker its own start caused). Started with <pid>: the highest finish-<n> goes. The staged update is whole and stays staged; the folder stays for a later start's step (1), which removes it as dead (../step1-removal/)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true}}},
+      "event": {"start":"handoff","beforeLock":{"set":{"updates/applying/handoff.txt":null}}},
+      "expect": {
+        "state": "ended-at-once",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} result code=nothing-to-resume"
+        ],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/handoff.txt": {"absent":true},
+            "updates/applying/apply.cmd": {"unchanged":true},
+            "updates/applying/apply.sh": {"unchanged":true},
+            "updates/applying/started": {"empty":true},
+            "updates/applying/finish-1": {"absent":true},
+            "updates/applying/launch-1": {"empty":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/done": {"absent":true},
+            "updates/applying/apply.lock.d": {"absent":true},
+            "updates/staging/1.1.0/staged.txt": {"unchanged":true},
+            "updates/staging/1.1.0/files/HilbertRaum-1.1.0-portable.exe": {"is":"app-win32-1.1.0"},
+            "updates/unconfirmed.txt": {"absent":true}
+          },
+          "mayExist": ["updates/applying/apply.lock"],
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "duty-handoff-gone-resume",
+      "why": "as duty-handoff-gone-app, started by a start file's rule 1: the highest launch-<n> goes, the finish marker stays",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true},"updates/applying/launch-2":{"empty":true}}},
+      "event": {"start":"rule1","beforeLock":{"set":{"updates/applying/handoff.txt":null}}},
+      "expect": {
+        "state": "ended-at-once",
+        "log": [
+          "apply-1.1.0 {os} started by=start-file",
+          "apply-1.1.0 {os} result code=nothing-to-resume"
+        ],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/handoff.txt": {"absent":true},
+            "updates/applying/apply.cmd": {"unchanged":true},
+            "updates/applying/apply.sh": {"unchanged":true},
+            "updates/applying/started": {"empty":true},
+            "updates/applying/launch-1": {"empty":true},
+            "updates/applying/launch-2": {"absent":true},
+            "updates/applying/finish-1": {"empty":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/done": {"absent":true},
+            "updates/applying/apply.lock.d": {"absent":true},
+            "updates/staging/1.1.0/staged.txt": {"unchanged":true},
+            "updates/unconfirmed.txt": {"absent":true}
+          },
+          "mayExist": ["updates/applying/apply.lock"],
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "duty-yield-other-pid-app",
+      "why": "5.5 the duty row: when handoff.txt stands but names another hand-off (another `version`, `pid`, `os` or `boot`) and no journal stands, it yields: it writes nothing (no journal, no `done`, no last-result.txt line), removes nothing, deletes only the one marker its own start caused, as an instance that finds a live holder does, logs result code=yielded, gives its lock back and ends, starting nothing; the folder belongs to the newer hand-off's script; a yield comes at once after the re-read, with no J1 wait and no `waited` line; the re-read comes before the deletion of every marker that \"Markers on the lock\" asks of the instance that takes the lock. 5.5 \"Markers on the lock\" (started with <pid>: the highest-numbered finish-<n>); the `result` event (`yielded`: once at a yield, which is not terminal: no `done`); table B.5 \"yielded\" (with no `waited` or `timeout` line before it). The new cmd reading of `pid`: another app process handed off (\"Continue the update\" writes `pid`, `os` and `boot` anew). The launch markers of other starts stay",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true},"updates/applying/launch-2":{"empty":true}}},
+      "event": {"start":"handoff","beforeLock":{"set":{"updates/applying/handoff.txt":{"lines":["pid {pid.other}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}}},
+      "expect": {
+        "state": "yielded",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} result code=yielded"
+        ],
+        "lastResult": [],
+        "started": null,
+        "after": {
+          "paths": {
+            "updates/applying/handoff.txt": {"lines":["pid {pid.other}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"},
+            "updates/applying/apply.cmd": {"unchanged":true},
+            "updates/applying/apply.sh": {"unchanged":true},
+            "updates/applying/started": {"empty":true},
+            "updates/applying/finish-1": {"absent":true},
+            "updates/applying/launch-1": {"empty":true},
+            "updates/applying/launch-2": {"empty":true},
+            "updates/applying/journal.txt": {"absent":true},
+            "updates/applying/journal.tmp": {"absent":true},
+            "updates/applying/done": {"absent":true},
+            "updates/applying/apply.lock.d": {"absent":true},
+            "updates/unconfirmed.txt": {"absent":true}
+          },
+          "mayExist": ["updates/applying/apply.lock"],
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "duty-yield-other-boot-app",
+      "why": "5.5 the duty row: another `boot` names another hand-off (the same computer after a restart)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0"},
+      "event": {"start":"handoff","beforeLock":{"set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot+3600}"],"eol":"lf"}}}},
+      "expect": {
+        "state": "yielded",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} result code=yielded"
+        ],
+        "lastResult": [],
+        "started": null,
+        "after": {"paths":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot+3600}"],"eol":"lf"},"updates/applying/apply.cmd":{"unchanged":true},"updates/applying/apply.sh":{"unchanged":true},"updates/applying/finish-1":{"absent":true},"updates/applying/journal.txt":{"absent":true},"updates/applying/done":{"absent":true},"updates/applying/apply.lock.d":{"absent":true}},"mayExist":["updates/applying/apply.lock"],"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "duty-yield-other-os-app",
+      "why": "5.5 the duty row: another `os` names another hand-off (the drive was handed off on another system meanwhile)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0"},
+      "event": {"start":"handoff","beforeLock":{"set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 30","os {other.os}","boot {host.boot}"],"eol":"lf"}}}},
+      "expect": {
+        "state": "yielded",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} result code=yielded"
+        ],
+        "lastResult": [],
+        "started": null,
+        "after": {"paths":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 30","os {other.os}","boot {host.boot}"],"eol":"lf"},"updates/applying/apply.cmd":{"unchanged":true},"updates/applying/apply.sh":{"unchanged":true},"updates/applying/finish-1":{"absent":true},"updates/applying/journal.txt":{"absent":true},"updates/applying/done":{"absent":true},"updates/applying/apply.lock.d":{"absent":true}},"mayExist":["updates/applying/apply.lock"],"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "duty-yield-other-version-app",
+      "why": "5.5 the duty row: another `version` names another hand-off; when the re-read finds handoff.txt gone or naming another hand-off, every line the run writes after its lock keeps the writer token it started with (apply-<its own version>): the yield's line carries apply-1.1.0, not the newer version's token. Nothing of either version is installed by this run",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0"},
+      "event": {"start":"handoff","beforeLock":{"set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.2.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}}},
+      "expect": {
+        "state": "yielded",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} result code=yielded"
+        ],
+        "lastResult": [],
+        "started": null,
+        "after": {"paths":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.2.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"},"updates/applying/apply.cmd":{"unchanged":true},"updates/applying/apply.sh":{"unchanged":true},"updates/applying/finish-1":{"absent":true},"updates/applying/journal.txt":{"absent":true},"updates/applying/done":{"absent":true},"updates/applying/apply.lock.d":{"absent":true},"updates/unconfirmed.txt":{"absent":true}},"mayExist":["updates/applying/apply.lock"],"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "duty-yield-resume-highest-launch-marker",
+      "why": "5.5 \"Markers on the lock\": a later script that yields after its re-read deletes only the one marker its own start caused, as an instance that finds a live holder does (the highest-numbered of its kind, which may be another start's): started with `resume`, the highest-numbered launch-<n>; the finish marker stays",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true},"updates/applying/launch-2":{"empty":true}}},
+      "event": {"start":"rule1","beforeLock":{"set":{"updates/applying/handoff.txt":{"lines":["pid {pid.other}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}}},
+      "expect": {
+        "state": "yielded",
+        "log": [
+          "apply-1.1.0 {os} started by=start-file",
+          "apply-1.1.0 {os} result code=yielded"
+        ],
+        "lastResult": [],
+        "started": null,
+        "after": {"paths":{"updates/applying/handoff.txt":{"lines":["pid {pid.other}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"},"updates/applying/apply.cmd":{"unchanged":true},"updates/applying/apply.sh":{"unchanged":true},"updates/applying/launch-1":{"empty":true},"updates/applying/launch-2":{"absent":true},"updates/applying/finish-1":{"empty":true},"updates/applying/journal.txt":{"absent":true},"updates/applying/done":{"absent":true},"updates/applying/apply.lock.d":{"absent":true}},"mayExist":["updates/applying/apply.lock"],"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "duty-yield-resume-no-launch-marker",
+      "why": "5.5 \"Markers on the lock\": none when no such marker exists: a yielding resume with no launch-<n> in the folder deletes nothing",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0"},
+      "event": {"start":"rule1","beforeLock":{"set":{"updates/applying/handoff.txt":{"lines":["pid {pid.other}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}}},
+      "expect": {
+        "state": "yielded",
+        "log": [
+          "apply-1.1.0 {os} started by=start-file",
+          "apply-1.1.0 {os} result code=yielded"
+        ],
+        "lastResult": [],
+        "started": null,
+        "after": {"paths":{"updates/applying/handoff.txt":{"lines":["pid {pid.other}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"},"updates/applying/apply.cmd":{"unchanged":true},"updates/applying/apply.sh":{"unchanged":true},"updates/applying/finish-1":{"empty":true},"updates/applying/journal.txt":{"absent":true},"updates/applying/done":{"absent":true},"updates/applying/apply.lock.d":{"absent":true}},"mayExist":["updates/applying/apply.lock"],"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "duty-yield-handoff-appears",
+      "why": "5.5 the duty row: or one stands where none stood at its start (Rm1 (c)): a resume that found the scripts and no handoff.txt meets, after its lock, a hand-off's handoff.txt: it yields; the folder belongs to that hand-off's script. Its own marker, the highest launch-<n>, goes; the hand-off's finish-1 stays. Every line the run writes after its lock keeps the writer token it started with: its `started` line carried `apply` (no version then), and so does its yield line",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"kit","set":{"updates/applying/apply.cmd":{"script":"apply.cmd"},"updates/applying/apply.sh":{"script":"apply.sh"},"updates/applying/launch-1":{"empty":true}}},
+      "event": {"start":"rule1","beforeLock":{"set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"},"updates/applying/finish-1":{"empty":true}}}},
+      "expect": {
+        "state": "yielded",
+        "log": [
+          "apply {os} started by=start-file",
+          "apply {os} result code=yielded"
+        ],
+        "lastResult": [],
+        "started": null,
+        "after": {"paths":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"},"updates/applying/apply.cmd":{"unchanged":true},"updates/applying/apply.sh":{"unchanged":true},"updates/applying/started":{"empty":true},"updates/applying/launch-1":{"absent":true},"updates/applying/finish-1":{"empty":true},"updates/applying/journal.txt":{"absent":true},"updates/applying/done":{"absent":true},"updates/applying/apply.lock.d":{"absent":true}},"mayExist":["updates/applying/apply.lock"],"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "duty-yield-handoff-unreadable-for-good",
+      "why": "5.5 the duty row: a handoff.txt that stands but cannot be read gets the three spread reads of 5.3 \"An open journal\" before it counts as another hand-off (Rm1 (b)): after them it counts as another hand-off, and with no journal standing the run yields, its line carrying the writer token it started with; G0 (a read error deletes nothing)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0"},
+      "event": {"start":"handoff","beforeLock":{"unreadable":[{"path":"updates/applying/handoff.txt","until":"end"}]}},
+      "expect": {
+        "state": "yielded",
+        "log": [
+          "apply-1.1.0 {os} started by=app",
+          "apply-1.1.0 {os} result code=yielded"
+        ],
+        "lastResult": [],
+        "started": null,
+        "after": {"paths":{"updates/applying/handoff.txt":{"unchanged":true},"updates/applying/apply.cmd":{"unchanged":true},"updates/applying/apply.sh":{"unchanged":true},"updates/applying/finish-1":{"absent":true},"updates/applying/journal.txt":{"absent":true},"updates/applying/done":{"absent":true},"updates/applying/apply.lock.d":{"absent":true},"updates/unconfirmed.txt":{"absent":true}},"mayExist":["updates/applying/apply.lock"],"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "duty-yield-handoff-appears-unreadable",
+      "why": "5.5 the duty row: when handoff.txt stands but names another hand-off (another `version`, `pid`, `os` or `boot`, or one stands where none stood at its start: Rm1 (c)) and no journal stands, it yields; a handoff.txt that stands but cannot be read gets the three spread reads of 5.3 \"An open journal\" before it counts as another hand-off (Rm1 (b)); G0 (a read error deletes nothing). As duty-yield-handoff-appears, but the handoff.txt that appears cannot be read for the rest of the run. It stands where none stood at the start, and after the spread reads it counts as another hand-off: either way the run yields, with no J1 wait and no `waited` line (table B.5 \"J1 acknowledged\": the duty row's checks, a yield among them, come before the wait, so the run never reaches the T-nothing of \"Nothing to resume\": the folder stays and nothing starts). Its own marker, the highest launch-<n>, goes; the hand-off's finish-1 and its handoff.txt stay; both lines carry the writer token it started with, `apply` (no version then)",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"kit","set":{"updates/applying/apply.cmd":{"script":"apply.cmd"},"updates/applying/apply.sh":{"script":"apply.sh"},"updates/applying/launch-1":{"empty":true}}},
+      "event": {"start":"rule1","beforeLock":{"set":{"updates/applying/handoff.txt":{"lines":["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"},"updates/applying/finish-1":{"empty":true}},"unreadable":[{"path":"updates/applying/handoff.txt","until":"end"}]}},
+      "sameAs": "duty-yield-handoff-appears"
+    },
+    {
+      "id": "duty-yield-handoff-appears-empty",
+      "why": "5.5 the duty row: when handoff.txt stands but names another hand-off (another `version`, `pid`, `os` or `boot`, or one stands where none stood at its start: Rm1 (c)) and no journal stands, it yields: it writes nothing, removes nothing, deletes only the one marker its own start caused, logs result code=yielded, gives its lock back and ends, starting nothing. As duty-yield-handoff-appears, but the handoff.txt that appears is a file of no bytes: it can be read and gives no usable value (5.5 \"Reading `handoff.txt`\": a handoff.txt that exists is read three times, spread over the start-file replacement's bound, before the apply concludes that it holds no usable value). It stands where none stood at the start, and that names another hand-off whatever the file holds: the run yields. It is not the end at once of the duty row (handoff.txt is not gone), and not the T-nothing of \"Nothing to resume\" (a handoff.txt with no usable `version` line; in J1, after the wait): table B.5 \"J1 acknowledged\" puts the duty row's checks, a yield among them, before the wait, each at once, with no wait, no start and no `done`. The empty file stays as it is; the highest launch-<n> goes and finish-1 stays; both lines carry the writer token it started with, `apply`",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"kit","set":{"updates/applying/apply.cmd":{"script":"apply.cmd"},"updates/applying/apply.sh":{"script":"apply.sh"},"updates/applying/launch-1":{"empty":true}}},
+      "event": {"start":"rule1","beforeLock":{"set":{"updates/applying/handoff.txt":{"empty":true},"updates/applying/finish-1":{"empty":true}}}},
+      "expect": {
+        "state": "yielded",
+        "log": [
+          "apply {os} started by=start-file",
+          "apply {os} result code=yielded"
+        ],
+        "lastResult": [],
+        "started": null,
+        "after": {"paths":{"updates/applying/handoff.txt":{"empty":true},"updates/applying/apply.cmd":{"unchanged":true},"updates/applying/apply.sh":{"unchanged":true},"updates/applying/started":{"empty":true},"updates/applying/launch-1":{"absent":true},"updates/applying/finish-1":{"empty":true},"updates/applying/journal.txt":{"absent":true},"updates/applying/done":{"absent":true},"updates/applying/apply.lock.d":{"absent":true}},"mayExist":["updates/applying/apply.lock"],"rest":"unchanged"}
+      }
+    },
+    {
+      "id": "duty-same-handoff-pid-leading-zeros",
+      "why": "5.5 the duty row: otherwise it goes on only when handoff.txt still stands and names the same hand-off it read at its start, the same `version` and the same `pid`, `os` and `boot` lines, and then by what the re-read gave. 5.5 \"Reading `handoff.txt`\": `pid` (bash's wait, and both scripts' re-read after the lock): 1 to 10 digits, read as a decimal number (leading zeros dropped, never octal: `cmd` drops them as text and never gives the value to `set /a`). The file was written again with the same five lines, but its `pid` line carries the same number with zeros in front, 10 digits in all, the limit. Read as a decimal number it is the `pid` the start read, so the re-read names the same hand-off: the run goes on (no yield) and installs the update; the bash twins find no live process under that number and do not wait (s=0). The end is j0-app's",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0"},
+      "event": {"start":"handoff","beforeLock":{"set":{"updates/applying/handoff.txt":{"lines":["pid {pid.pad10}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}}},
+      "sameAs": "j0-app"
+    },
+    {
+      "id": "duty-same-handoff-pid-11-digits",
+      "why": "5.5 \"Reading `handoff.txt`\": `pid` (bash's wait, and both scripts' re-read after the lock): 1 to 10 digits; the first line of a key decides: when its value fails its test, that key is unusable; an unusable `pid`, `os` or `boot` reads as absent. 5.5 the duty row: otherwise it goes on only when handoff.txt still stands and names the same hand-off it read at its start, the same `version` and the same `pid`, `os` and `boot` lines. The `pid` line has 11 digits (the number of the script's own argument with zeros in front), one too many: `pid` reads as absent at the start, and again after the lock, when the file has been written anew with the same five lines. Nothing differs between the two reads, neither a value as read (`version`, `os` and `boot` the same, `pid` absent both times) nor a byte of a line: the same hand-off, and the run goes on (no yield, no end at once). Its `version` line is usable, so the run has its own version (5.5 \"The apply's own version\") and writes as apply-1.1.0; the bash twins have no process to wait for (the `waited` event: s=0). The end is j0-app's",
+      "twins": ["cmd","sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/handoff.txt":{"lines":["pid {pid.pad11}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}},
+      "event": {"start":"handoff","beforeLock":{"set":{"updates/applying/handoff.txt":{"lines":["pid {pid.pad11}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"}}}},
+      "sameAs": "j0-app"
+    }
+  ]
+}

@@ -4,15 +4,15 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { resolvePaths, ensureWorkspaceDirs, locateDriveRoot, isMacCacheCopy, type ResolvedPaths } from './services/workspace'
-import { oneUpdateService, runBackendStart, runWindowStart } from './backend-start'
-import { updateServiceDepsFor } from './update-service-deps'
+import { oneUpdateService, runBackendStart, runWindowStart, type OlderThanDriveStart } from './backend-start'
+import { olderThanDriveAtStart, updateServiceDepsFor } from './update-service-deps'
 import { safeFailureForLog } from './services/failure-for-log'
 import { applyUiLanguageSetting, initMainI18n, tMain } from './services/i18n'
 import { healEngineLoadState, startEngineCheck } from './services/engine-health'
 import { recoverEngineSwaps } from './services/runtime-download'
 import { onEngineProblemsChanged } from './services/runtime/engine-load'
 import { createExternalOpener } from './external-open'
-import { createMainWindowCloseGuard, holdQueueOnQuit, trackQuitRequests } from './close-guard'
+import { createMainWindowCloseGuard, guardFirstQuit, handoffQuestionsFor, holdQueueOnQuit, trackQuitRequests, type CloseGuard } from './close-guard'
 import { installPermissionRequestHandler, installPermissionCheckHandler } from './services/permissions'
 import { installNavigationGuard } from './services/navigation-guard'
 import { appPageUrl, createMainWindowNavigationPredicate, devRendererUrl } from './app-protocol'
@@ -124,7 +124,7 @@ import {
   setBinaryVerificationPosture,
   REFUSE_HASHLESS_MARKERS_ON_COMMERCIAL_DRIVES
 } from './services/binary-verifier'
-import { createAppLifecycleHandlers, emergencyLock, performShutdown } from './shutdown'
+import { createAppLifecycleHandlers, emergencyLock, handoffQuitFor, performShutdown } from './shutdown'
 import { limitCoreDumps, reportCoreDumpLimit } from './services/core-dump-filter'
 import type { AppContext } from './services/context'
 
@@ -219,10 +219,20 @@ let ctx: AppContext | null = null
 // #1024: the drive layout `initBackend` resolved, kept for a start that throws after it: the failure state's context
 // carries it (`backend-start.ts`), for the update plan's channels to find the drive.
 let backendPaths: ResolvedPaths | null = null
+// App-update T7.5a part A2 (docs/app-updates.md §5.7 "When an app confirms"; the owner's Q4): this start's back end
+// started (the runner answered no failure). Set once in the whenReady callback from the runner's answer; read at the
+// main window's `ready-to-show` and by the workspace IPC's unlock hook: a start whose back end failed confirms nothing
+// and hands no kept audit event over.
+let backendStarted = false
 // App-update T6.12 (F-21, W-58; docs/app-updates.md §3.6 "The macOS notice's values"): this start is a Mac copy run from
 // the start file's cache folder with no drive root. Decided once in `initBackend`; read by the gate's states (the
 // workspace IPC's hooks) and by the main window's close (the lifecycle below). Nothing is written for it.
 let macCacheCopyStart = false
+// App-update T7.9 part B, fix round 1 (B-4; docs/app-updates.md §5.7 "The third start mode"): this start answered older
+// than the drive (the runner's answer carried the mode). Set once in the whenReady callback from that answer, as
+// `backendStarted` is; read by the main window's close (the lifecycle below) before the update service is asked, so the
+// close quits on that fact even when the service cannot be built.
+let olderThanDriveStart = false
 
 // App-update W-4 (F-14; docs/app-updates.md §3.5 "Who picks the file", "The service and its start"): what the update
 // service is handed (update-service-deps.ts: main's own dialog, this computer and its runtime glibc, the clock, the
@@ -231,10 +241,24 @@ let macCacheCopyStart = false
 // here: no start hook (P7). The audit sink is set on the service itself, as initBackend's last statement (T6.10b).
 const updateServiceDeps = updateServiceDepsFor({ app, dialog, BrowserWindow, process })
 
+// App-update T7.1 part B (rulings Q2): each main window's close guard (made in createWindow), so the update's questions
+// and its quit find the current window's guard when they are called.
+const closeGuards = new WeakMap<BrowserWindow, CloseGuard>()
+const currentCloseGuard = (): CloseGuard | null => (mainWindow === null ? null : (closeGuards.get(mainWindow) ?? null))
+
 // App-update W-82 (record §3.5 "The service and its start"): the process's one update service. initBackend builds it,
 // start step included, right after the Update keys line; the failure state gets that one, or builds it when the start
-// threw before that (backend-start.ts's oneUpdateService).
-const updateServiceFor = oneUpdateService((layout) => createUpdateService(updateServiceDeps(layout)))
+// threw before that (backend-start.ts's oneUpdateService). App-update T7.1 part A2 (rulings Q2, Q13): the hand-off's quit
+// is set on it as it is built, so both start states hold it; it hands the armed hand-off to the lifecycle (made below,
+// resolved at the call), then starts the quit. Part B (rulings Q2, Q8): that start is the guard-first quit (the current
+// window's close through its guard as a quit-started close, whose Keep open calls the held hand-off off; no window: the
+// app's quit), and #935's question, #888's save and the re-test at confirm are set with it (close-guard.ts's
+// handoffQuestionsFor: through the current window's guard, none: aborted; the re-test on the doc-task manager's list).
+const updateServiceFor = oneUpdateService(
+  (layout) => createUpdateService(updateServiceDeps(layout)),
+  handoffQuitFor(() => lifecycle, guardFirstQuit({ guard: currentCloseGuard, quit: () => app.quit() })),
+  handoffQuestionsFor({ guard: currentCloseGuard, listActiveDocTasks: () => ctx?.docTasks?.listActiveDocTasks() ?? [], log })
+)
 
 // The three model resolvers + the four availability-driven service selectors that used to
 // live inline here were extracted (M-A3): `resolveModelByRole` (services/resolve-model.ts)
@@ -243,7 +267,7 @@ const updateServiceFor = oneUpdateService((layout) => createUpdateService(update
 
 // Resolve the workspace/drive layout, open the database, and register IPC.
 // Runs once at startup, before the window loads.
-function initBackend(): void {
+function initBackend(): OlderThanDriveStart | void {
   // A buyer who double-clicks the portable .exe / .app DIRECTLY (bypassing the
   // launcher) gets no HILBERTRAUM_DRIVE_ROOT — detect the drive from the app's own location so
   // they still land on the drive's (possibly encrypted) workspace, not a silent fresh
@@ -272,6 +296,12 @@ function initBackend(): void {
   backendPaths = paths
   // #975: the drive root joins the roots registered at the top of this module, before anything here touches the drive.
   addLogRedactionRoots({ driveRoot: paths.rootPath })
+  // App-update T7.9 part B (docs/app-updates.md §5.7 "Older than the drive"): the start's older-than-drive answer, the
+  // deps module's one listing of a prepared drive's root (the service's step (0) takes the same answer). On a "yes" the
+  // start writes nothing: the third start mode returns at once, and the runner registers the failure state's channels
+  // with the mode's state (backend-start.ts).
+  const older = olderThanDriveAtStart({ app, process }, paths)
+  if (older !== null) return { olderThanDrive: older }
   ensureWorkspaceDirs(paths)
   initLogging(paths.logsPath)
   // #982: the core dump filter ran before logging existed (`initLogging` starts an empty buffer); a refusal is
@@ -1019,11 +1049,20 @@ function initBackend(): void {
   // App-update T2.6: the version fills the newer-workspace copy and rides on the states the gate is shown.
   // App-update T3.10 (W-14, F-11): the drive of the startup line above gets an unlock line after every unlock attempt.
   // App-update T6.12: the macOS cache-copy fact rides on the gate's states until the first unlock.
+  // App-update T7.5a part A2 (docs/app-updates.md §8.6; Q1, Q4): after the quit closure, the update service hands over the
+  // audit events its hook dropped (the start confirmation's `update_applied`, the notice channel's `update_rolled_back`:
+  // T7.9), on a start whose back end started.
+  // App-update T7.9 part B (rulings Q7): the update service checks the drive before each unlock attempt; a kept
+  // older-than-drive "yes" answers the attempt and rides on the gate's states.
   registerWorkspaceIpc(ctx, {
-    onUnlocked: lifecycle.onWorkspaceUnlocked,
+    onUnlocked: () => {
+      lifecycle.onWorkspaceUnlocked()
+      if (backendStarted) handOverUpdateAuditAtUnlock()
+    },
     appVersion: app.getVersion(),
     updateLog: paths,
-    macCacheCopy: macCacheCopyStart
+    macCacheCopy: macCacheCopyStart,
+    olderThanDrive: updates
   })
   registerModelIpc(ctx)
   registerChatIpc(ctx)
@@ -1105,9 +1144,11 @@ function initBackend(): void {
   })
   // App-update W-18 (docs/app-updates.md §8.6; T6.10b, CF-59, rulings Q1 as amended and Q2): the update service's audit
   // sink, set as this function's last statement, after every step that can throw, so a start that throws never leaves a
-  // hook on the service the failure state takes. The hook writes `update_staged` with the version only. Writing it is a
-  // workspace write, so it is admitted as every other one is (AUD-02): while the workspace is locked or a lock tears
-  // down, the event is dropped (the drive's update.log has its line): services/updates/audit-hook.ts.
+  // hook on the service the failure state takes. The hook writes the service's events (`update_staged`, `update_applied`,
+  // `update_rolled_back`) with the version only and answers whether it wrote. Writing is a workspace write, so it is
+  // admitted as every other one is (AUD-02): while the workspace is locked or a lock tears down, an event is dropped (the
+  // drive's update.log has its line, or last-result.seen for `update_rolled_back`), and the service keeps a dropped
+  // `update_applied` or `update_rolled_back` for the next onUnlocked: services/updates/audit-hook.ts.
   updates.setAuditHook(updateAuditHook(audit, () => workspaceAdmitsWork(workspace)))
 }
 
@@ -1179,6 +1220,7 @@ function createWindow(): void {
   mainWindow.once('ready-to-show', () => {
     perfMark('window_ready_to_show')
     mainWindow?.show()
+    if (backendStarted) confirmUpdateAtWindowUp()
   })
 
   // #248: a Windows shutdown, restart or log-off with the app open never emits `will-quit`
@@ -1199,6 +1241,8 @@ function createWindow(): void {
   // #935: on Windows and Linux (where this close quits) a close no quit started first asks while an
   // OCR run or a document translation is running or waiting. #936: a close that quits holds the
   // document-task queue (nothing new starts while the window saves); Keep open releases it.
+  // App-update T7.1 part B: kept for this window (`closeGuards`), so "Restart and update" asks its two
+  // questions and runs its quit through this guard.
   const closeGuard = createMainWindowCloseGuard({
     window: win,
     app,
@@ -1213,6 +1257,7 @@ function createWindow(): void {
     releaseWork: () => ctx?.docTasks?.releaseQueueHold(),
     log
   })
+  closeGuards.set(win, closeGuard)
   win.on('close', closeGuard.onClose)
   // The window is gone: its sender id is no longer trusted, and `mainWindow` no longer points at a
   // destroyed window, which `second-instance` would call: on macOS the app stays open, and on every
@@ -1248,7 +1293,60 @@ function createWindow(): void {
   const devServerUrl = devRendererUrl(app.isPackaged)
   installNavigationGuard(mainWindow.webContents, createMainWindowNavigationPredicate(devServerUrl))
 
+  // App-update T7.9 part A fix round (R-4; docs/app-updates.md §5.7 "`updates:status`'s PR-7b fields", Q11): on the start
+  // path whose `ready-to-show` confirms (the same flag), the update service hears before the page loads that the
+  // confirmation comes, so the window's first status call waits for it (at most 10 s from the call) and a window that
+  // reads once at mount still sees `updated`.
+  if (backendStarted) expectUpdateConfirmationAtWindowUp()
   void mainWindow.loadURL(devServerUrl ?? appPageUrl('index'))
+}
+
+/** App-update T7.9 part A fix round (R-4): tells the update service, before the main window's page loads, that the start
+ *  confirmation comes at that window's `ready-to-show` ({@link confirmUpdateAtWindowUp}), on a start whose back end
+ *  started. It sets a flag and starts nothing; nothing it throws leaves this function, so the page always loads. */
+function expectUpdateConfirmationAtWindowUp(): void {
+  try {
+    updateServiceFor(backendPaths).expectConfirmationAtWindowUp()
+  } catch (error) {
+    log.warn('The update confirmation could not be announced', safeFailureForLog(error))
+  }
+}
+
+/** App-update T7.5a part A2 (docs/app-updates.md §5.7 "When an app confirms"): the start confirmation at window up, on a
+ *  start whose back end started. The update service runs it once per process (a later window answers the first run)
+ *  and never rejects; it is not awaited, so the show never waits for it, and nothing it throws leaves this function: a
+ *  throw out of `ready-to-show` would end the process at every start (W5). */
+function confirmUpdateAtWindowUp(): void {
+  try {
+    void updateServiceFor(backendPaths).confirmAtWindowUp()
+  } catch (error) {
+    log.warn('The update confirmation could not start', safeFailureForLog(error))
+  }
+}
+
+/** App-update T7.5a part A2 (docs/app-updates.md §8.6 `update_applied`, and T7.9's `update_rolled_back`; Q1, Q4): at each
+ *  unlock or create that opened the workspace, after the quit closure heard of it, the update service hands its audit
+ *  hook the events it kept and empties the slot. On a start whose back end started only. Nothing it throws leaves this
+ *  function: the hook runs inside the unlock's own `try` (registerWorkspaceIpc.ts), where a throw would turn an unlock
+ *  that went through into a failed one. */
+function handOverUpdateAuditAtUnlock(): void {
+  try {
+    updateServiceFor(backendPaths).workspaceUnlocked()
+  } catch (error) {
+    log.warn('The kept update audit events could not be handed over', safeFailureForLog(error))
+  }
+}
+
+/** App-update T7.9 part B (docs/app-updates.md §5.7 "Older than the drive", "Later in a run"): main's `second-instance`
+ *  and `activate` moments ask the update service to check the drive; a "yes" is kept for the run, and the gate learns it
+ *  at its next call (no channel pushes it). No layout yet: no service to ask. Nothing it throws leaves this function: a
+ *  listener's throw would end the process (the service's check never throws). */
+function checkOlderThanDriveNow(): void {
+  try {
+    if (backendPaths !== null) updateServiceFor(backendPaths).checkOlderThanDrive()
+  } catch (error) {
+    log.warn('The older-than-drive check could not run', safeFailureForLog(error))
+  }
 }
 
 // The `will-quit` / `activate` handlers live in `./shutdown` over ONE shared `isShuttingDown`
@@ -1258,7 +1356,8 @@ function createWindow(): void {
 // unit-testable there (REL-4: abort in-flight streams BEFORE runtime.stop so a partial reply
 // persists, mirroring the lock path). `ctx` is read at call time, not here.
 const lifecycle = createAppLifecycleHandlers({
-  performShutdown: () => performShutdown(ctx),
+  // App-update T7.1 part A2: the lock's typed result goes to the lifecycle (an armed hand-off reads it).
+  performShutdown: (outcome) => performShutdown(ctx, { outcome }),
   // #982: the closure passes a budget on the Linux `quit` leg only.
   emergencyLock: (options) => emergencyLock(ctx, {}, options),
   exit: (code) => app.exit(code),
@@ -1272,6 +1371,14 @@ const lifecycle = createAppLifecycleHandlers({
   // App-update T6.12: on a macOS cache-copy start, the main window's close quits while no workspace is unlocked; the
   // state is read at the close (null before the context exists).
   macCacheCopyClose: () => ({ macCacheCopy: macCacheCopyStart, state: ctx?.workspace.getState().state ?? null }),
+  // App-update T7.9 part B (rulings Q6): so does a run older than the drive, read at the close: the third start mode by
+  // its flag (fix round 1, B-4: no service is asked then), else an older-than-drive "yes" the update service keeps (a
+  // later "yes"); no layout yet, no service to ask.
+  olderThanDriveClose: () => ({
+    olderThanDrive:
+      olderThanDriveStart || (backendPaths !== null && updateServiceFor(backendPaths).keptOlderThanDrive() !== null),
+    state: ctx?.workspace.getState().state ?? null
+  }),
   // #1002: a Dock click after a session-end lock opens the window only onto an encrypted workspace's unlock screen.
   workspaceLocked: () => ctx?.workspace.getState().state === 'locked'
 })
@@ -1326,6 +1433,8 @@ app.whenReady().then(() => {
     paths: () => backendPaths,
     updates: updateServiceFor
   })
+  backendStarted = startFailure === null
+  olderThanDriveStart = startFailure !== null && 'olderThanDrive' in startFailure
   // #1024 review M-2: everything after the back end runs inside `runWindowStart`. A throw here (the app's own renderer
   // files, the menu, the window) used to open no window at all while this process held the single-instance lock, so
   // every later launch only "focused" a window that did not exist. Now: a native error box with fixed text in main's
@@ -1375,6 +1484,12 @@ app.whenReady().then(() => {
     }
   )
 
+  // App-update T7.9 part B: the older-than-drive check at main's two event moments. For `activate` it comes before the
+  // lifecycle's own listener, so before a window the Dock click may open. For `second-instance` the module-scope
+  // listener (focus the main window, or open one) was registered first and runs first (fix round 1, A-8 / B-11): no
+  // harm, since the gate learns a "yes" only at its next call, never from the event.
+  app.on('second-instance', checkOlderThanDriveNow)
+  app.on('activate', checkOlderThanDriveNow)
   app.on('activate', lifecycle.onActivate)
 })
 

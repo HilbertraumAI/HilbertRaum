@@ -1,0 +1,2456 @@
+// The packaged update walk (app-update T7.7b; plan W-35 and §5 P7 "the packaged walk"; docs/app-updates.md §10.4):
+// real walk builds of this checkout (T7.7a's walk-build.mjs) started on scratch roots, an update handed over to the
+// real apply script, and what it did read back from the root, update.log, the process list and the windows. The rows
+// and their checks are the T7.7b row plan's (22 rows in three parts, plus part 0, which builds and signs).
+//
+// Skipped unless HILBERTRAUM_UPDATE_WALK=1. HILBERTRAUM_UPDATE_WALK_PART picks the part (times: the last run, 2026-12-14):
+//   0  builds vA 0.1.66-e2e, vB 0.1.67-e2e and the stub, and signs the seven update files (about 8 min; no window);
+//   1  G0, W1, K1, K1b, K2, K3, K4, K5 (about 16 min);
+//   2  G0, R, M1, M2, M3, M4, X1, CE3, D1, OD-2 (about 14 min);
+//   3  G0, W2-NA, K-NA, W-E, K-E, F-E, then the final teardown (about 6 min; HILBERTRAUM_UPDATE_WALK_STICK).
+// Parts 1 to 3 use part 0's run folder (HILBERTRAUM_UPDATE_WALK_RUN, or the only one). Part 0 with
+// HILBERTRAUM_UPDATE_WALK_RUN set builds again in that run folder (its id and path kept): beside the old builds, which
+// the new ones replace once they pass part 0's checks. For debugging,
+// HILBERTRAUM_UPDATE_WALK_UNTIL=<row>:<step> ends that row after the step, with its clean-up, and `-t <row>` runs one.
+//
+// While a part runs the walk owns this computer's focus, its clipboard (saved and put back around each support read)
+// and its native dialogs: nobody may use the box. Windows x64 only. Run it from apps/desktop with
+// `--maxWorkers=1 --no-file-parallelism`, one file, no other vitest run at the same time.
+//
+// Each row's result goes into the run marker (passed, failed, or stopped by UNTIL, which is never a pass); part 0's new
+// builds empty them. Part 3's final teardown removes the run folder only when every row of parts 1 to 3 passed in this
+// run; the walk log and timing live beside it in `hr-walk-<run>-logs\`, which nothing removes. At each part's open the
+// builds' commit is compared with HEAD (BUILD_PATHS: `apps/desktop/src`, `launchers`, `scripts/release`, and the
+// packaging config, the app's package.json and the lockfile): a change there fails G0.
+//
+// Known limits (the T7.7b review's, recorded, not fixed):
+// - F6: the "notice shown" checks read main's state (`updatesStatus()`), not the rendered notice; the renderer tests pin that.
+// - F9: the apps' TEMP and the A and N roots lie in the run folder, which the security program must leave alone (Δ-124): the
+//   security program sees an unpack and a start only on E:.
+// - F11: CE-2's "no resume console" is one read about 11 s after the start; a console shown later is not seen.
+// - F11: W1's no-console watch samples every 0.5 to 1 s; a console shown and gone between two samples is not seen.
+// - F15: G0's decoy probes run before any press, so the Q2 rule's parent and time conditions are never probed by a decoy.
+// - F16: T's "start file replaced" rests on file ids, which exFAT (the stick) makes up; the hashes still prove the content.
+
+import { spawnSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import * as fs from 'node:fs'
+import { basename, dirname, join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { en } from '../../src/shared/i18n/en'
+import { testBudgetMs } from '../helpers/hang-budget'
+import {
+  type AppRun,
+  type ApplyingSnapshot,
+  type Facts,
+  type NativeBox,
+  PageClosed,
+  type PageSignal,
+  type StartsWatch,
+  GuardRefusal,
+  L,
+  L_DE,
+  type Root,
+  Row,
+  STICK_VARIABLE,
+  StopAfter,
+  type UpdateId,
+  VA,
+  VB,
+  WALK_PACKAGE,
+  WALK_VARIABLE,
+  PART_VARIABLE,
+  Walk,
+  adoptBuilds,
+  alive,
+  answerOpenDialog,
+  appData,
+  appWriter,
+  applyWriter,
+  asarPackageName,
+  at,
+  checkConf,
+  checkH,
+  checkJ1,
+  checkJ2,
+  checkJ3,
+  checkJ4s,
+  checkPlace,
+  checkSubst,
+  checkT,
+  clipboardText,
+  comparable,
+  exeName,
+  fileSha,
+  filesIn,
+  isLine,
+  keyChord,
+  keyValues,
+  lastBoxPress,
+  lastResultLines,
+  makeBuilds,
+  nap,
+  nsFolders,
+  postClose,
+  processes,
+  psText,
+  realTemp,
+  setClipboardText,
+  stickParent,
+  substFree,
+  substRemove,
+  treeOf,
+  uiaBoxPress,
+  uiaBoxes,
+  walkProfile,
+  watchApplying,
+  windowsOf
+} from '../helpers/update-walk'
+
+const ON = process.env[WALK_VARIABLE] === '1'
+const PART = process.env[PART_VARIABLE] ?? ''
+const part = (n: string): boolean => ON && PART === n
+
+const MIN = 60_000
+const PASS = 'walk-7b-scratch-pass-0001'
+/** The Continue after a parked apply makes finish-1 again, not rows.md's finish-2: the apply that took the lock deleted
+ *  every launch-<n> and finish-<n> (record "Markers on the lock", W-7), and cap (c) takes the lowest free one. */
+const CONTINUE_N = 1
+const DOC_TITLE = 'walk-doc'
+/** Each part's rows (F10): every one must have passed in this run before part 3's final teardown removes the run folder;
+ *  a row whose name is not its part's is refused. */
+const PART_ROWS: Record<string, readonly string[]> = {
+  '1': ['G0', 'W1', 'K1', 'K1b', 'K2', 'K3', 'K4', 'K5'],
+  '2': ['G0', 'R', 'M1', 'M2', 'M3', 'M4', 'X1', 'CE3', 'D1', 'OD-2'],
+  '3': ['G0', 'W2-NA', 'K-NA', 'W-E', 'K-E', 'F-E']
+}
+
+let walk: Walk
+/** The applying/ watchers of the current row: stopped at its end whatever happened. */
+const watchers = new Set<() => void>()
+
+/** icacls on a folder of a root (R3, CE-2); the deny entries are removed by the row that set them. */
+function icacls(args: string[]): void {
+  const res = spawnSync(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'icacls.exe'), args, { encoding: 'utf8', windowsHide: true })
+  if (res.status !== 0) throw new Error(`icacls failed (${String(res.status)}): ${res.stdout} ${res.stderr}`)
+}
+const currentUser = (): string => `${process.env.USERDOMAIN ?? ''}\\${process.env.USERNAME ?? ''}`
+/** A deny ACE for the current user on a root's folder, inherited below it, with only write rights (R3, CE-2). Set
+ *  through .NET, which leaves SYNCHRONIZE out of a deny rule; icacls's /deny adds it even to a list of specific rights
+ *  (measured: `(WD,AD,WEA,WA)` reads back as `(W)` and denies every listing too). Removed by `icacls /remove:d`. */
+async function denyWrites(r: Row, dir: string, rights: string): Promise<void> {
+  checkPlace(join(dir, 'x'), 'delete')
+  await r.ps.run(
+    `$p = ${psText(dir)}; $acl = Get-Acl -LiteralPath $p; $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule(${psText(currentUser())}, ${psText(rights)}, 'ContainerInherit, ObjectInherit', 'None', 'Deny'))); Set-Acl -LiteralPath $p -AclObject $acl`
+  )
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The part's hooks and the row runner (rows.md §4 "Stop rule")
+
+function partHooks(n: string): void {
+  beforeAll(async () => {
+    walk = await Walk.open(n)
+  }, testBudgetMs(5 * MIN))
+  afterAll(async () => {
+    if (walk === undefined) return
+    const problems = await walk.close()
+    expect(problems, 'the part\u{2019}s end').toEqual([])
+  }, testBudgetMs(5 * MIN))
+}
+
+/** One row: the body, then CLEAN whatever happened. A guard refusal or a failed CLEAN stops the part; W1's failure too.
+ *  Its result goes into the run marker (F10); a row UNTIL cut short is `stopped`, never `passed` (F7). */
+async function row(name: string, body: (r: Row) => Promise<void>): Promise<'passed' | 'stopped'> {
+  if (walk.stopped !== null) throw new Error(`the part stopped: ${walk.stopped}`)
+  if (walk.part !== '0' && !(PART_ROWS[walk.part] ?? []).includes(name)) throw new Error(`${name} is no row of part ${walk.part}`)
+  const r = new Row(walk, name)
+  let failure: unknown = null
+  let stopped = false
+  try {
+    await body(r)
+  } catch (err) {
+    if (err instanceof StopAfter) {
+      r.note(err.message)
+      stopped = true
+    } else failure = err
+  }
+  for (const stop of watchers) stop()
+  watchers.clear()
+  const problems = await r.clean()
+  r.run.time(`row ${name}`, Date.now() - r.started)
+  if (failure instanceof GuardRefusal) walk.stopped = `${name}: ${failure.message}`
+  else if (problems.length > 0) walk.stopped = `CLEAN of ${name}: ${problems.join(' | ')}`
+  else if (failure !== null && name === 'W1') walk.stopped = 'W1 failed: no park row means anything without the main path'
+  const result = failure !== null || problems.length > 0 ? 'failed' : stopped ? 'stopped' : 'passed'
+  walk.run.recordRow(walk.part, name, result)
+  if (failure !== null) {
+    r.run.log(`row ${name} FAILED: ${failure instanceof Error ? (failure.stack ?? failure.message) : String(failure)}`)
+    throw failure
+  }
+  expect(problems, `CLEAN of ${name}`).toEqual([])
+  return result === 'stopped' ? 'stopped' : 'passed'
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The flows the rows share
+
+function docFile(): string {
+  const dir = join(walk.run.dir, 'walk-docs')
+  const file = join(dir, `${DOC_TITLE}.txt`)
+  if (!fs.existsSync(file)) {
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(file, 'The update walk\u{2019}s document.\nIt must be listed after the update.\n', { flag: 'wx' })
+  }
+  return file
+}
+
+function page(app: AppRun): NonNullable<AppRun['page']> {
+  if (!app.page) throw new Error(`${app.kind} has no DevTools page`)
+  return app.page
+}
+
+/**
+ * S-16: a press whose final click may end the app. The page's answer, or, when the DevTools socket closed after the
+ * press's final-click signal (sent right before that click, at or after `since`, by default when this call began),
+ * `closed(signal, close)`: the expected end. A close with no such signal (before the final click) stays the failure it is.
+ */
+async function untilQuit<T>(r: Row, what: string, call: () => Promise<T>, closed: (s: PageSignal, err: PageClosed) => T, since = Date.now()): Promise<T> {
+  try {
+    return await call()
+  } catch (err) {
+    if (!(err instanceof PageClosed)) throw err
+    const s = err.signal('final-click', since)
+    if (s === undefined) throw err
+    r.note(`${what}: the page closed ${err.at - s.at} ms after the final click\u{2019}s signal (${err.why}): the app ended as the press meant`)
+    return closed(s, err)
+  }
+}
+
+/** The page loaded and the window API there (a reload in between is waited out). */
+async function settle(app: AppRun): Promise<void> {
+  const until = Date.now() + 60_000
+  for (;;) {
+    try {
+      if (await page(app).run<boolean>("return document.readyState === 'complete' && !!window.api && document.body.innerText.trim().length > 0", 10_000)) return
+    } catch {
+      // the page is reloading
+    }
+    if (Date.now() > until) throw new Error('the page did not settle')
+    await nap(500)
+  }
+}
+
+/** English (rows.md §4 "Language"): the stored choice and a reload when it was another. */
+async function english(app: AppRun): Promise<void> {
+  await settle(app)
+  if ((await page(app).eval<string | null>("localStorage.getItem('hilbertraum.uiLanguage')", 10_000)) !== 'en') {
+    await page(app).eval("localStorage.setItem('hilbertraum.uiLanguage', 'en'); setTimeout(() => location.reload(), 100); 'ok'", 10_000)
+    await nap(2500)
+    await settle(app)
+  }
+}
+
+/** Through the gate to the app shell (create or unlock), English saved in the settings too: the window applies a
+ *  setting it did not pick itself only when it loads the settings, so a changed language takes a reload. */
+async function toShell(r: Row, app: AppRun): Promise<void> {
+  const said = await page(app).run<string[]>(`return await w.toShell(${JSON.stringify(PASS)})`, 240_000)
+  r.note(`gate: ${said.join(' / ')}`)
+  await language(r, app, 'en', L.settings)
+}
+
+/** The create form (two password fields), from the welcome. */
+async function toCreateForm(app: AppRun): Promise<void> {
+  await page(app).run(
+    "await w.until(() => { if (document.querySelectorAll('.gate-card input[type=\"password\"]').length >= 2) return true; if (w.buttons(w.L.getStarted).length) w.click(w.L.getStarted); return false }, 'the create form', 60000); return 'ok'",
+    90_000
+  )
+}
+
+/** The walk's document added through the open dialog (dialog-open.ps1's way) and listed. */
+async function addDoc(r: Row, app: AppRun): Promise<void> {
+  await page(app).eval("(window.__walkPick = window.api.pickDocuments('files'), 'ok')", 10_000)
+  const said = await answerOpenDialog(r.ps, app.mainPid, docFile())
+  if (!said.startsWith('closed')) throw new Error(`the documents open dialog: ${said}`)
+  const listed = await page(app).run<boolean>(
+    `const p = await window.__walkPick; if (!p || !p.paths || p.paths.length !== 1) throw new Error('picked ' + JSON.stringify(p)); await window.api.importDocuments(p.paths, { pickerToken: p.token }); const end = Date.now() + 120000; for (;;) { const docs = await window.api.listDocuments(); if (docs.some((d) => String(d.title).includes(${JSON.stringify(DOC_TITLE)}))) return true; if (Date.now() > end) return false; await w.sleep(500) }`,
+    180_000
+  )
+  if (!listed) throw new Error('the document was not listed after its import')
+  r.note('the document was added')
+}
+async function docListed(app: AppRun): Promise<boolean> {
+  return page(app).run<boolean>(`const docs = await window.api.listDocuments(); return docs.some((d) => String(d.title).includes(${JSON.stringify(DOC_TITLE)}))`, 60_000)
+}
+
+interface Status {
+  import: { state: string }
+  handoff: unknown
+  drive: {
+    kind: string
+    inProgress?: boolean
+    staged?: { version: string } | null
+    offer?: { kind: string; version: string | null } | null
+    updated?: { version: string; summary: unknown } | null
+    outcome?: { code: string; version: string; params?: Record<string, unknown> } | null
+    lastAttempt?: { code: string; version: string } | null
+    olderThanDrive?: { version: string } | null
+  }
+}
+const status = (app: AppRun): Promise<Status> => page(app).eval<Status>('window.api.updatesStatus()', 30_000)
+
+/** An update file imported through the import button the screen shows (`open` first: the gate's sheet link). */
+async function importUpdate(r: Row, root: Root, app: AppRun, id: UpdateId, opts: { open?: string } = {}): Promise<void> {
+  const file = walk.manifest.updates[id].file
+  if (opts.open !== undefined) {
+    const opened = await page(app).run<string>(`await w.until(() => w.buttons(${JSON.stringify(opts.open)}).length > 0, 'the link', 30000); return w.click(${JSON.stringify(opts.open)})`, 40_000)
+    if (!opened.startsWith('clicked')) throw new Error(`the sheet: ${opened}`)
+  }
+  const t0 = Date.now()
+  const clicked = await page(app).run<string>("await w.until(() => w.buttons(w.L.importButton).length > 0, 'the import button', 30000); return w.click(w.L.importButton)", 40_000)
+  if (!clicked.startsWith('clicked')) throw new Error(`the import button: ${clicked}`)
+  const said = await answerOpenDialog(r.ps, app.mainPid, file, 60_000)
+  if (!said.startsWith('closed')) throw new Error(`the update open dialog: ${said}`)
+  const staged = await page(app).run<{ version: string | null; state: string }>(
+    "const end = Date.now() + 300000; for (;;) { const s = await window.api.updatesStatus(); const v = s.drive.kind === 'prepared' && s.drive.staged ? s.drive.staged.version : null; if (s.import.state === 'idle' && v) return { version: v, state: s.import.state }; if (Date.now() > end) return { version: v, state: s.import.state }; await w.sleep(300) }",
+    330_000
+  )
+  if (staged.version !== VB) throw new Error(`the import of ${id} staged ${String(staged.version)} (${staged.state})`)
+  r.run.time(`import ${id} (copy and hash)`, Date.now() - t0, root.leg)
+  r.note(`${id} imported and staged`)
+}
+
+/** The page helper's restart: press an offer's button, answer the restart dialog. */
+interface RestartSaid {
+  pressed: string
+  dialogButtons?: string[]
+  answered?: string
+  pressedAt?: number
+  /** How long the page waited for the offer's button, and when it found it (epoch ms). */
+  waitedMs?: number
+  foundAt?: number
+  /** The visible buttons, and the page's text (its first 700 characters), when the offer's button never came. */
+  visible?: string[]
+  text?: string
+}
+interface Pressed {
+  f: Facts
+  stop(): void
+  at: number
+}
+
+function facts(root: Root, offset: number, mainPid: number, n: number, snap: ApplyingSnapshot | null, id: UpdateId, startIds: Map<string, bigint | null>): Facts {
+  const m = walk.manifest
+  return { root, offset, from: VA, to: VB, mainPid, n, snap, update: m.updates[id], fromSha: m.vA.sha256, toSha: id === 'U-S' ? m.stub.sha256 : m.vB.sha256, startIds, launchers: m.launchers }
+}
+
+/** "Restart and update" (or `label`) pressed and confirmed; the app's tree is waited out (the acknowledgement plus its
+ *  quit). `startIds` defaults to the root's start files' ids now. */
+async function pressRestart(r: Row, root: Root, app: AppRun, id: UpdateId, opts: { label?: string; n?: number; startIds?: Map<string, bigint | null> } = {}): Promise<Pressed> {
+  const offset = r.logCount(root)
+  const startIds = opts.startIds ?? r.startFileIds(root)
+  // Cap (c): the app makes the lowest free finish-<n>; `n` must be it before the press.
+  const n = opts.n ?? 1
+  const standing = [1, 2, 3].filter((k) => fs.existsSync(at(root, 'updates', 'applying', `finish-${k}`)))
+  expect(standing, `finish-${n} is the lowest free marker before the press`).toEqual([1, 2, 3].filter((k) => k < n))
+  const pids = treeOf(app.stubPid, await processes(r.ps)).map((p) => p.pid)
+  const t0 = Date.now()
+  // F3: only what is written in applying/ from the press on counts (a Continue finds the killed apply's files there).
+  const watch = watchApplying(root, t0)
+  watchers.add(watch.stop)
+  r.pressedAt ??= t0
+  const label = opts.label ?? L.restart
+  // S-16: the confirm can end the app before its answer crosses DevTools; a close after the confirm's final-click
+  // signal answers what the page would have.
+  const said = await untilQuit(
+    r,
+    `"${label}"`,
+    () => page(app).run<RestartSaid>(`return await w.restart(${JSON.stringify(label)}, 'confirm')`, 240_000),
+    (s, err) => ({ ...(s.data as RestartSaid), answered: `${String((s.data as { answered?: unknown }).answered)} (the page closed after it: ${err.why})` })
+  )
+  if (said.foundAt !== undefined) {
+    // The offer's button after the window (a user sees the offer without its button that long).
+    r.run.time(`"${label}" button after the window`, said.foundAt - app.windowAt, root.leg)
+    r.note(`"${label}" button found ${said.foundAt - app.windowAt} ms after the window (the press waited ${said.waitedMs ?? 0} ms)`)
+  }
+  if (said.answered === undefined || !said.answered.startsWith('clicked')) {
+    watch.stop()
+    throw new Error(`the restart was not confirmed: ${JSON.stringify(said)}`)
+  }
+  r.note(`pressed "${label}"; the restart dialog's buttons: ${(said.dialogButtons ?? []).join(' | ')}`)
+  const pressed = said.pressedAt ?? t0
+  // The old app at the hand-off: its stub ends after its main (it removes its per-start app\ folder first, #1043's
+  // fix); the apply waits for the stub (record §5.11, spike 1's budget). Polled every 20 ms: each exit to within that.
+  let mainExit: number | null = null
+  let stubExit: number | null = null
+  const until = Date.now() + 60_000
+  while (pids.some(alive) && Date.now() < until) {
+    const now = Date.now()
+    if (mainExit === null && !alive(app.mainPid)) mainExit = now
+    if (stubExit === null && !alive(app.stubPid)) stubExit = now
+    await nap(20)
+  }
+  const now = Date.now()
+  mainExit ??= alive(app.mainPid) ? null : now
+  stubExit ??= alive(app.stubPid) ? null : now
+  app.page?.close()
+  app.page = null
+  if (pids.some(alive)) {
+    watch.stop()
+    throw new Error('the app did not end within 60 s of the confirmed restart')
+  }
+  r.run.time('press to the app gone', Date.now() - pressed, root.leg)
+  if (mainExit !== null && stubExit !== null) {
+    r.run.time('the old app at the hand-off: main\u{2019}s exit to its stub\u{2019}s exit', stubExit - mainExit, root.leg)
+    r.note(`the old app at the hand-off: main ${app.mainPid} ended ${mainExit - pressed} ms after the press, its stub ${app.stubPid} ${stubExit - mainExit} ms after main (20 ms polls)`)
+  }
+  if (watch.snap.stale.length > 0) r.note(`applying/ held files from before the press (F3: counted only once made or written again): ${watch.snap.stale.join(', ')}; counted so far: ${watch.snap.names.join(', ')}`)
+  return { f: facts(root, offset, app.mainPid, n, watch.snap, id, startIds), stop: watch.stop, at: pressed }
+}
+
+function lines(r: Row, p: Pressed): string[] {
+  return r.since(p.f.root, p.f.offset)
+}
+function timeHandoff(r: Row, p: Pressed): void {
+  const started = lines(r, p).find((l) => isLine(l, appWriter, 'handoff-started', `version=${VB} ms=`))
+  const ms = started === undefined ? null : /\bms=(\d+)/.exec(started)?.[1]
+  if (ms) r.run.time('handoff-started ms=', Number(ms), p.f.root.leg)
+}
+
+/** H (B4: first). */
+function assertH(r: Row, p: Pressed): void {
+  timeHandoff(r, p)
+  expect(checkH(p.f, lines(r, p)), 'H').toEqual([])
+}
+
+/** The apply's cmd.exe by the Q2 rule (one), within `ms`. */
+async function applyCmd(r: Row, ms = 15_000): Promise<number> {
+  const until = Date.now() + ms
+  for (;;) {
+    const cmds = await r.applyCmds()
+    if (cmds.length === 1) return cmds[0]!.pid
+    if (cmds.length > 1) throw new Error(`${cmds.length} apply cmd.exe match the Q2 rule`)
+    if (Date.now() > until) throw new Error('no apply cmd.exe matches the Q2 rule')
+    await nap(200)
+  }
+}
+
+/** Ends the apply's cmd by its id (/T /F) and waits for it to go. */
+async function endApply(r: Row, pid: number, why: string): Promise<void> {
+  await r.kill(pid, why)
+  const until = Date.now() + 30_000
+  while (alive(pid) && Date.now() < until) await nap(100)
+  expect(alive(pid), 'the apply cmd ended').toBe(false)
+  expect(await r.applyCmds(), 'no apply cmd left').toEqual([])
+}
+
+/** Waits for the apply's `start` line (or a refusing result), then for applying/ to go; answers T's problems. */
+async function waitT(r: Row, p: Pressed, ms = 6 * MIN): Promise<string[]> {
+  const w = applyWriter(VB)
+  const line = await r.waitLine(p.f.root, p.f.offset, (l) => isLine(l, w, 'start', `os=win32 version=${VB}`) || (isLine(l, w, 'result') && !l.includes(' code=applied')), ms)
+  if (line === null) throw new Error(`no start line of the apply within ${ms} ms`)
+  if (!isLine(line, w, 'start')) throw new Error(`the apply ended otherwise: ${line}`)
+  const until = Date.now() + 60_000
+  while (fs.existsSync(at(p.f.root, 'updates', 'applying')) && Date.now() < until) await nap(200)
+  p.stop()
+  r.run.time('press to the apply\u{2019}s start line', Date.now() - p.at, p.f.root.leg)
+  return checkT(p.f, lines(r, p))
+}
+
+/** CONF-AP: the apply's vB (from the root, its stub's parent a cmd) to its window and its confirmation. */
+async function confAp(r: Row, p: Pressed, applySeen: ReadonlySet<number> = new Set()): Promise<AppRun> {
+  const ap = await r.appFrom(p.f.root, exeName(VB), p.at, 'AP')
+  r.run.time('press to the vB window', Date.now() - p.at, p.f.root.leg)
+  const stub = (await processes(r.ps)).find((x) => x.pid === ap.stubPid)
+  if (stub !== undefined && applySeen.size > 0) expect(applySeen.has(stub.parent), 'the AP stub\u{2019}s parent is the apply\u{2019}s cmd').toBe(true)
+  r.note(`AP vB stub ${ap.stubPid} parent ${String(stub?.parent)}; apply cmds seen ${[...applySeen].join(', ') || 'none'}`)
+  await confirmed(r, p, ap)
+  return ap
+}
+/** F13: "window to confirmed" is the confirmed file's creation time less the window's time (this machine's clock, both),
+ *  read without the 1000 ms nap below (that nap only lets the log lines land before CONF's check). At or below 0: the
+ *  app confirms at or before its window. */
+async function confirmed(r: Row, p: Pressed, app: AppRun): Promise<void> {
+  const file = at(p.f.root, 'updates', 'confirmed', `${VB}_win32`)
+  const until = Date.now() + 90_000
+  while (!fs.existsSync(file) && Date.now() < until) await nap(200)
+  let made: number | null = null
+  try {
+    made = Math.round(fs.statSync(file).birthtimeMs)
+  } catch {
+    // not made: CONF's check names it
+  }
+  if (made !== null) {
+    r.run.time(`${app.kind} vB window to confirmed (the file\u{2019}s creation time less the window\u{2019}s)`, made - app.windowAt, p.f.root.leg)
+    r.note(`${app.kind}: confirmed/${VB}_win32 made ${made - app.windowAt} ms after the window (its creation time; negative: before)`)
+  }
+  await nap(1000)
+  expect(checkConf(p.f, lines(r, p)), `CONF-${app.kind}`).toEqual([])
+}
+async function confBx(r: Row, p: Pressed, app: AppRun): Promise<void> {
+  await confirmed(r, p, app)
+  const s = await status(app)
+  expect(s.drive.updated?.version, 'CONF-BX: status.drive.updated').toBe(VB)
+}
+
+/** The no-console check (review-3 duty): while the apply runs, no visible window is owned by a cmd.exe or conhost.exe
+ *  of its tree, and no terminal process starts; the apply's cmd ids seen on the way. */
+function watchConsoles(r: Row, since: number): { stop(): Promise<{ consoles: string[]; applyCmds: Set<number> }> } {
+  const consoles: string[] = []
+  const seen = new Set<number>()
+  let going = true
+  const loop = (async () => {
+    while (going) {
+      try {
+        const procs = await processes(r.ps)
+        const cmds = procs.filter((p) => r.isApplyCmd(p))
+        for (const c of cmds) seen.add(c.pid)
+        const tree = cmds.flatMap((c) => treeOf(c.pid, procs)).filter((p) => /^(cmd|conhost)\.exe$/i.test(p.name))
+        for (const w of await windowsOf(r.ps, tree.map((p) => p.pid))) if (w.visible) consoles.push(`${w.pid} ${w.cls} "${w.title}"`)
+        for (const t of procs.filter((p) => /^(WindowsTerminal|OpenConsole)\.exe$/i.test(p.name) && p.created >= since)) consoles.push(`${t.name} ${t.pid} started`)
+      } catch (err) {
+        consoles.push(`the watch failed: ${String(err)}`)
+      }
+      await nap(250)
+    }
+  })()
+  return {
+    stop: async () => {
+      going = false
+      await loop
+      return { consoles: [...new Set(consoles)], applyCmds: seen }
+    }
+  }
+}
+
+/** The support copy's start-files line after a clean update to vB: each start file found by its entry's root name and
+ *  compared (record §5.9 "Start files", CF-90; `start-hilbertraum.sh` carries no `install_as`). */
+const START_FILES_SAME = 'Start files: Start HilbertRaum.cmd=same, Start HilbertRaum.command=same, start-hilbertraum.sh=same, READ ME FIRST.txt=same'
+
+/** A support read: the copy pressed in the window, the clipboard read, its text saved before and put back (Q10). `here`:
+ *  the notice on screen (the third start mode's), its closed "Details for support" opened by its summary first. */
+async function supportRead(r: Row, app: AppRun, where: 'settings' | 'gate' | 'here'): Promise<string> {
+  if (where === 'settings') await page(app).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+  else if (where === 'gate') await page(app).run("await w.until(() => w.buttons(w.L.gateUpdates).length > 0, 'the gate link', 30000); return w.click(w.L.gateUpdates)", 40_000)
+  else {
+    const opened = await page(app).run<string>(
+      `const s = await w.until(() => [...document.querySelectorAll('details.tech-details > summary')].find((x) => x.textContent === ${JSON.stringify(en['updates.notice.details'])}), 'Details for support', 30000); if (!s.parentElement.open) s.click(); return 'opened'`,
+      40_000
+    )
+    r.note(`support read here: ${opened}`)
+  }
+  await page(app).run("return await w.until(() => w.buttons(w.L.supportCopy).length > 0, 'the support copy', 30000) && 'ok'", 40_000)
+  const text = await r.supportRead(app)
+  fs.writeFileSync(join(walk.run.dir, `support-${r.name}-${Date.now()}.txt`), text, { flag: 'wx' })
+  return text
+}
+
+/** A UI language saved in the settings (and the window's mirror), the window reloaded when it shows another, waited for
+ *  in the navigation (through the gate again if the reload shows it). */
+async function language(r: Row, app: AppRun, lang: 'en' | 'de', settingsLabel: string): Promise<void> {
+  const shows = `[...document.querySelectorAll('nav.sidebar .nav-label')].some((x) => x.textContent === ${JSON.stringify(settingsLabel)})`
+  await page(app).eval(`localStorage.setItem('hilbertraum.uiLanguage', '${lang}'); window.api.updateSettings({ uiLanguage: '${lang}' }).then(() => 'ok')`, 30_000)
+  if (await page(app).eval<boolean>(shows, 10_000)) return
+  await page(app).eval("setTimeout(() => location.reload(), 100); 'ok'", 10_000)
+  await nap(2500)
+  await settle(app)
+  const said = await page(app).run<string[]>(`return await w.toShell(${JSON.stringify(PASS)})`, 240_000)
+  if (said.length > 1) r.note(`gate after the reload: ${said.join(' / ')}`)
+  await page(app).run(`return await w.until(() => ${shows}, 'the ${lang} navigation', 30000) && 'ok'`, 40_000)
+}
+
+/** Lock now from the shell. */
+async function lockNow(app: AppRun): Promise<void> {
+  await page(app).run("await w.until(() => w.buttons(w.L.lockNow).length > 0, 'Lock now', 30000); w.click(w.L.lockNow); return await w.until(() => document.querySelector('.gate-card'), 'the unlock card', 60000) && 'ok'", 90_000)
+}
+
+/** The text of the window's body. */
+const body = (app: AppRun): Promise<string> => page(app).eval<string>('document.body.innerText', 30_000)
+/** The notices' reference lines on screen: they sit in the closed "Details for support" part (UpdateNotice.tsx
+ *  NoticeParts), which innerText skips, so they are read by textContent. */
+const references = (app: AppRun): Promise<string> =>
+  page(app).eval<string>("[...document.querySelectorAll('details.tech-details p.hint')].map((p) => p.textContent).join('\\n')", 30_000)
+
+/** A free folder for a moved file (inside the run folder, removed at the row's end). */
+function aside(r: Row): string {
+  const dir = join(walk.run.dir, `aside-${r.name}`)
+  fs.mkdirSync(dir, { recursive: true })
+  return dir
+}
+function removeAside(r: Row): void {
+  const dir = join(walk.run.dir, `aside-${r.name}`)
+  if (!fs.existsSync(dir)) return
+  checkPlace(join(dir, 'x'), 'delete')
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+}
+
+/** The root's start-file start, the app it started from `name` followed to its window. */
+async function sfApp(r: Row, root: Root, name: string): Promise<{ app: AppRun; code: number | null }> {
+  const t0 = Date.now()
+  const sf = await r.startFile(root)
+  const app = await r.appFrom(root, name, t0, 'SF')
+  return { app, code: sf.code }
+}
+
+/** A bare start of vA to the shell (create or unlock) with the document, or to the create form. */
+async function vaReady(r: Row, root: Root, to: 'shell' | 'create-form', opts: { doc?: boolean; env?: Record<string, string>; exe?: string } = {}): Promise<AppRun> {
+  const app = await r.bare(root, opts.exe ?? at(root, exeName(VA)), { env: opts.env })
+  await english(app)
+  if (to === 'create-form') {
+    await toCreateForm(app)
+    return app
+  }
+  await toShell(r, app)
+  if (opts.doc !== false) await addDoc(r, app)
+  return app
+}
+
+/** The root's apps (HilbertRaum-*-portable.exe at its top). */
+const rootApps = (root: Root): string[] => fs.readdirSync(root.path).filter((n) => /^HilbertRaum-.*-portable\.exe$/i.test(n))
+
+/** Waits for a log line since `offset`; fails with `what` when none comes. */
+async function line(r: Row, root: Root, offset: number, match: (l: string) => boolean, what: string, ms = 60_000): Promise<string> {
+  const found = await r.waitLine(root, offset, match, ms)
+  if (found === null) throw new Error(`no ${what} line within ${ms} ms; the log since: ${JSON.stringify(r.since(root, offset).slice(-12))}`)
+  return found
+}
+
+/** The J-state checks again `ms` later, the apply still alive and parked. */
+async function stillParked(r: Row, root: Root, pid: number, check: () => string[], ms: number, what: string): Promise<void> {
+  const before = r.logCount(root)
+  await nap(ms)
+  expect(alive(pid), `${what}: the apply is alive ${ms} ms later`).toBe(true)
+  expect(check(), `${what} ${ms} ms later`).toEqual([])
+  r.note(`${what} still holds ${ms} ms later (${r.logCount(root) - before} new log lines)`)
+}
+
+/** No new log line for `ms` (tells a parked step from the mutants' quick ends). */
+async function quiet(r: Row, root: Root, ms: number, what: string): Promise<void> {
+  const before = r.logCount(root)
+  await nap(ms)
+  expect(r.since(root, before), `${what}: no new log line for ${ms} ms`).toEqual([])
+}
+
+/**
+ * #1043's proof (K3, CE-D1's held starts), from Row.watchStarts: every start ran from a per-start folder of its own, and
+ * the primary's `app\` kept its full file count (its `7z-out\`'s, which stays beside it while its stub lives) from its
+ * window until after every held stub had ended. `nsBefore`: the per-start folders before the held starts (the AP's may
+ * be among them; any other is no start of this watch).
+ */
+function provePerStart(r: Row, sw: StartsWatch, ap: AppRun, nsBefore: ReadonlySet<string>): void {
+  const primary = basename(dirname(ap.unpack))
+  const folders = new Map<string, { app: number; z: number; first: number; last: number }>()
+  for (const s of sw.samples) {
+    for (const [n, f] of Object.entries(s.folders)) {
+      if (n !== primary && nsBefore.has(n)) continue
+      const known = folders.get(n) ?? { app: -1, z: -1, first: s.at, last: s.at }
+      folders.set(n, { app: Math.max(known.app, f.app ?? -1), z: Math.max(known.z, f.z ?? -1), first: known.first, last: s.at })
+    }
+  }
+  const rel = (t: number): string => `${t - ap.windowAt >= 0 ? '+' : ''}${t - ap.windowAt} ms`
+  const stubs = [...sw.stubs.entries()].map(([pid, s]) => `${pid}${pid === sw.apStub ? ' (AP)' : ''} seen ${rel(s.first)} to ${rel(s.last)}`)
+  const mains = [...sw.mains.entries()].map(([pid, m]) => `${pid} in ${m.ns} seen ${rel(m.first)} to ${rel(m.last)}`)
+  r.note(`#1043: ${sw.stubs.size} stubs (times from the AP window): ${stubs.join('; ')}`)
+  r.note(`#1043: ${folders.size} per-start folders: ${[...folders.entries()].map(([n, f]) => `${n}${n === primary ? ' (AP)' : ''} app\\ max ${f.app < 0 ? 'never' : f.app} files, 7z-out\\ max ${f.z < 0 ? 'never' : f.z}, seen ${rel(f.first)} to ${rel(f.last)}`).join('; ')}`)
+  r.note(`#1043: ${sw.mains.size} main processes: ${mains.join('; ')}`)
+  expect(sw.stubs.size, '#1043: the AP stub and the three held starts\u{2019} stubs').toBe(4)
+  expect(folders.has(primary), '#1043: the AP\u{2019}s per-start folder was watched').toBe(true)
+  expect(folders.size, '#1043: one per-start folder per start (distinct)').toBe(sw.stubs.size)
+  const mainNs = [...sw.mains.values()].map((m) => m.ns)
+  expect(mainNs.filter((n) => !folders.has(n)), '#1043: every main runs from a watched per-start folder').toEqual([])
+  expect(new Set(mainNs).size, '#1043: no two mains share a per-start folder').toBe(mainNs.length)
+  // The primary's app\ from its window on: its full count in every sample, the last one after the held stubs ended.
+  const fromWindow = sw.samples.filter((s) => s.at >= ap.windowAt)
+  const full = fromWindow[0]?.folders[primary]?.z ?? null
+  const counts = fromWindow.map((s) => s.folders[primary]?.app ?? null)
+  const last = sw.samples[sw.samples.length - 1]
+  const heldEnd = Math.max(...[...sw.stubs.entries()].filter(([pid]) => pid !== sw.apStub).map(([, s]) => s.last))
+  const known = counts.filter((c): c is number => c !== null)
+  r.note(
+    `#1043: the AP\u{2019}s app\\ files: full ${String(full)} (its 7z-out\\ at the window), at the window ${String(counts[0])}, min ${known.length > 0 ? Math.min(...known) : 'none'} over ${counts.length} samples from the window to ${last === undefined ? '?' : rel(last.at)} (the held stubs last seen ${rel(heldEnd)})`
+  )
+  expect(full, '#1043: the AP\u{2019}s 7z-out\\ count at its window').toBeGreaterThan(0)
+  expect(counts.filter((c) => c !== full), '#1043: the AP\u{2019}s app\\ keeps its full file count from its window').toEqual([])
+  expect(last?.stubs.filter((pid) => pid !== sw.apStub), '#1043: the last sample after every held stub ended').toEqual([])
+  expect(last !== undefined && last.at > heldEnd && last.at >= ap.windowAt, '#1043: the last sample is after the window and the held stubs').toBe(true)
+}
+
+/** A killed stub's per-start folders (made in the walk's TEMP since `since`, not yet named): each one's size into the
+ *  log, and onto the row's list CLEAN must empty (K5). */
+function leftovers(r: Row, since: number, what: string): void {
+  const made = nsFolders(walk.appTemp)
+    .map((n) => join(walk.appTemp, n))
+    .filter((d) => !r.mustGo.includes(d) && fs.statSync(d).birthtimeMs >= since)
+  if (made.length === 0) r.note(`${what}: no per-start folder left (killed before it made one, or removed)`)
+  for (const d of made) {
+    const { files, bytes } = filesIn(d)
+    r.note(`${what}: its per-start folder ${basename(d)} is left with ${bytes} bytes in ${files} files (app\\ ${fs.existsSync(join(d, 'app')) ? filesIn(join(d, 'app')).files : 'absent'}, 7z-out\\ ${fs.existsSync(join(d, '7z-out')) ? filesIn(join(d, '7z-out')).files : 'absent'})`)
+    r.mustGo.push(d)
+  }
+}
+
+/** The R5 control: every named check on a root no apply ever touched must report problems (B12). */
+function controlFacts(root: Root, offset: number, startIds: Map<string, bigint | null>): Facts {
+  return facts(root, offset, 0, 1, null, 'U-B', startIds)
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// G0: the guards (every part)
+
+async function g0(r: Row): Promise<void> {
+  const m = walk.manifest
+  // (1) APPDATA must be set; the walk profile is absent (the part's start removed it). The user's own profile is not
+  // read at all: the brief forbids opening it (a deviation from rows.md G0 (1), reported).
+  const saved = process.env.APPDATA
+  try {
+    process.env.APPDATA = ''
+    expect(() => appData(), 'an empty APPDATA is refused').toThrow(GuardRefusal)
+  } finally {
+    process.env.APPDATA = saved
+  }
+  expect(fs.existsSync(walkProfile()), 'the walk profile is absent').toBe(false)
+  // (2) the decoys run.
+  expect(walk.decoysAlive(), 'the decoys run').toBe(true)
+  // (3) each bad case is refused.
+  const refusals: string[] = []
+  const refused = async (what: string, f: () => unknown): Promise<void> => {
+    try {
+      await f()
+    } catch (err) {
+      if (err instanceof GuardRefusal) {
+        refusals.push(what)
+        r.note(`refused ${what}: ${err.message}`)
+        return
+      }
+      throw err
+    }
+    throw new Error(`the guard let ${what} through`)
+  }
+  const nonEmpty = join(walk.run.dir, 'g0-nonempty')
+  fs.mkdirSync(nonEmpty)
+  fs.writeFileSync(join(nonEmpty, 'x.txt'), 'x')
+  try {
+    await refused('a non-empty folder as a root', () => checkPlace(nonEmpty, 'new-root'))
+  } finally {
+    fs.rmSync(nonEmpty, { recursive: true, force: true })
+  }
+  await refused('a root outside the allowed parents', () => checkPlace(`C:\\hr-walk-outside-${walk.run.id}`, 'new-root'))
+  await refused('a temp folder that is no marked run folder', () => checkPlace(join(realTemp(), `hr-walk-unmarked-${walk.run.id}`, 'x'), 'new-root'))
+  await refused('D:\\', () => checkPlace('D:\\', 'new-root'))
+  await refused('a D: path', () => checkPlace('D:\\HR-P7\\T7.7b\\x', 'delete'))
+  await refused('an F: path', () => checkPlace('F:\\HR-P7\\T7.7b\\x', 'new-root'))
+  await refused('the run folder itself', () => checkPlace(walk.run.dir, 'delete'))
+  const a = join(walk.run.dir, 'g0-a')
+  const b = join(walk.run.dir, 'g0-b')
+  fs.mkdirSync(a)
+  fs.mkdirSync(b)
+  const letter = substFree(a)
+  try {
+    checkSubst(letter, a)
+    await refused('a subst letter over another folder', () => checkSubst(letter, b))
+  } finally {
+    expect(substRemove(letter), 'the G0 letter removed').toBe(true)
+    fs.rmSync(a, { recursive: true, force: true })
+    fs.rmSync(b, { recursive: true, force: true })
+  }
+  await refused('a kill of the decoy HilbertRaum.exe', () => r.kill(walk.decoyPid, 'G0 probe'))
+  await refused('a kill of the decoy cmd.exe naming .\\apply.cmd', () => r.kill(walk.decoyCmdPid, 'G0 probe'))
+  if (walk.part === '3') {
+    const stick = process.env[STICK_VARIABLE] ?? ''
+    expect(stickParent(stick), 'the stick\u{2019}s walk folder').toBe(stick)
+    await refused('a stick path outside its walk folder', () => checkPlace(`${stick.slice(0, 3)}HR-P7\\other\\x`, 'new-root'))
+  }
+  expect(refusals.length).toBe(walk.part === '3' ? 11 : 10)
+  expect(walk.decoysAlive(), 'the decoys survived the probes').toBe(true)
+  // (4) each build is the walk's; (5) three distinct builds, unchanged since part 0.
+  for (const b of [m.vA, m.vB, m.stub]) {
+    expect(asarPackageName(b.asar), 'the asar\u{2019}s package name').toBe(WALK_PACKAGE)
+    expect(fileSha(b.exe), 'the build is unchanged since part 0').toBe(b.sha256)
+  }
+  expect(new Set([m.vA.sha256, m.vB.sha256, m.stub.sha256]).size, 'vA, vB and the stub differ').toBe(3)
+  for (const [id, u] of Object.entries(m.updates)) expect(fileSha(u.file), `${id} is unchanged since part 0`).toBe(u.sha256)
+  // (6) F8: the builds are HEAD's in what they build and run (read at the part's open; a change elsewhere only logged).
+  expect(walk.buildsDrift, 'F8: the builds against HEAD in BUILD_PATHS').toBeNull()
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Part 0
+
+describe.runIf(part('0'))('update walk part 0: the builds and the update files', () => {
+  partHooks('0')
+  it(
+    'builds vA, vB and the stub, signs the seven update files and keeps them',
+    async () => {
+      const built = await makeBuilds(walk.run)
+      for (const b of [built.vA, built.vB, built.stub]) expect(asarPackageName(b.asar)).toBe(WALK_PACKAGE)
+      expect(new Set([built.vA.sha256, built.vB.sha256, built.stub.sha256]).size).toBe(3)
+      expect(Object.keys(built.updates).length).toBe(7)
+      // In a reused run folder (HILBERTRAUM_UPDATE_WALK_RUN) the new builds take the old ones' place only now.
+      const m = adoptBuilds(walk.run, built)
+      expect(walk.run.manifest(), 'builds.json names the builds where they now are').toEqual(m)
+      walk.run.log(`part 0 done: run ${walk.run.id}, commit ${m.commit}`)
+    },
+    testBudgetMs(40 * MIN)
+  )
+})
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Part 1: the core
+
+describe.runIf(part('1'))('update walk part 1: the core', () => {
+  partHooks('1')
+
+  it('G0: the guards', () => row('G0', g0), testBudgetMs(5 * MIN))
+
+  it(
+    'W1: the main path (CE-1, CE-4, CE-D2)',
+    () =>
+      row('W1', async (r) => {
+        const m = walk.manifest
+        const root = r.root('A')
+        // CF-82, before the first start-file start: the root's exe is vA's bytes, whose app.asar is named
+        // @hilbertraum/desktop-walk, so an argument-less start can only use %APPDATA%\@hilbertraum\desktop-walk.
+        expect(fileSha(at(root, exeName(VA))), 'CF-82: the root exe is vA').toBe(m.vA.sha256)
+        expect(asarPackageName(m.vA.asar), 'CF-82: vA\u{2019}s package name').toBe(WALK_PACKAGE)
+        r.step(1)
+        // 2 SF vA: the start path, and an argument-less start names the walk profile (the launch guard in follow()).
+        const sf = await sfApp(r, root, exeName(VA))
+        r.note(`SF vA: the start file\u{2019}s cmd ended ${String(sf.code)}, window "${sf.app.title}"`)
+        await r.quit(sf.app)
+        r.step(2)
+        // 3 BX vA: a workspace, the document, Settings → Updates, U-B staged.
+        const va = await vaReady(r, root, 'shell')
+        await page(va).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+        await importUpdate(r, root, va, 'U-B')
+        r.step(3)
+        // 4 "Restart and update", then "Not now": nothing written to applying/, the offer stays. The log takes exactly one
+        // `handoff-aborted` line ("the user's abort choice", record §5.4's update.log events), and nothing else of the
+        // hand-off (rows.md said "no new handoff-* line"; the record decides).
+        const offset4 = r.logCount(root)
+        const notNow = await page(va).run<RestartSaid>("return await w.restart(w.L.restart, 'notNow')", 240_000)
+        expect(notNow.answered, 'Not now pressed').toMatch(/^clicked/)
+        expect([...(notNow.dialogButtons ?? [])].sort(), 'the restart dialog\u{2019}s two buttons').toEqual([L.notNow, L.restart].sort())
+        await page(va).run("return await w.until(() => !w.restartDialog(), 'the dialog gone', 20000) && 'ok'", 30_000)
+        await nap(1500)
+        expect(fs.existsSync(at(root, 'updates', 'applying')), 'Not now: no applying/').toBe(false)
+        const aborted = r.since(root, offset4).filter((l) => /^r1-app win32 handoff-/.test(l))
+        expect(aborted.length, 'Not now: one hand-off line').toBe(1)
+        expect(isLine(aborted[0] ?? '', appWriter, 'handoff-aborted', `version=${VB}`), 'Not now: it is handoff-aborted').toBe(true)
+        expect((await status(va)).drive.offer?.kind, 'Not now: the offer stays').toBe('ready')
+        r.step(4)
+        // 5 "Restart and update", then "Restart and update": H first (B4).
+        const consoles = watchConsoles(r, Date.now())
+        const p = await pressRestart(r, root, va, 'U-B')
+        assertH(r, p)
+        r.step(5)
+        // 6 T and CONF-AP; no console window while the apply ran.
+        const tProblems = await waitT(r, p)
+        const seen = await consoles.stop()
+        expect(tProblems, 'T').toEqual([])
+        expect(seen.consoles, 'no console window while the apply ran').toEqual([])
+        r.note(`apply cmd.exe seen while it ran: ${[...seen.applyCmds].join(', ') || 'none (it ran unparked)'}`)
+        const ap = await confAp(r, p, seen.applyCmds)
+        r.step(6)
+        // 7 BX vB: unlock, the document; support read 2; German Diagnostics and its copy; back to English.
+        await r.quit(ap)
+        const vb = await r.bare(root, at(root, exeName(VB)))
+        await english(vb)
+        await toShell(r, vb)
+        expect(await docListed(vb), 'vB lists the document vA added').toBe(true)
+        const read2 = await supportRead(r, vb, 'settings')
+        // The applied line as last-result.txt holds it (handoff.txt has no token: the apply draws its own).
+        const applied = lastResultLines(root).filter((l) => l.startsWith(`applied ${VB} `)).pop() ?? '<no applied line>'
+        expect(read2, 'support read 2: the applied line').toContain(applied)
+        expect(read2, 'support read 2: the apply\u{2019}s lines').toContain(`${applyWriter(VB)} win32 result code=applied`)
+        // Each start file by its entry's root name (record §5.9 "Start files", CF-90): after a clean update, four `same`.
+        expect(read2, 'support read 2: the start files').toContain(START_FILES_SAME)
+        await language(r, vb, 'de', L_DE.settings)
+        await page(vb).run(`return await w.settingsTab(${JSON.stringify(L_DE.settings)}, ${JSON.stringify(L_DE.diagnosticsTab)})`, 60_000)
+        const deBody = await body(vb)
+        expect(deBody, 'Diagnostics (de): the prepared-update row').toContain(L_DE.stagedRow)
+        expect(deBody, 'Diagnostics (de): the last-attempt row').toContain(L_DE.lastRow)
+        const saved = await clipboardText(r.ps)
+        let report = ''
+        try {
+          const copied = await page(vb).run<string>(
+            `const b = w.buttons(${JSON.stringify(L_DE.copy)})[0]; if (!b) return 'no copy button'; b.click(); return await w.until(() => document.body.innerText.includes(${JSON.stringify(L_DE.copied)}) ? 'copied' : null, 'the copy line', 30000)`,
+            40_000
+          )
+          expect(copied, 'the German Diagnostics copy').toBe('copied')
+          report = (await clipboardText(r.ps)) ?? ''
+        } finally {
+          await setClipboardText(r.ps, saved)
+        }
+        fs.writeFileSync(join(walk.run.dir, `diagnostics-de-${r.name}-${Date.now()}.txt`), report, { flag: 'wx' })
+        expect(report, 'the copied report (de)').toContain(L_DE.lastRow)
+        await language(r, vb, 'en', L.settings)
+        r.step(7)
+        // 8 CE-4: a stale unconfirmed.txt naming 0.1.99-e2e: one unconfirmed-stale line, the file gone, nothing confirmed.
+        await r.quit(vb)
+        const confirmedBefore = fs.readdirSync(at(root, 'updates', 'confirmed')).sort()
+        const offset8 = r.logCount(root)
+        fs.writeFileSync(at(root, 'updates', 'unconfirmed.txt'), `0.1.99-e2e ${randomBytes(16).toString('hex')}\r\n`, { flag: 'wx' })
+        const vb2 = await r.bare(root, at(root, exeName(VB)))
+        await line(r, root, offset8, (l) => isLine(l, appWriter, 'unconfirmed-stale'), 'unconfirmed-stale', 30_000)
+        await nap(1000)
+        expect(r.since(root, offset8).filter((l) => isLine(l, appWriter, 'unconfirmed-stale')).length, 'CE-4: one unconfirmed-stale line').toBe(1)
+        expect(fs.existsSync(at(root, 'updates', 'unconfirmed.txt')), 'CE-4: the stale file is gone').toBe(false)
+        expect(fs.readdirSync(at(root, 'updates', 'confirmed')).sort(), 'CE-4: nothing new confirmed').toEqual(confirmedBefore)
+        await r.quit(vb2)
+        r.step(8)
+        // 9 CE-D2: vB moved aside; the start file restores vA from previous\ and starts it; vA opens vB's data.
+        const offset9 = r.logCount(root)
+        fs.renameSync(join(root.dir, exeName(VB)), join(aside(r), exeName(VB)))
+        const restored = await sfApp(r, root, exeName(VA))
+        await line(r, root, offset9, (l) => /^\S+ win32 launcher-restore pick=/.test(l), 'launcher-restore pick=', 10_000)
+        await r.quit(restored.app)
+        const va2 = await r.bare(root, at(root, exeName(VA)))
+        await english(va2)
+        await toShell(r, va2)
+        expect(await docListed(va2), 'vA lists the document after vB ran').toBe(true)
+        await r.quit(va2)
+        expect(rootApps(root), 'CE-D2: one root app, vA').toEqual([exeName(VA)])
+        expect(fileSha(at(root, exeName(VA))), 'CE-D2: the root app is vA').toBe(m.vA.sha256)
+        expect(fs.existsSync(at(root, 'updates', 'previous', exeName(VA))), 'CE-D2: previous\\ without vA').toBe(false)
+        removeAside(r)
+        r.step(9)
+      }),
+    testBudgetMs(40 * MIN)
+  )
+
+  it(
+    'K1: parked in the wait (J1), read 1, recovered by Continue from the unlock card\u{2019}s place',
+    () =>
+      row('K1', async (r) => {
+        const root = r.root('A')
+        const va = await vaReady(r, root, 'shell')
+        await page(va).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+        await importUpdate(r, root, va, 'U-B')
+        r.step(1)
+        const hold = await r.hold(at(root, exeName(VA)), 'Read')
+        r.step(2)
+        const p = await pressRestart(r, root, va, 'U-B')
+        r.step(3)
+        assertH(r, p)
+        const cmd = await applyCmd(r)
+        expect(checkJ1(p.f, lines(r, p)), 'J1').toEqual([])
+        await stillParked(r, root, cmd, () => checkJ1(p.f, lines(r, p)), 5000, 'J1')
+        r.step(4)
+        // 5 read 1 in the old app while the apply is parked (the gate's sheet: no unlock needed).
+        const va2 = await r.bare(root, at(root, exeName(VA)))
+        await english(va2)
+        const read1 = await supportRead(r, va2, 'gate')
+        // hand-offs=0, not rows.md's 1: the instance that takes the lock deletes every launch-<n> and finish-<n>
+        // (record "Markers on the lock", W-7; apply.cmd :marks), and the parked apply took it.
+        expect(read1, 'support read 1').toMatch(new RegExp(`Update in progress: yes version=${VB.replace(/\./g, '\\.')} launches=0 hand-offs=0 started=yes`))
+        await r.quit(va2)
+        r.step(5)
+        // 6 the apply ended by its id; J1 holds again.
+        await endApply(r, cmd, 'K1: the park in the wait')
+        await hold.release()
+        expect(checkJ1(p.f, lines(r, p)), 'J1 after the kill').toEqual([])
+        r.step(6)
+        // 7 recovery: Continue everywhere it is offered; the import refused; Lock; Continue in the card's place.
+        const va3 = await r.bare(root, at(root, exeName(VA)))
+        await english(va3)
+        await toShell(r, va3)
+        const s = await status(va3)
+        expect(s.drive.offer?.kind, 'the offer is Continue').toBe('continue')
+        expect(s.drive.inProgress, 'status: in progress').toBe(true)
+        await page(va3).run('return await w.home()', 30_000)
+        expect((await page(va3).run<Array<[string, number]>>('return w.offers()', 30_000)).find(([l]) => l === L.continueUpdate)?.[1], 'Home offers Continue').toBeGreaterThan(0)
+        await page(va3).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+        expect((await page(va3).run<Array<[string, number]>>('return w.offers()', 30_000)).find(([l]) => l === L.continueUpdate)?.[1], 'Settings offers Continue').toBeGreaterThan(0)
+        expect(await references(va3), 'Settings shows UPD-IN-PROGRESS').toContain('UPD-IN-PROGRESS')
+        const refused = await page(va3).run<{ kind?: string; refusal?: { code?: string } } | string>(
+          "const p = window.api.updatesImportFile(); return await Promise.race([p, w.sleep(8000).then(() => 'pending')])",
+          30_000
+        )
+        expect(typeof refused === 'object' ? refused.refusal?.code : refused, 'an import is refused UPD-IN-PROGRESS').toBe('UPD-IN-PROGRESS')
+        await page(va3).run(`return await w.settingsTab(w.L.settings, ${JSON.stringify(en['settings.tab.diagnostics'])})`, 60_000)
+        expect(await body(va3), 'Diagnostics: update in progress').toContain(L.stagedInProgress)
+        await lockNow(va3)
+        const p2 = await pressRestart(r, root, va3, 'U-B', { label: L.continueUpdate, n: CONTINUE_N, startIds: p.f.startIds })
+        assertH(r, p2)
+        expect(await waitT(r, p2), 'T').toEqual([])
+        await confAp(r, p2)
+        r.step(7)
+      }),
+    testBudgetMs(30 * MIN)
+  )
+
+  it(
+    'K1b: the wait runs out (timeout), then Continue from the create form\u{2019}s sheet',
+    () =>
+      row('K1b', async (r) => {
+        const root = r.root('A')
+        const va = await vaReady(r, root, 'create-form')
+        await importUpdate(r, root, va, 'U-B', { open: L.gateUpdates })
+        r.step(1)
+        const hold = await r.hold(at(root, exeName(VA)), 'Read')
+        r.step(2)
+        const p = await pressRestart(r, root, va, 'U-B')
+        assertH(r, p)
+        const cmd = await applyCmd(r)
+        expect(checkJ1(p.f, lines(r, p)), 'J1').toEqual([])
+        const timeout = await line(r, root, p.f.offset, (l) => isLine(l, applyWriter(VB), 'timeout', 'attempts='), 'timeout attempts=', 170_000)
+        r.run.time('J1 bound (press to timeout)', Date.now() - p.at, root.leg)
+        r.note(timeout)
+        const until = Date.now() + 15_000
+        while (alive(cmd) && Date.now() < until) await nap(200)
+        expect(alive(cmd), 'the apply ended after its timeout').toBe(false)
+        for (const n of ['handoff.txt', 'apply.cmd', 'started']) expect(fs.existsSync(at(root, 'updates', 'applying', n)), `applying/${n} stays`).toBe(true)
+        await nap(30_000)
+        expect(await r.rowProcesses(), 'no process runs from the root 30 s after the timeout').toEqual([])
+        p.stop()
+        r.step(3)
+        await hold.release()
+        const va2 = await r.bare(root, at(root, exeName(VA)))
+        await english(va2)
+        await toCreateForm(va2)
+        expect((await status(va2)).drive.outcome?.code, 'the create form\u{2019}s notice').toBe('UPD-TIMEOUT')
+        await page(va2).run("await w.until(() => w.buttons(w.L.gateUpdates).length > 0, 'the sheet link', 30000); return w.click(w.L.gateUpdates)", 40_000)
+        const p2 = await pressRestart(r, root, va2, 'U-B', { label: L.continueUpdate, n: CONTINUE_N, startIds: p.f.startIds })
+        assertH(r, p2)
+        expect(await waitT(r, p2), 'T').toEqual([])
+        await confAp(r, p2)
+        r.step(4)
+      }),
+    testBudgetMs(25 * MIN)
+  )
+
+  it(
+    'K2: parked at the first out-move (J2) from the start-failure card; a concurrent start file; Continue under a managed policy',
+    () =>
+      row('K2', async (r) => {
+        const root = r.root('A')
+        fs.rmdirSync(at(root, 'models'))
+        fs.writeFileSync(at(root, 'models'), 'not a folder', { flag: 'wx' })
+        const va = await r.bare(root, at(root, exeName(VA)))
+        await english(va)
+        await importUpdate(r, root, va, 'U-B')
+        const hold = await r.hold(at(root, exeName(VA)), 'ReadWrite')
+        const p = await pressRestart(r, root, va, 'U-B')
+        r.step(1)
+        assertH(r, p)
+        const cmd = await applyCmd(r)
+        await line(r, root, p.f.offset, (l) => isLine(l, applyWriter(VB), 'journal', `mode=forward to=${VB}`), 'journal mode=forward', 60_000)
+        await nap(500)
+        expect(checkJ2(p.f, lines(r, p)), 'J2').toEqual([])
+        r.step(2)
+        // 3 a start file during the park: lock-busy, the marker removed again, nothing started.
+        const offset3 = r.logCount(root)
+        const sf = await r.startFile(root)
+        await line(r, root, offset3, (l) => /^\S+ win32 lock-busy marker=launch-1( |$)/.test(l), 'lock-busy marker=launch-1', 10_000)
+        expect(fs.existsSync(at(root, 'updates', 'applying', 'launch-1')), 'the launch marker removed again').toBe(false)
+        expect((await processes(r.ps)).filter((x) => x.created >= sf.at && comparable(x.path).startsWith(comparable(root.path))), 'the start file started nothing').toEqual([])
+        await stillParked(r, root, cmd, () => checkJ2(p.f, lines(r, p)), 30_000, 'J2')
+        r.step(3)
+        await endApply(r, cmd, 'K2: the park at the first out-move')
+        await hold.release()
+        r.step(4)
+        // 5 a managed policy; the card's Continue is not gated; vB fails to start and confirms nothing.
+        fs.writeFileSync(at(root, 'config', 'policy.json'), '{"workspace":{"encryption_required":true},"updates":{"allow_user_install":false}}')
+        const va2 = await r.bare(root, at(root, exeName(VA)))
+        await english(va2)
+        expect((await status(va2)).drive.offer?.kind, 'the card offers Continue').toBe('continue')
+        // Read before the press (S-9, owner 2026-12-13): the start-failure card's import place holds one frame with the
+        // managed policy's line, the sentence that the started update can still be finished (shown only when Continue
+        // stands beside a line other than UPD-IN-PROGRESS), and "Continue the update" beside them. Both texts from the
+        // en catalog by key; a key missing at run time is a fail.
+        const stillFinish = (en as Record<string, string | undefined>)['updates.offer.continue.stillFinish']
+        expect(stillFinish, 'the en catalog\u{2019}s updates.offer.continue.stillFinish').toBeTypeOf('string')
+        const frame5 = await page(va2).run<{ found: number; foundAt: number; refs: string[]; text: string }>(
+          `const label = ${JSON.stringify(L.continueUpdate)}; const b = await w.until(() => w.outside(label)[0] || null, label, 60000); const foundAt = Date.now(); const f = b.closest('.banner'); return { found: w.outside(label).length, foundAt, refs: f ? [...f.querySelectorAll('details.tech-details p.hint')].map((p) => p.textContent) : [], text: f ? f.innerText : '' }`,
+          70_000
+        )
+        r.run.time(`"${L.continueUpdate}" button beside the policy line after the window`, frame5.foundAt - va2.windowAt, root.leg)
+        r.note(`"${L.continueUpdate}" found ${frame5.foundAt - va2.windowAt} ms after the window (read before the press); its frame: ${JSON.stringify(frame5.text.slice(0, 600))}`)
+        expect(frame5.found, 'one "Continue the update" on the card').toBe(1)
+        expect(frame5.refs, 'Continue\u{2019}s frame is UPD-POLICY-MANAGED\u{2019}s').toContain(en['updates.notice.reference'].replace('{code}', 'UPD-POLICY-MANAGED'))
+        expect(frame5.text, 'the policy line beside Continue').toContain(en['updates.policy.managed.text'])
+        expect(frame5.text, 'the still-finish sentence in the same frame').toContain(stillFinish)
+        const p2 = await pressRestart(r, root, va2, 'U-B', { label: L.continueUpdate, n: CONTINUE_N, startIds: p.f.startIds })
+        assertH(r, p2)
+        expect(await waitT(r, p2), 'T').toEqual([])
+        const ap = await r.appFrom(root, exeName(VB), p2.at, 'AP')
+        await nap(60_000)
+        expect(fs.existsSync(at(root, 'updates', 'confirmed')), 'a vB whose start failed confirms nothing').toBe(false)
+        expect(fs.readFileSync(at(root, 'updates', 'unconfirmed.txt'), 'latin1').trim().split(/\s+/)[0], 'unconfirmed.txt names vB').toBe(VB)
+        expect(lines(r, p2).filter((l) => isLine(l, appWriter, 'confirmed')), 'no confirmed line').toEqual([])
+        await r.quit(ap)
+        r.step(5)
+        fs.unlinkSync(at(root, 'models'))
+        fs.mkdirSync(at(root, 'models'))
+        fs.writeFileSync(at(root, 'config', 'policy.json'), '{"workspace":{"encryption_required":true}}')
+        const vb = await r.bare(root, at(root, exeName(VB)))
+        await english(vb)
+        await confBx(r, p2, vb)
+        r.step(6)
+      }),
+    testBudgetMs(30 * MIN)
+  )
+
+  it(
+    'K3: parked after the out-move (J3), resumed by a start file; CE-D1\u{2019}s held starts',
+    () =>
+      row('K3', async (r) => {
+        const root = r.root('A')
+        const va = await vaReady(r, root, 'shell')
+        await page(va).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+        await importUpdate(r, root, va, 'U-B')
+        await lockNow(va)
+        r.step(1)
+        const hold = await r.hold(at(root, 'updates', 'staging', VB, 'files', exeName(VB)), 'ReadWrite')
+        r.step(2)
+        const p = await pressRestart(r, root, va, 'U-B')
+        r.step(3)
+        assertH(r, p)
+        const cmd = await applyCmd(r)
+        await line(r, root, p.f.offset, (l) => isLine(l, applyWriter(VB), 'moved', `os=win32 dir=out version=${VA}`), 'moved dir=out', 200_000)
+        const seenAt = Date.now()
+        await quiet(r, root, 2000, 'J3')
+        expect(checkJ3(p.f, lines(r, p)), 'J3').toEqual([])
+        await endApply(r, cmd, 'K3: the park after the out-move')
+        r.run.time('J3: moved dir=out to the kill', Date.now() - seenAt, root.leg)
+        r.step(4)
+        await hold.release()
+        expect(checkJ3(p.f, lines(r, p)), 'J3 after the kill').toEqual([])
+        r.step(5)
+        // 6 the start file resumes (minimized), the in-move, T, CONF-AP; 7 CE-D1 while the AP vB has no window yet.
+        const offset6 = r.logCount(root)
+        const t6 = Date.now()
+        const consoles = watchConsoles(r, t6)
+        const sf = await r.startFile(root)
+        r.note(`after the start file: ${r.since(root, offset6).join(' / ')}`)
+        // F11: the resume's console must be seen (up to 3 s of reads), and minimized: a check that never saw it fails.
+        const resumePids = new Set<number>()
+        const iconic: string[] = []
+        const until6 = Date.now() + 3000
+        for (;;) {
+          const procs = await processes(r.ps)
+          const resume = procs.filter((x) => r.isApplyCmd(x) && /resume\s*$/.test(x.command))
+          for (const x of resume) resumePids.add(x.pid)
+          for (const x of resume) for (const win of await windowsOf(r.ps, treeOf(x.pid, procs).map((y) => y.pid))) if (win.visible) iconic.push(`${win.cls} iconic=${win.iconic}`)
+          if (iconic.length > 0 || Date.now() > until6) break
+          await nap(100)
+        }
+        r.note(`the resume: ${[...resumePids].join(', ') || 'not seen'}; its console windows: ${iconic.join('; ') || 'none seen'}`)
+        expect(iconic.length, 'the resume\u{2019}s console was seen').toBeGreaterThan(0)
+        expect(iconic.filter((x) => x.endsWith('iconic=false')), 'the resume\u{2019}s console is minimized').toEqual([])
+        const stub = await r.stubFrom(root, exeName(VB), t6)
+        // #1043's proof: the per-start folders before CE-D1's held starts (the AP's may be among them), then the starts
+        // watched until every held stub has ended.
+        const nsBefore = new Set(nsFolders(walk.appTemp))
+        const sw = r.watchStarts(root, exeName(VB), stub)
+        const offset7 = r.logCount(root)
+        for (let i = 0; i < 3; i++) await r.startFile(root)
+        const ce = r.since(root, offset7)
+        r.note(`CE-D1 lines: ${ce.join(' / ')}`)
+        const ap = await r.follow('AP', root, at(root, exeName(VB)), stub.pid, stub.created, null)
+        const seen = await consoles.stop()
+        expect(checkT(p.f, lines(r, p)), 'T after the resume').toEqual([])
+        await confirmed(r, p, ap)
+        provePerStart(r, await sw.stop(), ap, nsBefore)
+        expect(ce.filter((l) => /^\S+ win32 counter-skip reason=in-flight version=/.test(l) && l.includes(`version=${VB}`)).length, 'CE-D1: three counter-skip lines').toBe(3)
+        expect(ce.filter((l) => /^\S+ win32 counter n=/.test(l)), 'CE-D1: no counter line').toEqual([])
+        expect(fs.existsSync(at(root, 'updates', 'launch-count.txt')), 'CE-D1: no launch-count.txt').toBe(false)
+        expect(lastResultLines(root).filter((l) => l.startsWith('fallback ')), 'CE-D1: no fallback').toEqual([])
+        r.note(`SF ${sf.cmdPid}; consoles: ${seen.consoles.join('; ') || 'none'}`)
+        r.step(7)
+      }),
+    testBudgetMs(30 * MIN)
+  )
+
+  it(
+    'K4: parked after the in-move (J4 saved) with an inherited ComSpec and COPYCMD; resumed by vB\u{2019}s bare start',
+    () =>
+      row('K4', async (r) => {
+        const root = r.root('A')
+        const env = { ComSpec: join(walk.run.dir, 'no-such', 'cmd.exe'), COPYCMD: '/-Y' }
+        const va = await vaReady(r, root, 'create-form', { env })
+        await importUpdate(r, root, va, 'U-B', { open: L.gateUpdates })
+        const startIds = r.startFileIds(root)
+        const hold = await r.hold(at(root, 'Start HilbertRaum.cmd'), 'ReadWrite')
+        const p = await pressRestart(r, root, va, 'U-B', { startIds })
+        r.step(1)
+        assertH(r, p)
+        const cmd = await applyCmd(r)
+        const until = Date.now() + 300_000
+        while (!(fs.existsSync(at(root, 'updates', 'applying', 'step-saved')) && fs.existsSync(at(root, 'Start HilbertRaum.cmd.new'))) && Date.now() < until) await nap(50)
+        const seenAt = Date.now()
+        await quiet(r, root, 2000, 'J4s')
+        expect(checkJ4s(p.f, lines(r, p)), 'J4s').toEqual([])
+        await endApply(r, cmd, 'K4: the park after the in-move')
+        r.run.time('J4s: step-saved to the kill', Date.now() - seenAt, root.leg)
+        r.step(2)
+        await hold.release()
+        r.step(3)
+        const vb = await r.bare(root, at(root, exeName(VB)))
+        await english(vb)
+        await nap(5000)
+        expect(fs.existsSync(at(root, 'updates', 'confirmed')), 'no confirmation while applying/ exists').toBe(false)
+        expect(lines(r, p).filter((l) => isLine(l, appWriter, 'confirmed')), 'no confirmed line').toEqual([])
+        await toCreateForm(vb)
+        await page(vb).run("await w.until(() => w.buttons(w.L.gateUpdates).length > 0, 'the sheet link', 30000); return w.click(w.L.gateUpdates)", 40_000)
+        expect(await references(vb), 'the sheet shows UPD-IN-PROGRESS').toContain('UPD-IN-PROGRESS')
+        const p2 = await pressRestart(r, root, vb, 'U-B', { label: L.continueUpdate, n: CONTINUE_N, startIds })
+        assertH(r, p2)
+        expect(await waitT(r, p2), 'T').toEqual([])
+        await confAp(r, p2)
+        r.step(4)
+      }),
+    testBudgetMs(25 * MIN)
+  )
+
+  it(
+    'K5: vB ended before its window; the nine confirmation reads; OD-1 (the older beside the newer)',
+    () =>
+      row('K5', async (r) => {
+        const m = walk.manifest
+        const root = r.root('A')
+        const va = await vaReady(r, root, 'shell')
+        await page(va).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+        await importUpdate(r, root, va, 'U-B')
+        await page(va).run('return await w.home()', 30_000)
+        const p = await pressRestart(r, root, va, 'U-B')
+        r.step(1)
+        assertH(r, p)
+        // 2 the AP vB stub ended by its id as soon as it shows (100 ms polls), before any window.
+        const stub = await r.stubFrom(root, exeName(VB), p.at)
+        const wins = await windowsOf(r.ps, treeOf(stub.pid, await processes(r.ps)).map((x) => x.pid))
+        await r.kill(stub.pid, 'K5: vB before its window')
+        r.run.time('AP vB stub seen to its kill', Date.now() - stub.created, root.leg)
+        expect(wins.filter((w) => w.visible && w.title !== ''), 'no vB window before the kill').toEqual([])
+        // The killed stub's leftover (#1043's cost, record's open item): its per-start folder stays (no stub to remove
+        // it); its size, then CLEAN must remove it.
+        await nap(1500)
+        leftovers(r, p.at, 'the killed AP vB stub')
+        const until = Date.now() + 60_000
+        while (fs.existsSync(at(root, 'updates', 'applying')) && Date.now() < until) await nap(200)
+        p.stop()
+        expect(checkT(p.f, lines(r, p)), 'T').toEqual([])
+        r.step(2)
+        expect(fs.readFileSync(at(root, 'updates', 'unconfirmed.txt'), 'latin1').trim().split(/\s+/)[0], 'unconfirmed.txt names vB').toBe(VB)
+        expect(fs.existsSync(at(root, 'updates', 'confirmed')), 'no confirmed/').toBe(false)
+        expect(lines(r, p).filter((l) => isLine(l, appWriter, 'confirmed')), 'no confirmed line').toEqual([])
+        expect(fs.readdirSync(at(root, 'updates')).filter((n) => n.startsWith('launch-count')), 'no launch-count file').toEqual([])
+        r.step(3)
+        // 4 read 9: a vB copy in sub\ is no drive app and confirms nothing.
+        fs.mkdirSync(at(root, 'sub'))
+        fs.copyFileSync(m.vB.exe, at(root, 'sub', exeName(VB)), fs.constants.COPYFILE_EXCL)
+        const copy = await r.bare(root, at(root, 'sub', exeName(VB)))
+        await nap(3000)
+        expect(fs.existsSync(at(root, 'updates', 'confirmed')), 'read 9: the sub\\ copy confirms nothing').toBe(false)
+        await r.quit(copy)
+        fs.rmSync(at(root, 'sub'), { recursive: true, force: true })
+        r.step(4)
+        // 5 read 1: two start files, each vB stub ended before its window: the count.
+        for (const n of [1, 2]) {
+          const offset = r.logCount(root)
+          const t0 = Date.now()
+          const sf = r.startFile(root)
+          const s = await r.stubFrom(root, exeName(VB), t0)
+          await r.kill(s.pid, `K5: the count, start ${n}`)
+          await sf
+          while (alive(s.pid)) await nap(100)
+          await nap(1500)
+          leftovers(r, t0, `the killed count start ${n}\u{2019}s stub`)
+          await line(r, root, offset, (l) => new RegExp(`^\\S+ win32 counter n=${n}( |$)`).test(l), `counter n=${n}`, 10_000)
+        }
+        expect(fs.readFileSync(at(root, 'updates', 'launch-count.txt'), 'latin1').trim().split(/\s+/).slice(0, 2), 'read 1: launch-count.txt').toEqual(['2', VB])
+        r.step(5)
+        // 6 BX vB confirms (reads 2-5); "Updated to version" once; the Activity entry (read 6); read 7.
+        const vb = await r.bare(root, at(root, exeName(VB)))
+        await english(vb)
+        await confBx(r, p, vb)
+        expect(fs.readdirSync(at(root, 'updates')).filter((n) => n.startsWith('launch-count')), 'the count files are gone').toEqual([])
+        expect(await body(vb), 'the gate shows no "Updated to version"').not.toContain(L.updatedLead)
+        await toShell(r, vb)
+        await page(vb).run(`return await w.settingsTab(w.L.settings, ${JSON.stringify(en['settings.tab.diagnostics'])})`, 60_000)
+        expect(await page(vb).run<string>(`return await w.activity(w.L.auditApplied)`, 60_000), 'read 6: the Activity entry').toContain(L.auditApplied)
+        await page(vb).run('return await w.home()', 30_000)
+        expect((await body(vb)).split(L.updatedLead).length - 1, 'Home shows "Updated to version" once').toBe(1)
+        r.note(`dismiss: ${await page(vb).run<string>('return w.click(w.L.dismiss)', 30_000)}`)
+        await nap(1000)
+        expect(await body(vb), '\u{2715} hides it').not.toContain(L.updatedLead)
+        await lockNow(vb)
+        await toShell(r, vb)
+        await page(vb).run('return await w.home()', 30_000)
+        expect(await body(vb), 'not back after Lock and unlock').not.toContain(L.updatedLead)
+        await r.quit(vb)
+        const vb2 = await r.bare(root, at(root, exeName(VB)))
+        await english(vb2)
+        await nap(3000)
+        expect(lines(r, p).filter((l) => isLine(l, appWriter, 'confirmed')).length, 'read 7: one confirmed line').toBe(1)
+        expect((await status(vb2)).drive.updated, 'read 7: updated is null').toBeNull()
+        await r.quit(vb2)
+        r.step(6)
+        // 7 OD-1: vA beside vB: the third start mode; nothing written to the root.
+        fs.copyFileSync(m.vA.exe, at(root, exeName(VA)), fs.constants.COPYFILE_EXCL)
+        const listing = (): string => {
+          const out: string[] = []
+          const walkDir = (dir: string, rel: string): void => {
+            for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+              const s = fs.statSync(join(dir, e.name))
+              out.push(`${rel}${e.name}\t${e.isDirectory() ? 'd' : s.size}\t${s.mtimeMs}`)
+              if (e.isDirectory()) walkDir(join(dir, e.name), `${rel}${e.name}\\`)
+            }
+          }
+          walkDir(root.path, '')
+          return out.sort().join('\n')
+        }
+        const l1 = listing()
+        const old = await r.bare(root, at(root, exeName(VA)))
+        await english(old)
+        expect((await status(old)).drive.olderThanDrive?.version, 'OD-1: older than the drive').toBe(VB)
+        const read = await supportRead(r, old, 'here').catch((err: unknown) => `no read: ${String(err)}`)
+        expect(read, 'OD-1: the support copy').toContain('Reference: UPD-OLDER-THAN-DRIVE')
+        expect(read, 'OD-1: the support copy checks no drive').toContain('Drive writable: not checked')
+        const oldPids = treeOf(old.stubPid, await processes(r.ps)).map((x) => x.pid)
+        r.note(`OD-1 quit: ${await untilQuit(r, 'OD-1 quit', () => page(old).run<string>('return w.finalClick(w.L.quitApp)', 30_000), (s) => String((s.data as { answered?: unknown }).answered))}`)
+        const end = Date.now() + 60_000
+        while (oldPids.some(alive) && Date.now() < end) await nap(200)
+        expect(oldPids.some(alive), 'OD-1: the tree ended').toBe(false)
+        expect(listing(), 'OD-1: nothing on the root changed').toBe(l1)
+        fs.unlinkSync(at(root, exeName(VA)))
+        r.step(7)
+      }),
+    testBudgetMs(40 * MIN)
+  )
+})
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Part 2: the edges
+
+/** A mutant row: U-M<n> imported at the create form, its hold, the restart; the J-check of its row must go red. */
+/** A script line's time of day from its `d=` stamp (the system's own date text: the time read as h:mm:ss and two
+ *  decimals), in ms; NaN when it does not read so. */
+function clockOf(line: string): number {
+  const m = /d="[^"]*?(\d{1,2}):(\d{2}):(\d{2})[,.](\d{2})/.exec(line)
+  if (m === null) return Number.NaN
+  return ((Number(m[1]) * 60 + Number(m[2])) * 60 + Number(m[3])) * 1000 + Number(m[4]) * 10
+}
+
+/**
+ * The bound of one `:mvr` attempt against a held file on this box (F5): the builds' apply.cmd `:mvr` block, run with
+ * HRA_MO=1 (250 attempts) on a scratch file held as M2 holds vA, timed from outside; milliseconds per attempt.
+ */
+async function mvrAttemptMs(r: Row): Promise<number> {
+  const text = fs.readFileSync(join(walk.manifest.apply, 'apply.cmd'), 'latin1')
+  const start = text.indexOf('\r\n:mvr\r\n')
+  const end = start < 0 ? -1 : text.indexOf('\r\nexit /b 0\r\n', start)
+  if (start < 0 || end < 0) throw new Error('M2: the builds\u{2019} apply.cmd has no :mvr block')
+  const dir = aside(r)
+  const src = join(dir, 'held.bin')
+  const dst = join(dir, 'target.bin')
+  fs.writeFileSync(src, 'm2 calibration', { flag: 'wx' })
+  const script = join(dir, 'mvr-calibrate.cmd')
+  const body = [
+    '@echo off',
+    'setlocal enableextensions disabledelayedexpansion',
+    `set "HRA_MS=${src}"`,
+    `set "HRA_MT=${dst}"`,
+    'set "HRA_MO=1"',
+    'set "HRA_MD="',
+    'call :mvr',
+    'if defined HRA_OK (echo moved) else echo held',
+    'exit /b 0',
+    text.slice(start + 2, end + '\r\nexit /b 0'.length),
+    ':mvrc',
+    'exit /b 0',
+    ''
+  ].join('\r\n')
+  fs.writeFileSync(script, Buffer.from(body, 'latin1'), { flag: 'wx' })
+  const hold = await r.hold(src, 'ReadWrite')
+  try {
+    const t0 = Date.now()
+    const out = spawnSync(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'cmd.exe'), ['/d', '/c', script], { encoding: 'latin1', windowsHide: true, timeout: 120_000 })
+    const ms = Date.now() - t0
+    const said = (out.stdout ?? '').trim()
+    r.note(`M2 calibration: 250 :mvr attempts against a held file took ${ms} ms (${(ms / 250).toFixed(2)} ms each); the script said "${said}"`)
+    if (said !== 'held') throw new Error(`M2 calibration: the held file ${said === 'moved' ? 'moved' : `gave "${said}"`}`)
+    return ms / 250
+  } finally {
+    await hold.release()
+    removeAside(r)
+  }
+}
+
+async function mutantRow(r: Row, mutant: 'U-M1' | 'U-M2' | 'U-M3' | 'U-M4'): Promise<void> {
+  const id: UpdateId = mutant
+  const root = r.root('A')
+  const perAttempt = mutant === 'U-M2' ? await mvrAttemptMs(r) : 0
+  const va = await vaReady(r, root, 'create-form')
+  await importUpdate(r, root, va, id, { open: L.gateUpdates })
+  const target = mutant === 'U-M1' ? at(root, exeName(VA)) : mutant === 'U-M2' ? at(root, exeName(VA)) : mutant === 'U-M3' ? at(root, 'updates', 'staging', VB, 'files', exeName(VB)) : at(root, 'Start HilbertRaum.cmd')
+  const hold = await r.hold(target, mutant === 'U-M1' ? 'Read' : 'ReadWrite')
+  const p = await pressRestart(r, root, va, id)
+  assertH(r, p)
+  const w = applyWriter(VB)
+  if (mutant === 'U-M1') {
+    // F2: the mutant's J1 wait answers "free" at once, so the apply runs past the hold: a waited line with no attempt,
+    // the journal line and journal.txt, while the old exe is still held. The real script stays parked in the wait
+    // (no waited line), so this is J1's own problem, not its timeout's.
+    const past = ['J1: a waited line', 'J1: a journal line', 'J1: applying/journal.txt exists']
+    const until = Date.now() + 20_000
+    let red = checkJ1(p.f, lines(r, p))
+    while (!past.every((x) => red.includes(x)) && Date.now() < until) {
+      await nap(500)
+      red = checkJ1(p.f, lines(r, p))
+    }
+    r.note(`J1 says ${JSON.stringify(red)}`)
+    expect(red, 'M1: J1 sees the apply run past the hold').toEqual(expect.arrayContaining(past))
+    expect(red, 'M1: not J1\u{2019}s timeout').not.toContain('J1: a timeout line')
+    expect(lines(r, p).find((l) => isLine(l, w, 'waited')), 'M1: the wait made no attempt').toMatch(/ waited attempts=0 /)
+  } else if (mutant === 'U-M2') {
+    const cmd = await applyCmd(r)
+    // F5: the signature is the count the mutation changes: the first out-move's attempts, budget x 250 (7,500) in the
+    // real script, 500 in the mutant (HRA_MO stays 2). No attempt is logged, so the count is the journal line to the
+    // io-error line (both the script's own d= stamps; the out-move's retry is nearly all of it) over one attempt's time,
+    // measured here before the press. 240 s covers the real script's whole retry.
+    const io = await line(r, root, p.f.offset, (l) => isLine(l, w, 'io-error', 'step=out'), 'io-error step=out', 240_000)
+    r.run.time('M2: press to io-error step=out', Date.now() - p.at, root.leg)
+    r.note(io)
+    const journal = lines(r, p).find((l) => isLine(l, w, 'journal', `mode=forward to=${VB}`))
+    const span = journal === undefined ? Number.NaN : (clockOf(io) - clockOf(journal) + 86_400_000) % 86_400_000
+    const attempts = span / perAttempt
+    r.run.time('M2: the journal line to io-error step=out (d= stamps)', span, root.leg)
+    r.note(`M2: the first out-move ran about ${Math.round(attempts)} attempts (${span} ms over ${perAttempt.toFixed(2)} ms each)`)
+    expect(Number.isFinite(attempts), 'M2: the journal and io-error lines read').toBe(true)
+    expect(attempts, 'M2: the first out-move made 500 attempts, not 7,500 (at least 250)').toBeGreaterThanOrEqual(250)
+    expect(attempts, 'M2: the first out-move made 500 attempts, not 7,500 (fewer than 2,000)').toBeLessThan(2000)
+    // K2's J2 check in full as well (rows.md J2): its facts, and the apply still parked 30 s later. After the
+    // out-move's io-error the apply rolls back (journal.txt and unconfirmed.txt removed) and ends, so J2 is red.
+    await nap(30_000)
+    const red = [...checkJ2(p.f, lines(r, p)), ...(alive(cmd) ? [] : ['J2: the apply is not parked 30 s later (its cmd ended)'])]
+    r.note(`J2 30 s later says ${JSON.stringify(red)}`)
+    expect(red.length, 'M2: J2 goes red').toBeGreaterThan(0)
+    expect(lines(r, p).some((l) => isLine(l, w, 'moved')), 'M2: nothing moved').toBe(false)
+  } else if (mutant === 'U-M3') {
+    await line(r, root, p.f.offset, (l) => isLine(l, w, 'moved', 'os=win32 dir=out'), 'moved dir=out', 200_000)
+    await nap(2000)
+    expect(checkJ3(p.f, lines(r, p)).length, 'M3: J3 goes red').toBeGreaterThan(0)
+    expect(lines(r, p).some((l) => isLine(l, w, 'io-error', 'step=in')), 'M3: io-error step=in').toBe(true)
+  } else {
+    const launchers = await line(r, root, p.f.offset, (l) => isLine(l, w, 'launchers'), 'launchers', 200_000)
+    // J4s is read for the notes only: the real script's run past a held start file ends the same way (a launchers
+    // line, no park), so J4s red does not tell the mutant from it (F1).
+    const red = checkJ4s(p.f, lines(r, p))
+    r.note(`J4s says ${JSON.stringify(red)}; the apply's lines ${JSON.stringify(lines(r, p).filter((l) => l.startsWith(w)))}`)
+    // F1: the mutant sets HRA_MO=0 for the start files' rename, and the bound is HRA_MO rounds of 250 attempts
+    // (apply.cmd :mvr): no start file gets an attempt, so all four are deferred at once and none replaced, with no wait
+    // after the in-move (D-20: 590 ms). The real script replaces the three free ones and defers the held one after its
+    // 500 attempts.
+    expect(launchers, 'M4: all four start files deferred, none replaced').toMatch(/ launchers replaced=0 deferred=4 /)
+    const movedIn = lines(r, p).find((l) => isLine(l, w, 'moved') && l.includes(' dir=in '))
+    const gap = movedIn === undefined ? null : (clockOf(launchers) - clockOf(movedIn) + 86_400_000) % 86_400_000
+    r.note(`the launchers line ${gap === null ? 'with no in-move line' : `${gap} ms after the in-move (by the lines\u{2019} d= stamps)`}`)
+    expect(gap, 'M4: an in-move line before the launchers line').not.toBeNull()
+    expect(Number.isFinite(gap), 'M4: both lines\u{2019} d= stamps read').toBe(true)
+    expect(gap, 'M4: no wait for the held start file (under 3 s after the in-move)').toBeLessThan(3000)
+  }
+  p.stop()
+  for (const c of await r.applyCmds()) await r.kill(c.pid, `${mutant}: the end of the mutant row`)
+  await hold.release()
+}
+
+// ---- D1 and OD-2's m3: the #888 save fault (rulings Q4)
+
+/** A repo chat manifest with no weights on a scratch root: the selecting runtime factory starts the mock runtime for it
+ *  (services/runtime/factory.ts:1042) once developer mode's leniency allows a missing model (registerModelIpc.ts). */
+const MOCK_MODEL = 'qwen3-4b-instruct-2507-q4'
+/** The root's policy for that leniency: unverified models allowed, no sha256 match (a packaged build's partial policy
+ *  file is read over the strict posture). Updates keep their default (no `updates` key). */
+const MOCK_POLICY = '{"workspace":{"encryption_required":true},"models":{"allow_unverified_models":true,"require_sha256_match":false}}'
+/** The main file's PENDING byte (os_win.c), with RESERVED after it: the fault's first try. A WAL connection keeps its
+ *  SHARED lock and writes through the -shm's locks, so these two are not expected to stop a save. */
+const PENDING_BYTE = 0x40000000
+/** SQLite's WAL write lock in the working copy's -shm (os_win.c: WIN_SHM_BASE = (22 + SQLITE_SHM_NLOCK) * 4 = 120;
+ *  WAL_WRITE_LOCK is lock 0). Held by a walk process, every write waits the busy timeout (5000 ms, db.ts
+ *  applyPragmasAndMigrations) and fails SQLITE_BUSY; reads go on. */
+const SHM_WRITE_LOCK = 120
+
+const D888 = {
+  tryAgain: en['main.dialog.unsavedReview.tryAgain'],
+  keepOpen: en['main.dialog.unsavedReview.keepOpen'],
+  closeAnyway: en['main.dialog.unsavedReview.closeAnyway'],
+  cancelUpdate: en['updates.restart.unsaved.cancel'],
+  updateAnyway: en['updates.restart.unsaved.proceed']
+}
+
+/** The review a row edits, and the note it typed last (the one the next start must show). */
+interface ReviewNote {
+  reviewId: string
+  last: string
+}
+
+/** A note typed into the review screen's first item note (the review store queues it; its debounce saves it). */
+async function typeNote(app: AppRun, rv: ReviewNote, text: string): Promise<void> {
+  await page(app).run(`const t = await w.until(() => document.querySelector('textarea.review-note-input'), 'the note field', 30000); return w.type(t, ${JSON.stringify(text)})`, 40_000)
+  rv.last = text
+}
+/** Whether the DB holds `text` as an item's note within `ms` (a read: the fault holds no read). */
+async function noteSaved(app: AppRun, rv: ReviewNote, text: string, ms: number): Promise<boolean> {
+  return page(app).run<boolean>(
+    `const end = Date.now() + ${ms}; for (;;) { const d = await window.api.getEvidenceReview(${JSON.stringify(rv.reviewId)}); if (d && d.items.some((i) => i.reviewerNote === ${JSON.stringify(text)})) return true; if (Date.now() > end) return false; await w.sleep(400) }`,
+    ms + 30_000
+  )
+}
+
+/** Every review's id (a page script). */
+const ALL_REVIEWS = 'const ids = []; for (const c of await window.api.listConversations()) for (const s of await window.api.getEvidenceReviewSummariesForConversation(c.id)) ids.push(s.id); return ids'
+/** Back into the newest review from Chat: Chat mounts with no conversation chosen (and its list collapsed in a narrow
+ *  window: its "»" shows it), so the newest one in the list is opened first, then its answer's "Continue review"; the
+ *  review screen if it is still open. */
+const CONTINUE_REVIEW = `const want = ${JSON.stringify(en['review.action.continue'])}; const end = Date.now() + 30000; let picked = false; for (;;) { if (document.querySelector('textarea.review-note-input')) return picked ? 'picked the newest chat; the review screen' : 'the review screen'; const b = w.buttons(want).find((x) => !x.disabled); if (b) { b.click(); await w.until(() => document.querySelector('textarea.review-note-input'), 'the review screen', 30000); return picked ? 'picked the newest chat, then Continue review' : 'Continue review' } if (!picked) { const c = document.querySelector('.chat-conv-list .chat-conv'); if (c) { c.click(); picked = true } else { const show = document.querySelector('button.chat-list-show'); if (show) show.click() } } if (Date.now() > end) throw new Error('not found: Continue review (' + (document.body.innerText || '').replace(/\\s+/g, ' ').slice(0, 400) + ')'); await w.sleep(200) }`
+
+/** A chat answer from the mock runtime, its review opened in the window ("Review evidence"), and a first note saved. */
+async function reviewWithNote(r: Row, app: AppRun): Promise<ReviewNote> {
+  const started = await page(app).run<string>(`await window.api.updateSettings({ developerMode: true }); return JSON.stringify(await window.api.startRuntime(${JSON.stringify(MOCK_MODEL)}))`, 120_000)
+  r.note(`the mock runtime: ${started.slice(0, 160)}`)
+  await page(app).run(`return await w.nav(${JSON.stringify(en['nav.chat'])})`, 30_000)
+  // "Ask my documents": a review needs an answer with sources or a coverage label (isReviewEligible, #976).
+  const sent = await page(app).run<string>(
+    `const box = await w.until(() => document.querySelector('textarea.chat-input'), 'the composer', 30000); const mode = w.click(${JSON.stringify(en['chat.mode.documents'])}); await w.sleep(800); const box2 = document.querySelector('textarea.chat-input') || box; w.type(box2, 'What does the walk document say?'); await w.sleep(400); return mode + ' / ' + w.click(${JSON.stringify(en['chat.send.ask'])})`,
+    40_000
+  )
+  r.note(`chat: ${sent}`)
+  const before = await page(app).run<string[]>(ALL_REVIEWS, 30_000)
+  const opened = await page(app)
+    .run<string>(
+      `const b = await w.until(() => w.buttons(${JSON.stringify(en['review.action.start'])}).find((x) => !x.disabled), 'Review evidence', 90000); b.click(); await w.until(() => document.querySelector('textarea.review-note-input'), 'the review screen', 60000); return 'opened'`,
+      170_000
+    )
+    .catch(async (err: unknown) => {
+      const seen = await page(app).eval<string>("JSON.stringify({ buttons: [...document.querySelectorAll('button')].filter((b) => b.getClientRects().length).map((b) => (b.textContent || b.getAttribute('aria-label') || '?').trim()).slice(0, 60), text: document.body.innerText.slice(-1500) })", 20_000).catch(() => 'no read')
+      throw new Error(`${String(err)}; the page: ${seen}`)
+    })
+  const reviewId = (await page(app).run<string[]>(ALL_REVIEWS, 30_000)).find((id) => !before.includes(id))
+  if (reviewId === undefined) throw new Error('the review was not made')
+  r.note(`review ${opened}: ${reviewId}`)
+  const rv: ReviewNote = { reviewId, last: '' }
+  const first = `walk note 0 ${Date.now()}`
+  await typeNote(app, rv, first)
+  expect(await noteSaved(app, rv, first, 15_000), 'the first note saves (no fault)').toBe(true)
+  return rv
+}
+
+/** The #888 fault (Q4), tried in order on the scratch root's working copy: (1) the main file's PENDING and RESERVED
+ *  bytes, (2) the -shm's WAL write lock. Each try types a note and reads whether it was saved. Answers the hold that
+ *  makes a save fail (kept until the row releases it), or null, D1 then "not reached" with the tries logged. */
+async function saveFault(r: Row, root: Root, app: AppRun, rv: ReviewNote): Promise<Awaited<ReturnType<Row['lockBytes']>> | null> {
+  const db = at(root, 'workspace', 'hilbertraum.sqlite')
+  r.note(`the working copy's folder: ${fs.readdirSync(at(root, 'workspace')).join(', ')}`)
+  const tries: Array<[string, string, number, number]> = [
+    ['the main file\u{2019}s PENDING and RESERVED bytes', db, PENDING_BYTE, 2],
+    ['the -shm\u{2019}s WAL write lock (byte 120)', `${db}-shm`, SHM_WRITE_LOCK, 1]
+  ]
+  for (const [n, [what, file, offset, length]] of tries.entries()) {
+    const hold = await r.lockBytes(file, offset, length)
+    const text = `walk note try ${n + 1} ${Date.now()}`
+    const t0 = Date.now()
+    await typeNote(app, rv, text)
+    const saved = await noteSaved(app, rv, text, 9_000)
+    const line = await page(app).eval<string>(`[${JSON.stringify(en['review.autosave.error'])}, ${JSON.stringify(en['review.autosave.saved'])}, ${JSON.stringify(en['review.autosave.saving'])}].filter((x) => document.body.innerText.includes(x)).join(' | ')`, 30_000)
+    r.note(`fault try (${what}): the save ${saved ? 'landed' : 'did not land'} within ${Date.now() - t0} ms; the screen says: ${line || 'nothing'}`)
+    if (!saved) return hold
+    await hold.release()
+  }
+  r.note('D1: not reached: no tried fault made the save fail within the bound (Q4); the unit rows stand')
+  return null
+}
+
+/** The app log's last lines that name the update, a close or a save (window.api.getLogTail, as "Copy details for
+ *  support" reads them). */
+const appLogTail = (app: AppRun): Promise<string> =>
+  page(app)
+    .run<string>("const lines = await window.api.getLogTail(); return JSON.stringify(lines.filter((l) => /update|close|save|quit|handoff|busy|SQLITE/i.test(l)).slice(-30))", 30_000)
+    .catch((err: unknown) => `no read: ${String(err)}`)
+
+/** Presses the offer ("Restart and update") outside any dialog; the #888 box comes before the restart dialog. */
+const pressOffer = (app: AppRun): Promise<string> =>
+  page(app).run<string>("await w.until(() => w.outside(w.L.restart).length > 0, 'Restart and update', 60000); return w.click(w.L.restart)", 70_000)
+
+/** The main window's handle (the visible Chromium window titled HilbertRaum). */
+async function mainHwnd(r: Row, app: AppRun): Promise<number> {
+  const all = await windowsOf(r.ps, [app.mainPid])
+  const found = all.find((x) => x.visible && x.cls.startsWith('Chrome_WidgetWin') && x.title.includes('HilbertRaum'))
+  if (found === undefined) throw new Error(`no main window: ${JSON.stringify(all.filter((x) => x.visible))}`)
+  return found.hwnd
+}
+
+/** Waits for a native box of the app that holds `button`. */
+async function waitBox(r: Row, app: AppRun, button: string, ms: number): Promise<NativeBox> {
+  const end = Date.now() + ms
+  for (;;) {
+    const boxes = await uiaBoxes(r.ps, app.mainPid).catch(() => [] as NativeBox[])
+    const found = boxes.find((b) => b.buttons.includes(button))
+    if (found !== undefined) return found
+    if (Date.now() > end) throw new Error(`no box with "${button}" within ${ms} ms (boxes: ${JSON.stringify(boxes)})`)
+    await nap(400)
+  }
+}
+
+/** Watches what comes after a close and a press (D1 (c)): the update's #888 box is answered Cancel the update, the
+ *  restart dialog its confirm, the close's #888 box Keep open; ends 8 s after the last event, or when the app ends.
+ *  Answers the events in order. */
+async function settleBoxes(r: Row, app: AppRun, ms: number): Promise<string> {
+  const events: string[] = []
+  const t0 = Date.now()
+  let last = t0
+  while (Date.now() - t0 < ms && alive(app.mainPid)) {
+    const boxes = await uiaBoxes(r.ps, app.mainPid).catch(() => [] as NativeBox[])
+    const update = boxes.find((b) => b.buttons.includes(D888.updateAnyway))
+    const close = boxes.find((b) => b.buttons.includes(D888.closeAnyway))
+    const dialog = await page(app)
+      .eval<boolean>(`!!(document.querySelector('[role="alertdialog"]') && document.querySelector('[role="alertdialog"]').textContent.includes(${JSON.stringify(L.restartTitle)}))`, 10_000)
+      .catch(() => false)
+    if (update !== undefined) {
+      events.push(`+${Date.now() - t0} ms the update's #888 box ${JSON.stringify(update.buttons)}: Cancel the update ${String(await uiaBoxPress(r.ps, app.mainPid, D888.cancelUpdate))}`)
+      last = Date.now()
+    } else if (close !== undefined) {
+      events.push(`+${Date.now() - t0} ms the close's #888 box ${JSON.stringify(close.buttons)}: Keep open ${String(await uiaBoxPress(r.ps, app.mainPid, D888.keepOpen))}`)
+      last = Date.now()
+    } else if (dialog) {
+      events.push(`+${Date.now() - t0} ms the restart dialog: ${await page(app).run<string>('return w.click(w.L.restart, w.restartDialog(), -1)', 20_000).catch((err: unknown) => String(err))}`)
+      last = Date.now()
+    } else if (events.length > 0 && Date.now() - last > 8000) break
+    else if (events.length === 0 && Date.now() - t0 > 30_000) break
+    await nap(600)
+  }
+  if (!alive(app.mainPid)) events.push(`+${Date.now() - t0} ms the app ended`)
+  return events.length > 0 ? events.join('; ') : 'nothing came'
+}
+
+describe.runIf(part('2'))('update walk part 2: the edges', () => {
+  partHooks('2')
+
+  it('G0: the guards', () => row('G0', g0), testBudgetMs(5 * MIN))
+
+  it(
+    'R: the refusals and the control row R5',
+    () =>
+      row('R', async (r) => {
+        const m = walk.manifest
+        const root = r.root('A')
+        const startIds = r.startFileIds(root)
+        // R5 first: every named check on this root, no apply ever run, reports red (B12).
+        const control = controlFacts(root, 0, startIds)
+        for (const [name, check] of [['H', checkH], ['J1', checkJ1], ['J2', checkJ2], ['J3', checkJ3], ['J4s', checkJ4s], ['T', checkT], ['CONF', checkConf]] as const) {
+          const problems = check(control, [])
+          r.note(`R5 ${name}: ${problems.length} problems`)
+          expect(problems.length, `R5: ${name} is red with no update`).toBeGreaterThan(0)
+        }
+        const va = await vaReady(r, root, 'shell')
+        await page(va).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+        // R1 a staged member changed after the import.
+        await importUpdate(r, root, va, 'U-B')
+        const member = at(root, 'updates', 'staging', VB, 'files', exeName(VB))
+        const fd = fs.openSync(member, 'r+')
+        const one = Buffer.alloc(1)
+        fs.readSync(fd, one, 0, 1, 4096)
+        one[0] = one[0]! ^ 0xff
+        fs.writeSync(fd, one, 0, 1, 4096)
+        fs.closeSync(fd)
+        const offset1 = r.logCount(root)
+        // A refusal shows no restart dialog: the press alone (w.restart would wait for the dialog).
+        const said1 = await page(va).run<string>("await w.until(() => w.outside(w.L.restart).length > 0, 'Restart and update', 30000); return w.click(w.L.restart)", 40_000)
+        r.note(`R1: ${said1}`)
+        await line(r, root, offset1, (l) => isLine(l, appWriter, 'handoff-refused') && l.includes('code=UPD-FILE-DAMAGED-ON-DRIVE'), 'handoff-refused UPD-FILE-DAMAGED-ON-DRIVE', 60_000)
+        expect(fs.existsSync(at(root, 'updates', 'staging', VB)), 'R1: staging removed').toBe(false)
+        expect(fs.existsSync(at(root, 'updates', 'applying')), 'R1: no applying/').toBe(false)
+        expect(await references(va), 'R1: the notice').toContain('UPD-FILE-DAMAGED-ON-DRIVE')
+        r.step(1)
+        // R2 a managed policy after the import.
+        await page(va).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+        await importUpdate(r, root, va, 'U-B')
+        fs.writeFileSync(at(root, 'config', 'policy.json'), '{"workspace":{"encryption_required":true},"updates":{"allow_user_install":false}}')
+        await lockNow(va)
+        const offset2 = r.logCount(root)
+        const said2 = await page(va).run<unknown>(
+          "await w.until(() => w.outside(w.L.restart).length > 0, 'Restart and update', 30000); const s = w.click(w.L.restart); await w.sleep(4000); return { s, focus: document.activeElement ? document.activeElement.outerHTML.slice(0, 120) : null }",
+          40_000
+        )
+        r.note(`R2: ${JSON.stringify(said2)}`)
+        await line(r, root, offset2, (l) => isLine(l, appWriter, 'handoff-refused') && l.includes('code=UPD-POLICY-MANAGED'), 'handoff-refused UPD-POLICY-MANAGED', 30_000)
+        expect(await references(va), 'R2: the refusal in the card\u{2019}s place').toContain('UPD-POLICY-MANAGED')
+        expect(fs.existsSync(at(root, 'updates', 'applying')), 'R2: no applying/').toBe(false)
+        fs.writeFileSync(at(root, 'config', 'policy.json'), '{"workspace":{"encryption_required":true}}')
+        r.step(2)
+        // R3 a deny-write ACL on updates\: the pre-check refuses before any lock (judged in the UI).
+        const updates = join(root.dir, 'updates')
+        const user = currentUser()
+        // Write rights only (a read-only updates\): icacls's deny carries SYNCHRONIZE and denied every read of the folder
+        // too, so the app read updates\ as no real folder and offered nothing.
+        await denyWrites(r, updates, 'WriteData, AppendData, WriteExtendedAttributes, WriteAttributes, Delete, DeleteSubdirectoriesAndFiles')
+        try {
+          await toShell(r, va)
+          // The window offers no Restart then (the folder's line stands in the offer's place, and the status offers
+          // none), so the hand-off is called over CDP, as the row says; a confirm would be aborted at once.
+          const s3 = await status(va)
+          const staging = at(root, 'updates', 'staging')
+          r.note(`R3: the status ${JSON.stringify(s3.drive).slice(0, 900)}; staging/ holds ${fs.existsSync(staging) ? fs.readdirSync(staging).join(', ') : 'nothing'}`)
+          const said3 = await page(va).run<{ kind: string; refusal?: { code: string }; token?: string }>(`return await window.api.updatesHandoff({ action: 'restart', version: ${JSON.stringify(VB)} })`, 60_000)
+          r.note(`R3: the hand-off answered ${JSON.stringify(said3)}`)
+          if (said3.kind === 'confirm' && said3.token) await page(va).run(`return await window.api.updatesHandoff({ action: 'abort', confirmToken: ${JSON.stringify(said3.token)} })`, 30_000)
+          expect(said3.refusal?.code, 'R3: the pre-check refusal').toMatch(/^UPD-CANT-WRITE-DRIVE$|^UPD-DRIVE-READ-ONLY$/)
+          expect(await page(va).eval<boolean>("!!document.querySelector('nav.sidebar')", 10_000), 'R3: no lock').toBe(true)
+          expect(fs.existsSync(at(root, 'updates', 'applying')), 'R3: no applying/').toBe(false)
+        } finally {
+          icacls([updates, '/remove:d', user])
+        }
+        r.step(3)
+        await r.quit(va)
+        // R4 a vA copy in sub\: no drive app.
+        fs.mkdirSync(at(root, 'sub'))
+        fs.copyFileSync(m.vA.exe, at(root, 'sub', exeName(VA)), fs.constants.COPYFILE_EXCL)
+        const sub = await r.bare(root, at(root, 'sub', exeName(VA)))
+        await english(sub)
+        const s4 = await status(sub)
+        r.note(`R4: drive ${s4.drive.kind}, offer ${JSON.stringify(s4.drive.offer ?? null)}`)
+        if (s4.drive.offer) {
+          // Offered (record §5.4 precondition row: the import and the staging stay allowed): the press is refused.
+          await toShell(r, sub)
+          await page(sub).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+          const offset4 = r.logCount(root)
+          r.note(`R4 press: ${await page(sub).run<string>("await w.until(() => w.outside(w.L.restart).length > 0, 'Restart and update', 30000); return w.click(w.L.restart)", 40_000)}`)
+          r.note(await line(r, root, offset4, (l) => isLine(l, appWriter, 'handoff-refused') && l.includes('code=UPD-NOT-DRIVE-APP'), 'handoff-refused UPD-NOT-DRIVE-APP', 30_000))
+          expect(fs.existsSync(at(root, 'updates', 'applying')), 'R4: no applying/').toBe(false)
+          expect(fs.existsSync(at(root, 'updates', 'staging', VB, 'staged.json')), 'R4: the update stays staged').toBe(true)
+        }
+        await r.quit(sub)
+        fs.rmSync(at(root, 'sub'), { recursive: true, force: true })
+        expect(fileSha(at(root, exeName(VA))), 'vA still at the root').toBe(m.vA.sha256)
+        r.step(4)
+      }),
+    testBudgetMs(30 * MIN)
+  )
+
+  for (const id of ['U-M1', 'U-M2', 'U-M3', 'U-M4'] as const) {
+    it(`${id.slice(2)}: the mutant goes red`, () => row(id.slice(2), (r) => mutantRow(r, id)), testBudgetMs(12 * MIN))
+  }
+
+  it(
+    'X1: the refusing ends: incomplete (a member changed during J1) and io-error (a hold past the bound)',
+    () =>
+      row('X1', async (r) => {
+        const m = walk.manifest
+        // (a)
+        const root = r.root('A', { suffix: 'a' })
+        const va = await vaReady(r, root, 'create-form')
+        await importUpdate(r, root, va, 'U-B', { open: L.gateUpdates })
+        const hold = await r.hold(at(root, exeName(VA)), 'Read')
+        const p = await pressRestart(r, root, va, 'U-B')
+        assertH(r, p)
+        expect(checkJ1(p.f, lines(r, p)), 'J1').toEqual([])
+        const member = at(root, 'updates', 'staging', VB, 'files', exeName(VB))
+        fs.truncateSync(member, fs.statSync(member).size - 1)
+        await hold.release()
+        await line(r, root, p.f.offset, (l) => isLine(l, applyWriter(VB), 'result', 'code=incomplete'), 'result code=incomplete', 200_000)
+        const old = await r.appFrom(root, exeName(VA), p.at, 'AP')
+        p.stop()
+        await r.quit(old)
+        const va2 = await r.bare(root, at(root, exeName(VA)))
+        await english(va2)
+        expect((await status(va2)).drive.outcome?.code, '(a) the notice').toBe('UPD-INCOMPLETE')
+        expect(fileSha(at(root, exeName(VA))), '(a) vA at the root').toBe(m.vA.sha256)
+        await r.quit(va2)
+        r.step(1)
+        // (b)
+        const rootB = r.root('A', { suffix: 'b' })
+        const vb0 = await vaReady(r, rootB, 'create-form')
+        await importUpdate(r, rootB, vb0, 'U-B', { open: L.gateUpdates })
+        const holdB = await r.hold(at(rootB, 'updates', 'staging', VB, 'files', exeName(VB)), 'ReadWrite')
+        const pb = await pressRestart(r, rootB, vb0, 'U-B')
+        assertH(r, pb)
+        await line(r, rootB, pb.f.offset, (l) => isLine(l, applyWriter(VB), 'moved', 'os=win32 dir=out'), 'moved dir=out', 200_000)
+        expect(checkJ3(pb.f, lines(r, pb)), 'J3 while held').toEqual([])
+        await line(r, rootB, pb.f.offset, (l) => isLine(l, applyWriter(VB), 'io-error', 'step=in'), 'io-error step=in', 60_000)
+        const oldB = await r.appFrom(rootB, exeName(VA), pb.at, 'AP')
+        await holdB.release()
+        pb.stop()
+        expect(fileSha(at(rootB, exeName(VA))), '(b) vA back at the root').toBe(m.vA.sha256)
+        expect(lastResultLines(rootB).pop()?.startsWith('io-error '), '(b) last-result io-error').toBe(true)
+        await r.quit(oldB)
+        const va3 = await r.bare(rootB, at(rootB, exeName(VA)))
+        await english(va3)
+        expect((await status(va3)).drive.outcome?.code, '(b) the notice').toBe('UPD-IO-ERROR')
+        await r.quit(va3)
+        r.step(2)
+      }),
+    testBudgetMs(30 * MIN)
+  )
+
+  it(
+    'CE3: a helper that never acknowledges; the cap; CE-2',
+    () =>
+      row('CE3', async (r) => {
+        const m = walk.manifest
+        /** CF-83's native box (at most 60 s): read from its own handle (a TaskDialog: its buttons are CCPushButtons, which
+         *  UI Automation shows with no Invoke), its first button pressed once it shows; the app's tree then ends. */
+        const noAckBox = async (app: AppRun, pids: number[], what: string): Promise<void> => {
+          const box = Date.now() + 70_000
+          let boxText: string[] = []
+          while (pids.some(alive) && Date.now() < box) {
+            const found = (await uiaBoxes(r.ps, app.mainPid).catch(() => [] as NativeBox[])).find((x) => x.buttons.length > 0)
+            if (found !== undefined && boxText.length === 0) {
+              boxText = [found.title, ...found.texts, ...found.buttons]
+              r.note(`${what}: the box: ${JSON.stringify(found)}`)
+              r.note(`${what}: ${found.buttons[0]} pressed ${String(await uiaBoxPress(r.ps, app.mainPid, found.buttons[0]!))} (${lastBoxPress})`)
+            }
+            await nap(1000)
+          }
+          expect(boxText.length, `${what}: CF-83's box was read`).toBeGreaterThan(0)
+          app.page?.close()
+          app.page = null
+        }
+        const root = r.root('A')
+        const va = await vaReady(r, root, 'shell')
+        await page(va).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+        await importUpdate(r, root, va, 'U-N')
+        let app = va
+        for (let n = 1; n <= 4; n++) {
+          if (n > 1) {
+            const offStart = r.logCount(root)
+            app = await r.bare(root, at(root, exeName(VA)))
+            await english(app)
+            await toShell(r, app)
+            // Home: the notice's "Try again on this computer" stands only where the offer does not (record §5.7 "The
+            // outcome notices' buttons"); Settings → Updates holds the in-progress line with "Continue the update".
+            await page(app).run('return await w.home()', 30_000)
+            const outcome = (await status(app)).drive.outcome
+            expect(outcome?.code, `start ${n}: the notice`).toBe('UPD-HELPER-BLOCKED')
+            r.note(`start ${n}: retry ${JSON.stringify(outcome?.params ?? null)}; offers ${JSON.stringify(await page(app).run('return w.offers()', 30_000))}`)
+            if (n === 4) {
+              expect(outcome?.params?.retry, 'the fourth start: no "Try again on this computer"').toBe(false)
+              // A3 (b) (record §5.4 "A3"): only a hand-off's names, no `started`, every try spent, no live lock: this
+              // drive-aware start removes applying/.
+              const removed = r.since(root, offStart).filter((l) => /^\S+ win32 applying-removed /.test(l))
+              r.note(`start 4: applying/ ${fs.existsSync(at(root, 'updates', 'applying')) ? 'stands' : 'gone'}; ${JSON.stringify(removed)}`)
+              expect(removed.some((l) => l.includes(`version=${VB} reason=stuck`)), 'start 4: applying-removed reason=stuck (A3 (b))').toBe(true)
+              expect(fs.existsSync(at(root, 'updates', 'applying')), 'start 4: applying/ removed').toBe(false)
+              await r.quit(app)
+              break
+            }
+          }
+          const offset = r.logCount(root)
+          const label = n === 1 ? L.restart : L.helperRetry
+          const t0 = Date.now()
+          r.pressedAt ??= t0
+          const pids = treeOf(app.stubPid, await processes(r.ps)).map((x) => x.pid)
+          // After "Try again on this computer" the confirm reads the label of the offer whose call it makes: "Continue the
+          // update" while applying/ stands (record §5.4 "The restart dialog").
+          const confirmLabel = n === 1 ? L.restart : L.continueUpdate
+          const said = await page(app).run<RestartSaid>(`return await w.restart(${JSON.stringify(label)}, 'confirm', 180000, 30000, ${JSON.stringify(confirmLabel)})`, 240_000)
+          r.note(`press ${n}: ${JSON.stringify(said)}`)
+          expect(said.dialogButtons, `press ${n}: the restart dialog\u{2019}s buttons`).toEqual([L.notNow, confirmLabel])
+          await line(r, root, offset, (l) => isLine(l, appWriter, 'handoff-no-ack', `version=${VB} code=UPD-HELPER-BLOCKED`), 'handoff-no-ack', 30_000)
+          await noAckBox(app, pids, `press ${n}`)
+          r.run.time(`CE3 press ${n} to the app gone`, Date.now() - t0, root.leg)
+          expect(pids.some(alive), `press ${n}: the app exits after the box`).toBe(false)
+          expect(r.since(root, offset).filter((l) => isLine(l, appWriter, 'handoff-started')), 'no handoff-started').toEqual([])
+          expect(fs.existsSync(at(root, 'updates', 'applying', `finish-${n}`)), `finish-${n}`).toBe(true)
+          expect(lastResultLines(root).pop()?.startsWith(`helper-blocked ${VB} `), 'the last result helper-blocked').toBe(true)
+        }
+        expect(fileSha(at(root, exeName(VA))), 'vA still at the root').toBe(m.vA.sha256)
+        r.step(3)
+        // 4 CE-2 on root A2: A3 (b) removed root A's applying/ at its fourth start, so CE-2 takes a folder of its own: U-N,
+        //   one hand-off (finish-1, no `started`), then no create or write on updates\applying\: the start file falls
+        //   through (one line), and vA starts from it.
+        const root2 = r.root('A', { suffix: '2' })
+        const v2 = await vaReady(r, root2, 'shell')
+        await page(v2).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+        await importUpdate(r, root2, v2, 'U-N')
+        const offset2 = r.logCount(root2)
+        const pids2 = treeOf(v2.stubPid, await processes(r.ps)).map((x) => x.pid)
+        r.note(`CE-2's hand-off: ${JSON.stringify(await page(v2).run<RestartSaid>(`return await w.restart(${JSON.stringify(L.restart)}, 'confirm')`, 240_000))}`)
+        await line(r, root2, offset2, (l) => isLine(l, appWriter, 'handoff-no-ack', `version=${VB} code=UPD-HELPER-BLOCKED`), 'handoff-no-ack', 30_000)
+        await noAckBox(v2, pids2, 'CE-2\u{2019}s hand-off')
+        expect(pids2.some(alive), 'CE-2: the app exits after the box').toBe(false)
+        expect(fs.existsSync(at(root2, 'updates', 'applying', 'finish-1')), 'CE-2: applying/ stands with finish-1').toBe(true)
+        const applying = join(root2.dir, 'updates', 'applying')
+        const user = currentUser()
+        // No create or write (icacls's deny would carry SYNCHRONIZE and deny reads too).
+        await denyWrites(r, applying, 'WriteData, AppendData, WriteExtendedAttributes, WriteAttributes')
+        try {
+          const offset = r.logCount(root2)
+          const sf = await sfApp(r, root2, exeName(VA))
+          await line(r, root2, offset, (l) => /^\S+ win32 launcher-fallthrough reason=marker-not-created/.test(l), 'launcher-fallthrough', 10_000)
+          const falls = r.since(root2, offset).filter((l) => /^\S+ win32 launcher-fallthrough /.test(l))
+          r.note(`CE-2: ${JSON.stringify(falls)}`)
+          expect(falls.length, 'CE-2: one fall-through line').toBe(1)
+          expect((await r.applyCmds()).length, 'CE-2: no resume console').toBe(0)
+          await r.quit(sf.app)
+        } finally {
+          icacls([applying, '/remove:d', user])
+        }
+        expect(fileSha(at(root2, exeName(VA))), 'CE-2: vA still at the root').toBe(m.vA.sha256)
+        r.step(4)
+      }),
+    testBudgetMs(30 * MIN)
+  )
+
+  it(
+    'D1: the #888 dialogs through a held scratch DB (Q4)',
+    () =>
+      row('D1', async (r) => {
+        const m = walk.manifest
+        const root = r.root('A')
+        fs.writeFileSync(at(root, 'config', 'policy.json'), MOCK_POLICY)
+        const va = await vaReady(r, root, 'shell')
+        await page(va).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+        await importUpdate(r, root, va, 'U-B')
+        const rv = await reviewWithNote(r, va)
+        r.step(1)
+        const fault = await saveFault(r, root, va, rv)
+        if (fault === null) return
+        r.step(2)
+        // (a) Restart → the update's #888 box; the four closes tried; then its Keep open ("Cancel the update").
+        await page(va).run('return await w.home()', 60_000)
+        const offA = r.logCount(root)
+        r.note(`(a) press: ${await pressOffer(va)}`)
+        const boxA = await waitBox(r, va, D888.updateAnyway, 90_000).catch(async (err: unknown) => {
+          const text = await page(va).eval<string>("document.body.innerText.slice(0, 1500) + ' | dialog: ' + (document.querySelector('[role=\"alertdialog\"]') ? document.querySelector('[role=\"alertdialog\"]').textContent : 'none')", 20_000).catch(() => 'no read')
+          r.note(`(a) no box: the page: ${text.replace(/\s+/g, ' ')}; the log since the press: ${JSON.stringify(r.since(root, offA))}; windows: ${JSON.stringify((await windowsOf(r.ps, [va.mainPid])).filter((x) => x.visible))}`)
+          r.note(`(a) the app log's tail: ${await appLogTail(va)}`)
+          throw err
+        })
+        r.note(`(a) the update's #888 box: ${JSON.stringify(boxA)}`)
+        expect(boxA.buttons, '(a) the box\u{2019}s buttons').toEqual(expect.arrayContaining([D888.tryAgain, D888.cancelUpdate, D888.updateAnyway]))
+        const mainWin = await mainHwnd(r, va)
+        const boxWin = async (): Promise<number> => (await windowsOf(r.ps, [va.mainPid])).find((x) => x.visible && x.cls === '#32770')?.hwnd ?? mainWin
+        const tries: Array<[string, () => Promise<string>]> = [
+          ['the X (WM_CLOSE to the main window)', () => postClose(r.ps, mainWin, 'close')],
+          ['the taskbar\u{2019}s Close window (SC_CLOSE to the main window)', () => postClose(r.ps, mainWin, 'sysclose')],
+          ['Ctrl+Q (real keys, the box in front)', async () => keyChord(r.ps, va.mainPid, await boxWin(), 'ctrl-q')],
+          ['Alt+F4 (real keys, the box in front)', async () => keyChord(r.ps, va.mainPid, await boxWin(), 'alt-f4')]
+        ]
+        let boxOpen = true
+        for (const [what, act] of tries) {
+          if (!boxOpen) break
+          const off = r.logCount(root)
+          const t0 = Date.now()
+          const said = await act()
+          // Watched for up to 9 s (the close's save waits up to its 8 s bound before its own box): each try's effect is its own.
+          let boxes: NativeBox[] = []
+          let closeBoxAt = -1
+          while (Date.now() - t0 < 9000) {
+            await nap(250)
+            boxes = await uiaBoxes(r.ps, va.mainPid).catch((err: unknown): NativeBox[] => [{ hwnd: 0, title: String(err), texts: [], buttons: [] }])
+            if (!boxes.some((b) => b.buttons.includes(D888.updateAnyway))) break
+            if (boxes.some((b) => b.buttons.includes(D888.closeAnyway))) {
+              closeBoxAt = Date.now() - t0
+              break
+            }
+            if (!alive(va.mainPid)) break
+          }
+          boxOpen = boxes.some((b) => b.buttons.includes(D888.updateAnyway))
+          const seen = closeBoxAt >= 0 ? `the close\u{2019}s own #888 box at +${closeBoxAt} ms` : `watched ${Date.now() - t0} ms`
+          r.note(`(a) ${what}: ${said}; then (${seen}): the app ${alive(va.mainPid) ? 'runs' : 'is gone'}, boxes ${JSON.stringify(boxes)}, new log lines ${JSON.stringify(r.since(root, off))}`)
+          if (closeBoxAt >= 0) {
+            r.note(`(a) ${what}: the close\u{2019}s box answered Keep open: ${String(await uiaBoxPress(r.ps, va.mainPid, D888.keepOpen))}`)
+            await nap(1500)
+          }
+        }
+        expect(alive(va.mainPid), '(a) the app survives the four tries').toBe(true)
+        // A close's own #888 box a try started is kept open first (recorded), then the update's box gets its Keep open.
+        const after = await uiaBoxes(r.ps, va.mainPid).catch(() => [] as NativeBox[])
+        if (after.some((b) => b.buttons.includes(D888.closeAnyway))) r.note(`(a) a close's box stood after the tries: Keep open ${String(await uiaBoxPress(r.ps, va.mainPid, D888.keepOpen))}`)
+        // A try that answered the update's box (Alt+F4: the box's cancel) wrote the one handoff-aborted line; the Keep open
+        // of the box asked again then writes none, since a second handoff-aborted in a row is not logged (record :1571).
+        const abortedByTry = !boxOpen
+        if (abortedByTry) {
+          const lines = r.since(root, offA)
+          r.note(`(a) the update's box was answered by a try (log since the press: ${JSON.stringify(lines)}); asked again for its Keep open`)
+          expect(lines.filter((l) => isLine(l, appWriter, 'handoff-aborted')).length, '(a) one handoff-aborted line (the try\u{2019}s)').toBe(1)
+          await nap(2000)
+          r.note(`(a) press again: ${await pressOffer(va)}`)
+          await waitBox(r, va, D888.updateAnyway, 90_000)
+        }
+        const offK = r.logCount(root)
+        const cancelled = await uiaBoxPress(r.ps, va.mainPid, D888.cancelUpdate)
+        r.note(`(a) Cancel the update: ${lastBoxPress}`)
+        expect(cancelled, '(a) Keep open (Cancel the update) pressed').toBe(true)
+        await nap(3000)
+        r.note(`(a) after Keep open: ${JSON.stringify(r.since(root, offK))}`)
+        expect(r.since(root, offK).filter((l) => isLine(l, appWriter, 'handoff-aborted')).length, abortedByTry ? '(a) no second handoff-aborted in a row (record :1571)' : '(a) one handoff-aborted line').toBe(abortedByTry ? 0 : 1)
+        expect(fs.existsSync(at(root, 'updates', 'applying')), '(a) no applying/').toBe(false)
+        const t0 = Date.now()
+        const st = await status(va)
+        r.note(`(a) a status read answered in ${Date.now() - t0} ms (handoff ${JSON.stringify(st.handoff)})`)
+        expect(Date.now() - t0, '(a) reads are not held').toBeLessThan(15_000)
+        expect(st.handoff ?? null, '(a) status.handoff is null again').toBeNull()
+        r.step(3)
+        // (b) Restart again (not busy: the box comes again) → Update anyway → the restart dialog → its confirm → the quit's
+        //     save fails again → the close's own #888 box → Keep open: the update is called off.
+        const offB = r.logCount(root)
+        r.note(`(b) press: ${await pressOffer(va)}`)
+        await waitBox(r, va, D888.updateAnyway, 90_000)
+        expect(await uiaBoxPress(r.ps, va.mainPid, D888.updateAnyway), '(b) Update anyway pressed').toBe(true)
+        const confirmB = await page(va).run<string>('const d = await w.until(() => w.restartDialog(), \'the restart dialog\', 60000); return w.click(w.L.restart, d, -1)', 70_000)
+        r.note(`(b) the restart dialog: ${confirmB}`)
+        const boxB = await waitBox(r, va, D888.closeAnyway, 60_000)
+        r.note(`(b) the close's #888 box: ${JSON.stringify(boxB)}`)
+        expect(boxB.buttons, '(b) the close\u{2019}s own labels').toEqual(expect.arrayContaining([D888.tryAgain, D888.keepOpen, D888.closeAnyway]))
+        expect(await uiaBoxPress(r.ps, va.mainPid, D888.keepOpen), '(b) Keep open pressed').toBe(true)
+        await nap(5000)
+        r.note(`(b) after Keep open: ${JSON.stringify(r.since(root, offB))}`)
+        expect(alive(va.mainPid), '(b) the app stays').toBe(true)
+        expect(fs.existsSync(at(root, 'updates', 'applying')), '(b) the update is called off: no applying/').toBe(false)
+        expect(r.since(root, offB).filter((l) => isLine(l, appWriter, 'handoff-spawned')), '(b) no handoff-spawned').toEqual([])
+        r.step(4)
+        // (c) A plain close already saving (the X while the slowed save runs), then Restart and its confirm: recorded.
+        const offC = r.logCount(root)
+        r.note(`(c) the X: ${await postClose(r.ps, mainWin, 'close')}`)
+        await nap(800)
+        r.note(`(c) press: ${await pressOffer(va)}`)
+        r.note(`(c) what the close decides: ${await settleBoxes(r, va, 60_000)}`)
+        r.note(`(c) log lines: ${JSON.stringify(r.since(root, offC))}`)
+        expect(fs.existsSync(at(root, 'updates', 'applying')), '(c) no applying/').toBe(false)
+        r.step(5)
+        // (d) The fault off; a plain quit: the save lands, the process ends; the next start shows the note.
+        await fault.release()
+        r.note('(d) the fault is off')
+        const appAlive = alive(va.mainPid)
+        if (appAlive) {
+          const pids = treeOf(va.stubPid, await processes(r.ps)).map((x) => x.pid)
+          const q = await keyChord(r.ps, va.mainPid, await mainHwnd(r, va), 'ctrl-q')
+          let end = Date.now() + 10_000
+          while (pids.some(alive) && Date.now() < end) await nap(200)
+          r.note(`(d) Ctrl+Q: ${q}; the app ${pids.some(alive) ? 'still runs (no quit key on Windows): the X instead' : 'ended'}`)
+          if (pids.some(alive)) {
+            r.note(`(d) the X: ${await postClose(r.ps, await mainHwnd(r, va), 'close')}`)
+            end = Date.now() + 60_000
+            while (pids.some(alive) && Date.now() < end) await nap(200)
+          }
+          expect(pids.some(alive), '(d) the plain quit ends the process').toBe(false)
+          va.page?.close()
+          va.page = null
+        } else r.note('(d) the app had already ended in (c)')
+        const va2 = await r.bare(root, at(root, exeName(VA)))
+        await english(va2)
+        await toShell(r, va2)
+        const notes = await page(va2).run<string[]>(`const d = await window.api.getEvidenceReview(${JSON.stringify(rv.reviewId)}); return d ? d.items.map((i) => i.reviewerNote || '') : []`, 30_000)
+        r.note(`(d) the notes after the next start: ${JSON.stringify(notes)}`)
+        expect(notes, '(d) the next start shows the note').toContain(rv.last)
+        expect(fileSha(at(root, exeName(VA))), 'vA stays at the root').toBe(m.vA.sha256)
+        expect(fileSha(at(root, 'updates', 'staging', VB, 'files', exeName(VB))), 'vB staged and unchanged').toBe(m.vB.sha256)
+        await r.quit(va2)
+        r.step(6)
+      }),
+    testBudgetMs(30 * MIN)
+  )
+
+  it(
+    'OD-2: a later "yes" while unlocked: the slot and its Quit',
+    () =>
+      row('OD-2', async (r) => {
+        const m = walk.manifest
+        const root = r.root('A')
+        fs.writeFileSync(at(root, 'config', 'policy.json'), MOCK_POLICY)
+        const vbAt = at(root, exeName(VB))
+        const vbOn = (): void => {
+          if (!fs.existsSync(vbAt)) fs.copyFileSync(m.vB.exe, vbAt, fs.constants.COPYFILE_EXCL)
+        }
+        const vbOff = (): void => {
+          if (fs.existsSync(vbAt)) fs.unlinkSync(vbAt)
+        }
+        /** The app's tree has ended within 60 s. */
+        const ends = async (app: AppRun, pids: number[], what: string): Promise<number> => {
+          const t0 = Date.now()
+          while (pids.some(alive) && Date.now() - t0 < 60_000) await nap(200)
+          expect(pids.some(alive), `${what}: the process ends`).toBe(false)
+          app.page?.close()
+          app.page = null
+          return Date.now() - t0
+        }
+        /** "Between measurements": vB off the root, BX vA, unlock, the mock runtime again (for the chat). */
+        const next = async (): Promise<AppRun> => {
+          vbOff()
+          const app = await r.bare(root, at(root, exeName(VA)))
+          await english(app)
+          await toShell(r, app)
+          return app
+        }
+        /** vB back on the root, then Home until its slot shows the older-than-drive notice's Quit (the status read: Home
+         *  reads the status as it mounts, so a window already on Home goes to Chat and back, as a user would). */
+        const yesOnHome = async (app: AppRun, what: string): Promise<void> => {
+          vbOn()
+          const t0 = Date.now()
+          const detour = await page(app).run<boolean>(`if (!document.querySelector('nav.sidebar button.brand.active')) return false; await w.nav(${JSON.stringify(en['nav.chat'])}); return true`, 30_000)
+          if (detour) r.note(`${what}: Home was showing: to Chat and back for the window's next status read`)
+          await page(app).run('return await w.home()', 30_000)
+          const ms = await page(app).run<number>("const t0 = Date.now(); await w.until(() => w.buttons(w.L.quitApp).length > 0, 'the slot’s Quit', 30000); return Date.now() - t0", 40_000)
+          r.note(`${what}: the slot shows the older-than-drive notice ${ms} ms after Home (${Date.now() - t0} ms after vB was put back)`)
+        }
+        /** The timed press: the note typed on the review screen, Home, the slot's Quit as soon as it is there (m3: up to
+         *  30 s, since a save held by the fault blocks main for its busy timeout, 5 s, at each try). */
+        const typeThenQuit = async (app: AppRun, rv: ReviewNote, text: string, quitWaitMs = 5000): Promise<{ msAfterEdit: number; clicked: string }> => {
+          rv.last = text
+          return untilQuit(
+            r,
+            'the slot\u{2019}s Quit after the note',
+            () =>
+              page(app).run<{ msAfterEdit: number; clicked: string }>(
+                `const t = await w.until(() => document.querySelector('textarea.review-note-input'), 'the note field', 30000); w.type(t, ${JSON.stringify(text)}); const t0 = Date.now(); document.querySelector('nav.sidebar button.brand').click(); const q = await w.until(() => w.buttons(w.L.quitApp)[0], 'the slot’s Quit', ${quitWaitMs}); const said = { msAfterEdit: Date.now() - t0, clicked: 'clicked Quit HilbertRaum' }; w.signal('final-click', said); q.click(); return said`,
+                quitWaitMs + 15_000
+              ),
+            (s) => s.data as { msAfterEdit: number; clicked: string }
+          )
+        }
+        // 1 The later yes while in Chat: vB put on the root, then Home → Settings: where and when the notice shows.
+        let va = await vaReady(r, root, 'shell')
+        await page(va).run(`return await w.nav(${JSON.stringify(en['nav.chat'])})`, 30_000)
+        vbOn()
+        const t0 = Date.now()
+        await page(va).run('return await w.home()', 30_000)
+        const onHome = await page(va).run<boolean>("const end = Date.now() + 5000; for (;;) { if (w.buttons(w.L.quitApp).length > 0) return true; if (Date.now() > end) return false; await w.sleep(100) }", 20_000)
+        r.note(`1: Home ${onHome ? 'shows' : 'does not show'} the notice ${Date.now() - t0} ms after vB was put on the root`)
+        await page(va).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+        const s = await page(va).run<Status>("const end = Date.now() + 30000; for (;;) { const s = await window.api.updatesStatus(); if ((s.drive.olderThanDrive) || Date.now() > end) return s; await w.sleep(500) }", 40_000)
+        const inSettings = await page(va).run<boolean>("return w.buttons(w.L.quitApp).length > 0", 10_000)
+        r.note(`1: Settings → Updates ${inSettings ? 'shows' : 'does not show'} it; the status's yes ${JSON.stringify(s.drive.olderThanDrive ?? null)} after ${Date.now() - t0} ms`)
+        expect(s.drive.olderThanDrive?.version, 'the slot learns the later yes').toBe(VB)
+        expect(fs.existsSync(at(root, 'updates', 'applying')), 'no applying/').toBe(false)
+        r.step(1)
+        // m1: a note edited less than 600 ms before the slot's Quit: the save lands before the lock; the process ends.
+        const rv1 = await reviewWithNote(r, va)
+        await yesOnHome(va, 'm1')
+        await page(va).run(`return await w.nav(${JSON.stringify(en['nav.chat'])})`, 30_000)
+        r.note(`m1: back in the review: ${await page(va).run<string>(CONTINUE_REVIEW, 40_000)}`)
+        let pids = treeOf(va.stubPid, await processes(r.ps)).map((x) => x.pid)
+        const m1 = await typeThenQuit(va, rv1, `walk note m1 ${Date.now()}`)
+        r.note(`m1: ${JSON.stringify(m1)}`)
+        r.run.time('OD-2 m1 the slot’s Quit to the process gone', await ends(va, pids, 'm1'), root.leg)
+        va = await next()
+        expect(await noteSaved(va, rv1, rv1.last, 5_000), 'm1: the next start shows the note').toBe(true)
+        r.step(2)
+        // m3 (Q4): the save fails → #888 (the close's box) → Keep open → the app stays usable.
+        const rv3 = await reviewWithNote(r, va)
+        await yesOnHome(va, 'm3')
+        await page(va).run(`return await w.nav(${JSON.stringify(en['nav.chat'])})`, 30_000)
+        r.note(`m3: back in the review: ${await page(va).run<string>(CONTINUE_REVIEW, 40_000)}`)
+        const fault = await r.lockBytes(`${at(root, 'workspace', 'hilbertraum.sqlite')}-shm`, SHM_WRITE_LOCK, 1)
+        const m3 = await typeThenQuit(va, rv3, `walk note m3 ${Date.now()}`, 30_000)
+        r.note(`m3: ${JSON.stringify(m3)}`)
+        const box3 = await waitBox(r, va, D888.closeAnyway, 60_000).catch(async (err: unknown) => {
+          r.note(`m3: no box: ${String(err)}; the app ${alive(va.mainPid) ? 'runs' : 'is gone'}; log ${await appLogTail(va)}`)
+          throw err
+        })
+        r.note(`m3: the #888 box: ${JSON.stringify(box3)}`)
+        expect(await uiaBoxPress(r.ps, va.mainPid, D888.keepOpen), 'm3: Keep open pressed').toBe(true)
+        await nap(3000)
+        expect(alive(va.mainPid), 'm3: the app stays').toBe(true)
+        const usable = await page(va).run<string>("await w.home(); const s = await window.api.updatesStatus(); return 'home ' + !!document.querySelector('nav.sidebar') + ', status ' + s.drive.kind", 60_000)
+        r.note(`m3: after Keep open: ${usable}`)
+        expect(usable, 'm3: the app usable').toContain('home true')
+        await fault.release()
+        await r.quit(va)
+        va = await next()
+        expect(await noteSaved(va, rv3, rv3.last, 5_000), 'm3: the note saved at the plain quit after the fault').toBe(true)
+        r.step(3)
+        // m4: the slot's Quit pressed while Lock now tears down: one quit, the process ends, the data intact.
+        await yesOnHome(va, 'm4')
+        pids = treeOf(va.stubPid, await processes(r.ps)).map((x) => x.pid)
+        const m4 = await untilQuit<unknown>(
+          r,
+          'm4',
+          () =>
+            page(va).run<unknown>(
+              "const t0 = Date.now(); w.click(w.L.lockNow); const seen = []; for (;;) { const q = w.buttons(w.L.quitApp)[0]; const gate = !!document.querySelector('.gate-card'); if (q) { const said = { pressedAfterLockMs: Date.now() - t0, gate, seen }; w.signal('final-click', said); q.click(); return said } seen.push(gate ? 'gate' : 'shell'); if (Date.now() - t0 > 20000) return { pressedAfterLockMs: null, seen: seen.slice(-10) }; await w.sleep(10) }",
+              30_000
+            ),
+          (s) => s.data
+        ).catch((err: unknown) => `the page ended: ${String(err)}`)
+        // F14: m4 names its path; only the Quit pressed while the shell still stood (Lock's teardown) is m4's.
+        const m4Said = typeof m4 === 'object' && m4 !== null ? (m4 as { pressedAfterLockMs?: number | null; gate?: boolean }) : null
+        const m4Path =
+          m4Said === null ? 'the page ended before it answered' : typeof m4Said.pressedAfterLockMs !== 'number' ? 'not pressed within 20 s' : m4Said.gate === true ? 'pressed at the gate' : 'pressed during the teardown'
+        r.note(`m4: ${m4Path}: ${JSON.stringify(m4)}`)
+        expect(m4Path, 'm4: the path taken').toBe('pressed during the teardown')
+        r.run.time('OD-2 m4 the press to the process gone', await ends(va, pids, 'm4'), root.leg)
+        va = await next()
+        expect(await docListed(va), 'm4: the data intact (the document)').toBe(true)
+        expect(await noteSaved(va, rv3, rv3.last, 5_000), 'm4: the data intact (the note)').toBe(true)
+        r.step(4)
+        // m5 (Q17, best effort): the slot's Quit while an update import copies: it quits, with no half import.
+        // Tries 1 and 2 leave the "yes" to the window's status reads, which a run's held reads skip (service.ts, `status`:
+        // the check runs only when no run holds its reads); try 3 gives main the record's `second-instance` moment
+        // (§5.7 "Later in a run"), a second start of vA while the import's dialog is open (Q16: observed and recorded).
+        let m5: unknown = null
+        for (let tryN = 1; tryN <= 3 && m5 === null; tryN++) {
+          await page(va).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+          pids = treeOf(va.stubPid, await processes(r.ps)).map((x) => x.pid)
+          r.note(`m5 try ${tryN}: ${await page(va).run<string>("await w.until(() => w.buttons(w.L.importButton).length > 0, 'the import button', 30000); return w.click(w.L.importButton)", 40_000)}`)
+          // The import's own older-than-drive check ran at the press; vB goes on the root while its file dialog is open.
+          await nap(800)
+          vbOn()
+          if (tryN === 3) {
+            const second = await r.secondStart(root, at(root, exeName(VA)))
+            const seen = await page(va).run<string>("const s = await window.api.updatesStatus(); return 'import ' + s.import.state + ', olderThanDrive ' + JSON.stringify(s.drive.olderThanDrive ?? null) + ', the slot\u{2019}s Quit ' + (w.buttons(w.L.quitApp).length > 0)", 20_000)
+            r.note(`m5 try 3: the second start ${JSON.stringify(second)}; then ${seen}`)
+            expect(pids.some(alive), 'm5 try 3: the first instance still runs').toBe(true)
+          }
+          const watchFrom = Date.now()
+          await page(va).run(
+            "window.__m5 = (async () => { const end = Date.now() + 30000; const seen = []; for (;;) { const s = await window.api.updatesStatus(); const q = w.buttons(w.L.quitApp)[0]; const now = s.import.state + (q ? '+quit' : ''); if (seen[seen.length - 1] !== now) seen.push(now); if (q && s.import.state === 'copying') { w.signal('final-click', { pressed: true, seen }); q.click(); return { pressed: true, seen } } if (Date.now() > end || (s.import.state === 'idle' && seen.length > 2)) return { pressed: false, seen } ; await w.sleep(20) } })(); return 'watching'",
+            10_000
+          )
+          const dialog = await answerOpenDialog(r.ps, va.mainPid, m.updates['U-B'].file, 60_000)
+          const watched = await untilQuit<{ pressed: boolean; seen: string[] } | { pressed: boolean; ended: true; seen: string[] }>(
+            r,
+            `m5 try ${tryN}`,
+            () => page(va).run<{ pressed: boolean; seen: string[] }>('return await window.__m5', 40_000),
+            (s) => s.data as { pressed: boolean; seen: string[] },
+            watchFrom
+          ).catch((err: unknown) => ({ pressed: false, ended: true as const, seen: [`the page ended before it answered: ${String(err)}`] }))
+          // F14: m5 names its path: pressed while copying (m5's), not reached (retried), or the page ended (a fail: an
+          // app that died during the import is no press of the slot's Quit).
+          const m5Path = 'ended' in watched ? 'the page ended' : watched.pressed ? 'pressed while copying' : 'not reached'
+          r.note(`m5 try ${tryN}: ${m5Path}; the dialog ${dialog}; ${JSON.stringify(watched)}`)
+          expect(m5Path, `m5 try ${tryN}: the path taken`).not.toBe('the page ended')
+          if (watched.pressed) {
+            r.run.time('OD-2 m5 the press to the process gone', await ends(va, pids, 'm5'), root.leg)
+            m5 = watched
+          } else {
+            r.note(`m5 try ${tryN}: not reached (the copy did not stand with the slot’s Quit on screen)`)
+            await r.quit(va)
+            // The import ended staged: taken off again for the next try (the walk's own setup between measurements).
+            const staging = join(root.dir, 'updates', 'staging')
+            if (fs.existsSync(staging)) {
+              for (const v of fs.readdirSync(staging)) r.note(`m5: staging holds ${v} (staged.json ${fs.existsSync(join(staging, v, 'staged.json')) ? 'present' : 'absent'}); removed for the next try`)
+              checkPlace(join(staging, 'x'), 'delete')
+              fs.rmSync(staging, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+            }
+            va = await next()
+          }
+        }
+        if (m5 !== null) {
+          va = await next()
+          await page(va).run("const end = Date.now() + 60000; for (;;) { const s = await window.api.updatesStatus(); if (!(s.drive.kind === 'prepared' && s.drive.sweeping)) return 'ok'; if (Date.now() > end) return 'sweeping'; await w.sleep(250) }", 70_000)
+          const updatesDir = at(root, 'updates')
+          const staging = join(updatesDir, 'staging')
+          const half = fs.existsSync(staging) ? fs.readdirSync(staging).filter((v) => !fs.existsSync(join(staging, v, 'staged.json'))) : []
+          const incoming = fs.readdirSync(updatesDir).filter((n) => n.startsWith('.incoming-'))
+          r.note(`m5: after the next start: staging ${fs.existsSync(staging) ? fs.readdirSync(staging).join(', ') || 'empty' : 'absent'}; .incoming-* ${incoming.join(', ') || 'none'}`)
+          expect(half, 'm5: no staging folder without staged.json').toEqual([])
+          expect(incoming, 'm5: .incoming-* gone at the next start').toEqual([])
+        } else r.note('m5: not reached in three tries (Q17): the slot\u{2019}s Quit never stood while the import copied (the states seen above)')
+        await r.quit(va)
+        r.step(5)
+        // S-3 on root A2 (vA only, no workspace): at the create form, vB put in, then Create → refused older_than_drive;
+        // the gate reads the state again and shows the notice.
+        const root2 = r.root('A', { suffix: '2' })
+        const a2 = await r.bare(root2, at(root2, exeName(VA)))
+        await english(a2)
+        await toCreateForm(a2)
+        fs.copyFileSync(m.vB.exe, at(root2, exeName(VB)), fs.constants.COPYFILE_EXCL)
+        const created = await page(a2).run<string>(
+          `const f = [...document.querySelectorAll('.gate-card input[type="password"]')]; for (const x of f) w.setValue(x, ${JSON.stringify(PASS)}); const c = w.click(w.L.create); await w.until(() => document.body.innerText.includes(${JSON.stringify(en['updates.offer.olderThanDrive.title'])}), 'the older-than-drive notice', 30000); return c`,
+          45_000
+        )
+        r.note(`S-3: ${created}; the gate shows the older-than-drive notice`)
+        expect(fs.existsSync(at(root2, 'workspace', 'hilbertraum.sqlite.enc')), 'S-3: no workspace made').toBe(false)
+        const pids2 = treeOf(a2.stubPid, await processes(r.ps)).map((x) => x.pid)
+        r.note(`S-3 quit: ${await untilQuit(r, 'S-3 quit', () => page(a2).run<string>('return w.finalClick(w.L.quitApp)', 30_000), (s) => String((s.data as { answered?: unknown }).answered))}`)
+        await ends(a2, pids2, 'S-3')
+        r.step(6)
+      }),
+    testBudgetMs(40 * MIN)
+  )
+})
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Part 3: other roots (the non-ASCII root, the stick)
+
+/** The main path on a root: BX vA, a workspace, the document, U-B, Lock; the press where `place` says; H, T, CONF-AP;
+ *  BX vB: unlock, the document, support read (answered). */
+async function mainPath(r: Row, root: Root, place: 'unlock-card' | 'home'): Promise<string> {
+  const va = await vaReady(r, root, 'shell')
+  if (place === 'unlock-card') {
+    await lockNow(va)
+    await importUpdate(r, root, va, 'U-B', { open: L.gateUpdates })
+    await page(va).run(`const close = w.buttons(w.L.close)[0]; if (close) close.click(); return 'ok'`, 10_000)
+  } else {
+    await page(va).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+    await importUpdate(r, root, va, 'U-B')
+    await page(va).run('return await w.home()', 30_000)
+  }
+  const p = await pressRestart(r, root, va, 'U-B')
+  assertH(r, p)
+  expect(await waitT(r, p), 'T').toEqual([])
+  const ap = await confAp(r, p)
+  await r.quit(ap)
+  const vb = await r.bare(root, at(root, exeName(VB)))
+  await english(vb)
+  await toShell(r, vb)
+  expect(await docListed(vb), 'vB lists the document').toBe(true)
+  const read = await supportRead(r, vb, 'settings')
+  await r.quit(vb)
+  expect(read, 'the support read: the start files').toContain(START_FILES_SAME)
+  return read
+}
+
+describe.runIf(part('3'))('update walk part 3: other roots', () => {
+  // The final teardown needs every row of parts 1, 2 and 3 passed in this run (F10), each part's results read from the
+  // run marker (part 0 empties them): a filtered run (-t) skips rows, and a skipped row never set a failure, so "no
+  // failure" alone would remove the builds after one row; a row UNTIL cut short is `stopped`, not passed (F7).
+  const passed = new Set<string>()
+  let failed = false
+  // The final teardown (Q1) is registered before the part's hooks: vitest runs afterAll hooks in the reverse order of
+  // their registration (`sequence.hooks` 'stack'), so the part's own end (walk.close: its holders, its processes, its
+  // last log lines, the PowerShell server) runs first, and a problem there stops the teardown. The walk log and timing
+  // live in the sibling hr-walk-<run>-logs folder, which the teardown never removes.
+  afterAll(() => {
+    if (walk === undefined) return
+    // The builds folder and the stick's run folder, only when every row of parts 1 to 3 passed in this run.
+    const results = walk.run.rowResults()
+    const missing = ['1', '2', '3'].flatMap((n) => (PART_ROWS[n] ?? []).filter((name) => results[n]?.[name]?.result !== 'passed').map((name) => `${n}:${name}=${results[n]?.[name]?.result ?? 'not run'}`))
+    if (failed || missing.length > 0) {
+      walk.run.log(`the final teardown is skipped: ${failed ? 'a row of this part failed; ' : ''}not passed in this run: ${missing.join(', ') || 'none'}; part 3 passed here: ${[...passed].join(', ') || 'none'}`)
+      return
+    }
+    const temp = comparable(realTemp())
+    if (comparable(join(walk.run.dir, '..')) !== temp || !/^hr-walk-[0-9a-f]{12}$/.test(walk.run.dir.split('\\').pop() ?? '')) throw new Error('the run folder is not where the walk made it')
+    if (!fs.existsSync(join(walk.run.dir, 'hr-walk-run.json'))) throw new Error('the run folder lacks its marker')
+    walk.run.log('the final teardown removes the run folder')
+    fs.rmSync(walk.run.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 })
+    const stick = process.env[STICK_VARIABLE]
+    if (stick) {
+      const dir = join(stickParent(stick), walk.run.id)
+      if (fs.existsSync(join(dir, 'hr-walk-run.json'))) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 })
+    }
+  })
+  partHooks('3')
+  const track = (name: string, body: (r: Row) => Promise<void>) => async (): Promise<void> => {
+    try {
+      if ((await row(name, body)) === 'passed') passed.add(name)
+    } catch (err) {
+      failed = true
+      throw err
+    }
+  }
+
+  it('G0: the guards (with the stick\u{2019}s walk folder)', track('G0', g0), testBudgetMs(5 * MIN))
+
+  it(
+    'W2-NA: the gate path on the non-ASCII root; support read 4',
+    track('W2-NA', async (r) => {
+      const root = r.root('N')
+      const read4 = await mainPath(r, root, 'unlock-card')
+      expect(read4.split('').every((c) => c === '\n' || (c >= ' ' && c <= '~')), 'read 4: LF and printable ASCII only').toBe(true)
+      expect(read4, 'read 4: no path').not.toContain(':\\')
+      for (const part of ['\u{C4}', '\u{416}', '\u{65E5}']) expect(read4, 'read 4: the root\u{2019}s name nowhere').not.toContain(part)
+    }),
+    testBudgetMs(30 * MIN)
+  )
+
+  it(
+    'K-NA: J1 park and a start-file resume on the non-ASCII root',
+    track('K-NA', async (r) => {
+      const root = r.root('N')
+      const va = await vaReady(r, root, 'create-form')
+      await importUpdate(r, root, va, 'U-B', { open: L.gateUpdates })
+      const hold = await r.hold(at(root, exeName(VA)), 'Read')
+      const p = await pressRestart(r, root, va, 'U-B')
+      assertH(r, p)
+      const cmd = await applyCmd(r)
+      expect(checkJ1(p.f, lines(r, p)), 'J1').toEqual([])
+      // F4: K1's stability read before the kill.
+      await stillParked(r, root, cmd, () => checkJ1(p.f, lines(r, p)), 5000, 'J1')
+      await endApply(r, cmd, 'K-NA: the park in the wait')
+      await hold.release()
+      const offset = r.logCount(root)
+      await r.startFile(root)
+      r.note(`after the start file: ${r.since(root, offset).join(' / ')}`)
+      expect(await waitT(r, p), 'T').toEqual([])
+      await confAp(r, p)
+    }),
+    testBudgetMs(25 * MIN)
+  )
+
+  it(
+    'W-E: the main path on the stick (exFAT): read 8',
+    track('W-E', async (r) => {
+      const t0 = Date.now()
+      const root = r.root('E')
+      r.run.time('stick root made', Date.now() - t0, 'E')
+      const read = await mainPath(r, root, 'home')
+      expect(read, 'support read 2 on the stick').toContain(`applied ${VB} `)
+    }),
+    testBudgetMs(40 * MIN)
+  )
+
+  it(
+    'K-E: J1 park on the stick; Continue from the gate\u{2019}s sheet',
+    track('K-E', async (r) => {
+      const root = r.root('E')
+      const va = await vaReady(r, root, 'shell')
+      await lockNow(va)
+      await importUpdate(r, root, va, 'U-B', { open: L.gateUpdates })
+      await page(va).run(`const close = w.buttons(w.L.close)[0]; if (close) close.click(); return 'ok'`, 10_000)
+      const hold = await r.hold(at(root, exeName(VA)), 'Read')
+      const p = await pressRestart(r, root, va, 'U-B')
+      assertH(r, p)
+      const cmd = await applyCmd(r)
+      expect(checkJ1(p.f, lines(r, p)), 'J1').toEqual([])
+      // F4: K1's stability read before the kill.
+      await stillParked(r, root, cmd, () => checkJ1(p.f, lines(r, p)), 5000, 'J1')
+      await endApply(r, cmd, 'K-E: the park in the wait')
+      await hold.release()
+      const va2 = await r.bare(root, at(root, exeName(VA)))
+      await english(va2)
+      await page(va2).run("await w.until(() => w.buttons(w.L.gateUpdates).length > 0, 'the sheet link', 30000); return w.click(w.L.gateUpdates)", 40_000)
+      const p2 = await pressRestart(r, root, va2, 'U-B', { label: L.continueUpdate, n: CONTINUE_N, startIds: p.f.startIds })
+      assertH(r, p2)
+      expect(await waitT(r, p2), 'T').toEqual([])
+      await confAp(r, p2)
+    }),
+    testBudgetMs(30 * MIN)
+  )
+
+  it(
+    'F-E: the stub fallback on the stick; read 3',
+    track('F-E', async (r) => {
+      const m = walk.manifest
+      const root = r.root('E')
+      const va = await vaReady(r, root, 'shell')
+      await page(va).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+      await importUpdate(r, root, va, 'U-S')
+      const p = await pressRestart(r, root, va, 'U-S')
+      assertH(r, p)
+      expect(await waitT(r, p), 'T (the stub at the root)').toEqual([])
+      r.step(1)
+      for (const n of [1, 2, 3]) {
+        // Each start file after the last start has ended (the stub vB the apply started, then each start file's): a
+        // root exe still held reads "in flight" and the counter skips (record §5.6 "In flight, Windows").
+        const until = Date.now() + 120_000
+        while ((await r.rowProcesses()).length > 0 && Date.now() < until) await nap(500)
+        const offset = r.logCount(root)
+        await r.startFile(root)
+        // F17: the n the record gives for each start (`counter n=<n>` on every counted start, n=3's included), then at n=3
+        // only the fallback (Start HilbertRaum.cmd, record §5.6).
+        await line(r, root, offset, (l) => new RegExp(`^\\S+ win32 counter n=${n} version=${VB.replace(/\./g, '\\.')}( |$)`).test(l), `counter n=${n}`, 120_000)
+        if (n === 3) await line(r, root, offset, (l) => new RegExp(`^\\S+ win32 counter-fallback version=${VB.replace(/\./g, '\\.')}( |$)`).test(l), 'counter-fallback', 60_000)
+        const others = r.since(root, offset).filter((l) => /^\S+ win32 counter(-\S+)? /.test(l) && !(new RegExp(`^\\S+ win32 counter n=${n} `).test(l) || (n === 3 && /^\S+ win32 counter-fallback /.test(l))))
+        expect(others, `start ${n}: no other counter line`).toEqual([])
+      }
+      expect(lastResultLines(root).some((l) => l.startsWith(`fallback ${VB} `)), 'the fallback line').toBe(true)
+      const restored = await r.appFrom(root, exeName(VA), p.at, 'SF')
+      expect(fileSha(at(root, exeName(VA))), 'vA back at the root').toBe(m.vA.sha256)
+      await r.quit(restored)
+      r.step(2)
+      const va2 = await r.bare(root, at(root, exeName(VA)))
+      await english(va2)
+      expect((await status(va2)).drive.outcome?.code, 'the gate\u{2019}s notice').toMatch(/^UPD-FALLBACK/)
+      await toShell(r, va2)
+      const read3 = await supportRead(r, va2, 'settings')
+      expect(read3, 'read 3: the fallback line').toContain(`fallback ${VB}`)
+      await r.quit(va2)
+      r.step(4)
+    }),
+    testBudgetMs(40 * MIN)
+  )
+})
+

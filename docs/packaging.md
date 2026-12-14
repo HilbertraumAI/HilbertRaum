@@ -183,6 +183,18 @@ Key config points:
   once the desktop package was renamed to the scoped name). The explicit `executableName` gives every
   platform a path-safe binary name. **Keep it in sync with `productName`** (both are `HilbertRaum`);
   `tests/integration/packaging.test.ts` asserts they match and that the name carries no `@`.
+- **Each start of the Windows portable exe unpacks into a folder of its own** (`portable.unpackDirName:
+  true`; #1043). The exe is an NSIS stub that unpacks the app and starts it. Unset, every start of
+  one build unpacked into the same `%TEMP%\<per-build id>`, and a second start of a running build
+  emptied that folder under the first app. electron-builder documents `false` for a per-start
+  folder, but 26.18.0 still defines the per-build id for it
+  (`app-builder-lib/out/targets/nsis/NsisTarget.js`: `typeof unpackDirName === "string" ||
+  !unpackDirName`); only a non-string truthy value leaves `UNPACK_DIR_NAME` undefined, so
+  `templates/nsis/portable.nsi` unpacks into the per-start `$PLUGINSDIR\app` (`%TEMP%\ns*.tmp\app`).
+  `packaging.test.ts` pins the boolean `true` and re-reads both installed files, so an
+  electron-builder bump that changes this mapping goes red. The cost: a stub that is killed leaves
+  its `%TEMP%\ns*.tmp` behind, about 1.1 GB once its app has started (`known-limitations.md`
+  "Security & privacy").
 - **The Linux AppImage uses electron-builder's static runtime** (`toolsets.appimage: "1.0.3"` in
   `electron-builder.yml`, app-update T7.12, G-6 (a); [`app-updates.md`](app-updates.md) §3.6, F-21).
   Up to v0.1.66 it used the legacy FUSE 2 toolset (no `toolsets` key). Read off the v0.1.62 artifact on
@@ -2612,8 +2624,8 @@ both. Delete them too before that final check, or do not browse `workspace/` and
    imported into the real release-1 artifact ([`app-updates.md`](app-updates.md) §2.8, §9.6). P6's
    second half built the import screen (Settings → Updates); a build made before the key ceremony
    answers "not available" before it reads a file.
-18. **A hard unplug during an apply (app-update W-21; possible once P7's second half hands off: the
-   apply scripts are built, the hand-off that starts them is not yet).** On a
+18. **A hard unplug during an apply (app-update W-21; possible since P7's second half: "Restart and
+   update" hands the update to the apply scripts).** On a
    **scratch** exFAT Kit, never the one that ships: start an update, and pull the drive while the
    apply runs (no safe eject). P7 builds the apply and states the pass rule with it; the design's
    rule is that the next start either finishes the update or returns to the old version, and the app

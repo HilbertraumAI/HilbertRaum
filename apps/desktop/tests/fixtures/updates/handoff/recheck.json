@@ -1,0 +1,96 @@
+{
+  "contract": "F-6, \"Restart and update\" verifies the staged update again before it runs its apply script: what fails as kind 1 (the folder removed), what as kind 2 (the folder kept), what a failing read does, and the re-hash (app-update task T7.0g; record docs/app-updates.md 5.4 \"Order\" (\"The verification\", \"When it fails\", \"A read that fails proves nothing\"), \"Its answers\", \"The hand-off's `update.log` events\"; 4.5 \"The re-hash refusal\"; 2.10 for the verdicts' parameters). Written from the record alone at 2fc75dba, before the hand-off existed. Every case is one `restart` call for version 1.1.0 on the base `staged` (bases.json), changed as the case says; every other check before the verification passes",
+  "schema": "schema.md",
+  "steps": {
+    "why": "5.4 \"Order\", \"The verification\": in this order, the first failure deciding",
+    "order": [
+      "updates/staging/<v>/staged.txt is present (a regular file)",
+      "the kept updates/staging/<v>/hilbertraum-release.dsse.json is read (a missing file fails) and verifyEnvelope verifies it under the embedded keys",
+      "checkPayload accepts its payload with this computer's inputs, as at an import (the version rule against the running version and the drive's, min_upgrade_from, the OS floors, max_version from the policy just re-read)",
+      "the verified payload's version equals <v> byte for byte",
+      "every staged.json entry (name, size, sha256) equals the verified payload's files[] entry of that name",
+      "staged.json lists this system's apply script",
+      "staged.txt's lines are exactly <size> <name> of staged.json's entries, in the same order",
+      "then the re-hash of every staged file against staged.json"
+    ]
+  },
+  "kind1": {
+    "why": "5.4 \"When it fails\", kind 1, the folder is not what the import checked: it answers UPD-FILE-DAMAGED-ON-DRIVE and removes updates/staging/<v>/ by 4.5's removal rule, as a re-hash mismatch does; \"Its answers\" (`recheck` is true only for kind 2); the events row (`reason` damaged, `code` UPD-FILE-DAMAGED-ON-DRIVE: kind 1 and the re-hash); 5.8 (prefix updates.restart.damagedOnDrive). Both kinds write nothing under applying/ and shut nothing down",
+    "expect": {"answer":"refused","code":"UPD-FILE-DAMAGED-ON-DRIVE","recheck":false,"log":["r1-app {os} handoff-refused version=1.1.0 reason=damaged code=UPD-FILE-DAMAGED-ON-DRIVE"],"lastResult":[],"after":{"paths":{"updates/staging/1.1.0":{"absent":true},"updates/applying":{"absent":true}},"rest":"unchanged"},"shutdown":"none","window":{"code":"UPD-FILE-DAMAGED-ON-DRIVE","keys":["updates.restart.damagedOnDrive.text","updates.restart.damagedOnDrive.help"],"leadLine":null}},
+    "how": "every case of this section ends as `expect`; `change` names paths of the base that differ (null: removed), `changeWords` says the difference in words",
+    "cases": [
+      {"id":"rc1-staged-txt-missing","why":"staged.txt missing; the ENOENT is first confirmed by one more real-folder test of updates/staging/<v>/, which finds a real folder","change":{"updates/staging/1.1.0/staged.txt":null}},
+      {"id":"rc1-staged-txt-is-a-folder","why":"staged.txt not a regular file","change":{"updates/staging/1.1.0/staged.txt":{"dir":true}}},
+      {"id":"rc1-envelope-missing","why":"the kept envelope missing (a missing file fails the verification; CF-57)","change":{"updates/staging/1.1.0/hilbertraum-release.dsse.json":null}},
+      {"id":"rc1-envelope-is-a-folder","why":"the kept envelope not a regular file","change":{"updates/staging/1.1.0/hilbertraum-release.dsse.json":{"dir":true}}},
+      {"id":"rc1-envelope-over-4-mib","why":"the kept envelope over 4 MiB by its size (never parsed)","changeWords":"the kept envelope is a regular file of 4,194,305 bytes"},
+      {"id":"rc1-envelope-file-damaged","why":"verifyEnvelope answering UPD-FILE-DAMAGED","changeWords":"the kept envelope is replaced by bytes for which verifyEnvelope answers UPD-FILE-DAMAGED"},
+      {"id":"rc1-envelope-not-genuine","why":"verifyEnvelope answering UPD-NOT-GENUINE","changeWords":"the kept envelope is replaced by one for which verifyEnvelope answers UPD-NOT-GENUINE"},
+      {"id":"rc1-envelope-not-an-update","why":"verifyEnvelope answering UPD-NOT-AN-UPDATE (only a replaced envelope can give it: the import accepted this one)","changeWords":"the kept envelope is replaced by one for which verifyEnvelope answers UPD-NOT-AN-UPDATE (its payloadType)"},
+      {"id":"rc1-payload-of-another-product","why":"checkPayload answering UPD-NOT-AN-UPDATE, for a signed payload of another product (fix round 2, N3)","changeWords":"the kept envelope is replaced by one that verifies under an embedded key and whose payload names another product"},
+      {"id":"rc1-payload-version-not-the-folders","why":"the payload's `version` not <v>","changeWords":"the kept envelope is replaced by one that verifies under an embedded key and whose payload, accepted by checkPayload, has version 1.1.1; the folder's name and staged.json's version stay 1.1.0"},
+      {"id":"rc1-staged-json-size-differs","why":"a staged.json entry that differs from the signed list (its size)","changeWords":"staged.json's entry for HilbertRaum-1.1.0.AppImage has a size one larger than the verified payload's entry; staged.json is still valid (4.6)"},
+      {"id":"rc1-staged-json-sha256-differs","why":"a staged.json entry that differs from the signed list (its sha256)","changeWords":"staged.json's entry for apply.cmd has another sha256 than the verified payload's entry"},
+      {"id":"rc1-staged-json-name-not-in-payload","why":"every staged.json entry equals the verified payload's files[] entry of that name: an entry whose name the payload does not list has none","changeWords":"staged.json holds one more entry, extra.txt, that the verified payload does not list; the file is there, with that size and sha256"},
+      {"id":"rc1-staged-txt-line-size-differs","why":"staged.txt's lines not staged.json's entries","changeWords":"one line of staged.txt names a size one larger than staged.json's entry"},
+      {"id":"rc1-staged-txt-other-order","why":"staged.txt's lines are exactly <size> <name> of staged.json's entries, in the same order","changeWords":"the first two lines of staged.txt stand in the other order"},
+      {"id":"rc1-staged-txt-line-missing","why":"staged.txt's lines not staged.json's entries","changeWords":"staged.txt lacks the line of read-me-first.txt"},
+      {"id":"rc1-staged-txt-missing-comes-first","why":"the first failure decides: staged.txt's presence is tested before the envelope, so a missing staged.txt beside an envelope of kind 2 is kind 1","changeWords":"staged.txt is missing, and the kept envelope is one for which verifyEnvelope answers UPD-UNKNOWN-SIGNER"}
+    ]
+  },
+  "kind2": {
+    "why": "5.4 \"When it fails\", kind 2, the folder is whole but the update does not fit this computer now, exactly these ten verdicts: UPD-OS-TOO-OLD, UPD-CANT-CHECK-LINUX-FLOOR, UPD-ABOVE-MAX-VERSION, UPD-SAME-OR-OLDER, UPD-UNKNOWN-SIGNER, UPD-NEEDS-IN-BETWEEN, UPD-TOO-NEW, UPD-FOR-NEWER-HILBERTRAUM, UPD-WRONG-CHANNEL, and UPD-NO-HELPER for \"this system's apply script not listed\"; it answers that verdict's own code and text, the import's, under one lead line (updates.restart.recheckLead), and keeps the folder; \"Its answers\" (`refused` with `recheck` true; kind 2's ten with their parameters); the events row (`reason` recheck with kind 2's ten); 2.10 (each verdict's parameters); 3.5 \"The types\" (UPD-NO-HELPER has none)",
+    "ten": ["UPD-OS-TOO-OLD","UPD-CANT-CHECK-LINUX-FLOOR","UPD-ABOVE-MAX-VERSION","UPD-SAME-OR-OLDER","UPD-UNKNOWN-SIGNER","UPD-NEEDS-IN-BETWEEN","UPD-TOO-NEW","UPD-FOR-NEWER-HILBERTRAUM","UPD-WRONG-CHANNEL","UPD-NO-HELPER"],
+    "expect": {"answer":"refused","code":"{code}","recheck":true,"log":["r1-app {os} handoff-refused version=1.1.0 reason=recheck code={code}"],"lastResult":[],"after":{"rest":"unchanged"},"shutdown":"none","window":{"code":"{code}","leadLine":"updates.restart.recheckLead"}},
+    "how": "`{code}` in `expect` is the case's `code`; `params` names the verdict's parameter keys (2.10), their values as the verdict gives them",
+    "cases": [
+      {"id":"rc2-os-too-old","code":"UPD-OS-TOO-OLD","params":["runningVersion","system","floor","hostVersion"],"changeWords":"the payload's floor for this system is above this computer's system version"},
+      {"id":"rc2-cant-check-linux-floor","code":"UPD-CANT-CHECK-LINUX-FLOOR","params":["runningVersion"],"host":{"os":"linux"},"changeWords":"the payload names a `linux` floor and this computer's glibc version cannot be read"},
+      {"id":"rc2-above-max-version","code":"UPD-ABOVE-MAX-VERSION","params":["version","maxVersion"],"host":{"policy":{"install":"allowed","maxVersion":"1.0.9"}},"changeWords":"nothing on the drive changes: the policy just re-read caps installs at 1.0.9 (its maxVersion is the verification's cap)"},
+      {"id":"rc2-same-or-older","code":"UPD-SAME-OR-OLDER","params":["version","runningVersion","driveVersion"],"changeWords":"the staged version (1.1.0) is above the running version, and checkPayload's version rule answers UPD-SAME-OR-OLDER against the drive's version (the version rule against the running version and the drive's; 5.8: below the drive's version). The drive's version is config/drive-release.json's `app_version` (5.10 \"`drive-release.json`, the reader's types\"), here 1.2.0, and it counts for the version rule (2.10: `driveVersion` is the `app_version` that counted; when one counts is record 2.5's rule, which this writer did not read). No root artifact of this system carries a version above the running one, so the call is not refused UPD-OLDER-THAN-DRIVE first (\"Order before the lock\")"},
+      {"id":"rc2-unknown-signer","code":"UPD-UNKNOWN-SIGNER","params":["runningVersion"],"changeWords":"the kept envelope is one for which verifyEnvelope answers UPD-UNKNOWN-SIGNER (a staged update that a later version verified under a key this build does not embed)"},
+      {"id":"rc2-needs-in-between","code":"UPD-NEEDS-IN-BETWEEN","params":["runningVersion","minUpgradeFrom"],"changeWords":"the kept envelope verifies and its payload's min_upgrade_from is above the running version"},
+      {"id":"rc2-too-new","code":"UPD-TOO-NEW","params":["runningVersion"],"changeWords":"the kept envelope is one for which verifyEnvelope or checkPayload answers UPD-TOO-NEW"},
+      {"id":"rc2-for-newer-hilbertraum","code":"UPD-FOR-NEWER-HILBERTRAUM","params":["runningVersion"],"changeWords":"the kept envelope is one for which verifyEnvelope or checkPayload answers UPD-FOR-NEWER-HILBERTRAUM"},
+      {"id":"rc2-wrong-channel","code":"UPD-WRONG-CHANNEL","params":[],"changeWords":"the kept envelope verifies and its payload's channel is not this drive's"},
+      {"id":"rc2-no-helper","code":"UPD-NO-HELPER","params":[],"host":{"os":["darwin","linux"]},"why":"a file for one system holds only that system's script, so a Kit prepared on one system and pressed on the other is no damage (O-2)","changeWords":"the update was staged from a file for win32 alone: the verified payload, staged.json and staged.txt list apply.cmd and no apply.sh, and agree with each other"},
+      {"id":"rc2-no-helper-comes-before-staged-txt","code":"UPD-NO-HELPER","params":[],"host":{"os":["darwin","linux"]},"why":"the first failure decides: staged.json lists this system's apply script is tested before staged.txt's lines, so the folder is kept","changeWords":"as rc2-no-helper, and staged.txt lacks one line"},
+      {"id":"rc2-payload-verdict-comes-before-entries","code":"UPD-NEEDS-IN-BETWEEN","params":["runningVersion","minUpgradeFrom"],"why":"the first failure decides: checkPayload is asked before the staged.json entries are compared, so the folder is kept","changeWords":"as rc2-needs-in-between, and a staged.json entry has another sha256 than the verified payload's"}
+    ]
+  },
+  "notAsked": {
+    "why": "5.4 \"When it fails\": the re-check does not ask the payload's flags again (oldFile, issuedInFuture, otherSystemFloors): the import asked and showed them (G-5 (4))",
+    "cases": [
+      {"id":"rc-flag-old-file","changeWords":"the payload's `issued` is more than 365 days before this computer's clock","expect":{"answer":"confirm","token":"<uuid>","version":"1.1.0","log":[],"shutdown":"none"}},
+      {"id":"rc-flag-issued-in-future","changeWords":"the payload's `issued` is more than 24 hours ahead of this computer's clock","expect":{"answer":"confirm","token":"<uuid>","version":"1.1.0","log":[],"shutdown":"none"}},
+      {"id":"rc-flag-other-system-floors","changeWords":"the payload names a floor for another system of the drive","expect":{"answer":"confirm","token":"<uuid>","version":"1.1.0","log":[],"shutdown":"none"}}
+    ]
+  },
+  "readFails": {
+    "why": "5.4 \"A read that fails proves nothing\" (G-6): a read or a stat that fails other than with ENOENT, in the verification or the re-hash, refuses, removes nothing, and is answered UPD-CANT-WRITE-DRIVE, logged handoff-refused reason=cant-read with `err` and `syscall`; an ENOENT that would make kind 1 is first confirmed by one more real-folder test of updates/staging/<v>/, and a test that fails, proves nothing or finds no real folder gives the same refusal; so is a listed member's ENOENT at the re-hash (N4); only a read that succeeded and whose content fails removes the folder; the events row (`reason` cant-read, `code` UPD-CANT-WRITE-DRIVE)",
+    "cases": [
+      {"id":"rcr-envelope-read-eio","why":"a read in the verification that fails other than with ENOENT","faults":[{"op":"read","path":"updates/staging/1.1.0/hilbertraum-release.dsse.json","code":"EIO","syscall":"read"}],"expect":{"answer":"refused","code":"UPD-CANT-WRITE-DRIVE","recheck":false,"log":["r1-app {os} handoff-refused version=1.1.0 reason=cant-read code=UPD-CANT-WRITE-DRIVE err=EIO syscall=read"],"lastResult":[],"after":{"rest":"unchanged"},"shutdown":"none"}},
+      {"id":"rcr-staged-txt-stat-eacces","why":"a stat in the verification that fails other than with ENOENT","faults":[{"op":"lstat","path":"updates/staging/1.1.0/staged.txt","code":"EACCES","syscall":"lstat"}],"expect":{"answer":"refused","code":"UPD-CANT-WRITE-DRIVE","recheck":false,"log":["r1-app {os} handoff-refused version=1.1.0 reason=cant-read code=UPD-CANT-WRITE-DRIVE err=EACCES syscall=lstat"],"lastResult":[],"after":{"rest":"unchanged"},"shutdown":"none"}},
+      {"id":"rcr-member-read-eio-at-re-hash","why":"a read in the re-hash that fails other than with ENOENT","faults":[{"op":"read","path":"updates/staging/1.1.0/files/HilbertRaum-1.1.0-portable.exe","code":"EIO","syscall":"read"}],"expect":{"answer":"refused","code":"UPD-CANT-WRITE-DRIVE","recheck":false,"log":["r1-app {os} handoff-refused version=1.1.0 reason=cant-read code=UPD-CANT-WRITE-DRIVE err=EIO syscall=read"],"lastResult":[],"after":{"rest":"unchanged"},"shutdown":"none"}},
+      {"id":"rcr-enoent-not-confirmed-drive-gone","why":"an ENOENT that would make kind 1, not confirmed: the real-folder test of updates/staging/<v>/ fails too (the drive dropped out), so nothing is removed","given":"every call under updates/staging/1.1.0/ answers ENOENT from the envelope's read on, and the real-folder test of updates/staging/1.1.0/ fails or finds no real folder; when the drive answers again the folder is whole","expect":{"answer":"refused","code":"UPD-CANT-WRITE-DRIVE","recheck":false,"log":[{"line":"r1-app {os} handoff-refused version=1.1.0 reason=cant-read code=UPD-CANT-WRITE-DRIVE","then":["err","syscall"]}],"lastResult":[],"after":{"rest":"unchanged"},"shutdown":"none"}},
+      {"id":"rcr-member-enoent-not-confirmed","why":"a listed member's ENOENT at the re-hash, unconfirmed: the same refusal (N4)","given":"a listed member's open answers ENOENT at the re-hash, and the real-folder test of updates/staging/1.1.0/ proves nothing","expect":{"answer":"refused","code":"UPD-CANT-WRITE-DRIVE","recheck":false,"log":[{"line":"r1-app {os} handoff-refused version=1.1.0 reason=cant-read code=UPD-CANT-WRITE-DRIVE","then":["err","syscall"]}],"lastResult":[],"after":{"rest":"unchanged"},"shutdown":"none"}}
+    ]
+  },
+  "reHash": {
+    "why": "5.4 \"Order\" (re-hash every staged file against staged.json; a mismatch removes that version's staging folder, code UPD-FILE-DAMAGED-ON-DRIVE; the re-hash reads each listed file whole); 4.5 \"The re-hash refusal\"; \"A read that fails proves nothing\" (a listed member's ENOENT at the re-hash, confirmed by the same real-folder test, is then a mismatch: UPD-FILE-DAMAGED-ON-DRIVE, the folder removed); the events row (`reason` damaged). The expected end is `kind1.expect`",
+    "cases": [
+      {"id":"rh-member-one-byte-changed","changeWords":"one byte of updates/staging/1.1.0/files/HilbertRaum-1.1.0-portable.exe is changed; its size stays"},
+      {"id":"rh-member-shorter","changeWords":"updates/staging/1.1.0/files/start-hilbertraum.sh is one byte shorter than staged.json lists"},
+      {"id":"rh-other-systems-member-changed","why":"every staged file is hashed, another system's member too","host":{"os":"win32"},"changeWords":"one byte of updates/staging/1.1.0/files/HilbertRaum-1.1.0.AppImage is changed"},
+      {"id":"rh-apply-script-changed","why":"so \"Restart and update\" runs only an apply script whose bytes were verified on this computer at the click","changeWords":"one byte of this system's apply script under updates/staging/1.1.0/files/ is changed"},
+      {"id":"rh-member-missing-confirmed","why":"a listed member's ENOENT, confirmed by the real-folder test of updates/staging/<v>/, is a mismatch","change":{"updates/staging/1.1.0/files/read-me-first.txt":null}}
+    ]
+  },
+  "passes": {
+    "why": "5.4 \"Order\": so \"Restart and update\" runs only an apply script whose bytes were verified on this computer at the click; \"Its answers\" (`confirm`)",
+    "cases": [
+      {"id":"rc-whole-folder","expect":{"answer":"confirm","token":"<uuid>","version":"1.1.0","log":[],"lastResult":[],"after":{"rest":"unchanged"},"shutdown":"none"}},
+      {"id":"rc-unlisted-twin-in-files","why":"5.2 `updates/applying/apply.cmd`, `updates/applying/apply.sh` (a twin lying in files/ that staged.json does not list is not written); release 1 ignores every other name in updates/staging/<v>/ (4.6)","host":{"os":"win32"},"changeWords":"the update was staged from a file for win32 alone (no apply.sh listed), and a file apply.sh lies in files/ all the same","expect":{"answer":"confirm","token":"<uuid>","version":"1.1.0","log":[],"shutdown":"none","afterSpawn":{"written":["updates/applying/apply.cmd"],"notWritten":["updates/applying/apply.sh"]}}}
+    ]
+  }
+}

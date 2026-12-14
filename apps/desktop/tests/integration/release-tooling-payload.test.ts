@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { sign } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import * as fsp from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { commitDate } from '../../build-date-plugin'
@@ -13,6 +13,8 @@ import * as envelope from '../../src/main/services/updates/envelope'
 import * as memberName from '../../src/main/services/updates/member-name'
 import * as payloadModule from '../../src/main/services/updates/payload'
 import type { PayloadInput } from '../../src/main/services/updates/payload'
+import { NODE_STAGING_FS } from '../../src/main/services/updates/staging'
+import { buildSupportFields } from '../../src/main/services/updates/support-details'
 import { UI_LANGUAGE_CODES } from '../../src/shared/i18n/languages'
 import { makeUstarFile, ustarMember } from '../helpers/archives'
 import { tempRoot } from '../helpers/db-fixtures'
@@ -32,6 +34,7 @@ import {
   goldenInputs,
   goldenMember,
   goldenPayload,
+  handEnvelope,
   load,
   makePayload,
   payloadWith,
@@ -265,6 +268,44 @@ describeTools('release 1’s checkPayload accepts the payload on every system it
       const checked = payloadModule.checkPayload(verified, input)
       expect(checked.accepted, `${input.os}: ${JSON.stringify(checked)}`).toBe(true)
     }
+  })
+})
+
+// ---- release 1's support details read the payload's start files (record §5.9 `Start files`; CF-90) ---------------------
+
+describeTools('release 1’s "Copy details for support" finds each start file by the root name the payload gives it (record §5.9 `Start files`; CF-90)', () => {
+  it('reads the checkout’s four start files at the drive root as `same`, start-hilbertraum.sh among them though its entry has no install_as', async () => {
+    const s = scenario('support-start-files')
+    const bytes = written(s)
+    const { version } = JSON.parse(bytes.toString('utf8')) as { version: string }
+    const signer = makeBundleSigner()
+    // A drive root holding the start files as a Kit does: the checkout's launchers/, each under its own name there.
+    const root = join(s.root, 'drive')
+    mkdirSync(join(root, 'updates', 'applied'), { recursive: true })
+    writeFileSync(join(root, 'updates', 'applied', `${version}.dsse.json`), handEnvelope(bytes, [signer]))
+    for (const name of readdirSync(join(s.checkout, 'launchers'))) copyFileSync(join(s.checkout, 'launchers', name), join(root, name))
+    const fields = await buildSupportFields({
+      appVersion: version,
+      system: { platform: 'win32', osVersion: '10.0.26100', arch: 'x64' },
+      roots: {},
+      drive: {
+        ctx: { root, platform: process.platform, fs: NODE_STAGING_FS },
+        updates: { kind: 'real', dir: join(root, 'updates') },
+        policy: { install: 'allowed', maxVersion: null, file: 'none' },
+        supportEnd: { state: 'absent' },
+        staged: null,
+        stagedProven: true,
+        busy: false,
+        apps: () => [],
+        driveRelease: () => ({ kind: 'absent' }),
+        probe: async () => null,
+        keys: keySet([signer.spki.toString('base64')]),
+        envelopes: new Map()
+      }
+    })
+    expect(fields.filter((line) => line.startsWith('Start files:'))).toEqual([
+      'Start files: Start HilbertRaum.cmd=same, Start HilbertRaum.command=same, start-hilbertraum.sh=same, READ ME FIRST.txt=same'
+    ])
   })
 })
 

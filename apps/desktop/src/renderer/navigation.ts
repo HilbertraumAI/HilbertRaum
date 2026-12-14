@@ -19,7 +19,10 @@
 //   - 'privacy' / 'diagnostics' → legacy aliases for the two above, from when these
 //     were real screens; every old entry point (offline badge, banners, screen hints)
 //     must keep working through them.
+//   - 'updates'                → Settings, "Updates" tab (app-update T7.9 part C, rulings Q13)
 // Pure function so the alias table is unit-testable without rendering the app shell.
+
+import { createContext } from 'react'
 
 export type ScreenId =
   | 'home'
@@ -36,8 +39,24 @@ export type ScreenId =
   // to home and the screen is reachable ONLY via App.openReview (the chatScope idiom).
   | 'review'
 
-// 'updates' (app-update T6.4b) has no navigation target (rulings Q8): no caller opens it; the texts name the place.
+// 'updates' (app-update T6.4b): the navigation target `updates` opens it (T7.9 part C, rulings Q13: Home's "Try again"
+// on `UPD-FALLBACK`; T6.4b rulings Q8's "no caller opens it" no longer holds). The texts that name it still say where it
+// is.
 export type SettingsTab = 'general' | 'privacy' | 'skills' | 'updates' | 'diagnostics'
+
+/**
+ * App-update T7.9 part C (docs/app-updates.md §5.7 "The outcome notices' buttons", rulings Q13): the one request to
+ * start an import that App hands Settings → Updates after Home's "Try again", taken once, as `App.openReview`'s hand-off
+ * slot takes its id. App provides it around the Settings screen; the tab takes it when its import state has read.
+ */
+export interface UpdatesImportRequest {
+  /** True while a request waits. */
+  readonly pending: boolean
+  /** Takes the request (it waits no more); true when one waited. */
+  readonly take: () => boolean
+}
+
+export const UpdatesImportRequestContext = createContext<UpdatesImportRequest>({ pending: false, take: () => false })
 
 export interface NavResolution {
   screen: ScreenId
@@ -81,6 +100,8 @@ export function resolveNavTarget(target: string): NavResolution {
     case 'settings:skills':
     case 'skills':
       return { screen: 'settings', settingsTab: 'skills' }
+    case 'updates':
+      return { screen: 'settings', settingsTab: 'updates' }
     case 'home':
     case 'translate':
     case 'images':

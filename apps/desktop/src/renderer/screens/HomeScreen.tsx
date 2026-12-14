@@ -12,12 +12,14 @@ import type {
   PreflightResult,
   RuntimeStatus
 } from '@shared/types'
-import type { UpdatesStatus } from '@shared/updates/import-types'
-import { UPDATE_STATUS_POLL_MS } from './updates/ImportControl'
+import { useUpdateImport } from './updates/ImportControl'
 import { UpdateNoticeSlot } from './updates/UpdateNotice'
 
 interface Props {
   onNavigate: (screen: string) => void
+  /** `UPD-FALLBACK`'s "Try again" (app-update T7.9 part C, rulings Q13): App opens Settings → Updates by the navigation
+   *  target `updates` and hands that tab one request to start the import. */
+  onTryImport?: () => void
 }
 
 // Home as a readiness hub (guidelines §2): answers "is everything ready?"
@@ -35,7 +37,7 @@ function sameRuntime(a: RuntimeStatus | null, b: RuntimeStatus | null): boolean 
   return a != null && b != null && a.running === b.running && a.modelId === b.modelId && a.backend === b.backend
 }
 
-export function HomeScreen({ onNavigate }: Props): JSX.Element {
+export function HomeScreen({ onNavigate, onTryImport }: Props): JSX.Element {
   const { t, tCount, lang } = useT()
   const [status, setStatus] = useState<AppStatus | null>(null)
   const [runtime, setRuntime] = useState<RuntimeStatus | null>(null)
@@ -46,7 +48,16 @@ export function HomeScreen({ onNavigate }: Props): JSX.Element {
   const [preflight, setPreflight] = useState<PreflightResult | null>(null)
   /** §5 item 22 (a): what the moved-drive check did this session, or null when nothing to say. */
   const [moved, setMoved] = useState<MovedDriveNotice | null>(null)
-  const [updatesStatus, setUpdatesStatus] = useState<UpdatesStatus | null>(null)
+  // The update notice's status (app-update T6.4b): a read that fails means no notice, and Home as it was. T7.9 part C:
+  // the state of Home's own hand-off calls too (the offers' buttons and "Try again on this computer" in its slot, record
+  // §5.7 "Where the offers show"). Home reads at its mount; then every 250 ms (UPDATE_STATUS_POLL_MS) while the status it
+  // last read shows the drive check, a run or a hand-off, and while its own call goes; a read that fails ends the
+  // repeated reads and keeps what Home shows (blast-radius D35, as fix round 1 U-3 rules it). So a code 29 the check
+  // finds after Home opened shows here, where the user is (T6.9b F1b, lens 1 m-5; record §3.5 "The sweep's notice,
+  // once"), and an offer a run or a hand-off holds comes free when it ends, whoever started it. It never takes an
+  // answer kept for an import place (`notice`), and adds no read for `updated` (Q11).
+  const updates = useUpdateImport(true, 'notice')
+  const updatesStatus = updates.status
   // #530: the chat engine is on the drive but the OS refused to start it — the top unmet
   // prerequisite, above the model itself (live: the startup check may land after this mounts).
   const chatEngineProblem = useEngineProblems()?.find((p) => p.family === 'llama_cpp') ?? null
@@ -74,30 +85,6 @@ export function HomeScreen({ onNavigate }: Props): JSX.Element {
       .catch(() => active && setPreflight(null))
     return () => {
       active = false
-    }
-  }, [])
-
-  // The update notice's status (app-update T6.4b): a read that fails means no notice, and Home as it was. While the
-  // answer says the drive check runs (`sweeping`), Home reads it again, as the import control does (UPDATE_STATUS_POLL_MS),
-  // so a code 29 the check finds after Home opened shows here, where the user is (T6.9b F1b, lens 1 m-5; record §3.5
-  // "The sweep's notice, once"). A read that fails ends the reads and keeps what Home shows.
-  useEffect(() => {
-    let active = true
-    let timer: ReturnType<typeof setTimeout> | null = null
-    const read = (): void => {
-      window.api
-        ?.updatesStatus()
-        .then((u) => {
-          if (!active) return
-          setUpdatesStatus(u)
-          if (u.drive.kind === 'prepared' && u.drive.sweeping) timer = setTimeout(read, UPDATE_STATUS_POLL_MS)
-        })
-        .catch(() => undefined)
-    }
-    read()
-    return () => {
-      active = false
-      if (timer !== null) clearTimeout(timer)
     }
   }, [])
 
@@ -446,8 +433,9 @@ export function HomeScreen({ onNavigate }: Props): JSX.Element {
       )}
 
       {/* One update notice at a time (app-update T6.4b; copy deck §3.3; record §5.7): the reminders and, once per
-          start, the sweep's notice. A status read that failed shows none. */}
-      <UpdateNoticeSlot place="home" status={updatesStatus} />
+          start, the sweep's notice; since T7.9 part C the outcomes, "Updated to version", the offers and the
+          older-than-drive notice, by rank. A status read that failed shows none. */}
+      <UpdateNoticeSlot place="home" status={updatesStatus} updates={updates} onTryAgain={onTryImport} />
 
       <div className="card readiness-card">
         <ReadinessRow {...workspaceRow} />

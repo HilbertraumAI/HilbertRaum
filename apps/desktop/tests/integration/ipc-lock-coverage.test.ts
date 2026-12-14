@@ -27,14 +27,20 @@ import { join } from 'node:path'
 // NOTE: this also SUBSUMES Phase-5 item T3 (rag:ask lock-rejection) — registerRagIpc is
 // driven here against a locked ctx, so T3 needs no separate test.
 
-const ipcState = vi.hoisted(() => ({ handlers: new Map<string, unknown>(), dialogOpens: 0 }))
+const ipcState = vi.hoisted(() => ({ handlers: new Map<string, unknown>(), dialogOpens: 0, quits: 0 }))
 vi.mock('electron', () => ({
   ipcMain: {
     handle: (channel: string, fn: unknown) => ipcState.handlers.set(channel, fn),
     removeHandler: (channel: string) => ipcState.handlers.delete(channel)
   },
-  // registerCoreIpc imports `app`/`clipboard`; only referenced inside handlers we don't drive.
-  app: { getVersion: () => '0.0.0-test' },
+  // registerCoreIpc imports `app`/`clipboard`; only referenced inside handlers we don't drive. `quit` is counted: the
+  // unlocked notice slot's quit channel (T7.9 part C) must never reach it while locked.
+  app: {
+    getVersion: () => '0.0.0-test',
+    quit: () => {
+      ipcState.quits += 1
+    }
+  },
   clipboard: { writeText: () => {}, readText: () => '', clear: () => {} },
   // A picker or a save dialog that skips its lock gate, or runs it only after the dialog, reaches the OS
   // dialog: count it, and answer it (cancelled) so an ungated one reports "resolved instead of rejecting" (#681).
@@ -241,9 +247,11 @@ const COVERED_ELSEWHERE: Record<string, string> = {
   registerWorkspaceIpc:
     'workspace-ipc.test.ts — IS the lock/unlock/create gate; unlock + getStatus MUST work pre-unlock (no requireUnlocked by design). The password change answers a result, not a throw: its refusal during a lock teardown (the AUD-02 latch) is lock-admission-race.test.ts "refuses changeWorkspacePassword while the lock teardown is parked"',
   registerStartFailureIpc:
-    'backend-start-failure.test.ts (#1024; app-update W-82) — pre-unlock by design: the state of a run whose back-end start threw. It takes no AppContext (there is none), answers getWorkspaceState with a constant and the log tail + clipboard pair of Diagnostics’ Copy, and registers F-14’s five update channels again (registerUpdatesIpc, on its narrow context); the rows pin that exact channel set',
+    'backend-start-failure.test.ts (#1024; app-update W-82) — pre-unlock by design: the state of a run whose back-end start threw. It takes no AppContext (there is none), answers getWorkspaceState with a constant and the log tail + clipboard pair of Diagnostics’ Copy, and registers the seven update channels again (registerUpdatesIpc, on its narrow context: F-14’s five, updates:handoff of T7.1 and updates:notice of T7.9); the rows pin that exact channel set. The file also serves the older-than-drive start (registerOlderThanDriveIpc, below): the same surface with another constant state',
+  registerOlderThanDriveIpc:
+    'backend-start-failure.test.ts, the otd-start row (app-update T7.9 part B, the third start mode) — pre-unlock by design: the state of a start that answered older than the drive, which wrote nothing and opens no workspace. It is registerStartFailureIpc’s surface (registerLockedSurface, the same file) with the mode’s constant state in place of the failure: getWorkspaceState, the log tail + clipboard pair and the seven update channels; no unlock and no create channel. It takes no AppContext and calls no requireUnlocked(); the otd-start row holds that exact channel set by equality',
   registerUpdatesIpc:
-    'updates-ipc.test.ts (app-update F-14, W-82) — callable while locked by design: the update channels answer before unlock and in a start that failed, so none refuses while locked and updates:importFile opens main’s own file dialog then (MODULES needs a channel that refuses and no dialog). It takes the narrow context (the senders, the layout or null, isDev, the app version), never AppContext, so no workspace and no database, and calls no requireUnlocked(); that test holds F-14’s list as a golden row (tests/fixtures/updates/import/f14-locked-channels.json) and those per-channel rows',
+    'updates-ipc.test.ts (app-update F-14, W-82) — callable while locked by design: the update channels answer before unlock and in a start that failed, so none refuses while locked and updates:importFile opens main’s own file dialog then (MODULES needs a channel that refuses and no dialog); updates:handoff (T7.1) answers while locked too, since “Restart and update” is offered before unlock and on the start-failure card, and the quit it starts runs the lock itself; updates:notice (T7.9) answers while locked too, since the unlock screen shows the old version’s notices and reports them shown and closed, and it writes only the drive’s update.log line and updates/last-result.seen, and tells the update service’s audit hook update_rolled_back, which writes the workspace’s audit log only while the workspace admits work (kept for the first unlock otherwise). It takes the narrow context (the senders, the layout or null, isDev, the app version), never AppContext, so no workspace and no database, and calls no requireUnlocked(); that test holds F-14’s list as a golden row (tests/fixtures/updates/import/f14-locked-channels.json) and those per-channel rows',
   registerDictationIpc:
     'dictation-ipc.test.ts (locked-vault and mid-lock (AUD-02 latch) rejection, #860 L6; S3 full-audit-2026-06-30 — writes a transient plaintext WAV into the documents dir, so it is lock-gated, not pre-unlock)',
   registerDownloadIpc:
@@ -299,6 +307,21 @@ describe('IPC lock-guard coverage across modules (F16 / TEST-N8 generalized)', (
       })
     }
   }
+
+  // App-update T7.9 part C (docs/app-updates.md §5.7 "The older-than-drive notice"): "Quit HilbertRaum" in an unlocked
+  // workspace's notice slot is a channel of the unlocked surface only. registerCoreIpc registers it, so the loop above
+  // drives it too; this row says it by name and holds that the app never quits through it while locked or mid-lock. (In
+  // place of the unlock screen the page closes its own window; the locked surfaces' exact channel sets are
+  // backend-start-failure.test.ts's.)
+  it.each(POSTURES)('app:quit (T7.9 part C) is registerCoreIpc\u{2019}s, refused %s, and the app never quits', async (_posture, makeWorkspace) => {
+    ipcState.handlers.clear()
+    ipcState.quits = 0
+    registerCoreIpc(lockedCtx(tmp, makeWorkspace()))
+    expect(handlers.has(IPC.quitApp)).toBe(true)
+    expect(IPC.quitApp).toBe('app:quit')
+    await expect(invoke(handlers, IPC.quitApp)).rejects.toThrow(/Workspace is locked\./)
+    expect(ipcState.quits).toBe(0)
+  })
 
   it('read-only / in-memory channels still resolve when locked (getLogTail, getRuntimeStatus, the chat stream registry)', async () => {
     ipcState.handlers.clear()

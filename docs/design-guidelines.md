@@ -68,9 +68,10 @@ earlier "N primary + 1 utility" counts below are history):
   2026-07 to 2026-09-05; the `skills` navigation target still resolves, to the tab.) Settings
   gains a fifth tab, **"Updates"**, between "Skills" and "Diagnostics (advanced)" (app-update
   PR-6b, 2026-12): this version, the import of an update file, the update prepared on the drive
-  and how updates arrive. An update is a rare task, so it gets a tab, not a rail slot, and no
-  navigation target opens it: the texts that send the user there name the place ("Settings →
-  Updates"). Design record: §11.26.
+  and how updates arrive. An update is a rare task, so it gets a tab, not a rail slot. One
+  navigation target opens it, `updates`, for the outcome notice's "Try again" (app-update T7.9
+  part C); every other text that sends the user there names the place ("Settings → Updates").
+  Design record: §11.26.
   - _Why Performance is a primary destination, not a Diagnostics card (2026-09-05):_ the check
     decides the ★ model pick and the profile, and its answer is the user's question ("can this
     computer run it, how fast, is the drive fast enough"); as the third card of the Diagnostics
@@ -2461,8 +2462,10 @@ macOS notice's values", §3.7, §5.7, §5.8, §8.4. Cite this section as **§11.
 
 **Decisions and the facts they rest on.**
 - **A tab, not a rail item** (§2). Importing an update file is rare and has no everyday task behind it;
-  the age and end-of-support reminders come to the user on Home instead. No navigation target opens the
-  tab (`navigation.ts` `SettingsTab`): every text that sends the user there names "Settings → Updates".
+  the age and end-of-support reminders come to the user on Home instead. One navigation target opens
+  the tab, `updates` (`navigation.ts`; app-update T7.9 part C, for `UPD-FALLBACK`'s "Try again"); every
+  other text that sends the user there names "Settings → Updates" (_Was:_ "No navigation target opens
+  the tab").
 - **Where the import is offered.** In Settings → Updates; on the unlock card without unlocking, inside
   the failure banner's box for the refusals an update can fix and in a modal sheet behind one quiet ghost
   link in the card's footer, "Updates and help…" (the create form has the same link); and in the banner
@@ -2483,9 +2486,17 @@ macOS notice's values", §3.7, §5.7, §5.8, §8.4. Cite this section as **§11.
   closed disclosure with **"Copy update details for support"**, on a Kit the support contact line, and
   the muted reference line "Reference: UPD-…". A reminder closes with "Hide for 6 months" (a small
   secondary button), another notice with the banner's ✕, and a line that stands in the import button's
-  place does not close: it stays while its cause holds.
+  place does not close: it stays while its cause holds. Since app-update T7.9 part C the order also
+  holds the outcome notices, "Updated to version", the offers and the older-than-drive notice
+  (`app-updates.md` §5.7 "One notice at a time"; the unlock card gains one notice place above the
+  password field, for the outcomes and the offers), and the form has a place for a notice's own buttons
+  ("Try again", "Try again on this computer", "Restart and update", "Continue the update", "Quit
+  HilbertRaum"). Those buttons carry no variant, so the view's one primary stays the place's own; in the
+  older-than-drive notice that stands in place of the unlock screen, "Quit HilbertRaum" is the one
+  button.
 - **Calm tones, no alarm** (§1 principle 2). Refusals, warnings and the drive notices use the `warning`
-  tone, the reminders `info`; no update notice uses `error`. Nothing is lost when an import is refused,
+  tone, the reminders and the offers `info`, "Updated to version" `success` (app-update T7.9 part
+  C); no update notice uses `error`. Nothing is lost when an import is refused,
   and many refusals say "Nothing was installed" or "Your workspace is unchanged".
 - **The reference code is the machinery, so it sits behind a disclosure** (§1 principle 3, §7's second
   exception). One code per frozen message, never reused; a refusal's `update.log` line carries it, and

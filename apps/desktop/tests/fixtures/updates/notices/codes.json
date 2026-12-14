@@ -1,0 +1,81 @@
+{
+  "contract": "F-20, the outcome codes of updates/last-result.txt and the old version's notices (app-update task T7.0g; record docs/app-updates.md 5.8 table B.9 (\"`last-result.txt` codes\", \"Reference codes\"); 5.7 \"One notice at a time\", and under \"PR-7b's offer and notice values\": \"`updates:status`'s PR-7b fields\", \"The outcome notices' buttons\", \"The notice channel\", \"'Last update attempt'\", \"`UPD-UPDATED`\", \"The notices that carry 'Copy details for support'\"; 5.3 \"`last-result.txt`\"). Written from the record alone at 2fc75dba, before the notices existed. The texts are copy deck part 2's; this file names their keys only",
+  "schema": "schema.md",
+  "codes": {
+    "why": "5.8 \"`last-result.txt` codes\": code, what release 1 shows, offer again?; 5.8 \"Reference codes\": each message has two copy keys, <prefix>.text and <prefix>.help; 5.7 \"One notice at a time\": priority: a hand-off or apply failure (helper-blocked, io-error, timeout) > an outcome (fallback, blocked, restored, incomplete, went-back, an unknown code) and the sweep's UPD-FILE-DAMAGED-ON-DRIVE > an offer > UPD-POLICY-UNREADABLE > a reminder; inside the outcome rank an outcome of last-result.txt, UPD-SYNCED-FOLDER among them; 5.7 \"The outcome notices' buttons\"; \"The notices that carry 'Copy details for support'\" (CF-67)",
+    "rows": [
+      {"code":"applied","notice":null,"offerAgain":true,"note":"nothing (the new version shows UPD-UPDATED at its confirmation)"},
+      {"code":"cleared","notice":null,"offerAgain":true,"note":"R1's app, at a re-import of a marked version"},
+      {"code":"fallback","notice":"UPD-FALLBACK","again":"UPD-FALLBACK-AGAIN","prefix":"updates.outcome.fallback","rank":"outcome","buttons":["updates.outcome.fallback.retry"],"copyButton":true,"offerAgain":false},
+      {"code":"went-back","notice":"UPD-WENT-BACK","prefix":"updates.outcome.wentBack","rank":"outcome","buttons":[],"copyButton":true,"offerAgain":false},
+      {"code":"incomplete","notice":"UPD-INCOMPLETE","prefix":"updates.outcome.incomplete","rank":"outcome","buttons":[],"copyButton":true,"offerAgain":false},
+      {"code":"timeout","notice":"UPD-TIMEOUT","prefix":"updates.outcome.timeout","rank":"failure","buttons":[],"copyButton":true,"offerAgain":false,"only":"while the update is still in progress (`inProgress` true)"},
+      {"code":"io-error","notice":"UPD-IO-ERROR","prefix":"updates.outcome.ioError","rank":"failure","buttons":[],"copyButton":true,"offerAgain":false},
+      {"code":"synced-folder","notice":"UPD-SYNCED-FOLDER","prefix":"updates.drive.syncedFolder","rank":"outcome","buttons":[],"copyButton":true,"offerAgain":true,"note":"the update stays staged; \"Restart and update\" is offered again"},
+      {"code":"helper-blocked","notice":"UPD-HELPER-BLOCKED","prefix":"updates.outcome.helperBlocked","rank":"failure","buttons":["updates.outcome.helperBlocked.retry"],"buttonsWhen":"`params.retry` is true and the offer does not stand in the same place","copyButton":true,"offerAgain":"on this computer and boot within the cap; on another computer or after a restart, yes","only":"on the computer and boot the line names"},
+      {"code":"blocked","notice":"UPD-BLOCKED","prefix":"updates.outcome.blocked","rank":"outcome","buttons":[],"copyButton":true,"offerAgain":false},
+      {"code":"restored","notice":"UPD-RESTORED","prefix":"updates.outcome.restored","rank":"outcome","buttons":[],"copyButton":true,"offerAgain":false},
+      {"code":"<any other code>","notice":"UPD-UNKNOWN-RESULT","prefix":"updates.outcome.unknownResult","rank":"outcome","buttons":[],"copyButton":true,"offerAgain":false,"params":["code"]}
+    ],
+    "fallbackAgain": {"notice":"UPD-FALLBACK-AGAIN","prefix":"updates.outcome.fallbackAgain","rank":"outcome","buttons":[],"copyButton":true,"note":"5.7 \"The outcome notices' buttons\": UPD-FALLBACK-AGAIN carries none (security settings may be the cause; another try changes nothing)"},
+    "everyNoticeKeepsItsClose": "5.7 \"The outcome notices' buttons\": each keeps its close button, which reports `closed` (the notice channel)"
+  },
+  "buttons": {
+    "why": "5.7 \"The outcome notices' buttons\" (G-4): a notice's actions are its own buttons, in the frame's place for them",
+    "rows": [
+      {"notice":"UPD-FALLBACK","key":"updates.outcome.fallback.retry","does":"starts an import as the import button does","where":[{"place":"Settings > Updates","does":"the run shows there"},{"place":"the unlock screen's sheet","does":"the run shows there"},{"place":"Home","does":"first opens Settings > Updates, then starts the import there"},{"place":"the unlock card","does":"first opens the sheet, then starts the import there"}]},
+      {"notice":"UPD-HELPER-BLOCKED","key":"updates.outcome.helperBlocked.retry","does":"makes the offer's own call: updates:handoff with `restart` and the staged version, or `continue`, as `offer.kind` says","when":"`params.retry` is true","where":[{"place":"Home","stands":true},{"place":"the unlock card","stands":true},{"place":"beside a prepared update's card (Settings > Updates, the sheet)","stands":false},{"place":"beside an in-progress line that holds the offer's button","stands":false}]}
+    ],
+    "none": ["UPD-FALLBACK-AGAIN","UPD-INCOMPLETE","UPD-IO-ERROR","UPD-RESTORED","UPD-TIMEOUT","UPD-WENT-BACK","UPD-BLOCKED","UPD-UNKNOWN-RESULT","UPD-SYNCED-FOLDER"]
+  },
+  "ranks": {
+    "why": "5.7 \"One notice at a time\": the priority; UPD-FILE-DAMAGED-ON-DRIVE ranks with the outcomes; UPD-POLICY-UNREADABLE ranks above the reminders; inside the outcome rank (R-6): the sweep's UPD-FILE-DAMAGED-ON-DRIVE first, then UPD-UPDATED, then an outcome of last-result.txt (UPD-SYNCED-FOLDER among them); \"Older than the drive\" (in an unlocked workspace's slot, in the offer rank)",
+    "order": [
+      {"rank":"failure","codes":["UPD-HELPER-BLOCKED","UPD-IO-ERROR","UPD-TIMEOUT"]},
+      {"rank":"outcome","inThisOrder":[["UPD-FILE-DAMAGED-ON-DRIVE"],["UPD-UPDATED"],["UPD-FALLBACK","UPD-FALLBACK-AGAIN","UPD-BLOCKED","UPD-RESTORED","UPD-INCOMPLETE","UPD-WENT-BACK","UPD-UNKNOWN-RESULT","UPD-SYNCED-FOLDER"]]},
+      {"rank":"offer","codes":["UPD-CONTINUE","UPD-READY","UPD-OLDER-THAN-DRIVE"]},
+      {"rank":"policy","codes":["UPD-POLICY-UNREADABLE"]},
+      {"rank":"reminder","codes":["UPD-AGE-REMINDER","UPD-SUPPORT-ENDED","UPD-SUPPORT-ENDED-LONG-AGO"]}
+    ]
+  },
+  "channelCodes": {
+    "why": "5.7 \"The notice channel\": its codes, a closed list: PR-6b's notices, UPD-READY, UPD-CONTINUE, UPD-OLDER-THAN-DRIVE, UPD-UPDATED, and the eleven outcome codes; the `notice` event's `code` is this list (5.4 \"The hand-off's `update.log` events\")",
+    "list": ["UPD-FILE-DAMAGED-ON-DRIVE","UPD-POLICY-UNREADABLE","UPD-AGE-REMINDER","UPD-SUPPORT-ENDED","UPD-SUPPORT-ENDED-LONG-AGO","UPD-MAC-CACHE-COPY","UPD-READY","UPD-CONTINUE","UPD-OLDER-THAN-DRIVE","UPD-UPDATED","UPD-FALLBACK","UPD-FALLBACK-AGAIN","UPD-WENT-BACK","UPD-INCOMPLETE","UPD-TIMEOUT","UPD-IO-ERROR","UPD-HELPER-BLOCKED","UPD-BLOCKED","UPD-RESTORED","UPD-UNKNOWN-RESULT","UPD-SYNCED-FOLDER"],
+    "mainCanCheck": ["an outcome","an offer (UPD-READY, UPD-CONTINUE)","the sweep's notice (UPD-FILE-DAMAGED-ON-DRIVE)","UPD-POLICY-UNREADABLE","UPD-OLDER-THAN-DRIVE","UPD-UPDATED"],
+    "mainCannotCheck": ["UPD-AGE-REMINDER","UPD-SUPPORT-ENDED","UPD-SUPPORT-ENDED-LONG-AGO","UPD-MAC-CACHE-COPY"]
+  },
+  "copyButton": {
+    "why": "5.7 \"The notices that carry 'Copy details for support'\" (CF-67): PR-7b's codes that join SUPPORT_REFERENCE_CODES: UPD-OLDER-THAN-DRIVE and UPD-SYNCED-FOLDER (by ImportRefusalCode), UPD-NOT-DRIVE-APP (a hand-off refusal), and the outcomes; the offers (UPD-READY, UPD-CONTINUE) and UPD-UPDATED carry no button: their \"Details for support\" shows the reference line alone",
+    "joinTheReferenceCodes": ["UPD-OLDER-THAN-DRIVE","UPD-SYNCED-FOLDER","UPD-NOT-DRIVE-APP","UPD-FALLBACK","UPD-FALLBACK-AGAIN","UPD-WENT-BACK","UPD-INCOMPLETE","UPD-TIMEOUT","UPD-IO-ERROR","UPD-HELPER-BLOCKED","UPD-BLOCKED","UPD-RESTORED","UPD-UNKNOWN-RESULT"],
+    "referenceLineOnly": ["UPD-READY","UPD-CONTINUE","UPD-UPDATED"]
+  },
+  "updated": {
+    "why": "5.7 \"`UPD-UPDATED`\": shown in the start that newly made confirmed/V_<os>, in that process only; `status.drive.updated` is { version: V, summary } from that moment until the process ends or the window reports it `closed`; no file records it; it shows in the notice slot of Home and of Settings > Updates, after the unlock, once in that run, in the outcome rank after the sweep's notice; never on the unlock card; no copy button; its close reports `closed`; 5.8 (updates.outcome.updated)",
+    "code": "UPD-UPDATED",
+    "keys": {"text":"updates.outcome.updated.text","help":"updates.outcome.updated.help"},
+    "places": ["Home","Settings > Updates"],
+    "neverOn": ["the unlock card"],
+    "copyButton": false,
+    "buttons": []
+  },
+  "lastAttempt": {
+    "why": "5.7 \"'Last update attempt'\": one line labelled \"Last update attempt\" (updates.lastAttempt.label), with one text per code, each with {n}, the line's version; updates.lastAttempt.unknown with {code} for any other code, and updates.lastAttempt.none for null; places: Settings > Updates, under the card \"This version\", and the unlock screen's sheet; a plain line, no live role, no copy button. Diagnostics: the card row \"Last update attempt\" (diag.app.lastUpdate) right under \"Prepared update\", and the report line `Last update attempt: <code> <version>`, or `none`; CF-71: while `inProgress` is true, \"Prepared update\" reads diag.app.stagedUpdateInProgress, and the report `Prepared update: update in progress`",
+    "label": "updates.lastAttempt.label",
+    "none": "updates.lastAttempt.none",
+    "unknown": {"key":"updates.lastAttempt.unknown","params":["code"]},
+    "byCode": {
+      "applied": "updates.lastAttempt.applied",
+      "fallback": "updates.lastAttempt.fallback",
+      "went-back": "updates.lastAttempt.wentBack",
+      "incomplete": "updates.lastAttempt.incomplete",
+      "timeout": "updates.lastAttempt.timeout",
+      "io-error": "updates.lastAttempt.ioError",
+      "synced-folder": "updates.lastAttempt.syncedFolder",
+      "helper-blocked": "updates.lastAttempt.helperBlocked",
+      "blocked": "updates.lastAttempt.blocked",
+      "restored": "updates.lastAttempt.restored"
+    },
+    "places": ["Settings > Updates, under the card \"This version\"","the unlock screen's sheet"],
+    "diagnostics": {"rowKey":"diag.app.lastUpdate","reportLine":["Last update attempt: <code> <version>","Last update attempt: none"],"inProgressKey":"diag.app.stagedUpdateInProgress","inProgressReportLine":"Prepared update: update in progress"}
+  }
+}

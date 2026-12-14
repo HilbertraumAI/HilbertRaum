@@ -1,7 +1,8 @@
 # HilbertRaum — Troubleshooting
 
-Quick answers to common situations. Everything here is normal, local, and offline — none of
-these steps require the internet.
+Quick answers to common situations. Everything here is local, and almost every step works
+offline: the few that need the internet say so (downloading an AI model, an AI engine or an update
+file).
 
 ---
 
@@ -496,18 +497,21 @@ What to do:
   proves what happened, and your imported documents' encrypted copies under
   `workspace/documents/` may be individually recoverable.
 
-<!-- Maintainer note (app-update wave, PR-6b): "install the newer version from an update file" in this paragraph is
-     release 1's final copy. Since PR-6b the "Install update from a file…" button is built and prepares an update;
-     installing it lands with PR-7b, whose docs task (T7.D) re-reads this entry. -->
 Never run two copies of the app at the same time against the same drive. Versions 0.1.59 and
 newer refuse a second instance on their own — but an older copy takes no such lock, so that
-protection only holds when **both** copies are 0.1.59 or newer. When upgrading, quit the old
-version, delete its app file from the drive, and only then start the new one (see "Two app
-versions on the drive" below). If the app says **"This workspace was last used with a newer version
+protection only holds when **both** copies are 0.1.59 or newer. To update a drive set up for
+HilbertRaum, install the update from inside HilbertRaum: **Install update from a file…** (in
+**Settings → Updates**, or on the unlock screen under **Updates and help…**), then **Restart and
+update**. HilbertRaum then closes, replaces its app on the drive itself and opens again, so the two
+versions never stand side by side. If you replace the app by hand instead, quit the old version,
+delete its app file from the drive, and only then start the new one (see "Two app versions on the
+drive" below). If the app says **"This workspace was last used with a newer version
 of HilbertRaum, so this version can’t open it. Your workspace is unchanged. …"**, you started an
-older copy on a workspace a newer copy has already opened: nothing was changed. Start the newer copy
-(put its app back on the drive in place of this one), or install the newer version from an update
-file as the message says, and the workspace opens normally. Copies up to 0.1.59 cannot give that message; they open the workspace anyway. The
+older copy on a workspace a newer copy has already opened: nothing was changed. Install the newer
+version as the message says: choose **Install update from a file…** and pick its update file, then
+choose **Restart and update**. Once HilbertRaum has opened again with the newer version, unlock as
+usual and the workspace opens normally. Or start the newer copy (put its app back on the drive in
+place of this one). Copies up to 0.1.59 cannot give that message; they open the workspace anyway. The
 same message also covers the encrypted workspace's own files (issue #845): its
 `config/workspace.json` or its encrypted data in a format a newer copy wrote. The unlock screen
 shows it whatever password you type, because the older copy cannot check a password in a format
@@ -539,14 +543,12 @@ key file are as they were.
 
 What to do:
 
-<!-- Maintainer note (app-update wave, PR-6b): "Install it from an update file" is release 1's final copy. Since PR-6b
-     the button is built and prepares an update; installing it lands with PR-7b, whose docs task (T7.D) re-reads this
-     entry. -->
-- **A newer version was used on this drive** (another computer's copy, or before a "Go back"): open
-  the workspace with that newer version. Install it from an update file (**Install update from a
-  file…**, as the message says), or put that version's app back on the drive in place of this one
-  (never both side by side, see "Two app versions on the drive" below). It opens the workspace
-  normally.
+- **A newer version was used on this drive** (another computer's copy, or a newer version this drive
+  ran before): open the workspace with that newer version. Install it as the message says: choose
+  **Install update from a file…**, pick the newer version's update file, then choose **Restart and
+  update**; HilbertRaum opens again with the newer version, which opens the workspace normally. Or
+  put that version's app back on the drive in place of this one (never both side by side, see "Two
+  app versions on the drive" below).
 - **No newer version was ever used on this drive:** the workspace's database may be damaged instead.
   Do not create a new workspace and do not delete anything: **keep the files as they are**. Quit the
   app, copy the whole `workspace/` and `config/` folders somewhere safe, then restore the workspace
@@ -570,9 +572,11 @@ What to do:
 - Free some space on the drive, then unlock again.
 - If the drive was unplugged or is flaky, reconnect it and try again.
 - If this started right after an update, the previous release can still open the workspace,
-  because the failed update did not convert it. Put that release back **in place of** the new
-  one (never both side by side, see "Two app versions on the drive" below), and report the
-  issue.
+  because the failed open did not convert it. After an update installed from inside HilbertRaum,
+  do not move apps on the drive by hand: report the issue, with the text that **Copy update details
+  for support** copies (on the unlock screen under **Updates and help…**). If you replaced the app by
+  hand, you can put the previous release back **in place of** the new one (never both side by side,
+  see "Two app versions on the drive" below), and report the issue.
 
 Before #844 this case showed the "damaged … restore from a backup" message above, although
 nothing was damaged.
@@ -1189,10 +1193,22 @@ drive root — on macOS also the extracted `HilbertRaum.app` when a `.app.zip` i
 launcher runs the zip's copy from its local cache, unpacking it first if needed) — then
 double-click the launcher again.
 
-The refusal now ends with two more lines: "If this appeared after an update, do not delete
-anything yet. See READ ME FIRST.txt on the drive." They are for an update installed from inside the
-app, which no version offers yet. After copying a new version onto the drive by hand
+The refusal ends with two more lines: "If this appeared after an update, do not delete anything
+yet. See READ ME FIRST.txt on the drive." After copying a new version onto the drive by hand
 ([`drive-layout.md`](drive-layout.md), "Updating a drive"), do as described above.
+
+**After an update.** An update installed from inside HilbertRaum moves the previous app into
+`updates/previous/` and the new one to the drive's top level, and the next start finishes an update
+that was cut short. Two versions can be left side by side only in a rare case: the launcher was
+started several times within a split second while the update was moving the apps. Then do not delete
+anything yet:
+
+1. Run the launcher with `/check` (Windows) or `--check` (Mac, Linux) as below, copy what it prints,
+   and ask for support; attach the file `updates/update.log` from the drive. Keep `updates/` on the
+   drive as it is: support needs it.
+2. If you cannot reach support, keep the newest version (the higher version number in the file name)
+   and delete the older app file at the drive's top level, as described above, then start again. Your
+   workspace is not changed by this.
 
 To see which app the launcher would start **without** starting it, run it with `/check` on
 Windows (`"Start HilbertRaum.cmd" /check` in a Command Prompt opened at the drive root) or
@@ -1210,7 +1226,7 @@ the previous version kept in `updates/previous/`; and when the top level holds n
 
 ## The launcher says an update could not continue, or a version did not open
 
-After an update installed from inside the app (no version offers one yet), the launcher at the drive's
+After an update installed from inside the app (**Restart and update**), the launcher at the drive's
 top level can print one of three messages before it starts the app. Each ends with "Your workspace is
 unchanged. See READ ME FIRST.txt on the drive." The drive's support log usually says which case it was
 (on a write-protected drive the launcher cannot add its line): run the launcher with `--check`
@@ -1224,9 +1240,11 @@ normally finishes it at the next start; this time it could not, because the upda
 kind of computer is not on the drive (the update was started on a Windows, Mac or Linux computer of
 another kind), because the drive cannot be written (a USB stick or SD card with its lock switch on), or
 because it has already tried three times. It then starts the app it finds on the drive, as it is. What
-to do: if the update was started on another kind of computer, start the drive there once so the update
-finishes; if the drive is write-protected, make it writable and start again; otherwise keep the drive
-as it is and ask for support with the log.
+to do: if HilbertRaum then offers **Continue the update**, choose it: HilbertRaum closes, finishes the
+update from this computer and opens again. If the update was started on another kind of computer,
+you can also start the drive there once so the update finishes; if the drive is write-protected, make
+it writable and start again (below); otherwise keep the drive as it is and ask for support with the
+log.
 
 **"HilbertRaum did not open properly after three tries, and no earlier version on this drive can be
 started instead."** (`UPD-LAUNCH-NOTHING-TO-RESTORE`) A newly installed version was started from the
@@ -1243,6 +1261,140 @@ three starts from the drive, but it has opened since the update, usually on anot
 launcher cannot tell which). So it does not go back to the earlier version; it starts the new one
 again (on Windows after you press a key). What to do: use the drive on a computer where it opened; on
 this computer, look for what stops it, as for the message above.
+
+**An update on a drive that cannot be written.** An update in progress cannot go on while the drive is
+write-protected: a USB stick or SD card with its lock switch on, a computer whose rules make USB drives
+read-only, or a drive that is only open for reading. The launcher then prints the first message above
+and starts the app as it is. HilbertRaum opens, but it cannot save anything to the drive, and **Continue
+the update** refuses with a message that HilbertRaum can't write to the drive (`UPD-DRIVE-READ-ONLY`
+or `UPD-CANT-WRITE-DRIVE`). An update message you close can come back at the next start, because HilbertRaum cannot note on the
+drive that you closed it. What to do: make the drive writable (switch the lock off, use a computer
+that allows writing to USB drives, or ask your IT administrator), then start HilbertRaum from the drive
+again: the update goes on by itself.
+
+---
+
+## Update messages and their reference codes
+
+An update message in the app shows a reference code as the last line of its **Details for support**
+part: **Reference: UPD-…**. **What you can do** under the message says, in the app's language, what to
+do. The tables below repeat that for every code, so the answer is on the drive even when the internet
+or the update page cannot be reached. The three questions HilbertRaum may ask before an update
+(`UPD-RESTART`, `UPD-RESTART-TASK-RUNNING`, `UPD-RESTART-UNSAVED`) show no reference; their codes
+appear only in a support conversation. Messages that carry **Copy update details for
+support** put plain text about the drive's update state on the clipboard for a support request
+([`PRIVACY.md`](../PRIVACY.md), on a drive in its `docs` folder, says what it holds); the same button
+stands in **Settings → Updates** and on the unlock screen under **Updates and help…**. "Your workspace
+is unchanged" in a message means just that: the update did not change the workspace (the new version
+changes it only when it first opens it).
+
+### Installing an update from a file
+
+| Reference | What it means | What to do |
+|---|---|---|
+| `UPD-NOT-AVAILABLE` | This copy of HilbertRaum can’t install update files (a copy built without the project's update keys). | Download the new version from where you got this copy and use it in place of this one. |
+| `UPD-NOT-A-DRIVE` | This copy isn't running from a drive set up for HilbertRaum. | Quit it and double-click **Start HilbertRaum** on the drive, then install the update there; without such a drive, download the new version and use it in place of this copy. |
+| `UPD-MAC-CACHE-COPY` | On a Mac, this copy was started from this computer (for example from the Dock), not from the drive, so it can't open the workspace on the drive. | **Quit HilbertRaum**, then double-click **Start HilbertRaum** on the drive. See "The app won't start from the drive" above. |
+| `UPD-POLICY-MANAGED` | The drive's policy blocks updates: your organization manages them. | Ask your IT administrator. |
+| `UPD-POLICY-INVALID` | The drive's policy has an invalid value for updates. | Ask your IT administrator; if you manage the drive yourself, correct the `updates` entry in `config/policy.json` ([`user-guide.md`](user-guide.md) §14). |
+| `UPD-ABOVE-MAX-VERSION` | Your organization allows updates on this drive only up to a version below this file's. | Ask your IT administrator, or install an update up to the version the message names. |
+| `UPD-IN-PROGRESS` | An update of this drive was started and isn't finished; it has to be finished first. | Choose **Continue the update**, or quit HilbertRaum and double-click **Start HilbertRaum** on the drive. |
+| `UPD-OLDER-THAN-DRIVE` | This drive already has a newer version of HilbertRaum than the copy you are using. | Quit HilbertRaum, then double-click **Start HilbertRaum** on the drive. |
+| `UPD-SYNCED-FOLDER` | The HilbertRaum folder is kept in sync with an online storage service (OneDrive, iCloud or Dropbox, for example). Nothing was installed. | Quit HilbertRaum, move the whole HilbertRaum folder to a USB drive or to a folder that isn't synced, start it from there and try again. |
+| `UPD-PATH-TOO-LONG` | On Windows, the HilbertRaum folder is too deep inside other folders for the update. | Quit HilbertRaum, move the whole HilbertRaum folder closer to the top of the drive, start it from there and try again. |
+| `UPD-DRIVE-READ-ONLY` | HilbertRaum can't write to this drive. | Check the drive's lock switch and that you may create folders on it; on a computer that doesn't allow writing to USB drives, use another computer or ask your IT administrator. |
+| `UPD-DRIVE-FULL` | There isn't enough free space on the drive for the update (the message names both sizes). | Free up space on the drive, then try again. Don't delete the `workspace` folder. |
+| `UPD-CANT-WRITE-DRIVE` | HilbertRaum couldn't make changes in the drive's `updates` folder. | Check that the drive is connected and writable, then try again; if it keeps happening, a security program may be blocking changes: try another computer or ask your IT administrator. When the message says the `updates` folder is not a normal folder (it is a link or a file), rename it in your file manager. |
+| `UPD-CANT-READ-FILE` | The update file couldn't be read. | Check that the stick or network folder it is on is still connected, close programs that may use it, or copy the file to this computer first; then try again. |
+| `UPD-NOT-AN-UPDATE` | The file you picked is not a HilbertRaum update file. | Pick the update file: its name normally starts with `HilbertRaum_Update`. |
+| `UPD-DOWNLOAD-INCOMPLETE` | The update file is incomplete: the download or the copy stopped before the end. | Download or copy it again, completely, then try again. |
+| `UPD-FILE-DAMAGED` | The update file is damaged or wasn't downloaded completely. | Download or copy it again, then try again. |
+| `UPD-FILE-TOO-BIG-FOR-DRIVE` | The drive is formatted as FAT32, which can't hold a file of 4 GB or more. | HilbertRaum would have to be set up on a drive formatted as exFAT. Don't reformat this drive without a copy of everything on it: formatting erases the drive. |
+| `UPD-NOT-GENUINE` | The file's signature is not valid: HilbertRaum can't confirm it is a genuine update. Nothing was installed. | Delete the file and download the update file again from the update page. |
+| `UPD-UNKNOWN-SIGNER` | This version doesn't recognize the file's signature; it may be made for a newer version. | Install the in-between update first (the update page for your version names it). If you don't know where the file came from, don't use it. |
+| `UPD-TOO-NEW` | The update file is too new to be installed directly on this version. | Install an in-between update first (the update page for your version names it). |
+| `UPD-NEEDS-IN-BETWEEN` | This update needs a newer version than this one first. | Install the in-between update first, then this one. |
+| `UPD-FOR-NEWER-HILBERTRAUM` | A HilbertRaum file this version can't use; a newer version may. | Look for the right update file for your version on the update page. |
+| `UPD-WRONG-CHANNEL` | Not one of the regular updates (it may be a test version). | Download the regular update file and install that one. |
+| `UPD-SAME-OR-OLDER` | The file holds the version this drive already has, or an older one. | Nothing to install. For a newer version, see the update page. |
+| `UPD-NO-HELPER` | The file lacks what is needed to install it on this computer's system: it may be the file for another system. | Download the update file for all systems and pick that one. |
+| `UPD-OS-TOO-OLD` | This computer's system is older than the update needs. | Keep using this version here; update the computer's system first to install the update. |
+| `UPD-CANT-CHECK-LINUX-FLOOR` | HilbertRaum couldn't check what the update needs on Linux. Nothing was installed. | Start HilbertRaum again and try once more; if that doesn't help, look for the right update file on the update page. |
+| `UPD-OTHER-SYSTEM-FLOOR` | A warning, not a refusal: after the update, the drive's HilbertRaum needs at least the systems the message names. | If you also use the drive on a computer with an older system, update that computer first, or don't install this update. |
+| `UPD-ISSUED-IN-FUTURE` | A warning: by this computer's date, the update file is dated in the future. | Check the computer's date and time. The update isn't refused because of this. |
+| `UPD-OLD-FILE` | A question: by this computer's date, the file is more than a year old, so a newer update may exist. | Look for a newer update file first; to use this one, choose **Use this file anyway**. If the computer's date is wrong, correct it. |
+
+"The update page" is the address the message names under **What you can do** (often with
+`/from/<your version>` at its end), also shown in **Settings → Updates** under **How you get
+updates**; if it can't be reached, new versions are also listed at
+`github.com/HilbertraumAI/HilbertRaum/releases`.
+
+### Installing a prepared update: Restart and update
+
+An imported update is first **prepared** on the drive. It is installed only when you choose **Restart
+and update** (or **Continue the update** for one that was started and not finished). Before anything is
+installed, HilbertRaum checks the prepared update again on this computer.
+
+| Reference | What it means | What to do |
+|---|---|---|
+| `UPD-READY` | An update is prepared on this drive. | Choose **Restart and update** to install it, or **Don’t install this update** to remove it from the drive (your update file isn't changed). |
+| `UPD-CONTINUE` | An update of this drive was started and isn't finished. | Choose **Continue the update**: HilbertRaum closes, finishes it and opens again. Double-clicking **Start HilbertRaum** on the drive continues it too. |
+| `UPD-RESTART` | The question **Restart HilbertRaum now?** HilbertRaum closes, installs the update and opens again by itself; this can take a few minutes, with no HilbertRaum window meanwhile. On a Mac, a Terminal window opens the first time the new version starts and unpacks it. | Confirm with **Restart and update** (or **Continue the update**), and don't unplug the drive until HilbertRaum is open again; leave a Mac's Terminal window open. If HilbertRaum hasn't opened again after that time, double-click **Start HilbertRaum** on the drive. **Not now** changes nothing. |
+| `UPD-RESTART-TASK-RUNNING` | The question "A document task is not finished yet.": a document task (reading a scan, a translation) is running or waiting; updating now stops it, and its work so far is lost. | **Let it finish first** keeps that work and changes nothing; start the update again when the task is done. **Update anyway** stops it and goes on. |
+| `UPD-RESTART-UNSAVED` | The question "Some review changes could not be saved.": updating now would lose them. | Check that the drive is connected and has free space, then choose **Try again**. **Cancel the update** keeps HilbertRaum open with nothing changed; you can start the update again later. **Update anyway** goes on, and those changes are lost. |
+| `UPD-FILE-DAMAGED-ON-DRIVE` | The prepared update is damaged or incomplete on the drive, so it was removed. | Install the update from its update file once more (download it again if you no longer have it). If it keeps happening, a security program may be changing files on the drive: try another computer or ask your IT administrator. |
+| `UPD-NOT-DRIVE-APP` | This copy of HilbertRaum isn't the one **Start HilbertRaum** on this drive opens, so it can't install the update. Nothing was changed. | Quit this copy, double-click **Start HilbertRaum** on the drive, and install the update there. |
+| `UPD-HELPER-BLOCKED` | The update couldn't start on this computer: a security program (an antivirus program, for example) may be blocking it. Your workspace is unchanged. | **Try again on this computer** (up to three times in all); then restart the computer and start HilbertRaum from the drive to try once more. If it still can't start, finish the update on another computer (start HilbertRaum from the drive there), or ask your IT administrator to allow HilbertRaum to install its updates. |
+
+When the check before **Restart and update** finds that the prepared update doesn't fit this computer
+now, the message starts with "The prepared update can’t be installed on this computer right now. It
+stays prepared on this drive." and goes on with one of these import codes from the first table:
+`UPD-OS-TOO-OLD`, `UPD-CANT-CHECK-LINUX-FLOOR`, `UPD-ABOVE-MAX-VERSION`, `UPD-SAME-OR-OLDER`,
+`UPD-UNKNOWN-SIGNER`, `UPD-NEEDS-IN-BETWEEN`, `UPD-TOO-NEW`, `UPD-FOR-NEWER-HILBERTRAUM`,
+`UPD-WRONG-CHANNEL` or `UPD-NO-HELPER`. These codes from the first table can also refuse **Restart and
+update** or **Continue the update** themselves, with the same meaning and the same advice:
+`UPD-NOT-A-DRIVE`, `UPD-NOT-AVAILABLE`, `UPD-IN-PROGRESS`, `UPD-SYNCED-FOLDER`, `UPD-CANT-WRITE-DRIVE`,
+`UPD-DRIVE-READ-ONLY`, `UPD-DRIVE-FULL`, `UPD-POLICY-MANAGED`, `UPD-POLICY-INVALID` and
+`UPD-OLDER-THAN-DRIVE`. The drive's policy is read again at **Restart and update**, but not at
+**Continue the update**: an update that was started is finished whatever the policy says.
+
+### After an update
+
+After an update, HilbertRaum shows one of these at its next start: `UPD-UPDATED` when the update
+was installed, another one when it did not end as planned. **Settings → Updates** and the unlock
+screen's **Updates and help…** also show the **Last update attempt**.
+
+| Reference | What it means | What to do |
+|---|---|---|
+| `UPD-UPDATED` | HilbertRaum was updated to the version the message names, for every system on the drive. | Nothing. The first start on each computer can take a little longer. |
+| `UPD-FALLBACK` | The new version didn't start properly, so the drive is back on the previous version. Your workspace is unchanged. | Choose **Try again** and pick the update file once more. If the new version doesn't start then either, the computer's security settings may be stopping it: try another computer or ask your IT administrator. |
+| `UPD-FALLBACK-AGAIN` | Once more, the new version didn't start properly. | Ask your IT administrator to allow HilbertRaum on the computer, or install the update on another computer. After the update, the drive starts only on computers that allow the new version. |
+| `UPD-BLOCKED` | The computer's security settings stopped the new version from starting. | As for `UPD-FALLBACK-AGAIN`. |
+| `UPD-TIMEOUT` | The update isn't finished, because HilbertRaum didn't close in time. | Choose **Continue the update** (close the message first if you can't see the button). If that doesn't help, restart the computer, then double-click **Start HilbertRaum** on the drive. |
+| `UPD-IO-ERROR` | Files on the drive couldn't be changed during the update; the drive is back on the previous version. | Check that the drive is connected, writable and has free space; then install the update from its update file once more. If it keeps happening, a security program may be blocking changes: try another computer or ask your IT administrator. |
+| `UPD-INCOMPLETE` | The prepared update didn't hold HilbertRaum for every system on the drive (Windows, Mac, Linux), or one of its files was missing or damaged. Nothing was installed. | Install the update once more from the update file for all systems. |
+| `UPD-RESTORED` | The new version's files were missing from the drive, so the previous version was started (a security program may have removed them). | Install the update from its update file once more. |
+| `UPD-WENT-BACK` | HilbertRaum is back on this version, as you chose. | Nothing. To install the newer version again later, use its update file. |
+| `UPD-SYNCED-FOLDER` | The update stopped because the HilbertRaum folder is kept in sync with an online storage service. Nothing was installed. | As in the first table. |
+| `UPD-UNKNOWN-RESULT` | The last update attempt ended in a way this version doesn't know (its code is in the message), probably written by a newer version. | To install a newer version, use its update file. |
+| `UPD-HELPER-BLOCKED` | The update couldn't start on this computer (the table above). | As above. |
+
+### Reminders and the drive's policy file
+
+| Reference | What it means | What to do |
+|---|---|---|
+| `UPD-AGE-REMINDER` | By this computer's date, this version is six months old or more. | Look at the update page for a newer version; if there is one, follow the steps there. If the computer's date is wrong, correct it. |
+| `UPD-SUPPORT-ENDED` | By this computer's date, the support period stated at purchase has ended. HilbertRaum keeps working as it is. | Look at the update page for a newer version; if there is one, download its update file and choose **Install update from a file…**. If the computer's date is wrong, correct it. |
+| `UPD-SUPPORT-ENDED-LONG-AGO` | As `UPD-SUPPORT-ENDED`, when more than three years have passed since the support period ended (or since this version was built, if that was later); the message names this computer's date. | As for `UPD-SUPPORT-ENDED`. |
+| `UPD-POLICY-UNREADABLE` | The drive's policy file (`config/policy.json`) is missing or can't be read. Updates can still be installed. | If your organization manages the drive, tell your IT administrator: a rule that limits updates may no longer apply. Otherwise you can keep using the drive as it is. |
+
+**Hide for 6 months** hides a reminder for six months.
+
+### Messages of the launcher
+
+`UPD-LAUNCH-FALLTHROUGH`, `UPD-LAUNCH-NOTHING-TO-RESTORE` and `UPD-LAUNCH-CANT-START` are the
+launcher's three messages, printed in English in its window and named in the drive's support log: see
+"The launcher says an update could not continue, or a version did not open" above.
 
 ---
 
@@ -1645,9 +1797,10 @@ Everything is on the drive:
   memory only and are gone when the app closes without an unlock: this log never reaches the drive
   before you have typed your password.
 - `updates/update.log` — the drive's support log, in plain text: one short line per start, per start
-  that failed and per unlock attempt (wrong passwords included), each with its time, and a line from
-  the launcher when it refuses two apps or acts on an update (the launcher's `--check` prints the
-  log). It holds
+  that failed and per unlock attempt (wrong passwords included), and per step of an update (an update
+  file imported or refused, the hand-off to the update scripts, the scripts' own steps, the first start
+  of a new version), each with its time, and a line from the launcher when it refuses two apps or acts
+  on an update (the launcher's `--check` prints the log). It holds
   versions, fixed words and error codes only, never a file name, a path or your text, so it is
   written before you unlock and anyone holding the drive can read it (`PRIVACY.md`, "Encryption").
 - `models/` — model weights. `config/` — drive settings/policy, `drive-release.json` (which app

@@ -1931,6 +1931,8 @@ export const tr: UiCatalog<'tr'> = {
   'diag.audit.knowledge_pack_removed': 'Bilgi paketi kaldırıldı',
   'diag.audit.knowledge_pack_article_saved': 'Bilgi paketi makalesi belge olarak kaydedildi',
   'diag.audit.update_staged': 'Güncelleme hazırlandı',
+  'diag.audit.update_applied': 'Güncelleme kuruldu',
+  'diag.audit.update_rolled_back': 'Önceki sürüm geri yüklendi',
   'diag.accel.gpuFallbackName': 'Ekran kartı',
   'diag.accel.gpu': '{name} (GPU)',
   'diag.accel.mock': 'Yerleşik demo modu',
@@ -1952,6 +1954,8 @@ export const tr: UiCatalog<'tr'> = {
   'diag.app.driveVersionNone': 'kayıtlı değil',
   'diag.app.stagedUpdate': 'Hazırlanmış güncelleme',
   'diag.app.stagedUpdateNone': 'yok',
+  'diag.app.stagedUpdateInProgress': 'tamamlanmamış güncelleme',
+  'diag.app.lastUpdate': 'Son güncelleme denemesi',
   'diag.app.unknown': 'bilinmiyor',
   'diag.app.selectedModel': 'Seçili model',
   'diag.app.noneSelected': 'yok',
@@ -2429,6 +2433,37 @@ export const tr: UiCatalog<'tr'> = {
   'updates.staged.discardHint':
     'Bu işlem hazırlanmış güncellemeyi bu sürücüden kaldırır. Güncelleme dosyanız değiştirilmez.',
   'updates.staged.discarded': 'Hazırlanmış güncelleme bu sürücüden kaldırıldı.',
+  'updates.offer.ready.text':
+    'HilbertRaum’un {version} sürümü bu sürücüde hazırlanmış durumda. Kurmak için “Yeniden başlat ve ' +
+    'güncelle” seçeneğini seçin.',
+  'updates.offer.ready.help':
+    'Herhangi bir şey kurulmadan önce HilbertRaum hazırlanmış güncellemeyi kontrol eder ve bundan ' +
+    'sonra ne olacağını size bildirir. Bu güncellemeyi istemiyorsanız “Bu güncellemeyi kurma” ' +
+    'seçeneğini seçin: hazırlanmış güncelleme bu durumda bu sürücüden kaldırılır ve güncelleme ' +
+    'dosyanız değiştirilmez.',
+  'updates.offer.ready.helpNoDiscard':
+    'Herhangi bir şey kurulmadan önce HilbertRaum hazırlanmış güncellemeyi kontrol eder ve bundan ' +
+    'sonra ne olacağını size bildirir. Bu güncellemeyi istemiyorsanız Ayarlar → Güncellemeler ' +
+    'sekmesinde (veya kilidi açmadan önce “Güncellemeler ve yardım” bölümünde) kaldırabilirsiniz: ' +
+    'orada “Bu güncellemeyi kurma” seçeneğini seçin.',
+  'updates.offer.ready.button': 'Yeniden başlat ve güncelle',
+  'updates.offer.olderThanDrive.title': 'Bu sürücüde HilbertRaum’un daha yeni bir sürümü var',
+  'updates.offer.olderThanDrive.text':
+    'Bu sürücüde HilbertRaum’un {version} sürümü zaten var. Bu kopya daha eski olan {runningVersion} ' +
+    'sürümü, bu yüzden bu sürücüyle kullanılmamalı.',
+  'updates.offer.olderThanDrive.help':
+    'HilbertRaum uygulamasını kapatın, ardından sürücüdeki “Start HilbertRaum” dosyasına çift ' +
+    'tıklayın.',
+  'updates.offer.continue.text':
+    'Bu sürücüde bir güncelleme başlatıldı ve henüz tamamlanmadı. Güncellemeyi tamamlamak için ' +
+    '“Güncellemeye devam et” seçeneğini seçin.',
+  'updates.offer.continue.help':
+    'HilbertRaum bunun üzerine güncellemeyi tamamlamak için kapanır ve kendiliğinden yeniden açılır. ' +
+    'Ayrıca HilbertRaum uygulamasını kapatıp sürücüdeki “Start HilbertRaum” dosyasına çift ' +
+    'tıklayabilirsiniz: bu da güncellemeyi devam ettirir.',
+  'updates.offer.continue.button': 'Güncellemeye devam et',
+  'updates.offer.continue.stillFinish':
+    'Bu sürücüde zaten bir güncelleme başlatıldı. Güncellemeyi yine de tamamlayabilirsiniz.',
   'updates.arrive.title': 'Güncellemeleri nasıl alırsınız',
   'updates.arrive.listed':
     'Yeni sürümler {address} adresinde listelenir. Bu sayfaya ulaşılamıyorsa {releasesAddress} ' +
@@ -2607,6 +2642,14 @@ export const tr: UiCatalog<'tr'> = {
   'updates.drive.full.help':
     'Bu sürücüde biraz yer açın, ardından yeniden deneyin. “workspace” klasörünü silmeyin: bu klasör ' +
     'belgelerinizi ve sohbetlerinizi içerir.',
+  'updates.drive.syncedFolder.text':
+    'HilbertRaum klasörü bir çevrimiçi depolama hizmetiyle eşitleniyor (örneğin OneDrive, iCloud ' +
+    'veya Dropbox), bu yüzden buraya güncelleme kurulamaz. Hiçbir şey kurulmadı. Çalışma alanınız ' +
+    'değişmedi.',
+  'updates.drive.syncedFolder.help':
+    'HilbertRaum uygulamasını kapatın. HilbertRaum klasörünün tamamını, içindeki her şeyle birlikte ' +
+    'bir USB sürücüye veya bu bilgisayarda eşitlenmeyen bir klasöre taşıyın. Ardından HilbertRaum’u ' +
+    'oradan başlatın ve yeniden deneyin.',
   'updates.import.notADrive.text':
     'Bu HilbertRaum kopyası, HilbertRaum için yapılandırılmış bir sürücüden çalışmıyor, bu yüzden ' +
     'güncelleme dosyalarını kuramaz.',
@@ -2634,6 +2677,159 @@ export const tr: UiCatalog<'tr'> = {
     'sürücüdeki dosyaları değiştiriyor olabilir: başka bir bilgisayar deneyin veya BT ekibinize ' +
     'başvurun. Güncellemeyi kurmak için güncelleme dosyasını bir kez daha kullanın: Ayarlar → ' +
     'Güncellemeler sekmesinde “Dosyadan güncelleme kur…” seçeneğini seçin.',
+  'updates.restart.taskRunning.text.ocr':
+    'Şimdi güncellerseniz taramanın okunması durur ve şimdiye kadar okunan sayfalar kaybolur.',
+  'updates.restart.taskRunning.text.translation':
+    'Şimdi güncellerseniz çeviri durur ve şimdiye kadar çevrilen kısım kaybolur.',
+  'updates.restart.taskRunning.text.several':
+    'Şimdi güncellerseniz çalışan ve bekleyen belge görevleri durur ve şimdiye kadar yapılan iş ' +
+    'kaybolur.',
+  'updates.restart.taskRunning.help':
+    'Bu işi korumak için “Önce bitmesini bekle” seçeneğini seçin. Hiçbir şey değiştirilmez ve görev ' +
+    'bittiğinde güncellemeyi yeniden başlatabilirsiniz.',
+  'updates.restart.taskRunning.wait': 'Önce bitmesini bekle',
+  'updates.restart.taskRunning.proceed': 'Yine de güncelle',
+  'updates.restart.unsaved.text': 'Şimdi güncellerseniz bu değişiklikler kaybolur.',
+  'updates.restart.unsaved.help':
+    'Sürücünün hâlâ takılı olduğunu ve boş alanı bulunduğunu kontrol edin, ardından “Yeniden dene” ' +
+    'seçeneğini seçin. “Güncellemeyi iptal et” seçeneğini seçerseniz HilbertRaum açık kalır ve ' +
+    'hiçbir şey değiştirilmez; güncellemeyi daha sonra yeniden başlatabilirsiniz.',
+  'updates.restart.unsaved.cancel': 'Güncellemeyi iptal et',
+  'updates.restart.unsaved.proceed': 'Yine de güncelle',
+  'updates.restart.checking': 'Hazırlanmış güncelleme kontrol ediliyor… %{pct}',
+  'updates.restart.expired':
+    'Bu onay artık geçerli değil, bu yüzden hiçbir şey değiştirilmedi. Güncellemeyi yeniden başlatın.',
+  'updates.restart.failed':
+    'Güncelleme şu anda başlatılamıyor. HilbertRaum’u yeniden başlatın, ardından bir kez daha ' +
+    'deneyin.',
+  'updates.restart.recheckLead':
+    'Hazırlanmış güncelleme şu anda bu bilgisayara kurulamıyor. Güncelleme bu sürücüde hazırlanmış ' +
+    'olarak kalır.',
+  'updates.restart.dialog.title': 'HilbertRaum şimdi yeniden başlatılsın mı?',
+  'updates.restart.dialog.text':
+    'HilbertRaum güncellemeyi kurmak için şimdi kapanacak ve ardından kendiliğinden yeniden ' +
+    'açılacak. Bu işlem birkaç dakika sürebilir. Bu süre boyunca hiçbir HilbertRaum penceresi açık ' +
+    'olmaz ve ekranda güncellemenin sürdüğünü gösteren hiçbir şey görünmez; bu normaldir. ' +
+    'HilbertRaum yeniden açılana kadar sürücüyü çıkarmayın.',
+  'updates.restart.dialog.help':
+    'Bu süreden sonra HilbertRaum yeniden açılmadıysa sürücüdeki “Start HilbertRaum” dosyasına çift ' +
+    'tıklayın.',
+  'updates.restart.dialog.mac':
+    'Mac’te yeni sürüm ilk kez başlatıldığında bir Terminal penceresi açılır ve yeni sürümü ' +
+    'paketinden çıkarır. Bu pencereyi açık bırakın.',
+  'updates.restart.dialog.notNow': 'Şimdi değil',
+  'updates.restart.notDriveApp.text':
+    'Bu HilbertRaum kopyası, bu sürücüdeki “Start HilbertRaum” dosyasının açtığı kopya değil, bu ' +
+    'yüzden güncellemeyi kuramaz. Hiçbir şey değiştirilmedi.',
+  'updates.restart.notDriveApp.help':
+    'Bu kopyayı kapatın, ardından sürücüdeki “Start HilbertRaum” dosyasına çift tıklayın ve ' +
+    'güncellemeyi orada kurun.',
+  'updates.outcome.helperBlocked.text':
+    'Güncelleme bu bilgisayarda başlatılamadı. Bu bilgisayardaki bir güvenlik programı (örneğin bir ' +
+    'virüsten koruma programı) güncellemeyi engelliyor olabilir. Çalışma alanınız değişmedi.',
+  'updates.outcome.helperBlocked.help':
+    'Bu bilgisayarda toplamda en fazla üç kez yeniden deneyebilirsiniz. Bundan sonra bir kez daha ' +
+    'denemek için bu bilgisayarı yeniden başlatın ve HilbertRaum’u sürücüden başlatın. Güncelleme ' +
+    'hâlâ başlatılamıyorsa bu sürücüyü başka bir bilgisayarda kullanın: HilbertRaum’u orada ' +
+    'sürücüden başlatın ve güncellemeyi tamamlayın. Ya da BT ekibinizden, HilbertRaum’un ' +
+    'güncellemelerini bu bilgisayara kurmasına izin vermesini isteyin.',
+  'updates.outcome.helperBlocked.retry': 'Bu bilgisayarda yeniden dene',
+  'updates.outcome.ioError.text':
+    'Güncelleme tamamlanamadı, çünkü güncelleme sırasında bu sürücüdeki dosyalar değiştirilemedi. ' +
+    '{runningVersion} sürümünü kullanıyorsunuz. Çalışma alanınız değişmedi.',
+  'updates.outcome.ioError.help':
+    'Sürücünün hâlâ bağlı olduğunu, yazmaya karşı korumalı olmadığını ve boş alanı bulunduğunu ' +
+    'kontrol edin. Bu durum devam ederse bu bilgisayardaki bir güvenlik programı (örneğin bir ' +
+    'virüsten koruma programı) sürücüdeki değişiklikleri engelliyor olabilir: başka bir bilgisayar ' +
+    'deneyin veya BT ekibinize başvurun. Yeniden denemek için güncelleme dosyasını bir kez daha ' +
+    'kullanın: Ayarlar → Güncellemeler sekmesinde (veya kilidi açmadan önce “Güncellemeler ve ' +
+    'yardım” bölümünde) “Dosyadan güncelleme kur…” seçeneğini seçin.',
+  'updates.outcome.timeout.text':
+    'Güncelleme henüz tamamlanmadı, çünkü HilbertRaum zamanında kapanmadı. Çalışma alanınız ' +
+    'değişmedi.',
+  'updates.outcome.timeout.help':
+    'Güncellemeyi tamamlamak için “Güncellemeye devam et” seçeneğini seçin. Bu düğmeyi ' +
+    'göremiyorsanız önce bu mesajı kapatın. Bu işe yaramazsa bu bilgisayarı yeniden başlatın, ' +
+    'ardından sürücüdeki “Start HilbertRaum” dosyasına çift tıklayın: bu da güncellemeyi devam ' +
+    'ettirir.',
+  'updates.outcome.fallback.text':
+    'HilbertRaum’un {version} sürümü düzgün başlamadı, bu yüzden HilbertRaum yeniden ' +
+    '{runningVersion} sürümüyle çalışıyor. Çalışma alanınız değişmedi.',
+  'updates.outcome.fallback.help':
+    'Yeniden deneyebilirsiniz: “Yeniden dene” seçeneğini seçin ve güncelleme dosyasını bir kez daha ' +
+    'seçin. Yeni sürüm o zaman da başlamazsa bilgisayarın güvenlik ayarları yeni sürümün başlamasını ' +
+    'engelliyor olabilir: başka bir bilgisayar deneyin veya BT ekibinize başvurun.',
+  'updates.outcome.fallback.retry': 'Yeniden dene',
+  'updates.outcome.fallbackAgain.text':
+    'HilbertRaum’un {version} sürümü bir kez daha düzgün başlamadı, bu yüzden HilbertRaum yeniden ' +
+    '{runningVersion} sürümüyle çalışıyor. Çalışma alanınız değişmedi.',
+  'updates.outcome.fallbackAgain.help':
+    'Bilgisayarın güvenlik ayarları yeni sürümün başlamasını engelliyor olabilir. BT ekibinizden ' +
+    'HilbertRaum’a bilgisayarda izin vermesini isteyin veya güncellemeyi başka bir bilgisayarda ' +
+    'kendi güncelleme dosyasından kurun. Unutmayın: güncellemeden sonra HilbertRaum bu sürücüden ' +
+    'yalnızca yeni sürüme izin veren bilgisayarlarda başlar.',
+  'updates.outcome.blocked.text':
+    'Bilgisayarın güvenlik ayarları HilbertRaum’un {version} sürümünün başlamasını engelledi. ' +
+    '{runningVersion} sürümünü kullanıyorsunuz. Çalışma alanınız değişmedi.',
+  'updates.outcome.blocked.help':
+    'BT ekibinizden HilbertRaum’a bilgisayarda izin vermesini isteyin veya güncellemeyi başka bir ' +
+    'bilgisayarda kendi güncelleme dosyasından kurun. Unutmayın: güncellemeden sonra HilbertRaum bu ' +
+    'sürücüden yalnızca yeni sürüme izin veren bilgisayarlarda başlar.',
+  'updates.outcome.restored.text':
+    'HilbertRaum’un {version} sürümünün dosyaları bu sürücüde yoktu, bu yüzden bunun yerine ' +
+    '{runningVersion} sürümü başlatıldı.',
+  'updates.outcome.restored.help':
+    'Bir bilgisayardaki bir güvenlik programı (örneğin bir virüsten koruma programı) dosyaları ' +
+    'kaldırmış olabilir. Güncelleme dosyası artık sizde yoksa dosyayı {address} adresinden ' +
+    'indirebilirsiniz. {version} sürümünü yeniden kurmak için güncelleme dosyasını bir kez daha ' +
+    'kullanın: Ayarlar → Güncellemeler sekmesinde (veya kilidi açmadan önce “Güncellemeler ve ' +
+    'yardım” bölümünde) “Dosyadan güncelleme kur…” seçeneğini seçin.',
+  'updates.outcome.incomplete.text':
+    'HilbertRaum’un {version} sürümü kurulmadı, çünkü hazırlanmış güncelleme eksikti: bu sürücüdeki ' +
+    'her sistem (Windows, Mac, Linux) için HilbertRaum’u içermiyordu veya dosyalarından biri ' +
+    'sürücüde yoktu ya da hasarlıydı. Çalışma alanınız değişmedi.',
+  'updates.outcome.incomplete.help':
+    'Güncellemeyi kendi güncelleme dosyasından bir kez daha kurun. Tüm sistemler için güncelleme ' +
+    'dosyasını kullanın: sizdeki dosya yalnızca tek bir sistem içinse önce doğru dosyayı {address} ' +
+    'adresinden indirin. Ardından Ayarlar → Güncellemeler sekmesinde (veya kilidi açmadan önce ' +
+    '“Güncellemeler ve yardım” bölümünde) “Dosyadan güncelleme kur…” seçeneğini seçin.',
+  'updates.outcome.wentBack.text':
+    'HilbertRaum, seçtiğiniz gibi yeniden {runningVersion} sürümüyle çalışıyor.',
+  'updates.outcome.wentBack.help':
+    '{version} sürümünü daha sonra yeniden kurmak için o sürümün güncelleme dosyasını kullanın: ' +
+    'Ayarlar → Güncellemeler sekmesinde (veya kilidi açmadan önce “Güncellemeler ve yardım” ' +
+    'bölümünde) “Dosyadan güncelleme kur…” seçeneğini seçin.',
+  'updates.outcome.unknownResult.text':
+    'Bu sürücüdeki son güncelleme denemesi, HilbertRaum’un bu sürümünün bilmediği bir şekilde ' +
+    'sonuçlandı ({code}).',
+  'updates.outcome.unknownResult.help':
+    'Bu sonucu büyük olasılıkla HilbertRaum’un daha yeni bir sürümü yazdı ve {runningVersion} sürümü ' +
+    'bu sonucu açıklayamıyor. Daha yeni bir sürümü kurmak için o sürümün güncelleme dosyasını ' +
+    'kullanın: Ayarlar → Güncellemeler sekmesinde (veya kilidi açmadan önce “Güncellemeler ve ' +
+    'yardım” bölümünde) “Dosyadan güncelleme kur…” seçeneğini seçin.',
+  'updates.outcome.updated.text': 'HilbertRaum {version} sürümüne güncellendi.',
+  'updates.outcome.updated.help':
+    'Hiçbir şey yapmanız gerekmiyor. Güncelleme sürücünün tamamı için geçerlidir: sürücüdeki her ' +
+    'sistemde (Windows, Mac, Linux) artık {version} sürümü var. Bir bilgisayarda ilk başlatma ' +
+    'normalden biraz daha uzun sürebilir.',
+  'updates.lastAttempt.label': 'Son güncelleme denemesi',
+  'updates.lastAttempt.applied': '{version} sürümü kuruldu.',
+  'updates.lastAttempt.fallback': '{version} sürümü düzgün başlamadı.',
+  'updates.lastAttempt.wentBack': 'HilbertRaum {version} sürümünü bırakıp önceki sürüme geri döndü.',
+  'updates.lastAttempt.incomplete': '{version} sürümü kurulmadı: hazırlanmış güncelleme eksikti.',
+  'updates.lastAttempt.timeout': 'Güncelleme ({version} sürümü) henüz tamamlanmadı.',
+  'updates.lastAttempt.ioError':
+    'Güncelleme ({version} sürümü) tamamlanamadı: sürücüdeki dosyalar değiştirilemedi.',
+  'updates.lastAttempt.syncedFolder':
+    '{version} sürümü kurulmadı: HilbertRaum klasörü bir çevrimiçi depolama hizmetiyle eşitleniyordu.',
+  'updates.lastAttempt.helperBlocked': 'Güncelleme ({version} sürümü) başlatılamadı.',
+  'updates.lastAttempt.blocked':
+    'Bir bilgisayarın güvenlik ayarları {version} sürümünün başlamasını engelledi.',
+  'updates.lastAttempt.restored':
+    '{version} sürümünün dosyaları sürücüde yoktu ve önceki sürüm başlatıldı.',
+  'updates.lastAttempt.unknown':
+    '{version} sürümü: HilbertRaum’un bu sürümünün bilmediği bir sonuç ({code}).',
+  'updates.lastAttempt.none': 'Yok',
   'updates.reminder.age.text.one':
     'Bu bilgisayarın tarihine göre HilbertRaum’un bu sürümü {count} aylık. Daha yeni sürümler, ' +
     'varsa, {address}/from/{runningVersion} adresinde listelenir.',
@@ -2868,6 +3064,10 @@ export const tr: UiCatalog<'tr'> = {
     'onu açamıyor. Çalışma alanınız değişmedi. Açmak için daha yeni sürümü kurun: “Dosyadan ' +
     'güncelleme kur…” seçeneğini seçin. Daha yeni sürüm için bir güncelleme dosyanız yoksa ' +
     '{address}/from/{version} adresinden indirebilirsiniz.',
+  'main.workspace.newerInProgress':
+    'Bu çalışma alanı en son HilbertRaum’un daha yeni bir sürümüyle kullanıldı, bu yüzden bu sürüm ' +
+    'onu açamıyor. Çalışma alanınız değişmedi. Açmak için önce bu sürücüde başlatılan güncellemeyi ' +
+    'tamamlayın: “Güncellemeye devam et” seçeneğini seçin.',
   'main.workspace.createFailed': 'Çalışma alanı oluşturulamadı.',
   'main.workspace.passwordTooShort': 'Parola en az {min} karakter olmalıdır.',
   'main.workspace.exists':
@@ -3228,6 +3428,13 @@ export const tr: UiCatalog<'tr'> = {
   'main.dialog.filterAll': 'Tüm dosyalar',
   'main.dialog.importUpdate': 'Dosyadan güncelleme kur',
   'main.dialog.filterUpdate': 'Güncelleme dosyası',
+  'main.dialog.helperBlocked.title': 'Güncelleme başlatılamadı.',
+  'main.dialog.helperBlocked.text':
+    'Güncelleme bu bilgisayarda başlatılamadı. Bu bilgisayardaki bir güvenlik programı (örneğin bir ' +
+    'virüsten koruma programı) güncellemeyi engelliyor olabilir. Çalışma alanınız değişmedi. ' +
+    'HilbertRaum şimdi kapanacak. Sürücüden yeniden başlattığınızda size neler yapabileceğinizi ' +
+    'gösterir. Güncelleme yine de başlarsa bu mesaj kendiliğinden kapanır.',
+  'main.dialog.helperBlocked.ok': 'Tamam',
   'main.zim.unavailable': 'Bilgi paketleri bu oturumda kullanılamıyor.',
   'main.zim.articleUnavailable':
     'Bu makale şu anda kullanılamadığı için kaydedilemedi. Paket devre dışı bırakılmış, ' +

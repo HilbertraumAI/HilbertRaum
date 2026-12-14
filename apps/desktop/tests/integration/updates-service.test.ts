@@ -72,7 +72,7 @@ vi.mock('../../src/main/services/updates/bundle', async (importOriginal) => {
 })
 
 import { createHash } from 'node:crypto'
-import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { open as openFile, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, relative, sep } from 'node:path'
@@ -84,15 +84,25 @@ import type { BundleFileHandle, BundleFileSystem } from '../../src/main/services
 import { readDriveRelease, rootApps } from '../../src/main/services/updates/drive-release'
 import type { UpdateKey } from '../../src/main/services/updates/envelope'
 import { readKitSupport } from '../../src/main/services/updates/kit-support'
-import { createUpdateService, NODE_START_FS, type StartFileSystem, type UpdateService, type UpdateServiceDeps } from '../../src/main/services/updates/service'
+import {
+  createUpdateService,
+  NODE_START_FS,
+  START_WAIT_MS,
+  type HandoffQuestions,
+  type StartFileSystem,
+  type UpdateAuditEvent,
+  type UpdateAuditHook,
+  type UpdateService,
+  type UpdateServiceDeps
+} from '../../src/main/services/updates/service'
 import { NODE_STAGING_FS, type StagingFileHandle, type StagingFileSystem } from '../../src/main/services/updates/staging'
 import { appendUpdateLogLine } from '../../src/main/services/updates/update-log'
 import type { UpdatesStatus } from '../../src/shared/updates/import-types'
 import { SUPPORT_REFERENCE_CODES } from '../../src/shared/updates/support-reference'
 import { FOLDER_LINKS, type FolderLink } from '../helpers/folder-links'
-import { hangBudgetMs } from '../helpers/hang-budget'
+import { hangBudgetMs, until, within } from '../helpers/hang-budget'
 import { DESKTOP_ROOT } from '../helpers/repo-files'
-import { buildCaseFile, bytesOf, IMPORT_FIXTURES, loadImportCases, makeBundleSigners, type BuildSpec, type BytesSpec, type ImportCase } from '../helpers/update-bundles'
+import { buildCaseFile, bytesOf, envelopeBytes, IMPORT_FIXTURES, loadImportCases, makeBundleSigners, type BuildSpec, type BytesSpec, type ImportCase } from '../helpers/update-bundles'
 import { hostOf, keySet, semver, type Host } from '../helpers/update-inputs'
 
 const UPDATES_FIXTURES = join(DESKTOP_ROOT, 'tests', 'fixtures', 'updates')
@@ -456,6 +466,8 @@ interface HarnessOptions {
   dialog?: DialogAnswer[]
   /** The reads the service is handed, made from the recorded real ones (T6.9b: a read that answers another type). */
   reads?: (base: UpdateServiceDeps['reads']) => UpdateServiceDeps['reads']
+  /** What `updates:handoff` and the confirmation are handed, made from the stand-in (T7.5a part A2: the drive's app). */
+  handoff?: (base: UpdateServiceDeps['handoff']) => UpdateServiceDeps['handoff']
 }
 
 interface Harness {
@@ -482,6 +494,37 @@ function writeBuild(drive: Drive, build: BuildSpec, name = 'update.hrupdate'): s
   writeFileSync(path, buildCaseFile(table, build, signers).bytes)
   return path
 }
+
+/** What `updates:handoff` is handed where a row is not about it (T7.1: the hand-off's own rows are
+ *  updates-handoff.test.ts's): no folder is synced, so the import's synced-folder check passes; this computer is the
+ *  host's; step (1) and the questions are never reached from these rows. */
+function handoffStandIn(host: Host): UpdateServiceDeps['handoff'] {
+  const never = (): never => {
+    throw new Error('the hand-off is not this file\u{2019}s')
+  }
+  return {
+    step1: { decideNow: never, remove: never },
+    olderThanDrive: () => null,
+    driveApp: () => false,
+    syncedFolder: async () => false,
+    computer: () => ({ os: host.os, boot: 1_700_000_000 })
+  }
+}
+
+/** Each hand-off question a row reached (none may: the afterEach below checks). The service catches a question that
+ *  throws and answers `aborted`, as it does with no questions set, so the trap notes the reach as well as throwing. */
+const questionsReached: string[] = []
+const questionsTrap: HandoffQuestions = {
+  askTasks: () => (questionsReached.push('askTasks'), Promise.reject(new Error('the hand-off is not this file\u{2019}s'))),
+  saveChanges: () => (questionsReached.push('saveChanges'), Promise.reject(new Error('the hand-off is not this file\u{2019}s'))),
+  tasksRunning: () => {
+    questionsReached.push('tasksRunning')
+    throw new Error('the hand-off is not this file\u{2019}s')
+  }
+}
+afterEach(() => {
+  expect(questionsReached.splice(0), 'a hand-off question reached from this file').toEqual([])
+})
 
 function harness(host: Host, items: ReadonlyArray<Record<string, unknown>> = [], options: HarnessOptions = {}): Harness {
   vi.setSystemTime(new Date(host.now))
@@ -519,8 +562,10 @@ function harness(host: Host, items: ReadonlyArray<Record<string, unknown>> = [],
       return appendUpdateLogLine(paths, event, fields)
     },
     fs: { bundle: bundle.fs, staging: staging.fs, start: start.fs },
-    startHook: options.startHook
+    startHook: options.startHook,
+    handoff: options.handoff?.(handoffStandIn(host)) ?? handoffStandIn(host)
   })
+  service.setHandoffQuestions(questionsTrap)
   const lines = (): string[] => {
     const log = drive.at('updates/update.log')
     return isAbsent(log) ? [] : readFileSync(log, 'latin1').split('\n').filter((line) => line !== '')
@@ -1037,8 +1082,12 @@ describe('the payload check\u{2019}s input: the host, the policy\u{2019}s cap an
       'r1-app win32 import-refused code=UPD-ABOVE-MAX-VERSION version=1.2.0 stale_drive_version=no t=2026-11-27T10:00:00Z'
     ],
     [
+      // T7.9 part B (recorded; _Was:_ `HilbertRaum-1.3.0-portable.exe`, this system's app): this system's app above the
+      // running version makes the run older than the drive, refused at step (0) before the payload check
+      // (updates-handoff.test.ts `otd-later-import-call`); the version rule counts a root app of any system, so the
+      // drive's version is carried here by another system's app.
       'the drive\u{2019}s app_version ahead, carried by a root app: UPD-SAME-OR-OLDER with the drive\u{2019}s version',
-      { ...WIN32, driveAppVersion: '1.3.0', rootApps: ['HilbertRaum-1.3.0-portable.exe'] },
+      { ...WIN32, driveAppVersion: '1.3.0', rootApps: ['HilbertRaum-1.3.0.AppImage'] },
       { kind: 'refused', refusal: { code: 'UPD-SAME-OR-OLDER', params: { version: '1.2.0', runningVersion: '1.0.0', driveVersion: '1.3.0' } } },
       'r1-app win32 import-refused code=UPD-SAME-OR-OLDER version=1.2.0 stale_drive_version=no t=2026-11-27T10:00:00Z'
     ],
@@ -1065,7 +1114,10 @@ describe('the payload check\u{2019}s input: the host, the policy\u{2019}s cap an
     const h = goldenHarness(host)
     expect(await h.service.importFile()).toMatchObject(answer)
     expect(h.lines()).toEqual([onThisSystem(line, host.os)])
-    expect(h.reads.filter((r) => r !== 'kitSupport')).toEqual(['policy', 'driveRelease', 'rootApps'])
+    // T7.9 part B (recorded; _Was:_ `['policy', 'driveRelease', 'rootApps']`): still one read each, but the root's one
+    // listing is the call's step (0) (record §4.5 "Order of an import": the service's own check at this call, before the
+    // key set), and the payload check takes that listing.
+    expect(h.reads.filter((r) => r !== 'kitSupport')).toEqual(['rootApps', 'policy', 'driveRelease'])
   })
 })
 
@@ -1078,7 +1130,10 @@ describe('the order of an import (record §4.5 "Order of an import", §3.6; cont
     expect(h.lines()).toEqual([])
     expect(await h.service.importFile()).toEqual({ kind: 'refused', refusal: { code: 'UPD-NOT-AVAILABLE', params: {} } })
     expect(h.lines()).toEqual([onThisSystem(vector('i1'))])
-    expect({ reads: h.reads, dialog: h.dialog.opened }).toEqual({ reads: [], dialog: 0 })
+    // T7.9 part B (recorded; _Was:_ `reads: []`): the second call's step (0) lists the root before the key set (record
+    // §4.5 "Order of an import": (0), the service's own check at this call, then the empty key set); the expired call
+    // read nothing. Nothing else is read and no dialog opens.
+    expect({ reads: h.reads, dialog: h.dialog.opened }).toEqual({ reads: ['rootApps'], dialog: 0 })
   })
 
   it('a sweep that outlasts the wait answers busy before anything, an empty key set included', async () => {
@@ -1139,23 +1194,66 @@ describe('the start step: a synchronous part of lstats, then the sweep on a late
     expect(h.staging.calls.length).toBeGreaterThan(0)
   })
 
+  // T7.1 (rulings Q5; record §5.4 "Step (1)'s place in the start step"): the hook is step (1), a decision in the
+  // synchronous part and a removal awaited first in the later part; step (2)'s lstat then decides the sweep.
   it('P7\u{2019}s place runs after the test of updates/ and before step (2) and the sweep: a hook that removes updates/applying/ lets the sweep run (CF-54)', async () => {
     const startCalls: string[] = []
     const order: string[] = []
     const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }, { dir: 'updates/applying' }], {
       startCalls,
-      startHook: ({ updatesDir }) => {
-        order.push(...startCalls, 'hook')
-        rmdirSync(join(updatesDir, 'applying'))
+      startHook: {
+        decide: ({ root, updatesDir }) => {
+          order.push(...startCalls, 'decide')
+          const plan = { decides: 'finished', reason: 'done', version: '1.1.0', root, updatesDir, applyingDir: join(updatesDir, 'applying'), started: { kind: 'absent' } } as const
+          return { kind: 'remove', plan }
+        },
+        remove: async (plan) => {
+          order.push('remove')
+          rmdirSync(plan.applyingDir)
+          return { kind: 'removed' }
+        }
       }
     })
-    expect(order).toEqual(['readdirSync .', 'lstatSync updates', 'hook'])
-    expect(h.start.calls).toEqual(['readdirSync .', 'lstatSync updates', 'lstatSync updates/applying'])
+    expect(order).toEqual(['readdirSync .', 'lstatSync updates', 'decide'])
+    expect(h.start.calls, 'the removal and step (2) wait for the later part').toEqual(['readdirSync .', 'lstatSync updates'])
     expect(statusForm(await h.service.status())).toMatchObject({ staged: { version: '1.1.0' }, inProgress: false })
+    expect(order).toEqual(['readdirSync .', 'lstatSync updates', 'decide', 'remove'])
+    // The final lstat after the removal is awaited, through staging's file system (T7.1 A1 review A-8): the start
+    // recorder's next calls are status's own.
+    expect(h.start.calls.slice(0, 3)).toEqual(['readdirSync .', 'lstatSync updates', 'readdirSync .'])
+    expect(h.staging.calls[0], 'the final lstat, awaited').toBe('lstat updates/applying')
+    expect(h.appended).toEqual(['applying-removed'])
+    expect(h.lines()).toHaveLength(1)
+    expect(h.lines()[0]).toMatch(/ applying-removed version=1\.1\.0 reason=done t=\S+$/)
     const none: string[] = []
-    const missing = harness(WIN32, [], { startHook: () => void none.push('hook') })
+    const missing = harness(WIN32, [], {
+      startHook: {
+        decide: () => (none.push('decide'), { kind: 'absent' }),
+        remove: async () => (none.push('remove'), { kind: 'removed' })
+      }
+    })
     await missing.service.status()
     expect(none, 'no updates/: nothing more of the start step runs').toEqual([])
+  })
+
+  // Record §5.4 "Step (1)'s place in the start step": after the removal, step (2)'s own lstat decides, not what the
+  // removal answered (a script may take the folder meanwhile, or a name may stay).
+  it('after step (1)\u{2019}s removal its own lstat decides: a folder left is held with no line and no sweep, a folder gone is logged and swept', async () => {
+    const remove = (what: (applyingDir: string) => 'removed' | 'stayed'): UpdateServiceDeps['startHook'] => ({
+      decide: ({ root, updatesDir }) => ({
+        kind: 'remove',
+        plan: { decides: 'finished', reason: 'done', version: '1.1.0', root, updatesDir, applyingDir: join(updatesDir, 'applying'), started: { kind: 'absent' } }
+      }),
+      remove: async (plan) => ({ kind: what(plan.applyingDir) })
+    })
+    const kept = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }, { dir: 'updates/applying' }], { startHook: remove(() => 'removed') })
+    expect(statusForm(await kept.service.status())).toMatchObject({ staged: null, inProgress: true, sweeping: false })
+    expect(kept.appended).toEqual([])
+    const gone = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }, { dir: 'updates/applying' }], {
+      startHook: remove((applyingDir) => (rmdirSync(applyingDir), 'stayed'))
+    })
+    expect(statusForm(await gone.service.status())).toMatchObject({ staged: { version: '1.1.0' }, inProgress: false, sweeping: false })
+    expect(gone.appended).toEqual(['applying-removed'])
   })
 
   it('a call made while the sweep goes on waits for its end when it comes before 10 s, then answers current', async () => {
@@ -1487,7 +1585,7 @@ describe('the service\u{2019}s other answers (record §3.5 "The channels\u{2019}
     const heard: unknown[] = []
     const h = harness(WIN32, [], { build: STD_BUILD(), dialog: ['file', 'file'] })
     await h.service.importFile() // no hook yet: the failure state's case
-    h.service.setAuditHook((event) => void heard.push(event))
+    h.service.setAuditHook((event) => (heard.push(event), 'written'))
     expect(await h.service.importFile()).toMatchObject({ kind: 'staged' })
     expect(heard).toEqual([{ event: 'update_staged', version: '1.1.0' }])
     setPolicy(h.drive, { install: 'managed', maxVersion: null })
@@ -1644,6 +1742,274 @@ describe('staged is null from the moment a run or a discard may have removed it 
     expect((await h.service.status()).drive, 'the clock has not moved: read again after the discard').toMatchObject({ staged: { version: '1.1.0' }, inProgress: true })
     expect(stagedVersions(h.drive)).toEqual(['1.1.0'])
     expect(h.lines()).toEqual([])
+  })
+})
+
+// The record's `offer` row (§5.7): "computed when asked, from reads under §3.5's 250 ms rule, and the reads are held
+// while a run, a discard or a hand-off goes"; `staged` is the service's own state, current in every answer (T7.1 A1
+// review m3, m4).
+describe('status.offer: held only while it agrees with the service\u{2019}s own state, and read again where the drive reads end (T7.1 A1 review m3, m4)', () => {
+  const offerOf = async (h: Harness): Promise<unknown> => {
+    const drive = (await h.service.status()).drive
+    return drive.kind === 'prepared' ? drive.offer : 'none'
+  }
+  const lastResultReads = (h: Harness): number => h.staging.calls.filter((call) => call === 'lstat updates/last-result.txt').length
+
+  it('m3: a re-import of the staged version held in its data pass: staged null, and offer null with it', async () => {
+    held = gate()
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }], {
+      build: STD_BUILD(),
+      dialog: ['file'],
+      stagingRules: [{ call: 'mkdir', when: (rel) => rel.startsWith('updates/staging/.incoming-'), hold: held }]
+    })
+    expect(await offerOf(h)).toEqual({ kind: 'ready', version: '1.1.0' })
+    const run = tracked(h.service.importFile())
+    await held.reached
+    const drive = (await h.service.status()).drive
+    expect(drive).toMatchObject({ staged: null, offer: null })
+    held.release()
+    expect(await run.promise).toMatchObject({ kind: 'staged' })
+  })
+
+  it('m3: a continue offer, then updates/applying/ gone before an import that is held: offer null while the run\u{2019}s reads show no folder', async () => {
+    held = gate()
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }], {
+      build: STD_BUILD(),
+      dialog: ['file'],
+      stagingRules: [{ call: 'mkdir', when: (rel) => rel.startsWith('updates/staging/.incoming-'), hold: held }]
+    })
+    await h.service.status()
+    mkdirSync(h.drive.at('updates/applying'))
+    h.mono.value += 250
+    expect(await offerOf(h), 'no handoff.txt: an offer that names no version').toEqual({ kind: 'continue', version: null })
+    rmSync(h.drive.at('updates/applying'), { recursive: true })
+    h.mono.value += 250
+    const run = tracked(h.service.importFile())
+    await held.reached
+    expect((await h.service.status()).drive).toMatchObject({ inProgress: false, offer: null })
+    held.release()
+    expect(await run.promise).toMatchObject({ kind: 'staged' })
+  })
+
+  it('m4: two status calls inside 250 ms read last-result.txt once; one 250 ms later reads it again', async () => {
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }])
+    expect(await offerOf(h)).toEqual({ kind: 'ready', version: '1.1.0' })
+    expect(lastResultReads(h)).toBe(1)
+    h.mono.value += 249
+    expect(await offerOf(h)).toEqual({ kind: 'ready', version: '1.1.0' })
+    expect(lastResultReads(h), 'inside 250 ms: the last offer').toBe(1)
+    h.mono.value += 1
+    expect(await offerOf(h)).toEqual({ kind: 'ready', version: '1.1.0' })
+    expect(lastResultReads(h), '250 ms later: read again').toBe(2)
+  })
+
+  it('m4: a commit inside 250 ms is followed by a new read (a re-import clears the mark: the offer is back at once)', async () => {
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }], { build: STD_BUILD(), dialog: ['file'] })
+    writeFileSync(h.drive.at('updates/last-result.txt'), '\nfallback 1.1.0 271828182845\n')
+    expect(await offerOf(h), 'the last line holds 1.1.0 back').toBeNull()
+    expect(await h.service.importFile()).toMatchObject({ kind: 'staged' })
+    expect(readFileSync(h.drive.at('updates/last-result.txt'), 'latin1')).toMatch(/\ncleared 1\.1\.0 [0-9a-f]{16}\n$/)
+    const reads = lastResultReads(h)
+    expect(await offerOf(h), 'the clock has not moved: read again after the commit').toEqual({ kind: 'ready', version: '1.1.0' })
+    expect(lastResultReads(h)).toBeGreaterThan(reads)
+  })
+
+  it('m4: a run that ends with its dialog closed is followed by a new read (a hold-back written meanwhile ends the offer at once)', async () => {
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }], { dialog: ['closed'] })
+    expect(await offerOf(h)).toEqual({ kind: 'ready', version: '1.1.0' })
+    writeFileSync(h.drive.at('updates/last-result.txt'), '\nfallback 1.1.0 271828182845\n')
+    expect((await h.service.importFile()).kind).not.toBe('staged')
+    expect(await offerOf(h), 'the clock has not moved: read again after the run').toBeNull()
+  })
+
+  it('m4: a discard of a version not staged is followed by a new read (a hold-back written meanwhile ends the offer at once)', async () => {
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }])
+    expect(await offerOf(h)).toEqual({ kind: 'ready', version: '1.1.0' })
+    writeFileSync(h.drive.at('updates/last-result.txt'), '\nfallback 1.1.0 271828182845\n')
+    expect(await h.service.discardStaged({ version: '1.2.0' })).toEqual({ kind: 'not-staged' })
+    expect(await offerOf(h), 'the clock has not moved: read again after the discard').toBeNull()
+  })
+
+  it('m4: a hand-off call is followed by a new read (a hold-back written meanwhile: the call answers none, the offer ends at once)', async () => {
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }])
+    expect(await offerOf(h)).toEqual({ kind: 'ready', version: '1.1.0' })
+    writeFileSync(h.drive.at('updates/last-result.txt'), '\nfallback 1.1.0 271828182845\n')
+    expect(await h.service.handoff({ action: 'restart', version: '1.1.0' })).toEqual({ kind: 'none' })
+    expect(await offerOf(h), 'the clock has not moved: read again after the call').toBeNull()
+  })
+})
+
+// T7.9 part A (record §5.7 "`updates:status`'s PR-7b fields": `outcome` and `lastAttempt` "computed when asked, from reads
+// under §3.5's 250 ms rule, and the reads are held while a run, a discard or a hand-off goes"; brief item 2: from the
+// offer's one read of last-result.txt). The values themselves are tests/fixtures/updates/notices/outcome.json's
+// (updates-outcome.test.ts); these rows hold how they are read.
+describe('status.outcome and status.lastAttempt: the offer\u{2019}s one read, held while a run goes, null after a counted close (T7.9 part A)', () => {
+  const lastResultReads = (h: Harness): number => h.staging.calls.filter((call) => call === 'lstat updates/last-result.txt').length
+  const notices = async (h: Harness): Promise<Record<string, unknown>> => {
+    const drive = (await h.service.status()).drive
+    if (drive.kind !== 'prepared') return { drive: 'none' }
+    return { offer: drive.offer, outcome: drive.outcome, lastAttempt: drive.lastAttempt }
+  }
+  /** A helper-blocked line of the stand-in's computer and boot (handoffStandIn: win32's host, boot 1,700,000,000). */
+  const HELPER_BLOCKED = { file: 'updates/last-result.txt', data: { text: '\nhelper-blocked 1.1.0 aaaaaaaaaaaaaaa1 os=win32 boot=1700000000\n' } }
+
+  it('ready: the offer, the outcome and the last attempt from one lstat of last-result.txt per status call, and none more inside 250 ms', async () => {
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }, HELPER_BLOCKED])
+    expect(await notices(h)).toEqual({
+      offer: { kind: 'ready', version: '1.1.0' },
+      outcome: { code: 'UPD-HELPER-BLOCKED', version: '1.1.0', params: { retry: true } },
+      lastAttempt: { code: 'helper-blocked', version: '1.1.0' }
+    })
+    expect(lastResultReads(h)).toBe(1)
+    h.mono.value += 249
+    await notices(h)
+    expect(lastResultReads(h), 'inside 250 ms: the last reads').toBe(1)
+    h.mono.value += 1
+    await notices(h)
+    expect(lastResultReads(h), '250 ms later: one read again').toBe(2)
+  })
+
+  it('continue: the offer\u{2019}s count and the outcome from the same one read of last-result.txt', async () => {
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }])
+    await h.service.status()
+    mkdirSync(h.drive.at('updates/applying'))
+    writeFileSync(h.drive.at('updates/last-result.txt'), '\ntimeout 1.1.0 271828182845\n')
+    h.mono.value += 250
+    const reads = lastResultReads(h)
+    expect(await notices(h)).toEqual({
+      offer: { kind: 'continue', version: null },
+      outcome: { code: 'UPD-TIMEOUT', version: '1.1.0', params: {} },
+      lastAttempt: { code: 'timeout', version: '1.1.0' }
+    })
+    expect(lastResultReads(h) - reads).toBe(1)
+  })
+
+  it('held while a run goes: the reads its start found, none of the drive meanwhile; read again once it ended', async () => {
+    held = gate()
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }, { file: 'updates/last-result.txt', data: { text: '\nincomplete 1.0.5 161803398874\n' } }], {
+      build: STD_BUILD(),
+      dialog: ['file'],
+      stagingRules: [{ call: 'mkdir', when: (rel) => rel.startsWith('updates/staging/.incoming-'), hold: held }]
+    })
+    const before = { outcome: { code: 'UPD-INCOMPLETE', version: '1.0.5', params: {} }, lastAttempt: { code: 'incomplete', version: '1.0.5' } }
+    expect(await notices(h)).toMatchObject(before)
+    const run = tracked(h.service.importFile())
+    await held.reached
+    appendFileSync(h.drive.at('updates/last-result.txt'), '\nio-error 1.1.0 271828182845\n')
+    h.mono.value += 1_000
+    const reads = lastResultReads(h)
+    expect(await notices(h), 'held: the last reads').toMatchObject(before)
+    expect(lastResultReads(h), 'nothing read while the run goes').toBe(reads)
+    held.release()
+    expect(await run.promise).toMatchObject({ kind: 'staged' })
+    // The commit cleared the mark the io-error line set (record §4.5 "The cleared line"): no outcome, the attempt stays.
+    expect(await notices(h)).toMatchObject({ outcome: null, lastAttempt: { code: 'io-error', version: '1.1.0' } })
+  })
+
+  it('null for the rest of the process once a closed of it counted, whatever the file holds later; the last attempt stays', async () => {
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }, { file: 'updates/last-result.txt', data: { text: '\nfallback 1.1.0 271828182845\n' } }])
+    expect(await notices(h)).toMatchObject({ outcome: { code: 'UPD-FALLBACK', version: '1.1.0', params: {} } })
+    expect(await h.service.notice({ event: 'shown', code: 'UPD-FALLBACK' })).toEqual({ kind: 'noted' })
+    expect(await h.service.notice({ event: 'closed', code: 'UPD-FALLBACK' })).toEqual({ kind: 'noted' })
+    expect(await notices(h)).toMatchObject({ outcome: null, lastAttempt: { code: 'fallback', version: '1.1.0' } })
+    appendFileSync(h.drive.at('updates/last-result.txt'), '\nio-error 1.1.0 314159265358\n')
+    h.mono.value += 1_000
+    expect(await notices(h)).toMatchObject({ outcome: null, lastAttempt: { code: 'io-error', version: '1.1.0' } })
+  })
+
+  // ---- T7.9 part A fix round 1 (impl/p7/T7.9/A/review/disposition.md R-2, R-3; lens A's probe rows s1, s2)
+
+  const INCOMPLETE_105 = { file: 'updates/last-result.txt', data: { text: '\nincomplete 1.0.5 161803398874\n' } }
+  const holdAtIncoming = (): HarnessOptions => ({
+    build: STD_BUILD(),
+    dialog: ['file'],
+    stagingRules: [{ call: 'mkdir', when: (rel) => rel.startsWith('updates/staging/.incoming-'), hold: held }]
+  })
+
+  // R-2 (lens A F1; record §5.7 "The outcome notices' buttons"): `retry` stands for the offer the same answer carries.
+  it('while a re-import of the staged version goes, UPD-HELPER-BLOCKED\u{2019}s retry follows the offer of the same answer: none, so no button (R-2, s1)', async () => {
+    held = gate()
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }, HELPER_BLOCKED], holdAtIncoming())
+    expect(await notices(h)).toMatchObject({ offer: { kind: 'ready', version: '1.1.0' }, outcome: { code: 'UPD-HELPER-BLOCKED', params: { retry: true } } })
+    const run = tracked(h.service.importFile())
+    await held.reached
+    expect(await notices(h), 'the re-import may have removed the staged update: no offer').toEqual({
+      offer: null,
+      outcome: { code: 'UPD-HELPER-BLOCKED', version: '1.1.0', params: { retry: false } },
+      lastAttempt: { code: 'helper-blocked', version: '1.1.0' }
+    })
+    held.release()
+    expect(await run.promise).toMatchObject({ kind: 'staged' })
+  })
+
+  // R-3 (lens A F2, lens B B-1): the notice reads are taken at the start of each held state when none is kept, where its
+  // other drive reads are taken (a redeemed `confirm` is updates-handoff.test.ts's ground: this file's questions refuse
+  // it).
+  const heldStates: Array<[string, { options: () => HarnessOptions; go: (h: Harness) => Promise<unknown>; answer: Record<string, unknown> }]> = [
+    ['a run (held at its .incoming- folder)', { options: holdAtIncoming, go: (h) => h.service.importFile(), answer: { kind: 'staged' } }],
+    [
+      'a discard (held at its unlink of staged.json)',
+      {
+        options: () => ({ stagingRules: [{ call: 'unlink', when: (rel) => rel === 'updates/staging/1.1.0/staged.json', hold: held }] }),
+        go: (h) => h.service.discardStaged({ version: '1.1.0' }),
+        answer: { kind: 'discarded', version: '1.1.0' }
+      }
+    ],
+    [
+      'a hand-off call (held at its synced-folder check)',
+      {
+        options: () => ({ handoff: (base) => ({ ...base, driveApp: () => true, syncedFolder: () => held.hit().then(() => true) }) }),
+        go: (h) => h.service.handoff({ action: 'restart', version: '1.1.0' }),
+        answer: { kind: 'refused', refusal: { code: 'UPD-SYNCED-FOLDER', params: {} } }
+      }
+    ]
+  ]
+  it.each(heldStates)('%s that starts before any status call: every answer while it goes carries the notice reads of its start (R-3, s2)', async (_label, state) => {
+    held = gate()
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }, INCOMPLETE_105], state.options())
+    const task = tracked(state.go(h))
+    await held.reached
+    expect(await notices(h)).toMatchObject({ outcome: { code: 'UPD-INCOMPLETE', version: '1.0.5', params: {} }, lastAttempt: { code: 'incomplete', version: '1.0.5' } })
+    held.release()
+    expect(await task.promise).toMatchObject(state.answer)
+  })
+
+  // T7.9 part B fix round 1, the orchestrator's row (its mutant: `holdsReads()` without the hand-off call passed every
+  // file): the reads stay held to the state's end even when `last-result.txt` changes while it goes, so a status in
+  // between answers the start's outcome, never a fresh read.
+  it.each(heldStates)('%s: a line written to last-result.txt while it goes changes no answer before it ends (R-3)', async (_label, state) => {
+    held = gate()
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }, INCOMPLETE_105], state.options())
+    const task = tracked(state.go(h))
+    await held.reached
+    writeFileSync(h.drive.at('updates/last-result.txt'), '\nincomplete 1.0.5 161803398874\nincomplete 1.0.6 271828182845\n')
+    h.mono.value += 250 // past the 250 ms rule: a status that reads the drive would read it now
+    expect(await notices(h)).toMatchObject({ outcome: { code: 'UPD-INCOMPLETE', version: '1.0.5', params: {} }, lastAttempt: { code: 'incomplete', version: '1.0.5' } })
+    held.release()
+    expect(await task.promise).toMatchObject(state.answer)
+  })
+
+  // R-3's commit: the run still goes after it (the checked file's close); the kept reads stay, the outcome null when the
+  // commit appended a `cleared` line (record §4.5 "The cleared line"; `lastAttempt` skips it).
+  it.each([
+    ['a commit that appended a cleared line: no outcome, the last attempt stays', 'incomplete 1.1.0 161803398874', { outcome: null, lastAttempt: { code: 'incomplete', version: '1.1.0' } }],
+    [
+      'a commit that appended none: the outcome and the last attempt stay',
+      'incomplete 1.0.5 161803398874',
+      { outcome: { code: 'UPD-INCOMPLETE', version: '1.0.5', params: {} }, lastAttempt: { code: 'incomplete', version: '1.0.5' } }
+    ]
+  ] as const)('after the commit, while the run still goes: %s (R-3)', async (_label, line, during) => {
+    const closing = gate()
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }, { file: 'updates/last-result.txt', data: { text: `\n${line}\n` } }], { build: STD_BUILD(), dialog: ['file'] })
+    await h.service.status()
+    seams.beforeClose = () => closing.hit()
+    const run = tracked(h.service.importFile())
+    await closing.reached
+    expect(readFileSync(h.drive.at('updates/last-result.txt'), 'latin1').includes('\ncleared 1.1.0 '), 'the commit\u{2019}s cleared line').toBe(during.outcome === null)
+    const { outcome, lastAttempt } = await notices(h)
+    expect({ outcome, lastAttempt }).toEqual(during)
+    closing.release()
+    expect(await run.promise).toMatchObject({ kind: 'staged' })
   })
 })
 
@@ -1872,13 +2238,18 @@ describe('the start step\u{2019}s branches without a row before (record §4.5 "T
     const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined)
     try {
       const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }, { dir: 'updates/staging/.incoming-1.2.0' }], {
-        startHook: () => {
-          throw Object.assign(new Error('C:\\Users\\someone\\a secret path'), { code: 'EIO' })
+        startHook: {
+          decide: () => {
+            throw Object.assign(new Error('C:\\Users\\someone\\a secret path'), { code: 'EIO' })
+          },
+          remove: async () => ({ kind: 'removed' })
         }
       })
       expect(h.start.calls, 'step (2) never ran').toEqual(['readdirSync .', 'lstatSync updates'])
       expect(statusForm(await h.service.status())).toMatchObject({ staged: null, notice: null, sweeping: false })
-      expect(h.staging.calls).toEqual([])
+      // No sweep: no staging call but status's own read of last-result.txt for `outcome` and `lastAttempt` (T7.9 part A,
+      // a recorded changed assertion: `[]` before, when status read the file only for an offer of a staged version).
+      expect(h.staging.calls).toEqual(['lstat updates/last-result.txt'])
       expect(isAbsent(h.drive.at('updates/staging/.incoming-1.2.0'))).toBe(false)
       expect(warn).toHaveBeenCalledWith('Update service: the start step failed', { code: 'EIO', syscall: null })
       expect(JSON.stringify(warn.mock.calls)).not.toContain('secret')
@@ -2264,7 +2635,7 @@ describe('updates:supportDetails: the Reference, and one block at a time, the dr
     const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }])
     writeFileSync(h.drive.at('updates/update.log'), 'r1-app win32 startup version=1.0.0 t=2026-11-27T09:00:00Z\n')
     const heard: unknown[] = []
-    h.service.setAuditHook((event) => void heard.push(event))
+    h.service.setAuditHook((event) => (heard.push(event), 'written'))
     await h.service.status()
     const tree = snapshot(h.drive.root)
     const [appended, writes] = [h.appended.length, h.staging.writes.length]
@@ -2511,5 +2882,399 @@ describe('updates:supportDetails: a getter, a build that rejects, and updates/ t
     const writes = h.staging.writes.length
     expect(fieldOf(await detailsOf(h), 'Drive writable')).toBe('not checked')
     expect({ reached: snapshot(h.drive.at('<outside>/moved/updates')), writes: h.staging.writes.slice(writes), probes: probesOf(h) }).toEqual({ reached, writes: [], probes: 0 })
+  })
+})
+
+// ---- the start confirmation's part in the service (T7.5a part A2; record §5.7 "`UPD-UPDATED`", "The confirmation
+// module", §8.6 `update_applied`): `status.drive.updated`, the once-per-process latch, `update_applied` written or kept
+// and handed over once at the first onUnlocked (`workspaceUnlocked`), `update_staged` never kept, and the confirmation
+// counted in no `occupied()`. The confirmation's drive rows are tests/integration/updates-confirm.test.ts's (the golden).
+
+/** The drive's own app (the stand-in answers no, and the confirmation runs only for the drive's app, Q6). */
+const DRIVE_APP: HarnessOptions = { handoff: (base) => ({ ...base, driveApp: () => true }) }
+/** `unconfirmed.txt` naming the running 1.0.0 (WIN32's host); the drive's one root app is win32's 1.0.0. */
+const NAMES_RUNNING = { file: 'updates/unconfirmed.txt', data: { text: '1.0.0 271828182845\n' } }
+const MARKER = 'updates/confirmed/1.0.0_win32'
+const updatedOf = (status: UpdatesStatus): unknown => (status.drive.kind === 'prepared' ? status.drive.updated : 'no prepared drive')
+/** A sink that writes only while `admits.value` holds, answering as updateAuditHook does. */
+function auditSink(admits: { value: boolean }): { heard: UpdateAuditEvent[]; hook: UpdateAuditHook } {
+  const heard: UpdateAuditEvent[] = []
+  return { heard, hook: (event) => (admits.value ? (heard.push(event), 'written') : 'dropped') }
+}
+/** `updates/applied/1.0.0.dsse.json` (the apply's copy, J5) over a payload with these fields, signed by `sign`. */
+const appliedItem = (fields: Record<string, unknown>, sign: 'test' | 'other' = 'test'): Record<string, unknown> => {
+  const payload = { format: 1, product: 'hilbertraum', kind: 'release', channel: 'stable', issued: '2026-11-20T08:00:00Z', files: [], ...fields }
+  return { file: 'updates/applied/1.0.0.dsse.json', data: { hex: envelopeBytes(Buffer.from(JSON.stringify(payload)), { sign }, signers).toString('hex') } }
+}
+
+describe('the start confirmation in the service: status.drive.updated, the latch, update_applied (T7.5a part A2)', () => {
+  it('status.drive.updated: null before the window-up call; { version, summary } once this start newly made the marker, and from then on in the process', async () => {
+    const h = harness(WIN32, [NAMES_RUNNING], DRIVE_APP)
+    expect(updatedOf(await h.service.status())).toBeNull()
+    await h.service.confirmAtWindowUp()
+    expect(isAbsent(h.drive.at(MARKER)), 'the marker made').toBe(false)
+    expect(updatedOf(await h.service.status())).toEqual({ version: '1.0.0', summary: null })
+    h.mono.value += 1_000
+    expect(updatedOf(await h.service.status())).toEqual({ version: '1.0.0', summary: null })
+  })
+
+  it('status.drive.updated stays null in a start that found the marker there: it confirms (the counts reset), and shows nothing new', async () => {
+    const h = harness(WIN32, [NAMES_RUNNING, { file: MARKER, data: { text: '' } }, { file: 'updates/launch-count.txt', data: { text: '1 1.0.0\n' } }], DRIVE_APP)
+    await h.service.confirmAtWindowUp()
+    expect(isAbsent(h.drive.at('updates/launch-count.txt')), 'the counts reset').toBe(true)
+    expect(updatedOf(await h.service.status())).toBeNull()
+  })
+
+  it('the summary: the kept envelope\u{2019}s `summary` map, only the ten UI languages with a valid value; null for an envelope no embedded key verifies', async () => {
+    const summary = {
+      en: 'Faster start.',
+      de: 'Schnellerer Start.',
+      es: 'Inicio m\u{E1}s r\u{E1}pido.',
+      fr: '',
+      it: 42,
+      nl: 'Snellere start.',
+      pl: 'x'.repeat(401),
+      tr: 'Daha h\u{131}zl\u{131} ba\u{15F}lang\u{131}\u{E7}.',
+      ru: '\u{411}\u{44B}\u{441}\u{442}\u{440}\u{435}\u{435}.',
+      uk: '\u{428}\u{432}\u{438}\u{434}\u{448}\u{435}.',
+      pt: 'In\u{ED}cio mais r\u{E1}pido.',
+      EN: 'Shouted.'
+    }
+    const h = harness(WIN32, [NAMES_RUNNING, appliedItem({ version: '1.0.0', summary })], DRIVE_APP)
+    await h.service.confirmAtWindowUp()
+    expect(updatedOf(await h.service.status())).toEqual({
+      version: '1.0.0',
+      summary: { en: summary.en, de: summary.de, es: summary.es, nl: summary.nl, tr: summary.tr, ru: summary.ru, uk: summary.uk }
+    })
+    const other = harness(WIN32, [NAMES_RUNNING, appliedItem({ version: '1.0.0', summary }, 'other')], DRIVE_APP)
+    await other.service.confirmAtWindowUp()
+    expect(updatedOf(await other.service.status())).toEqual({ version: '1.0.0', summary: null })
+  })
+
+  it('once per process: a second window-up call is the first one\u{2019}s run, and reads nothing of a drive changed since', async () => {
+    const h = harness(WIN32, [NAMES_RUNNING], DRIVE_APP)
+    const first = h.service.confirmAtWindowUp()
+    expect(h.service.confirmAtWindowUp()).toBe(first)
+    await first
+    rmSync(h.drive.at(MARKER))
+    writeFileSync(h.drive.at('updates/unconfirmed.txt'), '1.0.0 271828182845\n')
+    const calls = h.staging.calls.length
+    await h.service.confirmAtWindowUp()
+    expect({ calls: h.staging.calls.slice(calls), marker: isAbsent(h.drive.at(MARKER)) }).toEqual({ calls: [], marker: true })
+  })
+
+  it('update_applied: written at the confirmation when the workspace admits work; else kept, one, and handed over once at the first onUnlocked', async () => {
+    const open = harness(WIN32, [NAMES_RUNNING], DRIVE_APP)
+    const written = auditSink({ value: true })
+    open.service.setAuditHook(written.hook)
+    await open.service.confirmAtWindowUp()
+    expect(written.heard).toEqual([{ event: 'update_applied', version: '1.0.0' }])
+    open.service.workspaceUnlocked()
+    expect(written.heard, 'nothing kept once it was written').toHaveLength(1)
+
+    const admits = { value: false }
+    const h = harness(WIN32, [NAMES_RUNNING], DRIVE_APP)
+    const kept = auditSink(admits)
+    h.service.setAuditHook(kept.hook)
+    await h.service.confirmAtWindowUp()
+    expect(kept.heard).toEqual([])
+    admits.value = true
+    h.service.workspaceUnlocked()
+    expect(kept.heard).toEqual([{ event: 'update_applied', version: '1.0.0' }])
+    h.service.workspaceUnlocked()
+    expect(kept.heard, 'handed over once').toHaveLength(1)
+  })
+
+  it('a kept update_applied is handed over at the first onUnlocked alone: dropped again there, it is gone, and a later onUnlocked hands nothing over', async () => {
+    const admits = { value: false }
+    const h = harness(WIN32, [NAMES_RUNNING], DRIVE_APP)
+    const sink = auditSink(admits)
+    h.service.setAuditHook(sink.hook)
+    await h.service.confirmAtWindowUp()
+    h.service.workspaceUnlocked()
+    admits.value = true
+    h.service.workspaceUnlocked()
+    expect(sink.heard).toEqual([])
+  })
+
+  it('a hook that throws at the confirmation: reported, nothing kept, and the next onUnlocked calls it no second time (A2 review lens B, B-2)', async () => {
+    const h = harness(WIN32, [NAMES_RUNNING], DRIVE_APP)
+    const heard: UpdateAuditEvent[] = []
+    let calls = 0
+    h.service.setAuditHook((event) => {
+      calls += 1
+      if (calls === 1) throw new Error('the audit log is gone')
+      heard.push(event)
+      return 'written'
+    })
+    await h.service.confirmAtWindowUp()
+    expect(isAbsent(h.drive.at(MARKER)), 'the marker made').toBe(false)
+    expect(updatedOf(await h.service.status())).toEqual({ version: '1.0.0', summary: null })
+    h.service.workspaceUnlocked()
+    expect({ calls, heard }).toEqual({ calls: 1, heard: [] })
+  })
+
+  it('update_staged is never kept: dropped while the workspace admits no work, and the first onUnlocked hands nothing over (\u{394}-105)', async () => {
+    const admits = { value: false }
+    const h = harness(WIN32, [], { build: STD_BUILD(), dialog: ['file'] })
+    const sink = auditSink(admits)
+    h.service.setAuditHook(sink.hook)
+    expect(await h.service.importFile()).toMatchObject({ kind: 'staged' })
+    admits.value = true
+    h.service.workspaceUnlocked()
+    expect(sink.heard).toEqual([])
+  })
+
+  it('the confirmation is no run: while it goes, an import is not refused busy (Q12)', async () => {
+    held = gate()
+    const h = harness(WIN32, [NAMES_RUNNING], { ...DRIVE_APP, stagingRules: [{ call: 'mkdir', when: (rel) => rel === 'updates/confirmed', hold: held }] })
+    const confirmation = h.service.confirmAtWindowUp()
+    await held.reached
+    expect(await h.service.importFile()).toEqual({ kind: 'closed' })
+    held.release()
+    await confirmation
+    expect(isAbsent(h.drive.at(MARKER)), 'the marker made').toBe(false)
+  })
+
+  // T7.9 part A, rulings Q11 (record §5.7 "`updates:status`'s PR-7b fields", its ruling clause): a status call made while
+  // the confirmation runs answers once it has ended, so a window that reads once at mount sees `updated`; but it waits at
+  // most START_WAIT_MS from the call (the confirmation's own file calls have no bound: A2 review lens B, B-3). Both rows
+  // hold the confirmation where the Q12 row does, at `mkdir updates/confirmed`.
+  it('a status call made while the confirmation runs answers once it has ended, with updated set (Q11)', async () => {
+    held = gate()
+    const h = harness(WIN32, [NAMES_RUNNING], { ...DRIVE_APP, stagingRules: [{ call: 'mkdir', when: (rel) => rel === 'updates/confirmed', hold: held }] })
+    const confirmation = h.service.confirmAtWindowUp()
+    await held.reached
+    const answer = tracked(h.service.status())
+    await turns(3)
+    expect(answer.settled(), 'status waits for the confirmation').toBe(false)
+    held.release()
+    await confirmation
+    expect(updatedOf(await answer.promise)).toEqual({ version: '1.0.0', summary: null })
+  })
+
+  it('a confirmation that does not end holds a status call START_WAIT_MS from the call, no longer: it answers then, updated null (Q11)', async () => {
+    vi.useRealTimers()
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    held = gate()
+    const h = harness(WIN32, [NAMES_RUNNING], { ...DRIVE_APP, stagingRules: [{ call: 'mkdir', when: (rel) => rel === 'updates/confirmed', hold: held }] })
+    const confirmation = h.service.confirmAtWindowUp()
+    await held.reached
+    const answer = tracked(h.service.status())
+    await vi.advanceTimersByTimeAsync(START_WAIT_MS - 1)
+    expect(answer.settled(), 'status waits while the confirmation goes').toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(updatedOf(await answer.promise)).toBeNull()
+    held.release()
+    vi.useRealTimers()
+    await confirmation
+    expect(updatedOf(await h.service.status()), 'the confirmation ended: updated from then on').toEqual({ version: '1.0.0', summary: null })
+  })
+
+  // ---- T7.9 part A fix round 1 (impl/p7/T7.9/A/review/disposition.md R-4, R-5, R-6; lens A's probe rows s3, s4). Main
+  // tells the service that a confirmation comes at window up before the window's page loads (index.ts, pinned in
+  // backend-start-wiring.test.ts); a status call made after that waits for it as for one that runs.
+  const confirmationHeld = (at: Gate): Rule => ({ call: 'mkdir', when: (rel) => rel === 'updates/confirmed', hold: at })
+  const sweepHeld = (at: Gate): Rule => ({ call: 'readdir', when: (rel) => rel === 'updates/staging', hold: at })
+
+  it('told that a confirmation comes, a status call made during the start step, before window up, answers once the confirmation has ended, with updated set (R-4, s4)', async () => {
+    held = gate()
+    const sweep = gate()
+    const h = harness(WIN32, [NAMES_RUNNING, { staged: '1.1.0', bundle: 'std' }], { ...DRIVE_APP, stagingRules: [confirmationHeld(held), sweepHeld(sweep)] })
+    h.service.expectConfirmationAtWindowUp()
+    const early = tracked(h.service.status())
+    await sweep.reached
+    const confirmation = h.service.confirmAtWindowUp()
+    await held.reached
+    sweep.release()
+    expect(await h.service.cancel(), 'the start step has ended').toEqual({ kind: 'idle' })
+    await turns(3)
+    expect(early.settled(), 'it waits for the confirmation').toBe(false)
+    held.release()
+    await confirmation
+    expect(updatedOf(await early.promise)).toEqual({ version: '1.0.0', summary: null })
+  })
+
+  it('a service never told that a confirmation comes (a failed start, a test) answers a status call at once while none runs (R-4)', async () => {
+    vi.useRealTimers()
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    const h = harness(WIN32, [NAMES_RUNNING], DRIVE_APP)
+    const answer = tracked(h.service.status())
+    await until(() => answer.settled(), 'a status answer with no fake time passing')
+    expect(updatedOf(await answer.promise)).toBeNull()
+  })
+
+  it('once a status call waited its full START_WAIT_MS with the confirmation still going, a later call does not wait; updated comes once it ends (R-5, s3)', async () => {
+    vi.useRealTimers()
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    held = gate()
+    const h = harness(WIN32, [NAMES_RUNNING], { ...DRIVE_APP, stagingRules: [confirmationHeld(held)] })
+    const confirmation = h.service.confirmAtWindowUp()
+    await held.reached
+    const first = tracked(h.service.status())
+    const second = tracked(h.service.status())
+    await vi.advanceTimersByTimeAsync(START_WAIT_MS - 1)
+    expect([first.settled(), second.settled()]).toEqual([false, false])
+    await vi.advanceTimersByTimeAsync(1)
+    expect([updatedOf(await within(first.promise, 'the first answer')), updatedOf(await within(second.promise, 'the second answer'))]).toEqual([null, null])
+    const third = tracked(h.service.status())
+    await until(() => third.settled(), 'a later answer with no fake time passing')
+    expect(updatedOf(await third.promise)).toBeNull()
+    held.release()
+    vi.useRealTimers()
+    await confirmation
+    expect(updatedOf(await h.service.status()), 'the confirmation ended: updated from then on').toEqual({ version: '1.0.0', summary: null })
+  })
+
+  it('a status call made while the start step and the confirmation both go waits START_WAIT_MS from the call for the two together, no longer (R-6)', async () => {
+    vi.useRealTimers()
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    held = gate()
+    const sweep = gate()
+    const h = harness(WIN32, [NAMES_RUNNING, { staged: '1.1.0', bundle: 'std' }], { ...DRIVE_APP, stagingRules: [confirmationHeld(held), sweepHeld(sweep)] })
+    await sweep.reached
+    const confirmation = h.service.confirmAtWindowUp()
+    await held.reached
+    const answer = tracked(h.service.status())
+    await vi.advanceTimersByTimeAsync(START_WAIT_MS - 1)
+    expect(answer.settled(), 'both still go').toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(updatedOf(await within(answer.promise, 'the answer START_WAIT_MS after the call'))).toBeNull()
+    sweep.release()
+    held.release()
+    vi.useRealTimers()
+    await confirmation
+  })
+})
+
+// ---- T7.9 part B, fix round 1 (S-2, A-4; impl/p7/T7.9/B/review/disposition.md; lens A's probe rows r2, r2c, r3, r4): a
+// call in flight asks the kept "yes" again, in memory only (no new listing): an import when its file dialog answers and
+// right before its commit, a discard right before its first removal. Each answers UPD-OLDER-THAN-DRIVE with no update.log
+// line, as step (0)'s refusal (record §5.7 "Later in a run"). The "yes" comes from one of main's moments
+// (`checkOlderThanDrive()`) once a newer win32 artifact is on the root.
+
+describe('older than the drive: a yes kept while an import or a discard goes (T7.9 part B, fix round 1)', () => {
+  const NEWER_APP = 'HilbertRaum-9.9.0-portable.exe'
+  const REFUSED = { kind: 'refused', refusal: { code: 'UPD-OLDER-THAN-DRIVE', params: { version: '9.9.0', runningVersion: '1.0.0' } } }
+  const yes = (h: Harness): void => {
+    writeFileSync(h.drive.at(NEWER_APP), 'app')
+    expect(h.service.checkOlderThanDrive(), 'the moment\u{2019}s check').toEqual({ version: '9.9.0' })
+  }
+  const staging = (h: Harness): string[] => (isAbsent(h.drive.at('updates/staging')) ? [] : readdirSync(h.drive.at('updates/staging')).sort())
+  const notices = async (h: Harness): Promise<Record<string, unknown>> => {
+    const drive = (await h.service.status()).drive
+    if (drive.kind !== 'prepared') return { drive: 'none' }
+    return { offer: drive.offer, outcome: drive.outcome, lastAttempt: drive.lastAttempt, olderThanDrive: drive.olderThanDrive }
+  }
+  const INCOMPLETE_105 = { file: 'updates/last-result.txt', data: { text: '\nincomplete 1.0.5 161803398874\n' } }
+  const KEPT = { outcome: { code: 'UPD-INCOMPLETE', version: '1.0.5', params: {} }, lastAttempt: { code: 'incomplete', version: '1.0.5' } }
+  const holdAtIncoming = (): HarnessOptions => ({
+    build: STD_BUILD(),
+    dialog: ['file'],
+    stagingRules: [{ call: 'mkdir', when: (rel) => rel.startsWith('updates/staging/.incoming-'), hold: held }]
+  })
+
+  // r2: the check when the file dialog answers. The file is never read and nothing is written: the commit point's own
+  // check (the row after the next) would refuse too, but only after the read and the data pass.
+  it('an import whose file dialog is open: refused when the dialog answers; the file is not read, nothing written, no line (r2)', async () => {
+    const h = harness(WIN32, [], { build: STD_BUILD(), dialog: ['hold'] })
+    const run = tracked(h.service.importFile())
+    await h.dialog.reached
+    yes(h)
+    const at = { reads: seams.reads.length, writes: h.staging.writes.length, lines: h.lines().length }
+    h.dialog.release(h.file)
+    expect(await run.promise).toEqual(REFUSED)
+    expect({ reads: seams.reads.length - at.reads, writes: h.staging.writes.slice(at.writes), lines: h.lines().slice(at.lines), staged: stagedVersions(h.drive) }).toEqual({
+      reads: 0,
+      writes: [],
+      lines: [],
+      staged: []
+    })
+  })
+
+  // r2c, the control: the "yes" kept before the call refuses at step (0), before the dialog.
+  it('the control: a yes kept before the import call is refused at step (0); no dialog opens, no line (r2c)', async () => {
+    const h = harness(WIN32, [], { build: STD_BUILD(), dialog: ['file'] })
+    yes(h)
+    expect(await h.service.importFile()).toEqual(REFUSED)
+    expect({ dialogs: h.dialog.opened, lines: h.lines(), staged: stagedVersions(h.drive) }).toEqual({ dialogs: 0, lines: [], staged: [] })
+  })
+
+  // The check right before the commit: the run is held at its `.incoming-` folder, the "yes" comes, the data pass ends,
+  // and the run's ordinary refusal path removes its own `.incoming-` folder.
+  it('an import held at its .incoming- folder: refused before the commit; nothing staged, no line, the .incoming- folder gone', async () => {
+    held = gate()
+    const h = harness(WIN32, [], holdAtIncoming())
+    const run = tracked(h.service.importFile())
+    await held.reached
+    yes(h)
+    const lines = h.lines().length
+    held.release()
+    expect(await run.promise).toEqual(REFUSED)
+    expect(seams.files.at(-1)?.stage, 'the data pass ran').toBe(1)
+    const made = h.staging.calls.filter((call) => /^mkdir updates\/staging\/\.incoming-[^/]+$/.test(call))
+    expect({ made: made.length, lines: h.lines().slice(lines), staged: stagedVersions(h.drive), staging: staging(h) }).toEqual({ made: 1, lines: [], staged: [], staging: [] })
+  })
+
+  // r3 (A-4): the first "yes" while a run holds its reads ends the offer's cache only once no held state goes; the
+  // answers meanwhile keep `outcome` and `lastAttempt` (Q9 (d)), the offer goes.
+  it('a yes while a run holds its reads: the answers meanwhile keep the outcome and the last attempt; the offer goes (r3)', async () => {
+    held = gate()
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }, INCOMPLETE_105], holdAtIncoming())
+    expect(await notices(h)).toEqual({ offer: { kind: 'ready', version: '1.1.0' }, ...KEPT, olderThanDrive: null })
+    const run = tracked(h.service.importFile())
+    await held.reached
+    yes(h)
+    expect(await notices(h), 'the yes kept, the run still held').toEqual({ offer: null, ...KEPT, olderThanDrive: { version: '9.9.0' } })
+    held.release()
+    expect(await run.promise).toEqual(REFUSED)
+    h.mono.value += 1_000
+    expect(await notices(h), 'after the run: read again').toEqual({ offer: null, ...KEPT, olderThanDrive: { version: '9.9.0' } })
+  })
+
+  // r4, its hold moved: the check is made in the discard's first removal call, before the call reaches the drive, so the
+  // row holds the discard at its last read before that removal (the lstat of the folder's staged.json); a hold inside
+  // the removal call (lens A's r4) comes after the check. The rule is armed only once the start step has ended.
+  it('a discard held at its last read before its first removal: refused, nothing removed, no line (r4)', async () => {
+    held = gate()
+    const at = { armed: false }
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }], {
+      stagingRules: [{ call: 'lstat', when: (rel) => at.armed && rel === 'updates/staging/1.1.0/staged.json', hold: held }]
+    })
+    await h.service.status()
+    at.armed = true
+    const tree = snapshot(h.drive.at('updates/staging'))
+    const run = tracked(h.service.discardStaged({ version: '1.1.0' }))
+    await held.reached
+    yes(h)
+    const lines = h.lines().length
+    const calls = h.staging.calls.length
+    held.release()
+    expect(await run.promise).toEqual(REFUSED)
+    expect({
+      lines: h.lines().slice(lines),
+      removals: h.staging.calls.slice(calls).filter((call) => /^(unlink|rmdir|rename) /.test(call)),
+      staging: snapshot(h.drive.at('updates/staging')),
+      staged: stagedVersions(h.drive)
+    }).toEqual({ lines: [], removals: [], staging: tree, staged: ['1.1.0'] })
+  })
+
+  // The control for r4: the same hold with no "yes" discards as in any run.
+  it('the control: the same discard with no yes removes the staged update', async () => {
+    held = gate()
+    const at = { armed: false }
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }], {
+      stagingRules: [{ call: 'lstat', when: (rel) => at.armed && rel === 'updates/staging/1.1.0/staged.json', hold: held }]
+    })
+    await h.service.status()
+    at.armed = true
+    const run = tracked(h.service.discardStaged({ version: '1.1.0' }))
+    await held.reached
+    held.release()
+    expect(await run.promise).toEqual({ kind: 'discarded', version: '1.1.0' })
+    expect({ lines: h.lines().map((line) => line.replace(/ t=\S+$/, '')).slice(-1), staged: stagedVersions(h.drive) }).toEqual({
+      lines: [`r1-app ${process.platform} staging-discarded version=1.1.0`],
+      staged: []
+    })
   })
 })

@@ -226,6 +226,16 @@ win:
 # and launch it with HILBERTRAUM_DRIVE_ROOT pointing at the drive (see docs/packaging.md).
 portable:
   artifactName: HilbertRaum-${version}-portable.exe
+  # Each start unpacks into a folder of its own, %TEMP%\ns*.tmp\app (#1043). Unset, the stub unpacks every start of
+  # one build into the same %TEMP%\<per-build id>, and a second start of a running build empties that folder under
+  # the first app (one still starting never shows its window). `true`, not the documented `false`: in
+  # electron-builder 26.18.0 NsisTarget.js defines UNPACK_DIR_NAME when `typeof unpackDirName === "string" ||
+  # !unpackDirName` (a generated per-build id for `false`, a fixed folder for a string), and
+  # templates/nsis/portable.nsi unpacks into the per-start "$PLUGINSDIR\app" only when UNPACK_DIR_NAME is not defined.
+  # tests/integration/packaging.test.ts pins the boolean and re-reads both installed files, so an electron-builder bump
+  # that changes this mapping goes red. The cost: a stub that is killed leaves its %TEMP%\ns*.tmp behind, about 1.1 GB
+  # once its app has started (docs/known-limitations.md, #1043).
+  unpackDirName: true
 
 mac:
   target:

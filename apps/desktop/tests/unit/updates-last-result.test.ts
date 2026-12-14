@@ -23,13 +23,18 @@ import { join } from 'node:path'
 import {
   LAST_RESULT_FILE,
   LAST_RESULT_SEEN_FILE,
+  appendFailedHandoffLine,
+  appendHelperBlocked,
   clearMarkOf,
+  failedHandoffCount,
   marksVersion,
+  readLastResultLines,
   readLastValidLine,
   readLastValidLines,
   type LastResultFileSystem
 } from '../../src/main/services/updates/last-result'
 import { NODE_STAGING_FS } from '../../src/main/services/updates/staging'
+import { DESKTOP_ROOT } from '../helpers/repo-files'
 import { appendedBytes, scriptLastResultLines } from '../helpers/support-details'
 import { bytesOf, IMPORT_FIXTURES, type BytesSpec } from '../helpers/update-bundles'
 
@@ -370,5 +375,112 @@ describe('the cleared line: its token, its file and its failure (record §4.5 "T
       constants.O_RDONLY | posix,
       constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | posix
     ])
+  })
+})
+
+// P7's reads of the file (app-update T7.1 part A; record §5.4 (b), (d), §5.7 "'Restart and update' offered"): the
+// failed-hand-off count against T7.0g's golden (tests/fixtures/updates/handoff/cap.json `count.vectors`, written from the
+// record before the code), each vector's lines written to a scratch drive and read back through the module's own read;
+// and cap (b)'s `helper-blocked` line, appended unless the last valid line already is this version's of this computer
+// and boot. `{os}` is this computer's system token, `{boot}` its boot time (`{boot:<n>}`: written with leading zeros to n
+// digits, T7.8); both are inputs of the count, never read here.
+const CAP = JSON.parse(readFileSync(join(DESKTOP_ROOT, 'tests', 'fixtures', 'updates', 'handoff', 'cap.json'), 'utf8')) as {
+  count: { vectors: Array<{ id: string; lines: string[] | null; count: number }> }
+}
+const COMPUTER = { os: 'win32', boot: 1_765_400_000 }
+/** A golden line with its placeholders filled for COMPUTER, another system standing for `{other.os}`. */
+const filled = (line: string): string =>
+  line
+    .replaceAll('{other.os}', 'darwin')
+    .replaceAll('{os}', COMPUTER.os)
+    .replace(/\{boot:([0-9]+)\}/g, (_all, width: string) => String(COMPUTER.boot).padStart(Number(width), '0'))
+    .replace(/\{boot([+-][0-9]+)?\}/g, (_all, delta: string | undefined) => String(COMPUTER.boot + Number(delta ?? 0)))
+
+describe('the failed-hand-off count (cap.json count.vectors; record §5.4 (d))', () => {
+  it.each(CAP.count.vectors.map((v) => [v.id, v] as const))('%s', async (_id, v) => {
+    const dir = updatesFolder()
+    if (v.lines !== null) writeFileSync(join(dir, LAST_RESULT_FILE), v.lines.map((line) => `\n${filled(line)}\n`).join(''))
+    const lines = await readLastResultLines(dir, NODE_STAGING_FS, process.platform)
+    expect(failedHandoffCount(lines, '1.1.0', COMPUTER)).toBe(v.count)
+  })
+})
+
+describe('cap (b)\u{2019}s helper-blocked line (record §5.4 (b): appended unless the last valid line already is it)', () => {
+  const FORM = /^\nhelper-blocked 1\.1\.0 [0-9a-f]{16} os=win32 boot=1765400000\n$/
+
+  it('appends LF, `helper-blocked <v> <token16> os=<os> boot=<boot>`, LF to a missing file, and once only', async () => {
+    const dir = updatesFolder()
+    expect(await appendHelperBlocked(dir, '1.1.0', COMPUTER, NODE_STAGING_FS, process.platform)).toEqual({ kind: 'appended' })
+    expect(readFileSync(join(dir, LAST_RESULT_FILE), 'latin1')).toMatch(FORM)
+    expect(await appendHelperBlocked(dir, '1.1.0', COMPUTER, NODE_STAGING_FS, process.platform)).toEqual({ kind: 'not-needed' })
+    expect(readFileSync(join(dir, LAST_RESULT_FILE), 'latin1')).toMatch(FORM)
+  })
+
+  it.each([
+    ['another computer\u{2019}s line', 'helper-blocked 1.1.0 aaaaaaaaaaaaaaa1 os={other.os} boot={boot}'],
+    ['an earlier boot\u{2019}s line', 'helper-blocked 1.1.0 aaaaaaaaaaaaaaa1 os={os} boot={boot-301}'],
+    ['a line with no os and no boot', 'helper-blocked 1.1.0 aaaaaaaaaaaaaaa1'],
+    ['another version\u{2019}s line', 'helper-blocked 1.0.5 aaaaaaaaaaaaaaa1 os={os} boot={boot}'],
+    ['another code', 'timeout 1.1.0 271828182845']
+  ])('after %s a line is appended', async (_what, last) => {
+    const dir = updatesFolder()
+    const before = `\n${filled(last)}\n`
+    writeFileSync(join(dir, LAST_RESULT_FILE), before)
+    expect(await appendHelperBlocked(dir, '1.1.0', COMPUTER, NODE_STAGING_FS, process.platform)).toEqual({ kind: 'appended' })
+    const after = readFileSync(join(dir, LAST_RESULT_FILE), 'latin1')
+    expect(after.slice(0, before.length)).toBe(before)
+    expect(after.slice(before.length)).toMatch(FORM)
+  })
+
+  it('a line of this computer 300 s away is this boot: nothing is appended', async () => {
+    const dir = updatesFolder()
+    writeFileSync(join(dir, LAST_RESULT_FILE), `\n${filled('helper-blocked 1.1.0 aaaaaaaaaaaaaaa1 os={os} boot={boot+300}')}\n`)
+    expect(await appendHelperBlocked(dir, '1.1.0', COMPUTER, NODE_STAGING_FS, process.platform)).toEqual({ kind: 'not-needed' })
+  })
+
+  it('the token is drawn again while it equals the last valid line\u{2019}s token', async () => {
+    const dir = updatesFolder()
+    writeFileSync(join(dir, LAST_RESULT_FILE), '\ntimeout 1.1.0 0123456789abcdef\n')
+    seams.tokens = [Buffer.from('0123456789abcdef', 'hex'), Buffer.from('fedcba9876543210', 'hex')]
+    expect(await appendHelperBlocked(dir, '1.1.0', COMPUTER, NODE_STAGING_FS, process.platform)).toEqual({ kind: 'appended' })
+    expect(readFileSync(join(dir, LAST_RESULT_FILE), 'latin1')).toMatch(/\nhelper-blocked 1\.1\.0 fedcba9876543210 os=win32 boot=1765400000\n$/)
+  })
+})
+
+// T7.1 A2 fix round 1 (lens A major 1; record :1529 (d) "Every failed spawn and every missing acknowledgement appends one
+// such line, with no 'unless' (that test is (b)'s alone)"): the hand-off's line after the lock, the same line form and
+// token rule as cap (b)'s, appended every time.
+describe('the failed-hand-off line after the lock (record §5.4 (d): appended every time, no "unless")', () => {
+  const FORM = /^\nhelper-blocked 1\.1\.0 [0-9a-f]{16} os=win32 boot=1765400000\n$/
+
+  it('appends LF, `helper-blocked <v> <token16> os=<os> boot=<boot>`, LF each time: after its own line a second, then a third; the count 1, 2, 3', async () => {
+    const dir = updatesFolder()
+    const counts: number[] = []
+    for (let n = 0; n < 3; n++) {
+      expect(await appendFailedHandoffLine(dir, '1.1.0', COMPUTER, NODE_STAGING_FS, process.platform)).toEqual({ kind: 'appended' })
+      counts.push(failedHandoffCount(await readLastResultLines(dir, NODE_STAGING_FS, process.platform), '1.1.0', COMPUTER))
+    }
+    expect(counts).toEqual([1, 2, 3])
+    const text = readFileSync(join(dir, LAST_RESULT_FILE), 'latin1')
+    const lines = text.split('\n').filter((l) => l !== '')
+    expect(lines).toHaveLength(3)
+    for (const line of lines) expect(`\n${line}\n`).toMatch(FORM)
+    expect(new Set(lines.map((l) => l.split(' ')[2])).size, 'each line its own token').toBe(3)
+  })
+
+  it('the token is drawn again while it equals the last valid line\u{2019}s or last-result.seen\u{2019}s token', async () => {
+    const dir = updatesFolder()
+    writeFileSync(join(dir, LAST_RESULT_FILE), `\n${filled('helper-blocked 1.1.0 0123456789abcdef os={os} boot={boot}')}\n`)
+    writeFileSync(join(dir, LAST_RESULT_SEEN_FILE), '\nhelper-blocked 1.1.0 fedcba9876543210\n')
+    seams.tokens = [Buffer.from('0123456789abcdef', 'hex'), Buffer.from('fedcba9876543210', 'hex'), Buffer.from('00112233445566ff', 'hex')]
+    expect(await appendFailedHandoffLine(dir, '1.1.0', COMPUTER, NODE_STAGING_FS, process.platform)).toEqual({ kind: 'appended' })
+    expect(seams.draws).toBe(3)
+    expect(readFileSync(join(dir, LAST_RESULT_FILE), 'latin1')).toMatch(/\nhelper-blocked 1\.1\.0 00112233445566ff os=win32 boot=1765400000\n$/)
+  })
+
+  it('a file that cannot be appended to (a folder at its name): `failed`, nothing written', async () => {
+    const dir = updatesFolder()
+    mkdirSync(join(dir, LAST_RESULT_FILE))
+    expect((await appendFailedHandoffLine(dir, '1.1.0', COMPUTER, NODE_STAGING_FS, process.platform)).kind).toBe('failed')
   })
 })

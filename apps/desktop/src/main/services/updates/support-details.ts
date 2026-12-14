@@ -22,12 +22,12 @@
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { redactLogText, type LogRedactionRoots } from '../log-redact'
+import { readUnconfirmed } from './confirm'
 import { START_FILE_NAMES, type DriveReleaseRead, type RootApp } from './drive-release'
-import { ENVELOPE_MAX_BYTES, readJsonObject, verifyEnvelope, type UpdateKey } from './envelope'
+import type { UpdateKey } from './envelope'
+import { readKeptEnvelope, type KeptEnvelope } from './kept-envelope'
 import { LAST_RESULT_FILE, readCheckedFile, readLastValidLines, readWindow } from './last-result'
-import { readPayloadFiles } from './payload'
 import { testRealFolder, type StagingContext } from './staging'
-import { parseSemver } from './version'
 import type { AcceptedFile } from '../../../shared/updates/types'
 import type { StagingRefused, SupportEndStatus, UpdatePolicyStatus } from '../../../shared/updates/import-types'
 
@@ -45,21 +45,15 @@ const LINE_MAX_BYTES = 1_024
 const APPS_SHOWN = 16
 const HASH_CHUNK_BYTES = 1_048_576
 const ZERO_BSIZE_CLUSTER_BYTES = 1_048_576
-const FIELD_MAX_BYTES = 64
 
 const UPDATE_LOG_FILE = 'update.log'
-const UNCONFIRMED_FILE = 'unconfirmed.txt'
 const APPLYING_FOLDER = 'applying'
-const APPLIED_FOLDER = 'applied'
 const HANDOFF_FILE = 'handoff.txt'
 const IN_PROGRESS_UNKNOWN = 'yes version=unknown launches=unknown hand-offs=unknown started=unknown'
 
 /** `updates/` as the service found it (`findUpdates`' three-way answer, V7): missing, a real folder, or no real folder. */
 export type UpdatesFolderRead = { readonly kind: 'absent' } | { readonly kind: 'not-real' } | { readonly kind: 'real'; readonly dir: string }
 
-/** The applied envelope's verdict, kept by the service per SHA-256 of its bytes: null when it did not verify; else the
- *  payload's own `version` (null when it has none) and `readPayloadFiles`' list (null when it does not read). */
-export type KeptEnvelope = { readonly version: string | null; readonly files: readonly AcceptedFile[] | null } | null
 
 /** What the service hands the builder on a prepared drive. */
 export interface SupportDriveInput {
@@ -275,22 +269,21 @@ async function inProgressValue(ctx: StagingContext, updatesDir: string): Promise
   return `yes version=${version} launches=${launches} hand-offs=${handoffs} started=${started}`
 }
 
-/** `unconfirmed.txt` by §5.3's rule after G0 (the app's reading, §5.9 `Unconfirmed`). */
+/** `unconfirmed.txt` by §5.3's rule after G0 (the app's reading, §5.9 `Unconfirmed`), read by confirm.ts's one reader
+ *  (T7.5a, R-8 (g)): no file and a read that fails print `none`, anything but a regular file and a damaged file
+ *  `damaged`, a valid first line its version. */
 async function unconfirmedValue(ctx: StagingContext, updatesDir: string): Promise<string> {
-  const read = await readCheckedFile(join(updatesDir, UNCONFIRMED_FILE), ctx.fs, ctx.platform, (handle, size) => readWindow(handle, size, 'start'))
-  if (read.kind === 'absent' || read.kind === 'failed') return NONE
-  if (read.kind === 'not-a-file') return 'damaged'
-  for (const raw of linesOf(read.value.bytes, false)) {
-    const line = raw.length > 0 && raw[raw.length - 1] === 0x0d ? raw.subarray(0, -1) : raw
-    if (!line.every((byte) => byte === 0x09 || isPrintable(byte))) continue
-    const b = trimmed(line)
-    if (b.length > LINE_MAX_BYTES || b.length === 0) continue
-    const fields = b.toString('latin1').split(/[ \t]+/)
-    const [version, token] = fields
-    if (fields.length >= 2 && version!.length <= FIELD_MAX_BYTES && parseSemver(version) !== null && token!.length <= FIELD_MAX_BYTES) return version!
-    return 'damaged'
+  const read = await readUnconfirmed(ctx, updatesDir)
+  switch (read.kind) {
+    case 'absent':
+    case 'read-failed':
+      return NONE
+    case 'not-a-file':
+    case 'damaged':
+      return 'damaged'
+    case 'version':
+      return read.version
   }
-  return 'damaged'
 }
 
 async function lastResultsValue(ctx: StagingContext, updatesDir: string, roots: LogRedactionRoots): Promise<FieldValue> {
@@ -340,20 +333,15 @@ async function driveWritableValue(drive: SupportDriveInput, updatesDir: string):
   return answer === null ? 'yes' : `no code=${answer.refusal.code}`
 }
 
-/** The applied envelope's verdict, verified now (`readPayloadFiles` takes this verification's own result, CF-51). */
-function verdictOf(bytes: Buffer, keys: readonly UpdateKey[], runningVersion: string): KeptEnvelope {
-  const verified = verifyEnvelope(bytes, keys, runningVersion)
-  if (!verified.verified) return null
-  const files = readPayloadFiles(verified)
-  const payload = readJsonObject(verified.payload)
-  const version = payload !== null && Object.hasOwn(payload, 'version') && typeof payload.version === 'string' ? payload.version : null
-  return { version, files }
-}
+/** A payload entry's root name (record §2.4 `install_as`): its `install_as` when a string, else its member name. A copy
+ *  of the Kit builder's `rootNameOf` (`commercial-drive.ts`): a shared one would change a third module, and the homes
+ *  that fit are `shared/updates/types.ts`, which holds types only, and the frozen `payload.ts` (CF-90). */
+const rootNameOf = (file: AcceptedFile): string => file.installAs ?? file.name
 
-/** One start file against its entry: `same`, `different` (a size that differs, a link or a folder at the name, a hash
- *  that differs), `missing`, or null for a read that failed. */
-async function startFileState(ctx: StagingContext, entry: AcceptedFile): Promise<string | null> {
-  const read = await readCheckedFile(join(ctx.root, entry.installAs!), ctx.fs, ctx.platform, async (handle, size) => {
+/** One start file, at its root name `name`, against its entry: `same`, `different` (a size that differs, a link or a
+ *  folder at the name, a hash that differs), `missing`, or null for a read that failed. */
+async function startFileState(ctx: StagingContext, name: string, entry: AcceptedFile): Promise<string | null> {
+  const read = await readCheckedFile(join(ctx.root, name), ctx.fs, ctx.platform, async (handle, size) => {
     if (size !== entry.size) return 'different'
     const hash = createHash('sha256')
     const chunk = Buffer.alloc(Math.max(1, Math.min(HASH_CHUNK_BYTES, size)))
@@ -373,28 +361,17 @@ async function startFileState(ctx: StagingContext, entry: AcceptedFile): Promise
 
 async function startFilesValue(drive: SupportDriveInput, updatesDir: string, runningVersion: string): Promise<string> {
   const { ctx } = drive
-  if (drive.keys.length === 0) return NOT_CHECKED
-  const applied = join(updatesDir, APPLIED_FOLDER)
-  if ((await testRealFolder(ctx, applied)) !== 'real') return NOT_CHECKED
-  const read = await readCheckedFile(join(applied, `${runningVersion}.dsse.json`), ctx.fs, ctx.platform, async (handle, size) =>
-    size > ENVELOPE_MAX_BYTES ? null : (await readWindow(handle, size, 'start', ENVELOPE_MAX_BYTES)).bytes
-  )
-  if (read.kind !== 'read' || read.value === null) return NOT_CHECKED
-  const sha = createHash('sha256').update(read.value).digest('hex')
-  let kept = drive.envelopes.get(sha)
-  if (kept === undefined) {
-    kept = verdictOf(read.value, drive.keys, runningVersion)
-    drive.envelopes.set(sha, kept)
-  }
+  const kept = await readKeptEnvelope(ctx, updatesDir, runningVersion, drive.keys, drive.envelopes)
   if (kept === null || kept.files === null || kept.version !== runningVersion) return NOT_CHECKED
   const parts: string[] = []
   for (const name of START_FILE_NAMES) {
-    const entry = kept.files.find((file) => file.installAs === name)
+    // By the entry's root name, byte for byte; of two entries with one root name, the first in `files[]` decides (CF-90).
+    const entry = kept.files.find((file) => rootNameOf(file) === name)
     if (entry === undefined) {
       parts.push(`${name}=not listed`)
       continue
     }
-    const state = await startFileState(ctx, entry)
+    const state = await startFileState(ctx, name, entry)
     if (state === null) return NOT_CHECKED
     parts.push(`${name}=${state}`)
   }

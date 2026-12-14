@@ -203,7 +203,15 @@ password recovery — are documented in
 - **The single-instance guard is `userData`-scoped, not workspace-scoped (#208).**
   `app.requestSingleInstanceLock()` refuses a second app instance on the same `userData` —
   which covers the incident class (two portable release builds, or two runs of the same
-  build), and dev builds keep their own `-dev` suffix. It does NOT cover two processes with
+  build), and dev builds keep their own `-dev` suffix. On Windows, two runs of the same build are
+  covered only since #1043's fix (`portable.unpackDirName: true`): before it, every start of one
+  portable build unpacked into the same temporary folder, and a second start emptied that folder
+  under the running app (233 of its 242 unpacked files gone within about 1 s, among them the OCR
+  worker, the model list and the language files) before it reached the lock about 25 s later; a
+  first start still opening could then stay without a window. Now each start unpacks into a folder
+  of its own: the second start unpacks its own copy, loses the lock, brings the running app's window
+  forward and exits, and the running app keeps all its files (measured once on a scratch build with
+  the setting: 242 of 242 kept). Its cost is the next entry. It does NOT cover two processes with
   *different* `userData` pointed at one drive workspace: **two user accounts on one computer**
   (fast user switching), each starting the app from the same drive, since `userData` lives in
   each account's own profile (found in #876's analysis; the one case an ordinary user can
@@ -235,6 +243,22 @@ password recovery — are documented in
   instead of opening it — but every build up to 0.1.59 ignores the stamp, so an old artifact
   from that line still opens a newer workspace silently; delete old artifacts as the update
   procedure says.
+- **On Windows, a start that is killed leaves its unpacked copy of the app in the temporary
+  folder (#1043's fix; accepted).** Each start of the portable exe unpacks the app into a folder of
+  its own, `%TEMP%\ns*.tmp\app`, and removes it after the app quits. A start whose small launcher
+  process (the stub) is ended from outside (Task Manager, a crash, a power loss) leaves its
+  `%TEMP%\ns*.tmp` folder behind, program files only (the workspace stays on the drive): about
+  1.1 GB when the app had already started (the unpacked app, a second unpacked copy the launcher
+  keeps beside it, and the archive), about 0.15 GB when it was ended before that (measured on a
+  scratch build). Before the fix a killed launcher already left about 0.6 GB there (the second copy
+  and the archive), and the unpacked app itself at most once per build, because the next start of
+  that build emptied and reused its one folder. HilbertRaum does not remove such folders, and
+  whether Windows' own clean-up of temporary files does was not measured. Such a folder holds
+  `app\HilbertRaum.exe`; deleting it while no HilbertRaum is running frees the space. Three everyday
+  cases were not measured and may also leave such a folder: signing out or shutting Windows down
+  while HilbertRaum is open, and pulling the drive while it runs. Each such folder is about 1.1 GB,
+  and since every start has its own folder, they add up
+  ([`app-updates.md`](app-updates.md) §5.11 "Both stub builds").
 - **A pre-envelope build cannot open a v2 (envelope) vault.** New vaults — and any vault after
   its first password change — use the descriptor-v2 envelope (`security-model.md`). An older
   app version derives the correct KEK and even passes the verifier, but then tries to decrypt
@@ -1121,11 +1145,13 @@ password recovery — are documented in
     forever with no in-app remedy (F-13, full-audit 2026-07-16). The downloader now verifies a
     complete `.part` in place instead: a matching hash renames it into place, a mismatch discards it
     and restarts clean (the same treatment as a wrong-offset 206).
-- **Drive updates are still manual — a signed offline update file (spec §12.3) can be imported and
-  prepared on the drive, not installed.** **Install update from a file…** (Settings → Updates, the
-  unlock screen) checks the file and prepares the update under `updates/staging/`; nothing in this
-  version installs it, so drives are updated by hand, as [`drive-layout.md`](drive-layout.md)
-  ("Updating a drive") describes. The
+- **Drive updates need a signed offline update file (spec §12.3), and no published version carries an
+  update key yet.** **Install update from a file…** (Settings → Updates, the unlock screen) checks
+  the file and prepares the update under `updates/staging/`; **Restart and update** then checks it
+  again and hands it to the drive's apply scripts, which install it while HilbertRaum is closed (P7's
+  second half, "App updates: the hand-off" below). Until a build embeds an update key, every import
+  answers that updates are not available, and drives are updated by hand, as
+  [`drive-layout.md`](drive-layout.md) ("Updating a drive") describes. The
   in-field update is being built on the integration branch `feat/app-updates` (BUILD_STATE §5
   item 3); its design record [`app-updates.md`](app-updates.md) settles the key-management
   questions this entry once listed as the blocker: who holds the signing keys and where they live,
@@ -1136,7 +1162,9 @@ password recovery — are documented in
   an update file is genuine and applicable, against public keys built into the app ("App updates:
   the trust core" below), and the import that reads a picked update file and stages it under
   `updates/staging/`, callable before an unlock, with its screens ("App updates: the import and
-  staging" below). This build's key set is empty
+  staging" below), the start files' and apply scripts' half of the update ("App updates: the start
+  files and the update scripts" below) and the app's hand-off ("App updates: the hand-off" below).
+  This build's key set is empty
   until the owner's key ceremony. `workspace/backups/` is not created. One constraint already
   understood from that discussion: a trust anchor cannot be retroactively strengthened, so no
   development or test key may ever anchor a build. Test keys are made at test time and never
@@ -4937,9 +4965,9 @@ while locked, the support computation and the build date. Its second half (PR-6b
 offer the import (Settings → Updates, the unlock screen, the card "HilbertRaum could not start"), the
 age and end-of-support reminders, the macOS notice "Start HilbertRaum on the drive", and the fifth update
 channel, "Copy update details for support" ([`security-model.md`](security-model.md) "The update
-import"). The import prepares an update on the drive and installs nothing, so drives are still updated
-by hand (above). What its reviews and measurements accepted as built, each limit also stated in the
-record:
+import"). The import prepares an update on the drive; **Restart and update**, built in the seventh
+phase's second half, installs it ("App updates: the hand-off" below). What its reviews and measurements
+accepted as built, each limit also stated in the record:
 
 - **A sweep can outlast the channels' 10 s wait on a cap-sized or hostile drive.** A start whose sweep
   must remove an `.incoming-<v>/` of thousands of members (an import of a file near the 4,096-member cap,
@@ -5029,9 +5057,9 @@ The update wave's seventh phase, in its first half (PR-7a), built the two update
 file carries (`launchers/apply/`) and the first sold version's rules in the three start files: an
 update cut short is resumed from the start file, three starts of a new version that never opened bring
 the previous one back, and a drive with no app at its top level gets one back from `updates/previous/`.
-No build of the app hands an update to the scripts yet (the phase's second half), so for a user these
-rules only matter from then on. The limits PR-7a's reviews accepted, beside those the record lists
-(its §11.3):
+The phase's second half (PR-7b) built the app's part: **Restart and update** hands an update to these
+scripts, and the app confirms a new version's first start and shows how an update ended ("App updates:
+the hand-off" below). The limits PR-7a's reviews accepted, beside those the record lists (its §11.3):
 
 - **While the old app's file stays held, each start during an update opens nothing.** A start while an
   update is in progress hands it back to the update script, which first waits up to its budget (30
@@ -5051,8 +5079,8 @@ rules only matter from then on. The limits PR-7a's reviews accepted, beside thos
   `updates/applying/` stays behind with only that script in it. A Mac or a Linux computer has nothing to
   resume there: each start of its start file says "The update in progress could not continue from
   here" and then starts the app it finds, and its count of a new version's starts waits while the
-  folder is there. A start on Windows clears the folder; once the app's own part of the update is in
-  place (the phase's second half), so will an app that opens on the other computer. If the new version
+  folder is there. A start on Windows clears the folder, and so does the app when it opens on the
+  other computer (its start removes a finished or dead `updates/applying/`). If the new version
   cannot open on that computer at all (for example because its security settings block it), the
   message comes back at every start there until the drive has been started on Windows once; the new
   version then opens on Windows, and from the third start on the other computer after that each one
@@ -5065,8 +5093,7 @@ rules only matter from then on. The limits PR-7a's reviews accepted, beside thos
   file begins there finds no update script and ends. Each such start uses one of the start file's
   three tries; from the fourth on it says "The update in progress could not continue from here" and
   starts the app it finds. Read from the command interpreter's documented behaviour by the review of
-  the wave's measurements, not run; what the app's own hand-off does there is the phase's second
-  half.
+  the wave's measurements, not run; the app's own hand-off there: "App updates: the hand-off" below.
 - **On Windows, a read-only app file at the drive's top level switches the launch counter off.** The
   Windows start file tells a running app by opening its file for writing, so an app file with the
   read-only attribute, or one in a folder you may not write to, reads as running at every start: the
@@ -5084,8 +5111,8 @@ rules only matter from then on. The limits PR-7a's reviews accepted, beside thos
   line.** Under a folder whose path holds a defined variable's name between `%` signs (a folder named
   `%PATH%`, for example), or `!` and `^` on a computer where delayed expansion is on by default, or
   under a top folder whose name ends in a space, no line of `Start HilbertRaum.cmd` runs. Start the
-  app itself (`HilbertRaum-<version>-portable.exe`) there; finishing an update in progress from the
-  app is the phase's second half ([`app-updates.md`](app-updates.md) §5.6, §11.3).
+  app itself (`HilbertRaum-<version>-portable.exe`) there; it offers **Continue the update** for an
+  update in progress ([`app-updates.md`](app-updates.md) §5.6, §11.3).
 - **Two starts in the same fraction of a second can count once too often on Windows.** When two
   starts of the Windows start file both test the app file before the first one's app process exists
   (at most 0.15 s as measured under Norton; other antivirus programs not measured), both count a start
@@ -5120,7 +5147,81 @@ rules only matter from then on. The limits PR-7a's reviews accepted, beside thos
   step, the removal of its working folder `updates/applying/`, is cut short in a particular way (the
   drive pulled at that moment, or two of its files held), the next start can run the update again,
   find nothing left to install and add an `incomplete` line for the version that is in place and
-  starts, so the app's outcome notice (the phase's second half) would report it as incomplete. On NTFS
+  starts, so the app's outcome notice reports it as incomplete. On NTFS
   and exFAT the removal's own order does not leave that state; on ext4 it can, under an unplug.
   Reasoned from the scripts by the phase's code review, not run
   ([`app-updates.md`](app-updates.md) §11.3).
+
+## App updates: the hand-off ([`app-updates.md`](app-updates.md) §5.4, §5.7)
+
+The update wave's seventh phase, in its second half (PR-7b), built the app's part of an update:
+**Restart and update** checks a prepared update again and hands it to the drive's update script,
+**Continue the update** finishes one in progress, the first start of a new version confirms it, and the
+app shows how an update ended ([`security-model.md`](security-model.md) "The hand-off: Restart and
+update"; [`troubleshooting.md`](troubleshooting.md) "Update messages and their reference codes"). The
+limits its reviews accepted, beside those the record lists (its §11.3):
+
+- **What is checked at the click is not checked again at the install.** Restart and update verifies the
+  prepared update again and reads every file of it once more before it closes HilbertRaum; the update
+  script then compares the app files' sizes only, so a program that can write the drive in between is
+  outside the check. **Continue the update** and a start through the start file finish an update in
+  progress without checking it again. Whoever can write the drive can already replace the app itself
+  ([`app-updates.md`](app-updates.md) §5.4 "Order", §11.3). That holds on the Kit's own format,
+  exFAT, which has no rights per folder. On a drive whose folders carry different rights (an NTFS
+  drive, or a folder on a computer's own disk), write access to the `updates` folder alone is enough
+  to have a script run, even for someone who cannot write the app itself.
+- **The three tries of an update come back after a Restart, not after a Shut down.** HilbertRaum
+  tries to start the update script at most three times per computer and boot. On Windows a boot is
+  the start of the system's kernel: **Restart** starts it again, but **Shut down** with Fast Startup
+  on (Windows' default on most computers) keeps it, so after switching the computer off and on the
+  tries are still used up. Choose Restart, or use another computer. This is Windows' documented
+  behaviour, not measured here; it gives fewer tries, never more
+  ([`app-updates.md`](app-updates.md) §5.3 `boot`, §5.4 "`finish-<n>` cap").
+- **On Windows, an update cannot be handed on from a drive opened through a network path**
+  (`\\server\share\…`). The update script runs in Windows' command interpreter, which does not take
+  such a path as its working folder (as for the start file above), so the script does not start:
+  after 10 seconds HilbertRaum says "The update couldn’t start." and closes, and its text names a
+  security program as the likely cause, not the network path. The update stays prepared; each try ends
+  the same way, at most three per computer until it is restarted. Install updates with the drive
+  attached to the computer itself. Reasoned from the command interpreter's documented behaviour and the
+  hand-off's rules, not run ([`app-updates.md`](app-updates.md) §5.4 "Start acknowledgement", §10.6
+  row 10).
+- **The check for a synced folder sees the common services only.** HilbertRaum refuses to install an
+  update in a folder that OneDrive or Dropbox keeps in sync on Windows, or in the cloud folders of
+  macOS (on Linux the same paths), but it does not see iCloud for Windows, Box Drive, Nextcloud's
+  virtual files, a second OneDrive business account, synced SharePoint libraries, Google Drive's
+  streamed drive, plain-folder clients, Linux clients or macOS's Desktop & Documents in iCloud, nor a
+  synced folder reached through a junction, a `subst` letter or a short (8.3) name. On Windows the
+  update script still stops in a folder that Windows' own cloud-files support manages, after the import
+  has copied the update there: each press of Restart and update then closes and reopens HilbertRaum
+  with the synced-folder message. A `OneDrive` environment variable or a Dropbox `info.json` left
+  behind after the client was unlinked refuses a folder that is no longer synced; move the HilbertRaum
+  folder ([`app-updates.md`](app-updates.md) §5.5 "Synced folders", §11.3).
+- **The message "The update couldn’t start." can be in another language.** It is shown after the
+  window has closed, by the app's background part, which before the first unlock of a run uses this
+  computer's system language ([`app-updates.md`](app-updates.md) §11.3).
+- **The clean-up of an update in progress assumes one computer at a time.** A start removes a
+  finished or abandoned `updates/applying/` only when no update script holds it on this computer; a
+  network share open on two computers, a virtual machine or WSL beside its host, a container and a
+  second signed-in user are outside that test ([`app-updates.md`](app-updates.md) §5.4 "A finished or
+  dead `applying/`", §11.3).
+- **On a drive that cannot be written, an outcome notice comes back at every start**, since
+  HilbertRaum cannot record that it was shown; an update in progress cannot be finished there either
+  ([`troubleshooting.md`](troubleshooting.md) "An update on a drive that cannot be written";
+  [`app-updates.md`](app-updates.md) §11.3).
+- **The version and code an outcome notice shows are read from the drive, not from a signed file.**
+  They come from an app file's name, `handoff.txt` and `last-result.txt` on the drive, at most 64 or
+  32 characters of a fixed set, shown as text and never taken as verified. A result code that a later version's update
+  script adds is shown with a general text ([`app-updates.md`](app-updates.md) §5.3, §11.3).
+- **Inside a Windows job that ends its programs when it closes, the update script ends with the
+  app.** A Kit's own starts run in no such job; when it happens, `updates/applying/` stays, and the
+  next start through the start file or **Continue the update** resumes the update
+  ([`app-updates.md`](app-updates.md) §5.4, §11.3).
+- **A redirected or roaming application-data folder is not measured.** HilbertRaum keeps what it
+  remembers on this computer (its browser profile, such as the language last used and hidden update
+  reminders, and part of the lock that lets one HilbertRaum run at a time) in the user's
+  application-data folder (on Windows `%APPDATA%\@hilbertraum\desktop`). Where an organisation
+  redirects that folder to a network share or lets it roam with the account, those files live on the
+  share: a start can be slow, and a dropped connection can damage them. Your workspace stays on the
+  drive. This is not caused by updates; the update's measurements ran on a local folder only
+  ([`app-updates.md`](app-updates.md) §10.6, row 8).

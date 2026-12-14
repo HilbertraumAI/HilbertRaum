@@ -4,11 +4,15 @@ import { UPDATE_ADDRESS } from '@shared/update-address'
 import type { SystemFloor, UpdateSystem } from '@shared/updates/types'
 import type { CalendarDate, SupportNotice } from '@shared/updates/support'
 import type {
+  HandoffRefusal,
   ImportRefusal,
   ImportRefusalCode,
   ImportWarning,
   OldFileNotice,
-  UpdatesStatus
+  UpdateLastAttempt,
+  UpdateOutcome,
+  UpdatesStatus,
+  UpdatesUpdated
 } from '@shared/updates/import-types'
 import type { I18n } from '../../i18n'
 
@@ -31,15 +35,21 @@ export interface UpdateMessage {
   readonly help: string
 }
 
-/** The codes PR-6b shows with a `.text` and `.help` pair: the import's answers, the sweep's notice, code 33. */
+/** The codes shown with a `.text` and `.help` pair: the import's answers, the sweep's notice, code 33 (PR-6b), and the
+ *  hand-off's two refusals of its own that part C shows (T7.1 part C). */
 type PairedCode =
   | ImportRefusalCode
   | ImportWarning['code']
   | OldFileNotice['code']
   | 'UPD-FILE-DAMAGED-ON-DRIVE'
   | 'UPD-POLICY-UNREADABLE'
+  | 'UPD-NOT-DRIVE-APP'
+  | UpdateOutcome['code']
+  | 'UPD-UPDATED'
+  | 'UPD-CONTINUE'
 
-/** The code-to-key table (copy deck §3.4, codes 1 to 28; §3.5, codes 29 and 33). */
+/** The code-to-key table (copy deck §3.4, codes 1 to 28; §3.5, codes 29 and 33; P7 copy deck §3.3, §3.5, §3.8, the
+ *  hand-off's refusals). */
 const KEYS = {
   'UPD-NOT-AVAILABLE': { text: 'updates.import.notAvailable.text', help: 'updates.import.notAvailable.help' },
   'UPD-TOO-NEW': { text: 'updates.import.tooNew.text', help: 'updates.import.tooNew.help' },
@@ -81,11 +91,33 @@ const KEYS = {
   'UPD-POLICY-INVALID': { text: 'updates.policy.invalid.text', help: 'updates.policy.invalid.help' },
   'UPD-DRIVE-FULL': { text: 'updates.drive.full.text', help: 'updates.drive.full.help' },
   'UPD-NOT-A-DRIVE': { text: 'updates.import.notADrive.text', help: 'updates.import.notADrive.help' },
+  'UPD-SYNCED-FOLDER': { text: 'updates.drive.syncedFolder.text', help: 'updates.drive.syncedFolder.help' },
+  // P7 copy deck, code 41 (T7.9 part B; record §5.7 "The older-than-drive notice"): the import's, the discard's and the
+  // hand-off's refusal, and the notice in place of the unlock screen (whose title is the gate's own).
+  'UPD-OLDER-THAN-DRIVE': { text: 'updates.offer.olderThanDrive.text', help: 'updates.offer.olderThanDrive.help' },
   'UPD-FILE-DAMAGED-ON-DRIVE': {
     text: 'updates.restart.damagedOnDrive.text',
     help: 'updates.restart.damagedOnDrive.help'
   },
-  'UPD-POLICY-UNREADABLE': { text: 'updates.policy.unreadable.text', help: 'updates.policy.unreadable.help' }
+  'UPD-POLICY-UNREADABLE': { text: 'updates.policy.unreadable.text', help: 'updates.policy.unreadable.help' },
+  'UPD-NOT-DRIVE-APP': { text: 'updates.restart.notDriveApp.text', help: 'updates.restart.notDriveApp.help' },
+  // The hand-off's refusal and the outcome notice (T7.9 part C): `.text` and `.help`; `.retry` is the notice's button.
+  'UPD-HELPER-BLOCKED': { text: 'updates.outcome.helperBlocked.text', help: 'updates.outcome.helperBlocked.help' },
+  // P7 copy deck §3.5 (T7.9 part C; record §5.8 table B.9): the outcome notices of `status.drive.outcome`.
+  // `UPD-SYNCED-FOLDER` is the import's refusal above, the same text as an outcome.
+  'UPD-FALLBACK': { text: 'updates.outcome.fallback.text', help: 'updates.outcome.fallback.help' },
+  'UPD-FALLBACK-AGAIN': { text: 'updates.outcome.fallbackAgain.text', help: 'updates.outcome.fallbackAgain.help' },
+  'UPD-WENT-BACK': { text: 'updates.outcome.wentBack.text', help: 'updates.outcome.wentBack.help' },
+  'UPD-INCOMPLETE': { text: 'updates.outcome.incomplete.text', help: 'updates.outcome.incomplete.help' },
+  'UPD-TIMEOUT': { text: 'updates.outcome.timeout.text', help: 'updates.outcome.timeout.help' },
+  'UPD-IO-ERROR': { text: 'updates.outcome.ioError.text', help: 'updates.outcome.ioError.help' },
+  'UPD-BLOCKED': { text: 'updates.outcome.blocked.text', help: 'updates.outcome.blocked.help' },
+  'UPD-RESTORED': { text: 'updates.outcome.restored.text', help: 'updates.outcome.restored.help' },
+  'UPD-UNKNOWN-RESULT': { text: 'updates.outcome.unknownResult.text', help: 'updates.outcome.unknownResult.help' },
+  // P7 copy deck §3.7 (T7.5a part B): "Updated to version".
+  'UPD-UPDATED': { text: 'updates.outcome.updated.text', help: 'updates.outcome.updated.help' },
+  // P7 copy deck §3.4 (T7.9 part C): the offer "Continue the update" as a notice (Home, the unlock card).
+  'UPD-CONTINUE': { text: 'updates.offer.continue.text', help: 'updates.offer.continue.help' }
 } as const satisfies Record<PairedCode, { readonly text: MessageKey; readonly help: MessageKey }>
 
 /** A system with its version (copy deck §3.4, the three `updates.system` texts). */
@@ -154,6 +186,7 @@ function refusalParams(refusal: ImportRefusal, i18n: Translate): MessageParams {
     case 'UPD-NEEDS-IN-BETWEEN':
       return { runningVersion: refusal.params.runningVersion, minUpgradeFrom: refusal.params.minUpgradeFrom }
     case 'UPD-SAME-OR-OLDER':
+    case 'UPD-OLDER-THAN-DRIVE':
       return { version: refusal.params.version, runningVersion: refusal.params.runningVersion }
     case 'UPD-ABOVE-MAX-VERSION':
       return { version: refusal.params.version, maxVersion: refusal.params.maxVersion }
@@ -185,6 +218,28 @@ export function refusalMessage(refusal: ImportRefusal, i18n: Translate): UpdateM
     return paired(refusal.code, {}, i18n, sizes)
   }
   return paired(refusal.code, refusalParams(refusal, i18n), i18n)
+}
+
+/**
+ * A hand-off refusal's message (P7, T7.1 part C; P7 copy deck §3.3, §3.5, §3.8; docs/app-updates.md §5.4 "When it
+ * fails", §3.7). The import's codes show as the import shows them, `UPD-OLDER-THAN-DRIVE` among them (T7.9 part B: its
+ * notice text, T7.1 part C's F5); kind 1 (code 29) as the sweep's notice; kind 2 (`recheck`) under the lead line
+ * `updates.restart.recheckLead`, the verdict's own text as the second line and its help under "What you can do" (the
+ * frame prints `text`, then `detail`). The code stays the verdict's own on the reference line.
+ */
+export function handoffRefusalMessage(refusal: HandoffRefusal, recheck: boolean, i18n: Translate): UpdateMessage {
+  let message: UpdateMessage
+  switch (refusal.code) {
+    case 'UPD-NOT-DRIVE-APP':
+    case 'UPD-HELPER-BLOCKED':
+    case 'UPD-FILE-DAMAGED-ON-DRIVE':
+      message = paired(refusal.code, {}, i18n)
+      break
+    default:
+      message = refusalMessage(refusal, i18n)
+  }
+  if (!recheck) return message
+  return { code: message.code, text: i18n.t('updates.restart.recheckLead'), detail: message.text, help: message.help }
 }
 
 /**
@@ -290,6 +345,80 @@ export function reminderMessage(
         help: t('updates.reminder.supportEndedLongAgo.help', { runningVersion })
       }
   }
+}
+
+/**
+ * An outcome notice (T7.9 part C; P7 copy deck §3.5; record §5.8 table B.9): `{version}` the line's version,
+ * `{runningVersion}` the running one, `{code}` the line's own code for `UPD-UNKNOWN-RESULT` (a technical word, never
+ * translated), `{address}` as every paired code.
+ */
+export function outcomeMessage(outcome: UpdateOutcome, runningVersion: string, i18n: Translate): UpdateMessage {
+  const params: MessageParams = { version: outcome.version, runningVersion }
+  if (outcome.code === 'UPD-UNKNOWN-RESULT') return paired(outcome.code, { ...params, code: outcome.params.code }, i18n)
+  return paired(outcome.code, params, i18n)
+}
+
+/** "Updated to version" (T7.5a part B; P7 copy deck §3.7; record §5.7 "`UPD-UPDATED`"): `{version}` the confirmed one. */
+export function updatedMessage(updated: UpdatesUpdated, i18n: Translate): UpdateMessage {
+  return paired('UPD-UPDATED', { version: updated.version }, i18n)
+}
+
+/**
+ * `UPD-UPDATED`'s summary line (record §5.7 "`UPD-UPDATED`"; §2.4; #1095): the window's own language's text, else
+ * `en`'s, else none. Main never picks the language.
+ */
+export function updatedSummary(updated: UpdatesUpdated, lang: UiLanguage): string | null {
+  const summary = updated.summary
+  if (summary === null) return null
+  const own = Object.hasOwn(summary, lang) ? summary[lang] : undefined
+  if (typeof own === 'string') return own
+  const en = Object.hasOwn(summary, 'en') ? summary.en : undefined
+  return typeof en === 'string' ? en : null
+}
+
+/** The offer "Continue the update" as a notice (T7.9 part C; P7 copy deck §3.4): Home and the unlock card. */
+export function continueOfferMessage(i18n: Translate): UpdateMessage {
+  return paired('UPD-CONTINUE', {}, i18n)
+}
+
+/**
+ * The offer "Restart and update" as a notice (T7.1 part C's texts; P7 copy deck §3.1): Home and the unlock card show the
+ * second help, `.helpNoDiscard`, since "Don't install this update" does not stand there (record §5.7 `offer`).
+ */
+export function readyOfferMessage(version: string, help: 'help' | 'noDiscard', { t }: Translate): UpdateMessage {
+  return {
+    code: 'UPD-READY',
+    text: t('updates.offer.ready.text', { version }),
+    detail: null,
+    help: t(help === 'help' ? 'updates.offer.ready.help' : 'updates.offer.ready.helpNoDiscard')
+  }
+}
+
+/** "Last update attempt"'s text per `last-result.txt` code (record §5.7 "'Last update attempt'"; codes.json
+ *  `lastAttempt.byCode`); any other code reads `updates.lastAttempt.unknown`. */
+const LAST_ATTEMPT_KEYS: Readonly<Record<string, MessageKey>> = {
+  applied: 'updates.lastAttempt.applied',
+  fallback: 'updates.lastAttempt.fallback',
+  'went-back': 'updates.lastAttempt.wentBack',
+  incomplete: 'updates.lastAttempt.incomplete',
+  timeout: 'updates.lastAttempt.timeout',
+  'io-error': 'updates.lastAttempt.ioError',
+  'synced-folder': 'updates.lastAttempt.syncedFolder',
+  'helper-blocked': 'updates.lastAttempt.helperBlocked',
+  blocked: 'updates.lastAttempt.blocked',
+  restored: 'updates.lastAttempt.restored'
+}
+
+/**
+ * The text of "Last update attempt" (T7.9 part C; record §5.7 "'Last update attempt'"; P7 copy deck §3.5): one text per
+ * code with `{version}` the line's version (the deck's name), `updates.lastAttempt.unknown` with `{code}` for any other
+ * code, and `updates.lastAttempt.none` for null. The line's code is never translated.
+ */
+export function lastAttemptText(lastAttempt: UpdateLastAttempt | null, { t }: Translate): string {
+  if (lastAttempt === null) return t('updates.lastAttempt.none')
+  const { code, version } = lastAttempt
+  const key = Object.hasOwn(LAST_ATTEMPT_KEYS, code) ? LAST_ATTEMPT_KEYS[code] : undefined
+  return key === undefined ? t('updates.lastAttempt.unknown', { version, code }) : t(key, { version })
 }
 
 /** What stands in the import button's place: a refusal's line with its code, or the drive check's text. */

@@ -2046,6 +2046,8 @@ export const es: UiCatalog<'es'> = {
   'diag.audit.knowledge_pack_article_saved':
     'Artículo de un paquete de conocimiento guardado como documento',
   'diag.audit.update_staged': 'Actualización preparada',
+  'diag.audit.update_applied': 'Actualización instalada',
+  'diag.audit.update_rolled_back': 'Versión anterior restaurada',
   'diag.accel.gpuFallbackName': 'Tarjeta gráfica',
   'diag.accel.gpu': '{name} (GPU)',
   'diag.accel.mock': 'Modo de demostración integrado',
@@ -2067,6 +2069,8 @@ export const es: UiCatalog<'es'> = {
   'diag.app.driveVersionNone': 'sin registrar',
   'diag.app.stagedUpdate': 'Actualización preparada',
   'diag.app.stagedUpdateNone': 'ninguna',
+  'diag.app.stagedUpdateInProgress': 'actualización sin terminar',
+  'diag.app.lastUpdate': 'Último intento de actualización',
   'diag.app.unknown': 'sin datos',
   'diag.app.selectedModel': 'Modelo seleccionado',
   'diag.app.noneSelected': 'ninguno seleccionado',
@@ -2574,6 +2578,36 @@ export const es: UiCatalog<'es'> = {
     'Esto quita la actualización preparada de esta unidad. Tu archivo de actualización no se ' +
     'modifica.',
   'updates.staged.discarded': 'La actualización preparada se quitó de esta unidad.',
+  'updates.offer.ready.text':
+    'La versión {version} de HilbertRaum está preparada en esta unidad. Para instalarla, elige ' +
+    '«Reiniciar y actualizar».',
+  'updates.offer.ready.help':
+    'Antes de que se instale nada, HilbertRaum comprueba la actualización preparada y te dice qué ' +
+    'ocurre a continuación. Si no quieres esta actualización, elige «No instalar esta ' +
+    'actualización»: la actualización preparada se quita entonces de esta unidad y tu archivo de ' +
+    'actualización no se modifica.',
+  'updates.offer.ready.helpNoDiscard':
+    'Antes de que se instale nada, HilbertRaum comprueba la actualización preparada y te dice qué ' +
+    'ocurre a continuación. Si no quieres esta actualización, puedes quitarla en Ajustes → ' +
+    'Actualizaciones (o, antes de desbloquear, en «Actualizaciones y ayuda»): elige allí «No ' +
+    'instalar esta actualización».',
+  'updates.offer.ready.button': 'Reiniciar y actualizar',
+  'updates.offer.olderThanDrive.title': 'Esta unidad tiene una versión más reciente de HilbertRaum',
+  'updates.offer.olderThanDrive.text':
+    'Esta unidad ya tiene la versión {version} de HilbertRaum. Esta copia es la versión más antigua ' +
+    '{runningVersion}, así que no debería usarse con esta unidad.',
+  'updates.offer.olderThanDrive.help':
+    'Cierra HilbertRaum y después haz doble clic en «Start HilbertRaum» en la unidad.',
+  'updates.offer.continue.text':
+    'Se empezó una actualización de esta unidad y todavía no ha terminado. Para terminarla, elige ' +
+    '«Continuar la actualización».',
+  'updates.offer.continue.help':
+    'Entonces HilbertRaum se cierra para terminar la actualización y vuelve a abrirse por sí solo. ' +
+    'También puedes cerrar HilbertRaum y hacer doble clic en «Start HilbertRaum» en la unidad: así ' +
+    'también se continúa la actualización.',
+  'updates.offer.continue.button': 'Continuar la actualización',
+  'updates.offer.continue.stillFinish':
+    'Ya se empezó una actualización en esta unidad. Todavía puedes terminarla.',
   'updates.arrive.title': 'Cómo recibes las actualizaciones',
   'updates.arrive.listed':
     'Las versiones nuevas aparecen en {address}. Si no se puede acceder a esa página, usa ' +
@@ -2763,6 +2797,14 @@ export const es: UiCatalog<'es'> = {
   'updates.drive.full.help':
     'Libera espacio en esta unidad y vuelve a intentarlo. No elimines la carpeta «workspace»: ' +
     'contiene tus documentos y chats.',
+  'updates.drive.syncedFolder.text':
+    'La carpeta de HilbertRaum se sincroniza con un servicio de almacenamiento en línea (por ' +
+    'ejemplo, OneDrive, iCloud o Dropbox), así que aquí no se pueden instalar actualizaciones. No se ' +
+    'instaló nada. Tu espacio de trabajo no ha cambiado.',
+  'updates.drive.syncedFolder.help':
+    'Cierra HilbertRaum. Mueve toda la carpeta de HilbertRaum, con todo lo que contiene, a una ' +
+    'unidad USB o a una carpeta de este equipo que no se sincronice. Después, inicia HilbertRaum ' +
+    'desde allí y vuelve a intentarlo.',
   'updates.import.notADrive.text':
     'Esta copia de HilbertRaum no se está ejecutando desde una unidad configurada para HilbertRaum, ' +
     'así que no puede instalar archivos de actualización.',
@@ -2790,6 +2832,167 @@ export const es: UiCatalog<'es'> = {
     'modificando archivos de la unidad: prueba con otro equipo o consulta a tu departamento de TI. ' +
     'Para instalar la actualización, vuelve a usar el archivo de actualización: en Ajustes → ' +
     'Actualizaciones, elige «Instalar actualización desde un archivo…».',
+  'updates.restart.taskRunning.text.ocr':
+    'Si actualizas ahora, la lectura del escaneo se detiene y se pierden las páginas leídas hasta ' +
+    'ahora.',
+  'updates.restart.taskRunning.text.translation':
+    'Si actualizas ahora, la traducción se detiene y se pierde la parte traducida hasta ahora.',
+  'updates.restart.taskRunning.text.several':
+    'Si actualizas ahora, las tareas de documentos en curso o en espera se detienen y se pierde el ' +
+    'trabajo hecho hasta ahora.',
+  'updates.restart.taskRunning.help':
+    'Para conservar ese trabajo, elige «Dejar que termine primero». No se modifica nada y puedes ' +
+    'volver a iniciar la actualización cuando la tarea haya terminado.',
+  'updates.restart.taskRunning.wait': 'Dejar que termine primero',
+  'updates.restart.taskRunning.proceed': 'Actualizar de todos modos',
+  'updates.restart.unsaved.text': 'Si actualizas ahora, se pierden estos cambios.',
+  'updates.restart.unsaved.help':
+    'Comprueba que la unidad siga conectada y tenga espacio libre y, después, elige «Volver a ' +
+    'intentarlo». Si eliges «Cancelar la actualización», HilbertRaum sigue abierto y no se modifica ' +
+    'nada; puedes volver a iniciar la actualización más tarde.',
+  'updates.restart.unsaved.cancel': 'Cancelar la actualización',
+  'updates.restart.unsaved.proceed': 'Actualizar de todos modos',
+  'updates.restart.checking': 'Comprobando la actualización preparada… {pct}\u00A0%',
+  'updates.restart.expired':
+    'Esta confirmación ya no es válida, así que no se modificó nada. Vuelve a iniciar la ' +
+    'actualización.',
+  'updates.restart.failed':
+    'Ahora mismo no se puede iniciar la actualización. Vuelve a iniciar HilbertRaum y después ' +
+    'inténtalo otra vez.',
+  'updates.restart.recheckLead':
+    'Ahora mismo la actualización preparada no se puede instalar en este equipo. Sigue preparada en ' +
+    'esta unidad.',
+  'updates.restart.dialog.title': '¿Reiniciar HilbertRaum ahora?',
+  'updates.restart.dialog.text':
+    'HilbertRaum se cierra ahora para instalar la actualización y después vuelve a abrirse por sí ' +
+    'solo. Esto puede tardar unos minutos. Durante ese tiempo no hay ninguna ventana de HilbertRaum ' +
+    'abierta y nada en la pantalla indica que la actualización está en curso; es normal. No ' +
+    'desconectes la unidad hasta que HilbertRaum vuelva a estar abierto.',
+  'updates.restart.dialog.help':
+    'Si HilbertRaum no ha vuelto a abrirse después de ese tiempo, haz doble clic en «Start ' +
+    'HilbertRaum» en la unidad.',
+  'updates.restart.dialog.mac':
+    'En un equipo Mac, la primera vez que se inicia la nueva versión se abre una ventana de Terminal ' +
+    'que la descomprime. Deja esa ventana abierta.',
+  'updates.restart.dialog.notNow': 'Ahora no',
+  'updates.restart.notDriveApp.text':
+    'Esta copia de HilbertRaum no es la que se abre con «Start HilbertRaum» en esta unidad, así que ' +
+    'no puede instalar la actualización. No se modificó nada.',
+  'updates.restart.notDriveApp.help':
+    'Cierra esta copia y después haz doble clic en «Start HilbertRaum» en la unidad. Instala allí la ' +
+    'actualización.',
+  'updates.outcome.helperBlocked.text':
+    'La actualización no pudo iniciarse en este equipo. Puede que un programa de seguridad de este ' +
+    'equipo (por ejemplo, un antivirus) la esté bloqueando. Tu espacio de trabajo no ha cambiado.',
+  'updates.outcome.helperBlocked.help':
+    'Puedes volver a intentarlo en este equipo, hasta tres veces en total. Después, reinicia este ' +
+    'equipo e inicia HilbertRaum desde la unidad para intentarlo otra vez. Si la actualización sigue ' +
+    'sin poder iniciarse, usa esta unidad en otro equipo: inicia allí HilbertRaum desde la unidad y ' +
+    'termina la actualización. O pide a tu departamento de TI que permita a HilbertRaum instalar sus ' +
+    'actualizaciones en este equipo.',
+  'updates.outcome.helperBlocked.retry': 'Volver a intentarlo en este equipo',
+  'updates.outcome.ioError.text':
+    'No se pudo terminar la actualización, porque durante la actualización no se pudieron modificar ' +
+    'archivos de esta unidad. Estás usando la versión {runningVersion}. Tu espacio de trabajo no ha ' +
+    'cambiado.',
+  'updates.outcome.ioError.help':
+    'Comprueba que la unidad siga conectada, no esté protegida contra escritura y tenga espacio ' +
+    'libre. Si vuelve a ocurrir, puede que un programa de seguridad de este equipo (por ejemplo, un ' +
+    'antivirus) esté bloqueando los cambios en la unidad: prueba con otro equipo o consulta a tu ' +
+    'departamento de TI. Para volver a intentarlo, vuelve a usar el archivo de actualización: en ' +
+    'Ajustes → Actualizaciones (o, antes de desbloquear, en «Actualizaciones y ayuda»), elige ' +
+    '«Instalar actualización desde un archivo…».',
+  'updates.outcome.timeout.text':
+    'La actualización todavía no ha terminado, porque HilbertRaum no se cerró a tiempo. Tu espacio ' +
+    'de trabajo no ha cambiado.',
+  'updates.outcome.timeout.help':
+    'Para terminar la actualización, elige «Continuar la actualización». Si no ves ese botón, cierra ' +
+    'primero este mensaje. Si eso no ayuda, reinicia este equipo y después haz doble clic en «Start ' +
+    'HilbertRaum» en la unidad: así también se continúa la actualización.',
+  'updates.outcome.fallback.text':
+    'La versión {version} de HilbertRaum no se inició correctamente, así que HilbertRaum ha vuelto a ' +
+    'la versión {runningVersion}. Tu espacio de trabajo no ha cambiado.',
+  'updates.outcome.fallback.help':
+    'Puedes volver a intentarlo: elige «Volver a intentarlo» y vuelve a elegir el archivo de ' +
+    'actualización. Si la nueva versión tampoco se inicia entonces, puede que la configuración de ' +
+    'seguridad del equipo esté impidiendo que se inicie: prueba con otro equipo o consulta a tu ' +
+    'departamento de TI.',
+  'updates.outcome.fallback.retry': 'Volver a intentarlo',
+  'updates.outcome.fallbackAgain.text':
+    'Una vez más, la versión {version} de HilbertRaum no se inició correctamente, así que ' +
+    'HilbertRaum ha vuelto a la versión {runningVersion}. Tu espacio de trabajo no ha cambiado.',
+  'updates.outcome.fallbackAgain.help':
+    'Puede que la configuración de seguridad del equipo esté impidiendo que se inicie la nueva ' +
+    'versión. Pide a tu departamento de TI que permita HilbertRaum en el equipo o instala la ' +
+    'actualización desde su archivo de actualización en otro equipo. Ten en cuenta: después de la ' +
+    'actualización, HilbertRaum solo se inicia desde esta unidad en los equipos que permiten la ' +
+    'nueva versión.',
+  'updates.outcome.blocked.text':
+    'La configuración de seguridad del equipo impidió que se iniciara la versión {version} de ' +
+    'HilbertRaum. Estás usando la versión {runningVersion}. Tu espacio de trabajo no ha cambiado.',
+  'updates.outcome.blocked.help':
+    'Pide a tu departamento de TI que permita HilbertRaum en el equipo o instala la actualización ' +
+    'desde su archivo de actualización en otro equipo. Ten en cuenta: después de la actualización, ' +
+    'HilbertRaum solo se inicia desde esta unidad en los equipos que permiten la nueva versión.',
+  'updates.outcome.restored.text':
+    'Faltaban en esta unidad los archivos de la versión {version} de HilbertRaum, así que en su ' +
+    'lugar se inició la versión {runningVersion}.',
+  'updates.outcome.restored.help':
+    'Puede que un programa de seguridad de un equipo (por ejemplo, un antivirus) haya quitado los ' +
+    'archivos. Si ya no tienes el archivo de actualización, puedes descargarlo desde {address}. Para ' +
+    'volver a instalar la versión {version}, vuelve a usar el archivo de actualización: en Ajustes → ' +
+    'Actualizaciones (o, antes de desbloquear, en «Actualizaciones y ayuda»), elige «Instalar ' +
+    'actualización desde un archivo…».',
+  'updates.outcome.incomplete.text':
+    'La versión {version} de HilbertRaum no se instaló, porque la actualización preparada estaba ' +
+    'incompleta: no contenía HilbertRaum para todos los sistemas de esta unidad (Windows, Mac, ' +
+    'Linux) o uno de sus archivos faltaba o estaba dañado en la unidad. Tu espacio de trabajo no ha ' +
+    'cambiado.',
+  'updates.outcome.incomplete.help':
+    'Vuelve a instalar la actualización desde su archivo de actualización. Usa el archivo de ' +
+    'actualización para todos los sistemas: si el tuyo es solo para un sistema, primero descarga el ' +
+    'adecuado desde {address}. Después, en Ajustes → Actualizaciones (o, antes de desbloquear, en ' +
+    '«Actualizaciones y ayuda»), elige «Instalar actualización desde un archivo…».',
+  'updates.outcome.wentBack.text':
+    'HilbertRaum ha vuelto a la versión {runningVersion}, como elegiste.',
+  'updates.outcome.wentBack.help':
+    'Para volver a instalar la versión {version} más adelante, usa su archivo de actualización: en ' +
+    'Ajustes → Actualizaciones (o, antes de desbloquear, en «Actualizaciones y ayuda»), elige ' +
+    '«Instalar actualización desde un archivo…».',
+  'updates.outcome.unknownResult.text':
+    'El último intento de actualización en esta unidad terminó de una forma que esta versión de ' +
+    'HilbertRaum no conoce ({code}).',
+  'updates.outcome.unknownResult.help':
+    'Probablemente este resultado lo escribió una versión más reciente de HilbertRaum, y la versión ' +
+    '{runningVersion} no puede explicarlo. Para instalar una versión más reciente, usa su archivo de ' +
+    'actualización: en Ajustes → Actualizaciones (o, antes de desbloquear, en «Actualizaciones y ' +
+    'ayuda»), elige «Instalar actualización desde un archivo…».',
+  'updates.outcome.updated.text': 'HilbertRaum se actualizó a la versión {version}.',
+  'updates.outcome.updated.help':
+    'No tienes que hacer nada. La actualización se aplica a toda la unidad: todos los sistemas que ' +
+    'contiene (Windows, Mac, Linux) tienen ahora la versión {version}. El primer inicio en un equipo ' +
+    'puede tardar un poco más de lo habitual.',
+  'updates.lastAttempt.label': 'Último intento de actualización',
+  'updates.lastAttempt.applied': 'Se instaló la versión {version}.',
+  'updates.lastAttempt.fallback': 'La versión {version} no se inició correctamente.',
+  'updates.lastAttempt.wentBack': 'HilbertRaum volvió de la versión {version} a la versión anterior.',
+  'updates.lastAttempt.incomplete':
+    'No se instaló la versión {version}: la actualización preparada estaba incompleta.',
+  'updates.lastAttempt.timeout': 'La actualización (versión {version}) todavía no ha terminado.',
+  'updates.lastAttempt.ioError':
+    'No se pudo terminar la actualización (versión {version}): no se pudieron modificar archivos de ' +
+    'la unidad.',
+  'updates.lastAttempt.syncedFolder':
+    'No se instaló la versión {version}: la carpeta de HilbertRaum se sincronizaba con un servicio ' +
+    'de almacenamiento en línea.',
+  'updates.lastAttempt.helperBlocked': 'La actualización (versión {version}) no pudo iniciarse.',
+  'updates.lastAttempt.blocked':
+    'La configuración de seguridad de un equipo impidió que se iniciara la versión {version}.',
+  'updates.lastAttempt.restored':
+    'Faltaban en la unidad los archivos de la versión {version}, y se inició la versión anterior.',
+  'updates.lastAttempt.unknown':
+    'Versión {version}: un resultado que esta versión de HilbertRaum no conoce ({code}).',
+  'updates.lastAttempt.none': 'Ninguno',
   'updates.reminder.age.text.one':
     'Según la fecha de este equipo, esta versión de HilbertRaum tiene {count} mes de antigüedad. Las ' +
     'versiones más recientes, si las hay, aparecen en {address}/from/{runningVersion}.',
@@ -3054,6 +3257,10 @@ export const es: UiCatalog<'es'> = {
     'la versión más reciente: elige «Instalar actualización desde un archivo…». Si no tienes un ' +
     'archivo de actualización para la versión más reciente, puedes descargar uno desde ' +
     '{address}/from/{version}.',
+  'main.workspace.newerInProgress':
+    'Este espacio de trabajo se usó por última vez con una versión más reciente de HilbertRaum, por ' +
+    'eso esta versión no puede abrirlo. Tu espacio de trabajo no ha cambiado. Para abrirlo, primero ' +
+    'termina la actualización que se empezó en esta unidad: elige «Continuar la actualización».',
   'main.workspace.createFailed': 'No se pudo crear el espacio de trabajo.',
   'main.workspace.passwordTooShort': 'La contraseña debe tener al menos {min} caracteres.',
   'main.workspace.exists':
@@ -3454,6 +3661,13 @@ export const es: UiCatalog<'es'> = {
   'main.dialog.filterAll': 'Todos los archivos',
   'main.dialog.importUpdate': 'Instalar actualización desde un archivo',
   'main.dialog.filterUpdate': 'Archivo de actualización',
+  'main.dialog.helperBlocked.title': 'La actualización no pudo iniciarse.',
+  'main.dialog.helperBlocked.text':
+    'La actualización no pudo iniciarse en este equipo. Puede que un programa de seguridad de este ' +
+    'equipo (por ejemplo, un antivirus) la esté bloqueando. Tu espacio de trabajo no ha cambiado. ' +
+    'HilbertRaum se cierra ahora. Cuando vuelvas a iniciarlo desde la unidad, te muestra qué puedes ' +
+    'hacer. Si al final la actualización sí se inicia, este mensaje se cierra por sí solo.',
+  'main.dialog.helperBlocked.ok': 'Aceptar',
   'main.zim.unavailable': 'Los paquetes de conocimiento no están disponibles en esta sesión.',
   'main.zim.articleUnavailable':
     'Este artículo no está disponible ahora mismo, así que no se pudo guardar. Puede que el ' +

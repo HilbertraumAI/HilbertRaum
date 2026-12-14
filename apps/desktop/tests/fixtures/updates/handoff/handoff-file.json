@@ -1,0 +1,42 @@
+{
+  "contract": "F-6, the bytes of updates/applying/handoff.txt as release 1's app writes it (app-update task T7.0g; record docs/app-updates.md 5.3 \"`handoff.txt`\", 5.4 \"`applying/` write order\", \"`budget`\", \"Continue the update\"). The form is the one ../journal-states/states.json and drive.json hold for the apply's side (`pid`, `version`, `budget`, `os`, `boot`, LF), with `budget 30`. Written from the record alone at 2fc75dba, before the hand-off existed; the rewrite's line order filled at 112b892d, which rules it",
+  "schema": "schema.md",
+  "written": {
+    "why": "5.3 \"`handoff.txt`\" (R1 writes the five lines in the order above, LF line ends, to handoff.txt.tmp, fsyncs it, renames it to handoff.txt; no host name, user name or path is written; `mode` and `to` are later writers' only); the table's rows `pid` (decimal, process.pid of the app that hands off), `version` (the staged version), `budget` (R1 writes 30), `os` (the system token), `boot`; G0 (the app writes LF)",
+    "order": ["pid","version","budget","os","boot"],
+    "form": "pid <pid>\nversion <version>\nbudget 30\nos <os>\nboot <boot>\n",
+    "through": "updates/applying/handoff.txt.tmp",
+    "neverWritten": ["mode","to","any other key"]
+  },
+  "restart": [
+    {"id":"hf-restart-win32","why":"5.3 \"`handoff.txt`\"; 5.4 \"`budget`\" (30 seconds). The whole file on Windows","os":"win32","pid":4242,"version":"1.1.0","nowMs":1781000000000,"uptimeSeconds":3600.25,"text":"pid 4242\nversion 1.1.0\nbudget 30\nos win32\nboot 1780996400\n"},
+    {"id":"hf-restart-darwin","why":"5.3 \"`handoff.txt`\". The whole file on macOS","os":"darwin","pid":731,"version":"1.1.0","nowMs":1781000000000,"uptimeSeconds":3600.25,"text":"pid 731\nversion 1.1.0\nbudget 30\nos darwin\nboot 1780996400\n"},
+    {"id":"hf-restart-linux","why":"5.3 \"`handoff.txt`\". The whole file on Linux","os":"linux","pid":1999999,"version":"1.1.0","nowMs":1781000000000,"uptimeSeconds":3600.25,"text":"pid 1999999\nversion 1.1.0\nbudget 30\nos linux\nboot 1780996400\n"},
+    {"id":"hf-restart-prerelease-version","why":"5.3 `version` (the staged version, as its bytes are; 5.1 \"A version\": ASCII, no space, at most 64 bytes). A pre-release with build metadata is written as it is","os":"win32","pid":4242,"version":"1.1.0-rc.1+build.5","nowMs":1781000000000,"uptimeSeconds":3600.25,"text":"pid 4242\nversion 1.1.0-rc.1+build.5\nbudget 30\nos win32\nboot 1780996400\n"}
+  ],
+  "boot": {
+    "why": "5.3 `boot`: that computer's boot time in epoch seconds, max(0, Math.round(Date.now() / 1000 - os.uptime())); a dead clock battery can make the difference negative",
+    "vectors": [
+      {"id":"boot-rounds-up","nowMs":1781000000000,"uptimeSeconds":3600.25,"boot":"1780996400","note":"1780996399.75 rounds to the next second"},
+      {"id":"boot-rounds-down","nowMs":1781000000400,"uptimeSeconds":3600,"boot":"1780996400","note":"1780996400.4 rounds down"},
+      {"id":"boot-half-rounds-up","nowMs":1781000000500,"uptimeSeconds":1000,"boot":"1780999001","note":"1780999000.5: Math.round takes a half up"},
+      {"id":"boot-just-below-half","nowMs":1781000000499,"uptimeSeconds":1000,"boot":"1780999000"},
+      {"id":"boot-negative-is-zero","nowMs":1000,"uptimeSeconds":5000,"boot":"0","note":"a clock at 1970 with an uptime of 5000 s: the difference is negative, so 0"},
+      {"id":"boot-exactly-zero","nowMs":5000000,"uptimeSeconds":5000,"boot":"0"}
+    ]
+  },
+  "continue": {
+    "why": "5.3 \"`handoff.txt`\", \"Continue the update\" (rewrites the file: new `pid`, `budget 30`, `os` and `boot`, and every other line kept in its order (`version`, `mode`, `to`, unknown keys); the rewritten file keeps the table's order: `pid`, `version`, `budget`, `os`, `boot` (R1's four new lines, with the kept `version` line byte for byte in its place), then every other kept line byte for byte in its order; a damaged line is dropped; a file that is missing or has no valid `version` is rewritten with all five keys, `version` being the one staged version; with nothing staged the `version` line is left out); G0 (a line holding a byte outside 0x20-0x7E and TAB is damaged)",
+    "how": "`before` is updates/applying/handoff.txt before the call (`text`, or `hex` for bytes a text cannot hold; null: no file). The app is pid 9001 on {os} with boot {boot}. `after` is the whole rewritten file, byte for byte (`lines` with LF after each). `journal` names the version of a journal.txt that stands in the folder: a folder with no usable version from handoff.txt or from a journal is dead and is removed before any rewrite (5.4 \"A finished or dead `applying/`\"; ../step1-removal/), so those cases stand with a journal",
+    "cases": [
+      {"id":"hf-continue-plain","why":"R1's own hand-off, continued: the four own lines anew, the `version` line kept in its place","before":{"text":"pid 111\nversion 1.1.0\nbudget 30\nos {os}\nboot 1700000000\n"},"after":{"lines":["pid 9001","version 1.1.0","budget 30","os {os}","boot {boot}"],"eol":"lf"}},
+      {"id":"hf-continue-keeps-direction","why":"a later writer's \"Go back\" that release 1 continues keeps its direction: `mode` and `to` stay, in their order, after the five; the older `budget 45` is replaced by `budget 30`, the other computer's `os` and `boot` by this one's","before":{"text":"pid 111\nversion 1.2.0\nbudget 45\nos {other.os}\nboot 1700000000\nmode back\nto 1.1.0\n"},"after":{"lines":["pid 9001","version 1.2.0","budget 30","os {os}","boot {boot}","mode back","to 1.1.0"],"eol":"lf"}},
+      {"id":"hf-continue-keeps-unknown-keys-in-order","why":"a key release 1 does not know is kept and ignored; the five lines come first in the table's order, then every other kept line in its order, wherever it stood before","before":{"text":"note first\npid 111\nversion 1.1.0\nbudget 30\nos {os}\nboot 1700000000\nmode fallback\nflags a b c\nto 1.0.0\n"},"after":{"lines":["pid 9001","version 1.1.0","budget 30","os {os}","boot {boot}","note first","mode fallback","flags a b c","to 1.0.0"],"eol":"lf"}},
+      {"id":"hf-continue-version-line-byte-for-byte","why":"the kept `version` line byte for byte in its place: the TAB between its key and its value stays (5.3: the value is the rest of the line after one run of spaces or TABs), and the line moves to the second place","before":{"text":"pid 111\nbudget 30\nos {os}\nboot 1700000000\nversion\t1.1.0\n"},"after":{"lines":["pid 9001","version\t1.1.0","budget 30","os {os}","boot {boot}"],"eol":"lf"}},
+      {"id":"hf-continue-drops-damaged-line","why":"a damaged line is dropped: the `note` line holds the byte 0xE9; the lines around it are kept","before":{"hex":"706964203131310a76657273696f6e20312e312e300a6275646765742033300a6f732077696e33320a626f6f7420313730303030303030300a6e6f746520636166e90a6d6f64652066616c6c6261636b0a746f20312e302e300a"},"after":{"lines":["pid 9001","version 1.1.0","budget 30","os {os}","boot {boot}","mode fallback","to 1.0.0"],"eol":"lf"}},
+      {"id":"hf-continue-missing-file-one-staged","why":"a handoff.txt that is missing is rewritten with all five keys, `version` being the one staged version (1.1.0 staged), in the table's order","before":null,"journal":"1.1.0","staged":"1.1.0","after":{"lines":["pid 9001","version 1.1.0","budget 30","os {os}","boot {boot}"],"eol":"lf"}},
+      {"id":"hf-continue-no-version-line-one-staged","why":"a handoff.txt with no `version` line is rewritten with all five keys, `version` being the one staged version","before":{"text":"pid 111\nbudget 30\nos {os}\nboot 1700000000\n"},"journal":"1.1.0","staged":"1.1.0","after":{"lines":["pid 9001","version 1.1.0","budget 30","os {os}","boot {boot}"],"eol":"lf"}},
+      {"id":"hf-continue-missing-file-nothing-staged","why":"with nothing staged the `version` line is left out; R1 writes no last-result.txt line for this continue and logs version=unknown (5.3; 5.4 \"The hand-off's `update.log` events\": `version` with the sentinel unknown)","before":null,"journal":"1.1.0","staged":null,"after":{"lines":["pid 9001","budget 30","os {os}","boot {boot}"],"eol":"lf"},"logVersion":"unknown","lastResult":[]}
+    ]
+  }
+}

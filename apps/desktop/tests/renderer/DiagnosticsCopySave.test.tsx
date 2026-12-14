@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -13,6 +15,7 @@ import { renderInLanguage } from '../helpers/render-language'
 import { stubApi, assertNoUnexpectedApiCalls } from '../helpers/renderer'
 import { diagnosticsEngineStubs } from '../helpers/settings-diagnostics'
 import { appStatus, driveStatus, performanceSnapshot, preparedDrive, updatesStatus } from '../helpers/status'
+import { DESKTOP_ROOT } from '../helpers/repo-files'
 
 // Diagnostics copy/save: the per-card "Copy" buttons (App & runtime, Hardware benchmark,
 // Logs) hand technical details to support without retyping, and "Save to file…" writes the
@@ -636,6 +639,132 @@ describe('Settings → Diagnostics (advanced) — the prepared update and the po
       expect(at, code).toBeGreaterThan(0)
       expect(lines.slice(at + 1, at + 3), code).toEqual([`${t(code, STAGED)}: 1.2.0-rc.1`, t(code, 'updates.policy.unreadable.text')])
     }
+  })
+})
+
+// App-update T7.9 part C (record §5.7 "'Last update attempt'"; codes.json `lastAttempt.diagnostics`; CF-71; #812): the
+// card row "Last update attempt" under "Prepared update" (after code 33's line when it stands), and the report line
+// `Last update attempt: <code> <version>`, or `none`, technical words never translated, in the English half too. While an
+// update is half applied (`inProgress`) and nothing is staged, "Prepared update" reads "update in progress" in place of
+// "none".
+describe('Settings → Diagnostics (advanced) — “Last update attempt” and an update in progress (T7.9 part C)', () => {
+  interface DiagnosticsGolden {
+    none: MessageKey
+    diagnostics: { rowKey: MessageKey; reportLine: string[]; inProgressKey: MessageKey; inProgressReportLine: string }
+  }
+  const GOLDEN = (
+    JSON.parse(readFileSync(join(DESKTOP_ROOT, 'tests', 'fixtures', 'updates', 'notices', 'codes.json'), 'utf8')) as {
+      lastAttempt: DiagnosticsGolden
+    }
+  ).lastAttempt
+  const ROW = GOLDEN.diagnostics.rowKey
+  const STAGED: MessageKey = 'diag.app.stagedUpdate'
+  const answers = (status: UpdatesStatus) => vi.fn(async () => status)
+  /** The `<dd>` of a row of the App & runtime card, by its label. */
+  function rowValue(label: string, lang: UiLanguage = 'en'): Element | null {
+    const card = screen.getByRole('heading', { name: t(lang, 'diag.app.title') }).closest('.card') as HTMLElement
+    return Array.from(card.querySelectorAll('dt')).find((el) => el.textContent === label)?.nextElementSibling ?? null
+  }
+  /** The App & runtime report's lines, as its Copy hands them over. */
+  async function reportLines(lang: UiLanguage = 'en'): Promise<string[]> {
+    await userEvent.click(screen.getAllByRole('button', { name: t(lang, 'diag.copy') })[0])
+    await waitFor(() => expect(lastCopied).not.toBeNull())
+    return (lastCopied ?? '').split('\n')
+  }
+
+  it.each([
+    { name: 'a last attempt', lastAttempt: { code: 'blocked', version: '0.2.0' }, card: 'blocked 0.2.0', report: 'Last update attempt: blocked 0.2.0' },
+    {
+      name: 'a code this version does not know',
+      lastAttempt: { code: 'a-later-code', version: '0.3.0' },
+      card: 'a-later-code 0.3.0',
+      report: 'Last update attempt: a-later-code 0.3.0'
+    },
+    { name: 'none', lastAttempt: null, card: t('en', 'updates.lastAttempt.none'), report: 'Last update attempt: none' }
+  ])('$name: the row right under “Prepared update”, and its report line right after that line', async ({ lastAttempt, card, report }) => {
+    // The report line's two forms are the golden's.
+    expect(GOLDEN.diagnostics.reportLine).toContain(lastAttempt === null ? report : 'Last update attempt: <code> <version>')
+    expect(GOLDEN.none).toBe('updates.lastAttempt.none')
+    stubDiagnostics({ updatesStatus: answers(updatesStatus({ drive: preparedDrive({ lastAttempt }) })) })
+    renderDiagnostics()
+    await screen.findByText('HilbertRaum 0.1.20')
+    await waitFor(() => expect(rowValue(t('en', ROW))?.textContent).toBe(card))
+    const labels = labelsOn('App & runtime')
+    expect(labels[labels.indexOf(t('en', STAGED)) + 1]).toBe(t('en', ROW))
+    const lines = await reportLines()
+    const at = lines.indexOf(`${t('en', STAGED)}: ${t('en', 'diag.app.stagedUpdateNone')}`)
+    expect(at).toBeGreaterThan(0)
+    expect(lines[at + 1]).toBe(report)
+  })
+
+  it('a drive whose policy file does not read: the row after code 33’s line, on the card and in the report', async () => {
+    stubDiagnostics({
+      updatesStatus: answers(
+        updatesStatus({
+          drive: preparedDrive({
+            lastAttempt: { code: 'applied', version: '0.2.0' },
+            policy: { install: 'allowed', maxVersion: null, file: 'unreadable' }
+          })
+        })
+      )
+    })
+    renderDiagnostics()
+    const policy = await screen.findByText(t('en', 'updates.policy.unreadable.text'))
+    expect(policy.nextElementSibling?.textContent).toBe(t('en', ROW))
+    const lines = await reportLines()
+    const at = lines.indexOf(t('en', 'updates.policy.unreadable.text'))
+    expect(at).toBeGreaterThan(0)
+    expect(lines[at + 1]).toBe('Last update attempt: applied 0.2.0')
+  })
+
+  it('an update status read that failed: “unknown” on the card and in the report', async () => {
+    stubDiagnostics({
+      updatesStatus: vi.fn(async (): Promise<UpdatesStatus> => {
+        throw new Error('no status')
+      })
+    })
+    renderDiagnostics()
+    await screen.findByText('HilbertRaum 0.1.20')
+    await waitFor(() => expect(rowValue(t('en', STAGED))?.textContent).toBe(t('en', 'diag.app.unknown')))
+    expect(rowValue(t('en', ROW))?.textContent).toBe(t('en', 'diag.app.unknown'))
+    expect(await reportLines()).toContain(`${t('en', ROW)}: ${t('en', 'diag.app.unknown')}`)
+  })
+
+  it.each([
+    { name: 'nothing staged', staged: null, want: (): string => t('en', GOLDEN.diagnostics.inProgressKey) },
+    { name: 'an update staged', staged: { version: '0.2.0' }, want: (): string => '0.2.0' }
+  ])('CF-71: an update in progress, $name: “Prepared update” on the card and in the report', async ({ staged, want }) => {
+    stubDiagnostics({ updatesStatus: answers(updatesStatus({ drive: preparedDrive({ inProgress: true, staged }) })) })
+    renderDiagnostics()
+    await screen.findByText('HilbertRaum 0.1.20')
+    await waitFor(() => expect(rowValue(t('en', STAGED))?.textContent).toBe(want()))
+    const lines = await reportLines()
+    expect(lines).toContain(`${t('en', STAGED)}: ${want()}`)
+    expect(lines.includes(GOLDEN.diagnostics.inProgressReportLine)).toBe(staged === null)
+  })
+
+  it('#812: in another language, both lines in the language, and the same lines in the English half', async () => {
+    const lang = 'fr'
+    stubDiagnostics({
+      updatesStatus: answers(updatesStatus({ drive: preparedDrive({ inProgress: true, lastAttempt: { code: 'timeout', version: '0.2.0' } }) }))
+    })
+    renderDiagnostics(lang)
+    await screen.findByText('HilbertRaum 0.1.20')
+    await waitFor(() => expect(rowValue(t(lang, ROW), lang)?.textContent).toBe('timeout 0.2.0'))
+    expect(rowValue(t(lang, STAGED), lang)?.textContent).toBe(t(lang, GOLDEN.diagnostics.inProgressKey))
+    const [local, english, ...rest] = (await reportLines(lang)).join('\n').split('\n--- English ---\n')
+    expect(rest).toEqual([])
+    for (const [code, half] of [
+      [lang, local],
+      ['en', english]
+    ] as const) {
+      const lines = (half ?? '').split('\n')
+      const at = lines.indexOf(`${t(code, STAGED)}: ${t(code, GOLDEN.diagnostics.inProgressKey)}`)
+      expect(at, code).toBeGreaterThan(0)
+      expect(lines[at + 1], code).toBe(`${t(code, ROW)}: timeout 0.2.0`)
+    }
+    expect(english.split('\n')).toContain(GOLDEN.diagnostics.inProgressReportLine)
+    expect(english.split('\n')).toContain('Last update attempt: timeout 0.2.0')
   })
 })
 

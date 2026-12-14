@@ -14,6 +14,14 @@ export const IPC = {
    * itself, and it must answer while the workspace is locked too.
    */
   saveBeforeCloseDone: 'app:saveBeforeCloseDone',
+  /**
+   * App-update T7.9 part C (docs/app-updates.md §5.7 "The older-than-drive notice"; part B review S-1): "Quit
+   * HilbertRaum" in an unlocked workspace's notice slot asks main for the app's normal quit (`app.quit()`: the close
+   * guard saves first, as at every quit). No argument, no answer. Registered only on the unlocked surface
+   * (`registerCoreIpc`, behind its `requireUnlocked()`): no channel of F-14's locked list, so F-14 stays seven. In place
+   * of the unlock screen the gate keeps the page's own `window.close()`.
+   */
+  quitApp: 'app:quit',
   getDriveStatus: 'app:getDriveStatus',
   getSettings: 'settings:get',
   updateSettings: 'settings:update',
@@ -498,7 +506,14 @@ export const IPC = {
   updatesDiscardStaged: 'updates:discardStaged',
   /** "Copy details for support" (PR-6b, T6.10a; record §5.9): `{ reference }`, kept only when it is one of the closed
    *  support codes; answers the block as text. Never a path. */
-  updatesSupportDetails: 'updates:supportDetails'
+  updatesSupportDetails: 'updates:supportDetails',
+  /** "Restart and update" and "Continue the update" (PR-7b, T7.1; record §5.4 "The hand-off channel"): `{ action }` with
+   *  `restart` (and the staged `version`), `continue`, `confirm` or `abort` (each with the dialog's `confirmToken`);
+   *  answers codes and parameters only. Never a path. */
+  updatesHandoff: 'updates:handoff',
+  /** A notice the window showed or closed (PR-7b, T7.9; record §5.7 "The notice channel"): `{ event, code }`, `event`
+   *  `shown` or `closed`, `code` one of the channel's closed list; answers `noted` or `ignored`. Never a path. */
+  updatesNotice: 'updates:notice'
   // ---- end of F-14's block
 } as const
 

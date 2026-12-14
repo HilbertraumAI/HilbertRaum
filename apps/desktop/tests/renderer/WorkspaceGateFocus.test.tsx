@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, afterEach, type Mock } from 'vitest'
 import { render, screen, cleanup, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { WorkspaceGate } from '../../src/renderer/screens/WorkspaceGate'
 import type { WorkspaceStateInfo, WorkspaceActionResult, ModelInfo } from '../../src/shared/types'
 import { t } from '../../src/shared/i18n'
@@ -108,6 +109,67 @@ describe('WorkspaceGate — the macOS cache-copy notice: its heading takes the f
       const pw = await screen.findByPlaceholderText('Password')
       await waitFor(() => expect(document.activeElement).toBe(pw))
       expect(close).not.toHaveBeenCalled()
+    } finally {
+      close.mockRestore()
+    }
+  })
+})
+
+// App-update T7.9 part B (record "The older-than-drive notice"; T6.12 ruling Q8): the macOS notice's twin. The notice's
+// one button quits the app, so focus never lands on it by itself and an Enter press closes nothing; its heading takes the
+// focus at mount (`tabIndex={-1}`), where a screen reader starts reading.
+describe('WorkspaceGate — the older-than-drive notice: its heading takes the focus, no button does (app-update T7.9 part B)', () => {
+  it('the heading takes the focus at mount, and Enter quits nothing', async () => {
+    const user = userEvent.setup()
+    stubApi(gateReadStubs())
+    const close = vi.spyOn(window, 'close').mockImplementation(() => undefined)
+    try {
+      render(
+        <WorkspaceGate
+          state={{ ...LOCKED_ENCRYPTED_WORKSPACE, appVersion: '1.0.0', olderThanDrive: { version: '1.2.0' } }}
+          onUnlocked={vi.fn()}
+        />
+      )
+      const quit = screen.getByRole('button', { name: 'Quit HilbertRaum' })
+      const heading = screen.getByRole('heading', { level: 1, name: 'This drive has a newer version of HilbertRaum' })
+      expect(heading).toHaveAttribute('tabindex', '-1')
+      await waitFor(() => expect(document.activeElement).toBe(heading))
+      await user.keyboard('{Enter}')
+      expect(close).not.toHaveBeenCalled()
+      expect(document.activeElement).not.toBe(quit)
+      expect(document.activeElement).toBe(heading)
+    } finally {
+      close.mockRestore()
+    }
+  })
+
+  // Fix round 1 (B-6): the notice that comes in place of the unlock card after an unlock answered `older_than_drive`
+  // (the gate reads main's state again and its parent hands it back) takes the focus the same way: the password field
+  // held it when the unlock was sent, and the field is gone.
+  it('after an unlock answered `older_than_drive`: the heading takes the focus, and Enter quits nothing', async () => {
+    const user = userEvent.setup()
+    const locked: WorkspaceStateInfo = { ...LOCKED_ENCRYPTED_WORKSPACE, appVersion: '1.0.0' }
+    const getWorkspaceState = vi.fn(async (): Promise<WorkspaceStateInfo> => ({ ...locked, olderThanDrive: { version: '1.2.0' } }))
+    const unlockWorkspace = vi.fn(
+      async (): Promise<WorkspaceActionResult> => ({ ok: false, reason: 'older_than_drive', message: 'main’s text' } as WorkspaceActionResult)
+    )
+    stubApi({ ...gateReadStubs(), unlockWorkspace, getWorkspaceState })
+    const close = vi.spyOn(window, 'close').mockImplementation(() => undefined)
+    function Parent(): JSX.Element {
+      const [state, setState] = useState<WorkspaceStateInfo>(locked)
+      return <WorkspaceGate state={state} onUnlocked={vi.fn()} onStateChange={setState} />
+    }
+    try {
+      render(<Parent />)
+      await user.type(screen.getByPlaceholderText('Password'), 'longenough')
+      await user.keyboard('{Enter}')
+      const heading = await screen.findByRole('heading', { level: 1, name: 'This drive has a newer version of HilbertRaum' })
+      await waitFor(() => expect(document.activeElement).toBe(heading))
+      await user.keyboard('{Enter}')
+      expect(close).not.toHaveBeenCalled()
+      expect(document.activeElement).toBe(heading)
+      expect(unlockWorkspace).toHaveBeenCalledTimes(1)
+      expect(getWorkspaceState).toHaveBeenCalledTimes(1)
     } finally {
       close.mockRestore()
     }

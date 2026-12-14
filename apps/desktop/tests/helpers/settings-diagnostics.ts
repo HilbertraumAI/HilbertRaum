@@ -17,6 +17,8 @@ export function diagnosticsEngineStubs(over: Partial<PreloadApi> = {}): Partial<
     getEngineStatus: vi.fn<PreloadApi['getEngineStatus']>(async () => ENGINE_INSTALLED),
     onEngineProblemsChanged: vi.fn<PreloadApi['onEngineProblemsChanged']>(() => () => {}),
     updatesStatus: vi.fn<PreloadApi['updatesStatus']>(async () => updatesStatus()),
+    // App-update T7.9 part B (#960's rule): a notice the window shows is reported (`updates:notice`); the default takes it.
+    updatesNotice: vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' })),
     ...over
   }
 }

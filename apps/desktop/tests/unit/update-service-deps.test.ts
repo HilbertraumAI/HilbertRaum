@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { BrowserWindow, OpenDialogOptions, OpenDialogReturnValue, WebContents } from 'electron'
+import type { BrowserWindow, BrowserWindowConstructorOptions, MessageBoxReturnValue, OpenDialogOptions, OpenDialogReturnValue, WebContents } from 'electron'
 
 // What main hands the update service (app-update T6.3 fix round 1, F1 + F2; T6.3 review M-1, m-2, m-4):
 // src/main/update-service-deps.ts builds `UpdateServiceDeps` from the parts of Electron and Node that index.ts hands it
@@ -13,8 +14,15 @@ import type { BrowserWindow, OpenDialogOptions, OpenDialogReturnValue, WebConten
 // - the clock, the drive's own readers, the update.log appender and node:fs, by identity; the build date, the
 //   build-date reader's value (T6.4a; record §5.10);
 // - the version this app runs as, and the keys: fail closed when the version does not parse (T6.3 sheet answer 4);
-// - nothing else: no P7 start hook, no audit sink.
-// That the service then uses these as recorded is updates-service.test.ts's and updates-ipc.test.ts's.
+// - step (1) as the start hook and what `updates:handoff` is handed (T7.1 part A1): the question and the save answer
+//   `aborted` until part B, the older-than-drive check answers none until T7.9;
+// - what the hand-off after the lock is handed (T7.1 part A2): the process id, the environment, node:fs's stat, the
+//   timers' wait and main's helper-blocked box (main's words at the call, closed by its signal; no parent window on
+//   Windows and Linux, and on macOS a small blank window of main's own, destroyed once the box closed: fix round 1),
+//   and the boot time's formula (record §5.3 `boot`, handoff-file.json `boot`);
+// - nothing else: no audit sink, no hand-off quit (the quit is set on the service after its build: backend-start).
+// That the service then uses these as recorded is updates-service.test.ts's and updates-ipc.test.ts's (step (1) and the
+// hand-off themselves: updates-step1.test.ts, updates-handoff.test.ts).
 
 // The module takes Electron's parts as arguments and loads no Electron itself: a module of its graph that did would meet
 // this mock and fail the file's load.
@@ -40,7 +48,18 @@ vi.mock('../../src/main/services/updates/keys', async () => {
 const BUILD_DATE = '2027-03-15T09:30:00Z'
 vi.mock('../../src/main/services/updates/build-date', () => ({ embeddedBuildDate: '2027-03-15T09:30:00Z' }))
 
-import { updateServiceDepsFor, type UpdateServiceEnv } from '../../src/main/update-service-deps'
+// The computer's uptime, pinned by a row (T7.1 A2 fix round 1, B-6: the boot time's rounding, exactly); node:os's own
+// when unpinned.
+const osSeam = vi.hoisted(() => ({ uptime: null as number | null }))
+vi.mock('node:os', async (importOriginal) => {
+  const orig = await importOriginal<typeof import('node:os')>()
+  const uptime = (() => osSeam.uptime ?? orig.uptime()) as typeof orig.uptime
+  const mocked = { ...orig, uptime }
+  return { ...mocked, default: mocked }
+})
+
+import { bootSeconds, olderThanDriveAtStart, updateServiceDepsFor, type UpdateServiceEnv } from '../../src/main/update-service-deps'
+import { SECURE_WINDOW_WEB_PREFERENCES } from '../../src/main/window-security'
 import { applyUiLanguageSetting, initMainI18n } from '../../src/main/services/i18n'
 import { initLogging, log, readLogTail } from '../../src/main/services/logging'
 import { readUpdatePolicy } from '../../src/main/services/policy'
@@ -54,6 +73,7 @@ import { parseSemver } from '../../src/main/services/updates/version'
 import { resolvePaths } from '../../src/main/services/workspace'
 import { de, en, UI_LANGUAGE_CODES } from '../../src/shared/i18n'
 import { tempRoot } from '../helpers/db-fixtures'
+import { DESKTOP_ROOT } from '../helpers/repo-files'
 
 /** The window the calling renderer lives in, and its sender (the invoke event's `sender`). */
 const WINDOW = { stands: 'for the window that called' } as unknown as BrowserWindow
@@ -68,19 +88,63 @@ const GLIBC_LINE = 'Update service: the runtime glibc could not be read'
 
 type Dialog = (...args: unknown[]) => Promise<OpenDialogReturnValue>
 type WindowOf = (sender: WebContents) => BrowserWindow | null
+type Box = (...args: unknown[]) => Promise<MessageBoxReturnValue>
+
+/** A window main makes (T7.1 A2 fix round 1, A-M2: the macOS box's parent): its options, and what was done to it, in
+ *  order, into the shared `events`. */
+interface MadeWindow {
+  options: BrowserWindowConstructorOptions
+  excludedFromShownWindowsMenu: boolean
+  destroyed: number
+}
 
 /** Electron's parts as index.ts hands them, each a recording stand-in: the app's version, the dialog (by default it
- *  answers one picked path), the window of a sender, and a Windows process. */
-function envOf(parts: { version?: string; process?: UpdateServiceEnv['process']; dialog?: Dialog; windowOf?: WindowOf } = {}) {
+ *  answers one picked path), the window of a sender, the window class (each window it makes recorded), and a Windows
+ *  process. `events` holds the box's and the made windows' steps in order. */
+function envOf(parts: { version?: string; process?: UpdateServiceEnv['process']; dialog?: Dialog; windowOf?: WindowOf; box?: Box } = {}) {
+  const events: string[] = []
+  const made: MadeWindow[] = []
   const showOpenDialog = vi.fn<Dialog>(parts.dialog ?? (async () => ({ canceled: false, filePaths: [PICKED] })))
   const fromWebContents = vi.fn<WindowOf>(parts.windowOf ?? (() => WINDOW))
+  const box = parts.box ?? (async () => ({ response: 0, checkboxChecked: false }))
+  const showMessageBox = vi.fn<Box>(async (...args) => {
+    events.push(`box (${args.length} argument${args.length === 1 ? '' : 's'})`)
+    try {
+      return await box(...args)
+    } finally {
+      events.push('box closed')
+    }
+  })
+  /** Electron's BrowserWindow as far as main uses it: the constructor, `fromWebContents`, the menu flag, `destroy()`. */
+  class Window implements MadeWindow {
+    static fromWebContents = fromWebContents
+    readonly options: BrowserWindowConstructorOptions
+    destroyed = 0
+    private excluded = false
+    constructor(options: BrowserWindowConstructorOptions) {
+      this.options = options
+      made.push(this)
+      events.push(`window ${made.length} made`)
+    }
+    get excludedFromShownWindowsMenu(): boolean {
+      return this.excluded
+    }
+    set excludedFromShownWindowsMenu(value: boolean) {
+      events.push(`window ${made.indexOf(this) + 1} excludedFromShownWindowsMenu=${value}`)
+      this.excluded = value
+    }
+    destroy(): void {
+      this.destroyed++
+      events.push(`window ${made.indexOf(this) + 1} destroyed`)
+    }
+  }
   const env: UpdateServiceEnv = {
     app: { getVersion: () => parts.version ?? '0.1.66' },
-    dialog: { showOpenDialog },
-    BrowserWindow: { fromWebContents },
+    dialog: { showOpenDialog, showMessageBox },
+    BrowserWindow: Window as unknown as UpdateServiceEnv['BrowserWindow'],
     process: parts.process ?? { platform: 'win32', getSystemVersion: () => '10.0.26300' }
   }
-  return { env, showOpenDialog, fromWebContents }
+  return { env, showOpenDialog, fromWebContents, showMessageBox, made, events }
 }
 
 /** The options main's dialog is opened with, in one catalog's words. */
@@ -115,6 +179,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  osSeam.uptime = null
 })
 
 describe('update-service-deps: main\u{2019}s own dialog for an update file (record §3.5 "Who picks the file")', () => {
@@ -235,17 +300,276 @@ describe('update-service-deps: the clock, the drive\u{2019}s readers, the append
     expect(deps.fs.start).toBe(NODE_START_FS)
   })
 
-  it('the service is handed these fields and the layout it names, nothing else: no P7 start hook, no audit sink', () => {
+  it('the service is handed these fields and the layout it names, nothing else: step (1) and the hand-off\u{2019}s parts, no audit sink', () => {
     const depsFor = updateServiceDepsFor(envOf().env)
     const layout = layoutAt('update-service-deps-layout')
     const deps = depsFor(layout)
     expect(deps.paths).toBe(layout)
     expect(depsFor(null).paths).toBeNull()
-    expect(Object.keys(deps).sort()).toEqual(['appendLog', 'chooseFile', 'clock', 'fs', 'host', 'keys', 'paths', 'reads', 'runningVersion'])
+    expect(Object.keys(deps).sort()).toEqual([
+      'appendLog',
+      'chooseFile',
+      'clock',
+      'fs',
+      'handoff',
+      'host',
+      'keys',
+      'paths',
+      'reads',
+      'runningVersion',
+      'startHook'
+    ])
     expect(Object.keys(deps.host).sort()).toEqual(['glibc', 'osVersion', 'platform', 'uiLanguage'])
     expect(Object.keys(deps.clock).sort()).toEqual(['monotonic', 'now'])
     expect(Object.keys(deps.reads).sort()).toEqual(['buildDate', 'driveRelease', 'kitSupport', 'policy', 'rootApps'])
     expect(Object.keys(deps.fs).sort()).toEqual(['bundle', 'staging', 'start'])
+  })
+
+  // T7.1 rulings Q9, Q13: the older-than-drive check answered none until T7.9 built it; since T7.9 part B (recorded: the
+  // title said "never older", the `toBeNull` below stood for every layout) it is the start's one answer, null on a root
+  // that is no prepared drive (this scratch folder; the answer's own rows are the describe after this one). Step (1) is
+  // one object, the start hook and the hand-off's re-run of it. Part B (rulings Q2): #935's question, #888's save and the
+  // confirm re-test are not these deps' (no stand-in is left here); index.ts sets the window's own on the service as it
+  // is built (backend-start.ts's oneUpdateService, close-guard.ts's handoffQuestionsFor). _Was:_ the question and the
+  // save answered `aborted` and the re-test found a task (part A's stand-ins).
+  it('the hand-off\u{2019}s parts: step (1) once for both, no question, save or re-test of their own, not older off a prepared drive', async () => {
+    const layout = layoutAt('update-service-deps-handoff')
+    const deps = depsFor(layout)
+    expect(Object.keys(deps.handoff).sort()).toEqual(['afterLock', 'computer', 'driveApp', 'olderThanDrive', 'step1', 'syncedFolder'])
+    expect(deps.handoff.step1).toBe(deps.startHook)
+    expect(deps.handoff.olderThanDrive()).toBeNull()
+    expect(deps.handoff.computer()).toEqual({ os: 'win32', boot: expect.any(Number) })
+    // A scratch folder under the temp folder is no drive app and no synced folder.
+    expect(deps.handoff.driveApp()).toBe(false)
+    expect(await deps.handoff.syncedFolder(layout.rootPath)).toBe(false)
+    expect(depsFor(null).handoff.driveApp()).toBe(false)
+
+    function depsFor(at: ReturnType<typeof layoutAt> | null) {
+      return updateServiceDepsFor(envOf().env)(at)
+    }
+  })
+})
+
+// T7.9 part B (record §5.7 "Older than the drive": "the start's answer and the service's are one read: the deps module
+// makes the start's listing of the root once, and the start and the service's step (0) both take that one answer, so a
+// listing that fails once cannot give a start that writes nothing and a service that sweeps"; rulings Q3). The start
+// asks `olderThanDriveAtStart` (index.ts, one more name in its one import); step (0) asks the deps' `olderThanDrive`.
+// The check's own vectors are updates-older-than-drive.test.ts's; the start's mode and the service's step (0) their
+// owners' (backend-start-failure.test.ts, updates-handoff.test.ts).
+describe('update-service-deps: the start\u{2019}s older-than-drive answer, one read for the start and step (0) (T7.9 part B)', () => {
+  const NEWER_WIN = 'HilbertRaum-1.2.0-portable.exe'
+  const env = (): UpdateServiceEnv => envOf({ version: '1.1.0' }).env
+  /** A prepared drive (config/drive.json) whose root holds `names`, resolved as index.ts resolves it. */
+  const preparedAt = (label: string, names: string[]) => {
+    const root = tempRoot(label)
+    mkdirSync(join(root, 'config'))
+    writeFileSync(join(root, 'config', 'drive.json'), '{}')
+    for (const name of names) writeFileSync(join(root, name), 'app')
+    const layout = resolvePaths({ envRoot: root, fallbackRoot: root })
+    expect(layout.isPreparedDrive, `${label}: a prepared drive`).toBe(true)
+    return layout
+  }
+
+  it('a newer artifact of this system: the start and step (0) answer it, from the start\u{2019}s one listing', () => {
+    const layout = preparedAt('otd-deps-newer', [NEWER_WIN, 'HilbertRaum-1.1.0-portable.exe'])
+    expect(olderThanDriveAtStart(env(), layout)).toEqual({ version: '1.2.0' })
+    // The artifact taken off after the start's listing: both still answer what that one listing held.
+    rmSync(join(layout.rootPath, NEWER_WIN))
+    expect(olderThanDriveAtStart(env(), layout)).toEqual({ version: '1.2.0' })
+    expect(updateServiceDepsFor(env())(layout).handoff.olderThanDrive()).toEqual({ version: '1.2.0' })
+  })
+
+  it('step (0) asked first makes the one listing, and the start takes its answer', () => {
+    const layout = preparedAt('otd-deps-step0-first', [])
+    expect(updateServiceDepsFor(env())(layout).handoff.olderThanDrive()).toBeNull()
+    writeFileSync(join(layout.rootPath, NEWER_WIN), 'app')
+    expect(olderThanDriveAtStart(env(), layout)).toBeNull()
+  })
+
+  // The failed check, as each caller takes it (part B's questions): the start goes on as an ordinary start (null; it
+  // cannot name a version), and step (0) throws, so the start step, which never throws to its caller, decides nothing
+  // (record §4.5 "The start step": "the service is then built with `staged` null and no notice"). Both from the one
+  // listing that failed: a root that lists again later changes neither answer.
+  it('the start\u{2019}s listing fails: the start answers null, step (0) throws, and both stay so for the process', () => {
+    const layout = preparedAt('otd-deps-listing-fails', [NEWER_WIN])
+    const moved = `${layout.rootPath}-away`
+    renameSync(layout.rootPath, moved)
+    expect(olderThanDriveAtStart(env(), layout)).toBeNull()
+    renameSync(moved, layout.rootPath)
+    expect(olderThanDriveAtStart(env(), layout)).toBeNull()
+    expect(() => updateServiceDepsFor(env())(layout).handoff.olderThanDrive()).toThrow()
+  })
+
+  it.each([
+    ['no prepared drive', () => layoutAt('otd-deps-not-prepared'), [NEWER_WIN]],
+    ['the same version', () => preparedAt('otd-deps-same', []), ['HilbertRaum-1.1.0-portable.exe']],
+    ['another system\u{2019}s newer artifact', () => preparedAt('otd-deps-other', []), ['HilbertRaum-1.2.0.AppImage']]
+  ] as const)('%s: null for the start and for step (0)', (_label, layoutOf, names) => {
+    const layout = layoutOf()
+    for (const name of names) writeFileSync(join(layout.rootPath, name), 'app')
+    expect(olderThanDriveAtStart(env(), layout)).toBeNull()
+    expect(updateServiceDepsFor(env())(layout).handoff.olderThanDrive()).toBeNull()
+  })
+
+  it('no layout: null', () => {
+    expect(olderThanDriveAtStart(env(), null)).toBeNull()
+    expect(updateServiceDepsFor(env())(null).handoff.olderThanDrive()).toBeNull()
+  })
+
+  // Fix round 1 (A-5): a real root holding 1.10.0 and 1.9.0, listed by `rootApps` in the file system's own order (NTFS
+  // lists by name, so 1.10.0 comes first there and a check that took the last listed would answer null). The answer is
+  // the higher by number, whatever the order; the pure check's own row lists the higher first on every system
+  // (updates-older-than-drive.test.ts).
+  it('a root holding 1.10.0 and 1.9.0, running 1.9.0: the start and step (0) answer 1.10.0, whatever the listing order', () => {
+    const names = ['HilbertRaum-1.10.0-portable.exe', 'HilbertRaum-1.9.0-portable.exe']
+    const layout = preparedAt('otd-deps-two-versions', names)
+    expect(rootApps(layout.rootPath).map((app) => app.name).sort(), 'the listing holds both').toEqual(names)
+    const at19 = envOf({ version: '1.9.0' }).env
+    expect(olderThanDriveAtStart(at19, layout)).toEqual({ version: '1.10.0' })
+    expect(updateServiceDepsFor(at19)(layout).handoff.olderThanDrive()).toEqual({ version: '1.10.0' })
+  })
+})
+
+// T7.1 part A2 (record §5.4 "Who hands off" … "End of the app"; "The `helper-blocked` notice after the teardown", CF-83;
+// §5.3 `boot`): what the hand-off after the lock is handed. What the hand-off does with each part is
+// updates-after-lock.test.ts's; the box's words and its missing parent window are here, from after-lock.json `box`.
+describe('update-service-deps: what the hand-off after the lock is handed (T7.1 part A2)', () => {
+  const HANDOFF = join(DESKTOP_ROOT, 'tests', 'fixtures', 'updates', 'handoff')
+  const BOX = (
+    JSON.parse(readFileSync(join(HANDOFF, 'after-lock.json'), 'utf8')) as {
+      box: { keys: { title: string; text: string; ok: string }; buttons: string[]; parentWindow: null }
+    }
+  ).box
+  const BOOT = (
+    JSON.parse(readFileSync(join(HANDOFF, 'handoff-file.json'), 'utf8')) as {
+      boot: { vectors: Array<{ id: string; nowMs: number; uptimeSeconds: number; boot: string }> }
+    }
+  ).boot.vectors
+  /** The after-lock parts a service built from `env` is handed (production always hands them). */
+  const afterLockOf = (env: UpdateServiceEnv, label: string) => {
+    const parts = updateServiceDepsFor(env)(layoutAt(label)).handoff.afterLock
+    if (parts === undefined) throw new Error('no after-lock parts')
+    return parts
+  }
+
+  it.each(BOOT)('$id: boot $boot', ({ nowMs, uptimeSeconds, boot }) => {
+    expect(String(bootSeconds(nowMs, uptimeSeconds))).toBe(boot)
+  })
+
+  // Fix round 1 (B-6): the wall clock and the uptime pinned, so the rounding is exact: the two uptimes tell Math.round
+  // from a floor (or a truncation) and from a ceiling, and a clock behind the uptime gives 0.
+  it.each<[number, number, number]>([
+    [1_781_000_000_000, 12_345.3, 1_780_987_655],
+    [1_781_000_000_000, 12_345.7, 1_780_987_654],
+    [1_000_000, 5_000, 0]
+  ])('the computer\u{2019}s boot time is that formula over the wall clock and the uptime, exactly (now %d ms, uptime %d s: boot %d)', (nowMs, up, boot) => {
+    vi.spyOn(Date, 'now').mockReturnValue(nowMs)
+    osSeam.uptime = up
+    const deps = updateServiceDepsFor(envOf().env)(layoutAt('update-service-deps-boot'))
+    expect(deps.handoff.computer()).toEqual({ os: 'win32', boot })
+    expect(bootSeconds(nowMs, up)).toBe(boot)
+  })
+
+  it('the parts: this process\u{2019}s id, its environment as it is at each call, node:fs\u{2019}s stat and the timers\u{2019} wait', async () => {
+    const afterLock = afterLockOf(envOf().env, 'update-service-deps-after-lock')
+    expect(Object.keys(afterLock).sort()).toEqual(['box', 'delay', 'env', 'pid', 'stat'])
+    expect(afterLock.pid).toBe(process.pid)
+    expect(afterLock.env()).toBe(process.env)
+    const file = join(tempRoot('update-service-deps-stat'), 'shell')
+    writeFileSync(file, '')
+    const st = await afterLock.stat(file)
+    expect([st.isFile(), typeof st.mode]).toEqual([true, 'number'])
+    await expect(afterLock.stat(join(file, 'none'))).rejects.toMatchObject({ code: expect.stringMatching(/^(ENOENT|ENOTDIR)$/) })
+    await expect(afterLock.delay(1)).resolves.toBeUndefined()
+  })
+
+  const words = (catalog: typeof en | typeof de, signal: AbortSignal) => ({
+    title: catalog[BOX.keys.title as keyof typeof en],
+    message: catalog[BOX.keys.text as keyof typeof en],
+    buttons: BOX.buttons.map((key) => catalog[key as keyof typeof en]),
+    signal
+  })
+  const processOf = (platform: NodeJS.Platform): UpdateServiceEnv['process'] => ({ platform, getSystemVersion: () => (platform === 'darwin' ? '15.1' : '10.0.26300') })
+
+  // after-lock.json `box` `parentWindow: null` holds on Windows and Linux (record :1558 since fix round 1: "on Windows and
+  // Linux with no parent window"); macOS is the next row's.
+  it.each<NodeJS.Platform>(['win32', 'linux'])('the box on %s: no parent window, its title, text and one button in main\u{2019}s language at the call, closed by the signal it is handed', async (platform) => {
+    const { env, showMessageBox, made } = envOf({ process: processOf(platform) })
+    const { box } = afterLockOf(env, 'update-service-deps-box')
+    const first = new AbortController()
+    await box(first.signal)
+    initMainI18n('de-DE') // main's language changes after the service was built: the next box speaks it
+    const second = new AbortController()
+    await box(second.signal)
+    // toStrictEqual: one argument (`parentWindow: null`: no window first), no other option.
+    expect(BOX.parentWindow).toBeNull()
+    expect(showMessageBox.mock.calls).toStrictEqual([[words(en, first.signal)], [words(de, second.signal)]])
+    expect(made, 'no window made').toEqual([])
+    expect(en[BOX.keys.ok as keyof typeof en]).not.toBe('')
+  })
+
+  // Fix round 1 (lens A major 2; owner 2026-12-12 "Small parent window"; record :1558): on macOS Electron's signal does
+  // not close a message box with no parent window (electron.d.ts), so the box is attached to a small blank window of
+  // main's own, made for it (no URL loaded, no preload, the secure web preferences, not closable, not resizable, shown,
+  // out of the Window menu) and destroyed once the box closed, whatever closed it.
+  it('the box on macOS: attached to a small blank window main makes for it, the same words and signal, the window destroyed once the box closed', async () => {
+    const { env, showMessageBox, made, events } = envOf({ process: processOf('darwin') })
+    const { box } = afterLockOf(env, 'update-service-deps-box-mac')
+    const first = new AbortController()
+    await box(first.signal)
+    initMainI18n('de-DE')
+    const second = new AbortController()
+    await box(second.signal)
+    expect(made).toHaveLength(2)
+    expect(showMessageBox.mock.calls).toStrictEqual([
+      [made[0], words(en, first.signal)],
+      [made[1], words(de, second.signal)]
+    ])
+    expect(events).toEqual([
+      'window 1 made',
+      'window 1 excludedFromShownWindowsMenu=true',
+      'box (2 arguments)',
+      'box closed',
+      'window 1 destroyed',
+      'window 2 made',
+      'window 2 excludedFromShownWindowsMenu=true',
+      'box (2 arguments)',
+      'box closed',
+      'window 2 destroyed'
+    ])
+    for (const w of made) {
+      const { webPreferences, ...rest } = w.options
+      expect(rest).toStrictEqual({ width: 400, height: 200, show: true, resizable: false, closable: false, minimizable: false, maximizable: false, fullscreenable: false })
+      // The shared secure preferences and nothing else: no preload, sandboxed, isolated, no Node in the page.
+      expect(webPreferences).toStrictEqual({ ...SECURE_WINDOW_WEB_PREFERENCES })
+      expect(w.destroyed).toBe(1)
+    }
+  })
+
+  it.each<[string, Box]>([
+    [
+      'throws',
+      async () => {
+        throw new Error('injected: the box could not open')
+      }
+    ],
+    // A box that stands until its signal (Electron's, with a parent window, closes then).
+    ['is closed by its signal', (...args) => new Promise((resolve) => (args[1] as { signal: AbortSignal }).signal.addEventListener('abort', () => resolve({ response: 0, checkboxChecked: false })))]
+  ])('the box on macOS that %s: its window destroyed all the same, once, after the box', async (what, answer) => {
+    const stop = new AbortController()
+    const { env, made, events } = envOf({ process: processOf('darwin'), box: answer })
+    const { box } = afterLockOf(env, 'update-service-deps-box-mac-end')
+    const shown = box(stop.signal)
+    if (what === 'throws') await expect(shown).rejects.toThrow('injected: the box could not open')
+    else {
+      await Promise.resolve()
+      expect(made[0]!.destroyed, 'not before the box closed').toBe(0)
+      stop.abort()
+      await shown
+    }
+    expect(made).toHaveLength(1)
+    expect(made[0]!.destroyed).toBe(1)
+    expect(events.at(-1)).toBe('window 1 destroyed')
   })
 })
 

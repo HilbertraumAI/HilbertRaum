@@ -101,8 +101,12 @@ import type {
   CancelAnswer,
   DiscardStagedAnswer,
   DiscardStagedArgument,
+  HandoffAnswer,
+  HandoffArgument,
   ImportFileAnswer,
   ImportFileArgument,
+  NoticeAnswer,
+  NoticeArgument,
   SupportDetailsAnswer,
   SupportDetailsArgument,
   UpdatesStatus
@@ -133,6 +137,9 @@ const api = {
     ipcRenderer.on(EVENTS.saveBeforeClose, handler)
     return () => ipcRenderer.removeListener(EVENTS.saveBeforeClose, handler)
   },
+  /** App-update T7.9 part C: "Quit HilbertRaum" in an unlocked workspace's notice slot, main's normal quit (no argument;
+   *  refused while the workspace is locked). */
+  quitApp: (): Promise<void> => ipcRenderer.invoke(IPC.quitApp),
   getDriveStatus: (): Promise<DriveStatus> => ipcRenderer.invoke(IPC.getDriveStatus),
   getSettings: (): Promise<AppSettings> => ipcRenderer.invoke(IPC.getSettings),
   /** Renderer-owned keys only (#868): main drops any other key from the patch, and this type makes a
@@ -193,6 +200,13 @@ const api = {
    *  argument, or a `reference` that is not one of the support codes, the block's `Reference` is `none`. */
   updatesSupportDetails: (argument?: SupportDetailsArgument): Promise<SupportDetailsAnswer> =>
     ipcRenderer.invoke(IPC.updatesSupportDetails, argument),
+  /** "Restart and update" and "Continue the update" (T7.1; docs/app-updates.md §5.4 "The hand-off channel"):
+   *  `{ action: 'restart', version }`, `{ action: 'continue' }`, and `{ action, confirmToken }` for `confirm` and
+   *  `abort`. One answer per call, codes and parameters only. */
+  updatesHandoff: (argument: HandoffArgument): Promise<HandoffAnswer> => ipcRenderer.invoke(IPC.updatesHandoff, argument),
+  /** A notice of the channel's list became visible in a place (`shown`) or its close button was pressed (`closed`) (T7.9;
+   *  docs/app-updates.md §5.7 "The notice channel"): `{ event, code }`. Answers `noted` or `ignored`, never a refusal. */
+  updatesNotice: (argument: NoticeArgument): Promise<NoticeAnswer> => ipcRenderer.invoke(IPC.updatesNotice, argument),
 
   // ---- Models + runtime ----
   // `lazyVerify` (RT-3): every routine caller passes true so only the active model is hashed
