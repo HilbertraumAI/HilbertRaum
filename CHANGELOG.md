@@ -113,7 +113,13 @@ from its first public `1.0.0` release onward.
   message with what to do, and `READ ME FIRST.txt` explains updates in English and German. The Activity panel notes
   an installed update and a return to the previous version, and the drive's support log notes each step of an
   update. For administrators: the user guide's "Managing updates" now covers updating drives you block, computers
-  that control which programs may run, and the files' hashes per Kit release.
+  that control which programs may run, and the files' hashes per Kit release. Where your organization manages
+  updates, **Continue the update** is still offered for an update that was already started, with "An update was
+  already started on this drive. You can still finish it." **Copy update details for support** finds the Linux
+  start file on the drive after an update. For maintainers: a manual test,
+  `apps/desktop/tests/manual/update-walk.test.ts`, builds two test versions of the Windows app, updates the
+  older to the newer on scratch drive roots, also when the update is cut short, and checks what each step left
+  on the drive; it runs only with `HILBERTRAUM_UPDATE_WALK=1`, so `npm test` skips it.
 - **For Kit builders:** `build-commercial-drive` needs the Kit's support end, `-SupportEnd YYYY-MM`
   (`--support-end`), on every run but `-VerifyOnly`, writes it once to `config/kit-support.txt`, and writes the
   drive's release record as its last write before the final check; that check also refuses a Kit without these,
@@ -225,6 +231,11 @@ from its first public `1.0.0` release onward.
   the processor alone, to these questions only. English questions about German documents work as before (#1003).
 - On Windows, an engine install or reinstall that starts right after the app checked the same engine no longer
   fails now and then with "files in use": the check could still be holding one of the engine's files (#1033).
+- Starting the Windows portable app a second time while the first start was still opening no longer leaves the
+  first window hidden. Every start unpacked the app into the same temporary folder, and the second start could
+  empty it under the first. Each start now unpacks into a folder of its own. A start that is killed (in Task
+  Manager, for example) leaves its folder in the temporary folder (`%TEMP%`), about 1.1 GB once the app had
+  started; you can delete it while HilbertRaum is not running (#1043).
 
 ### Security
 

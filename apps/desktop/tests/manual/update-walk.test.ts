@@ -3,11 +3,11 @@
 // real apply script, and what it did read back from the root, update.log, the process list and the windows. The rows
 // and their checks are the T7.7b row plan's (22 rows in three parts, plus part 0, which builds and signs).
 //
-// Skipped unless HILBERTRAUM_UPDATE_WALK=1. HILBERTRAUM_UPDATE_WALK_PART picks the part:
-//   0  builds vA 0.1.66-e2e, vB 0.1.67-e2e and the stub, and signs the seven update files (about 12 min; no window);
-//   1  G0, W1, K1, K1b, K2, K3, K4, K5 (about 1 h 35 min);
-//   2  G0, R, M1, M2, M3, M4, X1, CE3, D1, OD-2 (about 1 h 25 min);
-//   3  G0, W2-NA, K-NA, W-E, K-E, F-E, then the final teardown (about 1 h 35 min; HILBERTRAUM_UPDATE_WALK_STICK).
+// Skipped unless HILBERTRAUM_UPDATE_WALK=1. HILBERTRAUM_UPDATE_WALK_PART picks the part (times: the last run, 2026-12-14):
+//   0  builds vA 0.1.66-e2e, vB 0.1.67-e2e and the stub, and signs the seven update files (about 8 min; no window);
+//   1  G0, W1, K1, K1b, K2, K3, K4, K5 (about 16 min);
+//   2  G0, R, M1, M2, M3, M4, X1, CE3, D1, OD-2 (about 14 min);
+//   3  G0, W2-NA, K-NA, W-E, K-E, F-E, then the final teardown (about 6 min; HILBERTRAUM_UPDATE_WALK_STICK).
 // Parts 1 to 3 use part 0's run folder (HILBERTRAUM_UPDATE_WALK_RUN, or the only one). Part 0 with
 // HILBERTRAUM_UPDATE_WALK_RUN set builds again in that run folder (its id and path kept): beside the old builds, which
 // the new ones replace once they pass part 0's checks. For debugging,
