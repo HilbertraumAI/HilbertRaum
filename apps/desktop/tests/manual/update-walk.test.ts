@@ -4671,9 +4671,15 @@ async function installDefault(r: Row, root: Root, app: AppRun): Promise<void> {
   r.run.time('the engine installed by the app (on the root)', Date.now() - t0, root.leg)
   expect((await engineState(app)).missingFamilies, 'the chat engine is on the root').not.toContain('llama_cpp')
 }
-/** A root with the model (MODEL_VARIABLE's file, read only) and an engine: the app's install, OLD_ENGINE_VARIABLE's copy,
- *  or none; vA started on it and its workspace made. */
-async function engineRoot(r: Row, leg: EngineLeg, engine: 'install' | 'old' | 'none' = 'install'): Promise<{ root: Root; app: AppRun }> {
+/**
+ * A root with the model (MODEL_VARIABLE's file, read only) and an engine: the app's install, OLD_ENGINE_VARIABLE's copy,
+ * or none; vA started on it and its workspace made. After the app's install the row gets a fresh session (fix round 1,
+ * H3a): a "files damaged" verdict in the session that installed the copy is `afterInstall` (engine-load.ts:376-378,
+ * #532/#670) and offers no reinstall (registerEngineIpc.ts:133 `repairable`, #678), and a person meets a damaged engine
+ * in a later session. A row that needs the install session itself (Δ61-1: the first hash after a fresh install) asks
+ * for it with `session` 'install'.
+ */
+async function engineRoot(r: Row, leg: EngineLeg, engine: 'install' | 'old' | 'none' = 'install', session: 'fresh' | 'install' = 'fresh'): Promise<{ root: Root; app: AppRun }> {
   if (engineSince === 0) engineSince = Date.now()
   const model = await modelSource(r)
   const root = r.root(leg)
@@ -4692,7 +4698,11 @@ async function engineRoot(r: Row, leg: EngineLeg, engine: 'install' | 'old' | 'n
   const { app } = await engineApp(r, root, 'setup')
   if (engine === 'install') await installDefault(r, root, app)
   listing(r, root, 'after the setup')
-  return { root, app }
+  if (engine !== 'install' || session === 'install') return { root, app }
+  await r.quit(app)
+  const fresh = await engineApp(r, root, 'fresh')
+  r.note('a fresh session after the install (a verdict in the installing session would be afterInstall: no reinstall offered)')
+  return { root, app: fresh.app }
 }
 
 interface RunSeen {
@@ -4732,24 +4742,84 @@ async function modelOk(r: Row, app: AppRun, label: string): Promise<number> {
   r.run.time(`a model start and one answer (${label})`, Date.now() - t0, r.roots[0]?.leg ?? '-')
   return Date.now() - t0
 }
-/** split-t85c §2 "After every row": the listing, a model start on the engine with one answer, the saved log. */
+/** split-t85c §2 "After every row": the listing, a model start on the engine with one answer (the older engine: its
+ *  start to health only, `oldEngineStarts`), the saved log. */
 async function rowEnd(r: Row, root: Root, app: AppRun): Promise<void> {
   listing(r, root, 'at the row\u{2019}s end')
-  await modelOk(r, app, 'the row\u{2019}s end')
+  const old = oldEngine()
+  const version = markerOf(winDir(root))?.version ?? null
+  if (old !== null && version !== null && version === markerOf(old)?.version) await oldEngineStarts(r, app)
+  else await modelOk(r, app, 'the row\u{2019}s end')
   await appLog(r, app, 'end')
+}
+/**
+ * The older engine (b9849) at a row's end: "it starts" is its llama-server reaching health, never a chat answer
+ * (orchestrator, H3a go, 2026-12-15: b9849 on Vulkan has hung mid-chat on this GTX 1070 Ti). A start that hangs (a server
+ * running, no health within 5 min) has its servers' threads (state and wait reason) recorded and is labelled, not read as
+ * the product's fault; a start that ended with no server of the engine fails.
+ */
+async function oldEngineStarts(r: Row, app: AppRun): Promise<void> {
+  const s = await modelRun(r, app, 'the older engine at the row\u{2019}s end (to health only)', 5 * MIN).catch((err: unknown) => {
+    r.note(`the older engine\u{2019}s start did not answer: ${String(err).slice(0, 200)}`)
+    return null
+  })
+  if (s !== null && s.running && s.healthy && s.backend !== 'mock') {
+    r.note(`the older engine starts (health on ${String(s.backend)}; no chat answer asked of it)`)
+    return
+  }
+  const servers = (await r.rowProcesses()).filter((p) => p.name.toLowerCase() === SERVER)
+  for (const p of servers) {
+    const threads = await r.ps
+      .run(`@((Get-Process -Id ${p.pid} -ErrorAction SilentlyContinue).Threads | Group-Object ThreadState, WaitReason | ForEach-Object { [string]$_.Name + ' x' + $_.Count }) -join '; '`, 60_000)
+      .catch((err: unknown) => `not read (${String(err).slice(0, 200)})`)
+    r.note(`B9849 HANG (labelled, not read as the product\u{2019}s fault): llama-server ${p.pid}, its threads: ${threads.trim()}`)
+  }
+  expect(servers.length, 'the older engine starts: a server of it runs (a hang is labelled, not failed)').toBeGreaterThan(0)
+}
+
+/** Whether this computer's engine plan has the `cpu\` safety net: the app's install put a `win\cpu\` (b12110 Vulkan on
+ *  Box-W has none). A half that needs one is labelled with NO_CPU_NET and passes (fix round 1, H3a). */
+const cpuNetIn = (root: Root): boolean => fs.existsSync(join(winDir(root), 'cpu'))
+const NO_CPU_NET = 'not on this computer\u{2019}s engine plan (no cpu\\ net)'
+/** What a start could persist for the next session: the GPU latch (`gpuAutoDisabled`, `gpuLastError`,
+ *  `gpuAutoDisabledEngine`), as one string to compare. */
+const latchOf = (app: AppRun): Promise<string> =>
+  page(app).eval<string>('window.api.getSettings().then((s) => JSON.stringify([s.gpuAutoDisabled, s.gpuLastError, s.gpuAutoDisabledEngine]))', 30_000)
+/** The mock runtime's own words in every reply (runtime/mock.ts:100-102). */
+const SIMULATED = 'this reply is simulated'
+/**
+ * A model start that ended on the ladder's rung-4 mock (factory.ts:832-837; #530 when the OS refused every rung) is never
+ * accepted silently (fix round 1, H3a): its designed outcome is checked. The notice in the window (`notice`, when not
+ * null), a reply that says it is simulated, and the GPU latch as it was before the start (nothing the next session keeps;
+ * #530: nothing persisted, nothing latched).
+ */
+async function mockOutcome(r: Row, app: AppRun, label: string, notice: string | null, latchBefore: string): Promise<void> {
+  const shown = notice === null ? '' : await bodyHolding(r, app, [notice], 60_000)
+  const reply = await page(app).run<string>(
+    "const c = await window.api.createConversation({ mode: 'chat' }); const m = await window.api.sendChatMessage(c.id, 'In one short sentence: what is a portable drive?'); return String(m.content || '')",
+    testBudgetMs(3 * MIN)
+  )
+  const latch = await latchOf(app)
+  r.note(`${label}: the start ended on the rung-4 mock; the notice ${notice === null ? 'not asked' : shown.includes(notice) ? 'shown' : 'NOT shown'}; a reply: ${JSON.stringify(reply.slice(0, 200))}; the GPU latch ${latch} (before the start ${latchBefore})`)
+  if (notice !== null) expect(shown, `${label}: the rung-4 mock\u{2019}s notice`).toContain(notice)
+  expect(reply, `${label}: the rung-4 mock\u{2019}s reply says it is simulated`).toContain(SIMULATED)
+  expect(latch, `${label}: nothing persisted that the next session would keep`).toBe(latchBefore)
 }
 
 /** The reinstall stand-in's verdict (split-t85c §1): LIB moved out of `win\` (within the root), a model start (the OS
  *  loader's "files damaged" verdict for the main build), the runtime stopped, LIB moved back. The session keeps the
  *  verdict, so **Install the AI engine again** is admitted (registerEngineIpc `repairable`). `keep` (R4): the model the
- *  ladder started on the `cpu\` net is left running. Answers the model start's status. */
+ *  ladder started on the `cpu\` net is left running. Without a `cpu\` net the start ends on the rung-4 mock, whose
+ *  designed outcome is checked (`mockOutcome`). Answers the model start's status. */
 async function verdict(r: Row, root: Root, app: AppRun, keep = false): Promise<RunSeen> {
   const file = join(winDir(root), LIB)
   const away = join(root.dir, 'hr-walk-aside', LIB)
+  const latch = await latchOf(app)
   fs.mkdirSync(dirname(away), { recursive: true })
   fs.renameSync(file, away)
   try {
     const seen = await modelRun(r, app, 'the stand-in\u{2019}s verdict', 5 * MIN)
+    if (seen.backend === 'mock') await mockOutcome(r, app, 'the stand-in\u{2019}s verdict', en['main.runtime.engineCannotRun'], latch)
     const until = Date.now() + 2 * MIN
     let problems = await problemsOf(app)
     while (!problems.some((p) => p.family === 'llama_cpp' && p.reason === 'files-damaged') && Date.now() < until) {
@@ -4834,7 +4904,7 @@ async function moment(r: Row, root: Root, app: AppRun, m: Moment, request: objec
     if (m === '1d-carry') {
       const cpu = fs.existsSync(join(win, 'cpu')) ? (fs.readdirSync(join(win, 'cpu')).filter((n) => fs.statSync(join(win, 'cpu', n)).isFile()).sort()[0] ?? null) : null
       if (cpu === null) {
-        r.note('1d-carry: the install folder has no cpu\\ net to carry')
+        r.note(`1d-carry: ${NO_CPU_NET}: no file in it to carry`)
         return { seen: false, job: null }
       }
       hA = await r.holdWhen(join(next, SERVER), 'Read', [{ path: join(next, MARKER) }], MOMENT_MS)
@@ -4929,8 +4999,8 @@ async function momentRow(r: Row, leg: EngineLeg, moments: readonly Moment[], mod
   const siblings = siblingsMake(r, root)
   let step = 0
   for (const m of moments) {
-    if (m === '1d-carry' && !fs.existsSync(join(winDir(root), 'cpu'))) {
-      r.note('1d-carry: the install folder has no cpu\\ net, so no carry to strike at: not walked')
+    if (m === '1d-carry' && !cpuNetIn(root)) {
+      r.note(`1d-carry: ${NO_CPU_NET}: no carry to strike at, not walked`)
       r.step(++step)
       continue
     }
@@ -4981,9 +5051,10 @@ async function r1(r: Row): Promise<void> {
     await r.hold(join(winDir(root, '.old'), LIB), 'ReadWrite')
     const server = await r.raceServer()
     const wait = r.raceWait(server, [{ path: join(winDir(root, '.old'), MARKER), gone: true }], 2 * MIN)
+    const t0 = Date.now()
     const start = settled(r.bare(root, at(root, exeName(VA)), { budgetMs: 120_000 }))
     const e = await wait.end
-    r.note(`recovery try ${k}: the watcher ${e.kind} ${e.detail}`)
+    r.note(`recovery try ${k}: the watcher ${e.kind} ${e.kind === 'seen' || e.kind === 'at-arming' ? `${e.at - t0} ms after the start began` : e.detail}`)
     if (e.kind === 'seen') {
       const stub = (await r.rowProcesses()).find((p) => p.name.toLowerCase() === exeName(VA).toLowerCase())
       if (stub !== undefined) await r.kill(stub.pid, `recovery try ${k}: the moment`)
@@ -5146,15 +5217,17 @@ async function modelsBody(r: Row, app: AppRun, texts: string[], ms = 60_000): Pr
   await page(app).run(`return await w.nav(${JSON.stringify(en['nav.models'])})`, 60_000)
   return bodyHolding(r, app, texts, ms)
 }
-/** A library moved out of `win\` (within the root) and a model start: the "files damaged" verdict. Answers the place it
- *  went to. */
+/** A library moved out of `win\` (within the root) and a model start: the "files damaged" verdict (without a `cpu\` net
+ *  the start ends on the rung-4 mock, its designed outcome checked). Answers the place it went to. */
 async function libraryOut(r: Row, root: Root, app: AppRun, label: string): Promise<{ file: string; away: string }> {
   const file = join(winDir(root), LIB)
   const away = join(root.dir, 'hr-walk-aside', LIB)
+  const latch = await latchOf(app)
   fs.mkdirSync(dirname(away), { recursive: true })
   fs.renameSync(file, away)
   r.note(`${label}: ${LIB} moved out of win\\`)
-  await modelRun(r, app, label, 5 * MIN)
+  const seen = await modelRun(r, app, label, 5 * MIN)
+  if (seen.backend === 'mock') await mockOutcome(r, app, label, en['main.runtime.engineCannotRun'], latch)
   await page(app).eval("window.api.stopRuntime().then(() => 'ok')", 120_000)
   return { file, away }
 }
@@ -5250,9 +5323,19 @@ async function rm3b(r: Row): Promise<void> {
  * R4: (a) the app's own model running on the engine (the ladder's `cpu\` net, after the stand-in's verdict) refuses the
  * job (`runtimeRunning`); (b) its main killed alone (`taskkill /PID <main> /F`, no `/T`) leaves that server running from
  * `win\cpu\`; a new session's job then meets it: `filesInUse`, or done with an unmarked `.old` the next start deletes.
+ * Both halves need the model running on the engine while the verdict stands, which only the `cpu\` net gives (a start
+ * of the main build drops the verdict, #655): without one they are labelled NO_CPU_NET and the row's end is walked.
  */
 async function r4(r: Row): Promise<void> {
   const { root, app } = await engineRoot(r, 'TE')
+  if (!cpuNetIn(root)) {
+    r.note(`R4 (a) and (b): ${NO_CPU_NET}: the model never runs on the engine while the verdict stands`)
+    r.step(1)
+    r.step(2)
+    await rowEnd(r, root, app)
+    await r.quit(app)
+    return
+  }
   const seen = await verdict(r, root, app, true)
   expect(seen.running && seen.backend !== 'mock', 'R4: the model runs on the engine (the cpu\\ net)').toBe(true)
   const refused = await jobStart(r, app, REINSTALL)
@@ -5311,10 +5394,14 @@ async function spaceFigures(app: AppRun): Promise<{ needed: number; free: number
 async function r6(r: Row): Promise<void> {
   const { root, app } = await engineRoot(r, 'TE')
   const file = join(root.dir, 'hr-walk-filler.bin')
+  // The job is the design's **Install the AI engine again** over the installed copy (split-t85c :96; T11.3l-linux 6.18 c),
+  // so "nothing touched" reads that copy; its plan is refused until the engine was found damaged (`repairable`): the
+  // verdict first (fix round 1, H3a).
+  await verdict(r, root, app)
   const plan = await enginePlan(app, REINSTALL)
   const archives = plan.items.reduce((n, i) => n + (i.sizeBytes ?? 0), 0)
+  r.note(`R6: the reinstall\u{2019}s plan: ${plan.items.map((i) => `${i.family} ${i.version} ${i.backend} ${String(i.sizeBytes)} bytes`).join('; ')}`)
   expect(archives, 'R6: the plan names its archives\u{2019} sizes').toBeGreaterThan(0)
-  await verdict(r, root, app)
   const before = treeHashes(winDir(root))
   const lead = en['main.engine.notEnoughSpace'].split('{needed}')[0]!
   const job = async (what: string): Promise<EngineJob | { refused: string }> =>
@@ -5364,7 +5451,7 @@ function unreadableSeen(log: readonly string[]): boolean {
  *  a model start: "try again"; the hold let go: the engine re-checked and runs. Norton's own first look observed. */
 async function d61x1(r: Row): Promise<void> {
   const t0 = Date.now()
-  const { root, app } = await engineRoot(r, 'TE')
+  const { root, app } = await engineRoot(r, 'TE', 'install', 'install')
   r.note(`\u{394}61-1: the security program since the install began: ${await securityState(r.ps, t0)}`)
   await holdBoth(r, root, LIB)
   await modelRun(r, app, '\u{394}61-1 held', 5 * MIN)
@@ -5437,7 +5524,7 @@ async function d61x4(r: Row): Promise<void> {
     const l2 = await appLog(r, app, 'cpu')
     r.note(`\u{394}61-4 (ii), the cpu\\ marker alone (observed): ${s.running ? `runs on ${String(s.backend)}` : 'does not run'}; "try again" ${unreadableSeen(l2) ? 'logged' : 'not logged'}; skip-legacy lines ${l2.filter((l) => l.includes('skip-legacy')).length}`)
     await releaseHolds(r)
-  } else r.note('\u{394}61-4 (ii): no cpu\\ net in win\\')
+  } else r.note(`\u{394}61-4 (ii): ${NO_CPU_NET}`)
   r.step(2)
   await rowEnd(r, root, app)
   await r.quit(app)
