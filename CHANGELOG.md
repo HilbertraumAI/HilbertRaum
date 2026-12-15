@@ -236,6 +236,10 @@ from its first public `1.0.0` release onward.
   empty it under the first. Each start now unpacks into a folder of its own. A start that is killed (in Task
   Manager, for example) leaves its folder in the temporary folder (`%TEMP%`), about 1.1 GB once the app had
   started; you can delete it while HilbertRaum is not running (#1043).
+- On Windows, installing or reinstalling the AI engine or the voice engine on a Kit (an exFAT drive) no longer
+  fails with "could not be unpacked". The engine's files were unpacked whole, but Windows' unpacking tool could
+  not give some of them their original dates on that kind of drive and reported a failure; it now leaves the dates
+  alone (#1100).
 
 ### Security
 
