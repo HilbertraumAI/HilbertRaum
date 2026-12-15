@@ -35,6 +35,7 @@ import { de } from '../../src/shared/i18n/de'
 import { en } from '../../src/shared/i18n/en'
 import { fileIdOrNull, substFree, substRemove } from './apply-harness'
 import { makeUstarFile, ustarMember } from './archives'
+import { hangBudgetMs, testBudgetMs } from './hang-budget'
 import { envelopeBytes, makeBundleSigners, type BundleSigner } from './update-bundles'
 import { REPO_ROOT } from './repo-files'
 
@@ -2088,7 +2089,10 @@ export class Row {
   async follow(kind: AppRun['kind'], root: Root, exe: string, stubPid: number, since: number, port: number | null, budgetMs?: number): Promise<AppRun> {
     const key = `${comparable(exe).split('\\').pop()}|${root.leg}`
     const first = !this.walk.firstStarts.has(key)
-    const budget = budgetMs ?? (first ? 180_000 : 60_000)
+    // A hang detector (P11a T11.1 review S3-1): 60 s, 180 s for a leg's first start, on the box; times 4 on CI, where
+    // windows-2025 took 13.4 to 15.1 s from a start to its window (the box's median 11.6 s). testBudgetMs, not
+    // hangBudgetMs: the latter's 45 s CI ceiling would narrow it.
+    const budget = budgetMs ?? testBudgetMs(first ? 180_000 : 60_000)
     const until = since + budget
     const profile = walkProfile()
     // S-14: every walk process seen while this start is followed (the root's exes, the walk's TEMP), for a stall's capture.
@@ -2297,11 +2301,12 @@ export class Row {
     }
   }
 
-  /** After a stall's bound (S-14): the start watched on for up to 180 s from its start; the moments its renderer, the
+  /** After a stall's bound (S-14): the start watched on for up to 180 s from its start (times 4 on CI); the moments its renderer, the
    *  walk profile's lockfile and a visible titled window appear are logged, and the walk processes that came meanwhile.
    *  Read only; the row still fails at its bound. */
   private async watchPast(kind: string, stubPid: number, since: number, watched: Map<number, Watched>, sample: () => Promise<WinProc[]>): Promise<void> {
-    const end = since + 180_000
+    // As far as a leg's first start's bound (follow's budget), on CI too.
+    const end = since + testBudgetMs(180_000)
     const known = new Set(watched.keys())
     let renderer = false
     let lockfile = false
@@ -2374,12 +2379,32 @@ export class Row {
   }
 
   /** A kill by process id (B6), refused unless the walk started the process and Node still holds it, or it runs from the
-   *  row's root or a recorded per-start folder and began after the row did, or it is the apply's cmd.exe (Q2). Logged. */
+   *  row's root or a recorded per-start folder and began after the row did, or it is the apply's cmd.exe (Q2). Logged.
+   *  F-1 (P11a run 1, windows-2025, M2's CLEAN): a process still listed with no readable path is one that is ending (there,
+   *  the main of a stub a tree kill had just ended). It is listed again until it leaves the list (`gone`, logged) or its
+   *  path reads (then judged by the rules), for hangBudgetMs(5 s); listed with no path after that, it is refused as
+   *  before. A process listed again under its id with another creation time is another process: the one asked for is
+   *  gone. */
   async kill(pid: number, reason: string, graceful = false): Promise<'killed' | 'gone'> {
-    const p = (await processes(this.ps)).find((x) => x.pid === pid)
+    let p = (await processes(this.ps)).find((x) => x.pid === pid)
     if (!p) return 'gone'
     const child = this.walk.spawned.get(pid)
     const ours = child !== undefined && child.exitCode === null && pid !== this.walk.decoyPid && pid !== this.walk.decoyCmdPid
+    if (!ours && p.path === '') {
+      const first = p
+      const t0 = Date.now()
+      const until = t0 + hangBudgetMs(5_000)
+      while (p.path === '' && Date.now() < until) {
+        await nap(100)
+        const again: WinProc | undefined = (await processes(this.ps)).find((x) => x.pid === pid)
+        if (again === undefined || (first.created !== 0 && again.created !== 0 && again.created !== first.created)) {
+          this.run.log(`kill ${pid}: listed with no path (ending), gone ${Date.now() - t0} ms later: no kill (${reason})`)
+          return 'gone'
+        }
+        p = again
+      }
+      if (p.path !== '') this.run.log(`kill ${pid}: listed with no path, its path read ${Date.now() - t0} ms later: ${redact(p.path)}`)
+    }
     const inRoot = p.path !== '' && p.created >= this.started - 1000 && (this.roots.some((r) => inside(r.dir, p.path) || inside(r.path, p.path)) || [...this.walk.unpack].some((u) => inside(u, p.path)))
     const apply = this.isApplyCmd(p)
     if (!ours && !inRoot && !apply) refuse(`a kill of ${pid} (${redact(p.path)}) is outside the kill rules`)

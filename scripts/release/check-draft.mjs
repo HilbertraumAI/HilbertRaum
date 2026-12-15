@@ -172,7 +172,10 @@ export const SUPPORTED_TAG_KEYS = Object.freeze(['tag', 'first_kit_build', 'supp
 /** The update walk's workflow (W-35; P11a T11.1 built it): its file, the name it gives itself, and the events of a run
  *  that counts (CF-92): a push (its trigger names walk/** only) and a dispatch (T11.15's, on master's head). A run of any
  *  other event never counts: a pull request's run, above all, ran the workflow text of another commit than the one it
- *  names. update-walk-workflow.test.ts holds the file's name and triggers to these. */
+ *  names. update-walk-workflow.test.ts holds the file's name and triggers to these. Never rename the workflow (P11a
+ *  T11.1 review S3-7): the name pin can fire only after a rename, and then it refuses real walks of earlier tags (gh's
+ *  run list may name a past run by the workflow's name of the day, not verified); the --workflow filter already picks
+ *  the file, and the event pin does the work. */
 export const UPDATE_WALK_WORKFLOW = 'update-walk.yml'
 export const UPDATE_WALK_NAME = 'update-walk'
 export const UPDATE_WALK_EVENTS = Object.freeze(['push', 'workflow_dispatch'])

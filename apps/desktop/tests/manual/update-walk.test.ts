@@ -993,7 +993,10 @@ describe.runIf(part('1'))('update walk part 1: the core', () => {
         assertH(r, p)
         const cmd = await applyCmd(r)
         expect(checkJ1(p.f, lines(r, p)), 'J1').toEqual([])
-        const timeout = await line(r, root, p.f.offset, (l) => isLine(l, applyWriter(VB), 'timeout', 'attempts='), 'timeout attempts=', 170_000)
+        // A hang detector (P11a T11.1 review S3-1): the wait's 7,500 attempts took 99.8 s on the box (12.5 ms each); on
+        // windows-2025 an attempt took 16.8 ms. testBudgetMs: 170 s on the box, times 4 on CI (hangBudgetMs's 45 s CI
+        // ceiling would narrow it). The time itself is recorded below, never asserted.
+        const timeout = await line(r, root, p.f.offset, (l) => isLine(l, applyWriter(VB), 'timeout', 'attempts='), 'timeout attempts=', testBudgetMs(170_000))
         r.run.time('J1 bound (press to timeout)', Date.now() - p.at, root.leg)
         r.note(timeout)
         const until = Date.now() + 15_000

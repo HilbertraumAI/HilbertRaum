@@ -17,6 +17,7 @@ through `tests/helpers/release-tooling-scenarios.ts`) read these files only: no 
 | `gh-answers/commit-v0.1.66.json` | `gh api repos/…/commits/refs/tags/v0.1.66` | `sha` |
 | `gh-answers/run-list-release-v0.1.66.json` | `gh run list --workflow release.yml --commit <that sha> --json databaseId,status,conclusion,headSha,workflowName,event` | as answered (one green `release` run): the shape of a green run, since `update-walk.yml` does not exist before P11a |
 | `gh-answers/run-list-update-walk-missing.json` | `gh run list --workflow update-walk.yml --commit <that sha> --json …` | gh's exit status (1), its standard output (empty) and its error line (HTTP 404: the workflow does not exist yet) |
+| `gh-answers/run-list-update-walk-49436639116.json` | `gh run list --workflow update-walk.yml --commit dc8d8a4b17c0902e32cb5a201ba08b87fb15f250 --json databaseId,status,conclusion,headSha,workflowName,event`, gh's answer on 2026-12-15, taken by the P11a orchestrator once run `49436639116` (the push of `walk/p11a-1`, T11.1's first hosted walk) had ended; added by T11.1's fix round 1 (review S3-7) | byte for byte as gh printed it (one run, `completed`, `failure`, `push`, `update-walk`): the real shape of this workflow's runs. A failed walk is no walk: it serves the refused row, its commit made the tag's |
 
 What these answers are, on 2026-11-28: v0.1.66 is the Latest release, a DIY release published without pre-release and
 without an envelope (`hilbertraum-release.dsse.json`): the GAP-38 state, which the post-publish check refuses for a DIY
@@ -24,9 +25,10 @@ release from release 1 on. `releases/latest/download/hilbertraum-release.dsse.js
 beyond gh): the rows that need its answer use a status-only stand-in (HTTP 404), which is what GitHub answers for an
 asset name the Latest release does not carry.
 
-Rows that need a draft, a Kit release or an update-walk run (none exists yet) take these answers' shapes and change only
-the values a scenario names (the tag, the flags, the assets' names, sizes and digests, a run's commit), field for field
-in the recorded form.
+Rows that need a draft, a Kit release or an update-walk run (none existed on 2026-11-28; on 2026-12-15 one failed run,
+recorded above, and no green one) take these answers' shapes and change only the values a scenario names (the tag, the
+flags, the assets' names, sizes and digests, a run's commit, conclusion or event), field for field in the recorded form.
+A green walk run is release.yml's recorded run with the walk run's workflow name and event.
 
 ## `authenticode/node-24.13.0-certificate-table.der`
 

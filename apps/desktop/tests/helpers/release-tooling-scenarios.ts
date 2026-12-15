@@ -468,6 +468,9 @@ export const ghApi = (path: string): string[] => ['api', '--hostname', GH_HOSTNA
 export const ghApiPaginated = (path: string): string[] => ['api', '--hostname', GH_HOSTNAME, '--paginate', path]
 export const ghReleaseView = (tag: string): string[] => ['release', 'view', tag, '--repo', GH_REPO_ARG, '--json', 'tagName,isDraft,isPrerelease,assets']
 export const ghRunList = (sha: string): string[] => ['run', 'list', '--repo', GH_REPO_ARG, '--workflow', 'update-walk.yml', '--commit', sha, '--json', 'databaseId,status,conclusion,headSha,workflowName,event']
+/** gh's real answer for update-walk.yml (P11a T11.1 review S3-7; check-draft/PROVENANCE.md): the first hosted walk, run
+ *  49436639116 (walk/p11a-1, the commit dc8d8a4b), which failed. */
+export const WALK_RUN_CAPTURE = 'run-list-update-walk-49436639116.json'
 export const RECORDED_TAGS = recorded<Array<{ tag_name: string }>>('releases-list.json').map((r) => r.tag_name)
 export const SUPPORTED_FILE = ['scripts', 'release', 'supported-tags.json']
 export const hex = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
@@ -752,13 +755,18 @@ export function cdWorld(label: string, o: CdOptions = {}): CdWorld {
   // The mirror holds every asset, each GitHub's bytes (record §9.9; O14).
   for (const a of assetEntries) hashes.set(mirrorDownload(tag, a.name), { status: 200, size: a.size, sha256: a.digest.slice('sha256:'.length) })
   const run = recorded<Array<Record<string, unknown>>>('run-list-release-v0.1.66.json')[0]
+  const walkRuns = recorded<Array<Record<string, unknown>>>(WALK_RUN_CAPTURE)
   const walkKind = o.walk ?? 'green'
-  // A walk run as update-walk.yml makes one (CF-92): the workflow's name, a push (from walk/**), on the tag's commit; the
-  // recorded run is release.yml's, so the name and the event are set here, the event although the record's is a push too.
+  // A walk run as update-walk.yml makes one (CF-92), on the tag's commit. `red`: gh's real answer for the first hosted
+  // walk, a failed run, its commit made the tag's (review S3-7: a failed walk is no walk). `green`: no green walk is
+  // recorded yet, so release.yml's recorded green run with the real walk run's workflow name and event (a push, from
+  // walk/**).
   const walk = (sha: string): GhAnswer =>
     walkKind === 'missing'
       ? (recorded('run-list-update-walk-missing.json') as unknown as GhAnswer)
-      : { status: 0, stdout: JSON.stringify([{ ...run, headSha: sha, workflowName: 'update-walk', event: 'push', conclusion: walkKind === 'green' ? 'success' : 'failure' }]), stderr: '' }
+      : walkKind === 'red'
+        ? { status: 0, stdout: JSON.stringify(walkRuns.map((r) => ({ ...r, headSha: sha }))), stderr: '' }
+        : { status: 0, stdout: JSON.stringify([{ ...run, headSha: sha, workflowName: walkRuns[0]!.workflowName, event: walkRuns[0]!.event }]), stderr: '' }
   return { options: o, root, checkout, assets, tag, envelope, payload: p, releases, published, latest, remoteCommits, fetches, hashes, walk }
 }
 
