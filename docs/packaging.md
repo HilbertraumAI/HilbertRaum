@@ -71,7 +71,7 @@ master pipeline** that produces a finished, sellable drive (see the last section
     wedged in uninterruptible I/O can outlive even that) — an accepted residual: rejecting only after
     the child's exit would reintroduce the unbounded wait this fix removes. Since #986 such a late
     tar writes into the staging folder `<os>.new/`, never the install folder.
-    **`tar` runs from inside the target and gets `-xf ./<archive>`, with no `-C`** (#856), on every
+    **`tar` runs from inside the target and gets `-xmf ./<archive>`, with no `-C`** (#856), on every
     host. Windows' tar (bsdtar) converts the paths on its command line through the ANSI code page,
     so under a Cyrillic or Japanese folder on a Western Windows an absolute archive path failed with
     "Error opening archive" and a `-C` with "could not chdir"; the child's working directory
@@ -80,6 +80,14 @@ master pipeline** that produces a finished, sellable drive (see the last section
     from the yaml's `version` is not checked. The `./` keeps a name starting with `-` from meaning
     stdin and one holding a `:` from meaning GNU tar's `host:file`. `extractWithTar` refuses an
     archive kept anywhere else, since its path would have to go on the command line again.
+    **The `-m` leaves the member times alone** (#1100; bsdtar and GNU tar read it alike). On an exFAT
+    folder (a Kit's drive) Windows' tar unpacked every file whole but could not set the times exFAT
+    rejects (a zip member with no extra field, as in the whisper release zip; a stored NTFS time of
+    0, as llama.cpp's `ggml-vulkan.dll` has), printed "Can't restore time" and exited 1, so the
+    install failed with "could not be unpacked". The files now carry the time they were unpacked,
+    which nothing checks against the archive (the marker records each file's sha256). NTFS restores
+    those times, so CI cannot show the failure: the `HILBERTRAUM_EXFAT_DIR` row in
+    `engine-download.test.ts` runs the OS's tar into a folder on a real exFAT drive.
     **The in-use guard is per family** (F-32): a `llama_cpp` (re-)install replaces the dir EVERY
     llama-server sidecar runs from (chat + embedder + reranker + vision + translation), so it is
     refused while any of them has a live child; a `whisper_cpp` install is refused mid-transcription/
