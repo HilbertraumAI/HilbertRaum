@@ -30,7 +30,14 @@
 //   spelling `\\localhost\<letter>$\…` (Q8: a marker written through it first; the guards judge the local folder it maps
 //   to, `uncLocal`); the race means (`HrWalkRace`: a spin on paths by GetFileAttributesW, which keeps no handle and asks
 //   no Restart Manager, and at the moment one holds a kill by TerminateProcess through a handle opened at arming, only of
-//   a process the kill rules let the row end, only while it is the process created then); a window minimized.
+//   a process the kill rules let the row end, only while it is the process created then); a window minimized;
+// - P11a T11.8 C4, parts 6 and 7 (the engine rows; design.md §1.3 and §1.4 as ruled, brief-impl-3's changes): leg P, the
+//   pull stick's walk folder `<letter>:\HR-P11a\T11.8` (`pullParent`: never C:, D: or E:, a removable drive whose top
+//   level holds only `HR-P11a` and `System Volume Information`; its bus recorded on every root by usb-port-speed.ps1,
+//   never refused), and leg V, R7-W's virtual disk; holds armed now and taken at a moment (`holdWhen`); the engine
+//   install's tar.exe under a recorded main in the kill rules (a race kill of the main leaves it running); a kill without
+//   `/T` (R4); the owner's steps (a console window of the walk's own that shows the step and beeps, a bounded wait, no
+//   click while it waits).
 //
 // Importing this file starts nothing, reads no file and runs no PowerShell: a part's hooks do that.
 
@@ -73,6 +80,22 @@ export const USB_PORT_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_USB_PORT'
 export const LAST_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_LAST'
 /** Part 5: the model file copied onto each timing root (design §2.3), read only: `qwen3-4b-instruct-q4.gguf`. */
 export const MODEL_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_MODEL'
+/** Part 7 (C4, brief-impl-3 change 1): the pull stick's walk folder `<letter>:\HR-P11a\T11.8` (`pullParent`): never C:,
+ *  D: or E:, a removable drive whose top level holds only `HR-P11a` and `System Volume Information`. */
+export const PULL_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_PULL'
+/** Part 6, RM-1a's true update (split-t85c §1 "Update job"): an older engine's install folder (`…\runtime\llama.cpp\win`,
+ *  b9849 on this box's D:), copied onto the root, read only. */
+export const OLD_ENGINE_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_OLD_ENGINE'
+/** Δ61-16 (parts 6 and 7), each read only and optional: a knowledge pack (`.zim`) to serve and manage, and a folder
+ *  holding the speech model's two files (`ggml-small.bin`, `ggml-silero-v5.1.2.bin`: `models\transcriber\`'s) for a first
+ *  dictation. Unset: that half is written as not walked. */
+export const ZIM_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_ZIM'
+export const SPEECH_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_SPEECH'
+/** Part 7, R7-W (rulings A11): the virtual disk's walk folder `<letter>:\HR-P11a\T11.8` once the owner's first admin
+ *  prompt attached it (`vhdParent`); never C:, D:, E: or the pull stick's letter. */
+export const VHD_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_VHD'
+/** Part 7, Q14: the letter (`H:`) the owner's PC D stick gets on this box; the walk only watches the owner start it. */
+export const PCD_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_PCD'
 
 export const VA = '0.1.66-e2e'
 export const VB = '0.1.67-e2e'
@@ -1528,8 +1551,9 @@ export async function makeBuilds(run: Run): Promise<BuildsManifest> {
 /** A: a folder in the run folder under the temp folder; N: the non-ASCII one there; E: the stick's walk folder (part 3);
  *  TF and TE (part 5, P11a T11.8): the timing legs' walk folders on the USB 2 stick (F:) and the USB 3 stick (E:); U
  *  (part 4, P11a T11.8, the UNC row, Q8): the run folder's folder `U` as the app sees it through its loopback spelling
- *  `\\localhost\<letter>$\…`. */
-export type Leg = 'A' | 'N' | 'E' | 'TF' | 'TE' | 'U'
+ *  `\\localhost\<letter>$\…`; P (part 7, P11a T11.8 C4): the pull stick's walk folder (`pullParent`); V (part 7, R7-W):
+ *  the virtual disk's walk folder (`vhdParent`). */
+export type Leg = 'A' | 'N' | 'E' | 'TF' | 'TE' | 'U' | 'P' | 'V'
 export interface Root {
   row: string
   leg: Leg
@@ -1557,7 +1581,92 @@ export function allowedParents(): string[] {
     const folder = process.env[timingVariable(leg)]
     if (folder !== undefined && folder !== '') parents.push(timingParent(folder, leg))
   }
+  // C4: part 7's pull stick and R7-W's virtual disk, by their shape and letter only (a root's making reads the drive).
+  for (const [variable, parent] of PART7_FOLDERS) {
+    const folder = process.env[variable]
+    if (folder !== undefined && folder !== '') parents.push(parent(folder))
+  }
   return parents
+}
+
+/** The pull stick's drive as Windows reports it (`pullDrive`): its type (System.IO.DriveType's name) and its top level. */
+export interface PullDrive {
+  type: string
+  top: readonly string[]
+}
+/** The names a pull stick's top level may hold (C4, brief-impl-3 change 1), lower-cased. */
+const PULL_TOP = new Set(['hr-p11a', 'system volume information'])
+/**
+ * Part 7's pull stick (P11a T11.8 C4, brief-impl-3 change 1, which replaces rulings Q9's backup of a folder on F:): the
+ * folder PULL_VARIABLE names is a walk parent only as `<letter>:\HR-P11a\T11.8`, never on C: (no stick), D: (a real Kit)
+ * or E: (the USB 3 stick, never pulled). With `drive` (a root's making, G0): the drive must be removable, and its top
+ * level hold nothing but the folder's parent `HR-P11a` and `System Volume Information`, so a pull can damage nothing else
+ * on it. Throws GuardRefusal; answers the folder. Pure.
+ */
+export function pullParent(folder: string, drive?: PullDrive): string {
+  if (!/^[A-Za-z]:\\HR-P11a\\T11\.8$/.test(folder)) refuse(`${PULL_VARIABLE} is not <letter>:\\HR-P11a\\T11.8`)
+  const letter = folder[0]!.toUpperCase()
+  if (letter === 'C' || letter === 'D' || letter === 'E') refuse(`the pull stick may not be ${letter}: (C: is no stick, D: is a real Kit, E: is never pulled)`)
+  if (drive === undefined) return folder
+  if (drive.type !== 'Removable') refuse(`the pull stick\u{2019}s drive ${letter}: is no removable drive (${drive.type === '' ? 'its type not read' : drive.type})`)
+  const other = drive.top.filter((name) => !PULL_TOP.has(name.toLowerCase()))
+  if (other.length > 0) refuse(`the pull stick\u{2019}s top level holds more than HR-P11a and System Volume Information: ${other.length} other (${other.slice(0, 5).join(', ')})`)
+  return folder
+}
+/** The facts `pullParent` judges, read now: System.IO.DriveInfo's type of `letter`'s drive and its top level's names.
+ *  A drive that is not there reads as `NoRootDirectory` with an empty top level. */
+export function pullDrive(letter: string): PullDrive {
+  if (!/^[A-Za-z]$/.test(letter)) refuse(`no drive letter: ${letter}`)
+  const r = spawnSync(join(SYSTEM32(), 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', `[string]([System.IO.DriveInfo]::new('${letter.toUpperCase()}').DriveType)`], {
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 60_000
+  })
+  const type = String(r.stdout ?? '').trim()
+  let top: string[] = []
+  try {
+    top = fs.readdirSync(`${letter.toUpperCase()}:\\`)
+  } catch {
+    // no drive there: its type says so
+  }
+  return { type, top }
+}
+/** R7-W's virtual disk (rulings A11): VHD_VARIABLE's folder `<letter>:\HR-P11a\T11.8`, never on C:, D:, E: or the pull
+ *  stick's letter. Pure. */
+export function vhdParent(folder: string): string {
+  if (!/^[A-Za-z]:\\HR-P11a\\T11\.8$/.test(folder)) refuse(`${VHD_VARIABLE} is not <letter>:\\HR-P11a\\T11.8`)
+  const letter = folder[0]!.toUpperCase()
+  const pull = process.env[PULL_VARIABLE]
+  if (letter === 'C' || letter === 'D' || letter === 'E' || (pull !== undefined && pull !== '' && pull[0]!.toUpperCase() === letter)) refuse(`the virtual disk may not be ${letter}: (C:, D:, E: and the pull stick are refused)`)
+  return folder
+}
+/** Part 7's walk folders: the pull stick's and the virtual disk's, each by its variable. */
+const PART7_FOLDERS: ReadonlyArray<readonly [string, (folder: string) => string]> = [
+  [PULL_VARIABLE, (folder) => pullParent(folder)],
+  [VHD_VARIABLE, vhdParent]
+]
+
+/**
+ * C4 (brief-impl-3 change 1): the bus of a part 7 root's drive, read by usb-port-speed.ps1 (Q11's variables) on the port
+ * USB_PORT_VARIABLE names and written to `log`; never refused. Answers `USB 2`, `USB 3`, or the reason it was not read.
+ */
+export function busOf(log: (line: string) => void, what: string): string {
+  const script = process.env[USB_SCRIPT_VARIABLE] ?? ''
+  const port = process.env[USB_PORT_VARIABLE] ?? ''
+  if (!isAbsolute(script) || basename(script).toLowerCase() !== 'usb-port-speed.ps1' || !fs.existsSync(script) || !/^\d{1,3}$/.test(port)) {
+    const said = `not read (${USB_SCRIPT_VARIABLE} or ${USB_PORT_VARIABLE} not given)`
+    log(`bus (${what}): ${said}`)
+    return said
+  }
+  const res = spawnSync(join(SYSTEM32(), 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, '-Ports', port], {
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 60_000
+  })
+  const v = usbVerdict(String(res.stdout ?? ''), Number(port))
+  const bus = v.usb2 ? 'USB 2' : v.line !== null && /\boperatingAtSuperSpeed=True\b/.test(v.line) ? 'USB 3' : `not read (${v.why})`
+  log(`bus (${what}): ${bus}; ${v.line ?? `no line for port ${port} (exit ${String(res.status)})`}`)
+  return bus
 }
 export function stickParent(stick: string): string {
   if (!/^[A-Za-z]:\\HR-P7\\T7\.7b$/.test(stick)) refuse(`${STICK_VARIABLE} is not <letter>:\\HR-P7\\T7.7b`)
@@ -1575,12 +1684,16 @@ export function timingParent(folder: string, leg: 'TF' | 'TE'): string {
   if (letter === 'C' || letter === 'D') refuse(`a timing leg may not be on ${letter}: (D: is a real Kit, C: is no stick)`)
   return folder
 }
-/** The timing legs' walk folders on F: (an F: path is let through only inside one). */
+/** The timing legs' and (C4) part 7's walk folders on F: (an F: path is let through only inside one). */
 function fParents(): string[] {
   const out: string[] = []
   for (const leg of ['TF', 'TE'] as const) {
     const folder = process.env[timingVariable(leg)]
     if (folder !== undefined && folder !== '' && folder[0]!.toUpperCase() === 'F') out.push(timingParent(folder, leg))
+  }
+  for (const [variable, parent] of PART7_FOLDERS) {
+    const folder = process.env[variable]
+    if (folder !== undefined && folder !== '' && folder[0]!.toUpperCase() === 'F') out.push(parent(folder))
   }
   return out
 }
@@ -1611,7 +1724,7 @@ export function checkPlace(path: string, kind: 'new-root' | 'delete'): void {
   if (!isAbsolute(path) || !/^[A-Za-z]:\\/.test(path)) refuse(`not an absolute drive path: ${redact(path)}`)
   const letter = path[0]!.toUpperCase()
   if (letter === 'D') refuse('D: is a real Kit and is never touched')
-  if (letter === 'F' && !fParents().some((p) => inside(p, path))) refuse('F: is refused outside the timing leg\u{2019}s walk folder (P11a T11.8)')
+  if (letter === 'F' && !fParents().some((p) => inside(p, path))) refuse('F: is refused outside a named walk folder (the timing leg\u{2019}s, part 7\u{2019}s; P11a T11.8)')
   if (/^[A-Za-z]:\\?$/.test(path)) refuse('a drive root is never a walk path')
   const parents = allowedParents()
   const parent = parents.find((p) => inside(p, path))
@@ -1699,8 +1812,8 @@ export function statedMinutes(worstMs: number): number {
   return Math.ceil(Math.max(1.25 * worstMs, worstMs + 30_000) / 60_000)
 }
 
-/** The run's folders on the sticks (leg E's `<stick>\<run>`, legs TF and TE's `<folder>\hr-walk-<run>`), each only when its
- *  marker names this run: what the final teardown removes beside the run folder. */
+/** The run's folders on the sticks (leg E's `<stick>\<run>`, legs TF, TE, P and V's `<folder>\hr-walk-<run>`), each only
+ *  when its marker names this run: what the final teardown removes beside the run folder. */
 export function stickRunDirs(run: Run): string[] {
   const dirs: string[] = []
   const add = (dir: string): void => {
@@ -1715,6 +1828,10 @@ export function stickRunDirs(run: Run): string[] {
   for (const leg of ['TF', 'TE'] as const) {
     const folder = process.env[timingVariable(leg)]
     if (folder !== undefined && folder !== '') add(join(timingParent(folder, leg), `hr-walk-${run.id}`))
+  }
+  for (const [variable, parent] of PART7_FOLDERS) {
+    const folder = process.env[variable]
+    if (folder !== undefined && folder !== '') add(join(parent(folder), `hr-walk-${run.id}`))
   }
   return dirs
 }
@@ -2226,6 +2343,48 @@ export async function holdFile(path: string, access: 'Read' | 'ReadWrite', share
   return { path, release: releaser(child) }
 }
 
+/**
+ * C4 (the engine rows): a hold armed now and taken later. A PowerShell process says ARMED, spins (no sleep, no handle on
+ * the paths) until one of `when` holds (a path there, or with `gone` not there; none: at once), then opens `path`
+ * (FileMode.Open, `access`, `share`) again and again until it holds it (HELD and the moment, epoch ms) or `ms` passed
+ * since its start (MISSED, and it ends). A file another program holds open or has not yet made is so taken the moment it
+ * can be: tar's freshly written member right after tar closes it, or a folder's file right after a rename made the
+ * folder. It lets go when its input closes (`release`).
+ */
+export async function holdWhen(path: string, access: 'Read' | 'ReadWrite', share: 'Read' | 'ReadWrite' | 'None', when: readonly RaceTarget[], ms: number, onSpawn: (child: ChildProcess) => void): Promise<Hold & { held: Promise<number | null> }> {
+  const script =
+    "$now = { [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }; $end = (& $now) + [int64]$env:HRW_MS; $w = @(); if ($env:HRW_WHEN) { $w = $env:HRW_WHEN.Split('|') }; [Console]::Out.WriteLine('ARMED'); [Console]::Out.Flush(); $ok = $w.Count -eq 0; " +
+    "while (-not $ok) { foreach ($t in $w) { $p = $t.Substring(1); $there = [System.IO.File]::Exists($p) -or [System.IO.Directory]::Exists($p); if (($t.StartsWith('+')) -eq $there) { $ok = $true; break } }; if (-not $ok -and (& $now) -gt $end) { break } }; " +
+    "$fs = $null; while ($ok -and $fs -eq $null) { try { $fs = [System.IO.File]::Open($env:HRW_HOLD, 'Open', $env:HRW_ACCESS, $env:HRW_SHARE) } catch { if ((& $now) -gt $end) { break } } }; " +
+    "if ($fs -eq $null) { [Console]::Out.WriteLine('MISSED'); [Console]::Out.Flush(); exit 0 }; [Console]::Out.WriteLine('HELD ' + (& $now)); [Console]::Out.Flush(); [void][Console]::In.ReadLine(); $fs.Close()"
+  const child = spawn(join(SYSTEM32(), 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', script], {
+    env: { ...process.env, HRW_HOLD: path, HRW_ACCESS: access, HRW_SHARE: share, HRW_MS: String(ms), HRW_WHEN: when.map((t) => `${t.gone === true ? '-' : '+'}${t.path}`).join('|') },
+    stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true
+  })
+  onSpawn(child)
+  let out = ''
+  let err = ''
+  child.stdout?.setEncoding('utf8').on('data', (d: string) => (out += d))
+  child.stderr?.setEncoding('utf8').on('data', (d: string) => (err += d))
+  child.stdin?.on('error', () => undefined)
+  const armedUntil = Date.now() + 30_000
+  while (!out.includes('ARMED')) {
+    if (child.exitCode !== null || Date.now() > armedUntil) throw new Error(`the hold on ${redact(path)} was not armed: ${err.trim() || out.trim() || 'no ARMED line'}`)
+    await nap(50)
+  }
+  const held = (async (): Promise<number | null> => {
+    const until = Date.now() + ms + 30_000
+    for (;;) {
+      const m = /HELD (\d+)/.exec(out)
+      if (m !== null) return Number(m[1])
+      if (out.includes('MISSED') || child.exitCode !== null || Date.now() > until) return null
+      await nap(20)
+    }
+  })()
+  return { path, release: releaser(child), held }
+}
+
 /** The #888 save fault (rulings Q4): a PowerShell process opens `path` (ReadWrite, sharing ReadWrite, as SQLite's own
  *  handle allows) and takes LockFile on `length` bytes at `offset`, trying every 50 ms for at most `tryMs`; READY with
  *  its try count once held, FAILED when the bytes could not be taken. Released by the row (Unlock, then the close). */
@@ -2508,6 +2667,8 @@ export class Row {
   private readonly until: number | null
   /** The real %TEMP%'s per-start folders when the row began (the guard of `escapedTemp`). */
   private readonly realTempBefore: Set<string>
+  /** C4: the bus the row's last pull-stick root was read on (`busOf`), for the USB 2 rows' words. */
+  bus: string | null = null
 
   constructor(
     readonly walk: Walk,
@@ -2556,18 +2717,22 @@ export class Row {
   // ---- roots
 
   /** A new root (B5): an empty, marked folder, its layout, and a `subst` letter on every leg but N and U. Leg TF reads the
-   *  USB check first (Q11); leg U writes a marker through its loopback spelling first (Q8, `uncMarker`). `keep`: the root
-   *  outlives the row's CLEAN (Root.kept). */
+   *  USB check first (Q11); leg P (C4) judges the pull stick's drive (`pullParent` with `pullDrive`) and records its bus
+   *  (`busOf`, never refused); leg U writes a marker through its loopback spelling first (Q8, `uncMarker`). `keep`: the
+   *  root outlives the row's CLEAN (Root.kept). */
   root(leg: Leg, opts: { gate?: boolean; suffix?: string; exe?: 'vA' | 'none'; keep?: boolean } = {}): Root {
     const m = this.walk.manifest
     let runDir: string
     let dir: string
-    if (leg === 'E' || leg === 'TF' || leg === 'TE') {
-      const variable = leg === 'E' ? STICK_VARIABLE : timingVariable(leg)
+    if (leg === 'E' || leg === 'TF' || leg === 'TE' || leg === 'P' || leg === 'V') {
+      const variable = leg === 'E' ? STICK_VARIABLE : leg === 'P' ? PULL_VARIABLE : leg === 'V' ? VHD_VARIABLE : timingVariable(leg)
       const folder = process.env[variable]
       if (folder === undefined || folder === '') refuse(`leg ${leg} needs ${variable}`)
-      const parent = leg === 'E' ? stickParent(folder!) : timingParent(folder!, leg)
+      // C4: the pull stick is judged with its drive's facts read now (a pull can damage nothing else on it), and its bus
+      // recorded, never refused (brief-impl-3 change 1).
+      const parent = leg === 'E' ? stickParent(folder!) : leg === 'P' ? pullParent(folder!, pullDrive(folder![0]!)) : leg === 'V' ? vhdParent(folder!) : timingParent(folder!, leg)
       if (leg === 'TF') checkUsb2((line) => this.note(line), `root ${this.name}${opts.suffix ?? ''}`)
+      if (leg === 'P') this.bus = busOf((line) => this.note(line), `root ${this.name}${opts.suffix ?? ''}`)
       if (!fs.existsSync(parent)) fs.mkdirSync(parent, { recursive: true })
       runDir = join(parent, leg === 'E' ? this.run.id : `hr-walk-${this.run.id}`)
       if (!fs.existsSync(runDir)) {
@@ -3092,8 +3257,9 @@ export class Row {
    *  path reads (then judged by the rules), for hangBudgetMs(5 s); listed with no path after that, it is refused as
    *  before. A process listed again under its id with another creation time is another process: the one asked for is
    *  gone. The taskkill is bounded (`taskkill`, T11.8's H1): one that did not return is noted by the pid, and CLEAN then
-   *  names the processes left. */
-  async kill(pid: number, reason: string, graceful = false): Promise<'killed' | 'gone'> {
+   *  names the processes left. `alone` (C4, R4): `/F` without `/T`, so the process's children stay (a killed app's
+   *  engine server left running). */
+  async kill(pid: number, reason: string, graceful = false, alone = false): Promise<'killed' | 'gone'> {
     let p = (await processes(this.ps)).find((x) => x.pid === pid)
     if (!p) return 'gone'
     const child = this.walk.spawned.get(pid)
@@ -3114,20 +3280,26 @@ export class Row {
       if (p.path !== '') this.run.log(`kill ${pid}: listed with no path, its path read ${Date.now() - t0} ms later: ${redact(p.path)}`)
     }
     if (!this.killable(p)) refuse(`a kill of ${pid} (${redact(p.path)}) is outside the kill rules`)
-    const args = graceful ? ['/PID', String(pid)] : ['/PID', String(pid), '/T', '/F']
+    const args = graceful ? ['/PID', String(pid)] : alone ? ['/PID', String(pid), '/F'] : ['/PID', String(pid), '/T', '/F']
     const left = await taskkill(pid, args)
-    this.run.log(`${graceful ? 'close' : 'kill'} ${pid} parent ${p.parent} ${redact(p.path)} "${redact(p.command)}": ${reason}`)
+    this.run.log(`${graceful ? 'close' : alone ? 'kill (alone)' : 'kill'} ${pid} parent ${p.parent} ${redact(p.path)} "${redact(p.command)}": ${reason}`)
     if (left !== null) this.note(`${reason}: ${left}`)
     return 'killed'
   }
 
   /** The kill rules (B6): the walk started the process and Node still holds it, or it runs from the row's root or a
-   *  recorded per-start folder and began after the row did, or it is the apply's cmd.exe (Q2). */
+   *  recorded per-start folder and began after the row did, or it is the apply's cmd.exe (Q2), or (C4) it is the
+   *  engine install's tar (`engineTar`). */
   private killable(p: WinProc): boolean {
     const child = this.walk.spawned.get(p.pid)
     const ours = child !== undefined && child.exitCode === null && p.pid !== this.walk.decoyPid && p.pid !== this.walk.decoyCmdPid
     const inRoot = p.path !== '' && p.created >= this.started - 1000 && (this.roots.some((r) => inside(r.dir, p.path) || inside(r.path, p.path)) || [...this.walk.unpack].some((u) => inside(u, p.path)))
-    return ours || inRoot || this.isApplyCmd(p)
+    return ours || inRoot || this.isApplyCmd(p) || this.engineTar(p)
+  }
+  /** C4 (the engine rows): Windows' tar.exe started by a main process the row recorded, after the row began: the engine
+   *  install's unpack (`extractWithTar`), which a race kill of its main by TerminateProcess leaves running. */
+  private engineTar(p: WinProc): boolean {
+    return p.name.toLowerCase() === 'tar.exe' && comparable(p.path) === comparable(join(SYSTEM32(), 'tar.exe')) && this.mainPids.includes(p.parent) && p.created >= this.started - 1000
   }
 
   // ---- the race rows (P11a T11.8 part 4: KA, KD, KJ5, KJ6, KFL, KF)
@@ -3213,6 +3385,73 @@ export class Row {
     this.walk.holds.push(h)
     this.note(`holding ${redact(path.replace(this.roots[0]?.path ?? '\0', '<root>\\'))} with FileShare.${share}`)
     return h
+  }
+
+  /** C4 (the engine rows): a hold armed now on a file under one of the row's roots and taken later (`holdWhen`): once
+   *  one of `when` holds (none: at once), within `ms`. Answers once armed; `held` tells when it held, or null. */
+  async holdWhen(path: string, share: 'Read' | 'ReadWrite' | 'None', when: readonly RaceTarget[], ms: number): Promise<Hold & { held: Promise<number | null> }> {
+    if (!this.roots.some((root) => inside(root.dir, path) || inside(root.path, path))) refuse(`a hold only on a file under the row\u{2019}s roots: ${redact(path)}`)
+    const h = await holdWhen(path, 'Read', share, when, ms, (child) => {
+      if (child.pid) this.walk.spawned.set(child.pid, child)
+    })
+    this.walk.holds.push(h)
+    this.note(`a hold armed on ${redact(path)} with FileShare.${share}${when.length === 0 ? '' : ` once ${raceNames(when)}`}`)
+    void h.held.then((at) => this.note(at === null ? `the hold on ${redact(path)} was not taken within ${ms} ms` : `the hold on ${redact(path)} taken at ${new Date(at).toISOString()}`))
+    return h
+  }
+
+  // ---- the owner's steps (C4, part 7: the pulls and re-plugs, the network, the admin prompts, PC D's stick)
+
+  /** A console window of its own (the walk's child, ended by its pid) that shows `text` to the owner and beeps; with
+   *  `goText`, it then waits for the walk's `go()` (a file in the run's log folder) and from that moment shows `goText`
+   *  and beeps every second until closed. The walk clicks nothing while a window waits (C7, S-13). */
+  async ownerWindow(text: string, goText?: string): Promise<{ go(): void; close(): Promise<void> }> {
+    const trigger = join(this.run.logDir, `owner-go-${this.name}-${Date.now()}.txt`)
+    const script =
+      "$host.UI.RawUI.WindowTitle = 'HilbertRaum walk: a step for you'; Write-Host ''; Write-Host $env:HRW_TEXT -ForegroundColor Yellow; Write-Host ''; [console]::beep(880, 250); [console]::beep(1175, 250); " +
+      "if ($env:HRW_GO) { while (-not (Test-Path -LiteralPath $env:HRW_GO)) { Start-Sleep -Milliseconds 20 }; Write-Host $env:HRW_GOTEXT -ForegroundColor Red; while ($true) { [console]::beep(1568, 400); Start-Sleep -Milliseconds 600 } } " +
+      'else { while ($true) { Start-Sleep -Seconds 60; [console]::beep(880, 250); [console]::beep(1175, 250) } }'
+    const child = spawn(join(SYSTEM32(), 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-Command', script], {
+      env: { ...process.env, HRW_TEXT: text, HRW_GO: goText === undefined ? '' : trigger, HRW_GOTEXT: goText ?? '' },
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: false
+    })
+    if (child.pid === undefined) throw new Error('the owner\u{2019}s window did not start')
+    this.walk.spawned.set(child.pid, child)
+    const pid = child.pid
+    this.note(`the owner\u{2019}s window (${pid}): ${text.replace(/\s+/g, ' ')}${goText === undefined ? '' : ` | at the beep: ${goText}`}`)
+    return {
+      go: () => {
+        if (goText !== undefined && !fs.existsSync(trigger)) fs.writeFileSync(trigger, `${Date.now()}\n`)
+      },
+      close: async () => {
+        if (child.exitCode === null) await taskkill(pid, ['/PID', String(pid), '/T', '/F'])
+        fs.rmSync(trigger, { force: true })
+      }
+    }
+  }
+  /** Waits for the owner (`done`, read every 250 ms) within `boundMs`: answers the milliseconds it took; at the bound
+   *  the row stops (StopAfter: never a pass), the step named. */
+  async ownerWait(what: string, done: () => boolean | Promise<boolean>, boundMs: number): Promise<number> {
+    const t0 = Date.now()
+    for (;;) {
+      if (await done()) {
+        this.note(`the owner: ${what}, after ${Math.round((Date.now() - t0) / 100) / 10} s`)
+        return Date.now() - t0
+      }
+      if (Date.now() - t0 > boundMs) throw new StopAfter(`${this.name}: the owner did not ${what} within ${Math.round(boundMs / 1000)} s; the row is stopped, not passed`)
+      await nap(250)
+    }
+  }
+  /** One owner step: the window with `text`, the wait for `done`, the window closed whatever happened. */
+  async ownerStep(text: string, what: string, done: () => boolean | Promise<boolean>, boundMs: number): Promise<number> {
+    const w = await this.ownerWindow(text)
+    try {
+      return await this.ownerWait(what, done, boundMs)
+    } finally {
+      await w.close()
+    }
   }
 
   /** The #888 fault (Q4): lock bytes of the row's scratch DB, held by a walk process until the row releases them. */
@@ -3350,12 +3589,14 @@ export class Row {
     }
   }
 
-  /** The row's processes: from its roots or a recorded per-start folder (created after the row began), and the apply's cmd. */
+  /** The row's processes: from its roots or a recorded per-start folder (created after the row began), the apply's cmd,
+   *  and (C4) an engine install's tar. */
   async rowProcesses(): Promise<WinProc[]> {
     return (await processes(this.ps)).filter(
       (p) =>
         p.pid !== this.walk.decoyPid &&
         (this.isApplyCmd(p) ||
+          this.engineTar(p) ||
           (p.path !== '' && p.created >= this.started - 1000 && (this.roots.some((r) => inside(r.dir, p.path) || inside(r.path, p.path)) || [...this.walk.unpack].some((u) => inside(u, p.path)))))
     )
   }

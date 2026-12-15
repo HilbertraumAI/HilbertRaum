@@ -22,9 +22,23 @@
 //      stick's root, as the app's own install onto exFAT fails, #1100) and the model file HILBERTRAUM_UPDATE_WALK_MODEL
 //      names (read only), three runs each on a large generated workspace; and OD-2's fifth measurement on the USB 2
 //      stick (S10).
-//      About 3 h; the times and the dialog's number go to restart-timing.txt beside the walk log.
-// HILBERTRAUM_UPDATE_WALK_LAST (3 to 7, default 3) names the walk's last part: the final teardown runs at its end, and
-// part 5 keeps its TM-F root for part 7 while the last part is later than 5.
+//      About 3 h; the times and the dialog's number go to restart-timing.txt beside the walk log;
+//   6  (P11a T11.8 C4, Windows only, this box; design.md §1.3 and §1.4 as ruled, brief-impl-3's changes) the engine rows on
+//      the USB 3 stick (HILBERTRAUM_UPDATE_WALK_TIMING_E): G0, RM-1a to RM-1d, R1, D-1 (kills at the swap's moments), R6
+//      (the stick nearly full), RM-2a to RM-2e and RM-3a/b (holds, a quarantined library, a server from win.old), R4,
+//      D61-1 to D61-4, D61-16, D61-9, R3. Each row's root gets the model (HILBERTRAUM_UPDATE_WALK_MODEL, read only) and
+//      the engine the app installs on it; the drive's policy and the app's internet switch are open for an engine job
+//      only. RM-1a's first try is a true update from HILBERTRAUM_UPDATE_WALK_OLD_ENGINE's older engine when it is set;
+//      D61-16's halves use HILBERTRAUM_UPDATE_WALK_ZIM and HILBERTRAUM_UPDATE_WALK_SPEECH when set. About 5 h;
+//   7  (P11a T11.8 C4, Windows only, with the owner at the box) G0, RM-1e and R2 (the owner pulls the pull stick
+//      HILBERTRAUM_UPDATE_WALK_PULL = <letter>:\HR-P11a\T11.8 at a beep), D61-14 and D61-15 (re-plugs, the network off),
+//      R8, D61-16 on the pull stick (its bus read by HILBERTRAUM_UPDATE_WALK_USB_SCRIPT on
+//      HILBERTRAUM_UPDATE_WALK_USB_PORT, never refused), R7-W (a virtual disk HILBERTRAUM_UPDATE_WALK_VHD =
+//      <letter>:\HR-P11a\T11.8 through the owner's four admin prompts) and Q14 (the owner starts PC D's stick,
+//      HILBERTRAUM_UPDATE_WALK_PCD = <letter>:, once; the walk only watches). The walk beeps in a window of its own and
+//      waits, with a bound, for each step of the owner's; it clicks nothing while it waits. About 3 h.
+// HILBERTRAUM_UPDATE_WALK_LAST (3 to 7, default 3) names the walk's last part: the final teardown runs at its end (only
+// when every row of every part up to it passed in this run), and part 5 keeps its TM-F root while the last part is later.
 // Parts 1 to 3 use part 0's run folder (HILBERTRAUM_UPDATE_WALK_RUN, or the only one). Part 0 with
 // HILBERTRAUM_UPDATE_WALK_RUN set builds again in that run folder (its id and path kept): beside the old builds, which
 // the new ones replace once they pass part 0's checks. For debugging,
@@ -58,7 +72,7 @@
 // (`bodyHolding`); a read that a text is absent waits until the place is drawn and its status read is in (`settledBody`),
 // so it cannot pass only because it came before the notice was drawn.
 
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import * as fs from 'node:fs'
 import { basename, dirname, isAbsolute, join } from 'node:path'
@@ -79,10 +93,17 @@ import {
   type RaceTarget,
   type StartsWatch,
   GuardRefusal,
+  type Hold,
   L,
   L_DE,
   LAST_VARIABLE,
   MODEL_VARIABLE,
+  OLD_ENGINE_VARIABLE,
+  PCD_VARIABLE,
+  PULL_VARIABLE,
+  SPEECH_VARIABLE,
+  VHD_VARIABLE,
+  ZIM_VARIABLE,
   type Root,
   Row,
   START_FILES,
@@ -104,6 +125,7 @@ import {
   applyWriter,
   asarPackageName,
   at,
+  busOf,
   checkConf,
   checkH,
   checkJ1,
@@ -119,6 +141,8 @@ import {
   exeName,
   fileSha,
   filesIn,
+  freeBytes,
+  freePort,
   hostFacts,
   inJob,
   isLine,
@@ -134,6 +158,8 @@ import {
   postClose,
   processes,
   psText,
+  pullDrive,
+  pullParent,
   realTemp,
   redact,
   retryWhileHeld,
@@ -153,6 +179,7 @@ import {
   uiaNames,
   uiaUnlock,
   uncLocal,
+  vhdParent,
   walkProfile,
   watchApplying,
   windowsOf,
@@ -176,7 +203,9 @@ const PART_ROWS: Record<string, readonly string[]> = {
   '2': ['G0', 'R', 'M1', 'M2', 'M3', 'M4', 'X1', 'CE3', 'D1', 'OD-2'],
   '3': ['G0', 'W2-NA', 'K-NA', 'W-E', 'K-E', 'F-E'],
   '4': ['G0', 'PO', 'TK-S', 'TK-O', 'KA', 'KD', 'KJ5', 'KJ6', 'KFL', 'KF', 'UNC'],
-  '5': ['G0', 'TM-F', 'TM-E', 'S10']
+  '5': ['G0', 'TM-F', 'TM-E', 'S10'],
+  '6': ['G0', 'RM-1a', 'RM-1b', 'RM-1c', 'RM-1d', 'R1', 'D-1', 'R6', 'RM-2a', 'RM-2b', 'RM-2c', 'RM-2d', 'RM-2e', 'RM-3a', 'RM-3b', 'R4', 'D61-1', 'D61-2', 'D61-3', 'D61-4', 'D61-16', 'D61-9', 'R3'],
+  '7': ['G0', 'RM-1e', 'R2', 'D61-14', 'D61-15', 'R8', 'D61-16', 'R7-W', 'Q14']
 }
 
 let walk: Walk
@@ -900,7 +929,21 @@ async function g0(r: Row): Promise<void> {
     await refused('a TF walk folder of another shape', () => timingParent('F:\\HR-P7\\T7.7b', 'TF'))
     await refused('a timing walk folder on D:', () => timingParent('D:\\HR-P11a\\T11.8', 'TE'))
   }
-  expect(refusals.length - t118, 'the T11.8 probes refused').toBe(walk.part === '4' || walk.part === '5' ? 3 : 1)
+  if (walk.part === '6') {
+    // Part 6 (C4): every root in the USB 3 stick's walk folder, never on D: or F:.
+    await refused('a timing walk folder on D:', () => timingParent('D:\\HR-P11a\\T11.8', 'TE'))
+    expect(timingParent(process.env[TIMING_E_VARIABLE] ?? '', 'TE')[0]?.toUpperCase(), `part 6: ${TIMING_E_VARIABLE} names the USB 3 stick, not F:`).not.toBe('F')
+  }
+  if (walk.part === '7') {
+    // Part 7 (C4, brief-impl-3 change 1): the pull stick is never E: and has its shape; read now, it is removable and its
+    // top level holds nothing else (a refusal here stops the part).
+    await refused('the USB 3 stick as the pull stick', () => pullParent('E:\\HR-P11a\\T11.8'))
+    await refused('a pull walk folder of another shape', () => pullParent('G:\\HR-P7\\T11.8'))
+    const pull = process.env[PULL_VARIABLE] ?? ''
+    expect(pullParent(pull, pullDrive(pull[0] ?? '?')), 'the pull stick\u{2019}s walk folder').toBe(pull)
+    r.note(`the pull stick\u{2019}s bus: ${busOf((line) => r.note(line), 'G0')}`)
+  }
+  expect(refusals.length - t118, 'the T11.8 probes refused').toBe(({ '4': 3, '5': 3, '6': 2, '7': 3 } as Record<string, number>)[walk.part] ?? 1)
   expect(walk.decoysAlive(), 'the decoys survived the probes').toBe(true)
   // (4) each build is the walk's; (5) three distinct builds, unchanged since part 0.
   for (const b of [m.vA, m.vB, m.stub]) {
@@ -4346,4 +4389,1502 @@ describe.runIf(part('5'))('update walk part 5: the restart\u{2019}s timing (Wind
   it('TM-E: the restart\u{2019}s timing on the USB 3 stick, three runs', track('TM-E', (r) => timingLeg(r, 'TE')), testBudgetMs(180 * MIN))
 
   it('S10: OD-2\u{2019}s fifth measurement on the USB 2 stick (the slot\u{2019}s Quit while an import copies)', track('S10', s10), testBudgetMs(40 * MIN))
+})
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Parts 6 and 7: the engine rows (P11a T11.8 C4; design.md §1.3 and §1.4 as ruled in design-rulings.md Q9, Q13, Q14,
+// A10, A11, and as brief-impl-3 changed them). Every row has its own root: in E:'s walk folder in part 6
+// (HILBERTRAUM_UPDATE_WALK_TIMING_E), on the pull stick in part 7 (HILBERTRAUM_UPDATE_WALK_PULL), the model copied from
+// HILBERTRAUM_UPDATE_WALK_MODEL (read only), the engine installed by the app on the root itself (#1101: its unpack works on
+// exFAT). The drive's policy and the app's internet switch are opened for an engine job, D-1's download and Δ61-16's
+// copies only, and closed again after it (A9). A row's job is a true update from the older engine
+// HILBERTRAUM_UPDATE_WALK_OLD_ENGINE names (RM-1a), or the reinstall stand-in (split-t85c §1): a recorded library moved
+// away, a model start (the "files damaged" verdict), the library moved back, then the job **Install the AI engine
+// again** starts (its IPC request). After every row: the folder listing, a model start on the engine with one answer,
+// and the app's log tail saved to `<logs>\engine-logs\`. A moment is classified by the layout it left (split-t85c §2) and
+// judged by the recovery branch that layout takes (runtime-download.ts recoverEngineFolder).
+
+type EngineLeg = 'TE' | 'P' | 'V' | 'U'
+/** The engine's install marker, written last inside a staged copy (runtime-download.ts stageEngineInstall). */
+const MARKER = '.hilbertraum-runtime.json'
+/** The stand-ins' library: one every Windows build records. */
+const LIB = 'ggml-base.dll'
+const SERVER = 'llama-server.exe'
+const REINSTALL = { families: ['llama_cpp'], reinstall: true } as const
+const UPDATE = { families: ['llama_cpp'], update: true } as const
+/** The start's recovery lines (runtime-download.ts:2712, :2758, :2771, :2784, :2789) and a held marker's (:1962). */
+const RECOVERY = {
+  moved: 'Engine swap recovery: a folder could not be moved; left as it is',
+  complete: 'Engine swap recovery: the install is complete; its leftovers are deleted',
+  finished: 'Engine swap recovery: the interrupted swap is finished',
+  rolledBack: 'Engine swap recovery: the interrupted swap is rolled back',
+  incomplete: 'Engine swap recovery: incomplete leftovers are deleted',
+  held: 'Engine swap recovery: a marker could not be read just now; this family is left as it is'
+} as const
+/** RM-1a: the kill this long after `win.new` appeared (split-t85c §2's watcher: "sleep 1"), while tar writes. */
+const TAR_LEAD_MS = 700
+/** D-1: the kill this long after the archive appeared in `win\`, while it downloads. */
+const DOWNLOAD_LEAD_MS = 300
+/** A moment's bound: the job's download, unpack and swap (about 10 s on E: at H1e) with room to spare. */
+const MOMENT_MS = 5 * MIN
+const TRIES = 3
+/** When the part's first engine root was begun (R3's read of the security program's events since then). */
+let engineSince = 0
+
+const llamaDir = (root: Root): string => join(root.dir, 'runtime', 'llama.cpp')
+const winDir = (root: Root, suffix: '' | '.new' | '.old' = ''): string => join(llamaDir(root), `win${suffix}`)
+
+interface EngineMarker {
+  version: string
+  binaries: Record<string, string>
+}
+function markerOf(dir: string): EngineMarker | null {
+  try {
+    const m = JSON.parse(fs.readFileSync(join(dir, MARKER), 'utf8')) as Partial<EngineMarker>
+    return typeof m.version === 'string' ? { version: m.version, binaries: m.binaries ?? {} } : null
+  } catch {
+    return null
+  }
+}
+/** A copy as the app judges it (engineFolderComplete): `whole` when its marker parses and every file it records is
+ *  there; `short` when a recorded file is missing; `unmarked` with no marker; `absent`. */
+type FolderState = 'absent' | 'whole' | 'short' | 'unmarked'
+function stateOf(dir: string): FolderState {
+  if (!fs.existsSync(dir)) return 'absent'
+  const m = markerOf(dir)
+  if (m === null) return 'unmarked'
+  const keys = Object.keys(m.binaries)
+  return keys.length > 0 && keys.every((k) => fs.existsSync(join(dir, ...k.split('/')))) ? 'whole' : 'short'
+}
+interface Layout {
+  win: FolderState
+  next: FolderState
+  old: FolderState
+  versions: Record<'win' | 'next' | 'old', string | null>
+}
+function layoutOf(root: Root): Layout {
+  const v = (suffix: '' | '.new' | '.old'): string | null => markerOf(winDir(root, suffix))?.version ?? null
+  return { win: stateOf(winDir(root)), next: stateOf(winDir(root, '.new')), old: stateOf(winDir(root, '.old')), versions: { win: v(''), next: v('.new'), old: v('.old') } }
+}
+const layoutText = (l: Layout): string =>
+  (['win', 'next', 'old'] as const).map((k) => `${k === 'win' ? 'win' : k === 'next' ? 'win.new' : 'win.old'} ${l[k]}${l.versions[k] === null ? '' : ` ${l.versions[k]}`}`).join(', ')
+/** An interrupted swap: a staging or a replaced copy beside the install folder. */
+const interrupted = (l: Layout): boolean => l.next !== 'absent' || l.old !== 'absent'
+/** What the next start makes of a layout (runtime-download.ts recoverEngineFolder, :2753-2790): the version the install
+ *  folder holds after it (null: no engine) and the line it logs (null: no leftovers, nothing logged). */
+function recoveryOf(l: Layout): { version: string | null; line: string | null } {
+  if (!interrupted(l)) return { version: l.win === 'whole' ? l.versions.win : null, line: null }
+  if (l.win === 'whole') return { version: l.versions.win, line: RECOVERY.complete }
+  if (l.next === 'whole') return { version: l.versions.next, line: RECOVERY.finished }
+  if (l.old === 'whole') return { version: l.versions.old, line: RECOVERY.rolledBack }
+  return { version: null, line: RECOVERY.incomplete }
+}
+
+/** Every file below `dir` as `<relative path> <sha256>`, sorted; none when `dir` is absent. */
+function treeHashes(dir: string): string[] {
+  if (!fs.existsSync(dir)) return []
+  return (fs.readdirSync(dir, { recursive: true }) as string[])
+    .filter((rel) => fs.statSync(join(dir, rel)).isFile())
+    .map((rel) => `${rel} ${fileSha(join(dir, rel)) ?? '?'}`)
+    .sort()
+}
+/** R2 ("a marker never stands over a short file", split-delta61 row 5): every file a marked copy records, read against the
+ *  marker's SHA-256; answers the files that are missing or differ. */
+function markerMismatches(dir: string): string[] {
+  const m = markerOf(dir)
+  if (m === null) return []
+  return Object.entries(m.binaries)
+    .filter(([key, sha]) => fileSha(join(dir, ...key.split('/'))) !== sha.toLowerCase())
+    .map(([key]) => key)
+}
+
+/** A file of evidence beside the walk log: `<logs>\engine-logs\part<n>-<row>-<label>.txt`. */
+function evidence(r: Row, label: string, lines: readonly string[]): string {
+  const dir = join(walk.run.logDir, 'engine-logs')
+  fs.mkdirSync(dir, { recursive: true })
+  const file = join(dir, `part${walk.part}-${r.name}-${label}.txt`)
+  fs.writeFileSync(file, `${lines.join('\n')}\n`)
+  return file
+}
+/** The app's log tail (its own redaction applied; at most 200 lines), saved as evidence (split-t85c §2 "After every row";
+ *  the Save to file dialog's whole log is not driven: a deviation). Δ61-9 reads every one of them for `name-refused`. */
+async function appLog(r: Row, app: AppRun, label: string): Promise<string[]> {
+  const lines = await page(app)
+    .eval<string[]>('window.api.getLogTail()', 30_000)
+    .catch((err: unknown) => [`the log tail was not read: ${String(err)}`])
+  evidence(r, `log-${label}`, lines)
+  const refused = lines.filter((l) => l.includes('name-refused'))
+  if (refused.length > 0) r.note(`\u{394}61-9: ${refused.length} name-refused line(s) in the log (${label})`)
+  return lines
+}
+/** The engine folder's listing (split-t85c §2 "After every row"): each entry with its file count and marker. */
+function listing(r: Row, root: Root, what: string): string {
+  const dir = llamaDir(root)
+  const names = fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []
+  const text = names
+    .map((n) => {
+      const p = join(dir, n)
+      const st = fs.statSync(p, { throwIfNoEntry: false })
+      if (st === undefined || !st.isDirectory()) return `${n} (${st?.size ?? '?'} bytes)`
+      const m = markerOf(p)
+      return `${n}\\ (${filesIn(p).files} files, ${m === null ? 'no marker' : `marker ${m.version}`}${fs.existsSync(join(p, 'cpu')) ? `; cpu\\ ${stateOf(join(p, 'cpu'))}` : ''})`
+    })
+    .join('; ')
+  r.note(`runtime\\llama.cpp ${what}: ${text || 'empty'}`)
+  return text
+}
+/** The siblings (split-t85c §2, review-1 :82): a marked copy and a half-filled one beside the install folder, which no job
+ *  and no start may touch; their files and hashes. */
+const SIBLINGS = ['win@b99999', 'win@b99999.new'] as const
+const siblingsList = (root: Root): string[] => SIBLINGS.flatMap((n) => treeHashes(join(llamaDir(root), n)).map((l) => `${n}\\${l}`))
+function siblingsMake(r: Row, root: Root): string[] {
+  const win = winDir(root)
+  fs.cpSync(win, join(llamaDir(root), SIBLINGS[0]), { recursive: true, errorOnExist: true, force: false })
+  fs.mkdirSync(join(llamaDir(root), SIBLINGS[1]))
+  for (const n of fs.readdirSync(win).filter((x) => /^ggml.*\.dll$/i.test(x))) fs.copyFileSync(join(win, n), join(llamaDir(root), SIBLINGS[1], n), fs.constants.COPYFILE_EXCL)
+  const list = siblingsList(root)
+  evidence(r, 'siblings-before', list)
+  r.note(`the siblings ${SIBLINGS.join(' and ')} made: ${list.length} files`)
+  return list
+}
+function siblingsSame(r: Row, root: Root, before: readonly string[]): void {
+  const after = siblingsList(root)
+  evidence(r, 'siblings-after', after)
+  expect(after, 'the siblings are as they were (split-t85c \u{a7}2)').toEqual(before)
+}
+
+/** The drive's policy closed again (GATE_POLICY); a root a pull took away is closed after its re-plug (`replug`). */
+function closePolicy(r: Row, root: Root): boolean {
+  try {
+    fs.writeFileSync(at(root, 'config', 'policy.json'), GATE_POLICY)
+    return true
+  } catch (err) {
+    r.note(`the drive\u{2019}s policy is not closed now (${(err as NodeJS.ErrnoException).code ?? String(err)}): the root is not there (a pull); closed after the re-plug`)
+    return false
+  }
+}
+/** Part 6 and 7's policy and internet window (A9): the drive's policy allows the download and the app's switch is on for
+ *  `body` only; both closed again after it, whatever happened (a killed app keeps its switch on until the next start
+ *  turns it off: `engineApp`). */
+async function netWindow<T>(r: Row, root: Root, app: AppRun, what: string, body: () => Promise<T>): Promise<T> {
+  fs.writeFileSync(at(root, 'config', 'policy.json'), INSTALL_POLICY)
+  const t0 = Date.now()
+  r.note(`the network window opens: ${what}`)
+  try {
+    await page(app).eval("window.api.updateSettings({ allowNetwork: true }).then(() => 'ok')", 30_000)
+    return await body()
+  } finally {
+    // A struck app has no page any more: `page` throws at once, which the async wrapper turns into the catch.
+    const on = await (async () => page(app).eval<boolean>('window.api.updateSettings({ allowNetwork: false }).then((s) => s.allowNetwork)', 30_000))().catch(() => null)
+    const closed = closePolicy(r, root)
+    r.note(`the network window closes (${what}) after ${Date.now() - t0} ms; the drive\u{2019}s policy ${closed ? 'closed' : 'closed after the re-plug'}; the app\u{2019}s switch ${on === false ? 'off' : `not read as off (${String(on)}; the app ended)`}`)
+    r.run.time(`network window: ${what}`, Date.now() - t0, root.leg)
+  }
+}
+
+interface EngineJob {
+  jobId: string
+  status: string
+  error: string | null
+  families?: string[]
+  reinstall?: boolean
+  update?: boolean
+}
+interface EnginePreview {
+  kind: string
+  items: Array<{ family: string; version: string; backend: string; safetyNet: boolean; url: string; sizeBytes: number | null }>
+}
+interface EngineState {
+  installed: boolean
+  version: string | null
+  missingFamilies: string[]
+  /** An optional family (kiwix-tools) missing: never in `missingFamilies` (runtime-download.ts:301-304). */
+  missingOptionalFamilies?: string[]
+  reinstallableFamilies?: string[]
+  engineVersions?: Array<{ family: string; installed: string | null; pinned: string; relation: string }>
+}
+interface EngineProblemSeen {
+  family: string
+  reason: string
+  afterInstall?: boolean
+}
+const TERMINAL = ['done', 'failed', 'cancelled']
+const engineState = (app: AppRun): Promise<EngineState> => page(app).eval<EngineState>('window.api.getEngineStatus()', 60_000)
+const problemsOf = (app: AppRun): Promise<EngineProblemSeen[]> =>
+  page(app)
+    .eval<{ engineProblems?: EngineProblemSeen[] }>('window.api.getAppStatus()', 30_000)
+    .then((s) => s.engineProblems ?? [])
+const enginePlan = (app: AppRun, request: object | null): Promise<EnginePreview> =>
+  page(app).eval<EnginePreview>(`window.api.getEnginePlan(${request === null ? '' : JSON.stringify(request)})`, 60_000)
+/** A job started as the screen's Confirm starts it (`downloadEngine`); a refusal at its start answers `refused` with the
+ *  text the app gave. */
+async function jobStart(r: Row, app: AppRun, request: object | null): Promise<EngineJob | { refused: string }> {
+  const said = await page(app).run<EngineJob | { refused: string }>(
+    `try { return await window.api.downloadEngine(${request === null ? '' : JSON.stringify(request)}) } catch (e) { return { refused: String((e && e.message) || e) } }`,
+    60_000
+  )
+  r.note(`the engine job ${JSON.stringify(request)}: ${'refused' in said ? `refused: ${said.refused}` : `${said.jobId} ${said.status}`}`)
+  return said
+}
+function started(said: EngineJob | { refused: string }): EngineJob {
+  if ('refused' in said) throw new Error(`the engine job was refused: ${said.refused}`)
+  return said
+}
+async function jobEnd(r: Row, app: AppRun, jobId: string, ms: number): Promise<EngineJob> {
+  const until = Date.now() + ms
+  for (;;) {
+    const s = await page(app).eval<EngineJob>(`window.api.getEngineJob(${JSON.stringify(jobId)})`, 30_000)
+    if (TERMINAL.includes(s.status) || Date.now() > until) {
+      r.note(`the engine job ${jobId}: ${s.status}${s.error === null ? '' : ` (${s.error})`}`)
+      return s
+    }
+    await nap(250)
+  }
+}
+
+/** A start on an engine root: english, its log tail read before the unlock (the start's recovery lines) and saved, the
+ *  workspace unlocked, the app's internet switch off. */
+async function engineApp(r: Row, root: Root, label: string): Promise<{ app: AppRun; log: string[] }> {
+  const app = await r.bare(root, at(root, exeName(VA)))
+  await english(app)
+  const log = await appLog(r, app, `${label}-start`)
+  await toShell(r, app)
+  await page(app).eval("window.api.updateSettings({ allowNetwork: false }).then(() => 'ok')", 30_000)
+  return { app, log: [...log, ...(await appLog(r, app, `${label}-unlocked`))] }
+}
+/** OLD_ENGINE_VARIABLE's folder (read only), or null when unset: an install folder `…\runtime\llama.cpp\win` whose marker
+ *  names a version. */
+function oldEngine(): string | null {
+  const dir = process.env[OLD_ENGINE_VARIABLE] ?? ''
+  if (dir === '') return null
+  if (!isAbsolute(dir) || !/\\runtime\\llama\.cpp\\win$/i.test(dir) || markerOf(dir) === null) throw new Error(`${OLD_ENGINE_VARIABLE} names no engine install folder with a marker`)
+  return dir
+}
+/** The default install by the app on the root (network window), its plan noted. */
+async function installDefault(r: Row, root: Root, app: AppRun): Promise<void> {
+  const t0 = Date.now()
+  const plan = await enginePlan(app, null)
+  r.note(`the engine plan (${plan.kind}): ${plan.items.map((i) => `${i.family} ${i.version} ${i.backend}${i.safetyNet ? ' (safety net)' : ''} ${String(i.sizeBytes)} bytes`).join('; ')}`)
+  const job = await netWindow(r, root, app, 'the engine install', async () => jobEnd(r, app, started(await jobStart(r, app, null)).jobId, testBudgetMs(30 * MIN)))
+  if (job.status !== 'done') await appLog(r, app, 'install-failed')
+  expect(job.status, 'the engine install by the app on the root').toBe('done')
+  r.run.time('the engine installed by the app (on the root)', Date.now() - t0, root.leg)
+  expect((await engineState(app)).missingFamilies, 'the chat engine is on the root').not.toContain('llama_cpp')
+}
+/** A root with the model (MODEL_VARIABLE's file, read only) and an engine: the app's install, OLD_ENGINE_VARIABLE's copy,
+ *  or none; vA started on it and its workspace made. */
+async function engineRoot(r: Row, leg: EngineLeg, engine: 'install' | 'old' | 'none' = 'install'): Promise<{ root: Root; app: AppRun }> {
+  if (engineSince === 0) engineSince = Date.now()
+  const model = await modelSource(r)
+  const root = r.root(leg)
+  const t0 = Date.now()
+  const dest = at(root, 'models', 'chat', TIMING_MODEL_FILE)
+  fs.mkdirSync(dirname(dest), { recursive: true })
+  await fs.promises.copyFile(model.path, dest, fs.constants.COPYFILE_EXCL)
+  expect(fs.statSync(dest).size, 'the model copy\u{2019}s size').toBe(model.size)
+  r.run.time('the model copied onto the root', Date.now() - t0, leg)
+  if (engine === 'old') {
+    const old = oldEngine()
+    if (old === null) throw new Error(`${OLD_ENGINE_VARIABLE} is not set`)
+    fs.cpSync(old, winDir(root), { recursive: true, errorOnExist: true, force: false })
+    r.note(`the older engine copied from ${redact(old)} (read only): marker ${markerOf(winDir(root))?.version ?? '?'}`)
+  }
+  const { app } = await engineApp(r, root, 'setup')
+  if (engine === 'install') await installDefault(r, root, app)
+  listing(r, root, 'after the setup')
+  return { root, app }
+}
+
+interface RunSeen {
+  running: boolean
+  healthy: boolean
+  modelId: string | null
+  startingModelId?: string | null
+  backend?: string
+  message?: string
+}
+/** A model start (the runtime stopped first): the status once it runs healthy, or once nothing runs or starts. */
+async function modelRun(r: Row, app: AppRun, label: string, ms = 10 * MIN): Promise<RunSeen> {
+  await page(app).eval("window.api.stopRuntime().then(() => 'ok')", 120_000)
+  const t0 = Date.now()
+  const said = await page(app).run<string>(
+    `try { return JSON.stringify(await window.api.useModel(${JSON.stringify(TIMING_MODEL)})) } catch (e) { return 'refused: ' + String((e && e.message) || e) }`,
+    testBudgetMs(ms)
+  )
+  const s = await page(app).run<RunSeen>(
+    `const t0 = Date.now(); for (;;) { const s = await window.api.getRuntimeStatus(); if ((s.running && s.healthy) || (!s.running && !s.startingModelId && Date.now() - t0 > 3000) || Date.now() - t0 > ${ms}) return s; await w.sleep(500) }`,
+    ms + MIN
+  )
+  r.note(`a model start (${label}): ${said.slice(0, 160)}; ${s.running ? 'running' : 'not running'}${s.healthy ? ', healthy' : ''} on ${String(s.backend)} after ${Date.now() - t0} ms${s.message ? ` (${s.message})` : ''}`)
+  return s
+}
+/** The model on the root's engine (not the demo runtime) and one answer: split-t85c §2's "a model start (expected ok)". */
+async function modelOk(r: Row, app: AppRun, label: string): Promise<number> {
+  const t0 = Date.now()
+  const s = await modelRun(r, app, label)
+  expect(s.running && s.healthy, `the model runs (${label})`).toBe(true)
+  expect(s.backend, `the root\u{2019}s engine, not the demo runtime (${label})`).not.toBe('mock')
+  const answer = await page(app).run<string>(
+    "const c = await window.api.createConversation({ mode: 'chat' }); const m = await window.api.sendChatMessage(c.id, 'In one short sentence: what is a portable drive?'); return String(m.content || '')",
+    testBudgetMs(10 * MIN)
+  )
+  expect(answer.trim().length, `one answer (${label})`).toBeGreaterThan(0)
+  r.run.time(`a model start and one answer (${label})`, Date.now() - t0, r.roots[0]?.leg ?? '-')
+  return Date.now() - t0
+}
+/** split-t85c §2 "After every row": the listing, a model start on the engine with one answer, the saved log. */
+async function rowEnd(r: Row, root: Root, app: AppRun): Promise<void> {
+  listing(r, root, 'at the row\u{2019}s end')
+  await modelOk(r, app, 'the row\u{2019}s end')
+  await appLog(r, app, 'end')
+}
+
+/** The reinstall stand-in's verdict (split-t85c §1): LIB moved out of `win\` (within the root), a model start (the OS
+ *  loader's "files damaged" verdict for the main build), the runtime stopped, LIB moved back. The session keeps the
+ *  verdict, so **Install the AI engine again** is admitted (registerEngineIpc `repairable`). `keep` (R4): the model the
+ *  ladder started on the `cpu\` net is left running. Answers the model start's status. */
+async function verdict(r: Row, root: Root, app: AppRun, keep = false): Promise<RunSeen> {
+  const file = join(winDir(root), LIB)
+  const away = join(root.dir, 'hr-walk-aside', LIB)
+  fs.mkdirSync(dirname(away), { recursive: true })
+  fs.renameSync(file, away)
+  try {
+    const seen = await modelRun(r, app, 'the stand-in\u{2019}s verdict', 5 * MIN)
+    const until = Date.now() + 2 * MIN
+    let problems = await problemsOf(app)
+    while (!problems.some((p) => p.family === 'llama_cpp' && p.reason === 'files-damaged') && Date.now() < until) {
+      await nap(500)
+      problems = await problemsOf(app)
+    }
+    r.note(`the stand-in\u{2019}s verdict (${LIB} moved away): ${JSON.stringify(problems)}`)
+    expect(problems.some((p) => p.family === 'llama_cpp' && p.reason === 'files-damaged' && p.afterInstall !== true), 'the "files damaged" verdict').toBe(true)
+    return seen
+  } finally {
+    if (!keep) {
+      await page(app)
+        .eval("window.api.stopRuntime().then(() => 'ok')", 120_000)
+        .catch(() => undefined)
+    }
+    fs.renameSync(away, file)
+  }
+}
+/** The job a try runs: the true update when asked and the engine is older than the pin, else the reinstall stand-in. */
+async function jobFor(r: Row, root: Root, app: AppRun, update: boolean): Promise<object> {
+  if (update) {
+    const v = (await engineState(app)).engineVersions?.find((f) => f.family === 'llama_cpp')
+    if (v?.relation === 'older') {
+      r.note(`the job: a true update, ${String(v.installed)} to ${v.pinned}`)
+      return UPDATE
+    }
+    r.note(`the job: the reinstall stand-in (no older engine on the root: ${JSON.stringify(v ?? null)})`)
+  }
+  await verdict(r, root, app)
+  return REINSTALL
+}
+/** The main build's archive name, as the job downloads it into `win\` (assets.ts archiveNameFromUrl). */
+async function mainArchive(app: AppRun, request: object): Promise<string> {
+  const plan = await enginePlan(app, request)
+  const item = plan.items.find((i) => i.family === 'llama_cpp' && !i.safetyNet)
+  if (item === undefined) throw new Error(`no main build in the plan: ${JSON.stringify(plan)}`)
+  return basename(new URL(item.url).pathname)
+}
+
+/** The moments (split-t85c §2; design.md §1.3): RM-1a while tar writes `win.new`; RM-1b after its marker, before the first
+ *  rename; RM-1c between the renames; RM-1d during the `cpu\` carry and during `win.old`'s delete; D-1 while the archive
+ *  downloads; R2's 1 s after the job is done. */
+type Moment = '1a' | '1b' | '1c' | '1d-carry' | '1d-old' | 'download' | 'done'
+/** design.md §5.2's case names, per moment: the scripts' and the engine suite's cases for the state each leaves. */
+const MOMENT_CASES: Record<Moment, string> = {
+  '1a': 'engine-download.test.ts: a staging folder without its marker is deleted at the start',
+  '1b': 'engine-download.test.ts: a whole staging folder beside a complete install is deleted at the start',
+  '1c': 'engine-download.test.ts: the interrupted swap is finished at the start, the cpu/ net carried',
+  '1d-carry': 'engine-download.test.ts: a cpu/ net left in .old is carried at the start',
+  '1d-old': 'engine-download.test.ts: an unmarked .old beside a complete install is deleted at the start',
+  download: 'engine-download.test.ts: a partial archive in the install folder',
+  done: 'engine-download.test.ts: the background delete of .old'
+}
+
+/**
+ * One try at a moment: the job's holds and watchers armed (design.md §1.3's means, widened as split-t85c §2 says by holds
+ * that make a rename retry for 12 s), the job started in a network window, and at the moment `strike` (a kill of the app's
+ * tree by its pid, or the owner's pull). Answers whether the watcher saw the moment and the job's last state read.
+ */
+async function moment(r: Row, root: Root, app: AppRun, m: Moment, request: object, strike: () => Promise<void>): Promise<{ seen: boolean; job: EngineJob | null }> {
+  const win = winDir(root)
+  const next = winDir(root, '.new')
+  const old = winDir(root, '.old')
+  const server = await r.raceServer()
+  const holds: Array<{ release(): Promise<string | null> }> = []
+  let job: EngineJob | null = null
+  const zip = m === 'download' ? await mainArchive(app, request) : ''
+  try {
+    let first: RaceTarget[] = []
+    if (m === '1a') first = [{ path: next }]
+    if (m === 'download') first = [{ path: join(win, zip) }, { path: join(win, `${zip}.part`) }]
+    if (m === '1b') {
+      holds.push(await r.hold(join(win, SERVER), 'Read'))
+      first = [{ path: join(next, MARKER) }]
+    }
+    if (m === '1c') {
+      holds.push(await r.holdWhen(join(next, SERVER), 'Read', [{ path: join(next, MARKER) }], MOMENT_MS))
+      first = [{ path: win, gone: true }]
+    }
+    let hA: (Hold & { held: Promise<number | null> }) | null = null
+    let hB: (Hold & { held: Promise<number | null> }) | null = null
+    if (m === '1d-carry') {
+      const cpu = fs.existsSync(join(win, 'cpu')) ? (fs.readdirSync(join(win, 'cpu')).filter((n) => fs.statSync(join(win, 'cpu', n)).isFile()).sort()[0] ?? null) : null
+      if (cpu === null) {
+        r.note('1d-carry: the install folder has no cpu\\ net to carry')
+        return { seen: false, job: null }
+      }
+      hA = await r.holdWhen(join(next, SERVER), 'Read', [{ path: join(next, MARKER) }], MOMENT_MS)
+      hB = await r.holdWhen(join(old, 'cpu', cpu), 'Read', [{ path: old }], MOMENT_MS)
+      holds.push(hA, hB)
+    }
+    if (m === '1d-old') {
+      hB = await r.holdWhen(join(old, LIB), 'ReadWrite', [{ path: old }], MOMENT_MS)
+      holds.push(hB)
+    }
+    const wait = first.length > 0 ? r.raceWait(server, first, MOMENT_MS) : null
+    const t0 = Date.now()
+    job = started(await jobStart(r, app, request))
+    let seen = false
+    if (wait !== null) {
+      const e = await wait.end
+      r.note(`${m}: the watcher ${e.kind} ${e.kind === 'seen' || e.kind === 'at-arming' ? `${e.at - t0} ms after the job\u{2019}s start` : e.detail}`)
+      seen = e.kind === 'seen'
+      if (seen && m === '1a') await nap(TAR_LEAD_MS)
+      if (seen && m === 'download') await nap(DOWNLOAD_LEAD_MS)
+    } else if (m === 'done') {
+      job = await jobEnd(r, app, job.jobId, MOMENT_MS)
+      seen = job.status === 'done'
+      if (seen) await nap(1000)
+    } else if (hB !== null) {
+      // 1d: the hold in win.old\ is taken once win.old is there (right after the first rename).
+      const heldAt = await hB.held
+      r.note(`${m}: the hold in win.old\\ ${heldAt === null ? 'not taken' : `taken ${heldAt - t0} ms after the job\u{2019}s start`}`)
+      if (heldAt !== null) {
+        const then: RaceTarget[] = m === '1d-carry' ? [{ path: join(win, MARKER) }] : [{ path: join(old, MARKER), gone: true }]
+        const w2 = r.raceWait(await r.raceServer(), then, MOMENT_MS)
+        if (hA !== null) await hA.release() // 1d-carry: the second rename goes through; the carry waits on the hold in .old\cpu\
+        const e = await w2.end
+        r.note(`${m}: the watcher ${e.kind} ${e.kind === 'seen' || e.kind === 'at-arming' ? `${e.at - t0} ms after the job\u{2019}s start` : e.detail}`)
+        seen = e.kind === 'seen' || e.kind === 'at-arming'
+      }
+    }
+    if (seen) await strike()
+    else job = await jobEnd(r, app, job.jobId, MOMENT_MS).catch(() => job)
+    return { seen, job }
+  } finally {
+    for (const h of holds) await h.release()
+    server.stop((line) => r.note(line))
+  }
+}
+
+/**
+ * The next start after a moment (kill or pull): the layout the moment left classified, the start, its recovery read
+ * against recoveryOf (runtime-download.ts recoverEngineFolder), the background deletes waited for (60 s), the cpu\ net
+ * and every marked copy's files read against its marker. Answers the new app and whether the moment interrupted a swap.
+ */
+async function afterMoment(r: Row, root: Root, m: Moment, label: string): Promise<{ app: AppRun; reached: boolean }> {
+  const l = layoutOf(root)
+  const partial = m === 'download' ? fs.readdirSync(winDir(root)).filter((n) => /\.(zip|part)$/i.test(n)) : []
+  const reached = m === 'download' ? partial.length > 0 && l.next === 'absent' : interrupted(l) || m === 'done'
+  listing(r, root, `after the moment ${m} (${label})`)
+  r.note(`${m} (${label}): the layout ${layoutText(l)}${partial.length > 0 ? `; in win\\: ${partial.join(', ')}` : ''}: ${reached ? 'the moment is reached' : 'the moment is not reached'}`)
+  for (const dir of [winDir(root), winDir(root, '.new'), winDir(root, '.old')]) {
+    const bad = markerMismatches(dir)
+    expect(bad, `a marker never stands over a short or other file (${basename(dir)})`).toEqual([])
+  }
+  const cpuBefore = [winDir(root), winDir(root, '.new'), winDir(root, '.old')].some((d) => stateOf(join(d, 'cpu')) === 'whole')
+  const want = recoveryOf(l)
+  const { app, log } = await engineApp(r, root, `${label}-next`)
+  if (want.line !== null) expect(log.some((x) => x.includes(want.line!)), `the next start\u{2019}s recovery line: ${want.line}`).toBe(true)
+  const until = Date.now() + 60_000
+  while ((fs.existsSync(winDir(root, '.new')) || fs.existsSync(winDir(root, '.old'))) && Date.now() < until) await nap(500)
+  const after = layoutOf(root)
+  r.note(`${m} (${label}): after the next start ${layoutText(after)} (expected ${String(want.version)})`)
+  expect(after.versions.win, 'the engine the recovery branch leaves in win\\').toBe(want.version)
+  expect(after.next === 'absent' && after.old === 'absent', 'no leftovers after the next start').toBe(true)
+  if (cpuBefore) expect(stateOf(join(winDir(root), 'cpu')), 'one whole cpu\\ net in win\\').toBe('whole')
+  if (m === 'download') r.note(`D-1: the partial archive in win\\ after the next start (record :3345-3346, a limit): ${fs.readdirSync(winDir(root)).filter((n) => /\.(zip|part)$/i.test(n)).map((n) => `${n} ${fs.statSync(join(winDir(root), n)).size} bytes`).join(', ') || 'gone'}`)
+  return { app, reached }
+}
+
+/** Kill mode's strike: the app's tree by its main's pid (taskkill /T /F, split-t85c §2), then every row process left. */
+const killStrike = (r: Row, app: AppRun, what: string) => async (): Promise<void> => {
+  await r.kill(app.mainPid, `${what}: the moment`)
+  await settleMiss(r, what)
+}
+
+/**
+ * RM-1a to RM-1d, R1's recovery point and D-1 (kill mode, part 6), RM-1e and R2 (pull mode, part 7): each moment tried
+ * up to three times (a fresh app session each, so the verdict is never one about this session's own install) until it
+ * interrupts a swap; one not reached in three tries is written in §5.2's words and passes. RM-1a's first try is a true
+ * update when OLD_ENGINE_VARIABLE is set (split-t85c §1 "Update job"). The siblings must be as they were at the end.
+ */
+async function momentRow(r: Row, leg: EngineLeg, moments: readonly Moment[], mode: 'kill' | 'pull'): Promise<void> {
+  const update = moments.includes('1a') && mode === 'kill' && oldEngine() !== null
+  let { root, app } = await engineRoot(r, leg, update ? 'old' : 'install')
+  const siblings = siblingsMake(r, root)
+  let step = 0
+  for (const m of moments) {
+    if (m === '1d-carry' && !fs.existsSync(join(winDir(root), 'cpu'))) {
+      r.note('1d-carry: the install folder has no cpu\\ net, so no carry to strike at: not walked')
+      r.step(++step)
+      continue
+    }
+    let reached = false
+    for (let k = 1; k <= TRIES && !reached; k++) {
+      const label = `${m}-try${k}`
+      const request = await jobFor(r, root, app, update && m === '1a')
+      // Pull mode: the owner's window is up before the job (C7: the walk clicks nothing while it waits); it beeps fast at
+      // the moment.
+      const w = mode === 'pull' ? await r.ownerWindow(PULL_TEXT, PULL_NOW) : null
+      const strike = w === null ? killStrike(r, app, `${m} try ${k}`) : pullStrike(r, root, w, `${m} try ${k}`)
+      let seen = false
+      let job: EngineJob | null = null
+      try {
+        ;({ seen, job } = await netWindow(r, root, app, `${m} try ${k}`, () => moment(r, root, app, m, request, strike)))
+      } finally {
+        await w?.close()
+      }
+      r.note(`${m} try ${k}: the watcher ${seen ? 'fired' : 'never fired'}; the job ${job === null ? 'not started' : `${job.status}${job.error === null ? '' : ` (${job.error})`}`}`)
+      if (!seen) await settleMiss(r, `${m} try ${k}`)
+      if (mode === 'pull' && seen) await replug(r, root)
+      ;({ app, reached } = await afterMoment(r, root, m, label))
+    }
+    if (!reached) notReached(r, `${r.name} ${m}`, MOMENT_CASES[m])
+    r.step(++step)
+  }
+  siblingsSame(r, root, siblings)
+  await rowEnd(r, root, app)
+  await r.quit(app)
+}
+
+/**
+ * R1's seventh point: a kill during the next start's recovery. RM-1c's layout made by hand (LIN-6: `win` copied to
+ * `win.new`, `win` renamed to `win.old`), a library in `win.old\` held without delete sharing (the background delete then
+ * stops after the marker, as 1d-old's hold makes it), the app started, and its tree killed by the stub's pid the moment
+ * the start's background delete has taken `win.old`'s marker; up to three tries. The start after it must leave the new
+ * copy in, one whole cpu\ net, and no leftovers.
+ */
+async function r1(r: Row): Promise<void> {
+  let { root, app } = await engineRoot(r, 'TE')
+  const siblings = siblingsMake(r, root)
+  let reached = false
+  for (let k = 1; k <= TRIES && !reached; k++) {
+    await r.quit(app)
+    fs.cpSync(winDir(root), winDir(root, '.new'), { recursive: true, errorOnExist: true, force: false })
+    fs.renameSync(winDir(root), winDir(root, '.old'))
+    listing(r, root, `RM-1c\u{2019}s layout by hand (try ${k})`)
+    await r.hold(join(winDir(root, '.old'), LIB), 'ReadWrite')
+    const server = await r.raceServer()
+    const wait = r.raceWait(server, [{ path: join(winDir(root, '.old'), MARKER), gone: true }], 2 * MIN)
+    const start = settled(r.bare(root, at(root, exeName(VA)), { budgetMs: 120_000 }))
+    const e = await wait.end
+    r.note(`recovery try ${k}: the watcher ${e.kind} ${e.detail}`)
+    if (e.kind === 'seen') {
+      const stub = (await r.rowProcesses()).find((p) => p.name.toLowerCase() === exeName(VA).toLowerCase())
+      if (stub !== undefined) await r.kill(stub.pid, `recovery try ${k}: the moment`)
+    }
+    server.stop((line) => r.note(line))
+    const s = await start
+    if (!s.ok) r.note(`recovery try ${k}: the start ended as killed (${String(s.error).slice(0, 200)})`)
+    await settleMiss(r, `recovery try ${k}`)
+    await releaseHolds(r)
+    const l = layoutOf(root)
+    reached = e.kind === 'seen' && interrupted(l)
+    r.note(`recovery try ${k}: ${layoutText(l)}: ${reached ? 'killed during the recovery' : 'the recovery had ended'}`)
+    ;({ app } = await afterMoment(r, root, '1c', `recovery-try${k}`))
+  }
+  if (!reached) notReached(r, 'R1 (a kill during the next start\u{2019}s recovery)', 'engine-download.test.ts: an unmarked .old beside a complete install is deleted at the start')
+  r.step(1)
+  siblingsSame(r, root, siblings)
+  await rowEnd(r, root, app)
+  await r.quit(app)
+}
+
+/** A stand-in job (the verdict, then REINSTALL) started in a network window and waited for; answers its end. */
+async function standInJob(r: Row, root: Root, app: AppRun, what: string, before?: () => Promise<void>): Promise<EngineJob | { refused: string }> {
+  await verdict(r, root, app)
+  if (before) await before()
+  return netWindow(r, root, app, what, async () => {
+    const said = await jobStart(r, app, REINSTALL)
+    return 'refused' in said ? said : jobEnd(r, app, said.jobId, MOMENT_MS)
+  })
+}
+const failedWith = (r: Row, job: EngineJob | { refused: string }, text: string, what: string): void => {
+  const said = 'refused' in job ? job.refused : `${job.status}: ${String(job.error)}`
+  r.note(`${what}: ${said}`)
+  expect(said, what).toContain(text)
+}
+
+/** RM-2a (stand-in for Norton's hold of a fresh file): a share-None hold on `win.new\llama-server.exe` the moment tar has
+ *  closed it; the stage cannot hash it: `incomplete`, "could not be unpacked"; `win\` untouched. */
+async function rm2a(r: Row): Promise<void> {
+  const { root, app } = await engineRoot(r, 'TE')
+  const before = treeHashes(winDir(root))
+  // Taken the moment tar has closed the file: a share-None open fails while tar's write handle is open.
+  const hold = await r.holdWhen(join(winDir(root, '.new'), SERVER), 'None', [], 2 * MOMENT_MS)
+  const job = await standInJob(r, root, app, 'RM-2a\u{2019}s job')
+  const heldAt = await Promise.race([hold.held, nap(5000).then(() => null)])
+  r.note(`RM-2a: the hold ${heldAt === null ? 'was never taken' : `was taken at ${new Date(heldAt).toISOString()}`}`)
+  failedWith(r, job, en['main.engine.extractFailed'], 'RM-2a: the stage could not hash a held file')
+  expect(treeHashes(winDir(root)), 'win\\ untouched').toEqual(before)
+  await releaseHolds(r)
+  r.step(1)
+  await r.quit(app)
+  const next = await engineApp(r, root, 'rm2a-next')
+  await rowEnd(r, root, next.app)
+  await r.quit(next.app)
+}
+
+/** The row's holds let go now (each once; CLEAN would too), a holder a taskkill did not end noted. */
+async function releaseHolds(r: Row): Promise<void> {
+  for (const h of r.walk.holds.splice(0)) {
+    const left = await h.release()
+    if (left !== null) r.note(left)
+  }
+}
+/** The next start after a row's fault, its expected recovery line (null: none asserted), the leftovers waited for (60 s)
+ *  and gone; answers the new app. */
+async function nextStart(r: Row, root: Root, label: string, line: string | null): Promise<AppRun> {
+  const { app, log } = await engineApp(r, root, label)
+  if (line !== null) expect(log.some((x) => x.includes(line)), `${label}: the start\u{2019}s line: ${line}`).toBe(true)
+  const until = Date.now() + 60_000
+  while ((fs.existsSync(winDir(root, '.new')) || fs.existsSync(winDir(root, '.old'))) && Date.now() < until) await nap(500)
+  listing(r, root, `after the start ${label}`)
+  expect(fs.existsSync(winDir(root, '.new')) || fs.existsSync(winDir(root, '.old')), `${label}: no leftovers`).toBe(false)
+  expect(stateOf(winDir(root)), `${label}: a whole engine in win\\`).toBe('whole')
+  return app
+}
+
+/** RM-2b: a hold in `win\` kept past the swap's 12 s of rename retries (fs-retry.ts:25): `filesInUse` about 12 s after the
+ *  staged copy's marker, `win\` as it was. */
+async function rm2b(r: Row): Promise<void> {
+  const { root, app } = await engineRoot(r, 'TE')
+  const server = await r.raceServer()
+  const box: { before: string[]; seen: ReturnType<Row['firstSeen']> | null } = { before: [], seen: null }
+  const job = await standInJob(r, root, app, 'RM-2b\u{2019}s job', async () => {
+    box.before = treeHashes(winDir(root))
+    await r.hold(join(winDir(root), SERVER), 'Read')
+    box.seen = r.firstSeen(server, [join(winDir(root, '.new'), MARKER)], MOMENT_MS)
+  })
+  const end = Date.now()
+  const marked = box.seen === null ? null : (await box.seen.end).times[0] ?? null
+  r.note(`RM-2b: the staged copy\u{2019}s marker ${marked === null ? 'never seen' : `seen; the job ended ${end - marked} ms after it`}`)
+  failedWith(r, job, en['main.engine.filesInUse'], 'RM-2b: the swap refused a held file')
+  if (marked !== null && marked > 0) expect(end - marked, 'about 12 s of rename retries (fs-retry.ts:25) and the clean-up').toBeLessThan(45_000)
+  expect(treeHashes(winDir(root)), 'win\\ as it was').toEqual(box.before)
+  await releaseHolds(r)
+  server.stop((line) => r.note(line))
+  r.step(1)
+  await r.quit(app)
+  const next = await nextStart(r, root, 'rm2b-next', null)
+  await rowEnd(r, root, next)
+  await r.quit(next)
+}
+
+/**
+ * RM-2c: a hold at the start's single rename after RM-1c's layout (made by hand, LIN-6). Two variants: (1) a hold in
+ * `win.new\` only: as built the start puts `win.old` back (runtime-download.ts:2764-2766), the engine runs this session
+ * and `win.new` waits; (2) holds in `win.new\` and `win.old\`: no engine this session. Each logs the refused move; the next
+ * start without the holds heals.
+ */
+async function rm2c(r: Row): Promise<void> {
+  let { root, app } = await engineRoot(r, 'TE')
+  let step = 0
+  for (const variant of ['win.new', 'both'] as const) {
+    await r.quit(app)
+    fs.cpSync(winDir(root), winDir(root, '.new'), { recursive: true, errorOnExist: true, force: false })
+    fs.renameSync(winDir(root), winDir(root, '.old'))
+    listing(r, root, `RM-1c\u{2019}s layout by hand (${variant})`)
+    await r.hold(join(winDir(root, '.new'), SERVER), 'Read')
+    if (variant === 'both') await r.hold(join(winDir(root, '.old'), SERVER), 'Read')
+    const held = await engineApp(r, root, `rm2c-${variant}-held`)
+    expect(held.log.some((x) => x.includes(RECOVERY.moved)), `RM-2c (${variant}): the refused move is logged`).toBe(true)
+    const l = layoutOf(root)
+    listing(r, root, `after the held start (${variant})`)
+    const state = await engineState(held.app)
+    r.note(`RM-2c (${variant}): ${layoutText(l)}; the engine this session: ${JSON.stringify(state.missingFamilies)} missing`)
+    if (variant === 'win.new') {
+      expect([l.win, l.next], 'RM-2c (win.new): win.old put back, win.new waits (as built)').toEqual(['whole', 'whole'])
+    } else {
+      expect(l.win, 'RM-2c (both): no install folder').toBe('absent')
+      expect(state.missingFamilies, 'RM-2c (both): no engine this session').toContain('llama_cpp')
+    }
+    await releaseHolds(r)
+    await r.quit(held.app)
+    app = await nextStart(r, root, `rm2c-${variant}-heal`, variant === 'win.new' ? RECOVERY.complete : RECOVERY.finished)
+    r.step(++step)
+  }
+  await rowEnd(r, root, app)
+  await r.quit(app)
+}
+
+/** RM-2d: the install marker held (share None) at a start with a whole `win.old` beside: the family is left as it is
+ *  (runtime-download.ts:1962); without the hold the next start deletes the leftover. */
+async function rm2d(r: Row): Promise<void> {
+  const { root, app } = await engineRoot(r, 'TE')
+  await r.quit(app)
+  fs.cpSync(winDir(root), winDir(root, '.old'), { recursive: true, errorOnExist: true, force: false })
+  await r.hold(join(winDir(root), MARKER), 'None')
+  const held = await engineApp(r, root, 'rm2d-held')
+  expect(held.log.some((x) => x.includes(RECOVERY.held)), 'RM-2d: the held marker\u{2019}s line').toBe(true)
+  expect(fs.existsSync(winDir(root)) && stateOf(winDir(root, '.old')) === 'whole', 'RM-2d: win and the whole win.old left as they are').toBe(true)
+  await releaseHolds(r)
+  r.step(1)
+  await r.quit(held.app)
+  const next = await nextStart(r, root, 'rm2d-next', RECOVERY.complete)
+  await rowEnd(r, root, next)
+  await r.quit(next)
+}
+
+/** The AI Model screen and its body once it holds `texts` (`bodyHolding`, within `ms`). */
+async function modelsBody(r: Row, app: AppRun, texts: string[], ms = 60_000): Promise<string> {
+  await page(app).run(`return await w.nav(${JSON.stringify(en['nav.models'])})`, 60_000)
+  return bodyHolding(r, app, texts, ms)
+}
+/** A library moved out of `win\` (within the root) and a model start: the "files damaged" verdict. Answers the place it
+ *  went to. */
+async function libraryOut(r: Row, root: Root, app: AppRun, label: string): Promise<{ file: string; away: string }> {
+  const file = join(winDir(root), LIB)
+  const away = join(root.dir, 'hr-walk-aside', LIB)
+  fs.mkdirSync(dirname(away), { recursive: true })
+  fs.renameSync(file, away)
+  r.note(`${label}: ${LIB} moved out of win\\`)
+  await modelRun(r, app, label, 5 * MIN)
+  await page(app).eval("window.api.stopRuntime().then(() => 'ok')", 120_000)
+  return { file, away }
+}
+
+/** RM-2e (a quarantined library): the screen offers **Install the AI engine again**; its confirm runs the job (network
+ *  window) and the screen says "The AI engine was installed again." */
+async function rm2e(r: Row): Promise<void> {
+  const { root, app } = await engineRoot(r, 'TE')
+  await libraryOut(r, root, app, 'RM-2e')
+  const label = en['models.engineProblem.reinstall']
+  const shown = await modelsBody(r, app, [en['models.engineProblem.title'], en['models.engineProblem.filesDamagedReinstall'], label])
+  expect(shown, 'RM-2e: the damaged-files text').toContain(en['models.engineProblem.filesDamagedReinstall'])
+  r.step(1)
+  const t0 = Date.now()
+  const done = await netWindow(r, root, app, 'RM-2e\u{2019}s reinstall from the screen', async () => {
+    const said = await page(app).run<string>(
+      `await w.until(() => w.buttons(${JSON.stringify(label)}).length > 0, 'the reinstall button', 30000); const a = w.click(${JSON.stringify(label)}); const d = await w.until(() => w.dialog(), 'the confirm dialog', 30000); return a + ' / ' + w.click(${JSON.stringify(label)}, d, -1)`,
+      60_000
+    )
+    r.note(`RM-2e: ${said}`)
+    return bodyHolding(r, app, [en['models.engineProblem.reinstalled']], 5 * MIN)
+  })
+  r.run.time('the reinstall from the screen, to its notice', Date.now() - t0, root.leg)
+  expect(done, 'RM-2e: "The AI engine was installed again."').toContain(en['models.engineProblem.reinstalled'])
+  expect(stateOf(winDir(root)), 'RM-2e: the library is back in a whole copy').toBe('whole')
+  r.step(2)
+  await rowEnd(r, root, app)
+  await r.quit(app)
+}
+
+/** A llama-server of an earlier session started by hand from `dir` (P1's D-5 commands: the model on the CPU, a free
+ *  port), held by the walk and ended by its pid. */
+async function serverFrom(r: Row, root: Root, dir: string): Promise<number> {
+  const port = await freePort()
+  const child = spawn(join(dir, SERVER), ['-m', at(root, 'models', 'chat', TIMING_MODEL_FILE), '--host', '127.0.0.1', '--port', String(port), '-ngl', '0', '-c', '512'], {
+    cwd: dir,
+    stdio: 'ignore',
+    windowsHide: true
+  })
+  if (child.pid === undefined) throw new Error('the server by hand did not spawn')
+  walk.spawned.set(child.pid, child)
+  await nap(3000)
+  expect(child.exitCode, 'the server by hand runs').toBeNull()
+  r.note(`a llama-server started by hand from ${basename(dir)}\\ (${child.pid}, port ${port})`)
+  return child.pid
+}
+
+/** RM-3a: a server of an earlier session runs from `win.old\`; the job cannot delete the stale `.old` first: `filesInUse`
+ *  before `win\` is touched (runtime-download.ts:2495-2500). */
+async function rm3a(r: Row): Promise<void> {
+  const { root, app } = await engineRoot(r, 'TE')
+  const box: { before: string[]; pid: number } = { before: [], pid: 0 }
+  const job = await standInJob(r, root, app, 'RM-3a\u{2019}s job', async () => {
+    fs.cpSync(winDir(root), winDir(root, '.old'), { recursive: true, errorOnExist: true, force: false })
+    box.before = treeHashes(winDir(root))
+    box.pid = await serverFrom(r, root, winDir(root, '.old'))
+  })
+  failedWith(r, job, en['main.engine.filesInUse'], 'RM-3a: the stale win.old is held')
+  expect(treeHashes(winDir(root)), 'RM-3a: win\\ untouched').toEqual(box.before)
+  r.note(`RM-3a: the Restart Manager on win.old\\${SERVER}: ${(await rmHolders(r.ps, [join(winDir(root, '.old'), SERVER)])).join('; ') || 'no holder named'}`)
+  await r.kill(box.pid, 'RM-3a: the server by hand ends')
+  r.step(1)
+  await r.quit(app)
+  const next = await nextStart(r, root, 'rm3a-next', RECOVERY.complete)
+  await rowEnd(r, root, next)
+  await r.quit(next)
+}
+
+/** RM-3b: the same at an app start: `win.old` loses its marker and stays while the server runs (runtime-download.ts:1825),
+ *  and goes at the next start after the server ended. */
+async function rm3b(r: Row): Promise<void> {
+  const { root, app } = await engineRoot(r, 'TE')
+  await r.quit(app)
+  fs.cpSync(winDir(root), winDir(root, '.old'), { recursive: true, errorOnExist: true, force: false })
+  const pid = await serverFrom(r, root, winDir(root, '.old'))
+  const held = await engineApp(r, root, 'rm3b-held')
+  expect(held.log.some((x) => x.includes(RECOVERY.complete)), 'RM-3b: the start drops the leftover').toBe(true)
+  const until = Date.now() + 60_000
+  while (markerOf(winDir(root, '.old')) !== null && Date.now() < until) await nap(500)
+  await nap(2000)
+  listing(r, root, 'with the server running from win.old')
+  expect(stateOf(winDir(root, '.old')), 'RM-3b: win.old has lost its marker and stays').toBe('unmarked')
+  r.note(`RM-3b: the Restart Manager on win.old\\${SERVER}: ${(await rmHolders(r.ps, [join(winDir(root, '.old'), SERVER)])).join('; ') || 'no holder named'}`)
+  await r.quit(held.app)
+  await r.kill(pid, 'RM-3b: the server by hand ends')
+  r.step(1)
+  const next = await nextStart(r, root, 'rm3b-next', RECOVERY.complete)
+  await rowEnd(r, root, next)
+  await r.quit(next)
+}
+
+/**
+ * R4: (a) the app's own model running on the engine (the ladder's `cpu\` net, after the stand-in's verdict) refuses the
+ * job (`runtimeRunning`); (b) its main killed alone (`taskkill /PID <main> /F`, no `/T`) leaves that server running from
+ * `win\cpu\`; a new session's job then meets it: `filesInUse`, or done with an unmarked `.old` the next start deletes.
+ */
+async function r4(r: Row): Promise<void> {
+  const { root, app } = await engineRoot(r, 'TE')
+  const seen = await verdict(r, root, app, true)
+  expect(seen.running && seen.backend !== 'mock', 'R4: the model runs on the engine (the cpu\\ net)').toBe(true)
+  const refused = await jobStart(r, app, REINSTALL)
+  failedWith(r, refused, en['main.engine.runtimeRunning'], 'R4 (a): the running model refuses the job')
+  r.step(1)
+  const server = (await r.rowProcesses()).find((p) => p.name.toLowerCase() === SERVER && p.parent === app.mainPid)
+  r.note(`R4 (b): the app\u{2019}s server ${server === undefined ? 'not found' : `${server.pid} ${redact(server.path)}`}`)
+  await r.kill(app.mainPid, 'R4 (b): the app ends, its server stays', false, true)
+  const end = Date.now() + 60_000
+  while ((await r.rowProcesses()).some((p) => p.pid !== server?.pid && p.name.toLowerCase() !== SERVER) && Date.now() < end) await nap(500)
+  const lock = join(walkProfile(), 'lockfile')
+  while (fs.existsSync(lock) && Date.now() < end + 30_000) await nap(200)
+  app.page?.close()
+  app.page = null
+  const orphan = server === undefined ? false : alive(server.pid)
+  r.note(`R4 (b): the server ${orphan ? 'outlived its app' : 'ended with its app: (b) has no left-over server'}`)
+  const next = await engineApp(r, root, 'r4-next')
+  const job = await standInJob(r, root, next.app, 'R4 (b)\u{2019}s job')
+  const said = 'refused' in job ? job.refused : `${job.status}: ${String(job.error)}`
+  r.note(`R4 (b): the job beside the left-over server: ${said}`)
+  if (orphan) expect(said.includes(en['main.engine.filesInUse']) || ('status' in job && job.status === 'done'), 'R4 (b): filesInUse, or done').toBe(true)
+  if (orphan && server !== undefined) await r.kill(server.pid, 'R4 (b): the left-over server ends')
+  r.step(2)
+  await r.quit(next.app)
+  const last = await nextStart(r, root, 'r4-last', null)
+  await rowEnd(r, root, last)
+  await r.quit(last)
+}
+
+/** R6's filler (`fsutil file createnew`, no admin) in the row's root on E:, or its size changed (`seteof`); a zero fill
+ *  past 15 min stops the row. */
+function filler(r: Row, file: string, bytes: number): void {
+  const fsutil = join(SYSTEM32_DIR, 'fsutil.exe')
+  const t0 = Date.now()
+  const args = fs.existsSync(file) ? ['file', 'seteof', file, String(bytes)] : ['file', 'createnew', file, String(bytes)]
+  const res = spawnSync(fsutil, args, { encoding: 'utf8', windowsHide: true, timeout: 15 * MIN })
+  if (res.error !== undefined && (res.error as NodeJS.ErrnoException).code === 'ETIMEDOUT') throw new StopAfter(`R6: fsutil ${args[1]} ran past 15 min (a zero fill); the row is stopped`)
+  if (res.status !== 0) throw new Error(`R6: fsutil ${args[1]} failed (${String(res.status)}): ${`${res.stdout} ${res.stderr}`.trim()}`)
+  r.note(`R6: the filler ${args[1] === 'createnew' ? 'made' : 'set'} at ${bytes} bytes in ${Date.now() - t0} ms; ${freeBytes(dirname(file))} bytes free`)
+}
+const SYSTEM32_DIR = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32')
+/** The last refused job's figures (`engine_install_failed`'s neededBytes and freeBytes). */
+async function spaceFigures(app: AppRun): Promise<{ needed: number; free: number } | null> {
+  const events = await page(app).eval<Array<{ type: string; createdAt: string; metadata: Record<string, unknown> | null }>>('window.api.getAuditEvents(50)', 30_000)
+  const e = events
+    .filter((x) => x.type === 'engine_install_failed' && typeof x.metadata?.neededBytes === 'number')
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
+  return e === undefined ? null : { needed: Number(e.metadata!.neededBytes), free: Number(e.metadata!.freeBytes) }
+}
+
+/**
+ * R6 (exFAT above 32 GB, nearly full): a filler leaves room for the downloads only: refused with `notEnoughSpace` and
+ * the job's own figures; then the free space after the downloads set just below them (refused) and just above (done).
+ * Nothing is touched while it is refused. The filler is the row's and goes with it (and with CLEAN's root).
+ */
+async function r6(r: Row): Promise<void> {
+  const { root, app } = await engineRoot(r, 'TE')
+  const file = join(root.dir, 'hr-walk-filler.bin')
+  const plan = await enginePlan(app, REINSTALL)
+  const archives = plan.items.reduce((n, i) => n + (i.sizeBytes ?? 0), 0)
+  expect(archives, 'R6: the plan names its archives\u{2019} sizes').toBeGreaterThan(0)
+  await verdict(r, root, app)
+  const before = treeHashes(winDir(root))
+  const lead = en['main.engine.notEnoughSpace'].split('{needed}')[0]!
+  const job = async (what: string): Promise<EngineJob | { refused: string }> =>
+    netWindow(r, root, app, what, async () => {
+      const said = await jobStart(r, app, REINSTALL)
+      return 'refused' in said ? said : jobEnd(r, app, said.jobId, MOMENT_MS)
+    })
+  try {
+    filler(r, file, Math.max(0, freeBytes(root.dir) - (archives + 16 * 1024 * 1024)))
+    failedWith(r, await job('R6: room for the downloads only'), lead, 'R6: refused, the figures')
+    const first = await spaceFigures(app)
+    r.note(`R6: the job\u{2019}s figures ${JSON.stringify(first)}`)
+    expect(first, 'R6: the refusal\u{2019}s figures in the audit').not.toBeNull()
+    expect(treeHashes(winDir(root)), 'R6: nothing touched').toEqual(before)
+    r.step(1)
+    filler(r, file, fs.statSync(file).size - (first!.needed - 4 * 1024 * 1024 - first!.free))
+    failedWith(r, await job('R6: just below'), lead, 'R6: just below: refused')
+    const below = await spaceFigures(app)
+    r.note(`R6: just below: ${JSON.stringify(below)}`)
+    expect(treeHashes(winDir(root)), 'R6: nothing touched').toEqual(before)
+    r.step(2)
+    filler(r, file, fs.statSync(file).size - (below!.needed + 8 * 1024 * 1024 - below!.free))
+    const above = await job('R6: just above')
+    r.note(`R6: just above: ${'refused' in above ? above.refused : `${above.status} ${String(above.error)}`}`)
+    expect('status' in above && above.status, 'R6: just above: done').toBe('done')
+    r.step(3)
+  } finally {
+    fs.rmSync(file, { force: true })
+  }
+  await rowEnd(r, root, app)
+  await r.quit(app)
+}
+
+/** Holds (share None) on the same name in `win\` and, when there, `win\cpu\`: the ladder walks on to the `cpu\` net after
+ *  a main build whose files cannot be read (factory.ts:571-588), so both are held for a "try again". */
+async function holdBoth(r: Row, root: Root, name: string): Promise<void> {
+  await r.hold(join(winDir(root), name), 'None')
+  if (fs.existsSync(join(winDir(root), 'cpu', name))) await r.hold(join(winDir(root), 'cpu', name), 'None')
+}
+/** The "could not read one of its files just now" outcome of a model start: the start's warning and its notice in the log. */
+const UNREADABLE_LINE = 'one of its files could not be read just now'
+function unreadableSeen(log: readonly string[]): boolean {
+  return log.some((l) => l.includes(UNREADABLE_LINE) || l.includes(en['main.engine.filesUnreadable']))
+}
+
+/** Δ61-1: an antivirus hold of a DLL at the first hash after a fresh install (stand-in: share None on `ggml-base.dll`),
+ *  a model start: "try again"; the hold let go: the engine re-checked and runs. Norton's own first look observed. */
+async function d61x1(r: Row): Promise<void> {
+  const t0 = Date.now()
+  const { root, app } = await engineRoot(r, 'TE')
+  r.note(`\u{394}61-1: the security program since the install began: ${await securityState(r.ps, t0)}`)
+  await holdBoth(r, root, LIB)
+  await modelRun(r, app, '\u{394}61-1 held', 5 * MIN)
+  const log = await appLog(r, app, 'held')
+  expect(unreadableSeen(log), '\u{394}61-1: "could not read one of its files just now"').toBe(true)
+  expect((await problemsOf(app)).some((p) => p.family === 'llama_cpp'), '\u{394}61-1: no verdict').toBe(false)
+  r.step(1)
+  await releaseHolds(r)
+  const again = await page(app).eval<{ problems: EngineProblemSeen[] }>('window.api.recheckEngine()', 120_000)
+  r.note(`\u{394}61-1: Check again (recheckEngine): ${JSON.stringify(again)}`)
+  expect(again.problems.filter((p) => p.family === 'llama_cpp'), '\u{394}61-1: Check again: ok').toEqual([])
+  await rowEnd(r, root, app)
+  await r.quit(app)
+}
+
+/** Δ61-2: a lasting deny, the hold kept across two starts: "try again" both times, **Install the AI engine again** never
+ *  offered. */
+async function d61x2(r: Row): Promise<void> {
+  let { root, app } = await engineRoot(r, 'TE')
+  await holdBoth(r, root, LIB)
+  for (const n of [1, 2]) {
+    if (n === 2) {
+      await r.quit(app)
+      app = (await engineApp(r, root, 'd61-2-second')).app
+    }
+    await modelRun(r, app, `\u{394}61-2 start ${n}`, 5 * MIN)
+    expect(unreadableSeen(await appLog(r, app, `start${n}`)), `\u{394}61-2 start ${n}: "try again"`).toBe(true)
+    expect((await problemsOf(app)).some((p) => p.family === 'llama_cpp'), `\u{394}61-2 start ${n}: no verdict`).toBe(false)
+    const text = await modelsBody(r, app, [en['models.engineProblem.reinstall']], 10_000)
+    expect(text, `\u{394}61-2 start ${n}: the reinstall never offered`).not.toContain(en['models.engineProblem.reinstall'])
+    r.step(n)
+  }
+  await releaseHolds(r)
+  await rowEnd(r, root, app)
+  await r.quit(app)
+}
+
+/** Δ61-3 (with RM-2e): a library quarantined and restored: the damaged-files screen; **Check again** → "The AI engine
+ *  runs again." */
+async function d61x3(r: Row): Promise<void> {
+  const { root, app } = await engineRoot(r, 'TE')
+  const { file, away } = await libraryOut(r, root, app, '\u{394}61-3')
+  const shown = await modelsBody(r, app, [en['models.engineProblem.title'], en['models.engineProblem.check']])
+  expect(shown, '\u{394}61-3: the damaged-files screen').toContain(en['models.engineProblem.title'])
+  fs.renameSync(away, file)
+  r.step(1)
+  const said = await page(app).run<string>(`await w.until(() => w.buttons(${JSON.stringify(en['models.engineProblem.check'])}).length > 0, 'Check again', 30000); return w.click(${JSON.stringify(en['models.engineProblem.check'])})`, 40_000)
+  r.note(`\u{394}61-3: ${said}`)
+  const after = await bodyHolding(r, app, [en['models.engineProblem.fixed']], 2 * MIN)
+  expect(after, '\u{394}61-3: "The AI engine runs again."').toContain(en['models.engineProblem.fixed'])
+  r.step(2)
+  await rowEnd(r, root, app)
+  await r.quit(app)
+}
+
+/** Δ61-4 (with RM-2d): (i) the markers of `win\` and `win\cpu\` held at a model start: "try again", and the log names no
+ *  `skip-legacy`; (ii) the `cpu\` marker alone: observed. */
+async function d61x4(r: Row): Promise<void> {
+  const { root, app } = await engineRoot(r, 'TE')
+  await holdBoth(r, root, MARKER)
+  await modelRun(r, app, '\u{394}61-4 (i)', 5 * MIN)
+  const log = await appLog(r, app, 'both')
+  expect(unreadableSeen(log), '\u{394}61-4 (i): "try again"').toBe(true)
+  expect(log.filter((l) => l.includes('skip-legacy')), '\u{394}61-4 (i): no skip-legacy').toEqual([])
+  await releaseHolds(r)
+  r.step(1)
+  if (fs.existsSync(join(winDir(root), 'cpu', MARKER))) {
+    await r.hold(join(winDir(root), 'cpu', MARKER), 'None')
+    const s = await modelRun(r, app, '\u{394}61-4 (ii)', 5 * MIN)
+    const l2 = await appLog(r, app, 'cpu')
+    r.note(`\u{394}61-4 (ii), the cpu\\ marker alone (observed): ${s.running ? `runs on ${String(s.backend)}` : 'does not run'}; "try again" ${unreadableSeen(l2) ? 'logged' : 'not logged'}; skip-legacy lines ${l2.filter((l) => l.includes('skip-legacy')).length}`)
+    await releaseHolds(r)
+  } else r.note('\u{394}61-4 (ii): no cpu\\ net in win\\')
+  r.step(2)
+  await rowEnd(r, root, app)
+  await r.quit(app)
+}
+
+/** Δ61-9: no `name-refused` fault in any saved log of the part (every engine start), and one engine start from the
+ *  loopback root (Q8): the E: root's engine and the model copied into the run folder's `U` and started through
+ *  `\\localhost\<letter>$\…`. */
+async function d61x9(r: Row): Promise<void> {
+  const { root, app } = await engineRoot(r, 'TE')
+  await modelOk(r, app, '\u{394}61-9 on E:')
+  await r.quit(app)
+  const u = r.root('U')
+  const t0 = Date.now()
+  fs.cpSync(join(root.dir, 'runtime'), join(u.dir, 'runtime'), { recursive: true, errorOnExist: true, force: false })
+  fs.mkdirSync(join(u.dir, 'models', 'chat'), { recursive: true })
+  await fs.promises.copyFile(at(root, 'models', 'chat', TIMING_MODEL_FILE), join(u.dir, 'models', 'chat', TIMING_MODEL_FILE), fs.constants.COPYFILE_EXCL)
+  r.run.time('the engine and the model copied into the loopback root', Date.now() - t0, 'U')
+  const s = await settled(engineApp(r, u, 'd61-9-unc'))
+  if (!s.ok) {
+    if (!/ended before its window|reached no window|showed no window/.test(String(s.error))) throw s.error
+    r.note(`LIMIT (design.md \u{a7}5.2): vA does not start from the loopback path: ${String(s.error)}`)
+  } else {
+    const run = await modelRun(r, s.value.app, '\u{394}61-9 from the loopback root')
+    r.note(`\u{394}61-9: the engine from the loopback root ${run.running && run.healthy ? `runs on ${String(run.backend)}` : 'does not run'}`)
+    await appLog(r, s.value.app, 'unc')
+    await r.quit(s.value.app)
+  }
+  r.step(1)
+  const dir = join(walk.run.logDir, 'engine-logs')
+  const files = fs.readdirSync(dir).filter((n) => n.startsWith(`part${walk.part}-`))
+  const refused = files.flatMap((n) => fs.readFileSync(join(dir, n), 'utf8').split('\n').filter((l) => l.includes('name-refused')).map((l) => `${n}: ${l.slice(0, 200)}`))
+  r.note(`\u{394}61-9: ${files.length} saved logs of part ${walk.part} read; name-refused lines: ${refused.length}`)
+  expect(refused, '\u{394}61-9: no name-refused fault (record :3381-3382)').toEqual([])
+}
+
+/** A PCM16 mono WAV of a 440 Hz tone, 16 kHz (the dictation's own format): loud enough for the level gate, no speech for
+ *  the voice-activity model. */
+function toneWav(ms: number): Buffer {
+  const rate = 16_000
+  const n = Math.round((rate * ms) / 1000)
+  const b = Buffer.alloc(44 + n * 2)
+  b.write('RIFF', 0, 'ascii')
+  b.writeUInt32LE(36 + n * 2, 4)
+  b.write('WAVEfmt ', 8, 'ascii')
+  b.writeUInt32LE(16, 16)
+  b.writeUInt16LE(1, 20)
+  b.writeUInt16LE(1, 22)
+  b.writeUInt32LE(rate, 24)
+  b.writeUInt32LE(rate * 2, 28)
+  b.writeUInt16LE(2, 32)
+  b.writeUInt16LE(16, 34)
+  b.write('data', 36, 'ascii')
+  b.writeUInt32LE(n * 2, 40)
+  for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(0.3 * 32767 * Math.sin((2 * Math.PI * 440 * i) / rate)), 44 + i * 2)
+  return b
+}
+const SPEECH_FILES = ['ggml-small.bin', 'ggml-silero-v5.1.2.bin'] as const
+
+/**
+ * Δ61-16 (observation): the cost of the kiwix-tools and whisper.cpp copies on the stick. The two families installed by
+ * the app when the default install left them out (network window); a knowledge pack (ZIM_VARIABLE, read only) copied onto
+ * the root, added through the open dialog and served, then disabled and enabled; the speech model (SPEECH_VARIABLE's
+ * folder, read only) copied, and a first dictation (a generated tone through `transcribeDictation`, not the headset
+ * microphone: a deviation) timed. An unset variable leaves its half written as not walked.
+ */
+async function d61x16(r: Row, leg: EngineLeg): Promise<void> {
+  let { root, app } = await engineRoot(r, leg)
+  if (leg === 'P') r.note(`\u{394}61-16 on the pull stick, its bus: ${String(r.bus)}`)
+  const st = await engineState(app)
+  const missing = [...st.missingFamilies, ...(st.missingOptionalFamilies ?? [])].filter((f) => f === 'kiwix_tools' || f === 'whisper_cpp')
+  if (missing.length > 0) {
+    const request = { families: missing }
+    const plan = await enginePlan(app, request)
+    const t0 = Date.now()
+    const job = await netWindow(r, root, app, `\u{394}61-16: ${missing.join(' and ')}`, async () => jobEnd(r, app, started(await jobStart(r, app, request)).jobId, testBudgetMs(30 * MIN)))
+    r.note(`\u{394}61-16: ${plan.items.map((i) => `${i.family} ${i.version} ${String(i.sizeBytes)} bytes`).join('; ')}: ${job.status}`)
+    r.run.time(`\u{394}61-16: ${missing.join(' and ')} installed by the app`, Date.now() - t0, leg)
+    expect(job.status, '\u{394}61-16: the copies installed').toBe('done')
+  } else r.note('\u{394}61-16: kiwix-tools and whisper.cpp came with the default install (its plan above)')
+  const runtime = join(root.dir, 'runtime')
+  r.note(`\u{394}61-16: runtime\\ holds ${fs.readdirSync(runtime).map((n) => `${n} (${filesIn(join(runtime, n)).files} files, ${filesIn(join(runtime, n)).bytes} bytes)`).join('; ')}`)
+  r.step(1)
+  const zim = process.env[ZIM_VARIABLE] ?? ''
+  if (zim === '') r.note(`\u{394}61-16: the knowledge-pack half is not walked (${ZIM_VARIABLE} unset)`)
+  else {
+    if (!isAbsolute(zim) || !/\.zim$/i.test(zim) || !fs.existsSync(zim)) throw new Error(`${ZIM_VARIABLE} names no .zim file`)
+    const dest = join(root.dir, 'zim', basename(zim))
+    const t0 = Date.now()
+    fs.mkdirSync(dirname(dest), { recursive: true })
+    await fs.promises.copyFile(zim, dest, fs.constants.COPYFILE_EXCL)
+    r.run.time('\u{394}61-16: the knowledge pack copied onto the root', Date.now() - t0, leg)
+    const t1 = Date.now()
+    await page(app).eval("(window.__walkPacks = window.api.addKnowledgePacks(), 'ok')", 10_000)
+    const said = await answerOpenDialog(r.ps, app.mainPid, at(root, 'zim', basename(zim)), 60_000)
+    if (!said.startsWith('closed')) throw new Error(`the knowledge pack open dialog: ${said}`)
+    const added = await page(app).run<{ outcome: string; added: Array<{ id: string }>; failed: number }>('return await window.__walkPacks', testBudgetMs(10 * MIN))
+    r.note(`\u{394}61-16: the pack added: ${added.outcome}, ${added.added.length} added, ${added.failed} failed`)
+    expect(added.outcome, '\u{394}61-16: the pack added').toBe('success')
+    const id = JSON.stringify(added.added[0]?.id ?? '')
+    const served = `const end = Date.now() + 300000; for (;;) { const s = await window.api.getKnowledgePackStatus(); const p = (await window.api.listKnowledgePacks()).find((x) => x.id === ${id}); if (p && p.available && !s.refreshing) return JSON.stringify({ tools: s.toolsInstalled, enabled: p.enabled, available: p.available }); if (Date.now() > end) return 'not served: ' + JSON.stringify({ s, p }); await w.sleep(500) }`
+    r.note(`\u{394}61-16: served: ${await page(app).run<string>(served, 330_000)}`)
+    r.run.time('\u{394}61-16: the pack added and served', Date.now() - t1, leg)
+    const t2 = Date.now()
+    await page(app).eval(`window.api.setKnowledgePackEnabled(${id}, false).then(() => window.api.setKnowledgePackEnabled(${id}, true)).then(() => 'ok')`, 300_000)
+    r.note(`\u{394}61-16: managed (disabled, enabled): ${await page(app).run<string>(served, 330_000)}`)
+    r.run.time('\u{394}61-16: the pack disabled and enabled', Date.now() - t2, leg)
+  }
+  r.step(2)
+  const speech = process.env[SPEECH_VARIABLE] ?? ''
+  if (speech === '') r.note(`\u{394}61-16: the dictation half is not walked (${SPEECH_VARIABLE} unset)`)
+  else {
+    if (!isAbsolute(speech) || SPEECH_FILES.some((n) => !fs.existsSync(join(speech, n)))) throw new Error(`${SPEECH_VARIABLE} names no folder with ${SPEECH_FILES.join(' and ')}`)
+    const t0 = Date.now()
+    fs.mkdirSync(join(root.dir, 'models', 'transcriber'), { recursive: true })
+    for (const n of SPEECH_FILES) await fs.promises.copyFile(join(speech, n), join(root.dir, 'models', 'transcriber', n), fs.constants.COPYFILE_EXCL)
+    r.run.time('\u{394}61-16: the speech model copied onto the root', Date.now() - t0, leg)
+    // The transcriber is chosen at the start: a new session sees the copied model.
+    await r.quit(app)
+    app = (await engineApp(r, root, 'd61-16-speech')).app
+    const wav = toneWav(3000).toString('base64')
+    const t1 = Date.now()
+    const said = await page(app).run<string>(
+      `const b = Uint8Array.from(atob(${JSON.stringify(wav)}), (c) => c.charCodeAt(0)); try { return 'text: ' + JSON.stringify(await window.api.transcribeDictation(b)) } catch (e) { return 'refused: ' + String((e && e.message) || e) }`,
+      testBudgetMs(12 * MIN)
+    )
+    r.note(`\u{394}61-16: a first dictation (a 3 s tone) after ${Date.now() - t1} ms: ${said.slice(0, 300)}`)
+    r.run.time('\u{394}61-16: a first dictation (a 3 s tone)', Date.now() - t1, leg)
+    await appLog(r, app, 'dictation')
+  }
+  r.step(3)
+  await rowEnd(r, root, app)
+  await r.quit(app)
+}
+
+/** R3 (observation, rides along): what the security program showed during the part's engine rows (Windows' read of it)
+ *  and the saved logs' counts of unreadable files, refused replacements and recoveries. */
+async function r3(r: Row): Promise<void> {
+  const dir = join(walk.run.logDir, 'engine-logs')
+  const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => n.startsWith(`part${walk.part}-`) && n.includes('-log-')) : []
+  const count = (needle: string): number => files.reduce((n, f) => n + fs.readFileSync(join(dir, f), 'utf8').split('\n').filter((l) => l.includes(needle)).length, 0)
+  r.note(`R3: ${files.length} saved logs; "could not be read just now" ${count(UNREADABLE_LINE)}, filesInUse ${count(en['main.engine.filesInUse'].slice(0, 60))}, "Engine swap recovery" ${count('Engine swap recovery')}, unreadable ${count('unreadable')}`)
+  r.note(`R3: the security program since the part\u{2019}s first engine row: ${await securityState(r.ps, engineSince === 0 ? r.started : engineSince)}`)
+}
+
+// Part 7's owner steps (C7, S-13: the walk beeps and waits, with a bound, and clicks nothing while it waits).
+const PULL_TEXT =
+  'Part 7, a pull: keep a hand on the pull stick, but do not pull yet. When this window shows PULL in red and beeps every second, pull the stick out at once (no safe removal). The walk waits up to 2 minutes for it.'
+const PULL_NOW = 'PULL THE STICK OUT NOW.'
+const PULL_MS = 2 * MIN
+const PLUG_MS = 5 * MIN
+const pullLetter = (): string => (process.env[PULL_VARIABLE] ?? '?')[0]!.toUpperCase()
+const stickThere = (): boolean => fs.existsSync(`${pullLetter()}:\\`)
+
+/** Pull mode's strike: the owner's window turns red and beeps, the walk waits (PULL_MS) until the stick's drive is gone,
+ *  then every row process is ended by its id. */
+const pullStrike = (r: Row, _root: Root, w: { go(): void }, what: string) => async (): Promise<void> => {
+  w.go()
+  await r.ownerWait(`pull the stick (${what})`, () => !stickThere(), PULL_MS)
+  await settleMiss(r, what)
+}
+/** The owner plugs the stick back in (the same port, the same letter): the walk waits (PLUG_MS) until the root is there,
+ *  closes the drive's policy again and checks the root's letter. */
+async function replug(r: Row, root: Root): Promise<void> {
+  await r.ownerStep(`Plug the pull stick back in (the same port; it must come back as ${pullLetter()}:). If Windows offers to scan and fix it, note that and close the offer. The walk goes on by itself.`, 'plug the stick back in', () => fs.existsSync(root.dir), PLUG_MS)
+  await nap(3000)
+  closePolicy(r, root)
+  if (root.letter !== null) checkSubst(root.letter, root.dir)
+  r.note(`the stick is back; its bus: ${busOf((line) => r.note(line), `re-plug ${r.name}`)}`)
+}
+
+/** R2's quick-removal policy read (read only): the stick's disk's `UserRemovalPolicy` under its device parameters. */
+async function removalPolicy(r: Row): Promise<void> {
+  const said = await r.ps
+    .run(
+      `$n = (Get-Partition -DriveLetter '${pullLetter()}' -ErrorAction Stop | Get-Disk).Number; $d = Get-CimInstance Win32_DiskDrive | Where-Object { $_.Index -eq $n }; $k = 'HKLM:\\SYSTEM\\CurrentControlSet\\Enum\\' + $d.PNPDeviceID + '\\Device Parameters\\Classpnp'; $v = (Get-ItemProperty -LiteralPath $k -Name UserRemovalPolicy -ErrorAction SilentlyContinue).UserRemovalPolicy; 'disk ' + $n + ' ' + $d.Model + ': UserRemovalPolicy ' + $(if ($null -eq $v) { 'not set (the default)' } else { $v })`,
+      60_000
+    )
+    .catch((err: unknown) => `not read (${String(err).slice(0, 200)})`)
+  r.note(`R2: the quick-removal policy: ${said.trim()}`)
+  r.run.fact(`part 7 R2: the pull stick\u{2019}s removal policy: ${said.trim()}`)
+}
+
+/** Δ61-14 and Δ61-15's measure: the owner re-plugs the stick (the app quit), then a start: unlock to the first answer,
+ *  cold; three times. */
+async function coldRuns(r: Row, root: Root, app: AppRun, what: string): Promise<AppRun> {
+  let cur = app
+  for (const n of [1, 2, 3]) {
+    await r.quit(cur)
+    const w = await r.ownerWindow(`${what}, run ${n} of 3: pull the stick out, wait 5 seconds, plug it back in (the same port). The walk goes on by itself.`)
+    try {
+      await r.ownerWait(`pull the stick (run ${n})`, () => !stickThere(), PLUG_MS)
+      await r.ownerWait(`plug the stick back in (run ${n})`, () => fs.existsSync(root.dir), PLUG_MS)
+    } finally {
+      await w.close()
+    }
+    await nap(3000)
+    if (root.letter !== null) checkSubst(root.letter, root.dir)
+    const bus = busOf((line) => r.note(line), `${what} run ${n}`)
+    cur = await r.bare(root, at(root, exeName(VA)))
+    await english(cur)
+    const t0 = Date.now()
+    await toShell(r, cur)
+    await page(cur).eval("window.api.updateSettings({ allowNetwork: false }).then(() => 'ok')", 30_000)
+    await modelOk(r, cur, `${what} run ${n}`)
+    r.run.time(`${what}: unlock to the first answer, cold after a re-plug (${bus})`, Date.now() - t0, root.leg)
+    r.note(`${what} run ${n}: unlock to the first answer ${Date.now() - t0} ms on ${bus}`)
+    r.step(n)
+  }
+  return cur
+}
+/** Whether a network profile reads Internet (read only). */
+async function internetUp(r: Row): Promise<boolean> {
+  const said = await r.ps.run("@(Get-NetConnectionProfile -ErrorAction SilentlyContinue | Where-Object { $_.IPv4Connectivity -eq 'Internet' -or $_.IPv6Connectivity -eq 'Internet' }).Count", 60_000)
+  return said.trim() !== '0'
+}
+
+/** Δ61-14: the USB 2 cost, unlock to the first answer after a re-plug, the real engine; three times (the bus recorded). */
+async function d61x14(r: Row): Promise<void> {
+  const { root, app } = await engineRoot(r, 'P')
+  r.note(`\u{394}61-14 on ${String(r.bus)} (compared with record :3395-3402)`)
+  const last = await coldRuns(r, root, app, 'D61-14')
+  await rowEnd(r, root, last)
+  await r.quit(last)
+}
+/** Δ61-15: the same with the network off (the owner turns it off, and on after): the security program offline. */
+async function d61x15(r: Row): Promise<void> {
+  const { root, app } = await engineRoot(r, 'P')
+  // The owner's windows are ASCII: a console of Windows PowerShell 5.1 may not show other characters.
+  await r.ownerStep("D61-15: turn this computer's network off (Wi-Fi off and the cable out). The walk goes on by itself.", 'turn the network off', async () => !(await internetUp(r)), PLUG_MS)
+  let last = app
+  try {
+    last = await coldRuns(r, root, app, 'D61-15 (network off)')
+  } finally {
+    await r.ownerStep("D61-15: turn this computer's network on again. The walk goes on by itself.", 'turn the network on', () => internetUp(r), PLUG_MS)
+  }
+  await rowEnd(r, root, last)
+  await r.quit(last)
+}
+
+/** R8: two whole leftovers (`win.new`, `win.old`) beside an install folder missing one file, on the stick: the start
+ *  deletes the incomplete folder on its main thread (the delay against a start without them), moves the new copy in and
+ *  drops the other. */
+async function r8(r: Row): Promise<void> {
+  const { root, app } = await engineRoot(r, 'P')
+  await r.quit(app)
+  const base = await r.bare(root, at(root, exeName(VA)))
+  r.note(`R8: a start without leftovers: its window after ${base.windowMs} ms`)
+  await r.quit(base)
+  for (const s of ['.new', '.old'] as const) fs.cpSync(winDir(root), winDir(root, s), { recursive: true, errorOnExist: true, force: false })
+  fs.rmSync(join(winDir(root), LIB))
+  listing(r, root, 'R8\u{2019}s layout')
+  const l = layoutOf(root)
+  expect([l.win, l.next, l.old], 'R8: an incomplete install folder and two whole leftovers').toEqual(['short', 'whole', 'whole'])
+  const start = await r.bare(root, at(root, exeName(VA)))
+  await english(start)
+  const log = await appLog(r, start, 'layout-start')
+  r.note(`R8: the start with the layout: its window after ${start.windowMs} ms (${start.windowMs - base.windowMs} ms more; bus ${String(r.bus)})`)
+  r.run.time(`R8: the start\u{2019}s delay with two leftovers (${String(r.bus)})`, start.windowMs - base.windowMs, root.leg)
+  expect(log.some((x) => x.includes(RECOVERY.finished)), 'R8: the new copy moved in').toBe(true)
+  await r.quit(start)
+  r.step(1)
+  const next = await nextStart(r, root, 'r8-next', null)
+  await rowEnd(r, root, next)
+  await r.quit(next)
+}
+
+/**
+ * R7-W (rulings A11): write protection after RM-1c's layout, on a virtual disk the owner's four admin prompts make
+ * (diskpart: made and attached; attached read-only; attached writable; detached). Protected: no engine this session;
+ * writable: the next start heals. The disk is a file in the run folder, removed by the row after its detach.
+ */
+async function r7w(r: Row): Promise<void> {
+  const folder = process.env[VHD_VARIABLE] ?? ''
+  vhdParent(folder)
+  const letter = folder[0]!.toUpperCase()
+  if (fs.existsSync(`${letter}:\\`)) throw new GuardRefusal(`R7-W: ${letter}: is taken; the virtual disk needs a free letter`)
+  const dir = join(walk.run.dir, 'r7w')
+  fs.mkdirSync(dir, { recursive: true })
+  const vhd = join(dir, 'r7w.vhdx')
+  const select = `select vdisk file="${vhd}"`
+  const steps: Record<1 | 2 | 3 | 4, string[]> = {
+    1: [`create vdisk file="${vhd}" maximum=8192 type=expandable`, select, 'attach vdisk', 'create partition primary', 'format fs=exfat quick label=HRWALK7W', `assign letter=${letter}`],
+    2: [select, 'detach vdisk', 'attach vdisk readonly', 'select partition 1', `assign letter=${letter} noerr`],
+    3: [select, 'detach vdisk', 'attach vdisk', 'select partition 1', `assign letter=${letter} noerr`],
+    4: [select, 'detach vdisk']
+  }
+  const admin = async (n: 1 | 2 | 3 | 4, what: string, done: () => boolean): Promise<void> => {
+    const script = join(dir, `diskpart-${n}.txt`)
+    fs.writeFileSync(script, `${steps[n].join('\r\n')}\r\n`)
+    const w = await r.ownerWindow(`R7-W, admin prompt ${n} of 4 (${what}): a Windows prompt for DiskPart comes now. Choose Yes. The walk goes on by itself.`)
+    const child = spawn(join(SYSTEM32_DIR, 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', "$p = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\\diskpart.exe') -ArgumentList '/s', ('\"' + $env:HRW_SCRIPT + '\"') -Verb RunAs -Wait -PassThru -WindowStyle Hidden; exit $p.ExitCode"], {
+      env: { ...process.env, HRW_SCRIPT: script },
+      stdio: 'ignore',
+      windowsHide: true
+    })
+    if (child.pid !== undefined) walk.spawned.set(child.pid, child)
+    try {
+      await r.ownerWait(`answer admin prompt ${n}`, () => child.exitCode !== null, PLUG_MS)
+    } finally {
+      await w.close()
+      if (child.exitCode === null && child.pid !== undefined) await r.kill(child.pid, `R7-W: admin prompt ${n} not answered`)
+    }
+    r.note(`R7-W: admin prompt ${n} (${what}): diskpart ended ${String(child.exitCode)}`)
+    const until = Date.now() + 60_000
+    while (!done() && Date.now() < until) await nap(500)
+    if (!done()) throw new Error(`R7-W: after admin prompt ${n} (${what}) the disk is not as asked`)
+  }
+  const writable = (root: Root): boolean => {
+    const probe = join(root.dir, 'hr-walk-write-probe.txt')
+    try {
+      fs.writeFileSync(probe, 'x', { flag: 'wx' })
+      fs.rmSync(probe)
+      return true
+    } catch {
+      return false
+    }
+  }
+  let attached = false
+  try {
+    await admin(1, 'make and attach the disk', () => fs.existsSync(`${letter}:\\`))
+    attached = true
+    const made = await engineRoot(r, 'V')
+    const root = made.root
+    await r.quit(made.app)
+    fs.cpSync(winDir(root), winDir(root, '.new'), { recursive: true, errorOnExist: true, force: false })
+    fs.renameSync(winDir(root), winDir(root, '.old'))
+    listing(r, root, 'RM-1c\u{2019}s layout by hand')
+    const l = layoutOf(root)
+    r.step(1)
+    await admin(2, 'attach it read-only', () => fs.existsSync(root.dir) && !writable(root))
+    const s = await settled(r.bare(root, at(root, exeName(VA))))
+    if (!s.ok) r.note(`R7-W: the start on the protected disk showed no window: ${String(s.error).slice(0, 300)}`)
+    else {
+      await english(s.value)
+      await appLog(r, s.value, 'protected')
+      const state = await engineState(s.value)
+      r.note(`R7-W protected: the engine ${JSON.stringify(state.missingFamilies)} missing; the window reads: ${bodyNote(await body(s.value))}`)
+      expect(state.missingFamilies, 'R7-W protected: no engine this session').toContain('llama_cpp')
+      await r.quit(s.value)
+    }
+    r.step(2)
+    await admin(3, 'attach it writable', () => fs.existsSync(root.dir) && writable(root))
+    const heal = await nextStart(r, root, 'r7w-heal', recoveryOf(l).line)
+    await rowEnd(r, root, heal)
+    await r.quit(heal)
+    r.step(3)
+  } finally {
+    // The root leaves with the disk: its letter removed and the root taken off the row's list before the detach, so
+    // CLEAN finds nothing of it.
+    for (const p of await r.rowProcesses()) await r.kill(p.pid, 'R7-W: before the detach')
+    for (const root of r.roots.filter((x) => x.leg === 'V')) {
+      if (root.letter !== null) {
+        checkSubst(root.letter, root.dir)
+        if (!substRemove(root.letter)) r.note(`R7-W: the letter ${root.letter}: could not be removed`)
+      }
+      r.roots.splice(r.roots.indexOf(root), 1)
+    }
+    if (attached || fs.existsSync(vhd)) await admin(4, 'detach the disk', () => !fs.existsSync(`${letter}:\\`))
+    fs.rmSync(vhd, { force: true })
+    r.note('R7-W: the virtual disk detached and removed')
+  }
+}
+
+/** Q14: the owner's PC D stick started once on this box, by its start file, as on PC D; the walk only watches its
+ *  processes (never ends one) and records the start, the window and the end. */
+async function q14(r: Row): Promise<void> {
+  const letter = (process.env[PCD_VARIABLE] ?? '').toUpperCase()
+  if (!/^[A-Z]:$/.test(letter) || 'CDE'.includes(letter[0]!) || letter[0] === pullLetter()) throw new GuardRefusal(`${PCD_VARIABLE} is no other stick\u{2019}s letter (X:)`)
+  const fromStick = (path: string): boolean => path.toUpperCase().startsWith(`${letter}\\`)
+  const w = await r.ownerWindow(
+    `Q14: plug in PC D's stick (it comes as ${letter}) and start HilbertRaum from it with its start file, as on PC D. Unlock it, look around for a minute, then quit it from its window. The walk only watches; it touches nothing on that stick and ends nothing.`
+  )
+  try {
+    await r.ownerWait('plug in PC D\u{2019}s stick', () => fs.existsSync(`${letter}\\`), PLUG_MS)
+    await r.ownerWait('start HilbertRaum from it', async () => (await processes(r.ps)).some((p) => fromStick(p.path)), 10 * MIN)
+    const t0 = Date.now()
+    const first = (await processes(r.ps)).filter((p) => fromStick(p.path))
+    r.note(`Q14: started: ${first.map((p) => `${p.pid} ${p.name}`).join(', ')}`)
+    let windowed = false
+    await r.ownerWait(
+      'use it and quit it',
+      async () => {
+        const all = await processes(r.ps)
+        const pids = first.flatMap((p) => treeOf(p.pid, all).map((x) => x.pid))
+        if (!windowed && pids.length > 0 && (await windowsOf(r.ps, pids)).some((x) => x.visible)) {
+          windowed = true
+          r.note(`Q14: its window ${Date.now() - t0} ms after the first process seen`)
+          r.run.time('Q14: PC D\u{2019}s stick, start to its window', Date.now() - t0)
+        }
+        return !all.some((p) => fromStick(p.path)) && !pids.some(alive)
+      },
+      20 * MIN
+    )
+    r.note(`Q14: it ended ${Date.now() - t0} ms after its start; a window ${windowed ? 'was' : 'was never'} seen`)
+  } finally {
+    await w.close()
+  }
+}
+
+describe.runIf(part('6'))('update walk part 6: the engine rows on the USB 3 stick (Windows only)', () => {
+  const track = finalTeardown('6')
+  partHooks('6')
+
+  it('G0: the guards and the host facts', track('G0', g0), testBudgetMs(5 * MIN))
+  it('RM-1a: a kill while tar writes win.new (the true update first, with the older engine)', track('RM-1a', (r) => momentRow(r, 'TE', ['1a'], 'kill')), testBudgetMs(45 * MIN))
+  it('RM-1b: a kill after the staged marker, before the first rename', track('RM-1b', (r) => momentRow(r, 'TE', ['1b'], 'kill')), testBudgetMs(45 * MIN))
+  it('RM-1c: a kill between the renames', track('RM-1c', (r) => momentRow(r, 'TE', ['1c'], 'kill')), testBudgetMs(45 * MIN))
+  it('RM-1d: a kill during the cpu\\ carry and during win.old\u{2019}s delete', track('RM-1d', (r) => momentRow(r, 'TE', ['1d-carry', '1d-old'], 'kill')), testBudgetMs(75 * MIN))
+  it('R1: a kill during the next start\u{2019}s recovery', track('R1', r1), testBudgetMs(40 * MIN))
+  it('D-1: a kill while the archive downloads', track('D-1', (r) => momentRow(r, 'TE', ['download'], 'kill')), testBudgetMs(40 * MIN))
+  it('R6: the stick nearly full, below and just above the job\u{2019}s figure', track('R6', r6), testBudgetMs(75 * MIN))
+  it('RM-2a: a fresh file held in win.new during the stage', track('RM-2a', rm2a), testBudgetMs(25 * MIN))
+  it('RM-2b: a hold in win\\ past the renames\u{2019} retries', track('RM-2b', rm2b), testBudgetMs(25 * MIN))
+  it('RM-2c: a hold at the start\u{2019}s rename after RM-1c\u{2019}s layout', track('RM-2c', rm2c), testBudgetMs(30 * MIN))
+  it('RM-2d: the marker held at a start beside a whole win.old', track('RM-2d', rm2d), testBudgetMs(25 * MIN))
+  it('RM-2e: a quarantined library, Install the AI engine again', track('RM-2e', rm2e), testBudgetMs(25 * MIN))
+  it('RM-3a: a server of an earlier session in win.old, a job', track('RM-3a', rm3a), testBudgetMs(30 * MIN))
+  it('RM-3b: a server of an earlier session in win.old, a start', track('RM-3b', rm3b), testBudgetMs(30 * MIN))
+  it('R4: the running model refuses the job; a server its killed app left', track('R4', r4), testBudgetMs(40 * MIN))
+  it('D61-1: a DLL held at the first hash, then Check again', track('D61-1', d61x1), testBudgetMs(30 * MIN))
+  it('D61-2: a lasting hold across two starts', track('D61-2', d61x2), testBudgetMs(30 * MIN))
+  it('D61-3: a library quarantined and restored, Check again', track('D61-3', d61x3), testBudgetMs(25 * MIN))
+  it('D61-4: the markers held at a model start', track('D61-4', d61x4), testBudgetMs(25 * MIN))
+  it('D61-16: the kiwix-tools and whisper.cpp copies on the USB 3 stick', track('D61-16', (r) => d61x16(r, 'TE')), testBudgetMs(60 * MIN))
+  it('D61-9: no name-refused fault, and an engine start from the loopback root', track('D61-9', d61x9), testBudgetMs(40 * MIN))
+  it('R3: what the security program showed during the engine rows (observation)', track('R3', r3), testBudgetMs(5 * MIN))
+})
+
+describe.runIf(part('7'))('update walk part 7: the pulls, the re-plugs and the write protection, with the owner (Windows only)', () => {
+  const track = finalTeardown('7')
+  partHooks('7')
+
+  it('G0: the guards, the pull stick and the host facts', track('G0', g0), testBudgetMs(5 * MIN))
+  it('RM-1e: pulls at the moments of RM-1a to RM-1d', track('RM-1e', (r) => momentRow(r, 'P', ['1a', '1b', '1c', '1d-carry', '1d-old'], 'pull')), testBudgetMs(150 * MIN))
+  it(
+    'R2: the quick-removal policy, and a pull 1 s after the job is done',
+    track('R2', async (r) => {
+      await removalPolicy(r)
+      await momentRow(r, 'P', ['done'], 'pull')
+    }),
+    testBudgetMs(50 * MIN)
+  )
+  it('D61-14: unlock to the first answer, cold after a re-plug, three times', track('D61-14', d61x14), testBudgetMs(50 * MIN))
+  it('D61-15: the same with the network off', track('D61-15', d61x15), testBudgetMs(60 * MIN))
+  it('R8: two whole leftovers beside an incomplete install folder on the stick', track('R8', r8), testBudgetMs(40 * MIN))
+  it('D61-16: the kiwix-tools and whisper.cpp copies on the pull stick', track('D61-16', (r) => d61x16(r, 'P')), testBudgetMs(60 * MIN))
+  it('R7-W: write protection after RM-1c\u{2019}s layout on a virtual disk (four admin prompts)', track('R7-W', r7w), testBudgetMs(60 * MIN))
+  it('Q14: the owner\u{2019}s PC D stick started once on this box', track('Q14', q14), testBudgetMs(45 * MIN))
 })
