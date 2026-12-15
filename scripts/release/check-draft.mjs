@@ -81,10 +81,10 @@
 //    record §5.5 "Name tables"; T5.3 review m-2);
 // 9. every signed Windows asset (`*.exe`) carries a valid RFC 3161 timestamp countersignature (below);
 // 10. for `kit` and `fix`: the tag's commit (compared with GitHub's above) has a green update-walk run (`gh run list
-//    --workflow update-walk.yml`; its workflow name and event are printed, which P11a pins once update-walk.yml exists,
-//    T5.3 review m-5), or the owner types a reason with --walk-waiver, printed for the release record; the verified link
-//    block the buyer email uses (record §3.2: `<address>/update/<version>`, the address being `UPDATE_ADDRESS`,
-//    shared/update-address.ts); then the `make_latest` decision and the approval.
+//    --workflow update-walk.yml`) of the workflow `update-walk` started by a push or a dispatch, its workflow name and
+//    event printed (CF-92, P11a T11.1; T5.3 review m-5), or the owner types a reason with --walk-waiver, printed for the
+//    release record; the verified link block the buyer email uses (record §3.2: `<address>/update/<version>`, the
+//    address being `UPDATE_ADDRESS`, shared/update-address.ts); then the `make_latest` decision and the approval.
 //
 // The post-publish check (record §9.3 step 6), after every publish, a DIY one included (GAP-38): the tags as above; the
 // release is published, with the pre-release flag of its kind; for `kit` and `fix`, each of its assets is the file of the
@@ -169,8 +169,13 @@ export const REPOSITORY = 'HilbertraumAI/HilbertRaum'
 export const SUPPORTED_TAGS_FILE = 'scripts/release/supported-tags.json'
 /** An entry's keys, exactly (G-25; plan T5.3: the tag, the first Kit build date, the latest support_end of its Kits). */
 export const SUPPORTED_TAG_KEYS = Object.freeze(['tag', 'first_kit_build', 'support_end'])
-/** The update walk's workflow (W-35; P11a builds it). */
+/** The update walk's workflow (W-35; P11a T11.1 built it): its file, the name it gives itself, and the events of a run
+ *  that counts (CF-92): a push (its trigger names walk/** only) and a dispatch (T11.15's, on master's head). A run of any
+ *  other event never counts: a pull request's run, above all, ran the workflow text of another commit than the one it
+ *  names. update-walk-workflow.test.ts holds the file's name and triggers to these. */
 export const UPDATE_WALK_WORKFLOW = 'update-walk.yml'
+export const UPDATE_WALK_NAME = 'update-walk'
+export const UPDATE_WALK_EVENTS = Object.freeze(['push', 'workflow_dispatch'])
 /** An update file's extension (record §4.2). */
 export const UPDATE_FILE_EXTENSION = '.hrupdate'
 /** CI's payload on every draft (release.yml's payload job; T5.5), which a Kit or fix release's signed payload is (T5.7 m-3). */
@@ -971,8 +976,9 @@ async function checkEngines(core, io, facts, payload, confirmed) {
 }
 
 /**
- * The update-walk gate (W-35): a green run on the tag's commit (`sha`, GitHub's, compared with the checkout's by readTags),
- * or the owner's typed reason. The run's workflow name and event are printed; P11a pins them once update-walk.yml exists.
+ * The update-walk gate (W-35): a green run on the tag's commit (`sha`, GitHub's, compared with the checkout's by readTags)
+ * of the workflow UPDATE_WALK_NAME started by one of UPDATE_WALK_EVENTS (CF-92), or the owner's typed reason. The run's
+ * workflow name and event are printed; a green run of another name or event is named in the refusal, never counted.
  */
 function checkWalk(io, sha, waiver) {
   let failed = null
@@ -980,12 +986,19 @@ function checkWalk(io, sha, waiver) {
     failed = r.status
     return []
   })
-  const green = Array.isArray(runs) ? runs.find((run) => isObject(run) && run.headSha === sha && run.status === 'completed' && run.conclusion === 'success') : undefined
+  const greens = Array.isArray(runs) ? runs.filter((run) => isObject(run) && run.headSha === sha && run.status === 'completed' && run.conclusion === 'success') : []
+  const green = greens.find((run) => run.workflowName === UPDATE_WALK_NAME && UPDATE_WALK_EVENTS.includes(run.event))
   if (green !== undefined) {
     io.print(`${TOOL}: update walk: run ${green.databaseId} of ${UPDATE_WALK_WORKFLOW} (workflow ${JSON.stringify(green.workflowName)}, event ${JSON.stringify(green.event)}) on ${sha} is green`)
     return
   }
-  const why = failed === null ? `no green ${UPDATE_WALK_WORKFLOW} run on ${sha}` : `no ${UPDATE_WALK_WORKFLOW} run could be read for ${sha} (gh exit ${failed})`
+  const others = greens.map((run) => `run ${run.databaseId}, workflow ${JSON.stringify(run.workflowName)}, event ${JSON.stringify(run.event)}`)
+  const why =
+    failed !== null
+      ? `no ${UPDATE_WALK_WORKFLOW} run could be read for ${sha} (gh exit ${failed})`
+      : others.length === 0
+        ? `no green ${UPDATE_WALK_WORKFLOW} run on ${sha}`
+        : `no green ${UPDATE_WALK_WORKFLOW} run on ${sha} of the workflow ${JSON.stringify(UPDATE_WALK_NAME)} started by ${UPDATE_WALK_EVENTS.join(' or ')} (not counted: ${others.join('; ')})`
   if (waiver === undefined) refuse(`${why}: a release offered to Kits needs a green update walk on the tag's commit, or the owner's reason with --walk-waiver`)
   io.print(`${TOOL}: WALK WAIVED: ${why}; the owner's reason, for the release record: ${JSON.stringify(waiver)}`)
 }

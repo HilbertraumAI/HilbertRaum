@@ -1,0 +1,418 @@
+# The packaged update walk on GitHub's hosted runners (app-update P11a, T11.1; plan W-35 and section 5 P11a;
+# docs/app-updates.md section 10.4; the P11a entry decisions A1 and rows 3, 4, 5). It runs the walk as built,
+# apps/desktop/tests/manual/update-walk.test.ts (Windows x64 only; its header says what each part does), never a copy:
+#   windows-2025    parts 0, 1 and 2, whole. Part 3 needs the stick and stays on the box (D-10, row 4).
+#   windows-11-arm  A1's five rows: the build (part 0), the import and the apply's good path (W1: imports an update and
+#                   applies it), one kill point (K1: the apply parked in J1 and killed, recovered by Continue) and the
+#                   fallback (F-E: the stub fallback on a stick), each part's guards (G0) first. The x64 portable app
+#                   runs under emulation, started by an x64 Node (IS_WALK_HOST wants process.arch x64).
+# The macOS and Linux jobs are T11.1b's.
+#
+# When it runs: a push to walk/** (the orchestrator's) or a dispatch (possible once this file is on master, after
+# PR-F; T11.15 runs it on master's head). Never on a pull request or a schedule. check-draft.mjs counts a green run of
+# this file on a release tag's commit (W-35) only under the name "update-walk" and the event push or
+# workflow_dispatch (CF-92); update-walk-workflow.test.ts reads both from check-draft.mjs.
+#
+# What it may touch: the repository, read only. It uploads nothing (G-4 (d)): no artifact, no Actions cache, no npm
+# cache. While a part runs the walk owns the runner's desktop, focus and clipboard.
+#
+# The pins (issues #1065, #1082, #1063, #1077; one choice): the actions are release.yml's, at its commits; #1082 moves
+# every workflow's pins to the first Node 24 releases at once, this file's with them (the test holds this file's
+# actions to release.yml's). Node 24.23.0, x64, on both jobs: the version the windows-2025 image held on 2026-12-14
+# (ci.yml's run of 9ae23b4d), above trust-core's NODE_FLOOR 22.18 (type stripping, #1063), exact so that every job
+# runs the same Node (#1077). npm ci from the lockfile; vitest started by node from the tree, never npx (#1067, #1068).
+#
+# The cache step (CF-49): with the network on, the release config's portable build (npm run package:win) fills
+# @electron/get's cache (%LOCALAPPDATA%\electron\Cache: the Electron zip and its SHASUMS256.txt) and electron-builder's
+# (%LOCALAPPDATA%\electron-builder\Cache: 7-Zip, NSIS); the next step checks the cached zip against the lockfile's
+# node_modules/electron/checksums.json. Part 0 then builds vA, vB and the stub through walk-build.mjs, which puts that
+# checksum into the build config and points every proxy variable at a dead address (127.0.0.1:9): a build that needs
+# the network fails there, as on the box.
+#
+# The runner's unknowns (entry decision row 3): focus, UI Automation, the native file window, the clipboard, subst,
+# icacls, the security program and the cmd delay are printed by the runner facts step before the walk, one
+# "runner fact:" line each. A mean that fails on the hosted image becomes a recorded change of its row, never a silent
+# skip: the row check after the walk fails the job unless every row it ran passed (a -t filter that matches a renamed
+# row would otherwise pass a part that walked nothing).
+#
+# Times (the walk's last run on the box, 2026-12-14: parts 0 to 3 about 8, 16, 14 and 6 min; W1 2.1, K1 1.4, F-E
+# 1.7 min): each walk step is bounded at three times its box time on windows-2025 and five times on windows-11-arm (the
+# x64 app emulated), each job at the sum of its walk steps plus at least 30 min for the setup. On a failure the job
+# prints the walk log, the timing table and the build logs.
+name: update-walk
+
+on:
+  push:
+    branches: ['walk/**']
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-walk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-2025:
+    runs-on: windows-2025
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: powershell
+    env:
+      npm_config_update_notifier: 'false'
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: '24.23.0', architecture: x64 }
+      - name: The walk's Node is x64 (IS_WALK_HOST)
+        timeout-minutes: 2
+        run: |
+          $arch = node -p process.arch
+          Write-Output "node $(node -p process.version) $arch, processor $env:PROCESSOR_ARCHITECTURE"
+          if ($arch -ne 'x64') { throw "the walk needs an x64 Node (IS_WALK_HOST); this one is $arch" }
+      - name: Runner facts (entry decision row 3)
+        timeout-minutes: 10
+        continue-on-error: true
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Fact([string]$label, [scriptblock]$probe) {
+            try { $value = (& $probe) -join ' ' } catch { $value = "FAILED: $($_.Exception.Message)" }
+            Write-Output "runner fact: ${label}: $value"
+          }
+          function Start-Probe([string]$script) {
+            $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
+            Start-Process -FilePath powershell.exe -ArgumentList '-NoProfile', '-STA', '-EncodedCommand', $encoded -PassThru
+          }
+          $scratch = Join-Path $env:RUNNER_TEMP 'walk-facts'
+          New-Item -ItemType Directory -Force -Path $scratch | Out-Null
+          try {
+            Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
+            Add-Type -Namespace WalkFacts -Name User32 -MemberDefinition '[DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(System.IntPtr window, out int pid);'
+          } catch { Write-Output "runner fact: setup: FAILED: $($_.Exception.Message)" }
+          $uia = [System.Windows.Automation.AutomationElement]
+          Fact 'image' { "$env:ImageOS $env:ImageVersion; $((Get-CimInstance Win32_OperatingSystem).Caption) $([Environment]::OSVersion.Version); processor $env:PROCESSOR_ARCHITECTURE" }
+          Fact 'node' { node -p "[process.version,process.arch].join('/')" }
+          Fact 'session' { "session $([Diagnostics.Process]::GetCurrentProcess().SessionId), interactive $([Environment]::UserInteractive), user $env:USERNAME, explorer $(@(Get-Process explorer -ErrorAction SilentlyContinue).Count), screen $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Size)" }
+          Fact 'temp' { "TEMP $env:TEMP, real $(node -p "require('fs').realpathSync.native(require('os').tmpdir())"), C: free $([math]::Round((Get-PSDrive C).Free / 1GB)) GB" }
+          $form = Start-Probe "Add-Type -AssemblyName System.Windows.Forms; `$f = New-Object System.Windows.Forms.Form; `$f.Text = 'hr-walk-facts-form'; `$f.Add_Shown({ `$f.Activate() }); [System.Windows.Forms.Application]::Run(`$f)"
+          Fact 'focus' {
+            $owner = 0; $until = (Get-Date).AddSeconds(20)
+            do { Start-Sleep -Milliseconds 500; [void][WalkFacts.User32]::GetWindowThreadProcessId([WalkFacts.User32]::GetForegroundWindow(), [ref]$owner) } until ($owner -eq $form.Id -or (Get-Date) -gt $until)
+            "the probe window took the focus: $($owner -eq $form.Id); the foreground window's process: $((Get-Process -Id $owner -ErrorAction SilentlyContinue).ProcessName)"
+          }
+          Fact 'UI Automation' {
+            $name = New-Object System.Windows.Automation.PropertyCondition($uia::NameProperty, 'hr-walk-facts-form')
+            "desktop children $($uia::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition).Count); the probe window found: $($null -ne $uia::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $name))"
+          }
+          Stop-Process -Id $form.Id -Force -ErrorAction SilentlyContinue
+          $dialog = Start-Probe "Add-Type -AssemblyName System.Windows.Forms; `$d = New-Object System.Windows.Forms.OpenFileDialog; `$d.Title = 'hr-walk-facts-open'; [void]`$d.ShowDialog()"
+          Fact 'native file window' {
+            $mine = New-Object System.Windows.Automation.AndCondition((New-Object System.Windows.Automation.PropertyCondition($uia::ProcessIdProperty, $dialog.Id)), (New-Object System.Windows.Automation.PropertyCondition($uia::ClassNameProperty, '#32770')))
+            $found = $null; $until = (Get-Date).AddSeconds(30)
+            do { Start-Sleep -Milliseconds 500; $found = $uia::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $mine) } until ($null -ne $found -or (Get-Date) -gt $until)
+            if ($null -eq $found) { 'no #32770 window of the probe within 30 s' } else { "a #32770 window '$($found.Current.Name)' of the probe, through UI Automation" }
+          }
+          Stop-Process -Id $dialog.Id -Force -ErrorAction SilentlyContinue
+          Fact 'clipboard' { Set-Clipboard -Value 'hr-walk-facts'; "round trip: $((Get-Clipboard) -eq 'hr-walk-facts')" }
+          Fact 'subst' {
+            $used = [System.IO.DriveInfo]::GetDrives() | ForEach-Object { $_.Name.Substring(0, 1) }
+            $free = @('V', 'U', 'T', 'S', 'R', 'Q', 'P', 'O', 'N') | Where-Object { $used -notcontains $_ }
+            $outer = $free[0]; $inner = $free[1]
+            New-Item -ItemType Directory -Force -Path (Join-Path $scratch 'subst\inner') | Out-Null
+            subst.exe "${outer}:" (Join-Path $scratch 'subst')
+            $one = Test-Path -LiteralPath "${outer}:\inner"
+            subst.exe "${inner}:" "${outer}:\inner"
+            Set-Content -LiteralPath "${inner}:\probe.txt" -Value 'x'
+            $two = Test-Path -LiteralPath (Join-Path $scratch 'subst\inner\probe.txt')
+            subst.exe "${inner}:" /d; subst.exe "${outer}:" /d
+            "${outer}: over a folder: $one; ${inner}: over a folder of ${outer}: (a root's letter on the stand-in stick): $two; both removed: $(-not (Test-Path -LiteralPath "${outer}:\"))"
+          }
+          Fact 'icacls' {
+            $dir = Join-Path $scratch 'acl'
+            New-Item -ItemType Directory -Force -Path $dir | Out-Null
+            $who = "$env:USERDOMAIN\$env:USERNAME"
+            $acl = Get-Acl -LiteralPath $dir
+            $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($who, 'WriteData, AppendData', 'ContainerInherit, ObjectInherit', 'None', 'Deny')))
+            Set-Acl -LiteralPath $dir -AclObject $acl
+            $refused = $false
+            try { [IO.File]::WriteAllText((Join-Path $dir 'x.txt'), 'x') } catch { $refused = $true }
+            icacls.exe $dir /remove:d $who | Out-Null
+            $code = $LASTEXITCODE
+            $after = $true
+            try { [IO.File]::WriteAllText((Join-Path $dir 'y.txt'), 'y') } catch { $after = $false }
+            "a deny entry refused a write: $refused; icacls /remove:d exit $code; a write after: $after"
+          }
+          Fact 'security program' {
+            $s = Get-MpComputerStatus
+            $products = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct -ErrorAction SilentlyContinue | ForEach-Object { $_.displayName }) -join ', '
+            "Defender service $($s.AMServiceEnabled), antivirus $($s.AntivirusEnabled), real-time $($s.RealTimeProtectionEnabled), tamper protection $($s.IsTamperProtected), mode $($s.AMRunningMode); Security Center products: $products"
+          }
+          Fact 'cmd delay' {
+            $cmd = Join-Path $scratch 'delay.cmd'
+            Set-Content -LiteralPath $cmd -Encoding Ascii -Value @('@echo off', 'for /l %%b in (1,1,1000) do (', '  if exist "%~f0" set "HRF_SEEN=1"', '  for /l %%i in (1,1,27000) do rem', ')')
+            $runs = foreach ($n in 1..3) { $watch = [Diagnostics.Stopwatch]::StartNew(); cmd.exe /d /c $cmd; $watch.Stop(); [math]::Round($watch.Elapsed.TotalMilliseconds / 1000, 2) }
+            "ms an attempt (if exist, then apply.cmd's delay loop, k 27000), the mean of 1,000 attempts in each of 3 runs: $($runs -join ', ') (the box, apply.cmd detached: median 12.5 ms)"
+          }
+      - name: Install from the lockfile
+        timeout-minutes: 20
+        run: npm ci
+      - name: Fill the Electron and electron-builder caches with the network on (CF-49)
+        timeout-minutes: 30
+        run: npm run package:win
+      - name: Check the cached Electron zip against the lockfile (CF-49)
+        timeout-minutes: 5
+        run: |
+          $version = (Select-String -LiteralPath apps/desktop/electron-builder.yml -Pattern '^electronVersion:\s*(\S+)\s*$').Matches[0].Groups[1].Value
+          $zip = "electron-v$version-win32-x64.zip"
+          $want = (Get-Content -Raw -LiteralPath node_modules/electron/checksums.json | ConvertFrom-Json).$zip
+          if ($want -notmatch '^[0-9a-f]{64}$') { throw "the lockfile's electron package has no checksum for $zip" }
+          $cache = Join-Path $env:LOCALAPPDATA 'electron\Cache'
+          $found = @(Get-ChildItem -LiteralPath $cache -Recurse -File -Filter $zip -ErrorAction SilentlyContinue)
+          if ($found.Count -eq 0) { throw "no $zip under $cache, so the walk's offline build would need the network" }
+          foreach ($file in $found) {
+            $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName).Hash.ToLowerInvariant()
+            Write-Output "$($file.FullName): sha256 $got"
+            if ($got -ne $want) { throw "the cached $zip is not the lockfile's ($want)" }
+          }
+          Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'electron-builder\Cache') -ErrorAction SilentlyContinue | ForEach-Object { Write-Output "electron-builder's cache holds $($_.Name)" }
+      - name: Walk part 0, the builds and the update files
+        timeout-minutes: 25
+        working-directory: apps/desktop
+        env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '0' }
+        run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism
+      - name: Walk part 1, the core
+        timeout-minutes: 50
+        working-directory: apps/desktop
+        env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '1' }
+        run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism
+      - name: Walk part 2, the edges
+        timeout-minutes: 45
+        working-directory: apps/desktop
+        env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '2' }
+        run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism
+      - name: Every row this job walked passed (the run marker)
+        timeout-minutes: 5
+        env:
+          WALK_ROWS: '1:G0 1:W1 1:K1 1:K1b 1:K2 1:K3 1:K4 1:K5 2:G0 2:R 2:M1 2:M2 2:M3 2:M4 2:X1 2:CE3 2:D1 2:OD-2'
+        run: |
+          $runs = @(Get-ChildItem -LiteralPath ([IO.Path]::GetTempPath()) -Directory | Where-Object { $_.Name -match '^hr-walk-[0-9a-f]{12}$' })
+          if ($runs.Count -ne 1) { throw "one walk run folder expected, $($runs.Count) found" }
+          $marker = Get-Content -Raw -LiteralPath (Join-Path $runs[0].FullName 'hr-walk-run.json') | ConvertFrom-Json
+          $bad = @()
+          foreach ($row in $env:WALK_ROWS.Split(' ')) {
+            $part, $name = $row.Split(':')
+            $result = $marker.results.$part.$name.result
+            Write-Output "row ${row}: $result"
+            if ($result -ne 'passed') { $bad += "${row}=$result" }
+          }
+          if ($bad.Count -gt 0) { throw "rows not passed: $($bad -join ', ')" }
+      - name: On a failure, the walk log, the timing and the build logs
+        if: failure()
+        timeout-minutes: 5
+        run: |
+          $temp = [IO.Path]::GetTempPath()
+          foreach ($dir in @(Get-ChildItem -LiteralPath $temp -Directory -Filter 'hr-walk-*-logs' -ErrorAction SilentlyContinue)) {
+            foreach ($name in 'walk-log.txt', 'timing.tsv') {
+              $file = Join-Path $dir.FullName $name
+              Write-Output "===== $file"
+              if (Test-Path -LiteralPath $file) { Get-Content -LiteralPath $file } else { Write-Output '(none)' }
+            }
+          }
+          foreach ($file in @(Get-ChildItem -Path (Join-Path $temp 'hr-walk-*\copy\.walk-build\*.txt') -File -ErrorAction SilentlyContinue)) {
+            Write-Output "===== $($file.FullName), the last 200 lines"
+            Get-Content -LiteralPath $file.FullName -Tail 200
+          }
+
+  windows-11-arm:
+    runs-on: windows-11-arm
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: powershell
+    env:
+      npm_config_update_notifier: 'false'
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: '24.23.0', architecture: x64 }
+      - name: The walk's Node is x64 (IS_WALK_HOST)
+        timeout-minutes: 2
+        run: |
+          $arch = node -p process.arch
+          Write-Output "node $(node -p process.version) $arch, processor $env:PROCESSOR_ARCHITECTURE"
+          if ($arch -ne 'x64') { throw "the walk needs an x64 Node (IS_WALK_HOST); this one is $arch" }
+      - name: Runner facts (entry decision row 3)
+        timeout-minutes: 10
+        continue-on-error: true
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Fact([string]$label, [scriptblock]$probe) {
+            try { $value = (& $probe) -join ' ' } catch { $value = "FAILED: $($_.Exception.Message)" }
+            Write-Output "runner fact: ${label}: $value"
+          }
+          function Start-Probe([string]$script) {
+            $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
+            Start-Process -FilePath powershell.exe -ArgumentList '-NoProfile', '-STA', '-EncodedCommand', $encoded -PassThru
+          }
+          $scratch = Join-Path $env:RUNNER_TEMP 'walk-facts'
+          New-Item -ItemType Directory -Force -Path $scratch | Out-Null
+          try {
+            Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
+            Add-Type -Namespace WalkFacts -Name User32 -MemberDefinition '[DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(System.IntPtr window, out int pid);'
+          } catch { Write-Output "runner fact: setup: FAILED: $($_.Exception.Message)" }
+          $uia = [System.Windows.Automation.AutomationElement]
+          Fact 'image' { "$env:ImageOS $env:ImageVersion; $((Get-CimInstance Win32_OperatingSystem).Caption) $([Environment]::OSVersion.Version); processor $env:PROCESSOR_ARCHITECTURE" }
+          Fact 'node' { node -p "[process.version,process.arch].join('/')" }
+          Fact 'session' { "session $([Diagnostics.Process]::GetCurrentProcess().SessionId), interactive $([Environment]::UserInteractive), user $env:USERNAME, explorer $(@(Get-Process explorer -ErrorAction SilentlyContinue).Count), screen $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Size)" }
+          Fact 'temp' { "TEMP $env:TEMP, real $(node -p "require('fs').realpathSync.native(require('os').tmpdir())"), C: free $([math]::Round((Get-PSDrive C).Free / 1GB)) GB" }
+          $form = Start-Probe "Add-Type -AssemblyName System.Windows.Forms; `$f = New-Object System.Windows.Forms.Form; `$f.Text = 'hr-walk-facts-form'; `$f.Add_Shown({ `$f.Activate() }); [System.Windows.Forms.Application]::Run(`$f)"
+          Fact 'focus' {
+            $owner = 0; $until = (Get-Date).AddSeconds(20)
+            do { Start-Sleep -Milliseconds 500; [void][WalkFacts.User32]::GetWindowThreadProcessId([WalkFacts.User32]::GetForegroundWindow(), [ref]$owner) } until ($owner -eq $form.Id -or (Get-Date) -gt $until)
+            "the probe window took the focus: $($owner -eq $form.Id); the foreground window's process: $((Get-Process -Id $owner -ErrorAction SilentlyContinue).ProcessName)"
+          }
+          Fact 'UI Automation' {
+            $name = New-Object System.Windows.Automation.PropertyCondition($uia::NameProperty, 'hr-walk-facts-form')
+            "desktop children $($uia::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition).Count); the probe window found: $($null -ne $uia::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $name))"
+          }
+          Stop-Process -Id $form.Id -Force -ErrorAction SilentlyContinue
+          $dialog = Start-Probe "Add-Type -AssemblyName System.Windows.Forms; `$d = New-Object System.Windows.Forms.OpenFileDialog; `$d.Title = 'hr-walk-facts-open'; [void]`$d.ShowDialog()"
+          Fact 'native file window' {
+            $mine = New-Object System.Windows.Automation.AndCondition((New-Object System.Windows.Automation.PropertyCondition($uia::ProcessIdProperty, $dialog.Id)), (New-Object System.Windows.Automation.PropertyCondition($uia::ClassNameProperty, '#32770')))
+            $found = $null; $until = (Get-Date).AddSeconds(30)
+            do { Start-Sleep -Milliseconds 500; $found = $uia::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $mine) } until ($null -ne $found -or (Get-Date) -gt $until)
+            if ($null -eq $found) { 'no #32770 window of the probe within 30 s' } else { "a #32770 window '$($found.Current.Name)' of the probe, through UI Automation" }
+          }
+          Stop-Process -Id $dialog.Id -Force -ErrorAction SilentlyContinue
+          Fact 'clipboard' { Set-Clipboard -Value 'hr-walk-facts'; "round trip: $((Get-Clipboard) -eq 'hr-walk-facts')" }
+          Fact 'subst' {
+            $used = [System.IO.DriveInfo]::GetDrives() | ForEach-Object { $_.Name.Substring(0, 1) }
+            $free = @('V', 'U', 'T', 'S', 'R', 'Q', 'P', 'O', 'N') | Where-Object { $used -notcontains $_ }
+            $outer = $free[0]; $inner = $free[1]
+            New-Item -ItemType Directory -Force -Path (Join-Path $scratch 'subst\inner') | Out-Null
+            subst.exe "${outer}:" (Join-Path $scratch 'subst')
+            $one = Test-Path -LiteralPath "${outer}:\inner"
+            subst.exe "${inner}:" "${outer}:\inner"
+            Set-Content -LiteralPath "${inner}:\probe.txt" -Value 'x'
+            $two = Test-Path -LiteralPath (Join-Path $scratch 'subst\inner\probe.txt')
+            subst.exe "${inner}:" /d; subst.exe "${outer}:" /d
+            "${outer}: over a folder: $one; ${inner}: over a folder of ${outer}: (a root's letter on the stand-in stick): $two; both removed: $(-not (Test-Path -LiteralPath "${outer}:\"))"
+          }
+          Fact 'icacls' {
+            $dir = Join-Path $scratch 'acl'
+            New-Item -ItemType Directory -Force -Path $dir | Out-Null
+            $who = "$env:USERDOMAIN\$env:USERNAME"
+            $acl = Get-Acl -LiteralPath $dir
+            $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($who, 'WriteData, AppendData', 'ContainerInherit, ObjectInherit', 'None', 'Deny')))
+            Set-Acl -LiteralPath $dir -AclObject $acl
+            $refused = $false
+            try { [IO.File]::WriteAllText((Join-Path $dir 'x.txt'), 'x') } catch { $refused = $true }
+            icacls.exe $dir /remove:d $who | Out-Null
+            $code = $LASTEXITCODE
+            $after = $true
+            try { [IO.File]::WriteAllText((Join-Path $dir 'y.txt'), 'y') } catch { $after = $false }
+            "a deny entry refused a write: $refused; icacls /remove:d exit $code; a write after: $after"
+          }
+          Fact 'security program' {
+            $s = Get-MpComputerStatus
+            $products = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct -ErrorAction SilentlyContinue | ForEach-Object { $_.displayName }) -join ', '
+            "Defender service $($s.AMServiceEnabled), antivirus $($s.AntivirusEnabled), real-time $($s.RealTimeProtectionEnabled), tamper protection $($s.IsTamperProtected), mode $($s.AMRunningMode); Security Center products: $products"
+          }
+          Fact 'cmd delay' {
+            $cmd = Join-Path $scratch 'delay.cmd'
+            Set-Content -LiteralPath $cmd -Encoding Ascii -Value @('@echo off', 'for /l %%b in (1,1,1000) do (', '  if exist "%~f0" set "HRF_SEEN=1"', '  for /l %%i in (1,1,27000) do rem', ')')
+            $runs = foreach ($n in 1..3) { $watch = [Diagnostics.Stopwatch]::StartNew(); cmd.exe /d /c $cmd; $watch.Stop(); [math]::Round($watch.Elapsed.TotalMilliseconds / 1000, 2) }
+            "ms an attempt (if exist, then apply.cmd's delay loop, k 27000), the mean of 1,000 attempts in each of 3 runs: $($runs -join ', ') (the box, apply.cmd detached: median 12.5 ms)"
+          }
+      - name: Install from the lockfile
+        timeout-minutes: 20
+        run: npm ci
+      - name: Fill the Electron and electron-builder caches with the network on (CF-49)
+        timeout-minutes: 30
+        run: npm run package:win
+      - name: Check the cached Electron zip against the lockfile (CF-49)
+        timeout-minutes: 5
+        run: |
+          $version = (Select-String -LiteralPath apps/desktop/electron-builder.yml -Pattern '^electronVersion:\s*(\S+)\s*$').Matches[0].Groups[1].Value
+          $zip = "electron-v$version-win32-x64.zip"
+          $want = (Get-Content -Raw -LiteralPath node_modules/electron/checksums.json | ConvertFrom-Json).$zip
+          if ($want -notmatch '^[0-9a-f]{64}$') { throw "the lockfile's electron package has no checksum for $zip" }
+          $cache = Join-Path $env:LOCALAPPDATA 'electron\Cache'
+          $found = @(Get-ChildItem -LiteralPath $cache -Recurse -File -Filter $zip -ErrorAction SilentlyContinue)
+          if ($found.Count -eq 0) { throw "no $zip under $cache, so the walk's offline build would need the network" }
+          foreach ($file in $found) {
+            $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName).Hash.ToLowerInvariant()
+            Write-Output "$($file.FullName): sha256 $got"
+            if ($got -ne $want) { throw "the cached $zip is not the lockfile's ($want)" }
+          }
+          Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'electron-builder\Cache') -ErrorAction SilentlyContinue | ForEach-Object { Write-Output "electron-builder's cache holds $($_.Name)" }
+      - name: Walk part 0, the builds and the update files
+        timeout-minutes: 40
+        working-directory: apps/desktop
+        env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '0' }
+        run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism
+      - name: Walk part 1's G0, W1 (the import, the apply's good path) and K1 (a kill point)
+        timeout-minutes: 25
+        working-directory: apps/desktop
+        env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '1' }
+        run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism -t '(G0|W1|K1):'
+      # D-10: no stick on CI. F-E's root lies on a stand-in: W: over a folder of the runner's temp folder (NTFS, not the
+      # stick's exFAT; F-E reads no file id), and the walk's own subst letter over the root inside it.
+      - name: The stand-in stick for F-E
+        timeout-minutes: 2
+        run: |
+          if (Test-Path -LiteralPath 'W:\') { throw 'W: is taken on this runner; the stand-in stick needs it' }
+          $dir = Join-Path $env:RUNNER_TEMP 'walk-stick'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          subst.exe W: $dir
+          if ($LASTEXITCODE -ne 0) { throw "subst W: failed with exit $LASTEXITCODE" }
+          New-Item -ItemType Directory -Force -Path 'W:\HR-P7\T7.7b' | Out-Null
+          subst.exe
+      - name: Walk part 3's G0 and F-E (the fallback), on the stand-in stick
+        timeout-minutes: 15
+        working-directory: apps/desktop
+        env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '3', HILBERTRAUM_UPDATE_WALK_STICK: 'W:\HR-P7\T7.7b' }
+        run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism -t '(G0|F-E):'
+      - name: Every row this job walked passed (the run marker)
+        timeout-minutes: 5
+        env:
+          WALK_ROWS: '1:G0 1:W1 1:K1 3:G0 3:F-E'
+        run: |
+          $runs = @(Get-ChildItem -LiteralPath ([IO.Path]::GetTempPath()) -Directory | Where-Object { $_.Name -match '^hr-walk-[0-9a-f]{12}$' })
+          if ($runs.Count -ne 1) { throw "one walk run folder expected, $($runs.Count) found" }
+          $marker = Get-Content -Raw -LiteralPath (Join-Path $runs[0].FullName 'hr-walk-run.json') | ConvertFrom-Json
+          $bad = @()
+          foreach ($row in $env:WALK_ROWS.Split(' ')) {
+            $part, $name = $row.Split(':')
+            $result = $marker.results.$part.$name.result
+            Write-Output "row ${row}: $result"
+            if ($result -ne 'passed') { $bad += "${row}=$result" }
+          }
+          if ($bad.Count -gt 0) { throw "rows not passed: $($bad -join ', ')" }
+      - name: On a failure, the walk log, the timing and the build logs
+        if: failure()
+        timeout-minutes: 5
+        run: |
+          $temp = [IO.Path]::GetTempPath()
+          foreach ($dir in @(Get-ChildItem -LiteralPath $temp -Directory -Filter 'hr-walk-*-logs' -ErrorAction SilentlyContinue)) {
+            foreach ($name in 'walk-log.txt', 'timing.tsv') {
+              $file = Join-Path $dir.FullName $name
+              Write-Output "===== $file"
+              if (Test-Path -LiteralPath $file) { Get-Content -LiteralPath $file } else { Write-Output '(none)' }
+            }
+          }
+          foreach ($file in @(Get-ChildItem -Path (Join-Path $temp 'hr-walk-*\copy\.walk-build\*.txt') -File -ErrorAction SilentlyContinue)) {
+            Write-Output "===== $($file.FullName), the last 200 lines"
+            Get-Content -LiteralPath $file.FullName -Tail 200
+          }
+      - name: Remove the stand-in stick
+        if: always()
+        timeout-minutes: 2
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'walk-stick'
+          $line = @(subst.exe | Where-Object { $_ -like 'W:\: => *' })
+          if ($line.Count -eq 1 -and $line[0].Substring(8) -eq $dir) { subst.exe W: /d }

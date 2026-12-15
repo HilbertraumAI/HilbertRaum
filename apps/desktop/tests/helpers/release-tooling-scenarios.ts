@@ -753,10 +753,12 @@ export function cdWorld(label: string, o: CdOptions = {}): CdWorld {
   for (const a of assetEntries) hashes.set(mirrorDownload(tag, a.name), { status: 200, size: a.size, sha256: a.digest.slice('sha256:'.length) })
   const run = recorded<Array<Record<string, unknown>>>('run-list-release-v0.1.66.json')[0]
   const walkKind = o.walk ?? 'green'
+  // A walk run as update-walk.yml makes one (CF-92): the workflow's name, a push (from walk/**), on the tag's commit; the
+  // recorded run is release.yml's, so the name and the event are set here, the event although the record's is a push too.
   const walk = (sha: string): GhAnswer =>
     walkKind === 'missing'
       ? (recorded('run-list-update-walk-missing.json') as unknown as GhAnswer)
-      : { status: 0, stdout: JSON.stringify([{ ...run, headSha: sha, workflowName: 'update-walk', conclusion: walkKind === 'green' ? 'success' : 'failure' }]), stderr: '' }
+      : { status: 0, stdout: JSON.stringify([{ ...run, headSha: sha, workflowName: 'update-walk', event: 'push', conclusion: walkKind === 'green' ? 'success' : 'failure' }]), stderr: '' }
   return { options: o, root, checkout, assets, tag, envelope, payload: p, releases, published, latest, remoteCommits, fetches, hashes, walk }
 }
 
