@@ -1,0 +1,997 @@
+// The packaged update walk's bash side (app-update P11a T11.1b; entry decisions A1, A3, rows 2, 9, 22, 23; plan W-35;
+// T11.1b design.md): the means tests/manual/update-walk.test.ts walks A1's rows with on macOS (arm64) and Linux (x64).
+// Only W1, K1 and F-E (and part 0's builds) run there; every other row of the walk is Windows-only and refuses on a bash
+// host by name (`bashRowRefusal`).
+//
+// What it holds:
+// - part 0's bash builds (`makeBashBuilds`): walk-build.mjs's `mac-arm64` or `linux-x64` target of vA 0.1.66-e2e, vB
+//   0.1.67-e2e and the stub, and two update files (U-B, U-S) of the walk's shape for this system, signed by a key made
+//   in this process and never written (the same rule as update-walk.ts's `makeBuilds`), each read back by the trust core;
+// - the starts: SF, the root's start file run by /bin/bash as a user would; BX, a bare start with the walk profile and a
+//   DevTools port (macOS: the start file's cached binary with HILBERTRAUM_DRIVE_ROOT, what the start file sets; Linux:
+//   the root AppImage). A start's ready line is the app's own `r1-app <os> startup` line plus a window of its main;
+// - the native open dialog (the update file, the document), answered through System Events (macOS, osascript) or xdotool
+//   under the walk's own Xvfb (Linux), each probed when the part opens;
+// - the park (K1's kill point B-2, T11.0 lists/park-bash.md): a `mv` stub in `<run>/park/bin/` (outside every root) that
+//   the apply finds first on the PATH the app hands on; armed by `<run>/park/point`, its ready line `<run>/park/parked`,
+//   released by `<run>/park/release` or by its parent's death; every other call goes to /bin/mv;
+// - the kills: by pid only, of a child this process spawned, a main of a walk build (macOS: its binary in an `-e2e`
+//   cache folder; Linux: its APPIMAGE in the run folder), the apply (its lock's owner pid, whose argv names apply.sh) or
+//   the park stub; Terminal.app (the macOS apply opens the start file in it) is never touched;
+// - the named checks for this system (H, B-2's mid-state, T, CONF-AP), each the list of its problems.
+//
+// Importing this file starts nothing and reads no file.
+
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import * as fs from 'node:fs'
+import { homedir, release } from 'node:os'
+import { basename, dirname, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { hangBudgetMs } from './hang-budget'
+import { REPO_ROOT } from './repo-files'
+import { makeBundleSigners } from './update-bundles'
+import {
+  type AppRun,
+  type ApplyingSnapshot,
+  type Root,
+  type Run,
+  type UpdateFacts,
+  START_FILES,
+  UPDATE_FILE,
+  VA,
+  VB,
+  WALK_PACKAGE,
+  appWriter,
+  applyWriter,
+  asarPackageName,
+  at,
+  buildsDrift,
+  fileSha,
+  findRun,
+  freePort,
+  keyValues,
+  lastResultLines,
+  logLines,
+  nap,
+  newRun,
+  Page,
+  payloadText,
+  redact,
+  scrubbedEnv,
+  sha256,
+  updateFileBytes
+} from './update-walk'
+
+export type BashOs = 'darwin' | 'linux'
+/** The bash walk's host: macOS on arm64 or Linux on x64 (A1), else null. */
+export const BASH_OS: BashOs | null = process.platform === 'darwin' && process.arch === 'arm64' ? 'darwin' : process.platform === 'linux' && process.arch === 'x64' ? 'linux' : null
+export const IS_BASH_WALK_HOST = BASH_OS !== null
+/** A1's rows on macOS and Linux; every other row is Windows-only. */
+export const BASH_WALK_ROWS = ['W1', 'K1', 'F-E'] as const
+export const bashRowRefusal = (name: string): string =>
+  `${name} is a Windows-only row of the walk: on macOS and Linux it walks A1's rows ${BASH_WALK_ROWS.join(', ')} only (P11a A1)`
+export const BASH_UPDATES = ['U-B', 'U-S'] as const
+export type BashUpdateId = (typeof BASH_UPDATES)[number]
+
+const MIN = 60_000
+const ROW_NAME = /^[A-Za-z0-9-]{1,16}$/
+const RUN_MARKER = 'hr-walk-run.json'
+
+/** A system's root artifact: the names apply.sh (HRA_APP_SUF_*) and the start files look for. */
+export const appName = (os: BashOs, version: string): string => (os === 'darwin' ? `HilbertRaum-${version}-mac-arm64.app.zip` : `HilbertRaum-${version}.AppImage`)
+export const startFileOf = (os: BashOs): string => (os === 'darwin' ? 'Start HilbertRaum.command' : 'start-hilbertraum.sh')
+/** The start files a user runs: executable, as every file on a FAT or exFAT stick reads on macOS and Linux. */
+const EXECUTABLE_START = ['Start HilbertRaum.command', 'start-hilbertraum.sh']
+/** The walk profile (entry decision row 14): `<the OS's app data>/@hilbertraum/desktop-walk`. */
+export function bashWalkProfile(os: BashOs): string {
+  const home = homedir()
+  if (!home.startsWith('/')) throw new Error('HOME is not an absolute path')
+  const data = os === 'darwin' ? join(home, 'Library', 'Application Support') : process.env.XDG_CONFIG_HOME?.startsWith('/') ? process.env.XDG_CONFIG_HOME : join(home, '.config')
+  return join(data, ...WALK_PACKAGE.split('/'))
+}
+/** The macOS start file's unpack folder for a version (`Start HilbertRaum.command`: the zip's name without `.zip`). */
+export const macCache = (version: string): string => join(homedir(), 'Library', 'Caches', 'HilbertRaum', `HilbertRaum-${version}-mac-arm64.app`)
+export const macBinary = (version: string): string => join(macCache(version), 'HilbertRaum.app', 'Contents', 'MacOS', 'HilbertRaum')
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The park stub (K1, B-2)
+
+const shQuote = (text: string): string => `'${text.split("'").join("'\\''")}'`
+/** The `mv` stub's text for the park folder `park` (T11.0 lists/park-bash.md, point B-2 `in-mac` / `in-linux`). apply.sh
+ *  calls `command mv -f "$1" "$2"`, so the stub's `$2` is the source. */
+export function parkStub(park: string): string {
+  return [
+    '#!/bin/sh',
+    "# The update walk's park stub for mv (P11a T11.1b, B-2): parks the apply's in-move of the staged app while armed.",
+    `P=${shQuote(park)}`,
+    'case "$(/bin/cat "$P/point" 2>/dev/null)/$2" in',
+    '  in-mac/*/updates/staging/*/files/HilbertRaum-*-mac-arm64.app.zip) ;;',
+    '  in-linux/*/updates/staging/*/files/HilbertRaum-*.AppImage) ;;',
+    '  *) exec /bin/mv "$@" ;;',
+    'esac',
+    'printf \'%s parked at %s: %s\\n\' "$(/bin/date +%T)" "$(/bin/cat "$P/point")" "$2" > "$P/parked.tmp" && /bin/mv -f "$P/parked.tmp" "$P/parked"',
+    'until [ -e "$P/release" ]; do',
+    '  kill -0 "$PPID" 2>/dev/null || exit 1',
+    '  /bin/sleep 1',
+    'done',
+    '/bin/rm -f "$P/point" "$P/release"',
+    'exec /bin/mv "$@"',
+    ''
+  ].join('\n')
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Processes
+
+export interface PsEntry {
+  pid: number
+  ppid: number
+  args: string
+}
+/** Every process: pid, parent and its full argument line (`ps -A -ww`, C locale). */
+export function psList(): PsEntry[] {
+  const res = spawnSync('ps', ['-A', '-ww', '-o', 'pid=', '-o', 'ppid=', '-o', 'args='], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' }, timeout: hangBudgetMs(20_000) })
+  return String(res.stdout ?? '')
+    .split('\n')
+    .map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line))
+    .filter((m): m is RegExpExecArray => m !== null)
+    .map((m) => ({ pid: Number(m[1]), ppid: Number(m[2]), args: m[3]! }))
+}
+export const alivePid = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
+/** `pid` and every process below it. */
+export function treeOf(pid: number, all: readonly PsEntry[] = psList()): number[] {
+  const tree = [pid]
+  for (let i = 0; i < tree.length; i++) for (const p of all) if (p.ppid === tree[i] && !tree.includes(p.pid)) tree.push(p.pid)
+  return tree
+}
+const isMainArgs = (args: string): boolean => !/\s--type=/.test(args)
+/** A Linux process's environment (its /proc environ), `NAME=value` each; empty when it cannot be read. */
+export function environ(pid: number): string[] {
+  try {
+    return fs.readFileSync(`/proc/${pid}/environ`, 'latin1').split('\0').filter((e) => e !== '')
+  } catch {
+    return []
+  }
+}
+/** A Linux process's environment variable, or null. */
+function environOf(pid: number, name: string): string | null {
+  const entry = environ(pid).find((e) => e.startsWith(`${name}=`))
+  return entry === undefined ? null : entry.slice(name.length + 1)
+}
+/** The main processes of a walk build of `version` from `root` (macOS: the cached binary; Linux: APPIMAGE the root's). */
+export function walkMains(os: BashOs, root: Root, version: string, all: readonly PsEntry[] = psList()): number[] {
+  if (os === 'darwin') {
+    const bin = macBinary(version)
+    return all.filter((p) => (p.args === bin || p.args.startsWith(`${bin} `)) && isMainArgs(p.args)).map((p) => p.pid)
+  }
+  const image = at(root, appName(os, version))
+  return all.filter((p) => isMainArgs(p.args) && basename(p.args.split(' ')[0]!) === 'HilbertRaum' && environOf(p.pid, 'APPIMAGE') === image).map((p) => p.pid)
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Part 0: the bash builds and the two update files
+
+export interface BashBuild {
+  version: string
+  /** The root artifact: the macOS app zip or the AppImage. */
+  exe: string
+  sha256: string
+  asar: string
+}
+export interface BashManifest {
+  run: string
+  commit: string
+  publicKey: string
+  os: BashOs
+  arch: 'arm64' | 'x64'
+  vA: BashBuild
+  vB: BashBuild
+  stub: BashBuild
+  updates: Record<BashUpdateId, UpdateFacts>
+  launchers: string
+  apply: string
+  manifests: string
+}
+interface WalkBuildModule {
+  makeBuildCopy(o: { repo: string; rev: string; root: string; publicKeys: string[]; name?: string }): Promise<{ dir: string; commit: string; remove(): void }>
+  buildWalkApps(o: { repo: string; dir: string; apps: Array<{ version: string; stub?: boolean }>; target: string }): Promise<{ builds: Array<{ kind: string; version: string; exe: string; asar: string }> }>
+  processesInside(dir: string): Array<{ pid: number; command: string }>
+}
+type Members = Parameters<typeof payloadText>[2]
+
+/** The members of an update to VB for `os`: this system's app, both apply scripts, the start files and the read-me. */
+function bashMembers(os: BashOs, app: string, launchers: string, apply: string): Members {
+  const start = (file: string): Buffer => fs.readFileSync(join(launchers, file))
+  return [
+    { name: appName(os, VB), data: fs.readFileSync(app), group: os, role: 'app', installAs: null },
+    { name: 'apply.cmd', data: fs.readFileSync(join(apply, 'apply.cmd')), group: 'win32', role: 'apply', installAs: null },
+    { name: 'apply.sh', data: fs.readFileSync(join(apply, 'apply.sh')), group: 'posix', role: 'apply', installAs: null },
+    { name: 'start-hilbertraum.cmd', data: start('Start HilbertRaum.cmd'), group: 'win32', role: 'start', installAs: 'Start HilbertRaum.cmd' },
+    { name: 'start-hilbertraum.command', data: start('Start HilbertRaum.command'), group: 'darwin', role: 'start', installAs: 'Start HilbertRaum.command' },
+    { name: 'start-hilbertraum.sh', data: start('start-hilbertraum.sh'), group: 'linux', role: 'start', installAs: null },
+    { name: 'read-me-first.txt', data: start('READ ME FIRST.txt'), group: null, role: 'doc', installAs: 'READ ME FIRST.txt' }
+  ]
+}
+
+/** Part 0 on a bash host (design.md "Build"): a fresh run folder's builds. */
+export async function makeBashBuilds(run: Run, os: BashOs): Promise<BashManifest> {
+  if (fs.existsSync(run.builds)) throw new Error('the run folder holds builds already: the bash walk builds in a new run folder')
+  const walkBuild = (await import(pathToFileURL(join(REPO_ROOT, 'scripts', 'release', 'walk-build.mjs')).href)) as WalkBuildModule
+  const signers = makeBundleSigners()
+  const publicKey = signers.test.spki.toString('base64')
+  fs.mkdirSync(run.builds)
+  const t0 = Date.now()
+  const copy = await walkBuild.makeBuildCopy({ repo: REPO_ROOT, rev: 'HEAD', root: run.dir, publicKeys: [publicKey], name: 'copy' })
+  run.time('make-build', Date.now() - t0)
+  const t1 = Date.now()
+  const target = os === 'darwin' ? 'mac-arm64' : 'linux-x64'
+  const built = (await walkBuild.buildWalkApps({ repo: REPO_ROOT, dir: copy.dir, apps: [{ version: '0.1.66' }, { version: '0.1.67' }, { version: '0.1.67', stub: true }], target })).builds
+  run.time(`build vA, vB and the stub (${target})`, Date.now() - t1)
+  const keep = (label: 'vA' | 'vB' | 'stub', kind: string, version: string): BashBuild => {
+    const b = built.find((x) => x.kind === kind && x.version === version)
+    if (!b) throw new Error(`walk-build made no ${kind} ${version}`)
+    if (basename(b.exe) !== appName(os, version)) throw new Error(`walk-build named ${basename(b.exe)}, not ${appName(os, version)}`)
+    const dir = join(run.builds, label)
+    fs.mkdirSync(dir)
+    const exe = join(dir, basename(b.exe))
+    fs.copyFileSync(b.exe, exe, fs.constants.COPYFILE_EXCL)
+    const asar = join(dir, 'app.asar')
+    fs.copyFileSync(b.asar, asar, fs.constants.COPYFILE_EXCL)
+    return { version, exe, sha256: fileSha(exe)!, asar }
+  }
+  const vA = keep('vA', 'app', VA)
+  const vB = keep('vB', 'app', VB)
+  const stub = keep('stub', 'stub', VB)
+  const launchers = join(run.builds, 'launchers')
+  const apply = join(run.builds, 'apply')
+  const manifests = join(run.builds, 'model-manifests')
+  fs.mkdirSync(launchers)
+  fs.mkdirSync(apply)
+  for (const name of START_FILES) fs.copyFileSync(join(REPO_ROOT, 'launchers', name), join(launchers, name), fs.constants.COPYFILE_EXCL)
+  for (const name of ['apply.cmd', 'apply.sh']) fs.copyFileSync(join(REPO_ROOT, 'launchers', 'apply', name), join(apply, name), fs.constants.COPYFILE_EXCL)
+  fs.cpSync(join(REPO_ROOT, 'model-manifests'), manifests, { recursive: true, errorOnExist: true })
+  const updatesDir = join(REPO_ROOT, 'apps', 'desktop', 'src', 'main', 'services', 'updates')
+  const envelope = (await import(pathToFileURL(join(updatesDir, 'envelope.ts')).href)) as {
+    parseKeySet(text: string): { valid: boolean; keys: unknown[] }
+    verifyEnvelope(bytes: Buffer, keys: unknown[], running: string): { verified: boolean }
+  }
+  const payload = (await import(pathToFileURL(join(updatesDir, 'payload.ts')).href)) as { checkPayload(verified: unknown, input: Record<string, unknown>): { accepted: boolean; refusal?: unknown } }
+  const version = (await import(pathToFileURL(join(updatesDir, 'version.ts')).href)) as { parseSemver(text: string): unknown }
+  const marker = (JSON.parse(fs.readFileSync(join(updatesDir, 'keys.json'), 'utf8')) as { key_set: string }).key_set.split(':')[0]
+  const keySet = envelope.parseKeySet(`${marker}:${publicKey}`)
+  if (!keySet.valid) throw new Error('the test public key does not read as a key set')
+  const report = process.report?.getReport() as { header?: { glibcVersionRuntime?: string } } | undefined
+  const glibc = os === 'linux' ? (report?.header?.glibcVersionRuntime ?? null) : null
+  const issued = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z')
+  const updates = {} as Record<BashUpdateId, UpdateFacts>
+  for (const id of BASH_UPDATES) {
+    const members = bashMembers(os, id === 'U-S' ? stub.exe : vB.exe, launchers, apply)
+    const { bytes, envelope: member0 } = updateFileBytes(signers, VB, issued, members)
+    const verified = envelope.verifyEnvelope(member0, keySet.keys, VA)
+    if (verified.verified !== true) throw new Error(`${id}: the trust core does not verify its envelope`)
+    const accepted = payload.checkPayload(verified, { runningVersion: version.parseSemver(VA), driveAppVersion: null, rootApps: [], maxVersion: null, now: Date.now(), uiLanguage: 'en', os, osVersion: release(), glibc })
+    if (accepted.accepted !== true) throw new Error(`${id}: the trust core refuses its payload for ${os}: ${JSON.stringify(accepted.refusal)}`)
+    fs.mkdirSync(join(run.builds, id))
+    const file = join(run.builds, id, UPDATE_FILE)
+    fs.writeFileSync(file, bytes, { flag: 'wx' })
+    updates[id] = { file, sha256: sha256(bytes), size: bytes.length, members: Object.fromEntries(members.map((m) => [m.name, sha256(m.data)])) }
+    run.log(`part 0: ${id} for ${os} written, ${bytes.length} bytes, sha256 ${sha256(bytes)}`)
+  }
+  const until = Date.now() + hangBudgetMs(60_000)
+  while (walkBuild.processesInside(copy.dir).length > 0) {
+    if (Date.now() > until) throw new Error('processes of the build copy still run')
+    await nap(500)
+  }
+  copy.remove()
+  const manifest: BashManifest = { run: run.id, commit: copy.commit, publicKey, os, arch: os === 'darwin' ? 'arm64' : 'x64', vA, vB, stub, updates, launchers, apply, manifests }
+  fs.writeFileSync(join(run.builds, 'builds.json'), `${JSON.stringify(manifest, null, 2)}\n`, { flag: 'wx' })
+  for (const b of [vA, vB, stub]) if (asarPackageName(b.asar) !== WALK_PACKAGE) throw new Error(`${b.exe}: its app.asar is not ${WALK_PACKAGE}`)
+  return manifest
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The part
+
+// The update picker is always a sheet on the app's window (update-service-deps.ts gives it the sender's window); the
+// documents picker is one only while the window has the focus (registerDocsIpc.ts), else a panel of its own, found by
+// its title or its dialog subrole.
+const OSASCRIPT_PICK = `on run argv
+\tset thePid to (item 1 of argv) as integer
+\tset thePath to item 2 of argv
+\tset theTitle to item 3 of argv
+\ttell application "System Events"
+\t\tset p to first process whose unix id is thePid
+\t\tset frontmost of p to true
+\t\tset found to ""
+\t\trepeat 120 times
+\t\t\tif (count of windows of p) > 0 then
+\t\t\t\tif exists sheet 1 of window 1 of p then
+\t\t\t\t\tset found to "sheet"
+\t\t\t\t\texit repeat
+\t\t\t\tend if
+\t\t\t\tif (count of (windows of p whose name is theTitle)) > 0 or (count of (windows of p whose subrole is "AXDialog")) > 0 then
+\t\t\t\t\tset found to "panel"
+\t\t\t\t\texit repeat
+\t\t\t\tend if
+\t\t\tend if
+\t\t\tdelay 0.25
+\t\tend repeat
+\t\tif found is "" then return "no sheet or dialog of the app within 30 s"
+\t\tkeystroke "g" using {command down, shift down}
+\t\tset f to missing value
+\t\trepeat 80 times
+\t\t\ttry
+\t\t\t\tset f to value of attribute "AXFocusedUIElement" of p
+\t\t\t\tif (role of f) is in {"AXTextField", "AXComboBox"} then exit repeat
+\t\t\tend try
+\t\t\tset f to missing value
+\t\t\tdelay 0.25
+\t\tend repeat
+\t\tif f is missing value then return "no go-to field within 20 s"
+\t\tkeystroke thePath
+\t\trepeat 80 times
+\t\t\ttry
+\t\t\t\tif (value of f) is thePath then exit repeat
+\t\t\tend try
+\t\t\tdelay 0.25
+\t\tend repeat
+\t\tkeystroke return
+\t\trepeat 80 times
+\t\t\ttry
+\t\t\t\tif (role of (value of attribute "AXFocusedUIElement" of p)) is not in {"AXTextField", "AXComboBox"} then exit repeat
+\t\t\tend try
+\t\t\tdelay 0.25
+\t\tend repeat
+\t\tkeystroke return
+\t\trepeat 120 times
+\t\t\tif found is "sheet" then
+\t\t\t\tif not (exists sheet 1 of window 1 of p) then return "closed: the sheet is gone"
+\t\t\telse
+\t\t\t\tif (count of (windows of p whose name is theTitle)) = 0 and (count of (windows of p whose subrole is "AXDialog")) = 0 then return "closed: the dialog is gone"
+\t\t\tend if
+\t\t\tdelay 0.25
+\t\tend repeat
+\t\treturn "stayed: the " & found & " is still there after 30 s"
+\tend tell
+end run
+`
+
+/** One program run to its end, bounded: its exit code and output. */
+function runBounded(command: string, args: string[], env: NodeJS.ProcessEnv, ms: number): { code: number | null; out: string } {
+  const res = spawnSync(command, args, { encoding: 'utf8', env, timeout: hangBudgetMs(ms), killSignal: 'SIGKILL' })
+  return { code: res.status, out: `${String(res.stdout ?? '')}${String(res.stderr ?? '')}`.trim() }
+}
+
+export class BashWalk {
+  readonly spawned = new Map<number, ChildProcess>()
+  readonly park: string
+  readonly stubBin: string
+  display = ''
+  extractAndRun = false
+  stopped: string | null = null
+  private xvfb: ChildProcess | null = null
+  private constructor(
+    readonly part: string,
+    readonly run: Run,
+    readonly os: BashOs
+  ) {
+    this.park = join(run.dir, 'park')
+    this.stubBin = join(this.park, 'bin')
+  }
+
+  /** The part's setup: the run (part 0 a new one), the means probed, the display, the park stub, the profile removed. */
+  static async open(part: string): Promise<BashWalk> {
+    if (BASH_OS === null) throw new Error('the bash walk runs on macOS arm64 or Linux x64 only')
+    const run = part === '0' ? newRun('0') : findRun()
+    const walk = new BashWalk(part, run, BASH_OS)
+    run.log(`part ${part} opens on ${BASH_OS} ${process.arch} (run ${run.id}); the walk log and timing in ${redact(run.logDir)}`)
+    if (part === '0') return walk
+    const drift = buildsDrift(run)
+    if (drift !== null) throw new Error(drift)
+    fs.mkdirSync(walk.stubBin, { recursive: true })
+    fs.writeFileSync(join(walk.stubBin, 'mv'), parkStub(walk.park), { mode: 0o755 })
+    fs.writeFileSync(join(walk.park, 'pick.applescript'), OSASCRIPT_PICK)
+    try {
+      if (walk.os === 'linux') await walk.startDisplay()
+      walk.probeMeans()
+      walk.removeProfile('before the part')
+      const left = walk.removeCaches('before the part')
+      if (left.length > 0) throw new Error(left.join(' | '))
+    } catch (err) {
+      // The display and every other child of a part that did not open end here: no hook gets a walk to close.
+      await walk.close()
+      throw err
+    }
+    return walk
+  }
+
+  manifest(): BashManifest {
+    return JSON.parse(fs.readFileSync(join(this.run.builds, 'builds.json'), 'utf8')) as BashManifest
+  }
+
+  /** Linux: the walk's own Xvfb; its display number on its first output line is the ready line. */
+  private async startDisplay(): Promise<void> {
+    const child = spawn('Xvfb', ['-displayfd', '1', '-screen', '0', '1280x1024x24', '-nolisten', 'tcp'], { stdio: ['ignore', 'pipe', 'pipe'], detached: true })
+    if (child.pid === undefined) throw new Error('Xvfb did not start')
+    this.xvfb = child
+    this.spawned.set(child.pid, child)
+    const display = await new Promise<string>((done, failed) => {
+      let text = ''
+      const timer = setTimeout(() => failed(new Error(`Xvfb gave no display within the bound: ${text}`)), hangBudgetMs(30_000))
+      child.stdout?.on('data', (chunk: Buffer) => {
+        text += chunk.toString('latin1')
+        const m = /^(\d+)\s*$/m.exec(text)
+        if (m) {
+          clearTimeout(timer)
+          done(`:${m[1]}`)
+        }
+      })
+      child.once('exit', (code) => failed(new Error(`Xvfb ended (${String(code)}) before it gave a display`)))
+    })
+    this.display = display
+    this.run.log(`Xvfb ${child.pid} serves display ${display}`)
+  }
+
+  /** The picker and click means, probed before any row: a missing one fails the part by name (design.md). */
+  private probeMeans(): void {
+    if (this.os === 'darwin') {
+      const ax = runBounded('osascript', ['-e', 'tell application "System Events" to get UI elements enabled'], process.env, 30_000)
+      this.run.log(`runner fact: System Events accessibility: ${ax.out} (exit ${String(ax.code)})`)
+      if (ax.code !== 0 || ax.out !== 'true') throw new Error(`System Events cannot drive the native open dialog here: ${ax.out}`)
+      return
+    }
+    const env = { ...process.env, DISPLAY: this.display }
+    const geometry = runBounded('xdotool', ['getdisplaygeometry'], env, 20_000)
+    this.run.log(`runner fact: xdotool on ${this.display}: ${geometry.out} (exit ${String(geometry.code)})`)
+    if (geometry.code !== 0) throw new Error(`xdotool cannot reach the walk's display: ${geometry.out}`)
+    const fuse = runBounded('sh', ['-c', 'command -v fusermount3 || command -v fusermount'], process.env, 10_000)
+    let device = false
+    try {
+      device = fs.statSync('/dev/fuse').isCharacterDevice()
+    } catch {
+      device = false
+    }
+    this.extractAndRun = fuse.code !== 0 || !device
+    const userns = runBounded('unshare', ['-Ur', 'true'], process.env, 10_000)
+    this.run.log(`runner fact: fuse program ${fuse.out || 'none'}, /dev/fuse ${device ? 'a character device' : 'missing'}; unshare -Ur true exit ${String(userns.code)} ${userns.out}`)
+    if (this.extractAndRun) this.run.log('the FUSE check failed: every AppImage start gets APPIMAGE_EXTRACT_AND_RUN=1 (design.md)')
+  }
+
+  /** The environment of a walk start (SF, BX): the scrubbed one, the display, extract-and-run when the FUSE check
+   *  failed, and with `stub` the park stub's folder first on PATH (K1's BX vA, which hands its PATH to the apply). */
+  appEnv(extra: Record<string, string> = {}, stub = false): NodeJS.ProcessEnv {
+    const env = scrubbedEnv(extra)
+    if (this.os === 'linux') env.DISPLAY = this.display
+    if (this.extractAndRun) env.APPIMAGE_EXTRACT_AND_RUN = '1'
+    if (stub) env.PATH = `${this.stubBin}:${process.env.PATH ?? '/usr/bin:/bin'}`
+    return env
+  }
+
+  /** The walk profile removed by its full name when no process of a walk build runs (B10, CF-82). */
+  removeProfile(when: string): void {
+    const profile = bashWalkProfile(this.os)
+    if (!fs.existsSync(profile)) return
+    const lock = join(profile, 'SingletonLock')
+    let holder = ''
+    try {
+      holder = fs.readlinkSync(lock)
+    } catch {
+      holder = ''
+    }
+    const pid = Number(/-(\d+)$/.exec(holder)?.[1] ?? 0)
+    if (pid > 0 && alivePid(pid)) throw new Error(`the walk profile is held by process ${pid} (${when})`)
+    fs.rmSync(profile, { recursive: true, force: true })
+    this.run.log(`the walk profile was removed (${when})`)
+  }
+
+  /** macOS: the walk's two unpack folders (and their partial siblings) removed by name when nothing runs from them. */
+  removeCaches(when: string): string[] {
+    if (this.os !== 'darwin') return []
+    const problems: string[] = []
+    const all = psList()
+    for (const version of [VA, VB]) {
+      const cache = macCache(version)
+      if (all.some((p) => p.args.startsWith(`${cache}/`))) {
+        problems.push(`a process still runs from the ${version} unpack folder (${when})`)
+        continue
+      }
+      const parent = dirname(cache)
+      if (!fs.existsSync(parent)) continue
+      for (const name of fs.readdirSync(parent)) {
+        if (name === basename(cache) || (name.startsWith(`${basename(cache)}.partial.`) && /^\d+$/.test(name.slice(basename(cache).length + 9)))) {
+          fs.rmSync(join(parent, name), { recursive: true, force: true })
+          this.run.log(`the unpack folder ${name} was removed (${when})`)
+        }
+      }
+    }
+    return problems
+  }
+
+  /** The part's end: every child this process spawned is ended; the display last. */
+  async close(): Promise<string[]> {
+    const problems = this.removeCaches('at the part\u{2019}s end')
+    for (const [pid, child] of this.spawned) {
+      if (child === this.xvfb || child.exitCode !== null || child.signalCode !== null) continue
+      problems.push(`a child the part started still ran at its end: ${pid}`)
+      killTree(pid)
+    }
+    if (this.xvfb !== null && this.xvfb.exitCode === null && this.xvfb.pid !== undefined) killTree(this.xvfb.pid)
+    this.run.log(`part ${this.part} closes${problems.length > 0 ? `: ${problems.join(' | ')}` : ''}`)
+    return problems
+  }
+}
+
+/** SIGKILL of `pid` and every process below it (the caller decided it is the walk's). */
+export function killTree(pid: number): void {
+  for (const p of treeOf(pid).reverse()) {
+    try {
+      process.kill(p, 'SIGKILL')
+    } catch {
+      // gone already
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A row
+
+export class BashRow {
+  readonly started = Date.now()
+  readonly roots: Root[] = []
+  readonly apps: AppRun[] = []
+  readonly notes: string[] = []
+  constructor(
+    readonly walk: BashWalk,
+    readonly name: string
+  ) {
+    if (!ROW_NAME.test(name)) throw new Error(`a row name is ${ROW_NAME}`)
+    walk.run.log(`row ${name} begins (${walk.os})`)
+  }
+  get run(): Run {
+    return this.walk.run
+  }
+  get os(): BashOs {
+    return this.walk.os
+  }
+  note(text: string): void {
+    this.notes.push(text)
+    this.run.log(`${this.name}: ${text}`)
+  }
+  step(n: number): void {
+    this.note(`step ${n} done (${Math.round((Date.now() - this.started) / 1000)} s into the row)`)
+  }
+
+  /** A new root (B5): `<run>/<row>`, the vA artifact, the start files (the bash ones executable), config, manifests. */
+  root(): Root {
+    const m = this.walk.manifest()
+    const dir = join(this.run.dir, this.name)
+    if (!fs.existsSync(join(this.run.dir, RUN_MARKER))) throw new Error('the run folder lacks its marker')
+    fs.mkdirSync(dir)
+    const root: Root = { row: this.name, leg: 'A', dir, letter: null, path: dir, runDir: this.run.dir }
+    this.roots.push(root)
+    fs.copyFileSync(m.vA.exe, at(root, appName(this.os, VA)), fs.constants.COPYFILE_EXCL)
+    if (this.os === 'linux') fs.chmodSync(at(root, appName(this.os, VA)), 0o755)
+    for (const name of START_FILES) {
+      fs.copyFileSync(join(m.launchers, name), at(root, name), fs.constants.COPYFILE_EXCL)
+      if (EXECUTABLE_START.includes(name)) fs.chmodSync(at(root, name), 0o755)
+    }
+    fs.mkdirSync(at(root, 'config'))
+    fs.writeFileSync(at(root, 'config', 'drive.json'), '{}')
+    fs.writeFileSync(at(root, 'config', 'policy.json'), '{"workspace":{"encryption_required":true}}')
+    fs.cpSync(m.manifests, at(root, 'model-manifests'), { recursive: true, errorOnExist: true })
+    fs.mkdirSync(at(root, 'models'))
+    this.note(`root made (${this.os})`)
+    return root
+  }
+
+  logCount(root: Root): number {
+    return logLines(root).length
+  }
+  since(root: Root, offset: number): string[] {
+    return logLines(root).slice(offset)
+  }
+  async waitLine(root: Root, offset: number, match: (line: string) => boolean, ms: number, what: string): Promise<string> {
+    const until = Date.now() + hangBudgetMs(ms)
+    for (;;) {
+      const hit = this.since(root, offset).find(match)
+      if (hit !== undefined) return hit
+      if (Date.now() > until) throw new Error(`${this.name}: no ${what} line within ${Math.round(ms / 1000)} s (after line ${offset})`)
+      await nap(250)
+    }
+  }
+
+  /** A child spawned detached (a group of its own), its output to the run's log folder. */
+  private spawnChild(command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, label: string): ChildProcess {
+    const log = fs.openSync(join(this.run.logDir, `${this.name}-${label}-${Date.now()}.txt`), 'a')
+    const child = spawn(command, args, { cwd, env, stdio: ['ignore', log, log], detached: true })
+    fs.closeSync(log)
+    if (child.pid === undefined) throw new Error(`${label} did not spawn`)
+    this.walk.spawned.set(child.pid, child)
+    return child
+  }
+
+  /** Waits for a main of a walk build of `version` from `root`: the pid, from `among` first when given. */
+  async mainOf(root: Root, version: string, ms: number, among: number | null = null): Promise<number> {
+    const until = Date.now() + hangBudgetMs(ms)
+    for (;;) {
+      const all = psList()
+      const mains = walkMains(this.os, root, version, all)
+      const own = among === null ? mains : mains.filter((pid) => treeOf(among, all).includes(pid))
+      if (own.length === 1) return own[0]!
+      if (Date.now() > until) throw new Error(`${this.name}: ${own.length} main processes of ${version} (want 1)`)
+      await nap(250)
+    }
+  }
+
+  /** Whether `pid` shows a window (System Events | xdotool), polled up to `ms`. */
+  async window(pid: number, ms: number): Promise<boolean> {
+    const until = Date.now() + hangBudgetMs(ms)
+    for (;;) {
+      const r =
+        this.os === 'darwin'
+          ? runBounded('osascript', ['-e', `tell application "System Events" to count windows of (first process whose unix id is ${pid})`], process.env, 20_000)
+          : runBounded('xdotool', ['search', '--onlyvisible', '--pid', String(pid)], { ...process.env, DISPLAY: this.walk.display }, 20_000)
+      if (r.code === 0 && (this.os === 'darwin' ? Number(r.out) > 0 : r.out !== '')) return true
+      if (Date.now() > until) return false
+      await nap(500)
+    }
+  }
+
+  /** Linux: the main's execution mode and sandbox switch (S-P7-1), logged per start. */
+  private linuxFacts(pid: number, what: string): void {
+    if (this.os !== 'linux') return
+    let exe = '?'
+    let argv: string[] = []
+    try {
+      exe = fs.readlinkSync(`/proc/${pid}/exe`)
+      argv = fs.readFileSync(`/proc/${pid}/cmdline`, 'latin1').split('\0')
+    } catch {
+      // ended already
+    }
+    const mode = exe.includes('/.mount_') ? 'FUSE' : exe.includes('appimage_extracted_') ? 'extract-and-run' : `other (${exe})`
+    this.note(`${what}: execution mode ${mode}; --no-sandbox ${argv.includes('--no-sandbox') ? 'added' : 'not added'}`)
+  }
+
+  private appRun(kind: AppRun['kind'], exe: string, child: number, main: number, port: number | null, page: Page | null, t0: number): AppRun {
+    const app: AppRun = { kind, exe, stubPid: child, mainPid: main, tree: [main], unpack: '', port, page, windowMs: Date.now() - t0, windowAt: Date.now(), title: '' }
+    this.apps.push(app)
+    return app
+  }
+
+  /** SF: the root's start file run by /bin/bash as a user runs it; ready on vA's or vB's startup line and its window. */
+  async sf(root: Root, version: string, ms = 3 * MIN): Promise<AppRun> {
+    const offset = this.logCount(root)
+    const t0 = Date.now()
+    const child = this.startFile(root)
+    await this.waitLine(root, offset, (l) => osLine(this.os, l, appWriter, 'startup', `version=${version}`), ms, `startup version=${version}`)
+    const main = await this.mainOf(root, version, 60_000)
+    if (!(await this.window(main, 60_000))) throw new Error(`${this.name}: the SF start of ${version} showed no window`)
+    this.linuxFacts(main, `SF ${version}`)
+    this.run.time(`SF ${version} to its window`, Date.now() - t0)
+    return this.appRun('SF', at(root, startFileOf(this.os)), child.pid!, main, null, null, t0)
+  }
+
+  /** The start file run once (no wait): its child. */
+  startFile(root: Root): ChildProcess {
+    return this.spawnChild('/bin/bash', [at(root, startFileOf(this.os))], root.path, this.walk.appEnv(), 'sf')
+  }
+
+  /** Waits for a child to end (bounded): its exit code. */
+  async ended(child: ChildProcess, ms: number, what: string): Promise<number | null> {
+    const until = Date.now() + hangBudgetMs(ms)
+    while (child.exitCode === null && child.signalCode === null) {
+      if (Date.now() > until) throw new Error(`${this.name}: ${what} did not end within ${Math.round(ms / 1000)} s`)
+      await nap(250)
+    }
+    return child.exitCode
+  }
+
+  /** BX: a bare start with the walk profile and a DevTools port; `stub`: the park stub first on its PATH. */
+  async bare(root: Root, version: string, opts: { env?: Record<string, string>; stub?: boolean } = {}): Promise<AppRun> {
+    const port = await freePort()
+    const t0 = Date.now()
+    const switches = [`--user-data-dir=${bashWalkProfile(this.os)}`, `--remote-debugging-port=${port}`]
+    const env = this.walk.appEnv({ ...(this.os === 'darwin' ? { HILBERTRAUM_DRIVE_ROOT: root.path } : {}), ...(opts.env ?? {}) }, opts.stub === true)
+    const exe = this.os === 'darwin' ? macBinary(version) : at(root, appName(this.os, version))
+    if (!fs.existsSync(exe)) throw new Error(`${this.name}: no ${redact(exe)} to start (macOS: the start file unpacks it first)`)
+    const child = this.spawnChild(exe, switches, root.path, env, `bx-${version}`)
+    const main = await this.mainOf(root, version, 2 * MIN, child.pid!)
+    const page = await Page.connect(port, hangBudgetMs(2 * MIN))
+    this.linuxFacts(main, `BX ${version}`)
+    this.run.time(`BX ${version} to its page`, Date.now() - t0)
+    return this.appRun('BX', exe, child.pid!, main, port, page, t0)
+  }
+
+  /** An app this process did not start (the apply's start, AP, or a start file's after its resume or fallback, RS): the
+   *  main of `version` from `root` and its window. */
+  async ap(root: Root, version: string, ms = 5 * MIN, kind: 'AP' | 'RS' = 'AP'): Promise<AppRun> {
+    const t0 = Date.now()
+    const main = await this.mainOf(root, version, ms)
+    if (!(await this.window(main, 2 * MIN))) throw new Error(`${this.name}: the ${kind} start of ${version} showed no window`)
+    this.linuxFacts(main, `${kind} ${version}`)
+    return this.appRun(kind, version, main, main, null, null, t0)
+  }
+
+  /** A quit: SIGTERM to the main (Electron's own quit), its tree gone within 60 s, else SIGKILL (noted). */
+  async quit(app: AppRun): Promise<void> {
+    app.page?.close()
+    const t0 = Date.now()
+    const tree = treeOf(app.mainPid)
+    try {
+      process.kill(app.mainPid, 'SIGTERM')
+    } catch {
+      return
+    }
+    const until = Date.now() + hangBudgetMs(60_000)
+    while (tree.some(alivePid)) {
+      if (Date.now() > until) {
+        this.note(`the ${app.kind} app ${app.mainPid} did not quit on SIGTERM within 60 s: killed`)
+        for (const pid of tree) killTree(pid)
+        return
+      }
+      await nap(250)
+    }
+    this.run.time(`${app.kind} quit (SIGTERM to gone)`, Date.now() - t0)
+  }
+
+  /** The native open dialog of `app` answered with `path` (design.md "Import"): "closed: …" when it went. */
+  async pick(app: AppRun, path: string, title: string, ms = 90_000): Promise<string> {
+    if (this.os === 'darwin') return runBounded('osascript', [join(this.walk.park, 'pick.applescript'), String(app.mainPid), path, title], process.env, ms).out
+    const env = { ...process.env, DISPLAY: this.walk.display }
+    const search = (): string[] => runBounded('xdotool', ['search', '--onlyvisible', '--name', `^${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`], env, 20_000).out.split('\n').filter((l) => /^\d+$/.test(l))
+    const until = Date.now() + hangBudgetMs(30_000)
+    let found = search()
+    while (found.length === 0) {
+      if (Date.now() > until) return `no window named "${title}" within 30 s`
+      await nap(250)
+      found = search()
+    }
+    const wid = found[0]!
+    runBounded('xdotool', ['windowfocus', wid], env, 20_000)
+    const focusUntil = Date.now() + hangBudgetMs(10_000)
+    while (runBounded('xdotool', ['getwindowfocus'], env, 20_000).out !== wid) {
+      if (Date.now() > focusUntil) return `the dialog ${wid} never took the focus`
+      await nap(250)
+    }
+    for (const args of [['key', '--clearmodifiers', 'ctrl+l'], ['type', '--delay', '20', '--', path], ['key', '--clearmodifiers', 'Return']]) {
+      const r = runBounded('xdotool', args, env, 60_000)
+      if (r.code !== 0) return `xdotool ${args[0]} failed: ${r.out}`
+    }
+    const goneUntil = Date.now() + hangBudgetMs(30_000)
+    while (search().includes(wid)) {
+      if (Date.now() > goneUntil) return `stayed: the dialog ${wid} is still there after 30 s`
+      await nap(250)
+    }
+    return 'closed: the dialog is gone'
+  }
+
+  // ---- the park (B-2)
+
+  arm(): void {
+    fs.writeFileSync(join(this.walk.park, 'point'), this.os === 'darwin' ? 'in-mac' : 'in-linux')
+    for (const name of ['parked', 'release']) fs.rmSync(join(this.walk.park, name), { force: true })
+    this.note('the park stub is armed at B-2 (the in-move)')
+  }
+  disarm(): void {
+    for (const name of ['point', 'parked', 'release', 'parked.tmp']) fs.rmSync(join(this.walk.park, name), { force: true })
+  }
+  async parked(ms: number): Promise<string> {
+    const until = Date.now() + hangBudgetMs(ms)
+    for (;;) {
+      try {
+        return fs.readFileSync(join(this.walk.park, 'parked'), 'utf8').trim()
+      } catch {
+        if (Date.now() > until) throw new Error(`${this.name}: the apply never parked at B-2 within ${Math.round(ms / 1000)} s`)
+        await nap(100)
+      }
+    }
+  }
+  /** The stubs alive (their argv names the walk's stub). */
+  stubs(): PsEntry[] {
+    const stub = join(this.walk.stubBin, 'mv')
+    return psList().filter((p) => p.args.includes(stub))
+  }
+  /** The apply's pid from its lock (`pid <n>`), checked against its argv (apply.sh), or null. */
+  applyPid(root: Root): PsEntry | null {
+    let owner = ''
+    try {
+      owner = fs.readFileSync(at(root, 'updates', 'applying', 'apply.lock.d', 'owner'), 'latin1')
+    } catch {
+      return null
+    }
+    const pid = Number(keyValues(owner).get('pid') ?? 0)
+    const entry = psList().find((p) => p.pid === pid)
+    return entry !== undefined && /(^|\/)(bash|sh)\s+\.\/apply\.sh\b/.test(entry.args) ? entry : null
+  }
+  /** The apply killed by its pid (SIGKILL), then the parked stub seen to end by itself (its parent died). */
+  async killApply(root: Root): Promise<void> {
+    const apply = this.applyPid(root)
+    if (apply === null) throw new Error(`${this.name}: no apply process owns the lock`)
+    this.note(`the apply ${apply.pid}: ${apply.args}`)
+    if (this.os === 'linux') {
+      let fds: string[] = []
+      try {
+        fds = fs.readdirSync(`/proc/${apply.pid}/fd`).map((fd) => `${fd}->${fs.readlinkSync(`/proc/${apply.pid}/fd/${fd}`)}`)
+      } catch {
+        fds = ['unreadable']
+      }
+      this.note(`the parked apply's descriptors (CE-5, recorded): ${redact(fds.join(', '))}`)
+    }
+    process.kill(apply.pid, 'SIGKILL')
+    const until = Date.now() + hangBudgetMs(20_000)
+    while (alivePid(apply.pid) || this.stubs().length > 0) {
+      if (Date.now() > until) {
+        const left = this.stubs()
+        this.note(`the stub did not end by itself: ${left.map((p) => p.pid).join(', ')}; killed`)
+        for (const p of left) killTree(p.pid)
+        break
+      }
+      await nap(250)
+    }
+  }
+
+  /** CLEAN: the row's apps and applies ended, the stub disarmed, the caches (macOS) and the roots removed. */
+  async clean(): Promise<string[]> {
+    const problems: string[] = []
+    for (const root of this.roots) {
+      const apply = this.applyPid(root)
+      if (apply !== null) {
+        problems.push(`an apply still ran: ${apply.pid}`)
+        killTree(apply.pid)
+      }
+      for (const version of [VA, VB]) {
+        for (const pid of walkMains(this.os, root, version)) {
+          this.note(`CLEAN quits ${version}'s main ${pid}`)
+          await this.quit({ kind: 'RS', exe: '', stubPid: pid, mainPid: pid, tree: [pid], unpack: '', port: null, page: null, windowMs: 0, windowAt: 0, title: '' })
+        }
+      }
+    }
+    for (const p of this.stubs()) {
+      problems.push(`a park stub still ran: ${p.pid}`)
+      killTree(p.pid)
+    }
+    this.disarm()
+    for (const [pid, child] of this.walk.spawned) {
+      if (child.exitCode !== null || child.signalCode !== null) continue
+      if (child.spawnargs[0] === 'Xvfb') continue
+      if (treeOf(pid).some(alivePid)) {
+        this.note(`CLEAN ends the row's child ${pid} (${redact(child.spawnargs.join(' '))})`)
+        killTree(pid)
+      }
+    }
+    problems.push(...this.walk.removeCaches(`CLEAN of ${this.name}`))
+    for (const root of this.roots) {
+      if (dirname(root.dir) !== this.run.dir) {
+        problems.push(`a root outside the run folder: ${root.dir}`)
+        continue
+      }
+      fs.rmSync(root.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+    }
+    this.run.log(`row ${this.name}: CLEAN ${problems.length === 0 ? 'done' : problems.join(' | ')}`)
+    return problems
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The checks for this system (update-walk.ts's, with the system's names)
+
+/** A log line of `writer` and `event` on `os` (its fields after the event start with `rest`, when given). */
+export const osLine = (os: BashOs, line: string, writer: string, event: string, rest = ''): boolean =>
+  line.startsWith(`${writer} ${os} ${event}${rest === '' ? '' : ` ${rest}`}`) && new RegExp(`^\\S+ ${os} \\S+( |$)`).test(line)
+
+export interface BashFacts {
+  root: Root
+  os: BashOs
+  offset: number
+  mainPid: number
+  snap: ApplyingSnapshot | null
+  update: UpdateFacts
+  fromSha: string
+  toSha: string
+  /** The root's start files' inode numbers before the press. */
+  startInodes: Map<string, bigint | null>
+  launchers: string
+}
+export const inodeOf = (path: string): bigint | null => {
+  try {
+    return fs.statSync(path, { bigint: true }).ino
+  } catch {
+    return null
+  }
+}
+export const startInodes = (root: Root): Map<string, bigint | null> => new Map(START_FILES.map((n) => [n, inodeOf(at(root, n))]))
+const count = (f: BashFacts, lines: string[], writer: string, event: string, rest = ''): number => lines.filter((l) => osLine(f.os, l, writer, event, rest)).length
+const rootApps = (f: BashFacts): string[] => (fs.existsSync(f.root.path) ? fs.readdirSync(f.root.path).filter((n) => n === appName(f.os, VA) || n === appName(f.os, VB) || /^HilbertRaum-.*(-mac-arm64\.app\.zip|\.AppImage)$/.test(n)) : [])
+
+export function checkH(f: BashFacts, lines: string[]): string[] {
+  const p: string[] = []
+  for (const event of ['handoff-spawned', 'handoff-started']) if (count(f, lines, appWriter, event, `version=${VB}`) !== 1) p.push(`H: ${count(f, lines, appWriter, event, `version=${VB}`)} ${event} lines`)
+  const bad = lines.filter((l) => new RegExp(`^r1-app ${f.os} handoff-(refused|aborted|no-ack|failed)( |$)`).test(l))
+  if (bad.length > 0) p.push(`H: ${bad.join(' / ')}`)
+  const s = f.snap
+  if (s === null || s.handoff === null) p.push('H: handoff.txt was never seen in updates/applying')
+  else {
+    const kv = keyValues(s.handoff)
+    if (kv.get('version') !== VB || kv.get('pid') !== String(f.mainPid) || kv.get('os') !== f.os) p.push(`H: handoff.txt version/pid/os ${kv.get('version')}/${kv.get('pid')}/${kv.get('os')} (the main ${f.mainPid})`)
+    if (s.applySh !== f.update.members['apply.sh']) p.push('H: applying/apply.sh is not the staged member')
+    if (!s.names.includes('started')) p.push(`H: applying/started was never seen (seen: ${s.names.join(', ')})`)
+  }
+  return p
+}
+/** B-2's mid-state (the in-move parked): vA out, vB not in, journal and unconfirmed.txt there. */
+export function checkB2(f: BashFacts, lines: string[]): string[] {
+  const p: string[] = []
+  const w = applyWriter(VB)
+  if (count(f, lines, w, 'moved', `os=${f.os} dir=out version=${VA}`) !== 1) p.push('B-2: no moved dir=out line')
+  if (lines.some((l) => osLine(f.os, l, w, 'moved') && l.includes(' dir=in '))) p.push('B-2: a moved dir=in line')
+  if (rootApps(f).length > 0) p.push(`B-2: the root holds ${rootApps(f).join(', ')}`)
+  if (fileSha(at(f.root, 'updates', 'previous', appName(f.os, VA))) !== f.fromSha) p.push('B-2: previous/ holds no vA')
+  if (!fs.existsSync(at(f.root, 'updates', 'staging', VB, 'files', appName(f.os, VB)))) p.push('B-2: the staged member is gone')
+  if (!fs.existsSync(at(f.root, 'updates', 'applying', 'journal.txt'))) p.push('B-2: no applying/journal.txt')
+  let unconfirmed = ''
+  try {
+    unconfirmed = fs.readFileSync(at(f.root, 'updates', 'unconfirmed.txt'), 'latin1')
+  } catch {
+    p.push('B-2: no unconfirmed.txt')
+  }
+  if (unconfirmed !== '' && unconfirmed.trim().split(/\s+/)[0] !== VB) p.push('B-2: unconfirmed.txt does not name vB')
+  return p
+}
+export function checkT(f: BashFacts, lines: string[]): string[] {
+  const p: string[] = []
+  const w = applyWriter(VB)
+  if (fs.existsSync(at(f.root, 'updates', 'applying'))) p.push('T: applying/ is still there')
+  const result = lines.findIndex((l) => osLine(f.os, l, w, 'result', 'code=applied'))
+  const start = lines.findIndex((l) => osLine(f.os, l, w, 'start', `os=${f.os} version=${VB}`))
+  if (result < 0) p.push('T: no result code=applied line')
+  if (start < 0 || start < result) p.push('T: no start line after the result')
+  if (!lines.some((l) => osLine(f.os, l, w, 'moved') && l.includes(` dir=in version=${VB}`))) p.push('T: no moved dir=in line')
+  const replaced = lines.find((l) => osLine(f.os, l, w, 'launchers', 'replaced='))
+  if (replaced === undefined || !/ replaced=[1-9]\d* deferred=0( |$)/.test(replaced)) p.push(`T: the launchers line is ${String(replaced)}`)
+  const last = lastResultLines(f.root).pop() ?? null
+  if (last === null || !/^applied \S+ [0-9A-Za-z]+( |$)/.test(last) || last.split(/\s+/)[1] !== VB) p.push(`T: the last result is ${String(last)}`)
+  try {
+    const applied = JSON.parse(fs.readFileSync(at(f.root, 'updates', 'applied', `${VB}.json`), 'utf8')) as { from?: Record<string, string> }
+    if (applied.from?.[f.os] !== VA) p.push(`T: applied/${VB}.json from.${f.os} is ${String(applied.from?.[f.os])}`)
+  } catch {
+    p.push(`T: no updates/applied/${VB}.json`)
+  }
+  const apps = rootApps(f)
+  if (apps.length !== 1 || apps[0] !== appName(f.os, VB)) p.push(`T: the root apps are ${apps.join(', ') || 'none'}`)
+  else if (fileSha(at(f.root, appName(f.os, VB))) !== f.toSha) p.push('T: the root vB is not the payload\u{2019}s')
+  if (fileSha(at(f.root, 'updates', 'previous', appName(f.os, VA))) !== f.fromSha) p.push('T: previous/ holds no vA')
+  // The start files the vB carries replaced the root's (spike 3: the macOS apply opens the new .command): new inodes,
+  // the launchers' bytes, the bash ones executable.
+  for (const n of START_FILES) {
+    if (inodeOf(at(f.root, n)) === f.startInodes.get(n)) p.push(`T: ${n} was not replaced (same inode)`)
+    if (fileSha(at(f.root, n)) !== fileSha(join(f.launchers, n))) p.push(`T: ${n} is not the launcher`)
+  }
+  for (const n of EXECUTABLE_START) {
+    try {
+      if ((fs.statSync(at(f.root, n)).mode & 0o111) === 0) p.push(`T: ${n} is not executable`)
+    } catch {
+      p.push(`T: no ${n}`)
+    }
+  }
+  return p
+}
+export function checkConf(f: BashFacts, lines: string[]): string[] {
+  const p: string[] = []
+  const confirmed = at(f.root, 'updates', 'confirmed', `${VB}_${f.os}`)
+  try {
+    if (fs.statSync(confirmed).size !== 0) p.push(`CONF: confirmed/<vB>_${f.os} is not empty`)
+  } catch {
+    p.push(`CONF: no confirmed/<vB>_${f.os}`)
+  }
+  if (count(f, lines, appWriter, 'confirmed', `version=${VB}`) !== 1) p.push(`CONF: ${count(f, lines, appWriter, 'confirmed', `version=${VB}`)} confirmed lines`)
+  if (fs.existsSync(at(f.root, 'updates', 'unconfirmed.txt'))) p.push('CONF: unconfirmed.txt is still there')
+  if (fs.existsSync(at(f.root, 'updates')) && fs.readdirSync(at(f.root, 'updates')).some((n) => /^launch-count/.test(n))) p.push('CONF: a launch-count file is left')
+  return p
+}

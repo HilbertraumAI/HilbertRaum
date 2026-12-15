@@ -148,8 +148,12 @@
 // the packages a release build of the same commit holds: electron-builder lists them by asking the host's npm for the
 // renamed package, and takes the whole tree without a word when it does not find it; the walk does not compare the
 // two lists (P11a's walk does). What the host decides (fix round 1, review m9; each fails closed unless said): the
-// build is for Windows on x64 (the `win32-x64` Electron zip, `--win portable` on any system, no architecture given), so
-// another system or architecture fails in electron-builder; the longest path in a copy was 220 characters under a
+// build's target (`walkTarget`, P11a T11.1b): `win-x64` unless the caller names another, the portable exe from the
+// `win32-x64` Electron zip (`--win portable`, no architecture given); `mac-arm64`, release.yml's build-mac form (`--mac dir
+// --arm64`, then the .app signed ad hoc by `codesign --force --deep --sign -`, verified, and zipped by `ditto -c -k
+// --keepParent` into `HilbertRaum-<v>-mac-arm64.app.zip`), on macOS only; `linux-x64`, `--linux AppImage --x64` under
+// electron-builder's default name `HilbertRaum-<v>.AppImage` (a config naming its own Linux artifact is refused); a
+// system or architecture electron-builder cannot build for fails there; the longest path in a copy was 220 characters under a
 // 33-character temp folder (MAX_PATH is 260; a longer temp folder breaks the build tools); the output check reads
 // electron-builder 26.18's two log lines (a release that changes their wording makes every real build refuse, while the
 // rows with stand-in tools stay green; a path with a space is cut at the space and so refused); a step's log is the
@@ -312,6 +316,11 @@ const STILL_RUNNING = `processes of the copy still run ${PROCESS_WAIT_MS / 1000}
 const NOT_BUILD_MARKS = "the copy's skip-worktree marks are not exactly its keys.json and apps/desktop/package.json; nothing built"
 const MAIN_OUTSIDE = "the copy's apps/desktop/package.json names no main file inside out/; nothing built"
 const STEP_LIMIT = `stepLimitMs must be a whole number of milliseconds from ${STEP_LIMIT_MIN_MS} to ${STEP_LIMIT_MAX_MS}`
+/** The walk's build targets (P11a T11.1b): one per system A1 walks. */
+export const WALK_TARGETS = Object.freeze(['win-x64', 'mac-arm64', 'linux-x64'])
+const BAD_TARGET = `the target is not one of ${WALK_TARGETS.join(', ')}`
+const TARGET_HOST = 'the macOS walk build runs on macOS only (codesign, ditto); nothing built'
+const NO_ZIP_MADE = "codesign or ditto made no app zip in the copy's release folder; the build output was deleted"
 const stepTimedOut = (step, ms) => `${step} ran past its time limit (${Math.round(ms / 1000)} s) and was ended with its processes; the build output was deleted`
 const noProcessList = (code) => `the process list could not be read (${code})`
 
@@ -1029,6 +1038,32 @@ function builderConfig(dir) {
   return config
 }
 
+/**
+ * What one walk target builds from `config` (builderConfig's) at `version` (P11a T11.1b): the Electron zip whose
+ * checksum goes into the build config (CF-49), electron-builder's target arguments, the root artifact's file name in the
+ * release folder (macOS: the ditto zip made after the build), the unpacked folder there, the app.asar's path parts and
+ * (macOS) the .app's below it, and the outputs electron-builder's log must name, relative to the release folder.
+ */
+export function walkTarget(target, config, version) {
+  if (!WALK_TARGETS.includes(target)) refuse(BAD_TARGET)
+  const product = config?.productName
+  if (typeof product !== 'string' || !PLAIN_NAME.test(product)) refuse(BAD_BUILD_CONFIG)
+  const zip = (system) => `electron-v${config.electronVersion}-${system}.zip`
+  if (target === 'win-x64') {
+    const artifact = config.portable.artifactName.replace('${version}', version)
+    return { zip: zip('win32-x64'), args: ['--win', 'portable'], artifact, unpacked: 'win-unpacked', asar: ['resources', 'app.asar'], app: null, named: [artifact, 'win-unpacked'] }
+  }
+  if (target === 'mac-arm64') {
+    const app = `${product}.app`
+    return { zip: zip('darwin-arm64'), args: ['--mac', 'dir', '--arm64'], artifact: `${product}-${version}-mac-arm64.app.zip`, unpacked: 'mac-arm64', asar: [app, 'Contents', 'Resources', 'app.asar'], app: [app], named: ['mac-arm64'] }
+  }
+  // electron-builder's AppImage name is `${productName}-${version}-${arch}.${ext}` without the arch on x64, unless the
+  // config names its own: then the apply and the start file would not find it.
+  if (config.linux?.artifactName !== undefined || config.appImage?.artifactName !== undefined) refuse(BAD_BUILD_CONFIG)
+  const artifact = `${product}-${version}.AppImage`
+  return { zip: zip('linux-x64'), args: ['--linux', 'AppImage', '--x64'], artifact, unpacked: 'linux-unpacked', asar: ['resources', 'app.asar'], app: null, named: [artifact, 'linux-unpacked'] }
+}
+
 /** A build step's environment: the caller's without ELECTRON_RUN_AS_NODE, NODE_ENV, NODE_OPTIONS, a test runner's
  *  VITEST and VITEST_* (electron-builder logs nothing under VITEST; a release build runs without them), any signing or
  *  publishing name (`SIGNING_NAME`: a certificate or a token never reaches a walk build), and any proxy variable or proxy
@@ -1083,14 +1118,19 @@ function endTree(child) {
   }
 }
 
-/** One build step: `node <script> <args>` in `cwd`, no shell, its output (stdout, then stderr) to `log`; resolves to
- *  its exit code, whether it ran past `limitMs` (then it and every process it started are ended) and its stdout, once
- *  it ended. */
+/** One build step: `node <script> <args>` in `cwd` (runCommand). */
 function runStep(script, args, cwd, log, limitMs) {
+  return runCommand(process.execPath, [script, ...args], cwd, log, limitMs)
+}
+
+/** One build step: `command <argv>` in `cwd`, no shell, the build environment, its output (stdout, then stderr) to `log`;
+ *  resolves to its exit code, whether it ran past `limitMs` (then it and every process it started are ended) and its
+ *  stdout, once it ended. */
+function runCommand(command, argv, cwd, log, limitMs) {
   return new Promise((done, failed) => {
     const out = createWriteStream(log, { flags: 'wx' })
     // A group of its own outside Windows, so that a time limit ends every process the step started.
-    const child = spawn(process.execPath, [script, ...args], { cwd, env: buildEnv(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: !IS_WINDOWS })
+    const child = spawn(command, argv, { cwd, env: buildEnv(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: !IS_WINDOWS })
     let stdout = ''
     let stderr = ''
     let timedOut = false
@@ -1158,11 +1198,14 @@ function stubMain(file) {
 
 /**
  * Builds the walk apps `apps` (`[{ version, stub }]`) of the build copy `dir` of `repo` (see the header), each build
- * step ended with its processes when it runs past `stepLimitMs` (30 min unless given): resolves to
- * `{ builds: [{ kind, version, dir, exe, asar }] }`, apps first, stubs last, each in
+ * step ended with its processes when it runs past `stepLimitMs` (30 min unless given), for `target` (`walkTarget`;
+ * `win-x64` unless given): resolves to `{ builds: [{ kind, version, dir, exe, asar }] }` (`exe` the root artifact: the
+ * portable exe, the macOS app zip or the AppImage), apps first, stubs last, each in
  * `<copy>/apps/desktop/release/walk/<kind>-<version>/`.
  */
-export async function buildWalkApps({ repo, dir, apps, stepLimitMs = STEP_LIMIT_MS } = {}) {
+export async function buildWalkApps({ repo, dir, apps, stepLimitMs = STEP_LIMIT_MS, target: system = 'win-x64' } = {}) {
+  if (!WALK_TARGETS.includes(system)) refuse(BAD_TARGET)
+  if (system === 'mac-arm64' && process.platform !== 'darwin') refuse(TARGET_HOST)
   const wanted = walkApps(apps)
   if (!Number.isInteger(stepLimitMs) || stepLimitMs < STEP_LIMIT_MIN_MS || stepLimitMs > STEP_LIMIT_MAX_MS) refuse(STEP_LIMIT)
   const source = checkoutTop(repo)
@@ -1195,9 +1238,9 @@ export async function buildWalkApps({ repo, dir, apps, stepLimitMs = STEP_LIMIT_
   const mainFile = typeof pkg.main === 'string' ? resolve(desktop, pkg.main) : null
   const out = join(desktop, 'out')
   if (mainFile === null || !inside(out, mainFile)) refuse(MAIN_OUTSIDE)
-  const exeName = (version) => config.portable.artifactName.replace('${version}', version)
-  if (wanted.some((app) => !PLAIN_NAME.test(exeName(app.version)) || !PLAIN_NAME.test(app.label))) refuse(BAD_BUILD_CONFIG)
-  const zip = `electron-v${config.electronVersion}-win32-x64.zip`
+  const plan = (version) => walkTarget(system, config, version)
+  if (wanted.some((app) => !PLAIN_NAME.test(plan(app.version).artifact) || !PLAIN_NAME.test(app.label))) refuse(BAD_BUILD_CONFIG)
+  const zip = plan('0.0.0').zip
   const checksums = readJsonObject(join(copy, 'node_modules', 'electron', 'checksums.json'))
   const sha = checksums !== null && Object.hasOwn(checksums, zip) ? checksums[zip] : null
   if (typeof sha !== 'string' || !/^[0-9a-f]{64}$/.test(sha)) refuse(NO_CHECKSUM)
@@ -1227,6 +1270,13 @@ export async function buildWalkApps({ repo, dir, apps, stepLimitMs = STEP_LIMIT_
     if (ran.code !== 0) refuse(stepFailed(name, ran.code))
     return ran
   }
+  /** The same for a program (macOS's codesign and ditto), by its absolute path. */
+  const runCommandChecked = async (name, command, argv, log) => {
+    const ran = await runCommand(command, argv, desktop, join(folder, log), stepLimitMs)
+    if (ran.timedOut) refuse(stepTimedOut(name, stepLimitMs))
+    if (ran.code !== 0) refuse(stepFailed(name, ran.code))
+    return ran
+  }
   try {
     if (vite !== null) await runChecked('electron-vite', vite, ['build'], `${++step}-electron-vite.txt`)
     let stubbed = false
@@ -1238,25 +1288,33 @@ export async function buildWalkApps({ repo, dir, apps, stepLimitMs = STEP_LIMIT_
         writeFileSync(mainFile, stubMain(mainFile))
         stubbed = true
       }
-      const args = ['--win', 'portable', '--publish', 'never', '--config', configFile, app.arg]
+      const p = plan(app.version)
+      const args = [...p.args, '--publish', 'never', '--config', configFile, app.arg]
       const ran = await runChecked('electron-builder', builder, args, `${++step}-electron-builder-${app.label}.txt`)
       const releaseReal = realAsFarAsItExists(release)
       const named = namedOutputs(ran.stdout, desktop)
       if (named.some((path) => !inside(releaseReal, realAsFarAsItExists(path)))) refuse(OUTPUT_OUTSIDE)
-      const exe = join(release, exeName(app.version))
-      const unpacked = join(release, 'win-unpacked')
-      if (![exe, unpacked].every((path) => named.some((said) => comparable(said) === comparable(path)))) refuse(NOT_NAMED)
-      const asar = join(unpacked, 'resources', 'app.asar')
-      if (!lstatOrNull(exe)?.isFile() || !lstatOrNull(asar)?.isFile() || !inside(releaseReal, realpathSync.native(exe)) || !inside(releaseReal, realpathSync.native(asar))) {
-        refuse(NO_ARTIFACT)
-      }
+      const exe = join(release, p.artifact)
+      const unpacked = join(release, p.unpacked)
+      if (!p.named.map((name) => join(release, name)).every((path) => named.some((said) => comparable(said) === comparable(path)))) refuse(NOT_NAMED)
+      const asar = join(unpacked, ...p.asar)
+      if (p.app === null && (!lstatOrNull(exe)?.isFile() || !inside(releaseReal, realpathSync.native(exe)))) refuse(NO_ARTIFACT)
+      if (!lstatOrNull(asar)?.isFile() || !inside(releaseReal, realpathSync.native(asar))) refuse(NO_ARTIFACT)
       const packed = asarPackageJson(asar)
       if (packed?.name !== WALK_PACKAGE_NAME || packed.version !== app.version || Object.hasOwn(packed, 'productName')) refuse(NOT_WALK_BUILD)
+      if (p.app !== null) {
+        // macOS: release.yml's build-mac steps on the walk's .app, then its zip is the root artifact.
+        const bundle = join(unpacked, ...p.app)
+        await runCommandChecked('codesign', '/usr/bin/codesign', ['--force', '--deep', '--sign', '-', bundle], `${++step}-codesign-${app.label}.txt`)
+        await runCommandChecked('codesign --verify', '/usr/bin/codesign', ['--verify', '--verbose=2', bundle], `${++step}-codesign-verify-${app.label}.txt`)
+        await runCommandChecked('ditto', '/usr/bin/ditto', ['-c', '-k', '--keepParent', bundle, exe], `${++step}-ditto-${app.label}.txt`)
+        if (!lstatOrNull(exe)?.isFile() || !inside(releaseReal, realpathSync.native(exe))) refuse(NO_ZIP_MADE)
+      }
       const own = join(release, 'walk', app.label)
       mkdirSync(own, { recursive: true })
       renameSync(exe, join(own, basename(exe)))
-      renameSync(unpacked, join(own, 'win-unpacked'))
-      builds.push({ kind: app.kind, version: app.version, dir: own, exe: join(own, basename(exe)), asar: join(own, 'win-unpacked', 'resources', 'app.asar') })
+      renameSync(unpacked, join(own, p.unpacked))
+      builds.push({ kind: app.kind, version: app.version, dir: own, exe: join(own, basename(exe)), asar: join(own, p.unpacked, ...p.asar) })
     }
   } catch (err) {
     // A failed build waits for the processes it left in the copy too (best effort, bounded) before its output goes: a

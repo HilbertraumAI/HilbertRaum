@@ -18,6 +18,9 @@ import { REPO_ROOT, repoText } from '../helpers/repo-files'
 // read from the workflow. Nothing runs and nothing reaches the network.
 // Fix round 1 (review S2-1, S3-4 to S3-8): the row over every job's conditions; the actions held to release.yml's by name;
 // the cache build says `--publish never`; the row check is one script; each job's limit holds its steps' limits.
+// T11.1b (A1 on macOS and Linux, A3): the macos-15 and ubuntu-24.04 jobs, in bash, walk A1's rows through
+// update-walk.test.ts's bash branches (W1, K1, F-E; G0 is Windows-only) and are the only jobs that upload: one run artifact
+// each (scripts/release/walk-artifact.mjs packs and checks it; walk-artifact.test.ts tests both), kept one day.
 
 const WORKFLOW = '.github/workflows/update-walk.yml'
 const WALK_TEST = 'apps/desktop/tests/manual/update-walk.test.ts'
@@ -44,6 +47,27 @@ const STICK = 'W:\\HR-P7\\T7.7b'
 const FACTS_STEP = 'Runner facts (entry decision row 3)'
 const PRINT_STEP = 'On a failure, the walk log, the timing and the build logs'
 const STICK_REMOVAL = 'Remove the stand-in stick'
+
+/** T11.1b: the macOS and Linux jobs by job id (a job id holds no `.`) and their pinned labels. */
+const POSIX_JOBS = { 'macos-15': 'macos-15', 'ubuntu-24-04': 'ubuntu-24.04' } as const
+type PosixJobId = keyof typeof POSIX_JOBS
+const POSIX_JOB_IDS = Object.keys(POSIX_JOBS) as PosixJobId[]
+/** The Node each one sets up: the runner's own architecture (IS_BASH_WALK_HOST: macOS arm64, Linux x64). */
+const POSIX_ARCH: Record<PosixJobId, string> = { 'macos-15': 'arm64', 'ubuntu-24-04': 'x64' }
+/** The system and architecture in an artifact's name, and the Electron zip walk-build.mjs's target takes (CF-49). */
+const POSIX_SYSTEM: Record<PosixJobId, string> = { 'macos-15': 'macos-arm64', 'ubuntu-24-04': 'linux-x64' }
+const POSIX_ZIP: Record<PosixJobId, string> = { 'macos-15': 'darwin-arm64', 'ubuntu-24-04': 'linux-x64' }
+/** The cache build: the release config's own build for the runner's system (release.yml's build-mac form), never
+ *  publishing; on macOS with release.yml's switch that skips the signing identity lookup. */
+const POSIX_CACHE_BUILD = 'npm run package -- -- --publish never'
+const POSIX_CACHE_ENV: Record<PosixJobId, Record<string, string> | undefined> = { 'macos-15': { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }, 'ubuntu-24-04': undefined }
+/** A1 on macOS and Linux: the build (part 0), W1 and K1 (part 1), F-E (part 3); G0 (subst, decoys) is Windows-only. */
+const POSIX_FILTERS = { '1': '(W1|K1):', '3': '(F-E):' } as const
+const POSIX_ROW_CHECK = 'node scripts/release/walk-row-check.mjs "$WALK_ROWS"'
+/** A3: the walk's two versions in each artifact's name, then the run id. */
+const WALK_VERSIONS = 'vA-0.1.66-e2e-vB-0.1.67-e2e'
+const ARTIFACT_SCRIPT = 'node scripts/release/walk-artifact.mjs'
+const UPLOAD_ACTION = 'actions/upload-artifact'
 
 interface Step {
   name?: string
@@ -87,7 +111,7 @@ const trustCore = (await import(pathToFileURL(join(REPO_ROOT, 'scripts', 'releas
 
 const workflowText = (): string => repoText(...WORKFLOW.split('/'))
 const workflow = (): Workflow => parseYaml(workflowText()) as Workflow
-const stepsOf = (job: JobId): Step[] => workflow().jobs[job]?.steps ?? []
+const stepsOf = (job: JobId | PosixJobId): Step[] => workflow().jobs[job]?.steps ?? []
 /** A run step's lines, trimmed, without blank lines and comments. */
 const runLines = (step: Step | undefined): string[] =>
   (step?.run ?? '')
@@ -183,7 +207,7 @@ describe('update-walk.yml: when it runs, what it may touch, what it uses (P11a T
     expect(runs.length).toBeGreaterThan(40)
     expect(runs.filter((l) => /(^|[\s;&|(])gh(\.exe)?\s|git\s+(push|tag)\b|\/releases\b|api\.github\.com/.test(l))).toEqual([])
     const checkouts = Object.values(w.jobs).flatMap((j) => (j.steps ?? []).filter((s) => (s.uses ?? '').startsWith('actions/checkout@')))
-    expect(checkouts.length).toBe(Object.keys(JOBS).length)
+    expect(checkouts.length).toBe(Object.keys(JOBS).length + POSIX_JOB_IDS.length)
     for (const c of checkouts) expect(c.with?.['persist-credentials'], JSON.stringify(c.with)).toBe(false)
   })
 
@@ -195,10 +219,10 @@ describe('update-walk.yml: when it runs, what it may touch, what it uses (P11a T
     expect(workflowText()).not.toMatch(/-latest\b/)
   })
 
-  it('uses only checkout and setup-node, each at a commit release.yml pins, with its version comment', () => {
+  it('uses only checkout and setup-node (and upload-artifact on macOS and Linux, A3), each at a commit release.yml pins, with its version comment', () => {
     const w = workflow()
     const uses = Object.values(w.jobs).flatMap((j) => (j.steps ?? []).flatMap((s) => (s.uses === undefined ? [] : [s.uses])))
-    expect([...new Set(uses.map(actionName))].sort()).toEqual(ACTION_NAMES)
+    expect([...new Set(uses.map(actionName))].sort()).toEqual([...ACTION_NAMES, UPLOAD_ACTION].sort())
     const release = parseYaml(repoText('.github', 'workflows', 'release.yml')) as Workflow
     const releaseUses = new Set(Object.values(release.jobs).flatMap((j) => (j.steps ?? []).flatMap((s) => (s.uses === undefined ? [] : [s.uses]))))
     for (const u of new Set(uses)) expect(releaseUses.has(u), `${u} is one release.yml uses`).toBe(true)
@@ -340,5 +364,113 @@ describe('update-walk.yml: the cache, the build and the walk (A1; CF-49; G-4 (d)
     })
     expect(facts[1]).toEqual(facts[0])
     expect(runLines(facts[0]).join('\n')).toContain('Write-Output "runner fact: ${label}: $value"')
+  })
+})
+
+describe('update-walk.yml: the macOS and Linux jobs (P11a T11.1b; A1, A3)', () => {
+  it('runs a job on macos-15 and one on ubuntu-24.04 beside the two Windows jobs and no other, each on its pinned label, in bash', () => {
+    const w = workflow()
+    expect(Object.keys(w.jobs).sort()).toEqual([...Object.keys(JOBS), ...POSIX_JOB_IDS].sort())
+    for (const job of POSIX_JOB_IDS) {
+      expect(w.jobs[job]?.['runs-on'], job).toBe(POSIX_JOBS[job])
+      expect(w.jobs[job]?.defaults, job).toEqual({ run: { shell: 'bash' } })
+      expect(w.jobs[job]?.env, job).toEqual({ npm_config_update_notifier: 'false' })
+    }
+  })
+
+  // IS_BASH_WALK_HOST is macOS on arm64 or Linux on x64: each job sets up the runner's own architecture and stops on another.
+  it('sets up the same exact Node as the Windows jobs, for the runner’s own architecture (macOS arm64, Linux x64), its architecture read next', () => {
+    for (const job of POSIX_JOB_IDS) {
+      const steps = stepsOf(job)
+      const setup = steps.findIndex((s) => (s.uses ?? '').startsWith('actions/setup-node@'))
+      expect(steps[setup]?.with, job).toEqual({ 'node-version': NODE, architecture: POSIX_ARCH[job] })
+      const arch = steps.findIndex((s) => runLines(s).includes('arch=$(node -p process.arch)'))
+      expect(arch, `${job}: the architecture check`).toBe(setup + 1)
+      expect(runLines(steps[arch]).some((l) => l.startsWith(`[ "$arch" = ${POSIX_ARCH[job]} ] || {`)), job).toBe(true)
+    }
+  })
+
+  // CF-49 as on Windows: the cache build with the network on, the zip of this system checked, then walk-build.mjs's own
+  // dead-proxy build in part 0 with nothing installed or fetched after the cache build (Linux's display tools before it).
+  it('fills the caches by the release config’s own build with the network on, never publishing, checks this system’s cached Electron zip against the lockfile, then walks with nothing more installed or fetched', () => {
+    for (const job of POSIX_JOB_IDS) {
+      const steps = stepsOf(job)
+      const at = (line: string): number => steps.findIndex((s) => runLines(s).includes(line))
+      const ci = at('npm ci')
+      const build = at(POSIX_CACHE_BUILD)
+      const zip = steps.findIndex((s) => runLines(s).some((l) => l.includes('node_modules/electron/checksums.json')))
+      expect([ci, build, zip].every((i) => i > 0), `${job}: ${ci}, ${build}, ${zip}`).toBe(true)
+      expect(ci < build && build < zip && zip < firstWalk(steps), job).toBe(true)
+      expect(runLines(steps[ci])).toEqual(['npm ci'])
+      expect(runLines(steps[build])).toEqual([POSIX_CACHE_BUILD])
+      expect(steps[build]?.env, `${job}: the cache build's environment`).toEqual(POSIX_CACHE_ENV[job])
+      expect(runLines(steps[zip]).some((l) => l.includes(`-${POSIX_ZIP[job]}.zip`)), `${job}: the ${POSIX_ZIP[job]} zip`).toBe(true)
+      const after = steps.slice(build + 1).flatMap((s) => runLines(s))
+      expect(after.filter((l) => /(^|[\s;&|(])(npm|npx|yarn|pnpm|apt|apt-get|brew|pip3?|sudo)(\s|$)|curl|wget/i.test(l)), job).toEqual([])
+    }
+    // The harness alone sets extract-and-run, and only when its FUSE check fails (S-P7-1: FUSE is the mode users run).
+    expect(workflowText()).not.toMatch(/APPIMAGE_EXTRACT_AND_RUN/)
+  })
+
+  it('walks A1’s rows: part 0, then W1 and K1, then F-E, each filter selecting exactly those rows, and checks after the last part that each passed', () => {
+    expect(selected('1', POSIX_FILTERS['1'])).toEqual(['W1', 'K1'])
+    expect(selected('3', POSIX_FILTERS['3'])).toEqual(['F-E'])
+    const rows = [...selected('1', POSIX_FILTERS['1']).map((r) => `1:${r}`), ...selected('3', POSIX_FILTERS['3']).map((r) => `3:${r}`)].join(' ')
+    for (const job of POSIX_JOB_IDS) {
+      const steps = stepsOf(job)
+      expect(steps.filter(isWalk).map(walkOf), job).toEqual([
+        { part: '0', filter: null, stick: null },
+        { part: '1', filter: POSIX_FILTERS['1'], stick: null },
+        { part: '3', filter: POSIX_FILTERS['3'], stick: null }
+      ])
+      for (const s of steps.filter(isWalk)) {
+        expect(s['working-directory'], job).toBe('apps/desktop')
+        expect(s.env, `${job}: no RUN, no UNTIL, no stick`).toEqual({ HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: s.env?.HILBERTRAUM_UPDATE_WALK_PART })
+      }
+      const check = steps.findIndex((s) => s.env?.WALK_ROWS !== undefined)
+      expect(check, `${job}: the row check follows the last walk part`).toBe(lastWalk(steps) + 1)
+      expect(steps[check]?.env?.WALK_ROWS, job).toBe(rows)
+      expect(runLines(steps[check]), job).toEqual([POSIX_ROW_CHECK])
+    }
+  })
+
+  // A3: what the owner downloads for the walk on real hardware. walk-artifact.mjs packs the Kit-shaped vA drive and the
+  // vB file (a tar.gz and SHA256SUMS.txt) and checks the folder for key material; the test key's private half never
+  // leaves the part 0 process that made it. One artifact a job, after the row check, kept one day; none on Windows.
+  it('packs, checks for key material, then uploads one artifact a macOS or Linux job after its row check, kept one day, named for the system, the versions and the run; the Windows jobs upload nothing', () => {
+    for (const job of POSIX_JOB_IDS) {
+      const steps = stepsOf(job)
+      const name = `walk-${POSIX_SYSTEM[job]}-${WALK_VERSIONS}-run-`
+      const pack = steps.findIndex((s) => runLines(s)[0]?.startsWith(`${ARTIFACT_SCRIPT} pack `) === true)
+      const check = steps.findIndex((s) => runLines(s)[0]?.startsWith(`${ARTIFACT_SCRIPT} check `) === true)
+      const uploads = steps.flatMap((s, i) => (actionName(s.uses ?? '') === UPLOAD_ACTION ? [i] : []))
+      expect(uploads, `${job}: one upload`).toHaveLength(1)
+      const upload = uploads[0]!
+      const rowCheck = steps.findIndex((s) => s.env?.WALK_ROWS !== undefined)
+      expect(rowCheck < pack && pack < check && check < upload, `${job}: row check ${rowCheck} < pack ${pack} < check ${check} < upload ${upload}`).toBe(true)
+      expect(runLines(steps[pack]), job).toEqual([`${ARTIFACT_SCRIPT} pack --out "$RUNNER_TEMP/walk-artifact" --name "${name}$GITHUB_RUN_ID"`])
+      expect(runLines(steps[check]), job).toEqual([`${ARTIFACT_SCRIPT} check "$RUNNER_TEMP/walk-artifact"`])
+      expect(steps[upload]?.with, job).toEqual({ name: `${name}\${{ github.run_id }}`, path: '${{ runner.temp }}/walk-artifact', 'if-no-files-found': 'error', 'retention-days': 1, 'compression-level': 0 })
+    }
+    for (const job of Object.keys(JOBS) as JobId[]) expect(stepsOf(job).filter((s) => actionName(s.uses ?? '') === UPLOAD_ACTION), job).toEqual([])
+  })
+
+  // Entry decision row 3 for the bash side, and MAC-10 (the T11.0 review's disposition): the record's two full-drive
+  // states (docs/app-updates.md, "Not measured: Bash 3.2's printf ...") run under /bin/bash 3.2 against the real
+  // `Start HilbertRaum.command` on a small HFS+ image made full, without admin rights; recorded, never asserted.
+  it('measures the runners’ unknowns before the install, by the same step on both jobs, one line a fact, with MAC-10’s full-image states on macOS', () => {
+    const facts = POSIX_JOB_IDS.map((job) => {
+      const steps = stepsOf(job)
+      const at = steps.findIndex((s) => s.name === FACTS_STEP)
+      const ci = steps.findIndex((s) => runLines(s).includes('npm ci'))
+      expect(at > 0 && at < ci, `${job}: the facts come before npm ci`).toBe(true)
+      return steps[at]!
+    })
+    expect(facts[1]).toEqual(facts[0])
+    const text = runLines(facts[0]).join('\n')
+    expect(text).toContain(`fact() { printf 'runner fact: %s: %s\\n' "$1" "$2"; }`)
+    expect(text).toMatch(/hdiutil create -size 2m -fs HFS\+ .*hdiutil attach -nobrowse /)
+    expect(text).toContain(`HOME="$mac10/home" perl -e 'alarm 120; exec @ARGV' /bin/bash -x "$root/Start HilbertRaum.command"`)
+    expect(text).toContain('cp "launchers/Start HilbertRaum.command" "$root/"')
   })
 })

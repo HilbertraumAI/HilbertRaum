@@ -1,20 +1,34 @@
 # The packaged update walk on GitHub's hosted runners (app-update P11a, T11.1; plan W-35 and section 5 P11a;
 # docs/app-updates.md section 10.4; the P11a entry decisions A1 and rows 3, 4, 5). It runs the walk as built,
-# apps/desktop/tests/manual/update-walk.test.ts (Windows x64 only; its header says what each part does), never a copy:
+# apps/desktop/tests/manual/update-walk.test.ts (Windows x64, and A1's rows on macOS arm64 and Linux x64; its header says
+# what each part does), never a copy:
 #   windows-2025    parts 0, 1 and 2, whole. Part 3 needs the stick and stays on the box (D-10, row 4).
 #   windows-11-arm  A1's five rows: the build (part 0), the import and the apply's good path (W1: imports an update and
 #                   applies it), one kill point (K1: the apply parked in J1 and killed, recovered by Continue) and the
 #                   fallback (F-E: the stub fallback on a stick), each part's guards (G0) first. The x64 portable app
 #                   runs under emulation, started by an x64 Node (IS_WALK_HOST wants process.arch x64).
-# The macOS and Linux jobs are T11.1b's.
+#   macos-15        A1's rows on the bash side (T11.1b; the test file's bash branches, update-walk-bash.ts): the build
+#   ubuntu-24-04    (part 0: this system's walk build, U-B and U-S), W1, K1 (the apply parked at B-2, the in-move, by a
+#                   PATH stub for mv, killed, recovered by the start file) and F-E (the start file's counter fallback).
+#                   G0 is Windows-only. Each Node is the runner's own architecture (macOS arm64, Linux x64). After the
+#                   row check each packs and checks one run artifact for the owner's walk on real hardware (A3).
+#
+# MAC-10 (the T11.0 review's disposition): the macOS facts step runs the record's two full-drive states (a first count
+# with launch-count.txt absent, a counter fallback with last-result.txt absent) under /bin/bash 3.2 against the real
+# Start HilbertRaum.command on a 2 MB HFS+ image made full (hdiutil, no admin) and prints what happened; it asserts nothing.
 #
 # When it runs: a push to walk/** (the orchestrator's) or a dispatch (possible once this file is on master, after
 # PR-F; T11.15 runs it on master's head). Never on a pull request or a schedule. check-draft.mjs counts a green run of
 # this file on a release tag's commit (W-35) only under the name "update-walk" and the event push or
 # workflow_dispatch (CF-92); update-walk-workflow.test.ts reads both from check-draft.mjs.
 #
-# What it may touch: the repository, read only. It uploads nothing (G-4 (d)): no artifact, no Actions cache, no npm
-# cache. While a part runs the walk owns the runner's desktop, focus and clipboard.
+# What it may touch: the repository, read only. The Windows jobs upload nothing (G-4 (d)); no job uses an Actions cache
+# or an npm cache. The macOS and Linux jobs each upload one run artifact (A3), kept one day: a tar.gz of the Kit-shaped
+# vA drive (the start files, the vA app, config/drive.json, the model manifests; no updates/) and U-B's update file,
+# with SHA256SUMS.txt (also printed in the log); walk-artifact.mjs checks the folder for private-key material, links and
+# anything of the walk's run folder before the upload. The update files are signed by a key made in part 0's process and
+# never written: only public keys and signed files leave the runner. While a part runs the walk owns the runner's
+# desktop, focus and clipboard.
 #
 # The pins (issues #1065, #1082, #1063, #1077; one choice): the actions are release.yml's, at its commits; #1082 moves
 # every workflow's pins to the first Node 24 releases at once, this file's with them (the test holds this file's
@@ -39,8 +53,10 @@
 #
 # Times (the walk's last run on the box, 2026-12-14: parts 0 to 3 about 8, 16, 14 and 6 min; W1 2.1, K1 1.4, F-E
 # 1.7 min): each walk step is bounded at three times its box time on windows-2025 and five times on windows-11-arm (the
-# x64 app emulated), each job at least at the sum of its steps' limits: a job its own limit cuts is cancelled, and then
-# its print step does not run. On a failure the job prints the walk log, the timing table and the build logs.
+# x64 app emulated); the macOS and Linux steps have no measured time yet (their first run measures it) and take the
+# windows-11-arm bounds, part 1 and 3 with room for the starts through the start file. Each job is bounded at least at
+# the sum of its steps' limits: a job its own limit cuts is cancelled, and then its print step does not run. On a
+# failure the job prints the walk log, the timing table and the build logs (on macOS and Linux also each start's output).
 name: update-walk
 
 on:
@@ -445,3 +461,337 @@ jobs:
           $dir = Join-Path $env:RUNNER_TEMP 'walk-stick'
           $line = @(subst.exe | Where-Object { $_ -like 'W:\: => *' })
           if ($line.Count -eq 1 -and $line[0].Substring(8) -eq $dir) { subst.exe W: /d }
+
+  # T11.1b: A1's rows on the bash side. The facts step is the same on both jobs (each system's branch inside it).
+  macos-15:
+    runs-on: macos-15
+    timeout-minutes: 220
+    defaults:
+      run:
+        shell: bash
+    env:
+      npm_config_update_notifier: 'false'
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: '24.23.0', architecture: arm64 }
+      - name: The walk's Node is arm64 (IS_BASH_WALK_HOST)
+        timeout-minutes: 2
+        run: |
+          arch=$(node -p process.arch)
+          echo "node $(node -p process.version) $arch, machine $(uname -m)"
+          [ "$arch" = arm64 ] || { echo "the macOS walk needs an arm64 Node (IS_BASH_WALK_HOST); this one is $arch" >&2; exit 1; }
+      - name: Runner facts (entry decision row 3)
+        timeout-minutes: 10
+        continue-on-error: true
+        run: |
+          set +e +o pipefail
+          fact() { printf 'runner fact: %s: %s\n' "$1" "$2"; }
+          fact 'image' "${ImageOS:-?} ${ImageVersion:-?}; $(uname -srm)"
+          fact 'node' "$(node -p "[process.version,process.arch].join('/')")"
+          fact 'user' "$(id -un), HOME $HOME; the step's bash $BASH_VERSION, /bin/bash $(/bin/bash -c 'echo "$BASH_VERSION"')"
+          fact 'temp' "TMPDIR ${TMPDIR:-unset}, real $(node -p "require('fs').realpathSync.native(require('os').tmpdir())"), RUNNER_TEMP $RUNNER_TEMP, $(df -Pk "$(node -p "require('os').tmpdir()")" | awk 'NR == 2 { print int($4 / 1048576) " GB free" }')"
+          fact 'checkout' "$GITHUB_WORKSPACE on $(df -P "$GITHUB_WORKSPACE" | awk 'NR == 2 { print $1 }')"
+          case "$(uname -s)" in
+            Darwin)
+              fact 'macOS' "$(sw_vers -productVersion) ($(sw_vers -buildVersion))"
+              fact 'console user' "$(stat -f %Su /dev/console 2>&1)"
+              fact 'System Events' "UI elements enabled: $(osascript -e 'tell application "System Events" to get UI elements enabled' 2>&1)"
+              fact 'Terminal' "$(osascript -e 'id of application "Terminal"' 2>&1)"
+              # MAC-10: the record's two full-drive states (docs/app-updates.md, "Not measured: Bash 3.2's printf ...") on a
+              # 2 MB HFS+ image made full, the real start file run by /bin/bash 3.2 (HOME a scratch folder, the trace and
+              # the output outside the image, each run bounded at 120 s). State 1: a first count, launch-count.txt absent.
+              # State 2: a counter fallback (launch-count.txt "2 <UV>", an older zip in previous/), last-result.txt absent.
+              mac10="$RUNNER_TEMP/walk-facts-mac10"
+              uv=0.1.67-e2e
+              mkdir -p "$mac10/home" "$mac10/mnt"
+              if hdiutil create -size 2m -fs HFS+ -volname HRFULL -layout NONE "$mac10/full.dmg" >/dev/null && hdiutil attach -nobrowse -noverify -mountpoint "$mac10/mnt" "$mac10/full.dmg" >/dev/null; then
+                for state in 1 2; do
+                  root="$mac10/mnt/state-$state"
+                  mkdir -p "$root/updates/previous"
+                  cp "launchers/Start HilbertRaum.command" "$root/"
+                  chmod 0755 "$root/Start HilbertRaum.command"
+                  printf 'not a zip\n' > "$root/HilbertRaum-$uv-mac-arm64.app.zip"
+                  printf '%s 0123456789abcdef\n' "$uv" > "$root/updates/unconfirmed.txt"
+                  printf 'pre-made\n' > "$root/updates/update.log"
+                done
+                printf '2 %s\n' "$uv" > "$mac10/mnt/state-2/updates/launch-count.txt"
+                printf 'not a zip\n' > "$mac10/mnt/state-2/updates/previous/HilbertRaum-0.1.66-e2e-mac-arm64.app.zip"
+                dd if=/dev/zero of="$mac10/mnt/fill" bs=4096 2>/dev/null
+                n=0
+                while [ "$n" -lt 4000 ] && dd if=/dev/zero of="$mac10/mnt/f$n" bs=1 count=1 2>/dev/null; do n=$((n + 1)); done
+                fact 'MAC-10 image' "$(df -k "$mac10/mnt" | awk 'NR == 2 { print $4 " KiB free" }') after the fill and $n one-byte files"
+                for state in 1 2; do
+                  root="$mac10/mnt/state-$state"
+                  (cd "$root" && HOME="$mac10/home" perl -e 'alarm 120; exec @ARGV' /bin/bash -x "$root/Start HilbertRaum.command" > "$mac10/out-$state.txt" 2> "$mac10/trace-$state.txt")
+                  code=$?
+                  fact "MAC-10 state $state" "exit $code under /bin/bash $(/bin/bash -c 'echo "$BASH_VERSION"'); its output: $(tr '\n' ' ' < "$mac10/out-$state.txt")"
+                  fact "MAC-10 state $state hr_log calls" "$(grep -E '^\++ hr_log ' "$mac10/trace-$state.txt" | sed -E 's/^\++ //' | tr '\n' ';')"
+                  fact "MAC-10 state $state root" "$(ls -A "$root" | tr '\n' ' '); previous: $(ls -A "$root/updates/previous" | tr '\n' ' ')"
+                  for f in launch-count.txt last-result.txt; do
+                    if [ -e "$root/updates/$f" ]; then fact "MAC-10 state $state $f" "$(wc -c < "$root/updates/$f" | tr -d ' ') bytes: $(od -An -c "$root/updates/$f" | tr -s ' \n' ' ')"; else fact "MAC-10 state $state $f" 'absent'; fi
+                  done
+                  fact "MAC-10 state $state update.log" "$(tail -n 4 "$root/updates/update.log" | tr '\n' ';')"
+                done
+                hdiutil detach "$mac10/mnt" >/dev/null || hdiutil detach -force "$mac10/mnt" >/dev/null
+              else
+                fact 'MAC-10' 'hdiutil could not make or attach the image'
+              fi
+              ;;
+            Linux)
+              fact 'distribution' "$(. /etc/os-release && echo "$PRETTY_NAME"); $(ldd --version 2>&1 | head -n 1)"
+              fact 'display tools' "DISPLAY ${DISPLAY:-unset}; Xvfb $(command -v Xvfb || echo none); xdotool $(command -v xdotool || echo none)"
+              fact 'fuse' "fusermount3 $(command -v fusermount3 || echo none); fusermount $(command -v fusermount || echo none); /dev/fuse $(if [ -c /dev/fuse ]; then echo 'a character device'; else echo 'missing'; fi)"
+              fact 'user namespaces' "unshare -Ur true exit $(unshare -Ur true >/dev/null 2>&1; echo $?); kernel.apparmor_restrict_unprivileged_userns $(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>&1)"
+              ;;
+          esac
+      - name: Install from the lockfile
+        timeout-minutes: 20
+        run: npm ci
+      - name: Fill the Electron and electron-builder caches with the network on (CF-49)
+        timeout-minutes: 30
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+        run: npm run package -- -- --publish never
+      - name: Check the cached Electron zip against the lockfile (CF-49)
+        timeout-minutes: 5
+        run: |
+          version=$(sed -n 's/^electronVersion:[[:space:]]*\([^[:space:]]*\)[[:space:]]*$/\1/p' apps/desktop/electron-builder.yml)
+          case "$RUNNER_OS" in
+            macOS) zip="electron-v$version-darwin-arm64.zip"; cache="$HOME/Library/Caches/electron"; builder="$HOME/Library/Caches/electron-builder" ;;
+            Linux) zip="electron-v$version-linux-x64.zip"; cache="${XDG_CACHE_HOME:-$HOME/.cache}/electron"; builder="${XDG_CACHE_HOME:-$HOME/.cache}/electron-builder" ;;
+            *) echo "no walk build on $RUNNER_OS" >&2; exit 1 ;;
+          esac
+          want=$(node -p "require('./node_modules/electron/checksums.json')[process.argv[1]] || ''" "$zip")
+          if ! printf '%s' "$want" | grep -Eq '^[0-9a-f]{64}$'; then echo "the lockfile's electron package has no checksum for $zip" >&2; exit 1; fi
+          found=0
+          while IFS= read -r file; do
+            got=$(shasum -a 256 "$file" | cut -d ' ' -f 1)
+            echo "$file: sha256 $got"
+            if [ "$got" != "$want" ]; then echo "the cached $zip is not the lockfile's ($want)" >&2; exit 1; fi
+            found=$((found + 1))
+          done < <(find "$cache" -type f -name "$zip" 2>/dev/null)
+          if [ "$found" -eq 0 ]; then echo "no $zip under $cache, so the walk's offline build would need the network" >&2; exit 1; fi
+          ls -A "$builder" 2>/dev/null | sed "s/^/electron-builder's cache holds /"
+      - name: Walk part 0, the builds and the update files
+        timeout-minutes: 40
+        working-directory: apps/desktop
+        env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '0' }
+        run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism
+      - name: Walk part 1's W1 (the import, the apply's good path) and K1 (a kill point, B-2)
+        timeout-minutes: 45
+        working-directory: apps/desktop
+        env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '1' }
+        run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism -t '(W1|K1):'
+      - name: Walk part 3's F-E (the fallback)
+        timeout-minutes: 25
+        working-directory: apps/desktop
+        env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '3' }
+        run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism -t '(F-E):'
+      - name: Every row this job walked passed (the run marker)
+        timeout-minutes: 5
+        env:
+          WALK_ROWS: '1:W1 1:K1 3:F-E'
+        run: node scripts/release/walk-row-check.mjs "$WALK_ROWS"
+      - name: Pack the Kit-shaped vA drive and the vB file (A3)
+        timeout-minutes: 10
+        run: node scripts/release/walk-artifact.mjs pack --out "$RUNNER_TEMP/walk-artifact" --name "walk-macos-arm64-vA-0.1.66-e2e-vB-0.1.67-e2e-run-$GITHUB_RUN_ID"
+      - name: No private-key material, link or run-folder file in the artifact (A3; C8, C15)
+        timeout-minutes: 5
+        run: node scripts/release/walk-artifact.mjs check "$RUNNER_TEMP/walk-artifact"
+      - name: Upload the run artifact, kept one day (A3)
+        timeout-minutes: 10
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: 'walk-macos-arm64-vA-0.1.66-e2e-vB-0.1.67-e2e-run-${{ github.run_id }}', path: '${{ runner.temp }}/walk-artifact', if-no-files-found: error, retention-days: 1, compression-level: 0 }
+      - name: On a failure, the walk log, the timing and the build logs
+        if: failure()
+        timeout-minutes: 5
+        run: |
+          temp=$(node -p "require('fs').realpathSync.native(require('os').tmpdir())")
+          for dir in "$temp"/hr-walk-*-logs; do
+            [ -d "$dir" ] || continue
+            for name in walk-log.txt timing.tsv; do
+              echo "===== $dir/$name"
+              if [ -f "$dir/$name" ]; then cat "$dir/$name"; else echo '(none)'; fi
+            done
+            for file in "$dir"/*.txt; do
+              case "$file" in */walk-log.txt) continue ;; esac
+              [ -f "$file" ] || continue
+              echo "===== $file (a start's output), the last 100 lines"
+              tail -n 100 "$file"
+            done
+          done
+          for file in "$temp"/hr-walk-*/copy/.walk-build/*.txt; do
+            [ -f "$file" ] || continue
+            echo "===== $file, the last 200 lines"
+            tail -n 200 "$file"
+          done
+
+  ubuntu-24-04:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 230
+    defaults:
+      run:
+        shell: bash
+    env:
+      npm_config_update_notifier: 'false'
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: '24.23.0', architecture: x64 }
+      - name: The walk's Node is x64 (IS_BASH_WALK_HOST)
+        timeout-minutes: 2
+        run: |
+          arch=$(node -p process.arch)
+          echo "node $(node -p process.version) $arch, machine $(uname -m)"
+          [ "$arch" = x64 ] || { echo "the Linux walk needs an x64 Node (IS_BASH_WALK_HOST); this one is $arch" >&2; exit 1; }
+      - name: Runner facts (entry decision row 3)
+        timeout-minutes: 10
+        continue-on-error: true
+        run: |
+          set +e +o pipefail
+          fact() { printf 'runner fact: %s: %s\n' "$1" "$2"; }
+          fact 'image' "${ImageOS:-?} ${ImageVersion:-?}; $(uname -srm)"
+          fact 'node' "$(node -p "[process.version,process.arch].join('/')")"
+          fact 'user' "$(id -un), HOME $HOME; the step's bash $BASH_VERSION, /bin/bash $(/bin/bash -c 'echo "$BASH_VERSION"')"
+          fact 'temp' "TMPDIR ${TMPDIR:-unset}, real $(node -p "require('fs').realpathSync.native(require('os').tmpdir())"), RUNNER_TEMP $RUNNER_TEMP, $(df -Pk "$(node -p "require('os').tmpdir()")" | awk 'NR == 2 { print int($4 / 1048576) " GB free" }')"
+          fact 'checkout' "$GITHUB_WORKSPACE on $(df -P "$GITHUB_WORKSPACE" | awk 'NR == 2 { print $1 }')"
+          case "$(uname -s)" in
+            Darwin)
+              fact 'macOS' "$(sw_vers -productVersion) ($(sw_vers -buildVersion))"
+              fact 'console user' "$(stat -f %Su /dev/console 2>&1)"
+              fact 'System Events' "UI elements enabled: $(osascript -e 'tell application "System Events" to get UI elements enabled' 2>&1)"
+              fact 'Terminal' "$(osascript -e 'id of application "Terminal"' 2>&1)"
+              # MAC-10: the record's two full-drive states (docs/app-updates.md, "Not measured: Bash 3.2's printf ...") on a
+              # 2 MB HFS+ image made full, the real start file run by /bin/bash 3.2 (HOME a scratch folder, the trace and
+              # the output outside the image, each run bounded at 120 s). State 1: a first count, launch-count.txt absent.
+              # State 2: a counter fallback (launch-count.txt "2 <UV>", an older zip in previous/), last-result.txt absent.
+              mac10="$RUNNER_TEMP/walk-facts-mac10"
+              uv=0.1.67-e2e
+              mkdir -p "$mac10/home" "$mac10/mnt"
+              if hdiutil create -size 2m -fs HFS+ -volname HRFULL -layout NONE "$mac10/full.dmg" >/dev/null && hdiutil attach -nobrowse -noverify -mountpoint "$mac10/mnt" "$mac10/full.dmg" >/dev/null; then
+                for state in 1 2; do
+                  root="$mac10/mnt/state-$state"
+                  mkdir -p "$root/updates/previous"
+                  cp "launchers/Start HilbertRaum.command" "$root/"
+                  chmod 0755 "$root/Start HilbertRaum.command"
+                  printf 'not a zip\n' > "$root/HilbertRaum-$uv-mac-arm64.app.zip"
+                  printf '%s 0123456789abcdef\n' "$uv" > "$root/updates/unconfirmed.txt"
+                  printf 'pre-made\n' > "$root/updates/update.log"
+                done
+                printf '2 %s\n' "$uv" > "$mac10/mnt/state-2/updates/launch-count.txt"
+                printf 'not a zip\n' > "$mac10/mnt/state-2/updates/previous/HilbertRaum-0.1.66-e2e-mac-arm64.app.zip"
+                dd if=/dev/zero of="$mac10/mnt/fill" bs=4096 2>/dev/null
+                n=0
+                while [ "$n" -lt 4000 ] && dd if=/dev/zero of="$mac10/mnt/f$n" bs=1 count=1 2>/dev/null; do n=$((n + 1)); done
+                fact 'MAC-10 image' "$(df -k "$mac10/mnt" | awk 'NR == 2 { print $4 " KiB free" }') after the fill and $n one-byte files"
+                for state in 1 2; do
+                  root="$mac10/mnt/state-$state"
+                  (cd "$root" && HOME="$mac10/home" perl -e 'alarm 120; exec @ARGV' /bin/bash -x "$root/Start HilbertRaum.command" > "$mac10/out-$state.txt" 2> "$mac10/trace-$state.txt")
+                  code=$?
+                  fact "MAC-10 state $state" "exit $code under /bin/bash $(/bin/bash -c 'echo "$BASH_VERSION"'); its output: $(tr '\n' ' ' < "$mac10/out-$state.txt")"
+                  fact "MAC-10 state $state hr_log calls" "$(grep -E '^\++ hr_log ' "$mac10/trace-$state.txt" | sed -E 's/^\++ //' | tr '\n' ';')"
+                  fact "MAC-10 state $state root" "$(ls -A "$root" | tr '\n' ' '); previous: $(ls -A "$root/updates/previous" | tr '\n' ' ')"
+                  for f in launch-count.txt last-result.txt; do
+                    if [ -e "$root/updates/$f" ]; then fact "MAC-10 state $state $f" "$(wc -c < "$root/updates/$f" | tr -d ' ') bytes: $(od -An -c "$root/updates/$f" | tr -s ' \n' ' ')"; else fact "MAC-10 state $state $f" 'absent'; fi
+                  done
+                  fact "MAC-10 state $state update.log" "$(tail -n 4 "$root/updates/update.log" | tr '\n' ';')"
+                done
+                hdiutil detach "$mac10/mnt" >/dev/null || hdiutil detach -force "$mac10/mnt" >/dev/null
+              else
+                fact 'MAC-10' 'hdiutil could not make or attach the image'
+              fi
+              ;;
+            Linux)
+              fact 'distribution' "$(. /etc/os-release && echo "$PRETTY_NAME"); $(ldd --version 2>&1 | head -n 1)"
+              fact 'display tools' "DISPLAY ${DISPLAY:-unset}; Xvfb $(command -v Xvfb || echo none); xdotool $(command -v xdotool || echo none)"
+              fact 'fuse' "fusermount3 $(command -v fusermount3 || echo none); fusermount $(command -v fusermount || echo none); /dev/fuse $(if [ -c /dev/fuse ]; then echo 'a character device'; else echo 'missing'; fi)"
+              fact 'user namespaces' "unshare -Ur true exit $(unshare -Ur true >/dev/null 2>&1; echo $?); kernel.apparmor_restrict_unprivileged_userns $(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>&1)"
+              ;;
+          esac
+      - name: The walk's display tools, Xvfb and xdotool, with the network on
+        timeout-minutes: 10
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xdotool
+          echo "Xvfb $(command -v Xvfb), $(xdotool version 2>&1)"
+      - name: Install from the lockfile
+        timeout-minutes: 20
+        run: npm ci
+      - name: Fill the Electron and electron-builder caches with the network on (CF-49)
+        timeout-minutes: 30
+        run: npm run package -- -- --publish never
+      - name: Check the cached Electron zip against the lockfile (CF-49)
+        timeout-minutes: 5
+        run: |
+          version=$(sed -n 's/^electronVersion:[[:space:]]*\([^[:space:]]*\)[[:space:]]*$/\1/p' apps/desktop/electron-builder.yml)
+          case "$RUNNER_OS" in
+            macOS) zip="electron-v$version-darwin-arm64.zip"; cache="$HOME/Library/Caches/electron"; builder="$HOME/Library/Caches/electron-builder" ;;
+            Linux) zip="electron-v$version-linux-x64.zip"; cache="${XDG_CACHE_HOME:-$HOME/.cache}/electron"; builder="${XDG_CACHE_HOME:-$HOME/.cache}/electron-builder" ;;
+            *) echo "no walk build on $RUNNER_OS" >&2; exit 1 ;;
+          esac
+          want=$(node -p "require('./node_modules/electron/checksums.json')[process.argv[1]] || ''" "$zip")
+          if ! printf '%s' "$want" | grep -Eq '^[0-9a-f]{64}$'; then echo "the lockfile's electron package has no checksum for $zip" >&2; exit 1; fi
+          found=0
+          while IFS= read -r file; do
+            got=$(shasum -a 256 "$file" | cut -d ' ' -f 1)
+            echo "$file: sha256 $got"
+            if [ "$got" != "$want" ]; then echo "the cached $zip is not the lockfile's ($want)" >&2; exit 1; fi
+            found=$((found + 1))
+          done < <(find "$cache" -type f -name "$zip" 2>/dev/null)
+          if [ "$found" -eq 0 ]; then echo "no $zip under $cache, so the walk's offline build would need the network" >&2; exit 1; fi
+          ls -A "$builder" 2>/dev/null | sed "s/^/electron-builder's cache holds /"
+      - name: Walk part 0, the builds and the update files
+        timeout-minutes: 40
+        working-directory: apps/desktop
+        env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '0' }
+        run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism
+      - name: Walk part 1's W1 (the import, the apply's good path) and K1 (a kill point, B-2)
+        timeout-minutes: 45
+        working-directory: apps/desktop
+        env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '1' }
+        run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism -t '(W1|K1):'
+      - name: Walk part 3's F-E (the fallback)
+        timeout-minutes: 25
+        working-directory: apps/desktop
+        env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '3' }
+        run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism -t '(F-E):'
+      - name: Every row this job walked passed (the run marker)
+        timeout-minutes: 5
+        env:
+          WALK_ROWS: '1:W1 1:K1 3:F-E'
+        run: node scripts/release/walk-row-check.mjs "$WALK_ROWS"
+      - name: Pack the Kit-shaped vA drive and the vB file (A3)
+        timeout-minutes: 10
+        run: node scripts/release/walk-artifact.mjs pack --out "$RUNNER_TEMP/walk-artifact" --name "walk-linux-x64-vA-0.1.66-e2e-vB-0.1.67-e2e-run-$GITHUB_RUN_ID"
+      - name: No private-key material, link or run-folder file in the artifact (A3; C8, C15)
+        timeout-minutes: 5
+        run: node scripts/release/walk-artifact.mjs check "$RUNNER_TEMP/walk-artifact"
+      - name: Upload the run artifact, kept one day (A3)
+        timeout-minutes: 10
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: 'walk-linux-x64-vA-0.1.66-e2e-vB-0.1.67-e2e-run-${{ github.run_id }}', path: '${{ runner.temp }}/walk-artifact', if-no-files-found: error, retention-days: 1, compression-level: 0 }
+      - name: On a failure, the walk log, the timing and the build logs
+        if: failure()
+        timeout-minutes: 5
+        run: |
+          temp=$(node -p "require('fs').realpathSync.native(require('os').tmpdir())")
+          for dir in "$temp"/hr-walk-*-logs; do
+            [ -d "$dir" ] || continue
+            for name in walk-log.txt timing.tsv; do
+              echo "===== $dir/$name"
+              if [ -f "$dir/$name" ]; then cat "$dir/$name"; else echo '(none)'; fi
+            done
+            for file in "$dir"/*.txt; do
+              case "$file" in */walk-log.txt) continue ;; esac
+              [ -f "$file" ] || continue
+              echo "===== $file (a start's output), the last 100 lines"
+              tail -n 100 "$file"
+            done
+          done
+          for file in "$temp"/hr-walk-*/copy/.walk-build/*.txt; do
+            [ -f "$file" ] || continue
+            echo "===== $file, the last 200 lines"
+            tail -n 200 "$file"
+          done

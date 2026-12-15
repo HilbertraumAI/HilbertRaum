@@ -14,8 +14,13 @@
 // HILBERTRAUM_UPDATE_WALK_UNTIL=<row>:<step> ends that row after the step, with its clean-up, and `-t <row>` runs one.
 //
 // While a part runs the walk owns this computer's focus, its clipboard (saved and put back around each support read)
-// and its native dialogs: nobody may use the box. Windows x64 only. Run it from apps/desktop with
-// `--maxWorkers=1 --no-file-parallelism`, one file, no other vitest run at the same time.
+// and its native dialogs: nobody may use the box. Windows x64, and (P11a T11.1b, entry decision A1) macOS arm64 and
+// Linux x64 for A1's rows only: part 0's builds of that system, W1 and K1 (part 1, `-t '(W1|K1):'`) and F-E (part 3,
+// `-t '(F-E):'`), with update-walk-bash.ts's means (the start file run by /bin/bash; the native open dialog through
+// System Events or xdotool under the walk's own Xvfb; K1 parked at B-2, the in-move, by a PATH stub for mv, and recovered
+// by the start file's resume; F-E's fallback through the start file's counter). Every other row refuses there by name,
+// and part 3's final teardown does not run there (the job packs the builds after the walk, A3). Run it from apps/desktop
+// with `--maxWorkers=1 --no-file-parallelism`, one file, no other vitest run at the same time.
 //
 // Each row's result goes into the run marker (passed, failed, or stopped by UNTIL, which is never a pass); part 0's new
 // builds empty them. Part 3's final teardown removes the run folder only when every row of parts 1 to 3 passed in this
@@ -38,7 +43,8 @@ import * as fs from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { en } from '../../src/shared/i18n/en'
-import { testBudgetMs } from '../helpers/hang-budget'
+import { hangBudgetMs, testBudgetMs } from '../helpers/hang-budget'
+import * as bash from '../helpers/update-walk-bash'
 import {
   type AppRun,
   type ApplyingSnapshot,
@@ -126,6 +132,9 @@ const PART_ROWS: Record<string, readonly string[]> = {
 }
 
 let walk: Walk
+/** The bash walk of a macOS or Linux part (P11a T11.1b); `walk` stays unset there. */
+let bwalk: bash.BashWalk
+const BASH = bash.IS_BASH_WALK_HOST
 /** The applying/ watchers of the current row: stopped at its end whatever happened. */
 const watchers = new Set<() => void>()
 
@@ -150,9 +159,24 @@ async function denyWrites(r: Row, dir: string, rights: string): Promise<void> {
 
 function partHooks(n: string): void {
   beforeAll(async () => {
-    walk = await Walk.open(n)
+    if (!BASH) {
+      walk = await Walk.open(n)
+      return
+    }
+    // The bash part's guards (G0 is Windows-only): BashWalk.open refuses stale builds (F8); the builds and update files are
+    // part 0's bytes (G0's (4) and (5)).
+    bwalk = await bash.BashWalk.open(n)
+    if (n === '0') return
+    const m = bwalk.manifest()
+    for (const b of [m.vA, m.vB, m.stub]) expect(fileSha(b.exe), `${basename(b.exe)} is unchanged since part 0`).toBe(b.sha256)
+    for (const [id, u] of Object.entries(m.updates)) expect(fileSha(u.file), `${id} is unchanged since part 0`).toBe(u.sha256)
   }, testBudgetMs(5 * MIN))
   afterAll(async () => {
+    if (BASH) {
+      if (bwalk === undefined) return
+      expect(await bwalk.close(), 'the part\u{2019}s end').toEqual([])
+      return
+    }
     if (walk === undefined) return
     const problems = await walk.close()
     expect(problems, 'the part\u{2019}s end').toEqual([])
@@ -162,6 +186,8 @@ function partHooks(n: string): void {
 /** One row: the body, then CLEAN whatever happened. A guard refusal or a failed CLEAN stops the part; W1's failure too.
  *  Its result goes into the run marker (F10); a row UNTIL cut short is `stopped`, never `passed` (F7). */
 async function row(name: string, body: (r: Row) => Promise<void>): Promise<'passed' | 'stopped'> {
+  // P11a A1: on macOS and Linux only W1, K1 and F-E walk (bashRow); every other row is Windows-only and says so.
+  if (BASH) throw new Error(bash.bashRowRefusal(name))
   if (walk.stopped !== null) throw new Error(`the part stopped: ${walk.stopped}`)
   if (walk.part !== '0' && !(PART_ROWS[walk.part] ?? []).includes(name)) throw new Error(`${name} is no row of part ${walk.part}`)
   const r = new Row(walk, name)
@@ -195,14 +221,19 @@ async function row(name: string, body: (r: Row) => Promise<void>): Promise<'pass
 // ---------------------------------------------------------------------------------------------------------------------
 // The flows the rows share
 
-function docFile(): string {
-  const dir = join(walk.run.dir, 'walk-docs')
+function docFile(runDir: string = walk.run.dir): string {
+  const dir = join(runDir, 'walk-docs')
   const file = join(dir, `${DOC_TITLE}.txt`)
   if (!fs.existsSync(file)) {
     fs.mkdirSync(dir, { recursive: true })
     fs.writeFileSync(file, 'The update walk\u{2019}s document.\nIt must be listed after the update.\n', { flag: 'wx' })
   }
   return file
+}
+
+/** What the shared flows need of a row: its notes (a Windows Row or a BashRow). */
+interface Noter {
+  note(text: string): void
 }
 
 function page(app: AppRun): NonNullable<AppRun['page']> {
@@ -215,7 +246,7 @@ function page(app: AppRun): NonNullable<AppRun['page']> {
  * press's final-click signal (sent right before that click, at or after `since`, by default when this call began),
  * `closed(signal, close)`: the expected end. A close with no such signal (before the final click) stays the failure it is.
  */
-async function untilQuit<T>(r: Row, what: string, call: () => Promise<T>, closed: (s: PageSignal, err: PageClosed) => T, since = Date.now()): Promise<T> {
+async function untilQuit<T>(r: Noter, what: string, call: () => Promise<T>, closed: (s: PageSignal, err: PageClosed) => T, since = Date.now()): Promise<T> {
   try {
     return await call()
   } catch (err) {
@@ -253,7 +284,7 @@ async function english(app: AppRun): Promise<void> {
 
 /** Through the gate to the app shell (create or unlock), English saved in the settings too: the window applies a
  *  setting it did not pick itself only when it loads the settings, so a changed language takes a reload. */
-async function toShell(r: Row, app: AppRun): Promise<void> {
+async function toShell(r: Noter, app: AppRun): Promise<void> {
   const said = await page(app).run<string[]>(`return await w.toShell(${JSON.stringify(PASS)})`, 240_000)
   r.note(`gate: ${said.join(' / ')}`)
   await language(r, app, 'en', L.settings)
@@ -267,15 +298,15 @@ async function toCreateForm(app: AppRun): Promise<void> {
   )
 }
 
+/** The page's part of a document's import: the picked path imported by its token, then listed (true) within 120 s. */
+const DOC_IMPORTED = `const p = await window.__walkPick; if (!p || !p.paths || p.paths.length !== 1) throw new Error('picked ' + JSON.stringify(p)); await window.api.importDocuments(p.paths, { pickerToken: p.token }); const end = Date.now() + 120000; for (;;) { const docs = await window.api.listDocuments(); if (docs.some((d) => String(d.title).includes(${JSON.stringify(DOC_TITLE)}))) return true; if (Date.now() > end) return false; await w.sleep(500) }`
+
 /** The walk's document added through the open dialog (dialog-open.ps1's way) and listed. */
 async function addDoc(r: Row, app: AppRun): Promise<void> {
   await page(app).eval("(window.__walkPick = window.api.pickDocuments('files'), 'ok')", 10_000)
   const said = await answerOpenDialog(r.ps, app.mainPid, docFile())
   if (!said.startsWith('closed')) throw new Error(`the documents open dialog: ${said}`)
-  const listed = await page(app).run<boolean>(
-    `const p = await window.__walkPick; if (!p || !p.paths || p.paths.length !== 1) throw new Error('picked ' + JSON.stringify(p)); await window.api.importDocuments(p.paths, { pickerToken: p.token }); const end = Date.now() + 120000; for (;;) { const docs = await window.api.listDocuments(); if (docs.some((d) => String(d.title).includes(${JSON.stringify(DOC_TITLE)}))) return true; if (Date.now() > end) return false; await w.sleep(500) }`,
-    180_000
-  )
+  const listed = await page(app).run<boolean>(DOC_IMPORTED, 180_000)
   if (!listed) throw new Error('the document was not listed after its import')
   r.note('the document was added')
 }
@@ -298,6 +329,9 @@ interface Status {
   }
 }
 const status = (app: AppRun): Promise<Status> => page(app).eval<Status>('window.api.updatesStatus()', 30_000)
+/** The page's wait for an import's end: the staged version once the import is idle and the drive prepared (300 s). */
+const STAGED_POLL =
+  "const end = Date.now() + 300000; for (;;) { const s = await window.api.updatesStatus(); const v = s.drive.kind === 'prepared' && s.drive.staged ? s.drive.staged.version : null; if (s.import.state === 'idle' && v) return { version: v, state: s.import.state }; if (Date.now() > end) return { version: v, state: s.import.state }; await w.sleep(300) }"
 
 /** An update file imported through the import button the screen shows (`open` first: the gate's sheet link). */
 async function importUpdate(r: Row, root: Root, app: AppRun, id: UpdateId, opts: { open?: string } = {}): Promise<void> {
@@ -311,10 +345,7 @@ async function importUpdate(r: Row, root: Root, app: AppRun, id: UpdateId, opts:
   if (!clicked.startsWith('clicked')) throw new Error(`the import button: ${clicked}`)
   const said = await answerOpenDialog(r.ps, app.mainPid, file, 60_000)
   if (!said.startsWith('closed')) throw new Error(`the update open dialog: ${said}`)
-  const staged = await page(app).run<{ version: string | null; state: string }>(
-    "const end = Date.now() + 300000; for (;;) { const s = await window.api.updatesStatus(); const v = s.drive.kind === 'prepared' && s.drive.staged ? s.drive.staged.version : null; if (s.import.state === 'idle' && v) return { version: v, state: s.import.state }; if (Date.now() > end) return { version: v, state: s.import.state }; await w.sleep(300) }",
-    330_000
-  )
+  const staged = await page(app).run<{ version: string | null; state: string }>(STAGED_POLL, 330_000)
   if (staged.version !== VB) throw new Error(`the import of ${id} staged ${String(staged.version)} (${staged.state})`)
   r.run.time(`import ${id} (copy and hash)`, Date.now() - t0, root.leg)
   r.note(`${id} imported and staged`)
@@ -547,7 +578,7 @@ async function supportRead(r: Row, app: AppRun, where: 'settings' | 'gate' | 'he
 
 /** A UI language saved in the settings (and the window's mirror), the window reloaded when it shows another, waited for
  *  in the navigation (through the gate again if the reload shows it). */
-async function language(r: Row, app: AppRun, lang: 'en' | 'de', settingsLabel: string): Promise<void> {
+async function language(r: Noter, app: AppRun, lang: 'en' | 'de', settingsLabel: string): Promise<void> {
   const shows = `[...document.querySelectorAll('nav.sidebar .nav-label')].some((x) => x.textContent === ${JSON.stringify(settingsLabel)})`
   await page(app).eval(`localStorage.setItem('hilbertraum.uiLanguage', '${lang}'); window.api.updateSettings({ uiLanguage: '${lang}' }).then(() => 'ok')`, 30_000)
   if (await page(app).eval<boolean>(shows, 10_000)) return
@@ -774,13 +805,328 @@ async function g0(r: Row): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// The bash side (P11a T11.1b; A1's rows on macOS arm64 and Linux x64; T11.1b design.md): its row runner, its flows and
+// the three rows' bodies. The shared flows above (english, toShell, status, docListed, untilQuit) drive the window over
+// DevTools as on Windows; the native dialog, the starts, the kills and the checks are update-walk-bash.ts's.
+
+type BashRowName = (typeof bash.BASH_WALK_ROWS)[number]
+
+/** One bash row: the body, then CLEAN whatever happened; a failed CLEAN or W1's failure stops the part. Its result goes
+ *  into the run marker, which walk-row-check.mjs reads after the job's last part. */
+async function bashRow(name: BashRowName, body: (r: bash.BashRow) => Promise<void>): Promise<void> {
+  if (bwalk.stopped !== null) throw new Error(`the part stopped: ${bwalk.stopped}`)
+  if (!(PART_ROWS[bwalk.part] ?? []).includes(name)) throw new Error(`${name} is no row of part ${bwalk.part}`)
+  const r = new bash.BashRow(bwalk, name)
+  let failure: unknown = null
+  try {
+    await body(r)
+  } catch (err) {
+    failure = err
+  }
+  for (const stop of watchers) stop()
+  watchers.clear()
+  const problems = await r.clean()
+  r.run.time(`row ${name}`, Date.now() - r.started)
+  if (problems.length > 0) bwalk.stopped = `CLEAN of ${name}: ${problems.join(' | ')}`
+  else if (failure !== null && name === 'W1') bwalk.stopped = 'W1 failed: no park row means anything without the main path'
+  bwalk.run.recordRow(bwalk.part, name, failure !== null || problems.length > 0 ? 'failed' : 'passed')
+  if (failure !== null) {
+    r.run.log(`row ${name} FAILED: ${failure instanceof Error ? (failure.stack ?? failure.message) : String(failure)}`)
+    throw failure
+  }
+  expect(problems, `CLEAN of ${name}`).toEqual([])
+}
+
+/** BX vA to the app shell (a workspace made or unlocked), the document added when `doc`. */
+async function bashReady(r: bash.BashRow, root: Root, opts: { doc?: boolean; env?: Record<string, string>; stub?: boolean } = {}): Promise<AppRun> {
+  const app = await r.bare(root, VA, { env: opts.env, stub: opts.stub })
+  await english(app)
+  await toShell(r, app)
+  if (opts.doc === true) await bashAddDoc(r, app)
+  return app
+}
+
+/** The walk's document through the native open dialog (System Events or xdotool), imported and listed. */
+async function bashAddDoc(r: bash.BashRow, app: AppRun): Promise<void> {
+  await page(app).eval("(window.__walkPick = window.api.pickDocuments('files'), 'ok')", 10_000)
+  const said = await r.pick(app, docFile(bwalk.run.dir), en['main.dialog.importDocuments'])
+  if (!said.startsWith('closed')) throw new Error(`the documents open dialog: ${said}`)
+  if (!(await page(app).run<boolean>(DOC_IMPORTED, 180_000))) throw new Error('the document was not listed after its import')
+  r.note(`the document was added (${said})`)
+}
+
+/** An update file of this system imported through the import button the screen shows and the native open dialog. */
+async function bashImport(r: bash.BashRow, root: Root, app: AppRun, id: bash.BashUpdateId): Promise<void> {
+  const file = bwalk.manifest().updates[id].file
+  const t0 = Date.now()
+  const clicked = await page(app).run<string>("await w.until(() => w.buttons(w.L.importButton).length > 0, 'the import button', 30000); return w.click(w.L.importButton)", 40_000)
+  if (!clicked.startsWith('clicked')) throw new Error(`the import button: ${clicked}`)
+  const said = await r.pick(app, file, en['main.dialog.importUpdate'])
+  if (!said.startsWith('closed')) throw new Error(`the update open dialog: ${said}`)
+  const staged = await page(app).run<{ version: string | null; state: string }>(STAGED_POLL, 330_000)
+  if (staged.version !== VB) throw new Error(`the import of ${id} staged ${String(staged.version)} (${staged.state})`)
+  r.run.time(`import ${id} (the dialog, the copy and the hash)`, Date.now() - t0, root.leg)
+  r.note(`${id} imported and staged (${said})`)
+}
+
+interface BashPressed {
+  f: bash.BashFacts
+  stop(): void
+  at: number
+}
+
+/** "Restart and update" pressed and confirmed over DevTools; the app's tree waited out (bounded), the press timed. */
+async function bashPress(r: bash.BashRow, root: Root, app: AppRun, id: bash.BashUpdateId): Promise<BashPressed> {
+  const m = bwalk.manifest()
+  const offset = r.logCount(root)
+  const startInodes = bash.startInodes(root)
+  const tree = bash.treeOf(app.mainPid)
+  const t0 = Date.now()
+  const watch = watchApplying(root, t0)
+  watchers.add(watch.stop)
+  const said = await untilQuit(
+    r,
+    `"${L.restart}"`,
+    () => page(app).run<RestartSaid>(`return await w.restart(${JSON.stringify(L.restart)}, 'confirm')`, 240_000),
+    (s, err) => ({ ...(s.data as RestartSaid), answered: `${String((s.data as { answered?: unknown }).answered)} (the page closed after it: ${err.why})` })
+  )
+  if (said.answered === undefined || !said.answered.startsWith('clicked')) {
+    watch.stop()
+    throw new Error(`the restart was not confirmed: ${JSON.stringify(said)}`)
+  }
+  r.note(`pressed "${L.restart}"; the restart dialog\u{2019}s buttons: ${(said.dialogButtons ?? []).join(' | ')}`)
+  const pressed = said.pressedAt ?? t0
+  const until = Date.now() + hangBudgetMs(60_000)
+  while (tree.some(bash.alivePid) && Date.now() < until) await nap(50)
+  app.page?.close()
+  app.page = null
+  if (tree.some(bash.alivePid)) {
+    watch.stop()
+    throw new Error('the app did not end within 60 s of the confirmed restart')
+  }
+  r.run.time('press to the app gone', Date.now() - pressed, root.leg)
+  const f: bash.BashFacts = { root, os: r.os, offset, mainPid: app.mainPid, snap: watch.snap, update: m.updates[id], fromSha: m.vA.sha256, toSha: id === 'U-S' ? m.stub.sha256 : m.vB.sha256, startInodes, launchers: m.launchers }
+  return { f, stop: watch.stop, at: pressed }
+}
+
+/** Waits for the apply's `start` line (or a refusing result), then for applying/ to go; answers T's problems. */
+async function bashWaitT(r: bash.BashRow, p: BashPressed, ms = 6 * MIN): Promise<string[]> {
+  const w = applyWriter(VB)
+  const found = await r.waitLine(p.f.root, p.f.offset, (l) => bash.osLine(r.os, l, w, 'start', `os=${r.os} version=${VB}`) || (bash.osLine(r.os, l, w, 'result') && !l.includes(' code=applied')), ms, `the apply\u{2019}s start (or a refusing result)`)
+  if (!bash.osLine(r.os, found, w, 'start')) throw new Error(`the apply ended otherwise: ${found}`)
+  const until = Date.now() + hangBudgetMs(60_000)
+  while (fs.existsSync(at(p.f.root, 'updates', 'applying')) && Date.now() < until) await nap(200)
+  p.stop()
+  r.run.time('press to the apply\u{2019}s start line', Date.now() - p.at, p.f.root.leg)
+  return bash.checkT(p.f, r.since(p.f.root, p.f.offset))
+}
+
+/** CONF-AP: the vB the apply started (macOS: through the start file it opens) to its window and its confirmation. The
+ *  confirmation's files are polled until CONF holds (bounded), no fixed wait; the start file's counter lines noted. */
+async function bashConfAp(r: bash.BashRow, p: BashPressed): Promise<AppRun> {
+  const ap = await r.ap(p.f.root, VB, 5 * MIN)
+  r.run.time('press to the vB window', Date.now() - p.at, p.f.root.leg)
+  await r.waitLine(p.f.root, p.f.offset, (l) => bash.osLine(r.os, l, appWriter, 'confirmed', `version=${VB}`), 90_000, `confirmed version=${VB}`)
+  const until = Date.now() + hangBudgetMs(30_000)
+  let problems = bash.checkConf(p.f, r.since(p.f.root, p.f.offset))
+  while (problems.length > 0 && Date.now() < until) {
+    await nap(250)
+    problems = bash.checkConf(p.f, r.since(p.f.root, p.f.offset))
+  }
+  const counters = r.since(p.f.root, p.f.offset).filter((l) => /^r1-launcher \S+ counter/.test(l))
+  r.note(`the start file\u{2019}s counter lines since the press (macOS: the apply opens it; spike 3): ${counters.join(' / ') || 'none'}`)
+  expect(problems, 'CONF-AP').toEqual([])
+  return ap
+}
+
+/** B-2 holds for `ms`, sampled: the apply alive and one stub parked all along, then the mid-state again. */
+async function bashStillParked(r: bash.BashRow, pid: number, check: () => string[], ms: number): Promise<void> {
+  const until = Date.now() + ms
+  let samples = 0
+  while (Date.now() < until) {
+    expect(bash.alivePid(pid), 'B-2: the apply stays alive').toBe(true)
+    expect(r.stubs().length, 'B-2: one stub stays parked').toBe(1)
+    samples++
+    await nap(500)
+  }
+  expect(check(), `B-2 ${ms} ms later`).toEqual([])
+  r.note(`B-2 still holds ${ms} ms later (${samples} samples)`)
+}
+
+/** W1 on macOS and Linux: the build's first start, the import, "Not now", the good path, vB on the data vA made. */
+async function bashW1(r: bash.BashRow): Promise<void> {
+  const m = bwalk.manifest()
+  const root = r.root()
+  // CF-82: the root app is vA's bytes, whose app.asar is named @hilbertraum/desktop-walk (the walk profile's name).
+  expect(fileSha(at(root, bash.appName(r.os, VA))), 'CF-82: the root app is vA').toBe(m.vA.sha256)
+  expect(asarPackageName(m.vA.asar), 'CF-82: vA\u{2019}s package name').toBe(WALK_PACKAGE)
+  r.step(1)
+  // 2 SF vA: the start file as a user runs it (macOS: it unpacks the zip to its cache first).
+  const sf = await r.sf(root, VA)
+  r.note(`SF vA: main ${sf.mainPid}, its window ${sf.windowMs} ms after the start`)
+  await r.quit(sf)
+  r.step(2)
+  // 3 BX vA: a workspace, the document, Settings, Updates, U-B staged.
+  const va = await bashReady(r, root, { doc: true })
+  await page(va).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+  await bashImport(r, root, va, 'U-B')
+  r.step(3)
+  // 4 "Restart and update", then "Not now": one handoff-aborted line (the ready line), no applying/, the offer stays.
+  const offset4 = r.logCount(root)
+  const notNow = await page(va).run<RestartSaid>("return await w.restart(w.L.restart, 'notNow')", 240_000)
+  expect(notNow.answered, 'Not now pressed').toMatch(/^clicked/)
+  expect([...(notNow.dialogButtons ?? [])].sort(), 'the restart dialog\u{2019}s two buttons').toEqual([L.notNow, L.restart].sort())
+  await page(va).run("return await w.until(() => !w.restartDialog(), 'the dialog gone', 20000) && 'ok'", 30_000)
+  const aborted = await r.waitLine(root, offset4, (l) => bash.osLine(r.os, l, appWriter, 'handoff-aborted', `version=${VB}`), 20_000, 'handoff-aborted')
+  expect(r.since(root, offset4).filter((l) => new RegExp(`^r1-app ${r.os} handoff-`).test(l)), 'Not now: one hand-off line, handoff-aborted').toEqual([aborted])
+  expect(fs.existsSync(at(root, 'updates', 'applying')), 'Not now: no applying/').toBe(false)
+  expect((await status(va)).drive.offer?.kind, 'Not now: the offer stays').toBe('ready')
+  r.step(4)
+  // 5 "Restart and update", confirmed: H first.
+  const p = await bashPress(r, root, va, 'U-B')
+  expect(bash.checkH(p.f, r.since(root, p.f.offset)), 'H').toEqual([])
+  r.step(5)
+  // 6 T and CONF-AP; Linux: the vB the apply started names no part of vA's AppImage (CE-5, the dropped APPIMAGE).
+  expect(await bashWaitT(r, p), 'T').toEqual([])
+  const ap = await bashConfAp(r, p)
+  if (r.os === 'linux') {
+    const env = bash.environ(ap.mainPid)
+    r.note(`CE-5: the AP vB main\u{2019}s ${env.filter((e) => /^(APPIMAGE|APPDIR|OWD|ARGV0)=/.test(e)).join(' ') || 'environment unread'}`)
+    expect(env.length, 'CE-5: the AP vB main\u{2019}s environment was read').toBeGreaterThan(0)
+    expect(env.filter((e) => e.includes(bash.appName('linux', VA))), 'CE-5: no variable of the AP vB names vA\u{2019}s AppImage').toEqual([])
+  }
+  r.step(6)
+  // 7 BX vB: unlock, the document vA added.
+  await r.quit(ap)
+  const vb = await r.bare(root, VB)
+  await english(vb)
+  await toShell(r, vb)
+  expect(await docListed(vb), 'vB lists the document vA added').toBe(true)
+  await r.quit(vb)
+  r.step(7)
+}
+
+/** K1 on macOS and Linux: the apply parked at B-2 (the in-move) by the mv stub, killed, recovered by the start file. */
+async function bashK1(r: bash.BashRow): Promise<void> {
+  const root = r.root()
+  await r.quit(await r.sf(root, VA))
+  // BX vA hands its PATH (the stub first) to the apply; POSIXLY_CORRECT and BASHOPTS are what the apply must shed (CE-5).
+  const va = await bashReady(r, root, { stub: true, env: { POSIXLY_CORRECT: '1', BASHOPTS: 'failglob' } })
+  await page(va).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+  await bashImport(r, root, va, 'U-B')
+  r.step(1)
+  r.arm()
+  const p = await bashPress(r, root, va, 'U-B')
+  expect(bash.checkH(p.f, r.since(root, p.f.offset)), 'H').toEqual([])
+  const parked = await r.parked(3 * MIN)
+  r.note(`the stub: ${parked}`)
+  expect(parked, 'parked at the staged app\u{2019}s in-move').toContain(`/updates/staging/${VB}/files/${bash.appName(r.os, VB)}`)
+  r.step(2)
+  const apply = r.applyPid(root)
+  if (apply === null) throw new Error('no apply process owns the lock while the stub is parked')
+  expect(bash.checkB2(p.f, r.since(root, p.f.offset)), 'B-2').toEqual([])
+  await bashStillParked(r, apply.pid, () => bash.checkB2(p.f, r.since(root, p.f.offset)), 5000)
+  r.step(3)
+  // 4 the apply killed by its pid; the stub ends by itself (its parent died) without moving; B-2 holds again.
+  await r.killApply(root)
+  expect(r.applyPid(root), 'the apply ended').toBeNull()
+  expect(r.stubs(), 'the stub ended with it').toEqual([])
+  expect(bash.checkB2(p.f, r.since(root, p.f.offset)), 'B-2 after the kill').toEqual([])
+  r.disarm()
+  r.step(4)
+  // 5 recovery: the start file (rule 1) hands over to `apply.sh resume` and exits 0; T; CONF-AP.
+  const sf = r.startFile(root)
+  expect(await r.ended(sf, 60_000, 'the resume start'), 'rule 1: the start file exits 0').toBe(0)
+  expect(await bashWaitT(r, p), 'T after the resume').toEqual([])
+  const ap = await bashConfAp(r, p)
+  r.step(5)
+  // 6 BX vB unlocks the workspace vA made.
+  await r.quit(ap)
+  const vb = await r.bare(root, VB)
+  await english(vb)
+  await toShell(r, vb)
+  await r.quit(vb)
+  r.step(6)
+}
+
+/** F-E on macOS and Linux: the stub applied, then the start file's counted starts until its fallback restores vA. */
+async function bashFE(r: bash.BashRow): Promise<void> {
+  const m = bwalk.manifest()
+  const root = r.root()
+  await r.quit(await r.sf(root, VA))
+  const va = await bashReady(r, root)
+  await page(va).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+  await bashImport(r, root, va, 'U-S')
+  const p = await bashPress(r, root, va, 'U-S')
+  expect(bash.checkH(p.f, r.since(root, p.f.offset)), 'H').toEqual([])
+  expect(await bashWaitT(r, p), 'T (the stub at the root)').toEqual([])
+  r.step(1)
+  // 2 the counted starts (record 5.6): n=1, 2, 3, the fallback at the third. Linux: the apply's exec of the stub is no
+  // counted start. macOS: the apply opens the start file, whose count (spike 3's open question) is read, not assumed.
+  const v = VB.replace(/\./g, '\\.')
+  const counterLine = new RegExp(`^r1-launcher ${r.os} counter(-\\S+)? `)
+  const nOf = (l: string): number | null => {
+    const hit = new RegExp(`^r1-launcher ${r.os} counter n=(\\d+) version=${v}( |$)`).exec(l)
+    return hit === null ? null : Number(hit[1])
+  }
+  const isFallback = (l: string): boolean => new RegExp(`^r1-launcher ${r.os} counter-fallback version=${v}( |$)`).test(l)
+  const ns: number[] = []
+  if (r.os === 'darwin') {
+    let byApply: string | null = null
+    try {
+      byApply = await r.waitLine(root, p.f.offset, (l) => counterLine.test(l), 2 * MIN, 'a counter line of the apply\u{2019}s start')
+    } catch {
+      byApply = null
+    }
+    r.note(`the apply\u{2019}s open of the start file: ${byApply ?? 'no counter line within 2 min'}`)
+    const n = byApply === null ? null : nOf(byApply)
+    if (byApply !== null) expect(n, `the apply\u{2019}s start: ${byApply}`).not.toBeNull()
+    if (n !== null) ns.push(n)
+  } else expect(r.since(root, p.f.offset).filter((l) => counterLine.test(l)), 'the apply\u{2019}s exec is no counted start').toEqual([])
+  while (!ns.includes(3) && ns.length < 3) {
+    const offset = r.logCount(root)
+    const child = r.startFile(root)
+    const counted = await r.waitLine(root, offset, (l) => counterLine.test(l), 2 * MIN, `a counter line of start ${ns.length + 1}`)
+    const n = nOf(counted)
+    expect(n, `start ${ns.length + 1}: ${counted}`).not.toBeNull()
+    ns.push(n!)
+    if (n === 3) await r.waitLine(root, offset, isFallback, 60_000, 'counter-fallback')
+    else r.note(`counter n=${n}: the start file and the stub ended (${String(await r.ended(child, 2 * MIN, `the start of n=${n}`))})`)
+    expect(r.since(root, offset).filter((l) => counterLine.test(l)), `counter n=${n}: no other counter line`).toEqual(n === 3 ? [counted, r.since(root, offset).find(isFallback)] : [counted])
+  }
+  expect(ns, 'the counted starts').toEqual([1, 2, 3])
+  expect(lastResultLines(root).some((l) => l.startsWith(`fallback ${VB} `)), 'the fallback line').toBe(true)
+  // 3 the fallback's start runs vA (its window); vA back at the root, the stub in updates/previous/.
+  const restored = await r.ap(root, VA, 3 * MIN, 'RS')
+  expect(fileSha(at(root, bash.appName(r.os, VA))), 'vA back at the root').toBe(m.vA.sha256)
+  expect(fileSha(at(root, 'updates', 'previous', bash.appName(r.os, VB))), 'the stub in updates/previous/').toBe(m.stub.sha256)
+  await r.quit(restored)
+  r.step(3)
+  // 4 BX vA: the fallback's notice.
+  const va2 = await r.bare(root, VA)
+  await english(va2)
+  expect((await status(va2)).drive.outcome?.code, 'the gate\u{2019}s notice').toMatch(/^UPD-FALLBACK/)
+  await r.quit(va2)
+  r.step(4)
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Part 0
 
 describe.runIf(part('0'))('update walk part 0: the builds and the update files', () => {
   partHooks('0')
   it(
-    'builds vA, vB and the stub, signs the seven update files and keeps them',
+    'builds vA, vB and the stub, signs the seven update files (macOS and Linux: two, U-B and U-S) and keeps them',
     async () => {
+      if (BASH) {
+        // P11a T11.1b: this system's builds (walk-build.mjs's mac-arm64 or linux-x64 target) in a new run folder.
+        const bm = await bash.makeBashBuilds(bwalk.run, bwalk.os)
+        for (const b of [bm.vA, bm.vB, bm.stub]) expect(asarPackageName(b.asar)).toBe(WALK_PACKAGE)
+        expect(new Set([bm.vA.sha256, bm.vB.sha256, bm.stub.sha256]).size).toBe(3)
+        expect(Object.keys(bm.updates).sort()).toEqual([...bash.BASH_UPDATES].sort())
+        bwalk.run.log(`part 0 done: run ${bwalk.run.id}, commit ${bm.commit}, ${bm.os} ${bm.arch}`)
+        return
+      }
       const built = await makeBuilds(walk.run)
       for (const b of [built.vA, built.vB, built.stub]) expect(asarPackageName(b.asar)).toBe(WALK_PACKAGE)
       expect(new Set([built.vA.sha256, built.vB.sha256, built.stub.sha256]).size).toBe(3)
@@ -803,8 +1149,9 @@ describe.runIf(part('1'))('update walk part 1: the core', () => {
   it('G0: the guards', () => row('G0', g0), testBudgetMs(5 * MIN))
 
   it(
-    'W1: the main path (CE-1, CE-4, CE-D2)',
+    'W1: the main path (CE-1, CE-4, CE-D2; macOS and Linux: the first start, the import, the good path)',
     () =>
+      BASH ? bashRow('W1', bashW1) :
       row('W1', async (r) => {
         const m = walk.manifest
         const root = r.root('A')
@@ -919,8 +1266,9 @@ describe.runIf(part('1'))('update walk part 1: the core', () => {
   )
 
   it(
-    'K1: parked in the wait (J1), read 1, recovered by Continue from the unlock card\u{2019}s place',
+    'K1: parked in the wait (J1), read 1, recovered by Continue from the unlock card\u{2019}s place (macOS and Linux: parked at the in-move, B-2, recovered by the start file)',
     () =>
+      BASH ? bashRow('K1', bashK1) :
       row('K1', async (r) => {
         const root = r.root('A')
         const va = await vaReady(r, root, 'shell')
@@ -2414,7 +2762,8 @@ describe.runIf(part('3'))('update walk part 3: other roots', () => {
   )
 
   it(
-    'F-E: the stub fallback on the stick; read 3',
+    'F-E: the stub fallback on the stick; read 3 (macOS and Linux: in the run folder, through the start file\u{2019}s counter)',
+    BASH ? () => bashRow('F-E', bashFE) :
     track('F-E', async (r) => {
       const m = walk.manifest
       const root = r.root('E')
