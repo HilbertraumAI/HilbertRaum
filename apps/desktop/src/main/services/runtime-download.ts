@@ -71,8 +71,8 @@ import type { EngineProblemBuilds } from './runtime/engine-load'
 // back a swap a kill interrupted (`recoverEngineSwaps`; architecture.md "In-app engine
 // updates" §6). Since #1000 every copy of a job is staged while the models keep running, and
 // only the swaps happen under the update's pause (§7). The network (`fetchImpl`) and extraction (`extractImpl`,
-// default `tar -xf`) are injected seams so the unit suite stays zero-network; only the #856
-// rows in engine-download.test.ts run the OS's own tar.
+// default `tar -xmf`, #1100) are injected seams so the unit suite stays zero-network; only the
+// OS-tar rows (#856, #1100) in engine-download.test.ts and engine-swap.test.ts run the OS's own tar.
 //
 // FAMILIES: llama_cpp (chat) + whisper_cpp (transcription) + kiwix_tools (the knowledge-pack
 // tools, OPTIONAL — #339 P8-1). To add a future engine, list its spec in
@@ -425,12 +425,20 @@ export function resolveTarBinary(
  * GNU tar's `host:file`. The installer always downloads the archive into the target
  * (`planRuntimeDownload`); one kept anywhere else would need its path on the command line again,
  * so it is refused rather than left to fail on those machines only.
+ *
+ * `-m` (#1100): tar does not restore the members' modification times (bsdtar and GNU tar read it
+ * alike). On an exFAT folder, a Kit's drive, Windows' tar unpacked every file whole but could not
+ * set the times exFAT rejects (a zip member with no extra field, as in the whisper release zip; a
+ * stored NTFS time of 0, as llama.cpp's `ggml-vulkan.dll` has), printed "Can't restore time" and
+ * exited 1, so the install failed. The files now carry the time they were unpacked, which nothing
+ * checks against the archive: the marker records each file's sha256, and the knowledge-pack tools'
+ * size+mtime fingerprint (`zim/index.ts`) only has to move when the bundle does.
  */
 function tarExtractArgs(archivePath: string, destDir: string): string[] {
   if (resolve(dirname(archivePath)) !== resolve(destDir)) {
     throw new Error('extractWithTar: the archive must sit in the folder it is extracted into')
   }
-  return ['-xf', `./${basename(archivePath)}`]
+  return ['-xmf', `./${basename(archivePath)}`]
 }
 
 /** What starts the extractor's child: `child_process.spawn`'s shape (a seam for the #999 rows). */
@@ -447,7 +455,7 @@ export interface TarExtractorOptions {
 
 /**
  * The default extractor's factory (#999): the OS's pinned `tar` (see `resolveTarBinary`),
- * `-xf ./<archive>` from inside `destDir` (`tarExtractArgs`). One command covers every host because
+ * `-xmf ./<archive>` from inside `destDir` (`tarExtractArgs`). One command covers every host because
  * each platform's archive is one its `tar` understands — Windows 10+ ships bsdtar (handles the .zip
  * release assets), macOS bsdtar + GNU tar both auto-detect the .tar.gz gzip. The DIY scripts use the
  * same native tools (unzip/ditto/tar); this is the in-app equivalent.

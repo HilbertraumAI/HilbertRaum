@@ -138,3 +138,23 @@ describe('the extractor settles only after its tar has exited (#999)', () => {
     expect(outcome.error?.message).toBe('spawn tar ENOENT')
   })
 })
+
+// #1100: tar is told not to restore the members' times (`-m`). On an exFAT folder (a Kit's drive) Windows'
+// tar unpacked every file whole but could not set the times exFAT rejects, printed "Can't restore time" and
+// exited 1, which failed the install. CI's NTFS restores those times fine, so this row pins the argument; the
+// real exFAT run is the HILBERTRAUM_EXFAT_DIR row in engine-download.test.ts.
+describe('the tar command line (#1100)', () => {
+  it('tar unpacks ./<archive> with -m, leaving the member times alone', async () => {
+    const { child, spawn } = fakeTar()
+    const argv: string[][] = []
+    const recording: ExtractSpawn = (command, args, options) => {
+      argv.push(args)
+      return spawn(command, args, options)
+    }
+    const outcome = track(makeTarExtractor({ spawn: recording })(ARCHIVE, DIR))
+    expect(argv).toEqual([['-xmf', './llama.zip']])
+    child.emit('close', 0, null)
+    await drain()
+    expect(outcome.resolved).toBe(true)
+  })
+})
