@@ -12,8 +12,10 @@
 //      walk folder HILBERTRAUM_UPDATE_WALK_TIMING_F = <letter>:\HR-P7\T11.8, its port read by the usb-port-speed.ps1
 //      HILBERTRAUM_UPDATE_WALK_USB_SCRIPT names on HILBERTRAUM_UPDATE_WALK_USB_PORT before every root and run) and on the
 //      USB 3 stick (TM-E, HILBERTRAUM_UPDATE_WALK_TIMING_E = <letter>:\HR-P11a\T11.8), each with the engine the app
-//      installs (the internet used for that install only) and the model file HILBERTRAUM_UPDATE_WALK_MODEL names (read
-//      only), three runs each on a large generated workspace; and OD-2's fifth measurement on the USB 2 stick (S10).
+//      installs once per run on a root in the run folder (the internet used for that install only; copied onto each
+//      stick's root, as the app's own install onto exFAT fails, #1100) and the model file HILBERTRAUM_UPDATE_WALK_MODEL
+//      names (read only), three runs each on a large generated workspace; and OD-2's fifth measurement on the USB 2
+//      stick (S10).
 //      About 3 h; the times and the dialog's number go to restart-timing.txt beside the walk log.
 // HILBERTRAUM_UPDATE_WALK_LAST (3 to 7, default 3) names the walk's last part: the final teardown runs at its end, and
 // part 5 keeps its TM-F root for part 7 while the last part is later than 5.
@@ -3094,19 +3096,26 @@ async function modelSource(r: Row): Promise<{ path: string; size: number }> {
 }
 
 /**
- * Design §2.3: a timing root (TF's kept for part 7 while the last part is later than 5, Q12) with the chat model copied
- * onto it and the engine the app installs: vA with a throwaway workspace (the reset replaces it), the drive's policy and
- * the app's internet switch opened for the install only (A9), both closed again after it.
+ * Design §2.3, as changed at H1e (2026-12-15, owner: "install on C:, copy over"): the engine for the timing roots, installed
+ * once per walk run by the app itself on a root in the run folder (NTFS) and kept as `<run>\engine\runtime\`
+ * (`engine.json` names a whole one; a half one from a broken try is removed first). The app's own install onto the exFAT
+ * timing sticks fails: Windows' tar unpacks every file but exits 1 on "Can't restore time" (#1100, fixed apart on master;
+ * the walk's builds come from this branch). So a timing root gets this copy, as a Kit prepared before sale has its
+ * engine. The drive's policy and the app's internet switch are opened for the install only (A9), and closed again.
  */
-async function timingRoot(r: Row, leg: TimingLeg): Promise<Root> {
-  const model = await modelSource(r)
-  const root = r.root(leg, { keep: leg === 'TF' && lastPart() > 5 })
-  const t0 = Date.now()
-  const dest = at(root, 'models', 'chat', TIMING_MODEL_FILE)
-  fs.mkdirSync(dirname(dest), { recursive: true })
-  await fs.promises.copyFile(model.path, dest, fs.constants.COPYFILE_EXCL)
-  expect(fs.statSync(dest).size, 'the model copy\u{2019}s size').toBe(model.size)
-  r.run.time('the model copied onto the root', Date.now() - t0, leg)
+async function engineCopy(r: Row): Promise<string> {
+  const dir = join(walk.run.dir, 'engine')
+  const record = join(dir, 'engine.json')
+  if (fs.existsSync(record)) {
+    r.note(`the engine copy of this run is used again: ${fs.readFileSync(record, 'utf8').trim()}`)
+    return join(dir, 'runtime')
+  }
+  if (fs.existsSync(dir)) {
+    checkPlace(join(dir, 'x'), 'delete')
+    r.note('a half engine copy (no engine.json) is removed first')
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 })
+  }
+  const root = r.root('A', { suffix: 'EN' })
   fs.writeFileSync(at(root, 'config', 'policy.json'), INSTALL_POLICY)
   try {
     const va = await r.bare(root, at(root, exeName(VA)))
@@ -3127,16 +3136,62 @@ async function timingRoot(r: Row, leg: TimingLeg): Promise<Root> {
     await page(va).eval("window.api.updateSettings({ allowNetwork: false }).then(() => 'ok')", 30_000)
     const on = await page(va).eval<boolean>('window.api.getSettings().then((x) => x.allowNetwork)', 30_000)
     r.note(`the engine install: ${JSON.stringify(s)} after ${Date.now() - t1} ms; the app\u{2019}s internet switch ${on ? 'still on' : 'off again'}`)
+    // H1e (2026-12-15): a failed install says only "could not be unpacked", and CLEAN removes the root with its log; the
+    // app's own log tail names the step and the file.
+    if (s.status !== 'done') {
+      const tail = await page(va)
+        .eval<string[]>('window.api.getLogTail()', 30_000)
+        .catch((err: unknown) => [`the app\u{2019}s log tail was not read: ${String(err)}`])
+      const lines = tail.filter((l) => /engine|extract|unpack|archive|tar |staging|runtime/i.test(l)).slice(-40)
+      r.note(`the engine install failed; the app\u{2019}s log tail, ${lines.length} of ${tail.length} lines:\n${lines.join('\n')}`)
+    }
     expect(s.status, 'the engine install').toBe('done')
     expect(on, 'the app\u{2019}s internet switch is off again').toBe(false)
     const st = await page(va).eval<{ installed: boolean; version: string | null; backend: string | null; missingFamilies: string[] }>('window.api.getEngineStatus()', 60_000)
     r.note(`the engine on the root: ${JSON.stringify(st).slice(0, 400)}`)
     expect(st.missingFamilies, 'the chat engine is on the root').not.toContain('llama_cpp')
-    r.run.time('the engine installed by the app', Date.now() - t1, leg)
+    r.run.time('the engine installed by the app (on a root in the run folder)', Date.now() - t1)
     await r.quit(va)
   } finally {
     fs.writeFileSync(at(root, 'config', 'policy.json'), GATE_POLICY)
   }
+  const t2 = Date.now()
+  fs.mkdirSync(dir)
+  await fs.promises.cp(at(root, 'runtime'), join(dir, 'runtime'), { recursive: true, errorOnExist: true, force: false })
+  const kept = filesIn(join(dir, 'runtime'))
+  fs.writeFileSync(record, `${JSON.stringify(kept)}\n`)
+  r.run.time('the engine copy made', Date.now() - t2)
+  r.note(`the engine copy: ${JSON.stringify(kept)}`)
+  return join(dir, 'runtime')
+}
+
+/**
+ * Design §2.3: a timing root (TF's kept for part 7 while the last part is later than 5, Q12) with the chat model copied
+ * onto it and the run's engine copy (`engineCopy`), then vA started once on it, its throwaway workspace made (the reset
+ * replaces it), and the engine read as installed by the app on this root.
+ */
+async function timingRoot(r: Row, leg: TimingLeg): Promise<Root> {
+  const model = await modelSource(r)
+  const engine = await engineCopy(r)
+  const root = r.root(leg, { keep: leg === 'TF' && lastPart() > 5 })
+  const t0 = Date.now()
+  const dest = at(root, 'models', 'chat', TIMING_MODEL_FILE)
+  fs.mkdirSync(dirname(dest), { recursive: true })
+  await fs.promises.copyFile(model.path, dest, fs.constants.COPYFILE_EXCL)
+  expect(fs.statSync(dest).size, 'the model copy\u{2019}s size').toBe(model.size)
+  r.run.time('the model copied onto the root', Date.now() - t0, leg)
+  const t1 = Date.now()
+  await fs.promises.cp(engine, at(root, 'runtime'), { recursive: true, errorOnExist: true, force: false })
+  const copied = filesIn(at(root, 'runtime'))
+  expect(copied, 'the engine copy on the root').toEqual(filesIn(engine))
+  r.run.time('the engine copied onto the root', Date.now() - t1, leg)
+  const va = await r.bare(root, at(root, exeName(VA)))
+  await english(va)
+  await toShell(r, va)
+  const st = await page(va).eval<{ installed: boolean; version: string | null; backend: string | null; missingFamilies: string[] }>('window.api.getEngineStatus()', 60_000)
+  r.note(`the engine on the root (copied, ${JSON.stringify(copied)}): ${JSON.stringify(st).slice(0, 400)}`)
+  expect(st.missingFamilies, 'the chat engine is on the root').not.toContain('llama_cpp')
+  await r.quit(va)
   return root
 }
 
