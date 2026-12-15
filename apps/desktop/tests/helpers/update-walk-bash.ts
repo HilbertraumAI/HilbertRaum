@@ -19,7 +19,8 @@
 //   the apply finds first on the PATH the app hands on; armed by `<run>/park/point`, its ready line `<run>/park/parked`,
 //   released by `<run>/park/release` or by its parent's death; every other call goes to /bin/mv;
 // - the kills: by pid only, of a child this process spawned, a main of a walk build (macOS: its binary in an `-e2e`
-//   cache folder; Linux: its APPIMAGE in the run folder), the apply (its lock's owner pid, whose argv names apply.sh) or
+//   cache folder; Linux: its APPIMAGE in the run folder, or its program's AppImage mount tied to the root's AppImage by
+//   the mount's runtime: `linuxMainTies`), the apply (its lock's owner pid, whose argv names apply.sh) or
 //   the park stub; Terminal.app (the macOS apply opens the start file in it) is never touched;
 // - the named checks for this system (H, B-2's mid-state, T, CONF-AP), each the list of its problems.
 //
@@ -44,6 +45,15 @@
 // sheet closed); and a failed row keeps what its failure left (the processes, the root's drive log and `updates/`, a
 // picture of the display) in the logs folder before CLEAN removes its root (`BashRow.keepFailureEvidence`; run 6's W1
 // waited 1,200 s for vB's main and kept nothing).
+//
+// T11.1b fix round 4 (walk run 7): the update worked (the drive log ends `result code=applied`, vB's `startup` and
+// `confirmed`) and vB's main ran the 20 minutes, but its /proc environ read as nothing while the walk's own starts'
+// read, so W1 never took it. A Linux main is now the root's by its APPIMAGE when its environment holds one, else by its
+// program's AppImage FUSE mount (/proc/self/mountinfo), whose source the type-2 runtime names by the AppImage's file name
+// alone, tied to the root by the AppImage's runtime process (`linuxMainTies`); `mainOf` logs the first tie of each way
+// in a row. The failure evidence names the environ read's error code, or that it read NUL bytes only, and lists the
+// AppImage FUSE mounts and the mains each root's AppImage ties. W1's CE-5 reads the runtime's environment when the
+// main's reads as nothing (`startEnvironment`).
 //
 // Importing this file starts nothing and reads no file.
 
@@ -188,13 +198,28 @@ export function treeOf(pid: number, all: readonly PsEntry[] = psList()): number[
   return tree
 }
 const isMainArgs = (args: string): boolean => !/\s--type=/.test(args)
-/** A Linux process's environment (its /proc environ), `NAME=value` each; empty when it cannot be read. */
-export function environ(pid: number): string[] {
+/** A main's program name (the AppImage's executable, `productName`). */
+const MAIN_PROGRAM = 'HilbertRaum'
+const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err))
+const errorCode = (err: unknown): string => (err as NodeJS.ErrnoException | null)?.code ?? errorText(err)
+
+/** A Linux process's environment read from /proc/<pid>/environ: its entries (`NAME=value` each) and its size, or the
+ *  read's error code (EACCES, ENOENT, ...). T11.1b fix round 4: run 7's evidence said "not read (ended, or not
+ *  readable)" for an error and for a read of NUL bytes only alike. */
+export type EnvironRead = { entries: string[]; bytes: number } | { error: string }
+export function readEnviron(pid: number): EnvironRead {
   try {
-    return fs.readFileSync(`/proc/${pid}/environ`, 'latin1').split('\0').filter((e) => e !== '')
-  } catch {
-    return []
+    const bytes = fs.readFileSync(`/proc/${pid}/environ`)
+    return { entries: bytes.toString('latin1').split('\0').filter((e) => e !== ''), bytes: bytes.length }
+  } catch (err) {
+    return { error: errorCode(err) }
   }
+}
+/** What an environment read gave, for a log line or the failure evidence. */
+function environText(read: EnvironRead): string {
+  if ('error' in read) return `its environment was not read (${read.error})`
+  if (read.entries.length === 0) return read.bytes === 0 ? 'its environment was read and is empty (0 bytes)' : `its environment was read (${read.bytes} bytes) and holds no NAME=value entry: every byte is NUL`
+  return `APPIMAGE=${envValue(read.entries, 'APPIMAGE') ?? '(unset)'} DISPLAY=${envValue(read.entries, 'DISPLAY') ?? '(unset)'} (${read.entries.length} entries, ${read.bytes} bytes)`
 }
 /** A variable's value among a process's environment entries (`NAME=value` each, as /proc/<pid>/environ holds them): the
  *  first entry of exactly that name, or null. The name is matched with its `=`, so APPIMAGE is never read from
@@ -203,20 +228,113 @@ export function envValue(entries: readonly string[], name: string): string | nul
   const entry = entries.find((e) => e.startsWith(`${name}=`))
   return entry === undefined ? null : entry.slice(name.length + 1)
 }
-/** A Linux process's environment variable, or null. */
-function environOf(pid: number, name: string): string | null {
-  return envValue(environ(pid), name)
+
+/** One mount of a Linux mountinfo: its mount point, type and source, escapes decoded. */
+export interface MountEntry {
+  point: string
+  type: string
+  source: string
 }
-/** The main processes of a walk build of `version` from `root` (macOS: the cached binary; Linux: APPIMAGE the root's).
- *  On macOS `root` is not read: the start file unpacks every root's app to the one cache folder of its version, so a main
- *  of that version is this root's only while the rows run one after another, as the walk runs them (review S3-11 (b)). */
-export function walkMains(os: BashOs, root: Root, version: string, all: readonly PsEntry[] = psList()): number[] {
+const unescapeMount = (field: string): string => field.replace(/\\([0-7]{3})/g, (_all, octal: string) => String.fromCharCode(parseInt(octal, 8)))
+/** /proc/<pid>/mountinfo's lines as mounts. The kernel's line: mount id, parent id, major:minor, root, mount point, mount
+ *  options, none or more optional fields, `-`, type, source, super options; a space, tab, newline or backslash inside a
+ *  field written \040, \011, \012, \134. A line with no `-` after its sixth field, or none of the two fields after it,
+ *  is left out. Pure. */
+export function parseMountinfo(text: string): MountEntry[] {
+  const mounts: MountEntry[] = []
+  for (const line of text.split('\n')) {
+    const fields = line.split(' ')
+    const dash = fields.indexOf('-', 6)
+    if (dash < 0 || fields.length < dash + 3) continue
+    mounts.push({ point: unescapeMount(fields[4]!), type: unescapeMount(fields[dash + 1]!), source: unescapeMount(fields[dash + 2]!) })
+  }
+  return mounts
+}
+/** An AppImage's FUSE mount: a `fuse` type (the type-2 runtime's `fuse.<the AppImage's file name>`) at a `.mount_`
+ *  folder (the runtime's `<TMPDIR>/.mount_<6 letters of the name><6 random>`). */
+const isAppImageMount = (m: MountEntry): boolean => /^fuse(\.|$)/.test(m.type) && basename(m.point).startsWith('.mount_')
+/** The mounts this process sees (the walk's starts mount in its namespace), or the read's error code. */
+function readMounts(): { mounts: MountEntry[]; error: string | null } {
+  try {
+    return { mounts: parseMountinfo(fs.readFileSync('/proc/self/mountinfo', 'utf8')), error: null }
+  } catch (err) {
+    return { mounts: [], error: errorCode(err) }
+  }
+}
+
+/** How the walk tied a main to its root: macOS, the cached binary; Linux, `linuxMainTies`'s three ways. */
+export type MainWay = 'binary' | 'APPIMAGE' | 'mount source' | 'runtime'
+export interface MainTie {
+  pid: number
+  way: MainWay
+  /** The mount ways: the live processes whose program is the root's AppImage (its runtimes); else empty. */
+  runtimes: number[]
+  /** The tie in words, for the walk log. */
+  how: string
+}
+const reEscape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** Linux: the mains among `all` of the AppImage `image` (T11.1b fix round 4, walk run 7). A main has no `--type=` and its
+ *  program is `HilbertRaum`. The ways, in this order:
+ *  1. APPIMAGE: the main's environment holds an APPIMAGE, and it decides (another AppImage's: not this one's main);
+ *  2. mount source: the environment cannot be read or holds no APPIMAGE (run 7's vB main, which the apply started; its
+ *     read gave nothing for 20 minutes, while the walk's own starts read), and the program is `<point>/HilbertRaum` of an
+ *     AppImage FUSE mount whose source is `image`;
+ *  3. runtime: that mount's source is `image`'s file name alone, as the type-2 runtime (toolset 1.0.3) names it (spike
+ *     T1.6 r2-item2: `<root-b>/HilbertRaum-0.0.2.AppImage` mounted from `HilbertRaum-0.0.2.AppImage`), and the
+ *     runtimes tie it: every live process whose arguments name a file of that name (at their start or after a `/`, then
+ *     a space or their end) has `image` as its program (its arguments `image`, or `image` and the app's switches: run 7's
+ *     4065, the mount's daemon, which keeps the AppImage's arguments), there is one at least, and there are no more
+ *     mounts of that source than such runtimes, so each mount of that name is one of `image`'s. Another root's runtime of
+ *     that name, a mount whose daemon is gone, or any other process that names the file (the apply's last shell while it
+ *     execs the AppImage) ties nothing, and `mainOf` asks again.
+ *  Pure: `envOf` gives a pid's environment read. */
+export function linuxMainTies(image: string, all: readonly PsEntry[], mounts: readonly MountEntry[], envOf: (pid: number) => EnvironRead): MainTie[] {
+  const fuse = mounts.filter(isAppImageMount)
+  const fileName = basename(image)
+  const namesFile = new RegExp(`(^|/)${reEscape(fileName)}( |$)`)
+  const ofImage = (args: string): boolean => args === image || args.startsWith(`${image} `)
+  const ties: MainTie[] = []
+  for (const p of all) {
+    if (!isMainArgs(p.args)) continue
+    const mount = fuse.find((m) => p.args === `${m.point}/${MAIN_PROGRAM}` || p.args.startsWith(`${m.point}/${MAIN_PROGRAM} `)) ?? null
+    if (mount === null && basename(p.args.split(' ')[0]!) !== MAIN_PROGRAM) continue
+    const env = envOf(p.pid)
+    const appimage = 'entries' in env ? envValue(env.entries, 'APPIMAGE') : null
+    if (appimage !== null) {
+      if (appimage === image) ties.push({ pid: p.pid, way: 'APPIMAGE', runtimes: [], how: 'its environment\u{2019}s APPIMAGE' })
+      continue
+    }
+    if (mount === null) continue
+    const naming = all.filter((q) => namesFile.test(q.args))
+    const runtimes = naming.filter((q) => ofImage(q.args)).map((q) => q.pid)
+    if (mount.source === image) {
+      ties.push({ pid: p.pid, way: 'mount source', runtimes, how: `its program\u{2019}s mount ${mount.point}, whose source is the AppImage (${environText(env)})` })
+      continue
+    }
+    if (mount.source !== fileName) continue
+    const sameSource = fuse.filter((m) => m.source === fileName).length
+    if (runtimes.length > 0 && runtimes.length === naming.length && sameSource <= runtimes.length) {
+      ties.push({ pid: p.pid, way: 'runtime', runtimes, how: `its program\u{2019}s mount ${mount.point} from ${fileName} and the AppImage\u{2019}s runtime ${runtimes.join(', ')} (${environText(env)})` })
+    }
+  }
+  return ties
+}
+
+/** The main processes of a walk build of `version` from `root`, each with how it was tied (macOS: the cached binary;
+ *  Linux: `linuxMainTies` on this process's mounts and the /proc environs). On macOS `root` is not read: the start file
+ *  unpacks every root's app to the one cache folder of its version, so a main of that version is this root's only while
+ *  the rows run one after another, as the walk runs them (review S3-11 (b)). */
+export function walkMainTies(os: BashOs, root: Root, version: string, all: readonly PsEntry[] = psList()): MainTie[] {
   if (os === 'darwin') {
     const bin = macBinary(version)
-    return all.filter((p) => (p.args === bin || p.args.startsWith(`${bin} `)) && isMainArgs(p.args)).map((p) => p.pid)
+    return all.filter((p) => (p.args === bin || p.args.startsWith(`${bin} `)) && isMainArgs(p.args)).map((p) => ({ pid: p.pid, way: 'binary', runtimes: [], how: `its program ${bin}` }))
   }
-  const image = at(root, appName(os, version))
-  return all.filter((p) => isMainArgs(p.args) && basename(p.args.split(' ')[0]!) === 'HilbertRaum' && environOf(p.pid, 'APPIMAGE') === image).map((p) => p.pid)
+  return linuxMainTies(at(root, appName(os, version)), all, readMounts().mounts, readEnviron)
+}
+/** The pids of `walkMainTies`. */
+export function walkMains(os: BashOs, root: Root, version: string, all: readonly PsEntry[] = psList()): number[] {
+  return walkMainTies(os, root, version, all).map((t) => t.pid)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -478,7 +596,6 @@ const MAX_WINDOWS = 16
 const FAILURE_TEXT_MAX = 200 * 1024
 const FAILURE_LIST_MAX = 2000
 const APP_PROCESS = /HilbertRaum|AppImage|\/\.mount_|appimage_extracted_/
-const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 
 export interface DisplayWindow {
   id: string
@@ -698,6 +815,8 @@ export class BashRow {
   readonly notes: string[] = []
   /** Linux: the row's open dialogs so far (each pick's pictures carry its number). */
   private picks = 0
+  /** The ways `mainOf` has tied a main by in this row (each logged the first time). */
+  private readonly ways = new Set<MainWay>()
   constructor(
     readonly walk: BashWalk,
     readonly name: string
@@ -771,15 +890,24 @@ export class BashRow {
 
   /** Waits for a main of a walk build of `version` from `root`: the pid, from `among` first when given; `testBudgetMs(ms)`
    *  (a start to its main, review S2-1). Its timeout names the processes whose arguments hold the root's path (T11.1b
-   *  fix round 3: run 6's W1 said only "0 main processes"). */
+   *  fix round 3: run 6's W1 said only "0 main processes"). The first main each way ties in a row is logged with the
+   *  tie (T11.1b fix round 4). */
   async mainOf(root: Root, version: string, ms: number, among: number | null = null): Promise<number> {
     const bound = testBudgetMs(ms)
     const until = Date.now() + bound
     for (;;) {
       const all = psList()
-      const mains = walkMains(this.os, root, version, all)
-      const own = among === null ? mains : mains.filter((pid) => treeOf(among, all).includes(pid))
-      if (own.length === 1) return own[0]!
+      const ties = walkMainTies(this.os, root, version, all)
+      const tree = among === null ? null : treeOf(among, all)
+      const own = tree === null ? ties : ties.filter((t) => tree.includes(t.pid))
+      if (own.length === 1) {
+        const tie = own[0]!
+        if (!this.ways.has(tie.way)) {
+          this.ways.add(tie.way)
+          this.note(`the main ${tie.pid} of ${version} is the root\u{2019}s by ${tie.way}: ${tie.how} (each way logged once a row)`)
+        }
+        return tie.pid
+      }
       if (Date.now() > until) {
         const withRoot = all.filter((p) => p.args.includes(root.path)).map((p) => p.pid)
         throw new Error(
@@ -811,14 +939,35 @@ export class BashRow {
     if (this.os !== 'linux') return
     let exe = '?'
     let argv: string[] = []
+    // Each read on its own (T11.1b fix round 4): /proc/<pid>/exe needs the right to trace the process, the arguments
+    // do not; a failed read names its error.
     try {
       exe = fs.readlinkSync(`/proc/${pid}/exe`)
+    } catch (err) {
+      exe = `? (exe not read: ${errorCode(err)})`
+    }
+    try {
       argv = fs.readFileSync(`/proc/${pid}/cmdline`, 'latin1').split('\0')
     } catch {
       // ended already
     }
     const mode = exe.includes('/.mount_') ? 'FUSE' : exe.includes('appimage_extracted_') ? 'extract-and-run' : `other (${exe})`
     this.note(`${what}: execution mode ${mode}; --no-sandbox ${argv.includes('--no-sandbox') ? 'added' : 'not added'}`)
+  }
+
+  /** Linux, CE-5's witness (T11.1b fix round 4): the environment of the AP main `pid` of `version` from `root` when it
+   *  holds an entry; else (walk run 7: the vB main the apply started read as nothing) that of the AppImage runtime its tie
+   *  names, the process the apply's exec started, whose environment is the one the apply handed on, before the runtime
+   *  set APPIMAGE, APPDIR, OWD and ARGV0 for the main. `whose` says which was read, and why not the main's. */
+  startEnvironment(root: Root, version: string, pid: number): { whose: string; entries: string[] } {
+    const main = readEnviron(pid)
+    if ('entries' in main && main.entries.length > 0) return { whose: `main ${pid}`, entries: main.entries }
+    const runtimes = walkMainTies(this.os, root, version).find((t) => t.pid === pid)?.runtimes ?? []
+    for (const runtime of runtimes) {
+      const env = readEnviron(runtime)
+      if ('entries' in env && env.entries.length > 0) return { whose: `AppImage runtime ${runtime} (of the main ${pid}: ${environText(main)})`, entries: env.entries }
+    }
+    return { whose: `main ${pid} (${environText(main)}; ${runtimes.length === 0 ? 'no runtime tied' : `no environment of the runtime ${runtimes.join(', ')} read`})`, entries: [] }
   }
 
   private appRun(kind: AppRun['kind'], exe: string, child: number, main: number, port: number | null, page: Page | null, t0: number): AppRun {
@@ -1055,7 +1204,9 @@ export class BashRow {
    *  apply's start line 1.3 s after the press, then no main of vB for 1,200 s, and nothing kept). Into the walk's logs
    *  folder, which the failure-only diag upload carries after walk-artifact.mjs checked it:
    *  - `<row>-failure-ps.txt`: every process (pid, parent, arguments); on Linux also the APPIMAGE and DISPLAY of each
-   *    process whose arguments name HilbertRaum or an AppImage (its /proc environ; no other variable is written);
+   *    process whose arguments name HilbertRaum or an AppImage (its /proc environ; no other variable is written), or
+   *    the read's error code, or that it read NUL bytes only; the AppImage FUSE mounts (point, source, type); and the
+   *    mains `walkMains` takes for each root and version, with their tie (T11.1b fix round 4);
    *  - `<row>-failure-drive-log.txt`: each root's update.log (`logLines`; a root is the row's own, so every line is
    *    since the row began), its last 200 KiB;
    *  - `<row>-failure-updates.txt`: each root's `updates/` listed with sizes (a link named, never followed), then every
@@ -1100,14 +1251,25 @@ export class BashRow {
     ]
     if (all.length === 0) out.push(`none read: ${ps.out.slice(0, 500) || 'no output'}`)
     if (this.os === 'linux') {
-      out.push('', `Each process whose arguments name HilbertRaum or an AppImage: its APPIMAGE and DISPLAY (/proc/<pid>/environ). The walk's display is ${this.walk.display}.`)
-      for (const root of this.roots) out.push(`The walk takes a main of ${root.row} by its APPIMAGE: ${at(root, appName(this.os, VA))} (vA) or ${at(root, appName(this.os, VB))} (vB).`)
+      // T11.1b fix round 4: the read's error code, or what a read gave (run 7 said "not read" for both); then the
+      // AppImage FUSE mounts and the mains the walk takes for each root, with their tie.
+      out.push('', `Each process whose arguments name HilbertRaum or an AppImage: its APPIMAGE and DISPLAY (/proc/<pid>/environ), or what the read gave. The walk's display is ${this.walk.display}.`)
+      for (const root of this.roots) out.push(`The walk takes a main of ${root.row} by its APPIMAGE, else by its program's AppImage FUSE mount: ${at(root, appName(this.os, VA))} (vA) or ${at(root, appName(this.os, VB))} (vB).`)
       const apps = all.filter((p) => APP_PROCESS.test(p.args))
-      for (const p of apps) {
-        const env = environ(p.pid)
-        out.push(env.length === 0 ? `${p.pid}: its environment was not read (ended, or not readable)` : `${p.pid}: APPIMAGE=${envValue(env, 'APPIMAGE') ?? '(unset)'} DISPLAY=${envValue(env, 'DISPLAY') ?? '(unset)'}`)
-      }
+      for (const p of apps) out.push(`${p.pid}: ${environText(readEnviron(p.pid))}`)
       if (apps.length === 0) out.push('none')
+      const mi = readMounts()
+      const fuse = mi.mounts.filter(isAppImageMount)
+      out.push('', `The AppImage FUSE mounts (/proc/self/mountinfo: mount point, source, type)${mi.error === null ? ':' : `: not read (${mi.error})`}`)
+      for (const m of fuse) out.push(`${m.point} from ${m.source} (${m.type})`)
+      if (mi.error === null && fuse.length === 0) out.push('none')
+      out.push('', 'The mains the walk takes for each root and version (walkMains), with their tie:')
+      for (const root of this.roots) {
+        for (const version of [VA, VB]) {
+          const ties = linuxMainTies(at(root, appName(this.os, version)), all, mi.mounts, readEnviron)
+          out.push(`${root.row} ${version}: ${ties.length === 0 ? 'none' : ties.map((t) => `${t.pid} by ${t.way}, ${t.how}`).join('; ')}`)
+        }
+      }
     }
     return `${out.join('\n')}\n`
   }

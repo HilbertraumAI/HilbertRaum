@@ -1078,14 +1078,16 @@ async function bashW1(r: bash.BashRow): Promise<void> {
   const p = await bashPress(r, root, va, 'U-B')
   expect(bash.checkH(p.f, r.since(root, p.f.offset)), 'H').toEqual([])
   r.step(5)
-  // 6 T and CONF-AP; Linux: the vB the apply started names no part of vA's AppImage (CE-5, the dropped APPIMAGE).
+  // 6 T and CONF-AP; Linux: the vB the apply started names no part of vA's AppImage (CE-5, the dropped APPIMAGE). Its
+  // main's environment, or (T11.1b fix round 4: run 7's read as nothing) its AppImage runtime's, the one the apply's exec
+  // handed on.
   expect(await bashWaitT(r, p), 'T').toEqual([])
   const ap = await bashConfAp(r, p)
   if (r.os === 'linux') {
-    const env = bash.environ(ap.mainPid)
-    r.note(`CE-5: the AP vB main\u{2019}s ${env.filter((e) => /^(APPIMAGE|APPDIR|OWD|ARGV0)=/.test(e)).join(' ') || 'environment unread'}`)
-    expect(env.length, 'CE-5: the AP vB main\u{2019}s environment was read').toBeGreaterThan(0)
-    expect(env.filter((e) => e.includes(bash.appName('linux', VA))), 'CE-5: no variable of the AP vB names vA\u{2019}s AppImage').toEqual([])
+    const env = r.startEnvironment(root, VB, ap.mainPid)
+    r.note(`CE-5: the AP vB ${env.whose}: ${env.entries.filter((e) => /^(APPIMAGE|APPDIR|OWD|ARGV0)=/.test(e)).join(' ') || 'none of APPIMAGE, APPDIR, OWD, ARGV0'}`)
+    expect(env.entries.length, `CE-5: the environment of the AP vB (${env.whose}) was read`).toBeGreaterThan(0)
+    expect(env.entries.filter((e) => e.includes(bash.appName('linux', VA))), 'CE-5: no variable of the AP vB names vA\u{2019}s AppImage').toEqual([])
   }
   r.step(6)
   // 7 BX vB: unlock, the document vA added.
