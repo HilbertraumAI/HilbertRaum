@@ -31,6 +31,10 @@ import { VA, VB } from '../helpers/update-walk'
 // (S3-11 (c)); the Linux display-tools step, whose own script one row runs under the host's bash with stub `sudo` and
 // `apt-get` on a PATH of nothing else (nothing is installed, nothing reaches the network): a source that fails
 // `apt-get update` (run 4: the image's packages.microsoft.com, 403) no longer fails the job, the install still does.
+// T11.1b fix round 2 (run 5: the Linux open dialog stayed, and nothing recorded what it showed): the display step also
+// installs ImageMagick when its `import` is missing (the walk's pictures of the display), and a failed install of it
+// fails nothing; on a failure only, each bash job checks its walk logs folders as the run artifact is checked and
+// uploads them for one day (`walk-diag-<macos|linux>-run-<id>-<attempt>`), the upload only after a passed check.
 
 const WORKFLOW = '.github/workflows/update-walk.yml'
 const WALK_TEST = 'apps/desktop/tests/manual/update-walk.test.ts'
@@ -79,10 +83,19 @@ const POSIX_ROW_CHECK = 'node scripts/release/walk-row-check.mjs "$WALK_ROWS"'
 const WALK_VERSIONS = `vA-${VA}-vB-${VB}`
 const ARTIFACT_SCRIPT = 'node scripts/release/walk-artifact.mjs'
 const UPLOAD_ACTION = 'actions/upload-artifact'
-/** The Linux job's step that installs Xvfb and xdotool for the walk's display and picker. */
-const DISPLAY_STEP = "The walk's display tools, Xvfb and xdotool, with the network on"
+/** The Linux job's step that installs Xvfb and xdotool for the walk's display and picker, and ImageMagick for its
+ *  pictures of the display (T11.1b fix round 2). */
+const DISPLAY_STEP = "The walk's display tools, Xvfb, xdotool and ImageMagick, with the network on"
+/** T11.1b fix round 2: a bash job's two steps after the print on a failure, the check of its walk logs folders (by its
+ *  id) and their upload; the system in the upload's name. */
+const DIAG_CHECK_STEP = "On a failure, the walk's logs and pictures checked for key material"
+const DIAG_UPLOAD_STEP = "On a failure, upload the walk's logs and pictures, kept one day"
+const DIAG_ID = 'walk-diag'
+const DIAG_SYSTEM: Record<PosixJobId, string> = { 'macos-15': 'macos', 'ubuntu-24-04': 'linux' }
+const DIAG_CHECK = `${ARTIFACT_SCRIPT} check "$RUNNER_TEMP/walk-diag"`
 
 interface Step {
+  id?: string
   name?: string
   run?: string
   uses?: string
@@ -195,15 +208,22 @@ describe('update-walk.yml: when it runs, what it may touch, what it uses (P11a T
   // and that run executes the commit's own text, so only the text makes "green" mean "walked". A job with an `if` that
   // skips it, a `continue-on-error` that swallows its failure or a `strategy` that lets a leg fail, and a step that
   // continues on an error or runs only on a condition, could each pass a walk that failed or never ran. Every job of the
-  // file falls under this row, T11.1b's too.
-  it('lets nothing turn a failed or skipped walk green: no job has an if, continue-on-error or strategy, only the facts step continues on an error, only the print step (on a failure) and the stick removal (always) carry a condition, no step picks its own shell (S2-1)', () => {
+  // file falls under this row, T11.1b's too. T11.1b fix round 2: the bash jobs' logs check and upload run on a failure
+  // only (a step that runs after a failure cannot make the job green).
+  it('lets nothing turn a failed or skipped walk green: no job has an if, continue-on-error or strategy, only the facts step continues on an error, only the print step (on a failure), the stick removal (always) and on macOS and Linux the logs’ check and upload (on a failure) carry a condition, no step picks its own shell (S2-1)', () => {
     const w = workflow()
     expect(Object.keys(w.jobs).length).toBeGreaterThanOrEqual(Object.keys(JOBS).length)
     for (const [name, job] of Object.entries(w.jobs)) {
       expect(Object.keys(job).filter((key) => ['if', 'continue-on-error', 'strategy'].includes(key)), `${name}: job keys`).toEqual([])
       const steps = job.steps ?? []
       expect(steps.filter((s) => s['continue-on-error'] !== undefined).map((s) => [s.name, s['continue-on-error']]), `${name}: continue-on-error`).toEqual([[FACTS_STEP, true]])
-      expect(steps.filter((s) => s.if !== undefined).map((s) => [s.name, s.if]), `${name}: if`).toEqual([[PRINT_STEP, 'failure()'], ...(name === 'windows-11-arm' ? [[STICK_REMOVAL, 'always()']] : [])])
+      const diag = (POSIX_JOB_IDS as string[]).includes(name)
+        ? [
+            [DIAG_CHECK_STEP, 'failure()'],
+            [DIAG_UPLOAD_STEP, `failure() && steps.${DIAG_ID}.outcome == 'success'`]
+          ]
+        : []
+      expect(steps.filter((s) => s.if !== undefined).map((s) => [s.name, s.if]), `${name}: if`).toEqual([[PRINT_STEP, 'failure()'], ...(name === 'windows-11-arm' ? [[STICK_REMOVAL, 'always()']] : []), ...diag])
       expect(steps.filter((s) => s.shell !== undefined).map((s) => s.name), `${name}: a step's own shell`).toEqual([])
     }
   })
@@ -460,7 +480,8 @@ describe('update-walk.yml: the macOS and Linux jobs (P11a T11.1b; A1, A3)', () =
       const name = `walk-${POSIX_SYSTEM[job]}-${WALK_VERSIONS}-run-`
       const pack = steps.findIndex((s) => runLines(s)[0]?.startsWith(`${ARTIFACT_SCRIPT} pack `) === true)
       const check = steps.findIndex((s) => runLines(s)[0]?.startsWith(`${ARTIFACT_SCRIPT} check `) === true)
-      const uploads = steps.flatMap((s, i) => (actionName(s.uses ?? '') === UPLOAD_ACTION ? [i] : []))
+      // The run artifact's upload: the one upload with no condition (the logs' upload on a failure is the next row's).
+      const uploads = steps.flatMap((s, i) => (actionName(s.uses ?? '') === UPLOAD_ACTION && s.if === undefined ? [i] : []))
       expect(uploads, `${job}: one upload`).toHaveLength(1)
       const upload = uploads[0]!
       const rowCheck = steps.findIndex((s) => s.env?.WALK_ROWS !== undefined)
@@ -471,6 +492,40 @@ describe('update-walk.yml: the macOS and Linux jobs (P11a T11.1b; A1, A3)', () =
       expect(steps[upload]?.with, job).toEqual({ name: `${name}\${{ github.run_id }}-\${{ github.run_attempt }}`, path: '${{ runner.temp }}/walk-artifact', 'if-no-files-found': 'error', 'retention-days': 1, 'compression-level': 0 })
     }
     for (const job of Object.keys(JOBS) as JobId[]) expect(stepsOf(job).filter((s) => actionName(s.uses ?? '') === UPLOAD_ACTION), job).toEqual([])
+  })
+
+  // T11.1b fix round 2 (run 5: W1's Linux open dialog stayed 120 s, and nothing recorded what it showed): what the walk
+  // leaves in its logs folders (`hr-walk-<run>-logs` beside the run folder: the walk log, the timing, each start's
+  // output and, on Linux, a picture of the display at each stage of a native open dialog) leaves the runner on a
+  // failure only. The folders are copied out of the temp folder (never the run folder), checked by walk-artifact.mjs as
+  // the run artifact is (walk-artifact.test.ts tests the check), and uploaded only when that check passed: an upload on
+  // `failure()` alone would follow a failed check too. Kept one day, named for the system, the run and its attempt; an
+  // empty folder uploads nothing. The Windows jobs upload nothing (G-4 (d)).
+  it('on a failure only, checks the walk’s logs folders for key material, then uploads them for one day as walk-diag-<system>-run-<id>-<attempt> only when the check passed; nothing on success, nothing from Windows', () => {
+    for (const job of POSIX_JOB_IDS) {
+      const steps = stepsOf(job)
+      const print = steps.findIndex((s) => s.name === PRINT_STEP)
+      const check = steps.findIndex((s) => s.name === DIAG_CHECK_STEP)
+      const upload = steps.findIndex((s) => s.name === DIAG_UPLOAD_STEP)
+      expect([print, check, upload], `${job}: the print, the check and the upload end the job`).toEqual([steps.length - 3, steps.length - 2, steps.length - 1])
+      expect([steps[check]?.id, steps[check]?.if], `${job}: the check's id and condition`).toEqual([DIAG_ID, 'failure()'])
+      const lines = runLines(steps[check])
+      // Only the logs folders of the real temp folder, copied whole into one new folder, and that folder checked last
+      // (the step's exit is the check's).
+      expect(lines.filter((l) => /hr-walk-|\bcp\b|walk-diag/.test(l)), job).toEqual(['out="$RUNNER_TEMP/walk-diag"', 'for dir in "$temp"/hr-walk-*-logs; do', 'cp -R "$dir" "$out/"', DIAG_CHECK])
+      expect(lines[0], job).toBe(`temp=$(node -p "require('fs').realpathSync.native(require('os').tmpdir())")`)
+      expect(lines.at(-1), job).toBe(DIAG_CHECK)
+      const runArtifact = steps.find((s) => actionName(s.uses ?? '') === UPLOAD_ACTION && s.if === undefined)
+      expect(steps[upload]?.uses, `${job}: the run artifact's pinned upload`).toBe(runArtifact?.uses)
+      expect(steps[upload]?.if, job).toBe(`failure() && steps.${DIAG_ID}.outcome == 'success'`)
+      expect(steps[upload]?.with, job).toEqual({
+        name: `walk-diag-${DIAG_SYSTEM[job]}-run-\${{ github.run_id }}-\${{ github.run_attempt }}`,
+        path: '${{ runner.temp }}/walk-diag',
+        'if-no-files-found': 'ignore',
+        'retention-days': 1
+      })
+    }
+    for (const job of Object.keys(JOBS) as JobId[]) expect(stepsOf(job).filter((s) => s.id !== undefined || [DIAG_CHECK_STEP, DIAG_UPLOAD_STEP].includes(s.name ?? '')), job).toEqual([])
   })
 
   // Entry decision row 3 for the bash side, and MAC-10 (the T11.0 review's disposition): the record's two full-drive
@@ -499,12 +554,15 @@ describe('update-walk.yml: the macOS and Linux jobs (P11a T11.1b; A1, A3)', () =
 // stubs: `sudo` runs its arguments, `apt-get` logs its call, ends `update` and `install` as the case says and, after an
 // install that ends 0, adds a stub of each tool it was asked for (unless the case says it adds nothing). Nothing is
 // installed and nothing reaches the network. Git Bash on Windows (never WSL's launcher), as update-walk-park-stub.test.ts.
+// T11.1b fix round 2: ImageMagick's `import` is a third tool the stub `apt-get` adds (package `imagemagick`), its install
+// ending as the case's `pictures` says (0 when the case names none).
 const bash = host().bash
 interface DisplayCase {
   have: string[]
   update: number
   install: number
   adds: boolean
+  pictures?: number
 }
 function displayStep(c: DisplayCase): { code: number | null; out: string; err: string; apt: string[] } {
   const step = stepsOf('ubuntu-24-04').find((s) => s.name === DISPLAY_STEP)
@@ -523,12 +581,16 @@ function displayStep(c: DisplayCase): { code: number | null; out: string; err: s
       'case "$1" in',
       '  update) exit "$APT_UPDATE" ;;',
       '  install)',
-      '    [ "$APT_INSTALL" = 0 ] || exit "$APT_INSTALL"',
+      '    case " $* " in',
+      '      *" imagemagick "*) [ "$APT_PICTURES" = 0 ] || exit "$APT_PICTURES" ;;',
+      '      *) [ "$APT_INSTALL" = 0 ] || exit "$APT_INSTALL" ;;',
+      '    esac',
       '    [ "$APT_ADDS" = 1 ] || exit 0',
       '    for p in "$@"; do',
       '      case "$p" in',
       '        xvfb) printf \'#!/bin/bash\\n\' > "$STUB_DIR/Xvfb"; /bin/chmod 755 "$STUB_DIR/Xvfb" ;;',
       `        xdotool) printf '%s' '${xdotool}' > "$STUB_DIR/xdotool"; /bin/chmod 755 "$STUB_DIR/xdotool" ;;`,
+      '        imagemagick) printf \'#!/bin/bash\\n\' > "$STUB_DIR/import"; /bin/chmod 755 "$STUB_DIR/import" ;;',
       '      esac',
       '    done',
       '    exit 0 ;;',
@@ -539,6 +601,7 @@ function displayStep(c: DisplayCase): { code: number | null; out: string; err: s
   )
   if (c.have.includes('Xvfb')) stub('Xvfb', '#!/bin/bash\n')
   if (c.have.includes('xdotool')) stub('xdotool', xdotool)
+  if (c.have.includes('import')) stub('import', '#!/bin/bash\n')
   writeFileSync(`${dir}/step.sh`, step!.run!)
   const env: Record<string, string | undefined> = { ...process.env }
   for (const k of Object.keys(env)) if (/^path$/i.test(k)) delete env[k]
@@ -546,33 +609,55 @@ function displayStep(c: DisplayCase): { code: number | null; out: string; err: s
     encoding: 'utf8',
     timeout: hangBudgetMs(30_000),
     windowsHide: true,
-    env: { ...env, PATH: bin, STUB_LOG: `${dir}/apt.txt`, STUB_DIR: bin, APT_UPDATE: String(c.update), APT_INSTALL: String(c.install), APT_ADDS: c.adds ? '1' : '0' }
+    env: { ...env, PATH: bin, STUB_LOG: `${dir}/apt.txt`, STUB_DIR: bin, APT_UPDATE: String(c.update), APT_INSTALL: String(c.install), APT_ADDS: c.adds ? '1' : '0', APT_PICTURES: String(c.pictures ?? 0) }
   })
   const apt = existsSync(`${dir}/apt.txt`) ? readFileSync(`${dir}/apt.txt`, 'utf8').trim().split('\n') : []
   return { code: res.status, out: String(res.stdout ?? ''), err: String(res.stderr ?? ''), apt }
 }
 
 describe.skipIf(bash === null)('update-walk.yml: the Linux display-tools step, run by bash with stub apt-get and sudo (run 4)', () => {
+  // The import line: the path of ImageMagick's import, or none (then the walk logs its windows but takes no pictures).
+  const IMPORT_FOUND = /^ImageMagick's import: \S*\/bin\/import$/m
+  const IMPORT_NONE = /^ImageMagick's import: none, so no pictures$/m
   it.each([
     {
-      label: 'run 4: Xvfb on the image, a source that fails apt-get update (exit 100), xdotool installed',
+      label: 'run 4: Xvfb on the image, a source that fails apt-get update (exit 100), xdotool and ImageMagick installed',
       c: { have: ['Xvfb'], update: 100, install: 0, adds: true },
       code: 0,
-      apt: ['update', 'install -y --no-install-recommends xdotool'],
-      says: ['apt-get update failed (exit 100)']
+      apt: ['update', 'install -y --no-install-recommends xdotool', 'install -y --no-install-recommends imagemagick'],
+      says: ['apt-get update failed (exit 100)'],
+      picture: IMPORT_FOUND
     },
     {
-      label: 'both tools on the image: nothing installed, apt-get not called',
-      c: { have: ['Xvfb', 'xdotool'], update: 0, install: 0, adds: true },
+      label: 'all three tools on the image: nothing installed, apt-get not called',
+      c: { have: ['Xvfb', 'xdotool', 'import'], update: 0, install: 0, adds: true },
       code: 0,
       apt: [],
-      says: ['Xvfb and xdotool are on the image; nothing installed']
+      says: ['Xvfb and xdotool are on the image; nothing installed'],
+      picture: IMPORT_FOUND
+    },
+    {
+      label: 'Xvfb and xdotool on the image, import not: ImageMagick alone installed, after apt-get update',
+      c: { have: ['Xvfb', 'xdotool'], update: 0, install: 0, adds: true },
+      code: 0,
+      apt: ['update', 'install -y --no-install-recommends imagemagick'],
+      says: ['Xvfb and xdotool are on the image'],
+      picture: IMPORT_FOUND
+    },
+    {
+      label: 'an ImageMagick install that fails (exit 100): the walk takes no pictures, the step still passes',
+      c: { have: ['Xvfb', 'xdotool'], update: 0, install: 0, adds: true, pictures: 100 },
+      code: 0,
+      apt: ['update', 'install -y --no-install-recommends imagemagick'],
+      says: ['imagemagick was not installed (exit 100): the walk takes no pictures of the display'],
+      picture: IMPORT_NONE
     }
-  ])('passes on $label, naming both tools’ paths after', ({ c, code, apt, says }) => {
+  ])('passes on $label, naming import’s path (or none) and both tools’ paths after', ({ c, code, apt, says, picture }) => {
     const res = displayStep(c)
     expect(res.code, `${res.out}${res.err}`).toBe(code)
     expect(res.apt).toEqual(apt)
     for (const said of says) expect(res.out).toContain(said)
+    expect(res.out).toMatch(picture)
     expect(res.out.trim().split('\n').pop()).toMatch(/^Xvfb .*\/bin\/Xvfb, xdotool .*\/bin\/xdotool, xdotool version 3\.20160805\.1$/)
   })
 

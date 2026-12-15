@@ -29,6 +29,16 @@
 // (one `ps`, `xdotool` or `osascript` call); the macOS picker script for 180 s, above its own loops' 120 s. Every message
 // names the bound that was in force.
 //
+// The Linux open dialog (T11.1b fix round 2; walk run 5, where W1's documents dialog stayed 120 s after ctrl+L, the
+// typed path and Return, each sent with exit 0, and nothing recorded what it showed): Electron's dialog there is GTK 3's
+// own file chooser (no session bus, so no XDG portal) on the walk's Xvfb, with no window manager. The walk tries the
+// ways of `LINUX_WAYS` in turn on one dialog, each after the dialog has the focus again, and waits `testBudgetMs(15 s)`
+// after each way's last key for the dialog to go. At each stage (the dialog found, focused, after each key, gone or
+// stayed, given up) it logs the focused window, the pointer and the visible windows (id, name, geometry) and saves a
+// picture of the whole display, `<row>-pick-<n>-<stage>.png`, in the walk's logs folder (ImageMagick's `import`; no
+// picture is a logged line, never a failure). Each of those calls is a quick one. The row's pass still rests on what
+// the app then lists or stages, never on the keys.
+//
 // Importing this file starts nothing and reads no file.
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
@@ -382,13 +392,85 @@ const OSASCRIPT_PICK = `on run argv
 end run
 `
 
-/** One program run to its end within `ms` (the bound in force: the caller widens it, review S2-1): its exit code and
- *  output; a run cut at the bound says so in its output, so the caller's message names it. */
-function runBounded(command: string, args: string[], env: NodeJS.ProcessEnv, ms: number): { code: number | null; out: string } {
+/** One program run to its end within `ms` (the bound in force: the caller widens it, review S2-1): its exit code, its
+ *  output (standard output, then standard error), its standard output alone, and the spawn's error code (`ENOENT`: no
+ *  such program); a run cut at the bound says so in its output, so the caller's message names it. */
+function runBounded(command: string, args: string[], env: NodeJS.ProcessEnv, ms: number): { code: number | null; out: string; stdout: string; error: string | null } {
   const res = spawnSync(command, args, { encoding: 'utf8', env, timeout: ms, killSignal: 'SIGKILL' })
-  const out = `${String(res.stdout ?? '')}${String(res.stderr ?? '')}`.trim()
-  if ((res.error as NodeJS.ErrnoException | undefined)?.code !== 'ETIMEDOUT') return { code: res.status, out }
-  return { code: res.status, out: `${out}${out === '' ? '' : ' '}(${basename(command)} did not end within ${secs(ms)} s)` }
+  const stdout = String(res.stdout ?? '')
+  const out = `${stdout}${String(res.stderr ?? '')}`.trim()
+  const error = (res.error as NodeJS.ErrnoException | undefined)?.code ?? null
+  if (error !== 'ETIMEDOUT') return { code: res.status, out, stdout, error }
+  return { code: res.status, out: `${out}${out === '' ? '' : ' '}(${basename(command)} did not end within ${secs(ms)} s)`, stdout, error }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The Linux open dialog: GTK 3's file chooser (T11.1b fix round 2)
+
+/** One key step of a way: its stage name (in the picture's name) and xdotool's arguments. */
+interface PickKey {
+  stage: string
+  args: (path: string) => string[]
+}
+const pressed = (stage: string, keys: string): PickKey => ({ stage, args: () => ['key', '--clearmodifiers', keys] })
+/** The path typed 20 ms a character (a few seconds; each key step is bounded at a raw 60 s, far above it). */
+const typedPath: PickKey = { stage: 'typed', args: (path) => ['type', '--delay', '20', '--', path] }
+
+/** The ways through GTK 3's file chooser, tried in this order on one dialog. xdotool's keys go through XTEST to the X
+ *  focus window, which `windowfocus` sets and `getwindowfocus` reads back; GTK takes key events on its toplevel without
+ *  a window manager. What each way relies on, as GTK 3.24's file chooser binds its keys (gtkfilechooserwidget.c,
+ *  gtkfilechooserdialog.c):
+ *  1. ctrl+L (`location-toggle-popup`) leaves the recent-files view the chooser opens in and shows and focuses the
+ *     location entry; the path typed into it; Return activates the default button (Open), the chooser checks that the
+ *     typed file exists and answers. Runs 4 and 5's way. But ctrl+L toggles: on an entry that already has the focus it
+ *     hides the entry and focuses the file list, so the path then lands in the list.
+ *  2. alt+Home (`home-folder`) leaves the recent-files or search view for the home folder, where a `/` typed in the file
+ *     list opens the location entry holding "/" (in those views the key only switches the view); ctrl+A selects the
+ *     text of an entry that has the focus (in the file list: its rows, which the typed entry then overrides); the path,
+ *     whose leading `/` opens the entry or replaces the selected text; Return. No toggle, and long after the dialog
+ *     first drew itself (run 5's keys began about 0.3 s before the dialog's first layout).
+ *  3. ctrl+A, the path again, then alt+O: the Open button's mnemonic (`_Open`), which the window takes before the
+ *     focused entry and its completion popup see the key (a Return the completion took is not needed). */
+const LINUX_WAYS: ReadonlyArray<{ name: string; keys: readonly PickKey[] }> = [
+  { name: 'ctrl+L, the path, Return', keys: [pressed('ctrl-l', 'ctrl+l'), typedPath, pressed('return', 'Return')] },
+  { name: 'alt+Home, ctrl+A, the path, Return', keys: [pressed('alt-home', 'alt+Home'), pressed('ctrl-a', 'ctrl+a'), typedPath, pressed('return', 'Return')] },
+  { name: 'ctrl+A, the path, alt+O (the Open button)', keys: [pressed('ctrl-a', 'ctrl+a'), typedPath, pressed('alt-o', 'alt+o')] }
+]
+/** The visible windows a stage's log line names, at most. */
+const MAX_WINDOWS = 16
+
+export interface DisplayWindow {
+  id: string
+  name: string
+  /** `<width>x<height>+<x>+<y>`, `?` for a value the answer lacked. */
+  geometry: string
+}
+const SHELL_LINE = /^(WINDOW|X|Y|WIDTH|HEIGHT|SCREEN)=(-?\d+)$/
+/** xdotool's answer to `getwindowname <id> getwindowgeometry --shell <id>`, window after window (a name line, then
+ *  `WINDOW=`, `X=`, `Y=`, `WIDTH=`, `HEIGHT=`, `SCREEN=` lines): one entry a `WINDOW=` line, named by the line just
+ *  before it (`?` when that line is another window's geometry), its geometry from the lines after it. An answer cut
+ *  short keeps what it holds. */
+export function parseWindowList(out: string): DisplayWindow[] {
+  const windows: Array<{ id: string; name: string; values: Map<string, string> }> = []
+  let name: string | null = null
+  let current: (typeof windows)[number] | null = null
+  for (const line of out.split('\n')) {
+    const m = SHELL_LINE.exec(line)
+    if (m === null) {
+      name = line
+      current = null
+      continue
+    }
+    if (m[1] === 'WINDOW') {
+      current = { id: m[2]!, name: name ?? '?', values: new Map() }
+      windows.push(current)
+      name = null
+      continue
+    }
+    current?.values.set(m[1]!, m[2]!)
+  }
+  const value = (w: (typeof windows)[number], key: string): string => w.values.get(key) ?? '?'
+  return windows.map((w) => ({ id: w.id, name: w.name, geometry: `${value(w, 'WIDTH')}x${value(w, 'HEIGHT')}+${value(w, 'X')}+${value(w, 'Y')}` }))
 }
 
 export class BashWalk {
@@ -398,6 +480,8 @@ export class BashWalk {
   display = ''
   extractAndRun = false
   stopped: string | null = null
+  /** Linux: why the display's pictures cannot be taken (ImageMagick's `import` missing), once known; null until then. */
+  noPictures: string | null = null
   private xvfb: ChildProcess | null = null
   private constructor(
     readonly part: string,
@@ -571,6 +655,8 @@ export class BashRow {
   readonly roots: Root[] = []
   readonly apps: AppRun[] = []
   readonly notes: string[] = []
+  /** Linux: the row's open dialogs so far (each pick's pictures carry its number). */
+  private picks = 0
   constructor(
     readonly walk: BashWalk,
     readonly name: string
@@ -780,42 +866,140 @@ export class BashRow {
   }
 
   /** The native open dialog of `app` answered with `path` (design.md "Import"): "closed: …" when it went, else what
-   *  failed and within which bound (review S2-1). macOS: the picker script within `ms` (raw, above its own 120 s). */
+   *  failed and within which bound (review S2-1). macOS: the picker script within `ms` (raw, above its own 120 s).
+   *  Linux: the ways of `LINUX_WAYS` in turn, with the evidence of each stage (T11.1b fix round 2). */
   async pick(app: AppRun, path: string, title: string, ms = PICK_SCRIPT_MS): Promise<string> {
     if (this.os === 'darwin') {
       const r = runBounded('osascript', [join(this.walk.park, 'pick.applescript'), String(app.mainPid), path, title], process.env, ms)
       return r.out === '' ? `the picker script said nothing (exit ${String(r.code)})` : r.out
     }
-    const env = { ...process.env, DISPLAY: this.walk.display }
+    const n = ++this.picks
+    const env = this.displayEnv()
     const search = (): string[] => runBounded('xdotool', ['search', '--onlyvisible', '--name', `^${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`], env, callMs()).out.split('\n').filter((l) => /^\d+$/.test(l))
     // The dialog's window coming and going: window waits (testBudgetMs); the focus, a quick one (10 s).
     const windowMs = testBudgetMs(30_000)
     const until = Date.now() + windowMs
     let found = search()
     while (found.length === 0) {
-      if (Date.now() > until) return `no window named "${title}" within ${secs(windowMs)} s`
+      if (Date.now() > until) {
+        this.displayEvidence(n, 'no-window')
+        return `no window named "${title}" within ${secs(windowMs)} s (pick ${n}'s picture ${this.name}-pick-${n}-no-window.png)`
+      }
       await nap(250)
       found = search()
     }
     const wid = found[0]!
-    runBounded('xdotool', ['windowfocus', wid], env, callMs())
+    this.displayEvidence(n, 'found')
+    const goneMs = testBudgetMs(15_000)
+    const problems: string[] = []
+    for (const [i, way] of LINUX_WAYS.entries()) {
+      const tag = `way${i + 1}`
+      this.run.log(`${this.name} pick ${n}: way ${i + 1} (${way.name}) on the dialog ${wid} named "${title}"`)
+      const unfocused = await this.focusDialog(wid, env)
+      this.displayEvidence(n, `${tag}-focused`)
+      if (unfocused !== null) {
+        problems.push(`way ${i + 1}: ${unfocused}`)
+        continue
+      }
+      let failed: string | null = null
+      for (const k of way.keys) {
+        // A key or the typed path: a raw 60 s, far above the few seconds the path takes at 20 ms a character.
+        const r = runBounded('xdotool', k.args(path), env, 60_000)
+        this.displayEvidence(n, `${tag}-${k.stage}`)
+        if (r.code !== 0) {
+          failed = `way ${i + 1}: xdotool ${k.args(path)[0]} (${k.stage}) ended ${String(r.code)}: ${r.out}`
+          break
+        }
+      }
+      if (failed !== null) {
+        problems.push(failed)
+        continue
+      }
+      const goneUntil = Date.now() + goneMs
+      let gone = false
+      for (;;) {
+        if (!search().includes(wid)) {
+          gone = true
+          break
+        }
+        if (Date.now() > goneUntil) break
+        await nap(250)
+      }
+      if (gone) {
+        this.displayEvidence(n, `${tag}-closed`)
+        return `closed: the dialog is gone (way ${i + 1}: ${way.name})`
+      }
+      this.displayEvidence(n, `${tag}-stayed`)
+      problems.push(`way ${i + 1}: the dialog stayed ${secs(goneMs)} s after its last key`)
+    }
+    this.displayEvidence(n, 'gave-up')
+    return `stayed: the dialog ${wid} is still there after ways 1 to ${LINUX_WAYS.length} (${problems.join('; ')}); pick ${n}'s pictures ${this.name}-pick-${n}-*.png in the walk's logs folder`
+  }
+
+  /** Linux: the walk's display for xdotool and import. */
+  private displayEnv(): NodeJS.ProcessEnv {
+    return { ...process.env, DISPLAY: this.walk.display }
+  }
+
+  /** Linux: the dialog focused (`windowfocus`) and read back (`getwindowfocus`) within a quick call's bound (10 s): null,
+   *  or what went wrong. */
+  private async focusDialog(wid: string, env: NodeJS.ProcessEnv): Promise<string | null> {
+    const asked = runBounded('xdotool', ['windowfocus', wid], env, callMs())
     const focusMs = hangBudgetMs(10_000)
-    const focusUntil = Date.now() + focusMs
-    while (runBounded('xdotool', ['getwindowfocus'], env, callMs()).out !== wid) {
-      if (Date.now() > focusUntil) return `the dialog ${wid} never took the focus within ${secs(focusMs)} s`
+    const until = Date.now() + focusMs
+    for (;;) {
+      const now = runBounded('xdotool', ['getwindowfocus'], env, callMs()).out
+      if (now === wid) return null
+      if (Date.now() > until) return `the dialog ${wid} never took the focus within ${secs(focusMs)} s (windowfocus exit ${String(asked.code)}${asked.out === '' ? '' : `: ${asked.out}`}; the focus ${now || 'unread'})`
       await nap(250)
     }
-    // The path typed 20 ms a character: a few seconds; 60 s raw is far above it.
-    for (const args of [['key', '--clearmodifiers', 'ctrl+l'], ['type', '--delay', '20', '--', path], ['key', '--clearmodifiers', 'Return']]) {
-      const r = runBounded('xdotool', args, env, 60_000)
-      if (r.code !== 0) return `xdotool ${args[0]} failed: ${r.out}`
+  }
+
+  /** Linux, one stage of a pick: the focused window, the pointer and the visible windows (id, name, geometry; at most
+   *  MAX_WINDOWS) into the walk log, and a picture of the whole display, `<row>-pick-<n>-<stage>.png`, in the logs
+   *  folder. Each call is a quick one (`hangBudgetMs(10 s)`); nothing here fails the row. */
+  private displayEvidence(n: number, stage: string): void {
+    const env = this.displayEnv()
+    const focus = runBounded('xdotool', ['getwindowfocus'], env, callMs()).stdout.trim()
+    const visible = runBounded('xdotool', ['search', '--onlyvisible', '--name', '.*'], env, callMs())
+      .stdout.split('\n')
+      .filter((l) => /^\d+$/.test(l))
+    const ids = [...new Set([...(/^\d+$/.test(focus) ? [focus] : []), ...visible])].slice(0, MAX_WINDOWS + 1)
+    const answer = ids.length === 0 ? null : runBounded('xdotool', ids.flatMap((id) => ['getwindowname', id, 'getwindowgeometry', '--shell', id]), env, callMs())
+    const windows = answer === null ? [] : parseWindowList(answer.stdout)
+    const named = (id: string): string => {
+      const w = windows.find((x) => x.id === id)
+      return w === undefined ? `${id} (unread)` : `${id} ${JSON.stringify(w.name)} ${w.geometry}`
     }
-    const goneUntil = Date.now() + windowMs
-    while (search().includes(wid)) {
-      if (Date.now() > goneUntil) return `stayed: the dialog ${wid} is still there after ${secs(windowMs)} s`
-      await nap(250)
+    const pointer = runBounded('xdotool', ['getmouselocation'], env, callMs()).out
+    const listed = visible.slice(0, MAX_WINDOWS).map(named).join(', ')
+    const more = visible.length > MAX_WINDOWS ? ` and ${visible.length - MAX_WINDOWS} more` : ''
+    const cut = answer !== null && answer.code !== 0 ? ` (the window query ended ${String(answer.code)}: ${answer.out.split('\n').pop() ?? ''})` : ''
+    this.run.log(
+      `${this.name} pick ${n} ${stage}: focus ${/^\d+$/.test(focus) ? named(focus) : `none read (${focus || 'no answer'})`}; pointer ${pointer || 'unread'}; ${visible.length} visible window(s): ${listed || 'none'}${more}${cut}; ${this.picture(`${this.name}-pick-${n}-${stage}.png`, env)}`
+    )
+  }
+
+  /** Linux: a picture of the whole display (ImageMagick's `import -window root`) as `file` in the logs folder; what was
+   *  saved, or why not (the first missing `import` is said once, then each stage says "no picture"). */
+  private picture(file: string, env: NodeJS.ProcessEnv): string {
+    if (this.walk.noPictures !== null) return 'no picture'
+    const path = join(this.run.logDir, file)
+    // A picture of this name from an earlier run of the part would read as this stage's.
+    fs.rmSync(path, { force: true })
+    const r = runBounded('import', ['-silent', '-window', 'root', path], env, callMs())
+    let size = 0
+    try {
+      size = fs.statSync(path).size
+    } catch {
+      size = 0
     }
-    return 'closed: the dialog is gone'
+    if (size > 0) return `picture ${file} (${size} bytes)`
+    if (r.error === 'ENOENT') {
+      this.walk.noPictures = "ImageMagick's import is not on this runner"
+      return `no picture: ${this.walk.noPictures}; the walk takes none more`
+    }
+    return `no picture (import exit ${String(r.code)}${r.out === '' ? '' : `: ${r.out.slice(0, 200)}`})`
   }
 
   // ---- the park (B-2)

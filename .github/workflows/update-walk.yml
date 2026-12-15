@@ -15,6 +15,8 @@
 #                   for the run and its attempt, so a re-run of the job never meets the first attempt's name. Linux
 #                   installs only the display tools the image lacks; a source that fails apt-get update does not fail
 #                   the job (walk run 4: the image's own packages.microsoft.com answered 403), the install does.
+#                   ImageMagick (the walk's pictures of the display at each stage of a native open dialog, walk run 5)
+#                   is installed the same way when its import is missing, and a failed install of it fails nothing.
 #
 # MAC-10 (the T11.0 review's disposition): the macOS facts step runs the record's two full-drive states (a first count
 # with launch-count.txt absent, a counter fallback with last-result.txt absent) under /bin/bash 3.2 against the real
@@ -30,7 +32,10 @@
 # vA drive (the start files, the vA app, config/drive.json, the model manifests; no updates/) and U-B's update file,
 # with SHA256SUMS.txt (also printed in the log); walk-artifact.mjs checks the folder for private-key material, links and
 # anything of the walk's run folder before the upload. The update files are signed by a key made in part 0's process and
-# never written: only public keys and signed files leave the runner. While a part runs the walk owns the runner's
+# never written: only public keys and signed files leave the runner. On a failure only, the macOS and Linux jobs also
+# upload the walk's logs folders (walk-diag-<system>-run-<id>-<attempt>, kept one day: the walk log, the timing, each
+# start's output and, on Linux, the pictures of the display), copied out of the temp folder and checked by
+# walk-artifact.mjs first; the upload runs only when that check passed. While a part runs the walk owns the runner's
 # desktop, focus and clipboard.
 #
 # The pins (issues #1065, #1082, #1063, #1077; one choice): the actions are release.yml's, at its commits; #1082 moves
@@ -59,7 +64,8 @@
 # x64 app emulated); the macOS and Linux steps have no measured time yet (their first run measures it) and take the
 # windows-11-arm bounds, part 1 and 3 with room for the starts through the start file. Each job is bounded at least at
 # the sum of its steps' limits: a job its own limit cuts is cancelled, and then its print step does not run. On a
-# failure the job prints the walk log, the timing table and the build logs (on macOS and Linux also each start's output).
+# failure the job prints the walk log, the timing table and the build logs (on macOS and Linux also each start's output,
+# and uploads the logs folders as above).
 name: update-walk
 
 on:
@@ -468,7 +474,7 @@ jobs:
   # T11.1b: A1's rows on the bash side. The facts step is the same on both jobs (each system's branch inside it).
   macos-15:
     runs-on: macos-15
-    timeout-minutes: 220
+    timeout-minutes: 230
     defaults:
       run:
         shell: bash
@@ -629,10 +635,31 @@ jobs:
             echo "===== $file, the last 200 lines"
             tail -n 200 "$file"
           done
+      - name: On a failure, the walk's logs and pictures checked for key material
+        id: walk-diag
+        if: failure()
+        timeout-minutes: 5
+        run: |
+          # The logs folders only (the walk log, the timing, each start's output, on Linux the pictures of the display),
+          # copied out of the temp folder, never the run folder, and checked as the run artifact is. The upload below runs
+          # only when this check passed.
+          temp=$(node -p "require('fs').realpathSync.native(require('os').tmpdir())")
+          out="$RUNNER_TEMP/walk-diag"
+          mkdir -p "$out"
+          for dir in "$temp"/hr-walk-*-logs; do
+            [ -d "$dir" ] || continue
+            cp -R "$dir" "$out/"
+          done
+          node scripts/release/walk-artifact.mjs check "$RUNNER_TEMP/walk-diag"
+      - name: On a failure, upload the walk's logs and pictures, kept one day
+        if: failure() && steps.walk-diag.outcome == 'success'
+        timeout-minutes: 10
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: 'walk-diag-macos-run-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/walk-diag', if-no-files-found: ignore, retention-days: 1 }
 
   ubuntu-24-04:
     runs-on: ubuntu-24.04
-    timeout-minutes: 230
+    timeout-minutes: 240
     defaults:
       run:
         shell: bash
@@ -713,22 +740,33 @@ jobs:
               fact 'user namespaces' "unshare -Ur true exit $(unshare -Ur true >/dev/null 2>&1; echo $?); kernel.apparmor_restrict_unprivileged_userns $(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>&1)"
               ;;
           esac
-      - name: The walk's display tools, Xvfb and xdotool, with the network on
+      - name: The walk's display tools, Xvfb, xdotool and ImageMagick, with the network on
         timeout-minutes: 10
         run: |
           # Only what the image lacks (run 4: Xvfb was on it, xdotool was not). A source that fails apt-get update does
           # not stop the step (run 4: the image's own packages.microsoft.com answered 403, exit 100); the install decides,
           # and it fails the step when Ubuntu's own sources cannot give the tools.
+          # ImageMagick's import takes the walk's pictures of the display at each stage of a native open dialog (walk
+          # run 5: GTK's chooser stayed open after the keys). Installed the same way when import is missing, after the
+          # two tools' check; a failed install of it fails nothing (the walk then logs its windows without pictures).
           missing=''
           command -v Xvfb >/dev/null || missing="$missing xvfb"
           command -v xdotool >/dev/null || missing="$missing xdotool"
-          if [ -n "$missing" ]; then
+          pictures=''
+          command -v import >/dev/null || pictures='imagemagick'
+          if [ -n "$missing$pictures" ]; then
             sudo apt-get update || echo "apt-get update failed (exit $?): a source could not be read; the install decides"
+          fi
+          if [ -n "$missing" ]; then
             sudo apt-get install -y --no-install-recommends $missing
           else
-            echo 'Xvfb and xdotool are on the image; nothing installed'
+            echo 'Xvfb and xdotool are on the image; nothing installed for them'
           fi
           for tool in Xvfb xdotool; do command -v "$tool" >/dev/null || { echo "no $tool after the install" >&2; exit 1; }; done
+          if [ -n "$pictures" ]; then
+            sudo apt-get install -y --no-install-recommends $pictures || echo "imagemagick was not installed (exit $?): the walk takes no pictures of the display"
+          fi
+          echo "ImageMagick's import: $(command -v import || echo 'none, so no pictures')"
           echo "Xvfb $(command -v Xvfb), xdotool $(command -v xdotool), $(xdotool version 2>&1)"
       - name: Install from the lockfile
         timeout-minutes: 20
@@ -809,3 +847,22 @@ jobs:
             echo "===== $file, the last 200 lines"
             tail -n 200 "$file"
           done
+      - name: On a failure, the walk's logs and pictures checked for key material
+        id: walk-diag
+        if: failure()
+        timeout-minutes: 5
+        run: |
+          # As on macOS; here the logs folders also hold the pictures of the display (<row>-pick-<n>-<stage>.png).
+          temp=$(node -p "require('fs').realpathSync.native(require('os').tmpdir())")
+          out="$RUNNER_TEMP/walk-diag"
+          mkdir -p "$out"
+          for dir in "$temp"/hr-walk-*-logs; do
+            [ -d "$dir" ] || continue
+            cp -R "$dir" "$out/"
+          done
+          node scripts/release/walk-artifact.mjs check "$RUNNER_TEMP/walk-diag"
+      - name: On a failure, upload the walk's logs and pictures, kept one day
+        if: failure() && steps.walk-diag.outcome == 'success'
+        timeout-minutes: 10
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: 'walk-diag-linux-run-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/walk-diag', if-no-files-found: ignore, retention-days: 1 }

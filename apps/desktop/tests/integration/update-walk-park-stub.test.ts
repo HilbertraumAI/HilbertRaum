@@ -5,7 +5,7 @@ import { host } from '../helpers/apply-harness'
 import { tempRoot } from '../helpers/db-fixtures'
 import { hangBudgetMs } from '../helpers/hang-budget'
 import type { Root } from '../helpers/update-walk'
-import { macBinary, parkStub, walkMains, type PsEntry } from '../helpers/update-walk-bash'
+import { macBinary, parkStub, parseWindowList, walkMains, type PsEntry } from '../helpers/update-walk-bash'
 
 // App-update P11a T11.1b (design.md "Kill point"; T11.0 lists/park-bash.md, point B-2): the bash walk parks the apply in
 // its in-move with a `mv` stub the apply finds first on the PATH the app hands on (apply.sh calls `command mv -f "$1"
@@ -17,6 +17,11 @@ import { macBinary, parkStub, walkMains, type PsEntry } from '../helpers/update-
 // T11.1b review S3-7: of CLEAN's three rules for what it may quit or delete, only `walkMains` on macOS is a pure function
 // (the process list is its argument); it has the one row below. The unpack-folder rule (`removeCaches`) and the apply's
 // argv rule (`applyPid`) sit inside their file and process reads, and `walkMains` on Linux reads /proc: no row, no seam.
+// T11.1b fix round 2 (run 5: W1's Linux open dialog stayed, and nothing recorded what it showed): at each stage of a
+// native open dialog the walk logs the windows on its display, from one xdotool call that asks each window's name and
+// then its geometry (`getwindowname <id> getwindowgeometry --shell <id>`, window after window). `parseWindowList` pairs
+// each name with its window; a pairing that slips by one window names the dialog with the app's geometry, or the app
+// with the dialog's name, and the evidence then misleads. The calls themselves need an X display: no row.
 
 const bash = host().bash
 const slash = (p: string): string => p.split('\\').join('/')
@@ -109,5 +114,23 @@ describe('the bash walk’s main processes on macOS, the ones CLEAN quits (P11a 
   ] as const)('%s', (_label, args, main) => {
     const all: PsEntry[] = [{ pid: 4242, ppid: 1, args }]
     expect(walkMains('darwin', root, '0.1.66-e2e', all)).toEqual(main ? [4242] : [])
+  })
+})
+
+describe('the bash walk’s list of the windows on its Linux display (P11a T11.1b fix round 2)', () => {
+  // xdotool's answer, window after window: the name line (`getwindowname`), then `getwindowgeometry --shell`'s six lines.
+  const block = (id: number, x: number, y: number, w: number, h: number): string => `WINDOW=${id}\nX=${x}\nY=${y}\nWIDTH=${w}\nHEIGHT=${h}\nSCREEN=0\n`
+  const app = { id: '2097153', name: 'HilbertRaum', geometry: '1280x1024+0+0' }
+  const dialog = { id: '4194310', name: 'Import files', geometry: '800x600+240+212' }
+  it.each([
+    ['the app and its open dialog', `HilbertRaum\n${block(2097153, 0, 0, 1280, 1024)}Import files\n${block(4194310, 240, 212, 800, 600)}`, [app, dialog]],
+    ['a window with no name between them', `HilbertRaum\n${block(2097153, 0, 0, 1280, 1024)}\n${block(6291457, 0, 0, 10, 10)}Import files\n${block(4194310, 240, 212, 800, 600)}`, [app, { id: '6291457', name: '', geometry: '10x10+0+0' }, dialog]],
+    ['a name that reads like a geometry line is still a name', `X=1 (a title)\n${block(4194310, 240, 212, 800, 600)}`, [{ ...dialog, name: 'X=1 (a title)' }]],
+    ['a window whose name was not answered (its block follows the last one)', `HilbertRaum\n${block(2097153, 0, 0, 1280, 1024)}${block(4194310, 240, 212, 800, 600)}`, [app, { ...dialog, name: '?' }]],
+    ['an answer cut short inside the second block (xdotool ended on a window that went)', `HilbertRaum\n${block(2097153, 0, 0, 1280, 1024)}Import files\nWINDOW=4194310\nX=240\n`, [app, { ...dialog, geometry: '?x?+240+?' }]],
+    ['an answer cut short after a name', `HilbertRaum\n${block(2097153, 0, 0, 1280, 1024)}Import files\n`, [app]],
+    ['no answer', '', []]
+  ] as const)('%s', (_label, out, windows) => {
+    expect(parseWindowList(out)).toEqual(windows)
   })
 })
