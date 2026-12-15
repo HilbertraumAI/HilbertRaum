@@ -3546,7 +3546,16 @@ export function checkJ4s(f: Facts, lines: string[]): string[] {
   if (has(lines, applyWriter(f.to), 'launchers') > 0) p.push('J4s: a launchers line')
   return p
 }
-export function checkT(f: Facts, lines: string[]): string[] {
+/** KJ5's expectation of T (every other row takes the default, unchanged): `launchers`, the count of `launchers` lines
+ *  the killed apply wrote before the resume; T then finds exactly that many (no new one), and with 1 it is the
+ *  `replaced=4 deferred=0 unsaved=0` line. apply.cmd:1183-1184 creates `step-launchers` before it logs
+ *  `launchers replaced=…`, so a kill at "step-launchers made" can land between the two; the resume then goes past the
+ *  start files (apply.cmd:291, `if exist step-launchers goto :m_j5`) and never writes the line, as the golden
+ *  `back-j5-resume` (journal-states/apply.json:1582) logs none. */
+export interface CheckTOptions {
+  readonly launchers?: 0 | 1
+}
+export function checkT(f: Facts, lines: string[], o: CheckTOptions = {}): string[] {
   const p: string[] = []
   const w = applyWriter(f.to)
   if (exists(at(f.root, 'updates', 'applying'))) p.push('T: applying/ is still there')
@@ -3554,7 +3563,8 @@ export function checkT(f: Facts, lines: string[]): string[] {
   const start = lines.findIndex((l) => isLine(l, w, 'start', `os=win32 version=${f.to}`))
   if (result < 0) p.push('T: no result code=applied line')
   if (start < 0 || start < result) p.push('T: no start line after the result')
-  if (has(lines, w, 'launchers', 'replaced=4 deferred=0 unsaved=0') !== 1) p.push('T: no launchers replaced=4 deferred=0 unsaved=0 line')
+  if (o.launchers !== undefined && has(lines, w, 'launchers') !== o.launchers) p.push(`T: ${has(lines, w, 'launchers')} launchers lines, ${o.launchers} before the resume`)
+  if (o.launchers !== 0 && has(lines, w, 'launchers', 'replaced=4 deferred=0 unsaved=0') !== 1) p.push('T: no launchers replaced=4 deferred=0 unsaved=0 line')
   const last = lastResult(f.root)
   // handoff.txt carries no token (record §5.3: pid, version, budget, os, boot): the apply draws the line's own token.
   if (last === null || !/^applied \S+ [0-9A-Za-z]+( |$)/.test(last) || last.split(/\s+/)[1] !== f.to) p.push(`T: the last result is ${String(last)}`)

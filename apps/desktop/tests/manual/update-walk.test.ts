@@ -69,6 +69,7 @@ import * as bash from '../helpers/update-walk-bash'
 import {
   type AppRun,
   type ApplyingSnapshot,
+  type CheckTOptions,
   type Facts,
   type NativeBox,
   PageClosed,
@@ -530,7 +531,7 @@ async function endApply(r: Row, pid: number, why: string): Promise<void> {
 }
 
 /** Waits for the apply's `start` line (or a refusing result), then for applying/ to go; answers T's problems. */
-async function waitT(r: Row, p: Pressed, ms = 6 * MIN): Promise<string[]> {
+async function waitT(r: Row, p: Pressed, ms = 6 * MIN, t: CheckTOptions = {}): Promise<string[]> {
   const w = applyWriter(VB)
   const line = await r.waitLine(p.f.root, p.f.offset, (l) => isLine(l, w, 'start', `os=win32 version=${VB}`) || (isLine(l, w, 'result') && !l.includes(' code=applied')), ms)
   if (line === null) throw new Error(`no start line of the apply within ${ms} ms`)
@@ -539,7 +540,7 @@ async function waitT(r: Row, p: Pressed, ms = 6 * MIN): Promise<string[]> {
   while (fs.existsSync(at(p.f.root, 'updates', 'applying')) && Date.now() < until) await nap(200)
   p.stop()
   r.run.time('press to the apply\u{2019}s start line', Date.now() - p.at, p.f.root.leg)
-  return checkT(p.f, lines(r, p))
+  return checkT(p.f, lines(r, p), t)
 }
 
 /** CONF-AP: the apply's vB (from the root, its stub's parent a cmd) to its window and its confirmation. */
@@ -3357,10 +3358,17 @@ async function jKill(r: Row, row: 'KJ5' | 'KJ6' | 'KFL'): Promise<void> {
       expect(checkT(p.f, lines(r, p)), `${what}: T`).toEqual([])
       await r.quit(app)
     } else {
+      // KJ5: the killed apply's `launchers` lines (0 or 1): `step-launchers` comes before its line (apply.cmd:1183-1184)
+      // and the resume never writes it (apply.cmd:291; golden `back-j5-resume`, journal-states/apply.json:1582), so T
+      // finds exactly this count after the resume (CheckTOptions). KJ6's kill comes after the line: T stays strict.
+      const launchersBefore = lines(r, p).filter((l) => isLine(l, w, 'launchers')).length
+      if (row === 'KJ5') r.note(`${what}: ${launchersBefore} launchers lines before the resume`)
+      if (row === 'KJ5') expect(launchersBefore, `${what}: at most one launchers line before the resume`).toBeLessThanOrEqual(1)
+      const t: CheckTOptions = row === 'KJ5' ? { launchers: launchersBefore === 0 ? 0 : 1 } : {}
       const offR = r.logCount(root)
       await r.startFile(root)
       r.note(`${what}: after the start file: ${r.since(root, offR).join(' / ')}`)
-      expect(await waitT(r, p), `${what}: T after the resume`).toEqual([])
+      expect(await waitT(r, p, undefined, t), `${what}: T after the resume`).toEqual([])
       const after = lines(r, p)
       const resultsAfter = after.filter((l) => isLine(l, w, 'result')).length
       const appliedAfter = lastResultLines(root).filter((l) => l.startsWith(`applied ${VB} `)).length
@@ -3511,7 +3519,11 @@ async function unc(r: Row): Promise<void> {
       const s = await status(app)
       r.note(`start ${n}: the notice ${JSON.stringify(s.drive.outcome ?? null)}; staged ${JSON.stringify(s.drive.staged ?? null)}; offers ${JSON.stringify(await page(app).run('return w.offers()', 30_000))}`)
       expect(s.drive.outcome?.code, `start ${n}: the notice`).toBe('UPD-HELPER-BLOCKED')
-      expect(s.drive.staged?.version, `start ${n}: the update stays prepared`).toBe(VB)
+      // The update stays prepared, read on the drive: the sweep reports nothing staged while updates\applying\ exists
+      // (staging.ts:991-995), so `drive.staged` is null while the hand-off's folder stands (as CE3, which never reads
+      // it); staging\<vB> stands with its staged.json (R4's mark of a staged update).
+      expect(fs.existsSync(at(root, 'updates', 'staging', VB)), `start ${n}: staging\\${VB} stands`).toBe(true)
+      expect(fs.existsSync(at(root, 'updates', 'staging', VB, 'staged.json')), `start ${n}: the update stays prepared (staged.json)`).toBe(true)
       if (n === 4) {
         expect(s.drive.outcome?.params?.retry, 'the fourth start: no "Try again on this computer"').toBe(false)
         const removed = r.since(root, offStart).filter((l) => isLine(l, appWriter, 'applying-removed'))
