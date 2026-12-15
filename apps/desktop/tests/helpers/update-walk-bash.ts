@@ -39,6 +39,12 @@
 // picture is a logged line, never a failure). Each of those calls is a quick one. The row's pass still rests on what
 // the app then lists or stages, never on the keys.
 //
+// T11.1b fix round 3 (walk run 6): the ways' order follows run 6's pictures (`LINUX_WAYS`); the macOS picker script
+// reads the sheet or dialog inside `try` in every loop (run 6's update pick died on one System Events error while the
+// sheet closed); and a failed row keeps what its failure left (the processes, the root's drive log and `updates/`, a
+// picture of the display) in the logs folder before CLEAN removes its root (`BashRow.keepFailureEvidence`; run 6's W1
+// waited 1,200 s for vB's main and kept nothing).
+//
 // Importing this file starts nothing and reads no file.
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
@@ -154,14 +160,18 @@ export interface PsEntry {
   ppid: number
   args: string
 }
-/** Every process: pid, parent and its full argument line (`ps -A -ww`, C locale). */
-export function psList(): PsEntry[] {
-  const res = spawnSync('ps', ['-A', '-ww', '-o', 'pid=', '-o', 'ppid=', '-o', 'args='], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' }, timeout: callMs() })
-  return String(res.stdout ?? '')
+const PS_ARGS = ['-A', '-ww', '-o', 'pid=', '-o', 'ppid=', '-o', 'args=']
+/** `ps -o pid= -o ppid= -o args=` output as entries (a line that does not read so is left out). */
+const psEntries = (out: string): PsEntry[] =>
+  out
     .split('\n')
     .map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line))
     .filter((m): m is RegExpExecArray => m !== null)
     .map((m) => ({ pid: Number(m[1]), ppid: Number(m[2]), args: m[3]! }))
+/** Every process: pid, parent and its full argument line (`ps -A -ww`, C locale). */
+export function psList(): PsEntry[] {
+  const res = spawnSync('ps', PS_ARGS, { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' }, timeout: callMs() })
+  return psEntries(String(res.stdout ?? ''))
 }
 export const alivePid = (pid: number): boolean => {
   try {
@@ -186,10 +196,16 @@ export function environ(pid: number): string[] {
     return []
   }
 }
+/** A variable's value among a process's environment entries (`NAME=value` each, as /proc/<pid>/environ holds them): the
+ *  first entry of exactly that name, or null. The name is matched with its `=`, so APPIMAGE is never read from
+ *  APPIMAGE_EXTRACT_AND_RUN, which every walk start carries when the FUSE check failed. Pure. */
+export function envValue(entries: readonly string[], name: string): string | null {
+  const entry = entries.find((e) => e.startsWith(`${name}=`))
+  return entry === undefined ? null : entry.slice(name.length + 1)
+}
 /** A Linux process's environment variable, or null. */
 function environOf(pid: number, name: string): string | null {
-  const entry = environ(pid).find((e) => e.startsWith(`${name}=`))
-  return entry === undefined ? null : entry.slice(name.length + 1)
+  return envValue(environ(pid), name)
 }
 /** The main processes of a walk build of `version` from `root` (macOS: the cached binary; Linux: APPIMAGE the root's).
  *  On macOS `root` is not read: the start file unpacks every root's app to the one cache folder of its version, so a main
@@ -330,7 +346,9 @@ export async function makeBashBuilds(run: Run, os: BashOs): Promise<BashManifest
 
 // The update picker is always a sheet on the app's window (update-service-deps.ts gives it the sender's window); the
 // documents picker is one only while the window has the focus (registerDocsIpc.ts), else a panel of its own, found by
-// its title or its dialog subrole.
+// its title or its dialog subrole. Every read of the sheet or the windows in a loop is inside `try` (T11.1b fix round 3:
+// walk run 6's update pick died on "AppleEvent handler failed (-10000)" from the last loop's `exists sheet` while the
+// sheet closed); a loop names System Events' last error when a read failed, and one whose every read failed says so.
 const OSASCRIPT_PICK = `on run argv
 \tset thePid to (item 1 of argv) as integer
 \tset thePath to item 2 of argv
@@ -339,20 +357,24 @@ const OSASCRIPT_PICK = `on run argv
 \t\tset p to first process whose unix id is thePid
 \t\tset frontmost of p to true
 \t\tset found to ""
+\t\tset lastError to ""
 \t\trepeat 120 times
-\t\t\tif (count of windows of p) > 0 then
-\t\t\t\tif exists sheet 1 of window 1 of p then
-\t\t\t\t\tset found to "sheet"
-\t\t\t\t\texit repeat
+\t\t\ttry
+\t\t\t\tif (count of windows of p) > 0 then
+\t\t\t\t\tif exists sheet 1 of window 1 of p then
+\t\t\t\t\t\tset found to "sheet"
+\t\t\t\t\telse if (count of (windows of p whose name is theTitle)) > 0 or (count of (windows of p whose subrole is "AXDialog")) > 0 then
+\t\t\t\t\t\tset found to "panel"
+\t\t\t\t\tend if
 \t\t\t\tend if
-\t\t\t\tif (count of (windows of p whose name is theTitle)) > 0 or (count of (windows of p whose subrole is "AXDialog")) > 0 then
-\t\t\t\t\tset found to "panel"
-\t\t\t\t\texit repeat
-\t\t\t\tend if
-\t\t\tend if
+\t\t\ton error errText number errNum
+\t\t\t\tset lastError to errText & " (" & errNum & ")"
+\t\t\tend try
+\t\t\tif found is not "" then exit repeat
 \t\t\tdelay 0.25
 \t\tend repeat
-\t\tif found is "" then return "no sheet or dialog of the app within 30 s"
+\t\tif found is "" and lastError is "" then return "no sheet or dialog of the app within 30 s"
+\t\tif found is "" then return "no sheet or dialog of the app within 30 s (System Events: " & lastError & ")"
 \t\tkeystroke "g" using {command down, shift down}
 \t\tset f to missing value
 \t\trepeat 80 times
@@ -379,14 +401,23 @@ const OSASCRIPT_PICK = `on run argv
 \t\t\tdelay 0.25
 \t\tend repeat
 \t\tkeystroke return
+\t\tset misses to 0
+\t\tset lastError to ""
 \t\trepeat 120 times
-\t\t\tif found is "sheet" then
-\t\t\t\tif not (exists sheet 1 of window 1 of p) then return "closed: the sheet is gone"
-\t\t\telse
-\t\t\t\tif (count of (windows of p whose name is theTitle)) = 0 and (count of (windows of p whose subrole is "AXDialog")) = 0 then return "closed: the dialog is gone"
-\t\t\tend if
+\t\t\ttry
+\t\t\t\tif found is "sheet" then
+\t\t\t\t\tif not (exists sheet 1 of window 1 of p) then return "closed: the sheet is gone"
+\t\t\t\telse
+\t\t\t\t\tif (count of (windows of p whose name is theTitle)) = 0 and (count of (windows of p whose subrole is "AXDialog")) = 0 then return "closed: the dialog is gone"
+\t\t\t\tend if
+\t\t\ton error errText number errNum
+\t\t\t\tset misses to misses + 1
+\t\t\t\tset lastError to errText & " (" & errNum & ")"
+\t\t\tend try
 \t\t\tdelay 0.25
 \t\tend repeat
+\t\tif misses is 120 then return "stayed: the " & found & " was never read in 30 s (System Events: " & lastError & ")"
+\t\tif misses > 0 then return "stayed: the " & found & " is still there after 30 s (" & misses & " of 120 reads failed; System Events: " & lastError & ")"
 \t\treturn "stayed: the " & found & " is still there after 30 s"
 \tend tell
 end run
@@ -408,7 +439,7 @@ function runBounded(command: string, args: string[], env: NodeJS.ProcessEnv, ms:
 // The Linux open dialog: GTK 3's file chooser (T11.1b fix round 2)
 
 /** One key step of a way: its stage name (in the picture's name) and xdotool's arguments. */
-interface PickKey {
+export interface PickKey {
   stage: string
   args: (path: string) => string[]
 }
@@ -418,26 +449,36 @@ const typedPath: PickKey = { stage: 'typed', args: (path) => ['type', '--delay',
 
 /** The ways through GTK 3's file chooser, tried in this order on one dialog. xdotool's keys go through XTEST to the X
  *  focus window, which `windowfocus` sets and `getwindowfocus` reads back; GTK takes key events on its toplevel without
- *  a window manager. What each way relies on, as GTK 3.24's file chooser binds its keys (gtkfilechooserwidget.c,
+ *  a window manager. The order is walk run 6's pictures' (T11.1b fix round 3): after ctrl+L the location entry held the
+ *  whole typed path, the file list still showed the home folder, and Return did nothing (the same picture 60 s later);
+ *  alt+Home, ctrl+A, the path and Return the same; ctrl+A, the path and alt+O closed both dialogs (the documents pick
+ *  and the update pick). What each way relies on, as GTK 3.24's file chooser binds its keys (gtkfilechooserwidget.c,
  *  gtkfilechooserdialog.c):
  *  1. ctrl+L (`location-toggle-popup`) leaves the recent-files view the chooser opens in and shows and focuses the
- *     location entry; the path typed into it; Return activates the default button (Open), the chooser checks that the
- *     typed file exists and answers. Runs 4 and 5's way. But ctrl+L toggles: on an entry that already has the focus it
- *     hides the entry and focuses the file list, so the path then lands in the list.
- *  2. alt+Home (`home-folder`) leaves the recent-files or search view for the home folder, where a `/` typed in the file
- *     list opens the location entry holding "/" (in those views the key only switches the view); ctrl+A selects the
- *     text of an entry that has the focus (in the file list: its rows, which the typed entry then overrides); the path,
- *     whose leading `/` opens the entry or replaces the selected text; Return. No toggle, and long after the dialog
- *     first drew itself (run 5's keys began about 0.3 s before the dialog's first layout).
- *  3. ctrl+A, the path again, then alt+O: the Open button's mnemonic (`_Open`), which the window takes before the
- *     focused entry and its completion popup see the key (a Return the completion took is not needed). */
-const LINUX_WAYS: ReadonlyArray<{ name: string; keys: readonly PickKey[] }> = [
+ *     location entry; the path typed into it; alt+O, the Open button's mnemonic (`_Open`), which the window takes
+ *     before the focused entry and its completion popup see the key. ctrl+L toggles (on an entry that already has the
+ *     focus it hides the entry and focuses the file list), so it comes first, on the dialog as it opened.
+ *  2. ctrl+A selects the text of the entry way 1 left focused (in the file list: its rows, which the typed entry then
+ *     overrides); the path again; alt+O. Run 6's way 3, which closed both dialogs there.
+ *  3. and 4., fallbacks only (Return did nothing in run 6): ctrl+L, the path, Return (runs 4 and 5's way: Return
+ *     activates the default button, Open); alt+Home (`home-folder`: from the recent-files or search view to the home
+ *     folder, where a `/` typed in the file list opens the location entry), ctrl+A, the path, Return. */
+export const LINUX_WAYS: ReadonlyArray<{ name: string; keys: readonly PickKey[] }> = [
+  { name: 'ctrl+L, the path, alt+O (the Open button)', keys: [pressed('ctrl-l', 'ctrl+l'), typedPath, pressed('alt-o', 'alt+o')] },
+  { name: 'ctrl+A, the path, alt+O (the Open button)', keys: [pressed('ctrl-a', 'ctrl+a'), typedPath, pressed('alt-o', 'alt+o')] },
   { name: 'ctrl+L, the path, Return', keys: [pressed('ctrl-l', 'ctrl+l'), typedPath, pressed('return', 'Return')] },
-  { name: 'alt+Home, ctrl+A, the path, Return', keys: [pressed('alt-home', 'alt+Home'), pressed('ctrl-a', 'ctrl+a'), typedPath, pressed('return', 'Return')] },
-  { name: 'ctrl+A, the path, alt+O (the Open button)', keys: [pressed('ctrl-a', 'ctrl+a'), typedPath, pressed('alt-o', 'alt+o')] }
+  { name: 'alt+Home, ctrl+A, the path, Return', keys: [pressed('alt-home', 'alt+Home'), pressed('ctrl-a', 'ctrl+a'), typedPath, pressed('return', 'Return')] }
 ]
 /** The visible windows a stage's log line names, at most. */
 const MAX_WINDOWS = 16
+
+/** A failed row's evidence (`keepFailureEvidence`): each text at most 200 KiB, each root's `updates/` listing at most
+ *  2,000 entries; the processes whose environment it reads: those whose arguments name HilbertRaum or an AppImage (a
+ *  main, its helpers, the AppImage runtime, a FUSE mount's or an extracted copy's binary, the apply's last shell). */
+const FAILURE_TEXT_MAX = 200 * 1024
+const FAILURE_LIST_MAX = 2000
+const APP_PROCESS = /HilbertRaum|AppImage|\/\.mount_|appimage_extracted_/
+const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 
 export interface DisplayWindow {
   id: string
@@ -729,7 +770,8 @@ export class BashRow {
   }
 
   /** Waits for a main of a walk build of `version` from `root`: the pid, from `among` first when given; `testBudgetMs(ms)`
-   *  (a start to its main, review S2-1). */
+   *  (a start to its main, review S2-1). Its timeout names the processes whose arguments hold the root's path (T11.1b
+   *  fix round 3: run 6's W1 said only "0 main processes"). */
   async mainOf(root: Root, version: string, ms: number, among: number | null = null): Promise<number> {
     const bound = testBudgetMs(ms)
     const until = Date.now() + bound
@@ -738,7 +780,12 @@ export class BashRow {
       const mains = walkMains(this.os, root, version, all)
       const own = among === null ? mains : mains.filter((pid) => treeOf(among, all).includes(pid))
       if (own.length === 1) return own[0]!
-      if (Date.now() > until) throw new Error(`${this.name}: ${own.length} main processes of ${version} (want 1) after ${secs(bound)} s`)
+      if (Date.now() > until) {
+        const withRoot = all.filter((p) => p.args.includes(root.path)).map((p) => p.pid)
+        throw new Error(
+          `${this.name}: ${own.length} main processes of ${version} (want 1) after ${secs(bound)} s; ${withRoot.length} process(es) ran with the root\u{2019}s path in their arguments${withRoot.length === 0 ? '' : ` (${withRoot.join(', ')})`}`
+        )
+      }
       await nap(250)
     }
   }
@@ -1000,6 +1047,143 @@ export class BashRow {
       return `no picture: ${this.walk.noPictures}; the walk takes none more`
     }
     return `no picture (import exit ${String(r.code)}${r.out === '' ? '' : `: ${r.out.slice(0, 200)}`})`
+  }
+
+  // ---- what a failure left (T11.1b fix round 3)
+
+  /** A failed row's evidence, called by the row runner before CLEAN removes the root (walk run 6's W1 on Linux: the
+   *  apply's start line 1.3 s after the press, then no main of vB for 1,200 s, and nothing kept). Into the walk's logs
+   *  folder, which the failure-only diag upload carries after walk-artifact.mjs checked it:
+   *  - `<row>-failure-ps.txt`: every process (pid, parent, arguments); on Linux also the APPIMAGE and DISPLAY of each
+   *    process whose arguments name HilbertRaum or an AppImage (its /proc environ; no other variable is written);
+   *  - `<row>-failure-drive-log.txt`: each root's update.log (`logLines`; a root is the row's own, so every line is
+   *    since the row began), its last 200 KiB;
+   *  - `<row>-failure-updates.txt`: each root's `updates/` listed with sizes (a link named, never followed), then every
+   *    `.log`, `.txt` and `.json` file in it, the first 200 KiB of each;
+   *  - Linux: `<row>-failure-display.png`, a picture of the display.
+   *  Each program call is a quick one (`hangBudgetMs(10 s)`) and each piece its own `try`: nothing here throws, so the
+   *  row's own error stays the row's. The walk's private key is never written (part 0 holds it in memory only), so no
+   *  log, list or file here can carry it. */
+  keepFailureEvidence(): void {
+    const kept: string[] = []
+    const piece = (file: string, make: () => string): void => {
+      try {
+        fs.writeFileSync(join(this.run.logDir, file), redact(make()))
+        kept.push(file)
+      } catch (err) {
+        kept.push(`${file} not written (${errorText(err)})`)
+      }
+    }
+    piece(`${this.name}-failure-ps.txt`, () => this.processEvidence())
+    piece(`${this.name}-failure-drive-log.txt`, () => this.driveLogEvidence())
+    piece(`${this.name}-failure-updates.txt`, () => this.updatesEvidence())
+    if (this.os === 'linux') {
+      try {
+        kept.push(this.picture(`${this.name}-failure-display.png`, this.displayEnv()))
+      } catch (err) {
+        kept.push(`no picture of the display (${errorText(err)})`)
+      }
+    }
+    try {
+      this.run.log(`${this.name}: what its failure left, kept in the logs folder before CLEAN: ${kept.join('; ')}`)
+    } catch {
+      // the walk log itself is not writable: the files above are what is left
+    }
+  }
+
+  private processEvidence(): string {
+    const ps = runBounded('ps', PS_ARGS, { ...process.env, LC_ALL: 'C' }, callMs())
+    const all = psEntries(ps.stdout)
+    const out = [
+      `The processes when ${this.name} failed, ${secs(Date.now() - this.started)} s into the row (ps -A -ww: pid, parent, arguments; exit ${String(ps.code)}${ps.error === null ? '' : `, ${ps.error}`}):`,
+      ...all.map((p) => `${p.pid} ${p.ppid} ${p.args}`)
+    ]
+    if (all.length === 0) out.push(`none read: ${ps.out.slice(0, 500) || 'no output'}`)
+    if (this.os === 'linux') {
+      out.push('', `Each process whose arguments name HilbertRaum or an AppImage: its APPIMAGE and DISPLAY (/proc/<pid>/environ). The walk's display is ${this.walk.display}.`)
+      for (const root of this.roots) out.push(`The walk takes a main of ${root.row} by its APPIMAGE: ${at(root, appName(this.os, VA))} (vA) or ${at(root, appName(this.os, VB))} (vB).`)
+      const apps = all.filter((p) => APP_PROCESS.test(p.args))
+      for (const p of apps) {
+        const env = environ(p.pid)
+        out.push(env.length === 0 ? `${p.pid}: its environment was not read (ended, or not readable)` : `${p.pid}: APPIMAGE=${envValue(env, 'APPIMAGE') ?? '(unset)'} DISPLAY=${envValue(env, 'DISPLAY') ?? '(unset)'}`)
+      }
+      if (apps.length === 0) out.push('none')
+    }
+    return `${out.join('\n')}\n`
+  }
+
+  private driveLogEvidence(): string {
+    if (this.roots.length === 0) return `${this.name} made no root before it failed\n`
+    const out: string[] = []
+    for (const root of this.roots) {
+      const text = logLines(root).join('\n')
+      out.push(
+        `The drive log of ${root.row}'s root (${at(root, 'updates', 'update.log')}); the root is the row's own, so every line is since the row began:`,
+        text.length > FAILURE_TEXT_MAX ? `(its first ${text.length - FAILURE_TEXT_MAX} bytes left out)\n${text.slice(-FAILURE_TEXT_MAX)}` : text || '(no line)',
+        ''
+      )
+    }
+    return `${out.join('\n')}\n`
+  }
+
+  private updatesEvidence(): string {
+    if (this.roots.length === 0) return `${this.name} made no root before it failed\n`
+    const out: string[] = []
+    for (const root of this.roots) {
+      const top = at(root, 'updates')
+      out.push(`${root.row}'s updates/ (${top}): each entry, a file with its size; a link is named, never followed:`)
+      const texts: Array<{ rel: string; path: string; size: number }> = []
+      let entries = 0
+      const list = (folder: string, rel: string): void => {
+        let names: string[]
+        try {
+          names = fs.readdirSync(folder).sort()
+        } catch (err) {
+          out.push(`${rel || '.'}: not listed (${errorText(err)})`)
+          return
+        }
+        for (const name of names) {
+          if (++entries > FAILURE_LIST_MAX) {
+            if (entries === FAILURE_LIST_MAX + 1) out.push(`(more than ${FAILURE_LIST_MAX} entries: the rest left out)`)
+            return
+          }
+          const path = join(folder, name)
+          const r = rel === '' ? name : `${rel}/${name}`
+          try {
+            const st = fs.lstatSync(path)
+            if (st.isSymbolicLink()) out.push(`${r} -> ${fs.readlinkSync(path)} (a link)`)
+            else if (st.isDirectory()) {
+              out.push(`${r}/`)
+              list(path, r)
+            } else if (st.isFile()) {
+              out.push(`${r} ${st.size} bytes`)
+              if (/\.(log|txt|json)$/i.test(name)) texts.push({ rel: r, path, size: st.size })
+            } else out.push(`${r} (no file or folder)`)
+          } catch (err) {
+            out.push(`${r}: not read (${errorText(err)})`)
+          }
+        }
+      }
+      if (fs.existsSync(top)) list(top, '')
+      else out.push('(no updates/ folder)')
+      for (const t of texts) {
+        out.push('', `===== ${t.rel} (${t.size} bytes${t.size > FAILURE_TEXT_MAX ? `; its first ${FAILURE_TEXT_MAX}` : ''})`)
+        try {
+          const fd = fs.openSync(t.path, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0))
+          try {
+            const buf = Buffer.alloc(Math.min(t.size, FAILURE_TEXT_MAX))
+            const got = fs.readSync(fd, buf, 0, buf.length, 0)
+            out.push(buf.subarray(0, got).toString('utf8'))
+          } finally {
+            fs.closeSync(fd)
+          }
+        } catch (err) {
+          out.push(`(not read: ${errorText(err)})`)
+        }
+      }
+      out.push('')
+    }
+    return `${out.join('\n')}\n`
   }
 
   // ---- the park (B-2)

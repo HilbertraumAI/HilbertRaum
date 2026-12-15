@@ -5,7 +5,7 @@ import { host } from '../helpers/apply-harness'
 import { tempRoot } from '../helpers/db-fixtures'
 import { hangBudgetMs } from '../helpers/hang-budget'
 import type { Root } from '../helpers/update-walk'
-import { macBinary, parkStub, parseWindowList, walkMains, type PsEntry } from '../helpers/update-walk-bash'
+import { envValue, LINUX_WAYS, macBinary, parkStub, parseWindowList, walkMains, type PsEntry } from '../helpers/update-walk-bash'
 
 // App-update P11a T11.1b (design.md "Kill point"; T11.0 lists/park-bash.md, point B-2): the bash walk parks the apply in
 // its in-move with a `mv` stub the apply finds first on the PATH the app hands on (apply.sh calls `command mv -f "$1"
@@ -22,6 +22,13 @@ import { macBinary, parkStub, parseWindowList, walkMains, type PsEntry } from '.
 // then its geometry (`getwindowname <id> getwindowgeometry --shell <id>`, window after window). `parseWindowList` pairs
 // each name with its window; a pairing that slips by one window names the dialog with the app's geometry, or the app
 // with the dialog's name, and the evidence then misleads. The calls themselves need an X display: no row.
+// T11.1b fix round 3 (walk run 6): the pictures showed the typed path in GTK's location entry and Return doing nothing,
+// while alt+O (the Open button's mnemonic) closed both dialogs; the Linux pick now opens with ctrl+L, the path and
+// alt+O, and sends Return only in its last ways. A way order with Return first costs each pick a minute a way before a
+// way that works, and one without alt+O fails W1 again: a row. And a Linux main is the walk's by its APPIMAGE (CLEAN quits
+// it, `mainOf` waits for it), read from its /proc environ; every walk start carries APPIMAGE_EXTRACT_AND_RUN=1 when the
+// FUSE check failed, which a read by the name alone would take for APPIMAGE, and then no main is ever found: a row.
+// The failure evidence itself (`keepFailureEvidence`) reads a live system's processes and files: no row.
 
 const bash = host().bash
 const slash = (p: string): string => p.split('\\').join('/')
@@ -132,5 +139,29 @@ describe('the bash walk’s list of the windows on its Linux display (P11a T11.1
     ['no answer', '', []]
   ] as const)('%s', (_label, out, windows) => {
     expect(parseWindowList(out)).toEqual(windows)
+  })
+})
+
+describe('the bash walk’s ways through the Linux open dialog (P11a T11.1b fix round 3, walk run 6)', () => {
+  it('opens with ctrl+L, the typed path and alt+O, and sends Return only after every way that ends on alt+O', () => {
+    const path = '/run/walk-docs/walk-doc.txt'
+    // Each xdotool call by what it sends: a key's name, or the text it types.
+    const sent = LINUX_WAYS.map((way) => way.keys.map((k) => k.args(path)).map((args) => (args[0] === 'type' ? `type ${args.at(-1)}` : args.at(-1))))
+    expect(sent[0]).toEqual(['ctrl+l', `type ${path}`, 'alt+o'])
+    const ends = sent.map((keys) => keys.at(-1))
+    expect(ends.indexOf('Return'), `the ways end on ${ends.join(', ')}`).toBeGreaterThan(ends.lastIndexOf('alt+o'))
+  })
+})
+
+describe('a Linux process’s variable read from its /proc environ (P11a T11.1b fix round 3)', () => {
+  // The order /proc keeps: the variables the process was started with, then what its AppImage runtime set.
+  const env = ['APPIMAGE_EXTRACT_AND_RUN=1', 'DISPLAY=:0', 'ARGS=--a=b', 'APPIMAGE=/run/W1/HilbertRaum-0.1.67-e2e.AppImage']
+  it.each([
+    ['APPIMAGE, after APPIMAGE_EXTRACT_AND_RUN', 'APPIMAGE', '/run/W1/HilbertRaum-0.1.67-e2e.AppImage'],
+    ['DISPLAY', 'DISPLAY', ':0'],
+    ['a value that holds a =', 'ARGS', '--a=b'],
+    ['a variable the process lacks', 'APPDIR', null]
+  ] as const)('%s', (_label, name, value) => {
+    expect(envValue(env, name)).toBe(value)
   })
 })

@@ -482,8 +482,38 @@ export const psText = (text: string): string => {
   return `('${json.split("'").join("''")}' | ConvertFrom-Json)`
 }
 
+/** taskkill's bound, raw (T11.1b fix round 3, T11.8's H1). */
+const TASKKILL_MS = 60_000
+
+/**
+ * taskkill with `args` (`/PID <pid>`, and `/T /F` for a forced end), without ever blocking Node's event loop: spawned,
+ * waited for at most TASKKILL_MS, then ended (SIGKILL) and let go (`unref`), so the row or the part goes on and ends on
+ * its own. Answers null when taskkill returned, else the line that names the pid it did not end. T11.8's H1: a USB stick
+ * left the bus under a stub that ran from it, and Row.clean's taskkill of that stub never returned; as a spawnSync it
+ * blocked the event loop for good, so neither the walk's bounds nor vitest's could fire. A spawnSync `timeout` would not
+ * have ended it: after its kill signal spawnSync still waits until the child has exited (Node's child_process docs),
+ * and H1's taskkill outlived a Stop-Process (TerminateProcess) too.
+ */
+export function taskkill(pid: number, args: readonly string[]): Promise<string | null> {
+  return new Promise((done) => {
+    const child = spawn(join(SYSTEM32(), 'taskkill.exe'), [...args], { stdio: 'ignore', windowsHide: true })
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL')
+      child.unref()
+      done(`taskkill ${args.join(' ')} did not return within ${TASKKILL_MS / 1000} s: processes left (${pid}; the taskkill ${String(child.pid)} itself)`)
+    }, TASKKILL_MS)
+    const end = (line: string | null): void => {
+      clearTimeout(timer)
+      done(line)
+    }
+    child.once('exit', () => end(null))
+    child.once('error', (err) => end(`taskkill ${args.join(' ')} did not run (${err.message}): ${pid} left`))
+  })
+}
+
 export class PsServer {
   private readonly child: ChildProcess
+  private stopping = false
   private out = ''
   /** The server's stderr, its last 2000 characters (named when it ends). */
   private err = ''
@@ -565,9 +595,15 @@ export class PsServer {
     this.compiled = true
   }
 
-  stop(): void {
+  /** Its input closed and its tree ended by one bounded taskkill (`taskkill`), started here and not waited for; a
+   *  taskkill that did not return is said to `note` (by default the console). */
+  stop(note: (line: string) => void = (line) => console.log(`update-walk: ${line}`)): void {
     this.child.stdin?.end()
-    if (this.child.exitCode === null) spawnSync(join(SYSTEM32(), 'taskkill.exe'), ['/PID', String(this.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+    if (this.child.exitCode !== null || this.stopping) return
+    this.stopping = true
+    void taskkill(this.pid, ['/PID', String(this.pid), '/T', '/F']).then((left) => {
+      if (left !== null) note(left)
+    })
   }
 }
 
@@ -1418,9 +1454,10 @@ export function checkPlace(path: string, kind: 'new-root' | 'delete'): void {
   if (kind === 'new-root' && fs.existsSync(path) && fs.readdirSync(path).length > 0) refuse(`a root must be a new, empty folder: ${redact(path)}`)
 }
 
-/** `subst`'s listing: letter → target. */
+/** `subst`'s listing: letter → target. Bounded at a raw 60 s (T11.1b fix round 3): a listing cut there is empty, so the
+ *  guards refuse (`checkSubst`) rather than wait. */
 export function substListing(): Map<string, string> {
-  const r = spawnSync(join(SYSTEM32(), 'subst.exe'), [], { encoding: 'latin1', windowsHide: true })
+  const r = spawnSync(join(SYSTEM32(), 'subst.exe'), [], { encoding: 'latin1', windowsHide: true, timeout: 60_000, killSignal: 'SIGKILL' })
   const map = new Map<string, string>()
   for (const line of String(r.stdout ?? '').split(/\r?\n/)) {
     const m = /^([A-Z]):\\: => (.+)$/.exec(line.trim())
@@ -1983,7 +2020,20 @@ export function scrubbedEnv(extra: Record<string, string> = {}): NodeJS.ProcessE
 
 export interface Hold {
   path: string
-  release(): Promise<void>
+  /** The holder's end: null, or the line naming what a taskkill that did not return left (`taskkill`). Once: a later
+   *  call answers the first one's result. */
+  release(): Promise<string | null>
+}
+/** A holder's release: its input closed (it lets go and ends), 15 s for that, then a bounded taskkill of its tree. */
+function releaser(child: ChildProcess): () => Promise<string | null> {
+  let releasing: Promise<string | null> | null = null
+  const release = async (): Promise<string | null> => {
+    child.stdin?.end()
+    const end = Date.now() + 15_000
+    while (child.exitCode === null && Date.now() < end) await nap(50)
+    return child.exitCode === null && child.pid ? await taskkill(child.pid, ['/PID', String(child.pid), '/T', '/F']) : null
+  }
+  return () => (releasing ??= release())
 }
 export async function holdFile(path: string, access: 'Read' | 'ReadWrite', share: 'Read' | 'ReadWrite' | 'None', onSpawn: (child: ChildProcess) => void): Promise<Hold> {
   const script = "$fs = [System.IO.File]::Open($env:HRW_HOLD, 'Open', $env:HRW_ACCESS, $env:HRW_SHARE); [Console]::Out.WriteLine('READY'); [Console]::Out.Flush(); [void][Console]::In.ReadLine(); $fs.Close()"
@@ -2003,18 +2053,7 @@ export async function holdFile(path: string, access: 'Read' | 'ReadWrite', share
     if (child.exitCode !== null || Date.now() > until) throw new Error(`the holder did not hold ${redact(path)}: ${err.trim() || out.trim() || 'no ready line'}`)
     await nap(50)
   }
-  let released = false
-  return {
-    path,
-    release: async () => {
-      if (released) return
-      released = true
-      child.stdin?.end()
-      const end = Date.now() + 15_000
-      while (child.exitCode === null && Date.now() < end) await nap(50)
-      if (child.exitCode === null && child.pid) spawnSync(join(SYSTEM32(), 'taskkill.exe'), ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
-    }
-  }
+  return { path, release: releaser(child) }
 }
 
 /** The #888 save fault (rulings Q4): a PowerShell process opens `path` (ReadWrite, sharing ReadWrite, as SQLite's own
@@ -2040,19 +2079,7 @@ export async function holdLock(path: string, offset: number, length: number, try
     await nap(50)
   }
   const tries = Number(/READY (\d+)/.exec(out)![1])
-  let released = false
-  return {
-    path,
-    tries,
-    release: async () => {
-      if (released) return
-      released = true
-      child.stdin?.end()
-      const end = Date.now() + 15_000
-      while (child.exitCode === null && Date.now() < end) await nap(50)
-      if (child.exitCode === null && child.pid) spawnSync(join(SYSTEM32(), 'taskkill.exe'), ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
-    }
-  }
+  return { path, tries, release: releaser(child) }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -2209,7 +2236,10 @@ export class Walk {
    *  decoys ended last by their own ids, the server stopped. Answers what it could not do. */
   async close(): Promise<string[]> {
     const problems: string[] = []
-    for (const h of this.holds.splice(0)) await h.release()
+    for (const h of this.holds.splice(0)) {
+      const left = await h.release()
+      if (left !== null) problems.push(left)
+    }
     try {
       await this.sweepUnpack(problems)
       await this.removeProfile('after the part')
@@ -2218,7 +2248,9 @@ export class Walk {
     }
     for (const pid of [this.decoyCmdPid, this.decoyPid]) {
       const child = this.spawned.get(pid)
-      if (child && child.exitCode === null) spawnSync(join(SYSTEM32(), 'taskkill.exe'), ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+      if (!child || child.exitCode !== null) continue
+      const left = await taskkill(pid, ['/PID', String(pid), '/T', '/F'])
+      if (left !== null) problems.push(left)
     }
     if (this.decoyDir !== '') {
       const until = Date.now() + 10_000
@@ -2227,7 +2259,7 @@ export class Walk {
     }
     const free = freeBytes('C:\\')
     this.run.log(`part ${this.part} closes: C: free ${(free / 1e9).toFixed(2)} GB (at the start ${(this.freeAtStart / 1e9).toFixed(2)} GB)`)
-    this.server.stop()
+    this.server.stop((line) => this.run.log(`the PowerShell server: ${line}`))
     return problems
   }
 
@@ -2433,7 +2465,8 @@ export class Row {
       await nap(250)
     }
     if (code === undefined) {
-      spawnSync(join(SYSTEM32(), 'taskkill.exe'), ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+      const left = await taskkill(pid, ['/PID', String(pid), '/T', '/F'])
+      if (left !== null) this.note(`second start: ${left}`)
       code = 'killed'
     }
     this.note(`second start of ${redact(exe)}: ended (${String(code)}) after ${Date.now() - t0} ms; boxes ${JSON.stringify(boxes)}`)
@@ -2858,7 +2891,8 @@ export class Row {
    *  the main of a stub a tree kill had just ended). It is listed again until it leaves the list (`gone`, logged) or its
    *  path reads (then judged by the rules), for hangBudgetMs(5 s); listed with no path after that, it is refused as
    *  before. A process listed again under its id with another creation time is another process: the one asked for is
-   *  gone. */
+   *  gone. The taskkill is bounded (`taskkill`, T11.8's H1): one that did not return is noted by the pid, and CLEAN then
+   *  names the processes left. */
   async kill(pid: number, reason: string, graceful = false): Promise<'killed' | 'gone'> {
     let p = (await processes(this.ps)).find((x) => x.pid === pid)
     if (!p) return 'gone'
@@ -2883,8 +2917,9 @@ export class Row {
     const apply = this.isApplyCmd(p)
     if (!ours && !inRoot && !apply) refuse(`a kill of ${pid} (${redact(p.path)}) is outside the kill rules`)
     const args = graceful ? ['/PID', String(pid)] : ['/PID', String(pid), '/T', '/F']
-    spawnSync(join(SYSTEM32(), 'taskkill.exe'), args, { stdio: 'ignore', windowsHide: true })
+    const left = await taskkill(pid, args)
     this.run.log(`${graceful ? 'close' : 'kill'} ${pid} parent ${p.parent} ${redact(p.path)} "${redact(p.command)}": ${reason}`)
+    if (left !== null) this.note(`${reason}: ${left}`)
     return 'killed'
   }
 
@@ -2967,7 +3002,10 @@ export class Row {
     } catch (err) {
       problems.push(String(err))
     }
-    for (const h of this.walk.holds.splice(0)) await h.release()
+    for (const h of this.walk.holds.splice(0)) {
+      const left = await h.release()
+      if (left !== null) problems.push(left)
+    }
     try {
       const until = Date.now() + 20_000
       while (Date.now() < until && (await this.rowProcesses()).length > 0) await nap(500)

@@ -911,6 +911,7 @@ async function bashRow(name: BashRowName, body: (r: bash.BashRow) => Promise<voi
     await body(r)
   } catch (err) {
     failure = err
+    r.keepFailureEvidence() // T11.1b fix round 3: what the failure left, kept before CLEAN removes the root
   }
   for (const stop of watchers) stop()
   watchers.clear()
