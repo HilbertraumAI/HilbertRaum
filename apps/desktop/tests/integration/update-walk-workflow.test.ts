@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parse as parseYaml } from 'yaml'
+import { host } from '../helpers/apply-harness'
+import { tempRoot } from '../helpers/db-fixtures'
+import { hangBudgetMs } from '../helpers/hang-budget'
 import { REPO_ROOT, repoText } from '../helpers/repo-files'
+import { VA, VB } from '../helpers/update-walk'
 
 // App-update P11a T11.1 (plan W-35 and §5 P11a; P11a entry decisions A1 and rows 3, 4, 5; CF-49, CF-92; G-4 (d);
 // docs/app-updates.md §10.4): the workflow that runs the packaged update walk (tests/manual/update-walk.test.ts, as built)
@@ -21,6 +27,10 @@ import { REPO_ROOT, repoText } from '../helpers/repo-files'
 // T11.1b (A1 on macOS and Linux, A3): the macos-15 and ubuntu-24.04 jobs, in bash, walk A1's rows through
 // update-walk.test.ts's bash branches (W1, K1, F-E; G0 is Windows-only) and are the only jobs that upload: one run artifact
 // each (scripts/release/walk-artifact.mjs packs and checks it; walk-artifact.test.ts tests both), kept one day.
+// T11.1b fix round 1 (review 1; run 4): the artifact names from update-walk.ts's VA and VB (S3-1) with the run's attempt
+// (S3-11 (c)); the Linux display-tools step, whose own script one row runs under the host's bash with stub `sudo` and
+// `apt-get` on a PATH of nothing else (nothing is installed, nothing reaches the network): a source that fails
+// `apt-get update` (run 4: the image's packages.microsoft.com, 403) no longer fails the job, the install still does.
 
 const WORKFLOW = '.github/workflows/update-walk.yml'
 const WALK_TEST = 'apps/desktop/tests/manual/update-walk.test.ts'
@@ -64,10 +74,13 @@ const POSIX_CACHE_ENV: Record<PosixJobId, Record<string, string> | undefined> = 
 /** A1 on macOS and Linux: the build (part 0), W1 and K1 (part 1), F-E (part 3); G0 (subst, decoys) is Windows-only. */
 const POSIX_FILTERS = { '1': '(W1|K1):', '3': '(F-E):' } as const
 const POSIX_ROW_CHECK = 'node scripts/release/walk-row-check.mjs "$WALK_ROWS"'
-/** A3: the walk's two versions in each artifact's name, then the run id. */
-const WALK_VERSIONS = 'vA-0.1.66-e2e-vB-0.1.67-e2e'
+/** A3: the walk's two versions in each artifact's name, then the run id and its attempt. Review S3-1: the versions are
+ *  update-walk.ts's own, so a bump there that the workflow's literal names miss fails here, on the pull request. */
+const WALK_VERSIONS = `vA-${VA}-vB-${VB}`
 const ARTIFACT_SCRIPT = 'node scripts/release/walk-artifact.mjs'
 const UPLOAD_ACTION = 'actions/upload-artifact'
+/** The Linux job's step that installs Xvfb and xdotool for the walk's display and picker. */
+const DISPLAY_STEP = "The walk's display tools, Xvfb and xdotool, with the network on"
 
 interface Step {
   name?: string
@@ -407,6 +420,10 @@ describe('update-walk.yml: the macOS and Linux jobs (P11a T11.1b; A1, A3)', () =
       expect(runLines(steps[zip]).some((l) => l.includes(`-${POSIX_ZIP[job]}.zip`)), `${job}: the ${POSIX_ZIP[job]} zip`).toBe(true)
       const after = steps.slice(build + 1).flatMap((s) => runLines(s))
       expect(after.filter((l) => /(^|[\s;&|(])(npm|npx|yarn|pnpm|apt|apt-get|brew|pip3?|sudo)(\s|$)|curl|wget/i.test(l)), job).toEqual([])
+      // Linux's display tools: with the network on, before npm ci (run 4's fix keeps both); macOS has none.
+      const display = steps.findIndex((s) => s.name === DISPLAY_STEP)
+      if (job === 'ubuntu-24-04') expect(display > 0 && display < ci, `${job}: the display tools ${display} before npm ci ${ci}`).toBe(true)
+      else expect(display, job).toBe(-1)
     }
     // The harness alone sets extract-and-run, and only when its FUSE check fails (S-P7-1: FUSE is the mode users run).
     expect(workflowText()).not.toMatch(/APPIMAGE_EXTRACT_AND_RUN/)
@@ -437,7 +454,7 @@ describe('update-walk.yml: the macOS and Linux jobs (P11a T11.1b; A1, A3)', () =
   // A3: what the owner downloads for the walk on real hardware. walk-artifact.mjs packs the Kit-shaped vA drive and the
   // vB file (a tar.gz and SHA256SUMS.txt) and checks the folder for key material; the test key's private half never
   // leaves the part 0 process that made it. One artifact a job, after the row check, kept one day; none on Windows.
-  it('packs, checks for key material, then uploads one artifact a macOS or Linux job after its row check, kept one day, named for the system, the versions and the run; the Windows jobs upload nothing', () => {
+  it('packs, checks for key material, then uploads one artifact a macOS or Linux job after its row check, kept one day, named for the system, the versions, the run and its attempt; the Windows jobs upload nothing', () => {
     for (const job of POSIX_JOB_IDS) {
       const steps = stepsOf(job)
       const name = `walk-${POSIX_SYSTEM[job]}-${WALK_VERSIONS}-run-`
@@ -448,9 +465,10 @@ describe('update-walk.yml: the macOS and Linux jobs (P11a T11.1b; A1, A3)', () =
       const upload = uploads[0]!
       const rowCheck = steps.findIndex((s) => s.env?.WALK_ROWS !== undefined)
       expect(rowCheck < pack && pack < check && check < upload, `${job}: row check ${rowCheck} < pack ${pack} < check ${check} < upload ${upload}`).toBe(true)
-      expect(runLines(steps[pack]), job).toEqual([`${ARTIFACT_SCRIPT} pack --out "$RUNNER_TEMP/walk-artifact" --name "${name}$GITHUB_RUN_ID"`])
+      // Review S3-11 (c): the attempt in both names, so a re-run of the job never meets the first attempt's artifact.
+      expect(runLines(steps[pack]), job).toEqual([`${ARTIFACT_SCRIPT} pack --out "$RUNNER_TEMP/walk-artifact" --name "${name}$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"`])
       expect(runLines(steps[check]), job).toEqual([`${ARTIFACT_SCRIPT} check "$RUNNER_TEMP/walk-artifact"`])
-      expect(steps[upload]?.with, job).toEqual({ name: `${name}\${{ github.run_id }}`, path: '${{ runner.temp }}/walk-artifact', 'if-no-files-found': 'error', 'retention-days': 1, 'compression-level': 0 })
+      expect(steps[upload]?.with, job).toEqual({ name: `${name}\${{ github.run_id }}-\${{ github.run_attempt }}`, path: '${{ runner.temp }}/walk-artifact', 'if-no-files-found': 'error', 'retention-days': 1, 'compression-level': 0 })
     }
     for (const job of Object.keys(JOBS) as JobId[]) expect(stepsOf(job).filter((s) => actionName(s.uses ?? '') === UPLOAD_ACTION), job).toEqual([])
   })
@@ -472,5 +490,111 @@ describe('update-walk.yml: the macOS and Linux jobs (P11a T11.1b; A1, A3)', () =
     expect(text).toMatch(/hdiutil create -size 2m -fs HFS\+ .*hdiutil attach -nobrowse /)
     expect(text).toContain(`HOME="$mac10/home" perl -e 'alarm 120; exec @ARGV' /bin/bash -x "$root/Start HilbertRaum.command"`)
     expect(text).toContain('cp "launchers/Start HilbertRaum.command" "$root/"')
+  })
+})
+
+// Run 4 (T11.1/run-4-facts.md): `sudo apt-get update` ended 100 because the ubuntu-24.04 image's own packages.microsoft.com
+// source answered 403, and the job failed before the walk; Xvfb was on the image, xdotool was not. The step's own script
+// runs here as GitHub runs a `shell: bash` step (`bash --noprofile --norc -eo pipefail`), with a PATH of nothing but
+// stubs: `sudo` runs its arguments, `apt-get` logs its call, ends `update` and `install` as the case says and, after an
+// install that ends 0, adds a stub of each tool it was asked for (unless the case says it adds nothing). Nothing is
+// installed and nothing reaches the network. Git Bash on Windows (never WSL's launcher), as update-walk-park-stub.test.ts.
+const bash = host().bash
+interface DisplayCase {
+  have: string[]
+  update: number
+  install: number
+  adds: boolean
+}
+function displayStep(c: DisplayCase): { code: number | null; out: string; err: string; apt: string[] } {
+  const step = stepsOf('ubuntu-24-04').find((s) => s.name === DISPLAY_STEP)
+  expect(step?.run, 'the display-tools step').toBeTypeOf('string')
+  const dir = tempRoot('walk-display-step').split('\\').join('/')
+  const bin = `${dir}/bin`
+  mkdirSync(bin)
+  const xdotool = '#!/bin/bash\necho "xdotool version 3.20160805.1"\n'
+  const stub = (name: string, text: string): void => writeFileSync(`${bin}/${name}`, text, { mode: 0o755 })
+  stub('sudo', '#!/bin/bash\nexec "$@"\n')
+  stub(
+    'apt-get',
+    [
+      '#!/bin/bash',
+      'printf \'%s\\n\' "$*" >> "$STUB_LOG"',
+      'case "$1" in',
+      '  update) exit "$APT_UPDATE" ;;',
+      '  install)',
+      '    [ "$APT_INSTALL" = 0 ] || exit "$APT_INSTALL"',
+      '    [ "$APT_ADDS" = 1 ] || exit 0',
+      '    for p in "$@"; do',
+      '      case "$p" in',
+      '        xvfb) printf \'#!/bin/bash\\n\' > "$STUB_DIR/Xvfb"; /bin/chmod 755 "$STUB_DIR/Xvfb" ;;',
+      `        xdotool) printf '%s' '${xdotool}' > "$STUB_DIR/xdotool"; /bin/chmod 755 "$STUB_DIR/xdotool" ;;`,
+      '      esac',
+      '    done',
+      '    exit 0 ;;',
+      'esac',
+      'exit 2',
+      ''
+    ].join('\n')
+  )
+  if (c.have.includes('Xvfb')) stub('Xvfb', '#!/bin/bash\n')
+  if (c.have.includes('xdotool')) stub('xdotool', xdotool)
+  writeFileSync(`${dir}/step.sh`, step!.run!)
+  const env: Record<string, string | undefined> = { ...process.env }
+  for (const k of Object.keys(env)) if (/^path$/i.test(k)) delete env[k]
+  const res = spawnSync(bash!, ['--noprofile', '--norc', '-eo', 'pipefail', `${dir}/step.sh`], {
+    encoding: 'utf8',
+    timeout: hangBudgetMs(30_000),
+    windowsHide: true,
+    env: { ...env, PATH: bin, STUB_LOG: `${dir}/apt.txt`, STUB_DIR: bin, APT_UPDATE: String(c.update), APT_INSTALL: String(c.install), APT_ADDS: c.adds ? '1' : '0' }
+  })
+  const apt = existsSync(`${dir}/apt.txt`) ? readFileSync(`${dir}/apt.txt`, 'utf8').trim().split('\n') : []
+  return { code: res.status, out: String(res.stdout ?? ''), err: String(res.stderr ?? ''), apt }
+}
+
+describe.skipIf(bash === null)('update-walk.yml: the Linux display-tools step, run by bash with stub apt-get and sudo (run 4)', () => {
+  it.each([
+    {
+      label: 'run 4: Xvfb on the image, a source that fails apt-get update (exit 100), xdotool installed',
+      c: { have: ['Xvfb'], update: 100, install: 0, adds: true },
+      code: 0,
+      apt: ['update', 'install -y --no-install-recommends xdotool'],
+      says: ['apt-get update failed (exit 100)']
+    },
+    {
+      label: 'both tools on the image: nothing installed, apt-get not called',
+      c: { have: ['Xvfb', 'xdotool'], update: 0, install: 0, adds: true },
+      code: 0,
+      apt: [],
+      says: ['Xvfb and xdotool are on the image; nothing installed']
+    }
+  ])('passes on $label, naming both tools’ paths after', ({ c, code, apt, says }) => {
+    const res = displayStep(c)
+    expect(res.code, `${res.out}${res.err}`).toBe(code)
+    expect(res.apt).toEqual(apt)
+    for (const said of says) expect(res.out).toContain(said)
+    expect(res.out.trim().split('\n').pop()).toMatch(/^Xvfb .*\/bin\/Xvfb, xdotool .*\/bin\/xdotool, xdotool version 3\.20160805\.1$/)
+  })
+
+  it.each([
+    {
+      label: 'an install that fails (its exit, 100) after an update that failed',
+      c: { have: [], update: 100, install: 100, adds: true },
+      code: 100,
+      apt: ['update', 'install -y --no-install-recommends xvfb xdotool'],
+      said: 'apt-get update failed (exit 100)'
+    },
+    {
+      label: 'an install that ends 0 without the tool',
+      c: { have: ['Xvfb'], update: 0, install: 0, adds: false },
+      code: 1,
+      apt: ['update', 'install -y --no-install-recommends xdotool'],
+      said: 'no xdotool after the install'
+    }
+  ])('fails on $label', ({ c, code, apt, said }) => {
+    const res = displayStep(c)
+    expect(res.code, `${res.out}${res.err}`).toBe(code)
+    expect(res.apt).toEqual(apt)
+    expect(`${res.out}${res.err}`).toContain(said)
   })
 })

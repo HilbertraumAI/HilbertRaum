@@ -7,9 +7,12 @@
 // - part 0's bash builds (`makeBashBuilds`): walk-build.mjs's `mac-arm64` or `linux-x64` target of vA 0.1.66-e2e, vB
 //   0.1.67-e2e and the stub, and two update files (U-B, U-S) of the walk's shape for this system, signed by a key made
 //   in this process and never written (the same rule as update-walk.ts's `makeBuilds`), each read back by the trust core;
-// - the starts: SF, the root's start file run by /bin/bash as a user would; BX, a bare start with the walk profile and a
-//   DevTools port (macOS: the start file's cached binary with HILBERTRAUM_DRIVE_ROOT, what the start file sets; Linux:
-//   the root AppImage). A start's ready line is the app's own `r1-app <os> startup` line plus a window of its main;
+// - the starts: SF, the root's start file as a user starts it (Linux: the file itself, by its `#!` line and execute bit,
+//   as a double-click or `./start-hilbertraum.sh` does; macOS: `/bin/bash <file>`, while the apply's `open` takes the
+//   `.command` as a user's double-click does; T11.1b review S3-8); BX, a bare start with the walk profile and a DevTools
+//   port (macOS: the start file's cached binary with HILBERTRAUM_DRIVE_ROOT only; Linux: the root AppImage). BX sets no
+//   HILBERTRAUM_MANIFESTS_DIR, which the start file and the apply set, as the Windows BX starts the exe bare (review
+//   S3-8). A start's ready line is the app's own `r1-app <os> startup` line plus a window of its main;
 // - the native open dialog (the update file, the document), answered through System Events (macOS, osascript) or xdotool
 //   under the walk's own Xvfb (Linux), each probed when the part opens;
 // - the park (K1's kill point B-2, T11.0 lists/park-bash.md): a `mv` stub in `<run>/park/bin/` (outside every root) that
@@ -20,6 +23,12 @@
 //   the park stub; Terminal.app (the macOS apply opens the start file in it) is never touched;
 // - the named checks for this system (H, B-2's mid-state, T, CONF-AP), each the list of its problems.
 //
+// Its bounds (T11.1b review S2-1; these rows run on CI only, where `hangBudgetMs` stops at 45 s): a log line or a ready
+// file is waited for the raw `ms` (as the Windows walk's `waitLine`); a start to its main, a window, the DevTools page and
+// a child's end for `testBudgetMs(ms)` (as the Windows walk's `follow`); `hangBudgetMs` only for a bound of 10 s or less
+// (one `ps`, `xdotool` or `osascript` call); the macOS picker script for 180 s, above its own loops' 120 s. Every message
+// names the bound that was in force.
+//
 // Importing this file starts nothing and reads no file.
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
@@ -27,7 +36,7 @@ import * as fs from 'node:fs'
 import { homedir, release } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { hangBudgetMs } from './hang-budget'
+import { hangBudgetMs, testBudgetMs } from './hang-budget'
 import { REPO_ROOT } from './repo-files'
 import { makeBundleSigners } from './update-bundles'
 import {
@@ -74,6 +83,13 @@ export const BASH_UPDATES = ['U-B', 'U-S'] as const
 export type BashUpdateId = (typeof BASH_UPDATES)[number]
 
 const MIN = 60_000
+/** A bound in whole seconds, for a message: the one in force, never the local value it was widened from (review S2-1). */
+const secs = (ms: number): number => Math.round(ms / 1000)
+/** One quick program call (`ps`, one `xdotool` or `osascript` question): 10 s, 40 s on CI. */
+const callMs = (): number => hangBudgetMs(10_000)
+/** The macOS picker script's bound: its own loops add up to 120 s (120 + 80 + 80 + 80 + 120 turns of 0.25 s, each
+ *  naming its own failure), plus System Events' answers (review S2-1: at least its own 120 s). */
+const PICK_SCRIPT_MS = 180_000
 const ROW_NAME = /^[A-Za-z0-9-]{1,16}$/
 const RUN_MARKER = 'hr-walk-run.json'
 
@@ -130,7 +146,7 @@ export interface PsEntry {
 }
 /** Every process: pid, parent and its full argument line (`ps -A -ww`, C locale). */
 export function psList(): PsEntry[] {
-  const res = spawnSync('ps', ['-A', '-ww', '-o', 'pid=', '-o', 'ppid=', '-o', 'args='], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' }, timeout: hangBudgetMs(20_000) })
+  const res = spawnSync('ps', ['-A', '-ww', '-o', 'pid=', '-o', 'ppid=', '-o', 'args='], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' }, timeout: callMs() })
   return String(res.stdout ?? '')
     .split('\n')
     .map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line))
@@ -165,7 +181,9 @@ function environOf(pid: number, name: string): string | null {
   const entry = environ(pid).find((e) => e.startsWith(`${name}=`))
   return entry === undefined ? null : entry.slice(name.length + 1)
 }
-/** The main processes of a walk build of `version` from `root` (macOS: the cached binary; Linux: APPIMAGE the root's). */
+/** The main processes of a walk build of `version` from `root` (macOS: the cached binary; Linux: APPIMAGE the root's).
+ *  On macOS `root` is not read: the start file unpacks every root's app to the one cache folder of its version, so a main
+ *  of that version is this root's only while the rows run one after another, as the walk runs them (review S3-11 (b)). */
 export function walkMains(os: BashOs, root: Root, version: string, all: readonly PsEntry[] = psList()): number[] {
   if (os === 'darwin') {
     const bin = macBinary(version)
@@ -284,9 +302,10 @@ export async function makeBashBuilds(run: Run, os: BashOs): Promise<BashManifest
     updates[id] = { file, sha256: sha256(bytes), size: bytes.length, members: Object.fromEntries(members.map((m) => [m.name, sha256(m.data)])) }
     run.log(`part 0: ${id} for ${os} written, ${bytes.length} bytes, sha256 ${sha256(bytes)}`)
   }
-  const until = Date.now() + hangBudgetMs(60_000)
+  const bound = testBudgetMs(60_000)
+  const until = Date.now() + bound
   while (walkBuild.processesInside(copy.dir).length > 0) {
-    if (Date.now() > until) throw new Error('processes of the build copy still run')
+    if (Date.now() > until) throw new Error(`processes of the build copy still run ${secs(bound)} s after the builds`)
     await nap(500)
   }
   copy.remove()
@@ -363,10 +382,13 @@ const OSASCRIPT_PICK = `on run argv
 end run
 `
 
-/** One program run to its end, bounded: its exit code and output. */
+/** One program run to its end within `ms` (the bound in force: the caller widens it, review S2-1): its exit code and
+ *  output; a run cut at the bound says so in its output, so the caller's message names it. */
 function runBounded(command: string, args: string[], env: NodeJS.ProcessEnv, ms: number): { code: number | null; out: string } {
-  const res = spawnSync(command, args, { encoding: 'utf8', env, timeout: hangBudgetMs(ms), killSignal: 'SIGKILL' })
-  return { code: res.status, out: `${String(res.stdout ?? '')}${String(res.stderr ?? '')}`.trim() }
+  const res = spawnSync(command, args, { encoding: 'utf8', env, timeout: ms, killSignal: 'SIGKILL' })
+  const out = `${String(res.stdout ?? '')}${String(res.stderr ?? '')}`.trim()
+  if ((res.error as NodeJS.ErrnoException | undefined)?.code !== 'ETIMEDOUT') return { code: res.status, out }
+  return { code: res.status, out: `${out}${out === '' ? '' : ' '}(${basename(command)} did not end within ${secs(ms)} s)` }
 }
 
 export class BashWalk {
@@ -422,9 +444,10 @@ export class BashWalk {
     if (child.pid === undefined) throw new Error('Xvfb did not start')
     this.xvfb = child
     this.spawned.set(child.pid, child)
+    const bound = testBudgetMs(30_000)
     const display = await new Promise<string>((done, failed) => {
       let text = ''
-      const timer = setTimeout(() => failed(new Error(`Xvfb gave no display within the bound: ${text}`)), hangBudgetMs(30_000))
+      const timer = setTimeout(() => failed(new Error(`Xvfb gave no display within ${secs(bound)} s: ${text}`)), bound)
       child.stdout?.on('data', (chunk: Buffer) => {
         text += chunk.toString('latin1')
         const m = /^(\d+)\s*$/m.exec(text)
@@ -442,16 +465,17 @@ export class BashWalk {
   /** The picker and click means, probed before any row: a missing one fails the part by name (design.md). */
   private probeMeans(): void {
     if (this.os === 'darwin') {
-      const ax = runBounded('osascript', ['-e', 'tell application "System Events" to get UI elements enabled'], process.env, 30_000)
+      // System Events' first answer on a fresh runner may start the app: a start's bound, not a quick call's.
+      const ax = runBounded('osascript', ['-e', 'tell application "System Events" to get UI elements enabled'], process.env, testBudgetMs(30_000))
       this.run.log(`runner fact: System Events accessibility: ${ax.out} (exit ${String(ax.code)})`)
       if (ax.code !== 0 || ax.out !== 'true') throw new Error(`System Events cannot drive the native open dialog here: ${ax.out}`)
       return
     }
     const env = { ...process.env, DISPLAY: this.display }
-    const geometry = runBounded('xdotool', ['getdisplaygeometry'], env, 20_000)
+    const geometry = runBounded('xdotool', ['getdisplaygeometry'], env, callMs())
     this.run.log(`runner fact: xdotool on ${this.display}: ${geometry.out} (exit ${String(geometry.code)})`)
     if (geometry.code !== 0) throw new Error(`xdotool cannot reach the walk's display: ${geometry.out}`)
-    const fuse = runBounded('sh', ['-c', 'command -v fusermount3 || command -v fusermount'], process.env, 10_000)
+    const fuse = runBounded('sh', ['-c', 'command -v fusermount3 || command -v fusermount'], process.env, callMs())
     let device = false
     try {
       device = fs.statSync('/dev/fuse').isCharacterDevice()
@@ -459,7 +483,7 @@ export class BashWalk {
       device = false
     }
     this.extractAndRun = fuse.code !== 0 || !device
-    const userns = runBounded('unshare', ['-Ur', 'true'], process.env, 10_000)
+    const userns = runBounded('unshare', ['-Ur', 'true'], process.env, callMs())
     this.run.log(`runner fact: fuse program ${fuse.out || 'none'}, /dev/fuse ${device ? 'a character device' : 'missing'}; unshare -Ur true exit ${String(userns.code)} ${userns.out}`)
     if (this.extractAndRun) this.run.log('the FUSE check failed: every AppImage start gets APPIMAGE_EXTRACT_AND_RUN=1 (design.md)')
   }
@@ -597,12 +621,13 @@ export class BashRow {
   since(root: Root, offset: number): string[] {
     return logLines(root).slice(offset)
   }
+  /** A log line, waited for the raw `ms` (review S2-1: as the Windows walk's `waitLine`; each caller's bound is its own). */
   async waitLine(root: Root, offset: number, match: (line: string) => boolean, ms: number, what: string): Promise<string> {
-    const until = Date.now() + hangBudgetMs(ms)
+    const until = Date.now() + ms
     for (;;) {
       const hit = this.since(root, offset).find(match)
       if (hit !== undefined) return hit
-      if (Date.now() > until) throw new Error(`${this.name}: no ${what} line within ${Math.round(ms / 1000)} s (after line ${offset})`)
+      if (Date.now() > until) throw new Error(`${this.name}: no ${what} line within ${secs(ms)} s (after line ${offset})`)
       await nap(250)
     }
   }
@@ -617,29 +642,33 @@ export class BashRow {
     return child
   }
 
-  /** Waits for a main of a walk build of `version` from `root`: the pid, from `among` first when given. */
+  /** Waits for a main of a walk build of `version` from `root`: the pid, from `among` first when given; `testBudgetMs(ms)`
+   *  (a start to its main, review S2-1). */
   async mainOf(root: Root, version: string, ms: number, among: number | null = null): Promise<number> {
-    const until = Date.now() + hangBudgetMs(ms)
+    const bound = testBudgetMs(ms)
+    const until = Date.now() + bound
     for (;;) {
       const all = psList()
       const mains = walkMains(this.os, root, version, all)
       const own = among === null ? mains : mains.filter((pid) => treeOf(among, all).includes(pid))
       if (own.length === 1) return own[0]!
-      if (Date.now() > until) throw new Error(`${this.name}: ${own.length} main processes of ${version} (want 1)`)
+      if (Date.now() > until) throw new Error(`${this.name}: ${own.length} main processes of ${version} (want 1) after ${secs(bound)} s`)
       await nap(250)
     }
   }
 
-  /** Whether `pid` shows a window (System Events | xdotool), polled up to `ms`. */
-  async window(pid: number, ms: number): Promise<boolean> {
-    const until = Date.now() + hangBudgetMs(ms)
+  /** Whether `pid` shows a window (System Events | xdotool) within `testBudgetMs(ms)` (review S2-1); throws, naming
+   *  `what` and the bound, when it does not. */
+  async window(pid: number, ms: number, what: string): Promise<void> {
+    const bound = testBudgetMs(ms)
+    const until = Date.now() + bound
     for (;;) {
       const r =
         this.os === 'darwin'
-          ? runBounded('osascript', ['-e', `tell application "System Events" to count windows of (first process whose unix id is ${pid})`], process.env, 20_000)
-          : runBounded('xdotool', ['search', '--onlyvisible', '--pid', String(pid)], { ...process.env, DISPLAY: this.walk.display }, 20_000)
-      if (r.code === 0 && (this.os === 'darwin' ? Number(r.out) > 0 : r.out !== '')) return true
-      if (Date.now() > until) return false
+          ? runBounded('osascript', ['-e', `tell application "System Events" to count windows of (first process whose unix id is ${pid})`], process.env, callMs())
+          : runBounded('xdotool', ['search', '--onlyvisible', '--pid', String(pid)], { ...process.env, DISPLAY: this.walk.display }, callMs())
+      if (r.code === 0 && (this.os === 'darwin' ? Number(r.out) > 0 : r.out !== '')) return
+      if (Date.now() > until) throw new Error(`${this.name}: ${what} showed no window within ${secs(bound)} s (the last answer: ${r.out || `exit ${String(r.code)}`})`)
       await nap(500)
     }
   }
@@ -665,29 +694,34 @@ export class BashRow {
     return app
   }
 
-  /** SF: the root's start file run by /bin/bash as a user runs it; ready on vA's or vB's startup line and its window. */
+  /** SF: the root's start file started as a user starts it (`startFile`); ready on vA's or vB's startup line and its
+   *  window. */
   async sf(root: Root, version: string, ms = 3 * MIN): Promise<AppRun> {
     const offset = this.logCount(root)
     const t0 = Date.now()
     const child = this.startFile(root)
     await this.waitLine(root, offset, (l) => osLine(this.os, l, appWriter, 'startup', `version=${version}`), ms, `startup version=${version}`)
     const main = await this.mainOf(root, version, 60_000)
-    if (!(await this.window(main, 60_000))) throw new Error(`${this.name}: the SF start of ${version} showed no window`)
+    await this.window(main, 60_000, `the SF start of ${version}`)
     this.linuxFacts(main, `SF ${version}`)
     this.run.time(`SF ${version} to its window`, Date.now() - t0)
     return this.appRun('SF', at(root, startFileOf(this.os)), child.pid!, main, null, null, t0)
   }
 
-  /** The start file run once (no wait): its child. */
+  /** The start file run once (no wait): its child. Linux: the file itself, by its `#!` line and execute bit, as a user's
+   *  double-click or `./start-hilbertraum.sh` runs it; macOS: `/bin/bash <file>` (the apply's `open` takes the
+   *  `.command` as a user does; review S3-8). */
   startFile(root: Root): ChildProcess {
-    return this.spawnChild('/bin/bash', [at(root, startFileOf(this.os))], root.path, this.walk.appEnv(), 'sf')
+    const file = at(root, startFileOf(this.os))
+    return this.os === 'linux' ? this.spawnChild(file, [], root.path, this.walk.appEnv(), 'sf') : this.spawnChild('/bin/bash', [file], root.path, this.walk.appEnv(), 'sf')
   }
 
-  /** Waits for a child to end (bounded): its exit code. */
+  /** Waits for a child to end within `testBudgetMs(ms)` (a process's life, review S2-1): its exit code. */
   async ended(child: ChildProcess, ms: number, what: string): Promise<number | null> {
-    const until = Date.now() + hangBudgetMs(ms)
+    const bound = testBudgetMs(ms)
+    const until = Date.now() + bound
     while (child.exitCode === null && child.signalCode === null) {
-      if (Date.now() > until) throw new Error(`${this.name}: ${what} did not end within ${Math.round(ms / 1000)} s`)
+      if (Date.now() > until) throw new Error(`${this.name}: ${what} did not end within ${secs(bound)} s`)
       await nap(250)
     }
     return child.exitCode
@@ -703,7 +737,10 @@ export class BashRow {
     if (!fs.existsSync(exe)) throw new Error(`${this.name}: no ${redact(exe)} to start (macOS: the start file unpacks it first)`)
     const child = this.spawnChild(exe, switches, root.path, env, `bx-${version}`)
     const main = await this.mainOf(root, version, 2 * MIN, child.pid!)
-    const page = await Page.connect(port, hangBudgetMs(2 * MIN))
+    const pageMs = testBudgetMs(2 * MIN)
+    const page = await Page.connect(port, pageMs).catch((err: unknown) => {
+      throw new Error(`${this.name}: BX ${version}: ${err instanceof Error ? err.message : String(err)} within ${secs(pageMs)} s`)
+    })
     this.linuxFacts(main, `BX ${version}`)
     this.run.time(`BX ${version} to its page`, Date.now() - t0)
     return this.appRun('BX', exe, child.pid!, main, port, page, t0)
@@ -714,12 +751,13 @@ export class BashRow {
   async ap(root: Root, version: string, ms = 5 * MIN, kind: 'AP' | 'RS' = 'AP'): Promise<AppRun> {
     const t0 = Date.now()
     const main = await this.mainOf(root, version, ms)
-    if (!(await this.window(main, 2 * MIN))) throw new Error(`${this.name}: the ${kind} start of ${version} showed no window`)
+    await this.window(main, 2 * MIN, `the ${kind} start of ${version}`)
     this.linuxFacts(main, `${kind} ${version}`)
     return this.appRun(kind, version, main, main, null, null, t0)
   }
 
-  /** A quit: SIGTERM to the main (Electron's own quit), its tree gone within 60 s, else SIGKILL (noted). */
+  /** A quit: SIGTERM to the main (Electron's own quit), its tree gone within 60 s, else SIGKILL (noted). The 60 s is
+   *  raw: its end is a kill and a note, never a failure (review S2-1). */
   async quit(app: AppRun): Promise<void> {
     app.page?.close()
     const t0 = Date.now()
@@ -729,7 +767,7 @@ export class BashRow {
     } catch {
       return
     }
-    const until = Date.now() + hangBudgetMs(60_000)
+    const until = Date.now() + 60_000
     while (tree.some(alivePid)) {
       if (Date.now() > until) {
         this.note(`the ${app.kind} app ${app.mainPid} did not quit on SIGTERM within 60 s: killed`)
@@ -741,32 +779,40 @@ export class BashRow {
     this.run.time(`${app.kind} quit (SIGTERM to gone)`, Date.now() - t0)
   }
 
-  /** The native open dialog of `app` answered with `path` (design.md "Import"): "closed: …" when it went. */
-  async pick(app: AppRun, path: string, title: string, ms = 90_000): Promise<string> {
-    if (this.os === 'darwin') return runBounded('osascript', [join(this.walk.park, 'pick.applescript'), String(app.mainPid), path, title], process.env, ms).out
+  /** The native open dialog of `app` answered with `path` (design.md "Import"): "closed: …" when it went, else what
+   *  failed and within which bound (review S2-1). macOS: the picker script within `ms` (raw, above its own 120 s). */
+  async pick(app: AppRun, path: string, title: string, ms = PICK_SCRIPT_MS): Promise<string> {
+    if (this.os === 'darwin') {
+      const r = runBounded('osascript', [join(this.walk.park, 'pick.applescript'), String(app.mainPid), path, title], process.env, ms)
+      return r.out === '' ? `the picker script said nothing (exit ${String(r.code)})` : r.out
+    }
     const env = { ...process.env, DISPLAY: this.walk.display }
-    const search = (): string[] => runBounded('xdotool', ['search', '--onlyvisible', '--name', `^${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`], env, 20_000).out.split('\n').filter((l) => /^\d+$/.test(l))
-    const until = Date.now() + hangBudgetMs(30_000)
+    const search = (): string[] => runBounded('xdotool', ['search', '--onlyvisible', '--name', `^${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`], env, callMs()).out.split('\n').filter((l) => /^\d+$/.test(l))
+    // The dialog's window coming and going: window waits (testBudgetMs); the focus, a quick one (10 s).
+    const windowMs = testBudgetMs(30_000)
+    const until = Date.now() + windowMs
     let found = search()
     while (found.length === 0) {
-      if (Date.now() > until) return `no window named "${title}" within 30 s`
+      if (Date.now() > until) return `no window named "${title}" within ${secs(windowMs)} s`
       await nap(250)
       found = search()
     }
     const wid = found[0]!
-    runBounded('xdotool', ['windowfocus', wid], env, 20_000)
-    const focusUntil = Date.now() + hangBudgetMs(10_000)
-    while (runBounded('xdotool', ['getwindowfocus'], env, 20_000).out !== wid) {
-      if (Date.now() > focusUntil) return `the dialog ${wid} never took the focus`
+    runBounded('xdotool', ['windowfocus', wid], env, callMs())
+    const focusMs = hangBudgetMs(10_000)
+    const focusUntil = Date.now() + focusMs
+    while (runBounded('xdotool', ['getwindowfocus'], env, callMs()).out !== wid) {
+      if (Date.now() > focusUntil) return `the dialog ${wid} never took the focus within ${secs(focusMs)} s`
       await nap(250)
     }
+    // The path typed 20 ms a character: a few seconds; 60 s raw is far above it.
     for (const args of [['key', '--clearmodifiers', 'ctrl+l'], ['type', '--delay', '20', '--', path], ['key', '--clearmodifiers', 'Return']]) {
       const r = runBounded('xdotool', args, env, 60_000)
       if (r.code !== 0) return `xdotool ${args[0]} failed: ${r.out}`
     }
-    const goneUntil = Date.now() + hangBudgetMs(30_000)
+    const goneUntil = Date.now() + windowMs
     while (search().includes(wid)) {
-      if (Date.now() > goneUntil) return `stayed: the dialog ${wid} is still there after 30 s`
+      if (Date.now() > goneUntil) return `stayed: the dialog ${wid} is still there after ${secs(windowMs)} s`
       await nap(250)
     }
     return 'closed: the dialog is gone'
@@ -782,13 +828,14 @@ export class BashRow {
   disarm(): void {
     for (const name of ['point', 'parked', 'release', 'parked.tmp']) fs.rmSync(join(this.walk.park, name), { force: true })
   }
+  /** The stub's ready file, waited for the raw `ms` (a ready line, review S2-1). */
   async parked(ms: number): Promise<string> {
-    const until = Date.now() + hangBudgetMs(ms)
+    const until = Date.now() + ms
     for (;;) {
       try {
         return fs.readFileSync(join(this.walk.park, 'parked'), 'utf8').trim()
       } catch {
-        if (Date.now() > until) throw new Error(`${this.name}: the apply never parked at B-2 within ${Math.round(ms / 1000)} s`)
+        if (Date.now() > until) throw new Error(`${this.name}: the apply never parked at B-2 within ${secs(ms)} s`)
         await nap(100)
       }
     }
@@ -825,11 +872,12 @@ export class BashRow {
       this.note(`the parked apply's descriptors (CE-5, recorded): ${redact(fds.join(', '))}`)
     }
     process.kill(apply.pid, 'SIGKILL')
-    const until = Date.now() + hangBudgetMs(20_000)
+    // Raw 20 s: the stub polls its parent once a second, and its end here is a kill and a note, never a failure.
+    const until = Date.now() + 20_000
     while (alivePid(apply.pid) || this.stubs().length > 0) {
       if (Date.now() > until) {
         const left = this.stubs()
-        this.note(`the stub did not end by itself: ${left.map((p) => p.pid).join(', ')}; killed`)
+        this.note(`the stub did not end by itself within 20 s: ${left.map((p) => p.pid).join(', ')}; killed`)
         for (const p of left) killTree(p.pid)
         break
       }

@@ -303,13 +303,15 @@ const LINKED_BUILD = 'the copy builds through a link out of it (a copy made by m
 const COPY_CHANGED = 'the copy has a tracked change git shows, so its build would have no release date; nothing built'
 const NOT_WALK_NAME = "the copy's apps/desktop/package.json does not name the walk's package; nothing built"
 const RELEASE_EXISTS = 'the copy already holds apps/desktop/release; nothing built'
-const BAD_BUILD_CONFIG = "the copy's electron-builder.yml does not build the portable app into release; nothing built"
+/** T11.1b review S3-3: a refusal names what the build would make (`walkTarget`'s `named`), not always Windows' outputs. */
+const badBuildConfig = (what, why = '') => `the copy's electron-builder.yml does not build ${what.join(' and ')} into release${why}; nothing built`
+const BAD_BUILD_CONFIG = badBuildConfig(['the portable app'])
 const NO_CHECKSUM = "the copy's electron package has no checksum for the Electron zip the build config names; nothing built"
 const noTool = (tool) => `the copy has no ${tool} to build with; nothing built`
 const BUILD_FOLDER_LINK = `the copy's ${BUILD_FOLDER} is a link; nothing built`
 const stepFailed = (step, code) => `${step} failed (exit ${code}); its output is in the copy's ${BUILD_FOLDER} folder; the build output was deleted`
 const OUTPUT_OUTSIDE = "electron-builder named an output outside the copy's release folder; the build output was deleted"
-const NOT_NAMED = 'electron-builder did not name its portable app and win-unpacked in the release folder; the build output was deleted'
+const notNamed = (named) => `electron-builder did not name ${named.join(' and ')} in the release folder; the build output was deleted`
 const NO_ARTIFACT = 'electron-builder wrote no portable app and app.asar into the release folder; the build output was deleted'
 const NOT_WALK_BUILD = "the built app.asar does not carry the walk's name and its -e2e version; the build output was deleted"
 const STILL_RUNNING = `processes of the copy still run ${PROCESS_WAIT_MS / 1000} s after the build; end them before the copy is removed`
@@ -1059,9 +1061,10 @@ export function walkTarget(target, config, version) {
   }
   // electron-builder's AppImage name is `${productName}-${version}-${arch}.${ext}` without the arch on x64, unless the
   // config names its own: then the apply and the start file would not find it.
-  if (config.linux?.artifactName !== undefined || config.appImage?.artifactName !== undefined) refuse(BAD_BUILD_CONFIG)
   const artifact = `${product}-${version}.AppImage`
-  return { zip: zip('linux-x64'), args: ['--linux', 'AppImage', '--x64'], artifact, unpacked: 'linux-unpacked', asar: ['resources', 'app.asar'], app: null, named: [artifact, 'linux-unpacked'] }
+  const named = [artifact, 'linux-unpacked']
+  if (config.linux?.artifactName !== undefined || config.appImage?.artifactName !== undefined) refuse(badBuildConfig(named, ': it names its own Linux artifact'))
+  return { zip: zip('linux-x64'), args: ['--linux', 'AppImage', '--x64'], artifact, unpacked: 'linux-unpacked', asar: ['resources', 'app.asar'], app: null, named }
 }
 
 /** A build step's environment: the caller's without ELECTRON_RUN_AS_NODE, NODE_ENV, NODE_OPTIONS, a test runner's
@@ -1296,7 +1299,7 @@ export async function buildWalkApps({ repo, dir, apps, stepLimitMs = STEP_LIMIT_
       if (named.some((path) => !inside(releaseReal, realAsFarAsItExists(path)))) refuse(OUTPUT_OUTSIDE)
       const exe = join(release, p.artifact)
       const unpacked = join(release, p.unpacked)
-      if (!p.named.map((name) => join(release, name)).every((path) => named.some((said) => comparable(said) === comparable(path)))) refuse(NOT_NAMED)
+      if (!p.named.map((name) => join(release, name)).every((path) => named.some((said) => comparable(said) === comparable(path)))) refuse(notNamed(p.named))
       const asar = join(unpacked, ...p.asar)
       if (p.app === null && (!lstatOrNull(exe)?.isFile() || !inside(releaseReal, realpathSync.native(exe)))) refuse(NO_ARTIFACT)
       if (!lstatOrNull(asar)?.isFile() || !inside(releaseReal, realpathSync.native(asar))) refuse(NO_ARTIFACT)

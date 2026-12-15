@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import { createHash, generateKeyPairSync } from 'node:crypto'
-import { copyFileSync, cpSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { makeUstarFile, ustarMember } from '../helpers/archives'
 import { tempRoot } from '../helpers/db-fixtures'
@@ -16,6 +16,9 @@ import { REPO_ROOT } from '../helpers/repo-files'
 // it carries the start files (spike 3: the macOS apply opens the new Start HilbertRaum.command). `check` is the gate
 // before the upload: the artifact is public for its day, so no private-key material, no link and nothing from a walk run
 // folder (where the walk key's process ran) may be in it. The tar is read back here by a reader of this file's own.
+// Fix round 1 (T11.1b review 1): the tar's members as strictly as the folder (S2-2), pack's paths inside the run's builds
+// folder (S2-2), the other three DER prefixes and the link row unconditional on POSIX (S3-4), the attempt in the name
+// (S3-11 (c)).
 
 const SCRIPT = join(REPO_ROOT, 'scripts', 'release', 'walk-artifact.mjs')
 const START_FILES = ['Start HilbertRaum.cmd', 'Start HilbertRaum.command', 'start-hilbertraum.sh', 'READ ME FIRST.txt']
@@ -51,8 +54,12 @@ function updateFile(members: Array<{ name: string; data: Buffer; group?: string;
   return makeUstarFile({ members: [ustarMember({ name: 'hilbertraum-release.dsse.json' }, envelope), ...members.map((m) => ustarMember({ name: m.name }, m.data))] })
 }
 
-/** A temp folder holding one walk run folder with part 0's builds of `os` (small stand-ins for the apps). */
-function fakeRun(os: 'darwin' | 'linux', opts: { dropStart?: string } = {}): { temp: string; app: string; name: string } {
+/** What builds.json may name outside the run's builds folder (review S2-2: pack checks that each lies inside it). */
+type Outside = 'vA' | 'U-B' | 'launchers' | 'manifests'
+
+/** A temp folder holding one walk run folder with part 0's builds of `os` (small stand-ins for the apps); `outside`: that
+ *  one copied to a folder beside the run folder and named there by builds.json, its bytes unchanged. */
+function fakeRun(os: 'darwin' | 'linux', opts: { dropStart?: string; outside?: Outside } = {}): { temp: string; app: string; name: string } {
   const temp = tempRoot('walk-artifact')
   const builds = join(temp, 'hr-walk-0123456789ab', 'builds')
   mkdirSync(join(builds, 'vA'), { recursive: true })
@@ -77,18 +84,26 @@ function fakeRun(os: 'darwin' | 'linux', opts: { dropStart?: string } = {}): { t
   mkdirSync(join(builds, 'U-B'))
   const ubFile = join(builds, 'U-B', 'HilbertRaum_Update_0.1.67-e2e.hrupdate')
   writeFileSync(ubFile, ub)
+  const paths: Record<Outside, string> = { vA: join(builds, 'vA', app), 'U-B': ubFile, launchers: join(builds, 'launchers'), manifests: join(builds, 'model-manifests') }
+  if (opts.outside !== undefined) {
+    const moved = join(temp, 'elsewhere', opts.outside, basename(paths[opts.outside]))
+    mkdirSync(dirname(moved), { recursive: true })
+    cpSync(paths[opts.outside], moved, { recursive: true })
+    paths[opts.outside] = moved
+  }
   const manifest = {
     run: '0123456789ab',
     os,
     arch: os === 'darwin' ? 'arm64' : 'x64',
-    vA: { version: '0.1.66-e2e', exe: join(builds, 'vA', app), sha256: sha(appBytes) },
+    vA: { version: '0.1.66-e2e', exe: paths.vA, sha256: sha(appBytes) },
     vB: { version: '0.1.67-e2e' },
-    launchers: join(builds, 'launchers'),
-    manifests: join(builds, 'model-manifests'),
-    updates: { 'U-B': { file: ubFile, sha256: sha(ub) } }
+    launchers: paths.launchers,
+    manifests: paths.manifests,
+    updates: { 'U-B': { file: paths['U-B'], sha256: sha(ub) } }
   }
   writeFileSync(join(builds, 'builds.json'), JSON.stringify(manifest, null, 2))
-  const name = `walk-${os === 'darwin' ? 'macos' : 'linux'}-${manifest.arch}-vA-0.1.66-e2e-vB-0.1.67-e2e-run-4242`
+  // Review S3-11 (c): the run's id and its attempt, so a job re-run never meets the first attempt's artifact name.
+  const name = `walk-${os === 'darwin' ? 'macos' : 'linux'}-${manifest.arch}-vA-0.1.66-e2e-vB-0.1.67-e2e-run-4242-1`
   return { temp, app, name }
 }
 
@@ -127,13 +142,34 @@ describe('walk-artifact.mjs pack: the owner’s test drive and the vB file, read
     expect(res.code).toBe(1)
     expect(res.err).toContain('walk-artifact: the vB file does not carry start-hilbertraum.command as Start HilbertRaum.command for darwin')
     const f = fakeRun('linux')
+    const nameRule = 'walk-artifact: the name is not walk-linux-x64-vA-0.1.66-e2e-vB-0.1.67-e2e-run-<run id>-<attempt>'
     const wrong = run(['pack', '--temp', f.temp, '--out', join(f.temp, 'artifact'), '--name', f.name.replace('linux-x64', 'macos-arm64')])
     expect(wrong.code).toBe(1)
-    expect(wrong.err).toContain('walk-artifact: the name is not walk-linux-x64-vA-0.1.66-e2e-vB-0.1.67-e2e-run-<run id>')
+    expect(wrong.err).toContain(nameRule)
+    // Review S3-11 (c): the run id alone is refused (a re-run of the job would meet the first attempt's name).
+    const noAttempt = run(['pack', '--temp', f.temp, '--out', join(f.temp, 'artifact'), '--name', f.name.replace(/-1$/, '')])
+    expect(noAttempt.code).toBe(1)
+    expect(noAttempt.err).toContain(nameRule)
     writeFileSync(join(f.temp, 'hr-walk-0123456789ab', 'builds', 'vA', f.app), 'changed')
     const changed = run(['pack', '--temp', f.temp, '--out', join(f.temp, 'artifact2'), '--name', f.name])
     expect(changed.code).toBe(1)
     expect(changed.err).toContain('walk-artifact: the vA app is not the one part 0 built')
+  })
+
+  // Review S2-2: what pack uploads comes from builds.json, which part 0 wrote; each path it names must lie in the run's own
+  // builds folder, so "only part 0's builds are uploaded" is checked, not assumed (the bytes below are part 0's own).
+  it.each([
+    ['vA', 'the vA app'],
+    ['U-B', 'the vB file'],
+    ['launchers', 'the start files'],
+    ['manifests', 'the model manifests']
+  ] as const)('refuses a builds.json whose %s lies outside the run’s builds folder', (outside, what) => {
+    const f = fakeRun('linux', { outside })
+    const out = join(f.temp, 'artifact')
+    const res = run(['pack', '--temp', f.temp, '--out', out, '--name', f.name])
+    expect(res.code).toBe(1)
+    expect(res.err).toContain(`walk-artifact: builds.json names ${what} outside the run's builds folder`)
+    expect(existsSync(out)).toBe(false)
   })
 })
 
@@ -148,6 +184,9 @@ describe('walk-artifact.mjs check: nothing private in what is uploaded (G-4’s 
   const pem = Buffer.from(privateKey.export({ format: 'pem', type: 'pkcs8' }) as string)
   const der = privateKey.export({ format: 'der', type: 'pkcs8' }) as Buffer
   const jwk = Buffer.from(JSON.stringify(privateKey.export({ format: 'jwk' })))
+  /** A .tar.gz of `members` (ustar), with its two end blocks unless `end` says otherwise. */
+  const tarGz = (members: Buffer[], end: 'two' | 'none' = 'two'): Buffer => gzipSync(makeUstarFile({ members, end }))
+  const file = (name: string, data: Buffer = Buffer.from('x')): Buffer => ustarMember({ name }, data)
 
   it('passes the packed artifact', () => {
     const res = run(['check', clean()])
@@ -160,8 +199,40 @@ describe('walk-artifact.mjs check: nothing private in what is uploaded (G-4’s 
     ['a PEM private key in a file', (dir: string) => writeFileSync(join(dir, 'notes.txt'), Buffer.concat([Buffer.from('x'.repeat(70_000)), pem])), 'private-key material (PEM) in notes.txt'],
     ['a PKCS#8 DER private key in a file', (dir: string) => writeFileSync(join(dir, 'blob.bin'), Buffer.concat([Buffer.alloc(100), der])), 'private-key material (PKCS#8 DER) in blob.bin'],
     ['a JWK private key in a file', (dir: string) => writeFileSync(join(dir, 'k.json'), jwk), 'private-key material (JWK) in k.json'],
-    ['a PEM private key inside a tar.gz member', (dir: string) => writeFileSync(join(dir, 'more.tar.gz'), gzipSync(makeUstarFile({ members: [ustarMember({ name: 'drive/x.txt' }, pem)] }))), 'private-key material (PEM) in more.tar.gz: drive/x.txt'],
-    ['a key file by its name', (dir: string) => writeFileSync(join(dir, 'walk.pem'), 'public only'), 'a key file by its name: walk.pem']
+    ['a PEM private key inside a tar.gz member', (dir: string) => writeFileSync(join(dir, 'more.tar.gz'), tarGz([file('drive/x.txt', pem)])), 'private-key material (PEM) in more.tar.gz: drive/x.txt'],
+    ['a key file by its name', (dir: string) => writeFileSync(join(dir, 'walk.pem'), 'public only'), 'a key file by its name: walk.pem'],
+    // Review S2-2: everything the owner gets is inside the one .tar.gz, so the gate reads its members as strictly as the
+    // folder: a link member (its size is 0, so no byte scan sees it), a key file's name, a member named outside the
+    // tar's own folders or from a walk run folder, a tar that stops before its end blocks or goes on after a zero block
+    // (a tar reader stops there, so those bytes would go unread), and a folder of the artifact named like a run folder.
+    [
+      'a symbolic link member inside a tar.gz',
+      (dir: string) => writeFileSync(join(dir, 'more.tar.gz'), tarGz([file('drive/x.txt'), ustarMember({ name: 'drive/link', typeflag: '2', linkname: '../../SHA256SUMS.txt' }, Buffer.alloc(0))])),
+      'a member that is no plain file or folder (type "2") in more.tar.gz: drive/link'
+    ],
+    ['a key file by its name inside a tar.gz', (dir: string) => writeFileSync(join(dir, 'more.tar.gz'), tarGz([file('drive/walk.pem', Buffer.from('public only'))])), 'a key file by its name: more.tar.gz: drive/walk.pem'],
+    ['a tar.gz member with an absolute name', (dir: string) => writeFileSync(join(dir, 'more.tar.gz'), tarGz([file('/etc/x.txt')])), 'a member named outside its tar (absolute, or a .. part) in more.tar.gz: /etc/x.txt'],
+    ['a tar.gz member with a .. part', (dir: string) => writeFileSync(join(dir, 'more.tar.gz'), tarGz([file('drive/../x.txt')])), 'a member named outside its tar (absolute, or a .. part) in more.tar.gz: drive/../x.txt'],
+    ['a tar.gz member from a walk run folder', (dir: string) => writeFileSync(join(dir, 'more.tar.gz'), tarGz([file('drive/hr-walk-0123456789ab/x.txt')])), 'a member from a walk run folder in more.tar.gz: drive/hr-walk-0123456789ab/x.txt'],
+    ['a tar.gz cut before its end blocks', (dir: string) => writeFileSync(join(dir, 'more.tar.gz'), tarGz([file('drive/x.txt')], 'none')), 'more.tar.gz holds no complete tar (it ends before its two end blocks)'],
+    [
+      'a tar.gz with data after its end blocks',
+      (dir: string) => writeFileSync(join(dir, 'more.tar.gz'), gzipSync(Buffer.concat([makeUstarFile({ members: [file('drive/x.txt')], end: 'two' }), Buffer.from('more')]))),
+      'more.tar.gz holds data after its end blocks'
+    ],
+    [
+      'a tar.gz with a lone zero block before more members',
+      (dir: string) => writeFileSync(join(dir, 'more.tar.gz'), gzipSync(Buffer.concat([file('drive/x.txt'), Buffer.alloc(512), file('drive/y.txt'), Buffer.alloc(1024)]))),
+      'more.tar.gz holds a lone zero block before more members'
+    ],
+    [
+      'a folder of the artifact named like a walk run folder',
+      (dir: string) => {
+        mkdirSync(join(dir, 'hr-walk-0123456789ab'))
+        writeFileSync(join(dir, 'hr-walk-0123456789ab', 'x.txt'), 'x')
+      },
+      'an entry named like a walk run folder: hr-walk-0123456789ab'
+    ]
   ] as const)('fails on %s, naming it', (_label, plant, said) => {
     const dir = clean()
     plant(dir)
@@ -170,19 +241,32 @@ describe('walk-artifact.mjs check: nothing private in what is uploaded (G-4’s 
     expect(res.err).toContain(said)
   })
 
-  it('fails on a link and on a folder inside a walk run folder (where the walk key’s process ran)', () => {
+  // Review S3-4: the DER scan's other three PKCS#8 prefixes (Ed25519's is the row above), each in a key of its own type.
+  it.each([
+    ['Ed448', () => generateKeyPairSync('ed448').privateKey],
+    ['EC (P-256)', () => generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).privateKey],
+    ['RSA', () => generateKeyPairSync('rsa', { modulusLength: 1024 }).privateKey]
+  ] as const)('fails on a PKCS#8 DER %s private key in a file, naming it', (_label, make) => {
     const dir = clean()
-    let linked = true
-    try {
-      symlinkSync(join(dir, 'SHA256SUMS.txt'), join(dir, 'link.txt'))
-    } catch {
-      linked = false // Windows without the symlink right: the link half is the POSIX jobs'
-    }
-    if (linked) {
-      const res = run(['check', dir])
-      expect(res.code).toBe(1)
-      expect(res.err).toContain('a link: link.txt')
-    }
+    writeFileSync(join(dir, 'blob.bin'), Buffer.concat([Buffer.alloc(100), make().export({ format: 'der', type: 'pkcs8' }) as Buffer]))
+    const res = run(['check', dir])
+    expect(res.code).toBe(1)
+    expect(res.err).toContain('private-key material (PKCS#8 DER) in blob.bin')
+  })
+
+  // Review S3-4: unconditional. A link to a folder: a symbolic link on macOS and Linux, where the jobs that upload run, and
+  // a junction on Windows, which needs no symlink right (Node's lstat calls both a link, as the gate reads them).
+  it('fails on a link in the folder', () => {
+    const dir = clean()
+    mkdirSync(join(dir, 'real'))
+    symlinkSync(join(dir, 'real'), join(dir, 'link'), 'junction')
+    const res = run(['check', dir])
+    expect(res.code).toBe(1)
+    expect(res.err).toContain('a link: link')
+  })
+
+  it('fails on a folder inside a walk run folder (where the walk key’s process ran)', () => {
+    const dir = clean()
     const inRun = join(dir, '..', 'hr-walk-0123456789ab', 'out')
     cpSync(clean(), inRun, { recursive: true })
     const res = run(['check', inRun])

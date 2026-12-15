@@ -22,7 +22,8 @@ describe('buildWalkApps after each electron-builder run (T7.7a, Q1, A15, A16; CF
     ['a version without -e2e', { packageJson: { version: '0.1.66' } }, "walk-build: the built app.asar does not carry the walk's name and its -e2e version; the build output was deleted"],
     ['a productName (Electron would name the profile after it)', { packageJson: { productName: 'HilbertRaum' } }, "walk-build: the built app.asar does not carry the walk's name and its -e2e version; the build output was deleted"],
     ['an exe outside the release folder', { exeOutside: true }, "walk-build: electron-builder named an output outside the copy's release folder; the build output was deleted"],
-    ['no output named in its log', { silent: true }, 'walk-build: electron-builder did not name its portable app and win-unpacked in the release folder; the build output was deleted'],
+    // T11.1b review S3-3: the refusal names the system's own outputs (here Windows': the portable exe and win-unpacked).
+    ['no output named in its log', { silent: true }, 'walk-build: electron-builder did not name HilbertRaum-0.1.66-e2e-portable.exe and win-unpacked in the release folder; the build output was deleted'],
     // Fix round 1 (review m4): the exe named in the log but never written.
     ['the portable exe named but not written', { noExe: true }, 'walk-build: electron-builder wrote no portable app and app.asar into the release folder; the build output was deleted']
   ] as const)('an electron-builder run whose output has %s: refused, the release folder deleted, nothing built after it', async (_label, mode, message) => {

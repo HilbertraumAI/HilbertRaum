@@ -44,19 +44,16 @@ describe('walk-build targets: what each system builds and where it lands (P11a T
     const sums = checksums()
     const plans = Object.fromEntries(WALK_TARGETS.map((t) => [t, walkTarget(t, c, '0.1.66-e2e')]))
     for (const [t, plan] of Object.entries(plans)) expect(sums[plan.zip], `${t}: ${plan.zip} in checksums.json`).toMatch(/^[0-9a-f]{64}$/)
-    // Windows as T7.7a built it: the portable exe, no architecture argument.
-    expect(plans['win-x64']).toMatchObject({ zip: `electron-v${String(c.electronVersion)}-win32-x64.zip`, args: ['--win', 'portable'], artifact: 'HilbertRaum-0.1.66-e2e-portable.exe' })
-    // macOS: release.yml's build-mac form, the .app in release/mac-arm64, zipped after the build (ditto), the name apply.sh
-    // and the .command's glob take (HilbertRaum-<v> + HRA_APP_SUF_darwin).
-    expect(plans['mac-arm64']).toMatchObject({ zip: `electron-v${String(c.electronVersion)}-darwin-arm64.zip`, artifact: `HilbertRaum-0.1.66-e2e${applySuffix('darwin')}`, unpacked: 'mac-arm64', app: ['HilbertRaum.app'] })
-    expect(plans['mac-arm64']!.asar).toEqual(['HilbertRaum.app', 'Contents', 'Resources', 'app.asar'])
-    expect(plans['mac-arm64']!.args).toEqual(expect.arrayContaining(['--mac', 'dir', '--arm64']))
+    // Review S3-6: the two ties only (the zip against the lockfile's checksums above, the artifact against the name the
+    // start file and apply take). electron-builder's arguments, its unpacked folder, the asar's path and the outputs its
+    // log names are walkTarget's own literals; the hosted build proves them (run 4: macOS built, walked and packed).
+    // Windows as T7.7a built it: the portable exe.
+    expect(plans['win-x64']).toMatchObject({ zip: `electron-v${String(c.electronVersion)}-win32-x64.zip`, artifact: 'HilbertRaum-0.1.66-e2e-portable.exe' })
+    // macOS: the .app zipped after the build (ditto), the name apply.sh and the .command's glob take (HilbertRaum-<v> +
+    // HRA_APP_SUF_darwin).
+    expect(plans['mac-arm64']).toMatchObject({ zip: `electron-v${String(c.electronVersion)}-darwin-arm64.zip`, artifact: `HilbertRaum-0.1.66-e2e${applySuffix('darwin')}`, app: ['HilbertRaum.app'] })
     // Linux: the AppImage under electron-builder's default name on x64 (no arch), the name apply.sh takes.
-    expect(plans['linux-x64']).toMatchObject({ zip: `electron-v${String(c.electronVersion)}-linux-x64.zip`, artifact: `HilbertRaum-0.1.66-e2e${applySuffix('linux')}`, unpacked: 'linux-unpacked', app: null })
-    expect(plans['linux-x64']!.args).toEqual(expect.arrayContaining(['--linux', 'AppImage', '--x64']))
-    // electron-builder names the artifact and the unpacked folder (macOS: the unpacked folder only; the zip is made after).
-    expect(plans['mac-arm64']!.named).toEqual(['mac-arm64'])
-    expect(plans['linux-x64']!.named).toEqual([`HilbertRaum-0.1.66-e2e${applySuffix('linux')}`, 'linux-unpacked'])
+    expect(plans['linux-x64']).toMatchObject({ zip: `electron-v${String(c.electronVersion)}-linux-x64.zip`, artifact: `HilbertRaum-0.1.66-e2e${applySuffix('linux')}`, app: null })
   })
 
   it('refuses an unknown target, and a Linux config whose own artifact name would move the AppImage off the name the apply takes', async () => {
@@ -65,7 +62,8 @@ describe('walk-build targets: what each system builds and where it lands (P11a T
     for (const key of ['linux', 'appImage']) {
       const c = config()
       c[key] = { ...((c[key] as object | undefined) ?? {}), artifactName: '${productName}-${version}-${arch}.${ext}' }
-      expect(() => walkTarget('linux-x64', c, '0.1.66-e2e'), key).toThrow("walk-build: the copy's electron-builder.yml does not build the portable app into release; nothing built")
+      // Review S3-3: the refusal names what the Linux build would make, not Windows' portable app.
+      expect(() => walkTarget('linux-x64', c, '0.1.66-e2e'), key).toThrow("walk-build: the copy's electron-builder.yml does not build HilbertRaum-0.1.66-e2e.AppImage and linux-unpacked into release: it names its own Linux artifact; nothing built")
     }
   })
 

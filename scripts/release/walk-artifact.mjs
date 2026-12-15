@@ -11,26 +11,32 @@
 // four start files, the two bash ones executable; vA's root artifact, the AppImage executable; `config/drive.json` `{}`;
 // `model-manifests/`; an empty `models/`; no `updates/`), and the U-B update file beside it. A tar, because upload-artifact
 // keeps no execute bit. SHA256SUMS.txt (sha256sum's form) lists every file in the tar and the tar.gz, and is printed, so
-// the owner's copy on a stick can be checked. Before it writes, `pack` checks that vA's artifact and the U-B file are the
-// ones part 0 made (their sha256 in builds.json), that `--name` is
-// `walk-<macos|linux>-<arch>-vA-<vA>-vB-<vB>-run-<digits>` for those builds, and, from the U-B file's own payload, that the
+// the owner's copy on a stick can be checked. Before it writes, `pack` checks that vA's artifact, the U-B file, the start
+// files and the model manifests builds.json names lie in the run's own builds folder (by their real paths; T11.1b review
+// S2-2), that vA's artifact and the U-B file are the ones part 0 made (their sha256 in builds.json), that `--name` is
+// `walk-<macos|linux>-<arch>-vA-<vA>-vB-<vB>-run-<digits>-<digits>` for those builds (the run's id and its attempt, so a job
+// re-run never meets the first attempt's name; review S3-11 (c)), and, from the U-B file's own payload, that the
 // vB carries `start-hilbertraum.command` (installed as `Start HilbertRaum.command`: the macOS apply opens it, spike 3),
 // `start-hilbertraum.sh` and this system's vB app, each member's bytes as its payload lists them.
 //
 // `check` is the gate before the upload (the artifact is public for its one day): it fails when the folder lies in a walk
 // run folder (where the process that held the walk's private key ran; the key itself is never written), when anything in
-// it is a link or no plain file or folder, has a key file's name, or holds private-key material: PEM (`-----BEGIN … PRIVATE
-// KEY-----`), PKCS#8 DER (the Ed25519, Ed448, EC and RSA algorithm prefixes), or a JWK with a private `d`. A `.tar.gz` or
-// `.tgz` is read member by member. What it does not read: bytes stored compressed inside a member (the macOS app zip, the
-// AppImage's squashfs) are scanned as stored; a key in another encoding is not recognised. The walk's build copy only ever
-// holds the public key (walk-build.mjs `makeBuildCopy`), so the apps cannot carry the private half.
+// it is named like a run folder, is a link or no plain file or folder, has a key file's name, or holds private-key
+// material: PEM (`-----BEGIN … PRIVATE KEY-----`), PKCS#8 DER (the Ed25519, Ed448, EC and RSA algorithm prefixes), or a
+// JWK with a private `d`. A `.tar.gz` or `.tgz` is read member by member, as strictly as the folder (review S2-2): a member
+// whose type is not a file or a folder (a link; a pax or GNU long-name header, which would hide a name), whose name is
+// absolute, has a `..` part, a part named like a run folder or a key file's name, and a tar that does not end in its two
+// zero blocks (or holds anything but zero bytes after them) fail it. What it does not read: bytes stored compressed
+// inside a member (the macOS app zip, the AppImage's squashfs) are scanned as stored; a key in another encoding is not
+// recognised. The walk's build copy only ever holds the public key (walk-build.mjs `makeBuildCopy`), so the apps cannot
+// carry the private half.
 //
 // Exit codes: 0 done · 1 refused or failed (one line) · 2 usage.
 
 import { createHash } from 'node:crypto'
 import { createReadStream, createWriteStream, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join, relative, resolve, sep } from 'node:path'
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { createGunzip, createGzip } from 'node:zlib'
@@ -61,6 +67,19 @@ const say = (line) => process.stdout.write(`${line}\n`)
 /** A walk run folder among `path`'s folders, by name, or null. */
 function runFolderOf(path) {
   return path.split(/[\\/]+/).find((part) => RUN_FOLDER.test(part)) ?? null
+}
+
+/** Whether `path` (a string) exists and its real path lies below the real folder `parent`. */
+function insideReal(parent, path) {
+  if (typeof path !== 'string' || path === '') return false
+  let real = null
+  try {
+    real = realpathSync.native(resolve(path))
+  } catch {
+    return false
+  }
+  const rel = relative(parent, real)
+  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
 }
 
 async function fileSha(path) {
@@ -217,9 +236,15 @@ async function pack({ temp, out, name }) {
     refuse("the run's builds.json is not a bash walk's (os, arch, vA, vB)")
   }
   const label = `walk-${m.os === 'darwin' ? 'macos' : 'linux'}-${m.arch}-vA-${m.vA.version}-vB-${m.vB.version}-run-`
-  if (typeof name !== 'string' || !name.startsWith(label) || !/^[0-9]+$/.test(name.slice(label.length))) refuse(`the name is not ${label}<run id>`)
+  if (typeof name !== 'string' || !name.startsWith(label) || !/^[0-9]+-[0-9]+$/.test(name.slice(label.length))) refuse(`the name is not ${label}<run id>-<attempt>`)
   const ub = m.updates?.['U-B']
   if (typeof m.vA.exe !== 'string' || basename(m.vA.exe) !== appName(m.os, m.vA.version)) refuse(`the vA app is not named ${appName(m.os, m.vA.version)}`)
+  // Review S2-2: everything packed lies in this run's builds folder (part 0's), as builds.json names it; checked by the
+  // real paths, so a link out of the folder does not pass.
+  const builds = realpathSync.native(join(folder, runs[0], 'builds'))
+  for (const [path, what] of [[m.vA.exe, 'the vA app'], [ub?.file, 'the vB file'], [m.launchers, 'the start files'], [m.manifests, 'the model manifests']]) {
+    if (!insideReal(builds, path)) refuse(`builds.json names ${what} outside the run's builds folder`)
+  }
   if ((await fileSha(m.vA.exe)) !== m.vA.sha256) refuse('the vA app is not the one part 0 built')
   if (typeof ub?.file !== 'string' || (await fileSha(ub.file)) !== ub.sha256) refuse('the vB file is not the one part 0 signed')
   const carries = provePayload(readFileSync(ub.file), m.os, m.vB.version)
@@ -276,21 +301,43 @@ function scanner() {
   }
 }
 
-/** The members of a .tar.gz stream, each scanned: `[member, marker]` of the first hit, or null. */
-async function scanTarGz(path) {
+const isZero = (buf) => buf.every((b) => b === 0)
+/** A tar member's type flags pack writes: a file (`0`, or NUL, ustar's old form) and a folder (`5`). */
+const PLAIN_TYPES = new Set(['0', '', '5'])
+
+/** What is wrong with a tar member by its header's name and type flag (`rel` the tar's name in the checked folder), or
+ *  null (review S2-2): any type but a file's or a folder's (a link, whose size is 0 so no byte scan sees it; a pax or GNU
+ *  long-name header, which would hide the next member's real name), an absolute name or a `..` part, a part named like a
+ *  walk run folder, a key file's name. */
+function memberProblem(name, type, rel) {
+  const parts = name.split(/[\\/]+/)
+  if (!PLAIN_TYPES.has(type)) return `a member that is no plain file or folder (type ${JSON.stringify(type)}) in ${rel}: ${name}`
+  if (/^[\\/]|^[A-Za-z]:/.test(name) || parts.includes('..')) return `a member named outside its tar (absolute, or a .. part) in ${rel}: ${name}`
+  if (parts.some((part) => RUN_FOLDER.test(part))) return `a member from a walk run folder in ${rel}: ${name}`
+  if (KEY_NAME.test(parts.filter((part) => part !== '').pop() ?? '')) return `a key file by its name: ${rel}: ${name}`
+  return null
+}
+
+/** The members of a .tar.gz stream (`rel` its name in the checked folder), each header read and each member's bytes
+ *  scanned: the first problem as a line, or null. A tar must end in its two zero blocks, with only zero bytes after. */
+async function scanTarGz(path, rel) {
   let buf = Buffer.alloc(0)
   let member = null // { name, left, pad, scan }
-  let hit = null
+  let problem = null
   let ended = false
   for await (const chunk of createReadStream(path).pipe(createGunzip())) {
-    if (hit !== null || ended) continue
+    if (problem !== null) continue
+    if (ended) {
+      if (!isZero(chunk)) problem = `${rel} holds data after its end blocks`
+      continue
+    }
     buf = Buffer.concat([buf, chunk])
     for (;;) {
       if (member !== null) {
         const take = Math.min(member.left, buf.length)
         member.scan.push(buf.subarray(0, take))
         if (member.scan.found !== null) {
-          hit = [member.name, member.scan.found]
+          problem = `private-key material (${member.scan.found}) in ${rel}: ${member.name}`
           break
         }
         member.left -= take
@@ -305,8 +352,13 @@ async function scanTarGz(path) {
       }
       if (buf.length < 512) break
       const h = buf.subarray(0, 512)
-      if (h.every((b) => b === 0)) {
-        ended = true
+      if (isZero(h)) {
+        // The end: two zero blocks, then nothing but zero bytes (a lone zero block before more members ends a tar
+        // reader early, and what follows it would go unread here too).
+        if (buf.length < 1024) break
+        if (!isZero(buf.subarray(512, 1024))) problem = `${rel} holds a lone zero block before more members`
+        else if (!isZero(buf.subarray(1024))) problem = `${rel} holds data after its end blocks`
+        else ended = true
         break
       }
       const field = (from, length) => h.subarray(from, from + length).toString('latin1').replace(/\0.*$/s, '')
@@ -314,10 +366,8 @@ async function scanTarGz(path) {
       if (!Number.isSafeInteger(size) || size < 0) refuse(`${path} holds no readable tar`)
       const prefix = field(345, 155)
       const name = prefix === '' ? field(0, 100) : `${prefix}/${field(0, 100)}`
-      if (KEY_NAME.test(basename(name))) {
-        hit = [name, 'a key file by its name']
-        break
-      }
+      problem = memberProblem(name, field(156, 1), rel)
+      if (problem !== null) break
       buf = buf.subarray(512)
       member = { name, left: size, pad: (512 - (size % 512)) % 512, scan: scanner() }
       if (size === 0) {
@@ -325,7 +375,8 @@ async function scanTarGz(path) {
       }
     }
   }
-  return hit
+  if (problem === null && !ended) problem = `${rel} holds no complete tar (it ends before its two end blocks)`
+  return problem
 }
 
 async function scanFile(path) {
@@ -347,13 +398,14 @@ async function check(dir) {
       const path = join(folder, name)
       const rel = relative(root, path).split(sep).join('/')
       const st = lstatSync(path)
+      if (RUN_FOLDER.test(name)) problems.push(`an entry named like a walk run folder: ${rel}`)
       if (st.isSymbolicLink()) problems.push(`a link: ${rel}`)
       else if (st.isDirectory()) await walk(path)
       else if (!st.isFile()) problems.push(`no plain file: ${rel}`)
       else if (KEY_NAME.test(name)) problems.push(`a key file by its name: ${rel}`)
       else if (/\.(tar\.gz|tgz)$/i.test(name)) {
-        const hit = await scanTarGz(path)
-        if (hit !== null) problems.push(hit[1] === 'a key file by its name' ? `a key file by its name: ${rel}: ${hit[0]}` : `private-key material (${hit[1]}) in ${rel}: ${hit[0]}`)
+        const problem = await scanTarGz(path, rel)
+        if (problem !== null) problems.push(problem)
       } else {
         const found = await scanFile(path)
         if (found !== null) problems.push(`private-key material (${found}) in ${rel}`)

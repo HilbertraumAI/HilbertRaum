@@ -4,7 +4,8 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { host } from '../helpers/apply-harness'
 import { tempRoot } from '../helpers/db-fixtures'
 import { hangBudgetMs } from '../helpers/hang-budget'
-import { parkStub } from '../helpers/update-walk-bash'
+import type { Root } from '../helpers/update-walk'
+import { macBinary, parkStub, walkMains, type PsEntry } from '../helpers/update-walk-bash'
 
 // App-update P11a T11.1b (design.md "Kill point"; T11.0 lists/park-bash.md, point B-2): the bash walk parks the apply in
 // its in-move with a `mv` stub the apply finds first on the PATH the app hands on (apply.sh calls `command mv -f "$1"
@@ -13,6 +14,9 @@ import { parkStub } from '../helpers/update-walk-bash'
 // moves it once `<park>/release` exists and ends without moving when the apply that called it dies (the walk's kill);
 // every other call is /bin/mv's. A stub that parks nothing, parks the wrong move or never lets go fails K1 only on a
 // runner, after the builds. Run by the host's bash (Git Bash on Windows, never WSL's launcher).
+// T11.1b review S3-7: of CLEAN's three rules for what it may quit or delete, only `walkMains` on macOS is a pure function
+// (the process list is its argument); it has the one row below. The unpack-folder rule (`removeCaches`) and the apply's
+// argv rule (`applyPid`) sit inside their file and process reads, and `walkMains` on Linux reads /proc: no row, no seam.
 
 const bash = host().bash
 const slash = (p: string): string => p.split('\\').join('/')
@@ -87,5 +91,23 @@ describe.skipIf(bash === null)('the bash walk’s park stub for mv (P11a T11.1b,
     expect(out).not.toContain('the stub still runs')
     expect(out).toContain('not moved')
     expect(out).toContain('no target')
+  })
+})
+
+describe('the bash walk’s main processes on macOS, the ones CLEAN quits (P11a T11.1b; review S3-7)', () => {
+  // The start file's cached binary of the version, bare or with switches; never a helper (`--type=`), another version's
+  // binary, a neighbour whose path only starts with it, or a process that names it in a later argument.
+  const root: Root = { row: 'W1', leg: 'A', dir: '/run/W1', letter: null, path: '/run/W1', runDir: '/run' }
+  const bin = macBinary('0.1.66-e2e')
+  it.each([
+    ['the binary bare', bin, true],
+    ['the binary with its switches', `${bin} --user-data-dir=/p --remote-debugging-port=9222`, true],
+    ['a helper of it (--type=)', `${bin} --type=renderer --user-data-dir=/p`, false],
+    ['the other version’s binary', macBinary('0.1.67-e2e'), false],
+    ['a neighbour whose path starts with it', `${bin}2 --user-data-dir=/p`, false],
+    ['a process that names it in a later argument', `/bin/bash ${bin}`, false]
+  ] as const)('%s', (_label, args, main) => {
+    const all: PsEntry[] = [{ pid: 4242, ppid: 1, args }]
+    expect(walkMains('darwin', root, '0.1.66-e2e', all)).toEqual(main ? [4242] : [])
   })
 })

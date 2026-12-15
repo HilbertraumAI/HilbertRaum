@@ -11,7 +11,10 @@
 #   ubuntu-24-04    (part 0: this system's walk build, U-B and U-S), W1, K1 (the apply parked at B-2, the in-move, by a
 #                   PATH stub for mv, killed, recovered by the start file) and F-E (the start file's counter fallback).
 #                   G0 is Windows-only. Each Node is the runner's own architecture (macOS arm64, Linux x64). After the
-#                   row check each packs and checks one run artifact for the owner's walk on real hardware (A3).
+#                   row check each packs and checks one run artifact for the owner's walk on real hardware (A3), named
+#                   for the run and its attempt, so a re-run of the job never meets the first attempt's name. Linux
+#                   installs only the display tools the image lacks; a source that fails apt-get update does not fail
+#                   the job (walk run 4: the image's own packages.microsoft.com answered 403), the install does.
 #
 # MAC-10 (the T11.0 review's disposition): the macOS facts step runs the record's two full-drive states (a first count
 # with launch-count.txt absent, a counter fallback with last-result.txt absent) under /bin/bash 3.2 against the real
@@ -572,7 +575,7 @@ jobs:
             found=$((found + 1))
           done < <(find "$cache" -type f -name "$zip" 2>/dev/null)
           if [ "$found" -eq 0 ]; then echo "no $zip under $cache, so the walk's offline build would need the network" >&2; exit 1; fi
-          ls -A "$builder" 2>/dev/null | sed "s/^/electron-builder's cache holds /"
+          if [ -d "$builder" ]; then ls -A "$builder" | sed "s/^/electron-builder's cache holds /"; fi
       - name: Walk part 0, the builds and the update files
         timeout-minutes: 40
         working-directory: apps/desktop
@@ -595,14 +598,14 @@ jobs:
         run: node scripts/release/walk-row-check.mjs "$WALK_ROWS"
       - name: Pack the Kit-shaped vA drive and the vB file (A3)
         timeout-minutes: 10
-        run: node scripts/release/walk-artifact.mjs pack --out "$RUNNER_TEMP/walk-artifact" --name "walk-macos-arm64-vA-0.1.66-e2e-vB-0.1.67-e2e-run-$GITHUB_RUN_ID"
+        run: node scripts/release/walk-artifact.mjs pack --out "$RUNNER_TEMP/walk-artifact" --name "walk-macos-arm64-vA-0.1.66-e2e-vB-0.1.67-e2e-run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
       - name: No private-key material, link or run-folder file in the artifact (A3; C8, C15)
         timeout-minutes: 5
         run: node scripts/release/walk-artifact.mjs check "$RUNNER_TEMP/walk-artifact"
       - name: Upload the run artifact, kept one day (A3)
         timeout-minutes: 10
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with: { name: 'walk-macos-arm64-vA-0.1.66-e2e-vB-0.1.67-e2e-run-${{ github.run_id }}', path: '${{ runner.temp }}/walk-artifact', if-no-files-found: error, retention-days: 1, compression-level: 0 }
+        with: { name: 'walk-macos-arm64-vA-0.1.66-e2e-vB-0.1.67-e2e-run-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/walk-artifact', if-no-files-found: error, retention-days: 1, compression-level: 0 }
       - name: On a failure, the walk log, the timing and the build logs
         if: failure()
         timeout-minutes: 5
@@ -713,9 +716,20 @@ jobs:
       - name: The walk's display tools, Xvfb and xdotool, with the network on
         timeout-minutes: 10
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb xdotool
-          echo "Xvfb $(command -v Xvfb), $(xdotool version 2>&1)"
+          # Only what the image lacks (run 4: Xvfb was on it, xdotool was not). A source that fails apt-get update does
+          # not stop the step (run 4: the image's own packages.microsoft.com answered 403, exit 100); the install decides,
+          # and it fails the step when Ubuntu's own sources cannot give the tools.
+          missing=''
+          command -v Xvfb >/dev/null || missing="$missing xvfb"
+          command -v xdotool >/dev/null || missing="$missing xdotool"
+          if [ -n "$missing" ]; then
+            sudo apt-get update || echo "apt-get update failed (exit $?): a source could not be read; the install decides"
+            sudo apt-get install -y --no-install-recommends $missing
+          else
+            echo 'Xvfb and xdotool are on the image; nothing installed'
+          fi
+          for tool in Xvfb xdotool; do command -v "$tool" >/dev/null || { echo "no $tool after the install" >&2; exit 1; }; done
+          echo "Xvfb $(command -v Xvfb), xdotool $(command -v xdotool), $(xdotool version 2>&1)"
       - name: Install from the lockfile
         timeout-minutes: 20
         run: npm ci
@@ -741,7 +755,7 @@ jobs:
             found=$((found + 1))
           done < <(find "$cache" -type f -name "$zip" 2>/dev/null)
           if [ "$found" -eq 0 ]; then echo "no $zip under $cache, so the walk's offline build would need the network" >&2; exit 1; fi
-          ls -A "$builder" 2>/dev/null | sed "s/^/electron-builder's cache holds /"
+          if [ -d "$builder" ]; then ls -A "$builder" | sed "s/^/electron-builder's cache holds /"; fi
       - name: Walk part 0, the builds and the update files
         timeout-minutes: 40
         working-directory: apps/desktop
@@ -764,14 +778,14 @@ jobs:
         run: node scripts/release/walk-row-check.mjs "$WALK_ROWS"
       - name: Pack the Kit-shaped vA drive and the vB file (A3)
         timeout-minutes: 10
-        run: node scripts/release/walk-artifact.mjs pack --out "$RUNNER_TEMP/walk-artifact" --name "walk-linux-x64-vA-0.1.66-e2e-vB-0.1.67-e2e-run-$GITHUB_RUN_ID"
+        run: node scripts/release/walk-artifact.mjs pack --out "$RUNNER_TEMP/walk-artifact" --name "walk-linux-x64-vA-0.1.66-e2e-vB-0.1.67-e2e-run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
       - name: No private-key material, link or run-folder file in the artifact (A3; C8, C15)
         timeout-minutes: 5
         run: node scripts/release/walk-artifact.mjs check "$RUNNER_TEMP/walk-artifact"
       - name: Upload the run artifact, kept one day (A3)
         timeout-minutes: 10
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with: { name: 'walk-linux-x64-vA-0.1.66-e2e-vB-0.1.67-e2e-run-${{ github.run_id }}', path: '${{ runner.temp }}/walk-artifact', if-no-files-found: error, retention-days: 1, compression-level: 0 }
+        with: { name: 'walk-linux-x64-vA-0.1.66-e2e-vB-0.1.67-e2e-run-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/walk-artifact', if-no-files-found: error, retention-days: 1, compression-level: 0 }
       - name: On a failure, the walk log, the timing and the build logs
         if: failure()
         timeout-minutes: 5

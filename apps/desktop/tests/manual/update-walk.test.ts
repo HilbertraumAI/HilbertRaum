@@ -16,7 +16,7 @@
 // While a part runs the walk owns this computer's focus, its clipboard (saved and put back around each support read)
 // and its native dialogs: nobody may use the box. Windows x64, and (P11a T11.1b, entry decision A1) macOS arm64 and
 // Linux x64 for A1's rows only: part 0's builds of that system, W1 and K1 (part 1, `-t '(W1|K1):'`) and F-E (part 3,
-// `-t '(F-E):'`), with update-walk-bash.ts's means (the start file run by /bin/bash; the native open dialog through
+// `-t '(F-E):'`), with update-walk-bash.ts's means (the start file as a user starts it; the native open dialog through
 // System Events or xdotool under the walk's own Xvfb; K1 parked at B-2, the in-move, by a PATH stub for mv, and recovered
 // by the start file's resume; F-E's fallback through the start file's counter). Every other row refuses there by name,
 // and part 3's final teardown does not run there (the job packs the builds after the walk, A3). Run it from apps/desktop
@@ -36,6 +36,10 @@
 // - F11: W1's no-console watch samples every 0.5 to 1 s; a console shown and gone between two samples is not seen.
 // - F15: G0's decoy probes run before any press, so the Q2 rule's parent and time conditions are never probed by a decoy.
 // - F16: T's "start file replaced" rests on file ids, which exFAT (the stick) makes up; the hashes still prove the content.
+//
+// Walk run 4 (T11.1b fix round 1): a body read right after a navigation waits first. A read for a text waits for it
+// (`bodyHolding`); a read that a text is absent waits until the place is drawn and its status read is in (`settledBody`),
+// so it cannot pass only because it came before the notice was drawn.
 
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -101,6 +105,7 @@ import {
   processes,
   psText,
   realTemp,
+  redact,
   retryWhileHeld,
   setClipboardText,
   stickParent,
@@ -598,6 +603,42 @@ async function lockNow(app: AppRun): Promise<void> {
 
 /** The text of the window's body. */
 const body = (app: AppRun): Promise<string> => page(app).eval<string>('document.body.innerText', 30_000)
+/** A body's text for a note: one line, redacted as the walk log is, at most 1,500 characters. */
+const bodyNote = (text: string): string => redact(text.replace(/\s+/g, ' ').trim()).slice(0, 1500)
+/**
+ * A read for text right after a navigation (walk run 4, windows-2025, K5 step 6: Home was read once, before its status
+ * read had drawn the notice). The body once it holds every one of `texts`, polled within hangBudgetMs(ms); on a timeout
+ * the last body, its text noted, so the assertion after it fails as it did before.
+ */
+async function bodyHolding(r: Noter, app: AppRun, texts: string[], ms = 10_000): Promise<string> {
+  const bound = hangBudgetMs(ms)
+  const until = Date.now() + bound
+  for (;;) {
+    const text = await body(app)
+    if (texts.every((t) => text.includes(t))) return text
+    if (Date.now() > until) {
+      r.note(`the body did not hold ${texts.map((t) => JSON.stringify(t)).join(' and ')} within ${Math.round(bound / 1000)} s; it read: ${bodyNote(text)}`)
+      return text
+    }
+    await nap(250)
+  }
+}
+/**
+ * A read that a text is absent, right after a navigation (run 4's fix): the body once the place is drawn (`selector`,
+ * within hangBudgetMs(10 s)) and the page's own status read has answered, two frames later. The place's own read went at
+ * its mount, before this one, so its answer is in and React has drawn whatever notice it calls for: a notice that was due
+ * is in the body, and the read cannot pass only because it came early. The status's `updated` is noted.
+ */
+async function settledBody(r: Noter, app: AppRun, selector: string, place: string): Promise<string> {
+  const bound = hangBudgetMs(10_000)
+  const frame = "new Promise((ok) => { const t = setTimeout(ok, 250); requestAnimationFrame(() => { clearTimeout(t); ok() }) })"
+  const updated = await page(app).run<string>(
+    `await w.until(() => document.querySelector(${JSON.stringify(selector)}), ${JSON.stringify(place)}, ${bound}); const s = await window.api.updatesStatus(); await ${frame}; await ${frame}; return JSON.stringify(s.drive.updated ?? null)`,
+    bound + 15_000
+  )
+  r.note(`${place} drawn and its status read in; the status's updated: ${updated}`)
+  return body(app)
+}
 /** The notices' reference lines on screen: they sit in the closed "Details for support" part (UpdateNotice.tsx
  *  NoticeParts), which innerText skips, so they are read by textContent. */
 const references = (app: AppRun): Promise<string> =>
@@ -899,13 +940,15 @@ async function bashPress(r: bash.BashRow, root: Root, app: AppRun, id: bash.Bash
   }
   r.note(`pressed "${L.restart}"; the restart dialog\u{2019}s buttons: ${(said.dialogButtons ?? []).join(' | ')}`)
   const pressed = said.pressedAt ?? t0
-  const until = Date.now() + hangBudgetMs(60_000)
+  // T11.1b review S2-1: a short wait, so hangBudgetMs stays; the message names the bound in force (45 s on CI).
+  const gone = hangBudgetMs(60_000)
+  const until = Date.now() + gone
   while (tree.some(bash.alivePid) && Date.now() < until) await nap(50)
   app.page?.close()
   app.page = null
   if (tree.some(bash.alivePid)) {
     watch.stop()
-    throw new Error('the app did not end within 60 s of the confirmed restart')
+    throw new Error(`the app did not end within ${Math.round(gone / 1000)} s of the confirmed restart`)
   }
   r.run.time('press to the app gone', Date.now() - pressed, root.leg)
   const f: bash.BashFacts = { root, os: r.os, offset, mainPid: app.mainPid, snap: watch.snap, update: m.updates[id], fromSha: m.vA.sha256, toSha: id === 'U-S' ? m.stub.sha256 : m.vB.sha256, startInodes, launchers: m.launchers }
@@ -1216,7 +1259,7 @@ describe.runIf(part('1'))('update walk part 1: the core', () => {
         expect(read2, 'support read 2: the start files').toContain(START_FILES_SAME)
         await language(r, vb, 'de', L_DE.settings)
         await page(vb).run(`return await w.settingsTab(${JSON.stringify(L_DE.settings)}, ${JSON.stringify(L_DE.diagnosticsTab)})`, 60_000)
-        const deBody = await body(vb)
+        const deBody = await bodyHolding(r, vb, [L_DE.stagedRow, L_DE.lastRow])
         expect(deBody, 'Diagnostics (de): the prepared-update row').toContain(L_DE.stagedRow)
         expect(deBody, 'Diagnostics (de): the last-attempt row').toContain(L_DE.lastRow)
         const saved = await clipboardText(r.ps)
@@ -1319,7 +1362,7 @@ describe.runIf(part('1'))('update walk part 1: the core', () => {
         )
         expect(typeof refused === 'object' ? refused.refusal?.code : refused, 'an import is refused UPD-IN-PROGRESS').toBe('UPD-IN-PROGRESS')
         await page(va3).run(`return await w.settingsTab(w.L.settings, ${JSON.stringify(en['settings.tab.diagnostics'])})`, 60_000)
-        expect(await body(va3), 'Diagnostics: update in progress').toContain(L.stagedInProgress)
+        expect(await bodyHolding(r, va3, [L.stagedInProgress]), 'Diagnostics: update in progress').toContain(L.stagedInProgress)
         await lockNow(va3)
         const p2 = await pressRestart(r, root, va3, 'U-B', { label: L.continueUpdate, n: CONTINUE_N, startIds: p.f.startIds })
         assertH(r, p2)
@@ -1623,19 +1666,20 @@ describe.runIf(part('1'))('update walk part 1: the core', () => {
         await english(vb)
         await confBx(r, p, vb)
         expect(fs.readdirSync(at(root, 'updates')).filter((n) => n.startsWith('launch-count')), 'the count files are gone').toEqual([])
-        expect(await body(vb), 'the gate shows no "Updated to version"').not.toContain(L.updatedLead)
+        expect(await settledBody(r, vb, '.gate-card', 'the gate'), 'the gate shows no "Updated to version"').not.toContain(L.updatedLead)
         await toShell(r, vb)
         await page(vb).run(`return await w.settingsTab(w.L.settings, ${JSON.stringify(en['settings.tab.diagnostics'])})`, 60_000)
         expect(await page(vb).run<string>(`return await w.activity(w.L.auditApplied)`, 60_000), 'read 6: the Activity entry').toContain(L.auditApplied)
         await page(vb).run('return await w.home()', 30_000)
-        expect((await body(vb)).split(L.updatedLead).length - 1, 'Home shows "Updated to version" once').toBe(1)
+        // Walk run 4: Home was read before its status read had drawn the notice; the notice is waited for, then counted.
+        expect((await bodyHolding(r, vb, [L.updatedLead])).split(L.updatedLead).length - 1, 'Home shows "Updated to version" once').toBe(1)
         r.note(`dismiss: ${await page(vb).run<string>('return w.click(w.L.dismiss)', 30_000)}`)
         await nap(1000)
         expect(await body(vb), '\u{2715} hides it').not.toContain(L.updatedLead)
         await lockNow(vb)
         await toShell(r, vb)
         await page(vb).run('return await w.home()', 30_000)
-        expect(await body(vb), 'not back after Lock and unlock').not.toContain(L.updatedLead)
+        expect(await settledBody(r, vb, 'nav.sidebar button.brand.active', 'Home'), 'not back after Lock and unlock').not.toContain(L.updatedLead)
         await r.quit(vb)
         const vb2 = await r.bare(root, at(root, exeName(VB)))
         await english(vb2)
