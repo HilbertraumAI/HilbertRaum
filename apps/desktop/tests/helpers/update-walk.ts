@@ -9,7 +9,7 @@
 //   made with, the mutants' apply.cmd, and the seven signed update files (U-B, U-S, U-N, U-M1 to U-M4). The private key
 //   is made in part 0's process, signs the seven files there and is never written: parts 1 to 3 use the files only;
 // - the guards (B5, B6, B10): a root is a new, empty folder inside a marked run folder under the OS temp folder or the
-//   stick's walk folder; D: and F: are refused; a `subst` letter is checked against its folder before it is used and
+//   stick's walk folder; D: is refused, and F: outside the TF walk folder (below); a `subst` letter is checked against its folder before it is used and
 //   removed at the row's end; a delete resolves its path to a marked run folder first; a kill is by process id only, of
 //   a process the walk started, one running from the row's root or a recorded per-start unpack folder of a walk build
 //   (`<run>\t\ns*.tmp\`, #1043's fix: each start of the portable stub unpacks into a folder of its own), or the
@@ -20,7 +20,12 @@
 //   Automation, the clipboard), file holders (a PowerShell process that holds one file with the sharing a row names and
 //   prints READY), DevTools over loopback for a bare start's window, and the update.log reader;
 // - the named checks of the row plan (H, J1, J2, J3, J4s, T, CONF-AP, CONF-BX): each answers the list of its problems,
-//   empty when it holds, so the control row can require every one of them to fail on a root no update ever touched.
+//   empty when it holds, so the control row can require every one of them to fail on a root no update ever touched;
+// - P11a T11.8 (the restart's timing, part 5; T11.8 design.md §1.1 HF and §2): the timing legs TF (`<letter>:\HR-P7\T11.8`,
+//   a stick on USB 2, checked by usb-port-speed.ps1 before every root, Q11) and TE (`<letter>:\HR-P11a\T11.8`, USB 3),
+//   the only F: folder the guards let through; the last part (Q12) and a root kept past its row for it; the Restart
+//   Manager guard (no query on a path under `updates\applying\`); the unlock by UI Automation in a window with no
+//   DevTools (C8); HF's host facts (`host-facts.txt`); the generated texts of the large workspace; the rounding (Q2).
 //
 // Importing this file starts nothing, reads no file and runs no PowerShell: a part's hooks do that.
 
@@ -29,7 +34,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import * as fs from 'node:fs'
 import { createServer } from 'node:net'
 import { release, tmpdir } from 'node:os'
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { de } from '../../src/shared/i18n/de'
 import { en } from '../../src/shared/i18n/en'
@@ -50,6 +55,19 @@ export const RUN_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_RUN'
 export const UNTIL_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_UNTIL'
 /** Part 3: the stick's walk folder (`<letter>:\HR-P7\T7.7b`); never D: or F:. */
 export const STICK_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_STICK'
+/** Part 5 (P11a T11.8, the restart's timing): leg TF's walk folder `<letter>:\HR-P7\T11.8`, a stick on USB 2; never C:
+ *  or D:. The only F: folder the walk may touch. */
+export const TIMING_F_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_TIMING_F'
+/** Part 5: leg TE's walk folder `<letter>:\HR-P11a\T11.8`, a stick on USB 3 (rulings Q3); never C: or D:. */
+export const TIMING_E_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_TIMING_E'
+/** Q11: the path of usb-port-speed.ps1, run before every TF root and every TF run, and the hub port its stick is on. */
+export const USB_SCRIPT_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_USB_SCRIPT'
+export const USB_PORT_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_USB_PORT'
+/** Q12: the walk's last part, 3 to 7 (default 3, as CI walks): its end runs the final teardown; a root a later part
+ *  needs is kept past its row while the last part is later (T11.8's TF root, for part 7). */
+export const LAST_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_LAST'
+/** Part 5: the model file copied onto each timing root (design §2.3), read only: `qwen3-4b-instruct-q4.gguf`. */
+export const MODEL_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_MODEL'
 
 export const VA = '0.1.66-e2e'
 export const VB = '0.1.67-e2e'
@@ -383,6 +401,78 @@ public static class HrWalkWin {
     return "sent to " + fg.ToInt64() + " " + Flat(Cls(fg)) + " " + Flat(Title(fg));
   }
 }
+/** HF (P11a T11.8): whether a process runs inside a Windows job, and the limits of this process's own job (the server's,
+ *  which a child shares with its parent unless it broke away). Read only. */
+public static class HrWalkHost {
+  [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool IsProcessInJob(IntPtr process, IntPtr job, out bool result);
+  [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool QueryInformationJobObject(IntPtr job, int infoClass, IntPtr info, int size, out int returned);
+  /** "yes", "no", or why it could not be read. */
+  public static string InJob(int pid) {
+    var h = OpenProcess(0x1000, false, (uint)pid);
+    if (h == IntPtr.Zero) return "unreadable (error " + Marshal.GetLastWin32Error() + ")";
+    try {
+      bool r;
+      if (!IsProcessInJob(h, IntPtr.Zero, out r)) return "unreadable (error " + Marshal.GetLastWin32Error() + ")";
+      return r ? "yes" : "no";
+    } finally { CloseHandle(h); }
+  }
+  /** This process's job: "no job", or its JOBOBJECT_EXTENDED_LIMIT_INFORMATION's LimitFlags (offset 16 on x64). */
+  public static string OwnJob() {
+    bool r;
+    if (!IsProcessInJob(GetCurrentProcess(), IntPtr.Zero, out r)) return "unreadable (error " + Marshal.GetLastWin32Error() + ")";
+    if (!r) return "no job";
+    var buf = Marshal.AllocHGlobal(144);
+    try {
+      int got;
+      if (!QueryInformationJobObject(IntPtr.Zero, 9, buf, 144, out got)) return "in a job, its limits unreadable (error " + Marshal.GetLastWin32Error() + ")";
+      var flags = (uint)Marshal.ReadInt32(buf, 16);
+      return "in a job, limit flags 0x" + flags.ToString("x") + ((flags & 0x2000) != 0 ? " (kill on job close)" : "") + ((flags & 0x800) != 0 ? " (breakaway allowed)" : "") + ((flags & 0x1000) != 0 ? " (silent breakaway)" : "");
+    } finally { Marshal.FreeHGlobal(buf); }
+  }
+}
+/** The Restart Manager's list of the processes that hold files open (read only; the walk's guard decides which files may
+ *  be asked about). Each answer: pid, application type, name; or the failing call and its code. */
+public static class HrWalkRm {
+  [StructLayout(LayoutKind.Sequential)] struct RmUniqueProcess { public int Pid; public uint StartLow; public uint StartHigh; }
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct RmProcessInfo {
+    public RmUniqueProcess Process;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string AppName;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string ServiceShortName;
+    public int ApplicationType;
+    public uint AppStatus;
+    public uint TSSessionId;
+    [MarshalAs(UnmanagedType.Bool)] public bool Restartable;
+  }
+  [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmStartSession(out uint session, int flags, StringBuilder key);
+  [DllImport("rstrtmgr.dll")] static extern int RmEndSession(uint session);
+  [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmRegisterResources(uint session, uint files, string[] names, uint apps, RmUniqueProcess[] processes, uint services, string[] serviceNames);
+  [DllImport("rstrtmgr.dll")] static extern int RmGetList(uint session, out uint needed, ref uint count, [In, Out] RmProcessInfo[] info, ref uint reasons);
+  public static string[] Holders(string[] files) {
+    uint session;
+    var key = new StringBuilder(64);
+    var rc = RmStartSession(out session, 0, key);
+    if (rc != 0) return new[] { "RmStartSession " + rc };
+    try {
+      rc = RmRegisterResources(session, (uint)files.Length, files, 0, null, 0, null);
+      if (rc != 0) return new[] { "RmRegisterResources " + rc };
+      uint needed = 0, count = 0, reasons = 0;
+      rc = RmGetList(session, out needed, ref count, null, ref reasons);
+      if (rc == 0) return new string[0];
+      if (rc != 234) return new[] { "RmGetList " + rc };
+      var info = new RmProcessInfo[needed];
+      count = needed;
+      rc = RmGetList(session, out needed, ref count, info, ref reasons);
+      if (rc != 0) return new[] { "RmGetList " + rc };
+      var list = new List<string>();
+      for (var i = 0; i < count; i++) list.Add(info[i].Process.Pid + " type " + info[i].ApplicationType + " " + Flat(info[i].AppName ?? ""));
+      return list.ToArray();
+    } finally { RmEndSession(session); }
+  }
+  static string Flat(string s) { return s.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' '); }
+}
 `
 
 /** Text as a PowerShell expression, printable ASCII on one line: a single-quoted JSON string literal (every character
@@ -683,6 +773,110 @@ export async function setClipboardText(ps: PsServer, text: string | null): Promi
   await ps.run(text === null ? 'Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Clipboard]::Clear()' : `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Clipboard]::SetText(${psText(text)})`)
 }
 
+/**
+ * C8 (P11a T11.8 design §2.1): the gate's unlock in a window the walk has no DevTools for (the apply's start of vB), by UI
+ * Automation only: in a top-level window of `pid`, the password field (IsPassword) gets `password` through its
+ * ValuePattern, then the button named "Unlock" (the app's own label) is invoked. Answers `pressed`, or `no-field` /
+ * `no-button` when the window does not show them (yet: Chromium builds its UI Automation tree once a client asks), or the
+ * call's error. The password is data (psText), never logged.
+ */
+export async function uiaUnlock(ps: PsServer, pid: number, password: string): Promise<string> {
+  try {
+    return (
+      await ps.run(
+        `Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $A = [System.Windows.Automation.AutomationElement]; $cond = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, ${pid}); $want = ${psText(L.unlock)}; $field = $null; $button = $null; foreach ($w in $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $cond)) { foreach ($e in $w.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) { if ($null -eq $field -and $e.Current.IsPassword) { $field = $e }; if ($null -eq $button -and $e.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button -and $e.Current.Name -eq $want) { $button = $e } } }; if ($null -eq $field) { 'no-field' } elseif ($null -eq $button) { 'no-button' } else { $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue(${psText(password)}); Start-Sleep -Milliseconds 300; $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); 'pressed' }`,
+        60_000
+      )
+    ).trim()
+  } catch (err) {
+    return `failed: ${String(err).replace(password, '<password>').slice(0, 300)}`
+  }
+}
+
+/** HF (P11a T11.8): whether process `pid` runs inside a Windows job (`yes`, `no`, or why it could not be read). */
+export async function inJob(ps: PsServer, pid: number): Promise<string> {
+  await ps.win()
+  return (await ps.run(`[HrWalkHost]::InJob(${pid})`)).trim()
+}
+
+/**
+ * The Restart Manager guard (P11a T11.8 design HF): the first of `paths` that lies under `updates\applying\` (or names that
+ * folder), or null. Read as Windows reads a path: either separator, any case, `.` and `..` segments resolved, a trailing
+ * dot or space of a name dropped. Pure; `rmHolders` asks nothing about a path it names.
+ */
+export function rmRefusal(paths: readonly string[]): string | null {
+  for (const path of paths) {
+    const parts = win32
+      .normalize(path.split('/').join('\\'))
+      .split('\\')
+      .map((part) => part.replace(/[. ]+$/, '').toLowerCase())
+    for (let i = 0; i + 1 < parts.length; i++) if (parts[i] === 'updates' && parts[i + 1] === 'applying') return path
+  }
+  return null
+}
+/** The Restart Manager's holders of `files` (diagnostics only; read only), refused for any path under `updates\applying\`
+ *  (`rmRefusal`) before anything is asked. */
+export async function rmHolders(ps: PsServer, files: readonly string[]): Promise<string[]> {
+  const bad = rmRefusal(files)
+  if (bad !== null) refuse(`a Restart Manager query on a path under updates\\applying\\: ${redact(bad)}`)
+  if (files.length === 0) return []
+  await ps.win()
+  return (await ps.json<string[]>(`ConvertTo-Json -Compress -InputObject @([HrWalkRm]::Holders([string[]]@(${files.map((f) => psText(f)).join(', ')})))`)) ?? []
+}
+
+/**
+ * HF (P11a T11.8 design §1.1; Δ-35, Δ-37): the host facts behind a start acknowledgement that never came, read in G0 of
+ * every Windows part: cmd's LockBatchFilesWhenInUse in its three places, cmd.exe's file version, the OS build, whether the
+ * walk process and the PowerShell server run in a Windows job, and that job's limit flags. Written (Run.fact), never
+ * failed: a read that fails is written as such. Read only.
+ */
+export async function hostFacts(ps: PsServer, run: Run, part: string): Promise<void> {
+  const read = async (what: string, script: string): Promise<void> => {
+    try {
+      run.fact(`part ${part}: ${what}: ${(await ps.run(script, 60_000)).trim().replace(/\s*\r?\n\s*/g, '; ')}`)
+    } catch (err) {
+      run.fact(`part ${part}: ${what}: not read (${String(err).slice(0, 300)})`)
+    }
+  }
+  for (const key of ['HKLM:\\Software\\Microsoft\\Command Processor', 'HKLM:\\Software\\WOW6432Node\\Microsoft\\Command Processor', 'HKCU:\\Software\\Microsoft\\Command Processor']) {
+    await read(
+      `${key} LockBatchFilesWhenInUse`,
+      `$k = ${psText(key)}; if (-not (Test-Path -LiteralPath $k)) { 'absent (no key)' } else { $p = Get-ItemProperty -LiteralPath $k -ErrorAction SilentlyContinue; if ($null -ne $p -and $null -ne $p.LockBatchFilesWhenInUse) { [string]$p.LockBatchFilesWhenInUse } else { 'absent (no value)' } }`
+    )
+  }
+  await read(
+    'cmd.exe file version',
+    "$v = (Get-Item -LiteralPath (Join-Path $env:SystemRoot 'System32\\cmd.exe')).VersionInfo; '' + $v.FileMajorPart + '.' + $v.FileMinorPart + '.' + $v.FileBuildPart + '.' + $v.FilePrivatePart + ' (product ' + $v.ProductMajorPart + '.' + $v.ProductMinorPart + '.' + $v.ProductBuildPart + '.' + $v.ProductPrivatePart + ')'"
+  )
+  await read('OS', "$k = Get-ItemProperty -LiteralPath 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion'; '' + $k.ProductName + ', ' + $k.DisplayVersion + ', build ' + $k.CurrentBuild + '.' + $k.UBR + ', ' + $env:PROCESSOR_ARCHITECTURE")
+  try {
+    await ps.win()
+  } catch (err) {
+    run.fact(`part ${part}: the job reads: not read (${String(err).slice(0, 300)})`)
+    return
+  }
+  await read(`the walk process ${process.pid} in a job`, `[HrWalkHost]::InJob(${process.pid})`)
+  await read(`the PowerShell server ${ps.pid}'s job (a child shares its parent's unless it broke away)`, '[HrWalkHost]::OwnJob()')
+}
+
+/**
+ * Design §2.1's "Norton's history delta", as far as Windows shows it without the security program's own window (T1.1's
+ * av-state.ps1, read only): the antivirus products Windows lists (name, productState) and the Application log's events of
+ * Norton-family providers since `since` (count, by provider and id). Never fails: a read that fails says so.
+ */
+export async function securityState(ps: PsServer, since: number): Promise<string> {
+  try {
+    return (
+      await ps.run(
+        `$p = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.displayName + ' 0x' + ('{0:X6}' -f [int]$_.productState) }); $e = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = [DateTimeOffset]::FromUnixTimeMilliseconds(${Math.round(since)}).LocalDateTime } -ErrorAction SilentlyContinue | Where-Object { $_.ProviderName -match 'Norton|Symantec|NortonLifeLock|Gen Digital' }); $g = @($e | Group-Object ProviderName, Id | ForEach-Object { [string]$_.Name + ' x' + $_.Count }); 'products: ' + ($p -join '; ') + '; Norton-family Application-log events since: ' + $e.Count + $(if ($g.Count -gt 0) { ' (' + ($g -join ', ') + ')' } else { '' })`,
+        120_000
+      )
+    ).trim()
+  } catch (err) {
+    return `not read (${String(err).slice(0, 300)})`
+  }
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // The run folder and its builds
 
@@ -720,6 +914,8 @@ export class Run {
   readonly logDir: string
   readonly logFile: string
   readonly timingFile: string
+  /** HF's host facts (P11a T11.8), one line each, beside the log. */
+  readonly factsFile: string
   constructor(
     readonly id: string,
     readonly dir: string
@@ -729,12 +925,18 @@ export class Run {
     fs.mkdirSync(this.logDir, { recursive: true })
     this.logFile = join(this.logDir, 'walk-log.txt')
     this.timingFile = join(this.logDir, 'timing.tsv')
+    this.factsFile = join(this.logDir, 'host-facts.txt')
   }
   /** A line for the run's log (and the console), the user's folders named by their variables. */
   log(line: string): void {
     const text = `${new Date().toISOString()} ${redact(line)}`
     fs.appendFileSync(this.logFile, `${text}\n`)
     console.log(`update-walk: ${text}`)
+  }
+  /** A host fact (HF): into host-facts.txt and the log. */
+  fact(line: string): void {
+    fs.appendFileSync(this.factsFile, `${new Date().toISOString()} ${redact(line)}\n`)
+    this.log(`HF: ${line}`)
   }
   time(label: string, ms: number, leg = '-'): void {
     fs.appendFileSync(this.timingFile, `${new Date().toISOString()}\t${leg}\t${label}\t${Math.round(ms)}\n`)
@@ -1140,27 +1342,36 @@ export async function makeBuilds(run: Run): Promise<BuildsManifest> {
 // ---------------------------------------------------------------------------------------------------------------------
 // Roots (B5)
 
-export type Leg = 'A' | 'N' | 'E'
+/** A: a folder in the run folder under the temp folder; N: the non-ASCII one there; E: the stick's walk folder (part 3);
+ *  TF and TE (part 5, P11a T11.8): the timing legs' walk folders on the USB 2 stick (F:) and the USB 3 stick (E:). */
+export type Leg = 'A' | 'N' | 'E' | 'TF' | 'TE'
 export interface Root {
   row: string
   leg: Leg
   /** The real folder. */
   dir: string
-  /** The `subst` letter over it (legs A and E), or null. */
+  /** The `subst` letter over it (every leg but N), or null. */
   letter: string | null
   /** The root as the app sees it, with one trailing backslash: `X:\`, or the folder (leg N). */
   path: string
   /** The marked run folder it lies in. */
   runDir: string
+  /** Kept past its row's CLEAN (its letter removed, its folder left) for a later part (`LAST_VARIABLE`); the final
+   *  teardown removes it with its run folder. */
+  kept?: boolean
 }
 /** A file or folder under the root, as the app sees it. */
 export const at = (root: Root, ...rel: string[]): string => join(root.path, ...rel)
 
-/** The allowed parents (B5): the OS temp folder's real path, and the stick's walk folder when given. */
+/** The allowed parents (B5): the OS temp folder's real path, and the sticks' walk folders when given. */
 export function allowedParents(): string[] {
   const parents = [realTemp()]
   const stick = process.env[STICK_VARIABLE]
   if (stick !== undefined && stick !== '') parents.push(stickParent(stick))
+  for (const leg of ['TF', 'TE'] as const) {
+    const folder = process.env[timingVariable(leg)]
+    if (folder !== undefined && folder !== '') parents.push(timingParent(folder, leg))
+  }
   return parents
 }
 export function stickParent(stick: string): string {
@@ -1169,13 +1380,32 @@ export function stickParent(stick: string): string {
   if (letter === 'C' || letter === 'D' || letter === 'F') refuse(`the stick may not be ${letter}: (D: is a real Kit, F: is refused, C: is no stick)`)
   return stick
 }
+export const timingVariable = (leg: 'TF' | 'TE'): string => (leg === 'TF' ? TIMING_F_VARIABLE : TIMING_E_VARIABLE)
+/** A timing leg's walk folder (P11a T11.8; the brief's only places on the sticks): TF `<letter>:\HR-P7\T11.8`, TE
+ *  `<letter>:\HR-P11a\T11.8`; never C: (no stick) or D: (a real Kit). */
+export function timingParent(folder: string, leg: 'TF' | 'TE'): string {
+  const shape = leg === 'TF' ? /^[A-Za-z]:\\HR-P7\\T11\.8$/ : /^[A-Za-z]:\\HR-P11a\\T11\.8$/
+  if (!shape.test(folder)) refuse(`${timingVariable(leg)} is not <letter>:\\${leg === 'TF' ? 'HR-P7' : 'HR-P11a'}\\T11.8`)
+  const letter = folder[0]!.toUpperCase()
+  if (letter === 'C' || letter === 'D') refuse(`a timing leg may not be on ${letter}: (D: is a real Kit, C: is no stick)`)
+  return folder
+}
+/** The timing legs' walk folders on F: (an F: path is let through only inside one). */
+function fParents(): string[] {
+  const out: string[] = []
+  for (const leg of ['TF', 'TE'] as const) {
+    const folder = process.env[timingVariable(leg)]
+    if (folder !== undefined && folder !== '' && folder[0]!.toUpperCase() === 'F') out.push(timingParent(folder, leg))
+  }
+  return out
+}
 
 /** The guard on a path the walk would make a root, write or delete (B5); throws GuardRefusal. */
 export function checkPlace(path: string, kind: 'new-root' | 'delete'): void {
   if (!isAbsolute(path) || !/^[A-Za-z]:\\/.test(path)) refuse(`not an absolute drive path: ${redact(path)}`)
   const letter = path[0]!.toUpperCase()
   if (letter === 'D') refuse('D: is a real Kit and is never touched')
-  if (letter === 'F') refuse('F: is refused (no F: leg)')
+  if (letter === 'F' && !fParents().some((p) => inside(p, path))) refuse('F: is refused outside the timing leg\u{2019}s walk folder (P11a T11.8)')
   if (/^[A-Za-z]:\\?$/.test(path)) refuse('a drive root is never a walk path')
   const parents = allowedParents()
   const parent = parents.find((p) => inside(p, path))
@@ -1202,6 +1432,120 @@ export function substListing(): Map<string, string> {
 export function checkSubst(letter: string, dir: string): void {
   const target = substListing().get(letter.toUpperCase())
   if (target === undefined || comparable(target) !== comparable(dir)) refuse(`the subst letter ${letter}: does not map to the row's folder (${target === undefined ? 'unmapped' : redact(target)})`)
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The timing leg's means (P11a T11.8; G-39, W-6; T11.8 design.md §2 as ruled in design-rulings.md)
+
+/** Q12: the walk's last part (LAST_VARIABLE, 3 to 7; unset: 3). */
+export function lastPart(): number {
+  const value = process.env[LAST_VARIABLE]
+  if (value === undefined || value === '') return 3
+  if (!/^[3-7]$/.test(value)) refuse(`${LAST_VARIABLE} is no part from 3 to 7`)
+  return Number(value)
+}
+
+/**
+ * Q11 on usb-port-speed.ps1's output (its lines `port <n>: status …, bcdUSB <hex>, legacy speed <n>,
+ * operatingAtSuperSpeed=<bool> superSpeedCapable=<bool>`): the line of `port`, and whether it reads USB 2 (bcdUSB 0210 and
+ * operatingAtSuperSpeed=False); `why` names a refusal. Pure.
+ */
+export function usbVerdict(output: string, port: number): { usb2: boolean; line: string | null; why: string } {
+  const line =
+    output
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .find((l) => l.startsWith(`port ${port}:`)) ?? null
+  if (line === null) return { usb2: false, line, why: `no line for port ${port}` }
+  if (!/, bcdUSB 0210,/.test(line)) return { usb2: false, line, why: `port ${port} does not read bcdUSB 0210` }
+  if (!/\boperatingAtSuperSpeed=False\b/.test(line)) return { usb2: false, line, why: `port ${port} does not read operatingAtSuperSpeed=False` }
+  return { usb2: true, line, why: '' }
+}
+
+/** Q11: usb-port-speed.ps1 (USB_SCRIPT_VARIABLE) on the TF stick's hub port (USB_PORT_VARIABLE), read only; refuses
+ *  (GuardRefusal) unless the port reads USB 2. Answers the port's line, which `log` gets too. */
+export function checkUsb2(log: (line: string) => void, what: string): string {
+  const script = process.env[USB_SCRIPT_VARIABLE] ?? ''
+  const port = process.env[USB_PORT_VARIABLE] ?? ''
+  if (!isAbsolute(script) || basename(script).toLowerCase() !== 'usb-port-speed.ps1' || !fs.existsSync(script)) refuse(`${USB_SCRIPT_VARIABLE} names no usb-port-speed.ps1`)
+  if (!/^\d{1,3}$/.test(port)) refuse(`${USB_PORT_VARIABLE} is no hub port number`)
+  const res = spawnSync(join(SYSTEM32(), 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, '-Ports', port], {
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 60_000
+  })
+  const out = String(res.stdout ?? '')
+  const v = usbVerdict(out, Number(port))
+  log(`USB check (${what}): ${v.line ?? `no line for port ${port} (exit ${String(res.status)}): ${`${out} ${String(res.stderr ?? '')}`.replace(/\s+/g, ' ').trim().slice(0, 300)}`}`)
+  if (!v.usb2) refuse(`the TF stick is not on USB 2 (Q11): ${v.why}`)
+  return v.line!
+}
+
+/**
+ * Q2 (W-6): the restart dialog's number of minutes from the worst "press to the new window" of every run:
+ * ceil(max(1.25 x worst, worst + 30 s) / 60 s). Above the worst: the dialog's help sends a buyer to the start file after
+ * that time, which then shows nothing for about 25 s (S-13) while the update may still run; the 25 % covers computers
+ * slower than the walk's. A worst case that is no time (no run) throws a RangeError. Pure.
+ */
+export function statedMinutes(worstMs: number): number {
+  if (!Number.isFinite(worstMs) || worstMs < 0) throw new RangeError(`no worst case to state (${worstMs})`)
+  return Math.ceil(Math.max(1.25 * worstMs, worstMs + 30_000) / 60_000)
+}
+
+/** The run's folders on the sticks (leg E's `<stick>\<run>`, legs TF and TE's `<folder>\hr-walk-<run>`), each only when its
+ *  marker names this run: what the final teardown removes beside the run folder. */
+export function stickRunDirs(run: Run): string[] {
+  const dirs: string[] = []
+  const add = (dir: string): void => {
+    try {
+      if ((JSON.parse(fs.readFileSync(join(dir, RUN_MARKER), 'utf8')) as { run?: unknown }).run === run.id) dirs.push(dir)
+    } catch {
+      // absent, or no marker of this run: not the run's
+    }
+  }
+  const stick = process.env[STICK_VARIABLE]
+  if (stick !== undefined && stick !== '') add(join(stickParent(stick), run.id))
+  for (const leg of ['TF', 'TE'] as const) {
+    const folder = process.env[timingVariable(leg)]
+    if (folder !== undefined && folder !== '') add(join(timingParent(folder, leg), `hr-walk-${run.id}`))
+  }
+  return dirs
+}
+
+/**
+ * Design §2.2: `count` plain-text files of at least `bytes` bytes each in `dir` (made if absent; a file of the same name
+ * is written again), by spike 1's gen-text.js method: one 32-bit LCG stream from `seed`, words of one to three of twenty
+ * made-up syllables, numbered sections of 60 to 139 words. No real data, no real name. Answers the paths, in order.
+ */
+export async function writeWalkTexts(dir: string, count: number, bytes: number, seed: number): Promise<string[]> {
+  const syllables = ['ka', 'lo', 'mi', 'ren', 'to', 'sa', 'vi', 'den', 'ul', 'tra', 'mon', 'es', 'ri', 'qua', 'bel', 'nor', 'fi', 'ga', 'hel', 'pon']
+  let state = seed >>> 0
+  const rnd = (k: number): number => {
+    state = (Math.imul(state, 1103515245) + 12345) >>> 0
+    return (state >>> 16) % k
+  }
+  const word = (): string => {
+    let w = ''
+    for (let i = 1 + rnd(3); i > 0; i--) w += syllables[rnd(syllables.length)]
+    return w
+  }
+  fs.mkdirSync(dir, { recursive: true })
+  const paths: string[] = []
+  for (let f = 1; f <= count; f++) {
+    const parts: string[] = []
+    let written = 0
+    for (let section = 1; written < bytes; section++) {
+      let s = `Section ${f}.${section}. `
+      for (let i = 60 + rnd(80); i > 0; i--) s += word() + (rnd(12) === 0 ? '. ' : ' ')
+      s += '\n\n'
+      parts.push(s)
+      written += Buffer.byteLength(s)
+    }
+    const path = join(dir, `t118-doc-${String(f).padStart(3, '0')}.txt`)
+    await fs.promises.writeFile(path, parts.join(''))
+    paths.push(path)
+  }
+  return paths
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -2007,17 +2351,20 @@ export class Row {
 
   // ---- roots
 
-  /** A new root (B5): an empty, marked folder, its layout, and a `subst` letter on legs A and E. */
-  root(leg: Leg, opts: { gate?: boolean; suffix?: string; exe?: 'vA' | 'none' } = {}): Root {
+  /** A new root (B5): an empty, marked folder, its layout, and a `subst` letter on every leg but N. Leg TF reads the USB
+   *  check first (Q11). `keep`: the root outlives the row's CLEAN (Root.kept). */
+  root(leg: Leg, opts: { gate?: boolean; suffix?: string; exe?: 'vA' | 'none'; keep?: boolean } = {}): Root {
     const m = this.walk.manifest
     let runDir: string
     let dir: string
-    if (leg === 'E') {
-      const stick = process.env[STICK_VARIABLE]
-      if (stick === undefined || stick === '') refuse(`leg E needs ${STICK_VARIABLE}`)
-      const parent = stickParent(stick!)
+    if (leg === 'E' || leg === 'TF' || leg === 'TE') {
+      const variable = leg === 'E' ? STICK_VARIABLE : timingVariable(leg)
+      const folder = process.env[variable]
+      if (folder === undefined || folder === '') refuse(`leg ${leg} needs ${variable}`)
+      const parent = leg === 'E' ? stickParent(folder!) : timingParent(folder!, leg)
+      if (leg === 'TF') checkUsb2((line) => this.note(line), `root ${this.name}${opts.suffix ?? ''}`)
       if (!fs.existsSync(parent)) fs.mkdirSync(parent, { recursive: true })
-      runDir = join(parent, this.run.id)
+      runDir = join(parent, leg === 'E' ? this.run.id : `hr-walk-${this.run.id}`)
       if (!fs.existsSync(runDir)) {
         fs.mkdirSync(runDir)
         fs.writeFileSync(join(runDir, RUN_MARKER), `${JSON.stringify({ run: this.run.id, created: new Date().toISOString(), part: this.walk.part })}\n`, { flag: 'wx' })
@@ -2031,7 +2378,7 @@ export class Row {
     fs.mkdirSync(dir)
     const letter = leg === 'N' ? null : substFree(dir)
     if (letter !== null) checkSubst(letter, dir)
-    const root: Root = { row: this.name, leg, dir, letter, path: letter === null ? `${dir}\\` : `${letter}:\\`, runDir }
+    const root: Root = { row: this.name, leg, dir, letter, path: letter === null ? `${dir}\\` : `${letter}:\\`, runDir, ...(opts.keep === true ? { kept: true } : {}) }
     this.roots.push(root)
     const t0 = Date.now()
     if (opts.exe !== 'none') fs.copyFileSync(m.vA.exe, at(root, exeName(VA)), fs.constants.COPYFILE_EXCL)
@@ -2042,7 +2389,7 @@ export class Row {
     fs.cpSync(m.manifests, at(root, 'model-manifests'), { recursive: true, errorOnExist: true })
     fs.mkdirSync(at(root, 'models'))
     this.run.time('root made (copies)', Date.now() - t0, leg)
-    this.note(`root ${leg}${letter === null ? '' : ` on ${letter}:`} made`)
+    this.note(`root ${leg}${letter === null ? '' : ` on ${letter}:`} made${root.kept === true ? ` (kept past the row for a later part, ${LAST_VARIABLE}=${lastPart()})` : ''}`)
     return root
   }
 
@@ -2468,8 +2815,9 @@ export class Row {
   }
 
   /** Ends an app gracefully (`close`: window.close() over DevTools; `taskkill`: taskkill /PID main, no /F), waits for its
-   *  tree and the lockfile to go; forces the tree by id when it does not within 60 s (noted). */
-  async quit(app: AppRun, how: 'close' | 'taskkill' = 'taskkill'): Promise<void> {
+   *  tree and the lockfile to go; forces the tree by id when it does not within `ms` (60 s; part 5's large workspace
+   *  locks for longer) (noted). */
+  async quit(app: AppRun, how: 'close' | 'taskkill' = 'taskkill', ms = 60_000): Promise<void> {
     const t0 = Date.now()
     const pids = treeOf(app.stubPid, await processes(this.ps)).map((p) => p.pid)
     if (pids.length === 0) return
@@ -2478,10 +2826,10 @@ export class Row {
     } else {
       await this.kill(app.mainPid, 'graceful quit', true)
     }
-    const until = Date.now() + 60_000
+    const until = Date.now() + ms
     while (pids.some(alive) && Date.now() < until) await nap(250)
     if (pids.some(alive)) {
-      this.note(`${app.kind} ${basename(app.exe)} did not end within 60 s of its quit: forced`)
+      this.note(`${app.kind} ${basename(app.exe)} did not end within ${Math.round(ms / 1000)} s of its quit: forced`)
       for (const pid of pids.filter(alive)) await this.kill(pid, 'quit did not end the app')
     }
     const lock = join(walkProfile(), 'lockfile')
@@ -2634,11 +2982,16 @@ export class Row {
     }
     const lockUntil = Date.now() + 30_000
     while (fs.existsSync(join(walkProfile(), 'lockfile')) && Date.now() < lockUntil) await nap(200)
+    for (const root of this.roots) this.handoffFacts(root)
     for (const root of this.roots.splice(0)) {
       try {
         if (root.letter !== null) {
           checkSubst(root.letter, root.dir)
           if (!substRemove(root.letter)) problems.push(`the letter ${root.letter}: could not be removed`)
+        }
+        if (root.kept === true) {
+          this.run.log(`row ${this.name} CLEAN: the root ${redact(root.dir)} is kept for a later part (${LAST_VARIABLE}=${lastPart()})`)
+          continue
         }
         checkPlace(root.dir, 'delete')
         fs.rmSync(root.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
@@ -2656,6 +3009,22 @@ export class Row {
     if (this.walk.part !== '0' && !this.walk.decoysAlive()) problems.push('a decoy did not survive the row')
     this.run.log(`row ${this.name} CLEAN: ${problems.length === 0 ? 'clean' : problems.join(' | ')}`)
     return problems
+  }
+
+  /** HF at the row's end (P11a T11.8 design §1.1; read only, never failed): each `handoff-no-ack` line of the root's
+   *  update.log, and its hand-offs whose `started` never came (`handoff-spawned` lines against `handoff-started` ones). */
+  handoffFacts(root: Root): void {
+    try {
+      const lines = logLines(root)
+      if (lines.length === 0) return
+      const count = (event: string): number => lines.filter((l) => isLine(l, appWriter, event)).length
+      const noAck = lines.filter((l) => isLine(l, appWriter, 'handoff-no-ack'))
+      this.run.fact(
+        `part ${this.walk.part} row ${this.name} root ${root.leg}: ${count('handoff-spawned')} handoff-spawned, ${count('handoff-started')} handoff-started; handoff-no-ack: ${noAck.length === 0 ? 'none' : noAck.join(' / ')}`
+      )
+    } catch (err) {
+      this.run.log(`HF: the update.log of root ${root.leg} not read: ${String(err)}`)
+    }
   }
 
   /** The row's processes: from its roots or a recorded per-start folder (created after the row began), and the apply's cmd. */

@@ -7,7 +7,16 @@
 //   0  builds vA 0.1.66-e2e, vB 0.1.67-e2e and the stub, and signs the seven update files (about 8 min; no window);
 //   1  G0, W1, K1, K1b, K2, K3, K4, K5 (about 16 min);
 //   2  G0, R, M1, M2, M3, M4, X1, CE3, D1, OD-2 (about 14 min);
-//   3  G0, W2-NA, K-NA, W-E, K-E, F-E, then the final teardown (about 6 min; HILBERTRAUM_UPDATE_WALK_STICK).
+//   3  G0, W2-NA, K-NA, W-E, K-E, F-E, then the final teardown (about 6 min; HILBERTRAUM_UPDATE_WALK_STICK);
+//   5  (P11a T11.8, Windows only, this box) G0, TM-F, TM-E, S10: the restart's timing on the USB 2 stick (TM-F, its
+//      walk folder HILBERTRAUM_UPDATE_WALK_TIMING_F = <letter>:\HR-P7\T11.8, its port read by the usb-port-speed.ps1
+//      HILBERTRAUM_UPDATE_WALK_USB_SCRIPT names on HILBERTRAUM_UPDATE_WALK_USB_PORT before every root and run) and on the
+//      USB 3 stick (TM-E, HILBERTRAUM_UPDATE_WALK_TIMING_E = <letter>:\HR-P11a\T11.8), each with the engine the app
+//      installs (the internet used for that install only) and the model file HILBERTRAUM_UPDATE_WALK_MODEL names (read
+//      only), three runs each on a large generated workspace; and OD-2's fifth measurement on the USB 2 stick (S10).
+//      About 3 h; the times and the dialog's number go to restart-timing.txt beside the walk log.
+// HILBERTRAUM_UPDATE_WALK_LAST (3 to 7, default 3) names the walk's last part: the final teardown runs at its end, and
+// part 5 keeps its TM-F root for part 7 while the last part is later than 5.
 // Parts 1 to 3 use part 0's run folder (HILBERTRAUM_UPDATE_WALK_RUN, or the only one). Part 0 with
 // HILBERTRAUM_UPDATE_WALK_RUN set builds again in that run folder (its id and path kept): beside the old builds, which
 // the new ones replace once they pass part 0's checks. For debugging,
@@ -23,8 +32,8 @@
 // with `--maxWorkers=1 --no-file-parallelism`, one file, no other vitest run at the same time.
 //
 // Each row's result goes into the run marker (passed, failed, or stopped by UNTIL, which is never a pass); part 0's new
-// builds empty them. Part 3's final teardown removes the run folder only when every row of parts 1 to 3 passed in this
-// run; the walk log and timing live beside it in `hr-walk-<run>-logs\`, which nothing removes. At each part's open the
+// builds empty them. The last part's final teardown removes the run folder only when every row of every part up to it
+// passed in this run; the walk log and timing live beside it in `hr-walk-<run>-logs\`, which nothing removes. At each part's open the
 // builds' commit is compared with HEAD (BUILD_PATHS: `apps/desktop/src`, `launchers`, `scripts/release`, and the
 // packaging config, the app's package.json and the lockfile): a change there fails G0.
 //
@@ -42,9 +51,9 @@
 // so it cannot pass only because it came before the notice was drawn.
 
 import { spawnSync } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import * as fs from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, isAbsolute, join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { en } from '../../src/shared/i18n/en'
 import { hangBudgetMs, testBudgetMs } from '../helpers/hang-budget'
@@ -56,12 +65,16 @@ import {
   type NativeBox,
   PageClosed,
   type PageSignal,
+  PsServer,
   type StartsWatch,
   GuardRefusal,
   L,
   L_DE,
+  LAST_VARIABLE,
+  MODEL_VARIABLE,
   type Root,
   Row,
+  START_FILES,
   STICK_VARIABLE,
   StopAfter,
   type UpdateId,
@@ -88,15 +101,19 @@ import {
   checkPlace,
   checkSubst,
   checkT,
+  checkUsb2,
   clipboardText,
   comparable,
   exeName,
   fileSha,
   filesIn,
+  hostFacts,
+  inJob,
   isLine,
   keyChord,
   keyValues,
   lastBoxPress,
+  lastPart,
   lastResultLines,
   makeBuilds,
   nap,
@@ -107,16 +124,25 @@ import {
   realTemp,
   redact,
   retryWhileHeld,
+  rmHolders,
+  rmRefusal,
+  securityState,
   setClipboardText,
+  statedMinutes,
   stickParent,
+  stickRunDirs,
   substFree,
   substRemove,
+  timingParent,
   treeOf,
   uiaBoxPress,
   uiaBoxes,
+  uiaNames,
+  uiaUnlock,
   walkProfile,
   watchApplying,
-  windowsOf
+  windowsOf,
+  writeWalkTexts
 } from '../helpers/update-walk'
 
 const ON = process.env[WALK_VARIABLE] === '1'
@@ -129,12 +155,13 @@ const PASS = 'walk-7b-scratch-pass-0001'
  *  every launch-<n> and finish-<n> (record "Markers on the lock", W-7), and cap (c) takes the lowest free one. */
 const CONTINUE_N = 1
 const DOC_TITLE = 'walk-doc'
-/** Each part's rows (F10): every one must have passed in this run before part 3's final teardown removes the run folder;
- *  a row whose name is not its part's is refused. */
+/** Each part's rows (F10): every one of every part up to the last (Q12) must have passed in this run before the final
+ *  teardown removes the run folder; a row whose name is not its part's is refused. */
 const PART_ROWS: Record<string, readonly string[]> = {
   '1': ['G0', 'W1', 'K1', 'K1b', 'K2', 'K3', 'K4', 'K5'],
   '2': ['G0', 'R', 'M1', 'M2', 'M3', 'M4', 'X1', 'CE3', 'D1', 'OD-2'],
-  '3': ['G0', 'W2-NA', 'K-NA', 'W-E', 'K-E', 'F-E']
+  '3': ['G0', 'W2-NA', 'K-NA', 'W-E', 'K-E', 'F-E'],
+  '5': ['G0', 'TM-F', 'TM-E', 'S10']
 }
 
 let walk: Walk
@@ -289,11 +316,13 @@ async function english(app: AppRun): Promise<void> {
 }
 
 /** Through the gate to the app shell (create or unlock), English saved in the settings too: the window applies a
- *  setting it did not pick itself only when it loads the settings, so a changed language takes a reload. */
-async function toShell(r: Noter, app: AppRun): Promise<void> {
-  const said = await page(app).run<string[]>(`return await w.toShell(${JSON.stringify(PASS)})`, 240_000)
+ *  setting it did not pick itself only when it loads the settings, so a changed language takes a reload. `pass`: the
+ *  workspace's password (part 5's large workspace has its own, T11.8 design §2.2); `gateMs`: the page's bound on the gate
+ *  (that workspace's unlock on a USB 2 stick takes minutes). */
+async function toShell(r: Noter, app: AppRun, pass = PASS, gateMs = 120_000): Promise<void> {
+  const said = await page(app).run<string[]>(`return await w.toShell(${JSON.stringify(pass)}, ${gateMs})`, gateMs + 120_000)
   r.note(`gate: ${said.join(' / ')}`)
-  await language(r, app, 'en', L.settings)
+  await language(r, app, 'en', L.settings, pass)
 }
 
 /** The create form (two password fields), from the welcome. */
@@ -374,6 +403,9 @@ interface Pressed {
   f: Facts
   stop(): void
   at: number
+  /** When the old app's main and its stub were seen gone (20 ms polls; null: not seen), for part 5's segments. */
+  mainExit?: number | null
+  stubExit?: number | null
 }
 
 function facts(root: Root, offset: number, mainPid: number, n: number, snap: ApplyingSnapshot | null, id: UpdateId, startIds: Map<string, bigint | null>): Facts {
@@ -382,8 +414,9 @@ function facts(root: Root, offset: number, mainPid: number, n: number, snap: App
 }
 
 /** "Restart and update" (or `label`) pressed and confirmed; the app's tree is waited out (the acknowledgement plus its
- *  quit). `startIds` defaults to the root's start files' ids now. */
-async function pressRestart(r: Row, root: Root, app: AppRun, id: UpdateId, opts: { label?: string; n?: number; startIds?: Map<string, bigint | null> } = {}): Promise<Pressed> {
+ *  quit) for `goneMs` (60 s; part 5's large workspace locks for longer). `startIds` defaults to the root's start files'
+ *  ids now. */
+async function pressRestart(r: Row, root: Root, app: AppRun, id: UpdateId, opts: { label?: string; n?: number; startIds?: Map<string, bigint | null>; goneMs?: number } = {}): Promise<Pressed> {
   const offset = r.logCount(root)
   const startIds = opts.startIds ?? r.startFileIds(root)
   // Cap (c): the app makes the lowest free finish-<n>; `n` must be it before the press.
@@ -420,7 +453,8 @@ async function pressRestart(r: Row, root: Root, app: AppRun, id: UpdateId, opts:
   // fix); the apply waits for the stub (record §5.11, spike 1's budget). Polled every 20 ms: each exit to within that.
   let mainExit: number | null = null
   let stubExit: number | null = null
-  const until = Date.now() + 60_000
+  const goneMs = opts.goneMs ?? 60_000
+  const until = Date.now() + goneMs
   while (pids.some(alive) && Date.now() < until) {
     const now = Date.now()
     if (mainExit === null && !alive(app.mainPid)) mainExit = now
@@ -434,7 +468,7 @@ async function pressRestart(r: Row, root: Root, app: AppRun, id: UpdateId, opts:
   app.page = null
   if (pids.some(alive)) {
     watch.stop()
-    throw new Error('the app did not end within 60 s of the confirmed restart')
+    throw new Error(`the app did not end within ${Math.round(goneMs / 1000)} s of the confirmed restart`)
   }
   r.run.time('press to the app gone', Date.now() - pressed, root.leg)
   if (mainExit !== null && stubExit !== null) {
@@ -442,7 +476,7 @@ async function pressRestart(r: Row, root: Root, app: AppRun, id: UpdateId, opts:
     r.note(`the old app at the hand-off: main ${app.mainPid} ended ${mainExit - pressed} ms after the press, its stub ${app.stubPid} ${stubExit - mainExit} ms after main (20 ms polls)`)
   }
   if (watch.snap.stale.length > 0) r.note(`applying/ held files from before the press (F3: counted only once made or written again): ${watch.snap.stale.join(', ')}; counted so far: ${watch.snap.names.join(', ')}`)
-  return { f: facts(root, offset, app.mainPid, n, watch.snap, id, startIds), stop: watch.stop, at: pressed }
+  return { f: facts(root, offset, app.mainPid, n, watch.snap, id, startIds), stop: watch.stop, at: pressed, mainExit, stubExit }
 }
 
 function lines(r: Row, p: Pressed): string[] {
@@ -584,14 +618,14 @@ async function supportRead(r: Row, app: AppRun, where: 'settings' | 'gate' | 'he
 
 /** A UI language saved in the settings (and the window's mirror), the window reloaded when it shows another, waited for
  *  in the navigation (through the gate again if the reload shows it). */
-async function language(r: Noter, app: AppRun, lang: 'en' | 'de', settingsLabel: string): Promise<void> {
+async function language(r: Noter, app: AppRun, lang: 'en' | 'de', settingsLabel: string, pass = PASS): Promise<void> {
   const shows = `[...document.querySelectorAll('nav.sidebar .nav-label')].some((x) => x.textContent === ${JSON.stringify(settingsLabel)})`
   await page(app).eval(`localStorage.setItem('hilbertraum.uiLanguage', '${lang}'); window.api.updateSettings({ uiLanguage: '${lang}' }).then(() => 'ok')`, 30_000)
   if (await page(app).eval<boolean>(shows, 10_000)) return
   await page(app).eval("setTimeout(() => location.reload(), 100); 'ok'", 10_000)
   await nap(2500)
   await settle(app)
-  const said = await page(app).run<string[]>(`return await w.toShell(${JSON.stringify(PASS)})`, 240_000)
+  const said = await page(app).run<string[]>(`return await w.toShell(${JSON.stringify(pass)})`, 240_000)
   if (said.length > 1) r.note(`gate after the reload: ${said.join(' / ')}`)
   await page(app).run(`return await w.until(() => ${shows}, 'the ${lang} navigation', 30000) && 'ok'`, 40_000)
 }
@@ -836,6 +870,15 @@ async function g0(r: Row): Promise<void> {
     await refused('a stick path outside its walk folder', () => checkPlace(`${stick.slice(0, 3)}HR-P7\\other\\x`, 'new-root'))
   }
   expect(refusals.length).toBe(walk.part === '3' ? 11 : 10)
+  // (3b) P11a T11.8: the Restart Manager guard (every part); part 5's timing folders of another shape or on D:. With
+  // part 5's TF folder on F:, the F: probe above still meets the refusal: it lies outside that folder.
+  const t118 = refusals.length
+  await refused('a Restart Manager query on a path under updates\\applying\\', () => rmHolders(r.ps, [join(walk.run.dir, 'g0', 'updates', 'applying', 'apply.cmd')]))
+  if (walk.part === '5') {
+    await refused('a TF walk folder of another shape', () => timingParent('F:\\HR-P7\\T7.7b', 'TF'))
+    await refused('a timing walk folder on D:', () => timingParent('D:\\HR-P11a\\T11.8', 'TE'))
+  }
+  expect(refusals.length - t118, 'the T11.8 probes refused').toBe(walk.part === '5' ? 3 : 1)
   expect(walk.decoysAlive(), 'the decoys survived the probes').toBe(true)
   // (4) each build is the walk's; (5) three distinct builds, unchanged since part 0.
   for (const b of [m.vA, m.vB, m.stub]) {
@@ -846,6 +889,8 @@ async function g0(r: Row): Promise<void> {
   for (const [id, u] of Object.entries(m.updates)) expect(fileSha(u.file), `${id} is unchanged since part 0`).toBe(u.sha256)
   // (6) F8: the builds are HEAD's in what they build and run (read at the part's open; a change elsewhere only logged).
   expect(walk.buildsDrift, 'F8: the builds against HEAD in BUILD_PATHS').toBeNull()
+  // (7) HF (P11a T11.8 design §1.1): the host facts, written to host-facts.txt beside the walk log, never failed.
+  await hostFacts(r.ps, walk.run, walk.part)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1940,6 +1985,23 @@ async function reviewWithNote(r: Row, app: AppRun): Promise<ReviewNote> {
   return rv
 }
 
+/** OD-2's m5 and part 5's S10 (Q17): a watch in the page that presses the slot's Quit as soon as it stands while the
+ *  import copies (S-16's final-click signal first); `pressed: false` once the import went idle, or after 30 s. */
+const M5_WATCH =
+  "window.__m5 = (async () => { const end = Date.now() + 30000; const seen = []; for (;;) { const s = await window.api.updatesStatus(); const q = w.buttons(w.L.quitApp)[0]; const now = s.import.state + (q ? '+quit' : ''); if (seen[seen.length - 1] !== now) seen.push(now); if (q && s.import.state === 'copying') { w.signal('final-click', { pressed: true, seen }); q.click(); return { pressed: true, seen } } if (Date.now() > end || (s.import.state === 'idle' && seen.length > 2)) return { pressed: false, seen } ; await w.sleep(20) } })(); return 'watching'"
+
+/** m5's end (OD-2, S10): once the next start's sweep has run, no staging folder without staged.json, no .incoming-*. */
+async function noHalfImport(r: Row, root: Root, va: AppRun, what: string): Promise<void> {
+  await page(va).run("const end = Date.now() + 60000; for (;;) { const s = await window.api.updatesStatus(); if (!(s.drive.kind === 'prepared' && s.drive.sweeping)) return 'ok'; if (Date.now() > end) return 'sweeping'; await w.sleep(250) }", 70_000)
+  const updatesDir = at(root, 'updates')
+  const staging = join(updatesDir, 'staging')
+  const half = fs.existsSync(staging) ? fs.readdirSync(staging).filter((v) => !fs.existsSync(join(staging, v, 'staged.json'))) : []
+  const incoming = fs.readdirSync(updatesDir).filter((n) => n.startsWith('.incoming-'))
+  r.note(`${what}: after the next start: staging ${fs.existsSync(staging) ? fs.readdirSync(staging).join(', ') || 'empty' : 'absent'}; .incoming-* ${incoming.join(', ') || 'none'}`)
+  expect(half, `${what}: no staging folder without staged.json`).toEqual([])
+  expect(incoming, `${what}: .incoming-* gone at the next start`).toEqual([])
+}
+
 /** The #888 fault (Q4), tried in order on the scratch root's working copy: (1) the main file's PENDING and RESERVED
  *  bytes, (2) the -shm's WAL write lock. Each try types a note and reads whether it was saved. Answers the hold that
  *  makes a save fail (kept until the row releases it), or null, D1 then "not reached" with the tries logged. */
@@ -2598,10 +2660,7 @@ describe.runIf(part('2'))('update walk part 2: the edges', () => {
             expect(pids.some(alive), 'm5 try 3: the first instance still runs').toBe(true)
           }
           const watchFrom = Date.now()
-          await page(va).run(
-            "window.__m5 = (async () => { const end = Date.now() + 30000; const seen = []; for (;;) { const s = await window.api.updatesStatus(); const q = w.buttons(w.L.quitApp)[0]; const now = s.import.state + (q ? '+quit' : ''); if (seen[seen.length - 1] !== now) seen.push(now); if (q && s.import.state === 'copying') { w.signal('final-click', { pressed: true, seen }); q.click(); return { pressed: true, seen } } if (Date.now() > end || (s.import.state === 'idle' && seen.length > 2)) return { pressed: false, seen } ; await w.sleep(20) } })(); return 'watching'",
-            10_000
-          )
+          await page(va).run(M5_WATCH, 10_000)
           const dialog = await answerOpenDialog(r.ps, va.mainPid, m.updates['U-B'].file, 60_000)
           const watched = await untilQuit<{ pressed: boolean; seen: string[] } | { pressed: boolean; ended: true; seen: string[] }>(
             r,
@@ -2633,14 +2692,7 @@ describe.runIf(part('2'))('update walk part 2: the edges', () => {
         }
         if (m5 !== null) {
           va = await next()
-          await page(va).run("const end = Date.now() + 60000; for (;;) { const s = await window.api.updatesStatus(); if (!(s.drive.kind === 'prepared' && s.drive.sweeping)) return 'ok'; if (Date.now() > end) return 'sweeping'; await w.sleep(250) }", 70_000)
-          const updatesDir = at(root, 'updates')
-          const staging = join(updatesDir, 'staging')
-          const half = fs.existsSync(staging) ? fs.readdirSync(staging).filter((v) => !fs.existsSync(join(staging, v, 'staged.json'))) : []
-          const incoming = fs.readdirSync(updatesDir).filter((n) => n.startsWith('.incoming-'))
-          r.note(`m5: after the next start: staging ${fs.existsSync(staging) ? fs.readdirSync(staging).join(', ') || 'empty' : 'absent'}; .incoming-* ${incoming.join(', ') || 'none'}`)
-          expect(half, 'm5: no staging folder without staged.json').toEqual([])
-          expect(incoming, 'm5: .incoming-* gone at the next start').toEqual([])
+          await noHalfImport(r, root, va, 'm5')
         } else r.note('m5: not reached in three tries (Q17): the slot\u{2019}s Quit never stood while the import copied (the states seen above)')
         await r.quit(va)
         r.step(5)
@@ -2697,38 +2749,47 @@ async function mainPath(r: Row, root: Root, place: 'unlock-card' | 'home'): Prom
   return read
 }
 
-describe.runIf(part('3'))('update walk part 3: other roots', () => {
-  // The final teardown needs every row of parts 1, 2 and 3 passed in this run (F10), each part's results read from the
-  // run marker (part 0 empties them): a filtered run (-t) skips rows, and a skipped row never set a failure, so "no
-  // failure" alone would remove the builds after one row; a row UNTIL cut short is `stopped`, not passed (F7).
+/**
+ * The final teardown, at the end of the walk's last part (Q12, P11a T11.8: HILBERTRAUM_UPDATE_WALK_LAST, default 3, as
+ * CI walks): the run folder and the run's folders on the sticks go, only when every row of every part up to the last
+ * passed in this run (F10), each part's results read from the run marker (part 0 empties them): a filtered run (-t)
+ * skips rows, and a skipped row never set a failure, so "no failure" alone would remove the builds after one row; a row
+ * UNTIL cut short is `stopped`, not passed (F7). It is registered before the part's hooks (Q1): vitest runs afterAll
+ * hooks in the reverse order of their registration (`sequence.hooks` 'stack'), so the part's own end (walk.close: its
+ * holders, its processes, its last log lines, the PowerShell server) runs first, and a problem there stops the teardown.
+ * The walk log and timing live in the sibling hr-walk-<run>-logs folder, which the teardown never removes. Answers the
+ * part's row wrapper, which records what passed here.
+ */
+function finalTeardown(n: string): (name: string, body: (r: Row) => Promise<void>) => () => Promise<void> {
   const passed = new Set<string>()
   let failed = false
-  // The final teardown (Q1) is registered before the part's hooks: vitest runs afterAll hooks in the reverse order of
-  // their registration (`sequence.hooks` 'stack'), so the part's own end (walk.close: its holders, its processes, its
-  // last log lines, the PowerShell server) runs first, and a problem there stops the teardown. The walk log and timing
-  // live in the sibling hr-walk-<run>-logs folder, which the teardown never removes.
   afterAll(() => {
     if (walk === undefined) return
-    // The builds folder and the stick's run folder, only when every row of parts 1 to 3 passed in this run.
+    const last = String(lastPart())
+    if (last !== n) {
+      walk.run.log(`the final teardown is not part ${n}\u{2019}s: ${LAST_VARIABLE} names part ${last}`)
+      return
+    }
+    // The builds folder and the sticks' run folders, only when every row of every part up to this one passed in this run.
     const results = walk.run.rowResults()
-    const missing = ['1', '2', '3'].flatMap((n) => (PART_ROWS[n] ?? []).filter((name) => results[n]?.[name]?.result !== 'passed').map((name) => `${n}:${name}=${results[n]?.[name]?.result ?? 'not run'}`))
+    const parts = Object.keys(PART_ROWS).filter((k) => Number(k) <= Number(last))
+    const missing = parts.flatMap((k) => (PART_ROWS[k] ?? []).filter((name) => results[k]?.[name]?.result !== 'passed').map((name) => `${k}:${name}=${results[k]?.[name]?.result ?? 'not run'}`))
     if (failed || missing.length > 0) {
-      walk.run.log(`the final teardown is skipped: ${failed ? 'a row of this part failed; ' : ''}not passed in this run: ${missing.join(', ') || 'none'}; part 3 passed here: ${[...passed].join(', ') || 'none'}`)
+      walk.run.log(`the final teardown is skipped: ${failed ? 'a row of this part failed; ' : ''}not passed in this run: ${missing.join(', ') || 'none'}; part ${n} passed here: ${[...passed].join(', ') || 'none'}`)
       return
     }
     const temp = comparable(realTemp())
     if (comparable(join(walk.run.dir, '..')) !== temp || !/^hr-walk-[0-9a-f]{12}$/.test(walk.run.dir.split('\\').pop() ?? '')) throw new Error('the run folder is not where the walk made it')
     if (!fs.existsSync(join(walk.run.dir, 'hr-walk-run.json'))) throw new Error('the run folder lacks its marker')
+    const sticks = stickRunDirs(walk.run)
     walk.run.log('the final teardown removes the run folder')
     fs.rmSync(walk.run.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 })
-    const stick = process.env[STICK_VARIABLE]
-    if (stick) {
-      const dir = join(stickParent(stick), walk.run.id)
-      if (fs.existsSync(join(dir, 'hr-walk-run.json'))) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 })
+    for (const dir of sticks) {
+      walk.run.log(`the final teardown removes the run\u{2019}s folder ${redact(dir)}`)
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 })
     }
   })
-  partHooks('3')
-  const track = (name: string, body: (r: Row) => Promise<void>) => async (): Promise<void> => {
+  return (name, body) => async (): Promise<void> => {
     try {
       if ((await row(name, body)) === 'passed') passed.add(name)
     } catch (err) {
@@ -2736,6 +2797,12 @@ describe.runIf(part('3'))('update walk part 3: other roots', () => {
       throw err
     }
   }
+}
+
+describe.runIf(part('3'))('update walk part 3: other roots', () => {
+  // The final teardown (when part 3 is the last part, as by default) goes before the part's hooks (finalTeardown).
+  const track = finalTeardown('3')
+  partHooks('3')
 
   it('G0: the guards (with the stick\u{2019}s walk folder)', track('G0', g0), testBudgetMs(5 * MIN))
 
@@ -2860,3 +2927,687 @@ describe.runIf(part('3'))('update walk part 3: other roots', () => {
   )
 })
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Part 5: the restart's timing (P11a T11.8; G-39, W-6; T11.8 design.md §2 as ruled in design-rulings.md), and S10.
+// Windows only: a bash host refuses each row by name. update-walk-workflow.test.ts reads part 3's rows from the text up
+// to the next part's describe, so nothing between here and that describe may hold a vitest test call.
+
+type TimingLeg = 'TF' | 'TE'
+/** Design §2.2 (Q1): 160 generated texts of 1.25 MiB (each under MAX_CHUNKS_PER_DOCUMENT, 1,000), spike 1's seed. */
+const GEN = { files: 160, bytes: 1.25 * 1024 * 1024, seed: 12345 } as const
+/** Design §2.3: the chat model on every timing root (its manifest's id and file name), from MODEL_VARIABLE's file. */
+const TIMING_MODEL = 'qwen3-4b-instruct-q4'
+const TIMING_MODEL_FILE = `${TIMING_MODEL}.gguf`
+/** A walk root's policy (Row.root's), and the engine install's: the drive allows the download (A9) for the install only;
+ *  the app's own internet switch still decides, and is turned off again after it. */
+const GATE_POLICY = '{"workspace":{"encryption_required":true}}'
+const INSTALL_POLICY = '{"workspace":{"encryption_required":true},"network":{"allow_model_downloads":true}}'
+/** The page's bound on the gate with the large workspace: its unlock writes the ~1 GB working copy onto the stick. */
+const GATE_MS = 15 * MIN
+/** S10: the second start is fired this long before the import's dialog is answered; its `second-instance` comes about
+ *  25 s after its start (S-13), while U-B copies onto the USB 2 stick (about 8 to 10 s). */
+const S10_LEAD_MS = 22_000
+/** Design §2.1's segments, each from the press, in the timing file's order. */
+const SEGMENTS = ['vA window gone', 'working copy gone', 'vA main exit', 'vA stub exit', 'applying\\started', 'vB stub', 'vB window', 'Unlock your workspace'] as const
+
+type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown }
+/** A promise that runs beside the row's next steps, its rejection kept for when it is read (never unhandled). */
+const settled = <T>(promise: Promise<T>): Promise<Settled<T>> =>
+  promise.then(
+    (value) => ({ ok: true as const, value }),
+    (error: unknown) => ({ ok: false as const, error })
+  )
+function unwrap<T>(s: Settled<T>): T {
+  if (!s.ok) throw s.error
+  return s.value
+}
+
+/** The reset copy (design §2.2, §2.4): `<run>\reset\` holds vA's exe, the four start files and the locked large workspace. */
+interface ResetCopy {
+  dir: string
+  password: string
+  docs: number
+  workingCopyBytes: number
+  lockedBytes: number
+  importMs: number
+}
+
+/** The large workspace's throwaway password (design §2.2): drawn once per walk run into `<run>\T11.8-password.txt` for
+ *  the owner's lists (§2.7); never logged. */
+function timingPassword(): string {
+  const file = join(walk.run.dir, 'T11.8-password.txt')
+  if (!fs.existsSync(file)) fs.writeFileSync(file, `t118-${randomBytes(12).toString('hex')}\n`, { flag: 'wx' })
+  const pass = fs.readFileSync(file, 'utf8').trim()
+  if (!/^t118-[0-9a-f]{24}$/.test(pass)) throw new Error('T11.8-password.txt holds no walk password')
+  return pass
+}
+
+/** The working copy's bytes: `workspace\hilbertraum.sqlite` and its -wal. */
+function workingCopyBytes(root: Root): number {
+  let bytes = 0
+  for (const name of ['hilbertraum.sqlite', 'hilbertraum.sqlite-wal']) {
+    try {
+      bytes += fs.statSync(at(root, 'workspace', name)).size
+    } catch {
+      // absent
+    }
+  }
+  return bytes
+}
+
+/**
+ * Design §2.2: the large workspace and its reset copy, made once per walk run (`<run>\reset\reset.json` names a whole
+ * one; a half one from a broken try is removed first). The texts go to `<run>\gen\`; vA on a root in the run folder
+ * creates the workspace with the run's password and the app's internet switch off, imports the texts through
+ * `window.api.importDocuments` (the drag-drop seam, spike 1's), waits until the import job is done and no document task
+ * runs, then quits (locks); vA's exe, the start files and the locked `workspace\` are copied to `<run>\reset\`.
+ */
+async function resetCopy(r: Row): Promise<ResetCopy> {
+  const dir = join(walk.run.dir, 'reset')
+  const record = join(dir, 'reset.json')
+  const password = timingPassword()
+  if (fs.existsSync(record)) {
+    const kept = JSON.parse(fs.readFileSync(record, 'utf8')) as Omit<ResetCopy, 'dir' | 'password'>
+    r.note(`the reset copy of this run is used again: ${JSON.stringify(kept)}`)
+    return { ...kept, dir, password }
+  }
+  if (fs.existsSync(dir)) {
+    checkPlace(join(dir, 'x'), 'delete')
+    r.note('a half reset copy (no reset.json) is removed first')
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 })
+  }
+  const t0 = Date.now()
+  const texts = await writeWalkTexts(join(walk.run.dir, 'gen'), GEN.files, GEN.bytes, GEN.seed)
+  r.run.time('the large workspace\u{2019}s texts written', Date.now() - t0)
+  const root = r.root('A', { suffix: 'W' })
+  const va = await r.bare(root, at(root, exeName(VA)))
+  await english(va)
+  await toShell(r, va, password)
+  await page(va).eval("window.api.updateSettings({ allowNetwork: false }).then(() => 'ok')", 30_000)
+  const t1 = Date.now()
+  const job = await page(va).eval<{ jobId: string; documentIds: string[] }>(`window.api.importDocuments(${JSON.stringify(texts)})`, 300_000)
+  r.note(`the import of ${texts.length} texts: job ${job.jobId}, ${job.documentIds.length} documents`)
+  const until = Date.now() + testBudgetMs(90 * MIN)
+  let told = Date.now()
+  for (;;) {
+    const s = await page(va).eval<{ total: number; completed: number; failed: number; done: boolean }>(`window.api.getImportJob(${JSON.stringify(job.jobId)})`, 60_000)
+    if (s.done) {
+      r.note(`the import job is done: ${JSON.stringify(s)}`)
+      break
+    }
+    if (Date.now() > until) throw new Error(`the import job is not done: ${JSON.stringify(s)}`)
+    if (Date.now() - told > 5 * MIN) {
+      told = Date.now()
+      r.note(`the import: ${s.completed} of ${s.total} done, ${s.failed} failed, ${Math.round((Date.now() - t1) / 1000)} s in`)
+    }
+    await nap(2000)
+  }
+  for (;;) {
+    const tasks = await page(va).eval<number>('window.api.listActiveDocTasks().then((t) => t.length)', 60_000)
+    if (tasks === 0) break
+    if (Date.now() > until) throw new Error(`${tasks} document tasks still run`)
+    await nap(2000)
+  }
+  const importMs = Date.now() - t1
+  r.run.time('the large workspace\u{2019}s import (to no document task left)', importMs)
+  const statuses = await page(va).eval<string[]>('window.api.listDocuments().then((d) => d.map((x) => x.status))', 60_000)
+  const counts = [...new Set(statuses)].map((s) => `${statuses.filter((x) => x === s).length} ${s}`).join(', ')
+  const wc = workingCopyBytes(root)
+  r.note(`the large workspace: ${statuses.length} documents (${counts}); the working copy ${wc} bytes`)
+  expect(statuses.length, 'every generated text is listed').toBe(GEN.files)
+  await r.quit(va, 'taskkill', 15 * MIN)
+  expect(fs.existsSync(at(root, 'workspace', 'hilbertraum.sqlite')), 'locked: the working copy is gone').toBe(false)
+  const t2 = Date.now()
+  fs.mkdirSync(dir)
+  await fs.promises.copyFile(walk.manifest.vA.exe, join(dir, exeName(VA)), fs.constants.COPYFILE_EXCL)
+  for (const name of START_FILES) await fs.promises.copyFile(join(walk.manifest.launchers, name), join(dir, name), fs.constants.COPYFILE_EXCL)
+  await fs.promises.cp(at(root, 'workspace'), join(dir, 'workspace'), { recursive: true, errorOnExist: true, force: false })
+  const kept = { docs: statuses.length, workingCopyBytes: wc, lockedBytes: filesIn(join(dir, 'workspace')).bytes, importMs }
+  fs.writeFileSync(record, `${JSON.stringify(kept)}\n`, { flag: 'wx' })
+  r.run.time('the reset copy made', Date.now() - t2)
+  r.note(`the reset copy ${redact(dir)}: ${JSON.stringify(kept)}`)
+  return { ...kept, dir, password }
+}
+
+let modelChecked: { path: string; size: number } | null = null
+/** Design §2.3: MODEL_VARIABLE's file (read only; D: is a real Kit), its size and sha256 read against its manifest in the
+ *  builds' model-manifests, once per part. */
+async function modelSource(r: Row): Promise<{ path: string; size: number }> {
+  if (modelChecked !== null) return modelChecked
+  const path = process.env[MODEL_VARIABLE] ?? ''
+  if (!isAbsolute(path) || basename(path) !== TIMING_MODEL_FILE || !fs.existsSync(path)) throw new Error(`${MODEL_VARIABLE} names no ${TIMING_MODEL_FILE}`)
+  const manifest = fs.readFileSync(join(walk.manifest.manifests, 'chat', `${TIMING_MODEL}.yaml`), 'utf8')
+  const sha = /^sha256: ([0-9a-f]{64})\s*$/m.exec(manifest)?.[1]
+  const size = Number(/^ {2}size_bytes: (\d+)\s*$/m.exec(manifest)?.[1])
+  if (sha === undefined || !Number.isSafeInteger(size)) throw new Error(`the manifest of ${TIMING_MODEL} names no sha256 or size`)
+  expect(fs.statSync(path).size, 'the model file\u{2019}s size is its manifest\u{2019}s').toBe(size)
+  const t0 = Date.now()
+  const hash = createHash('sha256')
+  for await (const chunk of fs.createReadStream(path, { highWaterMark: 4 << 20 })) hash.update(chunk as Buffer)
+  expect(hash.digest('hex'), 'the model file\u{2019}s sha256 is its manifest\u{2019}s').toBe(sha)
+  r.note(`the model file ${redact(path)} (read only): ${size} bytes, its manifest\u{2019}s sha256, read in ${Date.now() - t0} ms`)
+  modelChecked = { path, size }
+  return modelChecked
+}
+
+/**
+ * Design §2.3: a timing root (TF's kept for part 7 while the last part is later than 5, Q12) with the chat model copied
+ * onto it and the engine the app installs: vA with a throwaway workspace (the reset replaces it), the drive's policy and
+ * the app's internet switch opened for the install only (A9), both closed again after it.
+ */
+async function timingRoot(r: Row, leg: TimingLeg): Promise<Root> {
+  const model = await modelSource(r)
+  const root = r.root(leg, { keep: leg === 'TF' && lastPart() > 5 })
+  const t0 = Date.now()
+  const dest = at(root, 'models', 'chat', TIMING_MODEL_FILE)
+  fs.mkdirSync(dirname(dest), { recursive: true })
+  await fs.promises.copyFile(model.path, dest, fs.constants.COPYFILE_EXCL)
+  expect(fs.statSync(dest).size, 'the model copy\u{2019}s size').toBe(model.size)
+  r.run.time('the model copied onto the root', Date.now() - t0, leg)
+  fs.writeFileSync(at(root, 'config', 'policy.json'), INSTALL_POLICY)
+  try {
+    const va = await r.bare(root, at(root, exeName(VA)))
+    await english(va)
+    await toShell(r, va)
+    const t1 = Date.now()
+    await page(va).eval("window.api.updateSettings({ allowNetwork: true }).then(() => 'ok')", 30_000)
+    const plan = await page(va).eval<{ kind: string; items: Array<{ family: string; version: string; backend: string; safetyNet: boolean; sizeBytes: number | null }> }>('window.api.getEnginePlan()', 60_000)
+    r.note(`the engine plan (${plan.kind}): ${plan.items.map((i) => `${i.family} ${i.version} ${i.backend}${i.safetyNet ? ' (safety net)' : ''} ${String(i.sizeBytes)} bytes`).join('; ')}`)
+    const job = await page(va).eval<{ jobId: string }>('window.api.downloadEngine()', 60_000)
+    const until = Date.now() + testBudgetMs(30 * MIN)
+    let s: { status: string; error: string | null; unverified: boolean; families?: string[] }
+    for (;;) {
+      s = await page(va).eval<typeof s>(`window.api.getEngineJob(${JSON.stringify(job.jobId)})`, 30_000)
+      if (['done', 'failed', 'cancelled'].includes(s.status) || Date.now() > until) break
+      await nap(1000)
+    }
+    await page(va).eval("window.api.updateSettings({ allowNetwork: false }).then(() => 'ok')", 30_000)
+    const on = await page(va).eval<boolean>('window.api.getSettings().then((x) => x.allowNetwork)', 30_000)
+    r.note(`the engine install: ${JSON.stringify(s)} after ${Date.now() - t1} ms; the app\u{2019}s internet switch ${on ? 'still on' : 'off again'}`)
+    expect(s.status, 'the engine install').toBe('done')
+    expect(on, 'the app\u{2019}s internet switch is off again').toBe(false)
+    const st = await page(va).eval<{ installed: boolean; version: string | null; backend: string | null; missingFamilies: string[] }>('window.api.getEngineStatus()', 60_000)
+    r.note(`the engine on the root: ${JSON.stringify(st).slice(0, 400)}`)
+    expect(st.missingFamilies, 'the chat engine is on the root').not.toContain('llama_cpp')
+    r.run.time('the engine installed by the app', Date.now() - t1, leg)
+    await r.quit(va)
+  } finally {
+    fs.writeFileSync(at(root, 'config', 'policy.json'), GATE_POLICY)
+  }
+  return root
+}
+
+/**
+ * Design §2.4, the agent's reset between runs: with none of the row's apps running, `updates\`, `workspace\`, every root
+ * app and the start files (and a `.new` beside one) removed; vA's exe, the start files and the locked `workspace\` copied
+ * back from the reset copy; `runtime\`, `models\` and `config\` stay. OK when the root holds vA's bytes only and no
+ * `updates\`. A removal that fails names the Restart Manager's holders of what it left (never a file under
+ * `updates\applying\`: the guard refuses those).
+ */
+async function resetRoot(r: Row, root: Root, copy: ResetCopy): Promise<void> {
+  const t0 = Date.now()
+  if (root.letter !== null) checkSubst(root.letter, root.dir)
+  const running = await r.rowProcesses()
+  if (running.length > 0) throw new Error(`the reset needs no app of the row running: ${running.map((p) => `${p.pid} ${redact(p.path)}`).join('; ')}`)
+  for (const name of ['updates', 'workspace', ...rootApps(root), ...START_FILES.flatMap((n) => [n, `${n}.new`])]) {
+    const path = join(root.dir, name)
+    if (!fs.existsSync(path)) continue
+    checkPlace(path, 'delete')
+    try {
+      await fs.promises.rm(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
+    } catch (err) {
+      const left = fs.statSync(path).isDirectory()
+        ? (fs.readdirSync(path, { recursive: true }) as string[]).map((n) => join(path, n)).filter((f) => fs.statSync(f, { throwIfNoEntry: false })?.isFile() === true)
+        : [path]
+      const asked = left.filter((f) => rmRefusal([f]) === null).slice(0, 50)
+      const holders = await rmHolders(r.ps, asked).catch((e: unknown) => {
+        if (e instanceof GuardRefusal) throw e
+        return [`not read: ${String(e)}`]
+      })
+      r.note(`the reset could not remove ${name}: ${String(err)}; the Restart Manager on ${asked.length} of the ${left.length} files left: ${holders.join(' / ') || 'no holder'}`)
+      throw err
+    }
+  }
+  await fs.promises.copyFile(join(copy.dir, exeName(VA)), at(root, exeName(VA)), fs.constants.COPYFILE_EXCL)
+  for (const name of START_FILES) await fs.promises.copyFile(join(copy.dir, name), at(root, name), fs.constants.COPYFILE_EXCL)
+  await fs.promises.cp(join(copy.dir, 'workspace'), at(root, 'workspace'), { recursive: true, errorOnExist: true, force: false })
+  expect(rootApps(root), 'reset: the root holds vA only').toEqual([exeName(VA)])
+  expect(fileSha(at(root, exeName(VA))), 'reset: vA\u{2019}s bytes').toBe(walk.manifest.vA.sha256)
+  expect(fs.existsSync(at(root, 'updates')), 'reset: no updates\\').toBe(false)
+  r.run.time('reset (design \u{a7}2.4)', Date.now() - t0, root.leg)
+  r.note(`the root reset in ${Date.now() - t0} ms`)
+}
+
+/** Design §2.5: whether this box started vB's bytes before: a start of vB in this walk run's log, or vB's sha256 in another
+ *  walk run's restart timing (each part 0 builds its own key into vB, so its hash is new to the box). */
+function vbSeen(): string {
+  const sha = walk.manifest.vB.sha256
+  const starts = fs.readFileSync(walk.run.logFile, 'utf8').split('\n').filter((l) => l.includes(`${exeName(VB)}: stub `)).length
+  const temp = realTemp()
+  const others = fs
+    .readdirSync(temp)
+    .filter((n) => /^hr-walk-[0-9a-f]{12}-logs$/.test(n) && n !== basename(walk.run.logDir))
+    .filter((n) => {
+      try {
+        return fs.readFileSync(join(temp, n, 'restart-timing.jsonl'), 'utf8').includes(sha)
+      } catch {
+        return false
+      }
+    })
+  return starts === 0 && others.length === 0 ? 'no' : `yes (${starts} vB starts in this run\u{2019}s log${others.length > 0 ? `; its hash in ${others.join(', ')}` : ''})`
+}
+
+/** C4: the model running on the root's engine (not the mock runtime) and one answer given, before the press. */
+async function modelAnswer(r: Row, app: AppRun, leg: TimingLeg): Promise<void> {
+  const t0 = Date.now()
+  const started = await page(app).run<string>(`return JSON.stringify(await window.api.useModel(${JSON.stringify(TIMING_MODEL)}))`, testBudgetMs(10 * MIN))
+  r.note(`useModel: ${started.slice(0, 200)}`)
+  const s = await page(app).run<{ running: boolean; healthy: boolean; modelId: string | null; backend?: string; gpuName?: string | null; message: string }>(
+    `const end = Date.now() + ${10 * MIN}; for (;;) { const s = await window.api.getRuntimeStatus(); if ((s.running && s.healthy) || Date.now() > end) return s; await w.sleep(1000) }`,
+    11 * MIN
+  )
+  if (!s.running || !s.healthy) throw new Error(`the model does not run: ${JSON.stringify(s).slice(0, 300)}`)
+  expect(s.backend, 'the root\u{2019}s engine, not the mock runtime').not.toBe('mock')
+  r.run.time('the model running (useModel to healthy)', Date.now() - t0, leg)
+  const t1 = Date.now()
+  const answer = await page(app).run<string>(
+    "const c = await window.api.createConversation({ mode: 'chat' }); const m = await window.api.sendChatMessage(c.id, 'In one short sentence: what is a portable drive?'); return String(m.content || '')",
+    testBudgetMs(10 * MIN)
+  )
+  expect(answer.trim().length, 'one answer given').toBeGreaterThan(0)
+  r.run.time('one answer', Date.now() - t1, leg)
+  r.note(`the model ${String(s.modelId)} on ${String(s.backend)}${s.gpuName ? ` (${s.gpuName})` : ''} answered ${answer.length} characters in ${Date.now() - t1} ms`)
+}
+
+interface Moments {
+  wcGone: number | null
+  started: number | null
+  windowGone: number | null
+  /** The working copy was absent when the watch began (its moment then means nothing). */
+  wcAbsent: boolean
+}
+/**
+ * Design §2.1's moments from the press that no other read gives: the working copy gone and `updates\applying\started`
+ * made (20 ms file polls), and vA's window hidden or gone (20 ms Win32 polls in a PowerShell server of the watch's own,
+ * which the walk's busy server would delay; it is stopped by its own id).
+ */
+async function watchMoments(r: Row, root: Root, hwnd: number | null, ms: number): Promise<{ stop(): Promise<Moments> }> {
+  const wc = at(root, 'workspace', 'hilbertraum.sqlite')
+  const started = at(root, 'updates', 'applying', 'started')
+  const seen: Moments = { wcGone: null, started: null, windowGone: null, wcAbsent: !fs.existsSync(wc) }
+  let going = true
+  const files = (async () => {
+    const until = Date.now() + ms
+    while (going && Date.now() < until && (seen.wcGone === null || seen.started === null)) {
+      const now = Date.now()
+      if (seen.wcGone === null && !fs.existsSync(wc)) seen.wcGone = now
+      if (seen.started === null && fs.existsSync(started)) seen.started = now
+      await nap(20)
+    }
+  })()
+  const server = new PsServer(walk.run.dir)
+  let win: Promise<void> = Promise.resolve()
+  try {
+    if (hwnd === null) throw new Error('vA\u{2019}s window was not found')
+    await server.win()
+    win = server
+      .run(
+        `$h = [long]${hwnd}; $end = [DateTimeOffset]::UtcNow.AddMilliseconds(${ms}); $at = 'not seen'; while ([DateTimeOffset]::UtcNow -lt $end) { $s = [HrWalkWin]::Shape($h); if ($s -eq 'gone' -or $s.StartsWith('visible=0')) { $at = [string][DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + ' ' + $s; break }; Start-Sleep -Milliseconds 20 }; $at`,
+        ms + 30_000
+      )
+      .then(
+        (said) => {
+          const m = /^(\d+) (.*)$/.exec(said.trim())
+          if (m) seen.windowGone = Number(m[1])
+          else r.note(`the window watch: ${said.trim()}`)
+        },
+        (err: unknown) => {
+          if (going) r.note(`the window watch: ${String(err)}`)
+        }
+      )
+  } catch (err) {
+    r.note(`the window watch did not start: ${String(err)}`)
+  }
+  return {
+    stop: async () => {
+      going = false
+      await files
+      if (seen.windowGone === null) server.stop()
+      await win
+      server.stop()
+      return seen
+    }
+  }
+}
+
+/** HF (design §1.1): every apply cmd.exe seen from the press (the Q2 rule), and whether it runs in a Windows job. */
+function watchApplyJobs(r: Row): { stop(): Promise<string[]> } {
+  const said: string[] = []
+  const seen = new Set<number>()
+  let going = true
+  const loop = (async () => {
+    while (going) {
+      try {
+        for (const c of await r.applyCmds()) {
+          if (seen.has(c.pid)) continue
+          seen.add(c.pid)
+          const job = await inJob(r.ps, c.pid)
+          said.push(`${c.pid} ${job}`)
+          r.run.fact(`part ${walk.part} row ${r.name}: the apply cmd.exe ${c.pid} in a job: ${job}`)
+        }
+      } catch (err) {
+        r.note(`the apply cmd watch: ${String(err)}`)
+      }
+      await nap(250)
+    }
+  })()
+  return {
+    stop: async () => {
+      going = false
+      await loop
+      return said
+    }
+  }
+}
+
+/** The first moment a UI Automation name in `pid`'s windows holds `text` (polled), or null after `ms` (noted). */
+async function uiaShown(r: Row, pid: number, text: string, ms: number): Promise<number | null> {
+  const until = Date.now() + ms
+  let last = ''
+  for (;;) {
+    try {
+      if ((await uiaNames(r.ps, pid)).some((e) => e.name.includes(text))) return Date.now()
+    } catch (err) {
+      last = String(err)
+    }
+    if (Date.now() > until) {
+      r.note(`UI Automation never read "${text}" in ${pid}\u{2019}s windows within ${Math.round(ms / 1000)} s${last === '' ? '' : ` (the last error: ${last.slice(0, 200)})`}`)
+      return null
+    }
+    await nap(250)
+  }
+}
+
+/** C8 (design §2.1) in the window the apply started (no DevTools there): the unlock by UI Automation, then Home's notice
+ *  "HilbertRaum was updated to version <vB>." read the same way. Answers `read`, or `not read (why)`. */
+async function c8Read(r: Row, ap: AppRun, password: string): Promise<string> {
+  const until = Date.now() + testBudgetMs(60_000)
+  let said: string
+  for (;;) {
+    said = await uiaUnlock(r.ps, ap.mainPid, password)
+    if (!/^no-(field|button)$/.test(said) || Date.now() > until) break
+    await nap(1000)
+  }
+  r.note(`C8: the unlock by UI Automation: ${said}`)
+  if (said !== 'pressed') return `not read (the unlock: ${said})`
+  const shown = await uiaShown(r, ap.mainPid, `${L.updatedLead}${VB}`, GATE_MS)
+  if (shown === null) return 'not read (the notice not found by UI Automation)'
+  r.note(`C8: Home shows "${L.updatedLead}${VB}." (UI Automation)`)
+  return 'read'
+}
+
+/** One run of the timing file (restart-timing.jsonl beside the walk log). */
+interface TimingRecord {
+  run: string
+  leg: TimingLeg
+  n: number
+  at: string
+  /** The press to "Unlock your workspace" in vB's window, or to vB's window when UI Automation did not read that title. */
+  stated: number
+  statedBy: 'Unlock your workspace' | 'the vB window'
+  segments: Record<string, number | null>
+  handoffStartedMs: number | null
+  workingCopyBytes: number
+  importMs: number
+  vbSha: string
+  vbSeen: string
+  usb: string | null
+  c8: string
+  applyJobs: string[]
+  security: { before: string; after: string }
+}
+
+/** The lock's time per GB (Q1): the press to the working copy gone, per 10^9 bytes of the working copy (ms). */
+function lockPerGb(x: TimingRecord): number | null {
+  const ms = x.segments['working copy gone']
+  return ms === null || ms === undefined || x.workingCopyBytes === 0 ? null : ms / (x.workingCopyBytes / 1e9)
+}
+
+/** The timing file (design §2.1, §2.6; Q1, Q2): the run appended to restart-timing.jsonl, and restart-timing.txt written
+ *  again from every run there: the table, the worst case, the dialog's number, the lock's time per GB, each run's USB
+ *  line, apply cmd.exe and security reads, and the host facts. */
+function recordTiming(rec: TimingRecord): void {
+  const dir = walk.run.logDir
+  fs.appendFileSync(join(dir, 'restart-timing.jsonl'), `${JSON.stringify(rec)}\n`)
+  const all = fs
+    .readFileSync(join(dir, 'restart-timing.jsonl'), 'utf8')
+    .split('\n')
+    .filter((l) => l.trim() !== '')
+    .map((l) => JSON.parse(l) as TimingRecord)
+  const sec = (ms: number | null | undefined): string => (ms === null || ms === undefined ? '-' : (ms / 1000).toFixed(1))
+  const out: string[] = [
+    `The restart's timing (P11a T11.8; design 2.1 and 2.6; G-39, W-6), walk run ${walk.run.id}, written ${new Date().toISOString()}`,
+    'Seconds from the click on the restart dialog\u{2019}s confirm; "stated" ends when vB\u{2019}s window shows "Unlock your workspace" (read by UI Automation), or at vB\u{2019}s window when that was not read.',
+    ['leg', 'run', 'stated', 'by', ...SEGMENTS, 'handoff-started ms', 'import', 'working copy GB', 'lock s/GB', 'vB seen before', 'C8'].join('\t'),
+    ...all.map((x) => {
+      const perGb = lockPerGb(x)
+      return [x.leg, x.n, sec(x.stated), x.statedBy, ...SEGMENTS.map((k) => sec(x.segments[k])), x.handoffStartedMs ?? '-', sec(x.importMs), (x.workingCopyBytes / 1e9).toFixed(3), perGb === null ? '-' : sec(perGb), x.vbSeen, x.c8].join('\t')
+    })
+  ]
+  const worst = all.reduce<TimingRecord | null>((w, x) => (w === null || x.stated > w.stated ? x : w), null)
+  if (worst !== null) out.push(`worst: ${sec(worst.stated)} s (${worst.leg} run ${worst.n}); the dialog's number (Q2: ceil(max(1.25 x worst, worst + 30 s) / 60 s)): ${statedMinutes(worst.stated)} minutes; the Mac USB 2 estimate (design 2.5) is not in it`)
+  for (const leg of ['TF', 'TE'] as const) {
+    const per = all.filter((x) => x.leg === leg).map(lockPerGb).filter((v): v is number => v !== null)
+    if (per.length > 0) out.push(`the lock's time per GB on ${leg} (Q1; the press to the working copy gone, per 10^9 bytes of it): ${per.map((v) => sec(v)).join(', ')} s/GB (mean ${sec(per.reduce((a, b) => a + b, 0) / per.length)})`)
+  }
+  for (const x of all) out.push(`${x.leg} run ${x.n} (${x.at}): vB ${x.vbSha.slice(0, 16)}; USB ${x.usb ?? '-'}; apply cmd.exe ${x.applyJobs.join(', ') || 'none seen'}; security before: ${x.security.before}; after: ${x.security.after}`)
+  try {
+    out.push('the host facts (host-facts.txt):', ...fs.readFileSync(walk.run.factsFile, 'utf8').split('\n').filter((l) => l.trim() !== ''))
+  } catch {
+    out.push('the host facts: host-facts.txt not read')
+  }
+  fs.writeFileSync(join(dir, 'restart-timing.txt'), `${out.join('\n')}\n`)
+}
+
+/**
+ * One timed run (design §2.1): TF's USB 2 check, the reset, BX vA with the large workspace unlocked, the model running
+ * and one answer given, U-B imported, then "Restart and update" pressed with the moments watched; H, T, CONF-AP; C8 in
+ * the apply's window, else BX vB proves the documents and CONF-BX with the notice "not read". Nothing starts the app
+ * while the walk waits for vB (C7, S-13).
+ */
+async function timingRun(r: Row, root: Root, leg: TimingLeg, n: number, copy: ResetCopy): Promise<void> {
+  const usb = leg === 'TF' ? checkUsb2((l) => r.note(l), `${r.name} run ${n}`) : null
+  await resetRoot(r, root, copy)
+  const seenBefore = vbSeen()
+  const since = Date.now()
+  const before = await securityState(r.ps, since)
+  const va = await r.bare(root, at(root, exeName(VA)), { budgetMs: testBudgetMs(6 * MIN) })
+  await english(va)
+  const tu = Date.now()
+  await toShell(r, va, copy.password, GATE_MS)
+  r.run.time('the large workspace unlocked (BX vA)', Date.now() - tu, leg)
+  await modelAnswer(r, va, leg)
+  await page(va).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+  const ti = Date.now()
+  await importUpdate(r, root, va, 'U-B')
+  const importMs = Date.now() - ti
+  await page(va).run('return await w.home()', 30_000)
+  const wc = workingCopyBytes(root)
+  const hwnd = (await windowsOf(r.ps, [va.mainPid])).find((x) => x.visible && x.title !== '')?.hwnd ?? null
+  const moments = await watchMoments(r, root, hwnd, testBudgetMs(15 * MIN))
+  const jobs = watchApplyJobs(r)
+  const stopWatches = async (): Promise<{ seen: Moments; applyJobs: string[] }> => ({ seen: await moments.stop(), applyJobs: await jobs.stop() })
+  let p: Pressed
+  let t: Promise<Settled<string[]>>
+  let ap: AppRun
+  try {
+    p = await pressRestart(r, root, va, 'U-B', { goneMs: 10 * MIN })
+    t = settled(waitT(r, p, testBudgetMs(15 * MIN)))
+    ap = await r.appFrom(root, exeName(VB), p.at, 'AP', testBudgetMs(15 * MIN))
+  } catch (err) {
+    await stopWatches()
+    throw err
+  }
+  const { seen, applyJobs } = await stopWatches()
+  const titleAt = await uiaShown(r, ap.mainPid, en['gate.unlock.title'], testBudgetMs(3 * MIN))
+  const stubAt = (await processes(r.ps)).find((x) => x.pid === ap.stubPid)?.created ?? null
+  assertH(r, p)
+  expect(unwrap(await t), 'T').toEqual([])
+  await confirmed(r, p, ap)
+  const c8 = await c8Read(r, ap, copy.password)
+  await r.quit(ap, 'taskkill', 15 * MIN)
+  if (c8 !== 'read') {
+    // The fallback: BX vB proves the documents, and the confirmation stands (CONF read again; a later start of vB reads
+    // no `updated`, K5's read 7: only the confirming start shows the notice, here the apply's).
+    const vb = await r.bare(root, at(root, exeName(VB)), { budgetMs: testBudgetMs(6 * MIN) })
+    await english(vb)
+    await toShell(r, vb, copy.password, GATE_MS)
+    expect(await page(vb).run<number>('return (await window.api.listDocuments()).length', 60_000), 'BX vB lists the large workspace\u{2019}s documents').toBe(copy.docs)
+    expect(checkConf(p.f, lines(r, p)), 'CONF after BX vB').toEqual([])
+    await r.quit(vb, 'taskkill', 15 * MIN)
+  }
+  const after = await securityState(r.ps, since)
+  const from = (moment: number | null | undefined): number | null => (moment === null || moment === undefined ? null : moment - p.at)
+  if (seen.wcAbsent) r.note('the working copy was absent when the watch began: its moment is not recorded')
+  const segments: Record<(typeof SEGMENTS)[number], number | null> = {
+    'vA window gone': from(seen.windowGone),
+    'working copy gone': seen.wcAbsent ? null : from(seen.wcGone),
+    'vA main exit': from(p.mainExit),
+    'vA stub exit': from(p.stubExit),
+    'applying\\started': from(seen.started),
+    'vB stub': from(stubAt),
+    'vB window': from(ap.windowAt),
+    'Unlock your workspace': from(titleAt)
+  }
+  for (const [k, v] of Object.entries(segments)) if (v !== null) r.run.time(`the press to ${k}`, v, leg)
+  const stated = segments['Unlock your workspace'] ?? segments['vB window']!
+  const handoff = /\bms=(\d+)/.exec(lines(r, p).find((l) => isLine(l, appWriter, 'handoff-started', `version=${VB} ms=`)) ?? '')?.[1]
+  r.note(`run ${n}: stated ${stated} ms (${titleAt === null ? 'to the vB window' : 'to "Unlock your workspace"'}); ${JSON.stringify(segments)}; C8 ${c8}`)
+  recordTiming({
+    run: walk.run.id,
+    leg,
+    n,
+    at: new Date(p.at).toISOString(),
+    stated,
+    statedBy: titleAt === null ? 'the vB window' : 'Unlock your workspace',
+    segments,
+    handoffStartedMs: handoff === undefined ? null : Number(handoff),
+    workingCopyBytes: wc,
+    importMs,
+    vbSha: walk.manifest.vB.sha256,
+    vbSeen: seenBefore,
+    usb,
+    c8,
+    applyJobs,
+    security: { before, after }
+  })
+}
+
+/** TM-F and TM-E (design §2.5, Q3): the reset copy (made once per walk run), the timing root, then three timed runs. */
+async function timingLeg(r: Row, leg: TimingLeg): Promise<void> {
+  const copy = await resetCopy(r)
+  r.step(1)
+  const root = await timingRoot(r, leg)
+  r.step(2)
+  for (const n of [1, 2, 3]) {
+    await timingRun(r, root, leg, n, copy)
+    r.step(2 + n)
+  }
+}
+
+/**
+ * S10 (design §1.2; OD-2's m5 on the USB 2 stick, Q17): vA on a TF root, its import's dialog open, vB put on the root, a
+ * second start of vA fired S10_LEAD_MS before the dialog is answered, so its `second-instance` lands while U-B copies onto
+ * the stick; the slot's Quit pressed while copying (M5_WATCH); after the next start no half import. Three tries; "not
+ * reached" is a recorded limit, never a failure, as m5's.
+ */
+async function s10(r: Row): Promise<void> {
+  const m = walk.manifest
+  const root = r.root('TF')
+  const vbAt = at(root, exeName(VB))
+  const next = async (): Promise<AppRun> => {
+    if (fs.existsSync(vbAt)) await retryWhileHeld((t) => r.note(t), 'vB taken off the root', () => fs.unlinkSync(vbAt))
+    const app = await r.bare(root, at(root, exeName(VA)))
+    await english(app)
+    await toShell(r, app)
+    return app
+  }
+  let va = await vaReady(r, root, 'shell', { doc: false })
+  r.step(1)
+  let pressed: { pressed: boolean; seen: string[] } | null = null
+  for (let tryN = 1; tryN <= 3 && pressed === null; tryN++) {
+    const what = `S10 try ${tryN}`
+    await page(va).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+    const pids = treeOf(va.stubPid, await processes(r.ps)).map((x) => x.pid)
+    r.note(`${what}: ${await page(va).run<string>("await w.until(() => w.buttons(w.L.importButton).length > 0, 'the import button', 30000); return w.click(w.L.importButton)", 40_000)}`)
+    // As m5: the import's own older-than-drive check ran at the press; vB goes on the root while its dialog is open.
+    await nap(800)
+    const t0 = Date.now()
+    if (!fs.existsSync(vbAt)) await fs.promises.copyFile(m.vB.exe, vbAt, fs.constants.COPYFILE_EXCL)
+    r.note(`${what}: vB put on the root in ${Date.now() - t0} ms`)
+    const fired = Date.now()
+    const second = settled(r.secondStart(root, at(root, exeName(VA))))
+    await nap(Math.max(0, fired + S10_LEAD_MS - Date.now()))
+    const watchFrom = Date.now()
+    await page(va).run(M5_WATCH, 10_000)
+    const dialog = await answerOpenDialog(r.ps, va.mainPid, m.updates['U-B'].file, 60_000)
+    r.note(`${what}: the dialog answered ${Date.now() - fired} ms after the second start: ${dialog}`)
+    const watched = await untilQuit<{ pressed: boolean; seen: string[] } | { pressed: boolean; ended: true; seen: string[] }>(
+      r,
+      what,
+      () => page(va).run<{ pressed: boolean; seen: string[] }>('return await window.__m5', 40_000),
+      (s) => s.data as { pressed: boolean; seen: string[] },
+      watchFrom
+    ).catch((err: unknown) => ({ pressed: false, ended: true as const, seen: [`the page ended before it answered: ${String(err)}`] }))
+    // F14, as m5: pressed while copying, not reached (tried again), or the page ended (a failure).
+    const path = 'ended' in watched ? 'the page ended' : watched.pressed ? 'pressed while copying' : 'not reached'
+    r.note(`${what}: ${path}; ${JSON.stringify(watched)}`)
+    expect(path, `${what}: the path taken`).not.toBe('the page ended')
+    if (watched.pressed) {
+      const t1 = Date.now()
+      while (pids.some(alive) && Date.now() - t1 < 60_000) await nap(200)
+      expect(pids.some(alive), `${what}: the process ends`).toBe(false)
+      va.page?.close()
+      va.page = null
+      r.run.time('S10 (OD-2 m5 on USB 2) the press to the process gone', Date.now() - t1, root.leg)
+      pressed = watched
+    }
+    const s = await second
+    r.note(`${what}: the second start ${s.ok ? JSON.stringify(s.value) : `failed: ${String(s.error)}`}`)
+    if (!watched.pressed) {
+      await r.quit(va)
+      // The import ended staged: taken off again for the next try (the walk's own setup between tries).
+      const staging = join(root.dir, 'updates', 'staging')
+      if (fs.existsSync(staging)) {
+        for (const v of fs.readdirSync(staging)) r.note(`${what}: staging holds ${v} (staged.json ${fs.existsSync(join(staging, v, 'staged.json')) ? 'present' : 'absent'}); removed for the next try`)
+        checkPlace(join(staging, 'x'), 'delete')
+        fs.rmSync(staging, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+      }
+      va = await next()
+    }
+  }
+  if (pressed !== null) {
+    va = await next()
+    await noHalfImport(r, root, va, 'S10')
+  } else r.note('S10: not reached in three tries (Q17, a limit): the slot\u{2019}s Quit never stood while the import copied (the states seen above)')
+  await r.quit(va)
+  r.step(2)
+}
+
+describe.runIf(part('5'))('update walk part 5: the restart\u{2019}s timing (Windows only)', () => {
+  // The final teardown (when part 5 is the last part) goes before the part's hooks (finalTeardown).
+  const track = finalTeardown('5')
+  partHooks('5')
+
+  it('G0: the guards and the host facts', track('G0', g0), testBudgetMs(5 * MIN))
+
+  it(
+    'TM-F: the restart\u{2019}s timing on the USB 2 stick, three runs (the first with a vB this box never started)',
+    track('TM-F', (r) => timingLeg(r, 'TF')),
+    testBudgetMs(240 * MIN)
+  )
+
+  it('TM-E: the restart\u{2019}s timing on the USB 3 stick, three runs', track('TM-E', (r) => timingLeg(r, 'TE')), testBudgetMs(180 * MIN))
+
+  it('S10: OD-2\u{2019}s fifth measurement on the USB 2 stick (the slot\u{2019}s Quit while an import copies)', track('S10', s10), testBudgetMs(40 * MIN))
+})
