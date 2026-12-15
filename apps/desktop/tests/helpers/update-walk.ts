@@ -25,7 +25,12 @@
 //   a stick on USB 2, checked by usb-port-speed.ps1 before every root, Q11) and TE (`<letter>:\HR-P11a\T11.8`, USB 3),
 //   the only F: folder the guards let through; the last part (Q12) and a root kept past its row for it; the Restart
 //   Manager guard (no query on a path under `updates\applying\`); the unlock by UI Automation in a window with no
-//   DevTools (C8); HF's host facts (`host-facts.txt`); the generated texts of the large workspace; the rounding (Q2).
+//   DevTools (C8); HF's host facts (`host-facts.txt`); the generated texts of the large workspace; the rounding (Q2);
+// - P11a T11.8 part 4 (design.md §1.1 and §1.2 as ruled): leg U, the run folder's folder `U` through its loopback
+//   spelling `\\localhost\<letter>$\…` (Q8: a marker written through it first; the guards judge the local folder it maps
+//   to, `uncLocal`); the race means (`HrWalkRace`: a spin on paths by GetFileAttributesW, which keeps no handle and asks
+//   no Restart Manager, and at the moment one holds a kill by TerminateProcess through a handle opened at arming, only of
+//   a process the kill rules let the row end, only while it is the process created then); a window minimized.
 //
 // Importing this file starts nothing, reads no file and runs no PowerShell: a part's hooks do that.
 
@@ -207,6 +212,7 @@ export const L = {
   updatedLead: en['updates.outcome.updated.text'].split('{version}')[0]!
 } as const
 export const L_DE = {
+  getStarted: de['gate.welcome.start'],
   settings: de['nav.settings'],
   diagnosticsTab: de['settings.tab.diagnostics'],
   stagedRow: de['diag.app.stagedUpdate'],
@@ -368,6 +374,8 @@ public static class HrWalkWin {
   }
   /** The taskbar's "Close window": WM_SYSCOMMAND SC_CLOSE, posted. */
   public static string PostSysClose(long hwnd) { return PostMessage((IntPtr)hwnd, 0x0112, (IntPtr)0xF060, IntPtr.Zero) ? "posted" : "failed"; }
+  /** The title bar's "Minimize" (P11a T11.8 TK-S, TK-O): WM_SYSCOMMAND SC_MINIMIZE, posted. */
+  public static string PostSysMinimize(long hwnd) { return PostMessage((IntPtr)hwnd, 0x0112, (IntPtr)0xF020, IntPtr.Zero) ? "posted" : "failed"; }
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
@@ -472,6 +480,104 @@ public static class HrWalkRm {
     } finally { RmEndSession(session); }
   }
   static string Flat(string s) { return s.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' '); }
+}
+/** The race rows' means (P11a T11.8 part 4: KA, KD, KJ5, KJ6, KFL, KF): a spin on paths by GetFileAttributesW, which keeps
+ *  no handle (never the Restart Manager), and at the moment one holds, a process ended by TerminateProcess through a
+ *  handle opened before the spin, only while it is the process created at the time the walk read. A target is
+ *  "+<path>" (holds once the path exists) or "-<path>" (holds once it is gone). Every answer is one line:
+ *  "<kind> <target index, or -1> <epoch ms> <spins>[ <detail>]". */
+public static class HrWalkRace {
+  [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool TerminateProcess(IntPtr h, uint code);
+  [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr h, uint ms);
+  [DllImport("kernel32.dll")] static extern bool GetExitCodeProcess(IntPtr h, out uint code);
+  [DllImport("kernel32.dll")] static extern bool GetProcessTimes(IntPtr h, out long created, out long exited, out long kernel, out long user);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern uint GetFileAttributesW(string path);
+  static long Now() { return DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); }
+  static bool There(string path) { return GetFileAttributesW(path) != 0xFFFFFFFF; }
+  static bool Hit(string t) { var there = There(t.Substring(1)); return t[0] == '+' ? there : !there; }
+  static int First(string[] targets) { for (var i = 0; i < targets.Length; i++) if (Hit(targets[i])) return i; return -1; }
+  /** pid opened with access (and the creation-time query) only when it is the process created at createdMs (epoch ms,
+   *  within 1 s): a reused id is never touched. */
+  static IntPtr Open(int pid, long createdMs, uint access, out string why) {
+    why = "";
+    var h = OpenProcess(access | 0x1000, false, (uint)pid);
+    if (h == IntPtr.Zero) { why = "open " + Marshal.GetLastWin32Error(); return IntPtr.Zero; }
+    long c, e, k, u;
+    if (!GetProcessTimes(h, out c, out e, out k, out u)) { why = "times " + Marshal.GetLastWin32Error(); CloseHandle(h); return IntPtr.Zero; }
+    var ms = (c - 116444736000000000L) / 10000L;
+    if (Math.Abs(ms - createdMs) > 1000) { why = "another process (created " + ms + ")"; CloseHandle(h); return IntPtr.Zero; }
+    return h;
+  }
+  /** killed (the target held and the process was ended), at-arming (a target held before the spin: nothing ended),
+   *  ended (the process ended first), not-reached (ms passed), failed. */
+  public static string Kill(int pid, long createdMs, string[] targets, int ms) {
+    string why;
+    var h = Open(pid, createdMs, 0x0001 | 0x00100000, out why);
+    if (h == IntPtr.Zero) return "failed -1 " + Now() + " 0 " + why;
+    try {
+      var i = First(targets);
+      if (i >= 0) return "at-arming " + i + " " + Now() + " 0";
+      var end = Now() + ms;
+      long n = 0;
+      for (;;) {
+        i = First(targets);
+        if (i >= 0) {
+          var ok = TerminateProcess(h, 1);
+          var at = Now();
+          return (ok ? "killed " : "failed ") + i + " " + at + " " + n + (ok ? "" : " terminate " + Marshal.GetLastWin32Error());
+        }
+        n++;
+        if ((n & 255) == 0) {
+          if (WaitForSingleObject(h, 0) == 0) { uint code; GetExitCodeProcess(h, out code); return "ended -1 " + Now() + " " + n + " exit " + code; }
+          if (Now() > end) return "not-reached -1 " + Now() + " " + n;
+        }
+      }
+    } finally { CloseHandle(h); }
+  }
+  /** seen (a target held), at-arming, not-reached. */
+  public static string Wait(string[] targets, int ms) {
+    var i = First(targets);
+    if (i >= 0) return "at-arming " + i + " " + Now() + " 0";
+    var end = Now() + ms;
+    long n = 0;
+    for (;;) {
+      i = First(targets);
+      if (i >= 0) return "seen " + i + " " + Now() + " " + n;
+      n++;
+      if ((n & 255) == 0 && Now() > end) return "not-reached -1 " + Now() + " " + n;
+    }
+  }
+  /** Each path's first moment of existence within ms, until every one was seen: the detail lists them (epoch ms; 0:
+   *  there at arming; -1: never seen), then the pass of the spin that first saw each (0: at arming; -1: never). Two
+   *  paths seen in one pass came within microseconds of each other: their order is not known. */
+  public static string FirstSeen(string[] paths, int ms) {
+    var seen = new long[paths.Length];
+    var pass = new long[paths.Length];
+    var left = paths.Length;
+    var t0 = Now();
+    for (var i = 0; i < paths.Length; i++) { if (There(paths[i])) { seen[i] = 0; pass[i] = 0; left--; } else { seen[i] = -1; pass[i] = -1; } }
+    long n = 0;
+    while (left > 0) {
+      n++;
+      for (var i = 0; i < paths.Length; i++) if (seen[i] == -1 && There(paths[i])) { seen[i] = Now(); pass[i] = n; left--; }
+      if ((n & 255) == 0 && Now() - t0 > ms) break;
+    }
+    return "seen -1 " + Now() + " " + n + " " + string.Join(",", Array.ConvertAll<long, string>(seen, x => x.ToString())) + " " + string.Join(",", Array.ConvertAll<long, string>(pass, x => x.ToString()));
+  }
+  /** exit (its code in the detail), running (still alive after ms), failed (not opened: ended before, or another). */
+  public static string ExitOf(int pid, long createdMs, int ms) {
+    string why;
+    var h = Open(pid, createdMs, 0x00100000, out why);
+    if (h == IntPtr.Zero) return "failed -1 " + Now() + " 0 " + why;
+    try {
+      if (WaitForSingleObject(h, (uint)ms) != 0) return "running -1 " + Now() + " 0";
+      uint code;
+      GetExitCodeProcess(h, out code);
+      return "exit -1 " + Now() + " 0 " + code;
+    } finally { CloseHandle(h); }
+  }
 }
 `
 
@@ -796,6 +902,11 @@ export async function postClose(ps: PsServer, hwnd: number, how: 'close' | 'sysc
   await ps.win()
   return (await ps.run(`[HrWalkWin]::${how === 'close' ? 'PostClose' : 'PostSysClose'}(${hwnd})`)).trim()
 }
+/** The title bar's Minimize (P11a T11.8 TK-S, TK-O): WM_SYSCOMMAND SC_MINIMIZE posted to the walk's own window. */
+export async function minimize(ps: PsServer, hwnd: number): Promise<string> {
+  await ps.win()
+  return (await ps.run(`[HrWalkWin]::PostSysMinimize(${hwnd})`)).trim()
+}
 export async function keyChord(ps: PsServer, pid: number, hwnd: number, chord: 'alt-f4' | 'ctrl-q'): Promise<string> {
   await ps.win()
   const [modifier, key] = chord === 'alt-f4' ? [0x12, 0x73] : [0x11, 0x51]
@@ -858,6 +969,36 @@ export async function rmHolders(ps: PsServer, files: readonly string[]): Promise
   if (files.length === 0) return []
   await ps.win()
   return (await ps.json<string[]>(`ConvertTo-Json -Compress -InputObject @([HrWalkRm]::Holders([string[]]@(${files.map((f) => psText(f)).join(', ')})))`)) ?? []
+}
+
+/** A race's end (HrWalkRace; P11a T11.8 part 4): its kind, the index of the target that held (-1: none), when (epoch
+ *  ms, this computer's clock), the spins it took, and its detail (an exit code, why a handle was refused, the times of
+ *  FirstSeen). */
+export interface RaceEnd {
+  kind: 'killed' | 'seen' | 'at-arming' | 'ended' | 'not-reached' | 'failed' | 'exit' | 'running'
+  target: number
+  at: number
+  spins: number
+  detail: string
+}
+const RACE_KINDS: ReadonlySet<string> = new Set(['killed', 'seen', 'at-arming', 'ended', 'not-reached', 'failed', 'exit', 'running'])
+/** One HrWalkRace answer, read; a line that does not read so is `failed`, its text the detail. */
+export function raceEnd(said: string): RaceEnd {
+  const m = /^(\S+) (-1|\d+) (\d+) (\d+)(?: (.*))?$/.exec(said.trim())
+  if (m === null || !RACE_KINDS.has(m[1]!)) return { kind: 'failed', target: -1, at: Date.now(), spins: 0, detail: `unread answer: ${said.trim().slice(0, 300)}` }
+  return { kind: m[1] as RaceEnd['kind'], target: Number(m[2]), at: Number(m[3]), spins: Number(m[4]), detail: m[5] ?? '' }
+}
+/** A race target: a path, holding once it exists, or (`gone`) once it is gone. */
+export interface RaceTarget {
+  path: string
+  gone?: boolean
+}
+const raceTargets = (targets: readonly RaceTarget[]): string => `[string[]]@(${targets.map((t) => psText(`${t.gone === true ? '-' : '+'}${t.path}`)).join(', ')})`
+const raceNames = (targets: readonly RaceTarget[]): string => targets.map((t) => `${t.gone === true ? 'gone' : 'made'} ${redact(t.path)}`).join(' | ')
+/** A race under way: its end (never rejected: a server that fails answers `failed`), and its server's stop. */
+export interface Race {
+  end: Promise<RaceEnd>
+  stop(): void
 }
 
 /**
@@ -1004,6 +1145,12 @@ export interface RowResult {
 
 export function redact(text: string): string {
   const pairs: Array<[string, string]> = []
+  try {
+    // The UNC row's loopback spelling of the run folders' parent (P11a T11.8 part 4).
+    pairs.push([uncOf(realTemp()), '\\\\localhost\\%TEMP%'])
+  } catch {
+    // no temp folder, or one that is no drive path: nothing to name
+  }
   try {
     pairs.push([realTemp(), '%TEMP%'])
   } catch {
@@ -1379,16 +1526,18 @@ export async function makeBuilds(run: Run): Promise<BuildsManifest> {
 // Roots (B5)
 
 /** A: a folder in the run folder under the temp folder; N: the non-ASCII one there; E: the stick's walk folder (part 3);
- *  TF and TE (part 5, P11a T11.8): the timing legs' walk folders on the USB 2 stick (F:) and the USB 3 stick (E:). */
-export type Leg = 'A' | 'N' | 'E' | 'TF' | 'TE'
+ *  TF and TE (part 5, P11a T11.8): the timing legs' walk folders on the USB 2 stick (F:) and the USB 3 stick (E:); U
+ *  (part 4, P11a T11.8, the UNC row, Q8): the run folder's folder `U` as the app sees it through its loopback spelling
+ *  `\\localhost\<letter>$\…`. */
+export type Leg = 'A' | 'N' | 'E' | 'TF' | 'TE' | 'U'
 export interface Root {
   row: string
   leg: Leg
   /** The real folder. */
   dir: string
-  /** The `subst` letter over it (every leg but N), or null. */
+  /** The `subst` letter over it (every leg but N and U), or null. */
   letter: string | null
-  /** The root as the app sees it, with one trailing backslash: `X:\`, or the folder (leg N). */
+  /** The root as the app sees it, with one trailing backslash: `X:\`, the folder (leg N), or its loopback spelling (U). */
   path: string
   /** The marked run folder it lies in. */
   runDir: string
@@ -1434,6 +1583,27 @@ function fParents(): string[] {
     if (folder !== undefined && folder !== '' && folder[0]!.toUpperCase() === 'F') out.push(timingParent(folder, leg))
   }
   return out
+}
+
+/** The UNC row's spelling of a local folder (P11a T11.8, Q8): `\\localhost\<letter>$\<the rest>`, the drive's own
+ *  administrative share through the loopback name (no new share). Only an absolute drive path is spelled so. */
+export function uncOf(local: string): string {
+  if (!/^[A-Za-z]:\\[^\\]/.test(local)) refuse(`no folder below a drive root to spell as a loopback path: ${local}`)
+  return `\\\\localhost\\${local[0]!.toUpperCase()}$\\${local.slice(3).replace(/\\+$/, '')}`
+}
+/**
+ * The local folder a loopback spelling names (P11a T11.8, Q8): the guards judge a UNC path only through this map (B5),
+ * so `\\localhost\<letter>$\<rest>` (the name in any case, one trailing backslash allowed) answers `<LETTER>:\<rest>`;
+ * any other host or share, a device path (`\\?\`, `\\.\`), an empty, `.` or `..` segment, or a name with `:` `*` `?`
+ * `"` `<` `>` `|` in it (a stream, a wildcard) is refused. Pure.
+ */
+export function uncLocal(unc: string): string {
+  const m = /^\\\\localhost\\([A-Za-z])\$\\(.+)$/i.exec(unc)
+  if (m === null) refuse(`not a loopback path to a drive's own share: ${redact(unc)}`)
+  const rest = m![2]!.replace(/\\$/, '')
+  const parts = rest.split('\\')
+  if (parts.some((part) => part === '' || part === '.' || part === '..' || /[:*?"<>|]/.test(part))) refuse(`a loopback path with an empty, . or .. segment or a reserved character: ${redact(unc)}`)
+  return `${m![1]!.toUpperCase()}:\\${parts.join('\\')}`
 }
 
 /** The guard on a path the walk would make a root, write or delete (B5); throws GuardRefusal. */
@@ -2333,6 +2503,8 @@ export class Row {
   readonly notes: string[] = []
   /** Per-start folders a row left on purpose (a killed stub's, K5): CLEAN must remove each, else it reports a problem. */
   readonly mustGo: string[] = []
+  /** The race rows' PowerShell servers (`raceServer`), each ended by CLEAN first. */
+  private readonly races: PsServer[] = []
   private readonly until: number | null
   /** The real %TEMP%'s per-start folders when the row began (the guard of `escapedTemp`). */
   private readonly realTempBefore: Set<string>
@@ -2383,8 +2555,9 @@ export class Row {
 
   // ---- roots
 
-  /** A new root (B5): an empty, marked folder, its layout, and a `subst` letter on every leg but N. Leg TF reads the USB
-   *  check first (Q11). `keep`: the root outlives the row's CLEAN (Root.kept). */
+  /** A new root (B5): an empty, marked folder, its layout, and a `subst` letter on every leg but N and U. Leg TF reads the
+   *  USB check first (Q11); leg U writes a marker through its loopback spelling first (Q8, `uncMarker`). `keep`: the root
+   *  outlives the row's CLEAN (Root.kept). */
   root(leg: Leg, opts: { gate?: boolean; suffix?: string; exe?: 'vA' | 'none'; keep?: boolean } = {}): Root {
     const m = this.walk.manifest
     let runDir: string
@@ -2404,14 +2577,19 @@ export class Row {
       dir = join(runDir, `${this.name}${opts.suffix ?? ''}`)
     } else {
       runDir = this.run.dir
-      dir = join(runDir, leg === 'N' ? NON_ASCII_NAME : `${this.name}${opts.suffix ?? ''}`)
+      dir = join(runDir, leg === 'N' ? NON_ASCII_NAME : leg === 'U' ? `U${opts.suffix ?? ''}` : `${this.name}${opts.suffix ?? ''}`)
     }
-    checkPlace(dir, 'new-root')
+    // Leg U (Q8): the root is the loopback spelling; the guard judges the local folder it maps to.
+    const unc = leg === 'U' ? uncOf(dir) : null
+    if (unc !== null && comparable(uncLocal(unc)) !== comparable(dir)) refuse(`the loopback spelling of ${redact(dir)} maps elsewhere`)
+    checkPlace(unc === null ? dir : uncLocal(unc), 'new-root')
     fs.mkdirSync(dir)
-    const letter = leg === 'N' ? null : substFree(dir)
+    const letter = leg === 'N' || leg === 'U' ? null : substFree(dir)
     if (letter !== null) checkSubst(letter, dir)
-    const root: Root = { row: this.name, leg, dir, letter, path: letter === null ? `${dir}\\` : `${letter}:\\`, runDir, ...(opts.keep === true ? { kept: true } : {}) }
+    const path = unc !== null ? `${unc}\\` : letter === null ? `${dir}\\` : `${letter}:\\`
+    const root: Root = { row: this.name, leg, dir, letter, path, runDir, ...(opts.keep === true ? { kept: true } : {}) }
     this.roots.push(root)
+    if (unc !== null) this.uncMarker(root)
     const t0 = Date.now()
     if (opts.exe !== 'none') fs.copyFileSync(m.vA.exe, at(root, exeName(VA)), fs.constants.COPYFILE_EXCL)
     for (const name of START_FILES) fs.copyFileSync(join(m.launchers, name), at(root, name), fs.constants.COPYFILE_EXCL)
@@ -2423,6 +2601,28 @@ export class Row {
     this.run.time('root made (copies)', Date.now() - t0, leg)
     this.note(`root ${leg}${letter === null ? '' : ` on ${letter}:`} made${root.kept === true ? ` (kept past the row for a later part, ${LAST_VARIABLE}=${lastPart()})` : ''}`)
     return root
+  }
+
+  /** Q8 (the UNC row's first step): a marker written through the root's loopback spelling (never over an entry), read
+   *  back from its local folder, then removed through the loopback spelling again. A write, read or removal the
+   *  loopback path refuses ends the row as stopped (StopAfter), the refusal named: the owner is then asked (Q8), and
+   *  the root, already the row's, goes in CLEAN. */
+  private uncMarker(root: Root): void {
+    const name = 'hr-walk-unc-marker.txt'
+    const text = `${this.run.id} ${new Date().toISOString()}`
+    const step = (what: string, call: () => void): void => {
+      try {
+        call()
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code ?? 'no code'
+        throw new StopAfter(`UNC (Q8): ${what} through the loopback path was refused (${code}: ${redact(String((err as Error).message ?? err))}); the owner is asked (Q8)`)
+      }
+    }
+    step('the marker\u{2019}s write', () => fs.writeFileSync(join(root.path, name), text, { flag: 'wx' }))
+    const back = fs.existsSync(join(root.dir, name)) ? fs.readFileSync(join(root.dir, name), 'utf8') : null
+    if (back !== text) throw new StopAfter(`UNC (Q8): the marker written through ${redact(root.path)} reads ${back === null ? 'as absent' : 'otherwise'} in ${redact(root.dir)}`)
+    step('the marker\u{2019}s removal', () => fs.unlinkSync(join(root.path, name)))
+    this.note(`UNC (Q8): a marker written through ${redact(root.path)}, read back from ${redact(root.dir)} and removed`)
   }
 
   // ---- starts
@@ -2913,9 +3113,7 @@ export class Row {
       }
       if (p.path !== '') this.run.log(`kill ${pid}: listed with no path, its path read ${Date.now() - t0} ms later: ${redact(p.path)}`)
     }
-    const inRoot = p.path !== '' && p.created >= this.started - 1000 && (this.roots.some((r) => inside(r.dir, p.path) || inside(r.path, p.path)) || [...this.walk.unpack].some((u) => inside(u, p.path)))
-    const apply = this.isApplyCmd(p)
-    if (!ours && !inRoot && !apply) refuse(`a kill of ${pid} (${redact(p.path)}) is outside the kill rules`)
+    if (!this.killable(p)) refuse(`a kill of ${pid} (${redact(p.path)}) is outside the kill rules`)
     const args = graceful ? ['/PID', String(pid)] : ['/PID', String(pid), '/T', '/F']
     const left = await taskkill(pid, args)
     this.run.log(`${graceful ? 'close' : 'kill'} ${pid} parent ${p.parent} ${redact(p.path)} "${redact(p.command)}": ${reason}`)
@@ -2923,7 +3121,92 @@ export class Row {
     return 'killed'
   }
 
-  async hold(path: string, share: 'Read' | 'ReadWrite'): Promise<Hold> {
+  /** The kill rules (B6): the walk started the process and Node still holds it, or it runs from the row's root or a
+   *  recorded per-start folder and began after the row did, or it is the apply's cmd.exe (Q2). */
+  private killable(p: WinProc): boolean {
+    const child = this.walk.spawned.get(p.pid)
+    const ours = child !== undefined && child.exitCode === null && p.pid !== this.walk.decoyPid && p.pid !== this.walk.decoyCmdPid
+    const inRoot = p.path !== '' && p.created >= this.started - 1000 && (this.roots.some((r) => inside(r.dir, p.path) || inside(r.path, p.path)) || [...this.walk.unpack].some((u) => inside(u, p.path)))
+    return ours || inRoot || this.isApplyCmd(p)
+  }
+
+  // ---- the race rows (P11a T11.8 part 4: KA, KD, KJ5, KJ6, KFL, KF)
+
+  /** A PowerShell server of the row's own for one race (its spin keeps one core busy), the Win32 helper compiled in it
+   *  (a second or two: made before the moment it waits for); CLEAN ends it. */
+  async raceServer(): Promise<PsServer> {
+    const server = new PsServer(this.run.dir)
+    this.races.push(server)
+    await server.win()
+    return server
+  }
+  private raceRun(server: PsServer, script: string, ms: number, what: string): Promise<RaceEnd> {
+    return server.run(script, ms + 60_000).then(raceEnd, (err: unknown) => ({ kind: 'failed' as const, target: -1, at: Date.now(), spins: 0, detail: `${what}: ${String(err).slice(0, 300)}` }))
+  }
+
+  /** A race kill (B6 by the moment): `of` (a pid, or a process just read, which spares a listing), judged by the kill
+   *  rules now (refused outside them), is ended by TerminateProcess the moment one of `targets` holds, within `ms`,
+   *  through a handle opened at arming and only while it is the process created then; `server` from `raceServer`, made
+   *  beforehand. Logged when armed and when it ends. */
+  async raceKill(server: PsServer, of: number | WinProc, targets: readonly RaceTarget[], ms: number, reason: string): Promise<Race> {
+    const pid = typeof of === 'number' ? of : of.pid
+    const p = typeof of === 'number' ? (await processes(this.ps)).find((x) => x.pid === pid) : of
+    if (!p) throw new Error(`${this.name}: no process ${pid} to arm a race kill on (${reason})`)
+    if (!this.killable(p)) refuse(`a race kill of ${pid} (${redact(p.path)}) is outside the kill rules`)
+    this.run.log(`race kill armed on ${pid} parent ${p.parent} ${redact(p.path)} "${redact(p.command)}" at ${raceNames(targets)}: ${reason}`)
+    const end = this.raceRun(server, `[HrWalkRace]::Kill(${pid}, ${p.created}, ${raceTargets(targets)}, ${ms})`, ms, 'the race kill').then((e) => {
+      this.run.log(`race kill ${pid}: ${e.kind}${e.target >= 0 ? ` at ${raceNames([targets[e.target]!])}` : ''} (${e.spins} spins)${e.detail === '' ? '' : `; ${e.detail}`}: ${reason}`)
+      return e
+    })
+    return { end, stop: () => server.stop((line) => this.note(line)) }
+  }
+  /** A race wait: answers (`seen`) the moment one of `targets` holds, within `ms`. */
+  raceWait(server: PsServer, targets: readonly RaceTarget[], ms: number): Race {
+    const end = this.raceRun(server, `[HrWalkRace]::Wait(${raceTargets(targets)}, ${ms})`, ms, 'the race wait')
+    return { end, stop: () => server.stop((line) => this.note(line)) }
+  }
+  /** Each of `paths`' first moment of existence within `ms` (epoch ms; 0: there at arming; null: never seen), and the
+   *  spin's pass that first saw it (0: at arming; null: never): two paths of one pass have no known order. */
+  firstSeen(server: PsServer, paths: readonly string[], ms: number): { end: Promise<{ times: Array<number | null>; passes: Array<number | null> }>; stop(): void } {
+    const end = this.raceRun(server, `[HrWalkRace]::FirstSeen([string[]]@(${paths.map((x) => psText(x)).join(', ')}), ${ms})`, ms, 'first seen').then((e) => {
+      const [t = '', s = ''] = e.kind === 'seen' ? e.detail.split(' ') : []
+      const read = (list: string): Array<number | null> => {
+        const values = list === '' ? [] : list.split(',').map(Number)
+        return paths.map((_x, i) => (values[i] === undefined || values[i] === -1 || !Number.isFinite(values[i]) ? null : values[i]!))
+      }
+      if (t.split(',').length !== paths.length || s.split(',').length !== paths.length) this.note(`first seen: ${e.kind} ${e.detail}`)
+      return { times: read(t), passes: read(s) }
+    })
+    return { end, stop: () => server.stop((line) => this.note(line)) }
+  }
+  /** The exit code of process `p` (one the walk did not spawn) once it ends, within `ms`: `exit` and its code in the
+   *  detail, `running`, or `failed` (ended before its handle was opened, or the id is another process's). */
+  exitOf(server: PsServer, p: WinProc, ms: number): Promise<RaceEnd> {
+    return this.raceRun(server, `[HrWalkRace]::ExitOf(${p.pid}, ${p.created}, ${ms})`, ms, 'the exit wait')
+  }
+
+  /** The main process of a start (in `stub`'s tree, a HilbertRaum.exe that is no Chromium child), within `ms`, before
+   *  its window: its per-start folder recorded as a walk build's (the kill rules', CLEAN's; refused when its app.asar is
+   *  not the walk's) and its id added to the row's mains. */
+  async mainOf(stub: WinProc, ms = 120_000): Promise<WinProc> {
+    const until = Date.now() + ms
+    for (;;) {
+      const main = treeOf(stub.pid, await processes(this.ps)).find((p) => p.pid !== stub.pid && p.name.toLowerCase() === 'hilbertraum.exe' && !/\s--type=/.test(p.command) && p.path !== '')
+      if (main !== undefined) {
+        const ns = nsOf(this.walk.appTemp, main.path)
+        if (ns === null) throw new Error(`${this.name}: the main ${main.pid} of stub ${stub.pid} runs from ${redact(main.path)}, not a per-start folder of the walk\u{2019}s TEMP`)
+        if (asarPackageName(join(dirname(main.path), 'resources', 'app.asar')) !== WALK_PACKAGE) refuse(`the main ${main.pid} runs an app.asar that is not the walk\u{2019}s`)
+        this.walk.record(ns)
+        this.mainPids.push(main.pid)
+        this.note(`stub ${stub.pid}: main ${main.pid} ${Date.now() - stub.created} ms after the stub, in ${redact(ns)}`)
+        return main
+      }
+      if (Date.now() > until) throw new Error(`${this.name}: no main process under stub ${stub.pid} within ${ms} ms`)
+      await nap(50)
+    }
+  }
+
+  async hold(path: string, share: 'Read' | 'ReadWrite' | 'None'): Promise<Hold> {
     const h = await holdFile(path, 'Read', share, (child) => {
       if (child.pid) this.walk.spawned.set(child.pid, child)
     })
@@ -2989,6 +3272,8 @@ export class Row {
    *  their letters removed, the per-start folders swept; the decoys must still run. Answers what failed. */
   async clean(): Promise<string[]> {
     const problems: string[] = []
+    // A race still spinning ends first (its server starts no process; its stop is the bounded taskkill of its own tree).
+    for (const server of this.races.splice(0)) server.stop((line) => this.note(line))
     for (const app of this.apps) app.page?.close()
     try {
       await this.noteUnpack()
