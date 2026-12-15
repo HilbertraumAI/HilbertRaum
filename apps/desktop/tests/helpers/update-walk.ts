@@ -507,6 +507,21 @@ export function treeOf(root: number, all: readonly WinProc[]): WinProc[] {
   for (let i = 0; i < found.length; i++) for (const p of all) if (p.parent === found[i]!.pid && p.created >= found[i]!.created && !found.includes(p)) found.push(p)
   return found
 }
+/** One read of a race for the app's single-instance lock (K3; P11a walk runs 2 and 3): of the starts `stubs`, those whose
+ *  tree holds a main and a renderer (`holders`: a start that loses the lock ends in its main before any renderer, so
+ *  two holders are two instances) and those with any process left (`alive`). Which start wins is not specified (§5.6). */
+export function lockRace(stubs: readonly number[], all: readonly WinProc[]): { holders: number[]; alive: number[] } {
+  const holders: number[] = []
+  const alive: number[] = []
+  for (const stub of stubs) {
+    const tree = treeOf(stub, all)
+    if (tree.length === 0) continue
+    alive.push(stub)
+    const main = tree.some((p) => p.pid !== stub && p.name.toLowerCase() === 'hilbertraum.exe' && !/\s--type=/.test(p.command))
+    if (main && tree.some((p) => /\s--type=renderer/.test(p.command))) holders.push(stub)
+  }
+  return { holders, alive }
+}
 /** A walk process seen while a start was followed (S-14): its facts as first read, when the walk first and last saw it. */
 export interface Watched {
   p: WinProc
@@ -534,6 +549,39 @@ export const alive = (pid: number): boolean => {
     return true
   } catch {
     return false
+  }
+}
+
+/**
+ * A file call of the walk's own clean-up right after a process of the walk ended (P11a walk run 3, K5's OD-1: the unlink
+ * of the vA copy whose tree had just ended answered EPERM on windows-2025). Windows can still hold an ended process's exe
+ * a moment after the tree is gone (an exe that runs answers EPERM to an unlink and to rmSync, never to a rename; on the
+ * box the unlink passed at once after the exit, with or without a handle to the process open), so the call is tried
+ * again on EPERM or EBUSY, with short naps, for hangBudgetMs(10 s); every try is logged through `log` (`what: try <n>
+ * <code> …`, then `what: done on try <n> …`), and after the bound the last error is thrown. Any other error is thrown at
+ * once. Never for a call whose answer a row asserts (the product's own refusal, a file's state): a retry there would hide
+ * a product defect.
+ */
+export async function retryWhileHeld<T>(log: (text: string) => void, what: string, call: () => T): Promise<T> {
+  const budget = hangBudgetMs(10_000)
+  const t0 = Date.now()
+  for (let tries = 1; ; tries++) {
+    try {
+      const out = call()
+      log(`${what}: done on try ${tries} after ${Date.now() - t0} ms`)
+      return out
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code
+      if (code !== 'EPERM' && code !== 'EBUSY') throw err
+      const ms = Date.now() - t0
+      if (ms >= budget) {
+        log(`${what}: try ${tries} ${code} after ${ms} ms, past the bound (${budget} ms): failed`)
+        throw err
+      }
+      const pause = Math.min(100 * 2 ** (tries - 1), 1000)
+      log(`${what}: try ${tries} ${code} after ${ms} ms; again in ${pause} ms`)
+      await nap(pause)
+    }
   }
 }
 
@@ -1692,9 +1740,11 @@ export interface StartsSample {
   folders: Record<string, { app: number | null; z: number | null }>
 }
 /** What Row.watchStarts saw: each stub and main process by pid (first and last seen, epoch ms; a main's per-start folder
- *  by name), and the samples. */
+ *  by name), and the samples. `apStub`: the start the watch began from (the AP's); `winner`: the start whose app runs on,
+ *  named at `stop()` (K3: the start that took the single-instance lock, the AP's or a held one). */
 export interface StartsWatch {
   apStub: number
+  winner: number
   stubs: Map<number, { created: number; first: number; last: number }>
   mains: Map<number, { parent: number; created: number; ns: string; first: number; last: number }>
   samples: StartsSample[]
@@ -1890,6 +1940,9 @@ export function freeBytes(path: string): number {
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The row
+
+/** A start's key in `Walk.firstStarts` (a leg's first start of an exe gets the longer budget): the exe's name and the leg. */
+const startKey = (root: Root, exe: string): string => `${comparable(exe).split('\\').pop()}|${root.leg}`
 
 export class Row {
   readonly started = Date.now()
@@ -2087,7 +2140,7 @@ export class Row {
   /** Follows a start to its window (B10's launch guard on the way): main found, the walk profile's lockfile, the asar's
    *  name, the profile every process of the app names, its per-start folder recorded, a visible titled window. */
   async follow(kind: AppRun['kind'], root: Root, exe: string, stubPid: number, since: number, port: number | null, budgetMs?: number): Promise<AppRun> {
-    const key = `${comparable(exe).split('\\').pop()}|${root.leg}`
+    const key = startKey(root, exe)
     const first = !this.walk.firstStarts.has(key)
     // A hang detector (P11a T11.1 review S3-1): 60 s, 180 s for a leg's first start, on the box; times 4 on CI, where
     // windows-2025 took 13.4 to 15.1 s from a start to its window (the box's median 11.6 s). testBudgetMs, not
@@ -2157,6 +2210,79 @@ export class Row {
     const app: AppRun = { kind, exe, stubPid, mainPid: main.pid, tree: tree.map((p) => p.pid), unpack, port, page, windowMs, windowAt, title: window.title }
     this.apps.push(app)
     this.note(`${kind} ${basename(exe)}: stub ${stubPid}, main ${main.pid}, window "${window.title}" after ${windowMs} ms; unpacked in ${redact(unpack)}`)
+    return app
+  }
+
+  /**
+   * K3 (P11a walk runs 2 and 3, windows-2025): `first` (the AP's stub) and the root's later starts of the same `exe` (CE-D1's
+   * held starts: every stub from it created since `first`) unpack at once and race for the app's single-instance lock;
+   * which one takes it is not specified (§5.6) and does not matter to the user (one window). The start that holds it
+   * (`lockRace`) is followed to its window (`follow`: the launch guard, the per-start folder) and named in the log; a
+   * start whose main ended at the lock is logged, not failed. Fails when every start ended or none held the lock within
+   * the budget (as `follow`'s, from `first`), when two starts hold a renderer, and when a walk window other than the
+   * holder's shows (another root's or version's, or a second one).
+   */
+  async followAny(kind: AppRun['kind'], root: Root, exe: string, first: WinProc, budgetMs?: number): Promise<AppRun> {
+    const budget = budgetMs ?? testBudgetMs(this.walk.firstStarts.has(startKey(root, exe)) ? 60_000 : 180_000)
+    const since = first.created
+    const until = since + budget
+    const exes = [comparable(exe), comparable(join(root.dir, basename(exe)))]
+    const starts = new Map<number, WinProc>([[first.pid, first]])
+    const mains = new Map<number, number>()
+    const watched = new Map<number, Watched>()
+    let holder: number
+    for (;;) {
+      const all = await processes(this.ps)
+      noteWalkProcesses(watched, all, [root.path, root.dir, this.walk.appTemp])
+      for (const p of all) if (exes.includes(comparable(p.path)) && p.created >= since && !starts.has(p.pid)) starts.set(p.pid, p)
+      for (const stub of starts.keys()) {
+        const main = treeOf(stub, all).find((p) => p.pid !== stub && p.name.toLowerCase() === 'hilbertraum.exe' && !/\s--type=/.test(p.command))
+        if (main && !mains.has(stub)) mains.set(stub, main.pid)
+      }
+      const race = lockRace([...starts.keys()], all)
+      if (race.holders.length > 1) {
+        await this.stallCapture(kind, exe, first.pid, root, since, watched)
+        throw new Error(`${this.name}: ${race.holders.length} starts of ${basename(exe)} hold a renderer at once (stubs ${race.holders.join(', ')}): two instances`)
+      }
+      if (race.holders.length === 1) {
+        holder = race.holders[0]!
+        break
+      }
+      if (race.alive.length === 0) {
+        await this.stallCapture(kind, exe, first.pid, root, since, watched)
+        throw new Error(`${this.name}: the ${kind} start of ${basename(exe)} and the ${starts.size - 1} starts after it ended before a window (${Date.now() - since} ms)`)
+      }
+      if (Date.now() > until) {
+        await this.stallCapture(kind, exe, first.pid, root, since, watched)
+        throw new Error(`${this.name}: no start of ${basename(exe)} since the ${kind} start held the lock within ${budget} ms (${race.alive.length} of ${starts.size} still running)`)
+      }
+      await nap(400)
+    }
+    const held = [...starts.values()].filter((s) => s.pid !== first.pid).sort((a, b) => a.created - b.created || a.pid - b.pid)
+    const label = (pid: number): string => (pid === first.pid ? kind : `held start ${held.findIndex((s) => s.pid === pid) + 1}`)
+    // Followed from the holder's own start, to the same bound.
+    const from = Math.max(starts.get(holder)!.created, since)
+    const app = await this.follow(kind, root, exe, holder, from, null, until - from)
+    this.note(`the lock went to ${label(holder)} (stub ${holder})`)
+    // The other starts at the holder's window: a main that ended lost the lock (logged, not a failure).
+    const all = await processes(this.ps)
+    const others = [...starts.keys()].filter((pid) => pid !== holder)
+    this.note(
+      `the other starts at its window: ${others.map((pid) => `${label(pid)} (stub ${pid}): ${mains.has(pid) ? `its main ${mains.get(pid)} ${all.some((p) => p.pid === mains.get(pid)) ? 'still ending' : 'ended (the lock was taken)'}` : `no main seen${treeOf(pid, all).length === 0 ? ', the stub gone' : ''}`}`).join('; ') || 'none'}`
+    )
+    // One window of the walk: the holder's. A visible titled window of any other walk process (from the run folder or a
+    // root of the row, or below one: a start of another root or version, a second instance) fails.
+    const walkPids = new Set(
+      all
+        .filter((p) => p.pid !== this.walk.decoyPid && p.path !== '' && (inside(this.walk.run.dir, p.path) || this.roots.some((r) => inside(r.dir, p.path) || inside(r.path, p.path))))
+        .flatMap((p) => treeOf(p.pid, all).map((x) => x.pid))
+    )
+    for (const p of treeOf(holder, all)) walkPids.delete(p.pid)
+    const strays = (await windowsOf(this.ps, [...walkPids])).filter((w) => w.visible && w.title !== '')
+    if (strays.length > 0) {
+      const name = new Map(all.map((p) => [p.pid, redact(p.path)]))
+      throw new Error(`${this.name}: a walk window beside ${label(holder)}'s: ${strays.map((w) => `pid ${w.pid} ${name.get(w.pid) ?? '?'} "${w.title}"`).join('; ')}`)
+    }
     return app
   }
 
@@ -2562,15 +2688,16 @@ export class Row {
 
   /**
    * #1043's proof (K3), read only: from just before a start's other starts until `stop()`, every 150 ms or so, the stubs
-   * from the root's `name` created since `since`, the walk builds' main processes in the walk's TEMP and the per-start
-   * folder each runs from, and each per-start folder's `app\` and `7z-out\` file counts. `stop()` waits until the stubs
-   * other than `apStub` have all ended, then takes one more sample (at most `ms` after the stop was asked).
+   * from the root's `name` created since `apStub`, the walk builds' main processes in the walk's TEMP and the per-start
+   * folder each runs from, and each per-start folder's `app\` and `7z-out\` file counts. `stop(winner)` waits until the
+   * stubs other than `winner` (the start whose app runs on) have all ended, then takes one more sample (at most `ms` after
+   * the stop was asked).
    */
-  watchStarts(root: Root, name: string, apStub: WinProc): { stop(ms?: number): Promise<StartsWatch> } {
+  watchStarts(root: Root, name: string, apStub: WinProc): { stop(winner: number, ms?: number): Promise<StartsWatch> } {
     const exe = comparable(at(root, name))
     const real = comparable(join(root.dir, name))
     const temp = this.walk.appTemp
-    const seen: StartsWatch = { apStub: apStub.pid, stubs: new Map(), mains: new Map(), samples: [] }
+    const seen: StartsWatch = { apStub: apStub.pid, winner: apStub.pid, stubs: new Map(), mains: new Map(), samples: [] }
     let stopAsked = false
     let lastAfterHeld = false
     let ended = false
@@ -2606,7 +2733,7 @@ export class Row {
           this.note(`the starts' watch: a sample failed: ${String(err)}`)
         }
         const last = seen.samples[seen.samples.length - 1]
-        const heldLeft = last === undefined ? true : last.stubs.some((pid) => pid !== apStub.pid)
+        const heldLeft = last === undefined ? true : last.stubs.some((pid) => pid !== seen.winner)
         if (stopAsked && !heldLeft) {
           if (lastAfterHeld) return
           lastAfterHeld = true
@@ -2615,7 +2742,8 @@ export class Row {
       }
     })()
     return {
-      stop: async (ms = 120_000) => {
+      stop: async (winner, ms = 120_000) => {
+        seen.winner = winner
         stopAsked = true
         await Promise.race([loop, nap(ms)])
         ended = true

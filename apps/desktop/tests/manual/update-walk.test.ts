@@ -101,6 +101,7 @@ import {
   processes,
   psText,
   realTemp,
+  retryWhileHeld,
   setClipboardText,
   stickParent,
   substFree,
@@ -665,8 +666,9 @@ async function quiet(r: Row, root: Root, ms: number, what: string): Promise<void
 /**
  * #1043's proof (K3, CE-D1's held starts), from Row.watchStarts: every start ran from a per-start folder of its own, and
  * the primary's `app\` kept its full file count (its `7z-out\`'s, which stays beside it while its stub lives) from its
- * window until after every held stub had ended. `nsBefore`: the per-start folders before the held starts (the AP's may
- * be among them; any other is no start of this watch).
+ * window until after every other stub had ended. The primary is the start that took the single-instance lock (`ap`, the
+ * app Row.followAny followed; `sw.winner` its stub): the AP's or a held one (P11a walk runs 2 and 3). `nsBefore`: the
+ * per-start folders before the AP's start (no start of this watch).
  */
 function provePerStart(r: Row, sw: StartsWatch, ap: AppRun, nsBefore: ReadonlySet<string>): void {
   const primary = basename(dirname(ap.unpack))
@@ -679,31 +681,32 @@ function provePerStart(r: Row, sw: StartsWatch, ap: AppRun, nsBefore: ReadonlySe
     }
   }
   const rel = (t: number): string => `${t - ap.windowAt >= 0 ? '+' : ''}${t - ap.windowAt} ms`
-  const stubs = [...sw.stubs.entries()].map(([pid, s]) => `${pid}${pid === sw.apStub ? ' (AP)' : ''} seen ${rel(s.first)} to ${rel(s.last)}`)
+  const stubs = [...sw.stubs.entries()].map(([pid, s]) => `${pid}${pid === sw.apStub ? ' (AP)' : ''}${pid === sw.winner ? ' (the lock)' : ''} seen ${rel(s.first)} to ${rel(s.last)}`)
   const mains = [...sw.mains.entries()].map(([pid, m]) => `${pid} in ${m.ns} seen ${rel(m.first)} to ${rel(m.last)}`)
-  r.note(`#1043: ${sw.stubs.size} stubs (times from the AP window): ${stubs.join('; ')}`)
-  r.note(`#1043: ${folders.size} per-start folders: ${[...folders.entries()].map(([n, f]) => `${n}${n === primary ? ' (AP)' : ''} app\\ max ${f.app < 0 ? 'never' : f.app} files, 7z-out\\ max ${f.z < 0 ? 'never' : f.z}, seen ${rel(f.first)} to ${rel(f.last)}`).join('; ')}`)
+  r.note(`#1043: ${sw.stubs.size} stubs (times from the window): ${stubs.join('; ')}`)
+  r.note(`#1043: ${folders.size} per-start folders: ${[...folders.entries()].map(([n, f]) => `${n}${n === primary ? ' (the window\u{2019}s)' : ''} app\\ max ${f.app < 0 ? 'never' : f.app} files, 7z-out\\ max ${f.z < 0 ? 'never' : f.z}, seen ${rel(f.first)} to ${rel(f.last)}`).join('; ')}`)
   r.note(`#1043: ${sw.mains.size} main processes: ${mains.join('; ')}`)
   expect(sw.stubs.size, '#1043: the AP stub and the three held starts\u{2019} stubs').toBe(4)
-  expect(folders.has(primary), '#1043: the AP\u{2019}s per-start folder was watched').toBe(true)
+  expect(sw.stubs.has(sw.winner), '#1043: the start that took the lock is one of them').toBe(true)
+  expect(folders.has(primary), '#1043: the window\u{2019}s per-start folder was watched').toBe(true)
   expect(folders.size, '#1043: one per-start folder per start (distinct)').toBe(sw.stubs.size)
   const mainNs = [...sw.mains.values()].map((m) => m.ns)
   expect(mainNs.filter((n) => !folders.has(n)), '#1043: every main runs from a watched per-start folder').toEqual([])
   expect(new Set(mainNs).size, '#1043: no two mains share a per-start folder').toBe(mainNs.length)
-  // The primary's app\ from its window on: its full count in every sample, the last one after the held stubs ended.
+  // The primary's app\ from its window on: its full count in every sample, the last one after the other stubs ended.
   const fromWindow = sw.samples.filter((s) => s.at >= ap.windowAt)
   const full = fromWindow[0]?.folders[primary]?.z ?? null
   const counts = fromWindow.map((s) => s.folders[primary]?.app ?? null)
   const last = sw.samples[sw.samples.length - 1]
-  const heldEnd = Math.max(...[...sw.stubs.entries()].filter(([pid]) => pid !== sw.apStub).map(([, s]) => s.last))
+  const heldEnd = Math.max(...[...sw.stubs.entries()].filter(([pid]) => pid !== sw.winner).map(([, s]) => s.last))
   const known = counts.filter((c): c is number => c !== null)
   r.note(
-    `#1043: the AP\u{2019}s app\\ files: full ${String(full)} (its 7z-out\\ at the window), at the window ${String(counts[0])}, min ${known.length > 0 ? Math.min(...known) : 'none'} over ${counts.length} samples from the window to ${last === undefined ? '?' : rel(last.at)} (the held stubs last seen ${rel(heldEnd)})`
+    `#1043: the window\u{2019}s app\\ files: full ${String(full)} (its 7z-out\\ at the window), at the window ${String(counts[0])}, min ${known.length > 0 ? Math.min(...known) : 'none'} over ${counts.length} samples from the window to ${last === undefined ? '?' : rel(last.at)} (the other stubs last seen ${rel(heldEnd)})`
   )
-  expect(full, '#1043: the AP\u{2019}s 7z-out\\ count at its window').toBeGreaterThan(0)
-  expect(counts.filter((c) => c !== full), '#1043: the AP\u{2019}s app\\ keeps its full file count from its window').toEqual([])
-  expect(last?.stubs.filter((pid) => pid !== sw.apStub), '#1043: the last sample after every held stub ended').toEqual([])
-  expect(last !== undefined && last.at > heldEnd && last.at >= ap.windowAt, '#1043: the last sample is after the window and the held stubs').toBe(true)
+  expect(full, '#1043: the window\u{2019}s 7z-out\\ count at the window').toBeGreaterThan(0)
+  expect(counts.filter((c) => c !== full), '#1043: the window\u{2019}s app\\ keeps its full file count from the window').toEqual([])
+  expect(last?.stubs.filter((pid) => pid !== sw.winner), '#1043: the last sample after every other stub ended').toEqual([])
+  expect(last !== undefined && last.at > heldEnd && last.at >= ap.windowAt, '#1043: the last sample is after the window and the other stubs').toBe(true)
 }
 
 /** A killed stub's per-start folders (made in the walk's TEMP since `since`, not yet named): each one's size into the
@@ -1431,7 +1434,7 @@ describe.runIf(part('1'))('update walk part 1: the core', () => {
         expect(lines(r, p2).filter((l) => isLine(l, appWriter, 'confirmed')), 'no confirmed line').toEqual([])
         await r.quit(ap)
         r.step(5)
-        fs.unlinkSync(at(root, 'models'))
+        await retryWhileHeld((t) => r.note(t), 'the models file removed', () => fs.unlinkSync(at(root, 'models')))
         fs.mkdirSync(at(root, 'models'))
         fs.writeFileSync(at(root, 'config', 'policy.json'), '{"workspace":{"encryption_required":true}}')
         const vb = await r.bare(root, at(root, exeName(VB)))
@@ -1470,6 +1473,9 @@ describe.runIf(part('1'))('update walk part 1: the core', () => {
         r.step(5)
         // 6 the start file resumes (minimized), the in-move, T, CONF-AP; 7 CE-D1 while the AP vB has no window yet.
         const offset6 = r.logCount(root)
+        // #1043's proof: the per-start folders before any start of the watch below (the AP's and the held ones' are all
+        // made after this).
+        const nsBefore = new Set(nsFolders(walk.appTemp))
         const t6 = Date.now()
         const consoles = watchConsoles(r, t6)
         const sf = await r.startFile(root)
@@ -1490,19 +1496,20 @@ describe.runIf(part('1'))('update walk part 1: the core', () => {
         expect(iconic.length, 'the resume\u{2019}s console was seen').toBeGreaterThan(0)
         expect(iconic.filter((x) => x.endsWith('iconic=false')), 'the resume\u{2019}s console is minimized').toEqual([])
         const stub = await r.stubFrom(root, exeName(VB), t6)
-        // #1043's proof: the per-start folders before CE-D1's held starts (the AP's may be among them), then the starts
-        // watched until every held stub has ended.
-        const nsBefore = new Set(nsFolders(walk.appTemp))
+        // #1043's proof: the starts watched until every stub but the one whose app runs on has ended.
         const sw = r.watchStarts(root, exeName(VB), stub)
         const offset7 = r.logCount(root)
         for (let i = 0; i < 3; i++) await r.startFile(root)
         const ce = r.since(root, offset7)
         r.note(`CE-D1 lines: ${ce.join(' / ')}`)
-        const ap = await r.follow('AP', root, at(root, exeName(VB)), stub.pid, stub.created, null)
+        // The four starts unpack at once and race for the single-instance lock (P11a walk runs 2 and 3: on windows-2025 a
+        // held start took it, the AP's main ended at the lock); the record does not say which wins (§5.6), so the one
+        // that does is followed, and the confirmation and #1043's proof judge it.
+        const ap = await r.followAny('AP', root, at(root, exeName(VB)), stub)
         const seen = await consoles.stop()
         expect(checkT(p.f, lines(r, p)), 'T after the resume').toEqual([])
         await confirmed(r, p, ap)
-        provePerStart(r, await sw.stop(), ap, nsBefore)
+        provePerStart(r, await sw.stop(ap.stubPid), ap, nsBefore)
         expect(ce.filter((l) => /^\S+ win32 counter-skip reason=in-flight version=/.test(l) && l.includes(`version=${VB}`)).length, 'CE-D1: three counter-skip lines').toBe(3)
         expect(ce.filter((l) => /^\S+ win32 counter n=/.test(l)), 'CE-D1: no counter line').toEqual([])
         expect(fs.existsSync(at(root, 'updates', 'launch-count.txt')), 'CE-D1: no launch-count.txt').toBe(false)
@@ -1594,7 +1601,7 @@ describe.runIf(part('1'))('update walk part 1: the core', () => {
         await nap(3000)
         expect(fs.existsSync(at(root, 'updates', 'confirmed')), 'read 9: the sub\\ copy confirms nothing').toBe(false)
         await r.quit(copy)
-        fs.rmSync(at(root, 'sub'), { recursive: true, force: true })
+        await retryWhileHeld((t) => r.note(t), 'read 9: the sub\\ copy removed', () => fs.rmSync(at(root, 'sub'), { recursive: true, force: true }))
         r.step(4)
         // 5 read 1: two start files, each vB stub ended before its window: the count.
         for (const n of [1, 2]) {
@@ -1664,7 +1671,9 @@ describe.runIf(part('1'))('update walk part 1: the core', () => {
         while (oldPids.some(alive) && Date.now() < end) await nap(200)
         expect(oldPids.some(alive), 'OD-1: the tree ended').toBe(false)
         expect(listing(), 'OD-1: nothing on the root changed').toBe(l1)
-        fs.unlinkSync(at(root, exeName(VA)))
+        // P11a walk run 3 (windows-2025): this unlink answered EPERM a moment after the tree had ended (Windows still held
+        // the exe the stub ran from); the walk's own clean-up, so it is retried (retryWhileHeld).
+        await retryWhileHeld((t) => r.note(t), 'OD-1: the vA copy removed', () => fs.unlinkSync(at(root, exeName(VA))))
         r.step(7)
       }),
     testBudgetMs(40 * MIN)
@@ -2071,7 +2080,7 @@ describe.runIf(part('2'))('update walk part 2: the edges', () => {
           expect(fs.existsSync(at(root, 'updates', 'staging', VB, 'staged.json')), 'R4: the update stays staged').toBe(true)
         }
         await r.quit(sub)
-        fs.rmSync(at(root, 'sub'), { recursive: true, force: true })
+        await retryWhileHeld((t) => r.note(t), 'R4: the sub\\ copy removed', () => fs.rmSync(at(root, 'sub'), { recursive: true, force: true }))
         expect(fileSha(at(root, exeName(VA))), 'vA still at the root').toBe(m.vA.sha256)
         r.step(4)
       }),
@@ -2404,8 +2413,9 @@ describe.runIf(part('2'))('update walk part 2: the edges', () => {
         const vbOn = (): void => {
           if (!fs.existsSync(vbAt)) fs.copyFileSync(m.vB.exe, vbAt, fs.constants.COPYFILE_EXCL)
         }
-        const vbOff = (): void => {
-          if (fs.existsSync(vbAt)) fs.unlinkSync(vbAt)
+        /** Right after vA's process ended (`next`): the walk's own setup between measurements. */
+        const vbOff = async (): Promise<void> => {
+          if (fs.existsSync(vbAt)) await retryWhileHeld((t) => r.note(t), 'vB taken off the root', () => fs.unlinkSync(vbAt))
         }
         /** The app's tree has ended within 60 s. */
         const ends = async (app: AppRun, pids: number[], what: string): Promise<number> => {
@@ -2418,7 +2428,7 @@ describe.runIf(part('2'))('update walk part 2: the edges', () => {
         }
         /** "Between measurements": vB off the root, BX vA, unlock, the mock runtime again (for the chat). */
         const next = async (): Promise<AppRun> => {
-          vbOff()
+          await vbOff()
           const app = await r.bare(root, at(root, exeName(VA)))
           await english(app)
           await toShell(r, app)
