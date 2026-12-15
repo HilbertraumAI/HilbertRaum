@@ -3011,6 +3011,13 @@ async function resetCopy(r: Row): Promise<ResetCopy> {
   const dir = join(walk.run.dir, 'reset')
   const record = join(dir, 'reset.json')
   const password = timingPassword()
+  // H1e run 4 (2026-12-15): the vault descriptor (`config\workspace.json`: the salt, the KDF parameters, the verifier
+  // and the wrapped data key) belongs with the locked `workspace\`; a reset copy made before it was kept is a half one.
+  if (fs.existsSync(record) && !fs.existsSync(join(dir, 'config', 'workspace.json'))) {
+    checkPlace(join(dir, 'x'), 'delete')
+    r.note('a reset copy without its vault descriptor (config\\workspace.json) is removed and made again')
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 })
+  }
   if (fs.existsSync(record)) {
     const kept = JSON.parse(fs.readFileSync(record, 'utf8')) as Omit<ResetCopy, 'dir' | 'password'>
     r.note(`the reset copy of this run is used again: ${JSON.stringify(kept)}`)
@@ -3067,6 +3074,8 @@ async function resetCopy(r: Row): Promise<ResetCopy> {
   await fs.promises.copyFile(walk.manifest.vA.exe, join(dir, exeName(VA)), fs.constants.COPYFILE_EXCL)
   for (const name of START_FILES) await fs.promises.copyFile(join(walk.manifest.launchers, name), join(dir, name), fs.constants.COPYFILE_EXCL)
   await fs.promises.cp(at(root, 'workspace'), join(dir, 'workspace'), { recursive: true, errorOnExist: true, force: false })
+  fs.mkdirSync(join(dir, 'config'))
+  await fs.promises.copyFile(at(root, 'config', 'workspace.json'), join(dir, 'config', 'workspace.json'), fs.constants.COPYFILE_EXCL)
   const kept = { docs: statuses.length, workingCopyBytes: wc, lockedBytes: filesIn(join(dir, 'workspace')).bytes, importMs }
   fs.writeFileSync(record, `${JSON.stringify(kept)}\n`, { flag: 'wx' })
   r.run.time('the reset copy made', Date.now() - t2)
@@ -3197,10 +3206,11 @@ async function timingRoot(r: Row, leg: TimingLeg): Promise<Root> {
 
 /**
  * Design §2.4, the agent's reset between runs: with none of the row's apps running, `updates\`, `workspace\`, every root
- * app and the start files (and a `.new` beside one) removed; vA's exe, the start files and the locked `workspace\` copied
- * back from the reset copy; `runtime\`, `models\` and `config\` stay. OK when the root holds vA's bytes only and no
- * `updates\`. A removal that fails names the Restart Manager's holders of what it left (never a file under
- * `updates\applying\`: the guard refuses those).
+ * app and the start files (and a `.new` beside one) removed; vA's exe, the start files, the locked `workspace\` and its
+ * vault descriptor `config\workspace.json` (H1e run 4: without it the root kept the throwaway workspace's, and the reset
+ * workspace never unlocked) copied back from the reset copy; `runtime\`, `models\` and the rest of `config\` stay. OK
+ * when the root holds vA's bytes only and no `updates\`. A removal that fails names the Restart Manager's holders of what
+ * it left (never a file under `updates\applying\`: the guard refuses those).
  */
 async function resetRoot(r: Row, root: Root, copy: ResetCopy): Promise<void> {
   const t0 = Date.now()
@@ -3229,6 +3239,7 @@ async function resetRoot(r: Row, root: Root, copy: ResetCopy): Promise<void> {
   await fs.promises.copyFile(join(copy.dir, exeName(VA)), at(root, exeName(VA)), fs.constants.COPYFILE_EXCL)
   for (const name of START_FILES) await fs.promises.copyFile(join(copy.dir, name), at(root, name), fs.constants.COPYFILE_EXCL)
   await fs.promises.cp(join(copy.dir, 'workspace'), at(root, 'workspace'), { recursive: true, errorOnExist: true, force: false })
+  await fs.promises.copyFile(join(copy.dir, 'config', 'workspace.json'), at(root, 'config', 'workspace.json'))
   expect(rootApps(root), 'reset: the root holds vA only').toEqual([exeName(VA)])
   expect(fileSha(at(root, exeName(VA))), 'reset: vA\u{2019}s bytes').toBe(walk.manifest.vA.sha256)
   expect(fs.existsSync(at(root, 'updates')), 'reset: no updates\\').toBe(false)
@@ -3482,7 +3493,20 @@ async function timingRun(r: Row, root: Root, leg: TimingLeg, n: number, copy: Re
   const va = await r.bare(root, at(root, exeName(VA)), { budgetMs: testBudgetMs(6 * MIN) })
   await english(va)
   const tu = Date.now()
-  await toShell(r, va, copy.password, GATE_MS)
+  try {
+    await toShell(r, va, copy.password, GATE_MS)
+  } catch (err) {
+    // H1e run 4 (2026-12-15): the unlock of the reset workspace went back to its form, and CLEAN removes the root with
+    // its update.log (one line per unlock attempt): what the window shows and the drive's own lines, before it does.
+    const shown = await page(va)
+      .eval<string>('document.body.innerText', 10_000)
+      .catch((e: unknown) => `the window's text was not read: ${String(e)}`)
+    const log = at(root, 'updates', 'update.log')
+    const lines = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split(/\r?\n/).slice(-30) : ['(no updates\\update.log)']
+    r.note(`run ${n}: the unlock did not reach the app; the window shows: ${shown.replace(/\s+/g, ' ').slice(0, 1500)}`)
+    r.note(`run ${n}: the drive's update.log, last ${lines.length} lines:\n${lines.join('\n')}`)
+    throw err
+  }
   r.run.time('the large workspace unlocked (BX vA)', Date.now() - tu, leg)
   await modelAnswer(r, va, leg)
   await page(va).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
