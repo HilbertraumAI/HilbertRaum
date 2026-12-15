@@ -331,3 +331,39 @@ describe('step (1) through the service: an updates/applying/ of more than 64 ent
     }
   })
 })
+
+// OS-B (P11a T11.8; plan :1278, A3 (3); T7.8 review 2, "What no row holds" 2): one past each bound of `os` and `boot` as
+// step (1) reads them, through runCase and the goldens' host rule. The verdicts are the record's (docs/app-updates.md),
+// not the code's:
+// - the bounds, :1545: "an `os` that is not 1 to 16 of `[a-z0-9]`, or a `boot` that is not 1 to 12 decimal digits, is
+//   unusable and reads as absent, so the file names no computer"; :1605 ("Reading `handoff.txt`"): "an unusable `pid`,
+//   `os` or `boot` reads as absent"; an `owner` is read in "§5.3's `key value` form" (:1577 A3 (3));
+// - an absent `boot`, :1577 A3 (b) (4): every try is spent only when `handoff.txt` "names this system's `os` and a `boot`
+//   within 300 s of this computer's" and finish-1 to finish-3 all exist (or launch-1 to launch-3 do), and the first
+//   condition that fails leaves "the folder as it is": no removal, no `applying-removed` line;
+// - an absent `os` in a lock folder's `owner`, :1577 A3 (3): "A lock folder with no readable `owner`, or whose `owner`
+//   names no `os` or no usable `pid`, counts as live at the first look and as dead when a second look, at least 2 s later
+//   and in the same removal, finds it the same"; an `owner` written meanwhile is not the same, so the folder stays. On
+//   Windows no lock folder counts as live (:1577, RM3 (a)): that row runs on the macOS and Linux legs.
+describe('step (1) through the service: one past the bounds of `os` and `boot` (OS-B)', () => {
+  const owner = (os: string): Json => ({ lines: ['pid {pid.live}', `os ${os}`, 'boot {boot}', 'lstart Mon Nov 30 10:00:00 2026'], eol: 'lf' })
+  const rows: Case[] = [
+    {
+      id: 'os-b-owner-os-of-17-characters-names-no-os',
+      host: { os: ['darwin', 'linux'] },
+      drive: { base: 'finished', set: { 'updates/applying/apply.lock.d/owner': owner('abcdefghijklmnopq') } },
+      event: { during: [{ after: 'first-look', set: { 'updates/applying/apply.lock.d/owner': owner('{os}') } }] },
+      expect: { removed: false, log: [] }
+    },
+    {
+      // 13 digits whose number is this computer's boot (leading zeros dropped, :1545): only the length is out of bounds.
+      id: 'os-b-handoff-boot-of-13-digits-names-no-computer',
+      drive: { base: 'stuck', set: { 'updates/applying/handoff.txt': { lines: ['pid {pid.dead}', 'version 1.1.0', 'budget 30', 'os {os}', `boot ${String(BOOT).padStart(13, '0')}`], eol: 'lf' } } },
+      expect: { removed: false, log: [] }
+    }
+  ]
+  for (const c of rows) {
+    if (!hostsOf(c).includes(OS)) it.skip(`${c.id}: runs on the ${hostsOf(c).join(' and ')} legs`, () => undefined)
+    else it(c.id, () => runCase(c))
+  }
+})
