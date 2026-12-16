@@ -5232,17 +5232,29 @@ async function libraryOut(r: Row, root: Root, app: AppRun, label: string): Promi
   return { file, away }
 }
 
-/** RM-2e (a quarantined library): the screen offers **Install the AI engine again**; its confirm runs the job (network
- *  window) and the screen says "The AI engine was installed again." */
+/**
+ * RM-2e (a quarantined library). With the drive's policy closed the screen says the files are damaged without the
+ * reinstall sentence, and shows the button with "Downloads are disabled by this drive's policy." (fix round 2, H3b: the
+ * sentence follows the policy, src/shared/engine-problem.ts:70 `opts.reinstall`). In the network window the screen, read
+ * again (it reads the policy when it opens: ModelsScreen `refresh`), offers **Install the AI engine again**; its confirm
+ * runs the job and the screen says "The AI engine was installed again."
+ */
 async function rm2e(r: Row): Promise<void> {
   const { root, app } = await engineRoot(r, 'TE')
   await libraryOut(r, root, app, 'RM-2e')
   const label = en['models.engineProblem.reinstall']
-  const shown = await modelsBody(r, app, [en['models.engineProblem.title'], en['models.engineProblem.filesDamagedReinstall'], label])
-  expect(shown, 'RM-2e: the damaged-files text').toContain(en['models.engineProblem.filesDamagedReinstall'])
+  const policy = en['models.downloads.blockedByPolicy']
+  const closed = await modelsBody(r, app, [en['models.engineProblem.title'], en['models.engineProblem.filesDamaged'], label, policy])
+  expect(closed, 'RM-2e (the policy closed): the damaged-files text').toContain(en['models.engineProblem.filesDamaged'])
+  expect(closed, 'RM-2e (the policy closed): the button').toContain(label)
+  expect(closed, 'RM-2e (the policy closed): "Downloads are disabled by this drive\u{2019}s policy."').toContain(policy)
+  expect(closed, 'RM-2e (the policy closed): no reinstall sentence (engine-problem.ts:70)').not.toContain(en['models.engineProblem.filesDamagedReinstall'])
   r.step(1)
   const t0 = Date.now()
   const done = await netWindow(r, root, app, 'RM-2e\u{2019}s reinstall from the screen', async () => {
+    await page(app).run(`return await w.nav(${JSON.stringify(en['nav.chat'])})`, 30_000)
+    const open = await modelsBody(r, app, [en['models.engineProblem.title'], en['models.engineProblem.filesDamagedReinstall'], label])
+    expect(open, 'RM-2e (the window open): the reinstall sentence (engine-problem.ts:70)').toContain(en['models.engineProblem.filesDamagedReinstall'])
     const said = await page(app).run<string>(
       `await w.until(() => w.buttons(${JSON.stringify(label)}).length > 0, 'the reinstall button', 30000); const a = w.click(${JSON.stringify(label)}); const d = await w.until(() => w.dialog(), 'the confirm dialog', 30000); return a + ' / ' + w.click(${JSON.stringify(label)}, d, -1)`,
       60_000
@@ -5447,16 +5459,58 @@ function unreadableSeen(log: readonly string[]): boolean {
   return log.some((l) => l.includes(UNREADABLE_LINE) || l.includes(en['main.engine.filesUnreadable']))
 }
 
-/** Δ61-1: an antivirus hold of a DLL at the first hash after a fresh install (stand-in: share None on `ggml-base.dll`),
- *  a model start: "try again"; the hold let go: the engine re-checked and runs. Norton's own first look observed. */
+/** The log lines (`appLog`) written at `iso` or later: each line starts with its ISO time. */
+const linesSince = (log: readonly string[], iso: string): string[] => log.filter((l) => /^\d{4}-\d\d-\d\dT/.test(l) && l.slice(0, 24) >= iso)
+/** The app's line when an install of the chat engine refreshes the GPU probe: the session's first spawn of the new copy. */
+const PROBE_REFRESH = 'refreshing the GPU probe'
+
+/**
+ * Δ61-1: an antivirus hold of a DLL at the first hash after a fresh install (stand-in: share None on `ggml-base.dll`), a
+ * model start: "try again"; the hold let go: the engine re-checked and runs. Norton's own first look observed.
+ * Fix round 2 (H3b): a session keeps its first `ok` hash for every later spawn (binary-verifier.ts:142-143, 453-458), and
+ * the GPU probe refresh right after the install is that first hash; so the hold is armed before the install and taken
+ * the moment the new copy's marker appears in `win\` (the swap's rename, `holdWhen`). A try whose model start does not
+ * say "try again" missed the first hash; the next try is a new session and a new install of the chat engine (the walk's
+ * own copy in the row's root removed). After three misses the row moves to a fresh session, the hold taken before its
+ * start, labelled as a deviation.
+ */
 async function d61x1(r: Row): Promise<void> {
   const t0 = Date.now()
-  const { root, app } = await engineRoot(r, 'TE', 'install', 'install')
-  r.note(`\u{394}61-1: the security program since the install began: ${await securityState(r.ps, t0)}`)
-  await holdBoth(r, root, LIB)
-  await modelRun(r, app, '\u{394}61-1 held', 5 * MIN)
-  const log = await appLog(r, app, 'held')
-  expect(unreadableSeen(log), '\u{394}61-1: "could not read one of its files just now"').toBe(true)
+  let { root, app } = await engineRoot(r, 'TE', 'none')
+  let met = false
+  for (let n = 1; n <= 3 && !met; n++) {
+    const net = (await enginePlan(app, null)).items.some((i) => i.family === 'llama_cpp' && i.safetyNet)
+    const when = [{ path: join(winDir(root), MARKER) }]
+    const hold = await r.holdWhen(join(winDir(root), LIB), 'None', when, testBudgetMs(30 * MIN))
+    if (net) await r.holdWhen(join(winDir(root), 'cpu', LIB), 'None', when, testBudgetMs(30 * MIN))
+    await installDefault(r, root, app)
+    const heldAt = await Promise.race([hold.held, nap(5000).then(() => null)])
+    const installed = await appLog(r, app, `install${n}`)
+    const at = (text: string): string => installed.find((l) => l.includes(text))?.slice(0, 24) ?? 'not logged'
+    r.note(`\u{394}61-1 try ${n}: the hold ${heldAt === null ? 'not taken' : `taken at ${new Date(heldAt).toISOString()}`}; the engine installed at ${at('Engine installed')}; the probe refresh at ${at(PROBE_REFRESH)}`)
+    if (n === 1) r.note(`\u{394}61-1: the security program since the install began: ${await securityState(r.ps, t0)}`)
+    listing(r, root, `after the install (try ${n})`)
+    await modelRun(r, app, `\u{394}61-1 held (try ${n})`, 5 * MIN)
+    met = unreadableSeen(await appLog(r, app, `held${n}`))
+    if (met) {
+      r.note(`\u{394}61-1 try ${n}: the hold met the first hash after the install ("try again")`)
+      break
+    }
+    r.note(`\u{394}61-1 try ${n}: MISSED, the model start did not say "try again" (the first hash came before the hold)`)
+    await releaseHolds(r)
+    await r.quit(app)
+    if (n === 3) break
+    fs.rmSync(winDir(root), { recursive: true, force: true })
+    r.note(`\u{394}61-1: the walk\u{2019}s own chat engine removed from the row\u{2019}s root for try ${n + 1}`)
+    app = (await engineApp(r, root, `d61-1-try${n + 1}`)).app
+  }
+  if (!met) {
+    r.note('\u{394}61-1: DEVIATION (fix round 2): in three tries the hold did not meet the first hash after the install; the row moves to a fresh session, the hold taken before its start')
+    await holdBoth(r, root, LIB)
+    app = (await engineApp(r, root, 'd61-1-fresh')).app
+    await modelRun(r, app, '\u{394}61-1 held (a fresh session)', 5 * MIN)
+    expect(unreadableSeen(await appLog(r, app, 'held-fresh')), '\u{394}61-1 (a fresh session): "could not read one of its files just now"').toBe(true)
+  }
   expect((await problemsOf(app)).some((p) => p.family === 'llama_cpp'), '\u{394}61-1: no verdict').toBe(false)
   r.step(1)
   await releaseHolds(r)
@@ -5467,26 +5521,80 @@ async function d61x1(r: Row): Promise<void> {
   await r.quit(app)
 }
 
-/** Δ61-2: a lasting deny, the hold kept across two starts: "try again" both times, **Install the AI engine again** never
- *  offered. */
+/**
+ * Δ61-2: a lasting deny, the hold kept across two starts: "try again" both times, **Install the AI engine again** never
+ * offered. Fix round 2 (H3b): each session starts with the hold already taken, so its pre-spawn hash meets it (a hold
+ * after the session's first hash is never read: `lateHold`, observed after the two starts).
+ */
 async function d61x2(r: Row): Promise<void> {
-  let { root, app } = await engineRoot(r, 'TE')
+  const { root, app: setup } = await engineRoot(r, 'TE')
+  await r.quit(setup)
   await holdBoth(r, root, LIB)
   for (const n of [1, 2]) {
-    if (n === 2) {
-      await r.quit(app)
-      app = (await engineApp(r, root, 'd61-2-second')).app
-    }
+    const { app } = await engineApp(r, root, `d61-2-start${n}`)
     await modelRun(r, app, `\u{394}61-2 start ${n}`, 5 * MIN)
     expect(unreadableSeen(await appLog(r, app, `start${n}`)), `\u{394}61-2 start ${n}: "try again"`).toBe(true)
     expect((await problemsOf(app)).some((p) => p.family === 'llama_cpp'), `\u{394}61-2 start ${n}: no verdict`).toBe(false)
     const text = await modelsBody(r, app, [en['models.engineProblem.reinstall']], 10_000)
     expect(text, `\u{394}61-2 start ${n}: the reinstall never offered`).not.toContain(en['models.engineProblem.reinstall'])
     r.step(n)
+    await r.quit(app)
   }
   await releaseHolds(r)
+  const app = await lateHold(r, root)
   await rowEnd(r, root, app)
   await r.quit(app)
+}
+
+/** The label of each note of Δ61-2's late hold (fix round 2, orchestrator). */
+const LATE_HOLD = 'late hold (after the session\u{2019}s cached hash): product question, see the orchestrator'
+/**
+ * Δ61-2's late hold (fix round 2; observed, never asserted): the hold taken AFTER the session's first successful hash,
+ * which the session keeps (binary-verifier.ts:142-143, 453-458), so the pre-spawn check never meets it. Two starts of the
+ * model with the hold, each recorded: the loader's exit, the notice (log and window), the log's WARN lines, the backend
+ * selected, and whether the model is latched for the session (#372, factory.ts:458-463, 827-828: the second start then
+ * goes to the mock without walking the ladder). The hold let go and the session ended; answers the next session's app,
+ * whose start of the model the row's end checks (`rowEnd`).
+ */
+async function lateHold(r: Row, root: Root): Promise<AppRun> {
+  const { app } = await engineApp(r, root, 'd61-2-late')
+  const tail = en['main.runtime.modelCannotLoad'].split('{model}')[1]!.trim()
+  try {
+    const first = await modelRun(r, app, `${LATE_HOLD}: the first start, no hold`, 10 * MIN)
+    r.note(`${LATE_HOLD}: the first start, no hold: ${first.running && first.healthy ? `runs on ${String(first.backend)}` : 'does not run'}`)
+    await page(app).eval("window.api.stopRuntime().then(() => 'ok')", 120_000)
+    const latchBefore = await latchOf(app)
+    await holdBoth(r, root, LIB)
+    for (const n of [1, 2]) {
+      const from = new Date().toISOString()
+      const t0 = Date.now()
+      const s = await modelRun(r, app, `${LATE_HOLD}: start ${n} with the hold`, 5 * MIN)
+      const ms = Date.now() - t0
+      const lines = linesSince(await appLog(r, app, `late-${n}`), from)
+      evidence(r, `late-${n}-lines`, lines)
+      const exits = [...new Set(lines.flatMap((l) => [...l.matchAll(/exited before becoming healthy \(code (-?\d+)\)/g)].map((m) => Number(m[1]))))]
+      const exitText = exits.map((c) => `${c} (0x${(c >>> 0).toString(16).toUpperCase()})`).join(', ') || 'none logged'
+      const probes = lines.filter((l) => l.includes('device probe')).map((l) => l.slice(0, 24) + ' ' + (/"detail":"([^"]*)"/.exec(l)?.[1] ?? l.slice(25, 120)))
+      const selected = lines.filter((l) => l.includes('Runtime backend selected')).map((l) => l.slice(25))
+      const notices = lines.filter((l) => l.includes('Runtime notice')).map((l) => l.slice(25))
+      const warns = lines.filter((l) => l.includes('[WARN]')).map((l) => l.slice(25))
+      const latched = lines.some((l) => l.includes('latched as unloadable'))
+      const walked = lines.some((l) => l.includes('all llama-server start attempts failed'))
+      const shown = await bodyHolding(r, app, [tail], 20_000)
+      const inWindow = shown.split('\n').find((l) => l.includes(tail.split(' \u{2014} ')[0]!)) ?? 'not shown'
+      r.note(`${LATE_HOLD}: start ${n}: ${s.running ? 'running' : 'not running'} on ${String(s.backend)} after ${ms} ms; the loader\u{2019}s exit ${exitText}; the device probe ${probes.join(' | ') || 'not logged'}`)
+      r.note(`${LATE_HOLD}: start ${n}: the backend selected ${selected.join(' | ') || 'not logged'}; latched for the session ${latched ? 'YES (a "latched as unloadable" line)' : 'no line'}; the ladder walked (a spawn of the model\u{2019}s server) ${walked ? 'yes' : 'no'}`)
+      r.note(`${LATE_HOLD}: start ${n}: the notice in the log ${notices.join(' | ') || 'none'}; in the window: ${bodyNote(inWindow)}; the WARN lines: ${warns.join(' | ') || 'none'}`)
+    }
+    r.note(`${LATE_HOLD}: the GPU latch ${await latchOf(app)} (before the held starts ${latchBefore})`)
+  } catch (err) {
+    r.note(`${LATE_HOLD}: the observation broke off: ${String(err).slice(0, 300)}`)
+  }
+  await releaseHolds(r)
+  await r.quit(app)
+  const next = await engineApp(r, root, 'd61-2-after-late')
+  r.note(`${LATE_HOLD}: the hold let go and the session ended; the next session\u{2019}s start of the model is the row\u{2019}s end`)
+  return next.app
 }
 
 /** Δ61-3 (with RM-2e): a library quarantined and restored: the damaged-files screen; **Check again** → "The AI engine
@@ -5508,10 +5616,13 @@ async function d61x3(r: Row): Promise<void> {
 }
 
 /** Δ61-4 (with RM-2d): (i) the markers of `win\` and `win\cpu\` held at a model start: "try again", and the log names no
- *  `skip-legacy`; (ii) the `cpu\` marker alone: observed. */
+ *  `skip-legacy`; (ii) the `cpu\` marker alone: observed. Fix round 2 (H3b): each hold is taken before its session
+ *  starts, so the session's pre-spawn hash reads the held marker (a session reads it once: binary-verifier.ts:142-143). */
 async function d61x4(r: Row): Promise<void> {
-  const { root, app } = await engineRoot(r, 'TE')
+  const { root, app: setup } = await engineRoot(r, 'TE')
+  await r.quit(setup)
   await holdBoth(r, root, MARKER)
+  let { app } = await engineApp(r, root, 'd61-4-both')
   await modelRun(r, app, '\u{394}61-4 (i)', 5 * MIN)
   const log = await appLog(r, app, 'both')
   expect(unreadableSeen(log), '\u{394}61-4 (i): "try again"').toBe(true)
@@ -5519,7 +5630,9 @@ async function d61x4(r: Row): Promise<void> {
   await releaseHolds(r)
   r.step(1)
   if (fs.existsSync(join(winDir(root), 'cpu', MARKER))) {
+    await r.quit(app)
     await r.hold(join(winDir(root), 'cpu', MARKER), 'None')
+    app = (await engineApp(r, root, 'd61-4-cpu')).app
     const s = await modelRun(r, app, '\u{394}61-4 (ii)', 5 * MIN)
     const l2 = await appLog(r, app, 'cpu')
     r.note(`\u{394}61-4 (ii), the cpu\\ marker alone (observed): ${s.running ? `runs on ${String(s.backend)}` : 'does not run'}; "try again" ${unreadableSeen(l2) ? 'logged' : 'not logged'}; skip-legacy lines ${l2.filter((l) => l.includes('skip-legacy')).length}`)
