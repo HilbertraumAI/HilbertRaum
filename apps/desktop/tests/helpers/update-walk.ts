@@ -1640,6 +1640,14 @@ export function vhdParent(folder: string): string {
   if (letter === 'C' || letter === 'D' || letter === 'E' || (pull !== undefined && pull !== '' && pull[0]!.toUpperCase() === letter)) refuse(`the virtual disk may not be ${letter}: (C:, D:, E: and the pull stick are refused)`)
   return folder
 }
+/** Part 7's bound on a re-plug (T11.R S2-4): nothing in part 7 goes on without the pull stick, so the wait is long and
+ *  the owner's window beeps every 60 s meanwhile. */
+export const REPLUG_MS = 30 * 60_000
+/** Part 7's re-plug window (T11.R S2-1): `what` (the row and the step), the pull stick's letter, the same port, and
+ *  Windows' offer to scan. ASCII: a console of Windows PowerShell 5.1 may not show other characters. */
+export function replugText(letter: string, what: string): string {
+  return `${what}: plug the pull stick ${letter}: back in (the same port; it must come back as ${letter}:). If Windows offers to scan and fix it, say no (close the offer) and tell the orchestrator it asked. The walk goes on by itself.`
+}
 /** Part 7's walk folders: the pull stick's and the virtual disk's, each by its variable. */
 const PART7_FOLDERS: ReadonlyArray<readonly [string, (folder: string) => string]> = [
   [PULL_VARIABLE, (folder) => pullParent(folder)],
@@ -3404,15 +3412,19 @@ export class Row {
 
   /** A console window of its own (the walk's child, ended by its pid) that shows `text` to the owner and beeps; with
    *  `goText`, it then waits for the walk's `go()` (a file in the run's log folder) and from that moment shows `goText`
-   *  and beeps every second until closed. The walk clicks nothing while a window waits (C7, S-13). */
-  async ownerWindow(text: string, goText?: string): Promise<{ go(): void; close(): Promise<void> }> {
+   *  and beeps every second until closed. `quiet` (T11.R S2-2): no beep at all, the text in green (a window that only
+   *  tells, such as "Pulled"). The walk clicks nothing while a window waits (C7, S-13). `close` may be called again. */
+  async ownerWindow(text: string, goText?: string, opts: { quiet?: boolean } = {}): Promise<{ go(): void; close(): Promise<void> }> {
     const trigger = join(this.run.logDir, `owner-go-${this.name}-${Date.now()}.txt`)
+    const quiet = opts.quiet === true
     const script =
-      "$host.UI.RawUI.WindowTitle = 'HilbertRaum walk: a step for you'; Write-Host ''; Write-Host $env:HRW_TEXT -ForegroundColor Yellow; Write-Host ''; [console]::beep(880, 250); [console]::beep(1175, 250); " +
+      "$host.UI.RawUI.WindowTitle = 'HilbertRaum walk: a step for you'; Write-Host ''; " +
+      "if ($env:HRW_QUIET) { Write-Host $env:HRW_TEXT -ForegroundColor Green; while ($true) { Start-Sleep -Seconds 60 } }; " +
+      "Write-Host $env:HRW_TEXT -ForegroundColor Yellow; Write-Host ''; [console]::beep(880, 250); [console]::beep(1175, 250); " +
       "if ($env:HRW_GO) { while (-not (Test-Path -LiteralPath $env:HRW_GO)) { Start-Sleep -Milliseconds 20 }; Write-Host $env:HRW_GOTEXT -ForegroundColor Red; while ($true) { [console]::beep(1568, 400); Start-Sleep -Milliseconds 600 } } " +
       'else { while ($true) { Start-Sleep -Seconds 60; [console]::beep(880, 250); [console]::beep(1175, 250) } }'
     const child = spawn(join(SYSTEM32(), 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-Command', script], {
-      env: { ...process.env, HRW_TEXT: text, HRW_GO: goText === undefined ? '' : trigger, HRW_GOTEXT: goText ?? '' },
+      env: { ...process.env, HRW_TEXT: text, HRW_GO: goText === undefined ? '' : trigger, HRW_GOTEXT: goText ?? '', HRW_QUIET: quiet ? '1' : '' },
       detached: true,
       stdio: 'ignore',
       windowsHide: false
@@ -3420,12 +3432,15 @@ export class Row {
     if (child.pid === undefined) throw new Error('the owner\u{2019}s window did not start')
     this.walk.spawned.set(child.pid, child)
     const pid = child.pid
-    this.note(`the owner\u{2019}s window (${pid}): ${text.replace(/\s+/g, ' ')}${goText === undefined ? '' : ` | at the beep: ${goText}`}`)
+    this.note(`the owner\u{2019}s window (${pid}${quiet ? ', quiet' : ''}): ${text.replace(/\s+/g, ' ')}${goText === undefined ? '' : ` | at the beep: ${goText}`}`)
+    let closed = false
     return {
       go: () => {
         if (goText !== undefined && !fs.existsSync(trigger)) fs.writeFileSync(trigger, `${Date.now()}\n`)
       },
       close: async () => {
+        if (closed) return
+        closed = true
         if (child.exitCode === null) await taskkill(pid, ['/PID', String(pid), '/T', '/F'])
         fs.rmSync(trigger, { force: true })
       }
@@ -3514,6 +3529,20 @@ export class Row {
     // A race still spinning ends first (its server starts no process; its stop is the bounded taskkill of its own tree).
     for (const server of this.races.splice(0)) server.stop((line) => this.note(line))
     for (const app of this.apps) app.page?.close()
+    // T11.R S2-4: a leg P root whose stick is out (the row ended between a pull and its re-plug) is asked back first, the
+    // same way as a re-plug (REPLUG_MS, the window's beep every 60 s): before the kills (a process whose image vanished
+    // with the stick did not end until a re-plug, H1) and before the delete is judged (its marker is on the stick), so one
+    // missed re-plug neither strands the row's folder on the stick nor stops the part.
+    for (const root of this.roots) {
+      const letter = root.dir[0]!.toUpperCase()
+      if (root.leg !== 'P' || fs.existsSync(`${letter}:\\`)) continue
+      try {
+        await this.ownerStep(replugText(letter, `${this.name}, the row's clean-up`), `plug the stick ${letter}: back in (CLEAN)`, () => fs.existsSync(root.dir), REPLUG_MS)
+        await nap(3000)
+      } catch (err) {
+        problems.push(`the pull stick ${letter}: was not plugged back in for CLEAN: ${String(err)}`)
+      }
+    }
     try {
       await this.noteUnpack()
       // Gracefully first: every app main process of the row still running.

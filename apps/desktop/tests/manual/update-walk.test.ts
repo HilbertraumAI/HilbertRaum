@@ -36,7 +36,9 @@
 //      HILBERTRAUM_UPDATE_WALK_USB_PORT, never refused), R7-W (a virtual disk HILBERTRAUM_UPDATE_WALK_VHD =
 //      <letter>:\HR-P11a\T11.8 through the owner's four admin prompts) and Q14 (the owner starts PC D's stick,
 //      HILBERTRAUM_UPDATE_WALK_PCD = <letter>:, once; the walk only watches). The walk beeps in a window of its own and
-//      waits, with a bound, for each step of the owner's; it clicks nothing while it waits. About 3 h.
+//      waits, with a bound, for each step of the owner's; it clicks nothing while it waits. A missed pull beep is a try
+//      not reached (a moment missed in every try, or R2's one, stops the row); a re-plug waits up to 30 min, CLEAN's too
+//      (T11.R S2-3, S2-4). About 3 h.
 // HILBERTRAUM_UPDATE_WALK_LAST (3 to 7, default 3) names the walk's last part: the final teardown runs at its end (only
 // when every row of every part up to it passed in this run), and part 5 keeps its TM-F root while the last part is later.
 // Parts 1 to 3 use part 0's run folder (HILBERTRAUM_UPDATE_WALK_RUN, or the only one). Part 0 with
@@ -77,7 +79,10 @@ import { createHash, randomBytes } from 'node:crypto'
 import * as fs from 'node:fs'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { MessageKey } from '../../src/shared/i18n'
 import { en } from '../../src/shared/i18n/en'
+import type { WorkspaceStateInfo } from '../../src/shared/types'
+import { UNLOCK_FAILURE_KEYS, startFailureKey } from '../../src/shared/workspace-failure-keys'
 import { hangBudgetMs, testBudgetMs } from '../helpers/hang-budget'
 import * as bash from '../helpers/update-walk-bash'
 import {
@@ -101,6 +106,7 @@ import {
   OLD_ENGINE_VARIABLE,
   PCD_VARIABLE,
   PULL_VARIABLE,
+  REPLUG_MS,
   SPEECH_VARIABLE,
   VHD_VARIABLE,
   ZIM_VARIABLE,
@@ -162,6 +168,7 @@ import {
   pullParent,
   realTemp,
   redact,
+  replugText,
   retryWhileHeld,
   rmHolders,
   rmRefusal,
@@ -942,6 +949,8 @@ async function g0(r: Row): Promise<void> {
     const pull = process.env[PULL_VARIABLE] ?? ''
     expect(pullParent(pull, pullDrive(pull[0] ?? '?')), 'the pull stick\u{2019}s walk folder').toBe(pull)
     r.note(`the pull stick\u{2019}s bus: ${busOf((line) => r.note(line), 'G0')}`)
+    // T11.R S3-8: the stick's quick-removal policy before any pull (read only), as R2 reads it after RM-1e's pulls.
+    await removalPolicy(r, 'G0')
   }
   expect(refusals.length - t118, 'the T11.8 probes refused').toBe(({ '4': 3, '5': 3, '6': 2, '7': 3 } as Record<string, number>)[walk.part] ?? 1)
   expect(walk.decoysAlive(), 'the decoys survived the probes').toBe(true)
@@ -4877,9 +4886,10 @@ const MOMENT_CASES: Record<Moment, string> = {
 /**
  * One try at a moment: the job's holds and watchers armed (design.md §1.3's means, widened as split-t85c §2 says by holds
  * that make a rename retry for 12 s), the job started in a network window, and at the moment `strike` (a kill of the app's
- * tree by its pid, or the owner's pull). Answers whether the watcher saw the moment and the job's last state read.
+ * tree by its pid, or the owner's pull). Answers whether the watcher saw the moment, whether the strike was done (a kill
+ * done, a pull seen) and the job's last state read.
  */
-async function moment(r: Row, root: Root, app: AppRun, m: Moment, request: object, strike: () => Promise<void>): Promise<{ seen: boolean; job: EngineJob | null }> {
+async function moment(r: Row, root: Root, app: AppRun, m: Moment, request: object, strike: () => Promise<boolean>): Promise<{ seen: boolean; struck: boolean; job: EngineJob | null }> {
   const win = winDir(root)
   const next = winDir(root, '.new')
   const old = winDir(root, '.old')
@@ -4905,7 +4915,7 @@ async function moment(r: Row, root: Root, app: AppRun, m: Moment, request: objec
       const cpu = fs.existsSync(join(win, 'cpu')) ? (fs.readdirSync(join(win, 'cpu')).filter((n) => fs.statSync(join(win, 'cpu', n)).isFile()).sort()[0] ?? null) : null
       if (cpu === null) {
         r.note(`1d-carry: ${NO_CPU_NET}: no file in it to carry`)
-        return { seen: false, job: null }
+        return { seen: false, struck: false, job: null }
       }
       hA = await r.holdWhen(join(next, SERVER), 'Read', [{ path: join(next, MARKER) }], MOMENT_MS)
       hB = await r.holdWhen(join(old, 'cpu', cpu), 'Read', [{ path: old }], MOMENT_MS)
@@ -4942,9 +4952,10 @@ async function moment(r: Row, root: Root, app: AppRun, m: Moment, request: objec
         seen = e.kind === 'seen' || e.kind === 'at-arming'
       }
     }
-    if (seen) await strike()
+    let struck = false
+    if (seen) struck = await strike()
     else job = await jobEnd(r, app, job.jobId, MOMENT_MS).catch(() => job)
-    return { seen, job }
+    return { seen, struck, job }
   } finally {
     for (const h of holds) await h.release()
     server.stop((line) => r.note(line))
@@ -4954,14 +4965,17 @@ async function moment(r: Row, root: Root, app: AppRun, m: Moment, request: objec
 /**
  * The next start after a moment (kill or pull): the layout the moment left classified, the start, its recovery read
  * against recoveryOf (runtime-download.ts recoverEngineFolder), the background deletes waited for (60 s), the cpu\ net
- * and every marked copy's files read against its marker. Answers the new app and whether the moment interrupted a swap.
+ * and every marked copy's files read against its marker. Answers the new app and whether the moment interrupted a swap:
+ * only a try whose strike happened (`struck`: a kill or a pull done in it) reaches its moment (T11.R S2-7 (a), (b)): a
+ * leftover a missed watcher let the job leave is no interruption the try made. The "the layout ..." line is kept so a
+ * report can classify each try by the layout it left (S2-7 (c)).
  */
-async function afterMoment(r: Row, root: Root, m: Moment, label: string): Promise<{ app: AppRun; reached: boolean }> {
+async function afterMoment(r: Row, root: Root, m: Moment, label: string, struck: boolean): Promise<{ app: AppRun; reached: boolean }> {
   const l = layoutOf(root)
   const partial = m === 'download' ? fs.readdirSync(winDir(root)).filter((n) => /\.(zip|part)$/i.test(n)) : []
-  const reached = m === 'download' ? partial.length > 0 && l.next === 'absent' : interrupted(l) || m === 'done'
+  const reached = struck && (m === 'download' ? partial.length > 0 && l.next === 'absent' : interrupted(l) || m === 'done')
   listing(r, root, `after the moment ${m} (${label})`)
-  r.note(`${m} (${label}): the layout ${layoutText(l)}${partial.length > 0 ? `; in win\\: ${partial.join(', ')}` : ''}: ${reached ? 'the moment is reached' : 'the moment is not reached'}`)
+  r.note(`${m} (${label}): the layout ${layoutText(l)}${partial.length > 0 ? `; in win\\: ${partial.join(', ')}` : ''}: ${reached ? 'the moment is reached' : struck ? 'the moment is not reached' : 'the moment is not reached (no strike in this try)'}`)
   for (const dir of [winDir(root), winDir(root, '.new'), winDir(root, '.old')]) {
     const bad = markerMismatches(dir)
     expect(bad, `a marker never stands over a short or other file (${basename(dir)})`).toEqual([])
@@ -4981,10 +4995,12 @@ async function afterMoment(r: Row, root: Root, m: Moment, label: string): Promis
   return { app, reached }
 }
 
-/** Kill mode's strike: the app's tree by its main's pid (taskkill /T /F, split-t85c §2), then every row process left. */
-const killStrike = (r: Row, app: AppRun, what: string) => async (): Promise<void> => {
-  await r.kill(app.mainPid, `${what}: the moment`)
+/** Kill mode's strike: the app's tree by its main's pid (taskkill /T /F, split-t85c §2), then every row process left.
+ *  Answers whether the kill was done (a main already gone is no strike). */
+const killStrike = (r: Row, app: AppRun, what: string) => async (): Promise<boolean> => {
+  const done = await r.kill(app.mainPid, `${what}: the moment`)
   await settleMiss(r, what)
+  return done === 'killed'
 }
 
 /**
@@ -4992,11 +5008,15 @@ const killStrike = (r: Row, app: AppRun, what: string) => async (): Promise<void
  * up to three times (a fresh app session each, so the verdict is never one about this session's own install) until it
  * interrupts a swap; one not reached in three tries is written in §5.2's words and passes. RM-1a's first try is a true
  * update when OLD_ENGINE_VARIABLE is set (split-t85c §1 "Update job"). The siblings must be as they were at the end.
+ * Pull mode (T11.R S2-3): a missed pull beep is a try not reached, never the row's stop; a moment whose every try was a
+ * missed beep ends the row `stopped` at its end (StopAfter, never a pass). `stopOnMiss` (R2, whose one moment is its
+ * whole point): the first missed beep ends the moment, and the row ends `stopped` at its end.
  */
-async function momentRow(r: Row, leg: EngineLeg, moments: readonly Moment[], mode: 'kill' | 'pull'): Promise<void> {
+async function momentRow(r: Row, leg: EngineLeg, moments: readonly Moment[], mode: 'kill' | 'pull', opts: { stopOnMiss?: boolean } = {}): Promise<void> {
   const update = moments.includes('1a') && mode === 'kill' && oldEngine() !== null
   let { root, app } = await engineRoot(r, leg, update ? 'old' : 'install')
   const siblings = siblingsMake(r, root)
+  const stops: string[] = []
   let step = 0
   for (const m of moments) {
     if (m === '1d-carry' && !cpuNetIn(root)) {
@@ -5005,31 +5025,45 @@ async function momentRow(r: Row, leg: EngineLeg, moments: readonly Moment[], mod
       continue
     }
     let reached = false
+    let tries = 0
+    let missed = 0
     for (let k = 1; k <= TRIES && !reached; k++) {
+      tries = k
       const label = `${m}-try${k}`
       const request = await jobFor(r, root, app, update && m === '1a')
-      // Pull mode: the owner's window is up before the job (C7: the walk clicks nothing while it waits); it beeps fast at
-      // the moment.
-      const w = mode === 'pull' ? await r.ownerWindow(PULL_TEXT, PULL_NOW) : null
-      const strike = w === null ? killStrike(r, app, `${m} try ${k}`) : pullStrike(r, root, w, `${m} try ${k}`)
+      // Pull mode: the owner's window is up before the job (C7: the walk clicks nothing while it waits); it names the row,
+      // the moment and the try (T11.R S2-1 (c)) and beeps fast at the moment.
+      const w = mode === 'pull' ? await r.ownerWindow(pullText(`${r.name}, moment ${m}, try ${k} of ${TRIES}`), pullNow()) : null
+      const strike = w === null ? killStrike(r, app, `${m} try ${k}`) : pullStrike(r, w, `${m} try ${k}`)
       let seen = false
+      let struck = false
       let job: EngineJob | null = null
       try {
-        ;({ seen, job } = await netWindow(r, root, app, `${m} try ${k}`, () => moment(r, root, app, m, request, strike)))
+        ;({ seen, struck, job } = await netWindow(r, root, app, `${m} try ${k}`, () => moment(r, root, app, m, request, strike)))
       } finally {
         await w?.close()
       }
-      r.note(`${m} try ${k}: the watcher ${seen ? 'fired' : 'never fired'}; the job ${job === null ? 'not started' : `${job.status}${job.error === null ? '' : ` (${job.error})`}`}`)
+      const miss = mode === 'pull' && seen && !struck
+      if (miss) missed++
+      const strikeNote = mode === 'pull' ? (struck ? 'pulled' : miss ? 'the beep was missed' : 'no pull asked') : struck ? 'killed' : seen ? 'the kill found the app gone' : 'no kill'
+      r.note(`${m} try ${k}: the watcher ${seen ? 'fired' : 'never fired'}; ${strikeNote}; the job ${job === null ? 'not started' : `${job.status}${job.error === null ? '' : ` (${job.error})`}`}`)
       if (!seen) await settleMiss(r, `${m} try ${k}`)
-      if (mode === 'pull' && seen) await replug(r, root)
-      ;({ app, reached } = await afterMoment(r, root, m, label))
+      // The stick back before the next start: after a pull, and after a pull the owner made late (after a missed beep).
+      if (mode === 'pull' && (struck || !stickThere())) await replug(r, root)
+      ;({ app, reached } = await afterMoment(r, root, m, label, struck))
+      if (miss && opts.stopOnMiss === true) break
     }
-    if (!reached) notReached(r, `${r.name} ${m}`, MOMENT_CASES[m])
+    if (!reached && missed > 0 && (missed === tries || opts.stopOnMiss === true)) {
+      const why = `${r.name} ${m}: the pull beep was missed in ${missed} of ${tries} ${tries === 1 ? 'try' : 'tries'}${opts.stopOnMiss === true ? ' (R2 stops on a miss)' : ''}`
+      r.note(`STOPPED at the row's end: ${why}`)
+      stops.push(why)
+    } else if (!reached) notReached(r, `${r.name} ${m}${missed > 0 ? ` (the pull beep missed in ${missed} of ${tries} tries)` : ''}`, MOMENT_CASES[m])
     r.step(++step)
   }
   siblingsSame(r, root, siblings)
   await rowEnd(r, root, app)
   await r.quit(app)
+  if (stops.length > 0) throw new StopAfter(`${r.name}: ${stops.join('; ')}; the row is stopped, not passed`)
 }
 
 /**
@@ -5055,9 +5089,11 @@ async function r1(r: Row): Promise<void> {
     const start = settled(r.bare(root, at(root, exeName(VA)), { budgetMs: 120_000 }))
     const e = await wait.end
     r.note(`recovery try ${k}: the watcher ${e.kind} ${e.kind === 'seen' || e.kind === 'at-arming' ? `${e.at - t0} ms after the start began` : e.detail}`)
+    // T11.R S2-7: the try reaches its moment only when its kill was done.
+    let struck = false
     if (e.kind === 'seen') {
       const stub = (await r.rowProcesses()).find((p) => p.name.toLowerCase() === exeName(VA).toLowerCase())
-      if (stub !== undefined) await r.kill(stub.pid, `recovery try ${k}: the moment`)
+      if (stub !== undefined) struck = (await r.kill(stub.pid, `recovery try ${k}: the moment`)) === 'killed'
     }
     server.stop((line) => r.note(line))
     const s = await start
@@ -5065,9 +5101,9 @@ async function r1(r: Row): Promise<void> {
     await settleMiss(r, `recovery try ${k}`)
     await releaseHolds(r)
     const l = layoutOf(root)
-    reached = e.kind === 'seen' && interrupted(l)
-    r.note(`recovery try ${k}: ${layoutText(l)}: ${reached ? 'killed during the recovery' : 'the recovery had ended'}`)
-    ;({ app } = await afterMoment(r, root, '1c', `recovery-try${k}`))
+    reached = struck && interrupted(l)
+    r.note(`recovery try ${k}: ${layoutText(l)}: ${reached ? 'killed during the recovery' : struck ? 'the recovery had ended' : 'no kill in this try'}`)
+    ;({ app } = await afterMoment(r, root, '1c', `recovery-try${k}`, struck))
   }
   if (!reached) notReached(r, 'R1 (a kill during the next start\u{2019}s recovery)', 'engine-download.test.ts: an unmarked .old beside a complete install is deleted at the start')
   r.step(1)
@@ -5783,57 +5819,106 @@ async function r3(r: Row): Promise<void> {
   r.note(`R3: the security program since the part\u{2019}s first engine row: ${await securityState(r.ps, engineSince === 0 ? r.started : engineSince)}`)
 }
 
-// Part 7's owner steps (C7, S-13: the walk beeps and waits, with a bound, and clicks nothing while it waits).
-const PULL_TEXT =
-  'Part 7, a pull: keep a hand on the pull stick, but do not pull yet. When this window shows PULL in red and beeps every second, pull the stick out at once (no safe removal). The walk waits up to 2 minutes for it.'
-const PULL_NOW = 'PULL THE STICK OUT NOW.'
+// Part 7's owner steps (C7, S-13: the walk beeps and waits, with a bound, and clicks nothing while it waits). The owner's
+// windows are ASCII (a console of Windows PowerShell 5.1 may not show other characters) and name the pull stick by its
+// letter, from PULL_VARIABLE (T11.R S2-1): three sticks are plugged in during part 7.
 const PULL_MS = 2 * MIN
 const PLUG_MS = 5 * MIN
 const pullLetter = (): string => (process.env[PULL_VARIABLE] ?? '?')[0]!.toUpperCase()
 const stickThere = (): boolean => fs.existsSync(`${pullLetter()}:\\`)
+/** A pull's window (T11.R S2-1, S2-2, S2-3): `what` names the row, the moment and the try ("RM-1e, moment 1b, try 2 of
+ *  3"); the stick by its letter; what follows the pull and a missed beep. */
+const pullText = (what: string): string => {
+  const s = `${pullLetter()}:`
+  return `Part 7, ${what}: a pull of the stick ${s}. Keep a hand on ${s} but do not pull yet. When this window shows PULL in red and beeps every second, pull ${s} out at once (no safe removal). The walk waits up to 2 minutes. When it sees ${s} gone, this window closes and a quiet one says "Pulled": keep the stick out until a window asks for it. A window that closes without turning red needed no pull. If you miss the beep, do not pull late: the walk notes the miss and goes on by itself.`
+}
+const pullNow = (): string => `PULL THE STICK ${pullLetter()}: OUT NOW.`
 
-/** Pull mode's strike: the owner's window turns red and beeps, the walk waits (PULL_MS) until the stick's drive is gone,
- *  then every row process is ended by its id. */
-const pullStrike = (r: Row, _root: Root, w: { go(): void }, what: string) => async (): Promise<void> => {
+/** Pull mode's strike: the owner's window turns red and beeps, the walk waits (PULL_MS) until the stick's drive is gone;
+ *  then at once the red window closes and its beep stops, a quiet one says "Pulled" (T11.R S2-2), and every row process
+ *  is ended by its id. A pull not seen within PULL_MS is a missed beep (S2-3): noted, the red window closed, the try
+ *  settled, answered as no strike, so the try is not reached; the row goes on. Answers whether the pull was done. */
+const pullStrike = (r: Row, w: Awaited<ReturnType<Row['ownerWindow']>>, what: string) => async (): Promise<boolean> => {
   w.go()
-  await r.ownerWait(`pull the stick (${what})`, () => !stickThere(), PULL_MS)
-  await settleMiss(r, what)
+  let pulled = true
+  try {
+    await r.ownerWait(`pull the stick ${pullLetter()}: (${what})`, () => !stickThere(), PULL_MS)
+  } catch (err) {
+    if (!(err instanceof StopAfter)) throw err
+    pulled = false
+    r.note(`${what}: the beep was missed (no pull within ${PULL_MS / 1000} s); the try settles and is not reached`)
+  }
+  await w.close()
+  const told = await r.ownerWindow(
+    pulled ? `Pulled. Keep the stick ${pullLetter()}: out until a window asks for it.` : `The walk saw no pull this time (the beep was missed). Do not pull now: the walk goes on by itself.`,
+    undefined,
+    { quiet: true }
+  )
+  try {
+    await settleMiss(r, what)
+  } finally {
+    await told.close()
+  }
+  return pulled
 }
-/** The owner plugs the stick back in (the same port, the same letter): the walk waits (PLUG_MS) until the root is there,
- *  closes the drive's policy again and checks the root's letter. */
+/** The owner plugs the pull stick back in (the same port, the same letter), within REPLUG_MS (T11.R S2-4: nothing in part
+ *  7 goes on without the stick; the window beeps every 60 s). Then the root's letter is checked before anything is
+ *  written through it (S3-1), the drive's policy closed again, and (S2-5) the row's processes and the walk profile's
+ *  lockfile waited for. A pull may leave processes whose image vanished with the stick (H1: they ended only after a
+ *  re-plug): what is left is ended by its id, and after 2 min the row stops (StopAfter) naming the pids, so the next
+ *  start never meets the old app's profile lock. */
 async function replug(r: Row, root: Root): Promise<void> {
-  await r.ownerStep(`Plug the pull stick back in (the same port; it must come back as ${pullLetter()}:). If Windows offers to scan and fix it, note that and close the offer. The walk goes on by itself.`, 'plug the stick back in', () => fs.existsSync(root.dir), PLUG_MS)
+  const s = `${pullLetter()}:`
+  if (!fs.existsSync(root.dir)) await r.ownerStep(replugText(pullLetter(), `Part 7, ${r.name}`), `plug the stick ${s} back in`, () => fs.existsSync(root.dir), REPLUG_MS)
   await nap(3000)
-  closePolicy(r, root)
   if (root.letter !== null) checkSubst(root.letter, root.dir)
+  closePolicy(r, root)
   r.note(`the stick is back; its bus: ${busOf((line) => r.note(line), `re-plug ${r.name}`)}`)
+  const lock = join(walkProfile(), 'lockfile')
+  const t0 = Date.now()
+  const ended = new Set<number>()
+  for (;;) {
+    const left = await r.rowProcesses()
+    const locked = fs.existsSync(lock)
+    if (left.length === 0 && !locked) {
+      r.note(`after the re-plug: no row process and no profile lockfile (${Date.now() - t0} ms)`)
+      return
+    }
+    if (Date.now() - t0 > 2 * MIN) {
+      throw new StopAfter(`${r.name}: after the re-plug, 2 min on, ${left.length === 0 ? 'no row process' : `the row processes ${left.map((p) => `${p.pid} ${p.name}`).join(', ')}`} and ${locked ? 'the walk profile\u{2019}s lockfile' : 'no lockfile'} left; the row is stopped, not passed`)
+    }
+    for (const p of left.filter((x) => !ended.has(x.pid))) {
+      ended.add(p.pid)
+      await r.kill(p.pid, 'after the re-plug: left by the pull')
+    }
+    await nap(500)
+  }
 }
 
-/** R2's quick-removal policy read (read only): the stick's disk's `UserRemovalPolicy` under its device parameters. */
-async function removalPolicy(r: Row): Promise<void> {
+/** The pull stick's quick-removal policy (read only): its disk's `UserRemovalPolicy` under its device parameters. Read
+ *  in part 7's G0 (T11.R S3-8: a "better performance" policy changes how RM-1e's marker checks read) and in R2. */
+async function removalPolicy(r: Row, label: string): Promise<void> {
   const said = await r.ps
     .run(
       `$n = (Get-Partition -DriveLetter '${pullLetter()}' -ErrorAction Stop | Get-Disk).Number; $d = Get-CimInstance Win32_DiskDrive | Where-Object { $_.Index -eq $n }; $k = 'HKLM:\\SYSTEM\\CurrentControlSet\\Enum\\' + $d.PNPDeviceID + '\\Device Parameters\\Classpnp'; $v = (Get-ItemProperty -LiteralPath $k -Name UserRemovalPolicy -ErrorAction SilentlyContinue).UserRemovalPolicy; 'disk ' + $n + ' ' + $d.Model + ': UserRemovalPolicy ' + $(if ($null -eq $v) { 'not set (the default)' } else { $v })`,
       60_000
     )
     .catch((err: unknown) => `not read (${String(err).slice(0, 200)})`)
-  r.note(`R2: the quick-removal policy: ${said.trim()}`)
-  r.run.fact(`part 7 R2: the pull stick\u{2019}s removal policy: ${said.trim()}`)
+  r.note(`${label}: the quick-removal policy: ${said.trim()}`)
+  r.run.fact(`part 7 ${label}: the pull stick\u{2019}s removal policy: ${said.trim()}`)
 }
 
 /** Δ61-14 and Δ61-15's measure: the owner re-plugs the stick (the app quit), then a start: unlock to the first answer,
- *  cold; three times. */
+ *  cold; three times. T11.R S3-2: 5 s after the quit before the pull is asked (its last writes may still be in Windows'
+ *  cache), and two windows, one action each: pull, then plug in (REPLUG_MS, S2-4). */
 async function coldRuns(r: Row, root: Root, app: AppRun, what: string): Promise<AppRun> {
   let cur = app
+  const s = `${pullLetter()}:`
   for (const n of [1, 2, 3]) {
     await r.quit(cur)
-    const w = await r.ownerWindow(`${what}, run ${n} of 3: pull the stick out, wait 5 seconds, plug it back in (the same port). The walk goes on by itself.`)
-    try {
-      await r.ownerWait(`pull the stick (run ${n})`, () => !stickThere(), PLUG_MS)
-      await r.ownerWait(`plug the stick back in (run ${n})`, () => fs.existsSync(root.dir), PLUG_MS)
-    } finally {
-      await w.close()
-    }
+    await nap(5000)
+    await r.ownerStep(`Part 7, ${what}, run ${n} of 3: the app has quit. Pull the stick ${s} out now. The walk goes on by itself.`, `pull the stick ${s} (run ${n})`, () => !stickThere(), PLUG_MS)
+    await r.ownerStep(replugText(pullLetter(), `Part 7, ${what}, run ${n} of 3 (wait 5 seconds first)`), `plug the stick ${s} back in (run ${n})`, () => fs.existsSync(root.dir), REPLUG_MS)
     await nap(3000)
     if (root.letter !== null) checkSubst(root.letter, root.dir)
     const bus = busOf((line) => r.note(line), `${what} run ${n}`)
@@ -5906,17 +5991,53 @@ async function r8(r: Row): Promise<void> {
 }
 
 /**
+ * R7-W protected (T11.R S2-8; record :3298-3300, "an encrypted workspace cannot be opened on it either"): the workspace
+ * must not open on the write-protected disk. A locked workspace gets one unlock try in the gate with its right password;
+ * after it the gate's own state must not be `unlocked`, no app shell may show, and the gate must show a failed unlock's
+ * text from the catalog (the gate's own table, UNLOCK_FAILURE_KEYS; the wrong-password text is left out: the password is
+ * right, so it would mislead). A start that failed (`start_failed`) offers no unlock: the gate must show the catalog's
+ * text for its cause (`startFailureKey`).
+ */
+async function protectedWorkspace(r: Row, app: AppRun): Promise<void> {
+  // A catalog text as the gate draws it up to its first parameter (`{version}`, `{address}`), at most 60 characters.
+  const lead = (key: MessageKey): string => en[key].split('{')[0]!.slice(0, 60)
+  const before = await page(app).eval<WorkspaceStateInfo>('window.api.getWorkspaceState()', 30_000)
+  if (before.state === 'start_failed') {
+    const want = lead(startFailureKey(before.startFailure))
+    const shown = await bodyHolding(r, app, [want], 60_000)
+    r.note(`R7-W protected: the start failed (${JSON.stringify(before.startFailure ?? null)}), no unlock offered; the gate reads: ${bodyNote(shown)}`)
+    expect(shown, 'R7-W protected: the gate words the failed start (the catalog\u{2019}s text for its cause)').toContain(want)
+    return
+  }
+  expect(before.state, 'R7-W protected: the workspace is locked before the unlock try').toBe('locked')
+  const texts = Object.entries(UNLOCK_FAILURE_KEYS).flatMap(([reason, key]) => (key === null || reason === 'wrong_password' ? [] : [[reason, lead(key)]]))
+  const tried = await page(app).run<{ said: string; shown: string | null; shell: boolean; state: string }>(
+    `await w.until(() => document.querySelectorAll('.gate-card input[type="password"]').length === 1 && w.buttons(w.L.unlock).length > 0, 'the unlock card', 60000); const said = w.gateStep(${JSON.stringify(PASS)}); const texts = ${JSON.stringify(texts)}; const end = Date.now() + 120000; let shown = null; for (;;) { const b = document.body.innerText; const hit = texts.find((x) => b.includes(x[1])); if (hit) { shown = hit[0]; break } if (document.querySelector('nav.sidebar') || Date.now() > end) break; await w.sleep(500) } const s = await window.api.getWorkspaceState(); return { said, shown, shell: !!document.querySelector('nav.sidebar'), state: s.state }`,
+    200_000
+  )
+  r.note(`R7-W protected: the unlock try: ${tried.said}; the gate\u{2019}s state after it: ${tried.state}; ${tried.shell ? 'THE APP SHELL SHOWS' : 'no app shell'}; the failed unlock\u{2019}s text shown: ${tried.shown ?? 'none'}; the window reads: ${bodyNote(await body(app))}`)
+  expect(tried.state, 'R7-W protected: the workspace does not open').not.toBe('unlocked')
+  expect(tried.shell, 'R7-W protected: no app shell').toBe(false)
+  expect(tried.shown, 'R7-W protected: the gate shows a failed unlock\u{2019}s text from the catalog').not.toBeNull()
+}
+
+/** The elevated launcher's code when the admin prompt was declined or could not be shown (ERROR_CANCELLED): its catch
+ *  answers it (T11.R S2-9), so it is told apart from diskpart's own exit code. */
+const DECLINED = 1223
+
+/**
  * R7-W (rulings A11): write protection after RM-1c's layout, on a virtual disk the owner's four admin prompts make
- * (diskpart: made and attached; attached read-only; attached writable; detached). Protected: no engine this session;
- * writable: the next start heals. The disk is a file in the run folder, removed by the row after its detach.
+ * (diskpart: made and attached; attached read-only; attached writable; detached). Protected: no engine and no workspace
+ * this session (T11.R S2-8); writable: the next start heals. The disk is a file in the run folder, removed by the row
+ * after its detach. T11.R S2-9: every undo step runs on its own, so prompt 4 is always asked; prompt 4 is asked a second
+ * time before the walk gives up and writes the hand step to the log; a disk file an earlier try left is detached and
+ * deleted at the row's start.
  */
 async function r7w(r: Row): Promise<void> {
   const folder = process.env[VHD_VARIABLE] ?? ''
   vhdParent(folder)
   const letter = folder[0]!.toUpperCase()
-  if (fs.existsSync(`${letter}:\\`)) throw new GuardRefusal(`R7-W: ${letter}: is taken; the virtual disk needs a free letter`)
   const dir = join(walk.run.dir, 'r7w')
-  fs.mkdirSync(dir, { recursive: true })
   const vhd = join(dir, 'r7w.vhdx')
   const select = `select vdisk file="${vhd}"`
   const steps: Record<1 | 2 | 3 | 4, string[]> = {
@@ -5925,27 +6046,75 @@ async function r7w(r: Row): Promise<void> {
     3: [select, 'detach vdisk', 'attach vdisk', 'select partition 1', `assign letter=${letter} noerr`],
     4: [select, 'detach vdisk']
   }
-  const admin = async (n: 1 | 2 | 3 | 4, what: string, done: () => boolean): Promise<void> => {
+  /** One admin prompt: the owner's window, diskpart started elevated with the step's script (`-ErrorAction Stop`: a
+   *  declined prompt is caught and answered as DECLINED), its end waited for (PLUG_MS; not answered: the launcher ended
+   *  by its pid and the row stopped). Answers the launcher's exit code. */
+  const prompt = async (n: 1 | 2 | 3 | 4, what: string, ask = 1): Promise<number> => {
+    fs.mkdirSync(dir, { recursive: true })
     const script = join(dir, `diskpart-${n}.txt`)
     fs.writeFileSync(script, `${steps[n].join('\r\n')}\r\n`)
-    const w = await r.ownerWindow(`R7-W, admin prompt ${n} of 4 (${what}): a Windows prompt for DiskPart comes now. Choose Yes. The walk goes on by itself.`)
-    const child = spawn(join(SYSTEM32_DIR, 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', "$p = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\\diskpart.exe') -ArgumentList '/s', ('\"' + $env:HRW_SCRIPT + '\"') -Verb RunAs -Wait -PassThru -WindowStyle Hidden; exit $p.ExitCode"], {
-      env: { ...process.env, HRW_SCRIPT: script },
-      stdio: 'ignore',
-      windowsHide: true
-    })
+    const again = ask > 1 ? ', asked again' : ''
+    const w = await r.ownerWindow(
+      `R7-W, admin prompt ${n} of 4 (${what}${again}): a Windows prompt for DiskPart (publisher Microsoft Windows) comes now. Choose Yes. Any other prompt: No. If Windows says "You need to format the disk", choose Cancel. The walk goes on by itself.`
+    )
+    const child = spawn(
+      join(SYSTEM32_DIR, 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+      ['-NoProfile', '-NonInteractive', '-Command', `try { $p = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\\diskpart.exe') -ArgumentList '/s', ('"' + $env:HRW_SCRIPT + '"') -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ErrorAction Stop } catch { exit ${DECLINED} }; exit $p.ExitCode`],
+      { env: { ...process.env, HRW_SCRIPT: script }, stdio: 'ignore', windowsHide: true }
+    )
     if (child.pid !== undefined) walk.spawned.set(child.pid, child)
     try {
-      await r.ownerWait(`answer admin prompt ${n}`, () => child.exitCode !== null, PLUG_MS)
+      await r.ownerWait(`answer admin prompt ${n}${again}`, () => child.exitCode !== null, PLUG_MS)
     } finally {
       await w.close()
       if (child.exitCode === null && child.pid !== undefined) await r.kill(child.pid, `R7-W: admin prompt ${n} not answered`)
     }
-    r.note(`R7-W: admin prompt ${n} (${what}): diskpart ended ${String(child.exitCode)}`)
+    const code = child.exitCode ?? -1
+    r.note(`R7-W: admin prompt ${n} (${what}${again}): ${code === DECLINED ? `declined, or the prompt could not be shown (the launcher\u{2019}s ${DECLINED})` : `diskpart ended ${code}`}`)
+    return code
+  }
+  const admin = async (n: 1 | 2 | 3, what: string, done: () => boolean): Promise<void> => {
+    const code = await prompt(n, what)
+    if (code === DECLINED) throw new StopAfter(`R7-W: admin prompt ${n} (${what}) was declined; the row is stopped, not passed`)
     const until = Date.now() + 60_000
     while (!done() && Date.now() < until) await nap(500)
-    if (!done()) throw new Error(`R7-W: after admin prompt ${n} (${what}) the disk is not as asked`)
+    if (!done()) throw new Error(`R7-W: after admin prompt ${n} (${what}) the disk is not as asked (diskpart ended ${code})`)
   }
+  /** Step 4: prompt 4, asked a second time before giving up; done once the disk's file is deleted (Windows holds an
+   *  attached disk's file); then the row's folder `r7w\` goes. Given up: the hand step in the log, and an error. */
+  const detach = async (why: string): Promise<void> => {
+    for (const ask of [1, 2]) {
+      try {
+        await prompt(4, `detach the disk${why}`, ask)
+      } catch (err) {
+        if (!(err instanceof StopAfter)) throw err
+        r.note(err.message)
+      }
+      const until = Date.now() + 60_000
+      for (;;) {
+        try {
+          fs.rmSync(vhd, { force: true })
+        } catch {
+          // still attached: Windows holds the file
+        }
+        if (!fs.existsSync(vhd) || Date.now() > until) break
+        await nap(1000)
+      }
+      if (!fs.existsSync(vhd)) {
+        fs.rmSync(dir, { recursive: true, force: true })
+        r.note(`R7-W: the virtual disk detached and its file removed${why}`)
+        return
+      }
+    }
+    const hand = `R7-W HAND STEP (the disk is still attached after prompt 4 was asked twice): Disk Management -> the 8 GB disk -> Detach VHD, or restart Windows; then delete ${redact(dir)}`
+    r.note(hand)
+    throw new Error(hand)
+  }
+  if (fs.existsSync(vhd)) {
+    r.note('R7-W: a virtual disk file an earlier try left is there: step 4 first, then it is deleted')
+    await detach(' (left by an earlier try)')
+  }
+  if (fs.existsSync(`${letter}:\\`)) throw new GuardRefusal(`R7-W: ${letter}: is taken; the virtual disk needs a free letter`)
   const writable = (root: Root): boolean => {
     const probe = join(root.dir, 'hr-walk-write-probe.txt')
     try {
@@ -5957,6 +6126,7 @@ async function r7w(r: Row): Promise<void> {
     }
   }
   let attached = false
+  let bodyError: unknown = null
   try {
     await admin(1, 'make and attach the disk', () => fs.existsSync(`${letter}:\\`))
     attached = true
@@ -5970,35 +6140,54 @@ async function r7w(r: Row): Promise<void> {
     r.step(1)
     await admin(2, 'attach it read-only', () => fs.existsSync(root.dir) && !writable(root))
     const s = await settled(r.bare(root, at(root, exeName(VA))))
-    if (!s.ok) r.note(`R7-W: the start on the protected disk showed no window: ${String(s.error).slice(0, 300)}`)
-    else {
-      await english(s.value)
-      await appLog(r, s.value, 'protected')
-      const state = await engineState(s.value)
-      r.note(`R7-W protected: the engine ${JSON.stringify(state.missingFamilies)} missing; the window reads: ${bodyNote(await body(s.value))}`)
-      expect(state.missingFamilies, 'R7-W protected: no engine this session').toContain('llama_cpp')
-      await r.quit(s.value)
-    }
+    // T11.R S2-8: the protected half needs the start's window (the engine and the workspace are read there).
+    if (!s.ok) throw new Error(`R7-W: the start on the protected disk showed no window: ${String(s.error).slice(0, 300)}`)
+    await english(s.value)
+    await appLog(r, s.value, 'protected')
+    const state = await engineState(s.value)
+    r.note(`R7-W protected: the engine ${JSON.stringify(state.missingFamilies)} missing; the window reads: ${bodyNote(await body(s.value))}`)
+    expect(state.missingFamilies, 'R7-W protected: no engine this session').toContain('llama_cpp')
+    await protectedWorkspace(r, s.value)
+    await r.quit(s.value)
+    // T11.R S2-8: nothing of the row runs when prompt 3 detaches the disk under it.
+    for (const p of await r.rowProcesses()) await r.kill(p.pid, 'R7-W: before prompt 3')
     r.step(2)
     await admin(3, 'attach it writable', () => fs.existsSync(root.dir) && writable(root))
     const heal = await nextStart(r, root, 'r7w-heal', recoveryOf(l).line)
     await rowEnd(r, root, heal)
     await r.quit(heal)
     r.step(3)
+  } catch (err) {
+    bodyError = err
+    throw err
   } finally {
     // The root leaves with the disk: its letter removed and the root taken off the row's list before the detach, so
-    // CLEAN finds nothing of it.
-    for (const p of await r.rowProcesses()) await r.kill(p.pid, 'R7-W: before the detach')
+    // CLEAN finds nothing of it. T11.R S2-9: each step on its own, so prompt 4 is always asked; a guard's refusal among
+    // them still stops the part, and an undo that failed after a passing body fails the row.
+    const undo: unknown[] = []
+    const step = async (what: string, f: () => void | Promise<void>): Promise<void> => {
+      try {
+        await f()
+      } catch (err) {
+        undo.push(err)
+        r.note(`R7-W\u{2019}s undo: ${what} failed: ${String(err).slice(0, 300)}`)
+      }
+    }
+    await step('the row\u{2019}s processes ended', async () => {
+      for (const p of await r.rowProcesses()) await r.kill(p.pid, 'R7-W: before the detach')
+    })
     for (const root of r.roots.filter((x) => x.leg === 'V')) {
-      if (root.letter !== null) {
+      await step(`the letter ${String(root.letter)}: removed`, () => {
+        if (root.letter === null) return
         checkSubst(root.letter, root.dir)
         if (!substRemove(root.letter)) r.note(`R7-W: the letter ${root.letter}: could not be removed`)
-      }
+      })
       r.roots.splice(r.roots.indexOf(root), 1)
     }
-    if (attached || fs.existsSync(vhd)) await admin(4, 'detach the disk', () => !fs.existsSync(`${letter}:\\`))
-    fs.rmSync(vhd, { force: true })
-    r.note('R7-W: the virtual disk detached and removed')
+    if (attached || fs.existsSync(vhd)) await step('the virtual disk detached (prompt 4)', () => detach(''))
+    const guard = undo.find((e) => e instanceof GuardRefusal)
+    if (guard !== undefined) throw guard
+    if (undo.length > 0 && bodyError === null) throw undo[0]
   }
 }
 
@@ -6072,19 +6261,20 @@ describe.runIf(part('7'))('update walk part 7: the pulls, the re-plugs and the w
   partHooks('7')
 
   it('G0: the guards, the pull stick and the host facts', track('G0', g0), testBudgetMs(5 * MIN))
-  it('RM-1e: pulls at the moments of RM-1a to RM-1d', track('RM-1e', (r) => momentRow(r, 'P', ['1a', '1b', '1c', '1d-carry', '1d-old'], 'pull')), testBudgetMs(150 * MIN))
+  // The budgets of the rows with a re-plug hold one REPLUG_MS wait beyond their measured time (T11.R S2-4).
+  it('RM-1e: pulls at the moments of RM-1a to RM-1d', track('RM-1e', (r) => momentRow(r, 'P', ['1a', '1b', '1c', '1d-carry', '1d-old'], 'pull')), testBudgetMs(180 * MIN))
   it(
     'R2: the quick-removal policy, and a pull 1 s after the job is done',
     track('R2', async (r) => {
-      await removalPolicy(r)
-      await momentRow(r, 'P', ['done'], 'pull')
+      await removalPolicy(r, 'R2')
+      await momentRow(r, 'P', ['done'], 'pull', { stopOnMiss: true })
     }),
-    testBudgetMs(50 * MIN)
+    testBudgetMs(80 * MIN)
   )
-  it('D61-14: unlock to the first answer, cold after a re-plug, three times', track('D61-14', d61x14), testBudgetMs(50 * MIN))
-  it('D61-15: the same with the network off', track('D61-15', d61x15), testBudgetMs(60 * MIN))
+  it('D61-14: unlock to the first answer, cold after a re-plug, three times', track('D61-14', d61x14), testBudgetMs(80 * MIN))
+  it('D61-15: the same with the network off', track('D61-15', d61x15), testBudgetMs(90 * MIN))
   it('R8: two whole leftovers beside an incomplete install folder on the stick', track('R8', r8), testBudgetMs(40 * MIN))
   it('D61-16: the kiwix-tools and whisper.cpp copies on the pull stick', track('D61-16', (r) => d61x16(r, 'P')), testBudgetMs(60 * MIN))
-  it('R7-W: write protection after RM-1c\u{2019}s layout on a virtual disk (four admin prompts)', track('R7-W', r7w), testBudgetMs(60 * MIN))
+  it('R7-W: write protection after RM-1c\u{2019}s layout on a virtual disk (four admin prompts)', track('R7-W', r7w), testBudgetMs(75 * MIN))
   it('Q14: the owner\u{2019}s PC D stick started once on this box', track('Q14', q14), testBudgetMs(45 * MIN))
 })
