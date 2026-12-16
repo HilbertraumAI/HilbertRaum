@@ -3471,13 +3471,18 @@ export class Row {
     if (!fs.existsSync(script)) fs.writeFileSync(script, OWNER_WINDOW_PS)
     const child = spawn(join(SYSTEM32(), 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script], {
       env: { ...process.env, HRW_TEXT: text, HRW_GO: goText === undefined ? '' : trigger, HRW_GOTEXT: goText ?? '', HRW_QUIET: quiet ? '1' : '' },
-      detached: true,
+      // Not detached: on Windows that is DETACHED_PROCESS, a powershell.exe with no console, which ends at once and shows
+      // nothing (H4 step 3, 2026-12-16: two rows stopped on a window the owner never saw).
+      detached: false,
       stdio: 'ignore',
       windowsHide: true
     })
     if (child.pid === undefined) throw new Error('the owner\u{2019}s window did not start')
     this.walk.spawned.set(child.pid, child)
     const pid = child.pid
+    // The window must still be there after its form had time to show: one that ended is a walk fault, never a wait.
+    await nap(5_000)
+    if (child.exitCode !== null) throw new Error(`the owner\u{2019}s window (${pid}) ended at once (exit ${String(child.exitCode)}): the owner sees nothing`)
     this.note(`the owner\u{2019}s window (${pid}${quiet ? ', quiet' : ''}): ${text.replace(/\s+/g, ' ')}${goText === undefined ? '' : ` | at the beep: ${goText}`}`)
     let closed = false
     return {
