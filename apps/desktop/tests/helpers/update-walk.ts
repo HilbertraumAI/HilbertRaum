@@ -1643,6 +1643,52 @@ export function vhdParent(folder: string): string {
 /** Part 7's bound on a re-plug (T11.R S2-4): nothing in part 7 goes on without the pull stick, so the wait is long and
  *  the owner's window beeps every 60 s meanwhile. */
 export const REPLUG_MS = 30 * 60_000
+/** The owner's window (`Row.ownerWindow`), written once per run into its log folder and run with `-File`: a WinForms
+ *  form that stays on top and never takes the focus (WS_EX_TOPMOST | WS_EX_NOACTIVATE), so the walk's clicks in the app
+ *  go on; yellow across the top third (HRW_TEXT), green with HRW_QUIET, and at HRW_GO's file the whole screen flashing
+ *  red with HRW_GOTEXT. Beeps where the box has sound. Ended by its pid (`close`). Shown on this box 2026-12-16. */
+const OWNER_WINDOW_PS = [
+  'Add-Type -AssemblyName System.Windows.Forms, System.Drawing',
+  "Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition 'public class HrwOwnerForm : System.Windows.Forms.Form { protected override bool ShowWithoutActivation { get { return true; } } protected override System.Windows.Forms.CreateParams CreateParams { get { System.Windows.Forms.CreateParams p = base.CreateParams; p.ExStyle |= 0x08000008; return p; } } }'",
+  '$global:f = New-Object HrwOwnerForm',
+  "$f.Text = 'HilbertRaum walk: a step for you'",
+  '$f.TopMost = $true',
+  '$f.ControlBox = $false',
+  "$f.FormBorderStyle = 'FixedSingle'",
+  "$f.StartPosition = 'Manual'",
+  '$s = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea',
+  '$f.Bounds = New-Object System.Drawing.Rectangle($s.X, $s.Y, $s.Width, [int]($s.Height / 3))',
+  '$global:l = New-Object System.Windows.Forms.Label',
+  "$l.Dock = 'Fill'",
+  "$l.TextAlign = 'MiddleCenter'",
+  "$l.Font = New-Object System.Drawing.Font('Segoe UI', 22)",
+  '$l.Text = $env:HRW_TEXT',
+  '$f.Controls.Add($l)',
+  "if ($env:HRW_QUIET) { $f.BackColor = 'LightGreen' } else { $f.BackColor = 'Gold'; try { [console]::beep(880, 250); [console]::beep(1175, 250) } catch {} }",
+  '$global:red = $false',
+  '$global:ticks = 0',
+  '$global:t = New-Object System.Windows.Forms.Timer',
+  '$t.Interval = 500',
+  '$t.Add_Tick({',
+  '  $global:ticks++',
+  '  if ($env:HRW_GO -and -not $global:red -and (Test-Path -LiteralPath $env:HRW_GO)) {',
+  '    $global:red = $true',
+  '    $global:f.Bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds',
+  "    $global:l.ForeColor = 'White'",
+  "    $global:l.Font = New-Object System.Drawing.Font('Segoe UI', 60, [System.Drawing.FontStyle]::Bold)",
+  '    $global:l.Text = $env:HRW_GOTEXT',
+  '  }',
+  '  if ($global:red) {',
+  "    if ($global:ticks % 2 -eq 0) { $global:f.BackColor = 'Red' } else { $global:f.BackColor = 'DarkRed' }",
+  '    try { [console]::beep(1568, 200) } catch {}',
+  '  } elseif (-not $env:HRW_QUIET -and $global:ticks % 120 -eq 0) {',
+  '    try { [console]::beep(880, 250); [console]::beep(1175, 250) } catch {}',
+  '  }',
+  '})',
+  '$t.Start()',
+  '[System.Windows.Forms.Application]::Run($f)',
+  ''
+].join('\r\n')
 /** Part 7's re-plug window (T11.R S2-1): `what` (the row and the step), the pull stick's letter, the same port, and
  *  Windows' offer to scan. ASCII: a console of Windows PowerShell 5.1 may not show other characters. */
 export function replugText(letter: string, what: string): string {
@@ -3417,17 +3463,17 @@ export class Row {
   async ownerWindow(text: string, goText?: string, opts: { quiet?: boolean } = {}): Promise<{ go(): void; close(): Promise<void> }> {
     const trigger = join(this.run.logDir, `owner-go-${this.name}-${Date.now()}.txt`)
     const quiet = opts.quiet === true
-    const script =
-      "$host.UI.RawUI.WindowTitle = 'HilbertRaum walk: a step for you'; Write-Host ''; " +
-      "if ($env:HRW_QUIET) { Write-Host $env:HRW_TEXT -ForegroundColor Green; while ($true) { Start-Sleep -Seconds 60 } }; " +
-      "Write-Host $env:HRW_TEXT -ForegroundColor Yellow; Write-Host ''; [console]::beep(880, 250); [console]::beep(1175, 250); " +
-      "if ($env:HRW_GO) { while (-not (Test-Path -LiteralPath $env:HRW_GO)) { Start-Sleep -Milliseconds 20 }; Write-Host $env:HRW_GOTEXT -ForegroundColor Red; while ($true) { [console]::beep(1568, 400); Start-Sleep -Milliseconds 600 } } " +
-      'else { while ($true) { Start-Sleep -Seconds 60; [console]::beep(880, 250); [console]::beep(1175, 250) } }'
-    const child = spawn(join(SYSTEM32(), 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-Command', script], {
+    // H4 (2026-12-16): the box has no sound, and a console window sits under the app's window. So the window is a
+    // form of its own that stays on top without taking the focus: yellow across the top third for a step, green for a
+    // quiet one, the whole screen flashing red at `go()`. The beeps stay for a box with sound.
+    // Named by its content: a changed script never meets an older copy in a kept run's log folder.
+    const script = join(this.run.logDir, `owner-window-${sha256(Buffer.from(OWNER_WINDOW_PS)).slice(0, 8)}.ps1`)
+    if (!fs.existsSync(script)) fs.writeFileSync(script, OWNER_WINDOW_PS)
+    const child = spawn(join(SYSTEM32(), 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script], {
       env: { ...process.env, HRW_TEXT: text, HRW_GO: goText === undefined ? '' : trigger, HRW_GOTEXT: goText ?? '', HRW_QUIET: quiet ? '1' : '' },
       detached: true,
       stdio: 'ignore',
-      windowsHide: false
+      windowsHide: true
     })
     if (child.pid === undefined) throw new Error('the owner\u{2019}s window did not start')
     this.walk.spawned.set(child.pid, child)
