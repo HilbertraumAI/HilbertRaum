@@ -32,9 +32,10 @@
 //   no Restart Manager, and at the moment one holds a kill by TerminateProcess through a handle opened at arming, only of
 //   a process the kill rules let the row end, only while it is the process created then); a window minimized;
 // - P11a T11.8 C4, parts 6 and 7 (the engine rows; design.md §1.3 and §1.4 as ruled, brief-impl-3's changes): leg P, the
-//   pull stick's walk folder `<letter>:\HR-P11a\T11.8` (`pullParent`: never C:, D: or E:, a removable drive whose top
-//   level holds only `HR-P11a` and `System Volume Information`; its bus recorded on every root by usb-port-speed.ps1,
-//   never refused), and leg V, R7-W's virtual disk; holds armed now and taken at a moment (`holdWhen`); the engine
+//   pull stick's walk folder `<letter>:\HR-P11a\T11.8` (`pullParent`: never C:, D: or E:, a removable drive whose disk
+//   holds that one partition and whose top level holds only `HR-P11a` and `System Volume Information`; its bus
+//   recorded on every root by usb-port-speed.ps1, never refused), and leg V, R7-W's virtual disk (its label read before
+//   the first write); holds armed now and taken at a moment (`holdWhen`); the engine
 //   install's tar.exe under a recorded main in the kill rules (a race kill of the main leaves it running); a kill without
 //   `/T` (R4); the owner's steps (a console window of the walk's own that shows the step and beeps, a bounded wait, no
 //   click while it waits).
@@ -81,7 +82,8 @@ export const LAST_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_LAST'
 /** Part 5: the model file copied onto each timing root (design §2.3), read only: `qwen3-4b-instruct-q4.gguf`. */
 export const MODEL_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_MODEL'
 /** Part 7 (C4, brief-impl-3 change 1): the pull stick's walk folder `<letter>:\HR-P11a\T11.8` (`pullParent`): never C:,
- *  D: or E:, a removable drive whose top level holds only `HR-P11a` and `System Volume Information`. */
+ *  D: or E:, a removable drive whose disk holds that one partition (T11.R S3-9) and whose top level holds only
+ *  `HR-P11a` and `System Volume Information`. */
 export const PULL_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_PULL'
 /** Part 6, RM-1a's true update (split-t85c §1 "Update job"): an older engine's install folder (`…\runtime\llama.cpp\win`,
  *  b9849 on this box's D:), copied onto the root, read only. */
@@ -1589,19 +1591,23 @@ export function allowedParents(): string[] {
   return parents
 }
 
-/** The pull stick's drive as Windows reports it (`pullDrive`): its type (System.IO.DriveType's name) and its top level. */
+/** The pull stick's drive as Windows reports it (`pullDrive`): its type (System.IO.DriveType's name), its top level,
+ *  and the number of partitions on its disk that can hold data (null: not read). */
 export interface PullDrive {
   type: string
   top: readonly string[]
+  partitions: number | null
 }
 /** The names a pull stick's top level may hold (C4, brief-impl-3 change 1), lower-cased. */
 const PULL_TOP = new Set(['hr-p11a', 'system volume information'])
 /**
  * Part 7's pull stick (P11a T11.8 C4, brief-impl-3 change 1, which replaces rulings Q9's backup of a folder on F:): the
  * folder PULL_VARIABLE names is a walk parent only as `<letter>:\HR-P11a\T11.8`, never on C: (no stick), D: (a real Kit)
- * or E: (the USB 3 stick, never pulled). With `drive` (a root's making, G0): the drive must be removable, and its top
- * level hold nothing but the folder's parent `HR-P11a` and `System Volume Information`, so a pull can damage nothing else
- * on it. Throws GuardRefusal; answers the folder. Pure.
+ * or E: (the USB 3 stick, never pulled). With `drive` (a root's making, G0): the drive must be removable, its disk hold
+ * that one volume and no other partition that can hold data (T11.R S3-9: a pull cuts the whole disk, and a second
+ * partition is not seen at the letter's top level), and its top level hold nothing but the folder's parent `HR-P11a`
+ * and `System Volume Information`, so a pull can damage nothing else on it. Throws GuardRefusal; answers the folder.
+ * Pure.
  */
 export function pullParent(folder: string, drive?: PullDrive): string {
   if (!/^[A-Za-z]:\\HR-P11a\\T11\.8$/.test(folder)) refuse(`${PULL_VARIABLE} is not <letter>:\\HR-P11a\\T11.8`)
@@ -1609,27 +1615,41 @@ export function pullParent(folder: string, drive?: PullDrive): string {
   if (letter === 'C' || letter === 'D' || letter === 'E') refuse(`the pull stick may not be ${letter}: (C: is no stick, D: is a real Kit, E: is never pulled)`)
   if (drive === undefined) return folder
   if (drive.type !== 'Removable') refuse(`the pull stick\u{2019}s drive ${letter}: is no removable drive (${drive.type === '' ? 'its type not read' : drive.type})`)
+  if (drive.partitions !== 1) refuse(`the pull stick\u{2019}s disk holds ${drive.partitions === null ? 'partitions that were not read' : `${drive.partitions} partitions that can hold data`}, not the one of ${letter}: alone (a pull cuts them all)`)
   const other = drive.top.filter((name) => !PULL_TOP.has(name.toLowerCase()))
   if (other.length > 0) refuse(`the pull stick\u{2019}s top level holds more than HR-P11a and System Volume Information: ${other.length} other (${other.slice(0, 5).join(', ')})`)
   return folder
 }
-/** The facts `pullParent` judges, read now: System.IO.DriveInfo's type of `letter`'s drive and its top level's names.
- *  A drive that is not there reads as `NoRootDirectory` with an empty top level. */
+/** The facts `pullParent` judges, read now: System.IO.DriveInfo's type of `letter`'s drive, its top level's names, and
+ *  (T11.R S3-9, beside the type in the same read) the partitions of the disk the letter's partition lies on, by the
+ *  Storage module, all but GPT's reserved one (it holds no file system). Partitions, not Windows' volumes: Get-Volume
+ *  lists no partition Windows does not mount (a Linux file system; on this box's system disk 2 volumes for 3 such
+ *  partitions), so a hidden second partition would pass a volume count. A drive that is not there (or a `subst` letter)
+ *  reads as `NoRootDirectory` with an empty top level and its partitions not read. Reads only. */
 export function pullDrive(letter: string): PullDrive {
   if (!/^[A-Za-z]$/.test(letter)) refuse(`no drive letter: ${letter}`)
-  const r = spawnSync(join(SYSTEM32(), 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', `[string]([System.IO.DriveInfo]::new('${letter.toUpperCase()}').DriveType)`], {
-    encoding: 'utf8',
-    windowsHide: true,
-    timeout: 60_000
-  })
-  const type = String(r.stdout ?? '').trim()
+  const l = letter.toUpperCase()
+  const r = spawnSync(
+    join(SYSTEM32(), 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      `[string]([System.IO.DriveInfo]::new('${l}').DriveType); try { $n = (Get-Partition -DriveLetter '${l}' -ErrorAction Stop | Get-Disk -ErrorAction Stop).Number; 'partitions ' + @(Get-Partition -DiskNumber $n -ErrorAction Stop | Where-Object { $_.Type -ne 'Reserved' }).Count } catch { 'partitions not read' }`
+    ],
+    { encoding: 'utf8', windowsHide: true, timeout: 60_000 }
+  )
+  const said = String(r.stdout ?? '').split(/\r?\n/).map((x) => x.trim())
+  const type = said[0] ?? ''
+  const count = said.map((x) => /^partitions (\d+)$/.exec(x)?.[1]).find((x) => x !== undefined)
+  const partitions = count === undefined ? null : Number(count)
   let top: string[] = []
   try {
-    top = fs.readdirSync(`${letter.toUpperCase()}:\\`)
+    top = fs.readdirSync(`${l}:\\`)
   } catch {
     // no drive there: its type says so
   }
-  return { type, top }
+  return { type, top, partitions }
 }
 /** R7-W's virtual disk (rulings A11): VHD_VARIABLE's folder `<letter>:\HR-P11a\T11.8`, never on C:, D:, E: or the pull
  *  stick's letter. Pure. */

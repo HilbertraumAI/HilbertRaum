@@ -28,6 +28,8 @@ describe('uncOf and uncLocal: the UNC row\u{2019}s loopback spelling, and the lo
     ['another host', '\\\\server\\C$\\T\\hr-walk-0123456789ab\\U'],
     ['the loopback address (not the spelling the row uses)', '\\\\127.0.0.1\\C$\\T\\hr-walk-0123456789ab\\U'],
     ['another share on the loopback host', '\\\\localhost\\walk\\T\\hr-walk-0123456789ab\\U'],
+    // T11.R S3-10: a share named by the letter alone is a share someone made, not the drive's own `C$`.
+    ['a share named by the letter alone', '\\\\localhost\\C\\T\\hr-walk-0123456789ab\\U'],
     ['a drive\u{2019}s share with no folder', '\\\\localhost\\C$\\'],
     ['a device path', '\\\\?\\C:\\T\\hr-walk-0123456789ab\\U'],
     ['the local device namespace', '\\\\.\\C:\\T\\hr-walk-0123456789ab\\U'],
@@ -35,6 +37,7 @@ describe('uncOf and uncLocal: the UNC row\u{2019}s loopback spelling, and the lo
     ['a . segment', '\\\\localhost\\C$\\T\\.\\hr-walk-0123456789ab\\U'],
     ['an empty segment', '\\\\localhost\\C$\\T\\\\hr-walk-0123456789ab\\U'],
     ['a stream name', '\\\\localhost\\C$\\T\\hr-walk-0123456789ab\\U:stream'],
+    ['a wildcard', '\\\\localhost\\C$\\T\\hr-walk-*\\U'],
     ['forward slashes', '//localhost/C$/T/hr-walk-0123456789ab/U'],
     ['a drive path', RUN_U]
   ])('refuses %s', (_, unc) => {

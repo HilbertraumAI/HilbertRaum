@@ -35,10 +35,11 @@
 //      R8, D61-16 on the pull stick (its bus read by HILBERTRAUM_UPDATE_WALK_USB_SCRIPT on
 //      HILBERTRAUM_UPDATE_WALK_USB_PORT, never refused), R7-W (a virtual disk HILBERTRAUM_UPDATE_WALK_VHD =
 //      <letter>:\HR-P11a\T11.8 through the owner's four admin prompts) and Q14 (the owner starts PC D's stick,
-//      HILBERTRAUM_UPDATE_WALK_PCD = <letter>:, once; the walk only watches). The walk beeps in a window of its own and
-//      waits, with a bound, for each step of the owner's; it clicks nothing while it waits. A missed pull beep is a try
-//      not reached (a moment missed in every try, or R2's one, stops the row); a re-plug waits up to 30 min, CLEAN's too
-//      (T11.R S2-3, S2-4). About 3 h.
+//      HILBERTRAUM_UPDATE_WALK_PCD = <letter>:, once, the walk profile removed first; the walk only watches, and lists
+//      the stick's updates\, config\ and workspace\ before and after, read only). The walk beeps in a window of its own
+//      and waits, with a bound, for each step of the owner's; it clicks nothing while it waits. A missed pull beep is a
+//      try not reached (a moment missed in every try, or R2's one, stops the row); a re-plug waits up to 30 min, CLEAN's
+//      too (T11.R S2-3, S2-4). About 3 h.
 // HILBERTRAUM_UPDATE_WALK_LAST (3 to 7, default 3) names the walk's last part: the final teardown runs at its end (only
 // when every row of every part up to it passed in this run), and part 5 keeps its TM-F root while the last part is later.
 // Parts 1 to 3 use part 0's run folder (HILBERTRAUM_UPDATE_WALK_RUN, or the only one). Part 0 with
@@ -942,12 +943,14 @@ async function g0(r: Row): Promise<void> {
     expect(timingParent(process.env[TIMING_E_VARIABLE] ?? '', 'TE')[0]?.toUpperCase(), `part 6: ${TIMING_E_VARIABLE} names the USB 3 stick, not F:`).not.toBe('F')
   }
   if (walk.part === '7') {
-    // Part 7 (C4, brief-impl-3 change 1): the pull stick is never E: and has its shape; read now, it is removable and its
-    // top level holds nothing else (a refusal here stops the part).
+    // Part 7 (C4, brief-impl-3 change 1): the pull stick is never E: and has its shape; read now, it is removable, its
+    // disk holds that one partition (T11.R S3-9) and its top level holds nothing else (a refusal here stops the part).
     await refused('the USB 3 stick as the pull stick', () => pullParent('E:\\HR-P11a\\T11.8'))
     await refused('a pull walk folder of another shape', () => pullParent('G:\\HR-P7\\T11.8'))
     const pull = process.env[PULL_VARIABLE] ?? ''
-    expect(pullParent(pull, pullDrive(pull[0] ?? '?')), 'the pull stick\u{2019}s walk folder').toBe(pull)
+    const drive = pullDrive(pull[0] ?? '?')
+    r.note(`the pull stick\u{2019}s drive: ${drive.type || 'type not read'}; ${drive.partitions ?? 'not read'} partition(s) that can hold data on its disk; its top level: ${drive.top.join(', ') || 'empty'}`)
+    expect(pullParent(pull, drive), 'the pull stick\u{2019}s walk folder').toBe(pull)
     r.note(`the pull stick\u{2019}s bus: ${busOf((line) => r.note(line), 'G0')}`)
     // T11.R S3-8: the stick's quick-removal policy before any pull (read only), as R2 reads it after RM-1e's pulls.
     await removalPolicy(r, 'G0')
@@ -3301,8 +3304,9 @@ async function ka(r: Row): Promise<void> {
  * KD (record :6891-6892, §10.4 (d)): a start file run between apply.cmd's rename and the spawn: one joint run. A spin on
  * applying\apply.cmd answers the moment it lands, and the start file starts at once; the try counts when the start
  * file's launch-1 came before the apply's `started` (rule 1 writes no log line, so its marker is its trace; the design
- * names its line). One instance holds apply.lock; the other finds it held, removes the marker it caused and logs
- * `lock-busy` (plan :1010); the apply ends `applied`, vB confirmed, one move out and one in.
+ * names its line). One instance holds apply.lock; the other finds it held, removes the marker it caused if one is left
+ * and logs `lock-busy` with it, or `marker=none` when the taker had deleted it (plan :1010; record :1608); the apply
+ * ends `applied`, vB confirmed, one move out and one in.
  */
 async function kd(r: Row): Promise<void> {
   const w = applyWriter(VB)
@@ -3341,7 +3345,13 @@ async function kd(r: Row): Promise<void> {
     expect(count((l) => isLine(l, w, 'moved') && l.includes(' dir=in ')), `${what}: one move in`).toBe(1)
     if (bySf === 1) {
       expect(busy.length, `${what}: the other instance found apply.lock held`).toBe(1)
-      expect(busy[0], `${what}: it removed the marker it caused`).toMatch(/ lock-busy marker=(launch-1|finish-1|none)( |$)/)
+      // T11.R S3-3 (record :1608, :1636): `launch-1` or `finish-1` names the marker the instance that found the lock
+      // held removed (the one its own start caused); `none` says no such marker was left when it looked, since the
+      // lock's taker deletes every launch-<n> and finish-<n> first. A `none` run does not show "removes the marker it
+      // caused"; that sub-claim rests on apply-joint.cmd*.test.ts. The note names the case the run met.
+      const marker = / lock-busy marker=(\S+)/.exec(busy[0]!)?.[1] ?? 'not named'
+      r.note(`${what}: lock-busy marker=${marker}: ${marker === 'none' ? 'no marker of its kind was left when it found the lock held (the lock\u{2019}s taker had deleted it), so it removed none; "removes the marker it caused" is not shown by this try (apply-joint.cmd*.test.ts)' : marker === 'launch-1' || marker === 'finish-1' ? `it removed the marker its own start caused (${marker})` : 'not a value of the contract'}`)
+      expect(busy[0], `${what}: lock-busy names the marker it removed (launch-1, finish-1), or none when the lock\u{2019}s taker had deleted it first (record :1608)`).toMatch(/ lock-busy marker=(launch-1|finish-1|none)( |$)/)
     } else expect(busy, `${what}: no joint run, no lock-busy`).toEqual([])
     await r.quit(ap)
     if (counted) {
@@ -5324,7 +5334,8 @@ async function serverFrom(r: Row, root: Root, dir: string): Promise<number> {
 }
 
 /** RM-3a: a server of an earlier session runs from `win.old\`; the job cannot delete the stale `.old` first: `filesInUse`
- *  before `win\` is touched (runtime-download.ts:2495-2500). */
+ *  before `win\` is touched (runtime-download.ts:2527, `swapEngineFolder`'s first step, its rule :2505-2507; T11.R
+ *  S3-16 re-checked at 23060c45: the leftover refusal at :1337-1339 does not fire here, `win\` whole and no `cpu\`). */
 async function rm3a(r: Row): Promise<void> {
   const { root, app } = await engineRoot(r, 'TE')
   const box: { before: string[]; pid: number } = { before: [], pid: 0 }
@@ -5344,8 +5355,9 @@ async function rm3a(r: Row): Promise<void> {
   await r.quit(next)
 }
 
-/** RM-3b: the same at an app start: `win.old` loses its marker and stays while the server runs (runtime-download.ts:1825),
- *  and goes at the next start after the server ended. */
+/** RM-3b: the same at an app start: `win.old` loses its marker and stays while the server runs
+ *  (runtime-download.ts:1833, `deleteEngineFolderLater`: `removeEngineFolder`, marker first; T11.R S3-16), and goes at
+ *  the next start after the server ended. */
 async function rm3b(r: Row): Promise<void> {
   const { root, app } = await engineRoot(r, 'TE')
   await r.quit(app)
@@ -5508,7 +5520,7 @@ const PROBE_REFRESH = 'refreshing the GPU probe'
  * the moment the new copy's marker appears in `win\` (the swap's rename, `holdWhen`). A try whose model start does not
  * say "try again" missed the first hash; the next try is a new session and a new install of the chat engine (the walk's
  * own copy in the row's root removed). After three misses the row moves to a fresh session, the hold taken before its
- * start, labelled as a deviation.
+ * start, labelled in design.md §5.2's words ("not reached in three tries", T11.R S3-5).
  */
 async function d61x1(r: Row): Promise<void> {
   const t0 = Date.now()
@@ -5541,7 +5553,8 @@ async function d61x1(r: Row): Promise<void> {
     app = (await engineApp(r, root, `d61-1-try${n + 1}`)).app
   }
   if (!met) {
-    r.note('\u{394}61-1: DEVIATION (fix round 2): in three tries the hold did not meet the first hash after the install; the row moves to a fresh session, the hold taken before its start')
+    // T11.R S3-5: design.md §5.2's words, so the limits list finds it.
+    r.note('NOT REACHED (design.md \u{a7}5.2): \u{394}61-1\u{2019}s moment (the hold meeting the first hash after the install) was not reached in three tries on the measured PC; its "try again" is read in a fresh session instead, the hold taken before its start (fix round 2)')
     await holdBoth(r, root, LIB)
     app = (await engineApp(r, root, 'd61-1-fresh')).app
     await modelRun(r, app, '\u{394}61-1 held (a fresh session)', 5 * MIN)
@@ -5571,7 +5584,12 @@ async function d61x2(r: Row): Promise<void> {
     await modelRun(r, app, `\u{394}61-2 start ${n}`, 5 * MIN)
     expect(unreadableSeen(await appLog(r, app, `start${n}`)), `\u{394}61-2 start ${n}: "try again"`).toBe(true)
     expect((await problemsOf(app)).some((p) => p.family === 'llama_cpp'), `\u{394}61-2 start ${n}: no verdict`).toBe(false)
-    const text = await modelsBody(r, app, [en['models.engineProblem.reinstall']], 10_000)
+    // T11.R S3-4: the absence is read on the AI Model screen as drawn with its models (its lead line shows only then),
+    // then 10 s more for the offer to come.
+    const shown = await modelsBody(r, app, [en['models.lead']])
+    expect(shown, `\u{394}61-2 start ${n}: the AI Model screen is drawn (its lead line)`).toContain(en['models.lead'])
+    const text = await bodyHolding(r, app, [en['models.engineProblem.reinstall']], 10_000)
+    expect(text, `\u{394}61-2 start ${n}: the AI Model screen still drawn when the offer is read`).toContain(en['models.lead'])
     expect(text, `\u{394}61-2 start ${n}: the reinstall never offered`).not.toContain(en['models.engineProblem.reinstall'])
     r.step(n)
     await r.quit(app)
@@ -6010,12 +6028,17 @@ async function protectedWorkspace(r: Row, app: AppRun): Promise<void> {
     return
   }
   expect(before.state, 'R7-W protected: the workspace is locked before the unlock try').toBe('locked')
-  const texts = Object.entries(UNLOCK_FAILURE_KEYS).flatMap(([reason, key]) => (key === null || reason === 'wrong_password' ? [] : [[reason, lead(key)]]))
+  const reasons = Object.entries(UNLOCK_FAILURE_KEYS).flatMap(([reason, key]) => (key === null || reason === 'wrong_password' ? [] : [[reason, lead(key)] as const]))
+  const texts = [...new Set(reasons.map(([, text]) => text))]
   const tried = await page(app).run<{ said: string; shown: string | null; shell: boolean; state: string }>(
-    `await w.until(() => document.querySelectorAll('.gate-card input[type="password"]').length === 1 && w.buttons(w.L.unlock).length > 0, 'the unlock card', 60000); const said = w.gateStep(${JSON.stringify(PASS)}); const texts = ${JSON.stringify(texts)}; const end = Date.now() + 120000; let shown = null; for (;;) { const b = document.body.innerText; const hit = texts.find((x) => b.includes(x[1])); if (hit) { shown = hit[0]; break } if (document.querySelector('nav.sidebar') || Date.now() > end) break; await w.sleep(500) } const s = await window.api.getWorkspaceState(); return { said, shown, shell: !!document.querySelector('nav.sidebar'), state: s.state }`,
+    `await w.until(() => document.querySelectorAll('.gate-card input[type="password"]').length === 1 && w.buttons(w.L.unlock).length > 0, 'the unlock card', 60000); const said = w.gateStep(${JSON.stringify(PASS)}); const texts = ${JSON.stringify(texts)}; const end = Date.now() + 120000; let shown = null; for (;;) { const b = document.body.innerText; const hit = texts.find((x) => b.includes(x)); if (hit) { shown = hit; break } if (document.querySelector('nav.sidebar') || Date.now() > end) break; await w.sleep(500) } const s = await window.api.getWorkspaceState(); return { said, shown, shell: !!document.querySelector('nav.sidebar'), state: s.state }`,
     200_000
   )
-  r.note(`R7-W protected: the unlock try: ${tried.said}; the gate\u{2019}s state after it: ${tried.state}; ${tried.shell ? 'THE APP SHELL SHOWS' : 'no app shell'}; the failed unlock\u{2019}s text shown: ${tried.shown ?? 'none'}; the window reads: ${bodyNote(await body(app))}`)
+  // H4 (h4-report.md): several reasons share one text (`older_than_drive` and `error` both show
+  // main.workspace.openFailed), so the note names the text shown, and its reason only when no other reason has it.
+  const sharing = reasons.filter(([, text]) => text === tried.shown).map(([reason]) => reason)
+  const why = tried.shown === null ? 'none' : `"${tried.shown}" (${sharing.length === 1 ? `the reason ${sharing[0]}` : `a text ${sharing.length} reasons share, so no reason is named`})`
+  r.note(`R7-W protected: the unlock try: ${tried.said}; the gate\u{2019}s state after it: ${tried.state}; ${tried.shell ? 'THE APP SHELL SHOWS' : 'no app shell'}; the failed unlock\u{2019}s text shown: ${why}; the window reads: ${bodyNote(await body(app))}`)
   expect(tried.state, 'R7-W protected: the workspace does not open').not.toBe('unlocked')
   expect(tried.shell, 'R7-W protected: no app shell').toBe(false)
   expect(tried.shown, 'R7-W protected: the gate shows a failed unlock\u{2019}s text from the catalog').not.toBeNull()
@@ -6024,6 +6047,8 @@ async function protectedWorkspace(r: Row, app: AppRun): Promise<void> {
 /** The elevated launcher's code when the admin prompt was declined or could not be shown (ERROR_CANCELLED): its catch
  *  answers it (T11.R S2-9), so it is told apart from diskpart's own exit code. */
 const DECLINED = 1223
+/** R7-W's virtual disk's volume label (prompt 1's format), read on its letter before the row's first write there. */
+const VHD_LABEL = 'HRWALK7W'
 
 /**
  * R7-W (rulings A11): write protection after RM-1c's layout, on a virtual disk the owner's four admin prompts make
@@ -6031,7 +6056,8 @@ const DECLINED = 1223
  * this session (T11.R S2-8); writable: the next start heals. The disk is a file in the run folder, removed by the row
  * after its detach. T11.R S2-9: every undo step runs on its own, so prompt 4 is always asked; prompt 4 is asked a second
  * time before the walk gives up and writes the hand step to the log; a disk file an earlier try left is detached and
- * deleted at the row's start.
+ * deleted at the row's start. T11.R S3-9: the letter's volume label must read VHD_LABEL before the row's first write
+ * there, else a guard's refusal.
  */
 async function r7w(r: Row): Promise<void> {
   const folder = process.env[VHD_VARIABLE] ?? ''
@@ -6041,7 +6067,7 @@ async function r7w(r: Row): Promise<void> {
   const vhd = join(dir, 'r7w.vhdx')
   const select = `select vdisk file="${vhd}"`
   const steps: Record<1 | 2 | 3 | 4, string[]> = {
-    1: [`create vdisk file="${vhd}" maximum=8192 type=expandable`, select, 'attach vdisk', 'create partition primary', 'format fs=exfat quick label=HRWALK7W', `assign letter=${letter}`],
+    1: [`create vdisk file="${vhd}" maximum=8192 type=expandable`, select, 'attach vdisk', 'create partition primary', `format fs=exfat quick label=${VHD_LABEL}`, `assign letter=${letter}`],
     2: [select, 'detach vdisk', 'attach vdisk readonly', 'select partition 1', `assign letter=${letter} noerr`],
     3: [select, 'detach vdisk', 'attach vdisk', 'select partition 1', `assign letter=${letter} noerr`],
     4: [select, 'detach vdisk']
@@ -6130,6 +6156,10 @@ async function r7w(r: Row): Promise<void> {
   try {
     await admin(1, 'make and attach the disk', () => fs.existsSync(`${letter}:\\`))
     attached = true
+    // T11.R S3-9: the letter must be the virtual disk's (its label from prompt 1) before anything is written there.
+    const label = (await r.ps.run(`[string]([System.IO.DriveInfo]::new('${letter}').VolumeLabel)`, 60_000).catch(() => '')).trim()
+    r.note(`R7-W: ${letter}: reads the volume label ${label === '' ? '(none, or not read)' : label}`)
+    if (label !== VHD_LABEL) throw new GuardRefusal(`R7-W: ${letter}: is not the virtual disk (its label reads ${label === '' ? 'empty or not read' : label}, not ${VHD_LABEL}); nothing is written there`)
     const made = await engineRoot(r, 'V')
     const root = made.root
     await r.quit(made.app)
@@ -6191,21 +6221,68 @@ async function r7w(r: Row): Promise<void> {
   }
 }
 
-/** Q14: the owner's PC D stick started once on this box, by its start file, as on PC D; the walk only watches its
- *  processes (never ends one) and records the start, the window and the end. */
+/** Q14's folders of the PC D stick (T11.R S2-12 (b)), listed before the start and after the app ended. */
+const Q14_FOLDERS = ['updates', 'config', 'workspace'] as const
+/** At most this many entries of each are written to the log. */
+const Q14_LIST = 300
+/** Q14's read-only listing of the PC D stick (T11.R S2-12 (b)): every entry below `updates\`, `config\` and
+ *  `workspace\`, sorted, with a file's size and each entry's last write time, into the log. A link is listed, never
+ *  entered. */
+function stickListing(r: Row, letter: string, when: string): void {
+  for (const top of Q14_FOLDERS) {
+    const dir = `${letter}\\${top}`
+    let names: string[]
+    try {
+      names = (fs.readdirSync(dir, { recursive: true }) as string[]).sort()
+    } catch (err) {
+      r.note(`Q14 ${when}: ${top}\\ not read (${(err as NodeJS.ErrnoException).code ?? String(err).slice(0, 100)})`)
+      continue
+    }
+    const shown = names.slice(0, Q14_LIST).map((rel) => {
+      const st = fs.lstatSync(join(dir, rel), { throwIfNoEntry: false })
+      if (st === undefined) return `${rel} (gone)`
+      return `${rel}${st.isDirectory() ? '\\' : st.isSymbolicLink() ? ' (a link)' : ` ${st.size} B`} ${st.mtime.toISOString()}`
+    })
+    r.note(`Q14 ${when}: ${top}\\ holds ${names.length} entries${names.length > Q14_LIST ? ` (the first ${Q14_LIST} listed)` : ''}: ${shown.join('; ') || 'none'}`)
+  }
+}
+
+/**
+ * Q14: the owner's PC D stick started once on this box, by its start file, as on PC D; the walk only watches its
+ * processes (never ends one) and records the start, the window and the end. T11.R S2-12, before Q14 runs: (a) the walk
+ * profile goes first, so the start meets none of the part's earlier rows' settings, as on another PC (the walk builds
+ * all use it); (b) the stick's `updates\`, `config\` and `workspace\` listed (read only) once it is plugged in, before
+ * the plug-in step ends, and again after the app ended; (c) three windows, one action each; (d) its letter must read as
+ * a removable drive (`pullDrive`'s type read).
+ */
 async function q14(r: Row): Promise<void> {
   const letter = (process.env[PCD_VARIABLE] ?? '').toUpperCase()
   if (!/^[A-Z]:$/.test(letter) || 'CDE'.includes(letter[0]!) || letter[0] === pullLetter()) throw new GuardRefusal(`${PCD_VARIABLE} is no other stick\u{2019}s letter (X:)`)
   const fromStick = (path: string): boolean => path.toUpperCase().startsWith(`${letter}\\`)
-  const w = await r.ownerWindow(
-    `Q14: plug in PC D's stick (it comes as ${letter}) and start HilbertRaum from it with its start file, as on PC D. Unlock it, look around for a minute, then quit it from its window. The walk only watches; it touches nothing on that stick and ends nothing.`
-  )
+  await walk.removeProfile('before Q14')
+  const plug = await r.ownerWindow(`Q14, step 1 of 3: plug in PC D's stick (it comes as ${letter}). Do not start anything yet. The walk goes on by itself.`)
   try {
     await r.ownerWait('plug in PC D\u{2019}s stick', () => fs.existsSync(`${letter}\\`), PLUG_MS)
-    await r.ownerWait('start HilbertRaum from it', async () => (await processes(r.ps)).some((p) => fromStick(p.path)), 10 * MIN)
-    const t0 = Date.now()
-    const first = (await processes(r.ps)).filter((p) => fromStick(p.path))
-    r.note(`Q14: started: ${first.map((p) => `${p.pid} ${p.name}`).join(', ')}`)
+    const type = pullDrive(letter[0]!).type
+    r.note(`Q14: ${letter} reads as a drive of type ${type || '(not read)'}`)
+    if (type !== 'Removable') throw new GuardRefusal(`Q14: ${letter} is no removable drive (${type === '' ? 'its type not read' : type}); nothing more is read there`)
+    stickListing(r, letter, 'before the start')
+  } finally {
+    await plug.close()
+  }
+  await r.ownerStep(
+    `Q14, step 2 of 3: start HilbertRaum from PC D's stick (${letter}) with its start file, as on PC D. The walk goes on by itself.`,
+    'start HilbertRaum from it',
+    async () => (await processes(r.ps)).some((p) => fromStick(p.path)),
+    10 * MIN
+  )
+  const t0 = Date.now()
+  const first = (await processes(r.ps)).filter((p) => fromStick(p.path))
+  r.note(`Q14: started: ${first.map((p) => `${p.pid} ${p.name}`).join(', ')}`)
+  const w = await r.ownerWindow(
+    "Q14, step 3 of 3: in HilbertRaum's window, unlock it, look around for a minute, then quit it from its window. The walk only watches; it touches nothing on that stick and ends nothing."
+  )
+  try {
     let windowed = false
     await r.ownerWait(
       'use it and quit it',
@@ -6225,6 +6302,7 @@ async function q14(r: Row): Promise<void> {
   } finally {
     await w.close()
   }
+  stickListing(r, letter, 'after the app ended')
 }
 
 describe.runIf(part('6'))('update walk part 6: the engine rows on the USB 3 stick (Windows only)', () => {
