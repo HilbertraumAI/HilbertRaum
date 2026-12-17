@@ -98,7 +98,7 @@ import { engineSpawnsHeld } from '../../src/main/services/runtime/spawn-gate'
 // network seam), the verify-before-trust flow (placeholder honesty, mismatch discard), the
 // extract → flatten → marker install, and the host build selection. The network + the
 // extraction are injected (a fake fetch + a fake extractor that drops the binary) so the
-// suite stays zero-network. Only the #856 rows shell out, to the OS's own tar.
+// suite stays zero-network. Only the #856 rows (and the exFAT row, #1100) shell out, to the OS's own tar.
 
 const BODY = 'llama-server-release-archive-bytes'
 const REAL_SHA = createHash('sha256').update(BODY).digest('hex')
@@ -1308,6 +1308,26 @@ describe.skipIf(!isAbsolute(OS_TAR))('extractWithTar with the OS tar (#856)', ()
     const elsewhere = archiveIn(mkdtempSync(join(tmpdir(), 'hr-engine-tar-src-')))
     await expect(extractWithTar(elsewhere, dir)).rejects.toThrow(/must sit in the folder/)
     expect(readdirSync(dir)).toEqual([])
+  })
+
+  // #1100: on an exFAT folder (a Kit's drive) Windows' tar unpacked every file whole but could not set the
+  // member times exFAT rejects (a zip member with no extra field, as `makeZip` writes and the whisper release
+  // zip has), printed "Can't restore time" and exited 1, which failed the install; `-m` leaves the times
+  // alone. Gated on HILBERTRAUM_EXFAT_DIR (a folder on an exFAT drive): CI has no exFAT, and on NTFS those
+  // times restore fine, so only this row shows the failure.
+  const EXFAT_DIR = process.env.HILBERTRAUM_EXFAT_DIR?.trim() ?? ''
+  describe.runIf(process.platform === 'win32' && EXFAT_DIR !== '')('into a folder on an exFAT drive (#1100)', () => {
+    it('unpacks every file whole although exFAT refuses the member times', async () => {
+      const root = mkdtempSync(join(EXFAT_DIR, 'hr-engine-exfat-'))
+      try {
+        const dir = join(root, 'runtime', 'llama.cpp')
+        mkdirSync(dir, { recursive: true })
+        await extractWithTar(archiveIn(dir), dir)
+        expectExtracted(dir)
+      } finally {
+        await rm(root, { recursive: true, force: true })
+      }
+    })
   })
 })
 

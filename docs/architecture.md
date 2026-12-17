@@ -7558,10 +7558,10 @@ hits when downloading a model into a dev/incomplete drive. `services/runtime-dow
 marker** — mirroring the canonical `fetch-runtime` scripts, but in-app. *Since #986 ("In-app
 engine updates" §6) there is no clean: download → verify → room check → extract, flatten, check
 and mark in `<os>.new/` → swap it in by rename; the next start finishes an interrupted swap.* The network
-(`fetchImpl`) and the archive extraction (`extractImpl`, default `tar -xf`, which covers the
-.zip/.tar.gz host assets via bsdtar/GNU tar) are **injected seams**, so the unit suite stays
-zero-network; only the #856 rows run the OS's own tar (packaging.md, the in-app engine
-section). **Same gates as the model downloader** (policy ∧ `allowNetwork`), re-checked in main; placeholder hashes complete `unverified` (checksum
+(`fetchImpl`) and the archive extraction (`extractImpl`, default `tar -xmf`, which covers the
+.zip/.tar.gz host assets via bsdtar/GNU tar; `-m` since #1100, as exFAT refuses some member
+times) are **injected seams**, so the unit suite stays zero-network; only the OS-tar rows (#856,
+#1100) run the OS's own tar (packaging.md, the in-app engine section). **Same gates as the model downloader** (policy ∧ `allowNetwork`), re-checked in main; placeholder hashes complete `unverified` (checksum
 honesty); the install is **idempotent via the marker** (`runtimeInstallCurrent`). Surfaced as
 `engine:status/download/getJob/cancel` IPC + a Models-screen "Install the AI engine" banner
 (shown only when the engine is missing but a host build exists; progress/cancel like a model

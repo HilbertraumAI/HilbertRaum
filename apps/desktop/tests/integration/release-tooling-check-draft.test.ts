@@ -62,7 +62,8 @@ import {
   type CdWorld,
   type GhAnswer,
   type StandInFetch,
-  type UpdateFileSpec
+  type UpdateFileSpec,
+  WALK_RUN_CAPTURE
 } from '../helpers/release-tooling-scenarios'
 
 // ---- check-draft (T5.3; record §2.2, §2.4, §2.7, §3.2, §4.3, §5.5, §9.3 steps 4 and 6; plan Δ-79 rows 14, 15, 22-24, 38,
@@ -937,7 +938,9 @@ describeTools('check-draft pre: the update walk, the link block, the throw-away 
     expectLine(run.lines, matching(/^check-draft: WALK WAIVED: no update-walk\.yml run could be read for [0-9a-f]{40} \(gh exit 1\); the owner's reason, for the release record: "the walk machine is down; walked by hand on three systems"$/))
   })
 
-  it('refuses a red update-walk run, and a tag whose commit on GitHub is not the checkout’s', async () => {
+  // The red run is gh's real answer for the first hosted walk (run 49436639116, failed; P11a T11.1 review S3-7), its
+  // commit made the tag's: the refusal names no other run, so its conclusion alone refused it (a failed walk is no walk).
+  it('refuses a red update-walk run (gh’s answer for the first hosted walk, which failed), and a tag whose commit on GitHub is not the checkout’s', async () => {
     await refusedCheck(cdWorld('walk-red', { walk: 'red' }), /^no green update-walk\.yml run on [0-9a-f]{40}: a release offered to Kits needs a green update walk/)
     const w = cdWorld('walk-commit')
     w.remoteCommits.set(w.tag, 'f'.repeat(40))
@@ -978,11 +981,44 @@ describeTools('check-draft pre: the update walk, the link block, the throw-away 
     await refusedCheck(w, /^no green update-walk\.yml run on [0-9a-f]{40}: a release offered to Kits needs a green update walk on the tag's commit, or the owner's reason with --walk-waiver$/)
   })
 
-  it('names the workflow and the event of the green run it counts, which P11a pins once update-walk.yml exists (the review’s P9; T5.3 review m-5)', async () => {
+  // CF-92 (P11a T11.1): a green run counts only under the name update-walk.yml gives itself and the events it runs on, a
+  // push (its trigger names walk/** only) or a dispatch (T11.15's, on master's head); update-walk-workflow.test.ts reads
+  // both from check-draft.mjs. A push or dispatch run of the tag's commit ran that commit's workflow; a pull request's run
+  // ran another commit's. The push row is the approved run's above. _Was:_ one row, which counted and printed a green run
+  // of the workflow "something-else" from a pull_request (the name and the event were printed only, until P11a; the
+  // review's P9; T5.3 review m-5).
+  it('counts a green update-walk run started by a dispatch, and names its workflow and event (CF-92; T5.3 review m-5)', async () => {
     const w = cdWorld('walk-event')
     const run = recorded<Array<Record<string, unknown>>>('run-list-release-v0.1.66.json')[0]
-    w.walk = (sha) => ({ status: 0, stdout: JSON.stringify([{ ...run, headSha: sha, workflowName: 'something-else', event: 'pull_request' }]), stderr: '' })
-    expectLine((await approved(w)).lines, matching(/^check-draft: update walk: run 44951740461 of update-walk\.yml \(workflow "something-else", event "pull_request"\) on [0-9a-f]{40} is green$/))
+    w.walk = (sha) => ({ status: 0, stdout: JSON.stringify([{ ...run, headSha: sha, workflowName: 'update-walk', event: 'workflow_dispatch' }]), stderr: '' })
+    expectLine((await approved(w)).lines, matching(/^check-draft: update walk: run 44951740461 of update-walk\.yml \(workflow "update-walk", event "workflow_dispatch"\) on [0-9a-f]{40} is green$/))
+  })
+
+  // Review S3-7: a commit's run list may hold a green run the gate never counts (a pull request's) before the walk's own:
+  // the gate must find the counted one, not take the first green. The counted run is gh's real answer for the first
+  // hosted walk, made green (no green walk is recorded yet).
+  it('counts the green walk run that comes after a green run it does not count, and names the one it counted (S3-7)', async () => {
+    const w = cdWorld('walk-two-green')
+    const run = recorded<Array<Record<string, unknown>>>('run-list-release-v0.1.66.json')[0]
+    const walkRun = recorded<Array<Record<string, unknown>>>(WALK_RUN_CAPTURE)[0]
+    w.walk = (sha) => ({ status: 0, stdout: JSON.stringify([{ ...run, headSha: sha, workflowName: walkRun!.workflowName, event: 'pull_request' }, { ...walkRun, headSha: sha, conclusion: 'success' }]), stderr: '' })
+    expectLine((await approved(w)).lines, matching(/^check-draft: update walk: run 49436639116 of update-walk\.yml \(workflow "update-walk", event "push"\) on [0-9a-f]{40} is green$/))
+  })
+
+  it.each<[string, string, string]>([
+    ['of another workflow name', 'something-else', 'push'],
+    ['of a pull request', 'update-walk', 'pull_request'],
+    ['of a schedule', 'update-walk', 'schedule']
+  ])('refuses a green run %s on the tag’s commit, and names it (CF-92)', async (_name, workflowName, event) => {
+    const w = cdWorld('walk-event-other')
+    const run = recorded<Array<Record<string, unknown>>>('run-list-release-v0.1.66.json')[0]
+    w.walk = (sha) => ({ status: 0, stdout: JSON.stringify([{ ...run, headSha: sha, workflowName, event }]), stderr: '' })
+    await refusedCheck(
+      w,
+      new RegExp(
+        `^no green update-walk\\.yml run on [0-9a-f]{40} of the workflow "update-walk" started by push or workflow_dispatch \\(not counted: run 44951740461, workflow "${workflowName}", event "${event}"\\): a release offered to Kits needs a green update walk on the tag's commit, or the owner's reason with --walk-waiver$`
+      )
+    )
   })
 })
 
