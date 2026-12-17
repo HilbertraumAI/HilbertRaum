@@ -13,7 +13,7 @@
 // keeps no execute bit. SHA256SUMS.txt (sha256sum's form) lists every file in the tar and the tar.gz, and is printed, so
 // the owner's copy on a stick can be checked. Before it writes, `pack` checks that vA's artifact, the U-B file, the start
 // files and the model manifests builds.json names lie in the run's own builds folder (by their real paths; T11.1b review
-// S2-2), that vA's artifact and the U-B file are the ones part 0 made (their sha256 in builds.json), that `--name` is
+// S2-2), that each start file there is a plain file and no link (T11.R L5), that vA's artifact and the U-B file are the ones part 0 made (their sha256 in builds.json), that `--name` is
 // `walk-<macos|linux>-<arch>-vA-<vA>-vB-<vB>-run-<digits>-<digits>` for those builds (the run's id and its attempt, so a job
 // re-run never meets the first attempt's name; review S3-11 (c)), and, from the U-B file's own payload, that the
 // vB carries `start-hilbertraum.command` (installed as `Start HilbertRaum.command`: the macOS apply opens it, spike 3),
@@ -244,6 +244,12 @@ async function pack({ temp, out, name }) {
   const builds = realpathSync.native(join(folder, runs[0], 'builds'))
   for (const [path, what] of [[m.vA.exe, 'the vA app'], [ub?.file, 'the vB file'], [m.launchers, 'the start files'], [m.manifests, 'the model manifests']]) {
     if (!insideReal(builds, path)) refuse(`builds.json names ${what} outside the run's builds folder`)
+  }
+  // T11.R L5: only the start files' folder is judged by its real path above, so each start file is read as itself,
+  // never through a link (one could hand pack bytes from outside the builds folder), as treeEntries reads the manifests.
+  for (const n of START_FILES) {
+    const st = lstatSync(join(m.launchers, n), { throwIfNoEntry: false })
+    if (st === undefined || st.isSymbolicLink() || !st.isFile()) refuse(`the start file ${n} is ${st === undefined ? 'missing' : st.isSymbolicLink() ? 'a link' : 'no plain file'} in the run's builds folder`)
   }
   if ((await fileSha(m.vA.exe)) !== m.vA.sha256) refuse('the vA app is not the one part 0 built')
   if (typeof ub?.file !== 'string' || (await fileSha(ub.file)) !== ub.sha256) refuse('the vB file is not the one part 0 signed')

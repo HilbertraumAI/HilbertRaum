@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import { createHash, generateKeyPairSync } from 'node:crypto'
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { makeUstarFile, ustarMember } from '../helpers/archives'
@@ -169,6 +169,26 @@ describe('walk-artifact.mjs pack: the owner’s test drive and the vB file, read
     const res = run(['pack', '--temp', f.temp, '--out', out, '--name', f.name])
     expect(res.code).toBe(1)
     expect(res.err).toContain(`walk-artifact: builds.json names ${what} outside the run's builds folder`)
+    expect(existsSync(out)).toBe(false)
+  })
+
+  // T11.R L5 (the exit code review): only the start files' folder is judged by its real path above, so a start file that
+  // is a link in it would hand pack bytes from outside the run's builds folder. On macOS and Linux, where the jobs that
+  // upload run, a file link to a file outside; on Windows, where a file link needs a right this box lacks (EPERM), a
+  // junction, which needs none (Node's lstat calls both a link).
+  it('refuses a start file that is a link, packing nothing', () => {
+    const f = fakeRun('linux')
+    const start = join(f.temp, 'hr-walk-0123456789ab', 'builds', 'launchers', 'READ ME FIRST.txt')
+    const elsewhere = join(f.temp, 'elsewhere')
+    mkdirSync(elsewhere)
+    writeFileSync(join(elsewhere, 'READ ME FIRST.txt'), 'bytes from outside the run\u{2019}s builds folder\n')
+    rmSync(start)
+    if (process.platform === 'win32') symlinkSync(elsewhere, start, 'junction')
+    else symlinkSync(join(elsewhere, 'READ ME FIRST.txt'), start, 'file')
+    const out = join(f.temp, 'artifact')
+    const res = run(['pack', '--temp', f.temp, '--out', out, '--name', f.name])
+    expect(res.err).toContain('walk-artifact: the start file READ ME FIRST.txt is a link')
+    expect(res.code).toBe(1)
     expect(existsSync(out)).toBe(false)
   })
 })

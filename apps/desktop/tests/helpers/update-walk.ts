@@ -64,7 +64,8 @@ export const WALK_VARIABLE = 'HILBERTRAUM_UPDATE_WALK'
 export const PART_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_PART'
 /** Parts 1 to 3: the run whose builds they use (12 hex); unset, the one run folder under the temp folder with builds. */
 export const RUN_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_RUN'
-/** Debugging one row: `<row>:<step>` ends that row after the step, with its clean-up (the row then passes, noted). */
+/** Debugging one row: `<row>:<step>` ends that row after the step, with its clean-up (the row is then `stopped`, never a
+ *  pass, F7; a part run with it set does not fail on its stopped rows, T11.R M1). */
 export const UNTIL_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_UNTIL'
 /** Part 3: the stick's walk folder (`<letter>:\HR-P7\T7.7b`); never D: or F:. */
 export const STICK_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_STICK'
@@ -122,7 +123,10 @@ export class GuardRefusal extends Error {}
 const refuse = (what: string): never => {
   throw new GuardRefusal(`guard: ${what}`)
 }
-/** The debugging stop of UNTIL_VARIABLE. */
+/** A row cut short, which the row wrapper records `stopped`, never a pass (F7): UNTIL_VARIABLE's debugging cut and, since
+ *  P11a, the walk's bounds and limits (an owner step not done within its bound, a pull beep missed in every try, a
+ *  declined admin prompt, fsutil past its bound, a row process left after a re-plug, UNC's network-path limit). The
+ *  part's end fails on a stopped row unless UNTIL_VARIABLE is set (`stoppedRows`, T11.R M1). */
 export class StopAfter extends Error {}
 
 export const sha256 = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
@@ -1162,10 +1166,26 @@ export class Run {
   }
 }
 
-/** A row's result: `stopped` is a row HILBERTRAUM_UPDATE_WALK_UNTIL cut short, never a pass (F7). */
+/** A row's result: `stopped` is a row cut short by a StopAfter (HILBERTRAUM_UPDATE_WALK_UNTIL's debugging cut, or one of
+ *  the walk's bounds and limits), never a pass (F7). */
 export interface RowResult {
   result: 'passed' | 'failed' | 'stopped'
   at: string
+}
+
+/**
+ * T11.R M1 (the exit code review): the part's end fails when a row of this run of the part ended `stopped` while
+ * UNTIL_VARIABLE is unset. A stop is never a pass (F7), and P11a's bounded waits and limits end rows `stopped` too (an
+ * owner step not done within its bound, a pull beep missed in every try, a declined admin prompt, fsutil past its bound,
+ * a row process left after a re-plug, UNC's network-path limit), so vitest's green must not read as "every row passed";
+ * each row keeps its own result in the run marker. With UNTIL_VARIABLE set (the debugging cut) the part stays green.
+ * `results`: the part's rows run in this process, by name. Pure: answers the problem, or null.
+ */
+export function stoppedRows(part: string, results: ReadonlyMap<string, RowResult['result']>, until: string | undefined): string | null {
+  if (until !== undefined && until !== '') return null
+  const stopped = [...results].filter(([, result]) => result === 'stopped').map(([name]) => name)
+  if (stopped.length === 0) return null
+  return `part ${part}: ${stopped.length} ${stopped.length === 1 ? 'row' : 'rows'} ended stopped, which is never a pass, with ${UNTIL_VARIABLE} unset: ${stopped.join(', ')}`
 }
 
 export function redact(text: string): string {
@@ -1663,6 +1683,18 @@ export function vhdParent(folder: string): string {
 /** Part 7's bound on a re-plug (T11.R S2-4): nothing in part 7 goes on without the pull stick, so the wait is long and
  *  the owner's window beeps every 60 s meanwhile. */
 export const REPLUG_MS = 30 * 60_000
+/**
+ * T11.R blast-radius Q7: a script the walk wrote and starts (the owner's window, `Row.ownerWindow`; R7-W's DiskPart
+ * scripts, run elevated) is read back right before each start and must be the walk's own text, `want`: a file another
+ * hand changed, or one that is gone, is a guard's refusal (the part stops) and is never started. Reads only (Δ-132: the
+ * file is opened for reading). Answers `path`.
+ */
+export function scriptChecked(path: string, want: string): string {
+  const expected = sha256(Buffer.from(want))
+  const seen = fileSha(path)
+  if (seen !== expected) refuse(`the walk\u{2019}s script ${redact(path)} is ${seen === null ? 'gone' : 'not the walk\u{2019}s own text'} (sha256 ${seen ?? 'not read'}, not ${expected}); it is not started`)
+  return path
+}
 /** The owner's window (`Row.ownerWindow`), written once per run into its log folder and run with `-File`: a WinForms
  *  form that stays on top and never takes the focus (WS_EX_TOPMOST | WS_EX_NOACTIVATE), so the walk's clicks in the app
  *  go on; yellow across the top third (HRW_TEXT), green with HRW_QUIET, and at HRW_GO's file the whole screen flashing
@@ -1791,6 +1823,12 @@ export function uncLocal(unc: string): string {
   const parts = rest.split('\\')
   if (parts.some((part) => part === '' || part === '.' || part === '..' || /[:*?"<>|]/.test(part))) refuse(`a loopback path with an empty, . or .. segment or a reserved character: ${redact(unc)}`)
   return `${m![1]!.toUpperCase()}:\\${parts.join('\\')}`
+}
+/** UNC (Q8): the marker `Row.root` wrote through the root's loopback spelling `path`, read back (`back`, null when absent)
+ *  from the local folder `dir` the place guard judged, must be the text written. T11.R M1.5: otherwise the guard's
+ *  premise (the loopback path names that folder) failed, a guard's refusal that stops the part, never a row's stop. Pure. */
+export function uncReadBack(text: string, back: string | null, path: string, dir: string): void {
+  if (back !== text) refuse(`UNC (Q8): the marker written through ${redact(path)} reads ${back === null ? 'as absent' : 'otherwise'} in ${redact(dir)}, the folder the place guard judged`)
 }
 
 /** The guard on a path the walk would make a root, write or delete (B5); throws GuardRefusal. */
@@ -2845,7 +2883,8 @@ export class Row {
   /** Q8 (the UNC row's first step): a marker written through the root's loopback spelling (never over an entry), read
    *  back from its local folder, then removed through the loopback spelling again. A write, read or removal the
    *  loopback path refuses ends the row as stopped (StopAfter), the refusal named: the owner is then asked (Q8), and
-   *  the root, already the row's, goes in CLEAN. */
+   *  the root, already the row's, goes in CLEAN. A marker that does not read back there is a guard's refusal
+   *  (`uncReadBack`, T11.R M1.5). */
   private uncMarker(root: Root): void {
     const name = 'hr-walk-unc-marker.txt'
     const text = `${this.run.id} ${new Date().toISOString()}`
@@ -2858,8 +2897,7 @@ export class Row {
       }
     }
     step('the marker\u{2019}s write', () => fs.writeFileSync(join(root.path, name), text, { flag: 'wx' }))
-    const back = fs.existsSync(join(root.dir, name)) ? fs.readFileSync(join(root.dir, name), 'utf8') : null
-    if (back !== text) throw new StopAfter(`UNC (Q8): the marker written through ${redact(root.path)} reads ${back === null ? 'as absent' : 'otherwise'} in ${redact(root.dir)}`)
+    uncReadBack(text, fs.existsSync(join(root.dir, name)) ? fs.readFileSync(join(root.dir, name), 'utf8') : null, root.path, root.dir)
     step('the marker\u{2019}s removal', () => fs.unlinkSync(join(root.path, name)))
     this.note(`UNC (Q8): a marker written through ${redact(root.path)}, read back from ${redact(root.dir)} and removed`)
   }
@@ -3489,6 +3527,9 @@ export class Row {
     // Named by its content: a changed script never meets an older copy in a kept run's log folder.
     const script = join(this.run.logDir, `owner-window-${sha256(Buffer.from(OWNER_WINDOW_PS)).slice(0, 8)}.ps1`)
     if (!fs.existsSync(script)) fs.writeFileSync(script, OWNER_WINDOW_PS)
+    // T11.R blast-radius Q7: the file is the walk's own text right before each start (it runs with -ExecutionPolicy
+    // Bypass), else a guard's refusal and no start.
+    scriptChecked(script, OWNER_WINDOW_PS)
     const child = spawn(join(SYSTEM32(), 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script], {
       env: { ...process.env, HRW_TEXT: text, HRW_GO: goText === undefined ? '' : trigger, HRW_GOTEXT: goText ?? '', HRW_QUIET: quiet ? '1' : '' },
       // Not detached: on Windows that is DETACHED_PROCESS, a powershell.exe with no console, which ends at once and shows

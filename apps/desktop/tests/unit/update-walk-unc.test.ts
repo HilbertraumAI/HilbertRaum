@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GuardRefusal, uncLocal, uncOf } from '../helpers/update-walk'
+import { GuardRefusal, uncLocal, uncOf, uncReadBack } from '../helpers/update-walk'
 
 // App-update P11a T11.8, the walk's part 4 UNC row (design.md §1.2 "UNC", the orchestrator's ruling Q8;
 // tests/manual/update-walk.test.ts): the row's root is the run folder's folder `U` through its loopback spelling
@@ -47,5 +47,26 @@ describe('uncOf and uncLocal: the UNC row\u{2019}s loopback spelling, and the lo
   it('spells only a folder below a drive root', () => {
     expect(() => uncOf('C:\\')).toThrow(GuardRefusal)
     expect(() => uncOf('\\\\localhost\\C$\\T')).toThrow(GuardRefusal)
+  })
+})
+
+// T11.R M1.5 (the exit code review): the row's first step writes a marker through the loopback spelling and reads it back
+// from the local folder the guard judged. A marker that is not there, or reads otherwise, means the map's premise failed
+// (the loopback path names another folder than the one the guard passed): a guard's refusal, which stops the part, never
+// a row's stop (StopAfter), after which the part would go on and the marker stay where it landed.
+describe('uncReadBack: the marker written through the loopback spelling reads back from the local folder (Q8, T11.R M1.5)', () => {
+  const TEXT = '0123456789ab 2026-12-17T09:00:00.000Z'
+  const U = uncOf(RUN_U)
+
+  it('lets the same text through', () => {
+    expect(() => uncReadBack(TEXT, TEXT, U, RUN_U)).not.toThrow()
+  })
+
+  it.each<[string, string | null]>([
+    ['a marker absent from the local folder', null],
+    ['a marker that reads otherwise there', `${TEXT} (another run)`],
+    ['an empty marker', '']
+  ])('refuses %s as a guard (the part stops)', (_, back) => {
+    expect(() => uncReadBack(TEXT, back, U, RUN_U)).toThrow(GuardRefusal)
   })
 })

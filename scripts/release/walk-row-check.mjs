@@ -20,8 +20,9 @@ import { join, resolve } from 'node:path'
 const TOOL = 'walk-row-check'
 const RUN_FOLDER = /^hr-walk-[0-9a-f]{12}$/
 const RUN_MARKER = 'hr-walk-run.json'
-/** A row as the workflow names it: the walk's part (0 to 3) and the row's name (update-walk.ts's ROW_NAME). */
-const ROW = /^([0-3]):([A-Za-z0-9-]{1,16})$/
+/** A row as the workflow names it: the walk's part (0 to 7; T11.R L1: P11a T11.8 added parts 4 to 7, walked on the
+ *  owner's box) and the row's name (update-walk.ts's ROW_NAME). */
+const ROW = /^([0-7]):([A-Za-z0-9-]{1,16})$/
 const USAGE = 'usage: node scripts/release/walk-row-check.mjs [--temp <folder>] <part>:<row> [<part>:<row> ...]'
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -44,7 +45,7 @@ function main(args) {
     }
     if (arg.startsWith('-')) return refuse(`unknown option ${arg}\n${USAGE}`, 2)
     for (const row of arg.split(/\s+/).filter((r) => r !== '')) {
-      if (!ROW.test(row)) return refuse(`not a row: ${JSON.stringify(row)} (<part>:<row>, part 0 to 3)\n${USAGE}`, 2)
+      if (!ROW.test(row)) return refuse(`not a row: ${JSON.stringify(row)} (<part>:<row>, part 0 to 7)\n${USAGE}`, 2)
       rows.push(row)
     }
   }

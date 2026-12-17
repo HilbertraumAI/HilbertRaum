@@ -56,9 +56,10 @@
 // and part 3's final teardown does not run there (the job packs the builds after the walk, A3). Run it from apps/desktop
 // with `--maxWorkers=1 --no-file-parallelism`, one file, no other vitest run at the same time.
 //
-// Each row's result goes into the run marker (passed, failed, or stopped by UNTIL, which is never a pass); part 0's new
-// builds empty them. The last part's final teardown removes the run folder only when every row of every part up to it
-// passed in this run; the walk log and timing live beside it in `hr-walk-<run>-logs\`, which nothing removes. At each part's open the
+// Each row's result goes into the run marker (passed, failed, or stopped: cut short by UNTIL or by one of the walk's
+// bounds and limits, never a pass); part 0's new builds empty them. A part with a stopped row fails at its end unless
+// UNTIL is set (T11.R M1). The last part's final teardown removes the run folder only when every row of every part up
+// to it passed in this run; the walk log and timing live beside it in `hr-walk-<run>-logs\`, which nothing removes. At each part's open the
 // builds' commit is compared with HEAD (BUILD_PATHS: `apps/desktop/src`, `launchers`, `scripts/release`, and the
 // packaging config, the app's package.json and the lockfile): a change there fails G0.
 //
@@ -113,11 +114,13 @@ import {
   ZIM_VARIABLE,
   type Root,
   Row,
+  type RowResult,
   START_FILES,
   STICK_VARIABLE,
   StopAfter,
   TIMING_E_VARIABLE,
   type UpdateId,
+  UNTIL_VARIABLE,
   VA,
   VB,
   WALK_PACKAGE,
@@ -173,11 +176,13 @@ import {
   retryWhileHeld,
   rmHolders,
   rmRefusal,
+  scriptChecked,
   securityState,
   setClipboardText,
   statedMinutes,
   stickParent,
   stickRunDirs,
+  stoppedRows,
   substFree,
   substRemove,
   timingParent,
@@ -222,6 +227,8 @@ let bwalk: bash.BashWalk
 const BASH = bash.IS_BASH_WALK_HOST
 /** The applying/ watchers of the current row: stopped at its end whatever happened. */
 const watchers = new Set<() => void>()
+/** T11.R M1: each Windows row's result in this run of the part (one part a process), read by the part's end. */
+const partResults = new Map<string, RowResult['result']>()
 
 /** icacls on a folder of a root (R3, CE-2); the deny entries are removed by the row that set them. */
 function icacls(args: string[]): void {
@@ -263,13 +270,19 @@ function partHooks(n: string): void {
       return
     }
     if (walk === undefined) return
+    // T11.R M1: a row that ended stopped fails the part here, unless UNTIL is set (the debugging cut stays green); the
+    // run marker keeps each row's own result.
+    const stopped = stoppedRows(n, partResults, process.env[UNTIL_VARIABLE])
+    if (stopped !== null) walk.run.log(`the part\u{2019}s end: ${stopped}`)
     const problems = await walk.close()
     expect(problems, 'the part\u{2019}s end').toEqual([])
+    expect(stopped, 'the part\u{2019}s end: no row stopped (T11.R M1)').toBeNull()
   }, testBudgetMs(5 * MIN))
 }
 
 /** One row: the body, then CLEAN whatever happened. A guard refusal or a failed CLEAN stops the part; W1's failure too.
- *  Its result goes into the run marker (F10); a row UNTIL cut short is `stopped`, never `passed` (F7). */
+ *  Its result goes into the run marker (F10); a row a StopAfter cut short (UNTIL, or a bound or limit of the walk) is
+ *  `stopped`, never `passed` (F7), and fails the part at its end unless UNTIL is set (T11.R M1, `partHooks`). */
 async function row(name: string, body: (r: Row) => Promise<void>): Promise<'passed' | 'stopped'> {
   // P11a A1: on macOS and Linux only W1, K1 and F-E walk (bashRow); every other row is Windows-only and says so.
   if (BASH) throw new Error(bash.bashRowRefusal(name))
@@ -295,6 +308,7 @@ async function row(name: string, body: (r: Row) => Promise<void>): Promise<'pass
   else if (failure !== null && name === 'W1') walk.stopped = 'W1 failed: no park row means anything without the main path'
   const result = failure !== null || problems.length > 0 ? 'failed' : stopped ? 'stopped' : 'passed'
   walk.run.recordRow(walk.part, name, result)
+  partResults.set(name, result)
   if (failure !== null) {
     r.run.log(`row ${name} FAILED: ${failure instanceof Error ? (failure.stack ?? failure.message) : String(failure)}`)
     throw failure
@@ -941,6 +955,8 @@ async function g0(r: Row): Promise<void> {
     // Part 6 (C4): every root in the USB 3 stick's walk folder, never on D: or F:.
     await refused('a timing walk folder on D:', () => timingParent('D:\\HR-P11a\\T11.8', 'TE'))
     expect(timingParent(process.env[TIMING_E_VARIABLE] ?? '', 'TE')[0]?.toUpperCase(), `part 6: ${TIMING_E_VARIABLE} names the USB 3 stick, not F:`).not.toBe('F')
+    // T11.R L2 (a): whether RM-1a's first try can be the true update, in the log before any row.
+    r.note((process.env[OLD_ENGINE_VARIABLE] ?? '') === '' ? `${OLD_ENGINE_VARIABLE} is unset: RM-1a's true update will be NOT WALKED (its tries run the reinstall stand-in)` : `${OLD_ENGINE_VARIABLE} is set: RM-1a's first try is the true update`)
   }
   if (walk.part === '7') {
     // Part 7 (C4, brief-impl-3 change 1): the pull stick is never E: and has its shape; read now, it is removable, its
@@ -3546,6 +3562,29 @@ async function kf(r: Row): Promise<void> {
   }
 }
 
+/** A start from a loopback root that showed no window (`Row.follow`'s three ways): the network path's limit, if proved. */
+const LOOPBACK_NO_WINDOW = /ended before its window|reached no window|showed no window/
+/**
+ * T11.R M2: the network path's limit (design.md §5.2: vA may not start from a loopback root) is written only once a
+ * control proves it is the path's: the row's processes ended, vA started from the same folder's local spelling must show
+ * its window (the limit is then the network path's), else the row fails (the fault is not the path's: a product fault,
+ * or the harness). Answers the limit's line, which the row ends `stopped` with (never `passed`).
+ */
+async function loopbackLimit(r: Row, root: Root, err: unknown): Promise<string> {
+  for (const p of await r.rowProcesses()) await r.kill(p.pid, `${r.name}: before the control start from the local spelling`)
+  const lockUntil = Date.now() + 30_000
+  while (fs.existsSync(join(walkProfile(), 'lockfile')) && Date.now() < lockUntil) await nap(200)
+  let control: AppRun
+  try {
+    control = await r.bare(root, join(root.dir, exeName(VA)))
+  } catch (cerr) {
+    throw new Error(`${r.name}: vA starts neither from the loopback path (${String(err)}) nor, as the control, from the same folder\u{2019}s local spelling (${String(cerr)}): no limit of the network path`)
+  }
+  r.note(`${r.name}: the control start of vA from the folder\u{2019}s local spelling showed its window "${control.title}" after ${control.windowMs} ms`)
+  await r.quit(control)
+  return `LIMIT (design.md \u{a7}5.2): vA does not start from the loopback path (${String(err)}), and from the same folder\u{2019}s local spelling it does (the control start), so the limit is the network path\u{2019}s; the row is stopped, not passed`
+}
+
 /**
  * UNC (design.md §1.2; Q8; kl.md :5180-5188, record §10.6 row 10): the hand-off from a drive opened through a network
  * path. The root is the run folder's loopback spelling `\\localhost\C$\…\hr-walk-<id>\U\`; Row.root writes a marker
@@ -3553,7 +3592,8 @@ async function kf(r: Row): Promise<void> {
  * update": the script cannot start from a network path (cmd.exe refuses a UNC current folder), so no `started`: after
  * 10 s "The update couldn't start." (CF-83's box), HilbertRaum closes, the update stays prepared; three tries, and the
  * fourth start offers no "Try again on this computer" and removes the stuck applying\ (as CE3). If vA does not start from
- * the loopback path, that is written (design.md §5.2) and the row ends.
+ * the loopback path, a control start proves the limit first (`loopbackLimit`, T11.R M2), and the row ends `stopped`
+ * with the limit's words (design.md §5.2), never `passed`.
  */
 async function unc(r: Row): Promise<void> {
   const root = r.root('U')
@@ -3561,9 +3601,8 @@ async function unc(r: Row): Promise<void> {
   try {
     va = await r.bare(root, at(root, exeName(VA)))
   } catch (err) {
-    if (!/ended before its window|reached no window|showed no window/.test(String(err))) throw err
-    r.note(`LIMIT (design.md \u{a7}5.2): vA does not start from the loopback path: ${String(err)}`)
-    return
+    if (!LOOPBACK_NO_WINDOW.test(String(err))) throw err
+    throw new StopAfter(await loopbackLimit(r, root, err))
   }
   await english(va)
   await toShell(r, va)
@@ -4180,7 +4219,11 @@ function recordTiming(rec: TimingRecord): void {
     })
   ]
   const worst = all.reduce<TimingRecord | null>((w, x) => (w === null || x.stated > w.stated ? x : w), null)
-  if (worst !== null) out.push(`worst: ${sec(worst.stated)} s (${worst.leg} run ${worst.n}); the dialog's number (Q2: ceil(max(1.25 x worst, worst + 30 s) / 60 s)): ${statedMinutes(worst.stated)} minutes; the Mac USB 2 estimate (design 2.5) is not in it`)
+  // T11.R L4: where the worst run's "stated" ended, and every run that ended at the vB window (its title not read): such
+  // a run's "stated" is short of "Unlock your workspace", so the minutes may come out one too few.
+  const atWindow = all.filter((x) => x.statedBy === 'the vB window').map((x) => `${x.leg} run ${x.n}`)
+  const ends = atWindow.length === 0 ? 'every run ended at "Unlock your workspace"' : `${atWindow.length} of ${all.length} runs ended at the vB window (the title not read; their stated time is short of "Unlock your workspace"): ${atWindow.join(', ')}`
+  if (worst !== null) out.push(`worst: ${sec(worst.stated)} s (${worst.leg} run ${worst.n}, stated by ${worst.statedBy === 'the vB window' ? 'the vB window' : '"Unlock your workspace"'}; ${ends}); the dialog's number (Q2: ceil(max(1.25 x worst, worst + 30 s) / 60 s)): ${statedMinutes(worst.stated)} minutes; the Mac USB 2 estimate (design 2.5) is not in it`)
   for (const leg of ['TF', 'TE'] as const) {
     const per = all.filter((x) => x.leg === leg).map(lockPerGb).filter((v): v is number => v !== null)
     if (per.length > 0) out.push(`the lock's time per GB on ${leg} (Q1; the press to the working copy gone, per 10^9 bytes of it): ${per.map((v) => sec(v)).join(', ')} s/GB (mean ${sec(per.reduce((a, b) => a + b, 0) / per.length)})`)
@@ -4530,11 +4573,18 @@ function evidence(r: Row, label: string, lines: readonly string[]): string {
 async function appLog(r: Row, app: AppRun, label: string): Promise<string[]> {
   const lines = await page(app)
     .eval<string[]>('window.api.getLogTail()', 30_000)
-    .catch((err: unknown) => [`the log tail was not read: ${String(err)}`])
+    .catch((err: unknown) => [`${LOG_NOT_READ}: ${String(err)}`])
   evidence(r, `log-${label}`, lines)
   const refused = lines.filter((l) => l.includes('name-refused'))
   if (refused.length > 0) r.note(`\u{394}61-9: ${refused.length} name-refused line(s) in the log (${label})`)
   return lines
+}
+/** The one line `appLog` saves in place of a log tail it could not read. */
+const LOG_NOT_READ = 'the log tail was not read'
+/** T11.R L3: the saved app logs among `files` (`part<n>-<row>-log-<label>.txt` in `dir`) that hold LOG_NOT_READ's line in
+ *  place of a tail: a count over one of them proves nothing, so Δ61-9 and R3 fail on one. */
+function unreadLogs(dir: string, files: readonly string[]): string[] {
+  return files.filter((n) => n.includes('-log-') && fs.readFileSync(join(dir, n), 'utf8').startsWith(`${LOG_NOT_READ}: `))
 }
 /** The engine folder's listing (split-t85c §2 "After every row"): each entry with its file count and marker. */
 function listing(r: Row, root: Root, what: string): string {
@@ -5024,6 +5074,9 @@ const killStrike = (r: Row, app: AppRun, what: string) => async (): Promise<bool
  */
 async function momentRow(r: Row, leg: EngineLeg, moments: readonly Moment[], mode: 'kill' | 'pull', opts: { stopOnMiss?: boolean } = {}): Promise<void> {
   const update = moments.includes('1a') && mode === 'kill' && oldEngine() !== null
+  // T11.R L2 (a): without the older engine RM-1a's tries all run the reinstall stand-in, and the row's title names the true
+  // update: the log says it was not walked (the marker's `passed` does not).
+  if (moments.includes('1a') && mode === 'kill' && !update) r.note(`NOT WALKED: the true update (${OLD_ENGINE_VARIABLE} is unset): every try of ${r.name} runs the reinstall stand-in`)
   let { root, app } = await engineRoot(r, leg, update ? 'old' : 'install')
   const siblings = siblingsMake(r, root)
   const stops: string[] = []
@@ -5697,9 +5750,10 @@ async function d61x4(r: Row): Promise<void> {
   await r.quit(app)
 }
 
-/** Δ61-9: no `name-refused` fault in any saved log of the part (every engine start), and one engine start from the
- *  loopback root (Q8): the E: root's engine and the model copied into the run folder's `U` and started through
- *  `\\localhost\<letter>$\…`. */
+/** Δ61-9: no `name-refused` fault in any saved log of the part (every engine start), every saved log read (T11.R L3),
+ *  and one engine start from the loopback root (Q8): the E: root's engine and the model copied into the run folder's `U`
+ *  and started through `\\localhost\<letter>$\…`; a start there with no window is the network path's limit only once the
+ *  control start proves it (`loopbackLimit`, T11.R M2), and the row then ends `stopped` after the log check. */
 async function d61x9(r: Row): Promise<void> {
   const { root, app } = await engineRoot(r, 'TE')
   await modelOk(r, app, '\u{394}61-9 on E:')
@@ -5711,9 +5765,12 @@ async function d61x9(r: Row): Promise<void> {
   await fs.promises.copyFile(at(root, 'models', 'chat', TIMING_MODEL_FILE), join(u.dir, 'models', 'chat', TIMING_MODEL_FILE), fs.constants.COPYFILE_EXCL)
   r.run.time('the engine and the model copied into the loopback root', Date.now() - t0, 'U')
   const s = await settled(engineApp(r, u, 'd61-9-unc'))
+  // T11.R M2: the limit only once the control start proves it; the row then ends stopped, after the log check below.
+  let limit: string | null = null
   if (!s.ok) {
-    if (!/ended before its window|reached no window|showed no window/.test(String(s.error))) throw s.error
-    r.note(`LIMIT (design.md \u{a7}5.2): vA does not start from the loopback path: ${String(s.error)}`)
+    if (!LOOPBACK_NO_WINDOW.test(String(s.error))) throw s.error
+    limit = await loopbackLimit(r, u, s.error)
+    r.note(limit)
   } else {
     const run = await modelRun(r, s.value.app, '\u{394}61-9 from the loopback root')
     r.note(`\u{394}61-9: the engine from the loopback root ${run.running && run.healthy ? `runs on ${String(run.backend)}` : 'does not run'}`)
@@ -5724,8 +5781,11 @@ async function d61x9(r: Row): Promise<void> {
   const dir = join(walk.run.logDir, 'engine-logs')
   const files = fs.readdirSync(dir).filter((n) => n.startsWith(`part${walk.part}-`))
   const refused = files.flatMap((n) => fs.readFileSync(join(dir, n), 'utf8').split('\n').filter((l) => l.includes('name-refused')).map((l) => `${n}: ${l.slice(0, 200)}`))
-  r.note(`\u{394}61-9: ${files.length} saved logs of part ${walk.part} read; name-refused lines: ${refused.length}`)
+  const unread = unreadLogs(dir, files)
+  r.note(`\u{394}61-9: ${files.length} saved logs of part ${walk.part} read; name-refused lines: ${refused.length}; logs whose tail was not read: ${unread.length === 0 ? 'none' : unread.join(', ')}`)
   expect(refused, '\u{394}61-9: no name-refused fault (record :3381-3382)').toEqual([])
+  expect(unread, '\u{394}61-9: every saved log was read (T11.R L3: a log not read shows no fault)').toEqual([])
+  if (limit !== null) throw new StopAfter(limit)
 }
 
 /** A PCM16 mono WAV of a 440 Hz tone, 16 kHz (the dictation's own format): loud enough for the level gate, no speech for
@@ -5828,13 +5888,16 @@ async function d61x16(r: Row, leg: EngineLeg): Promise<void> {
 }
 
 /** R3 (observation, rides along): what the security program showed during the part's engine rows (Windows' read of it)
- *  and the saved logs' counts of unreadable files, refused replacements and recoveries. */
+ *  and the saved logs' counts of unreadable files, refused replacements and recoveries; it fails when a saved log was
+ *  not read (T11.R L3: its counts would cover less than they say). */
 async function r3(r: Row): Promise<void> {
   const dir = join(walk.run.logDir, 'engine-logs')
   const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => n.startsWith(`part${walk.part}-`) && n.includes('-log-')) : []
   const count = (needle: string): number => files.reduce((n, f) => n + fs.readFileSync(join(dir, f), 'utf8').split('\n').filter((l) => l.includes(needle)).length, 0)
-  r.note(`R3: ${files.length} saved logs; "could not be read just now" ${count(UNREADABLE_LINE)}, filesInUse ${count(en['main.engine.filesInUse'].slice(0, 60))}, "Engine swap recovery" ${count('Engine swap recovery')}, unreadable ${count('unreadable')}`)
+  const unread = unreadLogs(dir, files)
+  r.note(`R3: ${files.length} saved logs; "could not be read just now" ${count(UNREADABLE_LINE)}, filesInUse ${count(en['main.engine.filesInUse'].slice(0, 60))}, "Engine swap recovery" ${count('Engine swap recovery')}, unreadable ${count('unreadable')}; logs whose tail was not read: ${unread.length === 0 ? 'none' : unread.join(', ')}`)
   r.note(`R3: the security program since the part\u{2019}s first engine row: ${await securityState(r.ps, engineSince === 0 ? r.started : engineSince)}`)
+  expect(unread, 'R3: every saved log was read (T11.R L3)').toEqual([])
 }
 
 // Part 7's owner steps (C7, S-13: the walk beeps and waits, with a bound, and clicks nothing while it waits). The owner's
@@ -5884,10 +5947,12 @@ const pullStrike = (r: Row, w: Awaited<ReturnType<Row['ownerWindow']>>, what: st
  *  written through it (S3-1), the drive's policy closed again, and (S2-5) the row's processes and the walk profile's
  *  lockfile waited for. A pull may leave processes whose image vanished with the stick (H1: they ended only after a
  *  re-plug): what is left is ended by its id, and after 2 min the row stops (StopAfter) naming the pids, so the next
- *  start never meets the old app's profile lock. */
+ *  start never meets the old app's profile lock; a lockfile left with no process then fails the row (T11.R M1.3: a stale
+ *  single-instance lock is a state the product's next start meets). T11.R M1.2: the wait is for the stick's letter
+ *  (`replugWait`). */
 async function replug(r: Row, root: Root): Promise<void> {
   const s = `${pullLetter()}:`
-  if (!fs.existsSync(root.dir)) await r.ownerStep(replugText(pullLetter(), `Part 7, ${r.name}`), `plug the stick ${s} back in`, () => fs.existsSync(root.dir), REPLUG_MS)
+  await replugWait(r, root, replugText(pullLetter(), `Part 7, ${r.name}`), `plug the stick ${s} back in`)
   await nap(3000)
   if (root.letter !== null) checkSubst(root.letter, root.dir)
   closePolicy(r, root)
@@ -5903,7 +5968,9 @@ async function replug(r: Row, root: Root): Promise<void> {
       return
     }
     if (Date.now() - t0 > 2 * MIN) {
-      throw new StopAfter(`${r.name}: after the re-plug, 2 min on, ${left.length === 0 ? 'no row process' : `the row processes ${left.map((p) => `${p.pid} ${p.name}`).join(', ')}`} and ${locked ? 'the walk profile\u{2019}s lockfile' : 'no lockfile'} left; the row is stopped, not passed`)
+      // T11.R M1.3: no process left (so the lockfile is), a stale single-instance lock: a failure, not a stop.
+      if (left.length === 0) throw new Error(`${r.name}: after the re-plug, 2 min on, the walk profile\u{2019}s lockfile is left with no row process: a stale single-instance lock, which the next start meets`)
+      throw new StopAfter(`${r.name}: after the re-plug, 2 min on, the row processes ${left.map((p) => `${p.pid} ${p.name}`).join(', ')} and ${locked ? 'the walk profile\u{2019}s lockfile' : 'no lockfile'} left; the row is stopped, not passed`)
     }
     for (const p of left.filter((x) => !ended.has(x.pid))) {
       ended.add(p.pid)
@@ -5911,6 +5978,28 @@ async function replug(r: Row, root: Root): Promise<void> {
     }
     await nap(500)
   }
+}
+/**
+ * T11.R M1.2: the owner's re-plug (`text`, `what`; REPLUG_MS) is waited for by the pull stick's letter, never by the row's
+ * folder (a folder a pull lost would read as an owner who never plugged the stick back in). Once the letter is back (its
+ * folder given 30 s to show), a row folder that is not there, lost or renamed by the pull or a repair (the damage RM-1e
+ * and R2 look for), fails the row: the stick's top level, its walk folder and the run's folder are listed in the log.
+ */
+async function replugWait(r: Row, root: Root, text: string, what: string): Promise<void> {
+  if (!stickThere()) await r.ownerStep(text, what, stickThere, REPLUG_MS)
+  const until = Date.now() + 30_000
+  while (!fs.existsSync(root.dir) && Date.now() < until) await nap(500)
+  if (fs.existsSync(root.dir)) return
+  const list = (dir: string): string => {
+    try {
+      return fs.readdirSync(dir).sort().join(', ') || 'empty'
+    } catch (err) {
+      return `not read (${(err as NodeJS.ErrnoException).code ?? String(err).slice(0, 100)})`
+    }
+  }
+  const walkDir = dirname(root.runDir)
+  r.note(`after the re-plug the stick ${pullLetter()}: is back and the row\u{2019}s folder ${redact(root.dir)} is not; the stick\u{2019}s top level: ${list(`${pullLetter()}:\\`)}; ${redact(walkDir)}: ${list(walkDir)}; ${redact(root.runDir)}: ${list(root.runDir)}`)
+  throw new Error(`${r.name}: after the re-plug the stick ${pullLetter()}: is back but the row\u{2019}s folder ${redact(root.dir)} is not (lost to the pull; the stick\u{2019}s listing is in the log)`)
 }
 
 /** The pull stick's quick-removal policy (read only): its disk's `UserRemovalPolicy` under its device parameters. Read
@@ -5936,7 +6025,7 @@ async function coldRuns(r: Row, root: Root, app: AppRun, what: string): Promise<
     await r.quit(cur)
     await nap(5000)
     await r.ownerStep(`Part 7, ${what}, run ${n} of 3: the app has quit. Pull the stick ${s} out now. The walk goes on by itself.`, `pull the stick ${s} (run ${n})`, () => !stickThere(), PLUG_MS)
-    await r.ownerStep(replugText(pullLetter(), `Part 7, ${what}, run ${n} of 3 (wait 5 seconds first)`), `plug the stick ${s} back in (run ${n})`, () => fs.existsSync(root.dir), REPLUG_MS)
+    await replugWait(r, root, replugText(pullLetter(), `Part 7, ${what}, run ${n} of 3 (wait 5 seconds first)`), `plug the stick ${s} back in (run ${n})`)
     await nap(3000)
     if (root.letter !== null) checkSubst(root.letter, root.dir)
     const bus = busOf((line) => r.note(line), `${what} run ${n}`)
@@ -5972,10 +6061,21 @@ async function d61x15(r: Row): Promise<void> {
   // The owner's windows are ASCII: a console of Windows PowerShell 5.1 may not show other characters.
   await r.ownerStep("D61-15: turn this computer's network off (Wi-Fi off and the cable out). The walk goes on by itself.", 'turn the network off', async () => !(await internetUp(r)), PLUG_MS)
   let last = app
+  let bodyError: unknown = null
   try {
     last = await coldRuns(r, root, app, 'D61-15 (network off)')
+  } catch (err) {
+    bodyError = err
+    throw err
   } finally {
-    await r.ownerStep("D61-15: turn this computer's network on again. The walk goes on by itself.", 'turn the network on', () => internetUp(r), PLUG_MS)
+    // T11.R M1.1 (as R7-W's undo): the body's error stands; a stop here (the owner late, or no profile read Internet)
+    // after a failed body is noted, never thrown over it. A guard's refusal still stops the part.
+    try {
+      await r.ownerStep("D61-15: turn this computer's network on again. The walk goes on by itself.", 'turn the network on', () => internetUp(r), PLUG_MS)
+    } catch (err) {
+      if (bodyError === null || err instanceof GuardRefusal) throw err
+      r.note(`D61-15: the network-on step after the row had already failed: ${String(err).slice(0, 300)} (the row\u{2019}s own failure stands)`)
+    }
   }
   await rowEnd(r, root, last)
   await r.quit(last)
@@ -6078,11 +6178,20 @@ async function r7w(r: Row): Promise<void> {
   const prompt = async (n: 1 | 2 | 3 | 4, what: string, ask = 1): Promise<number> => {
     fs.mkdirSync(dir, { recursive: true })
     const script = join(dir, `diskpart-${n}.txt`)
-    fs.writeFileSync(script, `${steps[n].join('\r\n')}\r\n`)
+    const text = `${steps[n].join('\r\n')}\r\n`
+    fs.writeFileSync(script, text)
     const again = ask > 1 ? ', asked again' : ''
     const w = await r.ownerWindow(
       `R7-W, admin prompt ${n} of 4 (${what}${again}): a Windows prompt for DiskPart (publisher Microsoft Windows) comes now. Choose Yes. Any other prompt: No. If Windows says "You need to format the disk", choose Cancel. The walk goes on by itself.`
     )
+    // T11.R blast-radius Q7: the script DiskPart runs elevated is the walk's own text right before the start, else a
+    // guard's refusal and no start (the owner's window closed first).
+    try {
+      scriptChecked(script, text)
+    } catch (err) {
+      await w.close()
+      throw err
+    }
     const child = spawn(
       join(SYSTEM32_DIR, 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
       ['-NoProfile', '-NonInteractive', '-Command', `try { $p = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\\diskpart.exe') -ArgumentList '/s', ('"' + $env:HRW_SCRIPT + '"') -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ErrorAction Stop } catch { exit ${DECLINED} }; exit $p.ExitCode`],
@@ -6253,7 +6362,8 @@ function stickListing(r: Row, letter: string, when: string): void {
  * profile goes first, so the start meets none of the part's earlier rows' settings, as on another PC (the walk builds
  * all use it); (b) the stick's `updates\`, `config\` and `workspace\` listed (read only) once it is plugged in, before
  * the plug-in step ends, and again after the app ended; (c) three windows, one action each; (d) its letter must read as
- * a removable drive (`pullDrive`'s type read).
+ * a removable drive (`pullDrive`'s type read). T11.R M1.4: an app from the stick still running at step 3's 20 min bound
+ * "did not end", a failure with its pids logged.
  */
 async function q14(r: Row): Promise<void> {
   const letter = (process.env[PCD_VARIABLE] ?? '').toUpperCase()
@@ -6284,20 +6394,35 @@ async function q14(r: Row): Promise<void> {
   )
   try {
     let windowed = false
-    await r.ownerWait(
-      'use it and quit it',
-      async () => {
-        const all = await processes(r.ps)
-        const pids = first.flatMap((p) => treeOf(p.pid, all).map((x) => x.pid))
-        if (!windowed && pids.length > 0 && (await windowsOf(r.ps, pids)).some((x) => x.visible)) {
-          windowed = true
-          r.note(`Q14: its window ${Date.now() - t0} ms after the first process seen`)
-          r.run.time('Q14: PC D\u{2019}s stick, start to its window', Date.now() - t0)
-        }
-        return !all.some((p) => fromStick(p.path)) && !pids.some(alive)
-      },
-      20 * MIN
-    )
+    try {
+      await r.ownerWait(
+        'use it and quit it',
+        async () => {
+          const all = await processes(r.ps)
+          const pids = first.flatMap((p) => treeOf(p.pid, all).map((x) => x.pid))
+          if (!windowed && pids.length > 0 && (await windowsOf(r.ps, pids)).some((x) => x.visible)) {
+            windowed = true
+            r.note(`Q14: its window ${Date.now() - t0} ms after the first process seen`)
+            r.run.time('Q14: PC D\u{2019}s stick, start to its window', Date.now() - t0)
+          }
+          return !all.some((p) => fromStick(p.path)) && !pids.some(alive)
+        },
+        20 * MIN
+      )
+    } catch (err) {
+      // T11.R M1.4: an app from the stick still running at the bound did not end (a hang at its quit, or no quit): a
+      // failure with its pids in the log, never "the owner did not use it" (the earlier waits keep the owner's words).
+      // The walk still ends none of them.
+      if (!(err instanceof StopAfter)) throw err
+      const all = await processes(r.ps)
+      const tree = new Set(first.flatMap((p) => treeOf(p.pid, all).map((x) => x.pid)))
+      const still = all.filter((p) => fromStick(p.path) || tree.has(p.pid)).map((p) => `${p.pid} ${p.name}`)
+      if (still.length > 0) {
+        r.note(`Q14: the app from PC D\u{2019}s stick did not end within 20 min of its start (a window ${windowed ? 'was' : 'was never'} seen); still running: ${still.join(', ')}`)
+        throw new Error(`Q14: the app from PC D\u{2019}s stick did not end within 20 min of its start (still running: ${still.join(', ')}; the walk ends none of them)`)
+      }
+      r.note('Q14: it ended right at the 20 min bound')
+    }
     r.note(`Q14: it ended ${Date.now() - t0} ms after its start; a window ${windowed ? 'was' : 'was never'} seen`)
   } finally {
     await w.close()

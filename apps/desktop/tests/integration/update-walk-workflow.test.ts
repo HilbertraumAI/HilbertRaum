@@ -235,6 +235,7 @@ describe('update-walk.yml: when it runs, what it may touch, what it uses (P11a T
     for (const [name, job] of Object.entries(w.jobs)) expect(job.permissions, `${name} asks for no permission of its own`).toBeUndefined()
     const text = workflowText()
     // electron-builder publishes with any of these tokens in its environment (review S3-4); the cache build says --publish never.
+    // T11.R L6: a failed bash job's logs artifact (public for its day) publishes the runner's process list with arguments (update-walk-bash.ts `ps -A -ww`), so no step may carry a secret on a command line.
     expect(text).not.toMatch(/secrets\.|github\.token|GITHUB_TOKEN|GH_TOKEN|GITLAB_TOKEN|KEYGEN_TOKEN|BITBUCKET_TOKEN/)
     const runs = Object.values(w.jobs).flatMap((j) => (j.steps ?? []).flatMap((s) => runLines(s)))
     expect(runs.length).toBeGreaterThan(40)
@@ -333,6 +334,21 @@ describe('update-walk.yml: the cache, the build and the walk (A1; CF-49; G-4 (d)
     }
     expect(selected('1', ARM_FILTERS['1'])).toEqual(['G0', 'W1', 'K1'])
     expect(selected('3', ARM_FILTERS['3'])).toEqual(['G0', 'F-E'])
+  })
+
+  // T11.R L1 (blast-radius Q5's first half): parts 4 to 7 run on the owner's box only, so no job's row check reads them;
+  // their rows' names live twice in update-walk.test.ts, as PART_ROWS (which `row` refuses a name outside of and the final
+  // teardown reads) and as the `it` titles. A title renamed without its entry, or an entry with no title, drifts unseen.
+  it('names every row of parts 4 to 7 by exactly one title, and every title of those parts by one PART_ROWS entry (T11.R L1)', () => {
+    const { suites, partRows } = walkRows()
+    for (const part of ['4', '5', '6', '7']) {
+      const titles = suites.get(part)?.tests.map((t) => t.split(':')[0]!) ?? []
+      const entries = partRows.get(part) ?? []
+      expect(titles.length, `part ${part} has rows`).toBeGreaterThan(0)
+      expect(titles.filter((t, i) => titles.indexOf(t) !== i), `part ${part}: a title named twice`).toEqual([])
+      expect(entries.filter((e, i) => entries.indexOf(e) !== i), `part ${part}: a PART_ROWS entry named twice`).toEqual([])
+      expect([...titles].sort(), `part ${part}: the titles are its PART_ROWS`).toEqual([...entries].sort())
+    }
   })
 
   // The check itself (a row that never ran, a failed or stopped row, two run folders) is walk-row-check.test.ts's.

@@ -66,6 +66,17 @@ describe('walk-row-check.mjs: a job passes only when every row it walked passed 
     for (const given of [temp, temp.split(sep).join('/')]) expect(check(['--temp', given, ...ROWS.split(' ')]).status, given).toBe(0)
   })
 
+  // T11.R L1 (the exit code review): the walk has parts 0 to 7 (P11a T11.8 added 4 to 7, walked on the owner's box), so a
+  // row of a later part reads as a row, not as a usage error.
+  it('reads the rows of parts 4 to 7 (T11.R L1)', () => {
+    const later: Results = { '4': { G0: 'passed', UNC: 'passed' }, '5': { 'TM-E': 'passed' }, '6': { 'D61-16': 'passed' }, '7': { 'R7-W': 'passed' } }
+    const rows = '4:G0 4:UNC 5:TM-E 6:D61-16 7:R7-W'
+    const r = check(['--temp', walkTemp(later), rows])
+    expect(r.err).toEqual([])
+    expect(r.out.slice(0, 5)).toEqual(rows.split(' ').map((row) => `walk-row-check: row ${row}: passed`))
+    expect(r.status).toBe(0)
+  })
+
   it.each<[string, Results, number, RegExp]>([
     ['a row the marker lacks (it never ran)', without(PASSED, '1', 'K1'), 1, /^walk-row-check: rows not passed in .+: 1:K1=missing$/],
     ['a failed row', withResult(PASSED, '1', 'W1', 'failed'), 1, /^walk-row-check: rows not passed in .+: 1:W1=failed$/],
@@ -82,7 +93,8 @@ describe('walk-row-check.mjs: a job passes only when every row it walked passed 
   // A job whose WALK_ROWS went missing or empty (PowerShell drops an empty argument) must not pass a check of nothing.
   it('refuses to check no row, or a row it cannot read, before it reads any folder', () => {
     const missing = join(tempRoot('walk-row-check'), 'no-such-folder')
-    for (const args of [[], [''], ['  '], ['1:G0 K1'], ['4:G0'], ['1:G0', '--rows'], ['--temp']]) {
+    // T11.R L1: 8:G0 (no part 8) is the refusal 4:G0 was while the script read parts 0 to 3 only.
+    for (const args of [[], [''], ['  '], ['1:G0 K1'], ['8:G0'], ['1:G0', '--rows'], ['--temp']]) {
       const r = check(['--temp', missing, ...args])
       expect(r.err[0], JSON.stringify(args)).toMatch(/^walk-row-check: (no row to check|not a row|unknown option|--temp takes)/)
       expect(r.status, JSON.stringify(args)).toBe(2)
