@@ -661,7 +661,7 @@ refusals before the file is read (§3.6). Built in P6's second half (PR-6b, on `
 unlock screen and the start-failure card, T6.5), the macOS notice of §3.6 (T6.12), what §3.7 shows, and
 the fifth channel, "Copy details for support" (T6.10a; §5.9). An import prepares the update on the drive;
 "Restart and update", "Continue the update", the hand-off channel and the notice channel built in P7's
-second half (PR-7b, on `feat/updates-apply`, `a5326b55..1ced1a09`; §5.4, §5.7; _Was:_ "'Restart and
+second half (PR-7b #1099, merge commit `9ae23b4d`, range `a5326b55..92b62179`; §5.4, §5.7; _Was:_ "'Restart and
 update', 'Continue the update' and the hand-off channel stay planned (P7, PR-7b)") (_Was (PR-6b):_
 "with no screen yet. Still planned: the entry points of §3.4, the notices of §3.6 and what §3.7 shows
 (PR-6b, T6.4b and T6.5), the 'Copy details for support' channel (PR-6b), the hand-off channel (P7)").
@@ -1126,7 +1126,7 @@ version's notice: the hand-off (F-6), the apply script and its journal, the star
 _Status: the apply scripts (§5.5) and release 1's start files (§5.6) as built in P7's first half
 (PR-7a, `feat/updates-apply-scripts`; each section's own status line names its files); the app's
 side, the hand-off (§5.4), the confirmation and the offers (§5.7) and the outcome notices (§5.8),
-as built in P7's second half (PR-7b, `feat/updates-apply`, `a5326b55..1ced1a09`; the confirmation also
+as built in P7's second half (PR-7b #1099, merge commit `9ae23b4d`, range `a5326b55..92b62179`; the confirmation also
 ships in release 1, T7.5a), and "Copy details for support" (§5.9) as built in P6's second half (PR-6b);
 the app's own `update.log` lines in §5.3 as built in P3 (and `update.log.tmp`, §5.2), its hand-off,
 confirmation and notice lines as built in PR-7b. The app writes into `updates/applying/` only at a
@@ -6498,8 +6498,10 @@ the owner acts.
 ## 10. Test record
 
 _Status: planned. Each phase records here what it proved, as built: so far P4's contract vectors (§10.7),
-the goldens of P6's first half (§10.8) and of P7 (§10.9), and PR-7b's packaged update walk (§10.4, "As built
-in PR-7b"). _Was:_ "so far P4's contract vectors (§10.7) and the goldens of P6's first half (§10.8)."_
+the goldens of P6's first half (§10.8) and of P7 (§10.9), PR-7b's packaged update walk (§10.4, "As built
+in PR-7b"), and P11a's part: the walk as a workflow, the walk's parts 4 to 7 and stage A of the test-drive
+acceptance (§10.4, "As built in P11a"; §10.5). _Was:_ "so far P4's contract vectors (§10.7) and the goldens
+of P6's first half (§10.8)."; then the same list ending at PR-7b's walk._
 
 **PR-7b's update walk, in short** (T7.7b; the rows, the kill points and the times are in §10.4, "As built in
 PR-7b"). On one Windows computer the walk built vA 0.1.66-e2e, vB 0.1.67-e2e and a stub from one copy of the
@@ -6510,6 +6512,21 @@ Every update meant to finish ended with vB confirmed, and the stub's fell back t
 in the middle was finished by a later start or by "Continue the update"; every refusal and every refusing
 end left vA in place; each mutant turned its check red. The walk found three app defects, all fixed in PR-7b: #1043, S-9 and CF-90.
 
+**P11a's part, in short** (PR-11a, a test-only phase; the result table the owner signs is in §10.4, "As
+built in P11a"). The walk now also runs as a workflow on four of GitHub's hosted systems: parts 0 to 2 whole
+on Windows x64, and a reduced set (the builds, one update, one update cut short, one fallback) on Windows on
+ARM, macOS and Linux. Its last run, at the phase's head `9b8ca958`, was green on all four. On the project's
+Windows computer the walk gained four parts with 47 tests: an older version on the browser profile a newer
+one wrote, a second Kit on the same computer, four of the six moments of an update that no row had cut
+before (the other two were read again, not walked), an update from a network path, the restart's time, and
+what an install or update of the AI engine leaves when it is killed, held by another program, short of
+space, or has its drive pulled or write-protected. Every row that
+ran to its end passed at its last run. Three rows have no pass: TM-F and S10 (the USB 2 stick left the USB
+bus, and the owner skipped that leg) and Q14 (it waits for the owner's second PC). Stage A of the test-drive
+acceptance passed (§10.5). Still owed: the owner's hardware legs on a Defender-only PC, a Mac and a Linux
+desktop. What was not measured is listed by name in [`known-limitations.md`](known-limitations.md) "App
+updates: what the update walk measured, and what it did not".
+
 ### 10.1 Tiers
 
 | Tier | Where | Runs | Proves |
@@ -6519,7 +6536,7 @@ end left vA in place; each mutant turned its check red. The walk found three app
 | Renderer | `apps/desktop/tests/renderer` | every pull request | states, copy keys, accessibility roles; all ten catalogs complete |
 | Dev-app end to end | the app driven over the Chrome DevTools protocol | per phase, locally | UI → IPC → main on a scratch drive root |
 | Packaged walk | `tests/manual/update-walk.test.ts` (`HILBERTRAUM_UPDATE_WALK=1`) | locally from P7; as a workflow on Windows, macOS and Ubuntu from P11a; before each Kit release | the real apps, start files and apply scripts, parked kill points, the fallback, the old version's notices |
-| Hardware | the owner, with written step lists | P11a, P11b, P11c | Smart App Control, Gatekeeper, an exFAT unplug, antivirus, timing on the Kit's SSD and on USB 2 |
+| Hardware | the owner, with written step lists | P11a, P11b, P11c | Smart App Control, Gatekeeper, an exFAT unplug, antivirus, the restart's timing (P11a measured it on Windows on a USB 3 stick; USB 2 and the Kit's SSD are named limits, §10.5; _Was:_ "timing on the Kit's SSD and on USB 2") |
 | Real network | manual, once | the first signed release | GitHub's redirects, the download servers |
 
 **Reader snapshots** (W-53): single-file builds of release 1's readers (envelope, payload, version
@@ -6579,7 +6596,11 @@ re-imports and a second update. It is kept with the wave's working papers, outsi
   or the head in the walk's own temporary folder; a tag's copy runs its own `npm ci` from the tag's
   lockfile), with a per-run test public key written into `keys.json` and the version set by
   `-c.extraMetadata.version=<version>-e2e`. One process generates the key pair, builds, signs the new
-  version's payload and discards the private key; nothing is uploaded. A new version that never
+  version's payload and discards the private key. The private key is never written and never uploaded. The
+  Windows jobs of the workflow upload nothing; since P11a its macOS and Linux jobs each upload one run
+  artifact, kept one day: a test drive of the old test version and one signed update file, with public keys
+  only (owner 2026-12-15: this changes G-4 (d)'s "nothing is uploaded"; "As built in P11a" below; _Was:_
+  "nothing is uploaded."). A new version that never
   confirms is a stub app that exits at once. As built in PR-7b (T7.7a, `scripts/release/walk-build.mjs`):
   `make-build` makes one copy of HEAD whose package folders are real folders, copied file by file from the
   source after the revision is shown to hold the source's `package-lock.json` (no network, no `npm ci`;
@@ -6594,7 +6615,11 @@ re-imports and a second update. It is kept with the wave's working papers, outsi
   where nothing listens; without `NODE_ENV`, `NODE_OPTIONS` or a test runner's `VITEST` variables, under
   which electron-builder logs nothing; and without any signing or publishing variable, electron-builder's
   certificate names `CSC_*`, `WIN_CSC_*` and any `*_CSC_*`, `APPLE_*`, `GH_TOKEN`, `GITHUB_TOKEN`, so no
-  walk exe is ever signed), so the old and the new version come from one copy. Each step has a time limit
+  walk exe is ever signed), so the old and the new version come from one copy. Since P11a (T11.1b) the build
+  has a target: `win-x64` unless the caller names another, which is the form above; `mac-arm64`, on macOS only,
+  in `release.yml`'s build-mac form (`--mac dir --arm64`, then the app signed ad hoc with `codesign`, verified,
+  and zipped by `ditto` into `HilbertRaum-<version>-mac-arm64.app.zip`); and `linux-x64` (`--linux AppImage
+  --x64`, `HilbertRaum-<version>.AppImage`). Each step has a time limit
   (30 minutes unless the caller gives another, 1 second to 4 hours); a step past it is ended with every
   process it started and the build refused. It checks that each built `app.asar` names the walk's package
   with the `<version>-e2e` version and no `productName`, and that every output is inside the copy's
@@ -6621,9 +6646,14 @@ re-imports and a second update. It is kept with the wave's working papers, outsi
   real profile; only `make-build` copies start through a start file, and `build` refuses any other copy.
   (b) A walk app's packages are listed by electron-builder, which asks the host's `npm` for the renamed
   package and takes the whole tree without a word when it does not find it; the walk does not compare
-  that list with a release build's (P11a's walk compares a walk build with the release build's file
-  list). (c) What depends on the host, each failing closed unless said: the build is for Windows on x64
-  (the `win32-x64` Electron zip; another system or architecture fails in electron-builder); the longest
+  that list with a release build's. P11a was to add that compare (a walk build's `app.asar` listing
+  against the release-config build of the same commit, which the workflow's cache step makes); it was
+  proposed and not built, and is a named limit (`known-limitations.md`; _Was:_ "(P11a's walk compares a
+  walk build with the release build's file list)"). (c) What depends on the host, each failing closed
+  unless said: the build's target is `win-x64` (the `win32-x64` Electron zip) unless the caller names
+  `mac-arm64` or `linux-x64` (P11a, above), and a system or architecture electron-builder cannot build
+  for fails there (_Was:_ "the build is for Windows on x64 (the `win32-x64` Electron zip; another system
+  or architecture fails in electron-builder)"); the longest
   path in a copy was 220 characters under a 33-character temp folder (MAX_PATH is 260); the output check
   reads electron-builder 26.18's log lines, so a release that changes their wording makes every real
   build refuse; "nothing listens on port 9" is assumed (with Windows' Simple TCP/IP Services a fetch
@@ -6633,17 +6663,23 @@ re-imports and a second update. It is kept with the wave's working papers, outsi
   process list.
 - Kill points are **parked**: on Windows a walk process holds step k's file open and shares only what the
   step does not need (as built: read sharing for the wait, read and write sharing for a move or a rename),
-  so the script's own retry parks there; in bash a harness-side `BASH_ENV` DEBUG trap or a `PATH` stub for
-  `mv`. Every row asserts the state in the middle before recovery. _Was:_ "on Windows an exclusive handle on
-  step k's file" (T7.7b: the walk's holds are not exclusive; rows.md B7).
+  so the script's own retry parks there; in bash a `PATH` stub for `mv`, which the apply finds first on the
+  `PATH` the app hands on (as built in P11a, T11.1b; the hand-off drops `BASH_ENV` from the script's
+  environment, `handoff-spawn.ts`, so a `BASH_ENV` trap of the harness would never reach the apply). Every
+  row asserts the state in the middle before recovery. _Was:_ "on Windows an exclusive handle on
+  step k's file" (T7.7b: the walk's holds are not exclusive; rows.md B7), and "in bash a harness-side
+  `BASH_ENV` DEBUG trap or a `PATH` stub for `mv`".
 - Runs started by the start files or the scripts are judged by observables that need no test hook
   (`update.log`, `updates/applied/`, the process list, the root tree); data checks run on a second start
   of the bare exe with `--remote-debugging-port`.
 - The workflow `update-walk.yml` runs on a push to a `walk/**` branch before the final pull request and
-  by `workflow_dispatch` after it. From the first update after release 1 on, the old version is built
-  from the Kit tag. Its Windows legs include Windows 11 on ARM (GitHub's `windows-11-arm` runner, the
-  x64 portable exe under emulation; owner 2026-11-24). PR-7b's walk is not this workflow: it is the manual
-  vitest file below, run on one Windows computer; the plan's T11.1 (P11a) brings `update-walk.yml`.
+  by `workflow_dispatch` after it (a dispatch needs the file on `master`). From the first update after
+  release 1 on, the old version is built from the Kit tag. Its Windows legs include Windows 11 on ARM
+  (GitHub's `windows-11-arm` runner, the x64 portable exe under emulation; owner 2026-11-24). The workflow
+  exists since P11a (T11.1, T11.1b). It runs the manual vitest file below as it is, never a copy: its jobs
+  and rows are in "As built in P11a", its rules in [`packaging.md`](packaging.md) "The update walk workflow".
+  _Was:_ "PR-7b's walk is not this workflow: it is the manual vitest file below, run on one Windows
+  computer; the plan's T11.1 (P11a) brings `update-walk.yml`."
 - No harness queries the Restart Manager about a running apply script: the query breaks it (§5.5, the
   cmd rules).
 - **The walk builds' own profile** (R-14, CF-82; T7.0f): a walk app started by a start file or by the
@@ -6671,34 +6707,55 @@ re-imports and a second update. It is kept with the wave's working papers, outsi
 
 **As built in PR-7b (T7.7b)** (the walk's files at `51ae4d97`; its last run on builds of `569a7887`,
 2026-12-14; the wave's ledger Δ-123 to Δ-128). This part says how the walk is run, what each row showed,
-where each kill point stopped, and how long the steps took. The bullets above stay as they are, except the
-`_Was:_` on the kill points.
+where each kill point stopped, and how long the steps took. The bullets above hold at P11a's head: PR-7b
+changed them only by the `_Was:_` on the kill points, and each P11a change carries its own `_Was:_`. P11a
+changed how the walk is run (more systems, more parts, more variables): "How it is run" below says what
+holds at P11a's head, each change with its `_Was:_`. The rows, the kill points and the times of this part
+are PR-7b's last run, except K3's wording (its `_Was:_`); P11a's own rows and results follow in "As built
+in P11a".
 
 - **How it is run.** The walk is one manual vitest file, `apps/desktop/tests/manual/update-walk.test.ts`,
-  with its harness in `apps/desktop/tests/helpers/update-walk.ts`. It runs on Windows x64 only, and only with
-  `HILBERTRAUM_UPDATE_WALK=1`, so `npm test` skips it (25 of 25 skipped). Run it from `apps/desktop` with
-  `--maxWorkers=1 --no-file-parallelism`: one file, and no other vitest run at the same time. While a part
-  runs, the walk uses the computer's focus, its clipboard (saved and put back around each support read) and
-  its dialogs, so nobody may use the computer.
+  with its harness in `apps/desktop/tests/helpers/update-walk.ts` (and `update-walk-bash.ts` for macOS and
+  Linux). It runs only with `HILBERTRAUM_UPDATE_WALK=1`, so `npm test` skips it (72 of 72 skipped: part 0,
+  the 24 tests of parts 1 to 3 and the 47 of parts 4 to 7). Every row runs on Windows x64. On macOS arm64 and
+  Linux x64 only part 0, W1, K1 and F-E run (P11a); every other row refuses there by name. Run it from
+  `apps/desktop` with `--maxWorkers=1 --no-file-parallelism`: one file, and no other vitest run at the same
+  time. While a part runs, the walk uses the computer's focus, its clipboard (saved and put back around each
+  support read) and its dialogs, so nobody may use the computer. _Was:_ "It runs on Windows x64 only, and
+  only with `HILBERTRAUM_UPDATE_WALK=1`, so `npm test` skips it (25 of 25 skipped)."
   - `HILBERTRAUM_UPDATE_WALK_PART` picks the part. **Part 0** builds vA (0.1.66-e2e), vB (0.1.67-e2e) and the
     stub (0.1.67-e2e) with T7.7a's `walk-build.mjs`, from one copy of HEAD. It signs seven update files: U-B
     (the real vB), U-S (the stub), U-N (an apply that never writes `started`) and U-M1 to U-M4 (four changed
-    copies of `apply.cmd`, the mutants). Part 0's process makes the private key, signs with it and never
-    writes it; parts 1 to 3 use the signed files only. **Part 1** runs G0, W1, K1, K1b, K2, K3, K4 and K5.
-    **Part 2** runs G0, R, M1 to M4, X1, CE3, D1 and OD-2. **Part 3** runs G0, W2-NA, K-NA, W-E, K-E and F-E,
-    then the final teardown. That is 22 rows; G0 runs at the start of each part, so parts 1 to 3 hold 24
-    tests.
-  - `HILBERTRAUM_UPDATE_WALK_RUN` names part 0's run folder; without it, parts 1 to 3 use the only one there
+    copies of `apply.cmd`, the mutants); on macOS and Linux it builds that system's three apps and signs two
+    update files, U-B and U-S. Part 0's process makes the private key, signs with it and never
+    writes it; the other parts use the signed files only. **Part 1** runs G0, W1, K1, K1b, K2, K3, K4 and K5.
+    **Part 2** runs G0, R, M1 to M4, X1, CE3, D1 and OD-2. **Part 3** runs G0, W2-NA, K-NA, W-E, K-E and F-E.
+    That is 22 rows; G0 runs at the start of each part, so parts 1 to 3 hold 24 tests. **Parts 4 to 7** are
+    P11a's, Windows only, 47 tests ("As built in P11a"). The final teardown runs at the end of the walk's last
+    part, which `HILBERTRAUM_UPDATE_WALK_LAST` names (3 to 7; part 3 when it is unset).
+    _Was:_ "**Part 3** runs G0, W2-NA, K-NA, W-E, K-E and F-E, then the final teardown."
+  - `HILBERTRAUM_UPDATE_WALK_RUN` names part 0's run folder; without it, the other parts use the only one there
     is. Part 0 with it set builds again in that folder, and the new builds replace the old ones once they
     pass part 0's checks. `HILBERTRAUM_UPDATE_WALK_STICK` names the stick's walk folder for part 3
     (`<letter>:\HR-P7\T7.7b`). For debugging, `HILBERTRAUM_UPDATE_WALK_UNTIL=<row>:<step>` ends a row after
-    that step (never counted as a pass), and `-t <row>` runs one row.
+    that step (never counted as a pass), and `-t <row>` runs one row. P11a's parts read more variables, each
+    named `HILBERTRAUM_UPDATE_WALK_<name>`: `LAST` (above); `TIMING_E` and `TIMING_F`, the walk folders on
+    the USB 3 stick (`<letter>:\HR-P11a\T11.8`) and on the USB 2 stick (`<letter>:\HR-P7\T11.8`);
+    `USB_SCRIPT` and `USB_PORT`, the script that reads a hub port's USB speed and the port the stick is on;
+    `MODEL`, a model file (read only); `OLD_ENGINE`, an older engine's install folder (read only), for the one
+    true engine update; `ZIM` and `SPEECH`, a knowledge pack and the folder of the dictation model's files
+    (read only, optional); `PULL`, the walk folder on the stick the owner pulls (never C:, D: or E:; a
+    removable drive with one partition and nothing else on it); `VHD`, the walk folder on the virtual disk of
+    the write-protection row; `PCD`, the letter of the owner's second-PC stick (Q14).
   - **The run folder** is `%TEMP%\hr-walk-<run>\`: its marker `hr-walk-run.json` (it also holds each row's
     result), part 0's output in `builds\`, the apps' temporary folder `t\`, and the rows' roots. **The logs
     folder** `%TEMP%\hr-walk-<run>-logs\`, beside it, holds the walk log and the timing file.
   - **The roots.** Leg A is a new folder in the run folder on C:, reached through a `subst` letter. Leg N is a
     folder named `HR Ä Ж 日本 & (1)` in the run folder, with no letter. Leg E is a folder in the stick's walk
-    folder on an exFAT USB stick.
+    folder on an exFAT USB stick. P11a's legs: TE and TF, a folder in the USB 3 and in the USB 2 stick's
+    timing walk folder; U, the run folder reached through this computer's own loopback path
+    (`\\localhost\C$\…`, no new share); P, a folder on the pull stick; V, a folder on the write-protection
+    row's virtual disk.
   - **The starts.** BX is the bare exe with the walk profile's `--user-data-dir` and a DevTools port (the walk
     reads and drives the app through it). SF is a start file, with no argument. AP is the app the apply
     starts. RS is rule 1's resume through a start file.
@@ -6712,9 +6769,16 @@ where each kill point stopped, and how long the steps took. The bullets above st
     apply or bare. Each check answers its list of problems, so the control row R5 can require every one to
     fail.
   - **G0, the guards.** No app runs. G0 refuses a root folder that is not empty, a root outside the run folder
-    or the stick's walk folder, the letters of the computer's other drives, a `subst` letter whose folder is
-    not the expected one, and a kill of a process the walk did not start (a decoy, a copy of `node.exe` named
-    `HilbertRaum.exe`, must still run after every row). It checks that each build's `app.asar` names
+    or the stick's walk folder, every path on D: (a real Kit on the walk's computer), every path on F: outside
+    the walk folders P11a's variables name (the timing leg's, the pull stick's), a `subst` letter whose folder
+    is not the expected one, and a kill of a process the walk did not start (a decoy, a copy of `node.exe` named
+    `HilbertRaum.exe`, must still run after every row). Since P11a it also refuses a Restart Manager query on
+    a path under `updates\applying\` and, in the parts that use them, a loopback path that names another
+    computer and a timing folder on D:; and it records the host facts in the logs folder, never as a pass or
+    a fail: the three `LockBatchFilesWhenInUse` values, `cmd.exe`'s version, the Windows build, and whether
+    the walk's process runs inside a job. G0 is Windows-only: on macOS and Linux the part's start checks the
+    builds' commit (F8) and that the builds and update files are part 0's bytes. _Was:_ "the letters of the
+    computer's other drives" (D: and F: whole). It checks that each build's `app.asar` names
     `@hilbertraum/desktop-walk` and that vA, vB and the stub differ. It removes
     `%APPDATA%\@hilbertraum\desktop-walk` by its full name when nothing holds it, and never opens the user's
     own profile. **F8:** at each part's start, the walk compares the builds' commit with HEAD in
@@ -6732,8 +6796,13 @@ where each kill point stopped, and how long the steps took. The bullets above st
   - **Teardown.** Each row ends with CLEAN, whatever happened. CLEAN ends the row's apps (gracefully first),
     ends a parked apply before it releases the holds (released first, the apply would go on), ends what is
     left, removes the row's roots and `subst` letters, and removes the walk builds' unpack folders. The decoy
-    must still run. A failed CLEAN stops the part. Part 3's final teardown removes the run folder only when
-    every row of parts 1 to 3 has a pass in the run marker. Nothing removes the logs folder.
+    must still run. A failed CLEAN stops the part. The final teardown, at the end of the walk's last part,
+    removes the run folder (and the run's folders on the sticks) only when every row of every part up to that
+    part has a pass in the run marker; part 0's new builds empty the marker's results. It does not run on
+    macOS and Linux, where the job packs the builds after the walk. Since P11a a row that one of the walk's own
+    bounds or limits cuts short is recorded `stopped`, never a pass, and a part with a stopped row fails at its
+    end unless `HILBERTRAUM_UPDATE_WALK_UNTIL` is set. Nothing removes the logs folder. _Was:_ "Part 3's final
+    teardown removes the run folder only when every row of parts 1 to 3 has a pass in the run marker."
 
 **The rows and their results** (the last run; the builds of `569a7887`).
 
@@ -6773,7 +6842,7 @@ ended by the Q2 rule: its command line, its parent and its start after the press
 | K1 | the wait (J1): the root's vA exe held; pressed in Settings | H; J1, the same 5 s later; support read 1 in a second vA: `Update in progress: yes`, `started=yes` | killed; vA offers "Continue the update" on Home and in Settings with `UPD-IN-PROGRESS`; an import is refused with `UPD-IN-PROGRESS`; Diagnostics shows the update in progress; Lock; Continue in the unlock card's place → `finish-1`, H, T, CONF-AP | passed |
 | K1b | the wait (J1): the root's vA exe held until the wait ran out; pressed in the create form's sheet | H, J1; `timeout attempts=7500` 99.8 s after the press; the apply ended by itself; `applying/` stays whole; no process from the root for 30 s | released; vA's create form shows `UPD-TIMEOUT`; the sheet's Continue → T, CONF-AP | passed |
 | K2 | the first out-move (J2): the root's vA exe held; started from the start-failure card (`models` a plain file) | H, J2, still parked 30 s later; a start file during the park writes `lock-busy marker=launch-1`, removes its marker and starts nothing | killed; the policy set to `allow_user_install: false`; vA's card shows Continue beside the policy line, with "An update was already started on this drive. You can still finish it."; Continue → T; the apply's vB shows the start-failure card and confirms nothing in 60 s; `models` put back → bare vB confirms (CONF-BX) | failed in the full run (S-16, the walk); passed alone 3 of 3 |
-| K3 | after the out-move (J3): the staged vB held; pressed in the unlock card's place while locked; killed 2.77 s after `moved dir=out` | J3 | a start file resumes (rule 1, its console minimized); three more start files meanwhile (CE-D1): three `counter-skip reason=in-flight`, no counter line, no `launch-count`, no fallback; 4 stubs, 4 per-start folders, the apply's vB keeps 242 of 242 files (#1043); T, CONF-AP | passed |
+| K3 | after the out-move (J3): the staged vB held; pressed in the unlock card's place while locked; killed 2.77 s after `moved dir=out` | J3 | a start file resumes (rule 1, its console minimized); three more start files meanwhile (CE-D1): three `counter-skip reason=in-flight`, no counter line, no `launch-count`, no fallback; 4 stubs, 4 per-start folders, the window's vB keeps 242 of 242 files (#1043; _Was:_ "the apply's vB": the start that takes the single-instance lock, and so shows the window, may be one of the held starts, and since P11a the walk follows whichever start takes it); T, CONF-AP | passed |
 | K4 | after the in-move (J4 saved): the root's `Start HilbertRaum.cmd` held; vA with `ComSpec` naming a missing file and `COPYCMD=/-Y`; killed 2.77 s after `step-saved` and the `.new` file | J4s | bare vB (its own half-done `applying/`, CE-D10): no `confirmed/` while `applying/` exists; the sheet shows `UPD-IN-PROGRESS` and Continue → T (the start files' ids changed), CONF-AP | passed |
 | K5 | before confirmation: nothing held; the apply's vB stub killed 1.24 s after it was seen, before any window | H, T; `unconfirmed.txt` names vB; no `confirmed/`, no `launch-count`; the killed stub's folder left with 147,629,512 bytes in 9 files; read 9: a vB copy in `sub\` confirms nothing | two start files, each stub killed before its window: counter 1 and 2, `launch-count` = `2 0.1.67-e2e`; bare vB confirms (CONF-BX), the count files go; "Updated to version" not at the gate, once on Home, ✕ hides it, not back after a lock; an Activity entry; a second vB start: one `confirmed` line, no second notice (read 7); OD-1: vA beside vB says it is older, its support copy holds `Reference: UPD-OLDER-THAN-DRIVE` and `Drive writable: not checked`, Quit ends it, the root unchanged | passed |
 | K-NA | the wait (J1) on the non-ASCII root: the root's vA exe held; pressed in the create form's sheet | H; J1, the same 5 s later | killed; a start file resumes (rule 1) → T, CONF-AP | passed |
@@ -6825,8 +6894,11 @@ one box.
 - Other times: the wait's bound ran out 99.8 s after the press (K1b); `handoff-started ms=` was 124 ms
   (median, 13 first presses on C:, 113 to 226); CE3's press to the app gone 12.5 to 12.9 s (the CF-83 box);
   a root's copies took 0.06 to 0.09 s on C: and 1.7 to 3.7 s on the stick; part 0's three builds took 468 s.
-- The walk's numbers are inputs for T11.8, which decides the restart dialog's stated time (§5.4 "The
-  restart dialog", G-39 (a)). Until then that text stays "a few minutes"; nothing here changes it.
+- The walk's numbers were inputs for T11.8's timing leg (P11a; "As built in P11a", "The restart's time").
+  That leg measured a USB 3 stick only, so the restart dialog keeps "This can take a few minutes" (G-39 (b),
+  owner 2026-12-15); nothing here changes that text. _Was:_ "The walk's numbers are inputs for T11.8, which
+  decides the restart dialog's stated time (§5.4 "The restart dialog", G-39 (a)). Until then that text stays
+  "a few minutes"; nothing here changes it."
 
 **What the walk found.**
 
@@ -6844,7 +6916,8 @@ one box.
   starts, 2 of 4). Fixed by `portable.unpackDirName: true`: each start unpacks into a folder of its own
   (`%TEMP%\ns*.tmp\`). Its cost: a killed start leaves its folder behind, 1,124,068,374 bytes in 488 files
   once its app has started and about 0.15 GB before its window (§5.11 "Both stub builds",
-  `known-limitations.md`). K3 shows the fix: 4 stubs, 4 folders, and the apply's vB keeps all 242 files.
+  `known-limitations.md`). K3 shows the fix: 4 stubs, 4 folders, and the window's vB keeps all 242 files
+  (_Was:_ "the apply's vB"; see K3's row).
 - **S-15** (the walk's own): exFAT keeps a file's old modified time when a file is made again under the same
   name, so the walk's watcher also uses the file id and the file's absence.
 - **S-16** (the walk's own, K2 in the full run): the app quit before the page's answer crossed DevTools, and
@@ -6882,37 +6955,312 @@ one box.
   - in OD-1: the offline tripwire;
   - and the unlock card's two limits (§5.7 "The unlock card": a press in the card's place with the sheet
     opened and closed, and a press in the sheet with the sheet closed during the checks).
-- **Killed or pulled by no row and no walk** (T7.8 review 1 N5; each read, none of them a defect shown):
+- **The six moments PR-7b's walk left out** (T7.8 review 1 N5; each was read then, none of them a defect
+  shown), and what P11a did with each (part 4, "As built in P11a"):
   (a) the app during step 7's writes (the states it can leave have rows; the left-over `<name>.tmp` has
-  its row since T7.8, `after-lock.json` `wo-continue-over-left-over-temp-files`); (b) the app between the
-  spawn and its exit; (c) vA's stub during the hand-off (the probe then reads free while vA's main may
+  its row since T7.8, `after-lock.json` `wo-continue-over-left-over-temp-files`): walked by row KA; (b) the
+  app between the spawn and its exit: read again, not walked (after the spawn the app only waits for the
+  script's `started` and exits; a kill ends it as its own exit does, and K1 parks in the script's wait for
+  the old app); (c) vA's stub during the hand-off (the probe then reads free while vA's main may
   still be ending; read as harmless, since the workspace is locked before the first write and the
-  script's first move comes after its checks); (d) a start file pressed between `apply.cmd`'s rename and
-  the spawn, as one joint run of the app and the script; (e) a live kill in J5, J6 and the final line
-  (the script rows start from those states; the walk stops at J4 and before the confirmation); (f) a kill
-  between the confirmation's marker and the delete of `unconfirmed.txt`. A real pull of the drive and
-  macOS and Linux as a whole walk are §10.5's owner legs.
+  script's first move comes after its checks): read again, not walked; (d) a start file pressed between
+  `apply.cmd`'s rename and the spawn, as one joint run of the app and the script: walked by KD; (e) a live
+  kill in J5, J6 and the final line (the script rows start from those states; PR-7b's walk stopped at J4 and
+  before the confirmation): walked by KJ5, KJ6 and KFL; (f) a kill between the confirmation's marker and the
+  delete of `unconfirmed.txt`: walked by KF. A real pull of the drive during an app update and macOS and
+  Linux as a whole walk are §10.5's owner legs. _Was:_ "**Killed or pulled by no row and no walk**" for all
+  six.
+
+**As built in P11a (PR-11a)** (branch `test/update-walk`; the walk's files at `9b8ca958`, 2026-12-17; the
+wave's ledger Δ-133 to Δ-136). P11a built the walk's workflow, the walk's macOS and Linux side and four new
+parts for Windows, and ran stage A of the test-drive acceptance (§10.5). It is test code only. No product
+file changed, except one engine fix that this walk found and that came in from `master` (#1101, below). This
+part says what was built, gives the result table the owner signs, then the restart's time, what the walk
+found and what it did not measure. Every limit is listed by name in
+[`known-limitations.md`](known-limitations.md) "App updates: what the update walk measured, and what it did
+not".
+
+- **The workflow** (`.github/workflows/update-walk.yml`; T11.1, T11.1b). Four jobs on GitHub's hosted
+  computers. Off Windows x64 the owner chose a reduced row set (2026-12-15): the builds, the import and the
+  apply's good path (W1), one kill point (K1) and the fallback (F-E).
+
+  | Job | It walks | Rows its check wants | It uploads |
+  |---|---|---|---|
+  | `windows-2025` (x64) | parts 0, 1 and 2, whole | 18 | nothing |
+  | `windows-11-arm` | part 0; G0, W1 and K1 of part 1; G0 and F-E of part 3 on a stand-in for the stick (a `subst` letter over a folder of the runner: NTFS, not the stick's exFAT). The x64 app runs under emulation, started by an x64 Node | 5 | nothing |
+  | `macos-15` (arm64) | part 0; W1 and K1; F-E | 3 | one run artifact, kept one day |
+  | `ubuntu-24-04` (the `ubuntu-24.04` runner, x64) | part 0; W1 and K1; F-E; on the walk's own Xvfb display | 3 | one run artifact, kept one day |
+
+  Part 3 as a whole needs the stick. Parts 4 to 7 need the sticks, a model, the engine and (part 7) the
+  owner. They stay on the walk's own computer. After a job's walk steps, `scripts/release/walk-row-check.mjs`
+  reads the run marker and fails the job unless every row named for that job has the result `passed`. The
+  run artifact is for the owner's legs on real hardware (§10.5): a test drive of vA (the start files, the vA
+  app, `config/drive.json`, the model manifests; no `updates/`) and U-B's update file, with their SHA-256
+  list. `scripts/release/walk-artifact.mjs` checks it for private-key material, links and files of the run
+  folder before the upload. On a failure only, the macOS and Linux jobs also upload the walk's logs, kept one
+  day, after the same check. The macOS job also runs MAC-10's two full-drive states in its facts step
+  (below); that step asserts nothing.
+- **The macOS and Linux side** (`apps/desktop/tests/helpers/update-walk-bash.ts`; T11.1b). Part 0 builds
+  that system's vA, vB and stub and signs U-B and U-S. A start is the start file as a user starts it. The
+  native open dialog is answered through System Events on macOS and through xdotool on Linux. W1 imports U-B
+  and applies it. K1 parks the apply at the in-move (the `PATH` stub for `mv`), kills it, and the start
+  file's resume finishes the update. F-E applies the stub, which never confirms, and starts it through the
+  start file until the counter brings vA back; its root lies in the run folder, not on a stick. G0 and the
+  final teardown do not run there.
+- **Parts 4 to 7** (T11.8; Windows x64, the walk's own computer). Part 4 needs no engine, no model and no
+  internet. Parts 5 to 7 use a model file and the engine the app installs. The drive's policy and the app's
+  internet switch are open for an engine job only and closed again after it. A kill "at a moment" gets three
+  tries; a moment not reached in three tries passes with the label `NOT REACHED` and the names of the test
+  cases that cover its states. In part 7 the owner pulls and re-plugs a stick when a window of the walk says
+  so; the walk clicks nothing while it waits, and a moment whose every pull was missed ends the row
+  `stopped`, never passed.
+
+**The result table** (the owner signs it at PR-11a). "Passed" means every check of the row held in the run
+named. "Not run" names the reason, and the limit is in `known-limitations.md`. "Owed: owner leg" is filled
+in after the owner's run. "The box" is the wave's one Windows computer: Windows 11 Pro (Insider build 26300),
+x64, Norton 360 the active antivirus with Defender passive, a GTX 1070 Ti. Its sticks are exFAT: "the USB 3
+stick" (the walk's timing folder), "the pull stick" (a new USB 3 stick, for part 7) and "the USB 2 stick".
+
+**1. On GitHub's computers, an update installs, survives a kill in the middle, and a new version that never
+opens is replaced by the old one: on Windows, Windows on ARM, a Mac and Linux.** Run 11 (`50014639099`,
+2026-12-17, at `9b8ca958`): all four jobs green. Runs 8 (`49551298370`, at `7f3960ae`), 9 (`49908342880`,
+at `eb4163f4`) and 10 (`49954728209`, at `ee87cbd4`) were green on all four jobs too. Run 11's job times, as
+GitHub reports them: `windows-2025` 42.5 minutes, `windows-11-arm` 26.7, `macos-15` 4.0 and `ubuntu-24-04`
+5.0 (the macOS and Linux jobs walk only the reduced row set).
+
+| Where | What ran | Result |
+|---|---|---|
+| `windows-2025` | the builds; part 1 (G0, W1, K1, K1b, K2, K3, K4, K5); part 2 (G0, R, M1 to M4, X1, CE3, D1, OD-2) | passed, 18 of 18 rows |
+| `windows-11-arm` | the builds; G0, W1, K1; G0 and F-E on the stand-in stick | passed, 5 of 5 rows |
+| `macos-15` | the builds; W1, K1, F-E | passed, 3 of 3 rows |
+| `ubuntu-24-04` | the builds; W1, K1, F-E | passed, 3 of 3 rows |
+| Windows on ARM, macOS, Linux | every other row of the walk | not run: the reduced row set (owner 2026-12-15) |
+| A real Mac; a real Linux computer with an exFAT stick | the test drive from the run artifact, and §10.5's legs | owed: owner leg (T11.3m, T11.3l) |
+
+**2. On the box, the walk on a real stick (part 3) was not run again.**
+
+| Where | What ran | Result |
+|---|---|---|
+| The box, an exFAT stick | part 3: W2-NA, K-NA, W-E, K-E, F-E | not run in P11a. Its last run is PR-7b's, 2026-12-14 (above). The hosted F-E rows ran on stand-ins, not on a stick |
+| The box | parts 1 and 2 | not run on the box in P11a; they ran on `windows-2025` (group 1) |
+
+**3. On the box, part 4: an older version on a newer one's settings, two Kits on one computer, kills at the
+moments PR-7b's walk left out, and a drive opened through a network path.** First whole run `83a422cb420f`,
+2026-12-15: 9 of 11 passed, and KJ5 and UNC passed after two reads of the walk were corrected (`dba33e19`;
+no product change). At `ee87cbd4`: run `bd55e90c03ef`, 11 of 11. At the head: run `26efc88823a6`,
+2026-12-17, 11 of 11 passed.
+
+| Row | In plain words | Result |
+|---|---|---|
+| G0 | The walk refuses to touch anything outside its own folders (13 refusals) and writes down the computer's settings | passed |
+| PO | The old version starts on the settings a newer version left on this computer (the browser profile). It opens, shows no error box and reads exactly its five settings; the newer version opens again after it | passed. vA's first start took 73.1 s to its window, vB's 25.2 s, vB again 15.2 s |
+| TK-S, TK-O | One Kit has just taken an update while another Kit's HilbertRaum runs on the same computer (the same version, then another one). Each start of the updated Kit's new version is taken over by the running app, ends after about 1.3 s and is counted as "did not open". After the third, the start file puts the previous version back (`fallback 0.1.67-e2e`). The other Kit's app keeps all its files | passed. The limit "A second Kit on the same computer" (§11.3) is now measured |
+| KA | The app is killed at three moments while it prepares the hand-off (moment (a)). After the two early kills the next start removes the half-made folder (`applying-removed version=unknown reason=no-script`) and offers the update again. After the late kill it offers "Continue the update", which finishes it | passed |
+| KD | A start file runs between the rename of `apply.cmd` and the app's start of it (moment (d)): its marker stood before the script's `started`. One script runs the update (`started by=start-file`, once), the other finds the lock busy, and the new version confirms | passed |
+| KJ5, KJ6, KFL | The update script is killed in its last three steps (moment (e)). A start file then finishes the update (KJ5, KJ6: one result line and one applied line in the end) or just starts the new version (KFL), and the new version confirms | passed |
+| KF | The new version is killed between its confirmation's marker and the delete of `unconfirmed.txt` (moment (f)). The next start deletes the file, adds no `confirmed` line and shows no "Updated to version" notice (Activity held no update entry in that run). A start file then counts nothing and never goes back | passed |
+| UNC | The old version runs from this computer's own network path (`\\localhost\C$\…`) and "Restart and update" is pressed. About 10 s after the press the app says "The update couldn’t start." (`UPD-HELPER-BLOCKED`). Nothing is installed and the update stays prepared. Starts 2 and 3 offer "Try again on this computer"; start 4 offers no retry (`applying-removed … reason=stuck`). Three scripts were spawned, none started | passed: the limit holds as written (§10.6 row 10) |
+| Moments (b) and (c) | The app between the spawn and its exit; vA's stub during the hand-off | not run: read again, not walked |
+
+In every run of part 4, including the head's, every kill moment was reached on the first try; no row
+carried the `NOT REACHED` label.
+
+**4. On the box, part 5: how long "Restart and update" takes.** Run `fdc98bbfefd2`, 2026-12-15 (walk commit
+`742be190`). Not run again at the head: since then the walk changed shared code (for example the end check
+that fails a part on a `stopped` row; unit rows in `update-walk-guards.test.ts`) and, in this part, one log
+line (the timing's `worst:` line now names where the worst run ended; no row reads that text). The stated
+minutes keep their unit rows (`update-walk-timing.test.ts`).
+
+| Row | In plain words | Result |
+|---|---|---|
+| TM-E | Three restarts on the USB 3 stick, with a workspace of about 1 GB (160 documents) and a model running | passed: 59.7, 46.2 and 49.5 s from the press to "Unlock your workspace" ("The restart's time" below) |
+| TM-F | The same on the USB 2 stick | not run. The row failed twice because the stick left the bus during set-up; the owner then skipped the USB 2 leg (2026-12-15) |
+| S10 | OD-2's fifth measurement, on the USB 2 stick | not run, for the same reason |
+| The Kit's SSD; a USB 2 port on a Mac | The restart's time there | not run: no such hardware in P11a (owner 2026-12-15) |
+| A Mac | The restart's time there | owed: owner leg (T11.3m) |
+
+**5. On the box, part 6: an engine update or reinstall that is killed, blocked or short of space is healed
+by the next start.** Run `e604a3696386`, 2026-12-15 and 12-16, on the USB 3 stick: 23 of 23 rows passed, the
+last ones at `eb4163f4`, after the walk's own faults were fixed (no product change). At the head (run
+`26efc88823a6`): G0, RM-1a, D61-9 and R3 passed again, 4 of 4; D61-9's start there ran only after the owner
+made a Norton exception (below, "Norton").
+
+| Row | In plain words | Result |
+|---|---|---|
+| RM-1a to RM-1d, R1 | The app is killed at each moment of an engine swap (RM-1a: during a true update from b9849 to b12110), and once more during the next start's repair. Each next start finishes or undoes the swap ("the install is complete; its leftovers are deleted", "the interrupted swap is finished"), and the model answers | passed. Not walked: RM-1d's case with a separate CPU copy. After RM-1a the older engine was only started, with no answer asked |
+| D-1 | The app is killed during the engine's download | passed. The partial archive (7,536,493 bytes) stays in the engine folder: §6.7's recorded limit, now seen |
+| R6 | The stick is filled until a reinstall is exactly 4 MiB short. The app refuses with its not-enough-space message and changes nothing; with just enough room the reinstall works | passed |
+| RM-2a to RM-2e | Another program holds or removes an engine file during a swap, as an antivirus does. The app says to try again (RM-2b after 11,990 ms: "another program is using one of its files") or, for a removed file, offers "Install the AI engine again"; the next start heals the folders | passed |
+| RM-3a, RM-3b | An engine program still runs from a leftover engine folder. An engine job stops with the files-in-use message before it touches the engine (RM-3a). A start leaves that folder alone while the program runs and removes it at a start after the program has ended (RM-3b) | passed |
+| R4 | With the model running on the engine's separate CPU copy, an engine job is refused; and a job meets a server that a killed app left running | passed, nothing walked: both halves read "not on this computer’s engine plan" |
+| D61-1 to D61-4 | An engine file or its marker is held at a start (D61-1, D61-2, D61-4): the app says "try again" and offers no reinstall. A missing library is reported as damage; once it is back, "Check again" answers "The AI engine runs again" (D61-3) | passed. Not walked: D61-4's CPU-copy half. A hold that begins later, while the model loads, is blamed on the model (#1102, open) |
+| D61-16 | The knowledge-pack tools, a knowledge pack and the dictation model on the stick | passed: kiwix-tools 3.8.1 installed in 4.4 s; a 56.7 MB pack copied in 726 ms and served in 3,628 ms; the 488.5 MB speech model copied in 14,470 ms; the first dictation of a 3 s generated tone took 10,322 ms |
+| D61-9 | The engine on a drive opened through this computer's own network path. It starts and runs on the graphics card; no saved log holds a `name-refused` line | passed. At the head only after the owner's Norton exception for a llama.cpp file the install had just written |
+| R3 | The saved logs and Windows' event log are read for the security program's traces | passed (an observation): Windows' Application log held no Norton event in either run. At the head Norton did flag a llama.cpp file after D61-9's install, and the owner made an exception (below, "Norton"); that log does not show it. Norton did not scan the walk's folder in the first run |
+
+**6. On the box with the owner, part 7: the stick is pulled during an engine swap.** Run `e604a3696386`,
+2026-12-16 and 12-17 (walk commits `aeb9b873` to `23060c45`), on the pull stick: 8 of 9 rows passed; 13
+pulls and re-plugs, the stick never left the bus by itself. At the head (run `26efc88823a6`): G0, R8 and
+D61-16 passed again, 3 of 3, without the owner. Not run again at the head, because they need the owner:
+RM-1e, R2, D61-14, D61-15 and R7-W's four admin prompts.
+
+| Row | In plain words | Result |
+|---|---|---|
+| RM-1e | The owner pulls the stick at four moments of an engine swap. After each re-plug the next start heals the engine | passed; each moment reached on the first try. Not walked: the fifth moment (the separate CPU copy) |
+| R2 | The stick is pulled right after an engine install reports that it is done (the owner pulled 3.8 s after the walk's signal), under Windows' default quick-removal policy | passed: the engine folder was whole |
+| R8 | Two whole leftover folders beside an incomplete engine folder. The next start finishes the swap and a model answers | passed |
+| D61-14, D61-15 | After a re-plug, the time from the unlock to the first answer, with the network on and off | passed: 49.0, 21.0 and 21.2 s on; 45.3, 21.1 and 21.3 s off. The first of each three holds the model's first load from the stick |
+| D61-16 | The engines, a knowledge pack and dictation on the pull stick | passed: engine install 14 s, first dictation 9.3 s |
+| R7-W | A write-protected virtual disk. No engine runs in that session and the unlock is refused. Writable again, the next start heals the engine and a model answers | passed. The unlock screen says only "Could not open the workspace." |
+| Q14 | A Kit is started on a second PC after its update | owed: owner leg (it needs T11.3a's stick, so it was taken out of this run, 2026-12-16) |
+
+**7. The owner's hardware legs** (§10.5 says what each holds).
+
+| Leg | Where | Result |
+|---|---|---|
+| T11.3a | a Windows PC with Defender only | owed: owner leg |
+| T11.3m | a Mac (Apple silicon) | owed: owner leg |
+| T11.3l | a Linux desktop with an exFAT stick | owed: owner leg |
+
+**8. Stage A of the test-drive acceptance: a really used older drive, moved to the candidate by the
+documented manual path, keeps every user file.** Run on the box, 2026-12-17; passed (§10.5).
+
+**9. Step (1)'s reading of `os` and `boot` at their bounds** (OS-B: two rows of
+`updates-step1-removal.test.ts`, not walk rows). An `os` of 17 characters and a `boot` of 13 digits each
+read as absent, so nothing is removed.
+
+| Row | Where | Result |
+|---|---|---|
+| `boot` of 13 digits | the box (Windows) | passed; goes red when the bound is widened |
+| `os` of 17 characters (macOS and Linux only) | a one-off bundle of the real row under WSL's Ubuntu 24.04, at `ee87cbd4`, without vitest itself | passed; goes red, alone, when the bound is widened |
+| `os` of 17 characters | macOS; vitest itself on Linux | not run before PR-11a: the pull request's own CI is the first such run |
+
+**The restart's time** (T11.8, row TM-E; G-39, W-6). Measured: the press on "Restart and update" until the
+new version shows "Unlock your workspace", three times, on Windows, on the USB 3 stick, with a working copy
+of 984,953,848 bytes.
+
+| Run | Press to "Unlock your workspace" | Of that, locking the workspace | Hand-off |
+|---|---|---|---|
+| 1 (the new version's first start on this computer) | 59.7 s | 28.3 s | 114 ms |
+| 2 | 46.2 s | 27.7 s | 123 ms |
+| 3 | 49.5 s | 31.5 s | 124 ms |
+
+- The lock took about 29.6 s per GB of working copy. It is the largest part of the wait.
+- The walk's rule for a stated number is ⌈max(1.25 × worst, worst + 30 s) / 60⌉ minutes (`statedMinutes`).
+  From 59.7 s that is **2 minutes**, for Windows on a USB 3 stick only.
+- That number is not the dialog's. The USB 2 rows did not run, so the restart dialog keeps "This can take a
+  few minutes" (G-39 (b), owner 2026-12-15).
+- Norton did not scan the walk's folder on the stick during these runs.
+
+**What P11a's walk found.**
+
+- **#1100, fixed by #1101.** The app's engine install failed on an exFAT stick: Windows' `tar.exe` could not
+  set some archive members' times there. The fix (`master` `eaa0212d`) leaves the members' times alone. It
+  came into the walk's branch by a merge (`3fe3f4d2`), and parts 6 and 7 install the engine on the stick
+  itself with it.
+- **#1102, open.** When another program takes hold of an engine file only after the app's checks, while the
+  model loads, the app blames the model ("could not be loaded on this computer") and not the engine. Seen by
+  D61-2. Filed, to be fixed after P11a (owner 2026-12-16).
+- **The vault's descriptor travels with the workspace.** A copy of `workspace\` put back without
+  `config\workspace.json` cannot be unlocked: that file holds the salt, the key-derivation settings and the
+  wrapped key. The walk's reset now keeps both. Not a product fault.
+- **The walk's own faults**, each fixed in the walk with no product change: on the hosted Windows runner a
+  read in K5 (run 4); on Linux the open dialog and the tie between a main process and its AppImage (runs 5
+  to 7); KJ5's count of `launchers` lines and UNC's read of the staged update; the engine rows' first
+  verdict in the install's own session; the owner's window in part 7 (no sound on the box; a window that
+  ended at once). The exit review (at `ee87cbd4`: no high, 2 medium, 6 low findings) was answered in the
+  walk at `9b8ca958`, except that a row can still pass with a half not walked. Those halves are named in the
+  result table and in the limits.
+- **MAC-10: Bash 3.2's `printf` does report a failed write.** Measured by run 4's macOS facts step
+  (`49463023966`, macOS 15.8.3, `/bin/bash` 3.2.57, the real `Start HilbertRaum.command` on a full 2 MB
+  HFS+ image). First count, with `launch-count.txt` absent: exit 1, `counter-skip reason=not-written` is
+  logged and no `launch-count.txt` is made. Counter fallback, with `last-result.txt` absent: `counter n=3`,
+  then `counter-stop reason=not-written`, and nothing is moved. So §5.6's "Not measured: Bash 3.2's
+  `printf`" is measured now, on one macOS version.
+- **Norton.** The walk's folder on the USB 3 stick was excluded from Norton's scans from 2026-12-15 to
+  2026-12-17, about 11:00. TM-E's times, part 6's first run and the second-Kit rows' runs before the head
+  check were therefore not scanned; the head check's second-Kit rows began at the minute the exclusion was
+  removed. Part 7 on the pull stick and the head check of parts 6 and 7 were scanned. At the head check
+  Norton flagged a llama.cpp file right after D61-9's engine install in the app; the owner made an
+  exception, and the model then ran; without it that start would most likely have failed. In stage A Norton
+  quarantined a llama.cpp file twice (§10.5). Part 7's engine installs on the scanned pull stick met no
+  Norton action that the run recorded (Norton only offered to scan the stick after a re-plug). When Norton
+  acts on a new engine is not established; it is a named limit.
+- **Host facts on the box** (G0, part 4): `LockBatchFilesWhenInUse` is 0 in both machine keys and absent in
+  the user's; `cmd.exe` is 10.0.26100.9818; the walk process runs in a job, and the job of its
+  PowerShell helper (the same job unless the helper broke away) has the limit flags 0x3c00 (kill on close,
+  breakaway allowed). In TM-E (part 5) the apply's `cmd.exe` ran outside any job.
+
+**What P11a did not measure** is in `known-limitations.md` "App updates: what the update walk measured, and
+what it did not": the restart's time on USB 2 and on the Kit's SSD; the rows that need a separate CPU copy
+of the engine; the Japanese-locale leg, a second macOS version, Ubuntu 25.10 and Fedora; and every row
+marked "not run" above.
 
 ### 10.5 Real media and real people
 
+Where this stands after P11a (2026-12-17): stage A ran and passed; the owner's three hardware legs and Q14
+are owed; the buyer sessions are dropped. Each bullet says what was planned, what was run and what changed.
+
 - **The test-drive acceptance** (G-45 (a), W-79), in a drive root folder of its own on the project's
-  used exFAT test drive (a USB stick prepared and used by older versions), after a full backup the owner
-  confirms: **stage A** (P11a) takes a v0.1.56 DIY drive that was really used, runs one session on
-  v0.1.66, then moves it to the release-1 candidate by the documented manual path, and proves every user
-  file byte-identical; **stage B** (P11b) takes release 1
-  to a test-signed new version through the real update path, with "Go back", an engine change, an unplug
-  during the swap and a new version that exits at once.
-- **The owner's hardware legs**: spike 2 (Smart App Control and the "unsigned from USB" attack-surface
-  rule on the signed Windows artifact) in P11c; in P11a spike 3 (macOS), spike 4b (Linux on a real
-  stick), a reduced spike 5 (a hard unplug), the browser leg (a large file downloaded from an email link
-  in four browsers), the read-only leg, the restart timing on the Kit's SSD and USB 2 (G-39 (a), O22),
-  which also runs on a Defender-only PC (PC D: the hand-off's times, the in-flight probe timed from the
-  click on a never-seen build, a deep root with `LongPathsEnabled=0`; §5.4, §5.6), and a Windows VM
-  with the Japanese system locale for the start files (§5.6); the full spike 5 and spike 6 (timing) in
-  P11b.
-- **Buyer sessions** (G-38 (a)): five moderated sessions (three on Windows and two on a Mac, one of them
-  with a two-system Kit and one on a managed PC) with the notice, the page and a test-signed file on a P7
-  build, before the second part of the release-1 copy is approved.
+  used exFAT test drive (a USB stick prepared and used by older versions). **Stage A** (P11a) takes a
+  v0.1.56 DIY drive that was really used, runs one session on v0.1.66, then moves it to the release-1
+  candidate by the documented manual path, and proves every user file byte-identical. **Stage B** (P11b)
+  takes release 1 to a test-signed new version through the real update path, with "Go back", an engine
+  change, an unplug during the swap and a new version that exits at once. No backup was made before stage
+  A: the owner ruled that a test drive needs none (2026-12-16). The run's own guard stood in: it writes
+  nothing outside the stage's folder, and a listing of the rest of the drive is compared after every
+  session. _Was:_ "after a full backup the owner confirms".
+- **Stage A as run** (T11.10; on the box, 2026-12-17, about 64 minutes, after a rehearsal on a root on the
+  USB 3 stick). The candidate is P11a's walk build `0.1.66-e2e` at commit `00142673`. That commit is one
+  app-source commit behind the phase's head (`runtime-download.ts`, #1101's fix) and before P8. No file
+  of the manual path differs between it and `9b8ca958`: of the scripts, the start files, the manifests,
+  the bundled skills, `drive-layout.md`, the README and the user guide, only four release and walk tools
+  under `scripts/release/` changed, and the manual path uses none of them. The record's own commit then
+  adds one sentence to step 4 (`--strict` on a DIY drive that holds only some models), which stage A's run
+  prompted; it changes no step. The manual path is [`drive-layout.md`](drive-layout.md) "Updating a
+  drive", steps 1, 3 and 4; step 2 (the downloads) was left out on purpose, so the engine stayed the old
+  one.
+
+  | What was checked | Result |
+  |---|---|
+  | The v0.1.56 drive is really used: an encrypted workspace, 10 documents, 2 chats with citations, a user's own model manifest and a user's own skill | made and used under v0.1.56 |
+  | One session on v0.1.66 | the workspace unlocks; OCR makes the scanned PDF searchable (v0.1.56 cannot; the earliest version that can is 0.1.60) |
+  | Every user file after the move to the candidate | byte-identical, or changed only as expected: the database and the log grew |
+  | A hand edit in the drive's copy of the user guide | replaced by the candidate's file, as `prepare-drive` does with the bundled docs |
+  | The candidate on the drive | unlocks; 10 documents; both chats with their citations; a question about the scan is answered with the scan as its source; the user's manifest is listed; the user's skill is still on |
+  | `update.log` | written from the first start; the first unlock logs `writer=none`, the next `writer=0.1.66-e2e applied=interim` |
+  | The rest of the test drive, outside the stage's folder | equal in every listing (15,329 entries) |
+  | The user's real profile on the computer | unchanged in 16 listings |
+  | `verify-models --strict` on this drive | exits 1 with 35 `MISSING` lines, as it must on a drive that holds part of the catalog; `drive-layout.md` now says so |
+  | The AI engine (the drive holds b9849, the candidate expects b12110) | the update is offered; with the drive's policy off nothing can be installed; with downloads allowed the engine stayed b9849 over one candidate session on the rehearsal root (the USB 3 stick) |
+
+  Not shown by stage A: the engine install itself, and that it is not forced with downloads on. Those are
+  stage B's step (4) and T11.8's engine rows (§10.4, part 6), on a build that holds #1101. Norton
+  quarantined a llama.cpp file twice during the run; the owner restored it each time, all three engine
+  folders stayed identical file by file, and the owner then excluded the stage's folder from Norton's
+  scans. Which file and which start set Norton off is not established. The stage's review found no blocking
+  finding (S1 0, S2 4, S3 9) and accepted the run with conditions, without a rerun.
+- **The owner's hardware legs.** Owed in P11a, each "owed: owner leg" in §10.4's result table:
+  T11.3a, on a Windows PC with Defender only (PC D: the hand-off's times, the in-flight probe timed from
+  the click on a never-seen build, a deep root with `LongPathsEnabled=0`, §5.4, §5.6; the reduced spike 5,
+  a hard unplug; the exFAT and FAT32 virtual-disk leg; the browser leg, a large file downloaded from an
+  email link; the read-only leg; #1043's three cases; Fast Startup; and Q14); T11.3m, on a Mac (spike 3,
+  the reduced spike 5, the restart's time there, T8.5c's exFAT rows, #1022, CF-74, CF-61); T11.3l, on a
+  Linux desktop with an exFAT stick (spike 4b, the reduced spike 5, T8.5c's exFAT rows, #1022, CF-61). The
+  Mac and Linux legs start from the walk workflow's one-day run artifact. Later phases: spike 2 (Smart App
+  Control and the "unsigned from USB" attack-surface rule on the signed Windows artifact) in P11c; the full
+  spike 5 and spike 6 (timing) in P11b. Not run in P11a, and named limits: the restart's time on the Kit's
+  SSD (no such hardware, owner 2026-12-15) and on USB 2 (the leg was skipped, so G-39 (b) holds; §10.4 "The
+  restart's time"), and a Windows VM with the Japanese system locale for the start files (§5.6; not among
+  the owner's hardware, 2026-12-15). _Was:_ "in P11a spike 3 (macOS), spike 4b (Linux on a real stick), a
+  reduced spike 5 (a hard unplug), the browser leg (a large file downloaded from an email link in four
+  browsers), the read-only leg, the restart timing on the Kit's SSD and USB 2 (G-39 (a), O22), which also
+  runs on a Defender-only PC (PC D: …), and a Windows VM with the Japanese system locale for the start
+  files (§5.6)".
+- **Buyer sessions: dropped** (owner 2026-12-15; G-38 moves to (b)). The technical walk on three systems
+  stands in, with a rehearsal after release 1. _Was:_ "(G-38 (a)): five moderated sessions (three on
+  Windows and two on a Mac, one of them with a two-system Kit and one on a managed PC) with the notice, the
+  page and a test-signed file on a P7 build, before the second part of the release-1 copy is approved."
 
 ### 10.6 Spike verdicts
 
@@ -6930,13 +7278,13 @@ covered later, by the walk (§10.4) and the owner's legs (§10.5).
 
 | Spike | Question | Verdict | Supports | Limits (T1.11) | Open legs: owner |
 |---|---|---|---|---|---|
-| 1 (T1.1) | How long the Windows portable stub holds the drive-root exe after the app quits, on NTFS, exFAT USB 3 and exFAT USB 2, for the per-build stub (build A) and #1043's per-start one (build B, which ships since #1043's fix); whether a hidden, detached apply that waits, renames and starts is flagged | Holds, bounded: once the app's process is gone the stub releases the exe in 0.22–0.27 s and exits in 0.42–0.62 s (45 runs, both stubs, all three media); a 247 MB workspace locks in ~10 s on exFAT USB 3, before the spawn; 15 of 15 detached applies ran, none flagged | `budget 30` (§5.4); the stub's order behind the Windows wait (§5.5); part of the spawn → `started` time (§5.4) | no active Defender (S1-1); known hashes (S1-4); one start form (S1-5); the order rests on electron-builder's `portable.nsi`, not on the poll (S1-3); a slow PC or a hard-disk `%TEMP%` not measured, and build B leaves its `%TEMP%\ns*.tmp` folder after a killed start or a power loss (S1-8; about 1.1 GB once its app has started, §5.11, measured by the update walk T7.7b; _Was:_ "~480 MB", the unpacked app alone) | the Defender PC, cold starts, the lock on USB 2, the real hand-off's timing: P11a (T11.3a, T11.8, O22); the exFAT and FAT32 VHD leg, the reduced unplug: P11a; the full unplug: P11b (spike 5); the leftover folder: stated in §5.11 and `known-limitations.md` (#1043 fixed in PR-7b, owner 2026-12-14; the update walk's S-14), a killed stub's leftover: measured by the update walk (§10.4 "As built in PR-7b"; _Was:_ "the walk measures it next (P7, T7.7b)"); _Was:_ "the leftover folder: #1043's fix"; a slow PC: unowned |
+| 1 (T1.1) | How long the Windows portable stub holds the drive-root exe after the app quits, on NTFS, exFAT USB 3 and exFAT USB 2, for the per-build stub (build A) and #1043's per-start one (build B, which ships since #1043's fix); whether a hidden, detached apply that waits, renames and starts is flagged | Holds, bounded: once the app's process is gone the stub releases the exe in 0.22–0.27 s and exits in 0.42–0.62 s (45 runs, both stubs, all three media); a 247 MB workspace locks in ~10 s on exFAT USB 3, before the spawn; 15 of 15 detached applies ran, none flagged | `budget 30` (§5.4); the stub's order behind the Windows wait (§5.5); part of the spawn → `started` time (§5.4) | no active Defender (S1-1); known hashes (S1-4); one start form (S1-5); the order rests on electron-builder's `portable.nsi`, not on the poll (S1-3); a slow PC or a hard-disk `%TEMP%` not measured, and build B leaves its `%TEMP%\ns*.tmp` folder after a killed start or a power loss (S1-8; about 1.1 GB once its app has started, §5.11, measured by the update walk T7.7b; _Was:_ "~480 MB", the unpacked app alone) | the Defender PC, cold starts, the lock on USB 2, the real hand-off's timing: P11a (T11.3a, T11.8, O22; as run: the lock and the hand-off timed on a USB 3 stick, §10.4 "The restart's time"; the lock on USB 2 not run, a named limit; the Defender PC owed, T11.3a); the exFAT and FAT32 VHD leg, the reduced unplug: P11a; the full unplug: P11b (spike 5); the leftover folder: stated in §5.11 and `known-limitations.md` (#1043 fixed in PR-7b, owner 2026-12-14; the update walk's S-14), a killed stub's leftover: measured by the update walk (§10.4 "As built in PR-7b"; _Was:_ "the walk measures it next (P7, T7.7b)"); _Was:_ "the leftover folder: #1043's fix"; a slow PC: unowned |
 | 1b (T1.1b) | Is the drive-root exe held for the whole start, from the double-click to the window, also while the antivirus sandboxes a never-seen build? (F-7 (d)'s write-open probe against a rename test) | Holds: the write-open probe reads "held" from the stub's process creation to its exit, 2,457 of 2,457 samples over 18 starts (both stubs, NTFS and exFAT USB 3, two never-seen first starts that Norton sandboxed for 71.7 s and 77.9 s); "free" only before the stub's process exists (21–143 ms after the start request); a rename test is no probe ("free" for 0.57–9.8 s while the stub has not opened its exe); a failed cmd redirection leaves ERRORLEVEL unchanged | the in-flight probe and its `if exist` guard (§5.6); the Windows wait by the same probe (§5.5); the `\|\|` / `if exist` rule (§5.6); spike 1's order, 18 of 18 | the time before the stub's process exists measured under Norton only (P3-1); the wait not run inside an apply (P3-4); a read-only root exe silences the counter (P3-3); no USB 2 | PC D's row (Defender, a never-seen build, timed from the click through the start file; it can reopen §5.6's text before the M1 commit) and a USB 2 root: P11a (T11.3a); the probe wait and the first move's retry in a real apply: P7 (T7.2); the two-start race: accepted (§11.3) |
-| 4a (T1.6) | The static-runtime AppImage on a stock Ubuntu 24.04 (WSL2) without libfuse2, with and without `APPIMAGE_EXTRACT_AND_RUN=1`; replacing it while it runs on exFAT; this computer's glibc read as the `linux` floor will read it; the detached bash hand-off from the packaged AppImage | Holds: the static runtime (`toolsets.appimage: "1.0.3"`, type2-runtime `dd6cebe`) starts without libfuse2, normally and under extract-and-run (3 of 3 each; the legacy runtime fails 3 of 3), with `APPIMAGE` absolute and `APPDIR` holding the exe in every start; a running image is renamed and replaced in ≤ 14 ms on ext4, FUSE exFAT and drvfs while it keeps reading its own bytes and the new one starts beside it; table B's spawn holds 52 of 52 (its own session, outlives the app and the old mount, renames 67–224 ms after the app's exit; dash only: `started` 1 of 1); glibc reads `"2.39"` from `glibcVersionRuntime`. Three Scripts and rule-1 faults, fixed by measured forms: rule 1 as a terminal's session leader (0 of 4 → 6 of 6), the bash final step (an empty `applying/` on FUSE exFAT and drvfs, a bad cwd → 5 of 5), a zombie's wait (24 s → 63 ms). The static runtime needs fuse3's `fusermount3` (else exit 127), keeps its extract-and-run folder, and no AppImage starts from `noexec` | G-6 (a)'s runtime and F-21's `APPIMAGE` lookup (§3.6); `requires.linux` (§2.4); the macOS and Linux spawn, Linux half (§5.4); the wait's `stat` test, the bash final step and the bash rules (§5.5); `start-hilbertraum.sh`'s rule 1 and the `.command`'s `trap` line, provisional (§5.6) | not method-reviewed (T1.11 read the Windows spikes); the spike's own limits: WSL2 Ubuntu 24.04 only; exFAT through FUSE and drvfs, no kernel exFAT; the probe app, so the real app's `comm` `HilbertRaum` is inferred; a pseudo-terminal, not a terminal emulator's window; `boot` at rest only | kernel exFAT (udisks2's options, `showexec`, the final step with an open `apply.sh`), fuse3 on stock Ubuntu 24.04/25.10 and Fedora desktops, an extract-and-run folder planted by another user, a real terminal's window close, `boot` after a sleep and a clock step, the real app's AppImage, `/bin/sh` that is bash (Fedora): P11a (spike 4b, T11.3a); macOS (`comm`, `stat`, `nohup` and a closed Terminal window, the `.command`'s rule 1): P11a (spike 3); a second instance, a stale lock, `sync` per step: P7 (T7.2); an unplug mid-apply: P11a (the reduced spike 5) |
+| 4a (T1.6) | The static-runtime AppImage on a stock Ubuntu 24.04 (WSL2) without libfuse2, with and without `APPIMAGE_EXTRACT_AND_RUN=1`; replacing it while it runs on exFAT; this computer's glibc read as the `linux` floor will read it; the detached bash hand-off from the packaged AppImage | Holds: the static runtime (`toolsets.appimage: "1.0.3"`, type2-runtime `dd6cebe`) starts without libfuse2, normally and under extract-and-run (3 of 3 each; the legacy runtime fails 3 of 3), with `APPIMAGE` absolute and `APPDIR` holding the exe in every start; a running image is renamed and replaced in ≤ 14 ms on ext4, FUSE exFAT and drvfs while it keeps reading its own bytes and the new one starts beside it; table B's spawn holds 52 of 52 (its own session, outlives the app and the old mount, renames 67–224 ms after the app's exit; dash only: `started` 1 of 1); glibc reads `"2.39"` from `glibcVersionRuntime`. Three Scripts and rule-1 faults, fixed by measured forms: rule 1 as a terminal's session leader (0 of 4 → 6 of 6), the bash final step (an empty `applying/` on FUSE exFAT and drvfs, a bad cwd → 5 of 5), a zombie's wait (24 s → 63 ms). The static runtime needs fuse3's `fusermount3` (else exit 127), keeps its extract-and-run folder, and no AppImage starts from `noexec` | G-6 (a)'s runtime and F-21's `APPIMAGE` lookup (§3.6); `requires.linux` (§2.4); the macOS and Linux spawn, Linux half (§5.4); the wait's `stat` test, the bash final step and the bash rules (§5.5); `start-hilbertraum.sh`'s rule 1 and the `.command`'s `trap` line, provisional (§5.6) | not method-reviewed (T1.11 read the Windows spikes); the spike's own limits: WSL2 Ubuntu 24.04 only; exFAT through FUSE and drvfs, no kernel exFAT; the probe app, so the real app's `comm` `HilbertRaum` is inferred; a pseudo-terminal, not a terminal emulator's window; `boot` at rest only | kernel exFAT (udisks2's options, `showexec`, the final step with an open `apply.sh`), fuse3 on stock Ubuntu 24.04/25.10 and Fedora desktops, an extract-and-run folder planted by another user, a real terminal's window close, `boot` after a sleep and a clock step, the real app's AppImage, `/bin/sh` that is bash (Fedora): P11a (spike 4b, T11.3a); since P11a's entry Ubuntu 25.10 and Fedora are named limits (not among the owner's hardware, 2026-12-15) and the rest is owed (T11.3l); macOS (`comm`, `stat`, `nohup` and a closed Terminal window, the `.command`'s rule 1): P11a (spike 3); a second instance, a stale lock, `sync` per step: P7 (T7.2); an unplug mid-apply: P11a (the reduced spike 5) |
 | 7 (T1.5) | One history fixture from tag v0.1.50 built with that tag's own toolchain: do the full-text-search shadow rows restore under `defensive: true`? | The binary holds: v0.1.50's own toolchain still installs (`npm ci` 25.5 s, 814 MB) and made the fixture (`user_version` 0, 38 tables, two FTS5 tables with 10 shadow tables); HEAD's `openDatabase` opens it with `defensive: true` and migrates it to `user_version` 1 in Node 24.13, Electron 37 and the packaged Electron 43: no release-1 defect. A `.dump` text **fails** under `defensive: true`, at `INSERT INTO sqlite_schema`, not at the shadow rows (through one `exec()` it leaves an empty file that HEAD opens as a fresh workspace with no error); "content tables + `'rebuild'`" gives an empty FTS index that passes `integrity-check`; the logical form (the FTS rows inserted through the virtual table with their rowids) holds under both settings. `node:sqlite`'s `defensive` default differs by runtime (absent on Node 22.21.1, off on 24.13.0, on on 24.22.1 and in Electron 43); a dump that renumbers implicit rowids silently breaks `covers_through_rowid` | no frozen value: the fixture recipe of T10.6a (logical SQL text, every implicit rowid kept, never a shadow table or `writable_schema`, loaded with an explicit `{ defensive: true }` in one `exec()`; accepted by the orchestrator, Δ-40), T10.7's normalisation list (row counts, the rowid links), and an explicit `{ defensive: true }` in `openDatabase` (P2, T2.2) so that tests run as the app does (§7.8) | not method-reviewed; the spike's own limits: one tag, a plaintext workspace only (no `.enc`), NTFS on Windows only; CI's current Node 22.x patch not measured; the logical form does not reproduce the physical FTS segment layout | chained fixtures, the other tags, regeneration that is byte-identical and the `.enc` form: P10 (T10.6b, T10.5); CI's Node 22.x legs and generation and loading on macOS and Linux: P10 (T10.7); the migration time on a large workspace: P10; a later step that touches FTS internals (`'optimize'`, `'merge'`, a tokenizer change) needs a fixture made from a binary: unowned |
 | 8 (T1.2) | What `app.getPath('userData')` and the single-instance lock derive from in a packaged build, what changes them, and whether `--user-data-dir` redirects them | Holds: the profile is `%APPDATA%\@hilbertraum\desktop`, named by the `name` of the asar's `package.json` (it has no `productName`); the exe's name, folder and drive letter, `version`, `appId` and electron-builder's `productName` do not move it; the lock (a message window titled with the path, `<userData>\lockfile`, a startup mutex) separates two builds; `--user-data-dir` redirects it; two starts of one build shared the stub's `%TEMP%` folder (#1043, found here) | W-15's pins (§8.7, P3); why the apply waits for the stub (§5.5; the times are spike 1's, S8-6) | the pins check names, not the runtime path, and nothing re-measures per Electron major (S8-1, S8-2); the shared-folder text describes build A, not release 1's build B (S8-3); Windows only | a packaged-build check of the runtime path: built in P3 (T3.4: `release.yml`'s `build-win` step, §8.7), re-run in P11c (T11.15); a cross-version lock row per Electron major: P11c (T11.5c); macOS, Linux and a clean Windows account: P11a (T11.8); a redirected or roaming `%APPDATA%`: a known limitation (P7, `known-limitations.md` "App updates: the hand-off", written in PR-7b; _Was:_ "(P7, T7.D)") |
-| 9 (T1.3) | Can the in-process strict ustar reader read a ~450 MB update file in one pass, hashing while it writes, in Electron's main process, and at what cost in time, memory, event-loop stalls and free space on NTFS, exFAT USB 3 and USB 2? | Holds (G-5 (c)): 450.6 MB staged in 1.6–2.6 s on NTFS and 15.1–15.9 s on USB 2; one reused 1 MiB buffer keeps the stalls ≤ 43 ms and memory at +6.4–9.8 MB (a read stream: 66–155 ms, +73–89 MB); exFAT allocates about 32 × the write size ahead of the data; a cut file is refused in 31–75 ms, before any write; no file left after 414 refusals; a rename to an `.exe` name costs 240–391 ms on a stick (S-P1-14) | table A's header and end rules (§4.3); the reads, staging under the final name in `.incoming-<v>/`, the free-space formula's last term and the progress rule (§4.5). Not the caps: 4 MiB, 64 signatures and 4,096 members follow F-1 and what a later file carries (S9-1, C-12; §4.3) | no cap was approached (S9-1); the run-ahead measured on one driver (S9-3); every file warm in the cache (S9-9); known hashes and stand-in archives (S9-8); one file size (S9-5) | a cold source and a cold re-hash: P11b (spike 6), P11a (O22); Defender (rename retries, the close scan) and the peak free bytes on macOS and Linux exFAT and the Kit SSD: P11a (T11.3a); a 2 GiB run and the `ENOSPC` and `EFBIG` rows: P6; FAT32: P11a's VHD leg; an unplug while staging: P11a, P11b (spike 5) |
-| 10 (T1.4) | Does a detached `cmd.exe` spawned by packaged Electron 43.8.10 outlive the app and its stub, with the exact argument list, environment and working folder, under 12 awkward drive roots and a `subst` letter on NTFS and exFAT; the start file's resume line; the apply lock; a working folder at the path-length limit; a parent inside a job? | Holds: 72 of 72 hand-offs; spawning the `.cmd` itself gives `EINVAL`; rule 1 resumes and counts under 11 of 12 roots (never under a root holding `%PATH%`, a limit of every `.cmd` start file); the handle lock excludes and releases; a working folder of 259 characters or more gives `ENOENT` 2 ms after `spawn()`; inside a kill-on-close job the apply dies with the job (S-P1-11) | the Windows spawn, its environment and the failed-spawn classes (§5.4); rule 1's text (§5.6, with spike 10b's prefix); the cmd lock and the cmd rules (§5.5) | the spike's working folder was the exe's folder, now the resolved drive root (S10-1, §5.4); batch-file locking (S10-2, closed by spike 10b); other system locales (S10-3); `LongPathsEnabled=1` only (S10-6); more root characters, other start forms, UNC roots (S10-7); known hashes (S10-5) | the Japanese-locale VM and a deep root with `LongPathsEnabled=0` (PC D): P11a (T11.3a); Windows 11 on ARM: P11a (T11.1); the extra root characters: P7 (T7.4a); UNC roots: a known limitation (P7, written in PR-7a for the start files and scripts; the app's hand-off written in PR-7b, `known-limitations.md` "App updates: the hand-off", reasoned from the command interpreter's documented behaviour, not run; _Was:_ "the app's hand-off, T7.D"); the read-only marker failure: P11a (the read-only leg); an exFAT unplug: P11a, P11b (spike 5); the bash half: measured by spike 4a (row 4a); macOS: P11a (spike 3) |
+| 9 (T1.3) | Can the in-process strict ustar reader read a ~450 MB update file in one pass, hashing while it writes, in Electron's main process, and at what cost in time, memory, event-loop stalls and free space on NTFS, exFAT USB 3 and USB 2? | Holds (G-5 (c)): 450.6 MB staged in 1.6–2.6 s on NTFS and 15.1–15.9 s on USB 2; one reused 1 MiB buffer keeps the stalls ≤ 43 ms and memory at +6.4–9.8 MB (a read stream: 66–155 ms, +73–89 MB); exFAT allocates about 32 × the write size ahead of the data; a cut file is refused in 31–75 ms, before any write; no file left after 414 refusals; a rename to an `.exe` name costs 240–391 ms on a stick (S-P1-14) | table A's header and end rules (§4.3); the reads, staging under the final name in `.incoming-<v>/`, the free-space formula's last term and the progress rule (§4.5). Not the caps: 4 MiB, 64 signatures and 4,096 members follow F-1 and what a later file carries (S9-1, C-12; §4.3) | no cap was approached (S9-1); the run-ahead measured on one driver (S9-3); every file warm in the cache (S9-9); known hashes and stand-in archives (S9-8); one file size (S9-5) | a cold source and a cold re-hash: P11b (spike 6), P11a (O22); Defender (rename retries, the close scan) and the peak free bytes on macOS and Linux exFAT and the Kit SSD: P11a (T11.3a; the Kit SSD is a named limit since P11a's entry, no such hardware, owner 2026-12-15); a 2 GiB run and the `ENOSPC` and `EFBIG` rows: P6; FAT32: P11a's VHD leg; an unplug while staging: P11a, P11b (spike 5) |
+| 10 (T1.4) | Does a detached `cmd.exe` spawned by packaged Electron 43.8.10 outlive the app and its stub, with the exact argument list, environment and working folder, under 12 awkward drive roots and a `subst` letter on NTFS and exFAT; the start file's resume line; the apply lock; a working folder at the path-length limit; a parent inside a job? | Holds: 72 of 72 hand-offs; spawning the `.cmd` itself gives `EINVAL`; rule 1 resumes and counts under 11 of 12 roots (never under a root holding `%PATH%`, a limit of every `.cmd` start file); the handle lock excludes and releases; a working folder of 259 characters or more gives `ENOENT` 2 ms after `spawn()`; inside a kill-on-close job the apply dies with the job (S-P1-11) | the Windows spawn, its environment and the failed-spawn classes (§5.4); rule 1's text (§5.6, with spike 10b's prefix); the cmd lock and the cmd rules (§5.5) | the spike's working folder was the exe's folder, now the resolved drive root (S10-1, §5.4); batch-file locking (S10-2, closed by spike 10b); other system locales (S10-3); `LongPathsEnabled=1` only (S10-6); more root characters, other start forms, UNC roots (S10-7); known hashes (S10-5) | a deep root with `LongPathsEnabled=0` (PC D): P11a (T11.3a, owed); the Japanese-locale VM: a named limit (not among the owner's hardware, 2026-12-15; _Was:_ "the Japanese-locale VM and a deep root with `LongPathsEnabled=0` (PC D): P11a (T11.3a)"); Windows 11 on ARM: walked in P11a on the workflow's reduced rows (§10.4 "As built in P11a"; _Was:_ "P11a (T11.1)"); the extra root characters: P7 (T7.4a); UNC roots: a known limitation (P7, written in PR-7a for the start files and scripts; the app's hand-off written in PR-7b, `known-limitations.md` "App updates: the hand-off", and measured through a loopback path in P11a (§10.4 "As built in P11a", row UNC; _Was:_ "reasoned from the command interpreter's documented behaviour, not run"); _Was:_ "the app's hand-off, T7.D"); the read-only marker failure: P11a (the read-only leg); an exFAT unplug: P11a, P11b (spike 5); the bash half: measured by spike 4a (row 4a); macOS: P11a (spike 3) |
 | 10b (T1.4b) | With `LockBatchFilesWhenInUse` = 1, and then at 0 again: does the apply still remove its own `applying\`, can a running start file be replaced, does rule 1's resume still resume and finish? | At 1 the planned self-delete fails (0 of 18: the new exe's stub inherits the running script's handle); removing first and starting last holds (34 of 34 at 1; the final text v7, 12 of 12 at 0); a resume could never replace its own start file at 1 (0 of 17) until rule 1's `(goto) 2>nul & ` prefix (4 of 4 at 1; at 0, 0 of 136 starts differ from spike 10); at 0 a start file replaced by rename reads on in the new file (12 of 12) | the apply's final line and the CE-1 order (§5.5); rule 1's prefix (§5.6); the start-file replacement's retry and deferral (§5.5); every path ending in one parsed block (§5.6); the cmd rules on locked scripts, `(goto)` and the Restart Manager, and the reason for the 10 s acknowledgement (§5.4, §5.5) | the final line measured at 1 by its parts only (pass 3); the value-1 spawn that ran no line is likely, not proven, the harness's query (P3-2); a lone `apply.cmd` held at the `rmdir` (P3-5, now §5.5 "Nothing to resume"); the prefix ends a calling batch file and a `cmd /k` console (P3-6, §11.3); one cmd build (P3-8) | the final line at 1, 40 value-1 spawns, the lone-`apply.cmd` resume: P7 (T7.2); the value and one self-delete run on each walk host and the Smart App Control PC: P11a (T11.8); `DelayedExpansion=1` with the lock on, start files on a network share: unowned |
 
 ### 10.7 P4 contract vectors (F-1–F-4)

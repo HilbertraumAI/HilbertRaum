@@ -342,6 +342,9 @@ repo:
    `--kit` checks what it ships and leaves the in-app catalog alone (#766). A manifest for a newer
    HilbertRaum is skipped the same way (no file of it is judged, so `--strict` ignores its weight),
    and `--kit` fails on any such skip: a Kit ships only manifests its own app can use.
+   `--strict` is for a drive that holds the whole catalog: on a DIY drive that holds only some of the
+   models, run `verify-models` without `--strict` and expect `MISSING` for the ones it does not hold
+   (with `--strict` it exits 1 there, with one line per missing weight and the verdict "drive is not sellable").
 
 An update does not edit your `workspace/` files itself. The first time a newer version opens the
 workspace it may upgrade the database inside it (new columns, indexes and search tables) and

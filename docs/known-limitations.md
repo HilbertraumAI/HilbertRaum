@@ -5134,7 +5134,9 @@ the hand-off" below). The limits PR-7a's reviews accepted, beside those the reco
   this drive's app can be taken over by that running app (only one HilbertRaum runs at a time) and is
   still counted here as a start of the new version that did not open; three such starts make the start
   file go back to the previous version. Start files of later versions are to tell this case apart
-  ([`app-updates.md`](app-updates.md) §11.3).
+  ([`app-updates.md`](app-updates.md) §11.3). Measured by the update walk in P11a: three such starts,
+  each ended after about 1.3 seconds, and the drive went back to the previous version (§10.4 "As built
+  in P11a", rows TK-S and TK-O).
 - **On macOS and Linux the start files have no test for an app that is still starting.** In the rare
   state in which the first sold version's start files stand at the top level while
   `updates/unconfirmed.txt` names the version there (after an update that could not replace them), a
@@ -5183,9 +5185,14 @@ limits its reviews accepted, beside those the record lists (its §11.3):
   after 10 seconds HilbertRaum says "The update couldn’t start." and closes, and its text names a
   security program as the likely cause, not the network path. The update stays prepared; each try ends
   the same way, at most three per computer until it is restarted. Install updates with the drive
-  attached to the computer itself. Reasoned from the command interpreter's documented behaviour and the
-  hand-off's rules, not run ([`app-updates.md`](app-updates.md) §5.4 "Start acknowledgement", §10.6
-  row 10).
+  attached to the computer itself. Measured by the update walk through a loopback path
+  (`\\localhost\…`: the computer's own disk reached as a network path), not through a second
+  computer. On the measured PC HilbertRaum itself starts from that path; each of three tries ended
+  about 10 seconds after the press, and the fourth start offered no further try. On a computer
+  where HilbertRaum does not start from such a path at all, the walk starts it once from the same
+  folder under its ordinary name as a control, records that as the limit there, and does not count
+  the row as passed ([`app-updates.md`](app-updates.md) §5.4 "Start acknowledgement", §10.4 "As built
+  in P11a", §10.6 row 10).
 - **The check for a synced folder sees the common services only.** HilbertRaum refuses to install an
   update in a folder that OneDrive or Dropbox keeps in sync on Windows, or in the cloud folders of
   macOS (on Linux the same paths), but it does not see iCloud for Windows, Box Drive, Nextcloud's
@@ -5225,3 +5232,139 @@ limits its reviews accepted, beside those the record lists (its §11.3):
   share: a start can be slow, and a dropped connection can damage them. Your workspace stays on the
   drive. This is not caused by updates; the update's measurements ran on a local folder only
   ([`app-updates.md`](app-updates.md) §10.6, row 8).
+
+## App updates: what the update walk measured, and what it did not ([`app-updates.md`](app-updates.md) §10.4, §10.5)
+
+The update wave's phase P11a (PR-11a) changed no product behaviour of its own; it carries one engine
+fix from `master` that its walk found (#1101, the engine install on an exFAT drive). It ran the update
+walk: real test builds that take a real update, on four of GitHub's hosted systems and on the
+project's one Windows PC, with the owner pulling a stick for some rows. It also ran stage A of the
+test-drive acceptance.
+The results are in the record ([`app-updates.md`](app-updates.md) §10.4 "As built in P11a", §10.5).
+This section names what those runs did not measure. Each limit says where it was decided. "Owner
+2026-12-15" is the owner's choice of scope and hardware at the phase's entry.
+
+Time and media:
+
+- **The restart's time with the drive on a USB 2 port is not measured**, on Windows or on a Mac. The
+  one USB 2 stick left the USB bus twice under the test's load, and the owner then skipped that leg
+  (2026-12-15). The dialog keeps "This can take a few minutes". Measured on Windows: a USB 3 stick,
+  worst 59.7 seconds from **Restart and update** to "Unlock your workspace".
+- **The measured restart time is from one USB 3 stick on one computer.** Three runs with a workspace of
+  about 1 GB took 59.7, 46.2 and 49.5 seconds. The walk's rounding rule gives "2 minutes" for that
+  case only; it is not the dialog's number. Locking the workspace was the largest part, about 30
+  seconds per GB, so a larger workspace takes longer. The security program did not scan the walk's
+  folder during these runs (below).
+- **The Kit's own SSD, an SD card with a lock switch and a USB 2 stick on a Mac are not tested.** None
+  was among the hardware for this phase (owner 2026-12-15).
+- **Quit in the notice "This drive has a newer version of HilbertRaum", pressed while an update file
+  is still being copied in, is not measured.** The walk did not reach that moment in three tries on a
+  fast disk, and its try on the slow USB 2 stick did not run (the skipped USB 2 leg).
+- **The AI engine's cases that name USB 2 ran on a USB 3 stick**: the start's delay with two leftover
+  folders, the first answer after a re-plug, and the knowledge-pack and dictation tools (the review of
+  the phase's engine rows, 2026-12-16).
+- **The first dictation was timed with a generated tone**, not a microphone (the same review).
+
+The security program:
+
+- **Most of the walk's rows on the stick ran in a folder the security program did not scan.** The
+  walk's folder on the USB 3 stick was excluded from Norton's scans from 2026-12-15 to 2026-12-17. The
+  restart's time, the first run of the engine rows and the second-Kit rows' runs before the last check
+  are therefore unscanned results; the last check's second-Kit rows began at the minute the exclusion
+  was removed. The rows with the owner on a second stick, and the last check of the engine rows, ran
+  scanned.
+- **Under Norton, a llama.cpp file of the AI engine was flagged three times.** At the last check, right
+  after an engine install from inside the app, Norton flagged one; the owner made an exception and the
+  model then ran. In stage A Norton quarantined one twice; the owner restored it. The engine installs
+  in the rows with the owner, on the scanned second stick, met no Norton action that the run recorded.
+  Which file, which start and why Norton acts is not established. What to do:
+  [`troubleshooting.md`](troubleshooting.md), "The AI engine can't run on this computer".
+- **The update path on a computer with Defender only is not measured yet.** The Defender-only PC is
+  one of the owner's hardware legs, still owed.
+
+The AI engine:
+
+- **A library of the AI engine that another program locks after the app's first check in a session**
+  makes the model start fail; the app then blames the model and does not try that model again in the
+  session (until the app restarts, the engine is installed again, or the model is checked with "Verify
+  checksum" or downloaded again). #1102, open; owner 2026-12-16: fix after this phase.
+- **On a PC whose engine has no separate CPU copy, four cases were not walked**: an interruption while
+  that copy is carried over, a reinstall refused by the running model, the server a killed app leaves
+  behind, and a held marker of that copy alone. The engine's own tests cover the states (the review of
+  the phase's engine rows). The walk's rows for them pass with those halves marked as not walked.
+- **A killed engine download leaves its partial archive in the engine folder.** Already recorded
+  ([`app-updates.md`](app-updates.md) §6.7); the walk saw it (7.5 MB left after a kill).
+- **The older engine was only started**, not asked for an answer, after an interrupted update: it
+  hangs mid-chat on the measured PC's graphics card (the same review).
+- **An engine folder on a synced cloud folder is not measured**: no such folder on the measured PC.
+- **On a write-protected drive, the unlock screen says only "Could not open the workspace."** It does
+  not say that the drive is write-protected. Seen by the walk's write-protection row; a wording point
+  for later, not a fault of the update path.
+- **A Kit started on a second PC after its update is not measured** until the owner's second-PC row
+  (Q14) has run.
+
+The walk's reach:
+
+- **On Windows on ARM, macOS and Linux the walk runs a reduced set of rows**: the builds, one import
+  with the update's good path, one update killed in the middle and recovered, and the fallback to the
+  previous version. The whole walk runs on Windows x64 only (owner 2026-12-15). Every other kill point
+  on those systems rests on the update scripts' own test cases, not on a walk with a real app.
+- **The owner's hardware legs are still owed**: a Windows PC with Defender only, a Mac and a Linux
+  desktop with an exFAT stick. Until they have run, no real Mac and no real Linux computer has taken
+  an update from a real stick.
+- **The walk's rows on a real stick (its part 3) were not run again in this phase.** Their last run is
+  the earlier phase's (2026-12-14). On GitHub's computers the fallback row runs on a stand-in folder,
+  not on a stick.
+- **The Windows rows added in this phase ran on one computer and one Windows build** (Windows 11 Pro,
+  Insider build 26300, x64, Norton active). After the walk's last corrections, the rows that need the
+  owner at the computer and the timing row were not run again.
+- **Two moments of an update are read, not walked**: the app between starting the update script and
+  its own exit, and the old app's unpacking stub while the update is handed on. Both were read again
+  as harmless; the four other moments the earlier walk had left out are now walked.
+- **A row can pass with a part of it not walked.** Where this computer cannot produce a case (no
+  separate CPU copy; no knowledge pack or speech model given to the run), the row says so in its notes
+  and still counts as passed (the phase's exit review, 2026-12-17). The record's result table names
+  each such part.
+- **A walk build's file list is not compared with a release build's.** The compare was planned for
+  this phase and not built. A walk build is packaged from the same source by the same tool, with its
+  own package name.
+- **One test row that runs on macOS and Linux only first runs under the real test runner in PR-11a's
+  own CI.** It checks that a system name one character too long in an update's lock file is read as
+  absent. Before the pull request it was proved once on Linux, in a hand-made bundle under WSL; macOS
+  was not run.
+- **Stage A shows that the engine update is offered, not that it installs.** With the drive's policy
+  off nothing can be installed. With downloads allowed, the engine stayed the old one over one session
+  of the candidate. The install itself is stage B's. Stage A's candidate is one app-source commit
+  behind the phase's head (the exFAT engine fix #1101).
+
+Cases the phase's design set aside (2026-12-15):
+
+- **An older version meeting the browser profile of a newer Electron is not measured.** Release 1 and
+  its test versions share one Electron, so only that case was walked: an older version started on the
+  profile a newer one wrote and showed its window. HilbertRaum keeps five settings in that profile
+  (the language, panels folded away, hidden update reminders); one it cannot read is lost, and a
+  reminder shows again.
+- **The update scripts in a folder that Windows' own cloud-files support manages are tested by
+  reasoning only.** Those 30 cases need a synced folder made for the test; none was made, and the
+  tests never use a person's own OneDrive. The app still refuses the folders of the common services
+  before an update is installed ("The check for a synced folder sees the common services only" above).
+- **A drive that refuses exactly one write is not tested on Windows.** In four cases one record file
+  of an update is created but stays empty while every other write succeeds; nothing in Windows'
+  command interpreter can produce that without changing the computer. The scripts read each such file
+  back before they rely on it.
+- **With Windows' `LockBatchFilesWhenInUse` set to 1, three cases cannot happen.** A start file cannot
+  then be replaced while it waits for a key, so the three tests of that case run only at Windows'
+  default value 0, where they pass.
+- **A drive updated for two systems at once is tested with prepared files only.** The test versions
+  carry one system each, so no walk updated a drive that holds the Windows app and the Mac app
+  together. That the old app leaves the top folder first, and that three good starts do not count
+  while the other system has not yet confirmed, is proved by the scripts' test cases.
+- **A managed Windows PC (joined to an organisation's domain, with its policies) is not measured.**
+
+Hardware and systems the owner did not pick (2026-12-15):
+
+- **Windows with a Japanese system locale** (the start file's resume under a code page that is not
+  UTF-8).
+- **A second Mac or a second macOS version**, and **Ubuntu 25.10 and Fedora** beside the one Linux
+  desktop.
+- **A redirected or roaming application-data folder** ("App updates: the hand-off" above).

@@ -1237,9 +1237,10 @@ version's starts on the drive, whichever computer they were made on, until the v
 **"The update in progress could not continue from here."** (`UPD-LAUNCH-FALLTHROUGH`) An update was cut
 short, for example by switching the computer off or pulling the drive while it ran. The launcher
 normally finishes it at the next start; this time it could not, because the update's script for this
-kind of computer is not on the drive (the update was started on a Windows, Mac or Linux computer of
-another kind), because the drive cannot be written (a USB stick or SD card with its lock switch on), or
-because it has already tried three times. It then starts the app it finds on the drive, as it is. What
+kind of computer is no longer on the drive (a security program may have removed it, or the update's
+last step was held up on a Windows, Mac or Linux computer of another kind), because the drive cannot
+be written (a USB stick or SD card with its lock switch on), or because it has already tried three
+times. It then starts the app it finds on the drive, as it is. What
 to do: if HilbertRaum then offers **Continue the update**, choose it: HilbertRaum closes, finishes the
 update from this computer and opens again. If the update was started on another kind of computer,
 you can also start the drive there once so the update finishes; if the drive is write-protected, make
@@ -1367,7 +1368,7 @@ screen's **Updates and help…** also show the **Last update attempt**.
 | Reference | What it means | What to do |
 |---|---|---|
 | `UPD-UPDATED` | HilbertRaum was updated to the version the message names, for every system on the drive. | Nothing. The first start on each computer can take a little longer. |
-| `UPD-FALLBACK` | The new version didn't start properly, so the drive is back on the previous version. Your workspace is unchanged. | Choose **Try again** and pick the update file once more. If the new version doesn't start then either, the computer's security settings may be stopping it: try another computer or ask your IT administrator. |
+| `UPD-FALLBACK` | The new version didn't start properly, so HilbertRaum is back on the previous version on this kind of computer. On a drive that carries the app for several systems (Windows, Mac, Linux), the apps for the other systems stay on the new version. Your workspace is unchanged. | Choose **Try again** and pick the update file once more. If the new version doesn't start then either, the computer's security settings may be stopping it: try another computer or ask your IT administrator. |
 | `UPD-FALLBACK-AGAIN` | Once more, the new version didn't start properly. | Ask your IT administrator to allow HilbertRaum on the computer, or install the update on another computer. After the update, the drive starts only on computers that allow the new version. |
 | `UPD-BLOCKED` | The computer's security settings stopped the new version from starting. | As for `UPD-FALLBACK-AGAIN`. |
 | `UPD-TIMEOUT` | The update isn't finished, because HilbertRaum didn't close in time. | Choose **Continue the update** (close the message first if you can't see the button). If that doesn't help, restart the computer, then double-click **Start HilbertRaum** on the drive. |

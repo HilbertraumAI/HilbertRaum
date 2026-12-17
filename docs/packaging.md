@@ -1684,6 +1684,89 @@ leg's last build: the release's own install still runs on the bundled npm). Pinn
 would make the two installs byte-identical, at the cost of exercising a new step for the first time
 on a tag (a release leg has no PR gate ahead of it) — a deliberate, registered residual.
 
+### The update walk workflow — `update-walk.yml` (app-update W-35, P11a)
+
+A workflow of its own, beside `ci.yml` and `release.yml`. It runs the packaged update walk
+(`apps/desktop/tests/manual/update-walk.test.ts`, as it is, never a copy): real test builds of the
+checkout take a real, test-signed update on GitHub's hosted runners. What the walk checks and what it
+found is in [`app-updates.md`](app-updates.md) §10.4; this section is the workflow's rules as built.
+
+| | `ci.yml` | `release.yml` | `update-walk.yml` |
+|---|---|---|---|
+| Runs on | pull requests and pushes to `master` | a tag, or a dispatch | a push to a `walk/**` branch, or a dispatch; never a pull request, a schedule or a tag |
+| Does | the tests, on every leg | builds the release packages into a draft | builds two test versions and walks an update between them |
+| Required for a merge | yes (`ci-success`) | no | no |
+| Counted by | branch protection | the release ritual | `check-draft.mjs`, for a release offered to Kits |
+
+**When it runs.** A dispatch needs the file on `master`, so before the pull request that brings a
+change to the walk, the walk runs by a push of that commit to a `walk/**` branch (removed again after
+the run). One run per ref at a time: a newer push cancels the older run. `check-draft.mjs` counts a
+green run on a release tag's commit only when the workflow's name is `update-walk` and the run was
+started by a push or a dispatch (app-update CF-92). Never rename the workflow: the name is how earlier
+tags' walks are found.
+
+**The four jobs and their rows** (the owner chose a reduced row set off Windows x64, 2026-12-15):
+
+| Job | Runner | Time limit | Walks | Rows its check wants |
+|---|---|---|---|---|
+| `windows-2025` | `windows-2025`, x64 | 200 min | parts 0, 1 and 2, whole | 18 |
+| `windows-11-arm` | `windows-11-arm`, with an x64 Node (the x64 app runs under emulation) | 165 min | part 0; `G0`, `W1`, `K1` of part 1; `G0` and `F-E` of part 3 on a stand-in stick (`subst W:` over a folder of the runner's temp folder, removed again at the job's end) | 5 |
+| `macos-15` | `macos-15`, arm64 | 230 min | part 0; `W1`, `K1`; `F-E` | 3 |
+| `ubuntu-24-04` | `ubuntu-24.04`, x64 | 240 min | part 0; `W1`, `K1`; `F-E`; under the walk's own Xvfb, with xdotool | 3 |
+
+Part 0 builds the old and the new test version and the stub with `scripts/release/walk-build.mjs` and
+signs the update files with a key made in that process and never written. `W1` imports an update and
+applies it, `K1` kills an update in the middle and recovers it, `F-E` is the fallback to the previous
+version. Part 3 as a whole (a real exFAT stick) and parts 4 to 7 (sticks, a model, the AI engine, the
+owner) run on the project's own Windows PC, not here.
+
+**Every job, in this order.** Checkout without a token; Node `24.23.0`, exact, with no npm cache; a
+check of Node's architecture; the runner-facts step (one `runner fact:` line per fact, the only step
+that may fail without failing the job; on macOS it also runs two full-drive states of the start file's
+counter and asserts nothing); `npm ci`; the cache step; the check of the cached Electron zip against
+the lockfile's checksum; the walk steps, each started by `node` from the tree, never `npx`; the row
+check. Every `run` step and every upload has a time limit, and each job's limit is at least the sum of
+its steps' limits.
+
+**The cache step** (app-update CF-49) is the only build with the network on: the release config's own
+build (`npm run package:win -- -- --publish never` on Windows, `npm run package -- -- --publish never`
+on macOS and Linux, never publishing) fills the Electron and electron-builder caches. The walk's own
+builds then run with every proxy variable pointed at a dead address, so a build that needs the network
+fails there. On Linux one more step installs Xvfb and xdotool when the image lacks them (their absence
+fails the job), and ImageMagick for the walk's pictures of the display (its absence does not).
+
+**The row check** (`scripts/release/walk-row-check.mjs <part>:<row> …`). The walk writes each row's
+result into its run marker: `passed`, `failed`, or `stopped` (cut short by one of the walk's own
+bounds, never a pass). After the last walk step the script reads the marker and fails the job unless
+every row named for that job is `passed`. This is what keeps a `-t` filter that matches no row, or a
+renamed row, from turning a job green. It reads rows of parts 0 to 7.
+
+**What is uploaded, and what never is.**
+
+- The Windows jobs upload nothing. No job uses an Actions cache or an npm cache.
+- The macOS and Linux jobs each upload **one run artifact, kept one day** (owner 2026-12-15), for the
+  owner's walk on real hardware: `walk-<macos-arm64|linux-x64>-vA-0.1.66-e2e-vB-0.1.67-e2e-run-<run
+  id>-<attempt>`. It holds a `tar.gz` of a Kit-shaped test drive of the old test version (the start
+  files, the app, `config/drive.json`, the model manifests; no `updates/`), the new version's update
+  file, and `SHA256SUMS.txt` (also printed in the log). `scripts/release/walk-artifact.mjs pack` makes
+  it and `walk-artifact.mjs check` must pass before the upload.
+- On a failure only, those two jobs also upload the walk's logs folders, kept one day
+  (`walk-diag-<system>-run-<run id>-<attempt>`: the walk log, the timing, each start's output and, on
+  Linux, pictures of the display), after the same check. Every job prints the walk log, the timing and
+  the build logs into the job log when a step failed.
+- Never uploaded: the signing key (it exists only in part 0's process memory), anything of the walk's
+  run folder, a link, a secret. The check refuses private-key material, links and any file from a run
+  folder. The workflow has `permissions: contents: read`, uses no secret and no token, and its actions
+  are `release.yml`'s, pinned at the same commits.
+- These are test builds with a throw-away key and their own package name
+  (`@hilbertraum/desktop-walk`). A product build does not trust that key, so a walk update file
+  installs on a walk build only.
+
+**Tests that hold the workflow to this** (they run in `npm test`): `update-walk-workflow.test.ts` (the
+triggers, the name `check-draft.mjs` counts, the permissions, the pinned actions, the jobs' rows and
+filters, the uploads, the time limits), `walk-row-check.test.ts` and `walk-artifact.test.ts`. A change
+to the workflow's steps still first runs at a push to a `walk/**` branch.
+
 ### The release ritual (app-update W-23)
 
 This is the owner's checklist for a release. It is written from the tools as built in P5 and was
@@ -2027,8 +2110,10 @@ node --no-warnings scripts/release/check-draft.mjs pre --tag v<version> --kind k
   - `… is not above Latest …`: the kind is wrong, or the number is.
   - a floor is raised: such a release is never offered to the Kit channel. It goes to a floor line.
   - no green update walk on the tag's commit. Run the walk. `--walk-waiver "<reason>"` is your
-    written exception only; the reason is printed for the release record. (The walk workflow is
-    P11a's. Until it exists every run needs the waiver.)
+    written exception only; the reason is printed for the release record. (The walk workflow
+    exists since P11a, "The update walk workflow" above. A green run on the tag's commit comes from
+    a dispatch of `update-walk.yml` on that commit, once the workflow is on `master`, or from a
+    push of that commit to a `walk/**` branch. Until one has run there, a run needs the waiver.)
   - a family is missing from `engines`: a breaking release. `--confirm-engine-break <family>` is your
     written decision, never a way past a mistake.
   - `engine_min` is above an earlier release's pin: also a breaking release, and it has no flag. The
