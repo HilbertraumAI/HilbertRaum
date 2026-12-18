@@ -898,6 +898,8 @@ describe('the cases this file leaves, each to its owner, by id', () => {
     'handoff/synced-folder.json': { contract: 'words', schema: 'words', how: 'words', win32: 'updates-synced-folder.test.ts (A1)', posix: 'updates-synced-folder.test.ts (A1)', import: HERE },
     'handoff/token.json': { contract: 'words', schema: 'words', how: 'words', token: HERE, busy: HERE, progress: HERE, cancel: HERE, dialog: `${C}; its macSentence here too (confirm\u{2019}s mac, T7.1 part C)` },
     'offers/offers.json': { contract: 'words', schema: 'words', offers: HERE, places: C, matrix: HERE, importWhileInProgress: HERE },
+    // P8's addendum (T8.0g): the "Go back" offers and the press on "Continue going back"; T7.5b names its rows.
+    'offers/offers-p8.json': { contract: 'words', schema: 'words', matrix: 'T7.5b (PR-8a)', press: 'T7.5b (PR-8a)' },
     // T7.9 part B (recorded; was 'T7.9' for each section).
     'offers/older-than-drive.json': {
       contract: 'words',
