@@ -55,3 +55,10 @@ drive's app that end with this system's marker present, and 26 of those assert `
 (`cf-first-system-confirms` among them); all stand as written, and no byte of `../confirm/` changes. T8.3 keeps the P7
 harnesses (`updates-confirm`, `updates-notice`, `updates-service`) building the service with no hook, and adds one row
 that runs `confirm/`'s base `updated` with the hook passed and meets `order.json` `or01`.
+
+**Correction, 2026-12-19 (T8.3's STOP; the orchestrator, from the record):** `trigger.json` `tr06-applying-present`
+held only `updates/applying/handoff.txt`, which the start step (1) removes (record 5.4 "A finished or dead
+`applying/`", reason `no-script`) before `confirm()` runs, so the folder no longer stood when the hook was judged and the
+case could not hold. Its `updates/applying/` is now an update in progress that step (1) leaves (the scripts,
+`started`, `journal.txt`, `step-saved`, as `../confirm/cases.json` `cf-applying-exists-version-at-the-root`), so "no
+entry stands at `updates/applying`" (6.9 "The trigger") is what keeps the hook from running. No other case changes.

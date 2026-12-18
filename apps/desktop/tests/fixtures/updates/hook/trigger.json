@@ -119,7 +119,7 @@
     },
     {
       "id": "tr06-applying-present",
-      "why": "\"The trigger\": no entry at updates/applying (and the post-update steps run \"none of them while updates/applying/ exists\")",
+      "why": "\"The trigger\": no entry at updates/applying (and the post-update steps run \"none of them while updates/applying/ exists\"); the folder is an update in progress, which the start step (1) leaves (5.4; ../handoff/schema.md `atStart`), so it still stands when the hook would run (T8.3 STOP, the orchestrator 2026-12-19: a handoff.txt alone was removed by step (1), reason no-script)",
       "host": {
         "running": "1.1.0",
         "packaged": true
@@ -136,6 +136,30 @@
               "boot {boot}"
             ],
             "eol": "lf"
+          },
+          "updates/applying/apply.cmd": {
+            "script": "apply.cmd"
+          },
+          "updates/applying/apply.sh": {
+            "script": "apply.sh"
+          },
+          "updates/applying/started": {
+            "empty": true
+          },
+          "updates/applying/journal.txt": {
+            "lines": [
+              "journal 1",
+              "version 1.2.0",
+              "mode forward",
+              "to 1.2.0",
+              "from-win32 1.1.0",
+              "from-darwin 1.1.0",
+              "from-linux 1.1.0"
+            ],
+            "eol": "lf"
+          },
+          "updates/applying/step-saved": {
+            "empty": true
           }
         }
       },
