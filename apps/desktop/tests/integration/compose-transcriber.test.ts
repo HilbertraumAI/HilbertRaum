@@ -18,6 +18,7 @@ import {
 } from '../../src/main/services/transcriber'
 import type { TranscriberMissing } from '../../src/shared/types'
 import { REPO_ROOT } from '../helpers/repo-files'
+import { bundleOnly, NO_MANIFEST_SOURCES } from '../helpers/manifest-sources'
 
 // Issue #497 — the post-install transcriber re-selection, the transcriber twin of the issue-#40 translator hook
 // (compose-translator.test.ts). `composeTranscriberSlot` is the ONE construction `composeServices` (startup) and
@@ -99,10 +100,10 @@ describe('composeTranscriberSlot — the Silero VAD file as the second required 
     const { root, manifestsDir } = tempDriveWithVad()
     installBinary(root)
     installWeight(root)
-    expect(composeTranscriberSlot({ rootPath: root, manifestsDir, bundledManifestsDir: null, checkModel }).transcriber).toBeNull()
+    expect(composeTranscriberSlot({ rootPath: root, manifestSources: bundleOnly(manifestsDir), bundledManifestsDir: null, checkModel }).transcriber).toBeNull()
 
     writeFileSync(join(root, 'models', 'transcriber', VAD_NAME), 'vad-bytes')
-    const transcriber = composeTranscriberSlot({ rootPath: root, manifestsDir, bundledManifestsDir: null, checkModel }).transcriber
+    const transcriber = composeTranscriberSlot({ rootPath: root, manifestSources: bundleOnly(manifestsDir), bundledManifestsDir: null, checkModel }).transcriber
     expect(transcriber).toBeInstanceOf(WhisperCliTranscriber)
     expect((transcriber as WhisperCliTranscriber).vadModelPath).toBe(join(root, 'models', 'transcriber', VAD_NAME))
   })
@@ -118,7 +119,8 @@ function fakeTranscriber(): Transcriber {
 
 describe('refreshTranscriberSlot (#497 — the hook body both install paths share)', () => {
   function slot(root: string, manifestsDir: string | null, transcriber: Transcriber | null = null) {
-    return { transcriber, paths: { rootPath: root }, manifestsDir, bundledManifestsDir: null, isDev: false, checkModel }
+    const manifestSources = manifestsDir === null ? NO_MANIFEST_SOURCES : bundleOnly(manifestsDir)
+    return { transcriber, paths: { rootPath: root }, manifestSources, bundledManifestsDir: null, isDev: false, checkModel }
   }
 
   it('leaves a LIVE instance untouched — same object, no re-composition', () => {
@@ -140,7 +142,7 @@ describe('refreshTranscriberSlot (#497 — the hook body both install paths shar
       get paths(): { rootPath: string } {
         throw new Error('paths unreadable')
       },
-      manifestsDir: null,
+      manifestSources: NO_MANIFEST_SOURCES,
       bundledManifestsDir: null,
       isDev: false,
       checkModel
@@ -303,7 +305,7 @@ describe('composeTranscriberSlot (#527 — the slot and its reason from one reso
   it('walks a fresh drive from "both missing" to "engine" to selected', () => {
     const { root, manifestsDir, appDir } = tempDrive()
     writeRuntimeSources(appDir)
-    const deps = { rootPath: root, manifestsDir, bundledManifestsDir: appDir, checkModel }
+    const deps = { rootPath: root, manifestSources: bundleOnly(manifestsDir), bundledManifestsDir: appDir, checkModel }
     expect(composeTranscriberSlot(deps)).toEqual({
       transcriber: null,
       missing: 'model-and-engine'
@@ -322,25 +324,25 @@ describe('composeTranscriberSlot (#527 — the slot and its reason from one reso
     const { root, manifestsDir, appDir } = tempDrive()
     writeRuntimeSources(appDir)
     installBinary(root)
-    expect(composeTranscriberSlot({ rootPath: root, manifestsDir, bundledManifestsDir: appDir, checkModel }).missing).toBe('model')
+    expect(composeTranscriberSlot({ rootPath: root, manifestSources: bundleOnly(manifestsDir), bundledManifestsDir: appDir, checkModel }).missing).toBe('model')
   })
 
   it('the issue’s drive: speech model installed, no engine, and no engine build for this OS', () => {
     const { root, manifestsDir, appDir } = tempDrive()
     writeRuntimeSources(appDir, otherOs())
     installWeight(root)
-    expect(composeTranscriberSlot({ rootPath: root, manifestsDir, bundledManifestsDir: appDir, checkModel })).toEqual({
+    expect(composeTranscriberSlot({ rootPath: root, manifestSources: bundleOnly(manifestsDir), bundledManifestsDir: appDir, checkModel })).toEqual({
       transcriber: null,
       missing: 'engine-unsupported'
     })
   })
 
   // #842: the reason asks the pins the in-app installer uses, the app's own, not the drive's yaml
-  // (on a launcher start `manifestsDir` is the drive's copy, which can predate the app).
+  // (the drive's copy, the F-28 overlay, can predate the app).
   it('asks the app’s engine pins whether the voice engine could be fetched, never the drive’s (#842)', () => {
     const { root, manifestsDir, appDir } = tempDrive()
     installWeight(root)
-    const deps = { rootPath: root, manifestsDir, bundledManifestsDir: appDir, checkModel }
+    const deps = { rootPath: root, manifestSources: bundleOnly(manifestsDir), bundledManifestsDir: appDir, checkModel }
     writeRuntimeSources(manifestsDir, otherOs()) // the drive's yaml: no build for this system
     writeRuntimeSources(appDir) // the app's: one
     expect(composeTranscriberSlot(deps).missing).toBe('engine')
@@ -353,7 +355,7 @@ describe('composeTranscriberSlot (#527 — the slot and its reason from one reso
     const { root } = tempDrive()
     installBinary(root)
     installWeight(root) // both pieces ARE on the drive: only the missing manifests dir keeps the slot empty
-    expect(composeTranscriberSlot({ rootPath: root, manifestsDir: null, bundledManifestsDir: null, checkModel })).toEqual({ transcriber: null, missing: 'model' })
+    expect(composeTranscriberSlot({ rootPath: root, manifestSources: NO_MANIFEST_SOURCES, bundledManifestsDir: null, checkModel })).toEqual({ transcriber: null, missing: 'model' })
   })
 
   it('composeServices carries the reason alongside the slot', () => {
@@ -362,7 +364,7 @@ describe('composeTranscriberSlot (#527 — the slot and its reason from one reso
     installWeight(root)
     const services = composeServices({
       rootPath: root,
-      manifestsDir,
+      manifestSources: bundleOnly(manifestsDir),
       bundledManifestsDir: appDir,
       rerankerDevicePosture: () => 'cpu',
       rerankerRequestCeiling: () => Infinity,
@@ -379,7 +381,7 @@ describe('refreshTranscriberSlot keeps the reason in step (#527)', () => {
       transcriber: null as Transcriber | null,
       transcriberMissing: undefined as TranscriberMissing | null | undefined,
       paths: { rootPath: root },
-      manifestsDir,
+      manifestSources: manifestsDir === null ? NO_MANIFEST_SOURCES : bundleOnly(manifestsDir),
       bundledManifestsDir,
       isDev: false,
       checkModel

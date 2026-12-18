@@ -28,6 +28,7 @@ import { START_READS, stoppedStatus } from './chat-runtime-stub'
 import { CATALOG_MANIFESTS } from './gpu-fixtures'
 import { ANY_SENDER } from './ipc'
 import { rawManifest, writeManifest } from './manifest-fixtures'
+import { NO_MANIFEST_SOURCES } from './manifest-sources'
 import { workspaceStandIn } from './workspace-stand-in'
 
 export { committingRuntime, START_READS, stoppedStatus, stubChatRuntime, type StubChatRuntime, type StubChatRuntimeOptions } from './chat-runtime-stub'
@@ -129,6 +130,8 @@ export function ctxWith(root: string, db: Db, over: Record<string, unknown> = {}
     // #477: pendingModelSwitches is required — startModelRuntime's committed-switch branch
     // calls it unconditionally now (no more `?.`/`??` fallback). `over` can still replace it.
     pendingModelSwitches: createPendingModelSwitchCounter(),
+    // App-update F-28 (T8.1): no manifest folder unless `over` names one, as an absent `manifestsDir` read before.
+    manifestSources: NO_MANIFEST_SOURCES,
     ...over
   } as unknown as AppContext
 }

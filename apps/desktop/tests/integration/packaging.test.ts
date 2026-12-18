@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, sep } from 'node:path'
 import * as ts from 'typescript'
@@ -21,6 +21,9 @@ import {
 } from '../helpers/asar-layout'
 import { builderConfig, DESKTOP_ROOT, filesUnder, lockPackages, REPO_ROOT, repoText, type BuilderConfig } from '../helpers/repo-files'
 import { KIT_PLATFORM_SPECS } from '../../src/main/services/commercial-drive'
+import { resolveAppSkillsDir } from '../../src/main/services/drive'
+import { discoverModelManifests, resolveBundledManifestsDir } from '../../src/main/services/models'
+import { START_FILE_NAMES } from '../../src/main/services/updates/drive-release'
 import { APP_SCHEME } from '../../src/main/app-protocol'
 import { validateRuntimeSources } from '../../src/shared/runtime-sources'
 
@@ -1395,5 +1398,48 @@ describe("release.yml's release side: pinned labels, the payload job, the Linux 
     const families = validateRuntimeSources(parseYaml(repoText('model-manifests', 'runtime-sources.yaml'))).families ?? {}
     expect(Object.keys(payload.engines).sort()).toEqual(Object.keys(families).sort())
     expect(payload.engine_min).toEqual(payload.engines)
+  })
+})
+
+// App-update F-28 (record docs/app-updates.md §6.2 "The bundled files", T8.1): the packaged app reads its model
+// definitions and app skills from itself, and carries the drive files the reconcile (§6.3) and "Go back" (§6.10) write
+// from. third-party-notices.test.ts holds the exact list; these rows hold where each entry lands for what reads it.
+describe('electron-builder bundles what the app reads from itself, where its readers look (app-update F-28)', () => {
+  const resources = (): Array<{ from: string; to: string }> => builderConfig().extraResources as Array<{ from: string; to: string }>
+
+  it('the packaged app resolves its manifests and its app skills to the bundled copies', () => {
+    // A resources folder as electron-builder lays one out: each entry's `from` copied to `<resources>/<to>`.
+    const packed = mkdtempSync(join(tmpdir(), 'hilbertraum-packaging-resources-'))
+    for (const { from, to } of resources()) cpSync(join(DESKTOP_ROOT, from), join(packed, ...to.split('/')), { recursive: true })
+    const appPath = join(packed, 'app.asar')
+    const manifests = resolveBundledManifestsDir({ isPackaged: true, resourcesPath: packed, appPath })
+    expect(manifests).toBe(join(packed, 'model-manifests'))
+    expect(discoverModelManifests({ bundled: manifests, overlay: null }).manifests.length).toBeGreaterThan(0)
+    const skills = resolveAppSkillsDir({ isPackaged: true, resourcesPath: packed, appPath })
+    expect(skills).toBe(join(packed, 'app-skills'))
+    // ... and each holds what its reader reads (two swapped `to`s would still resolve).
+    const skillFolders = readdirSync(skills as string, { withFileTypes: true }).filter((e) => e.isDirectory())
+    expect(skillFolders.length).toBeGreaterThan(0)
+    for (const e of skillFolders) expect(existsSync(join(skills as string, e.name, 'SKILL.md')), e.name).toBe(true)
+  })
+
+  it('every start file name is bundled under drive-content/ from launchers/, the reconcile\'s source for it', () => {
+    for (const name of START_FILE_NAMES) expect(resources(), name).toContainEqual({ from: `../../launchers/${name}`, to: `drive-content/${name}` })
+  })
+
+  it('every script of launchers/apply/ is bundled under apply/, for "Go back"', () => {
+    const names = readdirSync(join(REPO_ROOT, 'launchers', 'apply'))
+    expect(names.length).toBeGreaterThan(0)
+    for (const name of names) expect(resources(), name).toContainEqual({ from: `../../launchers/apply/${name}`, to: `apply/${name}` })
+  })
+
+  it('each drive-content/ entry is one repo file, under its own name, at the drive root or in docs/', () => {
+    const entries = resources().filter((r) => r.to.startsWith('drive-content/'))
+    expect(entries.length).toBeGreaterThan(0)
+    for (const { from, to } of entries) {
+      expect(to, from).toMatch(/^drive-content\/(?:docs\/)?[^/]+$/)
+      expect(to.split('/').pop(), from).toBe(from.split('/').pop())
+      expect(statSync(join(DESKTOP_ROOT, from)).isFile(), from).toBe(true)
+    }
   })
 })

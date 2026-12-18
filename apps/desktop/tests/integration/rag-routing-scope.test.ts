@@ -40,6 +40,7 @@ import { skillInstallId } from '../../src/main/services/skills/registry'
 import { t } from '../../src/shared/i18n'
 import { chunkIdsOf, seedReadyTree } from '../helpers/doc-fixtures'
 import { CATALOG_MANIFESTS } from '../helpers/gpu-fixtures'
+import { bundleOnly } from '../helpers/manifest-sources'
 import { invoke, type IpcHandlers } from '../helpers/ipc'
 import { scriptedRuntime, type ScriptedCall } from '../helpers/scripted-runtime'
 import { writeSkillPackage } from '../helpers/skill-fixtures'
@@ -320,7 +321,7 @@ describe('askDocuments — a demoted reranker narrows the pack arm to the capped
       }
     }
     const { ctx } = makeRagAskContext(w, runtime)
-    registerRagIpc({ ...ctx, manifestsDir: CATALOG_MANIFESTS, reranker, zim } as unknown as AppContext)
+    registerRagIpc({ ...ctx, manifestSources: bundleOnly(CATALOG_MANIFESTS), reranker, zim } as unknown as AppContext)
     const conv = createConversation(w.db, { mode: 'documents', scope: PACK_ONLY })
     await invoke(handlers, IPC.askDocuments, conv.id, 'Was ist Methan?', null)
     expect(seen).toEqual([scope])

@@ -43,11 +43,12 @@ import {
   type CardEvidence,
   cardEvidenceFor,
   checksumCacheView,
-  discoverManifests,
+  discoverModelManifests,
   graphicsBudgetMib,
   knownFileVerdict,
   launchContextTokens,
   manifestFilesPresent,
+  noManifestSources,
   weightsMib
 } from '../services/models'
 import { developerLeniency } from '../services/policy'
@@ -310,8 +311,8 @@ async function runBenchmarkAndPersist(
   // and `probeAndPersistGpu`'s, so the result never persists into a session it was not admitted
   // to. Undefined only for a context with no workspace at all, which the admission check refuses.
   const epoch = ctx.workspace?.unlockEpoch()
-  const manifests = ctx.manifestsDir
-    ? discoverManifests(ctx.manifestsDir).manifests.map((m) => m.manifest)
+  const manifests = !noManifestSources(ctx.manifestSources)
+    ? discoverModelManifests(ctx.manifestSources).manifests.map((m) => m.manifest)
     : []
   const gpu = await probeAndPersistGpu(ctx)
 
@@ -1316,15 +1317,15 @@ export function buildPerformanceSnapshot(ctx: AppContext): PerformanceSnapshot {
       ? { ...current, gpu: probed.name, gpuVramMb: probed.totalMb }
       : current
   // The catalog, read once for the "Your model" row and the live recommendation below.
-  const manifests: ModelManifest[] = ctx.manifestsDir
-    ? discoverManifests(ctx.manifestsDir).manifests.map((m) => m.manifest)
+  const manifests: ModelManifest[] = !noManifestSources(ctx.manifestSources)
+    ? discoverModelManifests(ctx.manifestSources).manifests.map((m) => m.manifest)
     : []
   // LIVE, through the same inputs the `listModels` ★ uses (PR #308 audit decision 8, R4): a
   // fresh probe, a flipped GPU toggle or a new speed sample moves this at once, while
   // `current.recommendedModelId` keeps saying what the check said at the time. The
   // `listModels` handler returns no list without a catalog, so there is no ★ to agree with.
   // Computed before the placement block, which quotes this model's launch context.
-  const recommendation = ctx.manifestsDir ? liveChatRecommendation(settings, manifests) : null
+  const recommendation = !noManifestSources(ctx.manifestSources) ? liveChatRecommendation(settings, manifests) : null
   return {
     current: filled,
     recommendation,

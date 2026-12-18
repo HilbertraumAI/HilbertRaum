@@ -44,6 +44,7 @@ import {
   type DocRuntime
 } from '../helpers/doctask-fixtures'
 import { workspaceStandIn } from '../helpers/workspace-stand-in'
+import { NO_MANIFEST_SOURCES } from '../helpers/manifest-sources'
 
 const handlers = ipcState.handlers as unknown as IpcHandlers
 
@@ -78,7 +79,7 @@ async function makeHarness(): Promise<Harness> {
       activeModelId: () => runtime.modelId
     },
     embedder,
-    manifestsDir: null,
+    manifestSources: NO_MANIFEST_SOURCES,
     isDev: true
   } as unknown as AppContext
   // `isChatStreaming` is the production predicate `main/index.ts` passes (#682), never a harness copy.

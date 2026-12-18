@@ -28,6 +28,7 @@ import { openFreshDb } from '../helpers/db-fixtures'
 import { appendTurns, compactionRuntime } from '../helpers/compaction-fixtures'
 import { manifestsDirWith, rawManifest } from '../helpers/manifest-fixtures'
 import { workspaceStandIn } from '../helpers/workspace-stand-in'
+import { bundleOnly, NO_MANIFEST_SOURCES } from '../helpers/manifest-sources'
 
 const handlers = ipcState.handlers as unknown as IpcHandlers
 
@@ -35,7 +36,7 @@ function makeCtx(db: Db, runtime: ModelRuntime | null, manifestsDir: string | nu
   return {
     trustedSenders: ANY_SENDER,
     db,
-    manifestsDir,
+    manifestSources: manifestsDir === null ? NO_MANIFEST_SOURCES : bundleOnly(manifestsDir),
     workspace: workspaceStandIn(),
     runtime: { active: () => runtime, activeModelId: () => runtime?.modelId ?? null }
   } as unknown as AppContext

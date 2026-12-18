@@ -2,6 +2,7 @@ import { type IpcMainInvokeEvent } from 'electron'
 import { guardedHandleFor } from './guarded-handle'
 import { IPC, STREAM } from '../../shared/ipc'
 import type { AppContext } from '../services/context'
+import type { ManifestSources } from '../services/models'
 import {
   type ExtractRecordType,
   type Message,
@@ -137,7 +138,7 @@ import type { Db } from '../services/db'
 export function resolveAskCandidateScope(
   settings: AppSettings,
   rerankerAvailable: boolean,
-  manifestsDir: string | null,
+  manifestSources: ManifestSources,
   occupancy: RerankerOccupancySnapshot
 ): RerankScope {
   const here = machineKey(detectSystem())
@@ -149,7 +150,7 @@ export function resolveAskCandidateScope(
     rerankerAvailable,
     wideScopeOptIn: settings.ragRerankWideScope
   }
-  const posture = resolveRerankerDevicePosture(settings, manifestsDir, occupancy)
+  const posture = resolveRerankerDevicePosture(settings, manifestSources, occupancy)
   return rerankScopeFor(resolveRerankProfile(input), input, posture)
 }
 
@@ -394,7 +395,7 @@ export function registerRagIpc(ctx: AppContext): void {
       const rawSettings = getSettings(ctx.db)
       const settings = ragSettingsFrom(rawSettings)
       // Step 4-4: resolved once per ask, from the SAME settings snapshot `settings` above came
-      // from — reused at the single `externalArm` wiring point below. `ctx.manifestsDir` (Wave 6
+      // from — reused at the single `externalArm` wiring point below. `ctx.manifestSources` (Wave 6
       // ruling (c)) lets the posture half reach `findManifestById`/`estimateGraphicsNeedMib`.
       // Wave 8 ruling (a)/NF-1: `occupancy` is REQUIRED — built by the SAME
       // `snapshotRerankerOccupancy` helper `main/index.ts`'s posture-callback factory uses, off
@@ -410,7 +411,7 @@ export function registerRagIpc(ctx: AppContext): void {
       const candidateScope = resolveAskCandidateScope(
         rawSettings,
         ctx.reranker != null,
-        ctx.manifestsDir,
+        ctx.manifestSources,
         {
           ...snapshotRerankerOccupancy(ctx.runtime, ctx.pendingModelSwitches, () => ctx.translator ?? null),
           rerankerDemoted: ctx.reranker?.gpuDemoted?.() ?? false

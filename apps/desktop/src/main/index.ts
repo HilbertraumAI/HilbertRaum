@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { resolvePaths, ensureWorkspaceDirs, locateDriveRoot, isMacCacheCopy, type ResolvedPaths } from './services/workspace'
 import { oneUpdateService, runBackendStart, runWindowStart, type OlderThanDriveStart } from './backend-start'
-import { olderThanDriveAtStart, updateServiceDepsFor } from './update-service-deps'
+import { olderThanDriveAtStart, runningBundle, updateServiceDepsFor } from './update-service-deps'
 import { safeFailureForLog } from './services/failure-for-log'
 import { applyUiLanguageSetting, initMainI18n, tMain } from './services/i18n'
 import { healEngineLoadState, startEngineCheck } from './services/engine-health'
@@ -104,7 +104,8 @@ import { createCachedGpuProbe } from './services/runtime/gpu'
 import { EVENTS, IPC } from '../shared/ipc'
 import type { AppSettings } from '../shared/types'
 import { rasterizePdfWithHiddenWindow } from './services/ocr/rasterizer'
-import { resolveBundledManifestsDir, resolveManifestsDir, setManifestAppVersion } from './services/models'
+import { resolveBundledManifestsDir, resolveManifestSources, setManifestAppVersion } from './services/models'
+import { isDriveApp } from './services/updates/handoff'
 import { writeStartupLine } from './services/updates/update-log'
 import { embeddedKeySet } from './services/updates/keys'
 import { createUpdateService } from './services/updates/service'
@@ -470,9 +471,20 @@ function initBackend(): OlderThanDriveStart | void {
 
   // #847 (a+): every manifest discovery compares `min_app_version` with this one value; set before the first.
   setManifestAppVersion(app.getVersion())
-  const manifestsDir = resolveManifestsDir(app.getAppPath(), process.env.HILBERTRAUM_MANIFESTS_DIR)
-  // `bundledManifestsDir`: the app's own copy (#842), resolved once before the update log's startup line.
-  log.info('Model manifests directory', { manifestsDir, bundledManifestsDir })
+  // F-28 (T8.1): the bundle is the authority, the drive's `model-manifests/` an overlay on it. `bundledManifestsDir`:
+  // the app's own copy (#842), resolved once before the update log's startup line. The overlay: the start file's
+  // variable, else the drive's folder when this packaged app is the drive's app (a start by a double click), else none.
+  const manifestSources = resolveManifestSources({
+    bundled: bundledManifestsDir,
+    isPackaged: app.isPackaged,
+    driveApp:
+      app.isPackaged &&
+      isDriveApp({ platform: process.platform, root: paths.rootPath, env: process.env, bundle: runningBundle(process.platform) }),
+    driveRoot: paths.rootPath,
+    envDir: process.env.HILBERTRAUM_MANIFESTS_DIR,
+    platform: process.platform
+  })
+  log.info('Model manifests directories', { bundled: manifestSources.bundled, overlay: manifestSources.overlay })
   // #986: an engine install swaps its folders by rename; a kill, an unplug or a crash between the
   // renames leaves `<os>.new`/`<os>.old` beside the install. Finish or roll that back NOW, before
   // anything resolves an engine binary: the transcriber slot below is chosen once, from whether
@@ -727,7 +739,7 @@ function initBackend(): OlderThanDriveStart | void {
     pendingModelSwitches,
     getTranslator: () => ctx?.translator ?? null,
     getSettings: readSettingsOrNull,
-    manifestsDir
+    manifestSources
   })
   // #473 ruling 1: translation's GPU signals add the headroom gate — a GPU-posture cold start only
   // when the model fully fits on the card beside the chat model already there. Same dependencies as
@@ -739,7 +751,7 @@ function initBackend(): OlderThanDriveStart | void {
       runtimeManager: runtime,
       pendingModelSwitches,
       getSettings: readSettingsOrNull,
-      manifestsDir
+      manifestSources
     })
   }
   // #913 (C §913.3): the start check every non-chat role runs at its cold start, before it spawns its
@@ -749,7 +761,7 @@ function initBackend(): OlderThanDriveStart | void {
   // reads the developer toggle as off), and this workspace's hash store. The composers bind it to
   // each role's model and hashing choice (required there, #913 review S3); vision binds it below.
   const checkModel = createModelStartCheck({
-    manifestsDir,
+    manifestSources,
     paths,
     isDev,
     getSettings: readSettingsOrNull,
@@ -762,7 +774,7 @@ function initBackend(): OlderThanDriveStart | void {
   // wiring above stays inline because of its late-bound crash handler.
   const { embedder, reranker, transcriber, transcriberMissing, ocrEngine, translator } = composeServices({
     rootPath: paths.rootPath,
-    manifestsDir,
+    manifestSources,
     bundledManifestsDir,
     // M-5: dev-only binary env overrides are honoured only in a dev build.
     isDev,
@@ -819,7 +831,7 @@ function initBackend(): OlderThanDriveStart | void {
     // tree_status='pending' (full-audit 2026-07-10 BE-5). `contextWindowOrNextLaunch` is that
     // rule's one spelling, shared with the composer meter (#779).
     getContextTokens: () =>
-      contextWindowOrNextLaunch(runtime.active(), getSettings(workspace.requireDb()), manifestsDir),
+      contextWindowOrNextLaunch(runtime.active(), getSettings(workspace.requireDb()), manifestSources),
     getStoreDir: () => documentsDir(paths.workspacePath),
     // The embedder stays captured (an index embedded by one embedder is unusable with another);
     // the OCR engine is read LIVE off ctx (#410, the getTranslator argument above): an in-app
@@ -856,14 +868,19 @@ function initBackend(): OlderThanDriveStart | void {
     audit
   })
 
-  // Skill registry (skills plan §8): the uniform disk-reconcile over the plain app-skills/ +
-  // user-skills/ folders (outside the encrypted workspace). app-skills/ falls back to the repo
-  // source dir in a dev build (resolveAppSkillsDir, the manifests precedent). Reconcile needs an
+  // Skill registry (skills plan §8): the uniform disk-reconcile over the plain app skills +
+  // user-skills/ folders (outside the encrypted workspace). F-25 (T8.1): the app skills are the
+  // app's own, `<resources>/app-skills` in a packaged app and the checkout's in a dev build
+  // (resolveAppSkillsDir, the bundled manifests' precedent), never the drive's. Reconcile needs an
   // unlocked DB, so it is best-effort here (works in plaintext_dev; a locked encrypted DB defers
   // it to the registry's first read after unlock, once per process — see createSkillRegistry).
   const skills = createSkillRegistry({
     getDb: () => workspace.requireDb(),
-    appSkillsDir: resolveAppSkillsDir(paths.rootPath, app.getAppPath()),
+    appSkillsDir: resolveAppSkillsDir({
+      isPackaged: app.isPackaged,
+      resourcesPath: process.resourcesPath,
+      appPath: app.getAppPath()
+    }),
     userSkillsDir: resolveUserSkillsDir(paths.rootPath),
     appVersion: app.getVersion()
   })
@@ -887,7 +904,7 @@ function initBackend(): OlderThanDriveStart | void {
     // (suspend/stop below); the translation doc-task consumes it via `getTranslator` above
     // (TG-3). Lazy — it spawns nothing until the first translate() of an available model.
     translator,
-    manifestsDir,
+    manifestSources,
     bundledManifestsDir,
     probeGpu: gpuProbe,
     isDev,
@@ -980,7 +997,7 @@ function initBackend(): OlderThanDriveStart | void {
     ctx.translator = composeTranslator(
       {
         rootPath: paths.rootPath,
-        manifestsDir,
+        manifestSources,
         isDev,
         gpu: translationGpu,
         checkModel

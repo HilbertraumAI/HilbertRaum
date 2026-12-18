@@ -201,7 +201,7 @@ function signal(pid: number): 'dead' | 'live' {
 }
 
 /** The running `.app` bundle on macOS (process.execPath is `<bundle>/Contents/MacOS/<name>`), else null. */
-function runningBundle(platform: NodeJS.Platform): string | null {
+export function runningBundle(platform: NodeJS.Platform): string | null {
   if (platform !== 'darwin') return null
   const bundle = dirname(dirname(dirname(process.execPath)))
   return bundle.endsWith('.app') ? bundle : null

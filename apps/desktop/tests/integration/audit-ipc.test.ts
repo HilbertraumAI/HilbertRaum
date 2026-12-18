@@ -71,6 +71,7 @@ import { ANY_SENDER, invoke, type IpcHandlers } from '../helpers/ipc'
 import { bodyFetch } from '../helpers/download-fixtures'
 import { hangBudgetMs } from '../helpers/hang-budget'
 import { workspaceStandIn } from '../helpers/workspace-stand-in'
+import { bundleOnly, NO_MANIFEST_SOURCES } from '../helpers/manifest-sources'
 
 const handlers = ipcState.handlers as unknown as IpcHandlers
 
@@ -215,7 +216,7 @@ function makeHarness(): Harness {
       stop: async () => {}
     },
     embedder: createMockEmbedder(),
-    manifestsDir,
+    manifestSources: bundleOnly(manifestsDir),
     isDev: true,
     audit,
     // #477: pendingModelSwitches is required — startModelRuntime's committed-switch branch
@@ -715,7 +716,7 @@ describe('workspace audit events (buffered while locked, flushed after unlock)',
       workspace: ctrl,
       runtime: { stop: async () => {}, active: () => null, activeModelId: () => null },
       embedder: { stop: async () => {} },
-      manifestsDir: null,
+      manifestSources: NO_MANIFEST_SOURCES,
       audit: createAuditRecorder(() => ctrl.requireDb())
     } as unknown as AppContext
     registerWorkspaceIpc(ctx)
@@ -751,7 +752,7 @@ describe('workspace audit events (buffered while locked, flushed after unlock)',
       workspace: ctrl,
       runtime: { stop: async () => {}, active: () => null, activeModelId: () => null },
       embedder: { stop: async () => {} },
-      manifestsDir: null,
+      manifestSources: NO_MANIFEST_SOURCES,
       audit: createAuditRecorder(() => ctrl.requireDb())
     } as unknown as AppContext
     registerWorkspaceIpc(ctx)

@@ -90,6 +90,7 @@ import {
   withLlamaBinary,
   type CatalogRole
 } from '../helpers/performance-fixture'
+import { bundleOnly } from '../helpers/manifest-sources'
 import { runtimeStatus } from '../helpers/status'
 import { workspaceStandIn } from '../helpers/workspace-stand-in'
 
@@ -576,7 +577,7 @@ function cardMachine(over: {
   updateSettings(db, { lastBenchmark: hereResult(), activeModelId: CHAT, gpuProbe: probe([RTX], hereKey()), ...over.settings })
   const ctx = ctxWith(root, db, {
     reranker: over.reranker,
-    manifestsDir: CATALOG_MANIFESTS,
+    manifestSources: bundleOnly(CATALOG_MANIFESTS),
     runtime: {
       occupancy: new ModelOccupancy(),
       active: () => ({ modelId: CHAT }),

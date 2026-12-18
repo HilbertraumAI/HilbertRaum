@@ -59,6 +59,7 @@ import { ANY_SENDER, invoke, invokeWithEvent, makeEvent, type FakeIpcEvent, type
 import { until, untilValue } from '../helpers/hang-budget'
 import { pngHeader } from '../helpers/image-fixtures'
 import { workspaceStandIn } from '../helpers/workspace-stand-in'
+import { NO_MANIFEST_SOURCES } from '../helpers/manifest-sources'
 
 const handlers = ipcState.handlers as unknown as IpcHandlers
 
@@ -66,7 +67,7 @@ function ctxFor(rootPath: string): AppContext {
   return {
     trustedSenders: ANY_SENDER,
     paths: { rootPath },
-    manifestsDir: null,
+    manifestSources: NO_MANIFEST_SOURCES,
     isDev: false,
     workspace: workspaceStandIn()
   } as unknown as AppContext
@@ -393,7 +394,7 @@ describe('registerImagesIpc — history persistence', () => {
       trustedSenders: ANY_SENDER,
       paths: { rootPath: workspacePath, workspacePath },
       db,
-      manifestsDir: null,
+      manifestSources: NO_MANIFEST_SOURCES,
       isDev: false,
       workspace: workspaceStandIn({ documentCipher: cipher })
     } as unknown as AppContext

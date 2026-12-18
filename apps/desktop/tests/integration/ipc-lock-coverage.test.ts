@@ -79,6 +79,7 @@ import type { AppContext } from '../../src/main/services/context'
 import type { WorkspaceAdmission } from '../../src/main/services/workspace-vault'
 import { ANY_SENDER, invoke, type IpcHandlers } from '../helpers/ipc'
 import { workspaceStandIn } from '../helpers/workspace-stand-in'
+import { NO_MANIFEST_SOURCES } from '../helpers/manifest-sources'
 
 const handlers = ipcState.handlers as unknown as IpcHandlers
 
@@ -96,7 +97,7 @@ function lockedCtx(tmp: string, workspace: WorkspaceAdmission = workspaceStandIn
       active: () => null,
       activeModelId: () => null
     },
-    manifestsDir: null,
+    manifestSources: NO_MANIFEST_SOURCES,
     isDev: false
   } as unknown as AppContext
 }

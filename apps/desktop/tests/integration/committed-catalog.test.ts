@@ -24,6 +24,7 @@ import { committedManifests, committedRuntimeSources } from '../helpers/catalog'
 import { docTableRows } from '../helpers/doc-tables'
 import { CATALOG_MANIFESTS } from '../helpers/gpu-fixtures'
 import { validManifest } from '../helpers/manifest-fixtures'
+import { bundleOnly } from '../helpers/manifest-sources'
 import { DESKTOP_ROOT, modelManifestDocs } from '../helpers/repo-files'
 
 // The COMMITTED model-manifests/ tree is what a real drive is provisioned from. These tests
@@ -762,7 +763,7 @@ describe('committed catalog — §6.6 rule C graphics-memory pick (PR #308 audit
     const rootPath = mkdtempSync(join(tmpdir(), 'hilbertraum-catalog-rulec-'))
     try {
       const star = async (extra: Partial<Parameters<typeof buildModelList>[0]>) => {
-        const { models } = await buildModelList({ manifestsDir: CATALOG_MANIFESTS, rootPath, developerMode: false, machineRamGb: 32, ...extra })
+        const { models } = await buildModelList({ manifestSources: bundleOnly(CATALOG_MANIFESTS), rootPath, developerMode: false, machineRamGb: 32, ...extra })
         return models.find((m) => m.role === 'chat' && m.recommended)?.id
       }
       expect(await star({})).toBe('gemma4-26b-a4b-it-qat-q4')
@@ -1387,7 +1388,7 @@ describe('committed catalog — variant grouping as the library renders it (PR #
     const rootPath = mkdtempSync(join(tmpdir(), 'hilbertraum-catalog-group-'))
     try {
       const { models } = await buildModelList({
-        manifestsDir: CATALOG_MANIFESTS,
+        manifestSources: bundleOnly(CATALOG_MANIFESTS),
         rootPath,
         developerMode: false,
         machineRamGb: RAM_16_GB

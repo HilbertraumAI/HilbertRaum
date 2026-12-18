@@ -48,7 +48,10 @@ const tempDir = (): string => tempRoot('skill-s4')
 
 const freshDb = (): Db => openFreshDb('skill-s4')
 
-function makeDeps(over: Partial<SkillInstallerDeps> = {}): SkillInstallerDeps {
+/** The installer deps with the app folder always set (F-25 lets production pass null when it finds none). */
+type TestInstallerDeps = SkillInstallerDeps & { appSkillsDir: string }
+
+function makeDeps(over: Partial<TestInstallerDeps> = {}): TestInstallerDeps {
   const root = tempDir()
   return {
     appSkillsDir: join(root, 'app-skills'),

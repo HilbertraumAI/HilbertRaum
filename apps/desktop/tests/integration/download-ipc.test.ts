@@ -39,6 +39,7 @@ import { deferred } from '../helpers/deferred'
 import { bodyFetch, hangingFetch, runToEnd } from '../helpers/download-fixtures'
 import { sha256 } from '../helpers/manifest-fixtures'
 import { workspaceStandIn } from '../helpers/workspace-stand-in'
+import { bundleOnly } from '../helpers/manifest-sources'
 
 const handlers = ipcState.handlers as unknown as IpcHandlers
 
@@ -120,7 +121,7 @@ function makeCtx(opts: {
     paths: { rootPath: drive.rootPath, configPath: drive.configPath },
     db,
     workspace: workspaceStandIn({ unlocked: opts.unlocked !== false }),
-    manifestsDir: drive.manifestsDir
+    manifestSources: bundleOnly(drive.manifestsDir)
   } as unknown as AppContext
   return { ctx, db, rootPath: drive.rootPath }
 }
@@ -190,9 +191,9 @@ describe('downloadModel gates (offline guarantee — closed gates never reach th
     const fetchSpy = vi.fn(bodyFetch(BODY))
     const { ctx } = makeCtx({ allowNetwork: true })
     writeFileSync(
-      join(ctx.manifestsDir as string, 'future.yaml'),
+      join(ctx.manifestSources.bundled as string, 'future.yaml'),
       stringify({
-        ...parseYaml(readFileSync(join(ctx.manifestsDir as string, 'test-model.yaml'), 'utf8')),
+        ...parseYaml(readFileSync(join(ctx.manifestSources.bundled as string, 'test-model.yaml'), 'utf8')),
         id: 'future-model',
         local_path: 'models/chat/future.gguf',
         ...over

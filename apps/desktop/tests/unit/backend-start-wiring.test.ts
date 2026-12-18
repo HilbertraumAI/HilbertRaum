@@ -241,8 +241,10 @@ function serviceBuiltThroughTheDepsModule(src: string): boolean {
   )
   // T7.9 part B (rulings Q3; a recorded changed assertion): the one import from the deps module carries one more name,
   // the start's older-than-drive answer. _Was:_ /\nimport \{ updateServiceDepsFor \} from '\.\/update-service-deps'\n/
+  // T8.1 (rulings Q7; a recorded changed assertion): one more name, the running bundle the manifests overlay's
+  // drive-app test reads (F-28). _Was:_ /\nimport \{ olderThanDriveAtStart, updateServiceDepsFor \} from '\.\/update-service-deps'\n/
   return (
-    /\nimport \{ olderThanDriveAtStart, updateServiceDepsFor \} from '\.\/update-service-deps'\n/.test(src) &&
+    /\nimport \{ olderThanDriveAtStart, runningBundle, updateServiceDepsFor \} from '\.\/update-service-deps'\n/.test(src) &&
     made?.index !== undefined &&
     factory?.index !== undefined &&
     made.index < factory.index &&

@@ -121,6 +121,7 @@ import { rangeStart, sendRawAnswer, sendRawStall } from '../helpers/zim-http'
 import { seedEmbeddedDoc } from '../helpers/doc-fixtures'
 import { recordingRuntime } from '../helpers/scripted-runtime'
 import { ANY_SENDER, invoke, type IpcHandlers } from '../helpers/ipc'
+import { NO_MANIFEST_SOURCES } from '../helpers/manifest-sources'
 
 const handlers = ipcState.handlers as unknown as IpcHandlers
 const FAST_KDF: KdfParams = { algo: 'scrypt', N: 1024, r: 8, p: 1, keyLen: 32 }
@@ -458,7 +459,7 @@ async function sessionHarness(opts: HarnessOptions = {}): Promise<SessionHarness
         return suspendGate ?? Promise.resolve()
       }
     },
-    manifestsDir: null,
+    manifestSources: NO_MANIFEST_SOURCES,
     isDev: true,
     zim: svc,
     zimOps,
