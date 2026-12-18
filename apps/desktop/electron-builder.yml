@@ -193,6 +193,10 @@ extraResources:
     to: apply/apply.cmd
   - from: ../../launchers/apply/apply.sh
     to: apply/apply.sh
+  # The owned-hash table (§6.3 "Its place"): the reconcile's evidence of which drive files are
+  # the app's own. A committed generated file: `node scripts/release/owned-hashes.mjs`.
+  - from: ../../scripts/release/owned-hashes.txt
+    to: owned-hashes.txt
 
 # Asar keeps the app a single archive; node:sqlite + the parser libs work from it. The asar
 # integrity fuses above require it (onlyLoadAppFromAsar loads nothing else).

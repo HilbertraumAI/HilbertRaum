@@ -13,9 +13,10 @@
 //
 // The reader logs nothing, caches nothing and never throws. The startup line (T3.2) is where F-13's "is logged" happens.
 
+import { createHash } from 'node:crypto'
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs'
 import { join } from 'node:path'
-import { parseSemver } from './version'
+import { compareSemver, parseSemver } from './version'
 
 /** Where the record lives, from the drive root. */
 export const DRIVE_RELEASE_REL = 'config/drive-release.json'
@@ -334,4 +335,295 @@ export function serializeDriveRelease(record: DriveReleaseRecord, kept: Readonly
   const body = fields.map(([key, value]) => `  ${JSON.stringify(key)}: ${JSON.stringify(value, null, 2).replace(/\n/g, '\n  ')}`)
   const text = `{\n${body.join(',\n')}\n}\n`
   return Buffer.byteLength(text, 'utf8') > DRIVE_RELEASE_MAX_BYTES ? null : text
+}
+
+// ---- P8's in-app writes (F-13 "P8 adds"; record §8.5 "P8's in-app writes", T8.2)
+//
+// The new version writes the record twice in its life, both times through this module's own reader, root-name rule and
+// serializer: after a confirmed update (the hook's step (6), §6.9, wired by T8.3) and after the lock of a "Go back"
+// (§6.10, wired by T7.5b). Release 1's app on a sold Kit never writes it: either writer writes only when an entry
+// stands at `updates/confirmed/<running version>_<s>` for some system `<s>` (CF-32), which only a confirmation of an
+// update that installed the running version makes. The file-system calls, §4.5's real-folder test and the update.log
+// appender are handed in by the caller, so this module keeps to `node:` built-ins and `./version` (the helper loads it
+// through type stripping).
+
+/** The systems a confirmation marker names (record §5.7: `updates/confirmed/<version>_<system>`). */
+const CONFIRMATION_SYSTEMS: readonly DriveSystem[] = ['win32', 'darwin', 'linux']
+
+/** The largest slice a file is hashed in, so the main process stays responsive (§8.5 "What the hook writes"). */
+const HASH_SLICE_BYTES = 1_048_576
+
+/** macOS litter a copy to exFAT leaves (W-25), never recorded: AppleDouble files and Finder's folder settings. */
+const isLitter = (name: string): boolean => name.startsWith('._') || name === '.DS_Store'
+
+/** An lstat's answer, as much of it as the writer reads. */
+export interface DriveReleaseWriterStats {
+  isFile(): boolean
+  isDirectory(): boolean
+  isSymbolicLink(): boolean
+}
+
+/** The calls made on an open file (a node:fs/promises FileHandle's). */
+export interface DriveReleaseWriterHandle {
+  read(buffer: Buffer, offset: number, length: number, position: number): Promise<{ bytesRead: number }>
+  write(buffer: Buffer, offset: number, length: number): Promise<{ bytesWritten: number }>
+  sync(): Promise<void>
+  close(): Promise<void>
+}
+
+/** The file-system calls the writer makes: staging.ts's StagingFileSystem holds them (its rename retries a held name). */
+export interface DriveReleaseWriterFs {
+  lstat(path: string): Promise<DriveReleaseWriterStats>
+  readdir(path: string): Promise<string[]>
+  open(path: string, flags: number | string): Promise<DriveReleaseWriterHandle>
+  unlink(path: string): Promise<void>
+  rename(from: string, to: string): Promise<void>
+}
+
+/** What either writer is handed. */
+export interface DriveReleaseWriteDeps {
+  /** The drive root. */
+  readonly root: string
+  /** The running app's version (`app.getVersion()`). */
+  readonly runningVersion: string
+  readonly fs: DriveReleaseWriterFs
+  /** §4.5's real-folder test (staging.ts's `testRealFolder` on the drive root). */
+  readonly realFolder: (path: string) => Promise<'real' | 'not-real' | 'unknown'>
+  /** update-log.ts's appender, for the `release-written` line (fields in the registered order). */
+  readonly log: (event: 'release-written', fields: ReadonlyArray<readonly [string, string]>) => void
+}
+
+/** Why a write was not made (§8.5 "What it logs": the `reason` words). */
+export type DriveReleaseNotWritten = 'unreadable' | 'not-a-file' | 'not-a-folder' | 'too-large' | 'write-failed' | 'read-back'
+
+/**
+ * How a call of either writer ended. `written`: the record was written and read back as written. `not-written`: logged
+ * with its reason; the hook's per-drive part stays open (§6.9), and "Go back" ends its hand-off (§6.10). `not-confirmed`:
+ * no confirmation of the running version stands, so nothing was read or written and nothing logged (CF-32).
+ * `nothing-to-write` ("Go back" only): the reader found no record with a valid `app_version` other than the target, so
+ * nothing constrains release 1 and nothing is logged.
+ */
+export type DriveReleaseWriteOutcome =
+  | { readonly kind: 'written'; readonly appVersion: string | null; readonly highestVersionSeen: string | null; readonly replacedDamaged: boolean }
+  | { readonly kind: 'not-written'; readonly reason: DriveReleaseNotWritten }
+  | { readonly kind: 'not-confirmed' }
+  | { readonly kind: 'nothing-to-write' }
+
+type WrittenBy = 'hook' | 'go-back'
+
+const errorField = (error: unknown, key: 'code' | 'syscall'): string | null => {
+  const value = typeof error === 'object' && error !== null ? (error as Record<string, unknown>)[key] : undefined
+  return typeof value === 'string' ? value : null
+}
+const isMissingEntry = (error: unknown): boolean => errorField(error, 'code') === 'ENOENT' || errorField(error, 'code') === 'ENOTDIR'
+
+/** Whether a confirmation of the running version stands for any system, under a real `updates/confirmed/`. */
+async function hasConfirmation(deps: DriveReleaseWriteDeps): Promise<boolean> {
+  const folder = join(deps.root, 'updates', 'confirmed')
+  if ((await deps.realFolder(folder)) !== 'real') return false
+  for (const system of CONFIRMATION_SYSTEMS) {
+    try {
+      await deps.fs.lstat(join(folder, `${deps.runningVersion}_${system}`))
+      return true
+    } catch {
+      // no marker of this system
+    }
+  }
+  return false
+}
+
+/** Logs `not-written` with its reason (`version=none seen=none`), and the failed call's code and name when there was one. */
+function notWritten(deps: DriveReleaseWriteDeps, by: WrittenBy, reason: DriveReleaseNotWritten, error?: unknown): DriveReleaseWriteOutcome {
+  const fields: Array<readonly [string, string]> = [
+    ['version', 'none'],
+    ['seen', 'none'],
+    ['by', by],
+    ['result', 'not-written'],
+    ['reason', reason]
+  ]
+  const code = errorField(error, 'code')
+  const syscall = errorField(error, 'syscall')
+  if (code !== null) fields.push(['err', code])
+  if (syscall !== null) fields.push(['syscall', syscall])
+  deps.log('release-written', fields)
+  return { kind: 'not-written', reason }
+}
+
+/** A file's sha256 in lower-case hex, read in awaited slices of at most 1 MiB. */
+async function hashFile(deps: DriveReleaseWriteDeps, path: string): Promise<string> {
+  const hash = createHash('sha256')
+  const handle = await deps.fs.open(path, 'r')
+  try {
+    const buffer = Buffer.alloc(HASH_SLICE_BYTES)
+    for (let position = 0; ; ) {
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, position)
+      if (bytesRead === 0) break
+      hash.update(buffer.subarray(0, bytesRead))
+      position += bytesRead
+    }
+  } finally {
+    await handle.close().catch(() => undefined)
+  }
+  return hash.digest('hex')
+}
+
+/** lstat, or null when nothing is at the path. */
+async function lstatOrNull(deps: DriveReleaseWriteDeps, path: string): Promise<DriveReleaseWriterStats | null> {
+  try {
+    return await deps.fs.lstat(path)
+  } catch (error) {
+    if (isMissingEntry(error)) return null
+    throw error
+  }
+}
+
+/** The helper's `files` rule (§8.5 "What every writer keeps"): the root app files, the start files that are regular
+ *  files, every regular file under `runtime/` (links never followed, `runtime/` itself included; litter skipped), in
+ *  UTF-16 code-unit order, each with its sha256. */
+async function recordedFiles(deps: DriveReleaseWriteDeps, apps: readonly RootApp[]): Promise<Array<{ path: string; sha256: string }>> {
+  const paths = apps.filter((app) => app.kind === 'file').map((app) => app.name)
+  for (const name of START_FILE_NAMES) if ((await lstatOrNull(deps, join(deps.root, name)))?.isFile()) paths.push(name)
+  const walk = async (dir: string, rel: string): Promise<void> => {
+    for (const name of await deps.fs.readdir(dir)) {
+      if (isLitter(name)) continue
+      const info = await lstatOrNull(deps, join(dir, name))
+      if (info === null || info.isSymbolicLink()) continue
+      if (info.isDirectory()) await walk(join(dir, name), `${rel}/${name}`)
+      else if (info.isFile()) paths.push(`${rel}/${name}`)
+    }
+  }
+  const runtime = await lstatOrNull(deps, join(deps.root, 'runtime'))
+  if (runtime !== null && runtime.isDirectory() && !runtime.isSymbolicLink()) await walk(join(deps.root, 'runtime'), 'runtime')
+  paths.sort() // UTF-16 code units, never a locale
+  const files: Array<{ path: string; sha256: string }> = []
+  for (const path of paths) files.push({ path, sha256: await hashFile(deps, join(deps.root, ...path.split('/'))) })
+  return files
+}
+
+/** §8.5 "`highest_version_seen`": the higher of the running version and an existing valid value by F-4's order; two
+ *  values equal in precedence but not byte for byte keep the existing one; an invalid or absent value counts as none. */
+function seenAfterHook(running: string, fields: Record<string, unknown>): string {
+  const existing = versionField(fields, 'highest_version_seen')
+  if (existing.state !== 'valid') return running
+  const [a, b] = [parseSemver(running), parseSemver(existing.value)]
+  return a !== null && b !== null && compareSemver(a, b) > 0 ? running : existing.value
+}
+
+/** The serializer's text, or why there is none: `too-large` past B.11's bound, `write-failed` for a kept value nested
+ *  too deep to write (the serializer throws). */
+function recordText(record: DriveReleaseRecord, kept: ReadonlyArray<readonly [string, unknown]>): string | { error: unknown } | null {
+  try {
+    return serializeDriveRelease(record, kept)
+  } catch (error) {
+    return { error }
+  }
+}
+
+const sameValue = (a: DriveReleaseValue<string>, b: DriveReleaseValue<string>): boolean =>
+  a.state === b.state && (a.state !== 'valid' || (b.state === 'valid' && a.value === b.value))
+
+/** §8.5 "How both write": `config/drive-release.json.tmp` (a file or link there removed first), flushed, renamed over the
+ *  record, then read back with `readDriveRelease`; logs the line. */
+async function writeAndReadBack(
+  deps: DriveReleaseWriteDeps,
+  by: WrittenBy,
+  text: string,
+  appVersion: string | null,
+  seen: DriveReleaseValue<string>,
+  replacedDamaged: boolean
+): Promise<DriveReleaseWriteOutcome> {
+  const target = join(deps.root, ...DRIVE_RELEASE_REL.split('/'))
+  const tmp = `${target}.tmp`
+  let handle: DriveReleaseWriterHandle | null = null
+  try {
+    if ((await lstatOrNull(deps, tmp)) !== null) await deps.fs.unlink(tmp)
+    handle = await deps.fs.open(tmp, 'wx')
+    const bytes = Buffer.from(text, 'utf8')
+    for (let offset = 0; offset < bytes.length; ) offset += (await handle.write(bytes, offset, bytes.length - offset)).bytesWritten
+    await handle.sync()
+    const closing = handle
+    handle = null
+    await closing.close()
+    await deps.fs.rename(tmp, target)
+  } catch (error) {
+    if (handle !== null) await handle.close().catch(() => undefined)
+    await deps.fs.unlink(tmp).catch(() => undefined)
+    return notWritten(deps, by, 'write-failed', error)
+  }
+  const back = readDriveRelease(deps.root)
+  const wantVersion: DriveReleaseValue<string> = appVersion === null ? { state: 'absent' } : { state: 'valid', value: appVersion }
+  if (back.kind !== 'record' || !sameValue(back.appVersion, wantVersion) || !sameValue(back.highestVersionSeen, seen)) {
+    return notWritten(deps, by, 'read-back')
+  }
+  const seenValue = seen.state === 'valid' ? seen.value : null
+  const fields: Array<readonly [string, string]> = [
+    ['version', appVersion ?? 'none'],
+    ['seen', seenValue ?? 'none'],
+    ['by', by],
+    ['result', 'written']
+  ]
+  if (replacedDamaged) fields.push(['replaced', 'damaged'])
+  deps.log('release-written', fields)
+  return { kind: 'written', appVersion, highestVersionSeen: seenValue, replacedDamaged }
+}
+
+/**
+ * The hook's write (§6.9 step (6); §8.5 "What the hook writes", "The hook by the reader's kind"): `format` 1,
+ * `app_version` by `chooseAppVersion`, `systems` by `rootSystems`, `files` by the helper's rule, then the existing
+ * record's other own fields in JSON.parse's order with `highest_version_seen` raised where it stands, or last. A
+ * damaged record (empty, too large, not JSON, not an object) is replaced by a fresh one (`replaced=damaged`); a record
+ * that is not a regular file, one the reader cannot read just now, and a `config/` that is not a real folder are not
+ * written. The caller holds the call to its place in the hook's order; a dev build never calls it.
+ */
+export async function writeDriveReleaseAfterUpdate(deps: DriveReleaseWriteDeps): Promise<DriveReleaseWriteOutcome> {
+  if (!(await hasConfirmation(deps))) return { kind: 'not-confirmed' }
+  if ((await deps.realFolder(join(deps.root, 'config'))) !== 'real') return notWritten(deps, 'hook', 'not-a-folder')
+  const existing = readDriveReleaseFile(deps.root)
+  if (existing.kind === 'unreadable') return notWritten(deps, 'hook', 'unreadable')
+  if (existing.kind === 'damaged' && existing.fault === 'not-a-file') return notWritten(deps, 'hook', 'not-a-file')
+  const fields = existing.kind === 'object' ? existing.fields : {}
+  let apps: RootApp[]
+  let files: Array<{ path: string; sha256: string }>
+  try {
+    apps = rootApps(deps.root)
+    files = await recordedFiles(deps, apps)
+  } catch (error) {
+    return notWritten(deps, 'hook', 'write-failed', error)
+  }
+  const choice = chooseAppVersion(apps, Object.hasOwn(fields, 'app_version') ? fields.app_version : undefined)
+  const seen = seenAfterHook(deps.runningVersion, fields)
+  const kept: Array<readonly [string, unknown]> = Object.entries(fields).map(([key, value]) => [key, key === 'highest_version_seen' ? seen : value])
+  if (!Object.hasOwn(fields, 'highest_version_seen')) kept.push(['highest_version_seen', seen])
+  const text = recordText({ appVersion: choice.value, systems: rootSystems(apps), files }, kept)
+  if (text === null) return notWritten(deps, 'hook', 'too-large')
+  if (typeof text !== 'string') return notWritten(deps, 'hook', 'write-failed', text.error)
+  return writeAndReadBack(deps, 'hook', text, choice.value, { state: 'valid', value: seen }, existing.kind === 'damaged')
+}
+
+/**
+ * "Go back"'s write after the lock (§8.5 "When "Go back" writes, and what"), with `target` the version it goes back to:
+ * only when the reader returns a record whose `app_version` is valid and other than `target`, it writes `format` 1,
+ * `app_version` `target`, and `systems`, `files`, `highest_version_seen` and every other field as the record holds them.
+ * With no record, a damaged one or an invalid `app_version` nothing is written and nothing logged. A record the reader
+ * cannot read now, or a `config/` that is not a real folder, is not written (logged): the caller ends the hand-off.
+ */
+export async function writeDriveReleaseForGoBack(deps: DriveReleaseWriteDeps, target: string): Promise<DriveReleaseWriteOutcome> {
+  if (!(await hasConfirmation(deps))) return { kind: 'not-confirmed' }
+  const existing = readDriveReleaseFile(deps.root)
+  if (existing.kind === 'unreadable') return notWritten(deps, 'go-back', 'unreadable')
+  if (existing.kind !== 'object') return { kind: 'nothing-to-write' }
+  const fields = existing.fields
+  const current = versionField(fields, 'app_version')
+  if (current.state !== 'valid' || current.value === target) return { kind: 'nothing-to-write' }
+  if ((await deps.realFolder(join(deps.root, 'config'))) !== 'real') return notWritten(deps, 'go-back', 'not-a-folder')
+  const systems = Array.isArray(fields.systems) && fields.systems.every((s) => typeof s === 'string') ? (fields.systems as string[]) : []
+  const files =
+    Array.isArray(fields.files) &&
+    fields.files.every((f) => typeof f === 'object' && f !== null && typeof (f as { path?: unknown }).path === 'string' && typeof (f as { sha256?: unknown }).sha256 === 'string')
+      ? (fields.files as Array<{ path: string; sha256: string }>)
+      : []
+  const text = recordText({ appVersion: target, systems, files }, Object.entries(fields))
+  if (text === null) return notWritten(deps, 'go-back', 'too-large')
+  if (typeof text !== 'string') return notWritten(deps, 'go-back', 'write-failed', text.error)
+  return writeAndReadBack(deps, 'go-back', text, target, versionField(fields, 'highest_version_seen'), false)
 }

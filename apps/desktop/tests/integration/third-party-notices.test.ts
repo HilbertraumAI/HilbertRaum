@@ -288,7 +288,9 @@ describe('THIRD-PARTY-NOTICES.md ships and stays fresh (LIC-2)', () => {
   // App-update F-28 (record docs/app-updates.md §6.2 "The bundled files", T8.1; a changed assertion, C11): beside those
   // three, the app skills and the drive's files the reconcile and "Go back" take from the app (the notices and the
   // license among them, under drive-content/). Where each lands for its reader: packaging.test.ts.
-  it('electron-builder ships exactly the manifests, the notices, the license, the app skills and the drive files beside app.asar', () => {
+  // App-update F-29 (record §6.2 "The bundled files", §6.3 "Its place", T8.2; a changed assertion, C11): 16 entries become
+  // 17, the owned-hash table the reconcile reads as `<resources>/owned-hashes.txt`.
+  it('electron-builder ships exactly the manifests, the notices, the license, the app skills, the drive files and the owned-hash table beside app.asar', () => {
     const resources = builderConfig().extraResources as Array<{ from: string; to: string }>
     expect(resources).toEqual([
       { from: '../../model-manifests', to: 'model-manifests' },
@@ -306,7 +308,8 @@ describe('THIRD-PARTY-NOTICES.md ships and stays fresh (LIC-2)', () => {
       { from: '../../THIRD-PARTY-NOTICES.md', to: 'drive-content/THIRD-PARTY-NOTICES.md' },
       { from: '../../DRIVE-NOTICES.md', to: 'drive-content/DRIVE-NOTICES.md' },
       { from: '../../launchers/apply/apply.cmd', to: 'apply/apply.cmd' },
-      { from: '../../launchers/apply/apply.sh', to: 'apply/apply.sh' }
+      { from: '../../launchers/apply/apply.sh', to: 'apply/apply.sh' },
+      { from: '../../scripts/release/owned-hashes.txt', to: 'owned-hashes.txt' }
     ])
     for (const { from } of resources) expect(existsSync(join(DESKTOP_ROOT, from)), from).toBe(true)
   })

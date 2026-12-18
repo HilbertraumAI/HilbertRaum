@@ -25,7 +25,7 @@ import { docTableRows } from '../helpers/doc-tables'
 import { CATALOG_MANIFESTS } from '../helpers/gpu-fixtures'
 import { validManifest } from '../helpers/manifest-fixtures'
 import { bundleOnly } from '../helpers/manifest-sources'
-import { DESKTOP_ROOT, modelManifestDocs } from '../helpers/repo-files'
+import { DESKTOP_ROOT, modelManifestDocs, REPO_ROOT } from '../helpers/repo-files'
 
 // The COMMITTED model-manifests/ tree is what a real drive is provisioned from. These tests
 // assert invariants directly against the on-disk catalog (mirrors the committed
@@ -229,6 +229,18 @@ describe('committed catalog — rules over every manifest', () => {
     }
     for (const { path, doc } of modelManifestDocs()) {
       expect(path.replace(/\\/g, '/'), String(doc.id)).toMatch(new RegExp(`(^|/)model-manifests/${String(doc.role)}/`))
+    }
+  })
+
+  // App-update F-29 (T8.2; record docs/app-updates.md §6.3 "App-owned chat manifests, all or nothing"), a release rule:
+  // the reconcile refreshes the app-owned chat manifests as one group, and the group is every owned path under
+  // model-manifests/chat/. A chat manifest bundled anywhere else would be refreshed on its own, so one file with
+  // `recommendation_rank_gpu` could flip the whole role to card ranking on a drive whose other chat files the user kept.
+  it('every bundled manifest whose role is chat lies under model-manifests/chat/ (the reconcile\u{2019}s chat group, §6.3)', () => {
+    const chat = modelManifestDocs().filter(({ doc }) => doc.role === 'chat')
+    expect(chat.length).toBeGreaterThan(0)
+    for (const { path, doc } of chat) {
+      expect(posix.normalize(path.slice(REPO_ROOT.length + 1).split('\\').join('/')), String(doc.id)).toMatch(/^model-manifests\/chat\/.+\.ya?ml$/)
     }
   })
 

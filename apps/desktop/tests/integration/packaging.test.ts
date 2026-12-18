@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { execFileSync, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, sep } from 'node:path'
@@ -24,6 +25,7 @@ import { KIT_PLATFORM_SPECS } from '../../src/main/services/commercial-drive'
 import { resolveAppSkillsDir } from '../../src/main/services/drive'
 import { discoverModelManifests, resolveBundledManifestsDir } from '../../src/main/services/models'
 import { START_FILE_NAMES } from '../../src/main/services/updates/drive-release'
+import { NODE_RECONCILE_FS, OWNED_HASHES_FILE, readOwnedHashTable, reconcileSourceOf } from '../../src/main/services/updates/reconcile'
 import { APP_SCHEME } from '../../src/main/app-protocol'
 import { validateRuntimeSources } from '../../src/shared/runtime-sources'
 
@@ -960,7 +962,8 @@ describe("release.yml's three build legs print their tracked changes before the 
 //   it was built on; the tools inside an image still move);
 // - the `payload` job: after the three build legs, with no tag test (a dispatch reaches it: T5.8's dry run reads its
 //   payload), read access only, a full checkout (every `v*` tag for make-payload's case-only twin; never sparse: a sparse
-//   checkout's left-out files are skip-worktree entries, which make-payload refuses), Node 24 and `npm ci` (the yaml
+//   checkout's left-out files are skip-worktree entries, which make-payload refuses), Node 24, the owned-hash table's
+//   check (app-update T8.2, F-29: `owned-hashes.mjs --check` needs that full history), `npm ci` (the yaml
 //   package), the three legs' apps in one folder under their canonical names, then make-payload with the committed inputs
 //   file and, until P7, the fixture apply scripts; the tag-gated release job takes the payload into dist before
 //   SHA256SUMS.txt, as hilbertraum-release-payload.json (the signer's `--payload`);
@@ -1033,7 +1036,7 @@ describe("release.yml's release side: pinned labels, the payload job, the Linux 
     })
   })
 
-  it('the payload job: after the three build legs, no tag test, read access only, a full checkout, Node 24 and npm ci, the three apps in one folder, then make-payload', () => {
+  it('the payload job: after the three build legs, no tag test, read access only, a full checkout, Node 24, the owned-hash check and npm ci, the three apps in one folder, then make-payload', () => {
     const job = jobs.payload
     expect(job, 'release.yml has a payload job').toBeDefined()
     expect([job!.needs].flat().sort()).toEqual([...LEGS].sort())
@@ -1051,6 +1054,8 @@ describe("release.yml's release side: pinned labels, the payload job, the Linux 
     expect(steps.map((s) => (s.uses !== undefined ? { uses: without(s.uses), with: s.with } : { run: codeLines(s) }))).toEqual([
       { uses: 'actions/checkout', with: { 'fetch-depth': 0, 'persist-credentials': false } },
       { uses: 'actions/setup-node', with: { 'node-version': 24, cache: 'npm' } },
+      // T8.2 (record §6.3 "Its build"): the committed owned-hash table checked against the full history.
+      { run: ['node --no-warnings scripts/release/owned-hashes.mjs --check'] },
       { run: ['npm ci'] },
       ...['win-portable', 'mac-app', 'linux-appimage'].map((name) => ({ uses: 'actions/download-artifact', with: { name, path: '${{ runner.temp }}/apps' } })),
       { run: ['git status --porcelain --untracked-files=no'] },
@@ -1071,7 +1076,7 @@ describe("release.yml's release side: pinned labels, the payload job, the Linux 
     }
     // What the command line names from the checkout is there: the tool, the inputs file, the apply scripts every update
     // file carries (P7's launchers/apply/; T7.13 retired T5.4's fixture stand-ins).
-    for (const rel of ['scripts/release/make-payload.mjs', 'scripts/release/payload-inputs.json', 'launchers/apply/apply.cmd', 'launchers/apply/apply.sh']) {
+    for (const rel of ['scripts/release/make-payload.mjs', 'scripts/release/payload-inputs.json', 'launchers/apply/apply.cmd', 'launchers/apply/apply.sh', 'scripts/release/owned-hashes.mjs']) {
       expect(existsSync(join(REPO_ROOT, ...rel.split('/'))), rel).toBe(true)
     }
   })
@@ -1440,6 +1445,22 @@ describe('electron-builder bundles what the app reads from itself, where its rea
       expect(to, from).toMatch(/^drive-content\/(?:docs\/)?[^/]+$/)
       expect(to.split('/').pop(), from).toBe(from.split('/').pop())
       expect(statSync(join(DESKTOP_ROOT, from)).isFile(), from).toBe(true)
+    }
+  })
+
+  // App-update F-29 (T8.2; record §6.3 "Its place", "The rule, per path"): the reconcile reads `<resources>/owned-hashes.txt`
+  // and, for each path the table marks shipped, its source S in the bundle, which must hold that line's bytes or the path
+  // counts as failed on every drive. A resources folder laid out as electron-builder lays one out holds both.
+  it('the owned-hash table is bundled as owned-hashes.txt, and each shipped line\u{2019}s source holds its bytes', async () => {
+    expect(resources()).toContainEqual({ from: '../../scripts/release/owned-hashes.txt', to: OWNED_HASHES_FILE })
+    const packed = mkdtempSync(join(tmpdir(), 'hilbertraum-packaging-owned-'))
+    for (const { from, to } of resources()) cpSync(join(DESKTOP_ROOT, from), join(packed, ...to.split('/')), { recursive: true })
+    const table = await readOwnedHashTable(NODE_RECONCILE_FS, join(packed, OWNED_HASHES_FILE), process.platform)
+    const shipped = (table?.lines ?? []).filter((l) => l.shipped)
+    expect(shipped.length, 'a usable table with shipped lines').toBeGreaterThan(30)
+    for (const line of shipped) {
+      const source = reconcileSourceOf(line.path, { resourcesPath: packed, bundledManifestsDir: join(packed, 'model-manifests') })
+      expect(createHash('sha256').update(readFileSync(source)).digest('hex'), line.path).toBe(line.sha256)
     }
   })
 })

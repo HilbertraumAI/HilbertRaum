@@ -35,7 +35,10 @@ import { parseSemver } from './version'
 // `applying-removed`'s `version` (V), from `updates/applying/handoff.txt`, and the hand-off events' `version` before a
 // verification has passed (V), from the staged update's staged.json or, for "Continue the update", from handoff.txt
 // (record §5.4 "The hand-off's `update.log` events"); (P7, T7.5a) `unconfirmed-stale`'s `version` (V), the first field of
-// `updates/unconfirmed.txt` (the same row). Every other key is filled
+// `updates/unconfirmed.txt` (the same row); (P8, T8.2) `release-written`'s `version` (V), the `app_version` written,
+// chosen from the drive root's app names or config/drive-release.json's own (or "Go back"'s target), and its `seen` (V),
+// config/drive-release.json's `highest_version_seen` when that is the higher (record §8.5 "What it logs"). Every other
+// key is filled
 // from the app's own source: its version, its bundled runtime-sources.yaml (the pins, P), `process.versions.sqlite`, a
 // thrown error's code (E) and system call (C), a run's own verified payload (an import line's `version`), counts (I), and
 // closed lists.
@@ -217,6 +220,13 @@ const HANDOFF_REFUSED_CODES = [
 const HANDOFF_FAILED_CLASSES = ['cwd-too-long', 'cwd-missing-or-too-long', 'blocked', 'no-shell', 'spawn-failed', 'finish-cap', 'write-failed'] as const
 /** `applying-removed`'s reasons (§5.4 "A finished or dead `applying/`", "A3"). */
 const APPLYING_REMOVED_REASONS = ['done', 'no-script', 'no-version', 'stuck', 'not-a-folder'] as const
+/** `reconciled`'s `chat` (§6.3 "What it logs"): the group kept whole, handled with nothing needed, or handled with a path
+ *  written, removed or failed. */
+const RECONCILE_CHAT_WORDS = ['refreshed', 'skipped', 'unchanged'] as const
+/** `release-written`'s writers (§8.5 "What it logs"): the post-update hook's step (6) and "Go back" after the lock. */
+const RELEASE_WRITTEN_BY = ['hook', 'go-back'] as const
+/** `release-written`'s reasons for `not-written` (§8.5 "What it logs"). */
+const RELEASE_NOT_WRITTEN_REASONS = ['unreadable', 'not-a-file', 'not-a-folder', 'too-large', 'write-failed', 'read-back'] as const
 
 /** The engine families whose pins the startup line carries, with their keys (`ocr` is no engine). */
 const PIN_FIELDS: ReadonlyArray<readonly [RuntimeFamily, string]> = [
@@ -512,7 +522,31 @@ const EVENTS = {
   'unconfirmed-stale': [{ key: 'version', rule: 'V', sentinels: ['unknown'] }, { key: 'reason', oneOf: ['stale', 'damaged'] }],
   /** P7 (T7.9 part A; record §5.7 "When a shown notice is logged", §5.4's events): the first `shown` of a code in this
    *  process, written only when that notice holds by main's own reads; `code` the notice channel's closed list. */
-  notice: [{ key: 'code', oneOf: UPDATE_NOTICE_CODES }]
+  notice: [{ key: 'code', oneOf: UPDATE_NOTICE_CODES }],
+  /** P8 (T8.2; record §6.3 "What it logs"): one line per run of the reconcile, counts and words only, never a path or a
+   *  file name. `version` the running app's own; each count rule I; `chat` how the app-owned chat group ended. */
+  reconciled: [
+    { key: 'version', rule: 'V' },
+    { key: 'written', rule: 'I' },
+    { key: 'removed', rule: 'I' },
+    { key: 'kept', rule: 'I' },
+    { key: 'failed', rule: 'I' },
+    { key: 'chat', oneOf: RECONCILE_CHAT_WORDS }
+  ],
+  /** P8 (T8.2; record §8.5 "What it logs"): a write of config/drive-release.json by the app, the hook's or "Go back"'s.
+   *  `version` the written `app_version` (`none`: omitted, or nothing written), `seen` the written `highest_version_seen`
+   *  (`none` likewise); `replaced` only over a damaged record; `reason` only with `not-written`; `err` and `syscall` the
+   *  failed call's. */
+  'release-written': [
+    { key: 'version', rule: 'V', sentinels: ['none'] },
+    { key: 'seen', rule: 'V', sentinels: ['none'] },
+    { key: 'by', oneOf: RELEASE_WRITTEN_BY },
+    { key: 'result', oneOf: ['written', 'not-written'] },
+    { key: 'replaced', oneOf: ['damaged'] },
+    { key: 'reason', oneOf: RELEASE_NOT_WRITTEN_REASONS },
+    { key: 'err', rule: 'E' },
+    { key: 'syscall', rule: 'C' }
+  ]
 } as const satisfies Readonly<Record<string, readonly UpdateLogFieldSpec[]>>
 
 /** A registered event's name: the only events the appender writes. */
