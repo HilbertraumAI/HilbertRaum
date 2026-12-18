@@ -321,11 +321,13 @@ Write-Host ''
 function Write-JsonFile([string]$relPath, $obj) {
   $full = Join-DrivePath $relPath
   $json = ($obj | ConvertTo-Json -Depth 6)
-  if ($DryRun) { Write-Host "  + $relPath"; return }
+  # S-7 (docs/app-updates.md 9.5): the skip test comes first, so a dry run names a file the real run would skip with the
+  # real run's own line, by the real run's own test.
   if ((Test-Path -LiteralPath $full) -and -not $Force) {
     Write-Host "  skip $relPath (exists; use -Force to overwrite)" -ForegroundColor Yellow
     return
   }
+  if ($DryRun) { Write-Host "  + $relPath"; return }
   # Write UTF-8 WITHOUT a BOM: Windows PowerShell 5.1 `Set-Content -Encoding UTF8` prepends
   # a BOM, which makes Node's `JSON.parse` (in the app's policy/drive loaders) throw. The
   # .NET writer with UTF8Encoding($false) emits clean UTF-8 the app parses identically to

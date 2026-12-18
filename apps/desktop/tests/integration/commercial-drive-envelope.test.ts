@@ -14,6 +14,7 @@ import type { KitPlatform } from '../../src/shared/runtime-sources'
 import { validManifest, writeDriveFile } from '../helpers/manifest-fixtures'
 import { allowReading, denyReading } from '../helpers/binary-fixtures'
 import { DESKTOP_ROOT } from '../helpers/repo-files'
+import { testBudgetMs } from '../helpers/hang-budget'
 import { makeBundleSigner } from '../helpers/update-bundles'
 import {
   appName,
@@ -30,6 +31,7 @@ import {
   READ_ME,
   START_FILE,
   tableWithBadImprint,
+  writeKitCopies,
   writeKitRootFiles,
   type KitRelease,
   type KitReleaseFiles
@@ -56,7 +58,7 @@ const RELEASE = makeKitRelease({ version: VERSION, definitions: DEFINITIONS })
 function kitDrive(release: KitRelease = RELEASE, platforms: readonly KitPlatform[] = PLATFORMS): { root: string; chat: ModelManifest } {
   const root = mkdtempSync(join(tmpdir(), 'hilbertraum-commercial-envelope-'))
   writeDriveFile(root, 'config/policy.json', JSON.stringify(buildPolicyJson({ kit: true })))
-  writeDriveFile(root, 'app-skills/bank-statement/SKILL.md', ['---', 'id: bank-statement', 'title: s', 'description: s', 'version: 1.0.0', '---', 'Guidance.'].join('\n'))
+  writeKitCopies(root, release) // T8.9: the app skills (and manifests) its gate tool carries
   for (const name of ['LICENSE', 'THIRD-PARTY-NOTICES.md']) writeFileSync(join(root, name), `${name} text`)
   writeFileSync(join(root, 'DRIVE-NOTICES.md'), release.definitions.driveNotices)
   const chat = validManifest({
@@ -164,8 +166,9 @@ describe('the release envelope: verified with the embedded keys, a stable releas
       ENVELOPE_LINES.E8('files')
     ],
     [
+      // T8.9: judged by this checkout's gate tool, which carries the Kit's version. _Was:_ the release's own copies.
       'a release of another version',
-      () => makeKitRelease({ version: '0.1.60', definitions: DEFINITIONS, files: RELEASE.files }).gate,
+      () => makeKitRelease({ version: '0.1.60', definitions: DEFINITIONS, files: RELEASE.files, copies: { appVersion: VERSION } }).gate,
       ENVELOPE_LINES.E9('0.1.60')
     ]
   ])('refuses %s with one line, and no release-files line', async (_title, options, line) => {
@@ -788,6 +791,50 @@ describe('the built gate tool (out/tools; D15)', () => {
     expect(verdict().kitDefinitionsMatch).toBe(true)
     expect(verdict((root) => writeFileSync(join(root, 'DRIVE-NOTICES.md'), Buffer.concat([readFileSync(join(root, 'DRIVE-NOTICES.md')), Buffer.from(' ')]))).kitDefinitionsMatch).toBe(false)
   })
+
+  // T8.9 (W-33's M2 half; §9.5): what the built tool carries besides the definitions is its checkout's own. A drive holding
+  // a copy of the checkout's model-manifests/ and app-skills/, path for path and byte for byte, passes both checks (the
+  // gate holds the drive to the carried set by path and bytes, both ways), so the carried set is the checkout's; one byte
+  // changed, a file added or a file taken away fails each. The version it carries is apps/desktop/package.json's:
+  // --app-version that version passes gateToolVersionMatch, another fails it. (Every other check may fail on this drive.)
+  it.skipIf(!toolBuilt)("carries the checkout's model-manifests/ and app-skills/ by path and bytes, and apps/desktop/package.json's version", () => {
+    const REPO = join(DESKTOP_ROOT, '..', '..')
+    const packageVersion = (JSON.parse(readFileSync(join(DESKTOP_ROOT, 'package.json'), 'utf8')) as { version: string }).version
+    /** Every file under `dir`, drive-relative with `/`, sorted. */
+    const filesUnder = (dir: string, rel = ''): string[] =>
+      readdirSync(join(dir, ...rel.split('/').filter(Boolean)), { withFileTypes: true })
+        .flatMap((e) => (e.isDirectory() ? filesUnder(dir, `${rel}${e.name}/`) : [`${rel}${e.name}`]))
+        .sort()
+    const verdict = (edit?: (root: string) => void, appVersion = packageVersion): Record<string, boolean> => {
+      const root = mkdtempSync(join(tmpdir(), 'hilbertraum-commercial-envelope-copies-'))
+      for (const folder of ['model-manifests', 'app-skills']) {
+        for (const rel of filesUnder(join(REPO, folder))) {
+          mkdirSync(dirname(join(root, folder, ...rel.split('/'))), { recursive: true })
+          writeFileSync(join(root, folder, ...rel.split('/')), readFileSync(join(REPO, folder, ...rel.split('/'))))
+        }
+      }
+      edit?.(root)
+      const r = spawnSync(process.execPath, [BUILT_TOOL, '--target', root, '--platforms', 'win-x64', '--app-version', appVersion, '--json'], {
+        encoding: 'utf8',
+        timeout: testBudgetMs(15_000)
+      })
+      expect(r.status, `${r.stdout}${r.stderr}`).toBe(1)
+      return (JSON.parse(r.stdout) as { checks: Record<string, boolean> }).checks
+    }
+    const copied = verdict()
+    expect(copied.kitManifestsMatch).toBe(true)
+    expect(copied.appSkillsPresent).toBe(true)
+    expect(copied.gateToolVersionMatch).toBe(true)
+    expect(verdict(undefined, `${packageVersion}-other`).gateToolVersionMatch).toBe(false)
+    for (const [folder, check] of [['model-manifests', 'kitManifestsMatch'], ['app-skills', 'appSkillsPresent']] as const) {
+      // A file of the folder other than the definition (kitDefinitionsMatch's), and a path no checkout file has.
+      const rel = filesUnder(join(REPO, folder)).find((f) => f !== 'runtime-sources.yaml')!
+      const at = (root: string, path: string): string => join(root, folder, ...path.split('/'))
+      expect(verdict((root) => appendFileSync(at(root, rel), ' '))[check], `${folder}/${rel} one byte longer`).toBe(false)
+      expect(verdict((root) => rmSync(at(root, rel)))[check], `${folder}/${rel} taken away`).toBe(false)
+      expect(verdict((root) => writeFileSync(at(root, 't8-9-added.txt'), 'x'))[check], `${folder}/t8-9-added.txt added`).toBe(false)
+    }
+  }, testBudgetMs(120_000))
 
   it('CI built the tool before the tests, so the row above ran', () => {
     if (process.env.CI) expect(toolBuilt).toBe(true)

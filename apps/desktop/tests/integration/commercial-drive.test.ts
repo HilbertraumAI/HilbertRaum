@@ -1,11 +1,17 @@
 import { describe, it, expect } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse as parseYaml } from 'yaml'
-import { assertCommercialDrive, KIT_PLATFORM_SPECS, type CommercialGateOptions } from '../../src/main/services/commercial-drive'
+import {
+  assertCommercialDrive,
+  KIT_PLATFORM_SPECS,
+  type CommercialAssertion,
+  type CommercialGateOptions,
+  type KitCopies
+} from '../../src/main/services/commercial-drive'
 import { buildPolicyJson, DRIVE_LAYOUT_DIRS } from '../../src/main/services/drive'
 import { writeRuntimeMarker } from '../../src/main/services/assets'
 import { rootArtifactOf } from '../../src/main/services/updates/drive-release'
@@ -14,7 +20,7 @@ import { validManifest, writeDriveFile } from '../helpers/manifest-fixtures'
 import { repoText } from '../helpers/repo-files'
 import { canMakeUnreadable, makeUnreadable } from '../helpers/unreadable-dir'
 import { allowReading, denyReading } from '../helpers/binary-fixtures'
-import { KIT_RUNTIME_SOURCES, makeKitRelease, writeKitRootFiles } from '../helpers/kit-release'
+import { KIT_RUNTIME_SOURCES, kitCopiesOf, makeKitRelease, writeKitRootFiles, type KitCopyFiles } from '../helpers/kit-release'
 import {
   KIT_PLATFORMS,
   validateRuntimeSources,
@@ -63,7 +69,9 @@ function writeRecord(root: string, text = JSON.stringify({ format: 1, app_versio
  */
 const KIT_RELEASE = makeKitRelease({
   version: APP_VERSION,
-  definitions: { runtimeSources: Buffer.from(KIT_RUNTIME_SOURCES), driveNotices: Buffer.from('DRIVE-NOTICES.md text') }
+  definitions: { runtimeSources: Buffer.from(KIT_RUNTIME_SOURCES), driveNotices: Buffer.from('DRIVE-NOTICES.md text') },
+  // T8.9: its gate tool carries no manifest besides the definitions, and the one skill `provisionAppSkill` writes.
+  copies: { appSkills: { 'app-skills/bank-statement/SKILL.md': appSkillText('bank-statement') } }
 })
 
 /**
@@ -144,14 +152,16 @@ function provisionLicenseArtifacts(root: string): void {
   }
 }
 
+/** The SKILL.md of a trusted product skill `id`. */
+function appSkillText(id: string): string {
+  return ['---', `id: ${id}`, `title: ${id}`, `description: ${id} skill`, 'version: 1.0.0', '---', 'Guidance.'].join('\n')
+}
+
 /** Provision a trusted product skill under app-skills/ (skills plan S9) — a sold drive ships one. */
 function provisionAppSkill(root: string, id = 'bank-statement'): void {
   const dir = join(root, 'app-skills', id)
   mkdirSync(dir, { recursive: true })
-  writeFileSync(
-    join(dir, 'SKILL.md'),
-    ['---', `id: ${id}`, `title: ${id}`, `description: ${id} skill`, 'version: 1.0.0', '---', 'Guidance.'].join('\n')
-  )
+  writeFileSync(join(dir, 'SKILL.md'), appSkillText(id))
 }
 
 describe('assertCommercialDrive', () => {
@@ -193,7 +203,9 @@ describe('assertCommercialDrive', () => {
       releaseFilesMatch: true, // T5.10
       readMeFirstPresent: true, // T5.10
       windowsAppTimestamped: true, // T5.10
-      kitDefinitionsMatch: true // T5.10 (D8)
+      kitDefinitionsMatch: true, // T5.10 (D8)
+      kitManifestsMatch: true, // T8.9
+      gateToolVersionMatch: true // T8.9
     })
   })
 
@@ -303,6 +315,17 @@ describe('assertCommercialDrive', () => {
       // …and a null entry means "not declared on this drive" — nothing to check.
       const none = await assertCommercialDrive(root, [chat], null, null, null, { ...kit(), families: { kiwix_tools: null } })
       expect(none.ok).toBe(true)
+    })
+
+    // T8.9 (§9.5, the engines row): the family dirs scanned for pin folders are those of every family the gate checks, an
+    // optional one included, and a work folder there fails the optional family's check, not the required ones'.
+    it('a pin work folder in the kiwix-tools family dir fails optionalRuntimesConsistent, the family otherwise absent (T8.9)', async () => {
+      const { root, chat } = sellable('hilbertraum-commercial-kiwix-pin-')
+      mkdirSync(join(root, 'runtime', 'kiwix-tools', 'linux@3.8.1.download'), { recursive: true })
+      const res = await gate(root, chat)
+      expect(res.problems).toEqual(['runtime: runtime/kiwix-tools/linux@3.8.1.download is left from an interrupted engine install (delete it)'])
+      expect(res.checks.optionalRuntimesConsistent).toBe(false)
+      expect(res.checks.runtimeCurrent).toBe(true)
     })
 
     // #1028: only an ABSENT marker makes an optional family absent. A damaged one left behind (a copy cut short) is a
@@ -604,7 +627,8 @@ describe('assertCommercialDrive', () => {
     expect(res.problems.some((p) => /no app skills provisioned/i.test(p))).toBe(true)
   })
 
-  // Skills plan S9 / §14: user-skills/ must ship empty (only trusted product skills are sold).
+  // Skills plan S9 / §14: user-skills/ must ship empty (only trusted product skills are sold). T8.9: the app skills are
+  // judged against the copy the gate tool carries, so the gate is handed the release's (kit()). _Was:_ no options.
   it('fails when a user skill is present (user-skills/ must ship empty)', async () => {
     const root = tempDir('hilbertraum-commercial-userskill-')
     writePolicy(root, buildPolicyJson({ kit: true }))
@@ -612,7 +636,7 @@ describe('assertCommercialDrive', () => {
     const chat = writeVerifiedWeight(root, 'chat', 'models/chat/qwen.gguf', 'chat-weights')
     mkdirSync(join(root, 'user-skills', 'my-imported'), { recursive: true })
     writeFileSync(join(root, 'user-skills', 'my-imported', 'SKILL.md'), 'x')
-    const res = await assertCommercialDrive(root, [chat])
+    const res = await assertCommercialDrive(root, [chat], null, null, null, kit())
     expect(res.ok).toBe(false)
     expect(res.checks.userSkillsEmpty).toBe(false)
     expect(res.checks.appSkillsPresent).toBe(true) // ONLY the user-skills gate failed
@@ -1281,6 +1305,89 @@ describe('assertCommercialDrive', () => {
       ])
       rmSync(dir, { recursive: true })
       expect((await assertCommercialDrive(root, [chat], sources(), null, null, kit())).ok).toBe(true)
+    })
+
+    // T8.9 (docs/app-updates.md §9.5 "P8's sell-gate values, the M2 half", the engines row; §6.6's spelling): a Kit built
+    // for sale carries its engines in `<os>/` and no pin folder (`<os>@<pin>`) or work folder of one (`.new`, `.download`).
+    // Every entry of the family dir whose name, its letters A-Z folded, starts `win@`, `mac@` or `linux@` is refused by its
+    // name, whatever the entry is, after the family's build lines. The lines are the record's, word for word.
+    const LEFT_FROM_INSTALL = (rel: string): string => `runtime: ${rel} is left from an interrupted engine install (delete it)`
+    const NOT_AN_ENGINE_FOLDER = (rel: string): string => `runtime: ${rel} is not an engine folder of this release`
+    /** Puts a folder, a file or a link (a junction on Windows, to a folder of its own) at `at`. */
+    const plantEntry = (at: string, kind: 'folder' | 'file' | 'link'): void => {
+      if (kind === 'folder') mkdirSync(at)
+      else if (kind === 'file') writeFileSync(at, 'x')
+      else symlinkSync(tempDir('hilbertraum-commercial-rt-pin-target-'), at, 'junction')
+    }
+    it.each<[string, string, 'folder' | 'file' | 'link', string]>([
+      ['a pin folder of the pinned version', 'win@b9585', 'folder', NOT_AN_ENGINE_FOLDER('runtime/llama.cpp/win@b9585')],
+      ['a pin folder of another version', 'mac@b1', 'folder', NOT_AN_ENGINE_FOLDER('runtime/llama.cpp/mac@b1')],
+      ['a pin folder whose name matches only after folding', 'Win@B9585', 'folder', NOT_AN_ENGINE_FOLDER('runtime/llama.cpp/Win@B9585')],
+      ['a name of no tag shape', 'linux@', 'folder', NOT_AN_ENGINE_FOLDER('runtime/llama.cpp/linux@')],
+      ['a file at a pin folder name', 'win@b1', 'file', NOT_AN_ENGINE_FOLDER('runtime/llama.cpp/win@b1')],
+      ['a link at a pin folder name', 'mac@b1', 'link', NOT_AN_ENGINE_FOLDER('runtime/llama.cpp/mac@b1')],
+      ['a half-installed pin folder', 'linux@b9585.new', 'folder', LEFT_FROM_INSTALL('runtime/llama.cpp/linux@b9585.new')],
+      ['a download work folder', 'mac@b9585.download', 'folder', LEFT_FROM_INSTALL('runtime/llama.cpp/mac@b9585.download')],
+      ['a work folder whose name matches only after folding', 'LINUX@x.Download', 'folder', LEFT_FROM_INSTALL('runtime/llama.cpp/LINUX@x.Download')],
+      ['a work folder of an empty pin', 'win@.new', 'folder', LEFT_FROM_INSTALL('runtime/llama.cpp/win@.new')],
+      ['a file at a work folder name', 'win@b1.NEW', 'file', LEFT_FROM_INSTALL('runtime/llama.cpp/win@b1.NEW')],
+      ['a link at a work folder name', 'mac@b1.download', 'link', LEFT_FROM_INSTALL('runtime/llama.cpp/mac@b1.download')],
+      ['a crafted name, printed escaped', `win@${CRAFTED}`, 'folder', NOT_AN_ENGINE_FOLDER(`runtime/llama.cpp/win@${ESCAPED}`)]
+    ])('refuses %s by its name (T8.9)', async (_title, name, kind, line) => {
+      const { root, chat } = sellableEngines('hilbertraum-commercial-rt-pin-')
+      const at = join(root, 'runtime', 'llama.cpp', name)
+      plantEntry(at, kind)
+      const res = await assertCommercialDrive(root, [chat], sources(), null, null, kit())
+      expect(res.problems).toEqual([line])
+      expect(res.checks.runtimeCurrent).toBe(false)
+      expect(res.ok).toBe(false)
+      rmSync(at, { recursive: true, force: true })
+      expect((await assertCommercialDrive(root, [chat], sources(), null, null, kit())).problems).toEqual([])
+    })
+
+    it.each(['w1n@b1', 'windows@b1', 'win-b1', '@win@b1', 'mac', 'source'])('passes an entry of the family dir no rule names: %s (T8.9)', async (name) => {
+      const { root, chat } = sellableEngines('hilbertraum-commercial-rt-nopin-')
+      mkdirSync(join(root, 'runtime', 'llama.cpp', name))
+      const res = await assertCommercialDrive(root, [chat], sources(), null, null, kit())
+      expect(res.problems).toEqual([])
+      expect(res.ok).toBe(true)
+    })
+
+    it("lists the family dir's refused entries in code-unit order, after the family's build lines (T8.9)", async () => {
+      const { root, chat } = sellableEngines('hilbertraum-commercial-rt-pin-order-')
+      const llama = join(root, 'runtime', 'llama.cpp')
+      // `Win@b3` sorts before `mac@b1.new` by code unit, after it in a listing that folds case (NTFS's own order).
+      for (const name of ['win@b2', 'mac@b1.new', 'Linux@b1', 'Win@b3']) mkdirSync(join(llama, name))
+      writeInstall(join(llama, 'win.new'), { version: 'b9585', backend: 'vulkan', os: 'win', arch: 'x64' })
+      const res = await assertCommercialDrive(root, [chat], sources(), null, null, kit())
+      expect(res.problems).toEqual([
+        'runtime build win/x64 vulkan: runtime/llama.cpp/win.new is left from an interrupted engine install — start the app on this drive once (it finishes or rolls back the swap) or delete the folder',
+        NOT_AN_ENGINE_FOLDER('runtime/llama.cpp/Linux@b1'),
+        NOT_AN_ENGINE_FOLDER('runtime/llama.cpp/Win@b3'),
+        LEFT_FROM_INSTALL('runtime/llama.cpp/mac@b1.new'),
+        NOT_AN_ENGINE_FOLDER('runtime/llama.cpp/win@b2')
+      ])
+    })
+
+    it('names an entry once when two families put their builds in one family dir (T8.9)', async () => {
+      const { root, chat } = sellableEngines('hilbertraum-commercial-rt-pin-shared-')
+      mkdirSync(join(root, 'runtime', 'llama.cpp', 'win@b1'))
+      // The whisper family given llama.cpp's builds: its own lines are about its binary, not this row's.
+      const res = await assertCommercialDrive(root, [chat], sources(), sources(), null, kit())
+      expect(res.problems.filter((p) => p.startsWith('runtime: '))).toEqual([NOT_AN_ENGINE_FOLDER('runtime/llama.cpp/win@b1')])
+    })
+
+    it.skipIf(!canMakeUnreadable)('fails closed on a family dir it cannot list (T8.9)', async () => {
+      const { root, chat } = sellableEngines('hilbertraum-commercial-rt-pin-unlistable-')
+      const llama = join(root, 'runtime', 'llama.cpp')
+      const undo = makeUnreadable(llama, { traverse: true })
+      try {
+        const res = await assertCommercialDrive(root, [chat], sources(), null, null, kit())
+        expect(res.problems).toEqual([expect.stringMatching(/^runtime\/llama\.cpp\/ could not be listed \(E[A-Z]+\) — check the drive, then run the gate again$/)])
+        expect(res.checks.runtimeCurrent).toBe(false)
+      } finally {
+        undo()
+      }
     })
 
     it('fails when a pinned build has NO install marker', async () => {
@@ -2367,6 +2474,288 @@ describe('assertCommercialDrive', () => {
       } finally {
         allowReading(join(root, STAMP))
       }
+    })
+  })
+
+  // T8.9 (W-33's M2 half; docs/app-updates.md §9.5 "P8's sell-gate values, the M2 half", the manifests, version and app
+  // skills rows): the drive's model-manifests/ and app-skills/ hold exactly the files the gate tool carries from its
+  // checkout, by path and bytes, and the tool was built for the version the Kit is built as. The two definitions keep their
+  // own line (kitDefinitionsMatch). Names are compared byte for byte; macOS metadata is never counted; no link is followed.
+  describe("what the gate tool carries of its checkout: the manifests, the app skills, the version (T8.9)", () => {
+    const MANIFESTS: Record<string, string> = {
+      'model-manifests/README.md': 'The model manifests.\n',
+      'model-manifests/chat/a.yaml': 'id: a\n',
+      'model-manifests/chat/b.yaml': 'id: b\n'
+    }
+    const SKILLS: Record<string, string> = {
+      'app-skills/bank-statement/SKILL.md': appSkillText('bank-statement'),
+      'app-skills/bank-statement/schemas/transaction.schema.json': '{}\n'
+    }
+    const copies = (o: Partial<KitCopyFiles> = {}): KitCopies => kitCopiesOf({ manifests: MANIFESTS, appSkills: SKILLS, appVersion: APP_VERSION, ...o })
+
+    /** A drive the gate passes, holding MANIFESTS and SKILLS (and the definitions, `provisionApp`). */
+    function copyKit(prefix: string): { root: string; chat: ModelManifest } {
+      const root = tempDir(prefix)
+      writePolicy(root, buildPolicyJson({ kit: true }))
+      provisionLicenseArtifacts(root)
+      const chat = writeVerifiedWeight(root, 'chat', 'models/chat/qwen.gguf', 'chat-weights')
+      provisionApp(root)
+      for (const [rel, text] of Object.entries({ ...MANIFESTS, ...SKILLS })) writeDriveFile(root, rel, text)
+      return { root, chat }
+    }
+    const gate = (root: string, chat: ModelManifest, o: Partial<CommercialGateOptions> = {}): Promise<CommercialAssertion> =>
+      assertCommercialDrive(root, [chat], null, null, null, { ...kit(), kitCopies: copies(), ...o })
+    const failed = (res: CommercialAssertion): string[] => Object.entries(res.checks).flatMap(([name, ok]) => (ok ? [] : [name]))
+
+    /** The gate's lines (the folder is the path's first part). */
+    const folderOf = (path: string): string => path.split('/')[0]!
+    const BUILD_AT_TAG = (path: string): string => `build the Kit from a checkout of the release tag (its first step copies ${folderOf(path)}/)`
+    const MISSING = (path: string): string => `${path} is missing at the drive — ${BUILD_AT_TAG(path)}`
+    const DIFFERS = (path: string): string => `${path} differs from the copy this gate tool carries — ${BUILD_AT_TAG(path)}, with the gate tool built there`
+    const NOT_A_FILE = (path: string): string => `${path} is not a regular file — delete it, then ${BUILD_AT_TAG(path)}`
+    const NOT_CARRIED = (path: string): string => `${path} is not a file of this release — delete it (a Kit's ${folderOf(path)}/ holds exactly its release's files)`
+    const NO_COPY = (folder: string): string =>
+      `this gate tool carries no copy of ${folder}/ to compare the drive's with — build it with npm run build in a checkout of the release tag`
+    const NO_SKILLS = 'no app skills provisioned (a sold drive ships trusted product skills under app-skills/)'
+    const VERSION_LINE = (carried: string): string =>
+      `this gate tool was built for version ${carried}, the kit is being built as ${APP_VERSION} — build the gate tool with npm run build in a checkout of the release tag`
+    const NO_VERSION = 'this gate tool carries no app version — build it with npm run build in a checkout of the release tag'
+    const DEFINITION_MISSING = 'model-manifests/runtime-sources.yaml is missing at the drive — build the Kit from a checkout of the release tag (its first step copies the definitions)'
+
+    it('a drive holding exactly the carried files passes, every check true', async () => {
+      const { root, chat } = copyKit('hilbertraum-commercial-copies-ok-')
+      const res = await gate(root, chat)
+      expect(res.problems).toEqual([])
+      expect(failed(res)).toEqual([])
+      expect(res.ok).toBe(true)
+    })
+
+    const drive = (root: string, rel: string): string => join(root, ...rel.split('/'))
+    it.each<[string, (root: string) => void, string[]]>([
+      ['a carried manifest missing', (root) => rmSync(drive(root, 'model-manifests/chat/a.yaml')), [MISSING('model-manifests/chat/a.yaml')]],
+      ['a carried manifest one byte different', (root) => writeFileSync(drive(root, 'model-manifests/chat/a.yaml'), 'id: A\n'), [DIFFERS('model-manifests/chat/a.yaml')]],
+      ['a carried manifest one byte longer', (root) => appendFileSync(drive(root, 'model-manifests/chat/a.yaml'), ' '), [DIFFERS('model-manifests/chat/a.yaml')]],
+      ['a carried manifest one byte shorter', (root) => writeFileSync(drive(root, 'model-manifests/chat/a.yaml'), 'id: a'), [DIFFERS('model-manifests/chat/a.yaml')]],
+      ['a carried manifest with CR LF line ends', (root) => writeFileSync(drive(root, 'model-manifests/README.md'), 'The model manifests.\r\n'), [DIFFERS('model-manifests/README.md')]],
+      [
+        "a folder at a carried manifest's name",
+        (root) => {
+          rmSync(drive(root, 'model-manifests/chat/a.yaml'))
+          mkdirSync(drive(root, 'model-manifests/chat/a.yaml'))
+        },
+        [NOT_A_FILE('model-manifests/chat/a.yaml')]
+      ],
+      [
+        "a link at a carried manifest's name (never followed)",
+        (root) => {
+          rmSync(drive(root, 'model-manifests/chat/a.yaml'))
+          symlinkSync(tempDir('hilbertraum-commercial-copies-link-'), drive(root, 'model-manifests/chat/a.yaml'), 'junction')
+        },
+        [NOT_A_FILE('model-manifests/chat/a.yaml')]
+      ],
+      ['a manifest the tool does not carry', (root) => writeDriveFile(root, 'model-manifests/chat/c.yaml', 'id: c\n'), [NOT_CARRIED('model-manifests/chat/c.yaml')]],
+      ['a dotfile the tool does not carry', (root) => writeDriveFile(root, 'model-manifests/.gitkeep', ''), [NOT_CARRIED('model-manifests/.gitkeep')]],
+      [
+        'a link the tool does not carry (never followed)',
+        (root) => symlinkSync(tempDir('hilbertraum-commercial-copies-link-'), drive(root, 'model-manifests/linked'), 'junction'),
+        [NOT_CARRIED('model-manifests/linked')]
+      ],
+      [
+        // The one behaviour Q7 leaves to a reader: a folder the tool does not carry is named by each file in it.
+        'a non-empty folder the tool does not carry: each file in it',
+        (root) => {
+          writeDriveFile(root, 'model-manifests/extra/x.yaml', 'x')
+          writeDriveFile(root, 'model-manifests/extra/deeper/y.yaml', 'y')
+        },
+        [NOT_CARRIED('model-manifests/extra/deeper/y.yaml'), NOT_CARRIED('model-manifests/extra/x.yaml')]
+      ],
+      [
+        // Byte for byte: on a drive that folds case the name is still another name, and the carried one is missing.
+        'a carried manifest under a name in another letter case',
+        (root) => {
+          rmSync(drive(root, 'model-manifests/chat/a.yaml'))
+          writeDriveFile(root, 'model-manifests/chat/A.yaml', 'id: a\n')
+        },
+        [NOT_CARRIED('model-manifests/chat/A.yaml'), MISSING('model-manifests/chat/a.yaml')]
+      ],
+      [
+        'several at once: one line each, in code-unit path order',
+        (root) => {
+          rmSync(drive(root, 'model-manifests/chat/b.yaml'))
+          writeFileSync(drive(root, 'model-manifests/chat/a.yaml'), 'other')
+          rmSync(drive(root, 'model-manifests/README.md'))
+          writeDriveFile(root, 'model-manifests/Z.yaml', 'z')
+        },
+        [MISSING('model-manifests/README.md'), NOT_CARRIED('model-manifests/Z.yaml'), DIFFERS('model-manifests/chat/a.yaml'), MISSING('model-manifests/chat/b.yaml')]
+      ],
+      ['a crafted name, printed escaped', (root) => writeDriveFile(root, `model-manifests/${CRAFTED}`, 'x'), [NOT_CARRIED(`model-manifests/${ESCAPED}`)]],
+      [
+        'no model-manifests/ at all: one line for the folder, after the definitions',
+        (root) => rmSync(drive(root, 'model-manifests'), { recursive: true }),
+        [DEFINITION_MISSING, `model-manifests/ is missing at the drive — ${BUILD_AT_TAG('model-manifests')}`]
+      ],
+      [
+        'a file where model-manifests/ belongs',
+        (root) => {
+          rmSync(drive(root, 'model-manifests'), { recursive: true })
+          writeFileSync(drive(root, 'model-manifests'), 'x')
+        },
+        [DEFINITION_MISSING, `model-manifests is not a folder — delete it, then ${BUILD_AT_TAG('model-manifests')}`]
+      ]
+    ])('refuses %s by its path (kitManifestsMatch)', async (_title, edit, lines) => {
+      const { root, chat } = copyKit('hilbertraum-commercial-copies-manifests-')
+      edit(root)
+      const res = await gate(root, chat)
+      expect(res.problems).toEqual(lines)
+      expect(failed(res).filter((c) => c !== 'kitDefinitionsMatch')).toEqual(['kitManifestsMatch'])
+      expect(res.ok).toBe(false)
+    })
+
+    it.each<[string, (root: string) => void]>([
+      ['macOS metadata', (root) => ['model-manifests/.DS_Store', 'model-manifests/chat/._a.yaml', 'model-manifests/__MACOSX/chat/a.yaml'].forEach((rel) => writeDriveFile(root, rel, 'metadata'))],
+      ['an empty folder the tool does not carry', (root) => mkdirSync(drive(root, 'model-manifests/vision'))],
+      ['an empty folder inside an empty folder', (root) => mkdirSync(drive(root, 'model-manifests/vision/deeper'), { recursive: true })]
+    ])('passes %s in model-manifests/', async (_title, edit) => {
+      const { root, chat } = copyKit('hilbertraum-commercial-copies-pass-')
+      edit(root)
+      const res = await gate(root, chat)
+      expect(res.problems).toEqual([])
+      expect(res.ok).toBe(true)
+    })
+
+    // The two definitions keep their own line: the yaml is never also judged as a carried manifest, on either side.
+    it('leaves model-manifests/runtime-sources.yaml to kitDefinitionsMatch, on both sides', async () => {
+      const { root, chat } = copyKit('hilbertraum-commercial-copies-yaml-')
+      const carried = copies({ manifests: { ...MANIFESTS, 'model-manifests/runtime-sources.yaml': 'not the definition' } })
+      expect((await gate(root, chat, { kitCopies: carried })).problems).toEqual([])
+      writeDriveFile(root, 'model-manifests/runtime-sources.yaml', 'other')
+      const res = await gate(root, chat, { kitCopies: carried })
+      expect(res.problems).toEqual([
+        'model-manifests/runtime-sources.yaml differs from the copy this gate tool carries — build the Kit from a checkout of the release tag (its first step copies the definitions), with the gate tool built there'
+      ])
+      expect(failed(res)).toEqual(['kitDefinitionsMatch'])
+    })
+
+    it('refuses a carried manifest it cannot read just now, naming the errno token', async () => {
+      const { root, chat } = copyKit('hilbertraum-commercial-copies-deny-')
+      const file = drive(root, 'model-manifests/chat/a.yaml')
+      denyReading(file)
+      try {
+        const res = await gate(root, chat)
+        expect(res.problems).toEqual([expect.stringMatching(/^model-manifests\/chat\/a\.yaml could not be read \(E[A-Z]+\) — check the drive, then run the gate again$/)])
+        expect(res.checks.kitManifestsMatch).toBe(false)
+      } finally {
+        allowReading(file)
+      }
+    })
+
+    // Fail closed: a folder it cannot list is named, and the carried files under it get no line of their own.
+    it.skipIf(!canMakeUnreadable)('fails closed on a folder in model-manifests/ it cannot list', async () => {
+      const { root, chat } = copyKit('hilbertraum-commercial-copies-unlistable-')
+      const undo = makeUnreadable(drive(root, 'model-manifests/chat'), { traverse: true })
+      try {
+        const res = await gate(root, chat)
+        expect(res.problems).toEqual([expect.stringMatching(/^model-manifests\/chat\/ could not be listed \(E[A-Z]+\) — check the drive, then run the gate again$/)])
+        expect(res.checks.kitManifestsMatch).toBe(false)
+      } finally {
+        undo()
+      }
+    })
+
+    it.each<[string, (root: string) => void, string[]]>([
+      ['a carried skill file missing', (root) => rmSync(drive(root, 'app-skills/bank-statement/schemas/transaction.schema.json')), [MISSING('app-skills/bank-statement/schemas/transaction.schema.json')]],
+      ['a carried skill file different', (root) => writeFileSync(drive(root, 'app-skills/bank-statement/SKILL.md'), appSkillText('other')), [DIFFERS('app-skills/bank-statement/SKILL.md')]],
+      ['a skill the tool does not carry', (root) => provisionAppSkill(root, 'my-own'), [NOT_CARRIED('app-skills/my-own/SKILL.md')]],
+      [
+        "a folder at a carried skill file's name",
+        (root) => {
+          rmSync(drive(root, 'app-skills/bank-statement/SKILL.md'))
+          mkdirSync(drive(root, 'app-skills/bank-statement/SKILL.md'))
+        },
+        [NOT_A_FILE('app-skills/bank-statement/SKILL.md')]
+      ],
+      // The record keeps the empty-skills line for an empty folder, alone: no line per carried file.
+      ['an empty app-skills/', (root) => rmSync(drive(root, 'app-skills/bank-statement'), { recursive: true }), [NO_SKILLS]],
+      ['no app-skills/', (root) => rmSync(drive(root, 'app-skills'), { recursive: true }), [NO_SKILLS]],
+      [
+        'a file where app-skills/ belongs',
+        (root) => {
+          rmSync(drive(root, 'app-skills'), { recursive: true })
+          writeFileSync(drive(root, 'app-skills'), 'x')
+        },
+        [NO_SKILLS]
+      ],
+      [
+        'an app-skills/ of empty folders and macOS metadata only',
+        (root) => {
+          rmSync(drive(root, 'app-skills/bank-statement'), { recursive: true })
+          mkdirSync(drive(root, 'app-skills/bank-statement/schemas'), { recursive: true })
+          writeDriveFile(root, 'app-skills/.DS_Store', 'metadata')
+        },
+        [NO_SKILLS]
+      ]
+    ])('refuses %s (appSkillsPresent)', async (_title, edit, lines) => {
+      const { root, chat } = copyKit('hilbertraum-commercial-copies-skills-')
+      edit(root)
+      const res = await gate(root, chat)
+      expect(res.problems).toEqual(lines)
+      expect(failed(res)).toEqual(['appSkillsPresent'])
+    })
+
+    it('a gate tool that carries no copies: one line for each, and the checks fail', async () => {
+      const { root, chat } = copyKit('hilbertraum-commercial-copies-none-')
+      const none = [NO_COPY('app-skills'), NO_COPY('model-manifests'), NO_VERSION]
+      for (const kitCopies of [undefined, { manifests: null, appSkills: null, appVersion: null }]) {
+        const res = await gate(root, chat, { kitCopies })
+        expect(res.problems).toEqual(none)
+        expect(failed(res)).toEqual(['appSkillsPresent', 'kitManifestsMatch', 'gateToolVersionMatch'])
+      }
+      // With no skill on the drive either, the empty-skills line comes first, then the copy's.
+      rmSync(drive(root, 'app-skills'), { recursive: true })
+      expect((await gate(root, chat, { kitCopies: undefined })).problems).toEqual([NO_SKILLS, ...none])
+    })
+
+    it('carries an empty skill set: a drive with no skill still fails by the empty-skills line', async () => {
+      const { root, chat } = copyKit('hilbertraum-commercial-copies-noskills-')
+      rmSync(drive(root, 'app-skills'), { recursive: true })
+      mkdirSync(drive(root, 'app-skills'))
+      const res = await gate(root, chat, { kitCopies: copies({ appSkills: {} }) })
+      expect(res.problems).toEqual([NO_SKILLS])
+      expect(failed(res)).toEqual(['appSkillsPresent'])
+    })
+
+    it.each<[string, string | null, string]>([
+      ['a tool built for another version', '0.1.60', VERSION_LINE('0.1.60')],
+      ['a tool that carries no version', null, NO_VERSION]
+    ])('refuses %s with one line (gateToolVersionMatch)', async (_title, appVersion, line) => {
+      const { root, chat } = copyKit('hilbertraum-commercial-copies-version-')
+      const res = await gate(root, chat, { kitCopies: copies({ appVersion }) })
+      expect(res.problems).toEqual([line])
+      expect(failed(res)).toEqual(['gateToolVersionMatch'])
+    })
+
+    it('with no app version declared the version check fails with no line of its own (the matrix line says why)', async () => {
+      const { root, chat } = copyKit('hilbertraum-commercial-copies-undeclared-')
+      const res = await gate(root, chat, { appVersion: '' })
+      expect(res.checks.gateToolVersionMatch).toBe(false)
+      expect(res.problems).toContain('no app version declared — the app artifacts cannot be checked without it')
+      expect(res.problems.filter((p) => p.startsWith('this gate tool'))).toEqual([])
+    })
+
+    it('the skills in their slot; the manifests after the definitions, then the version, then the record and the stamp', async () => {
+      const { root, chat } = copyKit('hilbertraum-commercial-copies-order-')
+      writeFileSync(drive(root, 'app-skills/bank-statement/SKILL.md'), 'other')
+      writeFileSync(drive(root, 'DRIVE-NOTICES.md'), 'other notices')
+      rmSync(drive(root, 'model-manifests/chat/a.yaml'))
+      rmSync(join(root, STAMP))
+      const res = await gate(root, chat, { kitCopies: copies({ appVersion: '0.1.60' }) })
+      expect(res.problems).toEqual([
+        DIFFERS('app-skills/bank-statement/SKILL.md'),
+        'DRIVE-NOTICES.md differs from the copy this gate tool carries — build the Kit from a checkout of the release tag (its first step copies the definitions), with the gate tool built there',
+        MISSING('model-manifests/chat/a.yaml'),
+        VERSION_LINE('0.1.60'),
+        STAMP_MISSING_LINE
+      ])
     })
   })
 })
