@@ -1,0 +1,322 @@
+{
+  "contract": "A run after a kill (record 6.9 \"A run after a kill\", \"The order\", \"The per-drive part\"; 6.10 \"Who saves it, and when\"). Each case is the drive a kill left at a step of the first 1.1.0 start (its `killedAfter`), and the next start of 1.1.0. Written from the record alone (PROVENANCE.md)",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "rr01-after-2a",
+      "why": "nothing of (2b) was written: the next start runs the whole part, as or01",
+      "killedAfter": "(2a)",
+      "drive": {
+        "base": "confirmed-p8"
+      },
+      "expect": {
+        "sameAs": "../hook/order.json#or01-first-start"
+      }
+    },
+    {
+      "id": "rr02-during-2b",
+      "why": "\"a kill during (2b) leaves previous/content.new/ or no saved.txt, so the next run saves again from the untouched mirror\"; \"one left from a kill removed first\"",
+      "killedAfter": "part of (2b): after-update.txt written, content.new/ holding files/LICENSE, no saved.txt",
+      "drive": {
+        "base": "confirmed-p8",
+        "set": {
+          "updates/after-update.txt": {
+            "lines": [
+              "version 1.1.0",
+              "new g29-b"
+            ],
+            "eol": "lf"
+          },
+          "updates/previous/content.new/files/LICENSE": {
+            "t": "license-1.0.0"
+          }
+        }
+      },
+      "expect": {
+        "hookLog": [
+          "r1-app {os} reverified version=1.1.0 apps=3 starts=3 damaged=0 envelope=verified",
+          "r1-app {os} content-saved version=1.1.0 saved=5 added=3 facts=written result=saved",
+          "r1-app {os} reconciled version=1.1.0 written=7 removed=1 kept=0 failed=0 chat=refreshed",
+          "r1-app {os} release-written version=1.1.0 seen=1.1.0 by=hook result=written"
+        ],
+        "after": {
+          "paths": {
+            "LICENSE": {
+              "t": "license-1.1.0"
+            },
+            "docs/PRIVACY.md": {
+              "t": "privacy-1.1.0"
+            },
+            "docs/user-guide.md": {
+              "t": "guide-1.1.0"
+            },
+            "docs/troubleshooting.md": {
+              "t": "trouble-1.1.0"
+            },
+            "model-manifests/README.md": {
+              "t": "mreadme-1.1.0"
+            },
+            "model-manifests/chat/g29-a.yaml": {
+              "t": "chat-a-1.1.0"
+            },
+            "model-manifests/chat/g29-b.yaml": {
+              "t": "chat-b-1.1.0"
+            },
+            "model-manifests/chat/g29-old.yaml": "absent",
+            "DRIVE-NOTICES.md": "unchanged",
+            "model-manifests/runtime-sources.yaml": "unchanged",
+            "updates/after-update.txt": {
+              "lines": [
+                "version 1.1.0",
+                "new g29-b"
+              ],
+              "eol": "lf"
+            },
+            "updates/previous/content/saved.txt": {
+              "text": "version 1.1.0\n"
+            },
+            "updates/previous/content/files/LICENSE": {
+              "t": "license-1.0.0"
+            },
+            "updates/previous/content/files/docs/PRIVACY.md": {
+              "t": "privacy-1.0.0"
+            },
+            "updates/previous/content/files/docs/user-guide.md": {
+              "t": "guide-1.0.0"
+            },
+            "updates/previous/content/files/model-manifests/chat/g29-a.yaml": {
+              "t": "chat-a-1.0.0"
+            },
+            "updates/previous/content/files/model-manifests/chat/g29-old.yaml": {
+              "t": "chat-old-1.0.0"
+            },
+            "updates/previous/content/added.txt": {
+              "lines": [
+                "docs/troubleshooting.md",
+                "model-manifests/README.md",
+                "model-manifests/chat/g29-b.yaml"
+              ],
+              "eol": "lf"
+            },
+            "updates/previous/content.new": "absent",
+            "updates/previous/HilbertRaum-1.0.0-portable.exe": "unchanged",
+            "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": "unchanged",
+            "updates/previous/HilbertRaum-1.0.0.AppImage": "unchanged",
+            "config/drive-release.json": {
+              "record": {
+                "format": 1,
+                "app_version": "1.1.0",
+                "systems": [
+                  "darwin",
+                  "linux",
+                  "win32"
+                ],
+                "filesPaths": [
+                  "HilbertRaum-1.1.0-mac-arm64.app.zip",
+                  "HilbertRaum-1.1.0-portable.exe",
+                  "HilbertRaum-1.1.0.AppImage",
+                  "READ ME FIRST.txt",
+                  "Start HilbertRaum.cmd",
+                  "Start HilbertRaum.command",
+                  "start-hilbertraum.sh"
+                ],
+                "highest_version_seen": "1.1.0"
+              },
+              "keysInOrder": [
+                "format",
+                "app_version",
+                "systems",
+                "files",
+                "highest_version_seen"
+              ]
+            }
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "rr03-during-2c",
+      "why": "\"(2b) keeps a set this version already saved (its saved.txt), so the set always holds the bytes from before this version's first reconcile\"; after-update.txt and the set are both skipped when saved.txt names the running version; \"(2c) compares each file anew (6.3's rule), so it finishes what a killed run began\"",
+      "killedAfter": "(2b), and (2c) up to docs/PRIVACY.md",
+      "drive": {
+        "base": "confirmed-p8",
+        "set": {
+          "LICENSE": {
+            "t": "license-1.1.0"
+          },
+          "docs/PRIVACY.md": {
+            "t": "privacy-1.1.0"
+          },
+          "updates/after-update.txt": {
+            "lines": [
+              "version 1.1.0",
+              "new g29-b"
+            ],
+            "eol": "lf"
+          },
+          "updates/previous/content/saved.txt": {
+            "text": "version 1.1.0\n"
+          },
+          "updates/previous/content/files/LICENSE": {
+            "t": "license-1.0.0"
+          },
+          "updates/previous/content/files/docs/PRIVACY.md": {
+            "t": "privacy-1.0.0"
+          },
+          "updates/previous/content/files/docs/user-guide.md": {
+            "t": "guide-1.0.0"
+          },
+          "updates/previous/content/files/model-manifests/chat/g29-a.yaml": {
+            "t": "chat-a-1.0.0"
+          },
+          "updates/previous/content/files/model-manifests/chat/g29-old.yaml": {
+            "t": "chat-old-1.0.0"
+          },
+          "updates/previous/content/added.txt": {
+            "lines": [
+              "docs/troubleshooting.md",
+              "model-manifests/README.md",
+              "model-manifests/chat/g29-b.yaml"
+            ],
+            "eol": "lf"
+          }
+        }
+      },
+      "expect": {
+        "hookLogIncludes": [
+          "r1-app {os} reverified version=1.1.0 apps=3 starts=3 damaged=0 envelope=verified",
+          "r1-app {os} reconciled version=1.1.0 written=5 removed=1 kept=0 failed=0 chat=refreshed",
+          "r1-app {os} release-written version=1.1.0 seen=1.1.0 by=hook result=written"
+        ],
+        "noLinesOf": [
+          "content-saved: not asserted (the record does not say whether a skipped (2b) logs a line)"
+        ],
+        "after": {
+          "paths": {
+            "LICENSE": {
+              "t": "license-1.1.0"
+            },
+            "docs/PRIVACY.md": {
+              "t": "privacy-1.1.0"
+            },
+            "docs/user-guide.md": {
+              "t": "guide-1.1.0"
+            },
+            "docs/troubleshooting.md": {
+              "t": "trouble-1.1.0"
+            },
+            "model-manifests/README.md": {
+              "t": "mreadme-1.1.0"
+            },
+            "model-manifests/chat/g29-a.yaml": {
+              "t": "chat-a-1.1.0"
+            },
+            "model-manifests/chat/g29-b.yaml": {
+              "t": "chat-b-1.1.0"
+            },
+            "model-manifests/chat/g29-old.yaml": "absent",
+            "DRIVE-NOTICES.md": "unchanged",
+            "model-manifests/runtime-sources.yaml": "unchanged",
+            "updates/after-update.txt": "unchanged",
+            "updates/previous/content/saved.txt": "unchanged",
+            "updates/previous/content/files/LICENSE": {
+              "t": "license-1.0.0"
+            },
+            "updates/previous/content/files/docs/PRIVACY.md": {
+              "t": "privacy-1.0.0"
+            },
+            "updates/previous/content/files/docs/user-guide.md": {
+              "t": "guide-1.0.0"
+            },
+            "updates/previous/content/files/model-manifests/chat/g29-a.yaml": {
+              "t": "chat-a-1.0.0"
+            },
+            "updates/previous/content/files/model-manifests/chat/g29-old.yaml": {
+              "t": "chat-old-1.0.0"
+            },
+            "updates/previous/content/added.txt": "unchanged",
+            "updates/previous/content.new": "absent",
+            "updates/previous/HilbertRaum-1.0.0-portable.exe": "unchanged",
+            "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": "unchanged",
+            "updates/previous/HilbertRaum-1.0.0.AppImage": "unchanged",
+            "config/drive-release.json": {
+              "record": {
+                "format": 1,
+                "app_version": "1.1.0",
+                "systems": [
+                  "darwin",
+                  "linux",
+                  "win32"
+                ],
+                "filesPaths": [
+                  "HilbertRaum-1.1.0-mac-arm64.app.zip",
+                  "HilbertRaum-1.1.0-portable.exe",
+                  "HilbertRaum-1.1.0.AppImage",
+                  "READ ME FIRST.txt",
+                  "Start HilbertRaum.cmd",
+                  "Start HilbertRaum.command",
+                  "start-hilbertraum.sh"
+                ],
+                "highest_version_seen": "1.1.0"
+              },
+              "keysInOrder": [
+                "format",
+                "app_version",
+                "systems",
+                "files",
+                "highest_version_seen"
+              ]
+            }
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "rr04-before-6",
+      "why": "\"(6) writes once, at the end\"; \"Step (6) is the part's last write, so a part cut short anywhere runs again at the next start\"; (2c) finds nothing to do; 6.3 \"What it logs\": \"unchanged: the group handled and none of its paths needed a write or a removal\" (T8.0g STOP S8)",
+      "killedAfter": "(2c)",
+      "drive": {
+        "base": "done-p8",
+        "set": {
+          "config/drive-release.json": null
+        }
+      },
+      "expect": {
+        "hookLogIncludes": [
+          "r1-app {os} reverified version=1.1.0 apps=3 starts=3 damaged=0 envelope=verified",
+          "r1-app {os} reconciled version=1.1.0 written=0 removed=0 kept=0 failed=0 chat=unchanged",
+          "r1-app {os} release-written version=1.1.0 seen=1.1.0 by=hook result=written"
+        ],
+        "after": {
+          "paths": {
+            "config/drive-release.json": {
+              "record": {
+                "format": 1,
+                "app_version": "1.1.0",
+                "highest_version_seen": "1.1.0"
+              }
+            },
+            "updates/previous/content/saved.txt": "unchanged",
+            "updates/after-update.txt": "unchanged"
+          }
+        }
+      }
+    },
+    {
+      "id": "rr05-after-6",
+      "why": "\"The per-drive part, and when it is done\": done; nothing of the part runs",
+      "killedAfter": "(6)",
+      "drive": {
+        "base": "done-p8"
+      },
+      "expect": {
+        "hookLog": [],
+        "after": {
+          "rest": "unchanged"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,142 @@
+{
+  "contract": "F-19 (P8 adds): offer.mode and offer.to, and what a \"Go back\" folder's offer shows (record 5.7 `offer` (P8 adds), \"Where the offers show\" (c57dbdcc); 6.10 \"The channel\" (c57dbdcc: a press on \"Continue going back\")). An addendum to offers.json (whose cases stand unchanged; with P8 their continue offers carry mode forward and to null): T8.0g, from the record alone at b41b1f61 (PROVENANCE-p8.md)",
+  "schema": "schema.md",
+  "matrix": [
+    {
+      "id": "p8of01-back-folder",
+      "why": "`offer` (P8 adds): mode back when applying/handoff.txt's mode line, as the apply reads it, reads back; to its to line's version",
+      "host": {
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "../go-back/bases.json#back-folder"
+      },
+      "offer": {
+        "kind": "continue",
+        "version": "1.1.0",
+        "mode": "back",
+        "to": "1.0.0"
+      },
+      "inProgress": true,
+      "window": {
+        "importPlaceLine": {
+          "code": "UPD-IN-PROGRESS",
+          "keys": [
+            "updates.goBack.inProgress.text",
+            "updates.goBack.inProgress.help"
+          ]
+        },
+        "button": {
+          "key": "updates.goBack.continue.button",
+          "code": null
+        },
+        "text": "updates.goBack.continue.text",
+        "help": "updates.goBack.continue.help",
+        "dialog": {
+          "title": "updates.goBack.continue.dialog.title",
+          "code": null
+        },
+        "call": {
+          "action": "continue"
+        }
+      }
+    },
+    {
+      "id": "p8of02-back-folder-to-unusable",
+      "why": "to null when the to line is not usable; no version named",
+      "host": {
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "../go-back/bases.json#back-folder",
+        "set": {
+          "updates/applying/handoff.txt": {
+            "lines": [
+              "pid {pid.dead}",
+              "version 1.1.0",
+              "budget 30",
+              "os {os}",
+              "boot {boot}",
+              "mode back",
+              "to 1.0"
+            ],
+            "eol": "lf"
+          }
+        }
+      },
+      "offer": {
+        "kind": "continue",
+        "version": "1.1.0",
+        "mode": "back",
+        "to": null
+      },
+      "window": {
+        "importPlaceLine": {
+          "code": "UPD-IN-PROGRESS",
+          "keys": [
+            "updates.goBack.inProgress.text",
+            "updates.goBack.inProgress.helpNoVersion"
+          ]
+        },
+        "button": {
+          "key": "updates.goBack.continue.buttonNoVersion"
+        },
+        "text": "updates.goBack.continue.textNoVersion"
+      }
+    },
+    {
+      "id": "p8of03-forward-folder",
+      "why": "`offer` (P8 adds): \"otherwise mode is forward and to null\" (no mode line)",
+      "drive": {
+        "base": "../handoff/bases.json#applying-started"
+      },
+      "offer": {
+        "kind": "continue",
+        "version": "1.1.0",
+        "mode": "forward",
+        "to": null
+      }
+    },
+    {
+      "id": "p8of04-fallback-mode",
+      "why": "as p8of03: a mode line that does not read back",
+      "drive": {
+        "base": "../handoff/bases.json#applying",
+        "set": {
+          "updates/applying/handoff.txt": {
+            "lines": [
+              "pid {pid.dead}",
+              "version 1.1.0",
+              "budget 30",
+              "os {os}",
+              "boot {boot}",
+              "mode fallback"
+            ],
+            "eol": "lf"
+          }
+        }
+      },
+      "offer": {
+        "kind": "continue",
+        "version": "1.1.0",
+        "mode": "forward",
+        "to": null
+      }
+    }
+  ],
+  "press": {
+    "why": "6.10 \"The channel\" (c57dbdcc): a press on \"Continue going back\" shows the same press texts as \"Go back\"; its cap of three shows updates.goBack.blocked.*; a refusal the lead line updates.goBack.refusedLead above the refusal's approved text",
+    "texts": [
+      "updates.goBack.checking",
+      "updates.goBack.busy",
+      "updates.goBack.expired",
+      "updates.goBack.failed"
+    ],
+    "cap": [
+      "updates.goBack.blocked.text",
+      "updates.goBack.blocked.help"
+    ],
+    "refusalLead": "updates.goBack.refusedLead",
+    "cases": "../go-back/after-lock.json gb03"
+  }
+}

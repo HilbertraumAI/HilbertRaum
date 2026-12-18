@@ -1,0 +1,203 @@
+{
+  "contract": "F-29, the owned-hash table and the reconcile (app-update task T8.0g; record docs/app-updates.md 6.2 \"The bundled files\", \"The execute bit\"; 6.3 \"P8's reconcile values\"). The one world every case of this folder, ../hook/, ../after-update/ and ../go-back/ builds on: the texts, the two tables and the bundle. Written from the record alone (PROVENANCE.md)",
+  "schema": "schema.md",
+  "running": "1.1.0",
+  "texts": {
+    "license-1.0.0": {
+      "text": "license 1.0.0\n",
+      "sha256": "31577b9e978f528e113488cc9b1dd8afdd83d46dbb85fdb90396726312dba919",
+      "bytes": 14
+    },
+    "license-1.1.0": {
+      "text": "license 1.1.0\n",
+      "sha256": "90e684199f07656d0edd0d2d2cf5f0b308ec72819f4ba3b4e06b2c69c79c986c",
+      "bytes": 14
+    },
+    "license-user": {
+      "text": "license edited by the user\n",
+      "sha256": "1078f007093b9a4656b49ebf5a644b764685122780a92c7fa6937cc0210f6150",
+      "bytes": 27
+    },
+    "notices-1.0.0": {
+      "text": "drive notices 1.0.0\n",
+      "sha256": "de6a80685ce27cc9bd0424829faa3900f5e4799a111406b213c9ef6b2be54b2b",
+      "bytes": 20
+    },
+    "notices-1.1.0": {
+      "text": "drive notices 1.1.0\n",
+      "sha256": "68f76a0abf2e59aefff239d17c155cbf8f37cb1c6ad44040fa4d570cfb3b0687",
+      "bytes": 20
+    },
+    "tpn-1.1.0": {
+      "text": "third-party notices 1.1.0\n",
+      "sha256": "47bc5e62f5a5c1720c2cf04acae0b24f5a30be32bc3bcdd17e9721ed7ae8b564",
+      "bytes": 26
+    },
+    "cmd-1.0.0": {
+      "text": "start cmd 1.0.0\r\n",
+      "sha256": "377c17ffa684ed095c1f0184cfd33eec609f4107e474406363745ae8d780b927",
+      "bytes": 17
+    },
+    "cmd-1.1.0": {
+      "text": "start cmd 1.1.0\r\n",
+      "sha256": "cc284915d6b4ff6b3a100846bd088c4c805d4ce95a43a57108a113c75f75d45b",
+      "bytes": 17
+    },
+    "cmd-user": {
+      "text": "start cmd edited by the user\r\n",
+      "sha256": "33f69d17b2c79ea6cdd150e878607ec24c979debccd4471214a37a4bbc6a4764",
+      "bytes": 30
+    },
+    "oldcmd-0.1.0": {
+      "text": "old start cmd 0.1.0\r\n",
+      "sha256": "21a14327ad5143a6377dfe12f4a42d9475b97001bb951dbe53d63e7f6e9917de",
+      "bytes": 21
+    },
+    "oldcmd-user": {
+      "text": "old start cmd edited by the user\r\n",
+      "sha256": "613d8b6b64cbacb42623a1c4145738bcc10183cffd8cae514e7fef274b78385b",
+      "bytes": 34
+    },
+    "command-1.1.0": {
+      "text": "start command 1.1.0\n",
+      "sha256": "061a8d83a841ff407511e86c4d93322eaa410ba344ed2219650d9df60a0ae189",
+      "bytes": 20
+    },
+    "sh-1.1.0": {
+      "text": "start sh 1.1.0\n",
+      "sha256": "1f3a510a02f354245907c7f1c1f5ca038fbfe099daf37bb5090b1eacc25b5352",
+      "bytes": 15
+    },
+    "readme-1.1.0": {
+      "text": "read me first 1.1.0\r\n",
+      "sha256": "5c07714e9c895eeaa6eedf28c2e57947f49708c1764827e6dfd8d098558fe4ae",
+      "bytes": 21
+    },
+    "guide-1.0.0": {
+      "text": "guide 1.0.0\n",
+      "sha256": "ba51524fe527d49305ce5cca7ac73ad074a6202f083d8244d37b43692e1b7c35",
+      "bytes": 12
+    },
+    "guide-1.1.0": {
+      "text": "guide 1.1.0\n",
+      "sha256": "17ba92d711b1ed551d5b61ac4a1b0e1a960803fbf2ad168b6d57283f5a962f03",
+      "bytes": 12
+    },
+    "guide-user": {
+      "text": "guide edited by the user\n",
+      "sha256": "11e559b74a859d982247ab354727143615c95f109948d7517595bdb263601894",
+      "bytes": 25
+    },
+    "trouble-1.1.0": {
+      "text": "trouble 1.1.0\n",
+      "sha256": "78e6c46e4453e907aa693d558c5a84a2241d42541ae6ddcb133c7cbaafc04d0c",
+      "bytes": 14
+    },
+    "privacy-1.0.0": {
+      "text": "privacy 1.0.0\n",
+      "sha256": "b43f561c58f095fff38e59ea2aa9de66ce3c49e97559a8a0b17863e38b425aad",
+      "bytes": 14
+    },
+    "privacy-1.1.0": {
+      "text": "privacy 1.1.0\n",
+      "sha256": "82853f68b0a785a7158dc58dd1e4714a51c6c5e17470ac53907fd30ab45dd239",
+      "bytes": 14
+    },
+    "mreadme-1.1.0": {
+      "text": "manifests readme 1.1.0\n",
+      "sha256": "0a152790ec39f4c2876f109ddd97be8a8cd909425cb80c05db38889ca7a34763",
+      "bytes": 23
+    },
+    "yaml-1.0.0": {
+      "text": "runtime sources 1.0.0\n",
+      "sha256": "b6140bbb3e21717d84eced907604a78753611844160e48805f40ac16a4385e85",
+      "bytes": 22
+    },
+    "yaml-1.1.0": {
+      "text": "runtime sources 1.1.0\n",
+      "sha256": "4961bd14bad9795acfb8de0ec2a40e4978e6feadbb2973d2250d4807c3404258",
+      "bytes": 22
+    },
+    "chat-a-1.0.0": {
+      "text": "id: g29-a\ndisplay_name: Golden g29-a\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g29-a.gguf\nsha256: 1111111111111111111111111111111111111111111111111111111111111111\ndownload:\n  url: https://example.invalid/g29-a.gguf\n  sha256: 1111111111111111111111111111111111111111111111111111111111111111\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n",
+      "sha256": "2d2c47345e4bb79eb3139df37736b453d85c7cfaa85233cc3f6f66e65260561f",
+      "bytes": 624
+    },
+    "chat-a-1.1.0": {
+      "text": "id: g29-a\ndisplay_name: Golden g29-a\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g29-a.gguf\nsha256: 2222222222222222222222222222222222222222222222222222222222222222\ndownload:\n  url: https://example.invalid/g29-a.gguf\n  sha256: 2222222222222222222222222222222222222222222222222222222222222222\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n",
+      "sha256": "cf9dcb1c569ca759be79076a74e8da5c9025fc249d81caac205d1d74ed039ec2",
+      "bytes": 624
+    },
+    "chat-a-user": {
+      "text": "id: g29-a\ndisplay_name: My own g29-a\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g29-a.gguf\nsha256: 1111111111111111111111111111111111111111111111111111111111111111\ndownload:\n  url: https://example.invalid/g29-a.gguf\n  sha256: 1111111111111111111111111111111111111111111111111111111111111111\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n",
+      "sha256": "a5df51a761b2e7a160556e21aa0df0dc300763359586f68891fdb0863eaf2e69",
+      "bytes": 624
+    },
+    "chat-b-1.1.0": {
+      "text": "id: g29-b\ndisplay_name: Golden g29-b\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g29-b.gguf\nsha256: 3333333333333333333333333333333333333333333333333333333333333333\ndownload:\n  url: https://example.invalid/g29-b.gguf\n  sha256: 3333333333333333333333333333333333333333333333333333333333333333\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n",
+      "sha256": "c9407f80bc350635d2c28fb9028f6df8a1fbead8a60ed6106e2c9323a025b964",
+      "bytes": 624
+    },
+    "chat-old-1.0.0": {
+      "text": "id: g29-old\ndisplay_name: Golden g29-old\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g29-old.gguf\nsha256: 4444444444444444444444444444444444444444444444444444444444444444\ndownload:\n  url: https://example.invalid/g29-old.gguf\n  sha256: 4444444444444444444444444444444444444444444444444444444444444444\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n",
+      "sha256": "1e3767c3cae71ca05caa8789b5e11ce3acf776503457f9dae8aa539c2a37547a",
+      "bytes": 632
+    },
+    "kept-1.0.0": {
+      "text": "id: g29-kept\ndisplay_name: Golden g29-kept\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g29-kept.gguf\nsha256: 5555555555555555555555555555555555555555555555555555555555555555\ndownload:\n  url: https://example.invalid/g29-kept.gguf\n  sha256: 5555555555555555555555555555555555555555555555555555555555555555\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n",
+      "sha256": "d02cdf5e6c3888a2630c495375fda453bd0983d10d1ce9380a4ea00106430b9e",
+      "bytes": 636
+    },
+    "kept-1.1.0": {
+      "text": "id: g29-kept\ndisplay_name: Golden g29-kept\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g29-kept.gguf\nsha256: 7777777777777777777777777777777777777777777777777777777777777777\ndownload:\n  url: https://example.invalid/g29-kept.gguf\n  sha256: 7777777777777777777777777777777777777777777777777777777777777777\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n",
+      "sha256": "783ecacf40e997d72f460cf7ddbb4d1501152a6e3b7b4992a09e92c1cc136650",
+      "bytes": 636
+    },
+    "gone-1.0.0": {
+      "text": "id: g29-gone\ndisplay_name: Golden g29-gone\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g29-gone.gguf\nsha256: 6666666666666666666666666666666666666666666666666666666666666666\ndownload:\n  url: https://example.invalid/g29-gone.gguf\n  sha256: 6666666666666666666666666666666666666666666666666666666666666666\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n",
+      "sha256": "cdaf5fca7570fbce0b056bb288cfdf8eedae361ce2ed257a54e972f68dc8688e",
+      "bytes": 636
+    }
+  },
+  "tables": {
+    "golden": {
+      "why": "6.3 \"The table's format\": header, one line per (path, sha256), sorted by path in code units, then version by SemVer precedence, then sha256; the working tree's line of each shipped path marked `shipped`",
+      "text": "hilbertraum-owned-hashes 1\nDRIVE-NOTICES.md\tde6a80685ce27cc9bd0424829faa3900f5e4799a111406b213c9ef6b2be54b2b\t1.0.0\nDRIVE-NOTICES.md\t68f76a0abf2e59aefff239d17c155cbf8f37cb1c6ad44040fa4d570cfb3b0687\t1.1.0\tshipped\nLICENSE\t31577b9e978f528e113488cc9b1dd8afdd83d46dbb85fdb90396726312dba919\t1.0.0\nLICENSE\t90e684199f07656d0edd0d2d2cf5f0b308ec72819f4ba3b4e06b2c69c79c986c\t1.1.0\tshipped\nREAD ME FIRST.txt\t5c07714e9c895eeaa6eedf28c2e57947f49708c1764827e6dfd8d098558fe4ae\t1.1.0\tshipped\nStart HilbertRaum.cmd\t377c17ffa684ed095c1f0184cfd33eec609f4107e474406363745ae8d780b927\t1.0.0\nStart HilbertRaum.cmd\tcc284915d6b4ff6b3a100846bd088c4c805d4ce95a43a57108a113c75f75d45b\t1.1.0\tshipped\nStart HilbertRaum.command\t061a8d83a841ff407511e86c4d93322eaa410ba344ed2219650d9df60a0ae189\t1.1.0\tshipped\nStart Private AI Drive.cmd\t21a14327ad5143a6377dfe12f4a42d9475b97001bb951dbe53d63e7f6e9917de\t0.1.0\ndocs/PRIVACY.md\tb43f561c58f095fff38e59ea2aa9de66ce3c49e97559a8a0b17863e38b425aad\t1.0.0\ndocs/PRIVACY.md\t82853f68b0a785a7158dc58dd1e4714a51c6c5e17470ac53907fd30ab45dd239\t1.1.0\tshipped\ndocs/troubleshooting.md\t78e6c46e4453e907aa693d558c5a84a2241d42541ae6ddcb133c7cbaafc04d0c\t1.1.0\tshipped\ndocs/user-guide.md\tba51524fe527d49305ce5cca7ac73ad074a6202f083d8244d37b43692e1b7c35\t1.0.0\ndocs/user-guide.md\t17ba92d711b1ed551d5b61ac4a1b0e1a960803fbf2ad168b6d57283f5a962f03\t1.1.0\tshipped\nmodel-manifests/README.md\t0a152790ec39f4c2876f109ddd97be8a8cd909425cb80c05db38889ca7a34763\t1.1.0\tshipped\nmodel-manifests/chat/g29-a.yaml\t2d2c47345e4bb79eb3139df37736b453d85c7cfaa85233cc3f6f66e65260561f\t1.0.0\nmodel-manifests/chat/g29-a.yaml\tcf9dcb1c569ca759be79076a74e8da5c9025fc249d81caac205d1d74ed039ec2\t1.1.0\tshipped\nmodel-manifests/chat/g29-b.yaml\tc9407f80bc350635d2c28fb9028f6df8a1fbead8a60ed6106e2c9323a025b964\t1.1.0\tshipped\nmodel-manifests/chat/g29-old.yaml\t1e3767c3cae71ca05caa8789b5e11ce3acf776503457f9dae8aa539c2a37547a\t1.0.0\nmodel-manifests/legacy/g29-gone.yaml\tcdaf5fca7570fbce0b056bb288cfdf8eedae361ce2ed257a54e972f68dc8688e\t1.0.0\nmodel-manifests/legacy/g29-kept.yaml\td02cdf5e6c3888a2630c495375fda453bd0983d10d1ce9380a4ea00106430b9e\t1.0.0\nmodel-manifests/runtime-sources.yaml\tb6140bbb3e21717d84eced907604a78753611844160e48805f40ac16a4385e85\t1.0.0\nmodel-manifests/runtime-sources.yaml\t4961bd14bad9795acfb8de0ec2a40e4978e6feadbb2973d2250d4807c3404258\t1.1.0\tshipped\nstart-hilbertraum.sh\t1f3a510a02f354245907c7f1c1f5ca038fbfe099daf37bb5090b1eacc25b5352\t1.1.0\tshipped\n",
+      "sha256": "f94558590d226f09f0f59dd18f873291dacfa731391ce01f5c8f8f14721c2d59"
+    },
+    "renamed": {
+      "why": "golden plus one shipped line: the bundle ships the id g29-kept again, in a new file model-manifests/legacy/g29-kept-q8.yaml (6.3 \"A retired manifest with model files on the drive\": \"only when the bundle ships no manifest of that id\")",
+      "text": "hilbertraum-owned-hashes 1\nDRIVE-NOTICES.md\tde6a80685ce27cc9bd0424829faa3900f5e4799a111406b213c9ef6b2be54b2b\t1.0.0\nDRIVE-NOTICES.md\t68f76a0abf2e59aefff239d17c155cbf8f37cb1c6ad44040fa4d570cfb3b0687\t1.1.0\tshipped\nLICENSE\t31577b9e978f528e113488cc9b1dd8afdd83d46dbb85fdb90396726312dba919\t1.0.0\nLICENSE\t90e684199f07656d0edd0d2d2cf5f0b308ec72819f4ba3b4e06b2c69c79c986c\t1.1.0\tshipped\nREAD ME FIRST.txt\t5c07714e9c895eeaa6eedf28c2e57947f49708c1764827e6dfd8d098558fe4ae\t1.1.0\tshipped\nStart HilbertRaum.cmd\t377c17ffa684ed095c1f0184cfd33eec609f4107e474406363745ae8d780b927\t1.0.0\nStart HilbertRaum.cmd\tcc284915d6b4ff6b3a100846bd088c4c805d4ce95a43a57108a113c75f75d45b\t1.1.0\tshipped\nStart HilbertRaum.command\t061a8d83a841ff407511e86c4d93322eaa410ba344ed2219650d9df60a0ae189\t1.1.0\tshipped\nStart Private AI Drive.cmd\t21a14327ad5143a6377dfe12f4a42d9475b97001bb951dbe53d63e7f6e9917de\t0.1.0\ndocs/PRIVACY.md\tb43f561c58f095fff38e59ea2aa9de66ce3c49e97559a8a0b17863e38b425aad\t1.0.0\ndocs/PRIVACY.md\t82853f68b0a785a7158dc58dd1e4714a51c6c5e17470ac53907fd30ab45dd239\t1.1.0\tshipped\ndocs/troubleshooting.md\t78e6c46e4453e907aa693d558c5a84a2241d42541ae6ddcb133c7cbaafc04d0c\t1.1.0\tshipped\ndocs/user-guide.md\tba51524fe527d49305ce5cca7ac73ad074a6202f083d8244d37b43692e1b7c35\t1.0.0\ndocs/user-guide.md\t17ba92d711b1ed551d5b61ac4a1b0e1a960803fbf2ad168b6d57283f5a962f03\t1.1.0\tshipped\nmodel-manifests/README.md\t0a152790ec39f4c2876f109ddd97be8a8cd909425cb80c05db38889ca7a34763\t1.1.0\tshipped\nmodel-manifests/chat/g29-a.yaml\t2d2c47345e4bb79eb3139df37736b453d85c7cfaa85233cc3f6f66e65260561f\t1.0.0\nmodel-manifests/chat/g29-a.yaml\tcf9dcb1c569ca759be79076a74e8da5c9025fc249d81caac205d1d74ed039ec2\t1.1.0\tshipped\nmodel-manifests/chat/g29-b.yaml\tc9407f80bc350635d2c28fb9028f6df8a1fbead8a60ed6106e2c9323a025b964\t1.1.0\tshipped\nmodel-manifests/chat/g29-old.yaml\t1e3767c3cae71ca05caa8789b5e11ce3acf776503457f9dae8aa539c2a37547a\t1.0.0\nmodel-manifests/legacy/g29-gone.yaml\tcdaf5fca7570fbce0b056bb288cfdf8eedae361ce2ed257a54e972f68dc8688e\t1.0.0\nmodel-manifests/legacy/g29-kept-q8.yaml\t783ecacf40e997d72f460cf7ddbb4d1501152a6e3b7b4992a09e92c1cc136650\t1.1.0\tshipped\nmodel-manifests/legacy/g29-kept.yaml\td02cdf5e6c3888a2630c495375fda453bd0983d10d1ce9380a4ea00106430b9e\t1.0.0\nmodel-manifests/runtime-sources.yaml\tb6140bbb3e21717d84eced907604a78753611844160e48805f40ac16a4385e85\t1.0.0\nmodel-manifests/runtime-sources.yaml\t4961bd14bad9795acfb8de0ec2a40e4978e6feadbb2973d2250d4807c3404258\t1.1.0\tshipped\nstart-hilbertraum.sh\t1f3a510a02f354245907c7f1c1f5ca038fbfe099daf37bb5090b1eacc25b5352\t1.1.0\tshipped\n",
+      "sha256": "ec5e138e267d1e95f8d44d9dd2963b26c9bf8e68b5905895949e51ad5e1a41ea"
+    }
+  },
+  "bundle": {
+    "why": "6.2 \"The bundled files\": the reconcile's sources at their drive paths under drive-content/, the mirror's source model-manifests/, \"Go back\"'s scripts under apply/, the table as owned-hashes.txt; all under <process.resourcesPath>. A value is a text name of `texts`; {script:apply.cmd} and {script:apply.sh}: the running version's own scripts (any bytes); {table:golden}: the golden table's text",
+    "entries": {
+      "drive-content/LICENSE": "license-1.1.0",
+      "drive-content/DRIVE-NOTICES.md": "notices-1.1.0",
+      "drive-content/READ ME FIRST.txt": "readme-1.1.0",
+      "drive-content/Start HilbertRaum.cmd": "cmd-1.1.0",
+      "drive-content/Start HilbertRaum.command": "command-1.1.0",
+      "drive-content/start-hilbertraum.sh": "sh-1.1.0",
+      "drive-content/docs/PRIVACY.md": "privacy-1.1.0",
+      "drive-content/docs/troubleshooting.md": "trouble-1.1.0",
+      "drive-content/docs/user-guide.md": "guide-1.1.0",
+      "model-manifests/README.md": "mreadme-1.1.0",
+      "model-manifests/chat/g29-a.yaml": "chat-a-1.1.0",
+      "model-manifests/chat/g29-b.yaml": "chat-b-1.1.0",
+      "model-manifests/runtime-sources.yaml": "yaml-1.1.0",
+      "apply/apply.cmd": "{script:apply.cmd}",
+      "apply/apply.sh": "{script:apply.sh}",
+      "owned-hashes.txt": "{table:golden}"
+    }
+  },
+  "sourceOf": {
+    "why": "6.2 \"The bundled files\" and 6.3 \"The owned files\": the bundle file S of an owned drive path P",
+    "rules": [
+      "model-manifests/<path> -> <resources>/model-manifests/<path>",
+      "docs/user-guide.md, docs/troubleshooting.md, docs/PRIVACY.md -> <resources>/drive-content/docs/<name>",
+      "LICENSE, THIRD-PARTY-NOTICES.md, DRIVE-NOTICES.md and the four start-file names -> <resources>/drive-content/<name>"
+    ]
+  }
+}

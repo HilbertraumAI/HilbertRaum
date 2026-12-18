@@ -1,0 +1,180 @@
+{
+  "contract": "The previous content set's save at (2b) (record 6.10 \"The previous content set: folder and contents\", \"Who saves it, and when\"; 6.9 \"The order\"). Written from the record alone (PROVENANCE.md)",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "cs01-first-save",
+      "why": "see ../hook/order.json or01: files/<P> holds the bytes from before for every owned path the reconcile replaced or removed; added.txt the paths it added; never a start file, READ ME FIRST.txt, runtime-sources.yaml or DRIVE-NOTICES.md; saved.txt one line `version 1.1.0`, LF; the bytes written are the bytes the plan hashed",
+      "sameAs": "../hook/order.json#or01-first-start"
+    },
+    {
+      "id": "cs02-older-set-replaced",
+      "why": "\"removes an existing content/ and renames content.new to content\": a set saved by 1.0.0's own update is replaced whole",
+      "drive": {
+        "base": "confirmed-p8",
+        "set": {
+          "updates/previous/content/saved.txt": {
+            "text": "version 1.0.0\n"
+          },
+          "updates/previous/content/files/docs/old.md": {
+            "text": "old\n"
+          },
+          "updates/previous/content/added.txt": {
+            "text": "docs/old.md\n"
+          }
+        }
+      },
+      "expect": {
+        "hookLogIncludes": [
+          "r1-app {os} content-saved version=1.1.0 saved=5 added=3 facts=written result=saved"
+        ],
+        "after": {
+          "paths": {
+            "LICENSE": {
+              "t": "license-1.1.0"
+            },
+            "docs/PRIVACY.md": {
+              "t": "privacy-1.1.0"
+            },
+            "docs/user-guide.md": {
+              "t": "guide-1.1.0"
+            },
+            "docs/troubleshooting.md": {
+              "t": "trouble-1.1.0"
+            },
+            "model-manifests/README.md": {
+              "t": "mreadme-1.1.0"
+            },
+            "model-manifests/chat/g29-a.yaml": {
+              "t": "chat-a-1.1.0"
+            },
+            "model-manifests/chat/g29-b.yaml": {
+              "t": "chat-b-1.1.0"
+            },
+            "model-manifests/chat/g29-old.yaml": "absent",
+            "DRIVE-NOTICES.md": "unchanged",
+            "model-manifests/runtime-sources.yaml": "unchanged",
+            "updates/after-update.txt": {
+              "lines": [
+                "version 1.1.0",
+                "new g29-b"
+              ],
+              "eol": "lf"
+            },
+            "updates/previous/content/saved.txt": {
+              "text": "version 1.1.0\n"
+            },
+            "updates/previous/content/files/LICENSE": {
+              "t": "license-1.0.0"
+            },
+            "updates/previous/content/files/docs/PRIVACY.md": {
+              "t": "privacy-1.0.0"
+            },
+            "updates/previous/content/files/docs/user-guide.md": {
+              "t": "guide-1.0.0"
+            },
+            "updates/previous/content/files/model-manifests/chat/g29-a.yaml": {
+              "t": "chat-a-1.0.0"
+            },
+            "updates/previous/content/files/model-manifests/chat/g29-old.yaml": {
+              "t": "chat-old-1.0.0"
+            },
+            "updates/previous/content/added.txt": {
+              "lines": [
+                "docs/troubleshooting.md",
+                "model-manifests/README.md",
+                "model-manifests/chat/g29-b.yaml"
+              ],
+              "eol": "lf"
+            },
+            "updates/previous/content.new": "absent",
+            "updates/previous/HilbertRaum-1.0.0-portable.exe": "unchanged",
+            "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": "unchanged",
+            "updates/previous/HilbertRaum-1.0.0.AppImage": "unchanged",
+            "config/drive-release.json": {
+              "record": {
+                "format": 1,
+                "app_version": "1.1.0",
+                "systems": [
+                  "darwin",
+                  "linux",
+                  "win32"
+                ],
+                "filesPaths": [
+                  "HilbertRaum-1.1.0-mac-arm64.app.zip",
+                  "HilbertRaum-1.1.0-portable.exe",
+                  "HilbertRaum-1.1.0.AppImage",
+                  "READ ME FIRST.txt",
+                  "Start HilbertRaum.cmd",
+                  "Start HilbertRaum.command",
+                  "start-hilbertraum.sh"
+                ],
+                "highest_version_seen": "1.1.0"
+              },
+              "keysInOrder": [
+                "format",
+                "app_version",
+                "systems",
+                "files",
+                "highest_version_seen"
+              ]
+            },
+            "updates/previous/content/files/docs/old.md": "absent"
+          }
+        }
+      }
+    },
+    {
+      "id": "cs03-previous-missing",
+      "why": "\"updates/previous/ is made when it is missing\"",
+      "drive": {
+        "base": "confirmed-p8",
+        "set": {
+          "updates/previous/HilbertRaum-1.0.0-portable.exe": null,
+          "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": null,
+          "updates/previous/HilbertRaum-1.0.0.AppImage": null
+        }
+      },
+      "expect": {
+        "hookLogIncludes": [
+          "r1-app {os} content-saved version=1.1.0 saved=5 added=3 facts=written result=saved",
+          "r1-app {os} reconciled version=1.1.0 written=7 removed=1 kept=0 failed=0 chat=refreshed"
+        ],
+        "after": {
+          "paths": {
+            "updates/previous/content/saved.txt": {
+              "text": "version 1.1.0\n"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "cs04-skipped",
+      "why": "\"Skipped when content/saved.txt already names the running version\"; after-update.txt is skipped with it",
+      "drive": {
+        "base": "done-p8",
+        "set": {
+          "config/drive-release.json": null,
+          "updates/after-update.txt": {
+            "lines": [
+              "version 1.1.0",
+              "new g29-b",
+              "withdrawn g29-a"
+            ],
+            "eol": "lf"
+          }
+        }
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "updates/previous/content/saved.txt": "unchanged",
+            "updates/previous/content/files/LICENSE": "unchanged",
+            "updates/after-update.txt": "unchanged"
+          }
+        }
+      }
+    }
+  ]
+}

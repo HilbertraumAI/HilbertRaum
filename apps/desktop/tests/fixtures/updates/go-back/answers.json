@@ -1,0 +1,512 @@
+{
+  "contract": "\"Go back\"'s answers before the lock, in order (record 6.10 \"The channel\", \"Its answers before the lock\", \"The refusals' texts\"; 8.5 \"When \\\"Go back\\\" writes\"; 5.4 \"The hand-off's update.log events\"). Each case is a call of updates:handoff with { action: \"back\" } (no other argument) on the `ready` drive with one change. `window`: what the press shows (keys only). Written from the record alone (PROVENANCE.md)",
+  "schema": "schema.md",
+  "pressTexts": {
+    "why": "6.10 \"The channel\" (c57dbdcc: the same texts for a press on \"Continue going back\")",
+    "checking": "updates.goBack.checking",
+    "busy": "updates.goBack.busy",
+    "expired": "updates.goBack.expired",
+    "failed": "updates.goBack.failed (no answer: the call failed)",
+    "none": "nothing shown"
+  },
+  "cases": [
+    {
+      "id": "ga01-busy",
+      "why": "\"busy (5.4's, and while the hook's per-drive part runs)\"",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "config/drive-release.json": null
+        }
+      },
+      "given": "this process's hook has passed (2b) and its per-drive part still runs",
+      "expect": {
+        "answer": "busy",
+        "log": [],
+        "window": {
+          "keys": [
+            "updates.goBack.busy"
+          ]
+        },
+        "after": {
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ga02-not-a-drive",
+      "why": "\"a root that is no prepared drive -> UPD-NOT-A-DRIVE\"; writes nothing (pr7b's writesNothingFor)",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "config/drive.json": null
+        }
+      },
+      "expect": {
+        "answer": "refused",
+        "code": "UPD-NOT-A-DRIVE",
+        "log": [],
+        "after": {
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ga03-older-than-drive",
+      "why": "\"older than the drive -> UPD-OLDER-THAN-DRIVE\"; writes nothing",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "HilbertRaum-1.2.0-portable.exe": {
+            "file": "app-win32-1.2.0"
+          }
+        }
+      },
+      "expect": {
+        "answer": "refused",
+        "code": "UPD-OLDER-THAN-DRIVE",
+        "log": [],
+        "after": {
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ga04-offer-gone",
+      "why": "\"none when the offer's conditions (the row above) no longer hold, tested again by main\"; nothing shown, no line",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "updates/previous/HilbertRaum-1.0.0.AppImage": null
+        }
+      },
+      "expect": {
+        "answer": "none",
+        "log": [],
+        "window": "nothing",
+        "after": {
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ga05-not-the-drive-app",
+      "why": "\"the running app not the drive's app -> UPD-NOT-DRIVE-APP\"; \"The refusals' texts\": UPD-NOT-DRIVE-APP shows updates.goBack.notDriveApp.* with the reference code UPD-GO-BACK-NOT-DRIVE-APP; \"The handoff-refused line keeps the channel's code\"",
+      "host": {
+        "driveApp": false
+      },
+      "drive": {
+        "base": "ready"
+      },
+      "expect": {
+        "answer": "refused",
+        "code": "UPD-NOT-DRIVE-APP",
+        "log": [
+          "r1-app {os} handoff-refused version=1.1.0 reason=not-drive-app code=UPD-NOT-DRIVE-APP"
+        ],
+        "window": {
+          "keys": [
+            "updates.goBack.notDriveApp.text",
+            "updates.goBack.notDriveApp.help"
+          ],
+          "reference": "UPD-GO-BACK-NOT-DRIVE-APP",
+          "copyButton": true,
+          "lead": false
+        }
+      }
+    },
+    {
+      "id": "ga06-applying-present",
+      "why": "\"updates/applying/ present -> UPD-IN-PROGRESS\"; \"none when the offer's conditions (the row above) no longer hold ..., except \\\"no entry at updates/applying\\\", which keeps its own step below\" (T8.0g STOP S7); \"The refusals' texts\": the lead line above the refusal's approved text, UPD-IN-PROGRESS's in its go-back form while the unfinished apply is a \"Go back\" (5.7 \"Where the offers show\")",
+      "drive": {
+        "base": "back-folder"
+      },
+      "expect": {
+        "answer": "refused",
+        "code": "UPD-IN-PROGRESS",
+        "log": [
+          "r1-app {os} handoff-refused version=1.1.0 reason=in-progress code=UPD-IN-PROGRESS"
+        ],
+        "window": {
+          "lead": "updates.goBack.refusedLead",
+          "keysOf": "UPD-IN-PROGRESS's approved message in its go-back form (5.7 'Where the offers show': offer.mode back): updates.goBack.inProgress.text, .help",
+          "reference": "UPD-IN-PROGRESS"
+        },
+        "after": {
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ga07-synced-folder",
+      "why": "\"the synced-folder check -> UPD-SYNCED-FOLDER\"; \"The refusals' texts\": the lead line above the refusal's own approved text, help and reference code",
+      "drive": {
+        "base": "ready"
+      },
+      "given": "the app's synced-folder check answers that the root is synced (../handoff/synced-folder.json)",
+      "expect": {
+        "answer": "refused",
+        "code": "UPD-SYNCED-FOLDER",
+        "log": [
+          "r1-app {os} handoff-refused version=1.1.0 reason=synced-folder code=UPD-SYNCED-FOLDER"
+        ],
+        "window": {
+          "lead": "updates.goBack.refusedLead",
+          "keysOf": "UPD-SYNCED-FOLDER's approved message (B.9)",
+          "reference": "UPD-SYNCED-FOLDER"
+        }
+      }
+    },
+    {
+      "id": "ga08-failed-hand-off-count",
+      "why": "\"the finish-<n> cap and the failed-hand-off count -> UPD-HELPER-BLOCKED\"; 5.4 (d): three consecutive valid helper-blocked lines naming 1.1.0 with this os and boot; \"The refusals' texts\": updates.goBack.blocked.* with UPD-GO-BACK-BLOCKED; nothing appended to last-result.txt (5.4 events); 6.10 \"The channel\": update.log's own lines before the lock include, \"for a refusal by the failed-hand-off count (5.4 (d)), handoff-failed class=finish-cap\" (T8.0g STOP S1)",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "updates/last-result.txt": {
+            "lines": [
+              "",
+              "applied 1.1.0 314159265358",
+              "helper-blocked 1.1.0 <token16> os={os} boot={boot} mode=back",
+              "helper-blocked 1.1.0 <token16> os={os} boot={boot} mode=back",
+              "helper-blocked 1.1.0 <token16> os={os} boot={boot} mode=back"
+            ],
+            "eol": "lf"
+          }
+        }
+      },
+      "expect": {
+        "answer": "refused",
+        "code": "UPD-HELPER-BLOCKED",
+        "lastResult": [],
+        "log": [
+          "r1-app {os} handoff-failed version=1.1.0 class=finish-cap code=UPD-HELPER-BLOCKED"
+        ],
+        "window": {
+          "keys": [
+            "updates.goBack.blocked.text",
+            "updates.goBack.blocked.help"
+          ],
+          "reference": "UPD-GO-BACK-BLOCKED",
+          "lead": false
+        }
+      }
+    },
+    {
+      "id": "ga09-read-only",
+      "why": "\"the pre-check (its margin as for restart) -> UPD-CANT-WRITE-DRIVE, UPD-DRIVE-READ-ONLY or UPD-DRIVE-FULL\"; the probe's own name updates/.write-probe is removed",
+      "drive": {
+        "base": "ready"
+      },
+      "event": {
+        "faults": [
+          {
+            "op": "open",
+            "path": "updates/.write-probe",
+            "code": "EROFS",
+            "syscall": "open"
+          }
+        ]
+      },
+      "expect": {
+        "answer": "refused",
+        "code": "UPD-DRIVE-READ-ONLY",
+        "log": [
+          "r1-app {os} handoff-refused version=1.1.0 reason=read-only code=UPD-DRIVE-READ-ONLY err=EROFS syscall=open"
+        ],
+        "window": {
+          "lead": "updates.goBack.refusedLead",
+          "keysOf": "UPD-DRIVE-READ-ONLY's approved message",
+          "reference": "UPD-DRIVE-READ-ONLY"
+        },
+        "after": {
+          "paths": {
+            "updates/.write-probe": "absent"
+          }
+        }
+      }
+    },
+    {
+      "id": "ga10-record-unreadable",
+      "why": "8.5 \"When \\\"Go back\\\" writes\": \"when the reader returns unreadable ... the press is refused UPD-CANT-WRITE-DRIVE\"; 6.10 \"What it logs\": \"handoff-refused reason=cant-read code=UPD-CANT-WRITE-DRIVE with the reader's error code as err for an unreadable record\" (T8.0g STOP S2; no syscall: the reader keeps the errno token only)",
+      "drive": {
+        "base": "ready"
+      },
+      "event": {
+        "faults": [
+          {
+            "op": "read",
+            "path": "config/drive-release.json",
+            "code": "EIO",
+            "syscall": "read"
+          }
+        ]
+      },
+      "expect": {
+        "answer": "refused",
+        "code": "UPD-CANT-WRITE-DRIVE",
+        "log": [
+          "r1-app {os} handoff-refused version=1.1.0 reason=cant-read code=UPD-CANT-WRITE-DRIVE err=EIO"
+        ],
+        "window": {
+          "lead": "updates.goBack.refusedLead",
+          "keysOf": "UPD-CANT-WRITE-DRIVE's approved message",
+          "reference": "UPD-CANT-WRITE-DRIVE"
+        }
+      }
+    },
+    {
+      "id": "ga11-folder-at-the-work-name",
+      "why": "8.5: \"or a write is needed and ... a folder stands at config/drive-release.json.tmp\" (the record holds app_version 1.1.0, not <t>: a write is needed); 6.10 \"What it logs\": \"reason=cant-write with no err and no syscall for ... a folder at config/drive-release.json.tmp\" (T8.0g STOP S2)",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "config/drive-release.json.tmp/x": {
+            "text": "x\n"
+          }
+        }
+      },
+      "expect": {
+        "answer": "refused",
+        "code": "UPD-CANT-WRITE-DRIVE",
+        "log": [
+          "r1-app {os} handoff-refused version=1.1.0 reason=cant-write code=UPD-CANT-WRITE-DRIVE"
+        ],
+        "after": {
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ga12-config-not-a-real-folder",
+      "why": "8.5: \"or a write is needed and config/ is not a real folder (4.5's test)\"; 6.10 \"What it logs\": \"reason=cant-write with no err and no syscall for a config/ that is not a real folder\" (T8.0g STOP S2)",
+      "host": {
+        "os": "win32"
+      },
+      "drive": {
+        "base": "ready",
+        "set": {
+          "config": {
+            "junction": "cfg"
+          },
+          "cfg/drive.json": {
+            "text": "{}"
+          },
+          "cfg/drive-release.json": {
+            "text": "{\n  \"format\": 1,\n  \"app_version\": \"1.1.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"cc284915d6b4ff6b3a100846bd088c4c805d4ce95a43a57108a113c75f75d45b\"\n    }\n  ],\n  \"kit_batch\": \"G7\",\n  \"highest_version_seen\": \"1.1.0\"\n}\n"
+          }
+        }
+      },
+      "expect": {
+        "answer": "refused",
+        "code": "UPD-CANT-WRITE-DRIVE",
+        "log": [
+          "r1-app {os} handoff-refused version=1.1.0 reason=cant-write code=UPD-CANT-WRITE-DRIVE"
+        ]
+      }
+    },
+    {
+      "id": "ga13-no-write-needed",
+      "why": "8.5: the folder at the work name refuses only \"a write [that] is needed\": with no record (absent) nothing is written, so the press goes on to the dialog",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "config/drive-release.json": null,
+          "config/drive-release.json.tmp/x": {
+            "text": "x\n"
+          }
+        }
+      },
+      "expect": {
+        "answer": "confirm",
+        "token": "<uuid>",
+        "version": "1.0.0",
+        "log": []
+      }
+    },
+    {
+      "id": "ga14-policy-managed",
+      "why": "\"the policy read again: install: managed -> UPD-POLICY-MANAGED\" (O-3)",
+      "host": {
+        "policy": {
+          "install": "managed"
+        }
+      },
+      "drive": {
+        "base": "ready"
+      },
+      "expect": {
+        "answer": "refused",
+        "code": "UPD-POLICY-MANAGED",
+        "log": [
+          "r1-app {os} handoff-refused version=1.1.0 reason=policy-managed code=UPD-POLICY-MANAGED"
+        ],
+        "window": {
+          "lead": "updates.goBack.refusedLead",
+          "reference": "UPD-POLICY-MANAGED"
+        }
+      }
+    },
+    {
+      "id": "ga15-policy-invalid",
+      "why": "\"install: invalid -> UPD-POLICY-INVALID\" (O-3: a drive whose policy file cannot be read may not go back)",
+      "host": {
+        "policy": {
+          "install": "invalid"
+        }
+      },
+      "drive": {
+        "base": "ready"
+      },
+      "expect": {
+        "answer": "refused",
+        "code": "UPD-POLICY-INVALID",
+        "log": [
+          "r1-app {os} handoff-refused version=1.1.0 reason=policy-invalid code=UPD-POLICY-INVALID"
+        ],
+        "window": {
+          "lead": "updates.goBack.refusedLead",
+          "reference": "UPD-POLICY-INVALID"
+        }
+      }
+    },
+    {
+      "id": "ga16-script-read-fails",
+      "why": "\"then the two bundled scripts read whole and kept in memory (a read that fails -> none: nothing done, no line)\"",
+      "drive": {
+        "base": "ready"
+      },
+      "event": {
+        "faults": [
+          {
+            "op": "read",
+            "path": "<resources>/apply/apply.cmd",
+            "code": "EIO",
+            "syscall": "read"
+          }
+        ]
+      },
+      "expect": {
+        "answer": "none",
+        "log": [],
+        "after": {
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ga17-dialog",
+      "why": "6.10 \"The order\": the \"Go back\" dialog (confirm with a token, version <t> and mac as for restart; mac: the drive carries the Mac app); nothing written before confirm",
+      "drive": {
+        "base": "ready"
+      },
+      "expect": {
+        "answer": "confirm",
+        "token": "<uuid>",
+        "version": "1.0.0",
+        "mac": true,
+        "log": [],
+        "window": {
+          "dialog": [
+            "updates.goBack.dialog.title",
+            "updates.goBack.dialog.text",
+            "updates.goBack.dialog.kept",
+            "updates.goBack.dialog.cost",
+            "updates.goBack.dialog.mac"
+          ]
+        },
+        "after": {
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ga18-not-for-back",
+      "why": "\"Not for back: the empty-key-set refusal (no key is used), the verification and the re-hash\"",
+      "host": {
+        "keys": "empty"
+      },
+      "drive": {
+        "base": "ready"
+      },
+      "expect": {
+        "answer": "confirm",
+        "token": "<uuid>",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "ga19-first-applies-decides",
+      "why": "\"in this order (the first that applies decides)\": the pre-check comes before the policy; the offer's conditions before \"not the drive's app\"",
+      "cases": [
+        {
+          "host": {
+            "policy": {
+              "install": "managed"
+            }
+          },
+          "faults": [
+            {
+              "op": "open",
+              "path": "updates/.write-probe",
+              "code": "EROFS",
+              "syscall": "open"
+            }
+          ],
+          "code": "UPD-DRIVE-READ-ONLY"
+        },
+        {
+          "host": {
+            "driveApp": false
+          },
+          "set": {
+            "updates/previous/HilbertRaum-1.0.0.AppImage": null
+          },
+          "answer": "none"
+        },
+        {
+          "host": {
+            "driveApp": false,
+            "policy": {
+              "install": "managed"
+            }
+          },
+          "code": "UPD-NOT-DRIVE-APP"
+        }
+      ],
+      "drive": {
+        "base": "ready"
+      }
+    },
+    {
+      "id": "ga20-abort",
+      "why": "\"the same confirm and abort finish it\": abort after the dialog writes handoff-aborted (6.10 \"The channel\": pr8a's writes before the lock)",
+      "drive": {
+        "base": "ready"
+      },
+      "event": {
+        "calls": [
+          {
+            "action": "back"
+          },
+          {
+            "action": "abort",
+            "token": "<the dialog's token>"
+          }
+        ]
+      },
+      "expect": {
+        "answers": [
+          "confirm",
+          "aborted"
+        ],
+        "log": [
+          "r1-app {os} handoff-aborted version=1.1.0"
+        ],
+        "after": {
+          "rest": "unchanged"
+        }
+      }
+    }
+  ]
+}

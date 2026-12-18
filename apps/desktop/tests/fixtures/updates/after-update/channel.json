@@ -1,0 +1,124 @@
+{
+  "contract": "F-32, the invoke channel models:afterUpdate (IPC key afterUpdate; record 6.9 \"The \\\"After the update\\\" card\", \"Its data\"): registered by registerModelIpc on the unlocked surface, never on F-14's list, no argument; it answers null or { version, newModels: [{ id, name, sizeBytes }], changes: [{ kind, id, name, sizeBytes }] }. Each case: after-update.txt, world.json's bundle, the model files at the call, the answer. The order of the two lists is not asserted (the record does not state it; the card sorts by name): compare them as sets. Written from the record alone (PROVENANCE.md)",
+  "schema": "schema.md",
+  "ipcKey": "afterUpdate",
+  "channel": "models:afterUpdate",
+  "surface": "unlocked (registerModelIpc); not on F-14's list",
+  "changed": {
+    "event": "models:afterUpdateChanged",
+    "payload": "none",
+    "when": "main broadcasts it when (2b) and (2c) end; the card reads the channel again"
+  },
+  "cases": [
+    {
+      "id": "ch01-facts",
+      "why": "\"names and sizes from the bundle's manifests\"; sizeBytes a number for repointed, else null; newModels' sizeBytes the 6.4 sum; the in-place repointed g32-rep is left out of this case (whether it reads installed at the call with skipHash depends on computeInstallState's size test, which the record does not state)",
+      "file": "version 1.1.0\nnew g32-new\nnew g32-vis\nrepointed g32-rep2 400\nwithdrawn g32-both\nwithdrawn g32-gone\n",
+      "answer": {
+        "version": "1.1.0",
+        "newModels": [
+          {
+            "id": "g32-new",
+            "name": "Golden g32-new",
+            "sizeBytes": 100
+          },
+          {
+            "id": "g32-vis",
+            "name": "Golden g32-vis",
+            "sizeBytes": 2500
+          }
+        ],
+        "changes": [
+          {
+            "kind": "repointed",
+            "id": "g32-rep2",
+            "name": "Golden g32-rep2",
+            "sizeBytes": 400
+          },
+          {
+            "kind": "withdrawn",
+            "id": "g32-both",
+            "name": "Golden g32-both",
+            "sizeBytes": null
+          },
+          {
+            "kind": "withdrawn",
+            "id": "g32-gone",
+            "name": "Golden g32-gone",
+            "sizeBytes": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "ch02-new-model-installed-since",
+      "why": "\"The channel leaves out a new or repointed fact whose model reads installed by the app's own check at the call (computeInstallState with skipHash)\": the user downloaded g32-new after the hook wrote the facts (its main file now present at its size_bytes)",
+      "file": "version 1.1.0\nnew g32-new\nnew g32-vis\n",
+      "models": {
+        "models/chat/g32-new.gguf": {
+          "repeat": "x",
+          "bytes": 100
+        }
+      },
+      "answer": {
+        "version": "1.1.0",
+        "newModels": [
+          {
+            "id": "g32-vis",
+            "name": "Golden g32-vis",
+            "sizeBytes": 2500
+          }
+        ],
+        "changes": []
+      }
+    },
+    {
+      "id": "ch03-no-file",
+      "why": "\"models:afterUpdate's null means \\\"not yet written\\\"\"",
+      "file": null,
+      "answer": null
+    },
+    {
+      "id": "ch04-no-fact-line",
+      "why": "a file written with no fact line (6.9: written \"also when it holds no fact line\"): not null",
+      "file": "version 1.1.0\n",
+      "answer": {
+        "version": "1.1.0",
+        "newModels": [],
+        "changes": []
+      }
+    },
+    {
+      "id": "ch05-shadowed",
+      "why": "\"a shadowed change's name is its id, the one name its line shows ..., so the group sorts by what it shows and no user file is read at the call\" (T8.0g STOP S9); sizeBytes null (a number for repointed only)",
+      "file": "version 1.1.0\nshadowed g32-own\n",
+      "answer": {
+        "version": "1.1.0",
+        "newModels": [],
+        "changes": [
+          {
+            "kind": "shadowed",
+            "id": "g32-own",
+            "name": "g32-own",
+            "sizeBytes": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "ch06-other-version",
+      "why": "\"a first line that does not name the running version means no facts, and models:afterUpdate then answers null, as for a larger file and for no file\" (T8.0g STOP S10; O-1): the file the last update left",
+      "file": "version 1.0.0\nnew g32-new\n",
+      "answer": null
+    },
+    {
+      "id": "ch07-over-the-limit",
+      "why": "\"a larger file means no facts\" and the channel \"then answers null\" (T8.0g STOP S10)",
+      "file": {
+        "text": "version 1.1.0\nnew g32-new\nnew g32-vis\nrepointed g32-rep 300\nrepointed g32-rep2 400\nwithdrawn g32-both\nwithdrawn g32-gone\nshadowed g32-own\n",
+        "padTo": 65537
+      },
+      "answer": null
+    }
+  ]
+}

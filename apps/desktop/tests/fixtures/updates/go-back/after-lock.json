@@ -1,0 +1,180 @@
+{
+  "contract": "F-20 (P8 adds), the writers of a reverse apply's helper-blocked line, and what a \"Go back\" that did not move the apps leaves (record 5.4 \"After a failed spawn\" (P8 adds), \"Start acknowledgement\", the finish-<n> cap (b); 5.8 \"F-20 (P8 adds)\"; 6.10 \"After a \\\"Go back\\\" that did not move the apps\"; c57dbdcc: \"Continue going back\"'s cap shows updates.goBack.blocked.*). Written from the record alone (PROVENANCE.md)",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "gb01-failed-spawn",
+      "why": "5.4 \"After a failed spawn\" (P8 adds): the line carries mode=back after os= and boot=, <v> the running version (handoff.txt's version); the native box of the same run shows main.dialog.goBackBlocked.*; 6.10: the record already reads <t> and the content set is back",
+      "drive": {
+        "base": "ready"
+      },
+      "event": {
+        "calls": [
+          {
+            "action": "back"
+          },
+          {
+            "action": "confirm",
+            "token": "<the dialog's token>"
+          }
+        ],
+        "faults": [
+          {
+            "op": "spawn",
+            "path": "{script}",
+            "code": "EACCES",
+            "syscall": "spawn"
+          }
+        ]
+      },
+      "expect": {
+        "lastResult": [
+          "helper-blocked 1.1.0 <token16> os={os} boot={boot} mode=back"
+        ],
+        "window": {
+          "box": [
+            "main.dialog.goBackBlocked.title",
+            "main.dialog.goBackBlocked.text"
+          ]
+        },
+        "after": {
+          "paths": {
+            "config/drive-release.json": {
+              "text": "{\n  \"format\": 1,\n  \"app_version\": \"1.0.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"cc284915d6b4ff6b3a100846bd088c4c805d4ce95a43a57108a113c75f75d45b\"\n    }\n  ],\n  \"kit_batch\": \"G7\",\n  \"highest_version_seen\": \"1.1.0\"\n}\n"
+            },
+            "LICENSE": {
+              "t": "license-1.0.0"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "gb02-no-acknowledgement",
+      "why": "5.4 \"Start acknowledgement\" with \"After a failed spawn\" (P8 adds): after no acknowledgement the line carries mode=back too",
+      "drive": {
+        "base": "ready"
+      },
+      "event": {
+        "calls": [
+          {
+            "action": "back"
+          },
+          {
+            "action": "confirm",
+            "token": "<the dialog's token>"
+          }
+        ],
+        "given": "the script is spawned and never writes updates/applying/started"
+      },
+      "expect": {
+        "lastResult": [
+          "helper-blocked 1.1.0 <token16> os={os} boot={boot} mode=back"
+        ],
+        "window": {
+          "box": [
+            "main.dialog.goBackBlocked.title",
+            "main.dialog.goBackBlocked.text"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gb03-continue-going-back-at-the-cap",
+      "why": "5.8 \"F-20 (P8 adds)\": a \"Continue going back\" run at the finish-<n> cap appends the line with mode=back; 5.4 (b); its version handoff.txt's (P7's rule for continue); c57dbdcc: the cap of three shows updates.goBack.blocked.*",
+      "drive": {
+        "base": "back-folder",
+        "set": {
+          "updates/applying/finish-2": {
+            "empty": true
+          },
+          "updates/applying/finish-3": {
+            "empty": true
+          }
+        }
+      },
+      "event": {
+        "call": {
+          "action": "continue"
+        }
+      },
+      "expect": {
+        "answer": "refused",
+        "code": "UPD-HELPER-BLOCKED",
+        "lastResult": [
+          "helper-blocked 1.1.0 <token16> os={os} boot={boot} mode=back"
+        ],
+        "log": [
+          "r1-app {os} handoff-failed version=1.1.0 class=finish-cap code=UPD-HELPER-BLOCKED"
+        ],
+        "window": {
+          "keys": [
+            "updates.goBack.blocked.text",
+            "updates.goBack.blocked.help"
+          ],
+          "reference": "UPD-GO-BACK-BLOCKED"
+        }
+      }
+    },
+    {
+      "id": "gb04-next-start",
+      "why": "6.10 \"After a \\\"Go back\\\" that did not move the apps\": the next start's hook runs again since app_version is not the running version; (2b) saves afresh when the restore removed saved.txt; (2c) reconciles; (6) writes the record again; \"Go back\" is offered again once the hook has passed (2b); 5.8: the notice UPD-GO-BACK-BLOCKED with params { to, retry }",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "config/drive-release.json": {
+            "text": "{\n  \"format\": 1,\n  \"app_version\": \"1.0.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"cc284915d6b4ff6b3a100846bd088c4c805d4ce95a43a57108a113c75f75d45b\"\n    }\n  ],\n  \"kit_batch\": \"G7\",\n  \"highest_version_seen\": \"1.1.0\"\n}\n"
+          },
+          "updates/previous/content/saved.txt": null,
+          "updates/last-result.txt": {
+            "lines": [
+              "",
+              "applied 1.1.0 314159265358",
+              "helper-blocked 1.1.0 <token16> os={os} boot={boot} mode=back"
+            ],
+            "eol": "lf"
+          },
+          "LICENSE": {
+            "t": "license-1.0.0"
+          },
+          "docs/PRIVACY.md": {
+            "t": "privacy-1.0.0"
+          },
+          "docs/user-guide.md": {
+            "t": "guide-1.0.0"
+          },
+          "model-manifests/chat/g29-a.yaml": {
+            "t": "chat-a-1.0.0"
+          },
+          "model-manifests/chat/g29-old.yaml": {
+            "t": "chat-old-1.0.0"
+          },
+          "docs/troubleshooting.md": null,
+          "model-manifests/README.md": null,
+          "model-manifests/chat/g29-b.yaml": null
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "hookLogIncludes": [
+          "r1-app {os} content-saved version=1.1.0 saved=5 added=3 facts=written result=saved",
+          "r1-app {os} reconciled version=1.1.0 written=7 removed=1 kept=0 failed=0 chat=refreshed",
+          "r1-app {os} release-written version=1.1.0 seen=1.1.0 by=hook result=written"
+        ],
+        "status": {
+          "outcome": {
+            "code": "UPD-GO-BACK-BLOCKED",
+            "version": "1.1.0",
+            "params": {
+              "to": "1.0.0",
+              "retry": true
+            }
+          }
+        },
+        "then": "\"Try again on this computer\" (updates.outcome.helperBlocked.retry) waits for the offer: it stands once the hook has passed (2b)"
+      }
+    }
+  ]
+}

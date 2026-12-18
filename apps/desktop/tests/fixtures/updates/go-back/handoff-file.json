@@ -1,0 +1,87 @@
+{
+  "contract": "F-6 (P8 adds): handoff.txt of a \"Go back\" and of \"Continue going back\" (record 6.10 \"`handoff.txt`\", \"The scripts\"; 5.3 \"Continue the update\" keeps mode and to). Written from the record alone (PROVENANCE.md)",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "gh01-back",
+      "why": "6.10 \"`handoff.txt`\": seven lines in this order, LF, through handoff.txt.tmp, fsync, rename: pid <process.pid>, version <running version>, budget 30, os <system>, boot <boot>, mode back, to <t>; \"The scripts\": byte copies of <process.resourcesPath>/apply/; 5.4 \"`applying/` write order\": finish-<n>",
+      "drive": {
+        "base": "ready"
+      },
+      "event": {
+        "calls": [
+          {
+            "action": "back"
+          },
+          {
+            "action": "confirm",
+            "token": "<the dialog's token>"
+          }
+        ]
+      },
+      "expect": {
+        "justBeforeTheSpawn": {
+          "updates/applying/handoff.txt": {
+            "lines": [
+              "pid {pid}",
+              "version 1.1.0",
+              "budget 30",
+              "os {os}",
+              "boot {boot}",
+              "mode back",
+              "to 1.0.0"
+            ],
+            "eol": "lf"
+          },
+          "updates/applying/handoff.txt.tmp": "absent",
+          "updates/applying/apply.cmd": {
+            "sameBytesAs": "<resources>/apply/apply.cmd"
+          },
+          "updates/applying/apply.sh": {
+            "sameBytesAs": "<resources>/apply/apply.sh"
+          },
+          "updates/applying/finish-1": {
+            "empty": true
+          }
+        }
+      }
+    },
+    {
+      "id": "gh02-continue-going-back",
+      "why": "5.3: \"Continue the update\" rewrites pid, budget 30, os and boot, keeps version in place, then every other line in order: mode and to are kept (6.10 \"`handoff.txt`\")",
+      "host": {
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "back-folder"
+      },
+      "event": {
+        "calls": [
+          {
+            "action": "continue"
+          },
+          {
+            "action": "confirm",
+            "token": "<the dialog's token>"
+          }
+        ]
+      },
+      "expect": {
+        "justBeforeTheSpawn": {
+          "updates/applying/handoff.txt": {
+            "lines": [
+              "pid {pid}",
+              "version 1.1.0",
+              "budget 30",
+              "os {os}",
+              "boot {boot}",
+              "mode back",
+              "to 1.0.0"
+            ],
+            "eol": "lf"
+          }
+        }
+      }
+    }
+  ]
+}

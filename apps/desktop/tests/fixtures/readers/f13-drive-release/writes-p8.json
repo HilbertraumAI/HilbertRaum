@@ -1,0 +1,1288 @@
+{
+  "contract": "F-13 (P8 adds), the in-app writes of config/drive-release.json (record 8.5 \"P8's in-app writes\": \"When the hook writes\", \"What the hook writes\", \"`highest_version_seen`\", \"The hook by the reader's kind\", \"When \\\"Go back\\\" writes, and what\", \"How both write\", \"What it logs\"). An addendum to vectors.json, whose groups stand unchanged. Each vector changes vectors.json's golden tree (`remove`, `add`, as its `writes` group does; the running app 0.2.0, so its apps are the running version's), puts `existing` at config/drive-release.json (exact text) or a `kind` there, and calls the app's writer: `by: hook` (the post-update hook's step (6)) or `by: go-back` (after the lock, target `to`). `record`: the written record (its exact bytes are JSON.stringify(object, null, 2) and one LF, ../expected-record.json's form; `sha256` of those bytes), `untouched` (the existing bytes stay) or `none` (no file). `log`: the update.log lines the write appends (no time field). T8.0g, written from the record alone at b41b1f61 (PROVENANCE-p8.md)",
+  "running": "0.2.0",
+  "goldenRecord": "../expected-record.json: format 1, app_version 0.2.0, systems, files of the golden tree",
+  "vectors": [
+    {
+      "id": "P01",
+      "why": "\"The hook by the reader's kind\": absent -> a fresh record; \"What the hook writes\": format, app_version, systems, files, then highest_version_seen last when the record had none; \"`highest_version_seen`\": the higher of the running version and none",
+      "by": "hook",
+      "existing": null,
+      "record": {
+        "object": {
+          "format": 1,
+          "app_version": "0.2.0",
+          "systems": [
+            "darwin",
+            "linux",
+            "win32"
+          ],
+          "files": [
+            {
+              "path": "HilbertRaum-0.2.0-mac-arm64.app.zip",
+              "sha256": "3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3"
+            },
+            {
+              "path": "HilbertRaum-0.2.0-portable.exe",
+              "sha256": "95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a"
+            },
+            {
+              "path": "HilbertRaum-0.2.0.AppImage",
+              "sha256": "fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63"
+            },
+            {
+              "path": "READ ME FIRST.txt",
+              "sha256": "3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c"
+            },
+            {
+              "path": "Start HilbertRaum.cmd",
+              "sha256": "df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59"
+            },
+            {
+              "path": "Start HilbertRaum.command",
+              "sha256": "d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247"
+            },
+            {
+              "path": "runtime/llama.cpp/linux/llama-server",
+              "sha256": "f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094"
+            },
+            {
+              "path": "runtime/llama.cpp/mac/llama-server",
+              "sha256": "2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496"
+            },
+            {
+              "path": "runtime/llama.cpp/win/.hilbertraum-runtime.json",
+              "sha256": "ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e"
+            },
+            {
+              "path": "runtime/llama.cpp/win/cpu/llama-server.exe",
+              "sha256": "a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2"
+            },
+            {
+              "path": "runtime/llama.cpp/win/llama-server.exe",
+              "sha256": "abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299"
+            },
+            {
+              "path": "start-hilbertraum.sh",
+              "sha256": "63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677"
+            }
+          ],
+          "highest_version_seen": "0.2.0"
+        },
+        "text": "{\n  \"format\": 1,\n  \"app_version\": \"0.2.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"HilbertRaum-0.2.0-mac-arm64.app.zip\",\n      \"sha256\": \"3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0-portable.exe\",\n      \"sha256\": \"95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0.AppImage\",\n      \"sha256\": \"fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63\"\n    },\n    {\n      \"path\": \"READ ME FIRST.txt\",\n      \"sha256\": \"3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.command\",\n      \"sha256\": \"d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/linux/llama-server\",\n      \"sha256\": \"f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/mac/llama-server\",\n      \"sha256\": \"2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/.hilbertraum-runtime.json\",\n      \"sha256\": \"ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/cpu/llama-server.exe\",\n      \"sha256\": \"a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/llama-server.exe\",\n      \"sha256\": \"abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299\"\n    },\n    {\n      \"path\": \"start-hilbertraum.sh\",\n      \"sha256\": \"63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677\"\n    }\n  ],\n  \"highest_version_seen\": \"0.2.0\"\n}\n",
+        "sha256": "0529d415dd4b2d1825c160f393c21a09156be769dbdbb5ed394e310400f6b331"
+      },
+      "log": [
+        "r1-app {os} release-written version=0.2.0 seen=0.2.0 by=hook result=written"
+      ]
+    },
+    {
+      "id": "P02",
+      "why": "\"What the hook writes\": app_version, systems and files recomputed; \"then the existing record's other own fields in JSON.parse's order, highest_version_seen among them with its new value where it stands\"; every unknown field kept",
+      "by": "hook",
+      "existing": {
+        "text": "{\n  \"format\": 1,\n  \"kit_batch\": \"B7\",\n  \"highest_version_seen\": \"0.1.5\",\n  \"app_version\": \"0.1.0\",\n  \"systems\": [\n    \"win32\"\n  ],\n  \"files\": [],\n  \"z_future\": {\n    \"a\": [\n      1,\n      2\n    ]\n  }\n}\n"
+      },
+      "record": {
+        "object": {
+          "format": 1,
+          "app_version": "0.2.0",
+          "systems": [
+            "darwin",
+            "linux",
+            "win32"
+          ],
+          "files": [
+            {
+              "path": "HilbertRaum-0.2.0-mac-arm64.app.zip",
+              "sha256": "3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3"
+            },
+            {
+              "path": "HilbertRaum-0.2.0-portable.exe",
+              "sha256": "95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a"
+            },
+            {
+              "path": "HilbertRaum-0.2.0.AppImage",
+              "sha256": "fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63"
+            },
+            {
+              "path": "READ ME FIRST.txt",
+              "sha256": "3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c"
+            },
+            {
+              "path": "Start HilbertRaum.cmd",
+              "sha256": "df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59"
+            },
+            {
+              "path": "Start HilbertRaum.command",
+              "sha256": "d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247"
+            },
+            {
+              "path": "runtime/llama.cpp/linux/llama-server",
+              "sha256": "f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094"
+            },
+            {
+              "path": "runtime/llama.cpp/mac/llama-server",
+              "sha256": "2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496"
+            },
+            {
+              "path": "runtime/llama.cpp/win/.hilbertraum-runtime.json",
+              "sha256": "ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e"
+            },
+            {
+              "path": "runtime/llama.cpp/win/cpu/llama-server.exe",
+              "sha256": "a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2"
+            },
+            {
+              "path": "runtime/llama.cpp/win/llama-server.exe",
+              "sha256": "abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299"
+            },
+            {
+              "path": "start-hilbertraum.sh",
+              "sha256": "63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677"
+            }
+          ],
+          "kit_batch": "B7",
+          "highest_version_seen": "0.2.0",
+          "z_future": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "text": "{\n  \"format\": 1,\n  \"app_version\": \"0.2.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"HilbertRaum-0.2.0-mac-arm64.app.zip\",\n      \"sha256\": \"3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0-portable.exe\",\n      \"sha256\": \"95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0.AppImage\",\n      \"sha256\": \"fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63\"\n    },\n    {\n      \"path\": \"READ ME FIRST.txt\",\n      \"sha256\": \"3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.command\",\n      \"sha256\": \"d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/linux/llama-server\",\n      \"sha256\": \"f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/mac/llama-server\",\n      \"sha256\": \"2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/.hilbertraum-runtime.json\",\n      \"sha256\": \"ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/cpu/llama-server.exe\",\n      \"sha256\": \"a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/llama-server.exe\",\n      \"sha256\": \"abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299\"\n    },\n    {\n      \"path\": \"start-hilbertraum.sh\",\n      \"sha256\": \"63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677\"\n    }\n  ],\n  \"kit_batch\": \"B7\",\n  \"highest_version_seen\": \"0.2.0\",\n  \"z_future\": {\n    \"a\": [\n      1,\n      2\n    ]\n  }\n}\n",
+        "sha256": "dfba39d87ccb5fb485e9c40a56be010d95078c6f2a2602d911a8d364025db530"
+      },
+      "log": [
+        "r1-app {os} release-written version=0.2.0 seen=0.2.0 by=hook result=written"
+      ]
+    },
+    {
+      "id": "P03",
+      "why": "\"`highest_version_seen`\": the higher of the running version and the existing valid value: an existing 0.3.0 stays",
+      "by": "hook",
+      "existing": {
+        "text": "{\n  \"format\": 1,\n  \"app_version\": \"0.2.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"HilbertRaum-0.2.0-mac-arm64.app.zip\",\n      \"sha256\": \"3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0-portable.exe\",\n      \"sha256\": \"95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0.AppImage\",\n      \"sha256\": \"fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63\"\n    },\n    {\n      \"path\": \"READ ME FIRST.txt\",\n      \"sha256\": \"3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.command\",\n      \"sha256\": \"d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/linux/llama-server\",\n      \"sha256\": \"f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/mac/llama-server\",\n      \"sha256\": \"2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/.hilbertraum-runtime.json\",\n      \"sha256\": \"ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/cpu/llama-server.exe\",\n      \"sha256\": \"a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/llama-server.exe\",\n      \"sha256\": \"abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299\"\n    },\n    {\n      \"path\": \"start-hilbertraum.sh\",\n      \"sha256\": \"63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677\"\n    }\n  ],\n  \"highest_version_seen\": \"0.3.0\"\n}\n"
+      },
+      "record": {
+        "object": {
+          "format": 1,
+          "app_version": "0.2.0",
+          "systems": [
+            "darwin",
+            "linux",
+            "win32"
+          ],
+          "files": [
+            {
+              "path": "HilbertRaum-0.2.0-mac-arm64.app.zip",
+              "sha256": "3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3"
+            },
+            {
+              "path": "HilbertRaum-0.2.0-portable.exe",
+              "sha256": "95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a"
+            },
+            {
+              "path": "HilbertRaum-0.2.0.AppImage",
+              "sha256": "fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63"
+            },
+            {
+              "path": "READ ME FIRST.txt",
+              "sha256": "3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c"
+            },
+            {
+              "path": "Start HilbertRaum.cmd",
+              "sha256": "df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59"
+            },
+            {
+              "path": "Start HilbertRaum.command",
+              "sha256": "d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247"
+            },
+            {
+              "path": "runtime/llama.cpp/linux/llama-server",
+              "sha256": "f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094"
+            },
+            {
+              "path": "runtime/llama.cpp/mac/llama-server",
+              "sha256": "2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496"
+            },
+            {
+              "path": "runtime/llama.cpp/win/.hilbertraum-runtime.json",
+              "sha256": "ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e"
+            },
+            {
+              "path": "runtime/llama.cpp/win/cpu/llama-server.exe",
+              "sha256": "a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2"
+            },
+            {
+              "path": "runtime/llama.cpp/win/llama-server.exe",
+              "sha256": "abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299"
+            },
+            {
+              "path": "start-hilbertraum.sh",
+              "sha256": "63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677"
+            }
+          ],
+          "highest_version_seen": "0.3.0"
+        },
+        "text": "{\n  \"format\": 1,\n  \"app_version\": \"0.2.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"HilbertRaum-0.2.0-mac-arm64.app.zip\",\n      \"sha256\": \"3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0-portable.exe\",\n      \"sha256\": \"95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0.AppImage\",\n      \"sha256\": \"fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63\"\n    },\n    {\n      \"path\": \"READ ME FIRST.txt\",\n      \"sha256\": \"3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.command\",\n      \"sha256\": \"d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/linux/llama-server\",\n      \"sha256\": \"f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/mac/llama-server\",\n      \"sha256\": \"2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/.hilbertraum-runtime.json\",\n      \"sha256\": \"ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/cpu/llama-server.exe\",\n      \"sha256\": \"a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/llama-server.exe\",\n      \"sha256\": \"abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299\"\n    },\n    {\n      \"path\": \"start-hilbertraum.sh\",\n      \"sha256\": \"63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677\"\n    }\n  ],\n  \"highest_version_seen\": \"0.3.0\"\n}\n",
+        "sha256": "1dba469950f8a8f82830632e8fd4de6ebbe13dd2b29719ded815ab052a1b59e3"
+      },
+      "log": [
+        "r1-app {os} release-written version=0.2.0 seen=0.3.0 by=hook result=written"
+      ]
+    },
+    {
+      "id": "P04",
+      "why": "\"`highest_version_seen`\": \"two values equal in precedence but not byte for byte: the existing one stays\"",
+      "by": "hook",
+      "existing": {
+        "text": "{\n  \"format\": 1,\n  \"app_version\": \"0.2.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"HilbertRaum-0.2.0-mac-arm64.app.zip\",\n      \"sha256\": \"3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0-portable.exe\",\n      \"sha256\": \"95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0.AppImage\",\n      \"sha256\": \"fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63\"\n    },\n    {\n      \"path\": \"READ ME FIRST.txt\",\n      \"sha256\": \"3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.command\",\n      \"sha256\": \"d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/linux/llama-server\",\n      \"sha256\": \"f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/mac/llama-server\",\n      \"sha256\": \"2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/.hilbertraum-runtime.json\",\n      \"sha256\": \"ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/cpu/llama-server.exe\",\n      \"sha256\": \"a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/llama-server.exe\",\n      \"sha256\": \"abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299\"\n    },\n    {\n      \"path\": \"start-hilbertraum.sh\",\n      \"sha256\": \"63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677\"\n    }\n  ],\n  \"highest_version_seen\": \"0.2.0+build.7\"\n}\n"
+      },
+      "record": {
+        "object": {
+          "format": 1,
+          "app_version": "0.2.0",
+          "systems": [
+            "darwin",
+            "linux",
+            "win32"
+          ],
+          "files": [
+            {
+              "path": "HilbertRaum-0.2.0-mac-arm64.app.zip",
+              "sha256": "3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3"
+            },
+            {
+              "path": "HilbertRaum-0.2.0-portable.exe",
+              "sha256": "95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a"
+            },
+            {
+              "path": "HilbertRaum-0.2.0.AppImage",
+              "sha256": "fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63"
+            },
+            {
+              "path": "READ ME FIRST.txt",
+              "sha256": "3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c"
+            },
+            {
+              "path": "Start HilbertRaum.cmd",
+              "sha256": "df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59"
+            },
+            {
+              "path": "Start HilbertRaum.command",
+              "sha256": "d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247"
+            },
+            {
+              "path": "runtime/llama.cpp/linux/llama-server",
+              "sha256": "f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094"
+            },
+            {
+              "path": "runtime/llama.cpp/mac/llama-server",
+              "sha256": "2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496"
+            },
+            {
+              "path": "runtime/llama.cpp/win/.hilbertraum-runtime.json",
+              "sha256": "ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e"
+            },
+            {
+              "path": "runtime/llama.cpp/win/cpu/llama-server.exe",
+              "sha256": "a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2"
+            },
+            {
+              "path": "runtime/llama.cpp/win/llama-server.exe",
+              "sha256": "abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299"
+            },
+            {
+              "path": "start-hilbertraum.sh",
+              "sha256": "63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677"
+            }
+          ],
+          "highest_version_seen": "0.2.0+build.7"
+        },
+        "text": "{\n  \"format\": 1,\n  \"app_version\": \"0.2.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"HilbertRaum-0.2.0-mac-arm64.app.zip\",\n      \"sha256\": \"3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0-portable.exe\",\n      \"sha256\": \"95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0.AppImage\",\n      \"sha256\": \"fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63\"\n    },\n    {\n      \"path\": \"READ ME FIRST.txt\",\n      \"sha256\": \"3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.command\",\n      \"sha256\": \"d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/linux/llama-server\",\n      \"sha256\": \"f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/mac/llama-server\",\n      \"sha256\": \"2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/.hilbertraum-runtime.json\",\n      \"sha256\": \"ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/cpu/llama-server.exe\",\n      \"sha256\": \"a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/llama-server.exe\",\n      \"sha256\": \"abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299\"\n    },\n    {\n      \"path\": \"start-hilbertraum.sh\",\n      \"sha256\": \"63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677\"\n    }\n  ],\n  \"highest_version_seen\": \"0.2.0+build.7\"\n}\n",
+        "sha256": "04d82821330aae11e5cbec63e07c1ee287e84c364f9b04912c79257024c0784b"
+      },
+      "log": [
+        "r1-app {os} release-written version=0.2.0 seen=0.2.0+build.7 by=hook result=written"
+      ]
+    },
+    {
+      "id": "P05",
+      "why": "\"`highest_version_seen`\": \"an invalid or absent existing value counts as none\": the running version, where the field stands",
+      "by": "hook",
+      "existing": {
+        "text": "{\n  \"format\": 1,\n  \"highest_version_seen\": \"latest\",\n  \"app_version\": \"0.1.0\",\n  \"systems\": [],\n  \"files\": []\n}\n"
+      },
+      "record": {
+        "object": {
+          "format": 1,
+          "app_version": "0.2.0",
+          "systems": [
+            "darwin",
+            "linux",
+            "win32"
+          ],
+          "files": [
+            {
+              "path": "HilbertRaum-0.2.0-mac-arm64.app.zip",
+              "sha256": "3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3"
+            },
+            {
+              "path": "HilbertRaum-0.2.0-portable.exe",
+              "sha256": "95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a"
+            },
+            {
+              "path": "HilbertRaum-0.2.0.AppImage",
+              "sha256": "fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63"
+            },
+            {
+              "path": "READ ME FIRST.txt",
+              "sha256": "3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c"
+            },
+            {
+              "path": "Start HilbertRaum.cmd",
+              "sha256": "df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59"
+            },
+            {
+              "path": "Start HilbertRaum.command",
+              "sha256": "d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247"
+            },
+            {
+              "path": "runtime/llama.cpp/linux/llama-server",
+              "sha256": "f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094"
+            },
+            {
+              "path": "runtime/llama.cpp/mac/llama-server",
+              "sha256": "2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496"
+            },
+            {
+              "path": "runtime/llama.cpp/win/.hilbertraum-runtime.json",
+              "sha256": "ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e"
+            },
+            {
+              "path": "runtime/llama.cpp/win/cpu/llama-server.exe",
+              "sha256": "a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2"
+            },
+            {
+              "path": "runtime/llama.cpp/win/llama-server.exe",
+              "sha256": "abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299"
+            },
+            {
+              "path": "start-hilbertraum.sh",
+              "sha256": "63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677"
+            }
+          ],
+          "highest_version_seen": "0.2.0"
+        },
+        "text": "{\n  \"format\": 1,\n  \"app_version\": \"0.2.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"HilbertRaum-0.2.0-mac-arm64.app.zip\",\n      \"sha256\": \"3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0-portable.exe\",\n      \"sha256\": \"95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0.AppImage\",\n      \"sha256\": \"fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63\"\n    },\n    {\n      \"path\": \"READ ME FIRST.txt\",\n      \"sha256\": \"3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.command\",\n      \"sha256\": \"d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/linux/llama-server\",\n      \"sha256\": \"f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/mac/llama-server\",\n      \"sha256\": \"2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/.hilbertraum-runtime.json\",\n      \"sha256\": \"ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/cpu/llama-server.exe\",\n      \"sha256\": \"a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/llama-server.exe\",\n      \"sha256\": \"abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299\"\n    },\n    {\n      \"path\": \"start-hilbertraum.sh\",\n      \"sha256\": \"63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677\"\n    }\n  ],\n  \"highest_version_seen\": \"0.2.0\"\n}\n",
+        "sha256": "0529d415dd4b2d1825c160f393c21a09156be769dbdbb5ed394e310400f6b331"
+      },
+      "log": [
+        "r1-app {os} release-written version=0.2.0 seen=0.2.0 by=hook result=written"
+      ]
+    },
+    {
+      "id": "P06",
+      "why": "\"The hook by the reader's kind\": damaged not-json -> a fresh record, its unknown fields lost (logged replaced=damaged)",
+      "by": "hook",
+      "existing": {
+        "text": "{\"format\":1,\"kit_batch\":\"B7\","
+      },
+      "record": {
+        "object": {
+          "format": 1,
+          "app_version": "0.2.0",
+          "systems": [
+            "darwin",
+            "linux",
+            "win32"
+          ],
+          "files": [
+            {
+              "path": "HilbertRaum-0.2.0-mac-arm64.app.zip",
+              "sha256": "3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3"
+            },
+            {
+              "path": "HilbertRaum-0.2.0-portable.exe",
+              "sha256": "95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a"
+            },
+            {
+              "path": "HilbertRaum-0.2.0.AppImage",
+              "sha256": "fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63"
+            },
+            {
+              "path": "READ ME FIRST.txt",
+              "sha256": "3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c"
+            },
+            {
+              "path": "Start HilbertRaum.cmd",
+              "sha256": "df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59"
+            },
+            {
+              "path": "Start HilbertRaum.command",
+              "sha256": "d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247"
+            },
+            {
+              "path": "runtime/llama.cpp/linux/llama-server",
+              "sha256": "f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094"
+            },
+            {
+              "path": "runtime/llama.cpp/mac/llama-server",
+              "sha256": "2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496"
+            },
+            {
+              "path": "runtime/llama.cpp/win/.hilbertraum-runtime.json",
+              "sha256": "ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e"
+            },
+            {
+              "path": "runtime/llama.cpp/win/cpu/llama-server.exe",
+              "sha256": "a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2"
+            },
+            {
+              "path": "runtime/llama.cpp/win/llama-server.exe",
+              "sha256": "abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299"
+            },
+            {
+              "path": "start-hilbertraum.sh",
+              "sha256": "63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677"
+            }
+          ],
+          "highest_version_seen": "0.2.0"
+        },
+        "text": "{\n  \"format\": 1,\n  \"app_version\": \"0.2.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"HilbertRaum-0.2.0-mac-arm64.app.zip\",\n      \"sha256\": \"3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0-portable.exe\",\n      \"sha256\": \"95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0.AppImage\",\n      \"sha256\": \"fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63\"\n    },\n    {\n      \"path\": \"READ ME FIRST.txt\",\n      \"sha256\": \"3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.command\",\n      \"sha256\": \"d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/linux/llama-server\",\n      \"sha256\": \"f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/mac/llama-server\",\n      \"sha256\": \"2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/.hilbertraum-runtime.json\",\n      \"sha256\": \"ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/cpu/llama-server.exe\",\n      \"sha256\": \"a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/llama-server.exe\",\n      \"sha256\": \"abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299\"\n    },\n    {\n      \"path\": \"start-hilbertraum.sh\",\n      \"sha256\": \"63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677\"\n    }\n  ],\n  \"highest_version_seen\": \"0.2.0\"\n}\n",
+        "sha256": "0529d415dd4b2d1825c160f393c21a09156be769dbdbb5ed394e310400f6b331"
+      },
+      "log": [
+        "r1-app {os} release-written version=0.2.0 seen=0.2.0 by=hook result=written replaced=damaged"
+      ]
+    },
+    {
+      "id": "P07",
+      "why": "as P06: damaged empty",
+      "by": "hook",
+      "existing": {
+        "text": ""
+      },
+      "record": {
+        "object": {
+          "format": 1,
+          "app_version": "0.2.0",
+          "systems": [
+            "darwin",
+            "linux",
+            "win32"
+          ],
+          "files": [
+            {
+              "path": "HilbertRaum-0.2.0-mac-arm64.app.zip",
+              "sha256": "3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3"
+            },
+            {
+              "path": "HilbertRaum-0.2.0-portable.exe",
+              "sha256": "95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a"
+            },
+            {
+              "path": "HilbertRaum-0.2.0.AppImage",
+              "sha256": "fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63"
+            },
+            {
+              "path": "READ ME FIRST.txt",
+              "sha256": "3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c"
+            },
+            {
+              "path": "Start HilbertRaum.cmd",
+              "sha256": "df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59"
+            },
+            {
+              "path": "Start HilbertRaum.command",
+              "sha256": "d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247"
+            },
+            {
+              "path": "runtime/llama.cpp/linux/llama-server",
+              "sha256": "f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094"
+            },
+            {
+              "path": "runtime/llama.cpp/mac/llama-server",
+              "sha256": "2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496"
+            },
+            {
+              "path": "runtime/llama.cpp/win/.hilbertraum-runtime.json",
+              "sha256": "ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e"
+            },
+            {
+              "path": "runtime/llama.cpp/win/cpu/llama-server.exe",
+              "sha256": "a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2"
+            },
+            {
+              "path": "runtime/llama.cpp/win/llama-server.exe",
+              "sha256": "abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299"
+            },
+            {
+              "path": "start-hilbertraum.sh",
+              "sha256": "63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677"
+            }
+          ],
+          "highest_version_seen": "0.2.0"
+        },
+        "text": "{\n  \"format\": 1,\n  \"app_version\": \"0.2.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"HilbertRaum-0.2.0-mac-arm64.app.zip\",\n      \"sha256\": \"3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0-portable.exe\",\n      \"sha256\": \"95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0.AppImage\",\n      \"sha256\": \"fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63\"\n    },\n    {\n      \"path\": \"READ ME FIRST.txt\",\n      \"sha256\": \"3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.command\",\n      \"sha256\": \"d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/linux/llama-server\",\n      \"sha256\": \"f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/mac/llama-server\",\n      \"sha256\": \"2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/.hilbertraum-runtime.json\",\n      \"sha256\": \"ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/cpu/llama-server.exe\",\n      \"sha256\": \"a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/llama-server.exe\",\n      \"sha256\": \"abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299\"\n    },\n    {\n      \"path\": \"start-hilbertraum.sh\",\n      \"sha256\": \"63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677\"\n    }\n  ],\n  \"highest_version_seen\": \"0.2.0\"\n}\n",
+        "sha256": "0529d415dd4b2d1825c160f393c21a09156be769dbdbb5ed394e310400f6b331"
+      },
+      "log": [
+        "r1-app {os} release-written version=0.2.0 seen=0.2.0 by=hook result=written replaced=damaged"
+      ]
+    },
+    {
+      "id": "P08",
+      "why": "as P06: damaged not-an-object",
+      "by": "hook",
+      "existing": {
+        "text": "[]\n"
+      },
+      "record": {
+        "object": {
+          "format": 1,
+          "app_version": "0.2.0",
+          "systems": [
+            "darwin",
+            "linux",
+            "win32"
+          ],
+          "files": [
+            {
+              "path": "HilbertRaum-0.2.0-mac-arm64.app.zip",
+              "sha256": "3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3"
+            },
+            {
+              "path": "HilbertRaum-0.2.0-portable.exe",
+              "sha256": "95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a"
+            },
+            {
+              "path": "HilbertRaum-0.2.0.AppImage",
+              "sha256": "fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63"
+            },
+            {
+              "path": "READ ME FIRST.txt",
+              "sha256": "3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c"
+            },
+            {
+              "path": "Start HilbertRaum.cmd",
+              "sha256": "df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59"
+            },
+            {
+              "path": "Start HilbertRaum.command",
+              "sha256": "d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247"
+            },
+            {
+              "path": "runtime/llama.cpp/linux/llama-server",
+              "sha256": "f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094"
+            },
+            {
+              "path": "runtime/llama.cpp/mac/llama-server",
+              "sha256": "2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496"
+            },
+            {
+              "path": "runtime/llama.cpp/win/.hilbertraum-runtime.json",
+              "sha256": "ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e"
+            },
+            {
+              "path": "runtime/llama.cpp/win/cpu/llama-server.exe",
+              "sha256": "a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2"
+            },
+            {
+              "path": "runtime/llama.cpp/win/llama-server.exe",
+              "sha256": "abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299"
+            },
+            {
+              "path": "start-hilbertraum.sh",
+              "sha256": "63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677"
+            }
+          ],
+          "highest_version_seen": "0.2.0"
+        },
+        "text": "{\n  \"format\": 1,\n  \"app_version\": \"0.2.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"HilbertRaum-0.2.0-mac-arm64.app.zip\",\n      \"sha256\": \"3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0-portable.exe\",\n      \"sha256\": \"95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0.AppImage\",\n      \"sha256\": \"fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63\"\n    },\n    {\n      \"path\": \"READ ME FIRST.txt\",\n      \"sha256\": \"3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.command\",\n      \"sha256\": \"d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/linux/llama-server\",\n      \"sha256\": \"f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/mac/llama-server\",\n      \"sha256\": \"2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/.hilbertraum-runtime.json\",\n      \"sha256\": \"ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/cpu/llama-server.exe\",\n      \"sha256\": \"a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/llama-server.exe\",\n      \"sha256\": \"abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299\"\n    },\n    {\n      \"path\": \"start-hilbertraum.sh\",\n      \"sha256\": \"63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677\"\n    }\n  ],\n  \"highest_version_seen\": \"0.2.0\"\n}\n",
+        "sha256": "0529d415dd4b2d1825c160f393c21a09156be769dbdbb5ed394e310400f6b331"
+      },
+      "log": [
+        "r1-app {os} release-written version=0.2.0 seen=0.2.0 by=hook result=written replaced=damaged"
+      ]
+    },
+    {
+      "id": "P09",
+      "why": "\"The hook by the reader's kind\": damaged not-a-file (a folder at the name) -> not written; \"What it logs\": reason=not-a-file",
+      "by": "hook",
+      "kind": {
+        "folderAt": "config/drive-release.json",
+        "holding": "config/drive-release.json/x"
+      },
+      "record": "untouched",
+      "log": [
+        "r1-app {os} release-written version=none seen=none by=hook result=not-written reason=not-a-file"
+      ]
+    },
+    {
+      "id": "P10",
+      "why": "\"With any kind, a config/ that is not a real folder by 4.5's test -> not written (logged reason=not-a-folder)\"",
+      "by": "hook",
+      "links": [
+        {
+          "at": "config",
+          "to": "cfg"
+        }
+      ],
+      "add": {
+        "cfg/drive.json": "{}",
+        "cfg/policy.json": "{}"
+      },
+      "remove": [
+        "config/drive.json",
+        "config/policy.json"
+      ],
+      "existing": null,
+      "record": "none",
+      "log": [
+        "r1-app {os} release-written version=none seen=none by=hook result=not-written reason=not-a-folder"
+      ]
+    },
+    {
+      "id": "P11",
+      "why": "\"How both write\": \"config/kit-support.txt and every other file under config/ are never touched\"",
+      "by": "hook",
+      "add": {
+        "config/kit-support.txt": "kit support 2031-12-31\n"
+      },
+      "existing": null,
+      "record": {
+        "object": {
+          "format": 1,
+          "app_version": "0.2.0",
+          "systems": [
+            "darwin",
+            "linux",
+            "win32"
+          ],
+          "files": [
+            {
+              "path": "HilbertRaum-0.2.0-mac-arm64.app.zip",
+              "sha256": "3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3"
+            },
+            {
+              "path": "HilbertRaum-0.2.0-portable.exe",
+              "sha256": "95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a"
+            },
+            {
+              "path": "HilbertRaum-0.2.0.AppImage",
+              "sha256": "fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63"
+            },
+            {
+              "path": "READ ME FIRST.txt",
+              "sha256": "3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c"
+            },
+            {
+              "path": "Start HilbertRaum.cmd",
+              "sha256": "df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59"
+            },
+            {
+              "path": "Start HilbertRaum.command",
+              "sha256": "d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247"
+            },
+            {
+              "path": "runtime/llama.cpp/linux/llama-server",
+              "sha256": "f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094"
+            },
+            {
+              "path": "runtime/llama.cpp/mac/llama-server",
+              "sha256": "2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496"
+            },
+            {
+              "path": "runtime/llama.cpp/win/.hilbertraum-runtime.json",
+              "sha256": "ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e"
+            },
+            {
+              "path": "runtime/llama.cpp/win/cpu/llama-server.exe",
+              "sha256": "a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2"
+            },
+            {
+              "path": "runtime/llama.cpp/win/llama-server.exe",
+              "sha256": "abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299"
+            },
+            {
+              "path": "start-hilbertraum.sh",
+              "sha256": "63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677"
+            }
+          ],
+          "highest_version_seen": "0.2.0"
+        },
+        "text": "{\n  \"format\": 1,\n  \"app_version\": \"0.2.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"HilbertRaum-0.2.0-mac-arm64.app.zip\",\n      \"sha256\": \"3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0-portable.exe\",\n      \"sha256\": \"95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0.AppImage\",\n      \"sha256\": \"fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63\"\n    },\n    {\n      \"path\": \"READ ME FIRST.txt\",\n      \"sha256\": \"3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.command\",\n      \"sha256\": \"d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/linux/llama-server\",\n      \"sha256\": \"f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/mac/llama-server\",\n      \"sha256\": \"2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/.hilbertraum-runtime.json\",\n      \"sha256\": \"ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/cpu/llama-server.exe\",\n      \"sha256\": \"a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/llama-server.exe\",\n      \"sha256\": \"abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299\"\n    },\n    {\n      \"path\": \"start-hilbertraum.sh\",\n      \"sha256\": \"63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677\"\n    }\n  ],\n  \"highest_version_seen\": \"0.2.0\"\n}\n",
+        "sha256": "0529d415dd4b2d1825c160f393c21a09156be769dbdbb5ed394e310400f6b331"
+      },
+      "untouched": [
+        "config/kit-support.txt",
+        "config/drive.json",
+        "config/policy.json"
+      ],
+      "log": [
+        "r1-app {os} release-written version=0.2.0 seen=0.2.0 by=hook result=written"
+      ]
+    },
+    {
+      "id": "P12",
+      "why": "\"What the hook writes\": app_version by chooseAppVersion: \"else the existing value a root app still carries\" (a lagging Linux app 0.1.0, the existing 0.1.0)",
+      "by": "hook",
+      "remove": [
+        "HilbertRaum-0.2.0.AppImage"
+      ],
+      "add": {
+        "HilbertRaum-0.1.0.AppImage": "linux app"
+      },
+      "existing": {
+        "text": "{\n  \"format\": 1,\n  \"app_version\": \"0.1.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [],\n  \"highest_version_seen\": \"0.1.0\"\n}\n"
+      },
+      "record": {
+        "object": {
+          "format": 1,
+          "app_version": "0.1.0",
+          "systems": [
+            "darwin",
+            "linux",
+            "win32"
+          ],
+          "files": [
+            {
+              "path": "HilbertRaum-0.1.0.AppImage",
+              "sha256": "fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63"
+            },
+            {
+              "path": "HilbertRaum-0.2.0-mac-arm64.app.zip",
+              "sha256": "3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3"
+            },
+            {
+              "path": "HilbertRaum-0.2.0-portable.exe",
+              "sha256": "95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a"
+            },
+            {
+              "path": "READ ME FIRST.txt",
+              "sha256": "3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c"
+            },
+            {
+              "path": "Start HilbertRaum.cmd",
+              "sha256": "df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59"
+            },
+            {
+              "path": "Start HilbertRaum.command",
+              "sha256": "d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247"
+            },
+            {
+              "path": "runtime/llama.cpp/linux/llama-server",
+              "sha256": "f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094"
+            },
+            {
+              "path": "runtime/llama.cpp/mac/llama-server",
+              "sha256": "2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496"
+            },
+            {
+              "path": "runtime/llama.cpp/win/.hilbertraum-runtime.json",
+              "sha256": "ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e"
+            },
+            {
+              "path": "runtime/llama.cpp/win/cpu/llama-server.exe",
+              "sha256": "a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2"
+            },
+            {
+              "path": "runtime/llama.cpp/win/llama-server.exe",
+              "sha256": "abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299"
+            },
+            {
+              "path": "start-hilbertraum.sh",
+              "sha256": "63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677"
+            }
+          ],
+          "highest_version_seen": "0.2.0"
+        },
+        "text": "{\n  \"format\": 1,\n  \"app_version\": \"0.1.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"HilbertRaum-0.1.0.AppImage\",\n      \"sha256\": \"fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0-mac-arm64.app.zip\",\n      \"sha256\": \"3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0-portable.exe\",\n      \"sha256\": \"95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a\"\n    },\n    {\n      \"path\": \"READ ME FIRST.txt\",\n      \"sha256\": \"3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.command\",\n      \"sha256\": \"d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/linux/llama-server\",\n      \"sha256\": \"f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/mac/llama-server\",\n      \"sha256\": \"2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/.hilbertraum-runtime.json\",\n      \"sha256\": \"ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/cpu/llama-server.exe\",\n      \"sha256\": \"a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/llama-server.exe\",\n      \"sha256\": \"abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299\"\n    },\n    {\n      \"path\": \"start-hilbertraum.sh\",\n      \"sha256\": \"63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677\"\n    }\n  ],\n  \"highest_version_seen\": \"0.2.0\"\n}\n",
+        "sha256": "267317079778cb083b3e0a60306d6f4243d4fcf8fc1684ee59c4f8d07cad7d93"
+      },
+      "log": [
+        "r1-app {os} release-written version=0.1.0 seen=0.2.0 by=hook result=written"
+      ]
+    },
+    {
+      "id": "P13",
+      "why": "\"What the hook writes\": \"else omitted\" (no root app carries the existing 0.0.9); \"version=<written app_version or none>\"",
+      "by": "hook",
+      "remove": [
+        "HilbertRaum-0.2.0.AppImage"
+      ],
+      "add": {
+        "HilbertRaum-0.1.0.AppImage": "linux app"
+      },
+      "existing": {
+        "text": "{\n  \"format\": 1,\n  \"app_version\": \"0.0.9\",\n  \"systems\": [],\n  \"files\": [],\n  \"highest_version_seen\": \"0.1.0\"\n}\n"
+      },
+      "record": {
+        "object": {
+          "format": 1,
+          "systems": [
+            "darwin",
+            "linux",
+            "win32"
+          ],
+          "files": [
+            {
+              "path": "HilbertRaum-0.1.0.AppImage",
+              "sha256": "fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63"
+            },
+            {
+              "path": "HilbertRaum-0.2.0-mac-arm64.app.zip",
+              "sha256": "3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3"
+            },
+            {
+              "path": "HilbertRaum-0.2.0-portable.exe",
+              "sha256": "95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a"
+            },
+            {
+              "path": "READ ME FIRST.txt",
+              "sha256": "3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c"
+            },
+            {
+              "path": "Start HilbertRaum.cmd",
+              "sha256": "df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59"
+            },
+            {
+              "path": "Start HilbertRaum.command",
+              "sha256": "d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247"
+            },
+            {
+              "path": "runtime/llama.cpp/linux/llama-server",
+              "sha256": "f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094"
+            },
+            {
+              "path": "runtime/llama.cpp/mac/llama-server",
+              "sha256": "2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496"
+            },
+            {
+              "path": "runtime/llama.cpp/win/.hilbertraum-runtime.json",
+              "sha256": "ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e"
+            },
+            {
+              "path": "runtime/llama.cpp/win/cpu/llama-server.exe",
+              "sha256": "a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2"
+            },
+            {
+              "path": "runtime/llama.cpp/win/llama-server.exe",
+              "sha256": "abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299"
+            },
+            {
+              "path": "start-hilbertraum.sh",
+              "sha256": "63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677"
+            }
+          ],
+          "highest_version_seen": "0.2.0"
+        },
+        "text": "{\n  \"format\": 1,\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"HilbertRaum-0.1.0.AppImage\",\n      \"sha256\": \"fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0-mac-arm64.app.zip\",\n      \"sha256\": \"3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0-portable.exe\",\n      \"sha256\": \"95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a\"\n    },\n    {\n      \"path\": \"READ ME FIRST.txt\",\n      \"sha256\": \"3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.command\",\n      \"sha256\": \"d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/linux/llama-server\",\n      \"sha256\": \"f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/mac/llama-server\",\n      \"sha256\": \"2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/.hilbertraum-runtime.json\",\n      \"sha256\": \"ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/cpu/llama-server.exe\",\n      \"sha256\": \"a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/llama-server.exe\",\n      \"sha256\": \"abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299\"\n    },\n    {\n      \"path\": \"start-hilbertraum.sh\",\n      \"sha256\": \"63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677\"\n    }\n  ],\n  \"highest_version_seen\": \"0.2.0\"\n}\n",
+        "sha256": "1a86f6acdeeb9cc58341e572bc39a2c17ad36a7bf32ce6a7a79082035d036820"
+      },
+      "log": [
+        "r1-app {os} release-written version=none seen=0.2.0 by=hook result=written"
+      ]
+    },
+    {
+      "id": "P14",
+      "why": "\"How both write\": \"to config/drive-release.json.tmp (a file or link at that name removed first), flushed, renamed over the record\"",
+      "by": "hook",
+      "add": {
+        "config/drive-release.json.tmp": "{\"half\""
+      },
+      "existing": null,
+      "record": {
+        "object": {
+          "format": 1,
+          "app_version": "0.2.0",
+          "systems": [
+            "darwin",
+            "linux",
+            "win32"
+          ],
+          "files": [
+            {
+              "path": "HilbertRaum-0.2.0-mac-arm64.app.zip",
+              "sha256": "3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3"
+            },
+            {
+              "path": "HilbertRaum-0.2.0-portable.exe",
+              "sha256": "95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a"
+            },
+            {
+              "path": "HilbertRaum-0.2.0.AppImage",
+              "sha256": "fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63"
+            },
+            {
+              "path": "READ ME FIRST.txt",
+              "sha256": "3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c"
+            },
+            {
+              "path": "Start HilbertRaum.cmd",
+              "sha256": "df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59"
+            },
+            {
+              "path": "Start HilbertRaum.command",
+              "sha256": "d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247"
+            },
+            {
+              "path": "runtime/llama.cpp/linux/llama-server",
+              "sha256": "f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094"
+            },
+            {
+              "path": "runtime/llama.cpp/mac/llama-server",
+              "sha256": "2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496"
+            },
+            {
+              "path": "runtime/llama.cpp/win/.hilbertraum-runtime.json",
+              "sha256": "ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e"
+            },
+            {
+              "path": "runtime/llama.cpp/win/cpu/llama-server.exe",
+              "sha256": "a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2"
+            },
+            {
+              "path": "runtime/llama.cpp/win/llama-server.exe",
+              "sha256": "abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299"
+            },
+            {
+              "path": "start-hilbertraum.sh",
+              "sha256": "63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677"
+            }
+          ],
+          "highest_version_seen": "0.2.0"
+        },
+        "text": "{\n  \"format\": 1,\n  \"app_version\": \"0.2.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"HilbertRaum-0.2.0-mac-arm64.app.zip\",\n      \"sha256\": \"3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0-portable.exe\",\n      \"sha256\": \"95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0.AppImage\",\n      \"sha256\": \"fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63\"\n    },\n    {\n      \"path\": \"READ ME FIRST.txt\",\n      \"sha256\": \"3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.command\",\n      \"sha256\": \"d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/linux/llama-server\",\n      \"sha256\": \"f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/mac/llama-server\",\n      \"sha256\": \"2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/.hilbertraum-runtime.json\",\n      \"sha256\": \"ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/cpu/llama-server.exe\",\n      \"sha256\": \"a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/llama-server.exe\",\n      \"sha256\": \"abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299\"\n    },\n    {\n      \"path\": \"start-hilbertraum.sh\",\n      \"sha256\": \"63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677\"\n    }\n  ],\n  \"highest_version_seen\": \"0.2.0\"\n}\n",
+        "sha256": "0529d415dd4b2d1825c160f393c21a09156be769dbdbb5ed394e310400f6b331"
+      },
+      "absentAfter": [
+        "config/drive-release.json.tmp"
+      ],
+      "log": [
+        "r1-app {os} release-written version=0.2.0 seen=0.2.0 by=hook result=written"
+      ]
+    },
+    {
+      "id": "P15",
+      "why": "\"What it logs\": result=not-written reason=write-failed, and \"err=<E> syscall=<C> on a failed call\" (T8.0g STOP S3)",
+      "by": "hook",
+      "existing": null,
+      "faults": [
+        {
+          "op": "rename",
+          "path": "config/drive-release.json.tmp",
+          "code": "EPERM",
+          "syscall": "rename"
+        }
+      ],
+      "record": "none",
+      "log": [
+        {
+          "line": "r1-app {os} release-written version=none seen=none by=hook result=not-written reason=write-failed",
+          "then": [
+            "err=EPERM",
+            "syscall=rename"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G01",
+      "why": "\"When \\\"Go back\\\" writes, and what\": after the lock, a record with a valid app_version other than <t>: format 1, app_version <t>, systems, files, highest_version_seen and every other field as the record holds them (files then describes the root before the \"Go back\")",
+      "by": "go-back",
+      "to": "0.1.0",
+      "existing": {
+        "text": "{\n  \"format\": 1,\n  \"app_version\": \"0.2.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"HilbertRaum-0.2.0-mac-arm64.app.zip\",\n      \"sha256\": \"3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0-portable.exe\",\n      \"sha256\": \"95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0.AppImage\",\n      \"sha256\": \"fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63\"\n    },\n    {\n      \"path\": \"READ ME FIRST.txt\",\n      \"sha256\": \"3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.command\",\n      \"sha256\": \"d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/linux/llama-server\",\n      \"sha256\": \"f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/mac/llama-server\",\n      \"sha256\": \"2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/.hilbertraum-runtime.json\",\n      \"sha256\": \"ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/cpu/llama-server.exe\",\n      \"sha256\": \"a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/llama-server.exe\",\n      \"sha256\": \"abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299\"\n    },\n    {\n      \"path\": \"start-hilbertraum.sh\",\n      \"sha256\": \"63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677\"\n    }\n  ],\n  \"kit_batch\": \"B7\",\n  \"highest_version_seen\": \"0.2.0\",\n  \"z_future\": {\n    \"a\": [\n      1,\n      2\n    ]\n  }\n}\n"
+      },
+      "record": {
+        "object": {
+          "format": 1,
+          "app_version": "0.1.0",
+          "systems": [
+            "darwin",
+            "linux",
+            "win32"
+          ],
+          "files": [
+            {
+              "path": "HilbertRaum-0.2.0-mac-arm64.app.zip",
+              "sha256": "3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3"
+            },
+            {
+              "path": "HilbertRaum-0.2.0-portable.exe",
+              "sha256": "95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a"
+            },
+            {
+              "path": "HilbertRaum-0.2.0.AppImage",
+              "sha256": "fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63"
+            },
+            {
+              "path": "READ ME FIRST.txt",
+              "sha256": "3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c"
+            },
+            {
+              "path": "Start HilbertRaum.cmd",
+              "sha256": "df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59"
+            },
+            {
+              "path": "Start HilbertRaum.command",
+              "sha256": "d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247"
+            },
+            {
+              "path": "runtime/llama.cpp/linux/llama-server",
+              "sha256": "f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094"
+            },
+            {
+              "path": "runtime/llama.cpp/mac/llama-server",
+              "sha256": "2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496"
+            },
+            {
+              "path": "runtime/llama.cpp/win/.hilbertraum-runtime.json",
+              "sha256": "ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e"
+            },
+            {
+              "path": "runtime/llama.cpp/win/cpu/llama-server.exe",
+              "sha256": "a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2"
+            },
+            {
+              "path": "runtime/llama.cpp/win/llama-server.exe",
+              "sha256": "abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299"
+            },
+            {
+              "path": "start-hilbertraum.sh",
+              "sha256": "63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677"
+            }
+          ],
+          "kit_batch": "B7",
+          "highest_version_seen": "0.2.0",
+          "z_future": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "text": "{\n  \"format\": 1,\n  \"app_version\": \"0.1.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"HilbertRaum-0.2.0-mac-arm64.app.zip\",\n      \"sha256\": \"3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0-portable.exe\",\n      \"sha256\": \"95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0.AppImage\",\n      \"sha256\": \"fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63\"\n    },\n    {\n      \"path\": \"READ ME FIRST.txt\",\n      \"sha256\": \"3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.command\",\n      \"sha256\": \"d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/linux/llama-server\",\n      \"sha256\": \"f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/mac/llama-server\",\n      \"sha256\": \"2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/.hilbertraum-runtime.json\",\n      \"sha256\": \"ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/cpu/llama-server.exe\",\n      \"sha256\": \"a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/llama-server.exe\",\n      \"sha256\": \"abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299\"\n    },\n    {\n      \"path\": \"start-hilbertraum.sh\",\n      \"sha256\": \"63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677\"\n    }\n  ],\n  \"kit_batch\": \"B7\",\n  \"highest_version_seen\": \"0.2.0\",\n  \"z_future\": {\n    \"a\": [\n      1,\n      2\n    ]\n  }\n}\n",
+        "sha256": "609edabde09d7bab2055526e27eb3af9128d47eef3fc5e1f2ba0a335444f8bb9"
+      },
+      "log": [
+        "r1-app {os} release-written version=0.1.0 seen=0.2.0 by=go-back result=written"
+      ]
+    },
+    {
+      "id": "G02",
+      "why": "\"only when the reader returns record with a valid app_version other than <t>\": it is <t> already; \"\\\"Go back\\\" logs a line only when it writes or fails\"",
+      "by": "go-back",
+      "to": "0.1.0",
+      "existing": {
+        "text": "{\n  \"format\": 1,\n  \"app_version\": \"0.1.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"HilbertRaum-0.2.0-mac-arm64.app.zip\",\n      \"sha256\": \"3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0-portable.exe\",\n      \"sha256\": \"95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0.AppImage\",\n      \"sha256\": \"fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63\"\n    },\n    {\n      \"path\": \"READ ME FIRST.txt\",\n      \"sha256\": \"3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.command\",\n      \"sha256\": \"d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/linux/llama-server\",\n      \"sha256\": \"f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/mac/llama-server\",\n      \"sha256\": \"2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/.hilbertraum-runtime.json\",\n      \"sha256\": \"ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/cpu/llama-server.exe\",\n      \"sha256\": \"a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/llama-server.exe\",\n      \"sha256\": \"abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299\"\n    },\n    {\n      \"path\": \"start-hilbertraum.sh\",\n      \"sha256\": \"63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677\"\n    }\n  ],\n  \"kit_batch\": \"B7\",\n  \"highest_version_seen\": \"0.2.0\",\n  \"z_future\": {\n    \"a\": [\n      1,\n      2\n    ]\n  }\n}\n"
+      },
+      "record": "untouched",
+      "log": []
+    },
+    {
+      "id": "G03",
+      "why": "\"with absent ... nothing is written\"",
+      "by": "go-back",
+      "to": "0.1.0",
+      "existing": null,
+      "record": "none",
+      "log": []
+    },
+    {
+      "id": "G04",
+      "why": "\"with ... damaged ... nothing is written\"",
+      "by": "go-back",
+      "to": "0.1.0",
+      "existing": {
+        "text": "{\"format\":1,"
+      },
+      "record": "untouched",
+      "log": []
+    },
+    {
+      "id": "G05",
+      "why": "\"with ... an invalid app_version nothing constrains release 1 and nothing is written\"",
+      "by": "go-back",
+      "to": "0.1.0",
+      "existing": {
+        "text": "{\n  \"format\": 1,\n  \"app_version\": \"0.2\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"HilbertRaum-0.2.0-mac-arm64.app.zip\",\n      \"sha256\": \"3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0-portable.exe\",\n      \"sha256\": \"95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0.AppImage\",\n      \"sha256\": \"fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63\"\n    },\n    {\n      \"path\": \"READ ME FIRST.txt\",\n      \"sha256\": \"3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.command\",\n      \"sha256\": \"d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/linux/llama-server\",\n      \"sha256\": \"f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/mac/llama-server\",\n      \"sha256\": \"2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/.hilbertraum-runtime.json\",\n      \"sha256\": \"ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/cpu/llama-server.exe\",\n      \"sha256\": \"a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/llama-server.exe\",\n      \"sha256\": \"abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299\"\n    },\n    {\n      \"path\": \"start-hilbertraum.sh\",\n      \"sha256\": \"63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677\"\n    }\n  ],\n  \"kit_batch\": \"B7\",\n  \"highest_version_seen\": \"0.2.0\",\n  \"z_future\": {\n    \"a\": [\n      1,\n      2\n    ]\n  }\n}\n"
+      },
+      "record": "untouched",
+      "log": []
+    },
+    {
+      "id": "G06",
+      "why": "\"\\\"Go back\\\" keeps it as it stands\": a record without highest_version_seen gets none (seen=none)",
+      "by": "go-back",
+      "to": "0.1.0",
+      "existing": {
+        "text": "{\n  \"format\": 1,\n  \"app_version\": \"0.2.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"HilbertRaum-0.2.0-mac-arm64.app.zip\",\n      \"sha256\": \"3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0-portable.exe\",\n      \"sha256\": \"95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0.AppImage\",\n      \"sha256\": \"fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63\"\n    },\n    {\n      \"path\": \"READ ME FIRST.txt\",\n      \"sha256\": \"3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.command\",\n      \"sha256\": \"d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/linux/llama-server\",\n      \"sha256\": \"f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/mac/llama-server\",\n      \"sha256\": \"2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/.hilbertraum-runtime.json\",\n      \"sha256\": \"ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/cpu/llama-server.exe\",\n      \"sha256\": \"a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/llama-server.exe\",\n      \"sha256\": \"abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299\"\n    },\n    {\n      \"path\": \"start-hilbertraum.sh\",\n      \"sha256\": \"63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677\"\n    }\n  ]\n}\n"
+      },
+      "record": {
+        "object": {
+          "format": 1,
+          "app_version": "0.1.0",
+          "systems": [
+            "darwin",
+            "linux",
+            "win32"
+          ],
+          "files": [
+            {
+              "path": "HilbertRaum-0.2.0-mac-arm64.app.zip",
+              "sha256": "3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3"
+            },
+            {
+              "path": "HilbertRaum-0.2.0-portable.exe",
+              "sha256": "95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a"
+            },
+            {
+              "path": "HilbertRaum-0.2.0.AppImage",
+              "sha256": "fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63"
+            },
+            {
+              "path": "READ ME FIRST.txt",
+              "sha256": "3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c"
+            },
+            {
+              "path": "Start HilbertRaum.cmd",
+              "sha256": "df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59"
+            },
+            {
+              "path": "Start HilbertRaum.command",
+              "sha256": "d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247"
+            },
+            {
+              "path": "runtime/llama.cpp/linux/llama-server",
+              "sha256": "f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094"
+            },
+            {
+              "path": "runtime/llama.cpp/mac/llama-server",
+              "sha256": "2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496"
+            },
+            {
+              "path": "runtime/llama.cpp/win/.hilbertraum-runtime.json",
+              "sha256": "ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e"
+            },
+            {
+              "path": "runtime/llama.cpp/win/cpu/llama-server.exe",
+              "sha256": "a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2"
+            },
+            {
+              "path": "runtime/llama.cpp/win/llama-server.exe",
+              "sha256": "abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299"
+            },
+            {
+              "path": "start-hilbertraum.sh",
+              "sha256": "63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677"
+            }
+          ]
+        },
+        "text": "{\n  \"format\": 1,\n  \"app_version\": \"0.1.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"HilbertRaum-0.2.0-mac-arm64.app.zip\",\n      \"sha256\": \"3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0-portable.exe\",\n      \"sha256\": \"95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0.AppImage\",\n      \"sha256\": \"fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63\"\n    },\n    {\n      \"path\": \"READ ME FIRST.txt\",\n      \"sha256\": \"3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.command\",\n      \"sha256\": \"d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/linux/llama-server\",\n      \"sha256\": \"f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/mac/llama-server\",\n      \"sha256\": \"2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/.hilbertraum-runtime.json\",\n      \"sha256\": \"ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/cpu/llama-server.exe\",\n      \"sha256\": \"a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/llama-server.exe\",\n      \"sha256\": \"abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299\"\n    },\n    {\n      \"path\": \"start-hilbertraum.sh\",\n      \"sha256\": \"63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677\"\n    }\n  ]\n}\n",
+        "sha256": "877c52ae625b5873fb63133830fb5ecc5a44484dde3b3a6a1229872a298ea572"
+      },
+      "log": [
+        "r1-app {os} release-written version=0.1.0 seen=none by=go-back result=written"
+      ]
+    },
+    {
+      "id": "G07",
+      "why": "\"How both write\": config/kit-support.txt never touched",
+      "by": "go-back",
+      "to": "0.1.0",
+      "add": {
+        "config/kit-support.txt": "kit support 2031-12-31\n"
+      },
+      "existing": {
+        "text": "{\n  \"format\": 1,\n  \"app_version\": \"0.2.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"HilbertRaum-0.2.0-mac-arm64.app.zip\",\n      \"sha256\": \"3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0-portable.exe\",\n      \"sha256\": \"95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0.AppImage\",\n      \"sha256\": \"fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63\"\n    },\n    {\n      \"path\": \"READ ME FIRST.txt\",\n      \"sha256\": \"3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.command\",\n      \"sha256\": \"d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/linux/llama-server\",\n      \"sha256\": \"f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/mac/llama-server\",\n      \"sha256\": \"2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/.hilbertraum-runtime.json\",\n      \"sha256\": \"ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/cpu/llama-server.exe\",\n      \"sha256\": \"a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/llama-server.exe\",\n      \"sha256\": \"abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299\"\n    },\n    {\n      \"path\": \"start-hilbertraum.sh\",\n      \"sha256\": \"63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677\"\n    }\n  ],\n  \"kit_batch\": \"B7\",\n  \"highest_version_seen\": \"0.2.0\",\n  \"z_future\": {\n    \"a\": [\n      1,\n      2\n    ]\n  }\n}\n"
+      },
+      "record": {
+        "object": {
+          "format": 1,
+          "app_version": "0.1.0",
+          "systems": [
+            "darwin",
+            "linux",
+            "win32"
+          ],
+          "files": [
+            {
+              "path": "HilbertRaum-0.2.0-mac-arm64.app.zip",
+              "sha256": "3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3"
+            },
+            {
+              "path": "HilbertRaum-0.2.0-portable.exe",
+              "sha256": "95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a"
+            },
+            {
+              "path": "HilbertRaum-0.2.0.AppImage",
+              "sha256": "fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63"
+            },
+            {
+              "path": "READ ME FIRST.txt",
+              "sha256": "3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c"
+            },
+            {
+              "path": "Start HilbertRaum.cmd",
+              "sha256": "df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59"
+            },
+            {
+              "path": "Start HilbertRaum.command",
+              "sha256": "d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247"
+            },
+            {
+              "path": "runtime/llama.cpp/linux/llama-server",
+              "sha256": "f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094"
+            },
+            {
+              "path": "runtime/llama.cpp/mac/llama-server",
+              "sha256": "2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496"
+            },
+            {
+              "path": "runtime/llama.cpp/win/.hilbertraum-runtime.json",
+              "sha256": "ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e"
+            },
+            {
+              "path": "runtime/llama.cpp/win/cpu/llama-server.exe",
+              "sha256": "a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2"
+            },
+            {
+              "path": "runtime/llama.cpp/win/llama-server.exe",
+              "sha256": "abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299"
+            },
+            {
+              "path": "start-hilbertraum.sh",
+              "sha256": "63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677"
+            }
+          ],
+          "kit_batch": "B7",
+          "highest_version_seen": "0.2.0",
+          "z_future": {
+            "a": [
+              1,
+              2
+            ]
+          }
+        },
+        "text": "{\n  \"format\": 1,\n  \"app_version\": \"0.1.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"HilbertRaum-0.2.0-mac-arm64.app.zip\",\n      \"sha256\": \"3a8b1355eba8b4df27ddf342479c8f269d5233cc9274ec43a692ed8d35ddbcc3\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0-portable.exe\",\n      \"sha256\": \"95cd5d8851973efb122f3ade7a0ab54bb669d3a05b708392cba3ba0c6e37d92a\"\n    },\n    {\n      \"path\": \"HilbertRaum-0.2.0.AppImage\",\n      \"sha256\": \"fe1adb7603653f4bab517cfe8d66c603429eb74349403bbecad56d131e18fa63\"\n    },\n    {\n      \"path\": \"READ ME FIRST.txt\",\n      \"sha256\": \"3f22095641508576e91dc7c6c7f7e08a093985d53ea998043c6619ad240dc92c\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"df93aa4c2727da9988f596acea699fa946d640ef9250cff5d12a147214febf59\"\n    },\n    {\n      \"path\": \"Start HilbertRaum.command\",\n      \"sha256\": \"d7f95b6e3270d3e85e8b54d512c758bdb567b922ab9fc6141e6e3c24de07c247\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/linux/llama-server\",\n      \"sha256\": \"f425d8f020c80b8ab815035de28f376637c8c4142d77af086e5ee4f062702094\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/mac/llama-server\",\n      \"sha256\": \"2bd3b81e5f39d71a3433dda2fc4ce93583cf3e673f6a55d568ac436028880496\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/.hilbertraum-runtime.json\",\n      \"sha256\": \"ed5b8120601641c516d02ed9dc643a59648524248d5e2af877da39ea253c723e\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/cpu/llama-server.exe\",\n      \"sha256\": \"a4165ea1f4fb8f54889d04d72f8eea9d5a3a059546dc9be8387e47fdf115b2c2\"\n    },\n    {\n      \"path\": \"runtime/llama.cpp/win/llama-server.exe\",\n      \"sha256\": \"abc04b8eb9c0526f03ea210c5914612d72ce83d4b98ffeeca0ee1d3fce31a299\"\n    },\n    {\n      \"path\": \"start-hilbertraum.sh\",\n      \"sha256\": \"63a35b08df8abe2fff8d6d8a9299681d4135d220ea99d343955c6daaffb2f677\"\n    }\n  ],\n  \"kit_batch\": \"B7\",\n  \"highest_version_seen\": \"0.2.0\",\n  \"z_future\": {\n    \"a\": [\n      1,\n      2\n    ]\n  }\n}\n",
+        "sha256": "609edabde09d7bab2055526e27eb3af9128d47eef3fc5e1f2ba0a335444f8bb9"
+      },
+      "untouched": [
+        "config/kit-support.txt"
+      ],
+      "log": [
+        "r1-app {os} release-written version=0.1.0 seen=0.2.0 by=go-back result=written"
+      ]
+    }
+  ],
+  "notAsserted": [
+    "too-large and read-back: the vectors would need the reader's own size limit, which 8.5's rows do not restate (\"Never over 1,048,576 bytes (the serializer's null: not written)\")",
+    "unreadable: a read that fails just now (the hook: not written in this start; \"Go back\": refused before the lock, ../../updates/go-back/answers.json ga10)",
+    "the before-the-lock refusals of \"Go back\" (../../updates/go-back/answers.json)"
+  ]
+}

@@ -101,6 +101,50 @@
       }
     }
   ],
+  "pr8a": [
+    {
+      "channel": "updates:handoff",
+      "why": "record 6.10 \"The channel\" (\"Go back to version {n}\"): the action `back` of the existing hand-off channel, with no argument (main works out the target <t> itself); it answers as `restart` does (`confirm` with a token, `busy`, `refused` with a code, `none`) and the same `confirm` and `abort` finish it; 1.6 F-14 (P8 adds): the list stays seven channels, every pr8a entry names one of them. A recorded golden change (PROVENANCE.md). Written by T8.0g from the record alone at b41b1f61; its cases: ../go-back/",
+      "actions": ["back"],
+      "argument": null,
+      "answers": ["none","busy","refused","confirm"],
+      "finishedBy": ["confirm","abort"],
+      "refusalCodes": "pr7b's list, unchanged (6.10 \"The refusals' texts\")",
+      "drive": {
+        "beforeTheLock": [
+          "updates/.write-probe: the probe's own name, which the probe removes",
+          "updates/update.log: its own lines (handoff-refused, handoff-aborted, handoff-failed class=finish-cap)"
+        ],
+        "afterAConfirmWithALiveToken": [
+          "what pr7b's afterAConfirmWithALiveToken names for restart's `confirm`",
+          "config/drive-release.json, through its work name config/drive-release.json.tmp (8.5)",
+          "the owned paths the restore writes, each through its work name <P>.tmp (6.3), or removes",
+          "updates/previous/content/saved.txt",
+          "updates/applying/",
+          "updates/last-result.txt: the helper-blocked ... mode=back line (5.4)",
+          "updates/update.log: go-back, release-written by=go-back and content-restored, beside the hand-off's own"
+        ],
+        "writesNothingFor": ["none","busy","expired","UPD-NOT-A-DRIVE","UPD-OLDER-THAN-DRIVE"]
+      }
+    },
+    {
+      "channel": "updates:status",
+      "why": "1.6 F-14 (P8 adds); 5.7 `drive`, `offer` and `lastAttempt` (P8 adds); 6.10 \"The channel\": the new fields. Its cases: ../after-update/, ../go-back/, ../notices/outcome-p8.json, ../offers/offers-p8.json",
+      "addsFields": ["drive.appDamaged","offer.mode","offer.to","lastAttempt.mode","lastAttempt.to"]
+    },
+    {
+      "channel": "updates:notice",
+      "why": "1.6 F-14 (P8 adds); 5.7 \"The notice channel\" (P8): the five new codes join its closed list, 26; 6.10 \"The channel\". Its cases: ../notices/codes-p8.json",
+      "addsCodes": [
+        "UPD-APP-DAMAGED",
+        "UPD-GO-BACK-BLOCKED",
+        "UPD-GO-BACK-IO-ERROR",
+        "UPD-GO-BACK-TIMEOUT",
+        "UPD-GO-BACK-SYNCED"
+      ],
+      "codesCount": 26
+    }
+  ],
   "each": [
     "goes through guardedHandle",
     "never calls requireUnlocked()",

@@ -1,0 +1,110 @@
+{
+  "contract": "F-32, the world the facts of \"After the update\" are worked out from (record 6.4 \"What counts as a new model\", 6.9 \"W-32's lines\", \"`updates/after-update.txt`, the card's facts\"): a start of 1.1.0 at the hook's step (2b), before the reconcile's first write. `bundle`: <process.resourcesPath>/model-manifests (path -> exact bytes); `mirror`: the drive's <root>/model-manifests before the reconcile; `models`: the files under models/ (`repeat` and `bytes`: that byte repeated so many times); `table`: owned-hashes.txt. Written from the record alone (PROVENANCE.md)",
+  "schema": "schema.md",
+  "running": "1.1.0",
+  "bundle": {
+    "chat/g32-new.yaml": {
+      "text": "id: g32-new\ndisplay_name: Golden g32-new\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g32-new.gguf\nsha256: 1111111111111111111111111111111111111111111111111111111111111111\ndownload:\n  url: https://example.invalid/g32-new.gguf\n  sha256: 1111111111111111111111111111111111111111111111111111111111111111\n  size_bytes: 100\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+    },
+    "chat/g32-inst.yaml": {
+      "text": "id: g32-inst\ndisplay_name: Golden g32-inst\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g32-inst.gguf\nsha256: 2222222222222222222222222222222222222222222222222222222222222222\ndownload:\n  url: https://example.invalid/g32-inst.gguf\n  sha256: 2222222222222222222222222222222222222222222222222222222222222222\n  size_bytes: 50\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+    },
+    "chat/g32-nodl.yaml": {
+      "text": "id: g32-nodl\ndisplay_name: Golden g32-nodl\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g32-nodl.gguf\nsha256: 3333333333333333333333333333333333333333333333333333333333333333\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+    },
+    "chat/g32-wdnew.yaml": {
+      "text": "id: g32-wdnew\ndisplay_name: Golden g32-wdnew\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g32-wdnew.gguf\nsha256: 4444444444444444444444444444444444444444444444444444444444444444\ndownload:\n  url: https://example.invalid/g32-wdnew.gguf\n  sha256: 4444444444444444444444444444444444444444444444444444444444444444\n  size_bytes: 70\n  license_url: https://example.invalid/LICENSE\n  withdrawn: licence withdrawn\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+    },
+    "chat/g32-old.yaml": {
+      "text": "id: g32-old\ndisplay_name: Golden g32-old\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g32-old.gguf\nsha256: 5555555555555555555555555555555555555555555555555555555555555555\ndownload:\n  url: https://example.invalid/g32-old.gguf\n  sha256: 5555555555555555555555555555555555555555555555555555555555555555\n  size_bytes: 60\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+    },
+    "chat/g32-unsup.yaml": {
+      "text": "id: g32-unsup\ndisplay_name: Golden g32-unsup\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g32-unsup.gguf\nsha256: 6666666666666666666666666666666666666666666666666666666666666666\ndownload:\n  url: https://example.invalid/g32-unsup.gguf\n  sha256: 6666666666666666666666666666666666666666666666666666666666666666\n  size_bytes: 60\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+    },
+    "vision/g32-vis.yaml": {
+      "text": "id: g32-vis\ndisplay_name: Golden g32-vis\nfamily: golden\nrole: vision\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/vision/g32-vis.gguf\nsha256: 7777777777777777777777777777777777777777777777777777777777777777\ndownload:\n  url: https://example.invalid/g32-vis.gguf\n  sha256: 7777777777777777777777777777777777777777777777777777777777777777\n  size_bytes: 2000\n  license_url: https://example.invalid/LICENSE\nmmproj:\n  local_path: models/vision/mmproj-g32-vis.gguf\n  sha256: 8888888888888888888888888888888888888888888888888888888888888888\n  download:\n    url: https://example.invalid/g32-vis-mmproj.gguf\n    sha256: 8888888888888888888888888888888888888888888888888888888888888888\n    size_bytes: 500\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+    },
+    "chat/g32-rep.yaml": {
+      "text": "id: g32-rep\ndisplay_name: Golden g32-rep\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g32-rep.gguf\nsha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ndownload:\n  url: https://example.invalid/g32-rep.gguf\n  sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  size_bytes: 300\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+    },
+    "chat/g32-rep2.yaml": {
+      "text": "id: g32-rep2\ndisplay_name: Golden g32-rep2\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g32-rep2-v2.gguf\nsha256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\ndownload:\n  url: https://example.invalid/g32-rep2.gguf\n  sha256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n  size_bytes: 400\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+    },
+    "chat/g32-gone.yaml": {
+      "text": "id: g32-gone\ndisplay_name: Golden g32-gone\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g32-gone.gguf\nsha256: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\ndownload:\n  url: https://example.invalid/g32-gone.gguf\n  sha256: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\n  withdrawn: no longer offered\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+    },
+    "chat/g32-both.yaml": {
+      "text": "id: g32-both\ndisplay_name: Golden g32-both\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g32-both.gguf\nsha256: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\ndownload:\n  url: https://example.invalid/g32-both.gguf\n  sha256: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\n  size_bytes: 30\n  license_url: https://example.invalid/LICENSE\n  withdrawn: replaced\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+    },
+    "chat/g32-own.yaml": {
+      "text": "id: g32-own\ndisplay_name: Golden g32-own\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g32-own.gguf\nsha256: 0000000000000000000000000000000000000000000000000000000000000000\ndownload:\n  url: https://example.invalid/g32-own.gguf\n  sha256: 0000000000000000000000000000000000000000000000000000000000000000\n  size_bytes: 10\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+    },
+    "chat/g32-own2.yaml": {
+      "text": "id: g32-own2\ndisplay_name: Golden g32-own2\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g32-own2.gguf\nsha256: 2222222222222222222222222222222222222222222222222222222222222222\ndownload:\n  url: https://example.invalid/g32-own2.gguf\n  sha256: 2222222222222222222222222222222222222222222222222222222222222222\n  size_bytes: 10\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+    }
+  },
+  "mirror": {
+    "chat/g32-old.yaml": {
+      "text": "id: g32-old\ndisplay_name: Golden g32-old\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g32-old.gguf\nsha256: 5555555555555555555555555555555555555555555555555555555555555555\ndownload:\n  url: https://example.invalid/g32-old.gguf\n  sha256: 5555555555555555555555555555555555555555555555555555555555555555\n  size_bytes: 60\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+    },
+    "chat/g32-unsup.yaml": {
+      "text": "id: g32-unsup\ndisplay_name: Golden g32-unsup\nfamily: golden\nrole: chat\nmin_app_version: 9.0.0\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g32-unsup.gguf\nsha256: 6666666666666666666666666666666666666666666666666666666666666666\ndownload:\n  url: https://example.invalid/g32-unsup.gguf\n  sha256: 6666666666666666666666666666666666666666666666666666666666666666\n  size_bytes: 60\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+    },
+    "chat/g32-rep.yaml": {
+      "text": "id: g32-rep\ndisplay_name: Golden g32-rep\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g32-rep.gguf\nsha256: 9999999999999999999999999999999999999999999999999999999999999999\ndownload:\n  url: https://example.invalid/g32-rep.gguf\n  sha256: 9999999999999999999999999999999999999999999999999999999999999999\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+    },
+    "chat/g32-rep2.yaml": {
+      "text": "id: g32-rep2\ndisplay_name: Golden g32-rep2\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g32-rep2.gguf\nsha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\ndownload:\n  url: https://example.invalid/g32-rep2.gguf\n  sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+    },
+    "chat/g32-gone.yaml": {
+      "text": "id: g32-gone\ndisplay_name: Golden g32-gone\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g32-gone.gguf\nsha256: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\ndownload:\n  url: https://example.invalid/g32-gone.gguf\n  sha256: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+    },
+    "chat/g32-both.yaml": {
+      "text": "id: g32-both\ndisplay_name: Golden g32-both\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g32-both.gguf\nsha256: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\ndownload:\n  url: https://example.invalid/g32-both.gguf\n  sha256: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+    },
+    "chat/g32-own2.yaml": {
+      "text": "id: g32-own2\ndisplay_name: Golden g32-own2\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g32-own2.gguf\nsha256: 2222222222222222222222222222222222222222222222222222222222222222\ndownload:\n  url: https://example.invalid/g32-own2.gguf\n  sha256: 2222222222222222222222222222222222222222222222222222222222222222\n  size_bytes: 10\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+    },
+    "mine/g32-own.yaml": {
+      "text": "id: g32-own\ndisplay_name: My g32-own\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g32-own.gguf\nsha256: 0000000000000000000000000000000000000000000000000000000000000000\ndownload:\n  url: https://example.invalid/g32-own.gguf\n  sha256: 0000000000000000000000000000000000000000000000000000000000000000\n  size_bytes: 10\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+    },
+    "mine/g32-own2.yaml": {
+      "text": "id: g32-own2\ndisplay_name: My g32-own2\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g32-own2.gguf\nsha256: 2222222222222222222222222222222222222222222222222222222222222222\ndownload:\n  url: https://example.invalid/g32-own2.gguf\n  sha256: 2222222222222222222222222222222222222222222222222222222222222222\n  size_bytes: 10\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+    }
+  },
+  "models": {
+    "models/chat/g32-inst.gguf": {
+      "repeat": "x",
+      "bytes": 50
+    },
+    "models/chat/g32-rep.gguf": {
+      "repeat": "x",
+      "bytes": 9
+    },
+    "models/chat/g32-rep2.gguf": {
+      "repeat": "x",
+      "bytes": 9
+    },
+    "models/chat/g32-gone.gguf": {
+      "repeat": "x",
+      "bytes": 9
+    },
+    "models/chat/g32-both.gguf": {
+      "repeat": "x",
+      "bytes": 9
+    }
+  },
+  "table": {
+    "text": "hilbertraum-owned-hashes 1\nmodel-manifests/chat/g32-both.yaml\t1e69b7eba3f0cd88dcf789ecf1b99d062d8dc70358540d07aafde333d50367ee\t1.0.0\nmodel-manifests/chat/g32-both.yaml\tce3977ea48e4f6df6cea51ea46d91bf20af3483d6de77cb7e034a9689a24ae25\t1.1.0\tshipped\nmodel-manifests/chat/g32-gone.yaml\t0c1d455ef8c273141a03a94f1eff6083983b235658f3959b83dfc9a1c1dd5cb0\t1.0.0\nmodel-manifests/chat/g32-gone.yaml\t2c72a660a3c15ca0d5586491a1abcadcf1219f95aa6994dca944bb81af893407\t1.1.0\tshipped\nmodel-manifests/chat/g32-inst.yaml\tb579e1f9c3e6cfa4fa2e827646f9f458b3da1ecb7f4965c6e7e593f376fd3ab6\t1.1.0\tshipped\nmodel-manifests/chat/g32-new.yaml\t75ecdd8c40ea7c07da6a302fbf3eeacbd606e10b04692136160115ad17b493d8\t1.1.0\tshipped\nmodel-manifests/chat/g32-nodl.yaml\t0045151266e224e9487a10386a44383d57b01ee3489ceba21695e3efdc2ec2c3\t1.1.0\tshipped\nmodel-manifests/chat/g32-old.yaml\t8065b079a5f7f394d324789820fce469d5f8ff147127dc6251df2b5ec8658593\t1.1.0\tshipped\nmodel-manifests/chat/g32-own.yaml\taed396b4b84ba6b2a8f8234c47c463b0e0ab8e840882e7e78dbaa2ecdb47e40d\t1.1.0\tshipped\nmodel-manifests/chat/g32-own2.yaml\t64ab85fd1e6f31f4fdcb9d0ceea652346c5bcb267c07b7b4cf0bee3b81f25f5b\t1.1.0\tshipped\nmodel-manifests/chat/g32-rep.yaml\t59b61bbc798e3f16f682d0f7b2cc2bb961311b12d4c2f32229f7035076efeb86\t1.0.0\nmodel-manifests/chat/g32-rep.yaml\tb9d5e05fcec7586b615fb52354185d9bfa4116f97608c57c08ed88b6af42b38f\t1.1.0\tshipped\nmodel-manifests/chat/g32-rep2.yaml\t5317da1e1f2654a2a909869bfb8431ea10841ef9f70dbd85a5a1826966ce04a2\t1.0.0\nmodel-manifests/chat/g32-rep2.yaml\t628102973ad7a53cf2f278595091ed0d33103f36534b04085a00b3724a38d402\t1.1.0\tshipped\nmodel-manifests/chat/g32-unsup.yaml\tde5845c61a2f3ba701395b5dad4d2d489d4254ccb7fa9b2cc17dcb59cabbd843\t1.0.0\nmodel-manifests/chat/g32-unsup.yaml\t8ec1937b446e42e2b15f965e58f3552764a1684f52921236b98757948c0708b3\t1.1.0\tshipped\nmodel-manifests/chat/g32-wdnew.yaml\t69723c4b4fe0b34f3a9b9c3f85cac542bfef3aa03535242e5cadc3baeaabf3ca\t1.1.0\tshipped\nmodel-manifests/vision/g32-vis.yaml\t66ad0d35e5a5a153848c9ab0aabcc0c86020c0a4985aa7a977d293c8ee030271\t1.1.0\tshipped\n"
+  },
+  "sizes": {
+    "why": "6.4 \"The part\": {size} the sum of the download.size_bytes of the main file, its mmproj and its files[] members that carry a download block; the reader's repointed cap is the sum of that id's bundled download sizes (6.9)",
+    "g32-new": 100,
+    "g32-vis": 2500,
+    "g32-rep": 300,
+    "g32-rep2": 400,
+    "g32-gone": 9,
+    "g32-both": 30,
+    "g32-own": 10
+  }
+}

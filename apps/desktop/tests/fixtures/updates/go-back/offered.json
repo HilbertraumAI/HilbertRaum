@@ -1,0 +1,274 @@
+{
+  "contract": "When \"Go back\" is offered and where (record 6.10 \"Where, at P8\", \"When it is offered\"; 11 (U7): any system's confirmation). Each case: the drive and host when updates:status is read after the hook passed (2b) or found the part done; `offered`: whether the window shows \"Go back to version {n}\" (updates.goBack.button, updates.goBack.title, updates.goBack.text). Written from the record alone (PROVENANCE.md)",
+  "schema": "schema.md",
+  "places": {
+    "why": "6.10 \"Where, at P8\" (O-4)",
+    "at": [
+      "Settings > Updates (unlocked)",
+      "the unlock screen's \"Updates and help...\" sheet, from the unlock card and from the create screen",
+      "the start-failure card, where it offers the import"
+    ],
+    "never": [
+      "the macOS cache-copy notice",
+      "the older-than-drive notice",
+      "the migration-error screen (P10)"
+    ]
+  },
+  "keys": {
+    "title": "updates.goBack.title",
+    "text": "updates.goBack.text",
+    "button": "updates.goBack.button"
+  },
+  "cases": [
+    {
+      "id": "go01-ready",
+      "why": "\"When it is offered\": all conditions hold",
+      "drive": {
+        "base": "ready"
+      },
+      "expect": {
+        "offered": true,
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "go02-another-systems-confirmation",
+      "why": "\"an entry at updates/confirmed/<running>_<s> for any of the three systems\" (O-4; 11 U7): this system has not confirmed and does not confirm at this start",
+      "host": {
+        "os": "win32"
+      },
+      "drive": {
+        "base": "ready",
+        "set": {
+          "updates/confirmed/1.1.0_{os}": null,
+          "updates/confirmed/1.1.0_darwin": {
+            "empty": true
+          },
+          "updates/unconfirmed.txt": null
+        }
+      },
+      "expect": {
+        "offered": true,
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "go03-no-confirmation-of-this-version",
+      "why": "\"an entry at updates/confirmed/<running>_<s>\": none for 1.1.0",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "updates/confirmed/1.1.0_{os}": null,
+          "updates/confirmed/1.0.0_{os}": {
+            "empty": true
+          },
+          "updates/unconfirmed.txt": null
+        }
+      },
+      "expect": {
+        "offered": false
+      }
+    },
+    {
+      "id": "go04-no-saved-set",
+      "why": "\"saved.txt is no condition\"",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "updates/previous/content/saved.txt": null
+        }
+      },
+      "expect": {
+        "offered": true,
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "go05-applying-present",
+      "why": "\"no entry at updates/applying\"",
+      "drive": {
+        "base": "back-folder"
+      },
+      "expect": {
+        "offered": false
+      }
+    },
+    {
+      "id": "go06-mixed-versions",
+      "why": "\"every app there carrying one version <t>\"",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "updates/previous/HilbertRaum-1.0.0.AppImage": null,
+          "updates/previous/HilbertRaum-0.9.0.AppImage": {
+            "file": "app-linux-0.9.0"
+          }
+        }
+      },
+      "expect": {
+        "offered": false
+      }
+    },
+    {
+      "id": "go07-app-folder",
+      "why": "\"a *.app folder carries none, so it hides the offer\"",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "updates/previous/HilbertRaum.app/Contents/x": {
+            "text": "x\n"
+          }
+        }
+      },
+      "expect": {
+        "offered": false
+      }
+    },
+    {
+      "id": "go08-target-not-below",
+      "why": "\"<t> below the running version (F-4's order)\"",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "updates/previous/HilbertRaum-1.0.0-portable.exe": null,
+          "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": null,
+          "updates/previous/HilbertRaum-1.0.0.AppImage": null,
+          "updates/previous/HilbertRaum-1.1.0-portable.exe": {
+            "file": "app-win32-1.1.0"
+          },
+          "updates/previous/HilbertRaum-1.1.0-mac-arm64.app.zip": {
+            "file": "app-darwin-1.1.0"
+          },
+          "updates/previous/HilbertRaum-1.1.0.AppImage": {
+            "file": "app-linux-1.1.0"
+          }
+        }
+      },
+      "expect": {
+        "offered": false
+      }
+    },
+    {
+      "id": "go09-a-root-system-without-target",
+      "why": "\"every system with an app at the root having its app of <t> there\"",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "updates/previous/HilbertRaum-1.0.0.AppImage": null
+        }
+      },
+      "expect": {
+        "offered": false
+      }
+    },
+    {
+      "id": "go10-previous-not-a-real-folder",
+      "why": "\"updates/previous/ a real folder\"",
+      "host": {
+        "os": "win32"
+      },
+      "drive": {
+        "base": "ready",
+        "set": {
+          "updates/previous": {
+            "junction": "kept-previous"
+          },
+          "kept-previous/HilbertRaum-1.0.0-portable.exe": {
+            "file": "app-win32-1.0.0"
+          },
+          "kept-previous/HilbertRaum-1.0.0-mac-arm64.app.zip": {
+            "file": "app-darwin-1.0.0"
+          },
+          "kept-previous/HilbertRaum-1.0.0.AppImage": {
+            "file": "app-linux-1.0.0"
+          }
+        }
+      },
+      "expect": {
+        "offered": false
+      }
+    },
+    {
+      "id": "go11-bundled-script-missing",
+      "why": "\"<process.resourcesPath>/apply/apply.cmd and apply.sh both regular files (lstat)\"",
+      "drive": {
+        "base": "ready"
+      },
+      "bundle": {
+        "apply/apply.sh": null
+      },
+      "expect": {
+        "offered": false
+      }
+    },
+    {
+      "id": "go12-dev-build",
+      "why": "\"a packaged app (app.isPackaged)\"",
+      "host": {
+        "packaged": false
+      },
+      "drive": {
+        "base": "ready"
+      },
+      "expect": {
+        "offered": false
+      }
+    },
+    {
+      "id": "go13-not-the-drive-app",
+      "why": "\"\\\"Not the drive's app\\\" and \\\"older than the drive\\\" are no conditions but refusals\": offered; the press is refused (answers.json ga09)",
+      "host": {
+        "driveApp": false
+      },
+      "drive": {
+        "base": "ready"
+      },
+      "expect": {
+        "offered": true,
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "go14-hook-before-2b",
+      "why": "\"this process's hook has passed (2b), whatever (2b) did, or the per-drive part is done\": neither (6.9 \"How long it may take\": hidden until (2b) is done)",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "config/drive-release.json": null
+        }
+      },
+      "given": "this process's hook runs and has not yet ended (2b)",
+      "expect": {
+        "offered": false
+      }
+    },
+    {
+      "id": "go15-hook-after-a-failed-save",
+      "why": "\"this process's hook has passed (2b), whatever (2b) did\"",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "config/drive-release.json": null
+        }
+      },
+      "given": "this process's hook ended (2b) with a failed save (content-saved result=failed)",
+      "expect": {
+        "offered": true,
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "go16-not-a-prepared-drive",
+      "why": "\"a packaged app on a prepared drive\"",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "config/drive.json": null
+        }
+      },
+      "expect": {
+        "offered": false
+      }
+    }
+  ]
+}
