@@ -15,6 +15,16 @@ top-level `sha256`, as F-23's golden `d02-missing-required` does.
 | `sources.json` | 6.2 "The bundled manifests", "The overlay" |
 | `skills.json` | 6.2 the bullet "App skills are bundled too", "P8's G-3 values" "App skills"; 6.3 "The owned files" (`app-skills/` not owned) |
 
+## Golden change
+
+- **T8.0g round 3, 2026-12-18:** digit-only hashes made hex strings with a letter; YAML read them as numbers, so F-23
+  rejected files the cases mean as valid (T8.1's STOP on `d15`). A hash that was one digit 64 times is now that digit
+  and `f`, 32 times (`1111...` became `1f1f...`); equal hashes stay equal, different ones stay different, and no
+  expected value changed. Input bytes changed in `discovery.json` `d15` only (the overlay's `chat/g28-a.yaml`,
+  `chat/g28-later.yaml`, `chat/g28-new.yaml`). All 44 manifest texts here were then parsed with the repo's `yaml`
+  package (not the app's code): every key F-23 reads as a string is a string and every number a number, except in
+  `d07` and `d08`, whose files lack the top-level `sha256`, the one reason their cases name.
+
 ## Readings this folder takes
 
 - `d09`: an id the bundle lists as newer shadows a usable overlay entry of that id. The record states the bundle's id

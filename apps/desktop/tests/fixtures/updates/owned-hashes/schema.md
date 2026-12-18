@@ -11,7 +11,8 @@ cases with these words too. Every expected value comes from the record row the c
 - `texts`: named file contents. Each has `text` (the exact bytes as a JSON string; a CR is written `\r`), `sha256`
   (of those bytes) and `bytes`. A drive or bundle entry `{"t": "<name>"}` is a regular file with that text's bytes.
   Manifests are written by one template (the shape of `../../readers/f23-manifests/single/a01-base.yaml`); every
-  manifest of P8's folders is held whole as text, so no template needs to be applied.
+  manifest of P8's folders is held whole as text, so no template needs to be applied. Every hash in a manifest is a
+  lower-case hex string that holds a letter: 64 digits alone would read as a YAML number (T8.0g round 3).
 - `tables`: the owned-hash tables, each as `text` (the exact bytes of `owned-hashes.txt`, a TAB written `\t`).
 - `bundle`: `<process.resourcesPath>` (record 6.2 "The bundled files"): a path under it and the text name of its
   bytes; `{script:apply.cmd}` and `{script:apply.sh}` the running version's own scripts (any bytes, kept byte for byte);

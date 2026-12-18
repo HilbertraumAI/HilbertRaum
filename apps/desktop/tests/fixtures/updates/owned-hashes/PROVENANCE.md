@@ -34,6 +34,21 @@ carry ids `g29-*` that no bundle ships.
   handled and at least one of its paths written, removed or failed (reading (a)). The `open` entry is gone; the case
   `r15-chat-group-unchanged` was added, and `../hook/rerun.json` `rr04` now asserts `chat=unchanged`.
 
+## Golden change
+
+- **T8.0g round 3, 2026-12-18:** digit-only hashes made hex strings with a letter; YAML read them as numbers, so F-23
+  rejected files the cases mean as valid (T8.1's STOP on `../overlay/` `d15`). In `world.json` the eight manifest
+  texts (`chat-a-1.0.0`, `chat-a-1.1.0`, `chat-a-user`, `chat-b-1.1.0`, `chat-old-1.0.0`, `kept-1.0.0`, `kept-1.1.0`,
+  `gone-1.0.0`) now hold a digit and `f`, 32 times, where they held one digit 64 times (equal hashes stay equal,
+  different ones different). Their `sha256`, the two tables (`golden`, `renamed`) and the tables' `sha256` follow, and
+  so do `table.json`'s `t01`, `t03`, `t04`, `t05`, `t07` and `t08` (the golden table's bytes and the lines read from
+  them). Every case that builds on these texts, the tables or `world.json`'s bundle has new input bytes:
+  `reconcile.json` `r01`-`r15`, and in `../hook/` and `../go-back/` every case that lays the bundle down or names a
+  changed text (their own files are unchanged: they name texts, not bytes). No expected value changed meaning: the
+  cases always meant these manifests valid. The 8 texts parse with the repo's `yaml` package (not the app's code) with
+  every key F-23 reads as a string a string and every number a number. The junk lines of `t06` (`0000...`, `1111...`
+  and the rest) are table lines, not YAML, each skipped for another reason, and stay as they were.
+
 ## Not covered
 
 A parent of an owned path that is not a real folder (6.3 "How it writes"), a folder at `<P>.tmp`, a source that is a

@@ -36,6 +36,19 @@ The texts' keys are those T8.C's deck and the record name (`updates.after.*`, `u
   65,536 bytes makes `models:afterUpdate` answer `null` (reading (a); so an x stores no dismissal, O-1). The `open`
   entry is gone; `channel.json` `ch06` and `ch07` added; `card.json` `cd18` unchanged.
 
+## Golden change
+
+- **T8.0g round 3, 2026-12-18:** digit-only hashes made hex strings with a letter; YAML read them as numbers, so F-23
+  rejected files the cases mean as valid (T8.1's STOP on `../overlay/` `d15`). In `world.json` the `bundle`'s
+  `g32-new`, `g32-inst`, `g32-nodl`, `g32-wdnew`, `g32-old`, `g32-unsup`, `g32-vis` (and its `mmproj`), `g32-own` and
+  `g32-own2`, and the `mirror`'s `chat/g32-old`, `chat/g32-unsup`, `chat/g32-rep`, `chat/g32-own2`, `mine/g32-own`
+  and `mine/g32-own2`, now hold a digit and `f`, 32 times, where they held one digit 64 times (equal hashes stay
+  equal, as `g32-inst` and `g32-own2`; different ones different, as the bundle's and the mirror's `g32-rep`); the
+  `table`'s lines for these texts follow. The cases built on the world have new input bytes: `facts.json` `w01`-`w03`
+  and `channel.json` `ch01`-`ch07`. No expected value changed meaning: the cases always meant these manifests valid.
+  All 22 manifest texts parse with the repo's `yaml` package (not the app's code) with every key F-23 reads as a
+  string a string and every number a number.
+
 ## Readings this folder takes
 
 - `<bytes>` of a `repointed` line is the card's `{size}` (the sum of the newly pinned files absent or present with
