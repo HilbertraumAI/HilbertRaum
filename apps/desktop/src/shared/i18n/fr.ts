@@ -3036,128 +3036,145 @@ export const fr: UiCatalog<'fr'> = {
   'updates.restart.notDriveApp.help':
     'Quittez cette copie, puis double-cliquez sur «\u00A0Start HilbertRaum\u00A0» sur le disque et ' +
     'installez-y la mise à jour.',
-  'updates.goBack.title': 'Previous version',
+  'updates.goBack.title': 'Version précédente',
   'updates.goBack.text':
-    'Version {version} of HilbertRaum is still on this drive. If version {runningVersion} does not ' +
-    'work as it should, you can go back to version {version}.',
-  'updates.goBack.button': 'Go back to version {version}',
-  'updates.goBack.checking': 'Checking whether HilbertRaum can go back here…',
-  'updates.goBack.busy': 'HilbertRaum is still busy with files on this drive. Try again in a moment.',
+    'La version {version} de HilbertRaum se trouve toujours sur ce disque. Si la version ' +
+    '{runningVersion} ne fonctionne pas comme elle le devrait, vous pouvez revenir à la version ' +
+    '{version}.',
+  'updates.goBack.button': 'Revenir à la version {version}',
+  'updates.goBack.checking':
+    'Vérification de la possibilité pour HilbertRaum de revenir ici à la version précédente…',
+  'updates.goBack.busy':
+    'HilbertRaum est encore occupé avec des fichiers de ce disque. Réessayez dans un instant.',
   'updates.goBack.expired':
-    'This confirmation is no longer valid, so nothing was changed. Start going back again.',
+    'Cette confirmation n’est plus valable, rien n’a donc été modifié. Relancez le retour.',
   'updates.goBack.failed':
-    'HilbertRaum cannot go back right now. Start HilbertRaum again, then try once more.',
-  'updates.goBack.dialog.title': 'Go back to version {version}\u00A0?',
+    'HilbertRaum ne peut pas revenir à la version précédente pour le moment. Redémarrez HilbertRaum, ' +
+    'puis réessayez.',
+  'updates.goBack.dialog.title': 'Revenir à la version {version}\u00A0?',
   'updates.goBack.dialog.text':
-    'HilbertRaum closes now to go back to the previous version, and then opens again by itself. This ' +
-    'can take a few minutes. During that time no HilbertRaum window is open, and nothing on the ' +
-    'screen shows that this is running\u00A0; that is normal. Do not unplug the drive until ' +
-    'HilbertRaum is open again.',
+    'HilbertRaum se ferme maintenant pour revenir à la version précédente, puis se rouvre ' +
+    'automatiquement. Cela peut prendre quelques minutes. Pendant ce temps, aucune fenêtre de ' +
+    'HilbertRaum n’est ouverte et rien à l’écran n’indique que le retour est en cours\u00A0; c’est ' +
+    'normal. Ne débranchez pas le disque avant que HilbertRaum soit de nouveau ouvert.',
   'updates.goBack.dialog.kept':
-    'Only HilbertRaum itself and its own files on the drive (its guides and its list of models, for ' +
-    'example) go back to version {version}. If you changed one of those files, it stays as it is. ' +
-    'Your workspace with your documents and chats stays on the drive unchanged, and so do your ' +
-    'models and the AI engine.',
+    'Seuls HilbertRaum lui-même et ses propres fichiers sur le disque (ses guides et sa liste de ' +
+    'modèles, par exemple) reviennent à la version {version}. Si vous avez modifié l’un de ces ' +
+    'fichiers, il reste tel quel. Votre espace de travail, avec vos documents et vos conversations, ' +
+    'reste inchangé sur le disque, de même que vos modèles et le moteur d’IA.',
   'updates.goBack.dialog.cost':
-    'Going back applies to the whole drive\u00A0: every system on it (Windows, Mac, Linux) then has ' +
-    'version {version}. The new features of version {runningVersion} are then no longer there. Your ' +
-    'models stay on the drive, but a model that only version {runningVersion} can use cannot be ' +
-    'used. To install version {runningVersion} again later, you need its update file.',
+    'Le retour s’applique à tout le disque\u00A0: chaque système qu’il contient (Windows, Mac, ' +
+    'Linux) dispose ensuite de la version {version}. Les nouvelles fonctionnalités de la version ' +
+    '{runningVersion} ne sont alors plus disponibles. Vos modèles restent sur le disque, mais un ' +
+    'modèle que seule la version {runningVersion} peut utiliser ne peut pas être utilisé. Pour ' +
+    'réinstaller plus tard la version {runningVersion}, il vous faut son fichier de mise à jour.',
   'updates.goBack.dialog.mac':
-    'On a Mac, a Terminal window may open the first time the previous version starts again, and ' +
-    'unpack it. Leave that window open.',
+    'Sur un Mac, une fenêtre de Terminal peut s’ouvrir la première fois que la version précédente ' +
+    'démarre de nouveau, et la décompresser. Laissez cette fenêtre ouverte.',
   'updates.goBack.taskRunning.text.ocr':
-    'If you go back to version {version} now, reading the scan stops, and the pages read so far are ' +
-    'lost.',
+    'Si vous revenez maintenant à la version {version}, la lecture du document numérisé s’arrête et ' +
+    'les pages déjà lues sont perdues.',
   'updates.goBack.taskRunning.text.translation':
-    'If you go back to version {version} now, the translation stops, and the part translated so far ' +
-    'is lost.',
+    'Si vous revenez maintenant à la version {version}, la traduction s’arrête et la partie déjà ' +
+    'traduite est perdue.',
   'updates.goBack.taskRunning.text.several':
-    'If you go back to version {version} now, the document tasks that are running or waiting stop, ' +
-    'and their work so far is lost.',
+    'Si vous revenez maintenant à la version {version}, les tâches sur les documents en cours ou en ' +
+    'attente s’arrêtent et le travail déjà fait est perdu.',
   'updates.goBack.taskRunning.help':
-    'To keep that work, choose Let it finish first. Nothing is changed, and you can go back to the ' +
-    'previous version when the task is done.',
-  'updates.goBack.proceed': 'Go back anyway',
-  'updates.goBack.unsaved.text': 'If you go back to version {version} now, these changes are lost.',
+    'Pour conserver ce travail, choisissez «\u00A0Laisser terminer d’abord\u00A0». Rien n’est ' +
+    'modifié, et vous pouvez revenir à la version précédente quand la tâche est terminée.',
+  'updates.goBack.proceed': 'Revenir quand même',
+  'updates.goBack.unsaved.text':
+    'Si vous revenez maintenant à la version {version}, ces modifications sont perdues.',
   'updates.goBack.unsaved.help':
-    'Check that the drive is still connected and has free space, then choose Try again. If you ' +
-    'choose Not now, HilbertRaum stays open and nothing is changed\u00A0; you can go back to the ' +
-    'previous version later.',
+    'Vérifiez que le disque est toujours connecté et qu’il reste de l’espace libre, puis choisissez ' +
+    '«\u00A0Réessayer\u00A0». Si vous choisissez «\u00A0Pas maintenant\u00A0», HilbertRaum reste ' +
+    'ouvert et rien n’est modifié\u00A0; vous pouvez revenir à la version précédente plus tard.',
   'updates.goBack.refusedLead':
-    'HilbertRaum cannot go back to version {version} right now. You keep using version ' +
-    '{runningVersion}.',
+    'HilbertRaum ne peut pas revenir à la version {version} pour le moment. Vous continuez à ' +
+    'utiliser la version {runningVersion}.',
   'updates.goBack.notDriveApp.text':
-    'This copy of HilbertRaum is not the one that Start HilbertRaum on this drive opens, so it ' +
-    'cannot go back to version {version}. Nothing was changed.',
+    'Cette copie de HilbertRaum n’est pas celle qu’ouvre «\u00A0Start HilbertRaum\u00A0» sur ce ' +
+    'disque, elle ne peut donc pas revenir à la version {version}. Rien n’a été modifié.',
   'updates.goBack.notDriveApp.help':
-    'Quit this copy, then double-click Start HilbertRaum on the drive and go back to the previous ' +
-    'version from there.',
+    'Quittez cette copie, puis double-cliquez sur «\u00A0Start HilbertRaum\u00A0» sur le disque et, ' +
+    'de là, revenez à la version précédente.',
   'updates.goBack.blocked.text':
-    'Going back to version {version} could not start on this computer. A security program on this ' +
-    'computer (an antivirus program, for example) may be blocking it. Your workspace is unchanged.',
+    'Le retour à la version {version} n’a pas pu démarrer sur cet ordinateur. Un programme de ' +
+    'sécurité sur cet ordinateur (un antivirus, par exemple) le bloque peut-être. Votre espace de ' +
+    'travail n’a pas été modifié.',
   'updates.goBack.blocked.help':
-    'You can try again on this computer, up to three times in all. After that, restart this computer ' +
-    'and start HilbertRaum from the drive to try once more. If going back still cannot start, use ' +
-    'this drive on another computer\u00A0: start HilbertRaum from the drive there and go back to the ' +
-    'previous version there. Or ask your IT administrator.',
+    'Vous pouvez réessayer sur cet ordinateur, jusqu’à trois fois en tout. Ensuite, redémarrez cet ' +
+    'ordinateur et démarrez HilbertRaum depuis le disque pour réessayer une fois de plus. Si le ' +
+    'retour ne peut toujours pas démarrer, utilisez ce disque sur un autre ordinateur\u00A0: ' +
+    'démarrez-y HilbertRaum depuis le disque et, de là, revenez à la version précédente. Ou ' +
+    'adressez-vous à votre service informatique.',
   'updates.goBack.ioError.text':
-    'Going back to version {version} could not be finished, because files on this drive could not be ' +
-    'changed. You are using version {runningVersion}. Your workspace is unchanged.',
+    'Le retour à la version {version} n’a pas pu être terminé, car des fichiers de ce disque n’ont ' +
+    'pas pu être modifiés. Vous utilisez la version {runningVersion}. Votre espace de travail n’a ' +
+    'pas été modifié.',
   'updates.goBack.ioError.help':
-    'Check that the drive is still connected, is not write-protected and has free space. If this ' +
-    'keeps happening, a security program on this computer (an antivirus program, for example) may be ' +
-    'blocking changes on the drive\u00A0: try another computer, or ask your IT administrator. To try ' +
-    'again, go back to version {version} once more\u00A0: in Settings → Updates (or, before you ' +
-    'unlock, under Updates and help).',
+    'Vérifiez que le disque est toujours connecté, qu’il n’est pas protégé en écriture et qu’il ' +
+    'reste de l’espace libre. Si le problème persiste, un programme de sécurité sur cet ordinateur ' +
+    '(un antivirus, par exemple) bloque peut-être les modifications sur le disque\u00A0: essayez un ' +
+    'autre ordinateur ou adressez-vous à votre service informatique. Pour réessayer, revenez une ' +
+    'nouvelle fois à la version {version}\u00A0: dans Paramètres → Mises à jour (ou, avant de ' +
+    'déverrouiller, dans «\u00A0Mises à jour et aide\u00A0»).',
   'updates.goBack.timeout.text':
-    'Going back to version {version} is not finished yet, because HilbertRaum did not close in time. ' +
-    'Your workspace is unchanged.',
+    'Le retour à la version {version} n’est pas encore terminé, car HilbertRaum ne s’est pas fermé à ' +
+    'temps. Votre espace de travail n’a pas été modifié.',
   'updates.goBack.timeout.help':
-    'To finish going back, choose Continue going back to version {version}. If you cannot see that ' +
-    'button, close this message first. If that does not help, restart this computer, then ' +
-    'double-click Start HilbertRaum on the drive\u00A0: that continues it too.',
+    'Pour terminer le retour, choisissez «\u00A0Poursuivre le retour à la version {version}\u00A0». ' +
+    'Si vous ne voyez pas ce bouton, fermez d’abord ce message. Si cela ne résout pas le problème, ' +
+    'redémarrez cet ordinateur, puis double-cliquez sur «\u00A0Start HilbertRaum\u00A0» sur le ' +
+    'disque\u00A0: le retour se poursuit aussi de cette façon.',
   'updates.goBack.synced.text':
-    'The HilbertRaum folder is kept in sync with an online storage service (OneDrive, iCloud or ' +
-    'Dropbox, for example), so HilbertRaum cannot go back to version {version} here. You are using ' +
-    'version {runningVersion}. Your workspace is unchanged.',
+    'Le dossier HilbertRaum est synchronisé avec un service de stockage en ligne (OneDrive, iCloud ' +
+    'ou Dropbox, par exemple), HilbertRaum ne peut donc pas revenir ici à la version {version}. Vous ' +
+    'utilisez la version {runningVersion}. Votre espace de travail n’a pas été modifié.',
   'updates.goBack.synced.help':
-    'Quit HilbertRaum. Move the whole HilbertRaum folder, with everything in it, to a USB drive or ' +
-    'to a folder on this computer that is not synced. Then start HilbertRaum from there and try ' +
-    'again.',
+    'Quittez HilbertRaum. Déplacez tout le dossier HilbertRaum, avec tout son contenu, vers un ' +
+    'disque USB ou vers un dossier de cet ordinateur qui n’est pas synchronisé. Démarrez ensuite ' +
+    'HilbertRaum depuis cet emplacement et réessayez.',
   'updates.goBack.continue.text':
-    'Going back to version {version} was started on this drive and is not finished yet. To finish ' +
-    'it, choose Continue going back to version {version}.',
+    'Le retour à la version {version} a été lancé sur ce disque et n’est pas encore terminé. Pour le ' +
+    'terminer, choisissez «\u00A0Poursuivre le retour à la version {version}\u00A0».',
   'updates.goBack.continue.help':
-    'HilbertRaum then closes to finish going back, and opens again by itself. You can also quit ' +
-    'HilbertRaum and double-click Start HilbertRaum on the drive\u00A0: that continues it too.',
-  'updates.goBack.continue.button': 'Continue going back to version {version}',
-  'updates.goBack.continue.dialog.title': 'Continue going back now\u00A0?',
+    'HilbertRaum se ferme alors pour terminer le retour, puis se rouvre automatiquement. Vous pouvez ' +
+    'aussi quitter HilbertRaum et double-cliquer sur «\u00A0Start HilbertRaum\u00A0» sur le ' +
+    'disque\u00A0: le retour se poursuit aussi de cette façon.',
+  'updates.goBack.continue.button': 'Poursuivre le retour à la version {version}',
+  'updates.goBack.continue.dialog.title': 'Poursuivre le retour maintenant\u00A0?',
   'updates.goBack.blocked.textNoVersion':
-    'Going back to the previous version could not start on this computer. A security program on this ' +
-    'computer (an antivirus program, for example) may be blocking it. Your workspace is unchanged.',
+    'Le retour à la version précédente n’a pas pu démarrer sur cet ordinateur. Un programme de ' +
+    'sécurité sur cet ordinateur (un antivirus, par exemple) le bloque peut-être. Votre espace de ' +
+    'travail n’a pas été modifié.',
   'updates.goBack.timeout.textNoVersion':
-    'Going back to the previous version is not finished yet, because HilbertRaum did not close in ' +
-    'time. Your workspace is unchanged.',
+    'Le retour à la version précédente n’est pas encore terminé, car HilbertRaum ne s’est pas fermé ' +
+    'à temps. Votre espace de travail n’a pas été modifié.',
   'updates.goBack.timeout.helpNoVersion':
-    'To finish going back, choose Continue going back. If you cannot see that button, close this ' +
-    'message first. If that does not help, restart this computer, then double-click Start ' +
-    'HilbertRaum on the drive\u00A0: that continues it too.',
+    'Pour terminer le retour, choisissez «\u00A0Poursuivre le retour\u00A0». Si vous ne voyez pas ce ' +
+    'bouton, fermez d’abord ce message. Si cela ne résout pas le problème, redémarrez cet ' +
+    'ordinateur, puis double-cliquez sur «\u00A0Start HilbertRaum\u00A0» sur le disque\u00A0: le ' +
+    'retour se poursuit aussi de cette façon.',
   'updates.goBack.continue.textNoVersion':
-    'Going back to the previous version was started on this drive and is not finished yet. To finish ' +
-    'it, choose Continue going back.',
-  'updates.goBack.continue.buttonNoVersion': 'Continue going back',
+    'Le retour à la version précédente a été lancé sur ce disque et n’est pas encore terminé. Pour ' +
+    'le terminer, choisissez «\u00A0Poursuivre le retour\u00A0».',
+  'updates.goBack.continue.buttonNoVersion': 'Poursuivre le retour',
   'updates.goBack.inProgress.helpNoVersion':
-    'Choose Continue going back. You can also quit HilbertRaum and double-click Start HilbertRaum on ' +
-    'the drive\u00A0: that continues it too.',
+    'Choisissez «\u00A0Poursuivre le retour\u00A0». Vous pouvez aussi quitter HilbertRaum et ' +
+    'double-cliquer sur «\u00A0Start HilbertRaum\u00A0» sur le disque\u00A0: le retour se poursuit ' +
+    'aussi de cette façon.',
   'updates.goBack.inProgress.text':
-    'Going back to the previous version was started on this drive and is not finished yet. It has to ' +
-    'be finished first.',
+    'Le retour à la version précédente a été lancé sur ce disque et n’est pas encore terminé. Il ' +
+    'doit d’abord être terminé.',
   'updates.goBack.inProgress.help':
-    'Choose Continue going back to version {version}. You can also quit HilbertRaum and double-click ' +
-    'Start HilbertRaum on the drive\u00A0: that continues it too.',
+    'Choisissez «\u00A0Poursuivre le retour à la version {version}\u00A0». Vous pouvez aussi quitter ' +
+    'HilbertRaum et double-cliquer sur «\u00A0Start HilbertRaum\u00A0» sur le disque\u00A0: le ' +
+    'retour se poursuit aussi de cette façon.',
   'updates.goBack.continue.stillFinish':
-    'Going back to the previous version was already started on this drive. You can still finish it.',
+    'Le retour à la version précédente a déjà été lancé sur ce disque. Vous pouvez encore le ' +
+    'terminer.',
   'updates.outcome.helperBlocked.text':
     'La mise à jour n’a pas pu démarrer sur cet ordinateur. Un programme de sécurité sur cet ' +
     'ordinateur (un antivirus, par exemple) la bloque peut-être. Votre espace de travail n’a pas été ' +
@@ -3258,41 +3275,49 @@ export const fr: UiCatalog<'fr'> = {
     'qu’il contient (Windows, Mac, Linux) dispose maintenant de la version {version}. Le premier ' +
     'démarrage sur un ordinateur peut prendre un peu plus de temps que d’habitude.',
   'updates.outcome.updated.helpWithNews':
-    'The update applies to the whole drive\u00A0: every system on it (Windows, Mac, Linux) now has ' +
-    'version {version}. The first start on a computer can take a little longer than usual. After you ' +
-    'dismiss this message, you can still start the downloads named here on the AI Model screen.',
-  'updates.after.newModels.title.one': '{count} new model is available',
-  'updates.after.newModels.title.many': '{count} new models are available',
-  'updates.after.newModels.title.other': '{count} new models are available',
+    'La mise à jour s’applique à tout le disque\u00A0: chaque système qu’il contient (Windows, Mac, ' +
+    'Linux) dispose maintenant de la version {version}. Le premier démarrage sur un ordinateur peut ' +
+    'prendre un peu plus de temps que d’habitude. Après avoir masqué ce message, vous pouvez encore ' +
+    'lancer sur l’écran Modèle d’IA les téléchargements indiqués ici.',
+  'updates.after.newModels.title.one': '{count} nouveau modèle est disponible',
+  'updates.after.newModels.title.many': '{count} nouveaux modèles sont disponibles',
+  'updates.after.newModels.title.other': '{count} nouveaux modèles sont disponibles',
   'updates.after.newModels.item': '{name} ({size})',
   'updates.after.newModels.how':
-    'You will find them on the AI Model screen under Browse models, where you can download them.',
-  'updates.after.newModels.needsInternet': 'Downloading a model needs internet access.',
-  'updates.after.models.title': 'Changes to your models',
+    'Vous les trouverez sur l’écran Modèle d’IA, dans «\u00A0Parcourir les modèles\u00A0», où vous ' +
+    'pouvez les télécharger.',
+  'updates.after.newModels.needsInternet':
+    'Le téléchargement d’un modèle nécessite un accès à Internet.',
+  'updates.after.models.title': 'Changements concernant vos modèles',
   'updates.after.models.redownload':
-    '{name} must be downloaded again after the update ({size}, needs internet access).',
+    'Le modèle {name} doit être téléchargé à nouveau après la mise à jour ({size}, accès à Internet ' +
+    'nécessaire).',
   'updates.after.models.redownloadNoSize':
-    '{name} must be downloaded again after the update (needs internet access).',
+    'Le modèle {name} doit être téléchargé à nouveau après la mise à jour (accès à Internet ' +
+    'nécessaire).',
   'updates.after.models.redownloadHint':
-    'A model that must be downloaded again needs other files in this version of HilbertRaum than the ' +
-    'ones on this drive, and cannot be used until they are downloaded. You can download them on the ' +
-    'AI Model screen\u00A0: at the model under On this drive or, if it is not listed there, under ' +
-    'Browse models.',
+    'Un modèle qui doit être téléchargé à nouveau nécessite, dans cette version de HilbertRaum, ' +
+    'd’autres fichiers que ceux présents sur ce disque, et il ne peut pas être utilisé tant qu’ils ' +
+    'ne sont pas téléchargés. Vous pouvez les télécharger sur l’écran Modèle d’IA\u00A0: au niveau ' +
+    'du modèle dans «\u00A0Sur ce disque\u00A0» ou, s’il n’y figure pas, dans «\u00A0Parcourir les ' +
+    'modèles\u00A0».',
   'updates.after.models.withdrawn':
-    '{name} is no longer available for download. The copy on this drive keeps working.',
+    'Le modèle {name} n’est plus disponible au téléchargement. La copie présente sur ce disque ' +
+    'continue de fonctionner.',
   'updates.after.models.shadowed':
-    'HilbertRaum now includes a model with the same ID as your own model definition {id}, and uses ' +
-    'its own. To keep using yours, save it under a different ID.',
+    'HilbertRaum inclut désormais un modèle ayant le même identifiant que votre propre définition de ' +
+    'modèle {id}, et utilise le sien. Pour continuer à utiliser la vôtre, enregistrez-la sous un ' +
+    'autre identifiant.',
   'updates.outcome.appDamaged.text':
-    'HilbertRaum for {systems} on this drive is damaged or incomplete.',
+    'HilbertRaum pour {systems} sur ce disque est endommagé ou incomplet.',
   'updates.outcome.appDamaged.help':
-    'To repair it, go back to version {version} in Settings → Updates, then install version ' +
-    '{runningVersion} again from its update file. If you no longer have that file, you can download ' +
-    'it from {address}.',
+    'Pour le réparer, revenez à la version {version} dans Paramètres → Mises à jour, puis ' +
+    'réinstallez la version {runningVersion} depuis son fichier de mise à jour. Si vous n’avez plus ' +
+    'ce fichier, vous pouvez le télécharger à l’adresse {address}.',
   'updates.outcome.appDamaged.helpNoGoBack':
-    'HilbertRaum cannot repair this from here. A security program on this computer (an antivirus ' +
-    'program, for example) may be changing files on the drive\u00A0: try another computer, or ask ' +
-    'your IT administrator.',
+    'HilbertRaum ne peut pas réparer cela d’ici. Un programme de sécurité sur cet ordinateur (un ' +
+    'antivirus, par exemple) modifie peut-être des fichiers sur le disque\u00A0: essayez un autre ' +
+    'ordinateur ou adressez-vous à votre service informatique.',
   'updates.lastAttempt.label': 'Dernière tentative de mise à jour',
   'updates.lastAttempt.applied': 'La version {version} a été installée.',
   'updates.lastAttempt.fallback': 'La version {version} n’a pas démarré correctement.',
@@ -3316,15 +3341,15 @@ export const fr: UiCatalog<'fr'> = {
   'updates.lastAttempt.unknown':
     'Version {version}\u00A0: un résultat que cette version de HilbertRaum ne connaît pas ({code}).',
   'updates.lastAttempt.goBackBlocked':
-    'Going back from version {runningVersion} to the previous version could not start.',
+    'Le retour de la version {runningVersion} à la version précédente n’a pas pu démarrer.',
   'updates.lastAttempt.goBackIoError':
-    'Going back from version {runningVersion} to the previous version could not be finished\u00A0: ' +
-    'files on the drive could not be changed.',
+    'Le retour de la version {runningVersion} à la version précédente n’a pas pu être terminé\u00A0: ' +
+    'des fichiers du disque n’ont pas pu être modifiés.',
   'updates.lastAttempt.goBackTimeout':
-    'Going back from version {runningVersion} to the previous version is not finished yet.',
+    'Le retour de la version {runningVersion} à la version précédente n’est pas encore terminé.',
   'updates.lastAttempt.goBackSynced':
-    'HilbertRaum did not go back from version {runningVersion} to the previous version\u00A0: the ' +
-    'HilbertRaum folder was kept in sync with an online storage service.',
+    'HilbertRaum n’est pas revenu de la version {runningVersion} à la version précédente\u00A0: le ' +
+    'dossier HilbertRaum était synchronisé avec un service de stockage en ligne.',
   'updates.lastAttempt.none': 'Aucune',
   'updates.reminder.age.text.one':
     'Selon la date de cet ordinateur, cette version de HilbertRaum a {count} mois. Les versions plus ' +
@@ -4035,12 +4060,13 @@ export const fr: UiCatalog<'fr'> = {
     'indiquera ce que vous pouvez faire. Si la mise à jour démarre malgré tout, ce message se ferme ' +
     'automatiquement.',
   'main.dialog.helperBlocked.ok': 'OK',
-  'main.dialog.goBackBlocked.title': 'Going back could not start.',
+  'main.dialog.goBackBlocked.title': 'Le retour à la version précédente n’a pas pu démarrer.',
   'main.dialog.goBackBlocked.text':
-    'Going back could not start on this computer. A security program on this computer (an antivirus ' +
-    'program, for example) may be blocking it. Your workspace is unchanged. HilbertRaum closes now. ' +
-    'When you start it again from the drive, it shows what you can do. If going back does start ' +
-    'after all, this message closes by itself.',
+    'Le retour à la version précédente n’a pas pu démarrer sur cet ordinateur. Un programme de ' +
+    'sécurité sur cet ordinateur (un antivirus, par exemple) le bloque peut-être. Votre espace de ' +
+    'travail n’a pas été modifié. HilbertRaum se ferme maintenant. Quand vous le redémarrerez depuis ' +
+    'le disque, il vous indiquera ce que vous pouvez faire. Si le retour démarre malgré tout, ce ' +
+    'message se ferme automatiquement.',
   'main.zim.unavailable': 'Les packs de connaissances ne sont pas disponibles dans cette session.',
   'main.zim.articleUnavailable':
     'Cet article n’est pas disponible pour le moment\u00A0: il n’a donc pas pu être enregistré. ' +
