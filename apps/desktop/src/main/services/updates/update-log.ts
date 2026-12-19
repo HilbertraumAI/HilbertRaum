@@ -568,6 +568,14 @@ const EVENTS = {
     { key: 'result', oneOf: ['saved', 'failed'] },
     { key: 'err', rule: 'E' },
     { key: 'syscall', rule: 'C' }
+  ],
+  /** P8 (T8.6; record §6.9 "What it logs", "The macOS cache prune: which entries"): the hook's step (5b), one line when
+   *  an entry of this Mac's app cache was removed or kept, counts only: `caches` the older versions' folders removed,
+   *  `partials` the dead partials removed, `kept` the entries whose rename or removal failed. */
+  'cache-pruned': [
+    { key: 'caches', rule: 'I' },
+    { key: 'partials', rule: 'I' },
+    { key: 'kept', rule: 'I' }
   ]
 } as const satisfies Readonly<Record<string, readonly UpdateLogFieldSpec[]>>
 

@@ -14,6 +14,7 @@ import { embeddedKeySet } from './services/updates/keys'
 import { createStep1, isDriveApp, NODE_APPLYING_IO, NODE_APPLYING_SYNC_IO } from './services/updates/handoff'
 import { readKitSupport } from './services/updates/kit-support'
 import type { ThisComputer } from './services/updates/last-result'
+import { createMacCachePrune } from './services/updates/mac-cache-prune'
 import { olderThanDrive, type OlderThanDrive } from './services/updates/older-than-drive'
 import { createPostUpdateHook, type PostUpdateHook } from './services/updates/post-update'
 import { NODE_RECONCILE_FS } from './services/updates/reconcile'
@@ -99,8 +100,11 @@ export function updateServiceDepsFor(env: UpdateServiceEnv): (layout: ResolvedPa
 
 /** The post-update hook (record §6.9; T8.3): the bundle where the reconcile finds it (index.ts's own rule, #842), the
  *  reconcile's node:fs, and `models:afterUpdateChanged` to every live window (T8.10). With no `resourcesPath` (no
- *  Electron) no bundle is found, so no (2b), (2c) or (6) runs. The steps (3) and (5) are handed in by the tasks that
- *  build them (T8.5a, T8.6). Never throws: a bundle folder that cannot be resolved counts as none. */
+ *  Electron) no bundle is found, so no (2b), (2c) or (6) runs. Step (5b), the macOS cache prune (T8.6, record §6.9 "The
+ *  macOS cache prune"), is built here from this process's own HOME (`process.env.HOME`, read at the step's run),
+ *  `execPath`, `pid` and `kill`, as step (1) takes this process's pid, environment and signal below, and the hook calls
+ *  it on macOS only. Steps (3) and (5a) are handed in by the task that builds them (T8.5a). Never throws: a bundle folder
+ *  that cannot be resolved counts as none. */
 function postUpdateHookFor(env: UpdateServiceEnv): PostUpdateHook {
   const resourcesPath = env.process.resourcesPath
   let bundledManifestsDir: string | null = null
@@ -115,7 +119,16 @@ function postUpdateHookFor(env: UpdateServiceEnv): PostUpdateHook {
     resourcesPath: resourcesPath ?? '',
     bundledManifestsDir,
     fs: NODE_RECONCILE_FS,
-    afterUpdateChanged: () => afterUpdateChanged(env)
+    afterUpdateChanged: () => afterUpdateChanged(env),
+    steps: {
+      macCachePrune: createMacCachePrune({
+        home: () => process.env.HOME,
+        execPath: process.execPath,
+        pid: process.pid,
+        kill: (pid, signal) => process.kill(pid, signal),
+        fs: NODE_RECONCILE_FS
+      })
+    }
   })
 }
 

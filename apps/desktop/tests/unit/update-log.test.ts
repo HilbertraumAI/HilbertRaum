@@ -580,17 +580,17 @@ const P8 = JSON.parse(readFileSync(join(DESKTOP_ROOT, 'tests', 'fixtures', 'read
   events: Record<string, { order?: string[]; rules?: Record<string, string> }>
   emit: { base: { platform: string; now: string }; vectors: Array<ImportVector & { bytes: number }> }
 }
-/** T8.2's two events, then T8.3's two (the hook's, record §6.9 "What it logs"). T8.3 (a recorded changed assertion):
- *  _Was:_ T8.2's two alone, `reverified` and `content-saved` named T8.3's below. */
-const P8_OWN_EVENTS = ['reconciled', 'release-written', 'reverified', 'content-saved'] as const
+/** T8.2's two events, then T8.3's two (the hook's, record §6.9 "What it logs"), then T8.6's one (the macOS cache prune,
+ *  step (5b)). T8.3 (a recorded changed assertion): _Was:_ T8.2's two alone, `reverified` and `content-saved` named
+ *  T8.3's below. T8.6 (recorded too): _Was:_ the four without `cache-pruned`, which P8_LATER_EVENTS named T8.6's. */
+const P8_OWN_EVENTS = ['reconciled', 'release-written', 'reverified', 'content-saved', 'cache-pruned'] as const
 /** T8.3's code on the notice event (record §5.7 "The notice channel" (P8)): its vector runs here; the event and its four
  *  go-back codes stay T7.5b's to grow. */
 const P8_OWN_NOTICE_VECTORS = ['p18']
 /** The golden's events that later tasks register (or grow), each with its owner. T8.3 (recorded): _Was:_ also
  *  `reverified` and `content-saved` (T8.3), and `notice`'s owners "T8.3 (UPD-APP-DAMAGED), T7.5b (the four go-back
- *  codes)". */
+ *  codes)". T8.6 (recorded): _Was:_ also `'cache-pruned': 'T8.6'`. */
 const P8_LATER_EVENTS: Record<string, string> = {
-  'cache-pruned': 'T8.6',
   'go-back': 'T7.5b',
   'content-restored': 'T7.5b',
   notice: 'T7.5b (the four go-back codes; T8.3 added UPD-APP-DAMAGED, its vector p18 run below)',
@@ -609,10 +609,12 @@ describe('F-11 golden: P8\u{2019}s reconcile, drive-release and hook lines (vect
 
   // T8.3 (a recorded changed assertion): the hook's vectors p1-p6 and p23, and p18 (the notice of UPD-APP-DAMAGED), run
   // above too. _Was:_ the title "every vector of the golden is T8.2's and run above, …" and T8.2's sixteen names alone.
-  it('every vector of the golden is T8.2\u{2019}s or T8.3\u{2019}s and run above, or a later task\u{2019}s event, named with its owner', () => {
+  // T8.6 (recorded too): p15 (`cache-pruned`, step (5b)) runs above. _Was:_ the title "… is T8.2's or T8.3's and run
+  // above, …" and the list without p15.
+  it('every vector of the golden is T8.2\u{2019}s, T8.3\u{2019}s or T8.6\u{2019}s and run above, or a later task\u{2019}s event, named with its owner', () => {
     expect(p8OwnVectors.map((v) => v.name)).toEqual([
       'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9', 'p10', 'p11', 'p12', 'p12-unreadable', 'p12-not-a-folder', 'p12-too-large', 'p12-read-back',
-      'p13', 'p14', 'p18', 'p20', 'p21', 'p23', 'p24', 'p25'
+      'p13', 'p14', 'p15', 'p18', 'p20', 'p21', 'p23', 'p24', 'p25'
     ])
     const unowned = P8.emit.vectors.filter((v) => !p8OwnVectors.includes(v) && !Object.hasOwn(P8_LATER_EVENTS, v.event))
     expect(unowned.map((v) => `${v.name} ${v.event}`)).toEqual([])
@@ -622,7 +624,8 @@ describe('F-11 golden: P8\u{2019}s reconcile, drive-release and hook lines (vect
   // The schemas as the golden states them, by hand from §6.3, §6.9 and §8.5: each key in its order, each closed list and
   // each token rule with its sentinels. A key added, dropped, moved or given another rule is a golden change. T8.3 (a
   // recorded changed assertion): _Was:_ "the two registered schemas", T8.2's two alone; the loop takes P8_OWN_EVENTS.
-  it('the four registered schemas are the golden\u{2019}s: keys in order, each closed list, each token rule and its sentinels', () => {
+  // T8.6 (recorded too): _Was:_ "the four registered schemas"; `cache-pruned` joins the loop.
+  it('the five registered schemas are the golden\u{2019}s: keys in order, each closed list, each token rule and its sentinels', () => {
     const closedList = (rule: string): string[] => rule.slice('closed: '.length).split(' (')[0]!.split(', ')
     for (const event of P8_OWN_EVENTS) {
       const { order, rules } = P8.events[event] as { order: string[]; rules: Record<string, string> }

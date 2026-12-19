@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { BrowserWindow, BrowserWindowConstructorOptions, MessageBoxReturnValue, OpenDialogOptions, OpenDialogReturnValue, WebContents } from 'electron'
 
@@ -197,6 +197,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllEnvs() // T8.6: a row's HOME (the hook's step (5b) reads process.env.HOME)
   osSeam.uptime = null
 })
 
@@ -391,6 +392,9 @@ describe('update-service-deps: the post-update hook tells the windows that the c
   it('once (2c) has ended, each live window gets the event with no payload; a window gone or a send that throws stops no other', async () => {
     expect(CHANGED.payload).toBe('none')
     const system = process.platform === 'darwin' || process.platform === 'linux' ? process.platform : 'win32'
+    // T8.6 (a recorded setup change): on a Mac this hook also runs step (5b), which prunes the app cache under
+    // process.env.HOME, so HOME is a scratch folder here and never the account's own. _Was:_ no HOME set.
+    vi.stubEnv('HOME', tempRoot('update-service-deps-t810-home'))
     const resources = tempRoot('update-service-deps-resources')
     mkdirSync(join(resources, 'model-manifests'))
     const root = tempRoot('update-service-deps-drive')
@@ -433,6 +437,57 @@ describe('update-service-deps: the post-update hook tells the windows that the c
       `last ${JSON.stringify([CHANGED.event])}`
     ])
     expect(timeline.slice(0, from).some((line) => !line.startsWith('log '))).toBe(false)
+  })
+})
+
+// App-update T8.6 (record docs/app-updates.md §6.9 "The macOS cache prune: where and when": "`<HOME>` =
+// `process.env.HOME`"; "… which entries": `process.kill(<pid>, 0)`, the real path of `process.execPath`, the rename to
+// `<name>.partial.<process.pid>`): the hook these deps make hands in step (5b), built from this process's own HOME (read
+// at the step's run), execPath, pid and kill, and node:fs. The step's rules are updates-mac-cache-prune.test.ts's, the
+// hook's darwin gate updates-post-update.test.ts's; this row is the wiring. A darwin start on a scratch drive whose
+// per-drive part is done (so only the steps run), and a scratch HOME stubbed into process.env.
+describe('update-service-deps: the post-update hook prunes this Mac\u{2019}s app cache at step (5b) (T8.6)', () => {
+  it('this process\u{2019}s HOME, execPath and kill: an older version\u{2019}s folder and a dead partial removed, a partial of this live process kept, one line', async () => {
+    // 2147483646: no process has it on any system (above macOS's and Linux's pid range; no Windows pid). Asked first,
+    // so a host where it lives cannot pass this row for the wrong reason.
+    const deadPid = 2_147_483_646
+    let answer: unknown = 'alive'
+    try {
+      process.kill(deadPid, 0)
+    } catch (error) {
+      answer = (error as { code?: unknown }).code
+    }
+    expect(answer, 'no process has this pid on this host').toBe('ESRCH')
+    const home = tempRoot('update-service-deps-home')
+    const cache = join(home, 'Library', 'Caches', 'HilbertRaum')
+    mkdirSync(join(cache, 'HilbertRaum-1.0.0-mac-arm64.app', 'HilbertRaum.app', 'Contents'), { recursive: true })
+    writeFileSync(join(cache, 'HilbertRaum-1.0.0-mac-arm64.app', 'HilbertRaum.app', 'Contents', 'Info.plist'), 'plist')
+    mkdirSync(join(cache, `HilbertRaum-1.0.0-mac-arm64.app.partial.${deadPid}`))
+    const live = `HilbertRaum-0.9.0-mac-arm64.app.partial.${process.pid}`
+    mkdirSync(join(cache, live))
+    mkdirSync(join(cache, 'HilbertRaum-1.1.0-mac-arm64.app'))
+    vi.stubEnv('HOME', home)
+    const root = tempRoot('update-service-deps-mac-drive')
+    const updatesDir = join(root, 'updates')
+    mkdirSync(join(updatesDir, 'confirmed'), { recursive: true })
+    writeFileSync(join(updatesDir, 'confirmed', '1.1.0_darwin'), '')
+    mkdirSync(join(root, 'config'))
+    writeFileSync(join(root, 'config', 'drive-release.json'), '{"format":1,"app_version":"1.1.0","highest_version_seen":"1.1.0"}')
+    const { env } = envOf({ version: '1.1.0', process: { platform: 'darwin', getSystemVersion: () => '15.1' } })
+    const hook = updateServiceDepsFor(env)(null).postUpdate!
+    const lines: string[] = []
+    await hook.run({
+      root,
+      updatesDir,
+      platform: 'darwin',
+      system: 'darwin',
+      runningVersion: '1.1.0',
+      keys: [],
+      envelopes: new Map(),
+      log: (event, fields) => lines.push([event, ...fields.map(([key, value]) => `${key}=${value}`)].join(' '))
+    })
+    expect(readdirSync(cache).sort()).toEqual(['HilbertRaum-1.1.0-mac-arm64.app', live].sort())
+    expect(lines).toEqual(['cache-pruned caches=1 partials=1 kept=0'])
   })
 })
 

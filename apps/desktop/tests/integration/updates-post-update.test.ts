@@ -761,3 +761,72 @@ describe('the hook never holds the confirmation or a status answer (record §6.9
     await until(() => hookLines(w).length === 4, 'the hook\u{2019}s four lines')
   })
 })
+
+// App-update T8.6 (record §6.9 "The order": "(5a) the prune of §6.6 (T8.0b) and (5b) on macOS the cache prune", "Steps
+// (3) to (5) run at every start that meets their own triggers, whether or not the per-drive part ran"; "The macOS cache
+// prune: where and when": "on macOS only, at step (5b) of every start that meets the trigger with `<system>` `darwin`"):
+// the hook's own handling of the step it is handed, each step a recorder. The hook is run as the service runs it, on a
+// scratch drive newly confirmed on the row's system, with an empty bundle (so (2b), (2c) and (6) run) or a record that
+// says the part is done. What the step removes is updates-mac-cache-prune.test.ts's; its wiring
+// update-service-deps.test.ts's.
+describe('step (5b), the macOS cache prune: darwin only, after (3) and (5a) and before (6); one that fails holds nothing (record §6.9 "The order")', () => {
+  function runHook(system: Os, options: { done?: boolean; rejects?: Error } = {}) {
+    const resources = tempRoot('post-update-steps-resources')
+    mkdirSync(join(resources, 'model-manifests'))
+    const root = tempRoot('post-update-steps-drive')
+    const updatesDir = join(root, 'updates')
+    mkdirSync(join(updatesDir, 'confirmed'), { recursive: true })
+    writeFileSync(join(updatesDir, 'confirmed', `1.1.0_${system}`), '')
+    mkdirSync(join(root, 'config'))
+    if (options.done === true) writeFileSync(join(root, 'config', 'drive-release.json'), '{"format":1,"app_version":"1.1.0","highest_version_seen":"1.1.0"}')
+    const timeline: string[] = []
+    const step = (label: string) => async (run: { platform: NodeJS.Platform }) => {
+      timeline.push(`step ${label} ${run.platform}`)
+    }
+    const rejecting = async (): Promise<void> => {
+      timeline.push('step (5b) rejects')
+      throw options.rejects
+    }
+    const hook = createPostUpdateHook({
+      resourcesPath: resources,
+      bundledManifestsDir: join(resources, 'model-manifests'),
+      fs: NODE_RECONCILE_FS,
+      steps: { engineOffer: step('(3)'), prune: step('(5a)'), macCachePrune: options.rejects === undefined ? step('(5b)') : rejecting }
+    })
+    const run = hook.run({ root, updatesDir, platform: system, system, runningVersion: '1.1.0', keys: [], envelopes: new Map(), log: (event) => timeline.push(`log ${event}`) })
+    return { root, hook, run, timeline }
+  }
+  /** The timeline's steps and the two lines around them: (2c)'s last and (6)'s. */
+  const around = (timeline: string[]): string[] => timeline.filter((x) => x.startsWith('step ') || x === 'log reconciled' || x === 'log release-written')
+
+  it.each<Os>(['win32', 'linux', 'darwin'])('a start confirmed on %s: (5b) is called on darwin only, once, after (3) and (5a), before (6)', async (system) => {
+    const { hook, run, timeline } = runHook(system)
+    await within(run, `${system}: the hook`, 20_000)
+    expect(around(timeline)).toEqual([
+      'log reconciled',
+      `step (3) ${system}`,
+      `step (5a) ${system}`,
+      ...(system === 'darwin' ? ['step (5b) darwin'] : []),
+      'log release-written'
+    ])
+    expect(hook.state()).toMatchObject({ hook: true, perDrive: 'ended' })
+  })
+
+  it('the per-drive part already done: (5b) runs all the same, after (3) and (5a)', async () => {
+    const { hook, run, timeline } = runHook('darwin', { done: true })
+    await within(run, 'the hook')
+    expect(timeline).toEqual(['step (3) darwin', 'step (5a) darwin', 'step (5b) darwin'])
+    expect(hook.state()).toMatchObject({ hook: true, perDrive: 'done' })
+  })
+
+  it('a (5b) that rejects holds nothing: (6) writes the record after it, and the run rejects with that error after (6)', async () => {
+    const failure = new Error('the cache prune failed')
+    const { root, hook, run, timeline } = runHook('darwin', { rejects: failure })
+    await expect(within(run, 'the hook', 20_000)).rejects.toBe(failure)
+    expect(around(timeline)).toEqual(['log reconciled', 'step (3) darwin', 'step (5a) darwin', 'step (5b) rejects', 'log release-written'])
+    // (6) wrote the record: a root with no app keeps no `app_version` (§8.5), and `highest_version_seen` is the running one.
+    const record = readDriveRelease(root)
+    expect(record.kind === 'record' ? record.highestVersionSeen : record.kind).toEqual({ state: 'valid', value: '1.1.0' })
+    expect(hook.state()).toMatchObject({ hook: true, perDrive: 'ended' })
+  })
+})

@@ -10,8 +10,8 @@
 //   root apps of the running version against the kept envelope; (2b) `updates/after-update.txt`, then the previous
 //   content set, both skipped when `updates/previous/content/saved.txt` names the running version; (2c) the reconcile,
 //   only after (2b) saved or was skipped; then `afterUpdateChanged`;
-// - the steps later tasks build, handed in (`steps`): (3) the engine offer, (5a) the prune, (5b) the macOS cache prune;
-//   they run whether or not the per-drive part ran, and one that fails holds nothing;
+// - the steps later tasks build, handed in (`steps`): (3) the engine offer, (5a) the prune, (5b) the macOS cache prune
+//   (mac-cache-prune.ts, on darwin only); they run whether or not the per-drive part ran, and one that fails holds nothing;
 // - (6) the record write, only when (2a) to (2c) ran in this start and (2a) found nothing damaged.
 //
 // Every call on the drive goes through the file-system calls handed in. What it checks and what it does not: the
@@ -98,7 +98,7 @@ export interface PostUpdateSteps {
   readonly engineOffer?: (run: PostUpdateRun) => Promise<void>
   /** (5a) the prune of §6.6 (T8.5a). */
   readonly prune?: (run: PostUpdateRun) => Promise<void>
-  /** (5b) the cache prune, on macOS only (T8.6). */
+  /** (5b) the macOS cache prune (mac-cache-prune.ts, T8.6), called only when the run's system is darwin. */
   readonly macCachePrune?: (run: PostUpdateRun) => Promise<void>
 }
 
