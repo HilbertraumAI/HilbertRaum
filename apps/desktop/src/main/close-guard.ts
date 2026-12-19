@@ -575,7 +575,7 @@ const UNSAVED_WORDS: Readonly<Record<WordSet, DialogWords>> = {
   close: { detail: ['main.dialog.unsavedReview.detail'], keep: 'main.dialog.unsavedReview.keepOpen', go: 'main.dialog.unsavedReview.closeAnyway' },
   update: { detail: ['updates.restart.unsaved.text', 'updates.restart.unsaved.help'], keep: 'updates.restart.unsaved.cancel', go: 'updates.restart.unsaved.proceed' },
   // T7.5b part B (T8.C's deck §3.2): P7's "Not now" stays; "Go back anyway" in "Update anyway"'s place.
-  goBack: { detail: ['updates.goBack.unsaved.text', 'updates.goBack.unsaved.help'], keep: 'updates.restart.unsaved.cancel', go: 'updates.goBack.proceed' }
+  goBack: { detail: ['updates.goBack.unsaved.text', 'updates.goBack.unsaved.help'], keep: 'updates.restart.dialog.notNow', go: 'updates.goBack.proceed' }
 }
 
 const detailOf = (deps: UnsavedCloseConfirmDeps, keys: readonly MessageKey[], params?: MessageParams): string =>

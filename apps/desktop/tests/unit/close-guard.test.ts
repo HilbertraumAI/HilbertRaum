@@ -1345,7 +1345,7 @@ describe('close guard — the update\u{2019}s questions and the quit after confi
     const goBackUnsavedOptions = (lang: UiLanguage): MessageBoxOptions => ({
       ...updateUnsavedOptions(lang),
       detail: `${t(lang, 'updates.goBack.unsaved.text', { version: '1.0.0' })}\n\n${t(lang, 'updates.goBack.unsaved.help')}`,
-      buttons: [t(lang, 'main.dialog.unsavedReview.tryAgain'), t(lang, 'updates.restart.unsaved.cancel'), t(lang, 'updates.goBack.proceed')]
+      buttons: [t(lang, 'main.dialog.unsavedReview.tryAgain'), t(lang, 'updates.restart.dialog.notNow'), t(lang, 'updates.goBack.proceed')]
     })
 
     it.each<[UiLanguage, StoppingWork]>([
