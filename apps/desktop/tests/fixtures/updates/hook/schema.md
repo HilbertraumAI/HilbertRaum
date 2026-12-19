@@ -26,7 +26,7 @@ content set, `(2c)` the reconcile, `(6)` the record write; the record's numberin
 | `contentSaved` | a `content-saved` line given as `line` with `then` keys (as the shared schema's `then`) and its `open` points (values the record leaves to T8.3; `PROVENANCE.md`) |
 | `events` | the window events main broadcasts (`models:afterUpdateChanged`, no payload) |
 | `status` | fields of the next `updates:status` answer's drive part (`appDamaged`, `outcome`) |
-| `while` | what holds at a moment of the run: `goBackOffered`, the answer of a `back` call |
+| `while` | what holds at a moment of the run: `goBackOffered` (`updates:status`'s `drive.goBack` is not null; record 5.7, T7.5b STOP 1), the answer of a `back` call |
 | `killedAfter` (`rerun.json`) | the step after which the earlier start was killed; the case's drive is what that kill left |
 
 `reverify.json` `notice` gives the notice the re-verification raises, once for the file; its cases give the

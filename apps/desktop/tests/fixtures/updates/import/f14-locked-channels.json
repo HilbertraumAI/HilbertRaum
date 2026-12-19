@@ -130,7 +130,7 @@
     {
       "channel": "updates:status",
       "why": "1.6 F-14 (P8 adds); 5.7 `drive`, `offer` and `lastAttempt` (P8 adds); 6.10 \"The channel\": the new fields. Its cases: ../after-update/, ../go-back/, ../notices/outcome-p8.json, ../offers/offers-p8.json",
-      "addsFields": ["drive.appDamaged","offer.mode","offer.to","lastAttempt.mode","lastAttempt.to"]
+      "addsFields": ["drive.appDamaged","drive.goBack","offer.mode","offer.to","lastAttempt.mode","lastAttempt.to"]
     },
     {
       "channel": "updates:notice",

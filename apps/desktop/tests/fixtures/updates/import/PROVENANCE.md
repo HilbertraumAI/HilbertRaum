@@ -208,3 +208,8 @@ this file's.
 
 `update-bundles.ts` makes its key pairs in memory at test time; no file here holds a key, a signature or a seed. The
 golden update file's public key is `../golden-keys.json` (see `../PROVENANCE.md`).
+
+**Correction, 2026-12-19 (T7.5b's STOP 1; the orchestrator):** `f14-locked-channels.json` `pr8a`'s
+`updates:status` entry names `drive.goBack` beside the five fields. The record named no field for the "Go back" offer,
+while `../go-back/offered.json` and `../hook/order.json` `or09` read it from `updates:status`; record 1.6 F-14 (P8
+adds), 5.7 `drive` and 6.10 "The channel" now name `drive.goBack` (`{ version }` or null).

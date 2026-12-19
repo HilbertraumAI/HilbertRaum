@@ -17,3 +17,9 @@ back" `updates.goBack.continue.*`, its offer and dialog with no code), 6.10 "The
 cap, the lead line); T8.C's key list for the `NoVersion` forms.
 
 No open point.
+
+**Correction, 2026-12-19 (T7.5b's STOP 2; the orchestrator, from the record):** `offers-p8.json`
+`p8of02-back-folder-to-unusable` held `to 1.0`, which is usable by record 5.3 (1 to 64 characters of `[0-9A-Za-z.+-]`,
+a digit first, no `..`, no `.` at the end), so 5.7's `to` would be `"1.0"`, not null. Its line is now `to 1.0.0.`,
+which ends in a dot (the record's own example of an unusable value); `to` stays null and the `NoVersion` keys stand.
+No other case changes.

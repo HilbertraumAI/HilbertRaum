@@ -19,7 +19,7 @@ token, as for `restart`. `event.calls` lists the calls in order; `event.call` is
 
 | Key | Meaning |
 |---|---|
-| `offered` (`offered.json`) | the window shows "Go back to version {n}" (`updates.goBack.button`), with `version` its `{n}` |
+| `offered` (`offered.json`) | the window shows "Go back to version {n}" (`updates.goBack.button`), with `version` its `{n}`; read from `updates:status`'s `drive.goBack` (`{ version }` when offered, null when not; record 5.7, T7.5b STOP 1) |
 | `window.keys`, `window.lead`, `window.reference`, `window.keysOf` | the keys a refusal shows; `lead`: the lead line above it (`updates.goBack.refusedLead`, or `false`: none); `reference`: the reference code shown; `keysOf`: words naming the approved message whose keys it shows |
 | `window.dialog`, `window.box` | the dialog's keys; main's native box's keys |
 | `log` | the P8 lines and the hand-off lines the event appends, in order (a `back` call's hand-off lines name the running version, 1.1.0) |

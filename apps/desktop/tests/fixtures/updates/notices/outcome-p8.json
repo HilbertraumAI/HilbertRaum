@@ -171,7 +171,7 @@
     },
     {
       "id": "p8o09-timeout-back-to-unusable",
-      "why": "to null when the to line is not usable; the texts then name no target",
+      "why": "to null when the to line is not usable (1.0.0. ends in a dot, 5.3); the texts then name no target",
       "lines": [
         "applied 1.1.0 314159265358",
         "timeout 1.1.0 271828182845"
@@ -187,7 +187,7 @@
               "os {os}",
               "boot {boot}",
               "mode back",
-              "to 1.0"
+              "to 1.0.0."
             ],
             "eol": "lf"
           }

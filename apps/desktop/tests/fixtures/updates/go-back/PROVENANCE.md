@@ -55,3 +55,6 @@ script as `../../readers/f13-drive-release/expected-record.json` is (two spaces,
 - `gr07`: with a `saved.txt` of another version nothing under `content/` is read; whether a line is logged is not
   asserted (routed to T7.5b with the default "no line", as 8.5's "logs a line only when it writes or fails";
   `stop-rulings.md`, "Other open marks").
+
+**Note, 2026-12-19 (T7.5b's STOP 1; the orchestrator):** `offered.json`'s `offered` and `version` are read from
+`updates:status`'s `drive.goBack`, a field the record now names (5.7 `drive`, 1.6 F-14 P8 adds); no case changes.

@@ -43,7 +43,7 @@
     },
     {
       "id": "p8of02-back-folder-to-unusable",
-      "why": "to null when the to line is not usable; no version named",
+      "why": "to null when the to line is not usable (1.0.0. ends in a dot, 5.3); no version named",
       "host": {
         "running": "1.1.0"
       },
@@ -58,7 +58,7 @@
               "os {os}",
               "boot {boot}",
               "mode back",
-              "to 1.0"
+              "to 1.0.0."
             ],
             "eol": "lf"
           }
