@@ -5,6 +5,7 @@ import { homedir, uptime, userInfo } from 'node:os'
 import { dirname } from 'node:path'
 import { mainUiLanguage, tMain } from './services/i18n'
 import { log } from './services/logging'
+import { resolveBundledManifestsDir } from './services/models'
 import { readUpdatePolicy } from './services/policy'
 import { embeddedBuildDate } from './services/updates/build-date'
 import { readDriveRelease, rootApps } from './services/updates/drive-release'
@@ -13,6 +14,8 @@ import { createStep1, isDriveApp, NODE_APPLYING_IO, NODE_APPLYING_SYNC_IO } from
 import { readKitSupport } from './services/updates/kit-support'
 import type { ThisComputer } from './services/updates/last-result'
 import { olderThanDrive, type OlderThanDrive } from './services/updates/older-than-drive'
+import { createPostUpdateHook, type PostUpdateHook } from './services/updates/post-update'
+import { NODE_RECONCILE_FS } from './services/updates/reconcile'
 import { isSyncedFolder, SYNC_INFO_MAX_BYTES } from './services/updates/synced-folder'
 import { NODE_BUNDLE_FS, NODE_START_FS, type UpdateServiceDeps } from './services/updates/service'
 import { NODE_STAGING_FS } from './services/updates/staging'
@@ -35,12 +38,13 @@ export interface GlibcProcess {
 }
 
 /** What index.ts hands in: Electron's `app`, `dialog`, `BrowserWindow` and `process`, as far as the service needs them
- *  (the window class also made: the macOS helper-blocked box's parent, T7.1 A2 review, major 2). */
+ *  (the window class also made: the macOS helper-blocked box's parent, T7.1 A2 review, major 2). `isPackaged`,
+ *  `getAppPath` and `resourcesPath` (Electron's; absent from a plain Node process) are the post-update hook's (T8.3). */
 export interface UpdateServiceEnv {
-  readonly app: Pick<App, 'getVersion'>
+  readonly app: Pick<App, 'getVersion' | 'isPackaged' | 'getAppPath'>
   readonly dialog: Pick<Dialog, 'showOpenDialog' | 'showMessageBox'>
   readonly BrowserWindow: Pick<typeof BrowserWindow, 'fromWebContents'> & (new (options: BrowserWindowConstructorOptions) => BrowserWindow)
-  readonly process: GlibcProcess & { getSystemVersion(): string }
+  readonly process: GlibcProcess & { getSystemVersion(): string; readonly resourcesPath?: string }
 }
 
 /** The running version of a build whose own version does not parse: that build embeds no key (fail closed). */
@@ -55,9 +59,9 @@ type GlibcUnread = 'no-report' | 'no-get-report' | 'report-threw' | 'no-glibc-fi
  * version that does not parse fails closed: no key, so every update file answers UPD-NOT-AVAILABLE, and one fixed
  * app.log line; T6.3 sheet answer 4), the computer (CF-50), the clock, the drive's own readers, the build date this
  * build embeds (build-date.ts, record §5.10; `updates:status` answers it), main's dialog, the update.log appender,
- * node:fs, step (1) as the start hook (T7.1, record §5.4 "Step (1)'s place in the start step") and what
- * `updates:handoff` is handed. Not handed: an audit sink (PR-6b's T6.10b sets that on the service) and the hand-off's
- * quit (set where the quit lives). Never throws.
+ * node:fs, step (1) as the start hook (T7.1, record §5.4 "Step (1)'s place in the start step"), what
+ * `updates:handoff` is handed, and the post-update hook (T8.3, record §6.9), one per layout. Not handed: an audit sink
+ * (PR-6b's T6.10b sets that on the service) and the hand-off's quit (set where the quit lives). Never throws.
  */
 export function updateServiceDepsFor(env: UpdateServiceEnv): (layout: ResolvedPaths | null) => UpdateServiceDeps {
   const glibc = runtimeGlibcHook(env.process, glibcUnread)
@@ -85,9 +89,27 @@ export function updateServiceDepsFor(env: UpdateServiceEnv): (layout: ResolvedPa
       chooseFile: (caller) => chooseUpdateFile(env, caller),
       appendLog: appendUpdateLogLine,
       fs: { bundle: NODE_BUNDLE_FS, staging: NODE_STAGING_FS, start: NODE_START_FS },
-      ...handoffDepsFor(env, layout)
+      ...handoffDepsFor(env, layout),
+      postUpdate: postUpdateHookFor(env)
     }
   }
+}
+
+/** The post-update hook (record §6.9; T8.3): the bundle where the reconcile finds it (index.ts's own rule, #842), the
+ *  reconcile's node:fs. With no `resourcesPath` (no Electron) no bundle is found, so no (2b), (2c) or (6) runs.
+ *  `models:afterUpdateChanged` and the steps (3) and (5) are handed in by the tasks that build them (T8.10, T8.5a,
+ *  T8.6). Never throws: a bundle folder that cannot be resolved counts as none. */
+function postUpdateHookFor(env: UpdateServiceEnv): PostUpdateHook {
+  const resourcesPath = env.process.resourcesPath
+  let bundledManifestsDir: string | null = null
+  try {
+    if (resourcesPath !== undefined) {
+      bundledManifestsDir = resolveBundledManifestsDir({ isPackaged: env.app.isPackaged, resourcesPath, appPath: env.app.getAppPath() })
+    }
+  } catch {
+    bundledManifestsDir = null
+  }
+  return createPostUpdateHook({ resourcesPath: resourcesPath ?? '', bundledManifestsDir, fs: NODE_RECONCILE_FS })
 }
 
 /** The start's one read of the root for the older-than-drive check, per layout: the answer, or the listing failed. */

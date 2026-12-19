@@ -821,7 +821,9 @@ function driveTree(root: string, rel = '', out = new Map<string, string>()): Map
 function otdEnv(): { env: UpdateServiceEnv; dialogs: number[] } {
   const dialogs: number[] = []
   const env: UpdateServiceEnv = {
-    app: { getVersion: () => '1.0.0' },
+    // T8.3 (a recorded setup change): `app` also answers `isPackaged` and `getAppPath`, the post-update hook's. _Was:_
+    // `{ getVersion }` alone. A dev build's: the hook never runs here (no start confirms).
+    app: { getVersion: () => '1.0.0', isPackaged: false, getAppPath: () => process.cwd() },
     dialog: {
       showOpenDialog: async () => {
         dialogs.push(1)

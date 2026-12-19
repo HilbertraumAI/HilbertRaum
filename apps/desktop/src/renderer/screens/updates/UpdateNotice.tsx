@@ -3,12 +3,14 @@ import { Banner, Button, type BannerTone } from '../../components'
 import { useT } from '../../i18n'
 import { RELEASES_ADDRESS, UPDATE_ADDRESS } from '@shared/update-address'
 import type { UpdateNoticeCode, UpdateOutcome, UpdatesStatus } from '@shared/updates/import-types'
+import type { UpdateSystem } from '@shared/updates/types'
 import { isSupportReferenceCode } from '@shared/updates/support-reference'
 import { HELD_BY_SLOT, ImportControl, importHeld, importOffered, type SlotLink, type UpdateImport } from './ImportControl'
 import { OfferButton, readyOfferVersion } from './ReadyOffer'
 import { StatusRegion, type Said } from './StatusRegion'
 import { HELD_BUTTON_CLASS, SupportCopy, isKit, useSupportCopyPending } from './SupportCopy'
 import {
+  appDamagedMessage,
   continueOfferMessage,
   damagedOnDriveMessage,
   outcomeMessage,
@@ -164,6 +166,7 @@ function reportNotice(event: 'shown' | 'closed', code: string): void {
 /** What the slot shows: one notice, chosen in the order of "One notice at a time" among those its place may show. */
 type Choice =
   | { readonly kind: 'damaged' }
+  | { readonly kind: 'appDamaged'; readonly systems: readonly UpdateSystem[] }
   | { readonly kind: 'outcome'; readonly outcome: UpdateOutcome }
   | { readonly kind: 'updated' }
   | { readonly kind: 'continue' }
@@ -177,7 +180,8 @@ export interface UpdateNoticeSlotProps {
    * Home shows the reminders and, once per start, code 29; Settings → Updates also code 33 (record §5.7). The unlock
    * screen's sheet (`gate`, T6.5) shows code 29 only, claimed like Home's once per start when the sheet renders it. T7.9
    * part C: Home and Settings → Updates show the outcomes, "Updated to version" and the older-than-drive notice too, and
-   * Home the offers; the unlock card (`card`) the outcomes and the offers only (places.json `mayShow`).
+   * Home the offers; the unlock card (`card`) the outcomes and the offers only (places.json `mayShow`). T8.3: Home and
+   * Settings → Updates also show `UPD-APP-DAMAGED` (codes-p8.json `appDamaged`).
    */
   readonly place: SlotPlace
   /** The last `updates:status` answer; null while unread or after a read that failed (then no notice). */
@@ -299,6 +303,14 @@ export function UpdateNoticeSlot({
     if (outcomeOpen && FAILURE_CODES.has(outcome.code)) choice = { kind: 'outcome', outcome }
     else if (damagedShows && !closed.has('UPD-FILE-DAMAGED-ON-DRIVE')) choice = { kind: 'damaged' }
     else if (
+      // T8.3 (record §6.9 "The re-verification (2a)"): Home and Settings → Updates only, never the unlock card or the
+      // sheet; right after the sweep's notice in the outcome rank.
+      drive.appDamaged !== null &&
+      (place === 'home' || place === 'settings') &&
+      !closedInRun.has(runKey('UPD-APP-DAMAGED', status.runningVersion))
+    ) {
+      choice = { kind: 'appDamaged', systems: drive.appDamaged.systems }
+    } else if (
       updated !== null &&
       (place === 'home' || place === 'settings') &&
       !closedInRun.has(runKey('UPD-UPDATED', updated.version))
@@ -346,6 +358,16 @@ export function UpdateNoticeSlot({
           helpOpen: false,
           tone: 'warning',
           dismiss: { kind: 'notice', onDismiss: close('UPD-FILE-DAMAGED-ON-DRIVE') },
+          kit
+        }
+        break
+      case 'appDamaged':
+        shown = {
+          // `.helpNoGoBack` until "Go back" is offered here (T7.5b hands its version in place of null).
+          message: appDamagedMessage(choice.systems, null, status.runningVersion, i18n),
+          helpOpen: false,
+          tone: 'warning',
+          dismiss: { kind: 'notice', onDismiss: closeForRun('UPD-APP-DAMAGED', status.runningVersion) },
           kit
         }
         break

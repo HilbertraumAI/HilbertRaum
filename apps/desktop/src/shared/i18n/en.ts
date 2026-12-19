@@ -2978,6 +2978,16 @@ export const en = {
     'You don’t need to do anything. The update applies to the whole drive: every system on it ' +
     '(Windows, Mac, Linux) now has version {version}. The first start on a computer can take a ' +
     'little longer than usual.',
+  'updates.outcome.appDamaged.text':
+    'HilbertRaum for {systems} on this drive is damaged or incomplete.',
+  'updates.outcome.appDamaged.help':
+    'To repair it, go back to version {version} in Settings → Updates, then install version ' +
+    '{runningVersion} again from its update file. If you no longer have that file, you can download ' +
+    'it from {address}.',
+  'updates.outcome.appDamaged.helpNoGoBack':
+    'HilbertRaum can’t repair this from here. A security program on this computer (an antivirus ' +
+    'program, for example) may be changing files on the drive: try another computer, or ask your IT ' +
+    'administrator.',
   'updates.lastAttempt.label': 'Last update attempt',
   'updates.lastAttempt.applied': 'Version {version} was installed.',
   'updates.lastAttempt.fallback': 'Version {version} didn’t start properly.',

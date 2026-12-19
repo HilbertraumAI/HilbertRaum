@@ -546,6 +546,28 @@ const EVENTS = {
     { key: 'reason', oneOf: RELEASE_NOT_WRITTEN_REASONS },
     { key: 'err', rule: 'E' },
     { key: 'syscall', rule: 'C' }
+  ],
+  /** P8 (T8.3; record §6.9 "What it logs"): the post-update hook's re-verification (2a). `version` the running app's
+   *  own; `apps` the root apps hashed, `starts` the start files of their systems at whose name an entry stands,
+   *  `damaged` the damaged systems (all three 0 with no check); `envelope` how the kept envelope read. */
+  reverified: [
+    { key: 'version', rule: 'V' },
+    { key: 'apps', rule: 'I' },
+    { key: 'starts', rule: 'I' },
+    { key: 'damaged', rule: 'I' },
+    { key: 'envelope', oneOf: ['verified', 'missing', 'invalid'] }
+  ],
+  /** P8 (T8.3; record §6.9 "What it logs", §6.10 "Who saves it, and when"): the hook's save of the previous content set
+   *  (2b). `version` the running app's own; `saved` and `added` the plan's counts (a failed save logs the counts a
+   *  saved one would); `facts` how `updates/after-update.txt` ended; `err` and `syscall` the failed call's. */
+  'content-saved': [
+    { key: 'version', rule: 'V' },
+    { key: 'saved', rule: 'I' },
+    { key: 'added', rule: 'I' },
+    { key: 'facts', oneOf: ['written', 'not-written'] },
+    { key: 'result', oneOf: ['saved', 'failed'] },
+    { key: 'err', rule: 'E' },
+    { key: 'syscall', rule: 'C' }
   ]
 } as const satisfies Readonly<Record<string, readonly UpdateLogFieldSpec[]>>
 

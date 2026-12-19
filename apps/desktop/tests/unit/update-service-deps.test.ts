@@ -138,11 +138,14 @@ function envOf(parts: { version?: string; process?: UpdateServiceEnv['process'];
       events.push(`window ${made.indexOf(this) + 1} destroyed`)
     }
   }
+  // T8.3 (a recorded setup change): `app` also answers `isPackaged` and `getAppPath`, and `process` its `resourcesPath`
+  // (the post-update hook's bundle, record §6.2), as Electron's do. _Was:_ `app: { getVersion }`, `process` without
+  // `resourcesPath`.
   const env: UpdateServiceEnv = {
-    app: { getVersion: () => parts.version ?? '0.1.66' },
+    app: { getVersion: () => parts.version ?? '0.1.66', isPackaged: false, getAppPath: () => DESKTOP_ROOT },
     dialog: { showOpenDialog, showMessageBox },
     BrowserWindow: Window as unknown as UpdateServiceEnv['BrowserWindow'],
-    process: parts.process ?? { platform: 'win32', getSystemVersion: () => '10.0.26300' }
+    process: parts.process ?? { platform: 'win32', getSystemVersion: () => '10.0.26300', resourcesPath: join(DESKTOP_ROOT, 'resources-stand-in') }
   }
   return { env, showOpenDialog, fromWebContents, showMessageBox, made, events }
 }
@@ -300,7 +303,10 @@ describe('update-service-deps: the clock, the drive\u{2019}s readers, the append
     expect(deps.fs.start).toBe(NODE_START_FS)
   })
 
-  it('the service is handed these fields and the layout it names, nothing else: step (1) and the hand-off\u{2019}s parts, no audit sink', () => {
+  // T8.3 (a recorded changed assertion; record §6.9 "The trigger": "The hook is a dependency the composition root passes
+  // to the update service"): `postUpdate` joins the fields. _Was:_ the list without it, and the title "step (1) and the
+  // hand-off's parts".
+  it('the service is handed these fields and the layout it names, nothing else: step (1), the hand-off\u{2019}s parts and the post-update hook, no audit sink', () => {
     const depsFor = updateServiceDepsFor(envOf().env)
     const layout = layoutAt('update-service-deps-layout')
     const deps = depsFor(layout)
@@ -315,10 +321,14 @@ describe('update-service-deps: the clock, the drive\u{2019}s readers, the append
       'host',
       'keys',
       'paths',
+      'postUpdate',
       'reads',
       'runningVersion',
       'startHook'
     ])
+    // A hook per service, that has run nothing at its making (it runs only from the confirmation, §6.9).
+    expect(deps.postUpdate?.state()).toEqual({ hook: false, perDrive: 'not-run', saveEnded: false, appDamaged: null })
+    expect(depsFor(layout).postUpdate).not.toBe(deps.postUpdate)
     expect(Object.keys(deps.host).sort()).toEqual(['glibc', 'osVersion', 'platform', 'uiLanguage'])
     expect(Object.keys(deps.clock).sort()).toEqual(['monotonic', 'now'])
     expect(Object.keys(deps.reads).sort()).toEqual(['buildDate', 'driveRelease', 'kitSupport', 'policy', 'rootApps'])

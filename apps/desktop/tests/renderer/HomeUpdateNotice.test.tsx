@@ -8,7 +8,8 @@ import type { PreloadApi } from '../../src/preload'
 import { __resetSupportCopyForTests } from '../../src/renderer/screens/updates/SupportCopy'
 import { takeUnheldOutcome } from '../../src/renderer/screens/updates/staged-facts'
 import { DISMISSED_REMINDERS_KEY } from '../../src/renderer/screens/updates/update-reminders'
-import { t, type MessageKey, type UiLanguage } from '../../src/shared/i18n'
+import { appDamagedMessage, type Translate } from '../../src/renderer/screens/updates/update-messages'
+import { t, tCount, type MessageKey, type UiLanguage } from '../../src/shared/i18n'
 import { UPDATE_ADDRESS } from '../../src/shared/update-address'
 import type { HandoffAnswer, ImportFileAnswer, SupportDetailsAnswer, UpdateOutcome, UpdatesStatus } from '../../src/shared/updates/import-types'
 import { deferred } from '../helpers/deferred'
@@ -1264,5 +1265,66 @@ describe('Home never takes an import’s late answer (T7.9 part C fix round 1, U
     cleanup()
     settings()
     expect(await screen.findByRole('button', { name: USE_IT })).toBeVisible()
+  })
+})
+
+// App-update T8.3 (docs/app-updates.md §6.9 "The re-verification (2a)"; §5.7 "One notice at a time" (P8), `appDamaged`;
+// notices/codes-p8.json `appDamaged`; T8.C's deck: `{systems}` the systems' short names, Windows, Mac, Linux, in the
+// order win32, darwin, linux, joined as the language joins a list): UPD-APP-DAMAGED on Home. Its rank is Settings →
+// Updates' rows (UpdatesTab.test.tsx); the unlock card never shows it (WorkspaceGate.test.tsx).
+describe('Home — UPD-APP-DAMAGED (T8.3; codes-p8.json `appDamaged`)', () => {
+  interface P8Golden {
+    appDamaged: { places: string[]; buttons: unknown[]; copyButton: boolean; keys: { text: string; help: string } }
+  }
+  const P8 = golden<P8Golden>('notices', 'codes-p8.json')
+  const COPY = 'Copy update details for support'
+  const HELP_NO_GO_BACK =
+    'HilbertRaum can’t repair this from here. A security program on this computer (an antivirus program, for example) may be ' +
+    'changing files on the drive: try another computer, or ask your IT administrator.'
+
+  it('stands on Home, naming the damaged systems in order; help `.helpNoGoBack` (no “Go back” offered); the copy button and no button of its own; `shown` once; its ✕ closes it for the run', async () => {
+    expect(P8.appDamaged.places).toContain('Home')
+    expect(P8.appDamaged).toMatchObject({ buttons: [], copyButton: true })
+    const user = userEvent.setup()
+    const { notice, mount } = await homeStart(standingStatus({ appDamaged: ['win32', 'darwin', 'linux'] }))
+    await settled()
+    expect(slotCodes()).toEqual(['UPD-APP-DAMAGED'])
+    const banner = slotNotice()!
+    expect(within(banner).getByText('HilbertRaum for Windows, Mac, and Linux on this drive is damaged or incomplete.')).toBeVisible()
+    expect(within(banner).getByText(HELP_NO_GO_BACK)).toBeInTheDocument()
+    expect(within(banner).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent ?? '').sort()).toEqual([COPY, 'Dismiss'])
+    await waitFor(() => expect(notice).toHaveBeenCalledWith({ event: 'shown', code: 'UPD-APP-DAMAGED' }))
+
+    await user.click(within(banner).getByRole('button', { name: 'Dismiss' }))
+    expect(slotCodes()).toEqual([])
+    await waitFor(() => expect(notice).toHaveBeenCalledWith({ event: 'closed', code: 'UPD-APP-DAMAGED' }))
+    // Closed for the run: Home mounted again in the same start shows it no more, and reports nothing more.
+    cleanup()
+    mount()
+    await settled()
+    expect(slotCodes()).toEqual([])
+    expect(notice.mock.calls.filter(([call]) => call?.code === 'UPD-APP-DAMAGED').map(([call]) => call?.event)).toEqual(['shown', 'closed'])
+  })
+
+  it('in German, the systems are joined as German joins a list', async () => {
+    await homeStart(standingStatus({ appDamaged: ['win32', 'linux'] }), {}, 'de')
+    await settled()
+    expect(within(slotNotice()!).getByText('HilbertRaum für Windows und Linux auf diesem Laufwerk ist beschädigt oder unvollständig.')).toBeVisible()
+  })
+
+  // The help while "Go back" is offered (record: `.help`, the two steps), which the slot passes once T7.5b offers
+  // "Go back" (its seam: `appDamagedMessage`'s `goBack`); `{address}` is the update address, as every paired code's.
+  it('the message: `.help` with the two steps while “Go back” to a version is offered, else `.helpNoGoBack`', async () => {
+    const en: Translate = { lang: 'en', t: (key, params) => t('en', key, params), tCount: (keyBase, count, params) => tCount('en', keyBase, count, params) }
+    expect(P8.appDamaged.keys.help).toContain('updates.outcome.appDamaged.help while')
+    expect(appDamagedMessage(['darwin'], { version: '1.0.0' }, '1.1.0', en)).toEqual({
+      code: 'UPD-APP-DAMAGED',
+      text: 'HilbertRaum for Mac on this drive is damaged or incomplete.',
+      detail: null,
+      help:
+        'To repair it, go back to version 1.0.0 in Settings → Updates, then install version 1.1.0 again from its update file. ' +
+        `If you no longer have that file, you can download it from ${UPDATE_ADDRESS}.`
+    })
+    expect(appDamagedMessage(['darwin'], null, '1.1.0', en).help).toBe(HELP_NO_GO_BACK)
   })
 })

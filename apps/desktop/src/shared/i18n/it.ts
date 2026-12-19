@@ -3016,6 +3016,16 @@ export const it: UiCatalog<'it'> = {
     'Non serve fare nulla. L’aggiornamento vale per l’intera unità: ogni sistema presente (Windows, ' +
     'Mac, Linux) ha ora la versione {version}. Il primo avvio su un computer può richiedere un po’ ' +
     'più di tempo del solito.',
+  'updates.outcome.appDamaged.text':
+    'HilbertRaum for {systems} on this drive is damaged or incomplete.',
+  'updates.outcome.appDamaged.help':
+    'To repair it, go back to version {version} in Settings → Updates, then install version ' +
+    '{runningVersion} again from its update file. If you no longer have that file, you can download ' +
+    'it from {address}.',
+  'updates.outcome.appDamaged.helpNoGoBack':
+    'HilbertRaum cannot repair this from here. A security program on this computer (an antivirus ' +
+    'program, for example) may be changing files on the drive: try another computer, or ask your IT ' +
+    'administrator.',
   'updates.lastAttempt.label': 'Ultimo tentativo di aggiornamento',
   'updates.lastAttempt.applied': 'È stata installata la versione {version}.',
   'updates.lastAttempt.fallback': 'La versione {version} non si è avviata correttamente.',

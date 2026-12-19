@@ -358,6 +358,27 @@ export function outcomeMessage(outcome: UpdateOutcome, runningVersion: string, i
   return paired(outcome.code, params, i18n)
 }
 
+/** The systems by their short names in `UPD-APP-DAMAGED` (P8 copy deck: "Windows, Mac, Linux"), the same in every
+ *  language. */
+const SYSTEM_SHORT_NAMES = { win32: 'Windows', darwin: 'Mac', linux: 'Linux' } as const satisfies Record<UpdateSystem, string>
+
+/**
+ * `UPD-APP-DAMAGED` (T8.3; record §6.9 "The re-verification (2a)"; P8 copy deck): `{systems}` the damaged systems in
+ * the order Windows, Mac, Linux, joined as the UI language joins a list. Its help is the two steps
+ * (`updates.outcome.appDamaged.help`) while "Go back" to `goBack.version` is offered, else
+ * `updates.outcome.appDamaged.helpNoGoBack`.
+ */
+export function appDamagedMessage(systems: readonly UpdateSystem[], goBack: { readonly version: string } | null, runningVersion: string, i18n: Translate): UpdateMessage {
+  const { t, lang } = i18n
+  const names = SYSTEM_ORDER.filter((system) => systems.includes(system)).map((system) => SYSTEM_SHORT_NAMES[system])
+  const text = t('updates.outcome.appDamaged.text', { systems: new Intl.ListFormat(lang, { style: 'long', type: 'conjunction' }).format(names) })
+  const help =
+    goBack !== null
+      ? t('updates.outcome.appDamaged.help', { version: goBack.version, runningVersion, address: UPDATE_ADDRESS })
+      : t('updates.outcome.appDamaged.helpNoGoBack')
+  return { code: 'UPD-APP-DAMAGED', text, detail: null, help }
+}
+
 /** "Updated to version" (T7.5a part B; P7 copy deck §3.7; record §5.7 "`UPD-UPDATED`"): `{version}` the confirmed one. */
 export function updatedMessage(updated: UpdatesUpdated, i18n: Translate): UpdateMessage {
   return paired('UPD-UPDATED', { version: updated.version }, i18n)

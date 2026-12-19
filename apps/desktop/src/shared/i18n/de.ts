@@ -3004,6 +3004,16 @@ export const de: Record<keyof typeof en, string> = {
     'Du musst nichts weiter tun. Das Update gilt für das ganze Laufwerk: Jedes System darauf ' +
     '(Windows, Mac, Linux) hat jetzt Version {version}. Der erste Start an einem Computer kann etwas ' +
     'länger dauern als sonst.',
+  'updates.outcome.appDamaged.text':
+    'HilbertRaum für {systems} auf diesem Laufwerk ist beschädigt oder unvollständig.',
+  'updates.outcome.appDamaged.help':
+    'Um das zu reparieren, kehre unter Einstellungen → Updates zu Version {version} zurück und ' +
+    'installiere Version {runningVersion} danach noch einmal aus ihrer Update-Datei. Wenn du diese ' +
+    'Datei nicht mehr hast, kannst du sie unter {address} herunterladen.',
+  'updates.outcome.appDamaged.helpNoGoBack':
+    'HilbertRaum kann das von hier aus nicht reparieren. Vielleicht verändert ein ' +
+    'Sicherheitsprogramm auf diesem Computer (zum Beispiel ein Virenscanner) Dateien auf dem ' +
+    'Laufwerk: Versuch es an einem anderen Computer oder wende dich an deine IT-Betreuung.',
   'updates.lastAttempt.label': 'Letzter Update-Versuch',
   'updates.lastAttempt.applied': 'Version {version} wurde installiert.',
   'updates.lastAttempt.fallback': 'Version {version} ist nicht richtig gestartet.',

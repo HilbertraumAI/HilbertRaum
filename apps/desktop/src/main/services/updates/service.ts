@@ -94,6 +94,7 @@ import { foldMemberName } from './member-name'
 import { olderThanDrive as olderThanDriveOf } from './older-than-drive'
 import { isOutcomeCode, lastAttemptOf, noticeRequestOf, outcomeOf, readSeenLine, withOffer, writeSeenLine, type OutcomeRead } from './outcome'
 import type { PayloadInput } from './payload'
+import type { PostUpdateHook } from './post-update'
 import {
   UPDATES_FOLDER,
   carryOutSweep,
@@ -248,6 +249,10 @@ export interface UpdateServiceDeps {
   readonly startHook?: Pick<Step1, 'decide' | 'remove'>
   /** What `updates:handoff` and the offer are handed (T7.1). */
   readonly handoff: HandoffDeps
+  /** The post-update hook (F-22 "P8 adds", record §6.9; T8.3), built by update-service-deps.ts: started right after the
+   *  start confirmation, in the same run of `confirm()`, and never awaited. A service built without it confirms alone,
+   *  as P7's golden `confirm/` states. */
+  readonly postUpdate?: PostUpdateHook
 }
 
 /** #935's question and #888's save as `updates:handoff` awaits them: go on, or the hand-off is aborted. */
@@ -1140,8 +1145,16 @@ class Service implements UpdateService {
       offer: null,
       outcome: null,
       lastAttempt: null,
-      olderThanDrive: this.keptOlderThanDrive()
+      olderThanDrive: this.keptOlderThanDrive(),
+      // T8.3 (record §6.9 "The re-verification (2a)", §5.7): the damaged systems this process's hook found.
+      appDamaged: this.appDamaged()
     }
+  }
+
+  /** `drive.appDamaged`: the systems the post-update hook's (2a) found damaged in this process, or null. */
+  private appDamaged(): { readonly systems: readonly UpdateSystem[] } | null {
+    const systems = quietly<readonly UpdateSystem[] | null>(null, () => this.deps.postUpdate?.state().appDamaged ?? null)
+    return systems === null || systems.length === 0 ? null : { systems: [...systems] }
   }
 
   /** Whether `status` reads the drive now (§3.5's 250 ms rule, as `lastReads` decides it): no reads kept, or the kept
@@ -1592,9 +1605,33 @@ class Service implements UpdateService {
         append: (event, fields) => this.appendLine(event, fields),
         newlyConfirmed: () => this.newlyConfirmed(ctx, found.dir, running)
       })
+      this.startPostUpdate(drive.rootPath, found.dir, running)
     } catch (error) {
       report('the start confirmation failed', error)
     }
+  }
+
+  /** The post-update hook's run (record §6.9 "The trigger"), after this run's confirmation; the hook decides the rest of
+   *  its trigger. Not awaited, so the confirmation ends and the status, unlock, lock and quit never wait for it; a
+   *  rejection is reported. */
+  private startPostUpdate(rootPath: string, updatesDir: string, running: string): void {
+    const hook = this.deps.postUpdate
+    if (hook === undefined) return
+    const platform = this.deps.host.platform
+    void hook
+      .run({
+        root: rootPath,
+        updatesDir,
+        platform,
+        system: systemOf(platform),
+        runningVersion: running,
+        keys: this.deps.keys,
+        envelopes: this.envelopes,
+        log: (event, fields) => {
+          this.appendLine(event, fields)
+        }
+      })
+      .catch((error: unknown) => report('the post-update hook failed', error))
   }
 
   /** A newly made `confirmed/<V>_<os>`, right after its line: `UPD-UPDATED` with the kept envelope's summary (null when
@@ -1666,6 +1703,7 @@ class Service implements UpdateService {
     const drive = this.driveStatus(this.run)
     if (drive.kind !== 'prepared') return false
     if (code === 'UPD-FILE-DAMAGED-ON-DRIVE') return drive.notice !== null
+    if (code === 'UPD-APP-DAMAGED') return drive.appDamaged !== null
     if (code === 'UPD-POLICY-UNREADABLE') return drive.policy.file === 'unreadable'
     const reads = await this.answeredNoticeReads(drive)
     if (code === 'UPD-READY') return reads.offer?.kind === 'ready'

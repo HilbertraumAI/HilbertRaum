@@ -10,7 +10,7 @@
 // user text.
 
 import type { UiLanguage } from '../i18n/languages'
-import type { AcceptedFile, AcceptedPayload, EnvelopeRefusal, NoParams, PayloadRefusal, UpdateNotice, UpdateRefusal } from './types'
+import type { AcceptedFile, AcceptedPayload, EnvelopeRefusal, NoParams, PayloadRefusal, UpdateNotice, UpdateRefusal, UpdateSystem } from './types'
 
 /**
  * P6's twelve refusal codes (§3.5 "The types"; table B.9), and P7's `UPD-SYNCED-FOLDER` (T7.1: §5.4 "The app's
@@ -244,6 +244,9 @@ export type SupportEndStatus = { readonly state: 'month'; readonly month: string
  * offer is; `outcome` is null for the rest of the process once the window's `closed` of it counted. `olderThanDrive`
  * (§5.7 "Older than the drive"; T7.9 part B) is the service's own state: the newer version the drive holds, from the
  * start's answer or the first later "yes", kept for the process; while it is set `staged` and `offer` are null.
+ * `appDamaged` (P8, T8.3: §6.9 "The re-verification (2a)", §5.7) is the service's own state too: the systems whose root
+ * app or start file's name this process's post-update hook found damaged, in the order win32, darwin, linux; null when
+ * it found none or did not check.
  */
 export type UpdatesDriveStatus =
   | { readonly kind: 'none' }
@@ -261,6 +264,7 @@ export type UpdatesDriveStatus =
       readonly outcome: UpdateOutcome | null
       readonly lastAttempt: UpdateLastAttempt | null
       readonly olderThanDrive: { readonly version: string } | null
+      readonly appDamaged: { readonly systems: readonly UpdateSystem[] } | null
     }
 
 /** The eleven outcome notices (§5.8 table B.9): one per `last-result.txt` code that shows a notice, `UPD-FALLBACK-AGAIN`
@@ -441,9 +445,11 @@ export interface SupportDetailsAnswer {
 // ---- P7's notice channel (T7.9 part A; record §5.7 "The notice channel", "When a shown notice is logged")
 
 /** The notice channel's codes (§5.7 "The notice channel"), a closed list: PR-6b's notices, the two offers,
- *  `UPD-OLDER-THAN-DRIVE`, `UPD-UPDATED` and the eleven outcome codes. The list itself is main's (outcome.ts). */
+ *  `UPD-OLDER-THAN-DRIVE`, `UPD-UPDATED`, the eleven outcome codes and P8's `UPD-APP-DAMAGED` (§6.9). The list itself is
+ *  main's (outcome.ts). */
 export type UpdateNoticeCode =
   | 'UPD-FILE-DAMAGED-ON-DRIVE'
+  | 'UPD-APP-DAMAGED'
   | 'UPD-POLICY-UNREADABLE'
   | 'UPD-AGE-REMINDER'
   | 'UPD-SUPPORT-ENDED'

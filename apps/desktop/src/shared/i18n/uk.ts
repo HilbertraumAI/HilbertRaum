@@ -2990,6 +2990,16 @@ export const uk: UiCatalog<'uk'> = {
     'Вам нічого не потрібно робити. Оновлення поширюється на весь диск: для кожної системи на ньому ' +
     '(Windows, Mac, Linux) тепер є версія {version}. Перший запуск на компʼютері може тривати трохи ' +
     'довше, ніж зазвичай.',
+  'updates.outcome.appDamaged.text':
+    'HilbertRaum for {systems} on this drive is damaged or incomplete.',
+  'updates.outcome.appDamaged.help':
+    'To repair it, go back to version {version} in Settings → Updates, then install version ' +
+    '{runningVersion} again from its update file. If you no longer have that file, you can download ' +
+    'it from {address}.',
+  'updates.outcome.appDamaged.helpNoGoBack':
+    'HilbertRaum cannot repair this from here. A security program on this computer (an antivirus ' +
+    'program, for example) may be changing files on the drive: try another computer, or ask your IT ' +
+    'administrator.',
   'updates.lastAttempt.label': 'Остання спроба оновлення',
   'updates.lastAttempt.applied': 'Версію {version} встановлено.',
   'updates.lastAttempt.fallback': 'Версія {version} не запустилася належним чином.',

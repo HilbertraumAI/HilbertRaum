@@ -59,10 +59,12 @@ const NOTICE_CODES: Readonly<Record<UpdateNoticeCode, true>> = {
   'UPD-BLOCKED': true,
   'UPD-RESTORED': true,
   'UPD-UNKNOWN-RESULT': true,
-  'UPD-SYNCED-FOLDER': true
+  'UPD-SYNCED-FOLDER': true,
+  // P8 (T8.3; record §6.9 "The re-verification (2a)"): appended, so each code before it keeps its place.
+  'UPD-APP-DAMAGED': true
 }
 
-/** The 21 codes, frozen: the channel's argument check and the `notice` event's closed list (update-log.ts). */
+/** The 22 codes, frozen: the channel's argument check and the `notice` event's closed list (update-log.ts). */
 export const UPDATE_NOTICE_CODES: readonly UpdateNoticeCode[] = Object.freeze(Object.keys(NOTICE_CODES) as UpdateNoticeCode[])
 
 /** Whether `value` is one of the channel's codes, byte for byte (the table's own keys only). */

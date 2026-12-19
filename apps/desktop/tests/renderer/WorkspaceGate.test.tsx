@@ -2254,6 +2254,26 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       expect(codesIn(card())).toEqual([])
     })
 
+    // App-update T8.3 (docs/app-updates.md §6.9 "The re-verification (2a)": "after the unlock (never on the unlock card,
+    // whose row in §5.7 stays)"; notices/codes-p8.json `appDamaged.never`): UPD-APP-DAMAGED stands in no place of the
+    // unlock screen, and the card's own notice is not held back by it.
+    it('UPD-APP-DAMAGED is never on the unlock card nor in the sheet\u{2019}s slot (codes-p8.json `appDamaged.never`)', async () => {
+      const P8 = golden<{ appDamaged: { places: string[]; never: string[] } }>('notices', 'codes-p8.json')
+      expect(P8.appDamaged.never).toEqual([CARD])
+      expect(P8.appDamaged.places).not.toContain(CARD)
+      const user = await unlockStart(standingStatus({ appDamaged: ['win32', 'darwin'] }))
+      expect(codesIn(card())).toEqual([])
+      const sheet = await openSheet(user)
+      await act(async () => {})
+      expect(codesIn(sheet)).toEqual([])
+      await closeSheet(user, sheet)
+    })
+
+    it('UPD-APP-DAMAGED beside an outcome: the card shows the outcome', async () => {
+      await unlockStart(standingStatus({ appDamaged: ['win32'], outcome: 'UPD-FALLBACK' }))
+      expect(codesIn(card())).toEqual(['UPD-FALLBACK'])
+    })
+
     it('mayShow, the create form: no notice place, whatever stands', async () => {
       stubGate(standingStatus({ outcome: 'UPD-FALLBACK', offer: 'UPD-READY', updated: 'UPD-UPDATED', reminder: 'UPD-AGE-REMINDER' }))
       const user = userEvent.setup()

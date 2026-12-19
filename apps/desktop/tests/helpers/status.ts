@@ -230,6 +230,8 @@ export function preparedDrive(
     outcome: null,
     lastAttempt: null,
     olderThanDrive: null,
+    // App-update T8.3 (record §5.7 `appDamaged`, P8 adds): no system found damaged by this process's after-update check.
+    appDamaged: null,
     ...over
   }
 }
@@ -271,6 +273,8 @@ export interface NoticeStanding {
   readonly policy?: string
   readonly reminder?: string
   readonly olderThanDrive?: string
+  /** App-update T8.3 (notices/codes-p8.json `appDamaged`): `UPD-APP-DAMAGED` for these systems (`status.drive.appDamaged`). */
+  readonly appDamaged?: ReadonlyArray<'win32' | 'darwin' | 'linux'>
 }
 
 /** places.json `mayShow`'s items, each as one thing standing alone, and the code a place that may show it shows. */
@@ -308,7 +312,8 @@ export function standingStatus(standing: NoticeStanding): UpdatesStatus {
     ...(standing.updated !== undefined ? { updated: { version: running, summary: null } } : {}),
     ...(standing.sweep !== undefined ? { notice: { code: 'UPD-FILE-DAMAGED-ON-DRIVE', params: {} } } : {}),
     ...(standing.policy !== undefined ? { policy: { install: 'allowed', maxVersion: null, file: 'unreadable' } } : {}),
-    ...(standing.olderThanDrive !== undefined ? { olderThanDrive: { version: '0.3.0' } } : {})
+    ...(standing.olderThanDrive !== undefined ? { olderThanDrive: { version: '0.3.0' } } : {}),
+    ...(standing.appDamaged !== undefined ? { appDamaged: { systems: [...standing.appDamaged] } } : {})
   })
   if (offer?.kind === 'ready') drive = { ...drive, staged: { version: offer.version }, offer }
   else if (offer?.kind === 'continue') drive = { ...drive, inProgress: true, offer }

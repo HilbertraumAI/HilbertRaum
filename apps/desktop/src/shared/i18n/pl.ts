@@ -3008,6 +3008,16 @@ export const pl: UiCatalog<'pl'> = {
     'Nie musisz nic robić. Aktualizacja dotyczy całego dysku: każdy system na nim (Windows, Mac, ' +
     'Linux) ma teraz wersję {version}. Pierwsze uruchomienie na danym komputerze może potrwać nieco ' +
     'dłużej niż zwykle.',
+  'updates.outcome.appDamaged.text':
+    'HilbertRaum for {systems} on this drive is damaged or incomplete.',
+  'updates.outcome.appDamaged.help':
+    'To repair it, go back to version {version} in Settings → Updates, then install version ' +
+    '{runningVersion} again from its update file. If you no longer have that file, you can download ' +
+    'it from {address}.',
+  'updates.outcome.appDamaged.helpNoGoBack':
+    'HilbertRaum cannot repair this from here. A security program on this computer (an antivirus ' +
+    'program, for example) may be changing files on the drive: try another computer, or ask your IT ' +
+    'administrator.',
   'updates.lastAttempt.label': 'Ostatnia próba aktualizacji',
   'updates.lastAttempt.applied': 'Zainstalowano wersję {version}.',
   'updates.lastAttempt.fallback': 'Wersja {version} nie uruchomiła się prawidłowo.',
