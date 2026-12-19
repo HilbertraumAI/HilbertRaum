@@ -451,6 +451,17 @@ interface Status {
   }
 }
 const status = (app: AppRun): Promise<Status> => page(app).eval<Status>('window.api.updatesStatus()', 30_000)
+/** `status.drive.goBack` once it stands, polled within `ms`. `updates:status` answers from drive reads up to 250 ms old
+ *  (§3.5, `DRIVE_READS_MS`), and the offer is one of those reads, so a read right after (2b) may still be the page's
+ *  own from before it (CI walk run 50541965332, H3 on windows-2025: null 174 ms after the window). */
+async function goBackOf(app: AppRun, ms = 10_000): Promise<{ readonly version: string } | null> {
+  const until = Date.now() + ms
+  for (;;) {
+    const offer = (await status(app)).drive.goBack ?? null
+    if (offer !== null || Date.now() > until) return offer
+    await nap(300)
+  }
+}
 /** The page's wait for an import's end: the staged version once the import is idle and the drive prepared (300 s). */
 const STAGED_POLL =
   "const end = Date.now() + 300000; for (;;) { const s = await window.api.updatesStatus(); const v = s.drive.kind === 'prepared' && s.drive.staged ? s.drive.staged.version : null; if (s.import.state === 'idle' && v) return { version: v, state: s.import.state }; if (Date.now() > end) return { version: v, state: s.import.state }; await w.sleep(300) }"
@@ -1615,7 +1626,7 @@ async function h3(r: Row): Promise<void> {
   expect(damaged.drive.appDamaged, 'status: the damaged system').toEqual({ systems: ['win32'] })
   // T7.5b step 2: since "Go back" (§6.10) it is offered here (vA in previous/, vB confirmed, (2b) ended), so the help is
   // the two steps (§6.9 "The re-verification (2a)": `.help` while "Go back" is offered, else `.helpNoGoBack`).
-  expect(damaged.drive.goBack ?? null, 'status: "Go back" offered (T7.5b)').toEqual({ version: VA })
+  expect(await goBackOf(vb), 'status: "Go back" offered (T7.5b)').toEqual({ version: VA })
   expect(await settledBody(r, vb, '.gate-card', 'the unlock card'), 'the unlock card shows no app-damaged notice').not.toContain(text)
   await toShell(r, vb)
   await page(vb).run('return await w.home()', 30_000)
@@ -1848,12 +1859,13 @@ const goBackLinesOf = (since: readonly string[], os: string): string[] =>
     .filter((l) => new RegExp(`^${appWriter} ${os} (go-back|release-written|content-restored|handoff-\\S+) `).test(l))
     .map((l) => untimed(l).replace(/ ms=\d+$/, ' ms='))
 /** The apply's lines in reverse on a root of one system's artifact (golden journal-states/apply.json `back-app`; its
- *  writer the hand-off's version, vB), `waited`'s count emptied. */
+ *  writer the hand-off's version, vB), `waited`'s count emptied: golden `{wait0}`, `attempts=<n>` from apply.cmd and
+ *  `s=<n>` from apply.sh (journal-states/schema.md; CI walk run 50541965332 read `waited s=1` on Linux and macOS). */
 const backApplyLines = (os: string): string[] => {
   const w = `${applyWriter(VB)} ${os}`
   return [
     `${w} started by=app`,
-    `${w} waited attempts=`,
+    `${w} waited ${os === 'win32' ? 'attempts' : 's'}=`,
     `${w} journal mode=back to=${VA}`,
     `${w} moved os=${os} dir=out version=${VB}`,
     `${w} moved os=${os} dir=in version=${VA}`,
@@ -1867,7 +1879,7 @@ const backApplyLines = (os: string): string[] => {
 const backApplyLinesOf = (since: readonly string[], os: string): string[] =>
   since
     .filter((l) => l.startsWith(`${applyWriter(VB)} ${os} `))
-    .map((l) => untimed(l).replace(/ d="[^"]*"$/, '').replace(/ waited attempts=\d+.*$/, ' waited attempts='))
+    .map((l) => untimed(l).replace(/ d="[^"]*"$/, '').replace(/ waited (attempts|s)=\d+.*$/, ' waited $1='))
 
 /** handoff.txt of a `back` hand-off (§5.3 and §6.10): pid, version, budget, os, boot, then `mode back` and `to vA`, each
  *  once, in that order; answers its problems. */
@@ -1987,8 +1999,7 @@ async function gb1(r: Row): Promise<void> {
   const vb = await r.bare(root, at(root, exeName(VB)))
   await english(vb)
   await toShell(r, vb)
-  const before = await status(vb)
-  expect(before.drive.goBack ?? null, '(2b) status.drive.goBack under vB, the hook passed').toEqual({ version: VA })
+  expect(await goBackOf(vb), '(2b) status.drive.goBack under vB, the hook passed').toEqual({ version: VA })
   expect(keptShas(root), '(a) the kept files under vB').toEqual(kept)
   expect((await gbSkills(vb)).map((s) => [s.source, s.enabled]), '(b) the user skill under vB').toEqual([['user', true]])
   for (const [path] of ADDED_ON_A_WALK_ROOT) expect(fs.existsSync(at(root, ...path.split('/'))), `before Go back: ${path} (the hook added it)`).toBe(true)
@@ -2082,7 +2093,7 @@ async function bashGb1(r: bash.BashRow): Promise<void> {
   const vb = await r.bare(root, VB)
   await english(vb)
   await toShell(r, vb)
-  expect((await status(vb)).drive.goBack ?? null, '(2b) status.drive.goBack under vB').toEqual({ version: VA })
+  expect(await goBackOf(vb), '(2b) status.drive.goBack under vB').toEqual({ version: VA })
   for (const [path] of ADDED_ON_A_WALK_ROOT) expect(fs.existsSync(at(root, ...path.split('/'))), `before Go back: ${path}`).toBe(true)
   const chat: GbChat = { id: '', title: `GB1 walk chat ${bwalk.run.id}`, text: '' }
   chat.id = await page(vb).run<string>(`return (await window.api.createConversation({ title: ${JSON.stringify(chat.title)} })).id`, 60_000)
