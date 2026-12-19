@@ -58,3 +58,10 @@ script as `../../readers/f13-drive-release/expected-record.json` is (two spaces,
 
 **Note, 2026-12-19 (T7.5b's STOP 1; the orchestrator):** `offered.json`'s `offered` and `version` are read from
 `updates:status`'s `drive.goBack`, a field the record now names (5.7 `drive`, 1.6 F-14 P8 adds); no case changes.
+
+**Correction, 2026-12-19 (T7.5b's STOP 3; the orchestrator, from the record):** `after-lock.json`
+`gb03-continue-going-back-at-the-cap` built `finish-1` to `finish-3` of this computer and boot with a dead pid and no
+`started`, a folder the start step removes as `stuck` (record 5.4 "A3" (b)), so the call would find no folder and
+answer `none`. It had no `atStart`, which `../handoff/schema.md` requires for such a case. It now carries
+`../handoff/cap.json` `cap-b-boot-300-is-this-boot`'s `atStart` (`folder` `left`, `reason` `in-progress`, `finish-3`
+put in place after the start step) and its `given`; every expected value stands. No other case changes.

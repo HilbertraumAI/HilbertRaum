@@ -82,6 +82,14 @@
     {
       "id": "gb03-continue-going-back-at-the-cap",
       "why": "5.8 \"F-20 (P8 adds)\": a \"Continue going back\" run at the finish-<n> cap appends the line with mode=back; 5.4 (b); its version handoff.txt's (P7's rule for continue); c57dbdcc: the cap of three shows updates.goBack.blocked.*",
+      "atStart": {
+        "folder": "left",
+        "reason": "in-progress",
+        "set": {
+          "updates/applying/finish-3": null
+        }
+      },
+      "given": "finish-3 came after the start step; before it one try was left, so step (1) left the folder",
       "drive": {
         "base": "back-folder",
         "set": {
