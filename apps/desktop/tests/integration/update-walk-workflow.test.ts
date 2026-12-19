@@ -9,6 +9,7 @@ import { tempRoot } from '../helpers/db-fixtures'
 import { hangBudgetMs } from '../helpers/hang-budget'
 import { REPO_ROOT, repoText } from '../helpers/repo-files'
 import { VA, VB } from '../helpers/update-walk'
+import { BASH_ONLY_ROWS } from '../helpers/update-walk-bash'
 
 // App-update P11a T11.1 (plan W-35 and §5 P11a; P11a entry decisions A1 and rows 3, 4, 5; CF-49, CF-92; G-4 (d);
 // docs/app-updates.md §10.4): the workflow that runs the packaged update walk (tests/manual/update-walk.test.ts, as built)
@@ -35,6 +36,8 @@ import { VA, VB } from '../helpers/update-walk'
 // installs ImageMagick when its `import` is missing (the walk's pictures of the display), and a failed install of it
 // fails nothing; on a failure only, each bash job checks its walk logs folders as the run artifact is checked and
 // uploads them for one day (`walk-diag-<macos|linux>-run-<id>-<attempt>`), the upload only after a passed check.
+// App-update T8.3 step 2: part 1 gains H1 to H4 (windows-2025 walks them whole), and the bash jobs H1 (both) and H4-mac
+// (macOS only, a row outside PART_ROWS: update-walk-bash.ts's BASH_ONLY_ROWS), so their part 1 filters differ by job.
 
 const WORKFLOW = '.github/workflows/update-walk.yml'
 const WALK_TEST = 'apps/desktop/tests/manual/update-walk.test.ts'
@@ -75,8 +78,17 @@ const POSIX_ZIP: Record<PosixJobId, string> = { 'macos-15': 'darwin-arm64', 'ubu
  *  publishing; on macOS with release.yml's switch that skips the signing identity lookup. */
 const POSIX_CACHE_BUILD = 'npm run package -- -- --publish never'
 const POSIX_CACHE_ENV: Record<PosixJobId, Record<string, string> | undefined> = { 'macos-15': { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }, 'ubuntu-24-04': undefined }
-/** A1 on macOS and Linux: the build (part 0), W1 and K1 (part 1), F-E (part 3); G0 (subst, decoys) is Windows-only. */
-const POSIX_FILTERS = { '1': '(W1|K1):', '3': '(F-E):' } as const
+/** A1 on macOS and Linux: the build (part 0), W1 and K1 (part 1), F-E (part 3); G0 (subst, decoys) is Windows-only.
+ *  T8.3: H1 (the post-update hook) in part 1 on both, H4-mac (the app skills) on macOS only. */
+const POSIX_FILTERS: Record<PosixJobId, { '1': string; '3': string }> = {
+  'macos-15': { '1': '(W1|H1|K1|H4-mac):', '3': '(F-E):' },
+  'ubuntu-24-04': { '1': '(W1|H1|K1):', '3': '(F-E):' }
+}
+/** The rows each filter selects, in the test file's order. */
+const POSIX_ROWS: Record<PosixJobId, { '1': string[]; '3': string[] }> = {
+  'macos-15': { '1': ['W1', 'H1', 'K1', 'H4-mac'], '3': ['F-E'] },
+  'ubuntu-24-04': { '1': ['W1', 'H1', 'K1'], '3': ['F-E'] }
+}
 const POSIX_ROW_CHECK = 'node scripts/release/walk-row-check.mjs "$WALK_ROWS"'
 /** A3: the walk's two versions in each artifact's name, then the run id and its attempt. Review S3-1: the versions are
  *  update-walk.ts's own, so a bump there that the workflow's literal names miss fails here, on the pull request. */
@@ -330,7 +342,8 @@ describe('update-walk.yml: the cache, the build and the walk (A1; CF-49; G-4 (d)
   it('selects with each -t pattern exactly the rows it names, read from update-walk.test.ts’s titles (A1: W1 imports and applies, K1 parks and recovers, F-E falls back)', () => {
     const { suites, partRows } = walkRows()
     for (const part of ['1', '3']) {
-      expect(suites.get(part)?.tests.map((t) => t.split(':')[0]), `part ${part}'s titles are its PART_ROWS`).toEqual(partRows.get(part))
+      // T8.3: then the part's bash-only rows (H4-mac, last in part 1), which PART_ROWS leaves out.
+      expect(suites.get(part)?.tests.map((t) => t.split(':')[0]), `part ${part}'s titles are its PART_ROWS, then its bash-only rows`).toEqual([...(partRows.get(part) ?? []), ...(BASH_ONLY_ROWS[part] ?? [])])
     }
     expect(selected('1', ARM_FILTERS['1'])).toEqual(['G0', 'W1', 'K1'])
     expect(selected('3', ARM_FILTERS['3'])).toEqual(['G0', 'F-E'])
@@ -465,16 +478,16 @@ describe('update-walk.yml: the macOS and Linux jobs (P11a T11.1b; A1, A3)', () =
     expect(workflowText()).not.toMatch(/APPIMAGE_EXTRACT_AND_RUN/)
   })
 
-  it('walks A1’s rows: part 0, then W1 and K1, then F-E, each filter selecting exactly those rows, and checks after the last part that each passed', () => {
-    expect(selected('1', POSIX_FILTERS['1'])).toEqual(['W1', 'K1'])
-    expect(selected('3', POSIX_FILTERS['3'])).toEqual(['F-E'])
-    const rows = [...selected('1', POSIX_FILTERS['1']).map((r) => `1:${r}`), ...selected('3', POSIX_FILTERS['3']).map((r) => `3:${r}`)].join(' ')
+  it('walks A1’s rows and T8.3’s: part 0, then W1, H1 and K1 (and H4-mac on macOS), then F-E, each filter selecting exactly those rows, and checks after the last part that each passed', () => {
     for (const job of POSIX_JOB_IDS) {
+      expect(selected('1', POSIX_FILTERS[job]['1']), job).toEqual(POSIX_ROWS[job]['1'])
+      expect(selected('3', POSIX_FILTERS[job]['3']), job).toEqual(POSIX_ROWS[job]['3'])
+      const rows = [...selected('1', POSIX_FILTERS[job]['1']).map((r) => `1:${r}`), ...selected('3', POSIX_FILTERS[job]['3']).map((r) => `3:${r}`)].join(' ')
       const steps = stepsOf(job)
       expect(steps.filter(isWalk).map(walkOf), job).toEqual([
         { part: '0', filter: null, stick: null },
-        { part: '1', filter: POSIX_FILTERS['1'], stick: null },
-        { part: '3', filter: POSIX_FILTERS['3'], stick: null }
+        { part: '1', filter: POSIX_FILTERS[job]['1'], stick: null },
+        { part: '3', filter: POSIX_FILTERS[job]['3'], stick: null }
       ])
       for (const s of steps.filter(isWalk)) {
         expect(s['working-directory'], job).toBe('apps/desktop')

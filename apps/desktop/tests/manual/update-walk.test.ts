@@ -5,9 +5,11 @@
 //
 // Skipped unless HILBERTRAUM_UPDATE_WALK=1. HILBERTRAUM_UPDATE_WALK_PART picks the part (times: the last run, 2026-12-14):
 //   0  builds vA 0.1.66-e2e, vB 0.1.67-e2e and the stub, and signs the seven update files (about 8 min; no window);
-//   1  G0, W1, K1, K1b, K2, K3, K4, K5 (about 16 min);
+//   1  G0, W1, H1, H2, H3, H4 (app-update T8.3: the post-update hook, the reconcile, UPD-APP-DAMAGED, the model
+//      manifests' overlay), K1, K1b, K2, K3, K4, K5 (about 18.5 min, 2026-12-19);
 //   2  G0, R, M1, M2, M3, M4, X1, CE3, D1, OD-2 (about 14 min);
-//   3  G0, W2-NA, K-NA, W-E, K-E, F-E, then the final teardown (about 6 min; HILBERTRAUM_UPDATE_WALK_STICK);
+//   3  G0, W2-NA, K-NA, W-E, H5-E (T8.3: the hook's times on the stick), K-E, F-E, then the final teardown (about 6 min
+//      before H5-E; HILBERTRAUM_UPDATE_WALK_STICK = <letter>:\HR-P7\T7.7b or <letter>:\HR-P8\T8.3);
 //   4  (P11a T11.8, Windows only, this box; design.md §1.1 and §1.2 as ruled) G0, PO (an older version on the browser
 //      profile a newer one wrote), TK-S and TK-O (a second Kit on this computer, the same and another version: K1 in the
 //      run folder, K2 on the USB 3 stick's walk folder HILBERTRAUM_UPDATE_WALK_TIMING_E = <letter>:\HR-P11a\T11.8), the
@@ -49,10 +51,11 @@
 //
 // While a part runs the walk owns this computer's focus, its clipboard (saved and put back around each support read)
 // and its native dialogs: nobody may use the box. Windows x64, and (P11a T11.1b, entry decision A1) macOS arm64 and
-// Linux x64 for A1's rows only: part 0's builds of that system, W1 and K1 (part 1, `-t '(W1|K1):'`) and F-E (part 3,
-// `-t '(F-E):'`), with update-walk-bash.ts's means (the start file as a user starts it; the native open dialog through
-// System Events or xdotool under the walk's own Xvfb; K1 parked at B-2, the in-move, by a PATH stub for mv, and recovered
-// by the start file's resume; F-E's fallback through the start file's counter). Every other row refuses there by name,
+// Linux x64 for A1's rows and two of T8.3's only: part 0's builds of that system, W1, H1 and K1 (part 1,
+// `-t '(W1|H1|K1):'`; macOS adds H4-mac, the app skills, `-t '(W1|H1|K1|H4-mac):'`) and F-E (part 3, `-t '(F-E):'`),
+// with update-walk-bash.ts's means (the start file as a user starts it; the native open dialog through System Events or
+// xdotool under the walk's own Xvfb; K1 parked at B-2, the in-move, by a PATH stub for mv, and recovered by the start
+// file's resume; F-E's fallback through the start file's counter). Every other row refuses there by name,
 // and part 3's final teardown does not run there (the job packs the builds after the walk, A3). Run it from apps/desktop
 // with `--maxWorkers=1 --no-file-parallelism`, one file, no other vitest run at the same time.
 //
@@ -86,6 +89,7 @@ import { en } from '../../src/shared/i18n/en'
 import type { WorkspaceStateInfo } from '../../src/shared/types'
 import { UNLOCK_FAILURE_KEYS, startFailureKey } from '../../src/shared/workspace-failure-keys'
 import { hangBudgetMs, testBudgetMs } from '../helpers/hang-budget'
+import { REPO_ROOT } from '../helpers/repo-files'
 import * as bash from '../helpers/update-walk-bash'
 import {
   type AppRun,
@@ -121,6 +125,8 @@ import {
   TIMING_E_VARIABLE,
   type UpdateId,
   UNTIL_VARIABLE,
+  ADDED_ON_A_WALK_ROOT,
+  HOOK_EVENTS,
   VA,
   VB,
   WALK_PACKAGE,
@@ -147,12 +153,16 @@ import {
   checkT,
   checkUsb2,
   clipboardText,
+  committedBytes,
   comparable,
   exeName,
   fileSha,
   filesIn,
   freeBytes,
   freePort,
+  hasRevision,
+  hookLinesOf,
+  hookOutputs,
   hostFacts,
   inJob,
   isLine,
@@ -161,10 +171,12 @@ import {
   lastBoxPress,
   lastPart,
   lastResultLines,
+  lineTime,
   makeBuilds,
   minimize,
   nap,
   nsFolders,
+  ownedHashLines,
   postClose,
   processes,
   psText,
@@ -179,6 +191,7 @@ import {
   scriptChecked,
   securityState,
   setClipboardText,
+  sha256,
   statedMinutes,
   stickParent,
   stickRunDirs,
@@ -212,9 +225,9 @@ const DOC_TITLE = 'walk-doc'
 /** Each part's rows (F10): every one of every part up to the last (Q12) must have passed in this run before the final
  *  teardown removes the run folder; a row whose name is not its part's is refused. */
 const PART_ROWS: Record<string, readonly string[]> = {
-  '1': ['G0', 'W1', 'K1', 'K1b', 'K2', 'K3', 'K4', 'K5'],
+  '1': ['G0', 'W1', 'H1', 'H2', 'H3', 'H4', 'K1', 'K1b', 'K2', 'K3', 'K4', 'K5'],
   '2': ['G0', 'R', 'M1', 'M2', 'M3', 'M4', 'X1', 'CE3', 'D1', 'OD-2'],
-  '3': ['G0', 'W2-NA', 'K-NA', 'W-E', 'K-E', 'F-E'],
+  '3': ['G0', 'W2-NA', 'K-NA', 'W-E', 'H5-E', 'K-E', 'F-E'],
   '4': ['G0', 'PO', 'TK-S', 'TK-O', 'KA', 'KD', 'KJ5', 'KJ6', 'KFL', 'KF', 'UNC'],
   '5': ['G0', 'TM-F', 'TM-E', 'S10'],
   '6': ['G0', 'RM-1a', 'RM-1b', 'RM-1c', 'RM-1d', 'R1', 'D-1', 'R6', 'RM-2a', 'RM-2b', 'RM-2c', 'RM-2d', 'RM-2e', 'RM-3a', 'RM-3b', 'R4', 'D61-1', 'D61-2', 'D61-3', 'D61-4', 'D61-16', 'D61-9', 'R3'],
@@ -427,6 +440,8 @@ interface Status {
     outcome?: { code: string; version: string; params?: Record<string, unknown> } | null
     lastAttempt?: { code: string; version: string } | null
     olderThanDrive?: { version: string } | null
+    /** T8.3: the systems the hook's (2a) found damaged in this process, or null. */
+    appDamaged?: { systems: string[] } | null
   }
 }
 const status = (app: AppRun): Promise<Status> => page(app).eval<Status>('window.api.updatesStatus()', 30_000)
@@ -997,7 +1012,7 @@ type BashRowName = (typeof bash.BASH_WALK_ROWS)[number]
  *  into the run marker, which walk-row-check.mjs reads after the job's last part. */
 async function bashRow(name: BashRowName, body: (r: bash.BashRow) => Promise<void>): Promise<void> {
   if (bwalk.stopped !== null) throw new Error(`the part stopped: ${bwalk.stopped}`)
-  if (!(PART_ROWS[bwalk.part] ?? []).includes(name)) throw new Error(`${name} is no row of part ${bwalk.part}`)
+  if (![...(PART_ROWS[bwalk.part] ?? []), ...(bash.BASH_ONLY_ROWS[bwalk.part] ?? [])].includes(name)) throw new Error(`${name} is no row of part ${bwalk.part}`)
   const r = new bash.BashRow(bwalk, name)
   let failure: unknown = null
   try {
@@ -1297,6 +1312,493 @@ async function bashFE(r: bash.BashRow): Promise<void> {
   r.step(4)
 }
 
+/** H1 on macOS and Linux (T8.3, brief-step2 "H1-bash"): the hook after the confirmation of vB's first start, which the
+ *  apply starts through this system's own start file on macOS and by its own exec on Linux; its four lines in order
+ *  (`starts=1`: this system's start file), the facts file, the content set, the added files and the record; a second
+ *  start of vB writes no hook line (the part is done). */
+async function bashH1(r: bash.BashRow): Promise<void> {
+  const m = bwalk.manifest()
+  const root = r.root()
+  // CF-82, before the first start-file start (bashW1's).
+  expect(fileSha(at(root, bash.appName(r.os, VA))), 'CF-82: the root app is vA').toBe(m.vA.sha256)
+  expect(asarPackageName(m.vA.asar), 'CF-82: vA\u{2019}s package name').toBe(WALK_PACKAGE)
+  await r.quit(await r.sf(root, VA))
+  const va = await bashReady(r, root)
+  await page(va).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+  await bashImport(r, root, va, 'U-B')
+  // 1 the mid-state: none of the hook's files on the root (the half that fails with no hook).
+  expect(hookOutputs(root), 'before the press: none of the hook\u{2019}s files').toEqual([])
+  r.step(1)
+  // 2 the update; vB's first start (the AP); the hook's end waited for (bounded), so the quit never cuts it.
+  const p = await bashPress(r, root, va, 'U-B')
+  expect(bash.checkH(p.f, r.since(root, p.f.offset)), 'H').toEqual([])
+  expect(await bashWaitT(r, p), 'T').toEqual([])
+  const ap = await bashConfAp(r, p)
+  await r.waitLine(root, p.f.offset, (l) => bash.osLine(r.os, l, appWriter, 'release-written'), 120_000, 'the hook\u{2019}s release-written')
+  expectHook(r.since(root, p.f.offset), r.os, firstHook(r.os), 'vB\u{2019}s first start')
+  expectFirstHookFiles(root, m.commit, 'vB\u{2019}s first start')
+  r.step(2)
+  // 3 a second start of vB: the record names vB, so the per-drive part is done and no hook line is written (tr09).
+  await r.quit(ap)
+  const off3 = r.logCount(root)
+  const vb = await r.bare(root, VB)
+  await english(vb)
+  expect((await status(vb)).drive.appDamaged ?? null, 'the second start: nothing damaged').toBeNull()
+  await nap(3000)
+  expect(hookLinesOf(r.since(root, off3), r.os), 'the second start: no hook line').toEqual([])
+  await r.quit(vb)
+  r.step(3)
+}
+
+/** The app skills' ids the bundle carries: each `app-skills/<folder>/SKILL.md`'s `id:` in this checkout (electron-builder.yml
+ *  ships that folder as `<resources>/app-skills`). */
+function bundledSkillIds(): string[] {
+  const dir = join(REPO_ROOT, 'app-skills')
+  return fs
+    .readdirSync(dir, { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .map((e) => /^id:\s*(\S+)\s*$/m.exec(fs.readFileSync(join(dir, e.name, 'SKILL.md'), 'utf8'))?.[1] ?? `<no id in ${e.name}>`)
+    .sort()
+}
+
+/**
+ * H4-mac (T8.3; T8.1's packaged check (4), on the macOS job): the app skills come from `<resources>/app-skills` and the
+ * drive's own `app-skills/` is never read. The drive holds a changed copy of one app skill (another title) and a skill
+ * the bundle lacks; after the unlock, the app-source skills are the bundle's by id, that skill shows the bundle's title,
+ * and the drive's extra skill is listed nowhere. Check (4)'s other half (a macOS Kit whose bundle has no `app-skills`
+ * lists none) needs the signed app changed and is not walked here: its unit rows stand (T8.1).
+ */
+async function bashH4mac(r: bash.BashRow): Promise<void> {
+  const m = bwalk.manifest()
+  const root = r.root()
+  const bundled = bundledSkillIds()
+  const invoice = fs.readFileSync(join(REPO_ROOT, 'app-skills', 'invoice', 'SKILL.md'), 'utf8')
+  const title = /^title:\s*(.+?)\s*$/m.exec(invoice)?.[1]
+  if (title === undefined) throw new Error('app-skills/invoice/SKILL.md names no title')
+  const driveTitle = 'The drive copy of the invoice skill (H4-mac)'
+  fs.mkdirSync(at(root, 'app-skills', 'invoice'), { recursive: true })
+  fs.writeFileSync(at(root, 'app-skills', 'invoice', 'SKILL.md'), invoice.replace(/^title:.*$/m, `title: ${driveTitle}`), { flag: 'wx' })
+  fs.mkdirSync(at(root, 'app-skills', 'hr-walk-drive-skill'))
+  fs.writeFileSync(at(root, 'app-skills', 'hr-walk-drive-skill', 'SKILL.md'), invoice.replace(/^id:.*$/m, 'id: hr-walk-drive-skill').replace(/^title:.*$/m, 'title: A skill only the drive holds (H4-mac)'), { flag: 'wx' })
+  expect(fileSha(at(root, bash.appName(r.os, VA))), 'CF-82: the root app is vA').toBe(m.vA.sha256)
+  expect(asarPackageName(m.vA.asar), 'CF-82: vA\u{2019}s package name').toBe(WALK_PACKAGE)
+  await r.quit(await r.sf(root, VA))
+  r.step(1)
+  const va = await bashReady(r, root)
+  const skills = await page(va).run<Array<{ id: string; title: string; source: string; unavailable: boolean }>>(
+    'return (await window.api.listSkills()).map((s) => ({ id: s.id, title: s.title, source: s.source, unavailable: s.unavailable }))',
+    60_000
+  )
+  r.note(`the skills: ${JSON.stringify(skills)}`)
+  const app = skills.filter((s) => s.source === 'app' && !s.unavailable)
+  expect(app.map((s) => s.id).sort(), '(4) the app skills are the bundle\u{2019}s').toEqual(bundled)
+  expect(app.find((s) => s.id === 'invoice')?.title, '(4) the invoice skill is the bundle\u{2019}s, not the drive\u{2019}s copy').toBe(title)
+  expect(skills.filter((s) => s.id === 'hr-walk-drive-skill'), '(4) the drive\u{2019}s app-skills are never read').toEqual([])
+  await r.quit(va)
+  r.step(2)
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// T8.3: the post-update hook (docs/app-updates.md §6.9, §6.10; app-update P8 T8.3 step 2, walk-rows.md). A walk root
+// holds none of what the hook writes (`hookOutputs`), so every H row reads that first (the half that fails with no hook),
+// then the hook's lines after the confirmation and what it wrote. Each row waits for the hook's last line (bounded)
+// before it quits the app that runs it: the record lets a quit cut the hook (the next start finishes it), and these rows
+// check one run whole.
+
+/** One hook line as `hookLinesOf` gives it (untimed). */
+const hookLine = (os: string, event: string, fields: string): string => `${appWriter} ${os} ${event} version=${VB} ${fields}`
+/** The hook's lines on vB's first start on a plain walk root (§6.9): one app and its start file, nothing damaged; the
+ *  five drive files added (ADDED_ON_A_WALK_ROOT), none saved; the record written. */
+const firstHook = (os: string): string[] => [
+  hookLine(os, 'reverified', 'apps=1 starts=1 damaged=0 envelope=verified'),
+  hookLine(os, 'content-saved', `saved=0 added=${ADDED_ON_A_WALK_ROOT.length} facts=written result=saved`),
+  hookLine(os, 'reconciled', `written=${ADDED_ON_A_WALK_ROOT.length} removed=0 kept=0 failed=0 chat=unchanged`),
+  hookLine(os, 'release-written', `seen=${VB} by=hook result=written`)
+]
+
+/** The hook's lines among `since` (a start's log lines), untimed and in order, against `want`; where the start
+ *  confirmed, every hook line after the `confirmed` line (§6.9 "The trigger"). */
+function expectHook(since: readonly string[], os: string, want: readonly string[], what: string): void {
+  expect(hookLinesOf(since, os), `${what}: the hook\u{2019}s lines, in order`).toEqual(want)
+  const confirmedAt = since.findIndex((l) => l.startsWith(`${appWriter} ${os} confirmed version=${VB}`))
+  const first = since.findIndex((l) => HOOK_EVENTS.some((e) => l.startsWith(`${appWriter} ${os} ${e} `)))
+  if (confirmedAt >= 0 && first >= 0) expect(first, `${what}: the hook\u{2019}s first line after the confirmation`).toBeGreaterThan(confirmedAt)
+}
+
+/** What vB's first start leaves on a plain walk root (§6.9 (2b), (2c), (6); §6.10): the facts file of one line, the
+ *  content set (nothing saved, the added paths), the added files as the bundle carries them (the builds' commit), the
+ *  record naming vB. */
+function expectFirstHookFiles(root: Root, commit: string, what: string): void {
+  const facts = at(root, 'updates', 'after-update.txt')
+  expect(fs.readFileSync(facts).toString('latin1'), `${what}: after-update.txt (ASCII, LF, one LF at its end)`).toBe(`version ${VB}\n`)
+  expect(fs.existsSync(`${facts}.tmp`), `${what}: no after-update.txt.tmp left`).toBe(false)
+  const content = at(root, 'updates', 'previous', 'content')
+  expect(fs.readFileSync(join(content, 'saved.txt')).toString('latin1'), `${what}: saved.txt`).toBe(`version ${VB}\n`)
+  expect(fs.readFileSync(join(content, 'added.txt')).toString('latin1'), `${what}: added.txt, in code-unit order`).toBe(ADDED_ON_A_WALK_ROOT.map(([p]) => `${p}\n`).join(''))
+  expect(filesIn(join(content, 'files')).files, `${what}: nothing saved`).toBe(0)
+  expect(fs.existsSync(at(root, 'updates', 'previous', 'content.new')), `${what}: no content.new left`).toBe(false)
+  for (const [drive, source] of ADDED_ON_A_WALK_ROOT) expect(fileSha(at(root, ...drive.split('/'))), `${what}: ${drive} is the bundle\u{2019}s`).toBe(sha256(committedBytes(commit, source)))
+  const record = JSON.parse(fs.readFileSync(at(root, 'config', 'drive-release.json'), 'utf8')) as Record<string, unknown>
+  expect(record.app_version, `${what}: the record\u{2019}s app_version`).toBe(VB)
+  expect(record.highest_version_seen, `${what}: the record\u{2019}s highest_version_seen`).toBe(VB)
+  expect(Object.keys(record).at(-1), `${what}: highest_version_seen last`).toBe('highest_version_seen')
+}
+
+/** The hook's last line since `offset` (`release-written`, or `reconciled` where (6) is held), within `ms`. */
+const hookEnd = (r: Row, root: Root, offset: number, last: 'release-written' | 'reconciled' = 'release-written', ms = 90_000): Promise<string> =>
+  line(r, root, offset, (l) => isLine(l, appWriter, last), `the hook\u{2019}s ${last}`, ms)
+
+/** vA to a workspace (no document), U-B imported in Settings → Updates and staged. CF-82 first: the apply starts vB
+ *  with no profile switch, so both builds' app.asar must be named @hilbertraum/desktop-walk. */
+async function hookReady(r: Row, root: Root): Promise<AppRun> {
+  const m = walk.manifest
+  expect(fileSha(at(root, exeName(VA))), 'CF-82: the root exe is vA').toBe(m.vA.sha256)
+  for (const b of [m.vA, m.vB]) expect(asarPackageName(b.asar), `CF-82: ${basename(b.exe)}\u{2019}s package name`).toBe(WALK_PACKAGE)
+  const va = await vaReady(r, root, 'shell', { doc: false })
+  await page(va).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+  await importUpdate(r, root, va, 'U-B')
+  return va
+}
+
+/** "Restart and update": H, T, CONF-AP, then the AP's hook waited out to its `release-written` line. */
+async function hookRun(r: Row, root: Root, va: AppRun): Promise<{ p: Pressed; ap: AppRun }> {
+  const p = await pressRestart(r, root, va, 'U-B')
+  assertH(r, p)
+  expect(await waitT(r, p), 'T').toEqual([])
+  const ap = await confAp(r, p)
+  await hookEnd(r, root, p.f.offset)
+  return { p, ap }
+}
+
+/** The text of the notice slot's banners that hold `text` (their closed parts too: textContent), or ''. */
+const bannerText = (app: AppRun, text: string): Promise<string> =>
+  page(app).eval<string>(`[...document.querySelectorAll('.banner')].map((b) => b.textContent).filter((t) => t.includes(${JSON.stringify(text)})).join('\\n')`, 30_000)
+
+/** H1 (T8.3): the hook on a real update, on a root as the walk makes it. */
+async function h1(r: Row): Promise<void> {
+  const m = walk.manifest
+  const root = r.root('A')
+  const va = await hookReady(r, root)
+  // 1 the mid-state: none of the hook's files on the root (the half that fails with no hook).
+  expect(hookOutputs(root), 'before the press: none of the hook\u{2019}s files').toEqual([])
+  r.step(1)
+  // 2 the update and vB's first start: the hook's lines after the confirmation, in order; what it wrote.
+  const { p, ap } = await hookRun(r, root, va)
+  expectHook(lines(r, p), 'win32', firstHook('win32'), 'vB\u{2019}s first start')
+  expectFirstHookFiles(root, m.commit, 'vB\u{2019}s first start')
+  r.step(2)
+  // 3 a second start of vB: the record names vB, so the per-drive part is done: no hook line at all (tr09).
+  await r.quit(ap)
+  const off3 = r.logCount(root)
+  const vb = await r.bare(root, at(root, exeName(VB)))
+  await english(vb)
+  expect((await status(vb)).drive.appDamaged ?? null, 'the second start: nothing damaged').toBeNull()
+  await nap(3000)
+  expect(hookLinesOf(r.since(root, off3), 'win32'), 'the second start: no hook line').toEqual([])
+  await r.quit(vb)
+  r.step(3)
+}
+
+/** H2 (a)'s earlier release: its `docs/user-guide.md` is listed in the owned-hash table and is not the shipped one. */
+const OLDER_TAG = 'v0.1.65'
+/** H2 (c)'s manifest: a bundled chat manifest whose owned file the row takes off the drive. */
+const OWN_MANIFEST = ['model-manifests', 'chat', 'qwen3.5-0.8b-q6.yaml'] as const
+const manifestId = (text: string): string => {
+  const id = /^id:\s*(\S+)\s*$/m.exec(text)?.[1]
+  if (id === undefined) throw new Error('a manifest without an id line')
+  return id
+}
+
+/**
+ * H2 (T8.3; §6.3, §6.10): the reconcile on a drive with (a) an owned file at an earlier release's bytes the table lists
+ * (`git show` of OLDER_TAG, local only; GitHub's shallow checkout holds no tag, so there (a) is named not walked), (b) a
+ * file of an owned path with the user's own bytes, (c) a user manifest whose id the bundle ships, the owned file of that
+ * id taken off the drive (so the user's file is that id's only holder: `shadowed`). After vB's first start: (a) is vB's
+ * and its old bytes are in the content set; (b) and (c) are as the user left them; the owned file of (c) is back.
+ */
+async function h2(r: Row): Promise<void> {
+  const m = walk.manifest
+  const root = r.root('A')
+  const guide = 'docs/user-guide.md'
+  let older: Buffer | null = null
+  if (hasRevision(OLDER_TAG)) {
+    older = committedBytes(OLDER_TAG, guide)
+    const listed = ownedHashLines(m.commit, guide).filter((l) => l.sha256 === sha256(older!))
+    if (listed.length === 0 || listed.some((l) => l.shipped)) throw new Error(`STOP: ${OLDER_TAG}\u{2019}s ${guide} (sha256 ${sha256(older)}) is no earlier bytes the table lists: ${JSON.stringify(listed)}`)
+    fs.mkdirSync(at(root, 'docs'), { recursive: true })
+    fs.writeFileSync(at(root, 'docs', 'user-guide.md'), older, { flag: 'wx' })
+    r.note(`(a) ${guide} at ${OLDER_TAG}\u{2019}s bytes, listed for ${listed.map((l) => l.version).join(', ')}`)
+  } else if (process.env.GITHUB_ACTIONS === 'true') {
+    r.note(`(a) NOT WALKED: this checkout holds no ${OLDER_TAG} (a shallow clone), so no earlier release\u{2019}s ${guide}; (b) and (c) walk`)
+  } else throw new Error(`(a) needs ${OLDER_TAG} in this checkout (git show, local only)`)
+  const userBytes = Buffer.from('My own notes on troubleshooting (H2 (b)).\n', 'latin1')
+  fs.mkdirSync(at(root, 'docs'), { recursive: true })
+  fs.writeFileSync(at(root, 'docs', 'troubleshooting.md'), userBytes, { flag: 'wx' })
+  const ownedBytes = fs.readFileSync(at(root, ...OWN_MANIFEST))
+  const id = manifestId(ownedBytes.toString('utf8'))
+  fs.unlinkSync(at(root, ...OWN_MANIFEST))
+  const own = Buffer.concat([Buffer.from("# The user's own copy (H2 (c)).\n", 'latin1'), ownedBytes])
+  fs.writeFileSync(at(root, 'model-manifests', 'chat', 'hr-walk-own.yaml'), own, { flag: 'wx' })
+  r.step(1)
+  const va = await hookReady(r, root)
+  // 2 the mid-state: (a) to (c) as put, and nothing else of the hook's on the root.
+  expect(hookOutputs(root), 'before the press: only docs/ (a and b) of the hook\u{2019}s files').toEqual(['docs'])
+  expect(fs.existsSync(at(root, ...OWN_MANIFEST)), 'before the press: the owned manifest is off the drive').toBe(false)
+  r.step(2)
+  // 3 vB's first start: (a) replaced and saved, (b) kept, (c) shadowed and its owned file added back.
+  const { p, ap } = await hookRun(r, root, va)
+  const added = [...ADDED_ON_A_WALK_ROOT.map(([path]) => path).filter((path) => path !== 'docs/troubleshooting.md' && (older === null || path !== guide)), OWN_MANIFEST.join('/')].sort()
+  expectHook(lines(r, p), 'win32', [
+    hookLine('win32', 'reverified', 'apps=1 starts=1 damaged=0 envelope=verified'),
+    hookLine('win32', 'content-saved', `saved=${older === null ? 0 : 1} added=${added.length} facts=written result=saved`),
+    hookLine('win32', 'reconciled', `written=${added.length + (older === null ? 0 : 1)} removed=0 kept=1 failed=0 chat=refreshed`),
+    hookLine('win32', 'release-written', `seen=${VB} by=hook result=written`)
+  ], 'vB\u{2019}s first start')
+  const content = at(root, 'updates', 'previous', 'content')
+  expect(fs.readFileSync(join(content, 'added.txt')).toString('latin1'), 'added.txt').toBe(added.map((path) => `${path}\n`).join(''))
+  expect(fs.readFileSync(at(root, 'updates', 'after-update.txt')).toString('latin1'), '(c) after-update.txt: shadowed').toBe(`version ${VB}\nshadowed ${id}\n`)
+  expect(fileSha(at(root, 'docs', 'user-guide.md')), '(a) the guide is vB\u{2019}s').toBe(sha256(committedBytes(m.commit, guide)))
+  expect(filesIn(join(content, 'files')).files, 'the content set: (a) alone').toBe(older === null ? 0 : 1)
+  if (older !== null) expect(fileSha(join(content, 'files', 'docs', 'user-guide.md')), '(a) its old bytes saved').toBe(sha256(older))
+  expect(fs.readFileSync(at(root, 'docs', 'troubleshooting.md')).equals(userBytes), '(b) the user\u{2019}s file kept').toBe(true)
+  expect(fs.readFileSync(at(root, 'model-manifests', 'chat', 'hr-walk-own.yaml')).equals(own), '(c) the user\u{2019}s manifest kept').toBe(true)
+  expect(fileSha(at(root, ...OWN_MANIFEST)), '(c) the owned manifest added back').toBe(sha256(committedBytes(m.commit, OWN_MANIFEST.join('/'))))
+  await r.quit(ap)
+  r.step(3)
+}
+
+/**
+ * H3 (T8.3; §6.9 "The re-verification (2a)"): `UPD-APP-DAMAGED`. After the update, the record removed (so the per-drive
+ * part runs again) and a folder at `Start HilbertRaum.cmd`: a bare start of vB finds the damage, skips (2b) (saved.txt
+ * names vB), keeps the folder in (2c) and holds (6); the notice shows on Home and in Settings → Updates (its help and
+ * the support copy in its closed parts), never on the unlock card; its ✕ closes it for the run and writes nothing. Then
+ * the repair: a third start finds nothing, writes the record and shows no notice.
+ */
+async function h3(r: Row): Promise<void> {
+  const root = r.root('A')
+  const va = await hookReady(r, root)
+  expect(hookOutputs(root), 'before the press: none of the hook\u{2019}s files').toEqual([])
+  const { p, ap } = await hookRun(r, root, va)
+  expectHook(lines(r, p), 'win32', firstHook('win32'), 'vB\u{2019}s first start')
+  await r.quit(ap)
+  r.step(1)
+  // 2 the damage.
+  const factsFile = at(root, 'updates', 'after-update.txt')
+  const facts = fs.readFileSync(factsFile)
+  const factsWritten = fs.statSync(factsFile).mtimeMs
+  const startFile = 'Start HilbertRaum.cmd'
+  fs.unlinkSync(at(root, 'config', 'drive-release.json'))
+  fs.renameSync(join(root.dir, startFile), join(aside(r), startFile))
+  fs.mkdirSync(join(root.dir, startFile))
+  r.step(2)
+  // 3 a bare start of vB: (2a) finds the damage; the notice's places.
+  const text = en['updates.outcome.appDamaged.text'].replace('{systems}', 'Windows')
+  const reference = en['updates.notice.reference'].replace('{code}', 'UPD-APP-DAMAGED')
+  const off3 = r.logCount(root)
+  const vb = await r.bare(root, at(root, exeName(VB)))
+  await english(vb)
+  await hookEnd(r, root, off3, 'reconciled')
+  expect((await status(vb)).drive.appDamaged, 'status: the damaged system').toEqual({ systems: ['win32'] })
+  expect(await settledBody(r, vb, '.gate-card', 'the unlock card'), 'the unlock card shows no app-damaged notice').not.toContain(text)
+  await toShell(r, vb)
+  await page(vb).run('return await w.home()', 30_000)
+  expect(await bodyHolding(r, vb, [text]), 'Home shows the notice').toContain(text)
+  const parts = await bannerText(vb, text)
+  r.note(`Home's notice: ${bodyNote(parts)}`)
+  expect(parts, 'its help (no "Go back" offered)').toContain(en['updates.outcome.appDamaged.helpNoGoBack'])
+  expect(parts, 'its support copy').toContain(L.supportCopy)
+  expect(parts, 'its reference').toContain(reference)
+  await page(vb).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+  expect(await bodyHolding(r, vb, [text]), 'Settings \u{2192} Updates shows the notice').toContain(text)
+  expect(r.since(root, off3).filter((l) => isLine(l, appWriter, 'notice', 'code=UPD-APP-DAMAGED')).length, 'one notice line').toBe(1)
+  // ✕: closed for the run (Home too), nothing written.
+  const offX = r.logCount(root)
+  const lastResult = lastResultLines(root).join('\n')
+  const closed = await page(vb).run<string>(
+    `const b = [...document.querySelectorAll('.banner')].find((x) => x.textContent.includes(${JSON.stringify(text)})); const x = b && b.querySelector('.banner-dismiss'); if (!x) return 'no dismiss'; x.click(); return 'clicked'`,
+    30_000
+  )
+  expect(closed, 'the notice\u{2019}s \u{2715}').toBe('clicked')
+  expect(await settledBody(r, vb, '.settings-tabs, nav.sidebar', 'Settings \u{2192} Updates'), '\u{2715} hides it').not.toContain(text)
+  await page(vb).run('return await w.home()', 30_000)
+  expect(await settledBody(r, vb, 'nav.sidebar button.brand.active', 'Home'), 'closed for the run: not on Home').not.toContain(text)
+  expect(r.since(root, offX).filter((l) => l.includes('UPD-APP-DAMAGED')), '\u{2715}: no line').toEqual([])
+  expect(lastResultLines(root).join('\n'), '\u{2715}: last-result.txt unchanged').toBe(lastResult)
+  // Read last, seconds after the reconcile: no content-saved (2b skipped), no release-written (6 held).
+  expectHook(r.since(root, off3), 'win32', [
+    hookLine('win32', 'reverified', 'apps=1 starts=1 damaged=1 envelope=verified'),
+    hookLine('win32', 'reconciled', 'written=0 removed=0 kept=1 failed=0 chat=unchanged')
+  ], 'the damaged start')
+  expect(fs.existsSync(at(root, 'config', 'drive-release.json')), '(6) held: no record').toBe(false)
+  expect(fs.readFileSync(factsFile).equals(facts) && fs.statSync(factsFile).mtimeMs === factsWritten, '(2b) skipped: after-update.txt as it was').toBe(true)
+  await r.quit(vb)
+  r.step(3)
+  // 4 the repair: the folder gone, the start file back; a third start finds nothing and writes the record.
+  fs.rmdirSync(join(root.dir, startFile))
+  fs.renameSync(join(aside(r), startFile), join(root.dir, startFile))
+  removeAside(r)
+  const off4 = r.logCount(root)
+  const vb3 = await r.bare(root, at(root, exeName(VB)))
+  await english(vb3)
+  await hookEnd(r, root, off4)
+  expectHook(r.since(root, off4), 'win32', [
+    hookLine('win32', 'reverified', 'apps=1 starts=1 damaged=0 envelope=verified'),
+    hookLine('win32', 'reconciled', 'written=0 removed=0 kept=0 failed=0 chat=unchanged'),
+    hookLine('win32', 'release-written', `seen=${VB} by=hook result=written`)
+  ], 'the repaired start')
+  expect((await status(vb3)).drive.appDamaged ?? null, 'the repaired start: nothing damaged').toBeNull()
+  await toShell(r, vb3)
+  await page(vb3).run('return await w.home()', 30_000)
+  expect(await settledBody(r, vb3, 'nav.sidebar button.brand.active', 'Home'), 'the repaired start: no notice').not.toContain(text)
+  await r.quit(vb3)
+  r.step(4)
+}
+
+/** The ids `listModels` answers (lazy: no weights hashed). */
+const modelIds = (app: AppRun): Promise<string[]> => page(app).run<string[]>('return (await window.api.listModels(true)).map((x) => x.id)', 120_000)
+/** The app log's last lines as Diagnostics' copy reads them (`getLogTail`, redacted). */
+const logTail = (app: AppRun): Promise<string[]> => page(app).run<string[]>('return await window.api.getLogTail()', 30_000)
+
+/**
+ * H4 (T8.3; T8.1's packaged checks (1) to (3) and (5), F-28): on a vA root, before any update (the reader is the same
+ * code in vA and vB). (1) A bundled manifest taken off the drive's mirror is still listed: the list is the bundle's;
+ * (2) a bare start (no start file, so no HILBERTRAUM_MANIFESTS_DIR: `isDriveApp`'s overlay) lists a manifest only the
+ * drive holds; (3) a drive manifest of a bundled id is listed once, with no error; (5) with the drive's
+ * `model-manifests` a file, the bundle alone is listed and app.log holds exactly one warning, its cause only.
+ */
+async function h4(r: Row): Promise<void> {
+  const root = r.root('A')
+  const goneRel = ['model-manifests', 'embeddings', 'multilingual-e5-small-q8.yaml']
+  const goneId = manifestId(fs.readFileSync(at(root, ...goneRel), 'utf8'))
+  fs.unlinkSync(at(root, ...goneRel))
+  const base = fs.readFileSync(at(root, ...OWN_MANIFEST), 'utf8')
+  const bothId = manifestId(base)
+  const driveOnly = 'hr-walk-drive-only'
+  fs.writeFileSync(at(root, 'model-manifests', 'chat', 'hr-walk-drive-only.yaml'), base.replace(/^id:.*$/m, `id: ${driveOnly}`), { flag: 'wx' })
+  fs.writeFileSync(at(root, 'model-manifests', 'chat', 'hr-walk-own.yaml'), `# The user's own copy (H4 (3)).\n${base}`, { flag: 'wx' })
+  expect(walk.appEnv().HILBERTRAUM_MANIFESTS_DIR, '(2) a bare start names no manifests folder').toBeUndefined()
+  r.step(1)
+  const va = await vaReady(r, root, 'shell', { doc: false })
+  const ids = await modelIds(va)
+  r.note(`(1) to (3): ${ids.length} models listed`)
+  expect(ids.filter((x) => x === goneId).length, '(1) the bundle\u{2019}s manifest is listed once, off the drive').toBe(1)
+  expect(ids.filter((x) => x === driveOnly).length, '(2) the drive\u{2019}s own manifest is listed once').toBe(1)
+  expect(ids.filter((x) => x === bothId).length, '(3) an id in both folders is listed once').toBe(1)
+  const tail1 = await logTail(va)
+  expect(tail1.filter((l) => /Invalid model manifests skipped|duplicate id|hr-walk-own/.test(l)), '(3) no error for it').toEqual([])
+  await r.quit(va)
+  r.step(2)
+  // (5) the drive's model-manifests a file: the overlay cannot be used.
+  fs.renameSync(join(root.dir, 'model-manifests'), join(aside(r), 'model-manifests'))
+  fs.writeFileSync(join(root.dir, 'model-manifests'), 'not a folder\n', { flag: 'wx' })
+  const va2 = await r.bare(root, at(root, exeName(VA)))
+  await english(va2)
+  await toShell(r, va2)
+  const first = await modelIds(va2)
+  const second = await modelIds(va2)
+  expect(first, '(5) the bundle alone, the same at each read').toEqual(second)
+  expect(first.includes(goneId) && first.includes(bothId) && !first.includes(driveOnly), '(5) the bundle\u{2019}s ids, not the drive\u{2019}s').toBe(true)
+  const warns = (await logTail(va2)).filter((l) => l.includes('the drive overlay cannot be used'))
+  r.note(`(5) the overlay warnings: ${JSON.stringify(warns)}`)
+  expect(warns.length, '(5) exactly one warning').toBe(1)
+  expect(warns[0], '(5) a warning').toMatch(/ \[WARN\] /)
+  const meta = JSON.parse(/ (\{.*\})$/.exec(warns[0]!)?.[1] ?? 'null') as Record<string, unknown> | null
+  expect(Object.keys(meta ?? {}), '(5) its cause only').toEqual(['cause'])
+  expect(String(meta?.cause), '(5) a code, no path').toMatch(/^(E[A-Z]+|other)$/)
+  await r.quit(va2)
+  fs.unlinkSync(join(root.dir, 'model-manifests'))
+  fs.renameSync(join(aside(r), 'model-manifests'), join(root.dir, 'model-manifests'))
+  removeAside(r)
+  r.step(3)
+}
+
+/**
+ * H5-E (T8.3; §6.9 on a slow medium): the hook on the USB 3 stick (exFAT) after the main path's update. Each event's
+ * time is read twice: its line's t= (the app's clock, to the second) and the first moment the walk saw the line (the
+ * log polled every 100 ms). The unlock is pressed by UI Automation in the window the apply started (no DevTools there)
+ * as soon as that window offers the field, and Home's "updated" notice is read the same way, so the times say whether
+ * the unlock answered while (2a) still ran. The walk's update files carry only the Windows app, so the three-app root
+ * of walk-rows.md is not measured here.
+ */
+async function h5e(r: Row): Promise<void> {
+  const m = walk.manifest
+  const t0 = Date.now()
+  const root = r.root('E')
+  r.run.time('stick root made', Date.now() - t0, 'E')
+  const va = await hookReady(r, root)
+  await page(va).run('return await w.home()', 30_000)
+  expect(hookOutputs(root), 'before the press: none of the hook\u{2019}s files').toEqual([])
+  r.step(1)
+  // 2 the press; the log watched from here (first-seen moments of the confirmation and the hook's four lines).
+  const watched = ['confirmed', ...HOOK_EVENTS]
+  const seen = new Map<string, { at: number; line: string }>()
+  let read = r.logCount(root)
+  let going = true
+  const stopWatch = (): void => {
+    going = false
+  }
+  watchers.add(stopWatch)
+  const loop = (async () => {
+    while (going) {
+      const fresh = r.since(root, read)
+      read += fresh.length
+      const at0 = Date.now()
+      for (const l of fresh) for (const e of watched) if (!seen.has(e) && isLine(l, appWriter, e)) seen.set(e, { at: at0, line: l })
+      await nap(100)
+    }
+  })()
+  const p = await pressRestart(r, root, va, 'U-B')
+  const t = settled(waitT(r, p))
+  const ap = await r.appFrom(root, exeName(VB), p.at, 'AP')
+  // 3 the unlock pressed as soon as the field is there, then Home's notice (UI Automation, the AP's own window).
+  const until = Date.now() + testBudgetMs(3 * MIN)
+  let said: string
+  for (;;) {
+    said = await uiaUnlock(r.ps, ap.mainPid, PASS)
+    if (!/^no-(field|button)$/.test(said) || Date.now() > until) break
+    await nap(100)
+  }
+  const pressedAt = Date.now()
+  r.note(`the unlock by UI Automation: ${said}`)
+  expect(said, 'the unlock pressed').toBe('pressed')
+  const homeAt = await uiaShown(r, ap.mainPid, `${L.updatedLead}${VB}`, GATE_MS)
+  expect(homeAt, 'Home\u{2019}s "updated" notice read').not.toBeNull()
+  assertH(r, p)
+  expect(unwrap(await t), 'T').toEqual([])
+  await confirmed(r, p, ap)
+  await hookEnd(r, root, p.f.offset, 'release-written', testBudgetMs(5 * MIN))
+  await nap(300)
+  stopWatch()
+  await loop
+  watchers.delete(stopWatch)
+  expectHook(lines(r, p), 'win32', firstHook('win32'), 'vB\u{2019}s first start on the stick')
+  expectFirstHookFiles(root, m.commit, 'vB\u{2019}s first start on the stick')
+  r.step(3)
+  // 4 the times: t= against the confirmation's t=, and the walk's own moments against the press.
+  const tConfirmed = lineTime(seen.get('confirmed')?.line ?? '')
+  const rows: string[] = []
+  const from = (ms: number | null | undefined): number | null => (ms === null || ms === undefined ? null : ms - p.at)
+  for (const e of watched) {
+    const s = seen.get(e)
+    const tLine = s === undefined ? null : lineTime(s.line)
+    const tDelta = tLine === null || tConfirmed === null ? null : Math.round((tLine - tConfirmed) / 1000)
+    rows.push(`${e}: t=+${tDelta === null ? '?' : tDelta} s after confirmed; seen ${from(s?.at) ?? '?'} ms after the press`)
+    if (s !== undefined) r.run.time(`H5-E press to ${e} seen`, s.at - p.at, 'E')
+  }
+  r.run.time('H5-E press to the vB window', ap.windowAt - p.at, 'E')
+  r.run.time('H5-E press to the unlock pressed', pressedAt - p.at, 'E')
+  r.run.time('H5-E press to Home\u{2019}s notice', homeAt! - p.at, 'E')
+  const reverifiedAt = seen.get('reverified')?.at ?? null
+  const answered =
+    reverifiedAt === null ? 'not measured (no reverified line seen)'
+    : pressedAt >= reverifiedAt ? 'not measured: (2a) had ended before the unlock was pressed'
+    : homeAt! < reverifiedAt ? 'yes: Home showed before (2a)\u{2019}s line'
+    : 'no: Home showed after (2a)\u{2019}s line'
+  r.note(`the hook's times: ${rows.join(' | ')}; vB window ${ap.windowAt - p.at} ms, unlock pressed ${pressedAt - p.at} ms, Home ${homeAt! - p.at} ms after the press; the unlock answered while (2a) ran: ${answered}`)
+  await r.quit(ap)
+  r.step(4)
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Part 0
 
@@ -1451,6 +1953,18 @@ describe.runIf(part('1'))('update walk part 1: the core', () => {
       }),
     testBudgetMs(40 * MIN)
   )
+
+  it(
+    'H1: the post-update hook after vB\u{2019}s first start, then none at the second (T8.3; macOS and Linux too, on each system\u{2019}s own start)',
+    () => (BASH ? bashRow('H1', bashH1) : row('H1', h1)),
+    testBudgetMs(30 * MIN)
+  )
+
+  it('H2: the reconcile with an earlier release\u{2019}s file, the user\u{2019}s own bytes and a shadowed manifest (T8.3)', () => row('H2', h2), testBudgetMs(30 * MIN))
+
+  it('H3: a damaged start file, UPD-APP-DAMAGED on Home and in Settings, then the repair (T8.3)', () => row('H3', h3), testBudgetMs(35 * MIN))
+
+  it('H4: the model manifests from the bundle, the drive\u{2019}s as an overlay (T8.3; T8.1\u{2019}s checks 1 to 3 and 5)', () => row('H4', h4), testBudgetMs(25 * MIN))
 
   it(
     'K1: parked in the wait (J1), read 1, recovered by Continue from the unlock card\u{2019}s place (macOS and Linux: parked at the in-move, B-2, recovered by the start file)',
@@ -1863,6 +2377,12 @@ describe.runIf(part('1'))('update walk part 1: the core', () => {
       }),
     testBudgetMs(40 * MIN)
   )
+
+  // A macOS-only row (bash.BASH_ONLY_ROWS): the Windows and Linux jobs skip it; it is no row of PART_ROWS.
+  it('H4-mac: the app skills from the bundle, never from the drive (T8.3; T8.1\u{2019}s check 4)', (ctx) => {
+    if (!(BASH && bash.BASH_OS === 'darwin')) ctx.skip('the macOS job\u{2019}s row')
+    return bashRow('H4-mac', bashH4mac)
+  }, testBudgetMs(20 * MIN))
 })
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -2953,6 +3473,8 @@ describe.runIf(part('3'))('update walk part 3: other roots', () => {
     }),
     testBudgetMs(40 * MIN)
   )
+
+  it('H5-E: the post-update hook\u{2019}s times on the stick, the unlock pressed while it runs (T8.3)', track('H5-E', h5e), testBudgetMs(40 * MIN))
 
   it(
     'K-E: J1 park on the stick; Continue from the gate\u{2019}s sheet',
