@@ -2904,128 +2904,136 @@ export const uk: UiCatalog<'uk'> = {
   'updates.restart.notDriveApp.help':
     'Закрийте цю копію, потім двічі клацніть файл «Start HilbertRaum» на диску та встановіть ' +
     'оновлення там.',
-  'updates.goBack.title': 'Previous version',
+  'updates.goBack.title': 'Попередня версія',
   'updates.goBack.text':
-    'Version {version} of HilbertRaum is still on this drive. If version {runningVersion} does not ' +
-    'work as it should, you can go back to version {version}.',
-  'updates.goBack.button': 'Go back to version {version}',
-  'updates.goBack.checking': 'Checking whether HilbertRaum can go back here…',
-  'updates.goBack.busy': 'HilbertRaum is still busy with files on this drive. Try again in a moment.',
+    'HilbertRaum версії {version} досі є на цьому диску. Якщо версія {runningVersion} працює не так, ' +
+    'як має, ви можете повернутися до версії {version}.',
+  'updates.goBack.button': 'Повернутися до версії {version}',
+  'updates.goBack.checking':
+    'Перевіряється, чи може HilbertRaum тут повернутися до попередньої версії…',
+  'updates.goBack.busy': 'HilbertRaum ще зайнятий файлами на цьому диску. Спробуйте ще раз за мить.',
   'updates.goBack.expired':
-    'This confirmation is no longer valid, so nothing was changed. Start going back again.',
+    'Це підтвердження більше не дійсне, тому нічого не змінено. Розпочніть повернення знову.',
   'updates.goBack.failed':
-    'HilbertRaum cannot go back right now. Start HilbertRaum again, then try once more.',
-  'updates.goBack.dialog.title': 'Go back to version {version}?',
+    'Зараз HilbertRaum не може повернутися до попередньої версії. Запустіть HilbertRaum знову, а ' +
+    'потім спробуйте ще раз.',
+  'updates.goBack.dialog.title': 'Повернутися до версії {version}?',
   'updates.goBack.dialog.text':
-    'HilbertRaum closes now to go back to the previous version, and then opens again by itself. This ' +
-    'can take a few minutes. During that time no HilbertRaum window is open, and nothing on the ' +
-    'screen shows that this is running; that is normal. Do not unplug the drive until HilbertRaum is ' +
-    'open again.',
+    'HilbertRaum зараз закриється, щоб повернутися до попередньої версії, а потім знову відкриється ' +
+    'сам. Це може тривати кілька хвилин. У цей час не буде відкрито жодного вікна HilbertRaum, і ' +
+    'ніщо на екрані не показуватиме, що триває цей процес; це нормально. Не відʼєднуйте диск, доки ' +
+    'HilbertRaum знову не відкриється.',
   'updates.goBack.dialog.kept':
-    'Only HilbertRaum itself and its own files on the drive (its guides and its list of models, for ' +
-    'example) go back to version {version}. If you changed one of those files, it stays as it is. ' +
-    'Your workspace with your documents and chats stays on the drive unchanged, and so do your ' +
-    'models and the AI engine.',
+    'До версії {version} повертаються лише сам HilbertRaum і його власні файли на диску (наприклад, ' +
+    'його посібники та список моделей). Якщо ви змінили один із цих файлів, він залишиться таким, як ' +
+    'є. Ваш робочий простір із вашими документами й чатами залишається на диску без змін, як і ваші ' +
+    'моделі та ШІ-рушій.',
   'updates.goBack.dialog.cost':
-    'Going back applies to the whole drive: every system on it (Windows, Mac, Linux) then has ' +
-    'version {version}. The new features of version {runningVersion} are then no longer there. Your ' +
-    'models stay on the drive, but a model that only version {runningVersion} can use cannot be ' +
-    'used. To install version {runningVersion} again later, you need its update file.',
+    'Повернення поширюється на весь диск: для кожної системи на ньому (Windows, Mac, Linux) після ' +
+    'цього буде версія {version}. Нових функцій версії {runningVersion} тоді вже не буде. Ваші ' +
+    'моделі залишаються на диску, але модель, яку може використовувати лише версія {runningVersion}, ' +
+    'використовувати буде неможливо. Щоб пізніше знову встановити версію {runningVersion}, вам ' +
+    'знадобиться її файл оновлення.',
   'updates.goBack.dialog.mac':
-    'On a Mac, a Terminal window may open the first time the previous version starts again, and ' +
-    'unpack it. Leave that window open.',
+    'На компʼютері Mac під час першого повторного запуску попередньої версії може відкритися вікно ' +
+    'терміналу, яке розпакує її. Залиште це вікно відкритим.',
   'updates.goBack.taskRunning.text.ocr':
-    'If you go back to version {version} now, reading the scan stops, and the pages read so far are ' +
-    'lost.',
+    'Якщо повернутися до версії {version} зараз, розпізнавання тексту скану буде перервано, а вже ' +
+    'розпізнані сторінки буде втрачено.',
   'updates.goBack.taskRunning.text.translation':
-    'If you go back to version {version} now, the translation stops, and the part translated so far ' +
-    'is lost.',
+    'Якщо повернутися до версії {version} зараз, переклад буде перервано, а вже перекладену частину ' +
+    'буде втрачено.',
   'updates.goBack.taskRunning.text.several':
-    'If you go back to version {version} now, the document tasks that are running or waiting stop, ' +
-    'and their work so far is lost.',
+    'Якщо повернутися до версії {version} зараз, завдання з документами, що виконуються або чекають ' +
+    'у черзі, буде перервано, а вже виконану роботу буде втрачено.',
   'updates.goBack.taskRunning.help':
-    'To keep that work, choose Let it finish first. Nothing is changed, and you can go back to the ' +
-    'previous version when the task is done.',
-  'updates.goBack.proceed': 'Go back anyway',
-  'updates.goBack.unsaved.text': 'If you go back to version {version} now, these changes are lost.',
+    'Щоб зберегти цю роботу, виберіть «Спершу дочекатися завершення». Нічого не зміниться, і ви ' +
+    'зможете повернутися до попередньої версії, коли завдання буде завершено.',
+  'updates.goBack.proceed': 'Усе одно повернутися',
+  'updates.goBack.unsaved.text': 'Якщо повернутися до версії {version} зараз, ці зміни буде втрачено.',
   'updates.goBack.unsaved.help':
-    'Check that the drive is still connected and has free space, then choose Try again. If you ' +
-    'choose Not now, HilbertRaum stays open and nothing is changed; you can go back to the previous ' +
-    'version later.',
+    'Переконайтеся, що диск досі підключено й на ньому є вільне місце, а потім виберіть «Спробувати ' +
+    'ще раз». Якщо ви виберете «Не зараз», HilbertRaum залишиться відкритим і нічого не зміниться; ' +
+    'пізніше ви зможете повернутися до попередньої версії.',
   'updates.goBack.refusedLead':
-    'HilbertRaum cannot go back to version {version} right now. You keep using version ' +
+    'Зараз HilbertRaum не може повернутися до версії {version}. Ви й далі використовуєте версію ' +
     '{runningVersion}.',
   'updates.goBack.notDriveApp.text':
-    'This copy of HilbertRaum is not the one that Start HilbertRaum on this drive opens, so it ' +
-    'cannot go back to version {version}. Nothing was changed.',
+    'Ця копія HilbertRaum — не та, яку відкриває файл «Start HilbertRaum» на цьому диску, тому вона ' +
+    'не може повернутися до версії {version}. Нічого не змінено.',
   'updates.goBack.notDriveApp.help':
-    'Quit this copy, then double-click Start HilbertRaum on the drive and go back to the previous ' +
-    'version from there.',
+    'Закрийте цю копію, потім двічі клацніть файл «Start HilbertRaum» на диску та поверніться до ' +
+    'попередньої версії звідти.',
   'updates.goBack.blocked.text':
-    'Going back to version {version} could not start on this computer. A security program on this ' +
-    'computer (an antivirus program, for example) may be blocking it. Your workspace is unchanged.',
+    'Повернення до версії {version} не вдалося запустити на цьому компʼютері. Можливо, його блокує ' +
+    'програма захисту на цьому компʼютері (наприклад, антивірусна програма). Ваш робочий простір не ' +
+    'змінено.',
   'updates.goBack.blocked.help':
-    'You can try again on this computer, up to three times in all. After that, restart this computer ' +
-    'and start HilbertRaum from the drive to try once more. If going back still cannot start, use ' +
-    'this drive on another computer: start HilbertRaum from the drive there and go back to the ' +
-    'previous version there. Or ask your IT administrator.',
+    'Ви можете спробувати ще раз на цьому компʼютері, загалом до трьох разів. Після цього ' +
+    'перезавантажте цей компʼютер і запустіть HilbertRaum з диска, щоб спробувати ще раз. Якщо ' +
+    'повернення й далі не вдається запустити, скористайтеся цим диском на іншому компʼютері: ' +
+    'запустіть там HilbertRaum з диска й поверніться там до попередньої версії. Або зверніться до ' +
+    'вашого ІТ-відділу.',
   'updates.goBack.ioError.text':
-    'Going back to version {version} could not be finished, because files on this drive could not be ' +
-    'changed. You are using version {runningVersion}. Your workspace is unchanged.',
+    'Повернення до версії {version} не вдалося завершити, тому що не вдалося змінити файли на цьому ' +
+    'диску. Ви використовуєте версію {runningVersion}. Ваш робочий простір не змінено.',
   'updates.goBack.ioError.help':
-    'Check that the drive is still connected, is not write-protected and has free space. If this ' +
-    'keeps happening, a security program on this computer (an antivirus program, for example) may be ' +
-    'blocking changes on the drive: try another computer, or ask your IT administrator. To try ' +
-    'again, go back to version {version} once more: in Settings → Updates (or, before you unlock, ' +
-    'under Updates and help).',
+    'Перевірте, чи диск досі підключений, чи не захищений він від запису та чи є на ньому вільне ' +
+    'місце. Якщо це повторюється, можливо, програма захисту на цьому компʼютері (наприклад, ' +
+    'антивірусна програма) блокує зміни на диску: спробуйте на іншому компʼютері або зверніться до ' +
+    'вашого ІТ-відділу. Щоб спробувати знову, ще раз поверніться до версії {version}: на вкладці ' +
+    'Параметри → Оновлення (або, до розблокування, у розділі «Оновлення та допомога»).',
   'updates.goBack.timeout.text':
-    'Going back to version {version} is not finished yet, because HilbertRaum did not close in time. ' +
-    'Your workspace is unchanged.',
+    'Повернення до версії {version} ще не завершено, тому що HilbertRaum не закрився вчасно. Ваш ' +
+    'робочий простір не змінено.',
   'updates.goBack.timeout.help':
-    'To finish going back, choose Continue going back to version {version}. If you cannot see that ' +
-    'button, close this message first. If that does not help, restart this computer, then ' +
-    'double-click Start HilbertRaum on the drive: that continues it too.',
+    'Щоб завершити повернення, виберіть «Продовжити повернення до версії {version}». Якщо ви не ' +
+    'бачите цієї кнопки, спершу закрийте це повідомлення. Якщо це не допоможе, перезавантажте цей ' +
+    'компʼютер, а потім двічі клацніть файл «Start HilbertRaum» на диску: це теж продовжить ' +
+    'повернення.',
   'updates.goBack.synced.text':
-    'The HilbertRaum folder is kept in sync with an online storage service (OneDrive, iCloud or ' +
-    'Dropbox, for example), so HilbertRaum cannot go back to version {version} here. You are using ' +
-    'version {runningVersion}. Your workspace is unchanged.',
+    'Папка HilbertRaum синхронізується з онлайн-сервісом зберігання даних (наприклад, OneDrive, ' +
+    'iCloud або Dropbox), тому HilbertRaum не може тут повернутися до версії {version}. Ви ' +
+    'використовуєте версію {runningVersion}. Ваш робочий простір не змінено.',
   'updates.goBack.synced.help':
-    'Quit HilbertRaum. Move the whole HilbertRaum folder, with everything in it, to a USB drive or ' +
-    'to a folder on this computer that is not synced. Then start HilbertRaum from there and try ' +
-    'again.',
+    'Закрийте застосунок HilbertRaum. Перемістіть усю папку HilbertRaum з усім її вмістом на ' +
+    'USB-накопичувач або в папку на цьому компʼютері, яка не синхронізується. Потім запустіть ' +
+    'HilbertRaum звідти й спробуйте ще раз.',
   'updates.goBack.continue.text':
-    'Going back to version {version} was started on this drive and is not finished yet. To finish ' +
-    'it, choose Continue going back to version {version}.',
+    'Повернення до версії {version} було розпочато на цьому диску, і воно ще не завершене. Щоб ' +
+    'завершити його, виберіть «Продовжити повернення до версії {version}».',
   'updates.goBack.continue.help':
-    'HilbertRaum then closes to finish going back, and opens again by itself. You can also quit ' +
-    'HilbertRaum and double-click Start HilbertRaum on the drive: that continues it too.',
-  'updates.goBack.continue.button': 'Continue going back to version {version}',
-  'updates.goBack.continue.dialog.title': 'Continue going back now?',
+    'Після цього HilbertRaum закриється, щоб завершити повернення, і знову відкриється сам. Ви також ' +
+    'можете закрити застосунок HilbertRaum і двічі клацнути файл «Start HilbertRaum» на диску: це ' +
+    'теж продовжить повернення.',
+  'updates.goBack.continue.button': 'Продовжити повернення до версії {version}',
+  'updates.goBack.continue.dialog.title': 'Продовжити повернення зараз?',
   'updates.goBack.blocked.textNoVersion':
-    'Going back to the previous version could not start on this computer. A security program on this ' +
-    'computer (an antivirus program, for example) may be blocking it. Your workspace is unchanged.',
+    'Повернення до попередньої версії не вдалося запустити на цьому компʼютері. Можливо, його блокує ' +
+    'програма захисту на цьому компʼютері (наприклад, антивірусна програма). Ваш робочий простір не ' +
+    'змінено.',
   'updates.goBack.timeout.textNoVersion':
-    'Going back to the previous version is not finished yet, because HilbertRaum did not close in ' +
-    'time. Your workspace is unchanged.',
+    'Повернення до попередньої версії ще не завершено, тому що HilbertRaum не закрився вчасно. Ваш ' +
+    'робочий простір не змінено.',
   'updates.goBack.timeout.helpNoVersion':
-    'To finish going back, choose Continue going back. If you cannot see that button, close this ' +
-    'message first. If that does not help, restart this computer, then double-click Start ' +
-    'HilbertRaum on the drive: that continues it too.',
+    'Щоб завершити повернення, виберіть «Продовжити повернення». Якщо ви не бачите цієї кнопки, ' +
+    'спершу закрийте це повідомлення. Якщо це не допоможе, перезавантажте цей компʼютер, а потім ' +
+    'двічі клацніть файл «Start HilbertRaum» на диску: це теж продовжить повернення.',
   'updates.goBack.continue.textNoVersion':
-    'Going back to the previous version was started on this drive and is not finished yet. To finish ' +
-    'it, choose Continue going back.',
-  'updates.goBack.continue.buttonNoVersion': 'Continue going back',
+    'Повернення до попередньої версії було розпочато на цьому диску, і воно ще не завершене. Щоб ' +
+    'завершити його, виберіть «Продовжити повернення».',
+  'updates.goBack.continue.buttonNoVersion': 'Продовжити повернення',
   'updates.goBack.inProgress.helpNoVersion':
-    'Choose Continue going back. You can also quit HilbertRaum and double-click Start HilbertRaum on ' +
-    'the drive: that continues it too.',
+    'Виберіть «Продовжити повернення». Ви також можете закрити застосунок HilbertRaum і двічі ' +
+    'клацнути файл «Start HilbertRaum» на диску: це теж продовжить повернення.',
   'updates.goBack.inProgress.text':
-    'Going back to the previous version was started on this drive and is not finished yet. It has to ' +
-    'be finished first.',
+    'Повернення до попередньої версії було розпочато на цьому диску, і воно ще не завершене. Спершу ' +
+    'його потрібно завершити.',
   'updates.goBack.inProgress.help':
-    'Choose Continue going back to version {version}. You can also quit HilbertRaum and double-click ' +
-    'Start HilbertRaum on the drive: that continues it too.',
+    'Виберіть «Продовжити повернення до версії {version}». Ви також можете закрити застосунок ' +
+    'HilbertRaum і двічі клацнути файл «Start HilbertRaum» на диску: це теж продовжить повернення.',
   'updates.goBack.continue.stillFinish':
-    'Going back to the previous version was already started on this drive. You can still finish it.',
+    'На цьому диску вже було розпочато повернення до попередньої версії. Ви ще можете його завершити.',
   'updates.outcome.helperBlocked.text':
     'Оновлення не вдалося запустити на цьому компʼютері. Можливо, його блокує програма захисту на ' +
     'цьому компʼютері (наприклад, антивірусна програма). Ваш робочий простір не змінено.',
@@ -3113,42 +3121,44 @@ export const uk: UiCatalog<'uk'> = {
     '(Windows, Mac, Linux) тепер є версія {version}. Перший запуск на компʼютері може тривати трохи ' +
     'довше, ніж зазвичай.',
   'updates.outcome.updated.helpWithNews':
-    'The update applies to the whole drive: every system on it (Windows, Mac, Linux) now has version ' +
-    '{version}. The first start on a computer can take a little longer than usual. After you dismiss ' +
-    'this message, you can still start the downloads named here on the AI Model screen.',
-  'updates.after.newModels.title.one': '{count} new model is available',
-  'updates.after.newModels.title.few': '{count} new models are available',
-  'updates.after.newModels.title.many': '{count} new models are available',
-  'updates.after.newModels.title.other': '{count} new models are available',
+    'Оновлення поширюється на весь диск: для кожної системи на ньому (Windows, Mac, Linux) тепер є ' +
+    'версія {version}. Перший запуск на компʼютері може тривати трохи довше, ніж зазвичай. Після ' +
+    'того як ви сховаєте це повідомлення, зазначені тут завантаження й далі можна буде розпочати на ' +
+    'екрані «ШІ-модель».',
+  'updates.after.newModels.title.one': 'Доступна {count} нова модель',
+  'updates.after.newModels.title.few': 'Доступні {count} нові моделі',
+  'updates.after.newModels.title.many': 'Доступно {count} нових моделей',
+  'updates.after.newModels.title.other': 'Доступно {count} нової моделі',
   'updates.after.newModels.item': '{name} ({size})',
   'updates.after.newModels.how':
-    'You will find them on the AI Model screen under Browse models, where you can download them.',
-  'updates.after.newModels.needsInternet': 'Downloading a model needs internet access.',
-  'updates.after.models.title': 'Changes to your models',
+    'Ви знайдете їх на екрані «ШІ-модель» у поданні «Огляд моделей», де їх можна завантажити.',
+  'updates.after.newModels.needsInternet': 'Для завантаження моделі потрібен доступ до інтернету.',
+  'updates.after.models.title': 'Зміни у ваших моделях',
   'updates.after.models.redownload':
-    '{name} must be downloaded again after the update ({size}, needs internet access).',
+    'Модель {name} потрібно завантажити знову після оновлення ({size}, потрібен доступ до інтернету).',
   'updates.after.models.redownloadNoSize':
-    '{name} must be downloaded again after the update (needs internet access).',
+    'Модель {name} потрібно завантажити знову після оновлення (потрібен доступ до інтернету).',
   'updates.after.models.redownloadHint':
-    'A model that must be downloaded again needs other files in this version of HilbertRaum than the ' +
-    'ones on this drive, and cannot be used until they are downloaded. You can download them on the ' +
-    'AI Model screen: at the model under On this drive or, if it is not listed there, under Browse ' +
-    'models.',
+    'Моделі, яку потрібно завантажити знову, у цій версії HilbertRaum потрібні інші файли, ніж ті, ' +
+    'що є на цьому диску, і її не можна використовувати, доки їх не буде завантажено. Завантажити їх ' +
+    'можна на екрані «ШІ-модель»: біля моделі в поданні «На цьому диску» або, якщо її немає в цьому ' +
+    'поданні, у поданні «Огляд моделей».',
   'updates.after.models.withdrawn':
-    '{name} is no longer available for download. The copy on this drive keeps working.',
+    'Модель {name} більше не доступна для завантаження. Копія на цьому диску й далі працює.',
   'updates.after.models.shadowed':
-    'HilbertRaum now includes a model with the same ID as your own model definition {id}, and uses ' +
-    'its own. To keep using yours, save it under a different ID.',
+    'Тепер HilbertRaum містить модель із тим самим ідентифікатором, що й ваше власне визначення ' +
+    'моделі {id}, і використовує свою модель. Щоб і далі використовувати ваше визначення, збережіть ' +
+    'його під іншим ідентифікатором.',
   'updates.outcome.appDamaged.text':
-    'HilbertRaum for {systems} on this drive is damaged or incomplete.',
+    'HilbertRaum для {systems} на цьому диску пошкоджений або неповний.',
   'updates.outcome.appDamaged.help':
-    'To repair it, go back to version {version} in Settings → Updates, then install version ' +
-    '{runningVersion} again from its update file. If you no longer have that file, you can download ' +
-    'it from {address}.',
+    'Щоб це виправити, поверніться до версії {version} на вкладці Параметри → Оновлення, а потім ' +
+    'знову встановіть версію {runningVersion} з її файлу оновлення. Якщо у вас більше немає цього ' +
+    'файлу, ви можете завантажити його за адресою {address}.',
   'updates.outcome.appDamaged.helpNoGoBack':
-    'HilbertRaum cannot repair this from here. A security program on this computer (an antivirus ' +
-    'program, for example) may be changing files on the drive: try another computer, or ask your IT ' +
-    'administrator.',
+    'HilbertRaum не може виправити це звідси. Можливо, програма захисту на цьому компʼютері ' +
+    '(наприклад, антивірусна програма) змінює файли на диску: спробуйте на іншому компʼютері або ' +
+    'зверніться до вашого ІТ-відділу.',
   'updates.lastAttempt.label': 'Остання спроба оновлення',
   'updates.lastAttempt.applied': 'Версію {version} встановлено.',
   'updates.lastAttempt.fallback': 'Версія {version} не запустилася належним чином.',
@@ -3169,15 +3179,15 @@ export const uk: UiCatalog<'uk'> = {
   'updates.lastAttempt.unknown':
     'Версія {version}: результат, який невідомий цій версії HilbertRaum ({code}).',
   'updates.lastAttempt.goBackBlocked':
-    'Going back from version {runningVersion} to the previous version could not start.',
+    'Повернення з версії {runningVersion} до попередньої версії не вдалося запустити.',
   'updates.lastAttempt.goBackIoError':
-    'Going back from version {runningVersion} to the previous version could not be finished: files ' +
-    'on the drive could not be changed.',
+    'Повернення з версії {runningVersion} до попередньої версії не вдалося завершити: не вдалося ' +
+    'змінити файли на диску.',
   'updates.lastAttempt.goBackTimeout':
-    'Going back from version {runningVersion} to the previous version is not finished yet.',
+    'Повернення з версії {runningVersion} до попередньої версії ще не завершено.',
   'updates.lastAttempt.goBackSynced':
-    'HilbertRaum did not go back from version {runningVersion} to the previous version: the ' +
-    'HilbertRaum folder was kept in sync with an online storage service.',
+    'HilbertRaum не повернувся з версії {runningVersion} до попередньої версії: папка HilbertRaum ' +
+    'синхронізувалася з онлайн-сервісом зберігання даних.',
   'updates.lastAttempt.none': 'Немає',
   'updates.reminder.age.text.one':
     'Згідно з датою на цьому компʼютері, цій версії HilbertRaum {count} місяць. Новіші версії, якщо ' +
@@ -3815,12 +3825,12 @@ export const uk: UiCatalog<'uk'> = {
     'зараз закриється. Коли ви знову запустите його з диска, він покаже, що можна зробити. Якщо ' +
     'оновлення все ж запуститься, це повідомлення закриється само.',
   'main.dialog.helperBlocked.ok': 'ОК',
-  'main.dialog.goBackBlocked.title': 'Going back could not start.',
+  'main.dialog.goBackBlocked.title': 'Не вдалося запустити повернення до попередньої версії.',
   'main.dialog.goBackBlocked.text':
-    'Going back could not start on this computer. A security program on this computer (an antivirus ' +
-    'program, for example) may be blocking it. Your workspace is unchanged. HilbertRaum closes now. ' +
-    'When you start it again from the drive, it shows what you can do. If going back does start ' +
-    'after all, this message closes by itself.',
+    'Повернення до попередньої версії не вдалося запустити на цьому компʼютері. Можливо, його блокує ' +
+    'програма захисту на цьому компʼютері (наприклад, антивірусна програма). Ваш робочий простір не ' +
+    'змінено. HilbertRaum зараз закриється. Коли ви знову запустите його з диска, він покаже, що ' +
+    'можна зробити. Якщо повернення все ж запуститься, це повідомлення закриється само.',
   'main.zim.unavailable': 'Пакети знань недоступні в цьому сеансі.',
   'main.zim.articleUnavailable':
     'Ця стаття зараз недоступна, тому її не вдалося зберегти. Можливо, пакет вимкнено, прибрано ' +
