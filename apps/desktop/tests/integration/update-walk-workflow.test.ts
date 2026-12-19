@@ -38,6 +38,8 @@ import { BASH_ONLY_ROWS } from '../helpers/update-walk-bash'
 // uploads them for one day (`walk-diag-<macos|linux>-run-<id>-<attempt>`), the upload only after a passed check.
 // App-update T8.3 step 2: part 1 gains H1 to H4 (windows-2025 walks them whole), and the bash jobs H1 (both) and H4-mac
 // (macOS only, a row outside PART_ROWS: update-walk-bash.ts's BASH_ONLY_ROWS), so their part 1 filters differ by job.
+// App-update T7.5b step 2: part 1 gains GB1 ("Go back to version {n}"), walked whole on windows-2025 and by both bash
+// jobs' part 1 filters.
 
 const WORKFLOW = '.github/workflows/update-walk.yml'
 const WALK_TEST = 'apps/desktop/tests/manual/update-walk.test.ts'
@@ -79,15 +81,16 @@ const POSIX_ZIP: Record<PosixJobId, string> = { 'macos-15': 'darwin-arm64', 'ubu
 const POSIX_CACHE_BUILD = 'npm run package -- -- --publish never'
 const POSIX_CACHE_ENV: Record<PosixJobId, Record<string, string> | undefined> = { 'macos-15': { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }, 'ubuntu-24-04': undefined }
 /** A1 on macOS and Linux: the build (part 0), W1 and K1 (part 1), F-E (part 3); G0 (subst, decoys) is Windows-only.
- *  T8.3: H1 (the post-update hook) in part 1 on both, H4-mac (the app skills) on macOS only. */
+ *  T8.3: H1 (the post-update hook) in part 1 on both, H4-mac (the app skills) on macOS only. T7.5b: GB1 ("Go back") in
+ *  part 1 on both. */
 const POSIX_FILTERS: Record<PosixJobId, { '1': string; '3': string }> = {
-  'macos-15': { '1': '(W1|H1|K1|H4-mac):', '3': '(F-E):' },
-  'ubuntu-24-04': { '1': '(W1|H1|K1):', '3': '(F-E):' }
+  'macos-15': { '1': '(W1|H1|GB1|K1|H4-mac):', '3': '(F-E):' },
+  'ubuntu-24-04': { '1': '(W1|H1|GB1|K1):', '3': '(F-E):' }
 }
 /** The rows each filter selects, in the test file's order. */
 const POSIX_ROWS: Record<PosixJobId, { '1': string[]; '3': string[] }> = {
-  'macos-15': { '1': ['W1', 'H1', 'K1', 'H4-mac'], '3': ['F-E'] },
-  'ubuntu-24-04': { '1': ['W1', 'H1', 'K1'], '3': ['F-E'] }
+  'macos-15': { '1': ['W1', 'H1', 'GB1', 'K1', 'H4-mac'], '3': ['F-E'] },
+  'ubuntu-24-04': { '1': ['W1', 'H1', 'GB1', 'K1'], '3': ['F-E'] }
 }
 const POSIX_ROW_CHECK = 'node scripts/release/walk-row-check.mjs "$WALK_ROWS"'
 /** A3: the walk's two versions in each artifact's name, then the run id and its attempt. Review S3-1: the versions are
@@ -478,7 +481,7 @@ describe('update-walk.yml: the macOS and Linux jobs (P11a T11.1b; A1, A3)', () =
     expect(workflowText()).not.toMatch(/APPIMAGE_EXTRACT_AND_RUN/)
   })
 
-  it('walks A1’s rows and T8.3’s: part 0, then W1, H1 and K1 (and H4-mac on macOS), then F-E, each filter selecting exactly those rows, and checks after the last part that each passed', () => {
+  it('walks A1’s rows, T8.3’s and T7.5b’s: part 0, then W1, H1, GB1 and K1 (and H4-mac on macOS), then F-E, each filter selecting exactly those rows, and checks after the last part that each passed', () => {
     for (const job of POSIX_JOB_IDS) {
       expect(selected('1', POSIX_FILTERS[job]['1']), job).toEqual(POSIX_ROWS[job]['1'])
       expect(selected('3', POSIX_FILTERS[job]['3']), job).toEqual(POSIX_ROWS[job]['3'])

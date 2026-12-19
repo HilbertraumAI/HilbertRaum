@@ -6,10 +6,12 @@
 // Skipped unless HILBERTRAUM_UPDATE_WALK=1. HILBERTRAUM_UPDATE_WALK_PART picks the part (times: the last run, 2026-12-14):
 //   0  builds vA 0.1.66-e2e, vB 0.1.67-e2e and the stub, and signs the seven update files (about 8 min; no window);
 //   1  G0, W1, H1, H2, H3, H4 (app-update T8.3: the post-update hook, the reconcile, UPD-APP-DAMAGED, the model
-//      manifests' overlay), K1, K1b, K2, K3, K4, K5 (about 18.5 min, 2026-12-19);
+//      manifests' overlay), GB1 (app-update T7.5b: "Go back to version {n}" after a real update, the data kept), K1,
+//      K1b, K2, K3, K4, K5 (about 18.5 min before GB1, 2026-12-19);
 //   2  G0, R, M1, M2, M3, M4, X1, CE3, D1, OD-2 (about 14 min);
 //   3  G0, W2-NA, K-NA, W-E, H5-E (T8.3: the hook's times on the stick), K-E, F-E, then the final teardown (about 6 min
-//      before H5-E; HILBERTRAUM_UPDATE_WALK_STICK = <letter>:\HR-P7\T7.7b or <letter>:\HR-P8\T8.3);
+//      before H5-E; HILBERTRAUM_UPDATE_WALK_STICK = <letter>:\HR-P7\T7.7b, <letter>:\HR-P8\T8.3 or
+//      <letter>:\HR-P8\T7.5b);
 //   4  (P11a T11.8, Windows only, this box; design.md §1.1 and §1.2 as ruled) G0, PO (an older version on the browser
 //      profile a newer one wrote), TK-S and TK-O (a second Kit on this computer, the same and another version: K1 in the
 //      run folder, K2 on the USB 3 stick's walk folder HILBERTRAUM_UPDATE_WALK_TIMING_E = <letter>:\HR-P11a\T11.8), the
@@ -51,8 +53,9 @@
 //
 // While a part runs the walk owns this computer's focus, its clipboard (saved and put back around each support read)
 // and its native dialogs: nobody may use the box. Windows x64, and (P11a T11.1b, entry decision A1) macOS arm64 and
-// Linux x64 for A1's rows and two of T8.3's only: part 0's builds of that system, W1, H1 and K1 (part 1,
-// `-t '(W1|H1|K1):'`; macOS adds H4-mac, the app skills, `-t '(W1|H1|K1|H4-mac):'`) and F-E (part 3, `-t '(F-E):'`),
+// Linux x64 for A1's rows, two of T8.3's and T7.5b's GB1 only: part 0's builds of that system, W1, H1, GB1 ("Go back"
+// on each system's own apply.sh and start) and K1 (part 1, `-t '(W1|H1|GB1|K1):'`; macOS adds H4-mac, the app skills,
+// `-t '(W1|H1|GB1|K1|H4-mac):'`) and F-E (part 3, `-t '(F-E):'`),
 // with update-walk-bash.ts's means (the start file as a user starts it; the native open dialog through System Events or
 // xdotool under the walk's own Xvfb; K1 parked at B-2, the in-move, by a PATH stub for mv, and recovered by the start
 // file's resume; F-E's fallback through the start file's counter). Every other row refuses there by name,
@@ -205,6 +208,7 @@ import {
   uiaNames,
   uiaUnlock,
   uncLocal,
+  untimed,
   vhdParent,
   walkProfile,
   watchApplying,
@@ -225,7 +229,7 @@ const DOC_TITLE = 'walk-doc'
 /** Each part's rows (F10): every one of every part up to the last (Q12) must have passed in this run before the final
  *  teardown removes the run folder; a row whose name is not its part's is refused. */
 const PART_ROWS: Record<string, readonly string[]> = {
-  '1': ['G0', 'W1', 'H1', 'H2', 'H3', 'H4', 'K1', 'K1b', 'K2', 'K3', 'K4', 'K5'],
+  '1': ['G0', 'W1', 'H1', 'H2', 'H3', 'H4', 'GB1', 'K1', 'K1b', 'K2', 'K3', 'K4', 'K5'],
   '2': ['G0', 'R', 'M1', 'M2', 'M3', 'M4', 'X1', 'CE3', 'D1', 'OD-2'],
   '3': ['G0', 'W2-NA', 'K-NA', 'W-E', 'H5-E', 'K-E', 'F-E'],
   '4': ['G0', 'PO', 'TK-S', 'TK-O', 'KA', 'KD', 'KJ5', 'KJ6', 'KFL', 'KF', 'UNC'],
@@ -438,10 +442,12 @@ interface Status {
     offer?: { kind: string; version: string | null } | null
     updated?: { version: string; summary: unknown } | null
     outcome?: { code: string; version: string; params?: Record<string, unknown> } | null
-    lastAttempt?: { code: string; version: string } | null
+    lastAttempt?: { code: string; version: string; mode?: string; to?: string | null } | null
     olderThanDrive?: { version: string } | null
     /** T8.3: the systems the hook's (2a) found damaged in this process, or null. */
     appDamaged?: { systems: string[] } | null
+    /** T7.5b: the version "Go back" offers (§5.7 `drive.goBack`), or null. */
+    goBack?: { version: string } | null
   }
 }
 const status = (app: AppRun): Promise<Status> => page(app).eval<Status>('window.api.updatesStatus()', 30_000)
@@ -487,6 +493,8 @@ interface Pressed {
   /** When the old app's main and its stub were seen gone (20 ms polls; null: not seen), for part 5's segments. */
   mainExit?: number | null
   stubExit?: number | null
+  /** The dialog's buttons as the page saw them before the confirm (T7.5b: Go back's dialog). */
+  dialogButtons?: string[]
 }
 
 function facts(root: Root, offset: number, mainPid: number, n: number, snap: ApplyingSnapshot | null, id: UpdateId, startIds: Map<string, bigint | null>): Facts {
@@ -497,7 +505,7 @@ function facts(root: Root, offset: number, mainPid: number, n: number, snap: App
 /** "Restart and update" (or `label`) pressed and confirmed; the app's tree is waited out (the acknowledgement plus its
  *  quit) for `goneMs` (60 s; part 5's large workspace locks for longer). `startIds` defaults to the root's start files'
  *  ids now. */
-async function pressRestart(r: Row, root: Root, app: AppRun, id: UpdateId, opts: { label?: string; n?: number; startIds?: Map<string, bigint | null>; goneMs?: number } = {}): Promise<Pressed> {
+async function pressRestart(r: Row, root: Root, app: AppRun, id: UpdateId, opts: { label?: string; title?: string; n?: number; startIds?: Map<string, bigint | null>; goneMs?: number } = {}): Promise<Pressed> {
   const offset = r.logCount(root)
   const startIds = opts.startIds ?? r.startFileIds(root)
   // Cap (c): the app makes the lowest free finish-<n>; `n` must be it before the press.
@@ -511,12 +519,14 @@ async function pressRestart(r: Row, root: Root, app: AppRun, id: UpdateId, opts:
   watchers.add(watch.stop)
   r.pressedAt ??= t0
   const label = opts.label ?? L.restart
+  // T7.5b: Go back's dialog is the restart dialog under its own title, its confirm the pressed button's label.
+  const call = opts.title === undefined ? `w.restart(${JSON.stringify(label)}, 'confirm')` : `w.restart(${JSON.stringify(label)}, 'confirm', 180000, 30000, ${JSON.stringify(label)}, ${JSON.stringify(opts.title)})`
   // S-16: the confirm can end the app before its answer crosses DevTools; a close after the confirm's final-click
   // signal answers what the page would have.
   const said = await untilQuit(
     r,
     `"${label}"`,
-    () => page(app).run<RestartSaid>(`return await w.restart(${JSON.stringify(label)}, 'confirm')`, 240_000),
+    () => page(app).run<RestartSaid>(`return await ${call}`, 240_000),
     (s, err) => ({ ...(s.data as RestartSaid), answered: `${String((s.data as { answered?: unknown }).answered)} (the page closed after it: ${err.why})` })
   )
   if (said.foundAt !== undefined) {
@@ -557,7 +567,7 @@ async function pressRestart(r: Row, root: Root, app: AppRun, id: UpdateId, opts:
     r.note(`the old app at the hand-off: main ${app.mainPid} ended ${mainExit - pressed} ms after the press, its stub ${app.stubPid} ${stubExit - mainExit} ms after main (20 ms polls)`)
   }
   if (watch.snap.stale.length > 0) r.note(`applying/ held files from before the press (F3: counted only once made or written again): ${watch.snap.stale.join(', ')}; counted so far: ${watch.snap.names.join(', ')}`)
-  return { f: facts(root, offset, app.mainPid, n, watch.snap, id, startIds), stop: watch.stop, at: pressed, mainExit, stubExit }
+  return { f: facts(root, offset, app.mainPid, n, watch.snap, id, startIds), stop: watch.stop, at: pressed, mainExit, stubExit, dialogButtons: said.dialogButtons ?? [] }
 }
 
 function lines(r: Row, p: Pressed): string[] {
@@ -1073,8 +1083,9 @@ interface BashPressed {
   at: number
 }
 
-/** "Restart and update" pressed and confirmed over DevTools; the app's tree waited out (bounded), the press timed. */
-async function bashPress(r: bash.BashRow, root: Root, app: AppRun, id: bash.BashUpdateId): Promise<BashPressed> {
+/** "Restart and update" (or T7.5b's `label` under the dialog `title`: "Go back to version {n}") pressed and confirmed over
+ *  DevTools; the app's tree waited out (bounded), the press timed. */
+async function bashPress(r: bash.BashRow, root: Root, app: AppRun, id: bash.BashUpdateId, opts: { label?: string; title?: string } = {}): Promise<BashPressed> {
   const m = bwalk.manifest()
   const offset = r.logCount(root)
   const startInodes = bash.startInodes(root)
@@ -1082,17 +1093,19 @@ async function bashPress(r: bash.BashRow, root: Root, app: AppRun, id: bash.Bash
   const t0 = Date.now()
   const watch = watchApplying(root, t0)
   watchers.add(watch.stop)
+  const label = opts.label ?? L.restart
+  const call = opts.title === undefined ? `w.restart(${JSON.stringify(label)}, 'confirm')` : `w.restart(${JSON.stringify(label)}, 'confirm', 180000, 30000, ${JSON.stringify(label)}, ${JSON.stringify(opts.title)})`
   const said = await untilQuit(
     r,
-    `"${L.restart}"`,
-    () => page(app).run<RestartSaid>(`return await w.restart(${JSON.stringify(L.restart)}, 'confirm')`, 240_000),
+    `"${label}"`,
+    () => page(app).run<RestartSaid>(`return await ${call}`, 240_000),
     (s, err) => ({ ...(s.data as RestartSaid), answered: `${String((s.data as { answered?: unknown }).answered)} (the page closed after it: ${err.why})` })
   )
   if (said.answered === undefined || !said.answered.startsWith('clicked')) {
     watch.stop()
     throw new Error(`the restart was not confirmed: ${JSON.stringify(said)}`)
   }
-  r.note(`pressed "${L.restart}"; the restart dialog\u{2019}s buttons: ${(said.dialogButtons ?? []).join(' | ')}`)
+  r.note(`pressed "${label}"; the dialog\u{2019}s buttons: ${(said.dialogButtons ?? []).join(' | ')}`)
   const pressed = said.pressedAt ?? t0
   // T11.1b review S2-1: a short wait, so hangBudgetMs stays; the message names the bound in force (45 s on CI).
   const gone = hangBudgetMs(60_000)
@@ -1598,14 +1611,19 @@ async function h3(r: Row): Promise<void> {
   const vb = await r.bare(root, at(root, exeName(VB)))
   await english(vb)
   await hookEnd(r, root, off3, 'reconciled')
-  expect((await status(vb)).drive.appDamaged, 'status: the damaged system').toEqual({ systems: ['win32'] })
+  const damaged = await status(vb)
+  expect(damaged.drive.appDamaged, 'status: the damaged system').toEqual({ systems: ['win32'] })
+  // T7.5b step 2: since "Go back" (§6.10) it is offered here (vA in previous/, vB confirmed, (2b) ended), so the help is
+  // the two steps (§6.9 "The re-verification (2a)": `.help` while "Go back" is offered, else `.helpNoGoBack`).
+  expect(damaged.drive.goBack ?? null, 'status: "Go back" offered (T7.5b)').toEqual({ version: VA })
   expect(await settledBody(r, vb, '.gate-card', 'the unlock card'), 'the unlock card shows no app-damaged notice').not.toContain(text)
   await toShell(r, vb)
   await page(vb).run('return await w.home()', 30_000)
   expect(await bodyHolding(r, vb, [text]), 'Home shows the notice').toContain(text)
   const parts = await bannerText(vb, text)
   r.note(`Home's notice: ${bodyNote(parts)}`)
-  expect(parts, 'its help (no "Go back" offered)').toContain(en['updates.outcome.appDamaged.helpNoGoBack'])
+  const twoSteps = en['updates.outcome.appDamaged.help'].replace('{version}', VA).replace('{runningVersion}', VB).split('{address}')[0]!
+  expect(parts, 'its help ("Go back" offered: the two steps; T7.5b)').toContain(twoSteps)
   expect(parts, 'its support copy').toContain(L.supportCopy)
   expect(parts, 'its reference').toContain(reference)
   await page(vb).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
@@ -1800,6 +1818,315 @@ async function h5e(r: Row): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// T7.5b: "Go back to version {n}" (docs/app-updates.md §6.10, §8.5, §5.8; plan W-80 (a) to (c), W-22; app-update P8
+// T7.5b step 2, walk-rows.md). GB1 updates vA to vB on a walk root, works under vB, then presses vB's "Go back to version
+// vA" in Settings → Updates and follows the apply in reverse to vA's start. Before the press it reads the offer and the
+// hook's files (the half that fails with no update); after it, what only Go back's code writes: its three app lines
+// before the hand-off's, handoff.txt's `mode back` and `to`, the record's app_version vA, the five added drive files
+// removed, the apply's `went-back`. The dialog's confirm answers `quitting` through the bridge, which the walk cannot
+// read (contextBridge freezes window.api): its witnesses are the `go-back` line (logged right before that answer), the
+// page that closes after the final-click signal and the app's tree that ends (S-16).
+
+/** A `{version}` message of the catalog filled as the app's `t` fills it (shared/i18n interpolate). */
+const filled = (template: string, version: string): string => template.split('{version}').join(version)
+/** The card's button and the dialog's confirm, and the dialog's title, for vA. */
+const goBackButton = (): string => filled(L.goBackButton, VA)
+const goBackTitle = (): string => filled(L.goBackTitle, VA)
+
+/** The app's lines of Go back's quit (§6.10 "The order"), untimed, `ms=` emptied: the go-back line, the record, the
+ *  content set put back (five added files removed, nothing saved), then the hand-off's two. */
+const goBackAppLines = (os: string): string[] => [
+  `${appWriter} ${os} go-back version=${VB} to=${VA}`,
+  `${appWriter} ${os} release-written version=${VA} seen=${VB} by=go-back result=written`,
+  `${appWriter} ${os} content-restored version=${VA} restored=0 removed=${ADDED_ON_A_WALK_ROOT.length} kept=0 failed=0`,
+  `${appWriter} ${os} handoff-spawned version=${VB}`,
+  `${appWriter} ${os} handoff-started version=${VB} ms=`
+]
+/** Those events among `since`, in log order (a refusal, an abort or a second line of one shows as a difference). */
+const goBackLinesOf = (since: readonly string[], os: string): string[] =>
+  since
+    .filter((l) => new RegExp(`^${appWriter} ${os} (go-back|release-written|content-restored|handoff-\\S+) `).test(l))
+    .map((l) => untimed(l).replace(/ ms=\d+$/, ' ms='))
+/** The apply's lines in reverse on a root of one system's artifact (golden journal-states/apply.json `back-app`; its
+ *  writer the hand-off's version, vB), `waited`'s count emptied. */
+const backApplyLines = (os: string): string[] => {
+  const w = `${applyWriter(VB)} ${os}`
+  return [
+    `${w} started by=app`,
+    `${w} waited attempts=`,
+    `${w} journal mode=back to=${VA}`,
+    `${w} moved os=${os} dir=out version=${VB}`,
+    `${w} moved os=${os} dir=in version=${VA}`,
+    `${w} launchers replaced=0 deferred=0 unsaved=0`,
+    `${w} result code=went-back`,
+    `${w} start os=${os} version=${VA}`
+  ]
+}
+/** The apply's lines among `since`, each without its trailing time (the scripts' own ` d="<local date and time>"`, or
+ *  ` t=`), `waited`'s count emptied (debug run 1: apply.cmd ends each line with `d="19.12.2026 22:03:50,56"`). */
+const backApplyLinesOf = (since: readonly string[], os: string): string[] =>
+  since
+    .filter((l) => l.startsWith(`${applyWriter(VB)} ${os} `))
+    .map((l) => untimed(l).replace(/ d="[^"]*"$/, '').replace(/ waited attempts=\d+.*$/, ' waited attempts='))
+
+/** handoff.txt of a `back` hand-off (§5.3 and §6.10): pid, version, budget, os, boot, then `mode back` and `to vA`, each
+ *  once, in that order; answers its problems. */
+function backHandoffProblems(snap: ApplyingSnapshot | null, mainPid: number, os: string): string[] {
+  if (snap === null || snap.handoff === null) return ['handoff.txt was never seen in updates/applying']
+  const p: string[] = []
+  const keys = snap.handoff.split(/\r?\n/).filter((l) => l !== '').map((l) => l.split(/[ \t]/)[0])
+  if (keys.join(' ') !== 'pid version budget os boot mode to') p.push(`handoff.txt's keys are ${keys.join(' ')}`)
+  const kv = keyValues(snap.handoff)
+  const want: Record<string, string> = { pid: String(mainPid), version: VB, budget: '30', os, mode: 'back', to: VA }
+  for (const [k, v] of Object.entries(want)) if (kv.get(k) !== v) p.push(`handoff.txt ${k} is ${String(kv.get(k))}, not ${v}`)
+  if (!/^\d+$/.test(kv.get('boot') ?? '')) p.push(`handoff.txt boot is ${String(kv.get('boot'))}`)
+  return p
+}
+
+/** What Go back leaves on a root (§6.10, §8.5; golden `back-app`'s `after`), its problems: the record names vA and keeps
+ *  vB as the highest seen; the five drive files the hook added are gone and so is saved.txt; the last result is
+ *  `went-back vB <token>`; applying/, the confirmation and its counter are gone, applied/<vB>.json stays. */
+function backRootProblems(root: Root, os: string): string[] {
+  const p: string[] = []
+  try {
+    const record = JSON.parse(fs.readFileSync(at(root, 'config', 'drive-release.json'), 'utf8')) as Record<string, unknown>
+    if (record.app_version !== VA) p.push(`the record's app_version is ${String(record.app_version)}`)
+    if (record.highest_version_seen !== VB) p.push(`the record's highest_version_seen is ${String(record.highest_version_seen)}`)
+    if (Object.keys(record).at(-1) !== 'highest_version_seen') p.push(`the record's last key is ${String(Object.keys(record).at(-1))}`)
+  } catch (err) {
+    p.push(`the record: ${String(err)}`)
+  }
+  for (const [path] of ADDED_ON_A_WALK_ROOT) if (fs.existsSync(at(root, ...path.split('/')))) p.push(`${path} is still there`)
+  if (fs.existsSync(at(root, 'updates', 'previous', 'content', 'saved.txt'))) p.push('content/saved.txt is still there')
+  const last = lastResultLines(root).pop() ?? null
+  if (last === null || !/^went-back \S+ [0-9A-Za-z]+( |$)/.test(last) || last.split(/\s+/)[1] !== VB) p.push(`the last result is ${String(last)}`)
+  for (const rel of [['applying'], ['confirmed', `${VB}_${os}`], ['unconfirmed.txt'], ['launch-count.txt']]) if (fs.existsSync(at(root, 'updates', ...rel))) p.push(`updates/${rel.join('/')} is still there`)
+  if (!fs.existsSync(at(root, 'updates', 'applied', `${VB}.json`))) p.push(`updates/applied/${VB}.json is gone`)
+  return p
+}
+
+/** GB1's user skill (W-80 (b)): a drop-in in `user-skills/`, written before vA's first start (DS19: it installs
+ *  disabled; the row enables it). */
+const GB_SKILL = 'hr-walk-gb'
+const GB_SKILL_MD = `---\nid: ${GB_SKILL}\ntitle: Walk go-back skill\ndescription: A user skill the walk drops in before an update and reads back after Go back.\nversion: 1.0.0\n---\nAnswer as the go-back skill of the update walk (app-update T7.5b).\n`
+/** W-80 (a): the drive's own files Go back keeps byte for byte (policy with its admin keys, the drive's settings, the
+ *  workspace's pointer, the support month), and the skill's SKILL.md (b). */
+const GB_KEPT = [
+  ['config', 'policy.json'],
+  ['config', 'drive.json'],
+  ['config', 'workspace.json'],
+  ['config', 'kit-support.txt'],
+  ['user-skills', GB_SKILL, 'SKILL.md']
+] as const
+const keptShas = (root: Root): Record<string, string> => Object.fromEntries(GB_KEPT.map((rel) => [rel.join('/'), fileSha(at(root, ...rel)) ?? 'absent']))
+
+interface SkillSeen {
+  installId: string
+  id: string
+  source: string
+  enabled: boolean
+  unavailable?: boolean
+}
+/** The skill list's entries of GB_SKILL (listSkills reconciles the drive's folders at its first read after the unlock). */
+const gbSkills = (app: AppRun): Promise<SkillSeen[]> =>
+  page(app).run<SkillSeen[]>(
+    `return (await window.api.listSkills()).filter((s) => s.id === ${JSON.stringify(GB_SKILL)}).map((s) => ({ installId: s.installId, id: s.id, source: s.source, enabled: s.enabled, unavailable: s.unavailable }))`,
+    60_000
+  )
+
+/** W-80 (c): the conversation made under vB and its message, read back by id. */
+interface GbChat {
+  id: string
+  title: string
+  text: string
+}
+const chatSeen = (app: AppRun, chat: GbChat): Promise<{ found: boolean; title: string | null; text: boolean }> =>
+  page(app).run(
+    `const c = (await window.api.listConversations()).find((x) => x.id === ${JSON.stringify(chat.id)}); if (!c) return { found: false, title: null, text: false }; const ms = await window.api.listMessages(c.id); return { found: true, title: c.title, text: ms.some((m) => m.role === 'user' && m.content === ${JSON.stringify(chat.text)}) }`,
+    60_000
+  )
+
+/** vB's Settings → Updates, the "Previous version" card's text once its button shows. */
+async function goBackCard(app: AppRun): Promise<string> {
+  await page(app).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+  return page(app).run<string>(
+    `const label = ${JSON.stringify(goBackButton())}; await w.until(() => w.outside(label).length > 0, 'the Go back button', 60000); const b = w.outside(label)[0]; return ((b.closest('section') || b.parentElement || b).textContent || '').replace(/\\s+/g, ' ').trim()`,
+    70_000
+  )
+}
+
+/** GB1 (Windows): an update, work under vB, "Go back to version vA" through the window, vA again with vB's data. */
+async function gb1(r: Row): Promise<void> {
+  const m = walk.manifest
+  const root = r.root('A')
+  // 0 the root as a user's drive before vA's first start: the policy with its admin keys (the mock runtime's leniency, no
+  // `updates` key: Go back is not managed), a far support month, the user skill.
+  fs.writeFileSync(at(root, 'config', 'policy.json'), MOCK_POLICY)
+  fs.writeFileSync(at(root, 'config', 'kit-support.txt'), '2031-06\n', { flag: 'wx' })
+  fs.mkdirSync(at(root, 'user-skills', GB_SKILL), { recursive: true })
+  fs.writeFileSync(at(root, 'user-skills', GB_SKILL, 'SKILL.md'), GB_SKILL_MD, { flag: 'wx' })
+  // 1 vA: the workspace, the drop-in listed disabled (DS19) and enabled, the kept files' bytes, U-B imported.
+  const va = await hookReady(r, root)
+  const dropped = await gbSkills(va)
+  expect(dropped.map((s) => [s.source, s.enabled]), '(b) the drop-in under vA: one user skill, installed disabled (DS19)').toEqual([['user', false]])
+  const enabled = await page(va).run<SkillSeen>(`const s = await window.api.enableSkill(${JSON.stringify(dropped[0]!.installId)}); return { installId: s.installId, id: s.id, source: s.source, enabled: s.enabled }`, 60_000)
+  expect(enabled.enabled, '(b) the user skill enabled under vA').toBe(true)
+  const kept = keptShas(root)
+  expect(Object.values(kept).filter((v) => v === 'absent'), '(a) every kept file there before the update').toEqual([])
+  r.note(`the kept files before the update: ${JSON.stringify(kept)}`)
+  expect(hookOutputs(root), 'before the update: none of the hook\u{2019}s files').toEqual([])
+  r.step(1)
+  // 2 the update and vB's first start, the hook waited out (its lines and files as H1's).
+  const { p: up, ap } = await hookRun(r, root, va)
+  expectHook(lines(r, up), 'win32', firstHook('win32'), 'vB\u{2019}s first start')
+  expectFirstHookFiles(root, m.commit, 'vB\u{2019}s first start')
+  await r.quit(ap)
+  r.step(2)
+  // 3 vB again (a bare start): the mid-state Go back starts from (the offer once the hook passed; the data as kept),
+  // then the user's work under vB: a conversation with one message through the mock runtime.
+  const vb = await r.bare(root, at(root, exeName(VB)))
+  await english(vb)
+  await toShell(r, vb)
+  const before = await status(vb)
+  expect(before.drive.goBack ?? null, '(2b) status.drive.goBack under vB, the hook passed').toEqual({ version: VA })
+  expect(keptShas(root), '(a) the kept files under vB').toEqual(kept)
+  expect((await gbSkills(vb)).map((s) => [s.source, s.enabled]), '(b) the user skill under vB').toEqual([['user', true]])
+  for (const [path] of ADDED_ON_A_WALK_ROOT) expect(fs.existsSync(at(root, ...path.split('/'))), `before Go back: ${path} (the hook added it)`).toBe(true)
+  const started = await page(vb).run<string>(`await window.api.updateSettings({ developerMode: true }); return JSON.stringify(await window.api.startRuntime(${JSON.stringify(MOCK_MODEL)}))`, 120_000)
+  r.note(`the mock runtime under vB: ${started.slice(0, 160)}`)
+  const chat: GbChat = { id: '', title: `GB1 walk chat ${walk.run.id}`, text: `GB1: written under ${VB} (run ${walk.run.id})` }
+  const sent = await page(vb).run<{ id: string; reply: string }>(
+    `const c = await window.api.createConversation({ title: ${JSON.stringify(chat.title)} }); const m = await window.api.sendChatMessage(c.id, ${JSON.stringify(chat.text)}); return { id: c.id, reply: String(m && m.content).slice(0, 80) }`,
+    180_000
+  )
+  chat.id = sent.id
+  r.note(`(c) conversation ${chat.id} under vB; the mock\u{2019}s reply begins "${sent.reply}"`)
+  expect(await chatSeen(vb, chat), '(c) the conversation and its message under vB').toEqual({ found: true, title: chat.title, text: true })
+  r.step(3)
+  // 4 the press: the card in Settings → Updates, its button, the dialog under Go back's title, its confirm.
+  const card = await goBackCard(vb)
+  r.note(`the card: ${card}`)
+  expect(card, 'the card "Previous version"').toContain(en['updates.goBack.title'])
+  const p = await pressRestart(r, root, vb, 'U-B', { label: goBackButton(), title: goBackTitle() })
+  expect(p.dialogButtons ?? [], 'the dialog\u{2019}s buttons: Not now, then the confirm').toEqual([L.notNow, goBackButton()])
+  const quit = lines(r, p)
+  expect(goBackLinesOf(quit, 'win32'), 'the app\u{2019}s lines of Go back\u{2019}s quit, in order').toEqual(goBackAppLines('win32'))
+  expect(checkH(p.f, quit), 'H (the hand-off\u{2019}s own: version vB, pid, budget, os, boot, the scripts, started, finish-1)').toEqual([])
+  expect(backHandoffProblems(p.f.snap, vb.mainPid, 'win32'), 'handoff.txt of a back hand-off').toEqual([])
+  expect([p.f.snap?.applyCmd, p.f.snap?.applySh], 'applying/\u{2019}s scripts are vB\u{2019}s bundled ones (the builds\u{2019} launchers/apply)').toEqual([fileSha(join(m.apply, 'apply.cmd')), fileSha(join(m.apply, 'apply.sh'))])
+  r.step(4)
+  // 5 the apply in reverse to vA's start; what it and Go back left on the root.
+  const w = applyWriter(VB)
+  const end = await r.waitLine(root, p.f.offset, (l) => isLine(l, w, 'start', `os=win32 version=${VA}`) || (isLine(l, w, 'result') && !l.includes(' code=went-back')), 6 * MIN)
+  if (end === null || !isLine(end, w, 'start')) throw new Error(`the apply in reverse did not start vA: ${String(end)}`)
+  const until = Date.now() + 60_000
+  while (fs.existsSync(at(root, 'updates', 'applying')) && Date.now() < until) await nap(200)
+  p.stop()
+  r.run.time('Go back: press to the apply\u{2019}s start line', Date.now() - p.at, root.leg)
+  expect(backApplyLinesOf(lines(r, p), 'win32'), 'the apply\u{2019}s lines in reverse (golden back-app)').toEqual(backApplyLines('win32'))
+  expect(backRootProblems(root, 'win32'), 'the root after Go back').toEqual([])
+  expect(rootApps(root), 'the root\u{2019}s app is vA').toEqual([exeName(VA)])
+  expect(fileSha(at(root, exeName(VA))), 'the root vA is vA').toBe(m.vA.sha256)
+  expect(fileSha(at(root, 'updates', 'previous', exeName(VB))), 'previous/ holds vB').toBe(m.vB.sha256)
+  expect(fs.existsSync(at(root, 'updates', 'previous', exeName(VA))), 'previous/ holds no vA').toBe(false)
+  const ids = r.startFileIds(root)
+  for (const n of START_FILES) {
+    expect(ids.get(n), `${n} kept (its file id)`).toBe(p.f.startIds.get(n))
+    expect(fileSha(at(root, n)), `${n} is still the launcher`).toBe(fileSha(join(m.launchers, n)))
+  }
+  r.step(5)
+  // 6 the vA the apply started, to its window; then vA bare: vB's workspace with the conversation, the skill, the bytes.
+  const apA = await r.appFrom(root, exeName(VA), p.at, 'AP')
+  r.run.time('Go back: press to the vA window', Date.now() - p.at, root.leg)
+  await r.quit(apA)
+  const back = await r.bare(root, at(root, exeName(VA)))
+  await english(back)
+  await toShell(r, back)
+  expect(await chatSeen(back, chat), '(c) vB\u{2019}s conversation and its message under vA').toEqual({ found: true, title: chat.title, text: true })
+  expect((await gbSkills(back)).map((s) => [s.source, s.enabled]), '(b) the user skill under vA after Go back').toEqual([['user', true]])
+  expect(keptShas(root), '(a) the kept files after Go back').toEqual(kept)
+  const after = await status(back)
+  expect([after.drive.outcome?.code, after.drive.outcome?.version], 'vA\u{2019}s notice').toEqual(['UPD-WENT-BACK', VB])
+  expect([after.drive.lastAttempt?.code, after.drive.lastAttempt?.version], 'vA\u{2019}s last update attempt').toEqual(['went-back', VB])
+  expect(after.drive.goBack ?? null, 'vA offers no Go back').toBeNull()
+  expect(after.drive.olderThanDrive ?? null, 'vA is not older than the drive').toBeNull()
+  r.note(`vA after Go back: lastAttempt ${JSON.stringify(after.drive.lastAttempt)}`)
+  await r.quit(back)
+  r.step(6)
+}
+
+/** GB1 on macOS and Linux: the press through the window and the apply in reverse on each system's own apply.sh and start
+ *  (macOS: the apply opens Start HilbertRaum.command; Linux: it starts the AppImage); a conversation made under vB read
+ *  back under vA. The mock runtime's message, the user skill and the config bytes are the Windows row's. */
+async function bashGb1(r: bash.BashRow): Promise<void> {
+  const m = bwalk.manifest()
+  const root = r.root()
+  expect(fileSha(at(root, bash.appName(r.os, VA))), 'CF-82: the root app is vA').toBe(m.vA.sha256)
+  expect(asarPackageName(m.vA.asar), 'CF-82: vA\u{2019}s package name').toBe(WALK_PACKAGE)
+  await r.quit(await r.sf(root, VA))
+  const va = await bashReady(r, root)
+  await page(va).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+  await bashImport(r, root, va, 'U-B')
+  expect(hookOutputs(root), 'before the update: none of the hook\u{2019}s files').toEqual([])
+  r.step(1)
+  // 2 the update, vB's first start, the hook waited out.
+  const up = await bashPress(r, root, va, 'U-B')
+  expect(bash.checkH(up.f, r.since(root, up.f.offset)), 'H').toEqual([])
+  expect(await bashWaitT(r, up), 'T').toEqual([])
+  const ap = await bashConfAp(r, up)
+  await r.waitLine(root, up.f.offset, (l) => bash.osLine(r.os, l, appWriter, 'release-written'), 120_000, 'the hook\u{2019}s release-written')
+  expectHook(r.since(root, up.f.offset), r.os, firstHook(r.os), 'vB\u{2019}s first start')
+  await r.quit(ap)
+  r.step(2)
+  // 3 vB bare: the offer, a conversation.
+  const vb = await r.bare(root, VB)
+  await english(vb)
+  await toShell(r, vb)
+  expect((await status(vb)).drive.goBack ?? null, '(2b) status.drive.goBack under vB').toEqual({ version: VA })
+  for (const [path] of ADDED_ON_A_WALK_ROOT) expect(fs.existsSync(at(root, ...path.split('/'))), `before Go back: ${path}`).toBe(true)
+  const chat: GbChat = { id: '', title: `GB1 walk chat ${bwalk.run.id}`, text: '' }
+  chat.id = await page(vb).run<string>(`return (await window.api.createConversation({ title: ${JSON.stringify(chat.title)} })).id`, 60_000)
+  r.step(3)
+  // 4 the press.
+  const card = await goBackCard(vb)
+  r.note(`the card: ${card}`)
+  const p = await bashPress(r, root, vb, 'U-B', { label: goBackButton(), title: goBackTitle() })
+  const quit = r.since(root, p.f.offset)
+  expect(goBackLinesOf(quit, r.os), 'the app\u{2019}s lines of Go back\u{2019}s quit, in order').toEqual(goBackAppLines(r.os))
+  expect(bash.checkH(p.f, quit), 'H').toEqual([])
+  expect(backHandoffProblems(p.f.snap, vb.mainPid, r.os), 'handoff.txt of a back hand-off').toEqual([])
+  r.step(4)
+  // 5 the apply in reverse to vA's start.
+  const w = applyWriter(VB)
+  const end = await r.waitLine(root, p.f.offset, (l) => bash.osLine(r.os, l, w, 'start', `os=${r.os} version=${VA}`) || (bash.osLine(r.os, l, w, 'result') && !l.includes(' code=went-back')), 6 * MIN, `the apply\u{2019}s start of ${VA}`)
+  if (!bash.osLine(r.os, end, w, 'start')) throw new Error(`the apply in reverse did not start vA: ${end}`)
+  const until = Date.now() + hangBudgetMs(60_000)
+  while (fs.existsSync(at(root, 'updates', 'applying')) && Date.now() < until) await nap(200)
+  p.stop()
+  r.run.time('Go back: press to the apply\u{2019}s start line', Date.now() - p.at, root.leg)
+  expect(backApplyLinesOf(r.since(root, p.f.offset), r.os), 'the apply\u{2019}s lines in reverse (golden back-app)').toEqual(backApplyLines(r.os))
+  expect(backRootProblems(root, r.os), 'the root after Go back').toEqual([])
+  expect(fileSha(at(root, bash.appName(r.os, VA))), 'the root vA is vA').toBe(m.vA.sha256)
+  expect(fileSha(at(root, 'updates', 'previous', bash.appName(r.os, VB))), 'previous/ holds vB').toBe(m.vB.sha256)
+  expect(fs.existsSync(at(root, bash.appName(r.os, VB))), 'the root holds no vB').toBe(false)
+  expect(bash.startInodes(root), 'the start files kept (their inodes)').toEqual(p.f.startInodes)
+  r.step(5)
+  // 6 the vA the apply started (its own start), then vA bare: the conversation, the notice.
+  const apA = await r.ap(root, VA, 5 * MIN)
+  r.run.time('Go back: press to the vA window', Date.now() - p.at, root.leg)
+  await r.quit(apA)
+  const back = await r.bare(root, VA)
+  await english(back)
+  await toShell(r, back)
+  expect((await chatSeen(back, chat)).found, '(c) vB\u{2019}s conversation under vA').toBe(true)
+  const after = await status(back)
+  expect([after.drive.outcome?.code, after.drive.outcome?.version], 'vA\u{2019}s notice').toEqual(['UPD-WENT-BACK', VB])
+  expect(after.drive.goBack ?? null, 'vA offers no Go back').toBeNull()
+  await r.quit(back)
+  r.step(6)
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Part 0
 
 describe.runIf(part('0'))('update walk part 0: the builds and the update files', () => {
@@ -1965,6 +2292,12 @@ describe.runIf(part('1'))('update walk part 1: the core', () => {
   it('H3: a damaged start file, UPD-APP-DAMAGED on Home and in Settings, then the repair (T8.3)', () => row('H3', h3), testBudgetMs(35 * MIN))
 
   it('H4: the model manifests from the bundle, the drive\u{2019}s as an overlay (T8.3; T8.1\u{2019}s checks 1 to 3 and 5)', () => row('H4', h4), testBudgetMs(25 * MIN))
+
+  it(
+    'GB1: \u{201C}Go back to version vA\u{201D} after an update, the drive\u{2019}s files, a user skill and vB\u{2019}s conversation kept (T7.5b; macOS and Linux too, on each system\u{2019}s own apply and start)',
+    () => (BASH ? bashRow('GB1', bashGb1) : row('GB1', gb1)),
+    testBudgetMs(40 * MIN)
+  )
 
   it(
     'K1: parked in the wait (J1), read 1, recovered by Continue from the unlock card\u{2019}s place (macOS and Linux: parked at the in-move, B-2, recovered by the start file)',

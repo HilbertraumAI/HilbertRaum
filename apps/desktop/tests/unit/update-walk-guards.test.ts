@@ -14,8 +14,8 @@ import { GuardRefusal, scriptChecked, stickParent, stoppedRows, UNTIL_VARIABLE, 
 //   `-ExecutionPolicy Bypass`) and R7-W's DiskPart scripts (elevated). Each is read back right before its start and must
 //   be the walk's own text; a changed or missing file is refused and never started.
 // - stickParent (app-update T8.3 step 2): part 3's stick folder. Each brief grants the stick one folder (T7.7b's
-//   `<letter>:\HR-P7\T7.7b`, T8.3's `<letter>:\HR-P8\T8.3`); the walk makes its run folders there and removes them, so
-//   anything else, and C:, D: or F:, is refused before a root is made.
+//   `<letter>:\HR-P7\T7.7b`, T8.3's `<letter>:\HR-P8\T8.3`, T7.5b's `<letter>:\HR-P8\T7.5b`); the walk makes its run
+//   folders there and removes them, so anything else, and C:, D: or F:, is refused before a root is made.
 
 const rows = (entries: Array<[string, RowResult['result']]>): ReadonlyMap<string, RowResult['result']> => new Map(entries)
 
@@ -71,8 +71,8 @@ describe('scriptChecked: a walk script runs only as the walk wrote it (T11.R bla
   })
 })
 
-describe('stickParent: part 3 writes on a stick only in a folder a brief grants (T7.7b; app-update T8.3)', () => {
-  it.each(['E:\\HR-P7\\T7.7b', 'E:\\HR-P8\\T8.3', 'g:\\HR-P8\\T8.3'])('accepts %s as given', (folder) => {
+describe('stickParent: part 3 writes on a stick only in a folder a brief grants (T7.7b; app-update T8.3, T7.5b)', () => {
+  it.each(['E:\\HR-P7\\T7.7b', 'E:\\HR-P8\\T8.3', 'g:\\HR-P8\\T8.3', 'E:\\HR-P8\\T7.5b'])('accepts %s as given', (folder) => {
     expect(stickParent(folder)).toBe(folder)
   })
 

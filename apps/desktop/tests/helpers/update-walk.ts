@@ -67,11 +67,12 @@ export const RUN_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_RUN'
 /** Debugging one row: `<row>:<step>` ends that row after the step, with its clean-up (the row is then `stopped`, never a
  *  pass, F7; a part run with it set does not fail on its stopped rows, T11.R M1). */
 export const UNTIL_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_UNTIL'
-/** Part 3: the stick's walk folder, one of STICK_FOLDERS (`<letter>:\HR-P7\T7.7b`, `<letter>:\HR-P8\T8.3`); never C:, D:
- *  or F:. */
+/** Part 3: the stick's walk folder, one of STICK_FOLDERS (`<letter>:\HR-P7\T7.7b`, `<letter>:\HR-P8\T8.3`,
+ *  `<letter>:\HR-P8\T7.5b`); never C:, D: or F:. */
 export const STICK_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_STICK'
-/** Part 3's walk folders below a stick's root: T7.7b's, and T8.3's (H5-E; app-update P8, brief-step2: E: only there). */
-export const STICK_FOLDERS = ['HR-P7\\T7.7b', 'HR-P8\\T8.3'] as const
+/** Part 3's walk folders below a stick's root: T7.7b's, T8.3's (H5-E; app-update P8, brief-step2: E: only there) and
+ *  T7.5b's (app-update P8 T7.5b step 2, "Go back": its re-run of part 3's stick rows; E: only there). */
+export const STICK_FOLDERS = ['HR-P7\\T7.7b', 'HR-P8\\T8.3', 'HR-P8\\T7.5b'] as const
 /** Part 5 (P11a T11.8, the restart's timing): leg TF's walk folder `<letter>:\HR-P7\T11.8`, a stick on USB 2; never C:
  *  or D:. The only F: folder the walk may touch. */
 export const TIMING_F_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_TIMING_F'
@@ -219,6 +220,10 @@ export const L = {
   continueUpdate: en['updates.offer.continue.button'],
   notNow: en['updates.restart.dialog.notNow'],
   restartTitle: en['updates.restart.dialog.title'],
+  /** T7.5b: "Go back to version {version}" (the card's button and the dialog's confirm) and the dialog's title, each with
+   *  its parameter unfilled (`goBackLabel` fills it). */
+  goBackButton: en['updates.goBack.button'],
+  goBackTitle: en['updates.goBack.dialog.title'],
   importButton: en['updates.import.button'],
   supportCopy: en['updates.support.copy'],
   copied: en['diag.copied'],
@@ -2189,12 +2194,15 @@ export function pageScript(): string {
       }
     },
     bodyText() { return document.body.innerText },
-    restartDialog() { const d = document.querySelector('[role="alertdialog"]'); return d && (d.textContent || '').includes(L.restartTitle) ? d : null },
+    /** The alertdialog whose text holds \`title\` (the restart dialog's by default; T7.5b: "Go back to version {n}?"). */
+    dialogTitled(title) { const d = document.querySelector('[role="alertdialog"]'); return d && (d.textContent || '').includes(title) ? d : null },
+    restartDialog() { return w.dialogTitled(L.restartTitle) },
     /** Press an offer's button (outside the restart dialog) once it is there and enabled (at most waitMs; foundAt is when
      *  it was), then answer the restart dialog: 'notNow' or 'confirm', the confirm found by its label: the pressed
      *  button's, or \`confirmLabel\` (after "Try again on this computer", the label of the offer whose call it makes:
-     *  record §5.4 "The restart dialog"). A button that never comes answers the visible ones. */
-    async restart(label, answer, ms = 180000, waitMs = 30000, confirmLabel = label) {
+     *  record §5.4 "The restart dialog"). A button that never comes answers the visible ones. \`title\`: the dialog's
+     *  (T7.5b: Go back's dialog is the same alertdialog under its own title). */
+    async restart(label, answer, ms = 180000, waitMs = 30000, confirmLabel = label, title = L.restartTitle) {
       const t0 = Date.now()
       let b = null
       for (;;) {
@@ -2209,7 +2217,7 @@ export function pageScript(): string {
       }
       b.click()
       const said = 'clicked ' + label + ' (' + w.outside(label).length + ')'
-      const d = await w.until(() => w.restartDialog(), 'the restart dialog', ms)
+      const d = await w.until(() => w.dialogTitled(title), 'the dialog ' + title, ms)
       const buttons = [...d.querySelectorAll('button')].map((x) => text(x))
       const chosen = answer === 'notNow' ? L.notNow : confirmLabel
       const pressedAt = Date.now()
