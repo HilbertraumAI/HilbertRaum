@@ -152,9 +152,23 @@ const FAILURE_CODES: ReadonlySet<UpdateOutcome['code']> = new Set(['UPD-HELPER-B
 const closedInRun = new Set<string>()
 const runKey = (code: string, version: string): string => `${code} ${version}`
 
+/** Whether "Updated to version" `version` was closed in this run, in Settings → Updates or on the "After the update"
+ *  card (T8.10: the card's x closes Settings' notice with it, and Settings' ✕ the card's part (1)). */
+export function updatedClosedInRun(version: string): boolean {
+  return closedInRun.has(runKey('UPD-UPDATED', version))
+}
+
+/** The "After the update" card's x while its part (1) shows (T8.10; record §6.9): closed for the run, and `closed`
+ *  reported for `UPD-UPDATED` as the slot's ✕ reports it. */
+export function closeUpdatedForRun(version: string): void {
+  closedInRun.add(runKey('UPD-UPDATED', version))
+  reportNotice('closed', 'UPD-UPDATED')
+}
+
 /** Tells main a notice was shown or closed (record §5.7 "The notice channel"). Never awaited: the window never waits for
- *  the answer (N-9), and a call that fails or a bridge without the channel changes nothing. */
-function reportNotice(event: 'shown' | 'closed', code: string): void {
+ *  the answer (N-9), and a call that fails or a bridge without the channel changes nothing. The "After the update"
+ *  card reports its part (1) through it too (T8.10). */
+export function reportNotice(event: 'shown' | 'closed', code: string): void {
   try {
     // Every code a slot shows is of the channel's closed list (record §5.7 "The notice channel").
     void window.api.updatesNotice?.({ event, code: code as UpdateNoticeCode })?.catch(() => undefined)
@@ -181,7 +195,8 @@ export interface UpdateNoticeSlotProps {
    * screen's sheet (`gate`, T6.5) shows code 29 only, claimed like Home's once per start when the sheet renders it. T7.9
    * part C: Home and Settings → Updates show the outcomes, "Updated to version" and the older-than-drive notice too, and
    * Home the offers; the unlock card (`card`) the outcomes and the offers only (places.json `mayShow`). T8.3: Home and
-   * Settings → Updates also show `UPD-APP-DAMAGED` (codes-p8.json `appDamaged`).
+   * Settings → Updates also show `UPD-APP-DAMAGED` (codes-p8.json `appDamaged`). T8.10: Home's slot no longer shows
+   * "Updated to version", the "After the update" card's part (1) (codes-p8.json `ranks.homeSlotNeverChooses`).
    */
   readonly place: SlotPlace
   /** The last `updates:status` answer; null while unread or after a read that failed (then no notice). */
@@ -200,6 +215,19 @@ export interface UpdateNoticeSlotProps {
   readonly front?: boolean
   /** What the slot shows, written for the import place below it on the same screen (rulings Q15). */
   readonly link?: SlotLink
+  /** Home (T8.10; record §6.9): what the slot tells the "After the update" card below it. */
+  readonly afterLink?: AfterLink
+}
+
+/** Home (T8.10; record §6.9): whether the slot shows a failure, an outcome or `UPD-APP-DAMAGED`, in which case the "After
+ *  the update" card below it hides its part (1). */
+export interface AfterLink {
+  /** Written while the slot renders, so the card, which renders after it in the same pass, never shows part (1) beside
+   *  such a notice, not for one commit either, and never reports it `shown` (as the import place's link, rulings Q15). */
+  hidesUpdated: boolean
+  /** Called after a commit in which the value turned, so the card's place renders again when the slot turned on its own
+   *  (an outcome's ✕ brings part (1) back). */
+  readonly turned: (hides: boolean) => void
 }
 
 /** What can take the focus inside the slot, in reading order: a notice's first control is its first part's summary. */
@@ -236,7 +264,8 @@ export function UpdateNoticeSlot({
   updates,
   onTryAgain,
   front = true,
-  link
+  link,
+  afterLink
 }: UpdateNoticeSlotProps): JSX.Element | null {
   const i18n = useT()
   const { t, lang } = i18n
@@ -311,9 +340,11 @@ export function UpdateNoticeSlot({
     ) {
       choice = { kind: 'appDamaged', systems: drive.appDamaged.systems }
     } else if (
+      // T8.10 (record §5.7 "One notice at a time" (P8), §6.9): Settings → Updates only; on Home "Updated to version" is
+      // the "After the update" card's part (1), so the line never stands twice.
       updated !== null &&
-      (place === 'home' || place === 'settings') &&
-      !closedInRun.has(runKey('UPD-UPDATED', updated.version))
+      place === 'settings' &&
+      !updatedClosedInRun(updated.version)
     ) {
       choice = { kind: 'updated' }
     } else if (outcomeOpen) choice = { kind: 'outcome', outcome }
@@ -577,6 +608,18 @@ export function UpdateNoticeSlot({
     if (active !== null && active !== document.body && active.isConnected && !slot.contains(active)) return
     ;(slot.querySelector<HTMLElement>(FOCUSABLE) ?? slot).focus()
   })
+
+  // T8.10 (record §6.9): part (1) of the card below is hidden while this slot shows a failure, an outcome or
+  // `UPD-APP-DAMAGED`; the sweep's `UPD-FILE-DAMAGED-ON-DRIVE` is an outcome there (§5.7: it "ranks with the outcomes",
+  // first in that rank; T8.10 rulings-1 Q1). Written before the card renders in the same pass, so part (1) never stands
+  // beside one, not for one commit either (a layout effect alone would let the card's effects report it `shown`
+  // first); the turn then renders the card's place again, for a slot that turned on its own.
+  const hidesUpdated =
+    shown !== null && (choice?.kind === 'outcome' || choice?.kind === 'damaged' || choice?.kind === 'appDamaged')
+  if (afterLink !== undefined) afterLink.hidesUpdated = hidesUpdated
+  useLayoutEffect(() => {
+    afterLink?.turned(hidesUpdated)
+  }, [afterLink, hidesUpdated])
 
   // `shown`, once per mount for each code, after the commit that put its text into the page; never awaited (N-9).
   useEffect(() => {

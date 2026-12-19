@@ -13,7 +13,7 @@ import {
   type PolicyStatus
 } from '../../src/shared/types'
 import { stubApi } from './renderer'
-import { STOPPED_RUNTIME, appStatus, makePolicyStatus } from './status'
+import { STOPPED_RUNTIME, appStatus, makePolicyStatus, updatesStatus } from './status'
 
 // Typed fixtures for the Models renderer suites and the pure library rules. `window` is touched only
 // inside `stubModelsApi`, so a node-environment suite (unit/model-library) can import `modelInfo`.
@@ -146,7 +146,12 @@ export function modelsScreenStubs(): Partial<PreloadApi> {
     getEngineStatus: vi.fn(async () => ENGINE_INSTALLED),
     listDownloadJobs: vi.fn(async (): Promise<DownloadJob[]> => []),
     onModelVerifyProgress: vi.fn(() => () => {}),
-    getOcrInstallStatus: vi.fn(async () => NO_OCR_SOURCES)
+    getOcrInstallStatus: vi.fn(async () => NO_OCR_SOURCES),
+    // App-update T8.10: the "After the update" card at the top of the screen reads the update status (its part (1)),
+    // the card's facts and their change event; calm: no update confirmed, no facts.
+    updatesStatus: vi.fn(async () => updatesStatus()),
+    afterUpdate: vi.fn(async () => null),
+    onAfterUpdateChanged: vi.fn(() => () => {})
   }
 }
 

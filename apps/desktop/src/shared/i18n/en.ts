@@ -2978,6 +2978,31 @@ export const en = {
     'You don’t need to do anything. The update applies to the whole drive: every system on it ' +
     '(Windows, Mac, Linux) now has version {version}. The first start on a computer can take a ' +
     'little longer than usual.',
+  'updates.outcome.updated.helpWithNews':
+    'The update applies to the whole drive: every system on it (Windows, Mac, Linux) now has version ' +
+    '{version}. The first start on a computer can take a little longer than usual. After you dismiss ' +
+    'this message, you can still start the downloads named here on the AI Model screen.',
+  'updates.after.newModels.title.one': '{count} new model is available',
+  'updates.after.newModels.title.other': '{count} new models are available',
+  'updates.after.newModels.item': '{name} ({size})',
+  'updates.after.newModels.how':
+    'You’ll find them on the AI Model screen under Browse models, where you can download them.',
+  'updates.after.newModels.needsInternet': 'Downloading a model needs internet access.',
+  'updates.after.models.title': 'Changes to your models',
+  'updates.after.models.redownload':
+    '{name} must be downloaded again after the update ({size}, needs internet access).',
+  'updates.after.models.redownloadNoSize':
+    '{name} must be downloaded again after the update (needs internet access).',
+  'updates.after.models.redownloadHint':
+    'A model that must be downloaded again needs other files in this version of HilbertRaum than the ' +
+    'ones on this drive, and can’t be used until they are downloaded. You can download them on the ' +
+    'AI Model screen: at the model under On this drive or, if it isn’t listed there, under Browse ' +
+    'models.',
+  'updates.after.models.withdrawn':
+    '{name} is no longer available for download. The copy on this drive keeps working.',
+  'updates.after.models.shadowed':
+    'HilbertRaum now includes a model with the same ID as your own model definition {id}, and uses ' +
+    'its own. To keep using yours, save it under a different ID.',
   'updates.outcome.appDamaged.text':
     'HilbertRaum for {systems} on this drive is damaged or incomplete.',
   'updates.outcome.appDamaged.help':

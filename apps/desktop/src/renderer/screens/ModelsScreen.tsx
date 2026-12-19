@@ -24,6 +24,7 @@ import { httpsLink } from '../lib/httpsLink'
 import { useEngineProblemsRead } from '../lib/useEngineProblems'
 import type { ModelsFocus } from '../navigation'
 import { useT } from '../i18n'
+import { AfterUpdateCard } from './updates/AfterUpdateCard'
 import type { MessageKey, UiLanguage } from '@shared/i18n'
 import { engineProblemOffersReinstall } from '@shared/engine-problem'
 import type { RuntimeFamily } from '@shared/runtime-sources'
@@ -67,10 +68,13 @@ const TASKS: { value: ModelTask; label: MessageKey }[] = [
 // is the first thing to act on, so the library is then not scrolled into view. The AI engine's
 // "can't run" banner (#530, with its #532 reinstall) sits there too and counts the same way; the
 // voice engine's notice is a hint on the speech-model card, inside the library, so it does not.
-const FOCUS: Record<ModelsFocus, { task: ModelTask; engineFamilies: readonly string[] }> = {
+// App-update T8.10: `browse` (the "After the update" card's "Go to AI Model" when it names new models) lands on Browse
+// with every task; a new model of any task needs the AI engine, as the chat ones do.
+const FOCUS: Record<ModelsFocus, { task: ModelTask | 'all'; engineFamilies: readonly string[] }> = {
   voice: { task: 'transcriber', engineFamilies: ['llama_cpp', 'whisper_cpp'] },
   images: { task: 'vision', engineFamilies: ['llama_cpp'] },
-  translation: { task: 'translation', engineFamilies: ['llama_cpp'] }
+  translation: { task: 'translation', engineFamilies: ['llama_cpp'] },
+  browse: { task: 'all', engineFamilies: ['llama_cpp'] }
 }
 
 // Status pills: icon + word, never color-only (guidelines §6). Label values are
@@ -1560,6 +1564,10 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
     <div className="screen models-screen">
       <h1>{t('models.title')}</h1>
       <p className="lead">{t('models.lead')}</p>
+
+      {/* App-update T8.10 (record docs/app-updates.md §6.9): the "After the update" card at the top of the screen,
+          above the engine banners. */}
+      <AfterUpdateCard place="models" />
 
       {/* #382: a screen-level, EXPLICIT full check. Ordinary visits verify lazily (only the
           active model), so nothing here hashes on its own any more; this is the one action

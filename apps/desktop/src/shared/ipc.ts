@@ -60,6 +60,12 @@ export const IPC = {
    * stops work that is already running and touches no database.
    */
   cancelModelVerify: 'models:cancelVerify',
+  /**
+   * App-update T8.10 (docs/app-updates.md §6.9 "The \"After the update\" card", F-32): the card's facts; no argument.
+   * Null, or `AfterUpdateInfo`: what `updates/after-update.txt` names for the running version, with the bundle's names
+   * and sizes, a new or repointed model that reads `installed` by the app's own check left out. Unlocked surface only.
+   */
+  afterUpdate: 'models:afterUpdate',
   startRuntime: 'runtime:start',
   /**
    * The Models screen's one primary action per installed chat card (beta #27, D70): make a
@@ -677,5 +683,10 @@ export const EVENTS = {
    * not to run on this computer, or "Check again" found that it runs now. Broadcast to every live
    * window; a mounted screen re-reads `AppStatus.engineProblems`.
    */
-  engineProblemsChanged: 'engine:problemsChanged'
+  engineProblemsChanged: 'engine:problemsChanged',
+  /**
+   * Payload-free (app-update T8.10, docs/app-updates.md §6.9): the post-update hook's (2b) and (2c) have ended, so
+   * `afterUpdate` may answer otherwise. Broadcast to every live window; a mounted "After the update" card reads it again.
+   */
+  afterUpdateChanged: 'models:afterUpdateChanged'
 } as const

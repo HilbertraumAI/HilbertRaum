@@ -862,6 +862,32 @@ export interface ModelInfo {
   filesPresent?: boolean
 }
 
+/** A new model the "After the update" card names (app-update T8.10, F-32; docs/app-updates.md §6.4 "The part"). */
+export interface AfterUpdateNewModel {
+  id: string
+  /** The bundle manifest's display name. */
+  name: string
+  /** The sum of its bundled `download` blocks' `size_bytes` (main file, mmproj, `files[]`; an unknown size counts 0). */
+  sizeBytes: number
+}
+
+/** A line of the card's "Changes to your models" (§6.9 "W-32's lines"). */
+export interface AfterUpdateChange {
+  kind: 'repointed' | 'withdrawn' | 'shadowed'
+  id: string
+  /** The bundle manifest's display name; a `shadowed` change's is its id, the one name its line shows. */
+  name: string
+  /** `repointed`: the bytes its facts line names; else null. */
+  sizeBytes: number | null
+}
+
+/** `models:afterUpdate`'s answer (§6.9 "Its data"): the facts of `updates/after-update.txt` for the running version. */
+export interface AfterUpdateInfo {
+  version: string
+  newModels: AfterUpdateNewModel[]
+  changes: AfterUpdateChange[]
+}
+
 /**
  * First-run / first-cold-visit checksum-verification progress (architecture.md
  * "Model verification progress"). Emitted from the `listModels` handler over

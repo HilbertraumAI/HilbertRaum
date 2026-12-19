@@ -2323,7 +2323,11 @@ describe('repo hygiene — the renderer keeps only listed UI preferences in loca
     // App-update T6.4b (docs/app-updates.md §8.4 "The dismissal's key and form", §8.7).
     'hilbertraum.updates.dismissedReminders':
       'the local date "Hide for 6 months" was last chosen on each update reminder (JSON, one entry per code; a write ' +
-      'keeps every entry it did not set). Lost, foreign or not readable: a reminder only shows again'
+      'keeps every entry it did not set). Lost, foreign or not readable: a reminder only shows again',
+    // App-update T8.10 (docs/app-updates.md §6.4 "Where its state is kept", "What clears it").
+    'hilbertraum.updates.afterUpdateDismissed':
+      'the version whose "After the update" card was closed with its x on this computer (JSON, `{ version }`). Lost, ' +
+      'foreign or not readable: the card only shows again'
   }
 
   // The profile's other stores carry the same hazard as localStorage and hold nothing today, so each is refused by

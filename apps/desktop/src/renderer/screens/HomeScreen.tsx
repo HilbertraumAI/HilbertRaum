@@ -12,8 +12,9 @@ import type {
   PreflightResult,
   RuntimeStatus
 } from '@shared/types'
+import { AfterUpdateCard } from './updates/AfterUpdateCard'
 import { useUpdateImport } from './updates/ImportControl'
-import { UpdateNoticeSlot } from './updates/UpdateNotice'
+import { UpdateNoticeSlot, type AfterLink } from './updates/UpdateNotice'
 
 interface Props {
   onNavigate: (screen: string) => void
@@ -58,6 +59,10 @@ export function HomeScreen({ onNavigate, onTryImport }: Props): JSX.Element {
   // answer kept for an import place (`notice`), and adds no read for `updated` (Q11).
   const updates = useUpdateImport(true, 'notice')
   const updatesStatus = updates.status
+  // T8.10: the slot's word to the card below it, whether it shows a failure, an outcome or UPD-APP-DAMAGED, so the
+  // card's part (1) waits (record §6.9); `slotTurned` only renders Home again when the slot turned on its own.
+  const [, slotTurned] = useState(false)
+  const [afterLink] = useState<AfterLink>(() => ({ hidesUpdated: false, turned: slotTurned }))
   // #530: the chat engine is on the drive but the OS refused to start it — the top unmet
   // prerequisite, above the model itself (live: the startup check may land after this mounts).
   const chatEngineProblem = useEngineProblems()?.find((p) => p.family === 'llama_cpp') ?? null
@@ -433,9 +438,18 @@ export function HomeScreen({ onNavigate, onTryImport }: Props): JSX.Element {
       )}
 
       {/* One update notice at a time (app-update T6.4b; copy deck §3.3; record §5.7): the reminders and, once per
-          start, the sweep's notice; since T7.9 part C the outcomes, "Updated to version", the offers and the
-          older-than-drive notice, by rank. A status read that failed shows none. */}
-      <UpdateNoticeSlot place="home" status={updatesStatus} updates={updates} onTryAgain={onTryImport} />
+          start, the sweep's notice; since T7.9 part C the outcomes, the offers and the older-than-drive notice, by rank.
+          A status read that failed shows none. T8.10: "Updated to version" is the "After the update" card's part (1),
+          directly below the slot (record §6.9), which waits while the slot shows a failure, an outcome or
+          UPD-APP-DAMAGED. */}
+      <UpdateNoticeSlot
+        place="home"
+        status={updatesStatus}
+        updates={updates}
+        onTryAgain={onTryImport}
+        afterLink={afterLink}
+      />
+      <AfterUpdateCard place="home" status={updatesStatus} slot={afterLink} onNavigate={onNavigate} />
 
       <div className="card readiness-card">
         <ReadinessRow {...workspaceRow} />

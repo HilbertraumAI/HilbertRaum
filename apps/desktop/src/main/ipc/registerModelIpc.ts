@@ -1,8 +1,11 @@
+import { app } from 'electron'
 import { guardedHandleFor } from './guarded-handle'
 import { statSync } from 'node:fs'
 import { EVENTS, IPC } from '../../shared/ipc'
 import type { AppContext } from '../services/context'
+import { afterUpdateAnswer } from '../services/updates/after-update'
 import type {
+  AfterUpdateInfo,
   AppSettings,
   EffectiveReadSample,
   LiveRecommendation,
@@ -747,6 +750,27 @@ export function registerModelIpc(ctx: AppContext): void {
     log.info('Cancelling model verification pass', { verifyRunId })
     controller.abort()
     return true
+  })
+
+  // App-update T8.10 (docs/app-updates.md §6.9 "The \"After the update\" card", "Its data"; F-32): the card's facts,
+  // read from the drive at each call; no argument. Gated like the model list it agrees with: a new or repointed model
+  // that reads `installed` by that list's own lazy check (`skipHash`, the hash cache read, no weight hashed) is left out.
+  ipcHandle(IPC.afterUpdate, async (): Promise<AfterUpdateInfo | null> => {
+    requireUnlocked()
+    const s = getSettings(ctx.db)
+    const rootPath = ctx.paths.rootPath
+    const opts = {
+      developerMode: developerLeniency(ctx, s.developerMode),
+      hashStore: createSettingsHashStore(() => ctx.db, rootPath),
+      skipHash: true
+    }
+    return afterUpdateAnswer({
+      root: rootPath,
+      platform: process.platform,
+      runningVersion: app.getVersion(),
+      bundledManifestsDir: ctx.manifestSources.bundled,
+      isInstalled: async (manifest) => (await computeInstallState(manifest, rootPath, opts)) === 'installed'
+    })
   })
 
   ipcHandle(IPC.selectModel, (_e, modelId: string) => {

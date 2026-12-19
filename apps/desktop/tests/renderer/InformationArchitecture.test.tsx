@@ -42,6 +42,9 @@ describe('resolveNavTarget — virtual targets + legacy aliases', () => {
     // #539: the same landing for the vision and translation models (Images / Translate / Documents).
     expect(resolveNavTarget('models:images')).toEqual({ screen: 'models', modelsFocus: 'images' })
     expect(resolveNavTarget('models:translation')).toEqual({ screen: 'models', modelsFocus: 'translation' })
+    // App-update T8.10 (record docs/app-updates.md §6.9, G-18): the "After the update" card's "Go to AI Model" opens Browse
+    // models when it names new models.
+    expect(resolveNavTarget('models:browse')).toEqual({ screen: 'models', modelsFocus: 'browse' })
     // Performance is a primary destination after AI Model (design-guidelines §2, 2026-09).
     expect(resolveNavTarget('performance')).toEqual({ screen: 'performance' })
     expect(resolveNavTarget('chat')).toEqual({ screen: 'chat', chatMode: 'chat' })

@@ -12,7 +12,10 @@ const PRODUCT_KEYS: Record<string, string> = {
   'hilbertraum.docs.railCollapsed': 'screens/documents/types.ts',
   'hilbertraum.docs.locationsMoreOpen': 'screens/documents/types.ts',
   // App-update T6.4b: per reminder code, the local date of the last "Hide for 6 months" (docs/app-updates.md §8.4).
-  'hilbertraum.updates.dismissedReminders': 'screens/updates/update-reminders.ts'
+  'hilbertraum.updates.dismissedReminders': 'screens/updates/update-reminders.ts',
+  // App-update T8.10: the "After the update" card's dismissal, `{ version }` of the running version (docs/app-updates.md
+  // §6.4 "Where its state is kept").
+  'hilbertraum.updates.afterUpdateDismissed': 'screens/updates/AfterUpdateCard.tsx'
 }
 // Written only by the dev preview harness (never read by the app).
 const DEV_HARNESS_KEYS = ['hilbertraum.chat.listView']

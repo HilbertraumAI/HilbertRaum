@@ -3063,7 +3063,10 @@ worth naming so "everything stays on the drive" is not read as "nothing touches 
   `hilbertraum.docs.locationsMoreOpen`) and the update reminders' dismissals
   (`hilbertraum.updates.dismissedReminders`: per reminder code, the local date of the last "Hide for
   6 months"; a lost or unreadable value only means the reminder shows again; `docs/app-updates.md`
-  §8.4); the set is pinned by `tests/unit/renderer-storage-keys.test.ts`
+  §8.4) and the "After the update" card's dismissal (`hilbertraum.updates.afterUpdateDismissed`:
+  `{ version }`, the version whose card was closed with its ✕ on this computer; a lost or unreadable
+  value only means the card shows again; `docs/app-updates.md` §6.4); the set is pinned by
+  `tests/unit/renderer-storage-keys.test.ts`
   — never document or chat content. Web storage is per origin: since #560 these keys live under
   the renderer's `hilbertraum://app` origin, and the copies the old `file://` origin wrote stay in
   the profile, unread, until the profile is cleared. A PDF evidence-pack export leaves nothing

@@ -3004,6 +3004,33 @@ export const de: Record<keyof typeof en, string> = {
     'Du musst nichts weiter tun. Das Update gilt für das ganze Laufwerk: Jedes System darauf ' +
     '(Windows, Mac, Linux) hat jetzt Version {version}. Der erste Start an einem Computer kann etwas ' +
     'länger dauern als sonst.',
+  'updates.outcome.updated.helpWithNews':
+    'Das Update gilt für das ganze Laufwerk: Jedes System darauf (Windows, Mac, Linux) hat jetzt ' +
+    'Version {version}. Der erste Start an einem Computer kann etwas länger dauern als sonst. Nach ' +
+    'dem Ausblenden dieser Meldung kannst du die hier genannten Downloads weiterhin im ' +
+    'KI-Modell-Bereich starten.',
+  'updates.after.newModels.title.one': '{count} neues Modell ist verfügbar',
+  'updates.after.newModels.title.other': '{count} neue Modelle sind verfügbar',
+  'updates.after.newModels.item': '{name} ({size})',
+  'updates.after.newModels.how':
+    'Du findest sie im KI-Modell-Bereich unter „Modelle entdecken“; dort kannst du sie herunterladen.',
+  'updates.after.newModels.needsInternet': 'Für den Download eines Modells ist Internetzugriff nötig.',
+  'updates.after.models.title': 'Änderungen bei deinen Modellen',
+  'updates.after.models.redownload':
+    '{name} muss nach dem Update neu heruntergeladen werden ({size}, Internetzugriff nötig).',
+  'updates.after.models.redownloadNoSize':
+    '{name} muss nach dem Update neu heruntergeladen werden (Internetzugriff nötig).',
+  'updates.after.models.redownloadHint':
+    'Ein Modell, das neu heruntergeladen werden muss, braucht in dieser Version von HilbertRaum ' +
+    'andere Dateien als die auf diesem Laufwerk und kann nicht verwendet werden, bis sie ' +
+    'heruntergeladen sind. Du kannst sie im KI-Modell-Bereich herunterladen: beim Modell unter „Auf ' +
+    'diesem Laufwerk“ oder, wenn es dort nicht aufgeführt ist, unter „Modelle entdecken“.',
+  'updates.after.models.withdrawn':
+    '{name} ist nicht mehr zum Download verfügbar. Die Kopie auf diesem Laufwerk funktioniert ' +
+    'weiterhin.',
+  'updates.after.models.shadowed':
+    'HilbertRaum enthält jetzt ein Modell mit derselben ID wie deine eigene Modelldefinition {id} ' +
+    'und verwendet seine eigene. Um deine weiter zu verwenden, speichere sie unter einer anderen ID.',
   'updates.outcome.appDamaged.text':
     'HilbertRaum für {systems} auf diesem Laufwerk ist beschädigt oder unvollständig.',
   'updates.outcome.appDamaged.help':

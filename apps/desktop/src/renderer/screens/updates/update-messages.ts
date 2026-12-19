@@ -380,8 +380,11 @@ export function appDamagedMessage(systems: readonly UpdateSystem[], goBack: { re
 }
 
 /** "Updated to version" (T7.5a part B; P7 copy deck §3.7; record §5.7 "`UPD-UPDATED`"): `{version}` the confirmed one. */
-export function updatedMessage(updated: UpdatesUpdated, i18n: Translate): UpdateMessage {
-  return paired('UPD-UPDATED', { version: updated.version }, i18n)
+export function updatedMessage(updated: UpdatesUpdated, i18n: Translate, withNews = false): UpdateMessage {
+  const message = paired('UPD-UPDATED', { version: updated.version }, i18n)
+  // App-update T8.10 (record §6.9, G-18): the "After the update" card's part (1) when the card names something to
+  // download or install: `.helpWithNews` in place of `.help`.
+  return withNews ? { ...message, help: i18n.t('updates.outcome.updated.helpWithNews', { version: updated.version }) } : message
 }
 
 /**

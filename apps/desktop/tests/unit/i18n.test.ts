@@ -2260,7 +2260,11 @@ const NON_GRAMMATICAL: Readonly<Record<string, { reason: string; keys: readonly 
       // App-update T7.1 part C: the hand-off's re-hash progress, "{pct}%", as updates.run.copying writes it.
       'updates.restart.checking',
       // App-update T6.4b: two formatted sizes (fmtDiskSize), each carrying its unit symbol.
-      'updates.drive.full.sizes'
+      'updates.drive.full.sizes',
+      // App-update T8.10: the "After the update" card's sizes, formatted as the AI Model screen's (fmtDiskGb), each
+      // carrying its unit symbol.
+      'updates.after.newModels.item',
+      'updates.after.models.redownload'
     ]
   },
   amount: {

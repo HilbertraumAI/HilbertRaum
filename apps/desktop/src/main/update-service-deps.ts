@@ -3,6 +3,7 @@ import { realpathSync } from 'node:fs'
 import { open, stat } from 'node:fs/promises'
 import { homedir, uptime, userInfo } from 'node:os'
 import { dirname } from 'node:path'
+import { EVENTS } from '../shared/ipc'
 import { mainUiLanguage, tMain } from './services/i18n'
 import { log } from './services/logging'
 import { resolveBundledManifestsDir } from './services/models'
@@ -43,7 +44,8 @@ export interface GlibcProcess {
 export interface UpdateServiceEnv {
   readonly app: Pick<App, 'getVersion' | 'isPackaged' | 'getAppPath'>
   readonly dialog: Pick<Dialog, 'showOpenDialog' | 'showMessageBox'>
-  readonly BrowserWindow: Pick<typeof BrowserWindow, 'fromWebContents'> & (new (options: BrowserWindowConstructorOptions) => BrowserWindow)
+  readonly BrowserWindow: Pick<typeof BrowserWindow, 'fromWebContents' | 'getAllWindows'> &
+    (new (options: BrowserWindowConstructorOptions) => BrowserWindow)
   readonly process: GlibcProcess & { getSystemVersion(): string; readonly resourcesPath?: string }
 }
 
@@ -96,9 +98,9 @@ export function updateServiceDepsFor(env: UpdateServiceEnv): (layout: ResolvedPa
 }
 
 /** The post-update hook (record §6.9; T8.3): the bundle where the reconcile finds it (index.ts's own rule, #842), the
- *  reconcile's node:fs. With no `resourcesPath` (no Electron) no bundle is found, so no (2b), (2c) or (6) runs.
- *  `models:afterUpdateChanged` and the steps (3) and (5) are handed in by the tasks that build them (T8.10, T8.5a,
- *  T8.6). Never throws: a bundle folder that cannot be resolved counts as none. */
+ *  reconcile's node:fs, and `models:afterUpdateChanged` to every live window (T8.10). With no `resourcesPath` (no
+ *  Electron) no bundle is found, so no (2b), (2c) or (6) runs. The steps (3) and (5) are handed in by the tasks that
+ *  build them (T8.5a, T8.6). Never throws: a bundle folder that cannot be resolved counts as none. */
 function postUpdateHookFor(env: UpdateServiceEnv): PostUpdateHook {
   const resourcesPath = env.process.resourcesPath
   let bundledManifestsDir: string | null = null
@@ -109,7 +111,34 @@ function postUpdateHookFor(env: UpdateServiceEnv): PostUpdateHook {
   } catch {
     bundledManifestsDir = null
   }
-  return createPostUpdateHook({ resourcesPath: resourcesPath ?? '', bundledManifestsDir, fs: NODE_RECONCILE_FS })
+  return createPostUpdateHook({
+    resourcesPath: resourcesPath ?? '',
+    bundledManifestsDir,
+    fs: NODE_RECONCILE_FS,
+    afterUpdateChanged: () => afterUpdateChanged(env)
+  })
+}
+
+/**
+ * App-update T8.10 (record §6.9 "The \"After the update\" card": "Main broadcasts the payload-free
+ * `models:afterUpdateChanged` when (2b) and (2c) end"): the event, with no payload, to every live window, each send on
+ * its own (a window gone, or a send that throws, stops no other). Never throws: it runs inside the hook, before step (6).
+ */
+function afterUpdateChanged(env: UpdateServiceEnv): void {
+  let windows: BrowserWindow[]
+  try {
+    windows = env.BrowserWindow.getAllWindows()
+  } catch {
+    return
+  }
+  for (const win of windows) {
+    try {
+      if (win.isDestroyed() || win.webContents.isDestroyed()) continue
+      win.webContents.send(EVENTS.afterUpdateChanged)
+    } catch {
+      /* one dead recipient never blocks the next */
+    }
+  }
 }
 
 /** The start's one read of the root for the older-than-drive check, per layout: the answer, or the listing failed. */

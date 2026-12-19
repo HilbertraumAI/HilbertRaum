@@ -3589,8 +3589,8 @@ const namesNote = (names: string[] | null): string => (names === null ? 'absent'
 /** The lowest finish-<n> free in applying\ (cap (c)): the n of the next press. */
 const freeFinish = (root: Root): number => [1, 2, 3].find((k) => !fs.existsSync(at(root, 'updates', 'applying', `finish-${k}`))) ?? 4
 
-/** The five localStorage keys the allow-list keeps (record :5710-5716; renderer-storage-keys.test.ts), read as one text. */
-const PROFILE_KEYS = ['hilbertraum.uiLanguage', 'hilbertraum.chat.listCollapsed', 'hilbertraum.docs.railCollapsed', 'hilbertraum.docs.locationsMoreOpen', 'hilbertraum.updates.dismissedReminders']
+/** The six localStorage keys the allow-list keeps (record :5710-5716; renderer-storage-keys.test.ts), read as one text. */
+const PROFILE_KEYS = ['hilbertraum.uiLanguage', 'hilbertraum.chat.listCollapsed', 'hilbertraum.docs.railCollapsed', 'hilbertraum.docs.locationsMoreOpen', 'hilbertraum.updates.dismissedReminders', 'hilbertraum.updates.afterUpdateDismissed']
 const profileKeys = (app: AppRun): Promise<string> => page(app).eval<string>(`JSON.stringify(Object.fromEntries(${JSON.stringify(PROFILE_KEYS)}.map((k) => [k, localStorage.getItem(k)])))`, 10_000)
 /** The walk profile's top level (a folder with its file count): what a start left there. */
 function profileListing(): string {

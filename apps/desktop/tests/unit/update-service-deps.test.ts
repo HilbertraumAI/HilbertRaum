@@ -101,7 +101,19 @@ interface MadeWindow {
 /** Electron's parts as index.ts hands them, each a recording stand-in: the app's version, the dialog (by default it
  *  answers one picked path), the window of a sender, the window class (each window it makes recorded), and a Windows
  *  process. `events` holds the box's and the made windows' steps in order. */
-function envOf(parts: { version?: string; process?: UpdateServiceEnv['process']; dialog?: Dialog; windowOf?: WindowOf; box?: Box } = {}) {
+function envOf(
+  parts: {
+    version?: string
+    process?: UpdateServiceEnv['process']
+    dialog?: Dialog
+    windowOf?: WindowOf
+    box?: Box
+    /** `app.isPackaged`; default false. */
+    packaged?: boolean
+    /** `BrowserWindow.getAllWindows()`'s answer; default none. */
+    windows?: () => unknown[]
+  } = {}
+) {
   const events: string[] = []
   const made: MadeWindow[] = []
   const showOpenDialog = vi.fn<Dialog>(parts.dialog ?? (async () => ({ canceled: false, filePaths: [PICKED] })))
@@ -118,6 +130,9 @@ function envOf(parts: { version?: string; process?: UpdateServiceEnv['process'];
   /** Electron's BrowserWindow as far as main uses it: the constructor, `fromWebContents`, the menu flag, `destroy()`. */
   class Window implements MadeWindow {
     static fromWebContents = fromWebContents
+    // T8.10 (a recorded setup change): every live window, which the post-update hook's `models:afterUpdateChanged` goes
+    // to. _Was:_ the class without it.
+    static getAllWindows = vi.fn(parts.windows ?? (() => []))
     readonly options: BrowserWindowConstructorOptions
     destroyed = 0
     private excluded = false
@@ -142,7 +157,7 @@ function envOf(parts: { version?: string; process?: UpdateServiceEnv['process'];
   // (the post-update hook's bundle, record §6.2), as Electron's do. _Was:_ `app: { getVersion }`, `process` without
   // `resourcesPath`.
   const env: UpdateServiceEnv = {
-    app: { getVersion: () => parts.version ?? '0.1.66', isPackaged: false, getAppPath: () => DESKTOP_ROOT },
+    app: { getVersion: () => parts.version ?? '0.1.66', isPackaged: parts.packaged ?? false, getAppPath: () => DESKTOP_ROOT },
     dialog: { showOpenDialog, showMessageBox },
     BrowserWindow: Window as unknown as UpdateServiceEnv['BrowserWindow'],
     process: parts.process ?? { platform: 'win32', getSystemVersion: () => '10.0.26300', resourcesPath: join(DESKTOP_ROOT, 'resources-stand-in') }
@@ -357,6 +372,67 @@ describe('update-service-deps: the clock, the drive\u{2019}s readers, the append
     function depsFor(at: ReturnType<typeof layoutAt> | null) {
       return updateServiceDepsFor(envOf().env)(at)
     }
+  })
+})
+
+// App-update T8.10 (record docs/app-updates.md §6.9 "The \"After the update\" card": "Main broadcasts the payload-free
+// `models:afterUpdateChanged` when (2b) and (2c) end, and the card reads the channel again"; the event's name is
+// tests/fixtures/updates/after-update/channel.json's `changed`): the hook these deps make tells every live window. The
+// hook's own order (the event once, after (2c), never after a failed save) is updates-post-update.test.ts's
+// (hook/order.json); this row is the wiring. A scratch drive whose update 1.1.0 is newly confirmed on this system, and a
+// packaged app whose bundle is an empty `model-manifests/`, so (2b) and (2c) run and end.
+describe('update-service-deps: the post-update hook tells the windows that the card\u{2019}s facts changed (T8.10)', () => {
+  const CHANGED = (
+    JSON.parse(readFileSync(join(DESKTOP_ROOT, 'tests', 'fixtures', 'updates', 'after-update', 'channel.json'), 'utf8')) as {
+      changed: { event: string; payload: string }
+    }
+  ).changed
+
+  it('once (2c) has ended, each live window gets the event with no payload; a window gone or a send that throws stops no other', async () => {
+    expect(CHANGED.payload).toBe('none')
+    const system = process.platform === 'darwin' || process.platform === 'linux' ? process.platform : 'win32'
+    const resources = tempRoot('update-service-deps-resources')
+    mkdirSync(join(resources, 'model-manifests'))
+    const root = tempRoot('update-service-deps-drive')
+    const updatesDir = join(root, 'updates')
+    mkdirSync(join(updatesDir, 'confirmed'), { recursive: true })
+    writeFileSync(join(updatesDir, 'confirmed', `1.1.0_${system}`), '')
+    const timeline: string[] = []
+    const windowOf = (label: string, state: { gone?: boolean; throws?: boolean } = {}) => ({
+      isDestroyed: () => state.gone === true,
+      webContents: {
+        isDestroyed: () => false,
+        send: (...args: unknown[]) => {
+          timeline.push(`${label} ${JSON.stringify(args)}`)
+          if (state.throws === true) throw new Error('a recipient that throws')
+        }
+      }
+    })
+    const { env } = envOf({
+      version: '1.1.0',
+      packaged: true,
+      process: { platform: system, getSystemVersion: () => '10.0.26300', resourcesPath: resources },
+      windows: () => [windowOf('first', { throws: true }), windowOf('gone', { gone: true }), windowOf('last')]
+    })
+    const hook = updateServiceDepsFor(env)(null).postUpdate!
+    await hook.run({
+      root,
+      updatesDir,
+      platform: system,
+      system,
+      runningVersion: '1.1.0',
+      keys: [],
+      envelopes: new Map(),
+      log: (event) => timeline.push(`log ${event}`)
+    })
+    // The hook's last (2c) line, then one send per live window, each of the event's name alone.
+    const from = timeline.indexOf('log reconciled')
+    expect(from).toBeGreaterThanOrEqual(0)
+    expect(timeline.slice(from).filter((line) => !line.startsWith('log '))).toEqual([
+      `first ${JSON.stringify([CHANGED.event])}`,
+      `last ${JSON.stringify([CHANGED.event])}`
+    ])
+    expect(timeline.slice(0, from).some((line) => !line.startsWith('log '))).toBe(false)
   })
 })
 

@@ -244,6 +244,35 @@ describe('committed catalog — rules over every manifest', () => {
     }
   })
 
+  // App-update F-32 (T8.10; record docs/app-updates.md §6.9 "`updates/after-update.txt`, the card's facts"), a release
+  // rule: a fact line names its model by an id of this form, and the reader skips a line whose id is of another, so a
+  // bundled id outside it could never reach the "After the update" card.
+  it('every bundled id matches [a-z0-9][a-z0-9._-]{0,63} (the facts file\u{2019}s <id>, §6.9)', () => {
+    const docs = modelManifestDocs()
+    expect(docs.length).toBeGreaterThan(0)
+    for (const { path, doc } of docs) expect(doc.id, path).toMatch(/^[a-z0-9][a-z0-9._-]{0,63}$/)
+  })
+
+  // App-update F-32 (T8.10; record §6.4 "The part"), a release rule: every `download` block of a bundled manifest (the
+  // main file's, the mmproj's, each files[] member's) carries a positive integer size_bytes, so no line of the card lacks
+  // a size. Read from the YAML as written, a block of a manifest with no top-level block included.
+  it('every download block of a bundled manifest carries a positive integer size_bytes (§6.4 "The part")', () => {
+    const blocks = modelManifestDocs().flatMap(({ path, doc }) => {
+      const mmproj = doc.mmproj as { download?: Record<string, unknown> } | undefined
+      const files = (doc.files ?? []) as Array<{ local_path?: unknown; download?: Record<string, unknown> }>
+      return [
+        { at: `${path} download`, block: doc.download as Record<string, unknown> | undefined },
+        { at: `${path} mmproj.download`, block: mmproj?.download },
+        ...files.map((f) => ({ at: `${path} files[${String(f.local_path)}].download`, block: f.download }))
+      ].filter((b) => b.block !== undefined)
+    })
+    expect(blocks.length).toBeGreaterThan(0)
+    for (const { at, block } of blocks) {
+      const size = block!.size_bytes
+      expect(Number.isInteger(size) && (size as number) > 0, `${at}: size_bytes ${String(size)}`).toBe(true)
+    }
+  })
+
   // The key-order rule (shared/manifest.ts `files`): fetch-models and verify-models read a manifest flat, first match wins,
   // because they must run with no Node. A nested local_path / sha256 placed above the top-level one would poison them, and a
   // " #" in a value would truncate it. Since #767 fetch-models reads url, size_bytes and license_url from the top-level
