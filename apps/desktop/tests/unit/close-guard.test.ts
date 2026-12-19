@@ -26,7 +26,7 @@ import { createAppLifecycleHandlers } from '../../src/main/shutdown'
 import { REVIEW_LOCK_FLUSH_BOUND_MS } from '../../src/renderer/lib/reviewSession'
 import { BEFORE_CLOSE_SAVE_BOUND_MS } from '../../src/renderer/lib/beforeClose'
 import { EVENTS, IPC } from '../../src/shared/ipc'
-import { t, UI_LANGUAGE_CODES, type MessageKey, type UiLanguage } from '../../src/shared/i18n'
+import { t, UI_LANGUAGE_CODES, type MessageKey, type MessageParams, type UiLanguage } from '../../src/shared/i18n'
 import type { DocTaskKind, DocTaskState, DocTaskStatus, SaveBeforeCloseResult } from '../../src/shared/types'
 import { deferred, type Deferred } from '../helpers/deferred'
 
@@ -1137,7 +1137,8 @@ describe('close guard — the update\u{2019}s questions and the quit after confi
         return { response: opts.response ?? 0, checkboxChecked: false }
       }
     }
-    const deps = { dialog, window, t: (key: MessageKey) => t(lang.value, key), log: quiet }
+    // T7.5b part B: the parameters too ("Go back"'s texts name the version to go back to).
+    const deps = { dialog, window, t: (key: MessageKey, params?: MessageParams) => t(lang.value, key, params), log: quiet }
     return { stop: createStopWorkConfirm(deps), unsaved: createUnsavedCloseConfirm(deps), shown, window, lang }
   }
 
@@ -1321,6 +1322,98 @@ describe('close guard — the update\u{2019}s questions and the quit after confi
       expect(await d.unsaved('update')).toBe('keep')
       expect(await d.stop('ocr')).toBe('close')
       expect(await d.unsaved()).toBe('close')
+    })
+  })
+
+  // App-update T7.5b part B (record §6.10 "The order": #935's question and #888's save before the "Go back" dialog, each
+  // only when it applies; T8.C's deck §3.2 "The two questions before HilbertRaum closes": "the same two "Restart and
+  // update" asks; they are the app's own existing dialogs, with their existing titles"): with "Go back"'s labels, the
+  // text names the version to go back to; "Let it finish first" and P7's "Not now" stay; "Go back anyway" in "Update
+  // anyway"'s place.
+  describe('"Go back"\u{2019}s labels (T7.5b part B; the deck\u{2019}s two questions)', () => {
+    const ABOUT = { goBackTo: '1.0.0' } as const
+    const GO_BACK_STOP_TEXT: Readonly<Record<StoppingWork, MessageKey>> = {
+      ocr: 'updates.goBack.taskRunning.text.ocr',
+      translation: 'updates.goBack.taskRunning.text.translation',
+      several: 'updates.goBack.taskRunning.text.several'
+    }
+    const goBackStopOptions = (lang: UiLanguage, work: StoppingWork): MessageBoxOptions => ({
+      ...updateStopOptions(lang, work),
+      detail: `${t(lang, GO_BACK_STOP_TEXT[work], { version: '1.0.0' })}\n\n${t(lang, 'updates.goBack.taskRunning.help')}`,
+      buttons: [t(lang, 'updates.restart.taskRunning.wait'), t(lang, 'updates.goBack.proceed')]
+    })
+    const goBackUnsavedOptions = (lang: UiLanguage): MessageBoxOptions => ({
+      ...updateUnsavedOptions(lang),
+      detail: `${t(lang, 'updates.goBack.unsaved.text', { version: '1.0.0' })}\n\n${t(lang, 'updates.goBack.unsaved.help')}`,
+      buttons: [t(lang, 'main.dialog.unsavedReview.tryAgain'), t(lang, 'updates.restart.unsaved.cancel'), t(lang, 'updates.goBack.proceed')]
+    })
+
+    it.each<[UiLanguage, StoppingWork]>([
+      ['en', 'ocr'],
+      ['en', 'translation'],
+      ['en', 'several'],
+      ['de', 'ocr'],
+      ['de', 'translation'],
+      ['de', 'several']
+    ])('%s, %s: #935 with the close\u{2019}s title and message, the go-back text naming the version and its help; Let it finish first (the default and Esc), Go back anyway', async (lang, work) => {
+      const d = dialogs({ lang: { value: lang } })
+      await d.stop(work, undefined, ABOUT)
+      expect(d.shown.map((s) => s.options)).toEqual([goBackStopOptions(lang, work)])
+      expect(goBackStopOptions(lang, work).detail).toContain('1.0.0')
+      expect(goBackStopOptions(lang, work).detail).not.toBe(updateStopOptions(lang, work).detail)
+      expect(goBackStopOptions(lang, work).buttons).not.toEqual(updateStopOptions(lang, work).buttons)
+    })
+
+    it.each<UiLanguage>(['en', 'de'])('%s: #888 with the go-back text naming the version and its help; Try again (the default), Not now (Esc), Go back anyway', async (lang) => {
+      const d = dialogs({ lang: { value: lang } })
+      await d.unsaved(ABOUT)
+      expect(d.shown.map((s) => s.options)).toEqual([goBackUnsavedOptions(lang)])
+      expect(goBackUnsavedOptions(lang).detail).toContain('1.0.0')
+      expect(goBackUnsavedOptions(lang).buttons).not.toEqual(updateUnsavedOptions(lang).buttons)
+    })
+
+    it.each<[number, StopWorkChoice, UnsavedCloseChoice]>([
+      [0, 'keep', 'retry'],
+      [1, 'close', 'keep'],
+      [2, 'close', 'close']
+    ])('button %i answers as the update\u{2019}s does', async (response, stop, unsaved) => {
+      if (response < 2) expect(await dialogs({ response }).stop('ocr', undefined, ABOUT)).toBe(stop)
+      expect(await dialogs({ response }).unsaved(ABOUT)).toBe(unsaved)
+    })
+
+    it('a dialog that fails keeps everything, as the update\u{2019}s', async () => {
+      const d = dialogs({ reject: true })
+      expect(await d.stop('ocr', undefined, ABOUT)).toBe('keep')
+      expect(await d.unsaved(ABOUT)).toBe('keep')
+    })
+
+    it('the guard asks with "Go back"\u{2019}s labels when it is told what the question is about, the update\u{2019}s otherwise', async () => {
+      const h = updateHarness({ tasks: [task('ocr')], responses: [1, 1, 2] })
+      expect(await h.guard.askTasksBeforeUpdate(ABOUT)).toEqual({ kind: 'go-on', agreed: ['ocr-running'] })
+      expect(await h.guard.askTasksBeforeUpdate()).toEqual({ kind: 'go-on', agreed: ['ocr-running'] })
+      const saved = h.guard.saveBeforeUpdate(ABOUT)
+      h.answer(1, true)
+      expect(await saved).toBe('go-on')
+      // The guard's running-task question carries its quit signal (review SF-1), as the update's rows below show it.
+      expect(h.shown).toEqual([
+        { ...goBackStopOptions('en', 'ocr'), signal: expect.any(AbortSignal) },
+        { ...updateStopOptions('en', 'ocr'), signal: expect.any(AbortSignal) },
+        goBackUnsavedOptions('en')
+      ])
+    })
+
+    it('handoffQuestionsFor hands what a question is about to the current window\u{2019}s guard, and nothing when it is told nothing', async () => {
+      const told: unknown[][] = []
+      const guard = {
+        askTasksBeforeUpdate: async (...args: unknown[]) => (told.push(['tasks', ...args]), { kind: 'go-on', agreed: [] }),
+        saveBeforeUpdate: async (...args: unknown[]) => (told.push(['save', ...args]), 'go-on')
+      } as unknown as CloseGuard
+      const questions = handoffQuestionsFor({ guard: () => guard, listActiveDocTasks: () => [], log: quiet })
+      await questions.askTasks(ABOUT)
+      await questions.saveChanges(ABOUT)
+      await questions.askTasks()
+      await questions.saveChanges()
+      expect(told).toEqual([['tasks', ABOUT], ['save', ABOUT], ['tasks'], ['save']])
     })
   })
 

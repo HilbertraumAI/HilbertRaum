@@ -20,7 +20,21 @@ import { useSupportCopyPending } from './SupportCopy'
 export interface RestartQuestion {
   readonly mac: boolean
   readonly label: MessageKey
+  /** A "Go back" press's dialog in place of the restart dialog (T7.5b part B), else none. */
+  readonly goBack?: GoBackQuestion
 }
+
+/**
+ * The "Go back" dialog (T7.5b part B; record §6.10 "The order"; T8.C's deck §3.2; answers.json ga17): `back` asks "Go
+ * back to version {n}?" with what happens, what is kept, what it costs (`{runningVersion}` the running one), the Mac
+ * sentence on a drive with the Mac app, and the restart dialog's last paragraph; its confirm "Go back to version {n}",
+ * `version` the `confirm` answer's `<t>`. `continue` of a "Go back" left unfinished asks "Continue going back now?"
+ * with what happens, the Mac sentence and the last paragraph; its confirm the label pressed, "Continue going back to
+ * version {n}" (`to` the offer's; no version named when null). Neither carries a code.
+ */
+export type GoBackQuestion =
+  | { readonly kind: 'back'; readonly version: string; readonly runningVersion: string }
+  | { readonly kind: 'continue'; readonly to: string | null }
 
 export interface RestartDialogProps {
   /** The question on screen; null keeps the dialog closed (it stays mounted, so the focus goes back where it was). */
@@ -41,13 +55,30 @@ export function RestartDialog({ question, onAnswer, focusPlace }: RestartDialogP
   // "Not now" only stops (reading 19).
   const copyPending = useSupportCopyPending()
   const textId = useId()
+  const goBack = question?.goBack
+  const title =
+    goBack === undefined
+      ? t('updates.restart.dialog.title')
+      : goBack.kind === 'back'
+        ? t('updates.goBack.dialog.title', { version: goBack.version })
+        : t('updates.goBack.continue.dialog.title')
+  const confirmLabel =
+    question === null
+      ? ''
+      : goBack === undefined
+        ? t(question.label)
+        : goBack.kind === 'back'
+          ? t('updates.goBack.button', { version: goBack.version })
+          : goBack.to !== null
+            ? t('updates.goBack.continue.button', { version: goBack.to })
+            : t('updates.goBack.continue.buttonNoVersion')
   return (
     <ConfirmDialog
       open={question !== null}
       role="alertdialog"
       describedBy={textId}
-      title={t('updates.restart.dialog.title')}
-      confirmLabel={question === null ? '' : t(question.label)}
+      title={title}
+      confirmLabel={confirmLabel}
       cancelLabel={t('updates.restart.dialog.notNow')}
       confirmDisabled={copyPending}
       onConfirm={() => onAnswer(true)}
@@ -58,9 +89,23 @@ export function RestartDialog({ question, onAnswer, focusPlace }: RestartDialogP
       }}
       t={t}
     >
-      <p id={textId}>{t('updates.restart.dialog.text')}</p>
-      <p>{t('updates.restart.dialog.help')}</p>
-      {question?.mac === true && <p>{t('updates.restart.dialog.mac')}</p>}
+      {goBack === undefined ? (
+        <>
+          <p id={textId}>{t('updates.restart.dialog.text')}</p>
+          <p>{t('updates.restart.dialog.help')}</p>
+          {question?.mac === true && <p>{t('updates.restart.dialog.mac')}</p>}
+        </>
+      ) : (
+        <>
+          <p id={textId}>{t('updates.goBack.dialog.text')}</p>
+          {goBack.kind === 'back' && <p>{t('updates.goBack.dialog.kept', { version: goBack.version })}</p>}
+          {goBack.kind === 'back' && (
+            <p>{t('updates.goBack.dialog.cost', { version: goBack.version, runningVersion: goBack.runningVersion })}</p>
+          )}
+          {question?.mac === true && <p>{t('updates.goBack.dialog.mac')}</p>}
+          <p>{t('updates.restart.dialog.help')}</p>
+        </>
+      )}
     </ConfirmDialog>
   )
 }

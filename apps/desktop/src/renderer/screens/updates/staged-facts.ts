@@ -70,27 +70,48 @@ export type ImportOutcome =
   | { readonly kind: 'staged'; readonly version: string }
   // The hand-off's answers (P7, T7.1 part C; docs/app-updates.md §5.4 "Its answers", §3.7): they show in the import
   // place, as the import's do.
-  /** A refusal (`recheck`: kind 2, shown under the lead line `updates.restart.recheckLead`). */
-  | { readonly kind: 'handoffRefused'; readonly refusal: HandoffRefusal; readonly recheck: boolean }
+  /** A refusal (`recheck`: kind 2, shown under the lead line `updates.restart.recheckLead`; `goBack`: the "Go back"
+   *  press it answers, T7.5b part B, shown with its own texts or under `updates.goBack.refusedLead`). */
+  | { readonly kind: 'handoffRefused'; readonly refusal: HandoffRefusal; readonly recheck: boolean; readonly goBack?: GoBackPress }
   /** An end without a code: `busy` with nothing on screen, `aborted` after this window's Cancel answered `stopping`,
-   *  `expired`, and the generic failure of a call the channel rejected or answered with no answer of the list. */
+   *  `expired`, and the generic failure of a call the channel rejected or answered with no answer of the list; a "Go
+   *  back" press's own `busy`, `expired` and failure (T7.5b part B; record §6.10 "The channel"). */
   | {
       readonly kind: 'handoffLine'
-      readonly key: 'updates.run.busy' | 'updates.run.cancelled' | 'updates.restart.expired' | 'updates.restart.failed'
+      readonly key:
+        | 'updates.run.busy'
+        | 'updates.run.cancelled'
+        | 'updates.restart.expired'
+        | 'updates.restart.failed'
+        | 'updates.goBack.busy'
+        | 'updates.goBack.expired'
+        | 'updates.goBack.failed'
     }
   /** `confirm`: the restart dialog's question, with its token, `mac`, and the label of the button pressed (rulings Q3):
    *  "Restart and update" or, since T7.9 part C, "Continue the update" (after the `UPD-HELPER-BLOCKED` notice's "Try again
-   *  on this computer", the label of the offer whose call it makes: record §5.4 "The restart dialog"). */
+   *  on this computer", the label of the offer whose call it makes: record §5.4 "The restart dialog"). T7.5b part B: the
+   *  "Go back" dialog for a `back` press, the "Continue going back" dialog for a `continue` one (`goBack`). */
   | {
       readonly kind: 'restart'
       readonly token: string
       readonly version: string | null
       readonly mac: boolean
       readonly label: OfferLabel
+      readonly goBack?: GoBackPress
     }
 
-/** The label of an offer's own button (record §5.7 `offer`: it always reads so). */
-export type OfferLabel = 'updates.offer.ready.button' | 'updates.offer.continue.button'
+/** The label of an offer's own button (record §5.7 `offer`: it always reads so); "Go back to version {n}" (T7.5b). */
+export type OfferLabel = 'updates.offer.ready.button' | 'updates.offer.continue.button' | 'updates.goBack.button'
+
+/**
+ * A "Go back" press (T7.5b part B; record §6.10 "The channel"): the `back` call, or the `continue` call of a "Go back"
+ * left unfinished (`offer.mode` `back`), with the version it goes back to as the press saw it (`drive.goBack`'s, or the
+ * offer's `to`; null when none was read). Its states, answers and dialog read the go-back texts.
+ */
+export interface GoBackPress {
+  readonly kind: 'back' | 'continue'
+  readonly to: string | null
+}
 
 // This window's last answer that no screen held (T6.9b F1b, lens 4 M-4; docs/app-updates.md §3.7): main's run goes on
 // when the screen that called unmounts (a tab left, as "You can keep working while this runs." invites, or a lock), so

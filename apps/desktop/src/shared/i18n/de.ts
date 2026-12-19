@@ -2912,6 +2912,141 @@ export const de: Record<keyof typeof en, string> = {
   'updates.restart.notDriveApp.help':
     'Beende diese Kopie und doppelklicke dann auf dem Laufwerk auf „Start HilbertRaum“. Installiere ' +
     'das Update dann dort.',
+  'updates.goBack.title': 'Vorherige Version',
+  'updates.goBack.text':
+    'Version {version} von HilbertRaum liegt noch auf diesem Laufwerk. Wenn Version {runningVersion} ' +
+    'nicht so funktioniert, wie sie soll, kannst du zu Version {version} zurückkehren.',
+  'updates.goBack.button': 'Zurück zu Version {version}',
+  'updates.goBack.checking': 'Es wird geprüft, ob HilbertRaum hier zurückkehren kann…',
+  'updates.goBack.busy':
+    'HilbertRaum ist noch mit Dateien auf diesem Laufwerk beschäftigt. Versuch es gleich noch einmal.',
+  'updates.goBack.expired':
+    'Diese Bestätigung gilt nicht mehr, deshalb wurde nichts geändert. Starte die Rückkehr noch ' +
+    'einmal.',
+  'updates.goBack.failed':
+    'HilbertRaum kann gerade nicht zurückkehren. Starte HilbertRaum neu und versuch es dann noch ' +
+    'einmal.',
+  'updates.goBack.dialog.title': 'Zu Version {version} zurückkehren?',
+  'updates.goBack.dialog.text':
+    'HilbertRaum schließt sich jetzt, um zur vorherigen Version zurückzukehren, und öffnet sich ' +
+    'danach von selbst wieder. Das kann einige Minuten dauern. In dieser Zeit ist kein ' +
+    'HilbertRaum-Fenster geöffnet, und nichts auf dem Bildschirm zeigt an, dass der Vorgang läuft; ' +
+    'das ist normal. Trenne das Laufwerk nicht vom Computer, bis HilbertRaum wieder geöffnet ist.',
+  'updates.goBack.dialog.kept':
+    'Dabei kehren nur HilbertRaum selbst und seine eigenen Dateien auf dem Laufwerk (zum Beispiel ' +
+    'seine Anleitungen und seine Modellliste) zu Version {version} zurück. Wenn du eine dieser ' +
+    'Dateien geändert hast, bleibt sie, wie sie ist. Dein Arbeitsbereich mit deinen Dokumenten und ' +
+    'Chats bleibt unverändert auf dem Laufwerk, ebenso deine Modelle und die KI-Engine.',
+  'updates.goBack.dialog.cost':
+    'Die Rückkehr gilt für das ganze Laufwerk: Jedes System darauf (Windows, Mac, Linux) hat danach ' +
+    'Version {version}. Die neuen Funktionen von Version {runningVersion} sind dann nicht mehr ' +
+    'vorhanden. Deine Modelle bleiben auf dem Laufwerk, aber ein Modell, das nur Version ' +
+    '{runningVersion} verwenden kann, lässt sich nicht verwenden. Um Version {runningVersion} später ' +
+    'wieder zu installieren, brauchst du ihre Update-Datei.',
+  'updates.goBack.dialog.mac':
+    'Auf einem Mac kann sich beim ersten erneuten Start der vorherigen Version ein Terminal-Fenster ' +
+    'öffnen und sie entpacken. Lass dieses Fenster geöffnet.',
+  'updates.goBack.taskRunning.text.ocr':
+    'Wenn du jetzt zu Version {version} zurückkehrst, wird das Lesen des Scans abgebrochen, und die ' +
+    'bisher gelesenen Seiten gehen verloren.',
+  'updates.goBack.taskRunning.text.translation':
+    'Wenn du jetzt zu Version {version} zurückkehrst, wird die Übersetzung abgebrochen, und der ' +
+    'bisher übersetzte Teil geht verloren.',
+  'updates.goBack.taskRunning.text.several':
+    'Wenn du jetzt zu Version {version} zurückkehrst, werden die laufenden und wartenden ' +
+    'Dokumentaufgaben abgebrochen, und ihre bisherige Arbeit geht verloren.',
+  'updates.goBack.taskRunning.help':
+    'Um diese Arbeit zu behalten, wähle „Erst fertig werden lassen“. Dabei wird nichts geändert, und ' +
+    'du kannst zur vorherigen Version zurückkehren, wenn die Aufgabe fertig ist.',
+  'updates.goBack.proceed': 'Trotzdem zurückkehren',
+  'updates.goBack.unsaved.text':
+    'Wenn du jetzt zu Version {version} zurückkehrst, gehen diese Änderungen verloren.',
+  'updates.goBack.unsaved.help':
+    'Prüf, ob das Laufwerk noch angeschlossen ist und freien Speicherplatz hat, und wähle dann ' +
+    '„Erneut versuchen“. Wenn du „Nicht jetzt“ wählst, bleibt HilbertRaum geöffnet, und es wird ' +
+    'nichts geändert; du kannst später zur vorherigen Version zurückkehren.',
+  'updates.goBack.refusedLead':
+    'HilbertRaum kann gerade nicht zu Version {version} zurückkehren. Du verwendest weiter Version ' +
+    '{runningVersion}.',
+  'updates.goBack.notDriveApp.text':
+    'Diese Kopie von HilbertRaum ist nicht die, die „Start HilbertRaum“ auf diesem Laufwerk öffnet. ' +
+    'Deshalb kann sie nicht zu Version {version} zurückkehren. Es wurde nichts geändert.',
+  'updates.goBack.notDriveApp.help':
+    'Beende diese Kopie und doppelklicke dann auf dem Laufwerk auf „Start HilbertRaum“. Kehre dann ' +
+    'von dort aus zur vorherigen Version zurück.',
+  'updates.goBack.blocked.text':
+    'Die Rückkehr zu Version {version} konnte auf diesem Computer nicht gestartet werden. Vielleicht ' +
+    'wird sie von einem Sicherheitsprogramm auf diesem Computer (zum Beispiel einem Virenscanner) ' +
+    'blockiert. Dein Arbeitsbereich ist unverändert.',
+  'updates.goBack.blocked.help':
+    'Du kannst es auf diesem Computer noch einmal versuchen, insgesamt bis zu dreimal. Starte danach ' +
+    'diesen Computer neu und starte HilbertRaum vom Laufwerk, um es ein weiteres Mal zu versuchen. ' +
+    'Wenn die Rückkehr weiterhin nicht startet, verwende dieses Laufwerk an einem anderen Computer: ' +
+    'Starte HilbertRaum dort vom Laufwerk und kehre dort zur vorherigen Version zurück. Oder wende ' +
+    'dich an deine IT-Betreuung.',
+  'updates.goBack.ioError.text':
+    'Die Rückkehr zu Version {version} konnte nicht abgeschlossen werden, weil sich Dateien auf ' +
+    'diesem Laufwerk nicht ändern ließen. Du verwendest Version {runningVersion}. Dein ' +
+    'Arbeitsbereich ist unverändert.',
+  'updates.goBack.ioError.help':
+    'Prüf, ob das Laufwerk noch angeschlossen ist, nicht schreibgeschützt ist und freien ' +
+    'Speicherplatz hat. Wenn das immer wieder passiert, blockiert vielleicht ein Sicherheitsprogramm ' +
+    'auf diesem Computer (zum Beispiel ein Virenscanner) Änderungen auf dem Laufwerk: Versuch es an ' +
+    'einem anderen Computer oder wende dich an deine IT-Betreuung. Um es noch einmal zu versuchen, ' +
+    'kehre noch einmal zu Version {version} zurück: unter Einstellungen → Updates (oder vor dem ' +
+    'Entsperren unter „Updates und Hilfe“).',
+  'updates.goBack.timeout.text':
+    'Die Rückkehr zu Version {version} ist noch nicht abgeschlossen, weil sich HilbertRaum nicht ' +
+    'rechtzeitig geschlossen hat. Dein Arbeitsbereich ist unverändert.',
+  'updates.goBack.timeout.help':
+    'Um die Rückkehr abzuschließen, wähle „Rückkehr zu Version {version} fortsetzen“. Wenn du diese ' +
+    'Schaltfläche nicht siehst, schließe zuerst diese Meldung. Wenn das nicht hilft, starte diesen ' +
+    'Computer neu und doppelklicke dann auf dem Laufwerk auf „Start HilbertRaum“: Auch das setzt die ' +
+    'Rückkehr fort.',
+  'updates.goBack.synced.text':
+    'Der HilbertRaum-Ordner wird mit einem Online-Speicherdienst synchronisiert (zum Beispiel ' +
+    'OneDrive, iCloud oder Dropbox), deshalb kann HilbertRaum hier nicht zu Version {version} ' +
+    'zurückkehren. Du verwendest Version {runningVersion}. Dein Arbeitsbereich ist unverändert.',
+  'updates.goBack.synced.help':
+    'Beende HilbertRaum. Verschiebe den ganzen HilbertRaum-Ordner mit allem darin auf ein ' +
+    'USB-Laufwerk oder in einen Ordner auf diesem Computer, der nicht synchronisiert wird. Starte ' +
+    'HilbertRaum dann von dort und versuch es noch einmal.',
+  'updates.goBack.continue.text':
+    'Die Rückkehr zu Version {version} wurde auf diesem Laufwerk begonnen und ist noch nicht ' +
+    'abgeschlossen. Um sie abzuschließen, wähle „Rückkehr zu Version {version} fortsetzen“.',
+  'updates.goBack.continue.help':
+    'HilbertRaum schließt sich dann, um die Rückkehr abzuschließen, und öffnet sich von selbst ' +
+    'wieder. Du kannst auch HilbertRaum beenden und auf dem Laufwerk auf „Start HilbertRaum“ ' +
+    'doppelklicken: Auch das setzt die Rückkehr fort.',
+  'updates.goBack.continue.button': 'Rückkehr zu Version {version} fortsetzen',
+  'updates.goBack.continue.dialog.title': 'Rückkehr jetzt fortsetzen?',
+  'updates.goBack.blocked.textNoVersion':
+    'Die Rückkehr zur vorherigen Version konnte auf diesem Computer nicht gestartet werden. ' +
+    'Vielleicht wird sie von einem Sicherheitsprogramm auf diesem Computer (zum Beispiel einem ' +
+    'Virenscanner) blockiert. Dein Arbeitsbereich ist unverändert.',
+  'updates.goBack.timeout.textNoVersion':
+    'Die Rückkehr zur vorherigen Version ist noch nicht abgeschlossen, weil sich HilbertRaum nicht ' +
+    'rechtzeitig geschlossen hat. Dein Arbeitsbereich ist unverändert.',
+  'updates.goBack.timeout.helpNoVersion':
+    'Um die Rückkehr abzuschließen, wähle „Rückkehr fortsetzen“. Wenn du diese Schaltfläche nicht ' +
+    'siehst, schließe zuerst diese Meldung. Wenn das nicht hilft, starte diesen Computer neu und ' +
+    'doppelklicke dann auf dem Laufwerk auf „Start HilbertRaum“: Auch das setzt die Rückkehr fort.',
+  'updates.goBack.continue.textNoVersion':
+    'Die Rückkehr zur vorherigen Version wurde auf diesem Laufwerk begonnen und ist noch nicht ' +
+    'abgeschlossen. Um sie abzuschließen, wähle „Rückkehr fortsetzen“.',
+  'updates.goBack.continue.buttonNoVersion': 'Rückkehr fortsetzen',
+  'updates.goBack.inProgress.helpNoVersion':
+    'Wähle „Rückkehr fortsetzen“. Du kannst auch HilbertRaum beenden und auf dem Laufwerk auf „Start ' +
+    'HilbertRaum“ doppelklicken: Auch das setzt die Rückkehr fort.',
+  'updates.goBack.inProgress.text':
+    'Die Rückkehr zur vorherigen Version wurde auf diesem Laufwerk begonnen und ist noch nicht ' +
+    'abgeschlossen. Sie muss zuerst abgeschlossen werden.',
+  'updates.goBack.inProgress.help':
+    'Wähle „Rückkehr zu Version {version} fortsetzen“. Du kannst auch HilbertRaum beenden und auf ' +
+    'dem Laufwerk auf „Start HilbertRaum“ doppelklicken: Auch das setzt die Rückkehr fort.',
+  'updates.goBack.continue.stillFinish':
+    'Auf diesem Laufwerk wurde bereits die Rückkehr zur vorherigen Version begonnen. Du kannst sie ' +
+    'noch abschließen.',
   'updates.outcome.helperBlocked.text':
     'Das Update konnte auf diesem Computer nicht gestartet werden. Vielleicht wird es von einem ' +
     'Sicherheitsprogramm auf diesem Computer (zum Beispiel einem Virenscanner) blockiert. Dein ' +
@@ -3063,6 +3198,16 @@ export const de: Record<keyof typeof en, string> = {
     'gestartet.',
   'updates.lastAttempt.unknown':
     'Version {version}: ein Ergebnis, das diese Version von HilbertRaum nicht kennt ({code}).',
+  'updates.lastAttempt.goBackBlocked':
+    'Die Rückkehr von Version {runningVersion} zur vorherigen Version konnte nicht gestartet werden.',
+  'updates.lastAttempt.goBackIoError':
+    'Die Rückkehr von Version {runningVersion} zur vorherigen Version konnte nicht abgeschlossen ' +
+    'werden: Dateien auf dem Laufwerk ließen sich nicht ändern.',
+  'updates.lastAttempt.goBackTimeout':
+    'Die Rückkehr von Version {runningVersion} zur vorherigen Version ist noch nicht abgeschlossen.',
+  'updates.lastAttempt.goBackSynced':
+    'HilbertRaum ist nicht von Version {runningVersion} zur vorherigen Version zurückgekehrt: Der ' +
+    'HilbertRaum-Ordner wurde mit einem Online-Speicherdienst synchronisiert.',
   'updates.lastAttempt.none': 'Keiner',
   'updates.reminder.age.text.one':
     'Laut dem Datum dieses Computers ist diese Version von HilbertRaum {count} Monat alt. Neuere ' +
@@ -3768,6 +3913,13 @@ export const de: Record<keyof typeof en, string> = {
     'startest, zeigt es dir, was du tun kannst. Wenn das Update doch noch startet, schließt sich ' +
     'diese Meldung von selbst.',
   'main.dialog.helperBlocked.ok': 'OK',
+  'main.dialog.goBackBlocked.title': 'Die Rückkehr konnte nicht gestartet werden.',
+  'main.dialog.goBackBlocked.text':
+    'Die Rückkehr konnte auf diesem Computer nicht gestartet werden. Vielleicht wird sie von einem ' +
+    'Sicherheitsprogramm auf diesem Computer (zum Beispiel einem Virenscanner) blockiert. Dein ' +
+    'Arbeitsbereich ist unverändert. HilbertRaum schließt sich jetzt. Wenn du es wieder vom Laufwerk ' +
+    'startest, zeigt es dir, was du tun kannst. Wenn die Rückkehr doch noch startet, schließt sich ' +
+    'diese Meldung von selbst.',
   'main.zim.unavailable': 'Wissenspakete sind in dieser Sitzung nicht verfügbar.',
   // #340 Tier-2: die beiden freundlichen Fehler des Speicherpfads.
   'main.zim.articleUnavailable': 'Dieser Artikel ist gerade nicht verfügbar und konnte deshalb nicht gespeichert werden. Das Paket ist womöglich deaktiviert, entfernt oder sein Laufwerk abgezogen.',

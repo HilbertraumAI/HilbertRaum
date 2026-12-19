@@ -470,7 +470,12 @@ async function expectStatus(h: Harness, want: Json, label: string): Promise<void
   const drive = (await h.service.status()).drive as Json
   expect(drive.kind, label).toBe('prepared')
   for (const [key, value] of Object.entries(want)) {
-    const wanted = JSON.parse(fill(JSON.stringify(value))) as unknown
+    const golden = JSON.parse(fill(JSON.stringify(value))) as unknown
+    // P8 (T7.5b; record 5.7 "Last update attempt" and `offer` (P8 adds)): `lastAttempt` and the `continue` offer gain
+    // `mode` and `to`, `forward` and null for what F-20 (P8 adds) does not read as a reverse apply's, as nothing here is
+    // (the golden holds P7's shape).
+    const p8 = golden !== null && (key === 'lastAttempt' || (key === 'offer' && (golden as Json).kind === 'continue'))
+    const wanted = p8 ? { ...(golden as Json), mode: 'forward', to: null } : golden
     if (key === 'updated' && wanted !== null) expect(drive[key], `${label}: status ${key}`).toMatchObject(wanted as Json)
     else expect(drive[key], `${label}: status ${key}`).toEqual(wanted)
   }
@@ -842,13 +847,13 @@ describe('the notice channel beside the golden (T7.9 rulings Q9; record §5.7 "T
   // notice closed in an earlier start stays closed at the next one.
   it('a start on a drive whose last-result.seen holds the last line answers no outcome and the last attempt; so does the start after a counted closed (R-1)', async () => {
     const seen = driveOf('staged', { 'updates/last-result.seen': { text: `${FALLBACK[0]}\n` } }, FALLBACK)
-    expect(await notices(startService(seen))).toEqual({ outcome: null, lastAttempt: { code: 'fallback', version: '1.1.0' } })
+    expect(await notices(startService(seen))).toEqual({ outcome: null, lastAttempt: { code: 'fallback', version: '1.1.0', mode: 'forward', to: null } })
     const drive = driveOf('staged', {}, FALLBACK)
     const h = startService(drive)
     expect(await codeOf(h)).toBe('UPD-FALLBACK')
     expect(await shown(h, 'UPD-FALLBACK')).toEqual({ kind: 'noted' })
     expect(await closed(h, 'UPD-FALLBACK')).toEqual({ kind: 'noted' })
-    expect(await notices(startService(drive)), 'the next start').toEqual({ outcome: null, lastAttempt: { code: 'fallback', version: '1.1.0' } })
+    expect(await notices(startService(drive)), 'the next start').toEqual({ outcome: null, lastAttempt: { code: 'fallback', version: '1.1.0', mode: 'forward', to: null } })
   })
 
   it('last-result.seen is read by last-result.txt\u{2019}s rules: a second name or no valid line is nothing shown; CR LF, blanks and an older line before it compare by the last valid line; a read that fails is nothing shown until a read 250 ms later (R-1, r11)', async () => {

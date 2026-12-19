@@ -2,7 +2,7 @@ import type { BrowserWindow, Dialog, MessageBoxOptions } from 'electron'
 import { EVENTS, IPC } from '../shared/ipc'
 import type { MessageKey, MessageParams } from '../shared/i18n'
 import type { DocTaskStatus, SaveBeforeCloseResult } from '../shared/types'
-import type { HandoffGoOn, HandoffQuestions, HandoffTasksAnswer } from './services/updates/service'
+import type { HandoffGoOn, HandoffQuestionAbout, HandoffQuestions, HandoffTasksAnswer } from './services/updates/service'
 
 // #888: closing or quitting the app saves the window's pending edits first. The review screen
 // saves a decision or a note 600 ms after the last edit, and an edit whose save failed waits on
@@ -74,8 +74,17 @@ export type StopWorkChoice = 'keep' | 'close'
 
 /** Whose labels a dialog shows: the close's own, or the update's (app-update T7.1 part B: "Restart and update"). The
  *  buttons keep their places and their answers: the update's "Let it finish first" and "Cancel the update" stand where
- *  Keep open stands, its "Update anyway" where Close anyway stands. */
-export type DialogLabels = 'close' | 'update'
+ *  Keep open stands, its "Update anyway" where Close anyway stands. T7.5b part B (record §6.10 "The order"; T8.C's deck
+ *  §3.2): "Go back"'s (`{ goBackTo }`), the update's places and answers, its texts naming the version it goes back to and
+ *  "Go back anyway" in "Update anyway"'s place. */
+export type DialogLabels = 'close' | 'update' | HandoffQuestionAbout
+
+/** The word set of a label set: "Go back"'s for a `{ goBackTo }`. */
+type WordSet = 'close' | 'update' | 'goBack'
+const wordSetOf = (labels: DialogLabels): WordSet => (typeof labels === 'string' ? labels : 'goBack')
+/** The texts' placeholders: "Go back"'s name the version it goes back to. */
+const paramsOf = (labels: DialogLabels): MessageParams | undefined =>
+  typeof labels === 'string' ? undefined : { version: labels.goBackTo }
 
 /** A belt: `listActiveDocTasks()` already lists only running and queued tasks (review N-1). */
 const NOT_ACTIVE: ReadonlySet<DocTaskStatus['state']> = new Set(['done', 'failed', 'cancelled'])
@@ -165,16 +174,17 @@ export interface CloseGuard {
    * every system (the update ends the app), only while an OCR run or a document translation runs or waits, with the
    * update's labels. "Update anyway": go on, naming the tasks it would stop (their ids); nothing to ask: go on, naming
    * none. "Let it finish first", a quit asked meanwhile (review SF-1), a lock that begins meanwhile, or a question that
-   * cannot be asked (the task list or the dialog fails): aborted. The document-task queue is never held.
+   * cannot be asked (the task list or the dialog fails): aborted. The document-task queue is never held. T7.5b part B:
+   * told what it is about (`about`, a `back` call), it asks with "Go back"'s labels.
    */
-  askTasksBeforeUpdate(): Promise<HandoffTasksAnswer>
+  askTasksBeforeUpdate(about?: HandoffQuestionAbout): Promise<HandoffTasksAnswer>
   /**
    * Part B: #888's save as "Restart and update" asks it: the window is asked to save as a close asks it; nothing unsaved,
    * or no answer from the window, goes on with no dialog; a change it could not save asks with the update's labels (Try
    * again saves again, "Cancel the update" aborts, "Update anyway" goes on). A lock that begins meanwhile, or a dialog
-   * that fails, aborts.
+   * that fails, aborts. T7.5b part B: told what it is about (`about`), its dialog has "Go back"'s labels.
    */
-  saveBeforeUpdate(): Promise<HandoffGoOn>
+  saveBeforeUpdate(about?: HandoffQuestionAbout): Promise<HandoffGoOn>
   /**
    * Part B (rulings Q8; record §5.4 "The quit after `confirm` asks no question of its own; its close saves as every
    * close does (#888)"): the quit a redeemed `confirm` starts, run through this guard as a quit-started close
@@ -228,10 +238,10 @@ export function createCloseGuard(deps: CloseGuardDeps): CloseGuard {
       unsubscribe = deps.onQuitRequest?.(() => quitAsked.abort()) ?? unsubscribe
       const answer = quitAsked.signal.aborted
         ? 'close' // a quit was already pending: nothing to ask
-        : ((await deps.confirmStopWork?.(work, quitAsked.signal, labels)) ?? (labels === 'update' ? 'keep' : 'close'))
+        : ((await deps.confirmStopWork?.(work, quitAsked.signal, labels)) ?? (labels !== 'close' ? 'keep' : 'close'))
       return quitAsked.signal.aborted ? 'quit' : answer
     } catch (err) {
-      deps.log.warn(labels === 'update' ? 'update: the running-task question failed; not updating' : 'close: the running-task question failed; closing', {
+      deps.log.warn(labels !== 'close' ? 'update: the running-task question failed; not updating' : 'close: the running-task question failed; closing', {
         error: String(err)
       })
       return 'failed'
@@ -308,7 +318,7 @@ export function createCloseGuard(deps: CloseGuardDeps): CloseGuard {
    * Part B: #935's question for the update (`CloseGuard.askTasksBeforeUpdate`). A lock "begins" when the lock flag turns
    * true during the call: a session-end lock the app survived (the flag already true, its unlock screen) is none.
    */
-  const askTasksBeforeUpdate = async (): Promise<HandoffTasksAnswer> => {
+  const askTasksBeforeUpdate = async (about?: HandoffQuestionAbout): Promise<HandoffTasksAnswer> => {
     const lockBefore = deps.isShuttingDown()
     let tasks: DocTaskStatus[]
     try {
@@ -319,7 +329,7 @@ export function createCloseGuard(deps: CloseGuardDeps): CloseGuard {
     }
     const work = stoppingWorkFrom(tasks)
     if (work === null) return NOTHING_NAMED
-    const asked = await askStop(work, 'update')
+    const asked = await askStop(work, about ?? 'update')
     deps.log.info('update: document work would stop', { work, choice: asked })
     if (!lockBefore && deps.isShuttingDown()) {
       deps.log.info('update: a lock began during the running-task question; not updating')
@@ -329,7 +339,7 @@ export function createCloseGuard(deps: CloseGuardDeps): CloseGuard {
     return asked === 'close' ? { kind: 'go-on', agreed: tasks.map((task) => task.jobId) } : UPDATE_ABORTED
   }
   /** Part B: #888's save for the update (`CloseGuard.saveBeforeUpdate`), the close's request and dialog. */
-  const saveBeforeUpdate = async (): Promise<HandoffGoOn> => {
+  const saveBeforeUpdate = async (about?: HandoffQuestionAbout): Promise<HandoffGoOn> => {
     const lockBefore = deps.isShuttingDown()
     const lockBegan = (): boolean => !lockBefore && deps.isShuttingDown()
     for (;;) {
@@ -343,7 +353,7 @@ export function createCloseGuard(deps: CloseGuardDeps): CloseGuard {
         return 'go-on'
       }
       if (!answer.unsaved) return 'go-on'
-      const asked = await deps.confirmUnsaved('update')
+      const asked = await deps.confirmUnsaved(about ?? 'update')
       deps.log.info('update: a change could not be saved', { choice: asked })
       if (lockBegan()) {
         deps.log.info('update: a lock began while the unsaved-changes question was up; not updating')
@@ -561,12 +571,15 @@ interface DialogWords {
 }
 
 /** The unsaved question's words (part B: the update's are record §5.8 UPD-RESTART-UNSAVED's). */
-const UNSAVED_WORDS: Readonly<Record<DialogLabels, DialogWords>> = {
+const UNSAVED_WORDS: Readonly<Record<WordSet, DialogWords>> = {
   close: { detail: ['main.dialog.unsavedReview.detail'], keep: 'main.dialog.unsavedReview.keepOpen', go: 'main.dialog.unsavedReview.closeAnyway' },
-  update: { detail: ['updates.restart.unsaved.text', 'updates.restart.unsaved.help'], keep: 'updates.restart.unsaved.cancel', go: 'updates.restart.unsaved.proceed' }
+  update: { detail: ['updates.restart.unsaved.text', 'updates.restart.unsaved.help'], keep: 'updates.restart.unsaved.cancel', go: 'updates.restart.unsaved.proceed' },
+  // T7.5b part B (T8.C's deck §3.2): P7's "Not now" stays; "Go back anyway" in "Update anyway"'s place.
+  goBack: { detail: ['updates.goBack.unsaved.text', 'updates.goBack.unsaved.help'], keep: 'updates.restart.unsaved.cancel', go: 'updates.goBack.proceed' }
 }
 
-const detailOf = (deps: UnsavedCloseConfirmDeps, keys: readonly MessageKey[]): string => keys.map((key) => deps.t(key)).join('\n\n')
+const detailOf = (deps: UnsavedCloseConfirmDeps, keys: readonly MessageKey[], params?: MessageParams): string =>
+  keys.map((key) => deps.t(key, params)).join('\n\n')
 
 /**
  * The native "Some review changes could not be saved." dialog (`askModal`): Try again is the
@@ -578,13 +591,13 @@ const detailOf = (deps: UnsavedCloseConfirmDeps, keys: readonly MessageKey[]): s
  */
 export function createUnsavedCloseConfirm(deps: UnsavedCloseConfirmDeps): (labels?: DialogLabels) => Promise<UnsavedCloseChoice> {
   return async (labels = 'close') => {
-    const words = UNSAVED_WORDS[labels]
+    const words = UNSAVED_WORDS[wordSetOf(labels)]
     try {
       const response = await askModal(deps, {
         type: 'warning',
         title: deps.t('main.dialog.unsavedReview.title'),
         message: deps.t('main.dialog.unsavedReview.message'),
-        detail: detailOf(deps, words.detail),
+        detail: detailOf(deps, words.detail, paramsOf(labels)),
         buttons: [deps.t('main.dialog.unsavedReview.tryAgain'), deps.t(words.keep), deps.t(words.go)],
         defaultId: TRY_AGAIN,
         cancelId: KEEP_OPEN,
@@ -594,7 +607,7 @@ export function createUnsavedCloseConfirm(deps: UnsavedCloseConfirmDeps): (label
       if (response === CLOSE_ANYWAY) return 'close'
       return 'keep'
     } catch (err) {
-      if (labels === 'update') {
+      if (labels !== 'close') {
         deps.log.warn('update: the unsaved-changes dialog failed; not updating', { error: String(err) })
         return 'keep'
       }
@@ -610,7 +623,7 @@ const STOP_CLOSE_ANYWAY = 1
 
 /** #935: what the dialog says each kind of work loses, and its buttons, by label set (part B: the update's are record
  *  §5.8 UPD-RESTART-TASK-RUNNING's: the text for the work, then the help). */
-const STOP_WORK_WORDS: Readonly<Record<DialogLabels, Readonly<Record<StoppingWork, DialogWords>>>> = {
+const STOP_WORK_WORDS: Readonly<Record<WordSet, Readonly<Record<StoppingWork, DialogWords>>>> = {
   close: {
     ocr: { detail: ['main.dialog.taskRunning.detailOcr'], keep: 'main.dialog.taskRunning.keepOpen', go: 'main.dialog.taskRunning.closeAnyway' },
     translation: { detail: ['main.dialog.taskRunning.detailTranslation'], keep: 'main.dialog.taskRunning.keepOpen', go: 'main.dialog.taskRunning.closeAnyway' },
@@ -620,6 +633,12 @@ const STOP_WORK_WORDS: Readonly<Record<DialogLabels, Readonly<Record<StoppingWor
     ocr: { detail: ['updates.restart.taskRunning.text.ocr', 'updates.restart.taskRunning.help'], keep: 'updates.restart.taskRunning.wait', go: 'updates.restart.taskRunning.proceed' },
     translation: { detail: ['updates.restart.taskRunning.text.translation', 'updates.restart.taskRunning.help'], keep: 'updates.restart.taskRunning.wait', go: 'updates.restart.taskRunning.proceed' },
     several: { detail: ['updates.restart.taskRunning.text.several', 'updates.restart.taskRunning.help'], keep: 'updates.restart.taskRunning.wait', go: 'updates.restart.taskRunning.proceed' }
+  },
+  // T7.5b part B (T8.C's deck §3.2): P7's "Let it finish first" stays; "Go back anyway" in "Update anyway"'s place.
+  goBack: {
+    ocr: { detail: ['updates.goBack.taskRunning.text.ocr', 'updates.goBack.taskRunning.help'], keep: 'updates.restart.taskRunning.wait', go: 'updates.goBack.proceed' },
+    translation: { detail: ['updates.goBack.taskRunning.text.translation', 'updates.goBack.taskRunning.help'], keep: 'updates.restart.taskRunning.wait', go: 'updates.goBack.proceed' },
+    several: { detail: ['updates.goBack.taskRunning.text.several', 'updates.goBack.taskRunning.help'], keep: 'updates.restart.taskRunning.wait', go: 'updates.goBack.proceed' }
   }
 }
 
@@ -636,13 +655,13 @@ export function createStopWorkConfirm(
   deps: UnsavedCloseConfirmDeps
 ): (work: StoppingWork, signal?: AbortSignal, labels?: DialogLabels) => Promise<StopWorkChoice> {
   return async (work, signal, labels = 'close') => {
-    const words = STOP_WORK_WORDS[labels][work]
+    const words = STOP_WORK_WORDS[wordSetOf(labels)][work]
     try {
       const response = await askModal(deps, {
         type: 'warning',
         title: deps.t('main.dialog.taskRunning.title'),
         message: deps.t('main.dialog.taskRunning.message'),
-        detail: detailOf(deps, words.detail),
+        detail: detailOf(deps, words.detail, paramsOf(labels)),
         buttons: [deps.t(words.keep), deps.t(words.go)],
         defaultId: STOP_KEEP_OPEN,
         cancelId: STOP_KEEP_OPEN,
@@ -652,7 +671,7 @@ export function createStopWorkConfirm(
       })
       return response === STOP_CLOSE_ANYWAY ? 'close' : 'keep'
     } catch (err) {
-      if (labels === 'update') {
+      if (labels !== 'close') {
         deps.log.warn('update: the running-task dialog failed; not updating', { error: String(err) })
         return 'keep'
       }
@@ -800,15 +819,16 @@ export interface HandoffQuestionsDeps {
  */
 export function handoffQuestionsFor(deps: HandoffQuestionsDeps): HandoffQuestions {
   return {
-    askTasks: async () => {
+    // T7.5b part B: what a question is about (a `back` call's) is handed on; none, none.
+    askTasks: async (about) => {
       const guard = deps.guard()
-      if (guard !== null) return guard.askTasksBeforeUpdate()
+      if (guard !== null) return about === undefined ? guard.askTasksBeforeUpdate() : guard.askTasksBeforeUpdate(about)
       deps.log.warn('update: no window to ask about the running document tasks; not updating')
       return UPDATE_ABORTED
     },
-    saveChanges: async () => {
+    saveChanges: async (about) => {
       const guard = deps.guard()
-      if (guard !== null) return guard.saveBeforeUpdate()
+      if (guard !== null) return about === undefined ? guard.saveBeforeUpdate() : guard.saveBeforeUpdate(about)
       deps.log.warn('update: no window to ask to save its changes; not updating')
       return 'aborted'
     },

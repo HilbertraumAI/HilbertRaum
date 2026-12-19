@@ -98,6 +98,17 @@ export function updateServiceDepsFor(env: UpdateServiceEnv): (layout: ResolvedPa
   }
 }
 
+/** The bundled manifests (index.ts's own rule, #842: `resolveBundledManifestsDir`), or null with no `resourcesPath` (no
+ *  Electron) or a folder that cannot be resolved. The post-update hook's and "Go back"'s (T7.5b). Never throws. */
+function bundledManifestsDirOf(env: UpdateServiceEnv): string | null {
+  const resourcesPath = env.process.resourcesPath
+  try {
+    return resourcesPath === undefined ? null : resolveBundledManifestsDir({ isPackaged: env.app.isPackaged, resourcesPath, appPath: env.app.getAppPath() })
+  } catch {
+    return null
+  }
+}
+
 /** The post-update hook (record §6.9; T8.3): the bundle where the reconcile finds it (index.ts's own rule, #842), the
  *  reconcile's node:fs, and `models:afterUpdateChanged` to every live window (T8.10). With no `resourcesPath` (no
  *  Electron) no bundle is found, so no (2b), (2c) or (6) runs. Step (5b), the macOS cache prune (T8.6, record §6.9 "The
@@ -107,17 +118,9 @@ export function updateServiceDepsFor(env: UpdateServiceEnv): (layout: ResolvedPa
  *  that cannot be resolved counts as none. */
 function postUpdateHookFor(env: UpdateServiceEnv): PostUpdateHook {
   const resourcesPath = env.process.resourcesPath
-  let bundledManifestsDir: string | null = null
-  try {
-    if (resourcesPath !== undefined) {
-      bundledManifestsDir = resolveBundledManifestsDir({ isPackaged: env.app.isPackaged, resourcesPath, appPath: env.app.getAppPath() })
-    }
-  } catch {
-    bundledManifestsDir = null
-  }
   return createPostUpdateHook({
     resourcesPath: resourcesPath ?? '',
-    bundledManifestsDir,
+    bundledManifestsDir: bundledManifestsDirOf(env),
     fs: NODE_RECONCILE_FS,
     afterUpdateChanged: () => afterUpdateChanged(env),
     steps: {
@@ -229,11 +232,15 @@ const BOX_PARENT_OPTIONS: BrowserWindowConstructorOptions = {
  * (electron.d.ts, `showMessageBox`'s `signal`), so there it is attached to a small blank window made for it and
  * destroyed once the box closed, whatever closed it (T7.1 A2 review, major 2; owner 2026-12-12). That window's close
  * starts nothing: index.ts's `window-all-closed` does nothing on macOS, and no other handler watches every window.
+ * T7.5b part B (record §5.4 "After a failed spawn" (P8 adds): main knows the action; T8.C's deck §3.2): a `back`
+ * hand-off's box says "Going back couldn't start." with its own text (`main.dialog.goBackBlocked.*`) and P7's button;
+ * `forward`, and a box told no direction, P7's texts.
  */
-async function helperBlockedBox(env: UpdateServiceEnv, signal: AbortSignal): Promise<void> {
+async function helperBlockedBox(env: UpdateServiceEnv, signal: AbortSignal, direction: 'forward' | 'back' = 'forward'): Promise<void> {
+  const back = direction === 'back'
   const options: MessageBoxOptions = {
-    title: tMain('main.dialog.helperBlocked.title'),
-    message: tMain('main.dialog.helperBlocked.text'),
+    title: tMain(back ? 'main.dialog.goBackBlocked.title' : 'main.dialog.helperBlocked.title'),
+    message: tMain(back ? 'main.dialog.goBackBlocked.text' : 'main.dialog.helperBlocked.text'),
     buttons: [tMain('main.dialog.helperBlocked.ok')],
     signal
   }
@@ -348,10 +355,26 @@ function handoffDepsFor(env: UpdateServiceEnv, layout: ResolvedPaths | null): Pi
         }),
       computer: () => thisComputer(platform),
       // T7.1 part A2: after the lock (record §5.4): the spawn's facts (node:child_process's spawn is handoff-spawn.ts's
-      // own) and the helper-blocked box.
-      afterLock: { pid: process.pid, env: () => process.env, stat: (path) => stat(path), delay, box: (signal) => helperBlockedBox(env, signal) }
+      // own) and the helper-blocked box. T7.5b: the box is told the direction, and a `back` hand-off's box shows
+      // `main.dialog.goBackBlocked.*` (part B; after-lock.json gb01, gb02).
+      afterLock: {
+        pid: process.pid,
+        env: () => process.env,
+        stat: (path) => stat(path),
+        delay,
+        box: (signal, direction) => helperBlockedBox(env, signal, direction)
+      },
+      // T7.5b (record §6.10): "Go back"'s bundle and calls; none with no `resourcesPath` (no Electron), so never offered.
+      ...goBackDepsOf(env)
     }
   }
+}
+
+/** "Go back"'s deps (record §6.10 "When it is offered": `app.isPackaged`, `<process.resourcesPath>/apply/`; T7.5b). */
+function goBackDepsOf(env: UpdateServiceEnv): Pick<NonNullable<UpdateServiceDeps['handoff']>, 'goBack'> {
+  const resourcesPath = env.process.resourcesPath
+  if (resourcesPath === undefined) return {}
+  return { goBack: { packaged: env.app.isPackaged, resourcesPath, bundledManifestsDir: bundledManifestsDirOf(env), fs: NODE_RECONCILE_FS } }
 }
 
 /**

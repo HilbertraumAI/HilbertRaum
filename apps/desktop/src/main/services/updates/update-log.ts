@@ -37,7 +37,9 @@ import { parseSemver } from './version'
 // (record §5.4 "The hand-off's `update.log` events"); (P7, T7.5a) `unconfirmed-stale`'s `version` (V), the first field of
 // `updates/unconfirmed.txt` (the same row); (P8, T8.2) `release-written`'s `version` (V), the `app_version` written,
 // chosen from the drive root's app names or config/drive-release.json's own (or "Go back"'s target), and its `seen` (V),
-// config/drive-release.json's `highest_version_seen` when that is the higher (record §8.5 "What it logs"). Every other
+// config/drive-release.json's `highest_version_seen` when that is the higher (record §8.5 "What it logs"); (P8, T7.5b)
+// `go-back`'s `to` (V) and `content-restored`'s `version` (V), "Go back"'s target, the one version the apps under
+// `updates/previous/` carry (record §6.10 "When it is offered"). Every other
 // key is filled
 // from the app's own source: its version, its bundled runtime-sources.yaml (the pins, P), `process.versions.sqlite`, a
 // thrown error's code (E) and system call (C), a run's own verified payload (an import line's `version`), counts (I), and
@@ -576,6 +578,22 @@ const EVENTS = {
     { key: 'caches', rule: 'I' },
     { key: 'partials', rule: 'I' },
     { key: 'kept', rule: 'I' }
+  ],
+  /** P8 (T7.5b; record §6.10 "What it logs", "The order"): a redeemed `confirm` of "Go back", before the teardown and
+   *  the lock: `version` the running version (the one left), `to` the target `<t>`. */
+  'go-back': [
+    { key: 'version', rule: 'V' },
+    { key: 'to', rule: 'V' }
+  ],
+  /** P8 (T7.5b; record §6.10 "Who puts it back, and how", "What it logs"): "Go back"'s restore of the previous content
+   *  set after the lock, counts only: `version` the target `<t>`; `restored` the paths written, `removed` the added
+   *  paths removed, `kept` the paths kept, `failed` the paths a check or call failed for. */
+  'content-restored': [
+    { key: 'version', rule: 'V' },
+    { key: 'restored', rule: 'I' },
+    { key: 'removed', rule: 'I' },
+    { key: 'kept', rule: 'I' },
+    { key: 'failed', rule: 'I' }
   ]
 } as const satisfies Readonly<Record<string, readonly UpdateLogFieldSpec[]>>
 

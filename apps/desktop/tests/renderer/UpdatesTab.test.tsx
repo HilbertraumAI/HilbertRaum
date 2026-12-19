@@ -1832,7 +1832,7 @@ describe('Settings → Updates — “Restart and update” offered (T7.1 part C
   it.each<[string, UpdatesStatus['drive']]>([
     ['no offer (the rule holds the update back)', preparedDrive({ staged: { version: '0.2.0' } })],
     ['an offer for another version', preparedDrive({ staged: { version: '0.2.0' }, offer: { kind: 'ready', version: '0.3.0' } })],
-    ['“Continue the update” offered (T7.9’s)', preparedDrive({ staged: { version: '0.2.0' }, offer: { kind: 'continue', version: null } })]
+    ['“Continue the update” offered (T7.9’s)', preparedDrive({ staged: { version: '0.2.0' }, offer: { kind: 'continue', version: null, mode: 'forward', to: null } })]
   ])('%s: the card and “Don’t install this update” stand, with no UPD-READY and no “Restart and update”', async (_title, drive) => {
     renderTab(updatesStatus({ drive }))
     const card = await findCard()
@@ -2489,7 +2489,7 @@ describe('Settings → Updates — a hand-off answer that comes back after the t
   // nothing staged; the channel's type allows it for every call) is dropped, never matched against "no offer".
   it.each<[string, UpdatesStatus]>([
     ['main offers nothing', updatesStatus({ drive: preparedDrive({ staged: { version: '0.2.0' } }) })],
-    ['main offers “Continue the update” with no version (T7.9’s)', updatesStatus({ drive: preparedDrive({ staged: { version: '0.2.0' }, offer: { kind: 'continue', version: null } }) })]
+    ['main offers “Continue the update” with no version (T7.9’s)', updatesStatus({ drive: preparedDrive({ staged: { version: '0.2.0' }, offer: { kind: 'continue', version: null, mode: 'forward', to: null } }) })]
   ])('a late `confirm` with no version when %s: dropped, with no dialog and no call', async (_title, after) => {
     const tab = tabOverMain()
     await pressAndLeave(tab)
@@ -3013,7 +3013,7 @@ describe('Settings → Updates — the outcome notices’ buttons (T7.9 part C; 
 describe('Settings → Updates — “Continue the update” beside the line UPD-IN-PROGRESS (T7.9 part C; offers.json)', () => {
   afterEach(() => takeUnheldOutcome())
 
-  const IN_PROGRESS = updatesStatus({ drive: preparedDrive({ inProgress: true, offer: { kind: 'continue', version: null } }) })
+  const IN_PROGRESS = updatesStatus({ drive: preparedDrive({ inProgress: true, offer: { kind: 'continue', version: null, mode: 'forward', to: null } }) })
   const CONTINUE = 'Continue the update'
 
   it('of-import-in-progress: an import refused UPD-IN-PROGRESS: the line UPD-IN-PROGRESS with the golden’s one button; no second frame', async () => {
@@ -3118,7 +3118,7 @@ describe('Settings → Updates — “Continue the update” beside a line befor
   const CONTINUE = 'Continue the update'
   const MANAGED = { install: 'managed', maxVersion: null, file: 'read' } as const
   const INVALID = { install: 'invalid', maxVersion: null, file: 'read' } as const
-  const CONTINUE_OFFER = { kind: 'continue', version: null } as const
+  const CONTINUE_OFFER = { kind: 'continue', version: null, mode: 'forward', to: null } as const
 
   it.each<[string, UpdatesStatus, string]>([
     [
@@ -3268,8 +3268,8 @@ describe('Settings → Updates — “Last update attempt” (T7.9 part C; codes
   }
 
   it.each([
-    ...Object.entries(LAST.byCode).map(([code, key]) => [code, { code, version: '0.2.0' }, t('en', key, { version: '0.2.0' })] as const),
-    ['a code this version does not know', { code: 'a-later-code', version: '0.2.0' }, t('en', LAST.unknown.key, { version: '0.2.0', code: 'a-later-code' })] as const,
+    ...Object.entries(LAST.byCode).map(([code, key]) => [code, { code, version: '0.2.0', mode: 'forward', to: null }, t('en', key, { version: '0.2.0' })] as const),
+    ['a code this version does not know', { code: 'a-later-code', version: '0.2.0', mode: 'forward', to: null }, t('en', LAST.unknown.key, { version: '0.2.0', code: 'a-later-code' })] as const,
     ['none', null, t('en', LAST.none)] as const
   ])('%s: the line’s text, under the card “This version”; no live role, no copy button', async (_title, lastAttempt, text) => {
     renderTab(updatesStatus({ drive: preparedDrive({ lastAttempt }) }))
@@ -3287,7 +3287,7 @@ describe('Settings → Updates — “Last update attempt” (T7.9 part C; codes
   })
 
   it('the line stays when the outcome notice is closed', async () => {
-    const user = renderTab(updatesStatus({ drive: preparedDrive({ outcome: outcomeOf('UPD-BLOCKED', '0.2.8'), lastAttempt: { code: 'blocked', version: '0.2.8' } }) }))
+    const user = renderTab(updatesStatus({ drive: preparedDrive({ outcome: outcomeOf('UPD-BLOCKED', '0.2.8'), lastAttempt: { code: 'blocked', version: '0.2.8', mode: 'forward', to: null } }) }))
     await tabSettled()
     await user.click(within(slotNotice()!).getByRole('button', { name: 'Dismiss' }))
     expect(lastLine().text).toBe('A computer’s security settings stopped version 0.2.8 from starting.')

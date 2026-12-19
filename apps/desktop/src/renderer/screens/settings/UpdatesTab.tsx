@@ -3,6 +3,7 @@ import { useT } from '../../i18n'
 import { UpdatesImportRequestContext } from '../../navigation'
 import { REGISTRATION_ADDRESS, RELEASES_ADDRESS, UPDATE_ADDRESS } from '@shared/update-address'
 import {
+  GoBackCard,
   ImportControl,
   StagedUpdateCard,
   importOffered,
@@ -115,6 +116,9 @@ export function UpdatesTab(): JSX.Element {
       </section>
 
       <StagedUpdateCard updates={updates} />
+
+      {/* T7.5b part B (record §6.10 "Where, at P8"): "Go back to version {n}" while main offers it. */}
+      <GoBackCard updates={updates} />
 
       <section className="card">
         <h2>{t('updates.arrive.title')}</h2>

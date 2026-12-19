@@ -381,20 +381,37 @@ export type HelperBlockedEnd = { readonly kind: 'appended' | 'not-needed' } | { 
  * Cap (b)'s line (§5.4 (b)): appends `helper-blocked <version> <token> os=<os> boot=<boot>` to `updates/last-result.txt`
  * unless the last valid line already is this version's `helper-blocked` of this computer and boot; a line of this
  * version from another computer or an earlier boot does not stop it. The token as the `cleared` line's is drawn. The
- * file opened as update.log is, one write of LF, the line, LF, then an fsync. Never throws.
+ * file opened as update.log is, one write of LF, the line, LF, then an fsync. Never throws. `mode` `back` (P8, T7.5b:
+ * §5.4 "After a failed spawn" (P8 adds), §5.8 "F-20 (P8 adds)") appends the field `mode=back` after `boot=`: a "Continue
+ * going back" run's line.
  */
-export function appendHelperBlocked(updatesDir: string, version: string, computer: ThisComputer, fs: LastResultFileSystem, platform: NodeJS.Platform): Promise<HelperBlockedEnd> {
-  return appendBlockedLine(updatesDir, version, computer, fs, platform, true)
+export function appendHelperBlocked(
+  updatesDir: string,
+  version: string,
+  computer: ThisComputer,
+  fs: LastResultFileSystem,
+  platform: NodeJS.Platform,
+  mode: 'forward' | 'back' = 'forward'
+): Promise<HelperBlockedEnd> {
+  return appendBlockedLine(updatesDir, version, computer, fs, platform, true, mode)
 }
 
 /**
  * The hand-off's line after a failed spawn or a missing acknowledgement (§5.4 (d): "every failed spawn and every missing
  * acknowledgement appends one such line, with no 'unless'", that test being (b)'s alone; T7.1 A2 review, major 1): the
  * same line, token and write as appendHelperBlocked's, appended every time, so the failed-hand-off count passes 1.
- * Never throws; never answers `not-needed`.
+ * Never throws; never answers `not-needed`. `mode` `back`: a `back` hand-off's or a "Continue going back" run's line, with
+ * `mode=back` after `boot=` (P8, T7.5b), as appendHelperBlocked's.
  */
-export function appendFailedHandoffLine(updatesDir: string, version: string, computer: ThisComputer, fs: LastResultFileSystem, platform: NodeJS.Platform): Promise<HelperBlockedEnd> {
-  return appendBlockedLine(updatesDir, version, computer, fs, platform, false)
+export function appendFailedHandoffLine(
+  updatesDir: string,
+  version: string,
+  computer: ThisComputer,
+  fs: LastResultFileSystem,
+  platform: NodeJS.Platform,
+  mode: 'forward' | 'back' = 'forward'
+): Promise<HelperBlockedEnd> {
+  return appendBlockedLine(updatesDir, version, computer, fs, platform, false, mode)
 }
 
 async function appendBlockedLine(
@@ -403,7 +420,8 @@ async function appendBlockedLine(
   computer: ThisComputer,
   fs: LastResultFileSystem,
   platform: NodeJS.Platform,
-  unlessLastIsIt: boolean
+  unlessLastIsIt: boolean,
+  mode: 'forward' | 'back'
 ): Promise<HelperBlockedEnd> {
   const file = join(updatesDir, LAST_RESULT_FILE)
   const lines = (await readValidLines(file, fs, platform)) ?? []
@@ -414,7 +432,8 @@ async function appendBlockedLine(
   let token = randomBytes(TOKEN_BYTES).toString('hex')
   while (avoid.has(token)) token = randomBytes(TOKEN_BYTES).toString('hex')
   try {
-    await appendOnce(file, Buffer.from(`\n${HELPER_BLOCKED} ${version} ${token} os=${computer.os} boot=${computer.boot}\n`, 'latin1'), fs, platform)
+    const back = mode === 'back' ? ' mode=back' : ''
+    await appendOnce(file, Buffer.from(`\n${HELPER_BLOCKED} ${version} ${token} os=${computer.os} boot=${computer.boot}${back}\n`, 'latin1'), fs, platform)
     return { kind: 'appended' }
   } catch (error) {
     return { kind: 'failed', cause: error === NOTHING_THROWN ? null : causeOf(error) }

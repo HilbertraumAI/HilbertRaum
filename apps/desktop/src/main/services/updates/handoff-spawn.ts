@@ -62,21 +62,34 @@ export interface AfterLockParts {
   /** A wait of `ms` milliseconds (the acknowledgement's and the box's 100 ms polls). */
   readonly delay: (ms: number) => Promise<void>
   /** Main's helper-blocked box (no parent window on Windows and Linux; on macOS a small blank window of main's own); the
-   *  signal closes it; resolves once it is closed. */
-  readonly box: (signal: AbortSignal) => Promise<void>
+   *  signal closes it; resolves once it is closed. `direction` `back` for a `back` hand-off or a "Continue going back"
+   *  run (P8, T7.5b; record §5.4 "After a failed spawn" (P8 adds): "main knows the action"); the hand-off always tells
+   *  it, and a box that reads none shows the forward texts. */
+  readonly box: (signal: AbortSignal, direction?: 'forward' | 'back') => Promise<void>
   /** node:child_process's `spawn` unless handed in. */
   readonly spawn?: SpawnCall
 }
 
 /** What a redeemed `confirm` armed: the action, the version the lines name, the scripts the re-hash verified. */
 export interface HandOffPlan {
-  readonly action: 'restart' | 'continue'
-  /** `restart`: the staged version; `continue`: the version the call named, or null (nothing staged, or two). */
+  readonly action: 'restart' | 'continue' | 'back'
+  /** `restart`: the staged version; `continue`: the version the call named, or null (nothing staged, or two); `back`:
+   *  the running version (`handoff.txt`'s `version`, the version whose scripts are copied; record §6.10). */
   readonly version: string | null
   /** The `version` field of the hand-off's lines (`unknown` for none or no V). */
   readonly logVersion: string
-  /** `restart`: the apply scripts the re-hash verified, by member name; null for `continue`. */
+  /** `restart`: the apply scripts the re-hash verified, by member name; `back`: the running version's own, read whole
+   *  before the dialog; null for `continue`. */
   readonly scripts: ReadonlyMap<string, VerifiedScript> | null
+  /** `back` for a `back` hand-off or a "Continue going back" run (its `handoff.txt` reads `mode back`): its
+   *  `helper-blocked` lines carry `mode=back` and its box shows the go-back texts (P8, T7.5b). Absent: `forward`. */
+  readonly direction?: 'forward' | 'back'
+  /** `back`: the target `<t>`, `handoff.txt`'s `to` line. Absent or null otherwise. */
+  readonly target?: string | null
+  /** `back`: "Go back"'s two writes after the lock and before `applying/` (record §6.10 "The order": the record, then
+   *  the content set); false when the hand-off ends there as a write after the lock that failed. Absent or null
+   *  otherwise. */
+  readonly prepare?: (() => Promise<boolean>) | null
 }
 
 export interface HandOffInput {
@@ -468,10 +481,12 @@ async function writeApplying(input: HandOffInput, applyingDir: string, state: Ha
       state.updatesReal = false
       return { kind: 'failed', cls: 'write-failed' }
     }
-    if (plan.action === 'restart') {
+    if (plan.action !== 'continue') {
       await ctx.fs.mkdir(applyingDir)
       state.created = true
-      const text = `pid ${input.parts.pid}\nversion ${plan.version}\nbudget ${BUDGET_SECONDS}\nos ${input.computer.os}\nboot ${input.computer.boot}\n`
+      // P8 (T7.5b; F-6 (P8 adds), record §6.10 `handoff.txt`): a `back` hand-off's two lines more, `mode back` and `to <t>`.
+      const back = plan.action === 'back' ? `mode back\nto ${plan.target}\n` : ''
+      const text = `pid ${input.parts.pid}\nversion ${plan.version}\nbudget ${BUDGET_SECONDS}\nos ${input.computer.os}\nboot ${input.computer.boot}\n${back}`
       await writeThroughTemp(ctx, applyingDir, HANDOFF_FILE, { bytes: Buffer.from(text, 'latin1') })
       for (const name of SCRIPTS) {
         const script = plan.scripts?.get(name)
@@ -500,7 +515,7 @@ async function writeApplying(input: HandOffInput, applyingDir: string, state: Ha
       await syncFolder(ctx, applyingDir)
       await syncFolder(ctx, input.updatesDir)
     }
-    if (plan.action === 'restart') return { kind: 'written', stale: false }
+    if (plan.action !== 'continue') return { kind: 'written', stale: false }
     try {
       await ctx.fs.unlink(join(applyingDir, STARTED_FILE))
       return { kind: 'written', stale: false }
@@ -561,16 +576,18 @@ async function classOf(input: HandOffInput, code: string, shell: string): Promis
 
 /** `helper-blocked <v> <token> os=<os> boot=<boot>` (§5.3), only for a version (none: no line, §5.3) and on a real
  *  `updates/`, appended every time (§5.4 (d): no "unless", that test is cap (b)'s alone; T7.1 A2 review, major 1); a
- *  failed append goes to app.log. */
+ *  failed append goes to app.log. With `mode=back` after `boot=` for a `back` hand-off or a "Continue going back" run
+ *  (P8, T7.5b; §5.4 "After a failed spawn" (P8 adds)). */
 async function helperBlocked(input: HandOffInput, state: HandOffState): Promise<void> {
   const version = input.plan.version
   if (!state.updatesReal || version === null || parseSemver(version) === null) return
-  const end = await appendFailedHandoffLine(input.updatesDir, version, input.computer, input.ctx.fs, input.ctx.platform)
+  const end = await appendFailedHandoffLine(input.updatesDir, version, input.computer, input.ctx.fs, input.ctx.platform, input.plan.direction ?? 'forward')
   if (end.kind === 'failed') input.report('the helper-blocked line could not be written', end.cause)
 }
 
-/** Restart's removal of the `applying/` it made, when `started` is absent (§5.4 "After a failed spawn"): its files by
- *  their names, then the folder; a failure goes to app.log and leaves the rest (the next start's step (1) judges it). */
+/** Restart's (and a `back` hand-off's) removal of the `applying/` it made, when `started` is absent (§5.4 "After a
+ *  failed spawn"): its files by their names, then the folder; a failure goes to app.log and leaves the rest (the next
+ *  start's step (1) judges it). */
 async function removeCreated(input: HandOffInput, dir: string): Promise<void> {
   const { ctx } = input
   try {
@@ -600,7 +617,7 @@ async function showBox(input: HandOffInput, dir: string, watchStarted: boolean):
   const end = input.monotonic() + BOX_MAX_MS
   void (async () => {
     try {
-      await input.parts.box(stop.signal)
+      await input.parts.box(stop.signal, input.plan.direction ?? 'forward')
     } catch {
       /* a box that could not open counts as closed */
     }
@@ -623,7 +640,7 @@ async function afterFailedSpawn(input: HandOffInput, dir: string, cls: FailedCla
     ['class', cls],
     ['code', UPD_HELPER_BLOCKED]
   ])
-  if (input.plan.action === 'restart' && state.created) await removeCreated(input, dir)
+  if (input.plan.action !== 'continue' && state.created) await removeCreated(input, dir)
   if (input.control.endAsked()) return
   await showBox(input, dir, false)
 }
@@ -633,6 +650,10 @@ async function handOffOnce(input: HandOffInput): Promise<void> {
   if (control.endAsked()) return
   const dir = join(input.updatesDir, APPLYING_FOLDER)
   const state: HandOffState = { created: false, updatesReal: true }
+  // P8 (T7.5b; record §6.10 "The order"): a `back` hand-off's record write and content set before `applying/`; a write
+  // there that failed ends the hand-off as §5.4's failures after the lock do.
+  const prepare = plan.prepare ?? null
+  if (prepare !== null && !(await prepare())) return afterFailedSpawn(input, dir, 'write-failed', state)
   const written = await writeApplying(input, dir, state)
   if (written.kind === 'failed') return afterFailedSpawn(input, dir, written.cls, state)
   // An end asked during the writes: `applying/` stands complete, and nothing is spawned (rulings Q11).

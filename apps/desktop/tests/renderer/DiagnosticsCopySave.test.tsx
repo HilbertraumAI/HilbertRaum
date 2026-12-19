@@ -673,10 +673,15 @@ describe('Settings → Diagnostics (advanced) — “Last update attempt” and 
   }
 
   it.each([
-    { name: 'a last attempt', lastAttempt: { code: 'blocked', version: '0.2.0' }, card: 'blocked 0.2.0', report: 'Last update attempt: blocked 0.2.0' },
+    {
+      name: 'a last attempt',
+      lastAttempt: { code: 'blocked', version: '0.2.0', mode: 'forward' as const, to: null },
+      card: 'blocked 0.2.0',
+      report: 'Last update attempt: blocked 0.2.0'
+    },
     {
       name: 'a code this version does not know',
-      lastAttempt: { code: 'a-later-code', version: '0.3.0' },
+      lastAttempt: { code: 'a-later-code', version: '0.3.0', mode: 'forward' as const, to: null },
       card: 'a-later-code 0.3.0',
       report: 'Last update attempt: a-later-code 0.3.0'
     },
@@ -702,7 +707,7 @@ describe('Settings → Diagnostics (advanced) — “Last update attempt” and 
       updatesStatus: answers(
         updatesStatus({
           drive: preparedDrive({
-            lastAttempt: { code: 'applied', version: '0.2.0' },
+            lastAttempt: { code: 'applied', version: '0.2.0', mode: 'forward', to: null },
             policy: { install: 'allowed', maxVersion: null, file: 'unreadable' }
           })
         })
@@ -746,7 +751,7 @@ describe('Settings → Diagnostics (advanced) — “Last update attempt” and 
   it('#812: in another language, both lines in the language, and the same lines in the English half', async () => {
     const lang = 'fr'
     stubDiagnostics({
-      updatesStatus: answers(updatesStatus({ drive: preparedDrive({ inProgress: true, lastAttempt: { code: 'timeout', version: '0.2.0' } }) }))
+      updatesStatus: answers(updatesStatus({ drive: preparedDrive({ inProgress: true, lastAttempt: { code: 'timeout', version: '0.2.0', mode: 'forward', to: null } }) }))
     })
     renderDiagnostics(lang)
     await screen.findByText('HilbertRaum 0.1.20')

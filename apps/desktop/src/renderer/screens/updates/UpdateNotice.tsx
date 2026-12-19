@@ -6,7 +6,7 @@ import type { UpdateNoticeCode, UpdateOutcome, UpdatesStatus } from '@shared/upd
 import type { UpdateSystem } from '@shared/updates/types'
 import { isSupportReferenceCode } from '@shared/updates/support-reference'
 import { HELD_BY_SLOT, ImportControl, importHeld, importOffered, type SlotLink, type UpdateImport } from './ImportControl'
-import { OfferButton, readyOfferVersion } from './ReadyOffer'
+import { OfferButton, continueLabel, continueOffer, readyOfferVersion } from './ReadyOffer'
 import { StatusRegion, type Said } from './StatusRegion'
 import { HELD_BUTTON_CLASS, SupportCopy, isKit, useSupportCopyPending } from './SupportCopy'
 import {
@@ -122,6 +122,8 @@ export function UpdateNotice({
       }
     >
       {heading}
+      {/* A refused "Go back" press's lead line, above the text (T7.5b part B; record §6.10 "The refusals' texts"). */}
+      {message.lead !== undefined && <p>{message.lead}</p>}
       <p id={textId}>{message.text}</p>
       {message.detail !== null && <p>{message.detail}</p>}
       {children}
@@ -141,8 +143,16 @@ export function UpdateNotice({
  */
 export type SlotPlace = 'home' | 'settings' | 'gate' | 'card'
 
-/** The failure rank (record §5.7 "One notice at a time"; codes.json `ranks`): a hand-off or apply failure. */
-const FAILURE_CODES: ReadonlySet<UpdateOutcome['code']> = new Set(['UPD-HELPER-BLOCKED', 'UPD-IO-ERROR', 'UPD-TIMEOUT'])
+/** The failure rank (record §5.7 "One notice at a time"; codes.json `ranks`): a hand-off or apply failure; a reverse
+ *  apply's three (codes-p8.json `ranks.failure`, T7.5b part B). */
+const FAILURE_CODES: ReadonlySet<UpdateOutcome['code']> = new Set([
+  'UPD-HELPER-BLOCKED',
+  'UPD-IO-ERROR',
+  'UPD-TIMEOUT',
+  'UPD-GO-BACK-BLOCKED',
+  'UPD-GO-BACK-IO-ERROR',
+  'UPD-GO-BACK-TIMEOUT'
+])
 
 /**
  * The outcomes and "Updated to version" closed in this process (record §5.7 "The notice channel": `outcome` is null for
@@ -394,8 +404,9 @@ export function UpdateNoticeSlot({
         break
       case 'appDamaged':
         shown = {
-          // `.helpNoGoBack` until "Go back" is offered here (T7.5b hands its version in place of null).
-          message: appDamagedMessage(choice.systems, null, status.runningVersion, i18n),
+          // `.help` while "Go back" is offered (its version, T7.5b part B), else `.helpNoGoBack` (codes-p8.json
+          // `appDamaged`). _Was:_ null, `.helpNoGoBack` always, until "Go back" was built.
+          message: appDamagedMessage(choice.systems, drive?.goBack ?? null, status.runningVersion, i18n),
           helpOpen: false,
           tone: 'warning',
           dismiss: { kind: 'notice', onDismiss: closeForRun('UPD-APP-DAMAGED', status.runningVersion) },
@@ -413,6 +424,15 @@ export function UpdateNoticeSlot({
           (place === 'home' || place === 'card') &&
           updates !== undefined &&
           offer !== null
+        // T7.5b part B (record §5.7 "The outcome notices' buttons"; codes-p8.json `goBackOutcomes`): UPD-GO-BACK-BLOCKED's
+        // "Try again on this computer" while `params.retry` holds and "Go back" is offered, on Home and on the unlock card
+        // only, where "Go back" does not stand; it makes the `back` call.
+        const goBackRetry =
+          outcome.code === 'UPD-GO-BACK-BLOCKED' &&
+          outcome.params.retry &&
+          (place === 'home' || place === 'card') &&
+          updates !== undefined &&
+          drive?.goBack != null
         shown = {
           message: outcomeMessage(outcome, status.runningVersion, i18n),
           helpOpen: false,
@@ -424,6 +444,15 @@ export function UpdateNoticeSlot({
               <OfferButton
                 updates={updates}
                 offer={offer.kind === 'ready' ? { kind: 'ready', version: offer.version } : { kind: 'continue' }}
+                label={t('updates.outcome.helperBlocked.retry')}
+                held={offerHeld}
+                describedBy={textId}
+                onPress={pressed}
+              />
+            ) : goBackRetry && updates !== undefined ? (
+              <OfferButton
+                updates={updates}
+                offer={{ kind: 'back' }}
                 label={t('updates.outcome.helperBlocked.retry')}
                 held={offerHeld}
                 describedBy={textId}
@@ -465,7 +494,8 @@ export function UpdateNoticeSlot({
       }
       case 'continue':
         shown = {
-          message: continueOfferMessage(i18n),
+          // A "Go back" left unfinished (`mode` `back`): the go-back text and "Continue going back" (T7.5b part B).
+          message: continueOfferMessage(i18n, continueOffer(status)),
           helpOpen: false,
           kit,
           actions:
@@ -473,7 +503,7 @@ export function UpdateNoticeSlot({
               <OfferButton
                 updates={updates}
                 offer={{ kind: 'continue' }}
-                label={t('updates.offer.continue.button')}
+                label={continueLabel(continueOffer(status), i18n)}
                 held={offerHeld}
                 describedBy={textId}
                 onPress={pressed}

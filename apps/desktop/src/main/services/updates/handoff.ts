@@ -106,16 +106,18 @@ export function scriptOf(platform: NodeJS.Platform): 'apply.cmd' | 'apply.sh' {
 
 // ---- the channel's argument (§5.4 "The hand-off channel")
 
-/** One of the four forms, as main reads it: `token` is the argument's `confirmToken`. */
+/** One of the five forms, as main reads it: `token` is the argument's `confirmToken`. */
 export type HandoffRequest =
   | { readonly action: 'restart'; readonly version: string }
   | { readonly action: 'continue' }
+  | { readonly action: 'back' }
   | { readonly action: 'confirm' | 'abort'; readonly token: string }
 
 /**
  * The argument's form, or null (`none`): an object of which only own data properties are read, never a getter and
- * never an inherited key; `action` one of `restart` (with a string `version`), `continue`, `confirm` and `abort` (each
- * with a string `confirmToken`). Nothing else of the argument is read. Never throws.
+ * never an inherited key; `action` one of `restart` (with a string `version`), `continue`, `back` (P8, T7.5b: "Go back",
+ * with no argument; record §6.10 "The channel", F-14 (P8 adds)), `confirm` and `abort` (each with a string
+ * `confirmToken`). Nothing else of the argument is read. Never throws.
  */
 export function handoffRequestOf(argument: unknown): HandoffRequest | null {
   try {
@@ -125,7 +127,7 @@ export function handoffRequestOf(argument: unknown): HandoffRequest | null {
       return own !== undefined && 'value' in own ? own.value : undefined
     }
     const action = field('action')
-    if (action === 'continue') return { action }
+    if (action === 'continue' || action === 'back') return { action }
     if (action === 'restart') {
       const version = field('version')
       return typeof version === 'string' ? { action, version } : null
@@ -180,17 +182,28 @@ function keyValue(lines: ReadonlyMap<string, readonly string[]>, key: string, te
   return fields !== undefined && fields.length === 2 && test(fields[1]!) ? fields[1]! : null
 }
 
-/** What `handoff.txt` names, as the apply reads it: each value usable, or null. */
+/** What `handoff.txt` names, as the apply reads it: each value usable, or null. P8 (T7.5b; F-6 (P8 adds), record §6.10
+ *  `handoff.txt`, §5.8 "F-20 (P8 adds)"): `mode` `back` when its `mode` line reads `back` (a "Go back"'s folder), else
+ *  `forward`; `to` its usable `to` version for `back`, else null. */
 export interface HandoffFacts {
   readonly version: string | null
   readonly os: string | null
   readonly boot: number | null
+  readonly mode: 'forward' | 'back'
+  readonly to: string | null
 }
 
 export function handoffFactsOf(bytes: Uint8Array): HandoffFacts {
   const lines = firstKeyLines(bytes)
   const boot = keyValue(lines, 'boot', (v) => BOOT_VALUE.test(v))
-  return { version: keyValue(lines, 'version', isUsableVersion), os: keyValue(lines, 'os', (v) => OS_VALUE.test(v)), boot: boot === null ? null : Number(boot) }
+  const mode = keyValue(lines, 'mode', (v) => v === 'back') === null ? 'forward' : 'back'
+  return {
+    version: keyValue(lines, 'version', isUsableVersion),
+    os: keyValue(lines, 'os', (v) => OS_VALUE.test(v)),
+    boot: boot === null ? null : Number(boot),
+    mode,
+    to: mode === 'back' ? keyValue(lines, 'to', isUsableVersion) : null
+  }
 }
 
 /** `journal.txt`'s version, as the apply reads it, or null. */

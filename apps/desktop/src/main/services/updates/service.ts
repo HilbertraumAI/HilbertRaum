@@ -75,10 +75,12 @@ import {
   continueCap,
   handoffNamesThisComputer,
   handoffRequestOf,
+  HANDOFF_TRIES,
   oneStagedVersion,
   readHandoffFile,
   resetMarkersOnAnotherComputer,
   restartByLastResult,
+  type HandoffRead,
   type Step1,
   type Step1Decision,
   type Step1End,
@@ -86,13 +88,25 @@ import {
   type Step1Plan,
   type VerifiedScript
 } from './handoff'
+import { goBackBeforeApplying, goBackOffered, goBackTargetOf, readBundledScripts, recordCheckOf, type GoBackDeps } from './go-back'
 import { handOff, type AfterLockParts, type HandoffControl, type LockOutcome } from './handoff-spawn'
 import { readKeptEnvelope, type KeptEnvelope } from './kept-envelope'
 import type { KitSupportRead } from './kit-support'
-import { appendHelperBlocked, readLastResultForCount, type LastResultCountRead, type ThisComputer } from './last-result'
+import { appendHelperBlocked, failedHandoffCount, readLastResultForCount, type LastResultCountRead, type ThisComputer } from './last-result'
 import { foldMemberName } from './member-name'
 import { olderThanDrive as olderThanDriveOf } from './older-than-drive'
-import { isOutcomeCode, lastAttemptOf, noticeRequestOf, outcomeOf, readSeenLine, withOffer, writeSeenLine, type OutcomeRead } from './outcome'
+import {
+  isOutcomeCode,
+  lastAttemptOf,
+  noticeRequestOf,
+  outcomeOf,
+  readSeenLine,
+  withOffer,
+  writeSeenLine,
+  type GoBackTarget,
+  type OutcomeRead,
+  type ReverseFacts
+} from './outcome'
 import type { PayloadInput } from './payload'
 import type { PostUpdateHook } from './post-update'
 import {
@@ -269,13 +283,20 @@ export type HandoffTasksAnswer = { readonly kind: 'aborted' } | { readonly kind:
  * aborts.
  */
 export interface HandoffQuestions {
-  /** #935's question, asked when a text recognition or a translation runs or waits. */
-  askTasks(): Promise<HandoffTasksAnswer>
-  /** #888's save of the window's changes. */
-  saveChanges(): Promise<HandoffGoOn>
+  /** #935's question, asked when a text recognition or a translation runs or waits; `about` for a `back` call (T7.5b
+   *  part B: F-14 (P8 adds), §6.10 "The order"), none for the others. */
+  askTasks(about?: HandoffQuestionAbout): Promise<HandoffTasksAnswer>
+  /** #888's save of the window's changes; `about` as `askTasks`'. */
+  saveChanges(about?: HandoffQuestionAbout): Promise<HandoffGoOn>
   /** #935's case tested again at `confirm`: true when a text recognition or a translation runs or waits now that is not
    *  one of the `agreed` ids (started or queued since the question). */
   tasksRunning(agreed: readonly string[]): boolean
+}
+
+/** What the two questions before a `back` call's `confirm` are about (T7.5b part B; record §6.10 "The order"; T8.C's
+ *  deck §3.2): "Go back" to `goBackTo`, which their texts name. */
+export interface HandoffQuestionAbout {
+  readonly goBackTo: string
 }
 
 /** What "Restart and update" and "Continue the update" are handed (record §5.4 "Order before the lock"). */
@@ -296,6 +317,9 @@ export interface HandoffDeps {
   /** What the hand-off after the lock is handed (T7.1 part A2: the spawn's facts, the helper-blocked box). A service
    *  built without it cannot hand off: its `confirm` rejects, as one with no quit does. */
   readonly afterLock?: AfterLockParts
+  /** "Go back to version {n}" (P8, T7.5b; record §6.10): the bundle's place and the calls its reads and writes make. A
+   *  service built without it never offers "Go back" (`drive.goBack` null; a `back` call answers `none`). */
+  readonly goBack?: GoBackDeps
 }
 
 /** A hand-off a `confirm` redeemed: what the quit hands off. `calledOff` ends it before the lock (the quit stopped:
@@ -304,7 +328,8 @@ export interface HandoffDeps {
  *  spawn, the wait and the box (handoff-spawn.ts); after `working_copy_lost` or `failed` one `handoff-refused` line and
  *  nothing written. It never throws; the quit's lifecycle exits once it resolves. */
 export interface ArmedHandoff {
-  readonly action: 'restart' | 'continue'
+  /** P8 (T7.5b): `back`, a redeemed "Go back", whose `version` is the running version (the one it leaves). */
+  readonly action: 'restart' | 'continue' | 'back'
   readonly version: string | null
   /** The version as its update.log lines name it (V, or `unknown`). */
   readonly logVersion: string
@@ -326,7 +351,8 @@ export interface UpdateService {
   discardStaged(argument?: unknown): Promise<DiscardStagedAnswer>
   /** "Copy details for support" (record §5.9): the block, never a refusal. */
   supportDetails(argument?: unknown): Promise<SupportDetailsAnswer>
-  /** "Restart and update", "Continue the update" and their confirmation (record §5.4 "The channel"). */
+  /** "Restart and update", "Continue the update", "Go back to version {n}" (P8, T7.5b; record §6.10 "The channel") and
+   *  their confirmation (record §5.4 "The channel"). */
   handoff(argument?: unknown): Promise<HandoffAnswer>
   /** A notice the window showed or closed (record §5.7 "The notice channel"): `noted` or `ignored`, never a refusal. */
   notice(argument?: unknown): Promise<NoticeAnswer>
@@ -553,12 +579,23 @@ interface HandoffCall {
 /** The live hand-off token (§5.4 "The token"): a `crypto.randomUUID()` text and what its `confirm` hands off. */
 interface HandoffToken {
   readonly value: string
-  readonly action: 'restart' | 'continue'
+  /** P8 (T7.5b): `back`, "Go back", whose `version` is the target `<t>` (the dialog's version). */
+  readonly action: 'restart' | 'continue' | 'back'
   readonly version: string | null
   readonly logVersion: string
   readonly scripts: ReadonlyMap<string, VerifiedScript> | null
   /** The tasks the call's #935 question named and the user agreed to stop (part B): the re-test does not count them. */
   readonly agreed: readonly string[]
+  /** `back` for "Go back" and for a "Continue going back" (its `handoff.txt` reads `mode back`): the hand-off's
+   *  `helper-blocked` lines carry `mode=back` and its box the go-back texts (P8, T7.5b; §5.4 "After a failed spawn"). */
+  readonly direction: 'forward' | 'back'
+}
+
+/** What a redeemed `confirm` hands the hand-off after the lock beside the armed hand-off (P8, T7.5b): the token's
+ *  direction, and "Go back"'s target `<t>` (null for `restart` and `continue`). */
+interface HandOffRoute {
+  readonly direction: 'forward' | 'back'
+  readonly target: string | null
 }
 
 /** `handoff-refused`'s reasons before the lock (update-log.ts lists them all). */
@@ -608,8 +645,10 @@ interface NoticeReads {
   readonly offer: UpdateOffer | null
   readonly outcome: OutcomeRead | null
   readonly lastAttempt: UpdateLastAttempt | null
+  /** P8 (T7.5b; §5.7 `drive.goBack`): "Go back to version {n}"'s target while it is offered (§6.10), else null. */
+  readonly goBack: { readonly version: string } | null
 }
-const NO_NOTICE_READS: NoticeReads = Object.freeze({ offer: null, outcome: null, lastAttempt: null })
+const NO_NOTICE_READS: NoticeReads = Object.freeze({ offer: null, outcome: null, lastAttempt: null, goBack: null })
 
 const NOTED: NoticeAnswer = Object.freeze({ kind: 'noted' })
 const IGNORED: NoticeAnswer = Object.freeze({ kind: 'ignored' })
@@ -1123,7 +1162,7 @@ class Service implements UpdateService {
     const reads = await this.answeredNoticeReads(drive)
     const outcome = this.outcomeClosed ? null : reads.outcome
     if (outcome !== null) this.carried = outcome
-    return { ...drive, offer: reads.offer, outcome: outcome?.outcome ?? null, lastAttempt: reads.lastAttempt }
+    return { ...drive, offer: reads.offer, outcome: outcome?.outcome ?? null, lastAttempt: reads.lastAttempt, goBack: reads.goBack }
   }
 
   private driveStatus(run: Run | null): UpdatesDriveStatus {
@@ -1147,7 +1186,9 @@ class Service implements UpdateService {
       lastAttempt: null,
       olderThanDrive: this.keptOlderThanDrive(),
       // T8.3 (record §6.9 "The re-verification (2a)", §5.7): the damaged systems this process's hook found.
-      appDamaged: this.appDamaged()
+      appDamaged: this.appDamaged(),
+      // T7.5b (record §5.7 `drive.goBack`): with the offer's reads (withNotices).
+      goBack: null
     }
   }
 
@@ -1253,7 +1294,8 @@ class Service implements UpdateService {
   }
 
   /** The offer's one read of `last-result.txt` (readLastResultForCount, the hand-off's own), and from it the offer, the
-   *  outcome (outcome.ts) and the last attempt. */
+   *  outcome (outcome.ts) and the last attempt. P8 (T7.5b): `applying/handoff.txt` read once while `updates/applying/`
+   *  stands (the offer's and the outcome's direction), "Go back"'s folder test, and its offer (`drive.goBack`). */
   private async readNotices(drive: PreparedPaths, inProgress: boolean): Promise<NoticeReads> {
     const found = findUpdates(this.deps.fs.start, drive.rootPath)
     if (found.kind !== 'real') return NO_NOTICE_READS
@@ -1262,22 +1304,55 @@ class Service implements UpdateService {
     const read = await readLastResultForCount(found.dir, ctx.fs, ctx.platform)
     const lines = read.kind === 'lines' ? read.lines : []
     const seen = lines.length > 0 ? await readSeenLine(found.dir, ctx.fs, ctx.platform) : null
-    const offer = this.sweeping ? null : await this.readOffer(ctx, found.dir, inProgress, read, computer)
+    const handoff = inProgress ? await this.applyingHandoff(ctx, found.dir) : null
+    const offer = this.sweeping ? null : await this.readOffer(ctx, found.dir, inProgress, read, computer, handoff)
+    const target = await this.goBackTarget(ctx, drive, found.dir)
+    const goBack = await this.goBackOffer(ctx, found.dir, target, true)
+    const facts = handoff?.kind === 'read' ? handoff.facts : null
+    const reverse: ReverseFacts = { target, goBackOffered: goBack !== null, applying: facts === null ? null : { mode: facts.mode, to: facts.to } }
+    const running = this.deps.runningVersion.text
     return {
       offer,
-      outcome: outcomeOf({ lines, seen, running: this.deps.runningVersion.text, inProgress, computer, offer }),
-      lastAttempt: lastAttemptOf(lines)
+      outcome: outcomeOf({ lines, seen, running, inProgress, computer, offer, reverse }),
+      lastAttempt: lastAttemptOf(lines, running, reverse),
+      goBack: goBack === null ? null : { version: goBack }
     }
   }
 
+  /** `updates/applying/handoff.txt` as "Continue the update" reads it (a real `applying/` folder), or null. */
+  private async applyingHandoff(ctx: StagingContext, updatesDir: string): Promise<HandoffRead | null> {
+    const applyingDir = join(updatesDir, APPLYING_FOLDER)
+    if ((await testRealFolder(ctx, applyingDir)) !== 'real') return null
+    return readHandoffFile(ctx, applyingDir)
+  }
+
+  /** "Go back"'s folder test of `updates/previous/` (go-back.ts; record §6.10 "When it is offered"), over the service's
+   *  own listing of the root (`reads.rootApps`). */
+  private goBackTarget(ctx: StagingContext, drive: PreparedPaths, updatesDir: string): Promise<GoBackTarget> {
+    return goBackTargetOf(ctx, updatesDir, this.deps.runningVersion, () => this.deps.reads.rootApps(drive.rootPath))
+  }
+
+  /** `<t>` while "Go back" is offered (record §6.10 "When it is offered"; `applying`: whether "no entry at
+   *  `updates/applying`" is tested), else null; null too for a service built without `handoff.goBack`. */
+  private async goBackOffer(ctx: StagingContext, updatesDir: string, target: GoBackTarget, applying: boolean): Promise<string | null> {
+    const deps = this.deps.handoff.goBack
+    if (deps === undefined) return null
+    return goBackOffered({ deps, ctx, updatesDir, running: this.deps.runningVersion.text, hook: this.deps.postUpdate, target, applying })
+  }
+
   /** The offer on the one read of `last-result.txt`. The count's steps are the call's own functions (continueCap's
-   *  markers, continueByLastResult, restartByLastResult), so the two never disagree. */
-  private async readOffer(ctx: StagingContext, updatesDir: string, inProgress: boolean, read: LastResultCountRead, computer: ThisComputer): Promise<UpdateOffer | null> {
+   *  markers, continueByLastResult, restartByLastResult), so the two never disagree. `handoff`: `applying/handoff.txt`
+   *  as readNotices read it (null: no real `applying/` folder). */
+  private async readOffer(
+    ctx: StagingContext,
+    updatesDir: string,
+    inProgress: boolean,
+    read: LastResultCountRead,
+    computer: ThisComputer,
+    handoff: HandoffRead | null
+  ): Promise<UpdateOffer | null> {
     if (inProgress) {
-      if (this.applyingHeld) return null
-      const applyingDir = join(updatesDir, APPLYING_FOLDER)
-      if ((await testRealFolder(ctx, applyingDir)) !== 'real') return null
-      const handoff = await readHandoffFile(ctx, applyingDir)
+      if (this.applyingHeld || handoff === null) return null
       if (handoff.kind === 'failed') return null
       const facts = handoff.kind === 'read' ? handoff.facts : null
       // The count is the call's: for handoff.txt's usable version, else the one staged version; the offer names the
@@ -1287,7 +1362,8 @@ class Service implements UpdateService {
       const markers = await continueCap(ctx, updatesDir, null, computer, handoffNamesThisComputer(facts, computer))
       if (markers.kind !== 'go') return null
       if (continueByLastResult(read, counted, computer).kind !== 'go') return null
-      return { kind: 'continue', version: facts?.version ?? null }
+      // P8 (T7.5b; §5.7 `offer` (P8 adds)): handoff.txt's direction and target ("Continue going back").
+      return { kind: 'continue', version: facts?.version ?? null, mode: facts?.mode ?? 'forward', to: facts?.to ?? null }
     }
     const staged = this.staged
     const parsed = staged === null ? null : parseSemver(staged.version)
@@ -1748,9 +1824,10 @@ class Service implements UpdateService {
   // ---- updates:handoff (record §5.4 "The channel", "Order before the lock"; the lock and what follows are part A2's)
 
   /**
-   * One call: an argument of none of the four forms answers `none`; `confirm` and `abort` redeem the live token; a
-   * `restart` or `continue` while anything else goes answers `busy`, and past busy spends the live token and runs its
-   * checks in the record's order, the first that applies deciding. A handed dependency that throws rejects the call
+   * One call: an argument of none of the five forms answers `none`; `confirm` and `abort` redeem the live token; a
+   * `restart`, `continue` or `back` (P8, T7.5b: also while the hook's per-drive part runs) while anything else goes
+   * answers `busy`, and past busy spends the live token and runs its checks in the record's order, the first that
+   * applies deciding. A handed dependency that throws rejects the call
    * (the channel's fixed error, `updates.restart.failed`: "a call that answers nothing"), never an answer of its own.
    */
   async handoff(argument?: unknown): Promise<HandoffAnswer> {
@@ -1765,7 +1842,8 @@ class Service implements UpdateService {
       if (this.older?.atStart === true) return refusedAnswer(this.olderThanDriveRefusal(this.older), false)
       return this.redeemHandoff(request.action, request.token)
     }
-    if (this.occupied()) return BUSY
+    // P8 (T7.5b; record §6.10 "Its answers before the lock"): `back` is `busy` too while the hook's per-drive part runs.
+    if (this.occupied() || (request.action === 'back' && this.hookPartRuns())) return BUSY
     this.handoffToken = null
     const call: HandoffCall = { status: CHECKING_HANDOFF(), cancel: false }
     this.handoffCall = call
@@ -1778,7 +1856,8 @@ class Service implements UpdateService {
         const notices = this.holdNoticeReads(this.drive)
         if (notices !== null) await notices
       }
-      return request.action === 'restart' ? await this.restart(call, request.version) : await this.continueUpdate(call)
+      if (request.action === 'restart') return await this.restart(call, request.version)
+      return request.action === 'back' ? await this.back(call) : await this.continueUpdate(call)
     } finally {
       this.handoffCall = null
       this.heldReads = null
@@ -1856,7 +1935,7 @@ class Service implements UpdateService {
     // T7.9 part B, fix round 1 (A-1): a "yes" one of main's moments kept while the questions were up (a check made
     // meanwhile) refuses here, with no line, as the call's own check does: no token is minted after a "yes".
     if (this.older !== null) return refusedAnswer(this.olderThanDriveRefusal(this.older), false)
-    return this.mintHandoffToken({ action: 'restart', version, logVersion: logV, scripts: check.scripts, agreed }, carriesMacApp(apps))
+    return this.mintHandoffToken({ action: 'restart', version, logVersion: logV, scripts: check.scripts, agreed, direction: 'forward' }, carriesMacApp(apps))
   }
 
   /** "Continue the update": busy, not-a-drive, older-than-drive, none, finished-or-dead (step (1)), not-drive-app, cap,
@@ -1895,6 +1974,8 @@ class Service implements UpdateService {
     const usable = read.kind === 'read' ? read.facts.version : null
     const version = usable ?? (await oneStagedVersion(ctx, found.dir))
     const logV = handoffLogVersion(version)
+    // P8 (T7.5b): a "Continue going back" (handoff.txt reads `mode back`).
+    const direction = read.kind === 'read' ? read.facts.mode : 'forward'
     if (call.cancel) return this.handoffAborted(logV)
     if (!quietly(false, () => this.deps.handoff.driveApp())) return this.handoffRefused(logV, 'not-drive-app', { code: 'UPD-NOT-DRIVE-APP', params: {} })
     const computer = this.deps.handoff.computer()
@@ -1908,7 +1989,8 @@ class Service implements UpdateService {
     if (cap.kind === 'markers-spent') {
       this.handoffLine('handoff-failed', [['version', logV], ['class', 'finish-cap'], ['code', 'UPD-HELPER-BLOCKED']])
       if (version !== null && parseSemver(version) !== null) {
-        const end = await appendHelperBlocked(found.dir, version, computer, ctx.fs, ctx.platform)
+        // P8 (T7.5b; §5.4 "After a failed spawn" (P8 adds)): a "Continue going back" run's line carries `mode=back`.
+        const end = await appendHelperBlocked(found.dir, version, computer, ctx.fs, ctx.platform, direction)
         if (end.kind === 'failed') reportCause('the helper-blocked line could not be written', end.cause)
       }
       return refusedAnswer({ code: 'UPD-HELPER-BLOCKED', params: {} }, false)
@@ -1923,22 +2005,100 @@ class Service implements UpdateService {
     if (this.older !== null) return refusedAnswer(this.olderThanDriveRefusal(this.older), false)
     // `mac` is true for `continue` whatever the listing holds (T7.9 part B, rulings Q10): a stop in the middle of the Mac
     // app's swap can leave its artifact out of the root.
-    return this.mintHandoffToken({ action: 'continue', version, logVersion: logV, scripts: null, agreed }, true)
+    return this.mintHandoffToken({ action: 'continue', version, logVersion: logV, scripts: null, agreed, direction }, true)
+  }
+
+  /**
+   * "Go back to version {n}" (P8, T7.5b; record §6.10 "Its answers before the lock", in this order, the first that applies
+   * deciding; `busy` is handoff()'s): not-a-drive, older-than-drive, `none` when the offer's conditions no longer hold
+   * (but "no entry at `updates/applying`", which keeps its own step), not-drive-app, in-progress, synced-folder, the
+   * failed-hand-off count, the pre-check, the record check (§8.5), the policy read again, the two bundled scripts read
+   * whole (a read that fails: `none`), #935's question and #888's save, confirm with `<t>`. Not for `back`: the empty
+   * key set, the verification and the re-hash. The lines name the running version.
+   */
+  private async back(call: HandoffCall): Promise<HandoffAnswer> {
+    const drive = this.drive
+    if (drive === null) return refusedAnswer(this.notADrive(), false)
+    const apps = this.rootListing(drive.rootPath)
+    const older = this.checkOlder(apps)
+    if (older !== null) return refusedAnswer(this.olderThanDriveRefusal(older), false)
+    const found = findUpdates(this.deps.fs.start, drive.rootPath)
+    const goBack = this.deps.handoff.goBack
+    if (found.kind !== 'real' || goBack === undefined) return NONE_HANDOFF
+    const ctx = this.context(drive)
+    const target = await this.goBackOffer(ctx, found.dir, await this.goBackTarget(ctx, drive, found.dir), false)
+    if (target === null) return NONE_HANDOFF
+    const running = this.deps.runningVersion.text
+    const logV = handoffLogVersion(running)
+    if (call.cancel) return this.handoffAborted(logV)
+    if (!quietly(false, () => this.deps.handoff.driveApp())) return this.handoffRefused(logV, 'not-drive-app', { code: 'UPD-NOT-DRIVE-APP', params: {} })
+    if (applyingPresent(this.deps.fs.start, found.dir)) return this.handoffRefused(logV, 'in-progress', { code: 'UPD-IN-PROGRESS', params: {} })
+    const synced = await this.syncedFolder(drive.rootPath)
+    if (call.cancel) return this.handoffAborted(logV)
+    if (synced) return this.handoffRefused(logV, 'synced-folder', { code: 'UPD-SYNCED-FOLDER', params: {} })
+    const count = await readLastResultForCount(found.dir, ctx.fs, ctx.platform)
+    if (call.cancel) return this.handoffAborted(logV)
+    if (count.kind === 'failed') return this.handoffRefused(logV, 'cant-read', { code: 'UPD-CANT-WRITE-DRIVE', params: {} }, false, count.cause)
+    if (failedHandoffCount(count.lines, running, this.deps.handoff.computer()) >= HANDOFF_TRIES) return this.capRefused(logV)
+    const pre = await checkDriveBeforeDialog(ctx)
+    if (call.cancel) return this.handoffAborted(logV)
+    if (pre.kind === 'refused') return this.preCheckRefused(logV, pre)
+    let release: DriveReleaseRead | null
+    try {
+      release = this.deps.reads.driveRelease(drive.rootPath)
+    } catch {
+      release = null
+    }
+    const record = release === null ? ({ kind: 'cant-read', code: null } as const) : await recordCheckOf(ctx, release, target)
+    if (call.cancel) return this.handoffAborted(logV)
+    // The reader keeps the errno token only (record §6.10 "What it logs"): `err` and no `syscall`.
+    if (record.kind === 'cant-read') return this.handoffRefused(logV, 'cant-read', { code: 'UPD-CANT-WRITE-DRIVE', params: {} }, false, { code: record.code, syscall: null })
+    if (record.kind === 'cant-write') return this.handoffRefused(logV, 'cant-write', { code: 'UPD-CANT-WRITE-DRIVE', params: {} })
+    const policy = this.deps.reads.policy(drive.configPath)
+    if (policy.install === 'managed') return this.handoffRefused(logV, 'policy-managed', { code: 'UPD-POLICY-MANAGED', params: {} })
+    if (policy.install === 'invalid') return this.handoffRefused(logV, 'policy-invalid', { code: 'UPD-POLICY-INVALID', params: {} })
+    const scripts = await readBundledScripts(goBack, ctx.platform)
+    if (scripts === null) return NONE_HANDOFF
+    // T7.5b part B (F-14 (P8 adds), §6.10 "The order"): the questions are told they are "Go back"'s, to `target`.
+    const agreed = await this.askBeforeConfirm(call, { goBackTo: target })
+    if (agreed === null) return this.handoffAborted(logV)
+    // As `restart`'s (fix round 1, A-1): no token after a "yes" kept while the questions were up.
+    if (this.older !== null) return refusedAnswer(this.olderThanDriveRefusal(this.older), false)
+    return this.mintHandoffToken({ action: 'back', version: target, logVersion: logV, scripts, agreed, direction: 'back' }, carriesMacApp(apps))
+  }
+
+  /** Whether the post-update hook's per-drive part runs now (record §6.9 "How long it may take": a `back` call is `busy`
+   *  then). A hook whose state cannot be read counts as not running. */
+  private hookPartRuns(): boolean {
+    return quietly(false, () => this.deps.postUpdate?.state().perDrive === 'running')
+  }
+
+  /** `confirm`'s re-test of "Go back"'s offer before its first write (record §6.10 "When it is offered", every condition;
+   *  T7.5b question 3): `<t>` while it stands, else null. `status.handoff` is `checking` meanwhile, and any other call
+   *  answers `busy`. */
+  private async goBackStands(): Promise<string | null> {
+    const drive = this.drive
+    if (drive === null) return null
+    const found = findUpdates(this.deps.fs.start, drive.rootPath)
+    if (found.kind !== 'real') return null
+    const ctx = this.context(drive)
+    return this.goBackOffer(ctx, found.dir, await this.goBackTarget(ctx, drive, found.dir), true)
   }
 
   /** #935's question, then #888's save (part B: main's own, set by setHandoffQuestions), each asking only when it
    *  applies: `status.handoff` is `asking` while either is up. The ids of the tasks the question named and the user
    *  agreed to stop, or null when the call is aborted (an abort answer, a question that throws, or none set). The two
    *  `call.cancel` checks are a belt: `cancel` changes nothing while a question is up, and no order reaches them. */
-  private async askBeforeConfirm(call: HandoffCall): Promise<readonly string[] | null> {
+  private async askBeforeConfirm(call: HandoffCall, about?: HandoffQuestionAbout): Promise<readonly string[] | null> {
     const questions = this.questions
     if (questions === null) {
       report('the hand-off\'s questions are not set; not updating', null)
       return null
     }
-    const tasks = await this.asking(call, () => questions.askTasks())
+    // T7.5b part B: a `back` call tells each question what it is about; the others call them as P7 did.
+    const tasks = await this.asking(call, () => (about === undefined ? questions.askTasks() : questions.askTasks(about)))
     if (tasks === null || tasks.kind !== 'go-on' || call.cancel) return null
-    const saved = await this.asking(call, () => questions.saveChanges())
+    const saved = await this.asking(call, () => (about === undefined ? questions.saveChanges() : questions.saveChanges(about)))
     if (saved !== 'go-on' || call.cancel) return null
     return tasks.agreed
   }
@@ -1975,8 +2135,10 @@ class Service implements UpdateService {
 
   /** `confirm` or `abort` with a token: one that is not live answers `expired`; a live one is spent. `abort` ends the
    *  hand-off; `confirm` tests #935's case again (a task now that the call's question did not name, or no questions to
-   *  test with: `expired`) and starts the quit (`quitting`). */
-  private redeemHandoff(action: 'confirm' | 'abort', asked: string): HandoffAnswer {
+   *  test with: `expired`) and starts the quit (`quitting`). P8 (T7.5b question 3): a `confirm` of "Go back" then tests
+   *  the offer's conditions again before its first write (a failed test: `none`, the token spent, nothing written, no
+   *  line), then logs the line `go-back` before the teardown and the lock (record §6.10 "The order"). */
+  private async redeemHandoff(action: 'confirm' | 'abort', asked: string): Promise<HandoffAnswer> {
     // T7.9 part B, fix round 1 (A-1): no token is redeemed after a "yes" (the first "yes" spends the live one, and none
     // is minted after it; this holds even so): the token is spent, nothing done, no line.
     if (this.older !== null) {
@@ -1994,11 +2156,34 @@ class Service implements UpdateService {
     // T7.1 part A2 (A1 review R2): a `confirm` whose quit cannot start rejects, so the window shows the channel's fixed
     // error (`updates.restart.failed`), never `expired`: the token was live, and nothing changed on the drive.
     if (quit === null || parts === undefined) throw new Error('Update service: the hand-off has no quit to start')
+    // "Go back" leaves the running version: its hand-off names it (handoff.txt's `version`, the lines' `<v>`) and goes
+    // to the target `<t>`, the token's version.
+    const running = this.deps.runningVersion.text
+    const target = live.action === 'back' ? live.version : null
+    if (live.action === 'back') {
+      const call: HandoffCall = { status: CHECKING_HANDOFF(), cancel: false }
+      this.handoffCall = call
+      let stands: string | null
+      try {
+        stands = await this.goBackStands()
+      } finally {
+        this.handoffCall = null
+      }
+      if (stands === null || stands !== target) return NONE_HANDOFF
+      // A cancel answered `stopping` meanwhile stops it here, and a "yes" kept meanwhile refuses as above (A-1).
+      if (call.cancel) return this.handoffAborted(live.logVersion)
+      if (this.older !== null) return EXPIRED
+      this.appendLine('go-back', [
+        ['version', running],
+        ['to', stands]
+      ])
+    }
     // Taken by the quit once its lock answered; a call-off after that changes nothing.
     let begun = false
+    const route: HandOffRoute = { direction: live.direction, target }
     const armed: ArmedHandoff = {
       action: live.action,
-      version: live.version,
+      version: live.action === 'back' ? running : live.version,
       logVersion: live.logVersion,
       scripts: live.scripts,
       calledOff: () => {
@@ -2010,7 +2195,7 @@ class Service implements UpdateService {
       afterLock: async (outcome, control) => {
         if (this.armed !== armed || begun) return
         begun = true
-        await this.afterLock(armed, parts, outcome, control)
+        await this.afterLock(armed, route, parts, outcome, control)
       }
     }
     this.armed = armed
@@ -2044,7 +2229,7 @@ class Service implements UpdateService {
   /** After the quit's lock (T7.1 part A2; record §5.4 "Who hands off"): `clean` hands off (handoff-spawn.ts); a lock
    *  that lost the working copy or failed refuses with one line (no code: the window is closed) and writes nothing, the
    *  update still staged. Never throws. */
-  private async afterLock(armed: ArmedHandoff, parts: AfterLockParts, outcome: LockOutcome, control: HandoffControl): Promise<void> {
+  private async afterLock(armed: ArmedHandoff, route: HandOffRoute, parts: AfterLockParts, outcome: LockOutcome, control: HandoffControl): Promise<void> {
     try {
       if (outcome !== 'clean') {
         this.handoffLine('handoff-refused', [
@@ -2056,10 +2241,29 @@ class Service implements UpdateService {
       const drive = this.drive
       if (drive === null) return
       const found = findUpdates(this.deps.fs.start, drive.rootPath)
+      const updatesDir = found.kind === 'real' ? found.dir : join(drive.rootPath, UPDATES_FOLDER)
+      const target = route.target
+      // P8 (T7.5b; record §6.10 "The order"): "Go back"'s record write and content set, after the lock and before
+      // `applying/` (go-back.ts); with no `goBack` deps nothing can be written, and the hand-off ends there.
+      const goBack = this.deps.handoff.goBack
+      const prepare =
+        armed.action !== 'back' || target === null
+          ? null
+          : async (): Promise<boolean> =>
+              goBack !== undefined &&
+              goBackBeforeApplying({
+                deps: goBack,
+                root: drive.rootPath,
+                updatesDir,
+                platform: this.deps.host.platform,
+                running: this.deps.runningVersion.text,
+                target,
+                log: (event, fields) => void this.appendLine(event, fields)
+              })
       await handOff({
         ctx: this.context(drive),
-        updatesDir: found.kind === 'real' ? found.dir : join(drive.rootPath, UPDATES_FOLDER),
-        plan: { action: armed.action, version: armed.version, logVersion: armed.logVersion, scripts: armed.scripts },
+        updatesDir,
+        plan: { action: armed.action, version: armed.version, logVersion: armed.logVersion, scripts: armed.scripts, direction: route.direction, target, prepare },
         computer: this.deps.handoff.computer(),
         parts,
         monotonic: () => this.deps.clock.monotonic(),

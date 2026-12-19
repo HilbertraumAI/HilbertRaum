@@ -361,7 +361,12 @@ describe('update-service-deps: the clock, the drive\u{2019}s readers, the append
   it('the hand-off\u{2019}s parts: step (1) once for both, no question, save or re-test of their own, not older off a prepared drive', async () => {
     const layout = layoutAt('update-service-deps-handoff')
     const deps = depsFor(layout)
-    expect(Object.keys(deps.handoff).sort()).toEqual(['afterLock', 'computer', 'driveApp', 'olderThanDrive', 'step1', 'syncedFolder'])
+    // T7.5b (recorded; record §6.10 "When it is offered": `app.isPackaged`, `<process.resourcesPath>/apply/`): "Go back"'s
+    // deps join them, and none without `resourcesPath` (no Electron: never offered). _Was:_ the six keys without `goBack`.
+    expect(Object.keys(deps.handoff).sort()).toEqual(['afterLock', 'computer', 'driveApp', 'goBack', 'olderThanDrive', 'step1', 'syncedFolder'])
+    expect(deps.handoff.goBack).toMatchObject({ packaged: false, resourcesPath: join(DESKTOP_ROOT, 'resources-stand-in') })
+    const noElectron = updateServiceDepsFor(envOf({ process: { platform: 'win32', getSystemVersion: () => '10.0.26300' } }).env)(layout)
+    expect(noElectron.handoff, 'no resourcesPath: no "Go back"').not.toHaveProperty('goBack')
     expect(deps.handoff.step1).toBe(deps.startHook)
     expect(deps.handoff.olderThanDrive()).toBeNull()
     expect(deps.handoff.computer()).toEqual({ os: 'win32', boot: expect.any(Number) })
@@ -648,6 +653,46 @@ describe('update-service-deps: what the hand-off after the lock is handed (T7.1 
     expect(made, 'no window made').toEqual([])
     expect(en[BOX.keys.ok as keyof typeof en]).not.toBe('')
   })
+
+  // App-update T7.5b part B (go-back/after-lock.json gb01, gb02 `window.box`; record §5.4 "After a failed spawn" (P8
+  // adds): "main knows the action"; T8.C's deck §3.2): the box of a `back` hand-off, or of a "Continue going back" run,
+  // that could not start or got no answer in time is told `back`, and shows the go-back title and text with P7's one
+  // button (`main.dialog.helperBlocked.ok`, the deck: "P7's label unchanged, no new key"); told `forward`, or nothing,
+  // P7's texts as before.
+  const GO_BACK_BOXES = (
+    JSON.parse(readFileSync(join(DESKTOP_ROOT, 'tests', 'fixtures', 'updates', 'go-back', 'after-lock.json'), 'utf8')) as {
+      cases: Array<{ id: string; expect: { window?: { box?: string[] } } }>
+    }
+  ).cases.flatMap((c) => (c.expect.window?.box === undefined ? [] : [[c.id, c.expect.window.box] as const]))
+  it.each(GO_BACK_BOXES.flatMap(([id, keys]) => (['win32', 'darwin'] as const).map((platform) => [id, platform, keys] as const)))(
+    '%s on %s: the box told `back` shows main.dialog.goBackBlocked.* and P7\u{2019}s button; `forward` and none show P7\u{2019}s texts',
+    async (_id, platform, keys) => {
+      expect(GO_BACK_BOXES.length).toBeGreaterThan(0)
+      const { env, showMessageBox, made } = envOf({ process: processOf(platform) })
+      const { box } = afterLockOf(env, 'update-service-deps-box-back')
+      const signals = [new AbortController(), new AbortController(), new AbortController()].map((c) => c.signal)
+      await box(signals[0]!, 'back')
+      initMainI18n('de-DE')
+      await box(signals[1]!, 'back')
+      initMainI18n('en-US')
+      await box(signals[2]!, 'forward')
+      await box(new AbortController().signal)
+      const [title, text] = keys
+      const back = (catalog: typeof en | typeof de, signal: AbortSignal) => ({
+        title: catalog[title as keyof typeof en],
+        message: catalog[text as keyof typeof en],
+        buttons: BOX.buttons.map((key) => catalog[key as keyof typeof en]),
+        signal
+      })
+      const options = showMessageBox.mock.calls.map((call) => call.at(-1))
+      expect(options.slice(0, 3)).toStrictEqual([back(en, signals[0]!), back(de, signals[1]!), words(en, signals[2]!)])
+      expect((options[3] as { title: string }).title).toBe(en[BOX.keys.title as keyof typeof en])
+      // The go-back words are their own, in both of the deck's languages.
+      expect(back(en, signals[0]!).title).not.toBe(words(en, signals[0]!).title)
+      expect(back(de, signals[0]!).message).not.toBe(words(de, signals[0]!).message)
+      expect(made.length).toBe(platform === 'darwin' ? 4 : 0)
+    }
+  )
 
   // Fix round 1 (lens A major 2; owner 2026-12-12 "Small parent window"; record :1558): on macOS Electron's signal does
   // not close a message box with no parent window (electron.d.ts), so the box is attached to a small blank window of

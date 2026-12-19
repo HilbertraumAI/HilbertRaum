@@ -741,7 +741,7 @@ describe('Home — the outcome notices’ buttons and copy button (T7.9 part C; 
 
   it.each<[string, Partial<Parameters<typeof preparedDrive>[0]>, unknown]>([
     ['the offer is `ready`: `restart` with the staged version', readyDrive('0.2.0'), { action: 'restart', version: '0.2.0' }],
-    ['the offer is `continue`: `continue`', { inProgress: true, offer: { kind: 'continue', version: null } }, { action: 'continue' }]
+    ['the offer is `continue`: `continue`', { inProgress: true, offer: { kind: 'continue', version: null, mode: 'forward', to: null } }, { action: 'continue' }]
   ])('UPD-HELPER-BLOCKED with `retry`: “Try again on this computer” makes the offer’s own call; %s', async (_title, drive, call) => {
     const user = userEvent.setup()
     const key = CODES.buttons.rows.find((r) => r.notice === 'UPD-HELPER-BLOCKED')!.key
@@ -821,7 +821,7 @@ describe('Home — the offers in the notice place (T7.9 part C; offers.json `pla
         drive: preparedDrive({
           policy: { install: 'managed', maxVersion: null, file: 'read' },
           inProgress: true,
-          offer: { kind: 'continue', version: null }
+          offer: { kind: 'continue', version: null, mode: 'forward', to: null }
         })
       })
     ]

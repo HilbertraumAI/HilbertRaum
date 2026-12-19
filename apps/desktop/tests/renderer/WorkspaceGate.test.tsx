@@ -2371,7 +2371,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
     })
 
     it('“Last update attempt” in the sheet: a plain line, no live role, no copy button', async () => {
-      const user = await unlockStart(updatesStatus({ drive: preparedDrive({ lastAttempt: { code: 'went-back', version: '0.2.0' } }) }))
+      const user = await unlockStart(updatesStatus({ drive: preparedDrive({ lastAttempt: { code: 'went-back', version: '0.2.0', mode: 'forward', to: null } }) }))
       const sheet = await openSheet(user)
       const line = sheet.querySelector('.update-last-attempt') as HTMLElement
       expect(line.querySelector('dt')?.textContent).toBe('Last update attempt')
@@ -2426,7 +2426,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       drive: preparedDrive({
         policy: { install: 'managed', maxVersion: null, file: 'read' },
         inProgress: true,
-        offer: { kind: 'continue', version: null }
+        offer: { kind: 'continue', version: null, mode: 'forward', to: null }
       })
     })
     // S-9's follow-up (owner 2026-12-13; record §5.7 "Where the offers show"): beside a line other than UPD-IN-PROGRESS

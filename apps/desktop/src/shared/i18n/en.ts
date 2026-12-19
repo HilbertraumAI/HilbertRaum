@@ -2898,6 +2898,127 @@ export const en = {
     'install the update. Nothing was changed.',
   'updates.restart.notDriveApp.help':
     'Quit this copy, then double-click Start HilbertRaum on the drive and install the update there.',
+  'updates.goBack.title': 'Previous version',
+  'updates.goBack.text':
+    'Version {version} of HilbertRaum is still on this drive. If version {runningVersion} doesn’t ' +
+    'work as it should, you can go back to version {version}.',
+  'updates.goBack.button': 'Go back to version {version}',
+  'updates.goBack.checking': 'Checking whether HilbertRaum can go back here…',
+  'updates.goBack.busy': 'HilbertRaum is still busy with files on this drive. Try again in a moment.',
+  'updates.goBack.expired':
+    'This confirmation is no longer valid, so nothing was changed. Start going back again.',
+  'updates.goBack.failed':
+    'HilbertRaum can’t go back right now. Start HilbertRaum again, then try once more.',
+  'updates.goBack.dialog.title': 'Go back to version {version}?',
+  'updates.goBack.dialog.text':
+    'HilbertRaum closes now to go back to the previous version, and then opens again by itself. This ' +
+    'can take a few minutes. During that time no HilbertRaum window is open, and nothing on the ' +
+    'screen shows that this is running; that is normal. Don’t unplug the drive until HilbertRaum is ' +
+    'open again.',
+  'updates.goBack.dialog.kept':
+    'Only HilbertRaum itself and its own files on the drive (its guides and its list of models, for ' +
+    'example) go back to version {version}. If you changed one of those files, it stays as it is. ' +
+    'Your workspace with your documents and chats stays on the drive unchanged, and so do your ' +
+    'models and the AI engine.',
+  'updates.goBack.dialog.cost':
+    'Going back applies to the whole drive: every system on it (Windows, Mac, Linux) then has ' +
+    'version {version}. The new features of version {runningVersion} are then no longer there. Your ' +
+    'models stay on the drive, but a model that only version {runningVersion} can use can’t be used. ' +
+    'To install version {runningVersion} again later, you need its update file.',
+  'updates.goBack.dialog.mac':
+    'On a Mac, a Terminal window may open the first time the previous version starts again, and ' +
+    'unpack it. Leave that window open.',
+  'updates.goBack.taskRunning.text.ocr':
+    'If you go back to version {version} now, reading the scan stops, and the pages read so far are ' +
+    'lost.',
+  'updates.goBack.taskRunning.text.translation':
+    'If you go back to version {version} now, the translation stops, and the part translated so far ' +
+    'is lost.',
+  'updates.goBack.taskRunning.text.several':
+    'If you go back to version {version} now, the document tasks that are running or waiting stop, ' +
+    'and their work so far is lost.',
+  'updates.goBack.taskRunning.help':
+    'To keep that work, choose Let it finish first. Nothing is changed, and you can go back to the ' +
+    'previous version when the task is done.',
+  'updates.goBack.proceed': 'Go back anyway',
+  'updates.goBack.unsaved.text': 'If you go back to version {version} now, these changes are lost.',
+  'updates.goBack.unsaved.help':
+    'Check that the drive is still connected and has free space, then choose Try again. If you ' +
+    'choose Not now, HilbertRaum stays open and nothing is changed; you can go back to the previous ' +
+    'version later.',
+  'updates.goBack.refusedLead':
+    'HilbertRaum can’t go back to version {version} right now. You keep using version ' +
+    '{runningVersion}.',
+  'updates.goBack.notDriveApp.text':
+    'This copy of HilbertRaum isn’t the one that Start HilbertRaum on this drive opens, so it can’t ' +
+    'go back to version {version}. Nothing was changed.',
+  'updates.goBack.notDriveApp.help':
+    'Quit this copy, then double-click Start HilbertRaum on the drive and go back to the previous ' +
+    'version from there.',
+  'updates.goBack.blocked.text':
+    'Going back to version {version} couldn’t start on this computer. A security program on this ' +
+    'computer (an antivirus program, for example) may be blocking it. Your workspace is unchanged.',
+  'updates.goBack.blocked.help':
+    'You can try again on this computer, up to three times in all. After that, restart this computer ' +
+    'and start HilbertRaum from the drive to try once more. If going back still can’t start, use ' +
+    'this drive on another computer: start HilbertRaum from the drive there and go back to the ' +
+    'previous version there. Or ask your IT administrator.',
+  'updates.goBack.ioError.text':
+    'Going back to version {version} couldn’t be finished, because files on this drive couldn’t be ' +
+    'changed. You are using version {runningVersion}. Your workspace is unchanged.',
+  'updates.goBack.ioError.help':
+    'Check that the drive is still connected, isn’t write-protected and has free space. If this ' +
+    'keeps happening, a security program on this computer (an antivirus program, for example) may be ' +
+    'blocking changes on the drive: try another computer, or ask your IT administrator. To try ' +
+    'again, go back to version {version} once more: in Settings → Updates (or, before you unlock, ' +
+    'under Updates and help).',
+  'updates.goBack.timeout.text':
+    'Going back to version {version} isn’t finished yet, because HilbertRaum didn’t close in time. ' +
+    'Your workspace is unchanged.',
+  'updates.goBack.timeout.help':
+    'To finish going back, choose Continue going back to version {version}. If you can’t see that ' +
+    'button, close this message first. If that doesn’t help, restart this computer, then ' +
+    'double-click Start HilbertRaum on the drive: that continues it too.',
+  'updates.goBack.synced.text':
+    'The HilbertRaum folder is kept in sync with an online storage service (OneDrive, iCloud or ' +
+    'Dropbox, for example), so HilbertRaum can’t go back to version {version} here. You are using ' +
+    'version {runningVersion}. Your workspace is unchanged.',
+  'updates.goBack.synced.help':
+    'Quit HilbertRaum. Move the whole HilbertRaum folder, with everything in it, to a USB drive or ' +
+    'to a folder on this computer that isn’t synced. Then start HilbertRaum from there and try again.',
+  'updates.goBack.continue.text':
+    'Going back to version {version} was started on this drive and isn’t finished yet. To finish it, ' +
+    'choose Continue going back to version {version}.',
+  'updates.goBack.continue.help':
+    'HilbertRaum then closes to finish going back, and opens again by itself. You can also quit ' +
+    'HilbertRaum and double-click Start HilbertRaum on the drive: that continues it too.',
+  'updates.goBack.continue.button': 'Continue going back to version {version}',
+  'updates.goBack.continue.dialog.title': 'Continue going back now?',
+  'updates.goBack.blocked.textNoVersion':
+    'Going back to the previous version couldn’t start on this computer. A security program on this ' +
+    'computer (an antivirus program, for example) may be blocking it. Your workspace is unchanged.',
+  'updates.goBack.timeout.textNoVersion':
+    'Going back to the previous version isn’t finished yet, because HilbertRaum didn’t close in ' +
+    'time. Your workspace is unchanged.',
+  'updates.goBack.timeout.helpNoVersion':
+    'To finish going back, choose Continue going back. If you can’t see that button, close this ' +
+    'message first. If that doesn’t help, restart this computer, then double-click Start HilbertRaum ' +
+    'on the drive: that continues it too.',
+  'updates.goBack.continue.textNoVersion':
+    'Going back to the previous version was started on this drive and isn’t finished yet. To finish ' +
+    'it, choose Continue going back.',
+  'updates.goBack.continue.buttonNoVersion': 'Continue going back',
+  'updates.goBack.inProgress.helpNoVersion':
+    'Choose Continue going back. You can also quit HilbertRaum and double-click Start HilbertRaum on ' +
+    'the drive: that continues it too.',
+  'updates.goBack.inProgress.text':
+    'Going back to the previous version was started on this drive and isn’t finished yet. It has to ' +
+    'be finished first.',
+  'updates.goBack.inProgress.help':
+    'Choose Continue going back to version {version}. You can also quit HilbertRaum and double-click ' +
+    'Start HilbertRaum on the drive: that continues it too.',
+  'updates.goBack.continue.stillFinish':
+    'Going back to the previous version was already started on this drive. You can still finish it.',
   'updates.outcome.helperBlocked.text':
     'The update couldn’t start on this computer. A security program on this computer (an antivirus ' +
     'program, for example) may be blocking it. Your workspace is unchanged.',
@@ -3034,6 +3155,16 @@ export const en = {
     'started.',
   'updates.lastAttempt.unknown':
     'Version {version}: a result this version of HilbertRaum doesn’t know ({code}).',
+  'updates.lastAttempt.goBackBlocked':
+    'Going back from version {runningVersion} to the previous version couldn’t start.',
+  'updates.lastAttempt.goBackIoError':
+    'Going back from version {runningVersion} to the previous version couldn’t be finished: files on ' +
+    'the drive couldn’t be changed.',
+  'updates.lastAttempt.goBackTimeout':
+    'Going back from version {runningVersion} to the previous version isn’t finished yet.',
+  'updates.lastAttempt.goBackSynced':
+    'HilbertRaum didn’t go back from version {runningVersion} to the previous version: the ' +
+    'HilbertRaum folder was kept in sync with an online storage service.',
   'updates.lastAttempt.none': 'None',
   'updates.reminder.age.text.one':
     'According to this computer’s date, this version of HilbertRaum is {count} month old. Newer ' +
@@ -3716,6 +3847,12 @@ export const en = {
     'When you start it again from the drive, it shows what you can do. If the update does start ' +
     'after all, this message closes by itself.',
   'main.dialog.helperBlocked.ok': 'OK',
+  'main.dialog.goBackBlocked.title': 'Going back couldn’t start.',
+  'main.dialog.goBackBlocked.text':
+    'Going back couldn’t start on this computer. A security program on this computer (an antivirus ' +
+    'program, for example) may be blocking it. Your workspace is unchanged. HilbertRaum closes now. ' +
+    'When you start it again from the drive, it shows what you can do. If going back does start ' +
+    'after all, this message closes by itself.',
   'main.zim.unavailable': 'Knowledge packs are not available in this session.',
   // #340 Tier-2: the save-as-document path's two friendly failures.
   'main.zim.articleUnavailable': 'This article is not available right now, so it could not be saved. The pack may be disabled, removed, or its drive unplugged.',

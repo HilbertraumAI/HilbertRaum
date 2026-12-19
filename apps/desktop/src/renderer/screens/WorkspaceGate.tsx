@@ -29,6 +29,7 @@ import {
   type WorkspaceFailureReason
 } from '@shared/workspace-failure-keys'
 import {
+  GoBackCard,
   ImportControl,
   StagedUpdateCard,
   importOffered,
@@ -192,6 +193,9 @@ function UpdatesSheet({
           C: "Continue the update" stands beside the line in the import button's place, in the import control above
           (S-9: a policy line's too). */}
       <StagedUpdateCard updates={updates} />
+      {/* T7.5b part B (record §6.10 "Where, at P8"): "Go back to version {n}" while main offers it, in the sheet from
+          the unlock card and from the create screen alike. */}
+      <GoBackCard updates={updates} />
       {/* T7.9 part C (record §5.7 "'Last update attempt'"): one plain line, no live role, no copy button. */}
       {updates.status?.drive.kind === 'prepared' && (
         <dl className="kv update-last-attempt">

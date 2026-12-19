@@ -87,8 +87,9 @@ const START_FILE_OF: ReadonlyArray<readonly [DriveSystem, string]> = [
 ]
 
 /** The paths the previous content set never holds (§6.10): the start files (release 1's and the old names),
- *  `READ ME FIRST.txt`, and the two the reconcile never writes. */
-const NEVER_SAVED: ReadonlySet<string> = new Set([...START_FILE_NAMES, ...OLD_START_FILE_NAMES, ...RECONCILE_NEVER_WRITES])
+ *  `READ ME FIRST.txt`, and the two the reconcile never writes. "Go back"'s restore never looks for them either
+ *  (go-back.ts; T7.5b). */
+export const NEVER_SAVED: ReadonlySet<string> = new Set([...START_FILE_NAMES, ...OLD_START_FILE_NAMES, ...RECONCILE_NEVER_WRITES])
 
 // ---- what the hook is handed
 
@@ -238,8 +239,9 @@ async function triggerHolds(ctx: StagingContext, run: PostUpdateRun): Promise<bo
   return (await entryAt(ctx, join(confirmed, `${run.runningVersion}_${run.system}`))) === true
 }
 
-/** §6.9 "The per-drive part, and when it is done" (F-13's reader, F-4's order). */
-function partDone(root: string, runningVersion: string): boolean {
+/** §6.9 "The per-drive part, and when it is done" (F-13's reader, F-4's order); "Go back"'s offer asks it too (§6.10
+ *  "When it is offered": "or the per-drive part is done"; go-back.ts, T7.5b). */
+export function partDone(root: string, runningVersion: string): boolean {
   const read = readDriveRelease(root)
   if (read.kind !== 'record') return false
   if (read.appVersion.state !== 'valid' || read.appVersion.value !== runningVersion) return false
@@ -463,8 +465,9 @@ async function writeFacts(ctx: StagingContext, updatesDir: string, lines: readon
 
 // ---- (2b) the previous content set
 
-/** Whether `updates/previous/content/saved.txt` names the running version (its first line, byte for byte). */
-async function alreadySaved(ctx: StagingContext, updatesDir: string, runningVersion: string): Promise<boolean> {
+/** Whether `updates/previous/content/saved.txt` names the running version (its first line, byte for byte); "Go back"'s
+ *  restore reads the set only then (§6.10 "Who puts it back, and how"; go-back.ts, T7.5b). */
+export async function alreadySaved(ctx: StagingContext, updatesDir: string, runningVersion: string): Promise<boolean> {
   const previous = join(updatesDir, PREVIOUS_FOLDER)
   const content = join(previous, CONTENT_FOLDER)
   if ((await testRealFolder(ctx, previous)) !== 'real' || (await testRealFolder(ctx, content)) !== 'real') return false
