@@ -24,14 +24,14 @@ change with:
 node scripts/generate-third-party-notices.mjs
 ```
 
-## Shipped packages (224)
+## Shipped packages (222)
 
 ```
 @floating-ui/core@1.7.5
 @floating-ui/dom@1.7.6
 @floating-ui/react-dom@2.1.8
 @floating-ui/utils@0.2.11
-@noble/hashes@2.4.0
+@noble/hashes@2.5.0
 @radix-ui/primitive@1.1.4
 @radix-ui/react-arrow@1.1.9
 @radix-ui/react-collection@1.1.9
@@ -62,9 +62,9 @@ node scripts/generate-third-party-notices.mjs
 @radix-ui/react-use-size@1.1.2
 @radix-ui/react-visually-hidden@1.2.5
 @radix-ui/rect@1.1.2
-@streamdown/math@1.0.3
-@tanstack/react-virtual@3.14.26
-@tanstack/virtual-core@3.19.11
+@streamdown/math@1.0.4
+@tanstack/react-virtual@3.14.32
+@tanstack/virtual-core@3.19.17
 @types/debug@4.1.13
 @types/estree@1.0.9
 @types/estree-jsx@1.0.5
@@ -76,7 +76,7 @@ node scripts/generate-third-party-notices.mjs
 @types/unist@3.0.3
 @ungap/structured-clone@1.3.1
 @xmldom/xmldom@0.8.15
-argparse@1.0.10
+argparse@3.0.4
 aria-hidden@1.2.6
 bail@2.0.2
 base64-js@1.5.1
@@ -110,7 +110,7 @@ hast-util-is-element@3.0.0
 hast-util-parse-selector@4.0.0
 hast-util-raw@9.1.0
 hast-util-sanitize@5.0.2
-hast-util-to-jsx-runtime@2.3.6
+hast-util-to-jsx-runtime@2.3.7
 hast-util-to-parse5@8.0.1
 hast-util-to-text@4.0.2
 hast-util-whitespace@3.0.0
@@ -120,7 +120,7 @@ html-void-elements@3.0.0
 idb-keyval@6.2.5
 immediate@3.0.6
 inherits@2.0.4
-inline-style-parser@0.2.7
+inline-style-parser@0.2.9
 is-alphabetical@2.0.1
 is-alphanumerical@2.0.1
 is-decimal@2.0.1
@@ -135,9 +135,9 @@ lie@3.3.0
 longest-streak@3.1.0
 loose-envify@1.4.0
 lop@0.4.2
-mammoth@1.13.0
+mammoth@1.13.1
 markdown-table@3.0.4
-marked@18.1.1
+marked@18.4.1
 mdast-util-find-and-replace@3.0.2
 mdast-util-from-markdown@2.0.3
 mdast-util-gfm@3.1.0
@@ -148,7 +148,7 @@ mdast-util-gfm-table@2.0.0
 mdast-util-gfm-task-list-item@2.0.0
 mdast-util-math@3.0.0
 mdast-util-mdx-expression@2.0.1
-mdast-util-mdx-jsx@3.2.0
+mdast-util-mdx-jsx@3.2.2
 mdast-util-mdxjs-esm@2.0.1
 mdast-util-phrasing@4.1.0
 mdast-util-to-hast@13.2.1
@@ -201,7 +201,7 @@ react-remove-scroll-bar@2.3.8
 react-style-singleton@2.2.3
 readable-stream@2.3.8
 regenerator-runtime@0.13.11
-rehype-harden@1.1.8
+rehype-harden@1.1.12
 rehype-katex@7.0.1
 rehype-raw@7.0.0
 rehype-sanitize@6.0.0
@@ -210,18 +210,16 @@ remark-math@6.0.0
 remark-parse@11.0.0
 remark-rehype@11.1.2
 remark-stringify@11.0.0
-remend@1.4.0
+remend@1.5.1
 safe-buffer@5.1.2
 scheduler@0.23.2
 setimmediate@1.0.5
 space-separated-tokens@2.0.2
-sprintf-js@1.0.3
-streamdown@2.7.1
+streamdown@2.8.1
 string_decoder@1.1.1
-stringify-entities@4.0.4
-style-to-js@1.1.21
-style-to-object@1.0.14
-tailwind-merge@3.6.0
+stringify-entities@4.0.5
+style-to-object@2.0.2
+tailwind-merge@3.7.3
 tesseract.js@7.0.0
 tesseract.js-core@7.0.0
 tr46@0.0.3
@@ -235,8 +233,8 @@ unist-util-is@6.0.1
 unist-util-position@5.0.0
 unist-util-remove-position@5.0.0
 unist-util-stringify-position@4.0.0
-unist-util-visit@5.1.0
-unist-util-visit-parents@6.0.2
+unist-util-visit@5.2.0
+unist-util-visit-parents@6.1.0
 use-callback-ref@1.3.3
 use-sidecar@1.1.3
 util-deprecate@1.0.2
@@ -379,7 +377,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### @noble/hashes@2.4.0
+### @noble/hashes@2.5.0
 
 - License: MIT
 - Author: Paul Miller (https://paulmillr.com)
@@ -1341,7 +1339,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @streamdown/math@1.0.3
+### @streamdown/math@1.0.4
 
 - License: Apache-2.0
 - Author: Hayden Bleasel <hayden.bleasel@vercel.com>
@@ -1365,7 +1363,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### @tanstack/react-virtual@3.14.26
+### @tanstack/react-virtual@3.14.32
 
 - License: MIT
 - Author: Tanner Linsley
@@ -1397,7 +1395,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @tanstack/virtual-core@3.19.11
+### @tanstack/virtual-core@3.19.17
 
 - License: MIT
 - Author: Tanner Linsley
@@ -1752,35 +1750,61 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### argparse@1.0.10
+### argparse@3.0.4
 
-- License: MIT
+- License: PSF-2.0
 - Repository: nodeca/argparse
 
 #### `LICENSE`
 
 ```
-(The MIT License)
+PYTHON SOFTWARE FOUNDATION LICENSE VERSION 2
 
-Copyright (C) 2012 by Vitaly Puzrin
+1. This LICENSE AGREEMENT is between the Python Software Foundation
+("PSF"), and the Individual or Organization ("Licensee") accessing and
+otherwise using this software ("Python") in source or binary form and
+its associated documentation.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+2. Subject to the terms and conditions of this License Agreement, PSF hereby
+grants Licensee a nonexclusive, royalty-free, world-wide license to reproduce,
+analyze, test, perform and/or display publicly, prepare derivative works,
+distribute, and otherwise use Python alone or in any derivative version,
+provided, however, that PSF's License Agreement and PSF's notice of copyright,
+i.e., "Copyright (c) 2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010,
+2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019 Python Software Foundation;
+All Rights Reserved" are retained in Python alone or in any derivative version
+prepared by Licensee.
 
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
+3. In the event Licensee prepares a derivative work that is based on
+or incorporates Python or any part thereof, and wants to make
+the derivative work available to others as provided herein, then
+Licensee hereby agrees to include in any such work a brief summary of
+the changes made to Python.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
+4. PSF is making Python available to Licensee on an "AS IS"
+basis.  PSF MAKES NO REPRESENTATIONS OR WARRANTIES, EXPRESS OR
+IMPLIED.  BY WAY OF EXAMPLE, BUT NOT LIMITATION, PSF MAKES NO AND
+DISCLAIMS ANY REPRESENTATION OR WARRANTY OF MERCHANTABILITY OR FITNESS
+FOR ANY PARTICULAR PURPOSE OR THAT THE USE OF PYTHON WILL NOT
+INFRINGE ANY THIRD PARTY RIGHTS.
+
+5. PSF SHALL NOT BE LIABLE TO LICENSEE OR ANY OTHER USERS OF PYTHON
+FOR ANY INCIDENTAL, SPECIAL, OR CONSEQUENTIAL DAMAGES OR LOSS AS
+A RESULT OF MODIFYING, DISTRIBUTING, OR OTHERWISE USING PYTHON,
+OR ANY DERIVATIVE THEREOF, EVEN IF ADVISED OF THE POSSIBILITY THEREOF.
+
+6. This License Agreement will automatically terminate upon a material
+breach of its terms and conditions.
+
+7. Nothing in this License Agreement shall be deemed to create any
+relationship of agency, partnership, or joint venture between PSF and
+Licensee.  This License Agreement does not grant permission to use PSF
+trademarks or trade name in a trademark sense to endorse or promote
+products or services of Licensee, or any third party.
+
+8. By copying, installing or otherwise using Python, Licensee
+agrees to be bound by the terms and conditions of this License
+Agreement.
 ```
 
 ### aria-hidden@1.2.6
@@ -2819,7 +2843,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### hast-util-to-jsx-runtime@2.3.6
+### hast-util-to-jsx-runtime@2.3.7
 
 - License: MIT
 - Author: Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
@@ -3128,7 +3152,7 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### inline-style-parser@0.2.7
+### inline-style-parser@0.2.9
 
 - License: MIT
 - Repository: https://github.com/remarkablemark/inline-style-parser
@@ -4308,7 +4332,7 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### mammoth@1.13.0
+### mammoth@1.13.1
 
 - License: BSD-2-Clause
 - Author: Michael Williamson <mike@zwobble.org>
@@ -4374,7 +4398,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### marked@18.1.1
+### marked@18.4.1
 
 - License: MIT
 - Author: Christopher Jeffrey
@@ -4759,7 +4783,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### mdast-util-mdx-jsx@3.2.0
+### mdast-util-mdx-jsx@3.2.2
 
 - License: MIT
 - Author: Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
@@ -4770,7 +4794,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 (The MIT License)
 
-Copyright (c) 2020 Titus Wormer <tituswormer@gmail.com>
+Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining
 a copy of this software and associated documentation files (the
@@ -7221,7 +7245,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### rehype-harden@1.1.8
+### rehype-harden@1.1.12
 
 - License: MIT
 - Author: S. Elliott Johnson
@@ -7517,7 +7541,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### remend@1.4.0
+### remend@1.5.1
 
 - License: Apache-2.0
 - Author: Hayden Bleasel <hayden.bleasel@vercel.com>
@@ -7668,42 +7692,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### sprintf-js@1.0.3
-
-- License: BSD-3-Clause
-- Author: Alexandru Marasteanu <hello@alexei.ro> (http://alexei.ro/)
-- Repository: https://github.com/alexei/sprintf.js
-
-#### `LICENSE`
-
-```
-Copyright (c) 2007-2014, Alexandru Marasteanu <hello [at) alexei (dot] ro>
-All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:
-* Redistributions of source code must retain the above copyright
-  notice, this list of conditions and the following disclaimer.
-* Redistributions in binary form must reproduce the above copyright
-  notice, this list of conditions and the following disclaimer in the
-  documentation and/or other materials provided with the distribution.
-* Neither the name of this software nor the names of its contributors may be
-  used to endorse or promote products derived from this software without
-  specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
-ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR
-ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
-ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-```
-
-### streamdown@2.7.1
+### streamdown@2.8.1
 
 - License: Apache-2.0
 - Author: Hayden Bleasel <hayden.bleasel@vercel.com>
@@ -7784,7 +7773,7 @@ IN THE SOFTWARE.
 """
 ```
 
-### stringify-entities@4.0.4
+### stringify-entities@4.0.5
 
 - License: MIT
 - Author: Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
@@ -7795,7 +7784,7 @@ IN THE SOFTWARE.
 ```
 (The MIT License)
 
-Copyright (c) 2015 Titus Wormer <mailto:tituswormer@gmail.com>
+Copyright (c) Titus Wormer <mailto:tituswormer@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining
 a copy of this software and associated documentation files (the
@@ -7817,40 +7806,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### style-to-js@1.1.21
-
-- License: MIT
-- Author: Mark <mark@remarkablemark.org>
-- Repository: https://github.com/remarkablemark/style-to-js
-
-#### `LICENSE`
-
-```
-The MIT License (MIT)
-
-Copyright (c) 2020 Menglin "Mark" Xu <mark@remarkablemark.org>
-
-Permission is hereby granted, free of charge, to any person obtaining
-a copy of this software and associated documentation files (the
-"Software"), to deal in the Software without restriction, including
-without limitation the rights to use, copy, modify, merge, publish,
-distribute, sublicense, and/or sell copies of the Software, and to
-permit persons to whom the Software is furnished to do so, subject to
-the following conditions:
-
-The above copyright notice and this permission notice shall be
-included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
-EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
-NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
-LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
-WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-```
-
-### style-to-object@1.0.14
+### style-to-object@2.0.2
 
 - License: MIT
 - Author: Mark <mark@remarkablemark.org>
@@ -7883,7 +7839,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### tailwind-merge@3.6.0
+### tailwind-merge@3.7.3
 
 - License: MIT
 - Author: Dany Castillo
@@ -8726,7 +8682,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### unist-util-visit@5.1.0
+### unist-util-visit@5.2.0
 
 - License: MIT
 - Author: Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
@@ -8737,7 +8693,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 (The MIT License)
 
-Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
+Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining
 a copy of this software and associated documentation files (the
@@ -8759,7 +8715,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### unist-util-visit-parents@6.0.2
+### unist-util-visit-parents@6.1.0
 
 - License: MIT
 - Author: Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
@@ -8770,7 +8726,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 (The MIT License)
 
-Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
+Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining
 a copy of this software and associated documentation files (the

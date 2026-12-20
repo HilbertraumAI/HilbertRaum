@@ -25,6 +25,18 @@ from its first public `1.0.0` release onward.
 
 ## [Unreleased]
 
+### Changed
+
+- **Answers that are still being written show fewer stray characters, and unlocking is quicker.** The
+  answer display (streamdown) moves from 2.7.1 to 2.8.1. While an answer streams in, a `__` left open
+  on an earlier line (in code written outside a code block, for example) no longer adds a stray `__`
+  at the end of the text until the answer is finished, and a new list item no longer shows as a stray
+  "-" on the line above. Finished answers look exactly as before. The library that turns your password
+  into the workspace key (`@noble/hashes` 2.5.0) now takes about half the time (0.1 s instead of 0.2 s
+  on our test desktop) and gives exactly the same key, so every workspace opens as before. The Word
+  reader (mammoth 1.13.1) reads documents exactly as before, and the Documents list's scrolling
+  library (`@tanstack/react-virtual` 3.14.32) brings upstream fixes (#1098).
+
 ### Fixed
 
 - **When HilbertRaum can't start, it now says why and what to do.** If the app could not write to its drive (for

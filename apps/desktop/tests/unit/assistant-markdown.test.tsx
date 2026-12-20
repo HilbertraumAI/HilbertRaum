@@ -136,8 +136,10 @@ describe('AssistantMarkdown security posture', () => {
   })
 
   it('every id taken from the model text keeps its user-content- prefix (2.6 stopped re-prefixing)', () => {
-    // 2.6 sets sanitize's clobberPrefix to '', leaving remark-rehype as the only prefixer. Names
-    // like `api` or `document` must never become bare ids that could clobber a window global.
+    // 2.6/2.7 set sanitize's clobberPrefix to '', leaving remark-rehype as the only prefixer; 2.8
+    // prefixes in sanitize again, so a footnote id comes out doubled unless `undoubleClobberPrefix`
+    // runs after it (AssistantMarkdown's mdRehypePlugins). Names like `api` or `document` must never
+    // become bare ids that could clobber a window global, and must keep exactly one prefix.
     const { container } = render(
       <AssistantMarkdown text={'Two claims[^api][^document].\n\n[^api]: One.\n\n[^document]: Two.'} />
     )
