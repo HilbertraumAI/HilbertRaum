@@ -483,9 +483,11 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 24, cache: npm }
       # App-update T8.2 (F-29; docs/app-updates.md §6.3 "Its build"): the committed owned-hash table must hold every
-      # (path, sha256) pair of a fresh generation and of the newest release tag's table, and its `shipped` marks must be a
-      # fresh generation's; labels are never compared. It reads the full history the checkout above brings (every v* tag,
-      # origin/master's first-parent line) and fails the job otherwise. About two minutes.
+      # (path, sha256) pair of a fresh generation and of the newest release tag's table (on a tag run, the newest tag below
+      # the one released), and its `shipped` marks must be a fresh generation's; labels are never compared. It reads the
+      # full history the checkout above brings (every v* tag; on a tag run the tag's own first-parent line, never
+      # origin/master as fetched then; else the default branch's) and fails the job otherwise (T8.8a fix round 1,
+      # K11). About two minutes.
       - name: Check the owned-hash table (owned-hashes --check)
         run: node --no-warnings scripts/release/owned-hashes.mjs --check
       - run: npm ci

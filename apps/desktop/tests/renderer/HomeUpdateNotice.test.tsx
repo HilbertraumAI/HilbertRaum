@@ -1365,6 +1365,24 @@ describe('Home — UPD-APP-DAMAGED (T8.3; codes-p8.json `appDamaged`)', () => {
     expect(notice.mock.calls.filter(([call]) => call?.code === 'UPD-APP-DAMAGED').map(([call]) => call?.event)).toEqual(['shown', 'closed'])
   })
 
+  // T8.8a fix round 1, K1 (reviews r3 F1/F3, r4 m4): the re-verification (2a) runs after Home's first read, and Home's
+  // slot polls nothing while nothing goes. It reads the status again at main's `models:afterUpdateChanged`, sent once
+  // the hook's per-drive part has ended, so the notice shows in the same run.
+  it('a damage found after Home\u{2019}s first read shows at `models:afterUpdateChanged` (K1)', async () => {
+    const main = { status: standingStatus({}) }
+    const listeners = new Set<() => void>()
+    const onAfterUpdateChanged = vi.fn((listener: () => void) => {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    })
+    await homeStart(() => main.status, { onAfterUpdateChanged })
+    await settled()
+    expect(slotCodes()).toEqual([])
+    main.status = standingStatus({ appDamaged: ['win32'] })
+    await act(async () => listeners.forEach((listener) => listener()))
+    await waitFor(() => expect(slotCodes()).toEqual(['UPD-APP-DAMAGED']))
+  })
+
   it('in German, the systems are joined as German joins a list', async () => {
     await homeStart(standingStatus({ appDamaged: ['win32', 'linux'] }), {}, 'de')
     await settled()

@@ -114,11 +114,13 @@ function bundledManifestsDirOf(env: UpdateServiceEnv): string | null {
  *  Electron) no bundle is found, so no (2b), (2c) or (6) runs. Step (5b), the macOS cache prune (T8.6, record §6.9 "The
  *  macOS cache prune"), is built here from this process's own HOME (`process.env.HOME`, read at the step's run),
  *  `execPath`, `pid` and `kill`, as step (1) takes this process's pid, environment and signal below, and the hook calls
- *  it on macOS only. Steps (3) and (5a) are handed in by the task that builds them (T8.5a). Never throws: a bundle folder
- *  that cannot be resolved counts as none. */
+ *  it on macOS only. Steps (3) and (5a) are handed in by the task that builds them (T8.5a). The hook runs only when
+ *  `app.isPackaged`, as "Go back" is offered only then (T8.8a fix round 1, K3). Never throws: a bundle folder that
+ *  cannot be resolved counts as none. */
 function postUpdateHookFor(env: UpdateServiceEnv): PostUpdateHook {
   const resourcesPath = env.process.resourcesPath
   return createPostUpdateHook({
+    packaged: env.app.isPackaged,
     resourcesPath: resourcesPath ?? '',
     bundledManifestsDir: bundledManifestsDirOf(env),
     fs: NODE_RECONCILE_FS,

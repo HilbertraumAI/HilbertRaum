@@ -411,7 +411,10 @@ describe('the gate at start (#875)', () => {
       onRuntimeNotice: vi.fn(() => () => {}),
       onEngineProblemsChanged: vi.fn(() => () => {}),
       perfMark: vi.fn(),
-      updatesStatus: vi.fn(async () => updatesStatus({ drive: preparedDrive() }))
+      updatesStatus: vi.fn(async () => updatesStatus({ drive: preparedDrive() })),
+      // T8.8a fix round 1, K1 (a recorded setup change): the status read listens for main's
+      // `models:afterUpdateChanged` (a listener, no read); this stub never fires it.
+      onAfterUpdateChanged: vi.fn(() => () => {})
     })
 
     render(<App />)

@@ -517,7 +517,7 @@
     },
     {
       "id": "r12-execute-bit",
-      "why": "6.2 \"The execute bit\": the reconcile sets mode 0755 on Start HilbertRaum.command and start-hilbertraum.sh after each write, on macOS and Linux",
+      "why": "6.2 \"The execute bit\": on macOS and Linux the reconcile gives Start HilbertRaum.command and start-hilbertraum.sh mode 0755 on the work file <P>.tmp, through its own open handle, before the rename",
       "host": {
         "os": [
           "darwin",

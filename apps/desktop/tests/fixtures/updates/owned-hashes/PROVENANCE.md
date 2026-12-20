@@ -48,6 +48,11 @@ carry ids `g29-*` that no bundle ships.
   cases always meant these manifests valid. The 8 texts parse with the repo's `yaml` package (not the app's code) with
   every key F-23 reads as a string a string and every number a number. The junk lines of `t06` (`0000...`, `1111...`
   and the rest) are table lines, not YAML, each skipped for another reason, and stay as they were.
+- **Wording, 2026-12-20 (T8.8a fix round 1, K2; reviews r1 run 3, r6 F2a):** `reconcile.json` `r12-execute-bit`'s
+  `why` follows the record's 6.2 "The execute bit" as fix round 1 states it: the mode 0755 is given to the work file
+  `<P>.tmp`, through its own open handle, before the rename (_Was:_ "after each write"). The `why` text alone changed;
+  no expected value, input or case changed. `r13-chmod-fails`' faults still name P, and the reconcile test maps them to
+  the mode change of P's work file.
 
 ## Not covered
 

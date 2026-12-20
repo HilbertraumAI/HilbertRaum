@@ -108,7 +108,7 @@ import {
   type ReverseFacts
 } from './outcome'
 import type { PayloadInput } from './payload'
-import type { PostUpdateHook } from './post-update'
+import type { PostUpdateHook, PostUpdateState } from './post-update'
 import {
   UPDATES_FOLDER,
   carryOutSweep,
@@ -377,6 +377,11 @@ export interface UpdateService {
   checkOlderThanDrive(): { readonly version: string } | null
   /** The kept older-than-drive "yes" (the start's or a later one), or null. Reads nothing, never throws. */
   keptOlderThanDrive(): { readonly version: string } | null
+  /** This process's start failed (the start-failure card; never the third start mode): main says so once, right after
+   *  the runner's answer. No hook runs in this process, so "Go back" is offered without the hook's condition (the
+   *  owner's C22; record §6.10 "When it is offered"; T8.8a fix round 1, K10). It starts nothing, reads nothing, never
+   *  throws. */
+  startFailed(): void
 }
 
 // ---- small helpers
@@ -750,6 +755,8 @@ class Service implements UpdateService {
   /** The start's older-than-drive read failed: the start step decided nothing, and for the process the start
    *  confirmation never runs and the notice channel writes nothing (T7.9 part B, each a ruling asked in its report). */
   private startCheckFailed = false
+  /** This process's start failed (`startFailed`, T8.8a fix round 1, K10): no hook runs in it. */
+  private failedStart = false
 
   constructor(deps: UpdateServiceDeps) {
     this.deps = deps
@@ -1254,9 +1261,12 @@ class Service implements UpdateService {
     return this.run !== null || this.discarding || this.handoffCall !== null || this.armed !== null
   }
 
-  /** The state the notice reads were taken in (the 250 ms rule reads again when it changed). */
+  /** The state the notice reads were taken in (the 250 ms rule reads again when it changed). The hook's `saveEnded` and
+   *  `perDrive` are part of it: "Go back"'s offer and `UPD-APP-DAMAGED` follow them, and the window reads again at
+   *  `models:afterUpdateChanged`, often within 250 ms of its last read (T8.8a fix round 1, K1). */
   private noticeKey(inProgress: boolean): string {
-    return `${inProgress}|${this.applyingHeld}|${this.staged?.version ?? ''}|${this.sweeping}`
+    const hook = quietly<PostUpdateState | null>(null, () => this.deps.postUpdate?.state() ?? null)
+    return `${inProgress}|${this.applyingHeld}|${this.staged?.version ?? ''}|${this.sweeping}|${hook?.saveEnded ?? ''}|${hook?.perDrive ?? ''}`
   }
 
   /**
@@ -1337,7 +1347,7 @@ class Service implements UpdateService {
   private async goBackOffer(ctx: StagingContext, updatesDir: string, target: GoBackTarget, applying: boolean): Promise<string | null> {
     const deps = this.deps.handoff.goBack
     if (deps === undefined) return null
-    return goBackOffered({ deps, ctx, updatesDir, running: this.deps.runningVersion.text, hook: this.deps.postUpdate, target, applying })
+    return goBackOffered({ deps, ctx, updatesDir, running: this.deps.runningVersion.text, hook: this.deps.postUpdate, startFailed: this.failedStart, target, applying })
   }
 
   /** The offer on the one read of `last-result.txt`. The count's steps are the call's own functions (continueCap's
@@ -2169,7 +2179,9 @@ class Service implements UpdateService {
       } finally {
         this.handoffCall = null
       }
-      if (stands === null || stands !== target) return NONE_HANDOFF
+      // T8.8a fix round 1, K7 (review r3 N1): the re-test also holds the hook's per-drive part to "not running now", as
+      // the `back` call does (`busy` then); one that runs fails the re-test as any other condition does.
+      if (stands === null || stands !== target || this.hookPartRuns()) return NONE_HANDOFF
       // A cancel answered `stopping` meanwhile stops it here, and a "yes" kept meanwhile refuses as above (A-1).
       if (call.cancel) return this.handoffAborted(live.logVersion)
       if (this.older !== null) return EXPIRED
@@ -2244,12 +2256,15 @@ class Service implements UpdateService {
       const updatesDir = found.kind === 'real' ? found.dir : join(drive.rootPath, UPDATES_FOLDER)
       const target = route.target
       // P8 (T7.5b; record §6.10 "The order"): "Go back"'s record write and content set, after the lock and before
-      // `applying/` (go-back.ts); with no `goBack` deps nothing can be written, and the hand-off ends there.
+      // `applying/` (go-back.ts); with no `goBack` deps nothing can be written, and the hand-off ends there. Every `back`
+      // has its writes: one with no target fails them, so it ends as a failed write and never writes `applying/` (T8.8a
+      // fix round 1, K8, review r3 N2; _Was:_ no writes for a target null, and the hand-off went on).
       const goBack = this.deps.handoff.goBack
       const prepare =
-        armed.action !== 'back' || target === null
+        armed.action !== 'back'
           ? null
           : async (): Promise<boolean> =>
+              target !== null &&
               goBack !== undefined &&
               goBackBeforeApplying({
                 deps: goBack,
@@ -2292,6 +2307,11 @@ class Service implements UpdateService {
   keptOlderThanDrive(): { readonly version: string } | null {
     const older = this.older
     return older === null ? null : { version: older.version }
+  }
+
+  /** K10 (C22): a flag only, set once by main right after the runner's answer; nothing starts, nothing is read. */
+  startFailed(): void {
+    this.failedStart = true
   }
 
   /**

@@ -62,6 +62,10 @@ function stubCreate(over: Partial<PreloadApi>): void {
   stubApi({ ...gateReadStubs(), onModelVerifyProgress: vi.fn(() => () => {}), ...over })
 }
 
+/** App-update T8.8a fix round 1, K1 (a recorded setup change): every place that reads the update status listens for
+ *  main's `models:afterUpdateChanged`; a row that stubs the bridge itself adds this, which never fires it. */
+const afterUpdateQuiet = (): Partial<PreloadApi> => ({ onAfterUpdateChanged: vi.fn(() => () => undefined) })
+
 /** Walk from the welcome step to the password step. */
 async function toPasswordStep(user: ReturnType<typeof userEvent.setup>): Promise<void> {
   await user.click(screen.getByRole('button', { name: /get started/i }))
@@ -785,8 +789,14 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
   function stubGate(status: UpdatesStatus | (() => UpdatesStatus), over: Partial<PreloadApi> = {}): Mock {
     const reads = vi.fn(async () => (typeof status === 'function' ? status() : status))
     // App-update T7.9 part C (record §5.7 "When a shown notice is logged"): the card's place and the sheet's slot report a
-    // notice they show; the default takes it.
-    stubApi({ updatesStatus: reads, updatesNotice: vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' })), ...over })
+    // notice they show; the default takes it. T8.8a fix round 1, K1 (a recorded setup change): the gate's status read
+    // listens for `models:afterUpdateChanged`; the default never fires it.
+    stubApi({
+      updatesStatus: reads,
+      updatesNotice: vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' })),
+      onAfterUpdateChanged: vi.fn(() => () => undefined),
+      ...over
+    })
     return reads
   }
 
@@ -1134,8 +1144,10 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
   })
 
   describe('one import state per screen', () => {
-    // The gate reads the status once, at mount, and hands one state to the banner and the sheet: opening the sheet reads
-    // nothing again, and a run started in the banner shows in the sheet though main has not reported it yet.
+    // The gate reads the status at mount and hands one state to the banner and the sheet: the sheet reads nothing of its
+    // own, and a run started in the banner shows in the sheet though main has not reported it yet, the opening's read
+    // included. T8.8a fix round 1, K1 (the owner's rule; reviews r3 F1/F3): the gate's one state is read again when the
+    // sheet opens. _Was:_ "opening the sheet reads nothing again", the reads counted 1 after the first opening.
     it('a run started in the banner shows in the sheet; the sheet reads nothing of its own', async () => {
       const user = userEvent.setup()
       const importFile = vi.fn(() => new Promise<ImportFileAnswer>(() => {}))
@@ -1143,7 +1155,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       const banner = await findBannerBox()
       let sheet = await openSheet(user)
       expect(await within(sheet).findByRole('button', { name: IMPORT })).toBeVisible()
-      expect(reads).toHaveBeenCalledTimes(1)
+      await waitFor(() => expect(reads, 'the mount\u{2019}s read and the opening\u{2019}s').toHaveBeenCalledTimes(2))
       await closeSheet(user, sheet)
 
       await user.click(within(banner).getByRole('button', { name: IMPORT }))
@@ -1219,7 +1231,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       ['the import channel is refused', { updatesStatus: vi.fn(async () => OFFERED), updatesImportFile: noHandler('importFile') }, true]
     ])('%s: the generic failure, never the message', async (_title, over, click) => {
       const user = userEvent.setup()
-      stubApi(over)
+      stubApi({ ...afterUpdateQuiet(), ...over })
       render(<WorkspaceGate state={failedStart('other')} onUnlocked={vi.fn()} />)
       const region = await findBannerBox()
       if (click) await user.click(await within(region).findByRole('button', { name: IMPORT }))
@@ -1347,7 +1359,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       const details = vi.fn(async () => DETAILS)
       const getLogTail = vi.fn(async () => ['first line', 'the failure line'])
       const copyToClipboard = vi.fn(async () => true)
-      stubApi({ updatesStatus: vi.fn(async () => updatesStatus()), getLogTail, copyToClipboard, updatesSupportDetails: details })
+      stubApi({ ...afterUpdateQuiet(), updatesStatus: vi.fn(async () => updatesStatus()), getLogTail, copyToClipboard, updatesSupportDetails: details })
       render(<WorkspaceGate state={failedStart('other')} onUnlocked={vi.fn()} />)
       const region = await findBannerBox()
       await within(region).findByText(NOT_A_DRIVE_TEXT)
@@ -1396,7 +1408,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       [
         'the start-failure card',
         async (_user, over) => {
-          stubApi(over)
+          stubApi({ ...afterUpdateQuiet(), ...over })
           render(<WorkspaceGate state={failedStart('other')} onUnlocked={vi.fn()} />)
           await act(async () => {}) // the status read answers inside act
         }
@@ -2148,7 +2160,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       let current = OFFERED
       const answer = deferred<ImportFileAnswer>()
       const reads = vi.fn(async () => current)
-      stubApi({ updatesStatus: reads, updatesImportFile: vi.fn(() => answer.promise) })
+      stubApi({ ...afterUpdateQuiet(), updatesStatus: reads, updatesImportFile: vi.fn(() => answer.promise) })
       render(<SettingsScreen tab="updates" />)
       await user.click(await screen.findByRole('button', { name: IMPORT }))
       current = COPYING
@@ -2721,6 +2733,45 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       answer.resolve({ kind: 'aborted' })
     })
   })
+
+  // T8.8a fix round 1, K1 (reviews r3 F1/F3, r4 m4; record 6.10 "Where, at P8"): main's offer of "Go back" can come after
+  // the gate's first read, which polls nothing while nothing goes. The gate reads the status again when its sheet opens,
+  // and at main's `models:afterUpdateChanged` (sent once the hook's per-drive part has ended), so the offer shows.
+  describe('the status read again: at the sheet\u{2019}s opening and at `models:afterUpdateChanged` (K1)', () => {
+    const GO_BACK = t('en', 'updates.goBack.button', { version: '1.0.0' })
+    const NOT_YET = updatesStatus({ drive: preparedDrive() })
+    const NOW = updatesStatus({ drive: preparedDrive({ goBack: { version: '1.0.0' } }) })
+
+    it('an offer that came after the first read shows when the sheet opens', async () => {
+      const user = userEvent.setup()
+      const main = { status: NOT_YET }
+      const reads = stubGate(() => main.status)
+      render(<WorkspaceGate state={LOCKED_ENCRYPTED_WORKSPACE} onUnlocked={vi.fn()} />)
+      await waitFor(() => expect(reads).toHaveBeenCalled())
+      await act(async () => {})
+      main.status = NOW
+      const sheet = await openSheet(user)
+      expect(await within(sheet).findByRole('button', { name: GO_BACK })).toBeInTheDocument()
+    })
+
+    it('an offer that comes while the sheet is open shows at `models:afterUpdateChanged`', async () => {
+      const user = userEvent.setup()
+      const main = { status: NOT_YET }
+      const listeners = new Set<() => void>()
+      const onAfterUpdateChanged = vi.fn((listener: () => void) => {
+        listeners.add(listener)
+        return () => void listeners.delete(listener)
+      })
+      stubGate(() => main.status, { onAfterUpdateChanged })
+      render(<WorkspaceGate state={LOCKED_ENCRYPTED_WORKSPACE} onUnlocked={vi.fn()} />)
+      const sheet = await openSheet(user)
+      await act(async () => {})
+      expect(within(sheet).queryByRole('button', { name: GO_BACK })).not.toBeInTheDocument()
+      main.status = NOW
+      await act(async () => listeners.forEach((listener) => listener()))
+      expect(await within(sheet).findByRole('button', { name: GO_BACK })).toBeInTheDocument()
+    })
+  })
 })
 
 // App-update T6.12 (F-21, W-58; docs/app-updates.md §3.6 "The macOS notice's values", §3.7; copy deck code 34): on a
@@ -2749,7 +2800,7 @@ describe('WorkspaceGate — the macOS cache-copy notice (app-update T6.12)', () 
    *  reports `shown` on (T7.9 part C fix round 1, U-8; its own row below holds the calls). */
   function stubNotice(): Mock {
     const reads = vi.fn(async () => updatesStatus({ drive: preparedDrive() }))
-    stubApi({ updatesStatus: reads, updatesNotice: vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' })) })
+    stubApi({ ...afterUpdateQuiet(), updatesStatus: reads, updatesNotice: vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' })) })
     return reads
   }
 
@@ -2758,7 +2809,7 @@ describe('WorkspaceGate — the macOS cache-copy notice (app-update T6.12)', () 
   // never awaited (the call here never answers), as the older-than-drive notice's.
   it('reports `shown` once per mount, never awaited; a state handed in again reports nothing more', async () => {
     const notice = vi.fn<PreloadApi['updatesNotice']>(() => new Promise<never>(() => {}))
-    stubApi({ updatesStatus: vi.fn(async () => updatesStatus({ drive: preparedDrive() })), updatesNotice: notice })
+    stubApi({ ...afterUpdateQuiet(), updatesStatus: vi.fn(async () => updatesStatus({ drive: preparedDrive() })), updatesNotice: notice })
     const { rerender, unmount } = render(<WorkspaceGate state={LOCKED_ON_MAC_CACHE} onUnlocked={vi.fn()} />)
     expect(screen.getByRole('button', { name: QUIT })).toBeInTheDocument()
     await waitFor(() => expect(notice.mock.calls).toEqual([[{ event: 'shown', code: 'UPD-MAC-CACHE-COPY' }]]))
@@ -2914,7 +2965,7 @@ describe('WorkspaceGate — the older-than-drive notice (app-update T7.9 part B)
   function stubOlder(over: Partial<PreloadApi> = {}, status = OLDER_STATUS): { reads: Mock; notice: Mock } {
     const reads = vi.fn(async () => status())
     const notice = vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' }))
-    stubApi({ updatesStatus: reads, updatesNotice: notice, ...over })
+    stubApi({ ...afterUpdateQuiet(), updatesStatus: reads, updatesNotice: notice, ...over })
     return { reads, notice }
   }
 

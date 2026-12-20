@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { PreloadApi } from '../../src/preload'
-import { fmtDiskGb } from '../../src/shared/format'
 import { t, type MessageKey } from '../../src/shared/i18n'
 import type { AfterUpdateInfo, PolicyStatus } from '../../src/shared/types'
 import type { UpdatesStatus } from '../../src/shared/updates/import-types'
@@ -142,23 +141,24 @@ async function start(place: Place, inputs: Inputs): Promise<Started> {
   if (inputs.stored !== null) window.localStorage.setItem(KEY, inputs.stored)
   const notice = vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' }))
   const onNavigate = vi.fn<(target: string) => void>()
-  let listener: (() => void) | null = null
+  // T8.8a fix round 1, K1 (a recorded setup change): the place's update status read listens too (Home's slot, Settings →
+  // Updates), so every listener is kept and the event reaches each. _Was:_ one listener, the last one subscribed, and
+  // Settings → Updates' stubs without the event.
+  const listeners = new Set<() => void>()
   const reads: Partial<PreloadApi> = {
     updatesStatus: vi.fn(async () => inputs.status),
     updatesNotice: notice,
     afterUpdate: vi.fn(async () => inputs.facts()),
     onAfterUpdateChanged: vi.fn((cb: () => void) => {
-      listener = cb
-      return () => {
-        if (listener === cb) listener = null
-      }
+      listeners.add(cb)
+      return () => void listeners.delete(cb)
     }),
     getPolicy: vi.fn(async () => inputs.policy)
   }
   const mount = async (where: Place): Promise<void> => {
     if (where === 'Home') stubHomeApi(reads)
     else if (where === 'AI Model') stubModelsApi(reads)
-    else stubApi({ updatesStatus: reads.updatesStatus, updatesNotice: notice })
+    else stubApi({ updatesStatus: reads.updatesStatus, updatesNotice: notice, onAfterUpdateChanged: reads.onAfterUpdateChanged })
     render(
       <I18nProvider>
         {where === 'Home' ? (
@@ -180,7 +180,7 @@ async function start(place: Place, inputs: Inputs): Promise<Started> {
     onNavigate,
     fireChanged: async () => {
       await act(async () => {
-        listener?.()
+        for (const listener of [...listeners]) listener()
       })
       await settle()
     },
@@ -422,18 +422,40 @@ describe('the "After the update" card (T8.10; after-update/card.json)', () => {
     expect(window.localStorage.getItem(KEY)).toBe(JSON.stringify({ version: RUNNING }))
   })
 
-  // §6.4 "The part": "shown as the AI Model screen shows sizes (decimal)" (fmtDiskGb, as the screen's model cards).
-  it('cd01’s sizes read as the AI Model screen shows sizes', async () => {
+  // §6.4 "The part": part (3)'s sizes "shown as the AI Model screen shows sizes (decimal)" (fmtDiskGb, as the screen's
+  // model cards); part (4)'s "must be downloaded again" line in the unit that fits (fmtDiskSize; T8.8a fix round 1, K6).
+  // Literal expected strings, never the formatter's own answer (T8.8a fix round 1, K6, a recorded changed assertion).
+  // _Was:_ "cd01's sizes read as the AI Model screen shows sizes", every line compared with `fmtDiskGb(sizeBytes, 'en')`.
+  it('cd01’s sizes: part (3)’s in GB as the AI Model screen shows sizes, part (4)’s in the unit that fits (K6)', async () => {
     const c = byId('cd01-newly-confirmed-with-news-home')
+    const SHOWN: Record<string, string> = { 'Golden g32-new': '0.0 GB', 'Golden g32-vis': '0.0 GB', 'Golden g32-rep': '300 B', 'Golden g32-rep2': '400 B' }
     await start(c.place, inputsOf(c))
     const shown = card()!
+    const seen: string[] = []
     for (const part of c.expect.parts!) {
       const sizedLines = [...(part.items ?? []), ...(part.lines ?? []).filter((l) => l.sizeBytes !== undefined)]
       for (const line of sizedLines) {
         const text = within(shown).getByText(sized(line.key, { name: line.name! })).textContent!
-        expect(sized(line.key, { name: line.name! }).exec(text)![1]).toBe(fmtDiskGb(line.sizeBytes!, 'en'))
+        expect(sized(line.key, { name: line.name! }).exec(text)![1], line.name).toBe(SHOWN[line.name!])
+        seen.push(line.name!)
       }
     }
+    expect(seen.sort()).toEqual(Object.keys(SHOWN).sort())
+  })
+
+  // T8.8a fix round 1, K6 (review r2 m1; record §6.4 "The part", F-32): a model's download of 885,098 bytes reads
+  // "885.1 KB", never "0.0 GB"; one of 49,999,999 bytes "50.0 MB". German writes the decimal comma.
+  it.each([
+    ['en', 885_098, '885.1 KB'],
+    ['en', 49_999_999, '50.0 MB'],
+    ['de', 885_098, '885,1 KB'],
+    ['de', 49_999_999, '50,0 MB']
+  ] as const)('in %s, the "must be downloaded again" line of %i bytes names "%s" (K6)', async (lang, sizeBytes, size) => {
+    const c = byId('cd01-newly-confirmed-with-news-home')
+    const facts: AfterUpdateInfo = { ...c.afterUpdate!, changes: [{ kind: 'repointed', id: 'g32-rep', name: 'Golden g32-rep', sizeBytes }] }
+    window.localStorage.setItem('hilbertraum.uiLanguage', lang)
+    await start(c.place, { ...inputsOf(c), facts: () => facts })
+    expect(within(card()!).getByText(t(lang, 'updates.after.models.redownload', { name: 'Golden g32-rep', size }))).toBeVisible()
   })
 
   // §5.7 :2737: the sweep's `UPD-FILE-DAMAGED-ON-DRIVE` "ranks with the outcomes", first in that rank, above

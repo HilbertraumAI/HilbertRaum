@@ -65,3 +65,18 @@ script as `../../readers/f13-drive-release/expected-record.json` is (two spaces,
 answer `none`. It had no `atStart`, which `../handoff/schema.md` requires for such a case. It now carries
 `../handoff/cap.json` `cap-b-boot-300-is-this-boot`'s `atStart` (`folder` `left`, `reason` `in-progress`, `finish-3`
 put in place after the start step) and its `given`; every expected value stands. No other case changes.
+
+**Added, 2026-12-20 (T8.8a fix round 1, K10; owner answer C22; FR-code, Opus 5.5, from the rule alone, before the
+code):** `offered.json` `go17-failed-start-marker-present` and `go18-failed-start-no-marker`. The rule (C22, record
+6.10 "When it is offered" as fix round 1 words it): on a failed start (the start-failure card; no hook runs in that
+process) "Go back" is offered when an entry `updates/confirmed/<running>_<s>` exists for any system `<s>`, every other
+condition unchanged; the "hook passed (2b) or the per-drive part done" condition applies to a start that runs the
+hook. `go17`: the marker stands, the per-drive part is not done (no `config/drive-release.json`) -> offered, 1.0.0.
+`go18`: no marker of 1.1.0 on any system (the update's first start failed before any system confirmed it) -> hidden.
+Their `given` names the failed start; the harness maps it to a hook that never ran and tells the service the start
+failed. No other case changes.
+
+**Correction, 2026-12-20 (T8.8a fix round 1, K13; `ci-p8-1.md`; FR-code):** `answers.json` `ga03-older-than-drive`
+adds only a Windows root app (`HilbertRaum-1.2.0-portable.exe`), which is "a root artifact of this system" (record
+5.7 "Older than the drive", `:2739`) only on Windows; on macOS and Linux the running app is not older than the drive
+and the case cannot hold. It now carries `"host": { "os": "win32" }`. Its expected values stand.

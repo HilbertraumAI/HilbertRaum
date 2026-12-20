@@ -269,6 +269,36 @@
       "expect": {
         "offered": false
       }
+    },
+    {
+      "id": "go17-failed-start-marker-present",
+      "why": "C22 (owner 2026-12-20; 6.10 \"When it is offered\"): on a failed start (the start-failure card; no hook runs in that process) \"Go back\" is offered when an entry updates/confirmed/<running>_<s> exists for any system, every other condition unchanged; the hook-passed (2b) or part-done condition applies only to a start that runs the hook: here the per-drive part is not done",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "config/drive-release.json": null
+        }
+      },
+      "given": "this process's start failed (the start-failure card): no hook runs in this process",
+      "expect": {
+        "offered": true,
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "go18-failed-start-no-marker",
+      "why": "C22: on a failed start the entry updates/confirmed/<running>_<s> stays a condition: none for 1.1.0 on any system (the update's first start failed before any system confirmed it)",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "updates/confirmed/1.1.0_{os}": null,
+          "config/drive-release.json": null
+        }
+      },
+      "given": "this process's start failed (the start-failure card): no hook runs in this process",
+      "expect": {
+        "offered": false
+      }
     }
   ]
 }

@@ -1329,6 +1329,20 @@ function expectUpdateConfirmationAtWindowUp(): void {
   }
 }
 
+/** App-update T8.8a fix round 1, K10 (the owner's C22; docs/app-updates.md §6.10 "When it is offered"): on a start
+ *  whose back end failed (the start-failure card; never the third start mode), main tells the update service so once,
+ *  right after the runner's answer and before the window starts: no hook runs in this process, so the card offers
+ *  "Go back" on the confirmation of the running version alone. Nothing it throws leaves this function: a throw here
+ *  would open no window. Its caller tests the runner's answer itself, so `olderThanDriveStart` stays read by the close
+ *  alone (B-4). */
+function tellUpdatesTheStartFailed(): void {
+  try {
+    updateServiceFor(backendPaths).startFailed()
+  } catch (error) {
+    log.warn('The update service could not be told that the start failed', safeFailureForLog(error))
+  }
+}
+
 /** App-update T7.5a part A2 (docs/app-updates.md §5.7 "When an app confirms"): the start confirmation at window up, on a
  *  start whose back end started. The update service runs it once per process (a later window answers the first run)
  *  and never rejects; it is not awaited, so the show never waits for it, and nothing it throws leaves this function: a
@@ -1452,6 +1466,7 @@ app.whenReady().then(() => {
   })
   backendStarted = startFailure === null
   olderThanDriveStart = startFailure !== null && 'olderThanDrive' in startFailure
+  if (startFailure !== null && !('olderThanDrive' in startFailure)) tellUpdatesTheStartFailed()
   // #1024 review M-2: everything after the back end runs inside `runWindowStart`. A throw here (the app's own renderer
   // files, the menu, the window) used to open no window at all while this process held the single-instance lock, so
   // every later launch only "focused" a window that did not exist. Now: a native error box with fixed text in main's

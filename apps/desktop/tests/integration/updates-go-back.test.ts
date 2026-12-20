@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createHash } from 'node:crypto'
-import { existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { EventEmitter } from 'node:events'
 import { dirname, join, sep } from 'node:path'
 import { readUpdatePolicy, type UpdatePolicy } from '../../src/main/services/policy'
@@ -149,7 +149,11 @@ const PASSED: PostUpdateState = { hook: true, perDrive: 'ended', saveEnded: true
 const PART_RUNS_AFTER_2B: PostUpdateState = { hook: true, perDrive: 'running', saveEnded: true, appDamaged: null }
 const BEFORE_2B: PostUpdateState = { hook: true, perDrive: 'running', saveEnded: false, appDamaged: null }
 const NOT_RUN: PostUpdateState = { hook: false, perDrive: 'not-run', saveEnded: false, appDamaged: null }
+/** go17, go18 (C22; T8.8a fix round 1, K10): the start failed, so no hook runs in this process, and main told the service
+ *  (`startFailed`, as index.ts does right after the runner's answer: backend-start-wiring.test.ts pins that call). */
+const FAILED_START_GIVEN = "this process's start failed (the start-failure card): no hook runs in this process"
 const HOOK_GIVEN: Record<string, PostUpdateState> = {
+  [FAILED_START_GIVEN]: NOT_RUN,
   "this process's hook has passed (2b) and its per-drive part still runs": PART_RUNS_AFTER_2B,
   "this process's hook runs and has not yet ended (2b)": BEFORE_2B,
   "this process's hook ended (2b) with a failed save (content-saved result=failed)": PASSED,
@@ -447,7 +451,14 @@ function startService(w: World, o: StartOptions = {}): Harness {
   let h: Harness
   let postUpdate: PostUpdateHook
   if (o.realHook !== undefined) {
-    const made = createPostUpdateHook({ resourcesPath: w.resources, bundledManifestsDir: join(w.resources, 'model-manifests'), fs: faultyFs(w, [], o.realHook.holds ?? []) })
+    // T8.8a fix round 1, K3 (a recorded setup change): `app.isPackaged` as the case's host has it, as "Go back"'s deps
+    // below take it. _Was:_ no `packaged`.
+    const made = createPostUpdateHook({
+      packaged: host.packaged !== false,
+      resourcesPath: w.resources,
+      bundledManifestsDir: join(w.resources, 'model-manifests'),
+      fs: faultyFs(w, [], o.realHook.holds ?? [])
+    })
     postUpdate = {
       run: (input) => {
         const run = made.run(input)
@@ -504,6 +515,7 @@ function startService(w: World, o: StartOptions = {}): Harness {
     },
     postUpdate
   })
+  if (o.given === FAILED_START_GIVEN) service.startFailed()
   service.setHandoffQuit((armed) => void quits.push(armed))
   service.setHandoffQuestions({ askTasks: async () => ({ kind: 'go-on', agreed: [] }), saveChanges: async () => 'go-on', tasksRunning: () => false })
   h = { w, service, quits, spawned, boxes, mono, hookState: o.hookState ?? PASSED, hookRuns }
@@ -656,7 +668,7 @@ describe('F-14 (P8 adds) and 5.7: drive.goBack, when "Go back" is offered (go-ba
   it.for(OFFERED.cases.map((c) => [c.id, c] as const))('%s', async ([, c], ctx) => {
     if (!runnable(c.host)) ctx.skip()
     const w = makeWorld(c.drive!, {}, c.bundle ?? {})
-    const h = startService(w, { host: c.host, hookState: HOOK_BY_ID[c.id] ?? (c.given !== undefined ? HOOK_GIVEN[c.given] : undefined) })
+    const h = startService(w, { host: c.host, given: c.given, hookState: HOOK_BY_ID[c.id] ?? (c.given !== undefined ? HOOK_GIVEN[c.given] : undefined) })
     const status = await h.service.status()
     const drive = status.drive as Extract<UpdatesStatus['drive'], { kind: 'prepared' }>
     if (status.drive.kind !== 'prepared') {
@@ -873,7 +885,10 @@ describe('`confirm` tests the offer\u{2019}s conditions again before its first w
   it.each([
     ['the hook\u{2019}s (2b) not ended now', (h: Harness): void => void (h.hookState = BEFORE_2B), { base: 'ready', set: { 'config/drive-release.json': null } }],
     ['updates/applying/ made meanwhile', (h: Harness): void => void mkdirSync(at(h.w.root, 'updates/applying')), { base: 'ready' }],
-    ['a bundled script gone', (h: Harness): void => void rmSync(at(h.w.resources, 'apply/apply.sh')), { base: 'ready' }]
+    ['a bundled script gone', (h: Harness): void => void rmSync(at(h.w.resources, 'apply/apply.sh')), { base: 'ready' }],
+    // T8.8a fix round 1, K7 (review r3 N1): the hook's per-drive part started since the dialog (a confirmation that
+    // stalled): `back` answers `busy` while it runs, and its `confirm` fails the re-test as the others do.
+    ['the hook\u{2019}s per-drive part running now (K7)', (h: Harness): void => void (h.hookState = PART_RUNS_AFTER_2B), { base: 'ready' }]
   ] as const)('%s: `none`', async (_label, change, drive) => {
     const w = makeWorld(drive as DriveSpec)
     const h = startService(w)
@@ -927,6 +942,30 @@ describe('"Go back"\u{2019}s record write after the lock with no confirmation st
   })
 })
 
+// T8.8a fix round 1, K5 (review r3 F2, its run 1; record 6.10 "Who puts it back, and how", as 6.3 "How it writes" tests a
+// parent): a path of added.txt whose parent folder is no real folder (here `docs`, a junction on Windows and a folder link
+// elsewhere, to a folder holding a byte-equal docs/troubleshooting.md) is kept and counts in kept=, as the saved files put
+// back under that parent are; nothing is removed through the link. On `ready`, gr01's line is restored=5 removed=3 kept=0.
+describe('"Go back"\u{2019}s removal of added paths never goes through a parent that is no real folder (K5)', () => {
+  it('docs a link to a folder with a byte-equal docs/troubleshooting.md: the file stays, kept=3 (two put-backs and the added path)', async () => {
+    const w = makeWorld({ base: 'ready' })
+    renameSync(at(w.root, 'docs'), at(w.root, 'docs-elsewhere'))
+    symlinkSync(at(w.root, 'docs-elsewhere'), at(w.root, 'docs'), 'junction')
+    const added = readFileSync(at(w.root, 'docs-elsewhere/troubleshooting.md'))
+    const h = startService(w)
+    await h.service.status()
+    const asked = await call(h, { action: 'back' })
+    if (asked.kind !== 'confirm') throw new Error(`the dialog: ${JSON.stringify(asked)}`)
+    expect(await call(h, { action: 'confirm', confirmToken: asked.token })).toEqual({ kind: 'quitting' })
+    const logged = logLines(w).length
+    await within(h.quits.at(-1)!.afterLock('clean', RUNNING), 'the hand-off after the lock')
+    expect(logLines(w).slice(logged).filter((l) => l.split(' ')[2] === 'content-restored')).toEqual([
+      fill('r1-app {os} content-restored version=1.0.0 restored=3 removed=2 kept=3 failed=0')
+    ])
+    expect(readFileSync(at(w.root, 'docs-elsewhere/troubleshooting.md')), 'the linked file stays').toEqual(added)
+  })
+})
+
 describe('`drive.goBack` rides `status`\u{2019}s 250 ms rule (record 5.7 "`updates:status`\u{2019}s PR-7b fields": "computed when asked, from reads under 3.5\u{2019}s 250 ms rule")', () => {
   it('a target gone within 250 ms of the last read still answers the read kept; at 250 ms the read is new', async () => {
     const w = makeWorld({ base: 'ready' })
@@ -941,6 +980,22 @@ describe('`drive.goBack` rides `status`\u{2019}s 250 ms rule (record 5.7 "`updat
     expect(await goBackNow(), '249 ms later: the read kept').toEqual({ version: '1.0.0' })
     h.mono.value += 1
     expect(await goBackNow(), '250 ms later: read again, no target').toBeNull()
+  })
+
+  // T8.8a fix round 1, K1 (reviews r3 F1/F3, r4 m4): the window reads again at main's `models:afterUpdateChanged`, sent
+  // once (2c) has ended, which is often within 250 ms of its last read. The hook's state is part of the state the offer
+  // was read in, so the read after (2b) ended is a new one and answers the offer.
+  it('the hook\u{2019}s (2b) ending within 250 ms of the last read: the next read answers the offer (K1)', async () => {
+    const w = makeWorld({ base: 'ready', set: { 'config/drive-release.json': null } })
+    const h = startService(w, { hookState: BEFORE_2B })
+    const goBackNow = async (): Promise<unknown> => {
+      const status = await h.service.status()
+      return status.drive.kind === 'prepared' ? status.drive.goBack : 'no prepared drive'
+    }
+    expect(await goBackNow(), 'before (2b) ended: hidden').toBeNull()
+    h.hookState = PART_RUNS_AFTER_2B
+    h.mono.value += 1
+    expect(await goBackNow(), '1 ms later, (2b) ended: offered').toEqual({ version: '1.0.0' })
   })
 
   it('held while a redeemed `confirm` goes (T7.5b rulings-a2, reading 7): a target gone after `quitting` still answers the read kept', async () => {

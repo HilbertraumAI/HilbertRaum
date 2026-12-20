@@ -77,10 +77,15 @@ const AGE_TEXT =
 
 const FACTS: ImportUpdateFacts = { version: '0.2.0', issued: null, summary: null }
 
+/** App-update T8.8a fix round 1, K1 (a recorded setup change): the tab’s status read listens for main’s
+ *  `models:afterUpdateChanged`; every stub below adds this, which never fires it. */
+const afterUpdateQuiet = (): Partial<PreloadApi> => ({ onAfterUpdateChanged: vi.fn(() => () => undefined) })
+
 /** The tab over stubbed update channels; `status` may change between reads (a function is asked at every read). */
 function renderTab(status: UpdatesStatus | (() => UpdatesStatus), over: Partial<PreloadApi> = {}): UserEvent {
   const user = userEvent.setup()
   stubApi({
+    ...afterUpdateQuiet(),
     updatesStatus: vi.fn(async () => (typeof status === 'function' ? status() : status)),
     // App-update T7.9 part C (record §5.7 "When a shown notice is logged"): the slot reports a notice it shows.
     updatesNotice: vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' })),
@@ -2827,7 +2832,7 @@ describe('Settings → Updates — the review’s rows (T7.1 part C, fix round 1
       .fn<PreloadApi['updatesHandoff']>()
       .mockResolvedValueOnce(refusedAnswer({ code: 'UPD-WRONG-CHANNEL', params: {} }, true))
       .mockResolvedValueOnce(confirmAnswer(true))
-    stubApi({ updatesStatus: vi.fn(async () => READY), updatesHandoff: handoff })
+    stubApi({ ...afterUpdateQuiet(), updatesStatus: vi.fn(async () => READY), updatesHandoff: handoff })
     renderInLanguage(<SettingsScreen tab="updates" />, 'de')
     const offer = await screen.findByRole('button', { name: de('updates.offer.ready.button') })
     await user.click(offer)
@@ -2910,6 +2915,7 @@ describe('Settings → Updates — one notice at a time, by rank (T7.9 part C; p
     const { SettingsScreen: FreshSettings } = await import('../../src/renderer/screens/SettingsScreen')
     const user = userEvent.setup()
     stubApi({
+      ...afterUpdateQuiet(),
       updatesStatus: vi.fn(async () => standingStatus(golden.standing)),
       updatesNotice: vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' }))
     })
@@ -2927,7 +2933,7 @@ describe('Settings → Updates — one notice at a time, by rank (T7.9 part C; p
     const { SettingsScreen: FreshSettings } = await import('../../src/renderer/screens/SettingsScreen')
     const user = userEvent.setup()
     const notice = vi.fn<PreloadApi['updatesNotice']>(() => new Promise(() => {}))
-    stubApi({ updatesStatus: vi.fn(async () => standingStatus({ outcome: 'UPD-FALLBACK', reminder: 'UPD-AGE-REMINDER' })), updatesNotice: notice })
+    stubApi({ ...afterUpdateQuiet(), updatesStatus: vi.fn(async () => standingStatus({ outcome: 'UPD-FALLBACK', reminder: 'UPD-AGE-REMINDER' })), updatesNotice: notice })
     render(<FreshSettings tab="updates" />)
     await tabSettled()
     await waitFor(() => expect(notice.mock.calls).toEqual([[{ event: 'shown', code: 'UPD-FALLBACK' }]]))
@@ -3297,7 +3303,7 @@ describe('Settings → Updates — “Last update attempt” (T7.9 part C; codes
 describe('Settings → Updates — Home’s “Try again” request (T7.9 part C; rulings Q13)', () => {
   it('a pending request starts the import once the tab has read, and is taken once', async () => {
     const importFile = vi.fn<PreloadApi['updatesImportFile']>(() => new Promise<ImportFileAnswer>(() => {}))
-    stubApi({ updatesStatus: vi.fn(async () => CALM), updatesImportFile: importFile })
+    stubApi({ ...afterUpdateQuiet(), updatesStatus: vi.fn(async () => CALM), updatesImportFile: importFile })
     let pending = true
     const take = vi.fn(() => {
       const was = pending
@@ -3322,7 +3328,7 @@ describe('Settings → Updates — Home’s “Try again” request (T7.9 part C
   })
 
   it('no request: the tab starts nothing', async () => {
-    stubApi({ updatesStatus: vi.fn(async () => CALM) })
+    stubApi({ ...afterUpdateQuiet(), updatesStatus: vi.fn(async () => CALM) })
     render(<SettingsScreen tab="updates" />)
     await tabSettled()
     await act(async () => {})
@@ -3341,7 +3347,7 @@ describe('Settings → Updates — Home’s “Try again” request (T7.9 part C
     const firstRead = deferred<UpdatesStatus>()
     let current = first
     const reads = vi.fn<() => Promise<UpdatesStatus>>().mockReturnValueOnce(firstRead.promise).mockImplementation(async () => current)
-    stubApi({ updatesStatus: reads, updatesImportFile: importFile })
+    stubApi({ ...afterUpdateQuiet(), updatesStatus: reads, updatesImportFile: importFile })
     let pending = true
     const take = vi.fn(() => {
       const was = pending
@@ -3382,7 +3388,7 @@ describe('Settings → Updates — Home’s “Try again” request (T7.9 part C
       focusedAtCall.push(document.activeElement)
       return answer.promise
     })
-    stubApi({ updatesStatus: vi.fn(async () => status), updatesImportFile: importFile })
+    stubApi({ ...afterUpdateQuiet(), updatesStatus: vi.fn(async () => status), updatesImportFile: importFile })
     let pending = true
     const take = vi.fn(() => {
       const was = pending
@@ -3424,6 +3430,7 @@ describe('Settings → Updates — “Updated to version” (T7.5a part B; confi
     const { SettingsScreen: FreshSettings } = await import('../../src/renderer/screens/SettingsScreen')
     const updated = golden.expect!.status?.updated ?? null
     stubApi({
+      ...afterUpdateQuiet(),
       updatesStatus: vi.fn(async () => updatesStatus({ drive: preparedDrive({ updated: updated === null ? null : { version: updated.version, summary: null } }) })),
       updatesNotice: vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' }))
     })
@@ -3490,7 +3497,7 @@ describe('Settings → Updates — UPD-APP-DAMAGED and its rank (T8.3; codes-p8.
     const { SettingsScreen: FreshSettings } = await import('../../src/renderer/screens/SettingsScreen')
     const user = userEvent.setup()
     const notice = vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' }))
-    stubApi({ updatesStatus: vi.fn(async () => standingStatus(standing)), updatesNotice: notice })
+    stubApi({ ...afterUpdateQuiet(), updatesStatus: vi.fn(async () => standingStatus(standing)), updatesNotice: notice })
     render(<FreshSettings tab="updates" />)
     await tabSettled()
     return { user, notice }

@@ -319,13 +319,10 @@
           "r1-app {os} reverified version=1.1.0 apps=3 starts=3 damaged=0 envelope=verified"
         ],
         "contentSaved": {
-          "line": "r1-app {os} content-saved version=1.1.0 saved=<n> added=<n> facts=written result=failed",
+          "line": "r1-app {os} content-saved version=1.1.0 saved=5 added=3 facts=written result=failed",
           "then": [
             "err=EIO",
             "syscall=open"
-          ],
-          "open": [
-            "the counts of a failed save (the record does not say whether they count what was written before the failure)"
           ]
         },
         "noLinesOf": [

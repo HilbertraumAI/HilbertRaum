@@ -213,3 +213,7 @@ golden update file's public key is `../golden-keys.json` (see `../PROVENANCE.md`
 `updates:status` entry names `drive.goBack` beside the five fields. The record named no field for the "Go back" offer,
 while `../go-back/offered.json` and `../hook/order.json` `or09` read it from `updates:status`; record 1.6 F-14 (P8
 adds), 5.7 `drive` and 6.10 "The channel" now name `drive.goBack` (`{ version }` or null).
+
+**Signed, 2026-12-20 (owner answer C24; T8.8a fix round 1, K15):** `drive.goBack` in `f14-locked-channels.json`
+`pr8a`'s `updates:status` `addsFields`, added by `c69e28a7` (T7.5b's STOP 1, the correction above), is signed by the
+owner: it carries the offer of "Go back" (O-4) to the window. No value changes.

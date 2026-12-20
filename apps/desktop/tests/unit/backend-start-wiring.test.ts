@@ -217,6 +217,32 @@ function handsOverAtUnlock(src: string): boolean {
   )
 }
 
+/** T8.8a fix round 1, K10 (the owner's C22; docs/app-updates.md §6.10 "When it is offered"): on a start whose back end
+ *  failed (the start-failure card), and never on the third start mode, main tells the update service so once, right
+ *  after the runner's answer and before the window starts, so the card's first status read offers "Go back" on the
+ *  confirmation of the running version alone (no hook runs in this process). Through one function whose whole body is a
+ *  `try` around the call: a throw there would open no window. What the service then offers is updates-go-back.test.ts's
+ *  go17 and go18; the card's button, UpdatesGoBack.test.tsx's "the start-failure card" rows. */
+function tellsTheServiceTheStartFailed(src: string): boolean {
+  const fn = /\nfunction tellUpdatesTheStartFailed\(\): void \{\n\s*try \{\n\s*updateServiceFor\(backendPaths\)\.startFailed\(\)\n\s*\} catch \((\w+)\) \{\n\s*log\.warn\('[^'\n]+', safeFailureForLog\(\1\)\)\n\s*\}\n\}\n/
+  const body = whenReady(src)
+  const run = body.match(/const\s+(\w+)\s*=\s*runBackendStart\(/)
+  if (run === null || run.index === undefined) return false
+  const answer = run[1]!
+  // The statement right after the one that reads the third start mode from the same answer.
+  const olderLine = `\n  olderThanDriveStart = ${answer} !== null && 'olderThanDrive' in ${answer}\n`
+  const older = body.indexOf(olderLine, run.index)
+  const next = older === -1 ? -1 : older + olderLine.length - 1
+  return (
+    src.split('.startFailed(').length - 1 === 1 &&
+    fn.test(src) &&
+    [...src.matchAll(/\btellUpdatesTheStartFailed\(\)(?!:)/g)].length === 1 &&
+    next !== -1 &&
+    body.startsWith(`\n  if (${answer} !== null && !('olderThanDrive' in ${answer})) tellUpdatesTheStartFailed()\n`, next) &&
+    next < body.indexOf('runWindowStart(')
+  )
+}
+
 /** T6.3 (W-82): the runner is handed the same factory, so a failed start gets the one service or builds it there. */
 function runnerHandedTheFactory(src: string): boolean {
   const run = callArgs(whenReady(src), 'runBackendStart')
@@ -407,6 +433,32 @@ describe('wiring pin: index.ts starts the back end through the failure-state run
     const bare = indexSrc.replace(/(\nfunction handOverUpdateAuditAtUnlock\(\): void \{\n)[\s\S]*?\n\}\n/, '$1  updateServiceFor(backendPaths).workspaceUnlocked()\n}\n')
     expect(bare).not.toBe(indexSrc)
     expect(handsOverAtUnlock(bare)).toBe(false)
+  })
+
+  it('a start whose back end failed tells the update service, once, before the window starts, never on the third start mode, and can never throw out (T8.8a fix round 1, K10, C22)', () => {
+    expect(tellsTheServiceTheStartFailed(indexSrc)).toBe(true)
+    const line = /\n {2}if \(startFailure !== null && !\('olderThanDrive' in startFailure\)\) tellUpdatesTheStartFailed\(\)\n/
+    // Controls: at every start, one whose back end started included (its hook decides the offer) ...
+    const always = indexSrc.replace("if (startFailure !== null && !('olderThanDrive' in startFailure)) tellUpdatesTheStartFailed()", 'tellUpdatesTheStartFailed()')
+    expect(always).not.toBe(indexSrc)
+    expect(tellsTheServiceTheStartFailed(always)).toBe(false)
+    // ... on the third start mode too (an app older than the drive offers nothing) ...
+    const older = indexSrc.replace("if (startFailure !== null && !('olderThanDrive' in startFailure)) tellUpdatesTheStartFailed()", 'if (startFailure !== null) tellUpdatesTheStartFailed()')
+    expect(older).not.toBe(indexSrc)
+    expect(tellsTheServiceTheStartFailed(older)).toBe(false)
+    // ... through the third mode's flag (B-4: the flag stays read by the close alone) ...
+    const flag = indexSrc.replace("!('olderThanDrive' in startFailure)) tellUpdatesTheStartFailed()", '!olderThanDriveStart) tellUpdatesTheStartFailed()')
+    expect(flag).not.toBe(indexSrc)
+    expect(tellsTheServiceTheStartFailed(flag)).toBe(false)
+    expect(thirdModeFlagged(flag)).toBe(false)
+    // ... at the window's `ready-to-show` (the card's first status read may come before it) ...
+    const late = indexSrc.replace(line, '\n').replace(/(\n\s*mainWindow\?\.show\(\)\n)/, "$1    if (startFailure !== null && !('olderThanDrive' in startFailure)) tellUpdatesTheStartFailed()\n")
+    expect(late).not.toBe(indexSrc)
+    expect(tellsTheServiceTheStartFailed(late)).toBe(false)
+    // ... and the call outside a try (a throw would open no window).
+    const bare = indexSrc.replace(/(\nfunction tellUpdatesTheStartFailed\(\): void \{\n)[\s\S]*?\n\}\n/, '$1  updateServiceFor(backendPaths).startFailed()\n}\n')
+    expect(bare).not.toBe(indexSrc)
+    expect(tellsTheServiceTheStartFailed(bare)).toBe(false)
   })
 
   it('the crash and rejection lines log safeFailureForLog, never String(…) (review L-3)', () => {

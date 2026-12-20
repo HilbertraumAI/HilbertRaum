@@ -365,6 +365,8 @@ export interface DriveReleaseWriterStats {
 
 /** The calls made on an open file (a node:fs/promises FileHandle's). */
 export interface DriveReleaseWriterHandle {
+  /** The open file's own stat (T8.8a fix round 1, K4: a hashed file must be a regular file). */
+  stat(): Promise<{ isFile(): boolean }>
   read(buffer: Buffer, offset: number, length: number, position: number): Promise<{ bytesRead: number }>
   write(buffer: Buffer, offset: number, length: number): Promise<{ bytesWritten: number }>
   sync(): Promise<void>
@@ -449,11 +451,27 @@ function notWritten(deps: DriveReleaseWriteDeps, by: WrittenBy, reason: DriveRel
   return { kind: 'not-written', reason }
 }
 
-/** A file's sha256 in lower-case hex, read in awaited slices of at most 1 MiB. */
+/** A path listed as a regular file that is something else when its hash is read (T8.8a fix round 1, K4). */
+class NotARegularFile extends Error {}
+
+/**
+ * A file's sha256 in lower-case hex, read in awaited slices of at most 1 MiB. Opened as the record is
+ * (`OPEN_FLAGS`: O_NOFOLLOW and O_NONBLOCK where the system has them), and read only when the open file is a regular
+ * file: a link put at the name, a pipe or a folder since the listing throws `NotARegularFile` (T8.8a fix round 1, K4,
+ * review r6 F2c; _Was:_ opened `r`, which followed a link and waited on a pipe).
+ */
 async function hashFile(deps: DriveReleaseWriteDeps, path: string): Promise<string> {
   const hash = createHash('sha256')
-  const handle = await deps.fs.open(path, 'r')
+  let handle: DriveReleaseWriterHandle
   try {
+    handle = await deps.fs.open(path, OPEN_FLAGS)
+  } catch (error) {
+    const code = errorField(error, 'code')
+    if (code === 'ELOOP' || code === 'EISDIR') throw new NotARegularFile()
+    throw error
+  }
+  try {
+    if (!(await handle.stat()).isFile()) throw new NotARegularFile()
     const buffer = Buffer.alloc(HASH_SLICE_BYTES)
     for (let position = 0; ; ) {
       const { bytesRead } = await handle.read(buffer, 0, buffer.length, position)
@@ -588,6 +606,9 @@ export async function writeDriveReleaseAfterUpdate(deps: DriveReleaseWriteDeps):
     apps = rootApps(deps.root)
     files = await recordedFiles(deps, apps)
   } catch (error) {
+    // A file listed as a regular file and swapped for another kind before its hash (K4): the existing reason, as for
+    // a record that is no regular file.
+    if (error instanceof NotARegularFile) return notWritten(deps, 'hook', 'not-a-file')
     return notWritten(deps, 'hook', 'write-failed', error)
   }
   const choice = chooseAppVersion(apps, Object.hasOwn(fields, 'app_version') ? fields.app_version : undefined)
