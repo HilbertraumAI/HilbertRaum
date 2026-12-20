@@ -16,11 +16,11 @@ updates:
       interval: weekly
       day: monday
     # Keeps a deliberate exact or tilde pin a wave's decision: an update that would need the pin
-    # changed is not proposed (the Radix primitives, decision D-UI1; tesseract.js; katex ~0.16,
-    # one copy with @streamdown/math's). `increase-if-necessary` proposed them and moved the Radix
-    # and katex pins (#541). Contrary to its documentation, `lockfile-only` still raises the caret
-    # floor of each package a grouped PR bumps (#540, #543), so after a merge that floor is the
-    # version the PR's CI ran, not one a wave verified.
+    # changed is not proposed (the Radix primitives, decision D-UI1; tesseract.js; katex ~0.19,
+    # one copy with @streamdown/math's, wave DEP-9). `increase-if-necessary` proposed them and
+    # moved the Radix and katex pins (#541). Contrary to its documentation, `lockfile-only` still
+    # raises the caret floor of each package a grouped PR bumps (#540, #543), so after a merge that
+    # floor is the version the PR's CI ran, not one a wave verified.
     versioning-strategy: lockfile-only
     # A newly published version waits a week before it is proposed (supply-chain hygiene).
     # Security alerts are not delayed by this.

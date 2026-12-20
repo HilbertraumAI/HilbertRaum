@@ -4,9 +4,11 @@ import { math } from '@streamdown/math'
 import { codeBlockExtension } from '@shared/code-block-export'
 import { useCodeBlockActions, type CodeBlockActions } from './CodeBlockActionsContext'
 import { useT } from '../i18n'
-// rehype-katex renders the math; this import resolves the same katex install (one copy in the
-// bundle since #698) and is used only to VALIDATE partially-streamed TeX before typesetting it
-// (completePartialTex below). The CSS comes from that install too.
+// @streamdown/math renders the math. Since 1.1.0 (wave DEP-9) it carries its own port of
+// remark-math 6.0.0 and rehype-katex 7.0.1 (same parsing, same KaTeX options), so "remark-math"
+// and "rehype-katex" below name that ported code. This import resolves the same katex install
+// (one copy in the bundle since #698) and is used only to VALIDATE partially-streamed TeX before
+// typesetting it (completePartialTex below). The CSS comes from that install too.
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
 
@@ -444,18 +446,23 @@ const mdRemend = {
   handlers: [{ name: 'trailing-math', priority: 10, handle: completeTrailingMath }]
 }
 
-// Pare Streamdown's default rehype chain (raw → sanitize → harden) down to just `sanitize`:
+// Pare Streamdown's default rehype chain (raw → sanitize → undoubleClobberPrefix → harden) down to
+// `sanitize` + `undoubleClobberPrefix`:
 //  • drop `rehype-raw` so model-emitted HTML is NEVER parsed into live elements — it renders as
 //    literal text instead (the app's long-standing no-injection posture: `<img onerror=…>` and
 //    `<script>` show as text, not as a stripped-but-present <img>/<script> node).
 //  • drop `rehype-harden` (link/image-origin rewriting): redundant here — the CSP already blocks
 //    remote images (`img-src 'self' data:`) and the `a` override below is the link gate; harden only
 //    muddied output with "[blocked]" rewrites and trailing-slash href normalization.
-// `sanitize` stays as defence-in-depth. KaTeX's rehype plugin rides in via `plugins`, independent of
+// `sanitize` stays as defence-in-depth. Since streamdown 2.8 it prefixes every id with
+// `user-content-` again (2.6/2.7 had turned that off), so an id remark-rehype already prefixed (a
+// footnote's) comes out doubled; `undoubleClobberPrefix` strips the second prefix. Pass the exported
+// object itself: Streamdown swaps that exact reference for a copy that knows the whole answer's ids.
+// KaTeX's rehype plugin rides in via `plugins`, independent of
 // this list, so math is unaffected. Streamdown appends it AFTER this list, so KaTeX's own output is
 // never sanitized: KaTeX's `trust` option is that path's gate, and nothing may set it (DEP-7; the
 // `trust` pin in assistant-markdown.test.tsx). Module-level for a stable reference (memoization).
-const mdRehypePlugins = [defaultRehypePlugins.sanitize]
+const mdRehypePlugins = [defaultRehypePlugins.sanitize, defaultRehypePlugins.undoubleClobberPrefix]
 
 // ---------------------------------------------------------------------------------------------
 // #286 — the per-code-block Copy / Save toolbar.

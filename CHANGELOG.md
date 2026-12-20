@@ -25,6 +25,18 @@ from its first public `1.0.0` release onward.
 
 ## [Unreleased]
 
+### Changed
+
+- **Answers that are still being written show fewer stray characters, and unlocking is quicker.** The
+  answer display (streamdown) moves from 2.7.1 to 2.8.1. While an answer streams in, a `__` left open
+  on an earlier line (in code written outside a code block, for example) no longer adds a stray `__`
+  at the end of the text until the answer is finished, and a new list item no longer shows as a stray
+  "-" on the line above. Finished answers look exactly as before. The library that turns your password
+  into the workspace key (`@noble/hashes` 2.5.0) now takes about half the time (0.1 s instead of 0.2 s
+  on our test desktop) and gives exactly the same key, so every workspace opens as before. The Word
+  reader (mammoth 1.13.1) reads documents exactly as before, and the Documents list's scrolling
+  library (`@tanstack/react-virtual` 3.14.32) brings upstream fixes (#1098).
+
 ### Fixed
 
 - **When HilbertRaum can't start, it now says why and what to do.** If the app could not write to its drive (for
@@ -155,6 +167,26 @@ from its first public `1.0.0` release onward.
   refuse certificates from the eMudhra intermediates that were revoked in November, as browsers do.
   The Chromium and Node.js versions are unchanged, workspaces open exactly as before, and the
   minimum operating systems are unchanged (#1038).
+- **Electron 43.8.10 → 43.10.1**, the browser engine the app runs on, with the Chromium security
+  fixes released since 43.8.10 and Node.js 24.24.0 (from 24.22.1), which brings two Node.js security
+  releases. One of the fixes concerns downloads of models, the AI engine and text recognition: a
+  malicious or compromised download server could make the app quit at once with a single reply; it
+  no longer can. The built-in database (SQLite) moves from 3.53.4 to 3.54.1; workspaces open exactly
+  as before, and the minimum operating systems are unchanged (#1097).
+- **The formula library is updated.** KaTeX, which draws the formulas in answers, moves from 0.16.47
+  to 0.19.1, with the fix for GHSA-238p-pmpm-9mq7: where other code had already tampered with
+  JavaScript's shared object prototype, KaTeX could accept formula commands it normally refuses, such
+  as links and images. Nothing in HilbertRaum does that. Formulas look exactly as before: the 25
+  formulas we compared in the app's browser engine are identical pixel for pixel. The math part of
+  the answer display (`@streamdown/math` 1.1.0) now carries the code it used from `rehype-katex` and
+  `remark-math` itself, so those two packages leave the app; their licence notices stay in
+  THIRD-PARTY-NOTICES.md.
+- **Security fixes in the tools that build the app**, none of which ships in the app you run:
+  `cross-spawn` 7.1.2 (two Windows command-injection advisories), used by the packaging tool, and
+  `tar` 7.5.24 (one advisory on reading archives). The packaging tool unpacks its own helper bundles
+  with `tar`; the other advisories against `tar` are fixed only in its version 8, which the packaging
+  tool does not accept yet. The copies of `undici` the build and test tools download with move to
+  7.30.5 and 6.29.2, with the same fix as the app's own (above).
 - **A crafted spreadsheet file (CSV) can no longer keep an import busy for hours.** HilbertRaum reads CSV
   files with the papaparse library. Before its version 5.7.1, a file built around quoted values made the
   work grow with the square of the file's size: a file at the 64 MB import limit could keep the processor

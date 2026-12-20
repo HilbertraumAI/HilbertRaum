@@ -814,7 +814,8 @@ one-character form, then `toLowerCase()` without a locale, with the U+0307 it le
 capital «İ» dropped, so «İstanbul» is the token `istanbul` and no longer `i` OR `stanbul`. Both
 indexes (`chunks_fts` and conversation search's `messages_fts`) use FTS5's default `unicode61`
 tokenizer, which (measured
-on SQLite 3.50.4, the tests' Node 24, and on 3.53.4, Electron 43.8.6's) stores I, İ and
+on SQLite 3.50.4, the tests' Node 24, on 3.53.4, Electron 43.8.6's, and on 3.54.1, Electron
+43.10.1's) stores I, İ and
 i + U+0307 as `i`, keeps the dotless «ı», drops a Latin letter's accent whether it is stored
 composed or as a separate mark, keeps a composed Cyrillic «й», «ё» or «ї», and stores «и» + a
 separate breve as a bare `и`; it also drops a mark that has no one-character form, such as the
