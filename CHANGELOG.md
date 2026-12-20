@@ -86,6 +86,12 @@ from its first public `1.0.0` release onward.
   the copy made at the change, and everything you did after it was gone, with no warning. The app
   now saves your open workspace itself right after the change, and removes the leftover copy the
   next time you lock or unlock the workspace after the other program lets go of it (#1027).
+- **Deleting a file another program is reading no longer blocks the file that should take its
+  place (Windows).** When the app replaced a file while another program, such as an antivirus scan,
+  was still reading the old one, Windows kept the old name taken until that program let go. A
+  password change then could not put the re-encrypted workspace in place and left that for the next
+  lock, and removing an engine or skill folder that held such a file failed. A file marked read-only
+  could not be deleted at all. The app now frees the name at once in each of these cases (#1112).
 - **An engine update no longer stops your model while it unpacks, and never puts an incomplete
   engine in place.** The update now downloads, checks and unpacks the new AI engine beside the old
   one while your model keeps answering, and pauses the models only for the few seconds it takes to

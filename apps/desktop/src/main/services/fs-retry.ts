@@ -59,9 +59,10 @@ export async function renameWithRetry(
 }
 
 /**
- * The retry options for a recursive delete (`rm`/`rmSync`) of a folder a scanner may still hold (#986
- * review): Node retries EBUSY, EPERM and ENOTEMPTY itself, waiting `retryDelay` ms longer on each try, so
- * 15 tries of 100 ms add up to 12 s, the rename's budget. On Windows only, like the rename's retries.
+ * The retry options for a recursive delete (`rm` from `node:fs/promises`) of a folder a scanner may still
+ * hold (#986 review): Node retries EBUSY, EPERM and ENOTEMPTY itself, waiting `retryDelay` ms longer on
+ * each try, so 15 tries of 100 ms add up to 12 s, the rename's budget. On Windows only, like the rename's
+ * retries. Never `rmSync`: in the app it is a different call (#1112, `fs-remove.ts`).
  */
 export function removeRetry(platform: NodeJS.Platform = process.platform): { maxRetries: number; retryDelay: number } {
   return platform === 'win32' ? { maxRetries: 15, retryDelay: 100 } : { maxRetries: 0, retryDelay: 100 }

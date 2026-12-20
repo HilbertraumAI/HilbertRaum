@@ -13,9 +13,10 @@
 // from disk, so there is no orphan and no recovery path (revised §0). All synchronous SQLite +
 // local file reads — no network, no model calls.
 
-import { mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { mkdirSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Db } from '../db'
+import { removeSync } from '../fs-remove'
 import { log } from '../logging'
 import {
   SKILL_ID_RE,
@@ -443,7 +444,7 @@ function sweepStaleSkillTempDirs(userSkillsDir: string, nowIso: string): void {
     try {
       const st = statSync(full)
       if (nowMs - st.mtimeMs < SKILL_TEMP_SWEEP_MIN_AGE_MS) continue // possibly a live import — spare it
-      rmSync(full, { recursive: true, force: true })
+      removeSync(full, { recursive: true, force: true })
     } catch {
       /* locked/vanished — leave it for the next reconcile */
     }
