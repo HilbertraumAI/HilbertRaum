@@ -25,7 +25,7 @@ import { useEngineProblemsRead } from '../lib/useEngineProblems'
 import type { ModelsFocus } from '../navigation'
 import { useT } from '../i18n'
 import { AfterUpdateCard } from './updates/AfterUpdateCard'
-import { EngineOfferControls, engineOfferDoneKey, engineOfferTitleKey, useEngineOffer } from './updates/EngineOffer'
+import { EngineOfferControls, engineJobDoneLines, engineOfferTitleKey, useEngineOffer } from './updates/EngineOffer'
 import type { MessageKey, UiLanguage } from '@shared/i18n'
 import { offeredEngineFamilies } from '@shared/engine-offer'
 import { engineProblemOffersReinstall } from '@shared/engine-problem'
@@ -366,8 +366,9 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
   const offerNoticeShown = useRef(false)
   const offer = useEngineOffer(engine?.afterUpdate === true, (ended) => {
     void runAndSurface(refresh, (m) => mountedRef.current && setError(m))
-    // The notice keeps #516's toast for a finished update; the card says its own line.
-    if (ended.status === 'done' && offerNoticeShown.current) showToast(t(engineOfferDoneKey(ended.families ?? [])))
+    // The notice keeps #516's toast for a finished update (T8.5b: the file way's `ignored` named under it); the card
+    // says its own lines.
+    if (ended.status === 'done' && offerNoticeShown.current) for (const line of engineJobDoneLines(ended, t, lang)) showToast(line)
   })
   const offerStands = offer.stands || offer.live
   // Nothing while the offer is not known yet (no #516 notice drawn and then replaced).

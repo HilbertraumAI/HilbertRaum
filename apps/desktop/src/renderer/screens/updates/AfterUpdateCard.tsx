@@ -6,7 +6,7 @@ import { computeDownloadGate } from '../../lib/downloadGate'
 import { fmtDiskGb, fmtDiskSize } from '@shared/format'
 import type { AfterUpdateChange, AfterUpdateInfo, EngineDownloadJob, PolicyStatus } from '@shared/types'
 import type { UpdatesStatus } from '@shared/updates/import-types'
-import { EngineOfferControls, engineOfferDoneKey, useEngineOffer } from './EngineOffer'
+import { EngineOfferControls, engineFileRefusalLine, engineJobDoneLines, engineJobEndLines, useEngineOffer } from './EngineOffer'
 import { PASSING_STATE_MS } from './ImportControl'
 import { StatusRegion, type Said } from './StatusRegion'
 import { isKit } from './SupportCopy'
@@ -172,9 +172,10 @@ export function AfterUpdateCard({ place, status: given, slot, onNavigate, onEngi
       installingWait.current = null
     }
     if (!part2ShownRef.current) return
-    // A result is said at once (§11.26): the done line by parts, or the failure's message; a cancel says nothing.
-    if (job.status === 'done') setSaid({ lines: [t(engineOfferDoneKey(job.families ?? []))] })
-    else if (job.status === 'failed' && job.error) setSaid({ lines: [job.error] })
+    // A result is said at once (§11.26): the done line by parts (T8.5b: the file way's `ignored` under it), or the
+    // failure's lines as the part shows them; a cancel says nothing.
+    const lines = job.status === 'done' ? engineJobDoneLines(job, t, lang) : engineJobEndLines(job, t, lang)
+    if (lines.length > 0) setSaid({ lines })
   }
   const offer = useEngineOffer(kept !== null, jobEnded)
   const part2 = kept !== null && (offer.stands || offer.live)
@@ -211,10 +212,13 @@ export function AfterUpdateCard({ place, status: given, slot, onNavigate, onEngi
     },
     []
   )
-  // A start refused before a job existed is a result: said at once.
+  // A start refused before a job existed is a result: said at once (T8.5b: the file way's refusal by its word).
   useEffect(() => {
     if (offer.error !== null && part2ShownRef.current) setSaid({ lines: [offer.error] })
   }, [offer.error])
+  useEffect(() => {
+    if (offer.refusal !== null && part2ShownRef.current) setSaid({ lines: [engineFileRefusalLine(offer.refusal, t)] })
+  }, [offer.refusal])
 
   // The AI Model screen draws its engine notice only once the card says part (2) is not here (§6.5 "Never both").
   const offerKnown = facts !== undefined && (kept === null || offer.settled)

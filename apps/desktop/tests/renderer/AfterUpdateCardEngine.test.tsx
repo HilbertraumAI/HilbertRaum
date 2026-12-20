@@ -76,12 +76,6 @@ const CARD = JSON.parse(readFileSync(join(DESKTOP_ROOT, 'tests', 'fixtures', 'up
 const byId = (id: string): EngineCase => GOLDEN.cases.find((c) => c.id === id)!
 const KEY = CARD.storage.key
 
-/** The file way (its job, its phases and its word set) is T8.5b's (§6.5's rows marked T8.5b): these cases wait for it. */
-const T85B: Record<string, string> = {
-  'ce06-during-the-file-way': 'the file way\u{2019}s job and its `copying` phase (`updates.engine.file.copying`) are T8.5b\u{2019}s',
-  'ce08-a-failure': 'the file way\u{2019}s end `missing` and its texts (`updates.engine.file.missing`, `.help`) are T8.5b\u{2019}s'
-}
-
 const RUNNING = '1.1.0'
 const SUMMARY = 'What is new in this version.'
 const OPENS: Record<string, string> = {
@@ -142,6 +136,14 @@ function jobOf(status: EngineDownloadJob['status'], families: readonly string[],
   return { jobId: 'job-1', status, receivedBytes: 0, totalBytes: null, unverified: false, binaryPath: null, error, families: [...families], update: true }
 }
 
+/** A job of the file way (T8.5b): its copy under way, or its end with main's word (`fileEnd`), never its own message. */
+function fileJobOf(given: Extract<JobGiven, object>, families: readonly string[]): EngineDownloadJob {
+  const job = { ...jobOf('downloading', families), way: 'file' as const, receivedBytes: 10, totalBytes: 100 }
+  if (given.ended === 'done') return { ...job, status: 'done' }
+  if (given.ended === 'failed') return { ...job, status: 'failed', error: 'never shown', fileEnd: { reason: given.reason as 'missing', missing: ['llama.zip'] } }
+  return job
+}
+
 interface Started {
   onNavigate: ReturnType<typeof vi.fn<(target: string) => void>>
   api: Partial<PreloadApi>
@@ -176,6 +178,7 @@ async function start(c: EngineCase, over: Partial<PreloadApi> = {}): Promise<Sta
     getEngineStatus: vi.fn(async () => engine),
     getEnginePlan: vi.fn(async (request) => previewOf(request?.families ?? [])),
     downloadEngine: vi.fn(async () => jobOf('downloading', families)),
+    installEngineFromFiles: vi.fn(async () => ({ answer: 'started' as const, job: { ...jobOf('downloading', families), way: 'file' as const } })),
     getEngineJob: vi.fn(async () => {
       // The job's end: main's status read after it is the case's own (the offer as it stands then).
       if (!['queued', 'downloading', 'verifying', 'extracting'].includes(next.status)) engine = statusOf(c.engine)
@@ -209,6 +212,16 @@ const wrapper = (): HTMLElement | null => document.querySelector<HTMLElement>('.
 const card = (): HTMLElement | null => document.querySelector<HTMLElement>('.after-update-card > .banner')
 const region = (): HTMLElement => wrapper()!.querySelector<HTMLElement>('[role="status"].sr-only')!
 const en = (key: MessageKey, params?: Record<string, string>): string => t('en', key, params)
+/** A key's `en` text; one with a placeholder (`{pct}`, `{files}`) as a pattern, any value in its place (not asserted). */
+const enText = (key: MessageKey): string | RegExp => {
+  const text = en(key)
+  if (!/\{[a-z]+\}/.test(text)) return text
+  const source = text
+    .split(/(\{[a-z]+\})/)
+    .map((part) => (/^\{[a-z]+\}$/.test(part) ? '.+' : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+    .join('')
+  return new RegExp(`^${source}$`)
+}
 /** The running job's Cancel (its progress line stands) in `scope`, or null. */
 const cancelIn = (scope: HTMLElement | null): HTMLElement | null =>
   scope === null ? null : within(scope).queryByRole('button', { name: en('models.download.cancel') })
@@ -257,7 +270,7 @@ function expectPartTwo(part: PartTwo): void {
   expect(section, 'part (2)').not.toBeNull()
   // No heading of its own (T8.0g, c57dbdcc): it opens with its first sentence.
   expect(within(section).queryByRole('heading')).toBeNull()
-  const then = (part.then ?? []).map((line) => (AS_BUILT[line] ? AS_BUILT[line]!() : en(line as MessageKey)))
+  const then = (part.then ?? []).map((line) => (AS_BUILT[line] ? AS_BUILT[line]!() : enText(line as MessageKey)))
   const lines = [...part.keys.map((key) => within(section).getByText(en(key))), ...then.map((text) => within(section).getByText(text))]
   expectInOrder(lines)
   for (const key of PART_TWO_LINES.filter((k) => !part.keys.includes(k) && !(part.then ?? []).includes(k))) {
@@ -362,32 +375,27 @@ async function expectCase(c: EngineCase, s: Started): Promise<void> {
   if (said !== undefined) await waitFor(() => expect(region()).toHaveTextContent(en(said)))
 }
 
-/** The download way through the window: the part's (or the notice's) button, the consent, its confirm. */
-async function download(scope: HTMLElement): Promise<void> {
+/** One way through the window: the part's (or the notice's) button, the consent, its confirm (the way's own button). */
+async function startWay(scope: HTMLElement, way: MessageKey = 'updates.engine.download'): Promise<void> {
   const user = userEvent.setup()
-  await user.click(within(scope).getByRole('button', { name: en('updates.engine.download') }))
+  await user.click(within(scope).getByRole('button', { name: en(way) }))
   const dialog = await screen.findByRole('dialog')
-  await user.click(within(dialog).getByRole('button', { name: en('updates.engine.download') }))
+  await user.click(within(dialog).getByRole('button', { name: en(way) }))
   await settle()
 }
+const download = (scope: HTMLElement): Promise<void> => startWay(scope)
 
 describe('the engine offer in the window (T8.5a part B; after-update/card-engine.json)', () => {
-  it('the cases left to T8.5b are the file way\u{2019}s only, each named', () => {
-    for (const id of Object.keys(T85B)) {
-      const job = byId(id).engine.job
-      expect(typeof job === 'object' && job.way === 'file', id).toBe(true)
-    }
-  })
-
-  const RUN = GOLDEN.cases.filter((c) => T85B[c.id] === undefined)
-  it.each(RUN.map((c) => [c.id, c] as const))('%s', async (_id, c) => {
+  it.each(GOLDEN.cases.map((c) => [c.id, c] as const))('%s', async (_id, c) => {
     const s = await start(c)
     const job = c.engine.job
     if (typeof job === 'object') {
-      // A job of the case: started from part (2) (the card stands on every such case), as the user does. ce10's `file`
-      // way is run by the download way: the done line by parts is the job's end, whichever way ran it.
-      if (job.ended === 'done') s.setJob(jobOf('done', job.families ?? []))
-      await download(partTwo()!)
+      // A job of the case: started from part (2) (the card stands on every such case), as the user does, by the case's
+      // way (T8.5b: the file way's job from "Install from a file…", its consent and `engine:installFromFiles`).
+      const families = job.families ?? c.engine.offered
+      if (job.way === 'file') s.setJob(fileJobOf(job, families))
+      else if (job.ended === 'done') s.setJob(jobOf('done', families))
+      await startWay(partTwo()!, job.way === 'file' ? 'updates.engine.fromFile' : 'updates.engine.download')
       await waitFor(() => expect(cancelIn(wrapper())).not.toBeNull())
       if (job.ended !== undefined) {
         await waitFor(() => expect(cancelIn(wrapper())).toBeNull())
@@ -398,7 +406,8 @@ describe('the engine offer in the window (T8.5a part B; after-update/card-engine
   })
 })
 
-// ---- rows the golden does not reach (the download way; §6.5 "The card's part (2)", design-guidelines §11.26 W-1)
+// ---- rows the golden does not reach (the download way, and W-1 for either way since T8.5b; §6.5 "The card's part (2)",
+// design-guidelines §11.26 W-1)
 
 describe('the engine offer: the rows card-engine.json does not reach', () => {
   /** Every text the card's region has held, in order (a MutationObserver on it). */
@@ -423,17 +432,22 @@ describe('the engine offer: the rows card-engine.json does not reach', () => {
   async function advance(ms: number): Promise<void> {
     for (let left = ms; left > 0; left -= 10) await advanceAtOnce(Math.min(10, left))
   }
-  /** ce07's offer up to its consent (real time), then the fake clock; the confirm button. */
-  async function toConfirm(): Promise<HTMLElement> {
-    await start(byId('ce07-during-the-download'))
-    await userEvent.setup().click(within(partTwo()!).getByRole('button', { name: en('updates.engine.download') }))
+  /**
+   * ce07's offer up to its consent by `way`'s button (real time), then the fake clock; the confirm button. T8.5b: the file
+   * way's job is the one `engine:installFromFiles` answers, and its Cancel answers the file job's `cancelled` end.
+   */
+  async function toConfirm(way: MessageKey): Promise<HTMLElement> {
+    const c = byId('ce07-during-the-download')
+    const cancelled: EngineDownloadJob = { ...jobOf('cancelled', c.engine.offered), way: 'file', fileEnd: { reason: 'cancelled' } }
+    await start(c, way === 'updates.engine.fromFile' ? { cancelEngineDownload: vi.fn(async () => cancelled) } : {})
+    await userEvent.setup().click(within(partTwo()!).getByRole('button', { name: en(way) }))
     const dialog = await screen.findByRole('dialog')
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame'] })
-    return within(dialog).getByRole('button', { name: en('updates.engine.download') })
+    return within(dialog).getByRole('button', { name: en(way) })
   }
 
-  it('W-1: `updates.engine.installing` shows at the confirm and is said once it has stood 300 ms (at 299 ms nothing is said)', async () => {
-    const confirm = await toConfirm()
+  it.each(WAYS)('W-1 (%s): `updates.engine.installing` shows at the confirm and is said once it has stood 300 ms (at 299 ms nothing is said)', async (way) => {
+    const confirm = await toConfirm(way)
     const ear = heard()
     fireEvent.click(confirm)
     await settle()
@@ -447,8 +461,8 @@ describe('the engine offer: the rows card-engine.json does not reach', () => {
     expect(ear.texts).toEqual([en('updates.engine.installing')])
   })
 
-  it('W-1: a job that ends before it has stood 300 ms (its Cancel at 200 ms) is never said, and the two buttons stand again', async () => {
-    const confirm = await toConfirm()
+  it.each(WAYS)('W-1 (%s): a job that ends before it has stood 300 ms (its Cancel at 200 ms) is never said, and the two buttons stand again', async (way) => {
+    const confirm = await toConfirm(way)
     const ear = heard()
     fireEvent.click(confirm)
     await settle()

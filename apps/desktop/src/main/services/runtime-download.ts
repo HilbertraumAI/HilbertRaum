@@ -83,6 +83,7 @@ import {
   type EnginePinFolders,
   type EnginePinFs
 } from './engine-pins'
+import type { EngineArchiveSource } from './engine-files'
 
 // In-app engine (prebuilt sidecar binary) downloader. The model downloader fetches model
 // WEIGHTS; the ENGINE binaries (the llama.cpp chat server, the whisper.cpp transcriber)
@@ -694,6 +695,12 @@ export interface StartEngineDownloadOptions {
    */
   update?: boolean
   /**
+   * App-update §6.5 "The file way: the window and the files" (T8.5b): the files the user chose fill the job's
+   * `.download/` folders in place of the download. Pin-folder jobs only (a step outside a pin folder refuses the start);
+   * the job reads `way: 'file'`, uses no network, and #782's stop does not stop it.
+   */
+  archiveSource?: EngineArchiveSource
+  /**
    * #516: awaited once, after EVERY archive of the job downloaded, verified and (#1000) was unpacked,
    * checked and marked in its staging folder, with the spawn gate held, and before the first installed
    * file is touched — the IPC layer pauses the engine's users here, so a model keeps answering through
@@ -981,6 +988,12 @@ export type EngineJobEndReason =
   | 'notReplaced'
   | 'noSpace'
   | 'filesInUse'
+  // App-update §6.5 "Refusals and failures" (T8.5b): the file way's own ends — a chosen file of a fitting size with
+  // another sha256 (`wrongFiles`), an archive none of the files was (`missing`), a file that could not be read or
+  // copied (`copy`).
+  | 'wrongFiles'
+  | 'missing'
+  | 'copy'
   // A failure outside every step that records its own reason (an unexpected exception in the run).
   | 'internal'
 
@@ -1104,6 +1117,8 @@ export class EngineDownloadManager {
     // asks the users itself (§6.6 "The switch"), so only release 1's own install is refused here.
     const ownSteps = steps.filter((s) => s.pin === undefined)
     const ownFamilies = [...new Set(ownSteps.map((s) => s.family))]
+    // T8.5b (record §6.5 "Refusals and failures"): the file way installs into pin folders only.
+    if (opts.archiveSource && ownSteps.length > 0) throw new Error(tMain('main.engine.badRequest'))
     if (!opts.beforeReplace) {
       const llamaMain = ownSteps.some((s) => s.family === 'llama_cpp' && s.main)
       if (ownFamilies.includes('llama_cpp') && (opts.chatRuntimeActive || (llamaMain && opts.llamaSidecarActive))) {
@@ -1127,7 +1142,8 @@ export class EngineDownloadManager {
       error: null,
       families,
       reinstall,
-      update
+      update,
+      ...(opts.archiveSource ? { way: 'file' as const } : {})
     }
     this.jobs.set(job.jobId, job)
     this.previews.set(job.jobId, engineDownloadPreview(planned))
@@ -1140,7 +1156,7 @@ export class EngineDownloadManager {
       ...(reinstall ? { reinstall } : {}),
       ...(update ? { update } : {})
     })
-    void this.run(job, steps, opts.rootPath, controller, opts.beforeReplace, opts.pinSwitch)
+    void this.run(job, steps, opts.rootPath, controller, opts.beforeReplace, opts.pinSwitch, opts.archiveSource)
       // Every expected failure sets the status and its reason where it happens. An unexpected exception
       // (one no step catches) used to leave the job reading 'downloading' or 'extracting' for good — a
       // renderer polling it never saw an end — and an unhandled rejection. It ends the job instead.
@@ -1210,6 +1226,16 @@ export class EngineDownloadManager {
     }
   }
 
+  /**
+   * T8.5b (record §6.5 "Refusals and failures"): why job `jobId` ended, once its status says it has (the reason as its
+   * audit records it); null while it runs and for a job this manager does not hold.
+   */
+  endOf(jobId: string): EngineJobEnd | null {
+    const job = this.jobs.get(jobId)
+    if (!job || (job.status !== 'done' && job.status !== 'failed' && job.status !== 'cancelled')) return null
+    return this.jobEnd(job)
+  }
+
   get(jobId: string): EngineDownloadJob {
     const job = this.jobs.get(jobId)
     if (job) return { ...job }
@@ -1269,8 +1295,11 @@ export class EngineDownloadManager {
   networkSwitched(on: boolean, onStopped: () => void = () => undefined): void {
     if (on) return this.network.switchedOn()
     const active = this.active
-    this.network.switchedOff(active?.controller ?? null, onStopped)
     const job = active ? this.jobs.get(active.jobId) : undefined
+    // T8.5b (record §6.5 "The file way, the internet switch and the policy"): a file job uses no network, so #782's stop
+    // does not stop it and gives no notice.
+    if (job?.way === 'file') return this.network.switchedOff(null, onStopped)
+    this.network.switchedOff(active?.controller ?? null, onStopped)
     if (active && job && (job.status === 'queued' || job.status === 'downloading')) {
       this.stopNetworkJob(job, active.controller)
     }
@@ -1333,7 +1362,8 @@ export class EngineDownloadManager {
     rootPath: string,
     controller: AbortController,
     beforeReplace?: () => Promise<void>,
-    pinSwitch?: PinSwitchHooks
+    pinSwitch?: PinSwitchHooks,
+    archiveSource?: EngineArchiveSource
   ): Promise<void> {
     // #998 round 1: the deletes an earlier job queued (its replaced copies, the copies it staged and did not
     // swap in) finish first, so the recovery below never moves a copy that is about to be deleted into place
@@ -1347,7 +1377,7 @@ export class EngineDownloadManager {
     // any other family of the job then runs as built. Nothing below this touches a pin folder.
     const pinSteps = steps.filter((s) => s.pin !== undefined)
     if (pinSteps.length > 0) {
-      if (!(await this.runPinFolder(job, pinSteps, controller, pinSwitch))) return
+      if (!(await this.runPinFolder(job, pinSteps, controller, pinSwitch, archiveSource))) return
       const installed = pinSteps.map((s) => ({ ...s, plan: planInFolder(s.plan, s.main ? s.pin!.live : join(s.pin!.live, 'cpu')) }))
       steps = steps.filter((s) => s.pin === undefined)
       if (steps.length === 0) {
@@ -1599,7 +1629,8 @@ export class EngineDownloadManager {
     job: EngineDownloadJob,
     steps: readonly InstallStep[],
     controller: AbortController,
-    hooks: PinSwitchHooks | undefined
+    hooks: PinSwitchHooks | undefined,
+    source?: EngineArchiveSource
   ): Promise<boolean> {
     const fs = this.deps.pinFs ?? NODE_ENGINE_PIN_FS
     const families = [...new Set(steps.map((s) => s.family))]
@@ -1643,6 +1674,7 @@ export class EngineDownloadManager {
         if (!realEngineFolder(step.pin!.familyDir, step.pin!.download)) {
           return await failed(new EngineStepError('install', tMain('main.engine.extractFailed')))
         }
+        if (source) continue
         job.receivedBytes = 0
         job.totalBytes = null
         const outcome = await this.fetchArchive(job, inDownload(step), controller)
@@ -1652,6 +1684,24 @@ export class EngineDownloadManager {
           return false
         }
         if (controller.signal.aborted) return await stopped()
+      }
+      if (source) {
+        // T8.5b (record §6.5 "The file way: the window and the files"): the chosen files fill `.download/` in place of
+        // the download; the progress counts the bytes copied of the archives' bytes. Any other end than a whole set
+        // removes every copy with the work folders, and the job ends with the fill's reason.
+        const targets = steps.map((s) => ({ dest: inDownload(s).zipDest, sizeBytes: s.sizeBytes ?? -1, sha256: s.plan.sha256 }))
+        const total = targets.reduce((sum, t) => sum + Math.max(0, t.sizeBytes), 0)
+        job.status = 'downloading'
+        job.receivedBytes = 0
+        job.totalBytes = total
+        const filled = await source.fill(targets, (copied) => (job.receivedBytes = Math.min(copied, total)), controller.signal)
+        if (filled.kind === 'aborted' || controller.signal.aborted) return await stopped()
+        if (filled.kind === 'failed') {
+          await removeWork(false)
+          job.status = 'failed'
+          this.noteEnd(job, filled.reason, undefined, filled.space)
+          return false
+        }
       }
       job.status = 'extracting'
       const shortfall = await this.missingRoom(steps.map((s) => ({ ...s, plan: inDownload(s) })))

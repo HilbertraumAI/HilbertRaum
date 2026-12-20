@@ -194,6 +194,28 @@ describe('Settings → Diagnostics (advanced) — Activity panel (Phase 19)', ()
     }
   })
 
+  // App-update T8.5b (docs/app-updates.md §6.5 "The audit events", §8.6; T8.C's deck): the file way's start leaves an
+  // `engine_install_file_started` entry, named by its label (the deck's English and German text), never by its type.
+  it.each([
+    ['en', 'Engine install from a file started'],
+    ['de', 'Installation der Engine aus einer Datei gestartet']
+  ] as const)('in %s: an engine_install_file_started entry and its filter option show their label', async (lang, deck) => {
+    stubDiagnostics({
+      getAuditEvents: vi.fn(async () => [event(1, 'engine_install_file_started', 'Engine install from a file started: llama_cpp')])
+    })
+    try {
+      const { container } = renderInLanguage(<SettingsScreen tab="diagnostics" />, lang)
+      await userEvent.click(await screen.findByRole('button', { name: t(lang, 'diag.activity.show') }))
+      const label = t(lang, 'diag.audit.engine_install_file_started')
+      expect(label).toBe(deck)
+      await waitFor(() => expect(container.querySelector('.activity-list strong')?.textContent).toBe(label))
+      expect(screen.getByRole('option', { name: label })).toHaveValue('engine_install_file_started')
+      expect(container.querySelector('.activity-list')?.textContent).not.toContain('engine_install_file_started')
+    } finally {
+      window.localStorage.clear() // renderInLanguage's mirror outlives the row
+    }
+  })
+
   // English and German are the deck's exact text; the other eight hold a text of their own (the English placeholder
   // until a translation comes: CF-68, T7.9 rulings Q17), so only their frame is pinned.
   it('the update_rolled_back label is the deck\u{2019}s English and German text, and a text in every other language', () => {

@@ -2045,6 +2045,7 @@ export const uk: UiCatalog<'uk'> = {
   'diag.audit.engine_install_started': 'Завантаження рушія або інструментів розпочато',
   'diag.audit.engine_install_finished': 'Рушій або інструменти встановлено',
   'diag.audit.engine_install_failed': 'Не вдалося встановити рушій або інструменти',
+  'diag.audit.engine_install_file_started': 'Engine install from a file started',
   'diag.audit.ocr_install_started': 'Завантаження OCR-файлів розпочато',
   'diag.audit.ocr_install_finished': 'OCR-файли встановлено',
   'diag.audit.ocr_install_failed': 'Не вдалося встановити OCR-файли',
@@ -3135,6 +3136,65 @@ export const uk: UiCatalog<'uk'> = {
   'updates.engine.download': 'Download AI engine',
   'updates.engine.fromFile': 'Install AI engine from a file…',
   'updates.engine.installing': 'Installing the new AI engine… You can keep working.',
+  'updates.engine.confirm.note':
+    'Your model keeps answering while the new engine is installed. It pauses for a few seconds only ' +
+    'when HilbertRaum switches to it.',
+  'updates.engine.confirm.perSystem':
+    'The engine is installed for the system of this computer only. If this drive also carries ' +
+    'HilbertRaum for another system (Windows, Mac, Linux), HilbertRaum offers the engine for that ' +
+    'system when you use the drive on such a computer.',
+  'updates.engine.confirm.fileHint':
+    'Each file you choose is copied onto the drive and checked against its expected checksum before ' +
+    'it is used. Your own files are not changed, and no internet access is needed.',
+  'updates.engine.confirm.fileHow':
+    'On another computer, download the files listed here from the addresses shown, and bring them to ' +
+    'this computer as they are. Then choose all of them at once in the window that opens next.',
+  'updates.engine.file.copying': 'Copying the AI engine files onto the drive… {pct}%',
+  'updates.engine.file.wrongFile.text':
+    '{file} is not one of the AI engine files this version of HilbertRaum needs, so nothing was ' +
+    'installed. Your files were not changed.',
+  'updates.engine.file.wrongFile.textMany':
+    'These files are not among the AI engine files this version of HilbertRaum needs, so nothing was ' +
+    'installed: {files}. Your files were not changed.',
+  'updates.engine.file.wrongFile.help':
+    'Download the files again on another computer, from the addresses HilbertRaum lists for the AI ' +
+    'engine, and do not change or unpack them. A file for another version of HilbertRaum or for ' +
+    'another system (Windows, Mac, Linux) does not fit. Then choose all of the files at once again.',
+  'updates.engine.file.missing':
+    'The AI engine was not installed, because these files were missing from your choice: {files}',
+  'updates.engine.file.missing.help':
+    'Nothing was kept from this try. Choose all of the files listed for the AI engine at once, in ' +
+    'the same window.',
+  'updates.engine.file.ignored':
+    'These files were not used, because they are not among the AI engine files this version of ' +
+    'HilbertRaum needs: {files}. Your files were not changed.',
+  'updates.engine.file.locked':
+    'The AI engine was not installed, because the workspace was locked. Unlock it and try again.',
+  'updates.engine.file.alreadyRunning':
+    'The AI engine is already being installed. Wait until that has finished.',
+  'updates.engine.file.notOffered':
+    'There is no AI engine to install right now, so nothing was changed.',
+  'updates.engine.file.placeholderHash':
+    'This version of HilbertRaum has no checksum for the AI engine files, so a file cannot be ' +
+    'checked and the engine cannot be installed from a file.',
+  'updates.engine.file.incomplete':
+    'The AI engine files were checked, but the engine could not be unpacked from them, so it was not ' +
+    'installed. Please try again.',
+  'updates.engine.file.fileMissing':
+    'A copied AI engine file was no longer on the drive when HilbertRaum went to check it, so the ' +
+    'engine was not installed. Check that the drive is still connected, then try again. If this ' +
+    'keeps happening, a security program on this computer (an antivirus program, for example) may be ' +
+    'removing the file.',
+  'updates.engine.file.copy':
+    'A file you chose could not be read or could not be copied onto the drive, so the engine was not ' +
+    'installed. Your files were not changed. Check that the files can be opened and that the drive ' +
+    'is still connected and is not write-protected, then try again.',
+  'updates.engine.file.install':
+    'The AI engine could not be installed, because files on this drive could not be changed. Check ' +
+    'that the drive is still connected and is not write-protected, then try again.',
+  'updates.engine.file.internal':
+    'Something went wrong while the AI engine was being installed, so it was not installed. Please ' +
+    'try again.',
   'updates.after.newModels.title.one': 'Доступна {count} нова модель',
   'updates.after.newModels.title.few': 'Доступні {count} нові моделі',
   'updates.after.newModels.title.many': 'Доступно {count} нових моделей',
@@ -3828,6 +3888,8 @@ export const uk: UiCatalog<'uk'> = {
   'main.dialog.filterAll': 'Усі файли',
   'main.dialog.importUpdate': 'Встановити оновлення з файлу',
   'main.dialog.filterUpdate': 'Файл оновлення',
+  'main.dialog.importEngine': 'Install AI engine from a file',
+  'main.dialog.filterEngine': 'AI engine files',
   'main.dialog.helperBlocked.title': 'Не вдалося запустити оновлення.',
   'main.dialog.helperBlocked.text':
     'Оновлення не вдалося запустити на цьому компʼютері. Можливо, його блокує програма захисту на ' +

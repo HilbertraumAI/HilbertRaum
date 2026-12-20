@@ -37,6 +37,7 @@ import type {
   EngineDownloadJob,
   EngineDownloadPreview,
   EngineDownloadRequest,
+  EngineFilesAnswer,
   EngineRecheckResult,
   EngineStatus,
   EvidenceExportRecord,
@@ -293,6 +294,13 @@ const api = {
     request === undefined
       ? ipcRenderer.invoke(IPC.downloadEngine)
       : ipcRenderer.invoke(IPC.downloadEngine, request),
+  /**
+   * App-update §6.5 "The file way" (T8.5b): after the consent, main opens the system's file window and
+   * installs `families` from the files chosen there. `started` (the job), `cancelled` (no file chosen) or
+   * `refused` with its word; no network.
+   */
+  installEngineFromFiles: (request: { families: string[] }): Promise<EngineFilesAnswer> =>
+    ipcRenderer.invoke(IPC.installEngineFromFiles, request),
   /** Poll the engine-download job's progress/status. */
   getEngineJob: (jobId: string): Promise<EngineDownloadJob> =>
     ipcRenderer.invoke(IPC.getEngineJob, jobId),

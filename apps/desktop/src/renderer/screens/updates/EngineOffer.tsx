@@ -1,10 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { EngineDownloadJob, EngineDownloadPreview, EngineStatus } from '@shared/types'
-import type { MessageKey } from '@shared/i18n'
+import type { EngineDownloadJob, EngineDownloadPreview, EngineFileEnd, EngineFileRefusal, EngineStatus } from '@shared/types'
+import type { MessageKey, UiLanguage } from '@shared/i18n'
 import type { RuntimeFamily } from '@shared/runtime-sources'
 import { engineOfferStands, offeredEngineFamilies } from '@shared/engine-offer'
+import { fmt1, unitJoin } from '@shared/format'
 import { Button, Progress } from '../../components'
 import { EngineConfirmDialog } from '../../components/EngineConfirmDialog'
+import type { Translator } from '../../components/translator'
 import { useT } from '../../i18n'
 import { friendlyIpcError } from '../../lib/errors'
 
@@ -19,7 +21,8 @@ import { friendlyIpcError } from '../../lib/errors'
 // a place that may show it and again after every job of the offer) carries `afterUpdate` and `interrupted`; the families
 // come from the shared rule (`shared/engine-offer.ts`), without a family holding an engine problem (whose notice shows
 // its reinstall instead, §6.6 "The lookup"). The download way is #516's update job as built (the consent, the gates,
-// #782's stop); the file way's button stands beside it (T8.5b builds its consent and its channel).
+// #782's stop); the file way (T8.5b) shares the consent and the job's poll, and main's `engine:installFromFiles` opens
+// the file window; its refusals and its job's end come back as closed words, whose texts the window picks.
 
 const LIVE: ReadonlySet<EngineDownloadJob['status']> = new Set(['queued', 'downloading', 'verifying', 'extracting'])
 
@@ -80,6 +83,95 @@ export function engineOfferDoneKey(families: readonly string[]): MessageKey {
   return chat && voice ? 'models.engineUpdate.bothDone' : voice ? 'models.engineUpdate.voiceDone' : 'models.engineUpdate.done'
 }
 
+// ---- The file way's texts (T8.5b; §6.5 "Refusals and failures, and who picks their texts"): main answers a closed word
+// and its values, the window picks the text, and a job's own message never shows. A word true for both ways keeps the
+// download way's text, as built; the others have file-way texts, never a key that speaks of a download.
+
+const REFUSAL_LINES: Record<EngineFileRefusal, MessageKey> = {
+  locked: 'updates.engine.file.locked',
+  alreadyRunning: 'updates.engine.file.alreadyRunning',
+  updateBusy: 'main.engine.updateBusy',
+  notOffered: 'updates.engine.file.notOffered',
+  noSources: 'main.engine.noSources',
+  noHostBuild: 'main.engine.noHostBuild',
+  placeholderHash: 'updates.engine.file.placeholderHash'
+}
+
+const END_LINES: Partial<Record<EngineFileEnd['reason'], MessageKey>> = {
+  copy: 'updates.engine.file.copy',
+  incomplete: 'updates.engine.file.incomplete',
+  install: 'updates.engine.file.install',
+  filesInUse: 'main.engine.filesInUse',
+  fileMissing: 'updates.engine.file.fileMissing',
+  internal: 'updates.engine.file.internal'
+}
+
+/** File names as one list in the interface language ("a, b, c"). */
+function namesList(names: readonly string[], lang: UiLanguage): string {
+  return new Intl.ListFormat(lang, { style: 'long', type: 'unit' }).format(names)
+}
+
+/**
+ * `main.engine.notEnoughSpace`'s two figures, by the rule main's engine job writes them with (`runtime-download.ts`
+ * `spaceFigures`, the model downloader's #768): both in the unit the size needs, one decimal, free space rounded down to
+ * the tenth, the size shown otherwise unless that prints the same tenth, and then rounded up.
+ */
+function spaceFigures(space: NonNullable<EngineFileEnd['space']>, lang: UiLanguage): { needed: string; free: string } {
+  const { neededBytes, freeBytes } = space
+  const [unit, label]: [number, string] = neededBytes >= 1e9 ? [1e9, 'GB'] : neededBytes >= 1e6 ? [1e6, 'MB'] : [1e3, 'KB']
+  const shown = (bytes: number): string => `${fmt1(bytes / unit, lang)}${unitJoin(lang)}${label}`
+  const tenth = unit / 10
+  const free = shown(Math.floor(freeBytes / tenth) * tenth)
+  let needed = shown(neededBytes)
+  if (needed === free) needed = shown(Math.ceil(neededBytes / tenth) * tenth)
+  return { needed, free }
+}
+
+/** The line a refusal of the file way shows, before a job exists. */
+export function engineFileRefusalLine(word: EngineFileRefusal, t: Translator): string {
+  return t(REFUSAL_LINES[word] ?? 'updates.engine.file.internal')
+}
+
+/** `ignored`'s line, named under the done line or under `updates.engine.file.missing`. */
+function ignoredLine(ignored: readonly string[] | undefined, t: Translator, lang: UiLanguage): string[] {
+  return ignored && ignored.length > 0 ? [t('updates.engine.file.ignored', { files: namesList(ignored, lang) })] : []
+}
+
+/**
+ * The lines an ended job of the offer shows above the two buttons again (a failure), in order: the file way's by its end
+ * word and values; the download way's own message, as built. A cancel, a success and a running job show none here.
+ */
+export function engineJobEndLines(job: EngineDownloadJob, t: Translator, lang: UiLanguage): string[] {
+  if (job.way !== 'file') return job.status === 'failed' && job.error ? [job.error] : []
+  const end = job.fileEnd
+  if (end === undefined || end.reason === 'cancelled' || job.status === 'done') return []
+  const missing = (names: readonly string[]): string[] =>
+    names.length > 0 ? [t('updates.engine.file.missing', { files: namesList(names, lang) }), ...ignoredLine(job.ignored, t, lang)] : []
+  switch (end.reason) {
+    case 'wrongFiles': {
+      const files = end.files ?? []
+      const text =
+        files.length === 1
+          ? t('updates.engine.file.wrongFile.text', { file: files[0]! })
+          : t('updates.engine.file.wrongFile.textMany', { files: namesList(files, lang) })
+      return [text, t('updates.engine.file.wrongFile.help'), ...missing(end.missing ?? [])]
+    }
+    case 'missing':
+      return [...missing(end.missing ?? []), t('updates.engine.file.missing.help')]
+    case 'noSpace':
+      return [end.space ? t('main.engine.notEnoughSpace', spaceFigures(end.space, lang)) : t('updates.engine.file.internal')]
+    case 'notReplaced':
+      return [t(end.why === 'locked' ? 'updates.engine.file.locked' : 'main.engine.updateBusy')]
+    default:
+      return [t(END_LINES[end.reason] ?? 'updates.engine.file.internal')]
+  }
+}
+
+/** The lines a job of the offer that succeeded says at once: the done line by parts, and the file way's `ignored` under it. */
+export function engineJobDoneLines(job: EngineDownloadJob, t: Translator, lang: UiLanguage): string[] {
+  return [t(engineOfferDoneKey(job.families ?? [])), ...(job.way === 'file' ? ignoredLine(job.ignored, t, lang) : [])]
+}
+
 export interface EngineOffer {
   /** Whether the place knows the offer: the status and the engine problems have answered (or failed) since it became
    *  active. Before that nothing is offered. */
@@ -95,10 +187,19 @@ export interface EngineOffer {
   readonly live: boolean
   /** A start refused before a job existed (the gates, another engine job), as main words it. */
   readonly error: string | null
-  /** The consent the download button opened (the existing #843 dialog), or null. */
-  readonly consent: { readonly preview: EngineDownloadPreview; readonly families: readonly RuntimeFamily[] } | null
+  /** T8.5b: the file way refused before a job existed, by its word (the window's text for it). */
+  readonly refusal: EngineFileRefusal | null
+  /** The consent a way's button opened (the existing #843 dialog, T8.5b: for either way), or null. */
+  readonly consent: {
+    readonly preview: EngineDownloadPreview
+    readonly families: readonly RuntimeFamily[]
+    readonly way: 'download' | 'file'
+  } | null
   askDownload(): void
-  confirmDownload(): void
+  /** T8.5b: "Install AI engine from a file…": the consent, then main's file window. */
+  askFromFile(): void
+  /** The consent's confirm: its way's job. */
+  confirm(): void
   closeConsent(): void
   cancelJob(): void
 }
@@ -114,6 +215,7 @@ export function useEngineOffer(active: boolean, onEnded?: (job: EngineDownloadJo
   const [problems, setProblems] = useState<readonly string[] | null>(null)
   const [job, setJob] = useState<EngineDownloadJob | null>(offerJob)
   const [error, setError] = useState<string | null>(null)
+  const [refusal, setRefusal] = useState<EngineFileRefusal | null>(null)
   const [consent, setConsent] = useState<EngineOffer['consent']>(null)
   const mounted = useRef(true)
   const activeRef = useRef(active)
@@ -194,14 +296,16 @@ export function useEngineOffer(active: boolean, onEnded?: (job: EngineDownloadJo
   const offered = known !== null ? offeredEngineFamilies(known, problems!) : []
   const stands = known !== null && engineOfferStands(known, problems!)
 
-  const askDownload = (): void => {
+  /** The consent of `way`: main's plan of the families offered (the same request either way). */
+  const ask = (way: 'download' | 'file'): void => {
     setError(null)
+    setRefusal(null)
     const families = offered as RuntimeFamily[]
     void Promise.resolve()
       .then(() => window.api.getEnginePlan({ families, update: true }))
       .then(
         (preview) => {
-          if (mounted.current) setConsent({ preview, families })
+          if (mounted.current) setConsent({ preview, families, way })
         },
         (e: unknown) => {
           if (mounted.current) setError(friendlyIpcError(e))
@@ -209,19 +313,28 @@ export function useEngineOffer(active: boolean, onEnded?: (job: EngineDownloadJo
       )
   }
 
-  const confirmDownload = (): void => {
+  const confirm = (): void => {
     const asked = consent
     setConsent(null)
     if (asked === null) return
     setError(null)
+    setRefusal(null)
+    const failed = (e: unknown): void => {
+      if (mounted.current) setError(friendlyIpcError(e))
+    }
+    if (asked.way === 'download') {
+      void Promise.resolve()
+        .then(() => window.api.downloadEngine({ families: [...asked.families], update: true }))
+        .then((started) => publish(started), failed)
+      return
+    }
+    // T8.5b: main opens the file window; a window closed with no file changes nothing and shows nothing.
     void Promise.resolve()
-      .then(() => window.api.downloadEngine({ families: [...asked.families], update: true }))
-      .then(
-        (started) => publish(started),
-        (e: unknown) => {
-          if (mounted.current) setError(friendlyIpcError(e))
-        }
-      )
+      .then(() => window.api.installEngineFromFiles({ families: [...asked.families] }))
+      .then((answer) => {
+        if (answer.answer === 'started') publish(answer.job)
+        else if (answer.answer === 'refused' && mounted.current) setRefusal(answer.word)
+      }, failed)
   }
 
   const cancelJob = (): void => {
@@ -245,9 +358,11 @@ export function useEngineOffer(active: boolean, onEnded?: (job: EngineDownloadJo
     job,
     live: engineJobLive(job),
     error,
+    refusal,
     consent,
-    askDownload,
-    confirmDownload,
+    askDownload: () => ask('download'),
+    askFromFile: () => ask('file'),
+    confirm,
     closeConsent: () => setConsent(null),
     cancelJob
   }
@@ -283,9 +398,12 @@ export function EngineOfferControls({ offer, gate, installingLine }: EngineOffer
               ? t('models.engine.extracting')
               : j.status === 'verifying'
                 ? t('models.engine.verifying')
-                : pct != null
-                  ? t('models.engine.progress', { pct })
-                  : t('models.engine.downloadingNoTotal')
+                : j.way === 'file'
+                  ? // T8.5b: the file way copies (the bytes copied of the bytes to copy), then unpacks as built.
+                    t('updates.engine.file.copying', { pct: pct ?? 0 })
+                  : pct != null
+                    ? t('models.engine.progress', { pct })
+                    : t('models.engine.downloadingNoTotal')
           }
           value={pct != null && j.status === 'downloading' ? j.receivedBytes : undefined}
           max={pct != null && j.status === 'downloading' ? (j.totalBytes ?? undefined) : undefined}
@@ -296,11 +414,23 @@ export function EngineOfferControls({ offer, gate, installingLine }: EngineOffer
       </>
     )
   } else {
-    // The newest first: a start refused after a failed job names the refusal.
-    const failed = offer.error ?? (j?.status === 'failed' ? j.error : null)
+    // The newest first: a start refused after a failed job names the refusal. T8.5b: the file way's words by the
+    // window's texts, never a job's own message.
+    const lines =
+      offer.error !== null
+        ? [offer.error]
+        : offer.refusal !== null
+          ? [engineFileRefusalLine(offer.refusal, t)]
+          : j !== null
+            ? engineJobEndLines(j, t, lang)
+            : []
     controls = (
       <>
-        {failed && <p className="hint mt-0">{failed}</p>}
+        {lines.map((line, i) => (
+          <p key={i} className="hint mt-0">
+            {line}
+          </p>
+        ))}
         <Button
           size="sm"
           disabled={!gate.downloadsEnabled}
@@ -314,26 +444,33 @@ export function EngineOfferControls({ offer, gate, installingLine }: EngineOffer
             {gate.blockedReason}
           </p>
         )}
-        {/* The file way (§6.5 "The file way: the window and the files"): its consent and channel are T8.5b's. */}
-        <Button size="sm">{t('updates.engine.fromFile')}</Button>
+        {/* The file way (§6.5 "The file way: the window and the files", T8.5b): no network, so neither the switch nor
+            the policy disables it, and no gate line stands under it. */}
+        <Button size="sm" onClick={offer.askFromFile}>
+          {t('updates.engine.fromFile')}
+        </Button>
       </>
     )
   }
+  const consent = offer.consent
+  const fileWay = consent?.way === 'file'
   return (
     <div className="engine-install">
       {controls}
-      {offer.consent !== null && (
+      {consent !== null && (
         <EngineConfirmDialog
           open
-          preview={offer.consent.preview}
-          title={t(engineOfferTitleKey(offer.consent.families))}
-          confirmLabel={t('updates.engine.download')}
-          downloadsEnabled={gate.downloadsEnabled}
-          blockedReason={gate.blockedReason}
-          onConfirm={offer.confirmDownload}
+          preview={consent.preview}
+          title={t(engineOfferTitleKey(consent.families))}
+          // Its confirm repeats the way's button (§6.5 "The consent").
+          confirmLabel={t(fileWay ? 'updates.engine.fromFile' : 'updates.engine.download')}
+          downloadsEnabled={fileWay || gate.downloadsEnabled}
+          blockedReason={fileWay ? null : gate.blockedReason}
+          onConfirm={offer.confirm}
           onCancel={offer.closeConsent}
           lang={lang}
           t={t}
+          offerWay={consent.way}
         />
       )}
     </div>

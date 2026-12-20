@@ -49,6 +49,7 @@ const AUDIT_TYPE_LABELS: Record<AuditEventType, MessageKey> = {
   engine_install_started: 'diag.audit.engine_install_started',
   engine_install_finished: 'diag.audit.engine_install_finished',
   engine_install_failed: 'diag.audit.engine_install_failed',
+  engine_install_file_started: 'diag.audit.engine_install_file_started',
   ocr_install_started: 'diag.audit.ocr_install_started',
   ocr_install_finished: 'diag.audit.ocr_install_finished',
   ocr_install_failed: 'diag.audit.ocr_install_failed',

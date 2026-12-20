@@ -10,6 +10,7 @@ import { damagedPinProgram, engineInstallInterrupted, previousHoldsApp } from '.
 import { engineProblemFor, reportDamagedEngineFiles } from './runtime/engine-load'
 import { engineStatus } from './runtime-download'
 import { readUnconfirmed } from './updates/confirm'
+import { rootApps, rootSystems } from './updates/drive-release'
 import { NODE_STAGING_FS } from './updates/staging'
 
 /** The families whose damaged-files problem (#1012, #1028) the verdict store holds (`EngineProblemFamily`). */
@@ -48,6 +49,20 @@ export async function engineAfterUpdate(rootPath: string, runningVersion: string
       if (read.kind === 'read-failed' || (read.kind === 'version' && read.version === runningVersion)) return false
     }
     return previousHoldsApp(rootPath)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * §6.5 "The consent" (T8.5b): whether the drive's root holds an app of this system and of at least one other
+ * (`rootSystems`, by the root globs: the drive's apps decide, never its engine folders), so the consent says the engine
+ * is installed for this system only. A root that cannot be listed holds none. Never throws.
+ */
+export function engineRootHoldsOtherSystems(rootPath: string, platform: NodeJS.Platform = process.platform): boolean {
+  try {
+    const systems: readonly string[] = rootSystems(rootApps(rootPath))
+    return systems.includes(platform) && systems.some((system) => system !== platform)
   } catch {
     return false
   }
