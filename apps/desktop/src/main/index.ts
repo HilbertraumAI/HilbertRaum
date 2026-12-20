@@ -353,8 +353,8 @@ function initBackend(): OlderThanDriveStart | void {
     // M-4: a packaged build fails CLOSED (STRICT_POLICY) on a missing/malformed policy.json.
     { isDev }
   )
-  // Drive posture for the pre-spawn binary verifier (#234): a commercial drive may refuse
-  // hashless install markers — behind the shipped-OFF constant until the owner rules.
+  // Drive posture for the pre-spawn binary verifier (#234): a commercial drive could refuse hashless
+  // install markers, but that constant ships OFF and stays off (owner ruling 2026-11-25, #234).
   setBinaryVerificationPosture({
     commercial: isCommercialPolicy(policy),
     refuseHashlessMarkers: REFUSE_HASHLESS_MARKERS_ON_COMMERCIAL_DRIVES

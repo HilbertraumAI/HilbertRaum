@@ -3933,7 +3933,7 @@ const namesNote = (names: string[] | null): string => (names === null ? 'absent'
 /** The lowest finish-<n> free in applying\ (cap (c)): the n of the next press. */
 const freeFinish = (root: Root): number => [1, 2, 3].find((k) => !fs.existsSync(at(root, 'updates', 'applying', `finish-${k}`))) ?? 4
 
-/** The six localStorage keys the allow-list keeps (record :5710-5716; renderer-storage-keys.test.ts), read as one text. */
+/** The six localStorage keys the allow-list keeps (record :6158-6167; renderer-storage-keys.test.ts), read as one text. */
 const PROFILE_KEYS = ['hilbertraum.uiLanguage', 'hilbertraum.chat.listCollapsed', 'hilbertraum.docs.railCollapsed', 'hilbertraum.docs.locationsMoreOpen', 'hilbertraum.updates.dismissedReminders', 'hilbertraum.updates.afterUpdateDismissed']
 const profileKeys = (app: AppRun): Promise<string> => page(app).eval<string>(`JSON.stringify(Object.fromEntries(${JSON.stringify(PROFILE_KEYS)}.map((k) => [k, localStorage.getItem(k)])))`, 10_000)
 /** The walk profile's top level (a folder with its file count): what a start left there. */
@@ -3950,9 +3950,9 @@ function profileListing(): string {
 /**
  * PO (design.md §1.1; PA-237, lens E-10): vA starts on the browser profile vB wrote. BX vB on root P1 (vB only): a
  * workspace, Documents and Settings opened (their caches written), the three UI keys and one hidden reminder set, German
- * saved; quit. BX vA on root P2 (no workspace) with the same walk profile: its window and no box, the five keys as vB
- * left them, the German welcome. BX vB again on P1: no box, the keys as before. The app keeps only the five allow-listed
- * keys and no other store of the profile (record :5710-5716; design.md cites :6530-6538, which in this checkout holds
+ * saved; quit. BX vA on root P2 (no workspace) with the same walk profile: its window and no box, the six keys as vB
+ * left them, the German welcome. BX vB again on P1: no box, the keys as before. The app keeps only the six allow-listed
+ * keys and no other store of the profile (record :6158-6167; design.md cites :6530-6538, which in this checkout holds
  * other text); the profile is put back (the four keys removed, English) for the part's later rows.
  */
 async function po(r: Row): Promise<void> {

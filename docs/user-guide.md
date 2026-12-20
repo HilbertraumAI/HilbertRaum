@@ -1479,6 +1479,70 @@ state on the clipboard for a support request; [`PRIVACY.md`](../PRIVACY.md) says
 and Settings → Updates show a reminder once this version is six months old, and on a Kit once its
 support period has ended; **Hide for 6 months** hides it on this computer.
 
+### After the update
+
+In the first run after an update, the Home screen and the top of the **AI Model** screen show one card
+that begins "HilbertRaum was updated to version {version}.", with **About this update** when the
+update file says what it changes. When the new version brings models you can download, or changes
+something about the models on your drive, the same card lists them:
+
+- **{count} new models are available**: each as "{name} ({size})". "You’ll find them on the AI Model
+  screen under Browse models, where you can download them." "Downloading a model needs internet
+  access."
+- **Changes to your models**: a model that "must be downloaded again after the update" (this version
+  needs other files for it than the ones on the drive: download them on the **AI Model** screen, at
+  the model under **On this drive** or, if it isn't listed there, under **Browse models**); a model
+  that "is no longer available for download. The copy on this drive keeps working."; and a model
+  definition of your own (a file you put into the drive's `model-manifests` folder) whose ID
+  HilbertRaum now uses itself: "HilbertRaum now includes a model with the same ID as your own model
+  definition {id}, and uses its own. To keep using yours, save it under a different ID."
+
+On the Home screen, **Go to AI Model** opens the **AI Model** screen (at **Browse models** when new
+models are listed). **Dismiss** closes the card on this computer; until then, its lines about models
+come back at later starts of this version. After its first start the new version also brings
+HilbertRaum's own files on the drive up to date (this guide, the troubleshooting guide, the list of
+models, the license files and the start files); a file you changed stays as it is
+([`troubleshooting.md`](troubleshooting.md), "After an update").
+
+### Go back to version {version}
+
+If the new version doesn't work as it should, you can go back to the version before the update while
+that version is still on the drive (until the next update replaces it). Under **Previous version**,
+HilbertRaum says "Version {version} of HilbertRaum is still on this drive. If version
+{runningVersion} doesn’t work as it should, you can go back to version {version}." and offers **Go
+back to version {version}**: in **Settings → Updates**, on the unlock screen under **Updates and
+help…**, and on the card it shows when it could not start.
+
+Before it goes back, HilbertRaum asks as it does before an update: when a document task is running,
+**Let it finish first** or **Go back anyway**; when review changes could not be saved, **Try again**,
+**Not now** or **Go back anyway**. Then the question **Go back to version {version}?** says what
+happens:
+
+> Only HilbertRaum itself and its own files on the drive (its guides and its list of models, for
+> example) go back to version {version}. If you changed one of those files, it stays as it is. Your
+> workspace with your documents and chats stays on the drive unchanged, and so do your models and the
+> AI engine.
+
+> Going back applies to the whole drive: every system on it (Windows, Mac, Linux) then has version
+> {version}. The new features of version {runningVersion} are then no longer there. Your models stay
+> on the drive, but a model that only version {runningVersion} can use can’t be used. To install
+> version {runningVersion} again later, you need its update file.
+
+> On a Mac, a Terminal window may open the first time the previous version starts again, and unpack
+> it. Leave that window open.
+
+**Go back to version {version}** confirms; **Not now** changes nothing. HilbertRaum then locks your
+workspace, closes and opens again by itself in the previous version, which says "HilbertRaum is back
+on version {runningVersion}, as you chose." This can take a few minutes, with no HilbertRaum window
+open meanwhile; don't unplug the drive until HilbertRaum is open again, and if it hasn't opened again
+after that time, double-click **Start HilbertRaum** on the drive. If going back can't start on this
+computer (a security program may block it), a box says "Going back couldn’t start." and HilbertRaum
+closes; at the next start, **Try again on this computer** tries once more. A going back that was
+started and isn't finished shows **Continue going back to version {version}**. Every message about
+going back, with what to do, is listed in [`troubleshooting.md`](troubleshooting.md), "Going back to
+the previous version". To install the newer version again later, use its update file with **Install
+update from a file…**.
+
 ### Managing updates (for administrators)
 
 This section is for administrators who hand out HilbertRaum drives. The app takes an update only as

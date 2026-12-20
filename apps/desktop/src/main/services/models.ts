@@ -224,10 +224,10 @@ function extname(name: string): string {
  * Discover + parse + validate every manifest under `manifestsDir`.
  *
  * **Instrumented for issue #333** (`discover_manifests`, opt-in — `HILBERTRAUM_PERF_LOG=1`).
- * This runs on 13 call sites, `performance:get` among them, and the drive launchers point
- * `HILBERTRAUM_MANIFESTS_DIR` at the removable drive's own copy — so on the shipped path every
- * call is a real read off slow media, and nothing measured it there. The mark splits the cost
- * three ways so the media half and the CPU half can be told apart:
+ * This runs on 17 call sites, `performance:get` among them, and the drive launchers point
+ * `HILBERTRAUM_MANIFESTS_DIR` at the drive's overlay folder (read after the bundle), so on the
+ * shipped path every call still reads slow media, and nothing measured it there. The mark splits
+ * the cost three ways so the media half and the CPU half can be told apart:
  *
  *   - `walkMs`  — `collectManifestFiles`: the recursive `readdirSync` (directory metadata),
  *   - `readMs`  — the `readFileSync` calls only (the file bytes),

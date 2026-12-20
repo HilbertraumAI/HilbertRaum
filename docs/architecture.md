@@ -2557,7 +2557,10 @@ explicitly out of scope.
     banner keeps the screen at the top instead of scrolling the library into view (`voice`:
     `llama_cpp` + `whisper_cpp`, unchanged; `images` / `translation`: `llama_cpp`, the runtime of
     both manifests). `NavResolution.modelsFocus` is the `ModelsFocus` union; the focus is
-    session-only App state, read once at mount.
+    session-only App state, read once at mount. App-update PR-8a (T8.10) added a fourth, `browse`
+    (`models:browse`: every task, `llama_cpp`'s banner keeps the top), which the "After the update"
+    card's "Go to AI Model" opens while the card names new models ([`app-updates.md`](app-updates.md)
+    §6.9).
   - **One target for Images.** `no-runtime` (the engine binary is missing) puts the engine banner
     on top of that view; `incompatible` shows on the vision row as "Unsupported". An engine that
     is present but cannot run (#530) leaves vision available, so the Images card never sends the
@@ -15400,6 +15403,10 @@ they rest on._
 6. A release-only portable exe reads the APP-BUNDLED `model-manifests/`; a launcher-started drive
    reads the drive's user-writable copy (`HILBERTRAUM_MANIFESTS_DIR`). (Since #842 that holds for
    the model list and this installer's first source; the engine pins always come from the bundle.)
+   Since app-update P8 (PR-8a, [`app-updates.md`](app-updates.md) §6.2) the model list reads the bundle
+   first and the drive's copy as an overlay for the ids the bundle lacks, and this installer's first
+   source is taken per file: the overlay's `runtime-sources.yaml` when the overlay holds one, else the
+   bundle's (`registerEngineIpc.ts`'s `ocrSources()` hands `resolveOcrSources` both folders).
 
 **§3 Design as built.**
 - **Service** `services/ocr-install.ts` (Electron-free). `OCR_PINS` + `OCR_LICENSE`;
@@ -17454,7 +17461,8 @@ Measured on the real packaged trees (hard-linked copies, every modified file cop
 | the unpacked tesseract worker modified | modified code ran | **modified code ran** (not covered) |
 
 Value by platform: the Windows portable exe unpacks into a per-launch temp folder. The macOS
-launcher unpacks the ditto-zip once into `~/Library/Caches/HilbertRaum/<version>/` and runs it from
+launcher unpacks the ditto-zip once into `~/Library/Caches/HilbertRaum/HilbertRaum-<version>-mac-arm64.app/`
+(the zip's name without `.zip`; _Was:_ `<version>/`) and runs it from
 there every time, a lasting copy any program running as the user can change, which is where this
 matters most (unmeasured, no Mac). Linux gets nothing. Costs: a modified or corrupted asset that is
 read lazily ends the app mid-session through `LOG(FATAL)`. No JS handler runs then, so an unlocked

@@ -856,7 +856,9 @@ only the events registered in its frozen `UPDATE_LOG_EVENTS` table (in this buil
 `import-staged`, `import-cancelled`, `staging-swept` and `staging-discarded`; and since P7's second half
 the hand-off's `handoff-refused`, `handoff-aborted`, `handoff-spawned`, `handoff-started`,
 `handoff-no-ack`, `handoff-failed` and `applying-removed`, the confirmation's `confirmed` and
-`unconfirmed-stale`, and the notice channel's `notice`), and each field only
+`unconfirmed-stale`, and the notice channel's `notice`; and since P8's first half (PR-8a) the
+post-update hook's `reconciled`, `release-written`, `reverified`, `content-saved` and `cache-pruned`,
+and "Go back"'s `go-back` and `content-restored`), and each field only
 when its key is in the event's schema and its value passes the one rule the key names: a version, an engine pin, an integer, the SQLite version,
 an error code, a bare system call, a signed integer, the `last_writer` stamp's applied-through token,
 or a closed list of words. A line is ASCII, at most 256 bytes, written as one append; an error appears
@@ -880,7 +882,14 @@ a path, a file name, a host or user name, free text or an error's text ([`app-up
   the milliseconds it took, no acknowledgement, failed with its class word), a removed `applying/`
   folder's version and reason word, the first start of a newly installed version, a stale or damaged
   `unconfirmed.txt`, and which update notices were shown (one `notice` line per reference code and
-  process).
+  process). Since P8's first half also, from the work the new version does on the drive after an
+  update (`app-updates.md` §6.9): how many of the
+  drive's own files the reconcile wrote, removed, kept or could not handle, and how the chat manifests'
+  group ended; whether the drive record was written (by the update or by "Go back"), the versions it
+  holds, and a reason word when it was not; how many apps and start files were checked and how many
+  systems read as damaged; how many files were saved for "Go back"; on a Mac, how many of its own
+  older cached copies were removed or kept; and for "Go back" the version left, the version gone back
+  to and how many files were put back. Counts and words only, never a file's name or path.
 - **What the start files' and the update scripts' lines reveal (P7):** what the update rules did at a
   start: a fall-through and its reason, a launch count and the version it counts, why a count stopped, a
   counter fallback, a restore from `updates/previous/` (which pick), a two-app refusal's count; and an
@@ -903,7 +912,10 @@ a path, a file name, a host or user name, free text or an error's text ([`app-up
   the drive that is not verified again (an import's own lines carry its verified payload's version);
   since P7's second half, a hand-off line's `version` before its verification has passed
   (`staged.json`'s, or for "Continue the update" `handoff.txt`'s), `applying-removed`'s (`handoff.txt`'s)
-  and `unconfirmed-stale`'s (the file's first field).
+  and `unconfirmed-stale`'s (the file's first field); since P8, `go-back`'s `to`, `content-restored`'s
+  `version` and, for a write by "Go back", `release-written`'s `version` (read from an app's file name
+  in `updates/previous/`), and `release-written`'s `seen` (the drive record's `highest_version_seen`
+  where it is the higher).
   Each is bounded by its rule, but a
   word-shaped rule can carry a word someone wrote there: a version in SemVer's shape
   (`1.0.0-peter`), the 16-byte `applied` token. Only someone holding the workspace key writes the
@@ -2060,6 +2072,20 @@ the vault and its start path (T2.7) led to these rules, as built in `workspace-v
 - **The pre-password checks of a database file are strict:** the probe opens the file read-only in
   `defensive` mode with `cell_size_check` on and `trusted_schema` off, and the #911 replay's connection
   turns `cell_size_check` on too (`db.ts`; "Vault-overwrite guards" above).
+- **The app's own drive files after an update and at "Go back"** (app-update P8, PR-8a; record §6.3,
+  §6.9, §6.10). The post-update hook's reconcile and "Go back"'s restore look at each owned path with
+  `lstat`, never through a link, replace only a regular file whose sha256 the bundled owned-hash table
+  lists for that path (a file the user changed is kept), write each file through `<P>.tmp` and a
+  rename, and write nothing under a parent that is not a real folder. The facts file
+  `updates/after-update.txt` and the saved content set are never written through a link at their own
+  names, and their readers open one regular file with one name. The hook's re-verification compares
+  each root app of the running version with the size and sha256 its kept, verified envelope lists: a
+  check against accidents (a copy that swapped a file), not a defence against someone who can write
+  the drive. What these checks do not catch: on Windows, which has no `O_NOFOLLOW`, a link planted
+  between a check and an open; and a file that changes between the hook's save of the content set and
+  its reconcile to other bytes the table lists is replaced without those bytes in the saved set
+  (`post-update.ts`; `known-limitations.md`, "App updates: the drive's content after an update and Go
+  back").
 
 **Residuals** (`known-limitations.md`, "App updates: …"; the follow-up candidates FU-P2-n are P2's): a
 copy placed beside an existing workspace can replace it at the next unlock, since the app keeps a
@@ -3241,9 +3267,15 @@ App-shipped skills are **non-secret, read-only product content**, committed to t
 `app-skills/` (text only — `SKILL.md` + JSON schemas + Markdown examples) and **copied wholesale onto
 the drive by `prepare-drive`**, exactly like `model-manifests/` (no network — DS17). On a sold drive
 the commercial gate (`assertCommercialDrive` + the native cross-check in
-`build-commercial-drive.{ps1,sh}`) **requires at least one app skill present** (a folder with a
-`SKILL.md`) and **asserts `user-skills/` is empty** — a sellable drive ships only trusted product
-skills, the "ships empty / no user data" rule extended to the plaintext skills area.
+`build-commercial-drive.{ps1,sh}`) **requires the drive's `app-skills/` to hold exactly the release's
+app skills, by path and bytes** (the copies the gate tool carries from the checkout of the release tag;
+app-update P8, T8.9, [`app-updates.md`](app-updates.md) §9.5; _Was:_ "requires at least one app skill
+present (a folder with a `SKILL.md`)") and **asserts `user-skills/` is empty** — a sellable drive ships
+only trusted product skills, the "ships empty / no user data" rule extended to the plaintext skills
+area. Since app-update P8 (T8.1) a packaged app reads the skills bundled inside the app itself
+(`<resources>/app-skills`, `resolveAppSkillsDir`), never the drive's `app-skills/`: a packaged build
+without that folder lists no app skill and never falls back to the drive's copy. The drive's copy is
+read only by the sell gate and by a build older than release 1 started by hand from the drive.
 
 **Accepted residual (§22-M2, resolved 2026-06-17 as *accept + document*).** A skill's
 `trusted_level: app` is assigned by **disk location** (it sits in `app-skills/`), not by a signature.
@@ -3253,7 +3285,9 @@ exactly as they could alter the engine binary or any on-drive asset. A hash mani
 same writable drive would be **unanchored** (the attacker rewrites it too), so it buys nothing; real
 integrity needs **off-drive signing**, a Tier-3 prerequisite not in scope. This is the **same residual
 already accepted for the engine binary and the on-drive sidecars** — documented here and in
-`known-limitations.md`, not papered over. (A downloaded `kiwix-tools` install improves on this: it is
+`known-limitations.md`, not papered over. Since app-update P8 the location is the app's own bundled
+`app-skills/` (above), so an edit to the drive's copy no longer reaches the app; the residual stays the
+same in kind, because the app's own files on the drive are just as writable. (A downloaded `kiwix-tools` install improves on this: it is
 hashed per executable into the same `.hilbertraum-runtime.json` marker as the other sidecars and
 re-verified before every spawn, exactly like `llama-server`; only a hand-placed, marker-less bundle
 still resolves through the hashless `skip-legacy` path this residual describes.) The blast radius is
@@ -4164,7 +4198,11 @@ engines in their own folder.
    (`REFUSE_HASHLESS_MARKERS_ON_COMMERCIAL_DRIVES`), and the owner ruled on 2026-11-25 (#234) that it
    **stays off for good**: refusing would add little (the same writer can rewrite the hashes) and would
    need a new verdict and repair path in the version a Kit runs for life. A DIY drive keeps the
-   `skip-legacy` tolerance either way (`known-limitations.md`).
+   `skip-legacy` tolerance either way (`known-limitations.md`). The code: `binary-verifier.ts:136`,
+   `export const REFUSE_HASHLESS_MARKERS_ON_COMMERCIAL_DRIVES = false`, passed as `refuseHashlessMarkers`
+   to `setBinaryVerificationPosture` at `index.ts:360`; the app-update record keeps it off for every
+   release from release 1 on (plan W-50; [`app-updates.md`](app-updates.md) §6.7 "The hash-less
+   tolerance, frozen" and §11.4).
 
 **Behaviour at each spawn seam (these verdicts only ever fire in a packaged build; "missing" below means
 `missing` or `missing-other`, and for the engines also `marker-damaged`, #1028; the knowledge-pack tools
@@ -4259,7 +4297,13 @@ that is not a record naming the one version the root's apps carry; a `config/kit
 not the builder's 8 bytes; any entry in `updates/` (the Kit was started); an extracted `.app` folder at
 the root, a root app name whose version is no version, another root file named `hilbertraum-*` in any
 case, and a read-only root app (release 1's Windows start file would read it as running at every
-start). Both `prepare-drive` twins refuse a read-only root app before they write anything.
+start). Both `prepare-drive` twins refuse a read-only root app before they write anything. Since
+app-update P8 (T8.9, PR-8a; [`app-updates.md`](app-updates.md) §9.5) the gate also requires the Kit's
+`app-skills/` and `model-manifests/` to hold exactly the release's files, by path and bytes, against
+copies the gate tool carries from the checkout of the release tag, and refuses every entry of an engine
+family's folder whose name starts with `win@`, `mac@` or `linux@` (26 checks). A limit: a file whose name
+starts with a dot in the checkout's `model-manifests/` or `app-skills/` is copied to the drive by
+`prepare-drive` but not carried by the tool, so the gate refuses a Kit that holds one; none exists today.
 
 Logs are content-free (no paths/hashes/secrets). **Residual:** a drive provisioned by a `fetch-runtime`
 predating this change has no recorded hash and is tolerated (`skip-legacy`) until rebuilt — trust there
@@ -4561,7 +4605,9 @@ instead:
   one of a closed list of reference codes byte for byte, else `none`, so no renderer text reaches the
   block; of `updates:handoff`'s only own data properties `action`, a string `version` (compared byte
   for byte with the staged version) and a string `confirmToken` (the restart dialog's one-time token,
-  minted in main); of `updates:notice`'s only own data strings `event` (`shown` or `closed`) and
+  minted in main), and since app-update P8 (PR-8a) the action `back` ("Go back to version {n}", record
+  §6.10) takes no other argument: main works out the version to go back to itself, from
+  `updates/previous/`; of `updates:notice`'s only own data strings `event` (`shown` or `closed`) and
   `code` (a closed list). A getter is never called.
 - **What each may read and write**, and only on a prepared drive (on any other root, and in a failure
   state with no layout, `status` answers "no drive", the discard refuses `UPD-NOT-A-DRIVE` and the
@@ -4608,10 +4654,19 @@ instead:
     line of `last-result.txt` when the cap is reached, the removal of a staged folder that failed the
     check, the removal of a finished or dead `applying/`, and its `update.log` lines; after its
     confirm, the lock and the teardown, it writes `updates/applying/` and starts the apply script
-    ("The hand-off", below);
+    ("The hand-off", below). Its action `back` ("Go back", since P8, PR-8a; record §6.10 "The channel")
+    reads before the lock what the offer's conditions name (`updates/previous/` and its entries,
+    `updates/confirmed/`, the root's apps), `config/drive-release.json`, `config/policy.json`'s update
+    keys and the app's own two bundled apply scripts, and writes before the lock only what `restart`
+    writes there; after its confirm, the lock and the teardown it writes `config/drive-release.json`
+    (through `config/drive-release.json.tmp`), the app's own drive files it puts back or removes (each
+    through `<P>.tmp`; only the owned paths of record §6.3, and a file the user changed is kept),
+    `updates/previous/content/saved.txt` and `updates/applying/` (`mode back`), then starts the apply
+    script;
   - `updates:notice` (record §5.7 "The notice channel") reads what `updates:status` reads and
     `last-result.txt`, and writes only its `notice` line of `update.log` and `last-result.seen`;
-  - none reads or writes anything under `workspace/`, and nothing is written outside `updates/`. The
+  - none reads or writes anything under `workspace/`, and nothing is written outside `updates/` but by
+    `back` after its confirm and the lock (above). The
     start step's sweep, at every start of a prepared drive and so before any unlock, reads
     `updates/staging/` and removes what record §4.5 decides, by awaited calls that never hold the main
     process.
