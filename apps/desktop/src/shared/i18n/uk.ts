@@ -3125,6 +3125,16 @@ export const uk: UiCatalog<'uk'> = {
     'версія {version}. Перший запуск на компʼютері може тривати трохи довше, ніж зазвичай. Після ' +
     'того як ви сховаєте це повідомлення, зазначені тут завантаження й далі можна буде розпочати на ' +
     'екрані «ШІ-модель».',
+  'updates.engine.text': 'This update also brings a new AI engine.',
+  'updates.engine.how':
+    'HilbertRaum can download it once, which needs internet access, or you can install it from a ' +
+    'file. Until then, HilbertRaum keeps working with the current engine.',
+  'updates.engine.interrupted':
+    'Installing the new AI engine was not finished last time. HilbertRaum removed the unfinished ' +
+    'copy and keeps working with the current engine. You can start the installation again.',
+  'updates.engine.download': 'Download AI engine',
+  'updates.engine.fromFile': 'Install AI engine from a file…',
+  'updates.engine.installing': 'Installing the new AI engine… You can keep working.',
   'updates.after.newModels.title.one': 'Доступна {count} нова модель',
   'updates.after.newModels.title.few': 'Доступні {count} нові моделі',
   'updates.after.newModels.title.many': 'Доступно {count} нових моделей',

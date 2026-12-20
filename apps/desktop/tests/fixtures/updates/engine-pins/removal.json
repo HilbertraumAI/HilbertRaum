@@ -611,7 +611,7 @@
     },
     {
       "id": "rv13-removal-fails-after-the-marker",
-      "why": "6.6 \"Every removal under `runtime/<family dir>/`\" (marker first); 6.6 \"The prune\": \"Each removal: by the row ...; one that fails stays for the next start\"; \"Its line\"",
+      "why": "6.6 \"Every removal under `runtime/<family dir>/`\" (marker first); 6.6 \"The prune\": \"Each removal: by the row ...; one that fails stays for the next start\"; \"Its line\". T8.5a ruling A1: the row unlinks `.hilbertraum-runtime.json`, then `cpu/.hilbertraum-runtime.json` (when `cpu` is a real folder), then runs the `rm` that fails, so both markers are gone (no `cpu/` on darwin: absent there too)",
       "host": {
         "os": [
           "win32",
@@ -651,6 +651,7 @@
         "after": {
           "paths": {
             "runtime/llama.cpp/{rt}@b12110/.hilbertraum-runtime.json": "absent",
+            "runtime/llama.cpp/{rt}@b12110/cpu/.hilbertraum-runtime.json": "absent",
             "runtime/llama.cpp/{rt}@b12110/llama-server{exe}": "unchanged"
           },
           "rest": "runtime"

@@ -1086,6 +1086,18 @@ export interface EngineStatus {
    * what the user is asked to acknowledge). Optional on the type: an older renderer ignores it.
    */
   optionalFamilies?: EngineOptionalFamily[]
+  /**
+   * App-update §6.5 "When the offer stands" (T8.5a): for this system the post-update trigger holds
+   * (`updates/confirmed/<running>_<system>` exists, or no `updates/unconfirmed.txt` names the running version; no
+   * `updates/applying/`) and `updates/previous/` holds an app. Worked out live at every read; optional so an older main
+   * offers nothing.
+   */
+  afterUpdate?: boolean
+  /**
+   * App-update §6.5 "A cut-off install" (T8.5a): this process's start removed a cut-off stage of the running pin (a
+   * `.new`, or a `.download` while the pin folder is not complete), and no engine job has started since. In memory only.
+   */
+  interrupted?: boolean
 }
 
 /** One optional sidecar family as the consent dialog presents it (#339 P8-2). */

@@ -8,12 +8,12 @@ import { pipeline } from 'node:stream/promises'
 import {
   defaultThreadCount,
   guardChildStdio,
-  llamaOsDir,
   registerSidecarChild,
   unregisterSidecarChild,
   type ResolveBinOptions
 } from '../runtime/sidecar'
 import { isDamagedFilesVerdict, verifyBinaryBeforeSpawn } from '../binary-verifier'
+import { engineLookup } from '../engine-pins'
 import {
   EngineCannotRunError,
   EngineFilesUnreadableError,
@@ -48,9 +48,10 @@ export function whisperCliBinaryName(platform: NodeJS.Platform = process.platfor
   return platform === 'win32' ? 'whisper-cli.exe' : 'whisper-cli'
 }
 
-/** Directory that holds the whisper sidecar family: `runtime/whisper.cpp/<os>/`. */
+/** Directory that holds the whisper sidecar family, by the lookup (app-update F-31, record §6.6 "The lookup"; T8.5a),
+ *  read anew at every call: the pin folder `runtime/whisper.cpp/<os>@<P>/` when complete, else `runtime/whisper.cpp/<os>/`. */
 export function whisperCliDir(rootPath: string, platform: NodeJS.Platform = process.platform): string {
-  return join(rootPath, 'runtime', 'whisper.cpp', llamaOsDir(platform))
+  return engineLookup(rootPath, 'whisper_cpp', { platform }).dir
 }
 
 /**

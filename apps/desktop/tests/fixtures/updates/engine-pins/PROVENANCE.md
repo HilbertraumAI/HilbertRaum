@@ -70,6 +70,13 @@ case's `why` cites its ruling the same way.
   4162 to 4185, and the cases below hold what release 1's own behaviour can show of each duty: what it reads,
   writes, cleans or prunes. r1-07 to r1-09 stay as they were: 6.6's rows hold "from release 1 on".
 
+- **T8.5a ruling A1** (`removal.json` rv13; 2026-12-20, `impl/p8/T8.5a/rulings-a1.md`). rv13's `expect.after.paths`
+  gains `runtime/llama.cpp/{rt}@b12110/cpu/.hilbertraum-runtime.json`: `absent` (_Was:_ unnamed, so `rest: "runtime"`
+  held it unchanged). 6.6 "Every removal under `runtime/<family dir>/`" removes a real folder marker first: its
+  `.hilbertraum-runtime.json`, then `cpu/.hilbertraum-runtime.json` when `cpu` is a real folder, then the folder with
+  `fs.promises.rm`. rv13's fault is on that `rm`, after both markers. On darwin there is no `cpu/`, so `absent` holds
+  on every system. The case's `why` cites the ruling.
+
 ## The duties (6.11) and release 1's side of them
 
 Each duty binds "a later version". A release-1 case can hold only what release 1 itself reads, writes, cleans or

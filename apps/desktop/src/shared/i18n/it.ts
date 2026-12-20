@@ -3154,6 +3154,16 @@ export const it: UiCatalog<'it'> = {
     'versione {version}. Il primo avvio su un computer può richiedere un po’ più di tempo del ' +
     'solito. Dopo aver chiuso questo messaggio, puoi ancora avviare nella schermata Modello IA i ' +
     'download indicati qui.',
+  'updates.engine.text': 'This update also brings a new AI engine.',
+  'updates.engine.how':
+    'HilbertRaum can download it once, which needs internet access, or you can install it from a ' +
+    'file. Until then, HilbertRaum keeps working with the current engine.',
+  'updates.engine.interrupted':
+    'Installing the new AI engine was not finished last time. HilbertRaum removed the unfinished ' +
+    'copy and keeps working with the current engine. You can start the installation again.',
+  'updates.engine.download': 'Download AI engine',
+  'updates.engine.fromFile': 'Install AI engine from a file…',
+  'updates.engine.installing': 'Installing the new AI engine… You can keep working.',
   'updates.after.newModels.title.one': 'È disponibile {count} nuovo modello',
   'updates.after.newModels.title.many': 'Sono disponibili {count} di nuovi modelli',
   'updates.after.newModels.title.other': 'Sono disponibili {count} nuovi modelli',

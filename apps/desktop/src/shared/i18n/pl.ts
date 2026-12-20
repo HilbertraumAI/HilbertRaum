@@ -3139,6 +3139,16 @@ export const pl: UiCatalog<'pl'> = {
     'Aktualizacja dotyczy całego dysku: każdy system na nim (Windows, Mac, Linux) ma teraz wersję ' +
     '{version}. Pierwsze uruchomienie na danym komputerze może potrwać nieco dłużej niż zwykle. Po ' +
     'ukryciu tego komunikatu nadal możesz rozpocząć wymienione tutaj pobierania na ekranie Model AI.',
+  'updates.engine.text': 'This update also brings a new AI engine.',
+  'updates.engine.how':
+    'HilbertRaum can download it once, which needs internet access, or you can install it from a ' +
+    'file. Until then, HilbertRaum keeps working with the current engine.',
+  'updates.engine.interrupted':
+    'Installing the new AI engine was not finished last time. HilbertRaum removed the unfinished ' +
+    'copy and keeps working with the current engine. You can start the installation again.',
+  'updates.engine.download': 'Download AI engine',
+  'updates.engine.fromFile': 'Install AI engine from a file…',
+  'updates.engine.installing': 'Installing the new AI engine… You can keep working.',
   'updates.after.newModels.title.one': '{count} nowy model jest dostępny',
   'updates.after.newModels.title.few': '{count} nowe modele są dostępne',
   'updates.after.newModels.title.many': '{count} nowych modeli jest dostępnych',

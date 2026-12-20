@@ -78,7 +78,7 @@
         "present": [
           "C:\\Windows\\System32\\tar.exe"
         ],
-        "program": "tar"
+        "program": "C:\\Windows\\System32\\tar.exe"
       },
       {
         "name": "p05",

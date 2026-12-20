@@ -579,6 +579,13 @@ const EVENTS = {
     { key: 'partials', rule: 'I' },
     { key: 'kept', rule: 'I' }
   ],
+  /** P8 (T8.5a; record §6.6 "The prune", §1.6): the hook's step (5a), one line when the engine prune removed or left
+   *  something, counts only: `removed` the entries removed, `failed` the entries left (not a real folder, or a removal
+   *  that failed). */
+  'engines-pruned': [
+    { key: 'removed', rule: 'I' },
+    { key: 'failed', rule: 'I' }
+  ],
   /** P8 (T7.5b; record §6.10 "What it logs", "The order"): a redeemed `confirm` of "Go back", before the teardown and
    *  the lock: `version` the running version (the one left), `to` the target `<t>`. */
   'go-back': [

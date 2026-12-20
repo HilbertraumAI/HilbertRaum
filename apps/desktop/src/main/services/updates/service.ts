@@ -2078,9 +2078,13 @@ class Service implements UpdateService {
   }
 
   /** Whether the post-update hook's per-drive part runs now (record §6.9 "How long it may take": a `back` call is `busy`
-   *  then). A hook whose state cannot be read counts as not running. */
+   *  then), or (T8.5a, brief-notes r3 N5) its steps (3), (5a) and (5b) run, also after a part that was already done. A
+   *  hook whose state cannot be read counts as not running. */
   private hookPartRuns(): boolean {
-    return quietly(false, () => this.deps.postUpdate?.state().perDrive === 'running')
+    return quietly(false, () => {
+      const hook = this.deps.postUpdate?.state()
+      return hook?.perDrive === 'running' || hook?.steps === true
+    })
   }
 
   /** `confirm`'s re-test of "Go back"'s offer before its first write (record §6.10 "When it is offered", every condition;

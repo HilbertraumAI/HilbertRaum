@@ -672,6 +672,52 @@ describe('F-11 golden: P8\u{2019}s reconcile, drive-release and hook lines (vect
   })
 })
 
+// PR-8b's app events (app-update T8.5a; record §1.6 "`engines-pruned`, `drive-definitions`"; §6.6 "The prune", "Its
+// line"; T8.0h's golden tests/fixtures/readers/f11-update-log/vectors-p8b.json, written from the record before any of
+// PR-8b's code). T8.5a registers `engines-pruned`; `drive-definitions` is T8.4's (§6.5 "The yaml and the notices"), and
+// its vectors run once T8.4 registers it.
+const P8B = JSON.parse(readFileSync(join(DESKTOP_ROOT, 'tests', 'fixtures', 'readers', 'f11-update-log', 'vectors-p8b.json'), 'utf8')) as {
+  events: Record<string, { order: string[]; rules: Record<string, string> }>
+  emit: { base: { platform: string; now: string }; vectors: Array<ImportVector & { bytes: number }> }
+}
+/** T8.5a's one event. */
+const P8B_OWN_EVENTS = ['engines-pruned'] as const
+/** The golden's events that a later task registers, each with its owner. */
+const P8B_LATER_EVENTS: Record<string, string> = { 'drive-definitions': 'T8.4' }
+const p8bOwnVectors = P8B.emit.vectors.filter((v) => (P8B_OWN_EVENTS as readonly string[]).includes(v.event))
+
+describe('F-11 golden: PR-8b\u{2019}s engine prune line (vectors-p8b.json; record §1.6, §6.6 "The prune")', () => {
+  it.each(p8bOwnVectors.map((v) => [v.name, v] as const))('%s', (_name, v) => {
+    const fields = Object.entries(v.fields) as unknown as UpdateLogField[]
+    const line = formatRegisteredLine(v.event, fields, { platform: v.platform ?? P8B.emit.base.platform, now: new Date(P8B.emit.base.now) })
+    expect(line).toBe(v.line)
+    expectAsciiFrame(line!)
+    expect(Buffer.byteLength(line!, 'utf8') + 2, 'the line with its leading LF and its LF').toBe(v.bytes)
+  })
+
+  it('every vector of the golden is T8.5a\u{2019}s and run above, or a later task\u{2019}s event, named with its owner', () => {
+    expect(p8bOwnVectors.map((v) => v.name)).toEqual(['q1', 'q2', 'q3', 'q4', 'q5'])
+    const unowned = P8B.emit.vectors.filter((v) => !p8bOwnVectors.includes(v) && !(v.event in P8B_LATER_EVENTS))
+    expect(unowned.map((v) => `${v.name} ${v.event}`)).toEqual([])
+    expect(Object.keys(P8B.events).sort()).toEqual([...P8B_OWN_EVENTS, ...Object.keys(P8B_LATER_EVENTS)].sort())
+  })
+
+  // The schema as the golden states it, from §1.6 and §6.6: each key in its order, each a count of token rule I with no
+  // sentinel. A key added, dropped, moved or given another rule is a golden change.
+  it('the registered schema is the golden\u{2019}s: keys in order, each of rule I with no sentinel', () => {
+    for (const event of P8B_OWN_EVENTS) {
+      const { order, rules } = P8B.events[event]!
+      const schema = UPDATE_LOG_EVENTS[event]
+      expect(schema, event).toBeDefined()
+      expect(schema.map((spec) => spec.key), event).toEqual(order)
+      for (const spec of schema) {
+        expect('rule' in spec && spec.rule, `${event}.${spec.key}`).toBe(rules[spec.key]![0])
+        expect('rule' in spec && (spec.sentinels ?? []), `${event}.${spec.key}`).toEqual([])
+      }
+    }
+  })
+})
+
 // The appender's answer (T6.2 review B m-1; impl/p6/T6.2/review-disposition.md F7): whether the line reached the file,
 // which the update service's repeated-refusal rule counts (record §4.5's events: "the last import line this process
 // wrote"). Unlike the rest of this file these rows write: each to a scratch drive root of its own. What the writer does

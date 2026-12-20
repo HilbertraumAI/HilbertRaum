@@ -497,6 +497,49 @@ describe('update-service-deps: the post-update hook prunes this Mac\u{2019}s app
   })
 })
 
+// App-update T8.5a (record docs/app-updates.md §6.9 step (5a); §6.6 "The prune": "Its line: `engines-pruned removed=<n>
+// failed=<n>`, only when it removed or failed something"): the hook these deps make hands in step (5a), the prune of this
+// drive's older pins' folders against the bundle index.ts resolves (#842's rule, a packaged app: `<resourcesPath>/
+// model-manifests/`). The prune's rules are engine-pins/prune.json's (engine-pins-golden.test.ts); this row is the
+// wiring. A Windows start on a scratch drive whose per-drive part is done (so only the steps run), the repo's
+// runtime-sources.yaml as the bundle, and folders whose pins are older (`b1`, `v0.0.1`) or newer (`b999999999`) than any
+// pin it can hold, so no row names the bundle's own pins.
+describe('update-service-deps: the post-update hook prunes the drive\u{2019}s older engine folders at step (5a) (T8.5a)', () => {
+  it('the bundle\u{2019}s pins: an older pin folder and work folder of each family removed, release 1\u{2019}s and a newer pin\u{2019}s kept, one line', async () => {
+    const resources = tempRoot('update-service-deps-t85a-resources')
+    mkdirSync(join(resources, 'model-manifests'))
+    writeFileSync(join(resources, 'model-manifests', 'runtime-sources.yaml'), readFileSync(join(DESKTOP_ROOT, '..', '..', 'model-manifests', 'runtime-sources.yaml')))
+    const root = tempRoot('update-service-deps-t85a-drive')
+    const updatesDir = join(root, 'updates')
+    mkdirSync(join(updatesDir, 'confirmed'), { recursive: true })
+    writeFileSync(join(updatesDir, 'confirmed', '1.1.0_win32'), '')
+    mkdirSync(join(root, 'config'))
+    writeFileSync(join(root, 'config', 'drive-release.json'), '{"format":1,"app_version":"1.1.0","highest_version_seen":"1.1.0"}')
+    const llama = join(root, 'runtime', 'llama.cpp')
+    const whisper = join(root, 'runtime', 'whisper.cpp')
+    for (const dir of [join(llama, 'win'), join(llama, 'win@b1'), join(llama, 'win@b1.download'), join(llama, 'win@b999999999'), join(whisper, 'win@v0.0.1')]) {
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, 'llama-server.exe'), 'program')
+    }
+    const { env } = envOf({ version: '1.1.0', packaged: true, process: { platform: 'win32', getSystemVersion: () => '10.0.26300', resourcesPath: resources } })
+    const hook = updateServiceDepsFor(env)(null).postUpdate!
+    const lines: string[] = []
+    await hook.run({
+      root,
+      updatesDir,
+      platform: 'win32',
+      system: 'win32',
+      runningVersion: '1.1.0',
+      keys: [],
+      envelopes: new Map(),
+      log: (event, fields) => lines.push([event, ...fields.map(([key, value]) => `${key}=${value}`)].join(' '))
+    })
+    expect(readdirSync(llama).sort()).toEqual(['win', 'win@b999999999'])
+    expect(readdirSync(whisper)).toEqual([])
+    expect(lines).toEqual(['engines-pruned removed=3 failed=0'])
+  })
+})
+
 // T8.8a fix round 1, K3 (review r6 F1; record §6.9 "The trigger", F-22 "a packaged app"): the hook these deps make runs
 // only when `app.isPackaged`, as "Go back" is offered only then. A development run on Linux started with
 // HILBERTRAUM_DRIVE_ROOT at a drive counts as the drive's own app, so without the gate its hook rewrote that drive.

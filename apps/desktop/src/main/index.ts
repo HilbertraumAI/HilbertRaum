@@ -10,6 +10,8 @@ import { safeFailureForLog } from './services/failure-for-log'
 import { applyUiLanguageSetting, initMainI18n, tMain } from './services/i18n'
 import { healEngineLoadState, startEngineCheck } from './services/engine-health'
 import { recoverEngineSwaps } from './services/runtime-download'
+import { setEnginePinBundle, startEngineStageCleanup } from './services/engine-pins'
+import { setEngineOfferRunningVersion } from './services/engine-offer'
 import { onEngineProblemsChanged } from './services/runtime/engine-load'
 import { createExternalOpener } from './external-open'
 import { createMainWindowCloseGuard, guardFirstQuit, handoffQuestionsFor, holdQueueOnQuit, trackQuitRequests, type CloseGuard } from './close-guard'
@@ -495,6 +497,13 @@ function initBackend(): OlderThanDriveStart | void {
     // A refused move or delete, or a failure: the layout waits for the next start, worth a warning.
     warn: (m, meta) => log.warn(m, meta)
   })
+  // App-update F-31 (record §6.6 "The lookup", "The start's cleanup"; T8.5a): every program resolver reads the running
+  // version's pins from the app's own yaml (#842), set before anything resolves an engine; and beside the recovery above,
+  // off the main thread, the running pin's cut-off stages (`<os>@<P>.new/`, `<os>@<P>.download/`) go. Every engine job
+  // waits for that cleanup (`engineStageCleanupSettled`).
+  setEnginePinBundle(bundledManifestsDir)
+  setEngineOfferRunningVersion(app.getVersion())
+  void startEngineStageCleanup({ rootPath: paths.rootPath, bundledDir: bundledManifestsDir })
 
   // Real llama.cpp runtime + real E5 embedder, behind the SAME interfaces.
   // Both are opt-in by availability — the selectors return the real backend only when

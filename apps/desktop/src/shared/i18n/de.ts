@@ -3144,6 +3144,19 @@ export const de: Record<keyof typeof en, string> = {
     'Version {version}. Der erste Start an einem Computer kann etwas länger dauern als sonst. Nach ' +
     'dem Ausblenden dieser Meldung kannst du die hier genannten Downloads weiterhin im ' +
     'KI-Modell-Bereich starten.',
+  'updates.engine.text': 'Dieses Update bringt auch eine neue KI-Engine mit.',
+  'updates.engine.how':
+    'HilbertRaum kann sie einmalig herunterladen, wofür Internetzugriff nötig ist, oder du ' +
+    'installierst sie aus einer Datei. Bis dahin arbeitet HilbertRaum mit der bisherigen Engine ' +
+    'weiter.',
+  'updates.engine.interrupted':
+    'Die Installation der neuen KI-Engine wurde beim letzten Mal nicht abgeschlossen. HilbertRaum ' +
+    'hat die unvollständige Kopie entfernt und arbeitet mit der bisherigen Engine weiter. Du kannst ' +
+    'die Installation noch einmal starten.',
+  'updates.engine.download': 'KI-Engine herunterladen',
+  'updates.engine.fromFile': 'KI-Engine aus Datei installieren…',
+  'updates.engine.installing':
+    'Die neue KI-Engine wird installiert… Du kannst währenddessen weiterarbeiten.',
   'updates.after.newModels.title.one': '{count} neues Modell ist verfügbar',
   'updates.after.newModels.title.other': '{count} neue Modelle sind verfügbar',
   'updates.after.newModels.item': '{name} ({size})',

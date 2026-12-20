@@ -2948,6 +2948,16 @@ export const tr: UiCatalog<'tr'> = {
     'artık {version} sürümü var. Bir bilgisayarda ilk başlatma normalden biraz daha uzun sürebilir. ' +
     'Bu mesajı kapattıktan sonra da burada belirtilen indirmeleri Yapay zekâ modeli ekranında ' +
     'başlatabilirsiniz.',
+  'updates.engine.text': 'This update also brings a new AI engine.',
+  'updates.engine.how':
+    'HilbertRaum can download it once, which needs internet access, or you can install it from a ' +
+    'file. Until then, HilbertRaum keeps working with the current engine.',
+  'updates.engine.interrupted':
+    'Installing the new AI engine was not finished last time. HilbertRaum removed the unfinished ' +
+    'copy and keeps working with the current engine. You can start the installation again.',
+  'updates.engine.download': 'Download AI engine',
+  'updates.engine.fromFile': 'Install AI engine from a file…',
+  'updates.engine.installing': 'Installing the new AI engine… You can keep working.',
   'updates.after.newModels.title.one': '{count} yeni model mevcut',
   'updates.after.newModels.title.other': '{count} yeni model mevcut',
   'updates.after.newModels.item': '{name} ({size})',

@@ -9,6 +9,7 @@ import net from 'node:net'
 import { log } from '../logging'
 import { perfMark, perfMs } from '../perf'
 import { isDamagedFilesVerdict, verifyBinaryBeforeSpawn } from '../binary-verifier'
+import { cpuNetProgram, engineLookup } from '../engine-pins'
 import type { HealthStatus } from './index'
 import {
   EngineCannotRunError,
@@ -46,9 +47,14 @@ export function llamaOsDir(platform: NodeJS.Platform = process.platform): string
   return 'linux'
 }
 
-/** Directory that holds the platform sidecar binaries: `runtime/llama.cpp/<os>/`. */
+/**
+ * Directory that holds the platform sidecar binaries, by the lookup (app-update F-31, record §6.6 "The lookup"; T8.5a),
+ * read anew at every call: the running version's pin folder `runtime/llama.cpp/<os>@<P>/` when it is complete, else
+ * release 1's `runtime/llama.cpp/<os>/` as built. Every program resolver and every reader of the engine's folder (its
+ * marker, the graphics probe, the engine checks) goes through this.
+ */
 export function llamaServerDir(rootPath: string, platform: NodeJS.Platform = process.platform): string {
-  return join(rootPath, 'runtime', 'llama.cpp', llamaOsDir(platform))
+  return engineLookup(rootPath, 'llama_cpp', { platform }).dir
 }
 
 /** Options for the sidecar binary resolvers. */
@@ -89,14 +95,14 @@ export function resolveLlamaServerPath(
  * Resolve the pure-CPU safety-net binary at `runtime/llama.cpp/<os>/cpu/` (shipped on
  * win/linux), or `null` when absent — the fallback ladder's rung 3 (architecture.md
  * GPU record §5.2). Deliberately ignores `HILBERTRAUM_LLAMA_BIN`: the override points at one
- * explicit binary and has no implied sibling.
+ * explicit binary and has no implied sibling. App-update F-31 (record §6.6 "The lookup"; T8.5a):
+ * `<os>@<P>/cpu/` when the lookup chose the pin folder and its net is there, else `<os>/cpu/`.
  */
 export function resolveCpuFallbackServerPath(
   rootPath: string,
   platform: NodeJS.Platform = process.platform
 ): string | null {
-  const candidate = join(llamaServerDir(rootPath, platform), 'cpu', llamaServerBinaryName(platform))
-  return existsSync(candidate) ? candidate : null
+  return cpuNetProgram(rootPath, { platform })
 }
 
 /** A sane default thread count: half the logical cores, at least 1. */

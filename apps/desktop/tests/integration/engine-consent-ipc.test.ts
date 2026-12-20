@@ -37,6 +37,7 @@ import { EngineDownloadManager, hostRuntimeArch, hostRuntimeOs, type ExtractFn }
 import { SIDECAR_FAMILY_SPECS, readRuntimeMarker, runtimeMarkerPath, writeRuntimeMarker, type FetchFn } from '../../src/main/services/assets'
 import { initBinaryVerification, verifyBinaryBeforeSpawn } from '../../src/main/services/binary-verifier'
 import { checkProgramLoads } from '../../src/main/services/engine-health'
+import { setEngineOfferRunningVersion } from '../../src/main/services/engine-offer'
 import { llamaServerBinaryName, registerSidecarChild, unregisterSidecarChild, type SpawnFn } from '../../src/main/services/runtime/sidecar'
 import { whisperCliBinaryName } from '../../src/main/services/transcriber'
 import type { AppContext } from '../../src/main/services/context'
@@ -786,6 +787,56 @@ describe('downloadEngine({ families, update }) — pause, update, resume (#516)'
     }
     // Vision lets its idle sidecar go; it is never the lock-time stop() that purges finished answers.
     expect(h.vision.stop).not.toHaveBeenCalled()
+  })
+
+  // App-update T8.5a (record §6.6 "The switch" (b) and (f): "the users of the family's copy, when idle, paused as #516
+  // pauses them"; "every end of a switch that paused resumes what it paused"): in pin-folder mode (`updates/previous/`
+  // holds an app) the same update writes `<os>@<P>/` and leaves release 1's `<os>/` as it was, and the IPC's switch
+  // hooks pause the model and its helpers after the download and start the same model again. The switch's own rules are
+  // engine-pins/install.json's (engine-pins-golden.test.ts); this row is the IPC's wiring of its hooks.
+  it('in pin-folder mode: the pin folder written, release 1\u{2019}s copy kept, the model paused after the download and started again (T8.5a)', async () => {
+    const runtime = liveRuntime()
+    const d = makeDrive({ runtime, llamaVersion: 'b200' })
+    const h = helpers()
+    Object.assign(d.ctx, h)
+    withOlderEngine(d)
+    mkdirSync(join(d.root, 'updates', 'previous'), { recursive: true })
+    writeFileSync(join(d.root, 'updates', 'previous', 'HilbertRaum-1.0.0-portable.exe'), 'an app')
+    const { result } = await invoke(d.handlers, IPC.downloadEngine, { families: ['llama_cpp'], update: true })
+    expect((await settle(d, result as EngineDownloadJob)).status).toBe('done')
+    expect(versionOnDrive(d), 'release 1\u{2019}s copy as it was').toBe('b150')
+    const pinFolder = join(d.root, 'runtime', 'llama.cpp', `${HOST_OS}@b200`)
+    expect(readRuntimeMarker(pinFolder)?.version).toBe('b200')
+    expect(existsSync(join(pinFolder, BIN_NAME))).toBe(true)
+    expect(runtime.stop).toHaveBeenCalledTimes(1)
+    expect(d.fetchSpy.mock.invocationCallOrder[0]).toBeLessThan(runtime.stop.mock.invocationCallOrder[0] ?? 0)
+    await vi.waitFor(() => expect(runtime.start).toHaveBeenCalledWith(expect.objectContaining({ modelId: 'chat-test' })), { timeout: hangBudgetMs(5000) })
+    for (const pause of [h.embedder.suspend, h.reranker.suspend, h.vision.releaseRuntime, h.translator.suspend]) {
+      expect(pause.mock.invocationCallOrder[0]).toBeLessThan(runtime.start.mock.invocationCallOrder[0] ?? 0)
+    }
+  })
+
+  // App-update T8.5a (record §6.5 "When the offer stands"): `engine:status` answers with the offer's `afterUpdate` (this
+  // system's trigger holds for the running version the composition root set, and `updates/previous/` holds an app) and
+  // `interrupted`. Their values are engine-offer/offer.json's (engine-pins-golden.test.ts); this row is the handler's.
+  it('getEngineStatus carries the offer\u{2019}s `afterUpdate` for the running version, and `interrupted` (T8.5a)', async () => {
+    const d = makeDrive({ llamaVersion: 'b200' })
+    withOlderEngine(d)
+    mkdirSync(join(d.root, 'updates', 'previous'), { recursive: true })
+    writeFileSync(join(d.root, 'updates', 'previous', 'HilbertRaum-1.0.0-portable.exe'), 'an app')
+    const read = async (): Promise<EngineStatus> => (await invoke(d.handlers, IPC.getEngineStatus)).result as EngineStatus
+    setEngineOfferRunningVersion('1.1.0')
+    try {
+      writeFileSync(join(d.root, 'updates', 'unconfirmed.txt'), '1.1.0 0123456789abcdef\n')
+      expect(await read(), 'not yet confirmed on this system').toMatchObject({ afterUpdate: false, interrupted: false })
+      mkdirSync(join(d.root, 'updates', 'confirmed'))
+      writeFileSync(join(d.root, 'updates', 'confirmed', `1.1.0_${process.platform}`), '')
+      const status = await read()
+      expect(status).toMatchObject({ afterUpdate: true, interrupted: false })
+      expect(status.engineVersions?.find((v) => v.family === 'llama_cpp')).toMatchObject({ installed: 'b150', pinned: 'b200', relation: 'older' })
+    } finally {
+      setEngineOfferRunningVersion('')
+    }
   })
 
   // #1000 split this row by design: its "failed swap" was a failing extraction, which now ends the job

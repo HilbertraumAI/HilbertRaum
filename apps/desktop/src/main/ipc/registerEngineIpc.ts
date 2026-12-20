@@ -14,12 +14,14 @@ import type {
 } from '../../shared/types'
 import {
   EngineDownloadManager,
-  engineStatus,
   parseEngineDownloadRequest,
   previewEngineDownload,
   type EngineFamily,
-  type EngineJobEnd
+  type EngineJobEnd,
+  type PinSwitchHooks
 } from '../services/runtime-download'
+import { enginePinMode, setEngineJobProbe } from '../services/engine-pins'
+import { readEngineStatus } from '../services/engine-offer'
 import { OcrInstallManager, assertNoOcrInstallPayload } from '../services/ocr-install'
 import { registeredSidecarPids } from '../services/runtime/sidecar'
 import {
@@ -209,6 +211,15 @@ function engineAuditMetadata(
   }
 }
 
+/** #516: a job that may pause the engine's users, and what its pause stopped. `resumed`: the install hook brought the
+ *  model back, so the settle listener leaves it alone. */
+interface PendingEngineUpdate {
+  jobId: string
+  modelId: string | null
+  paused: boolean
+  resumed: boolean
+}
+
 export interface RegisterEngineIpcOptions {
   /** The OCR installer (#410); tests inject one with a fake fetch and fake pins. */
   ocrInstaller?: OcrInstallManager
@@ -231,8 +242,30 @@ export function registerEngineIpc(
   // itself is not re-run, and a probe that already lists a device is left alone.
   // #516: the update in flight (the manager runs one job at a time), and what its pause stopped.
   // `resumed`: the install hook brought the model back, so the settle listener leaves it alone.
-  let pendingUpdate: { jobId: string; modelId: string | null; paused: boolean; resumed: boolean } | null =
-    null
+  let pendingUpdate: PendingEngineUpdate | null = null
+  // The engine manager's "a job runs" test, for the post-update hook's prune (record §6.6 "The prune": it runs only
+  // when no engine job runs; T8.5a).
+  setEngineJobProbe(() => engine.activeJob() !== null)
+
+  /**
+   * F-31 (record §6.6 "The switch"; T8.5a): what a job that writes a pin folder asks at its switch. (a) The update's busy
+   * refusal (`engineUpdateBusy`) and the lock; (b) the pause of #516, which records the model it stopped on `update`;
+   * (f) the users come back as after #516's update: the install hook on a switch that ended done, the settle listener on
+   * every other end (both read `pendingUpdate`, which the starter sets to `update`), so `resume` itself does nothing.
+   */
+  const pinSwitchFor = (update: PendingEngineUpdate): PinSwitchHooks => ({
+    busy: (families) => engineUpdateBusy(ctx, families),
+    locked: () => !workspaceAdmitsWork(ctx.workspace),
+    pause: async (families) => {
+      if (families.includes('llama_cpp')) {
+        const status = ctx.runtime.status()
+        update.modelId = status.running ? status.modelId : (status.startingModelId ?? null)
+      }
+      update.paused = true
+      await pauseEngineUsers(ctx, families)
+    },
+    resume: async () => undefined
+  })
 
   engine.onInstalled((families, programs) => {
     if (families.includes('llama_cpp')) {
@@ -351,14 +384,18 @@ export function registerEngineIpc(
    * listener otherwise).
    */
   const startEngineUpdate = async (families: EngineFamily[]): Promise<EngineDownloadJob> => {
-    if (engineUpdateBusy(ctx, families)) throw new Error(tMain('main.engine.updateBusy'))
-    const update = { jobId: '', modelId: null as string | null, paused: false, resumed: false }
+    // F-31 (record §6.6 "The switch" (a); T8.5a): a family whose job writes its pin folder is refused for a busy engine
+    // only at its switch, and only where an entry stands at `<os>@<P>`; the refusal up front stays release 1's.
+    const release1 = families.filter((f) => enginePinMode(ctx.paths.rootPath, ctx.bundledManifestsDir, f).kind === 'release1')
+    if (release1.length > 0 && engineUpdateBusy(ctx, release1)) throw new Error(tMain('main.engine.updateBusy'))
+    const update: PendingEngineUpdate = { jobId: '', modelId: null, paused: false, resumed: false }
     const job = await engine.start({
       rootPath: ctx.paths.rootPath,
       manifestsDir: ctx.bundledManifestsDir,
       gates: gates(),
       families,
       update: true,
+      pinSwitch: pinSwitchFor(update),
       beforeReplace: async () => {
         // What this job replaces (an update skips families that are already current).
         const replacing = (update.jobId && engine.get(update.jobId).families) || families
@@ -389,9 +426,11 @@ export function registerEngineIpc(
     return recheckEngines(ctx)
   })
 
+  // App-update §6.5 (T8.5a): the status read from the folders the lookup chooses, with the offer's `afterUpdate` and
+  // `interrupted`, and a damaged pin folder reported as the damaged-files problem (§6.6 "The lookup").
   ipcHandle(
     IPC.getEngineStatus,
-    (): EngineStatus => engineStatus(ctx.paths.rootPath, ctx.bundledManifestsDir)
+    (): Promise<EngineStatus> => readEngineStatus({ rootPath: ctx.paths.rootPath, manifestsDir: ctx.bundledManifestsDir })
   )
 
   /**
@@ -422,13 +461,16 @@ export function registerEngineIpc(
     })
   })
 
-  const startEngineJob = (request: ReturnType<typeof parseEngineDownloadRequest>): Promise<EngineDownloadJob> => {
+  const startEngineJob = async (request: ReturnType<typeof parseEngineDownloadRequest>): Promise<EngineDownloadJob> => {
     // #516: an update downloads first and pauses the engine's users only for the swap.
     if (request.update) return startEngineUpdate(request.families ?? [])
-    return engine.start({
+    // F-31 (T8.5a): an install or a reinstall that writes a pin folder pauses at its switch as an update does.
+    const update: PendingEngineUpdate = { jobId: '', modelId: null, paused: false, resumed: false }
+    const job = await engine.start({
       rootPath: ctx.paths.rootPath,
       manifestsDir: ctx.bundledManifestsDir,
       gates: gates(),
+      pinSwitch: pinSwitchFor(update),
       ...request,
       // #678: what the reinstall replaces — the builds the OS refused, the `cpu/` net included.
       ...(request.reinstall ? { reinstallBuilds: refusedBuilds(request.families ?? []) } : {}),
@@ -447,6 +489,9 @@ export function registerEngineIpc(
       // kiwix-serve / kiwix-manage child executes from — refused while one is registered.
       kiwixToolsActive: kiwixToolsInUse()
     })
+    update.jobId = job.jobId
+    pendingUpdate = update
+    return job
   }
 
   ipcHandle(IPC.downloadEngine, async (_e, raw?: unknown): Promise<EngineDownloadJob> => {

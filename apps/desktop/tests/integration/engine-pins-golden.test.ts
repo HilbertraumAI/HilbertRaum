@@ -1,0 +1,1070 @@
+import { describe, expect, it, vi } from 'vitest'
+import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative, sep } from 'node:path'
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
+
+// App-update T8.5a (F-31, record docs/app-updates.md §6.6 "P8's engine-folder values", §6.5 "P8's engine values after an
+// update"; F-33's install half): the engine pin folders against T8.0h's goldens tests/fixtures/updates/engine-pins/
+// (pin, complete, lookup, mode, removal, cleanup, install, prune, release1) and engine-offer/offer.json's status. Every
+// expected value is read from the golden; the drive, the bundled yaml (`ctx.bundledManifestsDir`), the archives and the
+// kept envelopes are made from world.json at test time (the key pair is made here and never written).
+//
+// The harness's own (engine-pins/schema.md: "How the harness intercepts the requests is its own"): a job serves each
+// archive of the bundled yaml from memory (no network); the start runs the start's cleanup beside `recoverEngineSwaps`
+// and the real post-update hook with its step (5a) as the composition root hands it in (no bundle for (2b), (2c), (6):
+// those are ../hook/'s); the switch's questions (`given`) are answered by the hooks registerEngineIpc hands in; a write
+// fault in the stage is the extractor's failure; F-31's file-system calls go through `EnginePinFs`, recorded for `acts`.
+// Values owned by other tasks are left to them: `audit` (T8.5b), `linesOf['drive-definitions']` and the drive's yaml and
+// notices (T8.4), `window` other than a job's message (part B).
+
+type Os = 'win32' | 'darwin' | 'linux'
+type Json = Record<string, unknown>
+type Entry = Json
+type Entries = Map<string, Entry>
+
+const spies = vi.hoisted(() => ({ events: [] as string[], free: { value: null as number | null } }))
+
+vi.mock('electron', () => ({
+  ipcMain: { handle: () => undefined, removeHandler: () => undefined },
+  app: { getVersion: () => '0.0.0-test', isPackaged: false, getPath: () => '' }
+}))
+// The flush of every staged file and marker (the install's W-30 row), CF-35's invalidations, and the free space of
+// install.json in07 (`host.free`), each observed at its owner.
+vi.mock('../../src/main/services/assets', async (importOriginal) => {
+  const orig = await importOriginal<typeof import('../../src/main/services/assets')>()
+  return {
+    ...orig,
+    flushToDeviceAsync: async (path: string) => {
+      spies.events.push(`flush ${path}`)
+      await orig.flushToDeviceAsync(path)
+    }
+  }
+})
+vi.mock('../../src/main/services/binary-verifier', async (importOriginal) => {
+  const orig = await importOriginal<typeof import('../../src/main/services/binary-verifier')>()
+  return {
+    ...orig,
+    invalidateBinaryVerification: (path: string) => {
+      spies.events.push(`invalidate ${path}`)
+      orig.invalidateBinaryVerification(path)
+    }
+  }
+})
+vi.mock('../../src/main/services/disk-space', async (importOriginal) => {
+  const orig = await importOriginal<typeof import('../../src/main/services/disk-space')>()
+  return { ...orig, freeBytes: async (path: string) => spies.free.value ?? (await orig.freeBytes(path)) }
+})
+
+import type { FetchFn } from '../../src/main/services/assets'
+import { readEngineStatus } from '../../src/main/services/engine-offer'
+import {
+  cleanUpEngineStages,
+  clearEngineInstallInterrupted,
+  enginePinFolders,
+  enginePinMode,
+  enginePruneStep,
+  hostFamilyPlans,
+  NODE_ENGINE_PIN_FS,
+  pinFolderComplete,
+  pinOf,
+  setEnginePinBundle,
+  type EnginePinFs
+} from '../../src/main/services/engine-pins'
+import { tMain } from '../../src/main/services/i18n'
+import { EngineDownloadManager, makeTarExtractor, recoverEngineSwaps, type EngineJobEnd, type PinSwitchHooks } from '../../src/main/services/runtime-download'
+import { engineProblemFor, resetEngineProblemsForTest } from '../../src/main/services/runtime/engine-load'
+import { llamaServerBinaryName, llamaServerDir, resolveCpuFallbackServerPath } from '../../src/main/services/runtime/sidecar'
+import { whisperCliBinaryName, whisperCliDir } from '../../src/main/services/transcriber/cli'
+import { readKeptEnvelope } from '../../src/main/services/updates/kept-envelope'
+import { createPostUpdateHook } from '../../src/main/services/updates/post-update'
+import { NODE_RECONCILE_FS } from '../../src/main/services/updates/reconcile'
+import { formatRegisteredLine } from '../../src/main/services/updates/update-log'
+import { kiwixServeBinaryName, kiwixToolsDir } from '../../src/main/services/zim/tools'
+import { validateRuntimeSources, type RuntimeFamily } from '../../src/shared/runtime-sources'
+import { offeredEngineFamilies } from '../../src/shared/engine-offer'
+import { makeTarGz, makeZip } from '../helpers/archives'
+import { tempRoot } from '../helpers/db-fixtures'
+import { UNSEEN_JUNCTIONS } from '../helpers/folder-links'
+import { testBudgetMs, until, within } from '../helpers/hang-budget'
+import { DESKTOP_ROOT, REPO_ROOT } from '../helpers/repo-files'
+import { envelopeBytes, makeBundleSigners } from '../helpers/update-bundles'
+import { keySet } from '../helpers/update-inputs'
+
+// ---- the goldens
+
+const FIXTURES = join(DESKTOP_ROOT, 'tests', 'fixtures', 'updates')
+const golden = <T>(rel: string): T => JSON.parse(readFileSync(join(FIXTURES, ...rel.split('/')), 'utf8')) as T
+
+interface Copy {
+  family: string
+  os: string
+  pin: string
+  net: boolean
+  files: Record<string, { text: string }>
+  marker: Json
+  markerText: string
+}
+interface World {
+  osdir: { map: Record<Os, string> }
+  families: { map: Record<string, { dir: string; optional: boolean; netOn: string[] }> }
+  versions: { pins: Record<string, Record<string, string>> }
+  copies: { entries: Record<string, Copy> }
+  archives: { entries: Record<string, { name: string; holds: string; kind: 'zip' | 'tar.gz'; url: string }> }
+  yaml: { templates: Record<string, string> }
+  texts: { entries: Record<string, { text: string }> }
+  bases: { entries: Record<string, { extends?: string; entries: Record<string, Entry | null> }> }
+}
+interface Fault {
+  op: string
+  path: string
+  code: string
+  syscall: string
+  every?: boolean
+}
+interface Case {
+  id: string
+  host?: { os?: string[]; running?: string; packaged?: boolean; workspace?: string; free?: string }
+  yamlChange?: Record<string, Json>
+  drive?: { base: string; set?: Record<string, Entry | null> }
+  outsideHolds?: Record<string, Entry>
+  event: {
+    start?: boolean
+    status?: boolean
+    screen?: string
+    resolve?: string | string[]
+    resolves?: number
+    between?: { set: Record<string, Entry | null> }
+    job?: { families: string[]; kind: 'install' | 'update' | 'reinstall'; way: string }
+    given?: string
+    during?: { after: string; set: Record<string, Entry | null> }
+    faults?: Fault[]
+  }
+  expect?: Expect
+  expectByOs?: Record<string, Expect>
+}
+type Expect = Json & {
+  complete?: boolean
+  runsFrom?: Record<string, string>
+  net?: string
+  status?: Json
+  mode?: string
+  after?: { paths?: Record<string, unknown>; rest?: string; unstated?: string[] }
+  acts?: Json[]
+  order?: string[]
+  jobEnd?: Json | string
+  paused?: string[]
+  resumed?: boolean
+  invalidated?: string
+  linesOf?: Record<string, string[]>
+  first?: Expect
+  second?: Expect
+  before?: Expect
+  then?: unknown
+  plan?: string[]
+  window?: Json
+}
+
+const WORLD = golden<World>('engine-pins/world.json')
+const casesOf = (rel: string): Case[] => golden<{ cases: Case[] }>(rel).cases
+const PIN = golden<{
+  shape: { vectors: Array<{ in: string; pin: string | null }> }
+  spelling: { rows: Json[]; recordExamples: Json[] }
+  extractTo: { rows: Array<{ family: string; os: string; arch: string; backend: string; extractTo: string; main: boolean }> }
+  noShape: { cases: Case[] }
+}>('engine-pins/pin.json')
+
+// ---- the host
+
+const OS = process.platform as Os
+const RT = WORLD.osdir.map[OS]
+const EXE = OS === 'win32' ? '.exe' : ''
+const OTHER_RT = Object.values(WORLD.osdir.map).find((rt) => rt !== RT)!
+/** The world's builds: win and linux x64, mac arm64; another host architecture has no build of the world's yaml. */
+const WORLD_ARCH = OS === 'darwin' ? 'arm64' : 'x64'
+const ARCH_OK = process.arch === WORLD_ARCH
+const NOW = new Date('2026-12-20T10:00:00.000Z')
+
+const SIGNERS = makeBundleSigners()
+const KEYS = keySet([SIGNERS.test.spki.toString('base64')])
+const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
+
+/** Whether this account may make a symbolic link (Windows grants it to an elevated process or in developer mode). */
+const SYMLINKS = ((): boolean => {
+  const dir = tempRoot('engine-pins-link-probe')
+  try {
+    mkdirSync(join(dir, 'target'))
+    symlinkSync(join(dir, 'target'), join(dir, 'link'), 'dir')
+    return true
+  } catch {
+    return false
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})()
+const VOLUME_JUNCTION = UNSEEN_JUNCTIONS[0]
+
+const fill = (text: string): string =>
+  text.replaceAll('{other.rt}', OTHER_RT).replaceAll('{rt}', RT).replaceAll('{RT}', RT.toUpperCase()).replaceAll('{exe}', EXE).replaceAll('{os}', OS)
+const at = (root: string, rel: string): string => join(root, ...fill(rel).split('/'))
+const relOf = (root: string, path: string): string => relative(root, path).split(sep).join('/')
+const onHost = (value: unknown): boolean => {
+  const only = typeof value === 'object' && value !== null ? (value as { onlyOn?: string[] }).onlyOn : undefined
+  return only === undefined || only.includes(OS)
+}
+
+// ---- the archives and the yaml (world.json `archives`, `yaml`)
+
+const ARCHIVES = new Map<string, Buffer>()
+const ARCHIVE_BY_URL = new Map<string, { key: string; bytes: Buffer }>()
+for (const [key, archive] of Object.entries(WORLD.archives.entries)) {
+  const copy = WORLD.copies.entries[archive.holds]!
+  const files = Object.entries(copy.files).map(([name, f]) => ({ name, data: Buffer.from(f.text, 'utf8') }))
+  const bytes = archive.kind === 'zip' ? makeZip(files) : makeTarGz(files.map((f) => ({ ...f, mode: 0o755 })))
+  ARCHIVES.set(key, bytes)
+  ARCHIVE_BY_URL.set(archive.url, { key, bytes })
+}
+const REPO_YAML = parseYaml(readFileSync(join(REPO_ROOT, 'model-manifests', 'runtime-sources.yaml'), 'utf8')) as Record<string, Json>
+
+/** A version's yaml template, filled with the archives of that version's own pins (schema.md `yaml:<version>`). */
+function yamlOf(version: string, change?: Record<string, Json>): string {
+  const pins = WORLD.versions.pins[version]!
+  const archiveFor = (name: string): Buffer => {
+    const keys = Object.entries(WORLD.archives.entries).filter(([, a]) => a.name === name).map(([k]) => k)
+    const own = keys.find((k) => pins[k.split(':')[0]!] === k.split(':')[2]) ?? keys[0]
+    if (own === undefined) throw new Error(`no archive ${name}`)
+    return ARCHIVES.get(own)!
+  }
+  const text = WORLD.yaml.templates[version]!
+    .replace(/\{sha256:([^}]+)\}/g, (_m, name: string) => sha256(archiveFor(name)))
+    .replace(/\{size:([^}]+)\}/g, (_m, name: string) => String(archiveFor(name).length))
+  const doc = parseYaml(text) as Record<string, Json>
+  // schema.md: a key the validator needs and the template lacks comes from the repo's own yaml.
+  for (const [family, block] of Object.entries(doc)) {
+    const repo = REPO_YAML[family]
+    if (repo && typeof block === 'object' && block !== null) for (const [k, v] of Object.entries(repo)) if (!(k in block) && k !== 'builds' && k !== 'version') block[k] = v
+  }
+  for (const [family, what] of Object.entries(change ?? {})) {
+    const block = doc[family] as Json & { builds: Json[] }
+    if (typeof what.version === 'string') block.version = what.version
+    if (typeof what.build === 'string') {
+      const url = WORLD.archives.entries[fill(what.build)]!.url
+      const build = block.builds.find((b) => b.url === url)!
+      build.sha256 = sha256(Buffer.from('another file\n'))
+    }
+  }
+  const out = stringifyYaml(doc)
+  expect(validateRuntimeSources(parseYaml(out)).ok, `the filled yaml of ${version} validates`).toBe(true)
+  return out
+}
+
+// ---- the drive (schema.md "The drive")
+
+function chainOf(base: string): Entries {
+  const b = WORLD.bases.entries[base]
+  if (b === undefined) throw new Error(`no base ${base}`)
+  const entries: Entries = b.extends ? chainOf(b.extends) : new Map()
+  for (const [path, entry] of Object.entries(b.entries)) setEntry(entries, fill(path), entry)
+  return entries
+}
+function setEntry(entries: Entries, path: string, entry: Entry | null): void {
+  for (const key of [...entries.keys()]) if (key === path || key.startsWith(`${path}/`)) entries.delete(key)
+  if (entry !== null && onHost(entry)) entries.set(path, entry)
+}
+function entryBytes(entry: Entry, base: Entries): Buffer {
+  if (typeof entry.t === 'string') return Buffer.from(WORLD.texts.entries[entry.t]!.text, 'utf8')
+  if (typeof entry.file === 'string') return Buffer.from(`file ${entry.file}\n`, 'latin1')
+  if (typeof entry.text === 'string') return Buffer.from(entry.text, 'utf8')
+  if (entry.empty === true) return Buffer.alloc(0)
+  if (typeof entry.yaml === 'string') return Buffer.from(yamlOf(entry.yaml), 'utf8')
+  if (typeof entry.copyFile === 'string') return Buffer.from(WORLD.copies.entries[fill(entry.copyFile)]!.files[fill(entry.file as string)]!.text, 'utf8')
+  if (typeof entry.archivePart === 'string') return ARCHIVES.get(fill(entry.archivePart))!.subarray(0, entry.bytes as number)
+  if (typeof entry.envelope === 'object' && entry.envelope !== null) {
+    const spec = entry.envelope as { version: string; signer: 'embedded' | 'unknown'; lists: string[]; engines?: Json }
+    // Each listed app as the base holds it: at the root, or in updates/previous/ after a "Go back" (went-back-1.0.0).
+    const files = spec.lists.map((name) => {
+      const bytes = entryBytes((base.get(name) ?? base.get(`updates/previous/${name}`))!, base)
+      return { name, size: bytes.length, sha256: sha256(bytes) }
+    })
+    const payload = { format: 1, product: 'hilbertraum', kind: 'release', channel: 'stable', version: spec.version, issued: '2026-11-20T08:00:00Z', files, ...(spec.engines ? { engines: spec.engines } : {}) }
+    return envelopeBytes(Buffer.from(JSON.stringify(payload)), { sign: spec.signer === 'embedded' ? 'test' : 'other' }, SIGNERS)
+  }
+  if (typeof entry.record === 'object' && entry.record !== null) {
+    const record = { ...(entry.record as Json) }
+    if (typeof record.files === 'string') record.files = []
+    return Buffer.from(`${JSON.stringify(record, null, 2)}\n`, 'utf8')
+  }
+  throw new Error(`an entry this harness does not build: ${JSON.stringify(entry)}`)
+}
+
+/** A copy's folder (schema.md `copy`): its files, its marker, and the case's changes to it. */
+function writeCopy(dir: string, entry: Entry): void {
+  const copy = WORLD.copies.entries[fill(entry.copy as string)]
+  if (copy === undefined) throw new Error(`no copy ${String(entry.copy)}`)
+  mkdirSync(dir, { recursive: true })
+  const drop = new Set(((entry.drop as string[] | undefined) ?? []).map(fill))
+  for (const [name, f] of Object.entries(copy.files)) {
+    if (drop.has(name)) continue
+    mkdirSync(dirname(join(dir, name)), { recursive: true })
+    writeFileSync(join(dir, name), f.text)
+  }
+  for (const [name, e] of Object.entries((entry.replace as Record<string, Entry> | undefined) ?? {})) {
+    const p = join(dir, fill(name))
+    rmSync(p, { force: true, recursive: true })
+    if (e.dir === true) mkdirSync(p, { recursive: true })
+    else writeFileSync(p, entryBytes(e, new Map()))
+  }
+  for (const [name, e] of Object.entries((entry.add as Record<string, Entry> | undefined) ?? {})) writeFileSync(join(dir, fill(name)), entryBytes(e, new Map()))
+  const marker = join(dir, '.hilbertraum-runtime.json')
+  const m = entry.marker
+  if (m === 'absent') return
+  if (m === 'folder') mkdirSync(marker)
+  else if (typeof m === 'object' && m !== null) writeFileSync(marker, (m as { text: string }).text)
+  else if (typeof entry.markerSet === 'object' && entry.markerSet !== null) writeFileSync(marker, `${JSON.stringify({ ...copy.marker, ...(entry.markerSet as Json) })}\n`)
+  else writeFileSync(marker, copy.markerText)
+}
+
+interface Drive {
+  readonly root: string
+  readonly outside: string
+  readonly bundle: string
+  readonly resources: string
+  readonly running: string
+}
+
+/** Whether this host can make every entry the case names (a link needs the privilege on Windows). */
+function canMake(c: Case): boolean {
+  const sets = [c.drive?.set ?? {}, c.event.during?.set ?? {}, c.event.between?.set ?? {}]
+  for (const set of sets) {
+    for (const raw of Object.values(set)) {
+      if (raw === null || !onHost(raw)) continue
+      const entry = (typeof raw.perOs === 'object' && raw.perOs !== null ? (raw.perOs as Record<string, Entry>)[OS] : raw) as Entry
+      if (typeof entry.link === 'string' && !SYMLINKS) return false
+      if (typeof entry.linkTo === 'string' && OS !== 'win32' && !SYMLINKS) return false
+      if (entry.byVolume === true && !(VOLUME_JUNCTION?.[2] ?? false)) return false
+    }
+  }
+  return true
+}
+
+function writeEntry(d: Drive, path: string, raw: Entry, base: Entries): void {
+  const entry = (typeof raw.perOs === 'object' && raw.perOs !== null ? (raw.perOs as Record<string, Entry>)[OS] : raw) as Entry
+  const target = at(d.root, path)
+  mkdirSync(dirname(target), { recursive: true })
+  if (typeof entry.copy === 'string') return writeCopy(target, entry)
+  if (entry.dir === true) return void mkdirSync(target, { recursive: true })
+  const linkTarget = (to: string, outside: boolean): string => {
+    const t = outside ? at(d.outside, to) : at(d.root, to)
+    mkdirSync(t, { recursive: true })
+    return t
+  }
+  if (typeof entry.linkTo === 'string') {
+    const t = linkTarget(entry.linkTo, entry.outside === true)
+    return symlinkSync(t, target, OS === 'win32' ? 'junction' : 'dir')
+  }
+  if (typeof entry.junction === 'string') {
+    const t = linkTarget(entry.junction, entry.outside === true)
+    if (entry.byVolume === true) return VOLUME_JUNCTION![1](t, target)
+    return symlinkSync(t, target, 'junction')
+  }
+  if (typeof entry.link === 'string') return symlinkSync(linkTarget(entry.link, entry.outside === true), target, 'dir')
+  writeFileSync(target, entryBytes(entry, base))
+}
+
+function makeDrive(c: Case): Drive {
+  const top = tempRoot('engine-pins')
+  const d: Drive = { root: join(top, 'drive'), outside: join(top, 'outside'), bundle: join(top, 'resources', 'model-manifests'), resources: join(top, 'resources'), running: '' }
+  const base = chainOf(c.drive!.base)
+  const entries = new Map(base)
+  for (const [path, entry] of Object.entries(c.drive!.set ?? {})) setEntry(entries, fill(path), entry)
+  mkdirSync(d.root, { recursive: true })
+  mkdirSync(d.outside, { recursive: true })
+  for (const [path, entry] of [...entries].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) writeEntry(d, path, entry, base)
+  for (const [path, entry] of Object.entries(c.outsideHolds ?? {})) writeCopy(at(d.outside, path), entry)
+  const running = c.host?.running ?? /(\d+\.\d+\.\d+)$/.exec(c.drive!.base)![1]!
+  mkdirSync(d.bundle, { recursive: true })
+  writeFileSync(join(d.bundle, 'runtime-sources.yaml'), yamlOf(running, c.yamlChange))
+  return { ...d, running }
+}
+
+function applySet(d: Drive, set: Record<string, Entry | null>): void {
+  for (const [path, entry] of Object.entries(set)) {
+    const p = at(d.root, path)
+    try {
+      if (isLink(p)) {
+        // the link alone, never what it reaches
+        if (OS === 'win32') rmdirSync(p)
+        else unlinkSync(p)
+      } else rmSync(p, { recursive: true, force: true })
+    } catch {
+      /* nothing stood there */
+    }
+    if (entry !== null && onHost(entry)) writeEntry(d, path, entry, new Map())
+  }
+}
+/** A link of any kind at `p` (a junction to a volume path reads as a folder to `lstat`; `readlink` still reads it). */
+const isLink = (p: string): boolean => {
+  try {
+    readlinkSync(p)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Every entry under `root`, by its path: a folder, a link (never followed), or a file with its SHA-256. */
+function snapshot(root: string): Map<string, string> {
+  const out = new Map<string, string>()
+  const walk = (dir: string): void => {
+    let names: string[]
+    try {
+      names = readdirSync(dir)
+    } catch {
+      return
+    }
+    for (const name of names) {
+      const p = join(dir, name)
+      const info = lstatSync(p)
+      const key = relOf(root, p)
+      if (info.isSymbolicLink()) out.set(key, `link ${readlinkSync(p)}`)
+      else if (info.isDirectory()) {
+        let link: string | null = null
+        try {
+          link = readlinkSync(p)
+        } catch {
+          link = null
+        }
+        if (link !== null) out.set(key, `link ${link}`)
+        else {
+          out.set(key, 'dir')
+          walk(p)
+        }
+      } else out.set(key, `file ${sha256(readFileSync(p))}`)
+    }
+  }
+  walk(root)
+  return out
+}
+const under = (key: string, path: string): boolean => key === path || key.startsWith(`${path}/`)
+
+// ---- the run of one case
+
+interface Run {
+  readonly d: Drive
+  readonly acts: Json[]
+  readonly lines: string[]
+  readonly paused: string[]
+  resumed: boolean
+  jobEnd: { job: ReturnType<EngineDownloadManager['get']>; end: EngineJobEnd } | null
+  fetched: string[]
+  jobRuns: boolean
+  modeBefore: Record<string, string>
+  /** A job refused before it existed: the refusal's words. */
+  refused: string | null
+}
+
+const errnoOf = (f: Fault): Error => Object.assign(new Error(`${f.code}: ${f.syscall} (a fault the harness made)`), { code: f.code, syscall: f.syscall })
+
+/** F-31's file-system calls, recorded (`acts`) and failing where the case's `faults` say. */
+function pinFsFor(r: Run, faults: readonly Fault[], onMkdir?: (path: string) => void): EnginePinFs {
+  const base = NODE_ENGINE_PIN_FS
+  const fault = (op: string, path: string): Fault | undefined => faults.find((f) => f.op === op && at(r.d.root, f.path) === path)
+  return {
+    lstat: (p) => base.lstat(p),
+    readdir: (p) => base.readdir(p),
+    unlink: async (p) => {
+      await base.unlink(p)
+      r.acts.push({ unlink: p })
+    },
+    rmdir: async (p) => {
+      const f = fault('rm', p)
+      if (f) throw errnoOf(f)
+      await base.rmdir(p)
+      r.acts.push({ rmdir: p })
+    },
+    rmRecursive: async (p) => {
+      const f = fault('rm', p)
+      if (f) throw errnoOf(f)
+      await base.rmRecursive(p)
+      r.acts.push({ rmRecursive: p })
+      spies.events.push(`rmRecursive ${p}`)
+    },
+    mkdir: async (p) => {
+      await base.mkdir(p)
+      r.acts.push({ mkdir: p })
+      spies.events.push(`mkdir ${p}`)
+      onMkdir?.(p)
+    },
+    rename: async (a, b) => {
+      const f = fault('rename', a)
+      if (f) throw errnoOf(f)
+      await base.rename(a, b)
+      r.acts.push({ rename: [a, b] })
+      spies.events.push(`rename ${a} ${b}`)
+    }
+  }
+}
+
+function newRun(d: Drive): Run {
+  return { d, acts: [], lines: [], paused: [], resumed: false, jobEnd: null, fetched: [], jobRuns: false, modeBefore: {}, refused: null }
+}
+
+/** One start (schema.md `start`): the start's cleanup beside `recoverEngineSwaps`, then the post-update hook. */
+async function start(r: Run, c: Case, faults: readonly Fault[] = []): Promise<void> {
+  clearEngineInstallInterrupted() // a new process: nothing is known of a cut-off install yet
+  setEnginePinBundle(r.d.bundle)
+  recoverEngineSwaps(r.d.root, r.d.bundle, { log: () => undefined, warn: () => undefined })
+  const fs = pinFsFor(r, faults)
+  await cleanUpEngineStages({ rootPath: r.d.root, bundledDir: r.d.bundle, platform: OS, fs })
+  const hook = createPostUpdateHook({
+    packaged: c.host?.packaged ?? true,
+    resourcesPath: r.d.resources,
+    bundledManifestsDir: null,
+    fs: NODE_RECONCILE_FS,
+    steps: { prune: enginePruneStep({ bundledDir: r.d.bundle, fs, stagingFs: NODE_RECONCILE_FS, readKept: readKeptEnvelope, jobRuns: () => r.jobRuns }) }
+  })
+  await hook.run({
+    root: r.d.root,
+    updatesDir: join(r.d.root, 'updates'),
+    platform: OS,
+    system: OS,
+    runningVersion: r.d.running,
+    keys: KEYS,
+    envelopes: new Map(),
+    log: (event, fields) => {
+      const line = formatRegisteredLine(event, fields, { platform: OS, now: NOW })
+      if (line !== null) r.lines.push(line.replace(/\s+t=\S+\s*$/, ''))
+    }
+  })
+}
+
+/** What the rows the goldens do not reach change about a job (the download way's gates, archive and switch-off). */
+interface JobOptions {
+  /** The gates the engine IPC hands the start (`gates()`: the policy and the internet switch, off while locked). */
+  readonly gates?: { readonly policyAllows: boolean; readonly settingAllows: boolean }
+  /** The bytes served for an archive; default the world's. */
+  readonly served?: (bytes: Buffer) => Buffer
+  /** At each archive request, with the manager (#782's switch-off during the download). */
+  readonly atFetch?: (mgr: EngineDownloadManager) => void
+}
+
+/** One engine job from the window (schema.md `job`), with the switch's answers the case's `given` names. */
+async function job(r: Run, c: Case, spec: NonNullable<Case['event']['job']>, opts: JobOptions = {}): Promise<void> {
+  setEnginePinBundle(r.d.bundle)
+  const given = c.event.given ?? ''
+  const faults = c.event.faults ?? []
+  const during = c.event.during
+  const busy = /an answer runs/.test(given)
+  const hooks: PinSwitchHooks = {
+    busy: () => busy,
+    locked: () => c.host?.workspace === 'locked',
+    pause: async (families) => {
+      r.paused.push(...families)
+    },
+    resume: async () => {
+      r.resumed = true
+    }
+  }
+  const onMkdir = during && /made `.*\.download`/.test(during.after) ? (p: string): void => {
+    if (p.endsWith('.download')) applySet(r.d, during.set)
+  } : undefined
+  const fetchImpl = (async (url: string | URL | Request) => {
+    const hit = ARCHIVE_BY_URL.get(String(url))
+    r.fetched.push(hit?.key ?? String(url))
+    spies.events.push(`fetch ${String(url)}`)
+    opts.atFetch?.(mgr)
+    if (!hit) return new Response('', { status: 404 })
+    const bytes = new Uint8Array(opts.served ? opts.served(hit.bytes) : hit.bytes)
+    return new Response(bytes, { status: 200, headers: { 'content-length': String(bytes.length) } })
+  }) as unknown as FetchFn
+  const real = makeTarExtractor()
+  const mgr: EngineDownloadManager = new EngineDownloadManager({
+    fetchImpl,
+    pinFs: pinFsFor(r, faults, onMkdir),
+    extractImpl: async (archive, dest, signal, log) => {
+      await real(archive, dest, signal, log)
+      for (const f of faults.filter((x) => x.op === 'write')) if (dirname(at(r.d.root, f.path)) === dest) throw errnoOf(f)
+    }
+  })
+  for (const family of spec.families) r.modeBefore[family] = enginePinMode(r.d.root, r.d.bundle, family as RuntimeFamily, OS).kind
+  const settled = new Promise<{ job: ReturnType<EngineDownloadManager['get']>; end: EngineJobEnd }>((resolve) => mgr.onSettled((j, end) => resolve({ job: j, end })))
+  if (c.host?.free !== undefined) spies.free.value = 1
+  try {
+    try {
+      await mgr.start({
+        rootPath: r.d.root,
+        manifestsDir: r.d.bundle,
+        gates: opts.gates ?? { policyAllows: true, settingAllows: true },
+        families: spec.families as RuntimeFamily[],
+        ...(spec.kind === 'update' ? { update: true } : spec.kind === 'reinstall' ? { reinstall: true } : {}),
+        pinSwitch: hooks
+      })
+    } catch (error) {
+      // Refused before a job exists (ns02: nothing of the family to install): no job end, the refusal's words kept.
+      r.refused = error instanceof Error ? error.message : String(error)
+      return
+    }
+    if (during && /the job started/.test(during.after)) applySet(r.d, during.set)
+    r.jobEnd = await within(settled, `${c.id}: the job's end`, 30_000)
+    await until(() => mgr.activeJob() === null, `${c.id}: the manager is free`)
+  } finally {
+    spies.free.value = null
+  }
+}
+
+/** The path each family's program is resolved to now (the lookup at every resolve). */
+function runsFrom(d: Drive, family: string): string {
+  if (family === 'llama_cpp') return relOf(d.root, join(llamaServerDir(d.root, OS), llamaServerBinaryName(OS)))
+  if (family === 'whisper_cpp') return relOf(d.root, join(whisperCliDir(d.root, OS), whisperCliBinaryName(OS)))
+  return relOf(d.root, join(kiwixToolsDir(d.root, OS), kiwixServeBinaryName(OS)))
+}
+function complete(d: Drive, family: string): boolean {
+  const pin = pinOf(WORLD.versions.pins[d.running]![family])!
+  const plans = hostFamilyPlans(d.root, d.bundle, family as RuntimeFamily, OS, process.arch)
+  return plans !== null && pinFolderComplete(enginePinFolders(d.root, family as RuntimeFamily, pin, OS), plans)
+}
+
+// ---- the expected end
+
+const RELATION: Record<string, string> = { same: 'current', older: 'older', newer: 'newer', unknown: 'unknown' }
+
+async function checkStatus(label: string, d: Drive, want: Json): Promise<void> {
+  const status = await readEngineStatus({ rootPath: d.root, manifestsDir: d.bundle, runningVersion: d.running, platform: OS, arch: process.arch })
+  for (const [key, value] of Object.entries(want)) {
+    if (key === 'afterUpdate') expect(status.afterUpdate, `${label}: afterUpdate`).toBe(value)
+    else if (key === 'interrupted') expect(status.interrupted, `${label}: interrupted`).toBe(value)
+    else if (key === 'offered') {
+      const problems = ['llama_cpp', 'whisper_cpp'].filter((f) => engineProblemFor(f as 'llama_cpp') !== null)
+      expect(offeredEngineFamilies(status, problems), `${label}: offered`).toEqual(value)
+    } else {
+      const v = status.engineVersions?.find((e) => e.family === key)
+      const w = value as Json
+      if ('installed' in w) expect(v?.installed ?? null, `${label}: ${key} installed`).toBe(w.installed)
+      if ('relation' in w) expect(v?.relation, `${label}: ${key} relation`).toBe(RELATION[w.relation as string])
+      if ('problem' in w) {
+        const problem = key === 'kiwix_tools' ? null : engineProblemFor(key as 'llama_cpp')
+        if (w.problem === 'none') expect(problem, `${label}: ${key} problem`).toBeNull()
+        else expect(problem?.reason, `${label}: ${key} problem`).toBe('files-damaged')
+      }
+    }
+  }
+}
+
+function checkInstalled(label: string, d: Drive, path: string, copy: Copy): void {
+  const dir = at(d.root, path)
+  const files: string[] = []
+  const walk = (p: string): void => {
+    for (const name of readdirSync(p)) {
+      const q = join(p, name)
+      if (!copy.net && name === 'cpu' && p === dir && WORLD.families.map[copy.family]!.netOn.includes(RT)) continue
+      if (lstatSync(q).isDirectory()) walk(q)
+      else files.push(relOf(dir, q))
+    }
+  }
+  walk(dir)
+  expect(files.sort(), `${label}: ${path} holds exactly the copy's files and its marker`).toEqual([...Object.keys(copy.files), '.hilbertraum-runtime.json'].sort())
+  for (const [name, f] of Object.entries(copy.files)) expect(readFileSync(join(dir, name), 'utf8'), `${label}: ${path}/${name}`).toBe(f.text)
+  const marker = JSON.parse(readFileSync(join(dir, '.hilbertraum-runtime.json'), 'utf8')) as Json
+  expect(marker.version, `${label}: ${path}'s marker version`).toBe(copy.pin)
+  expect(marker.binaries, `${label}: ${path}'s marker binaries`).toEqual((copy.marker as { binaries: unknown }).binaries)
+}
+
+/** Paths other tasks own (T8.4: the drive's yaml and notices). */
+const OWNED_ELSEWHERE = (path: string): boolean => path.startsWith('model-manifests/') || path === 'DRIVE-NOTICES.md'
+
+function checkAfter(label: string, d: Drive, want: NonNullable<Expect['after']>, before: Map<string, string>): void {
+  const now = snapshot(d.root)
+  const named: string[] = []
+  for (const [raw, value] of Object.entries(want.paths ?? {})) {
+    const path = fill(raw)
+    named.push(path)
+    if (!onHost(value) || OWNED_ELSEWHERE(path)) continue
+    const subtree = (snap: Map<string, string>): string[] => [...snap].filter(([k]) => under(k, path)).map(([k, v]) => `${k} ${v}`).sort()
+    if (value === 'absent') expect(now.has(path), `${label}: ${path} absent`).toBe(false)
+    else if (value === 'present') expect(now.has(path), `${label}: ${path} present`).toBe(true)
+    else if (value === 'unchanged') expect(subtree(now), `${label}: ${path} unchanged`).toEqual(subtree(before))
+    else if (typeof value === 'object' && value !== null && ('installed' in value || 'installedOf' in value)) {
+      let copy: Copy
+      if ('installed' in value) copy = WORLD.copies.entries[fill((value as { installed: string }).installed)]!
+      else {
+        const familyDir = path.split('/')[1]!
+        const family = Object.entries(WORLD.families.map).find(([, f]) => f.dir === familyDir)![0]
+        const pin = WORLD.versions.pins[d.running]![family]!
+        copy = Object.values(WORLD.copies.entries).find((x) => x.family === family && x.os === RT && !x.net && x.pin === pin)!
+      }
+      checkInstalled(label, d, path, copy)
+    } else throw new Error(`${label}: an after value this harness does not read: ${JSON.stringify(value)}`)
+  }
+  if (want.rest === 'runtime') {
+    const skip = [...named, ...(want.unstated ?? []).map(fill)]
+    // A named path's own folders above it go with it (in11: `runtime/kiwix-tools/` made for the first pin folder there).
+    const above = (k: string): boolean => named.some((p) => p.startsWith(`${k}/`))
+    const rest = (snap: Map<string, string>): string[] =>
+      [...snap].filter(([k]) => k.startsWith('runtime/') && !skip.some((p) => under(k, p)) && !above(k)).map(([k, v]) => `${k} ${v}`).sort()
+    expect(rest(now), `${label}: the rest of runtime/ as it was`).toEqual(rest(before))
+  }
+}
+
+function checkActs(label: string, c: Case, d: Drive, r: Run, want: Json[]): void {
+  const roots = Object.keys(c.drive?.set ?? {}).map(fill).filter((p) => p.startsWith('runtime/'))
+  const inside = (p: string): boolean => roots.some((root) => under(relOf(d.root, p), root))
+  const got: Json[] = []
+  for (const act of r.acts) {
+    if (typeof act.unlink === 'string' && inside(act.unlink)) {
+      const rel = relOf(d.root, act.unlink)
+      got.push(rel.endsWith('/.hilbertraum-runtime.json') ? { unlink: rel } : { removeName: rel })
+    } else if (typeof act.rmdir === 'string' && inside(act.rmdir)) got.push({ removeName: relOf(d.root, act.rmdir) })
+    else if (typeof act.rmRecursive === 'string' && inside(act.rmRecursive)) got.push({ rmRecursive: relOf(d.root, act.rmRecursive) })
+    else if (Array.isArray(act.rename) && ((act.rename as string[]).some(inside))) got.push({ rename: (act.rename as string[]).map((p) => relOf(d.root, p)) })
+  }
+  const wanted = want.map((a) => Object.fromEntries(Object.entries(a).map(([k, v]) => [k, Array.isArray(v) ? v.map((x: string) => fill(x)) : fill(v as string)])))
+  expect(got, `${label}: the acts on the entry, in order`).toEqual(wanted)
+}
+
+function checkJobEnd(label: string, r: Run, want: Json | string): void {
+  if (typeof want === 'string') return // words: "not asserted"
+  expect(r.jobEnd, `${label}: the job ended`).not.toBeNull()
+  const { job: j, end } = r.jobEnd!
+  expect(j.status, `${label}: the job's result`).toBe(want.result)
+  if (typeof want.reason === 'string') expect(end.reason, `${label}: the job's reason`).toBe(want.reason)
+  if (want.refusal === 'the busy refusal') expect(j.error, `${label}: the busy refusal`).toBe(tMain('main.engine.updateBusy'))
+}
+
+/** install.json in01's `order`, read from the acts, the flushes and the invalidations in the order they ran. */
+function checkOrder(label: string, d: Drive): void {
+  const live = join(d.root, 'runtime', 'llama.cpp', `${RT}@b13000`)
+  const ev = spies.events
+  const idx = (pred: (e: string) => boolean): number => ev.findIndex(pred)
+  const last = (pred: (e: string) => boolean): number => ev.reduce((n, e, i) => (pred(e) ? i : n), -1)
+  const mkdirAt = idx((e) => e === `mkdir ${live}.download`)
+  const firstFetch = idx((e) => e.startsWith('fetch '))
+  const rename = idx((e) => e === `rename ${live}.new ${live}`)
+  const markerFlush = idx((e) => e === `flush ${join(`${live}.new`, '.hilbertraum-runtime.json')}`)
+  expect(mkdirAt, `${label}: the download folder is made first`).toBeGreaterThanOrEqual(0)
+  expect(mkdirAt, `${label}: made before any archive is written`).toBeLessThan(firstFetch)
+  expect(markerFlush, `${label}: the main build's marker flushed`).toBeGreaterThan(last((e) => e.startsWith(`flush ${live}.new${sep}`) && !e.includes(`${sep}cpu${sep}`) && !e.endsWith('.hilbertraum-runtime.json')))
+  const stagedFiles = (dir: string): string[] => {
+    const out: string[] = []
+    const walk = (p: string): void => {
+      for (const name of readdirSync(p)) {
+        const q = join(p, name)
+        if (lstatSync(q).isDirectory()) walk(q)
+        else out.push(q)
+      }
+    }
+    walk(dir)
+    return out
+  }
+  // W-30: every file and both markers under `.new` flushed before the one rename (read where the rename put them).
+  for (const file of stagedFiles(live)) {
+    const staged = `${live}.new${file.slice(live.length)}`
+    const flushed = idx((e) => e === `flush ${staged}`)
+    expect(flushed, `${label}: ${relOf(d.root, staged)} flushed before the rename`).toBeGreaterThanOrEqual(0)
+    expect(flushed, `${label}: ${relOf(d.root, staged)} flushed before the rename`).toBeLessThan(rename)
+  }
+  if (WORLD.families.map.llama_cpp!.netOn.includes(RT)) {
+    const netMarker = idx((e) => e === `flush ${join(`${live}.new`, 'cpu', '.hilbertraum-runtime.json')}`)
+    expect(netMarker, `${label}: the net staged after the main build, its marker last in its folder`).toBeGreaterThan(markerFlush)
+    expect(netMarker).toBeGreaterThan(last((e) => e.startsWith(`flush ${join(`${live}.new`, 'cpu')}${sep}`) && !e.endsWith('.hilbertraum-runtime.json')))
+  }
+  const invalidatedPin = idx((e) => e.startsWith(`invalidate ${live}${sep}`))
+  const invalidatedR1 = idx((e) => e.startsWith(`invalidate ${join(d.root, 'runtime', 'llama.cpp', RT)}${sep}`))
+  expect(invalidatedPin, `${label}: CF-35 under the pin folder after the rename`).toBeGreaterThan(rename)
+  expect(invalidatedR1, `${label}: CF-35 under the release 1 folder after the rename`).toBeGreaterThan(rename)
+  expect(idx((e) => e === `rmRecursive ${live}.download`), `${label}: the download folder removed last`).toBeGreaterThan(Math.max(invalidatedPin, invalidatedR1))
+}
+
+function checkLines(label: string, r: Run, want: Record<string, string[]>): void {
+  for (const [event, lines] of Object.entries(want)) {
+    if (event === 'drive-definitions') continue // T8.4's
+    const got = r.lines.filter((line) => line.split(' ')[2] === event)
+    expect(got, `${label}: the ${event} lines`).toEqual(lines.map(fill))
+  }
+}
+
+async function checkThen(label: string, c: Case, r: Run, then: unknown): Promise<void> {
+  const items = Array.isArray(then) ? then : [then]
+  for (const item of items) {
+    if (typeof item !== 'object' || item === null) continue // words only
+    const t = item as { event: string; after?: Expect['after']; status?: Json }
+    const before = snapshot(r.d.root)
+    if (/start/.test(t.event)) await start(r, c)
+    else if (/an engine job starts/.test(t.event)) await job(r, c, { families: ['llama_cpp'], kind: 'update', way: 'download' })
+    else throw new Error(`${label}: a later event this harness does not run: ${t.event}`)
+    if (t.after) checkAfter(`${label} then`, r.d, t.after, before)
+    if (t.status) await checkStatus(`${label} then`, r.d, t.status)
+  }
+}
+
+/** A Windows process that holds `path` open with no sharing until released (complete.json cp16's `given`). */
+async function holdOpen(path: string): Promise<() => Promise<void>> {
+  const script = `$f=[System.IO.File]::Open('${path.replaceAll("'", "''")}','Open','Read','None'); [Console]::Out.WriteLine('held'); [void][Console]::In.ReadLine(); $f.Close()`
+  const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
+  const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()))
+  await within(
+    new Promise<void>((resolve, reject) => {
+      child.stdout.on('data', (b: Buffer) => (b.toString().includes('held') ? resolve() : undefined))
+      child.once('exit', () => reject(new Error('the holder ended before it held the file')))
+    }),
+    'the marker is held',
+    20_000
+  )
+  return async () => {
+    child.stdin.end('\n')
+    await within(exited, 'the holder lets the marker go', 20_000).catch(() => child.kill())
+  }
+}
+
+async function checkExpect(label: string, c: Case, r: Run, e: Expect, before: Map<string, string>): Promise<void> {
+  const family = (Array.isArray(c.event.resolve) ? c.event.resolve[0] : c.event.resolve) ?? c.event.job?.families[0] ?? 'llama_cpp'
+  if (e.complete !== undefined) expect(complete(r.d, family), `${label}: complete`).toBe(e.complete)
+  for (const [f, path] of Object.entries(e.runsFrom ?? {})) expect(runsFrom(r.d, f), `${label}: ${f} runs from`).toBe(fill(path))
+  if (e.net !== undefined) {
+    const net = resolveCpuFallbackServerPath(r.d.root, OS)
+    expect(net === null ? 'none' : relOf(r.d.root, net), `${label}: the net`).toBe(fill(e.net))
+  }
+  if (e.mode !== undefined) for (const f of c.event.job?.families ?? []) expect(r.modeBefore[f] === 'release1' ? 'release1' : 'pinFolder', `${label}: ${f}'s mode`).toBe(e.mode)
+  if (e.jobEnd !== undefined) checkJobEnd(label, r, e.jobEnd)
+  if (e.after) checkAfter(label, r.d, e.after, before)
+  if (e.acts) checkActs(label, c, r.d, r, e.acts)
+  if (e.order) checkOrder(label, r.d)
+  if (e.paused) expect(r.paused, `${label}: the families paused`).toEqual(e.paused)
+  if (e.resumed !== undefined) expect(r.resumed, `${label}: resumed`).toBe(e.resumed)
+  if (typeof e.window?.message === 'string') expect(r.jobEnd?.job.error, `${label}: the job's message`).toBe(tMain(e.window.message as 'main.engine.updateBusy'))
+  if (e.plan) expect(r.fetched, `${label}: the archives the job fetched`).toEqual(e.plan.map(fill))
+  if (e.invalidated) {
+    for (const path of Object.entries(e.after?.paths ?? {}).filter(([, v]) => v === 'absent').map(([p]) => fill(p))) {
+      if (!/@[^/]+$/.test(path) || /\.(new|download)$/.test(path)) continue
+      expect(spies.events.some((ev) => ev.startsWith(`invalidate ${at(r.d.root, path)}${sep}`)), `${label}: CF-35 for ${path}`).toBe(true)
+    }
+  }
+  if (e.linesOf) checkLines(label, r, e.linesOf)
+  if (e.status) await checkStatus(label, r.d, e.status)
+  if (e.then !== undefined) await checkThen(label, c, r, e.then)
+}
+
+async function runCase(c: Case): Promise<void> {
+  spies.events.length = 0
+  resetEngineProblemsForTest()
+  const d = makeDrive(c)
+  const r = newRun(d)
+  clearEngineInstallInterrupted()
+  setEnginePinBundle(d.bundle)
+  const e = c.expect ?? c.expectByOs?.[OS] ?? {}
+  try {
+    if (e.before?.runsFrom) for (const [f, path] of Object.entries(e.before.runsFrom)) expect(runsFrom(d, f), `${c.id}: before`).toBe(fill(path))
+    const before = snapshot(d.root)
+    if (c.event.start) {
+      r.jobRuns = /an engine job runs/.test(c.event.given ?? '')
+      await start(r, c, c.event.faults ?? [])
+      if (/applying/.test(c.event.given ?? '')) mkdirSync(join(d.root, 'updates', 'applying'), { recursive: true })
+    }
+    if (c.event.job) await job(r, c, c.event.job)
+    if (c.event.resolve !== undefined && (c.event.resolves ?? 1) === 2) {
+      const family = Array.isArray(c.event.resolve) ? c.event.resolve[0]! : c.event.resolve
+      let release: (() => Promise<void>) | null = null
+      if (/holds `\.hilbertraum-runtime\.json`/.test(c.event.given ?? '')) {
+        release = await holdOpen(join(at(d.root, `runtime/llama.cpp/{rt}@${WORLD.versions.pins[d.running]!.llama_cpp}`), '.hilbertraum-runtime.json'))
+      }
+      try {
+        await checkExpect(`${c.id} first`, c, r, e.first!, before)
+      } finally {
+        await release?.()
+      }
+      if (c.event.between) applySet(d, c.event.between.set)
+      await checkExpect(`${c.id} second`, c, r, e.second!, before)
+      return
+    }
+    await checkExpect(c.id, c, r, e, before)
+  } finally {
+    rmSync(dirname(d.root), { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
+  }
+}
+
+const runsHere = (c: Case): boolean => (c.host?.os ?? ['win32']).includes(OS) || c.expectByOs?.[OS] !== undefined
+
+function goldenCases(title: string, cases: readonly Case[]): void {
+  describe.skipIf(!ARCH_OK)(title, () => {
+    it.for(cases.map((c) => [c.id, c] as const))('%s', { timeout: testBudgetMs(40_000) }, async ([, c], ctx) => {
+      if (!runsHere(c) || !canMake(c)) return ctx.skip()
+      await runCase(c)
+    })
+  })
+}
+
+// ---- the rows
+
+describe('F-31 golden: the pin and its spelling (engine-pins/pin.json; record §6.6 "The pin", "The pin folder and its two work folders")', () => {
+  it.each(PIN.shape.vectors.map((v) => [JSON.stringify(v.in), v] as const))('the pin of %s', (_n, v) => {
+    expect(pinOf(v.in)).toBe(v.pin)
+  })
+  it('each family\u{2019}s folders under runtime/<family dir>/, for every system (spelling, recordExamples)', () => {
+    const root = join('R')
+    for (const row of [...PIN.spelling.rows, ...PIN.spelling.recordExamples]) {
+      const os = Object.entries(WORLD.osdir.map).find(([, rt]) => rt === row.rt)![0] as Os
+      const f = enginePinFolders(root, row.family as RuntimeFamily, row.pin as string, os)
+      const rel = (p: string): string => `${relOf(root, p)}/`
+      expect(rel(f.live)).toBe(row.pinFolder)
+      if (typeof row.download === 'string') expect(rel(f.download)).toBe(row.download)
+      if (typeof row.stage === 'string') expect(rel(f.staging)).toBe(row.stage)
+      if (typeof row.release1 === 'string') expect(rel(f.release1)).toBe(row.release1)
+      if (typeof row.marker === 'string') expect(relOf(root, join(f.live, '.hilbertraum-runtime.json'))).toBe(row.marker)
+      if (typeof row.net === 'string') expect(rel(join(f.live, 'cpu'))).toBe(row.net)
+      if (typeof row.netStage === 'string') expect(rel(join(f.staging, 'cpu'))).toBe(row.netStage)
+    }
+  })
+  it('the repo\u{2019}s own yaml extracts each main build into runtime/<family dir>/<os> and the net into <os>/cpu (extractTo)', () => {
+    for (const row of PIN.extractTo.rows) {
+      const builds = (REPO_YAML[row.family] as { builds: Json[] }).builds
+      const build = builds.find((b) => b.os === row.os && b.arch === row.arch && b.backend === row.backend)
+      expect(build?.extract_to, `${row.family} ${row.os} ${row.backend}`).toBe(row.extractTo)
+    }
+  })
+})
+
+goldenCases('F-31 golden: a family with no pin (engine-pins/pin.json noShape; record §6.6 "The pin")', PIN.noShape.cases)
+goldenCases('F-31 golden: "complete" (engine-pins/complete.json; record §6.6 "Complete")', casesOf('engine-pins/complete.json'))
+goldenCases('F-31 golden: the lookup (engine-pins/lookup.json; record §6.6 "The lookup")', casesOf('engine-pins/lookup.json'))
+goldenCases('F-31 golden: pin-folder mode (engine-pins/mode.json; record §6.6 "Pin-folder mode")', casesOf('engine-pins/mode.json'))
+goldenCases('F-31 golden: every removal under runtime/<family dir>/ (engine-pins/removal.json; record §6.6 "Every removal")', casesOf('engine-pins/removal.json'))
+goldenCases('F-31 golden: the start\u{2019}s cleanup (engine-pins/cleanup.json; record §6.6 "The start\u{2019}s cleanup", §6.5 "A cut-off install")', casesOf('engine-pins/cleanup.json'))
+goldenCases('F-31 golden: the install, the switch and cut-off installs (engine-pins/install.json; record §6.6, §6.5)', casesOf('engine-pins/install.json'))
+goldenCases('F-31 golden: the prune (engine-pins/prune.json; record §6.6 "The prune", §6.9 step (5a))', casesOf('engine-pins/prune.json'))
+goldenCases('F-31 golden: release 1 and later versions with another pin\u{2019}s folders (engine-pins/release1.json; record §6.6, §6.11)', casesOf('engine-pins/release1.json'))
+goldenCases('§6.5 golden: the engine offer\u{2019}s status (engine-offer/offer.json; record §6.5 "When the offer stands", "Which families are offered")', casesOf('engine-offer/offer.json'))
+
+// ---- the rows the goldens do not reach: the download way in pin-folder mode (T8.5a brief, "The download way" of §6.5:
+// "the existing download, consent and audit, NetworkSwitch, #782's stop, in pin-folder mode"). An interrupted download or
+// extract is install.json ct01/ct02's. Each row is in01's job (no entry at `{rt}@b13000`) or in08's drive (an entry
+// stands there), with one change; the release 1 copy `{rt}/` is never touched and nothing is left at the pin's names.
+
+describe.skipIf(!ARCH_OK)('F-31: the download way in pin-folder mode (record §6.5; the rows the goldens do not reach)', () => {
+  const INSTALL = casesOf('engine-pins/install.json')
+  const IN01 = INSTALL.find((c) => c.id === 'in01-update-the-chat-engine')!
+  const IN08 = INSTALL.find((c) => c.id === 'in08-busy-with-an-entry-at-the-pin')!
+  const PIN_PATH = 'runtime/llama.cpp/{rt}@b13000'
+  const withRun = async (c: Case, body: (r: Run, before: Map<string, string>) => Promise<void>): Promise<void> => {
+    spies.events.length = 0
+    resetEngineProblemsForTest()
+    const d = makeDrive(c)
+    clearEngineInstallInterrupted()
+    setEnginePinBundle(d.bundle)
+    try {
+      await body(newRun(d), snapshot(d.root))
+    } finally {
+      rmSync(dirname(d.root), { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
+    }
+  }
+  /** Nothing at the pin's three names, and `runtime/` otherwise as it was. */
+  const nothingLeft = (label: string, r: Run, before: Map<string, string>): void =>
+    checkAfter(label, r.d, { paths: { [PIN_PATH]: 'absent', [`${PIN_PATH}.new`]: 'absent', [`${PIN_PATH}.download`]: 'absent', 'runtime/llama.cpp/{rt}': 'unchanged' }, rest: 'runtime' }, before)
+
+  it.each([
+    ['the internet switch off', { policyAllows: true, settingAllows: false }, 'main.download.networkOff'],
+    ['the policy\u{2019}s downloads off', { policyAllows: false, settingAllows: true }, 'main.download.policyDisabled']
+  ] as const)('%s: refused before the job, nothing fetched, nothing written', async (_label, gates, message) => {
+    await withRun(IN01, async (r, before) => {
+      await job(r, IN01, IN01.event.job!, { gates })
+      expect(r.refused).toBe(tMain(message))
+      expect(r.jobEnd, 'no job').toBeNull()
+      expect(r.modeBefore.llama_cpp, 'the job would write the pin folder').toBe('pinFolder')
+      expect(r.fetched, 'nothing fetched').toEqual([])
+      expect(snapshot(r.d.root), 'nothing written').toEqual(before)
+    })
+  }, testBudgetMs(40_000))
+
+  it('#782: the switch turned off during the download stops the job; its work folders are removed', async () => {
+    await withRun(IN01, async (r, before) => {
+      await job(r, IN01, IN01.event.job!, { atFetch: (mgr) => mgr.networkSwitched(false) })
+      expect(r.jobEnd?.job.status).toBe('cancelled')
+      expect(r.jobEnd?.end.reason).toBe('networkOff')
+      nothingLeft('#782', r, before)
+      expect(runsFrom(r.d, 'llama_cpp')).toBe(fill(`runtime/llama.cpp/{rt}/llama-server{exe}`))
+    })
+  }, testBudgetMs(40_000))
+
+  it('an archive whose hash differs from the bundled pin: refused, its work folders removed', async () => {
+    await withRun(IN01, async (r, before) => {
+      await job(r, IN01, IN01.event.job!, { served: (bytes) => Buffer.concat([bytes, Buffer.from('another byte')]) })
+      expect(r.jobEnd?.job.status).toBe('failed')
+      expect(r.jobEnd?.end.reason).toBe('checksumMismatch')
+      expect(r.jobEnd?.job.error).toBe(tMain('main.engine.checksumMismatch'))
+      nothingLeft('a tampered archive', r, before)
+      expect(runsFrom(r.d, 'llama_cpp')).toBe(fill(`runtime/llama.cpp/{rt}/llama-server{exe}`))
+      expect(spies.events.filter((e) => e.startsWith('invalidate ')), 'no copy moved: no verdict dropped').toEqual([])
+    })
+  }, testBudgetMs(40_000))
+
+  // The lock at the switch (record §6.6 "The switch" (a), the lock as the update's refusals take it; T8.0h S1's reading:
+  // the stage removed, the archives kept for the next start's cleanup). A lock at the start is the gates' (above).
+  it('the workspace locked at the switch, an entry standing at the pin: refused with the lock\u{2019}s message, the stage removed', async () => {
+    const locked: Case = { ...IN08, host: { ...IN08.host, workspace: 'locked' }, event: { ...IN08.event, given: undefined } }
+    await withRun(locked, async (r, before) => {
+      await job(r, locked, locked.event.job!)
+      expect(r.jobEnd?.job.status).toBe('failed')
+      expect(r.jobEnd?.end.reason).toBe('notReplaced')
+      expect(r.jobEnd?.job.error).toBe(tMain('main.settings.locked'))
+      expect(r.paused, 'nothing paused').toEqual([])
+      checkAfter('locked', r.d, { paths: { [`${PIN_PATH}.new`]: 'absent', [`${PIN_PATH}.download`]: 'present', [PIN_PATH]: 'unchanged', 'runtime/llama.cpp/{rt}': 'unchanged' }, rest: 'runtime' }, before)
+    })
+  }, testBudgetMs(40_000))
+})
+
+// ---- two more rows the goldens do not reach, each one of the record's conditions that no golden case tells apart.
+
+describe.skipIf(!ARCH_OK)('F-31 and §6.5: conditions no golden case tells apart (the prune\u{2019}s tag shape; a family holding a problem)', () => {
+  // The prune (§6.6 "The prune": "`<x>` has a tag shape of the row 'The pin'"). pr14's names have no tag shape AND are
+  // unorderable, so F-24's order alone already keeps them. F-24 orders a build counter or a dotted release of any digit
+  // count; the tag shape allows 1-9 digits a part. These names F-24 orders `older` than b14000 / v1.8.8, and none has a
+  // tag shape: they stay. The `.download` beside them is the control (the prune ran: removed=1).
+  it('the prune leaves an older name F-24 orders but with no tag shape (ten digits)', async () => {
+    const pr14 = casesOf('engine-pins/prune.json').find((c) => c.id === 'pr14-no-tag-shape-stays')!
+    await runCase({
+      ...pr14,
+      id: 'pr14-orderable-no-tag-shape',
+      drive: {
+        base: pr14.drive!.base,
+        set: {
+          'runtime/llama.cpp/{rt}@b0000000001/x': { t: 'junk' },
+          'runtime/llama.cpp/{rt}@b0000011146.new/x': { t: 'junk' },
+          'runtime/whisper.cpp/{rt}@v0000000001.8.6/x': { t: 'junk' },
+          'runtime/llama.cpp/{rt}@b11146.download/x': { t: 'junk' }
+        }
+      },
+      expect: {
+        after: {
+          paths: {
+            'runtime/llama.cpp/{rt}@b0000000001': 'unchanged',
+            'runtime/llama.cpp/{rt}@b0000011146.new': 'unchanged',
+            'runtime/whisper.cpp/{rt}@v0000000001.8.6': 'unchanged',
+            'runtime/llama.cpp/{rt}@b11146.download': 'absent'
+          },
+          rest: 'runtime'
+        },
+        linesOf: { 'engines-pruned': ['r1-app {os} engines-pruned removed=1 failed=0'] }
+      }
+    })
+  }, testBudgetMs(40_000))
+
+  // The offer (§6.6 "The lookup", the damaged pin folder: "the status carries the damaged-files problem as built (#1012,
+  // #1028), and the window shows that notice with its reinstall in place of the offer"). No offer.json case holds a
+  // problem; lk08 holds one but asserts no `offered`. lk08's drive with of01's start: the chat engine resolves to `{rt}/`
+  // (b12110, `older` than b13000), so without the problem it would be offered.
+  it('a family holding the damaged-files problem is not offered; the other family still is (lk08\u{2019}s drive)', async () => {
+    const lk08 = casesOf('engine-pins/lookup.json').find((c) => c.id === 'lk08-pin-folder-lost-a-file')!
+    await runCase({
+      ...lk08,
+      id: 'lk08-not-offered',
+      event: { start: true, status: true },
+      expect: {
+        runsFrom: { llama_cpp: 'runtime/llama.cpp/{rt}/llama-server{exe}' },
+        status: {
+          afterUpdate: true,
+          llama_cpp: { relation: 'older', problem: 'the damaged-files problem as built (#1012, #1028)' },
+          offered: ['whisper_cpp']
+        }
+      }
+    })
+  }, testBudgetMs(40_000))
+})

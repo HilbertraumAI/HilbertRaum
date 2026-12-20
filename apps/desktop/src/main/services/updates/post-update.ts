@@ -140,12 +140,15 @@ export interface PostUpdateRun {
 /** Where the hook stands in this process. `hook`: the trigger held. `perDrive`: `running` from (2a) to (6), `done`
  *  when the record already said so, `ended` once the part ran. `saveEnded`: (2b) ended in this process (saved, skipped
  *  or failed), so "Go back" may be offered (T7.5b). `appDamaged`: the damaged systems (2a) found, in the order win32,
- *  darwin, linux; null when it found none or did not run. */
+ *  darwin, linux; null when it found none or did not run. `steps` (T8.5a, brief-notes r3 N5): true while the steps
+ *  (3), (5a) and (5b) run, also after a per-drive part that was already done, so a `back` call is `busy` then; absent
+ *  counts as false. */
 export interface PostUpdateState {
   readonly hook: boolean
   readonly perDrive: 'not-run' | 'running' | 'done' | 'ended'
   readonly saveEnded: boolean
   readonly appDamaged: readonly DriveSystem[] | null
+  readonly steps?: boolean
 }
 
 export interface PostUpdateHook {
@@ -617,13 +620,18 @@ export function createPostUpdateHook(env: PostUpdateEnv): PostUpdateHook {
           }
         }
         const failures: unknown[] = []
-        for (const step of [env.steps?.engineOffer, env.steps?.prune, run.platform === 'darwin' ? env.steps?.macCachePrune : undefined]) {
-          if (step === undefined) continue
-          try {
-            await step(run)
-          } catch (error) {
-            failures.push(error) // a later step that fails holds nothing
+        set({ steps: true }) // r3 N5: a `back` call is `busy` while these run
+        try {
+          for (const step of [env.steps?.engineOffer, env.steps?.prune, run.platform === 'darwin' ? env.steps?.macCachePrune : undefined]) {
+            if (step === undefined) continue
+            try {
+              await step(run)
+            } catch (error) {
+              failures.push(error) // a later step that fails holds nothing
+            }
           }
+        } finally {
+          set({ steps: false })
         }
         if (part !== null && part.ran && !part.damaged) {
           await writeDriveReleaseAfterUpdate({

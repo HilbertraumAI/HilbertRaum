@@ -3043,6 +3043,16 @@ export const nl: UiCatalog<'nl'> = {
     'versie {version}. De eerste start op een computer kan wat langer duren dan normaal. Nadat je ' +
     'deze melding hebt verborgen, kun je de downloads die hier staan nog steeds starten op het ' +
     'scherm AI-model.',
+  'updates.engine.text': 'This update also brings a new AI engine.',
+  'updates.engine.how':
+    'HilbertRaum can download it once, which needs internet access, or you can install it from a ' +
+    'file. Until then, HilbertRaum keeps working with the current engine.',
+  'updates.engine.interrupted':
+    'Installing the new AI engine was not finished last time. HilbertRaum removed the unfinished ' +
+    'copy and keeps working with the current engine. You can start the installation again.',
+  'updates.engine.download': 'Download AI engine',
+  'updates.engine.fromFile': 'Install AI engine from a file…',
+  'updates.engine.installing': 'Installing the new AI engine… You can keep working.',
   'updates.after.newModels.title.one': 'Er is {count} nieuw model beschikbaar',
   'updates.after.newModels.title.other': 'Er zijn {count} nieuwe modellen beschikbaar',
   'updates.after.newModels.item': '{name} ({size})',

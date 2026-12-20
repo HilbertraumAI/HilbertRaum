@@ -25,7 +25,9 @@ import { useEngineProblemsRead } from '../lib/useEngineProblems'
 import type { ModelsFocus } from '../navigation'
 import { useT } from '../i18n'
 import { AfterUpdateCard } from './updates/AfterUpdateCard'
+import { EngineOfferControls, engineOfferDoneKey, engineOfferTitleKey, useEngineOffer } from './updates/EngineOffer'
 import type { MessageKey, UiLanguage } from '@shared/i18n'
+import { offeredEngineFamilies } from '@shared/engine-offer'
 import { engineProblemOffersReinstall } from '@shared/engine-problem'
 import type { RuntimeFamily } from '@shared/runtime-sources'
 import type {
@@ -350,15 +352,36 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
   // #532: confirms a reinstall that finished — its banner unmounts with the verdict at that moment.
   const showToast = useToast()
   // #516: required engines on the drive older than this app's pin (or whose `cpu/` net is). An
-  // engine the OS refused shows its own banner instead — a reinstall fetches the pin anyway.
+  // engine the OS refused shows its own banner instead — a reinstall fetches the pin anyway. The
+  // shared rule (`shared/engine-offer.ts`), which the engine offer after an update reads too.
   const updatableFamilies = useMemo(
-    () =>
-      (engine?.engineVersions ?? [])
-        .filter((v) => !v.optional && (v.relation === 'older' || v.cpuNet?.relation === 'older'))
-        .map((v) => v.family)
-        .filter((f) => !(f === 'llama_cpp' && chatEngineProblem) && !(f === 'whisper_cpp' && voiceEngineProblem)),
-    [engine, chatEngineProblem, voiceEngineProblem]
+    () => offeredEngineFamilies(engine ?? {}, (engineProblems ?? []).map((p) => p.family)),
+    [engine, engineProblems]
   )
+  // App-update T8.5a (record docs/app-updates.md §6.5 "Where it shows; one card, one primary"): while the engine offer
+  // after an update stands, the "After the update" card's part (2) shows it; when the card does not show that part here
+  // (dismissed, or no part to show), this screen's engine notice takes its after-update form; never both. Read only when
+  // this screen's status read says `afterUpdate`. `cardHoldsOffer` is null until the card knows.
+  const [cardHoldsOffer, setCardHoldsOffer] = useState<boolean | null>(null)
+  const offerNoticeShown = useRef(false)
+  const offer = useEngineOffer(engine?.afterUpdate === true, (ended) => {
+    void runAndSurface(refresh, (m) => mountedRef.current && setError(m))
+    // The notice keeps #516's toast for a finished update; the card says its own line.
+    if (ended.status === 'done' && offerNoticeShown.current) showToast(t(engineOfferDoneKey(ended.families ?? [])))
+  })
+  const offerStands = offer.stands || offer.live
+  // Nothing while the offer is not known yet (no #516 notice drawn and then replaced).
+  const offerPending = engine?.afterUpdate === true && !offer.settled && !offer.live
+  const engineNotice: 'offer' | 'update' | null = offerPending
+    ? null
+    : offerStands
+      ? cardHoldsOffer === false
+        ? 'offer'
+        : null
+      : updatableFamilies.length > 0
+        ? 'update'
+        : null
+  offerNoticeShown.current = engineNotice === 'offer'
   const recheckEngine = (): Promise<EngineRecheckResult> =>
     window.api.recheckEngine().catch((err: unknown) => {
       throw new Error(friendlyIpcError(err))
@@ -1459,6 +1482,28 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
   }
 
   /**
+   * App-update T8.5a (record §6.5 "Where it shows; one card, one primary"): the notice above in its after-update form,
+   * while the engine offer stands and the "After the update" card does not show it here: the same title by parts, then
+   * `updates.engine.how` in place of `models.engineUpdate.explain`, then the offer's two buttons (both secondary) in
+   * place of `models.engineUpdate.update`, through the same controls as the card's part (2).
+   */
+  function engineOfferNotice(): JSX.Element {
+    return (
+      <Banner tone="info">
+        <div className="engine-install">
+          <strong>{t(engineOfferTitleKey(offer.offered))}</strong>
+          <p className="hint hint-lede">{t('updates.engine.how')}</p>
+          <EngineOfferControls
+            offer={offer}
+            gate={{ downloadsEnabled, blockedReason: downloadsBlockedReason }}
+            installingLine={false}
+          />
+        </div>
+      </Banner>
+    )
+  }
+
+  /**
    * #532: what the "can't run" notice offers for damaged engine files — "Install … again" through
    * the same job, gates and progress as the install banners. Only for that verdict (and not once a
    * fresh copy also failed), and only for a family the installer can fetch here.
@@ -1495,8 +1540,9 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
   }): JSX.Element {
     const j = opts.job
     const live = j != null && ENGINE_JOB_LIVE.has(j.status)
-    // One engine job at a time (main refuses a second): while another surface's job runs, wait.
-    const otherLive = !live && engineJob != null && ENGINE_JOB_LIVE.has(engineJob.status)
+    // One engine job at a time (main refuses a second): while another surface's job runs, wait (the engine offer's
+    // job after an update too, T8.5a).
+    const otherLive = !live && ((engineJob != null && ENGINE_JOB_LIVE.has(engineJob.status)) || offer.live)
     const pct =
       j && j.totalBytes && j.totalBytes > 0
         ? Math.min(100, Math.round((j.receivedBytes / j.totalBytes) * 100))
@@ -1567,7 +1613,7 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
 
       {/* App-update T8.10 (record docs/app-updates.md §6.9): the "After the update" card at the top of the screen,
           above the engine banners. */}
-      <AfterUpdateCard place="models" />
+      <AfterUpdateCard place="models" onEngineOfferShown={setCardHoldsOffer} />
 
       {/* #382: a screen-level, EXPLICIT full check. Ordinary visits verify lazily (only the
           active model), so nothing here hashes on its own any more; this is the one action
@@ -1644,7 +1690,9 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
 
       {/* #516: an engine on the drive is older than this app's pin — a quiet offer, never an alarm:
           the engine works, the update only brings it to the version this app was tested with. */}
-      {updatableFamilies.length > 0 && engineUpdateNotice(updatableFamilies)}
+      {engineNotice === 'update' && engineUpdateNotice(updatableFamilies)}
+      {/* App-update T8.5a: the engine offer after an update, when the card above does not show it (never both). */}
+      {engineNotice === 'offer' && engineOfferNotice()}
 
       {/* #339 P8-2 (the owner's ruling): a QUIET row for the OPTIONAL knowledge-pack tools —
           visually lighter than the two engine banners above (a hint line, not a Banner) — shown

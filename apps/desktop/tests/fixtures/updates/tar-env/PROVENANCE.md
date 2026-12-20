@@ -21,6 +21,15 @@ variables 6.7 keeps").
 
 ## STOPs: none
 
+## Values from the orchestrator's rulings
+
+- **T8.5a ruling A2** (`children.json` program p04; 2026-12-20, `impl/p8/T8.5a/rulings-a1.md`). p04's `program` is
+  `C:\Windows\System32\tar.exe` (_Was:_ `tar`). With neither `SystemRoot` nor `windir` in the app's environment,
+  `resolveTarBinary` (release 1's code, unchanged by F-33: R-3, G-26 "record (d) only; the program choice is not
+  changed") takes `C:\Windows`, and the file is present. The record's sentence in 6.7 "The two tar children" and
+  "What stays, recorded" (d) left that fallback out; T8.Db completes it ("by the app's `SystemRoot`, else `windir`,
+  else `C:\Windows`").
+
 ## Not asserted
 
 - A variable the parent holds with an empty value (whether "one the parent lacks" covers it).

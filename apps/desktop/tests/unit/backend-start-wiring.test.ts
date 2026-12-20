@@ -620,3 +620,42 @@ describe('wiring pin: the older-than-drive answer at the start and main\u{2019}s
     expect(thirdModeFlagged(anyAnswer)).toBe(false)
   })
 })
+
+/** App-update T8.5a (record §6.6 "The lookup", "The start's cleanup"; §6.5 "When the offer stands"): right after
+ *  `recoverEngineSwaps(paths.rootPath, bundledManifestsDir, …)` and before the start reads the engine (the GPU probe it
+ *  builds first), main hands the program resolvers the app's own bundle, the offer its running version, and starts the
+ *  cleanup of the running pin's stages on the same root and bundle. Without the bundle every resolver reads release 1's
+ *  `<os>/` alone, and a pin folder an update installed is never run. */
+function startsEnginePins(src: string): boolean {
+  const recover = callArgs(src, 'recoverEngineSwaps')
+  if (recover === null || !/^\s*paths\.rootPath\s*,\s*bundledManifestsDir\s*,/.test(recover.args)) return false
+  const end = src.indexOf('createCachedGpuProbe(', recover.at)
+  if (end === -1) return false
+  const between = src.slice(recover.at, end)
+  const bundle = callArgs(between, 'setEnginePinBundle')
+  const version = callArgs(between, 'setEngineOfferRunningVersion')
+  const cleanup = callArgs(between, 'startEngineStageCleanup')
+  return (
+    bundle?.args.trim() === 'bundledManifestsDir' &&
+    version?.args.trim() === 'app.getVersion()' &&
+    /^\s*\{\s*rootPath:\s*paths\.rootPath\s*,\s*bundledDir:\s*bundledManifestsDir\s*\}\s*$/.test(cleanup?.args ?? '')
+  )
+}
+
+describe('wiring pin: index.ts starts the engine pin folders beside the engine swap recovery (T8.5a)', () => {
+  it('the bundle for the lookup, the running version for the offer and the start\u{2019}s cleanup, before the engine is read', () => {
+    expect(startsEnginePins(indexSrc)).toBe(true)
+    // Controls: no bundle for the lookup (every resolver reads release 1's folder) ...
+    const noBundle = indexSrc.replace('setEnginePinBundle(bundledManifestsDir)', 'void 0')
+    expect(noBundle).not.toBe(indexSrc)
+    expect(startsEnginePins(noBundle)).toBe(false)
+    // ... the cleanup on another bundle ...
+    const otherBundle = indexSrc.replace('startEngineStageCleanup({ rootPath: paths.rootPath, bundledDir: bundledManifestsDir })', 'startEngineStageCleanup({ rootPath: paths.rootPath, bundledDir: null })')
+    expect(otherBundle).not.toBe(indexSrc)
+    expect(startsEnginePins(otherBundle)).toBe(false)
+    // ... and the three after the start has read the engine.
+    const late = indexSrc.replace(/(\n {2}setEnginePinBundle\(bundledManifestsDir\)\n)/, '\n').replace(/(\n\s*const gpuProbe = createCachedGpuProbe\(\)\n)/, '$1  setEnginePinBundle(bundledManifestsDir)\n')
+    expect(late).not.toBe(indexSrc)
+    expect(startsEnginePins(late)).toBe(false)
+  })
+})

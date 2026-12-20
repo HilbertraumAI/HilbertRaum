@@ -3103,6 +3103,16 @@ export const en = {
     'The update applies to the whole drive: every system on it (Windows, Mac, Linux) now has version ' +
     '{version}. The first start on a computer can take a little longer than usual. After you dismiss ' +
     'this message, you can still start the downloads named here on the AI Model screen.',
+  'updates.engine.text': 'This update also brings a new AI engine.',
+  'updates.engine.how':
+    'HilbertRaum can download it once, which needs internet access, or you can install it from a ' +
+    'file. Until then, HilbertRaum keeps working with the current engine.',
+  'updates.engine.interrupted':
+    'Installing the new AI engine wasn’t finished last time. HilbertRaum removed the unfinished copy ' +
+    'and keeps working with the current engine. You can start the installation again.',
+  'updates.engine.download': 'Download AI engine',
+  'updates.engine.fromFile': 'Install AI engine from a file…',
+  'updates.engine.installing': 'Installing the new AI engine… You can keep working.',
   'updates.after.newModels.title.one': '{count} new model is available',
   'updates.after.newModels.title.other': '{count} new models are available',
   'updates.after.newModels.item': '{name} ({size})',
