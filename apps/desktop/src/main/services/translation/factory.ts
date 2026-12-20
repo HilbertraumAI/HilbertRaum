@@ -1,6 +1,6 @@
 import type { Translator } from './index'
 import { TranslationRuntime, type TranslationGpuDeps, type TranslationStartInfo } from './runtime'
-import { resolveLlamaServerPath } from '../runtime/sidecar'
+import { llamaServerAtEachStart, resolveLlamaServerPath, type ProgramPath } from '../runtime/sidecar'
 import { resolveSidecarSelection } from '../select-sidecar-backed'
 import type { BoundModelStartCheck } from '../models'
 
@@ -55,7 +55,7 @@ export interface TranslatorSelectionDeps {
  * lazy-started on the first `translate()`), so this returns synchronously.
  */
 export function createSelectedTranslator(deps: TranslatorSelectionDeps): Translator | null {
-  const build = (model: TranslationModelInfo, binPath: string): Translator =>
+  const build = (model: TranslationModelInfo, binPath: ProgramPath): Translator =>
     new TranslationRuntime({
       modelId: model.id,
       binPath,
@@ -82,5 +82,6 @@ export function createSelectedTranslator(deps: TranslatorSelectionDeps): Transla
     return null
   }
   deps.onSelect?.('llama', sel.reason)
-  return build(sel.model, sel.binPath)
+  // T8.8 E1 (F-31): the program is read through the lookup at each start, never kept from this selection.
+  return build(sel.model, llamaServerAtEachStart(deps.rootPath, { isDev: deps.isDev }))
 }

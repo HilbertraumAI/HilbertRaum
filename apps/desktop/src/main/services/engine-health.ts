@@ -145,13 +145,15 @@ const LOAD_CHECK_TIMEOUT_MS = 10_000
  * review R-2) a file of its copy could not be read just
  * now — retried on the next "Check again", no damage recorded — or could not be spawned for a reason
  * that says nothing about the loader, or (#790) its stderr stream failed before an exit the
- * classifier does not recognise — the verdict is left as it was. Never throws.
+ * classifier does not recognise — the verdict is left as it was. `about.pinFolder` (T8.8 E13): `binPath` is an update's
+ * pin folder's program, so a damaged-files verdict this check records says so. Never throws.
  */
 export async function checkProgramLoads(
   family: EngineProblemFamily,
   binPath: string,
   args: string[],
-  deps: LoadCheckDeps = {}
+  deps: LoadCheckDeps = {},
+  about: { readonly pinFolder?: boolean } = {}
 ): Promise<LoadCheck> {
   const verify = deps.verify ?? verifyBinaryBeforeSpawn
   await waitForEngineSpawns(family) // #516: never check a program an install is replacing
@@ -167,7 +169,7 @@ export async function checkProgramLoads(
   // the engine-files verdict stands (a run of the program could start fine without it and drop the
   // "Install again" offer).
   if (isDamagedFilesVerdict(verdict)) {
-    reportDamagedEngineFiles(family, binPath, deps.platform)
+    reportDamagedEngineFiles(family, binPath, deps.platform, about)
     return 'refused'
   }
   const spawn = deps.spawn ?? ((cmd, a, o) => nodeSpawn(cmd, a, o))

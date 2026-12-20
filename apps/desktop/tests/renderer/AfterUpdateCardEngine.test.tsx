@@ -518,3 +518,73 @@ describe('the engine offer: the rows card-engine.json does not reach', () => {
     expect(screen.getAllByText(en('updates.engine.how'))).toHaveLength(1)
   })
 })
+
+// ---- T8.8 E11 (r5 n1): engine-offer/offer.json's `window.aiModel`, read by id for every case that has one (of12 holds
+// only an expectation by system), on the AI Model screen where the card does not show (ce03's givens: the card
+// dismissed). The status main answers is the case's `status`; a case in the `asBuilt` form has its families older, so
+// #516's notice as built stands. of13 (a cut-off install) is the one whose keys hold `updates.engine.interrupted`.
+
+interface OfferCase {
+  id: string
+  /** Absent on of12, which holds an expectation by system (`expectByOs`). */
+  expect?: {
+    status?: { afterUpdate: boolean; interrupted?: boolean; offered?: string[] }
+    window?: {
+      aiModel?: {
+        form?: 'afterUpdate' | 'asBuilt'
+        title?: MessageKey
+        keys?: MessageKey[]
+        buttons?: Array<{ key: MessageKey; primary: boolean }>
+        notKeys: MessageKey[]
+      }
+    }
+  }
+}
+const OFFER = JSON.parse(readFileSync(join(DESKTOP_ROOT, 'tests', 'fixtures', 'updates', 'engine-offer', 'offer.json'), 'utf8')) as {
+  cases: OfferCase[]
+}
+
+describe('the AI Model screen\u{2019}s engine notice by engine-offer/offer.json (T8.8 E11)', () => {
+  const withNotice = OFFER.cases.filter((c) => c.expect?.window?.aiModel !== undefined)
+
+  it.each(withNotice.map((c) => [c.id, c] as const))('%s', async (_id, oc) => {
+    const aiModel = oc.expect!.window!.aiModel!
+    const status = oc.expect!.status!
+    const offered = status.offered ?? (aiModel.form === 'asBuilt' ? [...FAMILIES] : [])
+    const base = byId('ce03-dismissed-the-notice-takes-over')
+    await start({
+      ...base,
+      id: oc.id,
+      engine: { afterUpdate: status.afterUpdate, offered, interrupted: status.interrupted ?? false, job: 'none' },
+      expect: {}
+    })
+    expect(card(), 'the card does not show here').toBeNull()
+    const absent = (scope: HTMLElement, key: MessageKey): void => {
+      expect(within(scope).queryByText(en(key)), key).toBeNull()
+      expect(within(scope).queryByRole('button', { name: en(key) }), key).toBeNull()
+    }
+    const notice = engineNotice()
+    if (aiModel.form === 'afterUpdate') {
+      expect(notice, 'the notice in its after-update form').not.toBeNull()
+      const title = within(notice!).getByText(en(aiModel.title!))
+      expectInOrder([title, ...aiModel.keys!.map((key) => within(notice!).getByText(en(key)))])
+      for (const b of aiModel.buttons!) expect(isPrimary(within(notice!).getByRole('button', { name: en(b.key) })), b.key).toBe(b.primary)
+      for (const key of aiModel.notKeys) absent(notice!, key)
+      for (const key of PART_TWO_LINES.filter((k) => k !== 'updates.engine.text' && !aiModel.keys!.includes(k))) absent(notice!, key)
+    } else {
+      if (aiModel.form === 'asBuilt') expect(notice, '#516\u{2019}s notice as built').not.toBeNull()
+      for (const key of aiModel.notKeys) absent(document.body, key)
+    }
+  })
+
+  // §6.5 "A cut-off install": the line stands until an engine job starts, there as in the card's part (2) (the row above
+  // "a cut-off install: ..." is the card's).
+  it('of13: `updates.engine.interrupted` leaves the notice once a job started from it runs', async () => {
+    const base = byId('ce03-dismissed-the-notice-takes-over')
+    await start({ ...base, engine: { ...base.engine, interrupted: true }, expect: {} })
+    expect(within(engineNotice()!).getByText(en('updates.engine.interrupted'))).toBeInTheDocument()
+    await download(engineNotice()!)
+    await waitFor(() => expect(cancelIn(engineNotice())).not.toBeNull())
+    expect(within(engineNotice()!).queryByText(en('updates.engine.interrupted'))).toBeNull()
+  })
+})

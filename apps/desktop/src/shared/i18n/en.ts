@@ -1346,6 +1346,10 @@ export const en = {
   'models.engineProblem.filesDamaged': 'Some of its files on this drive are missing or damaged. The troubleshooting guide explains how to set it up again.',
   // #532: the same case where this screen can install the engine again (the drive allows the download).
   'models.engineProblem.filesDamagedReinstall': 'Some of its files on this drive are missing or damaged. Install it again to replace them.',
+  'models.engineProblem.pinTitle': 'The new AI engine\'s files are damaged',
+  'models.engineProblem.pinVoiceTitle': 'The new voice engine\'s files are damaged.',
+  'models.engineProblem.pinKeepsWorking':
+    'Until then, HilbertRaum keeps working with the current engine.',
   // #532: a fresh, SHA-256-checked copy still does not load — so no second reinstall is suggested.
   'models.engineProblem.filesDamagedAfterInstall': "It was just installed and still can't start, so its files are probably not the cause. The troubleshooting guide explains what else to check.",
   'models.engineProblem.filesDamagedAfterInstallWin': "It was just installed and still can't start, so its files are probably not the cause. An outdated Microsoft Visual C++ Redistributable (x64) can cause this too: install the current one, then choose Check again.",

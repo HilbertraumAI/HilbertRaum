@@ -1292,6 +1292,10 @@ export const it: UiCatalog<'it'> = {
   'models.engineProblem.filesDamagedReinstall':
     'Alcuni file del motore su questa unità mancano o sono danneggiati. Installa di nuovo il ' +
     'motore per sostituirli.',
+  'models.engineProblem.pinTitle': 'The files of the new AI engine are damaged',
+  'models.engineProblem.pinVoiceTitle': 'The files of the new voice engine are damaged.',
+  'models.engineProblem.pinKeepsWorking':
+    'Until then, HilbertRaum keeps working with the current engine.',
   'models.engineProblem.filesDamagedAfterInstall':
     'Il motore è appena stato installato e ancora non riesce ad avviarsi, quindi probabilmente ' +
     'la causa non sono i suoi file. La guida alla risoluzione dei problemi spiega cos’altro ' +

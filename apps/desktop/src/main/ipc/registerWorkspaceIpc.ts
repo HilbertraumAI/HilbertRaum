@@ -969,6 +969,13 @@ async function runLockTeardown(ctx: AppContext): Promise<WorkspaceStateInfo> {
   } catch {
     /* best-effort */
   }
+  // App-update T8.8 E9: and the names of the user's files an engine file job lists (its wrong and ignored files), so
+  // `engine:getJob` after the lock serves none of them.
+  try {
+    ctx.forgetEngineFileNames?.()
+  } catch {
+    /* best-effort */
+  }
   // And the active TRANSLATE-VIEW job (TG-4): abort it BEFORE the translator suspend below —
   // left running, its next window would call translate() and lazily RESPAWN the just-suspended
   // ~10 GB sidecar with the source text while the vault re-encrypts. stop() also purges the job

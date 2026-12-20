@@ -1061,6 +1061,18 @@ describe('registerWorkspaceIpc', () => {
       ctrl.lock()
     }
   })
+
+  // App-update T8.8 E9: the lock drops the names of the user's files the engine file jobs list (what the call does is
+  // engine-file-way-golden.test.ts's row); this row is the teardown making it.
+  it('lockWorkspace drops the names of the user\u{2019}s files the engine file jobs list (T8.8 E9)', async () => {
+    const forget = vi.fn()
+    const ctrl = startedOn(lockedVault('wsipc', PW))
+    ctrl.unlock(PW)
+    registerWorkspaceIpc(workspaceIpcCtx(ctrl, { extra: { forgetEngineFileNames: forget } }))
+    const { result } = await invoke(handlers, IPC.lockWorkspace)
+    expect(result).toMatchObject({ state: 'locked' })
+    expect(forget).toHaveBeenCalledOnce()
+  })
 })
 
 describe('a workspace put back under the create form (#954)', () => {

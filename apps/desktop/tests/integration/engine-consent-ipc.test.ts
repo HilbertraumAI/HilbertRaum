@@ -51,7 +51,7 @@ import { invoke, type IpcHandlers } from '../helpers/ipc'
 import { closePerformanceFixture, ctxWith, freshRoot, seededDb, START_READS } from '../helpers/performance-fixture'
 import type { EngineDownloadJob, EngineProblem, EngineStatus, RuntimeStatus } from '../../src/shared/types'
 import { workspaceStandIn } from '../helpers/workspace-stand-in'
-import { hangBudgetMs } from '../helpers/hang-budget'
+import { hangBudgetMs, within } from '../helpers/hang-budget'
 import { verifierInert } from '../helpers/binary-fixtures'
 
 const handlers = ipcState.handlers as IpcHandlers
@@ -144,6 +144,8 @@ function makeDrive(
     withWhisper?: boolean
     runtime?: unknown
     llamaVersion?: string
+    /** The voice engine's pin, with `withWhisper` (default `wtest`, no tag shape). */
+    whisperVersion?: string
     appLlamaVersion?: string
     extract?: ExtractFn
     kit?: boolean
@@ -182,7 +184,7 @@ function makeDrive(
       ...(opts.withWhisper
         ? {
             whisper_cpp: {
-              version: 'wtest',
+              version: opts.whisperVersion ?? 'wtest',
               builds: [{ os: HOST_OS, arch: HOST_ARCH, backend: 'cpu', url: 'https://example.test/whisper.zip', sha256: SHA, extract_to: `runtime/whisper.cpp/${HOST_OS}` }]
             }
           }
@@ -436,6 +438,30 @@ describe('downloadEngine({ families }) — the consent step (#339 P8-2)', () => 
     }
     const { result } = await invoke(d.handlers, IPC.downloadEngine, { families: ['kiwix_tools'] })
     expect((await settle(d, result as EngineDownloadJob)).status).toBe('done')
+  })
+
+  // T8.8 E2 (r3 run 3 (b)): in pin-folder mode the install is not refused up front (its folder is not the copy that
+  // runs); its switch asks the IPC's `stillRunning` before it removes the entry standing at the pin, and a live kiwix
+  // child refuses it with release 1's words. The entry is cut short (no marker), so the tools are offered again.
+  it('in pin-folder mode, a live kiwix child refuses the switch over a standing entry with release 1\u{2019}s words; the entry stays (T8.8 E2)', async () => {
+    const d = makeDrive()
+    const entry = `${kiwixDir(d.root)}@3.8.1`
+    mkdirSync(entry, { recursive: true })
+    writeFileSync(join(entry, KIWIX_FILES[0]!), 'the tools that run')
+    registerSidecarChild(970_339, 'kiwix_tools')
+    try {
+      const { result } = await invoke(d.handlers, IPC.downloadEngine, { families: ['kiwix_tools'] })
+      const job = await settle(d, result as EngineDownloadJob)
+      await vi.waitFor(() => expect(d.manager.activeJob()).toBeNull(), { timeout: hangBudgetMs(5000) })
+      expect(job.status).toBe('failed')
+      expect(job.error).toBe(tMain('main.engine.knowledgePackToolsRunning'))
+      expect(d.manager.endOf(job.jobId)?.reason).toBe('notReplaced')
+      expect(readFileSync(join(entry, KIWIX_FILES[0]!), 'utf8'), 'the entry as it was').toBe('the tools that run')
+      expect(existsSync(`${entry}.new`), 'the stage removed').toBe(false)
+      expect(d.reconcile).not.toHaveBeenCalled()
+    } finally {
+      unregisterSidecarChild(970_339)
+    }
   })
 
   it('getEngineStatus states what the dialog shows: the pinned size, the code-side licence, the pinned URL, and installed flips', async () => {
@@ -966,5 +992,83 @@ describe('downloadEngine({ families, update }) — pause, update, resume (#516)'
     expect(job.error).toMatch(/in use right now/i)
     expect(versionOnDrive(d)).toBe('b150')
     expect(runtime.stop).not.toHaveBeenCalled()
+  })
+
+  // T8.8 E2 (r1 m2, r3 MN-2): the pin-folder switch asks the IPC's `stillRunning` after its pause, by the tests #516's
+  // `beforeReplace` makes: an engine helper whose child outlived the pause (still in the sidecar registry) refuses the
+  // switch before the entry standing at the pin is removed. The entry is in08's shape (a program, no marker), so the
+  // lookup still runs release 1's b150 and the update stands. The job ends as the busy refusal; the model comes back.
+  it('in pin-folder mode, a helper still running after the pause refuses the switch over the standing entry; the model comes back (T8.8 E2)', async () => {
+    const runtime = liveRuntime()
+    const d = makeDrive({ runtime, llamaVersion: 'b200' })
+    Object.assign(d.ctx, helpers())
+    withOlderEngine(d)
+    const entry = join(d.root, 'runtime', 'llama.cpp', `${HOST_OS}@b200`)
+    mkdirSync(entry, { recursive: true })
+    writeFileSync(join(entry, BIN_NAME), 'the program a helper runs')
+    registerSidecarChild(970_516, 'llama_cpp')
+    try {
+      const { result } = await invoke(d.handlers, IPC.downloadEngine, { families: ['llama_cpp'], update: true })
+      const job = await settle(d, result as EngineDownloadJob)
+      await vi.waitFor(() => expect(d.manager.activeJob()).toBeNull(), { timeout: hangBudgetMs(5000) })
+      expect(job.status).toBe('failed')
+      expect(job.error).toBe(tMain('main.engine.updateBusy'))
+      expect(d.manager.endOf(job.jobId)?.reason).toBe('notReplaced')
+      expect(readFileSync(join(entry, BIN_NAME), 'utf8'), 'the entry as it was').toBe('the program a helper runs')
+      expect(existsSync(`${entry}.new`), 'the stage removed').toBe(false)
+      expect(runtime.stop, 'the pause').toHaveBeenCalledTimes(1)
+      await vi.waitFor(() => expect(runtime.start).toHaveBeenCalledWith(expect.objectContaining({ modelId: 'chat-test' })), { timeout: hangBudgetMs(5000) })
+    } finally {
+      unregisterSidecarChild(970_516)
+    }
+  })
+
+  // T8.8 E4 (r1 run 3): one update job of two families, the chat engine into its pin folder (an entry stands at
+  // `<os>@b200`: an empty folder) and the voice engine by release 1's own install into `<os>/`. The pin switch pauses
+  // the model and its install hook brings it back; release 1's `beforeReplace` then pauses it again. The model comes
+  // back at the job's end, done or failed. The voice archive's download waits until the model is back, as on a drive.
+  it.each([
+    ['done', false],
+    ['failed', true]
+  ] as const)('a job of a pin folder and release 1\u{2019}s own install: the model paused twice comes back at the end (%s) (T8.8 E4)', async (status, failVoiceStage) => {
+    const runtime = liveRuntime()
+    const d = makeDrive({ runtime, llamaVersion: 'b200', withWhisper: true, whisperVersion: 'v1.8.7' })
+    Object.assign(d.ctx, helpers())
+    withOlderEngine(d)
+    mkdirSync(join(d.root, 'runtime', 'llama.cpp', `${HOST_OS}@b200`), { recursive: true })
+    const voice = join(d.root, 'runtime', 'whisper.cpp', HOST_OS)
+    mkdirSync(voice, { recursive: true })
+    writeFileSync(join(voice, WHISPER_BIN), 'old voice engine')
+    writeRuntimeMarker(voice, { version: 'v1.8.6', backend: 'cpu', os: HOST_OS, arch: HOST_ARCH })
+    let back!: () => void
+    const backAgain = new Promise<void>((resolve) => (back = resolve))
+    const start = runtime.start.getMockImplementation()
+    runtime.start.mockImplementation(async (...args: unknown[]) => {
+      const answer = await start?.(...args)
+      back()
+      return answer
+    })
+    if (failVoiceStage) {
+      // An antivirus takes the staged voice program while the second pause stops the model (as in "a failed swap still
+      // brings the model back").
+      const stop = runtime.stop.getMockImplementation()
+      let stops = 0
+      runtime.stop.mockImplementation(async (...args: unknown[]) => {
+        if (++stops === 2) rmSync(join(d.root, 'runtime', 'whisper.cpp', `${HOST_OS}.new`, WHISPER_BIN), { force: true })
+        return stop?.(...args)
+      })
+    }
+    const plain = bodyFetch(BODY)
+    d.fetchSpy.mockImplementation(async (url: unknown, init?: unknown) => {
+      if (String(url).includes('whisper')) await within(backAgain, 'the model back after the chat engine\u{2019}s switch')
+      return plain(url as string, init as RequestInit)
+    })
+    const { result } = await invoke(d.handlers, IPC.downloadEngine, { families: ['llama_cpp', 'whisper_cpp'], update: true })
+    const job = await settle(d, result as EngineDownloadJob)
+    expect(job.status).toBe(status)
+    expect(readRuntimeMarker(join(d.root, 'runtime', 'llama.cpp', `${HOST_OS}@b200`))?.version, 'the chat engine\u{2019}s pin folder').toBe('b200')
+    expect(runtime.stop, 'the pin switch\u{2019}s pause, then release 1\u{2019}s').toHaveBeenCalledTimes(2)
+    await vi.waitFor(() => expect(runtime.status().running, 'the model back at the end').toBe(true), { timeout: hangBudgetMs(5000) })
+    expect(runtime.start).toHaveBeenCalledTimes(2)
   })
 })

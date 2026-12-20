@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { EventEmitter } from 'node:events'
 import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
@@ -28,11 +29,18 @@ type Json = Record<string, unknown>
 type Entry = Json
 type Entries = Map<string, Entry>
 
-const spies = vi.hoisted(() => ({ events: [] as string[], free: { value: null as number | null } }))
+const spies = vi.hoisted(() => ({
+  events: [] as string[],
+  free: { value: null as number | null },
+  /** T8.8 E15: a read of `updates/previous` that fails (an `lstat` with `code`, or the containment test's `realpath`). */
+  previousFault: { value: null as { at: 'lstat' | 'realpath'; code: string } | null }
+}))
 
 vi.mock('electron', () => ({
   ipcMain: { handle: () => undefined, removeHandler: () => undefined },
-  app: { getVersion: () => '0.0.0-test', isPackaged: false, getPath: () => '' }
+  app: { getVersion: () => '0.0.0-test', isPackaged: false, getPath: () => '' },
+  // T8.8 E13: "Check again" (`engine-recheck.ts`), whose import graph reaches the model IPC registrar.
+  BrowserWindow: { getAllWindows: () => [], getFocusedWindow: () => null }
 }))
 // The flush of every staged file and marker (the install's W-30 row), CF-35's invalidations, and the free space of
 // install.json in07 (`host.free`), each observed at its owner.
@@ -56,12 +64,35 @@ vi.mock('../../src/main/services/binary-verifier', async (importOriginal) => {
     }
   }
 })
+// T8.8 E15: a fault at the one name `<root>/updates/previous`, while a row sets it; every other call is node's own.
+vi.mock('node:fs', async (importOriginal) => {
+  const orig = await importOriginal<typeof import('node:fs')>()
+  const atPrevious = (path: unknown): boolean => /[\\/]updates[\\/]previous$/.test(String(path))
+  const fault = (at: 'lstat' | 'realpath', path: unknown): void => {
+    const f = spies.previousFault.value
+    if (f !== null && f.at === at && atPrevious(path)) throw Object.assign(new Error(`${f.code}: injected, ${at} '${String(path)}'`), { code: f.code })
+  }
+  const lstatSync = ((path: string, options?: unknown) => {
+    fault('lstat', path)
+    return (orig.lstatSync as (p: string, o?: unknown) => unknown)(path, options)
+  }) as typeof orig.lstatSync
+  const realpathSync = Object.assign((path: string, options?: unknown) => (orig.realpathSync as (p: string, o?: unknown) => unknown)(path, options), {
+    native: (path: string, options?: unknown) => {
+      fault('realpath', path)
+      return (orig.realpathSync.native as (p: string, o?: unknown) => unknown)(path, options)
+    }
+  }) as typeof orig.realpathSync
+  return { ...orig, lstatSync, realpathSync, default: { ...orig, lstatSync, realpathSync } }
+})
 vi.mock('../../src/main/services/disk-space', async (importOriginal) => {
   const orig = await importOriginal<typeof import('../../src/main/services/disk-space')>()
   return { ...orig, freeBytes: async (path: string) => spies.free.value ?? (await orig.freeBytes(path)) }
 })
 
 import type { FetchFn } from '../../src/main/services/assets'
+import { recheckEngines } from '../../src/main/ipc/engine-recheck'
+import { initBinaryVerification } from '../../src/main/services/binary-verifier'
+import type { AppContext } from '../../src/main/services/context'
 import { readEngineStatus } from '../../src/main/services/engine-offer'
 import {
   cleanUpEngineStages,
@@ -73,13 +104,16 @@ import {
   NODE_ENGINE_PIN_FS,
   pinFolderComplete,
   pinOf,
+  removePinFolderTree,
   setEnginePinBundle,
+  startEngineStageCleanup,
   type EnginePinFs
 } from '../../src/main/services/engine-pins'
+import { removeRetry } from '../../src/main/services/fs-retry'
 import { tMain } from '../../src/main/services/i18n'
 import { EngineDownloadManager, makeTarExtractor, recoverEngineSwaps, type EngineJobEnd, type PinSwitchHooks } from '../../src/main/services/runtime-download'
 import { engineProblemFor, resetEngineProblemsForTest } from '../../src/main/services/runtime/engine-load'
-import { llamaServerBinaryName, llamaServerDir, resolveCpuFallbackServerPath } from '../../src/main/services/runtime/sidecar'
+import { llamaServerBinaryName, llamaServerDir, resolveCpuFallbackServerPath, type SpawnFn } from '../../src/main/services/runtime/sidecar'
 import { whisperCliBinaryName, whisperCliDir } from '../../src/main/services/transcriber/cli'
 import { driveDefinitionsStep } from '../../src/main/services/updates/drive-definitions'
 import { readKeptEnvelope } from '../../src/main/services/updates/kept-envelope'
@@ -89,7 +123,9 @@ import { formatRegisteredLine, type UpdateLogEvent, type UpdateLogField } from '
 import { kiwixServeBinaryName, kiwixToolsDir } from '../../src/main/services/zim/tools'
 import { validateRuntimeSources, type RuntimeFamily } from '../../src/shared/runtime-sources'
 import { offeredEngineFamilies } from '../../src/shared/engine-offer'
+import type { EngineStatus } from '../../src/shared/types'
 import { makeTarGz, makeZip } from '../helpers/archives'
+import { verifierInert } from '../helpers/binary-fixtures'
 import { tempRoot } from '../helpers/db-fixtures'
 import { layBundle, tableText, textBytes, type TableLine } from '../helpers/engine-world'
 import { UNSEEN_JUNCTIONS } from '../helpers/folder-links'
@@ -97,6 +133,7 @@ import { testBudgetMs, until, within } from '../helpers/hang-budget'
 import { DESKTOP_ROOT, REPO_ROOT } from '../helpers/repo-files'
 import { envelopeBytes, makeBundleSigners } from '../helpers/update-bundles'
 import { keySet } from '../helpers/update-inputs'
+import { workspaceStandIn } from '../helpers/workspace-stand-in'
 
 // ---- the goldens
 
@@ -507,8 +544,9 @@ interface Run {
 
 const errnoOf = (f: Fault): Error => Object.assign(new Error(`${f.code}: ${f.syscall} (a fault the harness made)`), { code: f.code, syscall: f.syscall })
 
-/** F-31's file-system calls, recorded (`acts`) and failing where the case's `faults` say. */
-function pinFsFor(r: Run, faults: readonly Fault[], onMkdir?: (path: string) => void): EnginePinFs {
+/** F-31's file-system calls, recorded (`acts`) and failing where the case's `faults` say. `onRm`: at each recursive
+ *  removal, before it runs. */
+function pinFsFor(r: Run, faults: readonly Fault[], onMkdir?: (path: string) => void, onRm?: (path: string) => void): EnginePinFs {
   const base = NODE_ENGINE_PIN_FS
   const fault = (op: string, path: string): Fault | undefined => faults.find((f) => f.op === op && at(r.d.root, f.path) === path)
   return {
@@ -525,6 +563,7 @@ function pinFsFor(r: Run, faults: readonly Fault[], onMkdir?: (path: string) => 
       r.acts.push({ rmdir: p })
     },
     rmRecursive: async (p) => {
+      onRm?.(p)
       const f = fault('rm', p)
       if (f) throw errnoOf(f)
       await base.rmRecursive(p)
@@ -622,6 +661,14 @@ interface JobOptions {
   readonly served?: (bytes: Buffer) => Buffer
   /** At each archive request, with the manager (#782's switch-off during the download). */
   readonly atFetch?: (mgr: EngineDownloadManager) => void
+  /** The switch's answers in place of the case's (T8.8: `busy` per family, `stillRunning`, a `pause` that records). */
+  readonly hooks?: Partial<PinSwitchHooks>
+  /** The manager before its job starts (T8.8 E3: an `onInstalled` listener). */
+  readonly withManager?: (mgr: EngineDownloadManager) => void
+  /** At each recursive removal through F-31's calls, before it runs, with the manager (T8.8 E8: a Cancel there). */
+  readonly atRemove?: (mgr: EngineDownloadManager, path: string) => void
+  /** Whether the root is a prepared drive (`paths.isPreparedDrive` of the yaml and notices refresh; default true). */
+  readonly prepared?: boolean
 }
 
 /** One engine job from the window (schema.md `job`), with the switch's answers the case's `given` names. */
@@ -637,19 +684,22 @@ async function job(r: Run, c: Case, spec: NonNullable<Case['event']['job']>, opt
     pause: async (families) => {
       r.paused.push(...families)
     },
+    // Nothing runs from an entry once its users are paused (the cases' `given` name no user that outlives the pause).
+    stillRunning: () => [],
     resume: async () => {
       r.resumed = true
     },
     // §6.5 "The yaml and the notices" (T8.4), as index.ts composes it: this drive, its bundle, the update log.
     driveDefinitions: driveDefinitionsStep({
       packaged: c.host?.packaged ?? true,
-      paths: { rootPath: r.d.root, isPreparedDrive: true },
+      paths: { rootPath: r.d.root, isPreparedDrive: opts.prepared ?? true },
       platform: OS,
       resourcesPath: r.d.resources,
       bundledManifestsDir: r.d.bundle,
       fs: reconcileFsFor(r, faults),
       log: keepLine(r)
-    })
+    }),
+    ...opts.hooks
   }
   const onMkdir = during && /made `.*\.download`/.test(during.after) ? (p: string): void => {
     if (p.endsWith('.download')) applySet(r.d, during.set)
@@ -666,12 +716,13 @@ async function job(r: Run, c: Case, spec: NonNullable<Case['event']['job']>, opt
   const real = makeTarExtractor()
   const mgr: EngineDownloadManager = new EngineDownloadManager({
     fetchImpl,
-    pinFs: pinFsFor(r, faults, onMkdir),
+    pinFs: pinFsFor(r, faults, onMkdir, opts.atRemove ? (p) => opts.atRemove!(mgr, p) : undefined),
     extractImpl: async (archive, dest, signal, log) => {
       await real(archive, dest, signal, log)
       for (const f of faults.filter((x) => x.op === 'write')) if (dirname(at(r.d.root, f.path)) === dest) throw errnoOf(f)
     }
   })
+  opts.withManager?.(mgr)
   for (const family of spec.families) r.modeBefore[family] = enginePinMode(r.d.root, r.d.bundle, family as RuntimeFamily, OS).kind
   const settled = new Promise<{ job: ReturnType<EngineDownloadManager['get']>; end: EngineJobEnd }>((resolve) => mgr.onSettled((j, end) => resolve({ job: j, end })))
   if (c.host?.free !== undefined) spies.free.value = 1
@@ -1054,7 +1105,7 @@ describe.skipIf(!ARCH_OK)('§6.5 "The yaml and the notices": §6.3 for one path,
   const definitionLines = (r: Run): string[] => r.lines.filter((l) => l.split(' ')[2] === 'drive-definitions')
 
   /** A df case's job, `prepare` run on its made drive and bundle first; the install must end done. */
-  const defJob = async (c: Case, prepare: (d: Drive) => void, body: (r: Run, before: Map<string, string>) => void): Promise<void> => {
+  const defJob = async (c: Case, prepare: (d: Drive) => void, body: (r: Run, before: Map<string, string>) => void, opts: JobOptions = {}): Promise<void> => {
     spies.events.length = 0
     resetEngineProblemsForTest()
     const d = makeDrive(c)
@@ -1064,7 +1115,7 @@ describe.skipIf(!ARCH_OK)('§6.5 "The yaml and the notices": §6.3 for one path,
       prepare(d)
       const r = newRun(d)
       const before = snapshot(d.root)
-      await job(r, c, c.event.job!)
+      await job(r, c, c.event.job!, opts)
       expect(r.jobEnd?.job.status, 'the install is done').toBe('done')
       body(r, before)
     } finally {
@@ -1148,6 +1199,16 @@ describe.skipIf(!ARCH_OK)('§6.5 "The yaml and the notices": §6.3 for one path,
       expect(r.defActs).toEqual([])
     })
   }, testBudgetMs(40_000))
+
+  // T8.8 E10 (r2 n4): the refresh writes the drive's content on a prepared drive only, as update.log takes its line only
+  // there (`appendUpdateLogLine`'s `isPreparedDrive`). df01's job, whose refresh writes both files on a prepared drive.
+  it('a root that is no prepared drive (`isPreparedDrive` false) writes neither file and logs no line (T8.8 E10)', async () => {
+    await defJob(DF01, () => undefined, (r, before) => {
+      checkAfter('not a prepared drive', r.d, { paths: { [NOTICES]: 'unchanged', [YAML]: 'unchanged' } }, before)
+      expect(definitionLines(r)).toEqual([])
+      expect(r.defActs).toEqual([])
+    }, { prepared: false })
+  }, testBudgetMs(40_000))
 })
 
 // ---- the rows the goldens do not reach: the download way in pin-folder mode (T8.5a brief, "The download way" of §6.5:
@@ -1226,6 +1287,341 @@ describe.skipIf(!ARCH_OK)('F-31: the download way in pin-folder mode (record §6
       checkAfter('locked', r.d, { paths: { [`${PIN_PATH}.new`]: 'absent', [`${PIN_PATH}.download`]: 'present', [PIN_PATH]: 'unchanged', 'runtime/llama.cpp/{rt}': 'unchanged' }, rest: 'runtime' }, before)
     })
   }, testBudgetMs(40_000))
+
+  // ---- T8.8 fix round 1: the switch's edges (record §6.6 "The switch": "the switch never touches the copy that runs").
+
+  /** The chat engine's pin folder complete (its model loaded from it): an entry (c) removes on a reinstall. */
+  const CHAT_COMPLETE = { [PIN_PATH]: { copy: 'llama-{rt}-b13000' }, [`${PIN_PATH}/cpu`]: { copy: 'llama-{rt}-cpu-b13000', onlyOn: ['win32', 'linux'] } }
+  const BOTH = (kind: 'update' | 'reinstall'): NonNullable<Case['event']['job']> => ({ families: ['llama_cpp', 'whisper_cpp'], kind, way: 'download' })
+
+  // T8.8 E2 (r1 m2, r5 m4): step (b) decides the pause per family. The family whose standing entry (c) removes has its
+  // users paused whatever another family's busy state, before (c); a busy family with no entry is not paused. The voice
+  // engine is busy (a dictation runs) and has no entry at its pin. r1 run 1: in08's entry (not complete), an update of
+  // both engines; r5 run 3: the chat engine's pin folder complete, a reinstall of both.
+  it.each([
+    ['in08\u{2019}s entry, not complete; an update of both engines (r1 run 1)', IN08.drive!.set!, 'update'],
+    ['the chat engine\u{2019}s pin folder complete; a reinstall of both engines (r5 run 3)', CHAT_COMPLETE, 'reinstall']
+  ] as const)('(b) per family: the chat engine paused before its entry is removed while the voice engine is busy: %s (T8.8 E2)', async (_label, set, kind) => {
+    const c: Case = { ...IN08, drive: { base: IN08.drive!.base, set }, event: { job: BOTH(kind) } }
+    await withRun(c, async (r, before) => {
+      await job(r, c, c.event.job!, {
+        hooks: {
+          busy: (families) => families.includes('whisper_cpp'),
+          pause: async (families) => {
+            r.paused.push(...families)
+            spies.events.push(`pause ${families.join(' ')}`)
+          }
+        }
+      })
+      expect(r.jobEnd?.job.status).toBe('done')
+      expect(r.paused, 'the chat engine paused; the busy voice engine, which has no entry, not').toEqual(['llama_cpp'])
+      const removed = spies.events.indexOf(`rmRecursive ${at(r.d.root, PIN_PATH)}`)
+      const paused = spies.events.indexOf('pause llama_cpp')
+      expect(removed, '(c) removed the standing entry').toBeGreaterThanOrEqual(0)
+      expect(paused, 'the pause').toBeGreaterThanOrEqual(0)
+      expect(paused, 'the pause came before (c)').toBeLessThan(removed)
+      expect(r.resumed, '(f)').toBe(true)
+      checkAfter('per family', r.d, { paths: { [PIN_PATH]: { installed: 'llama-{rt}-b13000' }, 'runtime/whisper.cpp/{rt}@v1.8.7': { installed: 'whisper-{rt}-v1.8.7' } } }, before)
+    })
+  }, testBudgetMs(40_000))
+
+  // T8.8 E2 (r1 m2, r3 MN-2): after the pause and before (c) the switch asks whether anything still runs from the
+  // standing entry, as release 1's update asks after its pause (registerEngineIpc's `beforeReplace`). A user that
+  // outlived the pause ends the job as (a)'s busy refusal: `notReplaced` with its words, the stage removed, the archives
+  // kept, the entry as it was; (f) resumes what was paused.
+  it('a user still running from the standing entry after the pause: refused as (a)\u{2019}s busy refusal, the entry kept (T8.8 E2)', async () => {
+    const c: Case = { ...IN08, event: { ...IN08.event, given: undefined } }
+    await withRun(c, async (r, before) => {
+      await job(r, c, c.event.job!, { hooks: { stillRunning: (families) => families.filter((f) => f === 'llama_cpp') } })
+      expect(r.jobEnd?.job.status).toBe('failed')
+      expect(r.jobEnd?.end.reason).toBe('notReplaced')
+      expect(r.jobEnd?.job.error).toBe(tMain('main.engine.updateBusy'))
+      expect(r.paused).toEqual(['llama_cpp'])
+      expect(r.resumed, '(f)').toBe(true)
+      checkAfter('still running', r.d, { paths: { [`${PIN_PATH}.new`]: 'absent', [`${PIN_PATH}.download`]: 'present', [PIN_PATH]: 'unchanged', 'runtime/llama.cpp/{rt}': 'unchanged' }, rest: 'runtime' }, before)
+    })
+  }, testBudgetMs(40_000))
+
+  // T8.8 E2's third point (r3 run 3 (b)): the knowledge-pack tools, which no pause stops, are refused as release 1 refuses
+  // them (`main.engine.knowledgePackToolsRunning`, start()'s "in use" refusal), at (a), before anything is paused. Their
+  // pin folder stands complete; a reinstall would remove it under the running kiwix-serve.
+  it('the knowledge-pack tools running from a standing entry: refused at (a) with release 1\u{2019}s words, nothing paused (T8.8 E2)', async () => {
+    const KIWIX = 'runtime/kiwix-tools/{rt}@3.8.1'
+    const c: Case = { ...IN08, drive: { base: IN08.drive!.base, set: { [KIWIX]: { copy: 'kiwix-{rt}-3.8.1' } } }, event: { job: { families: ['kiwix_tools'], kind: 'reinstall', way: 'download' } } }
+    await withRun(c, async (r, before) => {
+      await job(r, c, c.event.job!, { hooks: { stillRunning: (families) => families.filter((f) => f === 'kiwix_tools') } })
+      expect(r.refused, 'a job started').toBeNull()
+      expect(r.jobEnd?.job.status).toBe('failed')
+      expect(r.jobEnd?.end.reason).toBe('notReplaced')
+      expect(r.jobEnd?.job.error).toBe(tMain('main.engine.knowledgePackToolsRunning'))
+      expect(r.paused, 'nothing paused').toEqual([])
+      checkAfter('tools running', r.d, { paths: { [`${KIWIX}.new`]: 'absent', [`${KIWIX}.download`]: 'present', [KIWIX]: 'unchanged' }, rest: 'runtime' }, before)
+    })
+  }, testBudgetMs(40_000))
+
+  // r3 run 3 (a): (c) refused after the markers went (the recursive rm fails on a held file). The end E2 leaves to this
+  // case: `install`, both work folders removed, the entry left without its markers, so the lookup falls back to `{rt}/`.
+  it('(c) refused after the markers went: `install`, the work folders removed, the entry without its markers, the lookup on `{rt}/` (r3 run 3 (a))', async () => {
+    const c: Case = {
+      ...IN08,
+      drive: { base: IN08.drive!.base, set: CHAT_COMPLETE },
+      event: { job: { families: ['llama_cpp'], kind: 'reinstall', way: 'download' }, faults: [{ op: 'rm', path: PIN_PATH, code: 'EBUSY', syscall: 'rm' }] }
+    }
+    await withRun(c, async (r) => {
+      await job(r, c, c.event.job!)
+      expect(r.jobEnd?.job.status).toBe('failed')
+      expect(r.jobEnd?.end.reason).toBe('install')
+      expect(snapshot(r.d.root).has(fill(`${PIN_PATH}/llama-server{exe}`)), 'the entry\u{2019}s program stays').toBe(true)
+      for (const marker of [`${PIN_PATH}/.hilbertraum-runtime.json`, `${PIN_PATH}/cpu/.hilbertraum-runtime.json`]) {
+        expect(snapshot(r.d.root).has(fill(marker)), `${marker} removed`).toBe(false)
+      }
+      for (const work of [`${PIN_PATH}.new`, `${PIN_PATH}.download`]) expect(snapshot(r.d.root).has(fill(work)), `${work} removed`).toBe(false)
+      expect(runsFrom(r.d, 'llama_cpp')).toBe(fill('runtime/llama.cpp/{rt}/llama-server{exe}'))
+    })
+  }, testBudgetMs(40_000))
+
+  // T8.8 E3 (r1 m4, r5 m1): a two-family switch whose second family's rename fails tells the family already switched in
+  // (`onInstalled`, as release 1's path tells its replaced steps); the job's end reason is the failure's own. in02's job.
+  // EIO is refused at once on every system; EPERM every time is a held file on Windows, still refused after the rename's
+  // 12 s of retries (`filesInUse`), and the general failure elsewhere (T8.5a A3).
+  it.each([
+    ['EIO', 'install'],
+    ['EPERM', OS === 'win32' ? 'filesInUse' : 'install']
+  ] as const)('the voice engine\u{2019}s rename refused (%s, every time): the chat engine, already switched in, is told; the job ends %s (T8.8 E3)', async (code, reason) => {
+    const IN02 = INSTALL.find((c) => c.id === 'in02-both-engines-in-one-job')!
+    const c: Case = { ...IN02, event: { ...IN02.event, faults: [{ op: 'rename', path: 'runtime/whisper.cpp/{rt}@v1.8.7.new', code, syscall: 'rename', every: true }] } }
+    await withRun(c, async (r, before) => {
+      const heard: Array<{ families: string[]; programs: Partial<Record<string, string[]>> }> = []
+      await job(r, c, c.event.job!, { withManager: (mgr) => mgr.onInstalled((families, programs) => heard.push({ families: [...families], programs })) })
+      expect(r.jobEnd?.job.status).toBe('failed')
+      expect(r.jobEnd?.end.reason).toBe(reason)
+      checkAfter('the chat engine switched in', r.d, { paths: { [PIN_PATH]: { installed: 'llama-{rt}-b13000' }, 'runtime/whisper.cpp/{rt}@v1.8.7': 'absent' } }, before)
+      expect(heard.map((h) => h.families), 'told once, of the chat engine only').toEqual([['llama_cpp']])
+      expect(heard[0]!.programs.llama_cpp, 'its program in the pin folder').toContain(at(r.d.root, `${PIN_PATH}/llama-server{exe}`))
+    })
+  }, testBudgetMs(40_000))
+
+  // T8.8 E8 (r5 n4): a Cancel that lands while the busy refusal removes the stage (seconds on a stick) keeps the refusal;
+  // the job does not end `cancelled`. in08's busy refusal, the Cancel at the stage's removal.
+  it('a Cancel during the busy refusal\u{2019}s removal of the stage keeps `notReplaced` (T8.8 E8)', async () => {
+    await withRun(IN08, async (r) => {
+      let cancelled = false
+      await job(r, IN08, IN08.event.job!, {
+        atRemove: (mgr, path) => {
+          if (cancelled || path !== at(r.d.root, `${PIN_PATH}.new`)) return
+          cancelled = true
+          mgr.cancel(mgr.activeJob()!)
+        }
+      })
+      expect(cancelled, 'the Cancel landed during the stage\u{2019}s removal').toBe(true)
+      expect(r.jobEnd?.job.status).toBe('failed')
+      expect(r.jobEnd?.end.reason).toBe('notReplaced')
+      expect(r.jobEnd?.job.error).toBe(tMain('main.engine.updateBusy'))
+    })
+  }, testBudgetMs(40_000))
+
+  // T8.8 E7 (r5 n2, run 5): the status read takes `interrupted` once the start's cleanup has ended (jobs already wait for
+  // it). cu01's drive (a cut stage the cleanup removes); the cleanup's listing waits until the read has begun.
+  it('a status read racing the start\u{2019}s cleanup reads `interrupted` once the cleanup ended (T8.8 E7)', async () => {
+    const cu01 = casesOf('engine-pins/cleanup.json').find((c) => c.id === 'cu01-a-cut-stage')!
+    await withRun(cu01, async (r) => {
+      let release!: () => void
+      const listed = new Promise<void>((resolve) => (release = resolve))
+      const fs: EnginePinFs = {
+        ...NODE_ENGINE_PIN_FS,
+        readdir: async (p) => {
+          await listed
+          return NODE_ENGINE_PIN_FS.readdir(p)
+        }
+      }
+      const cleanup = startEngineStageCleanup({ rootPath: r.d.root, bundledDir: r.d.bundle, platform: OS, fs })
+      const reading = readEngineStatus({ rootPath: r.d.root, manifestsDir: r.d.bundle, runningVersion: '', platform: OS, arch: process.arch })
+      setImmediate(release)
+      const status = await within(reading, 'the status read')
+      await within(cleanup, 'the start\u{2019}s cleanup')
+      expect(snapshot(r.d.root).has(fill('runtime/llama.cpp/{rt}@b13000.new')), 'the cleanup removed the cut stage').toBe(false)
+      expect(status.interrupted).toBe(true)
+    })
+  }, testBudgetMs(40_000))
+
+  // T8.8 E15 (r1 m5, C31): "cannot tell" about `updates/previous/` counts as "holds an app", as Go back's own test and the
+  // macOS cache prune read it: an `lstat` error other than ENOENT, or a containment test that proves nothing. At a job's
+  // start that is pin-folder mode (in01's update writes the pin folder; release 1's `{rt}/` stays as it was); at the
+  // prune it keeps every pin folder (`keepPinFolders`). The offer stands only on an app it read (nothing offered on a
+  // guess). The fault is set around the job or the start only; the drive is laid and read before and after it.
+  const PREVIOUS_FAULTS = [
+    ['an lstat refused (EACCES)', { at: 'lstat', code: 'EACCES' }],
+    ['an lstat that cannot read (EIO)', { at: 'lstat', code: 'EIO' }],
+    ['a containment test that proves nothing (its realpath fails)', { at: 'realpath', code: 'EIO' }]
+  ] as const
+  const whilePreviousFails = async (fault: (typeof PREVIOUS_FAULTS)[number][1], body: () => Promise<void>): Promise<void> => {
+    spies.previousFault.value = fault
+    try {
+      await body()
+    } finally {
+      spies.previousFault.value = null
+    }
+  }
+
+  it.each(PREVIOUS_FAULTS)('`updates/previous` that cannot be read at a job\u{2019}s start, %s: pin-folder mode; no offer stands (T8.8 E15)', async (_label, fault) => {
+    await withRun(IN01, async (r, before) => {
+      let afterUpdate: boolean | undefined
+      await whilePreviousFails(fault, async () => {
+        await job(r, IN01, IN01.event.job!)
+        afterUpdate = (await readEngineStatus({ rootPath: r.d.root, manifestsDir: r.d.bundle, runningVersion: r.d.running, platform: OS, arch: process.arch })).afterUpdate
+      })
+      expect(r.modeBefore.llama_cpp, 'the mode at the job\u{2019}s start').toBe('pinFolder')
+      expect(r.jobEnd?.job.status).toBe('done')
+      expect(afterUpdate, 'the offer reads no app on a guess').toBe(false)
+      checkAfter(
+        'previous cannot be read',
+        r.d,
+        { paths: { [PIN_PATH]: { installed: 'llama-{rt}-b13000' }, [`${PIN_PATH}/cpu`]: { installed: 'llama-{rt}-cpu-b13000', onlyOn: ['win32', 'linux'] }, 'runtime/llama.cpp/{rt}': 'unchanged' }, rest: 'runtime' },
+        before
+      )
+    })
+  }, testBudgetMs(40_000))
+
+  it.each(PREVIOUS_FAULTS)('`updates/previous` that cannot be read at the prune, %s: every pin folder stays (T8.8 E15)', async (_label, fault) => {
+    // pr01's drive: its older pin folders stay all (W's `{rt}@b13000` and `{rt}@v1.8.7` among them); its two older work
+    // folders go whatever W says (T8.0h S3), which shows the prune ran.
+    const pr01 = casesOf('engine-pins/prune.json').find((c) => c.id === 'pr01-older-pins-go')!
+    await withRun(pr01, async (r, before) => {
+      await whilePreviousFails(fault, () => start(r, pr01))
+      const pinFolders = ['llama.cpp/{rt}@b11146', 'llama.cpp/{rt}@b12110', 'llama.cpp/{rt}@b13000', 'whisper.cpp/{rt}@v1.8.6', 'whisper.cpp/{rt}@v1.8.7']
+      checkAfter(
+        'previous cannot be read at the prune',
+        r.d,
+        {
+          paths: {
+            ...Object.fromEntries(pinFolders.map((p) => [`runtime/${p}`, 'unchanged'])),
+            'runtime/llama.cpp/{rt}@b12110.new': 'absent',
+            'runtime/llama.cpp/{rt}@b11146.download': 'absent'
+          },
+          rest: 'runtime'
+        },
+        before
+      )
+      checkLines('previous cannot be read at the prune', r, { 'engines-pruned': ['r1-app {os} engines-pruned removed=2 failed=0'] })
+    })
+  }, testBudgetMs(40_000))
+
+  // T8.8 E14 (r4 F2, C30: "Don't offer it"): a job in pin-folder mode installs every build at the pin, the main build
+  // too, so a family whose chosen main copy is `newer` (or `unknown`) is not offered for its `older` `cpu` net alone, and
+  // its update is refused with the words of an update with nothing to do: the offer and the refusal agree (F-24's "never
+  // replaced"). Release 1's mode is as built: its update installs the net alone. The main copy b15000, the net b12110,
+  // the pin b13000. Only where the chat engine has a net (win, linux).
+  const NEWER_MAIN_OLDER_NET: Record<string, Entry | null> = {
+    'runtime/llama.cpp/{rt}': { copy: 'llama-{rt}-b15000' },
+    'runtime/llama.cpp/{rt}/cpu': { copy: 'llama-{rt}-cpu-b12110' }
+  }
+  const statusOf = (r: Run): Promise<EngineStatus> =>
+    readEngineStatus({ rootPath: r.d.root, manifestsDir: r.d.bundle, runningVersion: r.d.running, platform: OS, arch: process.arch })
+  const chatVersions = (status: EngineStatus): [string | undefined, string | undefined] => {
+    const v = status.engineVersions?.find((e) => e.family === 'llama_cpp')
+    return [v?.relation, v?.cpuNet?.relation]
+  }
+
+  it.runIf(WORLD.families.map.llama_cpp!.netOn.includes(RT))('pin-folder mode: a newer main copy with an older net is not offered, and its update is refused (T8.8 E14)', async () => {
+    const c: Case = { ...IN01, drive: { base: IN01.drive!.base, set: NEWER_MAIN_OLDER_NET } }
+    await withRun(c, async (r, before) => {
+      const status = await statusOf(r)
+      expect(chatVersions(status), 'the main copy newer, its net older').toEqual(['newer', 'older'])
+      expect(offeredEngineFamilies(status), 'the chat engine not offered').toEqual(['whisper_cpp'])
+      await job(r, c, IN01.event.job!)
+      expect(r.modeBefore.llama_cpp).toBe('pinFolder')
+      expect(r.refused, 'the update refused, nothing to update').toBe(tMain('main.engine.nothingToUpdate'))
+      checkAfter('a newer main copy', r.d, { rest: 'runtime' }, before)
+    })
+  }, testBudgetMs(40_000))
+
+  it.runIf(WORLD.families.map.llama_cpp!.netOn.includes(RT))('release 1\u{2019}s mode: a newer main copy with an older net is offered, and its update installs the net alone (T8.8 E14)', async () => {
+    // No app in `updates/previous/` and no entry at the pin: release 1's own install, as built.
+    const noPrevious = Object.fromEntries(['HilbertRaum-1.0.0-portable.exe', 'HilbertRaum-1.0.0-mac-arm64.app.zip', 'HilbertRaum-1.0.0.AppImage'].map((n) => [`updates/previous/${n}`, null]))
+    const c: Case = { ...IN01, drive: { base: IN01.drive!.base, set: { ...NEWER_MAIN_OLDER_NET, ...noPrevious } } }
+    await withRun(c, async (r) => {
+      const status = await statusOf(r)
+      expect(chatVersions(status), 'the main copy newer, its net older').toEqual(['newer', 'older'])
+      expect(offeredEngineFamilies(status), 'the chat engine offered for its net').toContain('llama_cpp')
+      await job(r, c, IN01.event.job!)
+      expect(r.modeBefore.llama_cpp).toBe('release1')
+      expect(r.jobEnd?.job.status).toBe('done')
+      expect(chatVersions(await statusOf(r)), 'the main copy kept, the net at the pin').toEqual(['newer', 'current'])
+      expect(snapshot(r.d.root).has(fill(PIN_PATH)), 'no pin folder').toBe(false)
+    })
+  }, testBudgetMs(40_000))
+})
+
+// ---- T8.8 E5 (r1 m1): the pin folder's recursive delete has one bound for the whole delete, near the 12 s fs-retry.ts
+// states for `removeRetry()` ("15 tries of 100 ms add up to 12 s"), whatever the depth of the held file. Node's `rm`
+// retries at each folder level, so its own retries multiplied per level (r1's probe: ~204 s at depth 1, ~55 min at depth
+// 2, with 15 retries on Windows).
+
+describe('F-31: the recursive delete of a pin folder has one bound (T8.8 E5)', () => {
+  const held = (): Error => Object.assign(new Error('EBUSY: a held file (a fault the row made)'), { code: 'EBUSY' })
+  /** A delete whose one recursive `rm` fails `failures` times, and the waits between them, recorded. */
+  function deleting(failures: number): { tries: string[]; waits: number[]; rmOnce: (path: string) => Promise<void>; wait: (ms: number) => Promise<void> } {
+    const tries: string[] = []
+    const waits: number[] = []
+    return {
+      tries,
+      waits,
+      rmOnce: async (path) => {
+        tries.push(path)
+        if (tries.length <= failures) throw held()
+      },
+      wait: async (ms) => {
+        waits.push(ms)
+      }
+    }
+  }
+
+  it('refused every time on Windows: one try and removeRetry()\u{2019}s 15 more, 12 s of waits in all, then the refusal', async () => {
+    const d = deleting(Number.POSITIVE_INFINITY)
+    await expect(removePinFolderTree('X', d.rmOnce, removeRetry('win32'), d.wait)).rejects.toMatchObject({ code: 'EBUSY' })
+    expect(d.tries).toEqual(Array(1 + removeRetry('win32').maxRetries).fill('X'))
+    expect(d.waits.reduce((sum, ms) => sum + ms, 0)).toBeLessThanOrEqual(12_000)
+  })
+
+  it('a hold that clears: the delete ends at the first try that succeeds', async () => {
+    const d = deleting(2)
+    await removePinFolderTree('X', d.rmOnce, removeRetry('win32'), d.wait)
+    expect(d.tries).toHaveLength(3)
+    expect(d.waits).toHaveLength(2)
+  })
+
+  it.each([
+    ['a failure that is no hold (EIO), on Windows', removeRetry('win32'), Object.assign(new Error('EIO (a fault the row made)'), { code: 'EIO' })],
+    ['a hold on macOS and Linux (removeRetry() retries nothing there)', removeRetry('linux'), held()]
+  ] as const)('%s: one try', async (_label, retry, error) => {
+    const tries: string[] = []
+    const rmOnce = async (path: string): Promise<void> => {
+      tries.push(path)
+      throw error
+    }
+    await expect(removePinFolderTree('X', rmOnce, retry, async () => undefined)).rejects.toBe(error)
+    expect(tries).toEqual(['X'])
+  })
+
+  // The node one, through F-31's own calls (`NODE_ENGINE_PIN_FS.rmRecursive`): a file held with no sharing two folders
+  // deep (in `cpu/`'s subfolder). Before T8.8 the delete's retries ran at each level (~55 min, r1's figure); now the
+  // whole delete ends near removeRetry()'s 12 s. Windows only: elsewhere an open file does not refuse its removal.
+  it.runIf(process.platform === 'win32')('Windows, a file held two folders deep: the node delete gives up near 12 s, not per level', async () => {
+    const root = tempRoot('engine-pins-held')
+    const entry = join(root, 'win@b13000')
+    const file = join(entry, 'cpu', 'lib', 'ggml.dll')
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, 'held')
+    const release = await holdOpen(file)
+    try {
+      const began = Date.now()
+      await expect(within(NODE_ENGINE_PIN_FS.rmRecursive(entry), 'the delete gave up', 30_000)).rejects.toMatchObject({ code: expect.stringMatching(/^(EBUSY|EPERM|ENOTEMPTY)$/) })
+      expect(Date.now() - began, 'well under one level\u{2019}s retries times the next').toBeLessThan(25_000)
+    } finally {
+      await release()
+      rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
+    }
+  }, testBudgetMs(60_000))
 })
 
 // ---- two more rows the goldens do not reach, each one of the record's conditions that no golden case tells apart.
@@ -1283,5 +1679,59 @@ describe.skipIf(!ARCH_OK)('F-31 and §6.5: conditions no golden case tells apart
         }
       }
     })
+  }, testBudgetMs(40_000))
+
+  // T8.8 E13 (r5 M1, its run 1; C29): "Check again" for lk08's verdict checks the pin folder's own program, the one that
+  // reported it, never the lookup's `{rt}/`; while that folder is damaged it clears nothing, so it never says the engine
+  // runs again only for the next status read to report the damage once more. A packaged build's check refuses the copy
+  // before any start (the verifier enforced); a check that starts it (a dev build: nothing verified) clears nothing
+  // either, though the start loads. A program that is spawned loads at once.
+  it.each<[string, boolean, string[]]>([
+    ['a packaged build (the copy refused unstarted)', true, []],
+    ['a dev build (nothing verified, the program started)', false, ['runtime/llama.cpp/{rt}@b13000/llama-server{exe}']]
+  ])('a damaged pin folder, %s: Check again checks the pin folder\u{2019}s program, the verdict stays, and the next status read agrees (T8.8 E13)', async (_label, packaged, started) => {
+    const lk08 = casesOf('engine-pins/lookup.json').find((c) => c.id === 'lk08-pin-folder-lost-a-file')!
+    resetEngineProblemsForTest()
+    const d = makeDrive(lk08)
+    clearEngineInstallInterrupted()
+    setEnginePinBundle(d.bundle)
+    const read = (): Promise<EngineStatus> =>
+      readEngineStatus({ rootPath: d.root, manifestsDir: d.bundle, runningVersion: d.running, platform: OS, arch: process.arch })
+    const spawned: string[] = []
+    const loads: SpawnFn = (command) => {
+      spawned.push(relOf(d.root, command))
+      const child = Object.assign(new EventEmitter(), { killed: false, kill: () => true })
+      queueMicrotask(() => child.emit('close', 0, null))
+      return child
+    }
+    // "Check again"'s context, as engine-recheck.test.ts gives it: a locked workspace (nothing re-probed or restarted).
+    const ctx = {
+      paths: { rootPath: d.root },
+      isDev: false,
+      probeGpu: Object.assign(async () => [], { invalidate: () => undefined }),
+      embedder: { resetStartFailure: () => undefined },
+      reranker: { resetStartFailure: () => undefined },
+      vision: { resetStartFailure: () => undefined },
+      refreshTranslatorSlot: () => undefined,
+      runtime: { status: () => ({ backend: 'mock', modelId: null, running: false, healthy: false, port: null, message: '' }) },
+      workspace: workspaceStandIn({ unlocked: false }),
+      db: null
+    } as unknown as AppContext
+    if (packaged) initBinaryVerification(false)
+    try {
+      await start(newRun(d), lk08)
+      await read()
+      expect(engineProblemFor('llama_cpp'), 'the status read reports the damage').toMatchObject({ reason: 'files-damaged' })
+      const result = await recheckEngines(ctx, { spawn: loads, timeoutMs: 1000, restartChat: async () => undefined })
+      expect(spawned, 'the pin folder\u{2019}s program, never the lookup\u{2019}s `{rt}/`').toEqual(started.map(fill))
+      expect(result.problems.map((p) => p.family), 'Check again: it still cannot start').toContain('llama_cpp')
+      await read()
+      expect(engineProblemFor('llama_cpp'), 'the next status read: the same verdict, about the pin folder').toMatchObject({ reason: 'files-damaged', pinFolder: true })
+      expect(runsFrom(d, 'llama_cpp'), 'the engine still runs from `{rt}/`').toBe(fill('runtime/llama.cpp/{rt}/llama-server{exe}'))
+    } finally {
+      verifierInert()
+      for (const l of [...d.links].reverse()) dropLink(l)
+      rmSync(dirname(d.root), { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
+    }
   }, testBudgetMs(40_000))
 })

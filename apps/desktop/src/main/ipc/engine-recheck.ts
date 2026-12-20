@@ -7,9 +7,11 @@ import {
   type LoadCheck,
   type LoadCheckDeps
 } from '../services/engine-health'
+import { damagedPinProgram } from '../services/engine-pins'
 import {
   clearEngineProblem,
   engineProblemBuilds,
+  engineProblemFor,
   engineProblems,
   onEngineProblemDropped
 } from '../services/runtime/engine-load'
@@ -169,12 +171,25 @@ async function runRecheck(ctx: AppContext, deps: RecheckDeps): Promise<EngineRec
  * 'refused'. The chat engine's program is the main build, whose start clears any verdict it reported
  * (#655) — unless only the `cpu/` net reported it (#678): the main build loading says nothing about
  * that one, and "runs again" would come back with the next walk that reaches rung 3.
+ *
+ * T8.8 E13 (app-update §6.6 "The lookup"): a verdict about an update's pin folder is checked on that folder's
+ * program, the one that reported it, never on the copy the lookup runs meanwhile. While the status read still finds
+ * the folder damaged the verdict stands whatever the check says (that read would report it again at once, and "runs
+ * again" would be undone); once it does not (whole again, or gone), the program the lookup now runs is checked.
  */
 async function recheckFamily(
   ctx: AppContext,
   family: EngineProblemFamily,
   deps: RecheckDeps
 ): Promise<LoadCheck | 'gone'> {
+  const args = family === 'llama_cpp' ? ['--version'] : ['--help']
+  if (engineProblemFor(family)?.pinFolder === true) {
+    const pinProgram = damagedPinProgram(ctx.paths.rootPath, family)
+    if (pinProgram !== null) {
+      const outcome = await checkProgramLoads(family, pinProgram, args, deps, { pinFolder: true })
+      return outcome === 'loads' ? 'unchecked' : outcome
+    }
+  }
   const builds = engineProblemBuilds(family)
   const binPath =
     family !== 'llama_cpp'
@@ -184,5 +199,5 @@ async function recheckFamily(
         : resolveLlamaServerPath(ctx.paths.rootPath, process.platform, process.env, { isDev: ctx.isDev })
   // The program is gone (deleted, or the drive changed).
   if (!binPath) return 'gone'
-  return checkProgramLoads(family, binPath, family === 'llama_cpp' ? ['--version'] : ['--help'], deps)
+  return checkProgramLoads(family, binPath, args, deps)
 }

@@ -353,7 +353,8 @@ function sameProblem(a: EngineProblem, b: EngineProblem): boolean {
     a.name === b.name &&
     a.exit === b.exit &&
     a.os === b.os &&
-    a.afterInstall === b.afterInstall
+    a.afterInstall === b.afterInstall &&
+    a.pinFolder === b.pinFolder
   )
 }
 
@@ -373,9 +374,12 @@ export function reportEngineProblem(problem: EngineProblem, binPath: string): vo
   const damaged = problem.reason === 'files-damaged'
   // #532: the classifier never sets `afterInstall`; only the store knows the program is a fresh copy.
   // #670: once that copy was refused as damaged, the verdict keeps saying so until it is dropped.
+  // T8.8 E13: a damaged pin folder (`pinFolder`) never says so: its copy was whole and lost a file since (an antivirus
+  // removing a program at its first start from a new folder), which another install does repair.
+  const pinFolder = problem.pinFolder === true
   const freshCopyDamaged =
-    previous?.freshCopyDamaged === true || (damaged && freshlyInstalled.get(problem.family)?.has(binPath) === true)
-  const stored: EngineProblem = damaged && freshCopyDamaged ? { ...problem, afterInstall: true } : problem
+    previous?.freshCopyDamaged === true || (damaged && !pinFolder && freshlyInstalled.get(problem.family)?.has(binPath) === true)
+  const stored: EngineProblem = damaged && freshCopyDamaged && !pinFolder ? { ...problem, afterInstall: true } : problem
   const reporters = new Set(previous?.reporters)
   reporters.add(binPath)
   problems.set(problem.family, { problem: stored, reporters, lastReporter: binPath, freshCopyDamaged })
@@ -389,14 +393,22 @@ export function reportEngineProblem(problem: EngineProblem, binPath: string): vo
  * the loader could not find or load: the engine's own files are damaged. The spawn site does not start
  * the program — a start that went ahead and ran would drop this verdict at once (`clearEngineProblemFor`),
  * and with it the #532 "Install again" offer — so this records the verdict and returns the typed,
- * path-free error the site throws. `exit` says the program never ran. Never throws.
+ * path-free error the site throws. `exit` says the program never ran. `about.pinFolder` (T8.8 E13): `binPath` is an
+ * update's pin folder's program, which the lookup does not run while that folder is damaged. Never throws.
  */
 export function reportDamagedEngineFiles(
   family: EngineProblemFamily,
   binPath: string,
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  about: { readonly pinFolder?: boolean } = {}
 ): EngineCannotRunError {
-  const problem: EngineProblem = { family, reason: 'files-damaged', os: osOf(platform), exit: 'not started' }
+  const problem: EngineProblem = {
+    family,
+    reason: 'files-damaged',
+    os: osOf(platform),
+    exit: 'not started',
+    ...(about.pinFolder === true ? { pinFolder: true } : {})
+  }
   reportEngineProblem(problem, binPath)
   return new EngineCannotRunError(family === 'llama_cpp' ? 'llama-server' : 'whisper-cli', problem)
 }

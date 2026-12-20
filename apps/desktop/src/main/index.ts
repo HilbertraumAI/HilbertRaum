@@ -1000,7 +1000,10 @@ function initBackend(): OlderThanDriveStart | void {
   // installer's `onInstalled` (`whisper_cpp`) runs the same refresh. The reranker keeps the
   // documented restart requirement (unaudited); the embedder is captured at wiring time
   // (`getIngestionDeps` above) and must stay startup-frozen — an index embedded by one embedder
-  // is unusable with another. The OCR engine is not a model download: the in-app OCR installer
+  // is unusable with another. (App-update T8.8 E1: what stays frozen is the instance and its model;
+  // the engine program the embedder, reranker, translator, transcriber and knowledge-pack server start
+  // is read through the lookup at every start, F-31.)
+  // The OCR engine is not a model download: the in-app OCR installer
   // refreshes its slot (`refreshOcrSlot`, wired in registerEngineIpc — #410).
   ctx.refreshTranslatorSlot = () => {
     if (!ctx || !shouldReplaceTranslator(ctx.translator)) return

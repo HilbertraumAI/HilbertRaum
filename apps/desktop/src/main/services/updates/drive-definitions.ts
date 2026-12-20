@@ -152,12 +152,14 @@ export interface DriveDefinitionsDeps {
 
 /**
  * The refresh as the engine manager calls it at the end of a pin-folder job that ended done: both paths, then one
- * `drive-definitions written=<n> kept=<n> failed=<n>` line. Never rejects, so it never fails the install.
+ * `drive-definitions written=<n> kept=<n> failed=<n>` line. Only on a prepared drive (`paths.isPreparedDrive`). Never
+ * rejects, so it never fails the install.
  */
 export function driveDefinitionsStep(deps: DriveDefinitionsDeps): () => Promise<void> {
   return async () => {
     const bundled = deps.bundledManifestsDir
-    if (!deps.packaged || bundled === null) return
+    // T8.8 E10: a root that is no prepared drive takes no drive content, as it takes no update.log line (update-log.ts).
+    if (!deps.packaged || bundled === null || !deps.paths.isPreparedDrive) return
     let counts: DriveDefinitionCounts
     try {
       counts = await refreshDriveDefinitions(

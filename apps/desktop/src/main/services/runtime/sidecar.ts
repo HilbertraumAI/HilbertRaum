@@ -92,6 +92,29 @@ export function resolveLlamaServerPath(
 }
 
 /**
+ * A helper's program (app-update F-31, record §6.6 "The lookup"; T8.8 E1): a fixed path, or a resolver read at each
+ * child start. The helpers the app composes once (the embedder, the reranker, the translator, the transcriber, the
+ * knowledge-pack server) get the resolver, so a pin-folder switch in this process reaches their next start, as the chat
+ * factory resolves at each runtime it builds; the start's own check verifies the path just read.
+ */
+export type ProgramPath = string | (() => string)
+
+/** The program to start now: the fixed path, or what the resolver reads at this call. */
+export function programPath(program: ProgramPath): string {
+  return typeof program === 'string' ? program : program()
+}
+
+/**
+ * `llama-server` through the lookup at each call (`resolveLlamaServerPath`). A program gone from the drive reads as the
+ * lookup's own path, so its start fails as a missing program does (the check before the spawn, or the spawn), never by
+ * falling back to a path read earlier.
+ */
+export function llamaServerAtEachStart(rootPath: string, opts: ResolveBinOptions = {}): () => string {
+  return () =>
+    resolveLlamaServerPath(rootPath, process.platform, process.env, opts) ?? join(llamaServerDir(rootPath), llamaServerBinaryName())
+}
+
+/**
  * Resolve the pure-CPU safety-net binary at `runtime/llama.cpp/<os>/cpu/` (shipped on
  * win/linux), or `null` when absent — the fallback ladder's rung 3 (architecture.md
  * GPU record §5.2). Deliberately ignores `HILBERTRAUM_LLAMA_BIN`: the override points at one

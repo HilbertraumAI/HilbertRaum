@@ -1364,6 +1364,10 @@ export const de: Record<keyof typeof en, string> = {
   'models.engineProblem.filesDamaged': 'Einige ihrer Dateien auf diesem Laufwerk fehlen oder sind beschädigt. In der Anleitung zur Fehlerbehebung steht, wie du sie neu einrichtest.',
   // #532: derselbe Fall, wenn dieser Bereich die Engine neu installieren kann (das Laufwerk erlaubt den Download).
   'models.engineProblem.filesDamagedReinstall': 'Einige ihrer Dateien auf diesem Laufwerk fehlen oder sind beschädigt. Installiere sie neu, um die Dateien zu ersetzen.',
+  'models.engineProblem.pinTitle': 'Die Dateien der neuen KI-Engine sind beschädigt',
+  'models.engineProblem.pinVoiceTitle': 'Die Dateien der neuen Sprach-Engine sind beschädigt.',
+  'models.engineProblem.pinKeepsWorking':
+    'Bis dahin arbeitet HilbertRaum mit der bisherigen Engine weiter.',
   // #532: eine frische, per SHA-256 geprüfte Kopie lädt trotzdem nicht — daher keine zweite Neuinstallation.
   'models.engineProblem.filesDamagedAfterInstall': 'Sie wurde gerade installiert und kann trotzdem nicht starten, ihre Dateien sind also wahrscheinlich nicht die Ursache. In der Anleitung zur Fehlerbehebung steht, was du sonst prüfen kannst.',
   'models.engineProblem.filesDamagedAfterInstallWin': 'Sie wurde gerade installiert und kann trotzdem nicht starten, ihre Dateien sind also wahrscheinlich nicht die Ursache. Auch ein veraltetes Microsoft Visual C++ Redistributable (x64) kann das auslösen: Installiere das aktuelle und wähle dann „Erneut prüfen“.',

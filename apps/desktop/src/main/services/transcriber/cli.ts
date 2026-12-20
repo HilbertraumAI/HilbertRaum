@@ -8,8 +8,10 @@ import { pipeline } from 'node:stream/promises'
 import {
   defaultThreadCount,
   guardChildStdio,
+  programPath,
   registerSidecarChild,
   unregisterSidecarChild,
+  type ProgramPath,
   type ResolveBinOptions
 } from '../runtime/sidecar'
 import { isDamagedFilesVerdict, verifyBinaryBeforeSpawn } from '../binary-verifier'
@@ -75,6 +77,15 @@ export function resolveWhisperCliPath(
   return existsSync(candidate) ? candidate : null
 }
 
+/**
+ * `whisper-cli` through the lookup at each call (`resolveWhisperCliPath`; T8.8 E1, `ProgramPath`). A program gone from
+ * the drive reads as the lookup's own path, so the call fails as a missing program does, never on a path read earlier.
+ */
+export function whisperCliAtEachStart(rootPath: string, opts: ResolveBinOptions = {}): () => string {
+  return () =>
+    resolveWhisperCliPath(rootPath, process.platform, process.env, opts) ?? join(whisperCliDir(rootPath), whisperCliBinaryName())
+}
+
 /** Marker prefix so the AudioParser can map a decode failure to friendly copy. */
 export const AUDIO_DECODE_ERROR_PREFIX = 'AUDIO_DECODE_FAILED:'
 
@@ -137,8 +148,8 @@ interface WhisperJson {
 export interface WhisperCliOptions {
   /** Transcriber id (the manifest id) — diagnostics only. */
   id: string
-  /** Absolute path of the `whisper-cli` binary. */
-  binPath: string
+  /** Absolute path of the `whisper-cli` binary; a resolver is read at each call's spawn (T8.8 E1, `ProgramPath`). */
+  binPath: ProgramPath
   /** Absolute path of the GGML weights. */
   modelPath: string
   /**
@@ -176,7 +187,7 @@ export class WhisperCliTranscriber implements Transcriber {
   readonly id: string
   /** The Silero VAD model this transcriber can run before decoding (#504), or null. */
   readonly vadModelPath: string | null
-  private readonly binPath: string
+  private readonly program: ProgramPath
   private readonly modelPath: string
   private readonly threads: number
   private readonly idleTimeoutMs: number
@@ -206,7 +217,7 @@ export class WhisperCliTranscriber implements Transcriber {
 
   constructor(opts: WhisperCliOptions) {
     this.id = opts.id
-    this.binPath = opts.binPath
+    this.program = opts.binPath
     this.modelPath = opts.modelPath
     this.vadModelPath = opts.vadModelPath ?? null
     this.threads = opts.threads ?? defaultThreadCount()
@@ -382,11 +393,14 @@ export class WhisperCliTranscriber implements Transcriber {
     // `EngineFilesUnreadableError`.
     // #516: an engine install replacing this folder holds spawns until its swap is over.
     await waitForEngineSpawns('whisper_cpp')
-    const verdict = await verifyBinaryBeforeSpawn(this.binPath)
+    // T8.8 E1 (F-31): the program through the lookup now, after the gate (a switch it held has ended); checked and
+    // spawned as read here.
+    const binPath = programPath(this.program)
+    const verdict = await verifyBinaryBeforeSpawn(binPath)
     if (cancelled()) throw new Error('Transcription was cancelled.')
     // #1012: a file of the copy is gone or changed (round 6: a changed one too) — the voice engine's own
     // files are damaged (the verdict the "Install again" offer reads); never started.
-    if (isDamagedFilesVerdict(verdict)) throw reportDamagedEngineFiles('whisper_cpp', this.binPath, this.platform)
+    if (isDamagedFilesVerdict(verdict)) throw reportDamagedEngineFiles('whisper_cpp', binPath, this.platform)
     // #1012 review R-2: a file could not be read just now — not started, nothing recorded; the next call reads again.
     if (verdict === 'unreadable') throw new EngineFilesUnreadableError('whisper-cli')
     return new Promise((resolve, reject) => {
@@ -395,7 +409,7 @@ export class WhisperCliTranscriber implements Transcriber {
         // windowsHide (#530): every other sidecar spawn already passed it; this one never did.
         // #869: in the documents folder, its bare-name arguments resolve there; the command is
         // absolute, or a relative one would be looked up from there too.
-        child = this.spawnImpl(whisperCommand(this.binPath), args, {
+        child = this.spawnImpl(whisperCommand(binPath), args, {
           cwd,
           stdio: ['ignore', 'pipe', 'pipe'],
           windowsHide: true
@@ -404,7 +418,7 @@ export class WhisperCliTranscriber implements Transcriber {
         // #658: Node throws SYNCHRONOUSLY for spawn errors outside its short async list — EPERM and
         // `UNKNOWN` among them, how a Windows policy or security software refuses the program
         // (measured: a deny-execute ACL throws `spawn EPERM`). Nothing was registered yet.
-        reject(this.spawnFailure(err))
+        reject(this.spawnFailure(err, binPath))
         return
       }
       // #790: both piped streams can error on their own (a spawn that failed before its pipes were
@@ -468,7 +482,7 @@ export class WhisperCliTranscriber implements Transcriber {
         unregisterSidecarChild(child.pid) // CODE-11: gone/never started — off the kill list
         clearWatchdog()
         opts.signal?.removeEventListener('abort', onAbort)
-        reject(this.spawnFailure(err))
+        reject(this.spawnFailure(err, binPath))
       })
       child.on('close', (code, signal) => {
         unregisterSidecarChild(child.pid) // CODE-11: dead — off the crash-reap kill list
@@ -487,7 +501,7 @@ export class WhisperCliTranscriber implements Transcriber {
         // old, a missing Windows runtime, a code-integrity block) — the voice ENGINE cannot run
         // here, which no retry, re-index or other recording fixes.
         const refused =
-          signal || (code !== null && code !== 0) ? this.loadFailureError(code, signal, stderrTail) : null
+          signal || (code !== null && code !== 0) ? this.loadFailureError(code, signal, stderrTail, binPath) : null
         if (refused) {
           reject(refused)
         } else if (signal) {
@@ -500,7 +514,7 @@ export class WhisperCliTranscriber implements Transcriber {
             reject(new Error(`whisper-cli exited with code ${code}: ${stderrTail.slice(-500)}`))
           } else {
             // #530: the program ran — a refusal recorded against THIS binary is stale.
-            clearEngineProblemFor('whisper_cpp', this.binPath)
+            clearEngineProblemFor('whisper_cpp', binPath)
             resolve({ code, stderrTail })
           }
         }
@@ -548,16 +562,16 @@ export class WhisperCliTranscriber implements Transcriber {
    * Windows refusal by policy / security software is the voice engine's verdict and the typed error;
    * anything else is passed on as it came.
    */
-  private spawnFailure(err: unknown): unknown {
+  private spawnFailure(err: unknown, binPath: string): unknown {
     const refused = classifySpawnError(err, this.platform)
     if (!refused) return err
     const problem = { family: 'whisper_cpp' as const, ...refused }
     log.warn('whisper-cli cannot run on this computer — the operating system refused to start it', {
       problem: describeLoadFailure(refused),
-      binPath: this.binPath,
+      binPath,
       error: String(err)
     })
-    reportEngineProblem(problem, this.binPath)
+    reportEngineProblem(problem, binPath)
     return new EngineCannotRunError('whisper-cli', problem)
   }
 
@@ -565,7 +579,7 @@ export class WhisperCliTranscriber implements Transcriber {
    * #530: the typed error when the OS loader refused whisper-cli, else null. Records the session
    * verdict and logs the raw tail (it holds the drive path) once, locally.
    */
-  private loadFailureError(code: number | null, signal: string | null, stderrTail: string): EngineCannotRunError | null {
+  private loadFailureError(code: number | null, signal: string | null, stderrTail: string, binPath: string): EngineCannotRunError | null {
     const failure = classifyLoadFailure({
       exitCode: code,
       signal,
@@ -576,10 +590,10 @@ export class WhisperCliTranscriber implements Transcriber {
     const problem = { family: 'whisper_cpp' as const, ...failure }
     log.warn('whisper-cli cannot run on this computer — the operating system refused to start it', {
       problem: describeLoadFailure(failure),
-      binPath: this.binPath,
+      binPath,
       stderr: stderrTail.trim().slice(-1000)
     })
-    reportEngineProblem(problem, this.binPath)
+    reportEngineProblem(problem, binPath)
     return new EngineCannotRunError('whisper-cli', problem)
   }
 

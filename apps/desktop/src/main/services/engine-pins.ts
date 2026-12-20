@@ -320,15 +320,44 @@ export function damagedPinProgram(rootPath: string, family: RuntimeFamily, opts:
 
 // ---- pin-folder mode (§6.6 "Pin-folder mode")
 
-/** Whether `updates/previous/` is a real folder holding at least one app by the root globs (a `*.app` folder counts). */
-export function previousHoldsApp(rootPath: string): boolean {
-  const previous = join(rootPath, 'updates', 'previous')
-  if (!realEngineFolder(rootPath, previous)) return false
+/**
+ * T8.8 E15 (C31): the real-folder test of `updates/previous/` with "cannot be told" kept apart, as "Go back"'s own test
+ * (`goBackTargetOf`) and the macOS cache prune read it: no entry (ENOENT, ENOTDIR) or an entry that is not a real folder
+ * (a file, a link, a junction) is `none`; any other `lstat` error, or a containment test that proves nothing, is
+ * `unknown`.
+ */
+function previousFolder(rootPath: string, previous: string): 'real' | 'none' | 'unknown' {
+  let info: Stats
   try {
-    return rootApps(previous).length > 0
-  } catch {
-    return false
+    info = lstatSync(previous)
+  } catch (error) {
+    return isMissing(error) ? 'none' : 'unknown'
   }
+  if (!info.isDirectory() || info.isSymbolicLink()) return 'none'
+  const containment = folderContainment(rootPath, previous)
+  return containment === 'inside' ? 'real' : containment === 'unknown' ? 'unknown' : 'none'
+}
+
+/**
+ * What `updates/previous/` holds: `app` when it is a real folder holding at least one app by the root globs (a `*.app`
+ * folder counts), `none` when it is missing, not a real folder or holds no app, and `unknown` when it cannot be read now
+ * (T8.8 E15).
+ */
+export function previousAppState(rootPath: string): 'app' | 'none' | 'unknown' {
+  const previous = join(rootPath, 'updates', 'previous')
+  const folder = previousFolder(rootPath, previous)
+  if (folder !== 'real') return folder
+  try {
+    return rootApps(previous).length > 0 ? 'app' : 'none'
+  } catch {
+    return 'unknown'
+  }
+}
+
+/** Pin-folder mode's first arm: `updates/previous/` holds an app, or cannot be read now and so counts as holding one
+ *  (T8.8 E15, C31: fail closed, a version that may run on `<os>/` is never assumed away). */
+export function previousHoldsApp(rootPath: string): boolean {
+  return previousAppState(rootPath) !== 'none'
 }
 
 /** A job's mode for one family, read once per job: the pin folder's (with its folders), none (pin-folder mode, but the
@@ -363,11 +392,39 @@ export interface EnginePinFs {
   readdir(path: string): Promise<string[]>
   unlink(path: string): Promise<void>
   rmdir(path: string): Promise<void>
-  /** `fs.promises.rm`, recursive: only ever on a real folder. */
+  /** `fs.promises.rm`, recursive: only ever on a real folder (the node one bounded as a whole, {@link removePinFolderTree}). */
   rmRecursive(path: string): Promise<void>
   /** One plain `mkdir`, never recursive. */
   mkdir(path: string): Promise<void>
   rename(from: string, to: string): Promise<void>
+}
+
+/** The codes Node's own `rm` tries again (a held file, a scanner's short hold, a folder not yet empty). */
+const HELD_CODES: ReadonlySet<unknown> = new Set(['EBUSY', 'EMFILE', 'ENFILE', 'ENOTEMPTY', 'EPERM'])
+
+/**
+ * T8.8 E5: the recursive delete of a real folder, its retries bounded for the whole delete. Node's `rm` with
+ * `removeRetry()`'s options retries at each folder level, so a file held two levels down waited that budget once per
+ * level, multiplied (r1's probe: minutes to an hour on Windows). Here one `rm` without retries is tried again as a
+ * whole, with `removeRetry()`'s count and its delay growing by one step a try as Node's own (100, 200, ... ms: 12 s in
+ * all on Windows; no retry elsewhere), and only for a code Node itself retries. `rmOnce` and `wait` are the node ones in
+ * the app; a row hands in its own to count the tries and the waits.
+ */
+export async function removePinFolderTree(
+  path: string,
+  rmOnce: (path: string) => Promise<void> = (p) => rm(p, { recursive: true, force: true }),
+  retry: { readonly maxRetries: number; readonly retryDelay: number } = removeRetry(),
+  wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+): Promise<void> {
+  for (let tried = 1; ; tried++) {
+    try {
+      await rmOnce(path)
+      return
+    } catch (error) {
+      if (tried > retry.maxRetries || !HELD_CODES.has(codeOf(error))) throw error
+      await wait(retry.retryDelay * tried)
+    }
+  }
 }
 
 export const NODE_ENGINE_PIN_FS: EnginePinFs = Object.freeze({
@@ -375,7 +432,7 @@ export const NODE_ENGINE_PIN_FS: EnginePinFs = Object.freeze({
   readdir: (path: string) => readdir(path),
   unlink: (path: string) => unlink(path),
   rmdir: (path: string) => rmdir(path),
-  rmRecursive: (path: string) => rm(path, { recursive: true, force: true, ...removeRetry() }),
+  rmRecursive: (path: string) => removePinFolderTree(path),
   mkdir: async (path: string) => {
     await mkdir(path)
   },
@@ -641,7 +698,8 @@ export async function pruneEngineFolders(input: EnginePruneInput): Promise<{ rem
 }
 
 /**
- * W's pins for the prune (§6.6 "The prune"): none when `updates/previous/` holds no app; `keepPinFolders` when it holds
+ * W's pins for the prune (§6.6 "The prune"): none when `updates/previous/` holds no app; `keepPinFolders` when it cannot
+ * be read now (T8.8 E15), when it holds
  * apps of more than one version (or one whose version is unknown), or W's envelope is missing or does not verify or names
  * another version; else its payload's `engines` (§2.4's reader rules: a value that cannot be read names nothing).
  */
@@ -650,7 +708,10 @@ export async function previousEnginePins(
   readKept: (version: string) => Promise<KeptEnvelope>
 ): Promise<PreviousPins> {
   const previous = join(rootPath, 'updates', 'previous')
-  if (!realEngineFolder(rootPath, previous)) return { kind: 'none' }
+  // T8.8 E15 (C31): a folder that cannot be read now keeps every pin folder, as one whose apps cannot be listed does.
+  const folder = previousFolder(rootPath, previous)
+  if (folder === 'none') return { kind: 'none' }
+  if (folder === 'unknown') return { kind: 'keepPinFolders' }
   let apps
   try {
     apps = rootApps(previous)

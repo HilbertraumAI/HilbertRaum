@@ -95,6 +95,14 @@ export interface EngineProblem {
    * the `cpu/` net the ladder reaches next). Absent otherwise.
    */
   afterInstall?: boolean
+  /**
+   * App-update F-31 (§6.6 "The lookup"; T8.8 E13): a `'files-damaged'` verdict about an update's pin folder
+   * (`<os>@<P>/`, a file it recorded gone or its marker damaged), which the status read reports while the
+   * lookup runs the current copy (`<os>/`): the engine keeps working. The notice says the new engine's files
+   * are damaged and offers both reinstalls (download and files); "Check again" checks that folder's program.
+   * Never `afterInstall`. Absent otherwise.
+   */
+  pinFolder?: boolean
 }
 
 /** What "Check again" (`engine:recheck`, #530) found: the problems still present after the check. */
@@ -1104,6 +1112,11 @@ export interface EngineVersionInfo {
   relation: EngineVersionRelation
   /** The pure-CPU safety net beside the main build (`<os>/cpu/`), when the drive carries one. */
   cpuNet?: { installed: string | null; pinned: string; relation: EngineVersionRelation }
+  /**
+   * App-update F-31 (§6.6 "Pin-folder mode"; T8.8 E14): true when a job for this family now writes its pin folder, so an
+   * update installs the main build at the pin too, never the net alone. Absent in release 1's mode.
+   */
+  writesPinFolder?: boolean
 }
 
 /** Whether the engine binaries are installed and (if not) whether they can be fetched. */

@@ -386,6 +386,8 @@ describe('readZimMetadata (via registerPack) — the throwaway meta dir on an un
 // what "the child ignored SIGTERM" means (#301).
 
 interface ServeSpawnRecord {
+  /** The program started (T8.8 E1: the one the lookup named at this start). */
+  command: string
   args: string[]
   /** The child's working directory: the library's folder (#787). */
   cwd: string | undefined
@@ -480,10 +482,11 @@ function svcHarness(
         .sort()
   }
 
-  const serveSpawn: SpawnFn = (_command, args, options) => {
+  const serveSpawn: SpawnFn = (command, args, options) => {
     const child = new ServeFakeChild(servePid++, harness.nextChildMode)
     const priorChildrenAllExited = serveSpawns.every((s) => s.child.exited)
     serveSpawns.push({
+      command,
       args: [...args],
       cwd: options.cwd === undefined ? undefined : String(options.cwd),
       libraryXmlPath: argvPath(args[args.indexOf('--library') + 1] as string, options.cwd),
@@ -821,6 +824,30 @@ describe('ZimService + KiwixServer — generations, publication and cancellation
     } finally {
       verifierInert()
     }
+  })
+
+  // App-update T8.8 E1 (F-31, record §6.6 "The lookup": "read anew each time, never kept"): kiwix-serve is read through
+  // the lookup at each child start, never kept from the server's first start. The resolver names `<os>@<P>/` once a
+  // switch made it complete and `<os>/` again once it is not (a lock's suspend between them, as the app keeps running).
+  it('each kiwix-serve start spawns the program the lookup names at that start, never one kept from an earlier start (T8.8 E1)', async () => {
+    const tools = (dir: string): { serve: string; manage: string } => ({
+      serve: join(dir, 'kiwix-serve'),
+      manage: join(dir, 'kiwix-manage')
+    })
+    const release1 = join(tmpdir(), 'kiwix-tools', 'linux')
+    const pinFolder = join(tmpdir(), 'kiwix-tools', 'linux@3.8.2')
+    let lookup = release1
+    const h = svcHarness({ resolveTools: () => tools(lookup) })
+    await h.addPack('alpha.zim')
+    await svcPort(h.svc.ensureServer(h.db))
+    await h.svc.suspend()
+    lookup = pinFolder
+    await svcPort(h.svc.ensureServer(h.db))
+    await h.svc.suspend()
+    lookup = release1
+    await svcPort(h.svc.ensureServer(h.db))
+    expect(h.serveSpawns.map((s) => s.command)).toEqual([tools(release1).serve, tools(pinFolder).serve, tools(release1).serve])
+    await h.svc.stop()
   })
 
   // …and kiwix-manage, which builds the served library: every pack would fail alike, so the build stops

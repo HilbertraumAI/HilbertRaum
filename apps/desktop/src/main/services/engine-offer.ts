@@ -6,7 +6,7 @@
 import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { EngineStatus } from '../../shared/types'
-import { damagedPinProgram, engineInstallInterrupted, previousHoldsApp } from './engine-pins'
+import { damagedPinProgram, engineInstallInterrupted, engineStageCleanupSettled, previousAppState } from './engine-pins'
 import { engineProblemFor, reportDamagedEngineFiles } from './runtime/engine-load'
 import { engineStatus } from './runtime-download'
 import { readUnconfirmed } from './updates/confirm'
@@ -48,7 +48,8 @@ export async function engineAfterUpdate(rootPath: string, runningVersion: string
       const read = await readUnconfirmed({ root: rootPath, platform, fs: NODE_STAGING_FS }, updatesDir)
       if (read.kind === 'read-failed' || (read.kind === 'version' && read.version === runningVersion)) return false
     }
-    return previousHoldsApp(rootPath)
+    // T8.8 E15: an app it read; a folder that cannot be read now offers nothing (pin-folder mode counts it as one).
+    return previousAppState(rootPath) === 'app'
   } catch {
     return false
   }
@@ -88,12 +89,12 @@ export async function readEngineStatus(input: {
   const arch = input.arch ?? process.arch
   for (const family of PROBLEM_FAMILIES) {
     const damaged = damagedPinProgram(input.rootPath, family, { platform, arch, bundledDir: input.manifestsDir })
-    if (damaged !== null && engineProblemFor(family) === null) reportDamagedEngineFiles(family, damaged, platform)
+    // T8.8 E13: a verdict about the pin folder (its notice, its file way, its "Check again").
+    if (damaged !== null && engineProblemFor(family) === null) reportDamagedEngineFiles(family, damaged, platform, { pinFolder: true })
   }
   const status = engineStatus(input.rootPath, input.manifestsDir, platform, arch)
-  return {
-    ...status,
-    afterUpdate: await engineAfterUpdate(input.rootPath, runningVersion, platform),
-    interrupted: engineInstallInterrupted()
-  }
+  const afterUpdate = await engineAfterUpdate(input.rootPath, runningVersion, platform)
+  // T8.8 E7: `interrupted` is set by the start's cleanup, so it is read once that cleanup has ended (as every job waits).
+  await engineStageCleanupSettled()
+  return { ...status, afterUpdate, interrupted: engineInstallInterrupted() }
 }

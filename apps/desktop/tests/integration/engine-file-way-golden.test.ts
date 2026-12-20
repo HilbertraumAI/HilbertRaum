@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { appendFileSync, closeSync, constants, existsSync, mkdirSync, openSync, readFileSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
 // App-update T8.5b (record docs/app-updates.md §6.5 "The file way: the window and the files", "The file way, the internet
@@ -64,14 +65,14 @@ import {
 import { tMain } from '../../src/main/services/i18n'
 import { log } from '../../src/main/services/logging'
 import { EngineDownloadManager, makeTarExtractor, recoverEngineSwaps } from '../../src/main/services/runtime-download'
-import { resetEngineProblemsForTest } from '../../src/main/services/runtime/engine-load'
+import { engineProblemFor, reportEngineProblem, resetEngineProblemsForTest } from '../../src/main/services/runtime/engine-load'
 import { updateSettings } from '../../src/main/services/settings'
 import { readKeptEnvelope } from '../../src/main/services/updates/kept-envelope'
 import { createPostUpdateHook } from '../../src/main/services/updates/post-update'
 import { driveDefinitionsStep } from '../../src/main/services/updates/drive-definitions'
 import { NODE_RECONCILE_FS } from '../../src/main/services/updates/reconcile'
 import { validateRuntimeSources } from '../../src/shared/runtime-sources'
-import type { EngineDownloadJob, EngineDownloadPreview, EngineFilesAnswer } from '../../src/shared/types'
+import type { EngineDownloadJob, EngineDownloadPreview, EngineFilesAnswer, EngineProblem } from '../../src/shared/types'
 import {
   ARCH_OK,
   ARCHIVES,
@@ -92,7 +93,7 @@ import {
   snapshot,
   type Drive
 } from '../helpers/engine-world'
-import { testBudgetMs, until } from '../helpers/hang-budget'
+import { hangBudgetMs, testBudgetMs, until } from '../helpers/hang-budget'
 import { invoke, type IpcHandlers } from '../helpers/ipc'
 import { closePerformanceFixture, ctxWith, seededDb } from '../helpers/performance-fixture'
 import { workspaceStandIn } from '../helpers/workspace-stand-in'
@@ -333,7 +334,9 @@ async function open(d: Drive, setup: Setup = {}): Promise<Run> {
   const runtime = {
     ...(ctxWith(d.root, db) as unknown as { runtime: Json }).runtime,
     isGenerating: () => r.busy,
-    stop: async () => undefined
+    stop: async () => undefined,
+    // T8.8 E13: no model loaded, as the switch's "still running" test reads it (an entry at the pin, after its pause).
+    activeModelId: () => null
   }
   r.ctx = ctxWith(d.root, db, {
     workspace: workspaceStandIn({ unlocked: () => r.unlocked }),
@@ -663,6 +666,66 @@ describe.skipIf(!ARCH_OK)('§6.5: the file way\u{2019}s rows file-way.json does 
     expect(spies.dialog.calls).toEqual([])
   }, testBudgetMs(40_000))
 
+  // T8.8 E13 (C29; r5 M1, r5 m2 (a)): a family whose only problem is its pin folder's damage (lk08's drive: the pin folder
+  // lost its program, the lookup runs `{rt}/`) is not refused the file way: its notice offers it beside the download, and
+  // an offline drive repairs the new engine with it. Any other problem of the family still refuses it (`notOffered`, the
+  // offer's exclusion as built), before the window.
+  const LK08 = golden<{ cases: Array<{ id: string; drive: FwCase['drive'] }> }>('engine-pins/lookup.json').cases.find((c) => c.id === 'lk08-pin-folder-lost-a-file')!
+  const LLAMA_PICKS = (FW01.event.window as { returns: Chosen[] }).returns.filter((p) => p.archive?.startsWith('llama_cpp:') === true)
+  /** `body` with no verdict before it and none left after it (the store is the process's). */
+  const freshVerdicts = async (body: () => Promise<void>): Promise<void> => {
+    resetEngineProblemsForTest()
+    try {
+      await body()
+    } finally {
+      resetEngineProblemsForTest()
+    }
+  }
+
+  it('a family whose only problem is its pin folder\u{2019}s damage: installed from files, not refused (T8.8 E13)', async () => {
+    await freshVerdicts(async () => {
+      const { d, chosen } = driveFor({ ...FW01, drive: LK08.drive, event: { ...FW01.event, window: { returns: LLAMA_PICKS } } })
+      const before = snapshot(d.root)
+      const r = await open(d)
+      await startApp(d)
+      const seen: { problem: EngineProblem | null } = { problem: null }
+      spies.dialog.answer = async () => {
+        seen.problem = engineProblemFor('llama_cpp')
+        return { canceled: false, filePaths: chosen }
+      }
+      const answer = (await invoke(handlers, IPC.installEngineFromFiles, { families: ['llama_cpp'] })).result as EngineFilesAnswer
+      expect(answer.answer, 'the file way not refused').toBe('started')
+      expect(seen.problem, 'the pin folder\u{2019}s verdict stood when the window opened').toMatchObject({ reason: 'files-damaged', pinFolder: true })
+      const job = await settled(r, (answer as { job: EngineDownloadJob }).job.jobId, 'the pin folder repaired from files')
+      expect(job.status, `the job\u{2019}s end: ${JSON.stringify(job.fileEnd ?? null)}`).toBe('done')
+      checkAfter('the pin folder repaired from files', d, {
+        paths: {
+          'runtime/llama.cpp/{rt}@b13000': { installed: 'llama-{rt}-b13000' },
+          'runtime/llama.cpp/{rt}@b13000/cpu': { installed: 'llama-{rt}-cpu-b13000', onlyOn: ['win32', 'linux'] },
+          'runtime/llama.cpp/{rt}@b13000.new': 'absent',
+          'runtime/llama.cpp/{rt}@b13000.download': 'absent',
+          'runtime/llama.cpp/{rt}': 'unchanged',
+          picked: 'unchanged'
+        },
+        rest: 'runtime'
+      }, before)
+      expect(engineProblemFor('llama_cpp'), 'the new copy drops the verdict').toBeNull()
+    })
+  }, testBudgetMs(60_000))
+
+  it('the same family holding another problem: the file way is refused notOffered, before the window (T8.8 E13)', async () => {
+    await freshVerdicts(async () => {
+      const { d } = driveFor({ ...FW01, drive: LK08.drive, event: { ...FW01.event, window: { returns: LLAMA_PICKS } } })
+      await open(d)
+      await startApp(d)
+      const os = OS === 'win32' ? 'win' : OS === 'darwin' ? 'mac' : 'linux'
+      reportEngineProblem({ family: 'llama_cpp', reason: 'library-missing', os, name: 'libgomp.so.1', exit: 'exit code 127' }, at(d.root, 'runtime/llama.cpp/{rt}/llama-server{exe}'))
+      const answer = (await invoke(handlers, IPC.installEngineFromFiles, { families: ['llama_cpp'] })).result as EngineFilesAnswer
+      expect(answer).toEqual({ answer: 'refused', word: 'notOffered' })
+      expect(spies.dialog.calls, 'refused before the window').toEqual([])
+    })
+  }, testBudgetMs(40_000))
+
   /** fw01's set with one change through the file system (and `set` on its drive, `given` after the start); the job's end. */
   async function fw01With(
     hooks: (r: Run, d: Drive) => FileHooks,
@@ -795,4 +858,74 @@ describe.skipIf(!ARCH_OK)('§6.5: the file way\u{2019}s rows file-way.json does 
     expect(r.mgr.get(other).status, 'the control: a download is stopped').toBe('cancelled')
     expect(r.stopNotices).toBe(1)
   }, testBudgetMs(40_000))
+
+  // T8.8 E9 (r5): the lock drops the names of the user's files a file job lists (its wrong files and its ignored
+  // ones); `engine:getJob` after the lock serves none of them. fw03's wrong file, with a note that fits nothing beside
+  // it; the lock is the teardown's call (`forgetEngineFileNames`; that the lock makes it is workspace-ipc.test.ts's).
+  /** fw03's files and a note that fits nothing, last. */
+  const fw03WithANote = (): { d: Drive; chosen: string[] } => {
+    const FW03 = fw('fw03-a-wrong-file')
+    const returns: Chosen[] = [...(FW03.event.window as { returns: Chosen[] }).returns, { text: 'a note', as: 'picked/notes.txt' }]
+    return driveFor({ ...FW03, event: { ...FW03.event, window: { returns } } })
+  }
+  it('after the lock, `engine:getJob` serves no name of the user\u{2019}s files (T8.8 E9)', async () => {
+    const { d, chosen } = fw03WithANote()
+    const r = await open(d)
+    await startApp(d)
+    spies.dialog.answer = async () => ({ canceled: false, filePaths: chosen })
+    const answer = (await invoke(handlers, IPC.installEngineFromFiles, DEFAULT_ARG)).result as { job: EngineDownloadJob }
+    const job = await settled(r, answer.job.jobId, 'fw03 with a note')
+    expect(job.fileEnd?.files, 'listed before the lock').toEqual(['fake.zip'])
+    expect(job.ignored, 'listed before the lock').toEqual(['notes.txt'])
+    r.unlocked = false
+    r.ctx.forgetEngineFileNames?.()
+    const after = (await invoke(handlers, IPC.getEngineJob, answer.job.jobId)).result as EngineDownloadJob
+    expect(after.fileEnd).toMatchObject({ reason: 'wrongFiles', files: [] })
+    expect(after.ignored).toEqual([])
+  }, testBudgetMs(60_000))
+  // …and a lock that lands while the fill reads a chosen file's size: that file is not listed after it either.
+  it('a lock while a chosen file\u{2019}s size is read: that file\u{2019}s name is not listed after it (T8.8 E9)', async () => {
+    const { d, chosen } = fw03WithANote()
+    const r = await open(d, {
+      hooks: (run) => ({
+        afterSize: (path) => {
+          if (basename(path) !== 'notes.txt') return
+          run.unlocked = false
+          run.ctx.forgetEngineFileNames?.()
+        }
+      })
+    })
+    await startApp(d)
+    spies.dialog.answer = async () => ({ canceled: false, filePaths: chosen })
+    const answer = (await invoke(handlers, IPC.installEngineFromFiles, DEFAULT_ARG)).result as { job: EngineDownloadJob }
+    const job = await settled(r, answer.job.jobId, 'fw03 with a note, a lock at its size')
+    expect(job.fileEnd).toMatchObject({ reason: 'wrongFiles', files: [] })
+    expect(job.ignored).toEqual([])
+  }, testBudgetMs(60_000))
+
+  // T8.8 E6: a named pipe among the chosen files is opened without blocking and, its opened handle showing no regular
+  // file, ignored unread; the set's archives still install. Before T8.8 its open waited for a writer that never came and
+  // the job never ended. POSIX only (`mkfifo`; Windows keeps no named pipe in a folder). r5 n3 stays the record's limit.
+  it.skipIf(process.platform === 'win32')('a named pipe among the chosen files is ignored unread; the job ends (T8.8 E6)', async () => {
+    const { d, chosen } = driveFor(FW01)
+    const pipe = join(d.root, 'picked', 'a-pipe')
+    execFileSync('mkfifo', [pipe], { timeout: hangBudgetMs(5000) })
+    const r = await open(d)
+    await startApp(d)
+    spies.dialog.answer = async () => ({ canceled: false, filePaths: [pipe, ...chosen] })
+    try {
+      const answer = (await invoke(handlers, IPC.installEngineFromFiles, DEFAULT_ARG)).result as { job: EngineDownloadJob }
+      const job = await settled(r, answer.job.jobId, 'a named pipe among the chosen files')
+      expect(job.status).toBe('done')
+      expect(job.ignored).toEqual(['a-pipe'])
+      expect(r.fileActs.filter((a) => a.endsWith(pipe)), 'opened, never read').toEqual([`open ${pipe}`])
+    } finally {
+      // A reader still waiting in its open (the code before T8.8) is let go: a writer opens the pipe and closes it.
+      try {
+        closeSync(openSync(pipe, constants.O_WRONLY | constants.O_NONBLOCK))
+      } catch {
+        // no reader waits
+      }
+    }
+  }, testBudgetMs(60_000))
 })

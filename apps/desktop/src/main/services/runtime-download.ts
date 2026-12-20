@@ -375,7 +375,9 @@ export function engineStatus(
           relation: runtimeInstallRelation(e.plan, marker),
           ...(net
             ? { cpuNet: { installed: netMarker?.version ?? null, pinned: e.version, relation: runtimeInstallRelation(net, netMarker) } }
-            : {})
+            : {}),
+          // T8.8 E14: the mode a job for this family would read now, for the offer's net-only rule (shared/engine-offer.ts).
+          ...(enginePinMode(rootPath, manifestsDir, e.family, platform).kind === 'pinFolder' ? { writesPinFolder: true } : {})
         }
       }),
     missingOptionalFamilies: missingOptional.map((e) => e.family),
@@ -659,6 +661,12 @@ export interface PinSwitchHooks {
   busy(families: readonly EngineFamily[]): boolean
   /** Whether the workspace no longer admits work (a lock landed during the download or the unpack). */
   locked(): boolean
+  /**
+   * T8.8 E2: which of these families a process still runs (the chat engine or a helper, a dictation, the knowledge-pack
+   * tools), as #516's update asks after its pause (`registerEngineIpc`'s `beforeReplace`). Asked before an entry the
+   * switch would remove: at (a) for the knowledge-pack tools (no pause stops them), and after the pause, before (c).
+   */
+  stillRunning(families: readonly EngineFamily[]): EngineFamily[]
   /** Pause the families' idle users, as #516's update pauses them (`pauseEngineUsers`). */
   pause(families: readonly EngineFamily[]): Promise<void>
   /** Step (f): resume what `pause` stopped; called on every end of a switch that paused. */
@@ -865,10 +873,15 @@ export function planEngineSteps(opts: EngineStepRequest): EngineJobSteps {
       if (e.optional || !wanted?.includes(e.family)) continue
       // The same presence test `engineStatus().engineVersions` uses, so a notice can never
       // offer an update this refuses (a fresh copy also restores a missing secondary file).
-      if (existsSync(e.plan.binaryPath) && runtimeInstallRelation(e.plan) === 'older') {
+      const mainRelation = existsSync(e.plan.binaryPath) ? runtimeInstallRelation(e.plan) : null
+      if (mainRelation === 'older') {
         steps.push(main(e))
       }
-      if (e.cpuNet && existsSync(e.cpuNet.binaryPath) && runtimeInstallRelation(e.cpuNet) === 'older') {
+      // T8.8 E14 (C30): in pin-folder mode the job installs the main build at the pin too, so a main copy `newer` or
+      // `unknown` (F-24: never replaced) refuses the net's update; the offer reads the same rule (`writesPinFolder`).
+      const keepsMain =
+        (mainRelation === 'newer' || mainRelation === 'unknown') && enginePinMode(opts.rootPath, opts.manifestsDir, e.family, opts.platform).kind === 'pinFolder'
+      if (e.cpuNet && existsSync(e.cpuNet.binaryPath) && runtimeInstallRelation(e.cpuNet) === 'older' && !keepsMain) {
         steps.push(net(e, e.cpuNet))
       }
     }
@@ -924,6 +937,11 @@ function withPinFolders(steps: InstallStep[], engines: readonly EnginePlan[], op
   }
   if (out.length === 0) throw new Error(tMain('main.engine.noHostBuild'))
   return out
+}
+
+/** F-31: a pin step as switched in: its build in the pin folder `<os>@<P>/` (the net in its `cpu/`). */
+function inPinFolder(s: InstallStep): InstallStep {
+  return { ...s, plan: planInFolder(s.plan, s.main ? s.pin!.live : join(s.pin!.live, 'cpu')) }
 }
 
 /** A tag the licence link may carry: a plain release name, never a path or a query (the yaml is data). */
@@ -1386,7 +1404,7 @@ export class EngineDownloadManager {
     const pinSteps = steps.filter((s) => s.pin !== undefined)
     if (pinSteps.length > 0) {
       if (!(await this.runPinFolder(job, pinSteps, controller, pinSwitch, archiveSource))) return
-      const installed = pinSteps.map((s) => ({ ...s, plan: planInFolder(s.plan, s.main ? s.pin!.live : join(s.pin!.live, 'cpu')) }))
+      const installed = pinSteps.map(inPinFolder)
       steps = steps.filter((s) => s.pin === undefined)
       if (steps.length === 0) {
         job.binaryPath = (installed.find((s) => s.main) ?? installed[0]!).plan.binaryPath
@@ -1624,14 +1642,16 @@ export class EngineDownloadManager {
    * its sha256, as built) only while it is a real folder; then #986's room check on those archives. (2) Per family,
    * `<os>@<P>.new/` (a leftover removed first by the removal row) is staged with the main build, then the net into
    * `<os>@<P>.new/cpu/`, by `stageEngineInstall` (every file flushed, each marker written last in its folder). (3) The
-   * switch: (a) only where an entry stands at `<os>@<P>`, a busy engine (or a lock) refuses the job and only the stage
-   * goes (T8.0h S1); (b) the users of the families whose copy ran before are paused when idle; (c) the entry at
-   * `<os>@<P>` is removed by the removal row; (d) `<os>@<P>.new` is renamed to `<os>@<P>`; (e) the cached verdicts of
-   * the family's programs under the pin folder and under `<os>/` go (CF-35); (f) the users are resumed on every end of a
-   * switch that paused. (4) `.download/` is removed. A failure removes `.new/` and `.download/` by the removal row, but
-   * the busy refusal (`.new/` only) and a rename still refused after its retries (`filesInUse`: both stay for the next
-   * start's cleanup). Release 1's `<os>/` and F-24's four leftover names are never touched. True when every family was
-   * switched in; else the job's status and reason are set.
+   * switch: (a) only where an entry stands at `<os>@<P>`, a busy engine (or a lock, or the knowledge-pack tools running)
+   * refuses the job and only the stage goes (T8.0h S1); (b) per family, the users of a family whose entry (c) removes,
+   * and of one whose copy ran before when idle, are paused; then anything still running from an entry (c) would remove
+   * refuses as (a) does (T8.8 E2); (c) the entry at `<os>@<P>` is removed by the removal row; (d) `<os>@<P>.new` is
+   * renamed to `<os>@<P>`; (e) the cached verdicts of the family's programs under the pin folder and under `<os>/` go
+   * (CF-35); (f) the users are resumed on every end of a switch that paused. (4) `.download/` is removed. A failure
+   * removes `.new/` and `.download/` by the removal row, but the busy refusal (`.new/` only) and a rename still refused
+   * after its retries (`filesInUse`: both stay for the next start's cleanup). Release 1's `<os>/` and F-24's four leftover
+   * names are never touched. True when every family was switched in; else the job's status and reason are set, and the
+   * families already switched in are told (T8.8 E3).
    */
   private async runPinFolder(
     job: EngineDownloadJob,
@@ -1758,31 +1778,53 @@ export class EngineDownloadManager {
         // no entry at `<os>@<P>`
       }
     }
-    // (a) only where an entry stands: a busy engine refuses, and only the stage goes (T8.0h S1).
+    /**
+     * The busy refusal: `notReplaced` with its words, only the stage removed. The job's end is set before that removal
+     * (seconds on a stick), so a Cancel landing during it finds the job ended and keeps the refusal (T8.8 E8).
+     */
+    const refuse = async (why: Parameters<typeof tMain>[0]): Promise<false> => {
+      job.status = 'failed'
+      job.error = tMain(why)
+      this.noteEnd(job, 'notReplaced')
+      if (this.swapping === job.jobId) this.swapping = null
+      await removeWork(true)
+      return false
+    }
+    // (a) only where an entry stands: a busy engine refuses, and only the stage goes (T8.0h S1). T8.8 E2: the
+    // knowledge-pack tools, which no pause stops, running refuse with release 1's words (its start()'s "in use").
     const replacing = families.filter((f) => standing.has(f))
     if (replacing.length > 0 && hooks) {
-      const why = hooks.locked() ? 'main.settings.locked' : hooks.busy(replacing) ? 'main.engine.updateBusy' : null
-      if (why !== null) {
-        this.swapping = null
-        await removeWork(true)
-        job.status = 'failed'
-        job.error = tMain(why)
-        this.noteEnd(job, 'notReplaced')
-        return false
-      }
+      const why = hooks.locked()
+        ? 'main.settings.locked'
+        : hooks.busy(replacing)
+          ? 'main.engine.updateBusy'
+          : replacing.includes('kiwix_tools') && hooks.stillRunning(['kiwix_tools']).length > 0
+            ? 'main.engine.knowledgePackToolsRunning'
+            : null
+      if (why !== null) return await refuse(why)
     }
-    // (b) the users of the families whose copy ran before, when idle (an install with no copy before pauses nothing).
+    // (b) per family (T8.8 E2): the users of a family whose standing entry (c) removes (not busy, or (a) refused), and
+    // of a family whose copy ran before, when idle (an install with no copy before pauses nothing).
     const hadCopy = families.filter((f) => {
       const before = steps.find((s) => s.family === f && s.main)
       return before !== undefined && existsSync(before.plan.binaryPath)
     })
-    const pausing = hooks && hadCopy.length > 0 && !hooks.busy(hadCopy) ? hadCopy : []
+    const pausing = hooks ? families.filter((f) => standing.has(f) || (hadCopy.includes(f) && !hooks.busy([f]))) : []
     const releases = families.map((family) => holdEngineSpawns(family))
     let paused = false
+    /** T8.8 E3: the steps of the families switched in so far, told on an end that did not switch every family. */
+    const switched: InstallStep[] = []
+    let whole = false
     try {
       if (pausing.length > 0) {
         paused = true
         await hooks!.pause(pausing)
+      }
+      // T8.8 E2: after the pause and before (c), nothing may still run from an entry (c) would remove (as #516's
+      // update asks after its pause); a user that outlived the pause ends the job as (a)'s busy refusal.
+      const running = replacing.length > 0 && hooks ? hooks.stillRunning(replacing) : []
+      if (running.length > 0) {
+        return await refuse(running.some((f) => f !== 'kiwix_tools') ? 'main.engine.updateBusy' : 'main.engine.knowledgePackToolsRunning')
       }
       for (const family of families) {
         const pin = pinOf(family)
@@ -1797,12 +1839,14 @@ export class EngineDownloadManager {
           if (renameMayClear(error)) return await failed(new EngineStepError('filesInUse', tMain('main.engine.filesInUse'), true), 'both')
           return await failed(error)
         }
+        switched.push(...steps.filter((s) => s.family === family))
         // (e) CF-35: the family's programs under the pin folder and under `<os>/`.
         for (const program of [...programsIn(family, pin.live), ...programsIn(family, pin.release1)]) invalidateBinaryVerification(program)
         // (4) the archives' folder.
         await removePinEntry(fs, pin.familyDir, pin.download)
         this.deps.log?.('Engine installed into its pin folder', { family, pin: pin.pin })
       }
+      whole = true
       return true
     } finally {
       if (this.swapping === job.jobId) this.swapping = null
@@ -1811,6 +1855,9 @@ export class EngineDownloadManager {
       if (paused) {
         await hooks!.resume().catch((err: unknown) => this.deps.log?.('Engine users could not be resumed', String(err)))
       }
+      // T8.8 E3: a switch that ended part-way tells the families it switched in, as release 1's path tells its replaced
+      // steps; the job's end reason stays the failure's own (a whole switch is told by run()).
+      if (!whole && switched.length > 0) this.notifyInstalled(switched.map(inPinFolder))
     }
   }
 

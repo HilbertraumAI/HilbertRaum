@@ -308,6 +308,10 @@ export function registerEngineIpc(
   const fileFs = options.fileFs ?? NODE_ENGINE_FILE_FS
   /** T8.5b: each file job's chosen set and whether the lock refused its switch; the latest few (as the manager keeps them). */
   const fileJobs = new Map<string, { set: EngineFileSet; lockedAtSwitch: boolean }>()
+  // T8.8 E9: the lock drops the names of the user's files every file job holds.
+  ctx.forgetEngineFileNames = () => {
+    for (const record of fileJobs.values()) record.set.forgetNames()
+  }
   /** §6.5 "The audit events" (T8.5b): the jobs that write pin folders (`target: 'pinFolder'`), until their end is recorded. */
   const pinJobs = new Set<string>()
   const writesPinFolder = (job: EngineDownloadJob): boolean =>
@@ -322,6 +326,16 @@ export function registerEngineIpc(
   const pinSwitchFor = (update: PendingEngineUpdate): PinSwitchHooks => ({
     busy: (families) => engineUpdateBusy(ctx, families),
     locked: () => !workspaceAdmitsWork(ctx.workspace),
+    // T8.8 E2: what still runs, by the tests #516's update makes after its pause and release 1's start() makes for the
+    // knowledge-pack tools.
+    stillRunning: (families) =>
+      families.filter((f) =>
+        f === 'llama_cpp'
+          ? chatEngineInUse(ctx.runtime) || llamaSidecarInUse()
+          : f === 'whisper_cpp'
+            ? whisperSidecarInUse()
+            : f === 'kiwix_tools' && kiwixToolsInUse()
+      ),
     pause: async (families) => {
       if (families.includes('llama_cpp')) {
         const status = ctx.runtime.status()
@@ -483,6 +497,9 @@ export function registerEngineIpc(
           update.modelId = status.running ? status.modelId : (status.startingModelId ?? null)
         }
         update.paused = true
+        // T8.8 E4: this pause stops what the pin-folder switch's install hook may already have brought back, so the
+        // model comes back again at the job's end (the install hook on these families, else the settle listener).
+        update.resumed = false
         await pauseEngineUsers(ctx, replacing)
         const stillInUse =
           (replacing.includes('llama_cpp') && (chatEngineInUse(ctx.runtime) || llamaSidecarInUse())) ||
@@ -601,7 +618,13 @@ export function registerEngineIpc(
     // "When the offer stands", whole (T8.0h S4): the trigger, no `updates/applying/`, an app in `updates/previous/`, and
     // each family named offered now.
     const status = await readEngineStatus({ rootPath, manifestsDir })
-    const offered = offeredEngineFamilies(status, OFFER_FAMILIES.filter((f) => engineProblemFor(f) !== null))
+    // T8.8 E13: a family whose problem is its pin folder's damage is not left out: the file way repairs that folder
+    // (its notice offers it). Any other problem leaves the family out, as the offer does.
+    const held = OFFER_FAMILIES.filter((f) => {
+      const problem = engineProblemFor(f)
+      return problem !== null && problem.pinFolder !== true
+    })
+    const offered = offeredEngineFamilies(status, held)
     if (status.afterUpdate !== true || !families.every((f) => offered.includes(f))) return 'notOffered'
     let steps
     try {

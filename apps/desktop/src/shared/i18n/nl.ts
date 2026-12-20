@@ -1228,6 +1228,10 @@ export const nl: UiCatalog<'nl'> = {
   'models.engineProblem.filesDamagedReinstall':
     'Een deel van de bestanden van de engine op deze schijf ontbreekt of is beschadigd. ' +
     'Installeer de engine opnieuw om die bestanden te vervangen.',
+  'models.engineProblem.pinTitle': 'The files of the new AI engine are damaged',
+  'models.engineProblem.pinVoiceTitle': 'The files of the new voice engine are damaged.',
+  'models.engineProblem.pinKeepsWorking':
+    'Until then, HilbertRaum keeps working with the current engine.',
   'models.engineProblem.filesDamagedAfterInstall':
     'De engine is net geïnstalleerd en kan nog steeds niet starten, dus de bestanden zijn ' +
     'waarschijnlijk niet de oorzaak. In de handleiding voor probleemoplossing staat wat je ' +

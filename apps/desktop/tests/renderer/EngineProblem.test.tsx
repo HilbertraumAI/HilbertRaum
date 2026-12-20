@@ -14,6 +14,7 @@ import {
   DEFAULT_SETTINGS,
   type AppStatus,
   type EngineDownloadJob,
+  type EngineFilesAnswer,
   type EngineProblem,
   type EngineRecheckResult,
   type EngineStatus,
@@ -247,6 +248,8 @@ describe('ModelsScreen — engine problem banner (#530)', () => {
     models?: ModelInfo[]
     downloadEngine?: Mock
     getEngineJob?: Mock
+    /** T8.8 E13: the file way a damaged pin folder's notice offers. */
+    installEngineFromFiles?: Mock
   }): { push: () => void; recheckEngine: Mock } {
     let subscriber: (() => void) | null = null
     const recheckEngine = opts.recheckEngine ?? vi.fn(async (): Promise<EngineRecheckResult> => ({ problems: opts.problems() }))
@@ -258,6 +261,7 @@ describe('ModelsScreen — engine problem banner (#530)', () => {
       ),
       ...(opts.downloadEngine ? { downloadEngine: opts.downloadEngine } : {}),
       ...(opts.getEngineJob ? { getEngineJob: opts.getEngineJob } : {}),
+      ...(opts.installEngineFromFiles ? { installEngineFromFiles: opts.installEngineFromFiles } : {}),
       // #843: what the reinstall's confirmation states (one archive is enough for these rows).
       getEnginePlan: vi.fn(async () => enginePreview({ kind: 'reinstall' })),
       getAppStatus: vi.fn(async () => appStatus({ engineProblems: opts.problems() })),
@@ -440,6 +444,95 @@ describe('ModelsScreen — engine problem banner (#530)', () => {
       // The install banner does not claim that job, and waits for it: one engine job at a time.
       expect(within(installBanner).queryByText(en('models.engine.progress', { pct: 50 }))).not.toBeInTheDocument()
       expect(within(installBanner).getByRole('button', { name: en('models.engine.install') })).toBeDisabled()
+    })
+
+    // T8.8 E13 (C29, C33; r5 M1): the pin folder of an update lost a file, and the engine runs on from the current copy.
+    // The notice says the new engine's files are damaged, the reinstall's reason, and that the app keeps working (no
+    // demo line); both ways repair it: the download and files. Here the drive's policy forbids downloads: the file way
+    // needs none, so its button and its consent stay enabled, and the reason still names the reinstall.
+    const PIN_DAMAGED: EngineProblem = { family: 'llama_cpp', reason: 'files-damaged', os: 'win', exit: 'not started', pinFolder: true }
+    const fileJob = (over: Partial<EngineDownloadJob>): EngineDownloadJob =>
+      engineJob({ jobId: 'f1', receivedBytes: 50, totalBytes: 100, families: ['llama_cpp'], update: true, way: 'file', ...over })
+
+    it('a damaged pin folder: its title, the reason, the keeps-working line, no demo line; reinstall and from files (T8.8 E13)', async () => {
+      const user = userEvent.setup()
+      const installEngineFromFiles = vi.fn(async () => ({ answer: 'started' as const, job: fileJob({}) }))
+      stubModels({
+        problems: () => [PIN_DAMAGED],
+        engine: REPAIRABLE,
+        policy: { allowModelDownloads: false, allowNetworkSetting: true },
+        installEngineFromFiles,
+        getEngineJob: vi.fn(async () => fileJob({}))
+      })
+      renderModels()
+      const notice = (await screen.findByText(en('models.engineProblem.pinTitle'))).closest('.banner') as HTMLElement
+      const reason = within(notice).getByText(en('models.engineProblem.filesDamagedReinstall'))
+      const keeps = within(notice).getByText(en('models.engineProblem.pinKeepsWorking'))
+      expect(reason.compareDocumentPosition(keeps) & Node.DOCUMENT_POSITION_FOLLOWING, 'the keeps-working line after the reason').toBeTruthy()
+      // The engine runs: not release 1's "can't run" title, and no demo line (no real runtime is answering here).
+      expect(screen.queryByText(en('models.engineProblem.title'))).not.toBeInTheDocument()
+      expect(screen.queryByText(en('models.engineProblem.demoNote'))).not.toBeInTheDocument()
+      // Both ways: the download behind its gate (the policy's line under it), the files with none.
+      expect(within(notice).getByRole('button', { name: en('models.engineProblem.reinstall') })).toBeDisabled()
+      expect(within(notice).getByText(en('models.downloads.blockedByPolicy'))).toBeInTheDocument()
+      const fromFile = within(notice).getByRole('button', { name: en('updates.engine.fromFile') })
+      expect(fromFile).toBeEnabled()
+      await user.click(fromFile)
+      expect(window.api.getEnginePlan).toHaveBeenCalledWith({ families: ['llama_cpp'], update: true })
+      const dialog = await screen.findByRole('dialog')
+      expect(within(dialog).getByText(en('updates.engine.confirm.fileHint'))).toBeInTheDocument()
+      expect(within(dialog).queryByText(en('models.downloads.blockedByPolicy')), 'no gate line in the file way\u{2019}s consent').not.toBeInTheDocument()
+      const confirm = within(dialog).getByRole('button', { name: en('updates.engine.fromFile') })
+      expect(confirm).toBeEnabled()
+      await user.click(confirm)
+      expect(installEngineFromFiles).toHaveBeenCalledWith({ families: ['llama_cpp'] })
+      // Its progress is this notice's, and Check again waits for it.
+      expect(await within(notice).findByText(en('updates.engine.file.copying', { pct: 50 }))).toBeInTheDocument()
+      expect(within(notice).getByRole('button', { name: en('models.engineProblem.check') })).toBeDisabled()
+    })
+
+    // T8.8 E13: what the file way says on this notice, by main's closed words (the offer's texts, never a job's own
+    // message): a refusal before any job, a job that failed, a job that is done (and the file it ignored).
+    it.each<[string, () => Promise<EngineFilesAnswer>, EngineDownloadJob | null, string]>([
+      ['a refusal before the window: its line', async () => ({ answer: 'refused', word: 'notOffered' }), null, en('updates.engine.file.notOffered')],
+      [
+        'a job that failed: its end\u{2019}s line, not its own message',
+        async () => ({ answer: 'started', job: fileJob({}) }),
+        fileJob({ status: 'failed', error: 'a message the job wrote', fileEnd: { reason: 'copy' } }),
+        en('updates.engine.file.copy')
+      ],
+      [
+        'a job that is done: the done lines, the file it ignored named',
+        async () => ({ answer: 'started', job: fileJob({}) }),
+        fileJob({ status: 'done', ignored: ['notes.txt'] }),
+        en('updates.engine.file.ignored', { files: 'notes.txt' })
+      ]
+    ])('a damaged pin folder installed from files, %s (T8.8 E13)', async (_label, answer, polled, text) => {
+      const user = userEvent.setup()
+      stubModels({
+        problems: () => [PIN_DAMAGED],
+        engine: REPAIRABLE,
+        installEngineFromFiles: vi.fn(answer),
+        ...(polled ? { getEngineJob: vi.fn(async () => polled) } : {})
+      })
+      renderModels()
+      await user.click(await screen.findByRole('button', { name: en('updates.engine.fromFile') }))
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: en('updates.engine.fromFile') }))
+      expect(await screen.findByText(text, {}, { timeout: hangBudgetMs(5_000) })).toBeInTheDocument()
+      expect(screen.queryByText('a message the job wrote')).not.toBeInTheDocument()
+      // After a failed copy the download keeps its own label: "Try again" would retry a download that never ran.
+      if (polled?.status === 'failed') expect(screen.getByRole('button', { name: en('models.engineProblem.reinstall') })).toBeInTheDocument()
+    })
+
+    it('the voice engine\u{2019}s damaged pin folder: the hint says so, then keeps-working; reinstall and from files (T8.8 E13)', async () => {
+      stubModels({ problems: () => [{ ...PIN_DAMAGED, family: 'whisper_cpp' }], engine: REPAIRABLE, models: [SPEECH_MODEL] })
+      renderModels()
+      const line = await screen.findByText(`${en('models.engineProblem.pinVoiceTitle')} ${en('models.engineProblem.filesDamagedReinstall')}`)
+      const hint = line.closest('.engine-problem-hint') as HTMLElement
+      expect(within(hint).getByText(en('models.engineProblem.pinKeepsWorking'))).toBeInTheDocument()
+      expect(within(hint).getByRole('button', { name: en('models.engineProblem.voiceReinstall') })).toBeEnabled()
+      expect(within(hint).getByRole('button', { name: en('updates.engine.fromFile') })).toBeEnabled()
+      expect(screen.queryByText(`${en('models.engineProblem.voiceTitle')} ${en('models.engineProblem.filesDamagedReinstall')}`)).not.toBeInTheDocument()
     })
   })
 })

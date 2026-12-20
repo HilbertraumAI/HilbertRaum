@@ -5,11 +5,13 @@
 // sha256 is the pin of a still-needed archive of that size is renamed into that archive's `.download` folder under its
 // name, any other copy is removed and its file is a wrong file. A file whose size fits no needed archive is not copied:
 // its base name goes into `ignored`, unless its size is an archive already accepted (then it is ignored unread, and not
-// listed: T8.0h S5). The job (`runtime-download.ts` `runPinFolder`) installs from `.download/` once the set is whole;
-// on any other end it removes every copy with its work folders. Nothing here writes a log line: the lists name the
-// user's files, and they never reach the app's log.
+// listed: T8.0h S5); so is a file the opened handle shows is no regular file (T8.8 E6: opened without blocking, so a
+// named pipe never holds the job). The job (`runtime-download.ts` `runPinFolder`) installs from `.download/` once the
+// set is whole; on any other end it removes every copy with its work folders. Nothing here writes a log line: the lists
+// name the user's files, and they never reach the app's log; the lock drops them (T8.8 E9, `forgetNames`).
 
 import { createHash } from 'node:crypto'
+import { constants } from 'node:fs'
 import { open, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { freeBytes } from './disk-space'
@@ -17,8 +19,8 @@ import { removeRetry, renameMayClear, renameWithRetry } from './fs-retry'
 
 /** An opened file, read or written from where the last call ended. */
 export interface EngineFileHandle {
-  /** The opened file's size in bytes, from the handle. */
-  size(): Promise<number>
+  /** The opened file's size in bytes, from the handle; null when the opened file is no regular file (T8.8 E6). */
+  size(): Promise<number | null>
   /** Reads up to `length` bytes into the start of `buffer`; the bytes read (0 at the end of the file). */
   read(buffer: Buffer, length: number): Promise<number>
   /** Writes the first `length` bytes of `buffer`. */
@@ -39,10 +41,19 @@ export interface EngineFileFs {
   remove(path: string): Promise<void>
 }
 
-async function nodeHandle(path: string, flags: 'r' | 'wx'): Promise<EngineFileHandle> {
+/**
+ * T8.8 E6: a chosen file is opened read-only and, where the system has it, without blocking (`O_NONBLOCK`), so opening
+ * a named pipe or a device never waits; what it is comes from the opened handle (`fstat`), never from the name.
+ */
+const READ_FLAGS = constants.O_RDONLY | (process.platform === 'win32' ? 0 : (constants.O_NONBLOCK ?? 0))
+
+async function nodeHandle(path: string, flags: number | 'wx'): Promise<EngineFileHandle> {
   const handle = await open(path, flags)
   return {
-    size: async () => (await handle.stat()).size,
+    size: async () => {
+      const stats = await handle.stat()
+      return stats.isFile() ? stats.size : null
+    },
     read: async (buffer, length) => (await handle.read(buffer, 0, length, null)).bytesRead,
     write: async (buffer, length) => {
       for (let done = 0; done < length; ) done += (await handle.write(buffer, done, length - done, null)).bytesWritten
@@ -53,7 +64,7 @@ async function nodeHandle(path: string, flags: 'r' | 'wx'): Promise<EngineFileHa
 }
 
 export const NODE_ENGINE_FILE_FS: EngineFileFs = {
-  openRead: (path) => nodeHandle(path, 'r'),
+  openRead: (path) => nodeHandle(path, READ_FLAGS),
   create: (path) => nodeHandle(path, 'wx'),
   rename: (from, to) => renameWithRetry(from, to),
   remove: (path) => rm(path, { force: true, ...removeRetry() })
@@ -113,6 +124,7 @@ export class EngineFileSet implements EngineArchiveSource {
   private readonly ignoredNames: string[] = []
   private missingNames: string[] = []
   private wrongCount = 0
+  private forgotten = false
 
   constructor(
     private readonly paths: readonly string[],
@@ -123,6 +135,18 @@ export class EngineFileSet implements EngineArchiveSource {
   /** The lists the job's end carries: the wrong files and the ignored ones by base name, the archives still missing. */
   outcome(): { files: string[]; missing: string[]; ignored: string[] } {
     return { files: [...this.wrongNames], missing: [...this.missingNames], ignored: [...this.ignoredNames] }
+  }
+
+  /** T8.8 E9 (the lock): the user's file names go, those listed and any a fill still running would list. */
+  forgetNames(): void {
+    this.forgotten = true
+    this.wrongNames.length = 0
+    this.ignoredNames.length = 0
+  }
+
+  /** A chosen file's name into one of the user's lists, unless the lock dropped them. */
+  private note(list: string[], path: string): void {
+    if (!this.forgotten) push(list, path)
   }
 
   async fill(targets: readonly EngineArchiveTarget[], progress: (copiedBytes: number) => void, signal: AbortSignal): Promise<EngineFillResult> {
@@ -141,10 +165,15 @@ export class EngineFileSet implements EngineArchiveSource {
       let end: CopyEnd | null = null
       try {
         const size = await source.size()
+        if (size === null) {
+          // T8.8 E6: no regular file (a pipe, a device, a folder) matches no archive: ignored, unread.
+          this.note(this.ignoredNames, path)
+          continue
+        }
         const fitting = needed.find((t) => t.sizeBytes === size)
         if (fitting === undefined) {
           // T8.0h S5: the size of an archive already accepted (and of none still needed) is ignored unread, unlisted.
-          if (!accepted.some((t) => t.sizeBytes === size)) push(this.ignoredNames, path)
+          if (!accepted.some((t) => t.sizeBytes === size)) this.note(this.ignoredNames, path)
           continue
         }
         const work = join(dirname(fitting.dest), `incoming-${index + 1}`)
@@ -159,7 +188,7 @@ export class EngineFileSet implements EngineArchiveSource {
         accepted.push(end.target)
       } else if (end.kind === 'wrong') {
         this.wrongCount++
-        push(this.wrongNames, path)
+        this.note(this.wrongNames, path)
       } else return end
     }
     this.missingNames = needed.map((t) => basename(t.dest))

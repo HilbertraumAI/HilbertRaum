@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { planRuntimeDownload } from '../../src/main/services/assets'
 import { makeTarExtractor, resolveTarBinary, stageEngineInstall, tarChildEnv, type ExtractSpawn } from '../../src/main/services/runtime-download'
@@ -27,6 +27,8 @@ const ENV = golden<{
   libuv: { platform: string; added: string[]; rows: Array<{ name: string; given: Env | string }> }
 }>('env.json')
 const CHILDREN = golden<{
+  children: Array<{ name: 'extract' | 'listing'; args: string[]; cwd: string; stdio?: string; stdin?: string }>
+  installs: { both: string[] }
   program: { vectors: Array<{ name: string; platform: NodeJS.Platform; appEnv: Env; present: string[]; program: string }> }
   deadline: { variable: string; passedToChild: boolean }
   spawnRows: Array<{ name: string; platform: NodeJS.Platform; child: 'extract' | 'listing'; parentEnv: string; env: string }>
@@ -58,20 +60,33 @@ describe('F-33 golden: the program both children run (tar-env/children.json `pro
   })
 })
 
-/** A child that records what it was handed and exits with `code` on the next turn (the seams' fake `tar`). */
-function recordingSpawn(seen: Array<{ args: string[]; options: SpawnOptions }>, code: number): ExtractSpawn {
+interface Handed {
+  args: string[]
+  options: SpawnOptions
+  /** The bytes the child was given on its input, once it has ended. */
+  stdin: Buffer[]
+}
+
+/**
+ * A child that records what it was handed and exits with `code` (the seams' fake `tar`): on the next turn, or, when its
+ * input is a pipe, once that input has ended (T8.8 E12: the listing's input is read whole).
+ */
+function recordingSpawn(seen: Handed[], code: number): ExtractSpawn {
   return (_command, args, options) => {
-    seen.push({ args, options })
+    const handed: Handed = { args, options, stdin: [] }
+    seen.push(handed)
     const child = new EventEmitter() as unknown as ChildProcess & EventEmitter
     const stdin = new PassThrough()
-    stdin.resume()
+    stdin.on('data', (chunk: Buffer) => handed.stdin.push(chunk))
     const stdout = new PassThrough()
     Object.assign(child, { kill: () => true, stdin, stdout, stderr: new PassThrough(), pid: 1 })
-    setImmediate(() => {
+    const exit = (): void => {
       stdout.end()
       child.emit('exit', code, null)
       child.emit('close', code, null)
-    })
+    }
+    if (Array.isArray(options.stdio) && options.stdio[0] === 'pipe') stdin.once('end', () => setImmediate(exit))
+    else setImmediate(exit)
     return child
   }
 }
@@ -90,38 +105,55 @@ async function asApp<T>(env: Env, platform: NodeJS.Platform, body: () => Promise
   }
 }
 
+// T8.8 E12 (r5): every value of children.json is read: each spawn row runs for each install `installs.both` names, and
+// each child's `args`, `cwd`, `stdio` and `stdin` (`children`) are asserted beside its environment. Both installs reach
+// the children through `stageEngineInstall` in their stage folder: release 1's own beside `<os>/` (`<os>.new`, its
+// archive downloaded into `<os>/`), the pin folder's beside `<os>@<P>` (`<os>@<P>.new`, its archive in `<os>@<P>.download`).
+const INSTALLS: ReadonlyArray<{ name: string; archiveIn: (os: string) => string; stage: (os: string) => string }> = [
+  { name: CHILDREN.installs.both[0]!, archiveIn: (os) => `runtime/llama.cpp/${os}`, stage: (os) => `runtime/llama.cpp/${os}.new` },
+  { name: CHILDREN.installs.both[1]!, archiveIn: (os) => `runtime/llama.cpp/${os}@b1.download`, stage: (os) => `runtime/llama.cpp/${os}@b1.new` }
+]
+if (CHILDREN.installs.both.length !== INSTALLS.length) throw new Error('children.json names an install this file does not run')
+
 describe('F-33 golden: one row per spawn and system (tar-env/children.json `spawnRows`; record §6.7 "The two tar children")', () => {
-  it.each(CHILDREN.spawnRows.map((r) => [r.name, r] as const))('%s', async (_n, row) => {
+  it.each(CHILDREN.spawnRows.flatMap((r) => INSTALLS.map((i) => [`${r.name}, ${i.name}`, r, i] as const)))('%s', async (_n, row, install) => {
     const parent = vector(row.parentEnv).in
     const want = vector(row.env).out
+    const shape = CHILDREN.children.find((c) => c.name === row.child)!
     const root = tempRoot('engine-tar-env')
     try {
-      const seen: Array<{ args: string[]; options: SpawnOptions }> = []
+      const os = row.platform === 'win32' ? 'win' : row.platform === 'darwin' ? 'mac' : 'linux'
+      const drive = join(root, 'drive')
+      const stage = join(drive, install.stage(os))
+      const bytes = makeTarGz([{ name: 'llama-server', data: Buffer.from('x') }])
+      let archiveName = ''
+      const seen: Handed[] = []
       const handed = await asApp(parent, row.platform, async () => {
-        if (row.child === 'extract') {
-          const archive = join(root, 'a.zip')
-          writeFileSync(archive, 'x')
-          await within(makeTarExtractor({ spawn: recordingSpawn(seen, 0) })(archive, root), 'the extract settles')
-          return process.env
-        }
+        const plan = planRuntimeDownload(drive, { os, arch: 'x64', backend: 'cpu', url: 'https://example.invalid/e.tar.gz', sha256: '0'.repeat(64), extractTo: install.archiveIn(os) }, 'b1')
+        archiveName = basename(plan.zipDest)
+        mkdirSync(join(drive, install.archiveIn(os)), { recursive: true })
+        writeFileSync(plan.zipDest, bytes)
         // The listing runs only after the extract of a `.tar.gz` ran to its end and failed (`mendTarFailure`).
-        const os = row.platform === 'win32' ? 'win' : row.platform === 'darwin' ? 'mac' : 'linux'
-        const plan = planRuntimeDownload(join(root, 'drive'), { os, arch: 'x64', backend: 'cpu', url: 'https://example.invalid/e.tar.gz', sha256: '0'.repeat(64), extractTo: `runtime/llama.cpp/${os}` }, 'b1')
-        mkdirSync(join(root, 'drive', 'runtime', 'llama.cpp', os), { recursive: true })
-        writeFileSync(plan.zipDest, makeTarGz([{ name: 'llama-server', data: Buffer.from('x') }]))
-        const listed: Array<{ args: string[]; options: SpawnOptions }> = []
-        await within(
-          stageEngineInstall(plan, join(root, 'stage'), { extract: makeTarExtractor({ spawn: recordingSpawn(seen, 2) }), listSpawn: recordingSpawn(listed, 0) }).catch(() => undefined),
-          'the stage settles'
-        )
-        seen.length = 0
-        seen.push(...listed)
+        const extracted: Handed[] = []
+        const listed: Handed[] = []
+        const extract = makeTarExtractor({ spawn: recordingSpawn(extracted, row.child === 'listing' ? 2 : 0) })
+        await within(stageEngineInstall(plan, stage, { extract, listSpawn: recordingSpawn(listed, 0) }).catch(() => undefined), 'the stage settles')
+        seen.push(...(row.child === 'extract' ? extracted : listed))
         return process.env
       })
       expect(seen.length, `${row.name}: one spawn of the ${row.child} child`).toBe(1)
-      const env = seen[0]!.options.env
-      expect(env).toEqual(want)
-      expect(env).not.toBe(handed)
+      const child = seen[0]!
+      expect(child.options.env).toEqual(want)
+      expect(child.options.env).not.toBe(handed)
+      expect(child.args, 'args').toEqual(shape.args.map((a) => a.replace('<archive>', archiveName)))
+      expect(shape.cwd).toBe('the stage folder')
+      expect(child.options.cwd, 'cwd: the stage folder').toBe(stage)
+      if (shape.stdio !== undefined) expect(child.options.stdio, 'stdio').toBe(shape.stdio)
+      if (shape.stdin !== undefined) {
+        expect(shape.stdin).toBe("the archive's bytes")
+        expect((child.options.stdio as unknown[])[0], 'its input a pipe').toBe('pipe')
+        expect(Buffer.concat(child.stdin).equals(bytes), 'the archive\u{2019}s bytes on its input').toBe(true)
+      }
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
