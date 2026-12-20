@@ -88,8 +88,8 @@ a future move to Tauri/Rust is a localized swap.
   sidecar — design record" below.
 
 ## Storage
-`node:sqlite` — built into the Node bundled by **Electron ^43.7.7** (Node 24.x; measured 24.21.0 /
-SQLite 3.53.4 on the Electron 43.7.7 binary, wave DEP-5). It is loaded via
+`node:sqlite` — built into the Node bundled by **Electron ^43.10.1** (Node 24.x; measured 24.24.0 /
+SQLite 3.54.1 on the Electron 43.10.1 binary, wave DEP-9). It is loaded via
 `createRequire` in `services/db.ts` because the experimental module is absent from
 `module.builtinModules`, which otherwise makes bundlers try to resolve a non-existent `sqlite`
 package. One SQLite DB per workspace (`workspace/hilbertraum.sqlite`) holds the original spec §8 tables
@@ -16125,6 +16125,27 @@ window loading a static page; first-contentful-paint in ms after the window is c
   `ELECTRON_RUN_AS_NODE=1` in its environment and running as the app; the three real-Electron smokes
   24/24. The visible-window probe (a scratch copy, occlusion tracking off), 7 interleaved runs each
   with a discarded warm-up: 1,162 ms (43.8.7) and 1,150 ms (43.8.10), ranges overlapping, no change.
+- **43.10.1 (Dependabot #1097 offered 43.9.1; wave DEP-9 took 43.10.1, 2026-12-20), same desktop.**
+  Five releases since 43.8.10. 43.9.0 brings Node 24.23.0, zstd's fix (electron/electron#56132) and
+  233 upstream cherry-picks (#56148), 43.9.1 15 more (#56176), and 43.10.0 Node 24.24.0 (#56267),
+  306 more (#56264, #56357) and a fix for crash reports of forked processes on Linux; 43.9.2's and
+  43.10.1's notes are empty. That is 555 cherry-picks (ANGLE, Chromium, Dawn, dxc, ICU, leveldb,
+  libvpx, Skia, V8, WebRTC, zstd). Node 24.22.3 (2026-11-11) and 24.24.0 (2026-12-09) are security
+  releases (TLS, HTTP/2 and HTTP fixes) that reach the model, engine and OCR downloads through Node's
+  `fetch`; 24.24.0's undici 7.30.4 carries GHSA-h5rf-4xrf-76mc (a reply that ended the process),
+  which GitHub's advisory database does not list, so no alert pointed at it. Both stock binaries
+  report Chromium 150.0.7871.250 and V8 15.0.245.31 unchanged; Node moves 24.22.1 → 24.24.0, SQLite
+  3.53.4 → 3.54.1 and undici 7.30.1 → 7.30.4. FTS5's bm25/snippet/highlight on 32 queries over 950
+  rows answer byte for byte the same on both stock binaries. A `--win dir` package: fuse wire
+  `000011001`; with `HILBERTRAUM_PACKED_ASAR`/`_EXE` set, packaging 31/31, asar-unpack-closure 5/5,
+  third-party-notices 18/18, drive-notices 21/21; `packaged-app-probe.mjs` 10 passed and none
+  failed (the KaTeX 0.19 stylesheet and fonts load through the scheme; same options and skips as
+  43.8.10's, started with `ELECTRON_RUN_AS_NODE=1` and running as the app); the three real-Electron
+  smokes 24/24. The visible-window probe (occlusion tracking off), 7 interleaved runs each with a
+  discarded warm-up: 1,144 ms (43.8.10) and 1,146 ms (43.10.1), ranges overlapping, no change. The
+  first start of the fresh unsigned package was found with every thread of its process tree
+  suspended (an outside suspension, most likely the antivirus's first look at a new exe); a second
+  start ran normally, and the suspension did not come back.
 
 ### §4 Re-verification ledger (2026-10-01, the desktop above)
 
@@ -16939,6 +16960,64 @@ the merge as `.github/dependabot.yml` asks, on DesktopDiT (2026-11-10).
   cached copy of either fails every CCITT, JBIG2 and JPX decode. The review kit lived in a session scratch
   folder and is not committed; this section and §13 describe how to rebuild it.
 
+### §15 Dependabot's production group #1098: streamdown 2.8.1 and four more, repaired and reviewed before the merge (wave DEP-9)
+
+#1098 (`production-c924f06433`) moves `streamdown` 2.7.1 → 2.8.1 (with `remend` 1.4.0 → 1.5.1, `marked`
+18.1.1 → 18.4.1, `rehype-harden` 1.1.8 → 1.1.12, `hast-util-to-jsx-runtime` 2.3.6 → 2.3.7 and
+`style-to-object` 2.0.2, which drops `style-to-js`), `@streamdown/math` 1.0.3 → 1.0.4, `@noble/hashes`
+2.4.0 → 2.5.0, `mammoth` 1.13.0 → 1.13.1 (argparse 1.0.10 → 3.0.4, so `sprintf-js` 1.0.3 leaves the
+Kit) and `@tanstack/react-virtual` 3.14.26 → 3.14.32 (virtual-core 3.19.17). It went into wave DEP-9's
+branch as Dependabot wrote it: the pinned npm 11.6.2 writes the same 21 lockfile entries.
+
+- **What failed, and the repair.** The stale notices (regenerated: 224 → 222 packages; argparse 3.0.4
+  is PSF-2.0, its licence text included) and `assistant-markdown.test.tsx` "every id taken from the
+  model text keeps its `user-content-` prefix". streamdown 2.8.0 (upstream 66779a8) turned sanitize's
+  `clobberPrefix` back on, so the footnote ids remark-rehype had already prefixed came out doubled
+  (`user-content-user-content-fn-api`), and added `defaultRehypePlugins.undoubleClobberPrefix` to strip
+  the doubling. `AssistantMarkdown` now passes `[sanitize, undoubleClobberPrefix]`; Streamdown swaps
+  that exact reference for an id-aware copy, so it must be the export itself. The test now also
+  asserts that no id carries the prefix twice, and goes red without the plugin.
+  `TranscriptMemo.test.tsx`'s streamdown mock gained the export.
+- **The render comparison** (the §9 method, rebuilt, still not committed): 41 samples of reply
+  Markdown (English, German, CJK; lists, task lists, tables, code, links with reference definitions,
+  footnotes, raw HTML, images, 21 math samples) through the app's `AssistantMarkdown` in jsdom, each
+  mounted finished and streamed into one live bubble in 3-character steps: 1,408 renders per stack, each
+  bundle's inputs proving which versions it loaded. 290 renders differ:
+  - 249 only in class names: 2.8.0 (8aaf182) moved its Tailwind utilities to logical ones (`pl-*` →
+    `ps-*`, `border-l-4` → `border-s-4`, `text-left` → `text-start`). The app loads no Tailwind and
+    styles none of them.
+  - 25 in one id: the footnote heading's `footnote-label` becomes `user-content-footnote-label`, as
+    every other id already was. Nothing targets it (the `a` override keeps fragment links inert).
+  - 16 streamed frames get better. 15 lose a stray `__` that remend 1.4.0 appended to close an opener
+    from an earlier line (`window.__x` in a raw-HTML line); 1 shows an empty new list item instead
+    of a stray `-` on the line above. Both come from remend 1.5.0's emphasis rework: no closing
+    across lines, and no zero-width space after a list item's dash.
+
+  No other attribute changed, and the finished output is otherwise identical.
+- **remend's priorities.** 1.5.0 folds bold, italic, bold-italic and strikethrough into one `emphasis`
+  handler at priority 30. `htmlTags` (10) and `links` (20) keep theirs, so the app's `trailing-math`
+  handler (10) still runs after `htmlTags` and before links and emphasis (§13).
+- **Not taken.** streamdown 2.8.2 (2026-12-09) and 2.8.3 (2026-12-14) are newer than #1098. 2.8.2 wraps
+  every code block in an unstyled `<div>` for its fade and applies prop changes without a content
+  change; Dependabot's next production group brings them, and this review with them.
+- **`@noble/hashes` 2.5.0.** Unrolled hot loops (upstream: Argon2id 1.7× faster), ES2021, TypeScript
+  5.7 or later (the repo has 5.9.3; typecheck clean). The app imports only `argon2.js`. Its
+  `DEFAULT_KDF` (argon2id, m 19,456 KiB, t 2, p 1, 32 bytes) gives the same key on 2.4.0 and 2.5.0, in
+  98 ms instead of 213 ms under Electron 43.10.1's Node (108 against 221 ms on host Node 24.23), the
+  median of 7 interleaved runs. The vault suites, known answers and golden workspaces included, pass
+  on host Node and under Electron. 2.5.1 (2026-12-18) fixes a wrong blake3 digest for a single input
+  of 8 GiB or more, code the app never loads; not taken (cooldown).
+- **mammoth 1.13.1.** Two library changes: the Markdown writer also escapes `<`, `>` and `&` (the app
+  calls only `extractRawText`), and an XML part with no root element now rejects with "XML document
+  is missing root element" instead of a `TypeError`. `ingestion.test.ts` passes, DEP-7's argparse pin
+  included: argparse 3.0.4 is still required only by mammoth's CLI.
+- **react-virtual 3.14.32 / virtual-core 3.19.17.** Fifteen core fixes upstream. Those that reach the
+  Documents list, which measures its rows with `measureElement`: one layout rebuild per
+  ResizeObserver batch instead of per entry (upstream: scrollbar drags on large lists no longer drop
+  frames), a row that comes back under another key stays observed, and `resizeItem()` after
+  `measure()` measures against the cleared layout. The DocumentsScreen suites pass; not checked in a
+  real window.
+
 ## Dependabot triage — design record (wave DEP-7)
 
 _Wave DEP-7 (2026-10-14) triages the four alerts Dependabot opened on 2026-10-12, which DEP-6 §13
@@ -17064,10 +17143,14 @@ sprintf-js; `overrides` to argparse 2. The reasons, as written for GitHub (280 c
    **Done 2026-10-14**, §6.
 2. **KaTeX 0.16 is a dead line.** A later KaTeX advisory will be fixed only on 0.18 or newer, so
    it reopens §3's question, as does a rehype-katex or `@streamdown/math` release that accepts
-   0.18 (then a lockfile move, no `overrides`).
+   0.18 (then a lockfile move, no `overrides`). **Done in wave DEP-9:** `@streamdown/math` 1.1.0
+   carries its own port of rehype-katex and remark-math and needs katex ^0.19.1; the app's pin moved
+   to `~0.19.1`, which fixes alerts 124 and 126 (DEP-9 record, §3).
 3. **sprintf-js:** triage again if mammoth's library ever loads argparse (the pin fails) or a
    patched sprintf-js 1.0.x appears. If mammoth drops argparse, sprintf-js leaves the Kit and the
-   alert closes itself. Upstream: alexei/sprintf.js#237.
+   alert closes itself. Upstream: alexei/sprintf.js#237. **Resolved in wave DEP-9:** mammoth 1.13.1
+   (#1098) moves to argparse 3.0.4, which has no sprintf-js, so sprintf-js 1.0.3 left the Kit; the
+   alert itself had been withdrawn (GitHub now answers 410 for it).
 4. **Dismissed alerts stay dismissed** when a patch appears; a DEP wave lists
    `state=dismissed` as well as `state=open`.
 
@@ -17095,7 +17178,8 @@ Follow-up 1, done on `fix/698-katex-dedupe`.
   gates pass against a `--win dir` build (37/37).
 - **The test.** "the installed katex package is a single, deduped version"
   (`assistant-markdown.test.tsx`) compared the two copies' versions, so it passed on two copies.
-  It now walks Node's own lookup paths and requires the app and rehype-katex to resolve one install.
+  It now walks Node's own lookup paths and requires the app and rehype-katex to resolve one install
+  (since wave DEP-9 the app and `@streamdown/math`: rehype-katex left the tree).
   A second test needs a build (CI builds first, and on CI the test never skips, AUD-18's lesson). It
   requires all of `out/renderer` to carry KaTeX once, which also catches an import of another katex
   entry file. It counts a literal (`KaTeX parse error`), so it sits on the test-suite watch list. Each check goes red under its own
@@ -17162,6 +17246,121 @@ PR #721)._
   a re-run is byte-identical. `npm audit` afterwards: the Electron advisory (until the Electron PR)
   and the five katex lows of DEP-7 §1, nothing else.
 - **The gates** (fresh `npm ci`, typecheck, build, full suite): green.
+
+## Dependabot triage — design record (wave DEP-9)
+
+_Wave DEP-9 (2026-12-20) covers Dependabot's three open PRs (#1089 of 2026-12-07, #1097 and #1098 of
+2026-12-14) and the 26 alerts open that day, in one branch (`deps/dependabot-2026-12`) with one commit
+per bump, so a bad one can be dropped. Owner rulings, asked before the change: Electron 43.10.1 rather
+than #1097's 43.9.1 (the seven-day cooldown waived), katex 0.19 with `@streamdown/math` 1.1.0, the
+development copies of undici included, a packaged build check, #1098's changelog line under
+"Changed". No `overrides`, no parent moved across a major._
+
+### §1 Dependabot's PRs
+
+| PR | Moves | CI | Taken as |
+|---|---|---|---|
+| #1089 | development group: `@testing-library/user-event` 14.6.12 → 14.6.14, `@types/node` 24.19.2 → 24.19.4, `@types/react` 18.3.5 → 18.3.32 | green | its own commit |
+| #1097 | electron 43.8.10 → 43.9.1 | red: `packaging.test.ts`, `electronVersion` still 43.8.10 | superseded by 43.10.1 with `electronVersion: 43.10.1`; DEP-5 §3, last bullet |
+| #1098 | production group: streamdown 2.8.1 and four more | red: stale notices, the id-prefix test | repaired; DEP-6 §15 |
+
+### §2 The alerts open on 2026-12-20
+
+| Alerts | Package (locked → fixed) | Pulled in by | Scope | Disposition |
+|---|---|---|---|---|
+| #124, #126 (low), GHSA-238p-pmpm-9mq7 | katex 0.16.47 → 0.19.1 | the app, `@streamdown/math` | ships | **Fixed**, §3 |
+| #154 GHSA-m6qr-m48x-3xhh, #168 GHSA-w3gc-668g-rf8f (high) | cross-spawn 7.0.6 → 7.1.2 | builder-util `^7.0.6`, @malept/cross-spawn-promise `^7.0.1` | development | **Fixed**, lockfile only |
+| #152 (high), GHSA-ph3c-p786-j4rp | tar 7.5.22 → 7.5.24 | app-builder-lib `^7.5.7`, node-gyp | development | **Fixed**, lockfile only |
+| #144–#146, #148–#151, #153, #156–#163, #169, #170 (#153 medium, the rest high) | tar 7.5.24; fixed only in 8.0.0 (#162: 8.0.2) | the same | development | **No fix in range**; dismissal text §5 |
+| #166 (medium), GHSA-c6wh-w8c3-cv3g | glob 7.2.3; fixed in 14.0.6 | @electron/asar, rimraf 2 under electron-winstaller | development | **No fix in range**; §5 |
+| #142 GHSA-g3hv-75wg-m249, #155 GHSA-c859-jr93-m5j4 (medium) | minimatch 10.2.6 and 9.0.9; fixed in 11.0.1 and 11.0.8 | app-builder-lib `^10.2.5`, @electron/universal | development | **No fix in range**; §5 |
+
+- GitHub dismissed tar #147, #164, #165, #167 and semver #171 itself before the wave. #127
+  (sprintf-js, DEP-7 §1) answers HTTP 410 now: the advisory was withdrawn, and mammoth 1.13.1 took
+  sprintf-js 1.0.3 out of the Kit anyway (DEP-7 §5 item 3).
+- **The lockfile moves.** Each with the pinned npm 11.6.2 in its own commit; a diff of the
+  lockfile against the commit before names only the intended entries, and a fresh `npm ci` leaves the
+  final one byte-identical. tar's other alerts stay: it is unpacked by app-builder-lib (each tool
+  bundle only after its pinned checksum matched) and by node-gyp, which this build never runs, and
+  nothing in `apps/desktop/src` or `scripts/` imports tar, glob or minimatch.
+
+### §3 KaTeX 0.19 and `@streamdown/math` 1.1.0
+
+- **Why now.** `@streamdown/math` 1.1.0 needs katex `^0.19.1` and carries its own port of
+  rehype-katex 7.0.1, remark-math 6.0.0 and micromark-extension-math, so the last ranges that held
+  katex at 0.16 (DEP-7 §1) leave the tree. The app pin moves to `~0.19.1`; the app and the plugin
+  resolve one install (`assistant-markdown.test.tsx`, the #698 test, goes red with a second copy).
+  The plugin renders with `throwOnError: true` and retries a failure with `strict: 'ignore'`,
+  `throwOnError: false`; it passes `errorColor` and no `trust`.
+- **What KaTeX 0.18–0.19 change for the app.** 0.18 prefixes twenty internal class names with
+  `katex-` (`base`, `strut`, `vbox`, `inner`, `sizing`, `tag` and fourteen more); the app styles none
+  of them. The stylesheet adds a generic `math` font fallback, drops `.hbox` and adds `.reflectbox`;
+  the 60 font files are byte-identical.
+- **The comparison.** The DEP-6 §15 harness, the math stack swapped: 470 of 1,423 renders differ, all
+  of them only by the prefixed class names (0 once they are mapped back). In Electron 43.10.1's
+  Chromium, offscreen, each stack with its own stylesheet: 21 samples holding 25 formulas, 0 differing
+  pixels, the same `.katex` box sizes; only `KaTeX_Main` loads. The packaged build loads the new
+  stylesheet and fonts through the scheme (DEP-5 §3, last bullet), and its bundle holds one KaTeX.
+- **Notices.** rehype-katex, remark-math and micromark-extension-math leave the shipped set (222 →
+  218 packages), but their code ships inside `@streamdown/math`, so their MIT notices stay:
+  `STREAMDOWN_MATH_PORTED_NOTICES` in `scripts/lib/extra-notices.mjs` prints them in that package's
+  section while it ships (micromark-extension-math's text is its tarball's licence, the other two
+  are the texts the notices carried before). `third-party-notices.test.ts` "carries the MIT notices
+  of the code @streamdown/math ports while it ships (DEP-9)" goes red without them.
+
+### §4 undici
+
+Electron 43.10.1's Node 24.24.0 brings undici 7.30.4 with GHSA-h5rf-4xrf-76mc (a server reply that
+ended the process), which GitHub's advisory database does not list, so no alert names it. The npm
+copies that build and test tools download with move with it, lockfile only, at the owner's request:
+`@electron/get`'s and jsdom's 7.30.1 → 7.30.5, node-gyp's 6.29.1 → 6.29.2.
+
+### §5 Dismissal texts (the owner posts them)
+
+- tar (#144–#146, #148–#151, #153, #156–#163, #169, #170): "Build-time only. tar 7 runs in
+  electron-builder (app-builder-lib ^7.5.7) to unpack its own tool bundles, each checked against a
+  pinned checksum first, and in node-gyp, which this build never runs. The app never imports tar. The
+  fix is tar 8, outside both ranges."
+- glob (#166): "Build-time only. glob 7.2.3 comes from @electron/asar (packaging) and from rimraf 2
+  under electron-winstaller, whose Squirrel target this app does not build. Only our own repo paths
+  and patterns reach it. The fix is glob 14.0.6, outside both ^7 ranges."
+- minimatch (#142, #155): "Build-time only. minimatch 10.2.6 (app-builder-lib ^10.2.5) and 9.0.9
+  (@electron/universal, macOS universal builds) match electron-builder's file patterns from our own
+  config; no user or network input reaches them. The fix is minimatch 11, outside both ranges."
+
+### §6 Gates
+
+- `npm ci` with the final lockfile, Electron's binary fetched with `install.js`; `npm run typecheck`
+  and `npm run build` clean.
+- On host Node, the 80 test files that touch a moved package (notices, licences, packaging, the asar
+  closure, Markdown and math, ingestion, the Documents list, crypto and the vault suites, the 61
+  user-event files): 1,952 passed, 12 skipped (rows that need a packed artifact, the symlink privilege
+  or Linux), none failed.
+- Under Electron 43.10.1's Node, the 139 files that open `node:sqlite` or run the vault code: 2,903
+  passed, 28 skipped, 1 failed (§7, the same on stock 43.8.10).
+- Three mutations, each red for its reason and reverted: no ported notices, a second katex under
+  `@streamdown/math`, no `undoubleClobberPrefix`.
+- The packaged build: DEP-5 §3, last bullet. The full suite: CI on the PR.
+
+### §7 Found on the way
+
+- **Electron's `fs.rmSync` leaves a delete-pending name on Windows.** In Electron's Node (43.8.10 and
+  43.10.1 alike), `rmSync` of a file the process still holds open returns, and the name is gone from a
+  listing, but `renameSync` onto that name fails with EPERM until the handle closes. Host Node's
+  `rmSync`, and `unlinkSync` on both, let the rename through. `vault-recovery-guards.test.ts` "a swap
+  that leaves the old v1 .enc in place, held until it gives up" (#1027) therefore gets
+  `{ code: 'EPERM', saved: false }` under Electron and passes in CI, which runs host Node. Not caused
+  by this wave; the packaged app takes the Electron path. Filed as #1112.
+- **#124 and #126 were never dismissed.** DEP-7 §1 records them as dismissed, but both were still
+  open and untouched since 2026-10-12. §3 fixes them; they close once master has katex 0.19.1.
+
+### §8 Follow-ups
+
+- streamdown 2.8.2 and 2.8.3, and `@noble/hashes` 2.5.1: with Dependabot's next production group
+  (DEP-6 §15).
+- tar 8, glob 14 and minimatch 11 wait until electron-builder and `@electron/asar` accept them; the
+  §5 dismissals until then.
+- The `rmSync` gap of §7: #1112.
 
 ## App scheme `hilbertraum://app/` — design record (#560)
 

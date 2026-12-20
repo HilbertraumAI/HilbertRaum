@@ -41,8 +41,8 @@ executableName: HilbertRaum
 electronVersion: 43.10.1
 
 # Electron fuses (#560, #562, #564), flipped in the packaged binary by @electron/fuses before signing.
-# Measured on 43.7.7, re-checked on 43.8.0, 43.8.3, 43.8.6, 43.8.7 and 43.8.10; the record is
-# docs/architecture.md "Electron fuses — design record (#562)".
+# Measured on 43.7.7, re-checked on 43.8.0, 43.8.3, 43.8.6, 43.8.7, 43.8.10 and 43.10.1; the record
+# is docs/architecture.md "Electron fuses — design record (#562)".
 #  - runAsNode OFF: ELECTRON_RUN_AS_NODE no longer turns HilbertRaum.exe into a plain Node runtime.
 #    Nothing uses it (tesseract.js runs on worker_threads, which this fuse does not touch).
 #  - enableNodeCliInspectArguments OFF: --inspect / --inspect-brk / SIGUSR1 open no debugger on the
@@ -73,7 +73,7 @@ electronVersion: 43.10.1
 # The other fuses keep Electron's defaults. tests/integration/packaging.test.ts pins this block and
 # checks that the installed electron-builder still maps every option (an unmapped name is ignored
 # silently). Re-check the built binary's fuse wire after an Electron bump or a change here
-# (docs/packaging.md "Electron fuses"); expected for 43.8.10: 000011001 (001011001 until #564).
+# (docs/packaging.md "Electron fuses"); expected for 43.10.1: 000011001 (001011001 until #564).
 electronFuses:
   runAsNode: false
   enableNodeOptionsEnvironmentVariable: false

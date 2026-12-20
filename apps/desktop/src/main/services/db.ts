@@ -5,12 +5,13 @@ import { resolve } from 'node:path'
 import { ocrMetaFromJson, parseOcrMeta } from './ingestion/ocr-meta'
 
 // SQLite storage via Node's built-in driver (no native compilation).
-// Requires the bundled Node >= 22.12; Electron is pinned ^43.7.7 (Node 24.x) so the packaged
+// Requires the bundled Node >= 22.12; Electron is pinned ^43.10.1 (Node 24.x) so the packaged
 // main process has node:sqlite (Electron 33 bundles Node 20 and lacks it).
 // Measured on Electron 43.7.7 (DEP-5, 2026-10-01): Node 24.21.0, SQLite 3.53.4, with the
-// FTS5 trio (bm25/snippet/highlight) giving the same results as 43.4.0 (3.53.1). Note the
-// SQLite version is NOT a function of the Node version — E39 bundled 3.51.2 while host
-// Node 24.13 bundles 3.50.4 — so it must be read off the real binary after every bump.
+// FTS5 trio (bm25/snippet/highlight) giving the same results as 43.4.0 (3.53.1). On 43.10.1
+// (DEP-9, 2026-12-20): Node 24.24.0, SQLite 3.54.1, the trio byte-identical to 43.8.10's.
+// Note the SQLite version is NOT a function of the Node version — E39 bundled 3.51.2 while
+// host Node 24.13 bundles 3.50.4 — so it must be read off the real binary after every bump.
 // Encrypted-at-rest mode wraps this same file/schema.
 //
 // node:sqlite is experimental and not listed in module.builtinModules, which
