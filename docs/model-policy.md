@@ -489,9 +489,13 @@ Since app-update P8 the app reads the model manifests it ships inside its own bu
 drive's `model-manifests/` only as an overlay: a manifest there whose id the bundle also has is
 shadowed, and the app lists the bundle's entry. A user who edited a built-in model entry on the drive
 therefore loses that edit; to keep it, **copy it under a new id**. The "After the update" card names
-such a file once, at the update that finds it ("save it under a different ID"). A manifest with a new
-id in the overlay is listed as before. An overlay the app cannot read leaves the bundle's list with one
-`app.log` warning. The update's reconcile still refreshes the drive's copy of the app-owned manifests
+only a file of the user's own, at a path the app does not ship, whose id the app newly ships, once, at
+the update that finds it ("save it under a different ID"); an edit inside a built-in entry, or a copy of
+one under the same id, gets no line. A manifest with a new id in the overlay is listed as before. One
+with a new id that carries `default_for_role: true` takes that role: the app picks the first flagged
+manifest of the bundle-then-overlay list, and the bundle flags only the embeddings role, so such a file
+becomes the default for its role (reranker, transcriber, translator or image model). An overlay the app
+cannot read leaves the bundle's list with one `app.log` warning. The update's reconcile still refreshes the drive's copy of the app-owned manifests
 (the mirror that release 1 and the scripts read), under the ownership rule: a file the user changed is
 kept, a file still at a shipped version is replaced. Record: [`app-updates.md`](app-updates.md) §6.2
 and §6.3.
@@ -543,6 +547,10 @@ can never change in the field. So every later release keeps these rules (the rec
   `download` (release 1 drops a manifest whose `withdrawn` is `true` or a block, so an installed model
   vanishes from its list, and ignores a top-level `withdrawn:`; MN-3), never by deleting a manifest
   whose weights may be on the drive. App-owned chat manifests are refreshed all or nothing.
+- **Never withdraw a model and pin a new file for it in the same release, and never pin a new file for a
+  model withdrawn earlier.** The "After the update" card would say that the copy on the drive keeps
+  working while it now reads missing, or that a model that can no longer be downloaded must be downloaded
+  again ([`app-updates.md`](app-updates.md) §6.9 "W-32's lines").
 - **Every chat manifest lives under `model-manifests/chat/`** (app-update P8, T8.2; a
   `committed-catalog.test.ts` row): the update's reconcile refreshes the app-owned chat manifests as one
   group, every owned path under that folder. A chat manifest placed anywhere else would be refreshed on

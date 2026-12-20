@@ -5253,7 +5253,10 @@ prepare"). The limits its reviews accepted, beside those the record lists (its ย
 - **Your own edit of a built-in model entry is not used.** The app reads the model definitions it ships
   first; a file in the drive's `model-manifests/` with the same ID is shadowed. To keep your change,
   save it under a different ID ([`model-policy.md`](model-policy.md) "The app's own manifests come
-  first"). The "After the update" card names such a file once, at the update that finds it.
+  first"). The "After the update" card says nothing about it: it names only a file of your own, at a
+  path HilbertRaum does not ship, whose ID HilbertRaum newly ships, once, at the update that finds it;
+  an edit inside a built-in entry, or a copy of one under the same ID, gets no line, and HilbertRaum
+  quietly runs its own definition.
 - **A drive model folder the app cannot read leaves only the built-in models.** HilbertRaum then lists
   the models it ships, writes one warning to its own log (not to `update.log`) and shows nothing else.
   When the model in use is defined only in that folder, the AI Model screen's notice that the model in
@@ -5266,19 +5269,24 @@ prepare"). The limits its reviews accepted, beside those the record lists (its ย
 - **A file that changes while the update's work on the drive runs** can be replaced without its new
   bytes being saved for Go back, when those bytes are another version HilbertRaum shipped; a file you
   edit in that moment is kept, neither saved nor replaced ([`app-updates.md`](app-updates.md) ยง10.3).
-- **On Windows the checks against links have a gap.** The app never writes the after-update facts or
-  the saved files through a link at their own names, but Windows offers no way to open a file "only if
-  it is not a link", so a link planted between the check and the open is not caught. Planting one needs
-  write access to the drive, which already allows replacing the app.
+- **The checks against links have gaps.** The app never writes the after-update facts or the saved
+  files through a link at their own names, but Windows offers no way to open a file "only if it is not
+  a link", so there a link planted between the check and the open is not caught. On every system, a
+  folder on the way to a file that is swapped for a link between the app's check of that folder and
+  its write, rename or removal is followed, and a removal does not check the folders again. Each needs
+  another program writing the drive at that moment, with write access to the drive, which already
+  allows replacing the app; exFAT, the Kit's file system, has no links
+  ([`security-model.md`](security-model.md) "File handling on a drive the app did not prepare").
 - **The check of the apps after an update is against accidents, not attackers.** It compares each app
   with the size and checksum of the verified update it came from, so it finds a copy cut short or
   swapped by mistake; whoever can write the drive can also change the app ([`app-updates.md`](app-updates.md)
   ยง6.9).
 - **A drive record that cannot be written makes every start slower.** When `config/drive-release.json`
   cannot be written for a lasting reason (something other than a file at its name, a `config` that is
-  not a folder, or a file too large), the new version runs its drive work again at every start,
-  checking every app each time (and, for a file too large, the whole `runtime/` folder too), until the
-  entry is set right
+  not a folder, a file too large, or a write that fails at every start), the new version runs its drive
+  work again at every start, checking every app each time (and, when it gets as far as building the
+  record, every app again, the start files and the whole `runtime/` folder too), until the entry is set
+  right
   ([`troubleshooting.md`](troubleshooting.md) "The drive record is never written";
   [`app-updates.md`](app-updates.md) ยง6.9).
 - **Go back trusts the previous version it kept.** "Go back to version {n}" does not check the apps in

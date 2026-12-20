@@ -325,7 +325,12 @@ back** returns to.
   and its update script brings every system to the new version, a split drive included. On the systems
   that kept the new version no starts are counted any more, so nothing goes back there; if the new
   version changes the workspace there, the previous version here refuses to open it and changes nothing
-  (`troubleshooting.md` "The unlock screen says this version can't read the workspace").
+  (`troubleshooting.md` "The unlock screen says this version can't read the workspace"). While the drive
+  stays split, each start of the new version on those systems repeats its work on the drive after an
+  update (its `reverified`, `reconciled` and `release-written` lines at every start, with the hashing of
+  S16; the drive record keeps the previous version), so those starts are slower, and **Go back** is not
+  offered there; installing the update again ends both ([`app-updates.md`](app-updates.md) §6.9 "The
+  per-drive part, and when it is done").
 
 ### S8s: back on the previous version, the confirmation file left
 
@@ -439,6 +444,11 @@ back** returns to.
   system at the top level, until the next update replaces it; when it fails, S17. Without it: another
   computer, or a later update, whose update script writes the apps anew too. If the damage comes back
   after the two steps on one computer, a security program there may change files on the drive (as S2d).
+  The message and **Go back** can come a little after the window: the open screen reads them again once
+  HilbertRaum's work on the drive after the update has got that far, but when that work failed or had
+  nothing to do, Home and Settings show them only when opened again. So before you send the reply for a
+  message without **Go back**, ask the user to open Settings → Updates once more
+  ([`app-updates.md`](app-updates.md) §6.9, the row "The "After the update" card").
 
 ### S15: the version gone back to does not start
 
@@ -467,7 +477,10 @@ back** returns to.
   app where it lies). The other systems' apps stay on `<t>`: on a drive used with more than one kind of
   computer, that is a split drive, as after S8's fallback. Never ask the user to delete `updates/` or
   `workspace/` ([`troubleshooting.md`](troubleshooting.md) "The previous version doesn't start after Go
-  back").
+  back"). After that repair `<v>` never confirms again on that system (the **Go back** removed its
+  confirmation files, and no `unconfirmed.txt` names `<v>`), so the drive record keeps `<t>` and **Go
+  back** is not offered there; the next update ends this, and nothing is lost meanwhile
+  ([`app-updates.md`](app-updates.md) §6.10 "Its answers before the lock").
 
 ### S16: the drive record never written
 
@@ -476,8 +489,9 @@ back** returns to.
   `syscall=` when a call failed). The new version's work on the drive after an update counts as done
   once `config/drive-release.json` names `<v>`; until then it runs again at every start, hashing every
   app of `<v>` at the top level (S14's check) and, when it gets as far as building the record
-  (`too-large`, `write-failed`, `read-back`), every file under `runtime/` too, so each start is slower
-  ([`app-updates.md`](app-updates.md) §6.9 "The per-drive part, and when it is done").
+  (`too-large`, `write-failed`, `read-back`), every app at the top level a second time, the start files
+  and every file under `runtime/` too, so each start is slower ([`app-updates.md`](app-updates.md) §6.9
+  "The per-drive part, and when it is done").
 - **Details:** `Drive release record` never `<v>`: an earlier version, `absent` or `unreadable`.
 - **Reply:** "HilbertRaum can't write one of its own files on your drive, so it repeats some of its
   work at every start and starts more slowly. Nothing is lost; we'll tell you what to change." /
@@ -494,7 +508,10 @@ back** returns to.
   - `too-large`: the record would be larger than 1 MiB (1,048,576 bytes). Escalate with the details.
   - `unreadable`, `write-failed` or `read-back`: once, a passing failure that the next start tries
     again; at every start, check `Drive writable` and `Free space` (a write-protected drive: as S12),
-    then escalate.
+    then escalate. A `write-failed` at every start on a writable drive with space free has three
+    lasting causes the details do not tell apart: a field kept in the record that is nested too deep to
+    write, a folder at `config/drive-release.json.tmp`, or an entry under `runtime/` that cannot be
+    read. Escalate it with the details.
 
   While an app is damaged (S14) no `release-written` line comes at all: that is S14, not this state.
 
@@ -527,7 +544,9 @@ back** returns to.
     and the same three tries per computer and boot. After the confirm, the box "Going back couldn’t
     start." stands for at most 60 s, then HilbertRaum closes, and its next start on this computer and
     boot shows the code; there the message's **Try again on this computer** (on Home and on the unlock
-    screen) makes the **Go back** call once **Go back** is offered again. A `handoff-failed …
+    screen) makes the **Go back** call once **Go back** is offered again, which the open screen learns
+    by itself once HilbertRaum's work on the drive at that start has got that far (if it does not
+    show, the user opens Settings → Updates again). A `handoff-failed …
     class=write-failed` line right after a
     `release-written … by=go-back result=not-written reason=<…>` line was the drive record, not a
     security program: S16's reasons.
@@ -542,7 +561,10 @@ back** returns to.
   After a **Go back** that left the apps on `<v>` (`UPD-GO-BACK-BLOCKED`, `UPD-GO-BACK-IO-ERROR`,
   `UPD-GO-BACK-SYNCED`), the drive record and HilbertRaum's own files on the drive may already be
   `<t>`'s. The next start of `<v>` sets them right (S16's lines again, ending `release-written … by=hook
-  result=written`) and then offers **Go back** again. Nothing to do by hand.
+  result=written`) and then offers **Go back** again; the open screen shows it without being opened
+  again, unless that work failed (then Settings → Updates opened once more shows it). On the card
+  "HilbertRaum could not start" **Go back** is offered once `<v>` has started properly on any computer,
+  with no wait for that work. Nothing to do by hand.
 
 ### S18: on a Mac, an older drive unpacks again (`cache-pruned`)
 

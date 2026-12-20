@@ -2076,16 +2076,22 @@ the vault and its start path (T2.7) led to these rules, as built in `workspace-v
   §6.9, §6.10). The post-update hook's reconcile and "Go back"'s restore look at each owned path with
   `lstat`, never through a link, replace only a regular file whose sha256 the bundled owned-hash table
   lists for that path (a file the user changed is kept), write each file through `<P>.tmp` and a
-  rename, and write nothing under a parent that is not a real folder. The facts file
+  rename, and write or remove nothing under a parent that is not a real folder ("Go back"'s removal of
+  added files too, since T8.8a fix round 1). The facts file
   `updates/after-update.txt` and the saved content set are never written through a link at their own
   names, and their readers open one regular file with one name. The hook's re-verification compares
   each root app of the running version with the size and sha256 its kept, verified envelope lists: a
   check against accidents (a copy that swapped a file), not a defence against someone who can write
-  the drive. What these checks do not catch: on Windows, which has no `O_NOFOLLOW`, a link planted
-  between a check and an open; and a file that changes between the hook's save of the content set and
-  its reconcile to other bytes the table lists is replaced without those bytes in the saved set
-  (`post-update.ts`; `known-limitations.md`, "App updates: the drive's content after an update and Go
-  back").
+  the drive. The reconcile gives the two POSIX start files their mode on the work file before the
+  rename, never on the target after it, and the drive record's hashing opens each file with
+  `O_NOFOLLOW` and `O_NONBLOCK` where the system has them and takes only a regular file (T8.8a fix
+  round 1). What these checks do not catch: on Windows, which has no `O_NOFOLLOW`, a link planted
+  between a check and an open; on every system, a parent folder swapped for a link between its
+  real-folder test and the open, rename or removal below it (a removal does not test its parents
+  again); and a file that changes between the hook's save of the content set and its reconcile to other
+  bytes the table lists is replaced without those bytes in the saved set. Each needs another program
+  writing the drive at that moment; exFAT has no links (`post-update.ts`, `reconcile.ts`;
+  `known-limitations.md`, "App updates: the drive's content after an update and Go back").
 
 **Residuals** (`known-limitations.md`, "App updates: …"; the follow-up candidates FU-P2-n are P2's): a
 copy placed beside an existing workspace can replace it at the next unlock, since the app keeps a

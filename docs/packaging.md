@@ -1094,8 +1094,10 @@ second-laptop continuity check.
 ## Continuous integration (CI) — the automated green gate
 
 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs the **exact pre-release command
-chain** — `npm ci` → `npm run typecheck` → `npm run build` → `npm test` — on every pull request
-and on pushes to `master`, on **`ubuntu-latest` and `windows-latest`** (Windows is
+chain** — `npm ci` → `npm run typecheck` → `npm run build` → `npm test` — on every pull request,
+on pushes to `master` and on pushes to a maintainer's throwaway `ci/**` branch (a long-lived local
+branch gets its full suite there without a pull request; the branch is deleted after the run), on
+**`ubuntu-latest` and `windows-latest`** (Windows is
 first-class for this project) × **Node `22.x` and `24.x`**, plus one **`macos-15`** leg on
 Node `24.x` (#753, below). It is the machine
 backstop the audit asked for (TEST-N1): before CI, the suite was green only by author discipline,
@@ -1107,7 +1109,9 @@ app-update Δ-96, below), and the ubuntu legs and the macOS leg run the whole su
 **`ci-success`** aggregate job that passes only when **every** leg passes — mark **`ci-success`** the
 **required status check** on `master`. Its name is stable even when the matrix labels, the Node list or the
 shard count change (#458 renamed all six legs, Δ-96 the Node 24 windows ones), so branch protection
-never silently stops matching; never mark an individual leg required.
+never silently stops matching; never mark an individual leg required. On a push to a `ci/**` branch the
+same job is named **`ci-branch-success`**, so a branch run's result, which tests the commit alone, never
+stands in for a pull request's `ci-success` on the same commit (app-update T8.8a fix round 1).
 
 **Why the Node 24 windows legs run in four shards (app-update Δ-96, the owner's call of 2026-12-01).**
 The update scripts' cmd row files (`apply-script.cmd*`, `launcher-recovery.cmd*`, `apply-joint.cmd*`
@@ -1711,9 +1715,9 @@ found is in [`app-updates.md`](app-updates.md) §10.4; this section is the workf
 
 | | `ci.yml` | `release.yml` | `update-walk.yml` |
 |---|---|---|---|
-| Runs on | pull requests and pushes to `master` | a tag, or a dispatch | a push to a `walk/**` branch, or a dispatch; never a pull request, a schedule or a tag |
+| Runs on | pull requests, pushes to `master` and pushes to a `ci/**` branch | a tag, or a dispatch | a push to a `walk/**` branch, or a dispatch; never a pull request, a schedule or a tag |
 | Does | the tests, on every leg | builds the release packages into a draft | builds two test versions and walks an update between them |
-| Required for a merge | yes (`ci-success`) | no | no |
+| Required for a merge | yes (`ci-success`; on a `ci/**` push the job is `ci-branch-success`, never required) | no | no |
 | Counted by | branch protection | the release ritual | `check-draft.mjs`, for a release offered to Kits |
 
 **When it runs.** A dispatch needs the file on `master`, so before the pull request that brings a
