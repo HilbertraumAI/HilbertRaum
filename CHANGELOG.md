@@ -173,6 +173,14 @@ from its first public `1.0.0` release onward.
   malicious or compromised download server could make the app quit at once with a single reply; it
   no longer can. The built-in database (SQLite) moves from 3.53.4 to 3.54.1; workspaces open exactly
   as before, and the minimum operating systems are unchanged (#1097).
+- **The formula library is updated.** KaTeX, which draws the formulas in answers, moves from 0.16.47
+  to 0.19.1, with the fix for GHSA-238p-pmpm-9mq7: where other code had already tampered with
+  JavaScript's shared object prototype, KaTeX could accept formula commands it normally refuses, such
+  as links and images. Nothing in HilbertRaum does that. Formulas look exactly as before: the 25
+  formulas we compared in the app's browser engine are identical pixel for pixel. The math part of
+  the answer display (`@streamdown/math` 1.1.0) now carries the code it used from `rehype-katex` and
+  `remark-math` itself, so those two packages leave the app; their licence notices stay in
+  THIRD-PARTY-NOTICES.md.
 - **Security fixes in the tools that build the app**, none of which ships in the app you run:
   `cross-spawn` 7.1.2 (two Windows command-injection advisories), used by the packaging tool, and
   `tar` 7.5.24 (one advisory on reading archives). The packaging tool unpacks its own helper bundles

@@ -119,67 +119,6 @@ export const KNOWN_EXTRA_NOTICES = {
     ].join('\n')
   },
 
-  // rehype-katex and remark-math are workspace packages of the remark-math monorepo
-  // (github.com/remarkjs/remark-math); its root `license` file (fetched 2026-07-12)
-  // covers both. Same text pinned for each so every section stands alone.
-  'rehype-katex': {
-    comment:
-      'Reproduced from the remark-math monorepo’s root `license` file ' +
-      '(github.com/remarkjs/remark-math), which covers this workspace package.',
-    text: [
-      '(The MIT License)',
-      '',
-      'Copyright (c) Junyoung Choi <fluke8259@gmail.com>',
-      '',
-      'Permission is hereby granted, free of charge, to any person obtaining a copy',
-      'of this software and associated documentation files (the "Software"), to deal',
-      'in the Software without restriction, including without limitation the rights',
-      'to use, copy, modify, merge, publish, distribute, sublicense, and/or sell',
-      'copies of the Software, and to permit persons to whom the Software is',
-      'furnished to do so, subject to the following conditions:',
-      '',
-      'The above copyright notice and this permission notice shall be included in all',
-      'copies or substantial portions of the Software.',
-      '',
-      'THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR',
-      'IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,',
-      'FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE',
-      'AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER',
-      'LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,',
-      'OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE',
-      'SOFTWARE.'
-    ].join('\n')
-  },
-
-  'remark-math': {
-    comment:
-      'Reproduced from the remark-math monorepo’s root `license` file ' +
-      '(github.com/remarkjs/remark-math), which covers this workspace package.',
-    text: [
-      '(The MIT License)',
-      '',
-      'Copyright (c) Junyoung Choi <fluke8259@gmail.com>',
-      '',
-      'Permission is hereby granted, free of charge, to any person obtaining a copy',
-      'of this software and associated documentation files (the "Software"), to deal',
-      'in the Software without restriction, including without limitation the rights',
-      'to use, copy, modify, merge, publish, distribute, sublicense, and/or sell',
-      'copies of the Software, and to permit persons to whom the Software is',
-      'furnished to do so, subject to the following conditions:',
-      '',
-      'The above copyright notice and this permission notice shall be included in all',
-      'copies or substantial portions of the Software.',
-      '',
-      'THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR',
-      'IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,',
-      'FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE',
-      'AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER',
-      'LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,',
-      'OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE',
-      'SOFTWARE.'
-    ].join('\n')
-  },
-
   // The shipped tr46@0.0.3 tarball (author "Sebastian Mayr <npm@smayr.name>") ships
   // no license file; the upstream lineage's LICENSE.md (github.com/jsdom/tr46 —
   // also installed in this tree as tr46@6.0.0's LICENSE.md, byte-identical) names
@@ -213,6 +152,74 @@ export const KNOWN_EXTRA_NOTICES = {
     ].join('\n')
   }
 }
+
+/**
+ * Code ported into `@streamdown/math` (1.1.0 on, wave DEP-9): it inlines rehype-katex 7.0.1,
+ * remark-math 6.0.0 and the micromark-extension-math 3.1.0 syntax so it can take katex 0.19
+ * (its sources, github.com/vercel/streamdown `packages/streamdown-math`, open with "Adapted
+ * from rehype-katex@7.0.1 … MIT"). Its published build is minified and keeps no copyright
+ * line, and its tarball reproduces only Vercel's Apache-2.0 LICENSE, so the generator appends
+ * these to its section (the leptonica precedent). The first text is the remark-math monorepo's
+ * root `license` this file pinned for rehype-katex and remark-math while they shipped (fetched
+ * 2026-07-12); the second is micromark-extension-math 3.1.0's own `license` file, as the
+ * notices reproduced it while that package shipped.
+ * @type {{ origin: string, text: string }[]}
+ */
+export const STREAMDOWN_MATH_PORTED_NOTICES = [
+  {
+    origin: 'rehype-katex 7.0.1 and remark-math 6.0.0 (github.com/remarkjs/remark-math, root `license`)',
+    text: [
+      '(The MIT License)',
+      '',
+      'Copyright (c) Junyoung Choi <fluke8259@gmail.com>',
+      '',
+      'Permission is hereby granted, free of charge, to any person obtaining a copy',
+      'of this software and associated documentation files (the "Software"), to deal',
+      'in the Software without restriction, including without limitation the rights',
+      'to use, copy, modify, merge, publish, distribute, sublicense, and/or sell',
+      'copies of the Software, and to permit persons to whom the Software is',
+      'furnished to do so, subject to the following conditions:',
+      '',
+      'The above copyright notice and this permission notice shall be included in all',
+      'copies or substantial portions of the Software.',
+      '',
+      'THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR',
+      'IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,',
+      'FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE',
+      'AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER',
+      'LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,',
+      'OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE',
+      'SOFTWARE.'
+    ].join('\n')
+  },
+  {
+    origin: 'micromark-extension-math 3.1.0 (github.com/micromark/micromark-extension-math, `license`)',
+    text: [
+      '(The MIT License)',
+      '',
+      'Copyright (c) 2020 Titus Wormer <tituswormer@gmail.com>',
+      '',
+      'Permission is hereby granted, free of charge, to any person obtaining',
+      'a copy of this software and associated documentation files (the',
+      "'Software'), to deal in the Software without restriction, including",
+      'without limitation the rights to use, copy, modify, merge, publish,',
+      'distribute, sublicense, and/or sell copies of the Software, and to',
+      'permit persons to whom the Software is furnished to do so, subject to',
+      'the following conditions:',
+      '',
+      'The above copyright notice and this permission notice shall be',
+      'included in all copies or substantial portions of the Software.',
+      '',
+      "THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,",
+      'EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF',
+      'MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.',
+      'IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY',
+      'CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,',
+      'TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE',
+      'SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.'
+    ].join('\n')
+  }
+]
 
 /**
  * Leptonica license (full-audit 2026-07-12b LIC-3): tesseract.js-core's WASM

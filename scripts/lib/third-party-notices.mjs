@@ -19,7 +19,12 @@ import { builderFileNegations, computeShippedPackages } from './shipped-packages
 // leptonica license that tesseract.js-core's WASM statically links but does not
 // reproduce. Kept in a lib so the freshness gate imports the same texts (see the file's
 // doc comment for the pinning convention).
-import { KNOWN_EXTRA_NOTICES, LEPTONICA_LICENSE, OFL_1_1_LICENSE } from './extra-notices.mjs'
+import {
+  KNOWN_EXTRA_NOTICES,
+  LEPTONICA_LICENSE,
+  OFL_1_1_LICENSE,
+  STREAMDOWN_MATH_PORTED_NOTICES
+} from './extra-notices.mjs'
 import { cleanText as cleanAnyText, fence, foldedCodepointCompare } from './notice-text.mjs'
 
 /** This file's normalisation: notice-text's, with every line's trailing spaces and tabs stripped. */
@@ -262,6 +267,25 @@ export function buildThirdPartyNotices(repoRoot, { warn = console.warn } = {}) {
       lines.push('review time (full-audit 2026-07-12b LIC-3):')
       lines.push('')
       lines.push(fence(cleanText(LEPTONICA_LICENSE, 'LEPTONICA_LICENSE')))
+    }
+
+    // @streamdown/math (1.1.0 on, wave DEP-9) carries code ported from rehype-katex,
+    // remark-math and micromark-extension-math (MIT). Its minified build keeps no copyright
+    // line and its tarball reproduces only Vercel's Apache-2.0 LICENSE, so append the MIT
+    // notices of that code, pinned in lib/extra-notices.mjs (the leptonica precedent above).
+    if (p.name === '@streamdown/math') {
+      lines.push('')
+      lines.push('#### Code ported from rehype-katex, remark-math and micromark-extension-math (MIT)')
+      lines.push('')
+      lines.push('This package carries code adapted from the packages below, as its sources say;')
+      lines.push('its published build keeps no copyright line for it. Their notices, pinned at')
+      lines.push('review time (wave DEP-9):')
+      for (const n of STREAMDOWN_MATH_PORTED_NOTICES) {
+        lines.push('')
+        lines.push(`${n.origin}:`)
+        lines.push('')
+        lines.push(fence(cleanText(n.text, `STREAMDOWN_MATH_PORTED_NOTICES[${n.origin}]`)))
+      }
     }
   }
   lines.push('')

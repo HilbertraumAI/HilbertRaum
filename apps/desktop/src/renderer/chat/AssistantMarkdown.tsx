@@ -4,9 +4,11 @@ import { math } from '@streamdown/math'
 import { codeBlockExtension } from '@shared/code-block-export'
 import { useCodeBlockActions, type CodeBlockActions } from './CodeBlockActionsContext'
 import { useT } from '../i18n'
-// rehype-katex renders the math; this import resolves the same katex install (one copy in the
-// bundle since #698) and is used only to VALIDATE partially-streamed TeX before typesetting it
-// (completePartialTex below). The CSS comes from that install too.
+// @streamdown/math renders the math. Since 1.1.0 (wave DEP-9) it carries its own port of
+// remark-math 6.0.0 and rehype-katex 7.0.1 (same parsing, same KaTeX options), so "remark-math"
+// and "rehype-katex" below name that ported code. This import resolves the same katex install
+// (one copy in the bundle since #698) and is used only to VALIDATE partially-streamed TeX before
+// typesetting it (completePartialTex below). The CSS comes from that install too.
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
 

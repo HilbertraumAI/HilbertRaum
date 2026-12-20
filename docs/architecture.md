@@ -2157,7 +2157,8 @@ FE-4/FE-5) are unchanged — see Wave P4/P5 above.
   output. Streamdown builds React elements (no `innerHTML`). Its rehype chain is pared to
   `rehype-sanitize` only (we drop `rehype-raw` so model HTML renders as literal text — the no-injection
   posture is unchanged — and drop `rehype-harden` as redundant under the CSP + the link gate below).
-  The math plugin's rehype-katex step runs after that chain, so KaTeX's own output is not sanitized;
+  The math plugin's KaTeX step runs after that chain (since `@streamdown/math` 1.1.0, wave DEP-9,
+  its own port of rehype-katex 7.0.1 and of remark-math's syntax), so KaTeX's own output is not sanitized;
   its gate is KaTeX's `trust` option, which nothing sets (DEP-7 record §3, pinned in
   `assistant-markdown.test.tsx`).
   The app ships no Tailwind, so Streamdown's one non-semantic element — `**bold**` as a styled
@@ -12715,7 +12716,8 @@ crash, permanently outside CI) closed with Phase 1's boundary tests, which use R
 not defects):** source-text scan "wiring pins" (`window-security.test.ts`, `packaging.test.ts`,
 `skills-installer`, `third-party-notices`, `ocr.test.ts`, `rail-labels.test.ts`); the katex
 `package.json` compare across hoist locations in `assistant-markdown.test.tsx` (since #698 a check that the app and
-rehype-katex resolve one install, plus a count of `KaTeX parse error` in the build output, a string pin a KaTeX
+the math plugin (rehype-katex until wave DEP-9, `@streamdown/math` since) resolve one install, plus a count of
+`KaTeX parse error` in the build output, a string pin a KaTeX
 that rewords it turns red); `as unknown as`
 private-field injection (both cited sites are gone: `docs-ipc.test.ts` moved to `ctxWith` overrides in the
 documents test campaign, chat-ipc's locked save-dialog row folded into `ipc-lock-coverage.test.ts` in the

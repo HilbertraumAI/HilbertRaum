@@ -8,7 +8,8 @@ import { builderFileNegations, computeShippedPackages } from '../../../../script
 import {
   KNOWN_EXTRA_NOTICES,
   LEPTONICA_LICENSE,
-  OFL_1_1_LICENSE
+  OFL_1_1_LICENSE,
+  STREAMDOWN_MATH_PORTED_NOTICES
 } from '../../../../scripts/lib/extra-notices.mjs'
 import { buildThirdPartyNotices } from '../../../../scripts/lib/third-party-notices.mjs'
 import { asarPackageIds, packedArtifact, packedNodeModules, type LockPackages } from '../helpers/asar-layout'
@@ -138,7 +139,8 @@ describe('THIRD-PARTY-NOTICES.md ships and stays fresh (LIC-2)', () => {
     expect(text.includes(OFL_1_1_LICENSE), `verbatim OFL 1.1 text missing — ${REGEN}`).toBe(true)
   })
 
-  // LIC-3 (full-audit 2026-07-12b): six shipped packages publish no license file in
+  // LIC-3 (full-audit 2026-07-12b): four shipped packages (six at the audit; rehype-katex and
+  // remark-math left the tree in wave DEP-9) publish no license file in
   // their tarball, so the generator emits texts pinned from upstream at review time
   // (scripts/lib/extra-notices.mjs). If an upstream starts shipping a license file,
   // the generator drops the pinned text on the next regeneration (the freshness gate
@@ -169,6 +171,25 @@ describe('THIRD-PARTY-NOTICES.md ships and stays fresh (LIC-2)', () => {
       text.includes(LEPTONICA_LICENSE),
       `verbatim leptonica license text missing — ${REGEN}`
     ).toBe(true)
+  })
+
+  // Wave DEP-9: @streamdown/math 1.1.0 ports rehype-katex, remark-math and the
+  // micromark-extension-math syntax (MIT), and its published package keeps none of their
+  // notices. The freshness gate cannot see a dropped generator block (the regeneration drops it
+  // too), so this pins that both notices sit in @streamdown/math's own section.
+  it('carries the MIT notices of the code @streamdown/math ports while it ships (DEP-9)', () => {
+    const ships = computeShippedPackages(REPO_ROOT).some((p) => p.name === '@streamdown/math')
+    expect(ships).toBe(true) // if @streamdown/math is ever dropped, retire this test with it
+    const text = readFileSync(NOTICES, 'utf8')
+    const start = text.indexOf('\n### @streamdown/math@')
+    expect(start, `no @streamdown/math section — ${REGEN}`).toBeGreaterThan(-1)
+    const end = text.indexOf('\n### ', start + 1)
+    const section = text.slice(start, end === -1 ? undefined : end)
+    expect(section).toContain('Code ported from rehype-katex, remark-math and micromark-extension-math')
+    expect(STREAMDOWN_MATH_PORTED_NOTICES).toHaveLength(2)
+    for (const n of STREAMDOWN_MATH_PORTED_NOTICES) {
+      expect(section.includes(n.text), `ported-code notice missing: ${n.origin} — ${REGEN}`).toBe(true)
+    }
   })
 
   it('every non-optional peer of a shipped package is itself shipped (full-audit 2026-07-12b TQ-3)', () => {
