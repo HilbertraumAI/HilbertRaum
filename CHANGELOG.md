@@ -143,6 +143,21 @@ from its first public `1.0.0` release onward.
   requires `app-skills` and `model-manifests` on a Kit to be exactly the release's own, and refuses a leftover
   folder of an AI-engine version in `runtime`. For maintainers: every pull request that changes a file the update
   refreshes on the drive regenerates `scripts/release/owned-hashes.txt` with `node scripts/release/owned-hashes.mjs`.
+- **After an update, a newer AI engine can be installed by download or from files, and going back keeps a working
+  engine.** When a new version of HilbertRaum brings a newer AI engine (the program that runs the AI models) or a
+  newer voice engine, the **After the update** card and the AI Model screen offer it with two buttons: **Download
+  AI engine**, which needs internet access once, and **Install AI engine from a file…**, for a computer without
+  internet: HilbertRaum lists the files to download on another computer and where to get them, and checks each file
+  you choose against the size and checksum built into the app before it uses it. Until then HilbertRaum keeps
+  working with the engine it has. The new engine goes into a folder of its own for that version, next to the
+  engine the drive already had, so after **Go back to version {n}** the earlier version still starts the engine it
+  had. Replacing the engine is refused, with a message, while it is in use or the workspace is locked; an
+  installation that was cut short is cleaned up at the next start, and the offer then says so. After such an
+  installation HilbertRaum also brings the drive's list of engine downloads (`model-manifests/runtime-sources.yaml`)
+  and its notices file (`DRIVE-NOTICES.md`) up to date, and keeps either file if you changed it. If the new
+  engine's files are later found damaged, a notice says so ("The new AI engine's files are damaged") and you can
+  install it again either way. All new texts are in the ten languages of the app, and the troubleshooting guide and
+  the user guide explain each message.
 - **For Kit builders:** `build-commercial-drive` needs the Kit's support end, `-SupportEnd YYYY-MM`
   (`--support-end`), on every run but `-VerifyOnly`, writes it once to `config/kit-support.txt`, and writes the
   drive's release record as its last write before the final check; that check also refuses a Kit without these,

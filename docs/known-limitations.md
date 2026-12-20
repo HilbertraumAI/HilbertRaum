@@ -5305,11 +5305,73 @@ prepare"). The limits its reviews accepted, beside those the record lists (its �
   `app-skills/`: `prepare-drive` copies it, but the sell gate's copy of the release does not carry it,
   so the gate names it as "not a file of this release". None exists today
   ([`packaging.md`](packaging.md); [`app-updates.md`](app-updates.md) §9.5).
-- **Two engine cases the record's model check accepted** (the engine half is the next pull request's): a Go
+- **Two engine cases the record's model check accepted** (they stay as recorded with the engine half,
+  the next section): a Go
   back made while the newer version's engine download runs leaves that download's folder on the drive
   until a version with that engine starts again (disk space only; the sell gate refuses a Kit that
   holds one); and the ordinary engine notice can start an engine download while an update is in
   progress, which no update step touches ([`app-updates.md`](app-updates.md) §10.3, "P8's re-run").
+
+## App updates: the AI engine after an update ([`app-updates.md`](app-updates.md) §6.5, §6.6, §6.7)
+
+The eighth phase's second half (PR-8b) built the AI engine after an update: the new version offers
+its engine on the "After the update" card and the AI Model screen, by download or from files fetched
+on another computer, installs it into a folder of its own beside the engine the drive had
+(`runtime/<family>/<os>@<pin>/`), and then brings the drive's engine list and notices up to date
+([`troubleshooting.md`](troubleshooting.md) "The AI engine after an update of HilbertRaum";
+[`security-model.md`](security-model.md) "Pin folders after an update"). The limits its reviews
+accepted, beside those the record lists (its §6.6 "Recorded limits of PR-8b's engine half"):
+
+- **A lock does not always stop an engine install.** An install from files never starts while the
+  workspace is locked, and a lock during the copy of the files stops it. A lock that lands after the
+  copy stops it only when an earlier copy of the new engine already stands at its folder's name;
+  otherwise the unpack, the switch to the new engine and the refresh of the drive's engine list and
+  notices go on while locked. None of them touches the workspace ([`app-updates.md`](app-updates.md)
+  §6.5).
+- **A chosen file whose read never returns cannot be cancelled.** The install from files tests
+  **Cancel** between the pieces it copies; a file on a network share that stops answering in the middle
+  of a read keeps the install running until the read returns or the app is restarted, and meanwhile
+  no other engine install can start and the clean-up of older engine folders after an update waits.
+- **A changed file in the new engine's folder gets no fall-back.** A file of the new engine that was
+  changed, not removed, leaves its folder looking whole: HilbertRaum keeps choosing it, its check before
+  the start refuses it, and the engine the drive had before is not used instead. **Install the AI engine
+  again** repairs it; without internet, delete the new engine's folder by hand
+  ([`troubleshooting.md`](troubleshooting.md) "The new AI engine's files are damaged").
+- **A refresh of the drive's engine list and notices that did not finish is not retried.** When it
+  failed, was cut off (the app closed or the drive was pulled right after the install) or never ran (an
+  install for two engines whose other half failed), `model-manifests/runtime-sources.yaml` and
+  `DRIVE-NOTICES.md` stay as they were until a later engine install on that drive; on exFAT a pull at
+  that moment can leave one of them missing, with its `….tmp`, until then. HilbertRaum does not read
+  either file for its engine ([`troubleshooting.md`](troubleshooting.md) "The drive's engine list and
+  notices after an engine install").
+- **That refresh can hold the end of the install.** On Windows, when another program holds both files,
+  the install's end waits up to about 24 seconds (12 seconds of retries per file), and without a limit
+  of its own on a write that hangs; an app closed in that window writes no line for the install's end
+  to the activity log.
+- **On a Mac, a folder whose name differs from the new engine's only in upper and lower case** (for
+  example `Mac@b12110` beside the expected `mac@b12110`) is not read and cannot be removed by the
+  install, so every engine install there fails when it switches to the new engine: rename or delete
+  that folder by hand. On Windows such a name is the same folder; on Linux it is a different one,
+  which HilbertRaum leaves alone.
+- **The knowledge-pack tools for Apple Silicon and Intel Macs share one folder name** (`mac`). A
+  complete folder of the tools is used on either kind of Mac, whichever processor it was installed
+  for, as `runtime/kiwix-tools/mac/` always was.
+- **The scripts know the old engine folder only.** `fetch-runtime` and `prepare-drive` write
+  `runtime/<family>/<os>/`, never a new engine's folder; on a drive with a complete new engine's
+  folder, HilbertRaum keeps starting that one whatever the script put into `<os>/`, and an engine
+  copied there by hand is not used by this version either ([`drive-layout.md`](drive-layout.md) "Pin
+  folders").
+- **A refused switch can say "wasn't finished" at the next start.** When the switch to the new engine
+  was refused because the engine was busy, the next start removes what that install left and can show
+  "Installing the new AI engine wasn’t finished last time. …"; start the install again.
+- **Two copies of each engine.** The engine the drive had stays for the version before the update, so
+  the drive holds both until a later update removes the older new-engine folders; the engine the Kit
+  shipped with stays for the drive's life.
+- **The checks against links have gaps here too.** On every system, not only Windows, a chosen file's
+  copy is checked and then used by its name, and a folder removal can follow a sub-folder swapped for a
+  link between its own steps. Each needs another program writing the drive during the install, which
+  could already replace the app; exFAT has no links ([`security-model.md`](security-model.md) "The AI
+  engine's files after an update").
 
 ## App updates: what the update walk measured, and what it did not ([`app-updates.md`](app-updates.md) §10.4, §10.5)
 

@@ -290,7 +290,8 @@ words per second" and "faster than you can read". There is nothing to install or
   shows what it will download and, once you confirm, downloads, checks and unpacks the new version
   while your model keeps answering, then pauses the models for a few seconds to swap it in and starts
   your model again. Settings → Diagnostics lists the
-  versions under *Engine versions*.
+  versions under *Engine versions*. Right after an update of HilbertRaum itself, the notice offers
+  **Download AI engine** and **Install AI engine from a file…** instead (§14, "After the update").
 - You can turn acceleration off under **Settings → Use GPU acceleration** if you prefer.
 - Small built-in graphics chips (e.g. Intel Iris Xe) give only a modest boost — that's normal;
   big speedups come from dedicated graphics cards.
@@ -1508,6 +1509,34 @@ HilbertRaum's own files on the drive up to date (this guide, the troubleshooting
 models and the license files); a file you changed stays as it is. The start files are different: the
 update itself replaces them, also one you changed ([`troubleshooting.md`](troubleshooting.md), "After
 an update").
+
+**The new AI engine.** An update file brings HilbertRaum, not the AI engine that runs the models.
+When the new version is built for a newer AI engine (or voice engine) than the one on your drive, the
+same card says "This update also brings a new AI engine." and "HilbertRaum can download it once, which
+needs internet access, or you can install it from a file. Until then, HilbertRaum keeps working with
+the current engine." When the card isn't shown, the **AI Model** screen shows the same offer in its
+notice "An update for the AI engine is available". Two ways:
+
+- **Download AI engine** asks first and shows each file, its size and the address it comes from. Like
+  every download, it needs **Allow internet access…** in Settings and a drive that permits downloads.
+- **Install AI engine from a file…** needs no internet. Its dialog lists the same files and says "On
+  another computer, download the files listed here from the addresses shown, and bring them to this
+  computer as they are. Then choose all of them at once in the window that opens next." Confirm, and
+  choose all of the files at once in the window "Install AI engine from a file". "Each file you choose
+  is copied onto the drive and checked against its expected checksum before it is used. Your own
+  files are not changed, and no internet access is needed."
+
+Either way, when the AI engine is part of the install, the dialog says "Your model keeps answering
+while the new engine is installed. It pauses for a few seconds only when HilbertRaum switches to it."
+While it runs, the card says "Installing the new AI
+engine… You can keep working." The engine is installed for the system of this computer only; a drive
+that also carries HilbertRaum for another system offers that system's engine when you use it on such
+a computer. The new engine goes into a folder of its own beside the current one, so the version
+before the update still finds its own engine after **Go back to version {version}**. If an install
+was cut short, after the next start the offer says "Installing the new AI engine wasn’t finished last time.
+HilbertRaum removed the unfinished copy and keeps working with the current engine. You can start the
+installation again." Every message of the two ways, with what to do:
+[`troubleshooting.md`](troubleshooting.md), "The AI engine after an update of HilbertRaum".
 
 ### Go back to version {version}
 

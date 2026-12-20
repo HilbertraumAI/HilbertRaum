@@ -130,6 +130,9 @@ engine install put on the drive (session-only, like the verdict; the UI then off
 reinstall). Since #670 (§10 there) the verdict keeps it for every later `'files-damaged'` report
 until it is dropped, whichever program reports (on a Kit, the `cpu/` net); since #678 (§11) a `cpu/`
 net the reinstall replaced is a fresh copy too. The shape is unchanged.
+App-update PR-8b (T8.8 E13, owner C29; "The AI engine after an update" below): `EngineProblem` gained the
+additive-optional `pinFolder?: boolean`, a `'files-damaged'` verdict about an update's pin folder while the
+current copy runs; never set together with `afterInstall`.
 App-update W-70 (P3, T3.11; `docs/app-updates.md` §7.7): `AppStatus` gained the additive-optional
 `activeModelUnavailable?: boolean` (absent reads as `false`): `activeModelId` names a model this version
 cannot list, so the auto-start never starts it and Home shows its no-model state ("No model selected
@@ -2263,6 +2266,8 @@ support reads it before any unlock). Golden: `tests/fixtures/readers/f11-update-
   | `cache-pruned` (P8) | `caches`, `partials`, `kept` (I) | by the hook's step (5b) on macOS (`mac-cache-prune.ts`, T8.6), only when an entry of this Mac's app cache was removed or kept: the older versions' folders removed, the dead partials removed, the entries whose listing, rename or removal failed |
   | `go-back` (P8) | `version` (V), `to` (V) | by the update service at a redeemed `confirm` of "Go back" (T7.5b), before the teardown and the lock: the running version (the one left) and the target |
   | `content-restored` (P8) | `version` (V), `restored`, `removed`, `kept`, `failed` (I) | by "Go back"'s restore of the previous content set after the lock (`go-back.ts`, T7.5b): `version` the target; none when the restore reads nothing (`saved.txt` names another version) |
+  | `engines-pruned` (P8) | `removed`, `failed` (I) | by the hook's step (5a), the engine prune (`enginePruneStep`, `services/engine-pins.ts`, T8.5a), only when it removed or failed something: the older pin folders and work folders removed, and the entries it would have removed that were not real folders or whose removal failed (`app-updates.md` §6.6 "The prune") |
+  | `drive-definitions` (P8) | `written`, `kept`, `failed` (I) | by the refresh of the drive's `model-manifests/runtime-sources.yaml` and `DRIVE-NOTICES.md` after an engine job that wrote a pin folder and ended done (`services/updates/drive-definitions.ts`, T8.4), one line per refresh, also when every count is 0 (both paths already equal the bundle's); only in a packaged build on a prepared drive (`app-updates.md` §6.5 "The yaml and the notices") |
 
 - **`startup`'s sources:** `version` from `app.getVersion()`; the pins from the app's own bundled
   `runtime-sources.yaml` (`absent`: no file or no block; `unreadable`: a read error, text that does not
@@ -2300,7 +2305,10 @@ support reads it before any unlock). Golden: `tests/fixtures/readers/f11-update-
   after the teardown that failed), and a `back` hand-off's lines carry the running version as `version`. A press
   of "Go back" refused before the lock logs `handoff-refused` with the channel's code (`UPD-NOT-DRIVE-APP`, never
   the reference code `UPD-GO-BACK-NOT-DRIVE-APP`); the three-hand-offs cap logs `handoff-failed class=finish-cap`.
-  `engines-pruned` and `drive-definitions` are PR-8b's.
+- **P8's events of PR-8b** (app-update PR-8b, `feat/updates-engines`; record §6.5 "The yaml and the notices", §6.6
+  "The prune"; golden `tests/fixtures/readers/f11-update-log/vectors-p8b.json`): `engines-pruned` and
+  `drive-definitions`, the last two rows above, each count key rule I, with no sentinel and no version key (_Was:_
+  "`engines-pruned` and `drive-definitions` are PR-8b's").
 - **P6's import events** (record §4.5 "`update.log` events of the import"; golden
   `tests/fixtures/readers/f11-update-log/vectors-import.json`, 108 vectors): the service passes `unknown` itself
   for a valid version of 25 to 64 bytes, which V cannot hold; the formatter checks each key alone and writes a
@@ -2814,6 +2822,77 @@ to plan.
 - On macOS, outside the drive: the older versions' folders and dead partials in `~/Library/Caches/HilbertRaum/`
   (the hook's (5b), §6.9).
 
+### The AI engine after an update: pin folders, the offer, the file way (app-update P8, PR-8b; `docs/app-updates.md` §6.5–§6.7, §6.11)
+What PR-8b's app adds (branch `feat/updates-engines`). Record §6.5 ("P8's engine values after an update"), §6.6 ("P8's
+engine-folder values", F-31) and §6.7 (F-33) are the exact rules; this entry is the shape. The types are
+`shared/types.ts`'s; the offer's rule is `shared/engine-offer.ts`'s, which main's refusals and the window share.
+✅ **The pin folder (F-31)**: `runtime/<family dir>/<os>@<P>/` (with `cpu/` for `llama_cpp` on `win` and `linux`)
+beside release 1's `runtime/<family dir>/<os>/`; `<P>` is the family's `version` in the app's **bundled**
+`runtime-sources.yaml`, used only in one of F-24's two tag shapes (`b` and 1 to 9 digits, or an optional `v` and
+dot-joined parts of 1 to 9 digits; at most 64 bytes). Its two work folders, `<os>@<P>.download/` (the archives, or a
+chosen file's copy as `incoming-<n>`) and `<os>@<P>.new/` (the stage), are removed when the job ends. Its markers are
+F-24's (`.hilbertraum-runtime.json`, `version` `<P>`). A job writes the pin folder (pin-folder mode) when
+`updates/previous/` holds an app, or cannot be read (C31), or any entry stands at `<os>@<P>`; otherwise it is release
+1's own install into `<os>/`. Every program is resolved through the lookup at each start of its process: the pin folder
+when complete, else `<os>/`. **The duties F-31 puts on every later version** (record §6.11 "Duties the pin folders put
+on every later version"): treat `<os>@<pin>/` as shared by every version with that pin and write it as that version
+would, or not at all; spell it `<os>@<pin>` with the yaml's `version` byte for byte and keep one spelling of a pin for
+ever; give a build that must reach updated Kits a new `version`; give a pin of another tag shape a new family key and
+a new family folder; keep nothing needed at `<os>@<x>.new` or `<os>@<x>.download`; never move, write or delete
+`runtime/<family>/<os>/` while `updates/previous/` holds an app, except to finish or undo release 1's own cut swap at
+F-24's four leftover names (C32), and never prune `<os>/`.
+✅ **`EngineStatus` gains two fields** (T8.5a; `engine:status` now answers through `readEngineStatus`,
+`services/engine-offer.ts`):
+- `afterUpdate?: boolean`: the offer's first two conditions, worked out live at every read: for this system the
+  post-update trigger holds (`updates/confirmed/<running>_<system>` exists, or no `updates/unconfirmed.txt` names the
+  running version; no `updates/applying/`) and `updates/previous/` holds an app that was read there. Fails closed: an
+  unreadable `unconfirmed.txt` or `previous/` gives false.
+- `interrupted?: boolean`: this process's start removed a cut-off stage of the running pin (a `.new`, or a
+  `.download` while the pin folder is not complete), and no engine job has started since; in memory only, read once
+  the start's cleanup has ended.
+✅ **`EngineVersionInfo.writesPinFolder?: boolean`** (T8.8 E14): true when a job for this family now writes its pin
+folder; then the `cpu` net alone is never offered over a main copy whose relation is `newer` or `unknown`. Absent in
+release 1's mode.
+✅ **`EngineProblem.pinFolder?: boolean`** (T8.8 E13, owner C29): a `files-damaged` verdict about the pin folder
+(not complete, its marker damaged or a recorded file gone) while the lookup runs `<os>/`. Its notice is
+`models.engineProblem.pinTitle` (voice: `pinVoiceTitle`), the reason `filesDamagedReinstall`, then
+`pinKeepsWorking`, with both reinstalls (download and the file way); "Check again" tests the pin folder's program.
+Never `afterInstall`; absent otherwise.
+✅ **`EngineDownloadPreview.otherSystems?: boolean`** (T8.5b): true in `engine:plan`'s preview when the drive's root
+holds an app of this system and of at least one other (`rootSystems`), so the consent says the engine is installed
+for this system only.
+✅ **`engine:installFromFiles`** (`IPC.installEngineFromFiles`; preload `window.api.installEngineFromFiles({ families
+})`; `registerEngineIpc`, T8.5b): an invoke on the unlocked surface, never on F-14's list; its argument the consent's
+families (only `llama_cpp`, `whisper_cpp`, deduplicated; main works out the kind, always `update`). Main tests the
+refusals, opens the system's file window, tests them again, then starts the job. **Answer** `EngineFilesAnswer`:
+`{ answer: 'started', job: EngineDownloadJob }`, `{ answer: 'cancelled' }` (the window closed with no file), or
+`{ answer: 'refused', word: EngineFileRefusal }` with `word` one of `locked`, `alreadyRunning`, `updateBusy`,
+`notOffered`, `noSources`, `noHostBuild`, `placeholderHash`, tested in that order. No network: neither the internet
+switch nor the policy gates it.
+✅ **`EngineDownloadJob` gains three fields** (T8.5b): `way?: 'file'` (a file job; absent for a download);
+`ignored?: string[]` (the chosen files whose size fits no needed archive, or that are not regular files: base names
+only, at most 20, each its first 128 UTF-16 code units, in the file window's order); `fileEnd?: EngineFileEnd` (a
+file job's end once it has one). `EngineFileEnd` is `{ reason: EngineFileEndReason, files?, missing?, why?, space? }`:
+`reason` one of `wrongFiles`, `missing`, `copy`, `cancelled`, `noSpace`, `incomplete`, `install`, `filesInUse`,
+`fileMissing`, `internal`, `notReplaced`; `files` the wrong files' base names (as `ignored` is cut); `missing` the
+archive names still missing, in the plan's order; `why` `busy` or `locked` (for `notReplaced`); `space`
+`{ neededBytes, freeBytes }` (for `noSpace`). The window picks every text from the word and its values; main never
+picks one for this way. The workspace's lock drops `files` and `ignored` from main's memory (T8.8 E9), so
+`engine:getJob` after a lock names none of the user's files; `missing` stays. No name is ever written to a log.
+✅ **`EngineJobEnd.reason`** (main's `EngineJobEndReason`, the audit's `reason`) gains `wrongFiles`, `missing` and
+`copy`, the file way's own ends.
+✅ **The files the app writes on the drive** (record §6.5, §6.6):
+- **The pin folder and its two work folders** (above); a job in pin-folder mode never writes, moves or deletes
+  anything under `<os>/` or at F-24's four leftover names.
+- **`model-manifests/runtime-sources.yaml` and `DRIVE-NOTICES.md`** (T8.4, `services/updates/drive-definitions.ts`):
+  after an engine job that wrote a pin folder and ended done, in a packaged build on a prepared drive, each from the
+  app's bundle by §6.3's rule for one path (written when absent, replaced when the owned-hash table lists its hash,
+  kept otherwise), through `<path>.tmp`, a flush and a rename. Then one `drive-definitions` line (the `update.log`
+  table above).
+- **The prune** (the hook's step (5a), `enginePruneStep`): an older pin's folders of this system, never `<os>/`, the
+  running pin's or `W`'s; one `engines-pruned` line when it removed or failed something.
+- **The start's cleanup**: the running pin's `<os>@<P>.new/` and `<os>@<P>.download/`, at every start.
+
 ### Provisioning / asset loader (Phase 12 live)
 ✅ **Schema** — `shared/manifest.ts` `DownloadSpec` + optional `ModelManifest.download` (validated only
   when present; real `download.sha256` must equal a real top-level `sha256`). Optional
@@ -2984,6 +3063,16 @@ to plan.
   (the labels say "engine or tools"). An end that is still in the recorder's memory buffer (workspace
   locked) when the app quits is lost. The names are permanent: an in-app updater records the same types
   with its own `trigger`.
+✅ **The engine after an update (app-update PR-8b, T8.5b; `docs/app-updates.md` §6.5 "The audit events"):** a job
+  that writes a pin folder records the same three types, still with `trigger: 'user'` (every such job is confirmed
+  in the consent), and adds `target: 'pinFolder'` to each of its events, either way. The file way's start is a new
+  type, `engine_install_file_started` (label key `diag.audit.engine_install_file_started`; fixed English message
+  `Engine install from a file started: <families>`), recorded once `start()` has resolved, with the same metadata;
+  its end is `engine_install_finished` or `engine_install_failed` with `source: 'file'`. A failure's `reason` gains
+  the file way's three: `wrongFiles` (a chosen file of a fitting size with another sha256), `missing` (an archive no
+  chosen file was) and `copy` (a chosen file that could not be read or copied). Never a file's name, a path or what
+  the user chose; a refusal before a job exists records nothing. While a pin-folder job's refresh of the drive's yaml
+  and notices runs (record §6.5 "The yaml and the notices"), its `engine_install_finished` row waits for it.
 ✅ **The update import (app-update W-18; PR-6b, T6.10b; `docs/app-updates.md` §8.6):** `update_staged`,
   label key `diag.audit.update_staged` ("Update prepared"), once per import that commits. Message: the fixed
   English "An update was prepared on the drive". Metadata: `{ version }` only (the staged version), never a
@@ -3989,6 +4078,15 @@ whole renderer-visible surface.
   `isMacMetadataName(path)`: `._*`, `__MACOSX/`, `.DS_Store`) are never recorded nor expected; a job awaits
   `engineFolderDeletesSettled()` before its recovery, and a staged copy it does not swap in loses its marker at
   once.
+  **App-update PR-8b additions** ("The AI engine after an update" above; `app-updates.md` §6.5–§6.7): the job's
+  install may go into a pin folder `runtime/<family dir>/<os>@<P>/` (`runPinFolder`, with its work folders
+  `<os>@<P>.download/` and `<os>@<P>.new/`); `StartEngineDownloadOptions` gains `archiveSource` (the file way's
+  chosen files in place of the download) and `pinSwitch` (`PinSwitchHooks`: the switch's busy, lock and
+  still-running tests, its pause and resume, and `driveDefinitions?()`, the drive's yaml and notices after a
+  pin-folder job that ended done); `engine:status` answers through `readEngineStatus` (`afterUpdate`,
+  `interrupted`, the pin folder's damage); both OS `tar` children get `tarChildEnv` (F-33); `listArchiveLinks`
+  takes a spawn seam (`StageEngineOptions.listSpawn`). Every program is resolved through `engineLookup`
+  (`engine-pins.ts`) at each child start, helpers included.
 - **In-app OCR language-file install (#410)** — its own narrow installer, NOT an engine family
   (`EngineStatus`/`EngineDownloadRequest`/the `engine:*` channels are unchanged). Four channels,
   all through `registerEngineIpc`'s guarded handler, pre-unlock like the engine ones:
@@ -4100,7 +4198,7 @@ whole renderer-visible surface.
 ### Channel-surface completion sweep (2026-08-20, docs/code audit E-1)
 
 The #138 backfill above closed the *feature* gaps. A mechanical pass over every key in
-`shared/ipc.ts` (162 channels since app-update P6 added the four `updates:*` channels, "The update import" above; 158 since #888 added `app:saveBeforeCloseDone`; 157 since #530 added `engine:recheck`; 156 since #410 added the four `ocr:*` install channels — 152 before it, counted from the `IPC` keys on master `4086a4cf`, so the figure had drifted past the "148" recorded here; 148 channels since #420 added `models:cancelVerify`; 147 since #340 Tier-2 added `packs:saveArticle` — the keys of its `IPC` constant (138 at the time of this
+`shared/ipc.ts` (168 channels since app-update PR-8b added `engine:installFromFiles`, "The AI engine after an update" above, counted from the `IPC` keys at `411a5cf3`, 167 before it; 162 channels since app-update P6 added the four `updates:*` channels, "The update import" above; 158 since #888 added `app:saveBeforeCloseDone`; 157 since #530 added `engine:recheck`; 156 since #410 added the four `ocr:*` install channels — 152 before it, counted from the `IPC` keys on master `4086a4cf`, so the figure had drifted past the "148" recorded here; 148 channels since #420 added `models:cancelVerify`; 147 since #340 Tier-2 added `packs:saveArticle` — the keys of its `IPC` constant (138 at the time of this
 sweep, +7 `packs:*` keys added by #301 P7); the `STREAM` builders, `OCR_RASTER` and `EVENTS`
 (7 since #888 added `app:saveBeforeClose`; 3 at the sweep, `packs:changed` added; #530 added `engine:problemsChanged` to `EVENTS`) are separate constants, #259) against this file then found **16** that
 appeared under neither their method name nor their channel string — mostly siblings of documented

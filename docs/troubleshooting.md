@@ -182,6 +182,9 @@ If the drive does not allow downloads (an offline Kit), or this computer has no 
 - Otherwise do it by hand: quit the app, delete the engine folder on the drive
   (`runtime/llama.cpp/win`, `…/mac` or `…/linux`; for the voice engine `runtime/whisper.cpp/…`),
   start the app again on a computer with internet, and install the engine from the AI Model screen.
+- After an update of HilbertRaum, the engine it runs may be the new one, in a folder named after its
+  version (`runtime/llama.cpp/win@…`, `…/mac@…`, `…/linux@…`); for that folder, see "The new AI
+  engine's files are damaged" below, whose repair also works from files without internet.
 - Whoever prepares drives with the scripts can run `fetch-runtime` again: it fetches an engine whose
   install record is damaged again. Should it report the engine already installed while the app still
   refuses it, delete the engine folder first, then run it.
@@ -233,6 +236,10 @@ The drive carries an older version of the AI engine (or the voice engine) than t
 and tested with. It still works; the update brings it to the version the app expects.
 **Settings → Diagnostics** shows both versions under *Engine versions*.
 
+Right after an update of HilbertRaum itself, this notice offers **Download AI engine** and **Install
+AI engine from a file…** instead of **Update**: see "The AI engine after an update of HilbertRaum"
+below.
+
 - **To update:** choose **Update** in the notice on the **AI Model** screen. The new version
   downloads, is checked against its pinned checksum and is unpacked beside the old one while your
   model keeps answering. Then the models pause for a few seconds while the new version is swapped
@@ -266,9 +273,146 @@ and tested with. It still works; the update brings it to the version the app exp
 - **The button is greyed out:** like every download, the update needs **Allow internet access…** in
   Settings and a drive that permits downloads. On a drive whose policy forbids downloads (an
   offline Kit), whoever prepared the drive updates it with the scripts: `prepare-drive` on the
-  drive, then `fetch-runtime` (`packaging.md`).
+  drive, then `fetch-runtime` (`packaging.md`). After an update of HilbertRaum itself, **Install AI
+  engine from a file…** needs no internet (the next section).
 - **A drive used with a newer app** may carry a newer engine than this app expects. The app never
   replaces it with an older one; Diagnostics says "newer than this app expects".
+
+---
+
+## The AI engine after an update of HilbertRaum
+
+An update file brings HilbertRaum itself, not the AI engine (the program that runs the models). When
+the new version is built for a newer AI engine or voice engine than the one on your drive, the first
+run after the update says so on the "After the update" card, on the Home screen and at the top of the
+**AI Model** screen: "This update also brings a new AI engine." and "HilbertRaum can download it once,
+which needs internet access, or you can install it from a file. Until then, HilbertRaum keeps working
+with the current engine." When the card is not shown, the **AI Model** screen says the same in its
+notice "An update for the AI engine is available" (or the voice engine, or both). The offer stays
+until the new engine is installed. The knowledge-pack tools are never offered an update.
+
+The new engine goes into a folder of its own on the drive, beside the current one, named after its
+version (for example `runtime/llama.cpp/win@b12110`; on a Mac `mac@…`, on Linux `linux@…`; the voice
+engine under `runtime/whisper.cpp/`). The current engine stays where it is, so the previous version
+still finds its own engine after **Go back to version {version}**, and so does a computer that has not
+been updated yet. Both need room on the drive; after a later update, HilbertRaum removes the folders
+of older engines it no longer needs.
+
+- **Download AI engine** asks first and shows each file with its size and the address it comes from.
+  Like every download, it needs **Allow internet access…** in Settings and a drive that permits
+  downloads; if the button is greyed out, the line under it says why.
+- **Install AI engine from a file…** needs no internet: see "Installing the AI engine offline" below.
+- Either way, your model keeps answering while the new engine is installed, and pauses for a few
+  seconds only when HilbertRaum switches to it. On the card, "Installing the new AI engine… You can
+  keep working." stands while it runs. When it is done, the offer goes away and HilbertRaum reports
+  "The AI engine was updated." (or the voice engine, or both).
+- **The engine is installed for the system of this computer only.** A drive that also carries
+  HilbertRaum for another system (Windows, Mac, Linux) is offered that system's engine when you use
+  it on such a computer.
+- **"The AI engine is in use right now (an answer, an import, a translation or a document task is
+  running).":** HilbertRaum could not switch to the new engine while the engine was busy. Wait until
+  that has finished, then try again.
+
+### Installing the AI engine offline
+
+**Install AI engine from a file…** installs the new engine from files you fetched on another
+computer. It needs no internet access and works on a drive whose policy forbids downloads.
+
+1. Choose **Install AI engine from a file…**. The dialog lists every file the engine needs (for the AI
+   engine on Windows and Linux two files: the engine and its processor-only fallback; with the voice
+   engine one more), each with its size and the address it comes from, and says: "On another computer,
+   download the files listed here from the addresses shown, and bring them to this computer as they
+   are. Then choose all of them at once in the window that opens next."
+2. On a computer with internet access, download each file from its address. Don't unpack, rename into
+   something else or change them; HilbertRaum recognises each file by its size and checksum, not by its
+   name. Bring them over on a USB stick or a network folder, but not inside the engine's own folders on
+   the HilbertRaum drive (a file chosen from the drive's `runtime/…@….download` folder is removed
+   before it is read).
+3. Back in HilbertRaum, choose **Install AI engine from a file…** again, confirm, and in the window
+   "Install AI engine from a file" choose all of the files at once.
+
+HilbertRaum copies each file onto the drive ("Copying the AI engine files onto the drive… {pct}%"),
+checks the copy against its expected checksum, then unpacks and installs it as a download would be.
+Your own files are only read: they are never changed, moved or deleted. What the messages mean:
+
+| Message | What it means | What to do |
+|---|---|---|
+| "{file} is not one of the AI engine files this version of HilbertRaum needs, so nothing was installed." | A chosen file has the size of a file the engine needs, but not its content: a file for another version of HilbertRaum or for another system, or one that was changed or damaged on the way. Nothing was installed and nothing kept. | Download the files again from the addresses HilbertRaum lists, don't change or unpack them, and choose all of them at once again. |
+| "The AI engine wasn’t installed, because these files were missing from your choice: {files}" | Not every file the engine needs was among the files you chose. Nothing was kept from this try. | Choose all of the files listed for the AI engine at once, in the same window. |
+| "These files were not used, because they are not among the AI engine files this version of HilbertRaum needs: {files}." | A chosen file fits none of the files the engine needs (by its size), so it was not read. It does not stop the others; a second copy of a file already used is skipped without a line. | Nothing, when the engine was installed. Otherwise see the line above it. |
+| "This version of HilbertRaum has no checksum for the AI engine files, …" | This copy of HilbertRaum (a developer build, for example) has no checksum to check a file against. | Use **Download AI engine**, or a released version of HilbertRaum. |
+| "A file you chose couldn’t be read or couldn’t be copied onto the drive, …" | Reading a chosen file or writing its copy failed. | Check that the files can be opened, and that the drive is still connected and isn't write-protected, then try again. |
+| "A copied AI engine file was no longer on the drive when HilbertRaum went to check it, …" | The copy was removed between copying and checking, often by a security program. | Check that the drive is still connected and try again; if it keeps happening, see whether your antivirus program reports the file. |
+| "The AI engine files were checked, but the engine couldn’t be unpacked from them, …" | The files were right, but unpacking them failed (an antivirus program that took an unpacked file, for example). | Try again; if it keeps happening, see whether your antivirus program reports the engine's files. |
+| "There is not enough free space on this drive: the engine needs …" | The unpacked engine would not fit beside the current one. | Free up at least the space it names, then try again. |
+| "The AI engine couldn’t be installed, because files on this drive couldn’t be changed." | A folder on the drive could not be written or removed. | Check that the drive is still connected and isn't write-protected, then try again. |
+| "The engine could not be replaced because another program is using one of its files …" | Another program (an antivirus scan, for example) held one of the engine's files while the new engine was being put in place. What was left is removed at the next start. | Wait a minute and try again. |
+| "The AI engine wasn’t installed, because the workspace was locked." | The workspace was locked before or while the files were copied. | Unlock it and try again. |
+| "The AI engine is already being installed." | Another engine install is running. | Wait until it has finished. |
+| "There is no AI engine to install right now, so nothing was changed." | The new engine is already installed, or this drive needs none now. | Nothing. |
+| "Something went wrong while the AI engine was being installed, …" | An unexpected failure. | Try again. |
+
+### An engine install that didn't finish
+
+When the app closed or the drive was pulled while the new engine was being installed, the next start
+removes the unfinished copy and says: "Installing the new AI engine wasn’t finished last time.
+HilbertRaum removed the unfinished copy and keeps working with the current engine. You can start the
+installation again." Choose **Download AI engine** or **Install AI engine from a file…** again. If it
+keeps failing, the message under the buttons says why: often not enough free space, or a security
+program that removes or holds the new files.
+
+### "The new AI engine's files are damaged"
+
+The new engine's folder lost one of its files, or its install record (`.hilbertraum-runtime.json`) is
+damaged, after it was installed. The notice says "Some of its files on this drive are missing or
+damaged. Install it again to replace them." and "Until then, HilbertRaum keeps working with the
+current engine.": your models keep running on the engine the drive had before. (For the voice engine
+the title is "The new voice engine's files are damaged.") To repair it:
+
+- **Install the AI engine again** downloads a fresh, checked copy into the new engine's folder (it needs
+  internet access, as above);
+- **Install AI engine from a file…** installs it from files, as in "Installing the AI engine offline";
+- **Check again** checks the new engine's folder again, for example after you restored a file that an
+  antivirus program had put in quarantine.
+
+If neither works, delete the new engine's folder by hand as a last resort: quit HilbertRaum, delete
+the folder named after the new version (for example `runtime/llama.cpp/win@b12110`; never the folder
+without `@`), and start HilbertRaum again. It then keeps using the engine the drive had before and
+offers the new one again.
+
+A file of the new engine that was **changed** rather than removed is a different case: the folder still
+looks whole, so HilbertRaum chooses it, its check before the start refuses it, and the AI Model screen
+says "The AI engine can't run on this computer" and that some of its files are missing or damaged
+("The AI engine can't run on this computer" above); the engine the drive had before is not used
+instead. **Install the AI engine again** repairs it; without internet, delete the new engine's
+folder by hand as above.
+
+### An engine folder you placed yourself is not used
+
+HilbertRaum chooses the engine at each start: the new engine's folder when it is complete, else the
+folder without `@`. So, on a drive with a new engine's folder:
+
+- an engine you copy by hand (or with `fetch-runtime`) into the folder without `@` is not used by this
+  version while the new engine's folder is complete; the previous version uses it after **Go back**;
+- a folder you make yourself under the new engine's name is not used (HilbertRaum uses one only when
+  its own install record says it holds exactly that version), and the next install of the new engine
+  replaces it;
+- a folder you rename to another engine version is removed after a later update when that version is
+  older than the running one;
+- a file you choose from inside an engine's `….download` folder is removed before it is read: keep
+  downloaded files elsewhere.
+
+### The drive's engine list and notices after an engine install
+
+After the new engine is installed, HilbertRaum also brings the drive's list of engine files
+(`model-manifests/runtime-sources.yaml`) and the drive's notices (`DRIVE-NOTICES.md`) up to date; a copy
+you changed stays as it is. When the app closed or the drive was pulled right then, or the files could
+not be written, they stay as they were until a later engine install on that drive (the first install
+on another system, a repair of a damaged new engine, or a later version's engine). On a drive formatted
+as exFAT, a pull at that moment can leave one of the two missing, with a `….tmp` file beside it, until
+then. HilbertRaum itself does not need either file: it uses its own copy. Whoever prepares drives with
+the scripts can run `prepare-drive` on the drive (without `--force`), from the release the drive runs,
+to bring both up to date.
 
 ---
 
@@ -350,7 +494,9 @@ real AI answers.
    model into `models/embeddings/`). File names come from the model's manifest (`local_path`,
    plus any additional files its `files:` list declares — #310).
 3. Put the `llama-server` program for your system into `runtime/llama.cpp/win` (Windows),
-   `runtime/llama.cpp/mac` (macOS), or `runtime/llama.cpp/linux` (Linux).
+   `runtime/llama.cpp/mac` (macOS), or `runtime/llama.cpp/linux` (Linux). (After an update of
+   HilbertRaum, a complete new engine in a folder named like `win@…` is used instead: "An engine folder
+   you placed yourself is not used" above.)
 4. Restart the app and press **Use this model** again.
 
 If you have the repo, a drive builder can do steps 2–3 with the prepare-drive + verify-models
@@ -1402,6 +1548,10 @@ mean:
   keep using yours, save your file under a different ID (its `id:` line). A change you made inside one
   of HilbertRaum's own model definitions, or a copy of one under the same ID, gets no line: HilbertRaum
   uses its own definition.
+- "This update also brings a new AI engine.": the new version is built for a newer AI engine (or voice
+  engine) than the one on the drive, and offers **Download AI engine** and **Install AI engine from a
+  file…**; until then it keeps working with the current engine. See "The AI engine after an update of
+  HilbertRaum" above.
 
 **The new version also updates its own files on the drive** (the guides in `docs`, the list of models
 in `model-manifests` and the license files) after its first start. A file you changed is kept as it is.
@@ -1420,7 +1570,9 @@ for HilbertRaum. After a normal start it can take a moment to appear, while Hilb
 work on the drive after the update; on the card shown when HilbertRaum could not start it doesn't wait
 for that work. Going back changes the whole drive: every system on it (Windows, Mac, Linux) then has
 the previous version, and HilbertRaum's own files on the drive go back with it, except the start files
-and a file you changed. Your workspace, your models and the AI engine stay as they are. The result is
+and a file you changed. Your workspace, your models and the AI engine stay as they are: the previous
+version starts the engine it had, and a new engine installed after the update stays on the drive in its
+own folder. The result is
 `UPD-WENT-BACK` (the table above) when it worked.
 
 When going back can't be done right now, the message starts with "HilbertRaum can’t go back to
@@ -1803,6 +1955,9 @@ directly; a bundle left one directory too deep is not picked up.
 
 The version is pinned; a different kiwix-tools release is not supported. Either way, the app
 picks the files up on **Refresh** under *Documents → Knowledge packs* — no restart needed.
+After an update of HilbertRaum, the in-app install may put the tools into a folder of their own,
+named after their version (for example `runtime/kiwix-tools/win@3.8.1`); while that folder is
+complete, the app uses it and not `runtime/kiwix-tools/<os>/`.
 
 ### Knowledge packs stop answering, or adding one says "The archive could not be read by kiwix-manage"
 
@@ -1812,7 +1967,8 @@ program files or libraries is missing, or that record itself is cut short or dam
 of the drive is the usual cause), the tools are not started: the app cannot tell that nothing they need is
 missing. Unlike the AI engine, the app cannot install the tools again on its own while they are on the
 drive:
-1. Quit the app and delete the folder `runtime/kiwix-tools/<os>/` on the drive (`win`, `mac` or `linux`).
+1. Quit the app and delete the folder `runtime/kiwix-tools/<os>/` on the drive (`win`, `mac` or `linux`;
+   when the tools were installed after an update of HilbertRaum, the folder named like `win@…` instead).
 2. Start the app, press **Refresh** under *Documents → Knowledge packs*, and install the tools from the
    panel's "kiwix-tools are missing" notice (see above), or run `fetch-runtime` with `-Family kiwix_tools`
    (`--family kiwix_tools`). The script also fetches a copy with a damaged record again without step 1,

@@ -858,7 +858,8 @@ the hand-off's `handoff-refused`, `handoff-aborted`, `handoff-spawned`, `handoff
 `handoff-no-ack`, `handoff-failed` and `applying-removed`, the confirmation's `confirmed` and
 `unconfirmed-stale`, and the notice channel's `notice`; and since P8's first half (PR-8a) the
 post-update hook's `reconciled`, `release-written`, `reverified`, `content-saved` and `cache-pruned`,
-and "Go back"'s `go-back` and `content-restored`), and each field only
+and "Go back"'s `go-back` and `content-restored`; and since P8's second half (PR-8b) the engine
+prune's `engines-pruned` and the engine list and notices refresh's `drive-definitions`), and each field only
 when its key is in the event's schema and its value passes the one rule the key names: a version, an engine pin, an integer, the SQLite version,
 an error code, a bare system call, a signed integer, the `last_writer` stamp's applied-through token,
 or a closed list of words. A line is ASCII, at most 256 bytes, written as one append; an error appears
@@ -889,7 +890,10 @@ a path, a file name, a host or user name, free text or an error's text ([`app-up
   holds, and a reason word when it was not; how many apps and start files were checked and how many
   systems read as damaged; how many files were saved for "Go back"; on a Mac, how many of its own
   older cached copies were removed or kept; and for "Go back" the version left, the version gone back
-  to and how many files were put back. Counts and words only, never a file's name or path.
+  to and how many files were put back. Since P8's second half also: how many older engine folders
+  the prune removed or could not remove, and how many of the drive's engine list and notices files
+  an engine install after an update wrote, kept or could not handle. Counts and words only, never a
+  file's name or path.
 - **What the start files' and the update scripts' lines reveal (P7):** what the update rules did at a
   start: a fall-through and its reason, a launch count and the version it counts, why a count stopped, a
   counter fallback, a restore from `updates/previous/` (which pick), a two-app refusal's count; and an
@@ -1083,7 +1087,8 @@ exposed to logging via `WorkspaceController.encryptionKey()` (the same data key 
 
 `services/audit.ts` records app activity into the spec §8 `runtime_events` table. The recorded
 families (`AuditEventType` in `shared/types.ts`) span model starts/stops and downloads; the AI engine
-and OCR-file installs (`engine_install_*`, `ocr_install_*`, #843); document
+and OCR-file installs (`engine_install_*`, `ocr_install_*`, #843; since app-update P8 also the file
+way's `engine_install_file_started`, which names no chosen file); document
 imports/deletes and lifecycle/collection changes (`document_lifecycle_changed`, `collection_*`);
 document tasks and exports (`document_task_*`, `document_exported`/`summary_exported`); conversation
 lifecycle (`conversation_*`) and the per-answer exports (`message_table_exported`,
@@ -2092,6 +2097,19 @@ the vault and its start path (T2.7) led to these rules, as built in `workspace-v
   bytes the table lists is replaced without those bytes in the saved set. Each needs another program
   writing the drive at that moment; exFAT has no links (`post-update.ts`, `reconcile.ts`;
   `known-limitations.md`, "App updates: the drive's content after an update and Go back").
+- **The AI engine's files after an update** (app-update P8, PR-8b; record §6.5 to §6.7). The engine
+  install into a pin folder `runtime/<family>/<os>@<pin>/` and every removal under
+  `runtime/<family>/` (a failed job's work folders, the start's cleanup, the prune of older pins) act
+  only on their own exact names. An entry counts as a real folder only when `lstat` reads a folder and
+  the containment test answers "inside"; a real folder loses its marker first and is then removed
+  recursively, and anything else (a file, a symbolic link, a junction) is removed by its own name only,
+  never through it. The file way's copies are written new (`wx`) into a `.download/` folder the job
+  has just made as a real folder. What these checks do not catch, on every system, not only on
+  Windows: a chosen archive is hashed on the drive by its name and then renamed, and the unpack opens
+  it by its name again, with no `O_NOFOLLOW` (as the download way already does); Node's recursive
+  removal can follow a sub-folder swapped for a link between its own steps. Each needs another program
+  writing the drive during the job, which could replace the app itself; exFAT has no links
+  (T8.8 r6 N1; `known-limitations.md`, "App updates: the AI engine after an update").
 
 **Residuals** (`known-limitations.md`, "App updates: …"; the follow-up candidates FU-P2-n are P2's): a
 copy placed beside an existing workspace can replace it at the next unlock, since the app keeps a
@@ -3612,7 +3630,8 @@ chat GGUF of the eval drive; the numbers are in `architecture.md` §52. Pinned b
 `resolveLlamaServerPath` / `resolveWhisperCliPath` take an `{ isDev }` option (default `false` =
 ignore + log), and `isDev` is threaded through the runtime / embedder / reranker / transcriber
 factories and the benchmark probe. In a packaged build the override is ignored and resolution falls
-back to the on-drive `runtime/<family>/<os>/` location, so process environment alone cannot make the
+back to the on-drive `runtime/<family>/<os>/` location (since app-update P8, a complete pin folder
+`<os>@<pin>/` first: "Pin folders after an update" below), so process environment alone cannot make the
 app spawn an arbitrary binary. (The on-drive sidecar is now **re-hashed before spawn** in packaged
 builds — see "Re-hash sidecar binaries before spawn" below; the dev-only env overrides are deliberately
 NOT hash-gated, since they point at an explicitly unverified path.)
@@ -3671,6 +3690,19 @@ archive SHA-256 protects the *contents*, not the *interpreter*. `runtime-downloa
 `tar` to its **absolute OS location** (`%SystemRoot%\System32\tar.exe`, `/usr/bin/tar`, `/bin/tar`)
 via `resolveTarBinary`, falling back to the bare name only when none exist (an exotic host), and spawns
 with a controlled `cwd`. Mirrors the absolute-path discipline already used for the sidecar spawns.
+
+**The children's environment (app-update F-33, PR-8b; record §6.7).** Both OS `tar` children of an
+engine install, the extract and the link listing (run only after a `.tar.gz` failed to extract), get
+an environment built for them, never the app's own (`tarChildEnv`): `PATH` on every system, plus
+`SystemRoot`, `SystemDrive`, `windir`, `TEMP` and `TMP` on Windows, and `LC_ALL` set to `C` on macOS and
+Linux. So no variable that tar, gzip or the loader reads as an option or as code (`TAR_OPTIONS`,
+`GZIP`, every `LD_*` and `DYLD_*` among them) reaches them from the app's environment, for release 1's
+own install and the pin folder's. What it does not change: the program is chosen from the app's own
+environment, before the scrub (`resolveTarBinary`: on Windows `System32\tar.exe` under the app's
+`SystemRoot`, else `windir`, else `C:\Windows`; a fixed path on macOS and Linux), and with no such
+program the bare name runs as above; on Windows the OS adds a fixed set of variables back to every
+child (none of them an option tar reads); the `gzip` GNU tar runs is the first on `PATH`; and the
+extract deadline (`HILBERTRAUM_EXTRACT_DEADLINE_MS`) is read from the app's environment in every build.
 
 ## Hostile model manifests can't break the whole Models list (vuln-scan 2026-06-21)
 
@@ -4157,6 +4189,35 @@ Also not covered:
 An attacker who can write the engine folder can usually also replace the app itself. A follow-up proposes
 refusing an unrecorded library in a copy whose marker records more than the program, and starting the
 engines in their own folder.
+
+**Pin folders after an update (app-update P8, PR-8b; F-31, record §6.6).** Which copy is checked and
+started is now the lookup's choice (`engineLookup`, `engine-pins.ts`), made anew at each start for every
+engine program: the running pin's folder `runtime/<family>/<os>@<pin>/` when it is complete, else
+`<os>/` as before. "Complete" means a real folder (no link, no junction) whose install marker parses,
+records that pin as its version, and whose every recorded file is present; it reads presence, not
+hashes. The pre-spawn check above then hashes the chosen copy against that copy's own marker, and every
+spawn site checks the same path it spawns. The marker is not signed, so a pin folder has the trust of
+`<os>/`, no more (T8.8 r6 M2): a folder put at `<os>@<pin>/` by hand without such a marker is never
+chosen, but one made with a matching marker is chosen and started after the check against it, as a
+copy in `<os>/` would be. That adds no reach: whoever can write `runtime/` can already rewrite `<os>/`
+or the app. A recorded file that is changed (not gone) leaves the pin folder complete, so the lookup
+keeps choosing it and the check refuses it, with no fall-back to `<os>/` (`known-limitations.md`).
+After an install the verification cache is dropped for the family's programs in both folders.
+
+**The engine from files (the file way, app-update P8, PR-8b; record §6.5).** An engine installed from
+files the user fetched elsewhere is held to what the app itself ships, never to the files: each needed
+archive's `size_bytes` and sha256 come from the app's **bundled** `runtime-sources.yaml` only (never
+the drive's copy, never a file's name). Main opens only the paths its own file window returned, copies
+at most `size_bytes` bytes of a chosen file into `.download/` (one more byte means a wrong file),
+flushes the copy and hashes the copy on the drive, not the original; a copy whose sha256 does not
+match is removed and fails the whole set (nothing is installed, nothing kept), and a file whose size
+fits no needed archive is left unread. A
+placeholder hash or a missing size refuses the file way before the window opens. A chosen file is used
+only when it is a regular file, and on macOS and Linux it is opened without blocking. From there the install
+is the download's: the archive's members are checked, every file is hashed into the marker, and the
+pre-spawn check applies. The user's own files are only read. No chosen name or path is written to a
+log, the audit log or the support details; the base names shown in the window stay in main's memory
+only until the workspace is locked.
 
 **The fix rests on three facts the deferral called out, each now addressed:**
 

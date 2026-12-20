@@ -170,6 +170,14 @@ HILBERTRAUM/
 ├── runtime/<family>/<os>.new/, <os>.old/       # TRANSIENT (#986): an in-app install's staged copy and the copy
 │                                                #   it replaces, beside the install (and <os>/cpu.new/, cpu.old/);
 │                                                #   gone after the job, finished or rolled back at the next start
+├── runtime/<family>/<os>@<pin>/                # PIN FOLDER (app-update P8, PR-8b): an engine the app installs after
+│                                                #   an update, beside release 1's <os>/ (which stays), with its own
+│                                                #   marker and, for llama.cpp on win/linux, its cpu/ net. The lookup
+│                                                #   starts it once complete; never written by the scripts, refused
+│                                                #   by the sell gate. Older pins' folders are pruned after an update.
+├── runtime/<family>/<os>@<pin>.download/, .new/ # TRANSIENT work folders of a pin-folder install (the archives; the
+│                                                #   unpacked copy before its rename); removed at the job's end and
+│                                                #   at every start
 ├── runtime/whisper.cpp/{win,mac,linux}/        # SECOND sidecar family: the whisper-cli transcriber
 │   └── .hilbertraum-runtime.json                       # same marker scheme; win = upstream prebuilt, mac/linux = source-build (see below)
 ├── models/{chat,embeddings,reranker,transcriber,vision,translation}/ # weights (git-ignored; transcriber/ = whisper GGML .bin + the Silero VAD .bin its manifest requires since #504; vision/ = the GGUF + its mmproj projector, image understanding V1–V5; translation/ = TranslateGemma GGUF, TG wave)
@@ -357,7 +365,10 @@ repo:
    is never touched.
 2. `fetch-models` / `fetch-runtime` download anything new (present + verified files are skipped).
    An engine that the app updated past the drive's pin is kept as it is (#873); `--allow-downgrade`
-   replaces it with the drive's pin.
+   replaces it with the drive's pin. `fetch-runtime` writes `<os>/` only, never a pin folder
+   (`<os>@<pin>/`, "Pin folders" below): on a drive that holds a complete pin folder of the running
+   version the app keeps starting that one, and a newer pin fetched into `<os>/` from a refreshed
+   drive yaml is what release 1 then finds after **Go back** (it starts it as `newer`).
    On a Kit, `fetch-models --bundled`: plain `fetch-models` would preload the whole catalog (#766).
    A manifest the checkout's app cannot use (a `role` it does not know, or a `min_app_version` above
    the version in `apps/desktop/package.json`) is skipped with one line,
@@ -490,7 +501,8 @@ build comes from `model-manifests/runtime-sources.yaml`. See
 
 - **`runtime/llama.cpp/<os>/`** holds the **Vulkan full build** — it ships every CPU backend
   variant alongside the Vulkan one (dynamic backend loading), so on a machine with no usable GPU
-  it *is* the CPU build. This is the binary `services/runtime/sidecar.ts` resolves, unchanged.
+  it *is* the CPU build. This is the binary `services/runtime/sidecar.ts` resolves, unchanged
+  (after an app update, a complete pin folder `<os>@<pin>/` comes first: "Pin folders" below).
 - **`runtime/llama.cpp/<os>/cpu/`** (win/linux only) holds the **pure-CPU safety net** — used only
   if the default binary itself cannot start (the app's fallback ladder rung 3). Fetch it with
   `fetch-runtime --backend cpu`.
@@ -519,12 +531,33 @@ first. It builds the new copy in **`<os>.new/`** beside the install folder (the 
 copy in, and deletes `.old` after the job. No resolver ever reads these names. A kill, an unplug or a
 crash between the steps can leave them; the app's next start on that OS finishes or rolls back the
 swap before anything starts an engine (`recoverEngineSwaps`, `architecture.md` "In-app engine
-updates" §6), and so does the next engine job, before it downloads. Only these exact names are touched: any other folder beside the install (the app-update
-plan's `<os>@<pin>/`) is left alone. A Kit must not ship one: the sell gate and the Kit gate scripts
+updates" §6), and so does the next engine job, before it downloads. Only these exact names are touched: any other folder beside the install (an
+app-update pin folder `<os>@<pin>/`, below) is left alone. A Kit must not ship one: the sell gate and the Kit gate scripts
 refuse a leftover beside a pinned build. Since app-update P8 (T8.9, [`app-updates.md`](app-updates.md)
 §9.5) the sell gate refuses by name every entry of a family's folder whose name, its letters folded,
 starts with `win@`, `mac@` or `linux@` (a pin folder, its `.new` and `.download` work folders, or
 anything else at such a name), and `build-commercial-drive`'s pre-flight refuses the two work folders.
+
+**Pin folders: the engine after an app update (app-update P8, PR-8b; [`app-updates.md`](app-updates.md)
+§6.5 to §6.7, F-31).** After an update to a version whose engine pin is newer than the copy on the drive,
+the app offers that engine (by download, or from files fetched elsewhere) and installs it into a folder
+of its own, **`runtime/<family>/<os>@<pin>/`** (for example `runtime/llama.cpp/win@b12110/`, the `cpu/`
+net inside it), never over `<os>/`: release 1's `<os>/` stays for the drive's life, so release 1 still
+finds its engine after **Go back** or on a computer that has not taken the update. The install
+downloads into **`<os>@<pin>.download/`**, unpacks and checks into **`<os>@<pin>.new/`**, and renames
+that to the pin folder once it is whole and marked; every start removes the running pin's two work
+folders. Every engine program the app starts (the chat engine and its helpers, the voice engine) is
+looked up at each start: the running pin's folder when it is complete (a real folder whose marker
+records `<pin>` and every file it lists is there), else `<os>/`. A job writes the pin folder whenever
+`updates/previous/` holds an app (or cannot be read) or an entry already stands at that name; otherwise
+it replaces `<os>/` as #986 does. After an update the app's post-update work prunes this system's
+folders of older pins, never `<os>/`, the running pin's or the pin "Go back" would return to. After an
+engine job that wrote a pin folder and ended done, a packaged app on a prepared drive also refreshes the
+drive's **`model-manifests/runtime-sources.yaml`** and **`DRIVE-NOTICES.md`** from its own bundle (each
+written when absent, replaced when it is still a file the app shipped, kept when changed; through
+`<path>.tmp` and a rename), since the sell gate, `fetch-runtime` and the notices read the drive's copy.
+The scripts know `<os>/` only: `fetch-runtime` and `prepare-drive` never write a pin folder, and a
+build copied into `<os>/` by hand once a complete pin folder exists is not started by that version.
 
 ### Second sidecar family: the whisper.cpp transcriber
 

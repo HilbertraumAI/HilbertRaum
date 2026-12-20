@@ -6551,6 +6551,48 @@ not files); `engine-download.test.ts` (each family installs when the other canno
 `archive-size.test.ts` (metadata left out); `script-fetch-runtime.test.ts` (metadata, links on POSIX);
 `script-drift.test.ts` (the twins' metadata, link and order rules).
 
+### §8 App-update P8 amendment — pin folders and the tar children's environment (F-31, F-33; PR-8b, 2026-12-20)
+
+_The engine after an app update. The design, its frozen rows and its limits are the app-update record
+([`app-updates.md`](app-updates.md) §6.5 to §6.7, F-31 and F-33 in §1.6); this section says what it
+changed in §3, §6 and §7. Code cites the record, not this section._
+
+**Why.** Release 1 is frozen: it starts the engine it finds in `runtime/<family>/<os>/` and nothing
+else, and it must still find one after **Go back**, or on a computer that has not taken the update.
+So a newer pin that a later version installs never replaces `<os>/`; the update file carries no
+engine (G-31 (b)), and the new version offers its engine after the update, by download or from
+files fetched elsewhere (the file way).
+
+**What changed** (`engine-pins.ts`, `runtime-download.ts` `runPinFolder`, `engine-offer.ts`,
+`engine-files.ts`, `updates/drive-definitions.ts`):
+- **One lookup for every program** (`engineLookup`): the running pin's folder `<os>@<pin>/` when it is
+  complete (a real folder whose marker records the pin and every file it lists is there), else
+  `<os>/`. `resolveLlamaServerPath`, the helpers, the voice engine and the knowledge-pack tools resolve
+  through it at each start; the `cpu/` net is the chosen pin folder's when it holds one, else
+  `<os>/cpu/` (`cpuNetProgram`).
+- **A job in pin-folder mode** (`updates/previous/` holds an app, or cannot be read, or an entry stands
+  at the pin folder's name) downloads into `<os>@<pin>.download/`, stages with `stageEngineInstall`
+  into `<os>@<pin>.new/` (so §7's member check, full marker and waiting extractor hold), then switches:
+  (a) a busy family, a lock or running knowledge-pack tools refuse when an entry stands at the pin;
+  (b) the family's idle users are paused per family; (c) a standing entry is removed by F-31's removal
+  row (marker first, then a bounded recursive delete of a real folder); (d) one rename `.new` to the
+  pin folder; then the verification cache is dropped for both copies' programs and `.download/` goes.
+  No `.old`, no swap of `<os>/`: a cut between (c) and (d) falls back to `<os>/`. §6's swap of `<os>/`
+  stays for a job outside pin-folder mode, and §6's start recovery keeps its exact names.
+- **The start's cleanup** removes the running pin's `.new/` and `.download/` at every start (the
+  "wasn't finished last time" line when it removed one), and the post-update work prunes older pins'
+  folders of this system, never `<os>/`, the running pin's or the one **Go back** returns to.
+- **The tar children's environment (F-33).** Both OS `tar` children (the extract and the link listing)
+  get `tarChildEnv`: `PATH` only, plus `SystemRoot`, `SystemDrive`, `windir`, `TEMP` and `TMP` on
+  Windows, and `LC_ALL=C` on macOS and Linux; the program is chosen as before (`resolveTarBinary`:
+  `SystemRoot`, else `windir`, else `C:\Windows`, then `System32\tar.exe`).
+- **After a pin-folder job that ended done**, a packaged app on a prepared drive refreshes the drive's
+  `model-manifests/runtime-sources.yaml` and `DRIVE-NOTICES.md` from its bundle.
+
+**Kept:** §7's marker shape, the exact `<os>.new` / `<os>.old` names, the in-use flags and the spawn
+gate. Tests: the golden sets `tests/fixtures/updates/engine-pins/`, `tar-env/` and `engine-offer/`
+(`app-updates.md` §10.11) and their runners.
+
 
 ## Internationalization — design record (Phases 39–42)
 

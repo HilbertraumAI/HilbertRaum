@@ -27,7 +27,11 @@ Sources of truth, in order of authority:
 - Two kinds ship today. **Tool skills** may run small, approved, app-owned local tools on a chosen
   document — read-only tools can run automatically while the skill is active; anything that
   **writes or exports a file always asks the user to confirm first**. **Instruction skills** only
-  shape the model's answer (structure, honesty rules, citations) and run no tools.
+  shape the model's answer (structure, honesty rules, citations) and run no tools. The bundled
+  skills come from the app itself: since the app-update wave every app reads its own bundled skills,
+  never the drive's `app-skills/` folder, so a skill of a new kind ships only with a newer app and
+  never reaches an older one, also after **Go back** ([`app-updates.md`](app-updates.md) §6.2, §6.11,
+  F-25).
 - Every bundled skill leads with **honesty/safety rules** that survive prompt trimming: quote
   printed figures exactly, cite sources, never invent what the document doesn't state, no legal or
   compliance advice, answer in the user's language. The instructions stay English; every title and
