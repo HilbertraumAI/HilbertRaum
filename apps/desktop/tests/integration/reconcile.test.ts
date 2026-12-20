@@ -250,10 +250,18 @@ async function runCase(c: ReconcileCase, os: Os, overrides: Partial<ReconcileInp
       await NODE_RECONCILE_FS.unlink(p)
       if (!p.endsWith('.tmp')) order.push(driveRel(p))
     },
-    chmod: async (p, mode) => {
-      const f = fault('chmod', p)
-      if (f !== undefined) throw Object.assign(new Error(`${f.code}: ${f.syscall}`), { code: f.code, syscall: f.syscall })
-      await NODE_RECONCILE_FS.chmod(p, mode)
+    // T8.8a fix round 1, K2: the mode is set on the work file `<P>.tmp`, through its own handle, before the rename; a
+    // case's `chmod` fault names P and fails the mode change of P's work file (r13).
+    open: async (p, flags) => {
+      const handle = await NODE_RECONCILE_FS.open(p, flags)
+      const f = p.endsWith('.tmp') ? fault('chmod', p.slice(0, -'.tmp'.length)) : undefined
+      if (f === undefined) return handle
+      return {
+        ...handle,
+        chmod: async () => {
+          throw Object.assign(new Error(`${f.code}: ${f.syscall}`), { code: f.code, syscall: f.syscall })
+        }
+      }
     }
   }
   const input: ReconcileInput = {
@@ -437,6 +445,57 @@ describe('the reconcile\u{2019}s outcomes the golden does not cover (record §6.
     expect(run.after.get('start-hilbertraum.sh')).toBe(run.before.get('start-hilbertraum.sh'))
     expect(run.lines[0]).toMatch(LINE)
     expect(run.lines[0]).toContain(' removed=0 ')
+  })
+
+  // T8.8a fix round 1, K2 (reviews r1 run 3, r6 F2a; record §6.2 "The execute bit"): a kill right after the rename of
+  // start-hilbertraum.sh (every later call fails, as in a process that is gone) must not leave it without its bit, since
+  // the next run finds S's bytes there and plans `none`. The bit is set on the work file before the rename, so the file
+  // that takes the name already has it. A mode bit is a macOS or Linux file system's: no row on Windows (CI's runs).
+  it.runIf(HERE !== 'win32')('a kill right after the rename of start-hilbertraum.sh: the file has mode 0755, and the next run keeps it (§6.2 "The execute bit")', async () => {
+    const c = caseById('r12-execute-bit')
+    const top = scratch('kill')
+    const root = join(top, 'drive')
+    const resources = join(top, 'resources')
+    mkdirSync(root)
+    mkdirSync(resources)
+    layBundle(resources, c.bundle)
+    layDrive(root, driveEntries(c))
+    const sh = at(root, 'start-hilbertraum.sh')
+    const gone = { now: false }
+    const alive = (): void => {
+      if (gone.now) throw Object.assign(new Error('EIO: the process is gone'), { code: 'EIO' })
+    }
+    const live = <T extends object>(calls: T): T =>
+      Object.fromEntries(
+        Object.entries(calls).map(([name, call]) => [
+          name,
+          typeof call === 'function'
+            ? async (...args: unknown[]): Promise<unknown> => {
+                alive()
+                return (call as (...a: unknown[]) => Promise<unknown>)(...args)
+              }
+            : call
+        ])
+      ) as T
+    const killed: ReconcileFileSystem = {
+      ...live(NODE_RECONCILE_FS),
+      open: async (p, flags) => {
+        alive()
+        return live(await NODE_RECONCILE_FS.open(p, flags))
+      },
+      rename: async (from, to) => {
+        alive()
+        await NODE_RECONCILE_FS.rename(from, to)
+        if (to === sh) gone.now = true
+      }
+    }
+    const input: ReconcileInput = { root, platform: HERE, runningVersion: WORLD.running, resourcesPath: resources, bundledManifestsDir: join(resources, 'model-manifests') }
+    await reconcileDrive(input, { fs: killed, log: () => undefined }).catch(() => undefined)
+    expect(gone.now, 'the kill came').toBe(true)
+    expect(readFileSync(sh), 'the new bytes took the name').toEqual(textBytes('sh-1.1.0'))
+    await reconcileDrive(input, { fs: NODE_RECONCILE_FS, log: () => undefined })
+    expect(readFileSync(sh), 'the next run leaves the bytes').toEqual(textBytes('sh-1.1.0'))
+    expect((lstatSync(sh).mode & 0o777).toString(8), 'start-hilbertraum.sh after the next run').toBe('755')
   })
 })
 

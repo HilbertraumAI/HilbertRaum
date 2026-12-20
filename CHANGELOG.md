@@ -126,13 +126,15 @@ from its first public `1.0.0` release onward.
   is still listed; one you edited under the ID of a built-in model is not used any more, so save it under a
   different ID. After the first start of a new version, HilbertRaum checks its apps on the drive against the update
   they came from, brings its own files on the drive up to date (the user guide, the troubleshooting guide, the list
-  of models, the license files and the start files) and keeps every file you changed as it is; a file you put back
-  to an older version HilbertRaum once shipped counts as its own and is replaced. On a Mac it also removes the
+  of models and the license files) and keeps every file you changed as it is; a file you put back to an older
+  version HilbertRaum once shipped counts as its own and is replaced. The start files are replaced by the update
+  itself, also one you changed. On a Mac it also removes the
   unpacked copies of older versions it left on that Mac, except the one it can go back to. A new **After the
   update** card on Home and on the AI Model screen says that HilbertRaum was updated and lists new models you can
   download and changes to the models on your drive, with **Go to AI Model**. **Go back to version {n}** (in
   Settings → Updates, under **Updates and help…** on the unlock screen and on the card shown when HilbertRaum
-  could not start) returns the whole drive to the version before the update, with its own files as they were;
+  could not start, once the new version has started properly on any computer) returns the whole drive to the
+  version before the update, with its own files as they were, except the start files and a file you changed;
   your workspace, your models and the AI engine stay as they are, and to install the newer version again you need
   its update file. It asks first, as **Restart and update** does, says what happens when going back can't start
   or finish, and offers **Continue going back** for one that was cut short. If a new version finds its app on the

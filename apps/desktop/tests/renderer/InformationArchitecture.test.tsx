@@ -374,7 +374,10 @@ describe('SettingsScreen — tabs (Phase 26)', () => {
       getEngineStatus: vi.fn(async () => ENGINE_INSTALLED),
       onEngineProblemsChanged: vi.fn(() => () => {}),
       // The Updates tab reads the update status (app-update T6.4b): calm, so it shows no notice.
-      updatesStatus: vi.fn(async () => updatesStatus())
+      updatesStatus: vi.fn(async () => updatesStatus()),
+      // T8.8a fix round 1, K1 (a recorded setup change): that read listens for main's `models:afterUpdateChanged`;
+      // this stub never fires it.
+      onAfterUpdateChanged: vi.fn(() => () => {})
     })
   }
 

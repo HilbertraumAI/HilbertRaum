@@ -1200,6 +1200,10 @@ or **Delete** your own.
 - A skill you **drop into the drive's `user-skills/` folder yourself installs switched off** — open
   this tab and toggle it on when you're ready. (A quick safety step, so nothing a file added can run
   without your say-so.)
+- Put your own skills only in `user-skills/`. HilbertRaum reads its built-in skills from inside the
+  app itself, not from the drive's `app-skills/` folder, so a skill folder added there is not read. If
+  a newer version brings a built-in skill with the same ID as one of yours, the built-in one is used
+  and yours is switched off; to keep using yours, give it a different ID.
 - Built-in skills can be turned on or off but **not deleted**.
 - A skill may show a **"Needs newer app"** badge with its toggle greyed out — it was built for a newer
   version of HilbertRaum than the one you're running. Update the app to use it; until then it stays
@@ -1501,8 +1505,9 @@ On the Home screen, **Go to AI Model** opens the **AI Model** screen (at **Brows
 models are listed). **Dismiss** closes the card on this computer; until then, its lines about models
 come back at later starts of this version. After its first start the new version also brings
 HilbertRaum's own files on the drive up to date (this guide, the troubleshooting guide, the list of
-models, the license files and the start files); a file you changed stays as it is
-([`troubleshooting.md`](troubleshooting.md), "After an update").
+models and the license files); a file you changed stays as it is. The start files are different: the
+update itself replaces them, also one you changed ([`troubleshooting.md`](troubleshooting.md), "After
+an update").
 
 ### Go back to version {version}
 
@@ -1511,7 +1516,9 @@ that version is still on the drive (until the next update replaces it). Under **
 HilbertRaum says "Version {version} of HilbertRaum is still on this drive. If version
 {runningVersion} doesn’t work as it should, you can go back to version {version}." and offers **Go
 back to version {version}**: in **Settings → Updates**, on the unlock screen under **Updates and
-help…**, and on the card it shows when it could not start.
+help…**, and on the card it shows when it could not start. It is offered once the new version has
+started properly on any computer; after a normal start it can take a moment to appear, while
+HilbertRaum finishes its work on the drive after the update.
 
 Before it goes back, HilbertRaum asks as it does before an update: when a document task is running,
 **Let it finish first** or **Go back anyway**; when review changes could not be saved, **Try again**,

@@ -121,6 +121,8 @@ function stubUpdates(status: UpdatesStatus | (() => UpdatesStatus), over: Partia
   stubApi({
     updatesStatus: vi.fn(async () => (typeof status === 'function' ? status() : status)),
     updatesNotice: vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' })),
+    // T8.8a fix round 1, K1 (a recorded setup change): every place's status read listens for main's event.
+    onAfterUpdateChanged: vi.fn(() => () => undefined),
     ...over
   })
 }

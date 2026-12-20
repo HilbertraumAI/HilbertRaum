@@ -116,7 +116,9 @@ const STAND_IN_SERVICE: UpdateService = {
   workspaceUnlocked: () => undefined,
   // T7.9 part B: never older here.
   checkOlderThanDrive: () => null,
-  keptOlderThanDrive: () => null
+  keptOlderThanDrive: () => null,
+  // T8.8a fix round 1, K10 (a recorded setup change): the service's new method; index.ts calls it, the runner never does.
+  startFailed: () => undefined
 }
 
 /** The hand-off's questions where a row is not about them (part B): never asked here. */

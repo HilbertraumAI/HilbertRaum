@@ -18,7 +18,7 @@
 
 import { createHash } from 'node:crypto'
 import { constants } from 'node:fs'
-import { chmod } from 'node:fs/promises'
+import { open } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 import { validateManifest } from '../../../shared/manifest'
@@ -46,7 +46,8 @@ const OWNED_DOCS: readonly string[] = ['docs/user-guide.md', 'docs/troubleshooti
 const OWNED_ROOT_FILES: readonly string[] = ['LICENSE', 'THIRD-PARTY-NOTICES.md', 'DRIVE-NOTICES.md']
 /** Owned, listed in the table, and never written by the reconcile (§6.3 "Two owned paths the reconcile never writes"). */
 export const RECONCILE_NEVER_WRITES: readonly string[] = ['model-manifests/runtime-sources.yaml', 'DRIVE-NOTICES.md']
-/** The start files that get mode 0755 after each write on macOS and Linux (§6.2 "The execute bit"). */
+/** The start files whose work file `<P>.tmp` gets mode 0755 before its rename on macOS and Linux (§6.2 "The execute
+ *  bit"; T8.8a fix round 1, K2). */
 export const EXECUTABLE_START_FILES: readonly string[] = ['Start HilbertRaum.command', 'start-hilbertraum.sh']
 
 const MIRROR = 'model-manifests'
@@ -216,13 +217,31 @@ async function readRegular(fs: Pick<StagingFileSystem, 'lstat' | 'open'>, path: 
 
 const sha256Of = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
 
-/** The file-system calls the reconcile makes: staging's, and `chmod` for the execute bit. */
-export interface ReconcileFileSystem extends StagingFileSystem {
-  chmod(path: string, mode: number): Promise<void>
+/** The calls made on an open file: staging's, and `chmod` on the open file for the execute bit (T8.8a fix round 1, K2). */
+export interface ReconcileFileHandle extends StagingFileHandle {
+  chmod(mode: number): Promise<void>
 }
 
-/** node:fs/promises with staging's retrying rename, and `chmod`: what the hook hands the reconcile. */
-export const NODE_RECONCILE_FS: ReconcileFileSystem = { ...NODE_STAGING_FS, chmod: (path, mode) => chmod(path, mode) }
+/** The file-system calls the reconcile makes: staging's, with a handle that can also set the open file's mode. */
+export interface ReconcileFileSystem extends StagingFileSystem {
+  open(path: string, flags: number | string): Promise<ReconcileFileHandle>
+}
+
+/** node:fs/promises with staging's retrying rename, and the open file's `chmod`: what the hook hands the reconcile. */
+export const NODE_RECONCILE_FS: ReconcileFileSystem = {
+  ...NODE_STAGING_FS,
+  open: async (path, flags) => {
+    const handle = await open(path, flags)
+    return {
+      stat: () => handle.stat({ bigint: true }),
+      read: (buffer, offset, length, position) => handle.read(buffer, offset, length, position),
+      write: (buffer, offset, length) => handle.write(buffer, offset, length),
+      sync: () => handle.sync(),
+      close: () => handle.close(),
+      chmod: (mode) => handle.chmod(mode)
+    }
+  }
+}
 
 /** Where the reconcile works: the drive root, the system whose rules apply, the calls it makes. */
 export interface ReconcileContext {
@@ -239,7 +258,10 @@ export type OwnedWrite = { readonly kind: 'written' } | { readonly kind: 'kept' 
  * §6.3 "How it writes", for one owned drive path `path`: a missing parent folder is made, a parent that is not a real
  * folder (§4.5's test) keeps the path; a file or link at `<P>.tmp` is removed first and a folder there keeps the path;
  * the bytes go to `<P>.tmp`, opened only when nothing is at that name, flushed, then renamed over `P`. On macOS and
- * Linux the two runnable start files get mode 0755 after each write; a chmod that fails is ignored (exFAT has no modes).
+ * Linux the two runnable start files get mode 0755 on `<P>.tmp`, through its own open handle, before the rename (as
+ * apply.sh gives a start file its bit before its rename), so the file that takes the name already has it and nothing
+ * changes the mode of `P` after the rename; a mode change that fails is ignored (exFAT has no modes). T8.8a fix round 1,
+ * K2: _Was:_ a chmod of `P` after the rename, which a kill in between left without the bit.
  */
 export async function writeOwnedFile(ctx: ReconcileContext, path: string, bytes: Uint8Array): Promise<OwnedWrite> {
   const parts = path.split('/')
@@ -267,13 +289,16 @@ export async function writeOwnedFile(ctx: ReconcileContext, path: string, bytes:
   } catch (error) {
     if (!isMissing(error)) return { kind: 'failed', error }
   }
-  let handle: StagingFileHandle | null = null
+  let handle: ReconcileFileHandle | null = null
   try {
     handle = await ctx.fs.open(tmp, 'wx')
     const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
     for (let offset = 0; offset < buffer.length; ) {
       const { bytesWritten } = await handle.write(buffer, offset, buffer.length - offset)
       offset += bytesWritten
+    }
+    if ((ctx.platform === 'darwin' || ctx.platform === 'linux') && EXECUTABLE_START_FILES.includes(path)) {
+      await handle.chmod(0o755).catch(() => undefined)
     }
     await handle.sync()
     const closing = handle
@@ -284,9 +309,6 @@ export async function writeOwnedFile(ctx: ReconcileContext, path: string, bytes:
     if (handle !== null) await handle.close().catch(() => undefined)
     await ctx.fs.unlink(tmp).catch(() => undefined)
     return { kind: 'failed', error }
-  }
-  if ((ctx.platform === 'darwin' || ctx.platform === 'linux') && EXECUTABLE_START_FILES.includes(path)) {
-    await ctx.fs.chmod(target, 0o755).catch(() => undefined)
   }
   return { kind: 'written' }
 }

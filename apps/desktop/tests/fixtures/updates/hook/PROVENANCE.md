@@ -62,3 +62,11 @@ held only `updates/applying/handoff.txt`, which the start step (1) removes (reco
 case could not hold. Its `updates/applying/` is now an update in progress that step (1) leaves (the scripts,
 `started`, `journal.txt`, `step-saved`, as `../confirm/cases.json` `cf-applying-exists-version-at-the-root`), so "no
 entry stands at `updates/applying`" (6.9 "The trigger") is what keeps the hook from running. No other case changes.
+
+**Correction, 2026-12-20 (T8.8a fix round 1, K14; review r4 n1; FR-code):** `order.json` `or05-save-fails` asserted
+`saved=<n> added=<n>` with an `open` mark ("the counts of a failed save"). The record now states them (fix round 1,
+D-R): a failed save logs the counts of the plan, the paths it was to save and to add, counted before any write, as a
+successful save does, so that `result=` alone tells the end (the orchestrator's default above). On `updated-p8` the
+plan is `or01`'s: `saved=5 added=3`. The line is now
+`r1-app {os} content-saved version=1.1.0 saved=5 added=3 facts=written result=failed` and the `open` mark is gone;
+the "Still open" and "Not asserted" mentions of those counts above are superseded. No other case changes.

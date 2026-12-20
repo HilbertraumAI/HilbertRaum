@@ -2,14 +2,15 @@
 // T8.3). The update service starts it right after the start confirmation, in the same run of `confirm()`, and does not
 // wait for it: it never holds up the status, the unlock, a lock or a quit, and a quit may cut it between two files.
 //
-// What it does, once per process (§6.9 "The order"):
+// What it does, once per process and only in a packaged app (`packaged`; T8.8a fix round 1, K3) (§6.9 "The order"):
 // - the trigger: no entry at `updates/applying`, and an entry at `updates/confirmed/<running>_<system>` under a real
 //   `updates/confirmed/` folder, whether this start made it or an earlier one did;
 // - the per-drive part, unless done (config/drive-release.json reads as a record whose `app_version` is the running
 //   version, byte for byte, and whose `highest_version_seen` is valid and not below it): (2a) the re-verification of the
 //   root apps of the running version against the kept envelope; (2b) `updates/after-update.txt`, then the previous
 //   content set, both skipped when `updates/previous/content/saved.txt` names the running version; (2c) the reconcile,
-//   only after (2b) saved or was skipped; then `afterUpdateChanged`;
+//   only after (2b) saved or was skipped; then `afterUpdateChanged`; a throw out of the part that none of its steps
+//   answers ends it for this start with one content-free app.log line (K9);
 // - the steps later tasks build, handed in (`steps`): (3) the engine offer, (5a) the prune, (5b) the macOS cache prune
 //   (mac-cache-prune.ts, on darwin only); they run whether or not the per-drive part ran, and one that fails holds nothing;
 // - (6) the record write, only when (2a) to (2c) ran in this start and (2a) found nothing damaged.
@@ -58,6 +59,8 @@ import { testRealFolder, type StagingContext, type StagingFileHandle } from './s
 import type { UpdateLogEvent, UpdateLogField } from './update-log'
 import { compareSemver, parseSemver } from './version'
 import { discoverManifests, discoverModelManifests, weightPath } from '../models'
+import { bareSyscall } from '../failure-for-log'
+import { log } from '../logging'
 import type { DownloadSpec, ModelManifest } from '../../../shared/manifest'
 import type { AcceptedFile } from '../../../shared/updates/types'
 
@@ -105,6 +108,10 @@ export interface PostUpdateSteps {
 
 /** What the composition root hands the hook (update-service-deps.ts). */
 export interface PostUpdateEnv {
+  /** `app.isPackaged`: the hook runs in a packaged app only, as "Go back" is offered only there (F-22 "a packaged app";
+   *  T8.8a fix round 1, K3, review r6 F1). A development run started with HILBERTRAUM_DRIVE_ROOT at a drive is the
+   *  drive's own app on macOS and Linux, and without this its hook would write that drive. */
+  readonly packaged: boolean
   /** `<process.resourcesPath>`: the owned-hash table and `drive-content/` (the reconcile's). */
   readonly resourcesPath: string
   /** The bundled manifests (`resolveBundledManifestsDir`); null: no (2b), (2c) or (6) runs. */
@@ -535,6 +542,28 @@ async function saveContent(ctx: StagingContext, run: PostUpdateRun, plan: Reconc
 
 // ---- the hook
 
+/** The fixed cause the app.log line of a per-drive part that threw carries (K9). */
+const PART_THREW = 'per-drive-part-threw'
+
+/**
+ * The one app.log line for a throw out of the per-drive part that none of its steps answers (T8.8a fix round 1, K9):
+ * a fixed text and the fixed cause, with the error's errno code and system call each only in its token form; never a
+ * path or a message text. Never throws.
+ */
+function reportPartThrew(error: unknown): void {
+  try {
+    const field = (key: 'code' | 'syscall'): unknown => (typeof error === 'object' && error !== null ? (error as Record<string, unknown>)[key] : undefined)
+    const code = field('code')
+    log.warn('Post-update hook: the per-drive part ended on an error no step answers', {
+      cause: PART_THREW,
+      code: typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,39}$/.test(code) ? code : null,
+      syscall: bareSyscall(field('syscall'))
+    })
+  } catch {
+    // the log is best-effort
+  }
+}
+
 /** The hook the composition root builds once per process (update-service-deps.ts). */
 export function createPostUpdateHook(env: PostUpdateEnv): PostUpdateHook {
   let started = false
@@ -568,7 +597,7 @@ export function createPostUpdateHook(env: PostUpdateEnv): PostUpdateHook {
 
   return {
     async run(run) {
-      if (started) return
+      if (started || !env.packaged) return
       started = true
       const ctx: StagingContext = { root: run.root, platform: run.platform, fs: env.fs }
       if (!(await triggerHolds(ctx, run))) return
@@ -576,7 +605,17 @@ export function createPostUpdateHook(env: PostUpdateEnv): PostUpdateHook {
       const done = partDone(run.root, run.runningVersion)
       set({ perDrive: done ? 'done' : 'running' })
       try {
-        const part = done ? null : await perDrivePart(ctx, run)
+        let part: { readonly ran: boolean; readonly damaged: boolean } | null = null
+        if (!done) {
+          try {
+            part = await perDrivePart(ctx, run)
+          } catch (error) {
+            // A throw none of the part's steps answers (none was found reachable) ends the part for this start: one
+            // content-free app.log line, no update.log line, and no (6); the steps below still run, and the next start
+            // runs the part again (§6.9 "The order"; T8.8a fix round 1, K9, review r4 n4).
+            reportPartThrew(error)
+          }
+        }
         const failures: unknown[] = []
         for (const step of [env.steps?.engineOffer, env.steps?.prune, run.platform === 'darwin' ? env.steps?.macCachePrune : undefined]) {
           if (step === undefined) continue

@@ -49,6 +49,9 @@ afterEach(() => {
   window.localStorage.clear()
 })
 
+// T8.8a fix round 1, K1 (a recorded setup change): a row that renders a place that reads the update status (Settings →
+// Updates, the unlock gate) stubs `onAfterUpdateChanged`, which that read listens on; the stub never fires it.
+
 /** The bridge for the button alone: the channel's answer and the clipboard's. */
 function stubCopy(
   answer: () => Promise<unknown>,
@@ -156,7 +159,8 @@ describe('SupportCopy — the copy steps (sheet R7; record §3.5 `updates:suppor
         stubApi({
           updatesStatus: vi.fn(async () =>
             updatesStatus({ drive: preparedDrive({ policy: { install: 'managed', maxVersion: null, file: 'read' } }) })
-          )
+          ),
+          onAfterUpdateChanged: vi.fn(() => () => {})
         })
         render(<SettingsScreen tab="updates" />)
         await screen.findByText('Updates for this drive are managed by your organization.')
@@ -176,6 +180,7 @@ describe('SupportCopy — the copy steps (sheet R7; record §3.5 `updates:suppor
         const user = userEvent.setup()
         stubApi({
           updatesStatus: vi.fn(async () => updatesStatus()),
+          onAfterUpdateChanged: vi.fn(() => () => {}),
           unlockWorkspace: vi.fn(async () => ({ ok: false as const, reason: 'workspace_newer' as const, message: 'main’s text' }))
         })
         render(<WorkspaceGate state={{ ...LOCKED_ENCRYPTED_WORKSPACE, appVersion: '9.8.7' }} onUnlocked={vi.fn()} />)
@@ -189,7 +194,7 @@ describe('SupportCopy — the copy steps (sheet R7; record §3.5 `updates:suppor
     [
       'the start-failure card’s banner',
       async () => {
-        stubApi({ updatesStatus: vi.fn(async () => updatesStatus()) })
+        stubApi({ updatesStatus: vi.fn(async () => updatesStatus()), onAfterUpdateChanged: vi.fn(() => () => {}) })
         render(
           <WorkspaceGate
             state={{ state: 'start_failed', mode: null, plaintextAllowed: false, encryptionRequired: true, startFailure: { cause: 'other', code: null } }}
@@ -259,7 +264,8 @@ describe('SupportCopy — the pending call of this window (record §3.5 `busy` r
       updatesSupportDetails: details as unknown as PreloadApi['updatesSupportDetails'],
       copyToClipboard: vi.fn(async () => true),
       // App-update T7.9 part C (record §5.7 "When a shown notice is logged"): the slot reports the reminder it shows.
-      updatesNotice: vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' }))
+      updatesNotice: vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' })),
+      onAfterUpdateChanged: vi.fn(() => () => {})
     })
     render(<SettingsScreen tab="updates" />)
     const importButton = await screen.findByRole('button', { name: IMPORT })

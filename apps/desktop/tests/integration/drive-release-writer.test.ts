@@ -1,6 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import { createHash } from 'node:crypto'
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import {
+  chmodSync,
+  closeSync,
+  constants,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
@@ -12,6 +29,7 @@ import {
 import { NODE_STAGING_FS, testRealFolder, type StagingFileSystem } from '../../src/main/services/updates/staging'
 import { formatRegisteredLine } from '../../src/main/services/updates/update-log'
 import { canLink } from '../helpers/folder-links'
+import { within } from '../helpers/hang-budget'
 import { DESKTOP_ROOT } from '../helpers/repo-files'
 
 // F-13, P8's in-app writes (app-update T8.2; docs/app-updates.md §8.5 "P8's in-app writes"): the app's own writer of
@@ -241,4 +259,49 @@ describe('the in-app writer beyond the golden (record §8.5; CF-32)', () => {
     expect(Object.keys(JSON.parse(written) as object)).toEqual(['format', 'app_version', 'systems', 'files', 'highest_version_seen', 'z_future'])
     expect(deps.lines).toEqual([`r1-app ${HERE} release-written version=0.1.0 seen=0.2.0 by=go-back result=written`])
   })
+
+  // T8.8a fix round 1, K4 (review r6 F2c; record §8.5 "What every writer keeps": "the start files that are regular
+  // files"): a start file listed as a regular file and swapped for something else before its hash is read is never
+  // followed or waited on. The hash's open takes O_NOFOLLOW and O_NONBLOCK where the system has them, and the open
+  // file must be a regular file; anything else ends the write with the existing reason `not-a-file`, the record
+  // untouched. A FIFO and a file link are macOS's and Linux's cases (Windows has no O_NOFOLLOW, record §8.5); a folder
+  // runs everywhere.
+  const SWAPS: ReadonlyArray<readonly [string, boolean, (p: string, root: string) => void]> = [
+    ['a folder', true, (p) => mkdirSync(p)],
+    ['a FIFO', HERE !== 'win32', (p) => execFileSync('mkfifo', [p])],
+    ['a link to another regular file', HERE !== 'win32', (p, root) => symlinkSync(at(root, 'LICENSE'), p, 'file')]
+  ]
+  for (const [what, runs, put] of SWAPS) {
+    it.runIf(runs)(`a start file that became ${what} between its listing and its hash: reason=not-a-file, the record untouched (K4)`, async () => {
+      const root = layRoot(G01)
+      const existing = record(root)
+      const swapped = at(root, 'Start HilbertRaum.cmd')
+      let swaps = 0
+      const deps = depsFor(root, [], {
+        ...NODE_STAGING_FS,
+        open: async (p, flags) => {
+          if (p === swapped && swaps++ === 0) {
+            rmSync(p)
+            put(p, root)
+          }
+          return NODE_STAGING_FS.open(p, flags)
+        }
+      })
+      try {
+        expect(await within(writeDriveReleaseAfterUpdate(deps), 'the hook\u{2019}s write', 2_000)).toEqual({ kind: 'not-written', reason: 'not-a-file' })
+      } finally {
+        if (what === 'a FIFO') {
+          try {
+            closeSync(openSync(swapped, constants.O_WRONLY | constants.O_NONBLOCK)) // frees an open that waits on the FIFO
+          } catch {
+            // no open waits on it
+          }
+        }
+      }
+      expect(swaps, 'the swap came').toBe(1)
+      expect(deps.lines).toEqual([`r1-app ${HERE} release-written version=none seen=none by=hook result=not-written reason=not-a-file`])
+      expect(record(root)).toEqual(existing)
+      expect(readdirSync(at(root, 'config')).filter((n) => n.endsWith('.tmp')), 'no work file is left').toEqual([])
+    })
+  }
 })

@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createHash } from 'node:crypto'
 import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { log } from '../../src/main/services/logging'
 import { readUpdatePolicy } from '../../src/main/services/policy'
 import { readDriveRelease, rootApps } from '../../src/main/services/updates/drive-release'
 import { createStep1, isDriveApp, NODE_APPLYING_IO, NODE_APPLYING_SYNC_IO } from '../../src/main/services/updates/handoff'
@@ -320,8 +321,11 @@ function startApp(w: World, c: HookCase, options: { noHook?: boolean; holds?: Re
   const root = w.root
   const host = c.host ?? {}
   const running = host.running ?? '1.1.0'
-  // The environment the drive's portable build starts with (a dev build has none of it; a copy elsewhere names another
-  // folder): the real `isDriveApp` decides, as update-service-deps.ts:248's does.
+  // The environment the drive's portable build starts with (a copy elsewhere names another folder): the real `isDriveApp`
+  // decides, as update-service-deps.ts's `handoffDepsFor` does. A build that is not packaged (`host.packaged` false) has
+  // none of it here, and its hook runs no step whatever its environment: the hook's factory takes `packaged` (T8.8a fix
+  // round 1, K3; _Was:_ "a dev build has none of it", which a development run started with HILBERTRAUM_DRIVE_ROOT at the
+  // drive does not hold on macOS and Linux).
   const appAt = host.driveApp === false ? join(w.dir, 'elsewhere') : root
   const env: NodeJS.ProcessEnv =
     host.packaged === false
@@ -346,6 +350,9 @@ function startApp(w: World, c: HookCase, options: { noHook?: boolean; holds?: Re
   const events: string[] = []
   const runs: Array<Promise<void>> = []
   const made = createPostUpdateHook({
+    // T8.8a fix round 1, K3 (a recorded setup change): `app.isPackaged`, as update-service-deps.ts hands it. _Was:_ no
+    // `packaged`.
+    packaged: host.packaged !== false,
     resourcesPath: w.resources,
     bundledManifestsDir: join(w.resources, 'model-manifests'),
     fs: hookFs(w, c.event?.faults ?? [], options.holds ?? []),
@@ -770,7 +777,7 @@ describe('the hook never holds the confirmation or a status answer (record §6.9
 // says the part is done. What the step removes is updates-mac-cache-prune.test.ts's; its wiring
 // update-service-deps.test.ts's.
 describe('step (5b), the macOS cache prune: darwin only, after (3) and (5a) and before (6); one that fails holds nothing (record §6.9 "The order")', () => {
-  function runHook(system: Os, options: { done?: boolean; rejects?: Error } = {}) {
+  function runHook(system: Os, options: { done?: boolean; rejects?: Error; partThrows?: Error } = {}) {
     const resources = tempRoot('post-update-steps-resources')
     mkdirSync(join(resources, 'model-manifests'))
     const root = tempRoot('post-update-steps-drive')
@@ -788,9 +795,18 @@ describe('step (5b), the macOS cache prune: darwin only, after (3) and (5a) and 
       throw options.rejects
     }
     const hook = createPostUpdateHook({
+      // T8.8a fix round 1, K3 (a recorded setup change): the hook runs in a packaged app only. _Was:_ no `packaged`.
+      packaged: true,
       resourcesPath: resources,
       bundledManifestsDir: join(resources, 'model-manifests'),
       fs: NODE_RECONCILE_FS,
+      ...(options.partThrows === undefined
+        ? {}
+        : {
+            afterUpdateChanged: () => {
+              throw options.partThrows
+            }
+          }),
       steps: { engineOffer: step('(3)'), prune: step('(5a)'), macCachePrune: options.rejects === undefined ? step('(5b)') : rejecting }
     })
     const run = hook.run({ root, updatesDir, platform: system, system, runningVersion: '1.1.0', keys: [], envelopes: new Map(), log: (event) => timeline.push(`log ${event}`) })
@@ -828,5 +844,31 @@ describe('step (5b), the macOS cache prune: darwin only, after (3) and (5a) and 
     const record = readDriveRelease(root)
     expect(record.kind === 'record' ? record.highestVersionSeen : record.kind).toEqual({ state: 'valid', value: '1.1.0' })
     expect(hook.state()).toMatchObject({ hook: true, perDrive: 'ended' })
+  })
+
+  // T8.8a fix round 1, K9 (review r4 n4; record §6.9 "The order": "A throw out of the per-drive part that none of its
+  // steps catches … ends the part for this start, writes one content-free line to `app.log` … and no `update.log`
+  // line"). The throw here is the event's call after (2c), the one call of the part outside every step's catch; its
+  // error carries a path and a message, which the line never holds. Steps (3) and (5a) still run, (6) does not.
+  it('a throw out of the per-drive part ends it for this start: one content-free app.log line, (3) and (5a) run, (6) does not (K9)', async () => {
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined)
+    try {
+      const thrown = Object.assign(new Error("EIO: i/o error, open '/drive/secret path/x'"), { code: 'EIO', syscall: 'open', path: '/drive/secret path/x' })
+      const { hook, run, timeline } = runHook('linux', { partThrows: thrown })
+      await within(run, 'the hook', 20_000)
+      expect(around(timeline)).toEqual(['log reconciled', 'step (3) linux', 'step (5a) linux'])
+      expect(timeline.filter((x) => x.startsWith('log ')), 'the part\u{2019}s own lines before the throw; none for it, none of (6)').toEqual([
+        'log reverified',
+        'log content-saved',
+        'log reconciled'
+      ])
+      expect(warn.mock.calls).toEqual([
+        ['Post-update hook: the per-drive part ended on an error no step answers', { cause: 'per-drive-part-threw', code: 'EIO', syscall: 'open' }]
+      ])
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('secret')
+      expect(hook.state()).toMatchObject({ hook: true })
+    } finally {
+      warn.mockRestore()
+    }
   })
 })

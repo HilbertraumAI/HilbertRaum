@@ -210,10 +210,87 @@ describe('owned-hashes.mjs (record §6.3 "What is hashed", "Its build")', () => 
       // The newest release tag's own table holds a pair the committed one has lost.
       const extra = `docs/troubleshooting.md\t${'d'.repeat(64)}\t0.0.1`
       commit(repo, { 'scripts/release/owned-hashes.txt': [header, ...rest.slice(0, -1), extra].sort((a, b) => (a === header ? -1 : b === header ? 1 : a < b ? -1 : 1)).join('\n') + '\n' }, 'v0.1.1')
-      put(repo, 'scripts/release/owned-hashes.txt', fresh)
+      // T8.8a fix round 1, K11 (a recorded setup change): the table without that pair is committed after the tag, so HEAD
+      // is no release tag's commit and v0.1.1 is the newest tag below what comes next. _Was:_ `put(repo, …, fresh)`, the
+      // working tree's table at the tag's own commit, which (b) now reads as the release of v0.1.1 itself.
+      commit(repo, { 'scripts/release/owned-hashes.txt': fresh })
       const r = generate(repo, '--check')
       expect(r.status, r.out).toBe(1)
       expect(r.out).toMatch(/newest release tag/)
+    },
+    testBudgetMs(120_000)
+  )
+
+  // T8.8a fix round 1, K11 (a) (the owner's C23; review r1 run 1; record §6.3 "Its build"): the release job checks out the
+  // tag, with full history; origin/master, as fetched when the job runs, may hold commits made after the tag. On a run
+  // whose HEAD is a release tag's commit, --check reads the history up to that commit, never origin/master's.
+  it(
+    'K11 (a): --check at a release tag\u{2019}s commit reads the history up to it, not origin/master\u{2019}s commits after it',
+    () => {
+      const repo = realpathSync.native(mkdtempSync(join(tmpdir(), 'hr-owned-release-')))
+      git(repo, 'init', '-q', '--initial-branch=master')
+      commit(repo, { LICENSE: 'license one\n', 'apps/desktop/package.json': '{ "version": "0.1.0" }\n' }, 'v0.1.0')
+      commit(repo, { LICENSE: 'license two\n', 'apps/desktop/package.json': '{ "version": "0.1.1" }\n' })
+      expect(generate(repo).status).toBe(0)
+      commit(repo, { 'scripts/release/owned-hashes.txt': tableIn(repo) }, 'v0.1.1')
+      commit(repo, { LICENSE: 'license three\n' })
+      git(repo, 'update-ref', 'refs/remotes/origin/master', git(repo, 'rev-parse', 'master').trim())
+      git(repo, 'checkout', '-q', '--detach', 'v0.1.1')
+      const r = generateWith(repo, '--check')
+      expect(r.status, r.out).toBe(0)
+    },
+    testBudgetMs(120_000)
+  )
+
+  // K11 (b) (C23; review r1 run 2): on a release run the committed table is the tag's own, so a lost-line guard against
+  // the tag's table compares the table with itself. It compares with the newest release tag below the version released.
+  it(
+    'K11 (b): --check at a release tag\u{2019}s commit compares with the newest release tag below it, never the tag itself',
+    () => {
+      const repo = realpathSync.native(mkdtempSync(join(tmpdir(), 'hr-owned-below-')))
+      git(repo, 'init', '-q', '--initial-branch=master')
+      const extra = `docs/troubleshooting.md\t${'d'.repeat(64)}\t0.0.1`
+      commit(
+        repo,
+        {
+          LICENSE: 'license one\n',
+          'apps/desktop/package.json': '{ "version": "0.1.0" }\n',
+          'scripts/release/owned-hashes.txt': `${OWNED_HASHES_HEADER}\n${extra}\n`
+        },
+        'v0.1.0'
+      )
+      commit(repo, { LICENSE: 'license two\n', 'apps/desktop/package.json': '{ "version": "0.1.1" }\n' })
+      expect(generate(repo).status).toBe(0)
+      const lost = tableIn(repo).split('\n').filter((line) => line !== extra).join('\n')
+      expect(lost).not.toBe(tableIn(repo))
+      commit(repo, { 'scripts/release/owned-hashes.txt': lost }, 'v0.1.1')
+      const r = generate(repo, '--check')
+      expect(r.status, r.out).toBe(1)
+      expect(r.out).toMatch(/newest release tag/)
+      expect(r.out).toContain('v0.1.0')
+    },
+    testBudgetMs(120_000)
+  )
+
+  // K11 (c) (C23; review r1 run 5): two owned paths that differ only in ASCII case name one file on NTFS, APFS and exFAT,
+  // so the reconcile could take one's line as the other's. The generator and --check refuse them, current or retired.
+  it(
+    'K11 (c): two owned paths equal after ASCII case folding are refused by the generator and by --check, one line naming the count and the first pair',
+    () => {
+      const repo = realpathSync.native(mkdtempSync(join(tmpdir(), 'hr-owned-fold-')))
+      git(repo, 'init', '-q', '--initial-branch=master')
+      commit(repo, { 'model-manifests/foo.yaml': 'a: 1\n', LICENSE: 'license\n', 'apps/desktop/package.json': '{ "version": "0.1.0" }\n' }, 'v0.1.0')
+      expect(generate(repo).status).toBe(0)
+      const twin = `model-manifests/Foo.yaml\t${'f'.repeat(64)}\t0.0.1`
+      const [header, ...rest] = tableIn(repo).split('\n')
+      const table = [header, ...[...rest.slice(0, -1), twin].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)), ''].join('\n')
+      put(repo, 'scripts/release/owned-hashes.txt', table)
+      for (const args of [[], ['--check']]) {
+        const r = generate(repo, ...args)
+        expect(r.status, r.out).toBe(1)
+        expect(r.out).toContain('2 owned paths equal another after ASCII case folding, first: "model-manifests/Foo.yaml" and "model-manifests/foo.yaml"')
+        expect(tableIn(repo), 'nothing written').toBe(table)
+      }
     },
     testBudgetMs(120_000)
   )

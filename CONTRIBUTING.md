@@ -433,8 +433,10 @@ npm run test:watch --workspace apps/desktop -- tests/unit/some-file.test.ts   # 
   stayed green with the write-side normalizer deleted and junk stored. Read the raw `value_json` with
   `rawSetting` (`tests/helpers/db-fixtures.ts`).
 
-The same `typecheck`/`build`/`test` chain runs in CI on every PR and on pushes to `master`
-(`.github/workflows/ci.yml`); a branch pushed **without** an open PR intentionally gets no CI — the
+The same `typecheck`/`build`/`test` chain runs in CI on every PR, on pushes to `master` and on
+pushes to a maintainer's throwaway `ci/**` branch (`.github/workflows/ci.yml`; there the aggregate job
+is named `ci-branch-success`, never the required `ci-success`); a branch pushed **without** an open
+PR and outside `ci/**` intentionally gets no CI — the
 PR is the gate, so open a **draft PR** to run CI on a work-in-progress branch. The env-gated
 `HILBERTRAUM_*` manual smoke matrix stays a separate human gate (see
 [`docs/packaging.md`](docs/packaging.md)).

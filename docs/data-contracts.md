@@ -2772,7 +2772,9 @@ then `updates/applying/` as for `restart`, with `handoff.txt`'s seven lines (`pi
   notice `UPD-APP-DAMAGED`.
 - `goBack: { version } \| null` (T7.5b): `<t>` while "Go back to version {n}" is offered by §6.10's conditions alone
   ("not the drive's app" and "older than the drive" are refusals and do not hide it), from the offer's reads (up to
-  250 ms old, as the other drive reads).
+  250 ms old, as the other drive reads; the cache keys on the hook's state, so a read after the hook moved is fresh,
+  T8.8a fix round 1). On a failed start it needs only a `confirmed/<running>_<s>` entry, no hook step (owner
+  2026-12-20, C22).
 - `offer`'s `continue` gains `mode: 'forward' \| 'back'` and `to: string \| null`: `back` when `applying/handoff.txt`'s
   `mode` line reads `back`, with its usable `to` (or null), else `forward` and null.
 - `lastAttempt` gains `mode` and `to` alike: `back` for a line read as a reverse apply's, with the target it names.
@@ -2794,7 +2796,9 @@ or repointed model that reads `installed` by the app's own check at the call is 
 taken again.
 ✅ **`EVENTS.afterUpdateChanged`** (`models:afterUpdateChanged`; preload `window.api.onAfterUpdateChanged(cb)`, which
 returns an unsubscribe function): payload-free, sent by main to every live window once the hook's (2b) and (2c) have
-ended; a mounted card reads `models:afterUpdate` again.
+ended; a mounted card reads `models:afterUpdate` again, and every mounted user of `useUpdateImport` reads
+`updates:status` again (T8.8a fix round 1, record §6.9's card row). Not sent after a (2b) that failed or had nothing
+to plan.
 ✅ **The files the app writes on the drive** (record §6.9, §6.10, §8.5):
 - **`updates/after-update.txt`** (the hook's (2b)): ASCII, LF, one LF at the end, through `after-update.txt.tmp` and
   a rename; line 1 `version <running>`, then `new <id>`, `repointed <id> <bytes>`, `withdrawn <id>`, `shadowed <id>`
@@ -2805,7 +2809,7 @@ ended; a mounted card reads `models:afterUpdate` again.
 - **The reconcile** (the hook's (2c), `reconcile.ts`): the owned drive files (the mirror `model-manifests/`, the start
   files, `READ ME FIRST.txt`, `docs/user-guide.md`, `docs/troubleshooting.md`, `docs/PRIVACY.md`, `LICENSE`,
   `THIRD-PARTY-NOTICES.md`) replaced, added or removed only by the owned-hash table's rule; mode 0755 on the two POSIX
-  start files after each write.
+  start files, set on the work file `<P>.tmp` before the rename (record §6.2 "The execute bit", T8.8a fix round 1).
 - **`config/drive-release.json`**: the app's two writes (the drive-release entry above).
 - On macOS, outside the drive: the older versions' folders and dead partials in `~/Library/Caches/HilbertRaum/`
   (the hook's (5b), §6.9).

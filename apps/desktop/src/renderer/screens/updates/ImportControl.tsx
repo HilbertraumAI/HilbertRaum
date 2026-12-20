@@ -139,6 +139,8 @@ export interface UpdateImport {
   /** The "Restart and update" buttons in the page (`ReadyOffer` adds and removes its own), for the focus after the
    *  restart dialog (fix round 1, F3); one set for the state's life. */
   readonly offerButtons: Set<HTMLButtonElement>
+  /** Reads the status again now (the unlock screen's sheet as it opens; T8.8a fix round 1, K1); nothing while disabled. */
+  readonly readAgain: () => void
 }
 
 /** The calls of this window (`UpdateImport.calling`). */
@@ -302,8 +304,15 @@ export function useUpdateImport(enabled = true, servedPlace: UpdateImportPlace =
     void read()
     // The first read only; the poll below takes over while something goes. An answer kept for a later screen while this
     // one stands (its run had ended here before its answer came) brings one more read, which takes it; Home's slot takes
-    // none, so it reads nothing for one.
-    return servedPlace === 'import' ? onUnheldOutcome(() => void read()) : undefined
+    // none, so it reads nothing for one. Main's payload-free `models:afterUpdateChanged` (sent once the post-update
+    // hook's per-drive part has ended) brings one more read in every place: "Go back"'s offer and `UPD-APP-DAMAGED`
+    // follow that part, and nothing polls while nothing goes (T8.8a fix round 1, K1, reviews r3 F1/F3, r4 m4).
+    const offChanged = window.api.onAfterUpdateChanged(() => void read())
+    const offUnheld = servedPlace === 'import' ? onUnheldOutcome(() => void read()) : undefined
+    return () => {
+      offChanged()
+      offUnheld?.()
+    }
   }, [enabled])
 
   // A late answer that no place drew goes back to this window's keeping when this state goes (the gate's at the unlock),
@@ -516,7 +525,10 @@ export function useUpdateImport(enabled = true, servedPlace: UpdateImportPlace =
     pressing,
     answerRestart: (go) => void answerRestart(go),
     noteOfferLeft,
-    offerButtons
+    offerButtons,
+    readAgain: () => {
+      if (enabled) void read()
+    }
   }
 }
 

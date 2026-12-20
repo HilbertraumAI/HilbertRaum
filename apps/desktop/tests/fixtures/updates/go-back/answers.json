@@ -54,6 +54,9 @@
     {
       "id": "ga03-older-than-drive",
       "why": "\"older than the drive -> UPD-OLDER-THAN-DRIVE\"; writes nothing",
+      "host": {
+        "os": "win32"
+      },
       "drive": {
         "base": "ready",
         "set": {

@@ -167,18 +167,22 @@ export interface GoBackOfferInput {
   readonly running: string
   /** This process's post-update hook, when one is set. */
   readonly hook: PostUpdateHook | undefined
+  /** This process's start failed (the start-failure card): no hook runs in it, so the hook's condition does not apply
+   *  (the owner's C22; T8.8a fix round 1, K10). */
+  readonly startFailed: boolean
   readonly target: GoBackTarget
   /** Whether "no entry at `updates/applying`" is tested: the offer and `confirm`'s re-test test it; the call's answers
    *  before the lock do not (their own step refuses `UPD-IN-PROGRESS`: §6.10 "Its answers before the lock"). */
   readonly applying: boolean
 }
 
-/** `<t>` while "Go back to version {n}" is offered by §6.10 "When it is offered", else null. Never throws. */
+/** `<t>` while "Go back to version {n}" is offered by §6.10 "When it is offered", else null. On a failed start the hook's
+ *  condition is not tested: no hook runs in that process (C22, K10). Never throws. */
 export async function goBackOffered(input: GoBackOfferInput): Promise<string | null> {
   const { deps, ctx, updatesDir, running, target } = input
   if (!deps.packaged || target.kind !== 'target') return null
   if (!(await confirmedAnywhere(ctx, updatesDir, running))) return null
-  if (!hookPassed(input.hook, ctx.root, running)) return null
+  if (!input.startFailed && !hookPassed(input.hook, ctx.root, running)) return null
   if (input.applying && (await entryAt(ctx, join(updatesDir, APPLYING_FOLDER))) !== false) return null
   for (const name of SCRIPTS) if (!(await regularFile(deps, join(deps.resourcesPath, APPLY_FOLDER, name)))) return null
   return target.version
@@ -417,7 +421,9 @@ async function addedPaths(ctx: ReconcileContext, content: string, list: Readonly
 }
 
 /** One path `added.txt` names: removed when its file is still ours and is no manifest naming a file present on the drive
- *  (W-25 (d)); kept when it is no longer ours or is such a manifest; no entry counts nowhere. */
+ *  (W-25 (d)); kept when it is no longer ours or is such a manifest, or when a parent folder of it is no real folder
+ *  (§6.3's test, as "How it writes" keeps such a path: nothing is removed through a link or a junction; T8.8a fix round
+ *  1, K5); no entry counts nowhere. */
 async function removeAdded(ctx: ReconcileContext, path: string, ours: OursTest, counts: RestoreCounts): Promise<void> {
   const target = drivePath(ctx.root, path)
   const stands = await entryAt(ctx, target)
@@ -425,6 +431,13 @@ async function removeAdded(ctx: ReconcileContext, path: string, ours: OursTest, 
   if (stands === null) {
     counts.failed++
     return
+  }
+  const parts = path.split('/')
+  for (let i = 1; i < parts.length; i++) {
+    if ((await testRealFolder(ctx, join(ctx.root, ...parts.slice(0, i)))) !== 'real') {
+      counts.kept++
+      return
+    }
   }
   const now = await readWhole(ctx.fs, target, ctx.platform, RECONCILE_MAX_FILE_BYTES)
   if (now.kind === 'failed' || now.kind === 'absent') {

@@ -9,7 +9,9 @@
 // What goes in:
 // - the tree of every release tag (`v<SemVer>`), each owned source path that tag holds;
 // - every commit of the default branch's first-parent history that changed an owned source path or a `.gitattributes`
-//   (`--branch`, else refs/remotes/origin/HEAD, else refs/remotes/origin/master; none of them: refused);
+//   (`--branch`; else, on a release run, whose HEAD is a release tag's commit, HEAD's history, never origin/master as
+//   fetched when the job runs; else refs/remotes/origin/HEAD, else refs/remotes/origin/master; none of them: refused;
+//   T8.8a fix round 1, K11 (a));
 // - the working tree's owned source files, whose lines carry the `shipped` mark;
 // - the committed table (the working tree's scripts/release/owned-hashes.txt): the table only grows, so every
 //   (path, sha256) pair it holds stays, with its own label when no fresh generation gives one.
@@ -29,11 +31,15 @@
 //
 // Each line's label (§6.3 "The table's format"): the oldest release tag whose tree holds those bytes at the source path,
 // else the first release tag whose history holds a commit that held them, else apps/desktop/package.json's version.
-// A path with a byte outside printable ASCII, a TAB or a line end, or a part the app's reader refuses, is refused.
+// A path with a byte outside printable ASCII, a TAB or a line end, or a part the app's reader refuses, is refused, and
+// so are two owned paths, current or retired (a fresh generation's and the committed table's), equal after ASCII case
+// folding (K11 (c)): one line names their count and the first pair.
 //
 // --check (the release workflow's payload job, which checks out with full history): writes nothing; fails when a pair
 // of a fresh generation, or a pair of the table the newest release tag holds, is missing from the committed table, or
-// when the committed `shipped` marks are not a fresh generation's. Labels are never compared.
+// when the committed `shipped` marks are not a fresh generation's. On a release run that tag is the newest one strictly
+// below the release (F-4's order), since the committed table is the release tag's own (K11 (b)). Labels are never
+// compared.
 //
 // Git runs by its arguments, without a shell, with --no-replace-objects, without the variables that name another
 // repository (walk-build.mjs's GIT_ENV_DROPPED) and with GIT_NO_LAZY_FETCH=1. The SemVer rules and the start files'
@@ -232,9 +238,16 @@ function generate(repo, branchArg, semver, startFiles) {
     refuse('this git does not know --attr-source (git 2.40 or later is needed)')
   }
 
+  // A release run (T8.8a fix round 1, K11 (a), the owner's C23): HEAD is a release tag's commit (the release job checks
+  // out the tag). The highest such tag is the release; its run reads the history up to HEAD, never origin/master as
+  // fetched when the job runs, which may hold commits made after the tag.
+  const head = gitOk(repo, ['rev-parse', '--verify', '-q', 'HEAD^{commit}'])?.trim() ?? null
+  const releaseTag = tags.filter((t) => t.commit === head).at(-1) ?? null
+
   // The default branch.
   const branch =
     branchArg ??
+    (releaseTag !== null ? 'HEAD' : null) ??
     (gitOk(repo, ['symbolic-ref', '-q', 'refs/remotes/origin/HEAD'])?.trim() || null) ??
     (gitOk(repo, ['rev-parse', '--verify', '-q', 'refs/remotes/origin/master']) !== null ? 'refs/remotes/origin/master' : null)
   if (branch === null) refuse('no default branch: refs/remotes/origin/HEAD and refs/remotes/origin/master are missing; name one with --branch')
@@ -307,7 +320,27 @@ function generate(repo, branchArg, semver, startFiles) {
   for (const [pair, row] of fresh) row.shipped = shipped.has(pair)
   const neverAtTag = [...commitsOf.keys()].filter((p) => !tagLabel.has(p)).length
   const states = new Set([...tagLabel.keys(), ...commitsOf.keys()]).size
-  return { fresh, shipped, tags, commits, states, neverAtTag }
+  return { fresh, shipped, tags, commits, states, neverAtTag, releaseTag }
+}
+
+/** K11 (c) (C23): refuses owned paths, current or retired (a fresh generation's and the committed table's), of which
+ *  two are equal after ASCII case folding: NTFS, APFS and exFAT hold them as one file. One line: the count of such paths
+ *  and the first pair in code-unit order. */
+function refuseCaseTwins(paths) {
+  const byFold = new Map()
+  let first = null
+  for (const path of [...new Set(paths)].sort(byCodeUnit)) {
+    const fold = path.replace(/[A-Z]/g, (c) => c.toLowerCase())
+    const group = byFold.get(fold)
+    if (group === undefined) byFold.set(fold, [path])
+    else {
+      if (first === null) first = [group[0], path]
+      group.push(path)
+    }
+  }
+  if (first === null) return
+  const count = [...byFold.values()].filter((group) => group.length > 1).reduce((n, group) => n + group.length, 0)
+  refuse(`${count} owned paths equal another after ASCII case folding, first: ${JSON.stringify(first[0])} and ${JSON.stringify(first[1])}`)
 }
 
 // ---- main
@@ -331,6 +364,7 @@ async function main() {
     const tableFile = join(args.repo, ...TABLE_REL.split('/'))
     const committed = existsSync(tableFile) ? parseTable(readFileSync(tableFile, 'latin1'), 'the committed table') : null
     const g = generate(args.repo, args.branch, semver, startFiles)
+    refuseCaseTwins([...[...g.fresh.values()].map((r) => r.path), ...[...(committed?.values() ?? [])].map((r) => r.path)])
 
     if (args.check) {
       const problems = []
@@ -341,8 +375,11 @@ async function main() {
         const marked = new Set([...committed].filter(([, r]) => r.shipped).map(([pair]) => pair))
         const wrong = [...new Set([...marked, ...g.shipped])].filter((pair) => marked.has(pair) !== g.shipped.has(pair))
         if (wrong.length > 0) problems.push(`${wrong.length} shipped mark(s) differ from a fresh generation's, first: ${wrong[0].replace('\t', ' ')}`)
-        const newest = g.tags[g.tags.length - 1]
-        const held = gitOk(args.repo, ['cat-file', 'blob', `${newest.commit}:${TABLE_REL}`])
+        // K11 (b) (C23): on a release run the committed table is the release tag's own, so the guard compares with the
+        // newest release tag strictly below the version released (F-4's order); otherwise with the newest release tag.
+        const below = g.releaseTag === null ? g.tags : g.tags.filter((t) => semver.compareSemver(t.parsed, g.releaseTag.parsed) < 0)
+        const newest = below.at(-1)
+        const held = newest === undefined ? null : gitOk(args.repo, ['cat-file', 'blob', `${newest.commit}:${TABLE_REL}`])
         if (held !== null) {
           const lostOfTag = [...parseTable(held, `the newest release tag's (${newest.name}) table`).keys()].filter((pair) => !committed.has(pair))
           if (lostOfTag.length > 0) problems.push(`${lostOfTag.length} pair(s) of the newest release tag's (${newest.name}) table are missing, first: ${lostOfTag[0].replace('\t', ' ')}`)

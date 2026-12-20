@@ -3,7 +3,7 @@ import { Banner, Button } from '../../components'
 import { useT } from '../../i18n'
 import { inNameOrder } from '../../lib/collation'
 import { computeDownloadGate } from '../../lib/downloadGate'
-import { fmtDiskGb } from '@shared/format'
+import { fmtDiskGb, fmtDiskSize } from '@shared/format'
 import type { AfterUpdateChange, AfterUpdateInfo, PolicyStatus } from '@shared/types'
 import type { UpdatesStatus } from '@shared/updates/import-types'
 import { StatusRegion, type Said } from './StatusRegion'
@@ -266,7 +266,7 @@ export function AfterUpdateCard({ place, status: given, slot, onNavigate }: Afte
                     {repointed.map((c) => (
                       <li key={c.id}>
                         {c.sizeBytes !== null && c.sizeBytes > 0
-                          ? t('updates.after.models.redownload', { name: c.name, size: fmtDiskGb(c.sizeBytes, lang) })
+                          ? t('updates.after.models.redownload', { name: c.name, size: fmtDiskSize(c.sizeBytes, lang) })
                           : t('updates.after.models.redownloadNoSize', { name: c.name })}
                       </li>
                     ))}

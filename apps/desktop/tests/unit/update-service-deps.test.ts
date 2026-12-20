@@ -478,7 +478,8 @@ describe('update-service-deps: the post-update hook prunes this Mac\u{2019}s app
     writeFileSync(join(updatesDir, 'confirmed', '1.1.0_darwin'), '')
     mkdirSync(join(root, 'config'))
     writeFileSync(join(root, 'config', 'drive-release.json'), '{"format":1,"app_version":"1.1.0","highest_version_seen":"1.1.0"}')
-    const { env } = envOf({ version: '1.1.0', process: { platform: 'darwin', getSystemVersion: () => '15.1' } })
+    // T8.8a fix round 1, K3 (a recorded setup change): the hook runs in a packaged app only. _Was:_ `isPackaged` false.
+    const { env } = envOf({ version: '1.1.0', packaged: true, process: { platform: 'darwin', getSystemVersion: () => '15.1' } })
     const hook = updateServiceDepsFor(env)(null).postUpdate!
     const lines: string[] = []
     await hook.run({
@@ -493,6 +494,40 @@ describe('update-service-deps: the post-update hook prunes this Mac\u{2019}s app
     })
     expect(readdirSync(cache).sort()).toEqual(['HilbertRaum-1.1.0-mac-arm64.app', live].sort())
     expect(lines).toEqual(['cache-pruned caches=1 partials=1 kept=0'])
+  })
+})
+
+// T8.8a fix round 1, K3 (review r6 F1; record §6.9 "The trigger", F-22 "a packaged app"): the hook these deps make runs
+// only when `app.isPackaged`, as "Go back" is offered only then. A development run on Linux started with
+// HILBERTRAUM_DRIVE_ROOT at a drive counts as the drive's own app, so without the gate its hook rewrote that drive.
+describe('update-service-deps: the post-update hook runs in a packaged app only (T8.8a fix round 1, K3)', () => {
+  it.each([
+    [false, []],
+    [true, ['reverified', 'reconciled']]
+  ] as const)('`app.isPackaged` %s, on Linux, the drive app by HILBERTRAUM_DRIVE_ROOT, this version confirmed: the hook\u{2019}s lines %j', async (packaged, events) => {
+    const resources = tempRoot('update-service-deps-k3-resources')
+    mkdirSync(join(resources, 'model-manifests'))
+    const root = tempRoot('update-service-deps-k3-drive')
+    const updatesDir = join(root, 'updates')
+    mkdirSync(join(updatesDir, 'confirmed'), { recursive: true })
+    writeFileSync(join(updatesDir, 'confirmed', '1.1.0_linux'), '')
+    vi.stubEnv('HILBERTRAUM_DRIVE_ROOT', root)
+    const { env } = envOf({ version: '1.1.0', packaged, process: { platform: 'linux', getSystemVersion: () => '6.8', resourcesPath: resources } })
+    const deps = updateServiceDepsFor(env)(resolvePaths({ envRoot: root, fallbackRoot: root }))
+    expect(deps.handoff.driveApp(), 'the drive\u{2019}s own app, by HILBERTRAUM_DRIVE_ROOT').toBe(true)
+    const lines: string[] = []
+    await deps.postUpdate!.run({
+      root,
+      updatesDir,
+      platform: 'linux',
+      system: 'linux',
+      runningVersion: '1.1.0',
+      keys: [],
+      envelopes: new Map(),
+      log: (event) => lines.push(event)
+    })
+    expect(lines.filter((event) => event === 'reverified' || event === 'reconciled')).toEqual(events)
+    expect(deps.postUpdate!.state().hook, 'the trigger held').toBe(packaged)
   })
 })
 
