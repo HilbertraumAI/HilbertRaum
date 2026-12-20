@@ -1292,10 +1292,10 @@ export const it: UiCatalog<'it'> = {
   'models.engineProblem.filesDamagedReinstall':
     'Alcuni file del motore su questa unità mancano o sono danneggiati. Installa di nuovo il ' +
     'motore per sostituirli.',
-  'models.engineProblem.pinTitle': 'The files of the new AI engine are damaged',
-  'models.engineProblem.pinVoiceTitle': 'The files of the new voice engine are damaged.',
+  'models.engineProblem.pinTitle': 'I file del nuovo motore IA sono danneggiati',
+  'models.engineProblem.pinVoiceTitle': 'I file del nuovo motore vocale sono danneggiati.',
   'models.engineProblem.pinKeepsWorking':
-    'Until then, HilbertRaum keeps working with the current engine.',
+    'Nel frattempo HilbertRaum continua a funzionare con il motore usato finora.',
   'models.engineProblem.filesDamagedAfterInstall':
     'Il motore è appena stato installato e ancora non riesce ad avviarsi, quindi probabilmente ' +
     'la causa non sono i suoi file. La guida alla risoluzione dei problemi spiega cos’altro ' +
@@ -3181,7 +3181,7 @@ export const it: UiCatalog<'it'> = {
     'quel sistema quando usi l’unità su un computer di quel tipo.',
   'updates.engine.confirm.fileHint':
     'Ogni file che scegli viene copiato sull’unità e, prima dell’uso, controllato con il checksum ' +
-    'previsto. I tuoi file non vengono modificati e non serve l’accesso a Internet.',
+    'previsto. I tuoi file originali non vengono modificati e non serve l’accesso a Internet.',
   'updates.engine.confirm.fileHow':
     'Su un altro computer, scarica i file elencati qui dagli indirizzi indicati e portali su questo ' +
     'computer così come sono. Poi sceglili tutti in una volta nella finestra che si apre subito dopo.',

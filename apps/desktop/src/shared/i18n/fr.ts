@@ -1336,10 +1336,10 @@ export const fr: UiCatalog<'fr'> = {
   'models.engineProblem.filesDamagedReinstall':
     'Certains fichiers du moteur sur ce disque sont manquants ou endommagés. Réinstallez-le pour ' +
     'les remplacer.',
-  'models.engineProblem.pinTitle': 'The files of the new AI engine are damaged',
-  'models.engineProblem.pinVoiceTitle': 'The files of the new voice engine are damaged.',
+  'models.engineProblem.pinTitle': 'Les fichiers du nouveau moteur d’IA sont endommagés',
+  'models.engineProblem.pinVoiceTitle': 'Les fichiers du nouveau moteur vocal sont endommagés.',
   'models.engineProblem.pinKeepsWorking':
-    'Until then, HilbertRaum keeps working with the current engine.',
+    'En attendant, HilbertRaum continue de fonctionner avec le moteur utilisé jusqu’ici.',
   'models.engineProblem.filesDamagedAfterInstall':
     'Le moteur vient d’être installé et ne peut toujours pas démarrer\u00A0: ses fichiers ne ' +
     'sont donc probablement pas en cause. Le guide de dépannage explique quoi vérifier d’autre.',

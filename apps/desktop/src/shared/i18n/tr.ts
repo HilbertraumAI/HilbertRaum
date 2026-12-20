@@ -1182,10 +1182,10 @@ export const tr: UiCatalog<'tr'> = {
   'models.engineProblem.filesDamagedReinstall':
     'Motorun bu sürücüdeki bazı dosyaları eksik veya hasarlı. Bu dosyaları yenileriyle ' +
     'değiştirmek için motoru yeniden kurun.',
-  'models.engineProblem.pinTitle': 'The files of the new AI engine are damaged',
-  'models.engineProblem.pinVoiceTitle': 'The files of the new voice engine are damaged.',
+  'models.engineProblem.pinTitle': 'Yeni yapay zekâ motorunun dosyaları hasarlı',
+  'models.engineProblem.pinVoiceTitle': 'Yeni ses motorunun dosyaları hasarlı.',
   'models.engineProblem.pinKeepsWorking':
-    'Until then, HilbertRaum keeps working with the current engine.',
+    'O zamana kadar HilbertRaum mevcut motorla çalışmaya devam eder.',
   'models.engineProblem.filesDamagedAfterInstall':
     'Motor az önce kuruldu ve yine de başlayamıyor; bu yüzden sorunun nedeni büyük olasılıkla ' +
     'dosyaları değil. Başka neleri kontrol edebileceğinizi sorun giderme kılavuzu açıklar.',

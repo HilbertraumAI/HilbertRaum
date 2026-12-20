@@ -1293,10 +1293,10 @@ export const ru: UiCatalog<'ru'> = {
   'models.engineProblem.filesDamagedReinstall':
     'Некоторые файлы движка на этом диске отсутствуют или повреждены. Установите движок заново, ' +
     'чтобы заменить их.',
-  'models.engineProblem.pinTitle': 'The files of the new AI engine are damaged',
-  'models.engineProblem.pinVoiceTitle': 'The files of the new voice engine are damaged.',
+  'models.engineProblem.pinTitle': 'Файлы нового ИИ-движка повреждены',
+  'models.engineProblem.pinVoiceTitle': 'Файлы нового голосового движка повреждены.',
   'models.engineProblem.pinKeepsWorking':
-    'Until then, HilbertRaum keeps working with the current engine.',
+    'До тех пор HilbertRaum продолжает работать с прежним движком.',
   'models.engineProblem.filesDamagedAfterInstall':
     'Движок только что установлен, но все равно не запускается, поэтому дело, скорее всего, не в ' +
     'его файлах. Что еще можно проверить, описано в руководстве по устранению неполадок.',

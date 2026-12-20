@@ -1228,10 +1228,10 @@ export const nl: UiCatalog<'nl'> = {
   'models.engineProblem.filesDamagedReinstall':
     'Een deel van de bestanden van de engine op deze schijf ontbreekt of is beschadigd. ' +
     'Installeer de engine opnieuw om die bestanden te vervangen.',
-  'models.engineProblem.pinTitle': 'The files of the new AI engine are damaged',
-  'models.engineProblem.pinVoiceTitle': 'The files of the new voice engine are damaged.',
+  'models.engineProblem.pinTitle': 'De bestanden van de nieuwe AI-engine zijn beschadigd',
+  'models.engineProblem.pinVoiceTitle': 'De bestanden van de nieuwe spraakengine zijn beschadigd.',
   'models.engineProblem.pinKeepsWorking':
-    'Until then, HilbertRaum keeps working with the current engine.',
+    'Tot die tijd blijft HilbertRaum werken met de engine die nu in gebruik is.',
   'models.engineProblem.filesDamagedAfterInstall':
     'De engine is net geïnstalleerd en kan nog steeds niet starten, dus de bestanden zijn ' +
     'waarschijnlijk niet de oorzaak. In de handleiding voor probleemoplossing staat wat je ' +
@@ -3050,8 +3050,8 @@ export const nl: UiCatalog<'nl'> = {
     'scherm AI-model.',
   'updates.engine.text': 'Deze update brengt ook een nieuwe AI-engine mee.',
   'updates.engine.how':
-    'HilbertRaum kan de nieuwe AI-engine één keer downloaden, waarvoor internettoegang nodig is, of ' +
-    'je kunt de engine vanuit een bestand installeren. Tot die tijd blijft HilbertRaum werken met de ' +
+    'HilbertRaum kan de nieuwe engine één keer downloaden, waarvoor internettoegang nodig is, of je ' +
+    'kunt de engine vanuit een bestand installeren. Tot die tijd blijft HilbertRaum werken met de ' +
     'engine die nu in gebruik is.',
   'updates.engine.interrupted':
     'Het installeren van de nieuwe AI-engine is de vorige keer niet afgerond. HilbertRaum heeft de ' +

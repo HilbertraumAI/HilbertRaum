@@ -1308,10 +1308,10 @@ export const pl: UiCatalog<'pl'> = {
   'models.engineProblem.filesDamagedReinstall':
     'Brakuje niektórych jego plików na tym dysku albo są one uszkodzone. Zainstaluj go ponownie, ' +
     'aby je zastąpić.',
-  'models.engineProblem.pinTitle': 'The files of the new AI engine are damaged',
-  'models.engineProblem.pinVoiceTitle': 'The files of the new voice engine are damaged.',
+  'models.engineProblem.pinTitle': 'Pliki nowego silnika AI są uszkodzone',
+  'models.engineProblem.pinVoiceTitle': 'Pliki nowego silnika mowy są uszkodzone.',
   'models.engineProblem.pinKeepsWorking':
-    'Until then, HilbertRaum keeps working with the current engine.',
+    'Do tego czasu HilbertRaum działa dalej z dotychczasowym silnikiem.',
   'models.engineProblem.filesDamagedAfterInstall':
     'Został właśnie zainstalowany i nadal nie może się uruchomić, więc jego pliki raczej nie są ' +
     'przyczyną. Instrukcja rozwiązywania problemów wyjaśnia, co jeszcze sprawdzić.',

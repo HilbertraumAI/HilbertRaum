@@ -1312,10 +1312,10 @@ export const uk: UiCatalog<'uk'> = {
   'models.engineProblem.filesDamagedReinstall':
     'Деякі його файли на цьому диску відсутні або пошкоджені. Встановіть його ще раз, щоб ' +
     'замінити їх.',
-  'models.engineProblem.pinTitle': 'The files of the new AI engine are damaged',
-  'models.engineProblem.pinVoiceTitle': 'The files of the new voice engine are damaged.',
+  'models.engineProblem.pinTitle': 'Файли нового ШІ-рушія пошкоджені',
+  'models.engineProblem.pinVoiceTitle': 'Файли нового рушія мовлення пошкоджені.',
   'models.engineProblem.pinKeepsWorking':
-    'Until then, HilbertRaum keeps working with the current engine.',
+    'До того часу HilbertRaum продовжує працювати з наявним рушієм.',
   'models.engineProblem.filesDamagedAfterInstall':
     'Його щойно встановлено, але він і далі не може запуститися, тож причина, найімовірніше, не ' +
     'в його файлах. У посібнику з усунення несправностей пояснено, що ще варто перевірити.',
