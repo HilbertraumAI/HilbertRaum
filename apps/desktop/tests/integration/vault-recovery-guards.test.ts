@@ -74,7 +74,7 @@ const failures = vi.hoisted(() => ({
   /** openSync throws EBUSY for any `.recovery` path (an AV hold without FILE_SHARE_READ):
    *  `fileHasSqliteHeader`'s probe throws, and so does `shredFile`'s overwrite open. */
   openThrowOnRecoveryPath: false,
-  /** rmSync throws EPERM for any `.recovery` path (a hold without FILE_SHARE_DELETE). `shredFile`
+  /** The unlink throws EPERM for any `.recovery` path (a hold without FILE_SHARE_DELETE). `shredFile`
    *  swallows a failed overwrite AND a failed unlink, so this is the wrapper that actually keeps
    *  a spent leftover sitting on the rename target (#242). */
   rmThrowOnRecoveryPath: false,
@@ -139,7 +139,7 @@ const failures = vi.hoisted(() => ({
   lstatThrow: null as { path: string; code: string } | null,
   /** #1014 round 4: realpathSync throws this error code for exactly this path while set. */
   realpathThrow: null as { path: string; code: string } | null,
-  /** #1014 round 6: rmSync throws this error code for exactly this path while set: a file another program holds without
+  /** #1014 round 6: the unlink throws this error code for exactly this path while set: a file another program holds without
    *  delete sharing (the rotated log, the journal itself). */
   rmThrowFor: null as { path: string; code: string } | null,
   /** #1001 review round 3: the descriptors opened on a staged document or image copy, and the bytes read through them:
@@ -157,7 +157,7 @@ const failures = vi.hoisted(() => ({
    *  journal and its removal throw EBUSY (it still reads); `exclusive` (review F1): its read throws EBUSY as well (a hold
    *  with no read sharing). */
   holdJournalAfterStagedEnc: false as false | 'write' | 'exclusive',
-  /** #1027 code review CR1-1: `.enc` itself is held with no write or delete sharing (openSync and rmSync throw EBUSY for
+  /** #1027 code review CR1-1: `.enc` itself is held with no write or delete sharing (openSync and unlinkSync throw EBUSY for
    *  it) while set, until the staged database's rename has been refused twice (the swap and its retry): a hold that
    *  outlasts the swap and ends before the change saves `.enc`. */
   holdEncUntilSwapGivesUp: false,
@@ -169,7 +169,7 @@ const failures = vi.hoisted(() => ({
   hits: {
     renameSync: 0,
     openSync: 0,
-    rmSync: 0,
+    unlinkSync: 0,
     writeSync: 0,
     openSyncWal: 0,
     statSync: 0,
@@ -320,13 +320,15 @@ vi.mock('node:fs', async (importOriginal) => {
       if (isStagedSidecar(path)) failures.stagedSidecarFds.add(fd)
       return fd
     }),
-    rmSync: vi.fn((path: Parameters<typeof actual.rmSync>[0], options?: Parameters<typeof actual.rmSync>[1]) => {
+    // #1112: the vault removes a file with `removeSync` (`src/main/services/fs-remove.ts`), which unlinks it, so a hold
+    // that refuses the removal is injected here, where every removal of a file and of a link arrives.
+    unlinkSync: vi.fn((path: Parameters<typeof actual.unlinkSync>[0]) => {
       if (failures.rmThrowOnRecoveryPath && isRecovery(path)) {
-        failures.hits.rmSync += 1
+        failures.hits.unlinkSync += 1
         throw errnoError('EPERM', 'EPERM: operation not permitted, unlink (held .recovery)')
       }
       if (failures.rmThrowFor !== null && String(path) === failures.rmThrowFor.path) {
-        failures.hits.rmSync += 1
+        failures.hits.unlinkSync += 1
         throw errnoError(failures.rmThrowFor.code, `${failures.rmThrowFor.code}: unlink (a held file)`)
       }
       if (failures.holdEncUntilSwapGivesUp && failures.hits.renameStagedEnc < 2 && isEnc(path)) {
@@ -337,7 +339,7 @@ vi.mock('node:fs', async (importOriginal) => {
         failures.hits.journalHeld += 1
         throw errnoError('EBUSY', 'EBUSY: unlink (the held rekey journal)')
       }
-      return actual.rmSync(path, options)
+      return actual.unlinkSync(path)
     }),
     readFileSync: vi.fn((path: Parameters<typeof actual.readFileSync>[0], ...rest: unknown[]) => {
       if (
@@ -486,7 +488,7 @@ beforeEach(() => {
   failures.hits = {
     renameSync: 0,
     openSync: 0,
-    rmSync: 0,
+    unlinkSync: 0,
     writeSync: 0,
     openSyncWal: 0,
     statSync: 0,
@@ -540,7 +542,7 @@ describe('`.recovery` guards (full-audit 2026-07-12 REL-1/REL-2)', () => {
       const ctl = new WorkspaceController(vp, ENCRYPTION_REQUIRED, false)
       ctl.init()
       // Both injections were reached.
-      expect(failures.hits.rmSync).toBeGreaterThan(0)
+      expect(failures.hits.unlinkSync).toBeGreaterThan(0)
       expect(failures.hits.renameSync).toBeGreaterThan(0)
 
       // Before #242: the rename threw into the swallowing catch and `shredStalePlaintext`
@@ -660,7 +662,7 @@ describe('a held .recovery: the startup salvage refuses to sweep instead of losi
       ctl.init()
       // All three injections were reached: the overwrite open, the unlink, the rename.
       expect(failures.hits.openSync).toBeGreaterThan(0)
-      expect(failures.hits.rmSync).toBeGreaterThan(0)
+      expect(failures.hits.unlinkSync).toBeGreaterThan(0)
       expect(failures.hits.renameSync).toBeGreaterThan(0)
 
       // Before #242 the working file was gone here (shredded by the sweep) and the unlock
@@ -714,7 +716,7 @@ describe('a held .recovery: the startup salvage refuses to sweep instead of losi
     expect(failures.hits).toEqual({
       renameSync: 0,
       openSync: 0,
-      rmSync: 0,
+      unlinkSync: 0,
       writeSync: 0,
       openSyncWal: 0,
       statSync: 0,
@@ -1373,7 +1375,7 @@ describe('a staged database the unlock cannot read (#973)', () => {
     expect(getSettings(ctl.requireDb()).contextTokens).toBe(6262)
     expect(ctl.takeStageOutcome()).toBe('left')
     expect(existsSync(staged), 'the stage the unlock could not delete').toBe(true)
-    expect(failures.hits.rmSync).toBeGreaterThan(0)
+    expect(failures.hits.unlinkSync).toBeGreaterThan(0)
     ctl.lock()
     expect(existsSync(staged), 'the stage after the lock').toBe(false)
   })
@@ -1855,7 +1857,7 @@ describe("a staged copy the journal lists that the start cannot swap in (#1015)"
       failures.rmThrowFor = null
       failures.renameThrowForStage = null
     }
-    expect(failures.hits.rmSync).toBeGreaterThan(0)
+    expect(failures.hits.unlinkSync).toBeGreaterThan(0)
     expect(first.isRecoveryBlocked()).toBe(true)
     expect(readFileSync(rotated, 'utf8'), 'the held log').toBe('a log under the retired key')
     expect(JSON.parse(readFileSync(journal, 'utf8'))).toEqual({ version: 1, staged: [staged], remove: ['app.1.log.enc'] })
@@ -1883,7 +1885,7 @@ describe("a staged copy the journal lists that the start cannot swap in (#1015)"
     } finally {
       failures.rmThrowFor = null
     }
-    expect(failures.hits.rmSync).toBeGreaterThan(0)
+    expect(failures.hits.unlinkSync).toBeGreaterThan(0)
     expect(ctl.isRecoveryBlocked()).toBe(true)
     expect(ctl.takeJournalRefusals()).toBe(1)
   })
@@ -2564,7 +2566,7 @@ describe('a password change whose staged database cannot be moved into place (#1
     expect(dataKeys.generated).toHaveLength(1)
     expect(dataKeys.generated[0].every((byte) => byte === 0), 'the new data key').toBe(true)
     expect(failures.hits.openThrowFor).toBeGreaterThan(0)
-    expect(failures.hits.rmSync).toBeGreaterThan(0)
+    expect(failures.hits.unlinkSync).toBeGreaterThan(0)
     expect(existsSync(staged), 'the stage the rollback could not delete').toBe(true)
     ctl.lock()
     const next = unlockedController(vp, 'pw') // the key file is still v1: the start discards the stage

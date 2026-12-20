@@ -12645,7 +12645,7 @@ observed `console.log` values):
 | B1 | SEC-12 | `tests/unit/shutdown.test.ts:303-395` — the second `will-quit` IS prevented; exit only from the finally (lock → reap → exit); the 30 s deadline with the lock outside the race | that Electron re-emits `will-quit` after a prevented one (documentation-derived; the fake harness cannot express `defaultPrevented`, so the handler ran over an event stub) |
 | B2 | SEC-10 | `tests/integration/lock-admission-race.test.ts` "#237" describes (`:871`, `:968`) — a parked photo preview (`gatedOcrEngine`, no-op `suspend()`) across a real encrypted vault, real IPC, real `performShutdown`; `tick` = `setTimeout(r, 1)` | that residue survives a real process exit (asserted at `performShutdown` resolution); pdf/docx/txt parses (no injection seam — they are sweep-bounded); the real tesseract `suspend()` gives the photo path a partial mitigation the fake removed |
 | B3 | REL-5 | `tests/integration/password-change.test.ts` "#241" describes (`CUTS` `:489`) — `legacyV1` vault, two images via the real writer, an out-of-store copy, real `changePassword`, lock, fresh controller; crash cuts at every journal step over every class | that any real user has a v1 vault (v2 envelope 2026-06-11; first public release v0.1.50 2026-07-12; the tester pre-release v0.1.46 of 2026-07-10 post-dates the envelope) |
-| B4 | REL-8 | `tests/integration/vault-recovery-guards.test.ts` "#242" cases (`:242`, `:278`; `holdRecovery` arms `openSync`→EBUSY, `rmSync`→EPERM, `renameSync`→EPERM together, hit-counted) | that a real AV/indexer hold produces exactly this fault set |
+| B4 | REL-8 | `tests/integration/vault-recovery-guards.test.ts` "#242" cases (`:242`, `:278`; `holdRecovery` arms `openSync`→EBUSY, `unlinkSync`→EPERM (`rmSync` until #1112), `renameSync`→EPERM together, hit-counted) | that a real AV/indexer hold produces exactly this fault set |
 | B5 | GAP-4 | `tests/integration/commercial-drive.test.ts:762,776` + `script-execution.test.ts` (the scripts executed) | — (the paper's "19 push sites per script" was 20; none concerned the app — the conclusion stood) |
 | B6 | SEC-9 / NEW-2 | `tests/integration/skills-ipc.test.ts` "picker token binds preview/import to the OS dialog (#240)" — EMPTY fs call log for a non-token string, junk or a spent token; `{ token, path }`; the junction-loop / depth-50 / width-500 inequalities kept | anything about UNC/SMB — no UNC string exists in any test, by rule (never pass a UNC path to a real fs call) |
 | B7 | SEC-5 | `tests/unit/settings-write-gate.test.ts` "#251" describe (`:354`; A–F landed with A and E red before the fix; since 2026-11-16 three rows: A, the read-allowlist row and the byte-cap row, which together hold both halves of E) | — |
@@ -17345,12 +17345,14 @@ copies that build and test tools download with move with it, lockfile only, at t
 ### §7 Found on the way
 
 - **Electron's `fs.rmSync` leaves a delete-pending name on Windows.** In Electron's Node (43.8.10 and
-  43.10.1 alike), `rmSync` of a file the process still holds open returns, and the name is gone from a
-  listing, but `renameSync` onto that name fails with EPERM until the handle closes. Host Node's
+  43.10.1 alike), `rmSync` of a file the process still holds open returns, but the name stays (it is
+  still listed; this record first said otherwise, corrected by #1112 §1), and `renameSync` onto it
+  fails with EPERM until the handle closes. Host Node's
   `rmSync`, and `unlinkSync` on both, let the rename through. `vault-recovery-guards.test.ts` "a swap
   that leaves the old v1 .enc in place, held until it gives up" (#1027) therefore gets
   `{ code: 'EPERM', saved: false }` under Electron and passes in CI, which runs host Node. Not caused
-  by this wave; the packaged app takes the Electron path. Filed as #1112.
+  by this wave; the packaged app takes the Electron path. Filed as #1112, fixed by "File removal under
+  Electron's Node — design record (#1112)".
 - **#124 and #126 were never dismissed.** DEP-7 §1 records them as dismissed, but both were still
   open and untouched since 2026-10-12. §3 fixes them; they close once master has katex 0.19.1.
 
@@ -17360,7 +17362,68 @@ copies that build and test tools download with move with it, lockfile only, at t
   (DEP-6 §15).
 - tar 8, glob 14 and minimatch 11 wait until electron-builder and `@electron/asar` accept them; the
   §5 dismissals until then.
-- The `rmSync` gap of §7: #1112.
+- The `rmSync` gap of §7: #1112, fixed (next record).
+
+## File removal under Electron's Node — design record (#1112)
+
+_2026-12-20, branch `fix/1112-unlink-held-files`. Code that ships removes files and folders with
+`removeSync` (`apps/desktop/src/main/services/fs-remove.ts`), never `fs.rmSync`._
+
+### §1 The defect
+
+- **The cause.** From Node 23 on, `fs.rmSync` is C++ (`RmSync` in `src/node_file.cc`) on
+  `std::filesystem::remove` / `remove_all`. Node's own Windows build links Microsoft's STL, whose
+  remove asks for POSIX semantics (`FILE_DISPOSITION_FLAG_POSIX_SEMANTICS`): the name goes at once,
+  even while another handle holds the file. Electron builds Node against Chromium's libc++, whose
+  remove (`libcxx/src/filesystem/posix_compat.h`) sets the plain delete disposition: the name stays
+  "delete pending" until the last handle closes. `unlinkSync` and `rmdirSync` go through libuv
+  (1.52.1, `src/win/fs.c`), which asks for POSIX semantics on both runtimes; async `fs.rm` is still
+  Node's JavaScript rimraf on top of them.
+- **Measured** on Windows 11, host Node 24.23.0 against Electron 43.10.1 (Node 24.24.0), the file
+  held open by the same process, as an antivirus scan holds it (delete sharing on):
+
+  | Case | Host Node `rmSync` | Electron `rmSync` | `unlinkSync`, `fs.promises.rm` (both) |
+  |---|---|---|---|
+  | a held file, then a rename onto its name | ok | name still listed; rename EPERM | ok |
+  | a held file, then a new file at its name (`wx`) | ok | EPERM | ok |
+  | a folder holding a held file, `recursive` | ok | ENOTEMPTY (EPERM with retries); folder stays, `mkdir` EEXIST | ok |
+  | a read-only file | ok | EPERM | `unlinkSync` ok |
+
+  The first row was also EPERM on stock Electron 43.8.10. CI runs host Node, so every suite passed.
+- **What it did in the app.** A password change whose old `.enc` an antivirus held could not rename
+  the re-encrypted file into place and left it for the next lock (#1027's `saved: false` path); an
+  engine (`runtime-download.ts`), skill (`skills/installer.ts`, `skills/registry.ts`) or knowledge-pack
+  folder (`zim/packs.ts`) holding a held file was not removed; a read-only file was not deleted.
+
+### §2 Decisions
+
+- **One helper with `rmSync`'s options.** `removeSync(path, { force?, recursive? })` is a port of
+  Node 22's JavaScript `rimrafSync` (`lib/internal/fs/rimraf.js`): `lstat` first, a file or link by
+  `unlinkSync` (a junction is removed as a link, never followed), a folder by `rmdirSync`, emptied
+  child by child when it is not empty, and a Windows EPERM answered by `chmod 0o666` and one more try.
+  A folder without `recursive` throws `ERR_FS_EISDIR`, as `rmSync` does. The 33 synchronous calls in
+  nine files changed only their name.
+- **No retries.** No synchronous caller passed `maxRetries`, and a synchronous wait would block the
+  main process. The deletes that retry already use async `rm` through `removeRetry`
+  (`fs-retry.ts`), which is unaffected.
+- **Not async `rm` everywhere.** Most calls sit on synchronous lock, quit and recovery paths.
+
+### §3 Guards
+
+- `tests/unit/fs-remove.test.ts`, three layers:
+  - the contract on the suite's runtime (absent paths, `ERR_FS_EISDIR`, trees, read-only files, a
+    junction removed as a link, a held file's name free at once);
+  - the four §1 cases in a real Electron main process (`tests/helpers/fsRemoveSmokeRunner.ts`), which
+    skip where the Electron binary is absent, as in CI (#795);
+  - a scan of `apps/desktop/src` that fails on any `rmSync` outside a comment: the only check CI can
+    run against the call coming back.
+- `vault-recovery-guards.test.ts` injects its holds at `unlinkSync`, where every file removal now
+  arrives. Under Electron 43.10.1's Node it passes 69 of 69 (the #1027 row failed before).
+- Two mutations, each red and reverted: `unlinkSync` swapped back for `rmSync` inside `removeSync`
+  (three Electron rows show §1's EPERM, ENOTEMPTY and EEXIST; the read-only row stays green
+  through the EPERM fallback), and one `rmSync` call put back in `logging.ts` (the scan).
+- **Not done: running the vault suites under Electron in CI.** CI deliberately never downloads the
+  Electron binary (#795); reversing that is the owner's call.
 
 ## App scheme `hilbertraum://app/` — design record (#560)
 

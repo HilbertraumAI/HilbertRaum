@@ -4,7 +4,6 @@ import {
   existsSync,
   readdirSync,
   mkdirSync,
-  rmSync,
   renameSync,
   statSync,
   lstatSync,
@@ -26,6 +25,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep, win32 } fr
 import { isDeepStrictEqual } from 'node:util'
 import { freeBytesSync } from './disk-space'
 import { causeFailure, isFileError, type CauseFailure } from './failure-for-log'
+import { removeSync } from './fs-remove'
 import { tMain } from './i18n'
 import { canonicalLeafFor } from './ingestion/stored-copy-leaf'
 import { perfMark, perfMs } from './perf'
@@ -676,7 +676,7 @@ export function encryptFile(srcPath: string, destPath: string, key: Buffer): voi
     // Walk round: best-effort, as `encryptFileAsync`'s is. A temp this cannot remove (a directory at its name, a hold)
     // threw `ERR_FS_EISDIR` from `rm` here and replaced the error being reported (an `open` EISDIR, an ENOSPC).
     try {
-      rmSync(tmp, { force: true })
+      removeSync(tmp, { force: true })
     } catch {
       /* the encrypt's own failure is the one that propagates */
     }
@@ -1002,12 +1002,14 @@ export function shredFile(path: string): void {
 /**
  * #1014: the unlink that ends every shred, by the name only. A link goes by `unlink`, which removes the link itself, a
  * Windows junction included (review R3: `rm` refuses a junction as a folder, so it stayed, and a swap onto that name
- * then blocked every start); never a recursive remove. A file goes by `rm`, as before. Best-effort.
+ * then blocked every start); never a recursive remove. A file goes by `removeSync`, so its name is free at once even
+ * while another program still holds the file (#1112: in the app, `rmSync` left the name "delete pending", and the swap's
+ * rename onto it failed with EPERM). Best-effort.
  */
 function removeShredName(path: string, name: ShredName): void {
   try {
     if (name.kind === 'name-only') unlinkSync(path)
-    else rmSync(path, { force: true })
+    else removeSync(path, { force: true })
   } catch {
     /* best-effort */
   }
@@ -1551,7 +1553,7 @@ function writeWorkingCopyLostMarker(
     // Best-effort, as `encryptFile`'s (#975 review nit): a temp this cannot remove (a directory at its name, a hold)
     // threw from `rm` here and replaced the error being reported.
     try {
-      rmSync(tmp, { force: true })
+      removeSync(tmp, { force: true })
     } catch {
       /* the write's own failure is the one that propagates */
     }
@@ -1563,7 +1565,7 @@ function writeWorkingCopyLostMarker(
 function removeWorkingCopyLostMarker(vaultPaths: VaultPaths): void {
   if (readWorkingCopyLostMarker(vaultPaths).kind !== 'current') return
   try {
-    rmSync(workingCopyLostPath(vaultPaths), { force: true })
+    removeSync(workingCopyLostPath(vaultPaths), { force: true })
   } catch {
     /* best-effort: a marker left behind names a snapshot the next lock replaces, so it expires there */
   }
@@ -1805,11 +1807,11 @@ function clearRekeyJournal(vaultPaths: VaultPaths, journal: RekeyJournalRead | n
   const path = rekeyJournalPath(vaultPaths)
   removeTempName(`${path}.tmp`)
   if (journal?.corrupt && existsSync(path)) {
-    rmSync(`${path}.corrupt`, { force: true })
+    removeSync(`${path}.corrupt`, { force: true })
     renameSync(path, `${path}.corrupt`)
     return
   }
-  rmSync(path, { force: true })
+  removeSync(path, { force: true })
 }
 
 /**
@@ -1850,14 +1852,14 @@ function settleRekeyJournal(vaultPaths: VaultPaths, journal: RekeyJournalRead | 
 /** #1015 round 3: remove a write temp of the rekey recovery (the staged database's `.enc.new.tmp`, the journal's, a
  *  stage's `<file>.new.tmp`). A FOLDER at the name holds no data and does not go away by waiting, so it is left as it is
  *  (`true`: the caller counts it) instead of failing the recovery into "try again" for good. A link goes by `unlink`; a
- *  file by `rm`, and one another program holds still throws (the transient "try again"). Decided by `lstat`, not by an
- *  error code: Windows answers EPERM for a held file and for a folder alike. */
+ *  file by `removeSync` (#1112), and one another program holds without delete sharing still throws (the transient "try
+ *  again"). Decided by `lstat`, not by an error code: Windows answers EPERM for a held file and for a folder alike. */
 function removeTempName(path: string): boolean {
   const named = lstatOrNull(path)
   if (named === null) return false
   if (named.isDirectory()) return true
   if (named.isSymbolicLink()) unlinkSync(path)
-  else rmSync(path, { force: true })
+  else removeSync(path, { force: true })
   return false
 }
 
@@ -2026,7 +2028,7 @@ function namesRotatedLog(entry: string): boolean {
 function removeRotatedLog(vaultPaths: VaultPaths): void {
   if (!vaultPaths.logsPath) return
   try {
-    rmSync(join(vaultPaths.logsPath, ROTATED_ENCRYPTED_LOG_NAME), { force: true })
+    removeSync(join(vaultPaths.logsPath, ROTATED_ENCRYPTED_LOG_NAME), { force: true })
   } catch {
     /* locked: stays under the retired key; nothing reads it */
   }
@@ -2370,7 +2372,7 @@ export function discardPendingRekey(
   const listed = outOfStore ? listedOutOfStoreStages(plan, outOfStore) : []
   let left = plan.refused + plan.unknown.length + plan.deferred.length - listed.length
   for (const staged of stagedRekeyFiles(vaultPaths, plan.staged, listed)) {
-    rmSync(staged, { force: true })
+    removeSync(staged, { force: true })
   }
   // Round 3: a folder at a write temp's name is left and counted; the staged database's temp is the recovery's.
   const stagedDb = pathKey(`${vaultPaths.encPath}${REKEY_SUFFIX}`)
@@ -2630,7 +2632,7 @@ function resolveStageInDoubt(
   if (authentic && encOpensUnder(vaultPaths, dataKey)) {
     // #1027: `.enc` is the newer copy (see above). The stage goes; one another program holds stays, skipped.
     try {
-      rmSync(staged, { force: true })
+      removeSync(staged, { force: true })
     } catch {
       note?.('left')
       const skip = new Set([...sidecarDoubtKeys(vaultPaths), pathKey(staged)])
@@ -2648,7 +2650,7 @@ function resolveStageInDoubt(
     return
   }
   try {
-    rmSync(staged, { force: true })
+    removeSync(staged, { force: true })
   } catch {
     /* best-effort: see above */
     note?.('left')
@@ -2817,7 +2819,7 @@ function judgeSidecarStage(staged: string, target: string, dataKey: Buffer): key
   const stored = lstatSync(target, { bigint: true })
   if (!stage.isFile() || !stored.isFile()) return 'left'
   if (stage.nlink > 1n || stage.size !== stored.size) {
-    rmSync(staged, { force: true })
+    removeSync(staged, { force: true })
     return 'removed'
   }
   let authentic: boolean
@@ -2828,7 +2830,7 @@ function judgeSidecarStage(staged: string, target: string, dataKey: Buffer): key
     throw err
   }
   if (!authentic) {
-    rmSync(staged, { force: true })
+    removeSync(staged, { force: true })
     return 'removed'
   }
   let current: boolean
@@ -2838,7 +2840,7 @@ function judgeSidecarStage(staged: string, target: string, dataKey: Buffer): key
     return 'left' // the stored copy cannot be judged: never swapped over
   }
   if (current) {
-    rmSync(staged, { force: true })
+    removeSync(staged, { force: true })
     return 'removed'
   }
   if (stored.nlink > 1n) return 'left' // another name shares the stored copy's file: never shredded through it
@@ -2885,7 +2887,7 @@ function discardOrphanedStage(vaultPaths: VaultPaths): void {
   const staged = `${vaultPaths.encPath}${REKEY_SUFFIX}`
   for (const leftover of [staged, `${staged}.tmp`]) {
     try {
-      rmSync(leftover, { force: true })
+      removeSync(leftover, { force: true })
     } catch {
       /* best-effort: see above */
     }
@@ -3058,7 +3060,7 @@ export function createEncryptedVaultOnDisk(
           : []
       for (const leftover of leftovers) {
         try {
-          rmSync(leftover, { force: true })
+          removeSync(leftover, { force: true })
         } catch {
           /* best-effort: the failure being reported is the create's own */
         }
@@ -4699,7 +4701,7 @@ export class WorkspaceController {
     if (!pending.unlisted) pending.unlisted = bestEffort(() => unlistStagedDatabase(this.vaultPaths))
     const staged = `${this.vaultPaths.encPath}${REKEY_SUFFIX}`
     // Never while `.enc` may be missing (review F3: pinned by the full-drive row).
-    if (pending.encCurrent && isFileAt(staged)) bestEffort(() => rmSync(staged, { force: true }))
+    if (pending.encCurrent && isFileAt(staged)) bestEffort(() => removeSync(staged, { force: true }))
     if (pending.unlisted && statSaysAbsent(staged)) this._staleDatabaseStage = null
   }
 

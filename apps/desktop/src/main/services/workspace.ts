@@ -1,8 +1,9 @@
-import { mkdirSync, writeFileSync, rmSync, existsSync, statSync } from 'node:fs'
+import { mkdirSync, writeFileSync, existsSync, statSync } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { DriveStatus } from '../../shared/types'
 import { freeBytes } from './disk-space'
+import { removeSync } from './fs-remove'
 import { IMAGES_DIR_NAME } from './workspace-vault'
 
 // Workspace / drive manager (spec §7.2 drive detector + §7.9 workspace manager).
@@ -175,7 +176,7 @@ function isWritable(dir: string): boolean {
   const probe = join(dir, `.write-test-${process.pid}`)
   try {
     writeFileSync(probe, 'ok')
-    rmSync(probe)
+    removeSync(probe)
     return true
   } catch {
     return false

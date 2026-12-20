@@ -27,6 +27,15 @@
 > text kept, wrapper dropped, prose otherwise byte-identical. The archive is frozen in CONTENT; a
 > pointer that resolves in neither direction is a defect of the move, not a fact of the record.
 
+## 2026-12-20 — the 2026-12-20 wave DEP-9 entry retired verbatim (wave merged; preamble budget)
+
+Retired from `BUILD_STATE.md` on 2026-12-20, making room for the #1112 line: wave DEP-9 merged that day as PR #1113
+(`6773d2ac`). Its record: architecture.md "Dependabot triage — design record (wave DEP-9)". The `rmSync` gap it
+found (§7, its listing claim corrected there) is fixed: architecture.md "File removal under Electron's Node — design
+record (#1112)". Text below is byte-identical to what was removed.
+
+_2026-12-20 — **Wave DEP-9 (Dependabot #1089, #1097, #1098 and the open alerts; branch `deps/dependabot-2026-12`, on `eaa0212d`): in review.** One commit per bump, no `overrides`. Electron 43.10.1 (Node 24.24.0, SQLite 3.54.1) in place of #1097's 43.9.1; #1098's production group repaired (notices; streamdown 2.8 prefixes ids twice unless the app adds `undoubleClobberPrefix`); katex 0.19.1 with `@streamdown/math` 1.1.0 fixes alerts 124/126; cross-spawn 7.1.2, tar 7.5.24 and the development copies of undici move in the lockfile only. The other 21 alerts (tar, glob, minimatch, all build-time) have no fix inside their parents' ranges: dismissal texts for the owner. Found: under Electron's Node, `rmSync` of a file still held open leaves a name a rename cannot replace, so one `vault-recovery-guards.test.ts` row fails there and not in CI (#1112). Records: architecture.md "Dependabot triage — design record (wave DEP-9)", DEP-5 §3, DEP-6 §15, CHANGELOG._
+
 ## 2026-11-23 — the closed 2026-10-14 #698 entry retired verbatim (preamble budget)
 
 Retired from `BUILD_STATE.md` on 2026-11-23 (preamble budget, making room for the #1028 line). Its record is
