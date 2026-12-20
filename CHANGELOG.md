@@ -155,6 +155,12 @@ from its first public `1.0.0` release onward.
   refuse certificates from the eMudhra intermediates that were revoked in November, as browsers do.
   The Chromium and Node.js versions are unchanged, workspaces open exactly as before, and the
   minimum operating systems are unchanged (#1038).
+- **Electron 43.8.10 → 43.10.1**, the browser engine the app runs on, with the Chromium security
+  fixes released since 43.8.10 and Node.js 24.24.0 (from 24.22.1), which brings two Node.js security
+  releases. One of the fixes concerns downloads of models, the AI engine and text recognition: a
+  malicious or compromised download server could make the app quit at once with a single reply; it
+  no longer can. The built-in database (SQLite) moves from 3.53.4 to 3.54.1; workspaces open exactly
+  as before, and the minimum operating systems are unchanged (#1097).
 - **A crafted spreadsheet file (CSV) can no longer keep an import busy for hours.** HilbertRaum reads CSV
   files with the papaparse library. Before its version 5.7.1, a file built around quoted values made the
   work grow with the square of the file's size: a file at the 64 MB import limit could keep the processor
