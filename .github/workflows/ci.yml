@@ -15,11 +15,13 @@ name: CI
 
 # Every PR is validated against its merge result; pushes to master give post-merge green +
 # catch direct pushes. A branch pushed WITHOUT an open PR intentionally gets no CI — the PR is
-# the gate (open a draft PR to run CI on a WIP branch).
+# the gate (open a draft PR to run CI on a WIP branch). A maintainer's throwaway `ci/**` branch
+# also runs it: a long-lived local branch gets its full suite here without a PR, and the branch
+# is deleted after the run.
 on:
   pull_request:
   push:
-    branches: [master]
+    branches: [master, 'ci/**']
 
 # One in-flight run per ref. A new push to a branch/PR cancels the previous, still-running CI.
 concurrency:
