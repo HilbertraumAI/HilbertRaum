@@ -1017,7 +1017,12 @@ committed `download.url`:
    measured, never estimated — so it needs its own measurement wave, exactly like the successor
    of a withdrawn file (below).
 
-**Repoint in place, or enter a successor id?** The wave decides, and the two precedents differ on
+**Repoint in place, or enter a successor id?** **From release 1 on, only a successor id:** the
+section "Release rules for changing a manifest" above says never repoint a hash in place (W-62), since
+every sold version reads the manifests a later release puts on a drive, and the "After the update"
+card's line for an in-place repoint can be missed ([`app-updates.md`](app-updates.md) §6.9 "W-32's
+lines"). The choice below, and its two precedents, are from before release 1 (owner, 2026-12-20).
+Before release 1 the wave decided, and the two precedents differ on
 one fact: whether the pinned file still exists upstream. Issue #196 (deleted files) used
 **successor ids** — the old manifests had to stay valid for drives that still hold those exact
 bytes. Issue #201 (a file **superseded** at the same path, 2026-08-20) repointed **in place**,
