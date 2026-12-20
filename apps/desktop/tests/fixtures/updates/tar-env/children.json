@@ -1,0 +1,209 @@
+{
+  "contract": "F-33, the two OS `tar` children and what each is given (record 6.7 \"The two tar children\", \"What each child is given\", \"What stays, recorded\"; 1.6 F-33). Written from the record alone (docs/app-updates.md at d2d2241b)",
+  "schema": "schema.md",
+  "children": [
+    {
+      "name": "extract",
+      "why": "6.7 \"The two tar children\": \"(a) the extract, ... (`extractWithTar`): `tar -xmf ./<archive>` run inside the stage folder (`tarExtractArgs` ...), `stdio: 'ignore'`, through the injectable `ExtractSpawn` seam\"",
+      "args": [
+        "-xmf",
+        "./<archive>"
+      ],
+      "cwd": "the stage folder",
+      "stdio": "ignore",
+      "seam": "ExtractSpawn",
+      "env": "tarChildEnv(process.env, process.platform)"
+    },
+    {
+      "name": "listing",
+      "why": "6.7 \"The two tar children\": \"(b) the link listing, ... (`listArchiveLinks`, run only after the extract of a `.tar.gz` failed, chosen by the archive's type, not by a test of the system ...): `tar -tvzf -`, the archive piped on its input, inside the stage folder, through `spawn` imported directly (no seam: T8.5a adds one for its row)\"",
+      "args": [
+        "-tvzf",
+        "-"
+      ],
+      "stdin": "the archive's bytes",
+      "cwd": "the stage folder",
+      "seam": "one T8.5a adds",
+      "when": "only after the extract of a `.tar.gz` failed, on every system (by the archive's type)",
+      "env": "tarChildEnv(process.env, process.platform)"
+    }
+  ],
+  "installs": {
+    "why": "6.7's head: \"T8.5a builds them for both installs, release 1's own and the pin folder's (6.6)\"",
+    "both": [
+      "release 1's own install into `<os>/` (6.7)",
+      "the install into the pin folder (6.6)"
+    ],
+    "how": "every spawn row holds for a child of either install"
+  },
+  "program": {
+    "why": "6.7 \"The two tar children\": \"Both run the program `resolveTarBinary` names (`<SystemRoot>\\System32\\tar.exe`, `/usr/bin/tar` or `/bin/tar` when present, else the bare `tar`)\"; 6.7 \"What stays, recorded\" (d): \"the tar program is chosen from the app's own environment, before the scrub: `<SystemRoot>\\System32\\tar.exe` by the app's `SystemRoot` or `windir` on Windows, a fixed path on macOS and Linux\"",
+    "how": "`appEnv`: the app's own environment; `present`: the paths that exist as files (no other candidate does); `program`: the program both children run",
+    "vectors": [
+      {
+        "name": "p01",
+        "platform": "win32",
+        "appEnv": {
+          "SystemRoot": "C:\\Windows"
+        },
+        "present": [
+          "C:\\Windows\\System32\\tar.exe"
+        ],
+        "program": "C:\\Windows\\System32\\tar.exe"
+      },
+      {
+        "name": "p02",
+        "platform": "win32",
+        "appEnv": {
+          "windir": "C:\\Windows"
+        },
+        "present": [
+          "C:\\Windows\\System32\\tar.exe"
+        ],
+        "program": "C:\\Windows\\System32\\tar.exe"
+      },
+      {
+        "name": "p03",
+        "platform": "win32",
+        "appEnv": {
+          "SystemRoot": "C:\\Windows"
+        },
+        "present": [],
+        "program": "tar"
+      },
+      {
+        "name": "p04",
+        "platform": "win32",
+        "appEnv": {},
+        "present": [
+          "C:\\Windows\\System32\\tar.exe"
+        ],
+        "program": "tar"
+      },
+      {
+        "name": "p05",
+        "platform": "darwin",
+        "appEnv": {
+          "PATH": "/opt/other/bin"
+        },
+        "present": [
+          "/usr/bin/tar"
+        ],
+        "program": "/usr/bin/tar"
+      },
+      {
+        "name": "p06",
+        "platform": "darwin",
+        "appEnv": {},
+        "present": [
+          "/bin/tar"
+        ],
+        "program": "/bin/tar"
+      },
+      {
+        "name": "p07",
+        "platform": "linux",
+        "appEnv": {
+          "PATH": "/opt/other/bin"
+        },
+        "present": [
+          "/usr/bin/tar"
+        ],
+        "program": "/usr/bin/tar"
+      },
+      {
+        "name": "p08",
+        "platform": "linux",
+        "appEnv": {},
+        "present": [
+          "/bin/tar"
+        ],
+        "program": "/bin/tar"
+      },
+      {
+        "name": "p09",
+        "platform": "linux",
+        "appEnv": {},
+        "present": [],
+        "program": "tar"
+      }
+    ],
+    "notAsserted": [
+      "both `/usr/bin/tar` and `/bin/tar` present (which is taken first)",
+      "`SystemRoot` and `windir` both set and different",
+      "where Windows looks up the bare `tar` (recorded (d): the stage folder before `PATH` unless `NoDefaultCurrentDirectoryInExePath`)"
+    ]
+  },
+  "deadline": {
+    "why": "6.7 \"What stays, recorded\" (e): \"the children's deadline, `HILBERTRAUM_EXTRACT_DEADLINE_MS`, is read from the app's own environment in every build ...: no option of tar, and the one variable by which the environment still decides how the children end\"",
+    "variable": "HILBERTRAUM_EXTRACT_DEADLINE_MS",
+    "readFrom": "the app's own environment, in every build (packaged too)",
+    "passedToChild": false
+  },
+  "recorded": {
+    "why": "6.7 \"What stays, recorded\" (b), (c): the record's residuals, no row of the build",
+    "b": "the `gzip` GNU tar runs is the first the user's `PATH` names",
+    "c": "under `LC_ALL=C` a link whose name is not ASCII is not mended on Linux (GNU tar 1.35); the tar of macOS may refuse or rename such a member (not measured); the install fails closed"
+  },
+  "spawnRows": [
+    {
+      "name": "s-extract-win32",
+      "why": "6.7 \"The two tar children\"; 6.7 \"What each child is given\": \"each spawn passes `env: tarChildEnv(process.env, process.platform)`\"; 6.7's head: \"F-33's golden is one row per spawn asserting the environment the child is given\"",
+      "platform": "win32",
+      "child": "extract",
+      "parentEnv": "t01 `in`",
+      "env": "t01 `out`",
+      "how": "the app's `process.env` is set to `parentEnv` for the spawn; the env object handed to the spawn equals `env` (env.json), and is not `process.env` itself"
+    },
+    {
+      "name": "s-listing-win32",
+      "why": "6.7 \"The two tar children\"; 6.7 \"What each child is given\": \"each spawn passes `env: tarChildEnv(process.env, process.platform)`\"; 6.7's head: \"F-33's golden is one row per spawn asserting the environment the child is given\"",
+      "platform": "win32",
+      "child": "listing",
+      "parentEnv": "t01 `in`",
+      "env": "t01 `out`",
+      "how": "the app's `process.env` is set to `parentEnv` for the spawn; the env object handed to the spawn equals `env` (env.json), and is not `process.env` itself"
+    },
+    {
+      "name": "s-extract-darwin",
+      "why": "6.7 \"The two tar children\"; 6.7 \"What each child is given\": \"each spawn passes `env: tarChildEnv(process.env, process.platform)`\"; 6.7's head: \"F-33's golden is one row per spawn asserting the environment the child is given\"",
+      "platform": "darwin",
+      "child": "extract",
+      "parentEnv": "t05 `in`",
+      "env": "t05 `out`",
+      "how": "the app's `process.env` is set to `parentEnv` for the spawn; the env object handed to the spawn equals `env` (env.json), and is not `process.env` itself"
+    },
+    {
+      "name": "s-listing-darwin",
+      "why": "6.7 \"The two tar children\"; 6.7 \"What each child is given\": \"each spawn passes `env: tarChildEnv(process.env, process.platform)`\"; 6.7's head: \"F-33's golden is one row per spawn asserting the environment the child is given\"",
+      "platform": "darwin",
+      "child": "listing",
+      "parentEnv": "t05 `in`",
+      "env": "t05 `out`",
+      "how": "the app's `process.env` is set to `parentEnv` for the spawn; the env object handed to the spawn equals `env` (env.json), and is not `process.env` itself"
+    },
+    {
+      "name": "s-extract-linux",
+      "why": "6.7 \"The two tar children\"; 6.7 \"What each child is given\": \"each spawn passes `env: tarChildEnv(process.env, process.platform)`\"; 6.7's head: \"F-33's golden is one row per spawn asserting the environment the child is given\"",
+      "platform": "linux",
+      "child": "extract",
+      "parentEnv": "t06 `in`",
+      "env": "t06 `out`",
+      "how": "the app's `process.env` is set to `parentEnv` for the spawn; the env object handed to the spawn equals `env` (env.json), and is not `process.env` itself"
+    },
+    {
+      "name": "s-listing-linux",
+      "why": "6.7 \"The two tar children\"; 6.7 \"What each child is given\": \"each spawn passes `env: tarChildEnv(process.env, process.platform)`\"; 6.7's head: \"F-33's golden is one row per spawn asserting the environment the child is given\"",
+      "platform": "linux",
+      "child": "listing",
+      "parentEnv": "t06 `in`",
+      "env": "t06 `out`",
+      "how": "the app's `process.env` is set to `parentEnv` for the spawn; the env object handed to the spawn equals `env` (env.json), and is not `process.env` itself"
+    }
+  ],
+  "notAsserted": [
+    "the listing's `stdio` beyond its input",
+    "the extract's arguments for a `.zip` beyond the record's `tar -xmf ./<archive>`",
+    "a key a case does not hold is not asserted"
+  ]
+}

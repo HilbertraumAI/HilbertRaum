@@ -1,0 +1,679 @@
+{
+  "contract": "F-32's card, its part (2): the engine offer (PR-8b's addendum to this folder; app-update task T8.0h; record 6.5 \"Where it shows; one card, one primary\", \"The card's part (2): before, during, after\", \"A cut-off install\", \"The file way, the internet switch and the policy\"; 6.9 \"The 'After the update' card\"). Written from the record alone at d2d2241b (PROVENANCE-p8b.md). The words are card.json's and schema.md's; `engine` and the keys under `how` are new",
+  "schema": "schema.md",
+  "how": {
+    "engine": "the engine status the window reads (6.5 \"When the offer stands\"): `afterUpdate`, `offered` (the families offered), `interrupted`, and `job`: `none`, a running job (`way`, `phase`) or one that ended (`ended` `failed` with its `reason`, or `done` with its `families`)",
+    "part 2": "`title` null: no heading of its own; `keys` in order; `buttons` by key with `primary`; `then`: what stands after the keys (in place of the buttons while a job runs; above them after a failure: `thenBefore`); `statusRegion`: what the place's `StatusRegion` says",
+    "engineNotice": "the AI Model screen's engine notice: `not drawn`, or its after-update form (`form`, `title`, `keys`, `buttons`)",
+    "part2Buttons": "part (2)'s buttons with the line under each (`under`: a key, or `none`) and whether it is enabled",
+    "partsOrder": "the card's parts, in order",
+    "statusRegion": "what the place's `StatusRegion` says at the job's end"
+  },
+  "cases": [
+    {
+      "id": "ce01-newly-confirmed-home",
+      "why": "6.5 \"The card's part (2): before, during, after\": \"before the consent: `updates.engine.text`, `updates.engine.how`, ..., then the two buttons\"; 6.5 \"Where it shows; one card, one primary\": \"The two buttons ... are secondary buttons (`primary: false`) ..., and so is the card's 'Go to AI Model' (6.9)\"; 6.9 \"The 'After the update' card\": part (1)'s help `updates.outcome.updated.helpWithNews` \"when the card names something to download or install: part (2), ...\"; T8.0g (c57dbdcc): part (2) has no heading of its own",
+      "stored": null,
+      "slot": "none",
+      "gate": "allowed",
+      "updated": true,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [],
+        "changes": []
+      },
+      "engine": {
+        "afterUpdate": true,
+        "offered": [
+          "llama_cpp",
+          "whisper_cpp"
+        ],
+        "interrupted": false,
+        "job": "none"
+      },
+      "place": "Home",
+      "expect": {
+        "shows": true,
+        "parts": [
+          {
+            "part": 1,
+            "keys": [
+              "updates.outcome.updated.text",
+              "updates.staged.summaryTitle"
+            ],
+            "reference": "UPD-UPDATED",
+            "copyButton": false,
+            "help": "updates.outcome.updated.helpWithNews"
+          },
+          {
+            "part": 2,
+            "title": null,
+            "keys": [
+              "updates.engine.text",
+              "updates.engine.how"
+            ],
+            "buttons": [
+              {
+                "key": "updates.engine.download",
+                "primary": false
+              },
+              {
+                "key": "updates.engine.fromFile",
+                "primary": false
+              }
+            ]
+          }
+        ],
+        "buttons": [
+          {
+            "key": "app.noticeGoToModels",
+            "primary": false,
+            "opens": "the AI Model screen"
+          },
+          {
+            "key": "common.dismiss"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ce02-ai-model-screen",
+      "why": "6.5 \"Where it shows; one card, one primary\": \"Never both on one screen: while the card's part (2) shows on the AI Model screen, the notice is not drawn\"; \"Go to AI Model\" stands on Home only (card.json cd02)",
+      "stored": null,
+      "slot": "none",
+      "gate": "allowed",
+      "updated": true,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [],
+        "changes": []
+      },
+      "engine": {
+        "afterUpdate": true,
+        "offered": [
+          "llama_cpp",
+          "whisper_cpp"
+        ],
+        "interrupted": false,
+        "job": "none"
+      },
+      "place": "AI Model",
+      "expect": {
+        "shows": true,
+        "parts": [
+          {
+            "part": 1,
+            "keys": [
+              "updates.outcome.updated.text",
+              "updates.staged.summaryTitle"
+            ],
+            "reference": "UPD-UPDATED",
+            "copyButton": false,
+            "help": "updates.outcome.updated.helpWithNews"
+          },
+          {
+            "part": 2,
+            "title": null,
+            "keys": [
+              "updates.engine.text",
+              "updates.engine.how"
+            ],
+            "buttons": [
+              {
+                "key": "updates.engine.download",
+                "primary": false
+              },
+              {
+                "key": "updates.engine.fromFile",
+                "primary": false
+              }
+            ]
+          }
+        ],
+        "buttons": [
+          {
+            "key": "common.dismiss"
+          }
+        ],
+        "engineNotice": "not drawn"
+      }
+    },
+    {
+      "id": "ce03-dismissed-the-notice-takes-over",
+      "why": "6.5 \"Where it shows; one card, one primary\": \"On the AI Model screen, when the card does not show there (dismissed, or no part to show), it is that screen's existing engine notice ... in its after-update form\"",
+      "stored": "{\"version\":\"1.1.0\"}",
+      "slot": "none",
+      "gate": "allowed",
+      "updated": false,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [],
+        "changes": []
+      },
+      "engine": {
+        "afterUpdate": true,
+        "offered": [
+          "llama_cpp",
+          "whisper_cpp"
+        ],
+        "interrupted": false,
+        "job": "none"
+      },
+      "place": "AI Model",
+      "expect": {
+        "shows": false,
+        "engineNotice": {
+          "form": "afterUpdate",
+          "title": "models.engineUpdate.bothTitle",
+          "keys": [
+            "updates.engine.how"
+          ],
+          "buttons": [
+            {
+              "key": "updates.engine.download",
+              "primary": false
+            },
+            {
+              "key": "updates.engine.fromFile",
+              "primary": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ce04-later-start-part-two-alone",
+      "why": "6.9 \"The 'After the update' card\": \"The card shows when part (1) shows; or when it is not dismissed on this computer for the running version (6.4), `after-update.txt` names the running version and one of parts (2) to (4) shows\"; part (1) only in the run that newly confirmed",
+      "stored": null,
+      "slot": "none",
+      "gate": "allowed",
+      "updated": false,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [],
+        "changes": []
+      },
+      "engine": {
+        "afterUpdate": true,
+        "offered": [
+          "llama_cpp",
+          "whisper_cpp"
+        ],
+        "interrupted": false,
+        "job": "none"
+      },
+      "place": "Home",
+      "expect": {
+        "shows": true,
+        "parts": [
+          {
+            "part": 2,
+            "title": null,
+            "keys": [
+              "updates.engine.text",
+              "updates.engine.how"
+            ],
+            "buttons": [
+              {
+                "key": "updates.engine.download",
+                "primary": false
+              },
+              {
+                "key": "updates.engine.fromFile",
+                "primary": false
+              }
+            ]
+          }
+        ],
+        "buttons": [
+          {
+            "key": "app.noticeGoToModels",
+            "primary": false,
+            "opens": "the AI Model screen"
+          },
+          {
+            "key": "common.dismiss"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ce05-after-a-cut-off-install",
+      "why": "6.5 \"The card's part (2): before, during, after\": \"then, after a cut-off (the row below), `updates.engine.interrupted`, then the two buttons\"; 6.5 \"A cut-off install\"",
+      "stored": null,
+      "slot": "none",
+      "gate": "allowed",
+      "updated": false,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [],
+        "changes": []
+      },
+      "engine": {
+        "afterUpdate": true,
+        "offered": [
+          "llama_cpp",
+          "whisper_cpp"
+        ],
+        "interrupted": true,
+        "job": "none"
+      },
+      "place": "Home",
+      "expect": {
+        "shows": true,
+        "parts": [
+          {
+            "part": 2,
+            "title": null,
+            "keys": [
+              "updates.engine.text",
+              "updates.engine.how",
+              "updates.engine.interrupted"
+            ],
+            "buttons": [
+              {
+                "key": "updates.engine.download",
+                "primary": false
+              },
+              {
+                "key": "updates.engine.fromFile",
+                "primary": false
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "ce06-during-the-file-way",
+      "why": "6.5 \"The card's part (2): before, during, after\": \"From the consent's confirm until the job ends: `updates.engine.installing` in place of the two buttons, above the existing progress line (`engineJobControls`: `updates.engine.file.copying` while files are copied, then the existing download, verify and unpack lines), said through the place's `StatusRegion`\"",
+      "stored": null,
+      "slot": "none",
+      "gate": "allowed",
+      "updated": false,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [],
+        "changes": []
+      },
+      "engine": {
+        "afterUpdate": true,
+        "offered": [
+          "llama_cpp",
+          "whisper_cpp"
+        ],
+        "interrupted": false,
+        "job": {
+          "way": "file",
+          "phase": "copying"
+        }
+      },
+      "place": "Home",
+      "expect": {
+        "shows": true,
+        "parts": [
+          {
+            "part": 2,
+            "title": null,
+            "keys": [
+              "updates.engine.text",
+              "updates.engine.how"
+            ],
+            "buttons": [],
+            "then": [
+              "updates.engine.installing",
+              "updates.engine.file.copying"
+            ],
+            "statusRegion": "updates.engine.installing"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ce07-during-the-download",
+      "why": "6.5 \"The card's part (2): before, during, after\": as ce06, the download's own progress lines as built",
+      "stored": null,
+      "slot": "none",
+      "gate": "allowed",
+      "updated": false,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [],
+        "changes": []
+      },
+      "engine": {
+        "afterUpdate": true,
+        "offered": [
+          "llama_cpp",
+          "whisper_cpp"
+        ],
+        "interrupted": false,
+        "job": {
+          "way": "download",
+          "phase": "downloading"
+        }
+      },
+      "place": "AI Model",
+      "expect": {
+        "shows": true,
+        "parts": [
+          {
+            "part": 2,
+            "title": null,
+            "keys": [
+              "updates.engine.text",
+              "updates.engine.how"
+            ],
+            "buttons": [],
+            "then": [
+              "updates.engine.installing",
+              "the existing download line, as built"
+            ]
+          }
+        ],
+        "engineNotice": "not drawn"
+      }
+    },
+    {
+      "id": "ce08-a-failure",
+      "why": "6.5 \"The card's part (2): before, during, after\": \"A failure: its message (the row 'Refusals and failures'), then the two buttons again\"; 6.5 \"Refusals and failures\": \"`missing` -> `updates.engine.file.missing` with `{files}`, and its help line\"",
+      "stored": null,
+      "slot": "none",
+      "gate": "allowed",
+      "updated": false,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [],
+        "changes": []
+      },
+      "engine": {
+        "afterUpdate": true,
+        "offered": [
+          "llama_cpp",
+          "whisper_cpp"
+        ],
+        "interrupted": false,
+        "job": {
+          "way": "file",
+          "ended": "failed",
+          "reason": "missing"
+        }
+      },
+      "place": "Home",
+      "expect": {
+        "shows": true,
+        "parts": [
+          {
+            "part": 2,
+            "title": null,
+            "keys": [
+              "updates.engine.text",
+              "updates.engine.how"
+            ],
+            "buttons": [
+              {
+                "key": "updates.engine.download",
+                "primary": false
+              },
+              {
+                "key": "updates.engine.fromFile",
+                "primary": false
+              }
+            ],
+            "then": [
+              "updates.engine.file.missing",
+              "updates.engine.file.missing.help"
+            ],
+            "thenBefore": "buttons"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ce09-a-success",
+      "why": "6.5 \"The card's part (2): before, during, after\": \"A success: the existing done line by parts (`models.engineUpdate.done`, `.voiceDone`, `.bothDone`) through the `StatusRegion`, and part (2) no longer shows, since nothing is offered\"; 6.9: part (1)'s help `updates.outcome.updated.help` with nothing to download or install",
+      "stored": null,
+      "slot": "none",
+      "gate": "allowed",
+      "updated": true,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [],
+        "changes": []
+      },
+      "engine": {
+        "afterUpdate": true,
+        "offered": [],
+        "interrupted": false,
+        "job": {
+          "way": "download",
+          "ended": "done",
+          "families": [
+            "llama_cpp",
+            "whisper_cpp"
+          ]
+        }
+      },
+      "place": "Home",
+      "expect": {
+        "shows": true,
+        "parts": [
+          {
+            "part": 1,
+            "keys": [
+              "updates.outcome.updated.text",
+              "updates.staged.summaryTitle"
+            ],
+            "reference": "UPD-UPDATED",
+            "copyButton": false,
+            "help": "updates.outcome.updated.help"
+          }
+        ],
+        "statusRegion": "models.engineUpdate.bothDone",
+        "buttons": [
+          {
+            "key": "common.dismiss"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ce10-voice-done",
+      "why": "6.5 \"The card's part (2): before, during, after\": the done line by parts",
+      "stored": null,
+      "slot": "none",
+      "gate": "allowed",
+      "updated": true,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [],
+        "changes": []
+      },
+      "engine": {
+        "afterUpdate": true,
+        "offered": [],
+        "interrupted": false,
+        "job": {
+          "way": "file",
+          "ended": "done",
+          "families": [
+            "whisper_cpp"
+          ]
+        }
+      },
+      "place": "AI Model",
+      "expect": {
+        "statusRegion": "models.engineUpdate.voiceDone"
+      }
+    },
+    {
+      "id": "ce11-internet-switch-off",
+      "why": "6.5 \"The file way, the internet switch and the policy\": \"its button and its consent's confirm stay enabled when downloads are blocked, and `computeDownloadGate`'s line stands under the download button only\"",
+      "stored": null,
+      "slot": "none",
+      "gate": "switch",
+      "updated": false,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [],
+        "changes": []
+      },
+      "engine": {
+        "afterUpdate": true,
+        "offered": [
+          "llama_cpp",
+          "whisper_cpp"
+        ],
+        "interrupted": false,
+        "job": "none"
+      },
+      "place": "Home",
+      "expect": {
+        "shows": true,
+        "part2Buttons": [
+          {
+            "key": "updates.engine.download",
+            "under": "models.downloads.enableInSettings"
+          },
+          {
+            "key": "updates.engine.fromFile",
+            "enabled": true,
+            "under": "none"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ce12-policy-blocks-downloads",
+      "why": "6.5 \"The file way, the internet switch and the policy\" (the policy)",
+      "stored": null,
+      "slot": "none",
+      "gate": "policy",
+      "updated": false,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [],
+        "changes": []
+      },
+      "engine": {
+        "afterUpdate": true,
+        "offered": [
+          "llama_cpp",
+          "whisper_cpp"
+        ],
+        "interrupted": false,
+        "job": "none"
+      },
+      "place": "Home",
+      "expect": {
+        "shows": true,
+        "part2Buttons": [
+          {
+            "key": "updates.engine.download",
+            "under": "models.downloads.blockedByPolicy"
+          },
+          {
+            "key": "updates.engine.fromFile",
+            "enabled": true,
+            "under": "none"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ce13-with-a-new-model",
+      "why": "6.9 \"The 'After the update' card\": on Home \"Go to AI Model\" opens Browse models when part (3) shows (card.json cd01); parts in order",
+      "stored": null,
+      "slot": "none",
+      "gate": "allowed",
+      "updated": true,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [
+          {
+            "id": "g32-new",
+            "name": "Golden g32-new",
+            "sizeBytes": 100
+          }
+        ],
+        "changes": []
+      },
+      "engine": {
+        "afterUpdate": true,
+        "offered": [
+          "llama_cpp",
+          "whisper_cpp"
+        ],
+        "interrupted": false,
+        "job": "none"
+      },
+      "place": "Home",
+      "expect": {
+        "shows": true,
+        "partsOrder": [
+          1,
+          2,
+          3
+        ],
+        "buttons": [
+          {
+            "key": "app.noticeGoToModels",
+            "primary": false,
+            "opens": "the AI Model screen's Browse models"
+          },
+          {
+            "key": "common.dismiss"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ce14-offer-not-standing",
+      "why": "6.5 \"When the offer stands\": \"Where the offer does not stand, the existing notice (#516, `models.engineUpdate.*`) stays as built\": no part (2)",
+      "stored": null,
+      "slot": "none",
+      "gate": "allowed",
+      "updated": true,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [],
+        "changes": []
+      },
+      "engine": {
+        "afterUpdate": false,
+        "offered": [
+          "llama_cpp",
+          "whisper_cpp"
+        ],
+        "interrupted": false,
+        "job": "none"
+      },
+      "place": "Home",
+      "expect": {
+        "shows": true,
+        "parts": [
+          {
+            "part": 1,
+            "keys": [
+              "updates.outcome.updated.text",
+              "updates.staged.summaryTitle"
+            ],
+            "reference": "UPD-UPDATED",
+            "copyButton": false,
+            "help": "updates.outcome.updated.help"
+          }
+        ],
+        "buttons": [
+          {
+            "key": "common.dismiss"
+          }
+        ]
+      }
+    }
+  ],
+  "notAsserted": [
+    "the progress line's values (`{pct}`, the download's lines as built)",
+    "the done line's place beyond the `StatusRegion`",
+    "a key a case does not hold is not asserted"
+  ]
+}

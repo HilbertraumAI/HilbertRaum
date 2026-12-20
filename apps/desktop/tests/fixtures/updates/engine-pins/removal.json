@@ -1,0 +1,672 @@
+{
+  "contract": "F-31, every removal under `runtime/<family dir>/` (record 6.6 \"Every removal under `runtime/<family dir>/`\"; 1.6 F-31; G-23). Written from the record alone (docs/app-updates.md at d2d2241b). Each case has one of the four users of the row remove an entry (the start's cleanup, the switch's (c), the install's failure path, the prune) and gives the acts on the named folders in their order",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "rv01-real-folder-marker-first",
+      "why": "6.6 \"Every removal under `runtime/<family dir>/`\": \"A real folder is removed marker first: its `.hilbertraum-runtime.json`; then `cpu/.hilbertraum-runtime.json` only when `cpu` is itself a real folder by the same test (base: the entry); then the folder, with `fs.promises.rm`, recursive\"; here the start's cleanup removes a whole stage",
+      "host": {
+        "os": [
+          "win32",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000.new": {
+            "copy": "llama-{rt}-b13000"
+          },
+          "runtime/llama.cpp/{rt}@b13000.new/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "acts": [
+          {
+            "unlink": "runtime/llama.cpp/{rt}@b13000.new/.hilbertraum-runtime.json"
+          },
+          {
+            "unlink": "runtime/llama.cpp/{rt}@b13000.new/cpu/.hilbertraum-runtime.json"
+          },
+          {
+            "rmRecursive": "runtime/llama.cpp/{rt}@b13000.new"
+          }
+        ],
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000.new": "absent"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "rv02-real-folder-no-net",
+      "why": "6.6 \"Every removal under `runtime/<family dir>/`\": no `cpu` in it, so no second marker",
+      "host": {
+        "os": [
+          "darwin"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000.new": {
+            "copy": "llama-{rt}-b13000"
+          },
+          "runtime/llama.cpp/{rt}@b13000.new/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "acts": [
+          {
+            "unlink": "runtime/llama.cpp/{rt}@b13000.new/.hilbertraum-runtime.json"
+          },
+          {
+            "rmRecursive": "runtime/llama.cpp/{rt}@b13000.new"
+          }
+        ],
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000.new": "absent"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "rv03-junction-by-volume-at-cpu",
+      "why": "6.6 \"Every removal under `runtime/<family dir>/`\": \"T8.5a's rows: on Windows a junction whose target is named by its volume (`lstat` reads that kind as a folder, so only `folderContainment` tells it), at the entry and at `cpu`, its target holding a file at the marker's name ...; each removal leaving the link's target untouched\"",
+      "host": {
+        "os": [
+          "win32"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000.new": {
+            "copy": "llama-{rt}-b13000"
+          },
+          "runtime/llama.cpp/{rt}@b13000.new/cpu": {
+            "junction": "elsewhere/t1",
+            "byVolume": true
+          },
+          "elsewhere/t1/.hilbertraum-runtime.json": {
+            "t": "keep"
+          },
+          "elsewhere/t1/a.txt": {
+            "t": "keep"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "acts": [
+          {
+            "unlink": "runtime/llama.cpp/{rt}@b13000.new/.hilbertraum-runtime.json"
+          },
+          {
+            "rmRecursive": "runtime/llama.cpp/{rt}@b13000.new"
+          }
+        ],
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "elsewhere/t1": "unchanged"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "rv04-link-at-cpu",
+      "why": "6.6 \"Every removal under `runtime/<family dir>/`\": \"on macOS and Linux a symbolic link at both places; each removal leaving the link's target untouched\"",
+      "host": {
+        "os": [
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000.new": {
+            "copy": "llama-{rt}-b13000"
+          },
+          "runtime/llama.cpp/{rt}@b13000.new/cpu": {
+            "link": "elsewhere/t1"
+          },
+          "elsewhere/t1/.hilbertraum-runtime.json": {
+            "t": "keep"
+          },
+          "elsewhere/t1/a.txt": {
+            "t": "keep"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "acts": [
+          {
+            "unlink": "runtime/llama.cpp/{rt}@b13000.new/.hilbertraum-runtime.json"
+          },
+          {
+            "rmRecursive": "runtime/llama.cpp/{rt}@b13000.new"
+          }
+        ],
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "elsewhere/t1": "unchanged"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "rv05-junction-by-volume-at-the-entry",
+      "why": "6.6 \"Every removal under `runtime/<family dir>/`\": \"An entry that is not a real folder (a link, a junction, a file) is removed by its own name alone, and nothing is removed through it\"; the junction rows",
+      "host": {
+        "os": [
+          "win32"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000.new": {
+            "junction": "elsewhere/t2",
+            "byVolume": true
+          },
+          "elsewhere/t2/.hilbertraum-runtime.json": {
+            "t": "keep"
+          },
+          "elsewhere/t2/a.txt": {
+            "t": "keep"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "acts": [
+          {
+            "removeName": "runtime/llama.cpp/{rt}@b13000.new"
+          }
+        ],
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "elsewhere/t2": "unchanged"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "rv06-link-at-the-entry",
+      "why": "6.6 \"Every removal under `runtime/<family dir>/`\": as rv05, a symbolic link",
+      "host": {
+        "os": [
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000.new": {
+            "link": "elsewhere/t2"
+          },
+          "elsewhere/t2/.hilbertraum-runtime.json": {
+            "t": "keep"
+          },
+          "elsewhere/t2/a.txt": {
+            "t": "keep"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "acts": [
+          {
+            "removeName": "runtime/llama.cpp/{rt}@b13000.new"
+          }
+        ],
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "elsewhere/t2": "unchanged"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "rv07-a-file-at-the-entry",
+      "why": "6.6 \"Every removal under `runtime/<family dir>/`\": \"(a link, a junction, a file) is removed by its own name alone\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000.download": {
+            "t": "junk"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "acts": [
+          {
+            "removeName": "runtime/llama.cpp/{rt}@b13000.download"
+          }
+        ],
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000.download": "absent"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "rv08-switch-removes-a-real-entry",
+      "why": "6.6 \"Every removal under `runtime/<family dir>/`\"; 6.6 \"The switch\": \"(c) an entry at `<os>@<P>` (a pin folder found incomplete or damaged) is removed by the row 'Every removal ...'; (d) `<os>@<P>.new` is renamed to `<os>@<P>`\"",
+      "host": {
+        "os": [
+          "win32",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000",
+            "drop": [
+              "llama-server{exe}"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        }
+      },
+      "expect": {
+        "acts": [
+          {
+            "unlink": "runtime/llama.cpp/{rt}@b13000/.hilbertraum-runtime.json"
+          },
+          {
+            "unlink": "runtime/llama.cpp/{rt}@b13000/cpu/.hilbertraum-runtime.json"
+          },
+          {
+            "rmRecursive": "runtime/llama.cpp/{rt}@b13000"
+          },
+          {
+            "rename": [
+              "runtime/llama.cpp/{rt}@b13000.new",
+              "runtime/llama.cpp/{rt}@b13000"
+            ]
+          }
+        ],
+        "actsHow": "the acts on `{rt}@b13000` and the switch's rename, in this order; the acts inside the stage are install.json's",
+        "jobEnd": {
+          "result": "done"
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": {
+              "installed": "llama-{rt}-b13000"
+            },
+            "runtime/llama.cpp/{rt}@b13000/cpu": {
+              "installed": "llama-{rt}-cpu-b13000"
+            }
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "rv09-switch-removes-a-junction-by-its-name",
+      "why": "6.6 \"Every removal under `runtime/<family dir>/`\"; 6.6 \"The switch\" (c): a junction (win32, named by its volume) or a symbolic link at `<os>@<P>` is removed by its own name; its target untouched",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "perOs": {
+              "win32": {
+                "junction": "elsewhere/t3",
+                "byVolume": true
+              },
+              "darwin": {
+                "link": "elsewhere/t3"
+              },
+              "linux": {
+                "link": "elsewhere/t3"
+              }
+            }
+          },
+          "elsewhere/t3/.hilbertraum-runtime.json": {
+            "t": "keep"
+          },
+          "elsewhere/t3/a.txt": {
+            "t": "keep"
+          }
+        }
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        }
+      },
+      "expect": {
+        "acts": [
+          {
+            "removeName": "runtime/llama.cpp/{rt}@b13000"
+          },
+          {
+            "rename": [
+              "runtime/llama.cpp/{rt}@b13000.new",
+              "runtime/llama.cpp/{rt}@b13000"
+            ]
+          }
+        ],
+        "jobEnd": {
+          "result": "done"
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": {
+              "installed": "llama-{rt}-b13000"
+            },
+            "elsewhere/t3": "unchanged"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "rv10-install-failure-path",
+      "why": "6.6 \"Every removal under `runtime/<family dir>/`\"; 6.6 \"The install into the pin folder\": \"A failure at any step, except the two cases of the next row, removes `<os>@<P>.new/` and `<os>@<P>.download/` by the removal row and leaves every other folder as it was\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        },
+        "faults": [
+          {
+            "op": "write",
+            "path": "runtime/llama.cpp/{rt}@b13000.new/llama-server{exe}",
+            "code": "EIO",
+            "syscall": "write"
+          }
+        ]
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "failed"
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/llama.cpp/{rt}@b13000": "absent"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "rv11-prune-leaves-a-junction-and-counts-it",
+      "why": "6.6 \"Every removal under `runtime/<family dir>/`\": \"the prune leaves it and counts it in `failed`\"; 6.6 \"The prune\": \"(an entry that is not is left and counted in `failed`)\"; \"Its line\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.2.0"
+      },
+      "drive": {
+        "base": "updated-1.2.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b12110": {
+            "perOs": {
+              "win32": {
+                "junction": "elsewhere/t4",
+                "byVolume": true
+              },
+              "darwin": {
+                "link": "elsewhere/t4"
+              },
+              "linux": {
+                "link": "elsewhere/t4"
+              }
+            }
+          },
+          "elsewhere/t4/.hilbertraum-runtime.json": {
+            "t": "keep"
+          },
+          "elsewhere/t4/a.txt": {
+            "t": "keep"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "acts": [],
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b12110": "unchanged",
+            "elsewhere/t4": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "engines-pruned": [
+            "r1-app {os} engines-pruned removed=0 failed=1"
+          ]
+        }
+      }
+    },
+    {
+      "id": "rv12-a-link-above-is-followed",
+      "why": "6.6 \"Every removal under `runtime/<family dir>/`\": \"The parents `runtime/` and `runtime/<family dir>/` are not tested: a link there is followed, as every engine job follows it today\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp": {
+            "linkTo": "elsewhere/llama-tree"
+          },
+          "elsewhere/llama-tree/{rt}": {
+            "copy": "llama-{rt}-b12110"
+          },
+          "elsewhere/llama-tree/{rt}/cpu": {
+            "copy": "llama-{rt}-cpu-b12110",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "elsewhere/llama-tree/{rt}@b13000.new": {
+            "copy": "llama-{rt}-b13000"
+          },
+          "elsewhere/llama-tree/{rt}@b13000.new/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp": "unchanged",
+            "elsewhere/llama-tree/{rt}@b13000.new": "absent",
+            "elsewhere/llama-tree/{rt}": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "status": {
+          "interrupted": true
+        }
+      }
+    },
+    {
+      "id": "rv13-removal-fails-after-the-marker",
+      "why": "6.6 \"Every removal under `runtime/<family dir>/`\" (marker first); 6.6 \"The prune\": \"Each removal: by the row ...; one that fails stays for the next start\"; \"Its line\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.2.0"
+      },
+      "drive": {
+        "base": "updated-1.2.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b12110": {
+            "copy": "llama-{rt}-b12110"
+          },
+          "runtime/llama.cpp/{rt}@b12110/cpu": {
+            "copy": "llama-{rt}-cpu-b12110",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "start": true,
+        "faults": [
+          {
+            "op": "rm",
+            "path": "runtime/llama.cpp/{rt}@b12110",
+            "code": "EBUSY",
+            "syscall": "rmdir",
+            "every": true
+          }
+        ]
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b12110/.hilbertraum-runtime.json": "absent",
+            "runtime/llama.cpp/{rt}@b12110/llama-server{exe}": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "engines-pruned": [
+            "r1-app {os} engines-pruned removed=0 failed=1"
+          ]
+        }
+      }
+    }
+  ],
+  "how": "`acts`: the file-system acts on the entry and below it, in this order, and no other act that removes or changes anything there or through it: `unlink` (one file), `rmRecursive` (`fs.promises.rm` with `recursive`), `removeName` (that one name removed, nothing through it: a link or a file unlinked, a junction removed as a link), `rename` (from, to). `[]`: none.",
+  "notAsserted": [
+    "how the build removes a junction or a link (the call), so long as nothing is removed through it",
+    "`folderContainment`'s `unknown` (6.6: \"`unknown` is not real\"): no case here makes one",
+    "a key a case does not hold is not asserted"
+  ]
+}

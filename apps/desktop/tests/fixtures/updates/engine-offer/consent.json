@@ -1,0 +1,300 @@
+{
+  "contract": "The consent for the engine after an update (record 6.5 \"The consent (OV3; review findings 3, 7)\", \"Where it shows; one card, one primary\"; 6.6 \"The install into the pin folder\"). Written from the record alone (docs/app-updates.md at d2d2241b). Each case clicks one of the two buttons of the engine notice's after-update form on the AI Model screen (offer.json of01's drive unless it names another) and gives what `EngineConfirmDialog` shows, by key",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "cs01-download-way",
+      "why": "6.5 \"The consent (OV3; review findings 3, 7)\": \"the existing `EngineConfirmDialog` for both ways. Its title is the existing title by parts ... The download way keeps `models.engineConfirm.hint` ... `updates.engine.confirm.note` replaces `models.engineConfirm.updateNote` under that note's condition as built: ... the kind is `update` and `llama_cpp` is among the items ... `updates.engine.confirm.perSystem` shows only when the root holds an app of this system and of at least one other ... `updates.engine.confirm.goBackEnds` never shows ... Its confirm button repeats the way's button\"; 6.6 \"The install into the pin folder\": \"`engine:plan` and the consent name those archives\" (every build of the family for this system)",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "start": true,
+        "click": "updates.engine.download"
+      },
+      "expect": {
+        "dialog": {
+          "title": "models.engineUpdate.bothTitle",
+          "kind": "update",
+          "items": [
+            {
+              "family": "llama_cpp",
+              "archives": [
+                "llama_cpp:{rt}:b13000",
+                {
+                  "key": "llama_cpp:{rt}:b13000:cpu",
+                  "onlyOn": [
+                    "win32",
+                    "linux"
+                  ]
+                }
+              ],
+              "lines": "the existing lines (name, `installed -> <P>`, size, licence, address), as built"
+            },
+            {
+              "family": "whisper_cpp",
+              "archives": [
+                "whisper_cpp:{rt}:v1.8.7"
+              ],
+              "lines": "the existing lines (name, `installed -> <P>`, size, licence, address), as built"
+            }
+          ],
+          "keys": [
+            "models.engineConfirm.hint",
+            "updates.engine.confirm.note",
+            "updates.engine.confirm.perSystem"
+          ],
+          "notKeys": [
+            "models.engineConfirm.updateNote",
+            "updates.engine.confirm.goBackEnds",
+            "updates.engine.confirm.fileHint",
+            "updates.engine.confirm.fileHow"
+          ],
+          "confirm": "updates.engine.download"
+        }
+      }
+    },
+    {
+      "id": "cs02-file-way",
+      "why": "6.5 \"The consent (OV3; review findings 3, 7)\": \"the file way shows `updates.engine.confirm.fileHint` in its place and `updates.engine.confirm.fileHow` under it\"; \"Its confirm button repeats the way's button (`updates.engine.download` or `updates.engine.fromFile`)\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "start": true,
+        "click": "updates.engine.fromFile"
+      },
+      "expect": {
+        "dialog": {
+          "title": "models.engineUpdate.bothTitle",
+          "kind": "update",
+          "items": [
+            {
+              "family": "llama_cpp",
+              "archives": [
+                "llama_cpp:{rt}:b13000",
+                {
+                  "key": "llama_cpp:{rt}:b13000:cpu",
+                  "onlyOn": [
+                    "win32",
+                    "linux"
+                  ]
+                }
+              ],
+              "lines": "the existing lines (name, `installed -> <P>`, size, licence, address), as built"
+            },
+            {
+              "family": "whisper_cpp",
+              "archives": [
+                "whisper_cpp:{rt}:v1.8.7"
+              ],
+              "lines": "the existing lines (name, `installed -> <P>`, size, licence, address), as built"
+            }
+          ],
+          "keys": [
+            "updates.engine.confirm.fileHint",
+            "updates.engine.confirm.fileHow",
+            "updates.engine.confirm.note",
+            "updates.engine.confirm.perSystem"
+          ],
+          "keysOrder": [
+            [
+              "updates.engine.confirm.fileHint",
+              "updates.engine.confirm.fileHow"
+            ]
+          ],
+          "notKeys": [
+            "models.engineConfirm.hint",
+            "models.engineConfirm.updateNote",
+            "updates.engine.confirm.goBackEnds"
+          ],
+          "confirm": "updates.engine.fromFile"
+        }
+      }
+    },
+    {
+      "id": "cs03-voice-only-no-note",
+      "why": "6.5 \"The consent (OV3; review findings 3, 7)\": the note \"under that note's condition as built: ... `llama_cpp` is among the items\"; the title by parts",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000"
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "start": true,
+        "click": "updates.engine.download"
+      },
+      "expect": {
+        "dialog": {
+          "title": "models.engineUpdate.voiceTitle",
+          "items": [
+            {
+              "family": "whisper_cpp",
+              "archives": [
+                "whisper_cpp:{rt}:v1.8.7"
+              ],
+              "lines": "the existing lines (name, `installed -> <P>`, size, licence, address), as built"
+            }
+          ],
+          "notKeys": [
+            "updates.engine.confirm.note",
+            "models.engineConfirm.updateNote",
+            "updates.engine.confirm.goBackEnds"
+          ],
+          "confirm": "updates.engine.download"
+        }
+      }
+    },
+    {
+      "id": "cs04-one-system-at-the-root-win32",
+      "why": "6.5 \"The consent (OV3; review findings 3, 7)\": \"`updates.engine.confirm.perSystem` shows only when the root holds an app of this system and of at least one other (`rootSystems`, by the root globs: the drive's apps decide, never its engine folders; finding 3)\" (the other systems' runtime folders stay on the drive)",
+      "host": {
+        "os": [
+          "win32"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "HilbertRaum-1.1.0-mac-arm64.app.zip": null,
+          "HilbertRaum-1.1.0.AppImage": null
+        }
+      },
+      "event": {
+        "start": true,
+        "click": "updates.engine.download"
+      },
+      "expect": {
+        "dialog": {
+          "notKeys": [
+            "updates.engine.confirm.perSystem"
+          ]
+        }
+      }
+    },
+    {
+      "id": "cs04-one-system-at-the-root-darwin",
+      "why": "6.5 \"The consent (OV3; review findings 3, 7)\": \"`updates.engine.confirm.perSystem` shows only when the root holds an app of this system and of at least one other (`rootSystems`, by the root globs: the drive's apps decide, never its engine folders; finding 3)\" (the other systems' runtime folders stay on the drive)",
+      "host": {
+        "os": [
+          "darwin"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "HilbertRaum-1.1.0-portable.exe": null,
+          "HilbertRaum-1.1.0.AppImage": null
+        }
+      },
+      "event": {
+        "start": true,
+        "click": "updates.engine.download"
+      },
+      "expect": {
+        "dialog": {
+          "notKeys": [
+            "updates.engine.confirm.perSystem"
+          ]
+        }
+      }
+    },
+    {
+      "id": "cs04-one-system-at-the-root-linux",
+      "why": "6.5 \"The consent (OV3; review findings 3, 7)\": \"`updates.engine.confirm.perSystem` shows only when the root holds an app of this system and of at least one other (`rootSystems`, by the root globs: the drive's apps decide, never its engine folders; finding 3)\" (the other systems' runtime folders stay on the drive)",
+      "host": {
+        "os": [
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "HilbertRaum-1.1.0-portable.exe": null,
+          "HilbertRaum-1.1.0-mac-arm64.app.zip": null
+        }
+      },
+      "event": {
+        "start": true,
+        "click": "updates.engine.download"
+      },
+      "expect": {
+        "dialog": {
+          "notKeys": [
+            "updates.engine.confirm.perSystem"
+          ]
+        }
+      }
+    },
+    {
+      "id": "cs05-other-systems-only-in-previous",
+      "why": "6.5 \"The consent (OV3; review findings 3, 7)\": \"the root holds\"; `updates/previous/` is not the root",
+      "host": {
+        "os": [
+          "win32"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "HilbertRaum-1.1.0-mac-arm64.app.zip": null,
+          "HilbertRaum-1.1.0.AppImage": null
+        }
+      },
+      "event": {
+        "start": true,
+        "click": "updates.engine.download"
+      },
+      "expect": {
+        "dialog": {
+          "notKeys": [
+            "updates.engine.confirm.perSystem"
+          ]
+        }
+      }
+    }
+  ],
+  "how": "`dialog`: `title` (key), `kind`, `items` (per family: the archives the consent names, by ../engine-pins/world.json `archives` keys, `{rt}` the host's runtime folder name), `keys` (shown), `keysOrder` (pairs: the first shown above the second), `notKeys` (not shown), `confirm` (the confirm button's key)",
+  "notAsserted": [
+    "the items' lines (as built) and the order of `keys` beyond `keysOrder`",
+    "a key a case does not hold is not asserted"
+  ]
+}
