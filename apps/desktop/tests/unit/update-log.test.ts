@@ -674,19 +674,18 @@ describe('F-11 golden: P8\u{2019}s reconcile, drive-release and hook lines (vect
 
 // PR-8b's app events (app-update T8.5a; record §1.6 "`engines-pruned`, `drive-definitions`"; §6.6 "The prune", "Its
 // line"; T8.0h's golden tests/fixtures/readers/f11-update-log/vectors-p8b.json, written from the record before any of
-// PR-8b's code). T8.5a registers `engines-pruned`; `drive-definitions` is T8.4's (§6.5 "The yaml and the notices"), and
-// its vectors run once T8.4 registers it.
+// PR-8b's code). T8.5a registers `engines-pruned`; T8.4 registers `drive-definitions` (§6.5 "The yaml and the notices").
 const P8B = JSON.parse(readFileSync(join(DESKTOP_ROOT, 'tests', 'fixtures', 'readers', 'f11-update-log', 'vectors-p8b.json'), 'utf8')) as {
   events: Record<string, { order: string[]; rules: Record<string, string> }>
   emit: { base: { platform: string; now: string }; vectors: Array<ImportVector & { bytes: number }> }
 }
-/** T8.5a's one event. */
-const P8B_OWN_EVENTS = ['engines-pruned'] as const
-/** The golden's events that a later task registers, each with its owner. */
-const P8B_LATER_EVENTS: Record<string, string> = { 'drive-definitions': 'T8.4' }
+/** T8.5a's event and T8.4's. */
+const P8B_OWN_EVENTS = ['engines-pruned', 'drive-definitions'] as const
+/** The golden's events that a later task registers, each with its owner: none left. */
+const P8B_LATER_EVENTS: Record<string, string> = {}
 const p8bOwnVectors = P8B.emit.vectors.filter((v) => (P8B_OWN_EVENTS as readonly string[]).includes(v.event))
 
-describe('F-11 golden: PR-8b\u{2019}s engine prune line (vectors-p8b.json; record §1.6, §6.6 "The prune")', () => {
+describe('F-11 golden: PR-8b\u{2019}s engine prune and drive-definitions lines (vectors-p8b.json; record §1.6, §6.6 "The prune", §6.5 "The yaml and the notices")', () => {
   it.each(p8bOwnVectors.map((v) => [v.name, v] as const))('%s', (_name, v) => {
     const fields = Object.entries(v.fields) as unknown as UpdateLogField[]
     const line = formatRegisteredLine(v.event, fields, { platform: v.platform ?? P8B.emit.base.platform, now: new Date(P8B.emit.base.now) })
@@ -695,8 +694,8 @@ describe('F-11 golden: PR-8b\u{2019}s engine prune line (vectors-p8b.json; recor
     expect(Buffer.byteLength(line!, 'utf8') + 2, 'the line with its leading LF and its LF').toBe(v.bytes)
   })
 
-  it('every vector of the golden is T8.5a\u{2019}s and run above, or a later task\u{2019}s event, named with its owner', () => {
-    expect(p8bOwnVectors.map((v) => v.name)).toEqual(['q1', 'q2', 'q3', 'q4', 'q5'])
+  it('every vector of the golden is T8.5a\u{2019}s or T8.4\u{2019}s and run above, or a later task\u{2019}s event, named with its owner', () => {
+    expect(p8bOwnVectors.map((v) => v.name)).toEqual(['q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7', 'q8', 'q9', 'q10', 'q11'])
     const unowned = P8B.emit.vectors.filter((v) => !p8bOwnVectors.includes(v) && !(v.event in P8B_LATER_EVENTS))
     expect(unowned.map((v) => `${v.name} ${v.event}`)).toEqual([])
     expect(Object.keys(P8B.events).sort()).toEqual([...P8B_OWN_EVENTS, ...Object.keys(P8B_LATER_EVENTS)].sort())

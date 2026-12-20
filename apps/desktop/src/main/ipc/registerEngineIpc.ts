@@ -233,6 +233,11 @@ export interface RegisterEngineIpcOptions {
   ocrInstaller?: OcrInstallManager
   /** The file way's reads and writes (T8.5b); the node one by default, a recording one in tests. */
   fileFs?: EngineFileFs
+  /**
+   * App-update §6.5 "The yaml and the notices" (T8.4): the refresh of the drive's yaml and notices at the end of a
+   * pin-folder job that ended done, either way (`driveDefinitionsStep`, composed in main/index.ts). Absent: none.
+   */
+  driveDefinitions?: () => Promise<void>
 }
 
 /** How many file jobs' sets the registrar keeps for `engine:getJob` (the manager keeps few settled jobs too). */
@@ -325,7 +330,8 @@ export function registerEngineIpc(
       update.paused = true
       await pauseEngineUsers(ctx, families)
     },
-    resume: async () => undefined
+    resume: async () => undefined,
+    ...(options.driveDefinitions ? { driveDefinitions: options.driveDefinitions } : {})
   })
 
   engine.onInstalled((families, programs) => {

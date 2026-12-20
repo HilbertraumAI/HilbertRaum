@@ -663,6 +663,12 @@ export interface PinSwitchHooks {
   pause(families: readonly EngineFamily[]): Promise<void>
   /** Step (f): resume what `pause` stopped; called on every end of a switch that paused. */
   resume(): Promise<void>
+  /**
+   * App-update §6.5 "The yaml and the notices (T8.4, B3)": refresh the drive's yaml and notices from the app's bundle
+   * (updates/drive-definitions.ts). Called once, before the job settles, when a job that wrote a pin folder ended with
+   * every family installed; never rejects, so it never fails the install.
+   */
+  driveDefinitions?(): Promise<void>
 }
 
 export interface StartEngineDownloadOptions {
@@ -1161,6 +1167,8 @@ export class EngineDownloadManager {
       // (one no step catches) used to leave the job reading 'downloading' or 'extracting' for good — a
       // renderer polling it never saw an end — and an unhandled rejection. It ends the job instead.
       .catch((err: unknown) => this.failUnexpectedly(job, err))
+      // §6.5 "The yaml and the notices" (T8.4): a pin-folder job that ended done refreshes the drive's two files first.
+      .then(() => (job.status === 'done' && steps.some((s) => s.pin !== undefined) ? opts.pinSwitch?.driveDefinitions?.() : undefined))
       .finally(() => {
         this.runSettled = true
         if (this.active?.jobId === job.jobId) this.active = null

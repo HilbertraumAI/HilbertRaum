@@ -586,6 +586,14 @@ const EVENTS = {
     { key: 'removed', rule: 'I' },
     { key: 'failed', rule: 'I' }
   ],
+  /** P8 (T8.4; record §6.5 "The yaml and the notices (T8.4, B3)", §1.6): one line after an engine job in pin-folder mode
+   *  ended with every family installed, counts only: `written` the drive's yaml and notices written (added or replaced),
+   *  `kept` the ones kept, `failed` the ones whose source check, read or write failed (equal bytes count in none). */
+  'drive-definitions': [
+    { key: 'written', rule: 'I' },
+    { key: 'kept', rule: 'I' },
+    { key: 'failed', rule: 'I' }
+  ],
   /** P8 (T7.5b; record §6.10 "What it logs", "The order"): a redeemed `confirm` of "Go back", before the teardown and
    *  the lock: `version` the running version (the one left), `to` the target `<t>`. */
   'go-back': [

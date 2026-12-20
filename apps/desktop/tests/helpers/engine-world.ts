@@ -12,9 +12,10 @@ import { keySet } from './update-inputs'
 
 // The engine-pin world of T8.0h's goldens (tests/fixtures/updates/engine-pins/world.json, schema.md "The drive"), as a
 // drive on disk: the copies, the archives built from them, each version's yaml filled with its archives' sha256 and
-// size, the bases a case's drive extends, and the snapshot and `after` checks of a case. App-update T8.5b's file-way
-// harness (engine-file-way-golden.test.ts) and its window rows read the world through here; T8.5a's harness
-// (engine-pins-golden.test.ts) holds the same builders inline (moving it here waits for T8.4's work on that file).
+// size, the bundle beside the app's yaml (its notices and owned-hash table, T8.4), the bases a case's drive extends, and
+// the snapshot and `after` checks of a case. App-update T8.5b's file-way harness (engine-file-way-golden.test.ts) and
+// its window rows read the world through here; T8.5a's harness (engine-pins-golden.test.ts) holds the drive's builders
+// inline and takes the bundle's from here.
 // Pure: no electron import, no mocks; a key pair made here signs the kept envelopes and is never written.
 
 export type Os = 'win32' | 'darwin' | 'linux'
@@ -39,7 +40,15 @@ interface World {
   archives: { entries: Record<string, { name: string; holds: string; kind: 'zip' | 'tar.gz'; url: string }> }
   yaml: { templates: Record<string, string> }
   texts: { entries: Record<string, { text: string }> }
+  bundle: { byVersion: Record<string, Record<string, string | { table: TableLine[] }>> }
   bases: { entries: Record<string, { extends?: string; entries: Record<string, Entry | null> }> }
+}
+/** A line of a bundle's owned-hash table (world.json `bundle`): the sha256 of `of` (a text name or `yaml:<version>`). */
+export interface TableLine {
+  path: string
+  of: string
+  version: string
+  shipped?: boolean
 }
 
 export const FIXTURES = join(DESKTOP_ROOT, 'tests', 'fixtures', 'updates')
@@ -233,7 +242,38 @@ export function makeDrive(drive: { base: string; set?: Record<string, Entry | nu
   for (const [path, entry] of [...entries].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) writeEntry(d, path, entry, base)
   mkdirSync(d.bundle, { recursive: true })
   writeFileSync(join(d.bundle, 'runtime-sources.yaml'), yamlOf(running, yamlChange))
+  layBundle(d.resources, running)
   return d
+}
+
+// ---- the bundle beside the app's yaml (world.json `bundle`)
+
+/** A named text's bytes (world.json `texts`). */
+export const textBytes = (name: string): Buffer => Buffer.from(WORLD.texts.entries[name]!.text, 'utf8')
+/** The sha256 a table line names: a text's, or a filled yaml template's. */
+const shaOf = (of: string): string => sha256(of.startsWith('yaml:') ? Buffer.from(yamlOf(of.slice('yaml:'.length)), 'utf8') : textBytes(of))
+const bySemver = (a: string, b: string): number => {
+  const [x, y] = [a.split('.').map(Number), b.split('.').map(Number)]
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i]! - y[i]!
+  return 0
+}
+
+/** A bundle's owned-hash table in F-29's format (§6.3 "The table's format"): the header, then `path` TAB sha256 TAB
+ *  version [TAB `shipped`], each ended by LF, sorted by path in code units, then version, then sha256. */
+export function tableText(lines: readonly TableLine[]): string {
+  const rows = lines.map((l) => ({ path: l.path, sha: shaOf(l.of), version: l.version, shipped: l.shipped === true }))
+  rows.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : bySemver(a.version, b.version) || (a.sha < b.sha ? -1 : a.sha > b.sha ? 1 : 0)))
+  return ['hilbertraum-owned-hashes 1', ...rows.map((r) => `${r.path}\t${r.sha}\t${r.version}${r.shipped ? '\tshipped' : ''}`)].join('\n') + '\n'
+}
+
+/** The running version's `<process.resourcesPath>` beside its yaml (world.json `bundle.byVersion`; §6.2 "The bundled
+ *  files"): `drive-content/DRIVE-NOTICES.md` and `owned-hashes.txt`. */
+export function layBundle(resources: string, running: string): void {
+  const bundle = WORLD.bundle.byVersion[running]
+  if (bundle === undefined) return
+  mkdirSync(join(resources, 'drive-content'), { recursive: true })
+  writeFileSync(join(resources, 'drive-content', 'DRIVE-NOTICES.md'), textBytes(bundle['drive-content/DRIVE-NOTICES.md'] as string))
+  writeFileSync(join(resources, 'owned-hashes.txt'), tableText((bundle['owned-hashes.txt'] as { table: TableLine[] }).table))
 }
 
 /** Removes the drive's temp folder (its parent holds the app's resources too). */
@@ -319,9 +359,6 @@ function checkInstalled(label: string, d: Drive, path: string, copy: Copy): void
   expect(marker.binaries, `${label}: ${path}'s marker binaries`).toEqual((copy.marker as { binaries: unknown }).binaries)
 }
 
-/** Paths other tasks own (T8.4: the drive's yaml and notices). */
-const OWNED_ELSEWHERE = (path: string): boolean => path.startsWith('model-manifests/') || path === 'DRIVE-NOTICES.md'
-
 /** A case's `after` (schema.md): each named path `absent`, `present`, `unchanged` or `installed`, and the rest of `runtime/`. */
 export function checkAfter(label: string, d: Drive, want: { paths?: Record<string, unknown>; rest?: string }, before: Map<string, string>): void {
   const now = snapshot(d.root)
@@ -329,7 +366,7 @@ export function checkAfter(label: string, d: Drive, want: { paths?: Record<strin
   for (const [raw, value] of Object.entries(want.paths ?? {})) {
     const path = fill(raw)
     named.push(path)
-    if (!onHost(value) || OWNED_ELSEWHERE(path)) continue
+    if (!onHost(value)) continue
     const subtree = (snap: Map<string, string>): string[] => [...snap].filter(([k]) => under(k, path)).map(([k, v]) => `${k} ${v}`).sort()
     if (value === 'absent') expect(now.has(path), `${label}: ${path} absent`).toBe(false)
     else if (value === 'present') expect(now.has(path), `${label}: ${path} present`).toBe(true)

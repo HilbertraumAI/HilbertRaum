@@ -109,6 +109,7 @@ import { rasterizePdfWithHiddenWindow } from './services/ocr/rasterizer'
 import { resolveBundledManifestsDir, resolveManifestSources, setManifestAppVersion } from './services/models'
 import { isDriveApp } from './services/updates/handoff'
 import { writeStartupLine } from './services/updates/update-log'
+import { driveDefinitionsStep } from './services/updates/drive-definitions'
 import { embeddedKeySet } from './services/updates/keys'
 import { createUpdateService } from './services/updates/service'
 import { updateAuditHook } from './services/updates/audit-hook'
@@ -1103,8 +1104,18 @@ function initBackend(): OlderThanDriveStart | void {
   registerTranslateIpc(ctx, ctx.translateJobs)
   registerDownloadIpc(ctx)
   // The engine pins are `ctx.bundledManifestsDir` (#842); the OCR installer takes each file the
-  // drive's yaml does not pin with the right hash from it (#410, #841).
-  registerEngineIpc(ctx)
+  // drive's yaml does not pin with the right hash from it (#410, #841). App-update §6.5 "The yaml and
+  // the notices" (T8.4): a pin-folder job that ended done refreshes the drive's yaml and notices from
+  // this app's bundle, one `drive-definitions` line in update.log; a dev build writes neither.
+  registerEngineIpc(ctx, undefined, {
+    driveDefinitions: driveDefinitionsStep({
+      packaged: app.isPackaged,
+      paths,
+      platform: process.platform,
+      resourcesPath: process.resourcesPath,
+      bundledManifestsDir
+    })
+  })
   registerRagIpc(ctx)
   registerBenchmarkIpc(ctx)
   // The Performance screen's "last answer" figure: every finished chat answer's #290 speed

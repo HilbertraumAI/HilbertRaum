@@ -7,17 +7,21 @@ import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 
 // App-update T8.5a (F-31, record docs/app-updates.md §6.6 "P8's engine-folder values", §6.5 "P8's engine values after an
 // update"; F-33's install half): the engine pin folders against T8.0h's goldens tests/fixtures/updates/engine-pins/
-// (pin, complete, lookup, mode, removal, cleanup, install, prune, release1) and engine-offer/offer.json's status. Every
-// expected value is read from the golden; the drive, the bundled yaml (`ctx.bundledManifestsDir`), the archives and the
-// kept envelopes are made from world.json at test time (the key pair is made here and never written).
+// (pin, complete, lookup, mode, removal, cleanup, install, prune, release1) and engine-offer/offer.json's status; with
+// T8.4 (§6.5 "The yaml and the notices (T8.4, B3)", §6.3 "The rule, per path" and "How it writes" for one path) the
+// drive's yaml and notices after a job, engine-offer/definitions.json and every other golden's `linesOf['drive-definitions']`
+// and paths of the two files. Every expected value is read from the golden; the drive, the bundle (the yaml as
+// `ctx.bundledManifestsDir`, `drive-content/DRIVE-NOTICES.md` and the owned-hash table, world.json `bundle`), the archives
+// and the kept envelopes are made from world.json at test time (the key pair is made here and never written).
 //
 // The harness's own (engine-pins/schema.md: "How the harness intercepts the requests is its own"): a job serves each
 // archive of the bundled yaml from memory (no network); the start runs the start's cleanup beside `recoverEngineSwaps`
 // and the real post-update hook with its step (5a) as the composition root hands it in (no bundle for (2b), (2c), (6):
-// those are ../hook/'s); the switch's questions (`given`) are answered by the hooks registerEngineIpc hands in; a write
-// fault in the stage is the extractor's failure; F-31's file-system calls go through `EnginePinFs`, recorded for `acts`.
-// Values owned by other tasks are left to them: `audit` (T8.5b), `linesOf['drive-definitions']` and the drive's yaml and
-// notices (T8.4), `window` other than a job's message (part B).
+// those are ../hook/'s); the switch's questions (`given`) are answered by the hooks registerEngineIpc hands in, the
+// yaml and notices refresh (`driveDefinitionsStep`) among them; a write fault in the stage is the extractor's failure;
+// F-31's file-system calls go through `EnginePinFs`, recorded for `acts`, and the refresh's through the reconcile's
+// calls, recorded and failing where a case's `faults` say. Values owned by other tasks are left to them: `audit`
+// (T8.5b), `window` other than a job's message (part B).
 
 type Os = 'win32' | 'darwin' | 'linux'
 type Json = Record<string, unknown>
@@ -77,15 +81,17 @@ import { EngineDownloadManager, makeTarExtractor, recoverEngineSwaps, type Engin
 import { engineProblemFor, resetEngineProblemsForTest } from '../../src/main/services/runtime/engine-load'
 import { llamaServerBinaryName, llamaServerDir, resolveCpuFallbackServerPath } from '../../src/main/services/runtime/sidecar'
 import { whisperCliBinaryName, whisperCliDir } from '../../src/main/services/transcriber/cli'
+import { driveDefinitionsStep } from '../../src/main/services/updates/drive-definitions'
 import { readKeptEnvelope } from '../../src/main/services/updates/kept-envelope'
 import { createPostUpdateHook } from '../../src/main/services/updates/post-update'
-import { NODE_RECONCILE_FS } from '../../src/main/services/updates/reconcile'
-import { formatRegisteredLine } from '../../src/main/services/updates/update-log'
+import { NODE_RECONCILE_FS, type ReconcileFileSystem } from '../../src/main/services/updates/reconcile'
+import { formatRegisteredLine, type UpdateLogEvent, type UpdateLogField } from '../../src/main/services/updates/update-log'
 import { kiwixServeBinaryName, kiwixToolsDir } from '../../src/main/services/zim/tools'
 import { validateRuntimeSources, type RuntimeFamily } from '../../src/shared/runtime-sources'
 import { offeredEngineFamilies } from '../../src/shared/engine-offer'
 import { makeTarGz, makeZip } from '../helpers/archives'
 import { tempRoot } from '../helpers/db-fixtures'
+import { layBundle, tableText, textBytes, type TableLine } from '../helpers/engine-world'
 import { UNSEEN_JUNCTIONS } from '../helpers/folder-links'
 import { testBudgetMs, until, within } from '../helpers/hang-budget'
 import { DESKTOP_ROOT, REPO_ROOT } from '../helpers/repo-files'
@@ -114,6 +120,7 @@ interface World {
   archives: { entries: Record<string, { name: string; holds: string; kind: 'zip' | 'tar.gz'; url: string }> }
   yaml: { templates: Record<string, string> }
   texts: { entries: Record<string, { text: string }> }
+  bundle: { byVersion: Record<string, Record<string, string | { table: TableLine[] }>> }
   bases: { entries: Record<string, { extends?: string; entries: Record<string, Entry | null> }> }
 }
 interface Fault {
@@ -158,6 +165,10 @@ type Expect = Json & {
   resumed?: boolean
   invalidated?: string
   linesOf?: Record<string, string[]>
+  /** engine-offer/schema.md: no `<path>.tmp` stands after the job, for each path `after` names. */
+  noTmpLeft?: boolean
+  /** engine-offer/schema.md: per path, `none` = no write at all (no `<path>.tmp`, no rename). */
+  writes?: Record<string, string>
   first?: Expect
   second?: Expect
   before?: Expect
@@ -351,7 +362,13 @@ function canMake(c: Case): boolean {
   return true
 }
 
-function writeEntry(d: Drive, path: string, raw: Entry, base: Entries): void {
+/** An entry that is a regular file (schema.md: `t`, `text`, `file`, `empty`, `yaml`). */
+const isFileEntry = (e: Entry | undefined): boolean =>
+  e !== undefined && (typeof e.t === 'string' || typeof e.text === 'string' || typeof e.file === 'string' || e.empty === true || typeof e.yaml === 'string')
+
+/** `all`: the case's drive, so a `link` to one of its files is a link to a file (definitions.json df06), made before the
+ *  file it names is written (entries are written in path order). */
+function writeEntry(d: Drive, path: string, raw: Entry, base: Entries, all: Entries = new Map()): void {
   const entry = (typeof raw.perOs === 'object' && raw.perOs !== null ? (raw.perOs as Record<string, Entry>)[OS] : raw) as Entry
   const target = at(d.root, path)
   mkdirSync(dirname(target), { recursive: true })
@@ -361,6 +378,12 @@ function writeEntry(d: Drive, path: string, raw: Entry, base: Entries): void {
     const t = outside ? at(d.outside, to) : at(d.root, to)
     mkdirSync(t, { recursive: true })
     return t
+  }
+  if (typeof entry.link === 'string' && entry.outside !== true && isFileEntry(all.get(fill(entry.link)))) {
+    const t = at(d.root, entry.link)
+    mkdirSync(dirname(t), { recursive: true })
+    d.links.push(target)
+    return symlinkSync(t, target, 'file')
   }
   if (typeof entry.linkTo === 'string') {
     const t = linkTarget(entry.linkTo, entry.outside === true)
@@ -398,11 +421,12 @@ function makeDrive(c: Case): Drive {
   for (const [path, entry] of Object.entries(c.drive!.set ?? {})) setEntry(entries, fill(path), entry)
   mkdirSync(d.root, { recursive: true })
   mkdirSync(d.outside, { recursive: true })
-  for (const [path, entry] of [...entries].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) writeEntry(d, path, entry, base)
+  for (const [path, entry] of [...entries].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) writeEntry(d, path, entry, base, entries)
   for (const [path, entry] of Object.entries(c.outsideHolds ?? {})) writeCopy(at(d.outside, path), entry)
   const running = c.host?.running ?? /(\d+\.\d+\.\d+)$/.exec(c.drive!.base)![1]!
   mkdirSync(d.bundle, { recursive: true })
   writeFileSync(join(d.bundle, 'runtime-sources.yaml'), yamlOf(running, c.yamlChange))
+  layBundle(d.resources, running) // the bundle's notices and owned-hash table (world.json `bundle`)
   return { ...d, running }
 }
 
@@ -477,6 +501,8 @@ interface Run {
   modeBefore: Record<string, string>
   /** A job refused before it existed: the refusal's words. */
   refused: string | null
+  /** The yaml and notices refresh's writes (T8.4), in order: `open <rel> <flags>`, `sync <rel>`, `rename <rel> <rel>`. */
+  readonly defActs: string[]
 }
 
 const errnoOf = (f: Fault): Error => Object.assign(new Error(`${f.code}: ${f.syscall} (a fault the harness made)`), { code: f.code, syscall: f.syscall })
@@ -522,7 +548,41 @@ function pinFsFor(r: Run, faults: readonly Fault[], onMkdir?: (path: string) => 
 }
 
 function newRun(d: Drive): Run {
-  return { d, acts: [], lines: [], paused: [], resumed: false, jobEnd: null, fetched: [], jobRuns: false, modeBefore: {}, refused: null }
+  return { d, acts: [], lines: [], paused: [], resumed: false, jobEnd: null, fetched: [], jobRuns: false, modeBefore: {}, refused: null, defActs: [] }
+}
+
+/** The reconcile's file-system calls as the refresh makes them (T8.4): its writes recorded (`defActs`), and a rename
+ *  failing where the case's `faults` say (`every`: each call, the retries included, so the node call is never made). */
+function reconcileFsFor(r: Run, faults: readonly Fault[]): ReconcileFileSystem {
+  const base = NODE_RECONCILE_FS
+  const rel = (p: string): string => relOf(r.d.root, p)
+  return {
+    ...base,
+    open: async (path, flags) => {
+      const handle = await base.open(path, flags)
+      if (typeof flags === 'number') return handle // a read (the reconcile's reader opens by numeric flags)
+      r.defActs.push(`open ${rel(path)} ${flags}`)
+      return {
+        ...handle,
+        sync: async () => {
+          await handle.sync()
+          r.defActs.push(`sync ${rel(path)}`)
+        }
+      }
+    },
+    rename: async (from, to) => {
+      const f = faults.find((x) => x.op === 'rename' && at(r.d.root, x.path) === from)
+      if (f) throw errnoOf(f)
+      await base.rename(from, to)
+      r.defActs.push(`rename ${rel(from)} ${rel(to)}`)
+    }
+  }
+}
+
+/** The line a step logs, as the hook's lines are kept (without its time field). */
+const keepLine = (r: Run) => (event: UpdateLogEvent, fields: readonly UpdateLogField[]): void => {
+  const line = formatRegisteredLine(event, fields, { platform: OS, now: NOW })
+  if (line !== null) r.lines.push(line.replace(/\s+t=\S+\s*$/, ''))
 }
 
 /** One start (schema.md `start`): the start's cleanup beside `recoverEngineSwaps`, then the post-update hook. */
@@ -579,7 +639,17 @@ async function job(r: Run, c: Case, spec: NonNullable<Case['event']['job']>, opt
     },
     resume: async () => {
       r.resumed = true
-    }
+    },
+    // §6.5 "The yaml and the notices" (T8.4), as index.ts composes it: this drive, its bundle, the update log.
+    driveDefinitions: driveDefinitionsStep({
+      packaged: c.host?.packaged ?? true,
+      paths: { rootPath: r.d.root, isPreparedDrive: true },
+      platform: OS,
+      resourcesPath: r.d.resources,
+      bundledManifestsDir: r.d.bundle,
+      fs: reconcileFsFor(r, faults),
+      log: keepLine(r)
+    })
   }
   const onMkdir = during && /made `.*\.download`/.test(during.after) ? (p: string): void => {
     if (p.endsWith('.download')) applySet(r.d, during.set)
@@ -685,20 +755,23 @@ function checkInstalled(label: string, d: Drive, path: string, copy: Copy): void
   expect(marker.binaries, `${label}: ${path}'s marker binaries`).toEqual((copy.marker as { binaries: unknown }).binaries)
 }
 
-/** Paths other tasks own (T8.4: the drive's yaml and notices). */
-const OWNED_ELSEWHERE = (path: string): boolean => path.startsWith('model-manifests/') || path === 'DRIVE-NOTICES.md'
-
 function checkAfter(label: string, d: Drive, want: NonNullable<Expect['after']>, before: Map<string, string>): void {
   const now = snapshot(d.root)
   const named: string[] = []
   for (const [raw, value] of Object.entries(want.paths ?? {})) {
     const path = fill(raw)
     named.push(path)
-    if (!onHost(value) || OWNED_ELSEWHERE(path)) continue
+    if (!onHost(value)) continue
     const subtree = (snap: Map<string, string>): string[] => [...snap].filter(([k]) => under(k, path)).map(([k, v]) => `${k} ${v}`).sort()
     if (value === 'absent') expect(now.has(path), `${label}: ${path} absent`).toBe(false)
     else if (value === 'present') expect(now.has(path), `${label}: ${path} present`).toBe(true)
     else if (value === 'unchanged') expect(subtree(now), `${label}: ${path} unchanged`).toEqual(subtree(before))
+    else if (typeof value === 'object' && value !== null && ('yaml' in value || 't' in value)) {
+      // A regular file holding a version's filled yaml template or a named text (schema.md `{"yaml": ...}`, `{"t": ...}`).
+      const v = value as { yaml?: string; t?: string }
+      const want = v.yaml !== undefined ? Buffer.from(yamlOf(v.yaml), 'utf8') : textBytes(v.t!)
+      expect(now.get(path), `${label}: ${path} is ${JSON.stringify(value)}`).toBe(`file ${sha256(want)}`)
+    }
     else if (typeof value === 'object' && value !== null && ('installed' in value || 'installedOf' in value)) {
       let copy: Copy
       if ('installed' in value) copy = WORLD.copies.entries[fill((value as { installed: string }).installed)]!
@@ -792,9 +865,23 @@ function checkOrder(label: string, d: Drive): void {
 
 function checkLines(label: string, r: Run, want: Record<string, string[]>): void {
   for (const [event, lines] of Object.entries(want)) {
-    if (event === 'drive-definitions') continue // T8.4's
     const got = r.lines.filter((line) => line.split(' ')[2] === event)
     expect(got, `${label}: the ${event} lines`).toEqual(lines.map(fill))
+  }
+}
+
+/** engine-offer/schema.md `noTmpLeft`: no `<path>.tmp` beside a path `after` names. */
+function checkNoTmp(label: string, d: Drive, want: NonNullable<Expect['after']>): void {
+  const now = snapshot(d.root)
+  for (const raw of Object.keys(want.paths ?? {})) expect(now.has(`${fill(raw)}.tmp`), `${label}: no ${fill(raw)}.tmp`).toBe(false)
+}
+
+/** engine-offer/schema.md `writes`: `none` = the refresh opened no `<path>.tmp` and renamed nothing at that path. */
+function checkWrites(label: string, r: Run, want: Record<string, string>): void {
+  for (const [raw, how] of Object.entries(want)) {
+    const path = fill(raw)
+    if (how !== 'none') throw new Error(`${label}: a writes value this harness does not read: ${how}`)
+    expect(r.defActs.filter((a) => a.split(' ').includes(path) || a.split(' ').includes(`${path}.tmp`)), `${label}: no write at ${path}`).toEqual([])
   }
 }
 
@@ -842,6 +929,8 @@ async function checkExpect(label: string, c: Case, r: Run, e: Expect, before: Ma
   if (e.mode !== undefined) for (const f of c.event.job?.families ?? []) expect(r.modeBefore[f] === 'release1' ? 'release1' : 'pinFolder', `${label}: ${f}'s mode`).toBe(e.mode)
   if (e.jobEnd !== undefined) checkJobEnd(label, r, e.jobEnd)
   if (e.after) checkAfter(label, r.d, e.after, before)
+  if (e.noTmpLeft === true) checkNoTmp(label, r.d, e.after ?? {})
+  if (e.writes) checkWrites(label, r, e.writes)
   if (e.acts) checkActs(label, c, r.d, r, e.acts)
   if (e.order) checkOrder(label, r.d)
   if (e.paused) expect(r.paused, `${label}: the families paused`).toEqual(e.paused)
@@ -949,6 +1038,117 @@ goldenCases('F-31 golden: the install, the switch and cut-off installs (engine-p
 goldenCases('F-31 golden: the prune (engine-pins/prune.json; record §6.6 "The prune", §6.9 step (5a))', casesOf('engine-pins/prune.json'))
 goldenCases('F-31 golden: release 1 and later versions with another pin\u{2019}s folders (engine-pins/release1.json; record §6.6, §6.11)', casesOf('engine-pins/release1.json'))
 goldenCases('§6.5 golden: the engine offer\u{2019}s status (engine-offer/offer.json; record §6.5 "When the offer stands", "Which families are offered")', casesOf('engine-offer/offer.json'))
+goldenCases('§6.5 golden: the drive\u{2019}s yaml and notices after an engine job (engine-offer/definitions.json; record §6.5 "The yaml and the notices", §6.3)', casesOf('engine-offer/definitions.json'))
+
+// ---- §6.5 "The yaml and the notices (T8.4, B3)": the rows definitions.json does not reach. Each is a df case's job on
+// its drive with one change to the drive or the bundle; the expected values are §6.3's rule for one path and its way of
+// writing, which the row names, and brief-common's "Drive writes" for a dev build.
+
+describe.skipIf(!ARCH_OK)('§6.5 "The yaml and the notices": §6.3 for one path, the rows definitions.json does not reach', () => {
+  const DEFS = casesOf('engine-offer/definitions.json')
+  const DF01 = DEFS.find((c) => c.id === 'df01-first-system-writes-both')!
+  const DF04 = DEFS.find((c) => c.id === 'df04-absent-written')!
+  const NOTICES = 'DRIVE-NOTICES.md'
+  const YAML = 'model-manifests/runtime-sources.yaml'
+  const line = (written: number, kept: number, failed: number): string => `r1-app ${OS} drive-definitions written=${written} kept=${kept} failed=${failed}`
+  const definitionLines = (r: Run): string[] => r.lines.filter((l) => l.split(' ')[2] === 'drive-definitions')
+
+  /** A df case's job, `prepare` run on its made drive and bundle first; the install must end done. */
+  const defJob = async (c: Case, prepare: (d: Drive) => void, body: (r: Run, before: Map<string, string>) => void): Promise<void> => {
+    spies.events.length = 0
+    resetEngineProblemsForTest()
+    const d = makeDrive(c)
+    clearEngineInstallInterrupted()
+    setEnginePinBundle(d.bundle)
+    try {
+      prepare(d)
+      const r = newRun(d)
+      const before = snapshot(d.root)
+      await job(r, c, c.event.job!)
+      expect(r.jobEnd?.job.status, 'the install is done').toBe('done')
+      body(r, before)
+    } finally {
+      for (const l of [...d.links].reverse()) dropLink(l)
+      rmSync(dirname(d.root), { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
+    }
+  }
+
+  it('§6.3 "How it writes": each path to `<P>.tmp`, opened only when nothing stands at that name, flushed, then renamed over `P`', async () => {
+    await defJob(DF01, () => undefined, (r) => {
+      for (const p of [NOTICES, YAML]) {
+        const own = r.defActs.filter((a) => a.split(' ').some((w) => w === p || w === `${p}.tmp`))
+        expect(own, p).toEqual([`open ${p}.tmp wx`, `sync ${p}.tmp`, `rename ${p}.tmp ${p}`])
+      }
+    })
+  }, testBudgetMs(40_000))
+
+  // §6.3 "The rule, per path" (a): "its source S must then be a regular file whose sha256 is that line's, else P is left
+  // as it stands and counts in failed=" (T8.4's record map: §6.5's "each by §6.3's rule for one path" takes it).
+  it.each([
+    ['holds other bytes than the line the table marks shipped', (d: Drive): void => writeFileSync(join(d.resources, 'drive-content', NOTICES), textBytes('notices-user'))],
+    ['is missing', (d: Drive): void => rmSync(join(d.resources, 'drive-content', NOTICES))],
+    [
+      'has no line marked shipped in the table (T8.4 question Q2: built as the source check failing, never removed)',
+      (d: Drive): void => {
+        const table = (WORLD.bundle.byVersion['1.1.0']!['owned-hashes.txt'] as { table: TableLine[] }).table
+        writeFileSync(join(d.resources, 'owned-hashes.txt'), tableText(table.map((l) => (l.path === NOTICES ? { ...l, shipped: false } : l))))
+      }
+    ]
+  ] as const)('§6.3 (a), the source: the bundle\u{2019}s notices %s: the drive\u{2019}s notices are left and count in failed=', async (_label, prepare) => {
+    await defJob(DF01, prepare, (r, before) => {
+      checkAfter('the source check', r.d, { paths: { [NOTICES]: 'unchanged', [YAML]: { yaml: '1.1.0' } } }, before)
+      expect(definitionLines(r)).toEqual([line(1, 0, 1)])
+    })
+  }, testBudgetMs(40_000))
+
+  // §6.3 (a): "a regular file whose bytes equal `S` -> nothing" (counted in none, definitions.json `readings`). df02 holds
+  // it on Linux only (its first system is Windows); this is df01's job with both files already the bundle's, on each one.
+  it('§6.3 (a): both files already hold the bundle\u{2019}s bytes: nothing written, counted in none', async () => {
+    const c: Case = { ...DF01, drive: { base: DF01.drive!.base, set: { [NOTICES]: { t: 'notices-1.1.0' }, [YAML]: { yaml: '1.1.0' } } } }
+    await defJob(c, () => undefined, (r, before) => {
+      checkAfter('equal bytes', r.d, { paths: { [NOTICES]: 'unchanged', [YAML]: 'unchanged' } }, before)
+      expect(definitionLines(r)).toEqual([line(0, 0, 0)])
+      expect(r.defActs, 'no `.tmp` opened, nothing renamed').toEqual([])
+    })
+  }, testBudgetMs(40_000))
+
+  // §6.3 "The rule, per path": "with no usable table it only writes a file the bundle folder holds at an owned path where
+  // the drive has no entry" (with no table nothing is "ours", so a standing file is kept).
+  it.each([
+    ['release 1\u{2019}s two files stand: both kept', DF01, { [NOTICES]: 'unchanged', [YAML]: 'unchanged' }, [0, 2, 0]],
+    ['neither stands: both written from the bundle folder', DF04, { [NOTICES]: { t: 'notices-1.1.0' }, [YAML]: { yaml: '1.1.0' } }, [2, 0, 0]]
+  ] as const)('§6.3 with no usable table (no owned-hashes.txt in the bundle): %s', async (_label, c, paths, [w, k, f]) => {
+    await defJob(c, (d) => rmSync(join(d.resources, 'owned-hashes.txt')), (r, before) => {
+      checkAfter('no table', r.d, { paths }, before)
+      expect(definitionLines(r)).toEqual([line(w, k, f)])
+    })
+  }, testBudgetMs(40_000))
+
+  // §6.3 "How it writes": "a parent that is not a real folder by §4.5's test keeps every path under it" (and "The rule,
+  // per path": the entry looked at with lstat, never through a link). The folder the link reaches holds the bundle's own
+  // yaml, so a read through the link would find equal bytes and count it in none.
+  it('§6.3: `model-manifests` a link to a folder holding the bundle\u{2019}s yaml: the yaml is kept, never read or written through it', async (ctx) => {
+    const c: Case = { ...DF01, drive: { base: DF01.drive!.base, set: { 'model-manifests': { linkTo: 'mirror', outside: true } } } }
+    if (!canMake(c)) return ctx.skip() // a junction on Windows; a symbolic link elsewhere, where the account may make one
+    await defJob(c, (d) => writeFileSync(join(d.outside, 'mirror', 'runtime-sources.yaml'), yamlOf('1.1.0')), (r, before) => {
+      checkAfter('a linked parent', r.d, { paths: { 'model-manifests': 'unchanged', [NOTICES]: { t: 'notices-1.1.0' } } }, before)
+      expect(definitionLines(r)).toEqual([line(1, 1, 0)])
+      expect(readdirSync(join(r.d.outside, 'mirror')), 'nothing written beside the yaml the link reaches').toEqual(['runtime-sources.yaml'])
+      expect(readFileSync(join(r.d.outside, 'mirror', 'runtime-sources.yaml'), 'utf8')).toBe(yamlOf('1.1.0'))
+    })
+  }, testBudgetMs(40_000))
+
+  // brief-common (P8), "Drive writes": "a dev build never writes the drive's content (packaged builds only, plan P8 blast
+  // radius)"; the post-update hook takes `packaged` the same way.
+  it('a dev build (`app.isPackaged` false) writes neither file and logs no line', async () => {
+    const c: Case = { ...DF01, host: { ...DF01.host, packaged: false } }
+    await defJob(c, () => undefined, (r, before) => {
+      checkAfter('a dev build', r.d, { paths: { [NOTICES]: 'unchanged', [YAML]: 'unchanged' } }, before)
+      expect(definitionLines(r)).toEqual([])
+      expect(r.defActs).toEqual([])
+    })
+  }, testBudgetMs(40_000))
+})
 
 // ---- the rows the goldens do not reach: the download way in pin-folder mode (T8.5a brief, "The download way" of §6.5:
 // "the existing download, consent and audit, NetworkSwitch, #782's stop, in pin-folder mode"). An interrupted download or

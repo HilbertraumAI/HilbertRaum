@@ -14,8 +14,10 @@ import { basename, dirname, join } from 'node:path'
 // `window.returns` (files written under `<root>/picked/`); the chosen files' reads and the copies' writes go through
 // the file way's `EngineFileFs` (`registerEngineIpc`'s `fileFs`), recorded and failing where a case's `faults` and
 // `during` say; F-31's calls through `EnginePinFs` as T8.5a's harness does; nothing is fetched (a fetch is a failure of
-// the row: the file way uses no network). Values other tasks own are left to them: `linesOf['drive-definitions']` (T8.4),
-// `window`, `before` and an audit `label` (the window's suite; the label: DiagnosticsActivity.test.tsx).
+// the row: the file way uses no network). The drive's yaml and notices refresh (T8.4, §6.5 "The yaml and the notices")
+// is handed in as main/index.ts composes it for a packaged build, its line read from the drive's `updates/update.log`
+// (`linesOf`). Values other tasks own are left to them: `window`, `before` and an audit `label` (the window's suite;
+// the label: DiagnosticsActivity.test.tsx).
 
 type Json = Record<string, unknown>
 
@@ -66,6 +68,7 @@ import { resetEngineProblemsForTest } from '../../src/main/services/runtime/engi
 import { updateSettings } from '../../src/main/services/settings'
 import { readKeptEnvelope } from '../../src/main/services/updates/kept-envelope'
 import { createPostUpdateHook } from '../../src/main/services/updates/post-update'
+import { driveDefinitionsStep } from '../../src/main/services/updates/drive-definitions'
 import { NODE_RECONCILE_FS } from '../../src/main/services/updates/reconcile'
 import { validateRuntimeSources } from '../../src/shared/runtime-sources'
 import type { EngineDownloadJob, EngineDownloadPreview, EngineFilesAnswer } from '../../src/shared/types'
@@ -126,6 +129,7 @@ interface FwExpect {
   neverLogged?: string[]
   while?: Array<{ at: string; path: string; is: string }>
   never?: string[]
+  linesOf?: Record<string, string[]>
 }
 interface FwCase {
   id: string
@@ -350,8 +354,29 @@ async function open(d: Drive, setup: Setup = {}): Promise<Run> {
     log: (m, meta) => log.info(m, meta)
   })
   setEngineOfferRunningVersion(d.running)
-  registerEngineIpc(r.ctx, r.mgr, { fileFs: fileFsFor(r, setup.faults ?? [], setup.hooks?.(r) ?? {}) })
+  registerEngineIpc(r.ctx, r.mgr, {
+    fileFs: fileFsFor(r, setup.faults ?? [], setup.hooks?.(r) ?? {}),
+    // §6.5 "The yaml and the notices" (T8.4), as main/index.ts composes it in a packaged build: this drive and the app's
+    // bundle; the line through the step's own appender (update-log.ts's) into the drive's update.log.
+    driveDefinitions: driveDefinitionsStep({
+      packaged: true,
+      paths: { rootPath: d.root, isPreparedDrive: true },
+      platform: OS,
+      resourcesPath: d.resources,
+      bundledManifestsDir: d.bundle
+    })
+  })
   return r
+}
+
+/** The drive's `updates/update.log` lines of `event`, without their time field. */
+function updateLogLines(d: Drive, event: string): string[] {
+  const file = join(d.root, 'updates', 'update.log')
+  if (!existsSync(file)) return []
+  return readFileSync(file, 'utf8')
+    .split('\n')
+    .filter((line) => line.split(' ')[2] === event)
+    .map((line) => line.replace(/\s+t=\S+\s*$/, ''))
 }
 
 /** The job's end as `engine:getJob` answers it once the manager is free. */
@@ -494,6 +519,7 @@ async function runFileCase(c: FwCase): Promise<void> {
     }
     for (const p of e.never ?? []) expect(r.fileActs.filter((a) => a === `create ${at(d.root, p)}`), `${c.id}: never ${p}`).toEqual([])
     if (e.after) checkAfter(c.id, d, e.after, before)
+    for (const [event, lines] of Object.entries(e.linesOf ?? {})) expect(updateLogLines(d, event), `${c.id}: the ${event} lines`).toEqual(lines.map(fill))
     if (e.audit !== undefined) {
       // The file way's own events: the other engine job of a case (fw12) records its own end.
       const own = r.audit.filter((a) => other === null || a.meta.jobId !== other)
