@@ -177,7 +177,8 @@ from its first public `1.0.0` release onward.
   `cross-spawn` 7.1.2 (two Windows command-injection advisories), used by the packaging tool, and
   `tar` 7.5.24 (one advisory on reading archives). The packaging tool unpacks its own helper bundles
   with `tar`; the other advisories against `tar` are fixed only in its version 8, which the packaging
-  tool does not accept yet.
+  tool does not accept yet. The copies of `undici` the build and test tools download with move to
+  7.30.5 and 6.29.2, with the same fix as the app's own (above).
 - **A crafted spreadsheet file (CSV) can no longer keep an import busy for hours.** HilbertRaum reads CSV
   files with the papaparse library. Before its version 5.7.1, a file built around quoted values made the
   work grow with the square of the file's size: a file at the 64 MB import limit could keep the processor
