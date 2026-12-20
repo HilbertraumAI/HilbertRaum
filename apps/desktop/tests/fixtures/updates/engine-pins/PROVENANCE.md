@@ -76,6 +76,13 @@ case's `why` cites its ruling the same way.
   `.hilbertraum-runtime.json`, then `cpu/.hilbertraum-runtime.json` when `cpu` is a real folder, then the folder with
   `fs.promises.rm`. rv13's fault is on that `rm`, after both markers. On darwin there is no `cpu/`, so `absent` holds
   on every system. The case's `why` cites the ruling.
+- **T8.5a ruling A3** (`install.json` in12-a; 2026-12-20, `impl/p8/T8.5a/rulings-a3.md`). in12-a's `host.os` narrows
+  to `win32` (_Was:_ win32, darwin, linux). 6.6 "The switch": "A rename still refused after its retries ends the job
+  `filesInUse`" is Windows' held-handle refusal: `renameWithRetry` retries only on win32 (`renameMayClear`,
+  `fs-retry.ts:30`). On macOS and Linux a held file never refuses a rename, and EPERM there is a real permission
+  problem, so the switch takes its general failure: the job ends `install`, and both work folders go. No POSIX twin:
+  `fs-retry.test.ts` owns the platform split, and the general failure is held by other rows. The case's `why` cites the
+  ruling.
 
 ## The duties (6.11) and release 1's side of them
 

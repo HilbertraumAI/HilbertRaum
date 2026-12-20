@@ -2099,7 +2099,7 @@
     },
     {
       "id": "fw25-busy-at-the-switch",
-      "why": "6.5 \"Refusals and failures, and who picks their texts (#1095; findings 6, 14; deck row 16)\": \"`notReplaced` with `why` one of `busy`, `locked`\"; \"`updateBusy` and `notReplaced` `busy` (`main.engine.updateBusy`) ... shown as they are\"; 6.6 \"The switch\" (a)",
+      "why": "6.5 \"Refusals and failures, and who picks their texts (#1095; findings 6, 14; deck row 16)\": \"`notReplaced` with `why` one of `busy`, `locked`\"; \"`updateBusy` and `notReplaced` `busy` (`main.engine.updateBusy`) ... shown as they are\"; 6.6 \"The switch\" (a); 6.6 \"The lookup\": \"An entry there without a marker is a delete cut short and shows nothing\", so the offer stands (T8.5b ruling Q-2: with its marker the entry read as damaged files and the call was refused `notOffered`)",
       "host": {
         "os": [
           "win32",
@@ -2115,7 +2115,8 @@
             "copy": "llama-{rt}-b13000",
             "drop": [
               "llama-server{exe}"
-            ]
+            ],
+            "marker": "absent"
           },
           "runtime/llama.cpp/{rt}@b13000/cpu": {
             "copy": "llama-{rt}-cpu-b13000",
@@ -2175,12 +2176,10 @@
     },
     {
       "id": "fw26-a-rename-still-refused",
-      "why": "6.5 \"Refusals and failures, and who picks their texts (#1095; findings 6, 14; deck row 16)\": \"`filesInUse` (`main.engine.filesInUse`) ... shown as they are\"; 6.6 \"The switch\": \"A rename still refused after its retries ends the job `filesInUse`\"",
+      "why": "6.5 \"Refusals and failures, and who picks their texts (#1095; findings 6, 14; deck row 16)\": \"`filesInUse` (`main.engine.filesInUse`) ... shown as they are\"; 6.6 \"The switch\": \"A rename still refused after its retries ends the job `filesInUse`\" (T8.5b ruling Q-1, as T8.5a ruling A3: on macOS and Linux a refused rename is no held file; the general failure holds there)",
       "host": {
         "os": [
-          "win32",
-          "darwin",
-          "linux"
+          "win32"
         ],
         "running": "1.1.0"
       },

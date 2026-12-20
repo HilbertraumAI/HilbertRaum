@@ -331,6 +331,9 @@ interface Drive {
   readonly bundle: string
   readonly resources: string
   readonly running: string
+  /** Every link the case made, in order: the cleanup removes each by its name first (T8.5a ruling A4: Node 22's
+   *  recursive `rmSync` cannot remove a tree that holds a junction to a volume path). */
+  readonly links: string[]
 }
 
 /** Whether this host can make every entry the case names (a link needs the privilege on Windows). */
@@ -361,20 +364,35 @@ function writeEntry(d: Drive, path: string, raw: Entry, base: Entries): void {
   }
   if (typeof entry.linkTo === 'string') {
     const t = linkTarget(entry.linkTo, entry.outside === true)
+    d.links.push(target)
     return symlinkSync(t, target, OS === 'win32' ? 'junction' : 'dir')
   }
   if (typeof entry.junction === 'string') {
     const t = linkTarget(entry.junction, entry.outside === true)
+    d.links.push(target)
     if (entry.byVolume === true) return VOLUME_JUNCTION![1](t, target)
     return symlinkSync(t, target, 'junction')
   }
-  if (typeof entry.link === 'string') return symlinkSync(linkTarget(entry.link, entry.outside === true), target, 'dir')
+  if (typeof entry.link === 'string') {
+    d.links.push(target)
+    return symlinkSync(linkTarget(entry.link, entry.outside === true), target, 'dir')
+  }
   writeFileSync(target, entryBytes(entry, base))
+}
+
+/** The link at `p` alone, never what it reaches; nothing when none stands there. */
+function dropLink(p: string): void {
+  try {
+    if (OS === 'win32') rmdirSync(p)
+    else unlinkSync(p)
+  } catch {
+    /* nothing stood there */
+  }
 }
 
 function makeDrive(c: Case): Drive {
   const top = tempRoot('engine-pins')
-  const d: Drive = { root: join(top, 'drive'), outside: join(top, 'outside'), bundle: join(top, 'resources', 'model-manifests'), resources: join(top, 'resources'), running: '' }
+  const d: Drive = { root: join(top, 'drive'), outside: join(top, 'outside'), bundle: join(top, 'resources', 'model-manifests'), resources: join(top, 'resources'), running: '', links: [] }
   const base = chainOf(c.drive!.base)
   const entries = new Map(base)
   for (const [path, entry] of Object.entries(c.drive!.set ?? {})) setEntry(entries, fill(path), entry)
@@ -392,11 +410,8 @@ function applySet(d: Drive, set: Record<string, Entry | null>): void {
   for (const [path, entry] of Object.entries(set)) {
     const p = at(d.root, path)
     try {
-      if (isLink(p)) {
-        // the link alone, never what it reaches
-        if (OS === 'win32') rmdirSync(p)
-        else unlinkSync(p)
-      } else rmSync(p, { recursive: true, force: true })
+      if (isLink(p)) dropLink(p)
+      else rmSync(p, { recursive: true, force: true })
     } catch {
       /* nothing stood there */
     }
@@ -878,6 +893,7 @@ async function runCase(c: Case): Promise<void> {
     }
     await checkExpect(c.id, c, r, e, before)
   } finally {
+    for (const l of [...d.links].reverse()) dropLink(l)
     rmSync(dirname(d.root), { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
   }
 }
@@ -953,6 +969,7 @@ describe.skipIf(!ARCH_OK)('F-31: the download way in pin-folder mode (record §6
     try {
       await body(newRun(d), snapshot(d.root))
     } finally {
+      for (const l of [...d.links].reverse()) dropLink(l)
       rmSync(dirname(d.root), { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
     }
   }

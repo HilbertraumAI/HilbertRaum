@@ -52,6 +52,17 @@ cites its ruling the same way.
 - `file-way.json` fw13 sets a whole `{rt}@v1.8.7` (the copy that makes the voice engine `same`, so not offered) and
   asserted it `absent` after the refusal. A refusal changes nothing, so it now asserts `unchanged`.
 
+## Corrections at T8.5b (2026-12-20, `impl/p8/T8.5b/rulings-1.md`)
+
+- **Q-1** (`file-way.json` fw26). `host.os` narrows to `win32` (_Was:_ win32, darwin, linux), as T8.5a ruling A3 did for
+  `../engine-pins/install.json` in12-a: "a rename still refused after its retries" is Windows' held-file refusal
+  (`renameMayClear`, win32 only). On macOS and Linux a refused rename is a permission problem and ends the job
+  `install`, by the general failure.
+- **Q-2** (`file-way.json` fw25). The entry at `{rt}@b13000` gains `"marker": "absent"` (_Was:_ the copy's marker
+  written). With its marker, an incomplete entry at `<P>` reads as the damaged-files problem (6.6 "The lookup"), so the
+  family is not offered and the call was refused `notOffered` before the switch. Without a marker it is "a delete cut
+  short and shows nothing": the offer stands, and the switch's step (a) meets the entry and refuses busy.
+
 ## Not asserted
 
 - The existing notice's own keys and buttons (#516, as built), the consent's item lines, the progress values.

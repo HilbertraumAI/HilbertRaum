@@ -611,12 +611,10 @@
     },
     {
       "id": "in12-a-rename-still-refused",
-      "why": "6.6 \"The switch\": \"A rename still refused after its retries ends the job `filesInUse`; both `.new/` and `.download/` stay for the next start's cleanup. Step (f) runs on every end of the switch\"; 6.6 \"The start's cleanup\"",
+      "why": "6.6 \"The switch\": \"A rename still refused after its retries ends the job `filesInUse`; both `.new/` and `.download/` stay for the next start's cleanup. Step (f) runs on every end of the switch\"; 6.6 \"The start's cleanup\" (T8.5a ruling A3: on macOS and Linux a refused rename is no held file; the general failure holds there)",
       "host": {
         "os": [
-          "win32",
-          "darwin",
-          "linux"
+          "win32"
         ],
         "running": "1.1.0"
       },
