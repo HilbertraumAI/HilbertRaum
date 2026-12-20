@@ -173,6 +173,8 @@ from its first public `1.0.0` release onward.
   malicious or compromised download server could make the app quit at once with a single reply; it
   no longer can. The built-in database (SQLite) moves from 3.53.4 to 3.54.1; workspaces open exactly
   as before, and the minimum operating systems are unchanged (#1097).
+- **Security fixes in the tools that build the app**, none of which ships in the app you run:
+  `cross-spawn` 7.1.2 (two Windows command-injection advisories), used by the packaging tool.
 - **A crafted spreadsheet file (CSV) can no longer keep an import busy for hours.** HilbertRaum reads CSV
   files with the papaparse library. Before its version 5.7.1, a file built around quoted values made the
   work grow with the square of the file's size: a file at the 64 MB import limit could keep the processor
