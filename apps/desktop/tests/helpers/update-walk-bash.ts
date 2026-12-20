@@ -1,7 +1,9 @@
 // The packaged update walk's bash side (app-update P11a T11.1b; entry decisions A1, A3, rows 2, 9, 22, 23; plan W-35;
 // T11.1b design.md): the means tests/manual/update-walk.test.ts walks A1's rows with on macOS (arm64) and Linux (x64).
-// Only W1, K1 and F-E (and part 0's builds) run there; every other row of the walk is Windows-only and refuses on a bash
-// host by name (`bashRowRefusal`).
+// Only W1, K1 and F-E (and part 0's builds) run there, and since app-update T8.3 H1 (the post-update hook on each
+// system's own start) and, on macOS, H4-mac (the app skills from the bundle), and since T7.5b GB1 ("Go back" through
+// each system's own apply.sh and start); every other row of the walk is Windows-only and refuses on a bash host by name
+// (`bashRowRefusal`).
 //
 // What it holds:
 // - part 0's bash builds (`makeBashBuilds`): walk-build.mjs's `mac-arm64` or `linux-x64` target of vA 0.1.66-e2e, vB
@@ -101,10 +103,14 @@ export type BashOs = 'darwin' | 'linux'
 /** The bash walk's host: macOS on arm64 or Linux on x64 (A1), else null. */
 export const BASH_OS: BashOs | null = process.platform === 'darwin' && process.arch === 'arm64' ? 'darwin' : process.platform === 'linux' && process.arch === 'x64' ? 'linux' : null
 export const IS_BASH_WALK_HOST = BASH_OS !== null
-/** A1's rows on macOS and Linux; every other row is Windows-only. */
-export const BASH_WALK_ROWS = ['W1', 'K1', 'F-E'] as const
+/** The rows on macOS and Linux: A1's, T8.3's H1 (the post-update hook on each system's own start) and H4-mac, and
+ *  T7.5b's GB1 ("Go back" on each system's own apply.sh and start); every other row is Windows-only. */
+export const BASH_WALK_ROWS = ['W1', 'K1', 'F-E', 'H1', 'H4-mac', 'GB1'] as const
+/** Rows of a part that only a bash job walks, outside the test file's PART_ROWS (so the Windows final teardown never waits
+ *  for them): T8.3's H4-mac (T8.1's check 4, the app skills on macOS), which the Linux job skips. */
+export const BASH_ONLY_ROWS: Readonly<Record<string, readonly string[]>> = { '1': ['H4-mac'] }
 export const bashRowRefusal = (name: string): string =>
-  `${name} is a Windows-only row of the walk: on macOS and Linux it walks A1's rows ${BASH_WALK_ROWS.join(', ')} only (P11a A1)`
+  `${name} is a Windows-only row of the walk: on macOS and Linux it walks the rows ${BASH_WALK_ROWS.join(', ')} only (P11a A1, app-update T8.3, T7.5b)`
 export const BASH_UPDATES = ['U-B', 'U-S'] as const
 export type BashUpdateId = (typeof BASH_UPDATES)[number]
 

@@ -77,10 +77,15 @@ const AGE_TEXT =
 
 const FACTS: ImportUpdateFacts = { version: '0.2.0', issued: null, summary: null }
 
+/** App-update T8.8a fix round 1, K1 (a recorded setup change): the tab’s status read listens for main’s
+ *  `models:afterUpdateChanged`; every stub below adds this, which never fires it. */
+const afterUpdateQuiet = (): Partial<PreloadApi> => ({ onAfterUpdateChanged: vi.fn(() => () => undefined) })
+
 /** The tab over stubbed update channels; `status` may change between reads (a function is asked at every read). */
 function renderTab(status: UpdatesStatus | (() => UpdatesStatus), over: Partial<PreloadApi> = {}): UserEvent {
   const user = userEvent.setup()
   stubApi({
+    ...afterUpdateQuiet(),
     updatesStatus: vi.fn(async () => (typeof status === 'function' ? status() : status)),
     // App-update T7.9 part C (record §5.7 "When a shown notice is logged"): the slot reports a notice it shows.
     updatesNotice: vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' })),
@@ -1832,7 +1837,7 @@ describe('Settings → Updates — “Restart and update” offered (T7.1 part C
   it.each<[string, UpdatesStatus['drive']]>([
     ['no offer (the rule holds the update back)', preparedDrive({ staged: { version: '0.2.0' } })],
     ['an offer for another version', preparedDrive({ staged: { version: '0.2.0' }, offer: { kind: 'ready', version: '0.3.0' } })],
-    ['“Continue the update” offered (T7.9’s)', preparedDrive({ staged: { version: '0.2.0' }, offer: { kind: 'continue', version: null } })]
+    ['“Continue the update” offered (T7.9’s)', preparedDrive({ staged: { version: '0.2.0' }, offer: { kind: 'continue', version: null, mode: 'forward', to: null } })]
   ])('%s: the card and “Don’t install this update” stand, with no UPD-READY and no “Restart and update”', async (_title, drive) => {
     renderTab(updatesStatus({ drive }))
     const card = await findCard()
@@ -2489,7 +2494,7 @@ describe('Settings → Updates — a hand-off answer that comes back after the t
   // nothing staged; the channel's type allows it for every call) is dropped, never matched against "no offer".
   it.each<[string, UpdatesStatus]>([
     ['main offers nothing', updatesStatus({ drive: preparedDrive({ staged: { version: '0.2.0' } }) })],
-    ['main offers “Continue the update” with no version (T7.9’s)', updatesStatus({ drive: preparedDrive({ staged: { version: '0.2.0' }, offer: { kind: 'continue', version: null } }) })]
+    ['main offers “Continue the update” with no version (T7.9’s)', updatesStatus({ drive: preparedDrive({ staged: { version: '0.2.0' }, offer: { kind: 'continue', version: null, mode: 'forward', to: null } }) })]
   ])('a late `confirm` with no version when %s: dropped, with no dialog and no call', async (_title, after) => {
     const tab = tabOverMain()
     await pressAndLeave(tab)
@@ -2827,7 +2832,7 @@ describe('Settings → Updates — the review’s rows (T7.1 part C, fix round 1
       .fn<PreloadApi['updatesHandoff']>()
       .mockResolvedValueOnce(refusedAnswer({ code: 'UPD-WRONG-CHANNEL', params: {} }, true))
       .mockResolvedValueOnce(confirmAnswer(true))
-    stubApi({ updatesStatus: vi.fn(async () => READY), updatesHandoff: handoff })
+    stubApi({ ...afterUpdateQuiet(), updatesStatus: vi.fn(async () => READY), updatesHandoff: handoff })
     renderInLanguage(<SettingsScreen tab="updates" />, 'de')
     const offer = await screen.findByRole('button', { name: de('updates.offer.ready.button') })
     await user.click(offer)
@@ -2910,6 +2915,7 @@ describe('Settings → Updates — one notice at a time, by rank (T7.9 part C; p
     const { SettingsScreen: FreshSettings } = await import('../../src/renderer/screens/SettingsScreen')
     const user = userEvent.setup()
     stubApi({
+      ...afterUpdateQuiet(),
       updatesStatus: vi.fn(async () => standingStatus(golden.standing)),
       updatesNotice: vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' }))
     })
@@ -2927,7 +2933,7 @@ describe('Settings → Updates — one notice at a time, by rank (T7.9 part C; p
     const { SettingsScreen: FreshSettings } = await import('../../src/renderer/screens/SettingsScreen')
     const user = userEvent.setup()
     const notice = vi.fn<PreloadApi['updatesNotice']>(() => new Promise(() => {}))
-    stubApi({ updatesStatus: vi.fn(async () => standingStatus({ outcome: 'UPD-FALLBACK', reminder: 'UPD-AGE-REMINDER' })), updatesNotice: notice })
+    stubApi({ ...afterUpdateQuiet(), updatesStatus: vi.fn(async () => standingStatus({ outcome: 'UPD-FALLBACK', reminder: 'UPD-AGE-REMINDER' })), updatesNotice: notice })
     render(<FreshSettings tab="updates" />)
     await tabSettled()
     await waitFor(() => expect(notice.mock.calls).toEqual([[{ event: 'shown', code: 'UPD-FALLBACK' }]]))
@@ -3013,7 +3019,7 @@ describe('Settings → Updates — the outcome notices’ buttons (T7.9 part C; 
 describe('Settings → Updates — “Continue the update” beside the line UPD-IN-PROGRESS (T7.9 part C; offers.json)', () => {
   afterEach(() => takeUnheldOutcome())
 
-  const IN_PROGRESS = updatesStatus({ drive: preparedDrive({ inProgress: true, offer: { kind: 'continue', version: null } }) })
+  const IN_PROGRESS = updatesStatus({ drive: preparedDrive({ inProgress: true, offer: { kind: 'continue', version: null, mode: 'forward', to: null } }) })
   const CONTINUE = 'Continue the update'
 
   it('of-import-in-progress: an import refused UPD-IN-PROGRESS: the line UPD-IN-PROGRESS with the golden’s one button; no second frame', async () => {
@@ -3118,7 +3124,7 @@ describe('Settings → Updates — “Continue the update” beside a line befor
   const CONTINUE = 'Continue the update'
   const MANAGED = { install: 'managed', maxVersion: null, file: 'read' } as const
   const INVALID = { install: 'invalid', maxVersion: null, file: 'read' } as const
-  const CONTINUE_OFFER = { kind: 'continue', version: null } as const
+  const CONTINUE_OFFER = { kind: 'continue', version: null, mode: 'forward', to: null } as const
 
   it.each<[string, UpdatesStatus, string]>([
     [
@@ -3268,8 +3274,8 @@ describe('Settings → Updates — “Last update attempt” (T7.9 part C; codes
   }
 
   it.each([
-    ...Object.entries(LAST.byCode).map(([code, key]) => [code, { code, version: '0.2.0' }, t('en', key, { version: '0.2.0' })] as const),
-    ['a code this version does not know', { code: 'a-later-code', version: '0.2.0' }, t('en', LAST.unknown.key, { version: '0.2.0', code: 'a-later-code' })] as const,
+    ...Object.entries(LAST.byCode).map(([code, key]) => [code, { code, version: '0.2.0', mode: 'forward', to: null }, t('en', key, { version: '0.2.0' })] as const),
+    ['a code this version does not know', { code: 'a-later-code', version: '0.2.0', mode: 'forward', to: null }, t('en', LAST.unknown.key, { version: '0.2.0', code: 'a-later-code' })] as const,
     ['none', null, t('en', LAST.none)] as const
   ])('%s: the line’s text, under the card “This version”; no live role, no copy button', async (_title, lastAttempt, text) => {
     renderTab(updatesStatus({ drive: preparedDrive({ lastAttempt }) }))
@@ -3287,7 +3293,7 @@ describe('Settings → Updates — “Last update attempt” (T7.9 part C; codes
   })
 
   it('the line stays when the outcome notice is closed', async () => {
-    const user = renderTab(updatesStatus({ drive: preparedDrive({ outcome: outcomeOf('UPD-BLOCKED', '0.2.8'), lastAttempt: { code: 'blocked', version: '0.2.8' } }) }))
+    const user = renderTab(updatesStatus({ drive: preparedDrive({ outcome: outcomeOf('UPD-BLOCKED', '0.2.8'), lastAttempt: { code: 'blocked', version: '0.2.8', mode: 'forward', to: null } }) }))
     await tabSettled()
     await user.click(within(slotNotice()!).getByRole('button', { name: 'Dismiss' }))
     expect(lastLine().text).toBe('A computer’s security settings stopped version 0.2.8 from starting.')
@@ -3297,7 +3303,7 @@ describe('Settings → Updates — “Last update attempt” (T7.9 part C; codes
 describe('Settings → Updates — Home’s “Try again” request (T7.9 part C; rulings Q13)', () => {
   it('a pending request starts the import once the tab has read, and is taken once', async () => {
     const importFile = vi.fn<PreloadApi['updatesImportFile']>(() => new Promise<ImportFileAnswer>(() => {}))
-    stubApi({ updatesStatus: vi.fn(async () => CALM), updatesImportFile: importFile })
+    stubApi({ ...afterUpdateQuiet(), updatesStatus: vi.fn(async () => CALM), updatesImportFile: importFile })
     let pending = true
     const take = vi.fn(() => {
       const was = pending
@@ -3322,7 +3328,7 @@ describe('Settings → Updates — Home’s “Try again” request (T7.9 part C
   })
 
   it('no request: the tab starts nothing', async () => {
-    stubApi({ updatesStatus: vi.fn(async () => CALM) })
+    stubApi({ ...afterUpdateQuiet(), updatesStatus: vi.fn(async () => CALM) })
     render(<SettingsScreen tab="updates" />)
     await tabSettled()
     await act(async () => {})
@@ -3341,7 +3347,7 @@ describe('Settings → Updates — Home’s “Try again” request (T7.9 part C
     const firstRead = deferred<UpdatesStatus>()
     let current = first
     const reads = vi.fn<() => Promise<UpdatesStatus>>().mockReturnValueOnce(firstRead.promise).mockImplementation(async () => current)
-    stubApi({ updatesStatus: reads, updatesImportFile: importFile })
+    stubApi({ ...afterUpdateQuiet(), updatesStatus: reads, updatesImportFile: importFile })
     let pending = true
     const take = vi.fn(() => {
       const was = pending
@@ -3382,7 +3388,7 @@ describe('Settings → Updates — Home’s “Try again” request (T7.9 part C
       focusedAtCall.push(document.activeElement)
       return answer.promise
     })
-    stubApi({ updatesStatus: vi.fn(async () => status), updatesImportFile: importFile })
+    stubApi({ ...afterUpdateQuiet(), updatesStatus: vi.fn(async () => status), updatesImportFile: importFile })
     let pending = true
     const take = vi.fn(() => {
       const was = pending
@@ -3424,6 +3430,7 @@ describe('Settings → Updates — “Updated to version” (T7.5a part B; confi
     const { SettingsScreen: FreshSettings } = await import('../../src/renderer/screens/SettingsScreen')
     const updated = golden.expect!.status?.updated ?? null
     stubApi({
+      ...afterUpdateQuiet(),
       updatesStatus: vi.fn(async () => updatesStatus({ drive: preparedDrive({ updated: updated === null ? null : { version: updated.version, summary: null } }) })),
       updatesNotice: vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' }))
     })
@@ -3470,5 +3477,62 @@ describe('Settings → Updates — the older-than-drive notice in an unlocked wo
     expect(quitApp.mock.calls[0]).toEqual([])
     expect(close).not.toHaveBeenCalled()
     close.mockRestore()
+  })
+})
+
+// App-update T8.3 (docs/app-updates.md §6.9 "The re-verification (2a)": the notice slot of Home and of Settings → Updates
+// only, "ranked inside the outcome rank right after the sweep's UPD-FILE-DAMAGED-ON-DRIVE"; §5.7 "One notice at a time"
+// (P8); notices/codes-p8.json `appDamaged`, `ranks`): UPD-APP-DAMAGED in Settings → Updates, and its rank. Each row is a
+// new start of the renderer: a ✕ that closed a notice for the run lives as long as its module.
+describe('Settings → Updates — UPD-APP-DAMAGED and its rank (T8.3; codes-p8.json `appDamaged`, `ranks`)', () => {
+  interface P8Golden {
+    appDamaged: { places: string[] }
+    ranks: { failure: string[]; outcomeInThisOrder: string[][] }
+  }
+  const P8 = goldenOf<P8Golden>('notices', 'codes-p8.json')
+  afterEach(() => takeUnheldOutcome())
+
+  async function freshTab(standing: NoticeStanding): Promise<{ user: UserEvent; notice: ReturnType<typeof vi.fn<PreloadApi['updatesNotice']>> }> {
+    vi.resetModules()
+    const { SettingsScreen: FreshSettings } = await import('../../src/renderer/screens/SettingsScreen')
+    const user = userEvent.setup()
+    const notice = vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' }))
+    stubApi({ ...afterUpdateQuiet(), updatesStatus: vi.fn(async () => standingStatus(standing)), updatesNotice: notice })
+    render(<FreshSettings tab="updates" />)
+    await tabSettled()
+    return { user, notice }
+  }
+
+  it('stands in the slot, naming the damaged system; `shown` once, its ✕ reports `closed`', async () => {
+    expect(P8.appDamaged.places).toContain(SETTINGS)
+    const { user, notice } = await freshTab({ appDamaged: ['linux'] })
+    expect(slotCodes()).toEqual(['UPD-APP-DAMAGED'])
+    expect(within(slotNotice()!).getByText('HilbertRaum for Linux on this drive is damaged or incomplete.')).toBeVisible()
+    await waitFor(() => expect(notice.mock.calls).toEqual([[{ event: 'shown', code: 'UPD-APP-DAMAGED' }]]))
+    await user.click(within(slotNotice()!).getByRole('button', { name: 'Dismiss' }))
+    expect(slotCodes()).toEqual([])
+    await waitFor(() => expect(notice.mock.calls.slice(1)).toEqual([[{ event: 'closed', code: 'UPD-APP-DAMAGED' }]]))
+  })
+
+  it('the golden\u{2019}s rank: a failure, then the sweep\u{2019}s notice, then UPD-APP-DAMAGED, then UPD-UPDATED and the outcomes', () => {
+    expect(P8.ranks.failure).toContain('UPD-HELPER-BLOCKED')
+    expect(P8.ranks.outcomeInThisOrder.slice(0, 3).map((rank) => rank[0])).toEqual([
+      'UPD-FILE-DAMAGED-ON-DRIVE',
+      'UPD-APP-DAMAGED',
+      'UPD-UPDATED (Settings > Updates only)'
+    ])
+    expect(P8.ranks.outcomeInThisOrder[3]).toContain('UPD-FALLBACK')
+  })
+
+  it.each<[string, NoticeStanding, string, string]>([
+    ['a failure outcome stands before it', { appDamaged: ['win32'], outcome: 'UPD-HELPER-BLOCKED' }, 'UPD-HELPER-BLOCKED', 'UPD-APP-DAMAGED'],
+    ['the sweep\u{2019}s notice stands before it', { appDamaged: ['win32'], sweep: 'UPD-FILE-DAMAGED-ON-DRIVE' }, 'UPD-FILE-DAMAGED-ON-DRIVE', 'UPD-APP-DAMAGED'],
+    ['it stands before UPD-UPDATED', { appDamaged: ['win32'], updated: 'UPD-UPDATED' }, 'UPD-APP-DAMAGED', 'UPD-UPDATED'],
+    ['it stands before an outcome of last-result.txt', { appDamaged: ['win32'], outcome: 'UPD-FALLBACK' }, 'UPD-APP-DAMAGED', 'UPD-FALLBACK']
+  ])('rank: %s; its ✕ shows the next', async (_title, standing, first, next) => {
+    const { user } = await freshTab(standing)
+    expect(slotCodes()).toEqual([first])
+    await user.click(within(slotNotice()!).getByRole('button', { name: 'Dismiss' }))
+    expect(slotCodes()).toEqual([next])
   })
 })

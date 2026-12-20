@@ -100,8 +100,11 @@ with the slot; `IngestionDeps`/`ParseContext` carry it to the AudioParser, and
 display-map translated; `audioNeedsTranscriber` unchanged) — no schema change. Renderer
 navigation gained the virtual target `models:voice` (the AI Model screen on Browse, Voice task).
 #539 added `models:images` and `models:translation` (the same landing, Images / Translation task);
-`NavResolution.modelsFocus` is now `ModelsFocus = 'voice' | 'images' | 'translation'` (renderer-only,
-session state, never persisted; plain `models` still resolves to exactly `{ screen: 'models' }`).
+`NavResolution.modelsFocus` is now `ModelsFocus = 'voice' | 'images' | 'translation' | 'browse'` (renderer-only,
+session state, never persisted; plain `models` still resolves to exactly `{ screen: 'models' }`). App-update
+PR-8a (T8.10) added `models:browse` → `{ screen: 'models', modelsFocus: 'browse' }`: the AI Model screen on
+Browse with every task, Browse models scrolled into view; the "After the update" card's "Go to AI Model"
+uses it while the card names new models (`app-updates.md` §6.9) (_Was:_ the union without `'browse'`).
 #530 (`architecture.md` "Engine load failures — design record"): `AppStatus` gained the
 additive-optional `engineProblems?: EngineProblem[]` — `{ family: 'llama_cpp' | 'whisper_cpp',
 reason: 'library-missing' | 'system-too-old' | 'files-damaged' | 'vc-runtime-missing' |
@@ -634,7 +637,10 @@ MoE + embeddings: E5 small F16 — five; 1.7B dropped, see §9). **The live cata
 qwen2.5-vl vision, in `model-manifests/{chat,embeddings,reranker,transcriber,translation,vision}/`).
 `model-policy.md` is the authoritative catalog and manifest count — this doc no longer restates a
 hard total (the number drifted twice, see DOC-3/F-20).
-✅ **`services/models.ts`** — `resolveManifestsDir`, `discoverManifests`, `sha256File`,
+✅ **`services/models.ts`** — `discoverModelManifests` (app-update PR-8a, F-28: the one reader every
+consumer goes through, the app's own bundle first and the drive's `model-manifests/` an overlay;
+`resolveManifestSources`, `resolveBundledManifestsDir`; `resolveManifestsDir` is now the dev build's
+internal walk-up, no longer exported; `app-updates.md` §6.2), `discoverManifests` (F-23's one-folder reader), `sha256File`,
 `verifyChecksum`, `computeInstallState`, `recommendChatModelId` (dispatching to
 `recommendModelIdByRam` / `recommendModelIdByVram`; `recommendModelId` is the legacy
 profile-based fallback — PR #308 §6.6), `buildModelList`, `selectModel`. The embeddings ★ (`ModelInfo.recommended`
@@ -2249,7 +2255,14 @@ support reads it before any unlock). Golden: `tests/fixtures/readers/f11-update-
   | `applying-removed` (P7) | `version` (V; `unknown`), `reason` (`done`, `no-script`, `no-version`, `stuck`, `not-a-folder`) | by the update service's step (1) (at a start, or at "Continue the update"), once a finished or dead `updates/applying/` is gone |
   | `confirmed` (P7) | `version` (V; `unknown`) | by the confirmation at window up (`services/updates/confirm.ts`), only when it newly made `updates/confirmed/<version>_<os>` |
   | `unconfirmed-stale` (P7) | `version` (V; `unknown`), `reason` (`stale`, `damaged`) | by the confirmation, after it deleted a stale or damaged `updates/unconfirmed.txt` |
-  | `notice` (P7) | `code` (the notice channel's 21 codes, `UPDATE_NOTICE_CODES` in `services/updates/outcome.ts`) | by the update service, at the first `updates:notice` `shown` of a code in a process, only when that notice holds by main's own reads (a code main cannot check, the reminders and `UPD-MAC-CACHE-COPY`, is written as reported) |
+  | `notice` (P7) | `code` (the notice channel's 26 codes, `UPDATE_NOTICE_CODES` in `services/updates/outcome.ts`: P7's 21, then PR-8a's `UPD-APP-DAMAGED` (T8.3) and the four go-back outcomes `UPD-GO-BACK-BLOCKED`, `UPD-GO-BACK-IO-ERROR`, `UPD-GO-BACK-TIMEOUT`, `UPD-GO-BACK-SYNCED` (T7.5b), appended so each earlier code keeps its place; _Was:_ 21) | by the update service, at the first `updates:notice` `shown` of a code in a process, only when that notice holds by main's own reads (a code main cannot check, the reminders and `UPD-MAC-CACHE-COPY`, is written as reported) |
+  | `reconciled` (P8) | `version` (V), `written`, `removed`, `kept`, `failed` (I), `chat` (`refreshed`, `skipped`, `unchanged`) | by the post-update hook's reconcile (`services/updates/reconcile.ts`, T8.2), one line per run: counts and words only, never a path or a file name (`app-updates.md` §6.3 "What it logs"); none when the app has no bundled manifests |
+  | `release-written` (P8) | `version` (V; `none`), `seen` (V; `none`), `by` (`hook`, `go-back`), `result` (`written`, `not-written`), `replaced` (`damaged`), `reason` (`unreadable`, `not-a-file`, `not-a-folder`, `too-large`, `write-failed`, `read-back`), `err` (E), `syscall` (C) | by the app's writer of `config/drive-release.json` (`drive-release.ts`, T8.2): the hook's step (6) and "Go back" after the lock; `version` the written `app_version`, `seen` the written `highest_version_seen` (`none`: omitted, or nothing written); `replaced` only over a damaged record; `reason` only with `not-written` (§8.5 "What it logs") |
+  | `reverified` (P8) | `version` (V), `apps`, `starts`, `damaged` (I), `envelope` (`verified`, `missing`, `invalid`) | by the hook's step (2a) (`post-update.ts`, T8.3): the root apps hashed, the start files of their systems at whose name an entry stands, the damaged systems (all three 0 with no check) |
+  | `content-saved` (P8) | `version` (V), `saved`, `added` (I), `facts` (`written`, `not-written`), `result` (`saved`, `failed`), `err` (E), `syscall` (C) | by the hook's step (2b) (T8.3): the save of the previous content set and how `updates/after-update.txt` ended (a failed save logs the counts a saved one would) |
+  | `cache-pruned` (P8) | `caches`, `partials`, `kept` (I) | by the hook's step (5b) on macOS (`mac-cache-prune.ts`, T8.6), only when an entry of this Mac's app cache was removed or kept: the older versions' folders removed, the dead partials removed, the entries whose listing, rename or removal failed |
+  | `go-back` (P8) | `version` (V), `to` (V) | by the update service at a redeemed `confirm` of "Go back" (T7.5b), before the teardown and the lock: the running version (the one left) and the target |
+  | `content-restored` (P8) | `version` (V), `restored`, `removed`, `kept`, `failed` (I) | by "Go back"'s restore of the previous content set after the lock (`go-back.ts`, T7.5b): `version` the target; none when the restore reads nothing (`saved.txt` names another version) |
 
 - **`startup`'s sources:** `version` from `app.getVersion()`; the pins from the app's own bundled
   `runtime-sources.yaml` (`absent`: no file or no block; `unreadable`: a read error, text that does not
@@ -2281,6 +2294,13 @@ support reads it before any unlock). Golden: `tests/fixtures/readers/f11-update-
   `tests/fixtures/readers/f11-update-log/vectors-handoff.json`): one more rule, the service's, held by the cases of
   `tests/fixtures/updates/handoff/`: a `handoff-*` line is written only when the last hand-off line this process wrote
   was not the same event with the same reason, class and code; and a `notice` line once per code and process.
+- **P8's events of PR-8a** (app-update PR-8a, `feat/updates-drive-content`; record §6.3, §6.9, §6.10 and §8.5
+  "What it logs"; golden `tests/fixtures/readers/f11-update-log/vectors-p8.json`): the seven rows above from
+  `reconciled` on, each count key rule I. `handoff-failed`'s class `write-failed` is "Go back"'s too (a write
+  after the teardown that failed), and a `back` hand-off's lines carry the running version as `version`. A press
+  of "Go back" refused before the lock logs `handoff-refused` with the channel's code (`UPD-NOT-DRIVE-APP`, never
+  the reference code `UPD-GO-BACK-NOT-DRIVE-APP`); the three-hand-offs cap logs `handoff-failed class=finish-cap`.
+  `engines-pruned` and `drive-definitions` are PR-8b's.
 - **P6's import events** (record §4.5 "`update.log` events of the import"; golden
   `tests/fixtures/readers/f11-update-log/vectors-import.json`, 108 vectors): the service passes `unknown` itself
   for a valid version of 25 to 64 bytes, which V cannot hold; the formatter checks each key alone and writes a
@@ -2297,7 +2317,10 @@ support reads it before any unlock). Golden: `tests/fixtures/readers/f11-update-
   found at a start, from a `staged.json` under `updates/staging/` that release 1 does not verify again (a run's own
   lines carry its verified payload's version); P7's hand-off `version` before a verification has passed
   (`staged.json`'s, or for "Continue the update" `handoff.txt`'s), `applying-removed`'s `version` (`handoff.txt`'s)
-  and `unconfirmed-stale`'s `version` (the file's first field). The word-shaped rules: P (`Steuer_2026.xlsx` passes it) and C (`peter`) are fed
+  and `unconfirmed-stale`'s `version` (the file's first field); P8's `release-written` `version` (the `app_version`
+  written, chosen from the drive root's app names or the record's own, or "Go back"'s target) and `seen` (the
+  record's `highest_version_seen` when that is the higher), and `go-back`'s `to` and `content-restored`'s `version`
+  ("Go back"'s target, the one version the apps under `updates/previous/` carry). The word-shaped rules: P (`Steuer_2026.xlsx` passes it) and C (`peter`) are fed
   only from their own source (the bundled yaml's pins, an error's `syscall`); V (`1.0.0-peter`) and E
   (`EMMA`) admit a word in their own shapes; A is word-shaped outright. `applied` is the one data-fed key
   whose rule is neither numeric nor a closed list (release 1's exception to CF-41): release 1 writes
@@ -2341,7 +2364,11 @@ support reads it before any unlock). Golden: `tests/fixtures/readers/f11-update-
 - Only `app_version` reaches a decision (`driveAppVersion(read)`: its valid value, else `null`, no
   constraint); `format` and `highest_version_seen` are returned for the log only, so a record with
   `format` 2 or 99 has its `app_version` read as usual. In this build the readers are the startup line,
-  Diagnostics' "Version recorded on the drive" (`DriveStatus.driveAppVersion`) and the sell gate.
+  Diagnostics' "Version recorded on the drive" (`DriveStatus.driveAppVersion`) and the sell gate; since
+  app-update P6 and P7 the update service (the import's and the hand-off's version rule, "Copy update
+  details for support"); and since PR-8a the post-update hook (whether its per-drive part is done,
+  `docs/app-updates.md` §6.9), "Go back"'s record check before the lock and the app's own writers'
+  read-back (below) (_Was:_ "the startup line, Diagnostics' … and the sell gate").
 - `rootArtifactOf` / `rootApps` / `chooseAppVersion` (frozen with F-18's root-glob half in P6, CF-33): which
   app per system is at a root and its version, each system's name compared as its own start file finds it: a
   `win32` name after an ASCII fold of the glob's fixed parts (`hilbertraum-1.4.0-PORTABLE.EXE` carries `1.4.0`;
@@ -2350,7 +2377,20 @@ support reads it before any unlock). Golden: `tests/fixtures/readers/f11-update-
   folder `*.app` (not starting with a dot) is a macOS app of no known version; a file named `*.app`, a folder
   named like an app file and a link are no app (record §4.4 "The root globs release 1 reads"; golden
   `f13-drive-release/vectors.json`). The import's version rule reads `rootApps` (record §2.5).
-✅ **`scripts/lib/write-drive-release.mjs`** — the one writer of the record, run by `prepare-drive` and
+✅ **The app's own writes of the record** (app-update PR-8a, T8.2 `7278d518`; `docs/app-updates.md` §8.5
+"P8's in-app writes"; golden `tests/fixtures/readers/f13-drive-release/writes-p8.json`) —
+`drive-release.ts`'s `writeDriveReleaseAfterUpdate` (the post-update hook's step (6): `format` 1,
+`app_version` by `chooseAppVersion`, `systems` by `rootSystems`, `files` by the helper's rule below, then the
+existing record's other own fields in `JSON.parse`'s order with `highest_version_seen` raised where it stands,
+or last; a damaged record is replaced, `replaced=damaged`; a record that is not a regular file, one the reader
+cannot read just now and a `config/` that is not a real folder are not written) and `writeDriveReleaseForGoBack`
+("Go back"'s write after the lock: only over a record whose `app_version` is valid and other than the target,
+`app_version` set to the target and every other field kept; nothing written for no record, a damaged one or an
+invalid `app_version`; a record that cannot be read now or a `config/` that is not a real folder ends the
+hand-off). Both write the helper's byte form under the same 1 MiB cap, never through a link, and log
+`release-written` (the update.log table above). A dev build never writes.
+✅ **`scripts/lib/write-drive-release.mjs`** — the builders' writer of the record (the app's own writes
+are the entry above; T8.Da, _Was:_ "the one writer of the record"), run by `prepare-drive` and
 the Kit builder as `node --no-warnings` (node 22.18 or later), only lines starting `drive-release.json`
 shown. Writes UTF-8 without a byte-order mark, LF, two-space indent: its own fields first (`format: 1`,
 `app_version`, `systems`, `files`), then every other field of an existing record in `JSON.parse`'s
@@ -2690,7 +2730,7 @@ first). It is no F-14 channel; in place of the unlock screen the page closes its
   `pid` (decimal), `version` (the staged version), `budget` (`30`), `os` (the system token), `boot` (decimal epoch
   seconds), in that order, no host name, user name or path. "Continue the update" rewrites it with a new `pid`,
   `budget 30`, `os` and `boot`, the kept `version` line in its place and every other line kept in its order; the
-  `mode` and `to` keys are later writers'.
+  `mode` and `to` keys are later writers' (PR-8a's "Go back" writes them, the entry below).
 - **`updates/applying/finish-1` … `finish-3`**: empty, one per hand-off of a version; a fourth finds no free marker and
   is refused (`handoff-failed class=finish-cap`).
 - **`updates/last-result.txt`**: the app appends `helper-blocked <v> <token> os=<os> boot=<boot>` after a failed spawn,
@@ -2709,6 +2749,70 @@ first). It is no F-14 channel; in place of the unlock screen the page closes its
   `files[]` order, `<size>` decimal with no sign or leading zero, LF from the app; the apply checks each member's size
   against it as text and never hashes. The hand-off's verification compares its lines with `staged.json` and writes
   nothing there.
+
+### The drive's content after an update, "Go back" and the "After the update" card (app-update P8, PR-8a; `docs/app-updates.md` §6.2–§6.4, §6.9, §6.10, §8.5)
+What PR-8a's app adds (branch `feat/updates-drive-content`). Record §6.9 ("P8's post-update values") and §6.10 ("P8's
+"Go back" values") are the exact rules; this entry is the shape. The update channels' additions are the `pr8a` key of
+`tests/fixtures/updates/import/f14-locked-channels.json` (F-14 stays at seven channels); the types are
+`shared/updates/import-types.ts`'s and, for the card, `shared/types.ts`'s.
+✅ **`updates:handoff` gains `{ action: 'back' }`** ("Go back to version {n}", T7.5b): no other key (main works out the
+target `<t>` itself). It answers as `restart` does (`confirm` with a token, `version` `<t>` and `mac`; `busy`, also while
+the post-update hook's per-drive part runs; `refused` with a code; `none`), in §6.10's order, and the same `confirm` and
+`abort` finish it. A `confirm` whose re-test of the offer's conditions fails answers `none`: the token is spent, nothing
+is written, no `go-back` line. A refusal keeps the channel's codes (`HandoffRefusal` unchanged); the window shows
+`UPD-NOT-DRIVE-APP` with the reference code `UPD-GO-BACK-NOT-DRIVE-APP` and `UPD-HELPER-BLOCKED` with
+`UPD-GO-BACK-BLOCKED`. After a live `confirm`: the `drive-release.json` write (`by=go-back`), the content set put back,
+then `updates/applying/` as for `restart`, with `handoff.txt`'s seven lines (`pid`, `version` the running version,
+`budget 30`, `os`, `boot`, `mode back`, `to <t>`) and the running version's bundled `apply.cmd` and `apply.sh`.
+"Continue the update" keeps `mode` and `to`. A blocked spawn after the lock shows the box "Going back couldn’t start."
+(`main.dialog.goBackBlocked.*`).
+✅ **`UpdatesStatus.drive` on a prepared drive, PR-8a's fields and changes:**
+- `appDamaged: { systems: UpdateSystem[] } \| null` (T8.3): the systems whose root app or start file's name this
+  process's hook found damaged, in the order `win32`, `darwin`, `linux`; null when none or no check. It drives the
+  notice `UPD-APP-DAMAGED`.
+- `goBack: { version } \| null` (T7.5b): `<t>` while "Go back to version {n}" is offered by §6.10's conditions alone
+  ("not the drive's app" and "older than the drive" are refusals and do not hide it), from the offer's reads (up to
+  250 ms old, as the other drive reads; the cache keys on the hook's state, so a read after the hook moved is fresh,
+  T8.8a fix round 1). On a failed start it needs only a `confirmed/<running>_<s>` entry, no hook step (owner
+  2026-12-20, C22).
+- `offer`'s `continue` gains `mode: 'forward' \| 'back'` and `to: string \| null`: `back` when `applying/handoff.txt`'s
+  `mode` line reads `back`, with its usable `to` (or null), else `forward` and null.
+- `lastAttempt` gains `mode` and `to` alike: `back` for a line read as a reverse apply's, with the target it names.
+- `outcome`'s `code` gains `GoBackOutcomeCode` (`UPD-GO-BACK-BLOCKED`, `UPD-GO-BACK-IO-ERROR`, `UPD-GO-BACK-TIMEOUT`,
+  `UPD-GO-BACK-SYNCED`, fifteen outcome codes in all), with `params` `{ to: string \| null, retry }` for
+  `UPD-GO-BACK-BLOCKED`, `{ to: string \| null }` for `UPD-GO-BACK-TIMEOUT` and `{ to: string }` for
+  `UPD-GO-BACK-IO-ERROR` and `UPD-GO-BACK-SYNCED` (read only while the folder test finds the target).
+✅ **`updates:notice`**: `UpdateNoticeCode` gains `UPD-APP-DAMAGED` and the four go-back outcome codes: 26 codes, each
+earlier code in its place (_Was:_ 21). `SUPPORT_REFERENCE_CODES` gains six (`UPD-APP-DAMAGED` and the five
+`UPD-GO-BACK-*`).
+✅ **`models:afterUpdate`** (T8.10; `IPC.afterUpdate`, `window.api.afterUpdate()`; `services/updates/after-update.ts`):
+registered by `registerModelIpc` on the unlocked surface (never on F-14's list), no argument. **Answer**
+`AfterUpdateInfo \| null`: `{ version, newModels: AfterUpdateNewModel[], changes: AfterUpdateChange[] }`, where
+`AfterUpdateNewModel` is `{ id, name, sizeBytes }` (`sizeBytes` the sum of the bundled `download` blocks' sizes) and
+`AfterUpdateChange` is `{ kind: 'repointed' \| 'withdrawn' \| 'shadowed', id, name, sizeBytes }` (`sizeBytes` a number
+for `repointed`, else null; a `shadowed` change's `name` is its id). Null when `updates/after-update.txt` is missing,
+larger than 65,536 bytes, unreadable, inside an `updates/` that is not a real folder, or names another version. A new
+or repointed model that reads `installed` by the app's own check at the call is left out; a fact already taken is not
+taken again.
+✅ **`EVENTS.afterUpdateChanged`** (`models:afterUpdateChanged`; preload `window.api.onAfterUpdateChanged(cb)`, which
+returns an unsubscribe function): payload-free, sent by main to every live window once the hook's (2b) and (2c) have
+ended; a mounted card reads `models:afterUpdate` again, and every mounted user of `useUpdateImport` reads
+`updates:status` again (T8.8a fix round 1, record §6.9's card row). Not sent after a (2b) that failed or had nothing
+to plan.
+✅ **The files the app writes on the drive** (record §6.9, §6.10, §8.5):
+- **`updates/after-update.txt`** (the hook's (2b)): ASCII, LF, one LF at the end, through `after-update.txt.tmp` and
+  a rename; line 1 `version <running>`, then `new <id>`, `repointed <id> <bytes>`, `withdrawn <id>`, `shadowed <id>`
+  lines in that order.
+- **`updates/previous/content/`** (the hook's (2b)): `saved.txt` (`version <v>`, LF), `files/<P>` (each owned path's
+  bytes from before the reconcile) and `added.txt` (one drive path per line, code-unit order); written as
+  `content.new/` and renamed; "Go back" puts it back and removes `saved.txt`.
+- **The reconcile** (the hook's (2c), `reconcile.ts`): the owned drive files (the mirror `model-manifests/`, the start
+  files, `READ ME FIRST.txt`, `docs/user-guide.md`, `docs/troubleshooting.md`, `docs/PRIVACY.md`, `LICENSE`,
+  `THIRD-PARTY-NOTICES.md`) replaced, added or removed only by the owned-hash table's rule; mode 0755 on the two POSIX
+  start files, set on the work file `<P>.tmp` before the rename (record §6.2 "The execute bit", T8.8a fix round 1).
+- **`config/drive-release.json`**: the app's two writes (the drive-release entry above).
+- On macOS, outside the drive: the older versions' folders and dead partials in `~/Library/Caches/HilbertRaum/`
+  (the hook's (5b), §6.9).
 
 ### Provisioning / asset loader (Phase 12 live)
 ✅ **Schema** — `shared/manifest.ts` `DownloadSpec` + optional `ModelManifest.download` (validated only
@@ -2925,13 +3029,23 @@ first). It is no F-14 channel; in place of the unlock screen the page closes its
   `registerCoreIpc` → preload `api.runPreflight`; **HomeScreen** shows a non-blocking note.
 ✅ **`services/commercial-drive.ts`** — the sell gate `assertCommercialDrive(rootPath, manifests, runtimeSources?,
   whisperSources?, ocrSources?, opts?: { platforms, appVersion, families?, releaseEnvelope?, releaseKeys?,
-  kitDefinitions? }) → Promise<CommercialAssertion { ok, problems[], checks{ policyCommercial, networkDenied,
+  kitDefinitions?, kitCopies? }) → Promise<CommercialAssertion { ok, problems[], checks{ policyCommercial, networkDenied,
   kitUpdatesKey, weightsVerified, licensesApproved, noUserData, runtimeCurrent, runtimeHashed,
   optionalRuntimesConsistent, kiwixSourceBundle, ocrAssetsVerified, appSkillsPresent, userSkillsEmpty,
   licenseArtifactsPresent, platformMatrixDeclared, appArtifactsPresent, launchersPresent, releaseRecordCurrent,
   supportEndStamped, releaseEnvelopeVerified, releaseFilesMatch, readMeFirstPresent, windowsAppTimestamped,
-  kitDefinitionsMatch }, modelResults }>` (24 checks; the three T3.8 ones and the five T5.10 ones added for app
-  updates). Never throws; every failed check adds a `problems[]` line, or depends on one that did, and `ok` is no
+  kitDefinitionsMatch, kitManifestsMatch, gateToolVersionMatch }, modelResults }>` (26 checks; the three T3.8 ones,
+  the five T5.10 ones and the two T8.9 ones added for app updates; _Was:_ 24). **T8.9 (W-33's M2 half,
+  `app-updates.md` §9.5 "As built in PR-8a"):** `kitCopies` is `KitCopies { manifests, appSkills, appVersion }`
+  (each null for none: the checkout's `model-manifests/` and `app-skills/` files by drive path and bytes, and
+  `apps/desktop/package.json`'s `version`, which the gate tool carries from `main/tools/kit-copies.ts`'s three `?raw`
+  globs). `kitManifestsMatch`: the drive's `model-manifests/` holds exactly the carried files, each a regular file of
+  the carried bytes (one line per path that is missing, different, a link or folder, or not carried; a non-empty
+  folder the tool does not carry names each file in it); `gateToolVersionMatch`: the carried version equals
+  `--app-version` and the signed payload's `version`; `appSkillsPresent` now means exactly the release's
+  `app-skills/` by path and bytes (its line for an empty folder kept; _Was:_ "at least one app skill"). Under
+  `runtimeCurrent` and `optionalRuntimesConsistent`, every entry of a family's folder whose name, its ASCII letters
+  folded, starts with `win@`, `mac@` or `linux@` is refused by name (a Kit for sale has no pin folder). Never throws; every failed check adds a `problems[]` line, or depends on one that did, and `ok` is no
   problem and every check true. **T5.10 (W-33's envelope half; `app-updates.md` §9.5 "As built in P5"):**
   `releaseEnvelope` is the path of the release's `hilbertraum-release.dsse.json`, which the gate reads (a regular file,
   at most `ENVELOPE_MAX_BYTES`); `releaseKeys` is `ReleaseKeySet { keys: UpdateKey[]; valid }` (keys.ts's

@@ -13,16 +13,17 @@ import { parseSkillManifestFromDir } from './manifest'
 import type { SkillRecord } from './registry'
 
 export interface SkillLoadOptions {
-  /** The app-skills directory (resolveAppSkillsDir) — needed for `source === 'app'` records. */
-  appSkillsDir: string
+  /** The app-skills directory (resolveAppSkillsDir; null: this build has none) — needed for `source === 'app'` records. */
+  appSkillsDir: string | null
   /** The user-skills directory (resolveUserSkillsDir) — needed for `source === 'user'` records. */
   userSkillsDir: string
 }
 
-/** Absolute folder of a registry record (its source dir + the stored basename). */
-export function skillRecordDir(record: SkillRecord, opts: SkillLoadOptions): string {
+/** Absolute folder of a registry record (its source dir + the stored basename); null for an app record when the
+ *  build has no app skills (app-update F-28: never the drive's `app-skills/`). */
+export function skillRecordDir(record: SkillRecord, opts: SkillLoadOptions): string | null {
   const baseDir = record.source === 'app' ? opts.appSkillsDir : opts.userSkillsDir
-  return join(baseDir, record.path)
+  return baseDir === null ? null : join(baseDir, record.path)
 }
 
 // ---- Per-turn parse cache (perf) ------------------------------------------------------------
@@ -52,6 +53,8 @@ const parseCache = new Map<string, ParseCacheEntry>()
  */
 export function loadSkillPackage(record: SkillRecord, opts: SkillLoadOptions): SkillParseResult {
   const dir = skillRecordDir(record, opts)
+  // No app-skills folder in this build: the package is not there, the parser's own "not found" answer.
+  if (dir === null) return { ok: false, errors: ['SKILL.md was not found in the skill package'], notes: [] }
   let st: { mtimeMs: number; size: number }
   try {
     st = statSync(join(dir, 'SKILL.md'))

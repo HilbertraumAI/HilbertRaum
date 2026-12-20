@@ -8,7 +8,8 @@ import type { PreloadApi } from '../../src/preload'
 import { __resetSupportCopyForTests } from '../../src/renderer/screens/updates/SupportCopy'
 import { takeUnheldOutcome } from '../../src/renderer/screens/updates/staged-facts'
 import { DISMISSED_REMINDERS_KEY } from '../../src/renderer/screens/updates/update-reminders'
-import { t, type MessageKey, type UiLanguage } from '../../src/shared/i18n'
+import { appDamagedMessage, type Translate } from '../../src/renderer/screens/updates/update-messages'
+import { t, tCount, type MessageKey, type UiLanguage } from '../../src/shared/i18n'
 import { UPDATE_ADDRESS } from '../../src/shared/update-address'
 import type { HandoffAnswer, ImportFileAnswer, SupportDetailsAnswer, UpdateOutcome, UpdatesStatus } from '../../src/shared/updates/import-types'
 import { deferred } from '../helpers/deferred'
@@ -583,6 +584,21 @@ const slotCodes = (): string[] =>
 /** The notice of the slot (the one, or none). */
 const slotNotice = (): HTMLElement | null => document.querySelector<HTMLElement>('.update-notice-slot > .banner')
 
+// App-update T8.10 (record §5.7 "One notice at a time" (P8), §6.9 "The \"After the update\" card"; codes-p8.json
+// `ranks.homeSlotNeverChooses`): on Home "Updated to version" is the "After the update" card's part (1), directly below
+// the slot, and the slot never chooses it. The rows below that P7 wrote for the slot's UPD-UPDATED read the card.
+const HOME_SLOT_NEVER_CHOOSES = golden<{ ranks: { homeSlotNeverChooses: string } }>('notices', 'codes-p8.json').ranks
+  .homeSlotNeverChooses
+
+/** The "After the update" card under Home's slot (T8.10), or none. */
+const cardNotice = (): HTMLElement | null => document.querySelector<HTMLElement>('.after-update-card > .banner')
+
+/** The reference codes the card shows (part (1)'s `UPD-UPDATED`, or none). */
+const cardCodes = (): string[] =>
+  Array.from(cardNotice()?.querySelectorAll('p') ?? [], (p) => p.textContent ?? '')
+    .filter((text) => text.startsWith('Reference: '))
+    .map((text) => text.slice('Reference: '.length))
+
 /** A new start of the renderer, Home over `status`; `mount` renders Home again in the same start. */
 async function homeStart(
   status: UpdatesStatus | (() => UpdatesStatus),
@@ -626,11 +642,15 @@ const OLDER_TEXT =
 describe('Home — one notice at a time, by rank (T7.9 part C; places.json)', () => {
   const row = PLACES.mayShow.rows.find((r) => r.place === 'Home')!
 
+  // T8.10: UPD-UPDATED stands in the card below the slot, never in the slot (P8). _Was:_ `slotCodes()` `[code]` for
+  // every item.
   it.each(row.shows)('mayShow, Home shows %s, standing alone', async (item) => {
     const [standing, code] = MAY_SHOW_STANDING[item]!
     await homeStart(standingStatus(standing))
     await settled()
-    expect(slotCodes()).toEqual([code])
+    const inCard = code === HOME_SLOT_NEVER_CHOOSES
+    expect(slotCodes()).toEqual(inCard ? [] : [code])
+    expect(cardCodes()).toEqual(inCard ? [code] : [])
   })
 
   it.each(row.never)('mayShow, Home never shows %s', async (item) => {
@@ -644,8 +664,21 @@ describe('Home — one notice at a time, by rank (T7.9 part C; places.json)', ()
     const user = userEvent.setup()
     await homeStart(standingStatus(golden.standing))
     await settled()
+    // T8.10 (P8): where P7's slot showed UPD-UPDATED, the slot shows what stood behind it (`afterUpdatedIsClosed`) and
+    // the card's part (1) shows UPD-UPDATED; the card's x then leaves the slot as it is. _Was:_ `slotCodes()`
+    // `[golden.shows.Home]`, and the ✕ of the slot's UPD-UPDATED showed `afterUpdatedIsClosed.Home`.
+    if (golden.shows.Home === HOME_SLOT_NEVER_CHOOSES) {
+      expect(golden.afterUpdatedIsClosed).toHaveProperty('Home')
+      const behind = golden.afterUpdatedIsClosed!.Home ?? null
+      expect(slotCodes()).toEqual(behind === null ? [] : [behind])
+      expect(cardCodes()).toEqual([HOME_SLOT_NEVER_CHOOSES])
+      await user.click(within(cardNotice()!).getByRole('button', { name: 'Dismiss' }))
+      expect(cardCodes()).toEqual([])
+      expect(slotCodes()).toEqual(behind === null ? [] : [behind])
+      return
+    }
     expect(slotCodes()).toEqual(golden.shows.Home === null ? [] : [golden.shows.Home])
-    const after = golden.afterTheOutcomeIsClosed ?? golden.afterUpdatedIsClosed
+    const after = golden.afterTheOutcomeIsClosed
     if (after === undefined || !('Home' in after)) return
     await user.click(within(slotNotice()!).getByRole('button', { name: 'Dismiss' }))
     expect(slotCodes()).toEqual(after.Home === null ? [] : [after.Home])
@@ -708,7 +741,7 @@ describe('Home — the outcome notices’ buttons and copy button (T7.9 part C; 
 
   it.each<[string, Partial<Parameters<typeof preparedDrive>[0]>, unknown]>([
     ['the offer is `ready`: `restart` with the staged version', readyDrive('0.2.0'), { action: 'restart', version: '0.2.0' }],
-    ['the offer is `continue`: `continue`', { inProgress: true, offer: { kind: 'continue', version: null } }, { action: 'continue' }]
+    ['the offer is `continue`: `continue`', { inProgress: true, offer: { kind: 'continue', version: null, mode: 'forward', to: null } }, { action: 'continue' }]
   ])('UPD-HELPER-BLOCKED with `retry`: “Try again on this computer” makes the offer’s own call; %s', async (_title, drive, call) => {
     const user = userEvent.setup()
     const key = CODES.buttons.rows.find((r) => r.notice === 'UPD-HELPER-BLOCKED')!.key
@@ -753,7 +786,8 @@ describe('Home — the outcome notices’ buttons and copy button (T7.9 part C; 
     expect(CODES.copyButton.referenceLineOnly).toContain(code)
     await homeStart(standingStatus(standing))
     await settled()
-    const notice = slotNotice()!
+    // T8.10 (P8): UPD-UPDATED in the card's part (1). _Was:_ `slotNotice()` for every code.
+    const notice = code === HOME_SLOT_NEVER_CHOOSES ? cardNotice()! : slotNotice()!
     expect(within(notice).getByText(`Reference: ${code}`)).toBeInTheDocument()
     expect(within(notice).queryByRole('button', { name: COPY })).not.toBeInTheDocument()
   })
@@ -787,7 +821,7 @@ describe('Home — the offers in the notice place (T7.9 part C; offers.json `pla
         drive: preparedDrive({
           policy: { install: 'managed', maxVersion: null, file: 'read' },
           inProgress: true,
-          offer: { kind: 'continue', version: null }
+          offer: { kind: 'continue', version: null, mode: 'forward', to: null }
         })
       })
     ]
@@ -914,6 +948,8 @@ describe('Home — `shown` and `closed` (T7.9 part C; record §5.7 "When a shown
   })
 
   // Rulings Q12: "once in that run" means until its ✕ reports `closed`, at every Home mount; no once-per-start claim.
+  // T8.10 (P8): the card's part (1) keeps the rule (§6.9 "Part (1) keeps `UPD-UPDATED`'s frozen rule"); the ✕ is the
+  // card's. _Was:_ the slot's notice, and `slotCodes()` `[]` after the ✕.
   it('“Updated to version” stands at every Home mount until its ✕ reports `closed`; then not again in this run', async () => {
     const user = userEvent.setup()
     const status = standingStatus({ updated: 'UPD-UPDATED' })
@@ -922,11 +958,13 @@ describe('Home — `shown` and `closed` (T7.9 part C; record §5.7 "When a shown
     cleanup()
     mount()
     const shown = (await screen.findByText(UPDATED_TEXT)).closest('.banner') as HTMLElement
+    expect(shown).toBe(cardNotice())
     await user.click(within(shown).getByRole('button', { name: 'Dismiss' }))
     expect(notice).toHaveBeenLastCalledWith({ event: 'closed', code: 'UPD-UPDATED' })
     cleanup()
     mount()
     await settled()
+    expect(cardCodes()).toEqual([])
     expect(slotCodes()).toEqual([])
   })
 })
@@ -939,27 +977,32 @@ describe('Home — “Updated to version” (T7.5a part B; confirm/cases.json `w
   const CONFIRM = golden<ConfirmGolden>('confirm', 'cases.json')
   const WINDOW_CASES = CONFIRM.cases.filter((c) => c.expect !== undefined && 'window' in c.expect)
 
+  // T8.10 (P8): on Home the `window` code UPD-UPDATED is the card's part (1), and the slot shows nothing for it.
+  // _Was:_ `slotCodes()` `[window_.code]` and the keys and the copy button looked up in `slotNotice()`; the card is
+  // also checked empty where `window` is null.
   it.each(WINDOW_CASES.map((c) => [c.id, c] as const))('%s: Home as the case’s `window` says', async (_id, golden) => {
     const updated = golden.expect!.status?.updated ?? null
     await homeStart(updatesStatus({ drive: preparedDrive({ updated: updated === null ? null : { version: updated.version, summary: null } }) }))
     await settled()
     const window_ = golden.expect!.window!
+    expect(slotCodes()).toEqual([])
     if (window_ === null) {
-      expect(slotCodes()).toEqual([])
+      expect(cardCodes()).toEqual([])
       return
     }
-    expect(slotCodes()).toEqual([window_.code])
+    expect(window_.code).toBe(HOME_SLOT_NEVER_CHOOSES)
+    expect(cardCodes()).toEqual([window_.code])
     for (const key of window_.keys ?? []) {
-      expect(within(slotNotice()!).getByText(t('en', key, { version: updated!.version }))).toBeInTheDocument()
+      expect(within(cardNotice()!).getByText(t('en', key, { version: updated!.version }))).toBeInTheDocument()
     }
     // No copy button (codes.json `updated.copyButton`), the reference line alone; a success, no live role.
-    expect(within(slotNotice()!).queryByRole('button', { name: 'Copy update details for support' })).not.toBeInTheDocument()
+    expect(within(cardNotice()!).queryByRole('button', { name: 'Copy update details for support' })).not.toBeInTheDocument()
   })
 
   /** The summary line under the notice's text, or null. T7.8 A10: found by the title's class, since the title is an h2
-   *  in the slot now. _Was:_ `.banner h3`. */
+   *  in the slot now. _Was:_ `.banner h3`. T8.10 (P8): in the card's part (1). _Was:_ `.update-notice-slot > .banner`. */
   const summaryLine = (): string | null => {
-    const title = document.querySelector('.update-notice-slot > .banner .staged-summary-title')
+    const title = document.querySelector('.after-update-card > .banner .staged-summary-title')
     return title === null ? null : (title.nextElementSibling?.textContent ?? null)
   }
 
@@ -988,8 +1031,11 @@ describe('Home — “Updated to version” (T7.5a part B; confirm/cases.json `w
       for (const lang of ['en', 'de', 'fr'] as const) {
         await homeStart(updatesStatus({ drive: preparedDrive({ updated }) }), {}, lang)
         await settled()
-        expect(document.querySelectorAll('.update-notice-slot > .banner')).toHaveLength(1)
-        expect(slotNotice()?.textContent).toContain('UPD-UPDATED')
+        // T8.10 (P8): the card's part (1), and the slot empty. _Was:_ one `.update-notice-slot > .banner`, holding
+        // UPD-UPDATED (the reference line is in the window's language, so the code is looked for in the text).
+        expect(document.querySelectorAll('.after-update-card > .banner')).toHaveLength(1)
+        expect(cardNotice()?.textContent).toContain('UPD-UPDATED')
+        expect(slotNotice()).toBeNull()
         expect(summaryLine(), `${id}, ${lang}`).toBe(SUMMARY_LINES[id]![lang])
         cleanup()
       }
@@ -1098,9 +1144,12 @@ describe('Home — the outcome notices’ texts and their ranks (T7.9 part C fix
   it('“Updated to version” with a summary in neither the window’s language nor `en`: no summary line', async () => {
     await homeStart(updatesStatus({ drive: preparedDrive({ updated: { version: '0.2.0', summary: { de: 'Nur deutsch.' } } }) }), {}, 'fr')
     await settled()
-    expect(slotNotice()?.textContent).toContain('UPD-UPDATED')
+    // T8.10 (P8): the card's part (1), and the slot empty. _Was:_ `slotNotice()` holding UPD-UPDATED, and the title
+    // looked for in `.update-notice-slot > .banner` (the window's language is fr: the code is looked for in the text).
+    expect(cardNotice()?.textContent).toContain('UPD-UPDATED')
+    expect(slotNotice()).toBeNull()
     // T7.8 A10: the title by its class (an h2 now). _Was:_ `.banner h3`, which an h2 would pass for the wrong reason.
-    expect(document.querySelector('.update-notice-slot > .banner .staged-summary-title')).toBeNull()
+    expect(document.querySelector('.after-update-card > .banner .staged-summary-title')).toBeNull()
     expect(document.body.textContent).not.toContain('Nur deutsch.')
   })
 
@@ -1109,7 +1158,8 @@ describe('Home — the outcome notices’ texts and their ranks (T7.9 part C fix
   it('“Updated to version” with a summary: “About this update” is an h2, the first heading under Home’s h1 (T7.8 A10)', async () => {
     await homeStart(updatesStatus({ drive: preparedDrive({ updated: { version: '0.2.0', summary: { en: 'What is new.' } } }) }))
     await settled()
-    const title = within(slotNotice()!).getByRole('heading', { name: 'About this update' })
+    // T8.10 (P8): in the card's part (1). _Was:_ `within(slotNotice()!)`.
+    const title = within(cardNotice()!).getByRole('heading', { name: 'About this update' })
     expect(title.tagName).toBe('H2')
     const headings = screen.getAllByRole('heading')
     expect(headings[0]?.tagName).toBe('H1')
@@ -1117,30 +1167,41 @@ describe('Home — the outcome notices’ texts and their ranks (T7.9 part C fix
   })
 
   // Lens A's S2 and S2b (record §5.7 "One notice at a time", R-6: inside the outcome rank "Updated to version" before an
-  // outcome of last-result.txt; a failure before both).
-  it('“Updated to version” before an outcome of last-result.txt; its ✕ shows the outcome', async () => {
+  // outcome of last-result.txt; a failure before both). T8.10 (P8; record §6.9: part (1) "is hidden in a place whose
+  // notice slot shows a failure, an outcome or `UPD-APP-DAMAGED`"): on Home the slot shows the outcome and the card's
+  // part (1) waits behind it. _Was:_ "“Updated to version” before an outcome of last-result.txt; its ✕ shows the
+  // outcome": `slotCodes()` `['UPD-UPDATED']`, then `['UPD-INCOMPLETE']` after its ✕.
+  it('“Updated to version” behind an outcome of last-result.txt on Home: the outcome’s ✕ shows the card’s part (1)', async () => {
     const user = userEvent.setup()
     await homeStart(standingStatus({ updated: 'UPD-UPDATED', outcome: 'UPD-INCOMPLETE' }))
     await settled()
-    expect(slotCodes()).toEqual(['UPD-UPDATED'])
-    await user.click(within(slotNotice()!).getByRole('button', { name: 'Dismiss' }))
     expect(slotCodes()).toEqual(['UPD-INCOMPLETE'])
+    expect(cardCodes()).toEqual([])
+    await user.click(within(slotNotice()!).getByRole('button', { name: 'Dismiss' }))
+    expect(slotCodes()).toEqual([])
+    expect(cardCodes()).toEqual(['UPD-UPDATED'])
   })
 
+  // T8.10 (P8): the card's part (1) is hidden too. _Was:_ the slot's code alone.
   it('a failure before “Updated to version”', async () => {
     await homeStart(standingStatus({ updated: 'UPD-UPDATED', outcome: 'UPD-HELPER-BLOCKED' }))
     await settled()
     expect(slotCodes()).toEqual(['UPD-HELPER-BLOCKED'])
+    expect(cardCodes()).toEqual([])
   })
 
   // codes.json `ranks`, read: inside the outcome rank "Updated to version" (its second group) comes before every outcome
   // of last-result.txt (its third), and every code of the failure rank before it. The outcome names another version than
-  // the running one, which `updated` names (N-3: a `fallback` line naming the running version gives none).
-  it('codes.json `ranks`: “Updated to version” before each outcome of its third group; each failure before it', async () => {
+  // the running one, which `updated` names (N-3: a `fallback` line naming the running version gives none). T8.10 (P8;
+  // codes-p8.json `ranks.homeSlotNeverChooses`; record §6.9): Settings → Updates keeps that order (UpdatesTab.test.tsx);
+  // on Home the slot shows each of those codes and the card's part (1) is hidden beside each. _Was:_ "codes.json
+  // `ranks`: “Updated to version” before each outcome of its third group; each failure before it", `slotCodes()`
+  // `['UPD-UPDATED']` beside each outcome of the third group.
+  it('codes.json `ranks` on Home (P8): beside each outcome of the third group and each failure, the slot shows that code and the card no part (1)', async () => {
     const failures = CODES.ranks.order.find((r) => r.rank === 'failure')!.codes!
     const outcomeRank = CODES.ranks.order.find((r) => r.rank === 'outcome')!.inThisOrder!
-    expect(outcomeRank[1]).toEqual(['UPD-UPDATED'])
-    const shownBeside = async (code: string): Promise<string[]> => {
+    expect(outcomeRank[1]).toEqual([HOME_SLOT_NEVER_CHOOSES])
+    const shownBeside = async (code: string): Promise<{ slot: string[]; card: string[] }> => {
       await homeStart(
         updatesStatus({
           runningVersion: '0.2.0',
@@ -1148,12 +1209,11 @@ describe('Home — the outcome notices’ texts and their ranks (T7.9 part C fix
         })
       )
       await settled()
-      const codes = slotCodes()
+      const codes = { slot: slotCodes(), card: cardCodes() }
       cleanup()
       return codes
     }
-    for (const code of outcomeRank[2]!) expect(await shownBeside(code), code).toEqual(['UPD-UPDATED'])
-    for (const code of failures) expect(await shownBeside(code), code).toEqual([code])
+    for (const code of [...outcomeRank[2]!, ...failures]) expect(await shownBeside(code), code).toEqual({ slot: [code], card: [] })
   })
 })
 
@@ -1264,5 +1324,84 @@ describe('Home never takes an import’s late answer (T7.9 part C fix round 1, U
     cleanup()
     settings()
     expect(await screen.findByRole('button', { name: USE_IT })).toBeVisible()
+  })
+})
+
+// App-update T8.3 (docs/app-updates.md §6.9 "The re-verification (2a)"; §5.7 "One notice at a time" (P8), `appDamaged`;
+// notices/codes-p8.json `appDamaged`; T8.C's deck: `{systems}` the systems' short names, Windows, Mac, Linux, in the
+// order win32, darwin, linux, joined as the language joins a list): UPD-APP-DAMAGED on Home. Its rank is Settings →
+// Updates' rows (UpdatesTab.test.tsx); the unlock card never shows it (WorkspaceGate.test.tsx).
+describe('Home — UPD-APP-DAMAGED (T8.3; codes-p8.json `appDamaged`)', () => {
+  interface P8Golden {
+    appDamaged: { places: string[]; buttons: unknown[]; copyButton: boolean; keys: { text: string; help: string } }
+  }
+  const P8 = golden<P8Golden>('notices', 'codes-p8.json')
+  const COPY = 'Copy update details for support'
+  const HELP_NO_GO_BACK =
+    'HilbertRaum can’t repair this from here. A security program on this computer (an antivirus program, for example) may be ' +
+    'changing files on the drive: try another computer, or ask your IT administrator.'
+
+  it('stands on Home, naming the damaged systems in order; help `.helpNoGoBack` (no “Go back” offered); the copy button and no button of its own; `shown` once; its ✕ closes it for the run', async () => {
+    expect(P8.appDamaged.places).toContain('Home')
+    expect(P8.appDamaged).toMatchObject({ buttons: [], copyButton: true })
+    const user = userEvent.setup()
+    const { notice, mount } = await homeStart(standingStatus({ appDamaged: ['win32', 'darwin', 'linux'] }))
+    await settled()
+    expect(slotCodes()).toEqual(['UPD-APP-DAMAGED'])
+    const banner = slotNotice()!
+    expect(within(banner).getByText('HilbertRaum for Windows, Mac, and Linux on this drive is damaged or incomplete.')).toBeVisible()
+    expect(within(banner).getByText(HELP_NO_GO_BACK)).toBeInTheDocument()
+    expect(within(banner).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent ?? '').sort()).toEqual([COPY, 'Dismiss'])
+    await waitFor(() => expect(notice).toHaveBeenCalledWith({ event: 'shown', code: 'UPD-APP-DAMAGED' }))
+
+    await user.click(within(banner).getByRole('button', { name: 'Dismiss' }))
+    expect(slotCodes()).toEqual([])
+    await waitFor(() => expect(notice).toHaveBeenCalledWith({ event: 'closed', code: 'UPD-APP-DAMAGED' }))
+    // Closed for the run: Home mounted again in the same start shows it no more, and reports nothing more.
+    cleanup()
+    mount()
+    await settled()
+    expect(slotCodes()).toEqual([])
+    expect(notice.mock.calls.filter(([call]) => call?.code === 'UPD-APP-DAMAGED').map(([call]) => call?.event)).toEqual(['shown', 'closed'])
+  })
+
+  // T8.8a fix round 1, K1 (reviews r3 F1/F3, r4 m4): the re-verification (2a) runs after Home's first read, and Home's
+  // slot polls nothing while nothing goes. It reads the status again at main's `models:afterUpdateChanged`, sent once
+  // the hook's per-drive part has ended, so the notice shows in the same run.
+  it('a damage found after Home\u{2019}s first read shows at `models:afterUpdateChanged` (K1)', async () => {
+    const main = { status: standingStatus({}) }
+    const listeners = new Set<() => void>()
+    const onAfterUpdateChanged = vi.fn((listener: () => void) => {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    })
+    await homeStart(() => main.status, { onAfterUpdateChanged })
+    await settled()
+    expect(slotCodes()).toEqual([])
+    main.status = standingStatus({ appDamaged: ['win32'] })
+    await act(async () => listeners.forEach((listener) => listener()))
+    await waitFor(() => expect(slotCodes()).toEqual(['UPD-APP-DAMAGED']))
+  })
+
+  it('in German, the systems are joined as German joins a list', async () => {
+    await homeStart(standingStatus({ appDamaged: ['win32', 'linux'] }), {}, 'de')
+    await settled()
+    expect(within(slotNotice()!).getByText('HilbertRaum für Windows und Linux auf diesem Laufwerk ist beschädigt oder unvollständig.')).toBeVisible()
+  })
+
+  // The help while "Go back" is offered (record: `.help`, the two steps), which the slot passes once T7.5b offers
+  // "Go back" (its seam: `appDamagedMessage`'s `goBack`); `{address}` is the update address, as every paired code's.
+  it('the message: `.help` with the two steps while “Go back” to a version is offered, else `.helpNoGoBack`', async () => {
+    const en: Translate = { lang: 'en', t: (key, params) => t('en', key, params), tCount: (keyBase, count, params) => tCount('en', keyBase, count, params) }
+    expect(P8.appDamaged.keys.help).toContain('updates.outcome.appDamaged.help while')
+    expect(appDamagedMessage(['darwin'], { version: '1.0.0' }, '1.1.0', en)).toEqual({
+      code: 'UPD-APP-DAMAGED',
+      text: 'HilbertRaum for Mac on this drive is damaged or incomplete.',
+      detail: null,
+      help:
+        'To repair it, go back to version 1.0.0 in Settings → Updates, then install version 1.1.0 again from its update file. ' +
+        `If you no longer have that file, you can download it from ${UPDATE_ADDRESS}.`
+    })
+    expect(appDamagedMessage(['darwin'], null, '1.1.0', en).help).toBe(HELP_NO_GO_BACK)
   })
 })

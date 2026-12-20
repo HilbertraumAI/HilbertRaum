@@ -8,15 +8,18 @@ import { join } from 'node:path'
 // now discovers ONCE and threads the result into every role resolver. The spy wrapper below
 // keeps the REAL discovery (this test runs over a real temp drive layout) and only counts the
 // walks; the per-action call sites — `composeTranslator` (issue #40) and `refreshTranscriberSlot` (issue #497) — must keep re-discovering.
+// App-update F-28 (T8.1; C11, a changed spy): the one reader is `discoverModelManifests` over the bundle and the overlay;
+// the one-folder walk it calls is module-internal, which a module mock cannot see, so the spy wraps the reader every
+// caller reaches. _Was:_ the spy wrapped `discoverManifests(dir)` and row 1 asserted `toHaveBeenCalledWith(manifestsDir)`.
 
 const { discoverCalls } = vi.hoisted(() => ({ discoverCalls: vi.fn() }))
 vi.mock('../../src/main/services/models', async (importOriginal) => {
   const orig = await importOriginal<typeof import('../../src/main/services/models')>()
   return {
     ...orig,
-    discoverManifests: (dir: string) => {
-      discoverCalls(dir)
-      return orig.discoverManifests(dir)
+    discoverModelManifests: (sources: ManifestSources) => {
+      discoverCalls(sources)
+      return orig.discoverModelManifests(sources)
     }
   }
 })
@@ -30,6 +33,8 @@ import {
 import { whisperCliBinaryName, whisperCliDir } from '../../src/main/services/transcriber'
 import { llamaServerBinaryName, llamaServerDir } from '../../src/main/services/runtime/sidecar'
 import { rawManifest, writeDriveFile, writeManifest } from '../helpers/manifest-fixtures'
+import { bundleOnly, NO_MANIFEST_SOURCES } from '../helpers/manifest-sources'
+import type { ManifestSources } from '../../src/main/services/models'
 
 /** A minimal VALID manifest per role. */
 const roleManifest = (id: string, role: string, runtime = 'llama_cpp', format = 'gguf'): Record<string, unknown> =>
@@ -60,14 +65,14 @@ describe('composeServices — one discovery per composition pass (PF-4)', () => 
     // reranker-callbacks-composition.test.ts).
     const services = composeServices({
       rootPath: root,
-      manifestsDir,
+      manifestSources: bundleOnly(manifestsDir),
       bundledManifestsDir: null,
       rerankerDevicePosture: () => 'cpu',
       rerankerRequestCeiling: () => Infinity,
       checkModel: async () => 'ok'
     })
     expect(discoverCalls).toHaveBeenCalledTimes(1)
-    expect(discoverCalls).toHaveBeenCalledWith(manifestsDir)
+    expect(discoverCalls).toHaveBeenCalledWith(bundleOnly(manifestsDir))
     // Behavior identical: with no sidecar binaries provisioned, the selections are what the
     // per-role discovery produced before — a mock embedder, null for everything else.
     expect(services.embedder).toBeTruthy()
@@ -79,7 +84,7 @@ describe('composeServices — one discovery per composition pass (PF-4)', () => 
   it('the per-action composeTranslator call site (issue #40) still re-discovers', () => {
     const { root, manifestsDir } = tempDrive()
     discoverCalls.mockClear()
-    composeTranslator({ rootPath: root, manifestsDir, checkModel: async () => 'ok' }) // no `discovered` — a download just landed
+    composeTranslator({ rootPath: root, manifestSources: bundleOnly(manifestsDir), checkModel: async () => 'ok' }) // no `discovered` — a download just landed
     expect(discoverCalls).toHaveBeenCalledTimes(1)
   })
 
@@ -90,7 +95,7 @@ describe('composeServices — one discovery per composition pass (PF-4)', () => 
     const ctx = {
       transcriber: null,
       paths: { rootPath: root },
-      manifestsDir,
+      manifestSources: bundleOnly(manifestsDir),
       bundledManifestsDir: null,
       isDev: false,
       checkModel: async () => 'ok' as const
@@ -104,7 +109,7 @@ describe('composeServices — one discovery per composition pass (PF-4)', () => 
     discoverCalls.mockClear()
     const services = composeServices({
       rootPath: root,
-      manifestsDir: null,
+      manifestSources: NO_MANIFEST_SOURCES,
       bundledManifestsDir: null,
       rerankerDevicePosture: () => 'cpu',
       rerankerRequestCeiling: () => Infinity,
@@ -141,7 +146,7 @@ describe('composeServices — the flagged embedder is the embedder, present or n
   const embedderId = (d: { root: string; manifestsDir: string }): string =>
     composeServices({
       rootPath: d.root,
-      manifestsDir: d.manifestsDir,
+      manifestSources: bundleOnly(d.manifestsDir),
       bundledManifestsDir: null,
       rerankerDevicePosture: () => 'cpu',
       rerankerRequestCeiling: () => Infinity,
@@ -185,7 +190,7 @@ describe('composeServices — the start check reaches every role (#913)', () => 
     })
     const services = composeServices({
       rootPath: root,
-      manifestsDir,
+      manifestSources: bundleOnly(manifestsDir),
       bundledManifestsDir: null,
       rerankerDevicePosture: () => 'cpu',
       rerankerRequestCeiling: () => Infinity,
@@ -214,7 +219,7 @@ describe('composeServices — the start check reaches every role (#913)', () => 
     const ctx: TranscriberSlot = {
       transcriber: null,
       paths: { rootPath: root },
-      manifestsDir,
+      manifestSources: bundleOnly(manifestsDir),
       bundledManifestsDir: null,
       isDev: false,
       checkModel

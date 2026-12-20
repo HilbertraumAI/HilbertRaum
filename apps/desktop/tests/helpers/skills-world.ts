@@ -17,6 +17,7 @@ import { createSkillRegistry, type SkillRegistry } from '../../src/main/services
 import { runningManager } from './chat-runtime-stub'
 import { tempRoot } from './db-fixtures'
 import { ANY_SENDER } from './ipc'
+import { NO_MANIFEST_SOURCES } from './manifest-sources'
 import { workspaceStandIn } from './workspace-stand-in'
 
 export interface SkillsWorld {
@@ -68,7 +69,7 @@ export function makeSkillsWorld(label: string, o: SkillsWorldOptions = {}): Skil
 /**
  * The AppContext the skills-IPC suites hand to registerSkillsIpc (`workspacePath` = the world root).
  * `unlocked: false` + `audit: false` reproduce skills-ipc's locked-workspace test (no `audit` key at all).
- * `extra` is spread LAST (model-occupancy overrides `paths` and adds `runtime`, `docTasks`, `manifestsDir`). Its
+ * `extra` is spread LAST (model-occupancy overrides `paths` and adds `runtime`, `docTasks`, `manifestSources`). Its
  * keys must be real AppContext keys (a misspelled override would otherwise be silently ignored); the values may be
  * partial fakes.
  */
@@ -117,7 +118,7 @@ export function makeRagAskContext(
     embedder: createMockEmbedder(),
     reranker: null,
     ocrEngine: undefined,
-    manifestsDir: null,
+    manifestSources: NO_MANIFEST_SOURCES,
     isDev: true,
     audit: (type: string, _message: string, meta?: Record<string, unknown>) => {
       audit.push({ type, meta })

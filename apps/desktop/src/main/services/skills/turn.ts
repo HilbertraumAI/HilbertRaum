@@ -12,7 +12,8 @@ import { getConversationDefaultSkill, type TurnSkill } from '../chat'
 // unavailable default (or a body that no longer parses) resolves to NO skill, never an error.
 
 export interface TurnSkillDeps {
-  appSkillsDir: string
+  /** null: this build has no app-skills folder (app-update F-28). */
+  appSkillsDir: string | null
   userSkillsDir: string
   /**
    * The running app version, for the §6.5 minAppVersion gate (§14/M1). Gating the USE-SITE (not just
@@ -73,7 +74,7 @@ export function resolveTurnSkill(
  */
 export function resolveTurnSkillFromRegistry(
   db: Db,
-  registry: { appSkillsDir: string; userSkillsDir: string; appVersion?: string } | undefined,
+  registry: { appSkillsDir: string | null; userSkillsDir: string; appVersion?: string } | undefined,
   conversationId: string,
   requestedInstallId?: string | null,
   question?: string

@@ -2724,6 +2724,137 @@ export const tr: UiCatalog<'tr'> = {
   'updates.restart.notDriveApp.help':
     'Bu kopyayı kapatın, ardından sürücüdeki “Start HilbertRaum” dosyasına çift tıklayın ve ' +
     'güncellemeyi orada kurun.',
+  'updates.goBack.title': 'Önceki sürüm',
+  'updates.goBack.text':
+    'HilbertRaum’un {version} sürümü hâlâ bu sürücüde. {runningVersion} sürümü olması gerektiği gibi ' +
+    'çalışmıyorsa {version} sürümüne geri dönebilirsiniz.',
+  'updates.goBack.button': '{version} sürümüne geri dön',
+  'updates.goBack.checking':
+    'HilbertRaum’un burada önceki sürüme geri dönüp dönemeyeceği kontrol ediliyor…',
+  'updates.goBack.busy':
+    'HilbertRaum hâlâ bu sürücüdeki dosyalarla meşgul. Biraz sonra yeniden deneyin.',
+  'updates.goBack.expired':
+    'Bu onay artık geçerli değil, bu yüzden hiçbir şey değiştirilmedi. Geri dönüşü yeniden başlatın.',
+  'updates.goBack.failed':
+    'HilbertRaum şu anda önceki sürüme geri dönemiyor. HilbertRaum’u yeniden başlatın, ardından bir ' +
+    'kez daha deneyin.',
+  'updates.goBack.dialog.title': '{version} sürümüne geri dönülsün mü?',
+  'updates.goBack.dialog.text':
+    'HilbertRaum önceki sürüme geri dönmek için şimdi kapanacak ve ardından kendiliğinden yeniden ' +
+    'açılacak. Bu işlem birkaç dakika sürebilir. Bu süre boyunca hiçbir HilbertRaum penceresi açık ' +
+    'olmaz ve ekranda işlemin sürdüğünü gösteren hiçbir şey görünmez; bu normaldir. HilbertRaum ' +
+    'yeniden açılana kadar sürücüyü çıkarmayın.',
+  'updates.goBack.dialog.kept':
+    '{version} sürümüne yalnızca HilbertRaum’un kendisi ve sürücüdeki kendi dosyaları (örneğin ' +
+    'kılavuzları ve model listesi) geri döner. Bu dosyalardan birini değiştirdiyseniz o dosya olduğu ' +
+    'gibi kalır. Belgelerinizi ve sohbetlerinizi içeren çalışma alanınız sürücüde değişmeden kalır; ' +
+    'modelleriniz ve yapay zekâ motoru da öyle.',
+  'updates.goBack.dialog.cost':
+    'Geri dönüş sürücünün tamamı için geçerlidir: sürücüdeki her sistemde (Windows, Mac, Linux) ' +
+    'bundan sonra {version} sürümü olur. O zaman {runningVersion} sürümünün yeni özellikleri artık ' +
+    'bulunmaz. Modelleriniz sürücüde kalır, ancak yalnızca {runningVersion} sürümünün kullanabildiği ' +
+    'bir model kullanılamaz. {runningVersion} sürümünü daha sonra yeniden kurmak için o sürümün ' +
+    'güncelleme dosyasına ihtiyacınız olur.',
+  'updates.goBack.dialog.mac':
+    'Mac’te önceki sürüm ilk kez yeniden başlatıldığında bir Terminal penceresi açılabilir ve önceki ' +
+    'sürümü paketinden çıkarabilir. Bu pencereyi açık bırakın.',
+  'updates.goBack.taskRunning.text.ocr':
+    'Şimdi {version} sürümüne geri dönerseniz taramanın okunması durur ve şimdiye kadar okunan ' +
+    'sayfalar kaybolur.',
+  'updates.goBack.taskRunning.text.translation':
+    'Şimdi {version} sürümüne geri dönerseniz çeviri durur ve şimdiye kadar çevrilen kısım kaybolur.',
+  'updates.goBack.taskRunning.text.several':
+    'Şimdi {version} sürümüne geri dönerseniz çalışan ve bekleyen belge görevleri durur ve şimdiye ' +
+    'kadar yapılan iş kaybolur.',
+  'updates.goBack.taskRunning.help':
+    'Bu işi korumak için “Önce bitmesini bekle” seçeneğini seçin. Hiçbir şey değiştirilmez ve görev ' +
+    'bittiğinde önceki sürüme geri dönebilirsiniz.',
+  'updates.goBack.proceed': 'Yine de geri dön',
+  'updates.goBack.unsaved.text': 'Şimdi {version} sürümüne geri dönerseniz bu değişiklikler kaybolur.',
+  'updates.goBack.unsaved.help':
+    'Sürücünün hâlâ takılı olduğunu ve boş alanı bulunduğunu kontrol edin, ardından “Yeniden dene” ' +
+    'seçeneğini seçin. “Şimdi değil” seçeneğini seçerseniz HilbertRaum açık kalır ve hiçbir şey ' +
+    'değiştirilmez; önceki sürüme daha sonra geri dönebilirsiniz.',
+  'updates.goBack.refusedLead':
+    'HilbertRaum şu anda {version} sürümüne geri dönemiyor. {runningVersion} sürümünü kullanmaya ' +
+    'devam ediyorsunuz.',
+  'updates.goBack.notDriveApp.text':
+    'Bu HilbertRaum kopyası, bu sürücüdeki “Start HilbertRaum” dosyasının açtığı kopya değil, bu ' +
+    'yüzden {version} sürümüne geri dönemez. Hiçbir şey değiştirilmedi.',
+  'updates.goBack.notDriveApp.help':
+    'Bu kopyayı kapatın, ardından sürücüdeki “Start HilbertRaum” dosyasına çift tıklayın ve önceki ' +
+    'sürüme oradan geri dönün.',
+  'updates.goBack.blocked.text':
+    '{version} sürümüne geri dönüş bu bilgisayarda başlatılamadı. Bu bilgisayardaki bir güvenlik ' +
+    'programı (örneğin bir virüsten koruma programı) geri dönüşü engelliyor olabilir. Çalışma ' +
+    'alanınız değişmedi.',
+  'updates.goBack.blocked.help':
+    'Bu bilgisayarda toplamda en fazla üç kez yeniden deneyebilirsiniz. Bundan sonra bir kez daha ' +
+    'denemek için bu bilgisayarı yeniden başlatın ve HilbertRaum’u sürücüden başlatın. Geri dönüş ' +
+    'hâlâ başlatılamıyorsa bu sürücüyü başka bir bilgisayarda kullanın: HilbertRaum’u orada ' +
+    'sürücüden başlatın ve orada önceki sürüme geri dönün. Ya da BT ekibinize başvurun.',
+  'updates.goBack.ioError.text':
+    '{version} sürümüne geri dönüş tamamlanamadı, çünkü bu sürücüdeki dosyalar değiştirilemedi. ' +
+    '{runningVersion} sürümünü kullanıyorsunuz. Çalışma alanınız değişmedi.',
+  'updates.goBack.ioError.help':
+    'Sürücünün hâlâ bağlı olduğunu, yazmaya karşı korumalı olmadığını ve boş alanı bulunduğunu ' +
+    'kontrol edin. Bu durum devam ederse bu bilgisayardaki bir güvenlik programı (örneğin bir ' +
+    'virüsten koruma programı) sürücüdeki değişiklikleri engelliyor olabilir: başka bir bilgisayar ' +
+    'deneyin veya BT ekibinize başvurun. Yeniden denemek için {version} sürümüne bir kez daha geri ' +
+    'dönün: Ayarlar → Güncellemeler sekmesinde (veya kilidi açmadan önce “Güncellemeler ve yardım” ' +
+    'bölümünde).',
+  'updates.goBack.timeout.text':
+    '{version} sürümüne geri dönüş henüz tamamlanmadı, çünkü HilbertRaum zamanında kapanmadı. ' +
+    'Çalışma alanınız değişmedi.',
+  'updates.goBack.timeout.help':
+    'Geri dönüşü tamamlamak için “{version} sürümüne geri dönmeye devam et” seçeneğini seçin. Bu ' +
+    'düğmeyi göremiyorsanız önce bu mesajı kapatın. Bu işe yaramazsa bu bilgisayarı yeniden ' +
+    'başlatın, ardından sürücüdeki “Start HilbertRaum” dosyasına çift tıklayın: bu da geri dönüşü ' +
+    'devam ettirir.',
+  'updates.goBack.synced.text':
+    'HilbertRaum klasörü bir çevrimiçi depolama hizmetiyle eşitleniyor (örneğin OneDrive, iCloud ' +
+    'veya Dropbox), bu yüzden HilbertRaum burada {version} sürümüne geri dönemez. {runningVersion} ' +
+    'sürümünü kullanıyorsunuz. Çalışma alanınız değişmedi.',
+  'updates.goBack.synced.help':
+    'HilbertRaum uygulamasını kapatın. HilbertRaum klasörünün tamamını, içindeki her şeyle birlikte ' +
+    'bir USB sürücüye veya bu bilgisayarda eşitlenmeyen bir klasöre taşıyın. Ardından HilbertRaum’u ' +
+    'oradan başlatın ve yeniden deneyin.',
+  'updates.goBack.continue.text':
+    'Bu sürücüde {version} sürümüne geri dönüş başlatıldı ve henüz tamamlanmadı. Geri dönüşü ' +
+    'tamamlamak için “{version} sürümüne geri dönmeye devam et” seçeneğini seçin.',
+  'updates.goBack.continue.help':
+    'HilbertRaum bunun üzerine geri dönüşü tamamlamak için kapanır ve kendiliğinden yeniden açılır. ' +
+    'Ayrıca HilbertRaum uygulamasını kapatıp sürücüdeki “Start HilbertRaum” dosyasına çift ' +
+    'tıklayabilirsiniz: bu da geri dönüşü devam ettirir.',
+  'updates.goBack.continue.button': '{version} sürümüne geri dönmeye devam et',
+  'updates.goBack.continue.dialog.title': 'Geri dönüşe şimdi devam edilsin mi?',
+  'updates.goBack.blocked.textNoVersion':
+    'Önceki sürüme geri dönüş bu bilgisayarda başlatılamadı. Bu bilgisayardaki bir güvenlik programı ' +
+    '(örneğin bir virüsten koruma programı) geri dönüşü engelliyor olabilir. Çalışma alanınız ' +
+    'değişmedi.',
+  'updates.goBack.timeout.textNoVersion':
+    'Önceki sürüme geri dönüş henüz tamamlanmadı, çünkü HilbertRaum zamanında kapanmadı. Çalışma ' +
+    'alanınız değişmedi.',
+  'updates.goBack.timeout.helpNoVersion':
+    'Geri dönüşü tamamlamak için “Geri dönmeye devam et” seçeneğini seçin. Bu düğmeyi göremiyorsanız ' +
+    'önce bu mesajı kapatın. Bu işe yaramazsa bu bilgisayarı yeniden başlatın, ardından sürücüdeki ' +
+    '“Start HilbertRaum” dosyasına çift tıklayın: bu da geri dönüşü devam ettirir.',
+  'updates.goBack.continue.textNoVersion':
+    'Bu sürücüde önceki sürüme geri dönüş başlatıldı ve henüz tamamlanmadı. Geri dönüşü tamamlamak ' +
+    'için “Geri dönmeye devam et” seçeneğini seçin.',
+  'updates.goBack.continue.buttonNoVersion': 'Geri dönmeye devam et',
+  'updates.goBack.inProgress.helpNoVersion':
+    '“Geri dönmeye devam et” seçeneğini seçin. Ayrıca HilbertRaum uygulamasını kapatıp sürücüdeki ' +
+    '“Start HilbertRaum” dosyasına çift tıklayabilirsiniz: bu da geri dönüşü devam ettirir.',
+  'updates.goBack.inProgress.text':
+    'Bu sürücüde önceki sürüme geri dönüş başlatıldı ve henüz tamamlanmadı. Önce geri dönüşün ' +
+    'tamamlanması gerekir.',
+  'updates.goBack.inProgress.help':
+    '“{version} sürümüne geri dönmeye devam et” seçeneğini seçin. Ayrıca HilbertRaum uygulamasını ' +
+    'kapatıp sürücüdeki “Start HilbertRaum” dosyasına çift tıklayabilirsiniz: bu da geri dönüşü ' +
+    'devam ettirir.',
+  'updates.goBack.continue.stillFinish':
+    'Bu sürücüde önceki sürüme geri dönüş zaten başlatıldı. Geri dönüşü yine de tamamlayabilirsiniz.',
   'updates.outcome.helperBlocked.text':
     'Güncelleme bu bilgisayarda başlatılamadı. Bu bilgisayardaki bir güvenlik programı (örneğin bir ' +
     'virüsten koruma programı) güncellemeyi engelliyor olabilir. Çalışma alanınız değişmedi.',
@@ -2812,6 +2943,44 @@ export const tr: UiCatalog<'tr'> = {
     'Hiçbir şey yapmanız gerekmiyor. Güncelleme sürücünün tamamı için geçerlidir: sürücüdeki her ' +
     'sistemde (Windows, Mac, Linux) artık {version} sürümü var. Bir bilgisayarda ilk başlatma ' +
     'normalden biraz daha uzun sürebilir.',
+  'updates.outcome.updated.helpWithNews':
+    'Güncelleme sürücünün tamamı için geçerlidir: sürücüdeki her sistemde (Windows, Mac, Linux) ' +
+    'artık {version} sürümü var. Bir bilgisayarda ilk başlatma normalden biraz daha uzun sürebilir. ' +
+    'Bu mesajı kapattıktan sonra da burada belirtilen indirmeleri Yapay zekâ modeli ekranında ' +
+    'başlatabilirsiniz.',
+  'updates.after.newModels.title.one': '{count} yeni model mevcut',
+  'updates.after.newModels.title.other': '{count} yeni model mevcut',
+  'updates.after.newModels.item': '{name} ({size})',
+  'updates.after.newModels.how':
+    'Bunları Yapay zekâ modeli ekranındaki “Modellere göz at” görünümünde bulabilir ve oradan ' +
+    'indirebilirsiniz.',
+  'updates.after.newModels.needsInternet': 'Bir modeli indirmek için internet erişimi gerekir.',
+  'updates.after.models.title': 'Modellerinizdeki değişiklikler',
+  'updates.after.models.redownload':
+    '{name} modelinin güncellemeden sonra yeniden indirilmesi gerekiyor ({size}, internet erişimi ' +
+    'gerekir).',
+  'updates.after.models.redownloadNoSize':
+    '{name} modelinin güncellemeden sonra yeniden indirilmesi gerekiyor (internet erişimi gerekir).',
+  'updates.after.models.redownloadHint':
+    'Yeniden indirilmesi gereken bir model, HilbertRaum’un bu sürümünde bu sürücüdekilerden farklı ' +
+    'dosyalara ihtiyaç duyar ve bu dosyalar indirilene kadar kullanılamaz. Bunları Yapay zekâ modeli ' +
+    'ekranında indirebilirsiniz: “Bu sürücüde” görünümünde modelin yanında veya model orada ' +
+    'listelenmiyorsa “Modellere göz at” görünümünde.',
+  'updates.after.models.withdrawn':
+    '{name} modeli artık indirilemiyor. Bu sürücüdeki kopya çalışmaya devam ediyor.',
+  'updates.after.models.shadowed':
+    'HilbertRaum artık kendi model tanımınızla ({id}) aynı kimliğe sahip bir model içeriyor ve kendi ' +
+    'modelini kullanıyor. Kendi tanımınızı kullanmaya devam etmek için onu farklı bir kimlikle ' +
+    'kaydedin.',
+  'updates.outcome.appDamaged.text': 'Bu sürücüdeki {systems} için HilbertRaum hasarlı veya eksik.',
+  'updates.outcome.appDamaged.help':
+    'Bunu onarmak için Ayarlar → Güncellemeler sekmesinde {version} sürümüne geri dönün, ardından ' +
+    '{runningVersion} sürümünü kendi güncelleme dosyasından yeniden kurun. Bu dosya artık sizde ' +
+    'yoksa dosyayı {address} adresinden indirebilirsiniz.',
+  'updates.outcome.appDamaged.helpNoGoBack':
+    'HilbertRaum bunu buradan onaramaz. Bu bilgisayardaki bir güvenlik programı (örneğin bir ' +
+    'virüsten koruma programı) sürücüdeki dosyaları değiştiriyor olabilir: başka bir bilgisayar ' +
+    'deneyin veya BT ekibinize başvurun.',
   'updates.lastAttempt.label': 'Son güncelleme denemesi',
   'updates.lastAttempt.applied': '{version} sürümü kuruldu.',
   'updates.lastAttempt.fallback': '{version} sürümü düzgün başlamadı.',
@@ -2829,6 +2998,16 @@ export const tr: UiCatalog<'tr'> = {
     '{version} sürümünün dosyaları sürücüde yoktu ve önceki sürüm başlatıldı.',
   'updates.lastAttempt.unknown':
     '{version} sürümü: HilbertRaum’un bu sürümünün bilmediği bir sonuç ({code}).',
+  'updates.lastAttempt.goBackBlocked':
+    '{runningVersion} sürümünden önceki sürüme geri dönüş başlatılamadı.',
+  'updates.lastAttempt.goBackIoError':
+    '{runningVersion} sürümünden önceki sürüme geri dönüş tamamlanamadı: sürücüdeki dosyalar ' +
+    'değiştirilemedi.',
+  'updates.lastAttempt.goBackTimeout':
+    '{runningVersion} sürümünden önceki sürüme geri dönüş henüz tamamlanmadı.',
+  'updates.lastAttempt.goBackSynced':
+    'HilbertRaum {runningVersion} sürümünden önceki sürüme geri dönmedi: HilbertRaum klasörü bir ' +
+    'çevrimiçi depolama hizmetiyle eşitleniyordu.',
   'updates.lastAttempt.none': 'Yok',
   'updates.reminder.age.text.one':
     'Bu bilgisayarın tarihine göre HilbertRaum’un bu sürümü {count} aylık. Daha yeni sürümler, ' +
@@ -3435,6 +3614,12 @@ export const tr: UiCatalog<'tr'> = {
     'HilbertRaum şimdi kapanacak. Sürücüden yeniden başlattığınızda size neler yapabileceğinizi ' +
     'gösterir. Güncelleme yine de başlarsa bu mesaj kendiliğinden kapanır.',
   'main.dialog.helperBlocked.ok': 'Tamam',
+  'main.dialog.goBackBlocked.title': 'Önceki sürüme geri dönüş başlatılamadı.',
+  'main.dialog.goBackBlocked.text':
+    'Önceki sürüme geri dönüş bu bilgisayarda başlatılamadı. Bu bilgisayardaki bir güvenlik programı ' +
+    '(örneğin bir virüsten koruma programı) geri dönüşü engelliyor olabilir. Çalışma alanınız ' +
+    'değişmedi. HilbertRaum şimdi kapanacak. Sürücüden yeniden başlattığınızda size neler ' +
+    'yapabileceğinizi gösterir. Geri dönüş yine de başlarsa bu mesaj kendiliğinden kapanır.',
   'main.zim.unavailable': 'Bilgi paketleri bu oturumda kullanılamıyor.',
   'main.zim.articleUnavailable':
     'Bu makale şu anda kullanılamadığı için kaydedilemedi. Paket devre dışı bırakılmış, ' +

@@ -4,7 +4,7 @@ import { IPC } from '../../shared/ipc'
 import type { AppContext } from '../services/context'
 import type { DownloadJob } from '../../shared/types'
 import { DownloadManager, type DownloadGates } from '../services/downloads'
-import { createSettingsHashStore, discoverManifests } from '../services/models'
+import { createSettingsHashStore, discoverModelManifests, noManifestSources } from '../services/models'
 import { getSettings } from '../services/settings'
 import { loadPolicy } from '../services/policy'
 import { tMain } from '../services/i18n'
@@ -62,8 +62,8 @@ export function registerDownloadIpc(ctx: AppContext, manager?: DownloadManager):
   ipcHandle(
     IPC.downloadModel,
     async (_e, modelId: string, opts?: { licenseAccepted?: boolean }): Promise<DownloadJob> => {
-      if (!ctx.manifestsDir) throw new Error(tMain('main.models.noManifests'))
-      const { manifests } = discoverManifests(ctx.manifestsDir)
+      if (noManifestSources(ctx.manifestSources)) throw new Error(tMain('main.models.noManifests'))
+      const { manifests } = discoverModelManifests(ctx.manifestSources)
       const found = manifests.find((m) => m.manifest.id === modelId)
       // #930: in the interface language, without the id (the log keeps it).
       if (!found) {

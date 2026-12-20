@@ -9,6 +9,7 @@ import {
 } from '../shared/ipc'
 import type {
   ActiveStreamSnapshot,
+  AfterUpdateInfo,
   AppSettings,
   AppStatus,
   AuditEvent,
@@ -230,6 +231,14 @@ const api = {
    *  `true` when a pass was aborted, `false` when nothing was running under that id. */
   cancelModelVerify: (verifyRunId: string): Promise<boolean> =>
     ipcRenderer.invoke(IPC.cancelModelVerify, verifyRunId),
+  /** App-update T8.10 (docs/app-updates.md §6.9): the "After the update" card's facts for the running version, or null. */
+  afterUpdate: (): Promise<AfterUpdateInfo | null> => ipcRenderer.invoke(IPC.afterUpdate),
+  /** App-update T8.10: subscribe to the payload-free "the card's facts changed" push; returns an unsubscribe fn. */
+  onAfterUpdateChanged: (cb: () => void): (() => void) => {
+    const handler = () => cb()
+    ipcRenderer.on(EVENTS.afterUpdateChanged, handler)
+    return () => ipcRenderer.removeListener(EVENTS.afterUpdateChanged, handler)
+  },
   startRuntime: (modelId: string): Promise<RuntimeStatus> =>
     ipcRenderer.invoke(IPC.startRuntime, modelId),
   /** Beta #27 (D70): select this model AND start its runtime in one MAIN-side action. */

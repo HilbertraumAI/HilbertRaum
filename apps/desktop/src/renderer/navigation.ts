@@ -11,6 +11,8 @@
 //   - 'models:images' / 'models:translation' → the same, filtered to the Images / Translation task
 //     (#539 — the Images and Translate availability cards and the Documents row's "Get the
 //     translation model…"): a button about a missing optional model lands on that model
+//   - 'models:browse'          → AI Model screen opened on Browse with every task (app-update T8.10: the "After the
+//     update" card's "Go to AI Model" when the card names new models)
 //   - 'settings:privacy'       → Settings, "Privacy & data" tab
 //   - 'settings:diagnostics'   → Settings, "Diagnostics (advanced)" tab
 //   - 'settings:skills' / 'skills' → Settings, "Skills" tab (rail rework 2026-09-05: Skills
@@ -66,12 +68,14 @@ export interface NavResolution {
   chatMode?: 'chat' | 'documents'
   /** Set when the target picks the Documents screen's mode (plain 'documents' = My documents). */
   documentsMode?: 'documents' | 'packs'
-  /** Set when the target opens the AI Model screen on one task's Browse list (#527, #539). */
+  /** Set when the target opens the AI Model screen on one task's Browse list (#527, #539), or on Browse with every
+   *  task (app-update T8.10). */
   modelsFocus?: ModelsFocus
 }
 
-/** The AI Model screen's deep-link focus: the task whose missing model the link is about. */
-export type ModelsFocus = 'voice' | 'images' | 'translation'
+/** The AI Model screen's deep-link focus: the task whose missing model the link is about; `browse`: Browse models with
+ *  every task (the "After the update" card's "Go to AI Model" when it names new models, app-update T8.10). */
+export type ModelsFocus = 'voice' | 'images' | 'translation' | 'browse'
 
 export function resolveNavTarget(target: string): NavResolution {
   switch (target) {
@@ -87,6 +91,8 @@ export function resolveNavTarget(target: string): NavResolution {
       return { screen: 'models', modelsFocus: 'images' }
     case 'models:translation':
       return { screen: 'models', modelsFocus: 'translation' }
+    case 'models:browse':
+      return { screen: 'models', modelsFocus: 'browse' }
     case 'chat':
       return { screen: 'chat', chatMode: 'chat' }
     case 'settings':

@@ -892,6 +892,17 @@ describe('ModelsScreen — the speech-model deep link (#527)', () => {
     expect(screen.getByRole('button', { name: 'Download' })).toBeInTheDocument()
   })
 
+  // App-update T8.10 (record docs/app-updates.md §6.9, G-18): the "After the update" card's "Go to AI Model" opens Browse
+  // models when the card names new models; no task is picked, the card may name models of several.
+  it('focus "browse" opens Browse with every task (the "After the update" card\u{2019}s "Go to AI Model")', async () => {
+    stub({ models: library() })
+    render(<ModelsScreen focus="browse" />)
+    expect(await screen.findByText('Whisper Small (multilingual transcriber)')).toBeVisible()
+    expect(screen.getByRole('radio', { name: 'Browse models' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('combobox', { name: 'Task' })).toHaveValue('all')
+    expect(screen.getByText('Another chat model')).toBeVisible()
+  })
+
   it('without a focus the screen keeps its own default (On this drive, all tasks)', async () => {
     stub({ models: library() })
     render(<ModelsScreen />)

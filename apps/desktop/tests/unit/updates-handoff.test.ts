@@ -56,6 +56,7 @@ const TOKEN = read<{ token: { sequences: Case[] }; busy: { cases: Case[] }; prog
 const SYNCED = read<{ import: { cases: Case[] } }>('handoff/synced-folder.json')
 const SPAWN = read<{ driveApp: { vectors: Array<Json & { id: string; answer?: boolean; expect?: boolean }> } }>('handoff/spawn.json')
 const OFFERS = read<{ matrix: Case[]; importWhileInProgress: { cases: Case[] } }>('offers/offers.json')
+const OFFERS_P8 = read<{ matrix: Case[] }>('offers/offers-p8.json')
 const AFTER_LOCK = read<{ lock: { cases: LockCase[] } }>('handoff/after-lock.json')
 const SIGNERS = makeBundleSigners()
 const KEYS = keySet([SIGNERS.test.spki.toString('base64')])
@@ -898,6 +899,14 @@ describe('the cases this file leaves, each to its owner, by id', () => {
     'handoff/synced-folder.json': { contract: 'words', schema: 'words', how: 'words', win32: 'updates-synced-folder.test.ts (A1)', posix: 'updates-synced-folder.test.ts (A1)', import: HERE },
     'handoff/token.json': { contract: 'words', schema: 'words', how: 'words', token: HERE, busy: HERE, progress: HERE, cancel: HERE, dialog: `${C}; its macSentence here too (confirm\u{2019}s mac, T7.1 part C)` },
     'offers/offers.json': { contract: 'words', schema: 'words', offers: HERE, places: C, matrix: HERE, importWhileInProgress: HERE },
+    // P8's addendum (T8.0g): the "Go back" offers and the press on "Continue going back". T7.5b part B (recorded; was
+    // 'T7.5b (PR-8a)' for each section): the rows that read them.
+    'offers/offers-p8.json': {
+      contract: 'words',
+      schema: 'words',
+      matrix: `${HERE} (p8of03, p8of04: \`offer\`); updates-go-back.test.ts (p8of01, p8of02: \`offer\`, \`inProgress\`); UpdatesGoBack.test.tsx (every case\u{2019}s \`window\`)`,
+      press: 'UpdatesGoBack.test.tsx (`texts`, `cap`, `refusalLead`; gb03, which `cases` names, its window there and its main side in updates-go-back.test.ts)'
+    },
     // T7.9 part B (recorded; was 'T7.9' for each section).
     'offers/older-than-drive.json': {
       contract: 'words',
@@ -1781,13 +1790,31 @@ describe('status.offer (offers.json `matrix`) and the import while an update is 
     const h = await setUp(c)
     const s = await h.service.status()
     const drive = s.drive as unknown as Json
-    expect(drive.offer, 'offer').toEqual(c.offer)
+    // P8 (T7.5b; record 5.7 `offer` (P8 adds)): `continue` gains `mode` and `to`, `forward` and null where handoff.txt
+    // reads no `mode back`, as no folder here does (the golden holds P7's shape).
+    const offer = (c.offer as Json | null | undefined)?.kind === 'continue' ? { ...(c.offer as Json), mode: 'forward', to: null } : c.offer
+    expect(drive.offer, 'offer').toEqual(offer)
     if (c.staged !== undefined) expect(drive.staged, 'staged').toEqual(c.staged)
     if (c.inProgress !== undefined) expect(drive.inProgress, 'inProgress').toBe(c.inProgress)
     // T7.9 part B (recorded; was skipped, 'T7.9 (the older-than-drive check)'): the run answers older than the drive.
     if (c.id === 'of-null-older-than-drive') expect(drive.olderThanDrive, 'olderThanDrive').toEqual({ version: '1.2.0' })
   })
   rowsOf(OFFERS.importWhileInProgress.cases, (c) => runCase(c))
+
+  // T7.5b part B: offers/offers-p8.json's `matrix` on ../handoff/'s bases (record 5.7 `offer` (P8 adds)): a folder whose
+  // handoff.txt reads no `mode back` (none, or `mode fallback`) is offered `continue` with `mode` `forward` and `to` null.
+  // The cases on go-back's bases run in updates-go-back.test.ts, every case's `window` in UpdatesGoBack.test.tsx.
+  const OURS = OFFERS_P8.matrix.filter((c) => c.drive!.base.startsWith('../handoff/bases.json#'))
+  it('offers-p8.json `matrix`: the cases on ../handoff/\u{2019}s bases are these', () => {
+    expect(OURS.map((c) => c.id)).toEqual(['p8of03-forward-folder', 'p8of04-fallback-mode'])
+  })
+  rowsOf(
+    OURS.map((c) => ({ ...c, drive: { ...c.drive!, base: c.drive!.base.slice('../handoff/bases.json#'.length) } })),
+    async (c) => {
+      const h = await setUp(c)
+      expect(((await h.service.status()).drive as unknown as Json).offer, 'offer').toEqual(c.offer)
+    }
+  )
 
   // of-null-while-sweeping's staged update is not found before the sweep, so its null stands with or without the rule;
   // the rule's other half is its why's "step (1)'s removal included": an updates/applying/ the start removes is offered

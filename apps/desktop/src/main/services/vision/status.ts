@@ -4,9 +4,10 @@ import { pickManifestForRole, type ModelManifest } from '../../../shared/manifes
 import {
   computeInstallState,
   createSettingsHashStore,
-  discoverManifests,
+  discoverModelManifests,
   isSupportedRuntimeFormat,
-  manifestFilesPresent
+  manifestFilesPresent,
+  noManifestSources
 } from '../models'
 import { getSettings } from '../settings'
 import { developerLeniency } from '../policy'
@@ -58,8 +59,8 @@ export async function getVisionStatus(ctx: AppContext): Promise<VisionStatus> {
   })
   if (!binPath) return { available: false, reason: 'no-runtime' }
 
-  if (!ctx.manifestsDir) return { available: false, reason: 'no-model' }
-  const { manifests } = discoverManifests(ctx.manifestsDir)
+  if (noManifestSources(ctx.manifestSources)) return { available: false, reason: 'no-model' }
+  const { manifests } = discoverModelManifests(ctx.manifestSources)
   const visionManifests = manifests.map((m) => m.manifest).filter((m) => m.role === 'vision')
   if (visionManifests.length === 0) return { available: false, reason: 'no-model' }
 

@@ -1,4 +1,5 @@
 import type { Db } from './db'
+import type { ManifestSources } from './models'
 import type { ResolvedPaths } from './workspace'
 import type { WorkspaceController } from './workspace-vault'
 import type { RuntimeManager } from './runtime'
@@ -85,14 +86,14 @@ export interface AppContext {
    */
   translator?: Translator | null
   /**
-   * Directory holding model-manifests, or null if it could not be located. The model list reads
-   * it; a launcher start points it at the drive's copy (`HILBERTRAUM_MANIFESTS_DIR`).
+   * App-update F-28: where every reader of a model manifest reads (`discoverModelManifests`): the app's own bundle,
+   * then the drive's `model-manifests/` as an overlay for the ids the bundle does not hold (`resolveManifestSources`).
    */
-  manifestsDir: string | null
+  manifestSources: ManifestSources
   /**
    * The app's OWN `model-manifests/` (`resolveBundledManifestsDir`: packaged, exactly
    * `resources/model-manifests`; dev, the checkout's), never `HILBERTRAUM_MANIFESTS_DIR`. The AI-engine
-   * pins come from here, never from `manifestsDir` (#842: on a launcher start that is the drive's
+   * pins come from here, never from the drive's overlay (#842: on a launcher start that was the drive's
    * copy, so a new app on a drive whose manifests were not refreshed compared the engine with the
    * drive's old pin and never offered its update). Also the OCR installer's second source list, per
    * file (#410, #841). Required, so no context can leave it out by accident; null reads as "no engine sources".

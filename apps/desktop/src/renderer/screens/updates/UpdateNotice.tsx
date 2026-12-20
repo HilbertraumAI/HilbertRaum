@@ -3,12 +3,14 @@ import { Banner, Button, type BannerTone } from '../../components'
 import { useT } from '../../i18n'
 import { RELEASES_ADDRESS, UPDATE_ADDRESS } from '@shared/update-address'
 import type { UpdateNoticeCode, UpdateOutcome, UpdatesStatus } from '@shared/updates/import-types'
+import type { UpdateSystem } from '@shared/updates/types'
 import { isSupportReferenceCode } from '@shared/updates/support-reference'
 import { HELD_BY_SLOT, ImportControl, importHeld, importOffered, type SlotLink, type UpdateImport } from './ImportControl'
-import { OfferButton, readyOfferVersion } from './ReadyOffer'
+import { OfferButton, continueLabel, continueOffer, readyOfferVersion } from './ReadyOffer'
 import { StatusRegion, type Said } from './StatusRegion'
 import { HELD_BUTTON_CLASS, SupportCopy, isKit, useSupportCopyPending } from './SupportCopy'
 import {
+  appDamagedMessage,
   continueOfferMessage,
   damagedOnDriveMessage,
   outcomeMessage,
@@ -120,6 +122,8 @@ export function UpdateNotice({
       }
     >
       {heading}
+      {/* A refused "Go back" press's lead line, above the text (T7.5b part B; record §6.10 "The refusals' texts"). */}
+      {message.lead !== undefined && <p>{message.lead}</p>}
       <p id={textId}>{message.text}</p>
       {message.detail !== null && <p>{message.detail}</p>}
       {children}
@@ -139,8 +143,16 @@ export function UpdateNotice({
  */
 export type SlotPlace = 'home' | 'settings' | 'gate' | 'card'
 
-/** The failure rank (record §5.7 "One notice at a time"; codes.json `ranks`): a hand-off or apply failure. */
-const FAILURE_CODES: ReadonlySet<UpdateOutcome['code']> = new Set(['UPD-HELPER-BLOCKED', 'UPD-IO-ERROR', 'UPD-TIMEOUT'])
+/** The failure rank (record §5.7 "One notice at a time"; codes.json `ranks`): a hand-off or apply failure; a reverse
+ *  apply's three (codes-p8.json `ranks.failure`, T7.5b part B). */
+const FAILURE_CODES: ReadonlySet<UpdateOutcome['code']> = new Set([
+  'UPD-HELPER-BLOCKED',
+  'UPD-IO-ERROR',
+  'UPD-TIMEOUT',
+  'UPD-GO-BACK-BLOCKED',
+  'UPD-GO-BACK-IO-ERROR',
+  'UPD-GO-BACK-TIMEOUT'
+])
 
 /**
  * The outcomes and "Updated to version" closed in this process (record §5.7 "The notice channel": `outcome` is null for
@@ -150,9 +162,23 @@ const FAILURE_CODES: ReadonlySet<UpdateOutcome['code']> = new Set(['UPD-HELPER-B
 const closedInRun = new Set<string>()
 const runKey = (code: string, version: string): string => `${code} ${version}`
 
+/** Whether "Updated to version" `version` was closed in this run, in Settings → Updates or on the "After the update"
+ *  card (T8.10: the card's x closes Settings' notice with it, and Settings' ✕ the card's part (1)). */
+export function updatedClosedInRun(version: string): boolean {
+  return closedInRun.has(runKey('UPD-UPDATED', version))
+}
+
+/** The "After the update" card's x while its part (1) shows (T8.10; record §6.9): closed for the run, and `closed`
+ *  reported for `UPD-UPDATED` as the slot's ✕ reports it. */
+export function closeUpdatedForRun(version: string): void {
+  closedInRun.add(runKey('UPD-UPDATED', version))
+  reportNotice('closed', 'UPD-UPDATED')
+}
+
 /** Tells main a notice was shown or closed (record §5.7 "The notice channel"). Never awaited: the window never waits for
- *  the answer (N-9), and a call that fails or a bridge without the channel changes nothing. */
-function reportNotice(event: 'shown' | 'closed', code: string): void {
+ *  the answer (N-9), and a call that fails or a bridge without the channel changes nothing. The "After the update"
+ *  card reports its part (1) through it too (T8.10). */
+export function reportNotice(event: 'shown' | 'closed', code: string): void {
   try {
     // Every code a slot shows is of the channel's closed list (record §5.7 "The notice channel").
     void window.api.updatesNotice?.({ event, code: code as UpdateNoticeCode })?.catch(() => undefined)
@@ -164,6 +190,7 @@ function reportNotice(event: 'shown' | 'closed', code: string): void {
 /** What the slot shows: one notice, chosen in the order of "One notice at a time" among those its place may show. */
 type Choice =
   | { readonly kind: 'damaged' }
+  | { readonly kind: 'appDamaged'; readonly systems: readonly UpdateSystem[] }
   | { readonly kind: 'outcome'; readonly outcome: UpdateOutcome }
   | { readonly kind: 'updated' }
   | { readonly kind: 'continue' }
@@ -177,7 +204,9 @@ export interface UpdateNoticeSlotProps {
    * Home shows the reminders and, once per start, code 29; Settings → Updates also code 33 (record §5.7). The unlock
    * screen's sheet (`gate`, T6.5) shows code 29 only, claimed like Home's once per start when the sheet renders it. T7.9
    * part C: Home and Settings → Updates show the outcomes, "Updated to version" and the older-than-drive notice too, and
-   * Home the offers; the unlock card (`card`) the outcomes and the offers only (places.json `mayShow`).
+   * Home the offers; the unlock card (`card`) the outcomes and the offers only (places.json `mayShow`). T8.3: Home and
+   * Settings → Updates also show `UPD-APP-DAMAGED` (codes-p8.json `appDamaged`). T8.10: Home's slot no longer shows
+   * "Updated to version", the "After the update" card's part (1) (codes-p8.json `ranks.homeSlotNeverChooses`).
    */
   readonly place: SlotPlace
   /** The last `updates:status` answer; null while unread or after a read that failed (then no notice). */
@@ -196,6 +225,19 @@ export interface UpdateNoticeSlotProps {
   readonly front?: boolean
   /** What the slot shows, written for the import place below it on the same screen (rulings Q15). */
   readonly link?: SlotLink
+  /** Home (T8.10; record §6.9): what the slot tells the "After the update" card below it. */
+  readonly afterLink?: AfterLink
+}
+
+/** Home (T8.10; record §6.9): whether the slot shows a failure, an outcome or `UPD-APP-DAMAGED`, in which case the "After
+ *  the update" card below it hides its part (1). */
+export interface AfterLink {
+  /** Written while the slot renders, so the card, which renders after it in the same pass, never shows part (1) beside
+   *  such a notice, not for one commit either, and never reports it `shown` (as the import place's link, rulings Q15). */
+  hidesUpdated: boolean
+  /** Called after a commit in which the value turned, so the card's place renders again when the slot turned on its own
+   *  (an outcome's ✕ brings part (1) back). */
+  readonly turned: (hides: boolean) => void
 }
 
 /** What can take the focus inside the slot, in reading order: a notice's first control is its first part's summary. */
@@ -232,7 +274,8 @@ export function UpdateNoticeSlot({
   updates,
   onTryAgain,
   front = true,
-  link
+  link,
+  afterLink
 }: UpdateNoticeSlotProps): JSX.Element | null {
   const i18n = useT()
   const { t, lang } = i18n
@@ -299,9 +342,19 @@ export function UpdateNoticeSlot({
     if (outcomeOpen && FAILURE_CODES.has(outcome.code)) choice = { kind: 'outcome', outcome }
     else if (damagedShows && !closed.has('UPD-FILE-DAMAGED-ON-DRIVE')) choice = { kind: 'damaged' }
     else if (
-      updated !== null &&
+      // T8.3 (record §6.9 "The re-verification (2a)"): Home and Settings → Updates only, never the unlock card or the
+      // sheet; right after the sweep's notice in the outcome rank.
+      drive.appDamaged !== null &&
       (place === 'home' || place === 'settings') &&
-      !closedInRun.has(runKey('UPD-UPDATED', updated.version))
+      !closedInRun.has(runKey('UPD-APP-DAMAGED', status.runningVersion))
+    ) {
+      choice = { kind: 'appDamaged', systems: drive.appDamaged.systems }
+    } else if (
+      // T8.10 (record §5.7 "One notice at a time" (P8), §6.9): Settings → Updates only; on Home "Updated to version" is
+      // the "After the update" card's part (1), so the line never stands twice.
+      updated !== null &&
+      place === 'settings' &&
+      !updatedClosedInRun(updated.version)
     ) {
       choice = { kind: 'updated' }
     } else if (outcomeOpen) choice = { kind: 'outcome', outcome }
@@ -349,6 +402,17 @@ export function UpdateNoticeSlot({
           kit
         }
         break
+      case 'appDamaged':
+        shown = {
+          // `.help` while "Go back" is offered (its version, T7.5b part B), else `.helpNoGoBack` (codes-p8.json
+          // `appDamaged`). _Was:_ null, `.helpNoGoBack` always, until "Go back" was built.
+          message: appDamagedMessage(choice.systems, drive?.goBack ?? null, status.runningVersion, i18n),
+          helpOpen: false,
+          tone: 'warning',
+          dismiss: { kind: 'notice', onDismiss: closeForRun('UPD-APP-DAMAGED', status.runningVersion) },
+          kit
+        }
+        break
       case 'outcome': {
         const { outcome } = choice
         const offer = drive?.offer ?? null
@@ -360,6 +424,15 @@ export function UpdateNoticeSlot({
           (place === 'home' || place === 'card') &&
           updates !== undefined &&
           offer !== null
+        // T7.5b part B (record §5.7 "The outcome notices' buttons"; codes-p8.json `goBackOutcomes`): UPD-GO-BACK-BLOCKED's
+        // "Try again on this computer" while `params.retry` holds and "Go back" is offered, on Home and on the unlock card
+        // only, where "Go back" does not stand; it makes the `back` call.
+        const goBackRetry =
+          outcome.code === 'UPD-GO-BACK-BLOCKED' &&
+          outcome.params.retry &&
+          (place === 'home' || place === 'card') &&
+          updates !== undefined &&
+          drive?.goBack != null
         shown = {
           message: outcomeMessage(outcome, status.runningVersion, i18n),
           helpOpen: false,
@@ -371,6 +444,15 @@ export function UpdateNoticeSlot({
               <OfferButton
                 updates={updates}
                 offer={offer.kind === 'ready' ? { kind: 'ready', version: offer.version } : { kind: 'continue' }}
+                label={t('updates.outcome.helperBlocked.retry')}
+                held={offerHeld}
+                describedBy={textId}
+                onPress={pressed}
+              />
+            ) : goBackRetry && updates !== undefined ? (
+              <OfferButton
+                updates={updates}
+                offer={{ kind: 'back' }}
                 label={t('updates.outcome.helperBlocked.retry')}
                 held={offerHeld}
                 describedBy={textId}
@@ -412,7 +494,8 @@ export function UpdateNoticeSlot({
       }
       case 'continue':
         shown = {
-          message: continueOfferMessage(i18n),
+          // A "Go back" left unfinished (`mode` `back`): the go-back text and "Continue going back" (T7.5b part B).
+          message: continueOfferMessage(i18n, continueOffer(status)),
           helpOpen: false,
           kit,
           actions:
@@ -420,7 +503,7 @@ export function UpdateNoticeSlot({
               <OfferButton
                 updates={updates}
                 offer={{ kind: 'continue' }}
-                label={t('updates.offer.continue.button')}
+                label={continueLabel(continueOffer(status), i18n)}
                 held={offerHeld}
                 describedBy={textId}
                 onPress={pressed}
@@ -555,6 +638,18 @@ export function UpdateNoticeSlot({
     if (active !== null && active !== document.body && active.isConnected && !slot.contains(active)) return
     ;(slot.querySelector<HTMLElement>(FOCUSABLE) ?? slot).focus()
   })
+
+  // T8.10 (record §6.9): part (1) of the card below is hidden while this slot shows a failure, an outcome or
+  // `UPD-APP-DAMAGED`; the sweep's `UPD-FILE-DAMAGED-ON-DRIVE` is an outcome there (§5.7: it "ranks with the outcomes",
+  // first in that rank; T8.10 rulings-1 Q1). Written before the card renders in the same pass, so part (1) never stands
+  // beside one, not for one commit either (a layout effect alone would let the card's effects report it `shown`
+  // first); the turn then renders the card's place again, for a slot that turned on its own.
+  const hidesUpdated =
+    shown !== null && (choice?.kind === 'outcome' || choice?.kind === 'damaged' || choice?.kind === 'appDamaged')
+  if (afterLink !== undefined) afterLink.hidesUpdated = hidesUpdated
+  useLayoutEffect(() => {
+    afterLink?.turned(hidesUpdated)
+  }, [afterLink, hidesUpdated])
 
   // `shown`, once per mount for each code, after the commit that put its text into the page; never awaited (N-9).
   useEffect(() => {

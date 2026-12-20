@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Button, Progress } from '../../components'
 import { useT } from '../../i18n'
 import type {
@@ -11,8 +11,8 @@ import type {
   ImportWarning,
   UpdatesStatus
 } from '@shared/updates/import-types'
-import { OfferButton, ReadyOffer, continueOffer, readyOfferVersion } from './ReadyOffer'
-import { RestartDialog, shownInPage } from './RestartDialog'
+import { OfferButton, ReadyOffer, continueLabel, continueOffer, goBackVersion, readyOfferVersion } from './ReadyOffer'
+import { RestartDialog, shownInPage, type RestartQuestion } from './RestartDialog'
 import { HELD_BUTTON_CLASS, isKit, useSupportCopyPending } from './SupportCopy'
 import { StatusRegion, type Said } from './StatusRegion'
 import { UpdateNotice } from './UpdateNotice'
@@ -35,6 +35,7 @@ import {
   stagedFactsFor,
   takeHandoffStopping,
   takeUnheldOutcome,
+  type GoBackPress,
   type ImportOutcome as Outcome,
   type OfferLabel
 } from './staged-facts'
@@ -122,8 +123,14 @@ export interface UpdateImport {
   readonly closeOutcome: () => void
   /** "Restart and update": the hand-off call `{ action: 'restart', version }` (record §5.4, T7.1 part C). */
   readonly restart: (version: string) => void
-  /** "Continue the update": the hand-off call `{ action: 'continue' }` (record §5.4, T7.9 part C). */
+  /** "Continue the update": the hand-off call `{ action: 'continue' }` (record §5.4, T7.9 part C); "Continue going back"
+   *  while the offer's `mode` is `back` (T7.5b part B). */
   readonly continueUpdate: () => void
+  /** "Go back to version {n}": the hand-off call `{ action: 'back' }` (record §6.10 "The channel", T7.5b part B). */
+  readonly goBack: () => void
+  /** The "Go back" press whose call (or whose dialog's answer) has not answered yet, else null (T7.5b part B): its
+   *  checks read `updates.goBack.checking`. */
+  readonly pressing: GoBackPress | null
   /** The restart dialog's answer: `confirm` (true) or `abort` (false) with the answer's token, never `updates:cancel`. */
   readonly answerRestart: (go: boolean) => void
   /** Called when the prepared update's card, or an offer, leaves the page with the focus inside it while the screen
@@ -132,6 +139,8 @@ export interface UpdateImport {
   /** The "Restart and update" buttons in the page (`ReadyOffer` adds and removes its own), for the focus after the
    *  restart dialog (fix round 1, F3); one set for the state's life. */
   readonly offerButtons: Set<HTMLButtonElement>
+  /** Reads the status again now (the unlock screen's sheet as it opens; T8.8a fix round 1, K1); nothing while disabled. */
+  readonly readAgain: () => void
 }
 
 /** The calls of this window (`UpdateImport.calling`). */
@@ -191,6 +200,8 @@ const isHandoffOutcome = (outcome: Outcome): boolean =>
  * no version never matches.
  */
 function offerStands(late: Extract<Outcome, { kind: 'restart' }>, answer: UpdatesStatus): boolean {
+  // T7.5b part B: a "Go back" answer while main offers "Go back" to the version it names.
+  if (late.goBack?.kind === 'back') return late.version !== null && goBackVersion(answer) === late.version
   if (late.label === 'updates.offer.continue.button') {
     const offer = continueOffer(answer)
     return offer !== null && offer.version === late.version
@@ -219,6 +230,8 @@ export function useUpdateImport(enabled = true, servedPlace: UpdateImportPlace =
   // Mirrors `readFailed` for the reads, so a read that answers clears it only when one stands (no update otherwise).
   const readFailedNow = useRef(false)
   const [calling, setCalling] = useState<Calling | null>(null)
+  // The "Go back" press of the hand-off call or the dialog's answer that goes (T7.5b part B).
+  const [pressing, setPressing] = useState<GoBackPress | null>(null)
   const [stopping, setStopping] = useState(false)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [discards, setDiscards] = useState(0)
@@ -291,8 +304,15 @@ export function useUpdateImport(enabled = true, servedPlace: UpdateImportPlace =
     void read()
     // The first read only; the poll below takes over while something goes. An answer kept for a later screen while this
     // one stands (its run had ended here before its answer came) brings one more read, which takes it; Home's slot takes
-    // none, so it reads nothing for one.
-    return servedPlace === 'import' ? onUnheldOutcome(() => void read()) : undefined
+    // none, so it reads nothing for one. Main's payload-free `models:afterUpdateChanged` (sent once the post-update
+    // hook's per-drive part has ended) brings one more read in every place: "Go back"'s offer and `UPD-APP-DAMAGED`
+    // follow that part, and nothing polls while nothing goes (T8.8a fix round 1, K1, reviews r3 F1/F3, r4 m4).
+    const offChanged = window.api.onAfterUpdateChanged(() => void read())
+    const offUnheld = servedPlace === 'import' ? onUnheldOutcome(() => void read()) : undefined
+    return () => {
+      offChanged()
+      offUnheld?.()
+    }
   }, [enabled])
 
   // A late answer that no place drew goes back to this window's keeping when this state goes (the gate's at the unlock),
@@ -417,8 +437,9 @@ export function useUpdateImport(enabled = true, servedPlace: UpdateImportPlace =
 
   /** "Restart and update" (T7.1 part C; record §5.4): one hand-off call; its checks show from `status.handoff`, its
    *  Cancel is the run's (`updates:cancel`), and its answer comes back here, whatever the screen shows meanwhile. */
-  async function handoffCall(argument: HandoffArgument, label: OfferLabel): Promise<void> {
+  async function handoffCall(argument: HandoffArgument, label: OfferLabel, goBack: GoBackPress | null = null): Promise<void> {
     if (!begin('handoff')) return
+    setPressing(goBack)
     stoppingRef.current = false
     setStopping(false)
     // A mark an earlier Cancel left (one whose hand-off answered otherwise) belongs to no call of this one.
@@ -435,9 +456,10 @@ export function useUpdateImport(enabled = true, servedPlace: UpdateImportPlace =
     callingRef.current = null
     stoppingRef.current = false
     const after = await read()
-    const next = handoffOutcome(answer, wasStopping, after, label)
+    const next = handoffOutcome(answer, wasStopping, after, label, goBack)
     if (keepIfGone(next)) return
     setCalling(null)
+    setPressing(null)
     setStopping(false)
     // The answer of this state's own call, set while the state stands, is given back at the unmount until a place draws
     // it (fix round 1, F2; record §5.7): on the unlock screen no place may show it (the sheet closed, no failure banner
@@ -451,17 +473,21 @@ export function useUpdateImport(enabled = true, servedPlace: UpdateImportPlace =
     const question = shown.current
     if (question?.kind !== 'restart') return
     if (!begin('redeem')) return
+    const goBack = question.goBack ?? null
+    setPressing(goBack)
     let answer: HandoffAnswer | null = null
     try {
       answer = await window.api.updatesHandoff({ action: go ? 'confirm' : 'abort', confirmToken: question.token })
     } catch {
-      // As a rejected hand-off call: `updates.restart.failed`, never the error's message.
+      // As a rejected hand-off call: `updates.restart.failed` (a "Go back" press's `updates.goBack.failed`), never the
+      // error's message.
     }
     callingRef.current = null
     const after = await read()
-    const next = handoffOutcome(answer, false, after, question.label)
+    const next = handoffOutcome(answer, false, after, question.label, goBack)
     if (keepIfGone(next)) return
     setCalling(null)
+    setPressing(null)
     // Given back at the unmount until a place draws it, as `restart`'s answer (fix round 1, F2).
     if (next !== null) undrawn.current = next
     setOutcome(next)
@@ -489,10 +515,20 @@ export function useUpdateImport(enabled = true, servedPlace: UpdateImportPlace =
     },
     closeOutcome: () => setOutcome(null),
     restart: (version) => void handoffCall({ action: 'restart', version }, 'updates.offer.ready.button'),
-    continueUpdate: () => void handoffCall({ action: 'continue' }, 'updates.offer.continue.button'),
+    continueUpdate: () => {
+      // T7.5b part B: the same `continue` call; a "Go back" left unfinished reads the go-back texts (`mode` `back`).
+      const offer = continueOffer(status)
+      const goBack: GoBackPress | null = offer?.mode === 'back' ? { kind: 'continue', to: offer.to } : null
+      void handoffCall({ action: 'continue' }, 'updates.offer.continue.button', goBack)
+    },
+    goBack: () => void handoffCall({ action: 'back' }, 'updates.goBack.button', { kind: 'back', to: goBackVersion(status) }),
+    pressing,
     answerRestart: (go) => void answerRestart(go),
     noteOfferLeft,
-    offerButtons
+    offerButtons,
+    readAgain: () => {
+      if (enabled) void read()
+    }
   }
 }
 
@@ -505,16 +541,20 @@ const runOnScreen = (after: UpdatesStatus | null): boolean => after !== null && 
  * only after this window's Cancel answered `stopping` (rulings Q5), else nothing (the restart dialog's "Not now", main's
  * question answered so); `expired` its line; a refusal its notice (`UPD-OLDER-THAN-DRIVE` too since T7.9 part B);
  * `confirm` the restart dialog. A call that rejected or answered nothing of the list shows `updates.restart.failed`.
+ * T7.5b part B (record §6.10 "The channel"; answers.json `pressTexts`): a "Go back" press (`goBack`) reads
+ * `updates.goBack.busy`, `.expired` and `.failed` in place of those three, and its refusal and dialog carry the press.
  */
 function handoffOutcome(
   answer: HandoffAnswer | null,
   wasStopping: boolean,
   after: UpdatesStatus | null,
-  label: OfferLabel
+  label: OfferLabel,
+  goBack: GoBackPress | null = null
 ): Outcome | null {
-  const noAnswer: Outcome = { kind: 'handoffLine', key: 'updates.restart.failed' }
+  const noAnswer: Outcome = { kind: 'handoffLine', key: goBack !== null ? 'updates.goBack.failed' : 'updates.restart.failed' }
   // A call that resolves with nothing (a stub, a channel that answers so) is no answer of the list.
   if (typeof answer !== 'object' || answer === null) return noAnswer
+  const press = goBack !== null ? { goBack } : {}
   switch (answer.kind) {
     case 'none':
     case 'quitting':
@@ -522,16 +562,16 @@ function handoffOutcome(
     case 'busy':
       return runOnScreen(after) || (after !== null && after.handoff !== null)
         ? null
-        : { kind: 'handoffLine', key: 'updates.run.busy' }
+        : { kind: 'handoffLine', key: goBack !== null ? 'updates.goBack.busy' : 'updates.run.busy' }
     case 'aborted':
       return wasStopping ? { kind: 'handoffLine', key: 'updates.run.cancelled' } : null
     case 'expired':
-      return { kind: 'handoffLine', key: 'updates.restart.expired' }
+      return { kind: 'handoffLine', key: goBack !== null ? 'updates.goBack.expired' : 'updates.restart.expired' }
     case 'refused':
       // UPD-OLDER-THAN-DRIVE too (T7.9 part B; fix round 1's F5 turned back): its notice text, as every refusal's.
-      return { kind: 'handoffRefused', refusal: answer.refusal, recheck: answer.recheck === true }
+      return { kind: 'handoffRefused', refusal: answer.refusal, recheck: answer.recheck === true, ...press }
     case 'confirm':
-      return { kind: 'restart', token: answer.token, version: answer.version, mac: answer.mac === true, label }
+      return { kind: 'restart', token: answer.token, version: answer.version, mac: answer.mac === true, label, ...press }
     default:
       return noAnswer
   }
@@ -725,7 +765,9 @@ export function ImportControl({
   const slotHolds = heldBySlot(shownAnswer, slot)
   const answer = slotHolds ? null : shownAnswer
   const handoffMessage =
-    answer?.kind === 'handoffRefused' ? handoffRefusalMessage(answer.refusal, answer.recheck, i18n) : null
+    answer?.kind === 'handoffRefused'
+      ? handoffRefusalMessage(answer.refusal, answer.recheck, i18n, answer.goBack ?? null, status)
+      : null
   const offerVersion = offer ? readyOfferVersion(status) : null
   // "Continue the update" beside the line in the import button's place, whichever it is, while main offers `continue`
   // (T7.9 part C; record §5.7 "Where the offers show"; offers.json `places`, `importWhileInProgress`): in Settings →
@@ -747,14 +789,23 @@ export function ImportControl({
   // T7.8 A8 (owner 2026-12-14, "Reuse Continue's help"): in that frame "What you can do" holds Continue's own help,
   // `updates.offer.continue.help`, in place of the line's (`updates.policy.managed.help`'s "ask your IT administrator"
   // contradicted the button beside it); no new text. _Was:_ the line's own help there too.
+  // T7.5b part B (record §5.7 "Where the offers show"): for a "Go back" left unfinished (`mode` `back`) the sentence is
+  // `updates.goBack.continue.stillFinish` and the help "Continue going back"'s own, `updates.goBack.continue.help`.
+  const continuing = continueHere ? continueOffer(status) : null
+  const continuingBack = continuing?.mode === 'back'
   const lineMessage =
-    place?.kind === 'notice' && stillFinish ? { ...place.message, help: t('updates.offer.continue.help') } : null
+    place?.kind === 'notice' && stillFinish
+      ? { ...place.message, help: t(continuingBack ? 'updates.goBack.continue.help' : 'updates.offer.continue.help') }
+      : null
 
   // ---- What the place's region says (T6.9b F1a, D-1 points 1 and 2; ruling G5) ----------------------------------------
   // `mark` names what stands on screen; a change of it is news, said in approved texts: a run's state (the copying once,
   // when it starts), an answer's line, a refusal's or the question's own text, and "prepared" in the card's two lines.
   let mark: unknown = 'unread'
   let lines: readonly string[] = []
+  // The hand-off's "Checking whether…": a "Go back" press's own, `updates.goBack.checking` (T7.5b part B; record §6.10
+  // "The channel"), while this window's press goes; a hand-off main reports to a screen opened since reads P7's.
+  const checkingText = t(updates.pressing !== null ? 'updates.goBack.checking' : 'updates.run.checking')
   // This window's call that main does not report: at the press it is the checking state; between the end of a run main
   // reported and the call's answer (a status read can come first) it is nothing new.
   let unreported = false
@@ -771,12 +822,12 @@ export function ImportControl({
     if (stopping) [mark, lines] = ['stopping', [t('updates.run.stopping')]]
     else if (handoff.state === 'asking') mark = 'handoff-asking'
     else if (handoff.done === 0 || handoff.total === 0) {
-      ;[mark, lines, unreported] = ['handoff-checking', [t('updates.run.checking')], status?.handoff === null]
+      ;[mark, lines, unreported] = ['handoff-checking', [checkingText], status?.handoff === null]
     } else [mark, lines] = ['handoff-rehash', [t('updates.restart.checking', { pct: handoffPercent(handoff) })]]
   } else if (calling === 'redeem') mark = 'redeem'
   // An answer before the line in the button's place: an import's answer stands only where no line stands, a hand-off's
   // below it (rulings Q12), and it is said.
-  else if (answer !== null) [mark, lines] = [answer, answerLines(answer, i18n)]
+  else if (answer !== null) [mark, lines] = [answer, answerLines(answer, i18n, status)]
   else if (place !== null) mark = place.kind === 'sweeping' ? 'sweeping' : place.message.code
   else if (status !== null) mark = 'calm'
 
@@ -976,14 +1027,17 @@ export function ImportControl({
                     <OfferButton
                       updates={updates}
                       offer={{ kind: 'continue' }}
-                      label={t('updates.offer.continue.button')}
+                      // "Continue going back to version {n}" for a "Go back" left unfinished (T7.5b part B).
+                      label={continueLabel(continuing, i18n)}
                       held={held}
                     />
                   ) : undefined
                 }
               >
                 {/* S-9's follow-up: the sentence under the line's text, before the button (`stillFinish`). */}
-                {stillFinish && <p>{t('updates.offer.continue.stillFinish')}</p>}
+                {stillFinish && (
+                  <p>{t(continuingBack ? 'updates.goBack.continue.stillFinish' : 'updates.offer.continue.stillFinish')}</p>
+                )}
               </UpdateNotice>
             )
         : null}
@@ -1016,7 +1070,7 @@ export function ImportControl({
         (stopping ? (
           <Line text={t('updates.run.stopping')} />
         ) : handoff.state === 'asking' ? null : handoff.done === 0 || handoff.total === 0 ? (
-          <Line text={t('updates.run.checking')} />
+          <Line text={checkingText} />
         ) : (
           <Progress
             label={t('updates.restart.checking', { pct: handoffPercent(handoff) })}
@@ -1112,14 +1166,72 @@ export function ImportControl({
           rootRef={offerRootRef}
         />
       )}
+      {/* T7.5b part B (record §6.10 "Where, at P8"): "Go back to version {n}" on the start-failure card, after "Restart
+          and update", while main offers it. */}
+      {offer && !handoffOnly && <GoBackCard updates={updates} framed={false} />}
       {/* The restart dialog after the answer `confirm` (T7.1 part C), from the place in front only. Always mounted, so
           the focus goes back to where it was when it closes, or to this place when that element is gone or hidden. */}
       <RestartDialog
-        question={front && answer?.kind === 'restart' ? { mac: answer.mac, label: answer.label } : null}
+        question={front && answer?.kind === 'restart' ? restartQuestion(answer, status) : null}
         onAnswer={updates.answerRestart}
         focusPlace={focusPlace}
       />
     </div>
+  )
+}
+
+/**
+ * The dialog's question for the answer `confirm` (T7.1 part C): the restart dialog, or for a "Go back" press its dialog
+ * (T7.5b part B): `back` names the `confirm` answer's version `<t>` (record §6.10 "The order"), else the press's; a
+ * `back` answer that names neither keeps the restart dialog's words, the one dialog that names no version.
+ */
+function restartQuestion(answer: Extract<Outcome, { kind: 'restart' }>, status: UpdatesStatus | null): RestartQuestion {
+  const question = { mac: answer.mac, label: answer.label }
+  const press = answer.goBack
+  if (press === undefined) return question
+  if (press.kind === 'continue') return { ...question, goBack: { kind: 'continue', to: press.to } }
+  const version = answer.version ?? press.to
+  if (version === null || status === null) return question
+  return { ...question, goBack: { kind: 'back', version, runningVersion: status.runningVersion } }
+}
+
+/**
+ * "Go back to version {n}" (app-update T7.5b part B; record §6.10 "Where, at P8"; T8.C's deck §3.2; go-back/offered.json
+ * `places`, `keys`): while main offers it (`drive.goBack`), the card "Previous version" with its text naming both
+ * versions and its button, described by that text (T7.8 A6's rule for an offer's button), never the view's primary. In
+ * Settings → Updates and the unlock screen's sheet as a card of its own after the prepared update's (`framed`); on the
+ * start-failure card inside the import's place. Its call is the place's import state's (`updates.goBack`), so its
+ * checks, answer and dialog show in that place, by the import button's rule (`importHeld`); it is watched as an offer is
+ * when it leaves the page with the focus inside it (fix round 1, F4).
+ */
+export function GoBackCard({ updates, framed = true }: { updates: UpdateImport; framed?: boolean }): JSX.Element | null {
+  const { t } = useT()
+  const textId = useId()
+  const status = updates.status
+  const version = goBackVersion(status)
+  const rootRef = useLeaveWatch<HTMLElement>(version !== null, updates.noteOfferLeft)
+  if (status === null || version === null) return null
+  const body = (
+    <>
+      <h2>{t('updates.goBack.title')}</h2>
+      <p id={textId}>{t('updates.goBack.text', { version, runningVersion: status.runningVersion })}</p>
+      <div className="actions">
+        <OfferButton
+          updates={updates}
+          offer={{ kind: 'back' }}
+          label={t('updates.goBack.button', { version })}
+          held={importHeld(updates)}
+          describedBy={textId}
+        />
+      </div>
+    </>
+  )
+  return framed ? (
+    <section ref={rootRef} className="card">
+      {body}
+    </section>
+  ) : (
+    <div ref={rootRef}>{body}</div>
   )
 }
 
@@ -1155,7 +1267,7 @@ function handoffPercent(handoff: Extract<HandoffRunStatus, { state: 'checking' }
 }
 
 /** What the region says for an answer: its line, a refusal's or the question's own text, or the card's two lines. */
-function answerLines(answer: Outcome, i18n: ReturnType<typeof useT>): readonly string[] {
+function answerLines(answer: Outcome, i18n: ReturnType<typeof useT>, status: UpdatesStatus | null): readonly string[] {
   const { t } = i18n
   switch (answer.kind) {
     case 'line':
@@ -1167,10 +1279,11 @@ function answerLines(answer: Outcome, i18n: ReturnType<typeof useT>): readonly s
     case 'staged':
       return [t('updates.staged.title'), t('updates.staged.version', { version: answer.version })]
     // The hand-off's (T7.1 part C): a refusal's text, kind 2's lead line and then its verdict's text, each a line of its
-    // own (ruling G5); the restart dialog speaks for itself.
+    // own (ruling G5); the restart dialog speaks for itself. A refused "Go back" press's lead line first (T7.5b part B).
     case 'handoffRefused': {
-      const message = handoffRefusalMessage(answer.refusal, answer.recheck, i18n)
-      return answer.recheck && message.detail !== null ? [message.text, message.detail] : [message.text]
+      const message = handoffRefusalMessage(answer.refusal, answer.recheck, i18n, answer.goBack ?? null, status)
+      const lead = message.lead !== undefined ? [message.lead] : []
+      return answer.recheck && message.detail !== null ? [...lead, message.text, message.detail] : [...lead, message.text]
     }
     case 'handoffLine':
       return [t(answer.key)]

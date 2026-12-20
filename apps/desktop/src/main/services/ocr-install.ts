@@ -138,8 +138,8 @@ type OcrSourceResolution =
 
 /**
  * Where to download each pinned file from: per file, the first source list whose entry for it
- * carries the pinned sha256 — the drive's yaml first (a drive owner's own mirror keeps working),
- * then the app's own copy, which matches the pins by construction (drift-tested,
+ * carries the pinned sha256 — the drive overlay's yaml first (F-28: a drive owner's own mirror
+ * keeps working), then the app's own copy, which matches the pins by construction (drift-tested,
  * tests/unit/ocr-pins.test.ts). #841: a drive's list written before this app's pins changed (one
  * prepared before `osd` existed, #538) used to refuse the whole install although the app's own
  * list carried every file; that is the normal state after copying a new app onto a Kit. An entry
@@ -149,11 +149,11 @@ type OcrSourceResolution =
  * usable `ocr:` block (none, or a yaml that does not validate).
  */
 function resolveOcrSources(
-  manifestsDir: string | null,
+  overlayManifestsDir: string | null,
   bundledManifestsDir: string | null,
   pins: readonly OcrPin[] = OCR_PINS
 ): OcrSourceResolution {
-  const dirs = [manifestsDir, bundledManifestsDir].filter(
+  const dirs = [overlayManifestsDir, bundledManifestsDir].filter(
     (d, i, all): d is string => typeof d === 'string' && d !== '' && all.indexOf(d) === i
   )
   const blocks = dirs.map(loadOcrBlock).filter((b): b is OcrSources => b !== null)
@@ -228,11 +228,11 @@ async function prepareOcrFolder(rootPath: string): Promise<string> {
   return dir
 }
 
-/** Where the install sources live — the drive's manifests dir and the app-bundled one. */
+/** Where the install sources live — the drive overlay's manifests dir and the app-bundled one. */
 export interface OcrInstallSourceOptions {
   rootPath: string
-  /** The resolved (drive or env-override) `model-manifests/` dir, or null. */
-  manifestsDir: string | null
+  /** The overlay `model-manifests/` dir (F-28: the drive's or the env override's), or null. */
+  overlayManifestsDir: string | null
   /** The app-bundled `model-manifests/` (no env override), or null. */
   bundledManifestsDir: string | null
 }
@@ -306,7 +306,7 @@ export class OcrInstallManager {
    * download; the source host from the yaml URL; the code-side licence. Never throws.
    */
   async status(opts: OcrInstallSourceOptions): Promise<OcrInstallStatus> {
-    const resolved = resolveOcrSources(opts.manifestsDir, opts.bundledManifestsDir, this.pins)
+    const resolved = resolveOcrSources(opts.overlayManifestsDir, opts.bundledManifestsDir, this.pins)
     const urls = resolved.kind === 'ok' ? resolved.urls : null
     let tasks: OcrFileTask[] = []
     try {
@@ -347,7 +347,7 @@ export class OcrInstallManager {
     }
     this.starting = true
     try {
-      const resolved = resolveOcrSources(opts.manifestsDir, opts.bundledManifestsDir, this.pins)
+      const resolved = resolveOcrSources(opts.overlayManifestsDir, opts.bundledManifestsDir, this.pins)
       if (resolved.kind === 'none') throw new OcrInstallError('main.ocr.noSources')
       if (resolved.kind === 'mismatch') throw new OcrInstallError('main.ocr.sourcesMismatch')
       let tasks: OcrFileTask[]

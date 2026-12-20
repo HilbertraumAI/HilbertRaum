@@ -2,17 +2,22 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { join } from 'node:path'
 import { tempRoot } from '../helpers/db-fixtures'
 import { discovered, manifestsDirWith, rawManifest, validManifest } from '../helpers/manifest-fixtures'
+import { bundleOnly, NO_MANIFEST_SOURCES } from '../helpers/manifest-sources'
+import type { ManifestSources } from '../../src/main/services/models'
 
 // M-A3 (audit-2026-06-13): the one resolver that replaced the three copy-paste bodies. Real discovery over a real temp
 // dir and the real path functions: the spy below only counts walks, so a `manifestFiles` regression reaches these rows.
+// App-update F-28 (T8.1): the resolver's walk is `discoverModelManifests` (the bundle and the overlay); the one-folder
+// walk it calls is module-internal, which a module mock cannot see, so the spy wraps the reader the resolver calls.
+// _Was:_ the spy wrapped `discoverManifests(dir)`.
 const { discoverCalls } = vi.hoisted(() => ({ discoverCalls: vi.fn() }))
 vi.mock('../../src/main/services/models', async (importOriginal) => {
   const orig = await importOriginal<typeof import('../../src/main/services/models')>()
   return {
     ...orig,
-    discoverManifests: (dir: string) => {
-      discoverCalls(dir)
-      return orig.discoverManifests(dir)
+    discoverModelManifests: (sources: ManifestSources) => {
+      discoverCalls(sources)
+      return orig.discoverModelManifests(sources)
     }
   }
 })
@@ -39,26 +44,26 @@ describe('resolveModelByRole (M-A3)', () => {
   })
 
   it('returns null when there is no manifests dir', () => {
-    expect(resolveModelByRole(null, ROOT, 'embeddings')).toBeNull()
+    expect(resolveModelByRole(NO_MANIFEST_SOURCES, ROOT, 'embeddings')).toBeNull()
     expect(discoverCalls).not.toHaveBeenCalled()
   })
 
   it('resolves the model for the role with id + weight path + contextTokens', () => {
     const dir = catalog()
-    expect(resolveModelByRole(dir, ROOT, 'embeddings')).toEqual({
+    expect(resolveModelByRole(bundleOnly(dir), ROOT, 'embeddings')).toEqual({
       id: 'e5-embed',
       modelPath: onDrive('models/embeddings/e5-embed.gguf'),
       requiredPaths: [onDrive('models/embeddings/e5-embed.gguf')],
       contextTokens: 512
     })
-    expect(resolveModelByRole(dir, ROOT, 'reranker')).toMatchObject({
+    expect(resolveModelByRole(bundleOnly(dir), ROOT, 'reranker')).toMatchObject({
       id: 'bge-rerank',
       contextTokens: 8192
     })
   })
 
   it('omits contextTokens when includeContextTokens:false (the transcriber)', () => {
-    const m = resolveModelByRole(catalog(), ROOT, 'transcriber', {
+    const m = resolveModelByRole(bundleOnly(catalog()), ROOT, 'transcriber', {
       includeContextTokens: false
     })
     expect(m).toEqual({
@@ -80,7 +85,7 @@ describe('resolveModelByRole (M-A3)', () => {
         files: [{ local_path: 'models/embeddings/e-00002-of-00002.gguf', sha256: 'REPLACE_WITH_REAL_HASH' }]
       })
     )
-    expect(resolveModelByRole(dir, ROOT, 'embeddings')).toEqual({
+    expect(resolveModelByRole(bundleOnly(dir), ROOT, 'embeddings')).toEqual({
       id: 'sharded-embed',
       modelPath: onDrive('models/embeddings/e-00001-of-00002.gguf'),
       requiredPaths: [onDrive('models/embeddings/e-00001-of-00002.gguf'), onDrive('models/embeddings/e-00002-of-00002.gguf')],
@@ -89,7 +94,7 @@ describe('resolveModelByRole (M-A3)', () => {
   })
 
   it('returns null when no manifest matches the role', () => {
-    expect(resolveModelByRole(manifestsDirWith(roleManifest('qwen3-chat', 'chat')), ROOT, 'reranker')).toBeNull()
+    expect(resolveModelByRole(bundleOnly(manifestsDirWith(roleManifest('qwen3-chat', 'chat'))), ROOT, 'reranker')).toBeNull()
   })
 
   // #848: which embeddings manifest is the embedder must not depend on the order a drive lists its files in (FAT/exFAT
@@ -107,11 +112,11 @@ describe('resolveModelByRole (M-A3)', () => {
     const flaggedRerank = validManifest({ id: 'r', role: 'reranker', local_path: 'models/reranker/r.gguf', default_for_role: true })
     for (const list of [[plain, flagged, other], [flagged, other, plain], [other, plain, flagged]]) {
       const ids = list.map((m) => m.id).join(',')
-      expect(resolveModelByRole('C:/m', ROOT, 'embeddings', { discovered: list.map((m) => discovered(m)) })?.id, ids).toBe('z-embed')
+      expect(resolveModelByRole(bundleOnly('C:/m'), ROOT, 'embeddings', { discovered: list.map((m) => discovered(m)) })?.id, ids).toBe('z-embed')
     }
     // A flag on another role decides nothing for this one.
     expect(
-      resolveModelByRole('C:/m', ROOT, 'embeddings', { discovered: [flaggedRerank, plain, other].map((m) => discovered(m)) })?.id
+      resolveModelByRole(bundleOnly('C:/m'), ROOT, 'embeddings', { discovered: [flaggedRerank, plain, other].map((m) => discovered(m)) })?.id
     ).toBe('a-embed')
   })
 
@@ -127,7 +132,7 @@ describe('resolveModelByRole (M-A3)', () => {
         default_for_role: true,
         min_app_version: '2.0.0'
       })
-      expect(resolveModelByRole(dir, ROOT, 'embeddings')?.id).toBe('a-other')
+      expect(resolveModelByRole(bundleOnly(dir), ROOT, 'embeddings')?.id).toBe('a-other')
     } finally {
       setManifestAppVersion('')
     }
@@ -142,7 +147,7 @@ describe('resolveModelByRole (M-A3)', () => {
         { ...roleManifest('next-embed', 'embeddings', 512), min_app_version: '2.0.0' },
         roleManifest('holo', 'hologram')
       )
-      expect(resolveModelByRole(dir, ROOT, 'embeddings')).toBeNull()
+      expect(resolveModelByRole(bundleOnly(dir), ROOT, 'embeddings')).toBeNull()
     } finally {
       setManifestAppVersion('')
     }
@@ -153,7 +158,7 @@ describe('resolveModelByRole (M-A3)', () => {
   // that does not exist, so only `discovered` can answer.
   it('uses caller-provided discovered manifests without re-discovering (PF-4)', () => {
     const m = validManifest({ id: 'e5-embed', role: 'embeddings', recommended_context_tokens: 512, local_path: 'models/embeddings/e5-embed.gguf' })
-    expect(resolveModelByRole('C:/m', ROOT, 'embeddings', { discovered: [discovered(m)] })).toEqual({
+    expect(resolveModelByRole(bundleOnly('C:/m'), ROOT, 'embeddings', { discovered: [discovered(m)] })).toEqual({
       id: 'e5-embed',
       modelPath: onDrive('models/embeddings/e5-embed.gguf'),
       requiredPaths: [onDrive('models/embeddings/e5-embed.gguf')],
@@ -164,10 +169,10 @@ describe('resolveModelByRole (M-A3)', () => {
 
   it('never throws — a manifest-layer failure reads as "no model"', () => {
     // The walk throws ENOENT for real…
-    expect(resolveModelByRole(join(tempRoot('resolve'), 'missing'), ROOT, 'embeddings')).toBeNull()
+    expect(resolveModelByRole(bundleOnly(join(tempRoot('resolve'), 'missing')), ROOT, 'embeddings')).toBeNull()
     expect(discoverCalls).toHaveBeenCalledOnce()
     // …and so does the path guard, on a manifest that bypassed the validator.
     const escaping = { ...validManifest({ role: 'embeddings' }), localPath: '../../etc/passwd' }
-    expect(resolveModelByRole('C:/m', ROOT, 'embeddings', { discovered: [discovered(escaping)] })).toBeNull()
+    expect(resolveModelByRole(bundleOnly('C:/m'), ROOT, 'embeddings', { discovered: [discovered(escaping)] })).toBeNull()
   })
 })

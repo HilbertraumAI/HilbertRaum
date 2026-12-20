@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { BrowserWindow, BrowserWindowConstructorOptions, MessageBoxReturnValue, OpenDialogOptions, OpenDialogReturnValue, WebContents } from 'electron'
 
@@ -101,7 +101,19 @@ interface MadeWindow {
 /** Electron's parts as index.ts hands them, each a recording stand-in: the app's version, the dialog (by default it
  *  answers one picked path), the window of a sender, the window class (each window it makes recorded), and a Windows
  *  process. `events` holds the box's and the made windows' steps in order. */
-function envOf(parts: { version?: string; process?: UpdateServiceEnv['process']; dialog?: Dialog; windowOf?: WindowOf; box?: Box } = {}) {
+function envOf(
+  parts: {
+    version?: string
+    process?: UpdateServiceEnv['process']
+    dialog?: Dialog
+    windowOf?: WindowOf
+    box?: Box
+    /** `app.isPackaged`; default false. */
+    packaged?: boolean
+    /** `BrowserWindow.getAllWindows()`'s answer; default none. */
+    windows?: () => unknown[]
+  } = {}
+) {
   const events: string[] = []
   const made: MadeWindow[] = []
   const showOpenDialog = vi.fn<Dialog>(parts.dialog ?? (async () => ({ canceled: false, filePaths: [PICKED] })))
@@ -118,6 +130,9 @@ function envOf(parts: { version?: string; process?: UpdateServiceEnv['process'];
   /** Electron's BrowserWindow as far as main uses it: the constructor, `fromWebContents`, the menu flag, `destroy()`. */
   class Window implements MadeWindow {
     static fromWebContents = fromWebContents
+    // T8.10 (a recorded setup change): every live window, which the post-update hook's `models:afterUpdateChanged` goes
+    // to. _Was:_ the class without it.
+    static getAllWindows = vi.fn(parts.windows ?? (() => []))
     readonly options: BrowserWindowConstructorOptions
     destroyed = 0
     private excluded = false
@@ -138,11 +153,14 @@ function envOf(parts: { version?: string; process?: UpdateServiceEnv['process'];
       events.push(`window ${made.indexOf(this) + 1} destroyed`)
     }
   }
+  // T8.3 (a recorded setup change): `app` also answers `isPackaged` and `getAppPath`, and `process` its `resourcesPath`
+  // (the post-update hook's bundle, record §6.2), as Electron's do. _Was:_ `app: { getVersion }`, `process` without
+  // `resourcesPath`.
   const env: UpdateServiceEnv = {
-    app: { getVersion: () => parts.version ?? '0.1.66' },
+    app: { getVersion: () => parts.version ?? '0.1.66', isPackaged: parts.packaged ?? false, getAppPath: () => DESKTOP_ROOT },
     dialog: { showOpenDialog, showMessageBox },
     BrowserWindow: Window as unknown as UpdateServiceEnv['BrowserWindow'],
-    process: parts.process ?? { platform: 'win32', getSystemVersion: () => '10.0.26300' }
+    process: parts.process ?? { platform: 'win32', getSystemVersion: () => '10.0.26300', resourcesPath: join(DESKTOP_ROOT, 'resources-stand-in') }
   }
   return { env, showOpenDialog, fromWebContents, showMessageBox, made, events }
 }
@@ -179,6 +197,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllEnvs() // T8.6: a row's HOME (the hook's step (5b) reads process.env.HOME)
   osSeam.uptime = null
 })
 
@@ -300,7 +319,10 @@ describe('update-service-deps: the clock, the drive\u{2019}s readers, the append
     expect(deps.fs.start).toBe(NODE_START_FS)
   })
 
-  it('the service is handed these fields and the layout it names, nothing else: step (1) and the hand-off\u{2019}s parts, no audit sink', () => {
+  // T8.3 (a recorded changed assertion; record §6.9 "The trigger": "The hook is a dependency the composition root passes
+  // to the update service"): `postUpdate` joins the fields. _Was:_ the list without it, and the title "step (1) and the
+  // hand-off's parts".
+  it('the service is handed these fields and the layout it names, nothing else: step (1), the hand-off\u{2019}s parts and the post-update hook, no audit sink', () => {
     const depsFor = updateServiceDepsFor(envOf().env)
     const layout = layoutAt('update-service-deps-layout')
     const deps = depsFor(layout)
@@ -315,10 +337,14 @@ describe('update-service-deps: the clock, the drive\u{2019}s readers, the append
       'host',
       'keys',
       'paths',
+      'postUpdate',
       'reads',
       'runningVersion',
       'startHook'
     ])
+    // A hook per service, that has run nothing at its making (it runs only from the confirmation, §6.9).
+    expect(deps.postUpdate?.state()).toEqual({ hook: false, perDrive: 'not-run', saveEnded: false, appDamaged: null })
+    expect(depsFor(layout).postUpdate).not.toBe(deps.postUpdate)
     expect(Object.keys(deps.host).sort()).toEqual(['glibc', 'osVersion', 'platform', 'uiLanguage'])
     expect(Object.keys(deps.clock).sort()).toEqual(['monotonic', 'now'])
     expect(Object.keys(deps.reads).sort()).toEqual(['buildDate', 'driveRelease', 'kitSupport', 'policy', 'rootApps'])
@@ -335,7 +361,12 @@ describe('update-service-deps: the clock, the drive\u{2019}s readers, the append
   it('the hand-off\u{2019}s parts: step (1) once for both, no question, save or re-test of their own, not older off a prepared drive', async () => {
     const layout = layoutAt('update-service-deps-handoff')
     const deps = depsFor(layout)
-    expect(Object.keys(deps.handoff).sort()).toEqual(['afterLock', 'computer', 'driveApp', 'olderThanDrive', 'step1', 'syncedFolder'])
+    // T7.5b (recorded; record §6.10 "When it is offered": `app.isPackaged`, `<process.resourcesPath>/apply/`): "Go back"'s
+    // deps join them, and none without `resourcesPath` (no Electron: never offered). _Was:_ the six keys without `goBack`.
+    expect(Object.keys(deps.handoff).sort()).toEqual(['afterLock', 'computer', 'driveApp', 'goBack', 'olderThanDrive', 'step1', 'syncedFolder'])
+    expect(deps.handoff.goBack).toMatchObject({ packaged: false, resourcesPath: join(DESKTOP_ROOT, 'resources-stand-in') })
+    const noElectron = updateServiceDepsFor(envOf({ process: { platform: 'win32', getSystemVersion: () => '10.0.26300' } }).env)(layout)
+    expect(noElectron.handoff, 'no resourcesPath: no "Go back"').not.toHaveProperty('goBack')
     expect(deps.handoff.step1).toBe(deps.startHook)
     expect(deps.handoff.olderThanDrive()).toBeNull()
     expect(deps.handoff.computer()).toEqual({ os: 'win32', boot: expect.any(Number) })
@@ -347,6 +378,156 @@ describe('update-service-deps: the clock, the drive\u{2019}s readers, the append
     function depsFor(at: ReturnType<typeof layoutAt> | null) {
       return updateServiceDepsFor(envOf().env)(at)
     }
+  })
+})
+
+// App-update T8.10 (record docs/app-updates.md §6.9 "The \"After the update\" card": "Main broadcasts the payload-free
+// `models:afterUpdateChanged` when (2b) and (2c) end, and the card reads the channel again"; the event's name is
+// tests/fixtures/updates/after-update/channel.json's `changed`): the hook these deps make tells every live window. The
+// hook's own order (the event once, after (2c), never after a failed save) is updates-post-update.test.ts's
+// (hook/order.json); this row is the wiring. A scratch drive whose update 1.1.0 is newly confirmed on this system, and a
+// packaged app whose bundle is an empty `model-manifests/`, so (2b) and (2c) run and end.
+describe('update-service-deps: the post-update hook tells the windows that the card\u{2019}s facts changed (T8.10)', () => {
+  const CHANGED = (
+    JSON.parse(readFileSync(join(DESKTOP_ROOT, 'tests', 'fixtures', 'updates', 'after-update', 'channel.json'), 'utf8')) as {
+      changed: { event: string; payload: string }
+    }
+  ).changed
+
+  it('once (2c) has ended, each live window gets the event with no payload; a window gone or a send that throws stops no other', async () => {
+    expect(CHANGED.payload).toBe('none')
+    const system = process.platform === 'darwin' || process.platform === 'linux' ? process.platform : 'win32'
+    // T8.6 (a recorded setup change): on a Mac this hook also runs step (5b), which prunes the app cache under
+    // process.env.HOME, so HOME is a scratch folder here and never the account's own. _Was:_ no HOME set.
+    vi.stubEnv('HOME', tempRoot('update-service-deps-t810-home'))
+    const resources = tempRoot('update-service-deps-resources')
+    mkdirSync(join(resources, 'model-manifests'))
+    const root = tempRoot('update-service-deps-drive')
+    const updatesDir = join(root, 'updates')
+    mkdirSync(join(updatesDir, 'confirmed'), { recursive: true })
+    writeFileSync(join(updatesDir, 'confirmed', `1.1.0_${system}`), '')
+    const timeline: string[] = []
+    const windowOf = (label: string, state: { gone?: boolean; throws?: boolean } = {}) => ({
+      isDestroyed: () => state.gone === true,
+      webContents: {
+        isDestroyed: () => false,
+        send: (...args: unknown[]) => {
+          timeline.push(`${label} ${JSON.stringify(args)}`)
+          if (state.throws === true) throw new Error('a recipient that throws')
+        }
+      }
+    })
+    const { env } = envOf({
+      version: '1.1.0',
+      packaged: true,
+      process: { platform: system, getSystemVersion: () => '10.0.26300', resourcesPath: resources },
+      windows: () => [windowOf('first', { throws: true }), windowOf('gone', { gone: true }), windowOf('last')]
+    })
+    const hook = updateServiceDepsFor(env)(null).postUpdate!
+    await hook.run({
+      root,
+      updatesDir,
+      platform: system,
+      system,
+      runningVersion: '1.1.0',
+      keys: [],
+      envelopes: new Map(),
+      log: (event) => timeline.push(`log ${event}`)
+    })
+    // The hook's last (2c) line, then one send per live window, each of the event's name alone.
+    const from = timeline.indexOf('log reconciled')
+    expect(from).toBeGreaterThanOrEqual(0)
+    expect(timeline.slice(from).filter((line) => !line.startsWith('log '))).toEqual([
+      `first ${JSON.stringify([CHANGED.event])}`,
+      `last ${JSON.stringify([CHANGED.event])}`
+    ])
+    expect(timeline.slice(0, from).some((line) => !line.startsWith('log '))).toBe(false)
+  })
+})
+
+// App-update T8.6 (record docs/app-updates.md §6.9 "The macOS cache prune: where and when": "`<HOME>` =
+// `process.env.HOME`"; "… which entries": `process.kill(<pid>, 0)`, the real path of `process.execPath`, the rename to
+// `<name>.partial.<process.pid>`): the hook these deps make hands in step (5b), built from this process's own HOME (read
+// at the step's run), execPath, pid and kill, and node:fs. The step's rules are updates-mac-cache-prune.test.ts's, the
+// hook's darwin gate updates-post-update.test.ts's; this row is the wiring. A darwin start on a scratch drive whose
+// per-drive part is done (so only the steps run), and a scratch HOME stubbed into process.env.
+describe('update-service-deps: the post-update hook prunes this Mac\u{2019}s app cache at step (5b) (T8.6)', () => {
+  it('this process\u{2019}s HOME, execPath and kill: an older version\u{2019}s folder and a dead partial removed, a partial of this live process kept, one line', async () => {
+    // 2147483646: no process has it on any system (above macOS's and Linux's pid range; no Windows pid). Asked first,
+    // so a host where it lives cannot pass this row for the wrong reason.
+    const deadPid = 2_147_483_646
+    let answer: unknown = 'alive'
+    try {
+      process.kill(deadPid, 0)
+    } catch (error) {
+      answer = (error as { code?: unknown }).code
+    }
+    expect(answer, 'no process has this pid on this host').toBe('ESRCH')
+    const home = tempRoot('update-service-deps-home')
+    const cache = join(home, 'Library', 'Caches', 'HilbertRaum')
+    mkdirSync(join(cache, 'HilbertRaum-1.0.0-mac-arm64.app', 'HilbertRaum.app', 'Contents'), { recursive: true })
+    writeFileSync(join(cache, 'HilbertRaum-1.0.0-mac-arm64.app', 'HilbertRaum.app', 'Contents', 'Info.plist'), 'plist')
+    mkdirSync(join(cache, `HilbertRaum-1.0.0-mac-arm64.app.partial.${deadPid}`))
+    const live = `HilbertRaum-0.9.0-mac-arm64.app.partial.${process.pid}`
+    mkdirSync(join(cache, live))
+    mkdirSync(join(cache, 'HilbertRaum-1.1.0-mac-arm64.app'))
+    vi.stubEnv('HOME', home)
+    const root = tempRoot('update-service-deps-mac-drive')
+    const updatesDir = join(root, 'updates')
+    mkdirSync(join(updatesDir, 'confirmed'), { recursive: true })
+    writeFileSync(join(updatesDir, 'confirmed', '1.1.0_darwin'), '')
+    mkdirSync(join(root, 'config'))
+    writeFileSync(join(root, 'config', 'drive-release.json'), '{"format":1,"app_version":"1.1.0","highest_version_seen":"1.1.0"}')
+    // T8.8a fix round 1, K3 (a recorded setup change): the hook runs in a packaged app only. _Was:_ `isPackaged` false.
+    const { env } = envOf({ version: '1.1.0', packaged: true, process: { platform: 'darwin', getSystemVersion: () => '15.1' } })
+    const hook = updateServiceDepsFor(env)(null).postUpdate!
+    const lines: string[] = []
+    await hook.run({
+      root,
+      updatesDir,
+      platform: 'darwin',
+      system: 'darwin',
+      runningVersion: '1.1.0',
+      keys: [],
+      envelopes: new Map(),
+      log: (event, fields) => lines.push([event, ...fields.map(([key, value]) => `${key}=${value}`)].join(' '))
+    })
+    expect(readdirSync(cache).sort()).toEqual(['HilbertRaum-1.1.0-mac-arm64.app', live].sort())
+    expect(lines).toEqual(['cache-pruned caches=1 partials=1 kept=0'])
+  })
+})
+
+// T8.8a fix round 1, K3 (review r6 F1; record §6.9 "The trigger", F-22 "a packaged app"): the hook these deps make runs
+// only when `app.isPackaged`, as "Go back" is offered only then. A development run on Linux started with
+// HILBERTRAUM_DRIVE_ROOT at a drive counts as the drive's own app, so without the gate its hook rewrote that drive.
+describe('update-service-deps: the post-update hook runs in a packaged app only (T8.8a fix round 1, K3)', () => {
+  it.each([
+    [false, []],
+    [true, ['reverified', 'reconciled']]
+  ] as const)('`app.isPackaged` %s, on Linux, the drive app by HILBERTRAUM_DRIVE_ROOT, this version confirmed: the hook\u{2019}s lines %j', async (packaged, events) => {
+    const resources = tempRoot('update-service-deps-k3-resources')
+    mkdirSync(join(resources, 'model-manifests'))
+    const root = tempRoot('update-service-deps-k3-drive')
+    const updatesDir = join(root, 'updates')
+    mkdirSync(join(updatesDir, 'confirmed'), { recursive: true })
+    writeFileSync(join(updatesDir, 'confirmed', '1.1.0_linux'), '')
+    vi.stubEnv('HILBERTRAUM_DRIVE_ROOT', root)
+    const { env } = envOf({ version: '1.1.0', packaged, process: { platform: 'linux', getSystemVersion: () => '6.8', resourcesPath: resources } })
+    const deps = updateServiceDepsFor(env)(resolvePaths({ envRoot: root, fallbackRoot: root }))
+    expect(deps.handoff.driveApp(), 'the drive\u{2019}s own app, by HILBERTRAUM_DRIVE_ROOT').toBe(true)
+    const lines: string[] = []
+    await deps.postUpdate!.run({
+      root,
+      updatesDir,
+      platform: 'linux',
+      system: 'linux',
+      runningVersion: '1.1.0',
+      keys: [],
+      envelopes: new Map(),
+      log: (event) => lines.push(event)
+    })
+    expect(lines.filter((event) => event === 'reverified' || event === 'reconciled')).toEqual(events)
+    expect(deps.postUpdate!.state().hook, 'the trigger held').toBe(packaged)
   })
 })
 
@@ -507,6 +688,46 @@ describe('update-service-deps: what the hand-off after the lock is handed (T7.1 
     expect(made, 'no window made').toEqual([])
     expect(en[BOX.keys.ok as keyof typeof en]).not.toBe('')
   })
+
+  // App-update T7.5b part B (go-back/after-lock.json gb01, gb02 `window.box`; record §5.4 "After a failed spawn" (P8
+  // adds): "main knows the action"; T8.C's deck §3.2): the box of a `back` hand-off, or of a "Continue going back" run,
+  // that could not start or got no answer in time is told `back`, and shows the go-back title and text with P7's one
+  // button (`main.dialog.helperBlocked.ok`, the deck: "P7's label unchanged, no new key"); told `forward`, or nothing,
+  // P7's texts as before.
+  const GO_BACK_BOXES = (
+    JSON.parse(readFileSync(join(DESKTOP_ROOT, 'tests', 'fixtures', 'updates', 'go-back', 'after-lock.json'), 'utf8')) as {
+      cases: Array<{ id: string; expect: { window?: { box?: string[] } } }>
+    }
+  ).cases.flatMap((c) => (c.expect.window?.box === undefined ? [] : [[c.id, c.expect.window.box] as const]))
+  it.each(GO_BACK_BOXES.flatMap(([id, keys]) => (['win32', 'darwin'] as const).map((platform) => [id, platform, keys] as const)))(
+    '%s on %s: the box told `back` shows main.dialog.goBackBlocked.* and P7\u{2019}s button; `forward` and none show P7\u{2019}s texts',
+    async (_id, platform, keys) => {
+      expect(GO_BACK_BOXES.length).toBeGreaterThan(0)
+      const { env, showMessageBox, made } = envOf({ process: processOf(platform) })
+      const { box } = afterLockOf(env, 'update-service-deps-box-back')
+      const signals = [new AbortController(), new AbortController(), new AbortController()].map((c) => c.signal)
+      await box(signals[0]!, 'back')
+      initMainI18n('de-DE')
+      await box(signals[1]!, 'back')
+      initMainI18n('en-US')
+      await box(signals[2]!, 'forward')
+      await box(new AbortController().signal)
+      const [title, text] = keys
+      const back = (catalog: typeof en | typeof de, signal: AbortSignal) => ({
+        title: catalog[title as keyof typeof en],
+        message: catalog[text as keyof typeof en],
+        buttons: BOX.buttons.map((key) => catalog[key as keyof typeof en]),
+        signal
+      })
+      const options = showMessageBox.mock.calls.map((call) => call.at(-1))
+      expect(options.slice(0, 3)).toStrictEqual([back(en, signals[0]!), back(de, signals[1]!), words(en, signals[2]!)])
+      expect((options[3] as { title: string }).title).toBe(en[BOX.keys.title as keyof typeof en])
+      // The go-back words are their own, in both of the deck's languages.
+      expect(back(en, signals[0]!).title).not.toBe(words(en, signals[0]!).title)
+      expect(back(de, signals[0]!).message).not.toBe(words(de, signals[0]!).message)
+      expect(made.length).toBe(platform === 'darwin' ? 4 : 0)
+    }
+  )
 
   // Fix round 1 (lens A major 2; owner 2026-12-12 "Small parent window"; record :1558): on macOS Electron's signal does
   // not close a message box with no parent window (electron.d.ts), so the box is attached to a small blank window of

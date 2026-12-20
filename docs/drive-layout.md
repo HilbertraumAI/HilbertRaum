@@ -26,6 +26,18 @@ fallback (app-update F-21, [`app-updates.md`](app-updates.md) §3.6 "The macOS n
 choice is kept for that run only; nothing is written for it. A translocated copy runs from elsewhere, is
 not recognized and starts as before.
 
+That cache is shared by every start and every version on the Mac account: each version unpacks into its
+own folder (the zip's name without `.zip`, e.g. `HilbertRaum-<version>-mac-arm64.app/`), and a start's
+unpack in progress is a `<that name>.partial.<pid>` folder. The launcher removes only the dead partial
+folders of the zip it starts. Since app-update P8 (PR-8a) the app removes the older copies itself:
+after a confirmed start of an update on a Mac it removes the folders of versions older than the running
+one, except the version "Go back" would return to, and the dead partial folders of those versions; a
+partial folder whose process still runs is never touched (the contract:
+[`packaging.md`](packaging.md) "The Mac unpack cache is shared by every start and every version"; the
+rules: [`app-updates.md`](app-updates.md) §6.9 "The macOS cache prune"). With two Kits of different
+versions used under one Mac account, the newer one's start therefore removes the older one's copy, which
+unpacks again at its next start (time only; [`troubleshooting.md`](troubleshooting.md)).
+
 From the root, these paths are derived and created (idempotently) on first run:
 
 ```
@@ -73,7 +85,13 @@ From the root, these paths are derived and created (idempotently) on first run:
 │   │                      #   deleted by the script that takes the lock. The script removes the folder
 │   │                      #   at its end; while it exists a start file resumes it (rule 1)
 │   ├── previous/          #   what an update replaced: at most one app per system, the replaced start
-│   │                      #   files; a start file brings an app back from here (rule 2, the counter)
+│   │                      #   files; a start file brings an app back from here (rule 2, the counter),
+│   │                      #   and "Go back to version {n}" returns to these apps (app-updates.md §6.10)
+│   │   └── content/       #   the drive files the new version's first start replaced or added (P8):
+│   │                      #   saved.txt (`version <v>`), files/<path> (the old bytes) and added.txt;
+│   │                      #   "Go back" puts them back (app-updates.md §6.10)
+│   ├── after-update.txt   #   the "After the update" card's facts for the version that wrote it: new
+│   │                      #   models and changed model definitions (P8; app-updates.md §6.9)
 │   ├── applied/           #   <v>.json and <v>.dsse.json: a forward update's record and its envelope
 │   ├── unconfirmed.txt    #   `<version> <token>`: the version an update installed (the script writes it
 │   │                      #   through unconfirmed.tmp), until that version opens
@@ -101,7 +119,8 @@ From the root, these paths are derived and created (idempotently) on first run:
 │                          #   the file still marks <v> (app-updates.md §4.5, §5.3, §5.8)
 └── config/                # drive.json / policy.json / checksums.json / workspace.json (vault descriptor)
                            #   drive-release.json: what the drive was built with (apps, start files,
-                           #   engines; written by the drive scripts, app-updates.md §8.5)
+                           #   engines; written by the drive scripts, and since P8 by the app after an
+                           #   update and by "Go back", app-updates.md §8.5)
                            #   kit-support.txt: a Kit's support end, one line YYYY-MM, written once by
                            #   the Kit builder, never by the app (app-updates.md §8.4)
                            #   working-copy-lost.json: only after a lock that kept the last saved state
@@ -118,9 +137,12 @@ From the root, these paths are derived and created (idempotently) on first run:
 > folder a power user drops into `user-skills/` is discovered but installs **disabled** (DS19); a
 > deliberate zip-import via Settings → Skills installs enabled-with-warning (DS7). Because
 > `user-skills/` is a top-level dir (not inside `workspace/`), a **workspace backup must include it**
-> (DS20). `app-skills/` is empty on a normal install until `prepare-drive` populates it; in a **dev
-> build** it falls back to the committed repo `app-skills/` source dir (`resolveAppSkillsDir`, the
-> `resolveManifestsDir` precedent).
+> (DS20). Since app-update P8 (PR-8a, [`app-updates.md`](app-updates.md) §6.2) the app reads its
+> **own bundled** app skills (`<resources>/app-skills`, `resolveAppSkillsDir`), never the drive's
+> `app-skills/`, which `prepare-drive` still fills as the Kit's copy (only the sell gate and older
+> builds read it); a packaged build without bundled skills lists none, and a **dev build** reads the
+> committed repo `app-skills/` source dir. `user-skills/` is read from the drive as before (_Was:_ "the
+> app reads the drive's `app-skills/`, empty on a normal install until `prepare-drive` populates it").
 
 `buildDriveStatus()` reports root/workspace/models/logs paths, prepared-drive flag, writability,
 free space, the size of `workspace/images/` (`0` when empty, unknown when unreadable), and OS/arch —
@@ -231,16 +253,23 @@ HILBERTRAUM/
 > `contract-brief`, `deadline-obligation-finder`, `what-changed`, and `share-safe-review`), **copied wholesale from
 > the committed repo `app-skills/` tree by `prepare-drive`**, the same copy step as `model-manifests/`
 > (DS17 — text-only, never network-fetched); `user-skills/` is created empty. The S9 commercial-drive
-> gate (`assertCommercialDrive` + the build scripts) **verifies at least one app skill is present
-> (a folder with a `SKILL.md`) and asserts `user-skills/` is empty** on a sold drive — the "no user
-> data" invariant, extended to the plaintext skills area. Both dirs are plain (unencrypted) by design:
+> gate (`assertCommercialDrive` + the build scripts) **requires the drive's `app-skills/` to hold
+> exactly the release's app skills, by path and bytes, and `model-manifests/` exactly the release's
+> manifests** (the copies the gate tool carries from the checkout of the release tag; app-update P8,
+> T8.9, [`app-updates.md`](app-updates.md) §9.5; _Was:_ "verifies at least one app skill is present (a
+> folder with a `SKILL.md`)"), **and asserts `user-skills/` is empty** on a sold drive — the "no user
+> data" invariant, extended to the plaintext skills area. Since P8 the app itself reads its bundled
+> skills, never this copy (the note above). Both dirs are plain (unencrypted) by design:
 > a skill is non-secret task knowledge (DS20).
 >
 > **Integrity residual (accepted, §22-M2).** On a removable drive `app-skills/` is writable, so a
 > shipped skill's `trusted_level: app` is assigned by **location**, not a signature — "verified" means
 > build-time provisioning, not a runtime hash. A hash manifest on the same writable drive would be
 > unanchored; real integrity needs off-drive signing (a Tier-3 prerequisite). This is the same
-> accepted residual as the engine binary — see `security-model.md` / `known-limitations.md`.
+> accepted residual as the engine binary — see `security-model.md` / `known-limitations.md`. Since
+> app-update P8 the app reads the skills bundled inside the app itself, so an edit to the drive's
+> `app-skills/` no longer reaches it; the residual stays as it was in kind, since the app's own files
+> on the drive are just as writable.
 
 > **Launchers.** The `Start HilbertRaum.*` files sit at the drive root beside the
 > portable app and set `HILBERTRAUM_DRIVE_ROOT` from **their own location** every launch — never a hardcoded
@@ -283,8 +312,11 @@ HILBERTRAUM/
 > which is the source of truth:
 > - Sidecar OS sub-dirs are **`win` / `mac` / `linux`** (resolved by `services/runtime/sidecar.ts`
 >   `llamaOsDir`), **not** the spec's prose `windows/macos/linux`.
-> - Model manifests live in a **top-level `model-manifests/`** dir (discovered by
->   `services/models.ts` `resolveManifestsDir`), **not** `models/manifests/`.
+> - Model manifests live in a **top-level `model-manifests/`** dir, **not** `models/manifests/`. Since
+>   app-update P8 (PR-8a) the drive's copy is the **overlay**: the app reads its own bundled manifests
+>   first and the drive's folder for the ids the bundle lacks (`services/models.ts`
+>   `discoverModelManifests`, `resolveManifestSources`; [`app-updates.md`](app-updates.md) §6.2; _Was:_
+>   "discovered by `services/models.ts` `resolveManifestsDir`").
 > - The spec §6 sketch also shows `updates/{incoming,applied}/`, `workspace/{encrypted,
 >   plaintext-dev,backups}/`, and `runtime/embeddings/`. Of the two update folders, `updates/applied/`
 >   exists since app-update P7's first half: a forward update's script writes `<v>.json` there (one
@@ -489,7 +521,10 @@ crash between the steps can leave them; the app's next start on that OS finishes
 swap before anything starts an engine (`recoverEngineSwaps`, `architecture.md` "In-app engine
 updates" §6), and so does the next engine job, before it downloads. Only these exact names are touched: any other folder beside the install (the app-update
 plan's `<os>@<pin>/`) is left alone. A Kit must not ship one: the sell gate and the Kit gate scripts
-refuse a leftover beside a pinned build.
+refuse a leftover beside a pinned build. Since app-update P8 (T8.9, [`app-updates.md`](app-updates.md)
+§9.5) the sell gate refuses by name every entry of a family's folder whose name, its letters folded,
+starts with `win@`, `mac@` or `linux@` (a pin folder, its `.new` and `.download` work folders, or
+anything else at such a name), and `build-commercial-drive`'s pre-flight refuses the two work folders.
 
 ### Second sidecar family: the whisper.cpp transcriber
 

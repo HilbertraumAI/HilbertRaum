@@ -178,7 +178,42 @@ Q13 (CF-85) make a golden edit the orchestrator's, so it was made before T7.9 pa
 reader read either key (grep at `190a1966`). No other key changed. The file's sha256 line in
 `../../golden-fixtures.sha256` changed with it, and so did this file's.
 
+## `f14-locked-channels.json`'s `pr8a` key (T8.0g, 2026-12-18): a recorded golden change
+
+P8 adds no channel: F-14's list stays seven (record 1.6 F-14, "P8 adds"; 6.10 "The channel": "F-14's list stays seven
+channels; its golden `f14-locked-channels.json` gains a key `pr8a` ... (a recorded golden change)"). The key was added
+by the wave's golden writer (Opus 5.5, task T8.0g, Delta-140) from the record alone, begun at `14f6a7eb`, first
+finished at `c57dbdcc` and settled at `b41b1f61` (c57dbdcc and the orchestrator's 21 edits tagged "T8.0g STOP Sn" /
+"T8.0g Q1/Q3/Q4"; branch `feat/updates-drive-content`), before any of PR-8a's code existed. `pr8a` is a list of three
+entries in `pr7b`'s form, each naming a channel already in the list: `updates:handoff` (the action `back`, no argument,
+its answers and the two that finish it, its writes while locked in `pr7b`'s parts: before the lock, after a `confirm`
+with a live token, and the answers that write nothing), `updates:status` (the fields `drive.appDamaged`, `offer.mode`
+with `offer.to`, `lastAttempt.mode` with `lastAttempt.to`) and `updates:notice` (the five new codes, appended in 5.7's
+order; 26). The write lists are the record's words in 6.10 "The channel" at `b41b1f61`:
+- before the lock, `update.log`'s own lines `handoff-refused`, `handoff-aborted` and, for a refusal by the
+  failed-hand-off count (5.4 (d)), `handoff-failed class=finish-cap` (tagged "T8.0g STOP S1");
+- after a `confirm` with a live token, first "the hand-off's own writes as `pr7b` lists them for `restart`'s `confirm`"
+  (tagged "T8.0g Q3"; `pr7b`'s item on deleting `updates/applying/started` is `continue`'s, and a "Continue going back"
+  is the `continue` action `pr7b` covers), then P8's own writes;
+- `writesNothingFor` as `restart`'s: 5.4's events row binds every hand-off call ("Not written: `UPD-OLDER-THAN-DRIVE`,
+  `UPD-NOT-A-DRIVE`, `busy`, `none`, `expired`"), and a late `none` or an `expired` comes after the probe, whose own
+  name the probe removes (Q3).
+
+No other key changed: `contract` still names the seven channels and `each` holds unchanged. The cases behind the
+entries are `../go-back/`, `../after-update/`, `../notices/codes-p8.json`, `../notices/outcome-p8.json` and
+`../offers/offers-p8.json`; the file's sha256 line in `../../golden-fixtures.sha256` changed with the key, and so did
+this file's.
+
 ## No key
 
 `update-bundles.ts` makes its key pairs in memory at test time; no file here holds a key, a signature or a seed. The
 golden update file's public key is `../golden-keys.json` (see `../PROVENANCE.md`).
+
+**Correction, 2026-12-19 (T7.5b's STOP 1; the orchestrator):** `f14-locked-channels.json` `pr8a`'s
+`updates:status` entry names `drive.goBack` beside the five fields. The record named no field for the "Go back" offer,
+while `../go-back/offered.json` and `../hook/order.json` `or09` read it from `updates:status`; record 1.6 F-14 (P8
+adds), 5.7 `drive` and 6.10 "The channel" now name `drive.goBack` (`{ version }` or null).
+
+**Signed, 2026-12-20 (owner answer C24; T8.8a fix round 1, K15):** `drive.goBack` in `f14-locked-channels.json`
+`pr8a`'s `updates:status` `addsFields`, added by `c69e28a7` (T7.5b's STOP 1, the correction above), is signed by the
+owner: it carries the offer of "Go back" (O-4) to the window. No value changes.

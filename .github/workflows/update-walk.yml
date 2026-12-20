@@ -2,14 +2,20 @@
 # docs/app-updates.md section 10.4; the P11a entry decisions A1 and rows 3, 4, 5). It runs the walk as built,
 # apps/desktop/tests/manual/update-walk.test.ts (Windows x64, and A1's rows on macOS arm64 and Linux x64; its header says
 # what each part does), never a copy:
-#   windows-2025    parts 0, 1 and 2, whole. Part 3 needs the stick and stays on the box (D-10, row 4).
+#   windows-2025    parts 0, 1 and 2, whole (part 1 with T8.3's H1 to H4: the post-update hook, the reconcile,
+#                   UPD-APP-DAMAGED, the model manifests' overlay; and T7.5b's GB1: "Go back to version {n}" after an
+#                   update, the drive's files, a user skill and a conversation kept). Part 3 needs the stick and stays
+#                   on the box (D-10, row 4).
 #   windows-11-arm  A1's five rows: the build (part 0), the import and the apply's good path (W1: imports an update and
 #                   applies it), one kill point (K1: the apply parked in J1 and killed, recovered by Continue) and the
 #                   fallback (F-E: the stub fallback on a stick), each part's guards (G0) first. The x64 portable app
 #                   runs under emulation, started by an x64 Node (IS_WALK_HOST wants process.arch x64).
 #   macos-15        A1's rows on the bash side (T11.1b; the test file's bash branches, update-walk-bash.ts): the build
 #   ubuntu-24-04    (part 0: this system's walk build, U-B and U-S), W1, K1 (the apply parked at B-2, the in-move, by a
-#                   PATH stub for mv, killed, recovered by the start file) and F-E (the start file's counter fallback).
+#                   PATH stub for mv, killed, recovered by the start file) and F-E (the start file's counter fallback);
+#                   since app-update T8.3 also H1 (the post-update hook after vB's first start, on each system's own
+#                   start) and, on macOS only, H4-mac (the app skills from the bundle, never from the drive); since
+#                   T7.5b also GB1 ("Go back to version {n}" through each system's own apply.sh and start).
 #                   G0 is Windows-only. Each Node is the runner's own architecture (macOS arm64, Linux x64). After the
 #                   row check each packs and checks one run artifact for the owner's walk on real hardware (A3), named
 #                   for the run and its attempt, so a re-run of the job never meets the first attempt's name. Linux
@@ -60,9 +66,12 @@
 # the print and the stick's removal (a condition) may turn a failed or skipped walk green: check-draft counts a green run.
 #
 # Times (the walk's last run on the box, 2026-12-14: parts 0 to 3 about 8, 16, 14 and 6 min; W1 2.1, K1 1.4, F-E
-# 1.7 min): each walk step is bounded at three times its box time on windows-2025 and five times on windows-11-arm (the
-# x64 app emulated); the macOS and Linux steps have no measured time yet (their first run measures it) and take the
-# windows-11-arm bounds, part 1 and 3 with room for the starts through the start file. Each job is bounded at least at
+# 1.7 min; app-update T8.3's run, 2026-12-19: part 1 with H1 to H4 18.5 min, H1 1.1, H2 0.8, H3 1.4, H4 0.7 min): each
+# walk step is bounded at three times its box time on windows-2025 and five times on windows-11-arm (the x64 app
+# emulated); the macOS and Linux steps have no measured time yet (their first run measures it) and take the
+# windows-11-arm bounds, part 1 and 3 with room for the starts through the start file (part 1 grown by H1's and, on
+# macOS, H4-mac's share of W1 and K1's Windows box time). T7.5b's GB1 (two hand-offs; 1.7 min on the box, 2026-12-19,
+# up to 3.7 min with a slow vB start) grows each job's part 1 by 15 min. Each job is bounded at least at
 # the sum of its steps' limits: a job its own limit cuts is cancelled, and then its print step does not run. On a
 # failure the job prints the walk log, the timing table and the build logs (on macOS and Linux also each start's output,
 # and uploads the logs folders as above).
@@ -83,7 +92,7 @@ concurrency:
 jobs:
   windows-2025:
     runs-on: windows-2025
-    timeout-minutes: 200
+    timeout-minutes: 225
     defaults:
       run:
         shell: powershell
@@ -234,7 +243,7 @@ jobs:
         env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '0' }
         run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism
       - name: Walk part 1, the core
-        timeout-minutes: 50
+        timeout-minutes: 75
         working-directory: apps/desktop
         env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '1' }
         run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism
@@ -246,7 +255,7 @@ jobs:
       - name: Every row this job walked passed (the run marker)
         timeout-minutes: 5
         env:
-          WALK_ROWS: '1:G0 1:W1 1:K1 1:K1b 1:K2 1:K3 1:K4 1:K5 2:G0 2:R 2:M1 2:M2 2:M3 2:M4 2:X1 2:CE3 2:D1 2:OD-2'
+          WALK_ROWS: '1:G0 1:W1 1:H1 1:H2 1:H3 1:H4 1:GB1 1:K1 1:K1b 1:K2 1:K3 1:K4 1:K5 2:G0 2:R 2:M1 2:M2 2:M3 2:M4 2:X1 2:CE3 2:D1 2:OD-2'
         run: node scripts/release/walk-row-check.mjs $env:WALK_ROWS
       - name: On a failure, the walk log, the timing and the build logs
         if: failure()
@@ -474,7 +483,7 @@ jobs:
   # T11.1b: A1's rows on the bash side. The facts step is the same on both jobs (each system's branch inside it).
   macos-15:
     runs-on: macos-15
-    timeout-minutes: 230
+    timeout-minutes: 270
     defaults:
       run:
         shell: bash
@@ -587,11 +596,11 @@ jobs:
         working-directory: apps/desktop
         env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '0' }
         run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism
-      - name: Walk part 1's W1 (the import, the apply's good path) and K1 (a kill point, B-2)
-        timeout-minutes: 45
+      - name: Walk part 1's W1 (the import, the apply's good path), H1 (the post-update hook), GB1 (Go back), K1 (a kill point, B-2) and H4-mac (the app skills)
+        timeout-minutes: 85
         working-directory: apps/desktop
         env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '1' }
-        run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism -t '(W1|K1):'
+        run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism -t '(W1|H1|GB1|K1|H4-mac):'
       - name: Walk part 3's F-E (the fallback)
         timeout-minutes: 25
         working-directory: apps/desktop
@@ -600,7 +609,7 @@ jobs:
       - name: Every row this job walked passed (the run marker)
         timeout-minutes: 5
         env:
-          WALK_ROWS: '1:W1 1:K1 3:F-E'
+          WALK_ROWS: '1:W1 1:H1 1:GB1 1:K1 1:H4-mac 3:F-E'
         run: node scripts/release/walk-row-check.mjs "$WALK_ROWS"
       - name: Pack the Kit-shaped vA drive and the vB file (A3)
         timeout-minutes: 10
@@ -659,7 +668,7 @@ jobs:
 
   ubuntu-24-04:
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 270
     defaults:
       run:
         shell: bash
@@ -799,11 +808,11 @@ jobs:
         working-directory: apps/desktop
         env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '0' }
         run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism
-      - name: Walk part 1's W1 (the import, the apply's good path) and K1 (a kill point, B-2)
-        timeout-minutes: 45
+      - name: Walk part 1's W1 (the import, the apply's good path), H1 (the post-update hook), GB1 (Go back) and K1 (a kill point, B-2)
+        timeout-minutes: 75
         working-directory: apps/desktop
         env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '1' }
-        run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism -t '(W1|K1):'
+        run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism -t '(W1|H1|GB1|K1):'
       - name: Walk part 3's F-E (the fallback)
         timeout-minutes: 25
         working-directory: apps/desktop
@@ -812,7 +821,7 @@ jobs:
       - name: Every row this job walked passed (the run marker)
         timeout-minutes: 5
         env:
-          WALK_ROWS: '1:W1 1:K1 3:F-E'
+          WALK_ROWS: '1:W1 1:H1 1:GB1 1:K1 3:F-E'
         run: node scripts/release/walk-row-check.mjs "$WALK_ROWS"
       - name: Pack the Kit-shaped vA drive and the vB file (A3)
         timeout-minutes: 10

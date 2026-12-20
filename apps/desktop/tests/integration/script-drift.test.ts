@@ -377,6 +377,25 @@ describe('TS ↔ shell-script drift (knowledge-pack tools folders, #986)', () =>
   })
 })
 
+// --- The engine family dirs (T8.9, docs/app-updates.md §9.5, the engines row (b)) -------------
+// The Kit gate twins name a pin folder's work folder (`<os>@<x>.new` / `.download`) in every family dir, as the canonical
+// gate does in the dir of every build's `extract_to` (`runtime/<family dir>/…`). The twins spell the family dirs as a list;
+// a list behind the yaml stops naming a work folder the canonical gate refuses.
+describe('TS ↔ shell-script drift (engine family dirs, T8.9)', () => {
+  const yamlFamilyDirs = (): string[] => {
+    const dirs = Object.values(committedRuntimeSources().families ?? {}).flatMap((block) => block!.builds.map((b) => b.extractTo.split('/').slice(0, 2).join('/')))
+    return [...new Set(dirs)].sort()
+  }
+  it.each([
+    ['scripts/build-commercial-drive.ps1', '$EngineFamilyDirs = @('],
+    ['scripts/build-commercial-drive.sh', 'ENGINE_FAMILY_DIRS=(']
+  ])('%s lists the family dir of every pinned build', (rel, header) => {
+    expect(yamlFamilyDirs()).toContain('runtime/llama.cpp')
+    expect(yamlFamilyDirs().every((d) => d.startsWith('runtime/'))).toBe(true)
+    expect(extractScriptArray(repoText(rel), header).sort()).toEqual(yamlFamilyDirs())
+  })
+})
+
 // --- No user data on a sold drive (#893) ---------------------------------------------
 // The builder's native pre-flight re-states the sell gate's user-data rule
 // (commercial-drive.ts `userDataArtifacts`): the folders that must hold nothing and the config

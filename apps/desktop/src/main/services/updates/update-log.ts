@@ -35,7 +35,12 @@ import { parseSemver } from './version'
 // `applying-removed`'s `version` (V), from `updates/applying/handoff.txt`, and the hand-off events' `version` before a
 // verification has passed (V), from the staged update's staged.json or, for "Continue the update", from handoff.txt
 // (record §5.4 "The hand-off's `update.log` events"); (P7, T7.5a) `unconfirmed-stale`'s `version` (V), the first field of
-// `updates/unconfirmed.txt` (the same row). Every other key is filled
+// `updates/unconfirmed.txt` (the same row); (P8, T8.2) `release-written`'s `version` (V), the `app_version` written,
+// chosen from the drive root's app names or config/drive-release.json's own (or "Go back"'s target), and its `seen` (V),
+// config/drive-release.json's `highest_version_seen` when that is the higher (record §8.5 "What it logs"); (P8, T7.5b)
+// `go-back`'s `to` (V) and `content-restored`'s `version` (V), "Go back"'s target, the one version the apps under
+// `updates/previous/` carry (record §6.10 "When it is offered"). Every other
+// key is filled
 // from the app's own source: its version, its bundled runtime-sources.yaml (the pins, P), `process.versions.sqlite`, a
 // thrown error's code (E) and system call (C), a run's own verified payload (an import line's `version`), counts (I), and
 // closed lists.
@@ -217,6 +222,13 @@ const HANDOFF_REFUSED_CODES = [
 const HANDOFF_FAILED_CLASSES = ['cwd-too-long', 'cwd-missing-or-too-long', 'blocked', 'no-shell', 'spawn-failed', 'finish-cap', 'write-failed'] as const
 /** `applying-removed`'s reasons (§5.4 "A finished or dead `applying/`", "A3"). */
 const APPLYING_REMOVED_REASONS = ['done', 'no-script', 'no-version', 'stuck', 'not-a-folder'] as const
+/** `reconciled`'s `chat` (§6.3 "What it logs"): the group kept whole, handled with nothing needed, or handled with a path
+ *  written, removed or failed. */
+const RECONCILE_CHAT_WORDS = ['refreshed', 'skipped', 'unchanged'] as const
+/** `release-written`'s writers (§8.5 "What it logs"): the post-update hook's step (6) and "Go back" after the lock. */
+const RELEASE_WRITTEN_BY = ['hook', 'go-back'] as const
+/** `release-written`'s reasons for `not-written` (§8.5 "What it logs"). */
+const RELEASE_NOT_WRITTEN_REASONS = ['unreadable', 'not-a-file', 'not-a-folder', 'too-large', 'write-failed', 'read-back'] as const
 
 /** The engine families whose pins the startup line carries, with their keys (`ocr` is no engine). */
 const PIN_FIELDS: ReadonlyArray<readonly [RuntimeFamily, string]> = [
@@ -512,7 +524,77 @@ const EVENTS = {
   'unconfirmed-stale': [{ key: 'version', rule: 'V', sentinels: ['unknown'] }, { key: 'reason', oneOf: ['stale', 'damaged'] }],
   /** P7 (T7.9 part A; record §5.7 "When a shown notice is logged", §5.4's events): the first `shown` of a code in this
    *  process, written only when that notice holds by main's own reads; `code` the notice channel's closed list. */
-  notice: [{ key: 'code', oneOf: UPDATE_NOTICE_CODES }]
+  notice: [{ key: 'code', oneOf: UPDATE_NOTICE_CODES }],
+  /** P8 (T8.2; record §6.3 "What it logs"): one line per run of the reconcile, counts and words only, never a path or a
+   *  file name. `version` the running app's own; each count rule I; `chat` how the app-owned chat group ended. */
+  reconciled: [
+    { key: 'version', rule: 'V' },
+    { key: 'written', rule: 'I' },
+    { key: 'removed', rule: 'I' },
+    { key: 'kept', rule: 'I' },
+    { key: 'failed', rule: 'I' },
+    { key: 'chat', oneOf: RECONCILE_CHAT_WORDS }
+  ],
+  /** P8 (T8.2; record §8.5 "What it logs"): a write of config/drive-release.json by the app, the hook's or "Go back"'s.
+   *  `version` the written `app_version` (`none`: omitted, or nothing written), `seen` the written `highest_version_seen`
+   *  (`none` likewise); `replaced` only over a damaged record; `reason` only with `not-written`; `err` and `syscall` the
+   *  failed call's. */
+  'release-written': [
+    { key: 'version', rule: 'V', sentinels: ['none'] },
+    { key: 'seen', rule: 'V', sentinels: ['none'] },
+    { key: 'by', oneOf: RELEASE_WRITTEN_BY },
+    { key: 'result', oneOf: ['written', 'not-written'] },
+    { key: 'replaced', oneOf: ['damaged'] },
+    { key: 'reason', oneOf: RELEASE_NOT_WRITTEN_REASONS },
+    { key: 'err', rule: 'E' },
+    { key: 'syscall', rule: 'C' }
+  ],
+  /** P8 (T8.3; record §6.9 "What it logs"): the post-update hook's re-verification (2a). `version` the running app's
+   *  own; `apps` the root apps hashed, `starts` the start files of their systems at whose name an entry stands,
+   *  `damaged` the damaged systems (all three 0 with no check); `envelope` how the kept envelope read. */
+  reverified: [
+    { key: 'version', rule: 'V' },
+    { key: 'apps', rule: 'I' },
+    { key: 'starts', rule: 'I' },
+    { key: 'damaged', rule: 'I' },
+    { key: 'envelope', oneOf: ['verified', 'missing', 'invalid'] }
+  ],
+  /** P8 (T8.3; record §6.9 "What it logs", §6.10 "Who saves it, and when"): the hook's save of the previous content set
+   *  (2b). `version` the running app's own; `saved` and `added` the plan's counts (a failed save logs the counts a
+   *  saved one would); `facts` how `updates/after-update.txt` ended; `err` and `syscall` the failed call's. */
+  'content-saved': [
+    { key: 'version', rule: 'V' },
+    { key: 'saved', rule: 'I' },
+    { key: 'added', rule: 'I' },
+    { key: 'facts', oneOf: ['written', 'not-written'] },
+    { key: 'result', oneOf: ['saved', 'failed'] },
+    { key: 'err', rule: 'E' },
+    { key: 'syscall', rule: 'C' }
+  ],
+  /** P8 (T8.6; record §6.9 "What it logs", "The macOS cache prune: which entries"): the hook's step (5b), one line when
+   *  an entry of this Mac's app cache was removed or kept, counts only: `caches` the older versions' folders removed,
+   *  `partials` the dead partials removed, `kept` the entries whose rename or removal failed. */
+  'cache-pruned': [
+    { key: 'caches', rule: 'I' },
+    { key: 'partials', rule: 'I' },
+    { key: 'kept', rule: 'I' }
+  ],
+  /** P8 (T7.5b; record §6.10 "What it logs", "The order"): a redeemed `confirm` of "Go back", before the teardown and
+   *  the lock: `version` the running version (the one left), `to` the target `<t>`. */
+  'go-back': [
+    { key: 'version', rule: 'V' },
+    { key: 'to', rule: 'V' }
+  ],
+  /** P8 (T7.5b; record §6.10 "Who puts it back, and how", "What it logs"): "Go back"'s restore of the previous content
+   *  set after the lock, counts only: `version` the target `<t>`; `restored` the paths written, `removed` the added
+   *  paths removed, `kept` the paths kept, `failed` the paths a check or call failed for. */
+  'content-restored': [
+    { key: 'version', rule: 'V' },
+    { key: 'restored', rule: 'I' },
+    { key: 'removed', rule: 'I' },
+    { key: 'kept', rule: 'I' },
+    { key: 'failed', rule: 'I' }
+  ]
 } as const satisfies Readonly<Record<string, readonly UpdateLogFieldSpec[]>>
 
 /** A registered event's name: the only events the appender writes. */

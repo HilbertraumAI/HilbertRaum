@@ -1,8 +1,11 @@
+import { app } from 'electron'
 import { guardedHandleFor } from './guarded-handle'
 import { statSync } from 'node:fs'
 import { EVENTS, IPC } from '../../shared/ipc'
 import type { AppContext } from '../services/context'
+import { afterUpdateAnswer } from '../services/updates/after-update'
 import type {
+  AfterUpdateInfo,
   AppSettings,
   EffectiveReadSample,
   LiveRecommendation,
@@ -23,13 +26,14 @@ import {
   checksumCacheView,
   computeInstallState,
   createSettingsHashStore,
-  discoverManifests,
+  discoverModelManifests,
   graphicsBudgetMib,
   invalidateChecksum,
   knownVerdicts,
   launchContextTokens,
   machineRamGb,
   manifestFiles,
+  noManifestSources,
   recommendChatModelId,
   cardEvidenceFor,
   selectModel,
@@ -211,8 +215,8 @@ async function startModelRuntimeNow(ctx: AppContext, modelId: string): Promise<R
   // legitimate one, because after a re-unlock `isUnlocked()` is true and `isLocking()` false
   // again.
   const startEpoch = ctx.workspace.unlockEpoch()
-  if (!ctx.manifestsDir) throw new Error(tMain('main.models.noManifests'))
-  const { manifests } = discoverManifests(ctx.manifestsDir)
+  if (noManifestSources(ctx.manifestSources)) throw new Error(tMain('main.models.noManifests'))
+  const { manifests } = discoverModelManifests(ctx.manifestSources)
   const found = manifests.find((m) => m.manifest.id === modelId)
   // #930: every refusal below is in the interface language and names the model by its display name; an id or a role
   // code is never shown (the log keeps the id).
@@ -497,7 +501,7 @@ const unavailableNoticed = new WeakMap<object, number>()
 
 /**
  * W-70 (app-update plan, T3.11; frozen): is `modelId` a model this version cannot list, i.e. no entry of
- * `discoverManifests(...).manifests` has it, and the walk can say so? It can when the id is listed only as needing a
+ * `discoverModelManifests(...).manifests` has it, and the walk can say so? It can when the id is listed only as needing a
  * newer HilbertRaum (`unsupported`: the usual case after a "Go back", where the restored content keeps the newer
  * version's definitions), or when the walk reported no error at all (an id no definition names). Not this case (false):
  * any definition file the walk could not read or parse (review R1-3: an antivirus hold on a freshly plugged-in stick;
@@ -508,13 +512,13 @@ const unavailableNoticed = new WeakMap<object, number>()
  * verdict is kept for the unlocked session (`unlockEpoch`) and the id, so the status the shell polls costs one manifest
  * walk per session, not one per poll; a failed folder read is not kept. Never throws.
  */
-export function activeModelUnlisted(ctx: Pick<AppContext, 'workspace' | 'manifestsDir'>, modelId: string): boolean {
+export function activeModelUnlisted(ctx: Pick<AppContext, 'workspace' | 'manifestSources'>, modelId: string): boolean {
   try {
     const epoch = ctx.workspace.unlockEpoch()
     const kept = unlistedVerdicts.get(ctx.workspace)
     if (kept && kept.epoch === epoch && kept.modelId === modelId) return kept.unlisted
-    if (!ctx.manifestsDir) return false
-    const walk = discoverManifests(ctx.manifestsDir)
+    if (noManifestSources(ctx.manifestSources)) return false
+    const walk = discoverModelManifests(ctx.manifestSources)
     const unlisted =
       !walk.manifests.some((m) => m.manifest.id === modelId) &&
       (walk.errors.length === 0 || walk.unsupported.some((u) => u.manifest.id === modelId))
@@ -660,14 +664,14 @@ export function registerModelIpc(ctx: AppContext): void {
     IPC.listModels,
     async (event, lazyVerify?: boolean, verifyRunId?: string): Promise<ModelInfo[]> => {
       requireUnlocked()
-      if (!ctx.manifestsDir) {
+      if (noManifestSources(ctx.manifestSources)) {
         log.warn('No model-manifests directory found; returning empty model list')
         return []
       }
       const s = getSettings(ctx.db)
       // #959: the verdicts the cache holds before this pass (see `snapshotVerdicts`). One manifest read serves both
       // snapshots: the pass changes the cache, not the manifest set (a download that lands mid-pass pushes on its own, #914).
-      const verdictManifests = discoverManifests(ctx.manifestsDir).manifests.map((m) => m.manifest)
+      const verdictManifests = discoverModelManifests(ctx.manifestSources).manifests.map((m) => m.manifest)
       const verdictsBefore = snapshotVerdicts(ctx, verdictManifests)
       // #420: only a pass the renderer named is cancellable, and it is registered BEFORE any
       // hashing starts — so a Cancel clicked in the first seconds (before the first progress
@@ -676,7 +680,7 @@ export function registerModelIpc(ctx: AppContext): void {
       if (verifyRunId && controller) verifyRuns.set(verifyRunId, controller)
       try {
         const { models, manifestErrors } = await buildModelList({
-          manifestsDir: ctx.manifestsDir,
+          manifestSources: ctx.manifestSources,
           rootPath: ctx.paths.rootPath,
           developerMode: developerLeniency(ctx, s.developerMode),
           runningModelId: ctx.runtime.activeModelId(),
@@ -748,13 +752,34 @@ export function registerModelIpc(ctx: AppContext): void {
     return true
   })
 
+  // App-update T8.10 (docs/app-updates.md §6.9 "The \"After the update\" card", "Its data"; F-32): the card's facts,
+  // read from the drive at each call; no argument. Gated like the model list it agrees with: a new or repointed model
+  // that reads `installed` by that list's own lazy check (`skipHash`, the hash cache read, no weight hashed) is left out.
+  ipcHandle(IPC.afterUpdate, async (): Promise<AfterUpdateInfo | null> => {
+    requireUnlocked()
+    const s = getSettings(ctx.db)
+    const rootPath = ctx.paths.rootPath
+    const opts = {
+      developerMode: developerLeniency(ctx, s.developerMode),
+      hashStore: createSettingsHashStore(() => ctx.db, rootPath),
+      skipHash: true
+    }
+    return afterUpdateAnswer({
+      root: rootPath,
+      platform: process.platform,
+      runningVersion: app.getVersion(),
+      bundledManifestsDir: ctx.manifestSources.bundled,
+      isInstalled: async (manifest) => (await computeInstallState(manifest, rootPath, opts)) === 'installed'
+    })
+  })
+
   ipcHandle(IPC.selectModel, (_e, modelId: string) => {
     requireUnlocked()
-    if (!ctx.manifestsDir) throw new Error(tMain('main.models.noManifests'))
+    if (noManifestSources(ctx.manifestSources)) throw new Error(tMain('main.models.noManifests'))
     log.info('Select model', { modelId })
     // Wave 7 ruling (a)/(c) (step 4-7): read the posture's inputs BEFORE selectModel's write.
     const { gpuMode, gpuAutoDisabled, activeModelId } = getSettings(ctx.db)
-    const result = selectModel(ctx.db, ctx.manifestsDir, modelId)
+    const result = selectModel(ctx.db, ctx.manifestSources, modelId)
     ctx.audit?.('model_selected', `Model selected: ${modelId}`, { modelId })
     // The Performance snapshot keys its "Your model" block on the active slots.
     notifyPerformanceChanged()
@@ -767,8 +792,8 @@ export function registerModelIpc(ctx: AppContext): void {
   // cache back and confirm nothing.
   ipcHandle(IPC.verifyModel, async (_e, modelId: string): Promise<ModelState> => {
     requireUnlocked()
-    if (!ctx.manifestsDir) throw new Error(tMain('main.models.noManifests'))
-    const { manifests } = discoverManifests(ctx.manifestsDir)
+    if (noManifestSources(ctx.manifestSources)) throw new Error(tMain('main.models.noManifests'))
+    const { manifests } = discoverModelManifests(ctx.manifestSources)
     const found = manifests.find((m) => m.manifest.id === modelId)
     if (!found) {
       log.warn('Verify model: unknown model id', { modelId })
@@ -823,12 +848,12 @@ export function registerModelIpc(ctx: AppContext): void {
   // runtime — a select alone would still leave the runtime down mid-session.
   ipcHandle(IPC.useModel, async (_e, modelId: string): Promise<RuntimeStatus> => {
     requireUnlocked()
-    if (!ctx.manifestsDir) throw new Error(tMain('main.models.noManifests'))
+    if (noManifestSources(ctx.manifestSources)) throw new Error(tMain('main.models.noManifests'))
     // Reject a non-chat role BEFORE any persist (mirrors startModelRuntime's guard): an automatic
     // role (embeddings/reranker/transcriber/vision/translation) has no chat slot to claim, and
     // selecting an embeddings model here would silently touch its separate slot. The UI never
     // reaches this for those roles, but the handler stays honest for non-UI callers.
-    const { manifests } = discoverManifests(ctx.manifestsDir)
+    const { manifests } = discoverModelManifests(ctx.manifestSources)
     const found = manifests.find((m) => m.manifest.id === modelId)
     // #930: the same catalog text as startModelRuntime's guards.
     if (!found) {
@@ -843,7 +868,7 @@ export function registerModelIpc(ctx: AppContext): void {
     log.info('Use model (select + start)', { modelId })
     // Wave 7 ruling (a)/(c) (step 4-7): same channel as models:select above.
     const { gpuMode, gpuAutoDisabled, activeModelId } = getSettings(ctx.db)
-    const selected = selectModel(ctx.db, ctx.manifestsDir, modelId)
+    const selected = selectModel(ctx.db, ctx.manifestSources, modelId)
     ctx.audit?.('model_selected', `Model selected: ${modelId}`, { modelId })
     notifyPerformanceChanged()
     suspendRerankerIfActiveModelChanged(ctx, { gpuMode, gpuAutoDisabled, activeModelId }, selected.activeModelId)
@@ -898,9 +923,9 @@ export function registerModelIpc(ctx: AppContext): void {
     // frozen process stops reading "running, healthy" here, in Diagnostics and on the AI Model card.
     await ctx.runtime.refreshHealth?.()
     const status = ctx.runtime.status()
-    if (status.running && status.modelId && ctx.manifestsDir) {
+    if (status.running && status.modelId && !noManifestSources(ctx.manifestSources)) {
       try {
-        const { manifests } = discoverManifests(ctx.manifestsDir)
+        const { manifests } = discoverModelManifests(ctx.manifestSources)
         const found = manifests.find((m) => m.manifest.id === status.modelId)
         if (found) status.supportsThinkingMode = found.manifest.supportsThinkingMode
       } catch {

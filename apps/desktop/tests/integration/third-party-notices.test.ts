@@ -285,12 +285,31 @@ describe('THIRD-PARTY-NOTICES.md ships and stays fresh (LIC-2)', () => {
   // GPL-3.0-or-later text — the root LICENSE is outside the apps/desktop build context,
   // so without this extraResources entry the packaged app ships the GPL only as the
   // package.json SPDX string.
-  it('electron-builder ships exactly the manifests, the notices and the license beside app.asar', () => {
+  // App-update F-28 (record docs/app-updates.md §6.2 "The bundled files", T8.1; a changed assertion, C11): beside those
+  // three, the app skills and the drive's files the reconcile and "Go back" take from the app (the notices and the
+  // license among them, under drive-content/). Where each lands for its reader: packaging.test.ts.
+  // App-update F-29 (record §6.2 "The bundled files", §6.3 "Its place", T8.2; a changed assertion, C11): 16 entries become
+  // 17, the owned-hash table the reconcile reads as `<resources>/owned-hashes.txt`.
+  it('electron-builder ships exactly the manifests, the notices, the license, the app skills, the drive files and the owned-hash table beside app.asar', () => {
     const resources = builderConfig().extraResources as Array<{ from: string; to: string }>
     expect(resources).toEqual([
       { from: '../../model-manifests', to: 'model-manifests' },
       { from: '../../THIRD-PARTY-NOTICES.md', to: 'THIRD-PARTY-NOTICES.md' },
-      { from: '../../LICENSE', to: 'LICENSE.txt' }
+      { from: '../../LICENSE', to: 'LICENSE.txt' },
+      { from: '../../app-skills', to: 'app-skills' },
+      { from: '../../launchers/Start HilbertRaum.cmd', to: 'drive-content/Start HilbertRaum.cmd' },
+      { from: '../../launchers/Start HilbertRaum.command', to: 'drive-content/Start HilbertRaum.command' },
+      { from: '../../launchers/start-hilbertraum.sh', to: 'drive-content/start-hilbertraum.sh' },
+      { from: '../../launchers/READ ME FIRST.txt', to: 'drive-content/READ ME FIRST.txt' },
+      { from: '../../docs/user-guide.md', to: 'drive-content/docs/user-guide.md' },
+      { from: '../../docs/troubleshooting.md', to: 'drive-content/docs/troubleshooting.md' },
+      { from: '../../PRIVACY.md', to: 'drive-content/docs/PRIVACY.md' },
+      { from: '../../LICENSE', to: 'drive-content/LICENSE' },
+      { from: '../../THIRD-PARTY-NOTICES.md', to: 'drive-content/THIRD-PARTY-NOTICES.md' },
+      { from: '../../DRIVE-NOTICES.md', to: 'drive-content/DRIVE-NOTICES.md' },
+      { from: '../../launchers/apply/apply.cmd', to: 'apply/apply.cmd' },
+      { from: '../../launchers/apply/apply.sh', to: 'apply/apply.sh' },
+      { from: '../../scripts/release/owned-hashes.txt', to: 'owned-hashes.txt' }
     ])
     for (const { from } of resources) expect(existsSync(join(DESKTOP_ROOT, from)), from).toBe(true)
   })

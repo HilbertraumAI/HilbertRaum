@@ -581,7 +581,8 @@ function compareSemver(a: string, b: string): number {
 // ---- shared deps ---------------------------------------------------------------------
 
 export interface SkillInstallerDeps {
-  appSkillsDir: string
+  /** null: this build has no app-skills folder (app-update F-28). */
+  appSkillsDir: string | null
   userSkillsDir: string
   limits?: SkillLimits
   /** Injectable clock for deterministic tests. */
@@ -1019,6 +1020,7 @@ export function exportSkill(db: Db, installId: string, destPath: string, deps: S
   if (!record) throw new SkillImportError(SKILL_IMPORT_ERRORS.notFound)
   const limits = deps.limits ?? resolveSkillLimits()
   const baseDir = record.source === 'app' ? deps.appSkillsDir : deps.userSkillsDir
+  if (baseDir === null) throw new SkillImportError(SKILL_IMPORT_ERRORS.notFound)
   const skillDir = join(baseDir, record.path)
   if (!existsSync(join(skillDir, 'SKILL.md'))) throw new SkillImportError(SKILL_IMPORT_ERRORS.notFound)
   const files = collectExportFiles(skillDir, limits)

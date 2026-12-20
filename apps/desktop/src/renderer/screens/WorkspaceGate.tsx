@@ -29,6 +29,7 @@ import {
   type WorkspaceFailureReason
 } from '@shared/workspace-failure-keys'
 import {
+  GoBackCard,
   ImportControl,
   StagedUpdateCard,
   importOffered,
@@ -192,6 +193,9 @@ function UpdatesSheet({
           C: "Continue the update" stands beside the line in the import button's place, in the import control above
           (S-9: a policy line's too). */}
       <StagedUpdateCard updates={updates} />
+      {/* T7.5b part B (record §6.10 "Where, at P8"): "Go back to version {n}" while main offers it, in the sheet from
+          the unlock card and from the create screen alike. */}
+      <GoBackCard updates={updates} />
       {/* T7.9 part C (record §5.7 "'Last update attempt'"): one plain line, no live role, no copy button. */}
       {updates.status?.drive.kind === 'prepared' && (
         <dl className="kv update-last-attempt">
@@ -283,6 +287,11 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
   // shows, nothing reads the update status; the screen after it reads it once.
   const macNotice = !startFailed && state.macCacheCopy === true && !macNoticeClosed
   const updates = useUpdateImport(offersUpdates && !macNotice)
+  // T8.8a fix round 1, K1 (reviews r3 F1/F3, r4 m4): the sheet reads the status again as it opens, so an offer main made
+  // after the gate's first read (nothing polls while nothing goes) shows in it.
+  useEffect(() => {
+    if (sheetOpen) updates.readAgain()
+  }, [sheetOpen])
   // The unlock card's notice place, for the failure banner's import place (T7.9 part C fix round 1, U-5): while the
   // card's box shows a press made there, the banner draws none of that hand-off. The card writes no code into it (U-4's
   // one frame is Settings → Updates').

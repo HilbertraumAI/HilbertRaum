@@ -106,17 +106,11 @@ export function setManifestAppVersion(version: string): void {
 }
 
 /**
- * Find the `model-manifests/` directory by walking up from a starting dir.
- * Manifests are committed to git, so they sit at the repo/app root. Packaging places
- * them under resources; the drive launchers set HILBERTRAUM_MANIFESTS_DIR to the drive's copy
- * (one source of truth with the verify/fetch scripts). A set-but-missing override
- * falls back to the walk-up instead of blanking the model list. The override steers the model
- * list only: the engine pins come from {@link resolveBundledManifestsDir} (#842).
+ * Find the `model-manifests/` directory by walking up from a starting dir: a dev build's checkout, where the
+ * manifests sit at the repo root ({@link resolveBundledManifestsDir}). The drive's folder is never found this
+ * way: it is the overlay ({@link resolveManifestSources}).
  */
-export function resolveManifestsDir(startDir: string, override?: string): string | null {
-  const env = override?.trim()
-  if (env && existsSync(env)) return env
-
+function resolveManifestsDir(startDir: string): string | null {
   let dir = startDir
   for (let i = 0; i < 8; i++) {
     const candidate = join(dir, 'model-manifests')
@@ -143,6 +137,57 @@ export function resolveBundledManifestsDir(opts: {
   if (!opts.isPackaged) return resolveManifestsDir(opts.appPath)
   const dir = join(opts.resourcesPath, 'model-manifests')
   return existsSync(dir) && statSync(dir).isDirectory() ? dir : null
+}
+
+/**
+ * App-update F-28 (docs/app-updates.md §6.2 "P8's G-3 values"): where the model list comes from. `bundled` is the app's
+ * own `model-manifests/` ({@link resolveBundledManifestsDir}), the authority for every id it holds; `overlay` is the
+ * drive's `model-manifests/`, read for the ids the bundle does not hold (a user's own model, a kept retired manifest, a
+ * later version's model after "Go back"). Every reader of a model manifest takes both, through
+ * {@link discoverModelManifests}.
+ */
+export interface ManifestSources {
+  readonly bundled: string | null
+  readonly overlay: string | null
+}
+
+/** Neither folder: the readers answer as for "no manifests" (`main.models.noManifests`). */
+export function noManifestSources(sources: ManifestSources): boolean {
+  return sources.bundled === null && sources.overlay === null
+}
+
+/**
+ * F-28's two folders, resolved once at startup (index.ts). The overlay: the folder `HILBERTRAUM_MANIFESTS_DIR` names
+ * after `path.resolve`, when the variable is set and not empty (the start files and the apply set it, F-7); else, in a
+ * packaged app that is the drive's app (`isDriveApp`), `<drive root>/model-manifests`, so a start by a double click
+ * reads the same overlay; else none. None as well when it is the bundled folder, compared as §5.4 compares paths:
+ * after `path.resolve` (no realpath), without case on win32 (an ASCII fold) and byte for byte elsewhere. Whether the
+ * overlay can be used is the reader's question, at each read. `platform` is the running system (main passes
+ * `process.platform`).
+ */
+export function resolveManifestSources(input: {
+  bundled: string | null
+  isPackaged: boolean
+  /** `isDriveApp`'s answer for this start (services/updates/handoff.ts). */
+  driveApp: boolean
+  /** The drive root the app found by itself (`paths.rootPath`). */
+  driveRoot: string
+  /** `HILBERTRAUM_MANIFESTS_DIR` as the process got it (undefined: unset). */
+  envDir: string | undefined
+  platform: NodeJS.Platform
+}): ManifestSources {
+  const bundled = input.bundled
+  let overlay: string | null = null
+  if (input.envDir !== undefined && input.envDir !== '') overlay = resolve(input.envDir)
+  else if (input.isPackaged && input.driveApp) overlay = join(input.driveRoot, 'model-manifests')
+  if (overlay !== null && bundled !== null) {
+    const key = (path: string): string => {
+      const resolved = resolve(path)
+      return input.platform === 'win32' ? resolved.replace(/[A-Z]/g, (c) => c.toLowerCase()) : resolved
+    }
+    if (key(overlay) === key(bundled)) overlay = null
+  }
+  return { bundled, overlay }
 }
 
 /**
@@ -179,10 +224,10 @@ function extname(name: string): string {
  * Discover + parse + validate every manifest under `manifestsDir`.
  *
  * **Instrumented for issue #333** (`discover_manifests`, opt-in — `HILBERTRAUM_PERF_LOG=1`).
- * This runs on 13 call sites, `performance:get` among them, and the drive launchers point
- * `HILBERTRAUM_MANIFESTS_DIR` at the removable drive's own copy — so on the shipped path every
- * call is a real read off slow media, and nothing measured it there. The mark splits the cost
- * three ways so the media half and the CPU half can be told apart:
+ * This runs on 17 call sites, `performance:get` among them, and the drive launchers point
+ * `HILBERTRAUM_MANIFESTS_DIR` at the drive's overlay folder (read after the bundle), so on the
+ * shipped path every call still reads slow media, and nothing measured it there. The mark splits
+ * the cost three ways so the media half and the CPU half can be told apart:
  *
  *   - `walkMs`  — `collectManifestFiles`: the recursive `readdirSync` (directory metadata),
  *   - `readMs`  — the `readFileSync` calls only (the file bytes),
@@ -195,11 +240,45 @@ function extname(name: string): string {
  *
  * All of it is gated on `perfEnabled()`: with the log off (every normal user) this costs one
  * env-var read and nothing else. Content rule holds — counts and durations, never a path.
+ *
+ * F-23's one-folder reader (app-update §6.11): the gate tool and the reconcile read one folder with it; the app's
+ * readers go through {@link discoverModelManifests}, which walks each of its folders the same way.
  */
 export function discoverManifests(manifestsDir: string): DiscoveryResult {
+  const { manifests, unsupported, errors } = walkManifestFolder(manifestsDir, null)
+  return { manifests, unsupported, errors }
+}
+
+/** An overlay file whose id the bundle holds (F-28): not listed, no error, never logged. */
+export interface ShadowedManifest {
+  id: string
+  /** The overlay file, absolute. */
+  file: string
+}
+
+export interface ModelDiscoveryResult extends DiscoveryResult {
+  /** The overlay's files shadowed by the bundle's ids (#1062: none of them is an error). */
+  shadowed: ShadowedManifest[]
+}
+
+/**
+ * One folder's F-23 walk. With `shadowIds` (the bundle's ids, when the folder is the overlay), a file whose id is in
+ * the set is shadowed before any other rule sees it: a usable or newer entry by its id, and a file that does not
+ * validate when it parses to a mapping whose `id` is a non-empty string in the set (compared as written). Everything
+ * else is F-23 as built, so a folder with no shadowed file reads exactly as `discoverManifests` reads it.
+ */
+function walkManifestFolder(manifestsDir: string, shadowIds: ReadonlySet<string> | null): ModelDiscoveryResult {
   const manifests: DiscoveredManifest[] = []
   const unsupported: DiscoveredUnsupported[] = []
   const errors: string[] = []
+  const shadowed: ShadowedManifest[] = []
+  const shadows = (id: string): boolean => shadowIds !== null && shadowIds.has(id)
+  /** A file that does not validate, shadowed by the id it states (#1062, record recheck m12). */
+  const rawIdShadows = (raw: unknown): string | null => {
+    if (shadowIds === null || raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null
+    const id = (raw as Record<string, unknown>).id
+    return typeof id === 'string' && id !== '' && shadowIds.has(id) ? id : null
+  }
   const seenIds = new Map<string, string>() // the manifests this app can use
   const seenNewer = new Map<string, string>() // #847: the entries for a newer HilbertRaum
   const timed = perfEnabled()
@@ -233,7 +312,13 @@ export function discoverManifests(manifestsDir: string): DiscoveryResult {
     if (manifestNeedsNewerApp(raw, manifestAppVersion) || declaresUnknownRole(raw)) {
       const parsed = parseUnsupportedManifest(raw)
       if (!parsed.ok || !parsed.entry) {
-        errors.push(`${file}: ${parsed.errors.join('; ')}`)
+        const id = rawIdShadows(raw)
+        if (id !== null) shadowed.push({ id, file })
+        else errors.push(`${file}: ${parsed.errors.join('; ')}`)
+        continue
+      }
+      if (shadows(parsed.entry.id)) {
+        shadowed.push({ id: parsed.entry.id, file })
         continue
       }
       const dupOf = seenNewer.get(parsed.entry.id)
@@ -247,7 +332,13 @@ export function discoverManifests(manifestsDir: string): DiscoveryResult {
     }
     const result = validateManifest(raw)
     if (!result.ok || !result.manifest) {
-      errors.push(`${file}: ${result.errors.join('; ')}`)
+      const id = rawIdShadows(raw)
+      if (id !== null) shadowed.push({ id, file })
+      else errors.push(`${file}: ${result.errors.join('; ')}`)
+      continue
+    }
+    if (shadows(result.manifest.id)) {
+      shadowed.push({ id: result.manifest.id, file })
       continue
     }
     const dup = seenIds.get(result.manifest.id)
@@ -277,20 +368,63 @@ export function discoverManifests(manifestsDir: string): DiscoveryResult {
     if (usable) errors.push(`${sourceFile}: duplicate id "${entry.id}" (also in ${usable}, which this app can use)`)
     return !usable
   })
-  return { manifests, unsupported: listed, errors }
+  return { manifests, unsupported: listed, errors, shadowed }
+}
+
+/** The overlay folders whose "cannot be used" line this process has logged (one line per folder per process). */
+const unusableOverlaysLogged = new Set<string>()
+
+/**
+ * App-update F-28 (§6.2 "P8's G-3 values"): the one reader every consumer of a model manifest goes through. The bundle
+ * is walked first and is the authority for its ids (every id its walk lists, usable or newer); the overlay is walked
+ * second, its files of those ids shadowed. `manifests` lists the bundle's, then the overlay's; `unsupported` and
+ * `errors` hold both folders'. An overlay that cannot be used (missing, not a folder, not listable, a walk that throws)
+ * counts as none: the bundle alone, nothing in `errors`, and one content-free app.log line (its cause only, no path),
+ * once per folder per process, since the status poll reads the list. With `bundled` null the overlay is read alone by
+ * F-23's one-folder reader, so its answer is today's for that folder (it throws for one that cannot be read, which every
+ * caller handles). A bundle that cannot be read throws as one folder did. Never logs a shadowed file.
+ */
+export function discoverModelManifests(sources: ManifestSources): ModelDiscoveryResult {
+  if (sources.bundled === null) {
+    return sources.overlay === null
+      ? { manifests: [], unsupported: [], errors: [], shadowed: [] }
+      : { ...discoverManifests(sources.overlay), shadowed: [] }
+  }
+  const bundle = discoverManifests(sources.bundled)
+  if (sources.overlay === null) return { ...bundle, shadowed: [] }
+  const ids = new Set<string>([...bundle.manifests.map((m) => m.manifest.id), ...bundle.unsupported.map((u) => u.manifest.id)])
+  let overlay: ModelDiscoveryResult
+  try {
+    overlay = walkManifestFolder(sources.overlay, ids)
+  } catch (err) {
+    if (!unusableOverlaysLogged.has(sources.overlay)) {
+      unusableOverlaysLogged.add(sources.overlay)
+      const code = (err as { code?: unknown } | null)?.code
+      log.warn('Model manifests: the drive overlay cannot be used, so only the bundled manifests are listed', {
+        cause: typeof code === 'string' && /^E[A-Z]+$/.test(code) ? code : 'other'
+      })
+    }
+    return { ...bundle, shadowed: [] }
+  }
+  return {
+    manifests: [...bundle.manifests, ...overlay.manifests],
+    unsupported: [...bundle.unsupported, ...overlay.unsupported],
+    errors: [...bundle.errors, ...overlay.errors],
+    shadowed: overlay.shadowed
+  }
 }
 
 /**
- * Resolve one manifest by id from `manifestsDir`. Never throws — no dir, no id, no match,
- * or an unreadable dir all read as null (the `resolveModelByRole` precedent).
+ * Resolve one manifest by id from the model sources. Never throws — no sources, no id, no match,
+ * or an unreadable folder all read as null (the `resolveModelByRole` precedent).
  */
 export function findManifestById(
-  manifestsDir: string | null,
+  sources: ManifestSources,
   modelId: string | null
 ): ModelManifest | null {
-  if (!manifestsDir || !modelId) return null
+  if (noManifestSources(sources) || !modelId) return null
   try {
-    const { manifests } = discoverManifests(manifestsDir)
+    const { manifests } = discoverModelManifests(sources)
     return manifests.find((m) => m.manifest.id === modelId)?.manifest ?? null
   } catch {
     return null
@@ -1906,7 +2040,8 @@ function toModelInfo(
 }
 
 export interface BuildModelListOptions {
-  manifestsDir: string
+  /** F-28: the bundle and the drive's overlay, read through {@link discoverModelManifests}. */
+  manifestSources: ManifestSources
   rootPath: string
   developerMode: boolean
   /** Model id currently loaded in a running runtime, if any. */
@@ -2022,7 +2157,7 @@ function newerAppModelInfo(entry: UnsupportedManifest, rootPath: string): ModelI
 
 /** Discover manifests and compute the full ModelInfo[] for the Models screen. */
 export async function buildModelList(opts: BuildModelListOptions): Promise<ModelListResult> {
-  const { manifests, unsupported, errors } = discoverManifests(opts.manifestsDir)
+  const { manifests, unsupported, errors } = discoverModelManifests(opts.manifestSources)
   const all = manifests.map((m) => m.manifest)
   const ram = opts.machineRamGb
   // RAM-best-fit recommendation (it can never point at a RAM-gated model); the §6.5 speed
@@ -2198,8 +2333,8 @@ export interface SelectResult {
  * would write a transcriber id into `activeModelId` (the CHAT slot) and break chat.
  * Refuse with friendly copy instead.
  */
-export function selectModel(db: Db, manifestsDir: string, modelId: string): SelectResult {
-  const { manifests } = discoverManifests(manifestsDir)
+export function selectModel(db: Db, sources: ManifestSources, modelId: string): SelectResult {
+  const { manifests } = discoverModelManifests(sources)
   const found = manifests.find((m) => m.manifest.id === modelId)
   // #930: in the interface language, without the id (users never see ids; the select handler logs it).
   if (!found) throw new Error(tMain('main.models.unknown'))

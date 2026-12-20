@@ -330,10 +330,11 @@ export function registerEngineIpc(
   }
 
   // #842: every engine call below (the status, the install and repair, the update) reads the pins
-  // from `ctx.bundledManifestsDir`, the app's own `runtime-sources.yaml`, never `ctx.manifestsDir`,
-  // which a launcher start points at the drive's copy. A new app on a drive whose manifests were not
-  // refreshed then compared the engine with the drive's old pin, found it current, and never offered
-  // its update. One source for all of them, so the notice never offers what the update would refuse.
+  // from `ctx.bundledManifestsDir`, the app's own `runtime-sources.yaml`, never the drive overlay
+  // (`ctx.manifestSources.overlay`, F-28), which holds the drive's copy. A new app on a drive whose
+  // manifests were not refreshed then compared the engine with the drive's old pin, found it
+  // current, and never offered its update. One source for all of them, so the notice never offers
+  // what the update would refuse.
   const gates = (): DownloadGates => {
     const { policy } = loadPolicy(ctx.paths.configPath, (m) => log.warn(m), { isDev: ctx.isDev })
     const settingAllows = ctx.workspace.isUnlocked() && getSettings(ctx.db).allowNetwork
@@ -473,7 +474,7 @@ export function registerEngineIpc(
   // this registrar (the setting reads as off while locked, so a locked install is refused).
   const ocrSources = () => ({
     rootPath: ctx.paths.rootPath,
-    manifestsDir: ctx.manifestsDir ?? null,
+    overlayManifestsDir: ctx.manifestSources.overlay,
     bundledManifestsDir: ctx.bundledManifestsDir
   })
 

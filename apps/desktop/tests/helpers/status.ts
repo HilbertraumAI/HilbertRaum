@@ -230,6 +230,10 @@ export function preparedDrive(
     outcome: null,
     lastAttempt: null,
     olderThanDrive: null,
+    // App-update T8.3 (record §5.7 `appDamaged`, P8 adds): no system found damaged by this process's after-update check.
+    appDamaged: null,
+    // App-update T7.5b (record §5.7 `drive.goBack`, P8 adds): "Go back" not offered.
+    goBack: null,
     ...over
   }
 }
@@ -244,10 +248,16 @@ export function readyDrive(
 }
 
 /** An outcome notice of `status.drive.outcome` for `code` (T7.9 part C): `{ retry }` for `UPD-HELPER-BLOCKED`, the line's
- *  own code for `UPD-UNKNOWN-RESULT`, else no parameters. */
+ *  own code for `UPD-UNKNOWN-RESULT`, `{ to }` (and `retry` for the blocked one) for a "Go back" outcome (P8, T7.5b),
+ *  else no parameters. */
 export function outcomeOf(code: UpdateOutcome['code'], version = '0.2.0', retry = false): UpdateOutcome {
   if (code === 'UPD-HELPER-BLOCKED') return { code, version, params: { retry } }
   if (code === 'UPD-UNKNOWN-RESULT') return { code, version, params: { code: 'a-later-code' } }
+  // P8 (T7.5b): a "Go back" outcome names the version it went back to: null (none read) where the type admits it, else
+  // 0.1.0 (part B: `UPD-GO-BACK-IO-ERROR` and `UPD-GO-BACK-SYNCED` always name it, record §5.8 "F-20 (P8 adds)").
+  if (code === 'UPD-GO-BACK-BLOCKED') return { code, version, params: { to: null, retry } }
+  if (code === 'UPD-GO-BACK-TIMEOUT') return { code, version, params: { to: null } }
+  if (code === 'UPD-GO-BACK-IO-ERROR' || code === 'UPD-GO-BACK-SYNCED') return { code, version, params: { to: '0.1.0' } }
   return { code, version, params: {} }
 }
 
@@ -271,6 +281,8 @@ export interface NoticeStanding {
   readonly policy?: string
   readonly reminder?: string
   readonly olderThanDrive?: string
+  /** App-update T8.3 (notices/codes-p8.json `appDamaged`): `UPD-APP-DAMAGED` for these systems (`status.drive.appDamaged`). */
+  readonly appDamaged?: ReadonlyArray<'win32' | 'darwin' | 'linux'>
 }
 
 /** places.json `mayShow`'s items, each as one thing standing alone, and the code a place that may show it shows. */
@@ -298,7 +310,7 @@ export function standingStatus(standing: NoticeStanding): UpdatesStatus {
   const lineVersion = '0.2.0'
   let offer: UpdateOffer | null = null
   if (standing.offer === 'UPD-READY') offer = { kind: 'ready', version: standing.updated !== undefined ? '0.2.1' : '0.2.0' }
-  else if (standing.offer === 'UPD-CONTINUE') offer = { kind: 'continue', version: null }
+  else if (standing.offer === 'UPD-CONTINUE') offer = { kind: 'continue', version: null, mode: 'forward', to: null }
   else if (standing.offer !== undefined) throw new Error(`no offer ${standing.offer}`)
   // R-13 (outcome.ts `retryOf`): the offer names the line's version, or is a `continue` that names none.
   const retry = offer !== null && (offer.version === lineVersion || (offer.kind === 'continue' && offer.version === null))
@@ -308,7 +320,8 @@ export function standingStatus(standing: NoticeStanding): UpdatesStatus {
     ...(standing.updated !== undefined ? { updated: { version: running, summary: null } } : {}),
     ...(standing.sweep !== undefined ? { notice: { code: 'UPD-FILE-DAMAGED-ON-DRIVE', params: {} } } : {}),
     ...(standing.policy !== undefined ? { policy: { install: 'allowed', maxVersion: null, file: 'unreadable' } } : {}),
-    ...(standing.olderThanDrive !== undefined ? { olderThanDrive: { version: '0.3.0' } } : {})
+    ...(standing.olderThanDrive !== undefined ? { olderThanDrive: { version: '0.3.0' } } : {}),
+    ...(standing.appDamaged !== undefined ? { appDamaged: { systems: [...standing.appDamaged] } } : {})
   })
   if (offer?.kind === 'ready') drive = { ...drive, staged: { version: offer.version }, offer }
   else if (offer?.kind === 'continue') drive = { ...drive, inProgress: true, offer }

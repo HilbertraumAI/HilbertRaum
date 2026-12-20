@@ -1176,6 +1176,8 @@ before an unlock, so copy them before you close the app.
   screen if the drive is read-only, low on space, or slow (none of these block you, except a drive
   the app cannot create its folders on: see **"The app could not start"** above).
 - If the drive was just prepared, confirm `config/drive.json` exists at the drive root.
+- Right after **Go back to version {version}**, the previous version doesn't start: see "The previous
+  version doesn't start after Go back" under "Going back to the previous version" below.
 
 ---
 
@@ -1379,6 +1381,103 @@ screen's **Updates and help…** also show the **Last update attempt**.
 | `UPD-SYNCED-FOLDER` | The update stopped because the HilbertRaum folder is kept in sync with an online storage service. Nothing was installed. | As in the first table. |
 | `UPD-UNKNOWN-RESULT` | The last update attempt ended in a way this version doesn't know (its code is in the message), probably written by a newer version. | To install a newer version, use its update file. |
 | `UPD-HELPER-BLOCKED` | The update couldn't start on this computer (the table above). | As above. |
+| `UPD-APP-DAMAGED` | "HilbertRaum for {systems} on this drive is damaged or incomplete.": after the update, HilbertRaum compared its apps on the drive with the update they came from, and the app for the systems named (Windows, Mac, Linux) doesn't match, or something other than a file (a folder or a link) stands where that system's start file belongs. | Two steps: first go back to the previous version in **Settings → Updates** (**Go back to version {version}**, below), then install the new version again from its update file; if you no longer have that file, download it from the update page. When **Go back to version {version}** isn't offered, HilbertRaum can't repair this from here: a security program on this computer (an antivirus program, for example) may be changing files on the drive, so try another computer or ask your IT administrator. |
+
+**The "After the update" card.** In the first run after an update, the message "HilbertRaum was
+updated to version {version}." stands on the Home screen and at the top of the AI Model screen as one
+card. When the new version brings models you can download, or changes something about the models on
+your drive, the card also lists them under **{count} new models are available** and **Changes to
+your models**; on the Home screen, **Go to AI Model** opens the AI Model screen (at **Browse models**
+when new models are listed). Downloading a model needs internet access. The card's lines about models
+stay at later starts until you close the card with **Dismiss** (x) on this computer. What its lines
+mean:
+
+- "… must be downloaded again after the update": the new version needs other files for that model
+  than the ones on the drive; the model can't be used until they are downloaded, at the model under
+  **On this drive** on the AI Model screen (or under **Browse models**).
+- "… is no longer available for download. The copy on this drive keeps working.": nothing to do.
+- "HilbertRaum now includes a model with the same ID as your own model definition {id}, and uses its
+  own.": you once added a model definition of your own, as a file of its own in the drive's
+  `model-manifests` folder, under an ID that HilbertRaum now ships itself. HilbertRaum uses its own. To
+  keep using yours, save your file under a different ID (its `id:` line). A change you made inside one
+  of HilbertRaum's own model definitions, or a copy of one under the same ID, gets no line: HilbertRaum
+  uses its own definition.
+
+**The new version also updates its own files on the drive** (the guides in `docs`, the list of models
+in `model-manifests` and the license files) after its first start. A file you changed is kept as it is.
+A file you put back by hand to an older version that HilbertRaum once shipped counts as HilbertRaum's
+own, unchanged file and is replaced by the new version's. The start files (**Start HilbertRaum**) are
+different: the update itself replaces them, also one you changed (a copy of your changed file is kept
+in the drive's `updates/previous` folder), and going back doesn't bring your changes back.
+
+### Going back to the previous version
+
+After an update, **Go back to version {version}** (under **Previous version**) stands in **Settings →
+Updates**, on the unlock screen under **Updates and help…**, and on the card shown when HilbertRaum
+could not start. It is offered once the new version has started properly on any computer, while the
+version before the update is still on the drive (until the next update replaces it), on a drive set up
+for HilbertRaum. After a normal start it can take a moment to appear, while HilbertRaum finishes its
+work on the drive after the update; on the card shown when HilbertRaum could not start it doesn't wait
+for that work. Going back changes the whole drive: every system on it (Windows, Mac, Linux) then has
+the previous version, and HilbertRaum's own files on the drive go back with it, except the start files
+and a file you changed. Your workspace, your models and the AI engine stay as they are. The result is
+`UPD-WENT-BACK` (the table above) when it worked.
+
+When going back can't be done right now, the message starts with "HilbertRaum can’t go back to
+version {version} right now. You keep using version {runningVersion}." (when HilbertRaum knows the
+version it would go back to) and goes on with one of the codes of the first two tables, with the same
+advice (for example `UPD-SYNCED-FOLDER`, `UPD-CANT-WRITE-DRIVE`, `UPD-DRIVE-READ-ONLY`,
+`UPD-DRIVE-FULL`, `UPD-POLICY-MANAGED` or `UPD-POLICY-INVALID`: a drive whose policy manages updates,
+or whose policy file can't be read, can't go back either). `UPD-IN-PROGRESS` reads differently when
+the unfinished change is itself a going back: "Going back to the previous version was started on this
+drive and isn’t finished yet. It has to be finished first.", with the advice to choose **Continue
+going back to version {version}** (below). The codes of going back itself:
+
+| Reference | What it means | What to do |
+|---|---|---|
+| `UPD-GO-BACK-NOT-DRIVE-APP` | This copy of HilbertRaum isn't the one **Start HilbertRaum** on this drive opens, so it can't go back. Nothing was changed. | Quit this copy, double-click **Start HilbertRaum** on the drive, and go back to the previous version from there. |
+| `UPD-GO-BACK-BLOCKED` | Going back couldn't start on this computer: a security program (an antivirus program, for example) may be blocking it. Your workspace is unchanged. When this happens after HilbertRaum's window has closed (HilbertRaum is still running then), a box says "Going back couldn’t start." and HilbertRaum closes; the next start from the drive shows this message. | **Try again on this computer** (up to three times in all); then restart the computer and start HilbertRaum from the drive to try once more. If it still can't start, use the drive on another computer and go back there, or ask your IT administrator. |
+| `UPD-GO-BACK-IO-ERROR` | Going back couldn't be finished, because files on the drive couldn't be changed. You are still on the newer version. Your workspace is unchanged. | Check that the drive is connected, isn't write-protected and has free space; then go back once more in **Settings → Updates** (or, before you unlock, under **Updates and help…**). If it keeps happening, a security program may be blocking changes: try another computer or ask your IT administrator. |
+| `UPD-GO-BACK-TIMEOUT` | Going back isn't finished yet, because HilbertRaum didn't close in time. Your workspace is unchanged. | Choose **Continue going back to version {version}** (close the message first if you can't see the button). If that doesn't help, restart the computer, then double-click **Start HilbertRaum** on the drive: that continues it too. |
+| `UPD-GO-BACK-SYNCED` | The HilbertRaum folder is kept in sync with an online storage service, so HilbertRaum can't go back there. You are still on the newer version. | Quit HilbertRaum, move the whole HilbertRaum folder to a USB drive or a folder that isn't synced, start it from there and try again. |
+
+A going back that was started and isn't finished shows **Continue going back to version {version}**
+(under the code `UPD-CONTINUE`); double-clicking **Start HilbertRaum** on the drive continues it too. While it
+stands, a new going back or update answers `UPD-IN-PROGRESS`. After a going back that left the apps
+on the newer version (`UPD-GO-BACK-BLOCKED` and `UPD-GO-BACK-SYNCED` stop before the apps are moved;
+`UPD-GO-BACK-IO-ERROR` puts back what it had moved), the next start of the newer version sets its own
+files on the drive right again, and **Go back to version {version}** is offered again.
+
+**The previous version doesn't start after Go back.** HilbertRaum doesn't check the previous version's
+app again before it goes back to it. If that app was damaged while it lay on the drive, it doesn't
+start. To get the newer version back on this kind of computer: delete the previous version's app file
+for this system at the drive's top level (on Windows `HilbertRaum-<version>-portable.exe`, on a Mac
+`HilbertRaum-<version>-mac-arm64.app.zip`, on Linux the `.AppImage`), leave everything in `updates`
+as it is, and double-click **Start HilbertRaum**: with no app at the top level for this system, it
+brings back the one kept in `updates/previous` (the version you went back from). The other systems'
+apps on the drive stay as they are. If you are unsure, run the launcher with `/check` or `--check`
+first ("Two app versions on the drive" above) and ask for support.
+
+**The drive record is never written.** After an update, the new version notes on the drive, in
+`config/drive-release.json`, that its work on the drive is done. When it can't write that file for a
+lasting reason, it does that work again at every start, which checks every app (and, when it gets as
+far as building the record, every app again, the start files and the whole `runtime` folder too) and
+makes each start slower. **Copy update details
+for support** then shows a line
+`release-written … result=not-written` with a reason: `not-a-file` (something other than a file, for
+example a folder, stands at `config/drive-release.json`: move it away), `not-a-folder` (`config` on the
+drive is not a plain folder: ask for support) or `too-large` (the record would be larger than 1 MiB:
+ask for support). A drive that can't be written at all is described under "An update on a drive that
+cannot be written" above.
+
+**On a Mac, an older HilbertRaum drive unpacks again after a newer one was used.** A Mac keeps the unpacked copies of
+HilbertRaum in one folder per Mac account (`~/Library/Caches/HilbertRaum/`). After an update, each
+start of the new version removes the unpacked copies of older versions there, except the version
+that **Go back to version {version}** would return to. If you use two HilbertRaum drives of different versions under the same
+Mac account, the newer one's start therefore removes the older one's copy, and the older drive's next
+start unpacks it again (a Terminal window, and a longer start). This costs time only; nothing is lost.
+Support may see a line `cache-pruned caches=<n> partials=<n> kept=<n>` in the drive's support log:
+`kept` counts copies HilbertRaum could not remove this time; it tries again at the next start.
 
 ### Reminders and the drive's policy file
 
@@ -1407,6 +1506,11 @@ find it in the list, and turn it **on**. (Built-in skills are on already.) If it
 check that the folder contains a `SKILL.md` file at its top level, then close HilbertRaum and start it
 again. The app looks for new skill folders only once each time it starts (soon after you unlock), so
 a folder you copy in after that shows up only after a restart.
+
+Put your own skills only in `user-skills/`. HilbertRaum reads its built-in skills from inside the app
+itself, not from the drive's `app-skills/` folder, so a skill folder added there is not read. If a newer
+version of HilbertRaum brings a built-in skill with the same ID as one of yours, the built-in one is
+used and yours is switched off; to keep using yours, give it a different ID.
 
 ---
 

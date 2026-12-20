@@ -320,7 +320,74 @@ export const SECURITY_TEXT: readonly string[] = [
   'updates.lastAttempt.unknown',
   // "Copy update details for support": what the copied text holds, and the support contact line beside the button.
   'updates.support.what',
-  'updates.support.contact'
+  'updates.support.contact',
+  // App-update T8.7a part A, PR-8a's legal-sensitive texts by exact key (legal-sensitive in the approved P8 deck,
+  // T8.C keys-en-de.json; headings, buttons, the busy and checking lines and the new-models lines stay out). The
+  // "Updated to version" help that names the downloads (`UPD-UPDATED`);
+  'updates.outcome.updated.helpWithNews',
+  // the "After the update" card's model lines: download again (with and without the size), why, withdrawn, shadowed;
+  'updates.after.models.redownload',
+  'updates.after.models.redownloadNoSize',
+  'updates.after.models.redownloadHint',
+  'updates.after.models.withdrawn',
+  'updates.after.models.shadowed',
+  // the go-back card's text, and its lines: confirmation no longer valid, can't go back right now;
+  'updates.goBack.text',
+  'updates.goBack.expired',
+  'updates.goBack.failed',
+  // the go-back question: its text, what goes back, what it costs, the Mac line;
+  'updates.goBack.dialog.text',
+  'updates.goBack.dialog.kept',
+  'updates.goBack.dialog.cost',
+  'updates.goBack.dialog.mac',
+  // a task still running: the OCR, translation and several-tasks texts, and the help;
+  'updates.goBack.taskRunning.text.ocr',
+  'updates.goBack.taskRunning.text.translation',
+  'updates.goBack.taskRunning.text.several',
+  'updates.goBack.taskRunning.help',
+  // unsaved work: text and help;
+  'updates.goBack.unsaved.text',
+  'updates.goBack.unsaved.help',
+  // the refusal's lead sentence, and not the copy Start HilbertRaum opens (`UPD-GO-BACK-NOT-DRIVE-APP`): text and help;
+  'updates.goBack.refusedLead',
+  'updates.goBack.notDriveApp.text',
+  'updates.goBack.notDriveApp.help',
+  // going back blocked (`UPD-GO-BACK-BLOCKED`): the notice's text (with and without the version) and help, the
+  // main-process dialog's title and text;
+  'updates.goBack.blocked.text',
+  'updates.goBack.blocked.textNoVersion',
+  'updates.goBack.blocked.help',
+  'main.dialog.goBackBlocked.title',
+  'main.dialog.goBackBlocked.text',
+  // files on the drive couldn't be changed (`UPD-GO-BACK-IO-ERROR`): text and help;
+  'updates.goBack.ioError.text',
+  'updates.goBack.ioError.help',
+  // HilbertRaum didn't close in time (`UPD-GO-BACK-TIMEOUT`): text and help, each with and without the version;
+  'updates.goBack.timeout.text',
+  'updates.goBack.timeout.textNoVersion',
+  'updates.goBack.timeout.help',
+  'updates.goBack.timeout.helpNoVersion',
+  // the HilbertRaum folder kept in sync online (`UPD-GO-BACK-SYNCED`): text and help;
+  'updates.goBack.synced.text',
+  'updates.goBack.synced.help',
+  // "Continue going back": text (with and without the version), help, and the sentence beside another line;
+  'updates.goBack.continue.text',
+  'updates.goBack.continue.textNoVersion',
+  'updates.goBack.continue.help',
+  'updates.goBack.continue.stillFinish',
+  // going back started and not finished (`UPD-IN-PROGRESS`): text, and help with and without the version;
+  'updates.goBack.inProgress.text',
+  'updates.goBack.inProgress.help',
+  'updates.goBack.inProgress.helpNoVersion',
+  // HilbertRaum on the drive damaged or incomplete (`UPD-APP-DAMAGED`): text, help, help when it can't go back;
+  'updates.outcome.appDamaged.text',
+  'updates.outcome.appDamaged.help',
+  'updates.outcome.appDamaged.helpNoGoBack',
+  // the "Last update attempt" line's four go-back values.
+  'updates.lastAttempt.goBackBlocked',
+  'updates.lastAttempt.goBackIoError',
+  'updates.lastAttempt.goBackTimeout',
+  'updates.lastAttempt.goBackSynced'
 ]
 
 const isSecurityText = (key: string): boolean =>

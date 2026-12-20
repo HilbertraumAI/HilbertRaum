@@ -1,0 +1,234 @@
+{
+  "contract": "F-20 (P8 adds) and F-14 (P8 adds): P8's six codes (record 1.6; 5.8 table B.9 and \"F-20 (P8 adds)\"; 5.7 \"One notice at a time\", \"The outcome notices' buttons\", \"The notice channel\", \"When a shown notice is logged\", \"'Last update attempt'\", \"The notices that carry \\\"Copy details for support\\\"\"; 6.9 \"The re-verification (2a)\"; 6.10 \"The refusals' texts\"). An addendum to codes.json (whose rows stand unchanged): T8.0g, written from the record alone at b41b1f61 (PROVENANCE-p8.md)",
+  "schema": "schema.md",
+  "b9": [
+    {
+      "code": "UPD-APP-DAMAGED",
+      "key": "updates.outcome.appDamaged"
+    },
+    {
+      "code": "UPD-GO-BACK-NOT-DRIVE-APP",
+      "key": "updates.goBack.notDriveApp"
+    },
+    {
+      "code": "UPD-GO-BACK-BLOCKED",
+      "key": "updates.goBack.blocked"
+    },
+    {
+      "code": "UPD-GO-BACK-IO-ERROR",
+      "key": "updates.goBack.ioError"
+    },
+    {
+      "code": "UPD-GO-BACK-TIMEOUT",
+      "key": "updates.goBack.timeout"
+    },
+    {
+      "code": "UPD-GO-BACK-SYNCED",
+      "key": "updates.goBack.synced"
+    }
+  ],
+  "appDamaged": {
+    "code": "UPD-APP-DAMAGED",
+    "from": "status.drive.appDamaged not null (6.9 (2a)); no last-result.txt line",
+    "keys": {
+      "text": "updates.outcome.appDamaged.text",
+      "help": "updates.outcome.appDamaged.help while \"Go back\" is offered, else updates.outcome.appDamaged.helpNoGoBack"
+    },
+    "params": "{ systems }",
+    "rank": "outcome: right after the sweep's UPD-FILE-DAMAGED-ON-DRIVE, before UPD-UPDATED",
+    "places": [
+      "Home",
+      "Settings > Updates"
+    ],
+    "never": [
+      "the unlock card"
+    ],
+    "buttons": [],
+    "copyButton": true,
+    "closed": "closes it for the run and writes nothing"
+  },
+  "goBackOutcomes": [
+    {
+      "code": "UPD-GO-BACK-BLOCKED",
+      "from": "a helper-blocked line with mode=back (5.8 \"F-20 (P8 adds)\"); also the refusal UPD-HELPER-BLOCKED answered to a back call (6.10)",
+      "keys": {
+        "text": "updates.goBack.blocked.text",
+        "help": "updates.goBack.blocked.help",
+        "textNoVersion": "updates.goBack.blocked.textNoVersion"
+      },
+      "params": "{ to, retry }",
+      "rank": "failure",
+      "buttons": [
+        {
+          "key": "updates.outcome.helperBlocked.retry",
+          "label": "Try again on this computer",
+          "when": "params.retry: the line names this computer and boot and \"Go back\" is offered now",
+          "does": "the back call",
+          "notWhere": "\"Go back\" stands in the same place (Home, the unlock card)"
+        }
+      ],
+      "lastAttempt": "updates.lastAttempt.goBackBlocked",
+      "copyButton": true,
+      "places": "as the forward outcomes' (codes.json)",
+      "closed": "counts and writes last-result.seen as its forward twin's does (the line it was read from)"
+    },
+    {
+      "code": "UPD-GO-BACK-IO-ERROR",
+      "from": "an io-error line whose version is the running version, read while updates/previous/ holds a target by \"Go back\"'s folder test",
+      "keys": {
+        "text": "updates.goBack.ioError.text",
+        "help": "updates.goBack.ioError.help"
+      },
+      "params": "{ to }",
+      "rank": "failure",
+      "buttons": [],
+      "lastAttempt": "updates.lastAttempt.goBackIoError",
+      "copyButton": true,
+      "places": "as the forward outcomes' (codes.json)",
+      "closed": "counts and writes last-result.seen as its forward twin's does (the line it was read from)"
+    },
+    {
+      "code": "UPD-GO-BACK-TIMEOUT",
+      "from": "a timeout line, shown only while updates/applying/ exists, whose applying/handoff.txt mode line reads back; to its to line",
+      "keys": {
+        "text": "updates.goBack.timeout.text",
+        "help": "updates.goBack.timeout.help",
+        "textNoVersion": "updates.goBack.timeout.textNoVersion",
+        "helpNoVersion": "updates.goBack.timeout.helpNoVersion"
+      },
+      "params": "{ to }",
+      "rank": "failure",
+      "buttons": [],
+      "lastAttempt": "updates.lastAttempt.goBackTimeout",
+      "copyButton": true,
+      "places": "as the forward outcomes' (codes.json)",
+      "closed": "counts and writes last-result.seen as its forward twin's does (the line it was read from)"
+    },
+    {
+      "code": "UPD-GO-BACK-SYNCED",
+      "from": "a synced-folder line whose version is the running version, read while updates/previous/ holds a target",
+      "keys": {
+        "text": "updates.goBack.synced.text",
+        "help": "updates.goBack.synced.help"
+      },
+      "params": "{ to }",
+      "rank": "outcome",
+      "buttons": [],
+      "lastAttempt": "updates.lastAttempt.goBackSynced",
+      "copyButton": true,
+      "places": "as the forward outcomes' (codes.json)",
+      "closed": "counts and writes last-result.seen as its forward twin's does (the line it was read from)"
+    }
+  ],
+  "notDriveApp": {
+    "code": "UPD-GO-BACK-NOT-DRIVE-APP",
+    "from": "the refusal UPD-NOT-DRIVE-APP answered to a back call (6.10 \"The refusals' texts\"); never a last-result.txt line and never a notice of the channel",
+    "keys": {
+      "text": "updates.goBack.notDriveApp.text",
+      "help": "updates.goBack.notDriveApp.help"
+    },
+    "copyButton": true,
+    "handoffRefusedCode": "UPD-NOT-DRIVE-APP"
+  },
+  "ranks": {
+    "why": "5.7 \"One notice at a time\" (P8): the go-back outcomes rank as their codes do; UPD-APP-DAMAGED inside the outcome rank after the sweep's notice and before UPD-UPDATED; Home's slot never chooses UPD-UPDATED",
+    "failure": [
+      "UPD-HELPER-BLOCKED",
+      "UPD-IO-ERROR",
+      "UPD-TIMEOUT",
+      "UPD-GO-BACK-BLOCKED",
+      "UPD-GO-BACK-IO-ERROR",
+      "UPD-GO-BACK-TIMEOUT"
+    ],
+    "outcomeInThisOrder": [
+      [
+        "UPD-FILE-DAMAGED-ON-DRIVE"
+      ],
+      [
+        "UPD-APP-DAMAGED"
+      ],
+      [
+        "UPD-UPDATED (Settings > Updates only)"
+      ],
+      [
+        "UPD-FALLBACK",
+        "UPD-FALLBACK-AGAIN",
+        "UPD-BLOCKED",
+        "UPD-RESTORED",
+        "UPD-INCOMPLETE",
+        "UPD-WENT-BACK",
+        "UPD-UNKNOWN-RESULT",
+        "UPD-SYNCED-FOLDER",
+        "UPD-GO-BACK-SYNCED"
+      ]
+    ],
+    "homeSlotNeverChooses": "UPD-UPDATED"
+  },
+  "channelCodes": {
+    "why": "5.7 \"The notice channel\" (P8): the five that are notices join the closed list: 26 codes; the notice line's code list is this list",
+    "list": [
+      "UPD-FILE-DAMAGED-ON-DRIVE",
+      "UPD-POLICY-UNREADABLE",
+      "UPD-AGE-REMINDER",
+      "UPD-SUPPORT-ENDED",
+      "UPD-SUPPORT-ENDED-LONG-AGO",
+      "UPD-MAC-CACHE-COPY",
+      "UPD-READY",
+      "UPD-CONTINUE",
+      "UPD-OLDER-THAN-DRIVE",
+      "UPD-UPDATED",
+      "UPD-FALLBACK",
+      "UPD-FALLBACK-AGAIN",
+      "UPD-WENT-BACK",
+      "UPD-INCOMPLETE",
+      "UPD-TIMEOUT",
+      "UPD-IO-ERROR",
+      "UPD-HELPER-BLOCKED",
+      "UPD-BLOCKED",
+      "UPD-RESTORED",
+      "UPD-UNKNOWN-RESULT",
+      "UPD-SYNCED-FOLDER",
+      "UPD-APP-DAMAGED",
+      "UPD-GO-BACK-BLOCKED",
+      "UPD-GO-BACK-IO-ERROR",
+      "UPD-GO-BACK-TIMEOUT",
+      "UPD-GO-BACK-SYNCED"
+    ],
+    "count": 26,
+    "mainChecks": {
+      "UPD-APP-DAMAGED": "status.drive.appDamaged not null",
+      "UPD-GO-BACK-BLOCKED": "the outcome",
+      "UPD-GO-BACK-IO-ERROR": "the outcome",
+      "UPD-GO-BACK-TIMEOUT": "the outcome",
+      "UPD-GO-BACK-SYNCED": "the outcome"
+    },
+    "closedWrites": {
+      "goBackOutcome": "last-result.seen, as its forward twin's",
+      "UPD-APP-DAMAGED": "nothing"
+    }
+  },
+  "supportReferenceCodes": {
+    "why": "5.7 \"The notices that carry \\\"Copy details for support\\\"\" (P8 adds): appended at the list's end in this order, so every code before them keeps its place; 1.6 (T8.0g Q4): the five that are notices join the code list of update.log's notice event (channelCodes), and UPD-GO-BACK-NOT-DRIVE-APP, a refusal's reference code only, joins no update.log list",
+    "appendInThisOrder": [
+      "UPD-APP-DAMAGED",
+      "UPD-GO-BACK-NOT-DRIVE-APP",
+      "UPD-GO-BACK-BLOCKED",
+      "UPD-GO-BACK-IO-ERROR",
+      "UPD-GO-BACK-TIMEOUT",
+      "UPD-GO-BACK-SYNCED"
+    ]
+  },
+  "lastAttempt": {
+    "why": "5.7 \"'Last update attempt'\" (P8 adds): mode back for a line read as a reverse apply's, with to its target; the line shows the go-back text of its code, {version} from to and {runningVersion} the line's version",
+    "byCode": {
+      "helper-blocked": "updates.lastAttempt.goBackBlocked",
+      "io-error": "updates.lastAttempt.goBackIoError",
+      "timeout": "updates.lastAttempt.goBackTimeout",
+      "synced-folder": "updates.lastAttempt.goBackSynced"
+    },
+    "params": {
+      "version": "to",
+      "runningVersion": "the line's version"
+    }
+  }
+}

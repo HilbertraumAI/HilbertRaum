@@ -1781,7 +1781,7 @@ describe('status.offer: held only while it agrees with the service\u{2019}s own 
     await h.service.status()
     mkdirSync(h.drive.at('updates/applying'))
     h.mono.value += 250
-    expect(await offerOf(h), 'no handoff.txt: an offer that names no version').toEqual({ kind: 'continue', version: null })
+    expect(await offerOf(h), 'no handoff.txt: an offer that names no version').toEqual({ kind: 'continue', version: null, mode: 'forward', to: null })
     rmSync(h.drive.at('updates/applying'), { recursive: true })
     h.mono.value += 250
     const run = tracked(h.service.importFile())
@@ -1858,7 +1858,7 @@ describe('status.outcome and status.lastAttempt: the offer\u{2019}s one read, he
     expect(await notices(h)).toEqual({
       offer: { kind: 'ready', version: '1.1.0' },
       outcome: { code: 'UPD-HELPER-BLOCKED', version: '1.1.0', params: { retry: true } },
-      lastAttempt: { code: 'helper-blocked', version: '1.1.0' }
+      lastAttempt: { code: 'helper-blocked', version: '1.1.0', mode: 'forward', to: null }
     })
     expect(lastResultReads(h)).toBe(1)
     h.mono.value += 249
@@ -1877,9 +1877,9 @@ describe('status.outcome and status.lastAttempt: the offer\u{2019}s one read, he
     h.mono.value += 250
     const reads = lastResultReads(h)
     expect(await notices(h)).toEqual({
-      offer: { kind: 'continue', version: null },
+      offer: { kind: 'continue', version: null, mode: 'forward', to: null },
       outcome: { code: 'UPD-TIMEOUT', version: '1.1.0', params: {} },
-      lastAttempt: { code: 'timeout', version: '1.1.0' }
+      lastAttempt: { code: 'timeout', version: '1.1.0', mode: 'forward', to: null }
     })
     expect(lastResultReads(h) - reads).toBe(1)
   })
@@ -1936,7 +1936,7 @@ describe('status.outcome and status.lastAttempt: the offer\u{2019}s one read, he
     expect(await notices(h), 'the re-import may have removed the staged update: no offer').toEqual({
       offer: null,
       outcome: { code: 'UPD-HELPER-BLOCKED', version: '1.1.0', params: { retry: false } },
-      lastAttempt: { code: 'helper-blocked', version: '1.1.0' }
+      lastAttempt: { code: 'helper-blocked', version: '1.1.0', mode: 'forward', to: null }
     })
     held.release()
     expect(await run.promise).toMatchObject({ kind: 'staged' })
@@ -1992,11 +1992,11 @@ describe('status.outcome and status.lastAttempt: the offer\u{2019}s one read, he
   // R-3's commit: the run still goes after it (the checked file's close); the kept reads stay, the outcome null when the
   // commit appended a `cleared` line (record §4.5 "The cleared line"; `lastAttempt` skips it).
   it.each([
-    ['a commit that appended a cleared line: no outcome, the last attempt stays', 'incomplete 1.1.0 161803398874', { outcome: null, lastAttempt: { code: 'incomplete', version: '1.1.0' } }],
+    ['a commit that appended a cleared line: no outcome, the last attempt stays', 'incomplete 1.1.0 161803398874', { outcome: null, lastAttempt: { code: 'incomplete', version: '1.1.0', mode: 'forward', to: null } }],
     [
       'a commit that appended none: the outcome and the last attempt stay',
       'incomplete 1.0.5 161803398874',
-      { outcome: { code: 'UPD-INCOMPLETE', version: '1.0.5', params: {} }, lastAttempt: { code: 'incomplete', version: '1.0.5' } }
+      { outcome: { code: 'UPD-INCOMPLETE', version: '1.0.5', params: {} }, lastAttempt: { code: 'incomplete', version: '1.0.5', mode: 'forward', to: null } }
     ]
   ] as const)('after the commit, while the run still goes: %s (R-3)', async (_label, line, during) => {
     const closing = gate()
@@ -2248,8 +2248,10 @@ describe('the start step\u{2019}s branches without a row before (record §4.5 "T
       expect(h.start.calls, 'step (2) never ran').toEqual(['readdirSync .', 'lstatSync updates'])
       expect(statusForm(await h.service.status())).toMatchObject({ staged: null, notice: null, sweeping: false })
       // No sweep: no staging call but status's own read of last-result.txt for `outcome` and `lastAttempt` (T7.9 part A,
-      // a recorded changed assertion: `[]` before, when status read the file only for an offer of a staged version).
-      expect(h.staging.calls).toEqual(['lstat updates/last-result.txt'])
+      // a recorded changed assertion: `[]` before, when status read the file only for an offer of a staged version), and
+      // since T7.5b "Go back"'s test of updates/previous/ (record 6.10 "When it is offered", 5.8 "F-20 (P8 adds)"; a
+      // recorded changed assertion: the one lstat before).
+      expect(h.staging.calls).toEqual(['lstat updates/last-result.txt', 'lstat updates/previous'])
       expect(isAbsent(h.drive.at('updates/staging/.incoming-1.2.0'))).toBe(false)
       expect(warn).toHaveBeenCalledWith('Update service: the start step failed', { code: 'EIO', syscall: null })
       expect(JSON.stringify(warn.mock.calls)).not.toContain('secret')
@@ -3167,7 +3169,7 @@ describe('older than the drive: a yes kept while an import or a discard goes (T7
     return { offer: drive.offer, outcome: drive.outcome, lastAttempt: drive.lastAttempt, olderThanDrive: drive.olderThanDrive }
   }
   const INCOMPLETE_105 = { file: 'updates/last-result.txt', data: { text: '\nincomplete 1.0.5 161803398874\n' } }
-  const KEPT = { outcome: { code: 'UPD-INCOMPLETE', version: '1.0.5', params: {} }, lastAttempt: { code: 'incomplete', version: '1.0.5' } }
+  const KEPT = { outcome: { code: 'UPD-INCOMPLETE', version: '1.0.5', params: {} }, lastAttempt: { code: 'incomplete', version: '1.0.5', mode: 'forward', to: null } }
   const holdAtIncoming = (): HarnessOptions => ({
     build: STD_BUILD(),
     dialog: ['file'],

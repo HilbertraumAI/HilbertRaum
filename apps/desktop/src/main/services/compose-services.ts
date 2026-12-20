@@ -8,10 +8,12 @@ import { OCR_ORIENTATION_LANG } from './ocr/orientation'
 import { createSelectedTranslator } from './translation'
 import { resolveModelByRole } from './resolve-model'
 import {
-  discoverManifests,
+  discoverModelManifests,
   findManifestById,
+  noManifestSources,
   type BoundModelStartCheck,
   type DiscoveredManifest,
+  type ManifestSources,
   type ModelStartCheck
 } from './models'
 import { engineFamilyHasHostBuild } from './runtime-download'
@@ -53,8 +55,8 @@ export interface AvailabilityServices {
 export interface ComposeServicesDeps {
   /** Drive root used to resolve binaries + weight paths. */
   rootPath: string
-  /** Resolved model-manifests dir, or null (→ every role falls back to mock/null). */
-  manifestsDir: string | null
+  /** The model manifests' bundle and drive overlay (app-update F-28); neither (→ every role falls back to mock/null). */
+  manifestSources: ManifestSources
   /**
    * Developer build (`!app.isPackaged`). Gates the dev-only `HILBERTRAUM_LLAMA_BIN` /
    * `HILBERTRAUM_WHISPER_BIN` binary overrides (M-5): in a packaged build the sidecar
@@ -130,13 +132,13 @@ function startCheckFor(
   check: ModelStartCheck | undefined,
   model: { id: string } | null,
   role: keyof typeof HASH_BEFORE_FIRST_START,
-  deps: Pick<ComposeServicesDeps, 'manifestsDir' | 'discovered'>
+  deps: Pick<ComposeServicesDeps, 'manifestSources' | 'discovered'>
 ): BoundModelStartCheck | undefined {
   if (!check || !model) return undefined
   const hash = HASH_BEFORE_FIRST_START[role]
   const manifest =
     deps.discovered?.find((d) => d.manifest.id === model.id)?.manifest ??
-    findManifestById(deps.manifestsDir, model.id) ??
+    findManifestById(deps.manifestSources, model.id) ??
     undefined
   return (signal) => check(model.id, { hash, signal, manifest })
 }
@@ -183,7 +185,7 @@ export type ComposeTranscriberDeps = ComposeServicesDeps &
  * lazy; construction spawns nothing).
  */
 export function composeTranslator(deps: ComposeTranslatorDeps, reranker?: Reranker | null): Translator | null {
-  const model = resolveModelByRole(deps.manifestsDir, deps.rootPath, 'translation', {
+  const model = resolveModelByRole(deps.manifestSources, deps.rootPath, 'translation', {
     discovered: deps.discovered
   })
   return createSelectedTranslator({
@@ -263,7 +265,7 @@ export function composeTranscriberSlot(deps: ComposeTranscriberDeps): {
   missing: TranscriberMissing | null
 } {
   const isDev = deps.isDev ?? false
-  const model = resolveModelByRole(deps.manifestsDir, deps.rootPath, 'transcriber', {
+  const model = resolveModelByRole(deps.manifestSources, deps.rootPath, 'transcriber', {
     includeContextTokens: false,
     discovered: deps.discovered
   })
@@ -313,7 +315,7 @@ export interface TranscriberSlot {
   transcriberMissing?: TranscriberMissing | null
   /** Only the drive root is read (binary + weight paths resolve against it). */
   paths: Pick<AppContext['paths'], 'rootPath'>
-  manifestsDir: AppContext['manifestsDir']
+  manifestSources: AppContext['manifestSources']
   bundledManifestsDir: AppContext['bundledManifestsDir']
   isDev: AppContext['isDev']
   /** #913: the start check the refreshed transcriber gets, as at startup. Required (#913 code review). */
@@ -325,7 +327,7 @@ export function refreshTranscriberSlot(ctx: TranscriberSlot): boolean {
     if (!shouldReplaceTranscriber(ctx.transcriber)) return false
     const next = composeTranscriberSlot({
       rootPath: ctx.paths.rootPath,
-      manifestsDir: ctx.manifestsDir,
+      manifestSources: ctx.manifestSources,
       bundledManifestsDir: ctx.bundledManifestsDir,
       isDev: ctx.isDev,
       checkModel: ctx.checkModel
@@ -354,7 +356,7 @@ export function refreshTranscriberSlot(ctx: TranscriberSlot): boolean {
 export function afterModelInstalled(ctx: TranscriberSlot & RearmTargets, modelId: string): void {
   clearModelLoadLatch(modelId)
   refreshTranscriberSlot(ctx)
-  const role = findManifestById(ctx.manifestsDir, modelId)?.role ?? 'unknown'
+  const role = findManifestById(ctx.manifestSources, modelId)?.role ?? 'unknown'
   rearmStartRefusals(ctx, [{ id: modelId, role }])
 }
 
@@ -499,7 +501,7 @@ export async function refreshOcrSlot(
  */
 export function composeServices({
   rootPath,
-  manifestsDir,
+  manifestSources,
   bundledManifestsDir,
   isDev = false,
   gpu,
@@ -516,17 +518,17 @@ export function composeServices({
   // before (the same throw, once per role), minus the redundant re-walks.
   let discovered: DiscoveredManifest[] | undefined
   try {
-    discovered = manifestsDir ? discoverManifests(manifestsDir).manifests : undefined
+    discovered = noManifestSources(manifestSources) ? undefined : discoverModelManifests(manifestSources).manifests
   } catch {
     discovered = []
   }
-  const embeddingModel = resolveModelByRole(manifestsDir, rootPath, 'embeddings', { discovered })
+  const embeddingModel = resolveModelByRole(manifestSources, rootPath, 'embeddings', { discovered })
   const embedder = createSelectedEmbedder({
     rootPath,
     isDev,
     model: embeddingModel,
     // #913 (d2): hashed before its first start in a workspace — damaged vectors would go into the index.
-    checkModel: startCheckFor(checkModel, embeddingModel, 'embeddings', { manifestsDir, discovered }),
+    checkModel: startCheckFor(checkModel, embeddingModel, 'embeddings', { manifestSources, discovered }),
     onSelect: (kind, reason) => {
       log.info('Embedder backend selected', { kind, reason })
       // Measurement-run validity check: an ingestion timed against the mock embedder is
@@ -538,12 +540,12 @@ export function composeServices({
   // otherwise; retrieval then keeps today's ordering byte-identical). `rerankerDevicePosture`
   // is consulted by `rerank()` on every call (Wave 8 ruling (b)(Q)); `rerankerRequestCeiling`
   // gates the CPU posture's request size (Wave 8 ruling (b)(G)).
-  const rerankerModel = resolveModelByRole(manifestsDir, rootPath, 'reranker', { discovered })
+  const rerankerModel = resolveModelByRole(manifestSources, rootPath, 'reranker', { discovered })
   const reranker = createSelectedReranker({
     rootPath,
     isDev,
     model: rerankerModel,
-    checkModel: startCheckFor(checkModel, rerankerModel, 'reranker', { manifestsDir, discovered }),
+    checkModel: startCheckFor(checkModel, rerankerModel, 'reranker', { manifestSources, discovered }),
     onSelect: (kind, reason) => log.info('Reranker backend selected', { kind, reason }),
     devicePosture: rerankerDevicePosture,
     requestCeiling: rerankerRequestCeiling,
@@ -558,7 +560,7 @@ export function composeServices({
   // download or whisper.cpp engine install) so the call sites can never drift.
   const { transcriber, missing: transcriberMissing } = composeTranscriberSlot({
     rootPath,
-    manifestsDir,
+    manifestSources,
     bundledManifestsDir,
     isDev,
     discovered,
@@ -576,7 +578,7 @@ export function composeServices({
   // install path at TG-3). Its own lazy `LlamaServer`, --ctx-size from the manifest, no --jinja.
   // Shares `composeTranslator` with the issue-#40 post-download re-selection so the two call
   // sites can never drift.
-  const translator = composeTranslator({ rootPath, manifestsDir, isDev, gpu, discovered, checkModel }, reranker)
+  const translator = composeTranslator({ rootPath, manifestSources, isDev, gpu, discovered, checkModel }, reranker)
 
   return { embedder, reranker, transcriber, transcriberMissing, ocrEngine, translator }
 }

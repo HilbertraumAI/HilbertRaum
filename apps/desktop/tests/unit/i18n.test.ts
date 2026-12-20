@@ -1348,11 +1348,22 @@ describe('a quoted label is the real one — PR-7b’s update texts (app-update 
   // language quotes it in its own marks. Whatever a text quotes must be, byte for byte, one of the labels it names in
   // the same catalog, in all ten. A language in NAMES_ITS_LABELS must also name each of its labels: each part of T7.6
   // added its two languages when it translated, and PR-6b's "Continue the update" help joined once all ten did.
+  // PR-8a's texts (app-update T8.7a) follow the same rule: the go-back card's questions, refusals and failures name
+  // "Continue going back to version {version}" / "Continue going back", P7's "Let it finish first", "Try again" and
+  // "Not now", the sheet "Updates and help" and the start file; the "After the update" card names the AI Model screen's
+  // "Browse models" and "On this drive". A row's third entry, when it has one, stands for NAMES_ITS_LABELS: PR_8A_NAMES
+  // holds the languages T8.7a has translated, and its part B adds pl, tr, ru and uk (until then their English
+  // placeholder quotes nothing). A row's fourth entry lists labels the text may quote but need not: the stray-quote
+  // check accepts them byte for byte and the naming check ignores them, as for the AI Model screen's rail word
+  // (`nav.models`) that Russian and Ukrainian quote in a screen reference (design-guidelines §7; T8.7a B ruling 1).
   const START_FILE = 'Start HilbertRaum'
   type Label = MessageKey | typeof START_FILE
   const NAMES_ITS_LABELS: readonly UiLanguage[] = ['en', 'de', 'es', 'it', 'fr', 'nl', 'pl', 'tr', 'ru', 'uk']
+  const PR_8A_NAMES: readonly UiLanguage[] = ['en', 'de', 'es', 'it', 'fr', 'nl', 'pl', 'tr', 'ru', 'uk']
   const TO_THE_IMPORT: readonly Label[] = ['gate.updates.title', 'updates.import.button']
-  const TEXTS: ReadonlyArray<readonly [text: MessageKey, labels: readonly Label[]]> = [
+  const TEXTS: ReadonlyArray<
+    readonly [text: MessageKey, labels: readonly Label[], names?: readonly UiLanguage[], mayQuote?: readonly Label[]]
+  > = [
     ['updates.offer.ready.text', ['updates.offer.ready.button']],
     ['updates.offer.ready.help', ['updates.staged.discard']],
     ['updates.offer.ready.helpNoDiscard', ['gate.updates.title', 'updates.staged.discard']],
@@ -1373,7 +1384,21 @@ describe('a quoted label is the real one — PR-7b’s update texts (app-update 
     ['updates.offer.olderThanDrive.help', [START_FILE]],
     ['updates.import.inProgress.help', ['updates.offer.continue.button', START_FILE]],
     // T7.8 A4: X01's twin, while an update started on the drive is to be finished, names "Continue the update" alone.
-    ['main.workspace.newerInProgress', ['updates.offer.continue.button']]
+    ['main.workspace.newerInProgress', ['updates.offer.continue.button']],
+    ['updates.after.newModels.how', ['models.library.browse'], PR_8A_NAMES, ['nav.models']],
+    ['updates.after.models.redownloadHint', ['models.library.onDrive', 'models.library.browse'], PR_8A_NAMES, ['nav.models']],
+    ['updates.goBack.taskRunning.help', ['updates.restart.taskRunning.wait'], PR_8A_NAMES],
+    ['updates.goBack.unsaved.help', ['main.dialog.unsavedReview.tryAgain', 'updates.restart.dialog.notNow'], PR_8A_NAMES],
+    ['updates.goBack.notDriveApp.text', [START_FILE], PR_8A_NAMES],
+    ['updates.goBack.notDriveApp.help', [START_FILE], PR_8A_NAMES],
+    ['updates.goBack.ioError.help', ['gate.updates.title'], PR_8A_NAMES],
+    ['updates.goBack.timeout.help', ['updates.goBack.continue.button', START_FILE], PR_8A_NAMES],
+    ['updates.goBack.timeout.helpNoVersion', ['updates.goBack.continue.buttonNoVersion', START_FILE], PR_8A_NAMES],
+    ['updates.goBack.continue.text', ['updates.goBack.continue.button'], PR_8A_NAMES],
+    ['updates.goBack.continue.textNoVersion', ['updates.goBack.continue.buttonNoVersion'], PR_8A_NAMES],
+    ['updates.goBack.continue.help', [START_FILE], PR_8A_NAMES],
+    ['updates.goBack.inProgress.help', ['updates.goBack.continue.button', START_FILE], PR_8A_NAMES],
+    ['updates.goBack.inProgress.helpNoVersion', ['updates.goBack.continue.buttonNoVersion', START_FILE], PR_8A_NAMES]
   ]
   /** The text inside each pair of quotation marks, any house style ("…", “…”, „…“, «…», French «\u{A0}…\u{A0}»). */
   const quoted = (value: string): string[] =>
@@ -1382,11 +1407,12 @@ describe('a quoted label is the real one — PR-7b’s update texts (app-update 
   it.each(UI_LANGUAGE_CODES)('%s: each text quotes only the labels it names, as the catalog holds them', (code) => {
     const catalog = catalogOf(code)
     const labelOf = (label: Label): string => (label === START_FILE ? START_FILE : catalog[label])
-    for (const [text, labels] of TEXTS) {
+    for (const [text, labels, names = NAMES_ITS_LABELS, mayQuote = []] of TEXTS) {
       const own = labels.map(labelOf)
+      const accepted = [...own, ...mayQuote.map(labelOf)]
       const spans = quoted(catalog[text])
-      expect(spans.filter((span) => !own.includes(span)), `${text}: a quote that is none of "${own.join('", "')}"`).toEqual([])
-      if (!NAMES_ITS_LABELS.includes(code)) continue
+      expect(spans.filter((span) => !accepted.includes(span)), `${text}: a quote that is none of "${accepted.join('", "')}"`).toEqual([])
+      if (!names.includes(code)) continue
       const named = own.filter((label) => (code === 'en' ? catalog[text].includes(label) : spans.includes(label)))
       expect(named, `${text} names each of its labels`).toEqual(own)
     }
@@ -2260,7 +2286,11 @@ const NON_GRAMMATICAL: Readonly<Record<string, { reason: string; keys: readonly 
       // App-update T7.1 part C: the hand-off's re-hash progress, "{pct}%", as updates.run.copying writes it.
       'updates.restart.checking',
       // App-update T6.4b: two formatted sizes (fmtDiskSize), each carrying its unit symbol.
-      'updates.drive.full.sizes'
+      'updates.drive.full.sizes',
+      // App-update T8.10: the "After the update" card's sizes, formatted as the AI Model screen's (fmtDiskGb), each
+      // carrying its unit symbol.
+      'updates.after.newModels.item',
+      'updates.after.models.redownload'
     ]
   },
   amount: {

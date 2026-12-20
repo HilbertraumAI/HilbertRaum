@@ -258,10 +258,12 @@ node_helper() {
 
 write_json() {
   local rel="$1" content="$2" full="$TARGET/$1"
-  if [[ $DRY_RUN -eq 1 ]]; then echo "  + $rel"; return; fi
+  # S-7 (docs/app-updates.md 9.5): the skip test comes first, so a dry run names a file the real run would skip with the
+  # real run's own line, by the real run's own test.
   if [[ -f "$full" && $FORCE -eq 0 ]]; then
     echo "  skip $rel (exists; use --force to overwrite)"; return
   fi
+  if [[ $DRY_RUN -eq 1 ]]; then echo "  + $rel"; return; fi
   printf '%s\n' "$content" > "$full"
   echo "  wrote $rel"
 }

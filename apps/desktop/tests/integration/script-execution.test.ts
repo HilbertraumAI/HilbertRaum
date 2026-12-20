@@ -251,6 +251,17 @@ const SELLABLE_YAML = ((): string => {
 const SELLABLE_EXE = peStandIn()
 const SELLABLE_READ_ME = 'Read me first.\r\n'
 
+/**
+ * The model manifest and the app skill of `sellableDrive()`: the files the test gate tool carries as its checkout's
+ * (T8.9, W-33's M2 half; `testGateTool`), which the real tool, carrying the checkout's own, refuses.
+ */
+const SELLABLE_COPIES = {
+  manifests: {
+    'model-manifests/drive-model.yaml': manifestYaml({ id: 'drive-model', localPath: 'models/chat/drive-model.gguf', sha256: sha256('weight bytes') }, [BUNDLED])
+  },
+  appSkills: { 'app-skills/demo/SKILL.md': '---\nid: demo\n---\n' }
+}
+
 /** A drive that passes every check for win-x64, with one bundled weight and no ocr: block, so a row can flip one input. */
 function sellableDrive(): string {
   const root = scriptRoot('script-sellable-')
@@ -263,12 +274,8 @@ function sellableDrive(): string {
       JSON.stringify({ version: b.version, backend: b.backend, os: b.os, arch: b.arch, binaries: { [b.bin]: hash } })
     )
   }
-  const weight = writeDriveFile(root, 'models/chat/drive-model.gguf', 'weight bytes')
-  writeDriveFile(
-    root,
-    'model-manifests/drive-model.yaml',
-    manifestYaml({ id: 'drive-model', localPath: 'models/chat/drive-model.gguf', sha256: weight }, [BUNDLED])
-  )
+  writeDriveFile(root, 'models/chat/drive-model.gguf', 'weight bytes')
+  for (const [rel, text] of Object.entries({ ...SELLABLE_COPIES.manifests, ...SELLABLE_COPIES.appSkills })) writeDriveFile(root, rel, text)
   // A real drive keeps its manifests in per-role folders, and a folder is what a manifest walk must skip.
   mkdirSync(join(root, 'model-manifests', 'vision'))
   // The Kit's policy (the updates key) and the two files the Kit builder writes last (T3.3b Q-b, T3.8): the release
@@ -276,7 +283,6 @@ function sellableDrive(): string {
   writeDriveFile(root, 'config/policy.json', JSON.stringify(buildPolicyJson({ kit: true }), null, 2))
   writeDriveFile(root, 'config/drive-release.json', `${JSON.stringify({ format: 1, app_version: APP_VERSION }, null, 2)}\n`)
   writeDriveFile(root, 'config/kit-support.txt', F13_STAMP)
-  writeDriveFile(root, 'app-skills/demo/SKILL.md', '---\nid: demo\n---\n')
   mkdirSync(join(root, 'user-skills'))
   // The folders a Kit build lays out empty, and the ones the app creates on first use and may leave empty (#893).
   for (const dir of ['workspace/documents', 'workspace/images', 'workspace/zim-transient', 'logs']) {
@@ -293,11 +299,14 @@ function sellableDrive(): string {
  * T5.10 (W-33's envelope half; docs/app-updates.md §9.5; the T5.10 sheet decisions D1, D9). The real gate tool (out/tools)
  * embeds the checkout's key set and definitions, and no test can sign with a production key, so on a test drive it fails
  * exactly the checks that bind a drive to its release and to the checkout: the envelope, the release files that depend on
- * it, and the definitions (a test drive's yaml is no checkout's). That holds before the key ceremony (an empty set) and
- * after it, so a row that reached SELLABLE through the real tool now holds this, and that the native pre-flight found
- * nothing. The positive (SELLABLE) runs through a gate tool of this tree that trusts a test key (`testGateTool`).
+ * it, and the definitions (a test drive's yaml is no checkout's); since T8.9 (W-33's M2 half) also the app skills and the
+ * manifests, which the tool carries from the checkout too (a test drive's are `SELLABLE_COPIES`), in the checks' order.
+ * That holds before the key ceremony (an empty set) and after it, so a row that reached SELLABLE through the real tool now
+ * holds this, and that the native pre-flight found nothing. The positive (SELLABLE) runs through a gate tool of this tree
+ * that trusts a test key and carries `SELLABLE_COPIES` (`testGateTool`). The version check passes: the rows declare
+ * apps/desktop/package.json's version, the one the real tool carries.
  */
-const RELEASE_BOUND_CHECKS = ['releaseEnvelopeVerified', 'releaseFilesMatch', 'kitDefinitionsMatch']
+const RELEASE_BOUND_CHECKS = ['appSkillsPresent', 'releaseEnvelopeVerified', 'releaseFilesMatch', 'kitDefinitionsMatch', 'kitManifestsMatch']
 /** The checks a gate run printed as FAIL, in its order (the tool's `  FAIL <name>` lines). */
 const failingChecks = (out: string): string[] => [...out.matchAll(/^ {2}FAIL (\w+)\r?$/gm)].map((m) => m[1]!)
 /** The builder's own NOT SELLABLE list (four spaces; the tool's own list has two). */
@@ -311,12 +320,15 @@ const SELLABLE_RELEASE = makeKitRelease({
   definitions: SELLABLE_DEFINITIONS,
   // SELLABLE_YAML's engine pins (SELLABLE_BUILDS), as the payload names them (record §2.4 `engines`; T5.10 review M-2).
   engines: { llama_cpp: 'b9585', whisper_cpp: 'v1.8.6' },
+  copies: SELLABLE_COPIES,
   signer: TEST_SIGNER,
   files: { ...defaultFiles(), apps: { ...defaultFiles().apps, 'win-x64': SELLABLE_EXE }, readMe: Buffer.from(SELLABLE_READ_ME) }
 })
 let testTool: Promise<string> | undefined
-/** This tree's gate tool, built once per file, trusting TEST_SIGNER and carrying `sellableDrive()`'s definitions. */
-const testGateTool = (): Promise<string> => (testTool ??= buildGateTool({ signers: [TEST_SIGNER], definitions: SELLABLE_DEFINITIONS }))
+/** This tree's gate tool, built once per file, trusting TEST_SIGNER and carrying `sellableDrive()`'s definitions and
+ *  (T8.9) its manifest, its app skill and APP_VERSION. */
+const testGateTool = (): Promise<string> =>
+  (testTool ??= buildGateTool({ signers: [TEST_SIGNER], definitions: SELLABLE_DEFINITIONS, copies: SELLABLE_RELEASE.copies }))
 
 /** Rewrites one key of the drive's policy, as a drive owner or a stale build would leave it. */
 function patchPolicy(root: string, section: string, key: string, value: boolean): void {
@@ -629,6 +641,51 @@ for (const leg of SCRIPT_LEGS) {
         expect(JSON.parse(readFileSync(configFile('drive.json'), 'utf8')).product).toBe('HilbertRaum')
         expect(JSON.parse(readFileSync(configFile('policy.json'), 'utf8')).workspace.encryption_required).toBe(true)
       })
+
+      // S-7 (P11a stage A; docs/app-updates.md §9.5, the S-7 row): a dry run names each config file the real run would skip
+      // with the real run's own line, by the real run's own test (it exists, and no force flag), else `+ config/<name>`;
+      // it writes nothing either way. The lines are the record's, word for word.
+      it('a dry run prints the real run’s skip line for an existing config file, + for one it would write, and writes nothing (S-7)', () => {
+        const preparer = `prepare-drive.${leg.ext}`
+        const root = scriptRoot('script-prep-dry-skip-')
+        const force = leg.ext === 'ps1' ? '-Force' : '--force'
+        const skip = (name: string): string => `  skip config/${name} (exists; use ${force} to overwrite)`
+        const plus = (name: string): string => `  + config/${name}`
+        /** Every file under the drive root with its bytes, to show a dry run wrote nothing. */
+        const snapshot = (dir: string, rel = ''): Array<[string, string]> =>
+          readdirSync(join(dir, ...rel.split('/').filter(Boolean)), { withFileTypes: true })
+            .sort((a, b) => (a.name < b.name ? -1 : 1))
+            .flatMap((e): Array<[string, string]> =>
+              e.isDirectory() ? [[`${rel}${e.name}/`, ''], ...snapshot(dir, `${rel}${e.name}/`)] : [[`${rel}${e.name}`, readFileSync(join(dir, ...`${rel}${e.name}`.split('/'))).toString('base64')]]
+            )
+        const lines = (r: ReturnType<typeof leg.run>): string[] => outputOf(r).split(/\r?\n/)
+        const first = leg.run(preparer, [f('Target'), root])
+        expect(first.status, outputOf(first)).toBe(0)
+        writeFileSync(join(root, 'config', 'drive.json'), '{"edited":true}')
+        rmSync(join(root, 'config', 'policy.json'))
+        const before = snapshot(root)
+
+        const dry = leg.run(preparer, [f('Target'), root, f('DryRun')])
+        expect(dry.status, outputOf(dry)).toBe(0)
+        expect(lines(dry)).toContain(skip('drive.json'))
+        expect(lines(dry)).toContain(plus('policy.json'))
+        expect(lines(dry)).not.toContain(plus('drive.json'))
+        expect(snapshot(root), 'a dry run writes nothing').toEqual(before)
+
+        const dryForced = leg.run(preparer, [f('Target'), root, f('DryRun'), f('Force')])
+        expect(dryForced.status, outputOf(dryForced)).toBe(0)
+        expect(lines(dryForced)).toContain(plus('drive.json'))
+        expect(lines(dryForced)).toContain(plus('policy.json'))
+        expect(outputOf(dryForced)).not.toContain('skip config/drive.json')
+        expect(snapshot(root), 'a forced dry run writes nothing either').toEqual(before)
+
+        // The real run the dry run stood for: it skips what the dry run said it would, and writes what it said it would.
+        const real = leg.run(preparer, [f('Target'), root])
+        expect(real.status, outputOf(real)).toBe(0)
+        expect(lines(real)).toContain(skip('drive.json'))
+        expect(readFileSync(join(root, 'config', 'drive.json'), 'utf8')).toBe('{"edited":true}')
+        expect(existsSync(join(root, 'config', 'policy.json'))).toBe(true)
+      })
     })
 
     describe('prepare-drive lays out a drive', () => {
@@ -807,14 +864,50 @@ for (const leg of SCRIPT_LEGS) {
         writeDriveFile(root, 'model-manifests/runtime-sources.yaml', runtimeSourcesYaml(REAL_SHA))
         mkdirSync(join(root, 'runtime', 'llama.cpp', 'win.new'), { recursive: true })
         mkdirSync(join(root, 'runtime', 'llama.cpp', 'linux', 'cpu.old'), { recursive: true })
-        // Not a name the swap uses (the app-update plan's own folder): exact names only.
+        // A pin folder's work folder (the app-update engine half's, §6.6): T8.9 names it too, in its own words.
         mkdirSync(join(root, 'runtime', 'llama.cpp', 'mac@b9999.new'), { recursive: true })
         const r = leg.run(builder, [f('Target'), root, f('VerifyOnly')])
         const out = outputOf(r)
         expect(r.status, out).toBe(1)
         expect(out).toContain('runtime: runtime/llama.cpp/win.new is left from an interrupted engine install')
         expect(out).toContain('runtime: runtime/llama.cpp/linux/cpu.old is left from an interrupted engine install')
-        expect(out).not.toContain('mac@b9999')
+        // T8.9 (§9.5, the engines row (b); C11): _Was:_ `expect(out).not.toContain('mac@b9999')`.
+        expect(nativeProblems(out)).toContain('    - runtime: runtime/llama.cpp/mac@b9999.new is left from an interrupted engine install (delete it)')
+      })
+
+      // T8.9 (§9.5, the engines row (b)): every entry of a family dir whose name, its letters A-Z folded, is `<os>@<x>.new`
+      // or `<os>@<x>.download` (any `<x>`, an empty one too) is named by the pre-flight, whatever the entry is (a folder, a
+      // file, a link whose target is gone), in all three family dirs; a pin folder and any other `<os>@` name are the
+      // canonical gate's alone (the pre-flight judges (b) only).
+      it('names a pin work folder in every family dir by its name, and no other pin-folder name (T8.9)', () => {
+        const root = scriptRoot('script-pin-work-')
+        writeDriveFile(root, 'model-manifests/runtime-sources.yaml', runtimeSourcesYaml(REAL_SHA))
+        const gone = mkdtempSync(join(tmpdir(), 'hilbertraum-script-pin-gone-'))
+        mkdirSync(join(root, 'runtime', 'llama.cpp', 'MAC@b1.Download'), { recursive: true })
+        writeDriveFile(root, 'runtime/llama.cpp/win@.new', 'x')
+        mkdirSync(join(root, 'runtime', 'whisper.cpp'), { recursive: true })
+        symlinkSync(gone, join(root, 'runtime', 'whisper.cpp', 'linux@v1.8.6.new'), process.platform === 'win32' ? 'junction' : 'dir')
+        rmSync(gone, { recursive: true, force: true })
+        mkdirSync(join(root, 'runtime', 'kiwix-tools', 'Win@3.8.1.NEW'), { recursive: true })
+        // Hidden too, where an entry can be hidden without a dot name (a dot name never starts `<os>@`).
+        if (process.platform === 'win32') {
+          const hide = spawnSync('attrib', ['+h', join(root, 'runtime', 'kiwix-tools', 'Win@3.8.1.NEW')], { encoding: 'utf8', timeout: testBudgetMs(30_000) })
+          expect(hide.status, `${hide.stdout}${hide.stderr}`).toBe(0)
+        }
+        // Not (b): a pin folder, an old-style suffix, a name of no `<os>@` start.
+        for (const name of ['win@b1', 'linux@b1.old', 'winx@b1.new']) mkdirSync(join(root, 'runtime', 'llama.cpp', name), { recursive: true })
+        const r = leg.run(builder, [f('Target'), root, f('VerifyOnly')])
+        const out = outputOf(r)
+        expect(r.status, out).toBe(1)
+        const named = nativeProblems(out).filter((l) => /@/.test(l))
+        expect([...named].sort(), out).toEqual(
+          [
+            '    - runtime: runtime/kiwix-tools/Win@3.8.1.NEW is left from an interrupted engine install (delete it)',
+            '    - runtime: runtime/llama.cpp/MAC@b1.Download is left from an interrupted engine install (delete it)',
+            '    - runtime: runtime/llama.cpp/win@.new is left from an interrupted engine install (delete it)',
+            '    - runtime: runtime/whisper.cpp/linux@v1.8.6.new is left from an interrupted engine install (delete it)'
+          ].sort()
+        )
       })
 
       // #986 review 2: the knowledge-pack tools have no row in the runtime matrix (optional family), and
@@ -2014,7 +2107,7 @@ for (const leg of SCRIPT_LEGS) {
         const out = outputOf(r)
         expect(r.status, out).toBe(0)
         expect(out).toContain(`  release keys: 1 embedded (${TEST_SIGNER.id.slice(0, 8)})`)
-        expect(out).toContain('SELLABLE: every check passed (24 checks).')
+        expect(out).toContain('SELLABLE: every check passed (26 checks).') // T8.9: _Was:_ 24 checks
         expect(out).toContain(`SELLABLE: canonical gate passed for win-x64 at ${APP_VERSION}.`)
         expect(out).not.toContain('NOT SELLABLE')
       })

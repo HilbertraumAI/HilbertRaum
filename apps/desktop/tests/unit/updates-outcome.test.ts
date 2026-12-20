@@ -163,7 +163,10 @@ describe('F-20 golden: status.outcome and status.lastAttempt (outcome.json)', ()
 
   it.each(OUTCOME.vectors.map((v) => [v.id, v] as const))('%s', async (_id, v) => {
     const service = startService(vectorDrive(v), v.host?.running)
-    expect(await statusFields(service)).toEqual({ outcome: v.outcome, lastAttempt: v.lastAttempt })
+    // P8 (T7.5b; record 5.7 "Last update attempt" (P8 adds)): `lastAttempt` gains `mode` and `to`, `forward` and null
+    // for a line F-20 (P8 adds) does not read as a reverse apply's, as no vector here is (the golden holds P7's shape).
+    const lastAttempt = v.lastAttempt === null ? null : { ...v.lastAttempt, mode: 'forward', to: null }
+    expect(await statusFields(service)).toEqual({ outcome: v.outcome, lastAttempt })
   })
 
   // notPinned, ruled (T7.9 rulings Q9 (b); record §5.7 `outcome`, its ruling clause): the count behind UPD-FALLBACK-AGAIN
@@ -176,7 +179,7 @@ describe('F-20 golden: status.outcome and status.lastAttempt (outcome.json)', ()
     const service = startService(vectorDrive({ lines, seen: null }))
     expect(await statusFields(service)).toEqual({
       outcome: { code: 'UPD-FALLBACK-AGAIN', version: '1.1.0', params: {} },
-      lastAttempt: { code: 'fallback', version: '1.1.0' }
+      lastAttempt: { code: 'fallback', version: '1.1.0', mode: 'forward', to: null }
     })
   })
 })
@@ -204,9 +207,9 @@ describe('UPD-HELPER-BLOCKED\u{2019}s retry: only for an offer of the line\u{201
   it.each([
     ['ready, the line’s version', { kind: 'ready', version: '1.2.0' }, true],
     ['ready, another version', { kind: 'ready', version: '1.3.0' }, false],
-    ['continue, the line’s version', { kind: 'continue', version: '1.2.0' }, true],
-    ['continue, another version', { kind: 'continue', version: '1.3.0' }, false],
-    ['continue, no version', { kind: 'continue', version: null }, true],
+    ['continue, the line’s version', { kind: 'continue', version: '1.2.0', mode: 'forward', to: null }, true],
+    ['continue, another version', { kind: 'continue', version: '1.3.0', mode: 'forward', to: null }, false],
+    ['continue, no version', { kind: 'continue', version: null, mode: 'forward', to: null }, true],
     ['no offer', null, false]
   ] as const)('withOffer: %s', (_label, offer, retry) => {
     const read = { line: 'helper-blocked 1.2.0 aaaaaaaaaaaaaaa1', outcome: { code: 'UPD-HELPER-BLOCKED', version: '1.2.0', params: { retry: !retry } } } as const

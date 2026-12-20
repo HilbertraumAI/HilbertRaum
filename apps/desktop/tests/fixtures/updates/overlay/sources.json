@@ -1,0 +1,135 @@
+{
+  "contract": "F-28, which folders are the bundle and the overlay (record 6.2 \"P8's G-3 values\": \"The bundled manifests\", \"The overlay\"). Inputs: whether the build is packaged, whether it is the drive's app (isDriveApp), the variable HILBERTRAUM_MANIFESTS_DIR, the system; the answer is `{ bundled, overlay }`. <resources> is process.resourcesPath, <root> the drive root the app finds by itself, <checkout> a dev checkout, <cwd> the process's working folder. Written from the record alone (PROVENANCE.md)",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "s01-drive-app-no-variable",
+      "why": "\"The overlay\": \"else, in a packaged app that is the drive's app (isDriveApp), <drive root>/model-manifests\"; a start by a double click on the app reads the same overlay",
+      "packaged": true,
+      "driveApp": true,
+      "env": null,
+      "expect": {
+        "bundled": "<resources>/model-manifests",
+        "overlay": "<root>/model-manifests"
+      }
+    },
+    {
+      "id": "s02-variable-set",
+      "why": "\"The overlay\": \"the folder HILBERTRAUM_MANIFESTS_DIR names, after path.resolve, when the variable is set and not empty\"",
+      "packaged": true,
+      "driveApp": true,
+      "env": "<root>/model-manifests",
+      "expect": {
+        "bundled": "<resources>/model-manifests",
+        "overlay": "<root>/model-manifests"
+      }
+    },
+    {
+      "id": "s03-variable-relative",
+      "why": "\"The overlay\": after path.resolve (against the working folder)",
+      "packaged": true,
+      "driveApp": false,
+      "env": "kit/model-manifests",
+      "expect": {
+        "bundled": "<resources>/model-manifests",
+        "overlay": "<cwd>/kit/model-manifests"
+      }
+    },
+    {
+      "id": "s04-variable-empty",
+      "why": "\"The overlay\": an empty variable is as unset",
+      "packaged": true,
+      "driveApp": true,
+      "env": "",
+      "expect": {
+        "bundled": "<resources>/model-manifests",
+        "overlay": "<root>/model-manifests"
+      }
+    },
+    {
+      "id": "s05-not-the-drive-app",
+      "why": "\"The overlay\": \"else none\"",
+      "packaged": true,
+      "driveApp": false,
+      "env": null,
+      "expect": {
+        "bundled": "<resources>/model-manifests",
+        "overlay": null
+      }
+    },
+    {
+      "id": "s06-dev-build",
+      "why": "\"The bundled manifests\": \"a dev build: the checkout's model-manifests/\"; \"The overlay\": a dev build is no packaged drive app, so with no variable there is none",
+      "packaged": false,
+      "driveApp": false,
+      "env": null,
+      "expect": {
+        "bundled": "<checkout>/model-manifests",
+        "overlay": null
+      }
+    },
+    {
+      "id": "s07-dev-build-with-variable",
+      "why": "\"The overlay\": the variable holds in any build",
+      "packaged": false,
+      "driveApp": false,
+      "env": "<root>/model-manifests",
+      "expect": {
+        "bundled": "<checkout>/model-manifests",
+        "overlay": "<root>/model-manifests"
+      }
+    },
+    {
+      "id": "s08-variable-names-the-bundle",
+      "why": "\"The overlay\": \"None as well when the folder resolves to the bundled folder\"",
+      "packaged": true,
+      "driveApp": true,
+      "env": "<resources>/model-manifests",
+      "expect": {
+        "bundled": "<resources>/model-manifests",
+        "overlay": null
+      }
+    },
+    {
+      "id": "s09-bundle-in-other-case-win32",
+      "why": "\"The overlay\": compared \"without case on win32\"",
+      "os": "win32",
+      "packaged": true,
+      "driveApp": true,
+      "env": "<RESOURCES>/MODEL-MANIFESTS",
+      "envNote": "<RESOURCES> is <resources> in upper case",
+      "expect": {
+        "bundled": "<resources>/model-manifests",
+        "overlay": null
+      }
+    },
+    {
+      "id": "s10-bundle-in-other-case-elsewhere",
+      "why": "\"The overlay\": compared \"byte for byte elsewhere\"",
+      "os": [
+        "darwin",
+        "linux"
+      ],
+      "packaged": true,
+      "driveApp": true,
+      "env": "<RESOURCES>/MODEL-MANIFESTS",
+      "envNote": "<RESOURCES> is <resources> in upper case",
+      "expect": {
+        "bundled": "<resources>/model-manifests",
+        "overlay": "<RESOURCES>/MODEL-MANIFESTS"
+      }
+    },
+    {
+      "id": "s11-bundle-missing",
+      "why": "\"The bundled manifests\": \"null when it is missing\"",
+      "packaged": true,
+      "driveApp": true,
+      "env": null,
+      "given": "<resources>/model-manifests does not exist",
+      "expect": {
+        "bundled": null,
+        "overlay": "<root>/model-manifests"
+      }
+    }
+  ]
+}

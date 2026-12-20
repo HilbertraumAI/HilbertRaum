@@ -4,17 +4,20 @@ import { UPDATE_ADDRESS } from '@shared/update-address'
 import type { SystemFloor, UpdateSystem } from '@shared/updates/types'
 import type { CalendarDate, SupportNotice } from '@shared/updates/support'
 import type {
+  GoBackOutcomeCode,
   HandoffRefusal,
   ImportRefusal,
   ImportRefusalCode,
   ImportWarning,
   OldFileNotice,
   UpdateLastAttempt,
+  UpdateOffer,
   UpdateOutcome,
   UpdatesStatus,
   UpdatesUpdated
 } from '@shared/updates/import-types'
 import type { I18n } from '../../i18n'
+import type { GoBackPress } from './staged-facts'
 
 // The update codes' copy (app-update T6.4b; copy deck §3.4, §3.5; docs/app-updates.md §3.7, §5.8): which catalog keys
 // a code shows and what fills their placeholders. Every key is written here as a literal (the unused-keys row reads
@@ -28,6 +31,9 @@ export type Translate = Pick<I18n, 't' | 'tCount' | 'lang'>
 export interface UpdateMessage {
   /** The code's full name, for the reference line. */
   readonly code: string
+  /** A line above the text, or none: a refused "Go back" press's `updates.goBack.refusedLead` (T7.5b part B; record
+   *  §6.10 "The refusals' texts": above the refusal's approved text, help and reference, as `recheckLead` stands). */
+  readonly lead?: string
   readonly text: string
   /** A second line under the text (`UPD-DRIVE-FULL`'s sizes, when both are known), or null. */
   readonly detail: string | null
@@ -44,7 +50,7 @@ type PairedCode =
   | 'UPD-FILE-DAMAGED-ON-DRIVE'
   | 'UPD-POLICY-UNREADABLE'
   | 'UPD-NOT-DRIVE-APP'
-  | UpdateOutcome['code']
+  | Exclude<UpdateOutcome['code'], GoBackOutcomeCode>
   | 'UPD-UPDATED'
   | 'UPD-CONTINUE'
 
@@ -226,8 +232,31 @@ export function refusalMessage(refusal: ImportRefusal, i18n: Translate): UpdateM
  * notice text, T7.1 part C's F5); kind 1 (code 29) as the sweep's notice; kind 2 (`recheck`) under the lead line
  * `updates.restart.recheckLead`, the verdict's own text as the second line and its help under "What you can do" (the
  * frame prints `text`, then `detail`). The code stays the verdict's own on the reference line.
+ *
+ * T7.5b part B (record §6.10 "The refusals' texts"; T8.C's deck §3.2): a refused "Go back" press (`goBack`: `back`, or
+ * `continue` of a "Go back" left unfinished) shows the lead line `updates.goBack.refusedLead` above the approved text,
+ * its help and its reference, except the two refusals with texts of their own and no lead: `UPD-NOT-DRIVE-APP` as
+ * `UPD-GO-BACK-NOT-DRIVE-APP` and `UPD-HELPER-BLOCKED` (the cap of three) as `UPD-GO-BACK-BLOCKED`. Both lead and
+ * `notDriveApp` name the version gone back to: a press that names none (a `to` line that is not usable) keeps P7's texts.
+ * `UPD-IN-PROGRESS` reads as the line in the import button's place does (`inProgressMessage`, `status`).
  */
-export function handoffRefusalMessage(refusal: HandoffRefusal, recheck: boolean, i18n: Translate): UpdateMessage {
+export function handoffRefusalMessage(
+  refusal: HandoffRefusal,
+  recheck: boolean,
+  i18n: Translate,
+  goBack: GoBackPress | null = null,
+  status: UpdatesStatus | null = null
+): UpdateMessage {
+  const { t } = i18n
+  if (goBack !== null && refusal.code === 'UPD-NOT-DRIVE-APP' && goBack.to !== null) {
+    return {
+      code: 'UPD-GO-BACK-NOT-DRIVE-APP',
+      text: t('updates.goBack.notDriveApp.text', { version: goBack.to }),
+      detail: null,
+      help: t('updates.goBack.notDriveApp.help')
+    }
+  }
+  if (goBack !== null && refusal.code === 'UPD-HELPER-BLOCKED') return goBackBlockedMessage(goBack.to, i18n)
   let message: UpdateMessage
   switch (refusal.code) {
     case 'UPD-NOT-DRIVE-APP':
@@ -235,11 +264,43 @@ export function handoffRefusalMessage(refusal: HandoffRefusal, recheck: boolean,
     case 'UPD-FILE-DAMAGED-ON-DRIVE':
       message = paired(refusal.code, {}, i18n)
       break
+    case 'UPD-IN-PROGRESS':
+      message = status !== null ? inProgressMessage(status, i18n) : refusalMessage(refusal, i18n)
+      break
     default:
       message = refusalMessage(refusal, i18n)
   }
-  if (!recheck) return message
-  return { code: message.code, text: i18n.t('updates.restart.recheckLead'), detail: message.text, help: message.help }
+  if (recheck) message = { code: message.code, text: t('updates.restart.recheckLead'), detail: message.text, help: message.help }
+  if (goBack === null || goBack.to === null || status === null) return message
+  return { ...message, lead: t('updates.goBack.refusedLead', { version: goBack.to, runningVersion: status.runningVersion }) }
+}
+
+/** `UPD-GO-BACK-BLOCKED` (T7.5b part B; codes-p8.json `goBackOutcomes`): the outcome, and the cap of three's refusal of
+ *  a "Go back" press; `.textNoVersion` when no target was read. */
+function goBackBlockedMessage(to: string | null, { t }: Translate): UpdateMessage {
+  return {
+    code: 'UPD-GO-BACK-BLOCKED',
+    text: to !== null ? t('updates.goBack.blocked.text', { version: to }) : t('updates.goBack.blocked.textNoVersion'),
+    detail: null,
+    help: t('updates.goBack.blocked.help')
+  }
+}
+
+/**
+ * `UPD-IN-PROGRESS` (record §5.7 "Where the offers show"): the import's line, or, while the unfinished apply is a "Go
+ * back" (`offer.mode` `back`), its variant `updates.goBack.inProgress.*` under the same code, whose help names "Continue
+ * going back to version {n}" (`.helpNoVersion` when `to` is null). T7.5b part B.
+ */
+function inProgressMessage(status: UpdatesStatus, i18n: Translate): UpdateMessage {
+  const offer = status.drive.kind === 'prepared' ? status.drive.offer : null
+  if (offer?.kind !== 'continue' || offer.mode !== 'back') return refusalMessage({ code: 'UPD-IN-PROGRESS', params: {} }, i18n)
+  const { t } = i18n
+  return {
+    code: 'UPD-IN-PROGRESS',
+    text: t('updates.goBack.inProgress.text'),
+    detail: null,
+    help: offer.to !== null ? t('updates.goBack.inProgress.help', { version: offer.to }) : t('updates.goBack.inProgress.helpNoVersion')
+  }
 }
 
 /**
@@ -354,13 +415,70 @@ export function reminderMessage(
  */
 export function outcomeMessage(outcome: UpdateOutcome, runningVersion: string, i18n: Translate): UpdateMessage {
   const params: MessageParams = { version: outcome.version, runningVersion }
-  if (outcome.code === 'UPD-UNKNOWN-RESULT') return paired(outcome.code, { ...params, code: outcome.params.code }, i18n)
-  return paired(outcome.code, params, i18n)
+  const { t } = i18n
+  // T7.5b part B (record §5.8 "F-20 (P8 adds)", codes-p8.json `goBackOutcomes`): a reverse apply's outcome names the
+  // version it goes back to, `to`, as `{version}`, and the line's own version as `{runningVersion}`; `.textNoVersion`
+  // (and the timeout's `.helpNoVersion`) where no `to` was read.
+  switch (outcome.code) {
+    case 'UPD-UNKNOWN-RESULT':
+      return paired(outcome.code, { ...params, code: outcome.params.code }, i18n)
+    case 'UPD-GO-BACK-BLOCKED':
+      return goBackBlockedMessage(outcome.params.to, i18n)
+    case 'UPD-GO-BACK-IO-ERROR':
+      return {
+        code: outcome.code,
+        text: t('updates.goBack.ioError.text', { version: outcome.params.to, runningVersion: outcome.version }),
+        detail: null,
+        help: t('updates.goBack.ioError.help', { version: outcome.params.to })
+      }
+    case 'UPD-GO-BACK-TIMEOUT': {
+      const to = outcome.params.to
+      return {
+        code: outcome.code,
+        text: to !== null ? t('updates.goBack.timeout.text', { version: to }) : t('updates.goBack.timeout.textNoVersion'),
+        detail: null,
+        help: to !== null ? t('updates.goBack.timeout.help', { version: to }) : t('updates.goBack.timeout.helpNoVersion')
+      }
+    }
+    case 'UPD-GO-BACK-SYNCED':
+      return {
+        code: outcome.code,
+        text: t('updates.goBack.synced.text', { version: outcome.params.to, runningVersion: outcome.version }),
+        detail: null,
+        help: t('updates.goBack.synced.help')
+      }
+    default:
+      return paired(outcome.code, params, i18n)
+  }
+}
+
+/** The systems by their short names in `UPD-APP-DAMAGED` (P8 copy deck: "Windows, Mac, Linux"), the same in every
+ *  language. */
+const SYSTEM_SHORT_NAMES = { win32: 'Windows', darwin: 'Mac', linux: 'Linux' } as const satisfies Record<UpdateSystem, string>
+
+/**
+ * `UPD-APP-DAMAGED` (T8.3; record §6.9 "The re-verification (2a)"; P8 copy deck): `{systems}` the damaged systems in
+ * the order Windows, Mac, Linux, joined as the UI language joins a list. Its help is the two steps
+ * (`updates.outcome.appDamaged.help`) while "Go back" to `goBack.version` is offered, else
+ * `updates.outcome.appDamaged.helpNoGoBack`.
+ */
+export function appDamagedMessage(systems: readonly UpdateSystem[], goBack: { readonly version: string } | null, runningVersion: string, i18n: Translate): UpdateMessage {
+  const { t, lang } = i18n
+  const names = SYSTEM_ORDER.filter((system) => systems.includes(system)).map((system) => SYSTEM_SHORT_NAMES[system])
+  const text = t('updates.outcome.appDamaged.text', { systems: new Intl.ListFormat(lang, { style: 'long', type: 'conjunction' }).format(names) })
+  const help =
+    goBack !== null
+      ? t('updates.outcome.appDamaged.help', { version: goBack.version, runningVersion, address: UPDATE_ADDRESS })
+      : t('updates.outcome.appDamaged.helpNoGoBack')
+  return { code: 'UPD-APP-DAMAGED', text, detail: null, help }
 }
 
 /** "Updated to version" (T7.5a part B; P7 copy deck §3.7; record §5.7 "`UPD-UPDATED`"): `{version}` the confirmed one. */
-export function updatedMessage(updated: UpdatesUpdated, i18n: Translate): UpdateMessage {
-  return paired('UPD-UPDATED', { version: updated.version }, i18n)
+export function updatedMessage(updated: UpdatesUpdated, i18n: Translate, withNews = false): UpdateMessage {
+  const message = paired('UPD-UPDATED', { version: updated.version }, i18n)
+  // App-update T8.10 (record §6.9, G-18): the "After the update" card's part (1) when the card names something to
+  // download or install: `.helpWithNews` in place of `.help`.
+  return withNews ? { ...message, help: i18n.t('updates.outcome.updated.helpWithNews', { version: updated.version }) } : message
 }
 
 /**
@@ -376,9 +494,20 @@ export function updatedSummary(updated: UpdatesUpdated, lang: UiLanguage): strin
   return typeof en === 'string' ? en : null
 }
 
-/** The offer "Continue the update" as a notice (T7.9 part C; P7 copy deck §3.4): Home and the unlock card. */
-export function continueOfferMessage(i18n: Translate): UpdateMessage {
-  return paired('UPD-CONTINUE', {}, i18n)
+/**
+ * The offer "Continue the update" as a notice (T7.9 part C; P7 copy deck §3.4): Home and the unlock card. T7.5b part B
+ * (record §5.7 `offer` (P8 adds), "Where the offers show"; offers-p8.json `matrix`): a "Go back" left unfinished
+ * (`mode` `back`) shows the go-back text naming `to` (`.textNoVersion` when null) and its help, under the same code.
+ */
+export function continueOfferMessage(i18n: Translate, offer: Extract<UpdateOffer, { kind: 'continue' }> | null = null): UpdateMessage {
+  if (offer?.mode !== 'back') return paired('UPD-CONTINUE', {}, i18n)
+  const { t } = i18n
+  return {
+    code: 'UPD-CONTINUE',
+    text: offer.to !== null ? t('updates.goBack.continue.text', { version: offer.to }) : t('updates.goBack.continue.textNoVersion'),
+    detail: null,
+    help: t('updates.goBack.continue.help')
+  }
 }
 
 /**
@@ -417,8 +546,20 @@ const LAST_ATTEMPT_KEYS: Readonly<Record<string, MessageKey>> = {
 export function lastAttemptText(lastAttempt: UpdateLastAttempt | null, { t }: Translate): string {
   if (lastAttempt === null) return t('updates.lastAttempt.none')
   const { code, version } = lastAttempt
+  // T7.5b part B (record §5.7 "'Last update attempt'" (P8 adds); codes-p8.json `lastAttempt.byCode`): a reverse apply's
+  // line of these four codes reads its go-back text, `{runningVersion}` the line's version; any other code as before.
+  const back = lastAttempt.mode === 'back' && Object.hasOwn(GO_BACK_LAST_ATTEMPT_KEYS, code) ? GO_BACK_LAST_ATTEMPT_KEYS[code] : undefined
+  if (back !== undefined) return t(back, { runningVersion: version })
   const key = Object.hasOwn(LAST_ATTEMPT_KEYS, code) ? LAST_ATTEMPT_KEYS[code] : undefined
   return key === undefined ? t('updates.lastAttempt.unknown', { version, code }) : t(key, { version })
+}
+
+/** "Last update attempt"'s text of a reverse apply's line (`mode` `back`), per code (codes-p8.json `lastAttempt`). */
+const GO_BACK_LAST_ATTEMPT_KEYS: Readonly<Record<string, MessageKey>> = {
+  'helper-blocked': 'updates.lastAttempt.goBackBlocked',
+  'io-error': 'updates.lastAttempt.goBackIoError',
+  timeout: 'updates.lastAttempt.goBackTimeout',
+  'synced-folder': 'updates.lastAttempt.goBackSynced'
 }
 
 /** What stands in the import button's place: a refusal's line with its code, or the drive check's text. */
@@ -440,7 +581,8 @@ export function buttonPlace(status: UpdatesStatus, i18n: Translate): ButtonPlace
   if (drive.policy.install === 'managed') return notice(refusalMessage({ code: 'UPD-POLICY-MANAGED', params: {} }, i18n))
   if (drive.policy.install === 'invalid') return notice(refusalMessage({ code: 'UPD-POLICY-INVALID', params: {} }, i18n))
   if (drive.updatesFolder === 'not-real') return notice(folderNotRealMessage(i18n))
-  if (drive.inProgress) return notice(refusalMessage({ code: 'UPD-IN-PROGRESS', params: {} }, i18n))
+  // T7.5b part B: the go-back variant while the unfinished apply is a "Go back" (`inProgressMessage`).
+  if (drive.inProgress) return notice(inProgressMessage(status, i18n))
   if (drive.sweeping) return { kind: 'sweeping' }
   return null
 }

@@ -483,6 +483,29 @@ vision role + mmproj projector" below), an optional **`files:` list** (below, #3
   are ignored), which is the cache-on behaviour it already had. Evidence: `model-benchmarks.md`
   §6.6 "#512 amendment".
 
+## The app's own manifests come first (app-update P8)
+
+Since app-update P8 the app reads the model manifests it ships inside its own bundle first, and the
+drive's `model-manifests/` only as an overlay: a manifest there whose id the bundle also has is
+shadowed, and the app lists the bundle's entry. A user who edited a built-in model entry on the drive
+therefore loses that edit; to keep it, **copy it under a new id**. The "After the update" card names
+only a file of the user's own, at a path the app does not ship, whose id the app newly ships, once, at
+the update that finds it ("save it under a different ID"); an edit inside a built-in entry, or a copy of
+one under the same id, gets no line. A manifest with a new id in the overlay is listed as before. One
+with a new id that carries `default_for_role: true` takes that role: the app picks the first flagged
+manifest of the bundle-then-overlay list, and the bundle flags only the embeddings role, so such a file
+becomes the default for its role (reranker, transcriber, translator or image model). An overlay the app
+cannot read leaves the bundle's list with one `app.log` warning. The update's reconcile still refreshes the drive's copy of the app-owned manifests
+(the mirror that release 1 and the scripts read), under the ownership rule: a file the user changed is
+kept, a file still at a shipped version is replaced. Record: [`app-updates.md`](app-updates.md) §6.2
+and §6.3.
+
+**Editing a committed manifest:** every `.yaml`, `.yml` and `README.md` file under `model-manifests/`
+is an owned file of the update. A pull request that changes one regenerates
+`scripts/release/owned-hashes.txt` with `node scripts/release/owned-hashes.mjs` (about two minutes);
+`owned-hashes-table.test.ts` fails on a stale table ([`packaging.md`](packaging.md), the release
+ritual).
+
 ## Release rules for changing a manifest (W-62, F-23)
 
 The first release sold on a Kit ("release 1") is the oldest app that will ever read this folder: after
@@ -505,6 +528,10 @@ can never change in the field. So every later release keeps these rules (the rec
   `.yml` name (any case), at any depth: release 1 reads every other such file as a manifest, and drops
   it, or lists it under "Needs a newer HilbertRaum" when it carries `id`, `display_name` and a minimum
   (MJ-4).
+- **No file whose name starts with a dot under `model-manifests/`** (app-update P8, T8.9): `prepare-drive`
+  copies it to a drive, but the sell gate's copy of the release does not carry it, so the gate refuses a Kit
+  that holds one ("not a file of this release"). None exists today ([`app-updates.md`](app-updates.md)
+  §9.5).
 - **No byte-order mark.** Release 1's `.sh` flat read cannot see a key on a first line that starts with
   one (an `id` there prints empty), while the gate reader reads past it (T2.10 round 2).
 - **A newer manifest still passes the safety checks.** Release 1 drops, instead of listing, one without
@@ -520,6 +547,20 @@ can never change in the field. So every later release keeps these rules (the rec
   `download` (release 1 drops a manifest whose `withdrawn` is `true` or a block, so an installed model
   vanishes from its list, and ignores a top-level `withdrawn:`; MN-3), never by deleting a manifest
   whose weights may be on the drive. App-owned chat manifests are refreshed all or nothing.
+- **Never withdraw a model and pin a new file for it in the same release, and never pin a new file for a
+  model withdrawn earlier.** The "After the update" card would say that the copy on the drive keeps
+  working while it now reads missing, or that a model that can no longer be downloaded must be downloaded
+  again ([`app-updates.md`](app-updates.md) §6.9 "W-32's lines").
+- **Every chat manifest lives under `model-manifests/chat/`** (app-update P8, T8.2; a
+  `committed-catalog.test.ts` row): the update's reconcile refreshes the app-owned chat manifests as one
+  group, every owned path under that folder. A chat manifest placed anywhere else would be refreshed on
+  its own, so one file with `recommendation_rank_gpu` could switch the whole chat role to the card
+  ranking on a drive whose other chat files the user kept ([`app-updates.md`](app-updates.md) §6.3).
+  The app itself ranks the bundle's chat set together with any overlay chat manifest, and one chat
+  manifest of that set with `recommendation_rank_gpu` switches the whole role to the card ranks
+  (`recommendModelIdByVram`; `model-benchmarks.md` §6.8). So a release keeps card ranks in its chat
+  set (some of its chat manifests carry one, on purpose), or, if it drops them all, knows that one
+  overlay chat manifest carrying `recommendation_rank_gpu` switches the role back to the card ranks.
 - **Never rename an app-owned manifest or give it a new id in place:** `prepare-drive` copies without
   deleting, so both files would stay on a refreshed drive as a duplicate id. Release 1 then runs the one
   whose path comes first in its walk and logs the other each time it reads the folder (above), so which file it uses
@@ -613,7 +654,9 @@ app-update design adds for every bump from release 1 on.
    plan T5.13), by the manifest rules above: the manifest release 1 uses is never repointed, renamed
    or deleted, and what the new engine needs ships as a file release 1 lists under "Needs a newer
    HilbertRaum". What the user is told is W-32's post-update notice, that the model must be
-   downloaded again after the update (P8; not built). (open: how the new version stops offering the
+   downloaded again after the update: built in PR-8a as the "After the update" card's line "{name}
+   must be downloaded again after the update …", from a `repointed` fact of the hook
+   ([`app-updates.md`](app-updates.md) §6.9; _Was:_ "(P8; not built)"). (open: how the new version stops offering the
    manifest its own engine cannot load while release 1 keeps using it; W-30 names the rule and no
    task names the mechanism; P8)
 3. **The new version's arguments run on release 1's pin** (G-35 (a); `app-updates.md` §6.6; Δ-79,
@@ -974,7 +1017,12 @@ committed `download.url`:
    measured, never estimated — so it needs its own measurement wave, exactly like the successor
    of a withdrawn file (below).
 
-**Repoint in place, or enter a successor id?** The wave decides, and the two precedents differ on
+**Repoint in place, or enter a successor id?** **From release 1 on, only a successor id:** the
+section "Release rules for changing a manifest" above says never repoint a hash in place (W-62), since
+every sold version reads the manifests a later release puts on a drive, and the "After the update"
+card's line for an in-place repoint can be missed ([`app-updates.md`](app-updates.md) §6.9 "W-32's
+lines"). The choice below, and its two precedents, are from before release 1 (owner, 2026-12-20).
+Before release 1 the wave decided, and the two precedents differ on
 one fact: whether the pinned file still exists upstream. Issue #196 (deleted files) used
 **successor ids** — the old manifests had to stay valid for drives that still hold those exact
 bytes. Issue #201 (a file **superseded** at the same path, 2026-08-20) repointed **in place**,

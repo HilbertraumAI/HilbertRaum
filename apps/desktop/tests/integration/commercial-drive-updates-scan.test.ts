@@ -8,7 +8,7 @@ import { rootApps } from '../../src/main/services/updates/drive-release'
 import type { ModelManifest } from '../../src/shared/manifest'
 import type { KitPlatform } from '../../src/shared/runtime-sources'
 import { validManifest, writeDriveFile } from '../helpers/manifest-fixtures'
-import { KIT_RUNTIME_SOURCES, makeKitRelease, writeKitRootFiles } from '../helpers/kit-release'
+import { KIT_RUNTIME_SOURCES, makeKitRelease, writeKitCopies, writeKitRootFiles } from '../helpers/kit-release'
 
 // The root scans as built, against a drive that holds a staged update (app-update T6.2, Δ-80 row 7; F-18's root-glob
 // half; docs/app-updates.md §4.2 "the update file's own name", §4.4 "The root globs release 1 reads", §9.5 the sell
@@ -52,9 +52,7 @@ function sellableDrive(): { root: string; chat: ModelManifest } {
   const root = mkdtempSync(join(tmpdir(), 'hilbertraum-commercial-updates-scan-'))
   mkdirSync(join(root, 'config'), { recursive: true })
   writeFileSync(join(root, 'config', 'policy.json'), JSON.stringify(buildPolicyJson({ kit: true })))
-  const skill = join(root, 'app-skills', 'bank-statement')
-  mkdirSync(skill, { recursive: true })
-  writeFileSync(join(skill, 'SKILL.md'), ['---', 'id: bank-statement', 'title: bank-statement', 'description: a skill', 'version: 1.0.0', '---', 'Guidance.'].join('\n'))
+  writeKitCopies(root, RELEASE) // T8.9: the app skill its gate tool carries
   for (const name of ['LICENSE', 'THIRD-PARTY-NOTICES.md', 'DRIVE-NOTICES.md']) writeFileSync(join(root, name), `${name} text`)
   const chat = validManifest({
     id: 'chat',

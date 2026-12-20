@@ -1,0 +1,395 @@
+{
+  "contract": "F-22 (P8 adds), when the post-update hook runs (record 6.9 \"The trigger\"; 8.5 \"When the hook writes\"; 6.2: a copied app gets no reconcile). Each case is a start of the app; `hook`: whether the hook runs in it; `perDrive`: whether its per-drive part (2a) to (2c) and (6) runs (`done` when the trigger holds but the part is done). Written from the record alone (PROVENANCE.md)",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "tr01-newly-confirmed",
+      "why": "\"The trigger\": the confirmation of this start made updates/confirmed/1.1.0_{os}; then, in the same run of confirm(), the hook",
+      "host": {
+        "running": "1.1.0",
+        "packaged": true
+      },
+      "drive": {
+        "base": "updated-p8"
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "hook": true,
+        "perDrive": true,
+        "hookLog": [
+          "r1-app {os} reverified version=1.1.0 apps=3 starts=3 damaged=0 envelope=verified",
+          "r1-app {os} content-saved version=1.1.0 saved=5 added=3 facts=written result=saved",
+          "r1-app {os} reconciled version=1.1.0 written=7 removed=1 kept=0 failed=0 chat=refreshed",
+          "r1-app {os} release-written version=1.1.0 seen=1.1.0 by=hook result=written"
+        ]
+      }
+    },
+    {
+      "id": "tr02-confirmed-earlier",
+      "why": "\"The trigger\": \"whether this start made it or an earlier one did\"; the part is not done (no record)",
+      "host": {
+        "running": "1.1.0",
+        "packaged": true
+      },
+      "drive": {
+        "base": "confirmed-p8"
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "hook": true,
+        "perDrive": true
+      }
+    },
+    {
+      "id": "tr03-other-systems-marker-only",
+      "why": "\"The trigger\": an entry at updates/confirmed/<running>_<system> for this system; another system's marker is none (and with no unconfirmed.txt this start confirms nothing)",
+      "host": {
+        "os": "win32",
+        "running": "1.1.0",
+        "packaged": true
+      },
+      "drive": {
+        "base": "updated-p8",
+        "set": {
+          "updates/unconfirmed.txt": null,
+          "updates/confirmed/1.1.0_darwin": {
+            "empty": true
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "hook": false,
+        "after": {
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "tr04-hand-copied-app",
+      "why": "6.2 and 6.9: a hand-copied app gets no reconcile: no confirmation names its version, so no marker; 8.5: no record write without the marker (CF-32)",
+      "host": {
+        "running": "1.1.0",
+        "packaged": true
+      },
+      "drive": {
+        "base": "updated-p8",
+        "set": {
+          "updates/unconfirmed.txt": null,
+          "updates/applied/1.1.0.json": null,
+          "updates/applied/1.1.0.dsse.json": null
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "hook": false,
+        "after": {
+          "paths": {
+            "config/drive-release.json": "absent",
+            "LICENSE": "unchanged"
+          },
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "tr05-dev-build",
+      "why": "\"The trigger\": \"A dev build never confirms, so it never runs the hook\"; 8.5: never in a dev build",
+      "host": {
+        "running": "1.1.0",
+        "packaged": false
+      },
+      "drive": {
+        "base": "confirmed-p8"
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "hook": false
+      }
+    },
+    {
+      "id": "tr06-applying-present",
+      "why": "\"The trigger\": no entry at updates/applying (and the post-update steps run \"none of them while updates/applying/ exists\"); the folder is an update in progress, which the start step (1) leaves (5.4; ../handoff/schema.md `atStart`), so it still stands when the hook would run (T8.3 STOP, the orchestrator 2026-12-19: a handoff.txt alone was removed by step (1), reason no-script)",
+      "host": {
+        "running": "1.1.0",
+        "packaged": true
+      },
+      "drive": {
+        "base": "confirmed-p8",
+        "set": {
+          "updates/applying/handoff.txt": {
+            "lines": [
+              "pid {pid.dead}",
+              "version 1.2.0",
+              "budget 30",
+              "os {os}",
+              "boot {boot}"
+            ],
+            "eol": "lf"
+          },
+          "updates/applying/apply.cmd": {
+            "script": "apply.cmd"
+          },
+          "updates/applying/apply.sh": {
+            "script": "apply.sh"
+          },
+          "updates/applying/started": {
+            "empty": true
+          },
+          "updates/applying/journal.txt": {
+            "lines": [
+              "journal 1",
+              "version 1.2.0",
+              "mode forward",
+              "to 1.2.0",
+              "from-win32 1.1.0",
+              "from-darwin 1.1.0",
+              "from-linux 1.1.0"
+            ],
+            "eol": "lf"
+          },
+          "updates/applying/step-saved": {
+            "empty": true
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "hook": false
+      }
+    },
+    {
+      "id": "tr07-not-the-drive-app",
+      "why": "\"The trigger\": the run reached confirmStart, which needs a packaged app run from the drive (isDriveApp)",
+      "host": {
+        "running": "1.1.0",
+        "packaged": true,
+        "driveApp": false
+      },
+      "drive": {
+        "base": "confirmed-p8"
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "hook": false
+      }
+    },
+    {
+      "id": "tr08-confirmed-folder-is-a-link",
+      "why": "\"The trigger\": the marker is looked at with lstat \"under a real updates/confirmed/ folder\"",
+      "host": {
+        "running": "1.1.0",
+        "packaged": true
+      },
+      "drive": {
+        "base": "updated-p8",
+        "set": {
+          "updates/unconfirmed.txt": null,
+          "updates/confirmed": {
+            "link": "updates/elsewhere"
+          },
+          "updates/elsewhere/1.1.0_{os}": {
+            "empty": true
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "hook": false
+      }
+    },
+    {
+      "id": "tr09-done",
+      "why": "\"The per-drive part, and when it is done\": the record reads as a record whose app_version equals the running version byte for byte and whose highest_version_seen is valid and not below it: the part does not run; steps (3) to (5) run at every start that meets their own triggers",
+      "host": {
+        "running": "1.1.0",
+        "packaged": true
+      },
+      "drive": {
+        "base": "done-p8"
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "hook": true,
+        "perDrive": "done",
+        "hookLog": [],
+        "after": {
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "tr10-highest-below-running",
+      "why": "\"The per-drive part\": done needs highest_version_seen not below the running version",
+      "host": {
+        "running": "1.1.0",
+        "packaged": true
+      },
+      "drive": {
+        "base": "done-p8",
+        "set": {
+          "config/drive-release.json": {
+            "record": {
+              "format": 1,
+              "app_version": "1.1.0",
+              "systems": [
+                "darwin",
+                "linux",
+                "win32"
+              ],
+              "files": "as done-p8",
+              "highest_version_seen": "1.0.0"
+            }
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "hook": true,
+        "perDrive": true
+      }
+    },
+    {
+      "id": "tr11-highest-invalid",
+      "why": "\"The per-drive part\": highest_version_seen must be valid",
+      "host": {
+        "running": "1.1.0",
+        "packaged": true
+      },
+      "drive": {
+        "base": "done-p8",
+        "set": {
+          "config/drive-release.json": {
+            "record": {
+              "format": 1,
+              "app_version": "1.1.0",
+              "systems": [
+                "darwin",
+                "linux",
+                "win32"
+              ],
+              "files": "as done-p8",
+              "highest_version_seen": "latest"
+            }
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "hook": true,
+        "perDrive": true
+      }
+    },
+    {
+      "id": "tr12-app-version-after-go-back",
+      "why": "\"The per-drive part\": \"a \\\"Go back\\\" writes app_version <t>, so a later update to the same version runs the part again\"",
+      "host": {
+        "running": "1.1.0",
+        "packaged": true
+      },
+      "drive": {
+        "base": "done-p8",
+        "set": {
+          "config/drive-release.json": {
+            "record": {
+              "format": 1,
+              "app_version": "1.0.0",
+              "systems": [
+                "darwin",
+                "linux",
+                "win32"
+              ],
+              "files": "as done-p8",
+              "highest_version_seen": "1.1.0"
+            }
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "hook": true,
+        "perDrive": true
+      }
+    },
+    {
+      "id": "tr13-app-version-equal-precedence-other-bytes",
+      "why": "\"The per-drive part\": app_version \"equal to the running version byte for byte\"",
+      "host": {
+        "running": "1.1.0",
+        "packaged": true
+      },
+      "drive": {
+        "base": "done-p8",
+        "set": {
+          "config/drive-release.json": {
+            "record": {
+              "format": 1,
+              "app_version": "1.1.0+kit",
+              "systems": [
+                "darwin",
+                "linux",
+                "win32"
+              ],
+              "files": "as done-p8",
+              "highest_version_seen": "1.1.0"
+            }
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "hook": true,
+        "perDrive": true
+      }
+    },
+    {
+      "id": "tr14-record-damaged",
+      "why": "\"The per-drive part\": done needs the record to read as a record (F-13's reader)",
+      "host": {
+        "running": "1.1.0",
+        "packaged": true
+      },
+      "drive": {
+        "base": "done-p8",
+        "set": {
+          "config/drive-release.json": {
+            "text": "{\"format\":1,"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "hook": true,
+        "perDrive": true
+      }
+    }
+  ]
+}

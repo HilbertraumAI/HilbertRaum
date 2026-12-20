@@ -1,0 +1,539 @@
+{
+  "contract": "F-29, the owned-hash table's format and its reader (record 6.3 \"The table's format\", \"Its place\", \"The owned files\"). Each vector is the bytes of <process.resourcesPath>/owned-hashes.txt and what the reader takes from them: `lines` in file order, each [path, sha256, version, shipped], or `table: \"none\"` (no usable table: no line counts). Written from the record alone (PROVENANCE.md)",
+  "schema": "schema.md",
+  "format": {
+    "why": "6.3 \"The table's format\"",
+    "encoding": "UTF-8 without a byte-order mark, ASCII only, LF line ends, one LF at the end",
+    "header": "hilbertraum-owned-hashes 1",
+    "line": "<path> TAB <sha256> TAB <version>, and on the line of each owned path's working-tree bytes a fourth field: TAB shipped",
+    "fields": {
+      "path": "the drive path relative to the drive root, / between parts, letter case as on the drive",
+      "sha256": "64 lower-case hex digits",
+      "version": "SemVer 2.0.0 (the oldest release whose tree holds those bytes)"
+    },
+    "order": "by <path> in code-unit order, then <version> by SemVer precedence, then <sha256>; one line per (<path>, <sha256>)",
+    "readerLimit": "at most 4 MiB (4194304 bytes); a larger file counts as no table",
+    "recordExample": {
+      "why": "6.3 \"The table's format\": the record's example line, <TAB> the TAB character",
+      "line": "LICENSE\t3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986\t0.1.31"
+    }
+  },
+  "read": [
+    {
+      "id": "t01-golden",
+      "why": "6.3 \"The table's format\": the golden table reads whole",
+      "bytes": {
+        "tableOf": "golden"
+      },
+      "lines": [
+        [
+          "DRIVE-NOTICES.md",
+          "de6a80685ce27cc9bd0424829faa3900f5e4799a111406b213c9ef6b2be54b2b",
+          "1.0.0",
+          false
+        ],
+        [
+          "DRIVE-NOTICES.md",
+          "68f76a0abf2e59aefff239d17c155cbf8f37cb1c6ad44040fa4d570cfb3b0687",
+          "1.1.0",
+          true
+        ],
+        [
+          "LICENSE",
+          "31577b9e978f528e113488cc9b1dd8afdd83d46dbb85fdb90396726312dba919",
+          "1.0.0",
+          false
+        ],
+        [
+          "LICENSE",
+          "90e684199f07656d0edd0d2d2cf5f0b308ec72819f4ba3b4e06b2c69c79c986c",
+          "1.1.0",
+          true
+        ],
+        [
+          "READ ME FIRST.txt",
+          "5c07714e9c895eeaa6eedf28c2e57947f49708c1764827e6dfd8d098558fe4ae",
+          "1.1.0",
+          true
+        ],
+        [
+          "Start HilbertRaum.cmd",
+          "377c17ffa684ed095c1f0184cfd33eec609f4107e474406363745ae8d780b927",
+          "1.0.0",
+          false
+        ],
+        [
+          "Start HilbertRaum.cmd",
+          "cc284915d6b4ff6b3a100846bd088c4c805d4ce95a43a57108a113c75f75d45b",
+          "1.1.0",
+          true
+        ],
+        [
+          "Start HilbertRaum.command",
+          "061a8d83a841ff407511e86c4d93322eaa410ba344ed2219650d9df60a0ae189",
+          "1.1.0",
+          true
+        ],
+        [
+          "Start Private AI Drive.cmd",
+          "21a14327ad5143a6377dfe12f4a42d9475b97001bb951dbe53d63e7f6e9917de",
+          "0.1.0",
+          false
+        ],
+        [
+          "docs/PRIVACY.md",
+          "b43f561c58f095fff38e59ea2aa9de66ce3c49e97559a8a0b17863e38b425aad",
+          "1.0.0",
+          false
+        ],
+        [
+          "docs/PRIVACY.md",
+          "82853f68b0a785a7158dc58dd1e4714a51c6c5e17470ac53907fd30ab45dd239",
+          "1.1.0",
+          true
+        ],
+        [
+          "docs/troubleshooting.md",
+          "78e6c46e4453e907aa693d558c5a84a2241d42541ae6ddcb133c7cbaafc04d0c",
+          "1.1.0",
+          true
+        ],
+        [
+          "docs/user-guide.md",
+          "ba51524fe527d49305ce5cca7ac73ad074a6202f083d8244d37b43692e1b7c35",
+          "1.0.0",
+          false
+        ],
+        [
+          "docs/user-guide.md",
+          "17ba92d711b1ed551d5b61ac4a1b0e1a960803fbf2ad168b6d57283f5a962f03",
+          "1.1.0",
+          true
+        ],
+        [
+          "model-manifests/README.md",
+          "0a152790ec39f4c2876f109ddd97be8a8cd909425cb80c05db38889ca7a34763",
+          "1.1.0",
+          true
+        ],
+        [
+          "model-manifests/chat/g29-a.yaml",
+          "769734a33a4e4495d42d7a7afcec3631d3d5ee259009922458799921d0c16fe1",
+          "1.0.0",
+          false
+        ],
+        [
+          "model-manifests/chat/g29-a.yaml",
+          "d694ee5f7a0536fbbd0bc99a70b27712438b281dc3d76efcb102ebe2f677b5b2",
+          "1.1.0",
+          true
+        ],
+        [
+          "model-manifests/chat/g29-b.yaml",
+          "8b4a3a6e3ab513359a38aded140133b6044395b2f2bcb7dee009d94baa7ebfe4",
+          "1.1.0",
+          true
+        ],
+        [
+          "model-manifests/chat/g29-old.yaml",
+          "6f3269532b2aa2d5a18a6858caa875c30c6a224e0d570202fb322cd1c358f4d4",
+          "1.0.0",
+          false
+        ],
+        [
+          "model-manifests/legacy/g29-gone.yaml",
+          "e854875f6b898c65d13e38c71615e5a76f869394912662a3aa61eb381d9886de",
+          "1.0.0",
+          false
+        ],
+        [
+          "model-manifests/legacy/g29-kept.yaml",
+          "a01dafc9a507bd1eff281fe04c751b53c69eade03d6f746b8452f2f4db416d9b",
+          "1.0.0",
+          false
+        ],
+        [
+          "model-manifests/runtime-sources.yaml",
+          "b6140bbb3e21717d84eced907604a78753611844160e48805f40ac16a4385e85",
+          "1.0.0",
+          false
+        ],
+        [
+          "model-manifests/runtime-sources.yaml",
+          "4961bd14bad9795acfb8de0ec2a40e4978e6feadbb2973d2250d4807c3404258",
+          "1.1.0",
+          true
+        ],
+        [
+          "start-hilbertraum.sh",
+          "1f3a510a02f354245907c7f1c1f5ca038fbfe099daf37bb5090b1eacc25b5352",
+          "1.1.0",
+          true
+        ]
+      ]
+    },
+    {
+      "id": "t02-record-example",
+      "why": "6.3 \"The table's format\": the record's example as a table of one line; three fields, so not shipped",
+      "bytes": {
+        "text": "hilbertraum-owned-hashes 1\nLICENSE\t3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986\t0.1.31\n"
+      },
+      "lines": [
+        [
+          "LICENSE",
+          "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+          "0.1.31",
+          false
+        ]
+      ]
+    },
+    {
+      "id": "t03-other-header",
+      "why": "6.3 \"The table's format\": \"a first line that differs makes no line count\"",
+      "bytes": {
+        "text": "hilbertraum-owned-hashes 2\nDRIVE-NOTICES.md\tde6a80685ce27cc9bd0424829faa3900f5e4799a111406b213c9ef6b2be54b2b\t1.0.0\nDRIVE-NOTICES.md\t68f76a0abf2e59aefff239d17c155cbf8f37cb1c6ad44040fa4d570cfb3b0687\t1.1.0\tshipped\nLICENSE\t31577b9e978f528e113488cc9b1dd8afdd83d46dbb85fdb90396726312dba919\t1.0.0\nLICENSE\t90e684199f07656d0edd0d2d2cf5f0b308ec72819f4ba3b4e06b2c69c79c986c\t1.1.0\tshipped\nREAD ME FIRST.txt\t5c07714e9c895eeaa6eedf28c2e57947f49708c1764827e6dfd8d098558fe4ae\t1.1.0\tshipped\nStart HilbertRaum.cmd\t377c17ffa684ed095c1f0184cfd33eec609f4107e474406363745ae8d780b927\t1.0.0\nStart HilbertRaum.cmd\tcc284915d6b4ff6b3a100846bd088c4c805d4ce95a43a57108a113c75f75d45b\t1.1.0\tshipped\nStart HilbertRaum.command\t061a8d83a841ff407511e86c4d93322eaa410ba344ed2219650d9df60a0ae189\t1.1.0\tshipped\nStart Private AI Drive.cmd\t21a14327ad5143a6377dfe12f4a42d9475b97001bb951dbe53d63e7f6e9917de\t0.1.0\ndocs/PRIVACY.md\tb43f561c58f095fff38e59ea2aa9de66ce3c49e97559a8a0b17863e38b425aad\t1.0.0\ndocs/PRIVACY.md\t82853f68b0a785a7158dc58dd1e4714a51c6c5e17470ac53907fd30ab45dd239\t1.1.0\tshipped\ndocs/troubleshooting.md\t78e6c46e4453e907aa693d558c5a84a2241d42541ae6ddcb133c7cbaafc04d0c\t1.1.0\tshipped\ndocs/user-guide.md\tba51524fe527d49305ce5cca7ac73ad074a6202f083d8244d37b43692e1b7c35\t1.0.0\ndocs/user-guide.md\t17ba92d711b1ed551d5b61ac4a1b0e1a960803fbf2ad168b6d57283f5a962f03\t1.1.0\tshipped\nmodel-manifests/README.md\t0a152790ec39f4c2876f109ddd97be8a8cd909425cb80c05db38889ca7a34763\t1.1.0\tshipped\nmodel-manifests/chat/g29-a.yaml\t769734a33a4e4495d42d7a7afcec3631d3d5ee259009922458799921d0c16fe1\t1.0.0\nmodel-manifests/chat/g29-a.yaml\td694ee5f7a0536fbbd0bc99a70b27712438b281dc3d76efcb102ebe2f677b5b2\t1.1.0\tshipped\nmodel-manifests/chat/g29-b.yaml\t8b4a3a6e3ab513359a38aded140133b6044395b2f2bcb7dee009d94baa7ebfe4\t1.1.0\tshipped\nmodel-manifests/chat/g29-old.yaml\t6f3269532b2aa2d5a18a6858caa875c30c6a224e0d570202fb322cd1c358f4d4\t1.0.0\nmodel-manifests/legacy/g29-gone.yaml\te854875f6b898c65d13e38c71615e5a76f869394912662a3aa61eb381d9886de\t1.0.0\nmodel-manifests/legacy/g29-kept.yaml\ta01dafc9a507bd1eff281fe04c751b53c69eade03d6f746b8452f2f4db416d9b\t1.0.0\nmodel-manifests/runtime-sources.yaml\tb6140bbb3e21717d84eced907604a78753611844160e48805f40ac16a4385e85\t1.0.0\nmodel-manifests/runtime-sources.yaml\t4961bd14bad9795acfb8de0ec2a40e4978e6feadbb2973d2250d4807c3404258\t1.1.0\tshipped\nstart-hilbertraum.sh\t1f3a510a02f354245907c7f1c1f5ca038fbfe099daf37bb5090b1eacc25b5352\t1.1.0\tshipped\n"
+      },
+      "table": "none"
+    },
+    {
+      "id": "t04-byte-order-mark",
+      "why": "6.3 \"The table's format\": a byte-order mark before the header makes the first line differ",
+      "bytes": {
+        "hexPrefix": "efbbbf",
+        "thenTableOf": "golden"
+      },
+      "table": "none"
+    },
+    {
+      "id": "t05-empty",
+      "why": "6.3 \"The table's format\": an empty file has no first line that reads `hilbertraum-owned-hashes 1`",
+      "bytes": {
+        "text": ""
+      },
+      "table": "none"
+    },
+    {
+      "id": "t06-lines-that-do-not-count",
+      "why": "6.3 \"The table's format\": \"a line that does not match the grammar is skipped, and so is a line whose <path> is not an owned path or whose <version> is not SemVer 2.0.0\" (6.3 \"The owned files\": config/, docs/ but the three, a non-.yaml/.yml/README.md file under model-manifests/, user-skills/ and app-skills/ are not owned); the line ending in CR does not match (the version field holds the CR); a pre-release version is SemVer and counts. Every other line reads as in t01",
+      "bytes": {
+        "text": "hilbertraum-owned-hashes 1\nDRIVE-NOTICES.md\tde6a80685ce27cc9bd0424829faa3900f5e4799a111406b213c9ef6b2be54b2b\t1.0.0\nDRIVE-NOTICES.md\t68f76a0abf2e59aefff239d17c155cbf8f37cb1c6ad44040fa4d570cfb3b0687\t1.1.0\tshipped\nLICENSE\t31577b9e978f528e113488cc9b1dd8afdd83d46dbb85fdb90396726312dba919\t1.0.0\nLICENSE\taaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\t1.1.0-rc.1\nLICENSE\tAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\t1.0.0\nLICENSE\tbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\t1.0.0\nLICENSE\tcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\t1.0.0\tshipped\textra\nLICENSE\tdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\t1.0.0\tSHIPPED\nLICENSE eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee 1.0.0\nLICENSE\tffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\tv1.0.0\nLICENSE\t0000000000000000000000000000000000000000000000000000000000000000\t1.0\nLICENSE\t1111111111111111111111111111111111111111111111111111111111111111\t1.0.0\r\n\nconfig/drive.json\t2222222222222222222222222222222222222222222222222222222222222222\t1.0.0\ndocs/other.md\t3333333333333333333333333333333333333333333333333333333333333333\t1.0.0\nmodel-manifests/notes.txt\t4444444444444444444444444444444444444444444444444444444444444444\t1.0.0\nuser-skills/x/SKILL.md\t5555555555555555555555555555555555555555555555555555555555555555\t1.0.0\napp-skills/invoice/SKILL.md\t6666666666666666666666666666666666666666666666666666666666666666\t1.0.0\nLICENSE\t90e684199f07656d0edd0d2d2cf5f0b308ec72819f4ba3b4e06b2c69c79c986c\t1.1.0\tshipped\nREAD ME FIRST.txt\t5c07714e9c895eeaa6eedf28c2e57947f49708c1764827e6dfd8d098558fe4ae\t1.1.0\tshipped\nStart HilbertRaum.cmd\t377c17ffa684ed095c1f0184cfd33eec609f4107e474406363745ae8d780b927\t1.0.0\nStart HilbertRaum.cmd\tcc284915d6b4ff6b3a100846bd088c4c805d4ce95a43a57108a113c75f75d45b\t1.1.0\tshipped\nStart HilbertRaum.command\t061a8d83a841ff407511e86c4d93322eaa410ba344ed2219650d9df60a0ae189\t1.1.0\tshipped\nStart Private AI Drive.cmd\t21a14327ad5143a6377dfe12f4a42d9475b97001bb951dbe53d63e7f6e9917de\t0.1.0\ndocs/PRIVACY.md\tb43f561c58f095fff38e59ea2aa9de66ce3c49e97559a8a0b17863e38b425aad\t1.0.0\ndocs/PRIVACY.md\t82853f68b0a785a7158dc58dd1e4714a51c6c5e17470ac53907fd30ab45dd239\t1.1.0\tshipped\ndocs/troubleshooting.md\t78e6c46e4453e907aa693d558c5a84a2241d42541ae6ddcb133c7cbaafc04d0c\t1.1.0\tshipped\ndocs/user-guide.md\tba51524fe527d49305ce5cca7ac73ad074a6202f083d8244d37b43692e1b7c35\t1.0.0\ndocs/user-guide.md\t17ba92d711b1ed551d5b61ac4a1b0e1a960803fbf2ad168b6d57283f5a962f03\t1.1.0\tshipped\nmodel-manifests/README.md\t0a152790ec39f4c2876f109ddd97be8a8cd909425cb80c05db38889ca7a34763\t1.1.0\tshipped\nmodel-manifests/chat/g29-a.yaml\t769734a33a4e4495d42d7a7afcec3631d3d5ee259009922458799921d0c16fe1\t1.0.0\nmodel-manifests/chat/g29-a.yaml\td694ee5f7a0536fbbd0bc99a70b27712438b281dc3d76efcb102ebe2f677b5b2\t1.1.0\tshipped\nmodel-manifests/chat/g29-b.yaml\t8b4a3a6e3ab513359a38aded140133b6044395b2f2bcb7dee009d94baa7ebfe4\t1.1.0\tshipped\nmodel-manifests/chat/g29-old.yaml\t6f3269532b2aa2d5a18a6858caa875c30c6a224e0d570202fb322cd1c358f4d4\t1.0.0\nmodel-manifests/legacy/g29-gone.yaml\te854875f6b898c65d13e38c71615e5a76f869394912662a3aa61eb381d9886de\t1.0.0\nmodel-manifests/legacy/g29-kept.yaml\ta01dafc9a507bd1eff281fe04c751b53c69eade03d6f746b8452f2f4db416d9b\t1.0.0\nmodel-manifests/runtime-sources.yaml\tb6140bbb3e21717d84eced907604a78753611844160e48805f40ac16a4385e85\t1.0.0\nmodel-manifests/runtime-sources.yaml\t4961bd14bad9795acfb8de0ec2a40e4978e6feadbb2973d2250d4807c3404258\t1.1.0\tshipped\nstart-hilbertraum.sh\t1f3a510a02f354245907c7f1c1f5ca038fbfe099daf37bb5090b1eacc25b5352\t1.1.0\tshipped\n"
+      },
+      "lines": [
+        [
+          "DRIVE-NOTICES.md",
+          "de6a80685ce27cc9bd0424829faa3900f5e4799a111406b213c9ef6b2be54b2b",
+          "1.0.0",
+          false
+        ],
+        [
+          "DRIVE-NOTICES.md",
+          "68f76a0abf2e59aefff239d17c155cbf8f37cb1c6ad44040fa4d570cfb3b0687",
+          "1.1.0",
+          true
+        ],
+        [
+          "LICENSE",
+          "31577b9e978f528e113488cc9b1dd8afdd83d46dbb85fdb90396726312dba919",
+          "1.0.0",
+          false
+        ],
+        [
+          "LICENSE",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "1.1.0-rc.1",
+          false
+        ],
+        [
+          "LICENSE",
+          "90e684199f07656d0edd0d2d2cf5f0b308ec72819f4ba3b4e06b2c69c79c986c",
+          "1.1.0",
+          true
+        ],
+        [
+          "READ ME FIRST.txt",
+          "5c07714e9c895eeaa6eedf28c2e57947f49708c1764827e6dfd8d098558fe4ae",
+          "1.1.0",
+          true
+        ],
+        [
+          "Start HilbertRaum.cmd",
+          "377c17ffa684ed095c1f0184cfd33eec609f4107e474406363745ae8d780b927",
+          "1.0.0",
+          false
+        ],
+        [
+          "Start HilbertRaum.cmd",
+          "cc284915d6b4ff6b3a100846bd088c4c805d4ce95a43a57108a113c75f75d45b",
+          "1.1.0",
+          true
+        ],
+        [
+          "Start HilbertRaum.command",
+          "061a8d83a841ff407511e86c4d93322eaa410ba344ed2219650d9df60a0ae189",
+          "1.1.0",
+          true
+        ],
+        [
+          "Start Private AI Drive.cmd",
+          "21a14327ad5143a6377dfe12f4a42d9475b97001bb951dbe53d63e7f6e9917de",
+          "0.1.0",
+          false
+        ],
+        [
+          "docs/PRIVACY.md",
+          "b43f561c58f095fff38e59ea2aa9de66ce3c49e97559a8a0b17863e38b425aad",
+          "1.0.0",
+          false
+        ],
+        [
+          "docs/PRIVACY.md",
+          "82853f68b0a785a7158dc58dd1e4714a51c6c5e17470ac53907fd30ab45dd239",
+          "1.1.0",
+          true
+        ],
+        [
+          "docs/troubleshooting.md",
+          "78e6c46e4453e907aa693d558c5a84a2241d42541ae6ddcb133c7cbaafc04d0c",
+          "1.1.0",
+          true
+        ],
+        [
+          "docs/user-guide.md",
+          "ba51524fe527d49305ce5cca7ac73ad074a6202f083d8244d37b43692e1b7c35",
+          "1.0.0",
+          false
+        ],
+        [
+          "docs/user-guide.md",
+          "17ba92d711b1ed551d5b61ac4a1b0e1a960803fbf2ad168b6d57283f5a962f03",
+          "1.1.0",
+          true
+        ],
+        [
+          "model-manifests/README.md",
+          "0a152790ec39f4c2876f109ddd97be8a8cd909425cb80c05db38889ca7a34763",
+          "1.1.0",
+          true
+        ],
+        [
+          "model-manifests/chat/g29-a.yaml",
+          "769734a33a4e4495d42d7a7afcec3631d3d5ee259009922458799921d0c16fe1",
+          "1.0.0",
+          false
+        ],
+        [
+          "model-manifests/chat/g29-a.yaml",
+          "d694ee5f7a0536fbbd0bc99a70b27712438b281dc3d76efcb102ebe2f677b5b2",
+          "1.1.0",
+          true
+        ],
+        [
+          "model-manifests/chat/g29-b.yaml",
+          "8b4a3a6e3ab513359a38aded140133b6044395b2f2bcb7dee009d94baa7ebfe4",
+          "1.1.0",
+          true
+        ],
+        [
+          "model-manifests/chat/g29-old.yaml",
+          "6f3269532b2aa2d5a18a6858caa875c30c6a224e0d570202fb322cd1c358f4d4",
+          "1.0.0",
+          false
+        ],
+        [
+          "model-manifests/legacy/g29-gone.yaml",
+          "e854875f6b898c65d13e38c71615e5a76f869394912662a3aa61eb381d9886de",
+          "1.0.0",
+          false
+        ],
+        [
+          "model-manifests/legacy/g29-kept.yaml",
+          "a01dafc9a507bd1eff281fe04c751b53c69eade03d6f746b8452f2f4db416d9b",
+          "1.0.0",
+          false
+        ],
+        [
+          "model-manifests/runtime-sources.yaml",
+          "b6140bbb3e21717d84eced907604a78753611844160e48805f40ac16a4385e85",
+          "1.0.0",
+          false
+        ],
+        [
+          "model-manifests/runtime-sources.yaml",
+          "4961bd14bad9795acfb8de0ec2a40e4978e6feadbb2973d2250d4807c3404258",
+          "1.1.0",
+          true
+        ],
+        [
+          "start-hilbertraum.sh",
+          "1f3a510a02f354245907c7f1c1f5ca038fbfe099daf37bb5090b1eacc25b5352",
+          "1.1.0",
+          true
+        ]
+      ]
+    },
+    {
+      "id": "t07-at-the-limit",
+      "why": "6.3 \"The table's format\": \"it takes at most 4 MiB\"",
+      "bytes": {
+        "tableOf": "golden",
+        "padTo": 4194304
+      },
+      "lines": [
+        [
+          "DRIVE-NOTICES.md",
+          "de6a80685ce27cc9bd0424829faa3900f5e4799a111406b213c9ef6b2be54b2b",
+          "1.0.0",
+          false
+        ],
+        [
+          "DRIVE-NOTICES.md",
+          "68f76a0abf2e59aefff239d17c155cbf8f37cb1c6ad44040fa4d570cfb3b0687",
+          "1.1.0",
+          true
+        ],
+        [
+          "LICENSE",
+          "31577b9e978f528e113488cc9b1dd8afdd83d46dbb85fdb90396726312dba919",
+          "1.0.0",
+          false
+        ],
+        [
+          "LICENSE",
+          "90e684199f07656d0edd0d2d2cf5f0b308ec72819f4ba3b4e06b2c69c79c986c",
+          "1.1.0",
+          true
+        ],
+        [
+          "READ ME FIRST.txt",
+          "5c07714e9c895eeaa6eedf28c2e57947f49708c1764827e6dfd8d098558fe4ae",
+          "1.1.0",
+          true
+        ],
+        [
+          "Start HilbertRaum.cmd",
+          "377c17ffa684ed095c1f0184cfd33eec609f4107e474406363745ae8d780b927",
+          "1.0.0",
+          false
+        ],
+        [
+          "Start HilbertRaum.cmd",
+          "cc284915d6b4ff6b3a100846bd088c4c805d4ce95a43a57108a113c75f75d45b",
+          "1.1.0",
+          true
+        ],
+        [
+          "Start HilbertRaum.command",
+          "061a8d83a841ff407511e86c4d93322eaa410ba344ed2219650d9df60a0ae189",
+          "1.1.0",
+          true
+        ],
+        [
+          "Start Private AI Drive.cmd",
+          "21a14327ad5143a6377dfe12f4a42d9475b97001bb951dbe53d63e7f6e9917de",
+          "0.1.0",
+          false
+        ],
+        [
+          "docs/PRIVACY.md",
+          "b43f561c58f095fff38e59ea2aa9de66ce3c49e97559a8a0b17863e38b425aad",
+          "1.0.0",
+          false
+        ],
+        [
+          "docs/PRIVACY.md",
+          "82853f68b0a785a7158dc58dd1e4714a51c6c5e17470ac53907fd30ab45dd239",
+          "1.1.0",
+          true
+        ],
+        [
+          "docs/troubleshooting.md",
+          "78e6c46e4453e907aa693d558c5a84a2241d42541ae6ddcb133c7cbaafc04d0c",
+          "1.1.0",
+          true
+        ],
+        [
+          "docs/user-guide.md",
+          "ba51524fe527d49305ce5cca7ac73ad074a6202f083d8244d37b43692e1b7c35",
+          "1.0.0",
+          false
+        ],
+        [
+          "docs/user-guide.md",
+          "17ba92d711b1ed551d5b61ac4a1b0e1a960803fbf2ad168b6d57283f5a962f03",
+          "1.1.0",
+          true
+        ],
+        [
+          "model-manifests/README.md",
+          "0a152790ec39f4c2876f109ddd97be8a8cd909425cb80c05db38889ca7a34763",
+          "1.1.0",
+          true
+        ],
+        [
+          "model-manifests/chat/g29-a.yaml",
+          "769734a33a4e4495d42d7a7afcec3631d3d5ee259009922458799921d0c16fe1",
+          "1.0.0",
+          false
+        ],
+        [
+          "model-manifests/chat/g29-a.yaml",
+          "d694ee5f7a0536fbbd0bc99a70b27712438b281dc3d76efcb102ebe2f677b5b2",
+          "1.1.0",
+          true
+        ],
+        [
+          "model-manifests/chat/g29-b.yaml",
+          "8b4a3a6e3ab513359a38aded140133b6044395b2f2bcb7dee009d94baa7ebfe4",
+          "1.1.0",
+          true
+        ],
+        [
+          "model-manifests/chat/g29-old.yaml",
+          "6f3269532b2aa2d5a18a6858caa875c30c6a224e0d570202fb322cd1c358f4d4",
+          "1.0.0",
+          false
+        ],
+        [
+          "model-manifests/legacy/g29-gone.yaml",
+          "e854875f6b898c65d13e38c71615e5a76f869394912662a3aa61eb381d9886de",
+          "1.0.0",
+          false
+        ],
+        [
+          "model-manifests/legacy/g29-kept.yaml",
+          "a01dafc9a507bd1eff281fe04c751b53c69eade03d6f746b8452f2f4db416d9b",
+          "1.0.0",
+          false
+        ],
+        [
+          "model-manifests/runtime-sources.yaml",
+          "b6140bbb3e21717d84eced907604a78753611844160e48805f40ac16a4385e85",
+          "1.0.0",
+          false
+        ],
+        [
+          "model-manifests/runtime-sources.yaml",
+          "4961bd14bad9795acfb8de0ec2a40e4978e6feadbb2973d2250d4807c3404258",
+          "1.1.0",
+          true
+        ],
+        [
+          "start-hilbertraum.sh",
+          "1f3a510a02f354245907c7f1c1f5ca038fbfe099daf37bb5090b1eacc25b5352",
+          "1.1.0",
+          true
+        ]
+      ]
+    },
+    {
+      "id": "t08-over-the-limit",
+      "why": "6.3 \"The table's format\": \"a larger file counts as no table\"",
+      "bytes": {
+        "tableOf": "golden",
+        "padTo": 4194305
+      },
+      "table": "none"
+    }
+  ],
+  "padding": "padTo: the table's text, then one line of the byte 0x61 (\"a\") repeated and one LF, so the file is exactly padTo bytes; the padding line does not match the grammar and is skipped"
+}

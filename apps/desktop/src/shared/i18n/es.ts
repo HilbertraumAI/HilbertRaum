@@ -2881,6 +2881,134 @@ export const es: UiCatalog<'es'> = {
   'updates.restart.notDriveApp.help':
     'Cierra esta copia y después haz doble clic en «Start HilbertRaum» en la unidad. Instala allí la ' +
     'actualización.',
+  'updates.goBack.title': 'Versión anterior',
+  'updates.goBack.text':
+    'La versión {version} de HilbertRaum sigue en esta unidad. Si la versión {runningVersion} no ' +
+    'funciona como debería, puedes volver a la versión {version}.',
+  'updates.goBack.button': 'Volver a la versión {version}',
+  'updates.goBack.checking': 'Comprobando si HilbertRaum puede volver aquí a la versión anterior…',
+  'updates.goBack.busy':
+    'HilbertRaum todavía está ocupado con archivos de esta unidad. Vuelve a intentarlo en un momento.',
+  'updates.goBack.expired':
+    'Esta confirmación ya no es válida, así que no se modificó nada. Inicia de nuevo el regreso.',
+  'updates.goBack.failed':
+    'Ahora mismo HilbertRaum no puede volver a la versión anterior. Vuelve a iniciar HilbertRaum y ' +
+    'después inténtalo otra vez.',
+  'updates.goBack.dialog.title': '¿Volver a la versión {version}?',
+  'updates.goBack.dialog.text':
+    'HilbertRaum se cierra ahora para volver a la versión anterior y después se abre de nuevo por sí ' +
+    'solo. Esto puede tardar unos minutos. Durante ese tiempo no hay ninguna ventana de HilbertRaum ' +
+    'abierta y nada en la pantalla indica que el regreso está en curso; es normal. No desconectes la ' +
+    'unidad hasta que HilbertRaum vuelva a estar abierto.',
+  'updates.goBack.dialog.kept':
+    'Solo el propio HilbertRaum y sus archivos propios de la unidad (por ejemplo, sus guías y su ' +
+    'lista de modelos) vuelven a la versión {version}. Si modificaste uno de esos archivos, se queda ' +
+    'como está. Tu espacio de trabajo, con tus documentos y chats, se queda en la unidad sin ' +
+    'cambios, igual que tus modelos y el motor de IA.',
+  'updates.goBack.dialog.cost':
+    'El regreso se aplica a toda la unidad: después, todos los sistemas que contiene (Windows, Mac, ' +
+    'Linux) tienen la versión {version}. Las nuevas funciones de la versión {runningVersion} ya no ' +
+    'están disponibles entonces. Tus modelos se quedan en la unidad, pero un modelo que solo la ' +
+    'versión {runningVersion} puede usar no se puede usar. Para instalar de nuevo la versión ' +
+    '{runningVersion} más adelante, necesitas su archivo de actualización.',
+  'updates.goBack.dialog.mac':
+    'En un equipo Mac, puede que se abra una ventana de Terminal la primera vez que la versión ' +
+    'anterior se inicie de nuevo, y que la descomprima. Deja esa ventana abierta.',
+  'updates.goBack.taskRunning.text.ocr':
+    'Si vuelves ahora a la versión {version}, la lectura del escaneo se detiene y se pierden las ' +
+    'páginas leídas hasta ahora.',
+  'updates.goBack.taskRunning.text.translation':
+    'Si vuelves ahora a la versión {version}, la traducción se detiene y se pierde la parte ' +
+    'traducida hasta ahora.',
+  'updates.goBack.taskRunning.text.several':
+    'Si vuelves ahora a la versión {version}, las tareas de documentos en curso o en espera se ' +
+    'detienen y se pierde el trabajo hecho hasta ahora.',
+  'updates.goBack.taskRunning.help':
+    'Para conservar ese trabajo, elige «Dejar que termine primero». No se modifica nada y puedes ' +
+    'volver a la versión anterior cuando la tarea haya terminado.',
+  'updates.goBack.proceed': 'Volver de todos modos',
+  'updates.goBack.unsaved.text': 'Si vuelves ahora a la versión {version}, se pierden estos cambios.',
+  'updates.goBack.unsaved.help':
+    'Comprueba que la unidad siga conectada y tenga espacio libre y, después, elige «Volver a ' +
+    'intentarlo». Si eliges «Ahora no», HilbertRaum sigue abierto y no se modifica nada; puedes ' +
+    'volver a la versión anterior más tarde.',
+  'updates.goBack.refusedLead':
+    'Ahora mismo HilbertRaum no puede volver a la versión {version}. Sigues usando la versión ' +
+    '{runningVersion}.',
+  'updates.goBack.notDriveApp.text':
+    'Esta copia de HilbertRaum no es la que se abre con «Start HilbertRaum» en esta unidad, así que ' +
+    'no puede volver a la versión {version}. No se modificó nada.',
+  'updates.goBack.notDriveApp.help':
+    'Cierra esta copia y después haz doble clic en «Start HilbertRaum» en la unidad. Vuelve desde ' +
+    'allí a la versión anterior.',
+  'updates.goBack.blocked.text':
+    'El regreso a la versión {version} no pudo iniciarse en este equipo. Puede que un programa de ' +
+    'seguridad de este equipo (por ejemplo, un antivirus) lo esté bloqueando. Tu espacio de trabajo ' +
+    'no ha cambiado.',
+  'updates.goBack.blocked.help':
+    'Puedes volver a intentarlo en este equipo, hasta tres veces en total. Después, reinicia este ' +
+    'equipo e inicia HilbertRaum desde la unidad para intentarlo otra vez. Si el regreso sigue sin ' +
+    'poder iniciarse, usa esta unidad en otro equipo: inicia allí HilbertRaum desde la unidad y ' +
+    'vuelve allí a la versión anterior. O consulta a tu departamento de TI.',
+  'updates.goBack.ioError.text':
+    'No se pudo terminar el regreso a la versión {version}, porque no se pudieron modificar archivos ' +
+    'de esta unidad. Estás usando la versión {runningVersion}. Tu espacio de trabajo no ha cambiado.',
+  'updates.goBack.ioError.help':
+    'Comprueba que la unidad siga conectada, no esté protegida contra escritura y tenga espacio ' +
+    'libre. Si vuelve a ocurrir, puede que un programa de seguridad de este equipo (por ejemplo, un ' +
+    'antivirus) esté bloqueando los cambios en la unidad: prueba con otro equipo o consulta a tu ' +
+    'departamento de TI. Para intentarlo de nuevo, vuelve una vez más a la versión {version}: en ' +
+    'Ajustes → Actualizaciones (o, antes de desbloquear, en «Actualizaciones y ayuda»).',
+  'updates.goBack.timeout.text':
+    'El regreso a la versión {version} todavía no ha terminado, porque HilbertRaum no se cerró a ' +
+    'tiempo. Tu espacio de trabajo no ha cambiado.',
+  'updates.goBack.timeout.help':
+    'Para terminar el regreso, elige «Continuar el regreso a la versión {version}». Si no ves ese ' +
+    'botón, cierra primero este mensaje. Si eso no ayuda, reinicia este equipo y después haz doble ' +
+    'clic en «Start HilbertRaum» en la unidad: así también se continúa el regreso.',
+  'updates.goBack.synced.text':
+    'La carpeta de HilbertRaum se sincroniza con un servicio de almacenamiento en línea (por ' +
+    'ejemplo, OneDrive, iCloud o Dropbox), así que aquí HilbertRaum no puede volver a la versión ' +
+    '{version}. Estás usando la versión {runningVersion}. Tu espacio de trabajo no ha cambiado.',
+  'updates.goBack.synced.help':
+    'Cierra HilbertRaum. Mueve toda la carpeta de HilbertRaum, con todo lo que contiene, a una ' +
+    'unidad USB o a una carpeta de este equipo que no se sincronice. Después, inicia HilbertRaum ' +
+    'desde allí y vuelve a intentarlo.',
+  'updates.goBack.continue.text':
+    'El regreso a la versión {version} se empezó en esta unidad y todavía no ha terminado. Para ' +
+    'terminarlo, elige «Continuar el regreso a la versión {version}».',
+  'updates.goBack.continue.help':
+    'Entonces HilbertRaum se cierra para terminar el regreso y se abre de nuevo por sí solo. También ' +
+    'puedes cerrar HilbertRaum y hacer doble clic en «Start HilbertRaum» en la unidad: así también ' +
+    'se continúa el regreso.',
+  'updates.goBack.continue.button': 'Continuar el regreso a la versión {version}',
+  'updates.goBack.continue.dialog.title': '¿Continuar el regreso ahora?',
+  'updates.goBack.blocked.textNoVersion':
+    'El regreso a la versión anterior no pudo iniciarse en este equipo. Puede que un programa de ' +
+    'seguridad de este equipo (por ejemplo, un antivirus) lo esté bloqueando. Tu espacio de trabajo ' +
+    'no ha cambiado.',
+  'updates.goBack.timeout.textNoVersion':
+    'El regreso a la versión anterior todavía no ha terminado, porque HilbertRaum no se cerró a ' +
+    'tiempo. Tu espacio de trabajo no ha cambiado.',
+  'updates.goBack.timeout.helpNoVersion':
+    'Para terminar el regreso, elige «Continuar el regreso». Si no ves ese botón, cierra primero ' +
+    'este mensaje. Si eso no ayuda, reinicia este equipo y después haz doble clic en «Start ' +
+    'HilbertRaum» en la unidad: así también se continúa el regreso.',
+  'updates.goBack.continue.textNoVersion':
+    'El regreso a la versión anterior se empezó en esta unidad y todavía no ha terminado. Para ' +
+    'terminarlo, elige «Continuar el regreso».',
+  'updates.goBack.continue.buttonNoVersion': 'Continuar el regreso',
+  'updates.goBack.inProgress.helpNoVersion':
+    'Elige «Continuar el regreso». También puedes cerrar HilbertRaum y hacer doble clic en «Start ' +
+    'HilbertRaum» en la unidad: así también se continúa el regreso.',
+  'updates.goBack.inProgress.text':
+    'El regreso a la versión anterior se empezó en esta unidad y todavía no ha terminado. Primero ' +
+    'hay que terminarlo.',
+  'updates.goBack.inProgress.help':
+    'Elige «Continuar el regreso a la versión {version}». También puedes cerrar HilbertRaum y hacer ' +
+    'doble clic en «Start HilbertRaum» en la unidad: así también se continúa el regreso.',
+  'updates.goBack.continue.stillFinish':
+    'Ya se empezó en esta unidad el regreso a la versión anterior. Todavía puedes terminarlo.',
   'updates.outcome.helperBlocked.text':
     'La actualización no pudo iniciarse en este equipo. Puede que un programa de seguridad de este ' +
     'equipo (por ejemplo, un antivirus) la esté bloqueando. Tu espacio de trabajo no ha cambiado.',
@@ -2972,6 +3100,45 @@ export const es: UiCatalog<'es'> = {
     'No tienes que hacer nada. La actualización se aplica a toda la unidad: todos los sistemas que ' +
     'contiene (Windows, Mac, Linux) tienen ahora la versión {version}. El primer inicio en un equipo ' +
     'puede tardar un poco más de lo habitual.',
+  'updates.outcome.updated.helpWithNews':
+    'La actualización se aplica a toda la unidad: todos los sistemas que contiene (Windows, Mac, ' +
+    'Linux) tienen ahora la versión {version}. El primer inicio en un equipo puede tardar un poco ' +
+    'más de lo habitual. Después de descartar este mensaje, todavía puedes iniciar en la pantalla ' +
+    'Modelo de IA las descargas que se indican aquí.',
+  'updates.after.newModels.title.one': 'Hay {count} modelo nuevo disponible',
+  'updates.after.newModels.title.many': 'Hay {count} de modelos nuevos disponibles',
+  'updates.after.newModels.title.other': 'Hay {count} modelos nuevos disponibles',
+  'updates.after.newModels.item': '{name} ({size})',
+  'updates.after.newModels.how':
+    'Los encontrarás en la pantalla Modelo de IA, en «Explorar modelos», donde puedes descargarlos.',
+  'updates.after.newModels.needsInternet': 'Para descargar un modelo se necesita acceso a internet.',
+  'updates.after.models.title': 'Cambios en tus modelos',
+  'updates.after.models.redownload':
+    'El modelo {name} debe descargarse de nuevo después de la actualización ({size}, necesita acceso ' +
+    'a internet).',
+  'updates.after.models.redownloadNoSize':
+    'El modelo {name} debe descargarse de nuevo después de la actualización (necesita acceso a ' +
+    'internet).',
+  'updates.after.models.redownloadHint':
+    'Un modelo que debe descargarse de nuevo necesita, en esta versión de HilbertRaum, archivos ' +
+    'distintos de los que hay en esta unidad, y no se puede usar hasta que se descarguen. Puedes ' +
+    'descargarlos en la pantalla Modelo de IA: junto al modelo en «En esta unidad» o, si no aparece ' +
+    'allí, en «Explorar modelos».',
+  'updates.after.models.withdrawn':
+    'El modelo {name} ya no se puede descargar. La copia de esta unidad sigue funcionando.',
+  'updates.after.models.shadowed':
+    'HilbertRaum ahora incluye un modelo con el mismo ID que tu propia definición de modelo {id} y ' +
+    'usa el suyo. Para seguir usando la tuya, guárdala con otro ID.',
+  'updates.outcome.appDamaged.text':
+    'HilbertRaum para {systems} en esta unidad está dañado o incompleto.',
+  'updates.outcome.appDamaged.help':
+    'Para repararlo, vuelve a la versión {version} en Ajustes → Actualizaciones y después instala de ' +
+    'nuevo la versión {runningVersion} desde su archivo de actualización. Si ya no tienes ese ' +
+    'archivo, puedes descargarlo desde {address}.',
+  'updates.outcome.appDamaged.helpNoGoBack':
+    'HilbertRaum no puede repararlo desde aquí. Puede que un programa de seguridad de este equipo ' +
+    '(por ejemplo, un antivirus) esté modificando archivos de la unidad: prueba con otro equipo o ' +
+    'consulta a tu departamento de TI.',
   'updates.lastAttempt.label': 'Último intento de actualización',
   'updates.lastAttempt.applied': 'Se instaló la versión {version}.',
   'updates.lastAttempt.fallback': 'La versión {version} no se inició correctamente.',
@@ -2992,6 +3159,16 @@ export const es: UiCatalog<'es'> = {
     'Faltaban en la unidad los archivos de la versión {version}, y se inició la versión anterior.',
   'updates.lastAttempt.unknown':
     'Versión {version}: un resultado que esta versión de HilbertRaum no conoce ({code}).',
+  'updates.lastAttempt.goBackBlocked':
+    'El regreso de la versión {runningVersion} a la versión anterior no pudo iniciarse.',
+  'updates.lastAttempt.goBackIoError':
+    'No se pudo terminar el regreso de la versión {runningVersion} a la versión anterior: no se ' +
+    'pudieron modificar archivos de la unidad.',
+  'updates.lastAttempt.goBackTimeout':
+    'El regreso de la versión {runningVersion} a la versión anterior todavía no ha terminado.',
+  'updates.lastAttempt.goBackSynced':
+    'HilbertRaum no volvió de la versión {runningVersion} a la versión anterior: la carpeta de ' +
+    'HilbertRaum se sincronizaba con un servicio de almacenamiento en línea.',
   'updates.lastAttempt.none': 'Ninguno',
   'updates.reminder.age.text.one':
     'Según la fecha de este equipo, esta versión de HilbertRaum tiene {count} mes de antigüedad. Las ' +
@@ -3668,6 +3845,13 @@ export const es: UiCatalog<'es'> = {
     'HilbertRaum se cierra ahora. Cuando vuelvas a iniciarlo desde la unidad, te muestra qué puedes ' +
     'hacer. Si al final la actualización sí se inicia, este mensaje se cierra por sí solo.',
   'main.dialog.helperBlocked.ok': 'Aceptar',
+  'main.dialog.goBackBlocked.title': 'El regreso a la versión anterior no pudo iniciarse.',
+  'main.dialog.goBackBlocked.text':
+    'El regreso a la versión anterior no pudo iniciarse en este equipo. Puede que un programa de ' +
+    'seguridad de este equipo (por ejemplo, un antivirus) lo esté bloqueando. Tu espacio de trabajo ' +
+    'no ha cambiado. HilbertRaum se cierra ahora. Cuando vuelvas a iniciarlo desde la unidad, te ' +
+    'muestra qué puedes hacer. Si al final el regreso sí se inicia, este mensaje se cierra por sí ' +
+    'solo.',
   'main.zim.unavailable': 'Los paquetes de conocimiento no están disponibles en esta sesión.',
   'main.zim.articleUnavailable':
     'Este artículo no está disponible ahora mismo, así que no se pudo guardar. Puede que el ' +

@@ -24,7 +24,8 @@ import { committedManifests, committedRuntimeSources } from '../helpers/catalog'
 import { docTableRows } from '../helpers/doc-tables'
 import { CATALOG_MANIFESTS } from '../helpers/gpu-fixtures'
 import { validManifest } from '../helpers/manifest-fixtures'
-import { DESKTOP_ROOT, modelManifestDocs } from '../helpers/repo-files'
+import { bundleOnly } from '../helpers/manifest-sources'
+import { DESKTOP_ROOT, modelManifestDocs, REPO_ROOT } from '../helpers/repo-files'
 
 // The COMMITTED model-manifests/ tree is what a real drive is provisioned from. These tests
 // assert invariants directly against the on-disk catalog (mirrors the committed
@@ -228,6 +229,47 @@ describe('committed catalog — rules over every manifest', () => {
     }
     for (const { path, doc } of modelManifestDocs()) {
       expect(path.replace(/\\/g, '/'), String(doc.id)).toMatch(new RegExp(`(^|/)model-manifests/${String(doc.role)}/`))
+    }
+  })
+
+  // App-update F-29 (T8.2; record docs/app-updates.md §6.3 "App-owned chat manifests, all or nothing"), a release rule:
+  // the reconcile refreshes the app-owned chat manifests as one group, and the group is every owned path under
+  // model-manifests/chat/. A chat manifest bundled anywhere else would be refreshed on its own, so one file with
+  // `recommendation_rank_gpu` could flip the whole role to card ranking on a drive whose other chat files the user kept.
+  it('every bundled manifest whose role is chat lies under model-manifests/chat/ (the reconcile\u{2019}s chat group, §6.3)', () => {
+    const chat = modelManifestDocs().filter(({ doc }) => doc.role === 'chat')
+    expect(chat.length).toBeGreaterThan(0)
+    for (const { path, doc } of chat) {
+      expect(posix.normalize(path.slice(REPO_ROOT.length + 1).split('\\').join('/')), String(doc.id)).toMatch(/^model-manifests\/chat\/.+\.ya?ml$/)
+    }
+  })
+
+  // App-update F-32 (T8.10; record docs/app-updates.md §6.9 "`updates/after-update.txt`, the card's facts"), a release
+  // rule: a fact line names its model by an id of this form, and the reader skips a line whose id is of another, so a
+  // bundled id outside it could never reach the "After the update" card.
+  it('every bundled id matches [a-z0-9][a-z0-9._-]{0,63} (the facts file\u{2019}s <id>, §6.9)', () => {
+    const docs = modelManifestDocs()
+    expect(docs.length).toBeGreaterThan(0)
+    for (const { path, doc } of docs) expect(doc.id, path).toMatch(/^[a-z0-9][a-z0-9._-]{0,63}$/)
+  })
+
+  // App-update F-32 (T8.10; record §6.4 "The part"), a release rule: every `download` block of a bundled manifest (the
+  // main file's, the mmproj's, each files[] member's) carries a positive integer size_bytes, so no line of the card lacks
+  // a size. Read from the YAML as written, a block of a manifest with no top-level block included.
+  it('every download block of a bundled manifest carries a positive integer size_bytes (§6.4 "The part")', () => {
+    const blocks = modelManifestDocs().flatMap(({ path, doc }) => {
+      const mmproj = doc.mmproj as { download?: Record<string, unknown> } | undefined
+      const files = (doc.files ?? []) as Array<{ local_path?: unknown; download?: Record<string, unknown> }>
+      return [
+        { at: `${path} download`, block: doc.download as Record<string, unknown> | undefined },
+        { at: `${path} mmproj.download`, block: mmproj?.download },
+        ...files.map((f) => ({ at: `${path} files[${String(f.local_path)}].download`, block: f.download }))
+      ].filter((b) => b.block !== undefined)
+    })
+    expect(blocks.length).toBeGreaterThan(0)
+    for (const { at, block } of blocks) {
+      const size = block!.size_bytes
+      expect(Number.isInteger(size) && (size as number) > 0, `${at}: size_bytes ${String(size)}`).toBe(true)
     }
   })
 
@@ -762,7 +804,7 @@ describe('committed catalog — §6.6 rule C graphics-memory pick (PR #308 audit
     const rootPath = mkdtempSync(join(tmpdir(), 'hilbertraum-catalog-rulec-'))
     try {
       const star = async (extra: Partial<Parameters<typeof buildModelList>[0]>) => {
-        const { models } = await buildModelList({ manifestsDir: CATALOG_MANIFESTS, rootPath, developerMode: false, machineRamGb: 32, ...extra })
+        const { models } = await buildModelList({ manifestSources: bundleOnly(CATALOG_MANIFESTS), rootPath, developerMode: false, machineRamGb: 32, ...extra })
         return models.find((m) => m.role === 'chat' && m.recommended)?.id
       }
       expect(await star({})).toBe('gemma4-26b-a4b-it-qat-q4')
@@ -1387,7 +1429,7 @@ describe('committed catalog — variant grouping as the library renders it (PR #
     const rootPath = mkdtempSync(join(tmpdir(), 'hilbertraum-catalog-group-'))
     try {
       const { models } = await buildModelList({
-        manifestsDir: CATALOG_MANIFESTS,
+        manifestSources: bundleOnly(CATALOG_MANIFESTS),
         rootPath,
         developerMode: false,
         machineRamGb: RAM_16_GB

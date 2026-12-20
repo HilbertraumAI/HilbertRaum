@@ -10,7 +10,7 @@
 // user text.
 
 import type { UiLanguage } from '../i18n/languages'
-import type { AcceptedFile, AcceptedPayload, EnvelopeRefusal, NoParams, PayloadRefusal, UpdateNotice, UpdateRefusal } from './types'
+import type { AcceptedFile, AcceptedPayload, EnvelopeRefusal, NoParams, PayloadRefusal, UpdateNotice, UpdateRefusal, UpdateSystem } from './types'
 
 /**
  * P6's twelve refusal codes (§3.5 "The types"; table B.9), and P7's `UPD-SYNCED-FOLDER` (T7.1: §5.4 "The app's
@@ -244,6 +244,11 @@ export type SupportEndStatus = { readonly state: 'month'; readonly month: string
  * offer is; `outcome` is null for the rest of the process once the window's `closed` of it counted. `olderThanDrive`
  * (§5.7 "Older than the drive"; T7.9 part B) is the service's own state: the newer version the drive holds, from the
  * start's answer or the first later "yes", kept for the process; while it is set `staged` and `offer` are null.
+ * `appDamaged` (P8, T8.3: §6.9 "The re-verification (2a)", §5.7) is the service's own state too: the systems whose root
+ * app or start file's name this process's post-update hook found damaged, in the order win32, darwin, linux; null when
+ * it found none or did not check. `goBack` (P8, T7.5b: §5.7 `drive.goBack`, §6.10 "When it is offered") is `{ version }`,
+ * the target `<t>`, while "Go back to version {n}" is offered, else null; it follows §6.10's conditions alone (not the
+ * drive's app and older than the drive are refusals, which do not hide it), computed with the offer's reads.
  */
 export type UpdatesDriveStatus =
   | { readonly kind: 'none' }
@@ -261,10 +266,17 @@ export type UpdatesDriveStatus =
       readonly outcome: UpdateOutcome | null
       readonly lastAttempt: UpdateLastAttempt | null
       readonly olderThanDrive: { readonly version: string } | null
+      readonly appDamaged: { readonly systems: readonly UpdateSystem[] } | null
+      readonly goBack: { readonly version: string } | null
     }
 
-/** The eleven outcome notices (§5.8 table B.9): one per `last-result.txt` code that shows a notice, `UPD-FALLBACK-AGAIN`
- *  in place of `UPD-FALLBACK` at two or more, and `UPD-UNKNOWN-RESULT` for a code release 1 does not know. */
+/** A reverse apply's outcome notices (P8, T7.5b; §5.8 "F-20 (P8 adds): a reverse apply's line", table B.9): a "Go
+ *  back"'s `helper-blocked`, `io-error`, `timeout` and `synced-folder` lines. */
+export type GoBackOutcomeCode = 'UPD-GO-BACK-BLOCKED' | 'UPD-GO-BACK-IO-ERROR' | 'UPD-GO-BACK-TIMEOUT' | 'UPD-GO-BACK-SYNCED'
+
+/** The outcome notices (§5.8 table B.9): one per `last-result.txt` code that shows a notice, `UPD-FALLBACK-AGAIN` in
+ *  place of `UPD-FALLBACK` at two or more, `UPD-UNKNOWN-RESULT` for a code release 1 does not know, and (P8) the four of
+ *  a reverse apply's line. */
 export type UpdateOutcomeCode =
   | 'UPD-FALLBACK'
   | 'UPD-FALLBACK-AGAIN'
@@ -277,24 +289,35 @@ export type UpdateOutcomeCode =
   | 'UPD-RESTORED'
   | 'UPD-UNKNOWN-RESULT'
   | 'UPD-SYNCED-FOLDER'
+  | GoBackOutcomeCode
 
 /**
  * `status.drive.outcome` (§5.7 "`updates:status`'s PR-7b fields"): the notice of the last valid `last-result.txt` line
  * while that line is new, with the line's version. `params`: `{ code }` (the line's code) for `UPD-UNKNOWN-RESULT`,
  * `{ retry }` for `UPD-HELPER-BLOCKED` (true when "Try again on this computer" stands: the line names this computer and
- * boot and the offer is not null), else none.
+ * boot and the offer is not null), else none. P8 (T7.5b; §5.8 "F-20 (P8 adds)"): a go-back code carries `{ to }`, the
+ * target `<t>`, and `UPD-GO-BACK-BLOCKED` `{ to, retry }` (true when the line names this computer and boot and "Go back"
+ * is offered now). `to` is null only for `UPD-GO-BACK-BLOCKED`, when the read that names it failed, and for
+ * `UPD-GO-BACK-TIMEOUT`, when handoff.txt's `to` line is unusable: `UPD-GO-BACK-IO-ERROR` and `UPD-GO-BACK-SYNCED` are
+ * read only while the folder test finds the target (T7.5b part B: the type says so, so a text naming it never lacks it).
  */
 export type UpdateOutcome =
   | { readonly code: 'UPD-UNKNOWN-RESULT'; readonly version: string; readonly params: { readonly code: string } }
   | { readonly code: 'UPD-HELPER-BLOCKED'; readonly version: string; readonly params: { readonly retry: boolean } }
-  | { readonly code: Exclude<UpdateOutcomeCode, 'UPD-UNKNOWN-RESULT' | 'UPD-HELPER-BLOCKED'>; readonly version: string; readonly params: NoParams }
+  | { readonly code: 'UPD-GO-BACK-BLOCKED'; readonly version: string; readonly params: { readonly to: string | null; readonly retry: boolean } }
+  | { readonly code: 'UPD-GO-BACK-TIMEOUT'; readonly version: string; readonly params: { readonly to: string | null } }
+  | { readonly code: 'UPD-GO-BACK-IO-ERROR' | 'UPD-GO-BACK-SYNCED'; readonly version: string; readonly params: { readonly to: string } }
+  | { readonly code: Exclude<UpdateOutcomeCode, 'UPD-UNKNOWN-RESULT' | 'UPD-HELPER-BLOCKED' | GoBackOutcomeCode>; readonly version: string; readonly params: NoParams }
 
 /** `status.drive.lastAttempt` (§5.7 "'Last update attempt'"): the code and version of the newest valid `last-result.txt`
  *  line that is not `cleared`, whatever `last-result.seen` holds. The code is the line's own (any code §5.3's rule
- *  admits), never a notice code. */
+ *  admits), never a notice code. P8 (T7.5b; §5.7 "'Last update attempt'" (P8 adds)): `mode` `back` for a line §5.8's
+ *  "F-20 (P8 adds)" reads as a reverse apply's, with `to` the target it names there (or null), else `forward` and null. */
 export interface UpdateLastAttempt {
   readonly code: string
   readonly version: string
+  readonly mode: 'forward' | 'back'
+  readonly to: string | null
 }
 
 /**
@@ -331,19 +354,25 @@ export interface UpdatesStatus {
 /**
  * The offer (§5.7 `offer`): "Continue the update" while `updates/applying/` exists after step (1) (`version`: handoff.txt's
  * usable version as the apply reads it, or null), or "Restart and update" for the staged version "'Restart and update'
- * offered" allows. Null when neither applies.
+ * offered" allows. Null when neither applies. P8 (T7.5b; §5.7 `offer` (P8 adds), an F-19 "P8 adds"): `continue` carries
+ * `mode` `back` when `applying/handoff.txt`'s `mode` line reads `back`, with `to` its usable `to` version (or null), else
+ * `forward` and null.
  */
-export type UpdateOffer = { readonly kind: 'continue'; readonly version: string | null } | { readonly kind: 'ready'; readonly version: string }
+export type UpdateOffer =
+  | { readonly kind: 'continue'; readonly version: string | null; readonly mode: 'forward' | 'back'; readonly to: string | null }
+  | { readonly kind: 'ready'; readonly version: string }
 
 /** A hand-off call's state (§5.4 "Progress and cancel"): its checks (`done` and `total` the re-hash's bytes read and to
  *  read, 0 and 0 before the re-hash and for `continue`), or #935's question or #888's save up; null when none goes. */
 export type HandoffRunStatus = { readonly state: 'checking'; readonly done: number; readonly total: number } | { readonly state: 'asking' } | null
 
 /** `updates:handoff`'s argument (§5.4 "The hand-off channel"): only own data properties are read; anything else answers
- *  `none`. No argument can carry a path. */
+ *  `none`. No argument can carry a path. P8 (T7.5b; §6.10 "The channel"): `back`, "Go back to version {n}", with no
+ *  other argument (main works out the target itself). */
 export type HandoffArgument =
   | { readonly action: 'restart'; readonly version: string }
   | { readonly action: 'continue' }
+  | { readonly action: 'back' }
   | { readonly action: 'confirm' | 'abort'; readonly confirmToken: string }
 
 /** The verification's kind 2 (§5.4 "When it fails"): exactly these ten verdicts, each the import's code and parameters,
@@ -441,9 +470,11 @@ export interface SupportDetailsAnswer {
 // ---- P7's notice channel (T7.9 part A; record §5.7 "The notice channel", "When a shown notice is logged")
 
 /** The notice channel's codes (§5.7 "The notice channel"), a closed list: PR-6b's notices, the two offers,
- *  `UPD-OLDER-THAN-DRIVE`, `UPD-UPDATED` and the eleven outcome codes. The list itself is main's (outcome.ts). */
+ *  `UPD-OLDER-THAN-DRIVE`, `UPD-UPDATED`, the eleven outcome codes and P8's `UPD-APP-DAMAGED` (§6.9). The list itself is
+ *  main's (outcome.ts). */
 export type UpdateNoticeCode =
   | 'UPD-FILE-DAMAGED-ON-DRIVE'
+  | 'UPD-APP-DAMAGED'
   | 'UPD-POLICY-UNREADABLE'
   | 'UPD-AGE-REMINDER'
   | 'UPD-SUPPORT-ENDED'

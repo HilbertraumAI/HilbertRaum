@@ -23,7 +23,7 @@ import { parseDocumentScope } from './collections'
 import { buildFtsMatchQuery } from './fts'
 import { approxTokenCount } from './ingestion/chunker'
 import { getSettings } from './settings'
-import { findManifestById, launchContextTokens } from './models'
+import { findManifestById, launchContextTokens, type ManifestSources } from './models'
 import {
   approxPromptTokens,
   buildSkillFence,
@@ -1589,10 +1589,10 @@ export function effectiveContextWindow(
 export function contextWindowOrNextLaunch(
   runtime: Pick<ModelRuntime, 'contextWindow'> | null,
   settings: { contextTokens: number; contextTokensOverride?: number | null; activeModelId: string | null },
-  manifestsDir: string | null
+  manifestSources: ManifestSources
 ): number {
   if (runtime) return effectiveContextWindow(runtime, settings)
-  return launchContextTokens(settings, findManifestById(manifestsDir, settings.activeModelId))
+  return launchContextTokens(settings, findManifestById(manifestSources, settings.activeModelId))
 }
 
 /**
@@ -1601,7 +1601,7 @@ export function contextWindowOrNextLaunch(
  * which honours the compaction toggle + any checkpoint) over the real launched `window`, then sums
  * the per-message ESTIMATE. `usedTokens` is therefore the same over-counting estimate the budget
  * uses (labelled approximate in the UI). `runtime` may be null (no model running) — the window is
- * then the one the next start launches with (`contextWindowOrNextLaunch` over `manifestsDir`,
+ * then the one the next start launches with (`contextWindowOrNextLaunch` over the model sources,
  * #779), so the resting meter fills against the window the next turn will really have. The skill
  * fence is intentionally omitted: at rest there is no pending turn/skill, and the meter is
  * approximate.
@@ -1609,11 +1609,11 @@ export function contextWindowOrNextLaunch(
 export function getConversationContextUsage(
   db: Db,
   runtime: Pick<ModelRuntime, 'contextWindow'> | null,
-  manifestsDir: string | null,
+  manifestSources: ManifestSources,
   conversationId: string
 ): ContextUsage {
   const settings = getSettings(db)
-  const window = contextWindowOrNextLaunch(runtime, settings, manifestsDir)
+  const window = contextWindowOrNextLaunch(runtime, settings, manifestSources)
   const messages = buildChatMessages(db, conversationId, window)
   const usedTokens = messages.reduce((sum, m) => sum + messageTokens(m), 0)
   return { usedTokens, window }

@@ -43,11 +43,12 @@ import {
   weightsMib,
   SLOW_PICK_TOKENS_PER_SECOND,
   discoverManifests,
+  discoverModelManifests,
   findManifestById,
   launchContextTokens,
   selectModel,
-  resolveManifestsDir,
   resolveBundledManifestsDir,
+  resolveManifestSources,
   setManifestAppVersion,
   weightPath
 } from '../../src/main/services/models'
@@ -57,6 +58,7 @@ import { tempRoot } from '../helpers/db-fixtures'
 import { seededFreshDb } from '../helpers/seeded-db'
 import { testBudgetMs, until } from '../helpers/hang-budget'
 import { manifestsDirWith, rawManifest, sha256, validManifest, writeDriveFile, writeManifest } from '../helpers/manifest-fixtures'
+import { bundleOnly, NO_MANIFEST_SOURCES } from '../helpers/manifest-sources'
 
 /** What every `buildModelList` call passes for the machine's RAM, as production always does. Never the host's. */
 const PINNED_RAM_GB = 16
@@ -710,7 +712,7 @@ describe('computeInstallState — vision (both files verified)', () => {
         mmproj: { local_path: 'models/vision/mmproj.gguf', sha256: sha256('proj-bytes') }
       })
     )
-    const opts = { manifestsDir, rootPath: root, developerMode: false, machineRamGb: PINNED_RAM_GB }
+    const opts = { manifestSources: bundleOnly(manifestsDir), rootPath: root, developerMode: false, machineRamGb: PINNED_RAM_GB }
     const before = checksumCacheStats.computed
     const full = await buildModelList(opts)
     expect(full.models[0].state).toBe('checksum_failed')
@@ -792,7 +794,7 @@ describe('#310 multi-file install state (shard set)', () => {
     )
     const events: ModelVerifyProgress[] = []
     const { models } = await buildModelList({
-      manifestsDir: dir,
+      manifestSources: bundleOnly(dir),
       rootPath: root,
       developerMode: false,
       machineRamGb: PINNED_RAM_GB,
@@ -1354,7 +1356,7 @@ describe('buildModelList — the download size the confirmation states (#768)', 
       })
     )
     const { models } = await buildModelList({
-      manifestsDir: dir,
+      manifestSources: bundleOnly(dir),
       rootPath: tempRoot('root'),
       developerMode: true,
       machineRamGb: PINNED_RAM_GB
@@ -1373,7 +1375,7 @@ describe('buildModelList — the ★ on the embedder follows the composed model 
       rawManifest({ id: 'z-default', role: 'embeddings', default_for_role: true, recommended_min_ram_gb: 4, recommended_ram_gb: 8 })
     )
     const starred = async (machineRamGb: number): Promise<string[]> =>
-      (await buildModelList({ manifestsDir: dir, rootPath: tempRoot('root'), developerMode: true, machineRamGb })).models
+      (await buildModelList({ manifestSources: bundleOnly(dir), rootPath: tempRoot('root'), developerMode: true, machineRamGb })).models
         .filter((m) => m.recommended)
         .map((m) => m.id)
     expect(await starred(16)).toEqual(['z-default'])
@@ -1388,7 +1390,7 @@ describe('buildModelList — RAM gate', () => {
       rawManifest({ id: 'too-big', recommended_min_ram_gb: 64, recommended_ram_gb: 128 })
     )
     const { models } = await buildModelList({
-      manifestsDir: dir,
+      manifestSources: bundleOnly(dir),
       rootPath: tempRoot('root'),
       developerMode: true,
       machineRamGb: 16
@@ -1409,7 +1411,7 @@ describe('buildModelList — RAM gate', () => {
       rawManifest({ id: 'small', recommended_min_ram_gb: 12, recommended_ram_gb: 16, recommendation_rank: 3, size_on_disk_gb: 6.0 })
     )
     const base = {
-      manifestsDir: dir,
+      manifestSources: bundleOnly(dir),
       rootPath: tempRoot('root'),
       developerMode: true,
       machineRamGb: 24
@@ -1452,7 +1454,7 @@ describe('buildModelList — RT-3 lazy verification', () => {
     const { dir, root } = twoModels()
     const before = checksumCacheStats.computed
     const { models } = await buildModelList({
-      manifestsDir: dir,
+      manifestSources: bundleOnly(dir),
       rootPath: root,
       developerMode: false,
       machineRamGb: PINNED_RAM_GB,
@@ -1464,7 +1466,7 @@ describe('buildModelList — RT-3 lazy verification', () => {
 
   it('still serves a cached hash for an inactive model (honest checksum_failed)', async () => {
     const { dir, root } = twoModels()
-    const base = { manifestsDir: dir, rootPath: root, developerMode: false, machineRamGb: PINNED_RAM_GB }
+    const base = { manifestSources: bundleOnly(dir), rootPath: root, developerMode: false, machineRamGb: PINNED_RAM_GB }
     // Warm the cache for both (full pass), then plant a cached hash for 'b' that does not match its manifest:
     // the lazy pass must surface it for free, not report 'installed' on the skip-hash branch.
     await buildModelList(base)
@@ -1502,7 +1504,7 @@ describe('buildModelList — RT-3 lazy verification', () => {
     const list = async (developerMode: boolean): Promise<Record<string, ModelInfo>> =>
       Object.fromEntries(
         (
-          await buildModelList({ manifestsDir: dir, rootPath: root, developerMode, machineRamGb: PINNED_RAM_GB, onlyVerifyModelId: null })
+          await buildModelList({ manifestSources: bundleOnly(dir), rootPath: root, developerMode, machineRamGb: PINNED_RAM_GB, onlyVerifyModelId: null })
         ).models.map((m) => [m.id, m])
       )
     const strict = await list(false)
@@ -1532,7 +1534,7 @@ describe('buildModelList — verification progress', () => {
     const events: ModelVerifyProgress[] = []
     const before = checksumCacheStats.computed
     const { models } = await buildModelList({
-      manifestsDir: dir,
+      manifestSources: bundleOnly(dir),
       rootPath: root,
       developerMode: false,
       machineRamGb: PINNED_RAM_GB,
@@ -1564,7 +1566,7 @@ describe('buildModelList — verification progress', () => {
     const db = seededFreshDb('cached')
     const store = createSettingsHashStore(() => db, root)
 
-    const opts = { manifestsDir: dir, rootPath: root, developerMode: false, machineRamGb: PINNED_RAM_GB, hashStore: store }
+    const opts = { manifestSources: bundleOnly(dir), rootPath: root, developerMode: false, machineRamGb: PINNED_RAM_GB, hashStore: store }
     await buildModelList(opts) // warm the cache
     const events: ModelVerifyProgress[] = []
     await buildModelList({ ...opts, onProgress: (p) => events.push(p) })
@@ -1582,7 +1584,7 @@ describe('buildModelList — verification progress', () => {
     )
     const events: ModelVerifyProgress[] = []
     await buildModelList({
-      manifestsDir: dir,
+      manifestSources: bundleOnly(dir),
       rootPath: root,
       developerMode: true, // placeholder counts as installed, still not hashed
       machineRamGb: PINNED_RAM_GB,
@@ -1824,7 +1826,7 @@ describe('cancellable verification (#420)', () => {
     const controller = new AbortController()
     const events: ModelVerifyProgress[] = []
     const { models, manifestErrors } = await buildModelList({
-      manifestsDir: dir,
+      manifestSources: bundleOnly(dir),
       rootPath: root,
       developerMode: false,
       machineRamGb: PINNED_RAM_GB,
@@ -1856,7 +1858,7 @@ describe('cancellable verification (#420)', () => {
     controller.abort()
     const events: ModelVerifyProgress[] = []
     const { models, manifestErrors } = await buildModelList({
-      manifestsDir: dir,
+      manifestSources: bundleOnly(dir),
       rootPath: root,
       developerMode: false,
       machineRamGb: PINNED_RAM_GB,
@@ -1876,7 +1878,7 @@ describe('cancellable verification (#420)', () => {
     const dir = manifestsDirWith(rawManifest({ id: 'a', local_path: 'models/chat/a.gguf', sha256: h }))
     const events: ModelVerifyProgress[] = []
     await buildModelList({
-      manifestsDir: dir,
+      manifestSources: bundleOnly(dir),
       rootPath: root,
       developerMode: false,
       machineRamGb: PINNED_RAM_GB,
@@ -2107,7 +2109,7 @@ describe('buildModelList — a manifest for a newer HilbertRaum (#847)', () => {
       without(rawManifest({ id: 'holo-no-file', role: 'hologram' }), 'local_path')
     )
     const { models, manifestErrors } = await buildModelList({
-      manifestsDir: dir,
+      manifestSources: bundleOnly(dir),
       rootPath: root,
       developerMode: true,
       machineRamGb: PINNED_RAM_GB
@@ -2141,7 +2143,7 @@ describe('buildModelList — a manifest for a newer HilbertRaum (#847)', () => {
     const info = vi.spyOn(log, 'info')
     const lines = (): unknown[][] => info.mock.calls.filter((c) => /newer HilbertRaum/.test(String(c[0])))
     try {
-      const list = (): Promise<unknown> => buildModelList({ manifestsDir: dir, rootPath: root, developerMode: true, machineRamGb: PINNED_RAM_GB })
+      const list = (): Promise<unknown> => buildModelList({ manifestSources: bundleOnly(dir), rootPath: root, developerMode: true, machineRamGb: PINNED_RAM_GB })
       await list()
       await list()
       expect(lines()).toEqual([[expect.any(String), { file: join(dir, 'm0.yaml'), role: 'hologram' }]])
@@ -2168,7 +2170,7 @@ describe('launchContextTokens (full-audit 2026-07-10 BE-5)', () => {
   it('prefers the manifest recommended window over the legacy setting', () => {
     const dir = tempRoot('launch-ctx')
     writeManifest(dir, 'm.yaml', rawManifest({ recommended_context_tokens: 32768 }))
-    const manifest = findManifestById(dir, 'qwen3-4b-instruct-q4')
+    const manifest = findManifestById(bundleOnly(dir), 'qwen3-4b-instruct-q4')
     expect(manifest?.recommendedContextTokens).toBe(32768)
     expect(launchContextTokens(legacy, manifest)).toBe(32768)
   })
@@ -2184,11 +2186,11 @@ describe('launchContextTokens (full-audit 2026-07-10 BE-5)', () => {
     const missingField = rawManifest()
     delete missingField.recommended_context_tokens
     writeManifest(dir, 'missing.yaml', { ...missingField, id: 'no-ctx-model' })
-    expect(findManifestById(dir, 'no-ctx-model')).toBeNull()
-    expect(findManifestById(dir, 'unknown-id')).toBeNull()
-    expect(findManifestById(null, 'qwen3-4b-instruct-q4')).toBeNull()
-    expect(findManifestById(dir, null)).toBeNull()
-    expect(findManifestById(join(dir, 'no-such-subdir'), 'qwen3-4b-instruct-q4')).toBeNull()
+    expect(findManifestById(bundleOnly(dir), 'no-ctx-model')).toBeNull()
+    expect(findManifestById(bundleOnly(dir), 'unknown-id')).toBeNull()
+    expect(findManifestById(NO_MANIFEST_SOURCES, 'qwen3-4b-instruct-q4')).toBeNull()
+    expect(findManifestById(bundleOnly(dir), null)).toBeNull()
+    expect(findManifestById(bundleOnly(join(dir, 'no-such-subdir')), 'qwen3-4b-instruct-q4')).toBeNull()
     expect(launchContextTokens(legacy, null)).toBe(4096)
   })
 
@@ -2199,27 +2201,29 @@ describe('launchContextTokens (full-audit 2026-07-10 BE-5)', () => {
   })
 })
 
-describe('resolveManifestsDir', () => {
-  it('honours an explicit override that exists', () => {
-    const dir = tempRoot('manifests')
-    expect(resolveManifestsDir('/somewhere', dir)).toBe(dir)
-  })
-  it('falls back to the walk-up when the override path is missing (M21)', () => {
+// App-update F-28 (T8.1; C11, rows moved, none dropped): `resolveManifestsDir(appPath, override)` left main's API. The
+// variable names the overlay now (`resolveManifestSources`): "honours an explicit override that exists" is
+// updates-overlay-sources.test.ts's S02, S03 and S07; the walk-up is `resolveBundledManifestsDir`'s dev build alone
+// ("finds model-manifests by walking up" and "returns null when nothing is found" are its two dev rows below). M21 stays
+// here, as the list it protects: a variable naming a missing folder never blanks the model list.
+describe('the manifests variable naming a missing folder (M21)', () => {
+  it('a variable naming a missing folder: the bundle is listed alone (M21, now F-28’s unusable overlay)', () => {
     const root = tempRoot('up-fallback')
     const mdir = join(root, 'model-manifests')
     mkdirSync(mdir, { recursive: true })
-    expect(resolveManifestsDir(root, join(root, 'no-such-dir'))).toBe(mdir)
-  })
-  it('finds model-manifests by walking up', () => {
-    const root = tempRoot('up')
-    const mdir = join(root, 'model-manifests')
-    mkdirSync(mdir, { recursive: true })
-    const deep = join(root, 'apps', 'desktop', 'out', 'main')
-    mkdirSync(deep, { recursive: true })
-    expect(resolveManifestsDir(deep)).toBe(mdir)
-  })
-  it('returns null when nothing is found', () => {
-    expect(resolveManifestsDir(tempRoot('empty'))).toBe(null)
+    writeManifest(mdir, 'chat.yaml', rawManifest())
+    const sources = resolveManifestSources({
+      bundled: mdir,
+      isPackaged: false,
+      driveApp: false,
+      driveRoot: root,
+      envDir: join(root, 'no-such-dir'),
+      platform: process.platform
+    })
+    expect(sources).toEqual({ bundled: mdir, overlay: join(root, 'no-such-dir') })
+    const listed = discoverModelManifests(sources)
+    expect(listed.manifests.map((m) => m.manifest.id)).toEqual(['qwen3-4b-instruct-q4'])
+    expect(listed.errors).toEqual([])
   })
 })
 
@@ -2255,6 +2259,21 @@ describe('resolveBundledManifestsDir', () => {
       join(drive, 'model-manifests')
     )
   })
+
+  // Moved from the retired `resolveManifestsDir` describe (T8.1): the walk-up's two rows, now its one owner's.
+  it('a dev build finds model-manifests by walking up from the built main', () => {
+    const root = tempRoot('up')
+    const mdir = join(root, 'model-manifests')
+    mkdirSync(mdir, { recursive: true })
+    const deep = join(root, 'apps', 'desktop', 'out', 'main')
+    mkdirSync(deep, { recursive: true })
+    expect(resolveBundledManifestsDir({ isPackaged: false, resourcesPath: join(root, 'resources'), appPath: deep })).toBe(mdir)
+  })
+
+  it('a dev build returns null when the walk-up finds nothing', () => {
+    const empty = tempRoot('empty')
+    expect(resolveBundledManifestsDir({ isPackaged: false, resourcesPath: join(empty, 'resources'), appPath: empty })).toBe(null)
+  })
 })
 
 describe('selectModel', () => {
@@ -2267,14 +2286,14 @@ describe('selectModel', () => {
 
   it('persists a chat selection to activeModelId', () => {
     const { db, manifestsDir } = setup()
-    const res = selectModel(db, manifestsDir, 'qwen3-4b-instruct-q4')
+    const res = selectModel(db, bundleOnly(manifestsDir), 'qwen3-4b-instruct-q4')
     expect(res.activeModelId).toBe('qwen3-4b-instruct-q4')
     expect(getSettings(db).activeModelId).toBe('qwen3-4b-instruct-q4')
   })
 
   it('persists an embedding selection to activeEmbeddingModelId', () => {
     const { db, manifestsDir } = setup()
-    const res = selectModel(db, manifestsDir, 'embed')
+    const res = selectModel(db, bundleOnly(manifestsDir), 'embed')
     expect(res.activeEmbeddingModelId).toBe('embed')
     expect(getSettings(db).activeModelId).toBe(null) // chat slot untouched
   })
@@ -2282,10 +2301,10 @@ describe('selectModel', () => {
   // #930 (G-5): in the interface language, the same text as the chat start's unknown id.
   it('throws on an unknown model id, in the interface language', () => {
     const { db, manifestsDir } = setup()
-    expect(() => selectModel(db, manifestsDir, 'nope')).toThrow(t('en', 'main.models.unknown'))
+    expect(() => selectModel(db, bundleOnly(manifestsDir), 'nope')).toThrow(t('en', 'main.models.unknown'))
     applyUiLanguageSetting('de')
     try {
-      expect(() => selectModel(db, manifestsDir, 'nope')).toThrow(t('de', 'main.models.unknown'))
+      expect(() => selectModel(db, bundleOnly(manifestsDir), 'nope')).toThrow(t('de', 'main.models.unknown'))
     } finally {
       applyUiLanguageSetting('en')
     }
@@ -2303,7 +2322,7 @@ describe('selectModel', () => {
   it.each(AUTO_ROLES)('refuses a %s selection and leaves both slots untouched', (_role, fields) => {
     const { db, manifestsDir } = setup()
     writeManifest(manifestsDir, 'auto.yaml', rawManifest(fields))
-    expect(() => selectModel(db, manifestsDir, String(fields.id))).toThrow(/used automatically/)
+    expect(() => selectModel(db, bundleOnly(manifestsDir), String(fields.id))).toThrow(/used automatically/)
     expect(getSettings(db).activeModelId).toBe(null)
     expect(getSettings(db).activeEmbeddingModelId).toBe(null)
   })

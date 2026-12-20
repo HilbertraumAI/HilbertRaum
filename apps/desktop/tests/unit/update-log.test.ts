@@ -277,7 +277,27 @@ describe('F-11 typed events (Δ-66): only registered events are lines, and a fie
       // P7's confirmation events (T7.5a): `confirmed`'s version is the running app's own (own source); unconfirmed-stale's
       // is unconfirmed.txt's first field (data-fed: update-log.ts's header names it)
       'confirmed.version': ['1.0.0-peter'],
-      'unconfirmed-stale.version': ['1.0.0-peter']
+      'unconfirmed-stale.version': ['1.0.0-peter'],
+      // P8's events (T8.2): `reconciled`'s version is the running app's own, `release-written`'s err and syscall a thrown
+      // error's (own source); `release-written`'s version and seen come from the drive's root names and
+      // config/drive-release.json (data-fed: update-log.ts's header names them)
+      'reconciled.version': ['1.0.0-peter'],
+      'release-written.version': ['1.0.0-peter'],
+      'release-written.seen': ['1.0.0-peter'],
+      'release-written.err': ['EMMA'],
+      'release-written.syscall': ['peter'],
+      // P8's hook events (T8.3): `reverified`'s and `content-saved`'s version the running app's own, `content-saved`'s err
+      // and syscall a thrown error's (own source)
+      'reverified.version': ['1.0.0-peter'],
+      'content-saved.version': ['1.0.0-peter'],
+      'content-saved.err': ['EMMA'],
+      'content-saved.syscall': ['peter'],
+      // P8's "Go back" events (T7.5b): `go-back`'s version the running app's own (own source); its `to` and
+      // `content-restored`'s version "Go back"'s target, the apps' version under updates/previous/ (data-fed:
+      // update-log.ts's header names them)
+      'go-back.version': ['1.0.0-peter'],
+      'go-back.to': ['1.0.0-peter'],
+      'content-restored.version': ['1.0.0-peter']
     }
     const admitted: Record<string, string[]> = {}
     for (const [event, schema] of Object.entries(UPDATE_LOG_EVENTS) as Array<[UpdateLogEvent, ReadonlyArray<{ key: string }>]>) {
@@ -544,11 +564,108 @@ describe('F-11 golden: the hand-off events (vectors-handoff.json; record §5.4 "
       for (const spec of schema) {
         const rule = rules[spec.key]!.startsWith('as handoff-refused') ? HANDOFF.events['handoff-refused']!.rules.version! : rules[spec.key]!
         if (rule.startsWith('closed')) {
-          // `handoff-refused`'s code list ends with its own note (`; none with …`): the words stand before it
-          expect('oneOf' in spec && [...spec.oneOf].sort(), `${event}.${spec.key}`).toEqual(closedList(rule.replace(/^closed, [^:]*: /, 'closed: ')).sort())
+          // `handoff-refused`'s code list ends with its own note (`; none with …`): the words stand before it. T8.3 (a
+          // recorded changed assertion; record §5.7 "The notice channel" (P8), vectors-p8.json's `notice`): the notice
+          // list grows by UPD-APP-DAMAGED, the go-back codes T7.5b's. _Was:_ the golden's 21 codes alone. T7.5b (recorded
+          // too; record §5.8 "F-20 (P8 adds)"): the four go-back outcome codes join it, 26. _Was:_ UPD-APP-DAMAGED alone.
+          const grown = event === 'notice' ? ['UPD-APP-DAMAGED', 'UPD-GO-BACK-BLOCKED', 'UPD-GO-BACK-IO-ERROR', 'UPD-GO-BACK-TIMEOUT', 'UPD-GO-BACK-SYNCED'] : []
+          expect('oneOf' in spec && [...spec.oneOf].sort(), `${event}.${spec.key}`).toEqual([...closedList(rule.replace(/^closed, [^:]*: /, 'closed: ')), ...grown].sort())
         } else {
           expect('rule' in spec && spec.rule, `${event}.${spec.key}`).toBe(rule[0])
           expect('rule' in spec && (spec.sentinels ?? []), `${event}.${spec.key}`).toEqual(spec.key === 'version' ? ['unknown'] : [])
+        }
+      }
+    }
+  })
+})
+
+// P8's app events (app-update T8.2; record §6.3 and §8.5 "What it logs"; T8.0g's golden
+// tests/fixtures/readers/f11-update-log/vectors-p8.json, written from the record before any event was registered). T8.2
+// registers `reconciled` and `release-written`; the golden's other events are later tasks', each named with its owner
+// below, and their vectors run once their task registers them.
+const P8 = JSON.parse(readFileSync(join(DESKTOP_ROOT, 'tests', 'fixtures', 'readers', 'f11-update-log', 'vectors-p8.json'), 'utf8')) as {
+  events: Record<string, { order?: string[]; rules?: Record<string, string> }>
+  emit: { base: { platform: string; now: string }; vectors: Array<ImportVector & { bytes: number }> }
+}
+/** T8.2's two events, then T8.3's two (the hook's, record §6.9 "What it logs"), then T8.6's one (the macOS cache prune,
+ *  step (5b)), then T7.5b's two ("Go back", record §6.10 "What it logs"). T8.3 (a recorded changed assertion): _Was:_
+ *  T8.2's two alone, `reverified` and `content-saved` named T8.3's below. T8.6 (recorded too): _Was:_ the four without
+ *  `cache-pruned`, which P8_LATER_EVENTS named T8.6's. T7.5b (recorded too): _Was:_ the five without `go-back` and
+ *  `content-restored`, which P8_LATER_EVENTS named T7.5b's. */
+const P8_OWN_EVENTS = ['reconciled', 'release-written', 'reverified', 'content-saved', 'cache-pruned', 'go-back', 'content-restored'] as const
+/** The notice event's P8 codes (record §5.7 "The notice channel" (P8)): T8.3's UPD-APP-DAMAGED and T7.5b's four go-back
+ *  outcome codes; their vectors run here. T7.5b (recorded): _Was:_ `['p18']`, T8.3's alone. */
+const P8_OWN_NOTICE_VECTORS = ['p18', 'p18-upd-go-back-blocked', 'p18-upd-go-back-io-error', 'p18-upd-go-back-timeout', 'p18-upd-go-back-synced']
+/** The golden's events that later tasks register (or grow), each with its owner: none left. T8.3 (recorded): _Was:_ also
+ *  `reverified` and `content-saved` (T8.3), and `notice`'s owners "T8.3 (UPD-APP-DAMAGED), T7.5b (the four go-back
+ *  codes)". T8.6 (recorded): _Was:_ also `'cache-pruned': 'T8.6'`. T7.5b (recorded): _Was:_ `go-back` and
+ *  `content-restored` (T7.5b's, registered now), and `notice` and `handoff-refused`, which P8_GROWN_EVENTS names. */
+const P8_LATER_EVENTS: Record<string, string> = {}
+/** PR-7b's events the golden names for P8 (T7.5b): `notice`, whose list P8 grows to 26 (its P8 vectors run here), and
+ *  `handoff-refused`, whose list stays (no vector). */
+const P8_GROWN_EVENTS: Record<string, string> = {
+  notice: 'PR-7b\u{2019}s event; T8.3 and T7.5b grew its list to 26 (its vectors p18 and p18-upd-go-back-* run below)',
+  'handoff-refused': 'PR-7b\u{2019}s event; its list unchanged (record \u{a7}6.10 "The refusals\u{2019} texts")'
+}
+const p8OwnVectors = P8.emit.vectors.filter((v) => (P8_OWN_EVENTS as readonly string[]).includes(v.event) || P8_OWN_NOTICE_VECTORS.includes(v.name))
+
+describe('F-11 golden: P8\u{2019}s reconcile, drive-release and hook lines (vectors-p8.json; record §6.3, §6.9, §8.5 "What it logs")', () => {
+  it.each(p8OwnVectors.map((v) => [v.name, v] as const))('%s', (_name, v) => {
+    const fields = Object.entries(v.fields) as unknown as UpdateLogField[]
+    const line = formatRegisteredLine(v.event, fields, { platform: v.platform ?? P8.emit.base.platform, now: new Date(P8.emit.base.now) })
+    expect(line).toBe(v.line)
+    expectAsciiFrame(line!)
+    expect(Buffer.byteLength(line!, 'utf8') + 2, 'the line with its leading LF and its LF').toBe(v.bytes)
+  })
+
+  // T8.3 (a recorded changed assertion): the hook's vectors p1-p6 and p23, and p18 (the notice of UPD-APP-DAMAGED), run
+  // above too. _Was:_ the title "every vector of the golden is T8.2's and run above, …" and T8.2's sixteen names alone.
+  // T8.6 (recorded too): p15 (`cache-pruned`, step (5b)) runs above. _Was:_ the title "… is T8.2's or T8.3's and run
+  // above, …" and the list without p15. T7.5b (recorded too): p16, p19 (`go-back`), p17, p22 (`content-restored`) and
+  // the four go-back notices run above, so no vector is left for a later task; the golden's `notice` and
+  // `handoff-refused` are PR-7b's events it grows or keeps (P8_GROWN_EVENTS). _Was:_ the title "… T8.2's, T8.3's or
+  // T8.6's and run above, or a later task's event, named with its owner", the list without them, and the golden's events
+  // own or later.
+  it('every vector of the golden is a P8 task\u{2019}s and run above; no event is left for a later task', () => {
+    expect(p8OwnVectors.map((v) => v.name)).toEqual([
+      'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9', 'p10', 'p11', 'p12', 'p12-unreadable', 'p12-not-a-folder', 'p12-too-large', 'p12-read-back',
+      'p13', 'p14', 'p15', 'p16', 'p17', 'p18', 'p18-upd-go-back-blocked', 'p18-upd-go-back-io-error', 'p18-upd-go-back-timeout', 'p18-upd-go-back-synced',
+      'p19', 'p20', 'p21', 'p22', 'p23', 'p24', 'p25'
+    ])
+    const unowned = P8.emit.vectors.filter((v) => !p8OwnVectors.includes(v))
+    expect(unowned.map((v) => `${v.name} ${v.event}`)).toEqual([])
+    expect(Object.keys(P8_LATER_EVENTS)).toEqual([])
+    expect(Object.keys(P8.events).sort()).toEqual([...P8_OWN_EVENTS, ...Object.keys(P8_GROWN_EVENTS)].sort())
+  })
+
+  // T7.5b (record §5.7 "The notice channel" (P8): 26 codes; vectors-p8.json `notice`): the notice event's closed list is
+  // the golden's 26, in its order; `handoff-refused`'s stays PR-7b's (the ten registered schemas above check it).
+  it('the notice event\u{2019}s list is the golden\u{2019}s 26 codes, in its order', () => {
+    const rule = (P8.events.notice as unknown as { code: string }).code
+    const spec = UPDATE_LOG_EVENTS.notice[0]!
+    expect('oneOf' in spec && [...spec.oneOf]).toEqual(rule.slice('closed: '.length).split(', '))
+    expect('oneOf' in spec && spec.oneOf.length).toBe(26)
+  })
+
+  // The schemas as the golden states them, by hand from §6.3, §6.9 and §8.5: each key in its order, each closed list and
+  // each token rule with its sentinels. A key added, dropped, moved or given another rule is a golden change. T8.3 (a
+  // recorded changed assertion): _Was:_ "the two registered schemas", T8.2's two alone; the loop takes P8_OWN_EVENTS.
+  // T8.6 (recorded too): _Was:_ "the four registered schemas"; `cache-pruned` joins the loop. T7.5b (recorded too):
+  // _Was:_ "the five registered schemas"; `go-back` and `content-restored` join the loop.
+  it('the seven registered schemas are the golden\u{2019}s: keys in order, each closed list, each token rule and its sentinels', () => {
+    const closedList = (rule: string): string[] => rule.slice('closed: '.length).split(' (')[0]!.split(', ')
+    for (const event of P8_OWN_EVENTS) {
+      const { order, rules } = P8.events[event] as { order: string[]; rules: Record<string, string> }
+      const schema = UPDATE_LOG_EVENTS[event]
+      expect(schema, event).toBeDefined()
+      expect(schema.map((spec) => spec.key), event).toEqual(order)
+      for (const spec of schema) {
+        const rule = rules[spec.key]!
+        if (rule.startsWith('closed: ')) {
+          expect('oneOf' in spec && [...spec.oneOf].sort(), `${event}.${spec.key}`).toEqual(closedList(rule).sort())
+        } else {
+          expect('rule' in spec && spec.rule, `${event}.${spec.key}`).toBe(rule[0])
+          expect('rule' in spec && (spec.sentinels ?? []), `${event}.${spec.key}`).toEqual(/or (the sentinel )?none/.test(rule) ? ['none'] : [])
         }
       }
     }

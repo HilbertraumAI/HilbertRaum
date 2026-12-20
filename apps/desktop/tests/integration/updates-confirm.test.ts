@@ -1247,7 +1247,10 @@ async function checkStatus(label: string, e: A2Expect, p: Proc, first: boolean):
   if (first) expect(drive.updated === null ? null : drive.updated.version, `${label}: updated`).toBe(e.newly === true ? p.running : null)
   if (e.status?.updated === null) expect(drive.updated, `${label}: status.updated`).toBeNull()
   else if (e.status?.updated !== undefined) expect(drive.updated, `${label}: status.updated`).toMatchObject(fillJson(e.status.updated))
-  if (e.status?.offer !== undefined) expect(drive.offer, `${label}: status.offer`).toEqual(e.status.offer)
+  // P8 (T7.5b; record 5.7 `offer` (P8 adds)): `continue` gains `mode` and `to`, `forward` and null where handoff.txt reads
+  // no `mode back`, as no case here does (the golden holds P7's shape).
+  const offer = (e.status?.offer as { kind?: unknown } | null | undefined)?.kind === 'continue' ? { ...(e.status!.offer as object), mode: 'forward', to: null } : e.status?.offer
+  if (e.status?.offer !== undefined) expect(drive.offer, `${label}: status.offer`).toEqual(offer)
   if (e.window !== undefined) expect(drive.updated === null ? null : 'UPD-UPDATED', `${label}: the window's notice`).toBe(e.window === null ? null : (e.window.code as string))
 }
 

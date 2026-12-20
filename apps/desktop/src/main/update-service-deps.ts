@@ -3,8 +3,10 @@ import { realpathSync } from 'node:fs'
 import { open, stat } from 'node:fs/promises'
 import { homedir, uptime, userInfo } from 'node:os'
 import { dirname } from 'node:path'
+import { EVENTS } from '../shared/ipc'
 import { mainUiLanguage, tMain } from './services/i18n'
 import { log } from './services/logging'
+import { resolveBundledManifestsDir } from './services/models'
 import { readUpdatePolicy } from './services/policy'
 import { embeddedBuildDate } from './services/updates/build-date'
 import { readDriveRelease, rootApps } from './services/updates/drive-release'
@@ -12,7 +14,10 @@ import { embeddedKeySet } from './services/updates/keys'
 import { createStep1, isDriveApp, NODE_APPLYING_IO, NODE_APPLYING_SYNC_IO } from './services/updates/handoff'
 import { readKitSupport } from './services/updates/kit-support'
 import type { ThisComputer } from './services/updates/last-result'
+import { createMacCachePrune } from './services/updates/mac-cache-prune'
 import { olderThanDrive, type OlderThanDrive } from './services/updates/older-than-drive'
+import { createPostUpdateHook, type PostUpdateHook } from './services/updates/post-update'
+import { NODE_RECONCILE_FS } from './services/updates/reconcile'
 import { isSyncedFolder, SYNC_INFO_MAX_BYTES } from './services/updates/synced-folder'
 import { NODE_BUNDLE_FS, NODE_START_FS, type UpdateServiceDeps } from './services/updates/service'
 import { NODE_STAGING_FS } from './services/updates/staging'
@@ -35,12 +40,14 @@ export interface GlibcProcess {
 }
 
 /** What index.ts hands in: Electron's `app`, `dialog`, `BrowserWindow` and `process`, as far as the service needs them
- *  (the window class also made: the macOS helper-blocked box's parent, T7.1 A2 review, major 2). */
+ *  (the window class also made: the macOS helper-blocked box's parent, T7.1 A2 review, major 2). `isPackaged`,
+ *  `getAppPath` and `resourcesPath` (Electron's; absent from a plain Node process) are the post-update hook's (T8.3). */
 export interface UpdateServiceEnv {
-  readonly app: Pick<App, 'getVersion'>
+  readonly app: Pick<App, 'getVersion' | 'isPackaged' | 'getAppPath'>
   readonly dialog: Pick<Dialog, 'showOpenDialog' | 'showMessageBox'>
-  readonly BrowserWindow: Pick<typeof BrowserWindow, 'fromWebContents'> & (new (options: BrowserWindowConstructorOptions) => BrowserWindow)
-  readonly process: GlibcProcess & { getSystemVersion(): string }
+  readonly BrowserWindow: Pick<typeof BrowserWindow, 'fromWebContents' | 'getAllWindows'> &
+    (new (options: BrowserWindowConstructorOptions) => BrowserWindow)
+  readonly process: GlibcProcess & { getSystemVersion(): string; readonly resourcesPath?: string }
 }
 
 /** The running version of a build whose own version does not parse: that build embeds no key (fail closed). */
@@ -55,9 +62,9 @@ type GlibcUnread = 'no-report' | 'no-get-report' | 'report-threw' | 'no-glibc-fi
  * version that does not parse fails closed: no key, so every update file answers UPD-NOT-AVAILABLE, and one fixed
  * app.log line; T6.3 sheet answer 4), the computer (CF-50), the clock, the drive's own readers, the build date this
  * build embeds (build-date.ts, record §5.10; `updates:status` answers it), main's dialog, the update.log appender,
- * node:fs, step (1) as the start hook (T7.1, record §5.4 "Step (1)'s place in the start step") and what
- * `updates:handoff` is handed. Not handed: an audit sink (PR-6b's T6.10b sets that on the service) and the hand-off's
- * quit (set where the quit lives). Never throws.
+ * node:fs, step (1) as the start hook (T7.1, record §5.4 "Step (1)'s place in the start step"), what
+ * `updates:handoff` is handed, and the post-update hook (T8.3, record §6.9), one per layout. Not handed: an audit sink
+ * (PR-6b's T6.10b sets that on the service) and the hand-off's quit (set where the quit lives). Never throws.
  */
 export function updateServiceDepsFor(env: UpdateServiceEnv): (layout: ResolvedPaths | null) => UpdateServiceDeps {
   const glibc = runtimeGlibcHook(env.process, glibcUnread)
@@ -85,7 +92,69 @@ export function updateServiceDepsFor(env: UpdateServiceEnv): (layout: ResolvedPa
       chooseFile: (caller) => chooseUpdateFile(env, caller),
       appendLog: appendUpdateLogLine,
       fs: { bundle: NODE_BUNDLE_FS, staging: NODE_STAGING_FS, start: NODE_START_FS },
-      ...handoffDepsFor(env, layout)
+      ...handoffDepsFor(env, layout),
+      postUpdate: postUpdateHookFor(env)
+    }
+  }
+}
+
+/** The bundled manifests (index.ts's own rule, #842: `resolveBundledManifestsDir`), or null with no `resourcesPath` (no
+ *  Electron) or a folder that cannot be resolved. The post-update hook's and "Go back"'s (T7.5b). Never throws. */
+function bundledManifestsDirOf(env: UpdateServiceEnv): string | null {
+  const resourcesPath = env.process.resourcesPath
+  try {
+    return resourcesPath === undefined ? null : resolveBundledManifestsDir({ isPackaged: env.app.isPackaged, resourcesPath, appPath: env.app.getAppPath() })
+  } catch {
+    return null
+  }
+}
+
+/** The post-update hook (record §6.9; T8.3): the bundle where the reconcile finds it (index.ts's own rule, #842), the
+ *  reconcile's node:fs, and `models:afterUpdateChanged` to every live window (T8.10). With no `resourcesPath` (no
+ *  Electron) no bundle is found, so no (2b), (2c) or (6) runs. Step (5b), the macOS cache prune (T8.6, record §6.9 "The
+ *  macOS cache prune"), is built here from this process's own HOME (`process.env.HOME`, read at the step's run),
+ *  `execPath`, `pid` and `kill`, as step (1) takes this process's pid, environment and signal below, and the hook calls
+ *  it on macOS only. Steps (3) and (5a) are handed in by the task that builds them (T8.5a). The hook runs only when
+ *  `app.isPackaged`, as "Go back" is offered only then (T8.8a fix round 1, K3). Never throws: a bundle folder that
+ *  cannot be resolved counts as none. */
+function postUpdateHookFor(env: UpdateServiceEnv): PostUpdateHook {
+  const resourcesPath = env.process.resourcesPath
+  return createPostUpdateHook({
+    packaged: env.app.isPackaged,
+    resourcesPath: resourcesPath ?? '',
+    bundledManifestsDir: bundledManifestsDirOf(env),
+    fs: NODE_RECONCILE_FS,
+    afterUpdateChanged: () => afterUpdateChanged(env),
+    steps: {
+      macCachePrune: createMacCachePrune({
+        home: () => process.env.HOME,
+        execPath: process.execPath,
+        pid: process.pid,
+        kill: (pid, signal) => process.kill(pid, signal),
+        fs: NODE_RECONCILE_FS
+      })
+    }
+  })
+}
+
+/**
+ * App-update T8.10 (record §6.9 "The \"After the update\" card": "Main broadcasts the payload-free
+ * `models:afterUpdateChanged` when (2b) and (2c) end"): the event, with no payload, to every live window, each send on
+ * its own (a window gone, or a send that throws, stops no other). Never throws: it runs inside the hook, before step (6).
+ */
+function afterUpdateChanged(env: UpdateServiceEnv): void {
+  let windows: BrowserWindow[]
+  try {
+    windows = env.BrowserWindow.getAllWindows()
+  } catch {
+    return
+  }
+  for (const win of windows) {
+    try {
+      if (win.isDestroyed() || win.webContents.isDestroyed()) continue
+      win.webContents.send(EVENTS.afterUpdateChanged)
+    } catch {
+      /* one dead recipient never blocks the next */
     }
   }
 }
@@ -165,11 +234,15 @@ const BOX_PARENT_OPTIONS: BrowserWindowConstructorOptions = {
  * (electron.d.ts, `showMessageBox`'s `signal`), so there it is attached to a small blank window made for it and
  * destroyed once the box closed, whatever closed it (T7.1 A2 review, major 2; owner 2026-12-12). That window's close
  * starts nothing: index.ts's `window-all-closed` does nothing on macOS, and no other handler watches every window.
+ * T7.5b part B (record §5.4 "After a failed spawn" (P8 adds): main knows the action; T8.C's deck §3.2): a `back`
+ * hand-off's box says "Going back couldn't start." with its own text (`main.dialog.goBackBlocked.*`) and P7's button;
+ * `forward`, and a box told no direction, P7's texts.
  */
-async function helperBlockedBox(env: UpdateServiceEnv, signal: AbortSignal): Promise<void> {
+async function helperBlockedBox(env: UpdateServiceEnv, signal: AbortSignal, direction: 'forward' | 'back' = 'forward'): Promise<void> {
+  const back = direction === 'back'
   const options: MessageBoxOptions = {
-    title: tMain('main.dialog.helperBlocked.title'),
-    message: tMain('main.dialog.helperBlocked.text'),
+    title: tMain(back ? 'main.dialog.goBackBlocked.title' : 'main.dialog.helperBlocked.title'),
+    message: tMain(back ? 'main.dialog.goBackBlocked.text' : 'main.dialog.helperBlocked.text'),
     buttons: [tMain('main.dialog.helperBlocked.ok')],
     signal
   }
@@ -201,7 +274,7 @@ function signal(pid: number): 'dead' | 'live' {
 }
 
 /** The running `.app` bundle on macOS (process.execPath is `<bundle>/Contents/MacOS/<name>`), else null. */
-function runningBundle(platform: NodeJS.Platform): string | null {
+export function runningBundle(platform: NodeJS.Platform): string | null {
   if (platform !== 'darwin') return null
   const bundle = dirname(dirname(dirname(process.execPath)))
   return bundle.endsWith('.app') ? bundle : null
@@ -284,10 +357,26 @@ function handoffDepsFor(env: UpdateServiceEnv, layout: ResolvedPaths | null): Pi
         }),
       computer: () => thisComputer(platform),
       // T7.1 part A2: after the lock (record §5.4): the spawn's facts (node:child_process's spawn is handoff-spawn.ts's
-      // own) and the helper-blocked box.
-      afterLock: { pid: process.pid, env: () => process.env, stat: (path) => stat(path), delay, box: (signal) => helperBlockedBox(env, signal) }
+      // own) and the helper-blocked box. T7.5b: the box is told the direction, and a `back` hand-off's box shows
+      // `main.dialog.goBackBlocked.*` (part B; after-lock.json gb01, gb02).
+      afterLock: {
+        pid: process.pid,
+        env: () => process.env,
+        stat: (path) => stat(path),
+        delay,
+        box: (signal, direction) => helperBlockedBox(env, signal, direction)
+      },
+      // T7.5b (record §6.10): "Go back"'s bundle and calls; none with no `resourcesPath` (no Electron), so never offered.
+      ...goBackDepsOf(env)
     }
   }
+}
+
+/** "Go back"'s deps (record §6.10 "When it is offered": `app.isPackaged`, `<process.resourcesPath>/apply/`; T7.5b). */
+function goBackDepsOf(env: UpdateServiceEnv): Pick<NonNullable<UpdateServiceDeps['handoff']>, 'goBack'> {
+  const resourcesPath = env.process.resourcesPath
+  if (resourcesPath === undefined) return {}
+  return { goBack: { packaged: env.app.isPackaged, resourcesPath, bundledManifestsDir: bundledManifestsDirOf(env), fs: NODE_RECONCILE_FS } }
 }
 
 /**

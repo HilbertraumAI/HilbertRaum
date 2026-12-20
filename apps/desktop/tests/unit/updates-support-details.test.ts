@@ -67,7 +67,7 @@ describe('G1: every accepted update.log line of the F-11 golden copies as its `c
 // ---- the reference list (record §5.9 `Reference` V2, §3.7)
 
 describe('SUPPORT_REFERENCE_CODES: the codes a notice with the button passes (record §5.9 `Reference`)', () => {
-  it('every ImportRefusalCode, the record\u{2019}s ten others and the nine outcome codes, those last; never the Mac notice\u{2019}s UPD-MAC-CACHE-COPY', () => {
+  it('every ImportRefusalCode, the record\u{2019}s ten others, the nine outcome codes and P8\u{2019}s six (UPD-APP-DAMAGED, then the five go-back codes), those last; never the Mac notice\u{2019}s UPD-MAC-CACHE-COPY', () => {
     const P4 = ['UPD-NOT-AVAILABLE', 'UPD-TOO-NEW', 'UPD-FILE-DAMAGED', 'UPD-NOT-GENUINE', 'UPD-UNKNOWN-SIGNER', 'UPD-FOR-NEWER-HILBERTRAUM', 'UPD-NOT-AN-UPDATE', 'UPD-WRONG-CHANNEL', 'UPD-NEEDS-IN-BETWEEN', 'UPD-SAME-OR-OLDER', 'UPD-ABOVE-MAX-VERSION', 'UPD-CANT-CHECK-LINUX-FLOOR', 'UPD-OS-TOO-OLD']
     const P6 = ['UPD-DOWNLOAD-INCOMPLETE', 'UPD-NO-HELPER', 'UPD-PATH-TOO-LONG', 'UPD-DRIVE-READ-ONLY', 'UPD-FILE-TOO-BIG-FOR-DRIVE', 'UPD-CANT-READ-FILE', 'UPD-CANT-WRITE-DRIVE', 'UPD-IN-PROGRESS', 'UPD-POLICY-MANAGED', 'UPD-POLICY-INVALID', 'UPD-DRIVE-FULL', 'UPD-NOT-A-DRIVE']
     // P7 (T7.1 rulings Q6): the synced-folder check's refusal joins ImportRefusalCode.
@@ -81,8 +81,14 @@ describe('SUPPORT_REFERENCE_CODES: the codes a notice with the button passes (re
     // button, appended at the list's end, so every code before them keeps its place. UPD-UPDATED and UPD-CONTINUE have
     // none. _Was:_ the title "every ImportRefusalCode and the record's ten others", and the list without OUTCOMES.
     const OUTCOMES = ['UPD-FALLBACK', 'UPD-FALLBACK-AGAIN', 'UPD-WENT-BACK', 'UPD-INCOMPLETE', 'UPD-TIMEOUT', 'UPD-IO-ERROR', 'UPD-BLOCKED', 'UPD-RESTORED', 'UPD-UNKNOWN-RESULT']
-    expect([...SUPPORT_REFERENCE_CODES].sort()).toEqual([...P4, ...P6, ...P7, ...OTHERS, ...OUTCOMES].sort())
-    expect(SUPPORT_REFERENCE_CODES.slice(-OUTCOMES.length)).toEqual(OUTCOMES)
+    // T8.3 (a recorded changed assertion; record §5.7 "The notices that carry 'Copy details for support'" (P8 adds),
+    // notices/codes-p8.json `supportReferenceCodes`: appended at the list's end in its order, the go-back codes after it
+    // T7.5b's): UPD-APP-DAMAGED. _Was:_ the list ended with OUTCOMES, and the title named no P8 code. T7.5b (recorded too;
+    // the same golden's `appendInThisOrder`): the five go-back codes after it, in that order. _Was:_ `['UPD-APP-DAMAGED']`
+    // and the title "… and P8's UPD-APP-DAMAGED, those last …".
+    const P8 = ['UPD-APP-DAMAGED', 'UPD-GO-BACK-NOT-DRIVE-APP', 'UPD-GO-BACK-BLOCKED', 'UPD-GO-BACK-IO-ERROR', 'UPD-GO-BACK-TIMEOUT', 'UPD-GO-BACK-SYNCED']
+    expect([...SUPPORT_REFERENCE_CODES].sort()).toEqual([...P4, ...P6, ...P7, ...OTHERS, ...OUTCOMES, ...P8].sort())
+    expect(SUPPORT_REFERENCE_CODES.slice(-(OUTCOMES.length + P8.length))).toEqual([...OUTCOMES, ...P8])
     expect(SUPPORT_REFERENCE_CODES).not.toContain('UPD-MAC-CACHE-COPY')
     expect(Object.isFrozen(SUPPORT_REFERENCE_CODES)).toBe(true)
   })

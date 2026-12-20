@@ -94,6 +94,7 @@ import { createLocalApiServer } from '../../src/main/services/local-api/lifecycl
 import type { MainSettingsKey, RendererSettingsPatch } from '../../src/shared/settings-writers'
 import { benchmarkResult, modelPlacement } from '../helpers/benchmark-records'
 import { manifestsDirWith, rawManifest, writeManifest } from '../helpers/manifest-fixtures'
+import { bundleOnly, NO_MANIFEST_SOURCES } from '../helpers/manifest-sources'
 import { until } from '../helpers/hang-budget'
 import { freePort } from '../helpers/local-api-harness'
 import { workspaceStandIn, type WorkspaceStandIn } from '../helpers/workspace-stand-in'
@@ -286,7 +287,7 @@ describe('registerCoreIpc', () => {
       trustedSenders: ANY_SENDER,
       paths: { configPath: bogusConfigDir() },
       db,
-      manifestsDir: dir,
+      manifestSources: bundleOnly(dir),
       workspace: {
         ...ws,
         getState: (): WorkspaceStateInfo => ({ state: 'unlocked', mode: 'encrypted', plaintextAllowed: false, encryptionRequired: true })
@@ -325,7 +326,7 @@ describe('registerCoreIpc', () => {
       trustedSenders: ANY_SENDER,
       paths: { configPath: bogusConfigDir() },
       db,
-      manifestsDir: manifestsDirWith(rawManifest()),
+      manifestSources: bundleOnly(manifestsDirWith(rawManifest())),
       workspace: {
         ...workspaceStandIn(),
         getState: (): WorkspaceStateInfo => ({ state: 'unlocked', mode: 'encrypted', plaintextAllowed: false, encryptionRequired: true })
@@ -788,7 +789,7 @@ describe('registerModelIpc', () => {
   })
 
   it('returns an empty model list when no manifests directory is configured', async () => {
-    const ctx = { db: seededDb(), manifestsDir: null } as unknown as AppContext
+    const ctx = { db: seededDb(), manifestSources: NO_MANIFEST_SOURCES } as unknown as AppContext
     reg(ctx)
     const { result } = await invoke(handlers, IPC.listModels)
     expect(result).toEqual([])
@@ -797,7 +798,7 @@ describe('registerModelIpc', () => {
   it('lists the committed manifests and reports their state', async () => {
     const ctx = {
       db: seededDb(),
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: noWeightPaths(),
       isDev: false,
       runtime: { activeModelId: () => null }
@@ -856,7 +857,7 @@ describe('registerModelIpc', () => {
       updateSettings(db, { activeModelId: 'alpha' })
       return {
         db,
-        manifestsDir,
+        manifestSources: bundleOnly(manifestsDir),
         paths: { rootPath: root, configPath: bogusConfigDir() },
         isDev: false,
         runtime: { activeModelId: () => null }
@@ -925,7 +926,7 @@ describe('registerModelIpc', () => {
       }
       return {
         db: seededDb(),
-        manifestsDir,
+        manifestSources: bundleOnly(manifestsDir),
         paths: { rootPath: root, configPath: bogusConfigDir() },
         isDev: false,
         runtime: {
@@ -1036,7 +1037,7 @@ describe('registerModelIpc', () => {
       const resetStartFailure = vi.fn()
       const ctx = {
         db: seededDb(),
-        manifestsDir,
+        manifestSources: bundleOnly(manifestsDir),
         paths: { rootPath: root, configPath: bogusConfigDir() },
         isDev: false,
         runtime: { activeModelId: () => null },
@@ -1122,7 +1123,7 @@ describe('registerModelIpc', () => {
       const db = seededDb()
       const paths = { rootPath: d.root, configPath: bogusConfigDir() }
       const checkModel = createModelStartCheck({
-        manifestsDir: d.manifestsDir,
+        manifestSources: bundleOnly(d.manifestsDir),
         paths,
         isDev: false,
         getSettings: () => getSettings(db),
@@ -1145,7 +1146,7 @@ describe('registerModelIpc', () => {
       const rerankerSpawn = fakeSpawn()
       const ctx = {
         db,
-        manifestsDir: d.manifestsDir,
+        manifestSources: bundleOnly(d.manifestsDir),
         paths,
         isDev: false,
         runtime: { activeModelId: () => null },
@@ -1233,7 +1234,7 @@ describe('registerModelIpc', () => {
   it('startRuntime throws on an unknown model id', async () => {
     const ctx = {
       db: seededDb(),
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: noWeightPaths(),
       isDev: false,
       runtime: committingRuntime()
@@ -1260,7 +1261,7 @@ describe('registerModelIpc', () => {
     const runtime = committingRuntime() // commits the model `start` is given: nothing committed = never started
     const ctx = {
       db: seededDb(),
-      manifestsDir,
+      manifestSources: bundleOnly(manifestsDir),
       paths: { rootPath: root, configPath: bogusConfigDir() },
       isDev: false,
       runtime
@@ -1281,7 +1282,7 @@ describe('registerModelIpc', () => {
     updateSettings(db, { developerMode: true }) // explicit opt-in (default is now false, M10)
     const ctx = {
       db,
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       // A drive whose policy permits unverified models — leniency now needs both a
       // developer AND a permitting policy (M-4 fail-closed neutralizes M-6).
       paths: { rootPath: join(tmpdir(), 'hilbertraum-no-weights'), configPath: devPolicyConfigDir() },
@@ -1309,7 +1310,7 @@ describe('registerModelIpc', () => {
     updateSettings(db, { developerMode: true })
     const ctx = {
       db,
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: { rootPath: join(tmpdir(), 'hilbertraum-no-weights'), configPath: devPolicyConfigDir() },
       isDev: false,
       runtime: {
@@ -1366,7 +1367,7 @@ describe('registerModelIpc', () => {
     updateSettings(db, { developerMode: true })
     const ctx = {
       db,
-      manifestsDir,
+      manifestSources: bundleOnly(manifestsDir),
       paths: { rootPath: join(tmpdir(), 'hilbertraum-no-weights'), configPath: devPolicyConfigDir() },
       isDev: false,
       runtime: {
@@ -1398,7 +1399,7 @@ describe('registerModelIpc', () => {
     updateSettings(db, { developerMode: true })
     const ctx = {
       db,
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: { rootPath: join(tmpdir(), 'hilbertraum-no-weights'), configPath: devPolicyConfigDir() },
       isDev: false,
       runtime: {
@@ -1426,7 +1427,7 @@ describe('registerModelIpc', () => {
     updateSettings(db, { developerMode: true })
     const ctx = {
       db,
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: noWeightPaths(), // missing config dir → no policy.json
       isDev: false,
       runtime: committingRuntime()
@@ -1441,7 +1442,7 @@ describe('registerModelIpc', () => {
     let started = false
     const ctx = {
       db: seededDb(), // developerMode defaults to FALSE (M10)
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: noWeightPaths(),
       isDev: true,
       runtime: {
@@ -1461,7 +1462,7 @@ describe('registerModelIpc', () => {
   it('startRuntime refuses a missing model for a non-developer', async () => {
     const ctx = {
       db: seededDb(), // developerMode defaults to false
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: noWeightPaths(),
       isDev: false,
       runtime: committingRuntime()
@@ -1487,7 +1488,7 @@ describe('registerModelIpc', () => {
     updateSettings(db, { developerMode: true })
     const ctx = {
       db,
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: { rootPath: join(tmpdir(), 'hilbertraum-no-weights'), configPath },
       isDev: true,
       runtime: committingRuntime()
@@ -1501,7 +1502,7 @@ describe('registerModelIpc', () => {
   it('startRuntime rejects an embeddings model (the chat runtime loads chat models only)', async () => {
     const ctx = {
       db: seededDb(),
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: noWeightPaths(),
       isDev: true,
       runtime: committingRuntime()
@@ -1526,7 +1527,7 @@ describe('registerModelIpc', () => {
 
     const ctx = {
       db: seededDb(),
-      manifestsDir,
+      manifestSources: bundleOnly(manifestsDir),
       paths: { rootPath: root, configPath: bogusConfigDir() },
       isDev: true,
       runtime: committingRuntime()
@@ -1547,7 +1548,7 @@ describe('registerModelIpc', () => {
     }
     const ctx = {
       db: seededDb(),
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: noWeightPaths(),
       isDev: true,
       runtime: { status: () => ({ ...status }), activeModelId: () => status.modelId }
@@ -1563,7 +1564,7 @@ describe('registerModelIpc', () => {
     const stopped = { running: false, modelId: null, port: null, healthy: false, message: 'Stopped' }
     const ctx = {
       db: seededDb(),
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: noWeightPaths(),
       isDev: true,
       runtime: { status: () => ({ ...stopped }), activeModelId: () => null }
@@ -1590,7 +1591,7 @@ describe('registerModelIpc', () => {
     updateSettings(db, { gpuAutoDisabled: true })
     const ctx = {
       db,
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: noWeightPaths(),
       isDev: true,
       runtime: { status: () => ({ ...running }), activeModelId: () => running.modelId }
@@ -1602,7 +1603,7 @@ describe('registerModelIpc', () => {
     const stopped = { running: false, modelId: null, port: null, healthy: false, message: 'Stopped' }
     const ctx2 = {
       db,
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: noWeightPaths(),
       isDev: true,
       runtime: { status: () => ({ ...stopped }), activeModelId: () => null }
@@ -1627,7 +1628,7 @@ describe('registerModelIpc', () => {
     let current = loading(4e9)
     const ctx = {
       db: seededDb(),
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: noWeightPaths(),
       isDev: true,
       runtime: { status: () => structuredClone(current), activeModelId: () => null }
@@ -1656,7 +1657,7 @@ describe('registerModelIpc', () => {
   it('verifyModel reports the fresh install state and throws on an unknown id', async () => {
     const ctx = {
       db: seededDb(),
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: noWeightPaths(),
       isDev: true,
       runtime: { activeModelId: () => null }
@@ -1670,7 +1671,7 @@ describe('registerModelIpc', () => {
   it('verifyModel re-arms the #372 unloadable-model latch for THAT model only (a re-verified file is a new file)', async () => {
     const ctx = {
       db: seededDb(),
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: noWeightPaths(),
       isDev: true,
       runtime: { activeModelId: () => null }
@@ -1734,7 +1735,7 @@ describe('registerModelIpc', () => {
       primeChecksum(shardAbs(root, 3), 'a'.repeat(64))
       const ctx = {
         db: seededDb(),
-        manifestsDir,
+        manifestSources: bundleOnly(manifestsDir),
         paths: { rootPath: root, configPath: bogusConfigDir() },
         isDev: true,
         runtime: { activeModelId: () => null }
@@ -1749,7 +1750,7 @@ describe('registerModelIpc', () => {
       const started: Array<Record<string, unknown>> = []
       const ctx = {
         db: seededDb(),
-        manifestsDir,
+        manifestSources: bundleOnly(manifestsDir),
         paths: { rootPath: root, configPath: bogusConfigDir() },
         isDev: true,
         runtime: {
@@ -1783,7 +1784,7 @@ describe('registerModelIpc', () => {
       const audited: string[] = []
       const ctx = {
         db,
-        manifestsDir: CATALOG_MANIFESTS,
+        manifestSources: bundleOnly(CATALOG_MANIFESTS),
         paths: noWeightPaths(),
         isDev: true, // dev leniency → the missing-weights chat model mock-starts
         audit: (kind: string) => audited.push(kind),
@@ -1809,7 +1810,7 @@ describe('registerModelIpc', () => {
       let aborted = false
       const ctx = {
         db: seededDb(),
-        manifestsDir: CATALOG_MANIFESTS,
+        manifestSources: bundleOnly(CATALOG_MANIFESTS),
         paths: noWeightPaths(),
         isDev: true,
         docTasks: { abortActiveBuild: () => { aborted = true } },
@@ -1828,7 +1829,7 @@ describe('registerModelIpc', () => {
       let started = false
       const ctx = {
         db: seededDb(), // developerMode defaults to false → no mock fallback
-        manifestsDir: CATALOG_MANIFESTS,
+        manifestSources: bundleOnly(CATALOG_MANIFESTS),
         paths: noWeightPaths(),
         isDev: false,
         runtime: { ...START_READS, start: async () => { started = true; return {} }, activeModelId: () => null }
@@ -1850,7 +1851,7 @@ describe('registerModelIpc', () => {
       let started = false
       const ctx = {
         db: seededDb(),
-        manifestsDir,
+        manifestSources: bundleOnly(manifestsDir),
         paths: { rootPath: root, configPath: bogusConfigDir() },
         isDev: true,
         runtime: { ...START_READS, start: async () => { started = true; return {} }, activeModelId: () => null }
@@ -1865,7 +1866,7 @@ describe('registerModelIpc', () => {
       const db = seededDb()
       const ctx = {
         db,
-        manifestsDir: CATALOG_MANIFESTS,
+        manifestSources: bundleOnly(CATALOG_MANIFESTS),
         paths: noWeightPaths(),
         isDev: true,
         runtime: { ...START_READS, start: async () => { started = true; return {} }, activeModelId: () => null }
@@ -1892,7 +1893,7 @@ describe('registerModelIpc', () => {
       const suspend = vi.fn(async () => undefined)
       const ctx = {
         db: seededDb(),
-        manifestsDir: CATALOG_MANIFESTS,
+        manifestSources: bundleOnly(CATALOG_MANIFESTS),
         reranker: { id: 'fake', rerank: async () => [], suspend }
       } as unknown as AppContext
       reg(ctx)
@@ -1906,7 +1907,7 @@ describe('registerModelIpc', () => {
       updateSettings(db, { activeModelId: 'qwen3-4b-instruct-q4' })
       const ctx = {
         db,
-        manifestsDir: CATALOG_MANIFESTS,
+        manifestSources: bundleOnly(CATALOG_MANIFESTS),
         reranker: { id: 'fake', rerank: async () => [], suspend }
       } as unknown as AppContext
       reg(ctx)
@@ -1922,7 +1923,7 @@ describe('registerModelIpc', () => {
       const db = seededDb()
       const ctx = {
         db,
-        manifestsDir: CATALOG_MANIFESTS,
+        manifestSources: bundleOnly(CATALOG_MANIFESTS),
         reranker: { id: 'fake', rerank: async () => [], suspend }
       } as unknown as AppContext
       reg(ctx)
@@ -1936,7 +1937,7 @@ describe('registerModelIpc', () => {
       const suspend = vi.fn(async () => undefined)
       const ctx = {
         db: seededDb(),
-        manifestsDir: CATALOG_MANIFESTS,
+        manifestSources: bundleOnly(CATALOG_MANIFESTS),
         paths: noWeightPaths(),
         isDev: true,
         reranker: { id: 'fake', rerank: async () => [], suspend },
@@ -1960,7 +1961,7 @@ describe('registerModelIpc', () => {
       updateSettings(db, { activeModelId: 'qwen3-4b-instruct-q4' })
       const ctx = {
         db,
-        manifestsDir: CATALOG_MANIFESTS,
+        manifestSources: bundleOnly(CATALOG_MANIFESTS),
         paths: noWeightPaths(),
         isDev: true,
         reranker: { id: 'fake', rerank: async () => [], suspend },
@@ -2042,7 +2043,7 @@ describe('registerModelIpc', () => {
       const devicePosture = vi.fn(() =>
         resolveRerankerDevicePosture(
           getSettings(db),
-          CATALOG_MANIFESTS,
+          bundleOnly(CATALOG_MANIFESTS),
           snapshotRerankerOccupancy(runtime, pendingModelSwitches, () => null)
         )
       )
@@ -2058,7 +2059,7 @@ describe('registerModelIpc', () => {
       })
       const ctx = {
         db,
-        manifestsDir: CATALOG_MANIFESTS,
+        manifestSources: bundleOnly(CATALOG_MANIFESTS),
         reranker,
         runtime,
         pendingModelSwitches,
@@ -2113,7 +2114,7 @@ describe('registerModelIpc', () => {
       updateSettings(db, { developerMode: true })
       const ctx = {
         db,
-        manifestsDir: CATALOG_MANIFESTS,
+        manifestSources: bundleOnly(CATALOG_MANIFESTS),
         // The missing-weights developer start (mock fallback) — no multi-GB hash in a test.
         paths: { rootPath: join(tmpdir(), 'hilbertraum-no-weights'), configPath: devPolicyConfigDir() },
         isDev: false,
@@ -2192,7 +2193,7 @@ describe('maybeAutoStartActiveModel', () => {
   }): AppContext {
     return {
       db: opts.db,
-      manifestsDir: opts.manifestsDir === undefined ? CATALOG_MANIFESTS : opts.manifestsDir,
+      manifestSources: bundleOnly(opts.manifestsDir === undefined ? CATALOG_MANIFESTS : opts.manifestsDir),
       paths: { rootPath: join(tmpdir(), 'hilbertraum-no-weights'), configPath: bogusConfigDir() },
       isDev: true, // developer leniency → the missing-weights model may start (mock fallback)
       workspace: opts.workspace ?? workspaceStandIn({ unlocked: opts.unlocked !== false }),
@@ -2493,7 +2494,7 @@ describe('maybeAutoStartActiveModel', () => {
         trustedSenders: ANY_SENDER,
         paths: { configPath: bogusConfigDir() },
         db,
-        manifestsDir,
+        manifestSources: bundleOnly(manifestsDir),
         workspace: Object.assign(ws, {
           getState: (): WorkspaceStateInfo => ({ state: 'unlocked', mode: 'encrypted', plaintextAllowed: false, encryptionRequired: true })
         })

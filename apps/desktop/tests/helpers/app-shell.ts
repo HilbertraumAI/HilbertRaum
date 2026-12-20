@@ -40,6 +40,9 @@ export function homeReadStubs(): Partial<PreloadApi> {
     updatesStatus: vi.fn(async () => updatesStatus()),
     // App-update T7.9 part C (record §5.7 "When a shown notice is logged"): Home's slot reports a notice it shows.
     updatesNotice: vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' })),
+    // App-update T8.10: the "After the update" card below the slot reads its facts and listens for their change; calm.
+    afterUpdate: vi.fn(async () => null),
+    onAfterUpdateChanged: vi.fn(() => () => {}),
     onPerformanceChanged: vi.fn(() => () => {}),
     onEngineProblemsChanged: vi.fn(() => () => {})
   }
@@ -53,9 +56,11 @@ export function homeReadStubs(): Partial<PreloadApi> {
  */
 export function gateReadStubs(): Partial<PreloadApi> {
   // App-update T7.9 part B (#960's rule): the gate reports a notice it shows (`updates:notice`); the default takes it.
+  // T8.8a fix round 1, K1: the gate's status read listens for `models:afterUpdateChanged` too.
   return {
     updatesStatus: vi.fn(() => new Promise<UpdatesStatus>(() => {})),
-    updatesNotice: vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' }))
+    updatesNotice: vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' })),
+    onAfterUpdateChanged: vi.fn(() => () => {})
   }
 }
 

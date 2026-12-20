@@ -15,11 +15,13 @@ name: CI
 
 # Every PR is validated against its merge result; pushes to master give post-merge green +
 # catch direct pushes. A branch pushed WITHOUT an open PR intentionally gets no CI — the PR is
-# the gate (open a draft PR to run CI on a WIP branch).
+# the gate (open a draft PR to run CI on a WIP branch). A maintainer's throwaway `ci/**` branch
+# also runs it: a long-lived local branch gets its full suite here without a PR, and the branch
+# is deleted after the run.
 on:
   pull_request:
   push:
-    branches: [master]
+    branches: [master, 'ci/**']
 
 # One in-flight run per ref. A new push to a branch/PR cancels the previous, still-running CI.
 concurrency:
@@ -199,8 +201,12 @@ jobs:
   # of them, app-update Δ-96 the Node 24 windows ones); "ci-success" does not, so it stays
   # matched in branch protection. Never add a leg's
   # own name as a required check.
+  # App-update T8.8a fix round 1, K12 (review r6 F3): on a push to a throwaway `ci/**` branch the
+  # job is named "ci-branch-success". That run tests the head alone; under the required name it
+  # could stand in for a PR's merge-result run on the same commit. On a PR, on master and
+  # everywhere else it stays "ci-success".
   ci-success:
-    name: ci-success
+    name: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/ci/')) && 'ci-branch-success' || 'ci-success' }}
     runs-on: ubuntu-latest
     needs: build-and-test
     if: always()

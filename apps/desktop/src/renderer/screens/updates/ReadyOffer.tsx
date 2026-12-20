@@ -36,10 +36,24 @@ export function continueOffer(status: UpdatesStatus | null): Extract<UpdateOffer
   return drive.offer
 }
 
+/** The version "Go back to version {n}" is offered for (§5.7 `drive.goBack`, T7.5b part B), or null: main decides. */
+export function goBackVersion(status: UpdatesStatus | null): string | null {
+  const drive = status?.drive
+  return drive === undefined || drive.kind !== 'prepared' ? null : (drive.goBack?.version ?? null)
+}
+
+/** "Continue the update"'s label, or, for a "Go back" left unfinished (`mode` `back`), "Continue going back to version
+ *  {n}" (`to`; no version named when null): record §5.7 `offer` (P8 adds), T7.5b part B. */
+export function continueLabel(offer: Extract<UpdateOffer, { kind: 'continue' }> | null, { t }: Pick<ReturnType<typeof useT>, 't'>): string {
+  if (offer?.mode !== 'back') return t('updates.offer.continue.button')
+  return offer.to !== null ? t('updates.goBack.continue.button', { version: offer.to }) : t('updates.goBack.continue.buttonNoVersion')
+}
+
 export interface OfferButtonProps {
   readonly updates: UpdateImport
-  /** Which call the button makes: `restart` with the staged `version`, or `continue` (record §5.4). */
-  readonly offer: { readonly kind: 'ready'; readonly version: string } | { readonly kind: 'continue' }
+  /** Which call the button makes: `restart` with the staged `version`, `continue` (record §5.4), or `back` (T7.5b part
+   *  B: "Go back to version {n}", and `UPD-GO-BACK-BLOCKED`'s "Try again on this computer"). */
+  readonly offer: { readonly kind: 'ready'; readonly version: string } | { readonly kind: 'continue' } | { readonly kind: 'back' }
   /** The label: the offer's own ("Restart and update", "Continue the update"), or the `UPD-HELPER-BLOCKED` notice's
    *  "Try again on this computer", which makes the offer's call (record §5.7 "The outcome notices' buttons"). */
   readonly label: string
@@ -84,6 +98,7 @@ export function OfferButton({ updates, offer, label, held, describedBy, variant,
         if (held) return
         onPress?.()
         if (offer.kind === 'ready') updates.restart(offer.version)
+        else if (offer.kind === 'back') updates.goBack()
         else updates.continueUpdate()
       }}
       disabled={copyPending}

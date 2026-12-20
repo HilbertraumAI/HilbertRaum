@@ -483,7 +483,8 @@ foreach ($cf in @(Get-UserDataEntries 'config')) {
 }
 # App skills present + user-skills empty (assertCommercialDrive parity, skills plan S9 / §14):
 # a sold drive ships trusted PRODUCT skills under app-skills/ (a folder with a SKILL.md) and an
-# EMPTY user-skills/ (the buyer fills it). Mirrors commercial-drive.ts listSkillFolders.
+# EMPTY user-skills/ (the buyer fills it). Since T8.9 the canonical gate holds app-skills/ to the
+# copy its tool carries, file for file; this only fails early, on a drive with no skill folder.
 $appSkillsDir = Join-Path $Target 'app-skills'
 $appSkillCount = 0
 if (Test-Path -LiteralPath $appSkillsDir) {
@@ -621,6 +622,29 @@ if (-not $DryRun) {
     foreach ($swapLeft in @("$ktDir.new", "$ktDir.old")) {
       if (Get-Item -LiteralPath (Join-Path $Target $swapLeft) -Force -ErrorAction SilentlyContinue) {
         $problems += "runtime: $swapLeft is left from an interrupted engine install (start the app on this drive once, or delete it)"
+      }
+    }
+  }
+}
+# T8.9 (docs/app-updates.md 9.5, the engines row (b)): an engine install of the app-update engine half (6.6) works in
+# <os>@<pin>.new and <os>@<pin>.download beside its pin folder, so an interrupted one leaves them in the family dir.
+# Every entry of a family dir named <os>@<x>.new or <os>@<x>.download (any <x>, an empty one too), its letters A-Z
+# folded and nothing else (the ending too), is named, whatever it is (a link as itself, its target there or not);
+# -Force lists a hidden one too. A pin folder and any other <os>@ name are the canonical gate's alone (step 7).
+# script-drift.test.ts holds this list to runtime-sources.yaml.
+$EngineFamilyDirs = @(
+  'runtime/llama.cpp',
+  'runtime/whisper.cpp',
+  'runtime/kiwix-tools'
+)
+$PinWorkFolder = '(?s)^([Ww][Ii][Nn]|[Mm][Aa][Cc]|[Ll][Ii][Nn][Uu][Xx])@.*\.([Nn][Ee][Ww]|[Dd][Oo][Ww][Nn][Ll][Oo][Aa][Dd])\z'
+if (-not $DryRun) {
+  foreach ($famDir in $EngineFamilyDirs) {
+    $famPath = Join-Path $Target $famDir
+    if (-not (Test-Path -LiteralPath $famPath -PathType Container)) { continue }
+    foreach ($famEntry in @(Get-ChildItem -LiteralPath $famPath -Force -ErrorAction SilentlyContinue)) {
+      if ($famEntry.Name -cmatch $PinWorkFolder) {
+        $problems += "runtime: $famDir/$($famEntry.Name) is left from an interrupted engine install (delete it)"
       }
     }
   }

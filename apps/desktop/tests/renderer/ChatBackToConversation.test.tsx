@@ -99,7 +99,10 @@ const beyondChatStubs = () => ({
   getPolicy: vi.fn(async () => makePolicyStatus({ policyFilePresent: false, driveFilePresent: false })),
   runPreflight: vi.fn(async () => preflightResult()),
   // Home's update-notice read (app-update T6.4b): calm, so Home shows no notice.
-  updatesStatus: vi.fn(async () => updatesStatus())
+  updatesStatus: vi.fn(async () => updatesStatus()),
+  // Home's "After the update" card (app-update T8.10): no facts, and its event never fires.
+  afterUpdate: vi.fn(async () => null),
+  onAfterUpdateChanged: vi.fn(() => () => {})
 })
 
 describe('App — the back-handoff slot is one-shot across EVERY chat mount path (FIX-1)', () => {

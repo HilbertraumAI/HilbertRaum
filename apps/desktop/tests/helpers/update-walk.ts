@@ -67,8 +67,12 @@ export const RUN_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_RUN'
 /** Debugging one row: `<row>:<step>` ends that row after the step, with its clean-up (the row is then `stopped`, never a
  *  pass, F7; a part run with it set does not fail on its stopped rows, T11.R M1). */
 export const UNTIL_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_UNTIL'
-/** Part 3: the stick's walk folder (`<letter>:\HR-P7\T7.7b`); never D: or F:. */
+/** Part 3: the stick's walk folder, one of STICK_FOLDERS (`<letter>:\HR-P7\T7.7b`, `<letter>:\HR-P8\T8.3`,
+ *  `<letter>:\HR-P8\T7.5b`); never C:, D: or F:. */
 export const STICK_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_STICK'
+/** Part 3's walk folders below a stick's root: T7.7b's, T8.3's (H5-E; app-update P8, brief-step2: E: only there) and
+ *  T7.5b's (app-update P8 T7.5b step 2, "Go back": its re-run of part 3's stick rows; E: only there). */
+export const STICK_FOLDERS = ['HR-P7\\T7.7b', 'HR-P8\\T8.3', 'HR-P8\\T7.5b'] as const
 /** Part 5 (P11a T11.8, the restart's timing): leg TF's walk folder `<letter>:\HR-P7\T11.8`, a stick on USB 2; never C:
  *  or D:. The only F: folder the walk may touch. */
 export const TIMING_F_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_TIMING_F'
@@ -216,6 +220,10 @@ export const L = {
   continueUpdate: en['updates.offer.continue.button'],
   notNow: en['updates.restart.dialog.notNow'],
   restartTitle: en['updates.restart.dialog.title'],
+  /** T7.5b: "Go back to version {version}" (the card's button and the dialog's confirm) and the dialog's title, each with
+   *  its parameter unfilled (`goBackLabel` fills it). */
+  goBackButton: en['updates.goBack.button'],
+  goBackTitle: en['updates.goBack.dialog.title'],
   importButton: en['updates.import.button'],
   supportCopy: en['updates.support.copy'],
   copied: en['diag.copied'],
@@ -1774,8 +1782,10 @@ export function busOf(log: (line: string) => void, what: string): string {
   log(`bus (${what}): ${bus}; ${v.line ?? `no line for port ${port} (exit ${String(res.status)})`}`)
   return bus
 }
+/** Part 3's stick walk folder: `<letter>:\<one of STICK_FOLDERS>` exactly (no other folder, no trailing backslash), never on
+ *  C:, D: or F:. Pure. */
 export function stickParent(stick: string): string {
-  if (!/^[A-Za-z]:\\HR-P7\\T7\.7b$/.test(stick)) refuse(`${STICK_VARIABLE} is not <letter>:\\HR-P7\\T7.7b`)
+  if (!/^[A-Za-z]:\\/.test(stick) || !(STICK_FOLDERS as readonly string[]).includes(stick.slice(3))) refuse(`${STICK_VARIABLE} is not <letter>:\\${STICK_FOLDERS.join(' or <letter>:\\')}`)
   const letter = stick[0]!.toUpperCase()
   if (letter === 'C' || letter === 'D' || letter === 'F') refuse(`the stick may not be ${letter}: (D: is a real Kit, F: is refused, C: is no stick)`)
   return stick
@@ -2184,12 +2194,15 @@ export function pageScript(): string {
       }
     },
     bodyText() { return document.body.innerText },
-    restartDialog() { const d = document.querySelector('[role="alertdialog"]'); return d && (d.textContent || '').includes(L.restartTitle) ? d : null },
+    /** The alertdialog whose text holds \`title\` (the restart dialog's by default; T7.5b: "Go back to version {n}?"). */
+    dialogTitled(title) { const d = document.querySelector('[role="alertdialog"]'); return d && (d.textContent || '').includes(title) ? d : null },
+    restartDialog() { return w.dialogTitled(L.restartTitle) },
     /** Press an offer's button (outside the restart dialog) once it is there and enabled (at most waitMs; foundAt is when
      *  it was), then answer the restart dialog: 'notNow' or 'confirm', the confirm found by its label: the pressed
      *  button's, or \`confirmLabel\` (after "Try again on this computer", the label of the offer whose call it makes:
-     *  record §5.4 "The restart dialog"). A button that never comes answers the visible ones. */
-    async restart(label, answer, ms = 180000, waitMs = 30000, confirmLabel = label) {
+     *  record §5.4 "The restart dialog"). A button that never comes answers the visible ones. \`title\`: the dialog's
+     *  (T7.5b: Go back's dialog is the same alertdialog under its own title). */
+    async restart(label, answer, ms = 180000, waitMs = 30000, confirmLabel = label, title = L.restartTitle) {
       const t0 = Date.now()
       let b = null
       for (;;) {
@@ -2204,7 +2217,7 @@ export function pageScript(): string {
       }
       b.click()
       const said = 'clicked ' + label + ' (' + w.outside(label).length + ')'
-      const d = await w.until(() => w.restartDialog(), 'the restart dialog', ms)
+      const d = await w.until(() => w.dialogTitled(title), 'the dialog ' + title, ms)
       const buttons = [...d.querySelectorAll('button')].map((x) => text(x))
       const chosen = answer === 'notNow' ? L.notNow : confirmLabel
       const pressedAt = Date.now()
@@ -3980,6 +3993,69 @@ export function checkConf(f: Facts, lines: string[]): string[] {
   if (exists(at(f.root, 'updates', 'unconfirmed.txt'))) p.push('CONF: unconfirmed.txt is still there')
   if (exists(at(f.root, 'updates')) && fs.readdirSync(at(f.root, 'updates')).some((n) => /^launch-count/.test(n))) p.push('CONF: a launch-count file is left')
   return p
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// T8.3: the post-update hook (docs/app-updates.md §6.9, §6.10; app-update P8 T8.3 step 2, walk-rows.md)
+
+/** The hook's `update.log` events, in the order §6.9 "The order" writes them: (2a), (2b), (2c), (6). */
+export const HOOK_EVENTS = ['reverified', 'content-saved', 'reconciled', 'release-written'] as const
+/** A log line without its trailing `t=<UTC time>` (update-log.ts's frame), for an exact comparison. */
+export const untimed = (line: string): string => line.replace(/ t=\S+$/, '')
+/** The hook's lines among `lines` (the app's, on system `os`), each untimed, in log order. */
+export const hookLinesOf = (lines: readonly string[], os: string): string[] =>
+  lines.filter((l) => HOOK_EVENTS.some((e) => l.startsWith(`${appWriter} ${os} ${e} `))).map(untimed)
+/** The `t=` of a log line (UTC, to the second), as epoch ms; null when it carries none. */
+export function lineTime(line: string): number | null {
+  const m = / t=(\S+)$/.exec(line)
+  const ms = m === null ? Number.NaN : Date.parse(m[1]!)
+  return Number.isNaN(ms) ? null : ms
+}
+
+/** What the hook writes on a walk root, none of which a walk root holds before vB's first start (`Row.root` makes no
+ *  `docs/`, `LICENSE`, `THIRD-PARTY-NOTICES.md` or record, and the apply writes none of them): the "would fail with no
+ *  hook" half of every H row. */
+export const HOOK_OUTPUTS: ReadonlyArray<readonly string[]> = [
+  ['docs'],
+  ['LICENSE'],
+  ['THIRD-PARTY-NOTICES.md'],
+  ['config', 'drive-release.json'],
+  ['updates', 'after-update.txt'],
+  ['updates', 'previous', 'content']
+]
+/** The HOOK_OUTPUTS present on the root, as `a/b` paths. */
+export const hookOutputs = (root: Root): string[] => HOOK_OUTPUTS.filter((rel) => fs.existsSync(at(root, ...rel))).map((rel) => rel.join('/'))
+
+/** The drive files the reconcile adds to a walk root, in code-unit order, each with its source in the checkout
+ *  (electron-builder.yml's `drive-content/` map; `DRIVE-NOTICES.md` is never written, `RECONCILE_NEVER_WRITES`). */
+export const ADDED_ON_A_WALK_ROOT: ReadonlyArray<readonly [string, string]> = [
+  ['LICENSE', 'LICENSE'],
+  ['THIRD-PARTY-NOTICES.md', 'THIRD-PARTY-NOTICES.md'],
+  ['docs/PRIVACY.md', 'PRIVACY.md'],
+  ['docs/troubleshooting.md', 'docs/troubleshooting.md'],
+  ['docs/user-guide.md', 'docs/user-guide.md']
+]
+
+/** A file's bytes at `rev` in this checkout (`git show`, read only, local): the builds' commit gives what their bundle
+ *  carries. Throws when git cannot name it. */
+export function committedBytes(rev: string, path: string): Buffer {
+  const res = spawnSync('git', ['-C', REPO_ROOT, 'show', `${rev}:${path}`], { windowsHide: true, maxBuffer: 64 * 1024 * 1024 })
+  if (res.status !== 0 || !Buffer.isBuffer(res.stdout)) throw new Error(`git show ${rev}:${path} failed (${String(res.status)}): ${String(res.stderr ?? '').trim().slice(0, 300)}`)
+  return res.stdout
+}
+/** Whether `rev` names a commit in this checkout (a shallow clone holds no release tag). */
+export function hasRevision(rev: string): boolean {
+  return spawnSync('git', ['-C', REPO_ROOT, 'rev-parse', '--verify', '--quiet', `${rev}^{commit}`], { windowsHide: true }).status === 0
+}
+/** The owned-hash table's lines of `path` at `rev` (scripts/release/owned-hashes.txt, the bundle's `owned-hashes.txt`). */
+export function ownedHashLines(rev: string, path: string): Array<{ sha256: string; version: string; shipped: boolean }> {
+  return committedBytes(rev, 'scripts/release/owned-hashes.txt')
+    .toString('utf8')
+    .split('\n')
+    .slice(1)
+    .map((l) => l.split('\t'))
+    .filter((f) => f[0] === path)
+    .map((f) => ({ sha256: f[1] ?? '', version: f[2] ?? '', shipped: f[3] === 'shipped' }))
 }
 
 export { fileIdOrNull, substFree, substRemove }

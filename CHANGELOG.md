@@ -120,6 +120,29 @@ from its first public `1.0.0` release onward.
   `apps/desktop/tests/manual/update-walk.test.ts`, builds two test versions of the Windows app, updates the
   older to the newer on scratch drive roots, also when the update is cut short, and checks what each step left
   on the drive; it runs only with `HILBERTRAUM_UPDATE_WALK=1`, so `npm test` skips it.
+- **After an update, the new version brings the drive up to date, and you can go back to the previous
+  version.** HilbertRaum now reads the list of AI models and the skills it ships inside the app itself, so the
+  list is never out of date after an update. A model definition you added to the drive's `model-manifests` folder
+  is still listed; one you edited under the ID of a built-in model is not used any more, so save it under a
+  different ID. After the first start of a new version, HilbertRaum checks its apps on the drive against the update
+  they came from, brings its own files on the drive up to date (the user guide, the troubleshooting guide, the list
+  of models and the license files) and keeps every file you changed as it is; a file you put back to an older
+  version HilbertRaum once shipped counts as its own and is replaced. The start files are replaced by the update
+  itself, also one you changed. On a Mac it also removes the
+  unpacked copies of older versions it left on that Mac, except the one it can go back to. A new **After the
+  update** card on Home and on the AI Model screen says that HilbertRaum was updated and lists new models you can
+  download and changes to the models on your drive, with **Go to AI Model**. **Go back to version {n}** (in
+  Settings → Updates, under **Updates and help…** on the unlock screen and on the card shown when HilbertRaum
+  could not start, once the new version has started properly on any computer) returns the whole drive to the
+  version before the update, with its own files as they were, except the start files and a file you changed;
+  your workspace, your models and the AI engine stay as they are, and to install the newer version again you need
+  its update file. It asks first, as **Restart and update** does, says what happens when going back can't start
+  or finish, and offers **Continue going back** for one that was cut short. If a new version finds its app on the
+  drive damaged or incomplete, it says so and how to repair it. All new texts are in the ten languages of the app,
+  and the troubleshooting guide and the user guide explain each message. For Kit builders: the final check now
+  requires `app-skills` and `model-manifests` on a Kit to be exactly the release's own, and refuses a leftover
+  folder of an AI-engine version in `runtime`. For maintainers: every pull request that changes a file the update
+  refreshes on the drive regenerates `scripts/release/owned-hashes.txt` with `node scripts/release/owned-hashes.mjs`.
 - **For Kit builders:** `build-commercial-drive` needs the Kit's support end, `-SupportEnd YYYY-MM`
   (`--support-end`), on every run but `-VerifyOnly`, writes it once to `config/kit-support.txt`, and writes the
   drive's release record as its last write before the final check; that check also refuses a Kit without these,

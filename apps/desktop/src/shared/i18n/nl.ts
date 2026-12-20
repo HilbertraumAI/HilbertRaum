@@ -2818,6 +2818,137 @@ export const nl: UiCatalog<'nl'> = {
   'updates.restart.notDriveApp.help':
     'Sluit deze kopie af en dubbelklik daarna op de schijf op “Start HilbertRaum”. Installeer de ' +
     'update dan daar.',
+  'updates.goBack.title': 'Vorige versie',
+  'updates.goBack.text':
+    'Versie {version} van HilbertRaum staat nog op deze schijf. Als versie {runningVersion} niet ' +
+    'werkt zoals het hoort, kun je teruggaan naar versie {version}.',
+  'updates.goBack.button': 'Naar versie {version} teruggaan',
+  'updates.goBack.checking': 'Controleren of HilbertRaum hier kan teruggaan naar de vorige versie…',
+  'updates.goBack.busy':
+    'HilbertRaum is nog bezig met bestanden op deze schijf. Probeer het zo meteen opnieuw.',
+  'updates.goBack.expired':
+    'Deze bevestiging is niet meer geldig, dus er is niets gewijzigd. Start de terugkeer opnieuw.',
+  'updates.goBack.failed':
+    'HilbertRaum kan op dit moment niet teruggaan naar de vorige versie. Start HilbertRaum opnieuw ' +
+    'en probeer het daarna nog een keer.',
+  'updates.goBack.dialog.title': 'Naar versie {version} teruggaan?',
+  'updates.goBack.dialog.text':
+    'HilbertRaum sluit nu af om terug te gaan naar de vorige versie en gaat daarna vanzelf weer ' +
+    'open. Dit kan een paar minuten duren. In die tijd is er geen venster van HilbertRaum open en ' +
+    'laat niets op het scherm zien dat de terugkeer bezig is; dat is normaal. Koppel de schijf niet ' +
+    'los voordat HilbertRaum weer open is.',
+  'updates.goBack.dialog.kept':
+    'Alleen HilbertRaum zelf en de eigen bestanden van HilbertRaum op de schijf (bijvoorbeeld de ' +
+    'handleidingen en de modellenlijst) gaan terug naar versie {version}. Als je een van die ' +
+    'bestanden hebt gewijzigd, blijft dat bestand zoals het is. Je werkruimte met je documenten en ' +
+    'chats blijft ongewijzigd op de schijf, net als je modellen en de AI-engine.',
+  'updates.goBack.dialog.cost':
+    'De terugkeer geldt voor de hele schijf: elk systeem op de schijf (Windows, Mac, Linux) heeft ' +
+    'daarna versie {version}. De nieuwe functies van versie {runningVersion} zijn er dan niet meer. ' +
+    'Je modellen blijven op de schijf, maar een model dat alleen versie {runningVersion} kan ' +
+    'gebruiken, kan niet worden gebruikt. Om versie {runningVersion} later opnieuw te installeren, ' +
+    'heb je het bijbehorende updatebestand nodig.',
+  'updates.goBack.dialog.mac':
+    'Op een Mac kan er een Terminal-venster opengaan wanneer de vorige versie voor het eerst weer ' +
+    'start, en dat venster pakt de vorige versie dan uit. Laat dat venster open.',
+  'updates.goBack.taskRunning.text.ocr':
+    'Als je nu teruggaat naar versie {version}, stopt het lezen van de scan en gaan de al gelezen ' +
+    'pagina’s verloren.',
+  'updates.goBack.taskRunning.text.translation':
+    'Als je nu teruggaat naar versie {version}, stopt de vertaling en gaat het al vertaalde deel ' +
+    'verloren.',
+  'updates.goBack.taskRunning.text.several':
+    'Als je nu teruggaat naar versie {version}, stoppen de documenttaken die bezig zijn of wachten, ' +
+    'en gaat het werk tot nu toe verloren.',
+  'updates.goBack.taskRunning.help':
+    'Kies “Eerst laten afronden” om dat werk te behouden. Er wordt niets gewijzigd, en je kunt ' +
+    'teruggaan naar de vorige versie als de taak klaar is.',
+  'updates.goBack.proceed': 'Toch teruggaan',
+  'updates.goBack.unsaved.text':
+    'Als je nu teruggaat naar versie {version}, gaan deze wijzigingen verloren.',
+  'updates.goBack.unsaved.help':
+    'Controleer of de schijf nog is aangesloten en vrije ruimte heeft, en kies dan “Opnieuw ' +
+    'proberen”. Kies je “Niet nu”, dan blijft HilbertRaum open en wordt er niets gewijzigd; je kunt ' +
+    'later teruggaan naar de vorige versie.',
+  'updates.goBack.refusedLead':
+    'HilbertRaum kan op dit moment niet teruggaan naar versie {version}. Je blijft versie ' +
+    '{runningVersion} gebruiken.',
+  'updates.goBack.notDriveApp.text':
+    'Deze kopie van HilbertRaum is niet de kopie die “Start HilbertRaum” op deze schijf opent, dus ' +
+    'deze kopie kan niet teruggaan naar versie {version}. Er is niets gewijzigd.',
+  'updates.goBack.notDriveApp.help':
+    'Sluit deze kopie af en dubbelklik daarna op de schijf op “Start HilbertRaum”. Ga dan van ' +
+    'daaruit terug naar de vorige versie.',
+  'updates.goBack.blocked.text':
+    'De terugkeer naar versie {version} kon niet starten op deze computer. Misschien blokkeert een ' +
+    'beveiligingsprogramma op deze computer (bijvoorbeeld een antivirusprogramma) de terugkeer. Je ' +
+    'werkruimte is ongewijzigd.',
+  'updates.goBack.blocked.help':
+    'Je kunt het op deze computer opnieuw proberen, tot drie keer in totaal. Start daarna deze ' +
+    'computer opnieuw en start HilbertRaum vanaf de schijf om het nog een keer te proberen. Als de ' +
+    'terugkeer nog steeds niet kan starten, gebruik deze schijf dan op een andere computer: start ' +
+    'HilbertRaum daar vanaf de schijf en ga daar terug naar de vorige versie. Of neem contact op met ' +
+    'je IT-afdeling.',
+  'updates.goBack.ioError.text':
+    'De terugkeer naar versie {version} kon niet worden afgerond, omdat bestanden op deze schijf ' +
+    'niet konden worden gewijzigd. Je gebruikt versie {runningVersion}. Je werkruimte is ongewijzigd.',
+  'updates.goBack.ioError.help':
+    'Controleer of de schijf nog is aangesloten, niet tegen schrijven is beveiligd en vrije ruimte ' +
+    'heeft. Blijft dit gebeuren, dan blokkeert misschien een beveiligingsprogramma op deze computer ' +
+    '(bijvoorbeeld een antivirusprogramma) wijzigingen op de schijf: probeer een andere computer of ' +
+    'neem contact op met je IT-afdeling. Ga nog een keer terug naar versie {version} om het opnieuw ' +
+    'te proberen: in Instellingen → Updates (of, voordat je ontgrendelt, onder “Updates en hulp”).',
+  'updates.goBack.timeout.text':
+    'De terugkeer naar versie {version} is nog niet afgerond, omdat HilbertRaum niet op tijd is ' +
+    'afgesloten. Je werkruimte is ongewijzigd.',
+  'updates.goBack.timeout.help':
+    'Kies “Terugkeer naar versie {version} voortzetten” om de terugkeer af te ronden. Zie je die ' +
+    'knop niet, sluit dan eerst deze melding. Helpt dat niet, start dan deze computer opnieuw en ' +
+    'dubbelklik daarna op de schijf op “Start HilbertRaum”: ook dan wordt de terugkeer voortgezet.',
+  'updates.goBack.synced.text':
+    'De map HilbertRaum wordt gesynchroniseerd met een online opslagdienst (bijvoorbeeld OneDrive, ' +
+    'iCloud of Dropbox), dus HilbertRaum kan hier niet teruggaan naar versie {version}. Je gebruikt ' +
+    'versie {runningVersion}. Je werkruimte is ongewijzigd.',
+  'updates.goBack.synced.help':
+    'Sluit HilbertRaum af. Verplaats de hele map HilbertRaum, met alles erin, naar een USB-schijf of ' +
+    'naar een map op deze computer die niet wordt gesynchroniseerd. Start HilbertRaum daarna vanaf ' +
+    'die plek en probeer het opnieuw.',
+  'updates.goBack.continue.text':
+    'De terugkeer naar versie {version} is op deze schijf gestart en is nog niet afgerond. Kies ' +
+    '“Terugkeer naar versie {version} voortzetten” om de terugkeer af te ronden.',
+  'updates.goBack.continue.help':
+    'HilbertRaum sluit dan af om de terugkeer af te ronden en gaat daarna vanzelf weer open. Je kunt ' +
+    'ook HilbertRaum afsluiten en op de schijf dubbelklikken op “Start HilbertRaum”: ook dan wordt ' +
+    'de terugkeer voortgezet.',
+  'updates.goBack.continue.button': 'Terugkeer naar versie {version} voortzetten',
+  'updates.goBack.continue.dialog.title': 'Terugkeer nu voortzetten?',
+  'updates.goBack.blocked.textNoVersion':
+    'De terugkeer naar de vorige versie kon niet starten op deze computer. Misschien blokkeert een ' +
+    'beveiligingsprogramma op deze computer (bijvoorbeeld een antivirusprogramma) de terugkeer. Je ' +
+    'werkruimte is ongewijzigd.',
+  'updates.goBack.timeout.textNoVersion':
+    'De terugkeer naar de vorige versie is nog niet afgerond, omdat HilbertRaum niet op tijd is ' +
+    'afgesloten. Je werkruimte is ongewijzigd.',
+  'updates.goBack.timeout.helpNoVersion':
+    'Kies “Terugkeer voortzetten” om de terugkeer af te ronden. Zie je die knop niet, sluit dan ' +
+    'eerst deze melding. Helpt dat niet, start dan deze computer opnieuw en dubbelklik daarna op de ' +
+    'schijf op “Start HilbertRaum”: ook dan wordt de terugkeer voortgezet.',
+  'updates.goBack.continue.textNoVersion':
+    'De terugkeer naar de vorige versie is op deze schijf gestart en is nog niet afgerond. Kies ' +
+    '“Terugkeer voortzetten” om de terugkeer af te ronden.',
+  'updates.goBack.continue.buttonNoVersion': 'Terugkeer voortzetten',
+  'updates.goBack.inProgress.helpNoVersion':
+    'Kies “Terugkeer voortzetten”. Je kunt ook HilbertRaum afsluiten en op de schijf dubbelklikken ' +
+    'op “Start HilbertRaum”: ook dan wordt de terugkeer voortgezet.',
+  'updates.goBack.inProgress.text':
+    'De terugkeer naar de vorige versie is op deze schijf gestart en is nog niet afgerond. De ' +
+    'terugkeer moet eerst worden afgerond.',
+  'updates.goBack.inProgress.help':
+    'Kies “Terugkeer naar versie {version} voortzetten”. Je kunt ook HilbertRaum afsluiten en op de ' +
+    'schijf dubbelklikken op “Start HilbertRaum”: ook dan wordt de terugkeer voortgezet.',
+  'updates.goBack.continue.stillFinish':
+    'De terugkeer naar de vorige versie is op deze schijf al gestart. Je kunt de terugkeer nog ' +
+    'afronden.',
   'updates.outcome.helperBlocked.text':
     'De update kon niet starten op deze computer. Misschien blokkeert een beveiligingsprogramma op ' +
     'deze computer (bijvoorbeeld een antivirusprogramma) de update. Je werkruimte is ongewijzigd.',
@@ -2907,6 +3038,45 @@ export const nl: UiCatalog<'nl'> = {
     'Je hoeft niets te doen. De update geldt voor de hele schijf: elk systeem op de schijf (Windows, ' +
     'Mac, Linux) heeft nu versie {version}. De eerste start op een computer kan wat langer duren dan ' +
     'normaal.',
+  'updates.outcome.updated.helpWithNews':
+    'De update geldt voor de hele schijf: elk systeem op de schijf (Windows, Mac, Linux) heeft nu ' +
+    'versie {version}. De eerste start op een computer kan wat langer duren dan normaal. Nadat je ' +
+    'deze melding hebt verborgen, kun je de downloads die hier staan nog steeds starten op het ' +
+    'scherm AI-model.',
+  'updates.after.newModels.title.one': 'Er is {count} nieuw model beschikbaar',
+  'updates.after.newModels.title.other': 'Er zijn {count} nieuwe modellen beschikbaar',
+  'updates.after.newModels.item': '{name} ({size})',
+  'updates.after.newModels.how':
+    'Je vindt ze op het scherm AI-model onder “Modellen bekijken”, waar je ze kunt downloaden.',
+  'updates.after.newModels.needsInternet':
+    'Voor het downloaden van een model is internettoegang nodig.',
+  'updates.after.models.title': 'Wijzigingen in je modellen',
+  'updates.after.models.redownload':
+    'Het model {name} moet na de update opnieuw worden gedownload ({size}, internettoegang nodig).',
+  'updates.after.models.redownloadNoSize':
+    'Het model {name} moet na de update opnieuw worden gedownload (internettoegang nodig).',
+  'updates.after.models.redownloadHint':
+    'Een model dat opnieuw moet worden gedownload, heeft in deze versie van HilbertRaum andere ' +
+    'bestanden nodig dan de bestanden op deze schijf, en kan niet worden gebruikt totdat die ' +
+    'bestanden zijn gedownload. Je kunt ze downloaden op het scherm AI-model: bij het model onder ' +
+    '“Op deze schijf” of, als het model daar niet staat, onder “Modellen bekijken”.',
+  'updates.after.models.withdrawn':
+    'Het model {name} is niet meer beschikbaar om te downloaden. De kopie op deze schijf blijft ' +
+    'werken.',
+  'updates.after.models.shadowed':
+    'HilbertRaum bevat nu een model met dezelfde ID als je eigen modeldefinitie {id} en gebruikt het ' +
+    'model van HilbertRaum zelf. Sla je modeldefinitie op onder een andere ID als je je eigen ' +
+    'modeldefinitie wilt blijven gebruiken.',
+  'updates.outcome.appDamaged.text':
+    'HilbertRaum voor {systems} op deze schijf is beschadigd of onvolledig.',
+  'updates.outcome.appDamaged.help':
+    'Ga in Instellingen → Updates terug naar versie {version} om HilbertRaum te herstellen, en ' +
+    'installeer daarna versie {runningVersion} opnieuw vanuit het bijbehorende updatebestand. Heb je ' +
+    'dat updatebestand niet meer, dan kun je het downloaden via {address}.',
+  'updates.outcome.appDamaged.helpNoGoBack':
+    'HilbertRaum kan dit niet vanaf hier herstellen. Misschien verandert een beveiligingsprogramma ' +
+    'op deze computer (bijvoorbeeld een antivirusprogramma) bestanden op de schijf: probeer een ' +
+    'andere computer of neem contact op met je IT-afdeling.',
   'updates.lastAttempt.label': 'Laatste updatepoging',
   'updates.lastAttempt.applied': 'Versie {version} is geïnstalleerd.',
   'updates.lastAttempt.fallback': 'Versie {version} is niet goed gestart.',
@@ -2928,6 +3098,16 @@ export const nl: UiCatalog<'nl'> = {
     'De bestanden van versie {version} ontbraken op de schijf, en de vorige versie is gestart.',
   'updates.lastAttempt.unknown':
     'Versie {version}: een resultaat dat deze versie van HilbertRaum niet kent ({code}).',
+  'updates.lastAttempt.goBackBlocked':
+    'De terugkeer van versie {runningVersion} naar de vorige versie kon niet starten.',
+  'updates.lastAttempt.goBackIoError':
+    'De terugkeer van versie {runningVersion} naar de vorige versie kon niet worden afgerond: ' +
+    'bestanden op de schijf konden niet worden gewijzigd.',
+  'updates.lastAttempt.goBackTimeout':
+    'De terugkeer van versie {runningVersion} naar de vorige versie is nog niet afgerond.',
+  'updates.lastAttempt.goBackSynced':
+    'HilbertRaum is niet van versie {runningVersion} teruggegaan naar de vorige versie: de map ' +
+    'HilbertRaum werd gesynchroniseerd met een online opslagdienst.',
   'updates.lastAttempt.none': 'Geen',
   'updates.reminder.age.text.one':
     'Volgens de datum van deze computer is deze versie van HilbertRaum {count} maand oud. Nieuwere ' +
@@ -3607,6 +3787,13 @@ export const nl: UiCatalog<'nl'> = {
     'HilbertRaum sluit nu af. Start je HilbertRaum weer vanaf de schijf, dan laat HilbertRaum zien ' +
     'wat je kunt doen. Als de update toch nog start, wordt deze melding vanzelf gesloten.',
   'main.dialog.helperBlocked.ok': 'OK',
+  'main.dialog.goBackBlocked.title': 'De terugkeer naar de vorige versie kon niet starten.',
+  'main.dialog.goBackBlocked.text':
+    'De terugkeer naar de vorige versie kon niet starten op deze computer. Misschien blokkeert een ' +
+    'beveiligingsprogramma op deze computer (bijvoorbeeld een antivirusprogramma) de terugkeer. Je ' +
+    'werkruimte is ongewijzigd. HilbertRaum sluit nu af. Start je HilbertRaum weer vanaf de schijf, ' +
+    'dan laat HilbertRaum zien wat je kunt doen. Als de terugkeer toch nog start, wordt deze melding ' +
+    'vanzelf gesloten.',
   'main.zim.unavailable': 'Kennispakketten zijn in deze sessie niet beschikbaar.',
   'main.zim.articleUnavailable':
     'Dit artikel is nu niet beschikbaar, dus het kon niet worden opgeslagen. Mogelijk is het ' +

@@ -1,0 +1,66 @@
+{
+  "contract": "F-28, where app skills come from (record 6.2 \"App skills\", the bullet \"App skills are bundled too\", \"P8's G-3 values\": \"App skills\"). Written from the record alone (PROVENANCE.md)",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "k01-packaged",
+      "why": "\"App skills\": \"a packaged build: exactly <process.resourcesPath>/app-skills ...; a packaged build never reads <root>/app-skills\"",
+      "packaged": true,
+      "driveApp": true,
+      "given": {
+        "<resources>/app-skills/invoice/": "the bundle's skill",
+        "<root>/app-skills/invoice/": "the drive's copy, other bytes",
+        "<root>/app-skills/g28-drive-only/": "a skill folder only the drive holds"
+      },
+      "expect": {
+        "appSkillsDir": "<resources>/app-skills",
+        "listsFromDrive": false,
+        "notListed": [
+          "g28-drive-only"
+        ],
+        "invoiceFrom": "<resources>/app-skills/invoice/"
+      }
+    },
+    {
+      "id": "k02-packaged-bundle-missing",
+      "why": "\"App skills\": \"none when it is missing\"; still never <root>/app-skills",
+      "packaged": true,
+      "driveApp": true,
+      "given": {
+        "<resources>/app-skills/": "missing",
+        "<root>/app-skills/invoice/": "the drive's copy"
+      },
+      "expect": {
+        "appSkillsDir": null,
+        "listsFromDrive": false
+      }
+    },
+    {
+      "id": "k03-dev",
+      "why": "\"App skills\": \"a dev build: the checkout's app-skills/ by the walk-up resolveAppSkillsDir does today\"",
+      "packaged": false,
+      "expect": {
+        "appSkillsDir": "<checkout>/app-skills"
+      }
+    },
+    {
+      "id": "k04-user-skills",
+      "why": "\"App skills\": \"user-skills/ is read as today and nothing in P8 writes it; DS12's one-active-per-id rule between an app skill and a user skill of one id is unchanged\"",
+      "packaged": true,
+      "driveApp": true,
+      "expect": {
+        "userSkillsDir": "<root>/user-skills",
+        "p8Writes": false
+      }
+    },
+    {
+      "id": "k05-drive-copy-left-as-shipped",
+      "why": "the bullet \"App skills are bundled too\": \"The new version leaves the drive's app-skills/ as the Kit shipped it\"; 6.3 \"The owned files\": app-skills/ is not owned, so no reconcile, save or restore touches it",
+      "packaged": true,
+      "driveApp": true,
+      "expect": {
+        "driveAppSkills": "unchanged by every P8 step (the hook, the reconcile, \"Go back\")"
+      }
+    }
+  ]
+}

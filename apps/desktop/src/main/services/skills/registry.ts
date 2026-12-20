@@ -122,7 +122,8 @@ export interface ReconcileResult {
 }
 
 export interface ReconcileOptions {
-  appSkillsDir: string
+  /** null: this build has no app-skills folder (app-update F-28), so no app skill is discovered. */
+  appSkillsDir: string | null
   userSkillsDir: string
   limits?: SkillLimits
   /** Injectable clock for deterministic tests. */
@@ -389,7 +390,10 @@ export function reconcileSkills(db: Db, opts: ReconcileOptions): ReconcileResult
   // excluded from discovery, so they otherwise accumulate invisibly on the portable drive forever).
   sweepStaleSkillTempDirs(opts.userSkillsDir, now)
 
-  const app = discoverSkillsInDir(opts.appSkillsDir, 'app', { limits, appVersion: opts.appVersion })
+  const app: DiscoveryResult =
+    opts.appSkillsDir === null
+      ? { skills: [], errors: [], errorCodes: [], needsNewerAppFolders: [] }
+      : discoverSkillsInDir(opts.appSkillsDir, 'app', { limits, appVersion: opts.appVersion })
   const user = discoverSkillsInDir(opts.userSkillsDir, 'user', { limits, appVersion: opts.appVersion })
   const discovered = [...app.skills, ...user.skills]
   const errors = [...app.errors, ...user.errors]
@@ -711,7 +715,8 @@ export interface SkillReconcileStatus {
 
 /** The registry object carried on `AppContext.skills` — bundles the resolved dirs + a DB getter. */
 export interface SkillRegistry {
-  readonly appSkillsDir: string
+  /** The app's own app-skills folder (resolveAppSkillsDir), null when the build has none. */
+  readonly appSkillsDir: string | null
   readonly userSkillsDir: string
   /** The running app version (for the §6.5 minAppVersion gate at the use-sites). '' ⇒ compatible. */
   readonly appVersion: string
@@ -729,7 +734,7 @@ export interface SkillRegistry {
 export interface SkillRegistryDeps {
   /** Returns the live workspace DB (throws while the vault is locked — callers guard). */
   getDb: () => Db
-  appSkillsDir: string
+  appSkillsDir: string | null
   userSkillsDir: string
   limits?: SkillLimits
   /** The running app version, for the §6.5 minAppVersion gate (passed into reconcile). */

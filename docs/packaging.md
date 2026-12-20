@@ -376,10 +376,17 @@ Key config points:
   flipped copy, even the stock binary with one byte appended) shows its first window about
   600–700 ms later than the stock binary, whatever the app code. A timing A/B must run both sides
   on equally modified binaries (`architecture.md` #560 record §7).
-- **`model-manifests/` ship as `extraResources`** (beside `app.asar`). The packaged main process
-  finds them for the model list via `resolveManifestsDir(app.getAppPath())`, which walks up to
-  `resources/model-manifests`; `HILBERTRAUM_MANIFESTS_DIR` (the launchers set it to the drive's copy)
-  overrides that. The AI-engine pins (install, repair, the update notice) and the OCR installer's
+- **`model-manifests/` ship as `extraResources`** (beside `app.asar`). Since app-update P8 (PR-8a,
+  [`app-updates.md`](app-updates.md) §6.2) the model list reads this bundled copy **first**
+  (`resolveBundledManifestsDir`, below) and the drive's `model-manifests/` as an **overlay** for the ids
+  the bundle lacks (`resolveManifestSources`: the folder `HILBERTRAUM_MANIFESTS_DIR` names, which the
+  launchers set to the drive's copy, else the drive's own folder when the app is the drive's; read through
+  `discoverModelManifests`); a drive file of a bundled id is shadowed, never an error (_Was:_ "finds them
+  for the model list via `resolveManifestsDir(app.getAppPath())`, which walks up to
+  `resources/model-manifests`; `HILBERTRAUM_MANIFESTS_DIR` … overrides that"). The bundle also carries
+  `app-skills/` (the app reads its skills only from there), the drive files the post-update reconcile
+  writes under `drive-content/`, "Go back"'s `apply/apply.cmd` and `apply/apply.sh`, and the owned-hash
+  table `owned-hashes.txt` (§6.2 "The bundled files"). The AI-engine pins (install, repair, the update notice) and the OCR installer's
   second source list (per file, where the drive's list lacks it or pins another file, #841) read
   this bundled copy only, by `resolveBundledManifestsDir`: exactly `<process.resourcesPath>/model-manifests`,
   no walk-up and no override, and none when it is missing (#842). Engine entries added to a drive's
@@ -638,7 +645,7 @@ out on a fresh machine with no Node/npm); their layout + config shapes mirror th
 
 | Script | Purpose |
 |---|---|
-| `prepare-drive.{ps1,sh}` | Create the directory tree, copy manifests + **the committed `app-skills/` product skills** (wholesale, like manifests — S9; `user-skills/` is left empty) + user docs + **the root license/attribution notices** (`LICENSE`, `THIRD-PARTY-NOTICES.md`, `DRIVE-NOTICES.md` — LIC-1), generate `config/{drive,policy}.json`. `-DryRun`/`--dry-run` prints the plan. `-Dev`/`--dev` → a plaintext developer drive. `-Kit`/`--kit` (only `build-commercial-drive` passes it) adds the Kit's reserved `"updates": {"allow_online_check": true}` to `policy.json` and leaves the release record to the builder. At its end it writes `config/drive-release.json` when node 22.18 or later is on `PATH` (app-update W-20; without node, one line and exit 0). A read-only root app is refused before anything is written, a dry run included (exit 1, W-33). **`-WithAssets`/`--with-assets`** then runs `fetch-models` + `fetch-runtime` (forwarding `-AcceptLicense`/`--accept-license`) for a launch-ready drive — by default fetching a small **default set** (~10.4 GB: chat model Ministral 3 8B + embeddings + reranker + Whisper transcriber + Qwen2.5-VL vision) **plus both sidecar runtimes** (`llama.cpp` + `whisper.cpp`, both listed for Windows x64, macOS arm64 and Linux x64; on any other computer the llama.cpp step fails the run); **`-AllModels`/`--all-models`** fetches every model instead (runtimes either way). |
+| `prepare-drive.{ps1,sh}` | Create the directory tree, copy manifests + **the committed `app-skills/` product skills** (wholesale, like manifests — S9; `user-skills/` is left empty) + user docs + **the root license/attribution notices** (`LICENSE`, `THIRD-PARTY-NOTICES.md`, `DRIVE-NOTICES.md` — LIC-1), generate `config/{drive,policy}.json`. `-DryRun`/`--dry-run` prints the plan, and for each config file the real run would skip (it exists, and no `-Force`/`--force`) the real run's own line, `  skip config/<name> (exists; use -Force to overwrite)` (`--force` in the `.sh`) (app-update S-7, T8.9). `-Dev`/`--dev` → a plaintext developer drive. `-Kit`/`--kit` (only `build-commercial-drive` passes it) adds the Kit's reserved `"updates": {"allow_online_check": true}` to `policy.json` and leaves the release record to the builder. At its end it writes `config/drive-release.json` when node 22.18 or later is on `PATH` (app-update W-20; without node, one line and exit 0). A read-only root app is refused before anything is written, a dry run included (exit 1, W-33). **`-WithAssets`/`--with-assets`** then runs `fetch-models` + `fetch-runtime` (forwarding `-AcceptLicense`/`--accept-license`) for a launch-ready drive — by default fetching a small **default set** (~10.4 GB: chat model Ministral 3 8B + embeddings + reranker + Whisper transcriber + Qwen2.5-VL vision) **plus both sidecar runtimes** (`llama.cpp` + `whisper.cpp`, both listed for Windows x64, macOS arm64 and Linux x64; on any other computer the llama.cpp step fails the run); **`-AllModels`/`--all-models`** fetches every model instead (runtimes either way). |
 | `fetch-models.{ps1,sh}` | Download + **resume** + **SHA-256-verify** each weight with a `download:` block to its `models/...` path. `-Only <id>`/`--only` for one model (exit 2 when no manifest has that id, or its manifest declares no `download:` block, #767); `-Bundled`/`--bundled` for the Kit's bundled set only (#766); `-AcceptLicense`/`--accept-license` for the license gate; `-DryRun`/`--dry-run`. Real-hash mismatch → delete partial + exit 1. Half a download pair (a top-level `download:` without one on `mmproj` or a `files:` member, or the other way round, which the app refuses) → `BLOCK` with the validator's message, nothing of that model fetched, exit 1 (#767). Idempotent (present + verified → skip). A manifest the checkout's app cannot use (a `role` it does not know, or a `min_app_version` above `apps/desktop/package.json`'s version, by the app's own rule) is skipped with `SKIP   <id>: needs a newer HilbertRaum (<why>)` and counted in the summary (`| for a newer HilbertRaum <n>`); `--only` naming a model only such a manifest carries exits 2 (app-update W-62 (b), [`app-updates.md`](app-updates.md) §6.11). |
 | `fetch-runtime.{ps1,sh}` | Read `runtime-sources.yaml`, pick the host build (`-Os/-Arch/-Backend` overrides; **default = the first listed build: Vulkan on win/linux, Metal on mac**; `-Backend cpu` fetches the pure-CPU safety net into `runtime/llama.cpp/<os>/cpu/`), download + verify the archive, extract into the build's `extract_to` (`chmod +x` on mac/linux), and write a `.hilbertraum-runtime.json` install marker. Idempotent **via the marker** (version + backend must match — a missing/stale marker re-fetches, so a CPU-era drive actually upgrades). An engine **newer** than the drive's pin — one the app's in-app update installed while the drive's yaml stayed behind — is **kept**, whatever its backend, with a line naming both versions (#873; the app's `compareRuntimeVersions` order, so `3.10.0` is newer than `3.8.1`; a version that cannot be ordered re-fetches as before). `-AllowDowngrade`/`--allow-downgrade` replaces it anyway, and `-Commercial`/`--commercial` always does (a sold drive carries its app's pin; the commercial match stays exact); `-DryRun`/`--dry-run`. `-Family`/`--family` selects the asset family: `llama_cpp` (default), `whisper_cpp` (the transcriber CLI), `kiwix_tools` (optional; the knowledge-pack tools — `kiwix-serve`/`kiwix-manage`/`kiwix-search` plus, on Windows, the five ICU DLLs; never part of `--with-assets`, only fetched by an explicit `--family kiwix_tools`, #339 P8-3), or `ocr` (the language files + the `osd` page-orientation data, #538). The DRIVE's `runtime-sources.yaml` wins over the repo's, so on a drive whose manifests predate a pin bump it re-installs the OLD pin; since #516 it prints a **Note** when the two pin different versions. **To move a drive to the repo's pin:** re-run `prepare-drive` on it (it overwrites `model-manifests/` and leaves `config/` alone unless `-Force`), then `fetch-runtime` (plus `-Backend cpu` for the safety net and `-Family whisper_cpp`). The app offers the same update in-app (AI Model screen, #516; `architecture.md` "In-app engine updates"). |
 | `verify-models.{ps1,sh}` | SHA-256 each present weight vs its manifest hash (placeholder → *UNVERIFIED*; real mismatch → fail/exit 1; no runtime, or a runtime/format pair the app does not run → *UNSUPPORTED*, #767). `-Generate`/`--generate` writes `config/checksums.json` (`entries: []` when there is no manifest, #767). `-Strict`/`--strict` fails unless every manifest's weight is VERIFIED; `-Kit`/`--kit` is the same gate over what a Kit ships (the bundled set + any model with a file on the drive; the rest is listed as `CATALOG`, #766). A manifest for a newer HilbertRaum (as for `fetch-models`) is skipped with its `SKIP` line: none of its files is judged (so `--strict` ignores its weight), `--generate` leaves it out of `checksums.json`, the count is printed, and `--kit` fails on any skip, since a Kit ships only manifests its own app can use (the canonical gate refuses the same drive). Both twins find a manifest whose extension is in any case (`.YAML`). |
@@ -781,8 +788,12 @@ resumed, the launch counter, an app restored from `updates/previous/`; frozen as
 Anything that prunes `$HOME/Library/Caches/HilbertRaum/` must leave each `*.partial.<pid>` folder
 alone while its PID is running, whatever version it unpacks: a start is still writing into it, and
 two Kits of different versions can unpack on one Mac at the same time. The launcher itself removes,
-on every start, only the dead partial folders of the zip it starts; another version's partials and
-caches stay for #849.
+on every start, only the dead partial folders of the zip it starts. Another version's partials and
+caches are #849's, which app-update P8 (PR-8a, T8.6) built in the app, not in the launcher: after a
+confirmed start of an update on a Mac the app removes the cache folders of versions older than the
+running one (except the version "Go back" would return to) and their dead partials, keeping every
+partial whose process still runs ([`app-updates.md`](app-updates.md) §6.9 "The macOS cache prune")
+(_Was:_ "another version's partials and caches stay for #849").
 
 > ⚠️ **No hardcoded paths — drive letters change per machine.** The launcher derives the root from
 > **its own location every launch** (`%~dp0` / `dirname "$0"`), so the same drive works on a second
@@ -857,7 +868,10 @@ final check: THE canonical gate — node apps/desktop/out/tools/assert-commercia
                in updates/ (a started Kit, T3.8), no config/workspace.json or config/working-copy-lost.json (exact, or
                with a .<suffix>, any case), and every
                one of those folders readable (#893)
-             + app skills provisioned (app-skills/) + user-skills/ empty (Skills S9)
+             + app-skills/ and model-manifests/ exactly the release's, by path and bytes (the copies the
+               gate tool carries from its checkout), and the tool built for the Kit's version (T8.9;
+               was: "app skills provisioned"), + user-skills/ empty (Skills S9)
+             + no pin folder: nothing in runtime/<family>/ named win@…, mac@… or linux@… (T8.9)
              + root license/attribution artifacts present + non-empty (LIC-1)
              + config/drive-release.json naming the version the root's apps carry, and no
                highest_version_seen (T3.8)
@@ -887,7 +901,9 @@ scripts/build-commercial-drive.sh --target /Volumes/HILBERTRAUM --accept-license
 Since T5.10 a Kit is built only from the release's own files: the gate refuses an app that is not the
 signed release's (a local or walk build) and checks the drive's definitions against the copies its tool
 was built with, and the yaml's engine pins against the signed release's, so the tool is built (`npm run
-build`) in a checkout of the release tag; no drive is SELLABLE before the key ceremony, nor with an
+build`) in a checkout of the release tag; since app-update P8 (T8.9) the drive's `model-manifests/` and
+`app-skills/` must equal the tool's carried copies too, and the tool's own version the Kit's (26 checks;
+_Was:_ 24); no drive is SELLABLE before the key ceremony, nor with an
 unsigned Windows app ([`app-updates.md`](app-updates.md) §9.5). Without `-ReleaseEnvelope` /
 `--release-envelope` each builder refuses the verdict by its own line, `no release envelope given: …`,
 whatever gate tool it runs (one left in `out/tools` by a build before T5.10 knows no envelope); the `.sh`
@@ -1041,8 +1057,10 @@ no update) **and** that **every weight the Kit ships is VERIFIED** (#766) **and*
 that **no user data is present** (spec §12.2: `workspace/` and `logs/` hold nothing but empty folders, `updates/` nothing at all,
 and `config/` holds no `workspace.json` or `working-copy-lost.json`, exact or with a `.<suffix>`, in any case; the gate names each leftover,
 OS litter such as a Finder `.DS_Store` in those folders counts too, and a folder it cannot list or a
-file in a folder's place fails the check as unreadable, #893) **and** that **at least one trusted product skill is
-provisioned under `app-skills/` while `user-skills/` ships empty** (Skills S9) **and** that **every
+file in a folder's place fails the check as unreadable, #893) **and** that **`app-skills/` and `model-manifests/`
+hold exactly the release's files** (the copies the gate tool carries from the checkout it was built in; app-update
+T8.9, _Was:_ "at least one trusted product skill is provisioned under `app-skills/`") **while `user-skills/` ships
+empty** (Skills S9) **and** that **every
 declared platform has exactly one app artifact of the version being built plus its launcher** (#233)
 **and** that **every sidecar binary matches the SHA-256 its install marker records** (#234), as does every further
 file a marker records (#998: an engine copy that lost a DLL fails; since T3.8 a marker that records only the binary
@@ -1076,8 +1094,10 @@ second-laptop continuity check.
 ## Continuous integration (CI) — the automated green gate
 
 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs the **exact pre-release command
-chain** — `npm ci` → `npm run typecheck` → `npm run build` → `npm test` — on every pull request
-and on pushes to `master`, on **`ubuntu-latest` and `windows-latest`** (Windows is
+chain** — `npm ci` → `npm run typecheck` → `npm run build` → `npm test` — on every pull request,
+on pushes to `master` and on pushes to a maintainer's throwaway `ci/**` branch (a long-lived local
+branch gets its full suite there without a pull request; the branch is deleted after the run), on
+**`ubuntu-latest` and `windows-latest`** (Windows is
 first-class for this project) × **Node `22.x` and `24.x`**, plus one **`macos-15`** leg on
 Node `24.x` (#753, below). It is the machine
 backstop the audit asked for (TEST-N1): before CI, the suite was green only by author discipline,
@@ -1089,7 +1109,9 @@ app-update Δ-96, below), and the ubuntu legs and the macOS leg run the whole su
 **`ci-success`** aggregate job that passes only when **every** leg passes — mark **`ci-success`** the
 **required status check** on `master`. Its name is stable even when the matrix labels, the Node list or the
 shard count change (#458 renamed all six legs, Δ-96 the Node 24 windows ones), so branch protection
-never silently stops matching; never mark an individual leg required.
+never silently stops matching; never mark an individual leg required. On a push to a `ci/**` branch the
+same job is named **`ci-branch-success`**, so a branch run's result, which tests the commit alone, never
+stands in for a pull request's `ci-success` on the same commit (app-update T8.8a fix round 1).
 
 **Why the Node 24 windows legs run in four shards (app-update Δ-96, the owner's call of 2026-12-01).**
 The update scripts' cmd row files (`apply-script.cmd*`, `launcher-recovery.cmd*`, `apply-joint.cmd*`
@@ -1693,9 +1715,9 @@ found is in [`app-updates.md`](app-updates.md) §10.4; this section is the workf
 
 | | `ci.yml` | `release.yml` | `update-walk.yml` |
 |---|---|---|---|
-| Runs on | pull requests and pushes to `master` | a tag, or a dispatch | a push to a `walk/**` branch, or a dispatch; never a pull request, a schedule or a tag |
+| Runs on | pull requests, pushes to `master` and pushes to a `ci/**` branch | a tag, or a dispatch | a push to a `walk/**` branch, or a dispatch; never a pull request, a schedule or a tag |
 | Does | the tests, on every leg | builds the release packages into a draft | builds two test versions and walks an update between them |
-| Required for a merge | yes (`ci-success`) | no | no |
+| Required for a merge | yes (`ci-success`; on a `ci/**` push the job is `ci-branch-success`, never required) | no | no |
 | Counted by | branch protection | the release ritual | `check-draft.mjs`, for a release offered to Kits |
 
 **When it runs.** A dispatch needs the file on `master`, so before the pull request that brings a
@@ -1709,15 +1731,20 @@ tags' walks are found.
 
 | Job | Runner | Time limit | Walks | Rows its check wants |
 |---|---|---|---|---|
-| `windows-2025` | `windows-2025`, x64 | 200 min | parts 0, 1 and 2, whole | 18 |
+| `windows-2025` | `windows-2025`, x64 | 225 min | parts 0, 1 and 2, whole | 23 |
 | `windows-11-arm` | `windows-11-arm`, with an x64 Node (the x64 app runs under emulation) | 165 min | part 0; `G0`, `W1`, `K1` of part 1; `G0` and `F-E` of part 3 on a stand-in stick (`subst W:` over a folder of the runner's temp folder, removed again at the job's end) | 5 |
-| `macos-15` | `macos-15`, arm64 | 230 min | part 0; `W1`, `K1`; `F-E` | 3 |
-| `ubuntu-24-04` | `ubuntu-24.04`, x64 | 240 min | part 0; `W1`, `K1`; `F-E`; under the walk's own Xvfb, with xdotool | 3 |
+| `macos-15` | `macos-15`, arm64 | 270 min | part 0; `W1`, `H1`, `GB1`, `K1`, `H4-mac`; `F-E` | 6 |
+| `ubuntu-24-04` | `ubuntu-24.04`, x64 | 270 min | part 0; `W1`, `H1`, `GB1`, `K1`; `F-E`; under the walk's own Xvfb, with xdotool | 5 |
 
 Part 0 builds the old and the new test version and the stub with `scripts/release/walk-build.mjs` and
 signs the update files with a key made in that process and never written. `W1` imports an update and
 applies it, `K1` kills an update in the middle and recovers it, `F-E` is the fallback to the previous
-version. Part 3 as a whole (a real exFAT stick) and parts 4 to 7 (sticks, a model, the AI engine, the
+version. Since app-update P8 (PR-8a) part 1 also holds the post-update rows `H1` to `H4` (the hook,
+the reconcile, a damaged app, the bundle first), `GB1` ("Go back to version {n}") and, on macOS only,
+`H4-mac` (the app skills from the bundle). The walk steps' own time limits: `windows-2025` part 0 25
+minutes, part 1 75, part 2 45; `windows-11-arm` part 0 40, part 1's rows 25, part 3's 15; `macos-15`
+part 0 40, part 1's rows 85, part 3's 25; `ubuntu-24-04` part 0 40, part 1's rows 75, part 3's 25
+(_Was:_ the job limits 200, 165, 230 and 240 minutes and the rows 18, 5, 3 and 3, before PR-8a's rows). Part 3 as a whole (a real exFAT stick) and parts 4 to 7 (sticks, a model, the AI engine, the
 owner) run on the project's own Windows PC, not here.
 
 **Every job, in this order.** Checkout without a token; Node `24.23.0`, exact, with no npm cache; a
@@ -1896,6 +1923,15 @@ key file, `<run id>` the release run's number, `<mirror base>` the mirror's http
   `kit-support.txt` month of any Kit built from it. Until the first batch the list stays `[]`.
 - The update address: the first bump off 0.1.66 fails CI while the address is still the placeholder.
   Release 1's copy pull request types the real one (O15).
+- `scripts/release/owned-hashes.txt`: run `node scripts/release/owned-hashes.mjs` (about 2 minutes; it
+  needs the `v*` tags, so a clone that has them) and commit the table it writes ([`app-updates.md`](app-updates.md)
+  §6.3 "Its build"). The table only grows. The release workflow's payload job runs
+  `owned-hashes.mjs --check` and fails the release when the committed table lacks a pair. The same
+  regeneration is due in **every** pull request that changes a file the app's update owns on the drive
+  (`docs/user-guide.md`, `docs/troubleshooting.md`, `PRIVACY.md`, `LICENSE`, `THIRD-PARTY-NOTICES.md`,
+  `DRIVE-NOTICES.md`, the start files and `READ ME FIRST.txt` under `launchers/`, the `.yaml`, `.yml`
+  and `README.md` files under `model-manifests/`), and in every merge that brings such a change in, or the freshness test
+  (`owned-hashes-table.test.ts`) fails on every CI leg.
 - Merge it through CI like every pull request.
 - **STOP** if CI is red. Never tag a commit whose CI did not pass.
 
@@ -2299,7 +2335,12 @@ These of its steps belong to the engine release:
 
 #### Building Kits from a release (P11c's checklist; the step as the sell gate needs it)
 
-- At a git checkout of the release tag: `npm ci`, then `npm run build`.
+- At a git checkout of the release tag: `npm ci`, then `npm run build`. The gate tool this builds
+  (`out/tools/assert-commercial-drive.mjs`) carries that checkout's `model-manifests/`, `app-skills/` and
+  version, and since app-update P8 (T8.9) a Kit whose two folders are not exactly those files, or whose
+  version is another, is refused: a tool built from any other checkout cannot pass a Kit of this release.
+  A file whose name starts with a dot in either folder of the checkout is copied by `prepare-drive` but
+  not carried by the tool, so the gate refuses it; keep none there.
 - Download the three apps and `hilbertraum-release.dsse.json` from that **published** release.
 - Hand them to `build-commercial-drive` as `-AppArtifact` and `-ReleaseEnvelope` ("The
   `build-commercial-drive` master pipeline" above).

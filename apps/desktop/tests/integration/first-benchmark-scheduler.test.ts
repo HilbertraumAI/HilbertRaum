@@ -115,6 +115,7 @@ import {
   stubChatRuntime,
   withLlamaBinary
 } from '../helpers/performance-fixture'
+import { bundleOnly } from '../helpers/manifest-sources'
 import { workspaceStandIn, type WorkspaceStandIn } from '../helpers/workspace-stand-in'
 
 const handlers = ipcState.handlers as unknown as IpcHandlers
@@ -238,7 +239,7 @@ function fakeRuntime(opts: { ready?: boolean; onStart?: () => void } = {}): Fake
 /** A context the REAL `maybeAutoStartActiveModel` can drive against the fake runtime. */
 function autoStartCtx(root: string, db: Db, runtime: FakeRuntime, over: Record<string, unknown> = {}): AppContext {
   return ctxWith(root, db, {
-    manifestsDir: CATALOG_MANIFESTS,
+    manifestSources: bundleOnly(CATALOG_MANIFESTS),
     paths: { rootPath: root, workspacePath: join(root, 'workspace'), configPath: join(root, 'no-such-config') },
     runtime,
     ...over
@@ -255,7 +256,7 @@ function seamCtx(root: string, ctrl: WorkspaceController, runtime: FakeRuntime, 
     },
     workspace: ctrl,
     runtime,
-    manifestsDir: CATALOG_MANIFESTS,
+    manifestSources: bundleOnly(CATALOG_MANIFESTS),
     probeGpu,
     isDev: true,
     // #477: pendingModelSwitches is required — maybeAutoStartActiveModel/startModelRuntime's

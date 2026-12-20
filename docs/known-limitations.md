@@ -603,7 +603,11 @@ password recovery — are documented in
   already accepted for the engine binary and on-drive sidecars**. Blast radius is bounded: a tampered
   instruction skill is still only injected reference text behind the prompt-injection guard (it cannot
   run code, reach the network, read other files, or widen document scope). See
-  [`security-model.md`](security-model.md) ("App-skill provisioning…").
+  [`security-model.md`](security-model.md) ("App-skill provisioning…"). Since app-update P8 (PR-8a)
+  the app reads the skills bundled inside the app itself, not the drive's `app-skills/` (which only
+  the sell gate and a build older than release 1 read), so an edit to the drive's copy no longer
+  reaches the app; the residual stays the same in kind, because the app's own files on the drive are
+  just as writable.
 - **Skills are non-confidential by design (DS20).** A skill package is task knowledge, **not** secret
   user content: `app-skills/` and `user-skills/` are plain (unencrypted) folders **outside** the
   encrypted `workspace/`. Truly sensitive material belongs in a **document** (which stays encrypted),
@@ -3857,7 +3861,10 @@ All of these are decided scope, not oversights; the design record's §7 carries 
   parse + validation — CPU that a faster drive does not move — so the screen stays honest about
   what it costs: a cache could have removed 18 ms of it, on a screen that is pushed rather than
   polled. What a slow drive *does* affect is the cold read, and there the cost is per-open
-  latency, so a catalog's file count matters more than its size.
+  latency, so a catalog's file count matters more than its size. Since app-update P8 (PR-8a) the
+  scan reads the manifests bundled inside the app first and the drive's `model-manifests/` (which
+  `HILBERTRAUM_MANIFESTS_DIR` names) as an overlay, so it reads two folders; the cost was not
+  measured again ([`app-updates.md`](app-updates.md) §6.2).
 - **The silent re-check has no Home-screen notice yet.** The moved-drive re-check above runs with
   no visible sign beyond Performance itself refreshing; a Home notice while it is pending is
   tracked in BUILD_STATE §5 item 22 (a).
@@ -5232,6 +5239,77 @@ limits its reviews accepted, beside those the record lists (its §11.3):
   share: a start can be slow, and a dropped connection can damage them. Your workspace stays on the
   drive. This is not caused by updates; the update's measurements ran on a local folder only
   ([`app-updates.md`](app-updates.md) §10.6, row 8).
+
+## App updates: the drive's content after an update and Go back ([`app-updates.md`](app-updates.md) §6.2, §6.3, §6.9, §6.10)
+
+The update wave's eighth phase, in its first half (PR-8a), built what a new version does on the drive
+after an update: it reads its own bundled model list and skills, brings the drive's own files (model
+list, guides, notices, start files) up to date, saves the files it replaces so that **Go back to
+version {n}** can put them back, shows an "After the update" card, and on a Mac removes its older
+unpacked copies ([`troubleshooting.md`](troubleshooting.md) "After an update" and "Going back to the
+previous version"; [`security-model.md`](security-model.md) "File handling on a drive the app did not
+prepare"). The limits its reviews accepted, beside those the record lists (its §10.3, §11.3):
+
+- **Your own edit of a built-in model entry is not used.** The app reads the model definitions it ships
+  first; a file in the drive's `model-manifests/` with the same ID is shadowed. To keep your change,
+  save it under a different ID ([`model-policy.md`](model-policy.md) "The app's own manifests come
+  first"). The "After the update" card says nothing about it: it names only a file of your own, at a
+  path HilbertRaum does not ship, whose ID HilbertRaum newly ships, once, at the update that finds it;
+  an edit inside a built-in entry, or a copy of one under the same ID, gets no line, and HilbertRaum
+  quietly runs its own definition.
+- **A drive model folder the app cannot read leaves only the built-in models.** HilbertRaum then lists
+  the models it ships, writes one warning to its own log (not to `update.log`) and shows nothing else.
+  When the model in use is defined only in that folder, the AI Model screen's notice that the model in
+  use is not listed stays until the next start, even when the folder can be read again
+  ([`app-updates.md`](app-updates.md) §6.2, W-70). A link at the folder's own path is followed; inside
+  it, the usual rules hold.
+- **A file put back by hand to an older version that HilbertRaum once shipped is replaced** at the next
+  update: the app recognises it as its own, unchanged file. A file you changed in any other way is kept
+  as it is ([`app-updates.md`](app-updates.md) §6.3).
+- **A file that changes while the update's work on the drive runs** can be replaced without its new
+  bytes being saved for Go back, when those bytes are another version HilbertRaum shipped; a file you
+  edit in that moment is kept, neither saved nor replaced ([`app-updates.md`](app-updates.md) §10.3).
+- **The checks against links have gaps.** The app never writes the after-update facts or the saved
+  files through a link at their own names, but Windows offers no way to open a file "only if it is not
+  a link", so there a link planted between the check and the open is not caught. On every system, a
+  folder on the way to a file that is swapped for a link between the app's check of that folder and
+  its write, rename or removal is followed, and a removal does not check the folders again. Each needs
+  another program writing the drive at that moment, with write access to the drive, which already
+  allows replacing the app; exFAT, the Kit's file system, has no links
+  ([`security-model.md`](security-model.md) "File handling on a drive the app did not prepare").
+- **The check of the apps after an update is against accidents, not attackers.** It compares each app
+  with the size and checksum of the verified update it came from, so it finds a copy cut short or
+  swapped by mistake; whoever can write the drive can also change the app ([`app-updates.md`](app-updates.md)
+  §6.9).
+- **A drive record that cannot be written makes every start slower.** When `config/drive-release.json`
+  cannot be written for a lasting reason (something other than a file at its name, a `config` that is
+  not a folder, a file too large, or a write that fails at every start), the new version runs its drive
+  work again at every start, checking every app each time (and, when it gets as far as building the
+  record, every app again, the start files and the whole `runtime/` folder too), until the entry is set
+  right
+  ([`troubleshooting.md`](troubleshooting.md) "The drive record is never written";
+  [`app-updates.md`](app-updates.md) §6.9).
+- **Go back trusts the previous version it kept.** "Go back to version {n}" does not check the apps in
+  `updates/previous/` before it moves them back. A previous version damaged while it lay there does not
+  start; the way out is by hand ([`troubleshooting.md`](troubleshooting.md) "The previous version
+  doesn't start after Go back"; [`app-updates.md`](app-updates.md) §6.10).
+- **Go back does not undo everything.** The newer start files stay, the AI engine stays, and your
+  models stay; a model that only the newer version can use cannot be used. A file of HilbertRaum's own
+  that you changed after the update is kept ([`app-updates.md`](app-updates.md) §6.10).
+- **On a Mac, two Kits of different versions share one unpacked copy store.** Each Mac account keeps the
+  unpacked HilbertRaum copies in one folder. After an update, each start of the newer Kit removes the
+  older versions' copies (except the version Go back would return to), so a second, older Kit used
+  under the same account unpacks again at its next start. That costs time only; nothing is lost
+  ([`troubleshooting.md`](troubleshooting.md); [`drive-layout.md`](drive-layout.md)).
+- **The sell gate refuses a Kit with a file whose name starts with a dot** in the release's `model-manifests/` or
+  `app-skills/`: `prepare-drive` copies it, but the sell gate's copy of the release does not carry it,
+  so the gate names it as "not a file of this release". None exists today
+  ([`packaging.md`](packaging.md); [`app-updates.md`](app-updates.md) §9.5).
+- **Two engine cases the record's model check accepted** (the engine half is the next pull request's): a Go
+  back made while the newer version's engine download runs leaves that download's folder on the drive
+  until a version with that engine starts again (disk space only; the sell gate refuses a Kit that
+  holds one); and the ordinary engine notice can start an engine download while an update is in
+  progress, which no update step touches ([`app-updates.md`](app-updates.md) §10.3, "P8's re-run").
 
 ## App updates: what the update walk measured, and what it did not ([`app-updates.md`](app-updates.md) §10.4, §10.5)
 

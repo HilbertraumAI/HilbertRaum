@@ -2,8 +2,9 @@
 // envelope over a payload that lists a drive's root files, the key set the gate takes, the drive's root files themselves
 // (the apps, the start files, `READ ME FIRST.txt`) and the definitions the gate compares, for the suites that call the
 // sell gate (commercial-drive*.test.ts, script-execution.test.ts). It also builds the working tree's gate tool with a key
-// set made at test time (T5.10 decision D1): the tool's own build config, with keys.json and the two definitions answered
-// by a `load` hook, written to a temp folder; no repo file is written and no production code knows of it.
+// set made at test time (T5.10 decision D1): the tool's own build config, with keys.json, the two definitions and (T8.9)
+// kit-copies.ts answered by a `load` hook, written to a temp folder; no repo file is written and no production code knows
+// of it.
 //
 // Keys (plan C8, C15): every key pair is made in memory by `makeBundleSigner` and ends with the test process; only public
 // keys reach a file (the envelope's key id, a built tool's keys.json answer). The payload is written out here, field by
@@ -13,6 +14,7 @@ import { createHash, sign } from 'node:crypto'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import type { KitCopies } from '../../src/main/services/commercial-drive'
 import { parseKeySet, type UpdateKey } from '../../src/main/services/updates/envelope'
 import type { KitPlatform } from '../../src/shared/runtime-sources'
 import { DESKTOP_ROOT } from './repo-files'
@@ -122,6 +124,38 @@ export interface KitDefinitionBytes {
   driveNotices: Buffer
 }
 
+/**
+ * What a test Kit's gate tool carries of its checkout besides the definitions (T8.9, W-33's M2 half; docs/app-updates.md
+ * §9.5 "P8's sell-gate values, the M2 half"): the files of `model-manifests/` and of `app-skills/`, each keyed by its path
+ * at the drive root, as text, and its checkout's `apps/desktop/package.json` `version` (null: none). A test Kit's drive
+ * holds these files (`writeKitCopies`).
+ */
+export interface KitCopyFiles {
+  manifests: Readonly<Record<string, string>>
+  appSkills: Readonly<Record<string, string>>
+  appVersion: string | null
+}
+
+/** The app skills of a test Kit by default: one product skill, its SKILL.md. */
+export const KIT_APP_SKILLS: Readonly<Record<string, string>> = {
+  'app-skills/bank-statement/SKILL.md': ['---', 'id: bank-statement', 'title: bank-statement', 'description: a skill', 'version: 1.0.0', '---', 'Guidance.'].join('\n')
+}
+
+/** A copy set as the gate takes it (`CommercialGateOptions.kitCopies`): each file's UTF-8 bytes by its drive path. */
+export function kitCopiesOf(copies: KitCopyFiles): KitCopies {
+  const bytes = (files: Readonly<Record<string, string>>): Map<string, Uint8Array> =>
+    new Map(Object.entries(files).map(([rel, text]) => [rel, Buffer.from(text, 'utf8')]))
+  return { manifests: bytes(copies.manifests), appSkills: bytes(copies.appSkills), appVersion: copies.appVersion }
+}
+
+/** Writes the release's carried files (`release.copies`: its manifests and app skills) onto the drive at `root`. */
+export function writeKitCopies(root: string, release: KitRelease): void {
+  for (const [rel, text] of [...Object.entries(release.copies.manifests), ...Object.entries(release.copies.appSkills)]) {
+    mkdirSync(dirname(join(root, ...rel.split('/'))), { recursive: true })
+    writeFileSync(join(root, ...rel.split('/')), text)
+  }
+}
+
 /** The Windows app a test Kit carries by default: a PE stand-in around a real timestamped certificate table. */
 export const defaultFiles = (): KitReleaseFiles => ({
   apps: { 'win-x64': peStandIn(), 'mac-arm64': Buffer.from('app-bytes'), 'linux-x64': Buffer.from('app-bytes') },
@@ -194,6 +228,8 @@ export interface KitRelease {
   version: string
   files: KitReleaseFiles
   definitions: KitDefinitionBytes
+  /** What its gate tool carries of its checkout besides the definitions (T8.9). */
+  copies: KitCopyFiles
   signer: BundleSigner
   payload: Buffer
   envelope: Buffer
@@ -203,6 +239,7 @@ export interface KitRelease {
     releaseEnvelope: string
     releaseKeys: { keys: readonly UpdateKey[]; valid: true }
     kitDefinitions: { runtimeSources: Buffer; driveNotices: Buffer }
+    kitCopies: KitCopies
   }
 }
 
@@ -210,13 +247,15 @@ export interface KitRelease {
  * A release of `version` for a test Kit: the payload over `files` naming `engines` (`KIT_ENGINES` by default; edited by
  * `edit`, if given, before it is signed), signed by `signer` (a key made here by default), the envelope written as
  * `hilbertraum-release.dsse.json` in a temp folder of its own, and the gate's options: that path, the signer's key set,
- * the definitions.
+ * the definitions, and what its gate tool carries (T8.9: `copies`, by default no manifest besides the definitions,
+ * `KIT_APP_SKILLS` and the release's own version).
  */
 export function makeKitRelease(o: {
   version: string
   definitions: KitDefinitionBytes
   files?: KitReleaseFiles
   engines?: Readonly<Record<string, string>>
+  copies?: Partial<KitCopyFiles>
   signer?: BundleSigner
   edit?: (payload: Record<string, unknown>) => void
   sign?: SignOptions
@@ -228,15 +267,21 @@ export function makeKitRelease(o: {
   const payload = Buffer.from(JSON.stringify(object), 'utf8')
   const envelope = envelopeOf(payload, signer, o.sign)
   const envelopePath = assetFile('hilbertraum-release.dsse.json', envelope)
+  const copies: KitCopyFiles = {
+    manifests: o.copies?.manifests ?? {},
+    appSkills: o.copies?.appSkills ?? KIT_APP_SKILLS,
+    appVersion: o.copies?.appVersion === undefined ? o.version : o.copies.appVersion
+  }
   return {
     version: o.version,
     files,
     definitions: o.definitions,
+    copies,
     signer,
     payload,
     envelope,
     envelopePath,
-    gate: { releaseEnvelope: envelopePath, releaseKeys: keySetOf(signer), kitDefinitions: { ...o.definitions } }
+    gate: { releaseEnvelope: envelopePath, releaseKeys: keySetOf(signer), kitDefinitions: { ...o.definitions }, kitCopies: kitCopiesOf(copies) }
   }
 }
 
@@ -255,16 +300,38 @@ export function writeKitRootFiles(root: string, release: KitRelease, platforms: 
 // ---- the working tree's gate tool, trusting a test key (T5.10 decision D1) ------------------------------------------
 
 const UPDATES_KEYS_JSON = '/src/main/services/updates/keys.json'
+const KIT_COPIES_MODULE = '/src/main/tools/kit-copies.ts'
 const RAW = '?raw'
+/** How kit-copies.ts's globs key a file: its path from that module (src/main/tools) to the checkout's top, then its own. */
+const FROM_TOOLS_TO_TOP = '../../../../../'
+
+/**
+ * kit-copies.ts as its three globs leave it once Vite has expanded them (T8.9): each export an object from the file's
+ * glob key to its text, the keys spelled as Vite spells them for a relative pattern. `definitions.runtimeSources` is in
+ * the manifests' glob as it is in a checkout's `model-manifests/`.
+ */
+function kitCopiesModule(copies: KitCopyFiles, definitions: KitDefinitionBytes): string {
+  const keyed = (files: Readonly<Record<string, string>>): Record<string, string> =>
+    Object.fromEntries(Object.entries(files).map(([rel, text]) => [`${FROM_TOOLS_TO_TOP}${rel}`, text]))
+  const manifests = { ...keyed(copies.manifests), [`${FROM_TOOLS_TO_TOP}${RUNTIME_SOURCES_REL}`]: definitions.runtimeSources.toString('utf8') }
+  const desktopPackage = copies.appVersion === null ? {} : { '../../../package.json': `${JSON.stringify({ name: '@hilbertraum/desktop', version: copies.appVersion }, null, 2)}\n` }
+  return [
+    `export const MODEL_MANIFESTS = ${JSON.stringify(manifests)}`,
+    `export const APP_SKILLS = ${JSON.stringify(keyed(copies.appSkills))}`,
+    `export const DESKTOP_PACKAGE = ${JSON.stringify(desktopPackage)}`,
+    ''
+  ].join('\n')
+}
 
 /**
  * Builds `src/main/tools/assert-commercial-drive.ts` of this working tree with its own config (vite.tools.config.ts),
- * into a temp folder, with a `load` hook that answers keys.json with a key set holding `signers`' public halves and the
+ * into a temp folder, with a `load` hook that answers keys.json with a key set holding `signers`' public halves, the
  * two definitions the tool carries (`?raw` imports of model-manifests/runtime-sources.yaml and DRIVE-NOTICES.md) with
- * `definitions`. Every other module is the tree's own. Returns the built tool's path. Once per test file (a build takes
- * seconds): callers keep the promise.
+ * `definitions`, and (T8.9) kit-copies.ts whole with `copies` in its globs' expanded form (`kitCopiesModule`). Every other
+ * module is the tree's own. Returns the built tool's path. Once per test file (a build takes seconds): callers keep the
+ * promise.
  */
-export async function buildGateTool(o: { signers: readonly BundleSigner[]; definitions: KitDefinitionBytes }): Promise<string> {
+export async function buildGateTool(o: { signers: readonly BundleSigner[]; definitions: KitDefinitionBytes; copies: KitCopyFiles }): Promise<string> {
   const { build } = await import('vite')
   const outDir = mkdtempSync(join(tmpdir(), 'hilbertraum-gate-tool-'))
   const keysJson = JSON.stringify({ key_set: `hilbertraum-key-set-1:${o.signers.map((s) => s.spki.toString('base64')).join(',')}` })
@@ -278,6 +345,10 @@ export async function buildGateTool(o: { signers: readonly BundleSigner[]; defin
       if (query === undefined && file.endsWith(UPDATES_KEYS_JSON)) {
         answered.add('keys')
         return keysJson
+      }
+      if (query === undefined && file.endsWith(KIT_COPIES_MODULE)) {
+        answered.add('kit-copies')
+        return kitCopiesModule(o.copies, o.definitions)
       }
       if (`?${query}` === RAW && file.endsWith(`/${RUNTIME_SOURCES_REL}`)) {
         answered.add('runtime-sources')
@@ -297,8 +368,8 @@ export async function buildGateTool(o: { signers: readonly BundleSigner[]; defin
     build: { outDir, emptyOutDir: true },
     plugins: [answer]
   })
-  // A build that never asked for one of the three would carry the tree's own copy: fail here, not in a row.
-  for (const what of ['keys', 'runtime-sources', 'notices']) if (!answered.has(what)) throw new Error(`the gate tool build never loaded ${what}`)
+  // A build that never asked for one of the four would carry the tree's own copy: fail here, not in a row.
+  for (const what of ['keys', 'runtime-sources', 'notices', 'kit-copies']) if (!answered.has(what)) throw new Error(`the gate tool build never loaded ${what}`)
   return join(outDir, 'assert-commercial-drive.mjs')
 }
 

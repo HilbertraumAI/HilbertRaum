@@ -224,7 +224,8 @@ function makeDrive(
   const fetchSpy = vi.fn(bodyFetch(BODY))
   const ctx = ctxWith(root, db, {
     paths: { rootPath: root, workspacePath: join(root, 'workspace'), configPath: join(root, 'config') },
-    manifestsDir: manifests,
+    // F-28: the app's copy is the bundle, the drive's folder the overlay (it holds the model manifests here).
+    manifestSources: { bundled: appManifests, overlay: manifests },
     bundledManifestsDir: appManifests,
     runtime: opts.runtime ?? { activeModelId: () => null, status: () => ({ running: false, modelId: null, startingModelId: null, port: null, healthy: false, message: '' }) },
     zim: { reconcile },
@@ -868,7 +869,7 @@ describe('downloadEngine({ families, update }) — pause, update, resume (#516)'
     expect(runtime.stop).not.toHaveBeenCalled()
   })
 
-  // #842: a launcher start points `ctx.manifestsDir` at the drive's `model-manifests/`, which a new
+  // #842: a launcher start points the drive overlay (F-28) at the drive's `model-manifests/`, which a new
   // app copied onto the drive by hand leaves as it was: its yaml still pins the engine that is on the
   // drive. The status, the update and the plain install all take the app's own pin all the same.
   it('offers the update against the app’s pin when the drive’s yaml still pins the engine on it (#842)', async () => {

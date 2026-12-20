@@ -28,6 +28,7 @@ import { join } from 'node:path'
 import { sameShreddableFile } from '../workspace-vault'
 import { LAST_RESULT_SEEN_FILE, namesThisComputer, readLastValidLines, type LastResultFileSystem, type LastResultText, type ThisComputer } from './last-result'
 import type {
+  GoBackOutcomeCode,
   NoticeArgument,
   UpdateLastAttempt,
   UpdateNoticeCode,
@@ -59,10 +60,17 @@ const NOTICE_CODES: Readonly<Record<UpdateNoticeCode, true>> = {
   'UPD-BLOCKED': true,
   'UPD-RESTORED': true,
   'UPD-UNKNOWN-RESULT': true,
-  'UPD-SYNCED-FOLDER': true
+  'UPD-SYNCED-FOLDER': true,
+  // P8 (T8.3; record §6.9 "The re-verification (2a)"): appended, so each code before it keeps its place.
+  'UPD-APP-DAMAGED': true,
+  // P8 (T7.5b; record §5.8 "F-20 (P8 adds)", §1.6 F-14): a reverse apply's four, appended in table B.9's order.
+  'UPD-GO-BACK-BLOCKED': true,
+  'UPD-GO-BACK-IO-ERROR': true,
+  'UPD-GO-BACK-TIMEOUT': true,
+  'UPD-GO-BACK-SYNCED': true
 }
 
-/** The 21 codes, frozen: the channel's argument check and the `notice` event's closed list (update-log.ts). */
+/** The 26 codes, frozen: the channel's argument check and the `notice` event's closed list (update-log.ts). */
 export const UPDATE_NOTICE_CODES: readonly UpdateNoticeCode[] = Object.freeze(Object.keys(NOTICE_CODES) as UpdateNoticeCode[])
 
 /** Whether `value` is one of the channel's codes, byte for byte (the table's own keys only). */
@@ -70,7 +78,7 @@ const isNoticeCode = (value: unknown): value is UpdateNoticeCode => typeof value
 
 /** §5.8 table B.9: each `last-result.txt` code release 1 knows and its notice (`applied` and `cleared` show none). Any
  *  other code gives UPD-UNKNOWN-RESULT. */
-const NOTICE_OF_CODE: ReadonlyMap<string, Exclude<UpdateOutcomeCode, 'UPD-FALLBACK-AGAIN' | 'UPD-UNKNOWN-RESULT'> | null> = new Map([
+const NOTICE_OF_CODE: ReadonlyMap<string, Exclude<UpdateOutcomeCode, 'UPD-FALLBACK-AGAIN' | 'UPD-UNKNOWN-RESULT' | GoBackOutcomeCode> | null> = new Map([
   ['applied', null],
   ['cleared', null],
   ['fallback', 'UPD-FALLBACK'],
@@ -84,8 +92,9 @@ const NOTICE_OF_CODE: ReadonlyMap<string, Exclude<UpdateOutcomeCode, 'UPD-FALLBA
   ['restored', 'UPD-RESTORED']
 ])
 
-/** The eleven outcome notices (a `Record` over the union, as above), for the channel's `closed`, which counts for them
- *  only on the line the last `status` answer carried. */
+/** The fifteen outcome notices (a `Record` over the union, as above), for the channel's `closed`, which counts for them
+ *  only on the line the last `status` answer carried: a go-back code as its forward twin's (P8, T7.5b; record §5.8
+ *  "F-20 (P8 adds)": "a `closed` of one of these four writes `last-result.seen` as its forward twin's does"). */
 const OUTCOME_CODES: Readonly<Record<UpdateOutcomeCode, true>> = {
   'UPD-FALLBACK': true,
   'UPD-FALLBACK-AGAIN': true,
@@ -97,7 +106,11 @@ const OUTCOME_CODES: Readonly<Record<UpdateOutcomeCode, true>> = {
   'UPD-BLOCKED': true,
   'UPD-RESTORED': true,
   'UPD-UNKNOWN-RESULT': true,
-  'UPD-SYNCED-FOLDER': true
+  'UPD-SYNCED-FOLDER': true,
+  'UPD-GO-BACK-BLOCKED': true,
+  'UPD-GO-BACK-IO-ERROR': true,
+  'UPD-GO-BACK-TIMEOUT': true,
+  'UPD-GO-BACK-SYNCED': true
 }
 
 export const isOutcomeCode = (code: UpdateNoticeCode): code is UpdateOutcomeCode => Object.hasOwn(OUTCOME_CODES, code)
@@ -118,6 +131,42 @@ export interface OutcomeFacts {
   readonly computer: ThisComputer
   /** The offer this status answer carries (`params.retry` of UPD-HELPER-BLOCKED). */
   readonly offer: UpdateOffer | null
+  /** What tells a reverse apply's line from a forward one's (P8, T7.5b; record §5.8 "F-20 (P8 adds)"). */
+  readonly reverse: ReverseFacts
+}
+
+/** "Go back"'s own test of `updates/previous/` (record §6.10 "When it is offered"): its target `<t>`, none, or a read
+ *  that failed (go-back.ts's goBackTargetOf). */
+export type GoBackTarget = { readonly kind: 'target'; readonly version: string } | { readonly kind: 'none' } | { readonly kind: 'failed' }
+
+/** The reads §5.8 "F-20 (P8 adds)" tells a reverse apply's line by, beside the line itself. */
+export interface ReverseFacts {
+  /** `updates/previous/`'s target by "Go back"'s folder test (`io-error`, `synced-folder`; every go-back code's `to`). */
+  readonly target: GoBackTarget
+  /** Whether "Go back" is offered now (UPD-GO-BACK-BLOCKED's `params.retry`). */
+  readonly goBackOffered: boolean
+  /** `applying/handoff.txt`'s `mode` and its usable `to`, read while `updates/applying/` exists (`timeout`); null when
+   *  none was read. */
+  readonly applying: { readonly mode: 'forward' | 'back'; readonly to: string | null } | null
+}
+
+/** A `helper-blocked` line of a reverse apply (record §5.8 "F-20 (P8 adds)"): the first field after the line's first
+ *  three that starts `mode=` reads `back`, byte for byte; any other value, or no such field, reads as a forward line. */
+export function isBackLine(line: LastResultText): boolean {
+  return line.text.split(/[ \t]+/).slice(3).find((field) => field.startsWith('mode=')) === 'mode=back'
+}
+
+/** How §5.8 "F-20 (P8 adds)" reads the line `last` against the running version: a reverse apply's, with its `to`, or a
+ *  forward one's. A `helper-blocked` line by its `mode` field alone (`to`: the folder test's target, or null); `timeout`
+ *  by `applying/handoff.txt`'s `mode`; `io-error` and `synced-folder` when they name the running version (byte for byte)
+ *  while the folder test finds a target. */
+function directionOf(last: LastResultText, running: string, reverse: ReverseFacts): { readonly mode: 'forward' | 'back'; readonly to: string | null } {
+  const { code, version } = last.line
+  const target = reverse.target.kind === 'target' ? reverse.target.version : null
+  if (code === 'helper-blocked' && isBackLine(last)) return { mode: 'back', to: target }
+  if (code === 'timeout' && reverse.applying?.mode === 'back') return { mode: 'back', to: reverse.applying.to }
+  if ((code === 'io-error' || code === 'synced-folder') && version === running && target !== null) return { mode: 'back', to: target }
+  return { mode: 'forward', to: null }
 }
 
 /** An outcome and the line it was read from, after G0's trimming (what `last-result.seen` is given when it is closed). */
@@ -133,6 +182,8 @@ export interface OutcomeRead {
  * line between them resets nothing: T7.9 rulings Q9 (b)); none for a `fallback` line naming the running version (N-3),
  * for a `timeout` line while nothing is in progress, or for a `helper-blocked` line that does not name this computer
  * and boot (one with no `os` or no `boot` names none). Null otherwise. UPD-HELPER-BLOCKED's `retry` is retryOf's.
+ * P8 (T7.5b; record §5.8 "F-20 (P8 adds)"): a line directionOf reads as a reverse apply's shows its go-back code with
+ * `to`; UPD-GO-BACK-BLOCKED by the same computer-and-boot test, its `retry` true when "Go back" is offered now.
  */
 export function outcomeOf(facts: OutcomeFacts): OutcomeRead | null {
   const last = facts.lines.at(-1)
@@ -144,9 +195,20 @@ export function outcomeOf(facts: OutcomeFacts): OutcomeRead | null {
   if (notice === null) return null
   if (notice === 'UPD-FALLBACK' && version === facts.running) return null
   if (notice === 'UPD-TIMEOUT' && !facts.inProgress) return null
+  const direction = directionOf(last, facts.running, facts.reverse)
   if (notice === 'UPD-HELPER-BLOCKED') {
     if (!namesThisComputer(last, facts.computer)) return null
+    if (direction.mode === 'back') return { line, outcome: { code: 'UPD-GO-BACK-BLOCKED', version, params: { to: direction.to, retry: facts.reverse.goBackOffered } } }
     return { line, outcome: { code: notice, version, params: { retry: retryOf(version, facts.offer) } } }
+  }
+  if (direction.mode === 'back') {
+    if (notice === 'UPD-TIMEOUT') return { line, outcome: { code: 'UPD-GO-BACK-TIMEOUT', version, params: { to: direction.to } } }
+    // `io-error` and `synced-folder` read as a reverse apply's only while the folder test finds the target (directionOf),
+    // so their `to` is never null (T7.5b part B: the type says so).
+    if (direction.to !== null) {
+      const goBack = notice === 'UPD-IO-ERROR' ? 'UPD-GO-BACK-IO-ERROR' : 'UPD-GO-BACK-SYNCED'
+      return { line, outcome: { code: goBack, version, params: { to: direction.to } } }
+    }
   }
   if (notice === 'UPD-FALLBACK') {
     const count = facts.lines.filter((l) => ROLLED_BACK_LINES.has(l.line.code) && l.line.version === version).length
@@ -171,11 +233,12 @@ export function withOffer(read: OutcomeRead | null, offer: UpdateOffer | null): 
 }
 
 /** `status.drive.lastAttempt` (record §5.7 "'Last update attempt'"): the code and version of the newest valid line that
- *  is not `cleared`, whatever `last-result.seen` holds; null when there is none. */
-export function lastAttemptOf(lines: readonly LastResultText[]): UpdateLastAttempt | null {
+ *  is not `cleared`, whatever `last-result.seen` holds; null when there is none. P8 (T7.5b): its `mode` and `to` by
+ *  §5.8 "F-20 (P8 adds)"'s reading (directionOf), against the running version `running`. */
+export function lastAttemptOf(lines: readonly LastResultText[], running: string, reverse: ReverseFacts): UpdateLastAttempt | null {
   for (let i = lines.length - 1; i >= 0; i--) {
     const { code, version } = lines[i]!.line
-    if (code !== 'cleared') return { code, version }
+    if (code !== 'cleared') return { code, version, ...directionOf(lines[i]!, running, reverse) }
   }
   return null
 }
@@ -187,7 +250,7 @@ export async function readSeenLine(updatesDir: string, fs: LastResultFileSystem,
 }
 
 /** `updates:notice`'s argument (record §5.7 "The notice channel"): own data properties only (a getter is never called),
- *  `event` `shown` or `closed`, `code` one of the 21; anything else null. Never throws. */
+ *  `event` `shown` or `closed`, `code` one of the 26; anything else null. Never throws. */
 export function noticeRequestOf(argument: unknown): NoticeArgument | null {
   try {
     if (typeof argument !== 'object' || argument === null) return null

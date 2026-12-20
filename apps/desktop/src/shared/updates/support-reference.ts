@@ -73,16 +73,31 @@ const OUTCOME_CODES = [
   'UPD-UNKNOWN-RESULT'
 ] as const
 
+/** P8 (T8.3; record §6.9 "The re-verification (2a)": its notice carries "Copy update details for support"), appended
+ *  after every code before it, so each keeps its place; then (T7.5b; record §5.8 table B.9, F-20 (P8 adds); golden
+ *  notices/codes-p8.json `supportReferenceCodes`) the five go-back codes, in that order. */
+const P8_CODES = [
+  'UPD-APP-DAMAGED',
+  'UPD-GO-BACK-NOT-DRIVE-APP',
+  'UPD-GO-BACK-BLOCKED',
+  'UPD-GO-BACK-IO-ERROR',
+  'UPD-GO-BACK-TIMEOUT',
+  'UPD-GO-BACK-SYNCED'
+] as const
+
 export type SupportReferenceCode =
   | ImportRefusalCode
   | (typeof OTHER_CODES)[number]
   | (typeof OUTCOME_CODES)[number]
+  | (typeof P8_CODES)[number]
 
-/** The closed list (record §5.9 `Reference`): every `ImportRefusalCode`, then the ten others, then the nine outcomes. */
+/** The closed list (record §5.9 `Reference`): every `ImportRefusalCode`, then the ten others, then the nine outcomes,
+ *  then P8's six (`UPD-APP-DAMAGED`, then the five go-back codes). */
 export const SUPPORT_REFERENCE_CODES: readonly SupportReferenceCode[] = Object.freeze([
   ...(Object.keys(IMPORT_REFUSAL_CODES) as ImportRefusalCode[]),
   ...OTHER_CODES,
-  ...OUTCOME_CODES
+  ...OUTCOME_CODES,
+  ...P8_CODES
 ])
 
 /** Whether `value` is one of the list's codes, byte for byte (a string in another case or with a space is not). */

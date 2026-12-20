@@ -1,9 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parse as parseYaml } from 'yaml'
-import { assertCommercialDrive, type CommercialAssertion, type KitDefinitions } from '../services/commercial-drive'
+import { assertCommercialDrive, type CommercialAssertion, type KitCopies, type KitDefinitions } from '../services/commercial-drive'
 import { discoverManifests, setManifestAppVersion } from '../services/models'
 import { embeddedKeySet } from '../services/updates/keys'
+import { APP_SKILLS, DESKTOP_PACKAGE, MODEL_MANIFESTS } from './kit-copies'
 import {
   isKitPlatform,
   KIT_PLATFORMS,
@@ -25,8 +26,10 @@ import {
 // definitions the drive must carry byte for byte (D8), `model-manifests/runtime-sources.yaml` and `DRIVE-NOTICES.md`,
 // taken in at build time through Vite's import.meta.glob (`?raw`: the file's text, embedded; nothing reads the repo at
 // run time). So a tool judges with the keys and definitions of the commit it was built from: build it at the release tag.
-// The summary names the embedded keys (their count and each id's first 8 hex digits), so the operator sees which set
-// judged. Of the update modules the bundle takes only keys.ts, keys.json and the trust core the gate imports (R11: never
+// Since T8.9 (W-33's M2 half) it also carries, through kit-copies.ts's globs the same way, every file of the checkout's
+// `model-manifests/` and `app-skills/` and the `version` of `apps/desktop/package.json`, which the gate holds the drive and
+// `--app-version` to. The summary names the embedded keys (their count and each id's first 8 hex digits), so the operator
+// sees which set judged. Of the update modules the bundle takes only keys.ts, keys.json and the trust core the gate imports (R11: never
 // build-date.ts, service.ts or update-service-deps.ts).
 
 const USAGE =
@@ -51,6 +54,37 @@ const carried = (files: Readonly<Record<string, unknown>>): Uint8Array | null =>
 const KIT_DEFINITIONS: KitDefinitions = {
   runtimeSources: carried((import.meta as unknown as RawGlob).glob('../../../../../model-manifests/runtime-sources.yaml', { eager: true, import: 'default', query: '?raw' })),
   driveNotices: carried((import.meta as unknown as RawGlob).glob('../../../../../DRIVE-NOTICES.md', { eager: true, import: 'default', query: '?raw' }))
+}
+
+/**
+ * T8.9: the files of `folder` one of kit-copies.ts's globs found, each by its drive path (the glob key with the leading
+ * `../` steps, which climb to the checkout's top, dropped), as its UTF-8 bytes; null when the checkout held none (the gate
+ * then names it).
+ */
+const carriedFolder = (files: Readonly<Record<string, unknown>>, folder: string): Map<string, Uint8Array> | null => {
+  const copies = new Map<string, Uint8Array>()
+  for (const [key, text] of Object.entries(files)) {
+    const path = key.replace(/^(?:\.\.\/)+/, '')
+    if (typeof text === 'string' && path.startsWith(`${folder}/`)) copies.set(path, Buffer.from(text, 'utf8'))
+  }
+  return copies.size === 0 ? null : copies
+}
+/** T8.9: the `version` of the checkout's apps/desktop/package.json; null when it does not read as a non-empty string. */
+const carriedVersion = (files: Readonly<Record<string, unknown>>): string | null => {
+  const [text] = Object.values(files)
+  if (typeof text !== 'string') return null
+  try {
+    const version = (JSON.parse(text) as { version?: unknown } | null)?.version
+    return typeof version === 'string' && version !== '' ? version : null
+  } catch {
+    return null
+  }
+}
+/** What this build carries of its checkout besides the definitions (T8.9). */
+const KIT_COPIES: KitCopies = {
+  manifests: carriedFolder(MODEL_MANIFESTS, 'model-manifests'),
+  appSkills: carriedFolder(APP_SKILLS, 'app-skills'),
+  appVersion: carriedVersion(DESKTOP_PACKAGE)
 }
 
 interface Args {
@@ -219,10 +253,11 @@ async function main(argv: string[]): Promise<number> {
       appVersion: args.appVersion,
       families: { kiwix_tools: inputs.kiwix },
       // T5.10: the envelope's path as given (resolved against this process's folder by the gate's own read), the
-      // embedded key set, the definitions this build carries.
+      // embedded key set, the definitions this build carries; T8.9: and what else it carries of its checkout.
       releaseEnvelope: args.releaseEnvelope,
       releaseKeys: embeddedKeySet,
-      kitDefinitions: KIT_DEFINITIONS
+      kitDefinitions: KIT_DEFINITIONS,
+      kitCopies: KIT_COPIES
     }
   )
   const problems = [...inputs.problems, ...result.problems]

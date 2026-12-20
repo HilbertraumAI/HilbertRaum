@@ -293,7 +293,11 @@ async function runCase(c: Case): Promise<void> {
   mono.value += 1_000
   const status = (await service.status()).drive as unknown as Json
   // T7.9 part B builds `olderThanDrive`: every status key of the case is compared. _Was:_ `olderThanDrive` skipped.
-  for (const [key, value] of Object.entries(e.status ?? {})) expect(status[key], `status ${key}`).toEqual(value)
+  // P8 (T7.5b; record 5.7 `offer` (P8 adds)): `continue` gains `mode` and `to`, `forward` and null where handoff.txt reads
+  // no `mode back`, as no case here does (the golden holds P7's shape).
+  const p8 = (key: string, value: unknown): unknown =>
+    key === 'offer' && (value as { kind?: unknown } | null)?.kind === 'continue' ? { ...(value as object), mode: 'forward', to: null } : value
+  for (const [key, value] of Object.entries(e.status ?? {})) expect(status[key], `status ${key}`).toEqual(p8(key, value))
   if (e.continueAnswers !== undefined) expect((await service.handoff({ action: 'continue' })).kind, 'continue').toBe(e.continueAnswers)
   if (e.import !== undefined) {
     const imported = (await service.importFile()) as unknown as { kind: string; refusal?: { code: string } }

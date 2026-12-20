@@ -477,7 +477,8 @@ fi
 eval "$ud_glob_restore"
 # App skills present + user-skills empty (assertCommercialDrive parity, skills plan S9 / §14):
 # a sold drive ships trusted PRODUCT skills under app-skills/ (a folder with a SKILL.md) and an
-# EMPTY user-skills/ (the buyer fills it). Mirrors commercial-drive.ts listSkillFolders.
+# EMPTY user-skills/ (the buyer fills it). Since T8.9 the canonical gate holds app-skills/ to the
+# copy its tool carries, file for file; this only fails early, on a drive with no skill folder.
 app_skill_count=0
 if [[ -d "$TARGET/app-skills" ]]; then
   for sd in "$TARGET/app-skills"/*/; do
@@ -620,6 +621,33 @@ if [[ $DRY_RUN -eq 0 ]]; then
       if [[ -e "$TARGET/$swap_left" || -L "$TARGET/$swap_left" ]]; then
         PROBLEMS+=("runtime: $swap_left is left from an interrupted engine install (start the app on this drive once, or delete it)")
       fi
+    done
+  done
+fi
+# T8.9 (docs/app-updates.md 9.5, the engines row (b)): an engine install of the app-update engine half (6.6) works in
+# <os>@<pin>.new and <os>@<pin>.download beside its pin folder, so an interrupted one leaves them in the family dir.
+# Every entry of a family dir named <os>@<x>.new or <os>@<x>.download (any <x>, an empty one too), its letters A-Z
+# folded and nothing else (the ending too), is named, whatever it is: -e || -L sees a dangling link too. A pin folder and
+# any other <os>@ name are the canonical gate's alone (step 7). script-drift.test.ts holds this list to
+# runtime-sources.yaml.
+ENGINE_FAMILY_DIRS=(
+  'runtime/llama.cpp'
+  'runtime/whisper.cpp'
+  'runtime/kiwix-tools'
+)
+if [[ $DRY_RUN -eq 0 ]]; then
+  for fam_dir in "${ENGINE_FAMILY_DIRS[@]}"; do
+    [[ -d "$TARGET/$fam_dir" ]] || continue
+    for fam_entry in "$TARGET/$fam_dir"/*; do
+      [[ -e "$fam_entry" || -L "$fam_entry" ]] || continue
+      fam_name="${fam_entry##*/}"
+      case "$fam_name" in
+        [Ww][Ii][Nn]@*.[Nn][Ee][Ww] | [Ww][Ii][Nn]@*.[Dd][Oo][Ww][Nn][Ll][Oo][Aa][Dd] | \
+        [Mm][Aa][Cc]@*.[Nn][Ee][Ww] | [Mm][Aa][Cc]@*.[Dd][Oo][Ww][Nn][Ll][Oo][Aa][Dd] | \
+        [Ll][Ii][Nn][Uu][Xx]@*.[Nn][Ee][Ww] | [Ll][Ii][Nn][Uu][Xx]@*.[Dd][Oo][Ww][Nn][Ll][Oo][Aa][Dd])
+          PROBLEMS+=("runtime: $fam_dir/$fam_name is left from an interrupted engine install (delete it)")
+          ;;
+      esac
     done
   done
 fi

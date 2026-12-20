@@ -31,7 +31,7 @@ import {
 } from './assets'
 import { isMacMetadataName } from './archive-size'
 import { manifestFiles, sha256File } from './models'
-import { verifyDriveModels, listSkillFolders, type ModelVerifyResult } from './drive'
+import { verifyDriveModels, type ModelVerifyResult } from './drive'
 import { authenticodeTimestamps } from './updates/authenticode'
 import { chooseAppVersion, isReleaseVersion, readDriveRelease, rootApps, rootArtifactOf, type DriveSystem, type RootApp } from './updates/drive-release'
 import { ENVELOPE_MAX_BYTES, readJsonObject, verifyEnvelope, type UpdateKey } from './updates/envelope'
@@ -68,6 +68,11 @@ import type { AcceptedFile } from '../../shared/updates/types'
 // holds bytes of a file: only fixed names, a validated version, an engine family and its versions, an errno or fault
 // token, file names, and every name read from the disk, a marker or the payload's engines passes `printable` first (T3.8
 // review m-10); no path given on the command line is echoed.
+// Since T8.9 (W-33's M2 half, §9.5 "P8's sell-gate values, the M2 half") the drive's `model-manifests/` and `app-skills/`
+// must hold exactly the files the gate tool carries from its checkout, by path and bytes (the definitions keep their own
+// line), the tool must have been built for the version the Kit is built as, and no family dir under `runtime/` may hold a
+// pin folder or a work folder of one (`<os>@…`, the engine half's spelling, §6.6): a Kit for sale has its engines in
+// `<os>/`.
 
 /**
  * Distribution-level license/attribution artifacts every prepared drive carries at its
@@ -173,6 +178,8 @@ export interface CommercialGateOptions {
   releaseKeys?: ReleaseKeySet
   /** T5.10 (D8, PA-227): the definitions the gate tool carries from the checkout it was built from. Absent: none. */
   kitDefinitions?: KitDefinitions
+  /** T8.9 (W-33's M2 half): what else the gate tool carries from its checkout. Absent: none. */
+  kitCopies?: KitCopies
 }
 
 /** T5.10: a key set as keys.ts embeds one (`embeddedKeySet`'s shape): its keys, and whether keys.json's set read. */
@@ -195,6 +202,20 @@ export interface KitDefinitions {
 
 /** The definitions' drive-relative paths, in the order their lines are listed. */
 export const KIT_DEFINITION_FILES = ['model-manifests/runtime-sources.yaml', 'DRIVE-NOTICES.md'] as const
+
+/**
+ * T8.9 (W-33's M2 half; §9.5 "P8's sell-gate values, the M2 half"): what the gate tool carries from the checkout it was
+ * built from besides the definitions. The drive's `model-manifests/` and `app-skills/` must hold exactly these files, by
+ * path and bytes, and `--app-version` must be this version.
+ */
+export interface KitCopies {
+  /** Every file of the checkout's `model-manifests/`, by drive path (`model-manifests/…`), its bytes; null: none. */
+  readonly manifests: ReadonlyMap<string, Uint8Array> | null
+  /** Every file of the checkout's `app-skills/`, by drive path (`app-skills/…`), its bytes; null: none. */
+  readonly appSkills: ReadonlyMap<string, Uint8Array> | null
+  /** The checkout's `apps/desktop/package.json` `version`; null: none. */
+  readonly appVersion: string | null
+}
 
 /** READ ME FIRST.txt, the root file every Kit carries beside its start files (launchers/, the builders' copy list). */
 export const READ_ME_FIRST = 'READ ME FIRST.txt'
@@ -356,9 +377,10 @@ export interface CommercialAssertion {
      */
     ocrAssetsVerified: boolean
     /**
-     * At least one trusted product skill is provisioned under `app-skills/` (skills plan S9 /
-     * §7.3). A sold drive ships product skills like the bank-statement stub. (Integrity of those
-     * skills is the accepted §22-M2 residual: trust is by drive location, not signature.)
+     * T8.9 (W-33's M2 half; §9.5, the app skills row; _Was:_ at least one trusted product skill under `app-skills/`,
+     * skills plan S9 / §7.3): the drive's `app-skills/` holds exactly the files the gate tool carries from its checkout's
+     * (`opts.kitCopies.appSkills`), by path and bytes, as `kitManifestsMatch` holds the manifests; an `app-skills/` with
+     * no file (missing, not a folder, or only empty folders and macOS metadata) fails it with the empty-skills line alone.
      */
     appSkillsPresent: boolean
     /**
@@ -431,6 +453,19 @@ export interface CommercialAssertion {
      * `engines`, family for family, the same set; a payload with no `engines` object fails it.
      */
     kitDefinitionsMatch: boolean
+    /**
+     * T8.9 (W-33's M2 half; §9.5, the manifests row): the drive's `model-manifests/` holds exactly the files the gate tool
+     * carries from its checkout's (`opts.kitCopies.manifests`): each a regular file whose bytes are the carried bytes, and
+     * no other file or link; names byte for byte, macOS metadata never counted, no link followed, an empty folder passes.
+     * `model-manifests/runtime-sources.yaml` is the definitions' (`kitDefinitionsMatch`), on both sides.
+     */
+    kitManifestsMatch: boolean
+    /**
+     * T8.9 (W-33's M2 half; §9.5, the version row): the gate tool carries a version (its checkout's
+     * `apps/desktop/package.json`) and it is the declared `appVersion`, byte for byte. False with no line of its own when no
+     * version was declared (the matrix line says so). The payload's `version` is `releaseEnvelopeVerified`'s.
+     */
+    gateToolVersionMatch: boolean
   }
   /** The per-weight verification detail of every model the Kit ships (for surfacing which failed). */
   modelResults: ModelVerifyResult[]
@@ -987,6 +1022,174 @@ function definitionsProblems(
   return { problems, match }
 }
 
+/** T8.9: what an entry under a carried folder is: a folder, a regular file, or anything else (a link: never followed). */
+type CopyEntry = 'folder' | 'file' | 'other'
+
+/**
+ * T8.9: the drive's `<folder>/` as the copy comparison reads it: every entry under it by its drive path (`<folder>/…`, `/`
+ * between names, each name as the listing gives it), links never followed, macOS metadata never counted
+ * (`isMacMetadataName`), and each folder that could not be listed by its drive path and errno token. Or why there is
+ * nothing to walk: nothing at that name, something that is not a folder (a link included), or a look that failed.
+ */
+type CopyWalk =
+  | { kind: 'walked'; entries: Map<string, CopyEntry>; unlistable: Array<{ path: string; code: string | null }> }
+  | { kind: 'absent' }
+  | { kind: 'not-a-folder' }
+  | { kind: 'unlistable'; code: string | null }
+
+function walkCopyFolder(rootPath: string, folder: string): CopyWalk {
+  try {
+    if (!lstatSync(join(rootPath, folder)).isDirectory()) return { kind: 'not-a-folder' }
+  } catch (err) {
+    const code = errnoToken(err)
+    return code === 'ENOENT' || code === 'ENOTDIR' ? { kind: 'absent' } : { kind: 'unlistable', code }
+  }
+  const entries = new Map<string, CopyEntry>()
+  const unlistable: Array<{ path: string; code: string | null }> = []
+  const walk = (dir: string, path: string): void => {
+    let listing: Dirent[]
+    try {
+      listing = readdirSync(dir, { withFileTypes: true })
+    } catch (err) {
+      unlistable.push({ path, code: errnoToken(err) })
+      return
+    }
+    for (const entry of listing) {
+      const at = `${path}/${entry.name}`
+      if (isMacMetadataName(at)) continue
+      // A Dirent describes the entry itself: a link (a junction too) is neither a folder nor a file here.
+      if (entry.isDirectory()) {
+        entries.set(at, 'folder')
+        walk(join(dir, entry.name), at)
+      } else {
+        entries.set(at, entry.isFile() ? 'file' : 'other')
+      }
+    }
+  }
+  walk(join(rootPath, folder), folder)
+  return { kind: 'walked', entries, unlistable }
+}
+
+/** T8.9: whether a walked carried folder holds no file at all (only folders), and every folder of it was listed. */
+const holdsNoFile = (walk: CopyWalk): boolean =>
+  walk.kind === 'absent' ||
+  walk.kind === 'not-a-folder' ||
+  (walk.kind === 'walked' && walk.unlistable.length === 0 && [...walk.entries.values()].every((e) => e === 'folder'))
+
+/** T8.9: the line for a gate tool that carries no copy of `folder/`. */
+const noCopyLine = (folder: string): string =>
+  `this gate tool carries no copy of ${folder}/ to compare the drive's with — build it with npm run build in a checkout of the release tag`
+
+/**
+ * T8.9 (W-33's M2 half; §9.5, the manifests and app skills rows): the lines for the drive's `<folder>/` against the files
+ * the gate tool carries from its checkout's (`carried`, by drive path; null: none, one line), one line per path, in
+ * code-unit order: a carried file missing, different, or not a regular file at its name (a folder, a link), a file or link
+ * the tool does not carry, a folder that could not be listed (the carried files under it then get no line of their own).
+ * Presence is the walk's, by name byte for byte, never a look-up that a drive folding case would answer for another name.
+ * `skip`: paths another check judges, on both sides (the definitions). An empty folder the tool does not carry passes; a
+ * non-empty one is named by each file in it. One line for a `<folder>` that is missing or no folder. No line holds a byte
+ * of a file: paths and errno tokens only, each path through `printable`.
+ */
+function copyFolderProblems(
+  rootPath: string,
+  folder: string,
+  carried: ReadonlyMap<string, Uint8Array> | null,
+  walk: CopyWalk,
+  skip: ReadonlySet<string> = new Set()
+): string[] {
+  if (carried === null) return [noCopyLine(folder)]
+  const wayOut = `build the Kit from a checkout of the release tag (its first step copies ${folder}/)`
+  const unlistableLine = (path: string, code: string | null): string =>
+    `${printable(path)}/ could not be listed (${code ?? 'read failed'}) — check the drive, then run the gate again`
+  if (walk.kind === 'absent') return [`${folder}/ is missing at the drive — ${wayOut}`]
+  if (walk.kind === 'not-a-folder') return [`${folder} is not a folder — delete it, then ${wayOut}`]
+  if (walk.kind === 'unlistable') return [unlistableLine(folder, walk.code)]
+  const lines: Array<{ key: string; line: string }> = walk.unlistable.map(({ path, code }) => ({ key: `${path}/`, line: unlistableLine(path, code) }))
+  const unseen = (path: string): boolean => walk.unlistable.some((u) => path.startsWith(`${u.path}/`))
+  for (const [path, copy] of carried) {
+    if (skip.has(path) || isMacMetadataName(path)) continue
+    const name = printable(path)
+    const entry = walk.entries.get(path)
+    if (entry === undefined) {
+      if (!unseen(path)) lines.push({ key: path, line: `${name} is missing at the drive — ${wayOut}` })
+      continue
+    }
+    if (entry !== 'file') {
+      lines.push({ key: path, line: `${name} is not a regular file — delete it, then ${wayOut}` })
+      continue
+    }
+    // Read up to the copy's own length: a longer file differs, and is never taken into memory whole.
+    const read = readRegularFile(join(rootPath, ...path.split('/')), copy.byteLength)
+    if ('bytes' in read) {
+      if (!Buffer.from(copy.buffer, copy.byteOffset, copy.byteLength).equals(read.bytes)) {
+        lines.push({ key: path, line: `${name} differs from the copy this gate tool carries — ${wayOut}, with the gate tool built there` })
+      }
+    } else if (read.fault === 'too-large') {
+      lines.push({ key: path, line: `${name} differs from the copy this gate tool carries — ${wayOut}, with the gate tool built there` })
+    } else if (read.fault === 'ENOENT' || read.fault === 'ENOTDIR') {
+      lines.push({ key: path, line: `${name} is missing at the drive — ${wayOut}` })
+    } else if (read.fault === 'not-a-file') {
+      lines.push({ key: path, line: `${name} is not a regular file — delete it, then ${wayOut}` })
+    } else {
+      lines.push({ key: path, line: `${name} could not be read (${read.fault}) — check the drive, then run the gate again` })
+    }
+  }
+  for (const [path, entry] of walk.entries) {
+    if (entry === 'folder' || carried.has(path) || skip.has(path)) continue
+    lines.push({ key: path, line: `${printable(path)} is not a file of this release — delete it (a Kit's ${folder}/ holds exactly its release's files)` })
+  }
+  return lines.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)).map((l) => l.line)
+}
+
+/** T8.9: a name that, its letters A-Z folded, starts like a pin folder of the engine half (§6.6): `<os>@`. */
+const PIN_FOLDER_START = /^(?:win|mac|linux)@/
+
+/**
+ * T8.9 (§9.5, the engines row; §6.6's spelling, F-31): the family dir (`runtime/<name>`) of each build's `extract_to`, in
+ * the builds' order, once each; none for an `extract_to` that is not below `runtime/<name>/`.
+ */
+function familyDirsOf(sources: RuntimeSources): string[] {
+  const dirs: string[] = []
+  for (const build of sources.builds) {
+    const parts = build.extractTo.split('/')
+    if (parts.length < 3 || parts[0] !== 'runtime' || parts[1] === '' || parts[1] === '.' || parts[1] === '..') continue
+    const dir = `runtime/${parts[1]}`
+    if (!dirs.includes(dir)) dirs.push(dir)
+  }
+  return dirs
+}
+
+/**
+ * T8.9 (§9.5, the engines row): the lines for the entries of the family dir `familyDir` that a Kit built for sale never
+ * holds, in code-unit order of their names: every entry whose name, its letters A-Z folded, starts `win@`, `mac@` or
+ * `linux@`, whatever the entry is (never followed). A work folder of a pin folder, `<os>@<x>.new` or `<os>@<x>.download`
+ * (any `<x>`, an empty one too; the ending folded too), is left from an interrupted engine install; anything else, a pin
+ * folder `<os>@<pin>` of any pin included, is no engine folder of this release (the builders install into `<os>/`). A
+ * family dir that is not there holds nothing; one that cannot be listed is named.
+ */
+function pinFolderProblems(rootPath: string, familyDir: string): string[] {
+  let names: string[]
+  try {
+    names = readdirSync(join(rootPath, ...familyDir.split('/')))
+  } catch (err) {
+    const code = errnoToken(err)
+    if (code === 'ENOENT' || code === 'ENOTDIR') return []
+    return [`${printable(familyDir)}/ could not be listed (${code ?? 'read failed'}) — check the drive, then run the gate again`]
+  }
+  const lines: string[] = []
+  for (const name of names.sort()) {
+    const folded = foldMemberName(name)
+    if (!PIN_FOLDER_START.test(folded)) continue
+    const rel = `${printable(familyDir)}/${printable(name)}`
+    lines.push(
+      folded.endsWith('.new') || folded.endsWith('.download')
+        ? `runtime: ${rel} is left from an interrupted engine install (delete it)`
+        : `runtime: ${rel} is not an engine folder of this release`
+    )
+  }
+  return lines
+}
+
 /**
  * Assert that a prepared drive is actually SELLABLE (spec §12.2). Reuses `loadPolicy`
  * (the commercial posture) + `verifyDriveModels` (every weight the Kit ships VERIFIED, at
@@ -1182,6 +1385,8 @@ export async function assertCommercialDrive(
   for (const [family, sources] of Object.entries(opts?.families ?? {})) {
     addFamily(family as RuntimeFamily, sources, family)
   }
+  /** T8.9: the family dirs already scanned for pin folders (each is scanned once, by the first family whose build is there). */
+  const pinScanned = new Set<string>()
 
   const checkFamily = async ({ sources, label: familyLabel, spec }: (typeof families)[number]): Promise<void> => {
     const optional = spec.optional === true
@@ -1386,6 +1591,13 @@ export async function assertCommercialDrive(
         }
       }
     }
+    // T8.9 (§9.5, the engines row): after the family's build lines, the entries of its family dirs a Kit for sale never
+    // holds (a pin folder of the engine half, §6.6, or a work folder of one), whether or not the family is installed.
+    for (const familyDir of familyDirsOf(sources)) {
+      if (pinScanned.has(familyDir)) continue
+      pinScanned.add(familyDir)
+      for (const line of pinFolderProblems(rootPath, familyDir)) fail('current', line)
+    }
   }
 
   /**
@@ -1491,12 +1703,18 @@ export async function assertCommercialDrive(
   // empty at ship time (the same "ships empty" rule as workspace/). Trust of app-skills/ is by
   // LOCATION on a writable drive, not a signature — the accepted §22-M2 residual (documented in
   // security-model.md / known-limitations.md), the same residual as the engine binary.
-  const appSkillsPresent = listSkillFolders(join(rootPath, 'app-skills')).length > 0
-  if (!appSkillsPresent) {
-    problems.push(
-      'no app skills provisioned (a sold drive ships trusted product skills under app-skills/)'
-    )
+  // T8.9 (W-33's M2 half; §9.5, the app skills row; _Was:_ at least one skill folder): app-skills/ holds exactly the copy
+  // the gate tool carries from its checkout, by path and bytes. A folder with no file keeps the empty-skills line, alone.
+  const skillsWalk = walkCopyFolder(rootPath, 'app-skills')
+  const skillProblems: string[] = []
+  if (holdsNoFile(skillsWalk)) {
+    skillProblems.push('no app skills provisioned (a sold drive ships trusted product skills under app-skills/)')
+    if (!opts?.kitCopies?.appSkills) skillProblems.push(noCopyLine('app-skills'))
+  } else {
+    skillProblems.push(...copyFolderProblems(rootPath, 'app-skills', opts?.kitCopies?.appSkills ?? null, skillsWalk))
   }
+  const appSkillsPresent = skillProblems.length === 0
+  problems.push(...skillProblems)
   let userSkillsEmpty = true
   try {
     const userDir = join(rootPath, 'user-skills')
@@ -1667,6 +1885,32 @@ export async function assertCommercialDrive(
   const definitions = definitionsProblems(rootPath, opts?.kitDefinitions, licenseMissing.has('DRIVE-NOTICES.md'), envelope.ok ? envelope : null)
   problems.push(...definitions.problems)
 
+  // --- The manifests (T8.9, W-33's M2 half; §9.5): model-manifests/ is exactly the gate tool's copy, the definitions aside ---
+  const carriedManifests = opts?.kitCopies?.manifests ?? null
+  const manifestProblems = copyFolderProblems(
+    rootPath,
+    'model-manifests',
+    carriedManifests,
+    carriedManifests === null ? { kind: 'absent' } : walkCopyFolder(rootPath, 'model-manifests'),
+    new Set(KIT_DEFINITION_FILES.filter((rel) => rel.startsWith('model-manifests/')))
+  )
+  problems.push(...manifestProblems)
+
+  // --- The version the gate tool was built for (T8.9; §9.5): the declared one; the payload's is the envelope's line ---
+  const toolVersion = opts?.kitCopies?.appVersion ?? null
+  let gateToolVersionMatch = false
+  if (toolVersion === null) {
+    problems.push('this gate tool carries no app version — build it with npm run build in a checkout of the release tag')
+  } else if (declaredVersion !== null) {
+    gateToolVersionMatch = toolVersion === declaredVersion
+    if (!gateToolVersionMatch) {
+      problems.push(
+        `this gate tool was built for version ${printable(toolVersion)}, the kit is being built as ${printable(declaredVersion)} — ` +
+          'build the gate tool with npm run build in a checkout of the release tag'
+      )
+    }
+  }
+
   // --- The release record and the support end (T3.8: W-33's M1 half, W-20, W-17) ---
   // After the apps, which the record's lines refer to, and whether or not a platform matrix was declared.
   const recordProblem = releaseRecordProblem(rootPath, carried)
@@ -1814,7 +2058,9 @@ export async function assertCommercialDrive(
     releaseFilesMatch,
     readMeFirstPresent,
     windowsAppTimestamped,
-    kitDefinitionsMatch: definitions.match
+    kitDefinitionsMatch: definitions.match,
+    kitManifestsMatch: manifestProblems.length === 0,
+    gateToolVersionMatch
   }
   return {
     // Fail closed (T5.10): a check that failed with no line of its own still fails the drive.
