@@ -34,7 +34,7 @@
     "@radix-ui/react-popover": "1.1.16",
     "@radix-ui/react-tooltip": "1.2.9",
     "@streamdown/math": "^1.1.0",
-    "@tanstack/react-virtual": "^3.14.32",
+    "@tanstack/react-virtual": "^3.14.34",
     "jszip": "^3.10.2",
     "katex": "~0.19.1",
     "mammoth": "^1.13.1",
@@ -42,7 +42,7 @@
     "pdfjs-dist": "^6.5.438",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "streamdown": "^2.8.1",
+    "streamdown": "^2.8.2",
     "tesseract.js": "7.0.0",
     "yaml": "^2.9.1"
   },
