@@ -387,7 +387,37 @@ export const SECURITY_TEXT: readonly string[] = [
   'updates.lastAttempt.goBackBlocked',
   'updates.lastAttempt.goBackIoError',
   'updates.lastAttempt.goBackTimeout',
-  'updates.lastAttempt.goBackSynced'
+  'updates.lastAttempt.goBackSynced',
+  // App-update T8.7b, PR-8b's legal-sensitive texts by exact key (legal-sensitive in the P8 deck, T8.C keys-en-de.json;
+  // the two buttons, the installing line, the file window's title and filter, the copying line and the activity-log
+  // label stay out). The
+  // engine part of the "After the update" card: the new AI engine, the two ways to get it, an install cut short;
+  'updates.engine.text',
+  'updates.engine.how',
+  'updates.engine.interrupted',
+  // the engine consent: the model keeps answering, this system only, the file check, the other-computer way;
+  'updates.engine.confirm.note',
+  'updates.engine.confirm.perSystem',
+  'updates.engine.confirm.fileHint',
+  'updates.engine.confirm.fileHow',
+  // install from files, the files chosen: not an engine file (one, several, help), files missing (text, help), unused;
+  'updates.engine.file.wrongFile.text',
+  'updates.engine.file.wrongFile.textMany',
+  'updates.engine.file.wrongFile.help',
+  'updates.engine.file.missing',
+  'updates.engine.file.missing.help',
+  'updates.engine.file.ignored',
+  // install from files refused or failed: locked, already running, not offered, no checksum, not unpacked, copied file
+  // gone, not read or copied, drive files not changed, something went wrong.
+  'updates.engine.file.locked',
+  'updates.engine.file.alreadyRunning',
+  'updates.engine.file.notOffered',
+  'updates.engine.file.placeholderHash',
+  'updates.engine.file.incomplete',
+  'updates.engine.file.fileMissing',
+  'updates.engine.file.copy',
+  'updates.engine.file.install',
+  'updates.engine.file.internal'
 ]
 
 const isSecurityText = (key: string): boolean =>

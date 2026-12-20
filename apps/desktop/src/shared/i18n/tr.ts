@@ -1883,7 +1883,7 @@ export const tr: UiCatalog<'tr'> = {
   'diag.audit.engine_install_started': 'Motor veya araç indirmesi başlatıldı',
   'diag.audit.engine_install_finished': 'Motor veya araçlar kuruldu',
   'diag.audit.engine_install_failed': 'Motor veya araç kurulumu başarısız oldu',
-  'diag.audit.engine_install_file_started': 'Engine install from a file started',
+  'diag.audit.engine_install_file_started': 'Dosyadan motor kurulumu başlatıldı',
   'diag.audit.ocr_install_started': 'OCR dosyalarının indirilmesi başlatıldı',
   'diag.audit.ocr_install_finished': 'OCR dosyaları kuruldu',
   'diag.audit.ocr_install_failed': 'OCR dosyalarının kurulumu başarısız oldu',
@@ -2949,75 +2949,78 @@ export const tr: UiCatalog<'tr'> = {
     'artık {version} sürümü var. Bir bilgisayarda ilk başlatma normalden biraz daha uzun sürebilir. ' +
     'Bu mesajı kapattıktan sonra da burada belirtilen indirmeleri Yapay zekâ modeli ekranında ' +
     'başlatabilirsiniz.',
-  'updates.engine.text': 'This update also brings a new AI engine.',
+  'updates.engine.text': 'Bu güncelleme yeni bir yapay zekâ motoru da getiriyor.',
   'updates.engine.how':
-    'HilbertRaum can download it once, which needs internet access, or you can install it from a ' +
-    'file. Until then, HilbertRaum keeps working with the current engine.',
+    'HilbertRaum bu motoru bir kez indirebilir, bunun için internet erişimi gerekir; ya da motoru ' +
+    'bir dosyadan kurabilirsiniz. O zamana kadar HilbertRaum mevcut motorla çalışmaya devam eder.',
   'updates.engine.interrupted':
-    'Installing the new AI engine was not finished last time. HilbertRaum removed the unfinished ' +
-    'copy and keeps working with the current engine. You can start the installation again.',
-  'updates.engine.download': 'Download AI engine',
-  'updates.engine.fromFile': 'Install AI engine from a file…',
-  'updates.engine.installing': 'Installing the new AI engine… You can keep working.',
+    'Yeni yapay zekâ motorunun kurulumu geçen sefer tamamlanmadı. HilbertRaum tamamlanmamış kopyayı ' +
+    'kaldırdı ve mevcut motorla çalışmaya devam ediyor. Kurulumu yeniden başlatabilirsiniz.',
+  'updates.engine.download': 'Yapay zekâ motorunu indir',
+  'updates.engine.fromFile': 'Yapay zekâ motorunu dosyadan kur…',
+  'updates.engine.installing':
+    'Yeni yapay zekâ motoru kuruluyor… Bu işlem sürerken çalışmaya devam edebilirsiniz.',
   'updates.engine.confirm.note':
-    'Your model keeps answering while the new engine is installed. It pauses for a few seconds only ' +
-    'when HilbertRaum switches to it.',
+    'Yeni motor kurulurken modeliniz yanıt vermeye devam eder. Yalnızca HilbertRaum yeni motora ' +
+    'geçtiğinde birkaç saniye duraklar.',
   'updates.engine.confirm.perSystem':
-    'The engine is installed for the system of this computer only. If this drive also carries ' +
-    'HilbertRaum for another system (Windows, Mac, Linux), HilbertRaum offers the engine for that ' +
-    'system when you use the drive on such a computer.',
+    'Motor yalnızca bu bilgisayarın sistemi için kurulur. Bu sürücüde başka bir sistem (Windows, ' +
+    'Mac, Linux) için de HilbertRaum varsa, sürücüyü böyle bir bilgisayarda kullandığınızda ' +
+    'HilbertRaum o sistem için motoru sunar.',
   'updates.engine.confirm.fileHint':
-    'Each file you choose is copied onto the drive and checked against its expected checksum before ' +
-    'it is used. Your own files are not changed, and no internet access is needed.',
+    'Seçtiğiniz her dosya sürücüye kopyalanır ve kullanılmadan önce beklenen sağlama toplamıyla ' +
+    'karşılaştırılır. Kendi dosyalarınız değiştirilmez ve internet erişimi gerekmez.',
   'updates.engine.confirm.fileHow':
-    'On another computer, download the files listed here from the addresses shown, and bring them to ' +
-    'this computer as they are. Then choose all of them at once in the window that opens next.',
-  'updates.engine.file.copying': 'Copying the AI engine files onto the drive… %{pct}',
+    'Burada listelenen dosyaları başka bir bilgisayarda gösterilen adreslerden indirin ve olduğu ' +
+    'gibi bu bilgisayara getirin. Ardından bu dosyaların hepsini, hemen sonra açılan pencerede aynı ' +
+    'anda seçin.',
+  'updates.engine.file.copying': 'Yapay zekâ motoru dosyaları sürücüye kopyalanıyor… %{pct}',
   'updates.engine.file.wrongFile.text':
-    '{file} is not one of the AI engine files this version of HilbertRaum needs, so nothing was ' +
-    'installed. Your files were not changed.',
+    '{file} dosyası, HilbertRaum’un bu sürümünün ihtiyaç duyduğu yapay zekâ motoru dosyalarından ' +
+    'biri değil; bu yüzden hiçbir şey kurulmadı. Dosyalarınız değiştirilmedi.',
   'updates.engine.file.wrongFile.textMany':
-    'These files are not among the AI engine files this version of HilbertRaum needs, so nothing was ' +
-    'installed: {files}. Your files were not changed.',
+    'Bu dosyalar, HilbertRaum’un bu sürümünün ihtiyaç duyduğu yapay zekâ motoru dosyaları arasında ' +
+    'değil; bu yüzden hiçbir şey kurulmadı: {files}. Dosyalarınız değiştirilmedi.',
   'updates.engine.file.wrongFile.help':
-    'Download the files again on another computer, from the addresses HilbertRaum lists for the AI ' +
-    'engine, and do not change or unpack them. A file for another version of HilbertRaum or for ' +
-    'another system (Windows, Mac, Linux) does not fit. Then choose all of the files at once again.',
+    'Dosyaları başka bir bilgisayarda, HilbertRaum’un yapay zekâ motoru için listelediği adreslerden ' +
+    'yeniden indirin; dosyaları değiştirmeyin ve arşivden çıkarmayın. HilbertRaum’un başka bir ' +
+    'sürümü veya başka bir sistem (Windows, Mac, Linux) için olan bir dosya uymaz. Ardından tüm ' +
+    'dosyaları yeniden aynı anda seçin.',
   'updates.engine.file.missing':
-    'The AI engine was not installed, because these files were missing from your choice: {files}',
+    'Yapay zekâ motoru kurulmadı, çünkü seçiminizde şu dosyalar eksikti: {files}',
   'updates.engine.file.missing.help':
-    'Nothing was kept from this try. Choose all of the files listed for the AI engine at once, in ' +
-    'the same window.',
+    'Bu denemeden hiçbir şey saklanmadı. Yapay zekâ motoru için listelenen tüm dosyaları aynı ' +
+    'pencerede aynı anda seçin.',
   'updates.engine.file.ignored':
-    'These files were not used, because they are not among the AI engine files this version of ' +
-    'HilbertRaum needs: {files}. Your files were not changed.',
+    'Bu dosyalar kullanılmadı, çünkü HilbertRaum’un bu sürümünün ihtiyaç duyduğu yapay zekâ motoru ' +
+    'dosyaları arasında değiller: {files}. Dosyalarınız değiştirilmedi.',
   'updates.engine.file.locked':
-    'The AI engine was not installed, because the workspace was locked. Unlock it and try again.',
+    'Yapay zekâ motoru kurulmadı, çünkü çalışma alanı kilitliydi. Çalışma alanının kilidini açın ve ' +
+    'yeniden deneyin.',
   'updates.engine.file.alreadyRunning':
-    'The AI engine is already being installed. Wait until that has finished.',
+    'Yapay zekâ motoru zaten kuruluyor. Bu işlem bitene kadar bekleyin.',
   'updates.engine.file.notOffered':
-    'There is no AI engine to install right now, so nothing was changed.',
+    'Şu anda kurulacak bir yapay zekâ motoru yok, bu yüzden hiçbir şey değiştirilmedi.',
   'updates.engine.file.placeholderHash':
-    'This version of HilbertRaum has no checksum for the AI engine files, so a file cannot be ' +
-    'checked and the engine cannot be installed from a file.',
+    'HilbertRaum’un bu sürümünde yapay zekâ motoru dosyaları için sağlama toplamı yok; bu yüzden ' +
+    'hiçbir dosya kontrol edilemez ve motor bir dosyadan kurulamaz.',
   'updates.engine.file.incomplete':
-    'The AI engine files were checked, but the engine could not be unpacked from them, so it was not ' +
-    'installed. Please try again.',
+    'Yapay zekâ motoru dosyaları kontrol edildi ancak motor bu dosyalardan çıkarılamadı, bu yüzden ' +
+    'kurulmadı. Yeniden deneyin.',
   'updates.engine.file.fileMissing':
-    'A copied AI engine file was no longer on the drive when HilbertRaum went to check it, so the ' +
-    'engine was not installed. Check that the drive is still connected, then try again. If this ' +
-    'keeps happening, a security program on this computer (an antivirus program, for example) may be ' +
-    'removing the file.',
+    'Kopyalanan bir yapay zekâ motoru dosyası, HilbertRaum dosyayı kontrol etmek istediğinde artık ' +
+    'sürücüde değildi; bu yüzden motor kurulmadı. Sürücünün hâlâ bağlı olduğunu kontrol edin, ' +
+    'ardından yeniden deneyin. Bu durum devam ederse bu bilgisayardaki bir güvenlik programı ' +
+    '(örneğin bir virüsten koruma programı) dosyayı kaldırıyor olabilir.',
   'updates.engine.file.copy':
-    'A file you chose could not be read or could not be copied onto the drive, so the engine was not ' +
-    'installed. Your files were not changed. Check that the files can be opened and that the drive ' +
-    'is still connected and is not write-protected, then try again.',
+    'Seçtiğiniz dosyalardan biri okunamadı veya sürücüye kopyalanamadı, bu yüzden motor kurulmadı. ' +
+    'Dosyalarınız değiştirilmedi. Dosyaların açılabildiğini, sürücünün hâlâ bağlı olduğunu ve ' +
+    'yazmaya karşı korumalı olmadığını kontrol edin, ardından yeniden deneyin.',
   'updates.engine.file.install':
-    'The AI engine could not be installed, because files on this drive could not be changed. Check ' +
-    'that the drive is still connected and is not write-protected, then try again.',
+    'Yapay zekâ motoru kurulamadı, çünkü bu sürücüdeki dosyalar değiştirilemedi. Sürücünün hâlâ ' +
+    'bağlı olduğunu ve yazmaya karşı korumalı olmadığını kontrol edin, ardından yeniden deneyin.',
   'updates.engine.file.internal':
-    'Something went wrong while the AI engine was being installed, so it was not installed. Please ' +
-    'try again.',
+    'Yapay zekâ motoru kurulurken bir sorun oluştu, bu yüzden motor kurulmadı. Yeniden deneyin.',
   'updates.after.newModels.title.one': '{count} yeni model mevcut',
   'updates.after.newModels.title.other': '{count} yeni model mevcut',
   'updates.after.newModels.item': '{name} ({size})',
@@ -3677,8 +3680,8 @@ export const tr: UiCatalog<'tr'> = {
   'main.dialog.filterAll': 'Tüm dosyalar',
   'main.dialog.importUpdate': 'Dosyadan güncelleme kur',
   'main.dialog.filterUpdate': 'Güncelleme dosyası',
-  'main.dialog.importEngine': 'Install AI engine from a file',
-  'main.dialog.filterEngine': 'AI engine files',
+  'main.dialog.importEngine': 'Yapay zekâ motorunu dosyadan kur',
+  'main.dialog.filterEngine': 'Yapay zekâ motoru dosyaları',
   'main.dialog.helperBlocked.title': 'Güncelleme başlatılamadı.',
   'main.dialog.helperBlocked.text':
     'Güncelleme bu bilgisayarda başlatılamadı. Bu bilgisayardaki bir güvenlik programı (örneğin bir ' +
