@@ -145,6 +145,7 @@ import {
   REPLUG_MS,
   RUNTIME_YAML,
   SPEECH_VARIABLE,
+  VAP_YAML_SHA256,
   VHD_VARIABLE,
   ZIM_VARIABLE,
   type Root,
@@ -7623,8 +7624,9 @@ async function apEngine(r: Row, root: Root): Promise<AppRun> {
 }
 
 /** vAp's update to vB on an engine root (U-B; MS: U-F), as H1's: the import in Settings → Updates, the press, H, T,
- *  CONF-AP, the hook to its end; previous\ holds vAp and the root's runtime-sources.yaml is vB's. Answers the press and the
- *  AP (vB). */
+ *  CONF-AP, the hook to its end; previous\ holds vAp and the root's runtime-sources.yaml is still vAp's: the reconcile never
+ *  writes it (record §6.3, RECONCILE_NEVER_WRITES), only §6.5's refresh after an engine job does (fourChecks reads that;
+ *  walk/p11b-2, run 50772301208, found the first wording wrong). Answers the press and the AP (vB). */
 async function apUpdate(r: Row, root: Root, app: AppRun, uF = false): Promise<{ p: Pressed; ap: AppRun }> {
   const m = walk.manifest
   await page(app).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
@@ -7639,7 +7641,7 @@ async function apUpdate(r: Row, root: Root, app: AppRun, uF = false): Promise<{ 
   expect(hook[0] ?? '', 'the hook\u{2019}s (2a)').toMatch(/ reverified version=\S+ apps=\d starts=\d damaged=0 envelope=verified$/)
   expect(hook.at(-1), 'the hook\u{2019}s (6)').toBe(hookLine('win32', 'release-written', `seen=${VB} by=hook result=written`))
   expect(fileSha(at(root, 'updates', 'previous', exeName(VAP))), 'previous\\ holds vAp').toBe(m.vAp.sha256)
-  expect(fileSha(at(root, ...RUNTIME_YAML.split('/'))), 'the root\u{2019}s runtime-sources.yaml is vB\u{2019}s').toBe(fileSha(join(m.manifests, 'runtime-sources.yaml')))
+  expect(fileSha(at(root, ...RUNTIME_YAML.split('/'))), 'the root\u{2019}s runtime-sources.yaml is still vAp\u{2019}s (the reconcile never writes it, record \u{a7}6.3)').toBe(VAP_YAML_SHA256)
   return { p, ap }
 }
 
@@ -7740,6 +7742,8 @@ async function fileInstall(r: Row | bash.BashRow, app: AppRun, files: readonly s
  * against `before` (the pin folder complete under its marker, no work folder, `win\` and every other folder
  * byte-identical); (4) the app's own engine check: its status names the pin current and Check again (recheckEngine)
  * finds no llama.cpp problem, in the installing session and after a fresh start, which then reads (1) to (3) again.
+ * Before check 4 the root's runtime-sources.yaml is vB's: the done pin-folder job's refresh from the app's bundle (record
+ * §6.5 "The yaml and the notices", drive-definitions.ts), read for up to 2 min, as PF-NOTICE waits for its line.
  * Answers the fresh start.
  */
 async function fourChecks(r: Row | bash.BashRow, root: Root, app: AppRun, before: ReadonlyMap<string, ReadonlyMap<string, string>>, what: string): Promise<AppRun> {
@@ -7748,6 +7752,11 @@ async function fourChecks(r: Row | bash.BashRow, root: Root, app: AppRun, before
   if (r instanceof bash.BashRow) r.note(`runtime/llama.cpp ${what}: ${[...engineFolders(llamaDir(root)).keys()].sort().join(', ') || 'empty'}`)
   else listing(r, root, what)
   expect(pinFolderProblems(llamaDir(root), os, pin, before), `${what}: checks 1 to 3`).toEqual([])
+  const yaml = at(root, ...RUNTIME_YAML.split('/'))
+  const vbYaml = fileSha(join((r instanceof bash.BashRow ? bwalk.manifest() : walk.manifest).manifests, 'runtime-sources.yaml'))
+  const until = Date.now() + 2 * MIN
+  while (fileSha(yaml) !== vbYaml && Date.now() < until) await nap(250)
+  expect(fileSha(yaml), `${what}: the root\u{2019}s runtime-sources.yaml is vB\u{2019}s (\u{a7}6.5\u{2019}s refresh after the job)`).toBe(vbYaml)
   await engineOwn(app, pin, `${what}: check 4 (the installing session)`)
   await r.quit(app)
   const fresh = await engineAgain(r, root, VB, `${r.name}-fresh`)
@@ -7854,7 +7863,8 @@ async function bashApEngine(r: bash.BashRow, root: Root): Promise<AppRun> {
 }
 
 /** vAp's update to vB on a bash engine root (U-B), as H1-bash's: the import, the press, H, T, CONF-AP, the hook to its end
- *  ((2a) and (6) read); previous/ holds vAp and the root's runtime-sources.yaml is vB's. Answers the AP (vB). */
+ *  ((2a) and (6) read); previous/ holds vAp and the root's runtime-sources.yaml is still vAp's (apUpdate's note). Answers
+ *  the AP (vB). */
 async function bashApUpdate(r: bash.BashRow, root: Root, app: AppRun): Promise<AppRun> {
   const m = bwalk.manifest()
   await page(app).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
@@ -7869,7 +7879,7 @@ async function bashApUpdate(r: bash.BashRow, root: Root, app: AppRun): Promise<A
   expect(hook[0] ?? '', 'the hook\u{2019}s (2a)').toMatch(/ reverified version=\S+ apps=\d starts=\d damaged=0 envelope=verified$/)
   expect(hook.at(-1), 'the hook\u{2019}s (6)').toBe(hookLine(r.os, 'release-written', `seen=${VB} by=hook result=written`))
   expect(fileSha(at(root, 'updates', 'previous', bash.appName(r.os, VAP))), 'previous/ holds vAp').toBe(m.vAp.sha256)
-  expect(fileSha(at(root, ...RUNTIME_YAML.split('/'))), 'the root\u{2019}s runtime-sources.yaml is vB\u{2019}s').toBe(fileSha(join(m.manifests, 'runtime-sources.yaml')))
+  expect(fileSha(at(root, ...RUNTIME_YAML.split('/'))), 'the root\u{2019}s runtime-sources.yaml is still vAp\u{2019}s (the reconcile never writes it, record \u{a7}6.3)').toBe(VAP_YAML_SHA256)
   return ap
 }
 
@@ -8653,8 +8663,10 @@ function definitionsState(root: Root): Record<string, string> {
  * neither. Each: a file way install of `win@<P>`, then the file way's answer polled from "done" until the job slot is
  * free (no longer `alreadyRunning`: a second job would be accepted), the `drive-definitions` line, the bytes, the `.tmp`
  * name, and in (i) and (ii) the rename's code read by the walk's own rename of the same bytes over it. (i) and (ii):
- * `written=0 kept=0 failed=1`, the older bytes kept; (iii): `written=1`, the bundle's bytes. The pin folder is reset
- * between them (the offer stands again).
+ * `kept=0 failed=1`, the older bytes kept; (iii): `failed=0`, the bundle's bytes. `written` also counts the yaml: the
+ * update left it vAp's (the reconcile never writes it, record §6.3), so the first case's refresh writes it (vB's bundle;
+ * vAp's bytes are a line of the bundle's table) and the later cases find it vB's already. The pin folder is reset between
+ * them (the offer stands again).
  */
 async function pfNotice(r: Row): Promise<void> {
   const ready = await pfRoot(r)
@@ -8663,6 +8675,8 @@ async function pfNotice(r: Row): Promise<void> {
   const files = await planArchives(r, app)
   const { older, bundle } = noticeBytes()
   const notices = join(root.dir, 'DRIVE-NOTICES.md')
+  const yaml = at(root, ...RUNTIME_YAML.split('/'))
+  const vbYaml = fileSha(join(walk.manifest.manifests, 'runtime-sources.yaml'))
   let step = 3
   for (const how of ['held', 'read-only', 'free'] as const) {
     const label = `PF-NOTICE (${how})`
@@ -8675,6 +8689,8 @@ async function pfNotice(r: Row): Promise<void> {
     if (how === 'held') await r.hold(notices, 'Read')
     if (how === 'read-only') fs.chmodSync(notices, 0o444)
     try {
+      const yamlWrites = fileSha(yaml) === vbYaml ? 0 : 1
+      r.note(`${label}: the yaml before the job is ${yamlWrites === 0 ? 'vB\u{2019}s' : fileSha(yaml) === VAP_YAML_SHA256 ? 'vAp\u{2019}s' : 'neither vAp\u{2019}s nor vB\u{2019}s'}`)
       const off = r.logCount(root)
       const job = await pfFileJob(r, app, files, label)
       const doneAt = Date.now()
@@ -8709,12 +8725,13 @@ async function pfNotice(r: Row): Promise<void> {
         r.note(`${label}: the rename\u{2019}s code on this medium (the walk\u{2019}s own rename of the same bytes over it): ${code}`)
         r.run.fact(`part 6 ${label}: the rename\u{2019}s code ${code}`)
         expect(code, `${label}: a rename over it is refused`).not.toBe('went through')
-        expect(countsOf(line), `${label}: the drive-definitions line`).toEqual({ written: 0, kept: 0, failed: 1 })
+        expect(countsOf(line), `${label}: the drive-definitions line`).toEqual({ written: yamlWrites, kept: 0, failed: 1 })
         expect(fileSha(notices), `${label}: the older bytes kept`).toBe(createHash('sha256').update(older).digest('hex'))
       } else {
-        expect(countsOf(line), `${label}: the drive-definitions line`).toEqual({ written: 1, kept: 0, failed: 0 })
+        expect(countsOf(line), `${label}: the drive-definitions line`).toEqual({ written: yamlWrites + 1, kept: 0, failed: 0 })
         expect(fileSha(notices), `${label}: the bundle\u{2019}s bytes`).toBe(createHash('sha256').update(bundle).digest('hex'))
       }
+      expect(fileSha(yaml), `${label}: the yaml is vB\u{2019}s after the refresh`).toBe(vbYaml)
     } finally {
       if (how === 'read-only') fs.chmodSync(notices, 0o666)
       if (how === 'held') await releaseHolds(r)
