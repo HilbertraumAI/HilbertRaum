@@ -71,7 +71,8 @@
 //      points each; NOT WALKED without U-F) and TB-E (two timed downloads of b12110 on the stick), spike 6's parts A and
 //      B, the box's only. About 3 h 45 on the box (EI with every moment tried three times: 4 h 45); windows-2025 runs EF,
 //      ED, EI and EG (about 1 h 15), windows-11-arm EF and ED (the x64 app under emulation, the x64 archives), macOS and
-//      Linux RN, ED and EF (below);
+//      Linux RN, ED and EF (below), and (P11b T11.6 round 4b-3, cut B) in their own step XF-PIN, XF-R5 and XF-RM, each on
+//      its own exFAT image a GitHub-hosted runner makes (Linux without the kernel's exfat driver: NOT WALKED);
 // HILBERTRAUM_UPDATE_WALK_LAST (3 to 8, default 3) names the walk's last part: the final teardown runs at its end (only
 // when every row of every part up to it passed in this run), and part 5 keeps its TM-F root while the last part is later.
 // Parts 1 to 3 use part 0's run folder (HILBERTRAUM_UPDATE_WALK_RUN, or the only one). Part 0 with
@@ -4081,7 +4082,7 @@ const VB_RE = VB.replace(/\./g, '\\.')
 
 /** design.md §5.2: a race not reached in three tries passes, labelled so, naming the scripts' cases that test the states
  *  its moment leaves. */
-function notReached(r: Row, what: string, cases: string): void {
+function notReached(r: Row | bash.BashRow, what: string, cases: string): void {
   r.note(`NOT REACHED (design.md \u{a7}5.2): ${what} was not reached in three tries on the measured PC; the states it leaves are tested by the scripts' cases (${cases})`)
 }
 
@@ -8992,9 +8993,10 @@ async function bashEngineStart(r: bash.BashRow, root: Root, version: string): Pr
 
 /** vAp's own install in release 1's mode on a bash root (RN-APFS's "R1's own install", C39): the network window for the
  *  job only, the llama.cpp family only, each archive logged; then `<os>/` holds vAp's pin and no pin folder stands. The
- *  run's first one is kept as the run's copy (`bashSeedDir`). Answers vAp, still running, and its log tail after the
- *  install. */
-async function bashOwnInstall(r: bash.BashRow, root: Root): Promise<{ app: AppRun; log: string[] }> {
+ *  run's first one is kept as the run's copy (`bashSeedDir`), unless `keepSeed` is false (round 4b-3: an install on an
+ *  exFAT image, whose links the app copied, is never the copy the runner's-disk rows start from). Answers vAp, still
+ *  running, and its log tail after the install. */
+async function bashOwnInstall(r: bash.BashRow, root: Root, keepSeed = true): Promise<{ app: AppRun; log: string[] }> {
   const from = pinsFrom(r)
   const os = engineOsOf(r)
   const app = await bashEngineStart(r, root, VAP)
@@ -9010,7 +9012,7 @@ async function bashOwnInstall(r: bash.BashRow, root: Root): Promise<{ app: AppRu
     .eval<string[]>('window.api.getLogTail()', 30_000)
     .catch((err: unknown) => [`${LOG_NOT_READ}: ${String(err)}`])
   const seed = bashSeedDir(r)
-  if (!fs.existsSync(seed)) {
+  if (keepSeed && !fs.existsSync(seed)) {
     fs.mkdirSync(dirname(seed), { recursive: true })
     fs.cpSync(osDirOf(r, root), seed, COPY_ENGINE)
     r.note(`vAp\u{2019}s ${os}/ kept as the run\u{2019}s copy for the later rows`)
@@ -9033,12 +9035,13 @@ async function bashApEngine(r: bash.BashRow, root: Root): Promise<AppRun> {
 
 /** vAp's update to vB on a bash engine root (U-B), as H1-bash's: the import, the press, H, T, CONF-AP, the hook to its end
  *  ((2a) and (6) read); previous/ holds vAp and the root's runtime-sources.yaml is as before the update (apUpdate's note).
- *  Answers the AP (vB). */
-async function bashApUpdate(r: bash.BashRow, root: Root, app: AppRun): Promise<AppRun> {
+ *  `afterImport` (round 4b-3, XF-PIN's CF61-a) reads the staged import before the press. Answers the AP (vB). */
+async function bashApUpdate(r: bash.BashRow, root: Root, app: AppRun, opts: { afterImport?: () => void } = {}): Promise<AppRun> {
   const m = bwalk.manifest()
   const yamlBefore = yamlOf(r, root, 'before the update')
   await page(app).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
   await bashImport(r, root, app, 'U-B')
+  opts.afterImport?.()
   const p = await bashPress(r, root, app, 'U-B', { from: 'vAp' })
   expect(bash.checkH(p.f, r.since(root, p.f.offset)), 'H').toEqual([])
   expect(await bashWaitT(r, p), 'T').toEqual([])
@@ -9132,6 +9135,12 @@ async function ef(r: Row | bash.BashRow): Promise<void> {
  *  download's work folder seen; then the four checks. Round 4: on macOS and Linux too (ED-m, ED-l). */
 async function ed(r: Row | bash.BashRow): Promise<void> {
   const { root, app } = await updatedRootOf(r)
+  await pinDownload(r, root, app, 'ED')
+}
+/** ED's download into the pin folder on an updated root with the offer standing (round 4b-3: XF-PIN's too, on exFAT): the
+ *  plan's archives logged, the network window for the job only, the work folders watched every 50 ms (the download's
+ *  came, no other name), then the four checks. Answers the four checks' fresh start. */
+async function pinDownload(r: Row | bash.BashRow, root: Root, app: AppRun, what: string): Promise<AppRun> {
   const pin = pinsTo(r).pin
   const plan = await enginePlan(app, UPDATE)
   const bytes = noteDownload(r, plan, pinsTo(r))
@@ -9139,17 +9148,373 @@ async function ed(r: Row | bash.BashRow): Promise<void> {
   const watch = watchEngineFolders(llamaDir(root), engineOsOf(r), pin)
   watchers.add(() => void watch.stop())
   const t0 = Date.now()
-  const job = await netWindow(r, root, app, 'ED: the engine update by download', async () => jobEnd(r, app, started(await jobStart(r, app, UPDATE)).jobId, testBudgetMs(30 * MIN)))
+  const job = await netWindow(r, root, app, `${what}: the engine update by download`, async () => jobEnd(r, app, started(await jobStart(r, app, UPDATE)).jobId, testBudgetMs(30 * MIN)))
   const seen = watch.stop()
-  r.run.time('ED: the download way (start to done)', Date.now() - t0, root.leg)
-  r.note(`ED: the work folders seen (50 ms polls): ${JSON.stringify(seen)}; the job ${JSON.stringify(job)}`)
-  r.run.fact(`part 8 ED: ${bytes} bytes of llama.cpp ${pin} by the plan (${plan.items.map((i) => i.backend).join(', ')})`)
-  expect([job.status, job.unverified ?? false], 'ED: done, its archives\u{2019} sha256 the pins\u{2019}').toEqual(['done', false])
-  expect(seen.download, 'ED: the download\u{2019}s work folder came').not.toBeNull()
-  expect(seen.others, 'ED: no other name beside the pin folder\u{2019}s work folders').toEqual([])
+  r.run.time(`${what}: the download way (start to done)`, Date.now() - t0, root.leg)
+  r.note(`${what}: the work folders seen (50 ms polls): ${JSON.stringify(seen)}; the job ${JSON.stringify(job)}`)
+  r.run.fact(`part 8 ${what}: ${bytes} bytes of llama.cpp ${pin} by the plan (${plan.items.map((i) => i.backend).join(', ')})`)
+  expect([job.status, job.unverified ?? false], `${what}: done, its archives\u{2019} sha256 the pins\u{2019}`).toEqual(['done', false])
+  expect(seen.download, `${what}: the download\u{2019}s work folder came`).not.toBeNull()
+  expect(seen.others, `${what}: no other name beside the pin folder\u{2019}s work folders`).toEqual([])
   r.step(3)
-  await fourChecks(r, root, app, before, 'ED')
+  const fresh = await fourChecks(r, root, app, before, what)
   r.step(4)
+  return fresh
+}
+
+// ---- Part 8 on an exFAT image (P11b T11.6 round 4b-3, cut B; rulings 3 K-O1; T11.0b draft §4 "Runners"): the macOS and
+// Linux visit steps a GitHub runner can walk on an exFAT file system, each row on its own image (bash.BashRow.image:
+// macOS hdiutil, Linux a loop device and the kernel's exfat driver; made only on a GitHub-hosted runner, in the run's
+// images folder under RUNNER_TEMP; detached and removed by CLEAN, nothing left attached). A Linux runner that cannot
+// mount exFAT with the kernel's own driver makes each row NOT WALKED, with its reason, and fails none. No row starts a
+// model (rulings 3 fact 1): the "files damaged" verdict comes from a start's own engine check (`bashVerdict`).
+
+/** The row's exFAT image and a vAp root on it, the start file run once (macOS: it unpacks vAp); null when the row is NOT
+ *  WALKED here (its reason noted, and a host fact). */
+async function imageRoot(r: bash.BashRow): Promise<Root | null> {
+  const image = await r.image()
+  if ('notWalked' in image) {
+    r.note(`${r.name} NOT WALKED: ${image.notWalked}`)
+    r.run.fact(`part 8 ${r.name} (${r.os}) NOT WALKED: ${image.notWalked}`)
+    return null
+  }
+  const root = r.root({ exe: 'vAp', image })
+  await r.quit(await r.sf(root, VAP))
+  return root
+}
+/** macOS keeps extended attributes on exFAT in AppleDouble files (`._<name>`): listed apart, noted, never counted. */
+const appleDouble = (r: bash.BashRow, name: string): boolean => r.os === 'darwin' && name.startsWith('._')
+/** The app's log tail (at most 200 lines; LOG_NOT_READ's line when it could not be read). */
+const bashLogTail = (app: AppRun): Promise<string[]> =>
+  page(app)
+    .eval<string[]>('window.api.getLogTail()', 30_000)
+    .catch((err: unknown) => [`${LOG_NOT_READ}: ${String(err)}`])
+
+/** Release 1's mode on exFAT (T11.0b r2-3 and Mc-7B; T11.3l 6.9): `<os>/` whole under vAp's marker, each file it records
+ *  its sha256. Linux: no link (the kernel's exfat holds none) and at least one "links copied" line (the app's copy of the
+ *  archive's links after tar failed, runtime-download.ts:2729); macOS (its exFAT driver keeps links in its own way): links and
+ *  lines counted and written, never asserted. */
+function exfatInstall(r: bash.BashRow, root: Root, log: readonly string[], what: string): void {
+  const os = engineOsOf(r)
+  const dir = osDirOf(r, root)
+  const links = [...(engineFolders(llamaDir(root)).get(os)?.values() ?? [])].filter((v) => v.startsWith('link ')).length
+  const copied = log.filter((l) => l.includes('links copied'))
+  r.note(`${what}: ${os}/ on exFAT holds ${links} link(s); ${copied.length} "links copied" line(s) in the log tail${copied.length === 0 ? '' : `: ${copied[0]}`}`)
+  r.run.fact(`part 8 ${r.name} (${os}): ${what}: ${links} link(s) in ${os}/ on exFAT, ${copied.length} "links copied" line(s)`)
+  expect([stateOf(dir), markerOf(dir)?.version], `${what}: ${os}/ whole under vAp\u{2019}s marker`).toEqual(['whole', pinsFrom(r).pin])
+  expect(markerMismatches(dir), `${what}: each file ${os}/\u{2019}s marker records, its sha256`).toEqual([])
+  if (r.os === 'linux') {
+    expect(links, `${what}: no link in ${os}/ on exFAT`).toBe(0)
+    expect(copied.length, `${what}: the archive\u{2019}s links copied (a "links copied" line)`).toBeGreaterThan(0)
+  }
+}
+
+/** CF61-a (T11.3m :448-459; CF-61, the import's folder fsyncs on exFAT): after the import `updates/staging` holds one
+ *  `<vB>` folder (nothing named `.incoming-…`), which holds `files/`, the envelope, staged.txt and staged.json and no
+ *  `.tmp` name; one import-staged line of vB since `offset`. Answers the problems. */
+function stagingProblems(r: bash.BashRow, root: Root, offset: number): string[] {
+  const p: string[] = []
+  const names = (dir: string): string[] => {
+    const all = fs.existsSync(dir) ? fs.readdirSync(dir) : []
+    const apple = all.filter((n) => appleDouble(r, n))
+    if (apple.length > 0) r.note(`CF61-a: AppleDouble names in ${basename(dir)}: ${apple.join(', ')}`)
+    return all.filter((n) => !apple.includes(n)).sort()
+  }
+  const staging = at(root, 'updates', 'staging')
+  const top = names(staging)
+  const inV = names(join(staging, VB))
+  r.note(`CF61-a: updates/staging holds ${top.join(', ') || 'nothing'}; ${VB}/ holds ${inV.join(', ') || 'nothing'}`)
+  if (top.length !== 1 || top[0] !== VB) p.push(`staging holds ${top.join(', ') || 'nothing'}, not one ${VB} folder`)
+  for (const want of ['files', 'hilbertraum-release.dsse.json', 'staged.txt', 'staged.json']) if (!inV.includes(want)) p.push(`${VB}/ lacks ${want}`)
+  if (inV.includes('files') && !fs.statSync(join(staging, VB, 'files')).isDirectory()) p.push(`${VB}/files is no folder`)
+  const tmp = inV.filter((n) => n.endsWith('.tmp'))
+  if (tmp.length > 0) p.push(`${VB}/ holds ${tmp.join(', ')}`)
+  const staged = r.since(root, offset).filter((l) => bash.osLine(r.os, l, appWriter, 'import-staged', `version=${VB}`))
+  r.note(`CF61-a: ${staged.join(' / ') || 'no import-staged line'}`)
+  if (staged.length !== 1) p.push(`${staged.length} import-staged lines of ${VB}`)
+  return p
+}
+
+/**
+ * XF-PIN (round 4b-3; T11.0b r2-3, r1-4, Mc-1's CF61-a and CF61-b; a-r4-m7): part 8's download way on an exFAT root. vAp's
+ * own install there (release 1's mode; `exfatInstall`); the update to vB, CF61-a read after the import (`stagingProblems`)
+ * and CF61-b after the press (one handoff-spawned, then one handoff-started, its ms written; checkH counts them too);
+ * vB's download of its pin into `<os>@<pin>` (`pinDownload`: the work folders, the four checks); r1-4 (`pinInside`): the
+ * pin folder reads inside runtime/llama.cpp; a case-changed spelling's read is written, never asserted.
+ */
+async function xfPin(r: bash.BashRow): Promise<void> {
+  const root = await imageRoot(r)
+  if (root === null) return
+  const os = engineOsOf(r)
+  const { app: vap, log } = await bashOwnInstall(r, root, false)
+  exfatInstall(r, root, log, 'XF-PIN: vAp\u{2019}s own install')
+  r.step(1)
+  const offset = r.logCount(root)
+  const ap = await bashApUpdate(r, root, vap, { afterImport: () => expect(stagingProblems(r, root, offset), 'CF61-a: the staged import on exFAT').toEqual([]) })
+  const lines = r.since(root, offset)
+  const spawned = lines.filter((l) => bash.osLine(r.os, l, appWriter, 'handoff-spawned', `version=${VB}`))
+  const handed = lines.filter((l) => bash.osLine(r.os, l, appWriter, 'handoff-started', `version=${VB}`))
+  const ms = handed.length === 1 ? (/ ms=(\d+)( |$)/.exec(handed[0]!)?.[1] ?? null) : null
+  r.note(`CF61-b: ${[...spawned, ...handed].join(' / ') || 'no hand-off line'}`)
+  r.run.fact(`part 8 XF-PIN (${os}): CF61-b handoff-started ms=${String(ms)} on exFAT`)
+  expect([spawned.length, handed.length, ms !== null], 'CF61-b: one handoff-spawned, one handoff-started with its ms').toEqual([1, 1, true])
+  expect(lines.findIndex((l) => spawned.includes(l)), 'CF61-b: handoff-spawned before handoff-started').toBeLessThan(lines.findIndex((l) => handed.includes(l)))
+  await r.quit(ap)
+  const app = await bashEngineStart(r, root, VB)
+  await expectOffer(r, app)
+  r.step(2)
+  const fresh = await pinDownload(r, root, app, 'XF-PIN')
+  const name = pinName(pinsTo(r).pin, os)
+  pinInside(r, root, name)
+  const other = realInside(llamaDir(root), name.toUpperCase())
+  r.note(`r1-4 (exFAT): the case-changed spelling ${name.toUpperCase()} reads ${other.verdict} (realpathSync.native: ${other.real === null ? 'none' : redact(other.real)})`)
+  await r.quit(fresh)
+  r.step(5)
+}
+
+/** A top-level library `<os>/`'s marker records (a `.dylib` or `.so`), the stand-in's file to move aside. */
+function standInLib(r: bash.BashRow, root: Root): string {
+  const keys = Object.keys(markerOf(osDirOf(r, root))?.binaries ?? {})
+  const lib = keys.filter((k) => !k.includes('/') && /\.(dylib|so)$|\.so\.\d/.test(k)).sort()[0]
+  if (lib === undefined) throw new Error(`${engineOsOf(r)}/\u{2019}s marker records no library: ${keys.join(', ')}`)
+  return lib
+}
+/**
+ * The reinstall stand-in's verdict without a model (round 4b-3; `verdict`'s, whose model start no runner makes): a
+ * library `<os>/`'s marker records moved aside within the root (`hr-walk-aside/`, the same file system), then a fresh
+ * bare start of `version`. Its engine check at startup verifies the engine's files before it spawns anything
+ * (engine-health.ts startEngineCheck, gpu.ts probeGpuDevices, binary-verifier.ts verifyBinaryBeforeSpawn) and reports
+ * "files damaged" (engine-load.ts reportDamagedEngineFiles), not `afterInstall` (no copy installed in this session), so
+ * Install the AI engine again is admitted (registerEngineIpc `repairable`). Answers the app and `back`, which moves the
+ * library back once: the caller's, right before the job (no later check may clear the verdict first); on a failure here
+ * it is moved back at once.
+ */
+async function bashVerdict(r: bash.BashRow, root: Root, version: string): Promise<{ app: AppRun; back: () => void }> {
+  const lib = standInLib(r, root)
+  const file = join(osDirOf(r, root), lib)
+  const away = join(root.dir, 'hr-walk-aside', lib)
+  fs.mkdirSync(dirname(away), { recursive: true })
+  fs.renameSync(file, away)
+  let aside = true
+  const back = (): void => {
+    if (!aside) return
+    aside = false
+    fs.renameSync(away, file)
+  }
+  try {
+    const app = await bashEngineStart(r, root, version)
+    const until = Date.now() + 2 * MIN
+    let problems = await problemsOf(app)
+    while (!problems.some((p) => p.family === 'llama_cpp' && p.reason === 'files-damaged') && Date.now() < until) {
+      await nap(500)
+      problems = await problemsOf(app)
+    }
+    r.note(`the stand-in\u{2019}s verdict without a model (${lib} moved aside, a fresh start): ${JSON.stringify(problems)}`)
+    expect(problems.some((p) => p.family === 'llama_cpp' && p.reason === 'files-damaged' && p.afterInstall !== true), 'the "files damaged" verdict, not afterInstall').toBe(true)
+    return { app, back }
+  } catch (err) {
+    back()
+    throw err
+  }
+}
+/** T11.3l 6.9's and T11.3m 7B's siblings beside `<os>/`: `<os>@b99999`, a marked copy of it (its links as written), and
+ *  `<os>@b99999.new`, one library of it. Answers their trees (`engineFolders`) for the end's comparison. */
+function bashSiblings(r: bash.BashRow, root: Root): Map<string, ReadonlyMap<string, string>> {
+  const os = engineOsOf(r)
+  const dir = osDirOf(r, root)
+  const names = [`${os}@b99999`, `${os}@b99999.new`]
+  fs.cpSync(dir, join(llamaDir(root), names[0]!), { ...COPY_ENGINE, filter: (src) => !appleDouble(r, basename(src)) })
+  fs.mkdirSync(join(llamaDir(root), names[1]!))
+  const lib = standInLib(r, root)
+  fs.copyFileSync(join(dir, lib), join(llamaDir(root), names[1]!, lib), fs.constants.COPYFILE_EXCL)
+  const tree = engineFolders(llamaDir(root))
+  r.note(`the siblings ${names.join(' and ')} made: ${names.map((n) => `${tree.get(n)?.size ?? 0} entries`).join(', ')}`)
+  return new Map(names.map((n) => [n, tree.get(n)!]))
+}
+/** XF-R5's and XF-RM's end (T11.3l 6.9 (4), T11.3m 7B): `<os>/` whole under vAp's marker, each file it records its sha256
+ *  (its `cpu/` net's too), Linux: no link; no `<os>.new` or `.old` and no other name under runtime/llama.cpp (AppleDouble
+ *  names noted, not counted); the siblings as they were. Answers the tree. */
+function osChecks(r: bash.BashRow, root: Root, siblings: ReadonlyMap<string, ReadonlyMap<string, string>>, what: string): Map<string, Map<string, string>> {
+  const os = engineOsOf(r)
+  const dir = osDirOf(r, root)
+  const tree = engineFolders(llamaDir(root))
+  const apple = [...tree.keys()].filter((n) => appleDouble(r, n))
+  if (apple.length > 0) r.note(`${what}: AppleDouble names in runtime/llama.cpp: ${apple.join(', ')}`)
+  const names = [...tree.keys()].filter((n) => !apple.includes(n)).sort()
+  r.note(`${what}: runtime/llama.cpp holds ${names.join(', ') || 'nothing'}`)
+  expect(names, `${what}: ${os}/ and the siblings, nothing else`).toEqual([os, ...siblings.keys()].sort())
+  expect([stateOf(dir), markerOf(dir)?.version], `${what}: ${os}/ whole under vAp\u{2019}s marker`).toEqual(['whole', pinsFrom(r).pin])
+  expect(markerMismatches(dir), `${what}: each file ${os}/\u{2019}s marker records, its sha256`).toEqual([])
+  if (fs.existsSync(join(dir, 'cpu'))) expect(markerMismatches(join(dir, 'cpu')), `${what}: each file ${os}/cpu\u{2019}s marker records, its sha256`).toEqual([])
+  if (r.os === 'linux') expect([...tree.get(os)!.values()].filter((v) => v.startsWith('link ')).length, `${what}: no link in ${os}/ on exFAT`).toBe(0)
+  for (const [name, files] of siblings) expect(tree.get(name), `${what}: the sibling ${name} as it was`).toEqual(files)
+  return tree
+}
+
+/**
+ * XF-R5 (round 4b-3; T11.3m 7B's R5 and T11.3l 6.9 and [V]; T11.0b Mc-7B, L-6b): Install the AI engine again on an exFAT
+ * root with two siblings beside `<os>/` that no job may touch. vAp's own install there (`exfatInstall`), the siblings
+ * (`bashSiblings`), the verdict without a model (`bashVerdict`), the library back, the reinstall to its end in the network
+ * window; then `osChecks` (Linux: the archive's links copied again), the app's own engine check in the installing
+ * session and after a fresh start, which changes no engine folder.
+ */
+async function xfR5(r: bash.BashRow): Promise<void> {
+  const root = await imageRoot(r)
+  if (root === null) return
+  const pin = pinsFrom(r).pin
+  const { app: first, log } = await bashOwnInstall(r, root, false)
+  exfatInstall(r, root, log, 'XF-R5: vAp\u{2019}s own install')
+  await r.quit(first)
+  const siblings = bashSiblings(r, root)
+  r.step(1)
+  const { app, back } = await bashVerdict(r, root, VAP)
+  const t0 = Date.now()
+  const job = await (async () => {
+    try {
+      return await netWindow(r, root, app, 'XF-R5: Install the AI engine again', async () => {
+        back()
+        return jobEnd(r, app, started(await jobStart(r, app, REINSTALL)).jobId, testBudgetMs(30 * MIN))
+      })
+    } finally {
+      back()
+    }
+  })()
+  r.run.time('XF-R5: the reinstall on exFAT (start to done)', Date.now() - t0, root.leg)
+  expect([job.status, job.unverified ?? false], 'XF-R5: the reinstall done, its archives\u{2019} sha256 the pins\u{2019}').toEqual(['done', false])
+  r.step(2)
+  exfatInstall(r, root, await bashLogTail(app), 'XF-R5: the reinstall')
+  const tree = osChecks(r, root, siblings, 'XF-R5 after the reinstall')
+  await engineOwn(app, pin, 'XF-R5: the app\u{2019}s own engine check (the installing session)')
+  await r.quit(app)
+  const fresh = await bashEngineStart(r, root, VAP)
+  await engineOwn(fresh, pin, 'XF-R5: the app\u{2019}s own engine check (a fresh start)')
+  expect(engineFolders(llamaDir(root)), 'XF-R5: a fresh start changes no engine folder').toEqual(tree)
+  await r.quit(fresh)
+  r.step(3)
+}
+
+/** `<os>`, `<os>.new` and `<os>.old` as the next start judges them (`layoutOf`'s, with the bash system's names), for
+ *  `recoveryOf`. */
+function bashLayoutOf(r: bash.BashRow, root: Root): Layout {
+  const dir = (suffix: '' | '.new' | '.old'): string => `${osDirOf(r, root)}${suffix}`
+  const v = (suffix: '' | '.new' | '.old'): string | null => markerOf(dir(suffix))?.version ?? null
+  return { win: stateOf(dir('')), next: stateOf(dir('.new')), old: stateOf(dir('.old')), versions: { win: v(''), next: v('.new'), old: v('.old') } }
+}
+/** XF-RM's points by MOMENT_CASES' names (RM-1d: the delete of `.old`). */
+const XF_RM_CASES: Record<bash.KillPoint, Moment> = { '1a': '1a', '1b': '1b', '1c': '1c', '1d': '1d-old' }
+
+/**
+ * One XF-RM try at `point` (T11.3m RM-a to RM-e, T11.3l 6.10 W-a to W-d): the verdict (`bashVerdict`), a watcher on the
+ * engine folder's picture every 5 ms (bash.enginePicture), Install the AI engine again in the network window, and at
+ * the watcher's trigger (bash.momentTrigger; RM-1a TAR_LEAD_MS later, while tar writes) the start's whole process group
+ * killed (`killGroup`: the lists' `pkill -9 -x HilbertRaum; pkill -9 -x tar`). The picture once the group is gone is a
+ * hit or a miss (bash.momentHit, the lists' pictures). Then the next start: its recovery line as `recoveryOf` says, no
+ * `.new` or `.old` within 60 s, `<os>/` whole under vAp's marker, every marked copy's files as their marker records.
+ * A try whose job ended before its trigger is a miss with no kill. Answers whether the try hit.
+ */
+async function xfRmTry(r: bash.BashRow, root: Root, point: bash.KillPoint, t: number): Promise<boolean> {
+  const os = engineOsOf(r)
+  const dir = llamaDir(root)
+  const label = `XF-RM ${point} try ${t}`
+  const { app, back } = await bashVerdict(r, root, VAP)
+  const tree = bash.treeOf(app.mainPid)
+  const strike: { fired: number | null; at: number | null; alive: boolean } = { fired: null, at: null, alive: false }
+  let lead: NodeJS.Timeout | null = null
+  const kill = (): void => {
+    if (strike.at !== null) return
+    strike.alive = r.killGroup(app)
+    strike.at = Date.now()
+  }
+  const watch = setInterval(() => {
+    if (strike.fired !== null || !bash.momentTrigger(point, bash.enginePicture(dir, os))) return
+    strike.fired = Date.now()
+    clearInterval(watch)
+    if (point === '1a') lead = setTimeout(kill, TAR_LEAD_MS)
+    else kill()
+  }, 5)
+  const stopWatch = (): void => {
+    clearInterval(watch)
+    if (lead !== null) clearTimeout(lead)
+  }
+  watchers.add(stopWatch)
+  const t0 = Date.now()
+  const last: { job: EngineJob | null } = { job: null }
+  try {
+    await netWindow(r, root, app, label, async () => {
+      back()
+      const id = started(await jobStart(r, app, REINSTALL)).jobId
+      const until = Date.now() + MOMENT_MS
+      while (strike.at === null && Date.now() < until) {
+        const s = await page(app)
+          .eval<EngineJob>(`window.api.getEngineJob(${JSON.stringify(id)})`, 30_000)
+          .catch(() => null)
+        if (s !== null) last.job = s
+        if (s !== null && TERMINAL.includes(s.status) && strike.fired === null) break
+        await nap(100)
+      }
+    })
+  } finally {
+    back()
+    stopWatch()
+  }
+  if (strike.at === null) {
+    r.note(`${label}: MOMENT MISSED, the watcher never fired (the job ${last.job === null ? 'not read' : `${last.job.status}${last.job.error === null ? '' : ` (${last.job.error})`}`}); no kill`)
+    await r.quit(app)
+    return false
+  }
+  const gone = Date.now() + hangBudgetMs(10_000)
+  while (tree.some(bash.alivePid) && Date.now() < gone) await nap(50)
+  const left = tree.filter(bash.alivePid)
+  for (const pid of left) bash.killTree(pid)
+  app.page?.close()
+  app.page = null
+  const picture = bash.enginePicture(dir, os)
+  const hit = bash.momentHit(point, picture)
+  const l = bashLayoutOf(r, root)
+  r.note(
+    `${label}: the watcher fired ${strike.fired! - t0} ms after the job\u{2019}s window opened, the group killed ${strike.at - strike.fired!} ms later (its main ${strike.alive ? 'alive' : 'gone already'}; ${left.length} process(es) left after it, killed); the picture ${JSON.stringify(picture)}: ${hit ? 'a hit' : 'a miss'}; the layout ${JSON.stringify(l)}`
+  )
+  for (const d of ['', '.new', '.old']) expect(markerMismatches(`${osDirOf(r, root)}${d}`), `${label}: a marker never stands over a short or other file (${os}${d})`).toEqual([])
+  const want = recoveryOf(l)
+  const next = await r.bare(root, VAP)
+  await english(next)
+  const log = await bashLogTail(next)
+  await toShell(r, next)
+  await setNetwork(page(next), false)
+  if (want.line !== null) expect(log.some((x) => x.includes(want.line!)), `${label}: the next start\u{2019}s recovery line: ${want.line}`).toBe(true)
+  const until = Date.now() + 60_000
+  while ((fs.existsSync(`${osDirOf(r, root)}.new`) || fs.existsSync(`${osDirOf(r, root)}.old`)) && Date.now() < until) await nap(500)
+  const after = bashLayoutOf(r, root)
+  r.note(`${label}: after the next start ${JSON.stringify(after)} (expected ${String(want.version)})`)
+  expect([after.win, after.versions.win, after.next, after.old], `${label}: the next start leaves ${os}/ whole under vAp\u{2019}s marker and no leftovers`).toEqual(['whole', want.version ?? pinsFrom(r).pin, 'absent', 'absent'])
+  expect(markerMismatches(osDirOf(r, root)), `${label}: each file ${os}/\u{2019}s marker records, its sha256`).toEqual([])
+  await r.quit(next)
+  return hit
+}
+
+/**
+ * XF-RM (round 4b-3; T11.3m RM-1a to RM-1d with RM-e, T11.3l 6.10; T11.0b Mc-7B's RM half): the engine swap killed at its
+ * four points on an exFAT root, siblings beside `<os>/`. vAp's own install there (`exfatInstall`), the siblings, then
+ * each point tried up to TRIES times (`xfRmTry`); a point not hit in TRIES tries is NOT REACHED in design.md §5.2's words
+ * (`notReached`) and fails nothing. At the end `osChecks`.
+ */
+async function xfRm(r: bash.BashRow): Promise<void> {
+  const root = await imageRoot(r)
+  if (root === null) return
+  const { app: first, log } = await bashOwnInstall(r, root, false)
+  exfatInstall(r, root, log, 'XF-RM: vAp\u{2019}s own install')
+  await r.quit(first)
+  const siblings = bashSiblings(r, root)
+  r.step(1)
+  let step = 1
+  for (const point of ['1a', '1b', '1c', '1d'] as const) {
+    let hit = false
+    for (let t = 1; t <= TRIES && !hit; t++) hit = await xfRmTry(r, root, point, t)
+    r.run.fact(`part 8 XF-RM (${engineOsOf(r)}): RM-${point} ${hit ? 'hit' : 'NOT REACHED'} on exFAT`)
+    if (!hit) notReached(r, `XF-RM ${point}`, MOMENT_CASES[XF_RM_CASES[point]])
+    r.step(++step)
+  }
+  osChecks(r, root, siblings, 'XF-RM at its end')
 }
 
 /**
@@ -9541,7 +9906,7 @@ async function avJob(r: Row, job: EngineJob | { refused: string }, what: string)
 }
 /** r1-4 (T8.8 r1 :152-153): `name` (the pin folder by default) reads inside `runtime\llama.cpp`, spelled as the app spells
  *  the root (its subst letter); the real path the medium answers is noted. */
-function pinInside(r: Row, root: Root, name = pinName(toPins().pin)): void {
+function pinInside(r: Row | bash.BashRow, root: Root, name = pinName(toPins().pin)): void {
   const read = realInside(at(root, 'runtime', 'llama.cpp'), name)
   r.note(`r1-4: ${name} reads ${read.verdict} (realpathSync.native: ${read.real === null ? 'none' : redact(read.real)})`)
   expect(read.verdict, `r1-4: ${name} reads inside runtime\\llama.cpp`).toBe('inside')
@@ -10462,7 +10827,7 @@ async function tbE(r: Row): Promise<void> {
   await r.quit(app)
 }
 
-describe.runIf(part('8'))('update walk part 8: the engines after an update (P11b T11.6; the box and windows-2025, three rows on macOS and Linux)', () => {
+describe.runIf(part('8'))('update walk part 8: the engines after an update (P11b T11.6; the box and windows-2025, three rows on macOS and Linux, three more on their exFAT images)', () => {
   // The final teardown (when part 8 is the last part) goes before the part's hooks (finalTeardown).
   const track = finalTeardown('8')
   partHooks('8')
@@ -10480,6 +10845,33 @@ describe.runIf(part('8'))('update walk part 8: the engines after an update (P11b
   )
   it('EF: the file way with the network off, the four checks', BASH ? () => bashRow('EF', ef) : track('EF', ef), testBudgetMs(40 * MIN))
   it('ED: the download way, the network on for the job only, the four checks', BASH ? () => bashRow('ED', ed) : track('ED', ed), testBudgetMs(40 * MIN))
+  // Round 4b-3 (cut B; rulings 3 K-O1): the macOS and Linux visit steps on an exFAT image a GitHub-hosted runner makes
+  // (bash.IMAGE_ROWS, bash-only rows outside PART_ROWS, walked by the bash jobs' own step after RN, EF and ED); the
+  // Windows side skips them. On a Linux runner whose kernel does not mount the image as exfat each is NOT WALKED, written.
+  it(
+    'XF-PIN: on an exFAT image, vAp\u{2019}s own install, the update with its folder fsyncs (CF-61), the download into the pin folder, r1-4 (macOS and Linux runners)',
+    (ctx) => {
+      if (!BASH) ctx.skip('the macOS and Linux jobs\u{2019} row')
+      return bashRow('XF-PIN', xfPin)
+    },
+    testBudgetMs(40 * MIN)
+  )
+  it(
+    'XF-R5: on an exFAT image, Install the AI engine again beside two siblings, the verdict without a model (macOS and Linux runners; T11.3m 7B, T11.3l 6.9)',
+    (ctx) => {
+      if (!BASH) ctx.skip('the macOS and Linux jobs\u{2019} row')
+      return bashRow('XF-R5', xfR5)
+    },
+    testBudgetMs(30 * MIN)
+  )
+  it(
+    'XF-RM: on an exFAT image, the engine swap killed at its four points and the next start\u{2019}s recovery (macOS and Linux runners; T11.3m RM, T11.3l 6.10)',
+    (ctx) => {
+      if (!BASH) ctx.skip('the macOS and Linux jobs\u{2019} row')
+      return bashRow('XF-RM', xfRm)
+    },
+    testBudgetMs(60 * MIN)
+  )
   it('EI: the file way cut off at the stage, by a kill and by a quit; the next start and a re-install', track('EI', ei), testBudgetMs(120 * MIN))
   it('EG: Go back after a pin-folder install, then the forward re-import', track('EG', eg), testBudgetMs(60 * MIN))
   // The rows on the USB 3 stick, last (rulings 3, K-O6).

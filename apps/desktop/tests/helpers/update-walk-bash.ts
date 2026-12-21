@@ -62,12 +62,22 @@
 // AppImage FUSE mounts and the mains each root's AppImage ties. W1's CE-5 reads the runtime's environment when the
 // main's reads as nothing (`startEnvironment`).
 //
+// P11b T11.6 round 4b-3 (cut B; rulings 3 K-O1): part 8's image rows (IMAGE_ROWS: XF-PIN, XF-R5, XF-RM, bash-only) walk
+// on a row's own exFAT image (`BashRow.image`, `root({ image })`): made only on a GitHub-hosted runner, in the run's
+// images folder under RUNNER_TEMP (`imagePlace`; refused by name on a person's Mac or Linux computer and on a
+// self-hosted runner); macOS a sparse `hdiutil` image, Linux `mkfs.exfat` on a sparse file, `losetup` and the kernel's
+// own exfat driver through `sudo -n` (`imageArgv`); its mount's type read back (`mountTypeAt`), and anything but
+// `exfat` (FUSE's `fuseblk` among them) makes the row NOT WALKED (`driverRefusal`). CLEAN detaches and removes each
+// image after the row's apps, checks nothing of it is still attached, and only then removes its file and empty mount
+// point. XF-RM's kill (`killGroup`) is the lists' `pkill -9 -x HilbertRaum; pkill -9 -x tar`: SIGKILL to the process
+// group of a start this walk spawned, at the picture `momentTrigger` names; `momentHit` reads the picture after it.
+//
 // Importing this file starts nothing and reads no file.
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import * as fs from 'node:fs'
 import { homedir, release } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { hangBudgetMs, testBudgetMs } from './hang-budget'
 import { REPO_ROOT } from './repo-files'
@@ -79,6 +89,7 @@ import {
   type Run,
   type UpdateFacts,
   type WalkBuilt,
+  GuardRefusal,
   MULTI_KEY_FILE,
   RUNTIME_YAML,
   START_FILES,
@@ -118,14 +129,18 @@ export type BashOs = 'darwin' | 'linux'
 export const BASH_OS: BashOs | null = process.platform === 'darwin' && process.arch === 'arm64' ? 'darwin' : process.platform === 'linux' && process.arch === 'x64' ? 'linux' : null
 export const IS_BASH_WALK_HOST = BASH_OS !== null
 /** The rows on macOS and Linux: A1's, T8.3's H1 (the post-update hook on each system's own start) and H4-mac, T7.5b's
- *  GB1 ("Go back" on each system's own apply.sh and start), and P11b T11.6 part 8's RN, ED and EF; every other row is
- *  Windows-only. */
-export const BASH_WALK_ROWS = ['W1', 'K1', 'F-E', 'H1', 'H4-mac', 'GB1', 'RN', 'ED', 'EF'] as const
+ *  GB1 ("Go back" on each system's own apply.sh and start), and P11b T11.6 part 8's RN, ED and EF and (round 4b-3) its
+ *  image rows; every other row is Windows-only. */
+export const BASH_WALK_ROWS = ['W1', 'K1', 'F-E', 'H1', 'H4-mac', 'GB1', 'RN', 'ED', 'EF', 'XF-PIN', 'XF-R5', 'XF-RM'] as const
+/** P11b T11.6 round 4b-3 (cut B; rulings 3 K-O1): part 8's rows on an exFAT image of their own, made and removed by the
+ *  row on a GitHub-hosted runner only (`imagePlace`): XF-PIN (r2-3, r1-4, CF61-a/b), XF-R5 (T11.3m 7B R5, T11.3l 6.9's
+ *  "Install again"), XF-RM (T11.3m 7B's and T11.3l 6.10's kills RM-1a to RM-1d). */
+export const IMAGE_ROWS = ['XF-PIN', 'XF-R5', 'XF-RM'] as const
 /** Rows of a part that only a bash job walks, outside the test file's PART_ROWS (so the Windows final teardown never waits
  *  for them): T8.3's H4-mac (T8.1's check 4, the app skills on macOS), which the Linux job skips; T11.6's RN (vAp's own
  *  engine install on the runner's own disk: RN-APFS on macOS, T11.3l 6.13 on Linux), whose install the part's ED and EF
- *  then copy (one download a run). */
-export const BASH_ONLY_ROWS: Readonly<Record<string, readonly string[]>> = { '1': ['H4-mac'], '8': ['RN'] }
+ *  then copy (one download a run); round 4b-3's image rows. */
+export const BASH_ONLY_ROWS: Readonly<Record<string, readonly string[]>> = { '1': ['H4-mac'], '8': ['RN', ...IMAGE_ROWS] }
 export const bashRowRefusal = (name: string): string =>
   `${name} is a Windows-only row of the walk: on macOS and Linux it walks the rows ${BASH_WALK_ROWS.join(', ')} only (P11a A1, app-update T8.3, T7.5b, P11b T11.6)`
 export const BASH_UPDATES = ['U-B', 'U-S'] as const
@@ -183,6 +198,204 @@ export function parkStub(park: string): string {
     'exec /bin/mv "$@"',
     ''
   ].join('\n')
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The exFAT image (P11b T11.6 round 4b-3, cut B; rulings 3 K-O1; T11.0b draft §4 "Runners")
+
+/** Where a row's image lies: the run's images folder `<real RUNNER_TEMP>/hr-walk-<run>-images`, the image file and its
+ *  mount point in it. */
+export interface ImagePlace {
+  folder: string
+  file: string
+  mount: string
+}
+/** The image's size: vAp, vB, U-B's file, previous/, two engines and their archives fit (sparse on both systems: only what
+ *  is written takes room on the runner's disk). */
+const IMAGE_SIZE_GIB = 4
+const IMAGE_LABEL = 'HRWALK'
+const IMAGES_FOLDER = /^hr-walk-[0-9a-f]{12}-images$/
+const LOOP_DEVICE = /^\/dev\/loop\d+$/
+const imageFileName = (os: BashOs, row: string): string => `${row}${os === 'darwin' ? '.sparseimage' : '.img'}`
+function imageRefuse(what: string): never {
+  throw new GuardRefusal(`guard: ${what}`)
+}
+
+/**
+ * A row's image place (round 4b-3, the brief's "Runners only"): only on a GitHub-hosted runner (GITHUB_ACTIONS `true`,
+ * RUNNER_ENVIRONMENT `github-hosted`, RUNNER_TEMP an absolute folder that is there) that is the bash walk host, and only in
+ * the run's own images folder under RUNNER_TEMP. The walk's run folder lies in the OS's temp folder (`realTemp`), which
+ * on the runners is not RUNNER_TEMP, so the images get a folder of their own, named for the run. Anything else is refused
+ * by name: on a person's Mac or Linux computer (the visits), or a self-hosted runner, no image is made, mounted or
+ * removed. Makes nothing; reads only RUNNER_TEMP's real path.
+ */
+export function imagePlace(o: { os: BashOs | null; env: NodeJS.ProcessEnv; run: string; row: string; realpath?: (path: string) => string }): ImagePlace {
+  const os = o.os
+  if (os === null) imageRefuse('an exFAT image is made only on the bash walk host (macOS arm64 or Linux x64)')
+  const actions = o.env.GITHUB_ACTIONS
+  if (actions !== 'true') imageRefuse(`an exFAT image is made only on a GitHub-hosted runner, never on a person\u{2019}s Mac or Linux computer: GITHUB_ACTIONS is ${actions === undefined ? 'unset' : `"${actions}"`}, not true`)
+  const hosted = o.env.RUNNER_ENVIRONMENT
+  if (hosted !== 'github-hosted') imageRefuse(`an exFAT image is made only on a GitHub-hosted runner: RUNNER_ENVIRONMENT is ${hosted ?? 'unset'}, not github-hosted (a self-hosted runner is someone\u{2019}s computer)`)
+  const temp = o.env.RUNNER_TEMP ?? ''
+  if (temp === '' || !isAbsolute(temp)) imageRefuse(`RUNNER_TEMP is ${temp === '' ? 'unset' : 'not an absolute path'}`)
+  let real = ''
+  try {
+    real = (o.realpath ?? fs.realpathSync.native)(temp)
+  } catch (err) {
+    imageRefuse(`RUNNER_TEMP is no folder here (${errorCode(err)})`)
+  }
+  if (!/^[0-9a-f]{12}$/.test(o.run)) imageRefuse(`no run id: ${o.run}`)
+  if (!(IMAGE_ROWS as readonly string[]).includes(o.row)) imageRefuse(`${o.row} is no image row (${IMAGE_ROWS.join(', ')})`)
+  const folder = join(real, `hr-walk-${o.run}-images`)
+  return { folder, file: join(folder, imageFileName(os, o.row)), mount: join(folder, `${o.row}-mnt`) }
+}
+
+/** Why `place` is no image place of `os` (`imagePlace`'s shape: the images folder of a run, an image row's file and its
+ *  own mount point in it), or null. */
+function placeProblem(os: BashOs, place: ImagePlace): string | null {
+  if (!isAbsolute(place.folder) || !IMAGES_FOLDER.test(basename(place.folder))) return `${basename(place.folder)} is no run\u{2019}s images folder`
+  const row = IMAGE_ROWS.find((r) => place.file === join(place.folder, imageFileName(os, r)))
+  if (row === undefined) return `${basename(place.file)} is no ${os} image of an image row in ${basename(place.folder)}`
+  if (place.mount !== join(place.folder, `${row}-mnt`)) return `${basename(place.mount)} is not ${row}\u{2019}s mount point`
+  return null
+}
+
+/** One step on a row's image. */
+export type ImageStep = 'make' | 'attach' | 'mount' | 'detach' | 'force' | 'loop-off' | 'list'
+/**
+ * The program and arguments of one step on the image at `place` (round 4b-3), refused for a place `imagePlace` would not
+ * answer, a device that is no loop device, or a step of the other system. macOS: `hdiutil` (a sparse exFAT image, attached
+ * at the mount point as a stick is, no Finder window; detached, then forced). Linux: `mkfs.exfat` on the image file, then
+ * through `sudo -n` (never a prompt) `losetup` and `mount -i -t exfat` (`-i`: never a mount.exfat helper, so never FUSE)
+ * with a desktop automount's options (udisks2's for exFAT, its 0022 masks written out: the Linux exfat driver refuses a
+ * chmod its masks do not allow, so the runner's umask must not decide them); `umount` (then lazy), `losetup -d`; `losetup -j` lists what
+ * still holds the file. Pure.
+ */
+export function imageArgv(os: BashOs, step: ImageStep, place: ImagePlace, o: { device?: string; uid?: number; gid?: number } = {}): string[] {
+  const problem = placeProblem(os, place)
+  if (problem !== null) imageRefuse(problem)
+  const device = (): string => {
+    const d = o.device ?? ''
+    if (!LOOP_DEVICE.test(d)) imageRefuse(`${d === '' ? 'no device' : d} is no loop device`)
+    return d
+  }
+  const id = (n: number | undefined, what: string): number => {
+    if (n === undefined || !Number.isInteger(n) || n < 0) imageRefuse(`no ${what} for the mount`)
+    return n
+  }
+  if (os === 'darwin') {
+    switch (step) {
+      case 'make':
+        return ['hdiutil', 'create', '-size', `${IMAGE_SIZE_GIB}g`, '-fs', 'ExFAT', '-volname', IMAGE_LABEL, '-type', 'SPARSE', place.file]
+      case 'attach':
+        return ['hdiutil', 'attach', '-noverify', '-noautoopen', '-mountpoint', place.mount, place.file]
+      case 'detach':
+        return ['hdiutil', 'detach', place.mount]
+      case 'force':
+        return ['hdiutil', 'detach', '-force', place.mount]
+      case 'list':
+        return ['hdiutil', 'info']
+      default:
+        return imageRefuse(`${step} is no macOS step`)
+    }
+  }
+  switch (step) {
+    case 'make':
+      return ['mkfs.exfat', '-L', IMAGE_LABEL, place.file]
+    case 'attach':
+      return ['sudo', '-n', 'losetup', '--find', '--show', place.file]
+    case 'mount':
+      return ['sudo', '-n', 'mount', '-i', '-t', 'exfat', '-o', `uid=${id(o.uid, 'uid')},gid=${id(o.gid, 'gid')},fmask=0022,dmask=0022,iocharset=utf8,errors=remount-ro`, device(), place.mount]
+    case 'detach':
+      return ['sudo', '-n', 'umount', place.mount]
+    case 'force':
+      return ['sudo', '-n', 'umount', '-l', place.mount]
+    case 'loop-off':
+      return ['sudo', '-n', 'losetup', '-d', device()]
+    case 'list':
+      return ['sudo', '-n', 'losetup', '-j', place.file]
+  }
+}
+
+/** The file system type of the mount at `point` (the last listed: the one on top), from Linux's /proc/self/mounts
+ *  (`<source> <point> <type> <options> 0 0`, a space as `\040`) or macOS's `mount` (`<source> on <point> (<type>, …)`,
+ *  the point maybe under /System/Volumes/Data); null when no mount is listed there. Pure. */
+export function mountTypeAt(os: BashOs, text: string, point: string): string | null {
+  let type: string | null = null
+  for (const line of text.split('\n')) {
+    if (os === 'linux') {
+      const f = line.split(' ')
+      if (f.length >= 3 && unescapeMount(f[1]!) === point) type = f[2]!
+      continue
+    }
+    const m = /^\S+ on (.+) \(([^,)]+)[,)]/.exec(line)
+    if (m !== null && (m[1] === point || m[1] === `/System/Volumes/Data${point}`)) type = m[2]!
+  }
+  return type
+}
+/** Rulings 3 K-O1: why the image rows go back to the visit, or null when the image is mounted as exfat (on Linux the
+ *  kernel's own driver; FUSE's exFAT lists as fuseblk). */
+export function driverRefusal(os: BashOs, type: string | null): string | null {
+  if (type === 'exfat') return null
+  if (type === null) return `the image\u{2019}s mount point is not listed as a mount (${os === 'linux' ? '/proc/self/mounts' : 'mount'})`
+  if (os === 'darwin') return `the image is mounted as ${type}, not as exfat`
+  return `the image is mounted as ${type}, not by the kernel\u{2019}s own exfat driver${type === 'fuseblk' ? ' (fuseblk is FUSE\u{2019}s exFAT)' : ''}`
+}
+
+/** A row's image as `BashRow.image` made it: its place, its loop device (Linux), whether it is attached now, its type. */
+export interface ExfatImage {
+  place: ImagePlace
+  device: string | null
+  attached: boolean
+  type: string
+}
+
+/** XF-RM's kill points (T11.3m RM-1a to RM-1d, T11.3l W-a to W-d). */
+export type KillPoint = '1a' | '1b' | '1c' | '1d'
+/** `<os>`, `<os>.new` and `<os>.old` under `runtime/llama.cpp`: which are there and which hold the install marker. */
+export interface EnginePicture {
+  os: boolean
+  osMarked: boolean
+  next: boolean
+  nextMarked: boolean
+  old: boolean
+  oldMarked: boolean
+}
+const ENGINE_MARKER = '.hilbertraum-runtime.json'
+/** The picture under `llamaDir` for `os` (`mac`, `linux`), by existence alone: the watchers' read, a few `stat`s. */
+export function enginePicture(llamaDir: string, os: string): EnginePicture {
+  const at = (suffix: string, marker = false): boolean => fs.existsSync(marker ? join(llamaDir, `${os}${suffix}`, ENGINE_MARKER) : join(llamaDir, `${os}${suffix}`))
+  return { os: at(''), osMarked: at('', true), next: at('.new'), nextMarked: at('.new', true), old: at('.old'), oldMarked: at('.old', true) }
+}
+/** The lists' watchers: RM-1a a `.new` folder (the unpack writes it; the kill a moment later); RM-1b its marker (before the
+ *  first rename); RM-1c a `.old` folder (between the renames); RM-1d a `.old` folder without its marker (its delete,
+ *  marker first). Pure. */
+export function momentTrigger(point: KillPoint, p: EnginePicture): boolean {
+  switch (point) {
+    case '1a':
+      return p.next
+    case '1b':
+      return p.nextMarked
+    case '1c':
+      return p.old
+    case '1d':
+      return p.old && !p.oldMarked
+  }
+}
+/** T11.3l 6.10 (5) and T11.3m RM-e: the picture a kill at `point` must leave to count as a hit. a: `<os>` and `<os>.new`,
+ *  no mark in `.new`; b: `<os>` and `.new`, the mark in both, no `.old`; c: `.new` and `.old`, no `<os>`; d: `<os>` and
+ *  `.old`, no mark in `.old`. Any other picture is a miss. Pure. */
+export function momentHit(point: KillPoint, p: EnginePicture): boolean {
+  switch (point) {
+    case '1a':
+      return p.os && p.next && !p.nextMarked && !p.old
+    case '1b':
+      return p.os && p.osMarked && p.next && p.nextMarked && !p.old
+    case '1c':
+      return !p.os && p.next && p.old
+    case '1d':
+      return p.os && p.old && !p.oldMarked && !p.next
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -901,6 +1114,8 @@ export class BashRow {
   private picks = 0
   /** The ways `mainOf` has tied a main by in this row (each logged the first time). */
   private readonly ways = new Set<MainWay>()
+  /** Round 4b-3: the row's exFAT images (`image`), each removed by CLEAN. */
+  private readonly images: ExfatImage[] = []
   constructor(
     readonly walk: BashWalk,
     readonly name: string
@@ -923,12 +1138,14 @@ export class BashRow {
   }
 
   /** A new root (B5): `<run>/<row>`, the vA artifact (P11b T11.6, `exe: 'vAp'`: vAp's, with the model manifests its
-   *  roots get), the start files (the bash ones executable), config, manifests. */
-  root(opts: { exe?: 'vA' | 'vAp' } = {}): Root {
+   *  roots get), the start files (the bash ones executable), config, manifests. Round 4b-3: on the row's own exFAT image
+   *  (`image`), `<mount point>/<row>`, which CLEAN removes with the image. */
+  root(opts: { exe?: 'vA' | 'vAp'; image?: ExfatImage } = {}): Root {
     const m = this.walk.manifest()
     const ap = opts.exe === 'vAp'
     const build = ap ? m.vAp : m.vA
-    const dir = join(this.run.dir, this.name)
+    if (opts.image !== undefined && (!this.images.includes(opts.image) || !opts.image.attached)) throw new Error(`${this.name}: a root on an image this row did not attach`)
+    const dir = join(opts.image?.place.mount ?? this.run.dir, this.name)
     if (!fs.existsSync(join(this.run.dir, RUN_MARKER))) throw new Error('the run folder lacks its marker')
     fs.mkdirSync(dir)
     const root: Root = { row: this.name, leg: 'A', dir, letter: null, path: dir, runDir: this.run.dir }
@@ -945,8 +1162,125 @@ export class BashRow {
     fs.writeFileSync(at(root, 'config', 'policy.json'), '{"workspace":{"encryption_required":true}}')
     fs.cpSync(ap ? m.manifestsAp : m.manifests, at(root, 'model-manifests'), { recursive: true, errorOnExist: true })
     fs.mkdirSync(at(root, 'models'))
-    this.note(`root made (${this.os}${ap ? `; vAp ${VAP}` : ''})`)
+    this.note(`root made (${this.os}${ap ? `; vAp ${VAP}` : ''}${opts.image === undefined ? '' : '; on the row\u{2019}s exFAT image'})`)
     return root
+  }
+
+  // ---- the exFAT image (round 4b-3, cut B; rulings 3 K-O1)
+
+  /** One step on `image` (`imageArgv`), bounded (`testBudgetMs(2 min)`), its command and answer noted. */
+  private imageStep(place: ImagePlace, step: ImageStep, o: { device?: string; uid?: number; gid?: number } = {}): ReturnType<typeof runBounded> {
+    const [command, ...args] = imageArgv(this.os, step, place, o)
+    const res = runBounded(command!, args, process.env, testBudgetMs(2 * MIN))
+    this.note(`image ${step}: ${[command, ...args].join(' ')}: exit ${String(res.code)}${res.out === '' ? '' : `: ${res.out.replace(/\s+/g, ' ').slice(0, 300)}`}`)
+    return res
+  }
+  /** The mount type listed at `point` now (Linux: /proc/self/mounts; macOS: `mount`), or null. */
+  private mountedAt(point: string): string | null {
+    const text = this.os === 'linux' ? fs.readFileSync('/proc/self/mounts', 'utf8') : runBounded('mount', [], process.env, callMs()).stdout
+    return mountTypeAt(this.os, text, point)
+  }
+  /**
+   * The row's own exFAT image (round 4b-3): its place (`imagePlace`, refused by name off a GitHub-hosted runner), made
+   * (macOS: a sparse `hdiutil` image; Linux: a sparse file and `mkfs.exfat`), attached at its mount point (Linux: a loop
+   * device and the kernel's `exfat`, through `sudo -n`), and its mount's type read: answers the image, or why every image
+   * row is NOT WALKED here (Linux: no `mkfs.exfat`; a kernel that does not mount exfat; a mount that is not `exfat`, such
+   * as FUSE's `fuseblk`). The image is the row's from its first step on, so CLEAN removes whatever was made.
+   */
+  async image(): Promise<ExfatImage | { notWalked: string }> {
+    const place = imagePlace({ os: this.os, env: process.env, run: this.run.id, row: this.name })
+    if (this.os === 'linux') {
+      const tool = runBounded('sh', ['-c', 'command -v mkfs.exfat'], process.env, callMs())
+      this.note(`mkfs.exfat: ${tool.out || 'none'}`)
+      if (tool.code !== 0) return { notWalked: 'no mkfs.exfat on this runner (the workflow installs exfatprogs from Ubuntu\u{2019}s own sources only when it is missing, and that install gave none)' }
+    }
+    fs.mkdirSync(place.folder, { recursive: true })
+    if (fs.existsSync(place.file) || fs.existsSync(place.mount)) imageRefuse(`${this.name}\u{2019}s image or mount point is there already`)
+    fs.mkdirSync(place.mount)
+    const image: ExfatImage = { place, device: null, attached: false, type: '' }
+    this.images.push(image)
+    if (this.os === 'linux') {
+      const fd = fs.openSync(place.file, 'wx')
+      try {
+        fs.ftruncateSync(fd, IMAGE_SIZE_GIB * 1024 ** 3)
+      } finally {
+        fs.closeSync(fd)
+      }
+    }
+    const made = this.imageStep(place, 'make')
+    if (made.code !== 0) throw new Error(`${this.name}: the exFAT image was not made (${made.out.slice(0, 300) || `exit ${String(made.code)}`})`)
+    if (this.os === 'darwin') {
+      const attached = this.imageStep(place, 'attach')
+      if (attached.code !== 0) throw new Error(`${this.name}: hdiutil did not attach the exFAT image (${attached.out.slice(0, 300) || `exit ${String(attached.code)}`})`)
+      image.attached = true
+    } else {
+      const loop = this.imageStep(place, 'attach')
+      const device = loop.stdout.trim()
+      if (loop.code !== 0 || !LOOP_DEVICE.test(device)) throw new Error(`${this.name}: losetup gave no loop device (${loop.out.slice(0, 300) || `exit ${String(loop.code)}`})`)
+      image.device = device
+      const mounted = this.imageStep(place, 'mount', { device, uid: process.getuid?.(), gid: process.getgid?.() })
+      if (mounted.code !== 0) return { notWalked: `the kernel did not mount the image as exfat (mount -i -t exfat: ${mounted.out.slice(0, 200) || `exit ${String(mounted.code)}`})` }
+      image.attached = true
+    }
+    const type = this.mountedAt(place.mount)
+    const refused = driverRefusal(this.os, type)
+    this.run.fact(`part 8 ${this.name} (${this.os}): the exFAT image ${image.device ?? basename(place.file)} is mounted as ${type ?? 'nothing listed'}${refused === null ? (this.os === 'linux' ? ' (the kernel\u{2019}s own exfat driver, not fuseblk)' : '') : `: NOT WALKED, ${refused}`}`)
+    if (refused !== null) return { notWalked: refused }
+    image.type = type!
+    return image
+  }
+  /** CLEAN's image half (after the row's apps and children are gone): each image unmounted (macOS: detached, then
+   *  forced; Linux: `umount`, then lazy) and its loop device freed, then read back: no mount at its point, and `hdiutil
+   *  info` or `losetup -j` names its file no more; only then its file and its empty mount point are removed (never a
+   *  recursive removal of a mount point). Answers the problems. */
+  private dropImages(): string[] {
+    const problems: string[] = []
+    for (const image of this.images) {
+      const { place } = image
+      const before = problems.length
+      if (image.attached || this.mountedAt(place.mount) !== null) {
+        if (this.imageStep(place, 'detach').code !== 0 && this.imageStep(place, 'force').code !== 0) problems.push(`${this.name}\u{2019}s image would not ${this.os === 'darwin' ? 'detach' : 'unmount'}`)
+      }
+      if (image.device !== null && this.imageStep(place, 'loop-off', { device: image.device }).code !== 0) problems.push(`${this.name}\u{2019}s loop device ${image.device} was not freed`)
+      if (this.mountedAt(place.mount) !== null) problems.push(`a mount is still at ${this.name}\u{2019}s mount point`)
+      const listed = this.imageStep(place, 'list')
+      if (listed.stdout.includes(place.file)) problems.push(`${this.os === 'darwin' ? 'hdiutil info' : 'losetup -j'} still names ${basename(place.file)}`)
+      if (problems.length > before) continue
+      image.attached = false
+      fs.rmSync(place.file, { force: true })
+      try {
+        fs.rmdirSync(place.mount)
+      } catch (err) {
+        if (errorCode(err) !== 'ENOENT') problems.push(`${this.name}\u{2019}s mount point was not removed (${errorCode(err)})`)
+      }
+    }
+    if (this.images.length > 0) {
+      try {
+        fs.rmdirSync(this.images[0]!.place.folder)
+      } catch {
+        // another row's image is still there (never: one row at a time), or the folder is gone
+      }
+      this.run.log(`row ${this.name}: its exFAT image${this.images.length > 1 ? 's' : ''} ${problems.length === 0 ? 'detached and removed; nothing left attached' : `NOT removed: ${problems.join(' | ')}`}`)
+    }
+    return problems
+  }
+
+  /** XF-RM's strike (round 4b-3; T11.3m RM-b and T11.3l W-a to W-d: `pkill -9 -x HilbertRaum; pkill -9 -x tar`): SIGKILL
+   *  to the process group of a BX start this process spawned (`detached`, so the group is the start's own: its main and
+   *  every child, tar among them), at once, with no `ps` first. Refused for any other app. Answers whether its main was
+   *  alive to kill. */
+  killGroup(app: AppRun): boolean {
+    const child = this.walk.spawned.get(app.stubPid)
+    if (app.kind !== 'BX' || child === undefined || child.pid !== app.stubPid || !(child.spawnargs[0] ?? '').endsWith(basename(app.exe))) {
+      throw new Error(`${this.name}: a group kill of an app this walk did not start bare`)
+    }
+    const alive = alivePid(app.mainPid)
+    try {
+      process.kill(-app.stubPid, 'SIGKILL')
+    } catch {
+      // the group is gone already
+    }
+    return alive
   }
 
   logCount(root: Root): number {
@@ -1517,7 +1851,8 @@ export class BashRow {
     }
   }
 
-  /** CLEAN: the row's apps and applies ended, the stub disarmed, the caches (macOS) and the roots removed. */
+  /** CLEAN: the row's apps and applies ended, the stub disarmed, the caches (macOS) and the roots removed, then (round
+   *  4b-3) the row's exFAT images detached and removed, nothing of theirs left attached. */
   async clean(): Promise<string[]> {
     const problems: string[] = []
     for (const root of this.roots) {
@@ -1548,12 +1883,15 @@ export class BashRow {
     }
     problems.push(...this.walk.removeCaches(`CLEAN of ${this.name}`))
     for (const root of this.roots) {
-      if (dirname(root.dir) !== this.run.dir) {
-        problems.push(`a root outside the run folder: ${root.dir}`)
+      const onImage = this.images.some((i) => i.attached && dirname(root.dir) === i.place.mount)
+      if (dirname(root.dir) !== this.run.dir && !onImage) {
+        problems.push(`a root outside the run folder and the row\u{2019}s images: ${root.dir}`)
         continue
       }
       fs.rmSync(root.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
     }
+    // Round 4b-3: the row's exFAT images go last, once nothing of the row runs on them.
+    problems.push(...this.dropImages())
     this.run.log(`row ${this.name}: CLEAN ${problems.length === 0 ? 'done' : problems.join(' | ')}`)
     return problems
   }

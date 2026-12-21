@@ -28,6 +28,7 @@ import {
   watchEngineFolders,
   type OtherApp
 } from '../helpers/update-walk'
+import { momentHit, momentTrigger, type EnginePicture, type KillPoint } from '../helpers/update-walk-bash'
 
 // App-update P11a T11.8, the restart's timing leg (G-39, W-6; tests/manual/update-walk.test.ts part 5): three reads the
 // walk's part 5 rests on, which run only on the owner's box in a heavy slot, so these rows are their only proof in
@@ -61,6 +62,9 @@ import {
 //   only once whole, and only one. A removal of a part-written copy ends the job `copy`, never the `fileMissing` it walks.
 // - diskSnapshot (TC-E, TB-E): spike 6's `Save-DiskSnapshot` line (spike-6-steps.md:28-41), its updates\ bytes at every
 //   depth (staging\ and previous\ are below it), 0 for a root with none.
+// T11.6 round 4b-3 (cut B, XF-RM on the runners' exFAT images):
+// - momentTrigger, momentHit: the four kill points' watchers and the pictures T11.3l 6.10 and T11.3m RM-e call a hit. A
+//   wrong trigger kills at another moment; a wrong hit counts a miss as walked (or a hit as "not reached").
 
 describe('statedMinutes: the restart dialog\u{2019}s minutes from the worst run (Q2)', () => {
   it.each<[string, number, number]>([
@@ -467,5 +471,50 @@ describe('waitMultiInputs: MS-C\u{2019}s bounded wait for the other systems\u{20
     const c = clock()
     const got = await waitMultiInputs(run, KEY, { log: () => undefined, now: c.now, wait: c.wait })
     expect('notWalked' in got ? got.notWalked : 'came').toMatch(said)
+  })
+})
+
+describe('momentTrigger, momentHit: XF-RM\u{2019}s kill points and the pictures the lists call a hit (P11b T11.6 round 4b-3; T11.3m 7B, T11.3l 6.10)', () => {
+  /** A picture of `<os>`, `<os>.new` and `<os>.old` from the names present, `*` marking a folder that holds the mark. */
+  const pic = (...names: string[]): EnginePicture => {
+    const has = (n: string): boolean => names.includes(n) || names.includes(`${n}*`)
+    return { os: has('os'), osMarked: names.includes('os*'), next: has('new'), nextMarked: names.includes('new*'), old: has('old'), oldMarked: names.includes('old*') }
+  }
+
+  // The watchers' conditions (T11.3l W-a to W-d, T11.3m RM-1a to RM-1d): a `.new` folder; its mark; a `.old` folder; a
+  // `.old` folder without its mark.
+  it.each<[KillPoint, EnginePicture, boolean]>([
+    ['1a', pic('os*'), false],
+    ['1a', pic('os*', 'new'), true],
+    ['1b', pic('os*', 'new'), false],
+    ['1b', pic('os*', 'new*'), true],
+    ['1c', pic('os*', 'new*'), false],
+    ['1c', pic('new*', 'old*'), true],
+    ['1d', pic('os*', 'old*'), false],
+    ['1d', pic('os*', 'old'), true]
+  ])('fires the watcher of %s on %o: %s', (point, picture, fires) => {
+    expect(momentTrigger(point, picture)).toBe(fires)
+  })
+
+  // T11.3l 6.10 (5): "a: linux and linux.new, no mark in linux.new; b: linux and linux.new, the mark in both, no
+  // linux.old; c: linux.new and linux.old, no linux; d: linux and linux.old, no mark in linux.old. Any other picture: …
+  // missed". T11.3m RM-e reads the same.
+  it.each<[KillPoint, EnginePicture, boolean]>([
+    ['1a', pic('os*', 'new'), true],
+    ['1a', pic('os*', 'new*'), false],
+    ['1a', pic('os*', 'new', 'old*'), false],
+    ['1b', pic('os*', 'new*'), true],
+    ['1b', pic('os', 'new*'), false],
+    ['1b', pic('os*', 'new*', 'old*'), false],
+    ['1c', pic('new*', 'old*'), true],
+    ['1c', pic('os*', 'old*'), false],
+    ['1c', pic('os*', 'new*', 'old*'), false],
+    ['1d', pic('os*', 'old'), true],
+    ['1d', pic('os*', 'old*'), false],
+    ['1d', pic('os*', 'new*', 'old'), false],
+    ['1a', pic('os*'), false],
+    ['1d', pic('os*'), false]
+  ])('reads a kill at %s that left %o as a hit: %s', (point, picture, hit) => {
+    expect(momentHit(point, picture)).toBe(hit)
   })
 })

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative } from 'node:path'
 import { checkPayload } from '../../src/main/services/updates/payload'
 import { parseKeySet, verifyEnvelope } from '../../src/main/services/updates/envelope'
 import { parseSemver } from '../../src/main/services/updates/version'
@@ -44,6 +44,7 @@ import {
   type PageEval,
   type RowResult
 } from '../helpers/update-walk'
+import { driverRefusal, imageArgv, imagePlace, mountTypeAt, type BashOs, type ImagePlace } from '../helpers/update-walk-bash'
 
 // App-update P11a T11.R part 3 (the exit code review and the blast-radius sheet; tests/manual/update-walk.test.ts) and
 // T8.3, three guards of the walk that runs only on the owner's box in a heavy slot, so these rows are their only proof in `npm test`.
@@ -73,6 +74,11 @@ import {
 // HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION; a value the owner did not mean is refused at G0, never recorded as one.
 // T11.6 round 4b-2 (T11.0b draft §4, part 7's owner rows): FL-U and VF start the kit's fat-lock-probe.cmd only as the
 // kit's MANIFEST lists it (`fatProbe`), and a-r1-6's read after a pull lists each `X.tmp` whose `X` is gone (`orphanTmps`).
+// T11.6 round 4b-3 (T11.0b draft §4 cut B; rulings 3 K-O1): the exFAT image of the macOS and Linux jobs' image rows
+// (update-walk-bash.ts). It is made, mounted and removed only on a GitHub-hosted runner and only in the run's own images
+// folder under RUNNER_TEMP, so a person's Mac or Linux computer (the visits) is refused by name (`imagePlace`); its
+// commands touch only that place, a Linux mount never through a FUSE helper (`imageArgv`); and the driver read sends
+// every image row back to the visit unless the mount is the kernel's own exfat, never FUSE's fuseblk (`driverRefusal`).
 
 const rows = (entries: Array<[string, RowResult['result']]>): ReadonlyMap<string, RowResult['result']> => new Map(entries)
 
@@ -589,5 +595,97 @@ describe('yamlProblems: part 0\u{2019}s check that vAp bundles b9849\u{2019}s en
   ])('names %s', (_, at, yaml) => {
     const built = right.map((b, i) => (i === at ? { ...b, yaml } : b))
     expect(yamlProblems(built, HEAD)).toEqual([`${built[at]!.kind} ${built[at]!.version} bundles the runtime-sources.yaml ${yaml ?? '(none)'}, not ${at === 2 ? VAP_YAML_SHA256 : HEAD}`])
+  })
+})
+
+describe('the exFAT image rows: made only on a GitHub-hosted runner, only in the run\u{2019}s images folder under RUNNER_TEMP (P11b T11.6 round 4b-3, K-O1)', () => {
+  const RUN = '0123456789ab'
+  const hosted = (temp: string): NodeJS.ProcessEnv => ({ GITHUB_ACTIONS: 'true', RUNNER_ENVIRONMENT: 'github-hosted', RUNNER_TEMP: temp })
+
+  it('answers the row\u{2019}s image and mount point in hr-walk-<run>-images under the real RUNNER_TEMP (a sparse image on macOS, a file on Linux) and makes nothing', () => {
+    const temp = tempRoot('walk-image')
+    const folder = join(realpathSync.native(temp), `hr-walk-${RUN}-images`)
+    expect(imagePlace({ os: 'darwin', env: hosted(temp), run: RUN, row: 'XF-PIN' })).toEqual({ folder, file: join(folder, 'XF-PIN.sparseimage'), mount: join(folder, 'XF-PIN-mnt') })
+    expect(imagePlace({ os: 'linux', env: hosted(temp), run: RUN, row: 'XF-RM' })).toEqual({ folder, file: join(folder, 'XF-RM.img'), mount: join(folder, 'XF-RM-mnt') })
+    expect(readdirSync(temp)).toEqual([])
+  })
+
+  it.each<[string, (temp: string) => { os: BashOs | null; env: NodeJS.ProcessEnv; run?: string; row?: string }, RegExp]>([
+    ['a person\u{2019}s Mac (no GitHub variable at all)', () => ({ os: 'darwin', env: {} }), /GitHub-hosted runner.*GITHUB_ACTIONS/],
+    ['a person\u{2019}s Linux computer with RUNNER_TEMP set by hand', (t) => ({ os: 'linux', env: { RUNNER_TEMP: t, RUNNER_ENVIRONMENT: 'github-hosted' } }), /GITHUB_ACTIONS/],
+    ['GITHUB_ACTIONS other than true', (t) => ({ os: 'linux', env: { ...hosted(t), GITHUB_ACTIONS: '1' } }), /GITHUB_ACTIONS/],
+    ['a self-hosted runner (a person\u{2019}s computer)', (t) => ({ os: 'darwin', env: { ...hosted(t), RUNNER_ENVIRONMENT: 'self-hosted' } }), /RUNNER_ENVIRONMENT is self-hosted/],
+    ['a runner that does not say it is GitHub-hosted', (t) => ({ os: 'linux', env: { GITHUB_ACTIONS: 'true', RUNNER_TEMP: t } }), /RUNNER_ENVIRONMENT/],
+    ['no RUNNER_TEMP', (t) => ({ os: 'linux', env: { ...hosted(t), RUNNER_TEMP: undefined } }), /RUNNER_TEMP/],
+    ['a relative RUNNER_TEMP', (t) => ({ os: 'linux', env: { ...hosted(t), RUNNER_TEMP: 'work/_temp' } }), /RUNNER_TEMP/],
+    ['a RUNNER_TEMP that is no folder', (t) => ({ os: 'darwin', env: hosted(join(t, 'gone')) }), /RUNNER_TEMP/],
+    ['a host that is no bash walk host (Windows)', (t) => ({ os: null, env: hosted(t) }), /macOS arm64 or Linux x64/],
+    ['a run id that leaves the folder', (t) => ({ os: 'linux', env: hosted(t), run: '../0123456789' }), /run id/],
+    ['a row that is no image row', (t) => ({ os: 'darwin', env: hosted(t), row: 'W1' }), /no image row/]
+  ])('refuses by name on %s', (_, make, said) => {
+    const temp = tempRoot('walk-image')
+    const o = make(temp)
+    const ask = (): ImagePlace => imagePlace({ os: o.os, env: o.env, run: o.run ?? RUN, row: o.row ?? 'XF-R5' })
+    expect(ask).toThrow(GuardRefusal)
+    expect(ask).toThrow(said)
+    expect(readdirSync(temp)).toEqual([])
+  })
+
+  it('runs hdiutil on macOS, and on Linux mkfs.exfat, then losetup and mount through sudo -n with the kernel\u{2019}s exfat only (-i: no mount.exfat helper, so no FUSE), each on the row\u{2019}s own paths', () => {
+    const temp = tempRoot('walk-image')
+    const mac = imagePlace({ os: 'darwin', env: hosted(temp), run: RUN, row: 'XF-R5' })
+    expect(imageArgv('darwin', 'make', mac)).toEqual(['hdiutil', 'create', '-size', '4g', '-fs', 'ExFAT', '-volname', 'HRWALK', '-type', 'SPARSE', mac.file])
+    expect(imageArgv('darwin', 'attach', mac)).toEqual(['hdiutil', 'attach', '-noverify', '-noautoopen', '-mountpoint', mac.mount, mac.file])
+    expect(imageArgv('darwin', 'detach', mac)).toEqual(['hdiutil', 'detach', mac.mount])
+    expect(imageArgv('darwin', 'force', mac)).toEqual(['hdiutil', 'detach', '-force', mac.mount])
+    expect(imageArgv('darwin', 'list', mac)).toEqual(['hdiutil', 'info'])
+    const lin = imagePlace({ os: 'linux', env: hosted(temp), run: RUN, row: 'XF-R5' })
+    expect(imageArgv('linux', 'make', lin)).toEqual(['mkfs.exfat', '-L', 'HRWALK', lin.file])
+    expect(imageArgv('linux', 'attach', lin)).toEqual(['sudo', '-n', 'losetup', '--find', '--show', lin.file])
+    expect(imageArgv('linux', 'mount', lin, { device: '/dev/loop7', uid: 1001, gid: 118 })).toEqual(['sudo', '-n', 'mount', '-i', '-t', 'exfat', '-o', 'uid=1001,gid=118,fmask=0022,dmask=0022,iocharset=utf8,errors=remount-ro', '/dev/loop7', lin.mount])
+    expect(imageArgv('linux', 'detach', lin)).toEqual(['sudo', '-n', 'umount', lin.mount])
+    expect(imageArgv('linux', 'force', lin)).toEqual(['sudo', '-n', 'umount', '-l', lin.mount])
+    expect(imageArgv('linux', 'loop-off', lin, { device: '/dev/loop7' })).toEqual(['sudo', '-n', 'losetup', '-d', '/dev/loop7'])
+    expect(imageArgv('linux', 'list', lin)).toEqual(['sudo', '-n', 'losetup', '-j', lin.file])
+  })
+
+  it.each<[string, (mac: ImagePlace, lin: ImagePlace) => () => string[]]>([
+    ['an image file outside the images folder', (mac) => () => imageArgv('darwin', 'make', { ...mac, file: '/etc/hosts' })],
+    ['the mount point of another row', (mac) => () => imageArgv('darwin', 'attach', { ...mac, mount: join(mac.folder, 'XF-PIN-mnt') })],
+    ['a folder not named for a run', (mac) => () => imageArgv('darwin', 'detach', { folder: dirname(mac.folder), file: join(dirname(mac.folder), 'XF-R5.sparseimage'), mount: join(dirname(mac.folder), 'XF-R5-mnt') })],
+    ['the other system\u{2019}s image name', (mac) => () => imageArgv('linux', 'make', mac)],
+    ['a device that is no loop device', (_, lin) => () => imageArgv('linux', 'mount', lin, { device: '/dev/sda1', uid: 1001, gid: 118 })],
+    ['a loop device with more after it', (_, lin) => () => imageArgv('linux', 'loop-off', lin, { device: '/dev/loop7 /dev/sda' })],
+    ['a mount with no owner', (_, lin) => () => imageArgv('linux', 'mount', lin, { device: '/dev/loop7', uid: -1, gid: 118 })],
+    ['a step of the other system', (mac) => () => imageArgv('darwin', 'loop-off', mac, { device: '/dev/loop7' })]
+  ])('refuses %s', (_, make) => {
+    const temp = tempRoot('walk-image')
+    const mac = imagePlace({ os: 'darwin', env: hosted(temp), run: RUN, row: 'XF-R5' })
+    const lin = imagePlace({ os: 'linux', env: hosted(temp), run: RUN, row: 'XF-R5' })
+    expect(make(mac, lin)).toThrow(GuardRefusal)
+  })
+
+  const POINT = '/home/runner/work/_temp/hr-walk-0123456789ab-images/XF-PIN-mnt'
+  const MAC_POINT = '/Users/runner/work/_temp/hr-walk-0123456789ab-images/XF-PIN-mnt'
+  const PROC = [
+    'sysfs /sys sysfs rw,nosuid,nodev,noexec,relatime 0 0',
+    '/dev/root / ext4 rw,relatime,discard,errors=remount-ro 0 0',
+    `/dev/loop9 ${POINT}/inner exfat rw,relatime 0 0`,
+    'HilbertRaum-0.1.67-e2e.AppImage /tmp/.mount_Hilber\\040x fuse.HilbertRaum-0.1.67-e2e.AppImage ro,nosuid,nodev,relatime 0 0'
+  ]
+  it.each<[string, BashOs, string[], string, string | null, RegExp | null]>([
+    ['the kernel\u{2019}s exfat on Linux', 'linux', [...PROC, `/dev/loop7 ${POINT} exfat rw,relatime,uid=1001,gid=118,fmask=0022,dmask=0022,iocharset=utf8,errors=remount-ro 0 0`], POINT, 'exfat', null],
+    ['FUSE\u{2019}s exFAT on Linux (fuseblk)', 'linux', [...PROC, `/dev/loop7 ${POINT} fuseblk rw,nosuid,nodev,relatime,user_id=0,group_id=0,allow_other 0 0`], POINT, 'fuseblk', /fuseblk, not by the kernel\u{2019}s own exfat driver/u],
+    ['two mounts on the point on Linux, FUSE\u{2019}s on top', 'linux', [...PROC, `/dev/loop7 ${POINT} exfat rw 0 0`, `/dev/loop7 ${POINT} fuseblk rw 0 0`], POINT, 'fuseblk', /fuseblk/],
+    ['no mount on the point on Linux (only one below it)', 'linux', PROC, POINT, null, /not listed/],
+    ['mount\u{2019}s line on macOS', 'darwin', ['/dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)', `/dev/disk4s1 on ${MAC_POINT} (exfat, local, nodev, nosuid, noowners, mounted by runner)`], MAC_POINT, 'exfat', null],
+    ['mount\u{2019}s line on macOS under /System/Volumes/Data', 'darwin', [`/dev/disk4s1 on /System/Volumes/Data${MAC_POINT} (exfat, local, nodev, nosuid, noowners)`], MAC_POINT, 'exfat', null],
+    ['another file system on macOS', 'darwin', [`/dev/disk4s1 on ${MAC_POINT} (msdos, local, nodev, nosuid, noowners)`], MAC_POINT, 'msdos', /msdos/]
+  ])('reads %s, and refuses every image row unless the type is exfat', (_, os, lines, point, type, refused) => {
+    const seen = mountTypeAt(os, `${lines.join('\n')}\n`, point)
+    expect(seen).toBe(type)
+    const refusal = driverRefusal(os, seen)
+    if (refused === null) expect(refusal).toBeNull()
+    else expect(refusal).toMatch(refused)
   })
 })

@@ -47,6 +47,10 @@ import { BASH_ONLY_ROWS } from '../helpers/update-walk-bash'
 // bash-only row before EF and ED, whose roots copy its install); its pinned llama.cpp archives are the walk's own
 // downloads (C39/C41), never a step's; each bash job uploads part 0's vB and vAp for the box's U-F right after part 0
 // (walk-artifact.mjs `builds`, checked first), a second unconditional upload beside the run artifact.
+// P11b T11.6 round 4b-3 (cut B; rulings 3 K-O1): each bash job's last walk step walks part 8's image rows XF-PIN, XF-R5 and
+// XF-RM (bash-only, update-walk-bash.ts's IMAGE_ROWS) on exFAT images the walk makes under RUNNER_TEMP, and its row check
+// wants them; the Linux job installs exfatprogs (mkfs.exfat) before npm ci when the image lacks it, a failed install
+// failing nothing (its own script runs here with stub apt-get and sudo, as the display step's does).
 
 const WORKFLOW = '.github/workflows/update-walk.yml'
 const WALK_TEST = 'apps/desktop/tests/manual/update-walk.test.ts'
@@ -104,6 +108,12 @@ const POSIX_ROWS: Record<PosixJobId, { '1': string[]; '3': string[]; '8': string
   'macos-15': { '1': ['W1', 'H1', 'GB1', 'K1', 'H4-mac'], '3': ['F-E'], '8': ['RN', 'EF', 'ED'] },
   'ubuntu-24-04': { '1': ['W1', 'H1', 'GB1', 'K1'], '3': ['F-E'], '8': ['RN', 'EF', 'ED'] }
 }
+/** P11b T11.6 round 4b-3 (cut B; rulings 3 K-O1): each bash job's last walk step, part 8's rows on exFAT images, and the
+ *  rows it selects (bash-only rows, update-walk-bash.ts's IMAGE_ROWS). */
+const POSIX_IMAGE_FILTER = '(XF-PIN|XF-R5|XF-RM):'
+const POSIX_IMAGE_ROWS = ['XF-PIN', 'XF-R5', 'XF-RM']
+/** Round 4b-3: the Linux job's step that installs exfatprogs (mkfs.exfat) for the image rows when the image lacks it. */
+const EXFAT_STEP = "The exFAT tools for part 8's image rows, with the network on"
 const POSIX_ROW_CHECK = 'node scripts/release/walk-row-check.mjs "$WALK_ROWS"'
 /** A3: the walk's two versions in each artifact's name, then the run id and its attempt. Review S3-1: the versions are
  *  update-walk.ts's own, so a bump there that the workflow's literal names miss fails here, on the pull request. */
@@ -375,8 +385,9 @@ describe('update-walk.yml: the cache, the build and the walk (A1; CF-49; G-4 (d)
     // bash jobs' EF and ED roots copy RN's install, and vitest runs a file's rows in order.
     const eight = suites.get('8')?.tests.map((t) => t.split(':')[0]!) ?? []
     const bashOnly = BASH_ONLY_ROWS['8'] ?? []
-    expect(bashOnly, 'part 8\u{2019}s bash-only rows').toEqual(['RN'])
-    expect(eight.filter((t) => !bashOnly.includes(t)), 'part 8\u{2019}s titles but RN are its PART_ROWS').toEqual(partRows.get('8'))
+    expect(bashOnly, 'part 8\u{2019}s bash-only rows').toEqual(['RN', ...POSIX_IMAGE_ROWS])
+    // Round 4b-3: the image rows (XF-PIN, XF-R5, XF-RM) are bash-only too, walked by the bash jobs' own last step.
+    expect(eight.filter((t) => !bashOnly.includes(t)), 'part 8\u{2019}s titles but its bash-only rows are its PART_ROWS').toEqual(partRows.get('8'))
     expect(eight.indexOf('RN') >= 0 && eight.indexOf('RN') < Math.min(eight.indexOf('EF'), eight.indexOf('ED')), `RN before EF and ED: ${eight.join(', ')}`).toBe(true)
     for (const job of Object.keys(JOBS) as JobId[]) expect(selected('8', PART8_FILTERS[job]), job).toEqual(PART8_ROWS[job])
   })
@@ -508,21 +519,27 @@ describe('update-walk.yml: the macOS and Linux jobs (P11a T11.1b; A1, A3)', () =
       const display = steps.findIndex((s) => s.name === DISPLAY_STEP)
       if (job === 'ubuntu-24-04') expect(display > 0 && display < ci, `${job}: the display tools ${display} before npm ci ${ci}`).toBe(true)
       else expect(display, job).toBe(-1)
+      // Round 4b-3: Linux's exFAT tools for the image rows, the same way, before npm ci; macOS has none (hdiutil is the image's).
+      const exfat = steps.findIndex((s) => s.name === EXFAT_STEP)
+      if (job === 'ubuntu-24-04') expect(exfat > 0 && exfat < ci, `${job}: the exFAT tools ${exfat} before npm ci ${ci}`).toBe(true)
+      else expect(exfat, job).toBe(-1)
     }
     // The harness alone sets extract-and-run, and only when its FUSE check fails (S-P7-1: FUSE is the mode users run).
     expect(workflowText()).not.toMatch(/APPIMAGE_EXTRACT_AND_RUN/)
   })
 
-  it('walks A1’s rows, T8.3’s and T7.5b’s: part 0, then W1, H1, GB1 and K1 (and H4-mac on macOS), then F-E, then part 8’s RN, EF and ED (P11b T11.6), each filter selecting exactly those rows, and checks after the last part that each passed', () => {
+  it('walks A1’s rows, T8.3’s and T7.5b’s: part 0, then W1, H1, GB1 and K1 (and H4-mac on macOS), then F-E, then part 8’s RN, EF and ED (P11b T11.6), then part 8’s XF-PIN, XF-R5 and XF-RM on exFAT images (round 4b-3), each filter selecting exactly those rows, and checks after the last part that each passed', () => {
+    expect(selected('8', POSIX_IMAGE_FILTER), 'the image step').toEqual(POSIX_IMAGE_ROWS)
     for (const job of POSIX_JOB_IDS) {
       for (const part of ['1', '3', '8'] as const) expect(selected(part, POSIX_FILTERS[job][part]), `${job}: part ${part}`).toEqual(POSIX_ROWS[job][part])
-      const rows = (['1', '3', '8'] as const).flatMap((part) => selected(part, POSIX_FILTERS[job][part]).map((r) => `${part}:${r}`)).join(' ')
+      const rows = [...(['1', '3', '8'] as const).flatMap((part) => selected(part, POSIX_FILTERS[job][part]).map((r) => `${part}:${r}`)), ...POSIX_IMAGE_ROWS.map((r) => `8:${r}`)].join(' ')
       const steps = stepsOf(job)
       expect(steps.filter(isWalk).map(walkOf), job).toEqual([
         { part: '0', filter: null, stick: null },
         { part: '1', filter: POSIX_FILTERS[job]['1'], stick: null },
         { part: '3', filter: POSIX_FILTERS[job]['3'], stick: null },
-        { part: '8', filter: POSIX_FILTERS[job]['8'], stick: null }
+        { part: '8', filter: POSIX_FILTERS[job]['8'], stick: null },
+        { part: '8', filter: POSIX_IMAGE_FILTER, stick: null }
       ])
       for (const s of steps.filter(isWalk)) {
         expect(s['working-directory'], job).toBe('apps/desktop')
@@ -636,10 +653,15 @@ interface DisplayCase {
   install: number
   adds: boolean
   pictures?: number
+  /** Round 4b-3: the exit of an install of exfatprogs (0 when the case names none); after one that ends 0 the stub adds
+   *  `mkfs.exfat`, as it adds the display tools. */
+  exfat?: number
 }
-function displayStep(c: DisplayCase): { code: number | null; out: string; err: string; apt: string[] } {
-  const step = stepsOf('ubuntu-24-04').find((s) => s.name === DISPLAY_STEP)
-  expect(step?.run, 'the display-tools step').toBeTypeOf('string')
+const displayStep = (c: DisplayCase): ReturnType<typeof aptStep> => aptStep(DISPLAY_STEP, c)
+/** The Linux job's step named `name`, its own script run as the comment above says. */
+function aptStep(name: string, c: DisplayCase): { code: number | null; out: string; err: string; apt: string[] } {
+  const step = stepsOf('ubuntu-24-04').find((s) => s.name === name)
+  expect(step?.run, name).toBeTypeOf('string')
   const dir = tempRoot('walk-display-step').split('\\').join('/')
   const bin = `${dir}/bin`
   mkdirSync(bin)
@@ -656,6 +678,7 @@ function displayStep(c: DisplayCase): { code: number | null; out: string; err: s
       '  install)',
       '    case " $* " in',
       '      *" imagemagick "*) [ "$APT_PICTURES" = 0 ] || exit "$APT_PICTURES" ;;',
+      '      *" exfatprogs "*) [ "$APT_EXFAT" = 0 ] || exit "$APT_EXFAT" ;;',
       '      *) [ "$APT_INSTALL" = 0 ] || exit "$APT_INSTALL" ;;',
       '    esac',
       '    [ "$APT_ADDS" = 1 ] || exit 0',
@@ -664,6 +687,7 @@ function displayStep(c: DisplayCase): { code: number | null; out: string; err: s
       '        xvfb) printf \'#!/bin/bash\\n\' > "$STUB_DIR/Xvfb"; /bin/chmod 755 "$STUB_DIR/Xvfb" ;;',
       `        xdotool) printf '%s' '${xdotool}' > "$STUB_DIR/xdotool"; /bin/chmod 755 "$STUB_DIR/xdotool" ;;`,
       '        imagemagick) printf \'#!/bin/bash\\n\' > "$STUB_DIR/import"; /bin/chmod 755 "$STUB_DIR/import" ;;',
+      '        exfatprogs) printf \'#!/bin/bash\\n\' > "$STUB_DIR/mkfs.exfat"; /bin/chmod 755 "$STUB_DIR/mkfs.exfat" ;;',
       '      esac',
       '    done',
       '    exit 0 ;;',
@@ -675,6 +699,7 @@ function displayStep(c: DisplayCase): { code: number | null; out: string; err: s
   if (c.have.includes('Xvfb')) stub('Xvfb', '#!/bin/bash\n')
   if (c.have.includes('xdotool')) stub('xdotool', xdotool)
   if (c.have.includes('import')) stub('import', '#!/bin/bash\n')
+  if (c.have.includes('mkfs.exfat')) stub('mkfs.exfat', '#!/bin/bash\n')
   writeFileSync(`${dir}/step.sh`, step!.run!)
   const env: Record<string, string | undefined> = { ...process.env }
   for (const k of Object.keys(env)) if (/^path$/i.test(k)) delete env[k]
@@ -682,7 +707,7 @@ function displayStep(c: DisplayCase): { code: number | null; out: string; err: s
     encoding: 'utf8',
     timeout: hangBudgetMs(30_000),
     windowsHide: true,
-    env: { ...env, PATH: bin, STUB_LOG: `${dir}/apt.txt`, STUB_DIR: bin, APT_UPDATE: String(c.update), APT_INSTALL: String(c.install), APT_ADDS: c.adds ? '1' : '0', APT_PICTURES: String(c.pictures ?? 0) }
+    env: { ...env, PATH: bin, STUB_LOG: `${dir}/apt.txt`, STUB_DIR: bin, APT_UPDATE: String(c.update), APT_INSTALL: String(c.install), APT_ADDS: c.adds ? '1' : '0', APT_PICTURES: String(c.pictures ?? 0), APT_EXFAT: String(c.exfat ?? 0) }
   })
   const apt = existsSync(`${dir}/apt.txt`) ? readFileSync(`${dir}/apt.txt`, 'utf8').trim().split('\n') : []
   return { code: res.status, out: String(res.stdout ?? ''), err: String(res.stderr ?? ''), apt }
@@ -754,5 +779,40 @@ describe.skipIf(bash === null)('update-walk.yml: the Linux display-tools step, r
     expect(res.code, `${res.out}${res.err}`).toBe(code)
     expect(res.apt).toEqual(apt)
     expect(`${res.out}${res.err}`).toContain(said)
+  })
+})
+
+// P11b T11.6 round 4b-3 (cut B; rulings 3 K-O1): part 8's image rows make their exFAT file system with mkfs.exfat. The
+// Linux job installs exfatprogs from Ubuntu's own sources only when the image lacks it, the display step's way (a source
+// that fails apt-get update does not stop it), and a failed install fails nothing: the walk then writes each image row NOT
+// WALKED with its reason, and the job's other rows still decide. Its last line names mkfs.exfat's path, or says so.
+describe.skipIf(bash === null)('update-walk.yml: the Linux exFAT-tools step, run by bash with stub apt-get and sudo (round 4b-3)', () => {
+  const FOUND = /^mkfs\.exfat: \S*\/bin\/mkfs\.exfat$/
+  const NONE = "mkfs.exfat: none, so part 8's image rows are NOT WALKED"
+  it.each([
+    { label: 'mkfs.exfat on the image: nothing installed, apt-get not called', c: { have: ['mkfs.exfat'], update: 0, install: 0, adds: true }, apt: [], says: 'mkfs.exfat is on the image; nothing installed', last: FOUND },
+    {
+      label: 'a source that fails apt-get update (exit 100), exfatprogs installed',
+      c: { have: [], update: 100, install: 0, adds: true },
+      apt: ['update', 'install -y --no-install-recommends exfatprogs'],
+      says: 'apt-get update failed (exit 100)',
+      last: FOUND
+    },
+    {
+      label: 'an exfatprogs install that fails (exit 100)',
+      c: { have: [], update: 0, install: 0, adds: true, exfat: 100 },
+      apt: ['update', 'install -y --no-install-recommends exfatprogs'],
+      says: "exfatprogs was not installed (exit 100): part 8's image rows are NOT WALKED",
+      last: NONE
+    },
+    { label: 'an install that ends 0 without mkfs.exfat', c: { have: [], update: 0, install: 0, adds: false }, apt: ['update', 'install -y --no-install-recommends exfatprogs'], says: 'kernel ', last: NONE }
+  ])('passes on $label, naming mkfs.exfat’s path or that the image rows are NOT WALKED', ({ c, apt, says, last }) => {
+    const res = aptStep(EXFAT_STEP, c)
+    expect(res.code, `${res.out}${res.err}`).toBe(0)
+    expect(res.apt).toEqual(apt)
+    expect(res.out).toContain(says)
+    const end = res.out.trim().split('\n').pop()
+    if (typeof last === 'string') expect(end).toBe(last)
+    else expect(end).toMatch(last)
   })
 })
