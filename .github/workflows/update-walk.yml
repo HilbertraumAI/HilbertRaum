@@ -29,8 +29,10 @@
 # saved bytes written back) and part 8, the engines after an update, by a filter: G0, EF (the file way, network off), ED
 # (the download way, network on for the job only), EI (the file way cut off at the stage) and EG (Go back after a
 # pin-folder install). windows-11-arm walks part 8's G0, EF and ED (the x64 app emulated, the yaml's x64 archives).
-# macOS and Linux walk part 8's RN (vAp's own b9849 install on the runner's own disk: APFS, ext4 with its library links),
-# then EF and ED on roots that copy it. Every engine row on a runner ends at its four checks (the pin folder complete, the
+# macOS and Linux walk part 8's RN (vAp's own b9849 install on the runner's own disk: APFS, ext4 with its library links;
+# round 4b-4: then Install the AI engine again on it from the AI Model screen, T11.3l 6.14 b and T11.3m R5-6, the "files
+# damaged" verdict from a start's own engine check, no model), then EF and ED on roots that copy it (copied before the
+# re-install). Every engine row on a runner ends at its four checks (the pin folder complete, the
 # marker right, the other folders byte-identical, the app's own engine check passed); no runner starts or fetches a
 # model. EP, MS and MS-K (the USB 3 stick, WSL, a model) are the box's. Right after part 0 each bash job also uploads part
 # 0's vB and vAp (walk-artifact.mjs builds) for the box's multi-system build U-F (MS-C): their builds trust the box part
@@ -104,6 +106,8 @@
 # takes 50 min on macOS and 45 on Linux (with 5 for the exFAT tools); to stay within 360 the bash jobs' part 0 goes to
 # 45, part 1 to 60 (macOS) and 55 (Linux), part 3 to 20 and RN, EF and ED's step to 45, each still several times what
 # the bash jobs' runs have taken (the whole macOS job about 10 min, the Linux one about 8, digest items 38 and 42).
+# Round 4b-4's re-install in RN (one more download of b9849's main archive and two more starts, a few minutes) stays
+# within that step's 45.
 # Each job is bounded at least at the sum of its steps' limits: a job its own limit cuts is cancelled, and then its print
 # step does not run. On a failure the job prints the walk log, the timing table and the build logs (on macOS and Linux
 # also each start's output, and uploads the logs folders as above).
@@ -663,8 +667,10 @@ jobs:
         working-directory: apps/desktop
         env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '3' }
         run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism -t '(F-E):'
-      # P11b T11.6 (C39; RN-APFS): vAp's own b9849 install on the runner's APFS disk (RN), then the download way (ED) and
-      # the file way (EF) on roots that copy it, each ending at the four checks; no model.
+      # P11b T11.6 (C39; RN-APFS): vAp's own b9849 install on the runner's APFS disk (RN) and (round 4b-4, T11.3m R5-6)
+      # Install the AI engine again on it from the AI Model screen, the "files damaged" verdict from a start's own engine
+      # check; then the download way (ED) and the file way (EF) on roots that copy it, each ending at the four checks; no
+      # model.
       - name: Walk part 8's RN (vAp's own engine install), EF (the file way) and ED (the download way)
         timeout-minutes: 45
         working-directory: apps/desktop
@@ -919,8 +925,10 @@ jobs:
         env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '3' }
         run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism -t '(F-E):'
       # P11b T11.6 (C39; RN-APFS, T11.3l 6.13): vAp's own b9849 install on the runner's ext4 disk, its library links kept
-      # (RN), then ED and EF on roots that copy it, each ending at the four checks; 6.14 (a re-install after a model's
-      # damaged verdict) needs a model start and stays NOT WALKED here.
+      # (RN), and (round 4b-4, T11.3l 6.14 b) Install the AI engine again on it from the AI Model screen: the "files
+      # damaged" verdict comes from a start's own engine check (a library moved aside), with no model; the links kept
+      # again. Then ED and EF on roots that copy it, each ending at the four checks. 6.14 c ("could not read one of its
+      # files just now") is said only after a model start and stays on the Linux visit.
       - name: Walk part 8's RN (vAp's own engine install), EF (the file way) and ED (the download way)
         timeout-minutes: 45
         working-directory: apps/desktop

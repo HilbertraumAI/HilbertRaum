@@ -86,7 +86,8 @@
 // on each system's own apply.sh and start) and K1 (part 1, `-t '(W1|H1|GB1|K1):'`; macOS adds H4-mac, the app skills,
 // `-t '(W1|H1|GB1|K1|H4-mac):'`), F-E (part 3, `-t '(F-E):'`) and (P11b T11.6) RN, ED and EF (part 8,
 // `-t '(RN|ED|EF):'`: RN, vAp's own engine install on the runner's own disk, macOS APFS and Linux ext4, which ED's and
-// EF's roots then copy; each of the two ends at the four checks), with update-walk-bash.ts's means (the start file as a
+// EF's roots then copy, and (round 4b-4) Install the AI engine again on it from the AI Model screen with no model, T11.3l
+// 6.14 b and T11.3m R5-6; each of the two ends at the four checks), with update-walk-bash.ts's means (the start file as a
 // user starts it; the native open dialog through System Events or xdotool under the walk's own Xvfb; K1 parked at B-2,
 // the in-move, by a PATH stub for mv, and recovered by the start file's resume; F-E's fallback through the start file's
 // counter). Every other row refuses there by name,
@@ -6369,7 +6370,7 @@ async function rm2d(r: Row): Promise<void> {
 }
 
 /** The AI Model screen and its body once it holds `texts` (`bodyHolding`, within `ms`). */
-async function modelsBody(r: Row, app: AppRun, texts: string[], ms = 60_000): Promise<string> {
+async function modelsBody(r: Noter, app: AppRun, texts: string[], ms = 60_000): Promise<string> {
   await page(app).run(`return await w.nav(${JSON.stringify(en['nav.models'])})`, 60_000)
   return bodyHolding(r, app, texts, ms)
 }
@@ -9075,8 +9076,8 @@ const updatedRootOf = (r: Row | bash.BashRow): Promise<{ root: Root; app: AppRun
  * archive logged. `<os>/` whole under vAp's marker, each file it records its sha256, nothing else under runtime/llama.cpp;
  * the app's own engine check, again after a fresh start, which changes no engine folder. Linux (6.13): the archive's links
  * kept as links and no "links copied" line; macOS: its links counted, never asserted. The install is the run's copy ED and
- * EF start from. 6.14 (the reinstall) is NOT WALKED: "Install the AI engine again" is offered for a damaged engine only,
- * which takes a model start, and no runner starts a model (rulings 3 fact 1).
+ * EF start from. Round 4b-4: then 6.14 b (T11.3m 7D's R5-6 on macOS), Install the AI engine again on that install with no
+ * model (`rnAgain`); 6.14 c stays on the Linux visit (its note).
  */
 async function bashRn(r: bash.BashRow): Promise<void> {
   const root = r.root({ exe: 'vAp' })
@@ -9106,8 +9107,112 @@ async function bashRn(r: bash.BashRow): Promise<void> {
   await engineOwn(fresh, pin, 'RN: vAp\u{2019}s own engine check (a fresh start)')
   expect(engineFolders(llamaDir(root)), 'RN: a fresh start changes no engine folder').toEqual(tree)
   await r.quit(fresh)
-  r.note('RN: 6.14 (Install the AI engine again) NOT WALKED: offered for a damaged engine only, which takes a model start; no runner starts a model (rulings 3 fact 1)')
   r.step(3)
+  await rnAgain(r, root, tree)
+  r.step(4)
+}
+
+/** An engine tree (`engineFolders`) without its install markers' bytes: a marker is read (`markerOf`), never compared
+ *  byte for byte. */
+const withoutMarkers = (tree: ReadonlyMap<string, ReadonlyMap<string, string>>): Map<string, Map<string, string>> =>
+  new Map([...tree].map(([name, files]) => [name, new Map([...files].filter(([rel]) => rel !== MARKER && !rel.endsWith(`/${MARKER}`)))]))
+
+/** The replaced copy's delete after an engine job (round 4b-4; walk/p11b-5's XF-R5 on macOS read the folder in between):
+ *  the job is done before the app's background delete of `<os>.old` ends (runtime-download.ts deleteEngineFolderLater),
+ *  so `<os>.new` and `<os>.old` are waited for, every 500 ms within testBudgetMs(60 s), and then none may be left. */
+async function swapLeftoversGone(r: bash.BashRow, root: Root, what: string): Promise<void> {
+  const os = engineOsOf(r)
+  const left = (): string[] => ['.new', '.old'].filter((s) => fs.existsSync(`${osDirOf(r, root)}${s}`)).map((s) => `${os}${s}`)
+  const t0 = Date.now()
+  const until = t0 + testBudgetMs(60_000)
+  while (left().length > 0 && Date.now() < until) await nap(500)
+  const still = left()
+  r.note(`${what}: ${still.length === 0 ? `no ${os}.new or ${os}.old` : still.join(' and ')} after ${Date.now() - t0} ms (the app\u{2019}s background delete of the replaced copy)`)
+  expect(still, `${what}: no ${os}.new or ${os}.old left (the app\u{2019}s background delete)`).toEqual([])
+}
+
+/**
+ * RN's 6.14 b (round 4b-4; T11.3l 6.14 b on the ext4 control, T11.3m 7D R5-6 on the APFS one; rulings 3 fact 1, K-Q2):
+ * Install the AI engine again on RN's own install from the AI Model screen, as a person does it, with no model. The
+ * verdict from a fresh start's own engine check (`bashVerdict`: a library aside); the reinstall's plan is vAp's pin from
+ * github.com only (`noteDownload`, C39); in the network window the screen, read again (its policy), shows the notice with
+ * "Install it again to replace them." and the button; the button, the library moved back (T11.3l [V] (iv)), then the
+ * dialog's confirm; the job (its id from the audit's engine_install_started of kind reinstall) done with its archives'
+ * sha256 the pins'; "The AI engine was installed again.". Then the replaced copy's delete (`swapLeftoversGone`) and RN's
+ * checks again: `<os>/` whole under vAp's marker, each file it records its sha256; file for file RN's install (each
+ * sha256, each link and its target; the marker read, `withoutMarkers`); Linux: its links kept, no "links copied" line;
+ * the app's own engine check in this session and after a fresh start, which changes no engine folder.
+ */
+async function rnAgain(r: bash.BashRow, root: Root, tree: ReadonlyMap<string, ReadonlyMap<string, string>>): Promise<void> {
+  const os = engineOsOf(r)
+  const pin = pinsFrom(r).pin
+  const dir = osDirOf(r, root)
+  const marker = markerOf(dir)
+  const label = en['models.engineProblem.reinstall']
+  const { app, back } = await bashVerdict(r, root, VAP)
+  const t0 = Date.now()
+  let bytes = 0
+  const job = await (async () => {
+    try {
+      const plan = await enginePlan(app, REINSTALL)
+      bytes = noteDownload(r, plan, pinsFrom(r))
+      expect([plan.kind, [...new Set(plan.items.map((i) => i.version))]], 'RN 6.14: the plan reinstalls vAp\u{2019}s pin').toEqual(['reinstall', [pin]])
+      return await netWindow(r, root, app, 'RN 6.14: Install the AI engine again from the AI Model screen', async () => {
+        await page(app).run(`return await w.nav(${JSON.stringify(en['nav.chat'])})`, 30_000)
+        const shown = await modelsBody(r, app, [en['models.engineProblem.title'], en['models.engineProblem.filesDamagedReinstall'], label])
+        expect(shown, 'RN 6.14: the notice\u{2019}s title').toContain(en['models.engineProblem.title'])
+        expect(shown, 'RN 6.14: "Install it again to replace them."').toContain(en['models.engineProblem.filesDamagedReinstall'])
+        const pressed = await page(app).run<string>(
+          `await w.until(() => w.buttons(${JSON.stringify(label)}).length > 0, 'the reinstall button', 30000); const a = w.click(${JSON.stringify(label)}); if (!a.startsWith('clicked ')) return a; const d = await w.until(() => w.dialog(), 'the confirm dialog', 30000); await w.until(() => w.buttons(${JSON.stringify(label)}, d).length > 0, 'the dialog\u{2019}s confirm', 30000); return a`,
+          100_000
+        )
+        expect(pressed, 'RN 6.14: the notice\u{2019}s Install the AI engine again').toMatch(/^clicked /)
+        back()
+        const confirmed = await page(app).run<string>(`const d = w.dialog(); return d ? w.click(${JSON.stringify(label)}, d, -1) : 'no dialog'`, 30_000)
+        r.note(`RN 6.14: ${pressed} / the library back / the dialog: ${confirmed}`)
+        expect(confirmed, 'RN 6.14: the dialog\u{2019}s Install the AI engine again').toMatch(/^clicked /)
+        const id = await page(app).run<string | null>(
+          "const end = Date.now() + 30000; for (;;) { const e = (await window.api.getAuditEvents(50)).find((x) => x.type === 'engine_install_started' && x.metadata && x.metadata.kind === 'reinstall'); if (e) return String(e.metadata.jobId); if (Date.now() > end) return null; await w.sleep(250) }",
+          60_000
+        )
+        if (id === null) throw new Error('RN 6.14: no engine_install_started of kind reinstall in the audit within 30 s')
+        const end = await jobEnd(r, app, id, testBudgetMs(30 * MIN))
+        const toast = await bodyHolding(r, app, [en['models.engineProblem.reinstalled']], 60_000)
+        expect([end.status, end.reinstall ?? false, end.unverified ?? false], 'RN 6.14: the reinstall done, its archives\u{2019} sha256 the pins\u{2019}').toEqual(['done', true, false])
+        expect(toast, 'RN 6.14: "The AI engine was installed again."').toContain(en['models.engineProblem.reinstalled'])
+        return end
+      })
+    } finally {
+      back()
+    }
+  })()
+  r.run.time('RN 6.14: Install the AI engine again from the screen (start to done)', Date.now() - t0, root.leg)
+  r.note(`RN 6.14: the job ${JSON.stringify(job)}`)
+  await swapLeftoversGone(r, root, 'RN 6.14')
+  const after = engineFolders(llamaDir(root))
+  expect([...after.keys()], `RN 6.14: runtime/llama.cpp holds ${os}/ only`).toEqual([os])
+  expect([stateOf(dir), markerOf(dir)?.version], `RN 6.14: ${os}/ whole under vAp\u{2019}s marker`).toEqual(['whole', pin])
+  expect(markerMismatches(dir), `RN 6.14: each file ${os}/\u{2019}s marker records, its sha256`).toEqual([])
+  if (fs.existsSync(join(dir, 'cpu'))) expect(markerMismatches(join(dir, 'cpu')), `RN 6.14: each file ${os}/cpu\u{2019}s marker records, its sha256`).toEqual([])
+  expect(withoutMarkers(after), `RN 6.14: ${os}/ file for file RN\u{2019}s install (each sha256, each link and its target)`).toEqual(withoutMarkers(tree))
+  expect(markerOf(dir), `RN 6.14: ${os}/\u{2019}s marker records what RN\u{2019}s install recorded`).toEqual(marker)
+  const links = [...after.get(os)!.values()].filter((v) => v.startsWith('link ')).length
+  const copied = (await bashLogTail(app)).filter((l) => l.includes('links copied'))
+  r.note(`RN 6.14: ${os}/ holds ${after.get(os)!.size} entries, ${links} of them links; ${copied.length} "links copied" line(s) in the log tail`)
+  r.run.fact(`part 8 RN (${os}) 6.14 b: Install the AI engine again from the AI Model screen with no model, ${bytes} bytes by the plan; ${links} links kept in ${os}/`)
+  if (r.os === 'linux') {
+    expect(links, 'RN 6.14: the archive\u{2019}s links kept as links').toBeGreaterThan(0)
+    expect(copied, 'RN 6.14: no "links copied" line').toEqual([])
+  }
+  await engineOwn(app, pin, 'RN 6.14: the app\u{2019}s own engine check (the reinstalling session)')
+  await r.quit(app)
+  const fresh = await bashEngineStart(r, root, VAP)
+  await engineOwn(fresh, pin, 'RN 6.14: the app\u{2019}s own engine check (a fresh start)')
+  expect(engineFolders(llamaDir(root)), 'RN 6.14: a fresh start changes no engine folder').toEqual(after)
+  await r.quit(fresh)
+  r.note(
+    'RN: 6.14 c (\u{394}-61 row 2, chmod 000 on a library) NOT WALKED: "could not read one of its files just now" comes only from a model start (index.ts onEngineFilesUnreadable); the startup check and Check again leave an unreadable file with no verdict and no notice (gpu.ts, engine-health.ts), and no runner starts a model (rulings 3 fact 1): it stays on the Linux visit'
+  )
 }
 
 /** EF (design §2; rulings 3 fact 1): the file way with the network switch off, on a root in the run folder; the work
@@ -10836,7 +10941,7 @@ describe.runIf(part('8'))('update walk part 8: the engines after an update (P11b
   // Round 4 (rulings 3 RN-APFS): the macOS and Linux jobs' row (bash.BASH_ONLY_ROWS, outside PART_ROWS), before their ED
   // and EF, whose roots copy its install; the Windows side skips it.
   it(
-    'RN: vAp\u{2019}s own engine install on the runner\u{2019}s own disk, its links kept (macOS and Linux; RN-APFS, T11.3l 6.13)',
+    'RN: vAp\u{2019}s own engine install on the runner\u{2019}s own disk, its links kept, then Install the AI engine again with no model (macOS and Linux; RN-APFS, T11.3l 6.13 and 6.14 b)',
     (ctx) => {
       if (!BASH) ctx.skip('the macOS and Linux jobs\u{2019} row')
       return bashRow('RN', bashRn)
