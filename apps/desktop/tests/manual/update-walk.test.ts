@@ -9487,6 +9487,9 @@ async function xfR5(r: bash.BashRow): Promise<void> {
   r.run.time('XF-R5: the reinstall on exFAT (start to done)', Date.now() - t0, root.leg)
   expect([job.status, job.unverified ?? false], 'XF-R5: the reinstall done, its archives\u{2019} sha256 the pins\u{2019}').toEqual(['done', false])
   r.step(2)
+  // Run 50801594004's macOS XF-R5 listed `mac.old` and lost it while reading: the job's done comes before the
+  // background delete of the replaced copy ends.
+  await swapLeftoversGone(r, root, 'XF-R5')
   exfatInstall(r, root, await bashLogTail(app), 'XF-R5: the reinstall')
   const tree = osChecks(r, root, siblings, 'XF-R5 after the reinstall')
   await engineOwn(app, pin, 'XF-R5: the app\u{2019}s own engine check (the installing session)')
